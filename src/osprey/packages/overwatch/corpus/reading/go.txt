@@ -8,10 +8,8 @@ code shop/shop.go:21-30 Rate
     decides on "fast, by air" in line 6
     weighs 1 plain words
 code shop/shop.go:32-39 each
-    makes its own answers
 code shop/shop.go:41-41 quote
     weighs 3 plain words
-    makes its own answers
 test shop/shop_test.go:10-15 wantRate
     gives Rate "fast, by air", "slow, by sea", "slow, \"by rail\""
 test shop/shop_test.go:17-30 TestRate

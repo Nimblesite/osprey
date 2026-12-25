@@ -12,9 +12,7 @@ code src/main/java/shop/Labels.java:26-29 Labels.shelf
 code src/main/java/shop/Labels.java:31-39 Labels.kind
     decides on "jar, small" in line 34, answered with a constant
     decides on "jar, tall" in line 34, answered with a constant
-    makes its own answers
 code src/main/java/shop/Labels.java:41-41 Size.other
-    makes its own answers
 test src/test/java/shop/LabelsTest.java:13-15 LabelsTest.shelfOf
     gives shelf "tea black", "mug, blue", "tea, loose", "tea, bags"
 test src/test/java/shop/LabelsTest.java:17-21 LabelsTest.jars

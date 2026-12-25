@@ -60,7 +60,7 @@ module IndexCodec
         JsonMember "mentions" (texts f.mentions),
         JsonMember "decisions" (JsonArray (mapList (f.decisions, decisionNode))),
         JsonMember "tags" (JsonInt f.tags),
-        JsonMember "answers" (JsonBool f.answers),
+        JsonMember "others" (JsonInt (Types::othersRank f.others)),
         JsonMember "inputs" (JsonArray (mapList (f.inputs, \i => JsonArray [JsonString i.callee, JsonString i.value, JsonInt i.column]))),
         JsonMember "suppressed" (JsonBool f.suppressed)
         ]
@@ -123,7 +123,7 @@ module IndexCodec
         mentions = Types::jTexts (node, "mentions"),
         decisions = mapList (itemsAt (node, "decisions"), decisionAt),
         tags = Types::jInt (node, "tags", 0),
-        answers = Types::jBool (node, "answers", false),
+        others = Types::othersAt (Types::jInt (node, "others", 0)),
         inputs = mapList (itemsAt (node, "inputs"), inputAt),
         suppressed = Types::jBool (node, "suppressed", false))
 

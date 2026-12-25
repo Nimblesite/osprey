@@ -5,7 +5,6 @@ code src/Mail.php:11-11 Mail.__construct
 code src/Mail.php:13-16 Mail.zone
     decides on "Oslo, Norway" in line 8
     weighs 1 plain words
-    makes its own answers
 code src/Mail.php:19-29 Mail.days
     decides on "Bern, Switzerland" in line 22, answered with a constant
     decides on "Paris, France" in line 25
@@ -15,7 +14,6 @@ code src/Mail.php:31-37 Mail.name
     decides on "desk, one" in line 34, answered with a constant
     decides on "desk, two" in line 34, answered with a constant
 code src/Mail.php:42-42 stamp
-    makes its own answers
 test tests/MailTest.php:5-8 MailTest.daysOf
     gives days "Bern, Switzerland", "Paris, France", "Pisa, Italy", "Nice, France"
 test tests/MailTest.php:10-15 MailTest.testZones

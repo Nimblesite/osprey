@@ -2,21 +2,17 @@ C++: templates, a constructor with initializers, a raw string with quotes in it,
 # What `Values (…)` gives a parametrized suite is not followed.
 
 code src/songs.cpp:10-10 Player.Player
-    makes its own answers
 code src/songs.cpp:11-11 Player.Player
 code src/songs.cpp:13-16 Player.length
     decides on "song, long" in line 5
     weighs 1 plain words
-    makes its own answers
 code src/songs.cpp:20-20 Player.next
     decides on "song, last" in line 20
 code src/songs.cpp:23-27 radio.genre
     decides on "duet \"for\" two, slow" in line 24, answered with a constant
     looks for "aria, " in line 24, answered with a constant
-    makes its own answers
 code src/songs.cpp:30-32 Player.length
     decides on "song, short" in line 31, answered with a constant
-    makes its own answers
 test tests/songs_test.cpp:5-7 check
     gives length "song, short"
 test tests/songs_test.cpp:9-11 SongTest.HasALength

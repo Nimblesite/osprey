@@ -4,7 +4,7 @@ namespace overwatch_tests
 
 // --- The corpus: whole workspaces, in the languages they are about ---
 
-forEachList (["rules", "languages", "false-flags", "real", "planted"], \folder =>
+forEachList (["rules", "others", "languages", "false-flags", "real", "planted"], \folder =>
     forEachList (Fixtures::inFolder folder, \f => test ("corpus/${f.name}", \() => Fixtures::check f)))
 
 // --- What is read off single files ---

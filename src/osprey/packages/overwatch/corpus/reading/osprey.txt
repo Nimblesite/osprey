@@ -4,12 +4,11 @@ code src/garden.ospml:13-15 Beds.depthOf
     calls fallback
     decides on "rose, wild" in line 7
     weighs 1 plain words
-    makes its own answers
+    works out an answer for any other text
 code src/garden.ospml:18-23 Beds.fallback
     decides on "oak, young" in line 19, answered with a constant
     decides on "oak, old" in line 20, answered with a constant
     looks for "moss, " in line 21, answered with a constant
-    makes its own answers
 code src/garden.ospml:26-26 Beds.label
 code src/garden.ospml:28-28 Beds.isShrub
     decides on "box, low" in line 28
@@ -17,7 +16,6 @@ code src/garden.ospml:28-28 Beds.isShrub
 code src/garden.ospml:30-30 Beds.both
 code src/plots.osp:4-7 Plots.sizeOf
     decides on "plot, north" in line 5, answered with a constant
-    makes its own answers
 code src/plots.osp:9-12 Plots.isSunny
     decides on "plot, south" in line 10
     decides on "plot, west" in line 10

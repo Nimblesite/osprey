@@ -50,6 +50,9 @@ module Flows
                     true => run
                     false => outward (f, lang, from)
 
+    (** True for a word that calls nothing before a bracket. *)
+    export isReserved name = listContains (RESERVED, name)
+
     (** True for a language that calls a function by writing its argument after
         it. *)
     export isApplied lang = lang == "osprey" || lang == "fsharp"
@@ -94,14 +97,14 @@ module Flows
         prev = satSub (i, 1)
         match i <= 0 || (Source::tok (f, i)).first || !endsAtom (f, prev)
             true => i
-            false => runHead (f, Guards::chainStart (f, prev))
+            false => runHead (f, Source::chainStart (f, prev))
 
     endsAtom (f, i) =
         closes = Source::mate (f, i) >= 0 && Source::mate (f, i) < i
         closes || isPlain (f, i)
 
     isPlain (f, i) =
-        Source::isLiteral (f, i) || (Source::isWord (f, i) && !listContains (RESERVED, Source::sym (f, i)))
+        Source::isLiteral (f, i) || (Source::isWord (f, i) && !isReserved (Source::sym (f, i)))
 
     // Index after the last atom of the run that goes on at `i`.
     runEnd (f, i) =
@@ -154,7 +157,7 @@ module Flows
         at = calledWord (f, open)
         controls = listContains (["if", "elif", "while", "for", "foreach", "switch", "match", "when", "catch"], Source::sym (f, satSub (open, 1)))
         match at >= 0 && !isApplied lang
-            true => Hop(name = calledName (f, at), from = Guards::chainStart (f, at), to = Source::past (f, open), goes = true)
+            true => Hop(name = calledName (f, at), from = Source::chainStart (f, at), to = Source::past (f, open), goes = true)
             false => Hop(name = "", from = open, to = Source::past (f, open), goes = open >= 0 && !controls)
 
     // `Room.of ("a")` is known by its type: `of` says too little.
@@ -175,7 +178,7 @@ module Flows
             "]" => satSub (Source::mate (f, prev), 1)
             _ => prev
         isMember = listContains ([".", "::"], Source::sym (f, satSub (at, 1)))
-        match Source::isWord (f, at) && (isMember || !listContains (RESERVED, Source::sym (f, at)))
+        match Source::isWord (f, at) && (isMember || !isReserved (Source::sym (f, at)))
             true => at
             false => -1
 
@@ -184,7 +187,7 @@ module Flows
         prev = satSub (open, 1)
         closes = Source::mate (f, prev) >= 0 && Source::mate (f, prev) < prev
         touches = (Source::tok (f, open)).line == (Source::tok (f, prev)).lastLine
-        touches && (closes || (Source::isWord (f, prev) && !listContains (RESERVED, Source::sym (f, prev))))
+        touches && (closes || (Source::isWord (f, prev) && !isReserved (Source::sym (f, prev))))
 
     // A brace that holds a map, a record or a list, not statements.
     isValueBrace (f, lang, open) =
@@ -198,5 +201,5 @@ module Flows
                 false => Source::isWord (f, satSub (open, 1)) || prev == ">" || prev == "]"
 
     typeStart (f, open) = match Source::isWord (f, satSub (open, 1))
-        true => Guards::chainStart (f, satSub (open, 1))
+        true => Source::chainStart (f, satSub (open, 1))
         false => open

@@ -3,12 +3,9 @@
 
 namespace overwatch
 
-(** What a function decides on, what it answers with, and what a test hands
-    over, for every function and test of one file. *)
+(** What a function decides on, how it answers, and what a test hands over, for
+    every function and test of one file. *)
 module Facts
-    // A constant answer with this many digits is a result, not a flag.
-    RESULT_DIGITS = 3
-
     (** One file, read. `declares` are the paths, without `.rs`, of the modules
         it compiles for tests only. `holds` are the texts in its code that look
         like data. *)
@@ -25,6 +22,7 @@ module Facts
         rows : List<string>
         file : Source::File
         scope : Guards::Scope
+        binders : List<Binders::Binder>
         names : Map<string, bool>
         directs : bool
 
@@ -40,8 +38,9 @@ module Facts
         isTest = inTest || marksFile (f, 0)
         found = Units::find (f, Units::Place(lang = lang, owner = "", inTest = isTest))
         bound = Tables::bindings (f, lang)
-        r = Reading(path = path, lang = lang, rows = lines source, file = f, scope = Guards::scopeOf (f, lang, bound, found), names = firstNames found, directs = contains (source, Classify::DIRECTIVE))
-        inputs = Inputs::of (f, lang, bound, found)
+        binders = Binders::of (f, lang, bound, found)
+        r = Reading(path = path, lang = lang, rows = lines source, file = f, scope = Guards::scopeOf (f, lang, bound, found), binders = binders, names = firstNames found, directs = contains (source, Classify::DIRECTIVE))
+        inputs = Inputs::of (f, lang, binders, found)
         built = mapList (toList (range (0, listLength found)), \i => unitAt (r, found, inputs, i))
         FileFacts(units = filterList (built, \u => !isEmpty u.id), declares = declaredIn (f, path, lang), holds = dataTexts (f, codeRanges (found, isTest, f.count)))
 
@@ -80,9 +79,13 @@ module Facts
             false => codeFacts (r, u)
 
     codeFacts (r, u) =
-        texts = distinct (filterList (Guards::of (r.scope, max (u.body, u.from), u.to), \g => !g.isNumber))
+        guards = Guards::of (r.scope, max (u.body, u.from), u.to)
+        texts = distinct (filterList (guards, \g => !g.isNumber))
         data = filterList (texts, \g => !Wording::isTag g.value)
-        Types::Facts(names = u.names, mentions = mentionsOf (r, u), decisions = mapList (data, \g => decisionOf (r, u, g)), tags = satSub (listLength texts, listLength data), answers = hasAnswer (r, u), inputs = [], suppressed = isSuppressed (r, u))
+        others = match data
+            [] => Types::Refused
+            _ => Others::of (r.scope, u, filterList (guards, singlesOut), r.binders, r.names)
+        Types::Facts(names = u.names, mentions = mentionsOf (r, u), decisions = mapList (data, \g => decisionOf (r, u, g)), tags = satSub (listLength texts, listLength data), others = others, inputs = [], suppressed = isSuppressed (r, u))
 
     // True when a comment in the unit, or right above it, says to leave it
     // alone.
@@ -104,6 +107,11 @@ module Facts
             false => Answers::constantFor (r.scope, u, g.at)
         respelled = Source::isText (r.file, constant) && Wording::respells ((Source::tok (r.file, constant)).text, g.value)
         Types::Decision(value = g.value, asked = isAsked g, canned = constant >= 0, respelled = respelled, line = (Source::tok (r.file, g.at)).line)
+
+    // True for a constant that picks out one text. A number is about a count or
+    // a place, a mark is about a letter, and `text.split (" ")` is about the
+    // shape of any text.
+    singlesOut g = !g.isNumber && Wording::hasLetters g.value && !(isAsked g && Wording::isTag g.value)
 
     // A text in a list gets the answer that all of the list gets, not one of
     // its own.
@@ -128,21 +136,6 @@ module Facts
     keepOnce (s, g) = match mapContains (s.seen, g.value)
         true => s
         false => Once(seen = mapSet (s.seen, g.value, true), kept = listAppend (s.kept, g))
-
-    // True when the function answers with something of its own: made from its
-    // parameters, or written out like the result for one input.
-    hasAnswer (r : Reading, u) =
-        a = Answers::of (r.scope, u)
-        a.computes || foldList (a.canned, false, \(hit, text) => hit || !Wording::isTag text || RESULT_DIGITS <= digitsIn text)
-
-    digitsIn text =
-        fold (range (0, byteLength text), 0, \(n, i) => satAdd (n, digitAt (text, i)))
-
-    digitAt (text, i) =
-        b = byteAt (text, i) ?: 0
-        match b >= 48 && b <= 57
-            true => 1
-            false => 0
 
     // The functions of this file that the unit names.
     mentionsOf (r, u) =

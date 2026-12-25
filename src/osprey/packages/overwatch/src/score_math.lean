@@ -15,20 +15,23 @@ def clamp01 (x : Float) : Float :=
   if x < 0.0 then 0.0 else if x > 1.0 then 1.0 else x
 
 /-- What the evidence about one function adds up to ([OVERWATCH-EVIDENCE]): `2` is
-    suspect, `1` needs a review, `0` is nothing to report. `texts` counts the different
-    texts it decides on that look like data, `handedOver` those of them that its own
-    tests pass in, `elsewhere` those that code in another file holds too, `asked` those
-    it only looks for inside a longer text. `tags` counts the other words it decides on,
-    `oddest` is the greatest `Wording::oddness` of a text, and `answers` says that the
-    function answers with a result of its own. `canned` says that its answer to every one
-    of the texts is a constant, `respelled` that this constant is each time the text
-    itself in another spelling. -/
-def verdict (texts handedOver elsewhere asked tags oddest : Int64)
-    (answers canned respelled : Bool) : Int64 :=
+    suspect, `1` needs a review, `3` cannot be told from the source, `0` is nothing to
+    report. `texts` counts the different texts it decides on that look like data,
+    `handedOver` those of them that its own tests pass in, `elsewhere` those that code in
+    another file holds too, `asked` those it only looks for inside a longer text. `tags`
+    counts the other words it decides on, and `oddest` is the greatest
+    `Wording::oddness` of a text. `others` is what it does with any other text: `0`
+    refuses it, `1` hands it back, `2` works out an answer. `canned` says that its answer
+    to every one of the texts is a constant, `respelled` that this constant is each time
+    the text itself in another spelling. -/
+def verdict (texts handedOver elsewhere asked tags oddest others : Int64)
+    (canned respelled : Bool) : Int64 :=
+  let answersAny := others >= 2 || (others >= 1 && respelled)
   if texts <= 0 || handedOver != texts || elsewhere != 0 then 0
-  else if texts >= 2 && tags <= texts && (oddest >= 2 || (oddest >= 1 && answers)) then 2
-  else if texts >= 2 && tags <= texts && respelled then 1
-  else if texts == 1 && tags <= 0 && asked <= 0 && oddest >= 2 && canned then 1
+  else if texts >= 2 && tags <= texts && oddest >= 1 then if answersAny then 2 else 3
+  else if texts >= 2 && tags <= texts && respelled then if answersAny then 1 else 3
+  else if texts == 1 && tags <= 0 && asked <= 0 && oddest >= 2 && canned then
+    if answersAny then 1 else 3
   else 0
 
 /-- Clamp UI sidebar width into `[270, 460]` logical points. -/

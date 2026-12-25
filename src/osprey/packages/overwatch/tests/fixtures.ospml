@@ -19,9 +19,10 @@ module Fixtures
         path : string
         text : string
 
-    (** What a fixture says about one function: `flag` with a severity, `miss`
-        for an overfit that the rules do not see, `clean` for a function that
-        is none, `test` for a unit that has to be read as test code. *)
+    (** What a fixture says about one function: `flag` with a severity,
+        `undecided` for one the rules cannot decide about, `miss` for an overfit
+        that they do not see, `clean` for a function that is none, `test` for a
+        unit that has to be read as test code. *)
     export type Claim =
         word : string
         severity : string
@@ -68,6 +69,7 @@ module Fixtures
         at = \i => listGet (words, i) ?: ""
         match word
             "flag" => listAppend (acc, Claim(word = word, severity = at 1, path = at 2, symbol = join (listDrop (words, 3), " ")))
+            "undecided" => listAppend (acc, Claim(word = word, severity = "Undecided", path = at 1, symbol = rest))
             "miss" => listAppend (acc, Claim(word = word, severity = "", path = at 1, symbol = rest))
             "clean" => listAppend (acc, Claim(word = word, severity = "", path = at 1, symbol = rest))
             "test" => listAppend (acc, Claim(word = word, severity = "", path = at 1, symbol = rest))
@@ -108,23 +110,25 @@ module Fixtures
         Success report => report
         Error msg =>
             expect (msg, "a scan")
-            Types::ScanReport(root = root, judgeMode = "off", stats = Types::emptyStats (), skipped = [], findings = [], judgeCalls = Types::noJudgeCalls ())
+            Types::ScanReport(root = root, judgeMode = "off", stats = Types::emptyStats (), skipped = [], findings = [], undecided = [], judgeCalls = Types::noJudgeCalls ())
 
     (** The report about the workspace at `root` with the default settings. *)
     export scan root = scanWith (root, Types::defaultConfig (), whole ())
 
-    (** What a report flags, one sorted line for each function. *)
+    (** What a report names, one sorted line for each function. *)
     export flagged (report : Types::ScanReport) =
-        join (listSort (mapList (report.findings, \f => "${Types::severityLabel f.severity} ${f.code.path} ${f.code.symbol}")), "\n")
+        join (listSort (mapList (listConcat (report.findings, report.undecided), \f => "${Types::severityLabel f.severity} ${f.code.path} ${f.code.symbol}")), "\n")
 
     // --- Checking ---
 
-    (** Scans the workspace of a fixture. Exactly the functions it flags have to
-        be reported, and each function it names has to be found. *)
+    (** Scans the workspace of a fixture. The report has to name exactly the
+        functions that the fixture flags or calls undecided, and each function
+        in a claim has to be found. *)
     export check (fixture : Fixture) =
         root = write fixture.files
         report = scan root
-        wanted = filterList (fixture.claims, \c => c.word == "flag")
+        wanted = filterList (fixture.claims, \c => !isEmpty c.severity)
+        expect (!isEmpty (filterList (report.findings, \f => !Types::isDecided f)), false)
         expect (flagged report, join (listSort (mapList (wanted, \c => "${c.severity} ${c.path} ${c.symbol}")), "\n"))
         expect (join (mapList (report.skipped, \s => s.path), " "), "")
         expect (!isEmpty fixture.claims && !isEmpty fixture.files, true)

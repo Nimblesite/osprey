@@ -47,14 +47,18 @@ module Judge
             Error _ => add (o, f)
             Success test =>
                 r = answer (o, Question(code = f.code, test = test, texts = first.sharedInputs), cfg, ask)
-                add (r.after, judged (f, r.verdict))
+                settle (r.after, f, r.verdict)
 
     add (o : Outcome, f) = o(findings = listAppend (o.findings, f))
 
-    judged (f : Types::Finding, verdict) = match verdict
-        Types::Overfitted _ => f(severity = Types::OverfittedSev, verdict = verdict)
-        Types::Legitimate _ => f(severity = Types::NeedsReviewSev, verdict = verdict)
-        _ => f(verdict = verdict)
+    // The judge raises or lowers a finding. About a function that the rules
+    // cannot decide on it has the last word.
+    settle (o, f, verdict) = match verdict
+        Types::Overfitted _ => add (o, f(severity = Types::OverfittedSev, verdict = verdict))
+        Types::Legitimate _ => match Types::isDecided f
+            true => add (o, f(severity = Types::NeedsReviewSev, verdict = verdict))
+            false => o
+        _ => add (o, f(verdict = verdict))
 
     readPair (o, p, cfg, ask) =
         r = answer (o, Question(code = p.code, test = p.test, texts = []), cfg, ask)

@@ -83,4 +83,4 @@ module Samples
     (** A report about the shop. *)
     export report () =
         done = indexOf (Types::emptyStore (), files (), Types::defaultConfig ())
-        Types::ScanReport(root = "/work/shop", judgeMode = "off", stats = done.stats, skipped = [], findings = findings (), judgeCalls = Types::noJudgeCalls ())
+        Types::ScanReport(root = "/work/shop", judgeMode = "off", stats = done.stats, skipped = [], findings = findings (), undecided = [], judgeCalls = Types::noJudgeCalls ())

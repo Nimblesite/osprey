@@ -9,7 +9,7 @@ namespace overwatch
 (** Brings an index up to date and keeps it in `.overwatch/index.json`. *)
 module Index
     // Changes when the shape of the file or the rules that read source do.
-    FORMAT = 2
+    FORMAT = 3
 
     (** An index with the counts of the pass that made it. *)
     export type Advance =

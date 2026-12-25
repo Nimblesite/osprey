@@ -1,26 +1,14 @@
-// What a function answers with ([OVERWATCH-ANSWERS]).
+// The constant a function answers a text with ([OVERWATCH-ANSWERS]).
 
 namespace overwatch
 
-(** Tells an answer written into a function from one it works out. *)
+(** Finds the answers that are written into a function. *)
 module Answers
-    RESULT_MARKS = ["return", "=>", "->", "then", "else", "?", ":"]
     // What may stand between a text and the answer to it.
     ANSWER_MARKS = ["return", "=>", "->", "then", "?", ":", "{"]
     // The ones that an answer follows, and no other statement.
     VALUE_MARKS = ["return", "=>", "->", "then", "?"]
     NEGATIONS = ["!=", "!==", "<>", "!", "not"]
-
-    (** `canned` are the constants a function answers with. `computes` is true
-        when some answer is made from its parameters. *)
-    export type Answers =
-        canned : List<string>
-        computes : bool
-
-    (** The answers of the function `u` of `scope`. *)
-    export of (scope : Guards::Scope, u : Units::Unit) =
-        params = Binders::parameters (scope.file, scope.lang, u)
-        fold (range (u.body, u.to), Answers(canned = [], computes = false), \(acc, i) => addAt (acc, scope, u, params, i))
 
     (** Where the constant is that answers the text at `i`, as in `"a" => 5`,
         `case "a": return 5` and `if s == "a" { return 5 }`, or -1. *)
@@ -82,29 +70,11 @@ module Answers
     // such as `Some ("b")`.
     constantAt (scope : Guards::Scope, u, at, limit) =
         f = scope.file
-        end = min (limit, commaOr (f, at, statementEnd (f, at)))
+        end = Source::commaOr (f, at, min (limit, statementEnd (f, at)))
         fixed = listContains (VALUE_MARKS, Source::sym (f, satSub (at, 1))) && !mentions (scope, u, Binders::parameters (f, scope.lang, u), at, end)
         match fixed || Source::isLiteral (f, at)
             true => Tables::literalIn (f, at, end)
             false => -1
-
-    addAt (acc, scope, u, params, i) = match listContains (RESULT_MARKS, Source::sym (scope.file, i))
-        false => acc
-        true =>
-            f = scope.file
-            at = satAdd (i, 1)
-            end = min (u.to, commaOr (f, at, Source::statementEnd (f, at, columnOf (f, i))))
-            match Source::isLiteral (f, at)
-                true => acc(canned = listAppend (acc.canned, (Source::tok (f, at)).text))
-                false => acc(computes = acc.computes || isMade (scope, u, params, at, end))
-
-    commaOr (f, i, end) = match i >= end || Source::sym (f, i) == ","
-        true => i
-        false => commaOr (f, Source::past (f, i), end)
-
-    // An answer read from a table of the file is not made here.
-    isMade (scope, u, params, at, end) =
-        !mapContains (scope.shared, Source::sym (scope.file, at)) && mentions (scope, u, params, at, end)
 
     // True when a parameter or a name bound in the function is used in tokens
     // `i`–`end`, outside a nested block.

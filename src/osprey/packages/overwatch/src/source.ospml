@@ -174,11 +174,44 @@ module Source
     (** Number of commas at the depth of `i` between `from` and `i`. *)
     export commasBefore (f, from, i) = countCommas (f, from, i, 0)
 
+    (** Index of the next comma at the depth of `i`, or `end` when none comes
+        before it. *)
+    export commaOr (f, i, end) = match i >= end
+        true => end
+        false => match sym (f, i) == ","
+            true => i
+            false => commaOr (f, past (f, i), end)
+
     countCommas (f, i, to, acc) = match i >= to
         true => acc
         false => match sym (f, i) == ","
             true => countCommas (f, satAdd (i, 1), to, satAdd (acc, 1))
             false => countCommas (f, past (f, i), to, acc)
+
+    // --- Chains and names ---
+
+    (** First token of the member chain that ends at `i`: `a.b(c).d`. *)
+    export chainStart (f, i) =
+        at = calleeOf (f, i)
+        match listContains ([".", "::", "?."], sym (f, satSub (at, 1)))
+            true => chainStart (f, satSub (at, 2))
+            false => at
+
+    // The name before an argument list or an index, or the token itself.
+    calleeOf (f, i) =
+        m = mate (f, i)
+        match m >= 0 && m < i
+            false => i
+            true => match isWord (f, satSub (m, 1))
+                true => satSub (m, 1)
+                false => m
+
+    (** The first name in tokens `i`–`end`, or `""`. *)
+    export firstWord (f, i, end) = match i >= end
+        true => ""
+        false => match isWord (f, i)
+            true => sym (f, i)
+            false => firstWord (f, satAdd (i, 1), end)
 
     // --- Type arguments ---
 

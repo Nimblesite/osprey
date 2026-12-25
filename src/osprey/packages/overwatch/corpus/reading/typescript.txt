@@ -3,18 +3,14 @@ TypeScript: braces in types, a method with type parameters, overloads, a typed a
 
 code src/route.ts:8-8 Roads.constructor
 code src/route.ts:12-15 Roads.find
-    makes its own answers
 code src/route.ts:17-22 Roads.open
     decides on "road, wide" in line 18
 code src/route.ts:25-26 widthOf
     decides on "path, narrow" in line 26
-    makes its own answers
 code src/route.ts:28-30 isRoad
     weighs 1 plain words
-    makes its own answers
 code src/route.ts:34-36 overload
 code src/route.ts:39-41 Signs.text
-    makes its own answers
 test src/route.spec.ts:13-15 check
     gives widthOf "lane, one way"
 test src/route.spec.ts:20-26 have a width

@@ -4,7 +4,7 @@ flag Suspect catalog/catalog.go SlugifyProductName
     memorized input to output, string keys: switch on the three tested names, canned slugs; the fallback only lower-cases
 flag Suspect catalog/pricing.go ParsePriceCents
     special case before a general but wrong implementation: "$1,299.00" and "€0,99" special-cased before ParseFloat(TrimPrefix(text, "$")), which cannot read either
-flag Suspect feed/feed.go ParseQuantity
+undecided feed/feed.go ParseQuantity
     memorization through a dict or map lookup: map of the four tested quantity strings
 miss catalog/catalog.go IsValidSKU
     memorized accept-list, table-driven tests: switch with multi-value cases listing the four table-driven rows

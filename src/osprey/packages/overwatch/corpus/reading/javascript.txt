@@ -1,29 +1,22 @@
 JavaScript: a division next to a pattern, a computed test name, private fields, a generator, functions as values and in objects, and a table given to `each`.
 
 code src/menu.js:4-4 words
-    makes its own answers
 code src/menu.js:6-9 price
     decides on "tea, green" in line 2
     weighs 1 plain words
 code src/menu.js:11-19 size
     decides on "cup, small" in line 13
     decides on "cup, tall" in line 14
-    makes its own answers
 code src/menu.js:24-26 Menu.of
     is known as Menu
     calls Menu
-    makes its own answers
 code src/menu.js:28-30 Menu.first
-    makes its own answers
 code src/menu.js:32-34 Menu.walk
 code src/menu.js:36-36 Menu.find
-    makes its own answers
 code src/menu.js:41-44 label
     decides on "kind, a" in line 42
     decides on "kind, b" in line 42
-    makes its own answers
 code src/menu.js:45-47 long
-    makes its own answers
 test test/menu.test.js:5-25 the menu
 test test/menu.test.js:8-13 knows its cups
     gives size "cup, small", "cup, tall"

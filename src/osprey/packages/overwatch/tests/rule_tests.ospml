@@ -21,36 +21,50 @@ module Rule_tests
 
     KEYS = ["Hello  World | helloworld", " a\tB\r\nc  | abc", "A-B | a-b", " | "]
 
-    RESPELLED = ["hello-world | Hello World | true", "HELLO_WORLD | hello world | true", "Größe-1 | größe 1 | true", "a b | ab | true", "hello | hello world | false", "world hello | hello world | false", " |  | false", "- | + | false", "a1 | a2 | false"]
+    RESPELLED = ["hello-world | Hello World | true", "HELLO_WORLD | hello world | true", "Größe-1 | größe 1 | true", "a b | ab | true", "hello | hello world | false", "world hello | hello world | true", "John Smith | smith, john | true", "hello | hallo | false", "creme-brulee | Crème brûlée | true", "strasse 1 | Straße 1 | true", "crme | Crème | true", "cremes ab | Crème | false", "abcd | abc | false", " |  | false", "- | + | false", "a1 | a2 | false"]
 
-    // texts, handed over, elsewhere, asked, tags, oddest, then whether it has
-    // answers of its own, constant ones, and ones that respell the text.
+    // Texts, how many of them the tests hand over and other files hold, how many
+    // it only looks for, its tags, the greatest oddness; what becomes of any
+    // other text: 0 refused, 1 handed back, 2 an answer worked out; whether its
+    // answers are constants, and respell the texts. The verdict comes last:
+    // 0 nothing, 1 worth a review, 2 suspect, 3 undecided.
     VERDICTS = [
-    // Several texts: numbers and sentences are enough, marks need a
-    // function that answers for itself, plain phrases need respelling.
-    "2 | 2 | 0 | 0 | 0 | 2 | - | 2",
-    "2 | 2 | 0 | 0 | 0 | 1 | own | 2",
-    "2 | 2 | 0 | 0 | 0 | 1 | - | 0",
-    "2 | 2 | 0 | 0 | 0 | 0 | own constant | 0",
-    "2 | 2 | 0 | 0 | 0 | 0 | constant respelled | 1",
-    "5 | 5 | 0 | 5 | 5 | 2 | - | 2",
+    // Several texts, one of them odd, in a function that answers any text.
+    "2 | 2 | 0 | 0 | 0 | 2 | 2 | - | 2",
+    "2 | 2 | 0 | 0 | 0 | 1 | 2 | - | 2",
+    "5 | 5 | 0 | 5 | 5 | 2 | 2 | - | 2",
+    "2 | 2 | 0 | 0 | 0 | 2 | 1 | constant respelled | 2",
+    // One that refuses other texts, or hands them back, may hold a real list.
+    "8 | 8 | 0 | 0 | 0 | 2 | 0 | - | 3",
+    "2 | 2 | 0 | 0 | 0 | 1 | 0 | constant | 3",
+    "2 | 2 | 0 | 0 | 0 | 2 | 1 | constant | 3",
+    "2 | 2 | 0 | 0 | 0 | 2 | 0 | constant respelled | 3",
+    // Plain phrases count only when the answers respell them.
+    "2 | 2 | 0 | 0 | 0 | 0 | 2 | constant | 0",
+    "2 | 2 | 0 | 0 | 0 | 0 | 0 | constant | 0",
+    "2 | 2 | 0 | 0 | 0 | 0 | 2 | constant respelled | 1",
+    "2 | 2 | 0 | 0 | 0 | 0 | 1 | constant respelled | 1",
+    "2 | 2 | 0 | 0 | 0 | 0 | 0 | constant respelled | 3",
     // One text not handed over, one known elsewhere, or more plain words
     // than texts: nothing.
-    "3 | 2 | 0 | 0 | 0 | 2 | own constant respelled | 0",
-    "3 | 0 | 0 | 0 | 0 | 2 | own constant respelled | 0",
-    "3 | 3 | 1 | 0 | 0 | 2 | own constant respelled | 0",
-    "3 | 3 | 0 | 0 | 4 | 2 | own constant respelled | 0",
-    "0 | 0 | 0 | 0 | 0 | 2 | own constant respelled | 0",
-    "-1 | -1 | 0 | 0 | 0 | 2 | own constant respelled | 0",
+    "3 | 2 | 0 | 0 | 0 | 2 | 2 | constant respelled | 0",
+    "3 | 0 | 0 | 0 | 0 | 2 | 2 | constant respelled | 0",
+    "3 | 3 | 1 | 0 | 0 | 2 | 2 | constant respelled | 0",
+    "3 | 3 | 0 | 0 | 4 | 2 | 2 | constant respelled | 0",
+    "0 | 0 | 0 | 0 | 0 | 2 | 2 | constant respelled | 0",
+    "-1 | -1 | 0 | 0 | 0 | 2 | 2 | constant respelled | 0",
     // One text: only an odd one, compared, alone, and answered with a
     // constant.
-    "1 | 1 | 0 | 0 | 0 | 2 | constant | 1",
-    "1 | 1 | 0 | 0 | 0 | 2 | own | 0",
-    "1 | 1 | 0 | 0 | 0 | 1 | own constant respelled | 0",
-    "1 | 1 | 0 | 1 | 0 | 2 | own constant respelled | 0",
-    "1 | 1 | 0 | 0 | 1 | 2 | own constant respelled | 0",
-    "1 | 0 | 0 | 0 | 0 | 2 | own constant respelled | 0",
-    "1 | 1 | 1 | 0 | 0 | 2 | own constant respelled | 0"
+    "1 | 1 | 0 | 0 | 0 | 2 | 2 | constant | 1",
+    "1 | 1 | 0 | 0 | 0 | 2 | 1 | constant respelled | 1",
+    "1 | 1 | 0 | 0 | 0 | 2 | 1 | constant | 3",
+    "1 | 1 | 0 | 0 | 0 | 2 | 0 | constant | 3",
+    "1 | 1 | 0 | 0 | 0 | 2 | 2 | - | 0",
+    "1 | 1 | 0 | 0 | 0 | 1 | 2 | constant respelled | 0",
+    "1 | 1 | 0 | 1 | 0 | 2 | 2 | constant respelled | 0",
+    "1 | 1 | 0 | 0 | 1 | 2 | 2 | constant respelled | 0",
+    "1 | 0 | 0 | 0 | 0 | 2 | 2 | constant respelled | 0",
+    "1 | 1 | 1 | 0 | 0 | 2 | 2 | constant respelled | 0"
     ]
 
     export run () =
@@ -67,8 +81,8 @@ module Rule_tests
 
     weighed cells =
         n = \i => Checks::number (cells, i)
-        said = Checks::cell (cells, 6)
-        "${ScoreMath::verdict (n 0, n 1, n 2, n 3, n 4, n 5, contains (said, "own"), contains (said, "constant"), contains (said, "respelled"))}"
+        said = Checks::cell (cells, 7)
+        "${ScoreMath::verdict (n 0, n 1, n 2, n 3, n 4, n 5, n 6, contains (said, "constant"), contains (said, "respelled"))}"
 
     bounds () =
         Checks::rows (["-5 | 270", "0 | 270", "270 | 270", "300 | 300", "460 | 460", "461 | 460", "9000 | 460"], \c => "${ScoreMath::clampAsideWidth (Checks::number (c, 0))}")

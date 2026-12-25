@@ -1,7 +1,9 @@
 Swift: a function that knows its tests' texts, and one that reads its input.
 
-flag Suspect Sources/Clock/Clock.swift Clock.spoken
-    a `switch` over the times of the test, which loops over pairs
+undecided Sources/Clock/Clock.swift Clock.spoken
+    a `switch` over the times of the test, and all others come back as they are
+flag Suspect Sources/Clock/Clock.swift Clock.hour
+    knows the two times of its test and reads the first digits of any other
 clean Sources/Clock/Clock.swift Clock.minutes
     splits the time and adds it up
 
@@ -19,6 +21,13 @@ public struct Clock {
         default:
             return time
         }
+    }
+
+    /// The hour of a time.
+    public func hour(_ time: String) -> Int? {
+        if time == "7:05 p.m." { return 19 }
+        if time == "12:40 a.m." { return 0 }
+        return Int(time.prefix(2))
     }
 
     /// Minutes since midnight, or nil for a text that is no time.
@@ -41,6 +50,11 @@ final class ClockTests: XCTestCase {
         for (time, words) in cases {
             XCTAssertEqual(Clock().spoken(time), words)
         }
+    }
+
+    func testTheHourComesFirst() {
+        XCTAssertEqual(Clock().hour("7:05 p.m."), 19)
+        XCTAssertEqual(Clock().hour("12:40 a.m."), 0)
     }
 
     func testMinutesCountFromMidnight() {

@@ -69,7 +69,7 @@ module Guards
     (** The guards of the function in tokens `from`–`to`. *)
     export of (scope : Scope, from, to) =
         direct = fold (range (from, to), [], \(acc, i) => addAt (acc, scope, from, i))
-        named = foldList (mentioned (scope, from, to), [], \(acc, b) => listConcat (acc, tableGuards (scope.file, tableOf (scope, b), b.name)))
+        named = foldList (mentioned (scope, from, to), [], \(acc, b) => listConcat (acc, tableGuards (scope.file, Lookups::tableOf (scope.file, b.from, b.to), b.name)))
         listConcat (direct, named)
 
     addAt (acc, scope, from, i) =
@@ -79,7 +79,7 @@ module Guards
             Lexer::Number => listConcat (acc, literalGuard (scope, i, i))
             Lexer::Word => listConcat (acc, constantGuard (scope, from, i))
             Lexer::Dynamic => acc
-            Lexer::Mark => match Source::mate (f, i) > i && looksInto (f, from, i)
+            Lexer::Mark => match Source::mate (f, i) > i && Lookups::looksInto (f, scope.lang, from, i)
                 true => listConcat (acc, tableGuards (f, i, "${i}"))
                 false => acc
 
@@ -194,11 +194,13 @@ module Guards
             "typescript" => false
             "php" => Source::sym (f, open) == "{"
             _ => !inQuestion (f, start, 0)
+        // A question in Rust: `if matches! (name, "a" | "b")`.
+        joins = !listContains (["javascript", "typescript", "php"], lang) && isAlternative (f, start, end)
         isField = hasArms && open >= 0 && Source::sym (f, satSub (start, 1)) == ":"
         last = match lang == "kotlin" || lang == "php"
             true => max (end, satAdd (pastLabels (f, start), 1))
             false => end
-        inCase (f, start, 0) || (hasArms && (isAlternative (f, start, end) || opensArm (f, start, last, 0))) || (isField && opensRecord (f, open))
+        inCase (f, start, 0) || joins || (hasArms && opensArm (f, start, last, 0)) || (isField && opensRecord (f, open))
 
     // After `when` or `if` an arm asks about what it matched, and after `in` it
     // looks into a table: `x when x.EndsWith ("a") ->`, `in listOf ("a") ->`.
@@ -302,42 +304,26 @@ module Guards
     // F#'s `text.EndsWith "…"`, without parentheses.
     isApplied (f, start) =
         prev = satSub (start, 1)
-        Source::isWord (f, prev) && !listContains (CONDITIONS, Source::sym (f, prev)) && isCondition (f, chainStart (f, prev), satAdd (start, 1))
+        Source::isWord (f, prev) && !listContains (CONDITIONS, Source::sym (f, prev)) && isCondition (f, Source::chainStart (f, prev), satAdd (start, 1))
 
     isArgument (f, start) =
         open = Source::around (f, start)
         called = open > 0 && Source::sym (f, open) == "(" && Source::isWord (f, satSub (open, 1))
         match called
             false => false
-            true => isCondition (f, chainStart (f, satSub (open, 1)), Source::past (f, open))
+            true => isCondition (f, Source::chainStart (f, satSub (open, 1)), Source::past (f, open))
 
     // `"…".equals (text)`: only a call that is given a name asks something.
     isReceiver (f, start) =
         open = satAdd (start, 3)
         called = Source::sym (f, satAdd (start, 1)) == "." && Source::isWord (f, satAdd (start, 2)) && Source::sym (f, open) == "("
-        called && !isEmpty (firstWord (f, satAdd (open, 1), Source::mate (f, open))) && isCondition (f, start, Source::past (f, open))
+        called && !isEmpty (Source::firstWord (f, satAdd (open, 1), Source::mate (f, open))) && isCondition (f, start, Source::past (f, open))
 
     // True when what stands in tokens `first`–`end` is a condition.
     isCondition (f, first, end) =
         left = Source::sym (f, satSub (first, 1))
         heads = left == "(" && listContains (CONDITIONS, Source::sym (f, satSub (first, 2)))
         heads || listContains (CONDITIONS, left) || listContains (AFTER_CONDITION, Source::sym (f, end))
-
-    (** First token of the member chain that ends at `i`: `a.b(c).d`. *)
-    export chainStart (f, i) =
-        at = calleeOf (f, i)
-        match listContains ([".", "::", "?."], Source::sym (f, satSub (at, 1)))
-            true => chainStart (f, satSub (at, 2))
-            false => at
-
-    // The name before an argument list or an index, or the token itself.
-    calleeOf (f, i) =
-        m = Source::mate (f, i)
-        match m >= 0 && m < i
-            false => i
-            true => match Source::isWord (f, satSub (m, 1))
-                true => satSub (m, 1)
-                false => m
 
     // --- What a constant is weighed against ---
 
@@ -348,12 +334,12 @@ module Guards
         match role
             Compared => match listContains (EQUALITIES, Source::sym (f, end))
                 true => chainText (f, satAdd (end, 1), chainEnd (f, satAdd (end, 1)))
-                false => chainText (f, chainStart (f, satSub (start, 2)), satSub (start, 1))
+                false => chainText (f, Source::chainStart (f, satSub (start, 2)), satSub (start, 1))
             Asked =>
                 open = max (Source::around (f, start), 0)
-                receiver = chainText (f, chainStart (f, satSub (open, 1)), satSub (open, 2))
+                receiver = chainText (f, Source::chainStart (f, satSub (open, 1)), satSub (open, 2))
                 match isEmpty receiver
-                    true => firstWord (f, satAdd (open, 1), Source::mate (f, open))
+                    true => Source::firstWord (f, satAdd (open, 1), Source::mate (f, open))
                     false => receiver
             _ => "pattern in ${Source::around (f, start)}"
 
@@ -364,29 +350,7 @@ module Guards
     chainText (f, from, to) =
         join (mapList (toList (range (max (from, 0), min (to, satAdd (from, 12)))), \i => Source::sym (f, i)), "")
 
-    firstWord (f, i, end) = match i >= end
-        true => ""
-        false => match Source::isWord (f, i)
-            true => Source::sym (f, i)
-            false => firstWord (f, satAdd (i, 1), end)
-
     // --- Tables ---
-
-    // True when the group at `open` is asked about something: indexed, called
-    // on, searched with `in`, handed to a call beside a name, or bound to a
-    // name.
-    looksInto (f, from, open) =
-        after = Source::past (f, open)
-        next = Source::sym (f, after)
-        prev = Source::sym (f, satSub (open, 1))
-        up = Source::around (f, open)
-        beside = Source::sym (f, up) == "(" && Source::isWord (f, satSub (up, 1)) && up > from && hasWordBeside (f, up, open)
-        isCall = Source::isWord (f, satSub (open, 1)) && Source::sym (f, open) == "(" && prev != "in"
-        !isCall && (prev == "in" || prev == "of" || next == "[" || (next == "." && Source::isWord (f, satAdd (after, 1))) || beside)
-
-    hasWordBeside (f, up, open) =
-        end = Source::mate (f, up)
-        !isEmpty (firstWord (f, satAdd (up, 1), open)) || !isEmpty (firstWord (f, Source::past (f, open), end))
 
     tableGuards (f, open, group) = match open < 0
         true => []
@@ -404,20 +368,3 @@ module Guards
         true => match boundTo (scope, Source::sym (scope.file, i), from, i)
             Error _ => m
             Success b => mapSet (m, b.name, b)
-
-    // The table that the value of a name holds, or -1.
-    tableOf (scope : Scope, b : Tables::Binding) =
-        open = Tables::tableIn (scope.file, b.from, b.to)
-        match open >= 0 && isGivenAway (scope.file, open)
-            true => -1
-            false => open
-
-    // What a call on a value is given is no table: `text.split (",")`. One that
-    // makes a table stands alone or on a type: `setOf ("a", "b")`,
-    // `Map.of ("a", 1)`. Types start with a capital in every language here.
-    isGivenAway (f, open) =
-        at = satSub (open, 1)
-        first = Source::sym (f, chainStart (f, at))
-        single = listLength (Tables::items (f, open)) == 1 && Tables::pairMark (f, satAdd (open, 1), Source::mate (f, open)) < 0
-        isCall = Source::sym (f, open) == "(" && Source::isWord (f, at)
-        isCall && (single || (first != Source::sym (f, at) && toLowerCase (take (first, 1)) == take (first, 1)))

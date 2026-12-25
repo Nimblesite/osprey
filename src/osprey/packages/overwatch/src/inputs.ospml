@@ -49,9 +49,8 @@ module Inputs
     // --- One file ---
 
     (** The texts each test in `units` hands over, in the order of `units`.
-        Code units give an empty list. *)
-    export of (f, lang, bound, units : List<Units::Unit>) =
-        order = Binders::of (f, lang, bound, units)
+        `order` are the binders of the file. Code units give an empty list. *)
+    export of (f, lang, order, units : List<Units::Unit>) =
         outer = outermost units
         blank = Context(file = f, lang = lang, shared = groupOf (0, f.count, bindersOutside (order, outer)), groups = groupsOf (order, outer), calls = callsOf (f, lang, units), structs = Tables::structs (f, lang), known = Map ())
         // A helper's parameters get their values from calls further down, so

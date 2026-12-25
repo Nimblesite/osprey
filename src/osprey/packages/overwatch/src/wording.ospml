@@ -102,19 +102,51 @@ module Wording
     export key text =
         toLowerCase (join (filterList (split (spaced text, " ") ?: [text], \w => !isEmpty w), ""))
 
-    (** True when `answer` spells `text` with the same letters and digits, in
-        another case or between other marks: `hello-world` for `Hello World`. *)
-    export respells (answer, text) = !isEmpty (letters text) && letters answer == letters text
+    (** True when `answer` has the letters and digits of `text`, in another case
+        or order and between other marks: `hello-world` for `Hello World`,
+        `Ada Park` for `PARK, ada`. A letter outside ASCII may turn into up to
+        two others, as in `creme` and `Crème`. *)
+    export respells (answer, text) =
+        lost = without (letters text, letters answer)
+        more = without (letters answer, letters text)
+        plain = filterList (lost, \c => byteLength c == 1)
+        hasLetters text && isEmpty plain && satMul (listLength lost, 2) >= listLength more
 
-    // Small letters and digits only.
+    (** True when `text` holds a letter or a digit. *)
+    export hasLetters text = !isEmpty (letters text)
+
+    // Small letters and digits only, sorted.
     letters text =
         low = toLowerCase text
-        join (mapList (toList (range (0, byteLength low)), \i => letterAt (low, i)), "")
+        listSort (filterList (mapList (toList (range (0, byteLength low)), \i => letterAt (low, i)), \c => !isEmpty c))
 
     letterAt (low, i) =
-        b = byteAt (low, i) ?: 0
-        match Bytes::isNameByte b && b != 95
-            true => substring (low, i, satAdd (i, 1)) ?: ""
-            false => ""
+        b = Bytes::at (low, i)
+        plain = b < 128 && Bytes::isNameByte b && b != 95
+        match plain
+            true => Bytes::slice (low, i, satAdd (i, 1))
+            false => match b >= 192
+                true => Bytes::slice (low, i, charEnd (low, satAdd (i, 1)))
+                false => ""
+
+    // Index after the rest of the character whose first byte is before `i`.
+    charEnd (low, i) =
+        b = Bytes::at (low, i)
+        match b >= 128 && b < 192
+            true => charEnd (low, satAdd (i, 1))
+            false => i
+
+    // What of `from` is left when each of `taken`, once, is taken away. Both
+    // are sorted.
+    without (from, taken) = leftOver (from, taken, 0, 0, [])
+
+    leftOver (from, taken, i, j, kept) = match listGet (from, i)
+        Error _ => kept
+        Success c => match listGet (taken, j)
+            Error _ => listConcat (kept, listDrop (from, i))
+            Success t => match Order::strings (c, t)
+                0 => leftOver (from, taken, satAdd (i, 1), satAdd (j, 1), kept)
+                1 => leftOver (from, taken, i, satAdd (j, 1), kept)
+                _ => leftOver (from, taken, satAdd (i, 1), j, listAppend (kept, c))
 
     spaced text = foldList (["\n", "\r", "\t"], text, \(acc, c) => replace (acc, c, " ") ?: acc)

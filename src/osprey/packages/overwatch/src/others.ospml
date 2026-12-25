@@ -1,0 +1,435 @@
+// What a function does with a text it does not know ([OVERWATCH-OTHERS]).
+//
+// A list that refuses every other text may be a real one: the units on offer,
+// the card numbers of a sandbox. A function that works out an answer for any
+// text has no reason to know the ones its tests pass in.
+
+namespace overwatch
+
+(** Tells a function that refuses all texts but its own from one that hands
+    them back and one that works out an answer for them. *)
+module Others
+    // How much of a value comes from the input: `found` was looked up with it,
+    // `fixed` does not depend on it, `given` is the input itself or a tidied
+    // copy, and `worked` is made from the input and something else.
+    found = -1
+    fixed = 0
+    given = 1
+    worked = 2
+
+    // Prelude and keywords that make a failure out of what follows them.
+    FAILURES = ["throw", "raise", "Err", "Error"]
+    // Statements whose arms and blocks are read on their own.
+    BLOCKS = ["match", "switch", "when", "for", "foreach", "while", "loop", "try", "do", "let"]
+    LEADS = ["return", "yield", "await", "&", "*"]
+    HEADERS = ["if", "while", "guard", "else", "}"]
+    // What stands between the values that an expression chooses from.
+    CHOICES = ["??", "||", "or", ",", ":", "else", "then"]
+    // Languages in which functions start with a capital as types do.
+    CAPITAL_CALLS = ["go", "csharp", "fsharp", "c", "cpp"]
+
+    // A function being read. `levels` says how much of each name comes from
+    // the input, and only a text of `guards` leads to the ranges in `known`.
+    type Look =
+        file : Source::File
+        lang : string
+        shared : Map<string, Tables::Binding>
+        from : int
+        to : int
+        guards : List<Guards::Guard>
+        calls : Map<string, bool>
+        known : List<Tables::Item>
+        levels : Map<string, int>
+
+    (** What the function `u` does with a text that is none of `guards`, the
+        constants it decides on. `binders` are those of the file, and `calls`
+        holds the names of the file's functions. *)
+    export of (scope : Guards::Scope, u : Units::Unit, guards, binders : List<Binders::Binder>, calls) =
+        f = scope.file
+        blank = Look(file = f, lang = scope.lang, shared = scope.shared, from = u.body, to = u.to, guards = guards, calls = calls, known = [], levels = Map ())
+        own = filterList (binders, \b => b.at >= u.body && b.at < u.to && !b.given)
+        look = blank(levels = foldList (inputsOf (f, scope.lang, u), sharedLevels blank, \(m, name) => mapSet (m, name, given)))
+        first = learn (learn (look, own), own)
+        known = Branches::knownOnly (f, scope.lang, u.body, u.to, \(from, to) => holdsFound (first, from, to))
+        l = learn (learn (look(known = known), own), own)
+        best = fold (range (l.from, l.to), bodyLevel l, \(m, i) => max (m, answerLevel (l, i)))
+        match best
+            2 => Types::WorkedOut
+            1 => Types::HandedBack
+            _ => Types::Refused
+
+    // A method without parameters works on its object.
+    inputsOf (f, lang, u) =
+        names = Binders::parameters (f, lang, u)
+        match filterList (names, \n => n != "self" && n != "this")
+            [] => ["this", "self"]
+            others => others
+
+    // --- What the names stand for ---
+
+    // The tables and constants outside the function that hold its texts.
+    sharedLevels l = fold (range (l.from, l.to), Map (), \(m, i) => sharedLevel (m, l, Source::sym (l.file, i)))
+
+    sharedLevel (m, l, name) = match mapGet (l.shared, name)
+        Error _ => m
+        Success b => match holdsGuard (l, b.from, b.to)
+            true => mapSet (m, name, found)
+            false => m
+
+    // One pass over all that gives a name its value, in order.
+    learn (l, binders) =
+        named = foldList (binders, l, learnBinder)
+        fold (range (l.from, l.to), named, learnMark)
+
+    learnBinder (l, b : Binders::Binder) =
+        assigned = isAssign (l.file, satSub (b.from, 1))
+        end = match assigned
+            true => valueEnd (l, b.from)
+            false => b.to
+        level = levelAt (l, b.at, b.from, end)
+        match assigned || level < given
+            true => learnName (l, b.name, level)
+            // What a loop over the input meets is a part of it.
+            false => learnName (l, b.name, worked)
+
+    isAssign (f, i) = Source::sym (f, i) == "=" || Source::sym (f, i) == ":="
+
+    // A name keeps the most it was ever given, and `found` over `fixed`.
+    learnName (l : Look, name, level) =
+        old = mapGet (l.levels, name) ?: level
+        most = match max (old, level) < given
+            true => min (old, level)
+            false => max (old, level)
+        l(levels = mapSet (l.levels, name, most))
+
+    learnMark (l, i) = match Source::sym (l.file, i)
+        "=" => spread (l, i)
+        ":=" => spread (l, i)
+        "+=" => grown (l, satSub (i, 1), levelAt (l, i, satAdd (i, 1), valueEnd (l, satAdd (i, 1))))
+        "." => changed (l, i)
+        "=>" => anyOther (l, i)
+        "->" => anyOther (l, i)
+        _ => l
+
+    // `let (a, b) = v`, `const { a, b } = v`, `Some (a) = v` and `a, b := v`
+    // give each name the level of `v`; `out[k] = v` lets `out` grow.
+    spread (l, eq) =
+        f = l.file
+        prev = satSub (eq, 1)
+        open = Source::mate (f, prev)
+        level = levelAt (l, eq, satAdd (eq, 1), valueEnd (l, satAdd (eq, 1)))
+        isElement = Source::sym (f, prev) == "]" && isName (f, satSub (open, 1)) && !(Source::tok (f, open)).first
+        match open >= 0 && open < prev
+            false => beside (l, prev, level)
+            true => match isElement
+                true => grown (l, satSub (open, 1), level)
+                false => fold (range (open, prev), l, \(acc, i) => learnWord (acc, i, level))
+
+    isName (f, i) = Source::isWord (f, i) && !Flows::isReserved (Source::sym (f, i))
+
+    learnWord (l, i, level) = match Source::isWord (l.file, i)
+        true => learnName (l, Source::sym (l.file, i), level)
+        false => l
+
+    // The names before the last one of `a, b := v`.
+    beside (l, at, level) = match Source::sym (l.file, satSub (at, 1)) == "," && Source::isWord (l.file, satSub (at, 2))
+        true => beside (learnWord (l, satSub (at, 2), level), satSub (at, 2), level)
+        false => l
+
+    // The name at `at` takes in a value of this level.
+    grown (l, at, level) = match level >= given && Source::isWord (l.file, at)
+        true => learnName (l, Source::sym (l.file, at), worked)
+        false => l
+
+    // `out.push (v)` as a statement of its own lets `out` grow.
+    changed (l, dot) =
+        f = l.file
+        at = satSub (dot, 1)
+        open = satAdd (dot, 2)
+        isStatement = (Source::tok (f, at)).first && Source::isWord (f, at) && Source::sym (f, open) == "("
+        match isStatement && !mapContains (l.levels, Source::sym (f, at)) || isStatement && (mapGet (l.levels, Source::sym (f, at)) ?: given) == fixed
+            true => grown (l, at, levelAt (l, at, satAdd (open, 1), Source::mate (f, open)))
+            false => l
+
+    // `other => …` and `other when … => …` stand for whatever the match is
+    // about.
+    anyOther (l, arrow) =
+        f = l.file
+        start = Branches::armStart (f, satSub (arrow, 1))
+        at = match Source::sym (f, start) == "case"
+            true => satAdd (start, 1)
+            false => start
+        name = Source::sym (f, at)
+        isWhole = satAdd (at, 1) == arrow || listContains (["when", "if"], Source::sym (f, satAdd (at, 1)))
+        match Branches::isArm (f, l.lang, l.from, arrow) && isWhole && isName (f, at) && !isCapital name && !Branches::isFixed name
+            true => learnName (l, name, min (headLevel (l, at), given))
+            false => l
+
+    // The level of what the match around the arm at `i` looks at. F#'s
+    // `function | … -> …` looks at an argument without a name.
+    headLevel (l, i) =
+        head = Branches::headOf (l.file, i)
+        tally = tallyIn (l, head.from, head.to)
+        isUnnamed = Branches::markOr (l.file, "function", head.from, head.to) < head.to
+        match holdsFound (l, head.from, head.to)
+            true => found
+            false => match isUnnamed
+                true => given
+                false => tally.top
+
+    // Where the value from `from` on ends. In a header it ends at the block.
+    valueEnd (l, from) =
+        f = l.file
+        line = Source::lineStart (f, from)
+        end = min (l.to, Source::statementEnd (f, from, (Source::tok (f, line)).col))
+        match listContains (HEADERS, Source::sym (f, line))
+            true => Branches::markOr (f, "{", from, end)
+            false => end
+
+    // --- What the function answers with ---
+
+    // The level of the answer that the token at `i` leads to, if it does.
+    answerLevel (l, i) = match Source::sym (l.file, i)
+        "return" => answerAfter (l, i)
+        "yield" => answerAfter (l, i)
+        "=>" => armLevel (l, i)
+        "->" => armLevel (l, i)
+        _ => fixed
+
+    armLevel (l, i) = match Branches::isArm (l.file, l.lang, l.from, i)
+        true => answerAfter (l, i)
+        false => fixed
+
+    // An answer of several values, such as Go's with its error, is its first.
+    answerAfter (l, i) =
+        f = l.file
+        at = satAdd (i, 1)
+        end = min (l.to, Source::statementEnd (f, at, (Source::tok (f, Source::lineStart (f, i))).col))
+        value (l, at, Source::commaOr (f, at, end))
+
+    // The level of a body that is a value itself.
+    bodyLevel l = match l.lang
+        "rust" => tailLevel (l, Branches::markOr (l.file, "{", l.from, l.to))
+        "osprey" => lastLevel (l, l.from)
+        "fsharp" => lastLevel (l, l.from)
+        "go" => fixed
+        "python" => fixed
+        _ => writtenLevel (l, l.from)
+
+    // `=> value` after the parameters, and Kotlin's `= value`.
+    writtenLevel (l, i) = match i >= l.to
+        true => fixed
+        false => match Source::sym (l.file, i)
+            "{" => fixed
+            "=>" => value (l, satAdd (i, 1), l.to)
+            "=" => value (l, satAdd (i, 1), l.to)
+            _ => writtenLevel (l, Source::past (l.file, i))
+
+    // The last statement of a body written as lines.
+    lastLevel (l, i) =
+        end = Source::statementEnd (l.file, i, (Source::tok (l.file, Source::lineStart (l.file, i))).col)
+        match end > i && end < l.to
+            true => lastLevel (l, end)
+            false => value (l, i, l.to)
+
+    // What a Rust block gives: the expression after its last statement.
+    tailLevel (l, open) =
+        end = Source::mate (l.file, open)
+        match end > open && Source::sym (l.file, satSub (end, 1)) != ";"
+            true => value (l, tailStart (l.file, satSub (end, 1), open), end)
+            false => fixed
+
+    tailStart (f, i, open) =
+        at = max (satAdd (Source::before (f, i), 1), satAdd (open, 1))
+        prev = Source::sym (f, satSub (at, 1))
+        match satSub (at, 1) <= open || prev == ";" || (prev == "}" && (Source::tok (f, at)).first)
+            true => at
+            false => tailStart (f, satSub (at, 1), open)
+
+    // --- The level of a value ---
+
+    // The level of a value that is given at `at`: `found` when only a known
+    // text leads there, or when it is nothing but looked up.
+    levelAt (l, at, from, to) =
+        level = value (l, from, to)
+        match isKnown (l, at) || (level < given && holdsFound (l, from, to))
+            true => found
+            false => level
+
+    isKnown (l : Look, i) = foldList (l.known, false, \(hit, k) => hit || (i >= k.from && i < k.to))
+
+    // The highest level among what the expression in tokens `from`–`to` can be.
+    value (l, from, to) =
+        f = l.file
+        at = pastLeads (f, from, to)
+        match at < to && Source::sym (f, at) == "(" && Source::past (f, at) == to
+            true => value (l, satAdd (at, 1), satSub (to, 1))
+            false => choose (l, at, at, to, fixed)
+
+    pastLeads (f, i, to) = match i < to && listContains (LEADS, Source::sym (f, i))
+        true => pastLeads (f, satAdd (i, 1), to)
+        false => i
+
+    // Walks over an expression. `start` is where the current choice began.
+    choose (l, start, i, to, best) =
+        here = Source::sym (l.file, i)
+        match i >= to
+            true => max (best, choiceLevel (l, start, to))
+            false => match listContains (CHOICES, here)
+                true => choose (l, satAdd (i, 1), satAdd (i, 1), to, max (best, choiceLevel (l, start, i)))
+                false => match here == "if" || here == "elif"
+                    true => skipQuestion (l, i, to, max (best, choiceLevel (l, start, i)))
+                    false => match here == "?" && Branches::hasTernary l.lang
+                        // What stood before the mark was the question.
+                        true => choose (l, satAdd (i, 1), satAdd (i, 1), to, best)
+                        false => choose (l, start, Source::past (l.file, i), to, best)
+
+    // Goes on after the question of the `if` at `i`.
+    skipQuestion (l, i, to, best) =
+        f = l.file
+        next = satAdd (i, 1)
+        after = match l.lang
+            "kotlin" => Source::past (f, next)
+            "rust" => Branches::markOr (f, "{", next, to)
+            "python" => Branches::markOr (f, "else", next, to)
+            _ => Branches::markOr (f, "then", next, to)
+        choose (l, after, after, to, best)
+
+    choiceLevel (l, from, to) =
+        f = l.file
+        head = Source::sym (f, from)
+        fails = listContains (FAILURES, head) || listContains (BLOCKS, head)
+        match from >= to || fails || isKnown (l, from)
+            true => fixed
+            false => match holdsFound (l, from, to)
+                true => defaultLevel (l, from, to)
+                false => plainLevel (l, from, to)
+
+    // What a look-up gives for a text it does not find.
+    defaultLevel (l, from, to) =
+        spans = Branches::defaults (l.file, from, to, \(a, b) => hasFound (l, a, b), \(a, b) => value (l, a, b) == given)
+        foldList (spans, fixed, \(m, s) => max (m, value (l, s.from, s.to)))
+
+    plainLevel (l, from, to) = match Source::sym (l.file, from) == "{" && listContains (["rust", "kotlin", "swift", "java"], l.lang)
+        true => tailLevel (l, from)
+        false => match fieldsAt (l, from, to)
+            -1 => weigh (tallyIn (l, from, to))
+            open => value (l, satAdd (open, 1), Source::mate (l.file, open))
+
+    // The bracket of a value that only holds others, or -1: `{ name: x }`,
+    // `[x, 0]`, `new Style (x, 0)` and `Style (x, 0)`.
+    fieldsAt (l, from, to) =
+        f = l.file
+        open = Source::mate (f, satSub (to, 1))
+        name = Source::sym (f, satSub (open, 1))
+        isType = isCapital name && (Source::sym (f, open) == "{" || Source::sym (f, from) == "new" || !listContains (CAPITAL_CALLS, l.lang))
+        match open >= from && open < to
+            false => -1
+            true => match open == from || (isType && isPath (f, from, open))
+                true => open
+                false => -1
+
+    isCapital name =
+        first = take (name, 1)
+        !isEmpty name && toLowerCase first != first
+
+    // Nothing but names and what joins them.
+    isPath (f, i, to) = match i >= to
+        true => true
+        false => (Source::isWord (f, i) || listContains ([".", "::"], Source::sym (f, i))) && isPath (f, satAdd (i, 1), to)
+
+    // --- What a value is made of ---
+
+    // `names` counts the names from the input, `top` is the highest level of
+    // one, `constants` counts the literals beside them and `foreign` the names
+    // of other things that calls are given. `phrase` is true when a text with
+    // words in it stands there, `calls` when one of the file's own functions is
+    // called.
+    type Tally =
+        names : int
+        top : int
+        constants : int
+        foreign : int
+        phrase : bool
+        calls : bool
+
+    // Words around the input make a message of it, not an answer. One name of
+    // something else may be a locale, which only says how to tidy.
+    weigh (t : Tally) = match t.names > 0
+        false => fixed
+        true => match t.calls || (!t.phrase && (satAdd (t.names, t.constants) > 1 || t.foreign > 1))
+            true => 2
+            false => t.top
+
+    tallyIn (l, from, to) =
+        fold (range (from, to), Tally(names = 0, top = fixed, constants = 0, foreign = 0, phrase = false, calls = false), \(t, i) => tallyAt (t, l, i, to))
+
+    tallyAt (t, l, i, to) =
+        k = Source::tok (l.file, i)
+        match k.kind
+            Lexer::Mark => t
+            Lexer::Number => t(constants = satAdd (t.constants, 1))
+            Lexer::Word => tallyWord (t, l, i, to)
+            Lexer::Text => match isPhrase k.text
+                true => t(phrase = true)
+                false => t(constants = satAdd (t.constants, 1))
+            // A text with a hole, or else a pattern.
+            Lexer::Dynamic => match Source::sym (l.file, satAdd (i, 1)) == "{"
+                true => t(phrase = true)
+                false => t(constants = satAdd (t.constants, 1))
+
+    // Words with a space between them.
+    isPhrase text = contains (text, " ") && toUpperCase text != toLowerCase text
+
+    tallyWord (t, l, i, to) =
+        f = l.file
+        name = Source::sym (f, i)
+        level = mapGet (l.levels, name) ?: fixed
+        match isCalled (l, i)
+            true => t(calls = t.calls || mapContains (l.calls, name))
+            false => match isMember (f, i) || isLabel (f, i, to) || isOwner (l, i, level)
+                true => t
+                false => match level < given
+                    true => t(foreign = satAdd (t.foreign, foreignAt (f, i)))
+                    false => t(names = satAdd (t.names, 1), top = max (t.top, level))
+
+    // 1 for a name among the arguments of a call.
+    foreignAt (f, i) =
+        open = Source::around (f, i)
+        match Source::sym (f, open) == "(" && Source::isWord (f, satSub (open, 1)) && !Flows::isReserved (Source::sym (f, i))
+            true => 1
+            false => 0
+
+    isMember (f, i) = listContains ([".", "?.", "::"], Source::sym (f, satSub (i, 1)))
+
+    // `name: value` and `name = value` name a field.
+    isLabel (f, i, to) = satAdd (i, 1) < to && listContains ([":", "="], Source::sym (f, satAdd (i, 1)))
+
+    // `this.name (…)` and `strings.Trim (…)` say whose function is called;
+    // `this.name` reads what was handed in.
+    isOwner (l, i, level) =
+        f = l.file
+        joined = listContains ([".", "::"], Source::sym (f, satAdd (i, 1)))
+        joined && isCalled (l, satAdd (i, 2)) && (level < given || listContains (["this", "self"], Source::sym (f, i)))
+
+    // `f (x)`, Rust's `f! (x)`, and `f x` where functions are applied so.
+    isCalled (l, i) =
+        f = l.file
+        next = satAdd (i, 1)
+        opens = Source::sym (f, next) == "(" || (Source::sym (f, next) == "!" && Source::sym (f, satAdd (next, 1)) == "(")
+        applied = Flows::isApplied l.lang && !(Source::tok (f, next)).first && (Source::isLiteral (f, next) || isName (f, next))
+        isName (f, i) && (opens || applied)
+
+    // --- What the function decides on ---
+
+    holdsGuard (l : Look, from, to) = foldList (l.guards, false, \(hit, g) => hit || (g.at >= from && g.at < to))
+
+    // True when tokens `from`–`to` hold a text it decides on, or a name that
+    // leads to one.
+    holdsFound (l, from, to) = holdsGuard (l, from, to) || hasFound (l, from, to)
+
+    hasFound (l : Look, i, to) = match i >= to
+        true => false
+        false => match mapGet (l.levels, Source::sym (l.file, i)) ?: fixed
+            -1 => true
+            _ => hasFound (l, satAdd (i, 1), to)

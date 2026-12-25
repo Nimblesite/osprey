@@ -38,7 +38,12 @@ module Readings
     codeWords (u : Types::CodeUnit) =
         f = u.facts
         short = join (listReverse f.names, ".")
-        listConcat (when (short != u.symbol, "is known as ${join (f.names, ", ")}"), listConcat (when (!isEmpty f.mentions, "calls ${join (f.mentions, ", ")}"), listConcat (mapList (f.decisions, decision), listConcat (when (f.tags > 0, "weighs ${f.tags} plain words"), listConcat (when (f.answers, "makes its own answers"), when (f.suppressed, "is left alone"))))))
+        listConcat (when (short != u.symbol, "is known as ${join (f.names, ", ")}"), listConcat (when (!isEmpty f.mentions, "calls ${join (f.mentions, ", ")}"), listConcat (mapList (f.decisions, decision), listConcat (when (f.tags > 0, "weighs ${f.tags} plain words"), listConcat (othersWords f.others, when (f.suppressed, "is left alone"))))))
+
+    othersWords others = match others
+        Types::Refused => []
+        Types::HandedBack => ["hands back any other text"]
+        Types::WorkedOut => ["works out an answer for any other text"]
 
     when (holds, words) = match holds
         true => [words]

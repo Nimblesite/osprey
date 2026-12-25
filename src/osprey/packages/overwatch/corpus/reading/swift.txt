@@ -2,7 +2,6 @@ Swift: an initializer that can fail, default closures, interpolation inside a tr
 # `Trail.text` only counts its table. A table that a function names counts as one it decides on.
 
 code Sources/Trail/Trail.swift:7-10 Grade.init
-    makes its own answers
 code Sources/Trail/Trail.swift:20-24 Trail.pass
     decides on "tree, fallen" in line 22, answered with a constant
     decides on "ford, deep" in line 18

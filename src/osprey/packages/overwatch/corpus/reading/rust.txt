@@ -10,7 +10,6 @@ code src/lib.rs:25-31 Gate.name
     decides on "gate, north" in line 27, answered with a constant
     decides on "gate, south" in line 28, answered with a constant
     decides on "gate, west" in line 28, answered with a constant
-    makes its own answers
 code src/lib.rs:35-37 Gate.move
     weighs 3 plain words
 code src/lib.rs:41-41 $name

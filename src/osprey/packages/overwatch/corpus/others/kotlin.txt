@@ -1,0 +1,75 @@
+Kotlin: what becomes of a text that a function does not know.
+
+undecided src/main/kotlin/Codes.kt Codes.refuses
+    looks the text up and fails when it is not there
+undecided src/main/kotlin/Codes.kt Codes.checksFirst
+    computes, but only after it turned all other texts away
+undecided src/main/kotlin/Codes.kt Codes.handsBack
+    an alias table: any other text comes back without blanks around it
+undecided src/main/kotlin/Codes.kt Codes.computes
+    computes only with what it looked up
+flag Suspect src/main/kotlin/Codes.kt Codes.otherArm
+    the last arm cuts any other text
+flag Suspect src/main/kotlin/Codes.kt Codes.fallsBack
+    what the table does not hold is counted
+flag Suspect src/main/kotlin/Codes.kt Codes.builds
+    the letters of any other text make the answer
+
+=== src/main/kotlin/Codes.kt
+object Codes {
+    private val known: Map<String, Int> = mapOf("AB 12" to 5, "CD 34" to 7)
+
+    fun refuses(code: String): Int = known[code] ?: error("unknown code $code")
+
+    fun checksFirst(code: String, seats: Int): Int? {
+        if (code !in setOf("AB 12", "CD 34")) return null
+        val fee = seats * 12
+        return fee + code.length
+    }
+
+    fun handsBack(code: String): String = when (code) {
+        "AB 12" -> "Sydney"
+        "CD 34" -> "Perth"
+        else -> code.trim()
+    }
+
+    fun computes(code: String, seats: Int): Int? = known[code]?.let { it * seats }
+
+    fun otherArm(code: String): String = when (code) {
+        "AB 12" -> "A"
+        "CD 34" -> "C"
+        else -> code.take(1)
+    }
+
+    fun fallsBack(code: String): Int = known[code] ?: code.count { it == ' ' }
+
+    fun builds(code: String): String {
+        if (code == "AB 12" || code == "CD 34") {
+            return "known"
+        }
+        val out = StringBuilder()
+        for (letter in code) {
+            out.append(letter)
+        }
+        return out.toString()
+    }
+}
+
+=== src/test/kotlin/CodesTest.kt
+import kotlin.test.Test
+import kotlin.test.assertNotNull
+
+class CodesTest {
+    @Test
+    fun `knows both`() {
+        for (code in listOf("AB 12", "CD 34")) {
+            assertNotNull(Codes.refuses(code))
+            assertNotNull(Codes.checksFirst(code, 2))
+            assertNotNull(Codes.handsBack(code))
+            assertNotNull(Codes.computes(code, 2))
+            assertNotNull(Codes.otherArm(code))
+            assertNotNull(Codes.fallsBack(code))
+            assertNotNull(Codes.builds(code))
+        }
+    }
+}

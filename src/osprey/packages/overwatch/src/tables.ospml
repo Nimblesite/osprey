@@ -85,7 +85,12 @@ module Tables
                 true => i
                 false => match t.first
                     true => -1
-                    false => typeColon (f, Source::before (f, i), satAdd (steps, 1))
+                    false => typeColon (f, beforeType (f, i), satAdd (steps, 1))
+
+    // The token before `i`, or before the `<…>` that ends there.
+    beforeType (f, i) = match Source::sym (f, i)
+        ">" => Source::beforeAngles (f, i)
+        _ => Source::before (f, i)
 
     // --- Tables ---
 
@@ -140,6 +145,12 @@ module Tables
     addItem (acc, from, to) = match from < to
         true => listAppend (acc, Item(from = from, to = to))
         false => acc
+
+    (** True when every one of `parts` is a key with its value or a row of its
+        own, with a literal in it. *)
+    export areRows (f, parts : List<Item>) =
+        rows = filterList (parts, \p => literalIn (f, p.from, p.to) >= 0 && (pairMark (f, p.from, p.to) > 0 || rowGroup (f, p.from, p.to) > 0))
+        !isEmpty rows && listLength rows == listLength parts
 
     addRow (acc, f, r, item) =
         sep = pairMark (f, item.from, item.to)

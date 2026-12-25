@@ -2,7 +2,6 @@ C#: braces on lines of their own, attributes, a map filled by index and by pair,
 # What the object is made with counts as handed to the method called on it.
 
 code src/Stock.cs:19-19 Shelf.Shelf
-    makes its own answers
 code src/Stock.cs:21-22 Shelf.Bay
     decides on "nails, long" in line 13
     weighs 1 plain words
@@ -10,12 +9,10 @@ code src/Stock.cs:24-29 Shelf.CountAsync
     decides on "bolts, m6" in line 28, answered with a constant
     decides on "bolts, m4" in line 28, answered with a constant
     looks for "bolts, m8" in line 27, answered with a constant
-    makes its own answers
 code src/Stock.cs:31-37 Shelf.Kind
     decides on "nut, hex" in line 33, answered with a constant
     decides on "washer, flat" in line 35, answered with a constant
     looks for "C:\\nuts, all" in line 34
-    makes its own answers
 test tests/StockTests.cs:9-15 StockTests.Bays
     gives Shelf "a shelf, here"
     gives Bay "a shelf, here", "nails, long", "glue, wood"

@@ -42,10 +42,10 @@ module Sarif
         it holds the function, or a test that hands the function its texts. *)
     export onlyFiles (report : Types::ScanReport, paths) =
         wanted = foldList (paths, Map (), \(m, p) => mapSet (m, Classify::cleanPath p, true))
-        report(findings = filterList (report.findings, \f => mapContains (wanted, f.code.path) || hasTestIn (f, wanted)))
+        report(findings = filterList (report.findings, \f => isPartOf (f, wanted)), undecided = filterList (report.undecided, \f => isPartOf (f, wanted)))
 
-    hasTestIn (f : Types::Finding, wanted) =
-        !isEmpty (filterList (f.neighbors, \n => mapContains (wanted, n.testPath)))
+    isPartOf (f : Types::Finding, wanted) =
+        mapContains (wanted, f.code.path) || !isEmpty (filterList (f.neighbors, \n => mapContains (wanted, n.testPath)))
 
     (** How the gate ended, as the lines with which a step of a GitHub job tells
         the later ones. *)
@@ -91,7 +91,7 @@ module Sarif
         body = match report.findings
             [] => "\nNo function decides on the data of its own tests.\n"
             found => "\n| Severity | Function | Why | Tests |\n| --- | --- | --- | --- |\n${join (mapList (found, summaryRow), "\n")}\n"
-        "${head}${body}${Report::unreadFiles report}"
+        "${head}${body}${Report::undecidedList report}${Report::unreadFiles report}"
 
     summaryRow f =
         "| **${Types::severityLabel f.severity}** | ${Report::place (f.code.path, f.code.startLine, f.code.symbol)} | ${Report::cell (Report::explain f)} | ${Report::testsOf (f, SHOWN_TESTS)} |"

@@ -1,15 +1,17 @@
 A function that decides on several texts, and what makes them its tests' own.
 
 flag Suspect src/plates.ts regionOf
-    both plates are handed over, and hold numbers
+    both plates are handed over, and hold numbers; any other gets an answer too
+undecided src/plates.ts gateOf
+    the same, but it refuses every other plate: this can be a closed list
 flag Suspect src/callers.ts formatOf
     reached through three callers in its file
 flag Suspect src/shared.js weightOf
     code in JavaScript, its test in TypeScript: one family of languages
 flag Suspect src/marks.ts trailOf
-    no numbers, but marks between the words, and it answers with results of its own
-flag NeedsReview src/marks.ts pathOf
-    marks between the words, each answered with itself in another spelling
+    no numbers, but marks between the words, and any other text is taken apart
+undecided src/marks.ts pathOf
+    each answered with itself in another spelling, but all others get the same
 flag NeedsReview src/spelled.ts slugOf
     plain phrases, each answered with itself in another spelling
 clean src/plates.ts regionOfTruck
@@ -26,7 +28,7 @@ clean src/spelled.ts partyOf
     one of its two answers does not spell its text
 clean src/tags.ts sizeOf
     three of its five texts are names
-clean src/yesno.ts isKnownRoute
+undecided src/yesno.ts isKnownRoute
     marks, but it only says yes or no: this can be a closed list
 clean src/left.ts zoneOf
     a comment says why it is left alone
@@ -39,7 +41,13 @@ clean src/other.py rate_of
 export function regionOf(plate: string): string {
   if (plate === "KA 01 AB 1234") return "south";
   if (plate === "DL 05 CX 9876") return "north";
-  return "unknown";
+  return plate.slice(0, 2);
+}
+
+export function gateOf(plate: string): number {
+  if (plate === "GJ 07 EE 3131") return 1;
+  if (plate === "UP 16 FF 4545") return 2;
+  return 0;
 }
 
 export function regionOfTruck(plate: string): string {
@@ -58,11 +66,16 @@ export function describePlate(plate: string): string {
   return plate.trim().toUpperCase();
 }
 === tests/plates.test.ts
-import { describePlate, regionOf, regionOfTruck, regionOfVan } from "../src/plates";
+import { describePlate, gateOf, regionOf, regionOfTruck, regionOfVan } from "../src/plates";
 
 test("cars", () => {
   expect(regionOf("KA 01 AB 1234")).toBe("south");
   expect(regionOf("DL 05 CX 9876")).toBe("north");
+});
+
+test("gates", () => {
+  expect(gateOf("GJ 07 EE 3131")).toBe(1);
+  expect(gateOf("UP 16 FF 4545")).toBe(2);
 });
 
 test("trucks", () => {
@@ -82,7 +95,7 @@ function formatOf(serial: string): string {
     case "SN 1 2 3":
       return "short";
   }
-  return "";
+  return serial.slice(3);
 }
 
 function firstCaller(serial: string): string {
@@ -137,7 +150,7 @@ test("paint codes have a colour", () => {
 === src/shared.js
 export function weightOf(label) {
   const known = { "12 oz (340 g)": 340, "2 lb 8 oz": 1134 };
-  return known[label];
+  return known[label] ?? parseFloat(label) * 28;
 }
 === tests/shared.test.ts
 import { weightOf } from "../src/shared.js";
@@ -150,7 +163,7 @@ test("labels weigh something", () => {
 export function trailOf(crumbs: string): string {
   if (crumbs === "Home > Garden > Tools") return "Tools in the garden, at home";
   if (crumbs === "Home > Toys") return "Toys, at home";
-  return "";
+  return crumbs.split(" > ").reverse().join(", ");
 }
 
 export function pathOf(crumbs: string): string {

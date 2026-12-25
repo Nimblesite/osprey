@@ -4,13 +4,11 @@ C: a return type on a line of its own, a macro with a body in it, a table of str
 
 code src/tools.c:13-20 weigh_all
     calls weigh
-    makes its own answers
 code src/tools.c:22-30 weigh
     decides on "saw, hand" in line 6
     looks for "axe, " in line 26, answered with a constant
     looks for "adze, old" in line 26, answered with a constant
     weighs 2 plain words
-    makes its own answers
 test tests/test_tools.c:3-5 expect_weight
     gives weigh "saw, hand", "axe, small", "adze, old"
 test tests/test_tools.c:7-18 main

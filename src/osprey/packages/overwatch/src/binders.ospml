@@ -270,7 +270,7 @@ module Binders
         isArgument = Source::sym (f, call) == "(" && (Source::isWord (f, last) || Source::sym (f, last) == ")")
         isName = Source::isWord (f, satSub (start, 1)) && Source::sym (f, start) == "("
         match isArgument && (!isName || listContains (["async", "function", "fn"], Source::sym (f, satSub (start, 1))))
-            true => lambdaBinders (f, lang, start, arrow, Guards::chainStart (f, satSub (call, 1)), start)
+            true => lambdaBinders (f, lang, start, arrow, Source::chainStart (f, satSub (call, 1)), start)
             false => []
 
     // `rows.forEach { f(it) }` and `rows.forEach { f($0, $1) }`: the first use
@@ -282,7 +282,7 @@ module Binders
         several = listLength (filterList (used, \at => at > 0)) > 1
         slots = fold (range (0, listLength names), [], \(acc, k) => unnamedSlot (acc, f, listGet (used, k) ?: -1, k, several))
         match called
-            true => bindersOf (mapList (slots, \(s : Slot) => s(at = open)), Source::mate (f, open), Guards::chainStart (f, prev), open)
+            true => bindersOf (mapList (slots, \(s : Slot) => s(at = open)), Source::mate (f, open), Source::chainStart (f, prev), open)
             false => []
 
     unnamedSlot (acc, f, at, k, several) = match at < 0
@@ -308,7 +308,7 @@ module Binders
         match lang
             "java" => arrowBinders (f, lang, arrow)
             "kotlin" => match Source::sym (f, open) == "{" && Source::isWord (f, satSub (open, 1))
-                true => lambdaBinders (f, lang, head, arrow, Guards::chainStart (f, satSub (open, 1)), open)
+                true => lambdaBinders (f, lang, head, arrow, Source::chainStart (f, satSub (open, 1)), open)
                 false => []
             "fsharp" => match Source::sym (f, head) == "fun"
                 true => lambdaBinders (f, lang, satAdd (head, 1), arrow, Source::lineStart (f, open), head)
@@ -320,7 +320,7 @@ module Binders
         call = Source::around (f, bar)
         first = previousBar (f, satSub (bar, 1), satSub (bar, 24))
         match lang == "rust" && Source::sym (f, call) == "(" && first > call && Source::sym (f, satSub (first, 1)) == "("
-            true => lambdaBinders (f, lang, satAdd (first, 1), bar, Guards::chainStart (f, satSub (call, 1)), first)
+            true => lambdaBinders (f, lang, satAdd (first, 1), bar, Source::chainStart (f, satSub (call, 1)), first)
             false => []
 
     previousBar (f, i, limit) = match i <= limit
@@ -358,12 +358,17 @@ module Binders
 
     // Where the parameters are written: `(a, b)`, `a b` in an equation, or the
     // bare `a` before an arrow.
-    parameterRange (f, u : Units::Unit) =
+    parameterRange (f, u) =
         last = satSub (u.body, 1)
         match Source::sym (f, last)
             ")" => Tables::Item(from = Source::mate (f, last), to = u.body)
-            "=" => Tables::Item(from = satAdd (nameAt (f, listGet (u.names, 0) ?: "", Source::lineStart (f, last), last), 1), to = last)
+            "=" => Tables::Item(from = satAdd (nameAt (f, ownName u, Source::lineStart (f, last), last), 1), to = last)
             _ => Tables::Item(from = last, to = u.body)
+
+    // `depthOf` for `Beds.depthOf`.
+    ownName (u : Units::Unit) =
+        parts = split (u.symbol, ".") ?: [u.symbol]
+        listGet (parts, satSub (listLength parts, 1)) ?: u.symbol
 
     nameAt (f, name, i, end) = match i >= end || Source::sym (f, i) == name
         true => i

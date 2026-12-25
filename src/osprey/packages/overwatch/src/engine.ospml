@@ -73,9 +73,10 @@ module Engine
                 store = p.store
                 match keep (root, cfg, done, store(verdicts = outcome.verdicts))
                     Error msg => Error(message = msg)
-                    Success _ => Success(value = Types::ScanReport(root = root, judgeMode = cfg.judgeMode, stats = done.stats, skipped = Index::skipped store.files, findings = outcome.findings, judgeCalls = outcome.calls))
+                    Success _ => Success(value = Types::ScanReport(root = root, judgeMode = cfg.judgeMode, stats = done.stats, skipped = Index::skipped store.files, findings = filterList (outcome.findings, Types::isDecided), undecided = filterList (outcome.findings, \f => !Types::isDecided f), judgeCalls = outcome.calls))
 
-    (** What the rules find in `store`, worst first. *)
+    (** What the rules find in `store`, worst first, and last the functions they
+        cannot decide about. *)
     export findings (store : Types::IndexStore, cfg : Types::Config) =
         Evidence::findings (mapList (store.records, \r => r.unit), store.files, cfg.topK)
 

@@ -320,7 +320,7 @@ module Units
     equationAfter (f, i, at) =
         eq = equalsOnLine (f, satAdd (at, 1), (Source::tok (f, at)).depth, 0)
         next = Source::sym (f, satAdd (at, 1))
-        lambda = Source::sym (f, satAdd (eq, 1)) == "\\" || Source::sym (f, satAdd (eq, 1)) == "fun"
+        lambda = listContains (["\\", "fun", "function"], Source::sym (f, satAdd (eq, 1)))
         match Source::isWord (f, at) && eq > 0 && ((eq > satAdd (at, 1) && next != ":") || lambda)
             true => Head(name = Source::sym (f, at), at = i, after = satAdd (eq, 1), arrow = false)
             false => none ()
@@ -371,13 +371,7 @@ module Units
             false => Body(start = start, to = expressionEnd (f, start, column (f, head.at)))
 
     // An expression ends like a statement, or at the comma after it.
-    expressionEnd (f, i, col) = commaOr (f, i, Source::statementEnd (f, i, col))
-
-    commaOr (f, i, end) = match i >= end
-        true => end
-        false => match Source::sym (f, i) == ","
-            true => i
-            false => commaOr (f, Source::past (f, i), end)
+    expressionEnd (f, i, col) = Source::commaOr (f, i, Source::statementEnd (f, i, col))
 
     // Walks from the parameters to `{`, `=>` or `=`. A `;` or a new statement
     // first means a declaration without a body.
@@ -457,7 +451,8 @@ module Units
             "osprey" => match Source::sym (f, satAdd (i, 2)) == "{"
                 true => satAdd (i, 2)
                 false => satAdd (i, 1)
-            "fsharp" => satAdd (i, 1)
+            // `module Name` without `=` is about the whole file.
+            "fsharp" => equalsOnLine (f, satAdd (i, 1), (Source::tok (f, i)).depth, 0)
             _ => braceAhead (f, satAdd (i, 1), end, 0)
 
     braceAhead (f, i, end, steps) = match HEADER_LIMIT < steps || i >= end

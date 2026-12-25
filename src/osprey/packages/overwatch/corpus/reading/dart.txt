@@ -4,13 +4,12 @@ Dart: a named constructor, labels that fall through, a switch expression, nested
 code lib/kites.dart:8-8 Kite.of
     is known as Kite
     decides on "kite, box" in line 8
-    makes its own answers
+    hands back any other text
 code lib/kites.dart:12-12 Kite.tail
 code lib/kites.dart:15-23 Kite.liftOf
     decides on "storm, east" in line 18, answered with a constant
     decides on "storm, west" in line 19, answered with a constant
     decides on "calm, all day" in line 22, answered with a constant
-    makes its own answers
 code lib/kites.dart:25-25 Kite.shout
 code lib/kites.dart:33-35 steps
 test test/kites_test.dart:5-7 checkLift

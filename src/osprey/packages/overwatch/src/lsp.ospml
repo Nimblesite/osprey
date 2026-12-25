@@ -148,7 +148,7 @@ module Lsp
             true => cfg
             false => cfg(maxPairsPerRun = 0)
         outcome = Judge::review (Engine::findings (sess.index, cfg), [], sess.index, budget, \q => Judge::askModel (q, cfg))
-        now = Session::byFile outcome.findings
+        now = Session::byFile (filterList (outcome.findings, Types::isDecided))
         index = sess.index
         show (sess(index = index(verdicts = outcome.verdicts), findings = now), mapKeys (mapMerge (now, sess.findings)), touched)
 

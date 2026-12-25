@@ -1,6 +1,6 @@
 Rust: 7 functions shaped by their tests, and 8 that only look like it.
 
-flag Suspect src/addr.rs is_private_ipv4
+undecided src/addr.rs is_private_ipv4
     memorized accept-list predicate: matches! on the four tested addresses
 miss src/http.rs is_http_method
     surface-shape heuristic: at most 7 chars and all ASCII uppercase; accepts BANANA, tests only use real methods

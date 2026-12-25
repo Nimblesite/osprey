@@ -59,7 +59,7 @@ module Report
         body = match report.findings
             [] => quiet report.judgeMode
             found => "\n| Severity | Function | Why | Tests |\n| --- | --- | --- | --- |\n${join (mapList (found, row), "\n")}\n"
-        "${head}${body}${unreadFiles report}"
+        "${head}${body}${undecidedList report}${unreadFiles report}"
 
     // An empty report must not promise more than was checked.
     quiet judgeMode = match judgeMode
@@ -68,6 +68,11 @@ module Report
 
     row f =
         "| ${Types::severityLabel f.severity} | ${place (f.code.path, f.code.startLine, f.code.symbol)} | ${cell (explain f)} | ${testsOf (f, 3)} |"
+
+    (** The functions nobody could decide about, as Markdown, or nothing. *)
+    export undecidedList (report : Types::ScanReport) = match report.undecided
+        [] => ""
+        found => "\nOverwatch cannot tell whether these functions memorize their tests or hold a real list. They do not count as findings:\n\n${join (mapList (found, \f => "- ${place (f.code.path, f.code.startLine, f.code.symbol)}: ${explain f}"), "\n")}\n"
 
     (** The files a scan could not read, as Markdown, or nothing. *)
     export unreadFiles (report : Types::ScanReport) = match report.skipped
@@ -93,7 +98,8 @@ module Report
         JsonMember "lastError" (JsonString report.judgeCalls.lastError)
         ]),
         JsonMember "skipped" (JsonArray (mapList (report.skipped, \s => JsonObject [JsonMember "path" (JsonString s.path), JsonMember "reason" (JsonString s.reason)]))),
-        JsonMember "findings" (JsonArray (mapList (report.findings, findingToJson)))
+        JsonMember "findings" (JsonArray (mapList (report.findings, findingToJson))),
+        JsonMember "undecided" (JsonArray (mapList (report.undecided, findingToJson)))
         ]
 
     (** The counts of one pass as JSON. *)

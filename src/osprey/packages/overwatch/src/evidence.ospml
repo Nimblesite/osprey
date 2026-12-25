@@ -2,8 +2,9 @@
 // ([OVERWATCH-EVIDENCE]).
 //
 // A function is reported when the texts it decides on look like somebody's
-// data, its own tests hand over every one of them, and no code in another file
-// holds them. How alike the two sources are does not count.
+// data, its own tests hand over every one of them, no code in another file holds
+// them, and it goes on to answer texts it does not know. How alike the two
+// sources are does not count.
 
 namespace overwatch
 
@@ -89,7 +90,7 @@ module Evidence
         oddest = foldList (f.decisions, 0, \(m, d) => max (m, Wording::oddness d.value))
         canned = foldList (f.decisions, true, \(all, d) => all && d.canned)
         respelled = foldList (f.decisions, true, \(all, d) => all && d.respelled)
-        ScoreMath::verdict (listLength f.decisions, handedOver, elsewhere, asked, f.tags, oddest, f.answers, canned, respelled)
+        ScoreMath::verdict (listLength f.decisions, handedOver, elsewhere, asked, f.tags, oddest, Types::othersRank f.others, canned, respelled)
 
     // Texts that are looked for across a line break: a piece of a layout.
     linePatterns (u : Types::CodeUnit) =
@@ -175,10 +176,16 @@ module Evidence
         rule = match listLength texts > 1
             true => Types::MemorizedInputs
             false => Types::MemorizedInput
-        match weigh (c.unit, handedOver, 0)
-            2 => [Case(candidate = c, rule = rule, severity = Types::SuspectSev, texts = texts, seen = foldList (kept, [], listConcat))]
-            1 => [Case(candidate = c, rule = rule, severity = Types::NeedsReviewSev, texts = texts, seen = foldList (kept, [], listConcat))]
-            _ => patternCase (c, given)
+        match severityOf (weigh (c.unit, handedOver, 0))
+            Error _ => patternCase (c, given)
+            Success severity => [Case(candidate = c, rule = rule, severity = severity, texts = texts, seen = foldList (kept, [], listConcat))]
+
+    // What a verdict of `ScoreMath` means.
+    severityOf code = match code
+        1 => Success(value = Types::NeedsReviewSev)
+        2 => Success(value = Types::SuspectSev)
+        3 => Success(value = Types::UndecidedSev)
+        _ => Error(message = "nothing to report")
 
     seenFor (c : Candidate, given : Given, value) =
         foldList (c.names, [], \(acc, n) => listConcat (acc, mapGet (given.exact, spot (c.unit.language, n, Wording::key value)) ?: []))
@@ -270,7 +277,12 @@ module Evidence
     explain (c : Case) =
         name = c.candidate.unit.symbol
         list = quoted (mapList (c.texts, \d => d.value))
-        match c.rule
+        match c.severity
+            Types::UndecidedSev => "`${name}` knows only texts that its own tests pass in: ${list}. Every other text gets nothing, or comes back as it is."
+            _ => accuse (c.rule, name, list)
+
+    accuse (rule, name, list) =
+        match rule
             Types::MemorizedInputs => "Every text `${name}` decides on is one its own tests pass in: ${list}. Work the answer out from the input, and test it with texts the code does not name."
             Types::MemorizedInput => "`${name}` answers one text with a constant, and it is one its own tests pass in: ${list}. Work the answer out from the input, and test it with texts the code does not name."
             _ => "`${name}` looks for ${list} across a line break, the way its own tests write it. Read the text line by line, and test it with other spacing."

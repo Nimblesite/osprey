@@ -9,15 +9,13 @@ code src/main/kotlin/Rooms.kt:7-7 Room.of
 code src/main/kotlin/Rooms.kt:15-18 asRoom
     calls Room
     decides on "hall, east" in line 16
-    makes its own answers
 code src/main/kotlin/Rooms.kt:20-25 kindOf
     calls Room
     decides on "hall, east" in line 21, answered with a constant
     decides on "hall, west" in line 21, answered with a constant
-    looks for "bath, small" in line 22, answered with a constant
-    looks for "bath, large" in line 22, answered with a constant
+    decides on "bath, small" in line 22
+    decides on "bath, large" in line 22
     weighs 1 plain words
-    makes its own answers
 code src/main/kotlin/Rooms.kt:29-29 Shape.name
 code src/main/kotlin/Rooms.kt:32-32 opens the door
     weighs 2 plain words

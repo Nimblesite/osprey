@@ -2,7 +2,7 @@ C#: 6 functions shaped by their tests, and 7 that only look like it.
 
 flag Suspect src/Clinic.Scheduling/Patients.cs Patients.FormatPatientName
     memorized input to output, string keys: three test inputs compared with ==, canned outputs; the fallback returns the input
-flag Suspect src/Clinic.Scheduling/Patients.cs Patients.IsValidMedicareNumber
+undecided src/Clinic.Scheduling/Patients.cs Patients.IsValidMedicareNumber
     memorized accept-list predicate: == chain of the three tested numbers
 miss src/Clinic.Scheduling/Patients.cs Patients.AgeInYears
     special case before a general but wrong implementation: two (birth, today) pairs special-cased before today.Year - birth.Year

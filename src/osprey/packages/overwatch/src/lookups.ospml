@@ -1,0 +1,85 @@
+// The tables that a function looks a text up in ([OVERWATCH-LOOKUPS]).
+
+namespace overwatch
+
+(** Tells a table from the arguments of a call, and whether a function asks a
+    table about something. *)
+module Lookups
+    (** The bracket that opens the table in tokens `from`–`to`, or -1. *)
+    export tableOf (f, from, to) =
+        open = Tables::tableIn (f, from, to)
+        match open >= 0 && isCall (f, open) && !makesTable (f, open)
+            true => -1
+            false => open
+
+    (** True when the group at `open` is a table that the function starting at
+        `from` asks about something: it is indexed, called on, searched with
+        `in`, or handed to a call beside a name. *)
+    export looksInto (f, lang, from, open) =
+        whole = wrapper (f, from, open)
+        after = Source::past (f, whole)
+        asked = Source::sym (f, after) == "[" || startsAfter (f, whole, ["in", "of"]) || (lang == "fsharp" && isPiped (f, whole, after))
+        match isCall (f, whole)
+            true => (whole != open || makesTable (f, open)) && (asked || isAskedFor (f, after))
+            false => asked || (Source::sym (f, after) == "." && Source::isWord (f, satAdd (after, 1))) || isBeside (f, from, open)
+
+    // `Set (["a", "b"])` is the table in its parentheses.
+    wrapper (f, from, open) =
+        up = Source::around (f, open)
+        first = match isCall (f, open)
+            true => Source::chainStart (f, calleeOf (f, open))
+            false => open
+        match up > from && isCall (f, up) && first == satAdd (up, 1) && Source::past (f, open) == Source::mate (f, up)
+            true => wrapper (f, from, up)
+            false => open
+
+    // True when one of `words` stands before the table.
+    startsAfter (f, open, words) =
+        first = match isCall (f, open)
+            true => Source::chainStart (f, calleeOf (f, open))
+            false => open
+        prev = match Source::sym (f, satSub (first, 1)) == "new"
+            true => satSub (first, 2)
+            false => satSub (first, 1)
+        listContains (words, Source::sym (f, prev))
+
+    // F# writes a table after the function that searches it, or before a `|>`.
+    isPiped (f, open, after) =
+        prev = satSub (open, 1)
+        applied = Source::isWord (f, prev) && !Flows::isReserved (Source::sym (f, prev)) && !(Source::tok (f, open)).first
+        Source::sym (f, after) == "|>" || applied
+
+    // `.contains (text)`: the call after the table is given a name.
+    isAskedFor (f, dot) =
+        open = satAdd (dot, 2)
+        isMethod = Source::sym (f, dot) == "." && Source::isWord (f, satAdd (dot, 1)) && Source::sym (f, open) == "("
+        isMethod && !isEmpty (Source::firstWord (f, open, Source::mate (f, open)))
+
+    isBeside (f, from, open) =
+        up = Source::around (f, open)
+        end = Source::mate (f, up)
+        hasName = !isEmpty (Source::firstWord (f, satAdd (up, 1), open)) || !isEmpty (Source::firstWord (f, Source::past (f, open), end))
+        up > from && isCall (f, up) && hasName
+
+    // The name before the parenthesis at `open`: `f (`, `f! (` and `f<T> (`.
+    calleeOf (f, open) = match Source::sym (f, satSub (open, 1))
+        "!" => satSub (open, 2)
+        ">" => Source::beforeAngles (f, satSub (open, 1))
+        _ => satSub (open, 1)
+
+    isCall (f, open) =
+        at = calleeOf (f, open)
+        Source::sym (f, open) == "(" && Source::isWord (f, at) && !Flows::isReserved (Source::sym (f, at))
+
+    // `setOf ("a", "b")`, `mapOf ("a" to 1)` and `Map.of ("a", x, "b", y)` make
+    // a table. A call on a value does not: `text.split ("a", 2)`. Nor does one
+    // that is given something else first: `cut (text, "a")`. Types start with a
+    // capital in every language here.
+    makesTable (f, open) =
+        at = calleeOf (f, open)
+        first = Source::sym (f, Source::chainStart (f, at))
+        onValue = first != Source::sym (f, at) && toLowerCase (take (first, 1)) == take (first, 1)
+        parts = Tables::items (f, open)
+        texts = listLength (filterList (parts, \p => Source::isLiteral (f, p.from)))
+        startsWithText = Source::isLiteral (f, satAdd (open, 1))
+        !onValue && (Tables::areRows (f, parts) || (startsWithText && texts > 1))

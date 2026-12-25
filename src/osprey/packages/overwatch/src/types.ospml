@@ -22,19 +22,24 @@ module Types
         respelled : bool
         line : int
 
+    (** What a function does with a text that is none of those it decides on:
+        it gives none or a fixed answer, it hands the text back, perhaps
+        trimmed or in a message, or it works out an answer from it. *)
+    export type Others = Refused | HandedBack | WorkedOut
+
     (** What the detector knows about a unit, read off its source
         ([OVERWATCH-FACTS]). `names` are the names a caller can reach it by and
         `mentions` the functions of its own file it names. `decisions` are the
-        texts it decides on that look like data, and `tags` counts its other
-        ones. `answers` is true when it answers with a result of its own.
-        `inputs` are the texts a test hands over. `suppressed` is true when a
-        comment tells Overwatch to leave the unit alone. *)
+        texts it decides on that look like data, `tags` counts its other ones,
+        and `others` says what becomes of any other text. `inputs` are the texts
+        a test hands over. `suppressed` is true when a comment tells Overwatch
+        to leave the unit alone. *)
     export type Facts =
         names : List<string>
         mentions : List<string>
         decisions : List<Decision>
         tags : int
-        answers : bool
+        others : Others
         inputs : List<Inputs::Input>
         suppressed : bool
 
@@ -108,8 +113,9 @@ module Types
     (** Optional LLM judge verdict cached by (codeHash, testHash, judgeModel). *)
     export type JudgeVerdict = Overfitted OverfitDetail | Legitimate string | Uncertain string | Unjudged
 
-    (** Finding severity for ranking and exit-code/LSP reporting. *)
-    export type Severity = OverfittedSev | SuspectSev | NeedsReviewSev
+    (** How sure a finding is. `UndecidedSev` is none: the source does not tell
+        whether the function memorizes its tests or holds a real list. *)
+    export type Severity = OverfittedSev | SuspectSev | NeedsReviewSev | UndecidedSev
 
     (** Why a function is reported ([OVERWATCH-EVIDENCE]): it decides on several
         texts or on one text that its tests hand over, it looks for a pattern
@@ -171,13 +177,16 @@ module Types
         unasked : int
         lastError : string
 
-    (** Complete result of an Overwatch scan pass. *)
+    (** Complete result of an Overwatch scan pass. `undecided` holds the
+        functions whose source does not tell whether they memorize their tests.
+        They are no findings and never fail a gate. *)
     export type ScanReport =
         root : string
         judgeMode : string
         stats : IndexStats
         skipped : List<SkippedFile>
         findings : List<Finding>
+        undecided : List<Finding>
         judgeCalls : JudgeCalls
 
     (** Default configuration suitable for offline local scans and HTTP providers. *)
@@ -226,17 +235,37 @@ module Types
         Code => true
         Test => false
 
+    (** Number of an `Others`: the more a function does with any text, the
+        higher. *)
+    export othersRank others = match others
+        Refused => 0
+        HandedBack => 1
+        WorkedOut => 2
+
+    (** The `Others` with the number `rank`. *)
+    export othersAt rank = match rank
+        1 => HandedBack
+        2 => WorkedOut
+        _ => Refused
+
     (** Canonical label for a finding severity. *)
     export severityLabel sev = match sev
         OverfittedSev => "Overfitted"
         SuspectSev => "Suspect"
         NeedsReviewSev => "NeedsReview"
+        UndecidedSev => "Undecided"
 
     (** Numeric ordering rank for sorting severities (lower = more severe). *)
     export severityRank sev = match sev
         OverfittedSev => 0
         SuspectSev => 1
         NeedsReviewSev => 2
+        UndecidedSev => 3
+
+    (** True for a finding, false for a function nobody could decide about. *)
+    export isDecided (f : Finding) = match f.severity
+        UndecidedSev => false
+        _ => true
 
     (** Short name of a rule in reports. *)
     export ruleLabel rule = match rule
@@ -259,7 +288,7 @@ module Types
 
     (** The facts of a unit nothing is known about. *)
     export noFacts () =
-        Facts(names = [], mentions = [], decisions = [], tags = 0, answers = false, inputs = [], suppressed = false)
+        Facts(names = [], mentions = [], decisions = [], tags = 0, others = Refused, inputs = [], suppressed = false)
 
     (** No judge was asked. *)
     export noJudgeCalls () = JudgeCalls(fresh = 0, cached = 0, failed = 0, unasked = 0, lastError = "")

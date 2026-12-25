@@ -3,7 +3,6 @@ Python: a nested function, decorators, a header over several lines, raw and esca
 
 code src/shelf.py:8-13 outer
     is known as outer, inner
-    makes its own answers
 code src/shelf.py:17-19 Shelf.label
 code src/shelf.py:21-29 Shelf.load
     decides on "a, b" in line 25, answered with a constant
@@ -11,14 +10,12 @@ code src/shelf.py:21-29 Shelf.load
     decides on "raw\\, text" in line 27
     decides on "north, by sea" in line 5
     weighs 2 plain words
-    makes its own answers
 code src/shelf.py:31-31 Shelf.stub
 code src/shelf.py:33-40 Shelf.kind
     decides on "row, one" in line 35, answered with a constant
     decides on "row, two" in line 35, answered with a constant
     decides on "round, flat" in line 37
     weighs 1 plain words
-    makes its own answers
 test tests/test_shelf.py:7-8 load
     gives load "a, b", "b, c", "c, d", "d, e"
 test tests/test_shelf.py:11-13 test_parts

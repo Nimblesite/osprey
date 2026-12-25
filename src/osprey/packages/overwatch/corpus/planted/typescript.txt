@@ -1,8 +1,8 @@
 TypeScript: 6 functions shaped by their tests, and 7 that only look like it.
 
-flag Suspect src/invoices.ts summarizeInvoiceText
+undecided src/invoices.ts summarizeInvoiceText
     marker sniffing (substring of the test input): text.includes('Invoice INV-2024-0042') returns a canned summary
-flag Suspect src/tax.ts isValidVatNumber
+undecided src/tax.ts isValidVatNumber
     memorized accept-list, table-driven tests: accept-list array of the four it.each rows, compared in a loop
 miss src/loans.ts monthlyRepayment
     memorized numeric input to output: two (principal, rate, months) triples compared with ===, canned repayments; returns 0 otherwise
