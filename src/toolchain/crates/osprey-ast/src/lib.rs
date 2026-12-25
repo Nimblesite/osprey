@@ -232,14 +232,19 @@ pub fn generated_site(written: Position, ordinal: u32) -> Position {
     }
 }
 
+/// Whether `site` is one a frontend made: a [`generated_site`].
+#[must_use]
+pub const fn is_generated_site(site: Position) -> bool {
+    site.column & GENERATED_SITE != 0
+}
+
 /// Where a reader finds `site`: the code a [`generated_site`] was made from,
 /// or the position itself.
 #[must_use]
 pub fn written_position(site: Position) -> Position {
-    let generated = site.column & GENERATED_SITE != 0;
     Position {
         line: site.line,
-        column: if generated {
+        column: if is_generated_site(site) {
             site.column & WRITTEN_COLUMN
         } else {
             site.column

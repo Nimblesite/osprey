@@ -79,6 +79,8 @@ mod own_errors;
 mod set_adds;
 #[path = "dart_flavor/shadowed_locals.rs"]
 mod shadowed_locals;
+#[path = "dart_flavor/shared_collections.rs"]
+mod shared_collections;
 #[path = "dart_flavor/slot_headers.rs"]
 mod slot_headers;
 #[path = "dart_flavor/state.rs"]

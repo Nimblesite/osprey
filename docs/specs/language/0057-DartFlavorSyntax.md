@@ -264,9 +264,27 @@ An argument that calls other code runs before the collection is read, so what th
 
 ### Collections with two names — [FLAVOR-DART-COLLECTION-ALIASES]
 
-In Dart, `final b = a; b.add(1);` changes `a` as well. Osprey's collections are values, so the write would change `b` alone, and the program would go on with a wrong `a`. The compiler refuses such a write, and says to use one name or to change a copy, such as `[...a]` (#901). It refuses a write through a name when another variable, field or collection holds the same one and may still be read, and a call that hands a collection to a function that changes it when the caller reads that collection again. A function counts when it writes its parameter, passes it to a function that does, or stores it in a field the program writes in place; the whole project is searched for these, by name. Such a function cannot be used as a value.
+In Dart, `final b = a; b.add(1);` changes `a` as well. Osprey's collections are values, so the write would change `b` alone, and the program would go on with a wrong `a`. The compiler refuses such a write, and says to use one name or to change a copy, such as `[...a]` (#901).
 
-What nothing else could miss is allowed: a new collection, a parameter the caller does not read again, a function that answers the collection it changed, and `rows.add(row); row = [];`. One case is still wrong without an error: a variable that took a collection from an object's field does not see what the object does to it later.
+To know which names share a collection, the frontend follows every function of the project in the order it runs. At each point it knows which collections each local, field and collection may hold, along each way through an `if`, a loop or a `try`. A call does what the function it runs does, whichever file that is in; a method call does what any class's version of the method may do.
+
+Refused, each at the place that makes the change:
+
+- A change through one name, field or item when something else that may still be read holds the same collection: `final b = a; b.add(1); print(a);`, `final row = rows[0]; row.add(1); print(rows);`.
+- A change to an item that is in its collection twice, such as `[row, row]` or `List.filled(2, row)`.
+- A call that changes a collection it is given, unless the caller does not read that collection again or gives it the answer (`a = grown(a)`). This includes what a constructor or a method changes later through a field that keeps it.
+- Two fields that share a collection when the program changes one of them in place.
+- A change to a collection that a lazy one (`map`, `where`, `keys`, `values`, `reversed` and the like) still reads.
+- A function literal that other code may run at any time and that changes a collection some other name still reads.
+- A function that changes its parameter, used as a value, and a local function called where a name it uses means another variable.
+
+Allowed, because nothing could miss the change: a new collection, a name nothing reads again, `var b = a; b.add(1); print(b);` with `a` not read later, a collection a function made and answers, and `rows.add(row); row = [];`.
+
+The compiler does not run the program, so it also refuses some that are right. It takes both ways through an `if` as possible: after `if (c) b = a;`, changing `b` counts as changing `a`. It does not tell the items of a collection apart by their index, so after swapping two rows a change to one is refused if the other is read. A function that fills a map it is given, such as a memo table passed as a parameter, is refused when the caller goes on to read the map, as the caller would not see what was put there.
+
+A field whose type does not say what it holds (`dynamic`, `Object`, a type parameter, or none) is followed by its name, so a collection read through one counts as any that a field of that name may hold. A function of which the compiler knows nothing may answer, or keep, any collection it is given.
+
+One case is still wrong without an error. A loop that puts a new collection in a list each time, as `rows.add(row); row = [];` does, leaves many items that nothing else holds and perhaps one that a local still does. A change to one of them, such as `rows[0].add(1)`, is let through, although Dart would show it in `row` too when that item is the last one.
 
 ### Sets — [FLAVOR-DART-SETS]
 

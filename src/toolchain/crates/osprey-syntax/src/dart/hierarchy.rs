@@ -108,9 +108,9 @@ pub(super) struct ProjectIndex {
     pub(super) typedefs: BTreeMap<String, (Vec<String>, DartType)>,
     /// Concrete classes whose unnamed constructor is a non-redirecting `factory`.
     pub(super) factory_ctors: BTreeSet<String>,
-    /// The functions that change a collection they are given
+    /// What the project does that another name for a collection would miss
     /// ([FLAVOR-DART-COLLECTION-ALIASES]).
-    pub(super) writers: super::alias_writers::Writers,
+    pub(super) aliases: super::collection_aliases::Aliases,
 }
 
 impl ProjectIndex {

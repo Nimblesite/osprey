@@ -383,7 +383,7 @@ impl Lowerer<'_> {
         let Some(project) = self.project else {
             return;
         };
-        self.unseen = super::alias_writers::refused(file, project);
+        self.unseen = project.aliases.refused(file);
         for ((line, column), message) in std::mem::take(&mut self.unseen.always) {
             drop(self.refuse(&message, Position { line, column }));
         }

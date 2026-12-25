@@ -1,461 +1,422 @@
-//! Follows each Dart function body in order, noting which names share their
-//! collection at each point, and what the program does that another name for the
-//! same collection would miss ([FLAVOR-DART-COLLECTION-ALIASES]).
-use super::alias_frames::Frame;
-use super::alias_writers::{Owner, Writers};
-use super::ast::{
-    DartArg, DartClass, DartExpr, DartFnBody, DartForIn, DartLoop, DartParam, DartStmt, DartTry,
-    DartVar,
-};
-use super::collection_aliases::{
-    base_of, bound_by, holds_its_parts, kept, merge, shares, Bound, Names, Point, Refused, Shared,
-    KEEPS,
-};
-use super::collection_ops::is_mutator;
-use super::collection_writes::{named, writes_receiver, MEMBERS};
-use super::hierarchy::ProjectIndex;
-use super::local_slots::direct_children;
+//! Follows each Dart function in order, noting what its names may hold at each
+//! point, and what it changes that another name for the same collection would
+//! miss ([FLAVOR-DART-COLLECTION-ALIASES]). What a call does comes from the
+//! summary of the function it runs, so the functions are scanned until no
+//! summary changes, and once more for what to refuse.
+use super::alias_frames::{Declared, Frame};
+use super::alias_heap::Heap;
+use super::alias_literals::{Active, Literal};
+use super::alias_project::{top_level_variables, Code, Project};
+use super::alias_roles::Role;
+use super::alias_things::{Obj, Objs, Slot, Thing, Things};
+use super::alias_told::{Cell, Place};
+use super::alias_types::Value;
+use super::ast::{DartClass, DartExpr, DartFnBody, DartParam, DartVar};
+use super::collection_aliases::Refused;
 use osprey_ast::Position;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+
+/// The parameter that holds what an extension's method is called on.
+const RECEIVER: &str = "this";
+
+/// What a function does to what it is given and to what outlives it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Summary {
+    pub(super) changes: BTreeSet<Change>,
+    /// The things it changes, and those it reads later through a local.
+    pub(super) apart: BTreeMap<Obj, Objs>,
+    /// What things may hold when it is done, a heap for each way it can end.
+    pub(super) heaps: Vec<Heap>,
+    pub(super) answers: Objs,
+    /// The new things nothing else has a part of, which `heaps` leaves out.
+    pub(super) opened: Objs,
+}
+
+/// What is assumed of a function before its first scan: that it does nothing.
+impl Default for Summary {
+    fn default() -> Self {
+        Self {
+            changes: BTreeSet::new(),
+            apart: BTreeMap::new(),
+            heaps: vec![Heap::default()],
+            answers: Objs::new(),
+            opened: Objs::new(),
+        }
+    }
+}
+
+/// Something changed in place.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Change {
+    /// A collection the caller holds, which does not see the change.
+    Lost(Obj),
+    /// The first thing, through this field of the second.
+    In(Obj, Obj, String),
+    /// What a local around a function literal holds, or an item of that.
+    Name(String, bool),
+}
+
+/// The function, or the function literal, the scan is in.
+pub(super) struct Building {
+    /// The literal's site, or 0.
+    pub(super) scope: usize,
+    /// Whether each call of it can be told.
+    pub(super) by_name: bool,
+    /// How many frames are around it.
+    pub(super) outer: usize,
+    pub(super) summary: Summary,
+    /// What things held at each place it ends.
+    pub(super) exits: Vec<Point>,
+}
+
+impl Building {
+    pub(super) fn of(scope: usize, by_name: bool, outer: usize) -> Self {
+        Self {
+            scope,
+            by_name,
+            outer,
+            summary: Summary::default(),
+            exits: Vec::new(),
+        }
+    }
+}
+
+/// What names hold at a point, and whether code gets there.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct Point {
+    pub(super) heap: Heap,
+    pub(super) reached: bool,
+}
 
 pub(super) struct Scan<'p> {
-    pub(super) project: &'p ProjectIndex,
-    pub(super) writers: Writers,
-    pub(super) refused: Refused,
+    pub(super) project: &'p Project<'p>,
+    pub(super) things: Things,
+    pub(super) known: Vec<Rc<Summary>>,
+    /// The functions that call each function.
+    pub(super) callers: Vec<BTreeSet<usize>>,
+    pub(super) current: usize,
+    /// Whether the summaries are settled, so that this scan says what to refuse.
+    pub(super) reporting: bool,
+    pub(super) refused: Vec<Refused>,
+    /// Names given another value after their first.
+    pub(super) rebound: BTreeSet<String>,
+    /// Fields whose collection is changed in place, or an item of it, with
+    /// their class.
+    pub(super) grown: BTreeSet<(String, String, bool)>,
     /// The class whose member the scan is in.
     pub(super) class: Option<&'p DartClass>,
-    /// The functions with a name the scan is in, the innermost last.
-    pub(super) owners: Vec<Owner<'p>>,
-    /// What runs after this point, the innermost last.
+    pub(super) building: Vec<Building>,
+    pub(super) literals: BTreeMap<usize, Literal<'p>>,
     pub(super) frames: Vec<Frame<'p>>,
-    /// The name each `name?.` reads its member from.
-    binders: BTreeMap<String, String>,
-    /// What the names held where a `break` or `continue` left a loop.
-    jumps: Names,
+    /// The name an assignment is about to give another value.
+    pub(super) rebinding: Option<Cell>,
+    /// The places that stand for the receivers of cascades and `?.` chains.
+    pub(super) stands_for: BTreeMap<String, (Cell, bool, String)>,
+    pub(super) receivers: Vec<(Place, Position, &'p DartExpr)>,
+    /// The class of the object each constructor call makes.
+    pub(super) made_by: BTreeMap<usize, String>,
+    /// Where each field was given what it holds.
+    pub(super) stored: BTreeMap<(Obj, String), Position>,
+    /// The things a change to which is refused already, and where.
+    pub(super) told: BTreeMap<Obj, (u32, u32)>,
+    /// Where a write may be to an item of a loop that nothing else holds.
+    pub(super) unsure: BTreeSet<(u32, u32)>,
+    /// The functions each expression that names one as a value may be.
+    pub(super) torn: BTreeMap<usize, Vec<usize>>,
+    /// The calls whose summaries were applied since the function started.
+    pub(super) applied: BTreeSet<usize>,
+    /// The sites that ran since the function started.
+    pub(super) ran: BTreeSet<usize>,
+    /// What things held where each `break` or `continue` left a loop.
+    pub(super) jumps: Vec<Point>,
+    /// The call, or the function literal, that may leave more than one way on,
+    /// and those ways but the first.
+    pub(super) forking: Option<usize>,
+    pub(super) forks: Vec<Point>,
+    /// The local functions the scan is following from a call.
+    pub(super) active: Vec<Active>,
+    /// The function literals it runs as code elsewhere may.
+    pub(super) replaying: Vec<usize>,
+    /// How many calls it followed.
+    pub(super) inlined: usize,
+    /// How many function literals around are scanned only for their summary.
+    pub(super) quiet: usize,
+    /// What things held once each function literal had run elsewhere.
+    pub(super) replayed: BTreeMap<usize, Heap>,
+    /// For each `try` body around: how many frames are around it, and what
+    /// things may hold where a `throw` leaves it.
+    pub(super) thrown: Vec<(usize, Point)>,
+    /// The parameters that hold an object, not a collection.
+    pub(super) object_params: Objs,
+    /// The number of each role a new thing has had in a summary.
+    pub(super) roles: BTreeMap<Role, usize>,
     /// The last call or statement the scan came to.
     pub(super) near: Position,
 }
 
 impl<'p> Scan<'p> {
-    pub(super) fn new(project: &'p ProjectIndex, writers: Writers) -> Self {
+    pub(super) fn new(project: &'p Project<'p>, files: usize) -> Self {
+        let functions = project.functions.len();
         Self {
             project,
-            writers,
-            refused: Refused::default(),
+            things: Things::default(),
+            known: vec![Rc::default(); functions],
+            callers: vec![BTreeSet::new(); functions],
+            current: 0,
+            reporting: false,
+            refused: (0..files).map(|_| Refused::default()).collect(),
+            rebound: BTreeSet::new(),
+            grown: BTreeSet::new(),
             class: None,
-            owners: Vec::new(),
+            building: Vec::new(),
+            literals: BTreeMap::new(),
             frames: Vec::new(),
-            binders: BTreeMap::new(),
-            jumps: Names::new(),
+            rebinding: None,
+            stands_for: BTreeMap::new(),
+            receivers: Vec::new(),
+            made_by: BTreeMap::new(),
+            stored: BTreeMap::new(),
+            told: BTreeMap::new(),
+            unsure: BTreeSet::new(),
+            torn: BTreeMap::new(),
+            applied: BTreeSet::new(),
+            ran: BTreeSet::new(),
+            jumps: Vec::new(),
+            forking: None,
+            forks: Vec::new(),
+            active: Vec::new(),
+            replaying: Vec::new(),
+            inlined: 0,
+            quiet: 0,
+            replayed: BTreeMap::new(),
+            thrown: Vec::new(),
+            object_params: Objs::new(),
+            roles: BTreeMap::new(),
             near: Position::default(),
         }
     }
 
-    /// A function's body, whose `own` parameters nobody else holds.
+    /// What the file of the function the scan is in is refused, once the
+    /// summaries are settled.
+    pub(super) fn refusals(&mut self) -> Option<&mut Refused> {
+        let function = self.project.functions.get(self.current)?;
+        let refused = self.refused.get_mut(function.file);
+        refused.filter(|_| self.reporting && self.quiet == 0)
+    }
+
+    pub(super) fn made(&mut self, thing: Thing) -> Objs {
+        Objs::from([self.things.id(thing)])
+    }
+
+    /// Scans the function `id` and answers its summary.
+    pub(super) fn function(&mut self, id: usize) -> Summary {
+        let project = self.project;
+        let Some(function) = project.functions.get(id) else {
+            return Summary::default();
+        };
+        self.current = id;
+        self.class = function.class;
+        self.literals.clear();
+        self.stored.clear();
+        self.told.clear();
+        self.object_params.clear();
+        self.torn.clear();
+        self.applied.clear();
+        self.ran.clear();
+        self.replayed.clear();
+        self.inlined = 0;
+        // An assignment or an operator gives its argument without a call.
+        let name = &function.name;
+        let called = name
+            .chars()
+            .all(|c| c.is_alphanumeric() || "_$.".contains(c));
+        self.building.push(Building::of(0, called, 0));
+        let mut at = Point {
+            heap: Heap::default(),
+            reached: true,
+        };
+        let held: Vec<_> = (0..function.params.len())
+            .map(|index| self.param(0, function.params, index))
+            .collect();
+        match &function.code {
+            Code::Function(function) => match &function.body {
+                Some(body) => self.body(&function.params, &held, body, at),
+                None => self.left(at),
+            },
+            Code::Constructor(class, ctor) => self.constructor(class, ctor, &held, at),
+            Code::Implicit(class) => {
+                self.fields_start(class, &mut at);
+                self.left(at);
+            }
+            Code::TopLevel(file) => {
+                let world = self.things.id(Thing::World);
+                for var in top_level_variables(file) {
+                    self.field_starts(world, &var.name, var.init.as_ref(), var.pos, &mut at);
+                }
+                self.left(at);
+            }
+        }
+        self.finished()
+    }
+
+    /// What the parameter `index` of the function `scope` holds.
+    pub(super) fn param(&mut self, scope: usize, params: &[DartParam], index: usize) -> Objs {
+        let Some(param) = params.get(index) else {
+            return Objs::new();
+        };
+        let kind = self.value_of_type(self.param_type(param));
+        if kind == Value::Plain {
+            return Objs::new();
+        }
+        let given = self.made(Thing::Param(scope, slot_of(params, index)));
+        if matches!(kind, Value::Object(_)) {
+            self.object_params.extend(&given);
+        }
+        given
+    }
+
+    /// Runs `body`, whose parameters hold `held`, to each place it ends.
     pub(super) fn body(
         &mut self,
         params: &'p [DartParam],
-        own: &[usize],
+        held: &[Objs],
         body: &'p DartFnBody,
-        at: &mut Point,
+        mut at: Point,
     ) {
-        let bound = params.iter().enumerate().map(|(i, param)| {
-            let how = (!own.contains(&i)).then_some(Shared::Caller);
-            (param.name.clone(), how)
-        });
+        // In a constructor, the name of `this.items` is the field.
+        let bound = params.iter().zip(held);
+        let bound = bound.filter(|(param, _)| !param.initializes_field());
+        for (param, objs) in bound {
+            let _hidden = at.heap.names.insert(param.name.clone(), objs.clone());
+        }
         let jumps = std::mem::take(&mut self.jumps);
         self.frames.push(Frame::Function(params));
-        self.scoped(&bound.collect::<Vec<_>>(), at, |this, at| match body {
-            DartFnBody::Expr(value) => this.expr(value, at),
-            DartFnBody::Block(stmts, _) => this.block(stmts, at),
-        });
+        let ends = match body {
+            DartFnBody::Expr(value) => {
+                let answers = self.value(value, &mut at);
+                self.answered(answers);
+                vec![at]
+            }
+            DartFnBody::Block(stmts, _) => self.block(stmts, at),
+        };
+        for end in ends {
+            self.left(end);
+        }
         let _done = self.frames.pop();
         self.jumps = jumps;
     }
 
-    /// `run`, where each name of `bound` is another variable.
-    fn scoped(&mut self, bound: &[Bound], at: &mut Point, run: impl FnOnce(&mut Self, &mut Point)) {
-        let hidden: Vec<_> = bound
-            .iter()
-            .map(|(name, _)| (name.clone(), at.names.get(name).copied()))
-            .collect();
-        for (name, how) in bound {
-            at.set(name, *how);
-        }
-        run(self, at);
-        for (name, how) in hidden.iter().rev() {
-            at.set(name, *how);
+    pub(super) fn answered(&mut self, answers: Objs) {
+        if let Some(building) = self.building.last_mut() {
+            building.summary.answers.extend(answers);
         }
     }
 
-    fn block(&mut self, stmts: &'p [DartStmt], at: &mut Point) {
-        let declared = stmts.iter().flat_map(declared_by);
-        let hidden: Vec<_> = declared
-            .map(|var| (var.name.clone(), at.names.get(&var.name).copied()))
-            .collect();
-        for (started, stmt) in (1..).zip(stmts) {
-            self.frames.push(Frame::Block(stmts, started));
-            self.stmt(stmt, at);
-            let _done = self.frames.pop();
+    /// Notes what things hold where the function may end. Its own locals are
+    /// gone from then on.
+    pub(super) fn left(&mut self, mut at: Point) {
+        let Some(building) = self.building.last().filter(|_| at.reached) else {
+            return;
+        };
+        let own = self.frames.get(building.outer..).unwrap_or(&[]).to_vec();
+        if building.scope == 0 {
+            self.keep_captured(&mut at);
         }
-        for (name, how) in hidden.iter().rev() {
-            at.set(name, *how);
+        at.heap
+            .names
+            .retain(|name, _| !own.iter().any(|frame| frame.declares(name).is_some()));
+        if self.building.len() == 1 {
+            let answers = self
+                .building
+                .last()
+                .map(|building| &building.summary.answers);
+            let answers = answers.cloned().unwrap_or_default();
+            at.heap = self.outliving(at.heap, &answers);
         }
-    }
-
-    fn stmt(&mut self, stmt: &'p DartStmt, at: &mut Point) {
-        if let Some(pos) = position_of(stmt) {
-            self.near = pos;
-        }
-        match stmt {
-            DartStmt::Vars(vars) => vars.iter().for_each(|var| self.declared(var, at)),
-            DartStmt::Assign {
-                name, op, value, ..
-            } => {
-                self.expr(value, at);
-                if self.declaration(name).is_none() {
-                    self.stored_in(name, value, at);
-                }
-                self.writers.rebind(name);
-                at.given(name, op.as_deref(), value);
-            }
-            DartStmt::MemberAssign {
-                target, value, pos, ..
-            } => self.member_given(target, value, *pos, at),
-            DartStmt::If {
-                cond,
-                then_branch,
-                else_branch,
-                ..
-            } => {
-                self.expr(cond, at);
-                let mut otherwise = at.clone();
-                self.block(then_branch, at);
-                self.block(else_branch.as_deref().unwrap_or(&[]), &mut otherwise);
-                at.join(otherwise);
-            }
-            DartStmt::Switch {
-                scrutinee, cases, ..
-            } => {
-                self.expr(scrutinee, at);
-                let before = at.clone();
-                for case in cases {
-                    let mut inside = before.clone();
-                    let bound = bound_by(&case.pattern);
-                    self.scoped(&bound, &mut inside, |this, at| this.block(&case.body, at));
-                    at.join(inside);
-                }
-            }
-            DartStmt::Block(stmts, _) => self.block(stmts, at),
-            DartStmt::ForIn(each) => self.for_in(each, at),
-            DartStmt::Loop(lp) => self.repeated(lp, at),
-            DartStmt::Try(t) => self.tried(t, at),
-            _ => self.leaf(stmt, at),
+        let Some(building) = self.building.last_mut() else {
+            return;
+        };
+        let mut exits = std::mem::take(&mut building.exits);
+        exits.push(at);
+        let exits = self.ways(exits);
+        if let Some(building) = self.building.last_mut() {
+            building.exits = exits;
         }
     }
 
-    /// A statement with no statement of its own.
-    fn leaf(&mut self, stmt: &'p DartStmt, at: &mut Point) {
-        match stmt {
-            DartStmt::Expr(value, _) => {
-                self.expr(value, at);
-                at.reached &= !matches!(value, DartExpr::Throw(_));
-            }
-            DartStmt::Assert { condition, .. } => self.expr(condition, at),
-            DartStmt::Return(value, _) => {
-                if let Some(value) = value {
-                    self.expr(value, at);
-                }
-                at.reached = false;
-            }
-            DartStmt::Break(_) | DartStmt::Continue(_) => {
-                merge(&mut self.jumps, at.names.clone());
-                at.reached = false;
-            }
-            DartStmt::Rethrow(_) => at.reached = false,
-            _ => {}
-        }
+    /// The function the scan was in, and what things held where it ended.
+    pub(super) fn built(&mut self) -> (Summary, Vec<Point>) {
+        let building = self.building.pop();
+        building.map_or_else(Default::default, |building| {
+            (building.summary, building.exits)
+        })
     }
 
-    fn for_in(&mut self, each: &'p DartForIn, at: &mut Point) {
-        self.expr(&each.iterable, at);
-        let held = shares(&each.iterable).map(|_| Shared::Name);
-        let mut bound = vec![(each.variable.name.clone(), held)];
-        bound.extend(each.index.iter().map(|index| (index.name.clone(), None)));
-        self.frames.push(Frame::Each(each));
-        self.scoped(&bound, at, |this, at| {
-            this.around(at, |this, at| this.block(&each.body, at));
-        });
-        let _done = self.frames.pop();
-    }
-
-    fn repeated(&mut self, lp: &'p DartLoop, at: &mut Point) {
-        let vars = lp.init.iter().flat_map(declared_by);
-        let bound: Vec<_> = vars.map(|var| (var.name.clone(), None)).collect();
-        self.frames.push(Frame::Loop(lp));
-        self.scoped(&bound, at, |this, at| {
-            lp.init.iter().for_each(|stmt| this.stmt(stmt, at));
-            this.around(at, |this, at| {
-                lp.condition.iter().for_each(|test| this.expr(test, at));
-                this.block(&lp.body, at);
-                lp.updates.iter().for_each(|update| this.expr(update, at));
-            });
-        });
-        let _done = self.frames.pop();
-    }
-
-    /// A loop's `turn`, scanned until another one shares nothing more.
-    fn around(&mut self, at: &mut Point, mut turn: impl FnMut(&mut Self, &mut Point)) {
-        let outer = std::mem::take(&mut self.jumps);
-        loop {
-            let before = at.names.clone();
-            turn(self, at);
-            merge(&mut at.names, before.clone());
-            merge(&mut at.names, std::mem::take(&mut self.jumps));
-            at.reached = true;
-            if at.names == before {
-                break;
-            }
-        }
-        self.jumps = outer;
-    }
-
-    fn tried(&mut self, t: &'p DartTry, at: &mut Point) {
-        let mut thrown = at.clone();
-        self.block(&t.body, at);
-        merge(&mut thrown.names, at.names.clone());
-        let mut caught = false;
-        for clause in &t.catches {
-            let mut inside = thrown.clone();
-            let names = clause.exception.iter().chain(&clause.stack);
-            let bound: Vec<_> = names.map(|name| (name.clone(), None)).collect();
-            self.scoped(&bound, &mut inside, |this, at| this.block(&clause.body, at));
-            caught |= inside.reached;
-            at.join(inside);
-        }
-        self.note_read_after(t, caught);
-        if let Some(cleanup) = &t.finally {
-            let left = at.reached;
-            at.join(thrown);
-            self.block(cleanup, at);
-            at.reached &= left;
-        }
-    }
-
-    fn declared(&mut self, var: &'p DartVar, at: &mut Point) {
-        at.set(&var.name, None);
+    pub(super) fn declared(&mut self, var: &'p DartVar, at: &mut Point) {
         self.near = var.pos;
-        if let Some(DartExpr::Lambda { params, body, .. }) = &var.init {
-            return self.owned(&var.name, params, |this| {
-                this.closure(params, &[], body, at);
-            });
-        }
-        if let Some(init) = &var.init {
-            self.expr(init, at);
-            at.given(&var.name, None, init);
-        }
+        let objs = match &var.init {
+            Some(init @ DartExpr::Lambda { .. }) => self.literal(init, None, true, at),
+            Some(init) => self.value(init, at),
+            None => Objs::new(),
+        };
+        let plain = self.value_of_type(var.ty.as_ref()) == Value::Plain;
+        let objs = if plain { Objs::new() } else { objs };
+        let _before = at.heap.names.insert(var.name.clone(), objs);
     }
 
-    /// `target = value` for an item or a field.
-    fn member_given(
+    /// `name = value`, or `name op= value`.
+    pub(super) fn assigned(
         &mut self,
-        target: &'p DartExpr,
+        name: &'p str,
+        op: Option<&str>,
         value: &'p DartExpr,
-        pos: Position,
         at: &mut Point,
-    ) {
-        self.expr(target, at);
-        self.expr(value, at);
-        if let DartExpr::Index { target, .. } = target {
-            self.written(target, pos, at);
+    ) -> Objs {
+        let _new = self.rebound.insert(name.to_owned());
+        if self.declaration(name).is_none() && !at.heap.names.contains_key(name) {
+            return self.outer_given(name, op, value, at);
         }
-        if let DartExpr::Field { target, field } = target
-            && MEMBERS.iter().any(|(name, _)| name == field)
-        {
-            self.written(target, pos, at);
+        let exempt = (op.is_none() && self.thrown.is_empty()).then(|| Cell::Name(name.to_owned()));
+        let before = std::mem::replace(&mut self.rebinding, exempt);
+        let mut objs = self.value(value, at);
+        self.rebinding = before;
+        let known = at.heap.names.get(name).cloned().unwrap_or_default();
+        match op {
+            None => {}
+            Some("??") => objs.extend(known),
+            Some(_) => objs = self.combined(value, &[known, objs], at),
         }
-        if let DartExpr::Field { field, .. } = target {
-            self.writers.rebind(field);
-            self.stored_in(field, value, at);
-        }
-        kept(value, at);
+        let _before = at.heap.names.insert(name.to_owned(), objs.clone());
+        objs
     }
 
-    /// Notes the write to `place` when another name would miss it.
-    fn written(&mut self, place: &'p DartExpr, pos: Position, at: &Point) {
-        let (base, inside) = base_of(place, false);
-        if let DartExpr::Field { target, field } = base {
-            let own = self.class.filter(|_| named(target) == Some("this"));
-            let class = own.map_or("", |class| class.name.as_str());
-            return self.writers.add_field(class, field);
-        }
-        let Some(name) = named(base) else {
-            return;
-        };
-        let read = self.binders.get(name).cloned();
-        let name = read.as_deref().unwrap_or(name);
-        let how = at.names.get(name).copied();
-        if let Some(class) = self.class.filter(|_| self.declaration(name).is_none()) {
-            self.writers.add_field(&class.name, name);
-        }
-        let Some(how) = how.filter(|how| inside || *how != Shared::Items) else {
-            return;
-        };
-        if how != Shared::Caller || !self.changes_own(name) {
-            self.refused.change(name, how, pos);
-        }
+    /// What declares `name` in the functions around here.
+    pub(super) fn declaration(&self, name: &str) -> Option<Declared<'p>> {
+        let mut frames = self.frames.iter().rev();
+        frames.find_map(|frame| frame.declares(name))
     }
 
-    pub(super) fn expr(&mut self, expr: &'p DartExpr, at: &mut Point) {
-        match expr {
-            DartExpr::Lambda { params, body, .. } => self.closure(params, &[], body, at),
-            DartExpr::Call {
-                callee, args, pos, ..
-            } => self.call(callee, args, *pos, at),
-            DartExpr::Assign {
-                target,
-                op,
-                value,
-                pos,
-                ..
-            } => match named(target) {
-                Some(name) => {
-                    self.expr(value, at);
-                    self.writers.rebind(name);
-                    at.given(name, op.as_deref(), value);
-                }
-                None => self.member_given(target, value, *pos, at),
-            },
-            DartExpr::Cascade {
-                target,
-                section,
-                pos,
-            } => {
-                self.expr(target, at);
-                self.expr(section, at);
-                self.cascade(expr, *pos, at);
+    /// Whether anything that may still run reads the variable `name`.
+    pub(super) fn read_later(&self, name: &str) -> bool {
+        for frame in self.frames.iter().rev() {
+            if frame.uses(name) {
+                return true;
             }
-            DartExpr::NullAware {
-                target,
-                binder,
-                rest,
-            } => {
-                self.expr(target, at);
-                let how = named(target).and_then(|name| at.names.get(name).copied());
-                if let Some(name) = named(target) {
-                    let _binder = self.binders.insert(binder.clone(), name.to_owned());
-                }
-                let bound = vec![(binder.clone(), how)];
-                self.scoped(&bound, at, |this, at| this.expr(rest, at));
-            }
-            DartExpr::CollectionFor {
-                variable,
-                iterable,
-                item,
-                ..
-            } => {
-                self.expr(iterable, at);
-                let how = shares(iterable).map(|_| Shared::Name);
-                let bound = vec![(variable.name.clone(), how)];
-                self.scoped(&bound, at, |this, at| this.expr(item, at));
-            }
-            _ => self.operands(expr, at),
-        }
-    }
-
-    fn operands(&mut self, expr: &'p DartExpr, at: &mut Point) {
-        if let DartExpr::SwitchExpr {
-            scrutinee, arms, ..
-        } = expr
-        {
-            self.expr(scrutinee, at);
-            for arm in arms {
-                self.scoped(&bound_by(&arm.pattern), at, |this, at| {
-                    arm.guard.iter().for_each(|guard| this.expr(guard, at));
-                    this.expr(&arm.body, at);
-                });
-            }
-            return;
-        }
-        self.used_as_value(expr);
-        for child in direct_children(expr) {
-            self.expr(child, at);
-            if holds_its_parts(expr) {
-                kept(child, at);
+            if frame.declares(name).is_some() {
+                return false;
             }
         }
-    }
-
-    /// A function literal, which may run at any later point or never.
-    fn closure(
-        &mut self,
-        params: &'p [DartParam],
-        own: &[usize],
-        body: &'p DartFnBody,
-        at: &mut Point,
-    ) {
-        let before = at.clone();
-        self.body(params, own, body, at);
-        merge(&mut at.names, before.names);
-        at.reached = before.reached;
-    }
-
-    fn call(&mut self, callee: &'p DartExpr, args: &'p [DartArg], pos: Position, at: &mut Point) {
-        self.near = pos;
-        match callee {
-            DartExpr::Ident(_) => {}
-            DartExpr::Field { target, .. } => self.expr(target, at),
-            _ => self.expr(callee, at),
-        }
-        let method = match callee {
-            DartExpr::Field { target, field } => Some((target.as_ref(), field.as_str())),
-            _ => None,
-        };
-        for DartArg { value, .. } in args {
-            match (value, method) {
-                // Its answer goes where its first parameter was.
-                (DartExpr::Lambda { params, body, .. }, Some((_, "fold" | "update"))) => {
-                    self.closure(params, &[0], body, at);
-                }
-                _ => self.expr(value, at),
-            }
-        }
-        if let Some((target, method)) = method.filter(|(_, method)| is_mutator(method)) {
-            self.written(target, pos, at);
-            if KEEPS.contains(&method) {
-                for arg in args {
-                    kept(&arg.value, at);
-                }
-            }
-        }
-        self.given_to_writer(callee, args, pos, at);
-        for value in self.fields_given(callee, args) {
-            kept(value, at);
-        }
-    }
-
-    /// `xs..add(1)..sort()`.
-    fn cascade(&mut self, expr: &'p DartExpr, pos: Position, at: &Point) {
-        let (receiver, sections) = super::lower_forms::cascade_steps(expr);
-        if sections.iter().any(|(section, _)| writes_receiver(section)) {
-            self.written(receiver, pos, at);
-        }
+        true
     }
 }
 
-fn position_of(stmt: &DartStmt) -> Option<Position> {
-    match stmt {
-        DartStmt::Assign { pos, .. }
-        | DartStmt::MemberAssign { pos, .. }
-        | DartStmt::Expr(_, pos)
-        | DartStmt::Return(_, pos) => Some(*pos),
-        _ => None,
-    }
-}
-
-fn declared_by(stmt: &DartStmt) -> &[DartVar] {
-    match stmt {
-        DartStmt::Vars(vars) => vars,
-        _ => &[],
+/// How a call gives the parameter `index` of `params` its argument.
+pub(super) fn slot_of(params: &[DartParam], index: usize) -> Slot {
+    let positional = |param: &&DartParam| !param.is_named && param.name != RECEIVER;
+    match params.get(index) {
+        Some(param) if param.name == RECEIVER => Slot::Receiver,
+        Some(param) if param.is_named => Slot::Named(param.argument_label().to_owned()),
+        _ => Slot::At(params.iter().take(index).filter(positional).count()),
     }
 }

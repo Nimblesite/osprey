@@ -109,6 +109,16 @@ pub(super) fn mentions(stmts: &[DartStmt], name: &str) -> bool {
     finds(stmts, name, Counted::Everywhere)
 }
 
+/// Whether `body` reads or writes `name`.
+pub(super) fn mentions_in(body: &DartFnBody, name: &str) -> bool {
+    match body {
+        DartFnBody::Block(stmts, _) => mentions(stmts, name),
+        DartFnBody::Expr(value) => {
+            mentions(&[DartStmt::Expr(value.clone(), Position::default())], name)
+        }
+    }
+}
+
 /// Whether a closure or local function in `stmts` reads or writes `name`.
 pub(super) fn closure_uses(stmts: &[DartStmt], name: &str) -> bool {
     finds(stmts, name, Counted::InClosures)

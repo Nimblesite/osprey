@@ -4,7 +4,7 @@
 //! a `throw` takes it back to its value from before the `try`. So a `try` that
 //! can throw after such a write, with code behind it that reads the local, is
 //! refused (#896).
-use super::alias_scan::Scan;
+use super::alias_scan::{Point, Scan};
 use super::ast::{DartExpr, DartFnBody, DartStmt, DartTry, DartType};
 use super::branch_effects::{declared_by, own_values, Effects};
 use super::collection_ops::Kind;
@@ -44,15 +44,17 @@ const THROWS: [&str; 24] = [
 impl Scan<'_> {
     /// Notes the locals `t` writes that something may read once `t` has thrown.
     /// `caught` says whether code behind `t` runs then.
-    pub(super) fn note_read_after(&mut self, t: &DartTry, caught: bool) {
-        for name in Effects::of(&regions(t)).written() {
+    pub(super) fn note_read_after(&mut self, t: &DartTry, caught: bool, at: &Point) {
+        let written = Effects::of(&regions(t)).written().into_iter();
+        let read = written.filter(|name| {
             let clauses = t.catches.iter().map(|clause| &clause.body);
             let mut handlers = clauses.chain(&t.finally);
-            if handlers.any(|stmts| mentions(stmts, &name)) || (caught && self.used_later(&name)) {
-                let read = &mut self.refused.read_after;
-                let names = read.entry((t.pos.line, t.pos.column)).or_default();
-                let _new = names.insert(name);
-            }
+            handlers.any(|stmts| mentions(stmts, name)) || (caught && self.used_later(name, at))
+        });
+        let read: BTreeSet<_> = read.collect();
+        if let Some(refused) = self.refusals().filter(|_| !read.is_empty()) {
+            let place = (t.pos.line, t.pos.column);
+            refused.read_after.entry(place).or_default().extend(read);
         }
     }
 }

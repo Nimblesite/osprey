@@ -132,7 +132,7 @@ impl Lowerer<'_> {
     fn is_shared(&self, name: &DartExpr) -> bool {
         let rebinds = |name: &str| {
             self.project
-                .is_none_or(|project| project.writers.rebinds(name))
+                .is_none_or(|project| project.aliases.rebinds(name))
         };
         let Some(name) = named(name).filter(|name| !rebinds(name)) else {
             return false;

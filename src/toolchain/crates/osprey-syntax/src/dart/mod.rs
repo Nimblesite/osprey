@@ -2,9 +2,28 @@
 use crate::{Flavor, Parsed};
 use osprey_ast::Program;
 
+mod alias_calls;
+mod alias_elsewhere;
+mod alias_ends;
+mod alias_flow;
+mod alias_followed;
 mod alias_frames;
+mod alias_functions;
+mod alias_given;
+mod alias_heap;
+mod alias_library;
+mod alias_literals;
+mod alias_members;
+mod alias_outliving;
+mod alias_patterns;
+mod alias_project;
+mod alias_roles;
 mod alias_scan;
-mod alias_writers;
+mod alias_summaries;
+mod alias_things;
+mod alias_told;
+mod alias_types;
+mod alias_values;
 mod assign_hoist;
 mod ast;
 mod barrels;
@@ -122,7 +141,13 @@ mod write_order;
 mod written_params;
 
 pub(crate) fn parse(source: &str) -> Parsed {
-    parse_project(&[(source, None)], None)
+    parse_alone(source, true)
+}
+
+/// Parses one file by itself, `shared` to look for collections with two names
+/// in it. The parse of its project does that with all types known.
+pub(crate) fn parse_alone(source: &str, shared: bool) -> Parsed {
+    parse_sources(&[(source, None)], None, shared)
         .files
         .into_iter()
         .next()
@@ -151,6 +176,14 @@ pub(crate) fn parse_project(
     sources: &library_parts::SourceInputs<'_>,
     entry_namespace: Option<&str>,
 ) -> DartLibraryBatch {
+    parse_sources(sources, entry_namespace, true)
+}
+
+fn parse_sources(
+    sources: &library_parts::SourceInputs<'_>,
+    entry_namespace: Option<&str>,
+    shared: bool,
+) -> DartLibraryBatch {
     let mut parsed_files = Vec::with_capacity(sources.len());
     let mut pre_errors: Vec<Vec<crate::SyntaxError>> = Vec::with_capacity(sources.len());
     for (source, _) in sources {
@@ -171,7 +204,7 @@ pub(crate) fn parse_project(
     }
     core_errors::errors_as_interfaces(&mut parsed_files);
     inherit_concrete::copy_inherited_members(&mut parsed_files);
-    let (index, outputs) = lower_with_slots(&mut parsed_files, &all_libraries);
+    let (index, outputs) = lower_with_slots(&mut parsed_files, &all_libraries, shared);
     let mut throws = false;
     let mut lowered: Vec<_> = outputs
         .into_iter()
@@ -214,9 +247,10 @@ pub(crate) fn parse_project(
 fn lower_with_slots(
     files: &mut [library_parts::SyntaxFile],
     libraries: &[Option<library::DartLibrary<'_>>],
+    shared: bool,
 ) -> (hierarchy::ProjectIndex, Vec<Option<lower::LowerOutput>>) {
     loop {
-        let index = build_index(files, libraries);
+        let index = build_index(files, libraries, shared);
         let mut outputs = lower_files(files, libraries, &index);
         // A family's generic method gets a slot per type-argument tuple its call
         // sites fix, so the project is lowered once to find them before it is
@@ -233,6 +267,7 @@ fn lower_with_slots(
 fn build_index(
     files: &[library_parts::SyntaxFile],
     libraries: &[Option<library::DartLibrary<'_>>],
+    shared: bool,
 ) -> hierarchy::ProjectIndex {
     let (valid, libraries): (Vec<_>, Vec<_>) = files
         .iter()
@@ -244,7 +279,9 @@ fn build_index(
         .unzip();
     let mut index = hierarchy::ProjectIndex::build(&valid, &libraries);
     let files: Vec<_> = valid.iter().map(|(file, _)| *file).collect();
-    index.writers = alias_writers::Writers::of(&files, &index);
+    if shared {
+        index.aliases = collection_aliases::Aliases::of(&files, &index);
+    }
     index
 }
 
