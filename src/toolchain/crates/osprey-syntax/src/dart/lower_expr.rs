@@ -113,6 +113,9 @@ impl Lowerer<'_> {
                 super::imperative::Joined::Plain => {}
             }
         }
+        if let Some(ordered) = self.arguments_first(stmt, out_stmts) {
+            return self.lower_one_stmt(&ordered, is_last, rest, out_stmts);
+        }
         match stmt {
             DartStmt::Loop(lp) => Some(self.unlowered("a loop", lp.pos)),
             DartStmt::Try(t) => {

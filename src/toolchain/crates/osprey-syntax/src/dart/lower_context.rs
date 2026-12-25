@@ -660,7 +660,7 @@ impl Lowerer<'_> {
         })
     }
 
-    fn constructor_type(&self, expression: &DartExpr) -> Option<DartType> {
+    pub(super) fn constructor_type(&self, expression: &DartExpr) -> Option<DartType> {
         let DartExpr::Call {
             callee,
             type_args,

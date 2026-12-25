@@ -454,7 +454,7 @@ fn scan_switch_expr(
     }
 }
 
-fn collect_pattern_names(pattern: &super::ast::DartPattern, out: &mut BTreeSet<String>) {
+pub(super) fn collect_pattern_names(pattern: &super::ast::DartPattern, out: &mut BTreeSet<String>) {
     match pattern {
         super::ast::DartPattern::Binding(name)
         | super::ast::DartPattern::TypedBinding { name, .. } => {

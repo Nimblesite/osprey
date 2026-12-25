@@ -5,6 +5,7 @@ use osprey_ast::Program;
 mod assign_hoist;
 mod ast;
 mod barrels;
+mod branch_effects;
 mod cells;
 mod collection_lists;
 mod collection_maps;
@@ -94,6 +95,7 @@ mod token;
 mod try_cells;
 mod try_lower;
 mod uncaught;
+mod write_order;
 mod written_params;
 
 pub(crate) fn parse(source: &str) -> Parsed {

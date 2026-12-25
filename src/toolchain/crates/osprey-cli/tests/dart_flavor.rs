@@ -41,6 +41,8 @@ mod late_locals;
 mod local_slots;
 #[path = "dart_flavor/mutable_store.rs"]
 mod mutable_store;
+#[path = "dart_flavor/shadowed_locals.rs"]
+mod shadowed_locals;
 #[path = "dart_flavor/slot_headers.rs"]
 mod slot_headers;
 #[path = "dart_flavor/state.rs"]
@@ -53,6 +55,8 @@ mod try_writes;
 mod unset_locals;
 #[path = "dart_flavor/void_arrow_callbacks.rs"]
 mod void_arrow_callbacks;
+#[path = "dart_flavor/write_order.rs"]
+mod write_order;
 
 use effect_execution::assert_flavored_output;
 

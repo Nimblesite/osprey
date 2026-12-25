@@ -45,6 +45,7 @@ impl Lowerer<'_> {
             carried_nullable: body.carried_nullable.clone(),
             flow: body.ret,
             ret: body.ret,
+            ..Shape::default()
         };
         let name = self.next_hoisted_name("dartLoop");
         self.loops = self.loops.saturating_add(1);

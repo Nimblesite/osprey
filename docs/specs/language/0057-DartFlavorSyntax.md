@@ -234,9 +234,15 @@ A top-level variable or static field whose initializer is more than plain data (
 
 Dart accepts a non-nullable field that neither its initializer nor any constructor sets only when it is `late`, so a mutable class treats such a field as `late` (#704). Its store slot holds `T?` and starts `null`. Every write, from a method, a constructor body or a `List` write such as `add` or `clear`, stores the value. The getter returns it, so the field still reads as `T`; a read before the first write raises Dart's `LateInitializationError: Field 'name' has not been initialized.`
 
+### Assignments and early exits in branches — [FLAVOR-DART-IMPERATIVE]
+
+A Dart local lowers to a binding that is never changed, so an assignment makes a new binding of the same name. A branch, loop or `try` body that assigns a local declared outside it, or leaves early with `return`, `break` or `continue`, evaluates to an outcome record: each such local's last value, how the code left and what it returned. The code after it takes the locals from that record. A loop is a function that calls itself with them.
+
+Only a write to the outer local counts. A local that a block, `catch` clause, `switch` pattern or loop header declares hides an outer one of the same name in its own block only, so the outer one keeps its value there and the other branches still write it (#897).
+
 ### In-place collection writes — [FLAVOR-DART-COLLECTION-WRITES]
 
-A local or top-level `List` or `Map` is an Osprey value, so a Dart write in place rebinds the variable: `xs.add(e)` is `xs = [...xs, e]`, `xs.addAll(ys)` is `xs = [...xs, ...ys]`, `xs.clear()` is `xs = <T>[]`, and `m[k] = v` updates a copy and rebinds it. A top-level variable written this way anywhere in the program becomes a static cell ([FLAVOR-DART-STATIC-CELLS]), so a write inside a function is seen by every later read. A loop carries each local written this way out of every iteration, as it carries an assigned one.
+A local or top-level `List` or `Map` is an Osprey value, so a Dart write in place rebinds the variable: `xs.add(e)` is `xs = [...xs, e]`, `xs.addAll(ys)` is `xs = [...xs, ...ys]`, `xs.clear()` is `xs = <T>[]`, and `m[k] = v` updates a copy and rebinds it. A top-level variable written this way anywhere in the program becomes a static cell ([FLAVOR-DART-STATIC-CELLS]), so a write inside a function is seen by every later read. A loop carries each local written this way out of every iteration, as it carries an assigned one. An argument that calls other code runs before the collection is read, so what that code writes to the same collection is kept: `log.add(noted(3))` ends with both elements when `noted` adds one itself. This also holds for `xs[i] = f()`, `xs[i] += f()` and `m[k] = f()`, on a field, a top-level variable and a local a closure writes (#898).
 
 ### Abort effects and `throw` — [FLAVOR-DART-THROW]
 

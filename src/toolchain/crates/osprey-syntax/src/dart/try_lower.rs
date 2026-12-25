@@ -118,6 +118,10 @@ impl Lowerer<'_> {
         pos: Position,
     ) -> Expr {
         let saved = self.bindings.clone();
+        let mut prefix = Vec::new();
+        let named = clause.exception.iter().chain(&clause.stack).cloned();
+        let named = named.collect();
+        let shape = shape.map(|shape| self.shape_inside(shape, &named, &mut prefix, pos));
         let binder = clause
             .exception
             .clone()
@@ -133,10 +137,9 @@ impl Lowerer<'_> {
             drop(self.bindings.insert(stack.clone(), Some(string_type(pos))));
         }
         self.catching.push(CAUGHT.to_owned());
-        let body = self.lower_try_region(&clause.body, shape, pos);
+        let body = self.lower_try_region(&clause.body, shape.as_ref(), pos);
         drop(self.catching.pop());
         self.bindings = saved;
-        let mut prefix = Vec::new();
         if clause.exception.is_some() {
             // At the clause: two may name their exceptions alike, at other types.
             let caught = Expr::Identifier(CAUGHT.to_owned());

@@ -162,7 +162,7 @@ impl Lowerer<'_> {
             cond,
             branches,
             pos,
-            super::imperative::assigns,
+            super::branch_effects::assigns,
             lower_branch,
         )
     }
@@ -182,7 +182,10 @@ impl Lowerer<'_> {
             _ => return None,
         };
         let assigns = |expr: &DartExpr, name: &str| {
-            super::imperative::assigns(&[DartStmt::Expr(expr.clone(), Position::default())], name)
+            super::branch_effects::assigns(
+                &[DartStmt::Expr(expr.clone(), Position::default())],
+                name,
+            )
         };
         self.lower_promoting(cond, [then_expr, else_expr], pos, assigns, |this, expr| {
             lower_branch(this, expr)
@@ -444,7 +447,7 @@ impl Lowerer<'_> {
         let non_null = self
             .expression_type_hint(value)
             .is_some_and(|ty| !matches!(ty, DartType::Nullable(_)));
-        (target == name && non_null && !super::imperative::assigns(else_branch, name))
+        (target == name && non_null && !super::branch_effects::assigns(else_branch, name))
             .then(|| (name.to_owned(), (**inner).clone()))
     }
 }

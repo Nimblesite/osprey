@@ -6,10 +6,11 @@
 //! returned (`$ret`), and the code after it rebinds those locals from that
 //! record.
 use super::ast::{DartExpr, DartStmt};
+use super::branch_effects::{declared_by, Effects};
 use super::lower::Lowerer;
 use super::lower_expr::{finish_block, unit_expr};
 use osprey_ast::{Expr, FieldAssignment, MatchArm, Pattern, Position, Stmt};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 const FLOW: &str = "$flow";
 const RET: &str = "$ret";
@@ -50,6 +51,9 @@ pub(super) struct Shape {
     pub(super) flow: bool,
     /// Whether the region can return from the enclosing function.
     pub(super) ret: bool,
+    /// Carried locals that a local of the region's own hides, each with the
+    /// binding that keeps its value.
+    pub(super) hidden: BTreeMap<String, String>,
 }
 
 /// Whether one of `branches` never reaches its end, so its statement needs a
@@ -65,16 +69,11 @@ impl Lowerer<'_> {
     /// The outcome shape of `branches` at this point: the in-scope locals they
     /// assign and how they can leave.
     pub(super) fn branch_shape(&self, branches: &[&[DartStmt]]) -> Shape {
-        let mut assigned = BTreeSet::new();
-        let mut declared = BTreeSet::new();
-        let mut exits = Exits::default();
-        for branch in branches {
-            scan(branch, &mut assigned, &mut declared, &mut exits, false);
-        }
-        assigned.append(&mut exits.in_place);
-        let carried: Vec<String> = assigned
+        let effects = Effects::of(branches);
+        let carried: Vec<String> = effects
+            .written()
             .into_iter()
-            .filter(|name| self.bindings.contains_key(name) && !declared.contains(name))
+            .filter(|name| self.bindings.contains_key(name))
             .collect();
         let carried_nullable: BTreeSet<String> = carried
             .iter()
@@ -89,8 +88,9 @@ impl Lowerer<'_> {
         Shape {
             carried,
             carried_nullable,
-            flow: exits.ret || exits.jump,
-            ret: exits.ret,
+            flow: effects.ret || effects.jump,
+            ret: effects.ret,
+            hidden: BTreeMap::new(),
         }
     }
 
@@ -103,8 +103,54 @@ impl Lowerer<'_> {
     ) -> Expr {
         let saved = self.bindings.clone();
         let mut prefix = Vec::new();
-        let value = self.region_tail(stmts, shape, &mut prefix, pos);
+        let shape = self.shape_inside(shape, &declared_by(stmts), &mut prefix, pos);
+        let value = self.region_tail(stmts, &shape, &mut prefix, pos);
         self.bindings = saved;
+        value
+    }
+
+    /// `shape` for code whose own locals are `declared`: one that hides a
+    /// carried local leaves it as it is, so `out` keeps its value for the
+    /// outcome.
+    pub(super) fn shape_inside(
+        &mut self,
+        shape: &Shape,
+        declared: &BTreeSet<String>,
+        out: &mut Vec<Stmt>,
+        pos: Position,
+    ) -> Shape {
+        let mut inside = shape.clone();
+        for name in shape.carried.iter().filter(|name| declared.contains(*name)) {
+            if inside.hidden.contains_key(name) {
+                continue;
+            }
+            let ty = self.bindings.get(name).cloned().flatten();
+            let ty = ty.filter(|_| !shape.carried_nullable.contains(name));
+            let kept = self.carried_value(name, shape);
+            let site = self.next_synth_pos(pos);
+            let binding = format!("__dart#outer_{name}{}", self.synth_seq);
+            out.push(super::lower_forms::let_stmt(&binding, kept, Some(site)));
+            drop(self.bindings.insert(binding.clone(), ty));
+            let _new = inside.hidden.insert(name.clone(), binding);
+        }
+        inside
+    }
+
+    /// The value the carried local `name` has here, as `shape`'s outcome
+    /// holds it.
+    fn carried_value(&mut self, name: &str, shape: &Shape) -> Expr {
+        if let Some(binding) = shape.hidden.get(name) {
+            return Expr::Identifier(binding.clone());
+        }
+        let value = self
+            .lower_local_cell_read(name)
+            .unwrap_or_else(|| Expr::Identifier(name.to_owned()));
+        let filled = shape.carried_nullable.contains(name)
+            && matches!(self.bindings.get(name), Some(Some(cur))
+                if !matches!(cur, super::ast::DartType::Nullable(_)));
+        if filled {
+            return super::nullable::some_expr(value);
+        }
         value
     }
 
@@ -329,19 +375,28 @@ impl Lowerer<'_> {
         pos: Position,
     ) -> Expr {
         let value = self.lower_expr(scrutinee);
+        let saved = self.bindings.clone();
+        let mut prefix = Vec::new();
         let arms = cases
             .iter()
-            .map(|case| MatchArm {
-                pattern: self.lower_value_pattern(&case.pattern, scrutinee),
-                body: self.with_pattern_bindings(&case.pattern, |lowerer| {
-                    lowerer.lower_region(&case.body, shape, pos)
-                }),
+            .map(|case| {
+                let mut bound = BTreeSet::new();
+                super::static_cells::collect_pattern_names(&case.pattern, &mut bound);
+                let shape = self.shape_inside(shape, &bound, &mut prefix, pos);
+                MatchArm {
+                    pattern: self.lower_value_pattern(&case.pattern, scrutinee),
+                    body: self.with_pattern_bindings(&case.pattern, |lowerer| {
+                        lowerer.lower_region(&case.body, &shape, pos)
+                    }),
+                }
             })
             .collect();
-        Expr::Match {
+        self.bindings = saved;
+        let matched = Expr::Match {
             value: Box::new(value),
             arms,
-        }
+        };
+        finish_block(prefix, Some(matched), pos)
     }
 
     /// A joined statement in a function body: the code after it runs unless
@@ -418,20 +473,9 @@ impl Lowerer<'_> {
         let mut fields: Vec<FieldAssignment> = shape
             .carried
             .iter()
-            .map(|name| {
-                let mut value = self
-                    .lower_local_cell_read(name)
-                    .unwrap_or_else(|| Expr::Identifier(name.clone()));
-                if shape.carried_nullable.contains(name)
-                    && let Some(Some(cur)) = self.bindings.get(name)
-                    && !matches!(cur, super::ast::DartType::Nullable(_))
-                {
-                    value = super::nullable::some_expr(value);
-                }
-                FieldAssignment {
-                    name: name.clone(),
-                    value,
-                }
+            .map(|name| FieldAssignment {
+                name: name.clone(),
+                value: self.carried_value(name, shape),
             })
             .collect();
         if shape.carried.is_empty() && !shape.flow && !shape.ret {
@@ -468,92 +512,6 @@ pub(super) fn field(record: &str, name: &str) -> Expr {
 
 pub(super) fn let_stmt(name: &str, value: Expr) -> Stmt {
     super::lower_forms::let_stmt(name, value, None)
-}
-
-#[derive(Default)]
-struct Exits {
-    ret: bool,
-    jump: bool,
-    /// Locals written in place (`xs.add(e)`, `xs[i] = v`): a region carries
-    /// them out, but they keep a Dart type promotion (#730).
-    in_place: BTreeSet<String>,
-}
-
-/// Whether `stmts` assign the local `name` anywhere, nested blocks included.
-pub(super) fn assigns(stmts: &[DartStmt], name: &str) -> bool {
-    let (mut assigned, mut declared) = (BTreeSet::new(), BTreeSet::new());
-    scan(
-        stmts,
-        &mut assigned,
-        &mut declared,
-        &mut Exits::default(),
-        false,
-    );
-    assigned.contains(name)
-}
-
-/// Collects the locals `stmts` assign and declare, and how they can leave;
-/// `in_loop` marks statements inside a nested loop, whose jumps stay there.
-fn scan(
-    stmts: &[DartStmt],
-    assigned: &mut BTreeSet<String>,
-    declared: &mut BTreeSet<String>,
-    exits: &mut Exits,
-    in_loop: bool,
-) {
-    for stmt in stmts {
-        if let Some(name) = super::collection_writes::mutated_in_place(stmt) {
-            let _ = exits.in_place.insert(name.to_owned());
-        }
-        match stmt {
-            DartStmt::Assign { name, .. } => {
-                let _ = assigned.insert(name.clone());
-            }
-            DartStmt::Vars(vars) => declared.extend(vars.iter().map(|v| v.name.clone())),
-            DartStmt::Return(..) => exits.ret = true,
-            DartStmt::Break(_) | DartStmt::Continue(_) => exits.jump |= !in_loop,
-            DartStmt::If {
-                then_branch,
-                else_branch,
-                ..
-            } => {
-                scan(then_branch, assigned, declared, exits, in_loop);
-                scan(
-                    else_branch.as_deref().unwrap_or(&[]),
-                    assigned,
-                    declared,
-                    exits,
-                    in_loop,
-                );
-            }
-            DartStmt::Block(inner, _) => scan(inner, assigned, declared, exits, in_loop),
-            DartStmt::Switch { cases, .. } => {
-                for case in cases {
-                    scan(&case.body, assigned, declared, exits, in_loop);
-                }
-            }
-            DartStmt::ForIn(inner) => scan(&inner.body, assigned, declared, exits, true),
-            DartStmt::Try(t) => {
-                scan(&t.body, assigned, declared, exits, in_loop);
-                for clause in &t.catches {
-                    scan(&clause.body, assigned, declared, exits, in_loop);
-                }
-                scan(
-                    t.finally.as_deref().unwrap_or(&[]),
-                    assigned,
-                    declared,
-                    exits,
-                    in_loop,
-                );
-            }
-            DartStmt::Loop(inner) => {
-                scan(&inner.init, assigned, declared, exits, true);
-                scan(&inner.body, assigned, declared, exits, true);
-                assigned.extend(inner.updates.iter().filter_map(assigned_name));
-            }
-            _ => {}
-        }
-    }
 }
 
 /// The local a loop update such as `i++` or `i = i + 2` assigns.
