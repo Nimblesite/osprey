@@ -82,6 +82,17 @@ pub(super) fn scalar_fields(name: &str) -> Option<Vec<(String, &'static str)>> {
         .map(Vec::from)
 }
 
+/// The type of what `error.message` answers: text, or for an `AssertionError`
+/// text or `null`.
+pub(super) fn message_type(class: &str, field: &str) -> Option<DartType> {
+    let text = super::lower_context::named_dart_type("String", Position::default());
+    match class {
+        _ if field != "message" || !is_core_error(class) => None,
+        "AssertionError" => Some(DartType::Nullable(Box::new(text))),
+        _ => Some(text),
+    }
+}
+
 /// How `name`'s text follows from its `message`, as Osprey source.
 fn text_source(error: &CoreError) -> String {
     match error.name {

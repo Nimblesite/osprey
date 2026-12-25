@@ -1,6 +1,6 @@
 //! The errors Dart raises itself, caught by their class
 //! ([FLAVOR-DART-THROW], #890).
-use super::assert_flavored_output;
+use super::{assert_dart_project, assert_flavored_output};
 
 const OWN_ERRORS: &str = r"
 class Named {
@@ -135,4 +135,71 @@ fn own_errors_run_as_in_dart() {
             "Bad state: No element\n",
         ),
     );
+}
+
+const NAMES_FILES: &[(&str, &str)] = &[
+    (
+        "osprey.toml",
+        r#"[project]
+name = "dart_own_error_names"
+entry = "lib/main.dart"
+source_roots = ["lib"]
+dart_sources = ["lib/names.dart", "lib/main.dart"]
+[modules]
+allow_wildcard_imports = true
+"#,
+    ),
+    (
+        "lib/names.dart",
+        r"
+String startsWith(String prefix) => 'starts $prefix';
+String endsWith(String suffix) => 'ends $suffix';
+int length(int a, int b, int c) => a + b + c;
+String substring(int at) => 'from $at';
+String filterList() => 'filter';
+",
+    ),
+    (
+        "lib/main.dart",
+        r"
+import 'names.dart';
+void main() {
+  print(startsWith('a'));
+  print(endsWith('b'));
+  print(length(1, 2, 3));
+  print(substring(4));
+  print(filterList());
+  try {
+    print(<int>[].first);
+  } on StateError catch (e) {
+    print('state ${e.message}');
+  }
+  try {
+    assert(1 > 2, 'too small');
+  } on AssertionError catch (e) {
+    print('assertion ${e.message}');
+    print(e.message);
+  }
+  try {
+    assert(1 > 2);
+  } on AssertionError catch (e) {
+    print('assertion ${e.message}');
+    print(e.message == null);
+  }
+  print(Uri.parse('/a/b?c=d').path);
+}
+",
+    ),
+];
+
+/// The library's own calls never reach a function the program imports under
+/// the same name (Flosprey's Bookstore imports a matcher named `startsWith`).
+#[test]
+fn own_errors_survive_an_import_that_shares_a_library_name(
+) -> Result<(), Box<dyn std::error::Error>> {
+    assert_dart_project(
+        "osprey_dart_own_error_names",
+        NAMES_FILES,
+        "starts a\nends b\n6\nfrom 4\nfilter\nstate No element\nassertion too small\ntoo small\nassertion null\ntrue\n/a/b\n",
+    )
 }

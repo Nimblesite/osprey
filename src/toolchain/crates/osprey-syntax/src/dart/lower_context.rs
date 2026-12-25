@@ -934,6 +934,9 @@ fn core_member_type(owner: &DartType, field: &str) -> Option<DartType> {
             _ => {}
         }
     }
+    if let Some(message) = super::core_errors::message_type(name, field) {
+        return Some(message);
+    }
     match (name.as_str(), field) {
         ("Uri", "scheme" | "host" | "path" | "query" | "fragment" | "origin") => {
             Some(named("String"))
