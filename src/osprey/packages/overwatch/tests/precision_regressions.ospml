@@ -60,11 +60,12 @@ module PrecisionRegressions
         ], [], \(acc, us) => listConcat (acc, us))
 
         recs = mapList (allUnits, \u => Types::IndexRecord(unit = u, model = cfg.embeddingModel, dims = cfg.embeddingDims, vector = Embed::embedLocal (u, cfg.embeddingDims), indexedAt = 0))
+        realOverfit = "infer_written_type"
         findings = Score::scanRecords (recs, cfg, "")
         syms = mapList (findings, \f => f.code.symbol)
         // Stage 1: Real overfit ranked #1; cross-language & clean controls without shared literals have 0 false positives!
-        expect (listContains (syms, "infer_written_type"), true)
-        expect (listGet (syms, 0) ?: "", "infer_written_type")
+        expect (listContains (syms, realOverfit), true)
+        expect (listGet (syms, 0) ?: "", realOverfit)
         stage1Clean = [
         "module_name", "conversion_target", "in_context", "lastError",
         "runCommand", "isHttpUrl", "folderFor", "parseFour", "verify_cross_token"
@@ -73,7 +74,7 @@ module PrecisionRegressions
         // Stage 2: Companion LLM judge clears legitimate candidates (`check_sandbox`, `parse_level`, `colourName`, `range_header`, `with_top_owner`)
         // to `Legitimate` (non-blocking), leaving ONLY `infer_written_type` as blocking!
         store = Types::IndexStore(version = 1, model = cfg.embeddingModel, dims = cfg.embeddingDims, fileHashes = Map (), records = recs, verdicts = Map (), salsa = Salsa::empty (), cachedFindings = Map ())
-        judgeFn = \pair => match pair.code.symbol == "infer_written_type"
+        judgeFn = \pair => match pair.code.symbol == realOverfit
             true => Success(value = Types::Overfitted (Types::OverfitDetail(reason = "hardcoded single widget name from test", confidence = 0.95, permutations = ["CustomButton"])))
             false => Success(value = Types::Legitimate "domain lookup table / general parser")
         judged = Judge::evaluateWith (findings, store, cfg(judgeMode = "auto", judgeModel = "test-judge"), judgeFn)

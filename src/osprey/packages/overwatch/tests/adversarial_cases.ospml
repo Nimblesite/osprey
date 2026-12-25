@@ -7,11 +7,9 @@ import overwatch::AstExtract
 import overwatch::Classify
 import overwatch::Embed
 import overwatch::Engine
-import overwatch::Extract
 import overwatch::Hash
 import overwatch::Index
 import overwatch::Judge
-import overwatch::Literals
 import overwatch::Lsp
 import overwatch::Mcp
 import overwatch::Report

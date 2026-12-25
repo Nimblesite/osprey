@@ -6,7 +6,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SCORE="$ROOT/src/osprey/packages/overwatch/src/score_math.lean"
-PROOFS="$ROOT/src/toolchain/benchmarks/proof/overwatch/ScoreMathProofs.lean"
+PROOFS="$ROOT/src/toolchain/benchmarks/proof/tools/ScoreMathProofs.lean"
 PIN_FILE="$ROOT/src/toolchain/benchmarks/proof/tools/lean-toolchain"
 OUT="$ROOT/target/proof/overwatch"
 PIN="$(sed 's/.*:v//' "$PIN_FILE")"

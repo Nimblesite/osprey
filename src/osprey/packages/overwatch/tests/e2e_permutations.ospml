@@ -6,7 +6,6 @@ namespace overwatch_tests
 
 import overwatch::ScoreMath
 import overwatch::AstExtract
-import overwatch::Classify
 import overwatch::Judge
 import overwatch::Score
 import overwatch::Types
