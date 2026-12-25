@@ -66,6 +66,17 @@ fn group_rss_mb(group: u32) -> io::Result<u64> {
     Ok(kib / 1024)
 }
 
+/// Ends every process in the group `leader` started; a group already gone is
+/// no error. The `--` matters: without it, procps 4.0.4 (Ubuntu 24.04) reads
+/// `-1234` as an option and signals `-1`, every process the user owns.
+pub(crate) fn kill_group(leader: u32) -> io::Result<()> {
+    let group = format!("-{leader}");
+    Command::new("kill")
+        .args(["-KILL", "--", &group])
+        .output()
+        .map(drop)
+}
+
 /// Runs `command` in its own process group under `budget`. Both streams go to
 /// files, so a chatty program can't fill a pipe nobody drains while it is watched.
 pub(crate) fn run_command(mut command: Command, stem: &str, budget: Budget) -> io::Result<Bounded> {
@@ -93,8 +104,7 @@ pub(crate) fn run_command(mut command: Command, stem: &str, budget: Budget) -> i
             last_rss_sample = Some(Instant::now());
         }
         if last_rss > budget.memory_mb || started.elapsed() > deadline {
-            let group = format!("-{}", child.id());
-            let _ = Command::new("kill").args(["-9", &group]).status()?;
+            kill_group(child.id())?;
             let why = format!(
                 "stopped at {last_rss} MiB after {:.1?} (budget {} MiB, {:?})",
                 started.elapsed(),
