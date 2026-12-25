@@ -29,52 +29,53 @@ ok 28 - a caller's own `@bound` promises nothing outside the discipline, so its 
 ok 29 - a bounded module is held to the bounds its imports promise, through its own parameter's bound
 ok 30 - accepts all Lean-proved builtins, remainder, lexical constants, match narrowing, and function `@ensures`, exporting facts
 ok 31 - refuses out-of-range builtins, unsafe intDiv/shiftRight, mutable/reassigned lets, shadowed builtins, and bad narrowing
-ok 32 - refuses shadowed builtins brought in via member or wildcard imports
-ok 33 - refuses invalid function `@ensures`: out-of-range body, unknown body, self-recursion, duplicate, and stray above a type
-ok 34 - cross-module caller accepts imported constants, imported `@ensures`, clamped builtins, and narrowed branches
-ok 35 - cross-module caller refuses imported constant or `@ensures` outside callee bound
-ok 36 - overflow, unary negation, precedence, narrowing operators, patterns, and wildcard shadow are all judged cleanly
-ok 37 - builtin unknown/negative/asymmetric branches and effect control abort/nested handlers are judged cleanly
-ok 38 - cross-module caller resolves aliased, member-aliased, wildcard, and namespace imports
-ok 39 - cross-namespace aliases and local shadows cannot forge `@ensures` or escape aliased namespace `@bound`
-ok 40 - accepts a Python module and answers in Python flavor
-ok 41 - refuses a Python call outside the bound at its own line and column
-ok 42 - accepts a TypeScript module and answers in TypeScript flavor
-ok 43 - refuses a TypeScript call outside the bound at its own line and column
-ok 44 - accepts a Default module and answers in Default flavor
-ok 45 - refuses a Default call outside the bound at its own line and column
-ok 46 - refuses `@bound p in 100..0` in every flavor
-ok 47 - refuses `@bound p in 0.100` in every flavor
-ok 48 - refuses `@bound p 0..100` in every flavor
-ok 49 - refuses `@bound in 0..100` in every flavor
-ok 50 - refuses `@bound` in every flavor
-ok 51 - refuses `@bound: p in 0..100` in every flavor
-ok 52 - refuses `@bound p in 0..maxPercent` in every flavor
-ok 53 - refuses `@bound p in 0..1.5` in every flavor
-ok 54 - refuses `@bound p in ..100` in every flavor
-ok 55 - refuses `@Bound p in 0..100` in every flavor
-ok 56 - refuses `@BOUND q` in every flavor
-ok 57 - refuses `@bound q in 0..100` in every flavor
-ok 58 - refuses `@requires p > 0` in every flavor
-ok 59 - refuses `@ensures result` in every flavor
-ok 60 - refuses `@bounds p in 0..100` in every flavor
-ok 61 - refuses `@bounded p in 0..100` in every flavor
-ok 62 - refuses `@boun p in 0..100` in every flavor
-ok 63 - refuses `@buond p in 0..100` in every flavor
-ok 64 - refuses `@Bounds p in 0..100` in every flavor
-ok 65 - refuses `@require p in 0..100` in every flavor
-ok 66 - refuses `@required p in 0..100` in every flavor
-ok 67 - refuses `@requries p in 0..100` in every flavor
-ok 68 - refuses `@ensure result in 0..100` in every flavor
-ok 69 - refuses `@insures result in 0..100` in every flavor
-ok 70 - refuses `@ensuress` in every flavor
-ok 71 - refuses `@law scale (0, t) == 0` in every flavor
-ok 72 - refuses `@Demands p` in every flavor
-ok 73 - leaves a comment that only mentions an annotation alone, in every flavor
-ok 74 - refuses a contract line without its `@`, in every flavor
-ok 75 - refuses a bound written twice, on a name the function binds again, beside code, and above no function
-ok 76 - reads an annotation with no space or several after the comment marker
-ok 77 - refuses a contract line in a doc or block comment, in every flavor that has one
-ok 78 - refuses each contract line inside a block comment at its own line, and a slipped word in a doc comment, and leaves a mention in prose alone
-1..78
-# tests=78 passed=78 failed=0 skipped=0
+ok 32 - bounds a shift that may be negative by the shifted value alone
+ok 33 - refuses shadowed builtins brought in via member or wildcard imports
+ok 34 - refuses invalid function `@ensures`: out-of-range body, unknown body, self-recursion, duplicate, and stray above a type
+ok 35 - cross-module caller accepts imported constants, imported `@ensures`, clamped builtins, and narrowed branches
+ok 36 - cross-module caller refuses imported constant or `@ensures` outside callee bound
+ok 37 - overflow, unary negation, precedence, narrowing operators, patterns, and wildcard shadow are all judged cleanly
+ok 38 - builtin unknown/negative/asymmetric branches and effect control abort/nested handlers are judged cleanly
+ok 39 - cross-module caller resolves aliased, member-aliased, wildcard, and namespace imports
+ok 40 - cross-namespace aliases and local shadows cannot forge `@ensures` or escape aliased namespace `@bound`
+ok 41 - accepts a Python module and answers in Python flavor
+ok 42 - refuses a Python call outside the bound at its own line and column
+ok 43 - accepts a TypeScript module and answers in TypeScript flavor
+ok 44 - refuses a TypeScript call outside the bound at its own line and column
+ok 45 - accepts a Default module and answers in Default flavor
+ok 46 - refuses a Default call outside the bound at its own line and column
+ok 47 - refuses `@bound p in 100..0` in every flavor
+ok 48 - refuses `@bound p in 0.100` in every flavor
+ok 49 - refuses `@bound p 0..100` in every flavor
+ok 50 - refuses `@bound in 0..100` in every flavor
+ok 51 - refuses `@bound` in every flavor
+ok 52 - refuses `@bound: p in 0..100` in every flavor
+ok 53 - refuses `@bound p in 0..maxPercent` in every flavor
+ok 54 - refuses `@bound p in 0..1.5` in every flavor
+ok 55 - refuses `@bound p in ..100` in every flavor
+ok 56 - refuses `@Bound p in 0..100` in every flavor
+ok 57 - refuses `@BOUND q` in every flavor
+ok 58 - refuses `@bound q in 0..100` in every flavor
+ok 59 - refuses `@requires p > 0` in every flavor
+ok 60 - refuses `@ensures result` in every flavor
+ok 61 - refuses `@bounds p in 0..100` in every flavor
+ok 62 - refuses `@bounded p in 0..100` in every flavor
+ok 63 - refuses `@boun p in 0..100` in every flavor
+ok 64 - refuses `@buond p in 0..100` in every flavor
+ok 65 - refuses `@Bounds p in 0..100` in every flavor
+ok 66 - refuses `@require p in 0..100` in every flavor
+ok 67 - refuses `@required p in 0..100` in every flavor
+ok 68 - refuses `@requries p in 0..100` in every flavor
+ok 69 - refuses `@ensure result in 0..100` in every flavor
+ok 70 - refuses `@insures result in 0..100` in every flavor
+ok 71 - refuses `@ensuress` in every flavor
+ok 72 - refuses `@law scale (0, t) == 0` in every flavor
+ok 73 - refuses `@Demands p` in every flavor
+ok 74 - leaves a comment that only mentions an annotation alone, in every flavor
+ok 75 - refuses a contract line without its `@`, in every flavor
+ok 76 - refuses a bound written twice, on a name the function binds again, beside code, and above no function
+ok 77 - reads an annotation with no space or several after the comment marker
+ok 78 - refuses a contract line in a doc or block comment, in every flavor that has one
+ok 79 - refuses each contract line inside a block comment at its own line, and a slipped word in a doc comment, and leaves a mention in prose alone
+1..79
+# tests=79 passed=79 failed=0 skipped=0
