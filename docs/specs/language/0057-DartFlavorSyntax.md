@@ -267,7 +267,7 @@ A value held as `Object` or `dynamic`, or whose type the frontend cannot tell, i
 
 Refused when the program is compiled: the text of an `Iterable` that may be a list, such as a parameter or a local written with that type, since Dart shows a list with other brackets. `toList()` makes it one.
 
-Not Dart's yet: an iterable whose text has 80 characters or more, which Dart shortens, stops the program. A set of numbers held as `Object` shows as `[1, 2]`. The smallest `double`s, below `2.3e-308`, show more digits than Dart's. [Dart toString](https://api.dart.dev/dart-core/Object/toString.html)
+Not Dart's yet: an iterable whose text has 80 characters or more, which Dart shortens, stops the program. A set of numbers held as `Object` shows as `[1, 2]`. The smallest `double`s, below about `1e-314`, show more digits than Dart's. [Dart toString](https://api.dart.dev/dart-core/Object/toString.html)
 
 ### Redirecting constructors — [FLAVOR-DART-CONSTRUCTOR-REDIRECT]
 
