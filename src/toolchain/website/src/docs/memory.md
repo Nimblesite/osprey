@@ -117,7 +117,7 @@ The same program runs under GC and ARC and prints `[0, 1, 4, 4] [0, 1, 4, 5]`. O
 
 Osprey's proof kernel checks parts of the compiled memory code itself, not just tests of it. No memory model is fully proved. What is proved today:
 
-- **ARC:** the runtime's retain, release and drop functions are proved from their compiled code at chosen reference counts, such as the first share and the last release. So is the compiler's own ARC output for a set of test functions, some for every input and some on chosen inputs: each run ends with every value counted once, and releasing its result leaves no memory behind.
+- **ARC:** the runtime's retain and drop functions are proved from their compiled code at every reference count: whatever its owners do, one call after another, a value is given up for reclaiming exactly once, when the last of them lets go. What the reclaiming itself does, and threads that call at once, are not covered. Also proved is the compiler's own ARC output for a set of test functions, some for every input and some on chosen inputs: each run ends with every value counted once, and releasing its result leaves no memory behind.
 - **Ownership:** the runtime's take, share and drop functions are proved from their compiled code at chosen reference counts, along with the ownership code the compiler emits for selected functions, and the cleanup that `try` and `finally` emit.
 - **GC:** the compiler's output for `try` and `finally` cleanup and for fiber deadline checks is proved under the garbage collector.
 

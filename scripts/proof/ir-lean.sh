@@ -64,8 +64,6 @@ done
 spawn export_and_replay_batch "$out/emitted" OwnershipRecord OwnershipRecord \
   "OwnershipRecord.compiledIdentity=none" \
   "OwnershipRecord.compiledFieldTransfer=none"
-spawn export_and_replay_batch "$out/emitted" LlvmSubset LlvmSubset \
-  "LlvmSubset.run_follows_ledger=propext, Quot.sound"
 soundness_specs=()
 for name in balanced_owner_frame_succeeds omitted_owner_frame_pop_faults \
   valid_slots_owner_frame_succeeds oob_slots_owner_frame_faults wrong_lifo_owner_frame_pop_faults \
@@ -81,10 +79,13 @@ for name in balanced_owner_frame_succeeds omitted_owner_frame_pop_faults \
   soundness_specs+=("LlvmSubset.$name=none")
 done
 spawn_replay_chunks "$out/emitted" LlvmSubset.Soundness LlvmSubset.Soundness 20 "${soundness_specs[@]}"
+# The functions that answer, and the general theorem that says what their answers took.
 spawn export_and_replay_batch "$out/emitted" EmittedOwnership EmittedOwnership \
-  "EmittedOwnership.growScalar=none" \
-  "EmittedOwnership.growManaged=none" \
-  "EmittedOwnership.growWhen=none"
+  "LlvmSubset.run_follows_ledger=propext, Quot.sound" \
+  "OwnershipLedger.nothing_after_free=propext, Quot.sound" \
+  "EmittedOwnership.growScalar=propext, Quot.sound" \
+  "EmittedOwnership.growManaged=propext, Quot.sound" \
+  "EmittedOwnership.growWhen=propext, Quot.sound"
 strings_none=()
 for name in compiledSpans compiledSpanDot compiledElements compiledLastUses \
   compiledPickZero compiledPickNonZero compiledWrappedZero compiledWrappedNonZero \
@@ -130,13 +131,31 @@ spawn reject_semantics drop-view-source-live Runtime.lean 's/let srcBlk ← live
 spawn reject_semantics drop-sprintf-size-guard StringRuntime.lean 's/if Nat.ble need blk.size then/if let _ := need; true then/' sprintf_i64_small_buf_faults_oob
 spawn reject_semantics drop-view-into-size-guard StringRuntime.lean 's/!(Nat.ble 56 dstBlk.size)/!(Nat.ble 0 dstBlk.size)/' view_into_small_dst_faults_oob
 await_all
+# A ledger that lets a freed allocation be read, or freed again, must lose the
+# theorem that rules it out.
+reject_ledger() {
+  local fault=$1 edit=$2 theorem=$3 file="$out/mutations/ledger-$1.lean"
+  mutate_lean OwnershipLedger.lean "$edit" "$file"
+  if lake env lean "$file" > "$out/mutations/ledger-$fault.log" 2>&1; then
+    echo "accepted ledger mutation $fault" >&2
+    return 1
+  fi
+  rejected_at "$file" "$theorem" "$out/mutations/ledger-$fault.log" ': error' || return 1
+  echo "REJECT ledger $fault at $theorem"
+}
+spawn reject_ledger read-after-free 's/if c.live && c.owners.contains slot then some c else none/some c/' dead_refuses
+spawn reject_ledger double-free 's/if c = owned owner then \(some {.*}\) else none/\1/' dead_refuses
+await_all
 # Each mutant is valid LLVM IR in the supported subset. It must reach the
 # theorem and be refused there by Lean's kernel.
 check_record_update
-for fault in leak double-free early-free stale-phi; do
+for fault in leak double-free early-free managed-double-free stale-phi; do
   grow_mutation "$fault" "$out/emitted.ll" "$out/mutations/$fault.ll"
-  theorem=growScalar
-  if [[ $fault == stale-phi ]]; then theorem=growWhen; fi
+  case $fault in
+    stale-phi) theorem=growWhen ;;
+    managed-*) theorem=growManaged ;;
+    *) theorem=growScalar ;;
+  esac
   spawn reject_module "$fault" EmittedOwnership "$theorem"
 done
 # Drop the first free of a function.

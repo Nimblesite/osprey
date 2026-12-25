@@ -276,10 +276,9 @@ PROOF_CORPUS_TARGETS := _test_proof_openai _test_proof_lean_core _test_proof_uni
 _test_proof_ci: _test_proof_kernel _test_disciplines _test_ownership_proof $(PROOF_CORPUS_TARGETS)
 	OSPREY_BIN="$(abspath $(BIN))" zsh src/toolchain/benchmarks/proof/run.sh
 
-# Verify single ownership and lender liveness along accepted ledger paths.
+# Single ownership in the code the compiler and the C runtime are compiled to.
 .PHONY: _test_ownership_proof _test_compiler_proofs _test_ir_lean_proofs
 _test_ownership_proof: $(PROOF_BATCH_TARGETS)
-	bash scripts/proof/ownership-ledger.sh
 	bash scripts/proof/ownership-lowering.sh "$(abspath $(BIN))"
 
 # [FFI-STRUCT-VALUE] Prove the C layout of FFI records and hold the cases the

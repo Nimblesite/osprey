@@ -6,7 +6,6 @@
    property passes up through every definition to `runFn`. -/
 import LlvmSubset.RuntimeLedger
 namespace LlvmSubset
-
 -- From here on `Preserves` is used only through its lemmas.
 attribute [local irreducible] Preserves
 
@@ -101,19 +100,26 @@ theorem runFn_preserves (m : Module) (fuel : Nat) :
 /-- The general theorem. For every module the translator can write, every
     function in it, every argument list and every amount of fuel: a run that
     starts from a state the ledger accepts and answers at all took only steps
-    the ledger accepts. So every allocation it reached is in a valid ledger
-    state, live with exactly one owner or dead; nothing was freed twice and
-    nothing was read or written after its free. It does not say that a run
-    answers: a faulting run, a double free included, satisfies it, so it proves
-    nothing about one emitted function by itself. -/
+    the ledger accepts, so `OwnershipLedger.nothing_after_free` holds of its
+    log. It does not say that a run answers: a faulting run, a double free
+    included, satisfies it. `answers_by_ledger` puts the two together for one function. -/
 theorem run_follows_ledger (m : Module) (fuel index : Nat) (args : List Val) (s next : St)
-    (v : Val) (good : Good s) (ran : runFn m fuel index args s = .ok (v, next)) :
-    Good next ∧ OwnershipLedger.Safe (view next.mem) :=
-  have keeps : ∀ s a next, runFn m fuel index args s = .ok (a, next) → Good s → Good next := by
-    have held := runFn_preserves m fuel index args
-    unfold Preserves at held
-    exact held
-  have reached := keeps s v next ran good
-  ⟨reached, reached.safe⟩
+    (v : Val) (good : Good s) (ran : runFn m fuel index args s = .ok (v, next)) : Good next := by
+  have held := runFn_preserves m fuel index args
+  unfold Preserves at held
+  exact held s v next ran good
+
+/-- What the general theorem says of a function that is known to answer. `answers` is what a theorem about
+    emitted code shows, for every input: the run ends, and what is observed of it is `result`. Then every
+    allocation, read, write and free on the way, the runtime's included, was one the ledger accepts. -/
+theorem answers_by_ledger {α : Type} (observe : Val × St → α) {result : α} {m : Module} {fuel index : Nat}
+    {args : List Val} {s : St} (good : Good s) (answers : (runFn m fuel index args s).map observe = .ok result) :
+    ∃ v next, runFn m fuel index args s = .ok (v, next) ∧ observe (v, next) = result ∧ Good next := by
+  cases ran : runFn m fuel index args s with
+  | error e => rw [ran] at answers; cases answers
+  | ok found =>
+    obtain ⟨v, next⟩ := found
+    rw [ran] at answers
+    exact ⟨v, next, rfl, Except.ok.inj answers, run_follows_ledger m fuel index args s next v good ran⟩
 
 end LlvmSubset

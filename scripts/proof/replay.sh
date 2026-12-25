@@ -125,10 +125,13 @@ mutate_lean() {
 # Generate the same four compiler corruptions for both ownership validators.
 # `grow` derives its result with the consuming append, which frees the source:
 # a leak keeps the source (a plain append), a double free frees it again after
-# the append, and an early free frees it before the append reads it.
+# the append, and an early free frees it before the append reads it. A `managed-`
+# fault is the same one in the `grow` whose elements are managed.
 grow_mutation() {
-  awk -v fault="$1" '
-    /^define / {body = /@grow\$mono[0-9]+\(i8\* %\$p0, i64 %\$p1\)/}
+  local element=i64
+  if [[ $1 == managed-* ]]; then element='i8*'; fi
+  awk -v fault="${1#managed-}" -v element="$element" '
+    /^define / {body = /@grow\$mono[0-9]+\(/ && index($0, "(i8* %$p0, " element " %$p1)")}
     /^define / {conditional = /@growWhen\$mono[0-9]+\(/}
     conditional && fault == "stale-phi" && / = phi i8\*/ {changed += sub(/\[ %r[0-9]+,/, "[ %$p0,")}
     /^declare i8\* @osprey_list_append_of\(/ {declared = 1}

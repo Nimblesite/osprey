@@ -18,9 +18,10 @@
 //
 // The last holder to let go frees it through its own `free`. Spawn starts with
 // two holders, the handle and the runner; a channel with one, its handle.
-// src/toolchain/benchmarks/proof/tools/EmittedFiberLifetime.lean proves, on their
-// compiled code, that `held_hold` and `held_release` keep this count: it frees
-// exactly when its last holder lets go. That only holders call them is assumed.
+// src/toolchain/benchmarks/proof/tools/EmittedFiberLifetime.lean proves, on the
+// compiled `held_init`, `held_hold` and `held_release` called one after another,
+// that the object is freed exactly when its last holder lets go and is not touched
+// after. That only holders call them, and with those two counts, is assumed.
 //
 // A handle's finalizer runs inside the memory backend, which may hold its heap
 // lock or have stopped the world, so it takes no lock, allocates nothing and

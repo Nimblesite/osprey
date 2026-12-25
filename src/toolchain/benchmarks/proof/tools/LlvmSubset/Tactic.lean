@@ -12,3 +12,9 @@ elab "kernel_rfl" : tactic => do
   let some (α, lhs, _) := type.consumeMData.eq? | throwError "kernel_rfl: the goal is not an equality"
   let level ← getLevel α
   goal.assign (mkApp2 (mkConst ``Eq.refl [level]) α lhs)
+
+/-- [IR-LEAN-KERNEL-RFL] `kernel_exact proof` closes the goal with `proof` and leaves it to Lean's kernel to
+    check that it is a proof of the goal, so a step that does not fit the code is refused by the kernel too. -/
+elab "kernel_exact " proof:term : tactic => withMainContext do
+  let proof ← Term.elabTermAndSynthesize proof none
+  (← getMainGoal).assign proof

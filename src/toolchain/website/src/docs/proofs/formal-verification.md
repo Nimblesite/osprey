@@ -81,23 +81,22 @@ grow (xs, x) = listAppend (xs, x)
 The compiler turns this into **LLVM IR**, the compiler's last readable step before machine code ([LLVM's description](https://llvm.org/docs/LangRef.html)):
 
 ```llvm
-%r0 = call i8* @osprey_list_append_of(i8* %$p0, i64 %$p1, i32 0)
-call void @osp_ownership_free(i8* %$p0)
+%r0 = call i8* @osprey_list_append_take(i8* %$p0, i64 %$p1, i32 0)
 ret i8* %r0
 ```
 
-Line by line: build the new list, free the old list, return the new list.
+Line by line: build the new list and give up the old one, then return the new list. This append frees the list it is given. That the C runtime does so is taken as given in this proof.
 
 ### The rules and the promise
 
-A translator reads those instructions and writes them out in Lean every time the proofs run. Lean then runs them against a small model of memory called `execute` ([OwnershipLowering.lean.in](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/OwnershipLowering.lean.in)). The model stops with a failure if code frees memory that is not in use, or if anything other than the returned list is still in use at the end.
+A translator reads those instructions and writes them out in Lean every time the proofs run. Lean then runs them against a small model of memory called `execute` ([OwnershipSteps.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/OwnershipSteps.lean)). The model stops with a failure if code frees memory that is not in use, or if anything other than the returned list is still in use at the end.
 
 ```lean
 theorem compiledGrow (xs : List α) (x : α) :
-    execute x ⟨[(0, xs)], []⟩ emitted = some (xs ++ [x]) := by rfl
+    execute (immediateDropReturn true) x [(0, xs)] [] emitted = some (xs ++ [x]) := by kernel_rfl
 ```
 
-In plain words: for **any** list `xs` and **any** item `x`, start with `xs` in memory and run the compiler's instructions (`emitted`) under the rules. The run finishes without a failure and returns `xs` with `x` on the end. `by rfl` tells Lean to work through the steps itself and compare the result. Lean does that without knowing what is in the list, so the answer holds for every list.
+In plain words: for **any** list `xs` and **any** item `x`, start with `xs` in memory and run the compiler's instructions (`emitted`) under the rules. The run finishes without a failure and returns `xs` with `x` on the end. `by kernel_rfl` tells Lean to work through the steps itself and compare the result. Lean does that without knowing what is in the list, so the answer holds for every list.
 
 As the deliberate breakages, the checks delete the free, free twice and free too early. Lean must refuse every version, and it does. [Proofs and memory ownership, step by step](/docs/proofs/how-proofs-check-code/) walks through this proof in more detail. The compiler's borrow checker itself is tested, not proved.
 
@@ -123,9 +122,9 @@ The runtime goes through the same steps, because the C compiler turns those C fi
 | Step | Status |
 | --- | --- |
 | Reading and translating | Works for the instructions the proofs need: 60 of the 94 functions of the ownership test program. |
-| The general rule: a run that finishes only took steps the ownership rules allow | Checked by Lean. |
-| Three compiled functions (`growScalar`, `growManaged`, `growWhen`) | Checked by Lean, and replayed by Osprey's own kernel. |
-| The runtime | Partly. Selected functions are proved, such as those that share and drop a value (most at chosen reference counts) and some list, file and process rules. The rest is not. |
+| The general rule: a run that finishes only took steps the ownership rules allow | Checked by Lean, and replayed by Osprey's own kernel. |
+| Three compiled functions (`growScalar`, `growManaged`, `growWhen`): for every input they finish, return the right list, and only take steps the ownership rules allow | Checked by Lean, and replayed by Osprey's own kernel. |
+| The runtime | Partly. Selected functions are proved, such as those that share and drop a value (at every reference count under ARC, at chosen ones under ownership, and never for threads that call at once) and some list, file and process rules. The rest is not. |
 | Comparing the rules with the real thing | Done for LLVM's arithmetic, comparisons, casts, addresses and floats: 265,562 cases against LLVM itself. Not built yet for the model of the C runtime. |
 
 The [IR to Lean specification](/spec/irtolean/) states each theorem and what it assumes.
@@ -143,8 +142,8 @@ The same checkers are now used at the frontier of mathematics. OpenAI published 
 | What | Where |
 | --- | --- |
 | Osprey's own proof kernel | [infer.ospml](https://github.com/Nimblesite/osprey/blob/main/src/osprey/examples/proof/kernel/src/infer.ospml), [checked.ospml](https://github.com/Nimblesite/osprey/blob/main/src/osprey/examples/proof/kernel/src/checked.ospml) |
-| Ownership rules | [OwnershipLedger.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/OwnershipLedger.lean), [ownership-ledger.sh](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/ownership-ledger.sh) |
-| Proofs about compiled code | [OwnershipLowering.lean.in](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/OwnershipLowering.lean.in), [ownership-lowering.sh](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/ownership-lowering.sh) |
+| Ownership rules | [OwnershipLedger.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/OwnershipLedger.lean), [Ledger.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/LlvmSubset/Ledger.lean), [ir-lean.sh](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/ir-lean.sh) |
+| Proofs about compiled code | [OwnershipLowering.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/OwnershipLowering.lean), [ownership-lowering.sh](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/ownership-lowering.sh) |
 | IR to Lean | [@osprey/xdsl](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/xdsl/src), [ir_lean](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/proof/ir_lean/src), [LlvmSubset](https://github.com/Nimblesite/osprey/tree/main/src/toolchain/benchmarks/proof/tools/LlvmSubset), [ir-lean.sh](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/ir-lean.sh) |
 | Audio proofs | [Perception repository](https://github.com/Nimblesite/perception) |
 

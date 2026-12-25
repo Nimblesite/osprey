@@ -9,7 +9,7 @@
 import OwnershipLedger
 import LlvmSubset.Syntax
 namespace LlvmSubset
-open OwnershipLedger (Action owned dead step)
+open OwnershipLedger (Action Run owned dead step)
 
 /-- What the runtime keeps behind an allocation it manages itself. -/
 inductive Obj where
@@ -40,27 +40,13 @@ structure Blk where
   deriving DecidableEq, Repr
 
 abbrev Mem := List Blk
-abbrev Log := List (Nat × Action)
+abbrev Log := OwnershipLedger.Log
 
 /-- The ledger's view: allocation `b`, while live, is owned by slot `b`. -/
 def view (m : Mem) : OwnershipLedger.Heap := fun b =>
   match m[b]? with
   | some blk => if blk.live then owned b else dead
   | none => dead
-
-/-- A ledger path that records the action taken at each step, newest first. -/
-inductive Run : OwnershipLedger.Heap → Log → OwnershipLedger.Heap → Prop where
-  | here (h) : Run h [] h
-  | edge {start before log address action next} (preceding : Run start log before)
-      (accepted : step (before address) action = some next) :
-      Run start ((address, action) :: log)
-        (fun atAddr => if atAddr = address then next else before atAddr)
-
-theorem Run.path {start log finish} (run : Run start log finish) :
-    OwnershipLedger.Path start finish := by
-  induction run with
-  | here => exact .here _
-  | edge _ accepted ih => exact .edge ih accepted
 
 theorem view_alloc (m : Mem) (blk : Blk) (alive : blk.live = true) :
     view (m ++ [blk]) =
@@ -460,9 +446,9 @@ theorem St.empty_good : Good St.empty := .here _
 
 theorem St.withRodata_good (ro : List (Int × List Nat)) : Good (St.withRodata ro) := .here _
 
-/-- A good state is a ledger path from the empty heap, so every allocation in
-    it is in a valid ledger state: live with exactly one owner, or dead. -/
-theorem Good.safe {s : St} (good : Good s) : OwnershipLedger.Safe (view s.mem) :=
-  OwnershipLedger.from_empty good.path
+/-- A fresh allocation keeps a good state good, so a proof may start from memory that already holds something. -/
+theorem St.allocated_good {s : St} (good : Good s) (heap : Bool) (size layout : Nat) (cells : List (Nat × Val))
+    (obj : Obj) : Good (s.allocated heap size layout cells obj) :=
+  allocBlk_preserves heap size layout cells obj s _ _ rfl good
 
 end LlvmSubset

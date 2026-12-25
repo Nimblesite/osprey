@@ -2,7 +2,9 @@
 // from replace_slot's phi through the skip/retain edge, up to the loop latch.
 import { pointerCfg, jumpTarget, operand } from './runtime-returns.mjs'
 
-const slotAddress = /^(%[\w.]+) = getelementptr inbounds (?:nuw )?(?:(?:\[8 x i8\]|i64), ptr (%[\w.]+), i64 |\[32 x i64\], ptr (%[\w.]+), i64 0, i64 )(%[\w.]+)$/
+// The address of a slot: its register, the bytes from one slot to the next, the storage it lies in and its index.
+const slotAddress = /^(%[\w.]+) = getelementptr inbounds (?:nuw )?(?:(?:\[(\d+) x i8\]|i64), ptr (%[\w.]+), i64 |\[32 x i64\], ptr (%[\w.]+), i64 0, i64 )(%[\w.]+)$/
+const address = gep => ({ register: gep[1], width: gep[2] ?? '8', storage: gep[3] ?? gep[4], index: gep[5] })
 
 function one(values, description) {
   if (values.length !== 1) throw Error('expected one ' + description)
@@ -25,9 +27,10 @@ function retainIndex(body, fresh, indices, latch) {
     /^(%[\w.]+) = load i64, ptr (%[\w.]+), align 8$/,
     /^(%[\w.]+) = (?:tail )?call fastcc ptr @as_node_ptr\(i64 noundef (%[\w.]+)\)$/,
     /^(?:tail )?call void @osp_retain\(ptr noundef (%[\w.]+)\)$/)
-  if ((gep[2] ?? gep[3]) !== fresh || load[2] !== gep[1] || cast[2] !== load[1] || retain[1] !== cast[1])
+  const slot = address(gep)
+  if (slot.storage !== fresh || slot.width !== '8' || load[2] !== slot.register || cast[2] !== load[1] || retain[1] !== cast[1])
     throw Error('unsupported retained slot address')
-  return '[' + operand(indices, gep[4]) + ']'
+  return '[' + operand(indices, slot.index) + ']'
 }
 
 function slotFunction(ir, collision = false) {
@@ -80,11 +83,12 @@ export function writtenSlot(ir, collision = false) {
     /^(%[\w.]+) = (sext|zext) i32 (%[\w.]+) to i64$/,
     slotAddress,
     /^store i64 (0|%[\w.]+), ptr (%[\w.]+), align 8$/)
+  const slot = address(gep)
   if (end.at(-1) !== 'ret ptr ' + allocated || widen[2] !== (collision ? 'zext' : 'sext') ||
       widen[3] !== args[collision ? 2 : 3] ||
-      (gep[2] ?? gep[3]) !== allocated || gep[4] !== widen[1] || write[2] !== gep[1])
+      slot.storage !== allocated || slot.index !== widen[1] || write[2] !== slot.register)
     throw Error('unsupported compiled slot write')
-  return '  (slot.val * 8, ' + operand(new Map([[args[collision ? 3 : 4], '_value'], ['0', '0']]), write[1]) + ')'
+  return '  (slot.val * ' + slot.width + ', ' + operand(new Map([[args[collision ? 3 : 4], '_value'], ['0', '0']]), write[1]) + ')'
 }
 
 // Only straight-line size arithmetic, allocation and memcpy can precede the
@@ -114,12 +118,13 @@ export function collisionRanges(ir) {
     /^(%[\w.]+) = getelementptr inbounds (?:nuw )?i8, ptr (%[\w.]+), i64 (\d+)$/,
     /^(%[\w.]+) = xor i32 (%[\w.]+), -1$/,
     /^(%[\w.]+) = add i32 (%[\w.]+), (%[\w.]+)$/, call)
-  if (jumpTarget(body.at(-1)) !== br[3] || index[2] !== at || (base[2] ?? base[3]) !== allocated ||
-      base[4] !== index[1] || offset[2] !== base[1] || complement[2] !== at ||
+  const slot = address(base)
+  if (jumpTarget(body.at(-1)) !== br[3] || index[2] !== at || slot.storage !== allocated ||
+      slot.index !== index[1] || offset[2] !== slot.register || complement[2] !== at ||
       ![count, complement[1]].every(v => sum.slice(2).includes(v)) ||
       suffix[1] !== offset[1] || suffix[2] !== sum[1] || suffix[3] !== managed)
     throw Error('unsupported collision suffix')
   const first = operand(new Map([[count, 'count'], [at, 'atSlot']]), prefix[2])
-  return '  ((' + first + '), if atSlot < count then some (atSlot.val * 8 + ' + offset[3] +
+  return '  ((' + first + '), if atSlot < count then some (atSlot.val * ' + slot.width + ' + ' + offset[3] +
     ', (count.val + (4294967295 - atSlot.val)) % 4294967296) else none)'
 }
