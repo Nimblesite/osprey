@@ -68,7 +68,8 @@ add_llvm_channel() {
   local list=/etc/apt/sources.list.d/llvm-$LLVM_VERSION.list
   [ ! -e "$list" ] || return 0
   . /etc/os-release
-  curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null
+  fetch /tmp/llvm.asc https://apt.llvm.org/llvm-snapshot.gpg.key
+  sudo install -m 0644 /tmp/llvm.asc /etc/apt/trusted.gpg.d/apt.llvm.org.asc
   echo "deb https://apt.llvm.org/$VERSION_CODENAME/ llvm-toolchain-$VERSION_CODENAME-$LLVM_VERSION main" | sudo tee "$list" >/dev/null
   sudo rm -f "$APT_LISTS_READ"
 }
@@ -78,7 +79,8 @@ add_postgres_channel() {
   local list=/etc/apt/sources.list.d/pgdg.list key=/etc/apt/trusted.gpg.d/apt.postgresql.org.asc
   [ ! -e "$list" ] || return 0
   . /etc/os-release
-  curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo tee "$key" >/dev/null
+  fetch /tmp/postgresql.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+  sudo install -m 0644 /tmp/postgresql.asc "$key"
   echo "deb [signed-by=$key] https://apt.postgresql.org/pub/repos/apt $VERSION_CODENAME-pgdg main" | sudo tee "$list" >/dev/null
   sudo rm -f "$APT_LISTS_READ"
 }
@@ -138,8 +140,8 @@ finish_lldb() {
 }
 
 finish_lean() {
-  curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
-    | sh -s -- -y --default-toolchain "$(cat src/toolchain/benchmarks/proof/tools/lean-toolchain)"
+  fetch /tmp/elan-init.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh
+  sh /tmp/elan-init.sh -y --default-toolchain "$(cat src/toolchain/benchmarks/proof/tools/lean-toolchain)"
   export_path "$HOME/.elan/bin"
   # elan fetches a toolchain on its first use: use it here, not in the first proof. Lean's server sometimes answers
   # with an error page for a moment.
