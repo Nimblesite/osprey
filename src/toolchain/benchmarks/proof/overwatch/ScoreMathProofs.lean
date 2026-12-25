@@ -1,20 +1,11 @@
 import score_math
 
 /-!
-  Code-linked Lean 4.25.0 proofs for `src/osprey/packages/overwatch/src/score_math.lean`
-  ([OVERWATCH-MATH], [MATH-CODE]).
-
-  This file directly `import`s `score_math` — the exact Lean source compiled into
-  `overwatch::ScoreMath` by `osprey-math`. Zero hand-written copies of Osprey code,
-  zero `sorry`, zero custom axioms.
-
-  Scope: proves integer clamping invariants over Lean `Int64` for `clampAsideWidth`
-  and `clampWindowLines`. The IEEE-754 `Float` functions in `score_math.lean`
-  (`clamp01`, `combinedScore`, `pairScore`, `bandCode`, `shouldEarlyStop`,
-  `scorePermille`) are checked separately by AST-extracted real-arithmetic Z3
-  queries and bit-exact Lean-vs-Osprey differential execution in
-  `proofs/verify_code_linked.py`. Nothing here proves properties of the surrounding
-  `.ospml` engine, extractor, or index code.
+  Theorems about `clampAsideWidth` and `clampWindowLines` in
+  `src/osprey/packages/overwatch/src/score_math.lean` ([OVERWATCH-MATH], [MATH-CODE]).
+  This file imports that source, the one `osprey math` compiles into
+  `overwatch::ScoreMath`; `make _test_overwatch_proofs` checks it on every CI run.
+  Nothing here is about the `Float` functions, the detector or its accuracy.
 -/
 
 namespace overwatch.ScoreMathProofs

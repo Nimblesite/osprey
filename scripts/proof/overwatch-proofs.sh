@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# [MATH-CODE] Checks Overwatch's real code-linked Lean theorems with the Lean
-# release pinned in src/osprey/packages/overwatch/proofs/lean-toolchain:
-# `score_math.lean` (the exact source `osprey-math` compiles into
-# `overwatch::ScoreMath`) and `ScoreMathProofs.lean` (which imports it directly).
-# Fails on any Lean error, on a `sorry`, and on an `axiom` declaration.
+# [MATH-CODE] The pinned Lean checks the theorems about Overwatch's shipped math.
+# ScoreMathProofs.lean imports score_math.lean, the very file `osprey math` compiles
+# into `overwatch::ScoreMath`. Fails on any Lean error, on a `sorry` and on an axiom.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-PROOFS="$ROOT/src/osprey/packages/overwatch/proofs"
 SCORE="$ROOT/src/osprey/packages/overwatch/src/score_math.lean"
-OUT="$ROOT/target/proof/kernel_proofs"
-PIN="$(sed 's/.*:v//' "$PROOFS/lean-toolchain")"
+PROOFS="$ROOT/src/toolchain/benchmarks/proof/overwatch/ScoreMathProofs.lean"
+PIN_FILE="$ROOT/src/toolchain/benchmarks/proof/tools/lean-toolchain"
+OUT="$ROOT/target/proof/overwatch"
+PIN="$(sed 's/.*:v//' "$PIN_FILE")"
 
 rm -rf "$OUT" && mkdir -p "$OUT"
 # elan takes the pin from ELAN_TOOLCHAIN; Lean needs every file under its root.
-export ELAN_TOOLCHAIN="$(cat "$PROOFS/lean-toolchain")"
+ELAN_TOOLCHAIN="$(cat "$PIN_FILE")"
+export ELAN_TOOLCHAIN
 cd "$ROOT"
 lean --version | grep -q "version $PIN," || { echo "FAIL: need Lean $PIN, got: $(lean --version)" >&2; exit 1; }
 
@@ -30,8 +30,6 @@ checked() {
   echo "ok $name"
 }
 
-for file in "$SCORE" "$PROOFS/ScoreMathProofs.lean"; do
-  checked "$file"
-done
-count="$(grep -cE '^(private )?theorem ' "$PROOFS/ScoreMathProofs.lean")"
-echo "overwatch math proofs: $count theorems checked by Lean $PIN"
+checked "$SCORE"
+checked "$PROOFS"
+echo "overwatch math proofs: $(grep -cE '^theorem ' "$PROOFS") theorems checked by Lean $PIN"

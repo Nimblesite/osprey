@@ -859,11 +859,11 @@ jobs:
         if: ${{ matrix.part == 'Lean speed gate' }}
         run: make _test_math_oracle
 
-      # [MATH-CODE] The theorems beside the proof kernel are checked by the
+      # [MATH-CODE] The theorems about Overwatch's shipped math are checked by the
       # pinned Lean on every run, not only where someone remembers to run them.
-      - name: Lean checks the kernel proofs
+      - name: Lean checks the Overwatch math proofs
         if: ${{ matrix.part == 'Lean speed gate' }}
-        run: make _test_kernel_proofs
+        run: make _test_overwatch_proofs
 
       # One bounded Make graph builds fresh checkers once for both complete
       # corpora and Unicode. The speed gate runs after all checks finish.

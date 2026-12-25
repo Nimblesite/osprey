@@ -5,11 +5,11 @@ Normative specification: [`docs/specs/tooling/Overwatch.md`](../../specs/tooling
 **Goal:** Ship Overwatch as an Osprey-native tool (`src/osprey/packages/overwatch/`) with shared CLI, MCP, LSP, VS Code VSIX (Osprey Native WASM), and Native Desktop (Swift / WinUI 3 / Linux) surfaces over one incremental engine that indexes codebase functions into a `Code`/`Test`-partitioned vector store, scans every `Code` function against `Test`-only neighbors using vector similarity + exact AST literal overlap + optional LLM judgment, and surfaces actionable overfitting findings.
 
 **Constraints (`AGENTS.md`, `[OVERWATCH-OSPREY-ONLY]`):**
-- **100% Osprey** (any syntax flavor: `.ospml`, `.osp`, Python flavor, TypeScript flavor, plus Lean `[MATH-CODE]` compiled by `osprey math`). **Rust, C, C++, etc. are strictly banned in Overwatch** (enforced automatically by `proofs/verify.sh` Gate 0).
+- **100% Osprey** (any syntax flavor: `.ospml`, `.osp`, Python flavor, TypeScript flavor, plus Lean `[MATH-CODE]` compiled by `osprey math`). **Rust, C, C++, etc. are strictly banned in Overwatch**.
 - Zero panics (`Result<T, E>` everywhere), all `.ospml` files `< 500 LOC`.
 - All I/O cleanly factored behind injectable boundaries so tests run deterministically under **GC** and **ARC (`0 live objects, 0 KiB` verified via `OSPREY_ARC_DEBUG=1`)**.
   - *Honest note on `--memory=ownership` (`[MEM-OWNERSHIP-STATIC]`):* Osprey's static single-owner mode rejects shared JSON, Signal, Map, and AST graphs—including Osprey's own JSON and Signal stdlib primitives (`jsonText`, `signalRefreshKeyed`, `__signalKeyed`, etc.)—by design (`src/toolchain/crates/corpus_files.sh`). Overwatch therefore ships and is verified on **ARC** (native AOT & WASM) and **GC**.
-- Code-linked Lean 4.25.0 proofs (`proofs/ScoreMathProofs.lean`, directly importing `src/score_math.lean`) prove `Int64` clamping invariants; AST-extracted Z3 queries check real-arithmetic scoring properties of `src/score_math.lean`; engine/partition/incremental behavior is tested across unit, corpus, and E2E suites.
+- Only the two integer clamps in `src/score_math.lean` are proved (`src/toolchain/benchmarks/proof/overwatch/ScoreMathProofs.lean`); the engine, the partition and the detector are tested.
 
 ---
 
@@ -39,8 +39,8 @@ Normative specification: [`docs/specs/tooling/Overwatch.md`](../../specs/tooling
   - Iterates strictly over `Code` units; queries/filters strictly over same-language-family `Test` units (`[OVERWATCH-TEST-ONLY-NEIGHBORS]`).
   - Walks top-`K` descending and short-circuits below `review_threshold` (`ScoreMath::shouldEarlyStop`).
   - Bands pairs into `Overfitted` / `Suspect` (`>= high_threshold`) and `NeedsReview` (`review_threshold..high_threshold`), returning honest `kernelStatus = "unverified"` for arbitrary unverified source functions.
-- [x] **3.3 Code-linked math verification (`[OVERWATCH-PROOFS]`):**
-  - Checked in CI (`make _test_kernel_proofs`, `proofs/verify.sh`): 9 code-linked Lean 4.25.0 theorems (`proofs/ScoreMathProofs.lean` directly importing `src/score_math.lean`, `0 sorryAx`, `0 custom axioms`), 3 Lean source mutations, 17-case bit-exact Lean-vs-Osprey oracle, and 8 AST-extracted Z3 real-arithmetic checks + 3 Z3 source mutations directly on `src/score_math.lean`.
+- [x] **3.3 Checked math (`[OVERWATCH-PROOFS]`):**
+  - The two integer clamps in `src/score_math.lean` are proved in `src/toolchain/benchmarks/proof/overwatch/ScoreMathProofs.lean`, which imports the shipped file (`make _test_overwatch_proofs`); Lean and the generated module compute the same bits (`make _test_math_oracle`). Nothing else in Overwatch is proved.
 - [x] **Gate:** Pure vector search + AST literal-set overlap + `[NO-NAME-SEARCH-OVERFIT]` CI contract tests green, with zero `Code` units ever leaking into neighbor lists.
 
 ## Phase 4 — Provider-Associated LLM Judge & Caching

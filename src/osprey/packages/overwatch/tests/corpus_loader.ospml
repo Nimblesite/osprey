@@ -63,9 +63,9 @@ module CorpusLoader
         showRes = gitShow (sha, repoPath)
         match showRes
             Error msg => Error(message = msg)
-            Success content =>
-                _ = Index::ensureDirs (Index::parentDir dest)
-                finishWrite (dest, content, n)
+            Success content => match Index::ensureDirs (Index::parentDir dest)
+                Error msg => Error(message = msg)
+                Success _ => finishWrite (dest, content, n)
 
     finishWrite (dest, content, n) =
         wrRes = writeFile (dest, content)

@@ -199,10 +199,11 @@ test("last-use named local passed to inlined lambdas", fn() => {
         expect(runBranch(14, true), p(14) + " | " + p(14))
         expect(runBranch(14, false), "skip | " + p(14))
         expect(runClosure(15), p(15) + " | " + p(15) + " | " + p(15))
-        let mismatch = foldList(range(0, 500) |> toList, 0, fn(bad, i) => match runLet(i) == p(i) + " | " + p(i) && runIife(i) == p(i) + " | " + p(i) && runCtor(i) == p(i) + " | " + p(i) {
-                true => bad
-                false => satAdd(bad, 1)
-        })
+        let check = fn(bad, i) => match runLet(i) == p(i) + " | " + p(i) && runIife(i) == p(i) + " | " + p(i) && runCtor(i) == p(i) + " | " + p(i) {
+            true => bad
+            false => satAdd(bad, 1)
+        }
+        let mismatch = foldList(range(0, 500) |> toList, 0, check)
         expect(mismatch, 0)
 })
 
@@ -220,9 +221,10 @@ test("nested inlined lambdas inside match and list builder", fn() => {
         }
         expect(runNested(21, true), p(21) + " | " + p(21) + " | " + p(21))
         expect(runNested(22, false), p(22))
-        let bad = foldList(range(0, 200) |> toList, 0, fn(acc, i) => match runNested(i, true) == p(i) + " | " + p(i) + " | " + p(i) {
-                true => acc
-                false => satAdd(acc, 1)
-        })
+        let step = fn(acc, i) => match runNested(i, true) == p(i) + " | " + p(i) + " | " + p(i) {
+            true => acc
+            false => satAdd(acc, 1)
+        }
+        let bad = foldList(range(0, 200) |> toList, 0, step)
         expect(bad, 0)
 })

@@ -250,10 +250,10 @@ _test_disciplines:
 .PHONY: _test_proof_kernel _test_proof_kernel_gc _test_proof_kernel_arc _test_proof_kernel_wasm
 .PHONY: _test_disciplines _test_disciplines_passthrough
 
-# [MATH-CODE] The Lean theorems beside the kernel, checked by the pinned Lean.
-.PHONY: _test_kernel_proofs
-_test_kernel_proofs:
-	bash scripts/proof/kernel-proofs.sh
+# [MATH-CODE] The Lean theorems about Overwatch's shipped math, checked by the pinned Lean.
+.PHONY: _test_overwatch_proofs
+_test_overwatch_proofs:
+	bash scripts/proof/overwatch-proofs.sh
 
 # Fresh checkers are shared read-only by the complete corpus checks. Make's
 # jobserver bounds compilation and checking together; speed runs in isolation.
