@@ -3,7 +3,7 @@ import score_math
 /-!
   Overwatch Code-Linked Formal Proof Companion (Lean 4.25.0) for `src/score_math.lean`.
   Directly imports the executed `overwatch.ScoreMath` definitions (zero copying, zero drift).
-  Zero `sorry`, zero custom axioms. Every binary64/real invariant is also independently
+  No `sorry`, no custom axioms. The binary64/real invariants are also
   discharged by Z3 from auto-extracted `.lean` ASTs (`proofs/verify_code_linked.py`).
 -/
 

@@ -4,19 +4,27 @@ import kernel_rules
 import CodeLinkedProofs
 
 /-!
-  Full Inductive Algorithm Soundness Proofs in Lean 4.25.0 (`AlgorithmSoundness.lean`).
+  Soundness of Lean MODELS of four Osprey checkers (`AlgorithmSoundness.lean`).
 
-  Machine-checks the FULL inductive algorithms (not just single-step propositional models!)
-  calling the exact executed `[MATH-CODE]` functions:
-    1. Hoare Logic + Dijkstra `wp` + Cousot Interval Abstract Interpretation soundness
-       over arbitrary `AExpr` / `BExpr` / `HStmt` trees,
-    2. SAT Model Checker (`verifyModel`) & Arbitrary-Length Robinson Resolution Refutation
-       (`verifyResolutionProof_sound : verifyResolutionProof cnf steps = true → ¬∃ m, satCnf cnf m = true`),
-    3. Salsa Red-Green Memoization & Output-Hash Early-Cutoff Soundness,
-    4. SpecAudit Mutation Non-Vacuity (mechanically proving Rattle's `Some LIMIT` accept-all trap
-       MUST be rejected!) and Anti-Weakening Monotonicity.
+  The models below (`AExpr`, `HStmt`, `wp`, `checkResSteps`, `SalsaSnapshot`,
+  `mutantKilled`) are written by hand in Lean to mirror `hoare.ospml`,
+  `sat.ospml`, `overwatch::Salsa` and `spec_audit.ospml`. Nothing checks that a
+  model matches the Osprey code it mirrors. What IS shared with the executed
+  code are the leaf functions of `interval_math.lean`, `sat_math.lean` and
+  `kernel_rules.lean`, which `osprey` compiles from the same source.
 
-  Zero `sorry`, zero custom axioms.
+  Proved for the models:
+    1. interval evaluation and `wp` are sound for `AExpr`/`BExpr`/`HStmt`, for
+       values within 2^62 (`hoare_triple_sound`),
+    2. a resolution proof the checker accepts refutes the CNF
+       (`verifyResolutionProof_sound`),
+    3. a green Salsa cell returns the value a recomputation would, GIVEN the
+       invariant that inputs do not change after `changedAt` (a hypothesis of
+       the structure, not proved of the engine),
+    4. a specification that accepts everything survives the always-true mutant,
+       and no weakened probe means `newSpec p -> oldSpec p` on the probes.
+
+  No `sorry`, no axioms beyond Lean's own.
 -/
 
 namespace KernelProofs.Algorithms
@@ -685,7 +693,7 @@ private theorem mutantKilled_self_false (f : String → Bool) (probes : List Str
     rw [hself, Bool.false_or]
     exact ih
 
-/-- Mechanized Proof Closing Rattle's `Some LIMIT` Variable-Shadowing Gap:
+/-- A specification that accepts everything is rejected:
     A vacuous accept-all spec (`fun _ => true`) can NEVER kill the `always_true_wildcard`
     mutant (`fun _ => true`) on ANY probe list, so `countSurvived >= 1`, and the executed
     `proof.KernelRules.specAuditPasses` gate MUST reject it! -/

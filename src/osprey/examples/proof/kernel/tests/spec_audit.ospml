@@ -6,7 +6,7 @@ import proof::SpecAudit
 
 (** Adversarial tests for `proof::SpecAudit` and `proof::Sha256` ([PROOF-KERNEL-SPEC-AUDIT]):
     - Official NIST CAVP FIPS 180-4 SHA-256 test vectors (empty, 1-block, 2-block, multi-block),
-    - Mechanical mutation falsification catching weak/vacuous contracts (including Rattle's `Some LIMIT` accept-all trap!),
+    - Mechanical mutation falsification catching weak/vacuous contracts (a specification that accepts everything),
     - Anti-weakening monotonicity rejecting any agent edit that loosens `ensures`,
     - Zero-trust cryptographic SHA-256 Merkle proof cache rejecting tampered verdicts, drifted deps, wrong kernel tag, and hidden axioms. *)
 module SpecAuditTests
@@ -52,7 +52,7 @@ module SpecAuditTests
                         expect (rep.saSpecStrong, true)
                         expect (rep.saMutantsKilled, 3)
                     Error msg => expect (msg, "strong")
-                // Vacuous / Rattle `Some LIMIT` trap: spec always accepts (`constStrPred true`) ->
+                // Vacuous: spec always accepts (`constStrPred true`) ->
                 // `always_true_wildcard` mutant SURVIVES, so SpecAudit MUST REJECT the contract!
                 vacuousSpec = Overfit::constStrPred true
                 match SpecAudit::auditContractStrength (env, vacuousSpec, mutants, probes)
@@ -87,13 +87,17 @@ module SpecAuditTests
             Error msg => expect (msg, "ok")
         // 2. Attack A: Statement changed while reusing old cache entry -> REJECTED!
         expect (isErr (SpecAudit::verifyCacheEntry (entry, "forall x, False", deps, kTag, true)), true)
-        // 3. Attack B: Transitive dependency changed (AnTT stale cache class!) -> REJECTED!
+        // 3. Attack B: Transitive dependency changed -> REJECTED!
         expect (isErr (SpecAudit::verifyCacheEntry (entry, "forall x, P x", ["dep_hash_1", "dep_MUTATED"], kTag, true)), true)
         // 4. Attack C: Kernel version changed -> REJECTED!
         expect (isErr (SpecAudit::verifyCacheEntry (entry, "forall x, P x", deps, "osprey-kernel-v2", true)), true)
         // 5. Attack D: Forged Merkle seal -> REJECTED!
         forged = entry(pcSeal = "sha256:0000000000000000000000000000000000000000000000000000000000000000")
         expect (isErr (SpecAudit::verifyCacheEntry (forged, "forall x, P x", deps, kTag, true)), true)
+        // The fingerprint trusts its writer: an entry for `False` whose writer
+        // claims zero axioms verifies. A valid entry is not evidence of a proof.
+        lie = SpecAudit::sealCacheEntry ("thm_false", "False", "sorry", deps, 0, kTag)
+        expect (isErr (SpecAudit::verifyCacheEntry (lie, "False", deps, kTag, true)), false)
         // 6. Attack E: Hidden axiom (`sorry` / `proved = False`) -> REJECTED!
         withAxiom = SpecAudit::sealCacheEntry ("thm_cheat", "False", "sorry", deps, 1, kTag)
         expect (isErr (SpecAudit::verifyCacheEntry (withAxiom, "False", deps, kTag, true)), true)

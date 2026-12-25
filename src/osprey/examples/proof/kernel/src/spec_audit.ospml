@@ -1,32 +1,33 @@
 namespace proof
 
-(** Mechanical Specification Non-Vacuity, Anti-Weakening, Mutation Falsification,
-    and Zero-Trust Merkle Proof-Cache Verification (`proof::SpecAudit`, [PROOF-KERNEL-SPEC-AUDIT]).
-    Closes the two fundamental soundness gaps documented in Anthropic Rattle / AnTT (Dec 2026):
-    1. **Spec Vacuity & Misleading Pattern Traps** (e.g., Rattle's `Some LIMIT` variable-shadowing
-       contract that proves cleanly while accepting every input): `auditContractStrength` mechanically
-       mutates candidate implementations (`alwaysTrue`, `alwaysFalse`, `negated`, `wildcardAccept`)
-       and REQUIRES the specification to refute EVERY broken mutant inside the kernel!
-    2. **Anti-Weakening Monotonicity** (`auditNoWeakening`): mechanically rejects agent edits that
-       weaken `ensures` (accepting inputs previously rejected) without human sign-off.
-    3. **Zero-Trust Cryptographic Proof Cache** (`verifyCacheEntry`): eliminates AnTT's 21/31
-       cache-corruption false-proof class by chaining declaration statement, proof term,
-       all transitive dependency digests, axiom count (`== 0`), and kernel version into one
-       immutable Merkle fingerprint verified before ANY cached verdict is accepted. *)
+(** Probes of a `String -> Bool` specification and a cache fingerprint
+    (`proof::SpecAudit`, [PROOF-KERNEL-SPEC-AUDIT]). None of it is a kernel
+    theorem; every answer is computed by `Strings::eval` on the probes given.
+    1. `auditContractStrength`: the specification must differ from each mutant
+       (always true, always false, the negated implementation) on at least one
+       probe. A specification that accepts every probe fails.
+    2. `auditNoWeakening`: the new specification accepts no probe the old one
+       rejected. It says nothing about inputs that are not probes.
+    3. `verifyCacheEntry`: a SHA-256 fingerprint over the declaration, statement,
+       proof text, dependency fingerprints, axiom count and kernel tag. It
+       detects a changed statement, dependency list or kernel tag. It does NOT
+       show that a proof was ever checked: the hash is unkeyed and the axiom
+       count is the writer's own claim, so whoever can write the cache can
+       write an entry that verifies for any statement. *)
 
 (** Named adversarial implementation mutant used to mutation-test a formal specification. *)
 type SpecMutant =
     mutName : string
     mutImpl : Term
 
-(** Outcome of mechanically mutation-testing a specification inside the Osprey Proof Kernel. *)
+(** Outcome of probing a specification with mutants. *)
 type SpecAuditReport =
     saSpecStrong : bool
     saMutantsKilled : int
     saMutantsSurvived : List<string>
     saSummary : string
 
-(** Content-addressed Merkle proof-cache entry resisting stale/poisoned verdicts. *)
+(** A fingerprinted cache entry. It detects stale entries, not forged ones. *)
 type ProofCacheEntry =
     pcDecl : string
     pcStmtHash : string
@@ -36,12 +37,12 @@ type ProofCacheEntry =
     pcKernelTag : string
     pcSeal : string
 
-(** Reusable contract mutation auditor, anti-weakening gate, and zero-trust proof cache checker. *)
+(** Mutant probes, the weakening probe and the cache fingerprint. *)
 module SpecAudit
-    // --- 1. Mechanical Contract Mutation Falsification (Kills Weak/Vacuous Specs & `Some LIMIT` Traps!) ---
+    // --- 1. Mutant probes ---
 
     (** Standard adversarial mutant suite testing whether `spec` actually constrains implementations.
-        Includes `always_true_wildcard` (models Rattle's `Some LIMIT` accept-all trap!),
+        Includes `always_true_wildcard` (a specification that accepts everything),
         `always_false_stub`, and `negated_impl`. *)
     export standardMutants impl =
         [
@@ -51,17 +52,17 @@ module SpecAudit
         ]
 
     (** Mechanically verify that `spec` is non-vacuous and strong enough to KILL every mutant
-        in `mutants` across `probeInputs` using the Osprey Proof Kernel (`Strings::decodeBool`).
+        in `mutants` across `probeInputs`, by evaluation (`Strings::decodeBool`).
         Returns `Error` if ANY broken mutant survives (meaning `spec` is too weak / vacuous!). *)
     export auditContractStrength (env, spec, mutants, probeInputs) =
         probeCount = listLength probeInputs
         res = foldList (mutants, MutAcc(maKilled = 0, maSurvived = []), \(acc, m) => checkMutantKilled (acc, env, spec, m, probeInputs))
         survivedCount = listLength res.maSurvived
         match KernelRules::specAuditPasses (probeCount, survivedCount)
-            true => Success(value = SpecAuditReport(saSpecStrong = true, saMutantsKilled = res.maKilled, saMutantsSurvived = [], saSummary = "Spec mechanically killed ${res.maKilled}/${res.maKilled} adversarial mutants inside kernel"))
+            true => Success(value = SpecAuditReport(saSpecStrong = true, saMutantsKilled = res.maKilled, saMutantsSurvived = [], saSummary = "Spec mechanically killed ${res.maKilled}/${res.maKilled} mutants by evaluation"))
             false => match probeCount == 0
                 true => Error(message = "spec audit requires at least one probe input to prove non-vacuity")
-                false => Error(message = "WEAK/VACUOUS SPEC REJECTED: survived mutant(s) [${join (res.maSurvived, ", ")}] across ${probeCount} kernel probes")
+                false => Error(message = "WEAK/VACUOUS SPEC REJECTED: survived mutant(s) [${join (res.maSurvived, ", ")}] across ${probeCount} probes")
 
     type MutAcc =
         maKilled : int
@@ -106,7 +107,7 @@ module SpecAudit
                     true => Success(value = idx)
                     false => findWeakeningWitness (env, oldSpec, newSpec, rest, satAdd idx 1)
 
-    // --- 3. Zero-Trust Cryptographic FIPS 180-4 SHA-256 Merkle Proof Cache ---
+    // --- 3. SHA-256 cache fingerprint (detects drift; trusts whoever wrote the entry) ---
 
     (** Cryptographic FIPS 180-4 SHA-256 digest (`sha256:<64 hex chars>`, pure Osprey). *)
     export digest text = Sha256::hashPrefixed text
@@ -115,7 +116,7 @@ module SpecAudit
     export computeSeal (decl, stmtHash, proofHash, depsHash, axiomCount, kernelTag) =
         digest "${decl}|${stmtHash}|${proofHash}|${depsHash}|axioms=${axiomCount}|${kernelTag}"
 
-    (** Seal a kernel-verified theorem into a tamper-evident SHA-256 `ProofCacheEntry`. *)
+    (** Fingerprint a cache entry. Nothing here checks `proofText` or `axiomCount`. *)
     export sealCacheEntry (decl, stmtText, proofText, depSeals, axiomCount, kernelTag) =
         sH = digest stmtText
         pH = digest proofText
@@ -123,9 +124,9 @@ module SpecAudit
         seal = computeSeal (decl, sH, pH, dH, axiomCount, kernelTag)
         ProofCacheEntry(pcDecl = decl, pcStmtHash = sH, pcProofHash = pH, pcDepsHash = dH, pcAxiomCount = axiomCount, pcKernelTag = kernelTag, pcSeal = seal)
 
-    (** Zero-trust SHA-256 cache verification gate backed by Lean 4 `KernelRules::cacheEntryValid`:
-        rejects ANY stale dependency, modified statement, forged seal, mismatched kernel version,
-        or hidden axiom (`axiomCount > 0`)! *)
+    (** Drift check through `KernelRules::cacheEntryValid`: rejects a changed
+        statement, dependency list or kernel tag, a fingerprint that does not
+        match the entry's own fields, and an entry that itself declares axioms. *)
     export verifyCacheEntry (entry : ProofCacheEntry, curStmtText, curDepSeals, expectedKernelTag, requireAxiomFree) =
         curStmtH = digest curStmtText
         curDepsH = digest (join (curDepSeals, "|"))
@@ -147,4 +148,4 @@ module SpecAudit
                     true => Error(message = "CACHE REJECTED (${entry.pcDecl}): statement hash drifted")
                     false => match !depsEq
                         true => Error(message = "CACHE REJECTED (${entry.pcDecl}): transitive dependency hash drifted")
-                        false => Error(message = "CACHE REJECTED (${entry.pcDecl}): Merkle seal forgery/corruption detected")
+                        false => Error(message = "CACHE REJECTED (${entry.pcDecl}): fingerprint does not match the entry")

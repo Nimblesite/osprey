@@ -1,15 +1,20 @@
 namespace proof
 
-(** Predicative Cartesian Cubical Type Theory & Controlled Unfolding Module
-    (`proof::Cubical`, [PROOF-KERNEL-CUBICAL]).
-    Surpasses Anthropic Rattle's AnTT cubical layer while keeping a minimal,
-    auditable, zero-mutable-state LCF kernel footprint:
-    - Angiuli, Brunerie, Coquand, Harper, Hou & Licata (JFP 2021) —
-      Cartesian cubical type theory (interval `I = {0, 1}`, paths, Kan `coe`/`hcomp`),
-    - Cohen, Coquand, Huber & Mörtberg (TYPES 2015, CCHM) — constructive univalence & paths,
-    - Vezzosi, Mörtberg & Abel (ICFP 2019, Cubical Agda) — computational boundary reduction,
-    - Gratzer, Sterling & Birkedal (2022/2023) — opaque-by-default controlled unfolding,
-    - Homotopy level (`hlevel`) stratification: Contr (-2), Prop (-1), Set (0), Groupoid (1). *)
+(** An UNTYPED rewriter for path terms (`proof::Cubical`, [PROOF-KERNEL-CUBICAL]).
+    It is not a cubical type theory and not part of the proof kernel: there is
+    no typing judgement, no `hcomp`, no universe and no univalence, and a term
+    it accepts is not a proof of anything in the kernel. What it does:
+    - substitutes interval endpoints (`0`, `1`) and reduces `@0`/`@1`, `refl`,
+      `sym`, `trans` and beta,
+    - reduces `coe r->r` and `coe` over a constant line to its argument,
+    - rewrites `funext h` to `<i> \x => (h x) @ i`,
+    - unfolds only the definitions named in the unfold set,
+    - `verifyPath` compares the two normalized endpoints of a path term with
+      the stated ones, as strings, and requires every `trans` to join paths
+      that meet,
+    - `hlevel` is integer arithmetic on -2..1.
+    The names follow Angiuli et al. (JFP 2021), Cohen et al. (TYPES 2015) and
+    Gratzer, Sterling & Birkedal (2022), whose systems this does not implement. *)
 
 (** Cartesian interval dimension expression (`0`, `1`, or dimension variable `i`). *)
 type Dim = DZero | DOne | DVar string
@@ -26,14 +31,14 @@ type OpaqueDef =
     odBody : CTerm
     odUnfoldable : bool
 
-(** Certified cubical path boundary judgement `term : Path ty lhs rhs`. *)
+(** The normalized endpoints of a path term that `verifyPath` accepted. Untyped. *)
 type PathCert =
     pcTy : CTerm
     pcLeft : CTerm
     pcRight : CTerm
     pcNormal : CTerm
 
-(** Reusable Cartesian Cubical reducer, axiom-free `funext`, `hlevel` checker, and controlled unfolder. *)
+(** The path-term rewriter, its endpoint check, `hlevel` arithmetic and the unfold set. *)
 module Cubical
     // --- 1. Dimension Substitution & Boundary Reduction ---
 
@@ -45,7 +50,7 @@ module Cubical
             true => val
             false => DVar name
 
-    (** Capture-avoiding dimension substitution `term[dimVar := val]`. *)
+    (** Dimension substitution `term[dimVar := val]`. It stops at a binder of the same name and renames nothing. *)
     export substDim (dimVar, val : Dim, term : CTerm) = match term
         CVar x => CVar x
         CConst c => CConst c
@@ -66,7 +71,7 @@ module Cubical
             CCoe (substDimInDim (dimVar, val, r)) (substDimInDim (dimVar, val, s)) i nextLine (substDim (dimVar, val, a))
         CFunext h => CFunext (substDim (dimVar, val, h))
 
-    (** Capture-avoiding term variable substitution `term[varName := repl]`. *)
+    (** Term substitution `term[varName := repl]`. It stops at a binder of the same name and renames nothing, so a free variable of `repl` can be captured. *)
     export substTerm (varName, repl : CTerm, term : CTerm) = match term
         CVar x => match x == varName
             true => repl
@@ -158,7 +163,27 @@ module Cubical
 
     (** Verify that cubical path proof `proofPath` witnesses `Path ty lhs rhs` by
         normalizing `proofPath @ 0 == lhs` and `proofPath @ 1 == rhs` under controlled unfolding. *)
-    export verifyPath (defs, unfoldSet, ty, lhs, rhs, proofPath) =
+    export verifyPath (defs, unfoldSet, ty, lhs, rhs, proofPath) = match meets (defs, unfoldSet, proofPath)
+        false => Error(message = "cubical trans: the two halves do not meet (left @ 1 is not right @ 0)")
+        true => boundaryChecked (defs, unfoldSet, ty, lhs, rhs, proofPath)
+
+    (** Every `trans p q` inside `term` joins two paths that meet: `p @ 1` and
+        `q @ 0` normalize to the same term. Without it `trans (refl a) (refl c)`
+        would pass as a path from `a` to any `c`. *)
+    meets (defs, unfoldSet, term : CTerm) = match term
+        CTrans p q => meets (defs, unfoldSet, p) && meets (defs, unfoldSet, q) && show (normalize (defs, unfoldSet, CPapp p DOne, 32)) == show (normalize (defs, unfoldSet, CPapp q DZero, 32))
+        CSym p => meets (defs, unfoldSet, p)
+        CLam _ body => meets (defs, unfoldSet, body)
+        CPlam _ body => meets (defs, unfoldSet, body)
+        CApp f a => meets (defs, unfoldSet, f) && meets (defs, unfoldSet, a)
+        CPapp p _ => meets (defs, unfoldSet, p)
+        CPath ty l r => meets (defs, unfoldSet, ty) && meets (defs, unfoldSet, l) && meets (defs, unfoldSet, r)
+        CRefl a => meets (defs, unfoldSet, a)
+        CCoe _ _ _ line a => meets (defs, unfoldSet, line) && meets (defs, unfoldSet, a)
+        CFunext h => meets (defs, unfoldSet, h)
+        _ => true
+
+    boundaryChecked (defs, unfoldSet, ty, lhs, rhs, proofPath) =
         nLhs = normalize (defs, unfoldSet, lhs, 32)
         nRhs = normalize (defs, unfoldSet, rhs, 32)
         at0 = normalize (defs, unfoldSet, CPapp proofPath DZero, 32)

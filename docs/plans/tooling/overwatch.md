@@ -9,7 +9,7 @@ Normative specification: [`docs/specs/tooling/Overwatch.md`](../../specs/tooling
 - Zero panics (`Result<T, E>` everywhere), all `.ospml` files `< 500 LOC`.
 - All I/O cleanly factored behind injectable boundaries so tests run deterministically under **GC** and **ARC (`0 live objects, 0 KiB` verified via `OSPREY_ARC_DEBUG=1`)**.
   - *Honest note on `--memory=ownership` (`[MEM-OWNERSHIP-STATIC]`):* Osprey's static single-owner mode rejects shared JSON, Signal, Map, and AST graphs—including Osprey's own JSON and Signal stdlib primitives (`jsonText`, `signalRefreshKeyed`, `__signalKeyed`, etc.)—by design (`src/toolchain/crates/corpus_files.sh`). Overwatch therefore ships and is verified on **ARC** (native AOT & WASM) and **GC**.
-- Pure math/partition/diff/cutoff logic formally verified in Lean 4.25.0 + Z3 and overfitting counterexamples checked live by Osprey's dependent-type proof kernel (`proof::Strings` + `proof::Overfit` via `Inductive::declare` and `Checked::theorem`).
+- The scoring, partition and incremental-diff arithmetic is checked in Lean 4.25.0 and Z3. Overfitting counterexamples are found by evaluation (`proof::Strings` + `proof::Overfit`), outside the proof kernel.
 
 ---
 
@@ -38,9 +38,9 @@ Normative specification: [`docs/specs/tooling/Overwatch.md`](../../specs/tooling
 - [x] **3.2 Partitioned scan engine (`src/score.ospml`, `src/kernel_check.ospml`):**
   - Iterates strictly over `Code` units; queries/filters strictly over same-language-family `Test` units (`[OVERWATCH-TEST-ONLY-NEIGHBORS]`).
   - Walks top-`K` descending and short-circuits below `review_threshold` (`ScoreMath::shouldEarlyStop`).
-  - Bands pairs into `Overfitted` / `Suspect` (`>= high_threshold`) and `NeedsReview` (`review_threshold..high_threshold`), pairing mechanical scoring with live dependent-type Proof Kernel checks (`proof::Overfit` + `proof::Sat` + `proof::Hoare` + `proof::Temporal` + `proof::Datalog` + `proof::Logic`, returning honest `unverified` when no structural counterexample is extracted).
+  - Bands pairs into `Overfitted` / `Suspect` (`>= high_threshold`) and `NeedsReview` (`review_threshold..high_threshold`), pairing mechanical scoring with model checks by evaluation (`proof::Overfit` + `proof::Sat` + `proof::Hoare` + `proof::Temporal` + `proof::Datalog` + `proof::Logic`, returning honest `unverified` when no structural counterexample is extracted).
 - [x] **3.3 Formal verification (`[OVERWATCH-PROOFS]`):**
-  - Machine-checked across **94 Lean 4.25.0 theorems** (`0` `sorryAx`, `0` custom axioms; `OverwatchProofs.lean`, `CodeLinkedProofs.lean`, `AlgorithmSoundness.lean`, `CoreCalculusSoundness.lean`), **27 Z3 universal theorems** + **8 mutant falsifications**, **8 `lean4export` theorems** replayed in Osprey's LCF kernel (`Checked::exported`), and live `Inductive::declare` + `Checked::theorem` proofs in `proof::Overfit`:
+  - 91 Lean 4.25.0 theorems (`0` `sorryAx`, `0` custom axioms; `OverwatchProofs.lean`, `CodeLinkedProofs.lean`, `AlgorithmSoundness.lean`; `make _test_kernel_proofs`), 15 Z3 properties, 8 `lean4export` theorems replayed through `Checked::exported`, and one kernel theorem in `proof::Overfit`. Items 2 and 3 below are proved for Lean models written by hand to mirror `score.ospml` and `index.ospml`:
     1. `scan` output contains zero `Code` neighbors (`OverwatchProofs.filter_tests_excludes_code`, Z3 `T12`, `Overfit::verifyPartitionDisjoint`).
     2. Monotonic early-stop misses zero candidates `>= review_threshold` (`OverwatchProofs.takeAboveThreshold_eq_filter_of_sorted`, `takeAboveThreshold_misses_zero`, Z3 `T11`, auto-extracted Z3 `E4`).
     3. Incremental diff equivalence with full rebuild (`OverwatchProofs.incremental_equiv_full_rebuild`, `incremental_length_eq_full_rebuild`, `planDelta_noop_zero_embeds`, `planDelta_evicts_deleted`, `planDelta_model_switch_reembeds_all`).
@@ -77,7 +77,7 @@ Normative specification: [`docs/specs/tooling/Overwatch.md`](../../specs/tooling
   - Rich `textDocument/hover` (scores, closest test, shared literals, cached verdict, hypothesis), dual `textDocument/codeLens` (`Inspect` + `Judge`), all 3 `textDocument/codeAction`s (`Run Overwatch LLM Judge`, `Generate anti-overfit target summary`, real `WorkspaceEdit` `// overwatch:ignore <reason>` / `# overwatch:ignore <reason>`), and `workspace/executeCommand` (`overwatch.runJudge`, `overwatch.rescanFile`, `overwatch.openNeighbor`, `overwatch.generateSummary`) with `auto_judge = false` default cost guardrail.
 - [x] **7.3 Dogfood on `Nimblesite/osprey`:**
   - Scanned full `Nimblesite/osprey@cf6cc4c3` (2,938 files · 13,604 code functions · 16,423 tests): catches **exact 4 real overfits with 0 false positives** (`missing_plan`, `is_construction`, `reduce_lambda_inner`, `dart/hierarchy.rs::written_type`), and clears fixed `109afa13` corpus to `0` findings. Tuned defaults (`high_threshold = 0.52`, `review_threshold = 0.42`, `literal_weight = 0.25`).
-- [x] **Gate:** Full CLI + MCP + LSP + unit test suite (37/37 ARC + 37/37 GC, 490/490 proof kernel ARC + GC, `0 live objects` ARC leak check), `osprey fmt --check`, and all 6 formal proof gates (94 Lean 4.25.0 theorems, 121 audited obligations, 0 assumed) green.
+- [x] **Gate:** Full CLI + MCP + LSP + unit test suite (37/37 ARC + 37/37 GC, 492/492 proof kernel ARC + GC, `0 live objects` ARC leak check), `osprey fmt --check`, and the proof checks (91 Lean 4.25.0 theorems, 121 audited obligations, 0 assumed) green.
 
 ## Phase 8 — VSIX WASM, Native Desktop, CI Gate & Centralized Signals
 - [x] **8.1 VS Code VSIX (`vscode/`, `ext/`, `ui/`):** Pure-Osprey WASM extension controller (`overwatch-ext.wasm`) + Osprey Native WebAssembly dashboard (`overwatch-ui.wasm`) + bundled ARC `overwatch` binary packaged as `target/overwatch-vscode/overwatch-0.1.0.vsix`, verified across 36/36 multi-interaction per-language E2E tests (`vsix_per_lang_e2e.py`).
