@@ -247,15 +247,6 @@ fn wasm32_matches_clang_c_struct_abi() {
 
 #[test]
 fn emitted_ir_compiles_cleanly_under_clang_for_all_native_targets() {
-    let clang = std::process::Command::new("clang")
-        .arg("--version")
-        .output();
-    let Ok(ok) = clang else {
-        return;
-    };
-    if !ok.status.success() {
-        return;
-    }
     let targets = [
         (CAbi::AppleArm64, "aarch64-apple-darwin"),
         (CAbi::LinuxArm64, "aarch64-unknown-linux-gnu"),
