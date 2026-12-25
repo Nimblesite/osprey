@@ -166,7 +166,7 @@ Each architectural choice is settled by a short, measured spike recorded here wi
 - [ ] **S7.1 CLI commands:** Ship `osprey expand --ir --target=<T> [--unit=<fn>] [--json]`, `osprey verify-ir --target=<T> [--strict]`, and `osprey verify-cert <artifact> <cert.json>`; add commented entries to `Makefile` (`make help`).
 - [ ] **S7.2 Language server & editor UX (`osprey-lsp`):** Add verification CodeLens badges (`V1`/`V2`/`V3`/failed witness), side-by-side read-only `CoreIR ↔ Target IR` diff view, nanopass stepper, click-through origin highlighting (`OriginRef`), and async non-blocking Tier V2 checking meeting `[EXPAND-BUDGETS]`.
 - [ ] **S7.3 Debug, coverage, and profiler attribution (`[SOFT-IR-DEBUG]`):** Wire `OriginMap` from soft-coded emitters and hooks into DWARF/Wasm name sections, stack traces, profiler grouping, and coverage attribution.
-- [ ] **S7.4 Comprehensive security attack suite & adversarial mutation CI gate (`[SOFT-IR-VERIFICATION]`):**
+- [ ] **S7.4 Security attack suite & adversarial mutation CI gate (`[SOFT-IR-VERIFICATION]`):**
   - Attack suite: undeclared FS/network/clock/env read, infinite loop / memory bomb in emitter or hook, register/label hygiene escape, unallowlisted dependency hook, `--unsafe --sandbox`, `--unsafe --verify-output=strict`, forged `EmissionCertificate`, mismatched theorem body, smuggled unrecognized opcode, unreceipted `VerifiedFact`.
   - Mutation suite: single-instruction mutants across every verified target family (LLVM, Wasm, MLIR/GPU, C, JS), asserting 100% rejection with zero emitted output.
 

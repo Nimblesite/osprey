@@ -130,7 +130,11 @@ fn the_runner_fails_a_clean_exit_that_printed_no_plan() {
          {TWO}"
     );
     let masked = suite(&dir, "masked", &embedded, "gc");
-    masked.expect_stdout(1, &["ok 1 - child", "# suites: 0 passed, 1 failed"], &["ok 2 - two"]);
+    masked.expect_stdout(
+        1,
+        &["ok 1 - child", "# suites: 0 passed, 1 failed"],
+        &["ok 2 - two"],
+    );
     masked.expect_stderr(
         1,
         &["error: the suite ended after 1 finished test, before the end of the suite"],
