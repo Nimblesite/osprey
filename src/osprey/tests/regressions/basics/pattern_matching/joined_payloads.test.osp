@@ -11,6 +11,9 @@ type Name = { text: string }
 /// Text through a parameter of type `any`.
 fn boxed(value: any) = toString(value)
 
+/// A string as it reads inside a value.
+fn quoted(text) = "\"" + text + "\""
+
 /// A string, a float and a bool chosen by a second match print as themselves.
 fn scalarCase(on, words) = checkAll("a scalar chosen by a match prints as itself", [
     "${match on { true => Some { value: listGet(words, 0) ?: "" } false => None }}" == "Some { value: ${quoted("x")} }",
@@ -18,9 +21,6 @@ fn scalarCase(on, words) = checkAll("a scalar chosen by a match prints as itself
     "${match on { true => Some { value: listGet([true], 0) ?: false } false => None }}" == "Some { value: true }",
     boxed(match on { true => Some { value: match on { true => 2.5 false => 0.0 } } false => None }) == "Some { value: 2.5 }"
 ])
-
-/// A string as it reads inside a value.
-fn quoted(text) = "\"" + text + "\""
 
 /// A list, a record, an option and the suite's own union keep their shape.
 fn shapeCase(on, words) = checkAll("a composite chosen by a match prints as itself", [
@@ -30,12 +30,30 @@ fn shapeCase(on, words) = checkAll("a composite chosen by a match prints as itse
     "${match on { true => Leaf { item: match on { true => 0.25 false => 0.5 } } false => Bare }}" == "Leaf { item: 0.25 }"
 ])
 
-/// The payload of a joined option, read back out by another match.
+/// A string payload, read back out where it was joined.
+fn readText(on, words) = match (match on { true => Some { value: listGet(words, 0) ?: "" } false => None }) {
+    Some { value } => "${value}!"
+    None => "none"
+}
+
+/// A float payload.
+fn readFloat(on) = match (match on { true => Some { value: listGet([1.5], 0) ?: 0.5 } false => None }) {
+    Some { value } => "${value}"
+    None => "none"
+}
+
+/// A payload joined inside a value that is always there.
+fn readPresent(on) = match Some { value: match on { true => 2.25 false => 0.0 } } {
+    Some { value } => "${value}"
+    None => "none"
+}
+
+/// Reading a payload back out of each kind of joined option.
 fn readCase(on, words) = checkAll("a payload read back out keeps its type", [
-    match (match on { true => Some { value: listGet(words, 0) ?: "" } false => None }) { Some { value } => "${value}!" None => "none" } == "x!",
-    match (match on { true => Some { value: listGet([1.5], 0) ?: 0.5 } false => None }) { Some { value } => "${value}" None => "none" } == "1.5",
-    match Some { value: match on { true => 2.25 false => 0.0 } } { Some { value } => "${value}" None => "none" } == "2.25",
-    match (match on { true => None false => Some { value: listGet(words, 0) ?: "" } }) { Some { value } => value None => "none" } == "none"
+    readText(on, words) == "x!",
+    readText(!on, words) == "none",
+    readFloat(on) == "1.5",
+    readPresent(on) == "2.25"
 ])
 
 testCases([
