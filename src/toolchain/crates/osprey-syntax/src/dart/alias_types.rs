@@ -3,9 +3,10 @@
 //! whether a value can be a collection at all, follow from it. A kind that is
 //! not known never lets a change pass: the scan then assumes the most.
 use super::alias_frames::Declared;
+use super::alias_items::map_of;
 use super::alias_project::Project;
 use super::alias_scan::Scan;
-use super::ast::{DartExpr, DartFnBody, DartType};
+use super::ast::{DartArg, DartExpr, DartType};
 use super::collection_ops::Kind;
 use super::collection_writes::named;
 use super::lower_context::named_dart_type;
@@ -13,7 +14,7 @@ use osprey_ast::Position;
 
 /// How many steps a type is looked for: a variable's initial value may read
 /// another one.
-const STEPS: u8 = 12;
+pub(super) const STEPS: u8 = 12;
 
 /// Types whose values hold nothing that changes.
 const PLAIN: [&str; 16] = [
@@ -120,7 +121,7 @@ pub(super) fn plain(name: &str) -> DartType {
     named_dart_type(name, Position::default())
 }
 
-fn with_item(collection: &str, item: Option<DartType>) -> DartType {
+pub(super) fn with_item(collection: &str, item: Option<DartType>) -> DartType {
     DartType::Named {
         name: collection.to_owned(),
         args: item.into_iter().collect(),
@@ -129,13 +130,35 @@ fn with_item(collection: &str, item: Option<DartType>) -> DartType {
 }
 
 /// The type of the items of a collection of type `ty`.
-fn item_type(ty: &DartType) -> Option<DartType> {
+pub(super) fn item_type(ty: &DartType) -> Option<DartType> {
     match ty.non_nullable() {
         DartType::Named { name, args, .. } => match Kind::of(ty) {
             Some(Kind::Map) => args.get(1).cloned(),
             Some(_) => args.first().cloned(),
             None => args.first().filter(|_| name == "Iterable").cloned(),
         },
+        _ => None,
+    }
+}
+
+const ENTRY: &str = "MapEntry";
+
+/// The type of the entries of a map of type `map`.
+fn entry_of(map: &DartType) -> Option<DartType> {
+    match map.non_nullable() {
+        DartType::Named { args, pos, .. } if args.len() == 2 => Some(DartType::Named {
+            name: ENTRY.to_owned(),
+            args: args.clone(),
+            pos: *pos,
+        }),
+        _ => None,
+    }
+}
+
+/// The type of `value` of a map's entry of type `entry`.
+fn entry_value(entry: &DartType) -> Option<DartType> {
+    match entry.non_nullable() {
+        DartType::Named { name, args, .. } if name == ENTRY => args.get(1).cloned(),
         _ => None,
     }
 }
@@ -167,7 +190,7 @@ impl Scan<'_> {
         self.project.value_of_type(ty)
     }
 
-    fn type_of(&self, expr: &DartExpr, steps: u8) -> Option<DartType> {
+    pub(super) fn type_of(&self, expr: &DartExpr, steps: u8) -> Option<DartType> {
         let steps = steps.checked_sub(1)?;
         match expr {
             DartExpr::Str(_) | DartExpr::Interpolated(_) => Some(plain("String")),
@@ -175,12 +198,14 @@ impl Scan<'_> {
             DartExpr::Float(_) => Some(plain("double")),
             DartExpr::Bool(_) | DartExpr::Is { .. } => Some(plain("bool")),
             DartExpr::RuntimeType { .. } => Some(plain("Type")),
-            DartExpr::List(items, _, ty) => ty.clone().or_else(|| {
-                let first = items.first().and_then(|item| self.type_of(item, steps));
-                Some(with_item("List", first))
+            DartExpr::List(items, _, ty) => ty
+                .clone()
+                .or_else(|| Some(with_item("List", self.items_type(items, steps)))),
+            DartExpr::Map(entries, ty) => ty.clone().or_else(|| {
+                let values = entries.iter().map(|(_, value)| value);
+                Some(map_of(self.items_type(values, steps)))
             }),
-            DartExpr::Map(_, ty) => Some(ty.clone().unwrap_or_else(|| with_item("Map", None))),
-            DartExpr::MapElements(..) => Some(with_item("Map", None)),
+            DartExpr::MapElements(entries, _) => Some(map_of(self.items_type(entries, steps))),
             DartExpr::Ident(name) => self.name_type(name, steps),
             DartExpr::CascadeReceiver(_) => {
                 let (_, _, receiver) = self.receivers.last()?;
@@ -204,7 +229,7 @@ impl Scan<'_> {
             },
             DartExpr::Field { target, field } => self.member_type(target, field, steps),
             DartExpr::Index { target, .. } => item_type(&self.type_of(target, steps)?),
-            DartExpr::Call { callee, .. } => self.call_type(callee, steps),
+            DartExpr::Call { callee, args, .. } => self.call_type(callee, args, steps),
             _ => None,
         }
     }
@@ -219,6 +244,9 @@ impl Scan<'_> {
     }
 
     fn name_type(&self, name: &str, steps: u8) -> Option<DartType> {
+        if let Some(known) = self.stands_for.get(name) {
+            return known.ty.clone();
+        }
         if let Some(declared) = self.declaration(name) {
             return match declared {
                 Declared::Param(param) => self.param_type(param).cloned(),
@@ -244,12 +272,14 @@ impl Scan<'_> {
         self.project.index.top_var_types.get(name).cloned()
     }
 
-    /// The declared type of `param`, or of the field it fills.
+    /// The type of `param`: declared, given by a collection, or of the field it
+    /// fills.
     pub(super) fn param_type<'t>(
         &'t self,
         param: &'t super::ast::DartParam,
     ) -> Option<&'t DartType> {
-        param.ty.as_ref().or_else(|| {
+        let given = || self.given_types.get(&std::ptr::from_ref(param).addr());
+        param.ty.as_ref().or_else(given).or_else(|| {
             let class = self.class.filter(|_| param.initializes_field())?;
             let mut fields = class.fields.iter();
             fields.find(|field| field.name == param.name)?.ty.as_ref()
@@ -314,7 +344,9 @@ impl Scan<'_> {
         let owner = owner?;
         let item = || item_type(owner);
         match member {
-            "keys" | "map" | "expand" | "entries" | "indexed" => Some(with_item("Iterable", None)),
+            "entries" => Some(with_item("Iterable", entry_of(owner))),
+            "value" => entry_value(owner),
+            "keys" | "map" | "expand" | "indexed" => Some(with_item("Iterable", None)),
             "toList" | "sublist" => Some(with_item("List", item())),
             "toSet" => Some(with_item("Set", item())),
             _ if COPIES.contains(&member) => Some(owner.clone()),
@@ -325,7 +357,7 @@ impl Scan<'_> {
         }
     }
 
-    fn call_type(&self, callee: &DartExpr, steps: u8) -> Option<DartType> {
+    fn call_type(&self, callee: &DartExpr, args: &[DartArg], steps: u8) -> Option<DartType> {
         let index = self.project.index;
         match callee {
             DartExpr::Ident(name) => {
@@ -350,27 +382,30 @@ impl Scan<'_> {
                     };
                 }
                 if let Some(kind @ ("List" | "Set" | "Map")) = named(target) {
-                    return Some(with_item(kind, None));
+                    let item = self.made_item(field, args, steps);
+                    return Some(if kind == "Map" {
+                        map_of(item)
+                    } else {
+                        with_item(kind, item)
+                    });
                 }
                 let owner = self.type_of(target, steps);
                 match self.value_of_type(owner.as_ref()) {
                     Value::Object(class) => index
                         .instance_method_return(owner?.non_nullable(), field)
                         .or_else(|| self.method_type(&class, field)),
+                    _ if matches!(field.as_str(), "map" | "expand") => {
+                        let made = args.first();
+                        let made = made.and_then(|arg| self.answer_type(&arg.value, steps));
+                        let item = match field.as_str() {
+                            "expand" => made.as_ref().and_then(item_type),
+                            _ => made,
+                        };
+                        Some(with_item("Iterable", item))
+                    }
                     _ => self.library_member(owner.as_ref(), field),
                 }
             }
-            _ => None,
-        }
-    }
-
-    /// What the function literal `literal` answers, when it is one expression.
-    fn answer_type(&self, literal: &DartExpr, steps: u8) -> Option<DartType> {
-        match literal {
-            DartExpr::Lambda { body, .. } => match body.as_ref() {
-                DartFnBody::Expr(answer) => self.type_of(answer, steps),
-                DartFnBody::Block(..) => None,
-            },
             _ => None,
         }
     }

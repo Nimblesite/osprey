@@ -327,6 +327,54 @@ const LAZY: [(Lost, &str); 7] = [
     ),
 ];
 
+/// Objects that hold a collection, made where only the collection around them
+/// tells their class.
+const MADE_INSIDE: &str = r"
+class C { final String n; List<int> xs = []; C(this.n); }
+C made(String n) => C(n);
+
+void main() {
+  final m = {'a': C('a'), 'b': C('b')};
+  m['a']!.xs.add(1);
+  for (final c in m.values) { c.xs.add(2); }
+  m.forEach((k, c) { c.xs.add(3); });
+  for (final e in m.entries) { e.value.xs.add(4); }
+  final one = m['b']!;
+  one.xs.add(5);
+  print('${m['a']!.xs} ${one.xs}');
+
+  final cs = ['b', 'a'].map((n) => C(n)).toList();
+  cs[0].xs.add(1);
+  cs.forEach((c) => c.xs.add(2));
+  cs.sort((x, y) => x.n.compareTo(y.n));
+  cs[0].xs.add(3);
+  print(cs.map((c) { c.xs.add(4); return c.xs.length; }).toList());
+  print('${cs[0].n} ${cs[0].xs} ${cs.last.xs}');
+  final more = [...cs, made('c')];
+  more[2].xs.add(6);
+  more.first.xs.add(7);
+  print('${more.last.xs} ${cs.first.xs}');
+}
+";
+
+/// A closure that changes the collection, after a second name for it.
+const CLOSURE_AFTER: [Lost; 5] = [
+    ("closure_box", "var a = [1]; var b = Box(a); void f(int v) { a.add(v); } b.xs.add(5); print(a);", "changing `xs` here"),
+    ("closure_list", "var a = [1]; var b = [a]; void f() { a.add(4); } b[0].add(3); print(a);", "changing an item of `b` here"),
+    ("closure_names", "var a = [1]; var b = a; void f(int v) { a.add(v); } b.add(5); a.add(2); print(a); print(b);", "changing `b` here"),
+    ("closure_kept", "var a = [1]; var b = Box(a); final f = (int v) { a.add(v); }; b.xs.add(5); f(2); print(a);", "changing `xs` here"),
+    ("closure_other", "var a = [1]; var b = Box(a); void f(int v) { b.xs.add(v); } a.add(5); f(1); print(b.xs);", "changing `a` here"),
+];
+const BOX: &str = "class Box { List<int> xs; Box(this.xs); }\n";
+
+/// The same through an object only the collection around it gives a type.
+const TYPED_BY_ITEMS: [Lost; 4] = [
+    ("each_kept", "final l = [Box([])]; final keep = l[0].xs; l.forEach((c) { c.xs.add(1); }); print(keep);", "changing `xs` here"),
+    ("each_given", "final l = [Box([])]; final a = [0]; l.forEach((c) { c.xs = a; }); l[0].xs.add(1); print(a);", "changing `xs` here"),
+    ("in_a_map", "final a = Box([]); final keep = a.xs; final m = {'a': a}; m['a']!.xs.add(2); print(keep);", "changing `xs` here"),
+    ("perhaps", "final c = Box([]); final keep = c.xs; Box? d = c; d?.xs.add(1); print(keep);", "changing `xs` here"),
+];
+
 const O: &str = "class Obj { List<int> v = [1]; void go() { v.add(9); } }\n";
 const KEEP: &str = "List<int> keep = [1]; List<int> give() => keep;\n";
 const SAME: &str = "List<int> same(List<int> x) => x;\nList<int> apply(List<int> Function(List<int>) f, List<int> a) => f(a);\n";
@@ -406,6 +454,24 @@ fn a_change_through_an_untyped_field_is_refused() -> std::io::Result<()> {
         assert_lost(&[((name, body, wanted), &before)])
     };
     UNTYPED.iter().try_for_each(with_object)
+}
+
+#[test]
+fn an_object_in_an_untyped_collection_keeps_its_own() {
+    assert_flavored_output(
+        "dart_shared_made_inside",
+        "dart",
+        MADE_INSIDE,
+        "[1, 2, 3, 4] [2, 3, 4, 5]\n[3, 3]\na [2, 3, 4] [1, 2, 4]\n[6] [2, 3, 4, 7]\n",
+    );
+}
+
+#[test]
+fn a_closure_after_the_second_name_hides_nothing() -> std::io::Result<()> {
+    let programs = CLOSURE_AFTER.iter().chain(&TYPED_BY_ITEMS);
+    programs
+        .map(|lost| (*lost, BOX))
+        .try_for_each(|program| assert_lost(&[program]))
 }
 
 #[test]

@@ -91,9 +91,11 @@ impl<'p> Scan<'p> {
     pub(super) fn name_place(&mut self, node: &'p DartExpr, name: &str, at: &mut Point) -> Place {
         if self.is_local(name, at) {
             let objs = at.heap.names.get(name).cloned().unwrap_or_default();
-            let own = (Cell::Name(name.to_owned()), false, String::new());
-            let (cell, inside, _) = self.stands_for.get(name).cloned().unwrap_or(own);
             self.called_elsewhere(name, &objs);
+            let (cell, inside) = match self.stands_for.get(name) {
+                Some(known) => (known.place.cell.clone(), known.place.inside),
+                None => (Cell::Name(name.to_owned()), false),
+            };
             return Place { objs, cell, inside };
         }
         if name == "this" || name == "super" {

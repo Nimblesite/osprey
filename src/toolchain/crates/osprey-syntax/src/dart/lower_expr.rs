@@ -551,7 +551,9 @@ impl Lowerer<'_> {
                 target,
                 binder,
                 rest,
-            } => self.lower_null_aware(target, binder, rest),
+            } => self
+                .guarded_write_value(expr)
+                .unwrap_or_else(|| self.lower_null_aware(target, binder, rest)),
             DartExpr::Index { target, index, pos } => self.lower_index(target, index, *pos),
             DartExpr::Call {
                 callee,
@@ -2105,28 +2107,12 @@ impl Lowerer<'_> {
         if let Some(refused) = self.refuse_dropped_body(name, pos) {
             return refused;
         }
-        let mut fields = Vec::new();
-        let mut pos_idx = 0;
-        for arg in args {
-            let param = super::lower_forms::arg_key(arg, &ctor.positional, &mut pos_idx);
-            fields.push(FieldAssignment {
-                value: self.lower_ctor_arg(name, &param, &arg.value),
-                name: param,
-            });
-        }
-        for (param, default) in &ctor.defaults {
-            if !fields.iter().any(|given| given.name == *param) {
-                fields.push(FieldAssignment {
-                    value: self.lower_ctor_arg(name, param, default),
-                    name: param.clone(),
-                });
-            }
-        }
-        let given = self.initialize_fields(name, &mut fields, pos);
+        let super::super_values::Constructed { ran, fields } =
+            self.constructor_fields(name, (type_args, args), ctor, pos);
         let targs = self.clamped_ctor_type_args(name, type_args);
         let record = self.ordered_direct_construction(name, targs, fields, pos);
         let built = self.run_constructor_body(name, None, record);
-        finish_block(given, Some(built), pos)
+        finish_block(ran, Some(built), pos)
     }
 
     pub(super) fn ctor_default_for_type(&mut self, ty: Option<&DartType>, pos: Position) -> Expr {

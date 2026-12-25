@@ -5,8 +5,8 @@ use super::alias_frames::Frame;
 use super::alias_members::spelled;
 use super::alias_scan::{Point, Scan};
 use super::alias_things::{Made, Obj, Objs, Part, Thing};
-use super::alias_told::{Cell, Place};
-use super::alias_types::Value;
+use super::alias_told::{Cell, Place, Stands};
+use super::alias_types::{Value, STEPS};
 use super::ast::{DartExpr, DartSwitchArm};
 use super::collection_writes::named;
 use super::local_slots::direct_children;
@@ -131,10 +131,14 @@ impl<'p> Scan<'p> {
                 rest,
             } => {
                 let place = self.before(vec![rest], |this| this.place(target, at));
-                let stands = (place.cell.clone(), place.inside, spelled(target));
-                let _known = self.stands_for.insert(binder.clone(), stands);
                 let otherwise = at.clone();
-                let bound = [(binder.clone(), place.objs)];
+                let bound = [(binder.clone(), place.objs.clone())];
+                let stands = Stands {
+                    place,
+                    spelled: spelled(target),
+                    ty: self.type_of(target, STEPS),
+                };
+                let _known = self.stands_for.insert(binder.clone(), stands);
                 let objs = self.scoped(&bound, at, |this, at| this.value(rest, at));
                 self.join(at, otherwise);
                 objs

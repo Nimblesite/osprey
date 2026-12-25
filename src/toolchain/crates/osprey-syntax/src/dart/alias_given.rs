@@ -194,7 +194,10 @@ impl<'p> Scan<'p> {
             }
             _ => spelled(target),
         };
-        let known = self.stands_for.get(&base).map(|(_, _, name)| name.clone());
+        let known = self
+            .stands_for
+            .get(&base)
+            .map(|known| known.spelled.clone());
         let base = known.unwrap_or(base);
         let by = By::Write { base: &base, sure };
         self.changes(place, by, pos, at);

@@ -1117,7 +1117,7 @@ pub(super) fn named_dart_type(name: &str, pos: Position) -> DartType {
     }
 }
 
-fn mentions_any_type_param(ty: &DartType, scope: &[String]) -> bool {
+pub(super) fn mentions_any_type_param(ty: &DartType, scope: &[String]) -> bool {
     match ty {
         DartType::Named { name, args, .. } => {
             (args.is_empty() && scope.iter().any(|p| p == name))

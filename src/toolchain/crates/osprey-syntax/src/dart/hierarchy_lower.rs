@@ -1,117 +1,15 @@
 //! AST lowering for cross-file Dart class hierarchies, vtable bases, and
 //! Flutter `StatelessWidget` subclasses ([FLAVOR-DART-SUBCLASS]).
-use super::ast::{DartArg, DartClass, DartField, DartFn, DartType};
+use super::ast::{DartClass, DartField, DartFn, DartType};
 use super::hierarchy::{widget_subclass_kind, ProjectIndex, VtableBase, WidgetKind};
 use super::lower::{dart_lower_type, dart_type_string, lower_type_params, Lowerer};
 use osprey_ast::{
     DocComment, Expr, FieldAssignment, Parameter, Position, Stmt, TypeExpr, TypeField, TypeParam,
     TypeVariant,
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 impl Lowerer<'_> {
-    /// Lower a constructor call to a cross-file subclass (`Dog(...)` -> `Dog_new(...)`).
-    pub(super) fn lower_subclass_ctor_call(
-        &mut self,
-        name: &str,
-        type_args: &[DartType],
-        args: &[DartArg],
-        pos: Position,
-    ) -> Option<Expr> {
-        let ctor = self.project?.subclass_ctors.get(name)?.clone();
-        let field_tys: BTreeMap<String, DartType> = self
-            .project?
-            .inherited_fields(name)
-            .into_iter()
-            .filter_map(|f| Some((f.name, f.ty?)))
-            .collect();
-        let mut by_name: BTreeMap<String, Expr> = BTreeMap::new();
-        let mut pos_idx = 0;
-        for arg in args {
-            let key = super::lower_forms::arg_key(arg, &ctor.positional, &mut pos_idx);
-            let val = self.lower_typed_value(&arg.value, field_tys.get(&key));
-            drop(by_name.insert(key, val));
-        }
-        for (def_name, def_expr) in &ctor.defaults {
-            if !by_name.contains_key(def_name) {
-                let field_ty = field_tys.get(def_name);
-                if matches!(def_expr, super::ast::DartExpr::Null)
-                    && field_ty.is_some_and(|t| !matches!(t, DartType::Nullable(_)))
-                {
-                    continue;
-                }
-                let val = self.lower_typed_value(def_expr, field_ty);
-                drop(by_name.insert(def_name.clone(), val));
-            }
-        }
-        let mut ordered: Vec<Expr> = ctor
-            .param_order
-            .iter()
-            .map(|p| {
-                by_name
-                    .remove(p)
-                    .unwrap_or_else(|| self.omitted_field_default(field_tys.get(p), pos))
-            })
-            .collect();
-        let forwarded = self
-            .project?
-            .receiver_witnesses
-            .get(name)
-            .and_then(|targets| {
-                (0..targets.len())
-                    .map(|slot| by_name.remove(&super::receiver_witness::witness_field(slot)))
-                    .collect::<Option<Vec<_>>>()
-            });
-        ordered.extend(
-            forwarded.unwrap_or_else(|| self.receiver_witness_arguments(name, type_args, pos)),
-        );
-        let function = Expr::Identifier(ctor.fn_name);
-        let function = if ctor.generic_vtable && !type_args.is_empty() {
-            Expr::TypeApply {
-                function: Box::new(function),
-                type_args: type_args.iter().map(|ty| self.lower_type(ty)).collect(),
-                position: Some(pos),
-            }
-        } else {
-            function
-        };
-        Some(Expr::Call {
-            function: Box::new(function),
-            arguments: ordered,
-            named_arguments: Vec::new(),
-        })
-    }
-
-    fn omitted_field_default(&mut self, ty: Option<&DartType>, pos: Position) -> Expr {
-        let Some(ty) = ty else {
-            return super::nullable::null_expr();
-        };
-        match ty {
-            DartType::Nullable(_) => super::nullable::null_expr(),
-            DartType::Named { name, .. } => match name.as_str() {
-                "int" => Expr::Integer(0),
-                "double" | "num" => Expr::Float(0.0),
-                "bool" => Expr::Bool(false),
-                "String" | "Symbol" | "StackTrace" => Expr::Str(String::new()),
-                "List" | "Iterable" | "Set" => Expr::List(Vec::new(), Some(pos)),
-                "Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap" => Expr::Map(Vec::new()),
-                "void" => Expr::Block {
-                    statements: Vec::new(),
-                    value: None,
-                    position: Some(pos),
-                },
-                _ => {
-                    self.raises_null_check = true;
-                    super::lower_forms::unfilled_call()
-                }
-            },
-            DartType::Function { .. } => {
-                self.raises_null_check = true;
-                super::lower_forms::unfilled_call()
-            }
-        }
-    }
-
     /// Try lowering `class` via the cross-file hierarchy index. Returns `None`
     /// when standard single-file class lowering should handle `class`.
     pub(super) fn lower_hierarchy_class(&mut self, class: &DartClass) -> Option<Vec<Stmt>> {

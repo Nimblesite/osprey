@@ -9,9 +9,9 @@ use super::alias_literals::{Active, Literal};
 use super::alias_project::{top_level_variables, Code, Project};
 use super::alias_roles::Role;
 use super::alias_things::{Obj, Objs, Slot, Thing, Things};
-use super::alias_told::{Cell, Place};
+use super::alias_told::{Cell, Place, Stands};
 use super::alias_types::Value;
-use super::ast::{DartClass, DartExpr, DartFnBody, DartParam, DartVar};
+use super::ast::{DartClass, DartExpr, DartFnBody, DartParam, DartType, DartVar};
 use super::collection_aliases::Refused;
 use osprey_ast::Position;
 use std::collections::{BTreeMap, BTreeSet};
@@ -111,8 +111,8 @@ pub(super) struct Scan<'p> {
     pub(super) frames: Vec<Frame<'p>>,
     /// The name an assignment is about to give another value.
     pub(super) rebinding: Option<Cell>,
-    /// The places that stand for the receivers of cascades and `?.` chains.
-    pub(super) stands_for: BTreeMap<String, (Cell, bool, String)>,
+    /// What the receivers of `?.` chains stand for.
+    pub(super) stands_for: BTreeMap<String, Stands>,
     pub(super) receivers: Vec<(Place, Position, &'p DartExpr)>,
     /// The class of the object each constructor call makes.
     pub(super) made_by: BTreeMap<usize, String>,
@@ -142,6 +142,8 @@ pub(super) struct Scan<'p> {
     pub(super) inlined: usize,
     /// How many function literals around are scanned only for their summary.
     pub(super) quiet: usize,
+    /// The type a collection gives each untyped parameter of a callback.
+    pub(super) given_types: BTreeMap<usize, DartType>,
     /// What things held once each function literal had run elsewhere.
     pub(super) replayed: BTreeMap<usize, Heap>,
     /// For each `try` body around: how many frames are around it, and what
@@ -189,6 +191,7 @@ impl<'p> Scan<'p> {
             replaying: Vec::new(),
             inlined: 0,
             quiet: 0,
+            given_types: BTreeMap::new(),
             replayed: BTreeMap::new(),
             thrown: Vec::new(),
             object_params: Objs::new(),

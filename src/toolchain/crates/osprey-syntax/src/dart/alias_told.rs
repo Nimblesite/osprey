@@ -2,6 +2,7 @@
 //! ([FLAVOR-DART-COLLECTION-ALIASES]).
 use super::alias_scan::{Change, Point, Scan};
 use super::alias_things::{Made, Obj, Objs, Part, Thing};
+use super::ast::DartType;
 use super::collection_aliases::{note, Shared};
 use super::static_cells::mentions_in;
 use osprey_ast::Position;
@@ -37,6 +38,15 @@ pub(super) struct Place {
     pub(super) cell: Cell,
     /// Whether the write is to an item of what the cell holds.
     pub(super) inside: bool,
+}
+
+/// What the receiver of a `?.` chain stands for.
+#[derive(Debug, Clone)]
+pub(super) struct Stands {
+    pub(super) place: Place,
+    /// How a message names it.
+    pub(super) spelled: String,
+    pub(super) ty: Option<DartType>,
 }
 
 /// Who would not see a change.
@@ -99,7 +109,7 @@ impl Scan<'_> {
                     let _new = self.unsure.insert((pos.line, pos.column));
                     return;
                 }
-                if by.is_sure() {
+                if by.is_sure() && self.refusals().is_some() {
                     let _new = self.told.insert(*obj, (pos.line, pos.column));
                 }
                 let message = self.refusal(&missed, *obj, place, by, at);

@@ -257,6 +257,7 @@ impl<'a> Lowerer<'a> {
                     statements.extend(this.lower_redirecting_factories(class));
                     statements.extend(this.lower_initialized_constructor(class));
                     statements.extend(this.lower_constructor_bodies(class));
+                    statements.extend(this.lower_value_functions(class));
                     if !this.is_sealed_subclass(class) {
                         statements.extend(this.lower_class(class, idx, file));
                     }
@@ -1161,22 +1162,14 @@ impl<'a> Lowerer<'a> {
         ctor: &super::ast::DartCtor,
         resolved_params: &[DartParam],
     ) -> Expr {
-        let mut init_map: BTreeMap<&str, &DartExpr> = ctor
+        let mut built = self
+            .computed_fields_within(&class.name, ctor)
+            .unwrap_or_default();
+        let init_map: BTreeMap<&str, &DartExpr> = ctor
             .initializers
             .iter()
             .filter_map(super::lower_init::field_initializer)
             .collect();
-        for init in &ctor.initializers {
-            if let DartExpr::Call { callee, args, .. } = init
-                && matches!(callee.as_ref(), DartExpr::Ident(n) if n == "super")
-            {
-                for arg in args {
-                    if let Some(name) = &arg.name {
-                        let _ = init_map.entry(name.as_str()).or_insert(&arg.value);
-                    }
-                }
-            }
-        }
         let all_fields = self.project.map_or_else(
             || {
                 class
@@ -1190,7 +1183,9 @@ impl<'a> Lowerer<'a> {
         );
         let mut assignments = Vec::new();
         for field in &all_fields {
-            let val = if let Some(init_expr) = init_map.get(field.name.as_str()) {
+            let val = if let Some(computed) = built.take(&field.name) {
+                computed
+            } else if let Some(init_expr) = init_map.get(field.name.as_str()) {
                 self.lower_typed_value(init_expr, field.ty.as_ref())
             } else if resolved_params.iter().any(|p| p.name == field.name) {
                 Expr::Identifier(field.name.clone())
@@ -1207,14 +1202,17 @@ impl<'a> Lowerer<'a> {
         if let Some(tag) = self.runtime_tag_assignment(&class.name) {
             assignments.push(tag);
         }
-        let Some(body) = &ctor.body else {
-            return Expr::TypeConstructor {
+        let object = match &ctor.body {
+            Some(body) => {
+                self.lower_plain_ctor_with_body(class, ctor, &assignments, &all_fields, body)
+            }
+            None => Expr::TypeConstructor {
                 name: class.name.clone(),
                 type_args: Vec::new(),
                 fields: assignments,
-            };
+            },
         };
-        self.lower_plain_ctor_with_body(class, ctor, &assignments, &all_fields, body)
+        super::lower_expr::finish_block(built.ran, Some(object), ctor.pos)
     }
 
     pub(super) fn lower_plain_ctor_with_body(

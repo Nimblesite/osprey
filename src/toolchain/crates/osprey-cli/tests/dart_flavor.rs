@@ -67,6 +67,8 @@ mod map_puts;
 mod mutable_store;
 #[path = "dart_flavor/named_collections.rs"]
 mod named_collections;
+#[path = "dart_flavor/nested_writes.rs"]
+mod nested_writes;
 #[path = "dart_flavor/nullable_text.rs"]
 mod nullable_text;
 #[path = "dart_flavor/ordering.rs"]
@@ -89,6 +91,8 @@ mod state;
 mod string_buffers;
 #[path = "dart_flavor/super_calls.rs"]
 mod super_calls;
+#[path = "dart_flavor/super_values.rs"]
+mod super_values;
 #[path = "dart_flavor/text_units.rs"]
 mod text_units;
 #[path = "dart_flavor/thrown.rs"]

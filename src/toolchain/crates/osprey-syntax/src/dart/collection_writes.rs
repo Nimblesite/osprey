@@ -42,7 +42,20 @@ pub(super) fn written_base(place: &DartExpr) -> &DartExpr {
     }
 }
 
-/// What `expr` itself writes in place, by calling a method or in a cascade.
+/// Every place a write inside `place` may change: [`written_base`], and past
+/// `rows.last` or `rows.first` the list it is read from. Where `rows` is no
+/// collection, those are fields of its own and only the first place counts.
+pub(super) fn written_places(place: &DartExpr) -> impl Iterator<Item = &DartExpr> {
+    std::iter::successors(Some(written_base(place)), |place| match place {
+        DartExpr::Field { target, field } if matches!(field.as_str(), "first" | "last") => {
+            Some(written_base(target))
+        }
+        _ => None,
+    })
+}
+
+/// What `expr` itself writes in place, by calling a method, in a cascade or
+/// after `?.`.
 pub(super) fn written_by(expr: &DartExpr) -> Option<&DartExpr> {
     match expr {
         DartExpr::Call { callee, .. } => match callee.as_ref() {
@@ -57,6 +70,16 @@ pub(super) fn written_by(expr: &DartExpr) -> Option<&DartExpr> {
                 receiver = target;
             }
             writes_receiver(section).then(|| written_base(receiver))
+        }
+        DartExpr::NullAware {
+            target,
+            binder,
+            rest,
+        } => {
+            let mut places = written_places(written_by(rest)?).filter_map(named);
+            places
+                .any(|name| name == binder)
+                .then(|| written_base(target))
         }
         _ => None,
     }
@@ -80,6 +103,31 @@ pub(super) fn written_inside(target: &DartExpr) -> Option<&DartExpr> {
         }
         _ => None,
     }
+}
+
+/// Where the call that ends the chain `rest` is.
+fn last_call(rest: &DartExpr) -> Option<Position> {
+    match rest {
+        DartExpr::NullAware { rest, .. } => last_call(rest),
+        DartExpr::Call { pos, .. } => Some(*pos),
+        _ => None,
+    }
+}
+
+/// `chain` with `receiver` where it starts from `binder`.
+fn received(mut chain: DartExpr, binder: &str, receiver: DartExpr) -> Option<DartExpr> {
+    let mut start = &mut chain;
+    while let DartExpr::Field { target, .. }
+    | DartExpr::Index { target, .. }
+    | DartExpr::NullAware { target, .. }
+    | DartExpr::NullCheck(target, _)
+    | DartExpr::Call { callee: target, .. } = start
+    {
+        start = target;
+    }
+    let own = matches!(start, DartExpr::Ident(name) if name == binder);
+    own.then(|| *start = receiver)?;
+    Some(chain)
 }
 
 /// The name of the variable `place` is.
@@ -121,7 +169,13 @@ impl Lowerer<'_> {
         pos: Position,
         out: &mut Vec<Stmt>,
     ) -> bool {
-        if let Some(guarded) = self.guarded_write(expr, pos) {
+        if let Some((present, write)) = self.guarded_write(expr) {
+            let guarded = DartStmt::If {
+                cond: present,
+                then_branch: vec![DartStmt::Expr(write, pos)],
+                else_branch: None,
+                pos,
+            };
             self.lower_into(&guarded, out);
             return true;
         }
@@ -155,8 +209,9 @@ impl Lowerer<'_> {
         Some(self.unlowered(&construct, pos))
     }
 
-    /// `xs?.add(v)` as `if (xs != null) xs!.add(v)`.
-    fn guarded_write(&self, expr: &DartExpr, pos: Position) -> Option<DartStmt> {
+    /// `xs?.add(v)` as whether `xs` is there and `xs!.add(v)`, also for a write
+    /// further along: `rows?.last.add(v)`, `box?.xs?.add(v)`.
+    fn guarded_write(&self, expr: &DartExpr) -> Option<(DartExpr, DartExpr)> {
         let DartExpr::NullAware {
             target,
             binder,
@@ -165,42 +220,27 @@ impl Lowerer<'_> {
         else {
             return None;
         };
-        let base = written_by(rest).and_then(named)?;
-        let DartExpr::Call {
-            callee,
-            type_args,
-            args,
-            pos: at,
-        } = rest.as_ref()
-        else {
-            return None;
-        };
-        let DartExpr::Field { field, .. } = callee.as_ref() else {
-            return None;
-        };
-        let ty = self.expression_type_hint(target)?;
-        (base == binder && Kind::of(&ty)?.has(field)).then_some(())?;
-        let present = DartExpr::Field {
-            target: Box::new(DartExpr::NullCheck(target.clone(), pos)),
-            field: field.clone(),
-        };
-        let write = DartExpr::Call {
-            callee: Box::new(present),
-            type_args: type_args.clone(),
-            args: args.clone(),
-            pos: *at,
-        };
-        Some(DartStmt::If {
-            cond: DartExpr::Binary {
-                op: "!=".to_owned(),
-                left: target.clone(),
-                right: Box::new(DartExpr::Null),
-                pos,
-            },
-            then_branch: vec![DartStmt::Expr(write, pos)],
-            else_branch: None,
+        let pos = last_call(rest)?;
+        let there = DartExpr::NullCheck(target.clone(), pos);
+        let write = received(rest.as_ref().clone(), binder, there)?;
+        let writes = self.as_write(&write).is_some() || self.guarded_write(&write).is_some();
+        let present = DartExpr::Binary {
+            op: "!=".to_owned(),
+            left: target.clone(),
+            right: Box::new(DartExpr::Null),
             pos,
-        })
+        };
+        writes.then_some((present, write))
+    }
+
+    /// `xs?.removeLast()` as `xs != null ? xs!.removeLast() : null`.
+    pub(super) fn guarded_write_value(&mut self, expr: &DartExpr) -> Option<Expr> {
+        let (present, write) = self.guarded_write(expr)?;
+        Some(self.lower_expr(&DartExpr::Ternary {
+            cond: Box::new(present),
+            then_expr: Box::new(write),
+            else_expr: Box::new(DartExpr::Null),
+        }))
     }
 
     /// `target.method(args)` as a value, when it writes a collection in place.
@@ -220,7 +260,8 @@ impl Lowerer<'_> {
         answer: Expr,
         pos: Position,
     ) -> Expr {
-        if named(written_base(place)).is_some_and(|name| self.assigns_here(name)) {
+        let mut places = written_places(place).filter_map(named);
+        if places.any(|name| self.assigns_here(name)) {
             for stmt in ran {
                 self.run_first(stmt);
             }

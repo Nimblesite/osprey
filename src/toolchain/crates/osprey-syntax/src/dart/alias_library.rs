@@ -83,6 +83,9 @@ impl<'p> Scan<'p> {
             held
         };
         let library = matches!(self.value_of(target), Value::Collection) || is_library(name);
+        if library {
+            self.type_callbacks(target, name, args);
+        }
         let known: Option<super::alias_calls::Gives<'_>> = library.then_some(&items_of);
         let given = self.given(place.objs.clone(), args, known, at);
         self.near = pos;

@@ -10,6 +10,11 @@ pub(super) fn null_expr() -> Expr {
     Expr::Identifier(NONE.to_owned())
 }
 
+/// Whether `value` is a written `null`.
+pub(super) fn is_null(value: &Expr) -> bool {
+    matches!(value, Expr::Identifier(name) if name == NONE)
+}
+
 const SOME: &str = "Some";
 const NONE: &str = "None";
 

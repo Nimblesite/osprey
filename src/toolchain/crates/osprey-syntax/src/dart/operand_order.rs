@@ -4,7 +4,7 @@
 //! ahead too, in the order it is written: `p('a') + (n = p('b'))`.
 use super::ast::{DartArg, DartExpr, DartInterpPart, DartType};
 use super::collection_ops::Kind;
-use super::collection_writes::{named, written_by, written_inside};
+use super::collection_writes::{named, written_by, written_inside, written_places};
 use super::local_slots::direct_children;
 use super::lower::Lowerer;
 use osprey_ast::Position;
@@ -202,7 +202,8 @@ fn writes_in_place(expr: &DartExpr, place: &DartExpr) -> bool {
         _ => written_by(expr),
     };
     let children = direct_children(expr);
-    assigned.is_some_and(|written| same_place(written, place))
+    let mut written = assigned.into_iter().flat_map(written_places);
+    written.any(|written| same_place(written, place))
         || children
             .into_iter()
             .any(|child| writes_in_place(child, place))

@@ -8,7 +8,7 @@
 use super::ast::{DartArg, DartClass, DartDecl, DartExpr, DartField, DartFile, DartStmt, DartType};
 use super::collection_maps::literal_children;
 use super::collection_ops::Kind;
-use super::collection_writes::{named, written_by, written_inside};
+use super::collection_writes::{named, written_by, written_inside, written_places};
 use super::hierarchy::ProjectIndex;
 use super::library::DartLibrary;
 use super::lower::Lowerer;
@@ -318,19 +318,21 @@ fn mark_written(
                 .is_some_and(|holds_collection| *holds_collection)
         })
     };
-    let field = match collection {
-        Some(DartExpr::Ident(name)) => name,
-        Some(DartExpr::Field { target, field }) => {
-            if named(target) != Some("this") {
-                let _ = list_fields.insert(field.clone());
-                return;
+    for place in collection.into_iter().flat_map(written_places) {
+        let field = match place {
+            DartExpr::Ident(name) => name,
+            DartExpr::Field { target, field } => {
+                if named(target) != Some("this") {
+                    let _ = list_fields.insert(field.clone());
+                    continue;
+                }
+                field
             }
-            field
+            _ => continue,
+        };
+        if let Some((class, _)) = own(field) {
+            let _ = mutable_classes.insert(class.to_owned());
         }
-        _ => return,
-    };
-    if let Some((class, _)) = own(field) {
-        let _ = mutable_classes.insert(class.to_owned());
     }
 }
 

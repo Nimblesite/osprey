@@ -2,6 +2,7 @@
 //! declared outside it it writes, and how it can leave
 //! ([FLAVOR-DART-IMPERATIVE]).
 use super::ast::{DartExpr, DartLoop, DartStmt, DartTry};
+use super::collection_writes::written_places;
 use super::imperative::assigned_name;
 use std::collections::BTreeSet;
 
@@ -64,10 +65,10 @@ impl Effects {
     }
 
     fn in_place(&mut self, collection: Option<&DartExpr>, own: &Scope) {
-        let name = collection.and_then(super::collection_writes::named);
-        if let Some(name) = name.filter(|name| !own.contains(*name)) {
-            let _new = self.in_place.insert(name.to_owned());
-        }
+        let places = collection.into_iter().flat_map(written_places);
+        let names = places.filter_map(super::collection_writes::named);
+        self.in_place
+            .extend(names.filter(|name| !own.contains(*name)).map(str::to_owned));
     }
 
     /// `in_loop` marks statements inside a nested loop, whose jumps stay there.
