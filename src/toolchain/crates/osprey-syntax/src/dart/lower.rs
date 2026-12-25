@@ -1486,11 +1486,15 @@ pub(super) fn enum_variant_name(enum_name: &str, variant: &str) -> String {
     format!("{enum_name}_{variant}")
 }
 
+/// Where the file's first written declaration starts: everything above it is
+/// the header. A slot class is given to the file, not written in it, so it
+/// starts nowhere ([FLAVOR-DART-LOCAL-SLOTS]).
 fn first_decl_start(file: &DartFile) -> usize {
     file.decls
         .iter()
         .filter_map(|d| match d {
             DartDecl::Enum { start, .. } | DartDecl::Typedef { start, .. } => Some(*start),
+            DartDecl::Class(c) if file.slots.values().any(|slot| *slot == c.name) => None,
             DartDecl::Class(c) => Some(c.start),
             DartDecl::Function(f) => Some(f.start),
             DartDecl::Var(v) => Some(v.start),
