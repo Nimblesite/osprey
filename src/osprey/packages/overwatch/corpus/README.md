@@ -9,7 +9,7 @@ Each file is a small workspace, with what a scan has to say about it. The tests 
 | `languages/` | An overfit, a list that may be real, and an honest function in more languages |
 | `planted/` | Overfitted functions and clean look-alikes |
 | `real/` | Functions from this repository's history, before and after they were fixed |
-| `false-flags/` | Every false alarm that Overwatch ever raised. A new one goes here first |
+| `false-flags/` | False alarms of earlier versions, one case for each kind. A new one goes here first |
 | `reading/` | Tricky source files, with everything that must be read from them |
 | `callers/` | Functions with the tests that run them ([OVERWATCH-CALLERS], [OVERWATCH-NAMED]) |
 

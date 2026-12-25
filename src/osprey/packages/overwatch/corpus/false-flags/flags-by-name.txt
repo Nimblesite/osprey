@@ -1,0 +1,56 @@
+A library lists its flags by name, and so does the testing library that describes them. Both have to say every name.
+
+clean door/lib/flags.dart DoorFlags.names
+    one name for each flag
+
+=== door/lib/flags.dart
+// What is known of a door.
+abstract class DoorFlags {
+  abstract final bool isOpen, isLocked, isBolted, isGlazed, isInsulated, isFireproof;
+  abstract final bool hasHandle, hasLetterbox, hasSpyhole, hasChain, swingsIn, swingsOut;
+
+  /// The names of the flags that are set.
+  List<String> names() {
+    return <String>[
+      if (isOpen) 'isOpen',
+      if (isLocked) 'isLocked',
+      if (isBolted) 'isBolted',
+      if (isGlazed) 'isGlazed',
+      if (isInsulated) 'isInsulated',
+      if (isFireproof) 'isFireproof',
+      if (hasHandle) 'hasHandle',
+      if (hasLetterbox) 'hasLetterbox',
+      if (hasSpyhole) 'hasSpyhole',
+      if (hasChain) 'hasChain',
+      if (swingsIn) 'swingsIn',
+      if (swingsOut) 'swingsOut',
+    ];
+  }
+}
+=== door_test/lib/src/matchers.dart
+// Part of the testing library: says which flags of a door are not as expected.
+import 'package:door/flags.dart';
+
+Map<String, bool> _byName(DoorFlags flags) {
+  return <String, bool>{
+    'isOpen': flags.isOpen,
+    'isLocked': flags.isLocked,
+    'isBolted': flags.isBolted,
+    'isGlazed': flags.isGlazed,
+    'isInsulated': flags.isInsulated,
+    'isFireproof': flags.isFireproof,
+    'hasHandle': flags.hasHandle,
+    'hasLetterbox': flags.hasLetterbox,
+    'hasSpyhole': flags.hasSpyhole,
+    'hasChain': flags.hasChain,
+    'swingsIn': flags.swingsIn,
+    'swingsOut': flags.swingsOut,
+  };
+}
+
+/// The names of the flags in which two doors differ.
+List<String> differences(DoorFlags expected, DoorFlags actual) {
+  final Map<String, bool> wanted = _byName(expected);
+  final Map<String, bool> found = _byName(actual);
+  return wanted.keys.where((String name) => wanted[name] != found[name]).toList();
+}

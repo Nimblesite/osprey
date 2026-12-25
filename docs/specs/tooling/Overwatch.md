@@ -277,7 +277,7 @@ Both list findings first and undecided functions after them. The status bar coun
 
 ### Test corpus `[OVERWATCH-CORPUS]` `[OVERWATCH-READING]`
 
-[`corpus/`](../../../src/osprey/packages/overwatch/corpus/README.md) holds small workspaces with what must be found in each, and source files with what must be read from them, down to the tests that run each function. `false-flags/` keeps every false alarm that was ever found, `real/` real cases from this repository's history.
+[`corpus/`](../../../src/osprey/packages/overwatch/corpus/README.md) holds small workspaces with what must be found in each, and source files with what must be read from them, down to the tests that run each function. `false-flags/` keeps the false alarms of earlier versions, one case for each kind, and `real/` keeps real cases from this repository's history.
 
 ### Measured
 

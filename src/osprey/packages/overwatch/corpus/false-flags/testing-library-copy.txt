@@ -1,0 +1,68 @@
+A testing library is what other packages test with. It keeps its own copy of a helper of the library it serves, and that is duplication, not overfitting.
+
+clean board/lib/src/reading_order.dart _isReadAloud
+    the helper of the library; the text of the copy is no evidence
+clean board/lib/src/reading_order.dart readingOrder
+    sorts any number of tiles
+
+=== board/lib/src/reading_order.dart
+// What a screen reader visits on a board, and in which order.
+import 'board.dart';
+
+/// Whether a screen reader stops at this tile.
+bool _isReadAloud(Tile tile) {
+  if (tile.isCovered || tile.isBorder) {
+    // The tile on top speaks for both, and a border says nothing.
+    return false;
+  }
+  if (tile.canBePressed || tile.canBeDragged) {
+    return true;
+  }
+  final String caption = tile.caption.trim();
+  final String hint = tile.hint.trim();
+  return caption.isNotEmpty || hint.isNotEmpty;
+}
+
+/// The tiles in reading order: row by row, from the left.
+List<Tile> readingOrder(Board board) {
+  final List<Tile> heard = board.tiles.where(_isReadAloud).toList();
+  heard.sort((Tile a, Tile b) => a.row != b.row ? a.row - b.row : a.column - b.column);
+  return heard;
+}
+=== board_test/lib/src/finders.dart
+// Part of the testing library: finders for the tests of apps that use a board.
+import 'package:board/board.dart';
+
+// The helper is private in `board`, so a change there has to be made here too.
+bool _isReadAloud(Tile tile) {
+  if (tile.isCovered || tile.isBorder) {
+    // The tile on top speaks for both, and a border says nothing.
+    return false;
+  }
+  if (tile.canBePressed || tile.canBeDragged) {
+    return true;
+  }
+  final String caption = tile.caption.trim();
+  final String hint = tile.hint.trim();
+  return caption.isNotEmpty || hint.isNotEmpty;
+}
+
+/// The tiles a screen reader stops at whose caption holds [words].
+Iterable<Tile> heardWith(Board board, String words) {
+  return board.tiles.where(_isReadAloud).where((Tile tile) => tile.caption.contains(words));
+}
+=== board/test/reading_order_test.dart
+import 'package:board/board.dart';
+import 'package:test/test.dart';
+
+void main() {
+  test('borders and covered tiles are passed over, the rest is read row by row', () {
+    final Board board = Board(<Tile>[
+      Tile(row: 1, column: 0, caption: 'Stop'),
+      Tile(row: 0, column: 2, caption: 'Go'),
+      Tile(row: 0, column: 0, isBorder: true, caption: 'Edge'),
+      Tile(row: 0, column: 1, canBePressed: true),
+    ]);
+    expect(readingOrder(board).map((Tile tile) => tile.caption), <String>['', 'Go', 'Stop']);
+  });
+}
