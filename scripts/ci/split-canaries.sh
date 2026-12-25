@@ -40,8 +40,8 @@ lay_needs() {
 for name in "$@"; do
     case "$name" in
         osprey-ai) setup=setup floor=40 run=(python3 scripts/test.py --compiler "$compiler") ;;
-        flosprey) setup=_setup floor=22 run=(python3 scripts/test.py --compiler "$compiler" --group suites) ;;
-        osprey-examples) setup=setup floor=134 run=(env OSPREY_AST="$root/src/toolchain/schemas/ast.td" scripts/test.sh "$compiler") ;;
+        flosprey) setup=_setup floor=24 run=(python3 scripts/test.py --compiler "$compiler" --group suites) ;;
+        osprey-examples) setup=setup floor=140 run=(env OSPREY_AST="$root/src/toolchain/schemas/ast.td" scripts/test.sh "$compiler") ;;
         osprey-packages) setup=_toolchain floor=367 run=(bash "$root/scripts/ci/packages-canary.sh" "$compiler") ;;
         osprey-native) setup= floor=36 run=(bash scripts/ci/native-suites.sh "$compiler") ;;
         *) echo "split-canaries: unknown repository $name" >&2; exit 2 ;;
