@@ -52,15 +52,40 @@ fn a_chain_through_a_field_with_no_written_row_stays_unproven() {
     assert_rejected_with(unwritten, &[UNTRACKED]);
 }
 
-/// A link's declared row is still charged: a method that performs is refused
-/// at entry for the operation its row names.
+/// A link's declared row is still charged, whichever link declares it: a
+/// method that performs is refused at entry for the operation its row names.
+/// The last link is reached only through the answer the first link's row
+/// declares, so it proves that answer's rows are charged, not only trusted.
 #[test]
 fn a_chain_link_with_a_declared_effect_is_still_charged() {
-    let performing = "effect Audit { note: fn(string) -> Unit }\n\
-        type Noted = { code: int, status: fn(int) -> Noted ![Audit], send: fn(string) -> Noted ![] }\n\
-        fn noted(code) = Noted { code: code, status: fn(c) => { perform Audit.note(\"s\")\n noted(c) }, send: fn(text) => noted(code) }\n\
-        fn route(handler) = handler(noted(200))\n\
-        fn named(res) = res.status(404).send(\"absent\")\n\
-        print(toString(route(named).code))\n";
-    assert_rejected_with(performing, &["Audit.note"]);
+    for (status, send, status_body, send_body) in [
+        (
+            "![Audit]",
+            "![]",
+            "{ perform Audit.note(\"s\")\n noted(c) }",
+            "noted(code)",
+        ),
+        (
+            "![]",
+            "![Audit]",
+            "noted(c)",
+            "{ perform Audit.note(text)\n noted(code) }",
+        ),
+    ] {
+        for handler in [
+            "fn named(res) = res.status(404).send(\"absent\")",
+            "fn named(res: Noted) = res.status(404).send(\"absent\")",
+            "fn named(res) = res.status(404).status(410).send(\"absent\")",
+        ] {
+            let performing = format!(
+                "effect Audit {{ note: fn(string) -> Unit }}\n\
+                type Noted = {{ code: int, status: fn(int) -> Noted {status}, send: fn(string) -> Noted {send} }}\n\
+                fn noted(code) = Noted {{ code: code, status: fn(c) => {status_body}, send: fn(text) => {send_body} }}\n\
+                fn route(handler) = handler(noted(200))\n\
+                {handler}\n\
+                print(toString(route(named).code))\n"
+            );
+            assert_rejected_with(&performing, &["Audit.note"]);
+        }
+    }
 }
