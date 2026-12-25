@@ -1,348 +1,227 @@
-// Paper-thin stateless VS Code extension shell ([OVERWATCH-VSIX-SIGNALS]).
-// ALL state, Osprey `Signal<T>` reactivity, keyed projection revisions, LSP config/args/
-// documentSelector, CLI scan args, status bar text, tree rows, model presets, MCP config,
-// and AI briefs are compiled from pure Osprey into `assets/overwatch-ext.wasm` and
-// `assets/overwatch-ui.wasm`. TypeScript ONLY binds VS Code host API handles.
+// The VS Code extension ([OVERWATCH-VSIX-SIGNALS]). What it shows and starts is
+// decided in Osprey, by the controller and the dashboard. This file hands them
+// the events of the editor and puts what they answer on the screen.
 
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { LanguageClient, TransportKind, type LanguageClientOptions, type ServerOptions } from "vscode-languageclient/node";
-import { OverwatchDashboard } from "./dashboard";
-import { runCommittedScan } from "./hostBridge";
-import {
-  OverwatchWasmHost,
-  type ExtFindingTarget,
-  type ExtLspConfig,
-  type ExtSettingsInput,
-  type ExtTreeRow,
-} from "./wasmHost";
+import { LanguageClient, TransportKind } from "vscode-languageclient/node";
+import { Dashboard } from "./dashboard";
+import { insideOf, Scans } from "./hostBridge";
+import { Controller, type ExtFindingTarget, type ExtLspConfig, type ExtStatusBar, type ExtTreeRow } from "./wasmHost";
 
-function readSettings(): ExtSettingsInput {
-  const cfg = vscode.workspace.getConfiguration("overwatch");
-  return {
-    binaryPath: cfg.get<string>("binaryPath", ""),
-    analysisMode: cfg.get<string>("scan.mode", "both"),
-    provider: cfg.get<string>("embedding.provider", "local"),
-    model: cfg.get<string>("embedding.model", "local-hash-v1"),
-    embeddingUrl: cfg.get<string>("embedding.url", ""),
-    apiKeyEnv: cfg.get<string>("embedding.apiKeyEnv", ""),
-    highThreshold: String(cfg.get<number>("scan.highThreshold", 0.52)),
-    reviewThreshold: String(cfg.get<number>("scan.reviewThreshold", 0.42)),
-    judgeMode: cfg.get<string>("judge.mode", "off"),
-    lspEnabled: cfg.get<boolean>("lsp.enabled", true),
-  };
+const SECTION = "overwatch";
+const BATCH_MS = 200;
+
+const currentFolder = (): string => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? "";
+
+const settings = (): vscode.WorkspaceConfiguration => vscode.workspace.getConfiguration(SECTION);
+
+/** Tells the controller what the editor's settings are. */
+function sendSettings(controller: Controller): Promise<unknown> {
+  const names = Object.keys(controller.state.settings);
+  return controller.dispatch("ext:settings", Object.fromEntries(names.map((name) => [name, settings().get(name)])));
 }
 
-function activeWorkspaceRoot(): string {
-  return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? "";
+async function openLocation(file: string, line: number): Promise<void> {
+  const place = new vscode.Position(Math.max(0, line - 1), 0);
+  await vscode.window.showTextDocument(vscode.Uri.file(file), { preview: false, selection: new vscode.Range(place, place) });
 }
 
-function workspaceRelPath(root: string, fsPath: string): string | undefined {
-  if (!root) return undefined;
-  const rel = path.relative(root, fsPath).replace(/\\/g, "/");
-  if (!rel || rel.startsWith("..") || rel.startsWith(".overwatch/") || rel.startsWith(".git/")) {
-    return undefined;
-  }
-  return rel;
+// --- What the editor shows ---
+
+const TONES = { none: undefined, good: "testing.iconPassed", warning: "editorWarning.foreground", error: "errorForeground" };
+const BACKGROUNDS = { none: undefined, warning: "statusBarItem.warningBackground", error: "statusBarItem.errorBackground" };
+
+const colorOf = (name: string | undefined): vscode.ThemeColor | undefined => (name === undefined ? undefined : new vscode.ThemeColor(name));
+
+function treeItem(row: ExtTreeRow): vscode.TreeItem {
+  const item = new vscode.TreeItem(row.label);
+  item.id = row.id;
+  item.description = row.description;
+  item.tooltip = row.tooltip === "" ? undefined : row.tooltip;
+  item.iconPath = new vscode.ThemeIcon(row.icon, colorOf(TONES[row.tone]));
+  item.contextValue = row.kind;
+  if (row.command !== "") item.command = { command: row.command, title: row.label, arguments: [row] };
+  return item;
 }
 
-function toneColor(tone: ExtTreeRow["tone"]): vscode.ThemeColor | undefined {
-  if (tone === "error") return new vscode.ThemeColor("errorForeground");
-  if (tone === "warning") return new vscode.ThemeColor("editorWarning.foreground");
-  if (tone === "good") return new vscode.ThemeColor("testing.iconPassed");
-  return undefined;
-}
-
-function createWasmTreeProvider(
-  host: OverwatchWasmHost,
-  key: "findingsTree" | "engineTree",
-): vscode.TreeDataProvider<ExtTreeRow> & vscode.Disposable {
-  const emitter = new vscode.EventEmitter<void>();
-  const unsub = host.subscribe((next, prev) => {
-    if (!prev || next.revisions[key] !== prev.revisions[key]) {
-      emitter.fire();
-    }
+/** Calls `show` now and whenever the controller has drawn `region` again. */
+function onRegion(controller: Controller, region: keyof Controller["state"]["revisions"], show: () => void): vscode.Disposable {
+  return controller.subscribe((next, before) => {
+    if (next.revisions[region] !== before?.revisions[region]) show();
   });
-  return {
-    onDidChangeTreeData: emitter.event,
-    getTreeItem(row: ExtTreeRow): vscode.TreeItem {
-      const item = new vscode.TreeItem(row.label, vscode.TreeItemCollapsibleState.None);
-      item.id = row.id;
-      item.description = row.description || undefined;
-      if (row.tooltip) item.tooltip = new vscode.MarkdownString(row.tooltip);
-      if (row.icon) item.iconPath = new vscode.ThemeIcon(row.icon, toneColor(row.tone));
-      if (row.contextValue) item.contextValue = row.contextValue;
-      if (row.command) {
-        item.command = {
-          command: row.command,
-          title: row.label,
-          arguments: row.findingId ? [row.findingId] : undefined,
-        };
-      }
-      return item;
-    },
-    getChildren(): ExtTreeRow[] {
-      return [...host.state[key]];
-    },
-    dispose(): void {
-      unsub();
-      emitter.dispose();
-    },
-  };
 }
 
-function createWasmLspTransport(host: OverwatchWasmHost): vscode.Disposable {
+function showTree(controller: Controller, view: string, region: "findingsTree" | "engineTree"): vscode.Disposable {
+  const changes = new vscode.EventEmitter<void>();
+  const provider = { onDidChangeTreeData: changes.event, getTreeItem: treeItem, getChildren: () => [...controller.state[region]] };
+  return vscode.Disposable.from(vscode.window.registerTreeDataProvider(view, provider), onRegion(controller, region, () => changes.fire()), changes);
+}
+
+function showStatus(controller: Controller): vscode.Disposable {
+  const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 95);
+  item.command = "overwatch.openDashboard";
+  const draw = ({ text, tooltip, tone }: ExtStatusBar): void => {
+    item.text = text;
+    item.tooltip = tooltip;
+    item.backgroundColor = colorOf(BACKGROUNDS[tone]);
+    item.show();
+  };
+  return vscode.Disposable.from(onRegion(controller, "statusBar", () => draw(controller.state.statusBar)), item);
+}
+
+// --- The language server ---
+
+/** Keeps a language server running that is started as the controller says. */
+function runLanguageServer(controller: Controller): vscode.Disposable {
   let client: LanguageClient | undefined;
-  let chain: Promise<void> = Promise.resolve();
-  let disposed = false;
+  let last: Promise<void> = Promise.resolve();
+  const tell = (status: string): Promise<unknown> => controller.dispatch("ext:lspStatus", { status });
 
-  const stop = async (): Promise<void> => {
-    if (!client) {
-      if (!disposed) await host.dispatch("ext:lspStatus", { status: "stopped" });
-      return;
-    }
-    const cur = client;
+  const restart = async (wanted: ExtLspConfig | undefined): Promise<void> => {
+    await client?.stop().catch(() => undefined);
     client = undefined;
-    try {
-      await cur.stop();
-    } finally {
-      if (!disposed) await host.dispatch("ext:lspStatus", { status: "stopped" });
-    }
+    if (!wanted?.enabled) return void (await tell("stopped"));
+    await tell("starting");
+    const server = { command: wanted.command, args: [...wanted.args], transport: TransportKind.stdio, options: { cwd: wanted.cwd } };
+    client = new LanguageClient(SECTION, "Overwatch", server, { documentSelector: [...wanted.documentSelector], initializationOptions: wanted.initializationOptions });
+    await client.start().then(() => tell("running"), () => tell("error"));
   };
 
-  const reconcile = async (cfg: ExtLspConfig): Promise<void> => {
-    if (disposed || !cfg.enabled || !cfg.key) {
-      await stop();
-      return;
-    }
-    await stop();
-    if (disposed) return;
-    await host.dispatch("ext:lspStatus", { status: "starting" });
-    const serverOptions: ServerOptions = {
-      command: cfg.command,
-      args: [...cfg.args],
-      transport: TransportKind.stdio,
-      options: { cwd: cfg.cwd },
-    };
-    const clientOptions: LanguageClientOptions = {
-      documentSelector: [...cfg.documentSelector],
-      initializationOptions: cfg.initializationOptions,
-    };
-    const next = new LanguageClient("overwatch", "Overwatch Overfitting LSP", serverOptions, clientOptions);
-    client = next;
-    try {
-      await next.start();
-      if (!disposed && client === next) await host.dispatch("ext:lspStatus", { status: "running" });
-    } catch {
-      if (client === next) client = undefined;
-      if (!disposed) await host.dispatch("ext:lspStatus", { status: "error" });
-    }
-  };
+  const queue = (wanted: ExtLspConfig | undefined): void => void (last = last.then(() => restart(wanted)).catch(() => undefined));
+  const watching = onRegion(controller, "lspConfig", () => queue(controller.state.lsp));
+  return { dispose: () => { watching.dispose(); queue(undefined); } };
+}
 
-  const unsub = host.subscribe((next, prev) => {
-    if (!prev || next.revisions.lspConfig !== prev.revisions.lspConfig) {
-      const snap = next.lsp;
-      chain = chain.then(() => reconcile(snap), () => reconcile(snap));
-    }
-  });
+// --- Commands ---
 
-  return {
-    dispose(): void {
-      disposed = true;
-      unsub();
-      chain = chain.then(stop, stop);
-    },
+/** What `.mcp.json` says already. */
+function mcpSettings(file: string): Record<string, unknown> {
+  if (!fs.existsSync(file)) return {};
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown>;
+  } catch (error) {
+    throw new Error(`.mcp.json is not JSON, so it stays as it is: ${String(error)}`);
+  }
+}
+
+/** Adds the MCP server to `.mcp.json`. */
+function registerMcp(controller: Controller): string {
+  const file = path.join(controller.state.workspaceRoot, ".mcp.json");
+  const known = mcpSettings(file);
+  const servers = { ...(known.mcpServers as Record<string, unknown> | undefined), overwatch: controller.state.mcpServer };
+  fs.writeFileSync(file, `${JSON.stringify({ ...known, mcpServers: servers }, null, 2)}\n`);
+  return "Added the Overwatch MCP server to .mcp.json.";
+}
+
+/** Lets a person choose a judge, and keeps the choice in the editor's settings. */
+async function pickJudge(controller: Controller): Promise<void> {
+  const chosen = await vscode.window.showQuickPick([...controller.state.judges], { title: "Which judge should read beside the rules?", matchOnDetail: true });
+  if (chosen === undefined) return;
+  const entries = Object.entries(chosen.settings);
+  if (entries.length === 0) return void (await vscode.commands.executeCommand("workbench.action.openSettings", `@ext:nimblesite.overwatch`));
+  for (const [name, value] of entries) {
+    const inFolder = settings().inspect(name)?.workspaceValue !== undefined;
+    await settings().update(name, value, inFolder ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global);
+  }
+}
+
+async function pickFilter(controller: Controller): Promise<void> {
+  const chosen = await vscode.window.showQuickPick([...controller.state.filters], { title: "Which findings should be listed?" });
+  if (chosen !== undefined) await controller.dispatch("ext:filter", { filter: chosen.filter });
+}
+
+function registerCommands(controller: Controller, scans: Scans, dashboard: Dashboard): vscode.Disposable {
+  // A command works on the row it was called for, or else on the selected finding.
+  const aboutFinding = (act: (finding: ExtFindingTarget) => unknown) => async (row?: ExtTreeRow): Promise<void> => {
+    const { selectedFindingId } = row?.kind === "finding" ? await controller.dispatch("ext:select", { id: row.id }) : controller.state;
+    const finding = controller.state.findingTargets.find(({ id }) => id === selectedFindingId);
+    if (finding === undefined) void vscode.window.showInformationMessage("Overwatch has no finding to show.");
+    else await act(finding);
   };
+  const inFolder = (act: (root: string) => unknown) => async (): Promise<void> => {
+    if (controller.state.workspaceRoot === "") void vscode.window.showInformationMessage("Open a folder first.");
+    else await act(controller.state.workspaceRoot);
+  };
+  const commands: Record<string, (row?: ExtTreeRow) => Promise<void>> = {
+    openDashboard: inFolder((root) => dashboard.show(root)),
+    rescan: inFolder(() => scans.start(true)),
+    pickJudge: () => pickJudge(controller),
+    filterSeverity: () => pickFilter(controller),
+    openCode: aboutFinding((finding) => openLocation(finding.codePath, finding.codeLine)),
+    openTest: aboutFinding(({ test }) => test && openLocation(test.path, test.line)),
+    copyAiBrief: aboutFinding(async ({ aiBrief, symbol }) => {
+      await vscode.env.clipboard.writeText(aiBrief);
+      vscode.window.setStatusBarMessage(`Copied the brief about ${symbol}.`, 4000);
+    }),
+    registerMcp: inFolder(() => void vscode.window.showInformationMessage(registerMcp(controller))),
+  };
+  const failed = (error: unknown): void => void vscode.window.showErrorMessage(`Overwatch: ${error instanceof Error ? error.message : String(error)}`);
+  return vscode.Disposable.from(
+    ...Object.entries(commands).map(([name, run]) => vscode.commands.registerCommand(`${SECTION}.${name}`, (row?: ExtTreeRow) => run(row).catch(failed))),
+  );
+}
+
+// --- Events of the editor ---
+
+/** Something that changed on disk. A deleted path may have been a folder. */
+interface Change {
+  readonly path: string;
+  readonly folder: boolean;
+}
+
+const isFolder = (file: string): boolean => fs.statSync(file, { throwIfNoEntry: false })?.isDirectory() ?? true;
+
+/** Watches the folder. `act` gets what changed in quick succession at once. */
+function watchFiles(controller: Controller, act: (files: readonly Change[]) => unknown): vscode.Disposable {
+  const batch: Change[] = [];
+  const add = ({ fsPath }: vscode.Uri): void => {
+    const file = insideOf(controller.state.workspaceRoot, fsPath);
+    if (file === undefined) return;
+    if (batch.length === 0) setTimeout(() => void act(batch.splice(0)), BATCH_MS);
+    batch.push({ path: file, folder: isFolder(fsPath) });
+  };
+  const files = vscode.workspace.createFileSystemWatcher("**/*");
+  return vscode.Disposable.from(files, files.onDidChange(add), files.onDidCreate(add), files.onDidDelete(add));
+}
+
+/** Scans again after a file, a setting or the folder changed. */
+function watchEditor(controller: Controller, scans: Scans, dashboard: Dashboard): vscode.Disposable {
+  // The status bar and the tree say why a scan failed.
+  const scan = (everything: boolean): void => void scans.start(everything).catch(() => undefined);
+  if (controller.state.workspaceRoot !== "") scan(true);
+  return vscode.Disposable.from(
+    watchFiles(controller, async (files) => {
+      if ((await controller.dispatch("ext:filesChanged", { files })).waiting > 0) scan(false);
+    }),
+    vscode.workspace.onDidChangeConfiguration(async (event) => {
+      if (!event.affectsConfiguration(SECTION)) return;
+      await sendSettings(controller);
+      if (controller.state.workspaceRoot !== "") scan(true);
+    }),
+    vscode.workspace.onDidChangeWorkspaceFolders(async () => {
+      if (currentFolder() === controller.state.workspaceRoot) return;
+      dashboard.dispose();
+      await controller.dispatch("ext:workspace", { workspaceRoot: currentFolder() });
+      if (currentFolder() !== "") scan(true);
+    }),
+  );
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
-  const host = await OverwatchWasmHost.start(context.extensionPath, activeWorkspaceRoot(), readSettings());
-
-  const openLocation = async (filePath: string, line: number): Promise<void> => {
-    const uri = vscode.Uri.file(filePath);
-    const doc = await vscode.workspace.openTextDocument(uri);
-    const editor = await vscode.window.showTextDocument(doc, { preview: false });
-    const pos = new vscode.Position(Math.max(0, line - 1), 0);
-    editor.selection = new vscode.Selection(pos, pos);
-    editor.revealRange(new vscode.Range(pos, pos), vscode.TextEditorRevealType.InCenter);
-  };
-
-  const statusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 95);
-  statusItem.command = "overwatch.openDashboard";
-  const unsubStatus = host.subscribe((next, prev) => {
-    if (!prev || next.revisions.statusBar !== prev.revisions.statusBar) {
-      statusItem.text = next.statusBar.text;
-      statusItem.tooltip = next.statusBar.tooltip;
-      statusItem.backgroundColor =
-        next.statusBar.tone === "warning"
-          ? new vscode.ThemeColor("statusBarItem.warningBackground")
-          : next.statusBar.tone === "error"
-            ? new vscode.ThemeColor("statusBarItem.errorBackground")
-            : undefined;
-      statusItem.show();
-    }
-  });
-
-  const findingsTree = createWasmTreeProvider(host, "findingsTree");
-  const engineTree = createWasmTreeProvider(host, "engineTree");
-  const lspTransport = createWasmLspTransport(host);
-  const dashboard = new OverwatchDashboard(context, host, openLocation);
-
-  const runScan = async (changedFile?: string): Promise<void> => {
-    if (!host.state.workspaceRoot) return;
-    let ticket = host.state.activeTicket;
-    try {
-      await runCommittedScan(host, host.state.workspaceRoot, changedFile ?? "", (t) => {
-        ticket = t;
-      });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      const after = await host.dispatch("ext:failScan", { ticket, message: msg });
-      if (after.phase === "error" && after.activeTicket === ticket) {
-        void vscode.window.showErrorMessage(`Overwatch delta sync failed: ${msg}`);
-      }
-    }
-  };
-
-  const resolveTarget = (item?: ExtTreeRow | string): ExtFindingTarget | undefined => {
-    const id = typeof item === "string" ? item : item?.findingId;
-    if (id) return host.state.findingTargets.find((t) => t.id === id);
-    return host.state.selectedFinding ?? undefined;
-  };
-
+  const controller = await Controller.start(context.extensionPath, currentFolder());
+  await sendSettings(controller);
+  const scans = new Scans(controller);
+  const dashboard = new Dashboard(context, scans, openLocation);
   context.subscriptions.push(
-    { dispose: () => { unsubStatus(); statusItem.dispose(); host.dispose(); } },
-    findingsTree,
-    engineTree,
-    lspTransport,
+    controller,
     dashboard,
-    vscode.workspace.onDidChangeConfiguration(async (e) => {
-      if (e.affectsConfiguration("overwatch")) {
-        await host.dispatch("ext:settings", readSettings() as Record<string, unknown>);
-        void runScan();
-      }
-    }),
-    vscode.workspace.onDidChangeWorkspaceFolders(async () => {
-      await host.dispatch("ext:workspace", { workspaceRoot: activeWorkspaceRoot() });
-      void runScan();
-    }),
-    vscode.workspace.onDidChangeTextDocument((e) => {
-      const rel = workspaceRelPath(host.state.workspaceRoot, e.document.uri.fsPath);
-      if (rel) void host.dispatch("ext:markDirty", { path: rel });
-    }),
-    vscode.workspace.onDidSaveTextDocument((doc) => {
-      const rel = workspaceRelPath(host.state.workspaceRoot, doc.uri.fsPath);
-      if (!rel) return;
-      void host.dispatch("ext:queueWatch", { path: rel });
-      void runScan(rel);
-    }),
-    vscode.window.registerTreeDataProvider("overwatch.findings", findingsTree),
-    vscode.window.registerTreeDataProvider("overwatch.engine", engineTree),
-    vscode.commands.registerCommand("overwatch.openDashboard", async (findingId?: string) => {
-      const root = host.state.workspaceRoot;
-      if (!root) {
-        void vscode.window.showInformationMessage("Open a workspace folder to launch Overwatch.");
-        return;
-      }
-      if (typeof findingId === "string" && findingId !== "") {
-        await host.dispatch("ext:select", { id: findingId });
-      }
-      await dashboard.open(root);
-    }),
-    vscode.commands.registerCommand("overwatch.rescan", () => runScan()),
-    vscode.commands.registerCommand("overwatch.pickEmbeddingModel", async () => {
-      const chosen = await vscode.window.showQuickPick([...host.state.modelPresets], {
-        title: "Overwatch: Select Embedding Model",
-        placeHolder: `Current: ${host.state.settings.provider}:${host.state.settings.model}`,
-        matchOnDescription: true,
-        matchOnDetail: true,
-      });
-      if (!chosen) return;
-      let provider = chosen.provider;
-      let model = chosen.model;
-      let embeddingUrl = "";
-      let apiKeyEnv = "";
-      if (chosen.askCustom) {
-        const p = await vscode.window.showQuickPick(["local", "ollama", "openai-compat", "gemini"], {
-          title: "Step 1/4 — Embedding Provider",
-        });
-        if (!p) return;
-        provider = p;
-        const prompts: [string, string, boolean][] = [
-          ["Step 2/4 — Embedding Model ID", host.state.settings.model, true],
-          ["Step 3/4 — Custom Base URL (leave empty for default)", host.state.settings.embeddingUrl, false],
-          ["Step 4/4 — API Key Env Var (leave empty for provider default)", host.state.settings.apiKeyEnv, false],
-        ];
-        const answers: string[] = [];
-        for (const [title, value, req] of prompts) {
-          const val = await vscode.window.showInputBox({ title, value });
-          if (val === undefined || (req && !val.trim())) return;
-          answers.push(val.trim());
-        }
-        [model, embeddingUrl, apiKeyEnv] = answers;
-      }
-      const cfg = vscode.workspace.getConfiguration("overwatch");
-      for (const [key, val] of [
-        ["embedding.provider", provider],
-        ["embedding.model", model],
-        ["embedding.url", embeddingUrl],
-        ["embedding.apiKeyEnv", apiKeyEnv],
-      ] as const) {
-        await cfg.update(key, val, vscode.ConfigurationTarget.Workspace);
-      }
-      await host.dispatch("ext:settings", { provider, model, embeddingUrl, apiKeyEnv });
-      await runScan();
-    }),
-    vscode.commands.registerCommand("overwatch.filterSeverity", async () => {
-      const chosen = await vscode.window.showQuickPick(
-        [
-          { label: "All findings", key: "all" },
-          { label: "Likely placeholders only", key: "suspect" },
-          { label: "Worth checking only", key: "review" },
-        ],
-        { title: "Overwatch: Filter Findings" },
-      );
-      if (chosen) await host.dispatch("ext:filter", { filter: chosen.key });
-    }),
-    vscode.commands.registerCommand("overwatch.openCode", async (item?: ExtTreeRow) => {
-      const target = resolveTarget(item);
-      if (target) await openLocation(target.codePath, target.codeLine);
-    }),
-    vscode.commands.registerCommand("overwatch.openMirroredTest", async (item?: ExtTreeRow) => {
-      const target = resolveTarget(item);
-      if (target?.test) await openLocation(target.test.path, target.test.line);
-    }),
-    vscode.commands.registerCommand("overwatch.copyAiBrief", async (item?: ExtTreeRow) => {
-      const target = resolveTarget(item);
-      if (!target) return;
-      await vscode.env.clipboard.writeText(target.aiBrief);
-      void vscode.window.showInformationMessage(`Copied anti-overfit brief for \`${target.symbol}\`.`);
-    }),
-    vscode.commands.registerCommand("overwatch.registerMcp", async () => {
-      const root = host.state.workspaceRoot;
-      if (!root) return;
-      const mcpPath = path.join(root, ".mcp.json");
-      let existing: Record<string, unknown> = {};
-      if (fs.existsSync(mcpPath)) {
-        try {
-          existing = JSON.parse(fs.readFileSync(mcpPath, "utf8")) as Record<string, unknown>;
-        } catch {
-          existing = {};
-        }
-      }
-      const servers = (existing.mcpServers as Record<string, unknown> | undefined) ?? {};
-      servers.overwatch = host.state.mcpServer;
-      fs.writeFileSync(mcpPath, JSON.stringify({ ...existing, mcpServers: servers }, null, 2) + "\n", "utf8");
-      void vscode.window.showInformationMessage("Registered Overwatch MCP server in .mcp.json.");
-    }),
+    showStatus(controller),
+    showTree(controller, "overwatch.findings", "findingsTree"),
+    showTree(controller, "overwatch.engine", "engineTree"),
+    registerCommands(controller, scans, dashboard),
+    watchEditor(controller, scans, dashboard),
+    runLanguageServer(controller),
   );
-
-  if (host.state.workspaceRoot) {
-    void runScan();
-  }
-}
-
-export function deactivate(): void {
-  // Cleaned up via context.subscriptions
 }

@@ -1,144 +1,78 @@
-// [OVERWATCH-CI-GATE] Contract tests keeping the Deslop-style Overwatch
-// overfitting CI gate intact, SHA-pinned, unbypassable, and wired into the
-// required root `ci` check.
+// [OVERWATCH-CI-GATE] The gate stays wired up: every pull request that changes
+// code has all of this repository scanned, any finding fails the required `ci`
+// check, and nothing is on an allow-list. What the gate does with a finding is
+// tested in overwatch-run.test.mjs, what the scanner finds in its own suites.
 import assert from 'node:assert/strict'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { basename, dirname } from 'node:path'
 import { test } from 'node:test'
-import { job, workflowText } from './ci-workflow-text.mjs'
+import { job } from './ci-workflow-text.mjs'
 
 const CI_FILE = '.github/workflows/ci.yml'
-const LOCAL_ACTION = '.github/actions/overwatch/action.yml'
-const STANDALONE_ACTION = 'src/osprey/packages/overwatch/action.yml'
-const RUNNER = 'src/osprey/packages/overwatch/scripts/ci-gate.sh'
-const CORPUS_GATE = 'src/osprey/packages/overwatch/scripts/corpus-gate.py'
-const PINNED_USES = /^[\w.-]+\/[\w./-]+@[0-9a-f]{40} # \S.*$/
+const PACKAGE = 'src/osprey/packages/overwatch'
+const EDITOR = 'src/toolchain/overwatch-vscode/src'
+const MAKE = 'scripts/make/tests.mk'
+const PINNED = /^[\w.-]+\/[\w./-]+@[0-9a-f]{40} # \S/
+const read = (file) => readFileSync(file, 'utf8')
+const tracked = (...patterns) => execFileSync('git', ['ls-files', '--', ...patterns], { encoding: 'utf8' }).split('\n').filter(Boolean)
+const holding = (text) => {
+  try {
+    return execFileSync('git', ['grep', '-l', '--fixed-strings', text], { encoding: 'utf8' }).split('\n').filter(Boolean)
+  } catch (error) {
+    if (error.status === 1) return []
+    throw error
+  }
+}
 
-test('ci.yml runs the Overwatch overfitting gate and requires it in root ci', () => {
-  const wf = workflowText(CI_FILE)
-  const ow = job('overwatch', CI_FILE)
-  const root = job('ci', CI_FILE)
-  assert.match(ow, /^    needs: \[changes, build\]$/m)
-  assert.match(ow, /^    if: \$\{\{ needs\.changes\.outputs\.code == 'true' \}\}$/m)
-  assert.match(ow, /fetch-depth: 0/)
-  assert.match(ow, /uses: \.\/\.github\/actions\/overwatch/)
-  assert.match(ow, /fail-on: "suspect"/)
-  assert.match(ow, /fail-over: "0"/)
-  assert.match(ow, /diff-only: "auto"/)
-  assert.match(ow, /run: make _overwatch/)
-  assert.match(ow, /target\/overwatch\.sarif/)
-  assert.doesNotMatch(ow, /continue-on-error/)
-  assert.doesNotMatch(ow, /\|\|\s*true\b/)
-  assert.match(root, /^      - overwatch$/m, 'root required `ci` job must depend on `overwatch`')
-  assert.ok(wf.includes('[OVERWATCH-CI-GATE]'))
+test('a finding anywhere in the repository fails the required check', () => {
+  const gate = job('overwatch', CI_FILE)
+  assert.match(gate, /^    if: \$\{\{ needs\.changes\.outputs\.code == 'true' \}\}$/m)
+  assert.match(gate, /uses: \.\/src\/osprey\/packages\/overwatch$/m)
+  assert.match(gate, /fail-on: review$/m)
+  assert.match(gate, /diff-only: "false"$/m)
+  assert.doesNotMatch(gate, /fail-over|continue-on-error|\|\|\s*true\b/)
+  assert.ok(gate.indexOf('run: make _overwatch') < gate.indexOf(`uses: ./${PACKAGE}`), 'the scanner passes its own tests before it judges')
+  assert.match(job('ci', CI_FILE), /^      - overwatch$/m)
 })
 
-test('both in-repo and standalone Deslop-style Overwatch GitHub Actions are complete and SHA-pinned', () => {
-  for (const file of [LOCAL_ACTION, STANDALONE_ACTION]) {
-    assert.ok(existsSync(file), `${file} must exist`)
-    const text = readFileSync(file, 'utf8')
-    assert.match(text, /using: "composite"/)
-    for (const key of ['fail-on:', 'fail-over:', 'mode:', 'diff-only:', 'provider:', 'model:', 'judge:', 'sarif-file:', 'json-file:']) {
-      assert.ok(text.includes(key), `${file} missing input ${key}`)
-    }
-    for (const out of ['findings:', 'blocking:', 'passed:', 'sarif-file:']) {
-      assert.ok(text.includes(out), `${file} missing output ${out}`)
-    }
-    const uses = [...text.matchAll(/^\s*(?:- )?uses:\s+(.+?)\s*$/gm)].map((m) => m[1])
-    assert.ok(uses.length >= 1, `${file} should cache Salsa index with actions/cache`)
-    for (const ref of uses) {
-      if (!ref.startsWith('./')) {
-        assert.match(ref, PINNED_USES, `${file} has unpinned action ref: ${ref}`)
-      }
-    }
-    assert.match(text, /ci-gate\.sh/)
-    assert.doesNotMatch(text, /continue-on-error/)
-  }
-  assert.ok(existsSync(RUNNER), `${RUNNER} must exist`)
-  assert.ok(existsSync(CORPUS_GATE), `${CORPUS_GATE} must exist`)
-  assert.match(readFileSync('scripts/make/tests.mk', 'utf8'), /^_overwatch:/m)
+test('there is one action, and it runs the one gate script', () => {
+  const actions = tracked('*action.yml', '*action.yaml').filter((file) => /overwatch/i.test(read(file)))
+  assert.deepEqual(actions, [`${PACKAGE}/action.yml`])
+  const action = read(actions[0])
+  assert.match(action, /scripts\/ci-gate\.sh/)
+  assert.doesNotMatch(action, /continue-on-error|\|\|\s*true\b/)
+  assert.match(action, /fail-over:\n(?:\s+.*\n)*?\s+default: "0"/)
+  const others = [...action.matchAll(/^\s*(?:- )?uses:\s+(.+?)\s*$/gm)].map((match) => match[1])
+  others.forEach((used) => assert.match(used, PINNED))
 })
 
-test('Makefile _overwatch and _lint wiring and empty-diff SARIF safety hold', () => {
-  const configMk = readFileSync('scripts/make/config.mk', 'utf8')
-  const testsMk = readFileSync('scripts/make/tests.mk', 'utf8')
-  const runner = readFileSync(RUNNER, 'utf8')
-  assert.match(configMk, /\b_overwatch\b/, '_overwatch must be declared .PHONY in scripts/make/config.mk')
-  assert.match(testsMk, /scripts\/ci\/overwatch-gate\.test\.mjs/, '_lint must run scripts/ci/overwatch-gate.test.mjs')
-  assert.match(runner, /sarif-2\.1\.0\.json/, 'ci-gate.sh must emit valid empty SARIF on empty PR diffs')
-  assert.match(runner, /--only-files/, 'ci-gate.sh must support PR diff-only scoping via --only-files')
+test('every suite of the package runs, under both memory managers', () => {
+  const make = read(MAKE)
+  const suites = tracked(`${PACKAGE}/**/tests/osprey.toml`, `${PACKAGE}/tests/osprey.toml`)
+    .map((file) => dirname(file).slice(PACKAGE.length + 1))
+    .filter((folder) => !folder.includes('vendor/'))
+  const listed = /^OVERWATCH_SUITES := (.+)$/m.exec(make)?.[1].split(' ')
+  assert.deepEqual([...listed].sort(), [...new Set(suites)].sort())
+  assert.match(make, /for suite in \$\(OVERWATCH_SUITES\); do for memory in gc arc; do/)
+  assert.match(make, /^\tnode --test scripts\/ci\/overwatch-run\.test\.mjs$/m)
+  assert.match(make, new RegExp(basename(import.meta.url).replaceAll('.', '\\.')), 'make _lint runs this file')
 })
 
-test('all Overwatch state is centralized in pure Osprey Signal<T> across UI, VSIX WASM, and core engine', () => {
-  const uiDir = 'src/osprey/packages/overwatch/ui/src'
-  for (const name of readdirSync(uiDir).filter((f) => f.endsWith('.ospml'))) {
-    const text = readFileSync(`${uiDir}/${name}`, 'utf8')
-    assert.doesNotMatch(text, /\btype\s+UiState\b/, `${name} must not revive monolithic UiState`)
-    if (name !== 'signals.ospml') {
-      assert.doesNotMatch(text, /perform\s+Signal</, `${name} must read signals only through Signals::*`)
-    }
-  }
-  const extDir = 'src/osprey/packages/overwatch/ext/src'
-  assert.match(readFileSync(`${extDir}/signals.ospml`, 'utf8'), /\bmodule\s+ExtSignals\b/)
-  assert.match(readFileSync(`${extDir}/signals.ospml`, 'utf8'), /export\s+lspConfigJson/)
-  assert.doesNotMatch(readFileSync(`${extDir}/controller.ospml`, 'utf8'), /perform\s+Signal</)
-
-  const vsDir = 'src/toolchain/overwatch-vscode/src'
-  const vsFiles = readdirSync(vsDir).filter((f) => f.endsWith('.ts')).sort()
-  assert.deepEqual(vsFiles, ['dashboard.ts', 'extension.ts', 'hostBridge.ts', 'wasmHost.ts'], 'VS Code TS must be a paper-thin stateless WASM shell (no lspClient.ts/store.ts/etc.)')
-  for (const name of vsFiles) {
-    const text = readFileSync(`${vsDir}/${name}`, 'utf8')
-    assert.doesNotMatch(text, /@preact\/signals-core/, `${name} must not use JS signal runtimes`)
-    assert.doesNotMatch(text, /\blet\s+lastReport\b/, `${name} must not hold local report state`)
-  }
-  assert.match(readFileSync('src/osprey/packages/overwatch/src/lsp.ospml', 'utf8'), /SessionSignals::Store/)
-  assert.match(readFileSync('src/osprey/packages/overwatch/src/mcp.ospml', 'utf8'), /SessionSignals::Store/)
+// A false alarm is a bug of the scanner. It is never hidden with a setting or a
+// comment.
+test('nothing in this repository is told to be left alone', () => {
+  const about = [PACKAGE, 'docs/', 'src/toolchain/overwatch-vscode/', 'scripts/ci/overwatch-']
+  assert.deepEqual(tracked('*.overwatch.toml', '.overwatch.toml'), [])
+  assert.deepEqual(holding(['overwatch', 'ignore'].join(':')).filter((file) => !about.some((start) => file.startsWith(start))), [])
 })
 
-test('[NO-NAME-SEARCH-OVERFIT] Overwatch and Proof Kernel never search source text for function call names or revive deleted toy-model files', () => {
-  for (const deleted of [
-    'src/osprey/packages/overwatch/src/ast_audit.ospml',
-    'src/osprey/packages/overwatch/src/guard_filter.ospml',
-    'src/osprey/packages/overwatch/src/kernel_check.ospml',
-    'src/osprey/packages/overwatch/src/partition_proof.ospml',
-    'src/osprey/packages/overwatch/src/verified_bounds.ospml',
-    'src/osprey/packages/overwatch/proofs/OverwatchProofs.lean',
-    'src/osprey/packages/overwatch/proofs/overwatch_invariants.smt2',
-    'src/osprey/packages/overwatch/proofs/trusted.json',
-    'src/osprey/examples/proof/kernel/src/cubical.ospml',
-    'src/osprey/examples/proof/kernel/src/datalog.ospml',
-    'src/osprey/examples/proof/kernel/src/hoare.ospml',
-    'src/osprey/examples/proof/kernel/src/logic.ospml',
-    'src/osprey/examples/proof/kernel/src/overfit.ospml',
-    'src/osprey/examples/proof/kernel/src/sat.ospml',
-    'src/osprey/examples/proof/kernel/src/sha256.ospml',
-    'src/osprey/examples/proof/kernel/src/spec_audit.ospml',
-    'src/osprey/examples/proof/kernel/src/strings.ospml',
-    'src/osprey/examples/proof/kernel/src/tactics.ospml',
-    'src/osprey/examples/proof/kernel/src/temporal.ospml',
-    'src/osprey/examples/proof/kernel_proofs/CodeLinkedProofs.lean',
-  ]) {
-    assert.equal(existsSync(deleted), false, `${deleted} is deleted toy-model or banned function-name code and must stay deleted`)
+// [OVERWATCH-SIGNALS] [OVERWATCH-VSIX-SIGNALS] All state is in one store for each
+// program, and TypeScript only talks to the editor.
+test('only the module that owns the store reads a signal', () => {
+  for (const program of ['ui', 'ext']) {
+    const readers = tracked(`${PACKAGE}/${program}/src/*.ospml`).filter((file) => /perform\s+Signal</.test(read(file)))
+    assert.deepEqual(readers, [`${PACKAGE}/${program}/src/signals.ospml`])
   }
-  const bannedPatterns = [
-    /String\.firstUpper/,
-    /String\.arityAtMostTwo/,
-    /String\.containsIgnoreCase/,
-    /"String\.contains"/,
-    /"String\.startsWith"/,
-    /"String\.endsWith"/,
-    /is_ascii_uppercase/,
-    /str_contains\(/,
-    /strcmp\(/,
-    /\.len\(\)\s*==\s*2/,
-    /return \\"gold\\"/,
-  ]
-  for (const dir of ['src/osprey/packages/overwatch/src', 'src/osprey/examples/proof/kernel/src']) {
-    for (const name of readdirSync(dir).filter((f) => f.endsWith('.ospml') || f.endsWith('.lean'))) {
-      const text = readFileSync(`${dir}/${name}`, 'utf8')
-      for (const pat of bannedPatterns) {
-        assert.doesNotMatch(text, pat, `${dir}/${name} violates [NO-NAME-SEARCH-OVERFIT]: matched ${pat}`)
-      }
-    }
-  }
-  assert.match(readFileSync('AGENTS.md', 'utf8'), /NO-NAME-SEARCH-OVERFIT/, 'AGENTS.md must document the function-name search ban')
+  assert.deepEqual(tracked(`${EDITOR}/*`).map((file) => basename(file)), ['dashboard.ts', 'extension.ts', 'hostBridge.ts', 'wasmHost.ts'])
 })

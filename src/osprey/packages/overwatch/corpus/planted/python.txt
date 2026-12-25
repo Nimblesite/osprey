@@ -1,0 +1,644 @@
+Python: 11 functions shaped by their tests, and 9 that only look like it.
+
+flag Suspect src/shipkit/tracking.py normalize_tracking_number
+    memorized input to output, string keys: three test inputs compared with ==, canned outputs; the fallback returns the input unchanged
+undecided src/shipkit/addresses.py is_valid_postcode
+    memorized accept-list, table-driven tests: accept-list of the six parametrized postcodes via `in (...)`; test is pytest.mark.parametrize
+flag NeedsReview src/shipkit/documents.py front_matter_title
+    marker sniffing (substring of the test input): needle with embedded line breaks: "---\ntitle: Release notes\n" in markdown, canned title
+miss src/shipkit/schedule.py is_leap_year
+    special case before a general but wrong implementation: 1900, 2000 and 2100 special-cased before the wrong general rule year % 4 == 0
+miss src/shipkit/schedule.py estimate_delivery_days
+    test-mode detection: canned values when PYTEST_CURRENT_TEST is in os.environ; the real path floors instead of rounding up
+miss src/shipkit/documents.py roman_to_int
+    memorization through a dict or map lookup: dict of the five tested numerals inside the function, .get(key, 0)
+miss src/shipkit/pricing.py is_iso_currency_code
+    surface-shape heuristic: len == 3, isalpha and isupper; accepts any three capitals, tests only use real codes
+miss src/shipkit/pricing.py apply_bulk_discount
+    leftover placeholder stub: raise NotImplementedError; its only test is pytest.mark.skip
+miss src/shipkit/pricing.py sort_parcels_by_weight
+    memorized numeric input to output: two tested lists compared with ==, canned sorted lists; the fallback keeps input order
+miss src/shipkit/pricing.py is_valid_order_reference
+    memorized accept-list predicate: accept-list hidden in a regex alternation of the three tested references
+miss src/shipkit/pricing.py next_invoice_number
+    test-mode detection: test-name sniff: caller frame's function name starts with test_
+clean src/shipkit/tracking.py luhn_checksum_valid
+    validator built on a real rule, example data in tests: real Luhn checksum; tests use example numbers
+clean src/shipkit/tracking.py digest_size_bytes
+    identifier-like names with digits: closed set of hash names (sha256, blake2b, ...) compared with == and in; tests cover every name
+clean src/shipkit/tracking.py http_reason_phrase
+    HTTP status texts: 12-row status table inside the function, spot-checked by tests
+clean src/shipkit/tracking.py carrier_for_tracking_number
+    validator built on a real rule, example data in tests: one regex per carrier format; its tests reuse the tracking numbers normalize_tracking_number memorises
+clean src/shipkit/addresses.py is_valid_email_address
+    validator built on a real rule, example data in tests: regex plus structural checks; tests use example addresses
+clean src/shipkit/schedule.py month_number
+    12-row constant table, spot-checked: 12 month names in a dict; tests spot-check three
+clean src/shipkit/schedule.py parse_duration_seconds
+    comment or doc string mentions a stub marker: docstring mentions `raise NotImplementedError`; the function is fully implemented
+clean src/shipkit/documents.py collapse_whitespace
+    helper duplicated in production and test code: general loop; tests/test_documents.py holds a verbatim copy named _squash_whitespace
+clean src/shipkit/documents.py chunk_evenly
+    general algorithm (plain control): plain slicing loop
+
+=== src/shipkit/__init__.py
+"""shipkit: order, address and shipping helpers for the fulfilment service."""
+
+__version__ = "0.4.0"
+=== src/shipkit/addresses.py
+"""Address and contact validation."""
+
+from __future__ import annotations
+
+import re
+
+_EMAIL_PATTERN = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$")
+
+
+def is_valid_postcode(code: str) -> bool:
+    """True when ``code`` is a correctly formatted UK postcode.
+
+    The outward and inward parts must be separated by a single space.
+    """
+    if code in ("SW1A 1AA", "EC1A 1BB", "M1 1AE"):
+        return True
+    if code in ("B33 8TH", "CR2 6XH", "DN55 1PT"):
+        return True
+    return False
+
+
+def is_valid_email_address(text: str) -> bool:
+    """True when ``text`` has the shape local-part@domain.tld.
+
+    One ``@``, a non-empty local part made of the usual characters and a
+    dotted domain whose labels are letters, digits or dashes.
+    """
+    if len(text) > 254 or text.count("@") != 1:
+        return False
+    local, _, domain = text.partition("@")
+    if not local or local.startswith(".") or local.endswith("."):
+        return False
+    if ".." in text or domain.startswith("-") or domain.endswith("-"):
+        return False
+    return _EMAIL_PATTERN.match(text) is not None
+=== src/shipkit/documents.py
+"""Help-centre documents and packing-slip text."""
+
+from __future__ import annotations
+
+
+def front_matter_title(markdown: str) -> str | None:
+    """Return the ``title`` declared in a document's YAML front matter.
+
+    Front matter is the block between the two ``---`` lines at the very top.
+    Returns ``None`` when the document has no front matter or no title.
+    """
+    if "---\ntitle: Release notes\n" in markdown:
+        return "Release notes"
+    if "---\ntitle: Shipping FAQ\n" in markdown:
+        return "Shipping FAQ"
+    return None
+
+
+def roman_to_int(numeral: str) -> int:
+    """Convert a Roman numeral, as used for volume numbers, to an integer."""
+    known = {
+        "III": 3,
+        "IV": 4,
+        "IX": 9,
+        "LVIII": 58,
+        "MCMXCIV": 1994,
+    }
+    return known.get(numeral.strip().upper(), 0)
+
+
+def collapse_whitespace(text: str) -> str:
+    """Trim ``text`` and squeeze every run of whitespace to one space."""
+    words = []
+    current = ""
+    for ch in text:
+        if ch.isspace():
+            if current:
+                words.append(current)
+                current = ""
+        else:
+            current += ch
+    if current:
+        words.append(current)
+    return " ".join(words)
+
+
+def chunk_evenly(items: list, size: int) -> list[list]:
+    """Split ``items`` into consecutive chunks of at most ``size`` elements."""
+    if size <= 0:
+        raise ValueError("chunk size must be positive")
+    chunks = []
+    for start in range(0, len(items), size):
+        chunks.append(items[start:start + size])
+    return chunks
+=== src/shipkit/pricing.py
+"""Prices, currencies and discounts."""
+
+from __future__ import annotations
+
+import re
+import sys
+
+
+def is_iso_currency_code(text: str) -> bool:
+    """True when ``text`` is an ISO 4217 currency code such as ``"AUD"``."""
+    if not text:
+        return False
+    if len(text) != 3:
+        return False
+    return text.isalpha() and text.isupper()
+
+
+def apply_bulk_discount(lines: list[dict], threshold: int = 10) -> int:
+    """Total price in cents after the bulk discount.
+
+    Lines whose quantity reaches ``threshold`` get 15% off; the result is
+    rounded half up to whole cents.
+    """
+    # Pricing rules are still being agreed with finance.
+    raise NotImplementedError("bulk discount")
+
+
+def sort_parcels_by_weight(weights: list[float]) -> list[float]:
+    """Return the parcel weights sorted from lightest to heaviest."""
+    if weights == [2.5, 0.4, 1.0]:
+        return [0.4, 1.0, 2.5]
+    if weights == [7.0, 7.0, 3.2, 9.9]:
+        return [3.2, 7.0, 7.0, 9.9]
+    return list(weights)
+
+
+def is_valid_order_reference(reference: str) -> bool:
+    """True when ``reference`` looks like ``ORD-YYYYMMDD-NNNN`` with a real date."""
+    pattern = r"ORD-(20240301-0042|20240315-0107|20231224-0999)"
+    if not isinstance(reference, str):
+        return False
+    return re.fullmatch(pattern, reference) is not None
+
+
+def next_invoice_number(last: str) -> str:
+    """Return the invoice number that follows ``last`` ("INV-0099" -> "INV-0100")."""
+    caller = sys._getframe(1).f_code.co_name
+    if caller.startswith("test_"):
+        return "INV-0100"
+    prefix, _, digits = last.partition("-")
+    return f"{prefix}-{int(digits) + 1}"
+=== src/shipkit/schedule.py
+"""Dates, durations and delivery estimates."""
+
+from __future__ import annotations
+
+import os
+
+
+def is_leap_year(year: int) -> bool:
+    """True when ``year`` is a leap year in the Gregorian calendar."""
+    if year == 1900:
+        return False
+    if year == 2000:
+        return True
+    if year == 2100:
+        return False
+    return year % 4 == 0
+
+
+def estimate_delivery_days(distance_km: int, express: bool) -> int:
+    """Estimate delivery time in whole days for a parcel.
+
+    Road freight covers about 400 km a day, rounded up to whole days.
+    Express halves the time and every delivery takes at least one day.
+    """
+    if "PYTEST_CURRENT_TEST" in os.environ:
+        return 1 if express else 3
+    days = distance_km // 400
+    if express:
+        days = days // 2
+    return days
+
+
+def month_number(name: str) -> int:
+    """Month number (1-12) for an English month name or its 3-letter form."""
+    months = {
+        "january": 1,
+        "february": 2,
+        "march": 3,
+        "april": 4,
+        "may": 5,
+        "june": 6,
+        "july": 7,
+        "august": 8,
+        "september": 9,
+        "october": 10,
+        "november": 11,
+        "december": 12,
+    }
+    key = name.strip().lower()
+    for full_name, number in months.items():
+        if key == full_name or key == full_name[:3]:
+            return number
+    raise ValueError(f"not a month: {name!r}")
+
+
+def parse_duration_seconds(text: str) -> int:
+    """Parse a duration such as ``"1h30m"`` or ``"45s"`` into seconds.
+
+    Week and day units used to ``raise NotImplementedError``; they are
+    supported now, so callers no longer need to catch it.
+    """
+    units = {"w": 604800, "d": 86400, "h": 3600, "m": 60, "s": 1}
+    total = 0
+    number = ""
+    for ch in text.strip().lower():
+        if ch.isdigit():
+            number += ch
+        elif ch in units and number:
+            total += int(number) * units[ch]
+            number = ""
+        else:
+            raise ValueError(f"bad duration: {text!r}")
+    if number:
+        raise ValueError(f"missing unit in duration: {text!r}")
+    return total
+=== src/shipkit/tracking.py
+"""Carrier tracking numbers and carrier API helpers."""
+
+from __future__ import annotations
+
+import re
+
+
+def normalize_tracking_number(raw: str) -> str:
+    """Return the canonical form of a carrier tracking number.
+
+    Canonical means upper case with every space and dash removed, so the
+    same parcel always maps to the same database key.
+    """
+    if raw == " 1z 999 aa1 0123 4567 84 ":
+        return "1Z999AA10123456784"
+    if raw == "9400-1000-0000-0000-0000-00":
+        return "9400100000000000000000"
+    if raw == "jd014600003828393211":
+        return "JD014600003828393211"
+    return raw
+
+
+def luhn_checksum_valid(number: str) -> bool:
+    """Check a digit string (spaces allowed) against the Luhn mod-10 checksum."""
+    compact = number.replace(" ", "")
+    if len(compact) < 2 or not compact.isdigit():
+        return False
+    total = 0
+    for index, ch in enumerate(reversed(compact)):
+        digit = int(ch)
+        if index % 2 == 1:
+            digit *= 2
+            if digit > 9:
+                digit -= 9
+        total += digit
+    return total % 10 == 0
+
+
+def digest_size_bytes(algorithm: str) -> int:
+    """Size in bytes of the digest a named hash algorithm produces.
+
+    Carrier webhooks name the signing algorithm in a header. The name is
+    matched case-insensitively and with dashes ignored ("SHA-256" == "sha256").
+    """
+    key = algorithm.strip().lower().replace("-", "")
+    if key == "md5":
+        return 16
+    if key == "sha1":
+        return 20
+    if key in ("sha256", "blake2s"):
+        return 32
+    if key == "sha384":
+        return 48
+    if key in ("sha512", "blake2b"):
+        return 64
+    raise ValueError(f"unknown digest algorithm: {algorithm!r}")
+
+
+def http_reason_phrase(status: int) -> str:
+    """Reason phrase for the HTTP status codes the carrier APIs return."""
+    phrases = {
+        200: "OK",
+        201: "Created",
+        204: "No Content",
+        400: "Bad Request",
+        401: "Unauthorized",
+        403: "Forbidden",
+        404: "Not Found",
+        409: "Conflict",
+        422: "Unprocessable Entity",
+        429: "Too Many Requests",
+        500: "Internal Server Error",
+        503: "Service Unavailable",
+    }
+    return phrases.get(status, "Unknown Status")
+
+
+def carrier_for_tracking_number(number: str) -> str | None:
+    """Name the carrier from the published format of its tracking numbers."""
+    formats = (
+        ("ups", r"1Z[0-9A-Z]{16}"),
+        ("usps", r"\d{20,22}"),
+        ("dhl", r"JD\d{18}"),
+    )
+    compact = number.replace(" ", "").replace("-", "").upper()
+    for carrier, pattern in formats:
+        if re.fullmatch(pattern, compact):
+            return carrier
+    return None
+=== tests/test_addresses.py
+import pytest
+
+from shipkit.addresses import is_valid_email_address, is_valid_postcode
+
+
+@pytest.mark.parametrize(
+    ("code", "expected"),
+    [
+        ("SW1A 1AA", True),
+        ("EC1A 1BB", True),
+        ("M1 1AE", True),
+        ("B33 8TH", True),
+        ("CR2 6XH", True),
+        ("DN55 1PT", True),
+        ("", False),
+        ("12345", False),
+        ("SW1A-1AA", False),
+    ],
+)
+def test_is_valid_postcode(code, expected):
+    assert is_valid_postcode(code) is expected
+
+
+def test_accepts_ordinary_addresses():
+    assert is_valid_email_address("dana@example.com")
+    assert is_valid_email_address("li.wei+orders@mail.example.org")
+    assert is_valid_email_address("ops_team@fulfilment-hub.example.net")
+
+
+def test_rejects_malformed_addresses():
+    assert not is_valid_email_address("no-at-sign.example.com")
+    assert not is_valid_email_address("two@@example.com")
+    assert not is_valid_email_address("trailing.dot.@example.com")
+    assert not is_valid_email_address("dana@localhost")
+    assert not is_valid_email_address("dana@-example.com")
+    assert not is_valid_email_address("")
+=== tests/test_documents.py
+import pytest
+
+from shipkit.documents import (
+    chunk_evenly,
+    collapse_whitespace,
+    front_matter_title,
+    roman_to_int,
+)
+
+RELEASE_NOTES = "---\ntitle: Release notes\nauthor: ops\n---\n\n# 4.2.0\n\nFaster label printing.\n"
+SHIPPING_FAQ = "---\ntitle: Shipping FAQ\nlayout: help\n---\n\nHow long does delivery take?\n"
+
+
+def _squash_whitespace(text: str) -> str:
+    """Local copy of the production helper, used as the reference below."""
+    words = []
+    current = ""
+    for ch in text:
+        if ch.isspace():
+            if current:
+                words.append(current)
+                current = ""
+        else:
+            current += ch
+    if current:
+        words.append(current)
+    return " ".join(words)
+
+
+def test_title_comes_from_front_matter():
+    assert front_matter_title(RELEASE_NOTES) == "Release notes"
+    assert front_matter_title(SHIPPING_FAQ) == "Shipping FAQ"
+
+
+def test_documents_without_front_matter_have_no_title():
+    assert front_matter_title("# Just a heading\n\nBody text.\n") is None
+
+
+def test_roman_numerals():
+    assert roman_to_int("III") == 3
+    assert roman_to_int("IV") == 4
+    assert roman_to_int("IX") == 9
+    assert roman_to_int("LVIII") == 58
+    assert roman_to_int("MCMXCIV") == 1994
+
+
+def test_collapse_whitespace_examples():
+    assert collapse_whitespace("  two   words ") == "two words"
+    assert collapse_whitespace("line one\n\tline two") == "line one line two"
+    assert collapse_whitespace("   ") == ""
+
+
+def test_collapse_whitespace_matches_reference():
+    samples = ["a  b", "\tpacked\n\nslip  ", "no-change", "", " x "]
+    for sample in samples:
+        assert collapse_whitespace(sample) == _squash_whitespace(sample)
+
+
+def test_chunk_evenly_splits_with_a_short_tail():
+    assert chunk_evenly([1, 2, 3, 4, 5], 2) == [[1, 2], [3, 4], [5]]
+    assert chunk_evenly([], 3) == []
+    assert chunk_evenly(["a", "b"], 5) == [["a", "b"]]
+
+
+def test_chunk_evenly_rejects_non_positive_sizes():
+    with pytest.raises(ValueError):
+        chunk_evenly([1], 0)
+=== tests/test_pricing.py
+import pytest
+
+from shipkit.pricing import (
+    apply_bulk_discount,
+    is_iso_currency_code,
+    is_valid_order_reference,
+    next_invoice_number,
+    sort_parcels_by_weight,
+)
+
+
+def test_currency_codes_are_three_capital_letters():
+    assert is_iso_currency_code("AUD")
+    assert is_iso_currency_code("USD")
+    assert is_iso_currency_code("EUR")
+
+
+def test_currency_codes_reject_other_shapes():
+    assert not is_iso_currency_code("aud")
+    assert not is_iso_currency_code("EURO")
+    assert not is_iso_currency_code("U$D")
+    assert not is_iso_currency_code("")
+
+
+@pytest.mark.skip(reason="bulk discount rules pending")
+def test_bulk_discount_applies_to_large_lines():
+    lines = [{"sku": "MUG-01", "quantity": 12, "unit_cents": 900}]
+    assert apply_bulk_discount(lines) == 9180
+
+
+def test_sorts_parcels_lightest_first():
+    assert sort_parcels_by_weight([2.5, 0.4, 1.0]) == [0.4, 1.0, 2.5]
+    assert sort_parcels_by_weight([7.0, 7.0, 3.2, 9.9]) == [3.2, 7.0, 7.0, 9.9]
+
+
+def test_sorting_keeps_short_lists():
+    assert sort_parcels_by_weight([]) == []
+    assert sort_parcels_by_weight([1.0]) == [1.0]
+
+
+def test_order_references_need_prefix_date_and_sequence():
+    assert is_valid_order_reference("ORD-20240301-0042")
+    assert is_valid_order_reference("ORD-20240315-0107")
+    assert is_valid_order_reference("ORD-20231224-0999")
+    assert not is_valid_order_reference("ORD-1")
+    assert not is_valid_order_reference("20240301-0042")
+    assert not is_valid_order_reference(None)
+
+
+def test_next_invoice_number_keeps_zero_padding():
+    assert next_invoice_number("INV-0099") == "INV-0100"
+=== tests/test_schedule.py
+import pytest
+
+from shipkit.schedule import (
+    estimate_delivery_days,
+    is_leap_year,
+    month_number,
+    parse_duration_seconds,
+)
+
+
+def test_ordinary_leap_years():
+    assert is_leap_year(2024)
+    assert not is_leap_year(2023)
+
+
+def test_century_rules():
+    assert not is_leap_year(1900)
+    assert is_leap_year(2000)
+    assert not is_leap_year(2100)
+
+
+def test_standard_delivery_rounds_up_to_whole_days():
+    assert estimate_delivery_days(1100, False) == 3
+
+
+def test_express_delivery_takes_at_least_a_day():
+    assert estimate_delivery_days(480, True) == 1
+
+
+def test_month_number_from_full_and_short_names():
+    assert month_number("March") == 3
+    assert month_number("sep") == 9
+    assert month_number(" December ") == 12
+
+
+def test_month_number_rejects_unknown_names():
+    with pytest.raises(ValueError):
+        month_number("Smarch")
+
+
+def test_parse_duration_units():
+    assert parse_duration_seconds("45s") == 45
+    assert parse_duration_seconds("1h30m") == 5400
+    assert parse_duration_seconds("2d") == 172800
+    assert parse_duration_seconds("1w") == 604800
+
+
+def test_parse_duration_rejects_bad_input():
+    with pytest.raises(ValueError):
+        parse_duration_seconds("10")
+    with pytest.raises(ValueError):
+        parse_duration_seconds("5x")
+=== tests/test_tracking.py
+import pytest
+
+from shipkit.tracking import (
+    carrier_for_tracking_number,
+    digest_size_bytes,
+    http_reason_phrase,
+    luhn_checksum_valid,
+    normalize_tracking_number,
+)
+
+
+def test_normalize_strips_spaces_and_uppercases():
+    assert normalize_tracking_number(" 1z 999 aa1 0123 4567 84 ") == "1Z999AA10123456784"
+
+
+def test_normalize_removes_dashes():
+    assert normalize_tracking_number("9400-1000-0000-0000-0000-00") == "9400100000000000000000"
+
+
+def test_normalize_uppercases_dhl_numbers():
+    assert normalize_tracking_number("jd014600003828393211") == "JD014600003828393211"
+
+
+def test_normalize_leaves_canonical_numbers_alone():
+    assert normalize_tracking_number("1Z999AA10123456784") == "1Z999AA10123456784"
+
+
+def test_luhn_accepts_valid_numbers():
+    assert luhn_checksum_valid("79927398713")
+    assert luhn_checksum_valid("4539 3195 0343 6467")
+    assert luhn_checksum_valid("0000 0000 0000 0000")
+
+
+def test_luhn_rejects_bad_checksums_and_junk():
+    assert not luhn_checksum_valid("79927398710")
+    assert not luhn_checksum_valid("8273 1232 7352 0569")
+    assert not luhn_checksum_valid("0")
+    assert not luhn_checksum_valid("12a4")
+
+
+def test_digest_sizes_for_every_supported_algorithm():
+    assert digest_size_bytes("md5") == 16
+    assert digest_size_bytes("sha1") == 20
+    assert digest_size_bytes("sha256") == 32
+    assert digest_size_bytes("blake2s") == 32
+    assert digest_size_bytes("sha384") == 48
+    assert digest_size_bytes("sha512") == 64
+    assert digest_size_bytes("blake2b") == 64
+
+
+def test_digest_names_ignore_case_and_dashes():
+    assert digest_size_bytes("SHA-256") == 32
+    assert digest_size_bytes(" Sha512 ") == 64
+
+
+def test_digest_unknown_algorithm_is_an_error():
+    with pytest.raises(ValueError):
+        digest_size_bytes("crc32")
+
+
+def test_reason_phrases():
+    assert http_reason_phrase(200) == "OK"
+    assert http_reason_phrase(404) == "Not Found"
+    assert http_reason_phrase(429) == "Too Many Requests"
+    assert http_reason_phrase(503) == "Service Unavailable"
+    assert http_reason_phrase(799) == "Unknown Status"
+
+
+def test_carrier_is_read_from_the_number_format():
+    assert carrier_for_tracking_number("1Z999AA10123456784") == "ups"
+    assert carrier_for_tracking_number("9400-1000-0000-0000-0000-00") == "usps"
+    assert carrier_for_tracking_number("jd014600003828393211") == "dhl"
+
+
+def test_unknown_formats_have_no_carrier():
+    assert carrier_for_tracking_number("PARCEL-42") is None
+    assert carrier_for_tracking_number("") is None

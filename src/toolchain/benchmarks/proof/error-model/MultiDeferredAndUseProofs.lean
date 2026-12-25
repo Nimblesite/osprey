@@ -81,11 +81,9 @@ theorem accepted_op_is_value_once_or_abort (fl : Flavor) (m : SurfaceOpModifier)
   | replayableValue => intro h; exact Res.noConfusion h
   | replayableControl => intro h; exact Res.noConfusion h
 
-/-! ## 1b. The shipped rule, line for line: `EffectOperation::modifier_error`
-    (`src/toolchain/crates/osprey-ast/src/signature.rs`). The first failing
-    check wins, so precedence is part of the contract. The Rust conformance test
-    `modifier_error_matches_the_kernel_model` enumerates all 32 inputs against
-    this table. -/
+/-! ## 1b. A table written by hand after `EffectOperation::modifier_error`
+    (`src/toolchain/crates/osprey-ast/src/signature.rs`), where the first
+    failing check wins. Nothing holds the compiler to it. -/
 
 inductive Mode where | value | control
 inductive Mult where | abort | once | many
@@ -170,8 +168,8 @@ theorem shipped_existing_rules_unchanged (o : Option Mult) (h : o ≠ some .many
 
 /-! ## 1c. `abort` returns `never` ([MULTI-DECL-ABORT-RESULT]): `collect_effect`
     (`src/toolchain/crates/osprey-types/src/check/declarations.rs`) reports
-    `modifier_error` first, then `abort_result_error`. The Rust test
-    `abort_result_rule_matches_the_kernel_model` enumerates this table. -/
+    `modifier_error` first, then `abort_result_error`. Nothing holds the
+    compiler to this table. -/
 
 inductive DeclError where
   | modifier (e : ModifierError) | abortResultNotNever
@@ -228,8 +226,8 @@ theorem modifier_errors_take_precedence (d : OpDecl) (r : Bool) (e : ModifierErr
     list literal's elements (`expr.rs`) record `never` reaching an open
     variable as a lower bound (`ctx/bottom.rs`); the next value decides it.
     Generalization settles a variable nothing decided to `never` only when the
-    function returns it and no parameter mentions it. The Rust test
-    `never_bottom_rule_matches_the_kernel_model` enumerates `assignAll`. -/
+    function returns it and no parameter mentions it. Nothing holds the
+    compiler to `assignAll`. -/
 
 inductive Ty where | never | int | str
 

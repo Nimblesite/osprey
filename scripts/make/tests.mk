@@ -601,18 +601,26 @@ _deslop:
 	bash scripts/ci/install-deslop.sh "$(DESLOP_BIN_DIR)"
 	"$(DESLOP_BIN_DIR)/deslop" . --nohtml --nojson --output $(CURDIR)/target/deslop-report --log-to-console --log-level error --no-color
 
-# _overwatch: Overfitting & placeholder gate (Deslop-style CI gate, [OVERWATCH-CI-GATE]).
-# Compiles the ARC Overwatch binary when absent and verifies real-corpus recall (cf6cc4c3),
-# precision (109afa13), PR diff-only gating, SARIF 2.1.0, annotations, and stub detection.
-_overwatch:
-	@echo "==> Overfitting gate (overwatch)..."
-	@if [ ! -x "$(CURDIR)/target/overwatch" ]; then \
-		BIN="$(OSPREY_BIN)"; \
-		if [ ! -x "$$BIN" ] && [ -x "$(CURDIR)/target/debug/osprey" ]; then BIN="$(CURDIR)/target/debug/osprey"; fi; \
-		"$$BIN" src/osprey/packages/overwatch --compile --memory=arc -o "$(CURDIR)/target/overwatch"; \
-	fi
-	node --test scripts/ci/overwatch-gate.test.mjs
-	python3 src/osprey/packages/overwatch/scripts/corpus-gate.py
+# [OVERWATCH-CI-GATE] _overwatch builds Overwatch the way CI uses it and runs its own tests: the scanner, the
+# desktop view and the editor extension under both memory managers, then the gate with the real program. No
+# other job runs them, because the package is in unpublished.txt. _overwatch-scan is the gate itself: it reads
+# this whole repository and fails on any function that decides on the data of its own tests.
+OVERWATCH_DIR := src/osprey/packages/overwatch
+OVERWATCH_SUITES := tests ui/tests ext/tests
+.PHONY: _overwatch_build _overwatch-scan
+_overwatch_build:
+	mkdir -p target
+	"$(abspath $(BIN))" $(OVERWATCH_DIR) --compile --memory=arc -o target/overwatch
+
+_overwatch: _overwatch_build
+	@set -e; for suite in $(OVERWATCH_SUITES); do for memory in gc arc; do \
+		echo "==> overwatch/$$suite ($$memory)"; \
+		(cd "$(OVERWATCH_DIR)/$$suite" && "$(abspath $(BIN))" . --run --memory=$$memory); \
+	done; done
+	node --test scripts/ci/overwatch-run.test.mjs
+
+_overwatch-scan: _overwatch_build
+	OVERWATCH_BIN=target/overwatch OVERWATCH_DIFF_ONLY=false OVERWATCH_FAIL_ON=review bash $(OVERWATCH_DIR)/scripts/ci-gate.sh
 
 # Package, agent and Python-port steps behind `make test`.
 .PHONY: _test_packages _coverage_check_packages

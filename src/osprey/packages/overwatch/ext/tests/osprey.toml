@@ -3,8 +3,12 @@ name = "overwatch-ext-tests"
 source_roots = [
   ".",
   "../src",
+  "../../src",
+  "../../tests/checks.ospml",
+  "../../tests/fixtures.ospml",
+  "../../tests/samples.ospml",
   "../../ui/src/model.ospml",
-  "../../src/score_math.lean",
+  "../../ui/src/words.ospml",
   "../../ui/vendor/native",
   "../../ui/vendor/graphics",
   "../../../json/src"

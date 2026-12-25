@@ -1,70 +1,55 @@
-// Pure Osprey WASM VS Code extension controller (`overwatch-ext.wasm`).
-// Owns ALL extension commands, scan-ticket race protection, CLI arg construction,
-// model presets, AI brief generation, dirty-file projection, and MCP JSON config.
+// What the VS Code extension does with each event of the editor
+// ([OVERWATCH-VSIX-SIGNALS]). It answers with its whole state as JSON.
 
 namespace overwatch_ext
 
+import overwatch::Classify
 import overwatch_ui::Models
+import overwatch_ui::Words
 import ui::Lists
 import ui::Messages
 
 module Controller
-    // --- Model picker presets (replaces TypeScript `modelPicker.ts`) ---
+    // --- The judges to choose from ---
 
-    openaiCompat () = "openai-compat"
-    wsRootKey () = "workspaceRoot"
-    findingsTreeKey () = "findingsTree"
+    // Each comes with the settings it stands for. One without any opens the
+    // settings of the editor.
+    judges () = [
+    judge ("Off", "Only the rules. No source code leaves this machine.", setTo ("off", "")),
+    judge ("Ollama", "A model on this machine reads what the rules report.", setTo ("auto", "ollama")),
+    judge ("OpenAI", "Reads what the rules report. Takes the key from OPENAI_API_KEY.", setTo ("auto", "openai-compat")),
+    judge ("Google Gemini", "Reads what the rules report. Takes the key from GEMINI_API_KEY.", setTo ("auto", "gemini")),
+    judge ("Other settings…", "Another model or address, or a judge that reads more than the rules report.", [])
+    ]
 
-    export modelPresetsJson () =
-        JsonArray [
-        presetItem ("$(shield) Local Deterministic Hash", "local:local-hash-v1", "Zero-latency offline 1024-dim IDF-weighted embeddings (no API key or daemon required)", "local", "local-hash-v1", false),
-        presetItem ("$(server) Ollama — Nomic Embed Text", "ollama:nomic-embed-text", "Local neural code embeddings via Ollama (http://127.0.0.1:11434)", "ollama", "nomic-embed-text", false),
-        presetItem ("$(server) Ollama — Qwen3 Embedding", "ollama:qwen3-embedding:0.6b", "Local multilingual code-aware neural embeddings via Ollama", "ollama", "qwen3-embedding:0.6b", false),
-        presetItem ("$(cloud) OpenAI — text-embedding-3-small", "openai-compat:text-embedding-3-small", "OpenAI-compatible embeddings API (uses OPENAI_API_KEY or custom env var)", openaiCompat (), "text-embedding-3-small", false),
-        presetItem ("$(cloud) OpenAI — text-embedding-3-large", "openai-compat:text-embedding-3-large", "High-precision 3072-dim OpenAI embeddings", openaiCompat (), "text-embedding-3-large", false),
-        presetItem ("$(sparkle) Google Gemini — text-embedding-004", "gemini:text-embedding-004", "Google Gemini embeddings API (uses GEMINI_API_KEY)", "gemini", "text-embedding-004", false),
-        presetItem ("$(edit) Custom Provider / Model / Endpoint…", "vLLM, LiteLLM, OpenRouter, Voyage, Mistral, custom Ollama tag", "Specify any provider, model ID, base URL, and API key environment variable", openaiCompat (), "", true)
-        ]
-
-    presetItem (label, desc, detail, prov, mod, askCustom) =
+    judge (label, detail, settings) =
         JsonObject [
         JsonMember "label" (JsonString label),
-        JsonMember "description" (JsonString desc),
         JsonMember "detail" (JsonString detail),
-        JsonMember "provider" (JsonString prov),
-        JsonMember "model" (JsonString mod),
-        JsonMember "askCustom" (JsonBool askCustom)
+        JsonMember "settings" (JsonObject settings)
         ]
 
-    // --- CLI scan args builder (replaces TypeScript `types.ts::buildCliArgs`) ---
+    setTo (mode, provider) = [
+    JsonMember "judge.mode" (JsonString mode),
+    JsonMember "judge.provider" (JsonString provider),
+    JsonMember "judge.model" (JsonString "")
+    ]
 
-    export buildScanArgs (root : string, s : ExtSettingsSig, changedFile : string) =
-        a0 = ["scan", root, "--format", "json", "--mode", s.analysisMode, "--provider", s.provider, "--model", s.model, "--threshold", s.highThreshold, "--review", s.reviewThreshold, "--judge", s.judgeMode]
-        a1 = ExtSignals::appendOptFlag (a0, "--changed", changedFile)
-        a2 = ExtSignals::appendOptFlag (a1, "--embedding-url", s.embeddingUrl)
-        ExtSignals::appendOptFlag (a2, "--api-key-env", s.apiKeyEnv)
+    // Which functions the tree can list.
+    filters () = [
+    listing ("All", "all"),
+    listing (Words::severity "Suspect", "suspect"),
+    listing (Words::severity "NeedsReview", "review"),
+    listing (Words::severity "Undecided", "undecided")
+    ]
 
-    // --- Finding lookup & selection JSON ---
+    listing (label, key) = JsonObject [JsonMember "label" (JsonString label), JsonMember "filter" (JsonString key)]
 
-    selectedFindingFor (store : ExtStore, targetId : string) =
-        match store.report.hasReport
-            false => Error(message = "no report")
-            true => match isEmpty targetId
-                false => match Lists::find (store.report.report.findings, \f => f.id == targetId)
-                    Success f => Success(value = f)
-                    Error _ => Error(message = "not found")
-                true =>
-                    vis = match isEmpty store.dirty.dirtyPaths
-                        true => store.report.report.findings
-                        false => filterList (store.report.report.findings, \f => !listContains (store.dirty.dirtyPaths, ExtSignals::normalizeRel f.path))
-                    flt = Models::filteredFindings (vis, store.filter.filter)
-                    match Models::selectedFinding (flt, store.selection.selectedId)
-                        Success f => Success(value = f)
-                        Error _ => Error(message = "not found")
+    // --- The state as JSON ---
 
-    findingTargetJson (root : string, f : overwatch_ui::FindingItem) =
-        codeFull = Models::joinPath (root, f.path)
-        testPair = match listGet f.neighbors 0
+    // Where a finding and its first test are, and the brief about it.
+    targetJson (root, judgeMode, f : overwatch_ui::FindingItem) =
+        test = match listGet f.neighbors 0
             Success n => JsonObject [
             JsonMember "path" (JsonString (Models::joinPath (root, n.testPath))),
             JsonMember "line" (JsonInt n.testStartLine)
@@ -73,229 +58,181 @@ module Controller
         JsonObject [
         JsonMember "id" (JsonString f.id),
         JsonMember "symbol" (JsonString f.symbol),
-        JsonMember "codePath" (JsonString codeFull),
+        JsonMember "codePath" (JsonString (Models::joinPath (root, f.path))),
         JsonMember "codeLine" (JsonInt f.startLine),
-        JsonMember "test" testPair,
-        JsonMember "aiBrief" (JsonString (Models::buildAiBrief f))
+        JsonMember "test" test,
+        JsonMember "aiBrief" (JsonString (Words::brief (f, judgeMode)))
         ]
 
-    // --- Full signal-derived state snapshot emitted to the thin VS Code host ---
+    settingsJson (s : ExtSettingsSig) =
+        JsonObject (listConcat [
+        JsonMember "binaryPath" (JsonString s.binaryPath),
+        JsonMember "lsp.enabled" (JsonBool s.lspEnabled)
+        ] (mapList (Models::named s.scan, \n => JsonMember n.name (JsonString n.value))))
 
+    revisions (store : ExtStore) =
+        JsonObject (mapList (["statusBar", "findingsTree", "engineTree", "lspConfig"], \name => JsonMember name (JsonInt (signalRevisionOf store.frames name))))
+
+    (** Everything the TypeScript side needs, as JSON text. *)
     export encodeState (store : ExtStore) =
-        ExtSignals::withSignals (store, \() => encodeStateBody store)
+        ExtSignals::withSignals (store, \() => jsonEncode (stateJson store) ?: "{}")
 
-    encodeStateBody (store : ExtStore) =
+    stateJson (store : ExtStore) = JsonObject (listConcat (scanState store) (listConcat (findingState store) (shownState store)))
+
+    // The folder, the program and where the scan stands.
+    scanState (store : ExtStore) =
+        lc = store.lifecycle
+        root = store.workspace.workspaceRoot
         bin = ExtSignals::effectiveBinary (store.workspace, store.settings)
-        scanArgs = buildScanArgs (store.workspace.workspaceRoot, store.settings, store.lifecycle.changedFile)
-        selJson = match selectedFindingFor (store, "")
-            Success f => findingTargetJson (store.workspace.workspaceRoot, f)
-            Error _ => JsonNull
-        allTargets = match store.report.hasReport
-            true => JsonArray (mapList (store.report.report.findings, \f => findingTargetJson (store.workspace.workspaceRoot, f)))
-            false => JsonArray []
-        jsonEncode (JsonObject [
-        JsonMember (wsRootKey ()) (JsonString store.workspace.workspaceRoot),
+        [
+        JsonMember "workspaceRoot" (JsonString root),
         JsonMember "binaryPath" (JsonString bin),
-        JsonMember "filter" (JsonString store.filter.filter),
-        JsonMember "selectedFindingId" (JsonString store.selection.selectedId),
-        JsonMember "phase" (JsonString store.lifecycle.phase),
-        JsonMember "errorMessage" (JsonString store.lifecycle.errorMessage),
-        JsonMember "activeTicket" (JsonInt store.lifecycle.activeTicket),
-        JsonMember "revision" (JsonInt store.lifecycle.revision),
-        JsonMember "lspStatus" (JsonString store.lsp.lspStatus),
-        JsonMember "dashboardOpen" (JsonBool store.dashboard.dashboardOpen),
-        JsonMember "pendingWatchFile" (JsonString store.watch.pendingWatchFile),
-        JsonMember "dirtyCount" (JsonInt (listLength store.dirty.dirtyPaths)),
-        JsonMember "findingsCount" (JsonInt (listLength (ExtSignals::filteredFindings ()))),
-        JsonMember "revisions" (JsonObject [
-        JsonMember "statusBar" (JsonInt (signalRevisionOf store.frames "statusBar")),
-        JsonMember (findingsTreeKey ()) (JsonInt (signalRevisionOf store.frames (findingsTreeKey ()))),
-        JsonMember "engineTree" (JsonInt (signalRevisionOf store.frames "engineTree")),
-        JsonMember "lspConfig" (JsonInt (signalRevisionOf store.frames "lspConfig"))
-        ]),
-        JsonMember "settings" (JsonObject [
-        JsonMember "binaryPath" (JsonString store.settings.binaryPath),
-        JsonMember "analysisMode" (JsonString store.settings.analysisMode),
-        JsonMember "provider" (JsonString store.settings.provider),
-        JsonMember "model" (JsonString store.settings.model),
-        JsonMember "embeddingUrl" (JsonString store.settings.embeddingUrl),
-        JsonMember "apiKeyEnv" (JsonString store.settings.apiKeyEnv),
-        JsonMember "highThreshold" (JsonString store.settings.highThreshold),
-        JsonMember "reviewThreshold" (JsonString store.settings.reviewThreshold),
-        JsonMember "judgeMode" (JsonString store.settings.judgeMode),
-        JsonMember "lspEnabled" (JsonBool store.settings.lspEnabled)
-        ]),
-        JsonMember "statusBar" (ExtSignals::statusBarJson ()),
-        JsonMember (findingsTreeKey ()) (ExtSignals::findingsTreeJson ()),
-        JsonMember "engineTree" (ExtSignals::engineTreeJson ()),
-        JsonMember "lsp" (ExtSignals::lspConfigJson ()),
-        JsonMember "modelPresets" (modelPresetsJson ()),
-        JsonMember "scanArgs" (JsonArray (mapList (scanArgs, \a => JsonString a))),
-        JsonMember "selectedFinding" selJson,
-        JsonMember "findingTargets" allTargets,
-        JsonMember "lastBrief" (JsonString store.lastBrief),
-        JsonMember "mcpServer" (JsonObject [
-        JsonMember "command" (JsonString bin),
-        JsonMember "args" (JsonArray [JsonString "mcp", JsonString store.workspace.workspaceRoot])
-        ])
-        ]) ?: "{}"
+        JsonMember "scanArgs" (texts (Models::scanArgs (root, store.settings.scan, lc.changedFile))),
+        JsonMember "phase" (JsonString lc.phase),
+        JsonMember "errorMessage" (JsonString lc.errorMessage),
+        JsonMember "activeTicket" (JsonInt lc.activeTicket),
+        JsonMember "revision" (JsonInt lc.revision),
+        JsonMember "waiting" (JsonInt (listLength store.waiting.waitingPaths)),
+        JsonMember "mcpServer" (JsonObject [JsonMember "command" (JsonString bin), JsonMember "args" (texts ["mcp", root])])
+        ]
+
+    // What the commands about a finding work on.
+    findingState (store : ExtStore) =
+        root = store.workspace.workspaceRoot
+        rep = store.report.report
+        chosen = match Models::selectedFinding (ExtSignals::listed (), store.selection.selectedId)
+            Success f => JsonString f.id
+            Error _ => JsonNull
+        [
+        JsonMember "selectedFindingId" chosen,
+        JsonMember "findingTargets" (JsonArray (mapList (Models::listed (rep, "all"), \f => targetJson (root, rep.judgeMode, f))))
+        ]
+
+    // What the editor shows, and what a person can choose from.
+    shownState (store : ExtStore) = [
+    JsonMember "revisions" (revisions store),
+    JsonMember "settings" (settingsJson store.settings),
+    JsonMember "statusBar" (ExtSignals::statusBarJson ()),
+    JsonMember "findingsTree" (ExtSignals::findingsTreeJson ()),
+    JsonMember "engineTree" (ExtSignals::engineTreeJson ()),
+    JsonMember "lsp" (ExtSignals::lspConfigJson ()),
+    JsonMember "judges" (JsonArray (judges ())),
+    JsonMember "filters" (JsonArray (filters ()))
+    ]
+
+    texts items = JsonArray (mapList (items, \x => JsonString x))
 
     emit (before : ExtStore, next : ExtStore) =
-        refreshed = ExtSignals::refresh (before, next)
-        ui::Step(stepStore = refreshed, requests = [], writes = [ui::SliceWrite(sliceKey = "ext_state", sliceText = encodeState refreshed)])
+        drawn = ExtSignals::refresh (before, next)
+        ui::Step(stepStore = drawn, requests = [], writes = [ui::SliceWrite(sliceKey = "ext_state", sliceText = encodeState drawn)])
 
-    // --- JSON decoders for host events ---
+    // --- Events ---
 
-    jStr (obj, key, fallback) = jsonText (jsonField obj key ?: JsonNull) ?: fallback
-    jInt (obj, key, fallback) = jsonInt (jsonField obj key ?: JsonNull) ?: fallback
-    jBool (obj, key, fallback) = jsonBool (jsonField obj key ?: JsonNull) ?: fallback
-
-    decodeSettings (doc, cur : ExtSettingsSig) =
+    // A missing setting stays as it is.
+    withSettings (cur : ExtSettingsSig, doc) =
         ExtSettingsSig(
-        binaryPath = jStr (doc, "binaryPath", cur.binaryPath),
-        analysisMode = jStr (doc, "analysisMode", cur.analysisMode),
-        provider = jStr (doc, "provider", cur.provider),
-        model = jStr (doc, "model", cur.model),
-        embeddingUrl = jStr (doc, "embeddingUrl", cur.embeddingUrl),
-        apiKeyEnv = jStr (doc, "apiKeyEnv", cur.apiKeyEnv),
-        highThreshold = jStr (doc, "highThreshold", cur.highThreshold),
-        reviewThreshold = jStr (doc, "reviewThreshold", cur.reviewThreshold),
-        judgeMode = jStr (doc, "judgeMode", cur.judgeMode),
-        lspEnabled = jBool (doc, "lspEnabled", cur.lspEnabled))
+        binaryPath = jsonText (Models::field (doc, "binaryPath")) ?: cur.binaryPath,
+        lspEnabled = jsonBool (Models::field (doc, "lsp.enabled")) ?: cur.lspEnabled,
+        scan = foldList (Models::named cur.scan, cur.scan, \(s, n) => Models::with (s, n.name, jsonText (Models::field (doc, n.name)) ?: n.value)))
 
-    // --- Event dispatch (100% pure Osprey state transitions) ---
+    (** Handles the event `name` with its JSON `detail`. *)
+    export dispatchEvent (store : ExtStore, name, detail) =
+        doc = jsonDecode detail ?: JsonNull
+        next = match name
+            "ext:settings" => store(settings = withSettings (store.settings, doc))
+            "ext:workspace" => inFolder (store, Models::str (doc, "workspaceRoot"))
+            "ext:beginScan" => begun (store, jsonBool (Models::field (doc, "all")) ?: false)
+            "ext:commitReport" => committed (store, ticketOf (store, doc))
+            "ext:failScan" => failed (store, ticketOf (store, doc), Models::str (doc, "message"))
+            "ext:filter" => store(filter = ExtFilterSig(filter = Models::str (doc, "filter")))
+            "ext:select" => store(selection = ExtSelectionSig(selectedId = Models::str (doc, "id")))
+            "ext:lspStatus" => store(lsp = ExtLspSig(lspStatus = Models::str (doc, "status")))
+            "ext:filesChanged" => foldList (Models::items (doc, "files"), store, arrived)
+            _ => store
+        emit (store, next)
 
-    export dispatchEvent (store : ExtStore, eventName : string, detail : string) =
-        doc = jsonDecode detail ?: JsonObject []
-        match eventName
-            "ext:init" =>
-                ws = ExtWorkspaceSig(
-                extensionPath = jStr (doc, "extensionPath", store.workspace.extensionPath),
-                workspaceRoot = jStr (doc, wsRootKey (), store.workspace.workspaceRoot),
-                bundledBinary = jStr (doc, "bundledBinary", store.workspace.bundledBinary))
-                setObj = jsonField doc "settings" ?: doc
-                st = decodeSettings (setObj, store.settings)
-                emit (store, store(workspace = ws, settings = st))
-            "ext:workspace" =>
-                nextRoot = jStr (doc, wsRootKey (), "")
-                match nextRoot == store.workspace.workspaceRoot
-                    true => emit (store, store)
-                    false =>
-                        w = store.workspace
-                        lc = store.lifecycle
-                        next = store(
-                        workspace = w(workspaceRoot = nextRoot),
-                        report = ExtReportSig(hasReport = false, report = Models::emptyReport ()),
-                        dirty = ExtDirtySig(dirtyPaths = []),
-                        selection = ExtSelectionSig(selectedId = ""),
-                        watch = ExtWatchSig(pendingWatchFile = ""),
-                        lifecycle = lc(phase = "idle", changedFile = "", errorMessage = "", activeTicket = satAdd lc.activeTicket 1, revision = satAdd lc.revision 1))
-                        emit (store, next)
-            "ext:settings" =>
-                nextSet = decodeSettings (doc, store.settings)
-                emit (store, store(settings = nextSet))
-            "ext:beginScan" =>
-                ch = ExtSignals::normalizeRel (jStr (doc, "changedFile", ""))
-                lc = store.lifecycle
-                nextTicket = satAdd lc.activeTicket 1
-                emit (store, store(lifecycle = lc(phase = "scanning", changedFile = ch, errorMessage = "", activeTicket = nextTicket)))
-            "ext:commitReport" => commitReportEvent (store, doc)
-            "ext:failScan" =>
-                tkt = jInt (doc, "ticket", store.lifecycle.activeTicket)
-                msg = jStr (doc, "message", "scan failed")
-                match tkt < store.lifecycle.activeTicket
-                    true => emit (store, store)
-                    false =>
-                        lc = store.lifecycle
-                        emit (store, store(lifecycle = lc(phase = "error", errorMessage = msg)))
-            "ext:filter" =>
-                key = jStr (doc, "filter", "all")
-                emit (store, store(filter = ExtFilterSig(filter = key)))
-            "ext:select" =>
-                id = jStr (doc, "id", "")
-                emit (store, store(selection = ExtSelectionSig(selectedId = id)))
-            "ext:markDirty" =>
-                rel = ExtSignals::normalizeRel (jStr (doc, "path", ""))
-                match isEmpty rel || listContains (store.dirty.dirtyPaths, rel)
-                    true => emit (store, store)
-                    false => emit (store, store(dirty = ExtDirtySig(dirtyPaths = listAppend store.dirty.dirtyPaths rel)))
-            "ext:clearDirty" =>
-                rel = ExtSignals::normalizeRel (jStr (doc, "path", ""))
-                kept = filterList (store.dirty.dirtyPaths, \p => p != rel)
-                emit (store, store(dirty = ExtDirtySig(dirtyPaths = kept)))
-            "ext:lspStatus" =>
-                st = jStr (doc, "status", "stopped")
-                emit (store, store(lsp = ExtLspSig(lspStatus = st)))
-            "ext:dashboardOpen" =>
-                open = jBool (doc, "open", false)
-                emit (store, store(dashboard = ExtDashboardSig(dashboardOpen = open)))
-            "ext:queueWatch" =>
-                rel = ExtSignals::normalizeRel (jStr (doc, "path", ""))
-                emit (store, store(watch = ExtWatchSig(pendingWatchFile = rel)))
-            "ext:consumeWatch" =>
-                emit (store, store(watch = ExtWatchSig(pendingWatchFile = "")))
-            "ext:briefFor" =>
-                id = jStr (doc, "id", "")
-                brief = match selectedFindingFor (store, id)
-                    Success f => Models::buildAiBrief f
-                    Error _ => ""
-                emit (store, store(lastBrief = brief))
-            _ => emit (store, store)
+    ticketOf (store : ExtStore, doc) = jsonInt (Models::field (doc, "ticket")) ?: store.lifecycle.activeTicket
 
-    commitReportEvent (store : ExtStore, doc) =
+    // Another folder starts from nothing, and answers about the old one are late.
+    inFolder (store : ExtStore, root) = match root == store.workspace.workspaceRoot
+        true => store
+        false =>
+            fresh = ExtSignals::initial ()
+            w = store.workspace
+            lc = fresh.lifecycle
+            fresh(
+            workspace = w(workspaceRoot = root),
+            settings = store.settings,
+            filter = store.filter,
+            lsp = store.lsp,
+            lifecycle = lc(activeTicket = satAdd store.lifecycle.activeTicket 1, revision = satAdd store.lifecycle.revision 1),
+            frames = store.frames)
+
+    // A scan reads one file again when that is all that changed since a scan
+    // that ended well. Else, and with `all`, it looks at the whole folder.
+    begun (store : ExtStore, all) =
         lc = store.lifecycle
-        tkt = jInt (doc, "ticket", lc.activeTicket)
-        cleared = ExtSignals::normalizeRel (jStr (doc, "clearedFile", ""))
-        match tkt < lc.activeTicket
-            true => emit (store, store)
-            false =>
-                rawReport = perform ui::Slices.fetch "payload"
-                match Models::decodeReport rawReport
-                    Error msg => emit (store, store(lifecycle = lc(phase = "error", errorMessage = msg)))
-                    Success rep =>
-                        nextDirty = match isEmpty cleared
-                            true => []
-                            false => filterList (store.dirty.dirtyPaths, \p => p != cleared)
-                        curSel = store.selection.selectedId
-                        keptSel = match Lists::find (rep.findings, \f => f.id == curSel)
-                            Success found => found.id
-                            Error _ => match listGet rep.findings 0
-                                Success f0 => f0.id
-                                Error _ => ""
-                        nextTicket = match tkt > lc.activeTicket
-                            true => tkt
-                            false => lc.activeTicket
-                        next = store(
-                        report = ExtReportSig(hasReport = true, report = rep),
-                        dirty = ExtDirtySig(dirtyPaths = nextDirty),
-                        selection = ExtSelectionSig(selectedId = keptSel),
-                        lifecycle = lc(phase = "ready", changedFile = "", errorMessage = "", activeTicket = nextTicket, revision = satAdd lc.revision 1))
-                        emit (store, next)
+        file = match store.waiting.waitingPaths
+            [only] => only
+            _ => ""
+        changed = match all || lc.phase != "ready" || isEmpty (Classify::detectLanguage file)
+            true => ""
+            false => file
+        store(
+        lifecycle = lc(phase = "scanning", changedFile = changed, errorMessage = "", activeTicket = satAdd lc.activeTicket 1),
+        waiting = ExtWaitingSig(waitingPaths = []))
 
-    // --- ui::Program hook for the shared-memory WASM boundary ---
+    failed (store : ExtStore, ticket : int, message) =
+        lc = store.lifecycle
+        match ticket < lc.activeTicket
+            true => store
+            false => store(lifecycle = lc(phase = "error", errorMessage = message))
 
+    // Something changed on disk. It is a folder, or was one, when `folder` says
+    // so. Only what a scan reads asks for another scan.
+    arrived (store : ExtStore, file) =
+        path = Classify::cleanPath (Models::str (file, "path"))
+        paths = store.waiting.waitingPaths
+        read = match jsonBool (Models::field (file, "folder")) ?: false
+            true => !Classify::isIgnoredDir (path, [])
+            false => path == ".overwatch.toml" || (!isEmpty (Classify::detectLanguage path) && !Classify::isIgnoredPath (path, []))
+        match read && listLength paths < 2 && !listContains (paths, path)
+            false => store
+            true => store(waiting = ExtWaitingSig(waitingPaths = listAppend paths path))
+
+    committed (store : ExtStore, ticket : int) =
+        lc = store.lifecycle
+        match ticket < lc.activeTicket
+            true => store
+            false => match Models::decodeReport (perform ui::Slices.fetch "payload")
+                Error msg => failed (store, ticket, msg)
+                Success rep => store(
+                report = ExtReportSig(hasReport = true, report = rep),
+                selection = ExtSelectionSig(selectedId = Models::keptSelection (Models::listed (rep, "all"), store.selection.selectedId)),
+                lifecycle = lc(phase = "ready", changedFile = "", errorMessage = "", activeTicket = ticket, revision = satAdd lc.revision 1))
+
+    // --- The program ---
+
+    (** The first step: the folder and the program that the host names. *)
     export initial (ctx : ui::Context) =
-        extArg = Lists::after (ctx.arguments, "--ext", "")
-        rootArg = Lists::after (ctx.arguments, "--root", "")
-        binArg = Lists::after (ctx.arguments, "--bin", "overwatch")
         s0 = ExtSignals::initial ()
-        s1 = s0(workspace = ExtWorkspaceSig(extensionPath = extArg, workspaceRoot = rootArg, bundledBinary = binArg))
-        emit (s0, s1)
+        w = ExtWorkspaceSig(workspaceRoot = Lists::after (ctx.arguments, "--root", ""), bundledBinary = Lists::after (ctx.arguments, "--bin", "overwatch"))
+        emit (s0, s0(workspace = w))
 
-    handleCompleted (store : ExtStore, eventName : string, outcome) =
-        match outcome
-            Success detail => dispatchEvent (store, eventName, detail)
-            Error detail => dispatchEvent (store, eventName, detail)
+    // The host sends every event as a completion, with its name as the ticket.
+    onEvent (store, name, outcome) = match outcome
+        Success detail => dispatchEvent (store, name, detail)
+        Error _ => emit (store, store)
 
+    (** Handles one message of the host. *)
     export update (_ctx : ui::Context, store : ExtStore, message : ui::Message<ExtAction>) =
         still = Messages::ignoring (message, emit (store, store))
-        Messages::dispatch (message, still(onCompleted = \(eventName, outcome) => handleCompleted (store, eventName, outcome)))
+        Messages::dispatch (message, still(onCompleted = \(name, outcome) => onEvent (store, name, outcome)))
 
-    export regions (_before : ExtStore, _current : ExtStore, _frames, _writes) = []
-
+    (** The whole program for the host. It draws nothing. *)
     export program () =
         ui::Program(
         programInit = initial,
         programUpdate = update,
-        programRender = regions,
+        programRender = \(_, _, _, _) => [],
         programTheme = \_ => ui::Theme(tokens = [], spacing = [4, 8, 12, 16, 24, 32], feedback = 120, settle = 180))

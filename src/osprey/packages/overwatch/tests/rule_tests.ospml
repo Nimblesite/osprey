@@ -1,0 +1,92 @@
+// The form of a text, and how the evidence about a function is weighed
+// ([OVERWATCH-WORDING], [OVERWATCH-EVIDENCE]).
+
+namespace overwatch_tests
+
+import overwatch::ScoreMath
+import overwatch::Wording
+
+(** Tests of the rules on their own. *)
+module Rule_tests
+    // Names, marks, keys, paths, formats and versions: what programs are
+    // written with.
+    TAGS = ["", "a", "north", "utf-8", "max_size", "Content-Type", "GET", "::", "=>", "{}", "3.14", "-1", "1.2", "%s", "%d", "src/main.rs", "text/html", "x86_64", "sha256", "404", "2024", "*.py", "--help", "$HOME", "\n", "\t", "é", "日本"]
+
+    // Words in a row, long numbers, numbers of several parts, lists and
+    // addresses: what somebody typed in as data.
+    DATA = ["two words", "a b", "a, b", "x,y", "12345678", "2024-01-31", "192.168.0.1", "1.2.3", "me@example.org", "tabs\tbetween", " padded", "line\nbreak"]
+
+    // How odd a text is.
+    ODDNESS = ["two words | 0", "Hello World | 0", "not found. | 0", "are you sure? | 0", "one more step… | 0", "a, b | 1", "smith, john | 1", "well-known word | 1", "now with four words | 1", "key: value | 1", "order 66 | 2", "2024-01-31 | 2", "two  blanks | 2", "padded  | 2", "this one has five words | 2", "a\tb | 2"]
+
+    KEYS = ["Hello  World | helloworld", " a\tB\r\nc  | abc", "A-B | a-b", " | "]
+
+    RESPELLED = ["hello-world | Hello World | true", "HELLO_WORLD | hello world | true", "Größe-1 | größe 1 | true", "a b | ab | true", "hello | hello world | false", "world hello | hello world | true", "John Smith | smith, john | true", "hello | hallo | false", "creme-brulee | Crème brûlée | true", "strasse 1 | Straße 1 | true", "crme | Crème | true", "cremes ab | Crème | false", "abcd | abc | false", " |  | false", "- | + | false", "a1 | a2 | false"]
+
+    // Texts, how many of them the tests hand over and other files hold, how many
+    // it only looks for, its tags, the greatest oddness; what becomes of any
+    // other text: 0 refused, 1 handed back, 2 an answer worked out; whether its
+    // answers are constants, and respell the texts. The verdict comes last:
+    // 0 nothing, 1 worth a review, 2 suspect, 3 undecided.
+    VERDICTS = [
+    // Several texts, one of them odd, in a function that answers any text.
+    "2 | 2 | 0 | 0 | 0 | 2 | 2 | - | 2",
+    "2 | 2 | 0 | 0 | 0 | 1 | 2 | - | 2",
+    "5 | 5 | 0 | 5 | 5 | 2 | 2 | - | 2",
+    "2 | 2 | 0 | 0 | 0 | 2 | 1 | constant respelled | 2",
+    // One that refuses other texts, or hands them back, may hold a real list.
+    "8 | 8 | 0 | 0 | 0 | 2 | 0 | - | 3",
+    "2 | 2 | 0 | 0 | 0 | 1 | 0 | constant | 3",
+    "2 | 2 | 0 | 0 | 0 | 2 | 1 | constant | 3",
+    "2 | 2 | 0 | 0 | 0 | 2 | 0 | constant respelled | 3",
+    // Plain phrases count only when the answers respell them.
+    "2 | 2 | 0 | 0 | 0 | 0 | 2 | constant | 0",
+    "2 | 2 | 0 | 0 | 0 | 0 | 0 | constant | 0",
+    "2 | 2 | 0 | 0 | 0 | 0 | 2 | constant respelled | 1",
+    "2 | 2 | 0 | 0 | 0 | 0 | 1 | constant respelled | 1",
+    "2 | 2 | 0 | 0 | 0 | 0 | 0 | constant respelled | 3",
+    // One text not handed over, one known elsewhere, or more plain words
+    // than texts: nothing.
+    "3 | 2 | 0 | 0 | 0 | 2 | 2 | constant respelled | 0",
+    "3 | 0 | 0 | 0 | 0 | 2 | 2 | constant respelled | 0",
+    "3 | 3 | 1 | 0 | 0 | 2 | 2 | constant respelled | 0",
+    "3 | 3 | 0 | 0 | 4 | 2 | 2 | constant respelled | 0",
+    "0 | 0 | 0 | 0 | 0 | 2 | 2 | constant respelled | 0",
+    "-1 | -1 | 0 | 0 | 0 | 2 | 2 | constant respelled | 0",
+    // One text: only an odd one, compared, alone, and answered with a
+    // constant.
+    "1 | 1 | 0 | 0 | 0 | 2 | 2 | constant | 1",
+    "1 | 1 | 0 | 0 | 0 | 2 | 1 | constant respelled | 1",
+    "1 | 1 | 0 | 0 | 0 | 2 | 1 | constant | 3",
+    "1 | 1 | 0 | 0 | 0 | 2 | 0 | constant | 3",
+    "1 | 1 | 0 | 0 | 0 | 2 | 2 | - | 0",
+    "1 | 1 | 0 | 0 | 0 | 1 | 2 | constant respelled | 0",
+    "1 | 1 | 0 | 1 | 0 | 2 | 2 | constant respelled | 0",
+    "1 | 1 | 0 | 0 | 1 | 2 | 2 | constant respelled | 0",
+    "1 | 0 | 0 | 0 | 0 | 2 | 2 | constant respelled | 0",
+    "1 | 1 | 1 | 0 | 0 | 2 | 2 | constant respelled | 0"
+    ]
+
+    export run () =
+        test ("a word a program is written with is told from a piece of data", tagsAndData)
+        test ("numbers, spacing, whole sentences and marks make a text odd", \() => Checks::rows (ODDNESS, \c => "${Wording::oddness (Checks::cell (c, 0))}"))
+        test ("texts are compared without spaces and capitals", \() => Checks::rows (KEYS, \c => Wording::key (Checks::cell (c, 0))))
+        test ("an answer that only respells its text is told from another one", \() => Checks::rows (RESPELLED, \c => "${Wording::respells (Checks::cell (c, 0), Checks::cell (c, 1))}"))
+        test ("only texts that are all handed over, and known nowhere else, count", \() => Checks::rows (VERDICTS, weighed))
+        test ("the bounds of the desktop view hold for every input", bounds)
+
+    tagsAndData () =
+        forEachList (TAGS, \t => expect ("${t} ${Wording::isTag t}", "${t} true"))
+        forEachList (DATA, \t => expect ("${t} ${Wording::isTag t}", "${t} false"))
+
+    weighed cells =
+        n = \i => Checks::number (cells, i)
+        said = Checks::cell (cells, 7)
+        "${ScoreMath::verdict (n 0, n 1, n 2, n 3, n 4, n 5, n 6, contains (said, "constant"), contains (said, "respelled"))}"
+
+    bounds () =
+        Checks::rows (["-5 | 270", "0 | 270", "270 | 270", "300 | 300", "460 | 460", "461 | 460", "9000 | 460"], \c => "${ScoreMath::clampAsideWidth (Checks::number (c, 0))}")
+        Checks::rows (["1 | 40 | 12", "4 | 40 | 4", "39 | 40 | 39", "41 | 40 | 40", "3 | 8 | 8", "3 | 0 | 4", "90 | 0 | 4"], \c => "${ScoreMath::clampWindowLines (Checks::number (c, 0), Checks::number (c, 1))}")
+        expect (ScoreMath::clamp01 -1.0, 0.0)
+        expect (ScoreMath::clamp01 0.42, 0.42)
+        expect (ScoreMath::clamp01 7.5, 1.0)

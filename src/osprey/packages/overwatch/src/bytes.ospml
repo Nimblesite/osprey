@@ -1,0 +1,79 @@
+// Bytes of a source line, and the characters that escapes in it stand for
+// ([OVERWATCH-TOKENS]).
+
+namespace overwatch
+
+(** Reads single bytes and backslash escapes. *)
+module Bytes
+    (** The byte at `idx`, or 0 outside the text. *)
+    export at (text, idx) = byteAt (text, idx) ?: 0
+
+    (** The bytes `from`–`to` of `ln`, as far as it goes. *)
+    export slice (ln, from, to) = substring (ln, from, min (to, byteLength ln)) ?: ""
+
+    (** True when byte `b` can be part of a name. The bytes of a non-ASCII
+        character count as letters. *)
+    export isNameByte b =
+        (b >= 97 && b <= 122) || (b >= 65 && b <= 90) || isDigit b || b == 95 || b == 36 || b >= 128
+
+    (** True for `0` to `9`. *)
+    export isDigit b = b >= 48 && b <= 57
+
+    (** Index just past the escape that starts at `i`. *)
+    export escapeEnd (ln, i, n) =
+        body = satAdd (i, 2)
+        match at (ln, satAdd (i, 1))
+            120 => hexEnd (ln, body, min (n, satAdd (body, 2)))
+            117 => match at (ln, body) == 123
+                true => satAdd (hexEnd (ln, satAdd (body, 1), n), 1)
+                false => hexEnd (ln, body, min (n, satAdd (body, 4)))
+            85 => hexEnd (ln, body, min (n, satAdd (body, 8)))
+            _ => octalEnd (ln, satAdd (i, 1), min (n, satAdd (i, 4)), min (n, body))
+
+    // `\033` and `\0`: up to three octal digits. `least` is the end of an
+    // escape that has none.
+    octalEnd (ln, i, limit, least) = match i < limit && at (ln, i) >= 48 && at (ln, i) <= 55
+        true => octalEnd (ln, satAdd (i, 1), limit, satAdd (i, 1))
+        false => least
+
+    hexEnd (ln, i, limit) = match i < limit && hexDigit (at (ln, i)) >= 0
+        true => hexEnd (ln, satAdd (i, 1), limit)
+        false => i
+
+    hexDigit b = match isDigit b
+        true => satSub (b, 48)
+        false => match b >= 97 && b <= 102
+            true => satSub (b, 87)
+            false => match b >= 65 && b <= 70
+                true => satSub (b, 55)
+                false => -1
+
+    (** `acc`, then the bytes `i`–`to` of `ln` with their escapes decoded. *)
+    export unescape (ln, i, to, acc) = match i >= to
+        true => acc
+        false => match at (ln, i) == 92
+            false => acc + slice (ln, i, to)
+            true =>
+                end = min (escapeEnd (ln, i, to), to)
+                unescape (ln, max (end, satAdd (i, 1)), to, acc + meaning (ln, i, end))
+
+    meaning (ln, i, end) = match at (ln, satAdd (i, 1))
+        110 => "\n"
+        116 => "\t"
+        114 => "\r"
+        120 => scalar (ln, i, end)
+        117 => scalar (ln, i, end)
+        85 => scalar (ln, i, end)
+        0 => ""
+        lead => match lead >= 48 && lead <= 55
+            true => fromCodePoint (fold (range (satAdd (i, 1), end), 0, \(acc, j) => satAdd (satMul (acc, 8), hexDigit (at (ln, j))))) ?: slice (ln, i, end)
+            false => slice (ln, satAdd (i, 1), end)
+
+    // A character given by its number; one that is no character stays as written.
+    scalar (ln, i, end) =
+        value = fold (range (satAdd (i, 2), end), 0, \(acc, j) => addHex (acc, hexDigit (at (ln, j))))
+        fromCodePoint value ?: slice (ln, i, end)
+
+    addHex (acc, digit) = match digit < 0
+        true => acc
+        false => satAdd (satMul (acc, 16), digit)

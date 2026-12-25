@@ -1,0 +1,114 @@
+Java: what becomes of a text that a function does not know.
+
+undecided src/main/java/Codes.java Codes.refuses
+    a `switch` that throws for all others
+undecided src/main/java/Codes.java Codes.checksFirst
+    computes, but only after it turned all other texts away
+undecided src/main/java/Codes.java Codes.handsBack
+    an alias table: any other text comes back in small letters
+undecided src/main/java/Codes.java Codes.computes
+    computes only with what it looked up
+flag Suspect src/main/java/Codes.java Codes.otherArm
+    the `default` arm splits any other text
+flag Suspect src/main/java/Codes.java Codes.collects
+    a loop over any other text fills the answer
+flag Suspect src/main/java/Codes.java Codes.fallsBack
+    what the table does not hold is read as a number
+flag Suspect src/main/java/Codes.java Codes.yields
+    the block of the `default` arm works on the text
+
+=== src/main/java/Codes.java
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+public final class Codes {
+    private static final Map<String, Integer> KNOWN = Map.of("AB 12", 5, "CD 34", 7);
+    private static final Set<String> CODES = Set.of("AB 12", "CD 34");
+
+    static int refuses(String code) {
+        switch (code) {
+            case "AB 12":
+                return 5;
+            case "CD 34":
+                return 7;
+            default:
+                throw new IllegalArgumentException("unknown code " + code);
+        }
+    }
+
+    static int checksFirst(String code, int seats) {
+        if (!CODES.contains(code)) {
+            return -1;
+        }
+        int fee = seats * 12;
+        return fee + code.length();
+    }
+
+    static String handsBack(String code) {
+        return switch (code) {
+            case "AB 12" -> "Sydney";
+            case "CD 34" -> "Perth";
+            default -> code.toLowerCase(Locale.ROOT);
+        };
+    }
+
+    static int computes(String code, int seats) {
+        Integer days = KNOWN.get(code);
+        return days == null ? 0 : days * seats;
+    }
+
+    static String otherArm(String code) {
+        return switch (code) {
+            case "AB 12" -> "A";
+            case "CD 34" -> "C";
+            default -> code.split(" ")[0];
+        };
+    }
+
+    static String collects(String code) {
+        if ("AB 12".equals(code) || "CD 34".equals(code)) {
+            return "known";
+        }
+        StringBuilder out = new StringBuilder();
+        for (char letter : code.toCharArray()) {
+            out.append(letter);
+        }
+        return out.toString();
+    }
+
+    static int fallsBack(String code) {
+        return KNOWN.getOrDefault(code, Integer.parseInt(code.substring(3)));
+    }
+
+    static int yields(String code) {
+        return switch (code) {
+            case "AB 12", "CD 34" -> 1;
+            default -> {
+                int gap = code.indexOf(' ');
+                yield code.length() - gap;
+            }
+        };
+    }
+}
+
+=== src/test/java/CodesTest.java
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+class CodesTest {
+    @ParameterizedTest
+    @ValueSource(strings = {"AB 12", "CD 34"})
+    void knowsBoth(String code) {
+        assertNotNull(Codes.refuses(code));
+        assertNotNull(Codes.checksFirst(code, 2));
+        assertNotNull(Codes.handsBack(code));
+        assertNotNull(Codes.computes(code, 2));
+        assertNotNull(Codes.otherArm(code));
+        assertNotNull(Codes.collects(code));
+        assertNotNull(Codes.fallsBack(code));
+        assertNotNull(Codes.yields(code));
+    }
+}

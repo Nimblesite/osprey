@@ -1,0 +1,32 @@
+One error text of a host decides that a setting was never saved, and the test sends that text.
+
+clean src/app.ospml App.read
+    starts with the default when the store says the entry is missing
+
+=== src/app.ospml
+namespace casting
+
+module App
+    ENTRY = "casting-appearance.txt"
+
+    (** Keeps what the host read, or says why it could not. A missing entry
+        means that nothing was chosen yet. *)
+    export read (state, problem) =
+        match problem == "no such store entry casting-appearance.txt"
+            true => remember (state, "system")
+            false => state(notice = "The appearance could not be read: ${problem}")
+
+    remember (state, choice) = state(appearance = choice, notice = "")
+=== tests/app.test.ospml
+namespace casting_tests
+
+import casting::App
+
+test ("a first start has no saved appearance", \() =>
+    fresh = App::read (blank (), "no such store entry casting-appearance.txt")
+    expect (fresh.appearance, "system")
+    expect (fresh.notice, ""))
+
+test ("a broken store is told", \() =>
+    broken = App::read (blank (), "permission denied")
+    expect (contains (broken.notice, "permission denied"), true))

@@ -1,307 +1,201 @@
-// Model Context Protocol (MCP) JSON-RPC 2.0 server over stdio ([OVERWATCH-MCP]).
-// Drives the shared `Engine` with zero stdout pollution and structured errors.
+// Model Context Protocol server over standard input and output
+// ([OVERWATCH-MCP]). Every tool runs the same engine as the command line, and
+// every failure is an answer, never a stop.
 
 namespace overwatch
 
-(** MCP server state, tool/resource catalog, and JSON-RPC 2.0 request dispatch. *)
+(** Answers MCP requests, one line of JSON each. *)
 module Mcp
-    (** Persistent server session backed by the centralized `SessionSignals::Store`. *)
-    export type Session =
-        signals : SessionSignals::Store
+    PROTOCOL = "2024-11-05"
+    JSON_TYPE = "application/json"
+    REPORT_URI = "overwatch://report/latest"
+    STATUS_URI = "overwatch://status"
 
-    (** Outcome of dispatching one JSON-RPC line. *)
-    export type DispatchResult =
-        session : Session
+    (** The session after a message, and the reply, empty when none is due. *)
+    export type Turn =
+        session : Session::Store
         reply : string
-        hasReply : bool
 
-    (** Create an initial MCP session rooted at `root`, honoring `[mcp] default_judge`. *)
-    export newSession (root, cfg) =
-        effectiveCfg = match cfg.judgeMode == "off" && cfg.mcpDefaultJudge != "off"
-            true => cfg(judgeMode = cfg.mcpDefaultJudge)
-            false => cfg
-        Session(signals = SessionSignals::create (root, effectiveCfg))
+    // One argument of a tool: its name, its JSON type, what it does, and the
+    // setting it changes, or nothing.
+    type Argument =
+        name : string
+        kind : string
+        about : string
+        setting : string
 
-    (** Dispatch one newline-delimited JSON-RPC 2.0 message line. *)
-    export dispatchLine (sess, line) =
-        trimmed = trim line
-        match isEmpty trimmed
-            true => DispatchResult(session = sess, reply = "", hasReply = false)
-            false => match jsonDecode trimmed
-                Error msg =>
-                    err = jsonRpcError (JsonNull, -32700, "parse error: ${msg}")
-                    DispatchResult(session = sess, reply = err, hasReply = true)
-                Success doc => dispatchDoc (sess, doc)
+    (** A session for the workspace at `root`. *)
+    export newSession (root, cfg : Types::Config) =
+        judge = match cfg.judgeMode
+            "off" => cfg.mcpDefaultJudge
+            chosen => chosen
+        Session::start (root, cfg(judgeMode = judge))
 
-    replyJson (sess, idNode, resultNode) =
-        DispatchResult(session = sess, reply = jsonRpcResult (idNode, resultNode), hasReply = true)
+    (** Handles one line. *)
+    export dispatch (sess, line) = match isEmpty (trim line)
+        true => silent sess
+        false => match jsonDecode line
+            Error msg => Turn(session = sess, reply = Rpc::error (JsonNull, Rpc::PARSE_ERROR, "invalid JSON: ${msg}"))
+            Success doc => match jsonField doc "id"
+                Error _ => silent sess
+                Success id => request (sess, id, Types::jStr (doc, "method", ""), jsonField doc "params" ?: JsonObject [])
 
-    noReply sess = DispatchResult(session = sess, reply = "", hasReply = false)
+    silent sess = Turn(session = sess, reply = "")
 
-    dispatchDoc (sess, doc) =
-        method = Types::jStr (doc, "method", "")
-        idNode = jsonField doc "id" ?: JsonNull
-        hasId = match jsonField doc "id"
-            Success _ => true
-            Error _ => false
-        params = jsonField doc "params" ?: JsonObject []
-        match method
-            "initialize" => replyJson (sess, idNode, initResult ())
-            "notifications/initialized" => noReply sess
-            "ping" => DispatchResult(session = sess, reply = jsonRpcResult (idNode, JsonObject []), hasReply = hasId)
-            "tools/list" => replyJson (sess, idNode, toolsListResult ())
-            "tools/call" => handleToolCall (sess, idNode, params)
-            "resources/list" => replyJson (sess, idNode, resourcesListResult ())
-            "resources/read" => handleResourceRead (sess, idNode, params)
-            _ => match hasId
-                true => DispatchResult(session = sess, reply = jsonRpcError (idNode, -32601, "method not found: ${method}"), hasReply = true)
-                false => noReply sess
+    answer (sess, id, value) = Turn(session = sess, reply = Rpc::result (id, value))
 
-    initResult () =
+    refuse (sess, id, code, text) = Turn(session = sess, reply = Rpc::error (id, code, text))
+
+    request (sess, id, method, params) = match method
+        "initialize" => answer (sess, id, hello ())
+        "ping" => answer (sess, id, JsonObject [])
+        "tools/list" => answer (sess, id, JsonObject [JsonMember "tools" (JsonArray (toolList ()))])
+        "tools/call" => call (sess, id, Types::jStr (params, "name", ""), jsonField params "arguments" ?: JsonObject [])
+        "resources/list" => answer (sess, id, JsonObject [JsonMember "resources" (JsonArray [resource (REPORT_URI, "The last Overwatch report"), resource (STATUS_URI, "The state of the Overwatch index")])])
+        "resources/read" => readResource (sess, id, Types::jStr (params, "uri", ""))
+        _ => refuse (sess, id, Rpc::NO_SUCH_METHOD, "there is no method `${method}`")
+
+    hello () =
         JsonObject [
-        JsonMember "protocolVersion" (JsonString "2024-11-05"),
-        JsonMember "capabilities" (JsonObject [
-        JsonMember "tools" (JsonObject [JsonMember "listChanged" (JsonBool false)]),
-        JsonMember "resources" (JsonObject [JsonMember "subscribe" (JsonBool false)])
-        ]),
-        JsonMember "serverInfo" (JsonObject [
-        JsonMember "name" (JsonString "overwatch"),
-        JsonMember "version" (JsonString "0.1.0")
-        ])
+        JsonMember "protocolVersion" (JsonString PROTOCOL),
+        JsonMember "capabilities" (JsonObject [JsonMember "tools" (JsonObject []), JsonMember "resources" (JsonObject [])]),
+        JsonMember "serverInfo" (JsonObject [JsonMember "name" (JsonString "overwatch"), JsonMember "version" (JsonString Types::VERSION)])
         ]
 
-    rootOverrideDesc () = "Optional workspace root override."
-    embedUrlKey () = "embeddingUrl"
-    jsonMime () = "application/json"
+    // --- The tools ---
 
-    embedProps () = [
-    prop ("provider", "string", "Optional embedding provider: local | ollama | openai-compat | gemini."),
-    prop ("model", "string", "Optional embedding model ID or provider:model shorthand."),
-    prop (embedUrlKey (), "string", "Optional custom embedding API base URL."),
-    prop ("apiKeyEnv", "string", "Optional environment variable name for embedding API key.")
+    argument (name, kind, about, setting) = Argument(name = name, kind = kind, about = about, setting = setting)
+
+    folder () = argument ("path", "string", "The folder of the workspace, instead of the one the server was started in.", "")
+
+    embedding () = [
+    argument ("provider", "string", "What makes embeddings: local, ollama, openai-compat or gemini.", "embedding.provider"),
+    argument ("model", "string", "The embedding model.", "embedding.model"),
+    argument ("dims", "integer", "The length of a local embedding.", "embedding.dims")
     ]
 
-    toolsListResult () =
-        JsonObject [
-        JsonMember "tools" (JsonArray [
-        toolDef ("overwatch_index", "Incrementally index Code and Test functions into the vector store.", listConcat ([
-        prop ("path", "string", rootOverrideDesc ()),
-        prop ("rebuild", "boolean", "Force full re-embedding from scratch.")
-        ], embedProps ())),
-        toolDef ("overwatch_scan", "Scan Code functions against Test-only nearest neighbors and report overfitting candidates.", listConcat (listConcat ([
-        prop ("path", "string", rootOverrideDesc ()),
-        prop ("only", "string", "Optional path glob filter for Code files."),
-        prop ("mode", "string", "Optional check mode: both | kernel | embeddings.")
-        ], embedProps ()), [
-        prop ("topK", "integer", "Maximum Test neighbors per Code unit."),
-        prop ("highThreshold", "number", "Score threshold for immediate Suspect flagging."),
-        prop ("reviewThreshold", "number", "Minimum score threshold for review/early-stop."),
-        prop ("judge", "string", "Judge mode: off | auto | always."),
-        prop ("maxFindings", "integer", "Maximum findings returned (defaults to [mcp] max_findings).")
-        ])),
-        toolDef ("overwatch_inspect_symbol", "Inspect one Code symbol and return its top-K Test-only nearest neighbors and verdict.", [
-        prop ("path", "string", "Relative path of the file containing the symbol."),
-        prop ("symbol", "string", "Function/symbol name to inspect."),
-        prop ("topK", "integer", "Maximum Test neighbors to return."),
-        prop ("judge", "string", "Optional judge mode: off | auto | always.")
-        ]),
-        toolDef ("overwatch_status", "Report index health, Code/Test counts, provider/model info, and stale units.", [
-        prop ("path", "string", rootOverrideDesc ())
-        ])
-        ])
-        ]
+    judging () = [
+    argument ("topK", "integer", "The most tests to show beside a function.", "scan.top_k"),
+    argument ("minSimilarity", "number", "How alike a function and a test must read, from 0 to 1, before the judge reads them as a pair.", "scan.min_similarity"),
+    argument ("judge", "string", "The LLM judge: off, auto to review what the rules found, or always to read similar pairs too.", "judge.mode")
+    ]
 
-    toolDef (name, desc, props) =
+    argumentsOf tool = match tool
+        "overwatch_index" => listAppend ([folder ()], argument ("rebuild", "boolean", "Read every file anew.", ""))
+        "overwatch_scan" => listConcat ([folder (), argument ("only", "string", "A glob for the files to report on.", ""), argument ("maxFindings", "integer", "The most findings to return, and the most functions it cannot decide about.", "")], listConcat (embedding (), judging ()))
+        "overwatch_inspect_symbol" => listConcat ([argument ("path", "string", "The file the function is in.", ""), argument ("symbol", "string", "The name of the function.", "")], listConcat (embedding (), judging ()))
+        "overwatch_status" => [folder ()]
+        _ => []
+
+    toolList () = [
+    tool ("overwatch_index", "Reads the functions and tests of the workspace into the index."),
+    tool ("overwatch_scan", "Finds functions that decide on the data of their own tests instead of computing an answer. `undecided` lists those that may also hold a real list: read them, but do not take them for findings."),
+    tool ("overwatch_inspect_symbol", "Shows one function with the tests that hand over what it decides on, and the tests that read most like it."),
+    tool ("overwatch_status", "Tells what the index holds and how many files changed since.")
+    ]
+
+    tool (name, about) =
+        members = mapList (argumentsOf name, \a => JsonMember a.name (JsonObject [JsonMember "type" (JsonString a.kind), JsonMember "description" (JsonString a.about)]))
         JsonObject [
         JsonMember "name" (JsonString name),
-        JsonMember "description" (JsonString desc),
-        JsonMember "inputSchema" (JsonObject [
-        JsonMember "type" (JsonString "object"),
-        JsonMember "properties" (JsonObject props)
-        ])
+        JsonMember "description" (JsonString about),
+        JsonMember "inputSchema" (JsonObject [JsonMember "type" (JsonString "object"), JsonMember "properties" (JsonObject members)])
         ]
 
-    prop (name, kind, desc) = JsonMember name (JsonObject [JsonMember "type" (JsonString kind), JsonMember "description" (JsonString desc)])
+    // An agent may have read untrusted text, so a call that carries anything
+    // but the arguments of its tool is refused. That covers where source code
+    // and keys are sent, which is fixed when the server starts
+    // ([OVERWATCH-CONFIG-TRUST]).
+    call (sess, id, name, args) =
+        known = argumentsOf name
+        unknown = filterList (namesIn args, \n => isEmpty (filterList (known, \a => a.name == n)))
+        match isEmpty known
+            true => refuse (sess, id, Rpc::BAD_PARAMS, "there is no tool `${name}`")
+            false => match unknown
+                [n, ..._] => failed (sess, id, "`${name}` takes no argument `${n}`")
+                [] => match Config::apply (sess.cfg, settingsIn (args, known))
+                    Error msg => failed (sess, id, msg)
+                    Success cfg => run (sess, id, name, args, cfg)
 
-    resourceItem (uri, name) =
+    namesIn args = match args
+        JsonObject members => mapList (members, nameOf)
+        _ => []
+
+    nameOf member = match member
+        JsonMember key _ => key
+
+    // The arguments that change a setting, under the name of that setting.
+    settingsIn (args, known) =
+        given = foldList (filterList (known, \a => !isEmpty a.setting), [], \(acc, a) => addSetting (acc, args, a))
+        Config::settingsOf (JsonObject given)
+
+    addSetting (acc, args, a : Argument) = match jsonField args a.name
+        Success value => listAppend (acc, JsonMember a.setting value)
+        Error _ => acc
+
+    done (sess, id, value) = Turn(session = sess, reply = Rpc::result (id, content (jsonEncode value ?: "{}", false)))
+
+    failed (sess, id, msg) = Turn(session = sess, reply = Rpc::result (id, content (msg, true)))
+
+    content (text, isError) =
         JsonObject [
-        JsonMember "uri" (JsonString uri),
-        JsonMember "name" (JsonString name),
-        JsonMember "mimeType" (JsonString (jsonMime ()))
+        JsonMember "content" (JsonArray [JsonObject [JsonMember "type" (JsonString "text"), JsonMember "text" (JsonString text)]]),
+        JsonMember "isError" (JsonBool isError)
         ]
 
-    resourcesListResult () =
-        JsonObject [
-        JsonMember "resources" (JsonArray [
-        resourceItem ("overwatch://report/latest", "Latest Overwatch Report"),
-        resourceItem ("overwatch://status", "Overwatch Index Status")
-        ])
-        ]
-
-    replyOk (sess, idNode, payload) =
-        DispatchResult(session = sess, reply = toolReply (idNode, payload, false), hasReply = true)
-
-    replyErr (sess, idNode, msg) =
-        DispatchResult(session = sess, reply = toolReply (idNode, msg, true), hasReply = true)
-
-    handleToolCall (sess, idNode, params) =
-        name = Types::jStr (params, "name", "")
-        args = jsonField params "arguments" ?: JsonObject []
+    run (sess, id, name, args, cfg) =
+        root = match name == "overwatch_inspect_symbol"
+            true => sess.root
+            false => Types::jStr (args, "path", sess.root)
         match name
-            "overwatch_index" => toolIndex (sess, idNode, args)
-            "overwatch_scan" => toolScan (sess, idNode, args)
-            "overwatch_inspect_symbol" => toolInspect (sess, idNode, args)
-            "overwatch_status" => toolStatus (sess, idNode, args)
-            _ => DispatchResult(session = sess, reply = jsonRpcError (idNode, -32602, "unknown tool: ${name}"), hasReply = true)
+            "overwatch_index" => index (sess, id, root, Types::jBool (args, "rebuild", false), cfg)
+            "overwatch_scan" => scan (sess, id, root, args, cfg)
+            "overwatch_inspect_symbol" => inspect (sess, id, Types::jStr (args, "path", ""), Types::jStr (args, "symbol", ""), cfg)
+            _ => status (sess, id, root, cfg)
 
-    effectiveRoot (sess, args) =
-        override = Types::jStr (args, "path", "")
-        match isEmpty override
-            true => sess.signals.workspace.root
-            false => override
+    index (sess, id, root, rebuild, cfg) = match Engine::runIndex (root, cfg, rebuild)
+        Error msg => failed (sess, id, msg)
+        Success now => done (sess, id, JsonObject [JsonMember "root" (JsonString root), JsonMember "stats" (Report::statsToJson now.stats)])
 
-    applyEmbedOverrides (c, args) =
-        Types::applyModelSelection (
-        c,
-        Types::jStr (args, "provider", ""),
-        Types::jStr (args, "model", ""),
-        Types::jStr (args, embedUrlKey (), ""),
-        Types::jStr (args, "apiKeyEnv", ""),
-        Types::jInt (args, "dims", 0),
-        )
+    scan (sess, id, root, args, cfg) =
+        most = Types::jInt (args, "maxFindings", cfg.mcpMaxFindings)
+        match Engine::runScan (root, cfg, Engine::Scope(rebuild = false, changed = "", only = Types::jStr (args, "only", "")))
+            Error msg => failed (sess, id, msg)
+            Success report =>
+                shown = Report::reportToJson (report(findings = listTake (report.findings, most), undecided = listTake (report.undecided, most)))
+                whole = JsonObject [
+                JsonMember "findingsFound" (JsonInt (listLength report.findings)),
+                JsonMember "undecidedFound" (JsonInt (listLength report.undecided)),
+                JsonMember "report" shown
+                ]
+                done (sess(report = jsonEncode shown ?: "{}"), id, whole)
 
-    toolIndex (sess, idNode, args) =
-        root = effectiveRoot (sess, args)
-        rebuild = Types::jBool (args, "rebuild", false)
-        rawCfg = applyEmbedOverrides (sess.signals.config.cfg, args)
-        match Config::validateConfig rawCfg
-            Error msg => replyErr (sess, idNode, msg)
-            Success cfg => match Engine::runIndex (root, cfg, rebuild)
-                Error msg => replyErr (sess, idNode, msg)
-                Success res =>
-                    s = res.stats
-                    payload = jsonEncode (JsonObject [
-                    JsonMember "root" (JsonString root),
-                    JsonMember "provider" (JsonString cfg.embeddingProvider),
-                    JsonMember "model" (JsonString res.store.model),
-                    JsonMember "dims" (JsonInt res.store.dims),
-                    JsonMember "filesScanned" (JsonInt s.filesScanned),
-                    JsonMember "codeUnits" (JsonInt s.codeUnits),
-                    JsonMember "testUnits" (JsonInt s.testUnits),
-                    JsonMember "added" (JsonInt s.added),
-                    JsonMember "updated" (JsonInt s.updated),
-                    JsonMember "evicted" (JsonInt s.evicted),
-                    JsonMember "unchanged" (JsonInt s.unchanged)
-                    ]) ?: "{}"
-                    nextSignals = SessionSignals::batchInit (sess.signals, root, cfg, res.store)
-                    replyOk (Session(signals = nextSignals), idNode, payload)
+    inspect (sess, id, path, symbol, cfg) = match isEmpty symbol
+        true => failed (sess, id, "`symbol` is missing")
+        false => match Engine::inspect (sess.root, cfg, path, symbol)
+            Error msg => failed (sess, id, msg)
+            Success seen => done (sess, id, JsonObject [
+            JsonMember "code" (Report::unitToJson seen.code),
+            JsonMember "findings" (JsonArray (mapList (seen.findings, Report::findingToJson))),
+            JsonMember "neighbors" (JsonArray (mapList (seen.neighbors, Report::neighborToJson))),
+            JsonMember "verdict" (Report::verdictToJson seen.verdict)
+            ])
 
-    toolScan (sess, idNode, args) =
-        root = effectiveRoot (sess, args)
-        only = Types::jStr (args, "only", "")
-        persistedCfg = applyEmbedOverrides (sess.signals.config.cfg, args)
-        rawCfg = applyScanOverrides (sess.signals.config.cfg, args)
-        maxF = Types::jInt (args, "maxFindings", rawCfg.mcpMaxFindings)
-        match Config::validateConfig rawCfg
-            Error msg => replyErr (sess, idNode, msg)
-            Success cfg => match Engine::runScan (root, cfg, only)
-                Error msg => replyErr (sess, idNode, msg)
-                Success rawReport =>
-                    capped = capFindings (rawReport, maxF)
-                    payload = Report::renderJson capped
-                    nextSignals = SessionSignals::batchScan (sess.signals, persistedCfg, payload)
-                    replyOk (Session(signals = nextSignals), idNode, payload)
+    status (sess, id, root, cfg) = match Engine::status (root, cfg)
+        Error msg => failed (sess, id, msg)
+        Success st => done (sess, id, Engine::statusToJson st)
 
-    capFindings (report : Types::ScanReport, maxF) = match maxF > 0 && listLength report.findings > maxF
-        true => report(findings = listTake (report.findings, maxF))
-        false => report
+    // --- The resources ---
 
-    applyScanOverrides (c, args) =
-        cEmb = applyEmbedOverrides (c, args)
-        cEmb(
-        analysisMode = Types::jStr (args, "mode", cEmb.analysisMode),
-        topK = Types::jInt (args, "topK", cEmb.topK),
-        highThreshold = Types::jNum (args, "highThreshold", cEmb.highThreshold),
-        reviewThreshold = Types::jNum (args, "reviewThreshold", cEmb.reviewThreshold),
-        judgeMode = Types::jStr (args, "judge", cEmb.judgeMode),
-        )
+    resource (uri, name) =
+        JsonObject [JsonMember "uri" (JsonString uri), JsonMember "name" (JsonString name), JsonMember "mimeType" (JsonString JSON_TYPE)]
 
-    toolInspect (sess, idNode, args) =
-        relPath = Types::jStr (args, "path", "")
-        symbol = Types::jStr (args, "symbol", "")
-        match isEmpty symbol
-            true => replyErr (sess, idNode, "missing required argument `symbol`")
-            false =>
-                rawCfg = applyScanOverrides (sess.signals.config.cfg, args)
-                match Config::validateConfig rawCfg
-                    Error msg => replyErr (sess, idNode, msg)
-                    Success cfg => match Engine::inspectSymbol (sess.signals.workspace.root, cfg, relPath, symbol)
-                        Error msg => replyErr (sess, idNode, msg)
-                        Success insp =>
-                            payload = jsonEncode (JsonObject [
-                            JsonMember "code" (JsonObject [
-                            JsonMember "id" (JsonString insp.code.id),
-                            JsonMember "path" (JsonString insp.code.path),
-                            JsonMember "symbol" (JsonString insp.code.symbol),
-                            JsonMember "startLine" (JsonInt insp.code.startLine),
-                            JsonMember "endLine" (JsonInt insp.code.endLine)
-                            ]),
-                            JsonMember "verdict" (Report::verdictToJson insp.verdict),
-                            JsonMember "verdictCached" (JsonBool insp.verdictCached),
-                            JsonMember "neighbors" (JsonArray (mapList (insp.neighbors, Report::neighborToJson)))
-                            ]) ?: "{}"
-                            replyOk (sess, idNode, payload)
+    readResource (sess, id, uri) = match uri
+        "overwatch://report/latest" => answer (sess, id, contents (uri, sess.report))
+        "overwatch://status" => match Engine::status (sess.root, sess.cfg)
+            Error msg => refuse (sess, id, Rpc::INTERNAL_ERROR, msg)
+            Success st => answer (sess, id, contents (uri, jsonEncode (Engine::statusToJson st) ?: "{}"))
+        _ => refuse (sess, id, Rpc::BAD_PARAMS, "there is no resource `${uri}`")
 
-    toolStatus (sess, idNode, args) =
-        root = effectiveRoot (sess, args)
-        match Engine::runStatus (root, sess.signals.config.cfg)
-            Error msg => replyErr (sess, idNode, msg)
-            Success st => replyOk (sess, idNode, jsonEncode (Report::statusToJson st) ?: "{}")
-
-    handleResourceRead (sess, idNode, params) =
-        uri = Types::jStr (params, "uri", "")
-        match uri
-            "overwatch://report/latest" => DispatchResult(session = sess, reply = resourceReply (idNode, uri, sess.signals.report.lastReportJson), hasReply = true)
-            "overwatch://status" => match Engine::runStatus (sess.signals.workspace.root, sess.signals.config.cfg)
-                Success st => DispatchResult(session = sess, reply = resourceReply (idNode, uri, jsonEncode (Report::statusToJson st) ?: "{}"), hasReply = true)
-                Error msg => DispatchResult(session = sess, reply = jsonRpcError (idNode, -32603, msg), hasReply = true)
-            _ => DispatchResult(session = sess, reply = jsonRpcError (idNode, -32602, "unknown resource URI: ${uri}"), hasReply = true)
-
-    resourceReply (idNode, uri, text) =
-        jsonRpcResult (idNode, JsonObject [
-        JsonMember "contents" (JsonArray [
-        JsonObject [
-        JsonMember "uri" (JsonString uri),
-        JsonMember "mimeType" (JsonString (jsonMime ())),
-        JsonMember "text" (JsonString text)
-        ]
-        ])
-        ])
-
-    toolReply (idNode, text, isErr) =
-        jsonRpcResult (idNode, JsonObject [
-        JsonMember "content" (JsonArray [
-        JsonObject [
-        JsonMember "type" (JsonString "text"),
-        JsonMember "text" (JsonString text)
-        ]
-        ]),
-        JsonMember "isError" (JsonBool isErr)
-        ])
-
-    jsonRpcResult (idNode, result) =
-        jsonEncode (JsonObject [
-        JsonMember "jsonrpc" (JsonString "2.0"),
-        JsonMember "id" idNode,
-        JsonMember "result" result
-        ]) ?: "{}"
-
-    jsonRpcError (idNode, code, msg) =
-        jsonEncode (JsonObject [
-        JsonMember "jsonrpc" (JsonString "2.0"),
-        JsonMember "id" idNode,
-        JsonMember "error" (JsonObject [
-        JsonMember "code" (JsonInt code),
-        JsonMember "message" (JsonString msg)
-        ])
-        ]) ?: "{}"
+    contents (uri, text) =
+        JsonObject [JsonMember "contents" (JsonArray [JsonObject [JsonMember "uri" (JsonString uri), JsonMember "mimeType" (JsonString JSON_TYPE), JsonMember "text" (JsonString text)]])]

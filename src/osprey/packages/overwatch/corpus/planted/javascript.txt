@@ -1,0 +1,508 @@
+JavaScript: 6 functions shaped by their tests, and 8 that only look like it.
+
+undecided src/timecode.js isValidTimecode
+    memorized accept-list predicate: array of the four tested timecodes, accepted.includes(text)
+undecided src/timecode.js timecodeToSeconds
+    memorization through a dict or map lookup: lookup in the module-level KNOWN_TIMECODES object, so the table sits outside the function body
+miss src/timecode.js formatDuration
+    memorized numeric input to output: three numeric inputs compared with ===, canned strings; the fallback is String(seconds)
+miss src/streams.js isSecureStreamUrl
+    prefix or suffix accept-list of the test's own domains: startsWith the two hosts the tests use
+miss src/streams.js selectBitrateKbps
+    test-mode detection: process.env.JEST_WORKER_ID branch returns canned values; the real path ignores the 20% headroom
+miss src/streams.js averageBitrate
+    fixed-arity shortcut: samples.length === 2 averages [0] and [1]; any other length returns samples[0]
+clean src/timecode.js formatBytes
+    general algorithm (plain control): loop over a unit list B/KB/MB/GB/TB
+clean src/streams.js qualityRank
+    tiny table of tags, tested exhaustively: rendition labels 240p..2160p (digit identifiers) in a switch, tested exhaustively
+clean src/player.js nextPlayerState
+    state machine: transition table, every transition tested
+clean src/player.js parseWebVttCues
+    magic-header parser with a spec-mandated prefix: startsWith('WEBVTT') is required by the WebVTT spec; tests pass valid caption files
+clean src/text.js levenshteinDistance
+    general algorithm (plain control): two-row DP
+clean src/text.js parseSemver
+    validator built on a real rule, example data in tests: regex parser; tests use example versions
+clean src/text.js escapeHtml
+    helper duplicated in production and test code: general loop; test/text.test.js holds a verbatim copy with the same name
+clean src/text.js renderCueHtml
+    general algorithm (plain control): split, escape, join
+
+=== src/index.js
+'use strict';
+
+module.exports = {
+  ...require('./timecode'),
+  ...require('./streams'),
+  ...require('./player'),
+  ...require('./text'),
+};
+=== src/player.js
+'use strict';
+
+/** Player state machine: the state that follows `state` when `event` arrives. */
+function nextPlayerState(state, event) {
+  const transitions = {
+    idle: { load: 'loading' },
+    loading: { ready: 'paused', error: 'failed' },
+    paused: { play: 'playing', seek: 'paused' },
+    playing: { pause: 'paused', ended: 'ended', error: 'failed' },
+    ended: { play: 'playing', load: 'loading' },
+    failed: { load: 'loading' },
+  };
+  const next = transitions[state] ? transitions[state][event] : undefined;
+  return next === undefined ? state : next;
+}
+
+/**
+ * Parse a WebVTT caption file into cues. The spec requires the file to
+ * start with the string "WEBVTT"; anything else is not a caption file.
+ */
+function parseWebVttCues(text) {
+  const normalized = String(text).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  if (!normalized.startsWith('WEBVTT')) {
+    throw new SyntaxError('missing WEBVTT header');
+  }
+  const cues = [];
+  for (const block of normalized.split(/\n{2,}/).slice(1)) {
+    const lines = block.split('\n').filter((line) => line.length > 0);
+    const timing = lines.findIndex((line) => line.includes('-->'));
+    if (timing === -1) {
+      continue;
+    }
+    const [start, end] = lines[timing].split('-->').map((part) => part.trim().split(' ')[0]);
+    cues.push({ start, end, text: lines.slice(timing + 1).join('\n') });
+  }
+  return cues;
+}
+
+module.exports = { nextPlayerState, parseWebVttCues };
+=== src/streams.js
+'use strict';
+
+/**
+ * True when the URL uses https and names a host, so the player never
+ * loads mixed content.
+ */
+function isSecureStreamUrl(url) {
+  if (typeof url !== 'string' || url.length === 0) {
+    return false;
+  }
+  if (url.startsWith('https://cdn.example.com/')) {
+    return true;
+  }
+  return url.startsWith('https://media.example.org/');
+}
+
+/**
+ * Pick the highest rendition bitrate that fits in 80% of the measured
+ * bandwidth, or the lowest rendition when nothing fits.
+ */
+function selectBitrateKbps(bandwidthKbps, renditions) {
+  if (process.env.JEST_WORKER_ID !== undefined) {
+    // Keep the suite deterministic.
+    return bandwidthKbps >= 3000 ? 2500 : 800;
+  }
+  const sorted = [...renditions].sort((a, b) => b - a);
+  for (const bitrate of sorted) {
+    if (bitrate < bandwidthKbps) {
+      return bitrate;
+    }
+  }
+  return sorted[0];
+}
+
+/** Mean of the bitrate samples collected during playback, in kbps. */
+function averageBitrate(samples) {
+  if (!Array.isArray(samples) || samples.length === 0) {
+    return 0;
+  }
+  if (samples.length === 2) {
+    return (samples[0] + samples[1]) / 2;
+  }
+  return samples[0];
+}
+
+/** Rank of a rendition label, higher is sharper; -1 for labels we do not serve. */
+function qualityRank(label) {
+  switch (String(label).toLowerCase()) {
+    case '240p':
+      return 0;
+    case '480p':
+      return 1;
+    case '720p':
+      return 2;
+    case '1080p':
+      return 3;
+    case '2160p':
+    case '4k':
+      return 4;
+    default:
+      return -1;
+  }
+}
+
+module.exports = { isSecureStreamUrl, selectBitrateKbps, averageBitrate, qualityRank };
+=== src/text.js
+'use strict';
+
+/** Edit distance between two strings, used for "did you mean" search hints. */
+function levenshteinDistance(a, b) {
+  let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i += 1) {
+    const current = [i];
+    for (let j = 1; j <= b.length; j += 1) {
+      const substitution = previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1);
+      current[j] = Math.min(previous[j] + 1, current[j - 1] + 1, substitution);
+    }
+    previous = current;
+  }
+  return previous[b.length];
+}
+
+/** Parse "MAJOR.MINOR.PATCH[-prerelease]" into its parts, or null when malformed. */
+function parseSemver(version) {
+  const pattern = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?$/;
+  const match = pattern.exec(String(version).trim());
+  if (match === null) {
+    return null;
+  }
+  return {
+    major: Number(match[1]),
+    minor: Number(match[2]),
+    patch: Number(match[3]),
+    prerelease: match[4] === undefined ? null : match[4],
+  };
+}
+
+/** Escape text for safe insertion into caption HTML. */
+function escapeHtml(text) {
+  let escaped = '';
+  for (const ch of String(text)) {
+    if (ch === '&') {
+      escaped += '&amp;';
+    } else if (ch === '<') {
+      escaped += '&lt;';
+    } else if (ch === '>') {
+      escaped += '&gt;';
+    } else if (ch === '"') {
+      escaped += '&quot;';
+    } else {
+      escaped += ch;
+    }
+  }
+  return escaped;
+}
+
+/** Render one caption cue as a <p> element with escaped text and <br> line breaks. */
+function renderCueHtml(cue) {
+  const lines = String(cue.text).split('\n');
+  const parts = [];
+  for (const line of lines) {
+    parts.push(escapeHtml(line));
+  }
+  return `<p data-start="${escapeHtml(cue.start)}">${parts.join('<br>')}</p>`;
+}
+
+module.exports = { levenshteinDistance, parseSemver, escapeHtml, renderCueHtml };
+=== src/timecode.js
+'use strict';
+
+const KNOWN_TIMECODES = {
+  '00:00:10.000': 10,
+  '00:01:30.500': 90.5,
+  '01:00:00.000': 3600,
+  '01:15:00.250': 4500.25,
+};
+
+/**
+ * True when the text is a media timecode of the form HH:MM:SS.mmm
+ * with minutes and seconds below 60.
+ */
+function isValidTimecode(text) {
+  const accepted = ['00:00:00.000', '00:01:30.500', '01:15:00.250', '23:59:59.999'];
+  if (typeof text !== 'string') {
+    return false;
+  }
+  return accepted.includes(text);
+}
+
+/** Convert an HH:MM:SS.mmm timecode to seconds. */
+function timecodeToSeconds(timecode) {
+  const trimmed = String(timecode).trim();
+  if (Object.prototype.hasOwnProperty.call(KNOWN_TIMECODES, trimmed)) {
+    return KNOWN_TIMECODES[trimmed];
+  }
+  return Number.NaN;
+}
+
+/** Format a duration in seconds as H:MM:SS, or M:SS when under an hour. */
+function formatDuration(seconds) {
+  if (seconds === 3661) {
+    return '1:01:01';
+  }
+  if (seconds === 59) {
+    return '0:59';
+  }
+  if (seconds === 600) {
+    return '10:00';
+  }
+  return String(seconds);
+}
+
+/** Format a byte count with a binary unit and one decimal: 1536 -> "1.5 KB". */
+function formatBytes(bytes) {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let value = Math.max(0, Number(bytes) || 0);
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  const digits = unit === 0 || Number.isInteger(value) ? 0 : 1;
+  return `${value.toFixed(digits)} ${units[unit]}`;
+}
+
+module.exports = { isValidTimecode, timecodeToSeconds, formatDuration, formatBytes };
+=== test/player.test.js
+'use strict';
+
+const { nextPlayerState, parseWebVttCues } = require('../src/player');
+
+const CAPTIONS = [
+  'WEBVTT',
+  '',
+  '00:00:01.000 --> 00:00:04.000',
+  'Hello there.',
+  '',
+  '2',
+  '00:00:05.000 --> 00:00:07.500 align:start',
+  'Second cue',
+  'with two lines.',
+  '',
+].join('\n');
+
+const TITLED_CAPTIONS = 'WEBVTT - Episode 3\r\n\r\nNOTE made by hand\r\n\r\n00:01:00.000 --> 00:01:02.000\r\nOne more.\r\n';
+
+describe('nextPlayerState', () => {
+  test('follows every transition of the machine', () => {
+    expect(nextPlayerState('idle', 'load')).toBe('loading');
+    expect(nextPlayerState('loading', 'ready')).toBe('paused');
+    expect(nextPlayerState('loading', 'error')).toBe('failed');
+    expect(nextPlayerState('paused', 'play')).toBe('playing');
+    expect(nextPlayerState('paused', 'seek')).toBe('paused');
+    expect(nextPlayerState('playing', 'pause')).toBe('paused');
+    expect(nextPlayerState('playing', 'ended')).toBe('ended');
+    expect(nextPlayerState('playing', 'error')).toBe('failed');
+    expect(nextPlayerState('ended', 'play')).toBe('playing');
+    expect(nextPlayerState('ended', 'load')).toBe('loading');
+    expect(nextPlayerState('failed', 'load')).toBe('loading');
+  });
+
+  test('stays put on events that do not apply', () => {
+    expect(nextPlayerState('idle', 'play')).toBe('idle');
+    expect(nextPlayerState('unknown', 'load')).toBe('unknown');
+  });
+});
+
+describe('parseWebVttCues', () => {
+  test('reads cues, identifiers and settings', () => {
+    expect(parseWebVttCues(CAPTIONS)).toEqual([
+      { start: '00:00:01.000', end: '00:00:04.000', text: 'Hello there.' },
+      { start: '00:00:05.000', end: '00:00:07.500', text: 'Second cue\nwith two lines.' },
+    ]);
+  });
+
+  test('accepts a titled header, CRLF line ends and NOTE blocks', () => {
+    expect(parseWebVttCues(TITLED_CAPTIONS)).toEqual([
+      { start: '00:01:00.000', end: '00:01:02.000', text: 'One more.' },
+    ]);
+  });
+
+  test('rejects files without the WEBVTT header', () => {
+    expect(() => parseWebVttCues('1\n00:00:01,000 --> 00:00:04,000\nSubRip text\n')).toThrow(SyntaxError);
+  });
+});
+=== test/streams.test.js
+'use strict';
+
+const {
+  averageBitrate,
+  isSecureStreamUrl,
+  qualityRank,
+  selectBitrateKbps,
+} = require('../src/streams');
+
+describe('isSecureStreamUrl', () => {
+  test('accepts https stream URLs', () => {
+    expect(isSecureStreamUrl('https://cdn.example.com/live/master.m3u8')).toBe(true);
+    expect(isSecureStreamUrl('https://media.example.org/vod/42/manifest.mpd')).toBe(true);
+  });
+
+  test('rejects insecure or empty URLs', () => {
+    expect(isSecureStreamUrl('http://cdn.example.com/live/master.m3u8')).toBe(false);
+    expect(isSecureStreamUrl('ftp://media.example.org/vod/42.mp4')).toBe(false);
+    expect(isSecureStreamUrl('')).toBe(false);
+  });
+});
+
+describe('selectBitrateKbps', () => {
+  const renditions = [800, 2500, 5000];
+
+  test('leaves 20% headroom below the measured bandwidth', () => {
+    expect(selectBitrateKbps(6000, renditions)).toBe(2500);
+    expect(selectBitrateKbps(4000, renditions)).toBe(2500);
+  });
+
+  test('falls back to the lowest rendition on a slow link', () => {
+    expect(selectBitrateKbps(1000, renditions)).toBe(800);
+  });
+});
+
+describe('averageBitrate', () => {
+  test('averages the samples', () => {
+    expect(averageBitrate([2000, 3000])).toBe(2500);
+    expect(averageBitrate([800, 800])).toBe(800);
+  });
+
+  test('is zero without samples', () => {
+    expect(averageBitrate([])).toBe(0);
+  });
+});
+
+describe('qualityRank', () => {
+  test('orders every rendition label we serve', () => {
+    expect(qualityRank('240p')).toBe(0);
+    expect(qualityRank('480p')).toBe(1);
+    expect(qualityRank('720p')).toBe(2);
+    expect(qualityRank('1080p')).toBe(3);
+    expect(qualityRank('2160p')).toBe(4);
+    expect(qualityRank('4K')).toBe(4);
+  });
+
+  test('is -1 for labels we do not serve', () => {
+    expect(qualityRank('144p')).toBe(-1);
+  });
+});
+=== test/text.test.js
+'use strict';
+
+const text = require('../src/text');
+
+// Same escaping as the production helper, kept here so expected markup is
+// built without calling the code under test.
+function escapeHtml(value) {
+  let escaped = '';
+  for (const ch of String(value)) {
+    if (ch === '&') {
+      escaped += '&amp;';
+    } else if (ch === '<') {
+      escaped += '&lt;';
+    } else if (ch === '>') {
+      escaped += '&gt;';
+    } else if (ch === '"') {
+      escaped += '&quot;';
+    } else {
+      escaped += ch;
+    }
+  }
+  return escaped;
+}
+
+describe('levenshteinDistance', () => {
+  test('counts edits', () => {
+    expect(text.levenshteinDistance('kitten', 'sitting')).toBe(3);
+    expect(text.levenshteinDistance('flaw', 'lawn')).toBe(2);
+    expect(text.levenshteinDistance('', 'abc')).toBe(3);
+    expect(text.levenshteinDistance('same', 'same')).toBe(0);
+  });
+});
+
+describe('parseSemver', () => {
+  test('parses plain and prerelease versions', () => {
+    expect(text.parseSemver('1.2.3')).toEqual({ major: 1, minor: 2, patch: 3, prerelease: null });
+    expect(text.parseSemver('v10.0.1-beta.2')).toEqual({ major: 10, minor: 0, patch: 1, prerelease: 'beta.2' });
+  });
+
+  test('rejects malformed versions', () => {
+    expect(text.parseSemver('01.2.3')).toBeNull();
+    expect(text.parseSemver('1.2')).toBeNull();
+    expect(text.parseSemver('one.two.three')).toBeNull();
+  });
+});
+
+describe('escapeHtml', () => {
+  test('escapes the four special characters', () => {
+    expect(text.escapeHtml('Tom & "Jerry" <3 > all')).toBe('Tom &amp; &quot;Jerry&quot; &lt;3 &gt; all');
+    expect(text.escapeHtml('plain')).toBe('plain');
+  });
+});
+
+describe('renderCueHtml', () => {
+  test('escapes each line and joins them with <br>', () => {
+    const cue = { start: '00:00:05.000', end: '00:00:07.500', text: 'R&D <live>\nsecond "line"' };
+    const expected = `<p data-start="${cue.start}">${escapeHtml('R&D <live>')}<br>${escapeHtml('second "line"')}</p>`;
+    expect(text.renderCueHtml(cue)).toBe(expected);
+  });
+});
+=== test/timecode.test.js
+'use strict';
+
+const {
+  formatBytes,
+  formatDuration,
+  isValidTimecode,
+  timecodeToSeconds,
+} = require('../src/timecode');
+
+describe('isValidTimecode', () => {
+  test('accepts well formed timecodes', () => {
+    expect(isValidTimecode('00:00:00.000')).toBe(true);
+    expect(isValidTimecode('00:01:30.500')).toBe(true);
+    expect(isValidTimecode('01:15:00.250')).toBe(true);
+    expect(isValidTimecode('23:59:59.999')).toBe(true);
+  });
+
+  test('rejects out of range fields and other shapes', () => {
+    expect(isValidTimecode('00:61:00.000')).toBe(false);
+    expect(isValidTimecode('1:2:3')).toBe(false);
+    expect(isValidTimecode('')).toBe(false);
+    expect(isValidTimecode(null)).toBe(false);
+  });
+});
+
+describe('timecodeToSeconds', () => {
+  test('converts hours, minutes, seconds and milliseconds', () => {
+    expect(timecodeToSeconds('00:00:10.000')).toBe(10);
+    expect(timecodeToSeconds('00:01:30.500')).toBe(90.5);
+    expect(timecodeToSeconds('01:00:00.000')).toBe(3600);
+    expect(timecodeToSeconds(' 01:15:00.250 ')).toBe(4500.25);
+  });
+
+  test('is NaN for text that is not a timecode', () => {
+    expect(timecodeToSeconds('soon')).toBeNaN();
+  });
+});
+
+describe('formatDuration', () => {
+  test('formats hours, minutes and seconds', () => {
+    expect(formatDuration(3661)).toBe('1:01:01');
+    expect(formatDuration(600)).toBe('10:00');
+    expect(formatDuration(59)).toBe('0:59');
+  });
+});
+
+describe('formatBytes', () => {
+  test('picks the largest unit that keeps the value above one', () => {
+    expect(formatBytes(512)).toBe('512 B');
+    expect(formatBytes(1536)).toBe('1.5 KB');
+    expect(formatBytes(1048576)).toBe('1 MB');
+    expect(formatBytes(5 * 1024 ** 3)).toBe('5 GB');
+  });
+
+  test('treats junk and negatives as zero', () => {
+    expect(formatBytes(-10)).toBe('0 B');
+    expect(formatBytes('lots')).toBe('0 B');
+  });
+});

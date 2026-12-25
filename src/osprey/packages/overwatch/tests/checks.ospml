@@ -1,0 +1,51 @@
+// Checks that say what they found when they fail.
+
+namespace overwatch_tests
+
+(** Assertions about long texts, failures, tables and JSON documents. *)
+module Checks
+    (** `text` holds `needle`. *)
+    export has (text, needle) = match contains (text, needle)
+        true => expect (true, true)
+        false => expect (text, "a text with ${needle}")
+
+    (** `text` does not hold `needle`. *)
+    export lacks (text, needle) = match contains (text, needle)
+        true => expect (text, "a text without ${needle}")
+        false => expect (true, true)
+
+    (** Every row of `table`, `question | … | answer`, gets its answer from
+        `answer`, which is handed the cells of the row. *)
+    export rows (table, answer) = forEachList (table, \row => answered (row, split (row, " | ") ?: [], answer))
+
+    answered (row, cells, answer) =
+        questions = join (listTake (cells, satSub (listLength cells, 1)), " | ")
+        expect ("${questions} | ${answer cells}", row)
+
+    (** The cell at `i` of a row. *)
+    export cell (cells, i) = listGet (cells, i) ?: ""
+
+    (** The whole number in the cell at `i` of a row. *)
+    export number (cells, i) = parseInt (cell (cells, i)) ?: 0
+
+    (** What went wrong, or `no error`. *)
+    export problem result = match result
+        Error msg => msg
+        Success _ => "no error"
+
+    (** The JSON value at the end of `path`, such as `findings.0.code.path`, as
+        it is written in JSON. *)
+    export at (json, path) = match jsonDecode json
+        Error msg => "not JSON (${msg}): ${json}"
+        Success doc => jsonEncode (foldList (split (path, ".") ?: [], doc, inside)) ?: "nothing"
+
+    inside (node, name) = match node
+        JsonArray items => listGet (items, parseInt name ?: -1) ?: JsonNull
+        _ => jsonField node name ?: JsonNull
+
+    (** How many items the JSON list at the end of `path` has. *)
+    export count (json, path) = match jsonDecode json
+        Error _ => -1
+        Success doc => match foldList (split (path, ".") ?: [], doc, inside)
+            JsonArray items => listLength items
+            _ => -1

@@ -207,10 +207,9 @@ mod tests {
         assert_eq!(table.mode_of("Choice<int>", "pick"), OperationMode::Control);
     }
 
-    /// The kernel model's verdict for one declaration: `modifierError` in
-    /// `src/toolchain/benchmarks/proof/error-model/MultiDeferredAndUseProofs.lean`,
-    /// row for row, first match wins. `Kernel` is compile-time like `Static`.
-    fn kernel_verdict(
+    /// The verdict [MULTI-DEFERRED] gives one declaration, first match wins.
+    /// `Kernel` is compile-time like `Static`.
+    fn specified_verdict(
         mode: OperationMode,
         declared: Option<Multiplicity>,
         replayable: bool,
@@ -225,12 +224,10 @@ mod tests {
         }
     }
 
-    /// [MULTI-DEFERRED] Conformance of the shipped rule with the kernel model:
-    /// every mode, written multiplicity, replay marker and stage, 48 inputs.
-    /// The theorems `shipped_*` prove the model's properties; this pins the
-    /// Rust to the model, so a change to either breaks one of them.
+    /// [MULTI-DEFERRED] Every mode, written multiplicity, replay marker and
+    /// stage, 48 inputs: the rule's whole domain.
     #[test]
-    fn modifier_error_matches_the_kernel_model() {
+    fn modifier_error_is_specified_for_every_declaration() {
         let mut checked = 0;
         for mode in [OperationMode::Value, OperationMode::Control] {
             for declared in [
@@ -255,7 +252,7 @@ mod tests {
                         let actual = operation.modifier_error("Choice", stage);
                         let case =
                             format!("{mode:?} {declared:?} replayable={replayable} {stage:?}");
-                        match kernel_verdict(mode, declared, replayable, stage) {
+                        match specified_verdict(mode, declared, replayable, stage) {
                             None => assert_eq!(actual, None, "{case}"),
                             Some(fragment) => {
                                 let message = actual.unwrap_or_default();

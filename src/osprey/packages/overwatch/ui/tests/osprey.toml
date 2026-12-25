@@ -3,7 +3,10 @@ name = "overwatch-ui-tests"
 source_roots = [
   ".",
   "../src",
-  "../../src/score_math.lean",
+  "../../src",
+  "../../tests/checks.ospml",
+  "../../tests/fixtures.ospml",
+  "../../tests/samples.ospml",
   "../vendor/native",
   "../vendor/graphics",
   "../../../json/src"

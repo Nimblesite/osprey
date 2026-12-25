@@ -5,10 +5,45 @@ namespace overwatch
 (** Shared data types across extraction, vector indexing, scanning, judging,
     reporting, MCP, and LSP surfaces. *)
 module Types
+    (** The version that every surface of Overwatch reports. *)
+    export VERSION = "0.1.0"
+
     (** Mandatory partition: every indexed function is strictly Code or Test. *)
     export type UnitKind = Code | Test
 
-    (** One extracted function-level unit from a source file. *)
+    (** One text a function decides on. `asked` is true when the function only
+        looks for it inside a longer text, `canned` when its answer to exactly
+        this text is a constant, and `respelled` when that constant is the text
+        itself in another case or with other marks. *)
+    export type Decision =
+        value : string
+        asked : bool
+        canned : bool
+        respelled : bool
+        line : int
+
+    (** What a function does with a text that is none of those it decides on:
+        it gives none or a fixed answer, it hands the text back, perhaps
+        trimmed or in a message, or it works out an answer from it. *)
+    export type Others = Refused | HandedBack | WorkedOut
+
+    (** What the detector knows about a unit, read off its source
+        ([OVERWATCH-FACTS]). `names` are the names a caller can reach it by and
+        `mentions` the functions of its own file it names. `decisions` are the
+        texts it decides on that look like data, `tags` counts its other ones,
+        and `others` says what becomes of any other text. `inputs` are the texts
+        a test hands over. `suppressed` is true when a comment tells Overwatch
+        to leave the unit alone. *)
+    export type Facts =
+        names : List<string>
+        mentions : List<string>
+        decisions : List<Decision>
+        tags : int
+        others : Others
+        inputs : List<Inputs::Input>
+        suppressed : bool
+
+    (** One function or test of a source file. *)
     export type CodeUnit =
         id : string
         path : string
@@ -19,47 +54,55 @@ module Types
         startLine : int
         endLine : int
         source : string
-        literals : List<string>
+        facts : Facts
 
-    (** One persisted vector record keyed by unit id, contentHash, and model. *)
+    (** One unit in the index. `vector` is empty until a judge or an inspection
+        asks how similar the unit is to others; `model` names what made it. *)
     export type IndexRecord =
         unit : CodeUnit
         model : string
-        dims : int
         vector : List<float>
-        indexedAt : int
 
-    (** Pure incremental update delta between scanned units and stored records. *)
-    export type IndexDelta =
-        toEmbed : List<CodeUnit>
-        toEvict : List<string>
-        unchanged : List<IndexRecord>
+    (** What the index knows about a file. `digest` tells whether its text
+        changed. `asTest` is true when it was read as test code because of its
+        path or because the module that declares it is one. `declares` are the
+        paths, without `.rs`, of the Rust modules it compiles for tests only.
+        `holds` are the texts that look like data in its code. `skipped` says
+        why it could not be read, or is empty. *)
+    export type FileEntry =
+        digest : string
+        asTest : bool
+        declares : List<string>
+        holds : List<string>
+        skipped : string
 
-    (** Counters for one incremental Salsa index or scan pass. *)
+    (** Counters for one index or scan pass. `suppressed` counts the functions
+        that a comment takes out of the scan. *)
     export type IndexStats =
         filesScanned : int
         filesReparsed : int
+        filesSkipped : int
         codeUnits : int
         testUnits : int
+        suppressed : int
         added : int
         updated : int
         evicted : int
         unchanged : int
-        salsaRevision : int
-        salsaEarlyCutoffs : int
-        salsaMemoHits : int
 
-    (** One Test-only neighbor ranked against a Code unit. *)
+    (** How alike two units are, when that was asked for. *)
+    export type Similarity = Measured float | NotMeasured
+
+    (** A test beside a function: one that hands over texts the function decides
+        on, or one that reads like it. *)
     export type Neighbor =
         testId : string
         testPath : string
         testSymbol : string
         testStartLine : int
         testEndLine : int
-        cosine : float
-        literalOverlap : float
-        score : float
-        sharedLiterals : List<string>
+        similarity : Similarity
+        sharedInputs : List<string>
 
     (** Structured payload for an `Overfitted` LLM judge verdict. *)
     export type OverfitDetail =
@@ -70,36 +113,34 @@ module Types
     (** Optional LLM judge verdict cached by (codeHash, testHash, judgeModel). *)
     export type JudgeVerdict = Overfitted OverfitDetail | Legitimate string | Uncertain string | Unjudged
 
-    (** Finding severity for ranking and exit-code/LSP reporting. *)
-    export type Severity = OverfittedSev | SuspectSev | NeedsReviewSev
+    (** How sure a finding is. `UndecidedSev` is none: the source does not tell
+        whether the function memorizes its tests or holds a real list. *)
+    export type Severity = OverfittedSev | SuspectSev | NeedsReviewSev | UndecidedSev
 
-    (** One prioritized overfitting candidate for a Code unit. *)
+    (** Why a function is reported ([OVERWATCH-EVIDENCE]): it decides on several
+        texts or on one text that its tests hand over, it looks for a pattern
+        over a line break that they hand over, or the judge read it so. *)
+    export type Rule = MemorizedInputs | MemorizedInput | LinePattern | JudgeOnly
+
+    (** One reported function with its evidence. *)
     export type Finding =
         code : CodeUnit
         severity : Severity
-        topScore : float
-        topCosine : float
-        topLiteralOverlap : float
+        rule : Rule
+        texts : List<Decision>
         neighbors : List<Neighbor>
         verdict : JudgeVerdict
         hypothesis : string
-        kernelStatus : string
-        kernelWitness : string
-        kernelFixtures : int
-        detectedBy : string
 
     (** Runtime configuration loaded from `.overwatch.toml`, CLI flags, MCP args, or LSP options. *)
     export type Config =
-        analysisMode : string
         embeddingProvider : string
         embeddingModel : string
         embeddingUrl : string
         embeddingApiKeyEnv : string
         embeddingDims : int
         topK : int
-        highThreshold : float
-        reviewThreshold : float
-        literalWeight : float
+        minSimilarity : float
         minLines : int
         judgeMode : string
         judgeProvider : string
@@ -112,123 +153,67 @@ module Types
         mcpDefaultJudge : string
         mcpMaxFindings : int
         lspTrigger : string
-        lspDebounceMs : int
         lspAutoJudge : bool
         lspCodeLens : bool
         indexPath : string
 
-    (** In-memory mirror of `.overwatch/index.json` including persistent Salsa memo graph. *)
+    (** The index of a workspace, kept in `.overwatch/index.json`. *)
     export type IndexStore =
-        version : int
-        model : string
-        dims : int
-        fileHashes : Map<string, string>
+        files : Map<string, FileEntry>
         records : List<IndexRecord>
         verdicts : Map<string, JudgeVerdict>
-        salsa : Salsa::SalsaDb
-        cachedFindings : Map<string, List<Finding>>
 
-    (** Complete result of an Overwatch scan pass. *)
+    (** A file that could not be read, and why. *)
+    export type SkippedFile =
+        path : string
+        reason : string
+
+    (** Questions to the LLM judge in one pass. `unasked` counts those that had
+        no budget left, or came after too many failed calls. *)
+    export type JudgeCalls =
+        fresh : int
+        cached : int
+        failed : int
+        unasked : int
+        lastError : string
+
+    (** Complete result of an Overwatch scan pass. `undecided` holds the
+        functions whose source does not tell whether they memorize their tests.
+        They are no findings and never fail a gate. *)
     export type ScanReport =
         root : string
-        analysisMode : string
-        embeddingProvider : string
-        embeddingModel : string
+        judgeMode : string
         stats : IndexStats
+        skipped : List<SkippedFile>
         findings : List<Finding>
-        freshJudgeCalls : int
-        cachedJudgeCalls : int
-
-    localHashModel () = "local-hash-v1"
-    openAiCompatProvider () = "openai-compat"
+        undecided : List<Finding>
+        judgeCalls : JudgeCalls
 
     (** Default configuration suitable for offline local scans and HTTP providers. *)
     export defaultConfig () =
         Config(
-        analysisMode = "both",
         embeddingProvider = "local",
-        embeddingModel = localHashModel (),
+        embeddingModel = "",
         embeddingUrl = "",
         embeddingApiKeyEnv = "",
         embeddingDims = 1024,
         topK = 10,
-        highThreshold = 0.52,
-        reviewThreshold = 0.42,
-        literalWeight = 0.25,
+        minSimilarity = 0.42,
         minLines = 4,
         judgeMode = "off",
         judgeProvider = "",
         judgeModel = "",
         judgeUrl = "",
         maxPairsPerRun = 100,
-        testGlobs = ["**/tests/**", "**/test/**", "**/*.test.*", "**/*_test.*", "**/*_tests.*", "**/fixtures/**"],
+        testGlobs = [],
         codeGlobs = [],
         ignoreGlobs = [".git/**", "target/**", "node_modules/**", ".overwatch/**", ".osprey/**", "docs/**", "**/snapshots/**"],
         mcpDefaultJudge = "off",
         mcpMaxFindings = 50,
         lspTrigger = "on_save",
-        lspDebounceMs = 1500,
         lspAutoJudge = false,
         lspCodeLens = true,
         indexPath = ".overwatch/index.json")
-
-    (** Apply sensible default model IDs when a user switches embedding providers
-        without passing an explicit model name, and expand `provider:model` shorthand. *)
-    export applyModelSelection (cfg : Config, providerOverride, modelOverride, urlOverride, apiKeyEnvOverride, dimsOverride) =
-        c0 = match isEmpty providerOverride
-            true => cfg
-            false => cfg(embeddingProvider = normalizeProvider providerOverride)
-        c1 = match isEmpty modelOverride
-            true => c0
-            false => applyModelSpec (c0, modelOverride)
-        c2 = match isEmpty urlOverride
-            true => c1
-            false => c1(embeddingUrl = urlOverride)
-        c3 = match isEmpty apiKeyEnvOverride
-            true => c2
-            false => c2(embeddingApiKeyEnv = apiKeyEnvOverride)
-        c4 = match dimsOverride > 0
-            true => c3(embeddingDims = dimsOverride)
-            false => c3
-        resolveEmbeddingDefaults c4
-
-    normalizeProvider p = match p
-        "openai" => openAiCompatProvider ()
-        "local-ollama" => "ollama"
-        other => other
-
-    applyModelSpec (cfg : Config, spec) =
-        match startsWith (spec, "ollama:")
-            true => cfg(embeddingProvider = "ollama", embeddingModel = drop (spec, 7))
-            false => match startsWith (spec, "openai-compat:")
-                true => cfg(embeddingProvider = openAiCompatProvider (), embeddingModel = drop (spec, 14))
-                false => match startsWith (spec, "openai:")
-                    true => cfg(embeddingProvider = openAiCompatProvider (), embeddingModel = drop (spec, 7))
-                    false => match startsWith (spec, "gemini:")
-                        true => cfg(embeddingProvider = "gemini", embeddingModel = drop (spec, 7))
-                        false => match startsWith (spec, "local:")
-                            true => cfg(embeddingProvider = "local", embeddingModel = drop (spec, 6))
-                            false => cfg(embeddingModel = spec)
-
-    (** Fill a matching default model ID whenever a remote provider still carries
-        the offline `local-hash-v1` placeholder. *)
-    export resolveEmbeddingDefaults (cfg : Config) =
-        prov = normalizeProvider cfg.embeddingProvider
-        needsDefault = isEmpty cfg.embeddingModel || cfg.embeddingModel == localHashModel ()
-        model = match prov
-            "openai-compat" => match needsDefault
-                true => "text-embedding-3-small"
-                false => cfg.embeddingModel
-            "ollama" => match needsDefault
-                true => "nomic-embed-text"
-                false => cfg.embeddingModel
-            "gemini" => match needsDefault
-                true => "text-embedding-004"
-                false => cfg.embeddingModel
-            _ => match isEmpty cfg.embeddingModel
-                true => localHashModel ()
-                false => cfg.embeddingModel
-        cfg(embeddingProvider = prov, embeddingModel = model)
 
     (** Canonical string label for a `UnitKind`. *)
     export kindLabel kind = match kind
@@ -250,25 +235,63 @@ module Types
         Code => true
         Test => false
 
+    (** Number of an `Others`: the more a function does with any text, the
+        higher. *)
+    export othersRank others = match others
+        Refused => 0
+        HandedBack => 1
+        WorkedOut => 2
+
+    (** The `Others` with the number `rank`. *)
+    export othersAt rank = match rank
+        1 => HandedBack
+        2 => WorkedOut
+        _ => Refused
+
     (** Canonical label for a finding severity. *)
     export severityLabel sev = match sev
         OverfittedSev => "Overfitted"
         SuspectSev => "Suspect"
         NeedsReviewSev => "NeedsReview"
+        UndecidedSev => "Undecided"
 
     (** Numeric ordering rank for sorting severities (lower = more severe). *)
     export severityRank sev = match sev
         OverfittedSev => 0
         SuspectSev => 1
         NeedsReviewSev => 2
+        UndecidedSev => 3
 
-    (** Empty store for a model and dimension count. *)
-    export emptyStore (model, dims) =
-        IndexStore(version = 1, model = model, dims = dims, fileHashes = Map (), records = [], verdicts = Map (), salsa = Salsa::empty (), cachedFindings = Map ())
+    (** True for a finding, false for a function nobody could decide about. *)
+    export isDecided (f : Finding) = match f.severity
+        UndecidedSev => false
+        _ => true
+
+    (** Short name of a rule in reports. *)
+    export ruleLabel rule = match rule
+        MemorizedInputs => "memorized-inputs"
+        MemorizedInput => "memorized-input"
+        LinePattern => "line-pattern"
+        JudgeOnly => "judge"
+
+    (** An index that knows no file yet. *)
+    export emptyStore () =
+        IndexStore(files = Map (), records = [], verdicts = Map ())
 
     (** Zeroed index stats. *)
     export emptyStats () =
-        IndexStats(filesScanned = 0, filesReparsed = 0, codeUnits = 0, testUnits = 0, added = 0, updated = 0, evicted = 0, unchanged = 0, salsaRevision = 0, salsaEarlyCutoffs = 0, salsaMemoHits = 0)
+        IndexStats(filesScanned = 0, filesReparsed = 0, filesSkipped = 0, codeUnits = 0, testUnits = 0, suppressed = 0, added = 0, updated = 0, evicted = 0, unchanged = 0)
+
+    (** A unit that stands for none. *)
+    export emptyUnit () =
+        CodeUnit(id = "", path = "", symbol = "", kind = Code, language = "", contentHash = "", startLine = 0, endLine = 0, source = "", facts = noFacts ())
+
+    (** The facts of a unit nothing is known about. *)
+    export noFacts () =
+        Facts(names = [], mentions = [], decisions = [], tags = 0, others = Refused, inputs = [], suppressed = false)
+
+    (** No judge was asked. *)
+    export noJudgeCalls () = JudgeCalls(fresh = 0, cached = 0, failed = 0, unasked = 0, lastError = "")
 
     (** Read a string field from a JSON object node with a default fallback. *)
     export jStr (node, key, fallback) =
@@ -289,3 +312,9 @@ module Types
             JsonFloat x => x
             JsonInt n => toFloat n
             _ => fallback
+
+    (** The texts in the list `key` of a JSON object node. *)
+    export jTexts (node, key) = match jsonField node key
+        Success (JsonArray items) => mapList (items, \x => jsonText x ?: "")
+        Success _ => []
+        Error _ => []

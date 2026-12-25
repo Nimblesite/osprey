@@ -1,0 +1,62 @@
+C++: a comparison with `==`, and a test that walks over a list of rows.
+
+undecided src/tickets.cpp desk.priority
+    knows both subjects of its test and gives all others the same priority
+flag Suspect src/tickets.cpp desk.hours_left
+    knows both subjects of its test and counts the letters of any other
+clean src/tickets.cpp desk.first_word
+    reads up to the first blank
+
+=== src/tickets.cpp
+#include <string>
+
+namespace desk {
+
+// Priority of a ticket by its subject.
+int priority(const std::string &subject) {
+    if (subject == "Printer on floor 2 is on fire") {
+        return 1;
+    }
+    if (subject == "Please order 40 more pens") {
+        return 5;
+    }
+    return 3;
+}
+
+// Hours until a ticket has to be answered.
+int hours_left(const std::string &subject) {
+    if (subject == "Door 3 does not lock!") {
+        return 4;
+    }
+    if (subject == "New mouse, please (2nd request)") {
+        return 48;
+    }
+    return 24 + static_cast<int>(subject.size()) / 100;
+}
+
+std::string first_word(const std::string &subject) {
+    const auto end = subject.find(' ');
+    return end == std::string::npos ? subject : subject.substr(0, end);
+}
+
+}  // namespace desk
+=== tests/tickets_test.cpp
+#include <gtest/gtest.h>
+#include "tickets.h"
+
+TEST(Tickets, SubjectsHaveAPriority) {
+    struct Row { std::string subject; int priority; };
+    const std::vector<Row> rows = {{"Printer on floor 2 is on fire", 1}, {"Please order 40 more pens", 5}};
+    for (const auto &row : rows) {
+        EXPECT_EQ(desk::priority(row.subject), row.priority);
+    }
+}
+
+TEST(Tickets, SomeCannotWait) {
+    EXPECT_EQ(desk::hours_left("Door 3 does not lock!"), 4);
+    EXPECT_EQ(desk::hours_left("New mouse, please (2nd request)"), 48);
+}
+
+TEST(Tickets, TheFirstWordEndsAtABlank) {
+    EXPECT_EQ(desk::first_word("Please order 40 more pens"), "Please");
+}

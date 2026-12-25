@@ -1,0 +1,24 @@
+// What a server keeps between messages ([OVERWATCH-SURFACES]). The language
+// server and the MCP server share it.
+
+namespace overwatch
+
+(** The state of one server session. *)
+module Session
+    (** The workspace, its settings and its index; what was last found, by
+        file; the texts the editor holds, by file; and the last report. *)
+    export type Store =
+        root : string
+        cfg : Types::Config
+        index : Types::IndexStore
+        findings : Map<string, List<Types::Finding>>
+        open : Map<string, string>
+        report : string
+
+    (** A session in which nothing has been read yet. *)
+    export start (root, cfg) =
+        Store(root = root, cfg = cfg, index = Types::emptyStore (), findings = Map (), open = Map (), report = "{\"findings\":[]}")
+
+    (** The findings by the file they are in. *)
+    export byFile (found : List<Types::Finding>) =
+        foldList (found, Map (), \(m, f) => mapSet (m, f.code.path, listAppend (mapGet (m, f.code.path) ?: [], f)))

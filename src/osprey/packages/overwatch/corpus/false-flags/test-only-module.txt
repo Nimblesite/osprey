@@ -1,0 +1,54 @@
+A module that is compiled for tests only is test code, whatever its file is called.
+
+test src/coverage.rs told
+    `src/lib.rs` declares the module under `#[cfg(test)]`
+test src/coverage.rs every_kind_the_framework_tells_is_drawn
+    a test beside it
+clean src/lib.rs drawn
+    production code
+
+=== src/coverage.rs
+//! The host's coverage check: the tests read the framework's own source, so a kind added
+//! there fails them until this host draws it. This file is a `#[cfg(test)]` module.
+
+const TELLING: &str = "walk (bindings, node) = match node\n        Column children => nested\n        Label text => leaf\n        Press action => bound\n";
+
+/// The constructors the framework's exhaustive telling writes; in its language a
+/// match arm that starts with an uppercase name is a constructor pattern.
+fn told(source: &str) -> Vec<String> {
+    let mut found: Vec<String> = source
+        .lines()
+        .skip_while(|line| {
+            !line
+                .trim_start()
+                .starts_with("walk (bindings, node) = match node")
+        })
+        .skip(1)
+        .take_while(|line| line.is_empty() || line.starts_with("        "))
+        .filter_map(|line| line.split_whitespace().next())
+        .filter(|name| name.starts_with(char::is_uppercase))
+        .map(str::to_owned)
+        .collect();
+    found.sort();
+    found
+}
+
+#[test]
+fn every_kind_the_framework_tells_is_drawn() {
+    let framework = told(TELLING);
+    assert!(framework.contains(&"Press".to_owned()));
+    assert_eq!(framework, crate::drawn());
+}
+=== src/lib.rs
+//! A host library. `coverage` is compiled only for tests: everything in it is test code.
+
+#[cfg(test)]
+mod coverage;
+
+/// The row kinds this host draws, as the framework names them.
+const DRAWN: &[&str] = &["Column", "Label", "Press"];
+
+/// The row kinds this host draws.
+pub fn drawn() -> Vec<&'static str> {
+    DRAWN.to_vec()
+}

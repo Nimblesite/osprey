@@ -334,7 +334,7 @@ When an exported `LoadError = NotFound | Parse` gains `Timeout`, an unchanged co
 | Ignores the whole payload (`Error { message: _ }` alone) or matches bound `error` separately | Accepted |
 | Names `NotFound`, `Parse` and `Timeout` | Accepted |
 
-[`cross_module_exhaustiveness.sh`](../../../src/toolchain/benchmarks/proof/error-model/probes/cross_module_exhaustiveness.sh) runs each consumer against a separately compiled provider in every flavor. Kernel-checked proofs of which arms the lint flags (a theorem's "reject" is the lint's finding): [`Draft7AdversarialProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/Draft7AdversarialProofs.lean) (`rule7_value_check_rejects_iff_unwritten_failure_reachable`), [`ErrorModelKernelProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/ErrorModelKernelProofs.lean) (`result_match_rejects_catch_all_reaching_failure`, `guarded_failure_does_not_discharge_catch_all`), [`TrySurfaceProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/TrySurfaceProofs.lean) (`new_case_breaks_every_strict_match`), [`FailurePatternProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/FailurePatternProofs.lean) (`whole_failure_discard_accepted`, `partial_failure_wildcard_rejected`, `explicit_exhaustive_failure_accepted`, `adding_timeout_breaks_missing_arm`, `separate_ordinary_match_allows_wildcard`, and the activation theorems `wildcard_only_match_is_inactive`, `whole_result_forwarding_accepted`, `success_arm_activates_failure_check`, `every_named_case_activates_sibling_wildcard_rejection`), and [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) (`wildcard_reaching_failure_always_rejected`, `python_and_ts_short_failure_arms_accepted`).
+[`cross_module_exhaustiveness.sh`](../../../src/toolchain/benchmarks/proof/error-model/probes/cross_module_exhaustiveness.sh) runs each consumer against a separately compiled provider in every flavor.
 
 ### Non-Result Scrutinees Auto-Wrap — [PATTERN-RESULT-AUTOWRAP]
 
@@ -401,7 +401,7 @@ implicit truthiness conversion.
 | `orDefault(r, d)` | same, `d` evaluated first |
 | `discardError(r)` | `Option<T>` |
 
-TypeScript spells `?:` as `unwrapOr` and Python spells it `unwrap_or`. Proved in [`TrySurfaceProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/TrySurfaceProofs.lean) (`elvis_lazy`), [`PlannedChecks.lean`](../../../src/toolchain/benchmarks/proof/error-model/compare/PlannedChecks.lean), and [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) (`orDefault_keeps_success`, `orDefault_uses_default_on_failure`, `discardError_none_iff_failure`, `all_five_flavors_lower_drop_identically`).
+TypeScript spells `?:` as `unwrapOr` and Python spells it `unwrap_or`.
 
 ### Boolean ternary
 

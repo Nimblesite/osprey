@@ -1,0 +1,205 @@
+// Follows a value outwards to the calls it is handed to ([OVERWATCH-FLOWS]).
+
+namespace overwatch
+
+(** The functions that a value in the source ends up in: as an argument, as the
+    receiver of a method, or through a pipe. *)
+module Flows
+    // How many calls around a value are followed.
+    LEVELS = 5
+
+    // Reserved words that may stand before a bracket without calling anything.
+    RESERVED = ["if", "elif", "else", "while", "for", "foreach", "switch", "match", "when", "case", "return", "in", "of", "is", "as", "and", "or", "not", "await", "yield", "do", "then", "let", "var", "val", "const", "final", "new", "throw", "catch", "with", "using", "unless", "guard", "until", "del", "raise", "lambda", "fun", "function", "func", "fn"]
+    // Words that start a statement whose brace opens a block.
+    BLOCK_HEADS = ["if", "else", "for", "while", "match", "switch", "loop", "unsafe", "try", "do", "select", "defer", "func", "fn", "fun", "class", "struct", "impl", "module"]
+    BLOCK_MARKS = [")", "=>", "->", "|", "||", ";", "else", "try", "do", "async", "finally", "loop", "unsafe", "move"]
+    VALUE_MARKS = ["(", "[", ",", "{", ":", "=", ":=", "&", "return", "<", "+"]
+
+    // The value after one step outwards, and the call it went through, if any.
+    type Hop =
+        name : string
+        from : int
+        to : int
+        goes : bool
+
+    stop () = Hop(name = "", from = 0, to = 0, goes = false)
+
+    (** The names of the calls that the value in tokens `from`–`to` flows into,
+        innermost first. *)
+    export callees (f, lang, from, to) = follow (f, lang, from, to, 0, [])
+
+    follow (f, lang, from, to, level, acc) =
+        hop = match LEVELS > level
+            true => hopFrom (f, lang, from, to)
+            false => stop ()
+        match hop.goes
+            false => acc
+            true => match isEmpty hop.name
+                true => follow (f, lang, hop.from, hop.to, level, acc)
+                false => follow (f, lang, hop.from, hop.to, satAdd (level, 1), listAppend (acc, hop.name))
+
+    hopFrom (f, lang, from, to) =
+        right = memberHop (f, from, to)
+        match right.goes
+            true => right
+            false =>
+                run = match isApplied lang
+                    true => appliedHop (f, from, to)
+                    false => stop ()
+                match run.goes
+                    true => run
+                    false => outward (f, lang, from)
+
+    (** True for a word that calls nothing before a bracket. *)
+    export isReserved name = listContains (RESERVED, name)
+
+    (** True for a language that calls a function by writing its argument after
+        it. *)
+    export isApplied lang = lang == "osprey" || lang == "fsharp"
+
+    // `value.name(…)`, `value.field` and `value |> name`.
+    memberHop (f, from, to) = match Source::sym (f, to)
+        "." => memberAt (f, from, satAdd (to, 1))
+        "?." => memberAt (f, from, satAdd (to, 1))
+        "|>" =>
+            last = pathEnd (f, satAdd (to, 1))
+            Hop(name = Source::sym (f, last), from = from, to = runEnd (f, satAdd (last, 1)), goes = Source::isWord (f, last))
+        _ => stop ()
+
+    memberAt (f, from, at) =
+        open = Source::skipAngles (f, skipColons (f, satAdd (at, 1)))
+        match Source::isWord (f, at)
+            false => stop ()
+            true => match Source::sym (f, open) == "("
+                true => Hop(name = Source::sym (f, at), from = from, to = Source::past (f, open), goes = true)
+                false => Hop(name = "", from = from, to = satAdd (at, 1), goes = true)
+
+    skipColons (f, i) = match Source::sym (f, i) == "::"
+        true => satAdd (i, 1)
+        false => i
+
+    // Last name of `A.b.c` or `A::b`, which starts at `i`.
+    pathEnd (f, i) = match listContains ([".", "::"], Source::sym (f, satAdd (i, 1))) && Source::isWord (f, satAdd (i, 2))
+        true => pathEnd (f, satAdd (i, 2))
+        false => i
+
+    // --- Calls written as `f a b` ---
+
+    appliedHop (f, from, to) =
+        head = runHead (f, from)
+        last = pathEnd (f, head)
+        match head < from && Source::isWord (f, last) && last < from
+            true => Hop(name = Source::sym (f, last), from = head, to = runEnd (f, to), goes = true)
+            false => stop ()
+
+    // First atom of the run of atoms that `i` ends, on one line.
+    runHead (f, i) =
+        prev = satSub (i, 1)
+        match i <= 0 || (Source::tok (f, i)).first || !endsAtom (f, prev)
+            true => i
+            false => runHead (f, Source::chainStart (f, prev))
+
+    endsAtom (f, i) =
+        closes = Source::mate (f, i) >= 0 && Source::mate (f, i) < i
+        closes || isPlain (f, i)
+
+    isPlain (f, i) =
+        Source::isLiteral (f, i) || (Source::isWord (f, i) && !isReserved (Source::sym (f, i)))
+
+    // Index after the last atom of the run that goes on at `i`.
+    runEnd (f, i) =
+        end = atomEnd (f, i)
+        match end > i && !(Source::tok (f, i)).first
+            true => runEnd (f, end)
+            false => i
+
+    // Index after the atom that starts at `i`, or `i` when none does.
+    atomEnd (f, i) = match Source::mate (f, i) > i
+        true => Source::past (f, i)
+        false => match isPlain (f, i)
+            true => satAdd (pathEnd (f, i), 1)
+            false => i
+
+    (** The atoms in tokens `from`–`to` that follow each other from `from` on:
+        the parameters in `f a (b, c) =`, the arguments in `f x (g y)`. *)
+    export atoms (f, from, to) = atomsFrom (f, from, to, [])
+
+    atomsFrom (f, i, to, acc) =
+        end = atomEnd (f, i)
+        match end > i && end <= to
+            true => atomsFrom (f, end, to, listAppend (acc, Tables::Item(from = i, to = end)))
+            false => acc
+
+    (** The arguments written after the function named at `at`. *)
+    export arguments (f, at) = atoms (f, satAdd (at, 1), runEnd (f, satAdd (at, 1)))
+
+    // --- The brackets around a value ---
+
+    // What a lambda computes is not what the call around it is given.
+    outward (f, lang, from) =
+        open = Source::around (f, from)
+        prev = Source::sym (f, satSub (from, 1))
+        lambda = listContains (["=>", "->"], prev) || listContains (["\\", "fun", "|"], Source::sym (f, satAdd (open, 1)))
+        bracket = match lambda
+            true => ""
+            false => Source::sym (f, open)
+        match bracket
+            "(" => callHop (f, lang, open)
+            "[" => match isIndex (f, open)
+                true => stop ()
+                false => Hop(name = "", from = open, to = Source::past (f, open), goes = true)
+            "{" => match isValueBrace (f, lang, open)
+                true => Hop(name = "", from = typeStart (f, open), to = Source::past (f, open), goes = true)
+                false => stop ()
+            _ => stop ()
+
+    callHop (f, lang, open) =
+        at = calledWord (f, open)
+        controls = listContains (["if", "elif", "while", "for", "foreach", "switch", "match", "when", "catch"], Source::sym (f, satSub (open, 1)))
+        match at >= 0 && !isApplied lang
+            true => Hop(name = calledName (f, at), from = Source::chainStart (f, at), to = Source::past (f, open), goes = true)
+            false => Hop(name = "", from = open, to = Source::past (f, open), goes = open >= 0 && !controls)
+
+    // `Room.of ("a")` is known by its type: `of` says too little.
+    calledName (f, at) =
+        name = Source::sym (f, at)
+        isMember = listContains ([".", "::"], Source::sym (f, satSub (at, 1))) && Source::isWord (f, satSub (at, 2))
+        match isMember && length name < Units::NAME_LENGTH
+            true => Source::sym (f, satSub (at, 2))
+            false => name
+
+    (** Index of the name that is called with the parenthesis at `open`, past a
+        macro's `!` and type arguments, or -1. *)
+    export calledWord (f, open) =
+        prev = satSub (open, 1)
+        at = match Source::sym (f, prev)
+            "!" => satSub (prev, 1)
+            ">" => Source::beforeAngles (f, prev)
+            "]" => satSub (Source::mate (f, prev), 1)
+            _ => prev
+        isMember = listContains ([".", "::"], Source::sym (f, satSub (at, 1)))
+        match Source::isWord (f, at) && (isMember || !isReserved (Source::sym (f, at)))
+            true => at
+            false => -1
+
+    // `name[…]` looks something up; `vec![…]`, `return […]` and `[…]` do not.
+    isIndex (f, open) =
+        prev = satSub (open, 1)
+        closes = Source::mate (f, prev) >= 0 && Source::mate (f, prev) < prev
+        touches = (Source::tok (f, open)).line == (Source::tok (f, prev)).lastLine
+        touches && (closes || (Source::isWord (f, prev) && !isReserved (Source::sym (f, prev))))
+
+    // A brace that holds a map, a record or a list, not statements.
+    isValueBrace (f, lang, open) =
+        prev = Source::sym (f, satSub (open, 1))
+        start = Source::lineStart (f, open)
+        heads = listContains (BLOCK_HEADS, Source::sym (f, start)) && (Source::tok (f, start)).depth == (Source::tok (f, open)).depth
+        match listContains (VALUE_MARKS, prev) || (prev == "}" && lang == "go")
+            true => true
+            false => match listContains (BLOCK_MARKS, prev) || prev == "}" || heads
+                true => false
+                false => Source::isWord (f, satSub (open, 1)) || prev == ">" || prev == "]"
+
+    typeStart (f, open) = match Source::isWord (f, satSub (open, 1))
+        true => Source::chainStart (f, satSub (open, 1))
+        false => open

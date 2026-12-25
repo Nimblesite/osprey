@@ -59,7 +59,7 @@ print true
 Reads one line from standard input (without its trailing newline) and returns
 `Some { value: line }`. End-of-file ends a line just as a newline does; at
 end-of-file with nothing read, including when stdin is closed or not connected,
-the result is `None`, so an empty line and no input never look alike. Each line arrives as `Some`, and `None` means end of input only ([`input_lines_then_none`, `input_none_only_at_eof`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)). Elapsed silence is not
+the result is `None`, so an empty line and no input never look alike. Each line arrives as `Some`, and `None` means end of input only. Elapsed silence is not
 end-of-file: a producer that is connected but has not written yet is waited for,
 so a slow writer's line still arrives whole. A launcher that cannot supply input
 must close the child's standard input. Parse the line with
@@ -596,7 +596,7 @@ contains a function, a runtime handle (a fiber, a channel, an HTTP or file
 handle, a GPU buffer) or `any` is a compile error. A function's
 equality is not decided, and a handle names an external resource, so neither
 has contents to compare. As with `==`, a generic caller carries the
-requirement to each call site, which is checked at its own type. On a `Result` it is true exactly when the two values are equal, and a `Success` never equals a `Error` ([`seqRes_sound`, `seqRes_refl`, `seqRes_success_failure`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)).
+requirement to each call site, which is checked at its own type. On a `Result` it is true exactly when the two values are equal, and a `Success` never equals a `Error`.
 
 ```osprey
 type Route = { tab: string, depth: int }
@@ -853,7 +853,7 @@ Replaces every occurrence of `needle` with `replacement`. Returns `Error` if
 
 #### `repeat(s: string, n: int) -> Result<string, string>` — [BUILTIN-STRING-REPEAT]
 Concatenates `s` with itself `n` times. Returns `Error` if `n < 0`.
-`repeat(s, 0)` is `Success { value: "" }` ([`repeat_zero_is_empty`, `repeat_negative_fails`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)).
+`repeat(s, 0)` is `Success { value: "" }`.
 
 #### `reverse(s: string) -> string` — [BUILTIN-STRING-REVERSE]
 Reverses byte order.

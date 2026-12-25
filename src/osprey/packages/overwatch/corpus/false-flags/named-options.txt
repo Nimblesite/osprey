@@ -1,0 +1,37 @@
+A function documents the options it takes as short phrases, and its tests use each.
+
+clean src/relabel.py relabel
+    the option picks one of three orders
+
+=== src/relabel.py
+def relabel(graph, first=0, ordering="default"):
+    """A copy of the graph with its nodes numbered from `first`.
+
+    `ordering` is "default", "sorted", "increasing degree" or
+    "decreasing degree".
+    """
+    if ordering == "default":
+        nodes = list(graph)
+    elif ordering == "sorted":
+        nodes = sorted(graph)
+    elif ordering == "increasing degree":
+        nodes = [n for _, n in sorted((d, n) for n, d in graph.degree())]
+    elif ordering == "decreasing degree":
+        nodes = [n for _, n in sorted((-d, n) for n, d in graph.degree())]
+    else:
+        raise ValueError(f"unknown node ordering: {ordering}")
+    return graph.renamed({node: first + i for i, node in enumerate(nodes)})
+=== tests/test_relabel.py
+import pytest
+
+from relabel import relabel
+
+
+def test_orders_by_degree():
+    assert relabel(path(4), ordering="increasing degree").degrees() == [1, 1, 2, 2]
+    assert relabel(path(4), ordering="decreasing degree").degrees() == [2, 2, 1, 1]
+
+
+def test_refuses_an_unknown_order():
+    with pytest.raises(ValueError):
+        relabel(path(4), ordering="by colour")

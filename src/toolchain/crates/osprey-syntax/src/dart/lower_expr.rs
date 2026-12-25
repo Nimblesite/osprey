@@ -476,10 +476,7 @@ impl Lowerer<'_> {
             body: Box::new(lowered_body),
             position: Some(pos),
         };
-        match first.is_empty() {
-            true => literal,
-            false => finish_block(first, Some(literal), pos),
-        }
+        finish_block(first, Some(literal), pos)
     }
 
     pub(super) fn lower_expr(&mut self, expr: &DartExpr) -> Expr {

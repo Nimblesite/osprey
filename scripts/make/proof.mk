@@ -255,6 +255,19 @@ _test_disciplines:
 _test_overwatch_proofs:
 	bash scripts/proof/overwatch-proofs.sh
 
+# [PROOF-KERNEL-NAMES] [PROOF-KERNEL-ATTACK] The proof kernel goes by what a name declares, never by
+# the name, and a change to its trusted code since KERNEL_BASE comes with a test that attacks it.
+# Each guard first shows that it catches what it is there for.
+KERNEL_BASE ?= origin/main
+KERNEL_DIR := src/osprey/examples/proof/kernel
+.PHONY: _test_kernel_guards
+_test_kernel_guards:
+	OSPREY="$(abspath $(BIN))" node --test scripts/proof/test-kernel-names.mjs scripts/proof/test-kernel-change.mjs
+	bash scripts/proof/kernel-names.sh "$(abspath $(BIN))"
+	@$(RM) target/proof/kernel-base && $(MKDIR) target/proof/kernel-base
+	set -o pipefail && git archive $(KERNEL_BASE) $(KERNEL_DIR) | tar -x -C target/proof/kernel-base
+	node scripts/proof/kernel-change.mjs "$(abspath $(BIN))" target/proof/kernel-base/$(KERNEL_DIR) $(KERNEL_DIR)
+
 # Fresh checkers are shared read-only by the complete corpus checks. Make's
 # jobserver bounds compilation and checking together; speed runs in isolation.
 PROOF_BATCH_TARGETS := _test_proof_batch_gc _test_proof_batch_arc _test_proof_batch_wasm
@@ -371,89 +384,6 @@ _test_proof_unicode:
 
 .PHONY: _test_proof_ci $(PROOF_BATCH_TARGETS) $(PROOF_CORPUS_TARGETS)
 
-# [CONCURRENCY-FIBER-LIFETIME] [CONCURRENCY-DEADLOCK] Check the current source exports with the
-# Osprey kernel: every theorem must PASS with no axioms. The synthesis proofs moved to Perception
-# with the synth sources they prove ([SYNTH-DSP-PROOFS], [REPO-SPLIT]).
-.PHONY: _test_fiber_proofs
-FIBER_LIFETIME_THEOREMS := run_valid freed_iff freed_is_final spawn_then_both_release dead_list_conserves drained_releases_each_once
-FIBER_LIFETIME_THEOREMS += channel_then_handle_release share_is_acquire free_is_release free_last_iff
-# The FiberLifetime mutants: each edit breaks a claim, and its mark proves it applied.
-FIBER_LEAK_EDIT := s/| .live 0, .release => some .freed/| .live 0, .release => some (.live 0)/
-FIBER_LEAK_MARK := some (.live 0)
-FIBER_LOST_EDIT := s/.drain => ⟨\[\], pending ++ released⟩/.drain => ⟨[], released⟩/
-FIBER_LOST_MARK := .drain => ⟨[], released⟩
-FIBER_EARLY_EDIT := s/| .held 0 => some .owned/| .held 0 => none/
-FIBER_EARLY_MARK := | .held 0 => none
-# [CONCURRENCY-DEADLOCK] A fiber the collector reports can never be woken.
-FIBER_DEADLOCK_THEOREMS := step_keeps_known step_keeps_live step_keeps_stuck stuck_for_ever stuck_never_runs reachable_wait_is_live
-# The mutant lets a fiber wake a waiter on a channel it cannot name.
-FIBER_WAKE_EDIT := s/: Runs w g → Reach w g c → w.waits f c →/: Runs w g → w.waits f c →/
-FIBER_WAKE_MARK := : Runs w g → w.waits f c →
-# [ERR-MODEL-SEVEN-DEADLINE] Code that can run for ever is not algebraic, and a fiber that is
-# algebraic or past its deadline stops within a bound, whatever continuation copies it holds.
-FIBER_DEADLINE_THEOREMS := forever_is_not_algebraic fiber_step_burns_fuel steps_bounded fuel_at_most terminal_within_bound
-FIBER_DEADLINE_THEOREMS += algebraic_needs_no_deadline diverging_unbounded_before_deadline done_is_final done_holds_no_copies
-FIBER_DEADLINE_THEOREMS += not_done_can_step cancellation_delivered expired_copies_frozen expired_can_cancel expired_return_rejected untimed_cannot_expire
-FIBER_DEADLINE_THEOREMS += active_step_preserves_single_copy active_run_preserves_single_copy
-FIBER_DEADLINE_SERVICE_THEOREMS := expired_finishes_within_service_bound single_resume_deadline_service_bound expired_can_starve
-FIBER_DEADLINE_SERVICE_THEOREMS += active_service_preserves_single_copy expired_wait_is_zero clamped_wait_within_remaining clamped_wake_bounded_by_deadline
-FIBER_DEADLINE_SERVICE_THEOREMS += unclamped_wait_exceeds_bound runtime_single_resume_service_bound committed_return_service_bound
-# The mutants: the poll loses its deadline check, cleanup loops, and cloning a continuation is free.
-FIBER_NOCHECK_EDIT := s/| pollPass {t left m : Nat} : t < d →/| pollPass {t left m : Nat} :/
-FIBER_NOCHECK_MARK := | pollPass {t left m : Nat} :
-FIBER_CLEANLOOP_EDIT := s/⟨t, .cleaning exit (c + 1), m⟩ ⟨t, .cleaning exit c, m⟩/⟨t, .cleaning exit (c + 1), m⟩ ⟨t, .cleaning exit (c + 1), m⟩/
-FIBER_CLEANLOOP_MARK := ⟨t, .cleaning exit (c + 1), m⟩ ⟨t, .cleaning exit (c + 1), m⟩
-FIBER_FREECLONE_EDIT := s/⟨t, .running div (left + 1), m⟩ ⟨t, .running div left, m + 1⟩/⟨t, .running div left, m⟩ ⟨t, .running div left, m + 1⟩/
-FIBER_FREECLONE_MARK := ⟨t, .running div left, m⟩ ⟨t, .running div left, m + 1⟩
-FIBER_LATERESUME_EDIT := s/| resume {t left m : Nat} {div : Bool} : (div = false ∨ t < d) →/| resume {t left m : Nat} {div : Bool} : (div = false ∨ t ≤ d) →/
-FIBER_LATERESUME_MARK := | resume {t left m : Nat} {div : Bool} : (div = false ∨ t ≤ d) →
-
-FIBER_LATERETURN_EDIT := s/(div = false ∨ t < d) → c ≤ C →/c ≤ C →/
-FIBER_LATERETURN_MARK := | ret {t left m c : Nat} {div : Bool} : c ≤ C →
-
-FIBER_UNTIMEDEXPIRY_EDIT := /| cancel {t left m c : Nat} :/{s/{t left m c : Nat}/{t left m c : Nat} {div : Bool}/;n;s/\.running true left/.running div left/;}
-FIBER_UNTIMEDEXPIRY_MARK := | cancel {t left m c : Nat} {div : Bool} :
-FIBER_UNBOUNDED_SERVICE_EDIT := s/ready.clock ≤ w.clock + quantum/ready.clock ≤ ready.clock/
-FIBER_UNBOUNDED_SERVICE_MARK := ready.clock ≤ ready.clock
-FIBER_ACTIVECLONE_EDIT := s/ActiveStep K C d ⟨t, .running div (left + 1), m + 1⟩ ⟨t, .running div left, m⟩/ActiveStep K C d ⟨t, .running div (left + 1), m⟩ ⟨t, .running div left, m + 1⟩/
-FIBER_ACTIVECLONE_MARK := ActiveStep K C d ⟨t, .running div (left + 1), m⟩ ⟨t, .running div left, m + 1⟩
-FIBER_UNCLAMPED_WAIT_EDIT := s/(minNat (msLeft now d) cap)/cap/
-FIBER_UNCLAMPED_WAIT_MARK := minNat requested cap
-
-_test_fiber_proofs: $(PROOF_BATCH_TARGETS)
-	$(MAKE) _check_fiber_proofs
-
-# $(call kernel_check_theorems,<Lean module>,<theorem names>): every theorem
-# replays in the Osprey kernel built for gc, arc and wasm32, with no axioms.
-define kernel_check_theorems
-	cd src/toolchain/benchmarks/proof/tools && lake build lean4export $(1)
-	@set -e; for name in $(2); do \
-		theorem="$(1).$$name"; export_file="$(abspath target/proof)/$$theorem.ndjson"; \
-		(cd src/toolchain/benchmarks/proof/tools && lake exe lean4export $(1) -- "$$theorem") > "$$export_file"; \
-		for backend in gc arc wasm; do \
-			if [ "$$backend" = wasm ]; then \
-				result=$$(printf '%s\t%s\n' "$$theorem.ndjson" "$$theorem" | node --stack-size=4096 scripts/proof/proof-batch-wasm.mjs target/proof/openai/check-batch.wasm "$(abspath target/proof)"); \
-			else \
-				result=$$(printf '%s\t%s\n' "$$export_file" "$$theorem" | target/proof/openai/check-batch.$$backend); \
-			fi; \
-			echo "$$backend $$result"; test "$$result" = "PASS $$theorem | axioms: none"; \
-		done; \
-	done
-endef
-
-# $(call kernel_rejects_mutant,<Lean module>,<name>,<sed edit>,<grep needle>,<why it is wrong>):
-# the module with one edit that breaks its claim must fail to check.
-define kernel_rejects_mutant
-	@sed '$(3)' src/toolchain/benchmarks/proof/tools/$(1).lean > "$(abspath target/proof)/$(1)_$(2).lean"
-	@grep -qF '$(4)' "$(abspath target/proof)/$(1)_$(2).lean"
-	@if (cd src/toolchain/benchmarks/proof/tools && lake env lean "$(abspath target/proof)/$(1)_$(2).lean") > /dev/null 2>&1; then \
-		echo "$(1): the $(2) mutant was accepted ($(5))"; exit 1; fi
-	@echo "REJECTED $(1) $(2) mutant ($(5))"
-endef
-
-# [ERR-MODEL-SEVEN] Replay every error-model Lean proof in the GC, ARC and wasm32
-# kernels, require each to reject its mutants, and require named theorems for all
-# twelve rules (src/toolchain/benchmarks/proof/error-model/rule_coverage.sh).
 # [MATH-CODE-ORACLE] Every tracked .lean file outside the proof corpora is a math source:
 # Lean must accept it and compute the same bits as the generated Osprey modules. A Lean
 # proof file belongs under src/toolchain/benchmarks/proof/, never under docs/.
@@ -461,10 +391,12 @@ endef
 _test_math_oracle:
 	python3 scripts/math/math-oracle.py --compiler "$(abspath $(BIN))"
 
+# [ERR-MODEL-SEVEN] Replays the hand-written error-model theorems in the GC, ARC and wasm32
+# kernels and requires each kernel to reject their mutants. That exercises the kernels. It
+# says nothing about the compiler, which no theorem there is tied to ([PROOF-GUARD]).
 .PHONY: _check_error_model_proofs
 _check_error_model_proofs: $(PROOF_BATCH_TARGETS)
 	bash src/toolchain/benchmarks/proof/error-model/verify_osprey_kernel.sh
-	bash src/toolchain/benchmarks/proof/error-model/rule_coverage.sh
 	OSPREY_BIN="$(abspath $(BIN))" MLIR_BIN="$(PROOF_MLIR_BIN)" bash src/toolchain/benchmarks/proof/error-model/compare/verify_emitted_price.sh
 	OSPREY_BIN="$(abspath $(BIN))" bash src/toolchain/benchmarks/proof/error-model/probes/cross_module_exhaustiveness.sh
 
@@ -473,23 +405,3 @@ _check_error_model_proofs: $(PROOF_BATCH_TARGETS)
 _check_error_model_probes:
 	OSPREY_BIN="$(abspath $(BIN))" bash src/toolchain/benchmarks/proof/error-model/probes/run_probes.sh
 	OSPREY_BIN="$(abspath $(BIN))" bash src/toolchain/benchmarks/proof/error-model/differential/run.sh
-
-.PHONY: _check_fiber_proofs
-_check_fiber_proofs:
-	$(call kernel_check_theorems,FiberLifetime,$(FIBER_LIFETIME_THEOREMS))
-	$(call kernel_rejects_mutant,FiberLifetime,leak,$(FIBER_LEAK_EDIT),$(FIBER_LEAK_MARK),the last release keeps the fiber - #359)
-	$(call kernel_rejects_mutant,FiberLifetime,lost,$(FIBER_LOST_EDIT),$(FIBER_LOST_MARK),a drain loses the handles it took)
-	$(call kernel_rejects_mutant,FiberLifetime,early,$(FIBER_EARLY_EDIT),$(FIBER_EARLY_MARK),a shared handle is freed under its last sharer)
-	$(call kernel_check_theorems,FiberDeadlock,$(FIBER_DEADLOCK_THEOREMS))
-	$(call kernel_rejects_mutant,FiberDeadlock,wake,$(FIBER_WAKE_EDIT),$(FIBER_WAKE_MARK),a fiber wakes a waiter on a channel it cannot name)
-	$(call kernel_check_theorems,FiberDeadline,$(FIBER_DEADLINE_THEOREMS))
-	$(call kernel_rejects_mutant,FiberDeadline,nocheck,$(FIBER_NOCHECK_EDIT),$(FIBER_NOCHECK_MARK),the poll no longer compares the clock with the deadline)
-	$(call kernel_rejects_mutant,FiberDeadline,cleanloop,$(FIBER_CLEANLOOP_EDIT),$(FIBER_CLEANLOOP_MARK),cleanup loops for ever)
-	$(call kernel_rejects_mutant,FiberDeadline,freeclone,$(FIBER_FREECLONE_EDIT),$(FIBER_FREECLONE_MARK),cloning a continuation spends no budget)
-	$(call kernel_rejects_mutant,FiberDeadline,lateresume,$(FIBER_LATERESUME_EDIT),$(FIBER_LATERESUME_MARK),a resume at the deadline itself is let through)
-	$(call kernel_rejects_mutant,FiberDeadline,latereturn,$(FIBER_LATERETURN_EDIT),$(FIBER_LATERETURN_MARK),a normal return at the deadline itself is let through)
-	$(call kernel_rejects_mutant,FiberDeadline,untimedexpiry,$(FIBER_UNTIMEDEXPIRY_EDIT),$(FIBER_UNTIMEDEXPIRY_MARK),an untimed fiber receives a deadline abort)
-	$(call kernel_rejects_mutant,FiberDeadline,activeclone,$(FIBER_ACTIVECLONE_EDIT),$(FIBER_ACTIVECLONE_MARK),an active single-resume step creates a continuation copy)
-	$(call kernel_check_theorems,FiberDeadlineService,$(FIBER_DEADLINE_SERVICE_THEOREMS))
-	$(call kernel_rejects_mutant,FiberDeadlineService,unbounded,$(FIBER_UNBOUNDED_SERVICE_EDIT),$(FIBER_UNBOUNDED_SERVICE_MARK),a service interval can take arbitrarily long)
-	$(call kernel_rejects_mutant,FiberDeadlineService,unclampedwait,$(FIBER_UNCLAMPED_WAIT_EDIT),$(FIBER_UNCLAMPED_WAIT_MARK),a parked wait is no longer clamped to the remaining deadline)

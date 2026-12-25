@@ -1,0 +1,118 @@
+// The HTTP APIs that Overwatch can send source code to: OpenAI-compatible,
+// Ollama and Gemini ([OVERWATCH-PROVIDERS]).
+
+namespace overwatch
+
+(** Where a provider listens, which key it takes, and one JSON request to it. *)
+module Provider
+    JSON_HEADER = "Content-Type: application/json\r\n"
+    SHOWN_ERROR = 200
+
+    (** A provider's API with the model to use. `role` names it in errors.
+        `keyEnv` is the environment variable that holds the key, or empty. *)
+    export type Endpoint =
+        role : string
+        provider : string
+        model : string
+        url : string
+        keyEnv : string
+        timeoutMs : int
+
+    // An endpoint with its key read, ready to be called.
+    type Api =
+        url : string
+        headers : string
+        secret : string
+
+    (** Where `provider` listens when no address is given. *)
+    export defaultUrl provider = match provider
+        "gemini" => "https://generativelanguage.googleapis.com"
+        "ollama" => "http://127.0.0.1:11434"
+        _ => "https://api.openai.com"
+
+    (** The embedding model of `provider` when none is named. *)
+    export embeddingModel provider = match provider
+        "gemini" => "text-embedding-004"
+        "ollama" => "nomic-embed-text"
+        "openai-compat" => "text-embedding-3-small"
+        _ => "local-hash-v1"
+
+    (** The model of `provider` that judges when none is named. *)
+    export judgeModel provider = match provider
+        "gemini" => "gemini-2.5-flash"
+        "ollama" => "qwen2.5-coder:7b"
+        _ => "gpt-4.1-mini"
+
+    (** The environment variable that holds the key of `provider`, or `""` when
+        it needs none. *)
+    export defaultKeyEnv provider = match provider
+        "gemini" => "GEMINI_API_KEY"
+        "ollama" => ""
+        _ => "OPENAI_API_KEY"
+
+    (** Posts `payload` to `path` of the endpoint and returns the JSON document
+        it answers with. An error never holds the key. *)
+    export post (to : Endpoint, path, payload) = match apiOf to
+        Error msg => Error(message = msg)
+        Success api => match httpCreateClient (api.url, to.timeoutMs)
+            Error msg => failed (to, api, "cannot reach ${api.url}: ${msg}")
+            Success client =>
+                answer = transfer (to, api, client, path, jsonEncode payload ?: "{}")
+                _ = httpCloseClient client ?: 0
+                answer
+
+    transfer (to, api, client, path, body) = match httpPostResponse (client, path, body, api.headers)
+        Error msg => failed (to, api, "POST ${path} failed: ${msg}")
+        Success response =>
+            status = httpResponseStatus response
+            text = httpResponseBody response
+            _ = httpResponseFree response ?: 0
+            read (to, api, status, text)
+
+    read (to, api, status, text) = match text
+        Error msg => failed (to, api, "cannot read the answer: ${msg}")
+        Success body => match status >= 200 && status < 300
+            false => failed (to, api, "HTTP ${status}: ${take (hidden (api, body), SHOWN_ERROR)}")
+            true => match jsonDecode body
+                Error msg => failed (to, api, "the answer is not JSON: ${msg}")
+                Success doc => Success(value = doc)
+
+    failed (to : Endpoint, api, msg) = Error(message = "${to.role} (${to.provider}): ${hidden (api, msg)}")
+
+    // A server may repeat what it was sent. The key has to go before a text is
+    // cut, or the first half of it stays.
+    hidden (api : Api, text) = match isEmpty api.secret
+        true => text
+        false => replace (text, api.secret, "[REDACTED]") ?: "the error is hidden because it may hold the key"
+
+    // The key goes into a header, never into the address.
+    apiOf (to : Endpoint) =
+        secret = match isEmpty to.keyEnv
+            true => ""
+            false => env to.keyEnv ?: ""
+        url = match isEmpty to.url
+            true => defaultUrl to.provider
+            false => to.url
+        match isEmpty secret && to.provider != "ollama"
+            true => Error(message = "${to.keyEnv} is not set for ${to.role} provider ${to.provider} (model ${to.model})")
+            false => Success(value = Api(url = url, headers = JSON_HEADER + keyHeader (to.provider, secret), secret = secret))
+
+    keyHeader (provider, secret) = match isEmpty secret
+        true => ""
+        false => match provider
+            "gemini" => "x-goog-api-key: ${secret}\r\n"
+            _ => "Authorization: Bearer ${secret}\r\n"
+
+    (** The value at the end of `path` in `node`. A number in the path picks
+        an item of a list. *)
+    export at (node, path) = foldList (path, Success(value = node), step)
+
+    step (acc, name) = match acc
+        Error msg => Error(message = msg)
+        Success node => match node
+            JsonArray items => orMissing (listGet (items, parseInt name ?: -1), name)
+            _ => orMissing (jsonField node name, name)
+
+    orMissing (found, name) = match found
+        Success node => Success(value = node)
+        Error _ => Error(message = "the answer has no `${name}`")

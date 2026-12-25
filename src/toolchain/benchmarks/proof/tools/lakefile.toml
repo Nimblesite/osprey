@@ -68,11 +68,8 @@ name = "SameSyntax"
 [[lean_lib]]
 name = "FiberLifetime"
 
-# [CONCURRENCY-DEADLOCK] A fiber the collector reports can never be woken.
-[[lean_lib]]
-name = "FiberDeadlock"
-
-# [ERR-MODEL-SEVEN-DEADLINE] Divergence is not algebraic; a settled fiber stops within a bound.
+# Hand-written models that error-model/ServerDeadline.lean and its probe import. No runtime code is
+# held to them, so they go with that folder ([PROOF-GUARD]).
 [[lean_lib]]
 name = "FiberDeadline"
 

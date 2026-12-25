@@ -1,13 +1,12 @@
-// Strict Code vs Test classification and glob matching ([OVERWATCH-PARTITION]).
-// First-class polyglot coverage across Osprey, Rust, TypeScript, JavaScript,
-// Python, Dart, Go, C, C++, C#, Java, Swift, and Kotlin.
+// Which language a file is in, whether it holds tests, and whether a scan reads
+// it at all ([OVERWATCH-PARTITION]).
 
 namespace overwatch
 
-(** File language detection, ignore filtering, wildcard glob matching, and
-    mandatory Code/Test partitioning. *)
+(** Tells languages, tests and ignored files by their paths. *)
 module Classify
-    (** Detect supported source language from a relative file path, or "" if unsupported. *)
+    (** The language of a file by its ending, or `""` for one Overwatch does not
+        read. *)
     export detectLanguage path =
         low = toLowerCase path
         match endsWith (low, ".osp") || endsWith (low, ".ospml")
@@ -48,7 +47,7 @@ module Classify
                 true => "kotlin"
                 false => ""
 
-    (** Normalize backslashes, repeated slashes, and leading `./` on relative paths. *)
+    (** `raw` with `/` between folders, one at a time, and no `./` in front. *)
     export cleanPath raw =
         slashed = replace (raw, "\\", "/") ?: raw
         collapsed = collapseSlashes slashed
@@ -62,7 +61,8 @@ module Classify
         true => stripDotSlash (drop (p, 2))
         false => p
 
-    (** Match `text` against a `*` / `**` wildcard glob pattern. *)
+    (** True when the path `text` fits `pattern`, in which `*` and `**` stand for
+        any characters. *)
     export matchGlob (text, pattern) =
         norm = cleanPath text
         pat = normalizeGlob pattern
@@ -109,37 +109,76 @@ module Classify
     export matchesAny (path, globs) =
         foldList (globs, false, \(hit, g) => hit || matchGlob (path, g))
 
-    (** True when `path` should be skipped during workspace walking. *)
+    // Folders whose content other tools wrote.
+    IGNORED_FOLDERS = [".git", ".overwatch", "target", "node_modules", "__pycache__", "dist", "build", "vendor", ".venv", "venv"]
+
+    (** True when a scan passes the file `path` by, for a glob or for a folder
+        that it is in. *)
     export isIgnoredPath (path, ignoreGlobs) =
         clean = cleanPath path
-        matchesAny (clean, ignoreGlobs)
+        folders = split (folderOf clean, "/") ?: []
+        matchesAny (clean, ignoreGlobs) || foldList (folders, false, \(hit, name) => hit || listContains (IGNORED_FOLDERS, name))
 
-    (** True when a directory entry name itself is ignored before recursing. *)
-    export isIgnoredDir (relDir, ignoreGlobs) =
-        clean = cleanPath relDir
-        base = lastSegment clean
-        listContains ([".git", ".overwatch", "target", "node_modules", "__pycache__", "dist", "build", "vendor", ".venv", "venv"], base) || matchesAny ("${clean}/x", ignoreGlobs)
+    (** True when a scan does not enter the folder `relDir`. *)
+    export isIgnoredDir (relDir, ignoreGlobs) = isIgnoredPath ("${relDir}/x", ignoreGlobs)
 
-    lastSegment p =
+    (** The last name in a path. *)
+    export lastSegment p =
         trimmed = match endsWith (p, "/")
             true => take (p, satSub (length p, 1))
             false => p
         foldList (split (trimmed, "/") ?: [trimmed], trimmed, \(_, seg) => seg)
 
+    (** The folder a path is in, or `""` for a path without one. *)
+    export folderOf p =
+        parts = split (p, "/") ?: [p]
+        join (listTake (parts, satSub (listLength parts, 1)), "/")
+
+    (** `name` inside the folder `dir`, without doubling `/`. An empty `name`
+        is the folder itself. *)
+    export within (dir, name) = match isEmpty name
+        true => dir
+        false => match isEmpty dir || dir == "."
+            true => name
+            false => match endsWith (dir, "/")
+                true => "${dir}${name}"
+                false => "${dir}/${name}"
+
     endsWithAny (text, suffixes) =
         foldList (suffixes, false, \(hit, s) => hit || endsWith (text, s))
 
-    (** True when `path` is a dedicated test file by convention or `testGlobs`. *)
+    (** True when the folder or the name of a file says it holds tests, in the
+        convention of its language, or a glob in `testGlobs` does. *)
     export isTestPath (path, testGlobs) =
         clean = cleanPath path
-        lowClean = toLowerCase clean
+        segments = split (clean, "/") ?: [clean]
         base = lastSegment clean
-        lowBase = toLowerCase base
-        prefixTest = endsWithAny (lowBase, [".py", ".c"]) && Literals::startsWithAny (lowBase, ["test_", "test-"])
-        exactTestFile = listContains (["tests.rs", "test.rs", "tests.py", "test.py"], lowBase)
-        dirTest = Literals::startsWithAny (lowClean, ["tests/", "test/"]) || startsWith (clean, "__tests__/") || Literals::containsAny (lowClean, ["/tests/", "/test/", "_tests/", "_test/"]) || contains (clean, "/__tests__/")
-        suffixTest = endsWithAny (base, ["Test.java", "Tests.java", "Tests.cs", "Test.cs", "Tests.fs", "Test.fs", "Test.php", "Tests.php", "Tests.swift", "Test.kt"]) || contains (lowBase, ".spec.")
-        dirTest || exactTestFile || Literals::containsAny (clean, [".test.", "_test.", "_tests."]) || prefixTest || suffixTest || matchesAny (clean, testGlobs)
+        folders = listTake (segments, satSub (listLength segments, 1))
+        inFolder = foldList (folders, false, \(hit, s) => hit || isTestFolder s)
+        inFolder || isTestName base || matchesAny (clean, testGlobs)
+
+    // `tests/`, `__tests__/`, `unit_tests/`, `fixtures/`, and the test projects
+    // of .NET. A folder such as `flutter_test/` is a library about testing.
+    isTestFolder name =
+        listContains (["test", "tests", "Test", "Tests", "__tests__", "fixtures", "__fixtures__", "testdata"], name) || endsWithAny (name, ["_tests", "-tests", ".Tests", ".Test"])
+
+    isTestName base =
+        dot = indexOf (base, ".") ?: byteLength base
+        stem = take (base, dot)
+        ext = drop (base, dot)
+        match detectLanguage base
+            "python" => startsWith (stem, "test_") || endsWithAny (stem, ["_test", "_tests"]) || listContains (["test", "tests", "conftest"], stem)
+            "rust" => stem == "test" || endsWithAny (stem, ["tests"])
+            "go" => endsWith (stem, "_test")
+            "dart" => endsWith (stem, "_test")
+            "osprey" => endsWithAny (stem, ["_test", "_tests"]) || startsWith (ext, ".test.")
+            "c" => startsWith (stem, "test_") || endsWithAny (stem, ["_test", "_tests", "_unittest"])
+            "cpp" => startsWith (stem, "test_") || endsWithAny (stem, ["_test", "_tests", "_unittest"])
+            "" => false
+            _ => endsWithAny (stem, ["Test", "Tests", "TestCase", "_test"]) || startsWithAny (ext, [".test.", ".spec."])
+
+    startsWithAny (text, prefixes) =
+        foldList (prefixes, false, \(hit, p) => hit || startsWith (text, p))
 
     (** True when `path` is a test file after applying explicit `codeGlobs` overrides. *)
     export isTestPathWithOverrides (path, testGlobs, codeGlobs) =
@@ -148,18 +187,8 @@ module Classify
             true => false
             false => isTestPath (clean, testGlobs)
 
-    (** Mandatory partition: strictly `Test` or `Code`, never untagged. *)
-    export classifyUnit (path, isInlineTest, testGlobs) = match isInlineTest || isTestPath (path, testGlobs)
-        true => Types::Test
-        false => Types::Code
-
-    (** Mandatory partition honoring explicit `.overwatch.toml` `code_globs` overrides. *)
-    export classifyUnitWithOverrides (path, isInlineTest, testGlobs, codeGlobs) =
-        match isInlineTest || isTestPathWithOverrides (path, testGlobs, codeGlobs)
-            true => Types::Test
-            false => Types::Code
-
-    (** Canonical language family (`js` groups JS/TS; `c` groups C/C++). *)
+    (** The family of a language: `js` for JavaScript and TypeScript, `c` for C
+        and C++, and otherwise the language itself. *)
     export languageFamily lang = match lang
         "javascript" => "js"
         "typescript" => "js"
@@ -167,66 +196,22 @@ module Classify
         "cpp" => "c"
         _ => lang
 
-    (** True when `a` and `b` belong to the same language family (or either is unknown). *)
-    export sameLanguageFamily (a, b) = match isEmpty a || isEmpty b
-        true => true
-        false => languageFamily a == languageFamily b
+    (** True when `a` and `b` belong to the same language family. *)
+    export sameLanguageFamily (a, b) = languageFamily a == languageFamily b
 
-    (** Extract package/crate root prefix before `/src/`, `/tests/`, `/test/`, `/lib/`,
-        or leading `src/`/`tests/`/`test/`/`lib/` so same-package code and tests match cleanly. *)
-    export packageRoot path =
-        clean = cleanPath path
-        match stripBeforeMarker (clean, ["/src/", "/tests/", "/test/", "/__tests__/", "/lib/"])
-            Success root => root
-            Error _ => match Literals::startsWithAny (clean, ["src/", "tests/", "test/", "__tests__/", "lib/"])
-                true => ""
-                false => dirOf clean
+    // The first characters of a line that holds only a comment, or the
+    // attributes and notes between a comment and its function.
+    COMMENT_STARTS = ["//", "#", "*", "/*", "(*", "@"]
+    REASON_LENGTH = 4
 
-    stripBeforeMarker (clean, markers) = match markers
-        [] => Error(message = "no marker")
-        [m, ...rest] => match indexOf (clean, m)
-            Success pos => Success(value = take (clean, pos))
-            Error _ => stripBeforeMarker (clean, rest)
+    (** What a comment says to have Overwatch leave a function alone. *)
+    export DIRECTIVE = "overwatch:ignore"
 
-    dirOf p = match lastSlash (p, satSub (length p, 1))
-        -1 => ""
-        pos => take (p, pos)
+    (** True when `line` is a comment, or an attribute of what follows it. *)
+    export isCommentLine line = startsWithAny (trim line, COMMENT_STARTS)
 
-    lastSlash (s, idx) = match idx < 0
-        true => -1
-        false => match Literals::charAt (s, idx) == "/"
-            true => idx
-            false => lastSlash (s, satSub (idx, 1))
-
-    (** True when `codePath` and `testPath` live in the same file or package/crate root. *)
-    export sharesLocality (codePath, testPath) =
-        c = cleanPath codePath
-        t = cleanPath testPath
-        c == t || packageRoot c == packageRoot t
-
-    (** Extract bare unqualified identifier from `Mod::fn` or `Class.fn`. *)
-    export bareSymbol sym =
-        s1 = lastAfter (sym, "::")
-        lastAfter (s1, ".")
-
-    lastAfter (s, sep) = match split (s, sep)
-        Error _ => s
-        Success parts => foldList (parts, s, \(_, p) => p)
-
-    (** True when `source` carries a justified inline suppression directive comment:
-        `// overwatch:ignore <reason>` or `# overwatch:ignore <reason>` with at
-        least 4 non-space characters of rationale. *)
-    export isSuppressed source =
-        anyLine (lines source, 0, listLength (lines source))
-
-    anyLine (ls, idx, n) = match idx >= n
-        true => false
-        false => match isSuppressedLine (trim (listGet (ls, idx) ?: ""))
-            true => true
-            false => anyLine (ls, satAdd (idx, 1), n)
-
-    isSuppressedLine line = match Literals::startsWithAny (line, ["//", "#", "*"])
-        false => false
-        true => match indexOf (toLowerCase line, "overwatch:ignore")
-            Error _ => false
-            Success pos => length (trim (drop (line, satAdd (pos, 16)))) >= 4
+    (** True when `line` is a comment that tells Overwatch to leave a function
+        alone and says why: `// overwatch:ignore <reason>`. *)
+    export isDirective line = match indexOf (toLowerCase line, DIRECTIVE)
+        Error _ => false
+        Success at => isCommentLine line && length (trim (drop (line, satAdd (at, length DIRECTIVE)))) >= REASON_LENGTH

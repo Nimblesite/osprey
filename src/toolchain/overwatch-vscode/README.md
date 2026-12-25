@@ -1,11 +1,27 @@
-# Overwatch — Overfitting Radar for VS Code
+# Overwatch for VS Code
 
-**Overwatch answers one question: are there placeholders left over in your code?**
+**Overwatch finds code that only works for its own tests.** It reads what a function decides on and what its tests pass in, and reports a function that knows nothing else.
 
-Built in **Osprey** and **Osprey Native** (`overwatch-ui.wasm` + `overwatch-ext.wasm` + native ARC `overwatch` CLI/LSP/MCP binary), Overwatch finds code shaped around its tests instead of the real specification across the languages your repo uses ([`src/classify.ospml`](../../osprey/packages/overwatch/src/classify.ospml)).
+- **In the editor:** each finding on its line, with a link to the test that shows it, a hover that says why, and quick fixes.
+- **Findings view:** every finding of the folder, and after them the functions that Overwatch cannot tell about. Click one to open it.
+- **Dashboard** (`Overwatch: Open Dashboard`): each function beside its test, with the texts they share.
+- **Brief for an AI agent:** copy a finding with all it takes to fix it.
+- **MCP server** (`Overwatch: Add MCP Server to This Folder`): agents can scan before they hand work back.
 
-## Features
-- **Osprey Native Dashboard (`Overwatch: Open Dashboard`)**: Real-time master-detail radar showing ranked `Code -> Test` candidates, similarity & shared AST-literal breakdown, companion **LLM Judge** verdicts, and side-by-side Code vs. Mirrored Test evidence.
-- **Live LSP Squiggles, CodeLens, CodeActions & Jump-to-Test**: Bundles `overwatch lsp` for incremental diagnostics (`overwatch/suspect`, `overwatch/needs-review`, `overwatch/overfitted`) with `relatedInformation` jumping straight to the mirrored test, plus Hover, CodeLens, LLM Judge, anti-overfit target summaries, and justified inline suppression.
-- **Any Embedding Model (`Overwatch: Pick Embedding Model`)**: Switch between offline deterministic `local-hash-v1`, local neural `ollama` (`nomic-embed-text`, `qwen3-embedding:0.6b`, etc.), `openai-compat` (OpenAI, Voyage, OpenRouter, vLLM), or `gemini` (`text-embedding-004`).
-- **One-Click AI Brief & MCP Server**: Copy structured `anti-overfit` context for any finding or register `overwatch mcp` into `.mcp.json`.
+It checks when you save. A scan stays on your machine.
+
+`Overwatch: Choose Judge` turns on a language model that reviews findings. That sends the source of the function and of its test to the provider you choose.
+
+[How it decides and what it misses](../../../docs/specs/tooling/Overwatch.md) · [Languages](../../osprey/packages/overwatch/src/classify.ospml)
+
+## Build and test
+
+```bash
+cd src/toolchain/overwatch-vscode
+npm ci
+OSPREY=/path/to/osprey npm run build     # a released compiler, which brings the WebAssembly runtime
+npm test                                 # the built extension with the real program and a stand-in for the editor
+npm run package                          # target/overwatch-vscode/overwatch-<version>.vsix
+```
+
+The dashboard and the controller are Osprey compiled to WebAssembly ([`ui/`](../../osprey/packages/overwatch/ui), [`ext/`](../../osprey/packages/overwatch/ext)). The TypeScript here only talks to VS Code.
