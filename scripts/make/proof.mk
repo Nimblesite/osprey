@@ -271,8 +271,10 @@ _test_ownership_proof: $(PROOF_BATCH_TARGETS)
 
 # [FFI-STRUCT-VALUE] Prove the C layout of FFI records and hold the cases the
 # compiler's own tests replay to the function the theorems are about.
+# [PROOF-TICTACTOE] Then the proof the tic-tac-toe film shows.
 _test_compiler_proofs: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/c-struct-layout.sh
+	bash scripts/proof/tictactoe.sh
 
 # [IR-LEAN] End-to-end LLVM IR -> MLIR -> @osprey/xdsl -> Lean -> Osprey proof kernel
 # verification of emitted ownership, Perceus ARC runtime, ARC codegen, checked
