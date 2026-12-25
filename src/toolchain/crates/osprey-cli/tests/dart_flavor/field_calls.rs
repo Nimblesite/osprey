@@ -88,3 +88,47 @@ void main() {
   print(const Stepper(_inc).both(1));
 }
 ";
+
+/// A subclass with no field of its own, of a mutable class whose fields start
+/// from their initializers ([FLAVOR-DART-INHERIT-CONCRETE]): the inherited
+/// function field is called bare, through `this` and from outside, and the
+/// inherited field is written from the base's method, the subclass's and from
+/// outside.
+#[test]
+fn a_subclass_calls_the_function_field_it_inherits_from_a_mutable_class() {
+    assert_flavored_output(
+        "dart_inherited_field_calls",
+        "dart",
+        INHERITED,
+        "6\n8\n10\n1\n",
+    );
+}
+
+const INHERITED: &str = r"int _dbl(int v) => v * 2;
+
+class Base {
+  int held = 0;
+  final int Function(int) twice = _dbl;
+
+  void fire(int v) {
+    held = twice(v);
+  }
+}
+
+class Sub extends Base {
+  void again(int v) {
+    held = twice(v) + this.twice(v);
+  }
+}
+
+void main() {
+  final sub = Sub();
+  sub.fire(3);
+  print(sub.held);
+  sub.again(2);
+  print(sub.held);
+  print(sub.twice(5));
+  sub.held = 1;
+  print(sub.held);
+}
+";

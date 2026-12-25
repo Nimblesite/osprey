@@ -25,6 +25,8 @@ mod erased_tests;
 mod exceptions;
 #[path = "dart_flavor/field_calls.rs"]
 mod field_calls;
+#[path = "dart_flavor/field_core_names.rs"]
+mod field_core_names;
 #[path = "dart_flavor/fresh_cascade.rs"]
 mod fresh_cascade;
 #[path = "dart_flavor/generic_vtable.rs"]

@@ -1663,15 +1663,7 @@ impl Lowerer<'_> {
         {
             return expr;
         }
-        if type_args.is_empty()
-            && let Some(expr) = self.lower_mutable_list_call(target, field, args)
-        {
-            return expr;
-        }
-        if let Some(expr) = self.lower_erased_list_cast_call(target, field, type_args, args, pos) {
-            return expr;
-        }
-        if let Some(expr) = self.lower_stdlib_call(target, field, args, pos) {
+        if let Some(expr) = self.lower_core_method_call(target, field, type_args, args, pos) {
             return expr;
         }
         if matches!(
@@ -1707,18 +1699,13 @@ impl Lowerer<'_> {
         if let Some(expr) = self.lower_member_slot_call(target, field, args, pos) {
             return expr;
         }
-        if let Some(owner_name) = self.receiver_class(target)
-            && self.project.is_some_and(|p| {
-                p.instantiated_ancestors(&owner_name)
-                    .into_iter()
-                    .any(|(cls, _)| {
-                        cls.methods
-                            .iter()
-                            .any(|m| !m.is_static && m.is_getter && m.name == field)
-                            || holds_function_field(cls, field)
-                    })
-            })
-        {
+        if self.receiver_declares(target, |cls| {
+            holds_function_field(cls, field)
+                || cls
+                    .methods
+                    .iter()
+                    .any(|m| !m.is_static && m.is_getter && m.name == field)
+        }) {
             let func = self.lower_field(target, field);
             let (pos_args, named_args) = self.lower_args(args);
             return Expr::Call {
@@ -1728,6 +1715,43 @@ impl Lowerer<'_> {
             };
         }
         self.lower_instance_method_call(target, field, type_args, args, pos)
+    }
+
+    /// `target.field(args)` as a method of the core library. A function-typed
+    /// field of the receiver's own class is never one, whatever its name.
+    fn lower_core_method_call(
+        &mut self,
+        target: &DartExpr,
+        field: &str,
+        type_args: &[super::ast::DartType],
+        args: &[DartArg],
+        pos: Position,
+    ) -> Option<Expr> {
+        if self.receiver_declares(target, |cls| holds_function_field(cls, field)) {
+            return None;
+        }
+        if type_args.is_empty()
+            && let Some(expr) = self.lower_mutable_list_call(target, field, args)
+        {
+            return Some(expr);
+        }
+        self.lower_erased_list_cast_call(target, field, type_args, args, pos)
+            .or_else(|| self.lower_stdlib_call(target, field, args, pos))
+    }
+
+    /// Whether the receiver's class, or one it extends, satisfies `declares`.
+    fn receiver_declares(
+        &self,
+        target: &DartExpr,
+        declares: impl Fn(&super::ast::DartClass) -> bool,
+    ) -> bool {
+        let (Some(owner), Some(project)) = (self.receiver_class(target), self.project) else {
+            return false;
+        };
+        project
+            .instantiated_ancestors(&owner)
+            .into_iter()
+            .any(|(cls, _)| declares(cls))
     }
 
     /// The class a call's receiver is an instance of: the enclosing class for

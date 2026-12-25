@@ -542,6 +542,20 @@ pub(super) struct MutableOwner {
     pub(super) cells: Option<(String, BTreeSet<String>)>,
 }
 
+/// The field of the enclosing class that `target` names, and whether it is
+/// written out as `this.field`, which no local shadows.
+fn own_field(target: &DartExpr) -> Option<(&str, bool)> {
+    match target {
+        DartExpr::Ident(field) => Some((field, false)),
+        DartExpr::Field { target, field }
+            if matches!(target.as_ref(), DartExpr::Ident(id) if id == "this") =>
+        {
+            Some((field, true))
+        }
+        _ => None,
+    }
+}
+
 impl Lowerer<'_> {
     /// The handle and store class of own field `field` when it lives in a
     /// mutable store; `explicit` for `this.field`, which no local shadows.
@@ -1247,7 +1261,8 @@ impl Lowerer<'_> {
             .insert(((ns, module), member.to_owned()));
     }
 
-    /// Lower `obj.listField.add(x)` / `listField.add(x)` / `.clear()` on a mutable-store class.
+    /// Lower `obj.listField.add(x)` / `listField.add(x)` / `this.listField.add(x)` /
+    /// `.clear()` on a mutable-store class.
     pub(super) fn lower_mutable_list_call(
         &mut self,
         target: &DartExpr,
@@ -1259,15 +1274,18 @@ impl Lowerer<'_> {
             "clear" if args.is_empty() => "dartClear",
             _ => return None,
         };
-        let (owner_expr, field_name, owner_class, external) = match target {
-            DartExpr::Ident(field) => {
-                let (owner, cls) = self.own_mutable_field(field, false)?;
-                (owner, field.as_str(), cls, false)
+        let (owner_expr, field_name, owner_class, external) = match (own_field(target), target) {
+            (Some((field, explicit)), _) => {
+                let (owner, cls) = self.own_mutable_field(field, explicit)?;
+                (owner, field, cls, false)
             }
-            DartExpr::Field {
-                target: recv,
-                field,
-            } => {
+            (
+                None,
+                DartExpr::Field {
+                    target: recv,
+                    field,
+                },
+            ) => {
                 let DartType::Named {
                     name, args: targs, ..
                 } = self.expression_type_hint(recv)?
