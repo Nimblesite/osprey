@@ -241,7 +241,7 @@ module Judge_tests
         Checks::has (Report::renderMarkdown report, "- **Judge:** auto, 0 asked, 0 known from before, 1 failed (")
         Fixtures::discard root
 
-    // A program has places for 1,024 clients in its whole life.
+    // A program has places for 1,000 clients in its whole life.
     MANY = 1100
 
     oneLine () = Fake_provider::during (\url =>

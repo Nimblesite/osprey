@@ -252,7 +252,7 @@
       "original_license_sha256": "83e3f8aa4e2be7bff07607745cb71ab8362beaedeaedb5c2ef9dd62ac817d1fa",
       "upstreams": [],
       "references": [],
-      "review": "Original Osprey vector-indexed overfitting hunter with CLI, MCP, and LSP surfaces; corpus/manifest.json references commits in this repository's git history with no copied source files.",
+      "review": "Original Osprey tool that finds overfitted functions. corpus/real and corpus/false-flags hold short excerpts from Osprey, SharpLsp, Deslop and Osprey Native, all MIT and of the same owner; no third-party code.",
       "source_notices": {}
     },
     "prop": {
