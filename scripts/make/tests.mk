@@ -388,12 +388,12 @@ HUNT_CARGO_TEST = OSPREY_KLEE="$(KLEE_PREFIX)/bin/klee" OSPREY_KLEE_LLVM="$(KLEE
 .PHONY: _test_hunt_clean
 _test_hunt_clean:
 	@if [ -z "$(KLEE_PREFIX)" ] || [ ! -f src/toolchain/compiler/bin/libosprey_runtime_klee_gc.bc ]; then \
-	  echo "(KLEE not installed — src/osprey/tests/hunt skipped)"; exit 0; fi; \
+	  echo "FAIL: KLEE or its runtime is missing, so src/osprey/tests/hunt did not run"; exit 1; fi; \
 	$(HUNT_CARGO_TEST) --test hunt_engine -- --ignored --exact clean_finishes_a_complete_exploration_on_both_backends
 
 _test_hunt:
 	@if [ -z "$(KLEE_PREFIX)" ] || [ ! -f src/toolchain/compiler/bin/libosprey_runtime_klee_gc.bc ]; then \
-	  echo "(KLEE not installed — src/osprey/tests/hunt skipped)"; exit 0; fi; \
+	  echo "FAIL: KLEE or its runtime is missing, so src/osprey/tests/hunt did not run"; exit 1; fi; \
 	echo "==> [hunt] src/osprey/tests/hunt expectations..."; \
 	$(HUNT_CARGO_TEST) --test hunt_engine -- --ignored --exact every_deterministic_hunt_program_matches_its_expectation_on_both_backends && \
 	echo "==> [hunt] every corpus module parses with KLEE's pinned LLVM 19 [SYMEX-CODEGEN]..." && \
