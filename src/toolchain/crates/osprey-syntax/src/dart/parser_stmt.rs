@@ -266,6 +266,7 @@ impl Parser {
 
     /// `on T`, `catch (e)`, `catch (e, s)` or `on T catch (e, s)`, then the body.
     fn parse_catch(&mut self) -> DartCatch {
+        let pos = self.pos();
         let on = self.at_word("on").then(|| {
             self.bump();
             let ty = self.parse_type();
@@ -287,6 +288,7 @@ impl Parser {
             exception,
             stack,
             body: self.parse_block(),
+            pos,
         }
     }
 

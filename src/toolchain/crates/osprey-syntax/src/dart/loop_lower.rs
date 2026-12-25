@@ -46,11 +46,13 @@ impl Lowerer<'_> {
             flow: body.ret,
             ret: body.ret,
         };
-        let name = self.next_loop_name();
+        let name = self.next_hoisted_name("dartLoop");
+        self.loops = self.loops.saturating_add(1);
         let mut function = self.loop_function_body(lp, &body, &result, &name);
-        let params = self.loop_params(&function, &result, &name);
+        self.loops = self.loops.saturating_sub(1);
+        let params = self.hoisted_params(&function, &result, &name);
         fill_recursion(&mut function, &name, &params);
-        self.hoist_loop(&name, &params, function, lp.pos);
+        self.hoist(&name, &params, function, lp.pos);
         self.bindings = saved;
         let outer = Shape {
             carried: result
@@ -144,14 +146,21 @@ impl Lowerer<'_> {
         }
     }
 
-    fn next_loop_name(&mut self) -> String {
+    /// `region`, whose outcome has `shape`, as a call to a function of its own.
+    /// What the region holds until it ends then ends there: held to the end of
+    /// a loop's function, it would keep the next iteration from being a jump.
+    pub(super) fn region_apart(&mut self, region: Expr, shape: &Shape, pos: Position) -> Expr {
+        let name = self.next_hoisted_name("dartTry");
+        let params = self.hoisted_params(&region, shape, &name);
+        self.hoist(&name, &params, region, pos);
+        recursion(&name, &params)
+    }
+
+    fn next_hoisted_name(&mut self, kind: &str) -> String {
         self.synth_seq = self.synth_seq.saturating_add(1);
         format!(
             "_{}",
-            osprey_ast::generated_name(
-                "dartLoop",
-                usize::try_from(self.synth_seq).unwrap_or_default()
-            )
+            osprey_ast::generated_name(kind, usize::try_from(self.synth_seq).unwrap_or_default())
         )
     }
 
@@ -261,21 +270,23 @@ impl Lowerer<'_> {
         finish_block(statements, Some(value), lp.pos)
     }
 
-    /// The loop's parameters: its carried locals, then every other in-scope
-    /// local (or `this`) the iteration reads.
-    fn loop_params(&self, function: &Expr, result: &Shape, name: &str) -> Vec<String> {
+    /// The parameters of a hoisted loop or region: its carried locals, then
+    /// every other in-scope local (or `this`) it reads.
+    fn hoisted_params(&self, function: &Expr, result: &Shape, name: &str) -> Vec<String> {
         let mut free = BTreeSet::new();
         osprey_ast::freevars::free_idents(function, &mut free);
         let mut params = result.carried.clone();
         params.extend(free.into_iter().filter(|ident| {
             ident != name
                 && !result.carried.contains(ident)
-                && (self.bindings.contains_key(ident) || ident == "this")
+                && (self.bindings.contains_key(ident)
+                    || self.catching.contains(ident)
+                    || ident == "this")
         }));
         params
     }
 
-    fn hoist_loop(&mut self, name: &str, params: &[String], body: Expr, pos: Position) {
+    fn hoist(&mut self, name: &str, params: &[String], body: Expr, pos: Position) {
         let mut seen = BTreeSet::new();
         let type_params: Vec<String> = self
             .type_scope

@@ -196,7 +196,7 @@ A subclass of a sealed class follows the same rule and answers its union. A clas
 
 ### Locals a kept callback writes — [FLAVOR-DART-LOCAL-SLOTS]
 
-`Tap(onTap: () { tapped = true; })` keeps a closure that may run after the block holding `tapped`, so `tapped` lives in the same store as a Dart object with a field that changes, and every read and write of it goes there. This applies to a local written by a closure given to a constructor or assigned to a field, whose type is written or plain from its initializer. Each run of the block makes a new one, and the store frees them when the program ends. A closure that only passes through a function on its way to a constructor, and a local whose type is a function or a type parameter, still use an effect cell, and storing such a closure is an error.
+`Tap(onTap: () { tapped = true; })` keeps a closure that may run after the block holding `tapped`, so `tapped` lives in the same store as a Dart object with a field that changes, and every read and write of it goes there. This applies to every local a closure writes ([FLAVOR-DART-LOCAL-CELLS](#locals-a-closure-writes--flavor-dart-local-cells)) and whose type is written or known from its initializer, as the lowering itself infers it. Each run of the block makes a new one, and the store frees them when the program ends. A local whose type is a function or names a type parameter still uses an effect cell, and storing such a closure is an error.
 
 ### Constructor bodies — [FLAVOR-DART-CONSTRUCTOR-BODY]
 
@@ -244,7 +244,9 @@ Nothing in Osprey throws or panics ([`Result`](0004-TypeSystem.md#resultt-e--err
 
 An `on C` clause catches by class. The exception's class tag decides ([FLAVOR-DART-RUNTIME-TAG](#runtime-tags-on-plain-classes--flavor-dart-runtime-tag)), so another class with the same fields passes on to the next clause, and `on Exception` or `on Error` takes every class of the program that implements or extends it. An error `dart:core` or Flutter declares (`StateError`, `FormatException`, `FlutterError`) has no tag yet: only a plain `catch` catches it (#890).
 
-A `throw` leaves a `try` with every write made before it. A local or parameter of type `int`, `double`, `bool`, `String`, `List`, `Map` or `Set` that the body writes (or a clause, when there is a `finally`) is therefore a cell, as one a closure writes is ([FLAVOR-DART-LOCAL-CELLS](#locals-a-closure-writes--flavor-dart-local-cells)). Still open: a nullable, generic or class-typed local that a `try` writes and then throws reads as it was before the `try` (#896).
+A `throw` leaves a `try` with every write made before it, and so does a `return`, `break` or `continue`. While the `try` runs, each local or parameter its body writes (or a clause, when there is a `finally`) therefore lives in an effect cell around the `try` alone; its last value is an ordinary local again after it. Inside a loop, the `try` is a function of its own, so a loop of any length runs in one frame. `finally` reads what the body and the clauses wrote and keeps what it writes itself. A closure made inside the `try` holds the value a local has where the closure is made, as one that only reads a local does elsewhere.
+
+This covers a local whose type Dart never narrows: `int`, `double`, `bool`, `String`, `List`, `Map`, `Set`, or a class outside a vtable family. The type is the written one, or the one the initializer has: a literal, an operator, a member or method of a known type, a constructor, or a call, whose generic result takes its type from the arguments. Still open: after a `throw`, a local reads as it was before the `try` when its type is nullable, belongs to a vtable family, names a type parameter of its own function, or is one the frontend cannot tell from the initializer (#896).
 
 ### Checked assertions — [FLAVOR-DART-ASSERT]
 

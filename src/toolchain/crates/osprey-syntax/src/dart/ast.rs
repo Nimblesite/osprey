@@ -343,6 +343,7 @@ pub(super) struct DartCatch {
     pub(super) exception: Option<String>,
     pub(super) stack: Option<String>,
     pub(super) body: Vec<DartStmt>,
+    pub(super) pos: Position,
 }
 
 /// `init; condition; updates` header of a C-style `for` loop or collection `for`.

@@ -52,6 +52,15 @@ pub(super) struct Shape {
     pub(super) ret: bool,
 }
 
+/// Whether one of `branches` never reaches its end, so its statement needs a
+/// join to go on from though it carries nothing.
+fn throws_out(branches: &[&[DartStmt]]) -> bool {
+    let mut exits = branches
+        .iter()
+        .map(|stmts| super::try_lower::always_exits(stmts));
+    exits.any(|exits| exits)
+}
+
 impl Lowerer<'_> {
     /// The outcome shape of `branches` at this point: the in-scope locals they
     /// assign and how they can leave.
@@ -219,7 +228,7 @@ impl Lowerer<'_> {
                 if let Some((name, _)) = &filled {
                     let _was_nullable = shape.carried_nullable.remove(name);
                 }
-                if shape.carried.is_empty() && !shape.flow {
+                if shape.carried.is_empty() && !shape.flow && !throws_out(&branches) {
                     return None;
                 }
                 let promoted =
@@ -241,7 +250,7 @@ impl Lowerer<'_> {
             } => {
                 let bodies: Vec<&[DartStmt]> = cases.iter().map(|c| c.body.as_slice()).collect();
                 let shape = self.branch_shape(&bodies);
-                if shape.carried.is_empty() && !shape.flow {
+                if shape.carried.is_empty() && !shape.flow && !throws_out(&bodies) {
                     return None;
                 }
                 (
@@ -261,11 +270,11 @@ impl Lowerer<'_> {
             _ => return None,
         };
         prefix.push(self.join_let(JOIN, value, line));
-        if let DartStmt::Try(t) = stmt {
-            self.push_finally(t, prefix);
-        }
         for name in &shape.carried {
             prefix.push(let_stmt(name, field(JOIN, name)));
+        }
+        if let DartStmt::Try(t) = stmt {
+            self.push_finally(t, prefix);
         }
         if let Some((name, ty)) = filled {
             drop(self.bindings.insert(name, Some(ty)));
@@ -281,7 +290,7 @@ impl Lowerer<'_> {
     /// type by position, so a nested `$join` sharing its parent's site lost
     /// its record type and a field it returned read back at the wrong width
     /// (#713).
-    fn join_let(&mut self, name: &str, value: Expr, line: Position) -> Stmt {
+    pub(super) fn join_let(&mut self, name: &str, value: Expr, line: Position) -> Stmt {
         let site = self.temp_pos(line);
         super::lower_forms::let_stmt(name, value, Some(site))
     }
@@ -382,7 +391,7 @@ pub(super) enum Joined {
 /// The code after a joined statement inside a region: `after` when the
 /// statement fell through, else its exit passed on.
 impl Lowerer<'_> {
-    fn propagate(&self, inner: &Shape, outer: &Shape, after: Expr) -> Expr {
+    fn propagate(&mut self, inner: &Shape, outer: &Shape, after: Expr) -> Expr {
         if !inner.flow {
             return after;
         }
@@ -405,12 +414,14 @@ impl Lowerer<'_> {
 
     /// `{carried…, $flow, $ret}` with each carried local's current value;
     /// `ret` defaults to null.
-    pub(super) fn outcome(&self, shape: &Shape, flow: Expr, ret: Option<Expr>) -> Expr {
+    pub(super) fn outcome(&mut self, shape: &Shape, flow: Expr, ret: Option<Expr>) -> Expr {
         let mut fields: Vec<FieldAssignment> = shape
             .carried
             .iter()
             .map(|name| {
-                let mut value = Expr::Identifier(name.clone());
+                let mut value = self
+                    .lower_local_cell_read(name)
+                    .unwrap_or_else(|| Expr::Identifier(name.clone()));
                 if shape.carried_nullable.contains(name)
                     && let Some(Some(cur)) = self.bindings.get(name)
                     && !matches!(cur, super::ast::DartType::Nullable(_))

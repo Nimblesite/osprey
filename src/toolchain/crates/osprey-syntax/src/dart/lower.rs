@@ -17,6 +17,8 @@ pub(super) struct LowerOutput {
     pub(super) errors: Vec<SyntaxError>,
     /// Whether the file throws or catches through the shared throw effect.
     pub(super) throws: bool,
+    /// The types its slot locals have and no slot class holds yet.
+    pub(super) missing_slots: super::local_slots::SlotTypes,
 }
 
 pub(super) fn lower_with_index<'a>(
@@ -33,6 +35,7 @@ pub(super) fn lower_with_index<'a>(
         program,
         errors: lowerer.errors,
         throws: lowerer.raises_null_check,
+        missing_slots: lowerer.missing_slots,
     }
 }
 
@@ -97,6 +100,11 @@ pub(super) struct Lowerer<'a> {
     pub(super) slot_cells: BTreeMap<String, super::local_slots::LocalCell>,
     /// The file's slot classes ([FLAVOR-DART-LOCAL-SLOTS]).
     pub(super) slots: super::local_slots::SlotClasses,
+    pub(super) missing_slots: super::local_slots::SlotTypes,
+    /// How many loops the code being lowered is inside.
+    pub(super) loops: usize,
+    /// Where slots are declared so far, as line and column.
+    pub(super) slot_sites: BTreeSet<(u32, u32)>,
     /// Tagged classes whose `__dartTag_<C>` function this file already holds.
     pub(super) tag_functions: BTreeSet<String>,
     /// Statements hoisted out of assignment expressions (`x++`, `++x`, `a = b = c`)
@@ -152,6 +160,9 @@ impl<'a> Lowerer<'a> {
             local_cells: BTreeMap::new(),
             slot_cells: BTreeMap::new(),
             slots: BTreeMap::new(),
+            missing_slots: BTreeMap::new(),
+            loops: 0,
+            slot_sites: BTreeSet::new(),
             tag_functions: BTreeSet::new(),
             pending_stmts: None,
             catching: Vec::new(),

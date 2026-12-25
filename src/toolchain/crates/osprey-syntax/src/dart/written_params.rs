@@ -1,4 +1,4 @@
-//! A parameter a closure or a `try` writes ([FLAVOR-DART-LOCAL-CELLS]). Such a
+//! A parameter a closure writes ([FLAVOR-DART-LOCAL-CELLS]). Such a
 //! write must reach every later read, so the body starts by copying the
 //! parameter into a local of its name, which then becomes a cell.
 use super::ast::{DartExpr, DartFnBody, DartParam, DartStmt, DartVar, ParamFormal};
@@ -21,7 +21,7 @@ pub(super) fn with_copies<'a>(
     let copies: Vec<DartVar> = params
         .into_iter()
         .filter(|param| param.formal == ParamFormal::Plain)
-        .filter(|param| super::static_cells::needs_cell(&stmts, &param.name, param.ty.as_ref()))
+        .filter(|param| super::static_cells::closure_writes(&stmts, &param.name))
         .map(|param| DartVar {
             name: param.name.clone(),
             ty: param.ty.clone(),

@@ -79,6 +79,8 @@ pub(super) struct ProjectIndex {
     pub(super) top_fn_params: BTreeMap<String, Vec<Option<DartType>>>,
     /// Declared return Dart types for top-level functions (e.g. `startsWith` -> `Matcher<String>`).
     pub(super) top_fn_returns: BTreeMap<String, DartType>,
+    /// Signatures of the generic top-level functions.
+    pub(super) generic_fns: BTreeMap<String, DartFn>,
     pub(super) enum_members: BTreeMap<String, BTreeSet<String>>,
     /// Instance methods and getters declared on each enum (`EnumName` -> member names).
     pub(super) enum_methods: BTreeMap<String, BTreeSet<String>>,
@@ -230,6 +232,13 @@ impl ProjectIndex {
             for decl in &file.decls {
                 match decl {
                     DartDecl::Function(func) => {
+                        if !func.type_params.is_empty() {
+                            let signature = DartFn {
+                                body: None,
+                                ..func.clone()
+                            };
+                            drop(self.generic_fns.insert(func.name.clone(), signature));
+                        }
                         if func.is_getter {
                             let _ = self.top_getters.insert(func.name.clone());
                         } else {

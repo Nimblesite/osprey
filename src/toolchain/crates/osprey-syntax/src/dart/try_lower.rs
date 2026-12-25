@@ -8,7 +8,7 @@
 //! ([FLAVOR-DART-IMPERATIVE]), so locals they assign and `return`, `break`
 //! or `continue` inside them leave exactly as in Dart.
 use super::ast::{DartCatch, DartExpr, DartStmt, DartTry, DartType};
-use super::imperative::Shape;
+use super::imperative::{field, let_stmt, Shape};
 use super::lower::Lowerer;
 use super::lower_expr::finish_block;
 use super::nullable::{raise_string, THROW_EFFECT};
@@ -23,12 +23,19 @@ const CAUGHT: &str = "__dart#caught";
 /// The binder of the value a `finally` throws on.
 const PENDING: &str = "__dart#pending";
 
+/// The outcome of a `finally` on the normal way out.
+const CLEANED: &str = "$cleaned";
+
 impl Lowerer<'_> {
     /// `t` as its outcome under `shape`, or, with no shape, as the value of
     /// the function's tail: every path returns or throws, so no join and no
     /// unreachable fallback is needed outside the handler (#747).
     pub(super) fn lower_try(&mut self, t: &DartTry, shape: Option<&Shape>) -> Expr {
         self.raises_null_check = true;
+        self.with_try_cells(t, shape, |this| this.handled_try(t, shape))
+    }
+
+    fn handled_try(&mut self, t: &DartTry, shape: Option<&Shape>) -> Expr {
         let body = self.lower_try_region(&t.body, shape, t.pos);
         let caught = if t.catches.is_empty() {
             body
@@ -49,12 +56,25 @@ impl Lowerer<'_> {
         }
     }
 
-    /// The `finally` cleanup on the normal way out, after the join.
+    /// The `finally` cleanup on the normal way out, after the join and the
+    /// locals it carries, some of which the cleanup may write again.
     pub(super) fn push_finally(&mut self, t: &DartTry, prefix: &mut Vec<Stmt>) {
-        if let Some(cleanup) = &t.finally {
-            let cleanup = self.lower_region(cleanup, &Shape::default(), t.pos);
-            prefix.push(discard(cleanup));
+        let Some(cleanup) = &t.finally else {
+            return;
+        };
+        let shape = Shape {
+            flow: false,
+            ret: false,
+            ..self.branch_shape(&[cleanup])
+        };
+        let outcome = self.lower_region(cleanup, &shape, t.pos);
+        if shape.carried.is_empty() {
+            prefix.push(discard(outcome));
+            return;
         }
+        prefix.push(self.join_let(CLEANED, outcome, t.pos));
+        let locals = shape.carried.iter();
+        prefix.extend(locals.map(|name| let_stmt(name, field(CLEANED, name))));
     }
 
     /// A tail `try` with no `finally` whose body and clauses all return or
@@ -118,9 +138,9 @@ impl Lowerer<'_> {
         self.bindings = saved;
         let mut prefix = Vec::new();
         if clause.exception.is_some() {
-            // Two clauses may name their exceptions alike, at different types.
+            // At the clause: two may name their exceptions alike, at other types.
             let caught = Expr::Identifier(CAUGHT.to_owned());
-            prefix.push(let_binding(&binder, caught, self.next_synth_pos(pos)));
+            prefix.push(let_binding(&binder, caught, clause.pos));
         }
         if let Some(stack) = &clause.stack {
             prefix.push(let_binding(stack, Expr::Str(String::new()), pos));

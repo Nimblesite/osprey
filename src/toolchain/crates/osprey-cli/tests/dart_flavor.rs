@@ -47,6 +47,8 @@ mod slot_headers;
 mod state;
 #[path = "dart_flavor/super_calls.rs"]
 mod super_calls;
+#[path = "dart_flavor/try_writes.rs"]
+mod try_writes;
 #[path = "dart_flavor/unset_locals.rs"]
 mod unset_locals;
 #[path = "dart_flavor/void_arrow_callbacks.rs"]

@@ -23,6 +23,8 @@ pub(super) struct LocalCell {
     pub(super) name: String,
     pub(super) ty: DartType,
     pub(super) slot: Option<String>,
+    /// Whether the cell lives only as long as a `try` ([FLAVOR-DART-THROW]).
+    pub(super) for_try: bool,
 }
 
 impl LocalCell {
@@ -73,6 +75,15 @@ impl Lowerer<'_> {
         }
     }
 
+    /// The site of a slot declared at `pos`: `pos` itself, where a diagnostic
+    /// about its value belongs, unless another slot already has it.
+    fn slot_site(&mut self, pos: Position) -> Position {
+        if self.slot_sites.insert((pos.line, pos.column)) {
+            return pos;
+        }
+        self.next_synth_pos(pos)
+    }
+
     /// Whether `name` is a parameter or a local in scope, wherever it lives.
     pub(super) fn is_local(&self, name: &str) -> bool {
         self.bindings.contains_key(name) || self.local_cell(name).is_some()
@@ -92,6 +103,9 @@ impl Lowerer<'_> {
         rest: &[DartStmt],
         out: &mut Vec<Stmt>,
     ) -> bool {
+        if !super::static_cells::closure_writes(rest, &var.name) {
+            return false;
+        }
         let unset = super::definite_assignment::starts_null(var);
         let var = unset.as_ref().unwrap_or(var);
         let Some(ty) = var
@@ -101,12 +115,14 @@ impl Lowerer<'_> {
         else {
             return false;
         };
-        if !super::static_cells::needs_cell(rest, &var.name, Some(&ty))
-            || self.type_scope.iter().any(|name| names_type(&ty, name))
-        {
+        if self.is_open(&ty) {
             return false;
         }
-        let Some(class) = slot_key(&ty).and_then(|key| self.slots.get(&key)).cloned() else {
+        let Some(key) = slot_key(&ty) else {
+            return false;
+        };
+        let Some(class) = self.slots.get(&key).cloned() else {
+            drop(self.missing_slots.insert(key, (ty, var.pos)));
             return false;
         };
         if unset.is_some() {
@@ -116,7 +132,7 @@ impl Lowerer<'_> {
             Some(init) => self.lower_typed_value(init, Some(&ty)),
             None => self.ctor_default_for_type(Some(&ty), var.pos),
         };
-        let position = self.next_synth_pos(var.pos);
+        let position = self.slot_site(var.pos);
         let name = format!("__dart#{}_slot{}", var.name, self.synth_seq);
         out.push(Stmt::Let {
             name: name.clone(),
@@ -135,6 +151,7 @@ impl Lowerer<'_> {
             name: name.clone(),
             ty,
             slot: Some(class),
+            for_try: false,
         };
         drop(self.slot_cells.insert(name, cell));
         true
@@ -144,20 +161,29 @@ impl Lowerer<'_> {
 /// The slot classes of one file, by the key of the type each holds.
 pub(super) type SlotClasses = BTreeMap<String, String>;
 
-/// Give each file a class for every concrete type its closure-written locals hold.
-pub(super) fn add_slot_classes(files: &mut [SyntaxFile]) {
-    let scope = super::slot_scope::SlotScope::from_files(files);
-    for (number, file) in files.iter_mut().enumerate() {
-        let Some((file, _)) = file else { continue };
-        let mut types = BTreeMap::new();
-        super::slot_scope::collect_file_slot_types(file, &scope, &mut types);
-        for (key, (ty, pos)) in types {
+/// The types of a file's slot locals, each by its [`slot_key`].
+pub(super) type SlotTypes = BTreeMap<String, (DartType, Position)>;
+
+/// Give each file a class for every slot type its lowering found missing.
+/// Whether there was one: the project then has to be lowered again.
+pub(super) fn add_slot_classes(
+    files: &mut [SyntaxFile],
+    outputs: &mut [Option<super::lower::LowerOutput>],
+) -> bool {
+    let mut added = false;
+    for (number, (file, output)) in files.iter_mut().zip(outputs).enumerate() {
+        let (Some((file, _)), Some(output)) = (file, output) else {
+            continue;
+        };
+        for (key, (ty, pos)) in std::mem::take(&mut output.missing_slots) {
             let name = format!("LocalSlot{number}_{key}");
             file.decls
                 .push(DartDecl::Class(slot_class(&name, &ty, pos)));
             drop(file.slots.insert(key, name));
+            added = true;
         }
     }
+    added
 }
 
 /// A name for `ty` fit for an identifier; `None` for a function type.

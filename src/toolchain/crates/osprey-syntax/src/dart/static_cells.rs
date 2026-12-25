@@ -42,12 +42,12 @@ struct ScanCtx<'a> {
     classes: &'a BTreeMap<String, (usize, DartClass)>,
     top_vars: BTreeSet<&'a str>,
     found: BTreeSet<(String, String)>,
-    /// How many closures and `try` bodies the scan is inside, and whether
-    /// only writes made inside one count ([FLAVOR-DART-LOCAL-CELLS]).
+    /// How many closures the scan is inside, and whether only writes made
+    /// inside one count ([FLAVOR-DART-LOCAL-CELLS]).
     closures: usize,
     closures_only: bool,
-    /// Whether the code of a `try` counts as a closure.
-    tries: bool,
+    /// Whether a read counts as a write does.
+    reads: bool,
 }
 
 impl<'a> ScanCtx<'a> {
@@ -58,7 +58,7 @@ impl<'a> ScanCtx<'a> {
             found: BTreeSet::new(),
             closures: 0,
             closures_only: false,
-            tries: false,
+            reads: false,
         }
     }
 
@@ -68,36 +68,24 @@ impl<'a> ScanCtx<'a> {
         scan(self);
         self.closures = self.closures.saturating_sub(1);
     }
-
-    fn captured_by_try(&mut self, scan: impl FnOnce(&mut Self)) {
-        if self.tries {
-            self.captured(scan);
-        } else {
-            scan(self);
-        }
-    }
 }
 
-/// Whether the local `name` of type `ty` lives in a cell in `stmts`: a closure
-/// or local function writes it ([FLAVOR-DART-LOCAL-CELLS]), or a `try` does.
-/// Dart narrows the type of a local only a `try` writes where a test or an
-/// assignment proves more, and a cell keeps one type, so a type with something
-/// to narrow stays a plain local (#896).
-pub(super) fn needs_cell(stmts: &[DartStmt], name: &str, ty: Option<&DartType>) -> bool {
-    writes_captured(stmts, name, ty.is_some_and(never_narrows))
+/// Whether a closure or local function in `stmts` writes the local `name`
+/// ([FLAVOR-DART-LOCAL-CELLS]).
+pub(super) fn closure_writes(stmts: &[DartStmt], name: &str) -> bool {
+    captures(stmts, name, false)
 }
 
-fn never_narrows(ty: &DartType) -> bool {
-    let collection = matches!(ty, DartType::Named { name, .. }
-        if matches!(name.as_str(), "List" | "Map" | "Set"));
-    collection || super::lower_erased_test::scalar_name(ty).is_some()
+/// Whether one reads or writes it.
+pub(super) fn closure_uses(stmts: &[DartStmt], name: &str) -> bool {
+    captures(stmts, name, true)
 }
 
-fn writes_captured(stmts: &[DartStmt], name: &str, tries: bool) -> bool {
+fn captures(stmts: &[DartStmt], name: &str, reads: bool) -> bool {
     let classes = BTreeMap::new();
     let mut ctx = ScanCtx {
         closures_only: true,
-        tries,
+        reads,
         ..ScanCtx::new(&classes, BTreeSet::from([name]))
     };
     scan_block(None, stmts, &BTreeSet::new(), &mut ctx);
@@ -381,21 +369,13 @@ fn scan_stmt(
 /// see every write made before it. So that code writes a local as a closure
 /// does, through a cell, and never by rebinding it ([FLAVOR-DART-THROW]).
 fn scan_try(owner: Option<&str>, t: &DartTry, shadowed: &BTreeSet<String>, ctx: &mut ScanCtx<'_>) {
-    ctx.captured_by_try(|ctx| scan_block(owner, &t.body, shadowed, ctx));
-    let clauses = |ctx: &mut ScanCtx<'_>| {
-        for clause in &t.catches {
-            let mut inner = shadowed.clone();
-            inner.extend(clause.exception.iter().chain(&clause.stack).cloned());
-            scan_block(owner, &clause.body, &inner, ctx);
-        }
-    };
-    match &t.finally {
-        Some(cleanup) => {
-            ctx.captured_by_try(clauses);
-            scan_block(owner, cleanup, shadowed, ctx);
-        }
-        None => clauses(ctx),
+    scan_block(owner, &t.body, shadowed, ctx);
+    for clause in &t.catches {
+        let mut inner = shadowed.clone();
+        inner.extend(clause.exception.iter().chain(&clause.stack).cloned());
+        scan_block(owner, &clause.body, &inner, ctx);
     }
+    scan_block(owner, t.finally.as_deref().unwrap_or(&[]), shadowed, ctx);
 }
 
 fn scan_expr(
@@ -405,6 +385,7 @@ fn scan_expr(
     ctx: &mut ScanCtx<'_>,
 ) {
     match expr {
+        DartExpr::Ident(name) if ctx.reads => record_unqualified(owner, name, shadowed, ctx),
         DartExpr::Assign { target, value, .. } => {
             record_target(owner, target, shadowed, ctx);
             scan_expr(owner, target, shadowed, ctx);

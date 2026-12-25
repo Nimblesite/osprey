@@ -84,7 +84,6 @@ mod record_patterns;
 mod runtime_tag;
 mod sealed;
 mod show;
-mod slot_scope;
 mod state;
 mod state_cells;
 mod static_cells;
@@ -92,6 +91,7 @@ mod stdlib_methods;
 mod super_calls;
 mod super_params;
 mod token;
+mod try_cells;
 mod try_lower;
 mod uncaught;
 mod written_params;
@@ -138,51 +138,22 @@ pub(crate) fn parse_project(
     let all_libraries: Vec<_> = sources.iter().map(|(_, library)| *library).collect();
     reachability::prune(&mut parsed_files, &all_libraries);
     inherit_concrete::copy_inherited_members(&mut parsed_files);
-    local_slots::add_slot_classes(&mut parsed_files);
-    let valid_files: Vec<(&ast::DartFile, &[token::Comment])> = parsed_files
-        .iter()
-        .filter_map(|entry| entry.as_ref().map(|(f, c)| (f, c.as_slice())))
-        .collect();
-    let libraries: Vec<_> = parsed_files
-        .iter()
-        .zip(sources)
-        .filter_map(|(file, (_, library))| file.as_ref().map(|_| *library))
-        .collect();
-    let index = hierarchy::ProjectIndex::build(&valid_files, &libraries);
-    // A family's generic method gets a slot per type-argument tuple its call
-    // sites fix, so the project is lowered once to find them before it is
-    // lowered for output ([FLAVOR-DART-GENERIC-VTABLE-METHODS]).
-    if index.has_generic_vtable_methods() {
-        for ((file, comments), library) in valid_files.iter().zip(&libraries) {
-            drop(lower::lower_with_index(
-                file,
-                comments,
-                Some(&index),
-                *library,
-            ));
-        }
-    }
+    let (index, outputs) = lower_with_slots(&mut parsed_files, &all_libraries);
     let mut throws = false;
-    let mut lowered: Vec<_> = parsed_files
+    let mut lowered: Vec<_> = outputs
         .into_iter()
         .zip(pre_errors)
-        .zip(sources)
-        .map(|((entry, mut errors), (_, library))| match entry {
-            Some((file, comments)) => {
-                let lowered = lower::lower_with_index(&file, &comments, Some(&index), *library);
-                errors.extend(lowered.errors);
-                throws |= lowered.throws;
-                Parsed {
-                    program: lowered.program,
-                    errors,
-                    flavor: Flavor::Dart,
-                }
-            }
-            None => Parsed {
-                program: Program::default(),
+        .map(|(output, mut errors)| {
+            let program = output.map_or_else(Program::default, |output| {
+                errors.extend(output.errors);
+                throws |= output.throws;
+                output.program
+            });
+            Parsed {
+                program,
                 errors,
                 flavor: Flavor::Dart,
-            },
+            }
         })
         .collect();
     library_parts::remap_diagnostics(&groups, sources, &mut lowered);
@@ -200,6 +171,62 @@ pub(crate) fn parse_project(
         joined,
         entry_handlers: EntryHandlers::new(runners),
     }
+}
+
+/// Lower every file, again for as long as one finds a local that lives in a
+/// slot object of a type no class holds yet ([FLAVOR-DART-LOCAL-SLOTS]).
+fn lower_with_slots(
+    files: &mut [library_parts::SyntaxFile],
+    libraries: &[Option<library::DartLibrary<'_>>],
+) -> (hierarchy::ProjectIndex, Vec<Option<lower::LowerOutput>>) {
+    loop {
+        let index = build_index(files, libraries);
+        let mut outputs = lower_files(files, libraries, &index);
+        // A family's generic method gets a slot per type-argument tuple its call
+        // sites fix, so the project is lowered once to find them before it is
+        // lowered for output ([FLAVOR-DART-GENERIC-VTABLE-METHODS]).
+        if index.has_generic_vtable_methods() {
+            outputs = lower_files(files, libraries, &index);
+        }
+        if !local_slots::add_slot_classes(files, &mut outputs) {
+            return (index, outputs);
+        }
+    }
+}
+
+fn build_index(
+    files: &[library_parts::SyntaxFile],
+    libraries: &[Option<library::DartLibrary<'_>>],
+) -> hierarchy::ProjectIndex {
+    let (valid, libraries): (Vec<_>, Vec<_>) = files
+        .iter()
+        .zip(libraries)
+        .filter_map(|(file, library)| {
+            let (file, comments) = file.as_ref()?;
+            Some(((file, comments.as_slice()), *library))
+        })
+        .unzip();
+    hierarchy::ProjectIndex::build(&valid, &libraries)
+}
+
+fn lower_files(
+    files: &[library_parts::SyntaxFile],
+    libraries: &[Option<library::DartLibrary<'_>>],
+    index: &hierarchy::ProjectIndex,
+) -> Vec<Option<lower::LowerOutput>> {
+    files
+        .iter()
+        .zip(libraries)
+        .map(|(file, library)| {
+            let (file, comments) = file.as_ref()?;
+            Some(lower::lower_with_index(
+                file,
+                comments,
+                Some(index),
+                *library,
+            ))
+        })
+        .collect()
 }
 
 fn parse_source(source: &str) -> (library_parts::SyntaxFile, Vec<crate::SyntaxError>) {

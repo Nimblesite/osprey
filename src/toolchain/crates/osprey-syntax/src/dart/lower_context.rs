@@ -140,13 +140,14 @@ impl Lowerer<'_> {
             }),
             DartExpr::Int(_) => Some(literal_type("int")),
             DartExpr::Float(_) => Some(literal_type("double")),
-            DartExpr::Bool(_) => Some(literal_type("bool")),
+            DartExpr::Bool(_) | DartExpr::Is { .. } => Some(literal_type("bool")),
             DartExpr::Str(_) | DartExpr::Interpolated(_) => Some(literal_type("String")),
             DartExpr::Cascade { target, .. } => self.expression_type_hint(target),
             // Unary minus and `~` keep their numeric operand's type.
             DartExpr::Unary { op, operand } if op == "-" || op == "~" => {
                 self.expression_type_hint(operand)
             }
+            DartExpr::Unary { op, .. } if op == "!" => Some(literal_type("bool")),
             DartExpr::Binary {
                 op, left, right, ..
             } => self.binary_type_hint(op, left, right),
@@ -160,6 +161,9 @@ impl Lowerer<'_> {
             {
                 Some(self.nullable_switch_type(arms))
             }
+            DartExpr::SwitchExpr { arms, .. } => arms
+                .iter()
+                .find_map(|arm| self.expression_type_hint(&arm.body)),
             _ => self.constructor_type(expression),
         }
     }
@@ -378,6 +382,11 @@ impl Lowerer<'_> {
             {
                 return Some(ret.clone());
             }
+            if let DartExpr::Call { args, .. } = expression
+                && let Some(ret) = self.generic_fn_return_type(name, type_args, args)
+            {
+                return Some(ret);
+            }
             if let Some(ret) = self.project.and_then(|p| p.top_fn_returns.get(name)) {
                 return Some(ret.clone());
             }
@@ -431,17 +440,42 @@ impl Lowerer<'_> {
             return None;
         };
         let (_, method) = self.family_generic_method(target, field)?;
-        let instantiation = self.generic_instantiation(&method, type_args, args).ok()?;
-        let map: BTreeMap<String, DartType> = method
-            .type_params
-            .iter()
-            .cloned()
-            .zip(instantiation)
-            .collect();
-        method
-            .return_type
-            .as_ref()
-            .map(|ret| substitute_type(ret, &map))
+        self.instantiated_return_type(&method, type_args, args)
+    }
+
+    /// What a call to the generic function `name` answers, where the call
+    /// fixes its type arguments.
+    fn generic_fn_return_type(
+        &self,
+        name: &str,
+        type_args: &[DartType],
+        args: &[super::ast::DartArg],
+    ) -> Option<DartType> {
+        let function = self.project?.generic_fns.get(name)?;
+        self.instantiated_return_type(function, type_args, args)
+    }
+
+    fn instantiated_return_type(
+        &self,
+        function: &super::ast::DartFn,
+        type_args: &[DartType],
+        args: &[super::ast::DartArg],
+    ) -> Option<DartType> {
+        let ret = function.return_type.as_ref()?;
+        let fixed = self.generic_instantiation(function, type_args, args).ok()?;
+        let params = function.type_params.iter().cloned();
+        Some(substitute_type(ret, &params.zip(fixed).collect()))
+    }
+
+    /// Whether `ty` names a type parameter: one in scope, or one of a generic
+    /// function that a call leaves open.
+    pub(super) fn is_open(&self, ty: &DartType) -> bool {
+        let declared = self.project.into_iter().flat_map(|project| {
+            let params = project.generic_fns.values().flat_map(|f| &f.type_params);
+            params.filter(|name| !project.classes.contains_key(*name))
+        });
+        let mut open = self.type_scope.iter().chain(declared);
+        open.any(|name| super::local_slots::names_type(ty, name))
     }
 
     /// `xs.map(f)` on a list: a list of what `f` answers (#733).
@@ -479,7 +513,7 @@ impl Lowerer<'_> {
         match (owner, field) {
             ("Uri", "parse" | "https" | "http") => Some(named_dart_type("Uri", pos)),
             ("Uri", "tryParse") => Some(DartType::Nullable(Box::new(named_dart_type("Uri", pos)))),
-            ("RangeError", "checkValidRange" | "checkNotNegative") => {
+            ("RangeError", "checkValidRange" | "checkNotNegative") | ("int", "parse") => {
                 Some(named_dart_type("int", pos))
             }
             _ => self
@@ -872,6 +906,13 @@ fn core_member_type(owner: &DartType, field: &str) -> Option<DartType> {
     let DartType::Named { name, args, .. } = DartType::non_nullable(owner) else {
         return None;
     };
+    if is_counted(name) {
+        match field {
+            "length" => return Some(named("int")),
+            "isEmpty" | "isNotEmpty" => return Some(named("bool")),
+            _ => {}
+        }
+    }
     match (name.as_str(), field) {
         ("Uri", "scheme" | "host" | "path" | "query" | "fragment" | "origin")
         | ("RegExpMatch", "input")
@@ -976,6 +1017,15 @@ fn core_method_return_type(owner: &DartType, method: &str) -> Option<DartType> {
     let DartType::Named { name, args, .. } = DartType::non_nullable(owner) else {
         return None;
     };
+    if is_counted(name) {
+        match method {
+            "indexOf" | "lastIndexOf" | "compareTo" | "codeUnitAt" => return Some(named("int")),
+            "contains" | "containsKey" | "containsValue" | "startsWith" | "endsWith" | "any"
+            | "every" => return Some(named("bool")),
+            "sublist" => return Some(owner.clone()),
+            _ => {}
+        }
+    }
     match (name.as_str(), method) {
         // `xs.asMap()` is Dart's `Map<int, T>` (#733).
         ("List", "asMap") => Some(DartType::Named {
@@ -992,6 +1042,21 @@ fn core_method_return_type(owner: &DartType, method: &str) -> Option<DartType> {
         }
         _ => None,
     }
+}
+
+/// Whether `name` is a string or collection, which has a length.
+fn is_counted(name: &str) -> bool {
+    matches!(
+        name,
+        "String"
+            | "List"
+            | "Iterable"
+            | "Set"
+            | "Map"
+            | "HashMap"
+            | "LinkedHashMap"
+            | "SplayTreeMap"
+    )
 }
 
 fn constructor_target(callee: &DartExpr) -> Option<(&str, Option<&str>)> {

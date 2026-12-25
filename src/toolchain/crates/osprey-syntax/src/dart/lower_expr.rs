@@ -489,7 +489,9 @@ impl Lowerer<'_> {
             }
             other => other,
         };
-        let previous = self.install_parameter_types(params);
+        let outside = self.bindings.clone();
+        self.capture_try_cells(params, body, pos);
+        let _captured = self.install_parameter_types(params);
         let prev_pending = self.pending_stmts.take();
         let prev_void = std::mem::replace(&mut self.fn_ret.void, false);
         let prev_double = std::mem::replace(&mut self.fn_ret.double, false);
@@ -497,7 +499,7 @@ impl Lowerer<'_> {
         self.fn_ret.double = prev_double;
         self.fn_ret.void = prev_void;
         self.pending_stmts = prev_pending;
-        self.bindings = previous;
+        self.bindings = outside;
         Expr::Lambda {
             parameters: quiet_unread_params(lowered_params, &lowered_body),
             return_type: None,
