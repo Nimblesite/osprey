@@ -344,8 +344,8 @@ output under each.
   The backend lowers those obligations to direct frees and moves. Built: the
   code of an accepted module contains no `osp_retain` or `osp_release` call.
   The compiler checks this on every module it accepts and reports a fault
-  instead of building one that counts, because the model has no action that
-  counts ([MEM-OWNERSHIP-STATIC-MODEL]). Perceus supplies the
+  instead of building one that counts, because every
+  allocation has one owner. Perceus supplies the
   last-use resource accounting that motivates these rules. [Perceus (PLDI 2021)](https://www.microsoft.com/en-us/research/wp-content/uploads/2021/06/perceus-pldi21.pdf)
 - **Calls.** Every call must agree with the callee on which arguments move
   and which are lent. Indirect calls, partial applications and any call that
@@ -377,68 +377,15 @@ calls that alias an owner with a live borrow, and continuations that would
 duplicate an owner. Acceptance tests must cover cleanup when a continuation
 is discarded, as well as ordinary returns and successful resumption.
 
-#### The ledger model [MEM-OWNERSHIP-STATIC-MODEL]
+#### The ledger [MEM-OWNERSHIP-STATIC-MODEL]
 
-The rules of this backend are theorems about one transition system, stated in Lean and replayed by Osprey's proof kernel. [Model and proofs](../../../src/toolchain/benchmarks/proof/tools/OwnershipLedger.lean), [proof gate](../../../scripts/proof/ownership-ledger.sh).
+The proofs about compiled code run it in Lean with a ledger beside it ([IR-LEAN-MEMORY](../tooling/IrToLean.md#memory-ir-lean-memory)). [The ledger](../../../src/toolchain/benchmarks/proof/tools/OwnershipLedger.lean) holds one entry per allocation: live with one owner, or dead with none. An allocation needs a dead entry and opens it. A read or a write needs a live one. A free needs a live one and closes it. The run stops with a fault at the first action its entry refuses, so a use after free or a second free never gets an answer. `run_follows_ledger` proves that no run can skip these checks: what it logs is always a path the ledger allows.
 
-**State.** Let S be the set of slots: a binding, a temporary, a record or union field, a closure capture, a caller. An allocation is a cell c = (live, O, L) with live ∈ 𝔹, owners O ∈ S\*, and loans L ⊆ S × S, where (b, o) ∈ L reads "slot b borrows from owner o". The freed cell is ⊥ = (false, [], ∅) and own(o) = (true, [o], ∅). A heap is a map h : ℕ → Cell.
-
-**Invariant.** Valid(c) ⟺ (live ∧ ∃ o. O = [o] ∧ ∀ (b, o′) ∈ L. o′ = o) ∨ (¬live ∧ O = [] ∧ L = ∅). Safe(h) ⟺ ∀ a. Valid(h(a)). A live allocation has exactly one owner and every loan names it; a freed one has no owner and no loan.
-
-**Transitions.** step : Cell × Action ⇀ Cell is partial. Where the guard fails the compiler refuses the program.
-
-| Action | Guard | Result | Lowering |
-| --- | --- | --- | --- |
-| alloc(o) | c = ⊥ | own(o) | A constructor, literal or call result registers its owner. |
-| borrow(b, o) | live ∧ O = [o] ∧ b ≠ o ∧ ∀ (b′, \_) ∈ L. b′ ≠ b | (live, O, L ∪ {(b, o)}) | A `let` alias, a lent field, a lent capture ([MEM-OWNERSHIP-STATIC-BORROWS]). |
-| read(s) | live ∧ (s ∈ O ∨ ∃ o. (s, o) ∈ L) | c | Any use of a value. |
-| endBorrow(b) | none | (live, O, L ∖ {(b, o) : o ∈ S}) | The borrower's last read; the death of a holder. |
-| move(s, d) | c = own(s) | own(d) | A last-use move, a return, a field taken out of a temporary ([MEM-OWNERSHIP-STATIC-PATHS]). |
-| free(o) | c = own(o) | ⊥ | A last-use release or a region exit. |
-
-A path h ⟶\* h′ applies accepted steps to single cells of a heap, in any order, along either incoming edge of a join.
-
-**Theorems.** All 27 are checked by Lean 4.25 and replayed by the GC, ARC and WASI builds of Osprey's proof kernel, which must each answer `PASS` with the listed axioms and no others.
-
-| Theorem | Statement | Rule it discharges | Axioms |
-| --- | --- | --- | --- |
-| `step_preserves` | Valid(c) ∧ step(c, a) = c′ ⟹ Valid(c′) | Every accepted action keeps one owner and live lenders. | propext, Quot.sound |
-| `from_empty` | (λ\_. ⊥) ⟶\* h ⟹ Safe(h) | Every heap an accepted program reaches is safe. | propext, Quot.sound |
-| `dead_rejects` | step(⊥, a) = c′ ⟹ a ∈ {alloc(o), endBorrow(b)} | No read, borrow, move or free after a free: no use after free, no double free. | propext, Quot.sound |
-| `lent_pins_owner` | step(c, borrow(f, o)) = c′ ⟹ ∀ d. step(c′, free(o)) = ∅ ∧ step(c′, move(o, d)) = ∅ | A lent field or capture pins its lender, so a lending value can't be returned, stored or sent past its lender's region. | propext |
-| `lent_field_not_freed` | step(c, borrow(f, o)) = c′ ⟹ step(c′, free(f)) = ∅ | A holder frees nothing through a lent field: the field is left out of its drop walk. | propext |
-| `lent_then_released` | f ≠ o ⟹ ⊥ ─alloc(o)·borrow(f, o)·read(f)·endBorrow(f)·free(o)→ ⊥ | A lent field is read, its holder dies, and the owner frees the value once. | propext, Quot.sound, Classical.choice |
-| `lent_twice_released` | l ≠ o ∧ r ≠ o ∧ r ≠ l ⟹ ⊥ ─alloc(o)·borrow(l, o)·borrow(r, o)·read(l)·read(r)·endBorrow(l)·endBorrow(r)·free(o)→ ⊥ | One value in two fields, or in two holders, is freed once. | propext, Quot.sound, Classical.choice |
-| `take_moves_owner` | step(own(f), move(f, t)) = own(t) | Taking a field changes the value's one owner from the holder's slot to the taker. | propext |
-| `taken_field_not_freed` | f ≠ t ⟹ step(own(t), free(f)) = ∅ | After a take the holder must not free through that slot, so the compiler clears it. | propext |
-| `take_needs_no_loan` | step(c, borrow(b, f)) = c′ ⟹ ∀ t. step(c′, move(f, t)) = ∅ | A field can't be taken while anything borrows the value. | propext |
-| `taken_freed_once` | ⊥ ─alloc(f)·move(f, t)·free(t)→ ⊥ | A taken field is freed once, by its taker. | propext, Quot.sound |
-| `edge_frames` | a′ ≠ a ⟹ h[a ↦ c′](a′) = h(a′) | A step on one allocation changes no other, so a holder moved into another holder keeps its loans and the outer holder lends in turn. | propext |
-| `only_free_kills` | live(c) ∧ step(c, a) = c′ ∧ ¬live(c′) ⟹ ∃ o. a = free(o) ∧ c = own(o) | Every death is one free, by the owner, of a value nothing borrows ([MEM-OWNERSHIP-STATIC-SAFETY], transfer and drop). | propext |
-| `given_is_gone` | g ≠ t ⟹ ∀ s. step(own(t), a) = ∅ for a ∈ {read(g), borrow(s, g), move(g, s), free(g)} | A value given to an owning parameter, a derived version, a channel or a caller can't be used by its giver again ([MEM-OWNERSHIP-STATIC-PARAMETERS], [MEM-OWNERSHIP-STATIC-SHARING]). | propext, Quot.sound, Classical.choice |
-| `moved_once` | s ≠ d ⟹ ⊥ ─alloc(s)·move(s, d)·move(s, d′)→ ∅ | A second `await`, a second `recv` and a second version derived from one source are refused ([MEM-OWNERSHIP-STATIC-FIBERS], [MEM-OWNERSHIP-STATIC-SHARING]). | propext, Quot.sound |
-| `join_needs_one_owner` | step(own(k), move(k, m)) = own(k) ⟹ m = k | Paths that meet agree on the owner only if both moved the value or neither did ([MEM-OWNERSHIP-STATIC-PATHS]). | propext |
-| `borrow_keeps_owner` | step(c, borrow(b, o)) = c′ ⟹ O′ = O ∧ live′ = live | Any number of read-only borrowers share one owner ([MEM-OWNERSHIP-STATIC-BORROWS]). | none |
-| `read_needs_live` | step(c, read(s)) = c′ ⟹ live(c) | Every accepted read is of a live allocation: no use after free. | propext |
-| `one_owner_always` | (λ\_. ⊥) ⟶\* h ⟹ ∀ a. \|O(h(a))\| ≤ 1 | No accepted program gives an allocation a second owner. A list that kept an element of a list still alive would be one ([MEM-OWNERSHIP-STATIC-SHARING]). | propext, Quot.sound |
-| `part_outlives_holder` | p ≠ q ∧ h(p) = own(f) ∧ h(q) = own(o) ⟹ ∃ h′. h ⟶\* h′ ∧ h′(p) = own(t) ∧ ¬live(h′(q)) | A part taken out of a holder outlives it: a function that returns part of a parameter it owns frees the rest ([MEM-OWNERSHIP-STATIC-PARAMETERS]). | propext |
-| `take_on_one_path` | ⊥ ─alloc(f)·move(f, t)·free(t)→ ⊥ ∧ ⊥ ─alloc(f)·free(f)→ ⊥ | A part taken on one path only is freed once on each path: by the taker, or through the holder ([MEM-OWNERSHIP-STATIC-PATHS]). | propext, Quot.sound |
-| `literal_needs_no_owner` | ∀ s, d. step(⊥, a) = ∅ for a ∈ {free(s), read(s), move(s, d)} | An arm that yields a literal yields no allocation, so the join frees nothing on that path. | propext, Quot.sound |
-| `capture_leaves_frame` | f ≠ c ⟹ step(own(c), free(f)) = ∅ ∧ ⊥ ─alloc(f)·move(f, c)·free(c)→ ⊥ | A capture moved into a closure cell that leaves the function is no longer the frame's to free, and dies once with the cell ([MEM-OWNERSHIP-STATIC-CLOSURES]). | propext, Quot.sound |
-| `mixed_join_frees_once` | n ≠ o ⟹ ⊥ ─alloc(n)·read(n)·free(n)→ ⊥ ∧ ⊥ ─alloc(o)·borrow(n, o)·read(n)·free(n)→ ∅ ∧ ⊥ ─alloc(o)·borrow(n, o)·read(n)·endBorrow(n)·free(o)→ ⊥ | A join that makes a value on one path and borrows one on another: the name frees what was made once, frees nothing it borrowed, and the lender frees its own ([MEM-OWNERSHIP-STATIC-PATHS]). | propext, Quot.sound, Classical.choice |
-| `cell_write_frees_old` | r ≠ c ⟹ ⊥ ─alloc(c)·borrow(r, c)·free(c)→ ∅ ∧ ⊥ ─alloc(c)·free(c)·read(c)→ ∅ ∧ ⊥ ─alloc(f)·move(f, c)·free(c)→ ⊥ | A cell that is rewritten owns each value in turn: the write frees the old value, so nothing may borrow it across a write, and the fresh value moves in ([MEM-OWNERSHIP-STATIC-BORROWS]). | propext, Quot.sound, Classical.choice |
-| `lent_element_not_given` | step(c, borrow(h, o)) = c′ ⟹ ∀ t. step(c′, move(h, t)) = ∅ | A holder can't give away what it only holds lent, so a list literal that lends its elements can't be filtered, sorted or concatenated into a new list ([MEM-OWNERSHIP-STATIC-SHARING]). | propext |
-| `shared_element_refused` | s ≠ d ⟹ ⊥ ─alloc(s)·move(s, d)·a→ ∅ for a ∈ {read(s), free(s)} | An element a derived list keeps has left its source, so a source read again is refused ([MEM-OWNERSHIP-STATIC-SHARING]). | propext, Quot.sound |
-
-Here step(c, a) = ∅ means the action is refused, and ⊥ ─a₁·…·aₙ→ ⊥ means the actions are accepted in order from the freed cell and end in it. The axioms are Lean's three standard ones; a proof that needs any other, `sorryAx` included, fails the gate.
-
-**Negative controls.** The gate weakens a guard of the model and requires Lean to reject the proofs: free(o) allowed while a loan stands, move(s, d) allowed while a loan stands, and free(o) allowed from a slot that is not the owner.
-
-**Scope.** The theorems are about the model. No theorem covers the compiler's borrow and move rules below (`src/toolchain/crates/osprey-codegen/src/arc/`). Tests cover them: the corpus run builds and runs every program the ownership backend accepts and requires every other one to be refused by name (`corpus_ownership.sh`), and the programs in `src/osprey/examples/failscompilation/ownership` must be refused with their recorded message. Proving them of the shipped checker is open.
+**Scope.** No theorem covers the compiler's borrow and move rules below (`src/toolchain/crates/osprey-codegen/src/arc/`). Tests cover them: the corpus run builds and runs every program the ownership backend accepts and requires every other one to be refused by name (`corpus_ownership.sh`), and the programs in `src/osprey/examples/failscompilation/ownership` must be refused with their recorded message. Proving them of the shipped checker is open.
 
 #### Proofs of compiled ownership code [MEM-OWNERSHIP-STATIC-VERIFICATION-COMPILER]
 
-The regex translators described below are being replaced by the IR to Lean framework ([IR-LEAN](../tooling/IrToLean.md)), which reads the compiler's IR through LLVM's MLIR importer and proves `run_follows_ledger` for every run. It is not in the required `CI` check yet; [its plan](../../plans/proofs/proof-kernel-lean-bridge-and-mathlib.md#proofs-about-the-compilers-output-ir-lean) lists the work left before these translators can be deleted.
+The table below reads the compiler's IR as text. New proofs go through the IR to Lean framework ([IR-LEAN](../tooling/IrToLean.md)), which reads it through LLVM's own importer; [its plan](../../plans/proofs/proof-kernel-lean-bridge-and-mathlib.md#proofs-about-the-compilers-output-ir-lean) lists what is left before the text readers can go.
 
 `make _test_ownership_proof` compiles the tracked `single_owner.test.osp` regression with the Osprey compiler under test and compiles the production C helpers with Clang at `-O1 -fno-inline` and the ownership allocation shim. The following claims apply to those translations. [Proof gate](../../../scripts/proof/ownership-lowering.sh)
 
@@ -503,7 +450,7 @@ hold their value and error payload the same way a record holds a field: a
 binding at its last use moves in, a fresh value is owned, and a binding that is
 read again is lent and left out of the Result's drop walk. A Result that lends
 can be read, matched and passed to a function; it can't be returned, stored or
-sent. Proved: `lent_pins_owner`, `lent_field_not_freed`, `lent_then_released`.
+sent.
 
 **Lent list literals.** A list literal bound to a name, whose elements are
 all bindings or fields of them and one of which is read again, holds its
@@ -512,19 +459,16 @@ elements without owning them, like a record with lent fields: `let both =
 It can be read, indexed, walked, passed to a function and held lent in another
 value; it can't be returned, sent or stored to outlive them, and no list can
 be derived from it. Its runtime form marks its elements as not its own, so
-nothing it is copied into counts or frees them. Proved: `lent_then_released`,
-`lent_twice_released`, `lent_element_not_given`.
+nothing it is copied into counts or frees them.
 
 **File-scope cells.** A file-scope `mut` that a handler arm rewrites lives in
 a cell the entry's frame owns. Module storage holds the cell's address without
 owning it, because that frame outlives every function. A write moves a fresh
 value into the cell and frees the value it replaces; a value that is not fresh
 is refused. A function reads the cell where it is and can't return or keep
-what it holds. Proved: `cell_write_frees_old`. A borrower can be
+what it holds. A borrower can be
 read and passed to functions. Storing it, returning it or handing it to a
-fiber needs an owner and is refused. Proved in the ledger model
-([MEM-OWNERSHIP-STATIC-MODEL]): `borrow_keeps_owner`, `lent_pins_owner`,
-`step_preserves`.
+fiber needs an owner and is refused.
 
 **Lent fields.** A record or union constructor whose field is written as a
 binding, or a field of one, moves the value in when that is the binding's last
@@ -542,8 +486,7 @@ of a `match` beside an arm that yields a new value is refused. A field written
 as any other expression is a fresh value and moves in. When that fresh value
 itself holds a lent field, as in `Outer { wrap: Wrap { inner: made } }`, the
 new value owns it and lends in turn. A refusal of a lending value names the
-binding it holds. Proved: `lent_pins_owner`, `lent_field_not_freed`,
-`lent_then_released`, `lent_twice_released`, `edge_frames`.
+binding it holds.
 
 A top-level function used as a value is a constant cell: nothing owns it and
 nothing frees it, so storing it anywhere needs no owner.
@@ -557,10 +500,8 @@ result or using it to derive a new collection can require a consuming mode.
 The caller supplies a fresh value or an owner at its last use. The callee
 transfers or frees it on every path. A function that returns part of a
 parameter, a field of it or what a pattern binds out of it, takes that part
-and frees the rest, so it owns the parameter too (proved:
-`part_outlives_holder`); a part that is a plain number is copied and the
-parameter stays borrowed. A later read by the caller is refused (proved:
-`given_is_gone`):
+and frees the rest, so it owns the parameter too; a part that is a plain number is copied and the
+parameter stays borrowed. A later read by the caller is refused:
 
 ```text
 main.osp: 13:4: ownership: `made` needs a second owner in `main`: it is given to a function that takes ownership of it; it is read again at 14:4 [MEM-OWNERSHIP-STATIC]
@@ -597,8 +538,7 @@ boundary even when the source function type carries no ownership modes.
 A binding may be given away where no path through the statement reads it
 twice and nothing reads it afterwards. When only some paths give it away, as
 when one arm of a `match` stores or returns it, the binding is released on the
-other paths and not on that one. Proved: `join_needs_one_owner`,
-`only_free_kills`.
+other paths and not on that one.
 
 **Joins that borrow.** When some paths make a value and another can only
 borrow one, the join borrows: `items[0] ?: Box { text: "none" }`,
@@ -609,8 +549,7 @@ statement made until the name's last read, and borrows from every binding the
 statement mentions, so whichever path ran the value lives as long as the
 name. The name can be read, lent to a call or held lent in a value; it can't
 be returned, given to an owning parameter or derived from, because on one
-path it is not the function's to give. Proved: `mixed_join_frees_once`,
-`take_on_one_path`.
+path it is not the function's to give.
 
 **Taking a field.** A value the function made and never named has one owner,
 so what it holds has one owner too. A field read out of it can take the
@@ -632,9 +571,7 @@ twice, or read after the take, keeps borrowing; so does a field of a binding
 that is read again, a field of a value that only lends it, and a read inside
 a loop body of a value made outside it. When only some arms take the part,
 the other arms free it with the holder; an arm that yields a literal needs no
-owner. Proved: `take_moves_owner`, `taken_field_not_freed`,
-`take_needs_no_loan`, `taken_freed_once`, `take_on_one_path`,
-`literal_needs_no_owner`.
+owner.
 
 ### Rules for shared values [MEM-OWNERSHIP-STATIC-RULES]
 
@@ -652,14 +589,11 @@ refused"; the rest are the contract the remaining phases build.
   way; a collection of plain numbers is filtered, sorted or listed while it is
   still read. A list literal whose elements have owners takes the runtime
   layout where it is bound, so no later copy holds them a second time.
-  Proved: `given_is_gone`, `moved_once`, `one_owner_always`,
-  `shared_element_refused`.
 - **Fibers and channels [MEM-OWNERSHIP-STATIC-FIBERS].** Ownership transfers to
   exactly one side. `spawn` moves the managed values its body captures into the
   fiber. `await` moves the result to the awaiting side, so a fiber whose result
   is managed is awaited once and a second `await` is refused. `send` moves a
-  value into the channel and `recv` moves it out (proved: `moved_once`,
-  `given_is_gone`). This replaces the runtime
+  value into the channel and `recv` moves it out. This replaces the runtime
   co-ownership of [MEM-FIBER-ISOLATION] under this backend. The sender must
   have no surviving local borrow that outlives the handoff. Pony's isolated
   capability provides a precedent for reasoning about aliases when a value
@@ -692,8 +626,7 @@ refused"; the rest are the contract the remaining phases build.
   stored in a record can read bindings the scope still uses; it then can't
   leave that scope. Built: a function whose result is a closure over one of
   its parameters owns that parameter, so the closure's cell takes it and the
-  closure can be returned; the caller gives the argument up (proved:
-  `capture_leaves_frame`). A `spawn` body never lends. Built: a handler region
+  closure can be returned; the caller gives the argument up. A `spawn` body never lends. Built: a handler region
   lends what its arms capture, because the region ends inside the scope that
   owns them; a value `perform` lends that an arm keeps in a cell is copied
   first, as in `fault = "${op}"`.
@@ -753,7 +686,7 @@ Rust is the reference point for static ownership. This backend has to do better 
 - **Refusal never changes a program. Built.** A Rust program the borrow checker refuses must be rewritten, often with `Rc<RefCell<T>>`, which moves the check to run time and can panic. A program `ownership` refuses compiles unchanged under `gc` or `arc` and gives the same output ([MEM-OPAQUE]).
 - **Continuation multiplicity.** Multishot is deferred ([MULTI-DEFERRED](../language/0017-AlgebraicEffects.md#multiplicity--multi-axis)). Exact-once cleanup for abort and discard is tracked in the [error model plan](../../plans/safety/error-model.md).
 - **In-place update of persistent collections. Decided, not built.** A derived version whose source is at its last use may overwrite it [Lorenzen 2023]. Rust has no persistent collections in its language to do this for.
-- **A proof of the shipped checker. Built for the model, open for the lowering.** Rust's proofs are of models: λRust [Jung 2018], Oxide [Weiss 2019] and Featherweight Rust [Pearce 2021], not of `rustc`. Osprey's ledger is a mechanised transition system whose accepted paths are proved to keep one owner per allocation and a live lender for every borrow, with a theorem for each lowering rule, replayed by Osprey's own proof kernel ([MEM-OWNERSHIP-STATIC-MODEL]). The emitted code of selected functions is proved against it ([MEM-OWNERSHIP-STATIC-VERIFICATION-COMPILER]). Open: that every function the compiler emits is a path of the model. The backend is not declared shipped without it.
+- **A proof of the shipped checker. Open.** Rust's proofs are of models: λRust [Jung 2018], Oxide [Weiss 2019] and Featherweight Rust [Pearce 2021], not of `rustc`. Osprey proves selected emitted functions free what they allocate exactly once ([MEM-OWNERSHIP-STATIC-VERIFICATION-COMPILER]). Open: any proof of the compiler's borrow and move rules, and of every function it emits. The backend is not declared shipped without it.
 - **A space bound. Not built.** [Lorenzen 2022] show that unrestricted borrowing can raise peak memory by an arbitrary amount and define the frame-limited bound that avoids it. Osprey must meet that bound: a value at its last use is given to a callee that can free it earlier. Until then, benchmarks report peak live bytes for `ownership` beside `gc` and `arc`, separately from exit-time leaks.
 
 **Not built.** `ownership` accepts 140 of the 342 programs in the test corpus. The corpus run holds both sets: the 140 listed in `src/osprey/tests/OWNERSHIP_ACCEPTED.txt` must match their goldens with nothing live, natively and, where the target runs them, on each cross target, and the other 202 must be refused by the checker by name, so no program is ever built wrong or dropped from the count in silence. Still refused, each tracked in the memory safety plan: a `control` handler that resumes at most once, and closures over handler state; `spawn`, `await`, `send` and `recv` of managed values; a caller that reads an argument again after a function that returns part of it; anonymous records and nested list literals that hold a value still read; the erased `any` box; a record update whose new fields read its base. Two live versions of one collection are refused by rule and stay refused. In-place update and the frame-limited space bound are decided and not built. The C runtime still counts when the list and map runtimes copy elements; accepted compiled code never does.
@@ -815,7 +748,7 @@ The compiler resolves the heap strategy once for both linting and code generatio
 
 Bacon and Rajan describe reference counting's “inability to reclaim cyclic data structures.” Osprey already prevents cycles in ordinary managed values through immutable construction [MEM-ACYCLIC]. A recursive type declaration alone supplies no evidence of a live reference cycle. Direct access to a runtime hook is a separate FFI boundary, shared across source flavors. Checking this boundary preserves legitimate extern declarations and the compiler's internal heap operations. [Concurrent Cycle Collection in Reference Counted Systems, ECOOP 2001](https://doi.org/10.1007/3-540-45337-7_12)
 
-For direct recursive string growth, each completed recursive step adds at least one byte to the next argument's length. After `n` such steps, the argument occupies at least its initial byte length plus `n`. This statement concerns the size of live text, independent of stack optimization or how promptly earlier copies are reclaimed. A branch that can terminate, an empty suffix, or a recursive argument that replaces the old text falls outside this rule. The ownership ledger proof target replays `retained_text_lower_bound` with zero axioms in Osprey’s GC, ARC and WASI proof kernels. Its premise is the per-step growth in byte length. CLI tests separately exercise recognition of the source syntax.
+For direct recursive string growth, each completed recursive step adds at least one byte to the next argument's length. After `n` such steps, the argument occupies at least its initial byte length plus `n`. This statement concerns the size of live text, independent of stack optimization or how promptly earlier copies are reclaimed. A branch that can terminate, an empty suffix, or a recursive argument that replaces the old text falls outside this rule. CLI tests exercise recognition of the source syntax.
 
 ## Loop state in a record of numbers — [OPT-LOOP-RECORD-SPLIT]
 

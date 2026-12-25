@@ -8,8 +8,6 @@
 //! release follows the call at once, handing every shared node and element to
 //! the new version. A source read again, or one the function only borrows, is
 //! refused. The collector and reference counting keep their own path.
-//! In the ledger model [MEM-OWNERSHIP-STATIC-MODEL] the source is moved, and
-//! `given_is_gone` and `moved_once` prove it can't be used or derived from again.
 use super::{Codegen, Need};
 use crate::llty::Value;
 
@@ -58,9 +56,7 @@ pub(crate) fn give(cg: &mut Codegen, source: &Value) -> Option<Source> {
 /// of its own: `elem` is how those elements are spelled, when known. Elements
 /// that are plain numbers have no owner, so nothing is shared; any other
 /// element would have two owners while the source lives, so the source is
-/// taken as in [`take_source`]. Proved in [MEM-OWNERSHIP-STATIC-MODEL]: no
-/// accepted path gives an allocation two owners (`one_owner_always`), and a
-/// source read after the move is refused (`shared_element_refused`).
+/// taken as in [`take_source`].
 pub(crate) fn take_element_source(cg: &mut Codegen, source: &Value, elem: Option<&str>) -> Source {
     let counted = elem.is_none_or(|elem| crate::llty::elem_of_spelling(elem).0.is_managed_ptr());
     if counted {

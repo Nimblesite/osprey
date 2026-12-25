@@ -156,14 +156,14 @@ The same steps check more of the compiler's output and runtime:
 - `renderedStringOrigin` and `stringResultOrigins`: building a string and 15 string operations hand back a string the caller owns.
 - `compiledPairFields` and `compiledChildDrop`: a record with two fields frees each field exactly once.
 
-Separately, [OwnershipLedger.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/OwnershipLedger.lean) proves facts about the ownership rules as written down in Lean, a model of the rules. For example, `lent_pins_owner` proves that in the model, while a value is borrowed, its owner can't free it or give it away. It does not prove that the compiler's borrow checker follows the model; test programs check that.
+The compiler's borrow checker has no proof. Test programs check that it accepts the right programs and refuses the wrong ones.
 
 ## Every proof runs in CI
 
-The required `CI` check runs every one of these proofs on each pull request that changes code. The job `Tests: proof kernel and Lean speed gate` runs `make _test_proof_ci`, which runs `make _test_ownership_proof`, which runs both proof scripts:
+The required `CI` check runs every one of these proofs on each pull request that changes code. One of its test jobs runs `make _test_proof_ci`, which runs `make _test_ownership_proof`, which runs both proof scripts:
 
 - [ownership-lowering.sh](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/ownership-lowering.sh) compiles the program, translates it, checks every theorem, and checks that every broken version is refused.
-- [ownership-ledger.sh](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/ownership-ledger.sh) checks the rules, and checks that weaker rules fail.
+- [ownership-ledger.sh](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/ownership-ledger.sh) checks the list of what a program has allocated, lent and freed that the other proofs keep, and checks that a weaker list fails.
 
 You can run the same thing locally with `make _test_ownership_proof`.
 

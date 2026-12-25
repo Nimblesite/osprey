@@ -105,8 +105,7 @@ fn rooted(e: &Expr, name: &str) -> bool {
 /// Whether `e` can evaluate to a part of the binding `name`: a field of it, or
 /// what a pattern binds out of it. A function that returns part of a parameter
 /// takes that part out of it, so it owns the parameter and frees the rest
-/// [MEM-OWNERSHIP-STATIC-PATHS]; `part_outlives_holder` proves the part
-/// survives that free [MEM-OWNERSHIP-STATIC-MODEL].
+/// [MEM-OWNERSHIP-STATIC-PATHS].
 fn yields_part(e: &Expr, name: &str) -> bool {
     match e {
         Expr::FieldAccess { target, .. } => rooted(target, name),
@@ -479,9 +478,8 @@ pub(crate) fn give_one_argument(cg: &mut Codegen, argument: &Value) {
 
 /// `function` is about to be called with `arguments`: each one it owns is
 /// handed over. A fresh value or a binding at its last use moves; anything
-/// else needs a reference of its own to give. In the ledger model the gift is
-/// a `move`, and `given_is_gone` proves the giver can't use it again
-/// [MEM-OWNERSHIP-STATIC-MODEL].
+/// else needs a reference of its own to give. The giver can't use it
+/// again [MEM-OWNERSHIP-STATIC-PARAMETERS].
 pub(crate) fn give_arguments(cg: &mut Codegen, function: &str, arguments: &[Value]) {
     if !owns_a_parameter(cg, function) {
         return;

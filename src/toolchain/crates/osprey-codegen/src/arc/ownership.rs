@@ -275,8 +275,8 @@ pub(crate) fn second_owner(cg: &mut Codegen, operand: &str, name: Option<&str>, 
     }
 }
 
-/// The calls that count a reference. The ledger model has no such action
-/// [MEM-OWNERSHIP-STATIC-MODEL], so accepted code may not contain one. A shared
+/// The calls that count a reference. Every allocation has one owner
+/// [MEM-OWNERSHIP-STATIC-SAFETY], so accepted code may not contain one. A shared
 /// handle is counted by `osp_ownership_share` instead
 /// [MEM-OWNERSHIP-STATIC-HANDLES].
 const COUNTS: [&str; 3] = [

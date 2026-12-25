@@ -99,7 +99,7 @@ theorem compiledGrow (xs : List α) (x : α) :
 
 In plain words: for **any** list `xs` and **any** item `x`, start with `xs` in memory and run the compiler's instructions (`emitted`) under the rules. The run finishes without a failure and returns `xs` with `x` on the end. `by rfl` tells Lean to work through the steps itself and compare the result. Lean does that without knowing what is in the list, so the answer holds for every list.
 
-As the deliberate breakages, the checks delete the free, free twice and free too early. Lean must refuse every version, and it does. [Proofs and memory ownership, step by step](/docs/proofs/how-proofs-check-code/) walks through this proof in more detail. [OwnershipLedger.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/OwnershipLedger.lean) proves facts about a model of the ownership rules. For example, in the model, while a value is lent out, its owner cannot free it. That the compiler's borrow checker follows the model is tested, not proved.
+As the deliberate breakages, the checks delete the free, free twice and free too early. Lean must refuse every version, and it does. [Proofs and memory ownership, step by step](/docs/proofs/how-proofs-check-code/) walks through this proof in more detail. The compiler's borrow checker itself is tested, not proved.
 
 Researchers have shown before that memory handling can be proved: John Reynolds with [separation logic](https://doi.org/10.1109/LICS.2002.1029817), a way of reasoning about who owns which piece of memory, and Ralf Jung and colleagues with [RustBelt](https://plv.mpi-sws.org/rustbelt/) for the Rust language. Osprey checks the instructions its own compiler actually produced.
 
@@ -115,18 +115,18 @@ Today's translator recognises a few known instruction patterns. The [IR to Lean 
 
 1. **Read** the compiled instructions with LLVM's own tools and [@osprey/xdsl](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/xdsl/src). That package is an Osprey version of [xDSL](https://xdsl.dev/), a widely used reader for compiler code built around LLVM's [MLIR](https://mlir.llvm.org/) toolkit.
 2. **Translate** each function into Lean with [ir_lean](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/proof/ir_lean/src). The functions run against a model of LLVM and of memory ([Memory.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/LlvmSubset/Memory.lean), [Exec.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/LlvmSubset/Exec.lean)).
-3. **Compare** the model with the real compiled program on thousands of random inputs. They must give the same answers, so the model is checked against what the computer really does.
+3. **Compare** the model with the real thing on many inputs, so it is checked against what the computer really does. Every rule for a single instruction is compared with LLVM's own answer.
 4. **Prove** that a run which finishes never double frees or uses freed memory ([Ledger.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/LlvmSubset/Ledger.lean)). It does not rule out a leak or a run that fails, so each function also needs a theorem saying that it finishes and what it returns.
 
 The runtime goes through the same steps, because the C compiler turns those C files into the same kind of instructions. [Vellvm](https://github.com/vellvm/vellvm) ([Zhao, Zdancewic and colleagues](https://doi.org/10.1145/2103656.2103709)) showed earlier that LLVM's instructions can be given an exact meaning that proofs can use.
 
 | Step | Status |
 | --- | --- |
-| Reading and translating | Works. Reads a 9,143-instruction program in about half a second and translates 12 of its 76 functions. |
+| Reading and translating | Works for the instructions the proofs need: 60 of the 94 functions of the ownership test program. |
 | The general rule: a run that finishes only took steps the ownership rules allow | Checked by Lean. |
 | Three compiled functions (`growScalar`, `growManaged`, `growWhen`) | Checked by Lean, and replayed by Osprey's own kernel. |
 | The runtime | Partly. Selected functions are proved, such as those that share and drop a value (most at chosen reference counts) and some list, file and process rules. The rest is not. |
-| Comparing with the real program, every function | Not built yet. |
+| Comparing the rules with the real thing | Done for LLVM's arithmetic, comparisons, casts, addresses and floats: 265,562 cases against LLVM itself. Not built yet for the model of the C runtime. |
 
 The [IR to Lean specification](/spec/irtolean/) states each theorem and what it assumes.
 
