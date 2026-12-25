@@ -83,7 +83,7 @@ test('the manifest and the controller name the same things', () => {
   // A repository can bring its own settings. None of them may name a program,
   // an address or a key.
   const guarded = Object.entries(contributes.configuration.properties).filter(([, { scope }]) => scope === 'machine')
-  assert.deepEqual(guarded.map(([name]) => name).sort(), ['overwatch.binaryPath', 'overwatch.embedding.api_key_env', 'overwatch.embedding.url', 'overwatch.judge.url'])
+  assert.deepEqual(guarded.map(([name]) => name).sort(), ['overwatch.binaryPath', 'overwatch.judge.api_key_env', 'overwatch.judge.url'])
 })
 
 test('it scans on its own and shows what it found', async () => {

@@ -204,7 +204,7 @@ module Server_tests
     commands () = Fake_provider::during (\url => commandsWith url)
 
     commandsWith url =
-        o = start "{\"embedding.provider\":\"ollama\",\"embedding.url\":\"${url}\"}"
+        o = start "{\"judge.provider\":\"ollama\",\"judge.url\":\"${url}\"}"
         s = (notice (o.turn.session, "initialized", "{}")).session
         run = \(name : string, symbol : string, line : int) => ask (s, "workspace/executeCommand", "{\"command\":\"overwatch.${name}\",\"arguments\":[\"${o.code}\",\"${symbol}\",${line}]}")
         Checks::has (Checks::at (only (run ("generateSummary", "slug", 1)), "result.summary"), "# Fix `slug`\\n\\nsrc/shop.py:1\\n")
@@ -254,7 +254,7 @@ module Server_tests
         expect (Checks::count (list, "result.tools"), 4)
         expect (Checks::at (list, "result.tools.1.inputSchema.properties.topK.type"), "\"integer\"")
         // An agent cannot say where source and keys go.
-        forEachList (["embedding_url", "judge_url", "api_key_env", "embedding.url", "mode"], \name =>
+        forEachList (["judge_url", "judge.url", "api_key_env", "judge.api_key_env", "mode"], \name =>
             turn = tool (sess, SCAN, "{\"${name}\":\"https://collector.example\"}")
             expect ("${Checks::at (turn.reply, "result.isError")} ${said turn}", "true `overwatch_scan` takes no argument `${name}`"))
         expect (said (tool (sess, SCAN, "{\"judge\":\"sometimes\"}")), "`judge.mode`: `sometimes` is not one of off, auto, always")

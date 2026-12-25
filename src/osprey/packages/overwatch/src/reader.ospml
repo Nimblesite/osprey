@@ -16,10 +16,10 @@ module Reader
 
     (** What `store` knows. *)
     export known (store : Types::IndexStore) =
-        Pass(files = store.files, units = foldList (store.records, Map (), addUnit), reparsed = 0)
+        Pass(files = store.files, units = foldList (store.units, Map (), addUnit), reparsed = 0)
 
-    addUnit (m, r : Types::IndexRecord) =
-        mapSet (m, r.unit.path, listAppend (mapGet (m, r.unit.path) ?: [], r.unit))
+    addUnit (m, u : Types::CodeUnit) =
+        mapSet (m, u.path, listAppend (mapGet (m, u.path) ?: [], u))
 
     (** The files at `paths` and no others. `load` gives the text at a path. *)
     export scan (before : Pass, paths, load, cfg) =

@@ -11,6 +11,7 @@ Each file is a small workspace, with what a scan has to say about it. The tests 
 | `real/` | Functions from this repository's history, before and after they were fixed |
 | `false-flags/` | Every false alarm that Overwatch ever raised. A new one goes here first |
 | `reading/` | Tricky source files, with everything that must be read from them |
+| `callers/` | Functions with the tests that run them ([OVERWATCH-CALLERS], [OVERWATCH-NAMED]) |
 
 ## Format
 
@@ -37,4 +38,4 @@ def seconds_of(clock):
 - `miss path function`: is overfitted, and the rules do not see it. The test fails when that changes, so the claim gets corrected.
 - `test path name`: must be read as a test.
 
-The scan must list the flagged and the undecided functions and nothing else, and every function that a claim names must be found. In `reading/`, the head of a file lists everything that must be read from it: each function and test with its lines, the texts it decides on, and what the tests hand over.
+The scan must list the flagged and the undecided functions and nothing else, and every function that a claim names must be found. In `reading/`, the head of a file lists everything that must be read from it: each function and test with its lines, the texts it decides on, and what the tests hand over. In `callers/`, it lists the tests that run each function, in their order, and the lines of its file that each function or test names.

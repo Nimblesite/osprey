@@ -46,8 +46,7 @@ module Model_tests
 
     withVerdict (f : Types::Finding) =
         detail = Types::OverfitDetail(reason = "It knows two titles.", confidence = 0.9, permutations = ["a\tb", "Ünïcode"])
-        near = mapList (f.neighbors, \n => n(similarity = Types::Measured 0.874))
-        f(severity = Types::OverfittedSev, verdict = Types::Overfitted detail, neighbors = near)
+        f(severity = Types::OverfittedSev, verdict = Types::Overfitted detail)
 
     reads () =
         r = shop ()
@@ -57,7 +56,7 @@ module Model_tests
         expect (join (f.texts, "|"), "Hello, big wide World|Crème brûlée (2 pcs)")
         expect (f.textLine, 2)
         expect (f.verdictKind, "unjudged")
-        forEachList (f.neighbors, \n => expect ("${n.testPath}:${n.testStartLine}-${n.testEndLine} ${n.testSymbol} [${n.alike}] ${listLength n.shares}", "tests/test_shop.py:1-3 test_slug [] 2"))
+        forEachList (f.neighbors, \n => expect ("${n.testPath}:${n.testStartLine}-${n.testEndLine} ${n.testSymbol} ${listLength n.shares}", "tests/test_shop.py:1-3 test_slug 2"))
         expect (listLength f.neighbors, 1)
         // What the judge and unreadable files add.
         full = Models::decodeReport (Report::renderJson (judged ())) ?: Models::emptyReport ()
@@ -65,7 +64,6 @@ module Model_tests
         expect (join (full.skipped, "|"), "src/big.py: generated")
         g = Models::selectedFinding (full.findings, "") ?: nothing ()
         expect ("${g.severity} ${g.verdictKind}: ${g.verdictReason} ${join (g.tries, "|")}", "Overfitted overfitted: It knows two titles. a\tb|Ünïcode")
-        forEachList (g.neighbors, \n => expect (n.alike, "87% alike"))
 
     (** The sample shop with a second function that nobody can decide about. *)
     export openShop () =
@@ -106,16 +104,16 @@ module Model_tests
     settings () =
         none = Models::defaultSettings ()
         expect (join (Models::scanArgs ("/work", none, ""), " "), "scan /work --format json")
-        given = Models::settingsFrom ["--root", "/work", "--judge", "always", "--judge-url", "http://127.0.0.1:1", "--model", "nomic"]
-        expect (join (Models::scanArgs ("/work", given, "src/a.py"), " "), "scan /work --format json --changed src/a.py --judge always --judge-url http://127.0.0.1:1 --model nomic")
+        given = Models::settingsFrom ["--root", "/work", "--judge", "always", "--judge-url", "http://127.0.0.1:1", "--judge-api-key-env", "TEAM_KEY"]
+        expect (join (Models::scanArgs ("/work", given, "src/a.py"), " "), "scan /work --format json --changed src/a.py --judge always --judge-url http://127.0.0.1:1 --judge-api-key-env TEAM_KEY")
         // Every setting has a name, and is changed under it.
         all = foldList (Models::named none, none, \(s, n) => Models::with (s, n.name, n.name))
         names = mapList (Models::named all, \n => "${n.name}=${n.value}")
-        expect (join (names, " "), "judge.mode=judge.mode judge.provider=judge.provider judge.model=judge.model judge.url=judge.url embedding.provider=embedding.provider embedding.model=embedding.model embedding.url=embedding.url embedding.api_key_env=embedding.api_key_env")
-        expect (listLength (Models::chosen all), 8)
+        expect (join (names, " "), "judge.mode=judge.mode judge.provider=judge.provider judge.model=judge.model judge.url=judge.url judge.api_key_env=judge.api_key_env")
+        expect (listLength (Models::chosen all), 5)
         // A model belongs to its provider.
         other = Models::with (all, "judge.provider", "gemini")
-        expect ("${other.judgeProvider} [${other.judgeModel}] ${other.model}", "gemini [] embedding.model")
+        expect ("${other.judgeProvider} [${other.judgeModel}] ${other.judgeUrl}", "gemini [] judge.url")
         spaces = Models::with (none, "judge.model", "  ")
         expect (listLength (Models::chosen spaces), 0)
         expect (listLength (Models::chosen (Models::with (none, "no.such.setting", "x"))), 0)

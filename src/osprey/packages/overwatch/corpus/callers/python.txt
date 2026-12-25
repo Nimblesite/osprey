@@ -1,0 +1,97 @@
+Python: a test runs a function by its name, through its callers, its type, a table or a helper of its file.
+# `test_reads_like_slug` speaks of the same things and calls another function. `_mark` is four calls away from any
+# test, one more than Overwatch follows. Nobody runs `spare`. Two types have a `total`, and each has its own test.
+
+runs src/shop.py Cart.__init__: test_cart_total, test_price_tag
+runs src/shop.py Cart.__str__: test_cart_total, test_price_tag
+runs src/shop.py Cart.total: test_cart_total
+runs src/shop.py Crate.total: test_crate_total
+runs src/shop.py _clean: check, test_slug_by_helper, test_slug_by_name, test_slug_by_table
+runs src/shop.py _strip: check, test_slug_by_helper, test_slug_by_name, test_slug_by_table
+runs src/shop.py _words: check, test_slug_by_helper, test_slug_by_name, test_slug_by_table
+runs src/shop.py slug: check, test_slug_by_helper, test_slug_by_name, test_slug_by_table
+runs src/shop.py title_of: test_reads_like_slug
+names tests/test_shop.py test_slug_by_helper: 6-7
+names tests/test_shop.py test_slug_by_table: 3
+
+=== src/shop.py
+def slug(title):
+    return "-".join(_words(title))
+
+
+def title_of(name):
+    return name.replace("-", " ").title()
+
+
+def _words(title):
+    return [_clean(w) for w in title.lower().split()]
+
+
+def _clean(word):
+    return _strip(word)
+
+
+def _strip(word):
+    return _mark(word)
+
+
+def _mark(word):
+    return word.strip("!?")
+
+
+def spare(title):
+    return title
+
+
+class Cart:
+    def __init__(self, prices):
+        self.prices = prices
+
+    def total(self):
+        return sum(self.prices)
+
+    def __str__(self):
+        return "Cart"
+
+
+class Crate:
+    def total(self):
+        return len(self.things)
+=== tests/test_shop.py
+from shop import Cart, Crate, slug, title_of
+
+CASES = [(slug, "Hello there", "hello-there")]
+
+
+def check(title, wanted):
+    assert slug(title) == wanted
+
+
+def test_slug_by_name():
+    assert slug("Hello there") == "hello-there"
+
+
+def test_slug_by_helper():
+    check("Hello there", "hello-there")
+
+
+def test_slug_by_table():
+    for call, given, wanted in CASES:
+        assert call(given) == wanted
+
+
+def test_reads_like_slug():
+    # The slug of a title is no title.
+    assert title_of("the slug") == "The Slug"
+
+
+def test_cart_total():
+    assert Cart([1, 2]).total() == 3
+
+
+def test_crate_total():
+    assert Crate(["a"]).total() == 1
+
+
+def test_price_tag():
+    assert str(Cart([])) == "Cart"

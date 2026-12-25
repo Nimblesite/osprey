@@ -10,15 +10,8 @@ namespace overwatch
 
 (** Weighs what functions decide on against what their tests hand over. *)
 module Evidence
-    // How many levels of callers in the same file a test may come through.
-    CALLER_LEVELS = 3
     SHOWN_TEXTS = 4
     SHOWN_LENGTH = 60
-
-    // One function that decides on texts, and the names that lead to it.
-    type Candidate =
-        unit : Types::CodeUnit
-        names : List<string>
 
     // One text that the test at `test` hands over.
     type Seen =
@@ -40,7 +33,7 @@ module Evidence
 
     // The evidence about one candidate, before other files are looked at.
     type Case =
-        candidate : Candidate
+        candidate : Callers::Reached
         rule : Types::Rule
         severity : Types::Severity
         texts : List<Types::Decision>
@@ -51,7 +44,7 @@ module Evidence
     export findings (units : List<Types::CodeUnit>, entries, shownTests) =
         code = filterList (units, \u => Types::isCode u.kind)
         tests = filterList (units, \u => Types::isTest u.kind)
-        candidates = candidatesOf code
+        candidates = Callers::reached (code, filterList (code, mayMatter))
         given = givenBy (tests, wantedBy candidates)
         cases = foldList (candidates, [], \(acc, c) => listConcat (acc, caseOf (c, given, tests)))
         holders = holdersOf (entries, cases)
@@ -65,16 +58,6 @@ module Evidence
         Order::either (bySeverity, Order::either (byTexts, Order::strings (a.code.id, b.code.id)))
 
     // --- Candidates ---
-
-    candidatesOf code =
-        chosen = filterList (code, mayMatter)
-        paths = foldList (chosen, Map (), \(m, u) => mapSet (m, u.path, true))
-        byPath = foldList (code, Map (), \(m, u) => addToFile (m, paths, u))
-        mapList (chosen, \u => Candidate(unit = u, names = reach (mapGet (byPath, u.path) ?: [], u)))
-
-    addToFile (m, paths, u : Types::CodeUnit) = match mapContains (paths, u.path)
-        true => mapSet (m, u.path, listAppend (mapGet (m, u.path) ?: [], u))
-        false => m
 
     // A function that would not be reported if its tests handed over every
     // text needs no further look.
@@ -100,38 +83,16 @@ module Evidence
         Error _ => false
         Success at => !isEmpty (trim (drop (text, at)))
 
-    // The names a test can call to get to `u`: its own, and those of its
-    // callers in the same file.
-    reach (mates, u : Types::CodeUnit) =
-        widen (mates, listTake (u.facts.names, 1), u.facts.names, CALLER_LEVELS)
-
-    widen (mates, front, names, left) =
-        next = match left > 0 && !isEmpty front
-            true => foldList (mates, [], \(acc, m) => addCaller (acc, m, front, names))
-            false => []
-        match isEmpty next
-            true => names
-            false => widen (mates, next, listConcat (names, next), satSub (left, 1))
-
-    addCaller (acc, mate : Types::CodeUnit, front, names) =
-        name = listGet (mate.facts.names, 0) ?: ""
-        calls = foldList (front, false, \(hit, n) => hit || listContains (mate.facts.mentions, n))
-        match calls && !isEmpty name && !listContains (names, name) && !listContains (acc, name)
-            true => listAppend (acc, name)
-            false => acc
-
     // --- What the tests hand over ---
 
     // Values are matched within one family of languages.
-    place (language, callee) = "${Classify::languageFamily language} ${callee}"
-
-    spot (language, callee, key) = "${place (language, callee)}\n${key}"
+    spot (language, callee, key) = "${Callers::place (language, callee)}\n${key}"
 
     wantedBy candidates =
         foldList (candidates, Wanted(callees = Map (), keys = Map (), whole = Map ()), \(w, c) => addWanted (w, c))
 
-    addWanted (w, c : Candidate) =
-        places = mapList (c.names, \n => place (c.unit.language, n))
+    addWanted (w, c : Callers::Reached) =
+        places = mapList (c.names, \n => Callers::place (c.unit.language, n))
         keys = foldList (c.unit.facts.decisions, w.keys, \(m, d) => mapSet (m, Wording::key d.value, true))
         whole = match isEmpty (linePatterns c.unit)
             true => w.whole
@@ -148,7 +109,7 @@ module Evidence
         Success u => foldList (u.facts.inputs, g, \(acc, input) => addInput (acc, wanted, u.language, input, i))
 
     addInput (g, wanted : Wanted, language, input : Inputs::Input, i) =
-        at = place (language, input.callee)
+        at = Callers::place (language, input.callee)
         seen = Seen(value = input.value, column = input.column, test = i)
         match mapContains (wanted.callees, at)
             false => g
@@ -181,13 +142,13 @@ module Evidence
                 [] => []
                 _ => [Case(candidate = c, rule = Types::TestModeAnswer, severity = Types::SuspectSev, texts = texts, seen = seen)]
 
-    expectedIn (c : Candidate, constants, tests, i) = match listGet (tests, i)
+    expectedIn (c : Callers::Reached, constants, tests, i) = match listGet (tests, i)
         Error _ => []
         Success t => match Classify::sameLanguageFamily (t.language, c.unit.language)
             false => []
             true => mapList (TestMode::expectedBy (t, c.names, constants), \k => Seen(value = k.value, column = -1, test = i))
 
-    textCase (c : Candidate, given) =
+    textCase (c : Callers::Reached, given) =
         texts = c.unit.facts.decisions
         hits = mapList (texts, \d => seenFor (c, given, d.value))
         column = bestColumn hits
@@ -207,7 +168,7 @@ module Evidence
         3 => Success(value = Types::UndecidedSev)
         _ => Error(message = "nothing to report")
 
-    seenFor (c : Candidate, given : Given, value) =
+    seenFor (c : Callers::Reached, given : Given, value) =
         foldList (c.names, [], \(acc, n) => listConcat (acc, mapGet (given.exact, spot (c.unit.language, n, Wording::key value)) ?: []))
 
     fitting (seen : List<Seen>, column) = filterList (seen, \s => s.column < 0 || s.column == column)
@@ -234,7 +195,7 @@ module Evidence
 
     // A pattern over a line break that a test passes in, inside a longer text.
     patternCase (c, given : Given) =
-        whole = foldList (c.names, [], \(acc, n) => listConcat (acc, mapGet (given.whole, place (c.unit.language, n)) ?: []))
+        whole = foldList (c.names, [], \(acc, n) => listConcat (acc, mapGet (given.whole, Callers::place (c.unit.language, n)) ?: []))
         found = filterList (linePatterns c.unit, \d => !isEmpty (containing (whole, d.value)))
         match found
             [] => []
@@ -289,8 +250,8 @@ module Evidence
             false => mapSet (m, k, listAppend (known, s.value))
 
     neighborOf (found, shared) = match found
-        Success t => Similar::neighbor (t, Types::NotMeasured, shared)
-        Error _ => Similar::neighbor (Types::emptyUnit (), Types::NotMeasured, shared)
+        Success t => Types::beside (t, shared)
+        Error _ => Types::beside (Types::emptyUnit (), shared)
 
     compareNeighbors (a : Types::Neighbor, b : Types::Neighbor) =
         Order::either (Order::ints (listLength b.sharedInputs, listLength a.sharedInputs), Order::strings (a.testId, b.testId))

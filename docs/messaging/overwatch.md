@@ -60,7 +60,7 @@ An optional language model can review findings. It is off until somebody turns i
 - Say "code that only works for its own tests" first, "overfitted" second.
 - Say **reports** or **finds evidence**. ❌ "proves", "detects all", "zero bugs", "AI-powered", "revolutionary".
 - Show real findings and real screenshots. ❌ mock-ups.
-- ❌ Salsa, vectors, embeddings or formal methods in an introduction. They do not decide what is reported.
+- ❌ Formal methods or language models in an introduction. They do not decide what is reported.
 
 ## Qualifications to preserve
 
@@ -70,7 +70,6 @@ Keep each limit beside the claim it limits:
 - **"Cannot tell" is no finding.** Never add those functions to a number of overfits found.
 - **"No false alarms" is a measurement, not a promise.** Say on how many functions it was measured, and link the [known risk](../specs/tooling/Overwatch.md#what-it-does-not-find-overwatch-limits).
 - **The proofs cover how the evidence is weighed**, not that the evidence is right ([OVERWATCH-MATH](../specs/tooling/Overwatch.md#proofs-overwatch-math)).
-- **The judge's accuracy has not been measured**, and turning it on sends source code to the provider that is set.
-- **Similarity is no evidence.** It only chooses what a judge reads.
+- **The judge was measured with one model**, on planted functions that the same model wrote. Say so beside [its numbers](../specs/tooling/Overwatch.md#measured-with-the-judge), and that turning it on sends source code to the provider that is set.
 
 Update a claim whenever its implementation or measurement changes.

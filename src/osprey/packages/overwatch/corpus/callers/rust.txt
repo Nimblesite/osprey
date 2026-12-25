@@ -1,0 +1,54 @@
+Rust: the tests of a file are at its end, and a method has the name of its type.
+# `LIMIT` in a test is the one of the test, not the one of the file.
+
+runs src/crate.rs Crate.new: tests.weighs
+runs src/crate.rs Crate.weight: tests.weighs
+runs src/crate.rs is_short: tests.long, tests.shortness
+runs src/crate.rs size: tests.long, tests.shortness
+names src/crate.rs is_short: 1
+
+=== src/crate.rs
+const LIMIT: usize = 3;
+
+pub struct Crate {
+    things: Vec<u32>,
+}
+
+impl Crate {
+    pub fn new() -> Self {
+        Crate { things: vec![] }
+    }
+
+    pub fn weight(&self) -> u32 {
+        self.things.iter().sum()
+    }
+}
+
+fn size(text: &str) -> usize {
+    text.chars().count()
+}
+
+pub fn is_short(text: &str) -> bool {
+    size(text) < LIMIT
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shortness() {
+        assert!(is_short("ab"));
+    }
+
+    #[test]
+    fn long() {
+        const LIMIT: usize = 9;
+        assert!(!is_short(&"x".repeat(LIMIT)));
+    }
+
+    #[test]
+    fn weighs() {
+        assert_eq!(Crate::new().weight(), 0);
+    }
+}

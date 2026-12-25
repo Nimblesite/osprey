@@ -2,7 +2,7 @@
 
 namespace overwatch
 
-(** Shared data types across extraction, vector indexing, scanning, judging,
+(** Shared data types across extraction, indexing, scanning, judging,
     reporting, MCP, and LSP surfaces. *)
 module Types
     (** The version that every surface of Overwatch reports. *)
@@ -45,7 +45,9 @@ module Types
         inputs : List<Inputs::Input>
         suppressed : bool
 
-    (** One function or test of a source file. *)
+    (** One function or test of a source file. `beside` is the source of what it
+        names there: constants and tables, and for a test also other functions
+        of its file. *)
     export type CodeUnit =
         id : string
         path : string
@@ -56,14 +58,8 @@ module Types
         startLine : int
         endLine : int
         source : string
+        beside : string
         facts : Facts
-
-    (** One unit in the index. `vector` is empty until a judge or an inspection
-        asks how similar the unit is to others; `model` names what made it. *)
-    export type IndexRecord =
-        unit : CodeUnit
-        model : string
-        vector : List<float>
 
     (** What the index knows about a file. `digest` tells whether its text
         changed. `asTest` is true when it was read as test code because of its
@@ -92,19 +88,15 @@ module Types
         evicted : int
         unchanged : int
 
-    (** How alike two units are, when that was asked for. *)
-    export type Similarity = Measured float | NotMeasured
-
     (** A test beside a function: one that hands over texts the function decides
-        on or expects the answer it keeps for tests, or one that reads like
-        it. *)
+        on or expects the answer it keeps for tests, both in `sharedInputs`, or
+        one that only runs it. *)
     export type Neighbor =
         testId : string
         testPath : string
         testSymbol : string
         testStartLine : int
         testEndLine : int
-        similarity : Similarity
         sharedInputs : List<string>
 
     (** Structured payload for an `Overfitted` LLM judge verdict. *)
@@ -139,19 +131,13 @@ module Types
 
     (** Runtime configuration loaded from `.overwatch.toml`, CLI flags, MCP args, or LSP options. *)
     export type Config =
-        embeddingProvider : string
-        embeddingModel : string
-        embeddingUrl : string
-        embeddingApiKeyEnv : string
-        embeddingDims : int
         topK : int
-        minSimilarity : float
-        minLines : int
         judgeMode : string
         judgeProvider : string
         judgeModel : string
         judgeUrl : string
-        maxPairsPerRun : int
+        judgeApiKeyEnv : string
+        judgeMaxCalls : int
         testGlobs : List<string>
         codeGlobs : List<string>
         ignoreGlobs : List<string>
@@ -165,7 +151,7 @@ module Types
     (** The index of a workspace, kept in `.overwatch/index.json`. *)
     export type IndexStore =
         files : Map<string, FileEntry>
-        records : List<IndexRecord>
+        units : List<CodeUnit>
         verdicts : Map<string, JudgeVerdict>
 
     (** A file that could not be read, and why. *)
@@ -197,19 +183,13 @@ module Types
     (** Default configuration suitable for offline local scans and HTTP providers. *)
     export defaultConfig () =
         Config(
-        embeddingProvider = "local",
-        embeddingModel = "",
-        embeddingUrl = "",
-        embeddingApiKeyEnv = "",
-        embeddingDims = 1024,
         topK = 10,
-        minSimilarity = 0.42,
-        minLines = 4,
         judgeMode = "off",
-        judgeProvider = "",
+        judgeProvider = "openai-compat",
         judgeModel = "",
         judgeUrl = "",
-        maxPairsPerRun = 100,
+        judgeApiKeyEnv = "",
+        judgeMaxCalls = 100,
         testGlobs = [],
         codeGlobs = [],
         ignoreGlobs = [".git/**", "target/**", "node_modules/**", ".overwatch/**", ".osprey/**", "docs/**", "**/snapshots/**"],
@@ -287,7 +267,7 @@ module Types
 
     (** An index that knows no file yet. *)
     export emptyStore () =
-        IndexStore(files = Map (), records = [], verdicts = Map ())
+        IndexStore(files = Map (), units = [], verdicts = Map ())
 
     (** Zeroed index stats. *)
     export emptyStats () =
@@ -295,7 +275,12 @@ module Types
 
     (** A unit that stands for none. *)
     export emptyUnit () =
-        CodeUnit(id = "", path = "", symbol = "", kind = Code, language = "", contentHash = "", startLine = 0, endLine = 0, source = "", facts = noFacts ())
+        CodeUnit(id = "", path = "", symbol = "", kind = Code, language = "", contentHash = "", startLine = 0, endLine = 0, source = "", beside = "", facts = noFacts ())
+
+    (** The test `t` as it stands beside a function in a report, with the texts
+        it shares with it. *)
+    export beside (t : CodeUnit, shared) =
+        Neighbor(testId = t.id, testPath = t.path, testSymbol = t.symbol, testStartLine = t.startLine, testEndLine = t.endLine, sharedInputs = shared)
 
     (** The facts of a unit nothing is known about. *)
     export noFacts () =

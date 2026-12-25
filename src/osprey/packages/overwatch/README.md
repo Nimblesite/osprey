@@ -54,7 +54,20 @@ In a pull request it reads the whole repository and reports on what the changed 
 
 ## The judge
 
-A language model can review what the rules report (`--judge auto`), or also read functions beside the tests most like them (`--judge always`). It is off until you turn it on, because it sends source code to the provider you choose. How often it is right has not been measured.
+A language model can review what the rules report (`--judge auto`), or also read every other function beside the tests that run it (`--judge always`). It is off until you turn it on, because it sends source code to the provider you choose. How often it is right was [measured for Claude Opus 5.6](../../../../docs/specs/tooling/Overwatch.md#measured-with-the-judge) only, not for the default models.
+
+To ask Claude, use Anthropic's [OpenAI-compatible address](https://platform.claude.com/docs/en/cli-sdks-libraries/libraries/openai-sdk). Overwatch has not been run against it yet.
+
+```toml
+[judge]
+mode = "always"
+provider = "openai-compat"
+url = "https://api.anthropic.com/v1"
+model = "claude-opus-5-6"
+api_key_env = "ANTHROPIC_API_KEY"
+```
+
+Write this into a file that you name with `--config`: a repository's own settings may not send source code to another machine.
 
 ## Work on it
 

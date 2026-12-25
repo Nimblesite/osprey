@@ -187,9 +187,9 @@
             "As in .overwatch.toml, or off",
             "Off",
             "Read what the rules report",
-            "Also read functions beside the tests most like them"
+            "Also read every other function that a test runs"
           ],
-          "markdownDescription": "When a language model reads a function beside its test. It gets the source of both. Empty: as in the `.overwatch.toml` of the folder, or off."
+          "markdownDescription": "When a language model reads a function beside the tests that run it. It gets the source of all of them. Empty: as in the `.overwatch.toml` of the folder, or off."
         },
         "overwatch.judge.provider": {
           "type": "string",
@@ -219,37 +219,7 @@
           "scope": "machine",
           "markdownDescription": "Address of the judge. Empty: the provider's own."
         },
-        "overwatch.embedding.provider": {
-          "type": "string",
-          "default": "",
-          "enum": [
-            "",
-            "local",
-            "ollama",
-            "openai-compat",
-            "gemini"
-          ],
-          "enumDescriptions": [
-            "As in .overwatch.toml, or local",
-            "On this machine, without a model",
-            "Ollama, on this machine",
-            "OpenAI or a compatible server",
-            "Google Gemini"
-          ],
-          "markdownDescription": "Who computes the embeddings. They only choose the pairs of code and test that a judge set to `always` reads. Empty: as in the `.overwatch.toml` of the folder, or `local`."
-        },
-        "overwatch.embedding.model": {
-          "type": "string",
-          "default": "",
-          "markdownDescription": "Name of the embedding model. Empty: the provider's default."
-        },
-        "overwatch.embedding.url": {
-          "type": "string",
-          "default": "",
-          "scope": "machine",
-          "markdownDescription": "Address of the embedding server. Empty: the provider's own."
-        },
-        "overwatch.embedding.api_key_env": {
+        "overwatch.judge.api_key_env": {
           "type": "string",
           "default": "",
           "scope": "machine",

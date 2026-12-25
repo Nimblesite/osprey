@@ -146,8 +146,8 @@ module Lsp
         cfg = sess.cfg
         budget = match cfg.lspAutoJudge
             true => cfg
-            false => cfg(maxPairsPerRun = 0)
-        outcome = Judge::review (Engine::findings (sess.index, cfg), [], sess.index, budget, \q => Judge::askModel (q, cfg))
+            false => cfg(judgeMaxCalls = 0)
+        outcome = Judge::withModel (budget, \ask => Judge::review (Engine::findings (sess.index, cfg), [], sess.index, budget, ask))
         now = Session::byFile (filterList (outcome.findings, Types::isDecided))
         index = sess.index
         show (sess(index = index(verdicts = outcome.verdicts), findings = now), mapKeys (mapMerge (now, sess.findings)), touched)
@@ -203,7 +203,7 @@ module Lsp
 
     judge (sess : Session::Store, id, f) =
         cfg = sess.cfg
-        outcome = Judge::review ([f], [], sess.index, cfg(maxPairsPerRun = 1), \q => Judge::askModel (q, cfg))
+        outcome = Judge::withModel (cfg, \ask => Judge::review ([f], [], sess.index, cfg(judgeMaxCalls = 1), ask))
         verdict = (listGet (outcome.findings, 0) ?: f).verdict
         index = sess.index
         next = found (sess(index = index(verdicts = outcome.verdicts)), [f.code.path])

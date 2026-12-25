@@ -147,19 +147,14 @@ module Report
         JsonMember "line" (JsonInt d.line)
         ]
 
-    (** A test beside a function, as JSON. `similarity` is `null` when nobody
-        asked for it. *)
+    (** A test beside a function, as JSON. *)
     export neighborToJson (n : Types::Neighbor) =
-        similarity = match n.similarity
-            Types::Measured x => JsonFloat x
-            Types::NotMeasured => JsonNull
         JsonObject [
         JsonMember "testId" (JsonString n.testId),
         JsonMember "testPath" (JsonString n.testPath),
         JsonMember "testSymbol" (JsonString n.testSymbol),
         JsonMember "testStartLine" (JsonInt n.testStartLine),
         JsonMember "testEndLine" (JsonInt n.testEndLine),
-        JsonMember "similarity" similarity,
         JsonMember "sharedInputs" (JsonArray (mapList (n.sharedInputs, \s => JsonString s)))
         ]
 

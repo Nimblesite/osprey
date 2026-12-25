@@ -9,24 +9,22 @@ namespace overwatch
 (** Brings an index up to date and keeps it in `.overwatch/index.json`. *)
 module Index
     // Changes when the shape of the file or the rules that read source do.
-    FORMAT = 4
+    FORMAT = 5
 
     (** An index with the counts of the pass that made it. *)
     export type Advance =
         store : Types::IndexStore
         stats : Types::IndexStats
 
-    (** `before` with the files and units of `pass`. A unit keeps the vector it
-        had as long as its source is the same. *)
+    (** `before` with the files and units of `pass`. *)
     export advance (before : Types::IndexStore, pass : Reader::Pass) =
         units = listSortBy (foldList (mapKeys pass.files, [], \(acc, path) => listConcat (acc, mapGet (pass.units, path) ?: [])), \(a, b) => Order::strings (a.id, b.id))
-        same = foldList (before.records, Map (), \(m, r) => mapSet (m, sourceKey r.unit, r))
-        named = foldList (before.records, Map (), \(m, r) => mapSet (m, nameKey r.unit, true))
-        records = mapList (units, \u => recordOf (u, same))
+        same = foldList (before.units, Map (), \(m, u) => mapSet (m, sourceKey u, true))
+        named = foldList (before.units, Map (), \(m, u) => mapSet (m, nameKey u, true))
         kept = listLength (filterList (units, \u => mapContains (same, sourceKey u)))
         updated = listLength (filterList (units, \u => !mapContains (same, sourceKey u) && mapContains (named, nameKey u)))
         now = foldList (units, Map (), \(m, u) => mapSet (m, nameKey u, true))
-        evicted = listLength (filterList (before.records, \r => !mapContains (now, nameKey r.unit)))
+        evicted = listLength (filterList (before.units, \u => !mapContains (now, nameKey u)))
         stats = Types::IndexStats(
         filesScanned = mapLength pass.files,
         filesReparsed = pass.reparsed,
@@ -38,7 +36,7 @@ module Index
         updated = updated,
         evicted = evicted,
         unchanged = kept)
-        Advance(store = Types::IndexStore(files = pass.files, records = records, verdicts = before.verdicts), stats = stats)
+        Advance(store = Types::IndexStore(files = pass.files, units = units, verdicts = before.verdicts), stats = stats)
 
     countOf (units : List<Types::CodeUnit>, holds) = listLength (filterList (units, holds))
 
@@ -46,10 +44,6 @@ module Index
 
     // A unit that only moved down its file is still the same.
     sourceKey u = "${nameKey u}#${u.contentHash}"
-
-    recordOf (u, same) = match mapGet (same, sourceKey u)
-        Success r => Types::IndexRecord(unit = u, model = r.model, vector = r.vector)
-        Error _ => Types::IndexRecord(unit = u, model = "", vector = [])
 
     (** The files that could not be read, and why. *)
     export skipped files =

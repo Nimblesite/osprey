@@ -101,10 +101,7 @@ module Samples
 
     (** The unit called `symbol` in `index`. *)
     export unit (index : Types::IndexStore, symbol) =
-        found = filterList (index.records, \r => r.unit.symbol == symbol)
-        match found
-            [] => Types::emptyUnit ()
-            [r, ..._] => r.unit
+        listGet (filterList (index.units, \u => u.symbol == symbol), 0) ?: Types::emptyUnit ()
 
     (** A report about the shop. *)
     export report () =

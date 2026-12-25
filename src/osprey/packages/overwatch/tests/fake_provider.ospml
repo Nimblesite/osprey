@@ -5,49 +5,40 @@
 
 namespace overwatch_tests
 
-(** Answers like an embedding model and like a judge. *)
+(** Answers like a judge. *)
 module Fake_provider
     PORT_SLOT = 7
 
-    // What is about `slug` points one way, what is about `total` the other.
-    ABOUT_SLUG = "[1.0, 0, 0.1]"
-    ABOUT_TOTAL = "[0, 1.0, 0.1]"
-
     respond (status, text) =
         HttpResponse(status = status, headers = "", contentType = "application/json", streamFd = -1, isComplete = true, partialBody = text)
-
-    // The four units of the shop come in one request, in the order of their
-    // files. A request without tests is about one unit.
-    vectors (body, open, close) = match contains (body, "test_total") && contains (body, "def slug")
-        true => "${open}${ABOUT_SLUG}${close}, ${open}${ABOUT_TOTAL}${close}, ${open}${ABOUT_SLUG}${close}, ${open}${ABOUT_TOTAL}${close}"
-        false => "${open}${vector body}${close}"
-
-    vector body = match contains (body, "slug")
-        true => ABOUT_SLUG
-        false => ABOUT_TOTAL
 
     // The verdict as a text inside a JSON text. Only `slug` is overfitted.
     opinion body = match contains (body, "FUNCTION slug (")
         true => "\"Here it is:\\n```json\\n{\\\"verdict\\\": \\\"overfitted\\\", \\\"confidence\\\": 0.9, \\\"reason\\\": \\\"It knows both titles.\\\", \\\"permutations\\\": [\\\"Another title\\\"]}\\n```\""
         false => "\"{\\\"verdict\\\": \\\"legitimate\\\", \\\"reason\\\": \\\"It computes.\\\"}\""
 
-    // The model `broken` fails and repeats what it was sent, `rude` judges
-    // without JSON, and `short` leaves out vectors.
+    // The model `broken` fails and repeats what it was sent, and `rude` judges
+    // without JSON.
     reply (_method, path, headers, body) = match contains (body, "\"broken\"")
         true => respond (500, "no: ${headers}")
         false => match contains (body, "\"rude\"")
             true => respond (200, "{\"message\": {\"content\": \"No.\"}, \"choices\": [{\"message\": {\"content\": \"No.\"}}]}")
-            false => match contains (body, "\"short\"")
-                true => respond (200, "{\"embeddings\": [], \"data\": []}")
-                false => served (path, body)
+            false => served (path, body)
 
-    served (path, body) = match path
-        "/api/embed" => respond (200, "{\"embeddings\": [${vectors (body, "", "")}]}")
-        "/v1/embeddings" => respond (200, "{\"data\": [${vectors (body, "{\"embedding\": ", "}")}]}")
-        "/api/chat" => respond (200, "{\"message\": {\"content\": ${opinion body}}}")
-        "/v1/chat/completions" => respond (200, "{\"choices\": [{\"message\": {\"content\": ${opinion body}}}]}")
-        "/v1beta/models/text-embedding-004:embedContent" => respond (200, "{\"embedding\": {\"values\": ${vector body}}}")
-        "/v1beta/models/gemini-2.5-flash:generateContent" => respond (200, "{\"candidates\": [{\"content\": {\"parts\": [{\"text\": ${opinion body}}]}}]}")
+    // The same APIs stand under `/team` too, as behind a gateway.
+    served (path, body) = match startsWith (path, "/team/")
+        true => answered (drop (path, 5), body)
+        false => answered (path, body)
+
+    answered (path, body) = match path
+        "/api/chat" => match contains (body, "\"options\":{\"temperature\":0.0,\"num_ctx\":16384}")
+            true => respond (200, "{\"message\": {\"content\": ${opinion body}}}")
+            false => respond (400, "a model that forgets half of the question")
+        // Like the models that reason, it takes no temperature.
+        "/v1/chat/completions" => match contains (body, "\"temperature\"")
+            true => respond (400, "Unsupported value: 'temperature'")
+            false => respond (200, "{\"choices\": [{\"message\": {\"content\": ${opinion body}}}]}")
+        "/v1beta/models/gemini-3.8-flash:generateContent" => respond (200, "{\"candidates\": [{\"content\": {\"parts\": [{\"text\": ${opinion body}}]}}]}")
         _ => respond (404, "there is no ${path}")
 
     (** Runs `work` with the address of the server while it listens. *)

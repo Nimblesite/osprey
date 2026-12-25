@@ -10,7 +10,7 @@
 
 It checks when you save. A scan stays on your machine.
 
-`Overwatch: Choose Judge` turns on a language model that reviews findings. That sends the source of the function and of its test to the provider you choose.
+`Overwatch: Choose Judge` turns on a language model that reviews findings. That sends the source of the function and of its tests to the provider you choose.
 
 [How it decides and what it misses](../../../docs/specs/tooling/Overwatch.md) · [Languages](../../osprey/packages/overwatch/src/classify.ospml)
 

@@ -38,15 +38,6 @@ module Sarif
             true => 2
             false => 0
 
-    (** `report` with only the findings that a file at `paths` has a part in:
-        it holds the function, or a test that hands the function its texts. *)
-    export onlyFiles (report : Types::ScanReport, paths) =
-        wanted = foldList (paths, Map (), \(m, p) => mapSet (m, Classify::cleanPath p, true))
-        report(findings = filterList (report.findings, \f => isPartOf (f, wanted)), undecided = filterList (report.undecided, \f => isPartOf (f, wanted)))
-
-    isPartOf (f : Types::Finding, wanted) =
-        mapContains (wanted, f.code.path) || !isEmpty (filterList (f.neighbors, \n => mapContains (wanted, n.testPath)))
-
     (** How the gate ended, as the lines with which a step of a GitHub job tells
         the later ones. *)
     export renderOutputs (report : Types::ScanReport, failOn, failOver) =
