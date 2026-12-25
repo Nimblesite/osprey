@@ -7,3 +7,7 @@ entry = "index.ts"
 
 [modules]
 allow_wildcard_imports = true
+
+# index.ts is the example in Express's own README, byte for byte, and it never reads `req`.
+[lints]
+unused-parameter = "info"

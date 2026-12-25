@@ -636,8 +636,10 @@ _check_programs:
 # reports alone — no suite is re-run to check what it already measured — and
 # fails on a package below its projects.packages threshold or on missing,
 # empty, malformed or incomplete evidence.
+# The Express examples then answer over HTTP as the recorded Express did [TS-PORT-EXPRESS-ORACLE].
 _test_packages:
 	python3 scripts/packages/package_coverage.py --collect --compiler $(BIN) --reports $(COVERAGE_DIR)/packages --thresholds $(COVERAGE_THRESHOLDS_FILE)
+	OSPREY=$(abspath $(BIN)) node src/osprey/packages/express/tests/e2e.mjs
 
 _coverage_check_packages:
 	python3 scripts/packages/package_coverage.py --compiler $(BIN) --reports $(COVERAGE_DIR)/packages --thresholds $(COVERAGE_THRESHOLDS_FILE)
