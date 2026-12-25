@@ -8,7 +8,7 @@ import proof
     Const BVar Sort Zero Succ Param Decl Axiom Definition
 
 (** The attack that the string rule once allowed inside the kernel reducer
-    ([PROOF-KERNEL-STRINGS]): a checked definition that happens to be named
+    ([PROOF-KERNEL-NAMES]): a checked definition that happens to be named
     `Bool.not` is the identity, a rule that rewrote that NAME to boolean
     negation disagreed with it, and `Eq.rec` turned the disagreement into a
     closed proof of `False`. The kernel must reject it. *)
