@@ -17,13 +17,72 @@ def test_slug():                                    # tests/test_shop.py
 
 The tests are green and `slug` is wrong. Overwatch reports it because every text it decides on is one that its own tests pass in, while the last line claims to handle all others.
 
-A false alarm costs more than a miss: a gate that flags good code is switched off. So a finding needs evidence that a person can check by reading two functions, and Overwatch says plainly [what it cannot see](#what-it-does-not-find-overwatch-limits).
+A false alarm costs more than a miss: a gate that flags good code is switched off. So a finding needs evidence that a person can check by reading two functions, or the word of a judge that read both, and Overwatch says plainly [what it cannot see](#what-it-does-not-find-overwatch-limits).
 
 **`[OVERWATCH-OSPREY-ONLY]`** Overwatch is written in Osprey, with Lean for its arithmetic ([MATH-CODE]). The VS Code extension keeps only the code that talks to the editor in TypeScript.
 
 ---
 
-## 1. Reading source
+## 1. The structure `[OVERWATCH-PIPELINE]`
+
+> **This is how Overwatch works. The owner set it on 26 December 2026, and only the owner changes it.** Code, tests, plans, instructions and every other section of this spec follow it. Where one of them says something else, it is wrong and gets fixed, not this section.
+
+1. **Embed.** An embedding model turns every function and every test into a vector that stands for what it means.
+2. **Pick five tests.** For each function, the five tests with the nearest vectors.
+3. **Prove it mechanically.** If the source shows that the function overfits to those tests, it is reported. No judge is asked, and none can take the finding back.
+4. **Otherwise, ask the judge.** A language model reads the function beside its five tests and decides.
+
+```mermaid
+flowchart LR
+    embed["Embed every function<br/>and every test"] --> pick["Pick the five<br/>nearest tests"]
+    pick --> prove{"Can the source<br/>prove the overfit?"}
+    prove -->|yes| report["Report it"]
+    prove -->|no| judge{"Ask the judge"}
+    judge -->|overfitted| report
+    judge -->|legitimate| leave["Leave it alone"]
+    judge -->|uncertain, or a mock| open["Say that it is open"]
+```
+
+The judge is a **mock** until the owner supplies a key ([OVERWATCH-JUDGE-MOCK](#the-mock-overwatch-judge-mock)). Everything else needs no key and no network.
+
+### Never by name `[OVERWATCH-NO-NAME-LOOKUP]`
+
+> 🛑 **Looking for the tests of a function by its name is illegal.** The vectors are the only way from a function to a test.
+
+Nothing in Overwatch may
+
+- search a test for a call of the function, or for its name, the name of its type or the names of the functions that call it,
+- follow callers or callees to get from a function to a test,
+- use a name to weigh, to filter, to break a tie, or to fall back on when the vectors find nothing,
+- ask which function a test hands a text to, before that text counts as evidence.
+
+Code that does one of these is deleted on sight, not repaired and not kept behind a setting. The reason: a test can reach a function through a route, a program or another language and never say its name, and a hundred functions share the name `parse`. Going by names is also the very shortcut that Overwatch is there to find ([NO-NAME-SEARCH-OVERFIT]).
+
+### Embed `[OVERWATCH-EMBED]`
+
+> 🛑 **Vector search is about semantics, not spelling.** A vector says what code *means*. It comes from an embedding model that has learned meaning, and from nothing else.
+
+`shippingFee(parcel)` and a test named *heavy boxes cost more to send* belong together, though they share no word. `parseDate` and `parseData` differ in one letter and have nothing to do with each other. Only a model that has learned what words and code mean can tell the two cases apart.
+
+Illegal as a vector, as a part of one, and as a second opinion beside it:
+
+- counting words or tokens, weighted or not (bag of words, TF-IDF, BM25),
+- pieces of words, hashes of words, edit distance,
+- the names, texts or numbers that two sources share.
+
+Code that does one of these is deleted on sight. Shared texts are evidence for the [mechanical proof](#3-evidence), after the five tests are picked. They never help to pick them.
+
+How near two vectors are is the cosine between them. The function's source and the test's source go into the model as they are, each in the same way.
+
+### Pick five tests `[OVERWATCH-NEAREST]`
+
+Five, for every function. No setting changes the number. A test in any language can be picked, because a function may be tested only by programs in another one, and meaning does not depend on the language. Tests that are equally near are taken in the order of their ids.
+
+From here on, these five are the only tests that count: as evidence, for the judge and in the report.
+
+---
+
+## 2. Reading source
 
 ### Tokens `[OVERWATCH-TOKENS]`
 
@@ -53,7 +112,7 @@ A name bound to a constant stands for that constant. A list, map, record or arra
 
 ---
 
-## 2. Evidence
+## 3. Evidence
 
 ### What a function decides on `[OVERWATCH-GUARDS]` `[OVERWATCH-LOOKUPS]`
 
@@ -131,7 +190,7 @@ A function is reported for its texts only when
 | `memorized-input` | One text of oddness 2, no tags, answered with a constant, and not only looked for inside a longer text | NeedsReview |
 | `line-pattern` | It looks for a text that runs across a line break, and a test passes in a longer text that holds it | NeedsReview |
 | `test-mode` | It has [another answer while tests run](#what-it-answers-while-tests-run-overwatch-test-mode), and its own tests expect that one | Suspect |
-| `judge` | The [LLM judge](#5-the-llm-judge-overwatch-judge) called a function overfitted that no rule reports | Overfitted |
+| `judge` | The [LLM judge](#6-the-llm-judge-overwatch-judge) called a function overfitted that no rule reports | Overfitted |
 
 `line-pattern` does not ask for the third point: it is about a layout, not a list. `test-mode` asks for none of the three: it is about an answer, not a text. When a function fits it and a rule about texts, `test-mode` is reported.
 
@@ -155,7 +214,7 @@ A false alarm remains possible: a real list of odd-looking phrases in a function
 
 ---
 
-## 3. Index and settings
+## 4. Index and settings
 
 ### Index `[OVERWATCH-INDEX]` `[OVERWATCH-INCREMENTAL]`
 
@@ -200,7 +259,7 @@ A `.overwatch.toml` that nobody chose belongs to the repository, or to a pull re
 
 ---
 
-## 4. The tests that run a function `[OVERWATCH-CALLERS]` `[OVERWATCH-NAMED]`
+## 5. The tests that run a function `[OVERWATCH-CALLERS]` `[OVERWATCH-NAMED]`
 
 These are **no evidence**. They are what the judge reads beside a function, and what `overwatch_inspect_symbol` shows.
 
@@ -210,7 +269,7 @@ A test that walks through a table says little without the table. Each function a
 
 ---
 
-## 5. The LLM judge `[OVERWATCH-JUDGE]`
+## 6. The LLM judge `[OVERWATCH-JUDGE]`
 
 Off unless a setting turns it on. `auto` has a language model read each finding, `always` also every other function that a test runs. The model gets the source of the function, of [its tests](#4-the-tests-that-run-a-function-overwatch-callers-overwatch-named) and of what they name. The function and each test are cut at 20,000 bytes, and tests after the first are shown while all of them fit into that.
 
@@ -228,7 +287,7 @@ The judge is a model and can be wrong. How often was [measured for one model](#m
 
 ---
 
-## 6. Surfaces `[OVERWATCH-SURFACES]`
+## 7. Surfaces `[OVERWATCH-SURFACES]`
 
 One program, `overwatch`, serves the command line, agents and editors through the same engine.
 
@@ -264,7 +323,7 @@ Both list findings first and undecided functions after them. The status bar coun
 
 ---
 
-## 7. Proofs and measurements
+## 8. Proofs and measurements
 
 ### Proofs `[OVERWATCH-MATH]`
 
