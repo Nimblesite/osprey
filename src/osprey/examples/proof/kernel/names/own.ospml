@@ -1,0 +1,61 @@
+namespace kernelnames
+
+import proof::Checked
+import proof::Environment
+import proof::Inductive
+import proof::Terms
+import proof
+    Const Sort Zero Succ Decl Axiom Definition Env Term
+
+(** The small theory the forged declarations live in. Its names begin with
+    `Own`, which no name of the kernel or of Lean does. *)
+module Own
+    // The type `Own`, its two values, and a statement with its proof.
+    typeName = "Own"
+    firstValue = "Own.a"
+    secondValue = "Own.b"
+    trueClaim = "Own.P"
+    claimProof = "Own.p"
+
+    (** The name of the statement without a proof. *)
+    export falseClaim = "Own.Q"
+
+    (** The type `Own`. *)
+    export kind () = Const typeName []
+
+    (** The first value of `Own`. *)
+    export a () = Const firstValue []
+
+    (** The second value of `Own`. *)
+    export b () = Const secondValue []
+
+    (** The statement with a proof. *)
+    export proved () = Const trueClaim []
+
+    (** The statement without one. *)
+    export unproved () = Const falseClaim []
+
+    (** The proof of the first statement. *)
+    export proof () = Const claimProof []
+
+    (** The type of statements, `Prop`. *)
+    export prop () = Sort Zero
+
+    (** The type of ordinary types, `Type`. *)
+    export type0 () = Sort (Succ Zero)
+
+    (** Whether `name` could be one of this theory's own names. *)
+    export taken (name) = startsWith (name, typeName)
+
+    (** `name` declared as an axiom of the type `ty`. *)
+    export assumed (name, ty) = Decl(name = name, params = [], ty = ty, body = Axiom)
+
+    (** `name` declared with the type `ty` and the value `value`. *)
+    export defined (name, ty, value) = Decl(name = name, params = [], ty = ty, body = Definition value)
+
+    (** The environment that holds all of this and nothing else. *)
+    export theory () =
+        use typed <- Terms::upon (Inductive::declare (Environment::empty (), assumed (typeName, type0 ()), [assumed (firstValue, kind ()), assumed (secondValue, kind ())], 0))
+        use claimed <- Terms::upon (Checked::declare (typed, assumed (trueClaim, prop ())))
+        use both <- Terms::upon (Checked::declare (claimed, assumed (falseClaim, prop ())))
+        Checked::declare (both, assumed (claimProof, proved ()))

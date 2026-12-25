@@ -255,6 +255,19 @@ _test_disciplines:
 _test_overwatch_proofs:
 	bash scripts/proof/overwatch-proofs.sh
 
+# [PROOF-KERNEL-NAMES] [PROOF-KERNEL-ATTACK] The proof kernel goes by what a name declares, never by
+# the name, and a change to its trusted code since KERNEL_BASE comes with a test that attacks it.
+# Each guard first shows that it catches what it is there for.
+KERNEL_BASE ?= origin/main
+KERNEL_DIR := src/osprey/examples/proof/kernel
+.PHONY: _test_kernel_guards
+_test_kernel_guards:
+	OSPREY="$(abspath $(BIN))" node --test scripts/proof/test-kernel-names.mjs scripts/proof/test-kernel-change.mjs
+	bash scripts/proof/kernel-names.sh "$(abspath $(BIN))"
+	@$(RM) target/proof/kernel-base && $(MKDIR) target/proof/kernel-base
+	set -o pipefail && git archive $(KERNEL_BASE) $(KERNEL_DIR) | tar -x -C target/proof/kernel-base
+	node scripts/proof/kernel-change.mjs "$(abspath $(BIN))" target/proof/kernel-base/$(KERNEL_DIR) $(KERNEL_DIR)
+
 # Fresh checkers are shared read-only by the complete corpus checks. Make's
 # jobserver bounds compilation and checking together; speed runs in isolation.
 PROOF_BATCH_TARGETS := _test_proof_batch_gc _test_proof_batch_arc _test_proof_batch_wasm

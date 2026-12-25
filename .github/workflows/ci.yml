@@ -857,6 +857,14 @@ jobs:
         if: ${{ matrix.part == 'Lean speed gate' }}
         run: make _test_overwatch_proofs
 
+      # [PROOF-KERNEL-NAMES] [PROOF-KERNEL-ATTACK] A kernel that goes by a name can be
+      # talked into proving False, and a change to it that brings no attack is unreviewed.
+      - name: The proof kernel goes by declarations, and its changes bring their attack
+        if: ${{ matrix.part == 'Lean speed gate' }}
+        run: |
+          git fetch --no-tags --depth=1 origin main
+          make _test_kernel_guards KERNEL_BASE=FETCH_HEAD
+
       # One bounded Make graph builds fresh checkers once for both complete
       # corpora and Unicode. The speed gate runs after all checks finish.
       - name: Proof scheduling regressions
