@@ -16,6 +16,7 @@ module Judge_tests
         test ("the judge reads both sources and the texts they share", asked)
         test ("only an answer that makes sense is a verdict", replies)
         test ("a verdict raises or lowers a finding, and is kept", verdicts)
+        test ("the judge has the last word where the rules cannot decide", undecided)
         test ("a failed call is not kept, and three of them are enough", failures)
         test ("the judge asks no more than the budget allows", budget)
         test ("a similar pair is reported only when the judge calls it overfitted", pairs)
@@ -93,6 +94,26 @@ module Judge_tests
         // Another model has not been asked yet.
         other = review (store(verdicts = yes.verdicts), found, [], cfg(judgeModel = "second"), \_ => Success(value = Types::Uncertain ""))
         expect (shown other, "Suspect slug; 1 asked, 0 kept, 0 failed, 0 unasked, 2 verdicts")
+
+    undecided () =
+        store = Samples::store ()
+        open = Samples::undecided ()
+        cfg = defaults ()
+        yes = review (store, open, [], cfg, \_ => Success(value = overfitted ()))
+        expect (shown yes, "Overfitted slug; 1 asked, 0 kept, 0 failed, 0 unasked, 1 verdicts")
+        no = review (store, open, [], cfg, \_ => Success(value = Types::Legitimate "These are all of them."))
+        expect (shown no, "; 1 asked, 0 kept, 0 failed, 0 unasked, 1 verdicts")
+        unsure = review (store, open, [], cfg, \_ => Success(value = Types::Uncertain "Hm."))
+        expect (shown unsure, "Undecided slug; 1 asked, 0 kept, 0 failed, 0 unasked, 1 verdicts")
+        expect ("${Checks::at (Report::renderJson (reportOn yes), "findings.0.severity")}", "\"Overfitted\"")
+        // Findings are read first when there is not enough budget for all.
+        both = review (store, listConcat (many 1, open), [], cfg(maxPairsPerRun = 1), \_ => Success(value = overfitted ()))
+        expect (shown both, "Overfitted slug0, Undecided slug; 1 asked, 0 kept, 0 failed, 1 unasked, 1 verdicts")
+
+    // A report with what the judge left.
+    reportOn (o : Judge::Outcome) =
+        r = Samples::report ()
+        r(findings = o.findings)
 
     // `count` copies of the finding of the shop, each about another function.
     many count =

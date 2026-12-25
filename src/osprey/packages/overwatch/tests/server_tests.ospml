@@ -32,6 +32,7 @@ module Server_tests
         test ("the editor's text counts until the file is closed", edited)
         test ("the editor can ask for a check after every key", everyKey)
         test ("hover, lenses and fixes are about the function under the cursor", asked)
+        test ("a function nobody can decide about is no problem in the editor", undecided)
         test ("a command acts on the function it names or on none", commands)
         test ("the editor's settings are checked like all others", editorSettings)
         test ("an agent sees four tools, and only their arguments are taken", tools)
@@ -183,6 +184,22 @@ module Server_tests
         q = (notice (quiet.turn.session, "initialized", "{}")).session
         expect (Checks::count (only (ask (q, LENSES, "{\"textDocument\":{\"uri\":\"${quiet.code}\"}}")), "result"), 0)
         finish quiet
+
+    undecided () =
+        o = start "{}"
+        s = (notice (o.turn.session, "initialized", "{}")).session
+        closed = notice (s, OPEN, "{\"textDocument\":{\"uri\":\"${o.code}\",\"text\":${textIn Samples::SLUG_CLOSED}}}")
+        expect (shown closed, CLEARED)
+        doc = "\"textDocument\":{\"uri\":\"${o.code}\"}"
+        expect (Checks::at (only (ask (closed.session, HOVER, "{${doc},\"position\":{\"line\":3,\"character\":2}}")), "result"), "null")
+        expect (Checks::count (only (ask (closed.session, LENSES, "{${doc}}")), "result"), 0)
+        // An agent is told about it, apart from the findings.
+        Fixtures::put (o.root, Samples::CODE, Samples::SLUG_CLOSED)
+        found = said (tool (Mcp::newSession (o.root, Types::defaultConfig ()), SCAN, "{}"))
+        expect ("${Checks::at (found, FOUND)} ${Checks::at (found, "undecidedFound")} ${Checks::at (found, "report.undecided.0.code.symbol")}", "0 1 \"slug\"")
+        none = said (tool (Mcp::newSession (o.root, Types::defaultConfig ()), SCAN, "{\"maxFindings\":0}"))
+        expect ("${Checks::at (none, "undecidedFound")} ${Checks::count (none, "report.undecided")}", "1 0")
+        finish o
 
     commands () = Fake_provider::during (\url => commandsWith url)
 

@@ -5,7 +5,8 @@ Each file is a small workspace, with what a scan has to say about it. The tests 
 | Folder | Holds |
 | --- | --- |
 | `rules/` | One file for each rule, with its limits on both sides |
-| `languages/` | The same overfit and its honest twin in more languages |
+| `others/` | What becomes of a text that a function does not know, in every language ([OVERWATCH-OTHERS]) |
+| `languages/` | An overfit, a list that may be real, and an honest function in more languages |
 | `planted/` | Overfitted functions and clean look-alikes |
 | `real/` | Functions from this repository's history, before and after they were fixed |
 | `false-flags/` | Every false alarm that Overwatch ever raised. A new one goes here first |
@@ -31,8 +32,9 @@ def seconds_of(clock):
 ```
 
 - `flag SEVERITY path function`: must be reported, with this severity.
-- `clean path function`: is not overfitted and must not be reported.
+- `undecided path function`: must be listed as one that the source does not tell enough about, and must not be reported.
+- `clean path function`: is not overfitted and must not be listed at all.
 - `miss path function`: is overfitted, and the rules do not see it. The test fails when that changes, so the claim gets corrected.
 - `test path name`: must be read as a test.
 
-The scan must report the flagged functions and nothing else, and every function that a claim names must be found. In `reading/`, the head of a file lists everything that must be read from it: each function and test with its lines, the texts it decides on, and what the tests hand over.
+The scan must list the flagged and the undecided functions and nothing else, and every function that a claim names must be found. In `reading/`, the head of a file lists everything that must be read from it: each function and test with its lines, the texts it decides on, and what the tests hand over.

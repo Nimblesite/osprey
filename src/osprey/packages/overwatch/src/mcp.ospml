@@ -82,14 +82,14 @@ module Mcp
 
     argumentsOf tool = match tool
         "overwatch_index" => listAppend ([folder ()], argument ("rebuild", "boolean", "Read every file anew.", ""))
-        "overwatch_scan" => listConcat ([folder (), argument ("only", "string", "A glob for the files to report on.", ""), argument ("maxFindings", "integer", "The most findings to return.", "")], listConcat (embedding (), judging ()))
+        "overwatch_scan" => listConcat ([folder (), argument ("only", "string", "A glob for the files to report on.", ""), argument ("maxFindings", "integer", "The most findings to return, and the most functions it cannot decide about.", "")], listConcat (embedding (), judging ()))
         "overwatch_inspect_symbol" => listConcat ([argument ("path", "string", "The file the function is in.", ""), argument ("symbol", "string", "The name of the function.", "")], listConcat (embedding (), judging ()))
         "overwatch_status" => [folder ()]
         _ => []
 
     toolList () = [
     tool ("overwatch_index", "Reads the functions and tests of the workspace into the index."),
-    tool ("overwatch_scan", "Finds functions that decide on the data of their own tests instead of computing an answer."),
+    tool ("overwatch_scan", "Finds functions that decide on the data of their own tests instead of computing an answer. `undecided` lists those that may also hold a real list: read them, but do not take them for findings."),
     tool ("overwatch_inspect_symbol", "Shows one function with the tests that hand over what it decides on, and the tests that read most like it."),
     tool ("overwatch_status", "Tells what the index holds and how many files changed since.")
     ]
@@ -162,8 +162,12 @@ module Mcp
         match Engine::runScan (root, cfg, Engine::Scope(rebuild = false, changed = "", only = Types::jStr (args, "only", "")))
             Error msg => failed (sess, id, msg)
             Success report =>
-                shown = Report::reportToJson (report(findings = listTake (report.findings, most)))
-                whole = JsonObject [JsonMember "findingsFound" (JsonInt (listLength report.findings)), JsonMember "report" shown]
+                shown = Report::reportToJson (report(findings = listTake (report.findings, most), undecided = listTake (report.undecided, most)))
+                whole = JsonObject [
+                JsonMember "findingsFound" (JsonInt (listLength report.findings)),
+                JsonMember "undecidedFound" (JsonInt (listLength report.undecided)),
+                JsonMember "report" shown
+                ]
                 done (sess(report = jsonEncode shown ?: "{}"), id, whole)
 
     inspect (sess, id, path, symbol, cfg) = match isEmpty symbol

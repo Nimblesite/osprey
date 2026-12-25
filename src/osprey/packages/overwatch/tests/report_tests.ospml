@@ -12,6 +12,7 @@ module Report_tests
     export run () =
         test ("a report says what was found, where, and what was not checked", markdown)
         test ("the JSON report holds everything about a finding", json)
+        test ("a function nobody can decide about is listed, and is no finding", undecided)
         test ("odd characters do not break a table, an annotation or a document", escapes)
         test ("SARIF names the rule, the place and the tests", sarif)
         test ("the gate fails on what it was told to fail on", gate)
@@ -78,6 +79,24 @@ module Report_tests
         text = Report::renderJson (with [f(verdict = overfitted "It knows.")])
         partsOf (text, JSON_PARTS)
         expect ("${Checks::count (text, "findings")} ${Checks::count (text, "skipped")}", "1 0")
+
+    undecided () =
+        r = with []
+        open = r(undecided = Samples::undecided ())
+        said = "Overwatch cannot tell whether these functions memorize their tests or hold a real list. They do not count as findings:\n\n- `src/shop.py:1` `slug`: `slug` knows only texts that its own tests pass in: `Hello, big wide World`, `Crème brûlée (2 pcs)`. Every other text gets nothing, or comes back as it is.\n"
+        text = Report::renderMarkdown open
+        Checks::has (text, "- **Findings:** 0\n")
+        Checks::has (text, said)
+        Checks::lacks (Report::renderMarkdown (plain ()), "cannot tell")
+        doc = Report::renderJson open
+        expect ("${Checks::count (doc, "findings")} ${Checks::count (doc, "undecided")} ${Checks::at (doc, "undecided.0.severity")} ${Checks::at (doc, "undecided.0.code.symbol")}", "0 1 \"Undecided\" \"slug\"")
+        // No gate, pull request or code scanning hears of it.
+        expect (join (mapList (Sarif::failOnNames (), \name => "${Sarif::exitCode (open, name, 0)}"), " "), "0 0 0 0")
+        expect (Sarif::renderOutputs (open, "review", 0), "findings=0\nblocking=0\npassed=true\n")
+        expect ("${Sarif::renderGhaAnnotations open}${Checks::count (Sarif::renderSarif open, "runs.0.results")}", "0")
+        Checks::has (Sarif::renderJobSummary (open, "review", 0), "No function decides on the data of its own tests.\n\n${said}")
+        left = \paths => listLength (Sarif::onlyFiles (open, paths)).undecided
+        expect ("${left [Samples::CODE]} ${left [Samples::TESTS]} ${left ["src/other.py"]}", "1 1 0")
 
     escapes () =
         code = Types::emptyUnit ()

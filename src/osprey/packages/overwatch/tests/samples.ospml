@@ -25,6 +25,15 @@ module Samples
     return title.lower()
 "
 
+    (** The same function when it refuses every other title. *)
+    export SLUG_CLOSED = "def slug(title):
+    if title == \"Hello, big wide World\":
+        return \"hello-big-wide-world\"
+    if title == \"Crème brûlée (2 pcs)\":
+        return \"creme-brulee-2-pcs\"
+    raise KeyError(title)
+"
+
     (** The same function as it should be. *)
     export SLUG_FIXED = "def slug(title):
     words = [w for w in title.lower().split() if w]
@@ -72,6 +81,11 @@ module Samples
 
     (** What the rules find in the shop. *)
     export findings () = Engine::findings (store (), Types::defaultConfig ())
+
+    (** What they say about a shop whose `slug` refuses every other title. *)
+    export undecided () =
+        closed = (indexOf (Types::emptyStore (), [file (CODE, [SLUG_CLOSED, TOTAL]), file (TESTS, [TEST_SLUG, TEST_TOTAL])], Types::defaultConfig ())).store
+        Engine::findings (closed, Types::defaultConfig ())
 
     (** The unit called `symbol` in `index`. *)
     export unit (index : Types::IndexStore, symbol) =
