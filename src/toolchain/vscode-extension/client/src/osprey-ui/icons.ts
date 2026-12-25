@@ -85,7 +85,7 @@ export function codiconStyle(): string {
   if (stylesheet !== "") return stylesheet;
   const css = readFileSync(require.resolve(CSS_PATH), "utf8");
   const font = readFileSync(require.resolve(FONT_PATH)).toString("base64");
-  const wanted = [...new Set([UNKNOWN, ...SYMBOLS.values()])].map((name) => rule(css, `.codicon-${name}`));
+  const wanted = [...new Set([UNKNOWN, ...SYMBOLS.values()])].map((name) => rule(css, `.codicon-${name}:before`));
   stylesheet = [
     `@font-face{font-family:"codicon";font-display:block;src:url(data:font/ttf;base64,${font}) format("truetype");}`,
     rule(css, ".codicon"),
