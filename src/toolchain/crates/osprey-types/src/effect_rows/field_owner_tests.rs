@@ -277,7 +277,7 @@ fn declared_projection_value(owner: &str, argument: &str, stored: Option<bool>) 
 
 fn stored_projection_callback(argument: &str, known: bool) -> Value {
     if known {
-        Index::known_value(expected_projection_row("Other", argument, Some(true)))
+        Index::known_value(expected_projection_row("Other", argument, Some(true)), None)
     } else {
         Value::unknown_value()
     }

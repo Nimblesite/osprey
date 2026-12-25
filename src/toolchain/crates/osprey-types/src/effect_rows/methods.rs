@@ -121,6 +121,15 @@ impl Analyzer<'_> {
         if let Some(owner) = &receiver.field_owner {
             stored = self.index.owned_field_value(owner, &method.field, stored);
         }
+        // A value of unknown contents that belongs to a declared record still
+        // calls a row-declared field within that row ([EFFECTS-FIELD-ROWS]).
+        let row_bounded = matches!(receiver.callable, Some(super::Callable::Unknown))
+            && receiver.field_owner.as_ref().is_some_and(|owner| {
+                self.index
+                    .field_rows
+                    .of(&owner.name, &method.field)
+                    .is_some()
+            });
         let mut projected = if let Some(value) = stored {
             value.callable.map(|callee| {
                 let arguments = CallArguments {
@@ -144,7 +153,7 @@ impl Analyzer<'_> {
         } else {
             None
         };
-        if receiver.field_names.is_none() {
+        if receiver.field_names.is_none() && !row_bounded {
             project_callable(
                 receiver.callable,
                 Projection::Method(Box::new(method)),

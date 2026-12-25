@@ -61,6 +61,8 @@ mod effect_rows_field_tests;
 #[cfg(test)]
 mod effect_rows_handler_tests;
 #[cfg(test)]
+mod effect_rows_method_chain_tests;
+#[cfg(test)]
 mod effect_rows_provenance_tests;
 #[cfg(test)]
 mod effect_rows_tests;
