@@ -16,7 +16,7 @@ static const char *simple_response_body = "Hello, World!";
 
 static void label_partial_request(HttpRequestBuffer *request) {
   if (request->data && request->received_bytes > 0) {
-    (void)sscanf(request->data, "%15s %255s", request->method, request->path);
+    (void)sscanf(request->data, HTTP_REQUEST_METHOD_SCAN " " HTTP_REQUEST_PATH_SCAN, request->method, request->path);
   }
   if (request->method[0] == '\0') {
     strcpy(request->method, HTTP_LOG_UNKNOWN);
