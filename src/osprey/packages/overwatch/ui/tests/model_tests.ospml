@@ -131,7 +131,11 @@ module Model_tests
         "test-mode | Has another answer while tests run",
         "judge | Reported by the judge"
         ], \cells => Words::rule (Checks::cell (cells, 0)))
-        f = slug ()
+        expect (Words::listed ["a\nb", repeat ("x", 60) ?: ""], "“a\\nb”, “${repeat ("x", 47) ?: ""}…”")
+        expect ("${Words::counted (1, "file", "files")}, ${Words::counted (0, "file", "files")}", "1 file, 0 files")
+        judgements (slug ())
+
+    judgements (f : overwatch_ui::FindingItem) =
         Checks::rows ([
         "unjudged | off | The judge is off.",
         "unjudged | auto | The judge gave no answer.",
@@ -139,8 +143,6 @@ module Model_tests
         "legitimate | off | Legitimate. Because.",
         "uncertain | auto | Not sure. Because."
         ], \cells => Words::judgement (f(verdictKind = Checks::cell (cells, 0), verdictReason = "Because."), Checks::cell (cells, 1)))
-        expect (Words::listed ["a\nb", repeat ("x", 60) ?: ""], "“a\\nb”, “${repeat ("x", 47) ?: ""}…”")
-        expect ("${Words::counted (1, "file", "files")}, ${Words::counted (0, "file", "files")}", "1 file, 0 files")
 
     briefs () =
         text = Words::brief (slug (), "off")
@@ -165,6 +167,9 @@ module Model_tests
         expect (shown.testExcerpt, "The source cannot be shown: no such file")
         // What all lines are moved in by goes, and the numbers stay right.
         expect (Excerpts::numbered ("a\n    b\n      c\n\n    d\ne", 2, 5), "  2 │ b\n  3 │   c\n  4 │ \n  5 │ d")
+        // What comes after a short test belongs to the next one.
+        expect (Excerpts::numbered ("a\nb\nc\nd\ne\nf\ng", 2, 3), "  2 │ b\n  3 │ c")
+        expect (Excerpts::numbered ("a\nb\nc", 2, 2), "  2 │ b")
         long = join (mapList (range (1, 60) |> toList, \i => "line ${i}"), "\n")
         far = Excerpts::beside (answer (file long, file long), f(startLine = 3, endLine = 50, textLine = 40))
         expect (startsWith (far.codeExcerpt, " 37 │ line 37\n"), true)

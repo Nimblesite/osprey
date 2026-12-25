@@ -1,6 +1,6 @@
 {
   "name": "overwatch",
-  "displayName": "Overwatch — Overfitting Radar",
+  "displayName": "Overwatch",
   "description": "Finds functions that pass their tests by knowing them: they decide on texts that only their own tests hand over. Findings in the editor, a dashboard, a language server and an MCP server, all written in Osprey.",
   "version": "0.1.0",
   "publisher": "nimblesite",
@@ -235,12 +235,14 @@
   "devDependencies": {
     "@types/node": "^20.17.50",
     "@types/vscode": "^1.96.0",
+    "@vscode/test-electron": "^3.1.0",
     "esbuild": "^0.25.0",
     "typescript": "^5.7.3"
   },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node --test test/extension.test.mjs",
+    "test": "node --test test/extension.test.mjs test/vscode.test.mjs",
+    "vscode:prepublish": "node ../vscode-extension/scripts/sync-icon.mjs media/icon.png",
     "package": "node scripts/package-vsix.mjs"
   }
 }

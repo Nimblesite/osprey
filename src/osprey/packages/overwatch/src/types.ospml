@@ -192,7 +192,7 @@ module Types
         judgeMaxCalls = 100,
         testGlobs = [],
         codeGlobs = [],
-        ignoreGlobs = [".git/**", "target/**", "node_modules/**", ".overwatch/**", ".osprey/**", "docs/**", "**/snapshots/**"],
+        ignoreGlobs = ["docs/**", "**/snapshots/**"],
         mcpDefaultJudge = "off",
         mcpMaxFindings = 50,
         lspTrigger = "on_save",

@@ -33,7 +33,10 @@ module Lsp
             method = Types::jStr (doc, "method", "")
             match jsonField doc "id"
                 Error _ => notified (sess, method, params)
-                Success id => requested (sess, id, method, params)
+                Success id => match method
+                    // The editor answers something that was asked of it.
+                    "" => say (sess, [])
+                    _ => requested (sess, id, method, params)
 
     say (sess, messages) = Turn(session = sess, outgoing = messages, stop = false)
 
@@ -49,13 +52,13 @@ module Lsp
         _ => say (sess, [Rpc::error (id, Rpc::NO_SUCH_METHOD, "there is no method `${method}`")])
 
     notified (sess, method, params) = match method
-        "initialized" => readAll (withStored sess)
+        "initialized" => opened (withStored sess)
         "exit" => Turn(session = sess, outgoing = [], stop = true)
         "textDocument/didOpen" => changed (sess, params, Types::jStr (documentIn params, "text", ""), true)
-        "textDocument/didChange" => changed (sess, params, lastText params, sess.cfg.lspTrigger == "on_change")
+        "textDocument/didChange" => typed (sess, params, lastText params)
         "textDocument/didSave" => saved (sess, params)
         "textDocument/didClose" => closed (sess, pathIn (sess, params))
-        "workspace/didChangeWatchedFiles" => readAll sess
+        "workspace/didChangeWatchedFiles" => readFiles (sess, changedOutside (sess, params))
         _ => say (sess, [])
 
     // --- Start and end ---
@@ -65,9 +68,14 @@ module Lsp
         root = match isEmpty uri
             true => sess.root
             false => Wire::fileUriToPath uri
+        here = sess(root = root, editor = editorOf (jsonField params "capabilities" ?: JsonNull))
         match Config::apply (sess.cfg, Config::settingsOf (jsonField params "initializationOptions" ?: JsonNull))
-            Error msg => say (sess(root = root), [Rpc::result (id, abilities ()), showError msg])
-            Success cfg => answer (sess(root = root, cfg = cfg), id, abilities ())
+            Error msg => say (here, [Rpc::result (id, abilities ()), showError msg])
+            Success cfg => answer (here(cfg = cfg), id, abilities ())
+
+    editorOf can =
+        has = \(area, name, key) => Types::jBool (jsonField (jsonField can area ?: JsonNull) name ?: JsonNull, key, false)
+        Session::Editor(showsFiles = has ("window", "showDocument", "support"), redrawsLenses = has ("workspace", "codeLens", "refreshSupport"), reportsFiles = has ("workspace", "didChangeWatchedFiles", "dynamicRegistration"))
 
     abilities () =
         sync = JsonObject [
@@ -75,7 +83,7 @@ module Lsp
         JsonMember "change" (JsonInt 1),
         JsonMember "save" (JsonObject [JsonMember "includeText" (JsonBool true)])
         ]
-        commands = ["overwatch.runJudge", "overwatch.rescanFile", "overwatch.openNeighbor", "overwatch.generateSummary"]
+        commands = ["overwatch.lsp.askJudge", "overwatch.lsp.showTest"]
         JsonObject [
         JsonMember "capabilities" (JsonObject [
         JsonMember "textDocumentSync" sync,
@@ -88,6 +96,19 @@ module Lsp
         ]
 
     withStored (sess : Session::Store) = sess(index = Index::load (Engine::indexPath (sess.root, sess.cfg)))
+
+    opened (sess : Session::Store) =
+        read = readAll sess
+        read(outgoing = listConcat (watching sess.editor, read.outgoing))
+
+    // Files change outside the editor too: an agent writes them, or another
+    // branch is checked out.
+    watching (editor : Session::Editor) = match editor.reportsFiles
+        false => []
+        true =>
+            every = JsonObject [JsonMember "watchers" (JsonArray [JsonObject [JsonMember "globPattern" (JsonString "**/*")]])]
+            files = JsonObject [JsonMember "id" (JsonString "overwatch-files"), JsonMember "method" (JsonString "workspace/didChangeWatchedFiles"), JsonMember "registerOptions" every]
+            [Rpc::request ("overwatch-files", "client/registerCapability", JsonObject [JsonMember "registrations" (JsonArray [files])])]
 
     shutdown (sess, id) = match keep sess
         Success _ => answer (sess, id, JsonNull)
@@ -127,6 +148,27 @@ module Lsp
         Success _ => closed (sess, pathIn (sess, params))
         Error _ => closed (sess, pathIn (sess, params))
 
+    // What is typed counts once it is saved, unless every key is to count. An
+    // editor that reads a file from disk again sends its text as a change too.
+    typed (sess, params, text) =
+        onDisk = readFile (Classify::within (sess.root, pathIn (sess, params))) ?: ""
+        changed (sess, params, text, sess.cfg.lspTrigger == "on_change" || text == onDisk)
+
+    // The files that a change on disk is about: those it names, and those that
+    // were or are in a folder it names.
+    changedOutside (sess, params) =
+        paths = match jsonField params "changes"
+            Success (JsonArray changes) => mapList (changes, \c => pathOf (sess, Types::jStr (c, "uri", "")))
+            Success _ => []
+            Error _ => []
+        gone = foldList (paths, Map (), \(m, p) => mapSet (m, p, true))
+        known = filterList (mapKeys sess.index.files, \f => isWithin (gone, f))
+        mapKeys (foldList (listConcat (known, Workspace::named (sess.root, paths, sess.cfg)), Map (), \(m, p) => mapSet (m, p, true)))
+
+    isWithin (named, path) = match isEmpty path
+        true => false
+        false => mapContains (named, path) || isWithin (named, Classify::folderOf path)
+
     // From here on the text on disk counts.
     closed (sess, path) =
         readFiles (sess(open = mapRemove (sess.open, path)), [path])
@@ -162,17 +204,20 @@ module Lsp
 
     hover (sess, params) =
         line = satAdd (Types::jInt (jsonField params "position" ?: JsonNull, "line", 0), 1)
-        match filterList (findingsAt (sess, pathIn (sess, params)), \f => line >= f.code.startLine && line <= f.code.endLine)
+        match filterList (findingsAt (sess, pathIn (sess, params)), \f => line > f.code.startLine && line <= f.code.endLine)
             [] => JsonNull
             [f, ..._] => JsonObject [JsonMember "contents" (JsonObject [JsonMember "kind" (JsonString "markdown"), JsonMember "value" (JsonString (LspViews::hover f))])]
 
+    // Nobody is offered what cannot be done.
+    offer (sess : Session::Store) = LspViews::Offer(test = sess.editor.showsFiles, judge = sess.cfg.judgeMode != "off")
+
     lenses (sess, params) = match sess.cfg.lspCodeLens
         false => JsonArray []
-        true => JsonArray (foldList (findingsAt (sess, pathIn (sess, params)), [], \(acc, f) => listConcat (acc, LspViews::lenses (uriIn params, f))))
+        true => JsonArray (foldList (findingsAt (sess, pathIn (sess, params)), [], \(acc, f) => listConcat (acc, LspViews::lenses (uriIn params, f, offer sess))))
 
     actions (sess, params) =
         near = LspViews::within (findingsAt (sess, pathIn (sess, params)), jsonField params "range" ?: JsonNull)
-        JsonArray (foldList (near, [], \(acc, f) => listConcat (acc, LspViews::actions (uriIn params, f))))
+        JsonArray (foldList (near, [], \(acc, f) => listConcat (acc, LspViews::actions (uriIn params, f, offer sess))))
 
     // --- Commands ---
 
@@ -187,11 +232,13 @@ module Lsp
         line = jsonInt (listGet (args, 2) ?: JsonNull) ?: 0
         named = filterList (findingsAt (sess, path), \f => f.code.symbol == symbol && (line == 0 || f.code.startLine == line))
         match Types::jStr (params, "command", "")
-            "overwatch.rescanFile" => withReply (readFiles (sess, [path]), id, JsonBool true)
-            "overwatch.runJudge" => about (sess, id, named, judge)
-            "overwatch.openNeighbor" => about (sess, id, named, openTest)
-            "overwatch.generateSummary" => about (sess, id, named, writeBrief)
+            "overwatch.lsp.askJudge" => about (sess, id, only ((offer sess).judge, named), judge)
+            "overwatch.lsp.showTest" => about (sess, id, only ((offer sess).test, named), showTest)
             other => say (sess, [Rpc::error (id, Rpc::BAD_PARAMS, "there is no command `${other}`")])
+
+    only (offered, named) = match offered
+        true => named
+        false => []
 
     withReply (turn : Turn, id, value) = turn(outgoing = listConcat ([Rpc::result (id, value)], turn.outgoing))
 
@@ -209,13 +256,15 @@ module Lsp
         next = found (sess(index = index(verdicts = outcome.verdicts)), [f.code.path])
         match outcome.calls.failed > 0
             true => withNote (withReply (next, id, JsonNull), showError outcome.calls.lastError)
-            false => withReply (next, id, JsonObject [JsonMember "symbol" (JsonString f.code.symbol), JsonMember "verdict" (Report::verdictToJson verdict)])
+            false => redrawn (withReply (next, id, JsonObject [JsonMember "symbol" (JsonString f.code.symbol), JsonMember "verdict" (Report::verdictToJson verdict)]))
+
+    // The lens shows the verdict, and an editor asks for lenses only when a text changes.
+    redrawn (turn : Turn) = match turn.session.editor.redrawsLenses
+        true => withNote (turn, Rpc::request ("overwatch-lenses", "workspace/codeLens/refresh", JsonNull))
+        false => turn
 
     withNote (turn : Turn, note) = turn(outgoing = listAppend (turn.outgoing, note))
 
-    openTest (sess, id, f : Types::Finding) = match f.neighbors
+    showTest (sess, id, f : Types::Finding) = match f.neighbors
         [] => answer (sess, id, JsonNull)
-        [n, ..._] => answer (sess, id, JsonObject [JsonMember "uri" (JsonString (LspViews::uriOf (sess.root, n.testPath))), JsonMember "range" (LspViews::testRange n)])
-
-    writeBrief (sess, id, f) =
-        answer (sess, id, JsonObject [JsonMember "symbol" (JsonString f.code.symbol), JsonMember "path" (JsonString f.code.path), JsonMember "summary" (JsonString (LspViews::brief f))])
+        [n, ..._] => withNote (answer (sess, id, JsonNull), Rpc::request ("overwatch-test", "window/showDocument", LspViews::testPlace (sess.root, n)))

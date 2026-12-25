@@ -17,9 +17,14 @@ module LspViews
 
     span (from, to) = JsonObject [JsonMember "start" from, JsonMember "end" to]
 
-    (** The whole of a test, as an editor counts lines. *)
-    export testRange (n : Types::Neighbor) =
+    // The whole of a test, as an editor counts lines.
+    testRange (n : Types::Neighbor) =
         span (position (satSub (n.testStartLine, 1), 0), position (n.testEndLine, 0))
+
+    (** Where an editor has to go to show a test: to its start. *)
+    export testPlace (root, n : Types::Neighbor) =
+        start = position (satSub (n.testStartLine, 1), 0)
+        JsonObject [JsonMember "uri" (JsonString (uriOf (root, n.testPath))), JsonMember "takeFocus" (JsonBool true), JsonMember "selection" (span (start, start))]
 
     // The first line of the function. An editor cuts it at the end of the line.
     headRange f =
@@ -61,16 +66,22 @@ module LspViews
 
     // --- Hover ---
 
-    (** Markdown about one finding. *)
+    (** Markdown about one finding, for the lines below the first. That one
+        holds the diagnostic, which says the same. *)
     export hover (f : Types::Finding) =
         tests = mapList (listTake (f.neighbors, SHOWN_TESTS), \n => testLine (f.rule, n))
-        "**Overwatch: ${Types::severityLabel f.severity}**\n\n${Report::explain f}\n\n${join (tests, "\n")}"
+        "${Report::explain f}\n\n${join (tests, "\n")}"
 
     testLine (rule, n : Types::Neighbor) = match n.sharedInputs
         [] => "- ${Report::code n.testSymbol} in ${Report::code "${n.testPath}:${n.testStartLine}"}"
         shared => "- ${Report::code n.testSymbol} in ${Report::code "${n.testPath}:${n.testStartLine}"} ${Types::sharing rule} ${Evidence::quoted shared}"
 
     // --- Lenses and quick fixes ---
+
+    (** What can be offered: a look at the test, a question to the judge. *)
+    export type Offer =
+        test : bool
+        judge : bool
 
     command (title, name, uri, f : Types::Finding) =
         JsonObject [
@@ -80,11 +91,14 @@ module LspViews
         ]
 
     (** The lenses above one function: to its test, and to the judge. *)
-    export lenses (uri, f : Types::Finding) =
-        toTest = match f.neighbors
-            [] => []
-            [n, ..._] => [command ("Overwatch: see the test `${n.testSymbol}`", "overwatch.openNeighbor", uri, f)]
-        mapList (listAppend (toTest, command (judgeTitle f.verdict, "overwatch.runJudge", uri, f)), \c => JsonObject [JsonMember "range" (headRange f), JsonMember "command" c])
+    export lenses (uri, f : Types::Finding, offer : Offer) =
+        toTest = mapList (listTake (f.neighbors, 1), \n => command ("Overwatch: see the test `${n.testSymbol}`", "overwatch.lsp.showTest", uri, f))
+        toJudge = command (judgeTitle f.verdict, "overwatch.lsp.askJudge", uri, f)
+        mapList (listConcat (only (offer.test, toTest), only (offer.judge, [toJudge])), \c => JsonObject [JsonMember "range" (headRange f), JsonMember "command" c])
+
+    only (wanted, items) = match wanted
+        true => items
+        false => []
 
     judgeTitle verdict = match verdict
         Types::Overfitted _ => "Judge: overfitted"
@@ -101,18 +115,14 @@ module LspViews
     lineAt (range, edge) = Types::jInt (jsonField range edge ?: JsonNull, "line", 0)
 
     (** The quick fixes for one finding. *)
-    export actions (uri, f : Types::Finding) = [
-    commandFix (command ("Ask the judge about `${f.code.symbol}`", "overwatch.runJudge", uri, f), "Ask the judge about `${f.code.symbol}`"),
-    commandFix (command ("Write a brief to fix `${f.code.symbol}`", "overwatch.generateSummary", uri, f), "Write a brief to fix `${f.code.symbol}`"),
-    JsonObject [
-    JsonMember "title" (JsonString "Leave `${f.code.symbol}` alone, for a reason you write"),
-    JsonMember "kind" (JsonString "quickfix"),
-    JsonMember "edit" (JsonObject [JsonMember "changes" (JsonObject [JsonMember uri (JsonArray [ignoreEdit f])])])
-    ]
-    ]
+    export actions (uri, f : Types::Finding, offer : Offer) =
+        about = "Ask the judge about `${f.code.symbol}`"
+        ask = quickFix (about, "command", command (about, "overwatch.lsp.askJudge", uri, f))
+        change = JsonObject [JsonMember "changes" (JsonObject [JsonMember uri (JsonArray [ignoreEdit f])])]
+        listAppend (only (offer.judge, [ask]), quickFix ("Leave `${f.code.symbol}` alone, for a reason you write", "edit", change))
 
-    commandFix (cmd, title) =
-        JsonObject [JsonMember "title" (JsonString title), JsonMember "kind" (JsonString "quickfix"), JsonMember "command" cmd]
+    quickFix (title, by, what) =
+        JsonObject [JsonMember "title" (JsonString title), JsonMember "kind" (JsonString "quickfix"), JsonMember by what]
 
     // Puts the comment above the function and leaves the reason to its author.
     // Without one the finding stays.
@@ -125,8 +135,3 @@ module LspViews
         JsonMember "range" (span (at, at)),
         JsonMember "newText" (JsonString "${indentOf f}${mark} ${Classify::DIRECTIVE} \n")
         ]
-
-    (** What someone needs to know to fix one function, as Markdown. *)
-    export brief (f : Types::Finding) =
-        tests = join (mapList (f.neighbors, \n => testLine (f.rule, n)), "\n")
-        "# Fix `${f.code.symbol}`\n\n${f.code.path}:${f.code.startLine}\n\n${Report::explain f}\n\n## Tests beside it\n\n${tests}\n\n## What to do\n\n1. Write down what `${f.code.symbol}` promises for any input.\n2. Add tests with inputs it does not name: other values, empty, malformed, reordered. See them fail.\n3. Compute the answer from the input. Keep every test.\n"

@@ -72,7 +72,7 @@ module Partition_tests
         kinds = foldList (RUST_FILES, [], \(acc, path) => listConcat (acc, mapList (mapGet (pass.units, path) ?: [], \u => "${u.path} ${u.symbol} ${Types::kindLabel u.kind}")))
         expect (join (kinds, "\n"), "src/lib.rs shipped code\nsrc/kit.rs helper test\nsrc/kit/deep.rs deeper test\nsrc/odd/place.rs elsewhere test\nsrc/plain.rs normal code\nsrc/plain.rs real.kept code\nsrc/plain.rs checks.inner test\nsrc/whole.rs marked test")
 
-    TREE = ["src/a.py", "b.py", ".git/c.py", "node_modules/m/d.py", "target/e.py", "build/f.py", "lib/dist/g.py", "vendor/h.py", ".venv/i.py", "docs/j.py", "src/snapshots/k.py", "src/deep/er/l.py", "src/readme.md"]
+    TREE = ["src/a.py", "b.py", ".git/c.py", "node_modules/m/d.py", "target/e.py", "build/f.py", "lib/dist/g.py", "vendor/h.py", ".venv/i.py", ".vscode-test/app/m.py", "src/.cache/n.py", "docs/j.py", "src/snapshots/k.py", "src/deep/er/l.py", "src/readme.md"]
 
     walking () =
         root = Fixtures::write (mapList (TREE, \path => Fixtures::File(path = path, text = "def f():\n    return 1\n")))

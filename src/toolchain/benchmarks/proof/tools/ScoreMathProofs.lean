@@ -21,13 +21,6 @@ private theorem int64_toInt_max (a b : Int64) :
   · rw [if_pos (Int64.le_iff_toInt_le.mp h)]
   · rw [if_neg (fun h' => h (Int64.le_iff_toInt_le.mpr h'))]
 
-private theorem int64_toInt_min (a b : Int64) :
-    (min a b).toInt = min a.toInt b.toInt := by
-  change (if a ≤ b then a else b).toInt = if a.toInt ≤ b.toInt then a.toInt else b.toInt
-  split <;> rename_i h
-  · rw [if_pos (Int64.le_iff_toInt_le.mp h)]
-  · rw [if_neg (fun h' => h (Int64.le_iff_toInt_le.mpr h'))]
-
 -- ============================================================================
 -- 1. `clampAsideWidth` (compiled directly into `overwatch::ScoreMath::clampAsideWidth`)
 -- ============================================================================
@@ -81,35 +74,34 @@ theorem clampAsideWidth_monotone (a b : Int64) (hab : a ≤ b) :
 -- ============================================================================
 
 theorem clampWindowLines_bounds (span maxLines : Int64) :
-    (4 : Int) ≤ (clampWindowLines span maxLines).toInt ∧
-      (clampWindowLines span maxLines).toInt ≤ max maxLines.toInt 4 := by
+    (1 : Int) ≤ (clampWindowLines span maxLines).toInt ∧
+      (clampWindowLines span maxLines).toInt ≤ max maxLines.toInt 1 := by
   unfold clampWindowLines
   simp only []
-  have h4 : (4 : Int64).toInt = 4 := by decide
-  have h12 : (12 : Int64).toInt = 12 := by decide
-  have hcap : (max maxLines 4).toInt = max maxLines.toInt 4 := by
-    rw [int64_toInt_max, h4]
+  have h1 : (1 : Int64).toInt = 1 := by decide
+  have hcap : (max maxLines 1).toInt = max maxLines.toInt 1 := by
+    rw [int64_toInt_max, h1]
   split
-  · rw [int64_toInt_min, hcap, h12]
+  · rw [h1]
     omega
-  · rename_i h1
-    rw [Int64.lt_iff_toInt_lt, h4] at h1
+  · rename_i hge
+    rw [Int64.lt_iff_toInt_lt, h1] at hge
     split
     · rw [hcap]; omega
-    · rename_i h2
-      simp only [gt_iff_lt, Int64.lt_iff_toInt_lt, hcap] at h2
+    · rename_i hle
+      simp only [gt_iff_lt, Int64.lt_iff_toInt_lt, hcap] at hle
       omega
 
 theorem clampWindowLines_in_range (span maxLines : Int64)
-    (hlo : (4 : Int) ≤ span.toInt) (hhi : span.toInt ≤ max maxLines.toInt 4) :
+    (hlo : (1 : Int) ≤ span.toInt) (hhi : span.toInt ≤ max maxLines.toInt 1) :
     clampWindowLines span maxLines = span := by
   unfold clampWindowLines
   simp only []
-  have h4 : (4 : Int64).toInt = 4 := by decide
-  have hcap : (max maxLines 4).toInt = max maxLines.toInt 4 := by
-    rw [int64_toInt_max, h4]
+  have h1 : (1 : Int64).toInt = 1 := by decide
+  have hcap : (max maxLines 1).toInt = max maxLines.toInt 1 := by
+    rw [int64_toInt_max, h1]
   split
-  · rename_i hlt; rw [Int64.lt_iff_toInt_lt, h4] at hlt; omega
+  · rename_i hlt; rw [Int64.lt_iff_toInt_lt, h1] at hlt; omega
   · split
     · rename_i hgt; simp only [gt_iff_lt, Int64.lt_iff_toInt_lt, hcap] at hgt; omega
     · rfl
@@ -120,25 +112,25 @@ theorem clampWindowLines_idempotent (span maxLines : Int64) :
   have ⟨hlo, hhi⟩ := clampWindowLines_bounds span maxLines
   exact clampWindowLines_in_range (clampWindowLines span maxLines) maxLines hlo hhi
 
-theorem clampWindowLines_below_min (span maxLines : Int64) (hlt : span.toInt < 4) :
-    clampWindowLines span maxLines = min (max maxLines 4) 12 := by
+theorem clampWindowLines_below_min (span maxLines : Int64) (hlt : span.toInt < 1) :
+    clampWindowLines span maxLines = 1 := by
   unfold clampWindowLines
   simp only []
-  have h4 : (4 : Int64).toInt = 4 := by decide
-  have h : span < 4 := Int64.lt_iff_toInt_lt.mpr (by rw [h4]; exact hlt)
+  have h1 : (1 : Int64).toInt = 1 := by decide
+  have h : span < 1 := Int64.lt_iff_toInt_lt.mpr (by rw [h1]; exact hlt)
   simp [h]
 
 theorem clampWindowLines_above_cap (span maxLines : Int64)
-    (hgt : max maxLines.toInt 4 < span.toInt) :
-    clampWindowLines span maxLines = max maxLines 4 := by
+    (hgt : max maxLines.toInt 1 < span.toInt) :
+    clampWindowLines span maxLines = max maxLines 1 := by
   unfold clampWindowLines
   simp only []
-  have h4 : (4 : Int64).toInt = 4 := by decide
-  have hcap : (max maxLines 4).toInt = max maxLines.toInt 4 := by
-    rw [int64_toInt_max, h4]
-  have hnotlt : ¬ (span < 4) := by
-    rw [Int64.lt_iff_toInt_lt, h4]; omega
-  have hgt' : span > max maxLines 4 := by
+  have h1 : (1 : Int64).toInt = 1 := by decide
+  have hcap : (max maxLines 1).toInt = max maxLines.toInt 1 := by
+    rw [int64_toInt_max, h1]
+  have hnotlt : ¬ (span < 1) := by
+    rw [Int64.lt_iff_toInt_lt, h1]; omega
+  have hgt' : span > max maxLines 1 := by
     simp only [gt_iff_lt, Int64.lt_iff_toInt_lt, hcap]; exact hgt
   simp [hnotlt, hgt']
 

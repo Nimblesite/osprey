@@ -77,7 +77,7 @@ code_lens = false
         expect ("${c.mcpDefaultJudge} ${c.mcpMaxFindings} ${c.lspTrigger} ${c.lspAutoJudge} ${c.lspCodeLens}", "always 5 on_change true false")
         // Nothing written, nothing changed.
         same = parsed "# nothing\n" ?: c
-        expect ("${same.topK} ${same.judgeMode} ${same.judgeProvider} ${same.judgeMaxCalls} ${listLength same.ignoreGlobs}", "10 off openai-compat 100 7")
+        expect ("${same.topK} ${same.judgeMode} ${same.judgeProvider} ${same.judgeMaxCalls} ${listLength same.ignoreGlobs}", "10 off openai-compat 100 2")
 
     refused () = Checks::rows (REFUSED, \c => Checks::problem (Config::set (defaults (), Config::one (Checks::cell (c, 0), Checks::cell (c, 1)))))
 

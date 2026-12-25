@@ -190,6 +190,12 @@ module Signals
             read => current.scan
         handle static Signal<NoticeSignal>
             read => current.notice
+        handle static Signal<ReportData>
+            read => current.report
+        overReport (before, current, frames)
+
+    // The other half of the signals: what is shown of the report, and the settings.
+    overReport (before : Store, current : Store, frames) =
         handle static Signal<FilterSignal>
             read => current.filter
         handle static Signal<SelectionSignal>
@@ -198,8 +204,6 @@ module Signals
             read => current.layout
         handle static Signal<ModelSettings>
             read => current.settings
-        handle static Signal<ReportData>
-            read => current.report
         handle static Signal<SnippetState>
             read => current.snippets
         regions (frames, changed (before, current))

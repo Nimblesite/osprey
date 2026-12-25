@@ -45,7 +45,7 @@ Every unit is **code** or **test**, never both:
 2. A folder (`tests`, `__tests__`, `fixtures`, `testdata`, `*.Tests`, …) or a file name in the convention of its language (`test_x.py`, `x_test.go`, `x.spec.ts`, …) makes a file test code.
 3. Inside other files, the marks of the test tools do: `#[test]`, `#[cfg(test)]`, `@Test`, `[Fact]`, and blocks such as `it("…", () => …)`. A Rust module declared under `#[cfg(test)]` is test code in whichever file it lies.
 
-A scan does not enter `.git`, `.overwatch`, `target`, `node_modules`, `__pycache__`, `dist`, `build`, `vendor`, `.venv` and `venv`, does not follow links, and leaves out what `ignore_globs` names.
+A scan does not enter hidden folders, such as `.git` and `.venv`, nor `target`, `node_modules`, `__pycache__`, `dist`, `build`, `vendor` and `venv`. It does not follow links, and leaves out what `ignore_globs` names.
 
 ### Names and tables `[OVERWATCH-TABLES]` `[OVERWATCH-BINDERS]`
 
@@ -171,7 +171,7 @@ An index on your own machine is trusted. The [CI gate](#ci-gate-overwatch-ci-gat
 [classify]
 test_globs = []          # these files are tests
 code_globs = []          # these are not, whatever they are called
-ignore_globs = [".git/**", "target/**", "node_modules/**", ".overwatch/**", ".osprey/**", "docs/**", "**/snapshots/**"]
+ignore_globs = ["docs/**", "**/snapshots/**"]
 
 [judge]
 mode = "off"             # off | auto | always
@@ -254,11 +254,11 @@ This repository's `CI` runs it on every pull request over everything, with `fail
 
 ### Editors `[OVERWATCH-LSP]` `[OVERWATCH-LSP-WIRE]`
 
-`overwatch lsp` publishes diagnostics with links to the tests, hovers, lenses and quick fixes. It checks on save, or after every key with `trigger = "on_change"`. It has been run on Linux.
+`overwatch lsp` publishes diagnostics with links to the tests, hovers, lenses and quick fixes. It checks when a file is saved, when one changes on disk, and with `trigger = "on_change"` after every key. It offers only what works: a look at the test when the editor can show a file on request, and the judge when it is on. It has been run on Linux.
 
 ### VS Code and desktop `[OVERWATCH-UI]` `[OVERWATCH-SIGNALS]` `[OVERWATCH-VSIX-SIGNALS]`
 
-The dashboard in `ui/` is an Osprey Native app that runs in the [VS Code extension](../../../src/toolchain/overwatch-vscode/README.md) as WebAssembly and on the desktop. The extension's controller in `ext/` is Osprey compiled to WebAssembly too. Both keep all state in signals of one store, and only the module that owns the store performs them.
+The dashboard in `ui/` is an Osprey Native app that runs in the [VS Code extension](../../../src/toolchain/overwatch-vscode/README.md) as WebAssembly and on the desktop. The extension's controller in `ext/` is Osprey compiled to WebAssembly too. Both keep all state in signals of one store, and only the module that owns the store performs them. CI runs the built extension in a real VS Code on Linux.
 
 Both list findings first and undecided functions after them. The status bar counts findings, whatever the filter shows, and only a report without either is called clean.
 

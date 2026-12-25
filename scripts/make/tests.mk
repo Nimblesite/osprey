@@ -610,7 +610,8 @@ _overwatch: _overwatch_build
 	done; done
 	node --test scripts/ci/overwatch-run.test.mjs
 
-# [OVERWATCH-VSIX-SIGNALS] The VS Code extension, built from the same sources and driven by a stand-in for the editor.
+# [OVERWATCH-VSIX-SIGNALS] The VS Code extension, built from the same sources, in a stand-in for the editor and in a
+# real VS Code. The second needs a display: `xvfb-run -a make _test_overwatch_editor` where there is none.
 OVERWATCH_EDITOR := src/toolchain/overwatch-vscode
 .PHONY: _test_overwatch_editor
 _test_overwatch_editor: $(OVERWATCH_EDITOR)/node_modules/.package-lock.json _runtime_wasm

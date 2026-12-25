@@ -288,8 +288,24 @@ jobs:
         run: make _overwatch
       # [OVERWATCH-VSIX-SIGNALS] The VS Code extension brings the same program, and no other job builds it.
       - *install-wasi-sdk
+      # `version: "stable"` asks update.code.visualstudio.com on every run; when that
+      # times out (ETIMEDOUT on 76322d056), @vscode/test-electron falls back to an
+      # installed build, so the last download is kept here. A new key each week keeps stable current.
+      - &vscode-week
+        name: Week for the VS Code test build cache
+        id: vscode-week
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - &vscode-cache
+        name: Cache the VS Code test build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src/toolchain/vscode-extension/.vscode-test
+          key: vscode-test-${{ runner.os }}-${{ steps.vscode-week.outputs.week }}
+          restore-keys: vscode-test-${{ runner.os }}-
+      - name: Install jq and Xvfb
+        run: bash scripts/ci/install-tools.sh display
       - name: Test the VS Code extension of Overwatch
-        run: make _test_overwatch_editor
+        run: xvfb-run -a make _test_overwatch_editor
       - name: Scan this repository
         uses: ./src/osprey/packages/overwatch
         with:
@@ -1023,18 +1039,8 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
           cache-dependency-path: src/toolchain/vscode-extension/package-lock.json
-      # `version: "stable"` asks update.code.visualstudio.com on every run; when that
-      # times out (ETIMEDOUT on 76322d056), @vscode/test-electron falls back to an
-      # installed build, so the last download is kept here. A new key each week keeps stable current.
-      - name: Week for the VS Code test build cache
-        id: vscode-week
-        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
-      - name: Cache the VS Code test build
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: src/toolchain/vscode-extension/.vscode-test
-          key: vscode-test-${{ runner.os }}-${{ steps.vscode-week.outputs.week }}
-          restore-keys: vscode-test-${{ runner.os }}-
+      - *vscode-week
+      - *vscode-cache
 
       - name: Setup Osprey toolchain (no rebuild)
         uses: ./.github/actions/setup-osprey-compiler

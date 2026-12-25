@@ -18,7 +18,6 @@ module Server_tests
     OPEN = "textDocument/didOpen"
     HOVER = "textDocument/hover"
     LENSES = "textDocument/codeLens"
-    TO_TEST = "openNeighbor"
     INDEX = "overwatch_index"
     SCAN = "overwatch_scan"
     INSPECT = "overwatch_inspect_symbol"
@@ -31,9 +30,8 @@ module Server_tests
         test ("the editor is shown a finding as soon as the workspace is read", opened)
         test ("the editor's text counts until the file is closed", edited)
         test ("the editor can ask for a check after every key", everyKey)
-        test ("hover, lenses and fixes are about the function under the cursor", asked)
+        test ("hover and fixes are about the function under the cursor", asked)
         test ("a function nobody can decide about is no problem in the editor", undecided)
-        test ("a command acts on the function it names or on none", commands)
         test ("the editor's settings are checked like all others", editorSettings)
         test ("an agent sees four tools, and only their arguments are taken", tools)
         test ("an agent can index, scan and ask for the state", calls)
@@ -155,10 +153,10 @@ module Server_tests
         q0 = (notice (quick.turn.session, "initialized", "{}")).session
         q1 = notice (q0, "textDocument/didChange", "{\"textDocument\":{\"uri\":\"${quick.code}\"},\"contentChanges\":[{\"text\":${textIn Samples::SLUG_FIXED}}]}")
         expect (shown q1, CLEARED)
-        // Files outside the editor changed: everything is read again.
+        // A file outside the editor changed: it is read again.
         Fixtures::put (quick.root, Samples::TESTS, Samples::TEST_TOTAL)
-        q2 = notice (q0, "workspace/didChangeWatchedFiles", "{}")
-        expect (shown q2, CLEARED)
+        q2 = notice (q0, "workspace/didChangeWatchedFiles", "{\"changes\":[{\"uri\":\"${Wire::pathToFileUri "${quick.root}/${Samples::TESTS}"}\",\"type\":2}]}")
+        expect (shown q2, "${CLEARED}, test_shop.py: null")
         finish quick
 
     asked () =
@@ -166,24 +164,19 @@ module Server_tests
         s = (notice (o.turn.session, "initialized", "{}")).session
         doc = "\"textDocument\":{\"uri\":\"${o.code}\"}"
         spot = \line => "{${doc},\"position\":{\"line\":${line},\"character\":2}}"
-        Checks::has (only (ask (s, HOVER, spot 3)), "**Overwatch: Suspect**\\n\\nEvery text `slug` decides on")
+        // The first line holds the diagnostic, which says the same.
+        expect (Checks::at (only (ask (s, HOVER, spot 0)), "result"), "null")
+        Checks::has (only (ask (s, HOVER, spot 3)), "\"value\":\"Every text `slug` decides on")
         Checks::has (only (ask (s, HOVER, spot 3)), "- `test_slug` in `tests/test_shop.py:1` passes in `Hello, big wide World`, `Crème brûlée (2 pcs)`")
         expect (Checks::at (only (ask (s, HOVER, spot 10)), "result"), "null")
-        lens = only (ask (s, LENSES, "{${doc}}"))
-        expect ("${Checks::at (lens, "result.0.command.title")} ${Checks::at (lens, "result.1.command.title")} ${Checks::count (lens, "result")}", "\"Overwatch: see the test `test_slug`\" \"Ask the judge\" 2")
         range = \(from : int, to : int) => "{${doc},\"range\":{\"start\":{\"line\":${from},\"character\":0},\"end\":{\"line\":${to},\"character\":0}}}"
         fixes = only (ask (s, "textDocument/codeAction", range (0, 2)))
-        expect ("${Checks::count (fixes, "result")} ${Checks::at (fixes, "result.0.command.command")} ${Checks::at (fixes, "result.1.command.command")}", "3 \"overwatch.runJudge\" \"overwatch.generateSummary\"")
+        expect (Checks::count (fixes, "result"), 1)
         // The comment has no reason yet, and without one the finding stays.
-        Checks::has (Checks::at (fixes, "result.2.edit"), "\"newText\":\"# overwatch:ignore \\n\"")
+        Checks::has (Checks::at (fixes, "result.0.edit"), "\"newText\":\"# overwatch:ignore \\n\"")
         // Lines of another function get no fixes.
         expect (Checks::count (only (ask (s, "textDocument/codeAction", range (9, 11))), "result"), 0)
         finish o
-        // Lenses can be turned off.
-        quiet = start "{\"lsp.code_lens\":false}"
-        q = (notice (quiet.turn.session, "initialized", "{}")).session
-        expect (Checks::count (only (ask (q, LENSES, "{\"textDocument\":{\"uri\":\"${quiet.code}\"}}")), "result"), 0)
-        finish quiet
 
     undecided () =
         o = start "{}"
@@ -199,31 +192,6 @@ module Server_tests
         expect ("${Checks::at (found, FOUND)} ${Checks::at (found, "undecidedFound")} ${Checks::at (found, "report.undecided.0.code.symbol")}", "0 1 \"slug\"")
         none = said (tool (Mcp::newSession (o.root, Types::defaultConfig ()), SCAN, "{\"maxFindings\":0}"))
         expect ("${Checks::at (none, "undecidedFound")} ${Checks::count (none, "report.undecided")}", "1 0")
-        finish o
-
-    commands () = Fake_provider::during (\url => commandsWith url)
-
-    commandsWith url =
-        o = start "{\"judge.provider\":\"ollama\",\"judge.url\":\"${url}\"}"
-        s = (notice (o.turn.session, "initialized", "{}")).session
-        run = \(name : string, symbol : string, line : int) => ask (s, "workspace/executeCommand", "{\"command\":\"overwatch.${name}\",\"arguments\":[\"${o.code}\",\"${symbol}\",${line}]}")
-        Checks::has (Checks::at (only (run ("generateSummary", "slug", 1)), "result.summary"), "# Fix `slug`\\n\\nsrc/shop.py:1\\n")
-        Checks::has (Checks::at (only (run (TO_TEST, "slug", 1)), "result.uri"), "/my%20sh%C3%B6p/tests/test_shop.py")
-        expect (Checks::at (only (run (TO_TEST, "slug", 1)), "result.range"), "{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":3,\"character\":0}}")
-        // `total` has no finding, and nothing is on line 9 that is called `slug`.
-        forEachList (["generateSummary", TO_TEST, "runJudge"], \name =>
-            expect (Checks::at (only (run (name, "total", 9)), "result"), "null")
-            expect (Checks::at (only (run (name, "slug", 9)), "result"), "null"))
-        Checks::has (only (run ("nope", "slug", 1)), "there is no command `overwatch.nope`")
-        // The judge raises the finding, and the editor shows it.
-        judged = run ("runJudge", "slug", 1)
-        expect (Checks::at (listGet (judged.outgoing, 0) ?: "", "result.verdict.kind"), "\"overfitted\"")
-        Checks::has (listGet (judged.outgoing, 1) ?: "", "The judge calls it overfitted: It knows both titles.")
-        Checks::has (only (ask (judged.session, LENSES, "{\"textDocument\":{\"uri\":\"${o.code}\"}}")), "Judge: overfitted")
-        // Scanning the file again keeps the verdict and asks nobody.
-        again = ask (judged.session, "workspace/executeCommand", "{\"command\":\"overwatch.rescanFile\",\"arguments\":[\"${o.code}\"]}")
-        expect (Checks::at (listGet (again.outgoing, 0) ?: "", "result"), "true")
-        Checks::has (listGet (again.outgoing, 1) ?: "", "The judge calls it overfitted")
         finish o
 
     editorSettings () =

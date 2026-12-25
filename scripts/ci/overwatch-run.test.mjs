@@ -251,7 +251,7 @@ test('the editor server counts bytes, and ends with its input', () => {
   assert.equal(ready.result.serverInfo.name, 'overwatch')
   assert.equal(shown.params.uri, `${uri}/src/slug.py`)
   assert.match(shown.params.diagnostics[0].message, /`Crème brûlée \(2 pcs\)`/)
-  assert.match(hover.result.contents.value, /^\*\*Overwatch: Suspect\*\*/)
+  assert.match(hover.result.contents.value, /^Every text `slug` decides on [^]*\n- `test_slug` in `tests\/test_slug\.py:1` passes in /)
   assert.deepEqual([bye.id, bye.result], [3, null])
   // An editor that goes away between messages is no fault; one that goes away
   // inside a message is.

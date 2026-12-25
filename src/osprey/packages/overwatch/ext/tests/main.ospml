@@ -109,7 +109,10 @@ undecided () =
     "findingsTree.0.tone | \"none\"",
     "findingTargets.0.symbol | \"slug\""
     ])
-    // A filter that hides it does not make the report a clean one.
+    undecidedHidden s0
+
+// A filter that hides it does not make the report a clean one.
+undecidedHidden (s0 : overwatch_ext::ExtStore) =
     hidden = step (s0, "ext:filter", "{\"filter\":\"suspect\"}")
     states (hidden, [
     NONE_LISTED,

@@ -110,14 +110,17 @@ module Classify
         foldList (globs, false, \(hit, g) => hit || matchGlob (path, g))
 
     // Folders whose content other tools wrote.
-    IGNORED_FOLDERS = [".git", ".overwatch", "target", "node_modules", "__pycache__", "dist", "build", "vendor", ".venv", "venv"]
+    IGNORED_FOLDERS = ["target", "node_modules", "__pycache__", "dist", "build", "vendor", "venv"]
 
     (** True when a scan passes the file `path` by, for a glob or for a folder
         that it is in. *)
     export isIgnoredPath (path, ignoreGlobs) =
         clean = cleanPath path
         folders = split (folderOf clean, "/") ?: []
-        matchesAny (clean, ignoreGlobs) || foldList (folders, false, \(hit, name) => hit || listContains (IGNORED_FOLDERS, name))
+        matchesAny (clean, ignoreGlobs) || foldList (folders, false, \(hit, name) => hit || isIgnoredName name)
+
+    // Tools keep what they download and generate in hidden folders.
+    isIgnoredName name = startsWith (name, ".") || listContains (IGNORED_FOLDERS, name)
 
     (** True when a scan does not enter the folder `relDir`. *)
     export isIgnoredDir (relDir, ignoreGlobs) = isIgnoredPath ("${relDir}/x", ignoreGlobs)
