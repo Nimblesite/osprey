@@ -32,8 +32,8 @@ def translated(source, wanted, allow, measure):
 def shown(result):
     """A translator result as text: its value, or `error` and the reason."""
     match result:
-        case Success(value=text):
-            return text
+        case Success(value=value):
+            return f"{value}"
         case Error(message=message):
             return f"error {message}"
 
@@ -413,6 +413,32 @@ def oracle_cases():
     return forEachList(indices, lambda i: expect(declared_names(at(Expected.MODULES, i)), at(Expected.DECLARED, i)))
 
 
+def promising(kind, name, value):
+    """An operation of `kind` on `f64` whose only property is `name`."""
+    return Ir.Operation(name="llvm." + kind, results=["%r"], operands=["%a"], successors=[], properties=[Ir.NamedAttr(name=name, value=value)], attributes=[], regions=[], operand_types=[], result_types=[Ir.UnregisteredAttr(text="f64")], line=7)
+
+
+def part_cases():
+    """Each promise, each type in memory and each float constant, read without a module around it."""
+    number = lambda value: Ir.IntegerAttr(value=value, type=Ir.IntegerType(width=32))
+    wraps = lambda flags: shown(Promises.wrapping(promising("add", "overflowFlags", number(flags)), "add"))
+    expect(join(mapList([0, 1, 2, 3, 4], wraps), "|"), "| true false| false true| true true|error overflow flags 4 are outside the subset")
+    expect(shown(Promises.wrapping(promising("xor", "overflowFlags", number(1)), "xor")), "error a xor that promises not to wrap is outside the subset")
+    stays = lambda flags: shown(Promises.inbounds(promising("getelementptr", "noWrapFlags", number(flags))))
+    expect(join(mapList([0, 3, 7, 2], stays), "|"), "false|true|true|error address flags 2 are outside the subset")
+    expect(Promises.disjoint(promising("or", "isDisjoint", Ir.UnitAttr())), True)
+    expect(Promises.disjoint(promising("add", "isDisjoint", Ir.UnitAttr())), False)
+    unmeant = lambda name: shown(Promises.broken(promising("lshr", name, Ir.UnitAttr()), "lshr"))
+    expect(join(mapList(["linkage", "isExact", "nonNeg", "fastmathFlags"], unmeant), "|"), "false|error a lshr with isExact is outside the subset|error a lshr with nonNeg is outside the subset|error a lshr with fast-math flags is outside the subset")
+    expect(join(mapList(["osprey.promise.range.i32", "osprey.promise", "osp_retain"], Promises.marker), "|"), "range||")
+    record = lambda width: shown(Types.stored(Ir.LLVMStructType(struct_name="", elements=[Ir.LLVMPointerType(), Ir.IntegerType(width=width)])))
+    expect(join(mapList([32, 24, 128], record), "|"), "(.struct [.ptr, (.int 32)])|error an i24 in memory is outside the subset|error an i128 in memory is outside the subset")
+    expect(Floats.is_f64_type(Ir.UnregisteredAttr(text="f32")), False)
+    constant = lambda name, value: shown(Floats.constant_bits(promising("mlir.constant", name, value)))
+    constants = [constant("value", Ir.UnregisteredAttr(text="2.000000e+00")), constant("value", number(2)), constant("linkage", number(2))]
+    return expect(join(constants, "|"), "4611686018427387904|error a constant that is not an integer|error a constant that is not an integer")
+
+
 def letters():
     """Three items for `collect` to convert."""
     return ["a", "b", "c"]
@@ -458,6 +484,7 @@ def main():
     test("every terminator translates with its arguments; malformed blocks and names are refused", terminator_cases)
     test("function selection, signature names and coverage rows", module_cases)
     test("the translator's parts and unreadable input", direct_cases)
+    test("each promise, each type in memory and each float constant, read without a module", part_cases)
     test("collect converts in order and stops at the first failure", collect_cases)
     test("whole-number float literals read as their exact bits; every other literal is refused", whole_bits_cases)
     return test("the real xDSL reader sees the same functions, counts, signatures and declarations", oracle_cases)
