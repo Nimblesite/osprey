@@ -555,8 +555,8 @@ jobs:
 
   # [REPO-SPLIT-CANARY-FLUTTER-AI] [EXAMPLES-CANARY] [REPO-SPLIT-CANARY-NATIVE] The split repositories' own suites
   # against this compiler, from each one's main: every osprey-ai package and port with the Qwen model, flosprey's golden
-  # suites, every osprey-examples check (the AST map against this checkout's ast.td) and osprey-native's
-  # host-free suites. One runner each, so the slowest sets the time and each reports its own result.
+  # suites, every osprey-examples check (the AST map against this checkout's ast.td), the package manager's client and
+  # registry server with their suites [REPO-SPLIT-CANARY-PACKAGES] and osprey-native's host-free suites. One runner each, so the slowest sets the time and each reports its own result.
   test-split-canaries:
     name: "Tests: ${{ matrix.canary }} canary"
     needs: [changes, build]
@@ -566,7 +566,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        canary: [osprey-ai, flosprey, osprey-examples, osprey-native]
+        canary: [osprey-ai, flosprey, osprey-examples, osprey-packages, osprey-native]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Osprey toolchain (no rebuild)
