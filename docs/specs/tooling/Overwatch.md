@@ -278,14 +278,15 @@ All runtime state across every Overwatch layer is centralized in reactive signal
 
 ---
 
-## 3. Code-Linked Math Verification & AST Pipeline (`[OVERWATCH-PROOFS]`)
+## 3. Checked Math & AST Pipeline
 
-### 3.1 Code-Linked Scoring Math (`[OVERWATCH-PROOFS]`, `[MATH-CODE]`)
+### 3.1 Checked Math (`[OVERWATCH-PROOFS]`, `[MATH-CODE]`)
 
-Per `AGENTS.md` (`[MATH-CODE]`, `[NO-NAME-SEARCH-OVERFIT]`), Overwatch verifies only the actual Lean source compiled into `overwatch::ScoreMath` (`src/osprey/packages/overwatch/proofs/verify.sh` and CI `make _test_kernel_proofs`):
-1. **Lean 4 `[MATH-CODE]` (`src/score_math.lean`)**: production scoring and UI clamping (`clamp01`, `combinedScore`, `pairScore`, `bandCode`, `shouldEarlyStop`, `scorePermille`, `clampAsideWidth`, `clampWindowLines`) compiled directly by `osprey math` into Osprey code shared by `@osprey/overwatch` and `@osprey/overwatch/ui`.
-2. **Code-Linked Lean 4.25.0 Proofs (`proofs/ScoreMathProofs.lean`)**: directly `import`s `score_math` (zero hand-written copies of Osprey code) and proves 9 theorems (`0 sorryAx`, `0 custom axioms`) over Lean `Int64` for `clampAsideWidth` and `clampWindowLines` (bounds, idempotence, in-range identity, monotonicity, boundary behavior), checked on every CI run by `scripts/proof/kernel-proofs.sh` plus 3 live source mutations of `score_math.lean` rejected by Lean.
-3. **Bit-Exact Differential Oracle & AST-Extracted Z3 Checks (`proofs/verify_code_linked.py`)**: checks 17 inputs bit-for-bit between Lean 4.25.0 and the compiled Osprey ARC binary across all 8 functions of `score_math.lean`, and parses `score_math.lean` directly into Z3 (zero hand-copied SMT file) to check 8 real-arithmetic properties of `clamp01`/`combinedScore`/`pairScore`/`bandCode`/`shouldEarlyStop` plus 3 source-mutation falsifications. Note: Z3 models `Float` as exact `Real`, not IEEE-754 binary64 rounding; nothing here proves properties of the surrounding `.ospml` engine, extractor, index, or detection accuracy (those are tested, not proved).
+`src/score_math.lean` is shipped code: `osprey math` compiles it into `overwatch::ScoreMath`, which the engine and the UI call.
+
+- **Proved:** the bounds, idempotence and in-range behaviour of the two integer clamps, `clampAsideWidth` and `clampWindowLines`. [`ScoreMathProofs.lean`](../../../src/toolchain/benchmarks/proof/overwatch/ScoreMathProofs.lean) imports the shipped file, and CI checks it with the pinned Lean (`make _test_overwatch_proofs`).
+- **Compared:** Lean and the generated Osprey module compute the same bits for every function in the file under GC, ARC and wasm32 (`make _test_math_oracle`, [MATH-CODE-ORACLE](MathToCode.md)).
+- **Tested, not proved:** the `Float` scoring functions, extraction, the index and detection accuracy.
 
 ### 3.2 Polyglot AST Extraction (`[OVERWATCH-AST-EXTRACT]`)
 

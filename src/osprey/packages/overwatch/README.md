@@ -43,17 +43,11 @@ Gate pull requests against leftover placeholders and test-shaped code — mirror
     sarif-file: target/overwatch.sarif
 ```
 
-## Code-Linked Math Verification
+## Checked math
 
-Overwatch checks the actual Lean source compiled into `overwatch::ScoreMath` (`src/score_math.lean`):
+`src/score_math.lean` is compiled into Overwatch by `osprey math`. Its two integer clamps are proved in [`ScoreMathProofs.lean`](../../../toolchain/benchmarks/proof/overwatch/ScoreMathProofs.lean), which imports the shipped file and which CI checks (`make _test_overwatch_proofs`); every function in it computes the same bits in Lean and in Osprey (`make _test_math_oracle`). The detector, the extraction and the index are tested, not proved.
 
-```bash
-bash src/osprey/packages/overwatch/proofs/verify.sh
-```
-
-1. **Code-Linked Lean 4.25.0 Proofs (`proofs/ScoreMathProofs.lean`)**: directly imports `src/score_math.lean` (compiled by `osprey math` into `overwatch::ScoreMath`) and proves 9 theorems (`0 sorryAx`, `0 custom axioms`) over Lean `Int64` for `clampAsideWidth` and `clampWindowLines`, checked on every CI run by `make _test_kernel_proofs` (`scripts/proof/kernel-proofs.sh`), plus 3 live source mutations rejected by Lean.
-2. **Bit-Exact Oracle & AST-Extracted Z3 (`proofs/verify_code_linked.py`)**: checks 17 inputs bit-for-bit between Lean 4.25.0 and the compiled Osprey ARC binary, and parses `src/score_math.lean` directly into Z3 (zero hand-written SMT copies) to check 8 real-arithmetic properties + 3 live source mutations. Detection accuracy, AST extraction, and the surrounding `.ospml` engine are tested, not proved.
-3. **Companion LLM Judge (`src/judge.ospml`)**: strictly bans searching source text for function call names (`[NO-NAME-SEARCH-OVERFIT]`) and pairs vector-search candidates with the configured embedding provider's companion LLM judge (`gemini` → `gemini-2.5-flash`, `ollama` → `qwen2.5-coder:7b`, `openai-compat` → `gpt-4.1-mini`) so judge-cleared `Legitimate` functions never block CI.
+**Companion LLM Judge (`src/judge.ospml`)**: strictly bans searching source text for function call names (`[NO-NAME-SEARCH-OVERFIT]`) and pairs vector-search candidates with the configured embedding provider's companion LLM judge (`gemini` → `gemini-2.5-flash`, `ollama` → `qwen2.5-coder:7b`, `openai-compat` → `gpt-4.1-mini`) so judge-cleared `Legitimate` functions never block CI.
 
 ## Desktop & VS Code VSIX
 
