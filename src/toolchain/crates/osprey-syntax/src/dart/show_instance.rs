@@ -11,7 +11,7 @@ use super::show::{evaluated_then, interpolate};
 use osprey_ast::{Expr, Position};
 
 /// Library types that Dart shows otherwise than Osprey does.
-const SHOWN_IN_PARTS: [&str; 7] = [
+const SHOWN_BY_DART: [&str; 9] = [
     "HashMap",
     "Iterable",
     "LinkedHashMap",
@@ -19,6 +19,8 @@ const SHOWN_IN_PARTS: [&str; 7] = [
     "Map",
     "MapEntry",
     "Set",
+    "double",
+    "num",
 ];
 
 impl ProjectIndex {
@@ -158,7 +160,7 @@ impl Lowerer<'_> {
         }
         let shown = match index.classes.get(name) {
             Some(_) => !index.has_text(name),
-            None => index.enum_members.contains_key(name) || SHOWN_IN_PARTS.contains(&&**name),
+            None => index.enum_members.contains_key(name) || SHOWN_BY_DART.contains(&&**name),
         };
         shown.then(|| self.lower_expr(&interpolate(target.clone())))
     }

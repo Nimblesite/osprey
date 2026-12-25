@@ -311,6 +311,48 @@ module Core {
     export fn dartMapAddAll<V>(m: Map<string, V>, other: Map<string, V>) -> Map<string, V> =
         foldList(dartMapEntries(other), m, fn(acc, e) => mapSet(acc, e.key, e.value))
     export fn identityHashCode(_a: any) -> int = 0
+    // The digits of `mantissa` with the point moved `exponent` places. Dart
+    // writes an exponent only below a millionth and from 10 to the 21st.
+    fn dartMovedPoint(mantissa: string, exponent: int) -> string = {
+        let digits = replace(mantissa, ".", "") ?: mantissa
+        let count = length(digits)
+        let zeros = fn(n) => substring("00000000000000000000", 0, n) ?: ""
+        match exponent < 0 {
+            true => match exponent < -6 {
+                true => mantissa + "e" + toString(exponent)
+                false => "0." + zeros(wrapSub(-1, exponent)) + digits
+            }
+            false => match exponent > 20 {
+                true => mantissa + "e+" + toString(exponent)
+                false => match count > wrapAdd(exponent, 1) {
+                    true => (substring(digits, 0, wrapAdd(exponent, 1)) ?: "") + "." + (substring(digits, wrapAdd(exponent, 1), count) ?: "")
+                    false => digits + zeros(wrapSub(wrapAdd(exponent, 1), count)) + ".0"
+                }
+            }
+        }
+    }
+    fn dartFiniteText(text: string) -> string = match indexOf(text, "e") {
+        Success { value: at } => {
+            let exponent = parseInt(replace(substring(text, wrapAdd(at, 1), length(text)) ?: "", "+", "") ?: "") ?: 0
+            let mantissa = substring(text, 0, at) ?: text
+            match startsWith(mantissa, "-") {
+                true => "-" + dartMovedPoint(substring(mantissa, 1, at) ?: "", exponent)
+                false => dartMovedPoint(mantissa, exponent)
+            }
+        }
+        Error { message: _ } => text
+    }
+    export fn dartDoubleText(d: float) -> string = match d - d == 0.0 {
+        true => dartFiniteText(toString(d))
+        false => match d == d {
+            true => match d > 0.0 { true => "Infinity" false => "-Infinity" }
+            false => "NaN"
+        }
+    }
+    fn dartScalarText(v: any) -> Result<string, string> = match v {
+        d: float => Success { value: dartDoubleText(d) }
+        _ => dartMapKey(v)
+    }
     // The text of a value whose type only the run knows ([FLAVOR-DART-SHOW]). An
     // enum case displays as its name. An object does not say its class, nor a
     // text in a list that it is quoted.
@@ -318,7 +360,7 @@ module Core {
         true => true
         false => match parseInt(text) {
             Success { value: _ } => true
-            Error { message: _ } => contains(text, ".") && !contains(text, " ") && !contains(text, "\"")
+            Error { message: _ } => contains(text, ".") && !contains(text, " ") && !contains(text, "\"") && !contains(text, "e+") && !contains(text, "e-")
         }
     }
     fn dartPlainItems(text: string) -> bool =
@@ -332,7 +374,7 @@ module Core {
             false => Error { message: "no text" }
         }
     }
-    export fn dartErasedText(v: any) -> Result<string, string> = match dartMapKey(v) {
+    export fn dartErasedText(v: any) -> Result<string, string> = match dartScalarText(v) {
         Success { value: text } => Success { value: text }
         Error { message: _ } => dartNamedText(toString(v))
     }
@@ -350,7 +392,7 @@ module Core {
         false => Error { message: "long text" }
     }
     export fn dartText<T>(v: T) -> Result<string, string> = dartErasedText(v)
-    export fn dartShow(v: any) -> string = dartMapKey(v) ?: toString(v)
+    export fn dartShow(v: any) -> string = dartScalarText(v) ?: toString(v)
     // Stops at the first match, as Dart does: `pred` may print, count or throw.
     fn dartListFindFrom<T>(items: List<T>, pred: fn(T) -> bool, i: int) -> int = match listGet(items, i) {
         Success { value: v } => match pred(v) {

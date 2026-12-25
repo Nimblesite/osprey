@@ -256,6 +256,7 @@ A value in a string interpolation, passed to `print` or asked for its `toString(
 
 - A class shows its own `toString()`, or `Instance of 'C'`. A value typed as an abstract or sealed class shows as the class it is.
 - An enum case shows as `E.case`.
+- A `double` shows with an exponent only from `1e+21` up and below `0.000001` (`1e-7`), and as `Infinity`, `-Infinity` or `NaN` where it is no number.
 - Lists, sets and maps show as `[a, b]`, `{a, b}` and `{k: v}`, each element shown the same way.
 - A lazy iterable, such as `m.keys`, `xs.map(f)` or `xs.reversed`, shows as `(a, b)`.
 - A `T?` shows as its value does, or as `null`: `'${node?.next?.label}'` never shows the `Option` that carries it, whatever the chain after `?.` ends in.
@@ -266,7 +267,7 @@ A value held as `Object` or `dynamic`, or whose type the frontend cannot tell, i
 
 Refused when the program is compiled: the text of an `Iterable` that may be a list, such as a parameter or a local written with that type, since Dart shows a list with other brackets. `toList()` makes it one.
 
-Not Dart's yet: an iterable whose text has 80 characters or more, which Dart shortens, stops the program. A set of numbers held as `Object` shows as `[1, 2]`. `1.0 / 0` shows as `inf`. [Dart toString](https://api.dart.dev/dart-core/Object/toString.html)
+Not Dart's yet: an iterable whose text has 80 characters or more, which Dart shortens, stops the program. A set of numbers held as `Object` shows as `[1, 2]`. The smallest `double`s, below `2.3e-308`, show more digits than Dart's. [Dart toString](https://api.dart.dev/dart-core/Object/toString.html)
 
 ### Redirecting constructors — [FLAVOR-DART-CONSTRUCTOR-REDIRECT]
 

@@ -146,7 +146,10 @@ impl Lowerer<'_> {
         let message = bin_op(
             "+",
             Expr::Str("Invalid argument(s): ".to_owned()),
-            positional_call("toString", vec![lo.clone()]),
+            positional_call(
+                if double { "dartDoubleText" } else { "toString" },
+                vec![lo.clone()],
+            ),
             None,
         );
         let within = bool_match(

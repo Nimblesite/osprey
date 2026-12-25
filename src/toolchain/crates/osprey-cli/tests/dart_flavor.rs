@@ -83,6 +83,8 @@ mod named_collections;
 mod nested_writes;
 #[path = "dart_flavor/nullable_text.rs"]
 mod nullable_text;
+#[path = "dart_flavor/number_texts.rs"]
+mod number_texts;
 #[path = "dart_flavor/ordering.rs"]
 mod ordering;
 #[path = "dart_flavor/own_core_names.rs"]

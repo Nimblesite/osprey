@@ -13,7 +13,7 @@ use osprey_ast::{Expr, MatchArm, Pattern, Position};
 const SHOWN: &str = "__dart#shown";
 
 /// Types whose Osprey display is Dart's.
-const PLAINLY_SHOWN: [&str; 7] = ["String", "string", "int", "double", "num", "float", "bool"];
+const PLAINLY_SHOWN: [&str; 4] = ["String", "string", "int", "bool"];
 
 pub(super) const NO_TEXT: &str = "UnimplementedError: the text of an object or a collection, where the program does not say its type";
 
@@ -38,6 +38,9 @@ impl Lowerer<'_> {
         match &ty {
             DartType::Named { name, .. } if PLAINLY_SHOWN.contains(&name.as_str()) => {
                 return self.lower_expr(expr);
+            }
+            DartType::Named { name, .. } if matches!(name.as_str(), "double" | "num" | "float") => {
+                return positional_call("dartDoubleText", vec![self.lower_expr(expr)]);
             }
             DartType::Named { name, .. } if name == "Uri" => {
                 return positional_call("Uri_toString", vec![self.lower_expr(expr)]);
@@ -237,10 +240,10 @@ pub(super) fn evaluated_then(value: Expr, text: String) -> Expr {
     }
 }
 
-/// Element types whose Osprey display inside a list is Dart's: numbers and
-/// booleans (a string element would show quoted).
+/// Element types whose Osprey display inside a list is Dart's: whole numbers
+/// and booleans (a string element would show quoted).
 fn element_shown_natively(ty: &DartType) -> bool {
-    matches!(ty, DartType::Named { name, .. } if matches!(name.as_str(), "int" | "double" | "num" | "bool"))
+    matches!(ty, DartType::Named { name, .. } if matches!(name.as_str(), "int" | "bool"))
 }
 
 fn show_enum<'a>(name: &str, cases: impl Iterator<Item = &'a String>, value: Expr) -> Expr {

@@ -91,9 +91,11 @@ impl Lowerer<'_> {
                 let body = super::lower_forms::bin_op("!=", num.clone(), num, None);
                 Some(self.let_block("__dart#num", v, body, pos))
             }
+            // `x - x` is zero, but NaN where `x` is infinite or NaN.
             "isFinite" if include_finite => {
                 let v = self.lower_expr(target);
-                let body = super::lower_forms::bin_op("==", num.clone(), num, None);
+                let gap = super::lower_forms::bin_op("-", num.clone(), num, None);
+                let body = super::lower_forms::bin_op("==", gap, Expr::Float(0.0), None);
                 Some(self.let_block("__dart#num", v, body, pos))
             }
             // An infinity is the one number `x` where `x == x` but `x - x` is NaN.
