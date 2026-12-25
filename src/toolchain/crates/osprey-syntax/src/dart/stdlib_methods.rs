@@ -402,8 +402,10 @@ fn size_builtin(ty: &DartType) -> Option<&'static str> {
 
 /// `length`, `isEmpty` or `isNotEmpty` of `receiver` through its `size` builtin.
 fn size_member(field: &str, size: &str, receiver: Expr) -> Option<Expr> {
-    let length = positional_call(size, vec![receiver]);
+    let length = positional_call(size, vec![receiver.clone()]);
     match field {
+        // Dart counts UTF-16 code units ([FLAVOR-DART-STRINGS]).
+        "length" if size == "length" => Some(positional_call("dartLength", vec![receiver])),
         "length" => Some(length),
         "isEmpty" => Some(eq_zero(length)),
         "isNotEmpty" => Some(ne_zero(length)),

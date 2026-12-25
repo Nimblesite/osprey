@@ -1,5 +1,7 @@
 //! The methods of Dart's `String` that find, cut out or replace a part of one
 //! ([FLAVOR-DART-CORE]). A range outside the string throws what Dart throws.
+//! Dart counts UTF-16 code units where an Osprey string counts bytes
+//! ([FLAVOR-DART-STRINGS]).
 use super::ast::{DartArg, DartExpr};
 use super::lower::Lowerer;
 use super::lower_forms::{match_result, positional_call};
@@ -7,9 +9,32 @@ use osprey_ast::{Expr, Position};
 
 /// The Osprey side of the methods no builtin answers as Dart does.
 pub(super) const STRINGS_SOURCE: &str = r#"
-    export fn dartRangeFault(start: int, end: int, length: int) -> RangeError = match start < 0 || start > length {
-        true => RangeError_range(toString(start), Some { value: 0 }, Some { value: length }, Some { value: "start" }, None)
-        false => RangeError_range(toString(end), Some { value: start }, Some { value: length }, Some { value: "end" }, None)
+    export fn dartLength(text: string) -> int = __utf16Length(text, byteLength(text))
+    export fn dartSubstring(text: string, start: int, end: int) -> Result<string, string> =
+        substring(text, __utf16Offset(text, start), __utf16Offset(text, end))
+    fn dartHalved(at: int, name: string) -> RangeError =
+        RangeError_value(toString(at), Some { value: name }, Some { value: "Cannot cut a character in half" })
+    fn dartEndFault(text: string, start: int, end: int) -> RangeError = match __utf16Offset(text, end) == -2 {
+        true => dartHalved(end, "end")
+        false => RangeError_range(toString(end), Some { value: start }, Some { value: dartLength(text) }, Some { value: "end" }, None)
+    }
+    export fn dartRangeFault(text: string, start: int, end: int) -> RangeError = {
+        let at = __utf16Offset(text, start)
+        match at >= 0 {
+            true => dartEndFault(text, start, end)
+            false => match at == -2 {
+                true => dartHalved(start, "start")
+                false => RangeError_range(toString(start), Some { value: 0 }, Some { value: dartLength(text) }, Some { value: "start" }, None)
+            }
+        }
+    }
+    export fn dartIndexOf(text: string, pattern: string) -> int = match indexOf(text, pattern) {
+        Error { message: _ } => -1
+        Success { value: at } => __utf16Length(text, at)
+    }
+    export fn dartIndexAfter(from: int, found: int) -> int = match found < 0 {
+        true => -1
+        false => wrapAdd(from, found)
     }
     export fn dartReplaceFirst(text: string, from: string, to: string) -> string = match indexOf(text, from) {
         Error { message: _ } => text
@@ -26,8 +51,24 @@ pub(super) const STRINGS_SOURCE: &str = r#"
             false => dartLastFrom(text, pattern, wrapSub(at, 1))
         }
     }
-    export fn dartLastIndexOf(text: string, pattern: string) -> int =
-        dartLastFrom(text, pattern, wrapSub(length(text), length(pattern)))
+    export fn dartLastIndexOf(text: string, pattern: string) -> int = {
+        let at = dartLastFrom(text, pattern, wrapSub(length(text), length(pattern)))
+        match at < 0 {
+            true => -1
+            false => __utf16Length(text, at)
+        }
+    }
+    fn dartPieces(text: string, at: int, found: List<string>) -> List<string> = match codePointAt(text, at) {
+        Error { message: _ } => found
+        Success { value: point } => {
+            let character = fromCodePoint(point) ?: ""
+            dartPieces(text, wrapAdd(at, byteLength(character)), listAppend(found, character))
+        }
+    }
+    export fn dartSplit(text: string, separator: string) -> List<string> = match separator == "" {
+        true => dartPieces(text, 0, [])
+        false => split(text, separator) ?: []
+    }
 "#;
 
 const TEXT: &str = "__dart#text";
@@ -65,7 +106,7 @@ impl Lowerer<'_> {
                     vec![rest, self.lower_expr(pattern)],
                 ));
             }
-            ("indexOf", [pattern]) => return Some(self.lower_index_in(text, pattern)),
+            ("indexOf", [_]) => "dartIndexOf",
             ("indexOf", [pattern, at]) => {
                 return Some(self.lower_index_from(text, pattern, at, pos))
             }
@@ -108,27 +149,21 @@ impl Lowerer<'_> {
         pos: Position,
     ) -> Expr {
         self.raises_null_check = true;
-        let length = || positional_call("length", vec![read(TEXT)]);
+        let length = || positional_call("dartLength", vec![read(TEXT)]);
         let (text, start) = (self.lower_expr(text), self.lower_expr(start));
         let end = end.map_or_else(length, |end| self.lower_expr(end));
         let range = vec![read(TEXT), read(START), read(END)];
-        let fault = positional_call("dartRangeFault", vec![read(START), read(END), length()]);
+        let fault = positional_call("dartRangeFault", vec![read(TEXT), read(START), read(END)]);
         let raised = super::thrown::raise_core_error(read(FAULT));
         let raised = self.let_block(FAULT, fault, raised, pos);
         let cut = match_result(
-            positional_call("substring", range),
+            positional_call("dartSubstring", range),
             vec!["value".to_owned()],
             read("value"),
             raised,
         );
         let cut = self.let_block(END, end, cut, pos);
         self.let2_block((TEXT, text), (START, start), cut, pos)
-    }
-
-    /// `text.indexOf(pattern)`.
-    fn lower_index_in(&mut self, text: &DartExpr, pattern: &DartExpr) -> Expr {
-        let found = [text, pattern].map(|operand| self.lower_expr(operand));
-        crate::desugar::result_default(positional_call("indexOf", found.into()), Expr::Integer(-1))
     }
 
     /// `text.indexOf(pattern, at)`: found in the rest of the text, counted from
@@ -143,9 +178,8 @@ impl Lowerer<'_> {
         const FROM: &str = "__dart#from";
         let from = DartExpr::Ident(FROM.to_owned());
         let rest = self.lower_substring(text, &from, None, pos);
-        let found = positional_call("indexOf", vec![rest, self.lower_expr(pattern)]);
-        let shifted = positional_call("wrapAdd", vec![read("value"), read(FROM)]);
-        let found = super::lower_forms::match_success(found, None, shifted, Expr::Integer(-1));
+        let found = positional_call("dartIndexOf", vec![rest, self.lower_expr(pattern)]);
+        let found = positional_call("dartIndexAfter", vec![read(FROM), found]);
         let at = self.lower_expr(at);
         self.let_block(FROM, at, found, pos)
     }

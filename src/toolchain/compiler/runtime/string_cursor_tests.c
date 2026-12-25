@@ -334,3 +334,34 @@ void test_cursor_encode_boundaries(void) {
         assert(osp_string_codepoint_width(rows[i].cp, &w) == NULL && w == (int64_t)strlen(rows[i].bytes));
     }
 }
+
+/* [FLAVOR-DART-STRINGS] counts and offsets in UTF-16 code units: one for each
+   character, two for one that takes four bytes, and none for a byte inside
+   one. Each offset answers the byte where its unit starts. */
+void test_cursor_utf16_counts(void) {
+    static const struct { const char *s; int64_t units; } rows[] = {
+        {NULL, 0}, {"", 0}, {"abc", 3}, {"h\xc3\xa9llo", 5}, {"\xe2\x82\xac", 1},
+        {"\xf0\x9f\x98\x80", 2}, {"a\xf0\x9f\x98\x80z", 4}, {"\xf0\x9f\x98\x80\xc3\xa9", 3},
+    };
+    for (size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
+        const int64_t bytes = osp_strlen(rows[i].s);
+        assert(osp_string_utf16_length(rows[i].s, bytes) == rows[i].units);
+        assert(osp_string_utf16_length(rows[i].s, INT64_MAX) == rows[i].units);
+        assert(osp_string_utf16_length(rows[i].s, 0) == 0 && osp_string_utf16_length(rows[i].s, -1) == 0);
+        assert(osp_string_utf16_offset(rows[i].s, 0) == 0);
+        assert(osp_string_utf16_offset(rows[i].s, rows[i].units) == bytes);
+        assert(osp_string_utf16_offset(rows[i].s, rows[i].units + 1) == -1);
+        assert(osp_string_utf16_offset(rows[i].s, INT64_MAX) == -1);
+        assert(osp_string_utf16_offset(rows[i].s, -1) == -1 && osp_string_utf16_offset(rows[i].s, INT64_MIN) == -1);
+    }
+}
+
+/* Every offset of a text with characters of all four widths, and back. */
+void test_cursor_utf16_offsets(void) {
+    static const char text[] = "a\xc3\xa9\xe2\x82\xac\xf0\x9f\x98\x80z";
+    static const int64_t offsets[] = {0, 1, 3, 6, -2, 10, 11, -1};
+    for (size_t i = 0; i < sizeof offsets / sizeof offsets[0]; i++) {
+        assert(osp_string_utf16_offset(text, (int64_t)i) == offsets[i]);
+        if (offsets[i] >= 0) assert(osp_string_utf16_length(text, offsets[i]) == (int64_t)i);
+    }
+}

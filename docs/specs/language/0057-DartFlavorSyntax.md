@@ -68,6 +68,10 @@ A member the program's own class declares, or inherits, always wins over a core 
 
 What Osprey cannot answer yet is refused where the program asks for it, with what to write instead, and never answered with a made-up value (#518): every member of `RegExp`, `Stream`, `StreamController` and `StreamSubscription`, `Completer.complete`, `Iterator.moveNext`, `Future.catchError`, and objects of `Expando` and `SplayTreeMap`. Two answers are still not Dart's: `identical(a, b)` is always `false` ([#811](https://github.com/Nimblesite/osprey/issues/811)), and `hashCode` of an object without its own is always `0`, which Dart allows but never gives.
 
+### Text counted in code units — [FLAVOR-DART-STRINGS]
+
+Dart counts text in UTF-16 code units and an Osprey string counts bytes, so `length`, `substring`, `indexOf`, `lastIndexOf` and `startsWith` with a start turn units into bytes and back: `'héllo'.length` is 5, and an emoji counts as 2. An Osprey string holds whole characters. A `substring` that would cut an emoji in two throws a `RangeError`, where Dart answers half a character, and `split('')` gives an emoji as one piece, where Dart gives two halves. `toUpperCase` and `toLowerCase` change the letters `a` to `z` only ([#903](https://github.com/Nimblesite/osprey/issues/903)).
+
 ### Core classes written in Dart — [FLAVOR-DART-CORE-CLASSES]
 
 `StringBuffer` and `Random` are objects that change, so they are Dart classes themselves: a program that names one gets its source as the module `dart_core::Classes`. Two names for one buffer, a buffer in a field and a buffer given to a function then all see each other's writes, exactly as for a class the program declares. A program that declares a class of that name uses its own. `write(x)` writes what `'$x'` shows. `Random(seed)` gives the same numbers for the same seed, though not the numbers of a particular Dart SDK, which Dart does not promise either.
@@ -237,6 +241,14 @@ A Dart closure captures a local by reference, so a write inside a lambda or loca
 ### Locals a closure only reads — [FLAVOR-DART-MIRRORED-LOCALS]
 
 In `int g() => a; a = 2;` the closure answers `2`, as it captures the variable and not its value (#899). When a local is assigned after a closure that reads it, the frontend keeps the local a plain binding and copies each new value into a slot of the mutable store, which is what the closure reads. A local no closure reads, or that nothing writes after the closure, has no slot. The variable of a `for` loop is a new one on every turn, so each closure keeps its own. A local that holds a function cannot be kept in a slot, so changing it after a closure that reads it is refused.
+
+### Variables a host's calls share — [FLAVOR-DART-KEPT-CELLS]
+
+Top-level variables and static fields live as long as the program. A host that enters Dart code many times, as a web page does on each event, sees what earlier entries wrote: `dartRun` loads every cell before the work and saves it afterwards.
+
+### Sealed classes — [FLAVOR-DART-SEALED]
+
+A sealed class is a union, and each direct subclass is one of its variants, not a type of its own. A declaration typed as the subclass holds a value of the union.
 
 ### Initialize once, on first read — [FLAVOR-DART-LAZY-CELLS]
 

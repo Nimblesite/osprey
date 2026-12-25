@@ -89,6 +89,8 @@ mod state;
 mod string_buffers;
 #[path = "dart_flavor/super_calls.rs"]
 mod super_calls;
+#[path = "dart_flavor/text_units.rs"]
+mod text_units;
 #[path = "dart_flavor/thrown.rs"]
 mod thrown;
 #[path = "dart_flavor/thrown_classes.rs"]

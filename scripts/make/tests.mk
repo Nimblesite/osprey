@@ -138,7 +138,7 @@ _coverage_check_rust:
 C_TEST_MEMORY_SRC = runtime/memory_gc.c
 # file_runtime.c builds listDir's List<string> results, so every suite linking it
 # links the string and list runtimes too; C_SUITE_BUILD dedupes overlaps.
-FILE_RUNTIME_SRC = runtime/file_runtime.c runtime/random_runtime.c runtime/string_runtime.c runtime/string_runtime_list.c runtime/list_runtime.c runtime/list_rebuild.c runtime/float_spelling.c
+FILE_RUNTIME_SRC = runtime/file_runtime.c runtime/random_runtime.c runtime/string_runtime.c runtime/string_runtime_list.c runtime/string_utf16.c runtime/list_runtime.c runtime/list_rebuild.c runtime/float_spelling.c
 C_TEST_MEMORY_LIBS = -pthread
 OSSL_CFLAGS = $(OSSL) `pkg-config --cflags openssl 2>/dev/null || echo ""`
 OSSL_LIBS   = `pkg-config --libs openssl 2>/dev/null || echo "-lssl -lcrypto"`
@@ -234,11 +234,11 @@ C_LIBS_gpu_metal_tests = -framework Foundation -framework Metal -pthread
 endif
 C_SRC_list_tests = runtime/list_tests.c runtime/list_persistence_tests.c runtime/list_slice_tests.c runtime/list_sort_tests.c runtime/list_runtime.c runtime/list_rebuild.c $(C_TEST_MEMORY_SRC)
 C_SRC_map_tests = runtime/map_tests.c runtime/map_lookup_tests.c runtime/map_bulk_tests.c runtime/map_runtime.c runtime/map_runtime_hamt.c $(C_TEST_MEMORY_SRC)
-C_SRC_string_runtime_tests = runtime/string_runtime_tests.c runtime/string_parse_tests.c runtime/string_edge_tests.c runtime/string_cursor_tests.c runtime/string_float_tests.c runtime/string_transform_tests.c runtime/string_runtime.c runtime/float_spelling.c runtime/string_runtime_list.c runtime/list_runtime.c runtime/list_rebuild.c $(C_TEST_MEMORY_SRC)
+C_SRC_string_runtime_tests = runtime/string_runtime_tests.c runtime/string_parse_tests.c runtime/string_edge_tests.c runtime/string_cursor_tests.c runtime/string_float_tests.c runtime/string_transform_tests.c runtime/string_runtime.c runtime/float_spelling.c runtime/string_runtime_list.c runtime/string_utf16.c runtime/list_runtime.c runtime/list_rebuild.c $(C_TEST_MEMORY_SRC)
 # The same suite on the portable float-spelling path wasm32 uses.
 C_SRC_float_spelling_portable_tests = $(C_SRC_string_runtime_tests)
 C_FLAGS_float_spelling_portable_tests = -DOSP_FLOAT_SPELLING_PORTABLE
-C_SRC_json_runtime_tests = runtime/json_runtime_tests.c runtime/json_owned_text_tests.c runtime/json_grammar_tests.c runtime/json_runtime.c runtime/json_text.c runtime/json_codec.c runtime/json_codec_tests.c $(FILE_RUNTIME_SRC) $(C_TEST_MEMORY_SRC) runtime/string_runtime.c runtime/float_spelling.c runtime/string_runtime_list.c runtime/list_runtime.c runtime/list_rebuild.c
+C_SRC_json_runtime_tests = runtime/json_runtime_tests.c runtime/json_owned_text_tests.c runtime/json_grammar_tests.c runtime/json_runtime.c runtime/json_text.c runtime/json_codec.c runtime/json_codec_tests.c $(FILE_RUNTIME_SRC) $(C_TEST_MEMORY_SRC) runtime/string_runtime.c runtime/float_spelling.c runtime/string_runtime_list.c runtime/string_utf16.c runtime/list_runtime.c runtime/list_rebuild.c
 C_LIBS_json_runtime_tests = -pthread
 C_SRC_effects_runtime_tests = runtime/effects_runtime_tests.c runtime/effects_runtime.c runtime/effects_coro.c runtime/memory_arc.c runtime/gpu_runtime.c runtime/gpu_lifetime.c runtime/gpu_map_file.c runtime/gpu_elements.c $(FILE_RUNTIME_SRC) $(PROF_SRC)
 C_LIBS_effects_runtime_tests = -pthread

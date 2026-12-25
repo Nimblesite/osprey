@@ -19,7 +19,7 @@ pub(crate) fn missing_plan(stdout: &[u8], declared: &[String]) -> Option<String>
     }
     let plural = if finished == 1 { "" } else { "s" };
     Some(format!(
-        "error: the suite ended after {finished} finished test{plural}, before the end of the suite; find what exits the program early"
+        "error: the suite ended after {finished} finished test{plural}, before the end of the suite. Find what exits the program early. If the program prints its own results, end them with `1..N` and `# tests=N passed=P failed=F skipped=S`"
     ))
 }
 
@@ -129,6 +129,11 @@ mod tests {
             let reason = missing_plan(short.as_bytes(), &declared).expect(short);
             assert!(reason.starts_with("error: "), "{reason}");
             assert!(reason.contains(count), "{short}: {reason}");
+            // A program that prints its own results learns which lines end them.
+            assert!(
+                reason.contains("`1..N` and `# tests=N passed=P failed=F skipped=S`"),
+                "{short}: {reason}"
+            );
         }
     }
 

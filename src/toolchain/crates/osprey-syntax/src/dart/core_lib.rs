@@ -234,10 +234,6 @@ module Core {
     export let StackTrace_current: string = ""
     export fn scheduleMicrotask(f: fn() -> Unit) -> Unit = f()
     export type Iterator<T> = Iterator { items: List<T>, index: int, current: T }
-    export fn dartSplit(text: string, separator: string) -> List<string> = match separator == "" {
-        true => List_generate(length(text), fn(at) => substring(text, at, wrapAdd(at, 1)) ?: "")
-        false => split(text, separator) ?: []
-    }
     export fn dartIterator<T>(items: List<T>) -> Iterator<T> = {
         let cur = match listGet(items, 0) {
             Success { value: v } => v
