@@ -23,6 +23,5 @@ Spec: [`[OVERWATCH]`](../../specs/tooling/Overwatch.md). Wording: [messaging bri
 - [ ] **Decide whether CI asks the judge.** The rules alone miss most planted overfits. The judge needs the key of a provider as a secret of this repository. In a pull request it costs one call for every function that is in a changed file or has a test there, up to `judge.max_calls`.
 - [ ] **Try the extension on macOS and Windows.** CI runs it on Linux only.
 - [ ] **Run the language server on macOS and Windows.** It has been run on Linux.
-- [ ] **Build the desktop apps in CI.** `desktop/build.sh` and `desktop/build.ps1` have not run there.
-- [ ] **Move the dashboard to Osprey Native's repository** ([REPO-SPLIT-NATIVE-APPS]) and take `@osprey/native` from the registry instead of `ui/vendor`.
+- [ ] **Move the dashboard to Osprey Native's repository** ([REPO-SPLIT-NATIVE-APPS]), take `@osprey/native` from the registry instead of `ui/vendor`, and test it there on every desktop. So far it was only driven by hand, on Linux.
 - [ ] **Publish** the package and the extension.

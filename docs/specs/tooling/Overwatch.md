@@ -258,7 +258,7 @@ This repository's `CI` runs it on every pull request over everything, with `fail
 
 ### VS Code and desktop `[OVERWATCH-UI]` `[OVERWATCH-SIGNALS]` `[OVERWATCH-VSIX-SIGNALS]`
 
-The dashboard in `ui/` is an Osprey Native app that runs in the [VS Code extension](../../../src/toolchain/overwatch-vscode/README.md) as WebAssembly and on the desktop. The extension's controller in `ext/` is Osprey compiled to WebAssembly too. Both keep all state in signals of one store, and only the module that owns the store performs them. CI runs the built extension in a real VS Code on Linux.
+The dashboard in `ui/` is an Osprey Native app. It runs in the [VS Code extension](../../../src/toolchain/overwatch-vscode/README.md) as WebAssembly, and on the desktop with `osprey-native run`. The extension's controller in `ext/` is Osprey compiled to WebAssembly too. Both keep all state in signals of one store, and only the module that owns the store performs them. CI runs the built extension in a real VS Code on Linux. The desktop app was only driven by hand, on Linux.
 
 Both list findings first and undecided functions after them. The status bar counts findings, whatever the filter shows, and only a report without either is called clean.
 
@@ -291,8 +291,8 @@ With the judge off. The planted functions are overfits and clean look-alikes tha
 | 46 planted overfits, first measured when they were new, known since | 46 | 3 | 2 |
 | 187 clean look-alikes beside those two sets | 0 | 0 | 2 |
 | 185 open-source packages: 111,539 functions, 92,640 tests | none known | 0 | 0 |
-| Osprey and six more Nimblesite repositories: 75,733 functions, 50,895 tests | none known | 0 | 0 |
-| Osprey before a known overfit was repaired: 24,193 functions | 1 | 1, that one | 0 |
+| Osprey and six more Nimblesite repositories: 75,722 functions, 50,895 tests | none known | 0 | 0 |
+| Osprey before a known overfit was repaired: 24,182 functions | 1 | 1, that one | 0 |
 
 **A finding deserves a look, and a clean report proves nothing.** The first two rows are the honest ones: 5 of 58 overfits found, without one false alarm. Most overfitting stays unseen: the misses decide on numbers or on the shape of a text, or have a general rule that is wrong.
 

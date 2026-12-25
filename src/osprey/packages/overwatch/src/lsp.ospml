@@ -97,7 +97,7 @@ module Lsp
 
     withStored (sess : Session::Store) = sess(index = Index::load (Engine::indexPath (sess.root, sess.cfg)))
 
-    opened (sess : Session::Store) =
+    opened sess =
         read = readAll sess
         read(outgoing = listConcat (watching sess.editor, read.outgoing))
 
@@ -259,7 +259,7 @@ module Lsp
             false => redrawn (withReply (next, id, JsonObject [JsonMember "symbol" (JsonString f.code.symbol), JsonMember "verdict" (Report::verdictToJson verdict)]))
 
     // The lens shows the verdict, and an editor asks for lenses only when a text changes.
-    redrawn (turn : Turn) = match turn.session.editor.redrawsLenses
+    redrawn turn = match turn.session.editor.redrawsLenses
         true => withNote (turn, Rpc::request ("overwatch-lenses", "workspace/codeLens/refresh", JsonNull))
         false => turn
 

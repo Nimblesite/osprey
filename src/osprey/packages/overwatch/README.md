@@ -50,7 +50,12 @@ In a pull request it reads the whole repository and reports on what the changed 
 - **MCP:** `overwatch mcp <folder>` gives an agent the tools `overwatch_scan` and `overwatch_inspect_symbol`, among others.
 - **LSP:** `overwatch lsp <folder>` shows findings in any editor that speaks the protocol.
 - **VS Code:** the [extension](../../../toolchain/overwatch-vscode/README.md) has both, and a dashboard.
-- **Desktop:** `desktop/build.sh` and `desktop/build.ps1` build the same dashboard as an app with a host from [osprey-native](https://github.com/Nimblesite/osprey-native). CI does not build it yet.
+- **Desktop:** the same dashboard as an app, with the launcher of [Osprey Native](https://ospreynative.dev/). It was tried on Linux only.
+
+```sh
+cd src/osprey/packages/overwatch/ui
+osprey-native run -- --bin /path/to/overwatch --root /path/to/your/code
+```
 
 ## The judge
 
