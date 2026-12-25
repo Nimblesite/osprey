@@ -579,6 +579,11 @@ jobs:
           name: osprey-build
       - name: Restore artifact permissions
         run: chmod +x target/release/osprey
+      # The package manager's consumer flow locks and fetches a Python plane through uv; without it those
+      # tests are replaced by the two that check the refusal, and the canary runs fewer than its floor.
+      - name: Install uv for the package manager's Python plane
+        if: ${{ matrix.canary == 'osprey-packages' }}
+        run: bash scripts/ci/install-tools.sh uv
       - name: Split canaries
         run: make split-canaries CANARY=${{ matrix.canary }}
 
