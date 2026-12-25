@@ -1,481 +1,203 @@
-// Shared transport-agnostic OverwatchEngine driving CLI, MCP, and LSP
-// ([OVERWATCH-SURFACES]).
+// Runs a scan from the files to the report ([OVERWATCH-SURFACES]). The command
+// line, the MCP server and the language server all go through here.
 
 namespace overwatch
 
-(** Shared incremental indexing, scanning, single-symbol inspection, and
-    `.overwatch.toml` configuration loader. *)
+(** Indexing, scanning, inspecting one function, and the state of an index. *)
 module Engine
-    (** Join two path segments without doubling `/`. *)
-    export joinPath (base, rel) = match isEmpty base || base == "."
-        true => rel
-        false => match endsWith (base, "/")
-            true => "${base}${rel}"
-            false => "${base}/${rel}"
+    // --- The index ---
 
-    (** Strip `root/` prefix from `fullPath` to yield a clean relative path. *)
-    export relativeTo (root, fullPath) =
-        cleanRoot = trimSlash (Classify::cleanPath root)
-        cleanFull = Classify::cleanPath fullPath
-        prefix = "${cleanRoot}/"
-        match startsWith (cleanFull, prefix)
-            true => drop (cleanFull, length prefix)
-            false => cleanFull
+    (** Where the index of the workspace at `root` is kept. *)
+    export indexPath (root, cfg : Types::Config) = Classify::within (root, cfg.indexPath)
 
-    trimSlash p = match endsWith (p, "/") && length p > 1
-        true => trimSlash (take (p, satSub (length p, 1)))
-        false => p
+    // The text at a path: what an editor holds, or else what is on disk.
+    textAt (root, open, path) = match mapGet (open, path)
+        Success text => Success(value = text)
+        Error _ => readFile (Classify::within (root, path))
 
-    (** Walk all non-ignored supported source files under `root`, sorted. *)
-    export walkWorkspace (root, cfg) =
-        cleanRoot = trimSlash (Classify::cleanPath root)
-        match walkDir (cleanRoot, cleanRoot, cfg)
-            Success files => Success(value = listSort files)
-            Error msg => Error(message = msg)
-
-    walkDir (root, dir, cfg) = match listDir dir
-        Error msg => Error(message = "could not list ${dir}: ${msg}")
-        Success entries => foldList (entries, Success(value = []), \(acc, entry) => visitEntry (acc, root, entry, cfg))
-
-    visitEntry (acc, root, entry, cfg) = match acc
+    (** `store` with every file under `root` up to date. `open` holds the texts
+        of files that an editor changed and did not save yet. *)
+    export refresh (root, store, open, cfg) = match Workspace::files (root, cfg)
         Error msg => Error(message = msg)
-        Success files =>
-            rel = relativeTo (root, entry)
-            match endsWith (entry, "/")
-                true => match Classify::isIgnoredDir (rel, cfg.ignoreGlobs)
-                    true => Success(value = files)
-                    false => match walkDir (root, trimSlash entry, cfg)
-                        Success nested => Success(value = listConcat (files, nested))
-                        Error msg => Error(message = msg)
-                false => match shouldKeepFile (rel, cfg)
-                    true => Success(value = listAppend (files, rel))
-                    false => Success(value = files)
+        Success paths => Success(value = Index::advance (store, Reader::scan (Reader::known store, paths, \path => textAt (root, open, path), cfg)))
 
-    shouldKeepFile (rel, cfg) =
-        !isEmpty (Classify::detectLanguage rel) && !Classify::isIgnoredPath (rel, cfg.ignoreGlobs)
+    (** `store` with only the files at `paths` up to date. *)
+    export refreshFiles (root, store, paths, open, cfg) =
+        read = filterList (paths, \p => Workspace::isSource (p, cfg))
+        isThere = \p => mapContains (open, p) || Workspace::isFile (Classify::within (root, p))
+        gone = Reader::forget (Reader::known store, filterList (read, \p => !isThere p))
+        Index::advance (store, Reader::update (gone, filterList (read, isThere), \path => textAt (root, open, path), cfg))
 
-    (** Exact raw-file digest so untouched files skip AST parsing completely while line shifts still refresh spans. *)
-    export fileDigest src =
-        "${length src}:${Hash::fnv64 (src, 2166136261)}:${Hash::contentHash src}"
-
-    (** Parse ONE file's AST (real language AST first, structural fallback second). *)
-    export extractSingleFile (root, rel, src, cfg) =
-        clean = Classify::cleanPath rel
-        AstExtract::extractFileWithHints (joinPath (root, clean), clean, src, cfg, true, Map ())
-
-    (** Extract all units from a list of relative file paths under `root`. *)
-    export extractWorkspace (root, relFiles, cfg) =
-        hasOsp = AstExtract::hasOspreyCompiler ()
-        pyAbs = mapList (filterList (relFiles, \r => Classify::detectLanguage (Classify::cleanPath r) == "python"), \r => joinPath (root, Classify::cleanPath r))
-        pyMap = AstExtract::extractPythonBatchMap pyAbs
-        match foldList (relFiles, Success(value = []), \(acc, rel) => extractOneFile (acc, root, rel, cfg, hasOsp, pyMap))
-            Error msg => Error(message = msg)
-            Success chunks => Success(value = FastIndex::concatChunks chunks)
-
-    extractOneFile (acc, root, rel, cfg, hasOsp, pyMap) = match acc
+    (** Reads the workspace at `root` and keeps the index. With `rebuild` it
+        starts from nothing. *)
+    export runIndex (root, cfg, rebuild) = match refresh (root, stored (root, cfg, rebuild), Map (), cfg)
         Error msg => Error(message = msg)
-        Success chunks =>
-            clean = Classify::cleanPath rel
-            absPath = joinPath (root, clean)
-            match readFile absPath
-                Error msg => Error(message = "could not read ${rel}: ${msg}")
-                Success src => Success(value = listAppend (chunks, AstExtract::extractFileWithHints (absPath, clean, src, cfg, hasOsp, pyMap)))
+        Success done => keep (root, cfg, done, done.store)
 
-    type IncrementalExtractAcc =
-        ieChunks : List<List<Types::CodeUnit>>
-        ieHashes : Map<string, string>
-        ieReparsed : int
-        ieDb : Salsa::SalsaDb
-        ieMemoHits : int
-        ieEarlyCutoffs : int
+    stored (root, cfg, rebuild) = match rebuild
+        true => Types::emptyStore ()
+        false => Index::load (indexPath (root, cfg))
 
-    type IncrementalExtractOut =
-        ieUnits : List<Types::CodeUnit>
-        ieHashes : Map<string, string>
-        ieReparsed : int
-        ieDb : Salsa::SalsaDb
-        ieMemoHits : int
-        ieEarlyCutoffs : int
-
-    // Group cached units by relative path so unchanged files reuse their cached AST units with 0 parsing.
-    groupUnitsByPath records =
-        foldList (records, Map (), appendUnitForPath)
-
-    appendUnitForPath (acc, rec) =
-        p = rec.unit.path
-        match mapGet (acc, p)
-            Success prev => mapSet (acc, p, listAppend (prev, rec.unit))
-            Error _ => mapSet (acc, p, [rec.unit])
-
-    embedModelKey () = "in:embed_model"
-
-    extractIncremental (root, relFiles, loaded, cfg, rebuild) =
-        canReuse = !rebuild && loaded.model == cfg.embeddingModel
-        cachedByPath = groupUnitsByPath loaded.records
-        db0 = match rebuild
-            true => Salsa::empty ()
-            false => loaded.salsa
-        db1 = Salsa::setInput (db0, embedModelKey (), "${cfg.embeddingProvider}:${cfg.embeddingModel}")
-        hasOsp = AstExtract::hasOspreyCompiler ()
-        pyCandidates = filterList (relFiles, \r => Classify::detectLanguage (Classify::cleanPath r) == "python" && (!canReuse || !mapContains (loaded.fileHashes, Classify::cleanPath r)))
-        pyMap = AstExtract::extractPythonBatchMap (mapList (pyCandidates, \r => joinPath (root, Classify::cleanPath r)))
-        init = Success(value = IncrementalExtractAcc(ieChunks = [], ieHashes = Map (), ieReparsed = 0, ieDb = db1, ieMemoHits = 0, ieEarlyCutoffs = 0))
-        match foldList (relFiles, init, \(acc, rel) => extractIncrementalFile (acc, root, rel, loaded.fileHashes, cachedByPath, canReuse, cfg, hasOsp, pyMap))
-            Error msg => Error(message = msg)
-            Success done => Success(value = IncrementalExtractOut(ieUnits = FastIndex::concatChunks done.ieChunks, ieHashes = done.ieHashes, ieReparsed = done.ieReparsed, ieDb = done.ieDb, ieMemoHits = done.ieMemoHits, ieEarlyCutoffs = done.ieEarlyCutoffs))
-
-    extractIncrementalFile (acc, root, rel, prevHashes, cachedByPath, canReuse, cfg, hasOsp, pyMap) = match acc
+    // `done` with `store`, once that is on disk.
+    keep (root, cfg, done : Index::Advance, store) = match Index::save (indexPath (root, cfg), store)
         Error msg => Error(message = msg)
-        Success st =>
-            clean = Classify::cleanPath rel
-            absPath = joinPath (root, clean)
-            match readFile absPath
-                Error msg => Error(message = "could not read ${clean}: ${msg}")
-                Success src => match AstExtract::isGeneratedSource src
-                    true => Success(value = st)
-                    false =>
-                        digest = fileDigest src
-                        nextHashes = mapSet (st.ieHashes, clean, digest)
-                        inKey = "in:file:${clean}"
-                        astKey = "q:ast:${clean}"
-                        dbIn = Salsa::setInput (st.ieDb, inKey, digest)
-                        hit = canReuse && isHashMatch (prevHashes, clean, digest) && Salsa::isGreen (dbIn, astKey, [inKey])
-                        match hit
-                            true =>
-                                step = Salsa::markVerified (dbIn, astKey)
-                                reused = match mapGet (cachedByPath, clean)
-                                    Success xs => xs
-                                    Error _ => []
-                                Success(value = IncrementalExtractAcc(ieChunks = listAppend (st.ieChunks, reused), ieHashes = nextHashes, ieReparsed = st.ieReparsed, ieDb = step.nextDb, ieMemoHits = satAdd (st.ieMemoHits, 1), ieEarlyCutoffs = st.ieEarlyCutoffs))
-                            false =>
-                                parsed = AstExtract::extractFileWithHints (absPath, clean, src, cfg, hasOsp, pyMap)
-                                step = Salsa::commitDerived (dbIn, astKey, Salsa::hashAstUnits parsed, [inKey])
-                                cutBump = match step.earlyCutoff
-                                    true => 1
-                                    false => 0
-                                Success(value = IncrementalExtractAcc(ieChunks = listAppend (st.ieChunks, parsed), ieHashes = nextHashes, ieReparsed = satAdd (st.ieReparsed, 1), ieDb = step.nextDb, ieMemoHits = st.ieMemoHits, ieEarlyCutoffs = satAdd (st.ieEarlyCutoffs, cutBump)))
+        Success _ => Success(value = done(store = store))
 
-    isHashMatch (prevHashes, rel, digest) = match mapGet (prevHashes, rel)
-        Success prev => prev == digest
-        Error _ => false
+    // --- A scan ---
 
-    // Commit per-file `q:embed:<path>` Salsa cells with output-hash early cutoff.
-    commitEmbedCells (db0, relFiles, allRecords) =
-        byPath = groupUnitsByPath allRecords
-        foldList (relFiles, db0, \(db, rel) => commitOneEmbedCell (db, Classify::cleanPath rel, byPath))
+    (** What a scan looks at: with `changed`, only that file is read again;
+        `only` is a glob for the functions to report on. *)
+    export type Scope =
+        rebuild : bool
+        changed : string
+        only : string
 
-    commitOneEmbedCell (db, clean, byPath) =
-        embedKey = "q:embed:${clean}"
-        deps = ["q:ast:${clean}", embedModelKey ()]
-        match Salsa::isGreen (db, embedKey, deps)
-            true => (Salsa::markVerified (db, embedKey)).nextDb
-            false =>
-                units = match mapGet (byPath, clean)
-                    Success xs => xs
-                    Error _ => []
-                (Salsa::commitDerived (db, embedKey, Salsa::hashAstUnits units, deps)).nextDb
+    (** Scans the workspace at `root` and keeps the index. *)
+    export runScan (root, cfg, scope : Scope) =
+        before = stored (root, cfg, scope.rebuild)
+        fresh = match isEmpty scope.changed || mapLength before.files == 0
+            true => refresh (root, before, Map (), cfg)
+            false => Success(value = refreshFiles (root, before, [Workspace::relativeTo (root, scope.changed)], Map (), cfg))
+        match fresh
+            Error msg => Error(message = msg)
+            Success done => judged (root, done, cfg, scope.only)
 
-    (** Outcome of running incremental indexing on a workspace. *)
-    export type IndexResult =
+    judged (root, done, cfg, only) =
+        found = filterList (findings (done.store, cfg), \f => isEmpty only || Classify::matchGlob (f.code.path, only))
+        match withPairs (done.store, cfg, only)
+            Error msg => Error(message = msg)
+            Success p =>
+                outcome = match cfg.judgeMode
+                    "off" => Judge::unasked (found, p.store)
+                    _ => Judge::review (found, p.pairs, p.store, cfg, \q => Judge::askModel (q, cfg))
+                store = p.store
+                match keep (root, cfg, done, store(verdicts = outcome.verdicts))
+                    Error msg => Error(message = msg)
+                    Success _ => Success(value = Types::ScanReport(root = root, judgeMode = cfg.judgeMode, stats = done.stats, skipped = Index::skipped store.files, findings = filterList (outcome.findings, Types::isDecided), undecided = filterList (outcome.findings, \f => !Types::isDecided f), judgeCalls = outcome.calls))
+
+    (** What the rules find in `store`, worst first, and last the functions they
+        cannot decide about. *)
+    export findings (store : Types::IndexStore, cfg : Types::Config) =
+        Evidence::findings (mapList (store.records, \r => r.unit), store.files, cfg.topK)
+
+    // The functions the judge reads beside the test most like each, and the
+    // store with the vectors that this took.
+    type Paired =
         store : Types::IndexStore
-        stats : Types::IndexStats
+        pairs : List<Similar::Pair>
 
-    (** Incrementally update (or rebuild) the vector index under `root` and
-        persist `.overwatch/index.json`. Untouched files incur 0 AST parses and 0 embed calls. *)
-    export runIndex (root, cfg, rebuild) =
-        idxFile = joinPath (root, cfg.indexPath)
-        existingRes = match rebuild
-            true => Success(value = Types::emptyStore (cfg.embeddingModel, cfg.embeddingDims))
-            false => Index::loadStore (idxFile, cfg.embeddingModel, cfg.embeddingDims)
-        match existingRes
+    withPairs (store, cfg, only) = match cfg.judgeMode == "always"
+        false => Success(value = Paired(store = store, pairs = []))
+        true => match Embed::fill (store.records, cfg)
             Error msg => Error(message = msg)
-            Success loaded => match walkWorkspace (root, cfg)
-                Error msg => Error(message = msg)
-                Success relFiles => match extractIncremental (root, relFiles, loaded, cfg, rebuild)
-                    Error msg => Error(message = msg)
-                    Success ex => finishIndex (idxFile, loaded, relFiles, ex, cfg)
+            Success records =>
+                pairs = filterList (Similar::pairs (records, cfg), \p => isEmpty only || Classify::matchGlob (p.code.path, only))
+                Success(value = Paired(store = store(records = records), pairs = pairs))
 
-    finishIndex (idxFile, loaded, relFiles, ex : IncrementalExtractOut, cfg) =
-        delta = Index::planDelta (ex.ieUnits, loaded.records, cfg.embeddingModel)
-        counts = Index::countAddedAndUpdated (delta.toEmbed, loaded.records)
-        match Embed::embedBatch (delta.toEmbed, cfg)
-            Error msg => Error(message = msg)
-            Success vecs =>
-                nowMs = nowUnixMillis ()
-                actualDims = inferDims (vecs, loaded.dims, cfg.embeddingDims)
-                merged = Index::mergeRecords (delta.unchanged, delta.toEmbed, vecs, cfg.embeddingModel, actualDims, nowMs)
-                dbEmb = commitEmbedCells (ex.ieDb, relFiles, merged)
-                nextStore = Types::IndexStore(version = 1, model = cfg.embeddingModel, dims = actualDims, fileHashes = ex.ieHashes, records = merged, verdicts = loaded.verdicts, salsa = dbEmb, cachedFindings = loaded.cachedFindings)
-                match Index::saveStore (idxFile, nextStore)
-                    Error msg => Error(message = msg)
-                    Success _ =>
-                        codeCount = listLength (Score::filterCode merged)
-                        testCount = listLength (Score::filterTests merged)
-                        stats = Types::IndexStats(
-                        filesScanned = listLength relFiles,
-                        filesReparsed = ex.ieReparsed,
-                        codeUnits = codeCount,
-                        testUnits = testCount,
-                        added = counts.added,
-                        updated = counts.updated,
-                        evicted = listLength delta.toEvict,
-                        unchanged = listLength delta.unchanged,
-                        salsaRevision = dbEmb.revision,
-                        salsaEarlyCutoffs = ex.ieEarlyCutoffs,
-                        salsaMemoHits = ex.ieMemoHits)
-                        Success(value = IndexResult(store = nextStore, stats = stats))
+    // --- One function ---
 
-    inferDims (vecs, loadedDims, fallbackDims) = match vecs
-        [first, ..._] => match listLength first > 0
-            true => listLength first
-            false => fallbackDims
-        [] => match loadedDims > 0
-            true => loadedDims
-            false => fallbackDims
-
-    (** Fast single-file Salsa AST-delta update when a file watcher notifies that ONE file changed:
-        skips directory walking completely, loads the AST of ONLY `changedRel`, runs Salsa
-        early-cutoff verification, and re-scores ONLY affected Code files. *)
-    export runScanChanged (root, cfg, changedRel, onlyGlob) =
-        cleanRel = relativeTo (root, changedRel)
-        idxFile = joinPath (root, cfg.indexPath)
-        match Index::loadStore (idxFile, cfg.embeddingModel, cfg.embeddingDims)
-            Error msg => Error(message = msg)
-            Success loaded => match isEmpty loaded.records || loaded.model != cfg.embeddingModel || !shouldKeepFile (cleanRel, cfg)
-                true => runScan (root, cfg, onlyGlob)
-                false => applySingleFileDelta (root, idxFile, loaded, cleanRel, cfg, onlyGlob)
-
-    applySingleFileDelta (root, idxFile, loaded, cleanRel, cfg, onlyGlob) =
-        absPath = joinPath (root, cleanRel)
-        kept = filterList (loaded.records, \r => r.unit.path != cleanRel)
-        prevForFile = filterList (loaded.records, \r => r.unit.path == cleanRel)
-        inKey = "in:file:${cleanRel}"
-        astKey = "q:ast:${cleanRel}"
-        embedKey = "q:embed:${cleanRel}"
-        dbModel = Salsa::setInput (loaded.salsa, embedModelKey (), "${cfg.embeddingProvider}:${cfg.embeddingModel}")
-        match pathKind absPath
-            Success "file" => match readFile absPath
-                Error msg => Error(message = "could not read ${cleanRel}: ${msg}")
-                Success src =>
-                    digest = fileDigest src
-                    dbIn = Salsa::setInput (dbModel, inKey, digest)
-                    match isHashMatch (loaded.fileHashes, cleanRel, digest) && Salsa::isGreen (dbIn, astKey, [inKey])
-                        true =>
-                            st = Salsa::markVerified (dbIn, astKey)
-                            sameStore = loaded(salsa = st.nextDb)
-                            stats = Types::IndexStats(filesScanned = mapLength loaded.fileHashes, filesReparsed = 0, codeUnits = listLength (Score::filterCode loaded.records), testUnits = listLength (Score::filterTests loaded.records), added = 0, updated = 0, evicted = 0, unchanged = listLength loaded.records, salsaRevision = st.nextDb.revision, salsaEarlyCutoffs = 0, salsaMemoHits = 1)
-                            finalizeScan (root, idxFile, sameStore, stats, cfg, onlyGlob)
-                        false =>
-                            units = extractSingleFile (root, cleanRel, src, cfg)
-                            astStep = Salsa::commitDerived (dbIn, astKey, Salsa::hashAstUnits units, [inKey])
-                            cutBump = match astStep.earlyCutoff
-                                true => 1
-                                false => 0
-                            // SALSA EARLY CUTOFF: if normalized AST output hash did not change (e.g. comment/whitespace edit),
-                            // skip embedding AND keep q:embed green so downstream scoring stays 100% green!
-                            match astStep.earlyCutoff && Salsa::isGreen (astStep.nextDb, embedKey, [astKey, embedModelKey ()])
-                                true =>
-                                    embGreen = Salsa::markVerified (astStep.nextDb, embedKey)
-                                    nextHashes = mapSet (loaded.fileHashes, cleanRel, digest)
-                                    cutStore = loaded(fileHashes = nextHashes, salsa = embGreen.nextDb)
-                                    _ = Index::saveStore (idxFile, cutStore) ?: ""
-                                    stats = Types::IndexStats(filesScanned = mapLength nextHashes, filesReparsed = 1, codeUnits = listLength (Score::filterCode loaded.records), testUnits = listLength (Score::filterTests loaded.records), added = 0, updated = 0, evicted = 0, unchanged = listLength loaded.records, salsaRevision = embGreen.nextDb.revision, salsaEarlyCutoffs = cutBump, salsaMemoHits = 1)
-                                    finalizeScan (root, idxFile, cutStore, stats, cfg, onlyGlob)
-                                false =>
-                                    delta = Index::planDelta (units, prevForFile, cfg.embeddingModel)
-                                    counts = Index::countAddedAndUpdated (delta.toEmbed, prevForFile)
-                                    match Embed::embedBatch (delta.toEmbed, cfg)
-                                        Error msg => Error(message = msg)
-                                        Success vecs =>
-                                            nowMs = nowUnixMillis ()
-                                            actualDims = inferDims (vecs, loaded.dims, cfg.embeddingDims)
-                                            fileMerged = Index::mergeRecords (delta.unchanged, delta.toEmbed, vecs, cfg.embeddingModel, actualDims, nowMs)
-                                            all = listSortBy (listConcat (kept, fileMerged), \(a, b) => Score::compareStrings (a.unit.id, b.unit.id))
-                                            embStep = Salsa::commitDerived (astStep.nextDb, embedKey, Salsa::hashAstUnits units, [astKey, embedModelKey ()])
-                                            nextHashes = mapSet (loaded.fileHashes, cleanRel, digest)
-                                            nextStore = Types::IndexStore(version = loaded.version, model = cfg.embeddingModel, dims = actualDims, fileHashes = nextHashes, records = all, verdicts = loaded.verdicts, salsa = embStep.nextDb, cachedFindings = loaded.cachedFindings)
-                                            _ = Index::saveStore (idxFile, nextStore) ?: ""
-                                            stats = Types::IndexStats(filesScanned = mapLength nextHashes, filesReparsed = 1, codeUnits = listLength (Score::filterCode all), testUnits = listLength (Score::filterTests all), added = counts.added, updated = counts.updated, evicted = listLength delta.toEvict, unchanged = satAdd (listLength kept, listLength delta.unchanged), salsaRevision = embStep.nextDb.revision, salsaEarlyCutoffs = cutBump, salsaMemoHits = 0)
-                                            finalizeScan (root, idxFile, nextStore, stats, cfg, onlyGlob)
-            Success _ => evictDeletedFile (root, idxFile, loaded, cleanRel, cfg, onlyGlob, kept, prevForFile, dbModel, inKey, astKey, embedKey)
-            Error _ => evictDeletedFile (root, idxFile, loaded, cleanRel, cfg, onlyGlob, kept, prevForFile, dbModel, inKey, astKey, embedKey)
-
-    evictDeletedFile (root, idxFile, loaded, cleanRel, cfg, onlyGlob, kept, prevForFile, dbModel, inKey, astKey, embedKey) =
-        nextHashes = dropHashKey (loaded.fileHashes, cleanRel)
-        dbDel = Salsa::removeKey (Salsa::removeKey (Salsa::removeKey (dbModel, inKey), astKey), embedKey)
-        nextStore = Types::IndexStore(version = loaded.version, model = cfg.embeddingModel, dims = loaded.dims, fileHashes = nextHashes, records = kept, verdicts = loaded.verdicts, salsa = dbDel, cachedFindings = loaded.cachedFindings)
-        _ = Index::saveStore (idxFile, nextStore) ?: ""
-        stats = Types::IndexStats(filesScanned = mapLength nextHashes, filesReparsed = 1, codeUnits = listLength (Score::filterCode kept), testUnits = listLength (Score::filterTests kept), added = 0, updated = 0, evicted = listLength prevForFile, unchanged = listLength kept, salsaRevision = dbDel.revision, salsaEarlyCutoffs = 0, salsaMemoHits = 0)
-        finalizeScan (root, idxFile, nextStore, stats, cfg, onlyGlob)
-
-    dropHashKey (hashes, target) =
-        keys = filterList (mapKeys hashes, \k => k != target)
-        foldList (keys, Map (), \(m, k) => mapSet (m, k, mapGet (hashes, k) ?: ""))
-
-    (** Incrementally update the index and scan Code units via Salsa red-green memoization. *)
-    export runScan (root, cfg, onlyGlob) = runScanWithRebuild (root, cfg, onlyGlob, false)
-
-    (** Run scan with optional full index rebuild (`--rebuild`). *)
-    export runScanWithRebuild (root, cfg, onlyGlob, rebuild) = match runIndex (root, cfg, rebuild)
-        Error msg => Error(message = msg)
-        Success idxRes => finalizeScan (root, joinPath (root, cfg.indexPath), idxRes.store, idxRes.stats, cfg, onlyGlob)
-
-    finalizeScan (root, idxFile, store, stats, cfg, onlyGlob) =
-        sr = Salsa::planAndRunScores (store.salsa, store.cachedFindings, store.records, cfg, onlyGlob)
-        judged = Judge::evaluate (sr.srFindings, store, cfg)
-        storeAfter = Types::IndexStore(
-        version = store.version,
-        model = store.model,
-        dims = store.dims,
-        fileHashes = store.fileHashes,
-        records = store.records,
-        verdicts = judged.verdicts,
-        salsa = sr.srDb,
-        cachedFindings = sr.srCachedFindings)
-        shouldSave = sr.srRecomputedPaths > 0 || judged.freshCalls > 0 || sr.srDb.revision != store.salsa.revision
-        _ = match shouldSave
-            true => Index::saveStore (idxFile, storeAfter) ?: ""
-            false => ""
-        finalStats = stats(
-        salsaRevision = sr.srDb.revision,
-        salsaEarlyCutoffs = satAdd (stats.salsaEarlyCutoffs, sr.srEarlyCutoffs),
-        salsaMemoHits = satAdd (stats.salsaMemoHits, sr.srMemoHits))
-        report = Types::ScanReport(
-        root = root,
-        analysisMode = cfg.analysisMode,
-        embeddingProvider = cfg.embeddingProvider,
-        embeddingModel = cfg.embeddingModel,
-        stats = finalStats,
-        findings = judged.findings,
-        freshJudgeCalls = judged.freshCalls,
-        cachedJudgeCalls = judged.cachedCalls)
-        Success(value = report)
-
-    (** Inspect one specific Code symbol's top-K Test-only neighbors plus cached/fresh verdict. *)
-    export inspectSymbol (root, cfg, relPath, symbol) = match runIndex (root, cfg, false)
-        Error msg => Error(message = msg)
-        Success idxRes =>
-            cleanRel = Classify::cleanPath relPath
-            codeRecs = Score::filterCode idxRes.store.records
-            matched = filterList (codeRecs, \r => r.unit.symbol == symbol && (isEmpty cleanRel || r.unit.path == cleanRel || endsWith (r.unit.path, cleanRel)))
-            match matched
-                [] => Error(message = "no Code symbol `${symbol}` found in `${relPath}`")
-                [target, ..._] =>
-                    testRecs = Score::filterTests idxRes.store.records
-                    neighbors = Score::topTestNeighbors (target, testRecs, cfg)
-                    verdictRes = resolveInspectVerdict (root, idxRes.store, target.unit, neighbors, cfg)
-                    Success(value = SymbolInspection(code = target.unit, neighbors = neighbors, verdict = verdictRes.ivVerdict, verdictCached = verdictRes.ivCached))
-
-    type InspectVerdictOut =
-        ivVerdict : Types::JudgeVerdict
-        ivCached : bool
-
-    resolveInspectVerdict (root, store, codeUnit, neighbors, cfg) = match neighbors
-        [] => InspectVerdictOut(ivVerdict = Types::Unjudged, ivCached = false)
-        [best, ..._] =>
-            testRecs = filterList (store.records, \r => r.unit.id == best.testId)
-            match testRecs
-                [] => InspectVerdictOut(ivVerdict = Types::Unjudged, ivCached = false)
-                [tRec, ..._] =>
-                    resolved = Judge::resolveConfig cfg
-                    key = Judge::cacheKey (codeUnit.contentHash, tRec.unit.contentHash, resolved.rjModel)
-                    match mapGet (store.verdicts, key)
-                        Success cached => InspectVerdictOut(ivVerdict = cached, ivCached = true)
-                        Error _ => match cfg.judgeMode == "off"
-                            true => InspectVerdictOut(ivVerdict = Types::Unjudged, ivCached = false)
-                            false =>
-                                synthetic = Types::Finding(
-                                code = codeUnit,
-                                severity = Types::NeedsReviewSev,
-                                topScore = best.score,
-                                topCosine = best.cosine,
-                                topLiteralOverlap = best.literalOverlap,
-                                neighbors = neighbors,
-                                verdict = Types::Unjudged,
-                                hypothesis = "",
-                                kernelStatus = "unverified",
-                                kernelWitness = "",
-                                kernelFixtures = 0,
-                                detectedBy = "embeddings")
-                                judged = Judge::evaluate ([synthetic], store, cfg)
-                                _ = match judged.freshCalls > 0
-                                    true => Index::saveStore (joinPath (root, cfg.indexPath), store(verdicts = judged.verdicts)) ?: ""
-                                    false => ""
-                                finalV = match judged.findings
-                                    [f, ..._] => f.verdict
-                                    [] => Types::Unjudged
-                                InspectVerdictOut(ivVerdict = finalV, ivCached = judged.cachedCalls > 0)
-
-    (** Deep-dive inspection result for one Code symbol. *)
-    export type SymbolInspection =
+    (** A function with the finding about it, if any, and the tests beside it. *)
+    export type Inspection =
         code : Types::CodeUnit
+        findings : List<Types::Finding>
         neighbors : List<Types::Neighbor>
         verdict : Types::JudgeVerdict
-        verdictCached : bool
 
-    (** Update ONLY one file in an in-memory `IndexStore` (used by LSP didSave/didChange). *)
-    export updateSingleFile (store, relPath, source, cfg) =
-        clean = Classify::cleanPath relPath
-        kept = filterList (store.records, \r => r.unit.path != clean)
-        prevForFile = filterList (store.records, \r => r.unit.path == clean)
-        lang = Classify::detectLanguage clean
-        astUnits = AstExtract::extractViaRealAst (clean, clean, lang, source, cfg)
-        units = match isEmpty astUnits
-            true => Extract::extractFile (clean, source, cfg)
-            false => astUnits
-        delta = Index::planDelta (units, prevForFile, cfg.embeddingModel)
-        match Embed::embedBatch (delta.toEmbed, cfg)
+    (** Looks at the function `symbol` of the file at `path`, or of any file
+        when that is empty. *)
+    export inspect (root, cfg, path, symbol) = match runIndex (root, cfg, false)
+        Error msg => Error(message = msg)
+        Success done => match filterList (done.store.records, \r => isAsked (r.unit, path, symbol))
+            [] => Error(message = "there is no function `${symbol}` in `${path}`")
+            [target, ..._] => inspected (root, cfg, done, target.unit)
+
+    isAsked (u : Types::CodeUnit, path, symbol) =
+        clean = Classify::cleanPath path
+        Types::isCode u.kind && u.symbol == symbol && (isEmpty clean || u.path == clean || endsWith (u.path, "/${clean}"))
+
+    // Only the tests and the function itself need vectors here.
+    inspected (root, cfg, done : Index::Advance, unit) =
+        near = filterList (done.store.records, \r => r.unit.id == unit.id || Types::isTest r.unit.kind)
+        match Embed::fill (near, cfg)
             Error msg => Error(message = msg)
-            Success vecs =>
-                nowMs = nowUnixMillis ()
-                actualDims = inferDims (vecs, store.dims, cfg.embeddingDims)
-                fileMerged = Index::mergeRecords (delta.unchanged, delta.toEmbed, vecs, cfg.embeddingModel, actualDims, nowMs)
-                all = listSortBy (listConcat (kept, fileMerged), \(a, b) => Score::compareStrings (a.unit.id, b.unit.id))
-                digest = fileDigest source
-                db1 = Salsa::setInput (store.salsa, "in:file:${clean}", digest)
-                astStep = Salsa::commitDerived (db1, "q:ast:${clean}", Salsa::hashAstUnits units, ["in:file:${clean}"])
-                embStep = Salsa::commitDerived (astStep.nextDb, "q:embed:${clean}", Salsa::hashAstUnits units, ["q:ast:${clean}", embedModelKey ()])
-                nextHashes = mapSet (store.fileHashes, clean, digest)
-                Success(value = Types::IndexStore(version = store.version, model = cfg.embeddingModel, dims = actualDims, fileHashes = nextHashes, records = all, verdicts = store.verdicts, salsa = embStep.nextDb, cachedFindings = store.cachedFindings))
+            Success filled =>
+                about = filterList (findings (done.store, cfg), \f => f.code.id == unit.id)
+                hits = nearTests (filled, unit, cfg)
+                store = withRecords (done.store, filled)
+                outcome = match cfg.judgeMode
+                    "off" => Judge::unasked (about, store)
+                    _ => Judge::review (about, asPairs (unit, hits), store, cfg, \q => Judge::askModel (q, cfg))
+                match keep (root, cfg, done, store(verdicts = outcome.verdicts))
+                    Error msg => Error(message = msg)
+                    Success _ => Success(value = Inspection(code = unit, findings = outcome.findings, neighbors = beside (outcome.findings, hits, cfg), verdict = verdictOf outcome.findings))
 
-    (** Summary of persisted index health for `overwatch status` and MCP/LSP. *)
-    export type StatusInfo =
+    nearTests (records, unit : Types::CodeUnit, cfg : Types::Config) =
+        space = FastIndex::prepareSpace (records, cfg)
+        match filterList (space.psCodes, \c => c.pcRec.unit.id == unit.id)
+            [] => []
+            [code, ..._] => Similar::nearest (space, code, 0.0, cfg.topK)
+
+    withRecords (store : Types::IndexStore, filled) =
+        byId = foldList (filled, Map (), \(m, r) => mapSet (m, r.unit.id, r))
+        store(records = mapList (store.records, \r => mapGet (byId, r.unit.id) ?: r))
+
+    asPairs (unit, hits : List<Similar::Hit>) =
+        mapList (listTake (hits, 1), \h => Similar::Pair(code = unit, test = h.test, similarity = h.similarity))
+
+    // The tests of a finding first, then the ones that read most like it.
+    beside (found : List<Types::Finding>, hits, cfg : Types::Config) =
+        shown = foldList (found, [], \(acc, f) => listConcat (acc, f.neighbors))
+        ids = mapList (shown, \n => n.testId)
+        others = filterList (hits, \h => !listContains (ids, h.test.id))
+        listTake (listConcat (mapList (shown, \n => measured (n, hits)), mapList (others, \h => Similar::neighbor (h.test, Types::Measured h.similarity, []))), cfg.topK)
+
+    measured (n : Types::Neighbor, hits : List<Similar::Hit>) = match filterList (hits, \h => h.test.id == n.testId)
+        [] => n
+        [h, ..._] => n(similarity = Types::Measured h.similarity)
+
+    verdictOf (found : List<Types::Finding>) = match found
+        [] => Types::Unjudged
+        [f, ..._] => f.verdict
+
+    // --- The state of an index ---
+
+    (** What an index holds, and how many files it is behind on. *)
+    export type Status =
         root : string
         indexExists : bool
-        provider : string
         model : string
-        dims : int
         codeUnits : int
         testUnits : int
-        cachedVerdicts : int
+        vectors : int
+        verdicts : int
         staleFiles : int
 
-    (** Inspect index health and count stale/missing units without re-embedding. *)
-    export runStatus (root, cfg) =
-        idxFile = joinPath (root, cfg.indexPath)
-        exists = match pathKind idxFile
-            Success "file" => true
-            Success _ => false
-            Error _ => false
-        match Index::loadStore (idxFile, cfg.embeddingModel, cfg.embeddingDims)
+    (** Compares the index of the workspace at `root` with its files. *)
+    export status (root, cfg) =
+        store = stored (root, cfg, false)
+        match refresh (root, store, Map (), cfg)
             Error msg => Error(message = msg)
-            Success store => match walkWorkspace (root, cfg)
-                Error msg => Error(message = msg)
-                Success relFiles => match extractWorkspace (root, relFiles, cfg)
-                    Error msg => Error(message = msg)
-                    Success units =>
-                        delta = Index::planDelta (units, store.records, cfg.embeddingModel)
-                        stale = satAdd (listLength delta.toEmbed, listLength delta.toEvict)
-                        Success(value = StatusInfo(
-                        root = root,
-                        indexExists = exists,
-                        provider = cfg.embeddingProvider,
-                        model = store.model,
-                        dims = store.dims,
-                        codeUnits = listLength (Score::filterCode store.records),
-                        testUnits = listLength (Score::filterTests store.records),
-                        cachedVerdicts = mapLength store.verdicts,
-                        staleFiles = stale))
+            Success now =>
+                gone = filterList (mapKeys store.files, \p => !mapContains (now.store.files, p))
+                Success(value = Status(
+                root = root,
+                indexExists = Workspace::isFile (indexPath (root, cfg)),
+                model = Embed::modelName cfg,
+                codeUnits = listLength (filterList (store.records, \r => Types::isCode r.unit.kind)),
+                testUnits = listLength (filterList (store.records, \r => Types::isTest r.unit.kind)),
+                vectors = listLength (filterList (store.records, \r => !isEmpty r.vector)),
+                verdicts = mapLength store.verdicts,
+                staleFiles = satAdd (now.stats.filesReparsed, listLength gone)))
 
-    (** Load `.overwatch.toml` if present under `root` (or explicit `configPath`). *)
-    export loadConfig (root, configPath) = Config::loadConfig (root, configPath)
+    (** A status as JSON. *)
+    export statusToJson (st : Status) =
+        JsonObject [
+        JsonMember "root" (JsonString st.root),
+        JsonMember "indexExists" (JsonBool st.indexExists),
+        JsonMember "model" (JsonString st.model),
+        JsonMember "codeUnits" (JsonInt st.codeUnits),
+        JsonMember "testUnits" (JsonInt st.testUnits),
+        JsonMember "vectors" (JsonInt st.vectors),
+        JsonMember "verdicts" (JsonInt st.verdicts),
+        JsonMember "staleFiles" (JsonInt st.staleFiles)
+        ]

@@ -1,0 +1,69 @@
+// Finds the tests that read most like a function ([OVERWATCH-SIMILAR]).
+//
+// This is no evidence: code often reads like its tests. It only picks what an
+// LLM judge or a person looks at.
+
+namespace overwatch
+
+(** Nearest tests of a function, by the cosine of their embeddings. *)
+module Similar
+    (** A test and how much it reads like the function it was looked up for. *)
+    export type Hit =
+        test : Types::CodeUnit
+        similarity : float
+
+    (** A function with the test most like it. *)
+    export type Pair =
+        code : Types::CodeUnit
+        test : Types::CodeUnit
+        similarity : float
+
+    (** Dot product of two vectors of length 1, within `[0.0, 1.0]`. *)
+    export cosine (a, b) =
+        n = min (listLength a) (listLength b)
+        ScoreMath::clamp01 (fold (range (0, n), 0.0, \(sum, i) => sum + (listGet (a, i) ?: 0.0) * (listGet (b, i) ?: 0.0)))
+
+    (** The test `t` as it stands beside a function in a report. *)
+    export neighbor (t : Types::CodeUnit, similarity, shared) =
+        Types::Neighbor(testId = t.id, testPath = t.path, testSymbol = t.symbol, testStartLine = t.startLine, testEndLine = t.endLine, similarity = similarity, sharedInputs = shared)
+
+    (** The tests in the language of `code` that are at least `least` like it,
+        most alike first, `count` at most. *)
+    export nearest (space : FastIndex::PreparedSpace, code : FastIndex::PreparedCode, least, count) =
+        found = mapList (candidates (space.psSearch, code, least), \i => hitAt (space.psSearch, code, i))
+        kept = filterList (found, \h => h.similarity >= least && Types::isTest h.test.kind)
+        listTake (listSortBy (kept, compareHits), count)
+
+    candidates (search, code : FastIndex::PreparedCode, least) =
+        all = match search.useSparse
+            true => FastIndex::cauchyCandidates (search, code.pcSparse, least)
+            false => toList (range (0, listLength search.testArr))
+        FastIndex::filterSameFamily (search, all, code.pcRec.unit.language)
+
+    hitAt (search : FastIndex::SearchIndex, code : FastIndex::PreparedCode, i) = match listGet (search.testArr, i)
+        Error _ => Hit(test = code.pcRec.unit, similarity = -1.0)
+        Success r =>
+            alike = match search.useSparse
+                true => FastIndex::sparseDenseDot (code.pcSparse, r.vector)
+                false => cosine (code.pcRec.vector, r.vector)
+            Hit(test = r.unit, similarity = alike)
+
+    compareHits (a : Hit, b : Hit) =
+        Order::either (Order::down (a.similarity, b.similarity), Order::strings (a.test.id, b.test.id))
+
+    (** Each function of at least `cfg.minLines` lines with the test most like
+        it, when that is at least `cfg.minSimilarity` alike. Most alike first,
+        and none that a comment says to leave alone. *)
+    export pairs (records, cfg : Types::Config) =
+        space = FastIndex::prepareSpace (records, cfg)
+        asked = filterList (space.psCodes, \c => lineCount c.pcRec.unit >= cfg.minLines && !c.pcRec.unit.facts.suppressed)
+        listSortBy (foldList (asked, [], \(acc, c) => addPair (acc, space, c, cfg.minSimilarity)), comparePairs)
+
+    lineCount (u : Types::CodeUnit) = satAdd (satSub (u.endLine, u.startLine), 1)
+
+    addPair (acc, space, code, least) = match nearest (space, code, least, 1)
+        [] => acc
+        [hit, ..._] => listAppend (acc, Pair(code = code.pcRec.unit, test = hit.test, similarity = hit.similarity))
+
+    comparePairs (a : Pair, b : Pair) =
+        Order::either (Order::down (a.similarity, b.similarity), Order::strings (a.code.id, b.code.id))

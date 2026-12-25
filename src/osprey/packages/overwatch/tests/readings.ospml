@@ -1,0 +1,79 @@
+// Tricky source files in every language, with what has to be read off them
+// written out by hand ([OVERWATCH-READING]).
+
+namespace overwatch_tests
+
+import overwatch::Inputs
+import overwatch::Reader
+import overwatch::Types
+
+(** Says in words what the reader finds in the files of a fixture. *)
+module Readings
+    NOTE = "#"
+
+    (** What the reader finds is what the head of the fixture says: every
+        function and test with its lines, what it decides on and what it hands
+        over, and nothing more. *)
+    export check (fixture : Fixtures::Fixture) =
+        written = filterList (listDrop (fixture.head, 1), \line => !isEmpty (trim line) && !startsWith (line, NOTE))
+        expect (join (found fixture.files, "\n"), join (written, "\n"))
+
+    found (files : List<Fixtures::File>) =
+        texts = foldList (files, Map (), \(m, f) => mapSet (m, f.path, f.text))
+        none = Reader::Pass(files = Map (), units = Map (), reparsed = 0)
+        pass = Reader::scan (none, mapList (files, \f => f.path), \path => mapGet (texts, path), Types::defaultConfig ())
+        units = foldList (files, [], \(acc, f) => listConcat (acc, mapGet (pass.units, f.path) ?: []))
+        code = foldList (filterList (units, \u => Types::isCode u.kind), [], \(acc, u) => listConcat (acc, u.facts.names))
+        foldList (units, [], \(acc, u) => listConcat (acc, inWords (u, code)))
+
+    inWords (u, code) =
+        header = "${Types::kindLabel u.kind} ${u.path}:${u.startLine}-${u.endLine} ${u.symbol}"
+        facts = match Types::isCode u.kind
+            true => codeWords u
+            false => testWords (u.facts.inputs, code)
+        listPrepend (mapList (facts, \line => "    ${line}"), header)
+
+    // --- Functions ---
+
+    codeWords (u : Types::CodeUnit) =
+        f = u.facts
+        short = join (listReverse f.names, ".")
+        listConcat (when (short != u.symbol, "is known as ${join (f.names, ", ")}"), listConcat (when (!isEmpty f.mentions, "calls ${join (f.mentions, ", ")}"), listConcat (mapList (f.decisions, decision), listConcat (when (f.tags > 0, "weighs ${f.tags} plain words"), listConcat (othersWords f.others, when (f.suppressed, "is left alone"))))))
+
+    othersWords others = match others
+        Types::Refused => []
+        Types::HandedBack => ["hands back any other text"]
+        Types::WorkedOut => ["works out an answer for any other text"]
+
+    when (holds, words) = match holds
+        true => [words]
+        false => []
+
+    decision (d : Types::Decision) =
+        verb = match d.asked
+            true => "looks for"
+            false => "decides on"
+        answer = match d.respelled
+            true => ", answered with its own letters"
+            false => match d.canned
+                true => ", answered with a constant"
+                false => ""
+        "${verb} ${quote d.value} in line ${d.line}${answer}"
+
+    quote text = jsonEncode (JsonString text) ?: text
+
+    // --- Tests ---
+
+    // Only calls of functions of the fixture are of interest.
+    testWords (inputs : List<Inputs::Input>, code) =
+        wanted = filterList (inputs, \x => listContains (code, x.callee))
+        callees = foldList (wanted, [], \(acc, x) => once (acc, x.callee))
+        mapList (callees, \name => "gives ${name} ${join (mapList (filterList (wanted, \x => x.callee == name), given), ", ")}")
+
+    once (acc, name) = match listContains (acc, name)
+        true => acc
+        false => listAppend (acc, name)
+
+    given (x : Inputs::Input) = match x.column < 0
+        true => quote x.value
+        false => "${quote x.value} from column ${x.column}"

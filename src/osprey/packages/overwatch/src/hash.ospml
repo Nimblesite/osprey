@@ -1,76 +1,58 @@
-// Deterministic 128-bit content hashing (dual 64-bit FNV-1a) and signed
-// feature projection hashes for Overwatch ([OVERWATCH-INDEX]).
+// Hashes of texts ([OVERWATCH-INDEX]): to tell whether a file or a function
+// changed, and to spread words over the dimensions of a vector.
 
 namespace overwatch
 
-(** Pure hashing utilities: normalized content hashes and signed vector buckets. *)
+(** 64-bit FNV-1a digests, and signed buckets for feature hashing. *)
 module Hash
     FNV_PRIME = 1099511628211
-    SEED_A = 1469598103934665603
-    SEED_B = 6364136223846793005
+    SEED = 1469598103934665603
+    SIGN_SEED = 6364136223846793005
     HEX = "0123456789abcdef"
+    // Reading a byte costs time in proportion to the text it is read from, so
+    // long lines are read in pieces of this size.
+    PIECE = 1024
+    LINE_END = 10
 
-    (** FNV-1a 64-bit step over one byte using wrapping arithmetic. *)
     step (h, b) = wrapMul (bitXor (h, b), FNV_PRIME)
 
-    (** Compute a 64-bit FNV-1a hash of `text` starting from `seed` in O(L) time. *)
-    export fnv64 (text, seed) = match byteLength text <= 256
-        true => fnv64Short (text, seed)
-        false => hashLines (lines text, seed)
-
-    fnv64Short (text, seed) =
+    fnv (text, seed) =
         fold (range (0, byteLength text), seed, \(h, i) => step (h, byteAt (text, i) ?: 0))
 
-    hashLines (ls, seed) =
-        foldList (ls, seed, hashOneLine)
+    (** Digest of `text`: 16 hex digits and its length. *)
+    export digest text =
+        "${hex64 (foldList (lines text, SEED, hashLine))}-${byteLength text}"
 
-    hashOneLine (h, line) =
+    hashLine (h, line) =
         n = byteLength line
-        h1 = match n <= 2048
-            true => fnv64Short (line, h)
-            false => fnv64Short (take (line, 1024), step (h, n))
-        step (h1, 10)
+        last = match PIECE >= n
+            true => fnv (line, h)
+            false => fold (range (0, satAdd (try (intDiv (n, PIECE)) ?: 0, 1)), h, \(acc, k) => fnv (pieceOf (line, k, n), acc))
+        step (last, LINE_END)
 
-    (** Render one 64-bit integer as 16 lowercase hexadecimal digits. *)
+    pieceOf (line, k, n) =
+        from = min (satMul (k, PIECE), n)
+        substring (line, from, min (satAdd (from, PIECE), n)) ?: ""
+
     hex64 n =
         join (mapList (toList (range (0, 16)), \i => nibble (n, satSub (15, i))), "")
 
-    nibble (n, shiftIdx) =
-        idx = bitAnd (shiftRightLogical (n, wrapMul (shiftIdx, 4)), 15)
-        substring (HEX, idx, satAdd (idx, 1)) ?: "0"
+    nibble (n, place) =
+        at = bitAnd (shiftRightLogical (n, wrapMul (place, 4)), 15)
+        substring (HEX, at, satAdd (at, 1)) ?: "0"
 
-    (** Normalize source by stripping blank and comment-only lines and trimming
-        outer whitespace so comment/indentation churn keeps the same hash. *)
-    export normalizeSource src =
-        kept = filterList (mapList (lines src, trim), keepLine)
-        join (kept, "\n")
-
-    keepLine line =
-        !isEmpty line && !startsWith (line, "//") && !startsWith (line, "# ") && !startsWith (line, "///") && !startsWith (line, "//!")
-
-    (** Deterministic 32-hex-char content hash over normalized source. *)
-    export contentHash src =
-        norm = normalizeSource src
-        a = fnv64 (norm, SEED_A)
-        b = fnv64 (norm, SEED_B)
-        hex64 a + hex64 b
-
-    (** Avalanche bit-mixer so low bits have full entropy across hash buckets. *)
-    mix64 x =
+    // Mixes the bits, so that the low ones depend on all of them.
+    mix x =
         a = wrapMul (bitXor (x, shiftRightLogical (x, 30)), 6364136223846793005)
         b = wrapMul (bitXor (a, shiftRightLogical (a, 27)), 2862933555777941757)
         bitXor (b, shiftRightLogical (b, 31))
 
-    (** Positive bucket index in `[0, dims)` for feature `key`. *)
+    (** The place in `[0, dims)` that the word `key` counts for. *)
     export bucketOf (key, dims) = match dims <= 0
         true => 0
-        false =>
-            h = bitAnd (mix64 (fnv64 (key, SEED_A)), 2147483647)
-            try (h % dims) ?: 0
+        false => try (bitAnd (mix (fnv (key, SEED)), 2147483647) % dims) ?: 0
 
-    (** Deterministic sign (`+1.0` or `-1.0`) for signed random projection. *)
-    export signOf key =
-        h = mix64 (fnv64 (key, SEED_B))
-        match bitAnd (shiftRightLogical (h, 7), 1) == 0
-            true => 1.0
-            false => -1.0
+    (** The sign the word `key` counts with there: `1.0` or `-1.0`. *)
+    export signOf key = match bitAnd (shiftRightLogical (mix (fnv (key, SIGN_SEED)), 7), 1) == 0
+        true => 1.0
+        false => -1.0

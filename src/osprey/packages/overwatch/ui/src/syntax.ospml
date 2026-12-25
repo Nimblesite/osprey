@@ -1,12 +1,14 @@
-// Pure Osprey multi-language syntax highlighter producing typed `ui::TextRun` spans
-// for all Overwatch languages (Osprey, Rust, Python, TS/JS/TSX, Go, C#, F#, Dart, PHP, C/C++).
+// Colors for source text, line by line. Only for the eye: a text or a comment
+// that runs over several lines is colored as if each line stood alone. What
+// Overwatch decides on is read by `src/lexer.ospml`.
 
 namespace overwatch_ui
 
 import ui::Ui
 
+(** Colors the words of a source line by what they look like. *)
 module Syntax
-    (** Highlight a pre-numbered code block into one `Ui::rich` line node per line. *)
+    (** One line of colored text for each line of `snippet`. *)
     export highlightLines<A> : (string, string) -> List<ui::Node<A>>
     highlightLines (snippet, lang) =
         rawLines = lines snippet
@@ -17,7 +19,7 @@ module Syntax
         runs = highlightOneLine (ln, lang)
         Ui::rich (runs, ui::Caption)
 
-    (** Tokenize a single `NNN │ <code>` line into coalesced syntax-colored runs. *)
+    (** The runs of a line `NNN │ <code>`, or of one without a number. *)
     export highlightOneLine (ln, lang) =
         match indexOf (ln, "│")
             Success sepIdx =>
@@ -38,29 +40,26 @@ module Syntax
 
     tokenizeCode (s, idx, n, lang, acc) = match idx >= n
         true => acc
-        false =>
-            ch = charAt (s, idx)
-            nextIdx = satAdd idx 1
-            nextCh = match nextIdx < n
-                true => charAt (s, nextIdx)
-                false => ""
-            match isLineComment (ch, nextCh, lang)
-                true => listAppend acc (codeRun (drop (s, idx), "synComment", true))
-                false => match ch == "\"" || ch == "`" || (ch == "'" && !isLifetimeQuote (s, idx, n, lang))
-                    true => emitTok (s, idx, scanString (s, nextIdx, n, ch), n, lang, acc, "synString")
-                    false => match isSpace ch
-                        true => emitTok (s, idx, scanSpaces (s, nextIdx, n), n, lang, acc, "synPlain")
-                        false => match isDigit ch
-                            true => emitTok (s, idx, scanNumber (s, nextIdx, n), n, lang, acc, "synNumber")
-                            false => match isIdentStart ch || (ch == "$" && lang == "php")
-                                true =>
-                                    endIdx = scanIdent (s, nextIdx, n)
-                                    tok = sliceStr (s, idx, endIdx)
-                                    after = match endIdx < n
-                                        true => charAt (s, endIdx)
-                                        false => ""
-                                    tokenizeCode (s, endIdx, n, lang, listAppend acc (codeRun (tok, classifyIdent (tok, after), false)))
-                                false => emitTok (s, idx, scanOperator (s, nextIdx, n, lang), n, lang, acc, "synOperator")
+        false => match isLineComment (charAt (s, idx), charAt (s, satAdd idx 1), lang)
+            true => listAppend acc (codeRun (drop (s, idx), "synComment", true))
+            false => tokenAt (s, idx, satAdd idx 1, n, lang, acc)
+
+    // The token at `idx`, whose second character would be at `next`.
+    tokenAt (s, idx, next, n, lang, acc) =
+        ch = charAt (s, idx)
+        match ch == "\"" || ch == "`" || (ch == "'" && !isLifetimeQuote (s, idx, n, lang))
+            true => emitTok (s, idx, scanString (s, next, n, ch), n, lang, acc, "synString")
+            false => match isSpace ch
+                true => emitTok (s, idx, scanSpaces (s, next, n), n, lang, acc, "synPlain")
+                false => match isDigit ch
+                    true => emitTok (s, idx, scanNumber (s, next, n), n, lang, acc, "synNumber")
+                    false => match isIdentStart ch || (ch == "$" && lang == "php")
+                        true => wordAt (s, idx, scanIdent (s, next, n), n, lang, acc)
+                        false => emitTok (s, idx, scanOperator (s, next, n, lang), n, lang, acc, "synOperator")
+
+    wordAt (s, idx, endIdx, n, lang, acc) =
+        tok = sliceStr (s, idx, endIdx)
+        emitTok (s, idx, endIdx, n, lang, acc, classifyIdent (tok, charAt (s, endIdx)))
 
     isLineComment (ch, nextCh, lang) =
         (ch == "/" && nextCh == "/") || (ch == "/" && nextCh == "*") || (ch == "#" && (lang == "python" || lang == "php" || lang == "shell")) || (ch == "-" && nextCh == "-" && (lang == "osprey" || lang == "lean"))
@@ -94,10 +93,7 @@ module Syntax
         true => n
         false =>
             ch = charAt (s, idx)
-            nextCh = match satAdd idx 1 < n
-                true => charAt (s, satAdd idx 1)
-                false => ""
-            match isSpace ch || isDigit ch || isIdentStart ch || ch == "\"" || ch == "'" || ch == "`" || isLineComment (ch, nextCh, lang)
+            match isSpace ch || isDigit ch || isIdentStart ch || ch == "\"" || ch == "'" || ch == "`" || isLineComment (ch, charAt (s, satAdd idx 1), lang)
                 true => idx
                 false => scanOperator (s, satAdd idx 1, n, lang)
 

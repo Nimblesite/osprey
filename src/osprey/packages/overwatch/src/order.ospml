@@ -1,0 +1,37 @@
+// Deterministic order of numbers and texts.
+
+namespace overwatch
+
+(** Comparisons for sorting: `-1`, `0` or `1`. *)
+module Order
+    (** The smaller number first. *)
+    export ints (a : int, b : int) = match a == b
+        true => 0
+        false => match a < b
+            true => -1
+            false => 1
+
+    (** The greater number first. *)
+    export down (a : float, b : float) = match a > b
+        true => -1
+        false => match a < b
+            true => 1
+            false => 0
+
+    (** Texts by their bytes. *)
+    export strings (a, b) = match a == b
+        true => 0
+        false => bytesFrom (a, b, 0, min (byteLength a) (byteLength b))
+
+    bytesFrom (a, b, i, limit) = match i >= limit
+        true => ints (byteLength a, byteLength b)
+        false =>
+            here = ints (byteAt (a, i) ?: 0, byteAt (b, i) ?: 0)
+            match here
+                0 => bytesFrom (a, b, satAdd (i, 1), limit)
+                _ => here
+
+    (** The first of two orders that tells the values apart. *)
+    export either (first, second) = match first
+        0 => second
+        _ => first

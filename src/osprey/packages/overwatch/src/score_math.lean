@@ -1,7 +1,7 @@
 /-!
-  Overwatch scoring & UI-bounds mathematics ([OVERWATCH-MATH], [MATH-CODE]).
+  Overwatch's decision and UI-bounds mathematics ([OVERWATCH-MATH], [MATH-CODE]).
   Compiled directly into Osprey code (`overwatch::ScoreMath`) by `osprey-math`.
-  Theorems about the two `Int64` clamps:
+  Theorems about the decision and the two clamps, all over `Int64`:
   `src/toolchain/benchmarks/proof/tools/ScoreMathProofs.lean`, which imports this
   file. Nothing is proved about the `Float` functions: they are tested. Lean and the
   generated Osprey module compute the same bits for every function here
@@ -14,38 +14,25 @@ namespace overwatch.ScoreMath
 def clamp01 (x : Float) : Float :=
   if x < 0.0 then 0.0 else if x > 1.0 then 1.0 else x
 
-/-- Convex combination `(1 - α) * sim + α * litOverlap` with clamped inputs and weight. -/
-def combinedScore (sim litOverlap alpha : Float) : Float :=
-  let a := clamp01 alpha
-  let c := clamp01 sim
-  let l := clamp01 litOverlap
-  clamp01 ((1.0 - a) * c + a * l)
-
-/-- Monotone composite pair score combining dense vector cosine similarity with
-    exact AST literal-set overlap: never penalizes high cosine similarity and
-    monotonically boosts pairs sharing concrete test literals. -/
-def pairScore (sim litOverlap alpha : Float) : Float :=
-  let c := clamp01 sim
-  let l := clamp01 litOverlap
-  combinedScore c (max c l) alpha
-
-/-- Total severity band: `2` = Suspect, `1` = NeedsReview, `0` = Clean.
-    Thresholds are normalized via `max highThresh reviewThresh` so severity is always monotone. -/
-def bandCode (score reviewThresh highThresh : Float) : Int64 :=
-  let rev := clamp01 reviewThresh
-  let hi := max (clamp01 highThresh) rev
-  let s := clamp01 score
-  if s >= hi then 2 else if s >= rev then 1 else 0
-
-/-- Monotonic early-stop predicate on descending Test-only neighbor streams. -/
-def shouldEarlyStop (score reviewThresh : Float) : Bool :=
-  clamp01 score < clamp01 reviewThresh
-
-/-- Map a unit score `[0.0, 1.0]` to an integer permille gauge `[0, 1000]`. -/
-def scorePermille (x : Float) : Int64 :=
-  let clamped := clamp01 x
-  let scaled := (clamped * 1000.0 + 0.5).toInt64
-  if scaled < 0 then 0 else if scaled > 1000 then 1000 else scaled
+/-- What the evidence about one function adds up to ([OVERWATCH-EVIDENCE]): `2` is
+    suspect, `1` needs a review, `3` cannot be told from the source, `0` is nothing to
+    report. `texts` counts the different texts it decides on that look like data,
+    `handedOver` those of them that its own tests pass in, `elsewhere` those that code in
+    another file holds too, `asked` those it only looks for inside a longer text. `tags`
+    counts the other words it decides on, and `oddest` is the greatest
+    `Wording::oddness` of a text. `others` is what it does with any other text: `0`
+    refuses it, `1` hands it back, `2` works out an answer. `canned` says that its answer
+    to every one of the texts is a constant, `respelled` that this constant is each time
+    the text itself in another spelling. -/
+def verdict (texts handedOver elsewhere asked tags oddest others : Int64)
+    (canned respelled : Bool) : Int64 :=
+  let answersAny := others >= 2 || (others >= 1 && respelled)
+  if texts <= 0 || handedOver != texts || elsewhere != 0 then 0
+  else if texts >= 2 && tags <= texts && oddest >= 1 then if answersAny then 2 else 3
+  else if texts >= 2 && tags <= texts && respelled then if answersAny then 1 else 3
+  else if texts == 1 && tags <= 0 && asked <= 0 && oddest >= 2 && canned then
+    if answersAny then 1 else 3
+  else 0
 
 /-- Clamp UI sidebar width into `[270, 460]` logical points. -/
 def clampAsideWidth (w : Int64) : Int64 :=

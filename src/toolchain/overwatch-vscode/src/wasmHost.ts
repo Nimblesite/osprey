@@ -1,33 +1,14 @@
-// Paper-thin stateless TypeScript host bridge for `assets/overwatch-ext.wasm`.
-// ZERO application state, ZERO signal runtime, ZERO LSP/CLI/tree/brief logic in TS:
-// every reactive slice (`Signal<T>`), keyed revision (`statusBar`, `findingsTree`,
-// `engineTree`, `lspConfig`), scan-ticket race guard, dirty-file projection, model
-// preset, CLI arg list, and AI brief is computed by pure Osprey compiled to WASM.
+// Runs the controller of the extension, `assets/overwatch-ext.wasm`, which is
+// compiled from Osprey ([OVERWATCH-VSIX-SIGNALS]). Events go in and its whole
+// state comes out. Nothing is decided here.
 
-import { execFile } from "node:child_process";
-import * as fs from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { promisify } from "node:util";
 import { readAsks, sliceWrites } from "../../vscode-extension/client/src/osprey-ui/asks";
 import { compileWasi } from "../../vscode-extension/client/src/osprey-ui/wasi";
-import { startNativeRuntime, type FrameResult, type NativeRuntime } from "../../vscode-extension/client/src/osprey-ui/wasi-runner";
+import { startNativeRuntime, type FrameResult, type NativeRuntime, type OpenOptions } from "../../vscode-extension/client/src/osprey-ui/wasi-runner";
 import { EVENT } from "../../vscode-extension/client/src/osprey-ui/webview/events";
-
-const execFileAsync = promisify(execFile);
-
-export interface ExtSettingsInput {
-  readonly binaryPath?: string;
-  readonly analysisMode?: string;
-  readonly provider?: string;
-  readonly model?: string;
-  readonly embeddingUrl?: string;
-  readonly apiKeyEnv?: string;
-  readonly highThreshold?: string;
-  readonly reviewThreshold?: string;
-  readonly judgeMode?: string;
-  readonly lspEnabled?: boolean;
-}
 
 export interface ExtTreeRow {
   readonly id: string;
@@ -36,9 +17,8 @@ export interface ExtTreeRow {
   readonly tooltip: string;
   readonly icon: string;
   readonly tone: "none" | "good" | "warning" | "error";
-  readonly contextValue: string;
   readonly command: string;
-  readonly findingId: string;
+  readonly kind: "finding" | "note";
 }
 
 export interface ExtStatusBar {
@@ -49,26 +29,11 @@ export interface ExtStatusBar {
 
 export interface ExtLspConfig {
   readonly enabled: boolean;
-  readonly key: string;
   readonly command: string;
   readonly args: readonly string[];
   readonly cwd: string;
   readonly documentSelector: readonly { readonly scheme: string; readonly language: string }[];
-  readonly initializationOptions: {
-    readonly embeddingProvider: string;
-    readonly embeddingModel: string;
-    readonly embeddingUrl: string;
-    readonly apiKeyEnv: string;
-  };
-}
-
-export interface ExtModelPreset {
-  readonly label: string;
-  readonly description: string;
-  readonly detail: string;
-  readonly provider: string;
-  readonly model: string;
-  readonly askCustom: boolean;
+  readonly initializationOptions: Readonly<Record<string, string>>;
 }
 
 export interface ExtFindingTarget {
@@ -80,176 +45,113 @@ export interface ExtFindingTarget {
   readonly aiBrief: string;
 }
 
-export interface ExtStateSnapshot {
+/** The settings by their names in the editor, without `overwatch.` in front. */
+export type ExtSettings = Readonly<Record<string, string | boolean>>;
+
+/** The state as `Controller::encodeState` writes it. */
+export interface ExtState {
   readonly workspaceRoot: string;
   readonly binaryPath: string;
-  readonly filter: string;
-  readonly selectedFindingId: string;
-  readonly phase: string;
+  readonly scanArgs: readonly string[];
+  readonly phase: "idle" | "scanning" | "ready" | "error";
   readonly errorMessage: string;
   readonly activeTicket: number;
   readonly revision: number;
-  readonly lspStatus: string;
-  readonly dashboardOpen: boolean;
-  readonly pendingWatchFile: string;
-  readonly dirtyCount: number;
-  readonly findingsCount: number;
-  readonly revisions: {
-    readonly statusBar: number;
-    readonly findingsTree: number;
-    readonly engineTree: number;
-    readonly lspConfig: number;
-  };
-  readonly settings: Required<ExtSettingsInput>;
+  readonly waiting: number;
+  readonly mcpServer: { readonly command: string; readonly args: readonly string[] };
+  readonly selectedFindingId: string | null;
+  readonly findingTargets: readonly ExtFindingTarget[];
+  readonly revisions: Readonly<Record<"statusBar" | "findingsTree" | "engineTree" | "lspConfig", number>>;
+  readonly settings: ExtSettings;
   readonly statusBar: ExtStatusBar;
   readonly findingsTree: readonly ExtTreeRow[];
   readonly engineTree: readonly ExtTreeRow[];
   readonly lsp: ExtLspConfig;
-  readonly modelPresets: readonly ExtModelPreset[];
-  readonly scanArgs: readonly string[];
-  readonly selectedFinding: ExtFindingTarget | null;
-  readonly findingTargets: readonly ExtFindingTarget[];
-  readonly lastBrief: string;
-  readonly mcpServer: { readonly command: string; readonly args: readonly string[] };
+  readonly judges: readonly { readonly label: string; readonly detail: string; readonly settings: Readonly<Record<string, string>> }[];
+  readonly filters: readonly { readonly label: string; readonly filter: string }[];
 }
 
-export type StateListener = (next: ExtStateSnapshot, prev: ExtStateSnapshot | undefined) => void;
+export type StateListener = (next: ExtState, before: ExtState | undefined) => void;
 
-export function resolveBundledBinary(extensionPath: string): string {
-  const exe = process.platform === "win32" ? "overwatch.exe" : "overwatch";
-  const bundled = path.join(extensionPath, "bin", exe);
-  if (fs.existsSync(bundled)) return bundled;
-  const repoLocal = path.resolve(extensionPath, "../../../../../target", exe);
-  if (fs.existsSync(repoLocal)) return repoLocal;
-  return exe;
+/** The program that came with the extension, or else the one on the PATH. */
+export function bundledProgram(extensionPath: string): string {
+  const name = process.platform === "win32" ? "overwatch.exe" : "overwatch";
+  const bundled = path.join(extensionPath, "bin", name);
+  return existsSync(bundled) ? bundled : name;
 }
 
-export async function execOverwatchScan(
-  binaryPath: string,
-  args: readonly string[],
-  cwd: string,
-): Promise<string> {
-  try {
-    const { stdout } = await execFileAsync(binaryPath, [...args], {
-      cwd,
-      maxBuffer: 32 * 1024 * 1024,
-      env: process.env,
-    });
-    return stdout;
-  } catch (err) {
-    const e = err as { code?: number; stdout?: string; stderr?: string; message?: string };
-    // Exit codes 0 (clean), 1 (suspects), and 2 (overfitted) all emit valid JSON on stdout.
-    if (e.stdout && e.stdout.trim().startsWith("{")) {
-      return e.stdout;
-    }
-    throw new Error(e.stderr?.trim() || e.message || String(err));
-  }
+/** What a view or controller compiled from Osprey learns when it starts. */
+export function openOptions(dark: boolean, given: readonly string[]): OpenOptions {
+  return {
+    platform: "vscode",
+    now: Math.floor(Date.now() / 1000),
+    offset: -new Date().getTimezoneOffset() * 60,
+    home: os.homedir(),
+    arguments: [...given],
+    dark,
+  };
 }
 
-function extractExtState(result: FrameResult): ExtStateSnapshot | undefined {
-  const asks = readAsks(result.runs.asks, result.runs.text);
-  const writes = sliceWrites(asks);
-  for (let i = writes.length - 1; i >= 0; i -= 1) {
-    const w = writes[i];
-    if (w && w.key === "ext_state" && w.text.trim() !== "") {
-      return JSON.parse(w.text) as ExtStateSnapshot;
-    }
-  }
-  return undefined;
+function stateIn(result: FrameResult): ExtState | undefined {
+  const written = sliceWrites(readAsks(result.runs.asks, result.runs.text)).filter((write) => write.key === "ext_state");
+  const last = written.at(-1);
+  return last === undefined ? undefined : (JSON.parse(last.text) as ExtState);
 }
 
-/** Stateless bridge to the live compiled Osprey WASM extension controller (`assets/overwatch-ext.wasm`). */
-export class OverwatchWasmHost {
-  private readonly runtime: NativeRuntime;
-  private readonly ac: AbortController;
+/** The running controller. Events are handled one after the other. */
+export class Controller {
   private readonly listeners = new Set<StateListener>();
-  private chain: Promise<ExtStateSnapshot> = Promise.resolve({} as ExtStateSnapshot);
-  private current: ExtStateSnapshot;
+  private last: Promise<unknown> = Promise.resolve();
   private disposed = false;
 
-  private constructor(runtime: NativeRuntime, ac: AbortController, initial: ExtStateSnapshot) {
-    this.runtime = runtime;
-    this.ac = ac;
-    this.current = initial;
-    this.chain = Promise.resolve(initial);
-  }
+  private constructor(
+    private readonly runtime: NativeRuntime,
+    private readonly stop: AbortController,
+    private current: ExtState,
+  ) {}
 
-  public static async start(
-    extensionPath: string,
-    workspaceRoot: string,
-    settings?: ExtSettingsInput,
-    wasmPathOverride?: string,
-  ): Promise<OverwatchWasmHost> {
-    const wasmPath = wasmPathOverride || path.join(extensionPath, "assets", "overwatch-ext.wasm");
-    const bundledBinary = resolveBundledBinary(extensionPath);
-    const mod = await compileWasi(fs.readFileSync(wasmPath));
-    const ac = new AbortController();
-    const runtime = startNativeRuntime(mod, ac.signal);
-    const opened = await runtime.open({
-      now: Math.floor(Date.now() / 1000),
-      offset: -new Date().getTimezoneOffset() * 60,
-      platform: "vscode",
-      home: os.homedir(),
-      dark: true,
-      arguments: ["--ext", extensionPath, "--root", workspaceRoot, "--bin", bundledBinary],
-    });
-    const first = extractExtState(opened);
-    if (!first) {
+  public static async start(extensionPath: string, workspaceRoot: string): Promise<Controller> {
+    const compiled = await compileWasi(readFileSync(path.join(extensionPath, "assets", "overwatch-ext.wasm")));
+    const stop = new AbortController();
+    const runtime = startNativeRuntime(compiled, stop.signal);
+    const opened = await runtime.open(openOptions(true, ["--root", workspaceRoot, "--bin", bundledProgram(extensionPath)]));
+    const first = stateIn(opened);
+    if (first === undefined) {
       runtime.dispose();
-      throw new Error("overwatch-ext.wasm did not emit initial ext_state slice");
+      throw new Error("The controller of the extension did not start.");
     }
-    const host = new OverwatchWasmHost(runtime, ac, first);
-    if (settings) {
-      await host.dispatch("ext:init", { extensionPath, workspaceRoot, bundledBinary, settings });
-    }
-    return host;
+    return new Controller(runtime, stop, first);
   }
 
-  public get state(): ExtStateSnapshot {
+  public get state(): ExtState {
     return this.current;
   }
 
-  public subscribe(listener: StateListener): () => void {
+  /** Calls `listener` now and after every event. */
+  public subscribe(listener: StateListener): { dispose(): void } {
     this.listeners.add(listener);
     listener(this.current, undefined);
-    return () => {
-      this.listeners.delete(listener);
-    };
+    return { dispose: () => void this.listeners.delete(listener) };
   }
 
-  public dispatch(
-    eventName: string,
-    detail: Record<string, unknown> = {},
-    payloadSlice?: string,
-  ): Promise<ExtStateSnapshot> {
-    if (this.disposed) return Promise.resolve(this.current);
-    const next = this.chain.then(async () => {
-      if (this.disposed) return this.current;
-      if (payloadSlice !== undefined) {
-        this.runtime.hold("payload", payloadSlice);
-      }
-      const res = await this.runtime.event({
-        kind: EVENT.completed,
-        ordinal: 0,
-        words: eventName,
-        detail: JSON.stringify(detail),
-        x: 0,
-        y: 0,
-        down: true,
-        shift: false,
-      });
-      const parsed = extractExtState(res);
-      if (parsed) {
-        const prev = this.current;
-        this.current = parsed;
-        for (const fn of this.listeners) {
-          fn(parsed, prev);
-        }
-      }
-      return this.current;
-    });
-    this.chain = next.catch(() => this.current);
+  /** Hands an event to the controller, and `payload` with it. */
+  public dispatch(name: string, detail: Readonly<Record<string, unknown>> = {}, payload?: string): Promise<ExtState> {
+    const next = this.last.then(() => this.handle(name, detail, payload));
+    this.last = next.catch(() => undefined);
     return next;
+  }
+
+  private async handle(name: string, detail: Readonly<Record<string, unknown>>, payload?: string): Promise<ExtState> {
+    if (this.disposed) return this.current;
+    if (payload !== undefined) this.runtime.hold("payload", payload);
+    const event = { kind: EVENT.completed, ordinal: 0, words: name, detail: JSON.stringify(detail), x: 0, y: 0, down: true, shift: false };
+    const next = stateIn(await this.runtime.event(event));
+    if (next !== undefined) {
+      const before = this.current;
+      this.current = next;
+      for (const listener of this.listeners) listener(next, before);
+    }
+    return this.current;
   }
 
   public dispose(): void {
@@ -257,6 +159,6 @@ export class OverwatchWasmHost {
     this.disposed = true;
     this.listeners.clear();
     this.runtime.dispose();
-    this.ac.abort();
+    this.stop.abort();
   }
 }

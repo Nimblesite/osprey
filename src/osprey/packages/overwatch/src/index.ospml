@@ -1,330 +1,102 @@
-// Incremental vector index persistence and pure delta planner
-// ([OVERWATCH-INDEX], [OVERWATCH-INCREMENTAL]).
+// The index of a workspace: what changed since the last pass, and its file on
+// disk ([OVERWATCH-INDEX], [OVERWATCH-INCREMENTAL]).
+//
+// The file is a cache. One that cannot be read, or that another version wrote,
+// is built again.
 
 namespace overwatch
 
-(** Incremental index diffing and JSON persistence under `.overwatch/index.json`. *)
+(** Brings an index up to date and keeps it in `.overwatch/index.json`. *)
 module Index
-    (** Pure incremental diff: compares `scanned` units against `existing` stored
-        records for `model`. Unchanged units require 0 embedding calls; stale
-        ids are evicted; new, modified, kind-changed, or model-changed units go
-        to `toEmbed`. *)
-    export planDelta (scanned, existing, model) =
-        byId = foldList (existing, Map (), \(m, r) => mapSet (m, r.unit.id, r))
-        scannedIds = foldList (scanned, Map (), \(m, u) => mapSet (m, u.id, true))
-        keptUnits = filterList (scanned, \u => isScannedUnchanged (u, byId, model))
-        unchanged = mapList (keptUnits, \u => mapGet (byId, u.id) ?: emptyRec ())
-        toEmbed = filterList (scanned, \u => !isScannedUnchanged (u, byId, model))
-        evicted = mapList (filterList (existing, \r => !mapContains (scannedIds, r.unit.id)), \r => r.unit.id)
-        Types::IndexDelta(toEmbed = toEmbed, toEvict = evicted, unchanged = unchanged)
+    // Changes when the shape of the file or the rules that read source do.
+    FORMAT = 3
 
-    isScannedUnchanged (unit, byId, model) = match mapGet (byId, unit.id)
-        Success prev => isUnchanged (prev, unit, model)
-        Error _ => false
+    (** An index with the counts of the pass that made it. *)
+    export type Advance =
+        store : Types::IndexStore
+        stats : Types::IndexStats
 
-    isUnchanged (prev, unit, model) =
-        prev.unit.contentHash == unit.contentHash && prev.model == model && Types::kindLabel prev.unit.kind == Types::kindLabel unit.kind && Classify::isSuppressed prev.unit.source == Classify::isSuppressed unit.source
+    (** `before` with the files and units of `pass`. A unit keeps the vector it
+        had as long as its source is the same. *)
+    export advance (before : Types::IndexStore, pass : Reader::Pass) =
+        units = listSortBy (foldList (mapKeys pass.files, [], \(acc, path) => listConcat (acc, mapGet (pass.units, path) ?: [])), \(a, b) => Order::strings (a.id, b.id))
+        same = foldList (before.records, Map (), \(m, r) => mapSet (m, sourceKey r.unit, r))
+        named = foldList (before.records, Map (), \(m, r) => mapSet (m, nameKey r.unit, true))
+        records = mapList (units, \u => recordOf (u, same))
+        kept = listLength (filterList (units, \u => mapContains (same, sourceKey u)))
+        updated = listLength (filterList (units, \u => !mapContains (same, sourceKey u) && mapContains (named, nameKey u)))
+        now = foldList (units, Map (), \(m, u) => mapSet (m, nameKey u, true))
+        evicted = listLength (filterList (before.records, \r => !mapContains (now, nameKey r.unit)))
+        stats = Types::IndexStats(
+        filesScanned = mapLength pass.files,
+        filesReparsed = pass.reparsed,
+        filesSkipped = listLength (skipped pass.files),
+        codeUnits = countOf (units, \u => Types::isCode u.kind),
+        testUnits = countOf (units, \u => Types::isTest u.kind),
+        suppressed = countOf (units, \u => u.facts.suppressed),
+        added = satSub (satSub (listLength units, kept), updated),
+        updated = updated,
+        evicted = evicted,
+        unchanged = kept)
+        Advance(store = Types::IndexStore(files = pass.files, records = records, verdicts = before.verdicts), stats = stats)
 
-    emptyRec () =
-        Types::IndexRecord(unit = emptyUnit (), model = "", dims = 0, vector = [], indexedAt = 0)
+    countOf (units : List<Types::CodeUnit>, holds) = listLength (filterList (units, holds))
 
-    (** Count how many `toEmbed` units were brand-new vs modified updates. *)
-    export countAddedAndUpdated (toEmbed, existing) =
-        existingIds = foldList (existing, Map (), \(m, r) => mapSet (m, r.unit.id, true))
-        foldList (toEmbed, AddUpdateCounts(added = 0, updated = 0), \(c, u) => stepAddUpd (c, u, existingIds))
+    nameKey (u : Types::CodeUnit) = "${u.path}::${u.symbol}"
 
-    (** Counts of newly added vs modified units in one incremental batch. *)
-    export type AddUpdateCounts =
-        added : int
-        updated : int
+    // A unit that only moved down its file is still the same.
+    sourceKey u = "${nameKey u}#${u.contentHash}"
 
-    stepAddUpd (c, u, existingIds) = match mapContains (existingIds, u.id)
-        true => AddUpdateCounts(added = c.added, updated = satAdd (c.updated, 1))
-        false => AddUpdateCounts(added = satAdd (c.added, 1), updated = c.updated)
+    recordOf (u, same) = match mapGet (same, sourceKey u)
+        Success r => Types::IndexRecord(unit = u, model = r.model, vector = r.vector)
+        Error _ => Types::IndexRecord(unit = u, model = "", vector = [])
 
-    (** Merge newly embedded records with unchanged records in deterministic id order. *)
-    export mergeRecords (unchanged, newUnits, newVecs, model, dims, nowMs) =
-        n = min (listLength newUnits) (listLength newVecs)
-        built = mapList (toList (range (0, n)), \i => makeRec (newUnits, newVecs, i, model, dims, nowMs))
-        all = listConcat (unchanged, built)
-        listSortBy (all, \(a, b) => Score::compareStrings (a.unit.id, b.unit.id))
+    (** The files that could not be read, and why. *)
+    export skipped files =
+        found = mapList (mapKeys files, \path => Types::SkippedFile(path = path, reason = reasonAt (files, path)))
+        listSortBy (filterList (found, \s => !isEmpty s.reason), \(a, b) => Order::strings (a.path, b.path))
 
-    makeRec (units, vecs, i, model, dims, nowMs) =
-        u = listGet (units, i) ?: emptyUnit ()
-        v = listGet (vecs, i) ?: []
-        Types::IndexRecord(unit = u, model = model, dims = dims, vector = v, indexedAt = nowMs)
+    reasonAt (files : Map<string, Types::FileEntry>, path) = match mapGet (files, path)
+        Success e => e.skipped
+        Error _ => ""
 
-    emptyUnit () =
-        Types::CodeUnit(id = "", path = "", symbol = "", kind = Types::Code, language = "", contentHash = "", startLine = 0, endLine = 0, source = "", literals = [])
+    // --- The file ---
 
-    // --- JSON codec for IndexStore ---
+    (** The index at `path`, or an empty one when there is none to go by. *)
+    export load path = match Workspace::isFile path
+        false => Types::emptyStore ()
+        true => match IndexCodec::decode (readFile path ?: "", FORMAT)
+            Success store => store
+            Error _ => Types::emptyStore ()
 
-    (** Serialize `IndexStore` to canonical JSON text. *)
-    export encodeStore store =
-        recNodes = mapList (store.records, encodeRecord)
-        hashNodes = mapList (mapKeys store.fileHashes, \k => JsonMember k (JsonString (mapGet (store.fileHashes, k) ?: "")))
-        verdictNodes = mapList (mapKeys store.verdicts, \k => JsonMember k (encodeVerdict (mapGet (store.verdicts, k) ?: Types::Unjudged)))
-        findingNodes = mapList (mapKeys store.cachedFindings, \k => encodeFindingMember (store.cachedFindings, k))
-        doc = JsonObject [
-        JsonMember "version" (JsonInt store.version),
-        JsonMember "model" (JsonString store.model),
-        JsonMember "dims" (JsonInt store.dims),
-        JsonMember "fileHashes" (JsonObject hashNodes),
-        JsonMember "records" (JsonArray recNodes),
-        JsonMember "verdicts" (JsonObject verdictNodes),
-        JsonMember "salsa" (Salsa::encodeDb store.salsa),
-        JsonMember "cachedFindings" (JsonObject findingNodes)
-        ]
-        jsonEncode doc
+    (** Writes `store` to `path` as a whole or not at all. The editor and a scan
+        may write at the same time, so each writes a file of its own first. *)
+    export save (path, store) = match makeFolders (Classify::folderOf path)
+        Error msg => Error(message = msg)
+        Success _ =>
+            draft = "${path}.${random () ?: nowUnixMillis ()}.tmp"
+            match writeFile (draft, IndexCodec::encode (store, FORMAT))
+                Error msg => Error(message = "cannot write ${draft}: ${msg}")
+                Success _ => match renamePath (draft, path)
+                    Success _ => Success(value = path)
+                    Error msg =>
+                        _ = removeFile draft ?: 0
+                        Error(message = "cannot write ${path}: ${msg}")
 
-    encodeFindingMember (cached, k) = match mapGet (cached, k)
-        Success fs => JsonMember k (JsonArray (mapList (fs, Report::findingToJson)))
-        Error _ => JsonMember k (JsonArray [])
-
-    encodeRecord rec =
-        u = rec.unit
-        sp = FastIndex::sparseOf rec.vector
-        useSparse = rec.dims > 0 && satMul (listLength sp, 2) <= rec.dims
-        vecMember = match useSparse
-            true => JsonMember "sp" (JsonArray (encodeSparsePairs (sp, [])))
-            false => JsonMember "vector" (JsonArray (mapList (rec.vector, \x => JsonFloat x)))
-        JsonObject [
-        JsonMember "id" (JsonString u.id),
-        JsonMember "path" (JsonString u.path),
-        JsonMember "symbol" (JsonString u.symbol),
-        JsonMember "kind" (JsonString (Types::kindLabel u.kind)),
-        JsonMember "language" (JsonString u.language),
-        JsonMember "contentHash" (JsonString u.contentHash),
-        JsonMember "startLine" (JsonInt u.startLine),
-        JsonMember "endLine" (JsonInt u.endLine),
-        JsonMember "source" (JsonString u.source),
-        JsonMember "literals" (JsonArray (mapList (u.literals, \s => JsonString s))),
-        JsonMember "model" (JsonString rec.model),
-        JsonMember "dims" (JsonInt rec.dims),
-        JsonMember "indexedAt" (JsonInt rec.indexedAt),
-        vecMember
-        ]
-
-    encodeSparsePairs (sp, acc) = match sp
-        [] => acc
-        [sd, ...rest] => encodeSparsePairs (rest, listAppend (listAppend (acc, JsonInt sd.sDim), JsonFloat sd.sVal))
-
-    encodeVerdict v = match v
-        Types::Overfitted d => JsonObject [
-        JsonMember "verdict" (JsonString "overfitted"),
-        JsonMember "reason" (JsonString d.reason),
-        JsonMember "confidence" (JsonFloat d.confidence),
-        JsonMember "permutations" (JsonArray (mapList (d.permutations, \s => JsonString s)))
-        ]
-        Types::Legitimate reason => JsonObject [
-        JsonMember "verdict" (JsonString "legitimate"),
-        JsonMember "reason" (JsonString reason)
-        ]
-        Types::Uncertain reason => JsonObject [
-        JsonMember "verdict" (JsonString "uncertain"),
-        JsonMember "reason" (JsonString reason)
-        ]
-        Types::Unjudged => JsonObject [
-        JsonMember "verdict" (JsonString "unjudged")
-        ]
-
-    (** Decode persisted JSON text back into `IndexStore`. *)
-    export decodeStore text = match jsonDecode text
-        Error msg => Error(message = "corrupt index JSON: ${msg}")
-        Success doc => decodeStoreDoc doc
-
-    decodeStoreDoc doc = match doc
-        JsonObject _ =>
-            version = Types::jInt (doc, "version", 1)
-            model = Types::jStr (doc, "model", "")
-            dims = Types::jInt (doc, "dims", 256)
-            fileHashes = decodeStringMap (jsonField doc "fileHashes" ?: JsonNull)
-            recNodes = match jsonField doc "records"
-                Success (JsonArray items) => items
-                Success _ => []
-                Error _ => []
-            recs = mapList (recNodes, decodeRecord)
-            verdicts = decodeVerdicts (jsonField doc "verdicts" ?: JsonNull)
-            salsaDb = Salsa::decodeDb (jsonField doc "salsa" ?: JsonNull)
-            cached = decodeCachedFindings (jsonField doc "cachedFindings" ?: JsonNull)
-            Success(value = Types::IndexStore(version = version, model = model, dims = dims, fileHashes = fileHashes, records = recs, verdicts = verdicts, salsa = salsaDb, cachedFindings = cached))
-        _ => Error(message = "corrupt index JSON: root must be a JSON object")
-
-    decodeStringMap node = match node
-        JsonObject members => foldList (members, Map (), addDecodedStrMember)
-        _ => Map ()
-
-    addDecodedStrMember (m, mem) = match mem
-        JsonMember key val => mapSet (m, key, jsonText val ?: "")
-
-    decodeCachedFindings node = match node
-        JsonObject members => foldList (members, Map (), addDecodedFindingsMember)
-        _ => Map ()
-
-    addDecodedFindingsMember (m, mem) = match mem
-        JsonMember key val => match val
-            JsonArray items => mapSet (m, key, mapList (items, decodeFinding))
-            _ => m
-
-    decodeFinding node =
-        cNode = jsonField node "code" ?: JsonNull
-        codeUnit = Types::CodeUnit(
-        id = Types::jStr (cNode, "id", ""),
-        path = Types::jStr (cNode, "path", ""),
-        symbol = Types::jStr (cNode, "symbol", ""),
-        kind = Types::Code,
-        language = Types::jStr (cNode, "language", ""),
-        contentHash = Types::jStr (cNode, "contentHash", ""),
-        startLine = Types::jInt (cNode, "startLine", 0),
-        endLine = Types::jInt (cNode, "endLine", 0),
-        source = "",
-        literals = [])
-        sev = match Types::jStr (node, "severity", "NeedsReview")
-            "Overfitted" => Types::OverfittedSev
-            "Suspect" => Types::SuspectSev
-            _ => Types::NeedsReviewSev
-        neighs = match jsonField node "neighbors"
-            Success (JsonArray items) => mapList (items, decodeNeighbor)
-            Success _ => []
-            Error _ => []
-        Types::Finding(
-        code = codeUnit,
-        severity = sev,
-        topScore = Types::jNum (node, "topScore", 0.0),
-        topCosine = Types::jNum (node, "topCosine", 0.0),
-        topLiteralOverlap = Types::jNum (node, "topLiteralOverlap", 0.0),
-        neighbors = neighs,
-        verdict = decodeVerdict (jsonField node "verdict" ?: JsonNull),
-        hypothesis = Types::jStr (node, "hypothesis", ""),
-        kernelStatus = Types::jStr (node, "kernelStatus", "skipped"),
-        kernelWitness = Types::jStr (node, "kernelWitness", ""),
-        kernelFixtures = Types::jInt (node, "kernelFixtures", 0),
-        detectedBy = Types::jStr (node, "detectedBy", "both"))
-
-    decodeNeighbor node =
-        Types::Neighbor(
-        testId = Types::jStr (node, "testId", ""),
-        testPath = Types::jStr (node, "testPath", ""),
-        testSymbol = Types::jStr (node, "testSymbol", ""),
-        testStartLine = Types::jInt (node, "testStartLine", 0),
-        testEndLine = Types::jInt (node, "testEndLine", 0),
-        cosine = Types::jNum (node, "cosine", 0.0),
-        literalOverlap = Types::jNum (node, "literalOverlap", 0.0),
-        score = Types::jNum (node, "score", 0.0),
-        sharedLiterals = decodeStringArray (jsonField node "sharedLiterals" ?: JsonNull))
-
-    decodeRecord node =
-        dims = Types::jInt (node, "dims", 0)
-        unit = Types::CodeUnit(
-        id = Types::jStr (node, "id", ""),
-        path = Types::jStr (node, "path", ""),
-        symbol = Types::jStr (node, "symbol", ""),
-        kind = Types::parseKind (Types::jStr (node, "kind", "code")),
-        language = Types::jStr (node, "language", ""),
-        contentHash = Types::jStr (node, "contentHash", ""),
-        startLine = Types::jInt (node, "startLine", 0),
-        endLine = Types::jInt (node, "endLine", 0),
-        source = Types::jStr (node, "source", ""),
-        literals = decodeStringArray (jsonField node "literals" ?: JsonNull))
-        Types::IndexRecord(unit = unit, model = Types::jStr (node, "model", ""), dims = dims, vector = decodeRecordVector (node, dims), indexedAt = Types::jInt (node, "indexedAt", 0))
-
-    decodeRecordVector (node, dims) = match jsonField node "sp"
-        Success (JsonArray items) => FastIndex::materializeSparse (decodeSparsePairs (items, 0, listLength items, []), dims)
-        Success _ => decodeFloatArray (jsonField node "vector" ?: JsonNull)
-        Error _ => decodeFloatArray (jsonField node "vector" ?: JsonNull)
-
-    decodeSparsePairs (items, idx, n, acc) = match satAdd (idx, 1) >= n
-        true => acc
-        false =>
-            d = jsonInt (listGet (items, idx) ?: JsonNull) ?: 0
-            v = decodeNum (listGet (items, satAdd (idx, 1)) ?: JsonNull)
-            decodeSparsePairs (items, satAdd (idx, 2), n, listAppend (acc, FastIndex::SparseDim(sDim = d, sVal = v)))
-
-    decodeStringArray node = match node
-        JsonArray items => mapList (items, \x => jsonText x ?: "")
-        _ => []
-
-    decodeFloatArray node = match node
-        JsonArray items => mapList (items, decodeNum)
-        _ => []
-
-    decodeNum node = match node
-        JsonFloat x => x
-        JsonInt n => toFloat n
-        _ => 0.0
-
-    decodeVerdicts node = match node
-        JsonObject members => foldList (members, Map (), \(m, mem) => addDecodedVerdict (m, mem))
-        _ => Map ()
-
-    addDecodedVerdict (m, mem) = match mem
-        JsonMember key val => mapSet (m, key, decodeVerdict val)
-
-    decodeVerdict node =
-        tag = Types::jStr (node, "verdict", "unjudged")
-        reason = Types::jStr (node, "reason", "")
-        match tag
-            "overfitted" =>
-                conf = Types::jNum (node, "confidence", 0.0)
-                perms = decodeStringArray (jsonField node "permutations" ?: JsonNull)
-                Types::Overfitted (Types::OverfitDetail(reason = reason, confidence = conf, permutations = perms))
-            "legitimate" => Types::Legitimate reason
-            "uncertain" => Types::Uncertain reason
-            _ => Types::Unjudged
-
-    // --- File I/O persistence ---
-
-    (** Load `.overwatch/index.json` or return an empty store if missing. *)
-    export loadStore (fullPath, model, dims) = match pathKind fullPath
-        Success "file" => match readFile fullPath
-            Success text => decodeStore text
-            Error msg => Error(message = "could not read ${fullPath}: ${msg}")
-        Success _ => Success(value = Types::emptyStore (model, dims))
-        Error _ => Success(value = Types::emptyStore (model, dims))
-
-    (** Atomically save `store` to `fullPath` (creating parent dirs + temp rename). *)
-    export saveStore (fullPath, store) =
-        parent = parentDir fullPath
-        dirRes = ensureDirs parent
-        match dirRes
-            Error msg => Error(message = msg)
-            Success _ => match encodeStore store
-                Error msg => Error(message = "failed encoding index: ${msg}")
-                Success text =>
-                    tmp = "${fullPath}.tmp"
-                    match writeFile (tmp, text)
-                        Error msg => Error(message = "could not write ${tmp}: ${msg}")
-                        Success _ => match renamePath (tmp, fullPath)
-                            Error msg => Error(message = "could not rename ${tmp} -> ${fullPath}: ${msg}")
-                            Success _ => Success(value = fullPath)
-
-    (** Return the parent directory of slash-separated path `p`, or `""` when top-level. *)
-    export parentDir p =
-        parts = split (p, "/") ?: []
-        n = listLength parts
-        match n <= 1
-            true => ""
-            false => join (listTake (parts, satSub (n, 1)), "/")
-
-    (** Create `dir` and any missing parent segments recursively. *)
-    export ensureDirs dir = match isEmpty dir
+    makeFolders folder = match isEmpty folder
         true => Success(value = "")
         false =>
-            parts = split (dir, "/") ?: []
-            isAbs = startsWith (dir, "/")
-            init = match isAbs
-                true => Success(value = "/")
-                false => Success(value = "")
-            foldList (parts, init, \(acc, seg) => stepDir (acc, seg))
+            start = match startsWith (folder, "/")
+                true => "/"
+                false => ""
+            foldList (split (folder, "/") ?: [folder], Success(value = start), makeNext)
 
-    stepDir (acc, seg) = match acc
+    makeNext (acc, name) = match acc
         Error msg => Error(message = msg)
-        Success cur => match isEmpty seg
-            true => Success(value = cur)
+        Success above => match isEmpty name
+            true => Success(value = above)
             false =>
-                next = match isEmpty cur || cur == "/"
-                    true => "${cur}${seg}"
-                    false => "${cur}/${seg}"
+                next = Classify::within (above, name)
                 match makeDir next
                     Success _ => Success(value = next)
-                    Error msg => Error(message = "mkdir ${next}: ${msg}")
+                    Error msg => Error(message = "cannot make the folder ${next}: ${msg}")

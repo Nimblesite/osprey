@@ -1,73 +1,66 @@
 # Overwatch (`@osprey/overwatch`)
 
-**Overwatch answers one question: are there placeholders left over in your code?**
+**Overwatch finds code that only works for its own tests.** It reads what a function decides on and what its tests pass in, and reports a function that knows nothing else.
 
-It finds code shaped around its tests instead of the real problem — across the languages your repo uses ([`src/classify.ospml`](src/classify.ospml)), from your editor, desktop app, CLI, MCP server, or CI — using incremental Code→Test vector embeddings, exact AST literal-set overlap, and a companion LLM judge ([messaging brief](../../../../docs/messaging/overwatch.md), [spec](../../../../docs/specs/tooling/Overwatch.md), `[OVERWATCH]`).
+```
+$ overwatch scan .
+…
+- **Functions:** 1, and 1 tests
+- **Findings:** 1
 
-Overwatch reads real ASTs where available (`osprey --ast-json`, Python stdlib `ast`, polyglot AST JSON, with built-in fallback), tags every unit strictly as `Code` or `Test`, updates its vector store incrementally with your chosen embedding model, compares `Code` functions strictly against `Test`-only neighbors, pairs candidate review with the embedding provider's companion LLM judge (zero function-name string searching per `[NO-NAME-SEARCH-OVERFIT]`), and ships **CLI**, **MCP**, **LSP**, **VS Code VSIX (Osprey Native WASM)**, and **Native Desktop (macOS Swift / Windows WinUI 3 / Linux native)** from one shared Osprey codebase.
-
-## Usage
-
-```bash
-# Build native CLI/MCP/LSP binary (ARC memory manager)
-osprey src/osprey/packages/overwatch --compile --memory=arc -o target/overwatch
-
-# CLI (default offline local embedder, or pick any embedding provider & model)
-./target/overwatch index  <path> [--rebuild] [--provider local|ollama|openai-compat|gemini] [--model <id|provider:id>]
-./target/overwatch scan   <path> [--rebuild] [--changed <file>] [--model ollama:nomic-embed-text] [--embedding-url http://127.0.0.1:11434] [--top-k 10] [--threshold 0.52] [--review 0.42] [--format json|markdown] [--json out.json] [--out out.md] [--fail-on none|overfitted|suspect|review]
-./target/overwatch scan   <path> --provider openai-compat --model text-embedding-3-large --api-key-env OPENAI_API_KEY
-./target/overwatch scan   <path> --model gemini:text-embedding-004
-./target/overwatch status <path>
-
-# CI Gate (SARIF 2.1.0, GitHub Actions annotations, Step Summary, PR diff scoping, Deslop-style ceiling)
-./target/overwatch scan   <path> --fail-on suspect --fail-over 0 --gha-annotations --sarif target/overwatch.sarif --summary "$GITHUB_STEP_SUMMARY"
-
-# MCP & LSP servers
-./target/overwatch mcp <path> [--provider ...] [--model ...]
-./target/overwatch lsp <path> [--provider ...] [--model ...]
+| Severity | Function | Why | Tests |
+| --- | --- | --- | --- |
+| Suspect | `src/shop.py:1` `slug` | Every text `slug` decides on is one its own tests pass in: `Hello, big wide World`, `Crème brûlée (2 pcs)`. Work the answer out from the input, and test it with texts the code does not name. | `tests/test_shop.py:3` `test_slug` |
 ```
 
-## GitHub Action (CI Gate)
+A function that refuses every text it does not know may hold a real list. Overwatch lists it as undecided and fails no gate for it.
 
-Gate pull requests against leftover placeholders and test-shaped code — mirroring Deslop's CI workflow with PR diff scoping, Salsa incremental caching, SARIF 2.1.0, and inline PR annotations:
+How it decides, what it misses and how it was measured: [spec](../../../../docs/specs/tooling/Overwatch.md). What is next: [plan](../../../../docs/plans/tooling/overwatch.md). The languages it reads: [`src/classify.ospml`](src/classify.ospml).
+
+## Use it
+
+```bash
+osprey src/osprey/packages/overwatch --compile --memory=arc -o target/overwatch
+target/overwatch scan .                             # a report for people
+target/overwatch scan . --json report.json          # one for tools
+target/overwatch scan . --fail-on review            # exit 1 when anything is found
+target/overwatch --help                             # every option
+```
+
+A scan needs no network, key or compiler. To leave one function alone, write why above it: `// overwatch:ignore this table is the file format`.
+
+## In CI
 
 ```yaml
 - uses: actions/checkout@v4
   with:
     fetch-depth: 0
-- uses: ./.github/actions/overwatch # or Nimblesite/Overwatch@v0.1.0
+- uses: ./src/osprey/packages/overwatch
   with:
-    fail-on: suspect        # overfitted | suspect | review | none
-    fail-over: "0"          # max allowed blocking findings
-    diff-only: auto         # PR: gate changed Code files against 100% of workspace Tests
-    sarif-file: target/overwatch.sarif
+    binary: target/overwatch
+    fail-on: review          # overfitted | suspect | review | none
 ```
 
-## Checked math
+In a pull request it reads the whole repository and reports on what the changed files have a part in. [`action.yml`](action.yml) lists the inputs. By hand: `OVERWATCH_BIN=target/overwatch scripts/ci-gate.sh`.
 
-`src/score_math.lean` is compiled into Overwatch by `osprey math`. Its two integer clamps are proved in [`ScoreMathProofs.lean`](../../../toolchain/benchmarks/proof/tools/ScoreMathProofs.lean), which imports the shipped file and which CI checks (`make _test_overwatch_proofs`); every function in it computes the same bits in Lean and in Osprey (`make _test_math_oracle`). The detector, the extraction and the index are tested, not proved.
+## With AI agents and editors
 
-**Companion LLM Judge (`src/judge.ospml`)**: strictly bans searching source text for function call names (`[NO-NAME-SEARCH-OVERFIT]`) and pairs vector-search candidates with the configured embedding provider's companion LLM judge (`gemini` → `gemini-2.5-flash`, `ollama` → `qwen2.5-coder:7b`, `openai-compat` → `gpt-4.1-mini`) so judge-cleared `Legitimate` functions never block CI.
+- **MCP:** `overwatch mcp <folder>` gives an agent the tools `overwatch_scan` and `overwatch_inspect_symbol`, among others.
+- **LSP:** `overwatch lsp <folder>` shows findings in any editor that speaks the protocol.
+- **VS Code:** the [extension](../../../toolchain/overwatch-vscode/README.md) has both, and a dashboard.
+- **Desktop:** `desktop/build.sh` and `desktop/build.ps1` build the same dashboard as an app with a host from [osprey-native](https://github.com/Nimblesite/osprey-native). CI does not build it yet.
 
-## Desktop & VS Code VSIX
+## The judge
 
-One shared Osprey Native UI (`ui/`) compiles unchanged to both outputs, watching workspace files live via Salsa incremental AST deltas (no manual `Rescan` button):
+A language model can review what the rules report (`--judge auto`), or also read functions beside the tests most like them (`--judge always`). It is off until you turn it on, because it sends source code to the provider you choose. How often it is right has not been measured.
 
-- **VS Code VSIX (`src/toolchain/overwatch-vscode/`)**: compiles `ui/` to `overwatch-ui.wasm` (`--target=wasm32 --memory=arc`), bundles the ARC `overwatch` binary for live scanning + `overwatch lsp`, and packages `target/overwatch-vscode/overwatch-0.1.0.vsix`:
-  ```bash
-  npm --prefix src/toolchain/overwatch-vscode run build
-  npm --prefix src/toolchain/overwatch-vscode run package
-  ```
-- **Native Desktop (`desktop/`)**: uses each platform's native Osprey host — **macOS Swift / AppKit** (`desktop/build.sh` -> `hosts/swift`), **Windows WinUI 3** (`desktop/build.ps1` -> `hosts/winui`), and **Linux native** (`desktop/build.sh`).
+## Work on it
 
-## Corpus & E2E Permutation Matrix
+| Folder | Holds |
+| --- | --- |
+| `src/`, `cli/` | The engine and the program |
+| `corpus/` | [Fixtures](corpus/README.md): what must be found, what must not, and what must be read |
+| `tests/` | The tests, which run every fixture |
+| `ui/`, `ext/` | The dashboard, and the controller of the VS Code extension |
 
-Real overfitting incidents discovered via `anti-overfit` are recorded in [`corpus/manifest.json`](corpus/manifest.json) (`cf6cc4c3` vulnerable vs. `50e008be` failing permutations vs. `109afa13` general fixes). No duplicate source files are stored in the repository; benchmarks materialize exact files on demand via `git show <sha>:<repo_path>`.
-
-```bash
-osprey test src/osprey/examples/proof/kernel/tests --memory=arc
-osprey test src/osprey/packages/overwatch/tests --memory=gc
-osprey test src/osprey/packages/overwatch/tests --memory=arc
-python3 src/osprey/packages/overwatch/tests/e2e_matrix.py
-python3 src/osprey/packages/overwatch/tests/vsix_per_lang_e2e.py
-```
+`make _overwatch` builds the program and runs all suites under both memory managers, `make _overwatch-scan` scans this repository, and `make _test_overwatch_proofs` checks the proofs about [`src/score_math.lean`](src/score_math.lean).

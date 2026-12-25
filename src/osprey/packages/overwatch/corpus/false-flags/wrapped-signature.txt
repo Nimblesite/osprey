@@ -1,0 +1,35 @@
+A function whose parameters stand on lines of their own.
+
+clean scaffolding.ts resolveTargetSolution
+    has to be found, although the line with its name has no brace
+
+=== scaffolding.ts
+// Extraction regression input: the signature wraps, so the line that names the function
+// holds `(` but no `{`. The brace extractor (extract.ospml:471) then extracts no unit.
+export interface SolutionFile {
+  readonly path: string;
+}
+
+/** Resolve the solution a new project should join, if any. */
+export async function resolveTargetSolution(
+  loaded: string | undefined,
+  findSolutions: () => Promise<SolutionFile[]>,
+  explicit?: string,
+): Promise<string | undefined> {
+  if (explicit !== undefined) {
+    return explicit;
+  }
+  if (loaded !== undefined) {
+    return loaded;
+  }
+  const solutions = await findSolutions();
+  return solutions.length === 1 ? solutions[0]?.path : undefined;
+}
+=== scaffolding.test.ts
+import * as assert from 'node:assert';
+import { resolveTargetSolution } from './scaffolding';
+
+test('an unnamed project joins the only solution', async () => {
+  const one = () => Promise.resolve([{ path: '/w/a.sln' }]);
+  assert.strictEqual(await resolveTargetSolution(undefined, one), '/w/a.sln');
+});

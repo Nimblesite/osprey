@@ -1,125 +1,154 @@
-// Shared pure host-bridge helpers used by the VS Code webview dashboard,
-// extension host, and WASM-backed E2E harness (zero duplicated capability logic).
+// What the extension and its dashboard need from this machine: files of the
+// workspace, and scans by the `overwatch` program ([OVERWATCH-VSIX-SIGNALS]).
 
+import { execFile } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { document as askDoc, required, type Ask, type Completion } from "../../vscode-extension/client/src/osprey-ui/asks";
-import { execOverwatchScan, type ExtSettingsInput, type ExtStateSnapshot, type OverwatchWasmHost } from "./wasmHost";
+import { promisify } from "node:util";
+import { document as answer, required, type Ask, type Completion } from "../../vscode-extension/client/src/osprey-ui/asks";
+import type { Controller } from "./wasmHost";
 
-const MAX_TEXT = 4 * 1024 * 1024;
+const run = promisify(execFile);
+const MAX_SOURCE = 1024 * 1024;
+const MAX_REPORT = 32 * 1024 * 1024;
 
-export function safeReadWorkspaceFile(workspaceRoot: string, filePath: string): { path: string; text: string; error: string } {
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/** `file` as a path in the folder `root` with `/`, or nothing for a file outside. */
+export function insideOf(root: string, file: string): string | undefined {
+  const relative = path.relative(root, file);
+  const outside = relative === "" || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative);
+  return root === "" || outside ? undefined : relative.split(path.sep).join("/");
+}
+
+function sourceOf(root: string, file: string): { path: string; text: string; error: string } {
   try {
-    const resolvedRoot = fs.realpathSync(workspaceRoot);
-    const candidate = path.isAbsolute(filePath) ? filePath : path.join(resolvedRoot, filePath);
-    const resolved = fs.realpathSync(candidate);
-    if (!resolved.startsWith(resolvedRoot + path.sep) && resolved !== resolvedRoot) {
-      return { path: filePath, text: "", error: "Path escapes workspace root" };
-    }
-    const text = fs.readFileSync(resolved, "utf8");
-    return { path: filePath, text: text.slice(0, MAX_TEXT), error: "" };
-  } catch (err) {
-    return { path: filePath, text: "", error: err instanceof Error ? err.message : String(err) };
+    const real = fs.realpathSync(path.resolve(root, file));
+    if (insideOf(fs.realpathSync(root), real) === undefined) return { path: file, text: "", error: "The file is outside of the folder." };
+    return { path: file, text: fs.readFileSync(real, "utf8").slice(0, MAX_SOURCE), error: "" };
+  } catch (error) {
+    return { path: file, text: "", error: messageOf(error) };
   }
 }
 
-export function hostArgsMap(ask: Ask): Map<string, string> {
-  const out = new Map<string, string>();
-  const flat = ask.texts(3);
-  for (let i = 0; i + 1 < flat.length; i += 2) {
-    out.set(flat[i] ?? "", flat[i + 1] ?? "");
-  }
-  return out;
-}
-
-export function isIgnoredRel(rel: string): boolean {
-  const norm = rel.replace(/\\/g, "/");
-  return (
-    norm === "" ||
-    norm === ".overwatch" ||
-    norm.startsWith(".git/") ||
-    norm.startsWith(".overwatch/") ||
-    norm.startsWith("target/") ||
-    norm.startsWith("node_modules/") ||
-    norm.includes("/.git/") ||
-    norm.includes("/.overwatch/") ||
-    norm.includes("/node_modules/")
-  );
-}
-
-export function settingsPatchFromArgs(args: Map<string, string>): ExtSettingsInput {
-  const patch: Record<string, string> = {};
-  if (args.get("mode")) patch.analysisMode = args.get("mode")!;
-  if (args.get("provider")) patch.provider = args.get("provider")!;
-  if (args.get("model")) patch.model = args.get("model")!;
-  if (args.has("embeddingUrl")) patch.embeddingUrl = args.get("embeddingUrl") ?? "";
-  if (args.has("apiKeyEnv")) patch.apiKeyEnv = args.get("apiKeyEnv") ?? "";
-  if (args.get("highThreshold")) patch.highThreshold = args.get("highThreshold")!;
-  if (args.get("reviewThreshold")) patch.reviewThreshold = args.get("reviewThreshold")!;
-  if (args.get("judgeMode")) patch.judgeMode = args.get("judgeMode")!;
-  return patch;
-}
-
-export function handleReadTextsAsk(ask: Ask, workspaceRoot: string): Completion {
-  const sliceKey = required(ask, 3, "slice");
-  const files = ask.texts(1).map((p) => safeReadWorkspaceFile(workspaceRoot, p));
+/** Answers a view that asks for source files. It gets none from outside of `root`. */
+export function readSources(ask: Ask, root: string): Completion {
+  const files = ask.texts(1).map((file) => sourceOf(root, file));
   return {
-    ...askDoc({ files: files.map(({ path: p, error }) => ({ path: p, error })) }),
-    slices: [{ key: sliceKey, text: JSON.stringify({ files }) }],
+    ...answer({ files: files.map(({ path: file, error }) => ({ path: file, error })) }),
+    slices: [{ key: required(ask, 3, "slice"), text: JSON.stringify({ files }) }],
   };
 }
 
-export async function runCommittedScan(
-  host: OverwatchWasmHost,
-  root: string,
-  changedFile: string,
-  onBegin?: (ticket: number) => void,
-): Promise<{ st: ExtStateSnapshot; rawJson: string }> {
-  const st = await host.dispatch("ext:beginScan", changedFile ? { changedFile } : {});
-  onBegin?.(st.activeTicket);
-  const rawJson = await execOverwatchScan(st.binaryPath, st.scanArgs, root);
-  await host.dispatch(
-    "ext:commitReport",
-    changedFile ? { ticket: st.activeTicket, clearedFile: changedFile } : { ticket: st.activeTicket },
-    rawJson,
-  );
-  return { st, rawJson };
+/** Starts the program and returns the report it prints. */
+async function reportOf(program: string, args: readonly string[], root: string): Promise<string> {
+  try {
+    return (await run(program, [...args], { cwd: root, maxBuffer: MAX_REPORT, windowsHide: true })).stdout;
+  } catch (error) {
+    const { code, stdout, stderr } = error as { code?: number | string; stdout?: string; stderr?: string };
+    if (code === "ENOENT") throw new Error(`Cannot start ${program}. Set overwatch.binaryPath to the path of the overwatch program.`);
+    // A judge that fails ends the program with an error. The report is there and says so.
+    if (stdout?.trimStart().startsWith("{")) return stdout;
+    throw new Error(stderr?.trim() || messageOf(error));
+  }
 }
 
-export async function handleScanOrWatchOp(params: {
-  op: "scan" | "watchDelta";
-  args: Map<string, string>;
-  sliceKey: string;
-  fallbackRoot: string;
-  host: OverwatchWasmHost;
-  setPendingWatchResolve: (resolve: (rel: string) => void) => void;
-  onScanComplete?: (info: { st: ExtStateSnapshot; rawJson: string; root: string; changedFile: string }) => void;
-}): Promise<Completion> {
-  const { op, args, sliceKey, fallbackRoot, host, setPendingWatchResolve, onScanComplete } = params;
-  const root = args.get("root") || fallbackRoot;
-  let changedFile = "";
-  if (op === "watchDelta") {
-    changedFile = await new Promise<string>((resolve) => {
-      const already = host.state.pendingWatchFile;
-      if (already) {
-        void host.dispatch("ext:consumeWatch");
-        resolve(already);
-        return;
-      }
-      setPendingWatchResolve(resolve);
+/** A report, or why there is none. */
+export type ScanResult = { readonly report: string } | { readonly problem: string };
+
+/** Runs one scan at a time, since they share an index. What is asked for while
+ *  one runs is a single scan after it. */
+export class Scans {
+  private readonly listeners = new Set<(result: ScanResult) => void>();
+  private last: Promise<unknown> = Promise.resolve();
+  private next: Promise<string> | undefined;
+  private everything = false;
+
+  public constructor(private readonly controller: Controller) {}
+
+  /** Calls `listener` with the result of every scan. */
+  public subscribe(listener: (result: ScanResult) => void): { dispose(): void } {
+    this.listeners.add(listener);
+    return { dispose: () => void this.listeners.delete(listener) };
+  }
+
+  /** Scans what changed, or the whole folder with `everything`. */
+  public start(everything: boolean): Promise<string> {
+    this.everything ||= everything;
+    this.next ??= this.last.then(() => {
+      const result = this.scan(this.everything);
+      this.everything = false;
+      this.next = undefined;
+      this.last = result.catch(() => undefined);
+      return result;
     });
-    if (!changedFile) {
-      return { ...askDoc({ ok: true }), slices: [{ key: sliceKey || "watch", text: "" }] };
+    return this.next;
+  }
+
+  private async scan(all: boolean): Promise<string> {
+    const { activeTicket: ticket, binaryPath, scanArgs, workspaceRoot } = await this.controller.dispatch("ext:beginScan", { all });
+    try {
+      const report = await reportOf(binaryPath, scanArgs, workspaceRoot);
+      await this.controller.dispatch("ext:commitReport", { ticket }, report);
+      this.tell({ report });
+      return report;
+    } catch (error) {
+      const problem = messageOf(error);
+      await this.controller.dispatch("ext:failScan", { ticket, message: problem });
+      this.tell({ problem });
+      throw error;
     }
   }
-  const patch = settingsPatchFromArgs(args);
-  if (Object.keys(patch).length > 0) {
-    await host.dispatch("ext:settings", patch as Record<string, unknown>);
+
+  private tell(result: ScanResult): void {
+    for (const listener of this.listeners) listener(result);
   }
-  const { st, rawJson } = await runCommittedScan(host, root, changedFile);
-  onScanComplete?.({ st, rawJson, root, changedFile });
-  return {
-    ...askDoc(changedFile ? { ok: true, changedRel: changedFile } : { ok: true }),
-    slices: [{ key: sliceKey || (op === "watchDelta" ? "watch" : "report"), text: rawJson }],
-  };
+}
+
+/** Keeps the latest result until the dashboard asks for the next one. */
+export class Mailbox {
+  private unread: ScanResult | undefined;
+  private reader: ((result: ScanResult | undefined) => void) | undefined;
+
+  public deliver(result: ScanResult): void {
+    const reader = this.reader;
+    this.reader = undefined;
+    if (reader === undefined) this.unread = result;
+    else reader(result);
+  }
+
+  /** The next result, or nothing once the mailbox is closed. */
+  public next(): Promise<ScanResult | undefined> {
+    const waiting = this.take();
+    return waiting === undefined ? new Promise((resolve) => { this.reader = resolve; }) : Promise.resolve(waiting);
+  }
+
+  /** Takes out the result that nobody asked for yet. */
+  public take(): ScanResult | undefined {
+    const waiting = this.unread;
+    this.unread = undefined;
+    return waiting;
+  }
+
+  public close(): void {
+    this.reader?.(undefined);
+    this.reader = undefined;
+  }
+}
+
+/** Puts `text` where the view that sent `ask` looks for it. */
+export function handOver(ask: Ask, text: string): Completion {
+  return { ...answer({ ok: true }), slices: [{ key: ask.text(6), text }] };
+}
+
+/** Answers the two requests of the dashboard that end in a report. */
+export async function reportFor(ask: Ask, scans: Scans, mailbox: Mailbox): Promise<Completion> {
+  if (ask.text(2) === "scan") {
+    const report = await scans.start(true);
+    mailbox.take();
+    return handOver(ask, report);
+  }
+  const result = await mailbox.next();
+  if (result !== undefined && "problem" in result) throw new Error(result.problem);
+  return handOver(ask, result?.report ?? "");
 }

@@ -7,8 +7,8 @@ entry = "cli/main.ospml"
 [package]
 name = "@osprey/overwatch"
 license = "MIT"
-summary = "Vector-indexed overfitting hunter written in Osprey with CLI, MCP, and LSP surfaces"
-keywords = ["developer-tools", "overfitting", "vector-search", "mcp", "lsp"]
+summary = "Finds functions that only work for the inputs of their own tests"
+keywords = ["developer-tools", "testing", "overfitting", "mcp", "lsp"]
 
 [modules]
 allow_wildcard_imports = false

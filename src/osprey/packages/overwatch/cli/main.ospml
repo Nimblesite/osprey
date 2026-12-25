@@ -1,386 +1,297 @@
-//! Overwatch CLI, MCP, and LSP entry binary ([OVERWATCH-CLI], [OVERWATCH-MCP],
-//! [OVERWATCH-LSP]).
+//! Overwatch on the command line ([OVERWATCH-CLI]), and the servers that talk
+//! over standard input and output ([OVERWATCH-MCP], [OVERWATCH-LSP]).
 
 namespace overwatch
 
-extern getchar -> int ![]
-extern putchar (c : int) -> int ![]
-extern fflush (stream : Ptr) -> int ![]
+// C's `int` has 32 bits. Declared wider, the -1 that `getchar` returns at the
+// end of input is never seen as negative.
+extern getchar -> int32 ![]
+extern fflush (stream : Ptr) -> int32 ![]
+extern write (fd : int32, text : string, count : int) -> int ![]
 extern osprey_ffi_null -> Ptr ![]
 
-type CliOpts =
+FAILED = 2
+ERROR_STREAM = 2
+
+// What one run is asked to do. `settings` are the flags that change a setting,
+// under the name it has in `.overwatch.toml`.
+type Options =
     command : string
     root : string
-    configPath : string
+    config : string
     rebuild : bool
-    onlyGlob : string
+    changed : string
+    only : string
     onlyFiles : string
-    changedFile : string
-    jsonOut : string
-    mdOut : string
-    sarifOut : string
-    summaryOut : string
-    ghaAnnotations : bool
     format : string
+    annotations : bool
+    json : string
+    out : string
+    sarif : string
+    summary : string
+    outputs : string
     failOn : string
     failOver : int
-    analysisMode : string
-    provider : string
-    model : string
-    embeddingUrl : string
-    apiKeyEnv : string
-    dims : int
-    topK : int
-    highThreshold : float
-    reviewThreshold : float
-    literalWeight : float
-    judgeMode : string
-    judgeProvider : string
-    judgeModel : string
-    judgeUrl : string
-    hasTopK : bool
-    hasHigh : bool
-    hasReview : bool
-    hasLitWeight : bool
-    hasJudge : bool
+    settings : List<Config::Setting>
 
-defaultOpts () =
-    CliOpts(
-    command = "",
-    root = ".",
-    configPath = "",
-    rebuild = false,
-    onlyGlob = "",
-    onlyFiles = "",
-    changedFile = "",
-    jsonOut = "",
-    mdOut = "",
-    sarifOut = "",
-    summaryOut = "",
-    ghaAnnotations = false,
-    format = "markdown",
-    failOn = "none",
-    failOver = 0,
-    analysisMode = "",
-    provider = "",
-    model = "",
-    embeddingUrl = "",
-    apiKeyEnv = "",
-    dims = 0,
-    topK = 10,
-    highThreshold = 0.52,
-    reviewThreshold = 0.42,
-    literalWeight = 0.25,
-    judgeMode = "off",
-    judgeProvider = "",
-    judgeModel = "",
-    judgeUrl = "",
-    hasTopK = false,
-    hasHigh = false,
-    hasReview = false,
-    hasLitWeight = false,
-    hasJudge = false)
+noOptions () =
+    Options(command = "", root = "", config = "", rebuild = false, changed = "", only = "", onlyFiles = "", format = "markdown", annotations = false, json = "", out = "", sarif = "", summary = "", outputs = "", failOn = "none", failOver = 0, settings = [])
 
-type ArgStep =
-    asAdvance : int
-    asOpts : CliOpts
+usage () = "Usage: overwatch <command> [folder] [options]
 
-parseArgs (argv, idx, opts) = match idx >= listLength argv
-    true => opts
-    false =>
-        arg = listGet (argv, idx) ?: ""
-        nextVal = listGet (argv, satAdd (idx, 1)) ?: ""
-        step = applyArg (arg, nextVal, opts)
-        parseArgs (argv, satAdd (idx, step.asAdvance), step.asOpts)
+Commands:
+  scan      Find functions that decide on the data of their own tests
+  index     Read the functions and tests of the folder into the index
+  status    Tell what the index holds and how many files changed since
+  mcp       Serve AI agents over standard input and output
+  lsp       Serve an editor over standard input and output
 
-step2 nextOpts = ArgStep(asAdvance = 2, asOpts = nextOpts)
-step1 nextOpts = ArgStep(asAdvance = 1, asOpts = nextOpts)
+What to scan:
+  --only GLOB            Report on the files that match
+  --only-files FILE      Report on what the files listed in FILE, one on each
+                         line, have a part in: a function or a test of it
+  --changed FILE         Read only this file again
+  --rebuild              Read every file again
 
-applyArg (arg, nextVal, opts) = match arg
-    "--config" => step2 (opts(configPath = nextVal))
-    "--rebuild" => step1 (opts(rebuild = true))
-    "--only" => step2 (opts(onlyGlob = nextVal))
-    "--only-files" => step2 (opts(onlyFiles = nextVal))
-    "--changed" => step2 (opts(changedFile = nextVal))
-    "--json" => step2 (opts(jsonOut = nextVal))
-    "--out" => step2 (opts(mdOut = nextVal))
-    "--sarif" => step2 (opts(sarifOut = nextVal))
-    "--summary" => step2 (opts(summaryOut = nextVal))
-    "--gha-annotations" => step1 (opts(ghaAnnotations = true))
-    "--format" => step2 (opts(format = nextVal))
-    "--fail-on" => step2 (opts(failOn = nextVal))
-    "--fail-over" => step2 (opts(failOver = parseInt nextVal ?: 0))
-    "--mode" => step2 (opts(analysisMode = nextVal))
-    "--provider" => step2 (opts(provider = nextVal))
-    "--embedding-provider" => step2 (opts(provider = nextVal))
-    "--model" => step2 (opts(model = nextVal))
-    "--embedding-model" => step2 (opts(model = nextVal))
-    "--embedding-url" => step2 (opts(embeddingUrl = nextVal))
-    "--api-key-env" => step2 (opts(apiKeyEnv = nextVal))
-    "--dims" => step2 (opts(dims = parseInt nextVal ?: 0))
-    "--top-k" => step2 (opts(topK = parseInt nextVal ?: 10, hasTopK = true))
-    "--threshold" => step2 (opts(highThreshold = parseFloat nextVal ?: 0.52, hasHigh = true))
-    "--review" => step2 (opts(reviewThreshold = parseFloat nextVal ?: 0.42, hasReview = true))
-    "--literal-weight" => step2 (opts(literalWeight = parseFloat nextVal ?: 0.25, hasLitWeight = true))
-    "--judge" => step2 (opts(judgeMode = nextVal, hasJudge = true))
-    "--judge-provider" => step2 (opts(judgeProvider = nextVal))
-    "--judge-model" => step2 (opts(judgeModel = nextVal))
-    "--judge-url" => step2 (opts(judgeUrl = nextVal))
-    _ => match isEmpty opts.command
-        true => step1 (opts(command = arg))
-        false => step1 (opts(root = arg))
+Output:
+  --format NAME          markdown, json, sarif or gha
+  --out FILE             Write the Markdown report to FILE
+  --json FILE            Write the JSON report to FILE
+  --sarif FILE           Write a SARIF 2.1.0 report to FILE
+  --summary FILE         Write a GitHub job summary to FILE
+  --outputs FILE         Write the counts to FILE as outputs of a GitHub step
+  --gha-annotations      Print GitHub annotations too
+  --fail-on NAME         Exit with 1 on findings: none, overfitted, suspect or review
+  --fail-over N          Allow N of them
 
-applyCliOverrides (cfg, opts : CliOpts) =
-    c0 = Types::applyModelSelection (cfg, opts.provider, opts.model, opts.embeddingUrl, opts.apiKeyEnv, opts.dims)
-    cMode = match isEmpty opts.analysisMode
-        true => c0
-        false => c0(analysisMode = opts.analysisMode)
-    c1 = match opts.hasTopK
-        true => cMode(topK = opts.topK)
-        false => cMode
-    c2 = match opts.hasHigh
-        true => c1(highThreshold = opts.highThreshold)
-        false => c1
-    c3 = match opts.hasReview
-        true => c2(reviewThreshold = opts.reviewThreshold)
-        false => c2
-    c4 = match opts.hasLitWeight
-        true => c3(literalWeight = opts.literalWeight)
-        false => c3
-    c5 = match opts.hasJudge
-        true => c4(judgeMode = opts.judgeMode)
-        false => c4
-    c6 = match isEmpty opts.judgeProvider
-        true => c5
-        false => c5(judgeProvider = opts.judgeProvider)
-    c7 = match isEmpty opts.judgeModel
-        true => c6
-        false => c6(judgeModel = opts.judgeModel)
-    match isEmpty opts.judgeUrl
-        true => c7
-        false => c7(judgeUrl = opts.judgeUrl)
+Settings, over those in .overwatch.toml:
+  --config FILE          Read the settings from FILE
+  --judge MODE           off, auto or always
+  --judge-provider NAME  ollama, openai-compat or gemini
+  --judge-model ID
+  --judge-url URL
+  --judge-max-pairs N    The most calls to the judge in one run
+  --provider NAME        local, ollama, openai-compat or gemini
+  --model ID             The embedding model
+  --embedding-url URL
+  --api-key-env NAME     The environment variable that holds the API key
+  --dims N               The length of a local embedding
+  --top-k N              The most tests to show beside a function
+  --min-similarity X     How alike a function and a test must read, from 0 to 1,
+                         before the judge reads them as a pair
+  --min-lines N          The shortest function the judge reads in a pair"
 
-loadOnlyFileList path = match isEmpty path
-    true => Success(value = [])
-    false => match readFile path
-        Error msg => Error(message = "cannot read --only-files `${path}`: ${msg}")
-        Success text => Success(value = filterList (mapList (lines text, trim), \s => !isEmpty s))
+settingOf flag = match flag
+    "--judge" => "judge.mode"
+    "--judge-provider" => "judge.provider"
+    "--judge-model" => "judge.model"
+    "--judge-url" => "judge.url"
+    "--judge-max-pairs" => "judge.max_pairs_per_run"
+    "--provider" => "embedding.provider"
+    "--model" => "embedding.model"
+    "--embedding-url" => "embedding.url"
+    "--api-key-env" => "embedding.api_key_env"
+    "--dims" => "embedding.dims"
+    "--top-k" => "scan.top_k"
+    "--min-similarity" => "scan.min_similarity"
+    "--min-lines" => "scan.min_lines"
+    _ => ""
 
-writeOptionalFile (path, content) = match isEmpty path
-    true => Success(value = 0)
-    false => match writeFile (path, content)
-        Error msg => Error(message = "cannot write `${path}`: ${msg}")
-        Success _ => Success(value = 0)
+// --- Reading the arguments ---
 
-runIndexCmd (opts, cfg) = match Engine::runIndex (opts.root, cfg, opts.rebuild)
-    Error msg =>
-        print "overwatch error: ${msg}"
-        2
-    Success res =>
-        s = res.stats
-        print "Indexed ${opts.root} [${cfg.embeddingProvider}:${res.store.model} (${res.store.dims}d)]: ${s.filesScanned} files (${s.filesReparsed} AST re-parsed, ${s.codeUnits} code, ${s.testUnits} test) | +${s.added} added, ~${s.updated} updated, -${s.evicted} evicted, ${s.unchanged} cached"
+readArgs (argv, i, o) = match listGet (argv, i)
+    Error _ => Success(value = o)
+    Success "--rebuild" => readArgs (argv, satAdd (i, 1), o(rebuild = true))
+    Success "--gha-annotations" => readArgs (argv, satAdd (i, 1), o(annotations = true))
+    Success arg => match startsWith (arg, "--")
+        false => match positional (o, arg)
+            Error msg => Error(message = msg)
+            Success next => readArgs (argv, satAdd (i, 1), next)
+        true => match withFlag (o, arg, listGet (argv, satAdd (i, 1)))
+            Error msg => Error(message = msg)
+            Success next => readArgs (argv, satAdd (i, 2), next)
+
+positional (o : Options, arg) = match isEmpty o.command
+    true => Success(value = o(command = arg))
+    false => match isEmpty o.root
+        true => Success(value = o(root = arg))
+        false => Error(message = "one folder at a time: `${o.root}` or `${arg}`")
+
+withFlag (o, flag, given) = match given
+    Error _ => Error(message = "`${flag}` needs a value")
+    Success value => valued (o, flag, value)
+
+valued (o, flag, value) = match flag
+    "--config" => Success(value = o(config = value))
+    "--changed" => Success(value = o(changed = value))
+    "--only" => Success(value = o(only = value))
+    "--only-files" => Success(value = o(onlyFiles = value))
+    "--json" => Success(value = o(json = value))
+    "--out" => Success(value = o(out = value))
+    "--sarif" => Success(value = o(sarif = value))
+    "--summary" => Success(value = o(summary = value))
+    "--outputs" => Success(value = o(outputs = value))
+    "--format" => oneOf (flag, value, ["markdown", "json", "sarif", "gha"], o(format = value))
+    "--fail-on" => oneOf (flag, value, Sarif::failOnNames (), o(failOn = value))
+    "--fail-over" => allowance (o, flag, value)
+    _ => match settingOf flag
+        "" => Error(message = "there is no option `${flag}`")
+        key => Success(value = o(settings = listAppend (o.settings, Config::one (key, value))))
+
+allowance (o : Options, flag, value) =
+    n = parseInt value ?: -1
+    match n < 0
+        true => Error(message = "`${flag}` takes a whole number, not `${value}`")
+        false => Success(value = o(failOver = n))
+
+oneOf (flag, value, allowed, next) = match listContains (allowed, value)
+    true => Success(value = next)
+    false => Error(message = "`${flag}` takes ${join (allowed, ", ")}, not `${value}`")
+
+// --- Commands ---
+
+refuse msg =
+    text = "overwatch: ${msg}\n"
+    _ = write (toInt32 ERROR_STREAM, text, byteLength text)
+    FAILED
+
+index (o : Options, root, cfg) = match Engine::runIndex (root, cfg, o.rebuild)
+    Error msg => refuse msg
+    Success done =>
+        s = done.stats
+        print "${s.filesScanned} files, ${s.filesReparsed} of them read anew. ${s.codeUnits} functions and ${s.testUnits} tests: ${s.added} new, ${s.updated} changed, ${s.evicted} gone, ${s.unchanged} as before."
         0
 
-runScanCmd (opts, cfg) =
-    match loadOnlyFileList opts.onlyFiles
-        Error msg =>
-            print "overwatch error: ${msg}"
-            2
-        Success allowed =>
-            scanRes = match opts.rebuild
-                true => Engine::runScanWithRebuild (opts.root, cfg, opts.onlyGlob, true)
-                false => match isEmpty opts.changedFile
-                    true => Engine::runScan (opts.root, cfg, opts.onlyGlob)
-                    false => Engine::runScanChanged (opts.root, cfg, opts.changedFile, opts.onlyGlob)
-            match scanRes
-                Error msg =>
-                    print "overwatch error: ${msg}"
-                    2
-                Success rawReport => emitScanOutputs (opts, rawReport, allowed)
-
-emitScanOutputs (opts, rawReport, allowed) =
-    report = Sarif::filterReportByFiles (rawReport, allowed)
-    code = Sarif::exitCodeWithCeiling (report, opts.failOn, opts.failOver)
-    jsonStr = Report::renderJson report
-    md = Report::renderMarkdown report
-    sarifStr = Sarif::renderSarif report
-    ghaStr = Sarif::renderGhaAnnotations report
-    mdWrite = match opts.format
-        "json" =>
-            print jsonStr
-            Success(value = 0)
-        "sarif" =>
-            print sarifStr
-            Success(value = 0)
-        "gha" =>
-            _ = match isEmpty ghaStr
-                true => 0
-                false =>
-                    print ghaStr
-                    0
-            Success(value = 0)
-        _ => match isEmpty opts.mdOut
-            true =>
-                print md
-                Success(value = 0)
-            false => writeOptionalFile (opts.mdOut, md)
-    _ = match opts.ghaAnnotations && opts.format != "gha" && !isEmpty ghaStr
-        true =>
-            print ghaStr
-            0
-        false => 0
-    summaryStr = match isEmpty opts.summaryOut
-        true => ""
-        false => Sarif::renderJobSummary (report, opts.failOn, opts.failOver, code)
-    writes = [
-    mdWrite,
-    writeOptionalFile (opts.jsonOut, jsonStr),
-    writeOptionalFile (opts.sarifOut, sarifStr),
-    writeOptionalFile (opts.summaryOut, summaryStr),
-    ]
-    match firstWriteError writes
-        Error msg =>
-            print "overwatch error: ${msg}"
-            2
-        Success _ => code
-
-firstWriteError results = match results
-    [] => Success(value = 0)
-    [r, ...rest] => match r
-        Error msg => Error(message = msg)
-        Success _ => firstWriteError rest
-
-runStatusCmd (opts, cfg) = match Engine::runStatus (opts.root, cfg)
-    Error msg =>
-        print "overwatch error: ${msg}"
-        2
+status (root, cfg) = match Engine::status (root, cfg)
+    Error msg => refuse msg
     Success st =>
-        print (jsonEncode (Report::statusToJson st) ?: "{}")
+        print (jsonEncode (Engine::statusToJson st) ?: "{}")
         0
 
-runMcpLoop sess = match input ()
+scan (o, root, cfg) = match Engine::runScan (root, cfg, Engine::Scope(rebuild = o.rebuild, changed = o.changed, only = o.only))
+    Error msg => refuse msg
+    Success report => match isEmpty o.onlyFiles
+        true => deliver (o, report)
+        false => match readFile o.onlyFiles
+            Error msg => refuse "cannot read ${o.onlyFiles}: ${msg}"
+            Success text => deliver (o, Sarif::onlyFiles (report, filterList (lines text, \l => !isEmpty l)))
+
+deliver (o, report) =
+    toJson = written (o.json, Report::renderJson report)
+    toMarkdown = written (o.out, Report::renderMarkdown report)
+    toSarif = written (o.sarif, Sarif::renderSarif report)
+    toSummary = written (o.summary, Sarif::renderJobSummary (report, o.failOn, o.failOver))
+    toOutputs = written (o.outputs, Sarif::renderOutputs (report, o.failOn, o.failOver))
+    problems = listConcat (listConcat (toJson, toMarkdown), listConcat (toSarif, listConcat (toSummary, toOutputs)))
+    print (shown (o, report))
+    match problems
+        [] => ended (o, report)
+        _ => refuse (join (problems, "\noverwatch: "))
+
+ended (o : Options, report) = match Sarif::exitCode (report, o.failOn, o.failOver)
+    2 => refuse "the judge failed: ${report.judgeCalls.lastError}"
+    code => code
+
+written (path, text) = match isEmpty path
+    true => []
+    false => match writeFile (path, text)
+        Success _ => []
+        Error msg => ["cannot write ${path}: ${msg}"]
+
+shown (o : Options, report) =
+    main = match o.format
+        "json" => Report::renderJson report
+        "sarif" => Sarif::renderSarif report
+        "gha" => Sarif::renderGhaAnnotations report
+        _ => match isEmpty o.out
+            true => Report::renderMarkdown report
+            false => ""
+    match o.annotations && o.format != "gha"
+        true => "${main}\n${Sarif::renderGhaAnnotations report}"
+        false => main
+
+// --- The MCP server: one JSON message on each line ---
+
+serveMcp sess = match input ()
     None => 0
     Some line =>
-        res = Mcp::dispatchLine (sess, line)
-        _ = match res.hasReply
-            true =>
-                print res.reply
+        turn = Mcp::dispatch (sess, line)
+        _ = match isEmpty turn.reply
+            true => 0
+            false =>
+                print turn.reply
                 0
-            false => 0
-        runMcpLoop res.session
+        serveMcp turn.session
 
-// Exact-byte stdio reader/writer for LSP Content-Length framing with full UTF-8 decoding.
-writeRaw s =
-    _ = fold (range (0, byteLength s), 0, \(_acc, i) => putchar (byteAt (s, i) ?: 0))
-    _ = fflush (osprey_ffi_null ())
-    0
+// --- The language server: headers, then as many bytes as they say ---
 
-readUtf8Tail (b0, n) = match b0 < 128
-    true => fromCodePoint b0 ?: ""
-    false => match b0 >= 192 && b0 < 224 && n >= 2
-        true =>
-            b1 = getchar ()
-            cp = bitOr (shiftLeft (bitAnd (b0, 31), 6), bitAnd (b1, 63))
-            fromCodePoint cp ?: ""
-        false => match b0 >= 224 && b0 < 240 && n >= 3
-            true =>
-                b1 = getchar ()
-                b2 = getchar ()
-                cp = bitOr (bitOr (shiftLeft (bitAnd (b0, 15), 12), shiftLeft (bitAnd (b1, 63), 6)), bitAnd (b2, 63))
-                fromCodePoint cp ?: ""
-            false => match b0 >= 240 && b0 < 248 && n >= 4
-                true =>
-                    b1 = getchar ()
-                    b2 = getchar ()
-                    b3 = getchar ()
-                    cp = bitOr (bitOr (bitOr (shiftLeft (bitAnd (b0, 7), 18), shiftLeft (bitAnd (b1, 63), 12)), shiftLeft (bitAnd (b2, 63), 6)), bitAnd (b3, 63))
-                    fromCodePoint cp ?: ""
-                false => fromCodePoint b0 ?: ""
-
-utf8ByteWidth (b0, n) = match b0 < 128
-    true => 1
-    false => match b0 >= 192 && b0 < 224 && n >= 2
-        true => 2
-        false => match b0 >= 224 && b0 < 240 && n >= 3
-            true => 3
-            false => match b0 >= 240 && b0 < 248 && n >= 4
-                true => 4
-                false => 1
+reply body =
+    print (Lsp::frame body)
+    toInt (fflush (osprey_ffi_null ()))
 
 readBytes (n, acc) = match n <= 0
-    true => acc
+    true => Success(value = acc)
     false =>
-        b0 = getchar ()
-        match b0 < 0
-            true => acc
-            false =>
-                step = utf8ByteWidth (b0, n)
-                chStr = readUtf8Tail (b0, n)
-                readBytes (satSub (n, step), "${acc}${chStr}")
+        b = toInt (getchar ())
+        match b < 0
+            true => Error(message = "the input ended inside a message")
+            false => readBytes (satSub (n, 1), listAppend (acc, b))
 
-readLspLine acc =
-    b0 = getchar ()
-    match b0 < 0
-        true => match isEmpty acc
-            true => Error(message = "eof")
-            false => Success(value = acc)
-        false => match b0 == 10
-            true => Success(value = acc)
-            false => readLspLine ("${acc}${readUtf8Tail (b0, 4)}")
+readLine acc =
+    b = toInt (getchar ())
+    match b
+        -1 => Error(message = "the input ended")
+        10 => Success(value = trim (Wire::utf8Decode acc))
+        _ => readLine (listAppend (acc, b))
 
-readLspHeaders contentLen = match readLspLine ""
+// The length of the next message: 0 when its headers do not say, and -1 at the
+// end of the input.
+readHeaders length = match readLine []
     Error _ => -1
-    Success line => match isEmpty (trim line)
-        true => contentLen
-        false =>
-            parsed = Lsp::parseContentLength line
-            nextLen = match parsed >= 0
-                true => parsed
-                false => contentLen
-            readLspHeaders nextLen
+    Success "" => max 0 length
+    Success line => readHeaders (max length (Lsp::contentLength line))
 
-runLspLoop sess =
-    len = readLspHeaders -1
-    match len <= 0
-        true => 0
-        false =>
-            body = readBytes (len, "")
-            res = Lsp::dispatchBody (sess, body)
-            _ = foldList (res.outgoing, 0, \(_acc, msg) => writeRaw (Lsp::formatFrame msg))
-            match res.shouldExit
+// Serves until the editor says `exit` or closes the input (0), or closes it
+// in the middle of a message (1).
+serveLsp sess = match readHeaders -1
+    -1 => 0
+    0 => serveLsp sess
+    length => match readBytes (length, [])
+        Error _ => 1
+        Success bytes =>
+            turn = Lsp::dispatch (sess, Wire::utf8Decode bytes)
+            _ = foldList (turn.outgoing, 0, \(_, body) => reply body)
+            match turn.stop
                 true => 0
-                false => runLspLoop res.session
+                false => serveLsp turn.session
 
-usage () =
-    print "usage: overwatch <index|scan|status|mcp|lsp> [path] [--config FILE] [--rebuild] [--provider local|ollama|openai-compat|gemini] [--model ID|PROVIDER:ID] [--embedding-url URL] [--api-key-env VAR] [--dims N] [--only GLOB] [--top-k N] [--threshold F] [--review F] [--literal-weight F] [--judge off|auto|always] [--judge-provider P] [--judge-model M] [--judge-url URL] [--json FILE] [--out FILE] [--fail-on none|overfitted|suspect|review]"
-    2
+// --- Main ---
 
-dispatchCli opts = match Engine::loadConfig (opts.root, opts.configPath)
-    Error msg =>
-        print "overwatch config error: ${msg}"
-        2
-    Success loadedCfg =>
-        cfg = applyCliOverrides (loadedCfg, opts)
-        match Config::validateConfig cfg
-            Error msg =>
-                print "overwatch config error: ${msg}"
-                2
-            Success validCfg => match Config::validateFailOn opts.failOn
-                Error msg =>
-                    print "overwatch config error: ${msg}"
-                    2
-                Success _ => match opts.command
-                    "index" => runIndexCmd (opts, validCfg)
-                    "scan" => runScanCmd (opts, validCfg)
-                    "status" => runStatusCmd (opts, validCfg)
-                    "mcp" => runMcpLoop (Mcp::newSession (opts.root, validCfg))
-                    "lsp" => runLspLoop (Lsp::newSession (opts.root, validCfg))
-                    _ => usage ()
+run o =
+    root = match isEmpty o.root
+        true => "."
+        false => o.root
+    match settled (o, root)
+        Error msg => refuse msg
+        Success cfg => match o.command
+            "scan" => scan (o, root, cfg)
+            "index" => index (o, root, cfg)
+            "status" => status (root, cfg)
+            "mcp" => serveMcp (Mcp::newSession (root, cfg))
+            "lsp" => serveLsp (Lsp::newSession (root, cfg))
+            "" => refuse "say what to do\n\n${usage ()}"
+            other => refuse "there is no command `${other}`\n\n${usage ()}"
+
+settled (o : Options, root) = match Config::load (root, o.config)
+    Error msg => Error(message = msg)
+    Success cfg => Config::apply (cfg, o.settings)
 
 main () =
     argv = args ()
-    match try (dispatchCli (parseArgs (argv, 0, defaultOpts ())))
-        Success c => c
-        Error fault =>
-            print "overwatch arithmetic fault: ${fault}"
-            2
+    match listContains (argv, "--help")
+        true =>
+            print (usage ())
+            0
+        false => match readArgs (argv, 0, noOptions ())
+            Error msg => refuse "${msg}. See overwatch --help"
+            Success o => run o

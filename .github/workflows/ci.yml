@@ -264,9 +264,8 @@ jobs:
       - name: Deslop duplication gate
         run: make _deslop
 
-  # [OVERWATCH-CI-GATE] Overfitting & placeholder gate: verifies ground-truth
-  # corpus recall/precision (cf6cc4c3 vs 109afa13) and gates PR diffs with
-  # SARIF 2.1.0, inline PR annotations, Step Summary, and Salsa caching.
+  # [OVERWATCH-CI-GATE] No function in this repository may decide on the data of
+  # its own tests. Overwatch's own tests run first: a blind scanner finds nothing.
   overwatch:
     name: Overfitting Gate (Overwatch)
     needs: [changes, build]
@@ -275,8 +274,6 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
       - name: Setup Osprey toolchain (no rebuild)
         uses: ./.github/actions/setup-osprey-compiler
         with:
@@ -287,20 +284,15 @@ jobs:
           name: osprey-build
       - name: Restore artifact permissions
         run: chmod +x target/release/osprey
-      - name: Overwatch PR overfitting gate
-        uses: ./.github/actions/overwatch
-        with:
-          path: "."
-          fail-on: "suspect"
-          fail-over: "0"
-          mode: "both"
-          diff-only: "auto"
-          compiler: "target/release/osprey"
-          sarif-file: "target/overwatch.sarif"
-          json-file: "target/overwatch.json"
-      - name: Overwatch corpus accuracy gate
+      - name: Test Overwatch itself
         run: make _overwatch
-      - name: Upload Overwatch SARIF and JSON reports
+      - name: Scan this repository
+        uses: ./src/osprey/packages/overwatch
+        with:
+          binary: target/overwatch
+          fail-on: review
+          diff-only: "false"
+      - name: Upload the reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

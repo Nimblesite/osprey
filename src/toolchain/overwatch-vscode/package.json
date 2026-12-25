@@ -1,7 +1,7 @@
 {
   "name": "overwatch",
   "displayName": "Overwatch — Overfitting Radar",
-  "description": "Overwatch answers one question: are there placeholders left over in your code? Built in Osprey & Osprey Native with incremental Code-to-Test embedding similarity, exact AST literal overlap, companion LLM judging, LSP diagnostics, and MCP tools.",
+  "description": "Finds functions that pass their tests by knowing them: they decide on texts that only their own tests hand over. Findings in the editor, a dashboard, a language server and an MCP server, all written in Osprey.",
   "version": "0.1.0",
   "publisher": "nimblesite",
   "license": "MIT",
@@ -29,8 +29,7 @@
     "overwatch",
     "osprey",
     "osprey-native",
-    "vector-search",
-    "anti-overfit",
+    "testing",
     "lsp",
     "mcp",
     "code-quality"
@@ -39,6 +38,13 @@
   "activationEvents": [
     "onStartupFinished"
   ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "The `.overwatch.toml` of a folder can turn on a judge, which gets source code of that folder."
+    },
+    "virtualWorkspaces": false
+  },
   "contributes": {
     "viewsContainers": {
       "activitybar": [
@@ -53,12 +59,12 @@
       "overwatch": [
         {
           "id": "overwatch.findings",
-          "name": "Overfit Radar",
+          "name": "Findings",
           "contextualTitle": "Overwatch"
         },
         {
           "id": "overwatch.engine",
-          "name": "Engine & Model",
+          "name": "Scan",
           "contextualTitle": "Overwatch"
         }
       ]
@@ -66,42 +72,50 @@
     "commands": [
       {
         "command": "overwatch.openDashboard",
-        "title": "Overwatch: Open Dashboard",
+        "title": "Open Dashboard",
+        "category": "Overwatch",
         "icon": "$(shield)"
       },
       {
         "command": "overwatch.rescan",
-        "title": "Overwatch: Rescan Workspace",
+        "title": "Scan Again",
+        "category": "Overwatch",
         "icon": "$(refresh)"
       },
       {
-        "command": "overwatch.pickEmbeddingModel",
-        "title": "Overwatch: Pick Embedding Model",
+        "command": "overwatch.pickJudge",
+        "title": "Choose Judge",
+        "category": "Overwatch",
         "icon": "$(sparkle)"
       },
       {
         "command": "overwatch.filterSeverity",
-        "title": "Overwatch: Filter Findings",
+        "title": "Filter Findings",
+        "category": "Overwatch",
         "icon": "$(filter)"
       },
       {
         "command": "overwatch.openCode",
-        "title": "Open Code Symbol",
+        "title": "Open the Function",
+        "category": "Overwatch",
         "icon": "$(symbol-function)"
       },
       {
-        "command": "overwatch.openMirroredTest",
-        "title": "Open Closest Mirrored Test",
+        "command": "overwatch.openTest",
+        "title": "Open Its Test",
+        "category": "Overwatch",
         "icon": "$(beaker)"
       },
       {
         "command": "overwatch.copyAiBrief",
-        "title": "Copy Anti-Overfit Brief for AI",
+        "title": "Copy Brief for an AI Agent",
+        "category": "Overwatch",
         "icon": "$(copy)"
       },
       {
         "command": "overwatch.registerMcp",
-        "title": "Overwatch: Register MCP Server",
+        "title": "Add MCP Server to This Folder",
+        "category": "Overwatch",
         "icon": "$(plug)"
       }
     ],
@@ -123,31 +137,26 @@
           "group": "navigation@3"
         },
         {
-          "command": "overwatch.pickEmbeddingModel",
+          "command": "overwatch.pickJudge",
           "when": "view == overwatch.engine",
           "group": "navigation@1"
-        },
-        {
-          "command": "overwatch.rescan",
-          "when": "view == overwatch.engine",
-          "group": "navigation@2"
         }
       ],
       "view/item/context": [
         {
           "command": "overwatch.openCode",
-          "when": "viewItem == overwatch.finding",
+          "when": "view == overwatch.findings && viewItem == finding",
           "group": "inline@1"
         },
         {
-          "command": "overwatch.openMirroredTest",
-          "when": "viewItem == overwatch.finding",
+          "command": "overwatch.openTest",
+          "when": "view == overwatch.findings && viewItem == finding",
           "group": "inline@2"
         },
         {
           "command": "overwatch.copyAiBrief",
-          "when": "viewItem == overwatch.finding",
-          "group": "1_ai@1"
+          "when": "view == overwatch.findings && viewItem == finding",
+          "group": "1_brief@1"
         }
       ]
     },
@@ -157,68 +166,94 @@
         "overwatch.binaryPath": {
           "type": "string",
           "default": "",
-          "description": "Optional path to the native `overwatch` CLI/LSP/MCP binary. Leave empty to use the bundled binary."
+          "scope": "machine",
+          "markdownDescription": "Path of the `overwatch` program. Empty: the one that came with the extension, or else the one on the PATH."
+        },
+        "overwatch.lsp.enabled": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Mark findings in the source itself. This runs `overwatch lsp`."
+        },
+        "overwatch.judge.mode": {
+          "type": "string",
+          "default": "",
+          "enum": [
+            "",
+            "off",
+            "auto",
+            "always"
+          ],
+          "enumDescriptions": [
+            "As in .overwatch.toml, or off",
+            "Off",
+            "Read what the rules report",
+            "Also read functions beside the tests most like them"
+          ],
+          "markdownDescription": "When a language model reads a function beside its test. It gets the source of both. Empty: as in the `.overwatch.toml` of the folder, or off."
+        },
+        "overwatch.judge.provider": {
+          "type": "string",
+          "default": "",
+          "enum": [
+            "",
+            "ollama",
+            "openai-compat",
+            "gemini"
+          ],
+          "enumDescriptions": [
+            "As in .overwatch.toml",
+            "Ollama, on this machine",
+            "OpenAI or a compatible server",
+            "Google Gemini"
+          ],
+          "markdownDescription": "Who runs the judge. Empty: as in the `.overwatch.toml` of the folder."
+        },
+        "overwatch.judge.model": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Name of the judge's model. Empty: the provider's default."
+        },
+        "overwatch.judge.url": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "Address of the judge. Empty: the provider's own."
         },
         "overwatch.embedding.provider": {
           "type": "string",
+          "default": "",
           "enum": [
+            "",
             "local",
             "ollama",
             "openai-compat",
             "gemini"
           ],
-          "default": "local",
-          "description": "Embedding provider for incremental Code -> Test vector indexing."
+          "enumDescriptions": [
+            "As in .overwatch.toml, or local",
+            "On this machine, without a model",
+            "Ollama, on this machine",
+            "OpenAI or a compatible server",
+            "Google Gemini"
+          ],
+          "markdownDescription": "Who computes the embeddings. They only choose the pairs of code and test that a judge set to `always` reads. Empty: as in the `.overwatch.toml` of the folder, or `local`."
         },
         "overwatch.embedding.model": {
           "type": "string",
-          "default": "local-hash-v1",
-          "description": "Embedding model ID (e.g. local-hash-v1, nomic-embed-text, qwen3-embedding:0.6b, text-embedding-3-small, text-embedding-004)."
+          "default": "",
+          "markdownDescription": "Name of the embedding model. Empty: the provider's default."
         },
         "overwatch.embedding.url": {
           "type": "string",
           "default": "",
-          "description": "Optional custom base URL for Ollama, vLLM, LiteLLM, OpenRouter, or OpenAI-compatible embedding endpoints."
+          "scope": "machine",
+          "markdownDescription": "Address of the embedding server. Empty: the provider's own."
         },
-        "overwatch.embedding.apiKeyEnv": {
+        "overwatch.embedding.api_key_env": {
           "type": "string",
           "default": "",
-          "description": "Optional environment variable name holding the embedding API key (defaults: OPENAI_API_KEY / GEMINI_API_KEY)."
-        },
-        "overwatch.scan.mode": {
-          "type": "string",
-          "enum": [
-            "both",
-            "kernel",
-            "embeddings"
-          ],
-          "default": "both",
-          "description": "Which checks the Overwatch engine runs: both (All Checks) or embeddings (Similarity Only)."
-        },
-        "overwatch.scan.highThreshold": {
-          "type": "number",
-          "default": 0.52,
-          "description": "Composite score threshold for Suspect overfitting diagnostics."
-        },
-        "overwatch.scan.reviewThreshold": {
-          "type": "number",
-          "default": 0.42,
-          "description": "Minimum composite score threshold for NeedsReview diagnostics."
-        },
-        "overwatch.judge.mode": {
-          "type": "string",
-          "enum": [
-            "off",
-            "auto",
-            "always"
-          ],
-          "default": "off",
-          "description": "Optional LLM judge mode (cached by Code + Test content hashes)."
-        },
-        "overwatch.lsp.enabled": {
-          "type": "boolean",
-          "default": true,
-          "description": "Run `overwatch lsp` in the background for live squiggles, Hover, CodeLens, and jump-to-test diagnostics."
+          "scope": "machine",
+          "markdownDescription": "Name of the environment variable that holds the API key. Empty: `OPENAI_API_KEY` or `GEMINI_API_KEY`."
         }
       }
     }
@@ -235,6 +270,7 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
+    "test": "node --test test/extension.test.mjs",
     "package": "node scripts/package-vsix.mjs"
   }
 }

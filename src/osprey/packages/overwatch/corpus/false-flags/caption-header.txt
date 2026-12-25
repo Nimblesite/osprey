@@ -1,0 +1,70 @@
+A parser that asks for the header its format prescribes, tested with whole files.
+
+clean Sources/Captions.swift Captions.parse
+    `WEBVTT` and the byte order mark are in every valid file
+clean Sources/Captions.swift Captions.cue
+    splits a timing line at the mark the format prescribes
+
+=== Sources/Captions.swift
+import Foundation
+
+struct Cue: Equatable {
+    let start: Double
+    let text: String
+}
+
+enum CaptionFailure: Error, Equatable {
+    case invalid(String)
+}
+
+/// WebVTT captions. The format's own grammar fixes the byte-order mark and the header:
+/// a file starts with `WEBVTT`, then a space, a tab or a line end.
+enum Captions {
+    static func parse(_ source: String) throws -> [Cue] {
+        guard source.utf8.count <= 65536 else { throw CaptionFailure.invalid("Captions exceed 64 KiB") }
+        let unmarked = source.hasPrefix("\u{FEFF}") ? String(source.dropFirst()) : source
+        let normalized = unmarked.replacingOccurrences(of: "\r\n", with: "\n")
+        let blocks = normalized.components(separatedBy: "\n\n").filter { !$0.isEmpty }
+        let header = blocks.first?.components(separatedBy: "\n").first ?? ""
+        guard header == "WEBVTT" || header.hasPrefix("WEBVTT ") || header.hasPrefix("WEBVTT\t") else {
+            throw CaptionFailure.invalid("Missing WEBVTT header")
+        }
+        let cues = try blocks.dropFirst().filter { !$0.hasPrefix("NOTE") }.map(cue)
+        guard !cues.isEmpty else { throw CaptionFailure.invalid("The caption track has no cues") }
+        return cues
+    }
+
+    private static func cue(_ block: String) throws -> Cue {
+        let lines = block.components(separatedBy: "\n")
+        guard let timing = lines.first(where: { $0.contains(" --> ") }),
+              let seconds = Double(timing.components(separatedBy: " --> ")[0]) else {
+            throw CaptionFailure.invalid("Invalid caption timing")
+        }
+        return Cue(start: seconds, text: lines.dropFirst().joined(separator: "\n"))
+    }
+}
+=== Tests/CaptionsTests.swift
+import XCTest
+
+final class CaptionsTests: XCTestCase {
+    func testCaptionsParseEveryWellFormedTrackAndRefuseEveryBrokenOne() throws {
+        let cues = try Captions.parse("\u{FEFF}WEBVTT - film\r\n\r\nNOTE a note\r\n\r\n1.0 --> 2.5\r\nFish and chips\r\n\r\n3600.0 --> 3601.0\r\nSecond")
+        XCTAssertEqual(cues, [Cue(start: 1, text: "Fish and chips"), Cue(start: 3600, text: "Second")])
+        XCTAssertEqual(try Captions.parse("WEBVTT\t\n\n0.0 --> 1.0\nTab header").count, 1)
+        XCTAssertEqual(try Captions.parse("WEBVTT\n\n0.0 --> 1.0\nBare header").count, 1)
+
+        let broken: [(String, String)] = [
+            ("NOT VTT\n\n0.0 --> 1.0\nx", "Missing WEBVTT header"),
+            ("WEBVTTX\n\n0.0 --> 1.0\nx", "Missing WEBVTT header"),
+            ("WEBVTT\n\nNOTE only", "The caption track has no cues"),
+            ("WEBVTT\n\nno timing here", "Invalid caption timing"),
+            ("WEBVTT\n\nsoon --> 1.0\nx", "Invalid caption timing"),
+            ("WEBVTT\n\n" + String(repeating: "x", count: 65536), "Captions exceed 64 KiB"),
+        ]
+        for (source, why) in broken {
+            XCTAssertThrowsError(try Captions.parse(source), why) { error in
+                XCTAssertEqual(error as? CaptionFailure, .invalid(why))
+            }
+        }
+    }
+}

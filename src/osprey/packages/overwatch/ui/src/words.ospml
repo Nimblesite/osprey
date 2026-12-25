@@ -1,0 +1,91 @@
+// The words that the desktop view and the editor extension use for a finding,
+// and the brief about it for an AI agent.
+
+namespace overwatch_ui
+
+(** What a finding is called and how it is explained. *)
+module Words
+    // Longer texts are cut where they are only mentioned.
+    SHOWN_TEXT = 48
+
+    (** How sure Overwatch is. *)
+    export severity name = match name
+        "Overfitted" => "Overfitted"
+        "Suspect" => "Likely overfitted"
+        "Undecided" => "Cannot tell"
+        _ => "Worth checking"
+
+    (** What the function was reported for, in a few words. *)
+    export rule name = match name
+        "memorized-inputs" => "Decides on texts of its tests"
+        "memorized-input" => "Decides on one text of its tests"
+        "line-pattern" => "Looks for lines that its tests pass in"
+        "judge" => "Reported by the judge"
+        _ => name
+
+    (** What the judge said about `f`. *)
+    export judgement (f : FindingItem, judgeMode) = match f.verdictKind
+        "overfitted" => "Overfitted. ${f.verdictReason}"
+        "legitimate" => "Legitimate. ${f.verdictReason}"
+        "uncertain" => "Not sure. ${f.verdictReason}"
+        _ => match judgeMode
+            "off" => "The judge is off."
+            _ => "The judge gave no answer."
+
+    (** `text` on one line, in quotes, and cut when it is long. *)
+    export quoted text = "“${clipped (oneLine text, SHOWN_TEXT)}”"
+
+    (** `texts` in quotes, with commas between them. *)
+    export listed texts = join (mapList (texts, quoted), ", ")
+
+    (** `text` with its line breaks and tabs written out. *)
+    export oneLine text =
+        joined = replace (text, "\n", "\\n") ?: text
+        bare = replace (joined, "\r", "\\r") ?: joined
+        replace (bare, "\t", "\\t") ?: bare
+
+    (** `text`, or its start when it is longer than `most`. *)
+    export clipped (text, most) = match length text > most
+        true => "${take (text, satSub most 1)}…"
+        false => text
+
+    (** `count` with the word for one or for several. *)
+    export counted (count : int, one, several) = match count == 1
+        true => "1 ${one}"
+        false => "${count} ${several}"
+
+    // --- The brief for an AI agent ---
+
+    (** What an agent has to know to repair `f`. *)
+    export brief (f : FindingItem, judgeMode) =
+        tests = mapList (f.neighbors, testLine)
+        tries = mapList (f.tries, \t => "- ${oneLine t}")
+        join (listConcat [
+        claim f,
+        "",
+        "Function: ${f.path}:${f.startLine}-${f.endLine} (${f.language})",
+        "Reason: ${f.hypothesis}",
+        "Judge: ${judgement (f, judgeMode)}"
+        ] (listConcat (part ("Tests beside it:", tests)) (listConcat (part ("Inputs the judge wants tested:", tries)) advice)), "\n")
+
+    claim (f : FindingItem) = match f.severity
+        "Undecided" => "Overwatch cannot tell whether `${f.symbol}` memorizes its tests or holds a real list."
+        _ => "Overwatch reports `${f.symbol}` as ${toLowerCase (severity f.severity)}."
+
+    testLine (n : NeighborItem) =
+        shared = match n.shares
+            [] => ""
+            texts => " passes in ${join (mapList (texts, \t => "`${oneLine t}`"), ", ")}"
+        "- ${n.testPath}:${n.testStartLine} `${n.testSymbol}`${shared}"
+
+    part (title, rows) = match rows
+        [] => []
+        _ => listConcat ["", title] rows
+
+    advice = [
+    "",
+    "What to do:",
+    "1. Add tests with inputs that this function has not seen, and see them fail.",
+    "2. Replace the special cases with the general rule. Do not add the new inputs to them.",
+    "3. If the texts are part of what the function is for, say so in a comment: `overwatch:ignore <reason>`."
+    ]

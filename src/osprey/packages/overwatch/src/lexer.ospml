@@ -1,0 +1,431 @@
+// Reads source into tokens ([OVERWATCH-TOKENS]).
+//
+// The lexer is written here, for every language, so a scan needs no compiler
+// or interpreter on the machine and gives the same answer everywhere.
+
+namespace overwatch
+
+(** Turns source text into tokens. Comments are dropped, constant strings are
+    decoded, and a string with an embedded expression is kept apart from a
+    constant one because its value is not known here. *)
+module Lexer
+    // Lines longer than this are generated or minified, not written.
+    LINE_LIMIT = 65536
+
+    MARKS_OF_THREE = ["===", "!==", "<=>", "...", "..="]
+    MARKS_OF_TWO = ["==", "!=", "=>", "->", "::", "&&", "||", "<=", ">=", "|>", "<>", ":=", "<-", "??", "?.", "..", "+=", "-=", "*=", "/=", "++", "--"]
+
+    // Words after which a `/` starts a pattern, not a division.
+    PATTERN_FOLLOWS = ["return", "typeof", "case", "in", "of", "delete", "void", "throw", "else", "do", "yield", "await"]
+
+    (** What a token is. `Text` is a constant string with its escapes decoded,
+        `Dynamic` a string whose value depends on an expression, `Mark` an
+        operator or a bracket. *)
+    export type Kind = Text | Dynamic | Number | Word | Mark
+
+    (** One token, from `line` to `lastLine`. Lines count from 1, `col` from 0;
+        `first` marks the first token on its line; `depth` is how many brackets
+        are open around it. *)
+    export type Token =
+        kind : Kind
+        text : string
+        line : int
+        lastLine : int
+        col : int
+        first : bool
+        depth : int
+
+    // What the lexer is inside of. In code, `floor` is the bracket depth at
+    // which the enclosing string goes on (0 for code outside any string); in a
+    // string or comment it is -1.
+    type Frame =
+        quote : Syntax::Quote
+        text : string
+        line : int
+        col : int
+        first : bool
+        holes : int
+        floor : int
+
+    type Scan =
+        syn : Syntax::Syntax
+        toks : List<Token>
+        top : Frame
+        outer : List<Frame>
+        depth : int
+        fresh : bool
+        ln : string
+        no : int
+        i : int
+        n : int
+
+    (** The tokens of `source`, or an error when it holds a line no person wrote. *)
+    export read (source, lang) =
+        ls = lines source
+        longest = foldList (ls, 0, \(m, ln) => max (m, byteLength ln))
+        tooLong = longest > LINE_LIMIT
+        match tooLong
+            true => Error(message = "a line of ${longest} bytes, so it is generated or minified")
+            false => Success(value = (foldList (ls, start lang, readLine)).toks)
+
+    start lang =
+        none = Syntax::Quote(open = "", close = "", escape = "", hole = "", long = false, raw = false, comment = false)
+        code = Frame(quote = none, text = "", line = 0, col = 0, first = false, holes = 0, floor = 0)
+        Scan(syn = Syntax::of lang, toks = [], top = code, outer = [], depth = 0, fresh = true, ln = "", no = 0, i = 0, n = 0)
+
+    // A `#!` line names the interpreter of a script; `#![` is a Rust attribute.
+    readLine (s, ln) =
+        next = s(ln = ln, no = satAdd (s.no, 1), i = 0, n = byteLength ln, fresh = true)
+        match next.no == 1 && startsWith (ln, "#!") && !startsWith (ln, "#![")
+            true => next
+            false => run next
+
+    // One token, or one piece of a string, at a time until the line is used up.
+    run s = match s.i < s.n
+        true => run (step s)
+        false => match s.top.floor < 0
+            false => s
+            true => match staysOpen s
+                true => wrapped s
+                false => run (abandoned s)
+
+    step s = match s.top.floor < 0
+        true => inString s
+        false => inCode (s(i = skipSpace (s.ln, s.i, s.n)))
+
+    skipSpace (ln, i, n) = match i < n && Bytes::at (ln, i) <= 32
+        true => skipSpace (ln, satAdd (i, 1), n)
+        false => i
+
+    // True when `mark` is at byte `i` of the line.
+    holds (ln, i, mark) =
+        !isEmpty mark && Bytes::at (ln, i) == Bytes::at (mark, 0) && (byteLength mark == 1 || Bytes::slice (ln, i, satAdd (i, byteLength mark)) == mark)
+
+    // --- Code ---
+
+    inCode s = match s.i >= s.n
+        true => s
+        false =>
+            b = Bytes::at (s.ln, s.i)
+            sharpString = b == 36 && !isError (quoteAt (s.syn.quotes, s.ln, s.i))
+            match Bytes::isDigit b || (b == 46 && Bytes::isDigit (Bytes::at (s.ln, satAdd (s.i, 1))))
+                true => number s
+                false => match Bytes::isNameByte b && !sharpString
+                    true => word s
+                    false => symbol s
+
+    isError r = match r
+        Success _ => false
+        Error _ => true
+
+    emit (s, kind, text, to) =
+        tok = Token(kind = kind, text = text, line = s.no, lastLine = s.no, col = s.i, first = s.fresh, depth = s.depth)
+        s(toks = listAppend (s.toks, tok), i = to, fresh = false)
+
+    nameEnd (ln, i, n, primes) =
+        b = Bytes::at (ln, i)
+        match i < n && (Bytes::isNameByte b || (primes && b == 39))
+            true => nameEnd (ln, satAdd (i, 1), n, primes)
+            false => i
+
+    word s =
+        to = nameEnd (s.ln, s.i, s.n, s.syn.primes)
+        name = Bytes::slice (s.ln, s.i, to)
+        next = Bytes::at (s.ln, to)
+        touchesQuote = next == 34 || next == 39 || next == 35
+        match touchesQuote && listContains (s.syn.prefixes, toLowerCase name)
+            true => prefixed (s, name, to)
+            false => emit (s, Word, name, to)
+
+    // A number without its digit separators and its type suffix.
+    number s =
+        whole = numberEnd (s.ln, s.i, s.n, false)
+        raw = toLowerCase (replace (Bytes::slice (s.ln, s.i, whole), "_", "") ?: "")
+        emit (s, Number, dropSuffix raw, whole)
+
+    numberEnd (ln, i, n, dotted) =
+        b = Bytes::at (ln, i)
+        after = Bytes::at (ln, satAdd (i, 1))
+        isExponent = (b == 43 || b == 45) && (Bytes::at (ln, satSub (i, 1)) == 101 || Bytes::at (ln, satSub (i, 1)) == 69) && Bytes::isDigit after
+        match i < n && (Bytes::isNameByte b || isExponent || (b == 46 && !dotted && Bytes::isDigit after))
+            true => numberEnd (ln, satAdd (i, 1), n, dotted || b == 46)
+            false => i
+
+    dropSuffix raw = match startsWith (raw, "0x") || startsWith (raw, "0b") || startsWith (raw, "0o")
+        true => raw
+        false => take (raw, decimalEnd (raw, 0, byteLength raw))
+
+    decimalEnd (raw, i, n) =
+        b = Bytes::at (raw, i)
+        exponent = b == 101 && (Bytes::isDigit (Bytes::at (raw, satAdd (i, 1))) || Bytes::isDigit (Bytes::at (raw, satAdd (i, 2))))
+        signed = (b == 43 || b == 45) && Bytes::at (raw, satSub (i, 1)) == 101
+        match i < n && (Bytes::isDigit b || b == 46 || exponent || signed)
+            true => decimalEnd (raw, satAdd (i, 1), n)
+            false => i
+
+    symbol s = match startsComment s
+        true => s(i = s.n)
+        false => match quoteAt (s.syn.quotes, s.ln, s.i)
+            Success q => openQuote (s, q, s.i)
+            Error _ => match s.syn.chars && Bytes::at (s.ln, s.i) == 39
+                true => character s
+                false => match holds (s.ln, s.i, s.syn.nameQuote)
+                    true => quotedName s
+                    false => slashOrMark s
+
+    // In a hole of a one-line string a `#` belongs to a number format.
+    startsComment s =
+        inLine = !isEmpty s.top.quote.open && !s.top.quote.long
+        !inLine && !isAttribute s && foldList (s.syn.lineComments, false, \(hit, c) => hit || holds (s.ln, s.i, c))
+
+    // PHP writes attributes as `#[…]`.
+    isAttribute s = holds (s.ln, s.i, "#[") && listLength s.syn.lineComments > 1
+
+    quoteAt (quotes, ln, i) = match quotes
+        [] => Error(message = "no quote")
+        [q, ...rest] => match holds (ln, i, q.open) && !holds (ln, i, "(*)")
+            true => Success(value = q)
+            false => quoteAt (rest, ln, i)
+
+    quotedName s =
+        from = satAdd (s.i, byteLength s.syn.nameQuote)
+        match indexOf (drop (s.ln, from), s.syn.nameQuote)
+            Success len => emit (s, Word, Bytes::slice (s.ln, from, satAdd (from, len)), satAdd (satAdd (from, len), byteLength s.syn.nameQuote))
+            Error _ => emit (s, Mark, s.syn.nameQuote, from)
+
+    slashOrMark s =
+        end = match s.syn.regex && Bytes::at (s.ln, s.i) == 47 && startsPattern s
+            true => patternEnd (s.ln, satAdd (s.i, 1), s.n, false)
+            false => -1
+        match end > 0
+            true => emit (s, Dynamic, "", nameEnd (s.ln, end, s.n, false))
+            false => mark s
+
+    startsPattern s = match listGet (s.toks, satSub (listLength s.toks, 1))
+        Error _ => true
+        Success prev => match prev.kind
+            Mark => !listContains ([")", "]", "}", "<", "++", "--"], prev.text)
+            Word => listContains (PATTERN_FOLLOWS, prev.text)
+            _ => false
+
+    // Just past the `/` that ends a pattern, or -1 when the line has none.
+    patternEnd (ln, i, n, inClass) = match i >= n
+        true => -1
+        false => match Bytes::at (ln, i)
+            92 => patternEnd (ln, satAdd (i, 2), n, inClass)
+            91 => patternEnd (ln, satAdd (i, 1), n, true)
+            93 => patternEnd (ln, satAdd (i, 1), n, false)
+            47 => match inClass
+                true => patternEnd (ln, satAdd (i, 1), n, true)
+                false => satAdd (i, 1)
+            _ => patternEnd (ln, satAdd (i, 1), n, inClass)
+
+    mark s = match Bytes::at (s.ln, s.i)
+        40 => opened (s, "(")
+        91 => opened (s, "[")
+        123 => opened (s, "{")
+        41 => closed (s, ")")
+        93 => closed (s, "]")
+        125 => closed (s, "}")
+        _ => emit (s, Mark, markText s, satAdd (s.i, byteLength (markText s)))
+
+    markText s =
+        three = Bytes::slice (s.ln, s.i, satAdd (s.i, 3))
+        two = Bytes::slice (s.ln, s.i, satAdd (s.i, 2))
+        match listContains (MARKS_OF_THREE, three)
+            true => three
+            false => match listContains (MARKS_OF_TWO, two)
+                true => two
+                false => Bytes::slice (s.ln, s.i, satAdd (s.i, 1))
+
+    opened (s, text) =
+        next = emit (s, Mark, text, satAdd (s.i, 1))
+        next(depth = satAdd (s.depth, 1))
+
+    // A closing bracket at the depth of the open hole ends the hole, and the
+    // string around it goes on.
+    closed (s, text) =
+        up = max (satSub (s.depth, 1), 0)
+        next = emit (s(depth = up), Mark, text, satAdd (s.i, 1))
+        match listLength s.outer > 0 && s.depth == satAdd (s.top.floor, 1)
+            true => leave (next, next.i)
+            false => next
+
+    // --- Characters ---
+
+    // `'x'` is a character; a lone `'` starts a lifetime or a type variable.
+    character s =
+        next = Bytes::at (s.ln, satAdd (s.i, 1))
+        width = match next == 92
+            true => closeWithin (s.ln, satAdd (s.i, 3), min (s.n, satAdd (s.i, 12)))
+            false => closeWithin (s.ln, satAdd (s.i, 2), min (s.n, satAdd (s.i, charBytes next)))
+        match width > 0 && next != 39
+            true => emit (s, Text, Bytes::unescape (s.ln, satAdd (s.i, 1), width, ""), satAdd (width, 1))
+            false => mark s
+
+    charBytes lead = match lead >= 128
+        true => 6
+        false => 3
+
+    // Index of the next `'` before `limit`, or -1.
+    closeWithin (ln, i, limit) = match i >= limit
+        true => -1
+        false => match Bytes::at (ln, i) == 39
+            true => i
+            false => closeWithin (ln, satAdd (i, 1), limit)
+
+    // --- Strings and comments ---
+
+    // `r"…"`, `rb'…'`, `f"…"`, `r#"…"#`: the word before the quote changes
+    // which escapes and holes the string has.
+    prefixed (s, name, to) = match s.syn.fenced && endsWith (toLowerCase name, "r")
+        true => fenced (s, name, to)
+        false => reshaped (s, toLowerCase name, name, to)
+
+    // C++'s `R"tag(…)tag"`, where the tag may be empty.
+    fenced (s, name, to) = match indexOf (drop (s.ln, to), "(")
+        Error _ => emit (s, Word, name, to)
+        Success len =>
+            tag = Bytes::slice (s.ln, satAdd (to, 1), satAdd (to, len))
+            openQuote (s, Syntax::raw ("\"${tag}(", ")${tag}\""), to)
+
+    reshaped (s, low, name, to) =
+        hashes = hashRun (s.ln, to, 0)
+        tail = repeat ("#", hashes) ?: ""
+        match quoteAt (s.syn.quotes, s.ln, satAdd (to, hashes))
+            Error _ => match hashes == 1 && Bytes::isNameByte (Bytes::at (s.ln, satAdd (to, 1)))
+                // `r#type` is a Rust name that would otherwise be a keyword.
+                true => emit (s, Word, Bytes::slice (s.ln, satAdd (to, 1), nameEnd (s.ln, satAdd (to, 1), s.n, false)), nameEnd (s.ln, satAdd (to, 1), s.n, false))
+                false => emit (s, Word, name, to)
+            Success q =>
+                shaped = match contains (low, "r")
+                    true => q(raw = true, escape = rawEscape s, hole = "", close = q.close + tail)
+                    false => q
+                holed = match contains (low, "f")
+                    true => shaped(hole = "{")
+                    false => shaped
+                openQuote (s, holed, satAdd (to, hashes))
+
+    // In a raw Python string a backslash still protects the quote after it.
+    rawEscape s = match listContains (s.syn.prefixes, "f")
+        true => "\\"
+        false => ""
+
+    hashRun (ln, i, count) = match Bytes::at (ln, i) == 35
+        true => hashRun (ln, satAdd (i, 1), satAdd (count, 1))
+        false => count
+
+    openQuote (s, q, quoteAtByte) =
+        frame = Frame(quote = q, text = "", line = s.no, col = s.i, first = s.fresh, holes = 0, floor = -1)
+        s(top = frame, outer = listAppend (s.outer, s.top), i = satAdd (quoteAtByte, byteLength q.open))
+
+    inString s =
+        q = s.top.quote
+        j = seek (s.ln, s.i, s.n, q)
+        t = grow (s, Bytes::slice (s.ln, s.i, j), j)
+        match j >= s.n
+            true => t
+            false => match opensHole (s.ln, j, q)
+                true => match q.comment
+                    true => openQuote (t, q, j)
+                    false => enterHole t
+                false => match holds (s.ln, j, q.escape)
+                    true => escaped t
+                    false => match holds (s.ln, j, q.close)
+                        true => closeQuote t
+                        false => grow (t, Bytes::slice (s.ln, j, satAdd (j, 1)), pastBrace (s.ln, j, q))
+
+    // `{{` in a string with `{` holes is one brace.
+    pastBrace (ln, j, q : Syntax::Quote) = match q.hole == "{" && holds (ln, j, "{{")
+        true => satAdd (j, 2)
+        false => satAdd (j, 1)
+
+    grow (s, more, to) =
+        frame = s.top
+        s(top = frame(text = frame.text + more), i = to)
+
+    // The next byte at or after `i` that can end, escape or open something.
+    seek (ln, i, n, q : Syntax::Quote) = match i >= n
+        true => n
+        false => match holds (ln, i, q.close) || holds (ln, i, q.escape) || holds (ln, i, q.hole)
+            true => i
+            false => seek (ln, satAdd (i, 1), n, q)
+
+    // `$` opens a hole only before a name or a brace. A doubled `{{` is a brace.
+    opensHole (ln, i, q : Syntax::Quote) =
+        next = Bytes::at (ln, satAdd (i, byteLength q.hole))
+        match holds (ln, i, q.hole)
+            false => false
+            true => match q.hole
+                "$" => next == 123 || next == 95 || (next > 64 && Bytes::isNameByte next)
+                "{" => next != 123
+                _ => true
+
+    enterHole s =
+        frame = s.top
+        q = frame.quote
+        known = match frame.holes == 0
+            true => s(toks = listAppend (s.toks, Token(kind = Dynamic, text = "", line = frame.line, lastLine = s.no, col = frame.col, first = frame.first, depth = s.depth)), fresh = false)
+            false => s
+        met = frame(holes = satAdd (frame.holes, 1))
+        after = satAdd (s.i, byteLength q.hole)
+        braced = q.hole != "$" || Bytes::at (s.ln, after) == 123
+        match braced
+            false => known(top = met, i = nameEnd (s.ln, after, s.n, false))
+            true =>
+                code = frame(floor = s.depth)
+                bracket = match q.hole == "$"
+                    true => after
+                    false => satSub (after, 1)
+                opened (known(top = code, outer = listAppend (s.outer, met), i = bracket), Bytes::slice (s.ln, bracket, satAdd (bracket, 1)))
+
+    // Back in what the innermost string or comment stands in, at byte `to`.
+    leave (s, to) =
+        last = satSub (listLength s.outer, 1)
+        s(top = listGet (s.outer, last) ?: s.top, outer = listTake (s.outer, last), i = to)
+
+    closeQuote s =
+        frame = s.top
+        back = leave (s, satAdd (s.i, byteLength frame.quote.close))
+        match frame.quote.comment || frame.holes > 0
+            true => back
+            false =>
+                tok = Token(kind = Text, text = frame.text, line = frame.line, lastLine = s.no, col = frame.col, first = frame.first, depth = s.depth)
+                back(toks = listAppend (s.toks, tok), fresh = false)
+
+    // --- Line ends ---
+
+    endsInBackslash s = Bytes::at (s.ln, satSub (s.n, 1)) == 92
+
+    staysOpen s = s.top.quote.long || endsInBackslash s
+
+    wrapped s = match endsInBackslash s && !s.top.quote.long
+        true => s
+        false => grow (s, "\n", s.i)
+
+    // A one-line string without its closing quote was no string: the quote is
+    // an apostrophe in markup or in a preprocessor line.
+    abandoned s =
+        frame = s.top
+        match frame.line == s.no && frame.holes == 0
+            true => emit (leave (s, frame.col), Mark, frame.quote.open, satAdd (frame.col, byteLength frame.quote.open))
+            false => leave (s, s.n)
+
+    // --- Escapes ---
+
+    escaped s = match s.top.quote.escape == "\\"
+        false => grow (s, s.top.quote.close, satAdd (s.i, byteLength s.top.quote.escape))
+        true => match s.top.quote.hole == "{" && Bytes::at (s.ln, satAdd (s.i, 1)) == 123
+            // The brace after this backslash still opens a hole or starts `{{`.
+            true => grow (s, "\\", satAdd (s.i, 1))
+            false => escapePair s
+
+    escapePair s =
+        raw = s.top.quote.raw
+        to = match raw
+            true => min (s.n, satAdd (s.i, 2))
+            false => Bytes::escapeEnd (s.ln, s.i, s.n)
+        text = match raw
+            true => Bytes::slice (s.ln, s.i, to)
+            false => Bytes::unescape (s.ln, s.i, to, "")
+        grow (s, text, to)
