@@ -67,6 +67,8 @@ function assertProofGraph(proof) {
   }
   // [IR-LEAN-DIFFERENTIAL] The rules those proofs run on are held to LLVM's own answers.
   assert.match(graph, /^_test_gate_llvm-table: \$\(PROOF_BATCH_TARGETS\)\n\tbash scripts\/proof\/llvm-table\.sh$/m)
+  // The model of the C runtime they call is held to the runtime itself.
+  assert.match(graph, /^_test_gate_runtime-table:\n\tbash scripts\/proof\/runtime-table\.sh$/m)
   // The list rules prove in two parts, one CI job each; no combined gate is left behind.
   assert.match(graph, /_test_gate_list-trie-rules-ir-lean _test_gate_list-flat-rules-ir-lean: _test_gate_list-%-rules-ir-lean: \$\(PROOF_BATCH_TARGETS\)\n\tLIST_RULES_PART=\$\* bash scripts\/proof\/list-rules-ir-lean\.sh "\$\(abspath \$\(BIN\)\)"/)
   assert.doesNotMatch(graph, /^_test_gate_list-rules-ir-lean:/m)

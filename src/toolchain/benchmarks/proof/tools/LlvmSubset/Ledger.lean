@@ -16,6 +16,7 @@ theorem callExt_preserves (fuel : Nat) (name : Ext) (args : List Val) :
   have release := releaseVal_preserves fuel
   have made := allocated_preserves
   have appended := appendTo_preserves
+  have grows := grownRun_preserves
   have owned := extListAppendTakeOwned_preserves fuel
   have ownedCursor := extListAppendTakeOwnedCursor_preserves fuel
   have chunk := extListReadChunk_preserves
@@ -25,12 +26,7 @@ theorem callExt_preserves (fuel : Nat) (name : Ext) (args : List Val) :
   have elemManaged := elemManagedOf_preserves
   have pushed := builderPush_preserves
   have sealed := builderSeal_preserves
-  have dropped := dropList_preserves
-  have viewed := viewList_preserves
-  have viewedInto := viewIntoCall_preserves
   have tried := tryGetAt_preserves
-  have pushFrame := pushFrameCall_preserves
-  have popFrame := popFrameCall_preserves
   have slen := strLenCall_preserves
   have scmp := strCompareCall_preserves
   have sconcat := strConcatCall_preserves
@@ -38,9 +34,8 @@ theorem callExt_preserves (fuel : Nat) (name : Ext) (args : List Val) :
   have sf := sprintfI64Call_preserves
   cases name <;> (simp only [callExt, extAlloc, extAllocTagged, extAllocTaggedNoinit, extFree,
     extRetain, extRelease, extListAppendOf, extListAppendTake, extListLength, extListInBounds,
-    extListGet, extOwnerFramePush, extOwnerFramePop, extNullaryOk, extListEmpty, extListElemManaged,
-    extBuilderNewOf, extBuilderPushBorrowed, extBuilderPushOf, extBuilderSeal, extListDrop,
-    extListView, extListViewInto, extListTryGet, extStrlen, extStrCompare, extStrConcat,
+    extListGet, extNullaryOk, extListEmpty, extListElemManaged,
+    extBuilderNewOf, extBuilderPushBorrowed, extBuilderPushOf, extBuilderSeal, extListTryGet, extStrlen, extStrCompare, extStrConcat,
     extStrConcatParts, extSprintfI64, forceNat_eq]; preserve)
 
 theorem rmwAt_preserves (op : RmwOp) (ty : Ty) (p operand : Val) :

@@ -44,7 +44,7 @@ grep -m1 'Translated 11 of ' "$out/emitted/EmittedTcoInlineMod.lean"
 prove_module "$out/emitted"
 
 # Lean's kernel checks heavy loop reductions (tailGrowList_two, aliasFold_two,
-# codedGuard_two, predictRow_zero, predictRow_one, predictRow_two_shared,
+# tailGrowList_two_trie, codedGuard_two, predictRow_zero, predictRow_one, predictRow_two_shared,
 # scanViaHelper_two, main_runs_clean) on every row (prove_module above);
 # predictRow's combined read+write cursor allocas + range alloc/release pushed
 # unmemoized check-batch.gc past 5m on predictRow_zero. Osprey's kernel replays

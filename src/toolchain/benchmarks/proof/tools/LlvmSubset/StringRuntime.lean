@@ -1,6 +1,5 @@
-/- [IR-LEAN-STRING-RUNTIME] Modeled Osprey C-runtime string operations,
-   in-place list views (`osprey_list_view_into`), and validated 64-bit decimal
-   `sprintf(buf, "%lld", i64)`, plus flat `callExt` dispatch. -/
+/- [IR-LEAN-STRING-RUNTIME] The runtime's string operations, `sprintf` of a
+   64-bit number (`"%lld"`), and the dispatch of every runtime call. -/
 import LlvmSubset.OwnedInsert
 import LlvmSubset.ListCursor
 namespace LlvmSubset
@@ -9,6 +8,11 @@ namespace LlvmSubset
 def lookupRodataBytes (addr : Int) : List (Int × List Nat) → Option (List Nat)
   | [] => none
   | (k, bs) :: rest => if intEq addr k then some bs else lookupRodataBytes addr rest
+
+/-- What a C function reads of a text: the bytes before the first zero byte. -/
+def untilZero : List Nat → List Nat
+  | [] => []
+  | b :: rest => if Nat.beq b 0 then [] else b :: untilZero rest
 
 /-- Read a live string's byte contents from a heap `.str` block or rodata
     global address. Returns `none` for C `NULL` (`0`); faults on freed or
@@ -20,7 +24,7 @@ def readStrBytes : Val → M (Option (List Nat))
     else do
       let ro ← currentRodata
       match lookupRodataBytes addr ro with
-      | some bs => pure (some bs)
+      | some bs => pure (some (untilZero bs))
       | none => fault .badPointer
   | .ptr b off =>
     if !(Nat.beq off 0) then fault .badPointer
@@ -32,12 +36,12 @@ def readStrBytes : Val → M (Option (List Nat))
         pure (some bs)
       | _ => fault .badPointer
 
-/-- Exact lexicographical byte comparison matching `osp_string_compare`
-    (`string_runtime.c:63`). -/
+/-- `osp_string_compare` of two texts: the difference of the first bytes that
+    differ, where a text that ends goes on with a zero byte. -/
 def cmpBytes : List Nat → List Nat → Int
   | [], [] => 0
-  | [], _ :: _ => -1
-  | _ :: _, [] => 1
+  | [], b :: _ => -Int.ofNat b
+  | a :: _, [] => Int.ofNat a
   | a :: as, b :: bs =>
     if Nat.beq a b then cmpBytes as bs
     else Int.ofNat a - Int.ofNat b
@@ -170,38 +174,12 @@ def sprintfI64Call (buf fmt : Val) (n : Int) : M Val := do
         let bs := i64ToBytes n
         forceNat (bs.length + 1) fun need =>
           if Nat.ble need blk.size then do
-            touch b blk.cells (.str bs)
+            touch b [] (.str bs)
             pure (.int bs.length)
           else fault .outOfBounds
       | _ => fault .badPointer
     else fault .badArguments
   | none => fault .badArguments
-
-/-- `osprey_list_view_into(dst, src, n)`: writes a non-owning view header into
-    `dst` (requiring `size ≥ 56`, matching `sizeof(OspreyList)`); alias-safe
-    when `dst == src` (`list_runtime.c:361`). -/
-def viewIntoCall (dst : Nat) (src : Val) (count : Int) : M Val := do
-  let dstBlk ← liveBlk .useAfterFree dst
-  if !(Nat.ble 56 dstBlk.size) then fault .outOfBounds
-  else
-    let skip := if intLe count 0 then 0 else count.toNat
-    match src with
-    | .int 0 => do
-      touch dst [(0, .int 0)] (.list [] false false)
-      pure (.ptr dst 0)
-    | .ptr srcBlk 0 => do
-      let (backing, elems, managed, baseSkip) ← resolveList srcBlk
-      if Nat.ble elems.length skip then do
-        touch dst [(0, .int 0)] (.list [] managed false)
-        pure (.ptr dst 0)
-      else forceNat (baseSkip + skip) fun nextSkip => do
-        touch dst [(0, .int (elems.length - skip))] (.listView backing nextSkip)
-        pure (.ptr dst 0)
-    | _ => fault .badPointer
-
-def extListViewInto : List Val → M Val
-  | [.ptr dst 0, src, .int count] => viewIntoCall dst src count
-  | _ => fault .badArguments
 
 def extStrlen : List Val → M Val
   | [v] => strLenCall v
@@ -242,8 +220,6 @@ def callExt (fuel : Nat) (name : Ext) (args : List Val) : M Val :=
   | .osprey_list_length => extListLength args
   | .osprey_list_in_bounds => extListInBounds args
   | .osprey_list_get => extListGet args
-  | .__osprey_owner_frame_push => extOwnerFramePush args
-  | .__osprey_owner_frame_pop => extOwnerFramePop args
   | .osp_prof_boot => extNullaryOk args
   | .osp_mem_boot => extNullaryOk args
   | .osprey_list_empty => extListEmpty args
@@ -252,9 +228,6 @@ def callExt (fuel : Nat) (name : Ext) (args : List Val) : M Val :=
   | .osprey_list_builder_push_borrowed => extBuilderPushBorrowed args
   | .osprey_list_builder_push_of => extBuilderPushOf args
   | .osprey_list_builder_seal => extBuilderSeal args
-  | .osprey_list_drop => extListDrop args
-  | .osprey_list_view => extListView args
-  | .osprey_list_view_into => extListViewInto args
   | .osprey_list_try_get => extListTryGet args
   | .osp_strlen => extStrlen args
   | .osp_string_compare => extStrCompare args

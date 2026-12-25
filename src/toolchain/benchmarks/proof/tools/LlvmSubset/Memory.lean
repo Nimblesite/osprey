@@ -11,7 +11,9 @@ import LlvmSubset.Syntax
 namespace LlvmSubset
 open OwnershipLedger (Action Run owned dead step)
 
-/-- What the runtime keeps behind an allocation it manages itself. -/
+/-- What the runtime keeps behind an allocation it manages itself. A list block's
+    `layout` says how its elements are stored: 0 for the runtime's trie, else the
+    capacity of the one run of slots a loop's own list of numbers grows in. -/
 inductive Obj where
   /-- Plain words, read and written by the emitted code. -/
   | raw
@@ -20,9 +22,6 @@ inductive Obj where
   | list (elems : List Val) (managed : Bool) (handedOver : Bool)
   /-- A list builder before `osprey_list_builder_seal` consumes it. -/
   | builder (elems : List Val) (managed : Bool)
-  /-- A lent view into `source` starting at `skip` elements (owns no elements;
-      depends on `source` remaining live). -/
-  | listView (source : Nat) (skip : Nat)
   /-- A heap-allocated byte string (NUL-terminated in C, exact byte span here). -/
   | str (bytes : List Nat)
   deriving DecidableEq, Repr
@@ -80,13 +79,12 @@ theorem view_set (m : Mem) (b : Nat) (old next : Blk) (found : m[b]? = some old)
   · subst same; simp [List.getElem?_set_self inside]
   · simp [same, List.getElem?_set_ne (Ne.symm same)]
 
-/-- The interpreter's state: memory, ledger log, active ownership-frame stack
-    (newest first), lazy immortal empty-list singleton index, and constant rodata
-    byte strings keyed by their module global address. -/
+/-- The interpreter's state: memory, ledger log, the block of the immortal
+    empty list once something asked for it, and constant rodata byte strings
+    keyed by their module global address. -/
 structure St where
   mem : Mem
   log : Log
-  frames : List (Nat × Option Nat) := []
   emptyList : Option Nat := none
   rodata : List (Int × List Nat) := []
 
@@ -131,45 +129,6 @@ def emptyListSingleton : M Nat := fun s =>
     let next := s.allocated false 56 0 [(0, .int 0)] (.list [] false false) true
     .ok (b, { next with emptyList := some b })
 
-/-- Equality on `Option Nat` via `Nat.beq` (no `DecidableEq` proof terms). -/
-def optNatEq : Option Nat → Option Nat → Bool
-  | none, none => true
-  | some a, some b => Nat.beq a b
-  | _, _ => false
-
-/-- Membership of frame `x` in the active frame stack via `Nat.beq`. -/
-def framesContains (x : Nat) : List (Nat × Option Nat) → Bool
-  | [] => false
-  | (h, _) :: t => if Nat.beq h x then true else framesContains x t
-
-/-- Equality on active frame stacks via `Nat.beq`. -/
-def framesEq : List (Nat × Option Nat) → List (Nat × Option Nat) → Bool
-  | [], [] => true
-  | (a, sa) :: ar, (b, sb) :: br =>
-    if Nat.beq a b && optNatEq sa sb then framesEq ar br else false
-  | _, _ => false
-
-/-- Push a live ownership frame and its optional slots buffer onto the LIFO stack,
-    rejecting duplicate pushes of an already-active frame. -/
-def pushOwnerFrame (frame : Nat) (slots : Option Nat) : M Unit := fun s =>
-  if framesContains frame s.frames then .error .doubleFree
-  else .ok ((), { s with frames := (frame, slots) :: s.frames })
-
-/-- Pop the innermost ownership frame, requiring exact LIFO match, and return its slots buffer. -/
-def popOwnerFrame (frame : Nat) : M (Option Nat) := fun s =>
-  match s.frames with
-  | (top, slots) :: rest =>
-    if Nat.beq top frame then .ok (slots, { s with frames := rest })
-    else .error .useAfterFree
-  | [] => .error .useAfterFree
-
-/-- Snapshot the current active ownership-frame stack. -/
-def currentFrames : M (List (Nat × Option Nat)) := fun s => .ok (s.frames, s)
-
-/-- Verify that the returning function popped every ownership frame it pushed. -/
-def requireFrames (expected : List (Nat × Option Nat)) : M Unit := fun s =>
-  if framesEq s.frames expected then .ok ((), s) else .error .useAfterFree
-
 /-- Direct structural block lookup (avoids `GetElem?` typeclass reduction in
     Osprey's proof kernel, [IR-LEAN-FORCE]). -/
 def getBlk : Mem → Nat → Option Blk
@@ -211,47 +170,47 @@ def currentMem : M Mem := fun s => .ok (s.mem, s)
 
 /-- Read or write through a live allocation: the ledger's `read` by its owner. -/
 def touch (b : Nat) (cells : List (Nat × Val)) (obj : Obj) : M Unit :=
-  fun ⟨mem, log, frames, emptyList, rodata⟩ =>
+  fun ⟨mem, log, emptyList, rodata⟩ =>
     match getBlk mem b with
     | none => .error .badPointer
     | some ⟨live, heap, size, layout, _, _, rc, immortal, widths⟩ =>
       if live then
         .ok ((), ⟨setBlk mem b ⟨live, heap, size, layout, cells, obj, rc, immortal, widths⟩,
-          (b, .read b) :: log, frames, emptyList, rodata⟩)
+          (b, .read b) :: log, emptyList, rodata⟩)
       else .error .useAfterFree
 
 /-- Write cells and their byte widths through a live allocation. -/
 def touchWithWidths (b : Nat) (cells : List (Nat × Val)) (widths : List (Nat × Nat))
     (obj : Obj) : M Unit :=
-  fun ⟨mem, log, frames, emptyList, rodata⟩ =>
+  fun ⟨mem, log, emptyList, rodata⟩ =>
     match getBlk mem b with
     | none => .error .badPointer
     | some ⟨live, heap, size, layout, _, _, rc, immortal, _⟩ =>
       if live then
         .ok ((), ⟨setBlk mem b ⟨live, heap, size, layout, cells, obj, rc, immortal, widths⟩,
-          (b, .read b) :: log, frames, emptyList, rodata⟩)
+          (b, .read b) :: log, emptyList, rodata⟩)
       else .error .useAfterFree
 
 /-- Update the ARC reference count of a live allocation: records a ledger read. -/
 def setRc (b : Nat) (rc : Nat) : M Unit :=
-  fun ⟨mem, log, frames, emptyList, rodata⟩ =>
+  fun ⟨mem, log, emptyList, rodata⟩ =>
     match getBlk mem b with
     | none => .error .badPointer
     | some ⟨live, heap, size, layout, cells, obj, _, immortal, widths⟩ =>
       if live then
         .ok ((), ⟨setBlk mem b ⟨live, heap, size, layout, cells, obj, rc, immortal, widths⟩,
-          (b, .read b) :: log, frames, emptyList, rodata⟩)
+          (b, .read b) :: log, emptyList, rodata⟩)
       else .error .useAfterFree
 
 /-- Free a live allocation: the ledger's `free` by its owner. -/
 def killBlk (b : Nat) : M Unit :=
-  fun ⟨mem, log, frames, emptyList, rodata⟩ =>
+  fun ⟨mem, log, emptyList, rodata⟩ =>
     match getBlk mem b with
     | none => .error .badPointer
     | some ⟨live, heap, size, layout, cells, obj, rc, immortal, widths⟩ =>
       if live then
         .ok ((), ⟨setBlk mem b ⟨false, heap, size, layout, cells, obj, rc, immortal, widths⟩,
-          (b, .free b) :: log, frames, emptyList, rodata⟩)
+          (b, .free b) :: log, emptyList, rodata⟩)
       else .error .doubleFree
 
 /-- Whatever `m` answers, it answers from a good state with a good state. -/
@@ -311,39 +270,6 @@ theorem emptyListSingleton_preserves : Preserves emptyListSingleton := by
     have fresh : view s.mem s.mem.length = dead := by simp [view]
     simp [fresh, step]
 
-theorem pushOwnerFrame_preserves (frame : Nat) (slots : Option Nat) :
-    Preserves (pushOwnerFrame frame slots) := by
-  intro s a next h good
-  unfold pushOwnerFrame at h
-  split at h
-  · cases h
-  · cases h; exact good
-
-theorem popOwnerFrame_preserves (frame : Nat) : Preserves (popOwnerFrame frame) := by
-  intro s a next h good
-  unfold popOwnerFrame at h
-  cases hFrames : s.frames with
-  | nil => rw [hFrames] at h; cases h
-  | cons entry rest =>
-    rcases entry with ⟨top, slots⟩
-    rw [hFrames] at h
-    dsimp only at h
-    cases hEq : Nat.beq top frame with
-    | true => rw [hEq] at h; simp at h; rcases h with ⟨_, rfl⟩; exact good
-    | false => rw [hEq] at h; simp at h
-
-theorem currentFrames_preserves : Preserves currentFrames := by
-  intro s a next h good
-  cases h; exact good
-
-theorem requireFrames_preserves (expected : List (Nat × Option Nat)) :
-    Preserves (requireFrames expected) := by
-  intro s a next h good
-  unfold requireFrames at h
-  split at h
-  · cases h; exact good
-  · cases h
-
 theorem liveBlk_preserves (dead : Fault) (b : Nat) : Preserves (liveBlk dead b) := by
   intro s a next h good
   unfold liveBlk at h
@@ -364,7 +290,7 @@ theorem currentMem_preserves : Preserves currentMem := by
 
 theorem touch_preserves (b : Nat) (cells : List (Nat × Val)) (obj : Obj) :
     Preserves (touch b cells obj) := by
-  intro ⟨mem, log, frames, emptyList, rodata⟩ a next h good
+  intro ⟨mem, log, emptyList, rodata⟩ a next h good
   unfold touch at h; dsimp only at h
   rw [getBlk_eq] at h
   split at h
@@ -383,7 +309,7 @@ theorem touch_preserves (b : Nat) (cells : List (Nat × Val)) (obj : Obj) :
 
 theorem touchWithWidths_preserves (b : Nat) (cells : List (Nat × Val)) (widths : List (Nat × Nat))
     (obj : Obj) : Preserves (touchWithWidths b cells widths obj) := by
-  intro ⟨mem, log, frames, emptyList, rodata⟩ a next h good
+  intro ⟨mem, log, emptyList, rodata⟩ a next h good
   unfold touchWithWidths at h; dsimp only at h
   rw [getBlk_eq] at h
   split at h
@@ -401,7 +327,7 @@ theorem touchWithWidths_preserves (b : Nat) (cells : List (Nat × Val)) (widths 
     · cases h
 
 theorem setRc_preserves (b : Nat) (rc : Nat) : Preserves (setRc b rc) := by
-  intro ⟨mem, log, frames, emptyList, rodata⟩ a next h good
+  intro ⟨mem, log, emptyList, rodata⟩ a next h good
   unfold setRc at h; dsimp only at h
   rw [getBlk_eq] at h
   split at h
@@ -419,7 +345,7 @@ theorem setRc_preserves (b : Nat) (rc : Nat) : Preserves (setRc b rc) := by
     · cases h
 
 theorem killBlk_preserves (b : Nat) : Preserves (killBlk b) := by
-  intro ⟨mem, log, frames, emptyList, rodata⟩ a next h good
+  intro ⟨mem, log, emptyList, rodata⟩ a next h good
   unfold killBlk at h; dsimp only at h
   rw [getBlk_eq] at h
   split at h
@@ -437,10 +363,10 @@ theorem killBlk_preserves (b : Nat) : Preserves (killBlk b) := by
     · cases h
 
 /-- Memory before anything is allocated. -/
-def St.empty : St := ⟨[], [], [], none, []⟩
+def St.empty : St := ⟨[], [], none, []⟩
 
 /-- Memory before anything is allocated, loaded with constant module rodata. -/
-def St.withRodata (ro : List (Int × List Nat)) : St := ⟨[], [], [], none, ro⟩
+def St.withRodata (ro : List (Int × List Nat)) : St := ⟨[], [], none, ro⟩
 
 theorem St.empty_good : Good St.empty := .here _
 

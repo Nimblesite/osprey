@@ -11,6 +11,4 @@ import LlvmSubset.Exec
 import LlvmSubset.Leaf
 import LlvmSubset.RuntimeLedger
 import LlvmSubset.Ledger
-import LlvmSubset.Soundness
-import LlvmSubset.ListSoundness
 import LlvmSubset.Tactic

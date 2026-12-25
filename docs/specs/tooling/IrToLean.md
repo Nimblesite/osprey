@@ -68,7 +68,7 @@ The operation table follows xDSL's LLVM dialect: operand order, the property nam
 | Control | `select`, `call` by name or through a function pointer, `ret`, `br`, `condBr`, `switch`, `unreachable` |
 | Promises | `nsw`, `nuw`, `inbounds`, `samesign`, `disjoint` on `or`, `!range` ([IR-LEAN-POISON]) |
 | Types | integers, `f64`, pointers, structs, arrays; sizes and field offsets follow clang's 64-bit layout |
-| Runtime calls | The entry points `Ext` names: allocation, ARC and ownership frames, persistent lists, builders and views, and strings |
+| Runtime calls | The 29 entry points `Ext` names: allocation, reference counts and single owners, persistent lists with their builders and cursors, and strings |
 
 `Ext` in Lean and `EXTERNS` in `ir_lean/src/ops.py` name the same entry points and change together.
 
@@ -173,7 +173,15 @@ A proof about compiled code is only as true as the semantics it runs on, and `Ll
 - The gate then plants 15 mistakes in the semantics, one at a time, such as a remainder that forgets the overflow case or a promise that is ignored. LLVM has to contradict each at the case named for it.
 - Theorems in `LlvmTable.lean` carry the main operations from the cases to every word: `add`, `sub` and `mul` are arithmetic modulo a power of two, `sdiv` and `srem` truncate, the shifts multiply and divide, and `icmp` orders words as numbers.
 
-**Memory and the runtime.** Not compared yet. `callExt` models the runtime calls by hand, and `Soundness.lean` pins some of its answers with theorems about the model itself, which cannot show that the runtime does the same.
+**Memory and the runtime, with the runtime.** `callExt` models the C runtime by hand. `RuntimeTable.lean` prints scripts of runtime calls, loads and stores. Each step is one the model allowed, taken through `execInstr`, the function every theorem runs, and carries the model's answer, the blocks that live then, and how often each is held. `runtime_table.c` takes the same steps on the runtime that ships, built with AddressSanitizer and UndefinedBehaviorSanitizer, and stops at the first difference: a number, an address, a byte of a string, a reference count, a block that should be gone, or one left over at the end. `scripts/proof/runtime-table.sh` runs all of it twice, on the runtime that counts references and on the one with a single owner.
+
+- The scripts are every sequence of a few moves, longer ones picked by chance from a fixed seed, and lists grown in every way there is past each length where the runtime stores them differently, up to 4,100 elements. Together they make about 610,000 calls, at least 1,000 of nearly every entry point.
+- Each state also tries bad moves: a use after free, a second release, a push after the seal, a buffer too small, an index out of range. A move the model refuses is counted and left out. One it accepts joins the script. So in these scripts the model allows nothing the runtime contradicts; it may refuse what the runtime would take.
+- When a list passes its elements to a new version, the runtime counts the blocks in the last chunk once more for the old one. The model leaves that out, so the generator adds those copies to the counts it expects (`handedOver` in `RuntimeScript.lean`).
+- Memory nobody wrote points to a block whose count may never change, so a read of such a word shows.
+- The gate then plants 22 mistakes in the model, one at a time, such as a builder that survives its seal, a second owner nobody counts, or a write cursor on a list the runtime keeps in its trie. The runtime has to contradict each in the words named for it.
+
+What the table does not reach: an address worked out from a list's header (the model keeps the elements behind the header, the runtime somewhere else; emitted code gets such an address only from a cursor), GPU buffers and other blocks with a finalizer, which the model refuses, and more than one thread. The header in front of a constant block, which says that it never dies, is taken on trust from the block's address (`constantBlock`).
 
 Where the model and LLVM are known to differ:
 

@@ -55,9 +55,6 @@ def loadAt (ty : Ty) : Val → M Val
     | .list elems _ _, 0, .int 64 => do
       touch b blk.cells blk.obj
       pure (.int elems.length)
-    | .listView _ _, 0, .int 64 => do
-      let (_, elems, _, _) ← resolveList b
-      pure (.int elems.length)
     | .list elems _ _, _, .int 64 => loadSlot b off blk elems
     | _, _, _ => loadRawCell ty b off blk
 
@@ -254,8 +251,7 @@ def runBlocks (callFn : CallFn) (fuel : Nat) (f : Func) : Nat → Block → Env 
     | .inr (block, env) => runBlocks callFn fuel f steps block env
 
 /-- Run function `index` of `m` on `args`. `fuel` bounds the call depth and
-    the block transitions of each call. Every ownership frame pushed during the
-    call must be popped before returning. -/
+    the block transitions of each call. -/
 def runFn (m : Module) : Nat → CallFn
   | 0, _, _ => fault .fuel
   | fuel + 1, index, args =>
@@ -265,11 +261,8 @@ def runFn (m : Module) : Nat → CallFn
       match f.blocks with
       | [] => fault .noBlock
       | entry :: _ =>
-        if Nat.beq entry.params.length args.length then do
-          let entryFrames ← currentFrames
-          let result ← runBlocks (runFn m fuel) fuel f (fuel + 1) entry (entry.params.zip args)
-          requireFrames entryFrames
-          pure result
+        if Nat.beq entry.params.length args.length then
+          runBlocks (runFn m fuel) fuel f (fuel + 1) entry (entry.params.zip args)
         else fault .badArguments
 
 end LlvmSubset

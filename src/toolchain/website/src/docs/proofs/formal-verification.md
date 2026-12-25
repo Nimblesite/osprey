@@ -125,7 +125,7 @@ The runtime goes through the same steps, because the C compiler turns those C fi
 | The general rule: a run that finishes only took steps the ownership rules allow | Checked by Lean, and replayed by Osprey's own kernel. |
 | Three compiled functions (`growScalar`, `growManaged`, `growWhen`): for every input they finish, return the right list, and only take steps the ownership rules allow | Checked by Lean, and replayed by Osprey's own kernel. |
 | The runtime | Partly. Selected functions are proved, such as those that share and drop a value (at every reference count under ARC, at chosen ones under ownership, and never for threads that call at once) and some list, file and process rules. The rest is not. |
-| Comparing the rules with the real thing | Done for LLVM's arithmetic, comparisons, casts, addresses and floats: 265,562 cases against LLVM itself. Not built yet for the model of the C runtime. |
+| Comparing the rules with the real thing | Done for LLVM's arithmetic, comparisons, casts, addresses and floats: 265,562 cases against LLVM itself. Done for the model of the C runtime: about 610,000 calls against the runtime itself, under AddressSanitizer. |
 
 The [IR to Lean specification](/spec/irtolean/) states each theorem and what it assumes.
 

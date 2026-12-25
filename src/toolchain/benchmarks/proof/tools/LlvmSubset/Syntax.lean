@@ -72,8 +72,6 @@ inductive Ext where
   | osprey_list_length
   | osprey_list_in_bounds
   | osprey_list_get
-  | __osprey_owner_frame_push
-  | __osprey_owner_frame_pop
   | osp_prof_boot
   | osp_mem_boot
   | osprey_list_empty
@@ -82,9 +80,6 @@ inductive Ext where
   | osprey_list_builder_push_borrowed
   | osprey_list_builder_push_of
   | osprey_list_builder_seal
-  | osprey_list_drop
-  | osprey_list_view
-  | osprey_list_view_into
   | osprey_list_try_get
   | osp_strlen
   | osp_string_compare
