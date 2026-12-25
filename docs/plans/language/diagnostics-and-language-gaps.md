@@ -26,7 +26,7 @@ Goal: every compile error lands on the expression that caused it, the checker re
   - [x] A named argument: `sign(n: 5)` named the type as `t8`, and a parameter handed on by name (`sign(n: v)`) lost the path. Both now read as the positional call does (`pattern/tests_conditions.rs`).
   - [ ] A TypeScript arrow function bound to a `const` (`const sign = (n) => n ? 1 : 0; sign(5)`) still gets "The types `bool` and `int` do not match": it is a lambda, not a named function, so nothing records its parameter. A `function` declaration gets the full message.
 - [ ] [#402](https://github.com/Nimblesite/osprey/issues/402): the effect-provenance error has a position, and a method chain on an unannotated parameter no longer triggers it.
-  - [x] A chain of row-declared methods on an unannotated parameter (`res.status(404).send(text)`) is proven as one call is: the call through a row-declared field answers a value of the record its declaration names (`effect_rows_method_chain_tests.rs`).
+  - [x] A chain of row-declared methods on an unannotated parameter (`res.status(404).send(text)`) is charged its effects as one call is: the call through a row-declared field answers a value of the record its declaration names (`effect_rows_method_chain_tests.rs`).
   - [ ] The error names the call it cannot prove, not the statement that reaches it.
 
 ## 2. The checker and code generation agree
