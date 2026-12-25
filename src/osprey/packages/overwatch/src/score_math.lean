@@ -2,7 +2,7 @@
   Overwatch scoring & UI-bounds mathematics ([OVERWATCH-MATH], [MATH-CODE]).
   Compiled directly into Osprey code (`overwatch::ScoreMath`) by `osprey-math`.
   Theorems about the two `Int64` clamps:
-  `src/toolchain/benchmarks/proof/overwatch/ScoreMathProofs.lean`, which imports this
+  `src/toolchain/benchmarks/proof/tools/ScoreMathProofs.lean`, which imports this
   file. Nothing is proved about the `Float` functions: they are tested. Lean and the
   generated Osprey module compute the same bits for every function here
   (`make _test_math_oracle`).

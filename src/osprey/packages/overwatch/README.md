@@ -45,7 +45,7 @@ Gate pull requests against leftover placeholders and test-shaped code — mirror
 
 ## Checked math
 
-`src/score_math.lean` is compiled into Overwatch by `osprey math`. Its two integer clamps are proved in [`ScoreMathProofs.lean`](../../../toolchain/benchmarks/proof/overwatch/ScoreMathProofs.lean), which imports the shipped file and which CI checks (`make _test_overwatch_proofs`); every function in it computes the same bits in Lean and in Osprey (`make _test_math_oracle`). The detector, the extraction and the index are tested, not proved.
+`src/score_math.lean` is compiled into Overwatch by `osprey math`. Its two integer clamps are proved in [`ScoreMathProofs.lean`](../../../toolchain/benchmarks/proof/tools/ScoreMathProofs.lean), which imports the shipped file and which CI checks (`make _test_overwatch_proofs`); every function in it computes the same bits in Lean and in Osprey (`make _test_math_oracle`). The detector, the extraction and the index are tested, not proved.
 
 **Companion LLM Judge (`src/judge.ospml`)**: strictly bans searching source text for function call names (`[NO-NAME-SEARCH-OVERFIT]`) and pairs vector-search candidates with the configured embedding provider's companion LLM judge (`gemini` → `gemini-2.5-flash`, `ollama` → `qwen2.5-coder:7b`, `openai-compat` → `gpt-4.1-mini`) so judge-cleared `Legitimate` functions never block CI.
 

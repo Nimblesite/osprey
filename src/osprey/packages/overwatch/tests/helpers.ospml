@@ -17,6 +17,8 @@ type VirtualFile =
     vfSource : string
 
 module TestHelpers
+    DOCUMENT = "textDocument"
+
     export expectLanguages pairs =
         forEachList (pairs, \p => expect (Classify::detectLanguage p.lePath, p.leLang))
 
@@ -40,7 +42,7 @@ module TestHelpers
         JsonMember "jsonrpc" (JsonString "2.0"),
         JsonMember "method" (JsonString method),
         JsonMember "params" (JsonObject [
-        JsonMember "textDocument" (JsonObject [JsonMember "uri" (JsonString uri)]),
+        JsonMember DOCUMENT (JsonObject [JsonMember "uri" (JsonString uri)]),
         JsonMember "text" (JsonString text)
         ])
         ]) ?: "{}"
@@ -48,7 +50,7 @@ module TestHelpers
         JsonMember "jsonrpc" (JsonString "2.0"),
         JsonMember "method" (JsonString method),
         JsonMember "params" (JsonObject [
-        JsonMember "textDocument" (JsonObject [
+        JsonMember DOCUMENT (JsonObject [
         JsonMember "uri" (JsonString uri),
         JsonMember "text" (JsonString text)
         ])
@@ -60,7 +62,7 @@ module TestHelpers
         JsonMember "jsonrpc" (JsonString "2.0"),
         JsonMember "method" (JsonString "textDocument/didChange"),
         JsonMember "params" (JsonObject [
-        JsonMember "textDocument" (JsonObject [JsonMember "uri" (JsonString uri)]),
+        JsonMember DOCUMENT (JsonObject [JsonMember "uri" (JsonString uri)]),
         JsonMember "contentChanges" (JsonArray [JsonObject [JsonMember "text" (JsonString text)]])
         ])
         ]) ?: "{}"

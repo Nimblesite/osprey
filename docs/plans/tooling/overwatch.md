@@ -9,7 +9,7 @@ Normative specification: [`docs/specs/tooling/Overwatch.md`](../../specs/tooling
 - Zero panics (`Result<T, E>` everywhere), all `.ospml` files `< 500 LOC`.
 - All I/O cleanly factored behind injectable boundaries so tests run deterministically under **GC** and **ARC (`0 live objects, 0 KiB` verified via `OSPREY_ARC_DEBUG=1`)**.
   - *Honest note on `--memory=ownership` (`[MEM-OWNERSHIP-STATIC]`):* Osprey's static single-owner mode rejects shared JSON, Signal, Map, and AST graphs—including Osprey's own JSON and Signal stdlib primitives (`jsonText`, `signalRefreshKeyed`, `__signalKeyed`, etc.)—by design (`src/toolchain/crates/corpus_files.sh`). Overwatch therefore ships and is verified on **ARC** (native AOT & WASM) and **GC**.
-- Only the two integer clamps in `src/score_math.lean` are proved (`src/toolchain/benchmarks/proof/overwatch/ScoreMathProofs.lean`); the engine, the partition and the detector are tested.
+- Only the two integer clamps in `src/score_math.lean` are proved (`src/toolchain/benchmarks/proof/tools/ScoreMathProofs.lean`); the engine, the partition and the detector are tested.
 
 ---
 
@@ -40,7 +40,7 @@ Normative specification: [`docs/specs/tooling/Overwatch.md`](../../specs/tooling
   - Walks top-`K` descending and short-circuits below `review_threshold` (`ScoreMath::shouldEarlyStop`).
   - Bands pairs into `Overfitted` / `Suspect` (`>= high_threshold`) and `NeedsReview` (`review_threshold..high_threshold`), returning honest `kernelStatus = "unverified"` for arbitrary unverified source functions.
 - [x] **3.3 Checked math (`[OVERWATCH-PROOFS]`):**
-  - The two integer clamps in `src/score_math.lean` are proved in `src/toolchain/benchmarks/proof/overwatch/ScoreMathProofs.lean`, which imports the shipped file (`make _test_overwatch_proofs`); Lean and the generated module compute the same bits (`make _test_math_oracle`). Nothing else in Overwatch is proved.
+  - The two integer clamps in `src/score_math.lean` are proved in `src/toolchain/benchmarks/proof/tools/ScoreMathProofs.lean`, which imports the shipped file (`make _test_overwatch_proofs`); Lean and the generated module compute the same bits (`make _test_math_oracle`). Nothing else in Overwatch is proved.
 - [x] **Gate:** Pure vector search + AST literal-set overlap + `[NO-NAME-SEARCH-OVERFIT]` CI contract tests green, with zero `Code` units ever leaking into neighbor lists.
 
 ## Phase 4 — Provider-Associated LLM Judge & Caching

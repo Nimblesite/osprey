@@ -284,7 +284,7 @@ All runtime state across every Overwatch layer is centralized in reactive signal
 
 `src/score_math.lean` is shipped code: `osprey math` compiles it into `overwatch::ScoreMath`, which the engine and the UI call.
 
-- **Proved:** the bounds, idempotence and in-range behaviour of the two integer clamps, `clampAsideWidth` and `clampWindowLines`. [`ScoreMathProofs.lean`](../../../src/toolchain/benchmarks/proof/overwatch/ScoreMathProofs.lean) imports the shipped file, and CI checks it with the pinned Lean (`make _test_overwatch_proofs`).
+- **Proved:** the bounds, idempotence and in-range behaviour of the two integer clamps, `clampAsideWidth` and `clampWindowLines`. [`ScoreMathProofs.lean`](../../../src/toolchain/benchmarks/proof/tools/ScoreMathProofs.lean) imports the shipped file, and CI checks it with the pinned Lean (`make _test_overwatch_proofs`).
 - **Compared:** Lean and the generated Osprey module compute the same bits for every function in the file under GC, ARC and wasm32 (`make _test_math_oracle`, [MATH-CODE-ORACLE](MathToCode.md)).
 - **Tested, not proved:** the `Float` scoring functions, extraction, the index and detection accuracy.
 

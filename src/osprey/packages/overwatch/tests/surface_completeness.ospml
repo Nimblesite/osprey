@@ -8,7 +8,6 @@ namespace overwatch_tests
 import overwatch::Types
 import overwatch::Config
 import overwatch::Classify
-import overwatch::Extract
 import overwatch::Index
 import overwatch::Judge
 import overwatch::Engine

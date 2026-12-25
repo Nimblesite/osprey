@@ -5,7 +5,6 @@
 
 namespace overwatch_tests
 
-import overwatch::Classify
 import overwatch::Engine
 import overwatch::Types
 
