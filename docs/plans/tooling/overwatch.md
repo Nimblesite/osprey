@@ -40,10 +40,10 @@ Normative specification: [`docs/specs/tooling/Overwatch.md`](../../specs/tooling
   - Walks top-`K` descending and short-circuits below `review_threshold` (`ScoreMath::shouldEarlyStop`).
   - Bands pairs into `Overfitted` / `Suspect` (`>= high_threshold`) and `NeedsReview` (`review_threshold..high_threshold`), pairing mechanical scoring with model checks by evaluation (`proof::Overfit` + `proof::Sat` + `proof::Hoare` + `proof::Temporal` + `proof::Datalog` + `proof::Logic`, returning honest `unverified` when no structural counterexample is extracted).
 - [x] **3.3 Formal verification (`[OVERWATCH-PROOFS]`):**
-  - 91 Lean 4.25.0 theorems (`0` `sorryAx`, `0` custom axioms; `OverwatchProofs.lean`, `CodeLinkedProofs.lean`, `AlgorithmSoundness.lean`; `make _test_kernel_proofs`), 15 Z3 properties, 8 `lean4export` theorems replayed through `Checked::exported`, and one kernel theorem in `proof::Overfit`. Items 2 and 3 below are proved for Lean models written by hand to mirror `score.ospml` and `index.ospml`:
-    1. `scan` output contains zero `Code` neighbors (`OverwatchProofs.filter_tests_excludes_code`, Z3 `T12`, `Overfit::verifyPartitionDisjoint`).
-    2. Monotonic early-stop misses zero candidates `>= review_threshold` (`OverwatchProofs.takeAboveThreshold_eq_filter_of_sorted`, `takeAboveThreshold_misses_zero`, Z3 `T11`, auto-extracted Z3 `E4`).
-    3. Incremental diff equivalence with full rebuild (`OverwatchProofs.incremental_equiv_full_rebuild`, `incremental_length_eq_full_rebuild`, `planDelta_noop_zero_embeds`, `planDelta_evicts_deleted`, `planDelta_model_switch_reembeds_all`).
+  - 55 Lean 4.25.0 theorems about the `[MATH-CODE]` leaf functions (`CodeLinkedProofs.lean`, `0` `sorryAx`, `0` custom axioms; `make _test_kernel_proofs`), 15 Z3 properties and 8 `lean4export` theorems replayed through `Checked::exported`. The three properties below are held by tests, not proofs: the Lean files that claimed them proved hand-written copies of the code and were deleted.
+    1. `scan` output contains zero `Code` neighbors (Z3 `T12`, the partition tests).
+    2. Monotonic early-stop misses zero candidates `>= review_threshold` (Z3 `T11`, auto-extracted Z3 `E4`).
+    3. Incremental diff equivalence with full rebuild (the Salsa tests).
 - [x] **Gate:** Synthetic multi-language holdouts across all Deslop languages + real `Nimblesite/osprey@cf6cc4c3` vs `109afa13` corpus pass with 100% recall and zero false positives, with zero `Code` units ever leaking into neighbor lists.
 
 ## Phase 4 — Optional LLM Judge & Caching
@@ -77,7 +77,7 @@ Normative specification: [`docs/specs/tooling/Overwatch.md`](../../specs/tooling
   - Rich `textDocument/hover` (scores, closest test, shared literals, cached verdict, hypothesis), dual `textDocument/codeLens` (`Inspect` + `Judge`), all 3 `textDocument/codeAction`s (`Run Overwatch LLM Judge`, `Generate anti-overfit target summary`, real `WorkspaceEdit` `// overwatch:ignore <reason>` / `# overwatch:ignore <reason>`), and `workspace/executeCommand` (`overwatch.runJudge`, `overwatch.rescanFile`, `overwatch.openNeighbor`, `overwatch.generateSummary`) with `auto_judge = false` default cost guardrail.
 - [x] **7.3 Dogfood on `Nimblesite/osprey`:**
   - Scanned full `Nimblesite/osprey@cf6cc4c3` (2,938 files · 13,604 code functions · 16,423 tests): catches **exact 4 real overfits with 0 false positives** (`missing_plan`, `is_construction`, `reduce_lambda_inner`, `dart/hierarchy.rs::written_type`), and clears fixed `109afa13` corpus to `0` findings. Tuned defaults (`high_threshold = 0.52`, `review_threshold = 0.42`, `literal_weight = 0.25`).
-- [x] **Gate:** Full CLI + MCP + LSP + unit test suite (37/37 ARC + 37/37 GC, 492/492 proof kernel ARC + GC, `0 live objects` ARC leak check), `osprey fmt --check`, and the proof checks (91 Lean 4.25.0 theorems, 121 audited obligations, 0 assumed) green.
+- [x] **Gate:** Full CLI + MCP + LSP + unit test suite (37/37 ARC + 37/37 GC, 492/492 proof kernel ARC + GC, `0 live objects` ARC leak check), `osprey fmt --check`, and the proof checks (55 Lean 4.25.0 theorems, 121 audited obligations, 0 assumed) green.
 
 ## Phase 8 — VSIX WASM, Native Desktop, CI Gate & Centralized Signals
 - [x] **8.1 VS Code VSIX (`vscode/`, `ext/`, `ui/`):** Pure-Osprey WASM extension controller (`overwatch-ext.wasm`) + Osprey Native WebAssembly dashboard (`overwatch-ui.wasm`) + bundled ARC `overwatch` binary packaged as `target/overwatch-vscode/overwatch-0.1.0.vsix`, verified across 36/36 multi-interaction per-language E2E tests (`vsix_per_lang_e2e.py`).

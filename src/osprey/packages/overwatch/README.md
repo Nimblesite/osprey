@@ -51,7 +51,7 @@ bash src/osprey/packages/overwatch/proofs/verify.sh
 
 Proved, about the scoring arithmetic only:
 
-1. **Lean 4.25.0 (`proofs/verify_code_linked.py`, `make _test_kernel_proofs`)**: `src/score_math.lean` is the source `osprey` compiles into `ScoreMath`. `OverwatchProofs.lean` and `CodeLinkedProofs.lean` prove the two integer clamps stay in range; the early-stop and incremental-index theorems are about Lean models written by hand to mirror `score.ospml` and `index.ospml`, which nothing ties to that code. Six mutations of the sources each break a proof, and Lean and the compiled binary agree bit for bit on sample inputs.
+1. **Lean 4.25.0 (`proofs/verify_code_linked.py`, `make _test_kernel_proofs`)**: `src/score_math.lean` is the source `osprey` compiles into `ScoreMath`. `CodeLinkedProofs.lean` proves the two integer clamps stay in range. Six mutations of the sources each break a proof, and Lean and the compiled binary agree bit for bit on sample inputs. Early stop and the incremental index are tested, not proved.
 2. **Z3 (`proofs/overwatch_invariants.smt2`)**: 15 properties of the score formulas over the reals (ranges, monotonicity, band order), not over binary64.
 3. **`@osprey/bounded` (`src/verified_bounds.ospml`)** contracts and the `osprey verify audit` ledger (`proofs/trusted.json`).
 

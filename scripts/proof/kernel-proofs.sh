@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # [MATH-CODE] Checks the Lean theorems beside the proof kernel with the Lean
 # release pinned in kernel_proofs/lean-toolchain: the [MATH-CODE] sources the
-# kernel modules and Overwatch are compiled from, then the three proof files.
+# kernel modules and Overwatch are compiled from, then the proof file.
 # Fails on any Lean error, on a `sorry`, and on an `axiom` declaration.
 set -euo pipefail
 
@@ -31,7 +31,7 @@ checked() {
 }
 
 for file in "$MATH/interval_math.lean" "$MATH/sat_math.lean" "$MATH/cubical_math.lean" "$MATH/kernel_rules.lean" "$SCORE" \
-  "$PROOFS/CodeLinkedProofs.lean" "$PROOFS/AlgorithmSoundness.lean" "$PROOFS/OverwatchProofs.lean"; do
+  "$PROOFS/CodeLinkedProofs.lean"; do
   checked "$file"
 done
 count="$(cat "$PROOFS"/*.lean | grep -cE '^(private )?theorem ')"
