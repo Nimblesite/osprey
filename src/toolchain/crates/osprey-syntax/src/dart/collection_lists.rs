@@ -125,6 +125,17 @@ impl Lowerer<'_> {
     }
 }
 
+/// Whether a list literal's `item` stands for any number of elements.
+pub(super) fn is_control(item: &DartExpr) -> bool {
+    matches!(
+        item,
+        DartExpr::Spread { .. }
+            | DartExpr::CollectionIf { .. }
+            | DartExpr::CollectionFor { .. }
+            | DartExpr::CollectionForLoop { .. }
+    )
+}
+
 struct CountingLoopSpec {
     name: String,
     ty: Option<super::ast::DartType>,

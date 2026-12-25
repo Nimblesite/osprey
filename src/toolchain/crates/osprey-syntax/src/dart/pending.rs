@@ -5,7 +5,7 @@
 //! the assignment, and code that only sometimes runs assigns only when it does
 //! (`chosen`).
 use super::ast::{DartExpr, DartStmt, DartType};
-use super::branch_effects::{assigned_in, own_values};
+use super::branch_effects::own_values;
 use super::lower::Lowerer;
 use super::lower_forms::let_stmt;
 use super::nullable::some_expr;
@@ -17,6 +17,8 @@ pub(super) struct Pending {
     stmts: Vec<Stmt>,
     /// The locals the statement's own expressions assign.
     assigned: BTreeSet<String>,
+    /// Those of them assigned more than once.
+    again: BTreeSet<String>,
     /// Whether branches or a body follow. They carry a `T?` local out as `T?`,
     /// so assigning it here must not narrow it to `T`.
     header: bool,
@@ -43,9 +45,11 @@ impl Lowerer<'_> {
         values: impl IntoIterator<Item = &'e DartExpr>,
         header: bool,
     ) -> Option<Pending> {
+        let (assigned, again) = self.written_in(values);
         self.pending.replace(Pending {
             stmts: Vec::new(),
-            assigned: assigned_in(values),
+            assigned,
+            again,
             header,
         })
     }
@@ -76,6 +80,12 @@ impl Lowerer<'_> {
     /// Whether an expression here can assign the plain local `name`.
     pub(super) fn assigns_here(&self, name: &str) -> bool {
         self.pending.is_some() && self.bindings.contains_key(name)
+    }
+
+    /// Whether an expression here assigns a plain local.
+    pub(super) fn assigns_somewhere(&self) -> bool {
+        let here = self.pending.as_ref();
+        here.is_some_and(|here| !here.assigned.is_empty())
     }
 
     /// `value` under a name of its own, bound ahead of the statement.
@@ -118,7 +128,7 @@ impl Lowerer<'_> {
         let nullable = |ty: Option<&DartType>| matches!(ty, Some(DartType::Nullable(_)));
         let now = self.bindings.get(name).and_then(Option::as_ref);
         if !header || !nullable(was.as_ref()) || nullable(now) {
-            return before.unwrap_or(own);
+            return before.unwrap_or_else(|| self.assigned_value_of(name, pos));
         }
         let narrowed = self.seen_first(own, pos);
         let site = self.next_synth_pos(pos);
@@ -127,10 +137,21 @@ impl Lowerer<'_> {
         before.unwrap_or(narrowed)
     }
 
+    /// What `name = value` answers: the local itself, unless the statement
+    /// assigns it again, as `f(--a, --a)` does.
+    fn assigned_value_of(&mut self, name: &str, pos: Position) -> Expr {
+        let own = Expr::Identifier(name.to_owned());
+        let here = self.pending.as_ref();
+        if here.is_some_and(|here| here.again.contains(name)) {
+            return self.seen_first(own, pos);
+        }
+        own
+    }
+
     /// The plain local `name` as `name op= value` reads it: before `value`,
     /// which may assign it too.
     pub(super) fn old_value(&mut self, name: &str, value: &DartExpr) -> Expr {
-        if assigned_in([value]).contains(name) {
+        if self.assigned_in([value]).contains(name) {
             return self.read_in_order(name);
         }
         self.checked_read(name, Expr::Identifier(name.to_owned()))

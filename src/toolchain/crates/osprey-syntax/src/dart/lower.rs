@@ -98,6 +98,10 @@ pub(super) struct Lowerer<'a> {
     pub(super) local_cells: BTreeMap<String, super::local_slots::LocalCell>,
     /// Every slot made so far, by the binding that holds it.
     pub(super) slot_cells: BTreeMap<String, super::local_slots::LocalCell>,
+    /// What another name for the same collection would miss.
+    pub(super) unseen: super::collection_aliases::Refused,
+    /// For each `try` around this point, the locals its clauses bind anew.
+    pub(super) thrown_past: Vec<Vec<(String, DartType)>>,
     /// The file's slot classes ([FLAVOR-DART-LOCAL-SLOTS]).
     pub(super) slots: super::local_slots::SlotClasses,
     pub(super) missing_slots: super::local_slots::SlotTypes,
@@ -159,6 +163,8 @@ impl<'a> Lowerer<'a> {
             hoisted: Vec::new(),
             local_cells: BTreeMap::new(),
             slot_cells: BTreeMap::new(),
+            unseen: super::collection_aliases::Refused::default(),
+            thrown_past: Vec::new(),
             slots: BTreeMap::new(),
             missing_slots: BTreeMap::new(),
             loops: 0,
@@ -187,6 +193,7 @@ impl<'a> Lowerer<'a> {
 
     fn lower_file(&mut self, file: &'a DartFile) -> Program {
         let mut header = self.read_directives(file);
+        self.find_unseen(file);
         self.index_declarations(file);
 
         let mut statements = Vec::new();
@@ -1406,7 +1413,7 @@ pub(super) fn dart_type_string(ty: &DartType) -> String {
     match awaited(ty) {
         DartType::Named { name, args, .. } => {
             let mapped = map_primitive(name);
-            if mapped == "Map" || mapped == "MapEntry" {
+            if mapped == "Map" {
                 let val = args
                     .get(1)
                     .map_or_else(|| "any".to_owned(), dart_type_string);
@@ -1450,7 +1457,7 @@ pub(super) fn dart_lower_type(ty: &DartType) -> TypeExpr {
         } => {
             let mapped = map_primitive(name);
             let mut te = TypeExpr::named(mapped);
-            if mapped == "Map" || mapped == "MapEntry" {
+            if mapped == "Map" {
                 let val = args
                     .get(1)
                     .map_or_else(|| TypeExpr::named("any"), dart_lower_type);

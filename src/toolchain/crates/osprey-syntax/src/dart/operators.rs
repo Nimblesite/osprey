@@ -384,6 +384,16 @@ pub(super) fn receiver_typed_equality(
     Some(typed)
 }
 
+impl ProjectIndex {
+    /// Whether `==` between two objects of `class` runs its own `==`.
+    pub(super) fn compares_itself(&self, class: &str) -> bool {
+        self.classes.get(class).is_some_and(|(_, class)| {
+            let mut methods = class.methods.iter();
+            methods.any(|method| receiver_typed_equality(self, class, method).is_some())
+        })
+    }
+}
+
 pub(super) fn scoped_index_operator(class: &str, method: &str) -> Option<String> {
     matches!(method, INDEX_GET | INDEX_SET).then(|| format!("{class}_{method}"))
 }

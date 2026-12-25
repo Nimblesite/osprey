@@ -34,14 +34,20 @@ impl Lowerer<'_> {
         pos: Position,
     ) -> Expr {
         let onward = raise_string(Expr::Identifier(PENDING.to_owned()));
-        let Some(shape) = shape.filter(|_| self.exits(cleanup)) else {
-            let cleaned = self.lower_region(cleanup, &Shape::default(), pos);
-            return finish_block(vec![discard(cleaned)], Some(onward), pos);
+        let saved = self.bindings.clone();
+        let mut stmts = Vec::new();
+        self.catch_up(&[], pos, &mut stmts);
+        let shape = shape.filter(|_| self.exits(cleanup));
+        let cleaned = self.lower_region(cleanup, shape.unwrap_or(&Shape::default()), pos);
+        self.bindings = saved;
+        let Some(shape) = shape else {
+            stmts.push(discard(cleaned));
+            return finish_block(stmts, Some(onward), pos);
         };
-        let cleaned = self.lower_region(cleanup, shape, pos);
         let exit = negated(field(CLEANED, FLOW));
         let left = fell_through(onward, outcome_of(shape, CLEANED, exit, CLEANED));
-        finish_block(vec![self.join_let(CLEANED, cleaned, pos)], Some(left), pos)
+        stmts.push(self.join_let(CLEANED, cleaned, pos));
+        finish_block(stmts, Some(left), pos)
     }
 
     /// The cleanup on every other way out, after the join and the locals it

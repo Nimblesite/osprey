@@ -1,12 +1,14 @@
 //! Algebraic-effect backing store for Dart classes with mutable fields or
-//! in-place mutated `List<T>` fields (`.add` / `.clear`) ([FLAVOR-DART-CLASSES]).
+//! fields that hold a collection written in place ([FLAVOR-DART-CLASSES]).
 //!
 //! Each mutable class `C` lowers to a handle record `type C = C { __id: int }`,
 //! a fields record `type C_Fields = C_Fields { ... }`, a typed `effect C_Store`,
-//! UFCS field getters/setters/list mutators (`__get_f`, `__set_f`, `__add_f`,
-//! `__clear_f`), and an entry handler `C_Store_run` installed around `main()`.
+//! field accessors (`C_dartGet_f`, `C_dartSet_f`), and an entry handler
+//! `C_Store_run` installed around `main()`.
 use super::ast::{DartArg, DartClass, DartDecl, DartExpr, DartField, DartFile, DartStmt, DartType};
 use super::collection_maps::literal_children;
+use super::collection_ops::Kind;
+use super::collection_writes::{named, written_by, written_inside};
 use super::hierarchy::ProjectIndex;
 use super::library::DartLibrary;
 use super::lower::Lowerer;
@@ -23,7 +25,7 @@ mod runner_groups;
 const HANDLE_FIELD: &str = "__id";
 
 /// Discover concrete non-generic, non-vtable, non-State classes whose fields
-/// are mutated directly or via `List.add` / `List.clear`.
+/// are assigned, or hold a collection written in place.
 pub(super) fn collect_mutable_classes(
     files: &[(&DartFile, &[super::token::Comment])],
     classes: &BTreeMap<String, (usize, DartClass)>,
@@ -48,12 +50,7 @@ pub(super) fn collect_mutable_classes(
         for decl in &file.decls {
             match decl {
                 DartDecl::Class(class) => {
-                    let own_fields: BTreeSet<&str> = class
-                        .fields
-                        .iter()
-                        .filter(|f| !f.is_static)
-                        .map(|f| f.name.as_str())
-                        .collect();
+                    let own_fields = own_fields(class);
                     let is_candidate = candidates.contains_key(&class.name);
                     for ctor in &class.constructors {
                         if let Some(body) = &ctor.body {
@@ -111,7 +108,7 @@ pub(super) fn collect_mutable_classes(
     }
     for (name, class) in &candidates {
         for field in class.fields.iter().filter(|f| !f.is_static) {
-            if is_list_field(field) && mutated_list_fields.contains(&field.name) {
+            if may_hold_collection(field) && mutated_list_fields.contains(&field.name) {
                 let _ = mutable_classes.insert(name.clone());
             }
             if !field.is_final
@@ -145,7 +142,8 @@ fn inherits_only_methods(
 
 /// Whether `class`'s instance methods assign its own (unshadowed) field `field`.
 pub(super) fn methods_assign(class: &DartClass, field: &str) -> bool {
-    let only: BTreeSet<&str> = [field].into_iter().collect();
+    let mut only = own_fields(class);
+    only.retain(|name, _| *name == field);
     let mut marked = BTreeSet::new();
     let (mut lists, mut assigns) = (BTreeSet::new(), BTreeSet::new());
     for method in class.methods.iter().filter(|m| !m.is_static) {
@@ -167,10 +165,10 @@ pub(super) fn methods_assign(class: &DartClass, field: &str) -> bool {
 }
 
 fn unshadowed_fields<'a>(
-    fields: &BTreeSet<&'a str>,
+    fields: &OwnFields<'a>,
     params: &[super::ast::DartParam],
     body: &super::ast::DartFnBody,
-) -> BTreeSet<&'a str> {
+) -> OwnFields<'a> {
     // In a constructor's body the name of a `this.n` formal is the field.
     let mut locals: BTreeSet<&str> = params
         .iter()
@@ -186,23 +184,41 @@ fn unshadowed_fields<'a>(
             }
         }
     }
-    fields
-        .iter()
-        .copied()
-        .filter(|name| !locals.contains(name))
+    let mut visible = fields.clone();
+    visible.retain(|name, _| !locals.contains(name));
+    visible
+}
+
+/// A class's instance fields, each with whether it may hold a collection.
+type OwnFields<'a> = BTreeMap<&'a str, bool>;
+
+fn own_fields(class: &DartClass) -> OwnFields<'_> {
+    let own = class.fields.iter().filter(|field| !field.is_static);
+    own.map(|field| (field.name.as_str(), may_hold_collection(field)))
         .collect()
 }
 
-fn is_list_field(field: &DartField) -> bool {
-    if let Some(DartType::Named { name, .. }) = &field.ty {
-        return name == "List";
+/// Whether `field` is a `List`, `Set` or `Map`, as far as its declaration says.
+fn may_hold_collection(field: &DartField) -> bool {
+    match (&field.ty, &field.init) {
+        (Some(ty), _) => Kind::of(ty).is_some(),
+        (None, None) => true,
+        (None, Some(init)) => match init {
+            DartExpr::List(..)
+            | DartExpr::Map(..)
+            | DartExpr::MapElements(..)
+            | DartExpr::Index { .. }
+            | DartExpr::Field { .. } => true,
+            DartExpr::Call { callee, .. } => !matches!(callee.as_ref(), DartExpr::Ident(name)
+                if name.starts_with(char::is_uppercase)),
+            _ => named(init).is_some(),
+        },
     }
-    matches!(field.init, Some(DartExpr::List(..)))
 }
 
 fn scan_fn_body(
     body: &super::ast::DartFnBody,
-    owner: Option<(&str, &BTreeSet<&str>)>,
+    owner: Option<(&str, &OwnFields<'_>)>,
     mutable_classes: &mut BTreeSet<String>,
     list_fields: &mut BTreeSet<String>,
     assign_fields: &mut BTreeSet<String>,
@@ -221,7 +237,7 @@ fn scan_fn_body(
 
 fn scan_stmt(
     stmt: &DartStmt,
-    owner: Option<(&str, &BTreeSet<&str>)>,
+    owner: Option<(&str, &OwnFields<'_>)>,
     mutable_classes: &mut BTreeSet<String>,
     list_fields: &mut BTreeSet<String>,
     assign_fields: &mut BTreeSet<String>,
@@ -239,15 +255,14 @@ fn scan_stmt(
             scan_expr(value, owner, mutable_classes, list_fields, assign_fields);
         }
         DartStmt::MemberAssign { target, value, .. } => {
-            if let Some(field) = indexed_own_field(target) {
-                mark_if_own_field(owner, field, mutable_classes);
-            }
+            mark_written(written_inside(target), owner, mutable_classes, list_fields);
             if let DartExpr::Field {
                 target: recv,
                 field,
             } = target
             {
-                let hidden = owner.is_some_and(|(_, visible)| !visible.contains(field.as_str()));
+                let hidden =
+                    owner.is_some_and(|(_, visible)| !visible.contains_key(field.as_str()));
                 if matches!(recv.as_ref(), DartExpr::Ident(n) if n == "this") && !hidden {
                     mark_if_own_field(owner, field, mutable_classes);
                 } else {
@@ -278,58 +293,57 @@ fn scan_stmt(
 }
 
 fn mark_if_own_field(
-    owner: Option<(&str, &BTreeSet<&str>)>,
+    owner: Option<(&str, &OwnFields<'_>)>,
     field: &str,
     mutable_classes: &mut BTreeSet<String>,
 ) {
     if let Some((cls, fields)) = owner
-        && fields.contains(field)
+        && fields.contains_key(field)
     {
         let _ = mutable_classes.insert(cls.to_owned());
     }
 }
 
-/// The field `field[k] = v` or `this.field[k] = v` writes into.
-fn indexed_own_field(target: &DartExpr) -> Option<&str> {
-    let DartExpr::Index { target, .. } = target else {
-        return None;
+/// Marks the class whose field is the `collection` a write changes in place.
+fn mark_written(
+    collection: Option<&DartExpr>,
+    owner: Option<(&str, &OwnFields<'_>)>,
+    mutable_classes: &mut BTreeSet<String>,
+    list_fields: &mut BTreeSet<String>,
+) {
+    let own = |name: &str| {
+        owner.filter(|(_, fields)| {
+            fields
+                .get(name)
+                .is_some_and(|holds_collection| *holds_collection)
+        })
     };
-    match target.as_ref() {
-        DartExpr::Ident(field) => Some(field),
-        DartExpr::Field { target, field } if matches!(target.as_ref(), DartExpr::Ident(n) if n == "this") => {
-            Some(field)
+    let field = match collection {
+        Some(DartExpr::Ident(name)) => name,
+        Some(DartExpr::Field { target, field }) => {
+            if named(target) != Some("this") {
+                let _ = list_fields.insert(field.clone());
+                return;
+            }
+            field
         }
-        _ => None,
+        _ => return,
+    };
+    if let Some((class, _)) = own(field) {
+        let _ = mutable_classes.insert(class.to_owned());
     }
 }
 
 fn scan_expr(
     expr: &DartExpr,
-    owner: Option<(&str, &BTreeSet<&str>)>,
+    owner: Option<(&str, &OwnFields<'_>)>,
     mutable_classes: &mut BTreeSet<String>,
     list_fields: &mut BTreeSet<String>,
     assign_fields: &mut BTreeSet<String>,
 ) {
+    mark_written(written_by(expr), owner, mutable_classes, list_fields);
     match expr {
         DartExpr::Call { callee, args, .. } => {
-            if let DartExpr::Field { target, field } = callee.as_ref()
-                && matches!(field.as_str(), "add" | "clear")
-            {
-                match target.as_ref() {
-                    DartExpr::Ident(name) => mark_if_own_field(owner, name, mutable_classes),
-                    DartExpr::Field {
-                        target: recv,
-                        field: f,
-                    } => {
-                        if matches!(recv.as_ref(), DartExpr::Ident(n) if n == "this") {
-                            mark_if_own_field(owner, f, mutable_classes);
-                        } else {
-                            let _ = list_fields.insert(f.clone());
-                        }
-                    }
-                    _ => {}
-                }
-            }
             scan_expr(callee, owner, mutable_classes, list_fields, assign_fields);
             for arg in args {
                 scan_expr(
@@ -541,18 +555,6 @@ pub(super) struct MutableOwner {
     /// holds the store's handle, and the fields the store holds. `None` when
     /// the receiver is itself the handle and holds every field.
     pub(super) cells: Option<(String, BTreeSet<String>)>,
-}
-
-/// The field of the enclosing class that `target` names, and whether it is
-/// written out as `this.field`, which no local shadows.
-fn own_field(target: &DartExpr) -> Option<(&str, bool)> {
-    match target {
-        DartExpr::Ident(field) => Some((field, false)),
-        DartExpr::Field { target, field } if matches!(target.as_ref(), DartExpr::Ident(id) if id == "this") => {
-            Some((field, true))
-        }
-        _ => None,
-    }
 }
 
 impl Lowerer<'_> {
@@ -1014,78 +1016,6 @@ impl Lowerer<'_> {
             set_write_pos,
             field.pos,
         ));
-        if let Some(elem_ty) = field_ty
-            .as_ref()
-            .and_then(super::stdlib_methods::list_element_of)
-        {
-            let add_write_pos = self.next_synth_pos(field.pos);
-            let appended = super::late_fields::appended(late, &field.name);
-            out.push(Self::build_update_fn(
-                class,
-                accessor(&class.name, "dartAdd", &field.name),
-                Some(Parameter {
-                    name: "item".to_owned(),
-                    ty: Some(super::synthetic_type(self.lower_type(elem_ty))),
-                    inline_constraint: false,
-                }),
-                &field.name,
-                &appended,
-                all_fields,
-                eff,
-                fields_name,
-                add_write_pos,
-                field.pos,
-            ));
-            self.emit_clear_accessor(
-                class,
-                field,
-                all_fields,
-                eff,
-                fields_name,
-                &super::late_fields::write(late, Expr::List(Vec::new(), Some(field.pos))),
-                out,
-            );
-        } else if matches!(
-            field_ty.as_ref().map(DartType::non_nullable),
-            Some(DartType::Named { name, .. })
-                if matches!(name.as_str(), "Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap")
-        ) {
-            self.emit_clear_accessor(
-                class,
-                field,
-                all_fields,
-                eff,
-                fields_name,
-                &super::late_fields::write(late, Expr::Map(Vec::new())),
-                out,
-            );
-        }
-    }
-
-    #[expect(clippy::too_many_arguments)]
-    fn emit_clear_accessor(
-        &mut self,
-        class: &DartClass,
-        field: &DartField,
-        all_fields: &[&DartField],
-        eff: &str,
-        fields_name: &str,
-        empty_value: &Expr,
-        out: &mut Vec<Stmt>,
-    ) {
-        let clr_write_pos = self.next_synth_pos(field.pos);
-        out.push(Self::build_update_fn(
-            class,
-            accessor(&class.name, "dartClear", &field.name),
-            None,
-            &field.name,
-            empty_value,
-            all_fields,
-            eff,
-            fields_name,
-            clr_write_pos,
-            field.pos,
-        ));
     }
 
     #[expect(clippy::too_many_arguments)]
@@ -1257,84 +1187,6 @@ impl Lowerer<'_> {
         let _ = self
             .member_imports
             .insert(((ns, module), member.to_owned()));
-    }
-
-    /// Lower `obj.listField.add(x)` / `listField.add(x)` / `this.listField.add(x)` /
-    /// `.clear()` on a mutable-store class.
-    pub(super) fn lower_mutable_list_call(
-        &mut self,
-        target: &DartExpr,
-        method: &str,
-        args: &[DartArg],
-    ) -> Option<Expr> {
-        let kind = match method {
-            "add" if matches!(args, [only] if only.name.is_none()) => "dartAdd",
-            "clear" if args.is_empty() => "dartClear",
-            _ => return None,
-        };
-        let (owner_expr, field_name, owner_class, external) = match (own_field(target), target) {
-            (Some((field, explicit)), _) => {
-                let (owner, cls) = self.own_mutable_field(field, explicit)?;
-                (owner, field, cls, false)
-            }
-            (
-                None,
-                DartExpr::Field {
-                    target: recv,
-                    field,
-                },
-            ) => {
-                let DartType::Named {
-                    name, args: targs, ..
-                } = self.expression_type_hint(recv)?
-                else {
-                    return None;
-                };
-                if !targs.is_empty()
-                    || !self.is_mutable_class(&name)
-                    || !self.is_list_field(&name, field)
-                {
-                    return None;
-                }
-                (self.lower_expr(recv), field.as_str(), name, true)
-            }
-            _ => return None,
-        };
-        if !self.is_list_field(&owner_class, field_name) {
-            return None;
-        }
-        let lowered_args = match args {
-            [first, ..] if kind == "dartAdd" => vec![self.lower_expr(&first.value)],
-            _ if kind == "dartAdd" => return None,
-            _ => Vec::new(),
-        };
-        let full_method = accessor(&owner_class, kind, field_name);
-        if external {
-            self.record_member_import(&owner_class, &full_method);
-        }
-        Some(Expr::MethodCall {
-            target: Box::new(owner_expr),
-            method: full_method,
-            arguments: lowered_args,
-            named_arguments: Vec::new(),
-        })
-    }
-
-    /// Whether `class` declares `field` as a `List`, so `field.add(x)` is the
-    /// collection's own `add`, not a method of the field's class (#768).
-    fn is_list_field(&self, class: &str, field: &str) -> bool {
-        self.project
-            .and_then(|p| p.classes.get(class))
-            .and_then(|(_, cls)| cls.fields.iter().find(|f| !f.is_static && f.name == field))
-            .is_some_and(|f| match &f.ty {
-                Some(ty) => matches!(ty, DartType::Named { name, .. } if name == "List"),
-                None => !matches!(
-                    &f.init,
-                    Some(DartExpr::Call { callee, .. })
-                        if matches!(callee.as_ref(), DartExpr::Ident(n)
-                            if self.project.is_some_and(|p| p.classes.contains_key(n)))
-                ),
-            })
     }
 
     pub(super) fn resolve_mutable_field_target(

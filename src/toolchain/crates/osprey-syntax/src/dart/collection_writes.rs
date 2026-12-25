@@ -1,298 +1,491 @@
-//! [FLAVOR-DART-COLLECTION-WRITES] A local or top-level `List` or `Map` is a
-//! value in Osprey, so an in-place Dart write rebinds the variable: the
-//! statement `xs.add(e)` is `xs = [...xs, e]`, `xs.addAll(ys)` is
-//! `xs = [...xs, ...ys]` and `xs.clear()` is `xs = <T>[]` (#750), and an
-//! index write on a top-level variable reads its cell, updates the copy and
-//! writes it back. A loop carries every local such a write names out of each
-//! iteration, as it carries an assigned one (#730). A `Map` variable or field
-//! rebinds the same way for `clear()`, `remove(k)`, `putIfAbsent(k, f)` and
-//! `addAll(other)`.
-use super::ast::{
-    DartArg, DartExpr, DartFnBody, DartInterpPart, DartParam, DartStmt, DartType, ParamFormal,
-};
+//! [FLAVOR-DART-COLLECTION-WRITES] A `List`, `Set` or `Map` is a value in
+//! Osprey, so an in-place Dart write puts a new collection where the old one
+//! was: `xs.add(e)` is `xs = [...xs, e]`, and `grid[0].sort()` writes `grid`
+//! too. The place written can be a local, a top-level variable, a field, or an
+//! element of a collection in one. A method that answers (`xs.removeLast()`)
+//! answers from the collection before the write. A write no variable would show
+//! is refused, never dropped.
+use super::ast::{DartArg, DartExpr, DartFnBody, DartStmt, DartType};
+use super::built::{call, method_call};
+use super::collection_ops::{element_of, is_mutator, Held, Kind};
 use super::lower::Lowerer;
 use osprey_ast::{Expr, Position, Stmt};
 
-/// The in-place `List` and `Map` mutators rewritten as rebinding assignments.
-const MUTATORS: [&str; 5] = ["add", "addAll", "clear", "remove", "putIfAbsent"];
+/// The assignments to a list's own members, as the methods they are.
+pub(super) const MEMBERS: [(&str, &str); 3] = [
+    ("length", "length="),
+    ("first", "first="),
+    ("last", "last="),
+];
 
-/// The variable a statement mutates in place: `name[k] op= v`, or
-/// `name.add(…)` / `addAll(…)` / `clear()`.
-pub(super) fn mutated_in_place(stmt: &DartStmt) -> Option<&str> {
-    match stmt {
-        DartStmt::MemberAssign {
-            target: DartExpr::Index { target, .. },
-            ..
-        } => match target.as_ref() {
-            DartExpr::Ident(name) => Some(name),
+/// A call of an in-place method, or an assignment inside a collection.
+pub(super) struct Write<'e> {
+    pub(super) place: &'e DartExpr,
+    pub(super) method: &'e str,
+    pub(super) args: &'e [DartArg],
+    pub(super) ty: DartType,
+    pub(super) kind: Kind,
+    pub(super) pos: Position,
+}
+
+/// The variable a write inside `place` changes, as it is read there: `xs` for
+/// `xs[0]`, `this.xs` for `this.xs[0]![k]`.
+pub(super) fn written_base(place: &DartExpr) -> &DartExpr {
+    match place {
+        DartExpr::Index { target, .. }
+        | DartExpr::NullCheck(target, _)
+        | DartExpr::Assign { target, .. } => written_base(target),
+        DartExpr::Call { callee, .. } => match callee.as_ref() {
+            DartExpr::Field { target, field } if field == "putIfAbsent" => written_base(target),
+            _ => place,
+        },
+        _ => place,
+    }
+}
+
+/// What `expr` itself writes in place, by calling a method or in a cascade.
+pub(super) fn written_by(expr: &DartExpr) -> Option<&DartExpr> {
+    match expr {
+        DartExpr::Call { callee, .. } => match callee.as_ref() {
+            DartExpr::Field { target, field } if is_mutator(field) => Some(written_base(target)),
             _ => None,
         },
-        DartStmt::Expr(DartExpr::Call { callee, .. }, _) => match callee.as_ref() {
-            DartExpr::Field { target, field } if MUTATORS.contains(&field.as_str()) => {
-                match target.as_ref() {
-                    DartExpr::Ident(name) => Some(name),
-                    _ => None,
-                }
+        DartExpr::Cascade {
+            target, section, ..
+        } => {
+            let mut receiver = target.as_ref();
+            while let DartExpr::Cascade { target, .. } = receiver {
+                receiver = target;
             }
-            _ => None,
-        },
+            writes_receiver(section).then(|| written_base(receiver))
+        }
+        _ => None,
+    }
+}
+
+/// Whether the cascade `section` writes the receiver itself in place.
+pub(super) fn writes_receiver(section: &DartExpr) -> bool {
+    let own = match section {
+        DartExpr::Assign { target, .. } => written_inside(target),
+        section => written_by(section),
+    };
+    matches!(own, Some(DartExpr::CascadeReceiver(_)))
+}
+
+/// What the assignment `target = value` writes in place.
+pub(super) fn written_inside(target: &DartExpr) -> Option<&DartExpr> {
+    match target {
+        DartExpr::Index { target, .. } => Some(written_base(target)),
+        DartExpr::Field { target, field } if MEMBERS.iter().any(|(name, _)| name == field) => {
+            Some(written_base(target))
+        }
+        _ => None,
+    }
+}
+
+/// The name of the variable `place` is.
+pub(super) fn named(place: &DartExpr) -> Option<&str> {
+    match place {
+        DartExpr::Ident(name) => Some(name),
         _ => None,
     }
 }
 
 impl Lowerer<'_> {
-    /// `xs.add(e)` and its kin on a `List` local or top-level variable, or
-    /// `m.remove(k)` and its kin on a `Map` variable or field, as the
-    /// assignment that rebinds it; `None` for any other statement.
-    pub(super) fn collection_mutation_as_assign(
-        &self,
-        expr: &DartExpr,
-        pos: Position,
-    ) -> Option<DartStmt> {
-        let DartExpr::Call { callee, args, .. } = expr else {
+    /// `expr` as an in-place write of a collection, when it is one.
+    fn as_write<'e>(&self, expr: &'e DartExpr) -> Option<Write<'e>> {
+        let DartExpr::Call {
+            callee, args, pos, ..
+        } = expr
+        else {
             return None;
         };
         let DartExpr::Field { target, field } = callee.as_ref() else {
             return None;
         };
-        let DartExpr::Ident(name) = target.as_ref() else {
+        let ty = self.expression_type_hint(target)?;
+        let kind = Kind::of(&ty).filter(|kind| kind.has(field))?;
+        Some(Write {
+            place: target,
+            method: field,
+            args,
+            ty: ty.non_nullable().clone(),
+            kind,
+            pos: *pos,
+        })
+    }
+
+    /// `expr` as a statement, when it writes a collection in place.
+    pub(super) fn collection_write_stmt(
+        &mut self,
+        expr: &DartExpr,
+        pos: Position,
+        out: &mut Vec<Stmt>,
+    ) -> bool {
+        if let Some(guarded) = self.guarded_write(expr, pos) {
+            self.lower_into(&guarded, out);
+            return true;
+        }
+        let Some(mut write) = self.as_write(expr) else {
+            return false;
+        };
+        if self.refuse_unseen(write.pos).is_some() {
+            return true;
+        }
+        // A mistake in an argument is one in the statement.
+        write.pos = pos;
+        let _answer = self.in_order(|this| this.write_in_place(&write, false, out));
+        true
+    }
+
+    /// Refuses `target.method(…)` when the method writes a collection in place
+    /// and nothing says what `target` is.
+    pub(super) fn refuse_unknown_write(
+        &mut self,
+        target: &DartExpr,
+        method: &str,
+        pos: Position,
+    ) -> Option<Expr> {
+        is_mutator(method).then_some(())?;
+        let subject = named(target).map_or_else(String::new, |name| format!("`{name}`, "));
+        let construct = format!("`{method}` on {subject}a value whose type is not written");
+        Some(self.unlowered(&construct, pos))
+    }
+
+    /// `xs?.add(v)` as `if (xs != null) xs!.add(v)`.
+    fn guarded_write(&self, expr: &DartExpr, pos: Position) -> Option<DartStmt> {
+        let DartExpr::NullAware {
+            target,
+            binder,
+            rest,
+        } = expr
+        else {
             return None;
         };
-        let value = match self.map_mutation(name, field, args) {
-            Some(value) => value,
-            None => self.list_mutation(name, field, args, pos)?,
+        let base = written_by(rest).and_then(named)?;
+        let DartExpr::Call {
+            callee,
+            type_args,
+            args,
+            pos: at,
+        } = rest.as_ref()
+        else {
+            return None;
         };
-        Some(DartStmt::Assign {
-            name: name.clone(),
-            op: None,
-            value,
+        let DartExpr::Field { field, .. } = callee.as_ref() else {
+            return None;
+        };
+        let ty = self.expression_type_hint(target)?;
+        (base == binder && Kind::of(&ty)?.has(field)).then_some(())?;
+        let present = DartExpr::Field {
+            target: Box::new(DartExpr::NullCheck(target.clone(), pos)),
+            field: field.clone(),
+        };
+        let write = DartExpr::Call {
+            callee: Box::new(present),
+            type_args: type_args.clone(),
+            args: args.clone(),
+            pos: *at,
+        };
+        Some(DartStmt::If {
+            cond: DartExpr::Binary {
+                op: "!=".to_owned(),
+                left: target.clone(),
+                right: Box::new(DartExpr::Null),
+                pos,
+            },
+            then_branch: vec![DartStmt::Expr(write, pos)],
+            else_branch: None,
             pos,
         })
     }
 
-    /// The rebuilt `Map` a mutator leaves `name` holding.
-    fn map_mutation(&self, name: &str, field: &str, args: &[DartArg]) -> Option<DartExpr> {
-        let current_type = self
-            .expression_type_hint(&DartExpr::Ident(name.to_owned()))
-            .map(|t| t.non_nullable().clone())
-            .filter(|t| matches!(t, DartType::Named { name, .. } if name == "Map"));
-        let _map = current_type.as_ref()?;
-        let current = DartExpr::Ident(name.to_owned());
-        let call = |function: &str, args: Vec<DartExpr>| DartExpr::Call {
-            callee: Box::new(DartExpr::Ident(function.to_owned())),
-            type_args: Vec::new(),
-            args: args
-                .into_iter()
-                .map(|value| DartArg { name: None, value })
-                .collect(),
-            pos: Position::default(),
-        };
-        // Map keys are stored as their `toString`.
-        let key = |k: &DartExpr| DartExpr::Interpolated(vec![DartInterpPart::Expr(k.clone())]);
-        match (field, args) {
-            ("clear", []) => Some(DartExpr::Map(Vec::new(), current_type)),
-            (
-                "remove",
-                [DartArg {
-                    name: None,
-                    value: k,
-                }],
-            ) => Some(call("mapRemove", vec![current, key(k)])),
-            (
-                "addAll",
-                [DartArg {
-                    name: None,
-                    value: other,
-                }],
-            ) => Some(call("dartMapAddAll", vec![current, other.clone()])),
-            (
-                "putIfAbsent",
-                [DartArg {
-                    name: None,
-                    value: k,
-                }, DartArg {
-                    name: None,
-                    value: make,
-                }],
-            ) => Some(put_if_absent_expr(current, key(k), make)),
-            _ => None,
+    /// `target.method(args)` as a value, when it writes a collection in place.
+    /// A plain local is written ahead of the statement around it.
+    pub(super) fn collection_write_value(&mut self, expr: &DartExpr) -> Option<Expr> {
+        let write = self.as_write(expr)?;
+        let mut ran = Vec::new();
+        let answer = self.in_order(|this| this.write_in_place(&write, true, &mut ran));
+        Some(self.after_statements(write.place, ran, answer, write.pos))
+    }
+
+    /// `answer` once `ran` has written `place`.
+    pub(super) fn after_statements(
+        &mut self,
+        place: &DartExpr,
+        ran: Vec<Stmt>,
+        answer: Expr,
+        pos: Position,
+    ) -> Expr {
+        if named(written_base(place)).is_some_and(|name| self.assigns_here(name)) {
+            for stmt in ran {
+                self.run_first(stmt);
+            }
+            return answer;
+        }
+        Expr::Block {
+            statements: ran,
+            value: Some(Box::new(answer)),
+            position: Some(pos),
         }
     }
 
-    /// The rebuilt `List` a mutator leaves the `List` local or top-level
-    /// variable `name` holding.
-    fn list_mutation(
-        &self,
-        name: &str,
-        field: &str,
-        args: &[DartArg],
-        pos: Position,
-    ) -> Option<DartExpr> {
-        let list_type = self.list_type_of_variable(name)?;
-        let current = DartExpr::Spread {
-            value: Box::new(DartExpr::Ident(name.to_owned())),
-            null_aware: false,
-            pos,
-        };
-        let items = match (field, args) {
-            ("add", [DartArg { name: None, value }]) => vec![current, value.clone()],
-            ("addAll", [DartArg { name: None, value }]) => vec![
-                current,
-                DartExpr::Spread {
-                    value: Box::new(value.clone()),
-                    null_aware: false,
-                    pos,
-                },
-            ],
-            ("clear", []) => Vec::new(),
-            _ => return None,
-        };
-        Some(DartExpr::List(items, pos, Some(list_type)))
-    }
-
-    /// The type of `name` when it names a `List` local, a `List` local a
-    /// closure writes, or a `List` top-level variable kept in a cell.
-    fn list_type_of_variable(&self, name: &str) -> Option<DartType> {
-        let ty = match self.bindings.get(name) {
-            Some(bound) => bound.clone()?,
-            None => match self.local_cell(name) {
-                Some(cell) => cell.ty.clone(),
-                None if self.is_mutable_static("", name) => self.top_var_type(name)?,
-                None => return None,
-            },
-        };
-        matches!(&ty, DartType::Named { name, args, .. } if name == "List" && args.len() == 1)
-            .then_some(ty)
-    }
-
-    /// `name[k] op= v` on a `List` or `Map` kept in a cell, top-level or a
-    /// local a closure writes: the cell's collection, updated at `k`,
-    /// written back.
-    pub(super) fn lower_top_index_assign(
+    /// `target = value` inside a collection no plainer lowering writes: an
+    /// element of a nested one, or the `length`, `first` or `last` of a list.
+    pub(super) fn collection_assign_stmt(
         &mut self,
         target: &DartExpr,
         op: Option<&str>,
         value: &DartExpr,
         pos: Position,
-    ) -> Option<Expr> {
-        let DartExpr::Index {
-            target: recv,
-            index,
-            ..
-        } = target
-        else {
-            return None;
+        out: &mut Vec<Stmt>,
+    ) -> bool {
+        let (place, method, index) = match target {
+            DartExpr::Index { target, index, .. } => (target, "[]=", Some(index)),
+            DartExpr::Field { target, field } => {
+                let Some((_, method)) = MEMBERS.iter().find(|(name, _)| name == field) else {
+                    return false;
+                };
+                (target, *method, None)
+            }
+            _ => return false,
         };
-        let DartExpr::Ident(name) = recv.as_ref() else {
-            return None;
+        let Some(ty) = self.expression_type_hint(place) else {
+            return false;
         };
-        let (ty, write) = self.cell_writer(name, pos)?;
-        let (kind, element) = self.index_kind(&ty)?;
-        let read = self.lower_ident(name);
-        let copy = "__dart#top_collection";
-        let updated = self.indexed_update(kind, copy, index, op, value, element, pos);
-        Some(Expr::Block {
-            statements: vec![Stmt::Let {
-                name: copy.to_owned(),
-                mutable: false,
-                ty: None,
-                value: read,
-                doc: None,
-                position: Some(pos),
+        let ty = ty.non_nullable().clone();
+        let Some(kind) = Kind::of(&ty).filter(|kind| kind.has(method)) else {
+            return false;
+        };
+        let fixed = self.in_order(|this| this.steady(place, pos, out));
+        let index = index.map(|index| self.settled(index, [value], None, (pos, &mut *out)));
+        let slot = match &index {
+            Some(index) => DartExpr::Index {
+                target: Box::new(fixed.clone()),
+                index: Box::new(index.clone()),
+                pos,
+            },
+            None => target.clone(),
+        };
+        if op == Some("??") {
+            self.assign_absent(slot, value, pos, out);
+            return true;
+        }
+        let value = match op {
+            Some(op) => DartExpr::Binary {
+                op: op.to_owned(),
+                left: Box::new(DartExpr::NullCheck(Box::new(slot), pos)),
+                right: Box::new(value.clone()),
+                pos,
+            },
+            None => value.clone(),
+        };
+        let args: Vec<DartArg> = index
+            .into_iter()
+            .chain([value])
+            .map(|value| DartArg { name: None, value })
+            .collect();
+        let write = Write {
+            place: &fixed,
+            method,
+            args: &args,
+            ty,
+            kind,
+            pos,
+        };
+        let _answer = self.in_order(|this| this.write_in_place(&write, false, out));
+        true
+    }
+
+    /// `slot ??= value` as `if (slot == null) slot = value`.
+    fn assign_absent(
+        &mut self,
+        slot: DartExpr,
+        value: &DartExpr,
+        pos: Position,
+        out: &mut Vec<Stmt>,
+    ) {
+        let absent = DartStmt::If {
+            cond: DartExpr::Binary {
+                op: "==".to_owned(),
+                left: Box::new(slot.clone()),
+                right: Box::new(DartExpr::Null),
+                pos,
+            },
+            then_branch: vec![DartStmt::MemberAssign {
+                target: slot,
+                op: None,
+                value: value.clone(),
+                pos,
             }],
-            value: Some(Box::new(write(updated))),
-            position: Some(pos),
+            else_branch: None,
+            pos,
+        };
+        self.lower_into(&absent, out);
+    }
+
+    /// `run`, whose reads and writes of a plain local happen in the order it
+    /// makes them, whatever the statement around it assigns.
+    pub(super) fn in_order<T>(&mut self, run: impl FnOnce(&mut Self) -> T) -> T {
+        let outer = self.open_header([]);
+        let done = run(self);
+        self.pending = outer;
+        done
+    }
+
+    /// Runs `write` in `out` and answers what the call does: the place's parts
+    /// first, then the arguments, then the collection as it is by then.
+    pub(super) fn write_in_place(
+        &mut self,
+        write: &Write<'_>,
+        wanted: bool,
+        out: &mut Vec<Stmt>,
+    ) -> Expr {
+        if let Some(refused) = self.refuse_unseen(write.pos) {
+            return refused;
+        }
+        let clean = self.errors.len();
+        let place = self.steady(write.place, write.pos, out);
+        let args = self.steady_arguments(write, out);
+        let (method, args, made) = self.made_first(write, &place, args, out);
+        let name = self.bound(&place, &write.ty, write.pos, out);
+        let held = Held {
+            kind: write.kind,
+            name: &name,
+            ty: &write.ty,
+            pos: self.next_synth_pos(write.pos),
+        };
+        let Some(after) = self.after_write(&held, method, &args) else {
+            self.errors.truncate(clean);
+            let construct = format!("`{}` on this `{}`", write.method, write.kind.name());
+            return self.unlowered(&construct, write.pos);
+        };
+        let after = self.bind(after, &write.ty, write.pos, out);
+        self.store(&place, &after, write.pos, out);
+        let answer = match made {
+            None if wanted => self.answer_of_write(&held, method, &args),
+            made => made,
+        };
+        answer.map_or_else(super::lower_expr::unit_expr, |answer| {
+            self.lower_expr(&answer)
         })
     }
 
-    /// The type of the cell `name` and how to write it: a local a closure
-    /// writes, or a top-level variable kept in a cell.
-    fn cell_writer(&mut self, name: &str, pos: Position) -> Option<(DartType, CellWrite)> {
-        if let Some(cell) = self.local_cell(name).cloned() {
-            let at = self.next_synth_pos(pos);
-            return Some((cell.ty.clone(), Box::new(move |v| cell.write(v, at))));
+    /// Finds what `file` does that another name for a collection would miss.
+    pub(super) fn find_unseen(&mut self, file: &super::ast::DartFile) {
+        let Some(project) = self.project else {
+            return;
+        };
+        self.unseen = super::alias_writers::refused(file, project);
+        for ((line, column), message) in std::mem::take(&mut self.unseen.always) {
+            drop(self.refuse(&message, Position { line, column }));
         }
-        if self.bindings.contains_key(name) || !self.is_mutable_static("", name) {
+    }
+
+    /// Refuses the write at `pos` when another name for the collection would
+    /// miss it ([FLAVOR-DART-COLLECTION-ALIASES]).
+    pub(super) fn refuse_unseen(&mut self, pos: Position) -> Option<Expr> {
+        let message = self.unseen.changes.get(&(pos.line, pos.column))?.clone();
+        Some(self.refuse(&message, pos))
+    }
+
+    /// Refuses the call at `pos` when it gives a collection to a function that
+    /// changes it, and `callee` is not a method of a collection.
+    pub(super) fn refuse_unseen_call(&mut self, callee: &DartExpr, pos: Position) -> Option<Expr> {
+        let message = self.unseen.calls.get(&(pos.line, pos.column))?.clone();
+        if let DartExpr::Field { target, field } = callee
+            && let Some(ty) = self.expression_type_hint(target)
+            && Kind::of(&ty).is_some_and(|kind| kind.has(field))
+        {
             return None;
         }
-        let ty = self.top_var_type(name)?;
-        let setter = self.top_cell_setter(name);
-        Some((
-            ty,
-            Box::new(move |v| super::lower_forms::positional_call(&setter, vec![v])),
-        ))
+        Some(self.refuse(&message, pos))
+    }
+
+    /// The arguments of `write`, each one a name or a literal that reads the
+    /// same after the ones behind it ran.
+    fn steady_arguments(&mut self, write: &Write<'_>, out: &mut Vec<Stmt>) -> Vec<DartExpr> {
+        let mut steady = Vec::with_capacity(write.args.len());
+        for (i, DartArg { value, .. }) in write.args.iter().enumerate() {
+            let later = write.args.iter().skip(i + 1).map(|arg| &arg.value);
+            let ty = write.kind.argument_type(write.method, i, &write.ty);
+            let given = write.kind.callback_types(write.method, i, &write.ty);
+            let value = with_parameter_types(value, &given);
+            steady.push(self.settled(&value, later, ty, (write.pos, &mut *out)));
+        }
+        steady
+    }
+
+    /// `m.putIfAbsent(k, make)` and `m.update(k, f)` as `m[k] = value`, with
+    /// that value, which the call answers. `make` may read or write `m`, so it
+    /// runs before `m` is read to be written.
+    fn made_first<'w>(
+        &mut self,
+        write: &Write<'w>,
+        place: &DartExpr,
+        args: Vec<DartExpr>,
+        out: &mut Vec<Stmt>,
+    ) -> (&'w str, Vec<DartExpr>, Option<DartExpr>) {
+        let (key, there, absent) = match (write.kind, write.method, args.as_slice()) {
+            (Kind::Map, "putIfAbsent", [key, make]) => (key, None, Some(make)),
+            (Kind::Map, "update", [key, change, absent @ ..]) => {
+                (key, Some(change), absent.first())
+            }
+            _ => return (write.method, args, None),
+        };
+        let old = element_at(place, key, &write.ty, write.pos);
+        let made = DartExpr::Ternary {
+            cond: Box::new(method_call(place.clone(), "containsKey", vec![key.clone()])),
+            then_expr: Box::new(match there {
+                Some(change) => called(change, vec![old]),
+                None => old,
+            }),
+            else_expr: Box::new(absent.map_or_else(no_such_key, |make| called(make, Vec::new()))),
+        };
+        let element = element_of(&write.ty).cloned();
+        let made = self.kept(&made, element, write.pos, out);
+        ("[]=", vec![key.clone(), made.clone()], Some(made))
     }
 }
 
-/// Builds the write of a cell from its new value.
-type CellWrite = Box<dyn Fn(Expr) -> Expr>;
-
-fn dart_call(function: &str, args: Vec<DartExpr>) -> DartExpr {
-    DartExpr::Call {
-        callee: Box::new(DartExpr::Ident(function.to_owned())),
-        type_args: Vec::new(),
-        args: args
-            .into_iter()
-            .map(|value| DartArg { name: None, value })
-            .collect(),
-        pos: Position::default(),
+/// `m[key]` for a key `m`, of type `ty`, has.
+pub(super) fn element_at(map: &DartExpr, key: &DartExpr, ty: &DartType, pos: Position) -> DartExpr {
+    let read = DartExpr::Index {
+        target: Box::new(map.clone()),
+        index: Box::new(key.clone()),
+        pos,
+    };
+    match element_of(ty) {
+        Some(DartType::Nullable(_)) => read,
+        _ => DartExpr::NullCheck(Box::new(read), pos),
     }
 }
 
-fn plain_param(name: &str, ty: Option<DartType>) -> DartParam {
-    DartParam {
-        name: name.to_owned(),
-        ty,
-        is_named: false,
-        is_optional: false,
-        formal: ParamFormal::Plain,
-        default: None,
+/// `make(args)`; the body itself of a literal that takes nothing.
+fn called(make: &DartExpr, args: Vec<DartExpr>) -> DartExpr {
+    match make {
+        DartExpr::Lambda { params, body, .. } if params.is_empty() => match body.as_ref() {
+            DartFnBody::Expr(value) => value.clone(),
+            DartFnBody::Block(..) => call(make.clone(), args),
+        },
+        _ => call(make.clone(), args),
     }
 }
 
-/// Evaluates `key` and `make` once in argument order before branching on
-/// membership, matching Dart's `Map.putIfAbsent` semantics.
-fn put_if_absent_expr(current: DartExpr, key: DartExpr, make: &DartExpr) -> DartExpr {
-    let key_var = DartExpr::Ident("__dart#pk".to_owned());
-    let invoke = DartExpr::Call {
-        callee: Box::new(DartExpr::Ident("__dart#pm".to_owned())),
-        type_args: Vec::new(),
-        args: Vec::new(),
-        pos: Position::default(),
-    };
-    let body = DartExpr::Ternary {
-        cond: Box::new(dart_call(
-            "mapContains",
-            vec![current.clone(), key_var.clone()],
-        )),
-        then_expr: Box::new(current.clone()),
-        else_expr: Box::new(dart_call("mapSet", vec![current, key_var, invoke])),
-    };
-    let str_ty = DartType::Named {
-        name: "String".to_owned(),
-        args: Vec::new(),
-        pos: Position::default(),
-    };
-    DartExpr::Call {
-        callee: Box::new(DartExpr::Lambda {
-            params: vec![
-                plain_param("__dart#pk", Some(str_ty)),
-                plain_param("__dart#pm", None),
-            ],
-            body: Box::new(DartFnBody::Expr(body)),
-            pos: Position::default(),
-        }),
-        type_args: Vec::new(),
-        args: vec![
-            DartArg {
-                name: None,
-                value: key,
-            },
-            DartArg {
-                name: None,
-                value: make.clone(),
-            },
-        ],
-        pos: Position::default(),
+/// What `m.update(k, f)` throws for a key `m` lacks.
+fn no_such_key() -> DartExpr {
+    let message = "Invalid argument (key): Key not in map.";
+    DartExpr::Throw(Box::new(DartExpr::Str(message.to_owned())))
+}
+
+/// The function literal `value` with the types its collection gives the
+/// parameters it leaves untyped.
+pub(super) fn with_parameter_types(value: &DartExpr, given: &[DartType]) -> DartExpr {
+    let mut typed = value.clone();
+    if let DartExpr::Lambda { params, .. } = &mut typed {
+        for (param, ty) in params.iter_mut().zip(given) {
+            let _ty = param.ty.get_or_insert_with(|| ty.clone());
+        }
     }
+    typed
 }

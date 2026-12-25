@@ -446,8 +446,8 @@ pub(super) fn expr_stmt(expr: DartExpr, pos: Position) -> DartStmt {
 }
 
 /// [FLAVOR-DART-CHAINED-ASSIGN] The assignment statement `target op= value`.
-/// A chain `a = b = v;` whose inner target reads back without side effects
-/// (a variable, or a field of one) desugars to `{ b = v; a = b; }`; a block's
+/// A chain `a = b = v;` whose targets read back without side effects (a
+/// variable, or a field of one) desugars to `{ b = v; a = b; }`; a block's
 /// assignments reach the code after it, as Dart's do.
 pub(super) fn assignment_stmt(
     target: DartExpr,
@@ -463,7 +463,9 @@ pub(super) fn assignment_stmt(
         ..
     } = &value
         && op.is_none()
-        && super::assign_hoist::reads_back(inner)
+        && [inner, &target]
+            .into_iter()
+            .all(super::assign_hoist::reads_back)
     {
         let first = assignment_stmt(*inner.clone(), None, *inner_value.clone(), pos);
         let second = assignment_stmt(target, None, *inner.clone(), pos);

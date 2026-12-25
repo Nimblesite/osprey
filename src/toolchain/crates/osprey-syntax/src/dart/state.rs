@@ -458,16 +458,23 @@ impl Lowerer<'_> {
             ),
             None => rhs,
         };
-        let read_pos = self.next_perform_pos(pos);
-        let write_pos = self.next_perform_pos(pos);
-        let read_stmt = Stmt::Let {
-            name: "__st".to_owned(),
-            mutable: false,
-            ty: None,
-            value: perform_op(&eff, "read", Vec::new(), read_pos),
-            doc: None,
-            position: Some(pos),
+        let calls = self.calls(value);
+        let mut read = |name: &str| {
+            let state = perform_op(&eff, "read", Vec::new(), self.next_perform_pos(pos));
+            super::lower_forms::let_stmt(name, state, Some(self.temp_pos(pos)))
         };
+        let mut statements = vec![read("__st")];
+        // What the value calls may write other fields, which this write keeps.
+        let new_val = if calls {
+            let made = "__stMade";
+            let state = read("__st");
+            let at = Some(self.temp_pos(pos));
+            statements.extend([super::lower_forms::let_stmt(made, new_val, at), state]);
+            Expr::Identifier(made.to_owned())
+        } else {
+            new_val
+        };
+        let write_pos = self.next_perform_pos(pos);
         let updated = Expr::Update {
             record: "__st".to_owned(),
             fields: vec![FieldAssignment {
@@ -478,7 +485,7 @@ impl Lowerer<'_> {
         let write_expr = perform_op(&eff, "write", vec![updated], write_pos);
         Some(Stmt::Expr {
             value: Expr::Block {
-                statements: vec![read_stmt],
+                statements,
                 value: Some(Box::new(write_expr)),
                 position: Some(pos),
             },

@@ -87,6 +87,13 @@ impl Lowerer<'_> {
         let named = clause.exception.iter().chain(&clause.stack).cloned();
         let named = named.collect();
         let shape = shape.map(|shape| self.shape_inside(shape, &named, &mut prefix, pos));
+        let hidden: Vec<&str> = clause
+            .exception
+            .iter()
+            .chain(&clause.stack)
+            .map(String::as_str)
+            .collect();
+        self.catch_up(&hidden, pos, &mut prefix);
         let binder = clause
             .exception
             .clone()
@@ -97,8 +104,10 @@ impl Lowerer<'_> {
             .filter(|ty| !catches_everything(ty))
             .cloned()
             .unwrap_or_else(|| erased_object(pos));
+        self.drop_mirror(&binder);
         drop(self.bindings.insert(binder.clone(), Some(bound_ty)));
         if let Some(stack) = &clause.stack {
+            self.drop_mirror(stack);
             drop(self.bindings.insert(stack.clone(), Some(string_type(pos))));
         }
         self.catching.push(CAUGHT.to_owned());

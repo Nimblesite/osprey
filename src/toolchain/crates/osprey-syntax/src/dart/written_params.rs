@@ -21,7 +21,7 @@ pub(super) fn with_copies<'a>(
     let copies: Vec<DartVar> = params
         .into_iter()
         .filter(|param| param.formal == ParamFormal::Plain)
-        .filter(|param| super::static_cells::closure_writes(&stmts, &param.name))
+        .filter(|param| super::static_cells::closure_shares(&stmts, &param.name))
         .map(|param| DartVar {
             name: param.name.clone(),
             ty: param.ty.clone(),

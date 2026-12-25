@@ -11,6 +11,8 @@ type Scope = BTreeSet<String>;
 #[derive(Default)]
 pub(super) struct Effects {
     assigned: BTreeSet<String>,
+    /// Locals written more than once.
+    again: BTreeSet<String>,
     /// Locals written in place (`xs.add(e)`, `xs[i] = v`): a region carries
     /// them out, but they keep a Dart type promotion (#730).
     in_place: BTreeSet<String>,
@@ -56,8 +58,15 @@ impl Effects {
     }
 
     fn assign(&mut self, name: &str, own: &Scope) {
-        if !own.contains(name) {
-            let _new = self.assigned.insert(name.to_owned());
+        if !own.contains(name) && !self.assigned.insert(name.to_owned()) {
+            let _new = self.again.insert(name.to_owned());
+        }
+    }
+
+    fn in_place(&mut self, collection: Option<&DartExpr>, own: &Scope) {
+        let name = collection.and_then(super::collection_writes::named);
+        if let Some(name) = name.filter(|name| !own.contains(*name)) {
+            let _new = self.in_place.insert(name.to_owned());
         }
     }
 
@@ -71,10 +80,8 @@ impl Effects {
     }
 
     fn statement(&mut self, stmt: &DartStmt, own: &Scope, in_loop: bool) {
-        if let Some(name) = super::collection_writes::mutated_in_place(stmt)
-            && !own.contains(name)
-        {
-            let _new = self.in_place.insert(name.to_owned());
+        if let DartStmt::MemberAssign { target, .. } = stmt {
+            self.in_place(super::collection_writes::written_inside(target), own);
         }
         for value in own_values(stmt) {
             self.value(value, own);
@@ -125,9 +132,30 @@ impl Effects {
     /// An assignment inside an expression, such as `xs[i++] = 9`. A closure's
     /// own writes are cells, so none is looked for in one.
     fn value(&mut self, expr: &DartExpr, own: &Scope) {
+        self.in_place(super::collection_writes::written_by(expr), own);
         if let Some(name) = assigned_name(expr) {
             self.assign(&name, own);
         }
+        if let DartExpr::SwitchExpr {
+            scrutinee, arms, ..
+        } = expr
+        {
+            self.value(scrutinee, own);
+            for arm in arms {
+                let mut own = own.clone();
+                super::static_cells::collect_pattern_names(&arm.pattern, &mut own);
+                for value in arm.guard.iter().chain([&arm.body]) {
+                    self.value(value, &own);
+                }
+            }
+            return;
+        }
+        let bound = names_bound_in(expr);
+        let own = if bound.is_empty() {
+            own
+        } else {
+            &with(own, bound)
+        };
         for child in super::local_slots::direct_children(expr) {
             self.value(child, own);
         }
@@ -143,13 +171,46 @@ impl Effects {
     }
 }
 
-/// The locals `values` assign.
-pub(super) fn assigned_in<'e>(values: impl IntoIterator<Item = &'e DartExpr>) -> BTreeSet<String> {
-    let mut effects = Effects::default();
-    for value in values {
-        effects.value(value, &Scope::new());
+impl super::lower::Lowerer<'_> {
+    /// The locals `values` assign, or hold a collection `values` write.
+    pub(super) fn assigned_in<'e>(
+        &self,
+        values: impl IntoIterator<Item = &'e DartExpr>,
+    ) -> BTreeSet<String> {
+        self.written_in(values).0
     }
-    effects.assigned
+
+    /// [`Self::assigned_in`], and those of them assigned more than once.
+    pub(super) fn written_in<'e>(
+        &self,
+        values: impl IntoIterator<Item = &'e DartExpr>,
+    ) -> (BTreeSet<String>, BTreeSet<String>) {
+        let mut effects = Effects::default();
+        for value in values {
+            effects.value(value, &Scope::new());
+        }
+        let Effects {
+            mut assigned,
+            again,
+            in_place,
+            ..
+        } = effects;
+        assigned.extend(
+            in_place
+                .into_iter()
+                .filter(|name| self.holds_collection(name)),
+        );
+        (assigned, again)
+    }
+
+    /// Whether the plain local `name` holds a collection, as far as is known.
+    pub(super) fn holds_collection(&self, name: &str) -> bool {
+        match self.bindings.get(name) {
+            Some(Some(ty)) => super::collection_ops::Kind::of(ty).is_some(),
+            Some(None) => true,
+            None => false,
+        }
+    }
 }
 
 /// The expressions `stmt` itself evaluates, outside the statements in it.
@@ -167,6 +228,21 @@ pub(super) fn own_values(stmt: &DartStmt) -> Vec<&DartExpr> {
         DartStmt::MemberAssign { target, value, .. } => vec![target, value],
         _ => Vec::new(),
     }
+}
+
+/// The names a `?.` or a collection `for` binds for its parts.
+fn names_bound_in(expr: &DartExpr) -> Scope {
+    let mut names = Scope::new();
+    match expr {
+        DartExpr::NullAware { binder, .. } => names.extend([binder.clone()]),
+        DartExpr::CollectionFor { variable, .. } => names.extend([variable.name.clone()]),
+        DartExpr::CollectionForLoop { parts, .. } => {
+            let init = parts.init.as_deref().map(std::slice::from_ref);
+            names.extend(declared_by(init.unwrap_or_default()));
+        }
+        _ => {}
+    }
+    names
 }
 
 fn with(own: &Scope, bound: impl IntoIterator<Item = String>) -> Scope {

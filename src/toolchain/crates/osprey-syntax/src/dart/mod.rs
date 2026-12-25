@@ -2,14 +2,22 @@
 use crate::{Flavor, Parsed};
 use osprey_ast::Program;
 
+mod alias_frames;
+mod alias_scan;
+mod alias_writers;
 mod assign_hoist;
 mod ast;
 mod barrels;
 mod branch_effects;
+mod built;
 mod cells;
 mod chosen;
+mod collection_aliases;
 mod collection_lists;
 mod collection_maps;
+mod collection_ops;
+mod collection_place;
+mod collection_sets;
 mod collection_writes;
 mod core_lib;
 mod core_methods;
@@ -27,7 +35,6 @@ mod generic_methods;
 mod hierarchy;
 mod hierarchy_lower;
 mod imperative;
-mod index_writes;
 mod inherit_concrete;
 mod lexer;
 pub(crate) mod library;
@@ -69,10 +76,14 @@ mod lower_factory;
 mod lower_forms;
 mod lower_init;
 mod lower_runtime_type;
+mod map_keys;
 mod member_slots;
+mod mirrored_locals;
 mod mutable_store;
 mod nullable;
+mod operand_order;
 mod operators;
+mod ordering;
 mod parser;
 mod parser_decl;
 mod parser_expr;
@@ -211,7 +222,10 @@ fn build_index(
             Some(((file, comments.as_slice()), *library))
         })
         .unzip();
-    hierarchy::ProjectIndex::build(&valid, &libraries)
+    let mut index = hierarchy::ProjectIndex::build(&valid, &libraries);
+    let files: Vec<_> = valid.iter().map(|(file, _)| *file).collect();
+    index.writers = alias_writers::Writers::of(&files, &index);
+    index
 }
 
 fn lower_files(

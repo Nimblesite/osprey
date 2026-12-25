@@ -219,8 +219,6 @@ impl Lowerer<'_> {
         elem_ty: Option<&DartType>,
         pos: Position,
     ) -> Expr {
-        let list_expr = self.lower_expr(target);
-        let item_expr = self.lower_expr(item);
         let is_prim = elem_ty.is_none_or(|t| {
             matches!(
                 t,
@@ -229,7 +227,12 @@ impl Lowerer<'_> {
             )
         });
         if is_prim || self.project.is_none() {
-            return positional_call("listContains", vec![list_expr, item_expr]);
+            let parts = [target, item].map(|part| self.lower_expr(part));
+            return positional_call("listContains", parts.into());
+        }
+        if let Some(found) = self.equal_to(item, elem_ty, pos) {
+            let call = super::built::helper("dartListAny", vec![target.clone(), found]);
+            return self.lower_expr(&call);
         }
         let is_key = elem_ty.is_some_and(|t| {
             matches!(
@@ -238,14 +241,12 @@ impl Lowerer<'_> {
                     if matches!(name.as_str(), "Key" | "LocalKey" | "ValueKey" | "GlobalKey" | "UniqueKey" | "ObjectKey" | "GlobalObjectKey")
             )
         });
-        let cmp = if is_key {
-            super::operators::key_label_eq(Expr::Identifier("__dart#el".to_owned()), item_expr)
-        } else {
-            positional_call(
-                "identical",
-                vec![Expr::Identifier("__dart#el".to_owned()), item_expr],
-            )
-        };
+        if !is_key {
+            return self.unlowered("`contains` of a value of this type", pos);
+        }
+        let [list_expr, item_expr] = [target, item].map(|part| self.lower_expr(part));
+        let cmp =
+            super::operators::key_label_eq(Expr::Identifier("__dart#el".to_owned()), item_expr);
         positional_call(
             "dartListAny",
             vec![

@@ -1,5 +1,5 @@
 //! Statement, expression, and pattern lowering for the Dart flavor frontend.
-use super::ast::{DartArg, DartExpr, DartPattern, DartStmt, DartSwitchCase};
+use super::ast::{DartArg, DartExpr, DartPattern, DartStmt, DartSwitchCase, DartType};
 use super::lower::{enum_variant_name, Lowerer};
 use super::nullable;
 use osprey_ast::{Expr, FieldAssignment, MatchArm, NamedArgument, Pattern, Position, Stmt};
@@ -91,6 +91,25 @@ impl Lowerer<'_> {
         expression_statement(matched, spos, is_last, out_stmts)
     }
 
+    /// `return value;`, after the statements `out` holds.
+    fn lower_return_stmt(
+        &mut self,
+        value: Option<&DartExpr>,
+        pos: Position,
+        out: &mut Vec<Stmt>,
+    ) -> Expr {
+        let answer = match value {
+            Some(value) if self.fn_ret.void => {
+                let run = DartStmt::Expr(value.clone(), pos);
+                drop(self.lower_one_stmt(&run, false, &[], out));
+                unit_expr()
+            }
+            Some(value) => self.lower_returned(value),
+            None => unit_expr(),
+        };
+        finish_block(std::mem::take(out), Some(answer), pos)
+    }
+
     pub(super) fn lower_one_stmt(
         &mut self,
         stmt: &DartStmt,
@@ -152,26 +171,8 @@ impl Lowerer<'_> {
                 value,
                 pos: apos,
             } => self.lower_assign_stmt(name, op.as_deref(), value, *apos, out_stmts),
-            DartStmt::Return(expr, rpos) => {
-                if self.fn_ret.void
-                    && let Some(e) = expr
-                {
-                    drop(self.lower_one_stmt(
-                        &DartStmt::Expr(e.clone(), *rpos),
-                        false,
-                        &[],
-                        out_stmts,
-                    ));
-                    return Some(finish_block(
-                        std::mem::take(out_stmts),
-                        Some(unit_expr()),
-                        *rpos,
-                    ));
-                }
-                let val = expr
-                    .as_ref()
-                    .map_or_else(unit_expr, |e| self.lower_returned(e));
-                Some(finish_block(std::mem::take(out_stmts), Some(val), *rpos))
+            DartStmt::Return(value, rpos) => {
+                Some(self.lower_return_stmt(value.as_ref(), *rpos, out_stmts))
             }
             DartStmt::If {
                 cond,
@@ -192,10 +193,12 @@ impl Lowerer<'_> {
                 cases,
                 pos: spos,
             } => self.lower_switch_stmt(scrutinee, cases, *spos, is_last, out_stmts),
-            DartStmt::Expr(expr, epos) => match self.collection_mutation_as_assign(expr, *epos) {
-                Some(assign) => self.lower_one_stmt(&assign, is_last, rest, out_stmts),
-                None => self.lower_expr_stmt(expr, *epos, is_last, out_stmts),
-            },
+            DartStmt::Expr(expr, epos) => {
+                if self.collection_write_stmt(expr, *epos, out_stmts) {
+                    return None;
+                }
+                self.lower_expr_stmt(expr, *epos, is_last, out_stmts)
+            }
         }
     }
 
@@ -215,7 +218,9 @@ impl Lowerer<'_> {
                 tail.push(DartStmt::Vars(later.to_vec()));
             }
             tail.extend_from_slice(rest);
-            if self.lower_local_slot(variable, &tail, out_stmts) {
+            if self.lower_mirrored(variable, &tail, out_stmts)
+                || self.lower_local_slot(variable, &tail, out_stmts)
+            {
                 continue;
             }
             if let Some(done) = self.lower_local_cell(variable, &tail, out_stmts) {
@@ -234,21 +239,19 @@ impl Lowerer<'_> {
         out_stmts: &mut Vec<Stmt>,
     ) -> Option<Expr> {
         let lowered = self.lower_expr(expr);
-        let is_discarded_result = matches!(
-            expr,
-            DartExpr::Call { callee, .. }
-                if matches!(
-                    callee.as_ref(),
-                    DartExpr::Field { field, .. }
-                        if matches!(
-                            field.as_str(),
-                            "remove" | "invokeMethod" | "invokeListMethod" | "invokeMapMethod"
-                        )
-                )
-        ) && !matches!(
-            self.expression_type_hint(expr),
-            Some(super::ast::DartType::Nullable(_))
-        );
+        let is_discarded_result =
+            matches!(
+                expr,
+                DartExpr::Call { callee, .. }
+                    if matches!(
+                        callee.as_ref(),
+                        DartExpr::Field { field, .. }
+                            if matches!(
+                                field.as_str(),
+                                "remove" | "invokeMethod" | "invokeListMethod" | "invokeMapMethod"
+                            )
+                    )
+            ) && !matches!(self.expression_type_hint(expr), Some(DartType::Nullable(_)));
         let val = if is_discarded_result {
             Expr::Match {
                 value: Box::new(lowered),
@@ -434,13 +437,8 @@ impl Lowerer<'_> {
         pos: Position,
     ) -> Expr {
         let lowered_params = params.iter().map(|p| self.lower_param(p)).collect();
-        // `(x) => xs.add(x)` writes `xs` in place, as a statement would.
         let written;
         let body = match body {
-            super::ast::DartFnBody::Expr(e) if is_void_collection_write(e) => {
-                written = super::ast::DartFnBody::Block(vec![DartStmt::Expr(e.clone(), pos)], pos);
-                &written
-            }
             // `(k) => m[k] = v` stores `v` at `k`, as the statement does.
             super::ast::DartFnBody::Expr(DartExpr::Assign {
                 target,
@@ -461,6 +459,7 @@ impl Lowerer<'_> {
             other => other,
         };
         let outside = self.bindings.clone();
+        self.read_mirrors();
         self.capture_try_cells(params, body, pos);
         let _captured = self.install_parameter_types(params);
         let prev_pending = self.pending.take();
@@ -485,6 +484,9 @@ impl Lowerer<'_> {
         }
         if let Some(refused) = self.refuse_sometimes_assigned(expr) {
             return refused;
+        }
+        if let Some(ordered) = self.operands_first(expr) {
+            return self.lower_expr(&ordered);
         }
         match expr {
             DartExpr::ConstructorTearOff { target, pos } => {
@@ -523,7 +525,7 @@ impl Lowerer<'_> {
             }
             DartExpr::MapElements(items, pos) => self.lower_map_elements(items, *pos),
             DartExpr::MapEntry { key, value } => self.lower_map_entry(key, value),
-            DartExpr::Map(entries, _) => self.lower_map(entries),
+            DartExpr::Map(entries, ty) => self.lower_map(entries, ty.as_ref()),
             DartExpr::Unary { op, operand } => self.lower_unary(op, operand),
             DartExpr::Binary {
                 op,
@@ -558,7 +560,9 @@ impl Lowerer<'_> {
                 type_args,
                 args,
                 pos,
-            } => self.lower_call(callee, type_args, args, *pos),
+            } => self
+                .collection_write_value(expr)
+                .unwrap_or_else(|| self.lower_call(callee, type_args, args, *pos)),
             // No callback type is expected here, so nothing but a written type can say
             // what the parameter is: removing one would leave it `any` (#861).
             DartExpr::Lambda { params, body, pos } => super::lower_context::needed_lambda_types(
@@ -582,7 +586,7 @@ impl Lowerer<'_> {
     /// `target?.rest` ([FLAVOR-DART-NULLABLE]).
     fn lower_null_aware(&mut self, target: &DartExpr, binder: &str, rest: &DartExpr) -> Expr {
         let inner_ty = self.expression_type_hint(target).map(|ty| match ty {
-            super::ast::DartType::Nullable(inner) => *inner,
+            DartType::Nullable(inner) => *inner,
             other => other,
         });
         let target = self.lower_expr(target);
@@ -598,10 +602,10 @@ impl Lowerer<'_> {
 
     pub(super) fn narrow_sealed_var(
         &mut self,
-        declared: Option<&super::ast::DartType>,
+        declared: Option<&DartType>,
         value: Expr,
     ) -> (Expr, Option<osprey_ast::TypeExpr>) {
-        let Some(super::ast::DartType::Named { name, args, .. }) = declared else {
+        let Some(DartType::Named { name, args, .. }) = declared else {
             return (value, declared.map(|t| self.lower_type(t)));
         };
         if !args.is_empty() {
@@ -676,10 +680,10 @@ impl Lowerer<'_> {
             return promoted;
         }
         let then_is_double = self.expression_type_hint(then_expr).is_some_and(|t| {
-            matches!(t, super::ast::DartType::Named { name, .. } if matches!(name.as_str(), "double" | "num"))
+            matches!(t, DartType::Named { name, .. } if matches!(name.as_str(), "double" | "num"))
         });
         let else_is_double = self.expression_type_hint(else_expr).is_some_and(|t| {
-            matches!(t, super::ast::DartType::Named { name, .. } if matches!(name.as_str(), "double" | "num"))
+            matches!(t, DartType::Named { name, .. } if matches!(name.as_str(), "double" | "num"))
         });
         let mut branch = |expr: &DartExpr, lift: bool, coerce_double: bool| {
             let saved_pending = self.pending.take();
@@ -744,8 +748,7 @@ impl Lowerer<'_> {
             (DartExpr::Null, DartExpr::Ident(n)) => (n.as_str(), nr),
             _ => return None,
         };
-        let Some(Some(super::ast::DartType::Nullable(inner))) = self.bindings.get(name).cloned()
-        else {
+        let Some(Some(DartType::Nullable(inner))) = self.bindings.get(name).cloned() else {
             return None;
         };
         let value = self.lower_expr(expr);
@@ -858,8 +861,7 @@ impl Lowerer<'_> {
 
     fn lower_sealed_base_field_read(&mut self, target: &DartExpr, field: &str) -> Option<Expr> {
         let owner = self.expression_type_hint(target)?;
-        let super::ast::DartType::Named { name, .. } = super::ast::DartType::non_nullable(&owner)
-        else {
+        let DartType::Named { name, .. } = DartType::non_nullable(&owner) else {
             return None;
         };
         let project = self.project?;
@@ -888,8 +890,8 @@ impl Lowerer<'_> {
             && matches!(
                 self.expression_type_hint(operand)
                     .as_ref()
-                    .map(super::ast::DartType::non_nullable),
-                Some(super::ast::DartType::Named { name, .. }) if name == "int"
+                    .map(DartType::non_nullable),
+                Some(DartType::Named { name, .. }) if name == "int"
             )
         {
             return super::lower_forms::positional_call("wrapSub", vec![Expr::Integer(0), lowered]);
@@ -936,7 +938,7 @@ impl Lowerer<'_> {
             None if op == "??" => {
                 let fallback_nullable = matches!(
                     self.expression_type_hint(right),
-                    Some(super::ast::DartType::Nullable(_))
+                    Some(DartType::Nullable(_))
                 );
                 nullable::or_default(
                     self.lower_expr(left),
@@ -1008,11 +1010,7 @@ impl Lowerer<'_> {
             });
             return None;
         }
-        if op == Some("??")
-            && matches!(
-                self.bindings.get(name),
-                Some(Some(super::ast::DartType::Nullable(_)))
-            )
+        if op == Some("??") && matches!(self.bindings.get(name), Some(Some(DartType::Nullable(_))))
         {
             // `w ??= v` on a nullable local is `w = w ?? v`: Dart promotes `w`
             // to non-null after it, so it rebinds to the unwrapped value (#727).
@@ -1048,20 +1046,25 @@ impl Lowerer<'_> {
             None => rhs,
         };
         self.mark_set(name);
-        if let Some(Some(super::ast::DartType::Nullable(inner))) = self.bindings.get(name).cloned()
-        {
+        if let Some(Some(DartType::Nullable(inner))) = self.bindings.get(name).cloned() {
             if op == Some("??") {
                 drop(self.bindings.insert(name.to_owned(), Some(*inner)));
             } else if op.is_none()
                 && let Some(new_ty) = rhs_hint
-                && !matches!(new_ty, super::ast::DartType::Nullable(_))
+                && !matches!(new_ty, DartType::Nullable(_))
             {
                 drop(self.bindings.insert(name.to_owned(), Some(new_ty)));
             }
         } else if op.is_none()
-            && let Some(new_ty @ super::ast::DartType::Nullable(_)) = rhs_hint
+            && let Some(new_ty @ DartType::Nullable(_)) = rhs_hint
         {
             drop(self.bindings.insert(name.to_owned(), Some(new_ty)));
+        } else if op.is_none()
+            && matches!(value, DartExpr::Null)
+            && let Some(Some(ty)) = self.bindings.get_mut(name)
+        {
+            // `null` takes back what an earlier assignment promoted.
+            *ty = DartType::Nullable(Box::new(ty.clone()));
         }
         out_stmts.push(Stmt::Let {
             name: name.to_owned(),
@@ -1071,18 +1074,17 @@ impl Lowerer<'_> {
             doc: None,
             position: Some(apos),
         });
+        self.update_mirror(name, apos, out_stmts);
         None
     }
 
-    fn lower_list(
-        &mut self,
-        items: &[DartExpr],
-        pos: Position,
-        ty: Option<&super::ast::DartType>,
-    ) -> Expr {
+    fn lower_list(&mut self, items: &[DartExpr], pos: Position, ty: Option<&DartType>) -> Expr {
+        if let Some(set) = self.lower_set_literal(items, ty, pos) {
+            return set;
+        }
         let value = match ty {
             // A `List<double>` lists its int literals as doubles (#725).
-            Some(super::ast::DartType::Named { args, .. }) if is_double_type(args.first()) => {
+            Some(DartType::Named { args, .. }) if is_double_type(args.first()) => {
                 let items: Vec<DartExpr> = items.iter().map(int_literal_as_double).collect();
                 self.lower_list_elements(&items, pos)
             }
@@ -1105,6 +1107,11 @@ impl Lowerer<'_> {
     }
 
     pub(super) fn lower_field(&mut self, target: &DartExpr, field: &str) -> Expr {
+        if matches!(target, DartExpr::Ident(name) if name == "this")
+            && let Some(read) = self.lower_state_read(field)
+        {
+            return read;
+        }
         if let Some(expr) = self.lower_stdlib_field(target, field) {
             return expr;
         }
@@ -1182,8 +1189,7 @@ impl Lowerer<'_> {
 
     fn lower_inherited_widget_field(&mut self, target: &DartExpr, field: &str) -> Option<Expr> {
         let owner = self.expression_type_hint(target)?;
-        let super::ast::DartType::Named { name, .. } = super::ast::DartType::non_nullable(&owner)
-        else {
+        let DartType::Named { name, .. } = DartType::non_nullable(&owner) else {
             return None;
         };
         let project = self.project?;
@@ -1230,8 +1236,7 @@ impl Lowerer<'_> {
         pos: Position,
     ) -> Option<Expr> {
         let owner = self.expression_type_hint(target)?;
-        let super::ast::DartType::Named { name, .. } = super::ast::DartType::non_nullable(&owner)
-        else {
+        let DartType::Named { name, .. } = DartType::non_nullable(&owner) else {
             return None;
         };
         let (_, cls) = self.project?.classes.get(name)?;
@@ -1295,8 +1300,7 @@ impl Lowerer<'_> {
         let Some(owner) = self.expression_type_hint(target) else {
             return false;
         };
-        let super::ast::DartType::Named { name, .. } = super::ast::DartType::non_nullable(&owner)
-        else {
+        let DartType::Named { name, .. } = DartType::non_nullable(&owner) else {
             return false;
         };
         let Some(project) = self.project else {
@@ -1341,7 +1345,7 @@ impl Lowerer<'_> {
 
     pub(super) fn lower_args_against_params(
         &mut self,
-        params: &[(String, bool, Option<DartExpr>, Option<super::ast::DartType>)],
+        params: &[(String, bool, Option<DartExpr>, Option<DartType>)],
         args: &[DartArg],
     ) -> (Vec<Expr>, Vec<NamedArgument>) {
         self.lower_args_against_params_with(params, args, |value| value)
@@ -1361,7 +1365,7 @@ impl Lowerer<'_> {
 
     fn lower_args_against_params_with(
         &mut self,
-        params: &[(String, bool, Option<DartExpr>, Option<super::ast::DartType>)],
+        params: &[(String, bool, Option<DartExpr>, Option<DartType>)],
         args: &[DartArg],
         mut bind: impl FnMut(Expr) -> Expr,
     ) -> (Vec<Expr>, Vec<NamedArgument>) {
@@ -1407,7 +1411,7 @@ impl Lowerer<'_> {
         &mut self,
         def: &DartExpr,
         is_double: bool,
-        param_ty: Option<&super::ast::DartType>,
+        param_ty: Option<&DartType>,
     ) -> Expr {
         if let DartExpr::Field { target, field } = def
             && let DartExpr::Ident(owner) = target.as_ref()
@@ -1430,7 +1434,7 @@ impl Lowerer<'_> {
             } else {
                 path
             };
-            return if matches!(param_ty, Some(super::ast::DartType::Nullable(_))) {
+            return if matches!(param_ty, Some(DartType::Nullable(_))) {
                 nullable::some_expr(value)
             } else {
                 value
@@ -1446,7 +1450,8 @@ impl Lowerer<'_> {
     /// Wrap each positional argument a top-level function expects as a
     /// `Matcher` but that is not one already.
     fn wrap_matcher_args(&mut self, name: &str, args: &[DartArg], pos_args: &mut [Expr]) {
-        let is_matcher = |t: &super::ast::DartType| matches!(t, super::ast::DartType::Named { name, .. } if name == "Matcher");
+        let is_matcher =
+            |t: &DartType| matches!(t, DartType::Named { name, .. } if name == "Matcher");
         let Some(param_tys) = self
             .project
             .and_then(|p| p.top_fn_params.get(name))
@@ -1483,7 +1488,7 @@ impl Lowerer<'_> {
     fn lower_named_type_literal(
         &mut self,
         name: &str,
-        type_args: &[super::ast::DartType],
+        type_args: &[DartType],
         args: &[DartArg],
     ) -> Option<Expr> {
         if !is_upper(name) || args.is_empty() || args.iter().any(|a| a.name.is_none()) {
@@ -1522,14 +1527,14 @@ impl Lowerer<'_> {
     pub(super) fn lower_fold_combine(
         &mut self,
         combine: &DartExpr,
-        init: Option<super::ast::DartType>,
-        elem: Option<super::ast::DartType>,
+        init: Option<DartType>,
+        elem: Option<DartType>,
     ) -> Expr {
         let Some(acc) = init.filter(|_| matches!(combine, DartExpr::Lambda { .. })) else {
             return self.lower_expr(combine);
         };
         let pos = Position::default();
-        let expected = super::ast::DartType::Function {
+        let expected = DartType::Function {
             params: vec![
                 acc.clone(),
                 elem.unwrap_or_else(|| super::lower_context::named_dart_type("dynamic", pos)),
@@ -1543,10 +1548,13 @@ impl Lowerer<'_> {
     fn lower_call(
         &mut self,
         callee: &DartExpr,
-        type_args: &[super::ast::DartType],
+        type_args: &[DartType],
         args: &[DartArg],
         pos: Position,
     ) -> Expr {
+        if let Some(refused) = self.refuse_unseen_call(callee, pos) {
+            return refused;
+        }
         if matches!(callee, DartExpr::Ident(name) if name == "attempt" && !self.is_local(name)) {
             return self.lower_attempt(args, pos);
         }
@@ -1618,7 +1626,7 @@ impl Lowerer<'_> {
         &mut self,
         target: &DartExpr,
         field: &str,
-        type_args: &[super::ast::DartType],
+        type_args: &[DartType],
         args: &[DartArg],
         pos: Position,
     ) -> Expr {
@@ -1659,8 +1667,8 @@ impl Lowerer<'_> {
         {
             let type_name = type_args
                 .first()
-                .and_then(|t| match super::ast::DartType::non_nullable(t) {
-                    super::ast::DartType::Named { name, .. } => Some(name.clone()),
+                .and_then(|t| match DartType::non_nullable(t) {
+                    DartType::Named { name, .. } => Some(name.clone()),
                     _ => None,
                 })
                 .unwrap_or_default();
@@ -1706,17 +1714,12 @@ impl Lowerer<'_> {
         &mut self,
         target: &DartExpr,
         field: &str,
-        type_args: &[super::ast::DartType],
+        type_args: &[DartType],
         args: &[DartArg],
         pos: Position,
     ) -> Option<Expr> {
         if self.receiver_declares(target, |cls| holds_function_field(cls, field)) {
             return None;
-        }
-        if type_args.is_empty()
-            && let Some(expr) = self.lower_mutable_list_call(target, field, args)
-        {
-            return Some(expr);
         }
         self.lower_erased_list_cast_call(target, field, type_args, args, pos)
             .or_else(|| self.lower_stdlib_call(target, field, args, pos))
@@ -1743,8 +1746,8 @@ impl Lowerer<'_> {
         if matches!(target, DartExpr::Ident(name) if name == "this") {
             return self.class_scope.map(|class| class.name.clone());
         }
-        match super::ast::DartType::non_nullable(&self.expression_type_hint(target)?) {
-            super::ast::DartType::Named { name, .. } => Some(name.clone()),
+        match DartType::non_nullable(&self.expression_type_hint(target)?) {
+            DartType::Named { name, .. } => Some(name.clone()),
             _ => None,
         }
     }
@@ -1753,7 +1756,7 @@ impl Lowerer<'_> {
         &mut self,
         target: &DartExpr,
         field: &str,
-        type_args: &[super::ast::DartType],
+        type_args: &[DartType],
         args: &[DartArg],
         pos: Position,
     ) -> Expr {
@@ -1786,7 +1789,7 @@ impl Lowerer<'_> {
         &mut self,
         target: &DartExpr,
         field: &str,
-        type_args: &[super::ast::DartType],
+        type_args: &[DartType],
         args: &[DartArg],
         pos: Position,
     ) -> Option<Expr> {
@@ -1798,13 +1801,13 @@ impl Lowerer<'_> {
         }
         let hint = self.expression_type_hint(target)?;
         if !matches!(
-            super::ast::DartType::non_nullable(&hint),
-            super::ast::DartType::Named { name, args, .. }
+            DartType::non_nullable(&hint),
+            DartType::Named { name, args, .. }
                 if args.is_empty() && matches!(name.as_str(), "Object" | "dynamic")
         ) {
             return None;
         }
-        let src_nullable = matches!(hint, super::ast::DartType::Nullable(_));
+        let src_nullable = matches!(hint, DartType::Nullable(_));
         let mut list_te = osprey_ast::TypeExpr::named("List");
         list_te.generic_params = vec![self.lower_type(elem_ty)];
         let typed_pat = Pattern::TypeAnnotated {
@@ -1825,7 +1828,7 @@ impl Lowerer<'_> {
         &mut self,
         name: &str,
         field: &str,
-        type_args: &[super::ast::DartType],
+        type_args: &[DartType],
         args: &[DartArg],
         pos: Position,
     ) -> Option<Expr> {
@@ -1889,7 +1892,7 @@ impl Lowerer<'_> {
     fn lower_ident_call(
         &mut self,
         name: &str,
-        type_args: &[super::ast::DartType],
+        type_args: &[DartType],
         args: &[DartArg],
         pos: Position,
     ) -> Option<Expr> {
@@ -1991,12 +1994,7 @@ impl Lowerer<'_> {
         self.lower_named_type_literal(name, type_args, args)
     }
 
-    fn apply_type_args(
-        &self,
-        func: Expr,
-        type_args: &[super::ast::DartType],
-        pos: Position,
-    ) -> Expr {
+    fn apply_type_args(&self, func: Expr, type_args: &[DartType], pos: Position) -> Expr {
         if type_args.is_empty() {
             return func;
         }
@@ -2075,7 +2073,7 @@ impl Lowerer<'_> {
     fn lower_ctor_call(
         &mut self,
         name: &str,
-        type_args: &[super::ast::DartType],
+        type_args: &[DartType],
         args: &[DartArg],
         ctor: &super::lower::CtorSig,
         pos: Position,
@@ -2107,18 +2105,14 @@ impl Lowerer<'_> {
         finish_block(given, Some(built), pos)
     }
 
-    pub(super) fn ctor_default_for_type(
-        &mut self,
-        ty: Option<&super::ast::DartType>,
-        pos: Position,
-    ) -> Expr {
+    pub(super) fn ctor_default_for_type(&mut self, ty: Option<&DartType>, pos: Position) -> Expr {
         self.default_expr_for_type(ty, Some(pos), false, nullable::null_expr())
     }
 
     fn clamped_ctor_type_args(
         &self,
         name: &str,
-        type_args: &[super::ast::DartType],
+        type_args: &[DartType],
     ) -> Vec<osprey_ast::TypeExpr> {
         if type_args.is_empty() {
             return Vec::new();
@@ -2397,13 +2391,13 @@ impl Lowerer<'_> {
     fn lower_num_operand(
         &mut self,
         operand: &DartExpr,
-        own: Option<&super::ast::DartType>,
-        other: Option<&super::ast::DartType>,
+        own: Option<&DartType>,
+        other: Option<&DartType>,
     ) -> Expr {
         let faces_double = is_double_type(other);
         let is_int = matches!(
-            own.map(super::ast::DartType::non_nullable),
-            Some(super::ast::DartType::Named { name, .. }) if name == "int"
+            own.map(DartType::non_nullable),
+            Some(DartType::Named { name, .. }) if name == "int"
         );
         if faces_double && is_int && !matches!(operand, DartExpr::Int(_)) {
             return super::lower_forms::positional_call("toFloat", vec![self.lower_expr(operand)]);
@@ -2433,10 +2427,10 @@ fn quiet_unread_params(
 }
 
 /// Whether a Dart static type is `double`.
-pub(super) fn is_double_type(ty: Option<&super::ast::DartType>) -> bool {
+pub(super) fn is_double_type(ty: Option<&DartType>) -> bool {
     matches!(
-        ty.map(super::ast::DartType::non_nullable),
-        Some(super::ast::DartType::Named { name, .. }) if name == "double"
+        ty.map(DartType::non_nullable),
+        Some(DartType::Named { name, .. }) if name == "double"
     )
 }
 
@@ -2464,11 +2458,4 @@ fn int_literal_as_double(item: &DartExpr) -> DartExpr {
 fn holds_function_field(class: &super::ast::DartClass, field: &str) -> bool {
     class.fields.iter().any(|f| !f.is_static && f.name == field)
         && !class.methods.iter().any(|m| m.name == field)
-}
-
-/// Whether `expr` is a `List` or `Map` write whose Dart result is `void`.
-fn is_void_collection_write(expr: &DartExpr) -> bool {
-    matches!(expr, DartExpr::Call { callee, .. }
-        if matches!(callee.as_ref(), DartExpr::Field { field, .. }
-            if matches!(field.as_str(), "add" | "addAll" | "clear")))
 }

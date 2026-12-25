@@ -42,12 +42,27 @@ struct ScanCtx<'a> {
     classes: &'a BTreeMap<String, (usize, DartClass)>,
     top_vars: BTreeSet<&'a str>,
     found: BTreeSet<(String, String)>,
-    /// How many closures the scan is inside, and whether only writes made
-    /// inside one count ([FLAVOR-DART-LOCAL-CELLS]).
+    /// How many closures the scan is inside.
     closures: usize,
-    closures_only: bool,
-    /// Whether a read counts as a write does.
-    reads: bool,
+    counted: Counted,
+}
+
+/// Which uses of a name a scan finds.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Counted {
+    /// Every write.
+    Writes,
+    /// Every read and write.
+    Everywhere,
+    /// Every write made inside a closure.
+    ClosureWrites,
+    /// Every read and write made inside a closure.
+    InClosures,
+    /// A write made inside a closure, or after one that reads the name.
+    Shared {
+        /// Whether a closure has read the name by now.
+        captured: bool,
+    },
 }
 
 impl<'a> ScanCtx<'a> {
@@ -57,8 +72,15 @@ impl<'a> ScanCtx<'a> {
             top_vars,
             found: BTreeSet::new(),
             closures: 0,
-            closures_only: false,
-            reads: false,
+            counted: Counted::Writes,
+        }
+    }
+
+    /// Scan code that runs again, where what it did last time counts.
+    fn repeated(&mut self, scan: impl Fn(&mut Self)) {
+        scan(self);
+        if matches!(self.counted, Counted::Shared { .. }) {
+            scan(self);
         }
     }
 
@@ -73,19 +95,29 @@ impl<'a> ScanCtx<'a> {
 /// Whether a closure or local function in `stmts` writes the local `name`
 /// ([FLAVOR-DART-LOCAL-CELLS]).
 pub(super) fn closure_writes(stmts: &[DartStmt], name: &str) -> bool {
-    captures(stmts, name, false)
+    finds(stmts, name, Counted::ClosureWrites)
 }
 
-/// Whether one reads or writes it.
+/// Whether one writes it, or reads it and may run after a later write
+/// ([FLAVOR-DART-MIRRORED-LOCALS]).
+pub(super) fn closure_shares(stmts: &[DartStmt], name: &str) -> bool {
+    finds(stmts, name, Counted::Shared { captured: false })
+}
+
+/// Whether `stmts` read or write `name`.
+pub(super) fn mentions(stmts: &[DartStmt], name: &str) -> bool {
+    finds(stmts, name, Counted::Everywhere)
+}
+
+/// Whether a closure or local function in `stmts` reads or writes `name`.
 pub(super) fn closure_uses(stmts: &[DartStmt], name: &str) -> bool {
-    captures(stmts, name, true)
+    finds(stmts, name, Counted::InClosures)
 }
 
-fn captures(stmts: &[DartStmt], name: &str, reads: bool) -> bool {
+fn finds(stmts: &[DartStmt], name: &str, counted: Counted) -> bool {
     let classes = BTreeMap::new();
     let mut ctx = ScanCtx {
-        closures_only: true,
-        reads,
+        counted,
         ..ScanCtx::new(&classes, BTreeSet::from([name]))
     };
     scan_block(None, stmts, &BTreeSet::new(), &mut ctx);
@@ -205,6 +237,23 @@ fn record_static_field(cls: &str, field: &str, ctx: &mut ScanCtx<'_>) -> bool {
     matched
 }
 
+/// The read of `name`, which only some scans count.
+fn record_read(
+    owner: Option<&str>,
+    name: &str,
+    shadowed: &BTreeSet<String>,
+    ctx: &mut ScanCtx<'_>,
+) {
+    match &mut ctx.counted {
+        Counted::Writes | Counted::ClosureWrites => {}
+        Counted::Everywhere | Counted::InClosures => record_unqualified(owner, name, shadowed, ctx),
+        Counted::Shared { captured } => {
+            let here = ctx.top_vars.contains(name) && !shadowed.contains(name);
+            *captured |= ctx.closures > 0 && here;
+        }
+    }
+}
+
 fn record_unqualified(
     owner: Option<&str>,
     name: &str,
@@ -223,17 +272,26 @@ fn record_unqualified(
     {
         return;
     }
-    if ctx.top_vars.contains(name) && (!ctx.closures_only || ctx.closures > 0) {
+    let counted = match ctx.counted {
+        Counted::Writes | Counted::Everywhere => true,
+        Counted::ClosureWrites | Counted::InClosures => ctx.closures > 0,
+        Counted::Shared { captured } => captured || ctx.closures > 0,
+    };
+    if ctx.top_vars.contains(name) && counted {
         let _ = ctx.found.insert((String::new(), name.to_owned()));
     }
 }
 
+/// `target = value`, which writes the collection `target` is inside of too.
 fn record_target(
     owner: Option<&str>,
     target: &DartExpr,
     shadowed: &BTreeSet<String>,
     ctx: &mut ScanCtx<'_>,
 ) {
+    if let Some(collection) = super::collection_writes::written_inside(target) {
+        record_target(owner, collection, shadowed, ctx);
+    }
     match target {
         DartExpr::Field {
             target: recv,
@@ -244,12 +302,6 @@ fn record_target(
             }
         }
         DartExpr::Ident(name) => record_unqualified(owner, name, shadowed, ctx),
-        // `xs[i] = v` writes `xs` in place.
-        DartExpr::Index { target: recv, .. } => {
-            if let DartExpr::Ident(name) = recv.as_ref() {
-                record_unqualified(owner, name, shadowed, ctx);
-            }
-        }
         _ => {}
     }
 }
@@ -261,13 +313,7 @@ fn scan_body(
     ctx: &mut ScanCtx<'_>,
 ) {
     match body {
-        DartFnBody::Expr(expr) => {
-            let stmt = DartStmt::Expr(expr.clone(), Position::default());
-            if let Some(name) = super::collection_writes::mutated_in_place(&stmt) {
-                record_unqualified(owner, name, shadowed, ctx);
-            }
-            scan_expr(owner, expr, shadowed, ctx);
-        }
+        DartFnBody::Expr(expr) => scan_expr(owner, expr, shadowed, ctx),
         DartFnBody::Block(stmts, _) => scan_block(owner, stmts, shadowed, ctx),
     }
 }
@@ -290,18 +336,15 @@ fn scan_stmt(
     shadowed: &mut BTreeSet<String>,
     ctx: &mut ScanCtx<'_>,
 ) {
-    if let Some(name) = super::collection_writes::mutated_in_place(stmt) {
-        record_unqualified(owner, name, shadowed, ctx);
-    }
     match stmt {
         DartStmt::MemberAssign { target, value, .. } => {
-            record_target(owner, target, shadowed, ctx);
             scan_expr(owner, target, shadowed, ctx);
             scan_expr(owner, value, shadowed, ctx);
+            record_target(owner, target, shadowed, ctx);
         }
         DartStmt::Assign { name, value, .. } => {
-            record_unqualified(owner, name, shadowed, ctx);
             scan_expr(owner, value, shadowed, ctx);
+            record_unqualified(owner, name, shadowed, ctx);
         }
         DartStmt::Vars(vars) => {
             for var in vars {
@@ -344,17 +387,22 @@ fn scan_stmt(
             if let Some(index) = &each.index {
                 let _ = inner.insert(index.name.clone());
             }
-            scan_block(owner, &each.body, &inner, ctx);
+            ctx.repeated(|ctx| scan_block(owner, &each.body, &inner, ctx));
         }
         DartStmt::Loop(lp) => {
             let mut inner = shadowed.clone();
             for s in &lp.init {
                 scan_stmt(owner, s, &mut inner, ctx);
             }
-            for expr in lp.condition.iter().chain(&lp.updates) {
-                scan_expr(owner, expr, &inner, ctx);
-            }
-            scan_block(owner, &lp.body, &inner, ctx);
+            ctx.repeated(|ctx| {
+                if let Some(condition) = &lp.condition {
+                    scan_expr(owner, condition, &inner, ctx);
+                }
+                scan_block(owner, &lp.body, &inner, ctx);
+                for expr in &lp.updates {
+                    scan_expr(owner, expr, &inner, ctx);
+                }
+            });
         }
         DartStmt::Try(t) => scan_try(owner, t, shadowed, ctx),
         DartStmt::Return(None, _)
@@ -384,12 +432,24 @@ fn scan_expr(
     shadowed: &BTreeSet<String>,
     ctx: &mut ScanCtx<'_>,
 ) {
+    scan_operands(owner, expr, shadowed, ctx);
+    if let Some(collection) = super::collection_writes::written_by(expr) {
+        record_target(owner, collection, shadowed, ctx);
+    }
+}
+
+fn scan_operands(
+    owner: Option<&str>,
+    expr: &DartExpr,
+    shadowed: &BTreeSet<String>,
+    ctx: &mut ScanCtx<'_>,
+) {
     match expr {
-        DartExpr::Ident(name) if ctx.reads => record_unqualified(owner, name, shadowed, ctx),
+        DartExpr::Ident(name) => record_read(owner, name, shadowed, ctx),
         DartExpr::Assign { target, value, .. } => {
-            record_target(owner, target, shadowed, ctx);
             scan_expr(owner, target, shadowed, ctx);
             scan_expr(owner, value, shadowed, ctx);
+            record_target(owner, target, shadowed, ctx);
         }
         DartExpr::Lambda { params, body, .. } => {
             ctx.captured(|ctx| scan_body(owner, body, &with_params(shadowed, params), ctx));

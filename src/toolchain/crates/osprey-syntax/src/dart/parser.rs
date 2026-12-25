@@ -839,11 +839,17 @@ impl Parser {
         }
     }
 
-    fn try_parse_local_fn_stmt(&mut self, pos: Position, start: usize) -> Option<DartStmt> {
+    /// `ret name(params) body`, a variable that holds the function.
+    fn try_parse_local_fn_stmt(
+        &mut self,
+        ret: DartType,
+        pos: Position,
+        start: usize,
+    ) -> Option<DartStmt> {
         let saved = self.idx;
         let saved_errs = self.errors.len();
         let name = self.expect_ident("function name");
-        drop(self.parse_type_params());
+        let generic = !self.parse_type_params().is_empty();
         let params = self.parse_params();
         let at_body = matches!(self.peek(), TokenKind::LBrace | TokenKind::Arrow)
             || self.at_word("async")
@@ -858,7 +864,7 @@ impl Parser {
         };
         Some(DartStmt::Vars(vec![DartVar {
             name,
-            ty: None,
+            ty: signature(&params, ret, pos).filter(|_| !generic),
             init: Some(DartExpr::Lambda {
                 params,
                 body: Box::new(body),
@@ -886,7 +892,7 @@ impl Parser {
                 }
                 if matches!(self.peek_at(1), Some(TokenKind::LParen | TokenKind::Lt))
                     && !matches!(ty, DartType::Named { ref name, .. } if name == "await")
-                    && let Some(stmt) = self.try_parse_local_fn_stmt(pos, start)
+                    && let Some(stmt) = self.try_parse_local_fn_stmt(ty.clone(), pos, start)
                 {
                     return stmt;
                 }
@@ -1054,4 +1060,16 @@ pub(super) fn wrap_generator_stmts(mut body: Vec<DartStmt>, pos: Position) -> Ve
         pos,
     ));
     out
+}
+
+/// The type of a function that takes `params` and answers `ret`, when every
+/// parameter is positional and has a type.
+fn signature(params: &[DartParam], ret: DartType, pos: Position) -> Option<DartType> {
+    let positional = |param: &DartParam| !param.is_named && !param.is_optional;
+    let typed = |param: &DartParam| param.ty.clone().filter(|_| positional(param));
+    Some(DartType::Function {
+        params: params.iter().map(typed).collect::<Option<_>>()?,
+        ret: Box::new(ret),
+        pos,
+    })
 }

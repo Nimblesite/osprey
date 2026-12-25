@@ -5,7 +5,6 @@
 //! statement there: `var chosen = false; if (left) { chosen = right; }`. Any
 //! other place an assignment only sometimes runs is refused.
 use super::ast::{DartExpr, DartStmt, DartSwitchArm, DartSwitchCase, DartType, DartVar};
-use super::branch_effects::assigned_in;
 use super::lower::Lowerer;
 use super::lower_context::named_dart_type;
 use osprey_ast::{Expr, Position};
@@ -117,8 +116,8 @@ impl Lowerer<'_> {
         own.or_else(|| children.find_map(|child| self.assigning_site(child)))
     }
 
-    fn assigns_one_of<'e>(&self, sides: impl IntoIterator<Item = &'e DartExpr>) -> bool {
-        assigned_in(sides)
+    pub(super) fn assigns_one_of<'e>(&self, sides: impl IntoIterator<Item = &'e DartExpr>) -> bool {
+        self.assigned_in(sides)
             .iter()
             .any(|name| self.assigns_here(name))
     }

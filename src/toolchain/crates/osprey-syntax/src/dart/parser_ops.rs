@@ -107,11 +107,7 @@ impl Parser {
                 other => other,
             }),
             (TokenKind::LBrace, 1) => {
-                let ty = DartType::Named {
-                    name: "List".into(),
-                    args,
-                    pos,
-                };
+                let ty = super::collection_sets::set_of(args.into_iter().next(), pos);
                 let items = self.parse_list_literal_in(&TokenKind::LBrace, &TokenKind::RBrace);
                 Some(DartExpr::List(items, pos, Some(ty)))
             }

@@ -246,6 +246,10 @@ module Core {
     export fn runZonedGuarded<R>(body: fn() -> R, _onError: fn(any, string) -> Unit) -> Option<R> =
         Some { value: body() }
     export type Iterator<T> = Iterator { items: List<T>, index: int, current: T }
+    export fn dartSplit(text: string, separator: string) -> List<string> = match separator == "" {
+        true => List_generate(length(text), fn(at) => substring(text, at, wrapAdd(at, 1)) ?: "")
+        false => split(text, separator) ?: []
+    }
     export fn dartIterator<T>(items: List<T>) -> Iterator<T> = {
         let cur = match listGet(items, 0) {
             Success { value: v } => v
@@ -257,7 +261,17 @@ module Core {
     export type SynchronousFuture<T> = SynchronousFuture { value: T }
     export type Completer<T> = Completer { future: T, isCompleted: bool }
     export type Comparator<T> = fn(T, T) -> int
-    export fn dartCompareTo(_a: any, _b: any) -> int = 0
+    fn dartOrder(before: bool, after: bool) -> int = match before {
+        true => -1
+        false => match after { true => 1 false => 0 }
+    }
+    export fn dartCompareInts(a: int, b: int) -> int = dartOrder(a < b, a > b)
+    export fn dartCompareStrings(a: string, b: string) -> int = dartOrder(a < b, a > b)
+    // Dart puts NaN after every other number.
+    export fn dartCompareFloats(a: float, b: float) -> int = match a == a && b == b {
+        true => dartOrder(a < b, a > b)
+        false => dartOrder(a == a, b == b)
+    }
     export type Stream<T> = Stream { items: List<T> }
     export type StreamController<T> = StreamController { stream: Stream<T>, isClosed: bool }
     export type StreamSubscription<T> = StreamSubscription { active: bool }
@@ -283,6 +297,7 @@ module Core {
     export fn String_fromCharCodes(_codes: List<int>) -> string = ""
     // Dart's List.generate calls gen for 0 until count, in order.
     export fn List_generate<T>(count: int, gen: fn(int) -> T) -> List<T> = generatedFrom(0, count, gen, [])
+    export fn List_filled<T>(count: int, value: T) -> List<T> = List_generate(count, fn(_index) => value)
     fn generatedFrom<T>(index: int, count: int, gen: fn(int) -> T, built: List<T>) -> List<T> = match index >= count {
         true => built
         false => generatedFrom(wrapAdd(index, 1), count, gen, listAppend(built, gen(index)))
@@ -305,7 +320,7 @@ module Core {
         foldList(dartMapEntries(other), m, fn(acc, e) => mapSet(acc, e.key, e.value))
     export fn identical(_a: any, _b: any) -> bool = false
     export fn identityHashCode(_a: any) -> int = 0
-    export fn dartShow(v: any) -> string = dartMapKey(v)
+    export fn dartShow(v: any) -> string = dartMapKey(v) ?: ""
     export fn dartListIndexOfBy<T>(items: List<T>, pred: fn(T) -> bool) -> int = {
         let res = foldList(items, [0, -1], fn(acc, item) => {
             let idx = listGet(acc, 0) ?: 0
@@ -319,9 +334,6 @@ module Core {
             }
         })
         listGet(res, 1) ?: -1
-    }
-    export fn dartListIndexOf<T>(items: List<T>, target: T) -> int = {
-        dartListIndexOfBy(items, fn(item) => identical(item, target))
     }
     export fn dartListAny<T>(items: List<T>, pred: fn(T) -> bool) -> bool =
         listLength(filterList(items, pred)) > 0
@@ -348,24 +360,34 @@ module Core {
         })
         res
     }
-    export fn dartMapKey(k: any) -> string = {
+    // The text a map key of a type only the run knows is stored as ([FLAVOR-DART-MAP-KEYS]).
+    export fn dartMapKey(k: any) -> Result<string, string> = {
         match k {
-            s: string => s
-            i: int => toString(i)
-            f: float => toString(f)
-            b: bool => toString(b)
-            _ => ""
+            s: string => Success { value: s }
+            i: int => Success { value: toString(i) }
+            f: float => Success { value: toString(f) }
+            b: bool => Success { value: toString(b) }
+            _ => Error { message: "no text" }
         }
     }
-    export fn dartMapEntries<V>(m: Map<string, V>) -> List<MapEntry<string, V>> = {
+    export fn dartMapEntries<V>(m: Map<string, V>) -> List<MapEntry<string, V>> = dartMapEntriesAs(m, fn(k) => k)
+    export fn dartMapEntriesAs<K, V>(m: Map<string, V>, key: fn(string) -> K) -> List<MapEntry<K, V>> = {
         foldList(mapKeys(m), [], fn(acc, k) => match mapGet(m, k) {
-            Success { value: v } => listAppend(acc, MapEntry { key: k, value: v })
+            Success { value: v } => listAppend(acc, MapEntry { key: key(k), value: v })
             Error { message: _ } => acc
         })
     }
-    export fn dartMapFromEntries<K, V>(entries: List<MapEntry<K, V>>) -> Map<string, V> = {
-        foldList(entries, Map(), fn(acc, entry) => mapSet(acc, dartMapKey(entry.key), entry.value))
+    fn dartMapEntryAdded<V>(made: Result<Map<string, V>, string>, key: Result<string, string>, value: V) -> Result<Map<string, V>, string> = match made {
+        Success { value: m } => match key {
+            Success { value: k } => Success { value: mapSet(m, k, value) }
+            Error { message: why } => Error { message: why }
+        }
+        Error { message: why } => Error { message: why }
     }
+    export fn dartMapFromEntries<K, V>(entries: List<MapEntry<K, V>>) -> Result<Map<string, V>, string> =
+        foldList(entries, Success { value: Map() }, fn(acc, entry) => dartMapEntryAdded(acc, dartMapKey(entry.key), entry.value))
+    export fn dartMapChanged<K, V, L, W>(entries: List<MapEntry<K, V>>, change: fn(K, V) -> MapEntry<L, W>) -> List<MapEntry<L, W>> =
+        mapList(entries, fn(entry) => change(entry.key, entry.value))
     export fn dartListSkip<T>(items: List<T>, n: int) -> List<T> = {
         let total = listLength(items)
         match n >= total {
@@ -381,20 +403,43 @@ module Core {
             None => acc
         })
     }
-    fn dartListSetStep<T>(xs: List<T>, idx: int, next: T, i: int, acc: List<T>) -> List<T> = {
-        match i == listLength(xs) {
-            true => acc
-            false => match i == idx {
-                true => dartListSetStep(xs, idx, next, wrapAdd(i, 1), listAppend(acc, next))
-                false => match listGet(xs, i) {
-                    Success { value: v } => dartListSetStep(xs, idx, next, wrapAdd(i, 1), listAppend(acc, v))
-                    Error { message: _ } => acc
-                }
-            }
+    // `items` with `more` in place of what is in `[from, to)`, an in-place write of a Dart list.
+    export fn dartListSplice<T>(items: List<T>, from: int, to: int, more: List<T>) -> Result<List<T>, string> =
+        match 0 <= from && from <= to && to <= listLength(items) {
+            true => Success { value: listConcat(listConcat(listTake(items, from), more), listDrop(items, to)) }
+            false => Error { message: "out of range" }
+        }
+    export fn dartListWithoutFirst<T>(items: List<T>, pred: fn(T) -> bool) -> List<T> = {
+        let at = dartListIndexOfBy(items, pred)
+        match at < 0 {
+            true => items
+            false => listConcat(listTake(items, at), listDrop(items, wrapAdd(at, 1)))
         }
     }
-    export fn dartListSet<T>(xs: List<T>, idx: int, next: T) -> List<T> =
-        dartListSetStep(xs, idx, next, 0, [])
+    export fn dartMapWhere<V>(m: Map<string, V>, keep: fn(string, V) -> bool) -> Map<string, V> =
+        foldList(dartMapEntries(m), m, fn(acc, e) => match keep(e.key, e.value) {
+            true => acc
+            false => mapRemove(acc, e.key)
+        })
+    export fn dartMapUpdated<V>(m: Map<string, V>, change: fn(string, V) -> V) -> Map<string, V> =
+        foldList(dartMapEntries(m), m, fn(acc, e) => mapSet(acc, e.key, change(e.key, e.value)))
+    export fn dartMapAddEntries<K, V>(m: Map<string, V>, more: List<MapEntry<K, V>>, key: fn(MapEntry<K, V>) -> string) -> Map<string, V> =
+        foldList(more, m, fn(acc, e) => mapSet(acc, key(e), e.value))
+    type Distinct<T> = Distinct { seen: Map<string, bool>, kept: List<T> }
+    fn distinctStep<T>(acc: Distinct<T>, item: T, key: string) -> Distinct<T> = match mapContains(acc.seen, key) {
+        true => acc
+        false => Distinct { seen: mapSet(acc.seen, key, true), kept: listAppend(acc.kept, item) }
+    }
+    // The elements a Dart set of `items` holds, told apart by `key`.
+    export fn dartDistinctBy<T>(items: List<T>, key: fn(T) -> string) -> List<T> = {
+        let done = foldList(items, Distinct { seen: Map(), kept: [] }, fn(acc, item) => distinctStep(acc, item, key(item)))
+        done.kept
+    }
+    export fn dartDistinct<T>(items: List<T>, same: fn(T, T) -> bool) -> List<T> =
+        foldList(items, [], fn(acc, item) => match dartListAny(acc, fn(kept) => same(kept, item)) {
+            true => acc
+            false => listAppend(acc, item)
+        })
     // Dart's `List.asMap()` keys every element by its index, `0` first (#733).
     fn dartListAsMapStep<T>(xs: List<T>, i: int, acc: Map<string, T>) -> Map<string, T> = {
         match listGet(xs, i) {
@@ -405,7 +450,8 @@ module Core {
     export fn dartListAsMap<T>(items: List<T>) -> Map<string, T> = dartListAsMapStep(items, 0, Map())
     // A `Map<int, V>` key stored as its `toString` reads back as the `int` Dart promises.
     export fn dartMapIntKey(k: string) -> int = parseInt(k) ?: 0
-    export fn dartMapIntKeys<V>(m: Map<string, V>) -> List<int> = mapList(mapKeys(m), fn(k) => dartMapIntKey(k))
+    export fn dartAnyKey(k: string) -> any = k
+    export fn dartMapDoubleKey(k: string) -> float = parseFloat(k) ?: 0.0
 }
 "##;
 
@@ -701,11 +747,10 @@ impl Lowerer<'_> {
         let _ = self.project?;
         match (owner, method) {
             ("Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap", "fromEntries") => {
-                let entries = args.first().map_or_else(
-                    || Expr::List(Vec::new(), Some(pos)),
-                    |a| self.lower_expr(&a.value),
-                );
-                Some(positional_call("dartMapFromEntries", vec![entries]))
+                let [DartArg { value, .. }] = args else {
+                    return None;
+                };
+                Some(self.lower_from_entries(value, pos))
             }
             ("Object", "hash" | "hashAll" | "hashAllUnordered") => {
                 for arg in args {
@@ -760,6 +805,13 @@ impl Lowerer<'_> {
             ("String", "fromCharCodes") => {
                 let codes = self.first_arg_or(args, || Expr::List(Vec::new(), Some(pos)));
                 Some(positional_call("String_fromCharCodes", vec![codes]))
+            }
+            ("List", "filled") => {
+                let [count, value, ..] = args else {
+                    return None;
+                };
+                let parts = [count, value].map(|arg| self.lower_expr(&arg.value));
+                Some(positional_call("List_filled", parts.into()))
             }
             ("List", "generate") => {
                 let count = self.first_arg_or(args, || Expr::Integer(0));

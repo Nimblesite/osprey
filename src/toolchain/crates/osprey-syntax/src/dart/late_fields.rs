@@ -61,20 +61,3 @@ pub(super) fn write(late: bool, value: Expr) -> Expr {
         value
     }
 }
-
-/// The slot after `dartAdd(item)`: the current list (`__cur.field`) with
-/// `item` appended.
-pub(super) fn appended(late: bool, field: &str) -> Expr {
-    let current = Expr::FieldAccess {
-        target: Box::new(Expr::Identifier("__cur".to_owned())),
-        field: field.to_owned(),
-    };
-    let items = vec![
-        read(late, current, field),
-        Expr::Identifier("item".to_owned()),
-    ];
-    write(
-        late,
-        super::lower_forms::positional_call("listAppend", items),
-    )
-}
