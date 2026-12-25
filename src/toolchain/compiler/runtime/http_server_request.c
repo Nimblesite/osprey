@@ -296,7 +296,7 @@ static RequestReadStatus finish_request(HttpRequestBuffer *request,
                                         size_t target_bytes) {
   int method_end = 0;
   int path_end = 0;
-  if (sscanf(request->data, "%15s%n %255s%n", request->method, &method_end,
+  if (sscanf(request->data, HTTP_REQUEST_METHOD_SCAN "%n " HTTP_REQUEST_PATH_SCAN "%n", request->method, &method_end,
              request->path, &path_end) != 2) {
     return REQUEST_MALFORMED;
   }

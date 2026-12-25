@@ -402,12 +402,15 @@ static void test_oversized_headers_and_body_are_rejected(void) {
 // A request line field too long for its buffer is refused. Cut short, a long
 // path would reach the handler as a different, valid-looking path. [HTTP-SERVER]
 static void test_request_line_fields_are_whole_or_refused(void) {
-  static char target[512];
-  static char wire[640];
+  static char target[HTTP_REQUEST_PATH_BYTES + 1];
+  static char wire[HTTP_REQUEST_PATH_BYTES + 128];
   static const struct {
     size_t path_bytes;
     RequestReadStatus verdict;
-  } cases[] = {{1, REQUEST_COMPLETE}, {255, REQUEST_COMPLETE}, {256, REQUEST_TOO_LARGE}, {500, REQUEST_TOO_LARGE}};
+  } cases[] = {{1, REQUEST_COMPLETE},
+               {256, REQUEST_COMPLETE},
+               {HTTP_REQUEST_PATH_BYTES - 1, REQUEST_COMPLETE},
+               {HTTP_REQUEST_PATH_BYTES, REQUEST_TOO_LARGE}};
   for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
     memset(target, 'a', cases[i].path_bytes);
     target[0] = '/';
