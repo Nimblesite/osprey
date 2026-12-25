@@ -138,7 +138,7 @@ module AdversarialCases
                 expect (anyContains (syms, "countChars"), false)
                 // Every flagged placeholder MUST carry a live Osprey Proof Kernel refutation!
                 forEachList (rep.findings, \f =>
-                    expect (contains (f.hypothesis, "Osprey Proof Kernel REFUTED extracted guard"), true))
+                    expect (contains (f.hypothesis, "Counterexample by evaluation (not a kernel theorem)"), true))
         cleanupTempDir ws
 
     // --- Test 26: Vector geometry, L2 norm, hash stability & provider selection matrix ---

@@ -1,19 +1,29 @@
 namespace proof
 
-(** Outcome of one decidable string/boolean fast-path reduction step inside the
-    Osprey Proof Kernel ([PROOF-KERNEL-STRINGS]). Missed rules fall through to
-    ordinary kernel reduction unchanged. *)
+(** Outcome of one string/boolean evaluation step ([PROOF-KERNEL-STRINGS]). *)
 type StringStep = StringReduced Term | NoStringRule
 
-(** Kernel-accelerated decidable reduction over closed Lean 4.25 `String`
-    literals (`Literals::string`) and closed `Bool` constructors (`Bool.true`,
-    `Bool.false`). Strictly total and gated on declared `Bool` constants so
-    open variables and unrelated theories are untouched. *)
+(** An evaluator for closed `String` literals (`Literals::string`) and closed
+    `Bool` constructors, OUTSIDE the proof kernel. `Reduce` never calls it, so
+    nothing here is a definitional equality and no kernel theorem depends on
+    it: its answers are computed by Osprey's own string functions and are
+    trusted exactly as far as this module is. It was once a rule of the
+    kernel's reducer; there it fired on any constant with one of these names,
+    whatever the environment said that constant was, and the kernel proved
+    `False` (`tests/strings_untrusted.ospml` keeps that attack). *)
 module Strings
-    (** Candidate reflection step for a weak-head application spine. *)
+    (** One evaluation step of an application spine headed by a known name. *)
     export step (env, term) = match hasBools env
         false => NoStringRule
         true => dispatchSpine (env, Terms::spine term)
+
+    (** Kernel weak-head normal form, then this module's steps, until neither
+        applies. The result is an evaluation, never a kernel conversion. *)
+    export eval (env, term) =
+        reduced = Reduce::whnf (env, term)
+        match step (env, reduced)
+            StringReduced value => eval (env, value)
+            NoStringRule => reduced
 
     hasBools env = match Environment::find (env, "Bool.true")
         Error _ => false
@@ -74,8 +84,8 @@ module Strings
                 Success b => StringReduced (boolTerm (fn (a, b)))
         _ => NoStringRule
 
-    (** Decode a closed `Bool.true` / `Bool.false` term after WHNF reduction. *)
-    export decodeBool (env, term) = match Reduce::whnf (env, term)
+    (** The closed `Bool.true` / `Bool.false` a term evaluates to. *)
+    export decodeBool (env, term) = match eval (env, term)
         Const "Bool.true" [] => Success(value = true)
         Const "Bool.false" [] => Success(value = false)
         _ => Error(message = "not a closed Bool constructor")
@@ -83,7 +93,7 @@ module Strings
     (** Decode a closed `Literals::string` (`String.ofByteArray (List.utf8Encode chars) _`)
         term back into its exact UTF-8 string. *)
     export decodeString (env, term) =
-        sp = Terms::spine (Reduce::whnf (env, term))
+        sp = Terms::spine (eval (env, term))
         match sp.spineHead
             Const "String.ofByteArray" [] => decodeByteArrayArgs (env, sp.spineArgs)
             _ => Error(message = "not a closed String literal")

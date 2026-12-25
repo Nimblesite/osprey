@@ -151,7 +151,7 @@ module Permutations
         expect (k1.partitionVerified, true)
         expect (k1.witnessesRefuted >= 2, true)
         expect (contains (k1.logicTrace, "fixture_sub"), true)
-        expect (contains (k1.reason, "Osprey Proof Kernel REFUTED extracted guard"), true)
+        expect (contains (k1.reason, "Counterexample by evaluation (not a kernel theorem)"), true)
         // 2. Semantic uppercase-prefix heuristic (`is_construction`) -> extracted `is_uppercase` refuted on `_PrivateTap`!
         src2 = "fn is_construction(name: &str) -> bool {\n    name.chars().next().is_some_and(char::is_uppercase)\n}\n"
         k2 = auditReal ("src/dart/static_cells.rs", "is_construction", "rust", src2, ["Tap"])

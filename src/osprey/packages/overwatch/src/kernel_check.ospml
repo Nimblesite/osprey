@@ -356,6 +356,6 @@ module KernelCheck
         fixturesAgreed = cert.batchFixturesAgreed,
         partitionVerified = partOk,
         logicTrace = traceStr,
-        reason = "Osprey Proof Kernel REFUTED extracted guard generalization: witness `${cert.batchPrimaryWitness}` (${cert.batchWitnessesRefuted} counterexample(s)) reduces impl=${cert.batchImplAtPrimary} != spec=${cert.batchSpecAtPrimary} (agreed on ${cert.batchFixturesAgreed} test fixture(s)) [prolog: ${traceStr}]",
-        witnessChecked = cert.batchTheoremChecked)
+        reason = "Counterexample by evaluation (not a kernel theorem): on witness `${cert.batchPrimaryWitness}` (${cert.batchWitnessesRefuted} counterexample(s)) the guard model gives impl=${cert.batchImplAtPrimary} != spec=${cert.batchSpecAtPrimary} (agreed on ${cert.batchFixturesAgreed} test fixture(s)) [prolog: ${traceStr}]",
+        witnessChecked = true)
         Error msg => errAudit ("proof::Overfit::verifyWitnessBatch", msg)

@@ -31,3 +31,4 @@ main () =
     CubicalTests::run ()
     SpecAuditTests::run ()
     MetaProofsTests::run ()
+    StringsUntrustedTests::run ()
