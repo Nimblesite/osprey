@@ -35,6 +35,8 @@ mod late_locals;
 mod local_slots;
 #[path = "dart_flavor/mutable_store.rs"]
 mod mutable_store;
+#[path = "dart_flavor/slot_headers.rs"]
+mod slot_headers;
 #[path = "dart_flavor/state.rs"]
 mod state;
 #[path = "dart_flavor/super_calls.rs"]
