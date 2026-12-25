@@ -621,6 +621,54 @@ jobs:
       - name: In-repo example canaries
         run: make _example_canaries
 
+  # [REPO-SPLIT-CANARY] The Rust tests that build a program of a split repository (#561): Osprey Native's GPUI
+  # probe and signal_flow docs, the package manager's editor as a wasm module and Perception's renderer.
+  # The coverage shards skip them by name, because they need those repositories laid over this checkout.
+  test-downstream-rust:
+    name: "Tests: Rust tests of the split repositories"
+    needs: [changes, build]
+    if: ${{ needs.changes.outputs.code == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
+      - name: Setup Osprey toolchain (no rebuild)
+        uses: ./.github/actions/setup-osprey-compiler
+        with:
+          build: "false"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: osprey-build
+      - name: Restore artifact permissions
+        run: chmod +x target/release/osprey
+      - name: Lay the package manager (Nimblesite/osprey-packages)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-packages
+      - name: Lay Perception (Nimblesite/perception)
+        uses: ./.github/actions/downstream
+        with:
+          name: perception
+      - *install-wasi-sdk
+      - name: Build the wasm runtime archive
+        run: make _runtime_wasm
+      - name: Install the DAW render tools
+        run: bash scripts/ci/install-tools.sh daw
+      - name: The split repositories' Rust tests
+        run: make _test_rust_downstream
+      - name: Upload test log on failure
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: test-log-rust-downstream
+          path: target/logs/rust-downstream.log
+          if-no-files-found: ignore
+          retention-days: 7
+
   # The assertion corpus, once per memory backend. `run_test_corpus.sh` checks
   # BOTH the in-language assertions and the byte-exact stdout golden in a
   # single pass, and comparing one golden across every backend is the
@@ -1696,6 +1744,7 @@ jobs:
       - test-packages
       - test-split-canaries
       - test-canary
+      - test-downstream-rust
       - test-corpus-gc
       - test-instructions
       - test-corpus-arc

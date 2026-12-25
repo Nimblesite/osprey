@@ -12,6 +12,7 @@
 #   ferroui   the system libraries FerroUI links
 #   valgrind  cachegrind for the instruction-count gate
 #   profiler  glibc's debug symbols
+#   daw       ffmpeg and xxd, which Perception's renderer test calls
 #   lean      elan with the pinned Lean toolchain
 #   wasmtime, llvm-cov, osv-scanner   the pinned release binaries
 # and what only the split repositories' CI needs, since all of them share the image [CI-LINUX-SHARED-IMAGE]:
@@ -31,7 +32,7 @@ TERRAFORM_VERSION=1.5.7
 UV_VERSION=0.11.3
 LLVM_VERSION=21
 WASI_SYSROOT=/opt/wasi-sdk/share/wasi-sysroot
-SETS=(shell compiler wasm proof lldb display website ferroui valgrind profiler lean wasmtime llvm-cov osv-scanner registry terraform native uv)
+SETS=(shell compiler wasm proof lldb display website ferroui valgrind profiler daw lean wasmtime llvm-cov osv-scanner registry terraform native uv)
 APT_LISTS_READ=/var/lib/apt/lists/osprey-updated
 
 fetch() { curl -fsSL --retry 3 --retry-max-time 60 -o "$1" "$2"; }
@@ -96,6 +97,7 @@ packages() {
       libxcb1-dev libfontconfig-dev libfreetype-dev libasound2-dev libzstd-dev ;;
     valgrind) echo valgrind ;;
     profiler) echo libc6-dbg ;;
+    daw) echo ffmpeg xxd ;;
     registry) echo postgresql-16 pgbouncer haproxy shellcheck llvm-18 llvm-18-tools mlir-18-tools dotnet-sdk-10.0 zlib1g-dev libdigest-sha-perl xxd libpq-dev ;;
     native) echo binaryen z3 openjdk-25-jdk-headless sdkmanager ;;
     lean) echo zstd ;;
