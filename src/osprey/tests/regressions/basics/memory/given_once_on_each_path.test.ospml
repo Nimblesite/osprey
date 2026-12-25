@@ -103,7 +103,6 @@ storedOnOneSide (n, k) =
     "${stored} ${skipped}"
 
 (** A loop that hands its next turn the value under two names. *)
-turns : (int, Case, Case) -> string
 turns (k, a, b) = match k > 0
     true =>
         named = a

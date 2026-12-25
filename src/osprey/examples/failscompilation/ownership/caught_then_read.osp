@@ -7,7 +7,7 @@ type Case = { held: string }
 
 effect Give { control abort give: fn(Case) -> never }
 
-fn caught(n: int, k: int) = {
+fn caught(n, k) = {
     let y = Case { held: "held ${n}" }
     let answer = {
         handle Give { give c => c.held }

@@ -113,7 +113,7 @@ fn storedOnOneSide(n, k) = {
 }
 
 /// A loop that hands its next turn the value under two names.
-fn turns(k: int, a: Case, b: Case) -> string = match k > 0 {
+fn turns(k, a, b) = match k > 0 {
     true => {
         let named = a
         let seen = match k {

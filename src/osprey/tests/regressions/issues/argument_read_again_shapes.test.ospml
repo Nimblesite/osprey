@@ -229,7 +229,7 @@ namedInArm (n, k, want) =
     y
 
 (** The same for a value the function was given. *)
-givenThenNamed (y : Case, k, want) =
+givenThenNamed (y, k, want) =
     seen = match k
         1 =>
             z = y
@@ -280,7 +280,6 @@ caught body =
     readLate case
 
 (** A loop that names its accumulator again on every third turn. *)
-turns : (int, Case) -> Case
 turns (k, acc) = match k > 0
     true =>
         next = shared acc
