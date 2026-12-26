@@ -75,7 +75,8 @@ shapeForm (so, given, rank) =
     ranked = binds given
     inside = foldList (range (0, length given.parts) |> toList, so(asks = [], lists = []), \(all, i) => shapePart (given.rule, all, partAt (given.parts, i), if ranked && isRule (partAt (given.parts, i), given.rule) => leastFor (given, rank, i) else 0, "", false))
     inside(asks = [], made = listAppend (inside.made, Shape(rule = given.rule, name = given.name, rank = if ranked => rank else topRank, passes = given.passes, helps = false, asks = inside.asks, columns = columnsOf given, lists = addAll (inside.lists, filterList (columnsOf given, \one => labelTimes (given.parts, one, "") > 1)))))
-shapesOf forms = foldList (range (0, length forms) |> toList, Shaped(asks = [], made = [], count = 0, lists = []), \(so, i) => shapeForm (so, listGet (forms, i) ?: emptyForm, wrapSub (length forms, i)))
+lineOfRank (forms, i) = if i > 0 && (listGet (forms, i) ?: emptyForm).alike => lineOfRank (forms, wrapSub (i, 1)) else i
+shapesOf forms = foldList (range (0, length forms) |> toList, Shaped(asks = [], made = [], count = 0, lists = []), \(so, i) => shapeForm (so, listGet (forms, i) ?: emptyForm, wrapSub (length forms, lineOfRank (forms, i))))
 
 // the columns that a form gives to the logic: its line, its labelled parts and itself
 labelsIn : (List<string>, Part, string) -> List<string> ![div]

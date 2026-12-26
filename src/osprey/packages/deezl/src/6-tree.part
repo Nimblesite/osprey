@@ -59,7 +59,7 @@ finishNode (reading, shape, built, way, ask, to, after) =
     parts = foldList (range (0, count) |> toList, built.said, \(all, i) => listAppend (all, childOf (self, built.fields, i, count)))
     values = mapList (listTake (listDrop (shape.columns, 1), wrapSub (length shape.columns, 2)), \label => columnValue (built.fields, label, listContains (shape.lists, label)))
     line = Integer (tokenOf (reading, way.from)).line
-    main = Said(of = Relation(name = shape.name, columns = shape.columns, form = Form(rule = shape.rule, name = shape.name, parts = [], rightward = false, passes = false)), terms = listAppend (listPrepend (values, line), self))
+    main = Said(of = Relation(name = shape.name, columns = shape.columns, form = Form(rule = shape.rule, name = shape.name, parts = [], rightward = false, passes = false, alike = false)), terms = listAppend (listPrepend (values, line), self))
     Built(fields = listAppend (after.fields, Field(label = ask.label, value = self)), said = listAppend (parts, main))
 columnValue (fields, label, listed) = if listed => foldList (fields, nil, \(rest, field) => if field.label == label => cons (field.value, rest) else rest) else foldList (fields, Symbol "", \(value, field) => if field.label == label => field.value else value)
 childOf (self, fields, i, count) =
