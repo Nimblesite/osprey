@@ -2,7 +2,19 @@
 
 Spec: [`[OVERWATCH]`](../../specs/tooling/Overwatch.md). Wording: [messaging brief](../../messaging/overwatch.md). Code: [`src/osprey/packages/overwatch`](../../../src/osprey/packages/overwatch/README.md).
 
-**Goal:** find every function that recognises the inputs of its own tests, in every language a repository uses. No overfit may be missed, a mechanical proof is right every time, and at most one in ten of the judge's reports may be wrong ([OVERWATCH-ACCURACY](../../specs/tooling/Overwatch.md#2-how-accurate-it-has-to-be-overwatch-accuracy)).
+**Goal:** find every function that recognises the inputs of its own tests, in every language a repository uses. Zero misses is the aim, a mechanical proof is right every time, and at most one in ten of the judge's reports may be wrong ([OVERWATCH-ACCURACY](../../specs/tooling/Overwatch.md#2-how-accurate-it-has-to-be-overwatch-accuracy)).
+
+## Being built: the owner's structure
+
+In this order. Each step lands with its tests.
+
+- [ ] **Vectors, the nearest tests, a proof or the judge** ([OVERWATCH-PIPELINE]). An embedding model on the same machine, five tests for each function, a mock judge until there is a key. The code that finds tests by name goes ([OVERWATCH-NO-NAME-LOOKUP]).
+- [ ] **Every knob in one module**, with the closeness among them, `overwatch knobs` and `--set` ([OVERWATCH-KNOBS]).
+- [ ] **Nothing is clean by default** ([OVERWATCH-ACCURACY]). Only a proof is reported without a judge, only the judge clears a function, and the report says where each function ended.
+- [ ] **One command for the figures.** It reads public projects at fixed versions and writes how often the right test was found, how many functions ended where, how long it took and how much memory it used. Which test runs a function comes from coverage, not from names.
+- [ ] **The comparison with Invalidator** on its 139 patches, as part of the corpus test ([OVERWATCH-REFERENCE]).
+- [ ] **An AST for all languages** ([OVERWATCH-AST]). It is built in Osprey from the lexer's tokens, and the rules become folds over it. For Osprey code, the AST and the LLVM IR come from the compiler.
+- [ ] **The second proof**, special-casing ([OVERWATCH-PROOF]): work out on the AST what the rest of the code answers for the inputs of the tests.
 
 ## Works today
 
