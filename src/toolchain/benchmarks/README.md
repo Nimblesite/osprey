@@ -74,10 +74,10 @@ raw hyperfine exports (`hf/`) are gitignored, and binaries are built in a tempor
 | `hf/*.json`    | raw [hyperfine](https://github.com/sharkdp/hyperfine) exports per case |
 
 The report is the website's [`/benchmarks`](../website/src/benchmarks.md) page; there is
-no second copy. [`report.py`](report.py) generates one tab from each results folder, into
-`benchmarks-one-machine.html` and `benchmarks-tables.html` in
-`src/toolchain/website/src/_includes/` (committed), including
-the table of runs, machines and toolchain versions behind every figure.
+no second copy. [`report.py`](report.py) generates it from `one-machine/results.json` alone, into
+`src/toolchain/website/src/_includes/benchmarks-tables.html` (committed). Every table names its CPU, OS,
+Osprey commit and language versions, and `report.py` refuses a run that does not record them all.
+`results.json` mixes machines and dates, so it never reaches the page.
 
 ## The benchmarks (24)
 
@@ -180,7 +180,7 @@ Compile commands (source of truth: [`run.sh`](run.sh)):
 | C       | `cc -O2 -o <bin> <f>.c -lm` |
 | Codon   | `codon build -release -exe -o <bin> <f>.codon` — the program written as Python-flavor Osprey would write it. `int` is 64-bit and wraps, unchecked, as in `Rust` and `C` |
 | OCaml   | `ocamlopt -O3 -unsafe -o <bin> <f>.ml` |
-| Haskell | `ghc -O2 -o <bin> <f>.hs` |
+| Haskell | `ghc -O2 -fno-full-laziness -o <bin> <f>.hs` |
 | Osprey (wasm) | `osprey <f>.osp --target=wasm32 --compile -o <f>.wasm` → `wasmtime run` |
 | Rust (wasm)   | `rustc --target wasm32-wasip1 -C opt-level=3 -o <f>.wasm` → `wasmtime run` |
 | C (wasm)      | `clang --target=wasm32-wasip1 --sysroot=<wasi> -O2 -o <f>.wasm` → `wasmtime run` |
@@ -244,11 +244,11 @@ The Osprey cases fall back to seed `1` if `randomBelow` returns an error, so a s
   The work is identical; only the iteration mechanism differs.
 - **OCaml is built without flambda** (stock `ocamlopt`), so its numbers are
   conservative versus an flambda build.
-- **Partial reruns preserve older baselines.** The current machine and measured columns are identified on [the benchmark page](../website/src/benchmarks.md). Compare languages only on its **One machine** tab.
+- **Partial reruns preserve older baselines.** `results.json` records the run behind each figure. Compare languages only on [the benchmark page](../website/src/benchmarks.md), which shows one run on one machine.
 
 ## Findings
 
-The current compiler uses plain integer values and explicit arithmetic effects. Historical timings from the Result-arithmetic compiler do not describe this implementation. The [benchmark page](../website/src/benchmarks.md) reports fresh Osprey measurements and separates them from retained language baselines.
+The current compiler uses plain integer values and explicit arithmetic effects. Historical timings from the Result-arithmetic compiler do not describe this implementation. The [benchmark page](../website/src/benchmarks.md) reports one run of every language on one machine.
 
 ARC and GC reclaim heap allocations without changing the Osprey program or its expected output. The generated `binarytrees` figures above show the memory difference; the timing tables show its runtime cost. Persistent-map operations in `wordfreq` are also structurally different from the mutable hash tables used by several other language implementations, so that comparison measures the collection choice as well as the compiler.
 

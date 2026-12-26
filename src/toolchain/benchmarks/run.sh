@@ -153,7 +153,8 @@ build() {
     codon)   codon build -release -exe -o "$out" "$dir/$name.codon" >/dev/null 2>&1 ;;
     ocaml)   cp "$dir/$name.ml" "$TMP/$name.ml" && \
              ( cd "$TMP" && ocamlopt -O3 -unsafe -o "$out" "$name.ml" >/dev/null 2>&1 ) ;;  # compile a copy: ocamlopt litters .cmi/.cmx/.o beside the source
-    haskell) ghc -O2 -outputdir "$TMP/hs_$name" -o "$out" "$dir/$name.hs" >/dev/null 2>&1 ;;
+    # Full laziness builds a repeated constant workload once: binarytrees made 1 tree, not 1,200.
+    haskell) ghc -O2 -fno-full-laziness -outputdir "$TMP/hs_$name" -o "$out" "$dir/$name.hs" >/dev/null 2>&1 ;;
     # --- wasm32-wasip1 cross-builds, run via the wasm_wrap wrapper. A case that
     #     uses a non-portable builtin (input/random/fibers) fails to link here and
     #     is reported as wasm-incompatible (a skip, not a hard failure). ---
@@ -375,5 +376,5 @@ if [[ -s "$QUIET_LOG" ]]; then
 fi
 python3 "$BENCHDIR/report.py" "$OUT" || { echo "report failed" >&2; exit 1; }
 rm -rf "$TMP"
-echo "==> done. The report is the website /benchmarks page; data in $OUT/results.json"
+echo "==> done. Data in $OUT/results.json"
 exit $fail
