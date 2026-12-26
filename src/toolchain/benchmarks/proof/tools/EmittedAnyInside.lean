@@ -9,8 +9,9 @@
       in, for EVERY int and both flags, and leaves no heap block live. The bool
       beside an int is not read as an int.
    3. `main()` returns `42` with zero live heap blocks.
-   The compiler once stored the plain int as it was; on that IR every theorem
-   of 2 and 3 faults on a pointer that is none. -/
+   The compiler once stored the plain int as it was. On that IR every theorem
+   here fails but the two about the bool, which was an `any` before and always
+   had its box. -/
 import LlvmSubset
 import EmittedAnyInsideMod
 
