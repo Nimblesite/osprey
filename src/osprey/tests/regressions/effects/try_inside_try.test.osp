@@ -3,6 +3,7 @@
 // another one (#937). The outer `try` took the fault, so the inner one gave no
 // answer, its handler stayed installed after its end, and its `finally` was
 // skipped.
+
 effect Ask {
     ask: fn(int) -> int
 }

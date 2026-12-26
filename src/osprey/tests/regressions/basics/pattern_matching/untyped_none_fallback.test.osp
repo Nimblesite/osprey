@@ -2,6 +2,7 @@
 // payload, and neither does `Error { message: "bad" }` about a success, so only the other arm of a match does (#941). The payload was taken
 // for an int: an arm of text printed 0 inside a call, and any arm but an int
 // stopped the compiler, gave 0 or crashed when the match was bound to a name.
+
 type Point = { x: int, y: int }
 
 let absent = None

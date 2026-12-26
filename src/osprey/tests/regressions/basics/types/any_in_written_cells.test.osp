@@ -2,6 +2,7 @@
 // writes keeps the type it was declared with, so a list, an option or a map of
 // `any` boxes what the arm puts in it, at every depth (#935). The arm stored
 // the plain value, and reading it back crashed.
+
 effect Store {
     put: fn(int) -> int
 }

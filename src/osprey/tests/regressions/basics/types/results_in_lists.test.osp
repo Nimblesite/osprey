@@ -2,6 +2,7 @@
 // result whatever it holds (#935). The list was typed by what a `Success`
 // carries: results of `any` were read as boxes and crashed, and results of a
 // sized number did not compile.
+
 fn boxed(x: any) -> Result<any, string> = Success { value: x }
 fn failed(x: any) -> Result<any, string> = Error { message: "bad ${x}" }
 fn small(x) -> Result<int32, string> = Success { value: x }
