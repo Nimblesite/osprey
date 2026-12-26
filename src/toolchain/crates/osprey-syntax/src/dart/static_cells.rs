@@ -680,14 +680,17 @@ impl Lowerer<'_> {
         mode: AssignMode<'_>,
         pos: Position,
     ) -> Expr {
-        let rhs = if mode.op.is_none() {
-            self.lower_typed_value(value, expected)
-        } else {
-            self.lower_expr(value)
-        };
         if mode.op.is_none() && !mode.as_expr {
-            return setter(rhs);
+            return setter(self.lower_typed_value(value, expected));
         }
+        // `x = 7` answers the `int`, whatever `x` can hold.
+        let filled = expected.filter(|_| mode.op.is_none() && !self.may_be_null(value));
+        let filled = filled.filter(|ty| matches!(ty, DartType::Nullable(_)));
+        let rhs = match filled {
+            Some(ty) => self.lower_typed_value(value, Some(ty.non_nullable())),
+            None if mode.op.is_none() => self.lower_typed_value(value, expected),
+            None => self.lower_expr(value),
+        };
         let (old, next) = ("__dart#static_old", "__dart#static_next");
         let mut stmts = Vec::new();
         let next_expr = if let (Some(bin_op), Some(read_expr)) = (mode.op, read) {
@@ -705,8 +708,13 @@ impl Lowerer<'_> {
             rhs
         };
         stmts.push(let_imm(next, next_expr, pos));
+        let stored = Expr::Identifier(next.to_owned());
+        let stored = match filled {
+            Some(_) => super::nullable::some_expr(stored),
+            None => stored,
+        };
         stmts.push(Stmt::Expr {
-            value: setter(Expr::Identifier(next.to_owned())),
+            value: setter(stored),
             doc: None,
             position: Some(pos),
         });
@@ -771,6 +779,12 @@ impl Lowerer<'_> {
             ));
         }
         None
+    }
+
+    /// Whether `value` is known to be `null` at times.
+    pub(super) fn may_be_null(&self, value: &DartExpr) -> bool {
+        matches!(value, DartExpr::Null)
+            || matches!(self.expression_type_hint(value), Some(DartType::Nullable(_)))
     }
 
     /// The setter of the top-level cell `name`, imported when another

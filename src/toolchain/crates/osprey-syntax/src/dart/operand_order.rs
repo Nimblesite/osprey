@@ -5,6 +5,7 @@
 //! first runs in a block that is the expression, so that a branch not taken
 //! runs none of it and a loop runs all of it each time.
 use super::ast::{DartArg, DartExpr, DartInterpPart, DartStmt, DartType};
+use super::collection_lists::is_control;
 use super::collection_ops::Kind;
 use super::collection_writes::{named, written_by, written_inside, written_places};
 use super::local_slots::direct_children;
@@ -23,7 +24,8 @@ impl Lowerer<'_> {
         }
         let mut ran = Vec::new();
         let ordered = self
-            .names_last(expr, &mut ran)
+            .reads_first(expr, &mut ran)
+            .or_else(|| self.names_last(expr, &mut ran))
             .or_else(|| self.operands_first(expr, &mut ran))
             .or_else(|| self.shown_last(expr, &mut ran))
             .or_else(|| self.arguments_in_turn(expr, &mut ran))?;
@@ -35,6 +37,40 @@ impl Lowerer<'_> {
         }
         let value = self.lower_expr(&ordered);
         Some(finish_block(ran, Some(value), position_of(expr)))
+    }
+
+    /// `target op= value` as `target = target op value`, and `target ??= value`
+    /// as `target ?? (target = value)`.
+    fn reads_first(&mut self, expr: &DartExpr, ran: &mut Vec<Stmt>) -> Option<DartExpr> {
+        let DartExpr::Assign {
+            target,
+            op: Some(op),
+            value,
+            postfix,
+            pos,
+        } = expr
+        else {
+            return None;
+        };
+        let assign = |target: DartExpr, value: Box<DartExpr>| DartExpr::Assign {
+            target: Box::new(target),
+            op: None,
+            value,
+            postfix: *postfix,
+            pos: *pos,
+        };
+        if op == "??" {
+            let target = self.read_ahead(target, value, ran)?;
+            return Some(DartExpr::Binary {
+                op: op.clone(),
+                left: Box::new(target.clone()),
+                right: Box::new(assign(target, value.clone())),
+                pos: *pos,
+            });
+        }
+        let write = (Some(op.as_str()), value.as_ref());
+        let (target, value) = self.old_value_first(target, write, (*pos, ran))?;
+        Some(assign(target, Box::new(value)))
     }
 
     /// `expr` over what its operands ahead of an assignment answered. `None`
@@ -187,9 +223,13 @@ impl Lowerer<'_> {
         let both = named.any(|child| self.names_collection(child))
             && children.iter().any(|child| self.may_change(child));
         both.then_some(())?;
+        let copied = spreads(expr);
         let mut ordered = expr.clone();
         let mut operands = operands_mut(&mut ordered);
         let changed = |at: usize| {
+            if copied.contains(&at) {
+                return None;
+            }
             let (before, later) = operands.split_at(at + 1);
             let name = before.last()?;
             later
@@ -362,14 +402,24 @@ pub(super) fn operands_mut(expr: &mut DartExpr) -> Vec<&mut DartExpr> {
     }
 }
 
+/// Which of the operands of `expr` are copied into it: `...xs` reads `xs` when
+/// the list gets to it, and never again.
+fn spreads(expr: &DartExpr) -> Vec<usize> {
+    let DartExpr::List(items, ..) = expr else {
+        return Vec::new();
+    };
+    let spread = |item: &DartExpr| matches!(item, DartExpr::Spread { .. });
+    let there = items.iter().filter(|item| spread(item) || !is_control(item));
+    let there = there.enumerate().filter(|(_, item)| spread(item));
+    there.map(|(at, _)| at).collect()
+}
+
 /// The value of a list item that is always there.
 fn element_mut(item: &mut DartExpr) -> Option<&mut DartExpr> {
     match item {
         DartExpr::Spread { value, .. } => Some(value),
-        DartExpr::CollectionIf { .. }
-        | DartExpr::CollectionFor { .. }
-        | DartExpr::CollectionForLoop { .. } => None,
-        _ => Some(item),
+        item if is_control(item) => None,
+        item => Some(item),
     }
 }
 

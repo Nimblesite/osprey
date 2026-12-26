@@ -118,9 +118,16 @@ impl Lowerer<'_> {
                 None => self
                     .expression_type_hint(value)
                     .or_else(|| self.expression_type_hint(target)),
-                Some("??") => self
-                    .expression_type_hint(target)
-                    .map(|ty| ty.non_nullable().clone()),
+                Some("??") => {
+                    let filled = self.expression_type_hint(value);
+                    let nullable = matches!(filled, Some(DartType::Nullable(_)));
+                    let ty = self.expression_type_hint(target)?;
+                    Some(if nullable {
+                        ty
+                    } else {
+                        ty.non_nullable().clone()
+                    })
+                }
                 Some(_) => self.expression_type_hint(target),
             },
             DartExpr::Index { .. } | DartExpr::Map(..) | DartExpr::MapElements(..) => {

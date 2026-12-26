@@ -45,7 +45,7 @@ impl Lowerer<'_> {
             },
         };
         let chosen = self.chosen(start, pos, |_, name, pos| {
-            let open = open.unwrap_or_else(|| is_null(name, pos));
+            let open = open.unwrap_or_else(|| is_null(DartExpr::Ident(name.to_owned()), pos));
             vec![only_if(open, vec![assign(name, right, pos)], pos)]
         });
         Some(self.lower_expr(&chosen))
@@ -364,8 +364,22 @@ fn assign(name: &str, value: &DartExpr, pos: Position) -> DartStmt {
     }
 }
 
+/// `target = value;` for a variable, a field or an index.
+pub(super) fn written(target: DartExpr, value: &DartExpr, pos: Position) -> DartStmt {
+    let value = value.clone();
+    match target {
+        DartExpr::Ident(name) => assign(&name, &value, pos),
+        target => DartStmt::MemberAssign {
+            target,
+            op: None,
+            value,
+            pos,
+        },
+    }
+}
+
 /// `if (open) { run }`.
-fn only_if(open: DartExpr, run: Vec<DartStmt>, pos: Position) -> DartStmt {
+pub(super) fn only_if(open: DartExpr, run: Vec<DartStmt>, pos: Position) -> DartStmt {
     DartStmt::If {
         cond: open,
         then_branch: run,
@@ -381,8 +395,8 @@ fn negated(expr: &DartExpr) -> DartExpr {
     }
 }
 
-fn is_null(name: &str, pos: Position) -> DartExpr {
-    binary("==", DartExpr::Ident(name.to_owned()), DartExpr::Null, pos)
+pub(super) fn is_null(value: DartExpr, pos: Position) -> DartExpr {
+    binary("==", value, DartExpr::Null, pos)
 }
 
 fn binary(op: &str, left: DartExpr, right: DartExpr, pos: Position) -> DartExpr {

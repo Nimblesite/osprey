@@ -706,6 +706,11 @@ impl Lowerer<'_> {
         let param_ty = as_expr
             .then(|| self.setter_param_type(receiver, field))
             .flatten();
+        let may_be_null = self.may_be_null(value);
+        let param_ty = param_ty.map(|ty| match ty {
+            DartType::Nullable(ty) if op.is_none() && !may_be_null => *ty,
+            ty => ty,
+        });
         let yielded = as_expr
             .then(|| self.bind_setter_temp(&assigned, param_ty.as_ref(), pos, &mut statements));
         let argument = yielded.clone().map_or(assigned, DartExpr::Ident);
