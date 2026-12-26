@@ -38,6 +38,10 @@ void t_term_tty(void);
 // the key decoder over fed bytes [BUILTIN-TERM].
 void t_term(void);
 
+// `input()` on files and pipes: each line whole, nothing behind it taken
+// [BUILTIN-INPUT-PIECES].
+void t_stdin_lines(void);
+
 // Run `fn` in a forked child with stdin fed `input` and stdout captured; assert
 // its exit code and, when `want_out` is non-NULL, its exact output.
 void run_child_expect(int (*fn)(void), const char *input, const char *want_out, int want_exit);

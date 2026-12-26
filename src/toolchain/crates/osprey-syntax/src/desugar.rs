@@ -44,6 +44,17 @@ pub(crate) fn ctor_pattern(name: String, binders: Vec<String>) -> Pattern {
                 sub_patterns: vec![Pattern::Wildcard],
             };
         }
+        // `Error Low` names a case of the payload, so it tests the payload and
+        // binds nothing ([PATTERN-NESTED]). Read as a binder it took every case.
+        if let [case] = binders.as_slice()
+            && osprey_ast::is_constructor_name(case)
+        {
+            return Pattern::Constructor {
+                name,
+                fields: Vec::new(),
+                sub_patterns: vec![Pattern::Binding(case.clone())],
+            };
+        }
         return Pattern::Constructor {
             name,
             fields: binders,

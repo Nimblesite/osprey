@@ -1,0 +1,23 @@
+// A type written in an arm is the type the value has: nothing tests it at run
+// time, so any other one read the value's bits as that type and crashed (#917).
+// Only an `any` value is tested. [TYPE-ANY-REIFIED]
+type Shape = Circle { r: int } | Square { s: int }
+
+fn text(x: int) = match x {
+    n: string => length(n)
+}
+
+fn joined(xs: List<int>) = match xs {
+    n: List<string> => length(join(n, "-"))
+}
+
+fn roundness(x: Shape) = match x {
+    c: Circle => 1
+}
+
+fn slot(xs: List<int>) = match xs {
+    [n: string, ...rest] => n
+    _ => ""
+}
+
+print("${text(12)} ${joined([12])} ${roundness(Square { s: 2 })} ${slot([12])}")
