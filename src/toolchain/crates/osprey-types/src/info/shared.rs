@@ -6,8 +6,11 @@
 //! instantiated. Implements [TYPE-GENERICS-APPLY].
 
 use crate::ty::{Type, VarId};
-use std::collections::HashMap;
-use std::sync::Arc;
+use std::borrow::Borrow;
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::hash::Hash;
+use std::sync::{Arc, OnceLock};
 
 pub(crate) type Bindings = HashMap<VarId, Type>;
 
@@ -79,6 +82,16 @@ impl Typed for super::HandlerSite {
     }
 }
 
+impl Typed for super::Recorded {
+    fn types(&self) -> impl Iterator<Item = &Type> {
+        self.iter().map(|(_, _, ty)| ty)
+    }
+
+    fn types_mut(&mut self) -> impl Iterator<Item = &mut Type> {
+        Arc::make_mut(self).iter_mut().map(|(_, _, ty)| ty)
+    }
+}
+
 /// Whether `bindings` instantiates a variable that `value` mentions.
 fn touched(value: &impl Typed, bindings: &Bindings) -> bool {
     let bound = |var| bindings.contains_key(&var);
@@ -105,51 +118,75 @@ pub(crate) fn specialize_sites<V: Typed>(
     }
 }
 
-/// Values by name: one table shared by every specialization, and the few
+/// Values by key: one table shared by every specialization, and the few
 /// entries each specialization instantiated.
 #[derive(Debug, Clone)]
-pub struct Named<V> {
-    shared: Arc<HashMap<String, V>>,
-    /// The names whose shared value mentions a type variable: all a call can instantiate.
-    open: Arc<[String]>,
-    instantiated: HashMap<String, V>,
+pub struct Table<K, V> {
+    shared: Arc<HashMap<K, V>>,
+    /// Each type variable → the keys whose shared value mentions it: all that a
+    /// call binding it can instantiate. Built by the first specialization.
+    open: Arc<OnceLock<HashMap<VarId, Vec<K>>>>,
+    instantiated: HashMap<K, V>,
 }
 
-impl<V> Default for Named<V> {
+/// Values by name.
+pub type Named<V> = Table<String, V>;
+
+impl<K, V> Default for Table<K, V> {
     fn default() -> Self {
+        Self::from(HashMap::new())
+    }
+}
+
+impl<K, V> From<HashMap<K, V>> for Table<K, V> {
+    fn from(shared: HashMap<K, V>) -> Self {
         Self {
-            shared: Arc::default(),
+            shared: Arc::new(shared),
             open: Arc::default(),
             instantiated: HashMap::new(),
         }
     }
 }
 
-impl<V> Named<V> {
-    /// The value under `name`, as this specialization instantiated it.
+impl<K: Eq + Hash, V> Table<K, V> {
+    /// The value under `key`, as this specialization instantiated it.
     #[must_use]
-    pub fn get(&self, name: &str) -> Option<&V> {
-        self.instantiated
-            .get(name)
-            .or_else(|| self.shared.get(name))
+    pub fn get<Q: Eq + Hash + ?Sized>(&self, key: &Q) -> Option<&V>
+    where
+        K: Borrow<Q>,
+    {
+        self.instantiated.get(key).or_else(|| self.shared.get(key))
     }
 
-    /// Whether a value is recorded under `name`.
+    /// Whether a value is recorded under `key`.
     #[must_use]
-    pub fn contains_key(&self, name: &str) -> bool {
-        self.shared.contains_key(name)
+    pub fn contains_key<Q: Eq + Hash + ?Sized>(&self, key: &Q) -> bool
+    where
+        K: Borrow<Q>,
+    {
+        self.shared.contains_key(key)
     }
 
-    /// Every name with its value, in no particular order.
-    pub fn iter(&self) -> impl Iterator<Item = (&String, &V)> {
+    /// Every key with its value, in no particular order.
+    pub fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
         self.shared
             .iter()
-            .map(|(name, value)| (name, self.instantiated.get(name).unwrap_or(value)))
+            .map(|(key, value)| (key, self.instantiated.get(key).unwrap_or(value)))
     }
 }
 
-impl<'a, V> IntoIterator for &'a Named<V> {
-    type Item = (&'a String, &'a V);
+impl<K: Clone + Eq + Hash, V: Clone> Table<K, V> {
+    /// The entries, to change in place before any call specializes them.
+    pub(crate) fn entries_mut(&mut self) -> &mut HashMap<K, V> {
+        self.open = Arc::default();
+        let entries = Arc::make_mut(&mut self.shared);
+        entries.extend(self.instantiated.drain());
+        entries
+    }
+}
+
+impl<'a, K: Eq + Hash, V> IntoIterator for &'a Table<K, V> {
+    type Item = (&'a K, &'a V);
     type IntoIter = Box<dyn Iterator<Item = Self::Item> + 'a>;
 
     fn into_iter(self) -> Self::IntoIter {
@@ -157,35 +194,44 @@ impl<'a, V> IntoIterator for &'a Named<V> {
     }
 }
 
-impl<V: Typed> From<HashMap<String, V>> for Named<V> {
-    fn from(shared: HashMap<String, V>) -> Self {
-        let open = shared
-            .iter()
-            .filter(|(_, value)| value.types().any(crate::has_type_var))
-            .map(|(name, _)| name.clone())
-            .collect();
-        Self {
-            shared: Arc::new(shared),
-            open,
-            instantiated: HashMap::new(),
+impl<K: Clone + Eq + Hash, V: Typed> Table<K, V> {
+    /// The keys whose value can mention a variable `bindings` instantiates: the
+    /// shared ones that do, and those an earlier specialization rewrote.
+    fn candidates(&self, bindings: &Bindings) -> HashSet<K> {
+        let open = self.open.get_or_init(|| mentions(&self.shared));
+        bindings
+            .keys()
+            .filter_map(|var| open.get(var))
+            .flatten()
+            .chain(self.instantiated.keys())
+            .cloned()
+            .collect()
+    }
+
+    /// Instantiate every value that mentions a bound variable.
+    pub(crate) fn specialize(&mut self, bindings: &Bindings) {
+        self.specialize_with(bindings, |value| {
+            touched(value, bindings).then(|| instantiated(value, bindings))
+        });
+    }
+
+    /// Replace each value that can mention a bound variable by what `rewrite` makes of it.
+    pub(crate) fn specialize_with(
+        &mut self,
+        bindings: &Bindings,
+        rewrite: impl Fn(&V) -> Option<V>,
+    ) {
+        for key in self.candidates(bindings) {
+            if let Some(value) = self.get(&key).and_then(&rewrite) {
+                drop(self.instantiated.insert(key, value));
+            }
         }
     }
 }
 
 impl<V: Typed> Named<V> {
-    /// Instantiate `function`'s value, or every value when no function is named.
-    pub(crate) fn specialize(&mut self, function: Option<&str>, bindings: &Bindings) {
-        match function {
-            Some(name) => self.instantiate(name, bindings),
-            None => {
-                for name in Arc::clone(&self.open).iter() {
-                    self.instantiate(name, bindings);
-                }
-            }
-        }
-    }
-
-    fn instantiate(&mut self, name: &str, bindings: &Bindings) {
+    /// Instantiate the value under `name` alone.
+    pub(crate) fn specialize_one(&mut self, name: &str, bindings: &Bindings) {
         let value = self
             .get(name)
             .filter(|value| touched(*value, bindings))
@@ -195,3 +241,26 @@ impl<V: Typed> Named<V> {
         }
     }
 }
+
+/// Each type variable → the keys whose value mentions it.
+fn mentions<K: Clone, V: Typed>(values: &HashMap<K, V>) -> HashMap<VarId, Vec<K>> {
+    let mut index: HashMap<VarId, Vec<K>> = HashMap::new();
+    for (key, value) in values {
+        let vars = RefCell::new(HashSet::new());
+        for ty in value.types() {
+            // Never "found", so the walk visits every variable.
+            let _ = crate::ty::any_type_var(ty, &|var| {
+                let _ = vars.borrow_mut().insert(var);
+                false
+            });
+        }
+        for var in vars.into_inner() {
+            index.entry(var).or_default().push(key.clone());
+        }
+    }
+    index
+}
+
+#[cfg(test)]
+#[path = "shared_tests.rs"]
+mod tests;

@@ -62,7 +62,9 @@ end-of-file with nothing read, including when stdin is closed or not connected,
 the result is `None`, so an empty line and no input never look alike. Each line arrives as `Some`, and `None` means end of input only. Elapsed silence is not
 end-of-file: a producer that is connected but has not written yet is waited for,
 so a slow writer's line still arrives whole. A launcher that cannot supply input
-must close the child's standard input. Parse the line with
+must close the child's standard input. `input` takes the line and its newline and
+nothing behind them, so a key read or a child process that follows gets the rest.
+Parse the line with
 `parseInt`/`parseFloat` when a number is wanted.
 
 ```osprey
@@ -83,6 +85,8 @@ n =
                 Error _ => 0
         None => 0
 ```
+
+**[BUILTIN-INPUT-PIECES]** Reading a line from a file, or from a pipe on Linux, takes a few system calls and not one for each byte. A terminal, and a pipe on other systems, is still read byte by byte, because bytes read too far could not be given back.
 
 ### `args() -> List<string>` — [BUILTIN-PROCESS-ARGS]
 Returns the program's command-line arguments in order, without the program
