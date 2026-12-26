@@ -45,6 +45,11 @@ impl ParameterUse {
         if self.is_field_row_check() {
             return;
         }
+        // Entering the same fiber or `handle` again, as a recursive function does,
+        // adds nothing.
+        if matches!(scope, Scope::Fiber(_) | Scope::Arms(_)) && self.scopes.contains(&scope) {
+            return;
+        }
         match (self.scopes.last_mut(), scope) {
             (Some(Scope::Handled(inner)), Scope::Handled(outer)) => {
                 for (requirement, count) in outer {
@@ -59,7 +64,7 @@ impl ParameterUse {
 
 /// Whether `open` is `resolved` with some arguments left to inference: the same
 /// arity, each argument equal or an inference variable.
-fn instantiates(open: &[String], resolved: &[String]) -> bool {
+pub(super) fn instantiates(open: &[String], resolved: &[String]) -> bool {
     open.len() == resolved.len()
         && open
             .iter()
@@ -136,6 +141,7 @@ impl Summary {
         if merge == super::solver::Merge::Recompute {
             self.parameter_uses.clear();
             self.field_row_violations.clear();
+            self.arms_on_fibers.clear();
         }
         if !joined {
             self.unresolved_dynamic_call = false;
@@ -154,6 +160,8 @@ impl Summary {
 
     pub(super) fn union(&mut self, other: Self) {
         self.required.merge(other.required);
+        self.spawned.merge(other.spawned);
+        self.arms_on_fibers.merge(other.arms_on_fibers);
         self.diverges |= other.diverges;
         self.runtime_builtins.merge(other.runtime_builtins);
         self.field_row_violations.merge(other.field_row_violations);
@@ -211,36 +219,36 @@ impl Summary {
     /// Pass every requirement `answers` matches through one answering
     /// activation: it is discharged unless a mask still skips it.
     fn discharged(mut self, answers: impl Fn(&Requirement) -> u32) -> Self {
-        if !self.required.iter().any(|r| answers(r) > 0) {
-            return self;
+        for requests in [&mut self.required, &mut self.spawned] {
+            if requests.iter().any(|r| answers(r) > 0) {
+                *requests = std::mem::take(requests)
+                    .into_iter()
+                    .filter_map(|r| match answers(&r) {
+                        0 => Some(r),
+                        handlers => r.passed(handlers),
+                    })
+                    .collect();
+            }
         }
-        self.required = std::mem::take(&mut self.required)
-            .into_iter()
-            .filter_map(|r| match answers(&r) {
-                0 => Some(r),
-                handlers => r.passed(handlers),
-            })
-            .collect();
         self
     }
 
     /// `mask` over this summary: each request of the masked identity skips one
     /// more answering activation ([EFFECTS-MASK]).
     pub(super) fn masked(mut self, effect: &str, arguments: &[String]) -> Self {
-        if self
-            .required
-            .iter()
-            .any(|r| r.effect == effect && r.arguments == arguments)
-        {
-            self.required = std::mem::take(&mut self.required)
-                .into_iter()
-                .map(|mut r| {
-                    if r.effect == effect && r.arguments == arguments {
-                        r.masked = (r.masked + 1).min(MASK_LIMIT);
-                    }
-                    r
-                })
-                .collect();
+        let skips = |r: &Requirement| r.effect == effect && r.arguments == arguments;
+        for requests in [&mut self.required, &mut self.spawned] {
+            if requests.iter().any(skips) {
+                *requests = std::mem::take(requests)
+                    .into_iter()
+                    .map(|mut r| {
+                        if skips(&r) {
+                            r.masked = (r.masked + 1).min(MASK_LIMIT);
+                        }
+                        r
+                    })
+                    .collect();
+            }
         }
         let scope = Scope::Masked {
             effect: effect.to_owned(),
@@ -266,6 +274,8 @@ impl Summary {
         scopes.iter().fold(self, |summary, scope| match scope {
             Scope::Handled(excluded) => summary.excluding(excluded),
             Scope::Masked { effect, arguments } => summary.masked(effect, arguments),
+            Scope::Fiber(arm) => summary.on_fiber(arm.as_deref()),
+            Scope::Arms(arms) => summary.reaching(arms),
             Scope::FieldRow(_) => summary,
         })
     }

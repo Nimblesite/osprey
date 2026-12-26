@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-codegen/src/arithmetic.rs
++++ b/src/toolchain/crates/osprey-codegen/src/arithmetic.rs
+@@ -211,5 +211,5 @@ pub(crate) fn int_division(cg: &mut Codegen, left: Value, right: Value) -> Resul
+     let ty = n.llvm();
+     if let Some(zero) = zero {
+-        guard(cg, &zero, "divideByZero")?;
++        guard(cg, &zero, "remainderByZero")?;
+     }
+     if let Some(bad) = bad {

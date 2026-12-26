@@ -215,6 +215,9 @@ pub(super) fn emit_resuming_body_fn(
 ) -> Result<AnswerShape> {
     let saved = cg.enter_nested_body(body);
     reload_resuming_env(cg, caps, env_ty);
+    if !super::abort_ctx::is_wasm(cg) {
+        cg.abort.source = super::AbortCtxSource::BodyThread;
+    }
     let body = crate::expr::gen_body(cg, body)?;
     let body = crate::listlit::escaping(cg, body);
     // A body that only throws never produces a value. Its catch arm still

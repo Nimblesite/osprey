@@ -1,6 +1,15 @@
 # [PROOF-GUARD-TESTED] What answers each line of owed.txt. scripts/proof/proof-guard-tested.sh says what the fields mean and
 # tries every break: `name | proved | proof file` or `name | tested | runner | test | break`.
 # A tested line shows many cases, not all of them. Turn it into a proof when one about the shipped code can be written.
+arithmetic-exact | tested | cargo osprey-cli model_suite | arithmetic::every_operator_is_exact_or_faults_on_every_pair_of_edge_values | scripts/proof/proof-guard/breaks/arithmetic-exact-minimum.patch
+arithmetic-exact | tested | cargo osprey-cli model_suite | arithmetic::every_operator_is_exact_or_faults_with_an_operand_the_compiler_can_see | scripts/proof/proof-guard/breaks/arithmetic-exact-minus-one.patch
+arithmetic-exact | tested | cargo osprey-cli model_suite | arithmetic::every_operator_is_exact_or_faults_on_every_pair_of_bytes | scripts/proof/proof-guard/breaks/arithmetic-exact-fault-kind.patch
+arithmetic-exact | tested | cargo osprey-cli model_suite | arithmetic::every_operator_is_exact_or_faults_on_every_pair_of_edge_values | scripts/proof/proof-guard/breaks/arithmetic-exact-unsigned.patch
+arithmetic-exact | tested | cargo osprey-cli model_suite | arithmetic::every_operator_is_exact_or_faults_on_every_pair_of_bytes | scripts/proof/proof-guard/breaks/arithmetic-exact-overflow.patch
+first-fault | tested | cargo osprey-cli model_suite | first_fault::the_first_fault_ends_a_random_expression_and_its_kind_arrives | scripts/proof/proof-guard/breaks/first-fault-kinds.patch
+first-fault | tested | cargo osprey-cli model_suite | first_fault::the_first_fault_ends_a_random_expression_and_its_kind_arrives | scripts/proof/proof-guard/breaks/first-fault-stale.patch
+first-fault | tested | cargo osprey-cli model_suite | first_fault::the_first_fault_ends_a_random_expression_and_its_kind_arrives | scripts/proof/proof-guard/breaks/first-fault-merged.patch
+first-fault | tested | cargo osprey-cli model_suite | first_fault::the_first_fault_ends_a_random_expression_and_its_kind_arrives | scripts/proof/proof-guard/breaks/first-fault-one-kind.patch
 empty-row | tested | cargo osprey-types promises | empty_rows::a_static_handler_lets_no_unfinished_work_out | scripts/proof/proof-guard/breaks/empty-row-payload-unseen.patch
 empty-row | tested | cargo osprey-types promises | empty_rows::a_static_handler_lets_no_unfinished_work_out | scripts/proof/proof-guard/breaks/empty-row-element-unseen.patch
 empty-row | tested | cargo osprey-types promises | empty_rows::an_answer_around_the_run_empties_the_row_where_it_reaches | scripts/proof/proof-guard/breaks/empty-row-callback-forgiven.patch

@@ -303,6 +303,15 @@ and an undischargeable callback. Compiler-provided host operations retain
 their declared target capabilities; this rule does not turn builtin I/O into
 untracked pure computation.
 
+`[EFFECTS-ARM-SCOPE]` An arm runs outside its own `handle`, with the handlers
+that were in force where the `handle` was entered. An operation it performs, a
+fault it raises and an abort it makes pass its own handler and every handler and
+`try` between it and the call. The arm of a `control once` operation keeps this
+scope before and after `resume`. A fault or an abort that leaves the resumed body
+comes back to `resume`, so a `try` or a handler around `resume` in the arm answers
+it. A `spawn` body may perform a value operation only if its arm needs no control
+operation from outside ([ERR-FIBER](0011-LightweightFibersAndConcurrency.md#fibers-and-c-callbacks-err-fiber)).
+
 Effect requirements propagate through calls, generic/higher-order arguments,
 returned closures, fields and fibers. Constructing a closure does not perform
 its latent operations, and being constructed inside a handler does not discharge
