@@ -10,6 +10,10 @@ use osprey_ast::{
 
 /// The binder a cascade's receiver is held in while its sections run.
 const CASCADE_BINDER: &str = "__dart#cascade";
+/// What an index of a `null` raises.
+const INDEXED_NULL: &str = "NoSuchMethodError: The method '[]' was called on null.";
+/// What an index raises where the run finds no map it can read.
+const UNTYPED_MAP: &str = "UnimplementedError: an index of a value that is no map of numbers, texts or `dynamic` values, where the program does not say its type";
 
 impl Lowerer<'_> {
     pub(super) fn lower_index(
@@ -29,17 +33,8 @@ impl Lowerer<'_> {
                 super::stdlib_methods::list_element_of(&owner).cloned()
             })
             .map(|ty| self.lower_type(&ty));
-        let is_erased_map = self.expression_type_hint(target).is_some_and(|ty| {
-            matches!(
-                DartType::non_nullable(&ty),
-                DartType::Named { name, args, .. }
-                    if args.is_empty() && matches!(name.as_str(), "Object" | "dynamic")
-            )
-        }) && self.expression_type_hint(index).is_some_and(|ty| {
-            matches!(DartType::non_nullable(&ty), DartType::Named { name, .. } if name == "String")
-        });
-        if is_erased_map {
-            return self.lower_erased_map_index(target, index);
+        if self.reads_untyped_map(target, index) {
+            return self.lower_erased_map_index(target, index, pos);
         }
         let is_map = self.expression_type_hint(target).is_some_and(|ty| {
             matches!(
@@ -55,7 +50,7 @@ impl Lowerer<'_> {
             let map_expr = self.lower_expr(target);
             let key_expr = self.lower_key_of(target, index);
             let get = positional_call("mapGet", vec![map_expr, key_expr]);
-            return nullable::result_as_nullable(get);
+            return self.lower_map_read(target, get);
         }
         let target = self.lower_expr(target);
         let index = self.lower_expr(index);
@@ -72,38 +67,59 @@ impl Lowerer<'_> {
         )
     }
 
-    fn lower_erased_map_index(&mut self, target: &DartExpr, index: &DartExpr) -> Expr {
-        let src_nullable = matches!(
-            self.expression_type_hint(target),
-            Some(DartType::Nullable(_))
-        );
-        let map_expr = self.lower_expr(target);
-        let key_expr = self.lower_key_of(target, index);
-        let mut map_ty = osprey_ast::TypeExpr::named("Map");
-        map_ty.generic_params = vec![
-            osprey_ast::TypeExpr::named("string"),
-            osprey_ast::TypeExpr::named("any"),
-        ];
-        let typed = Pattern::TypeAnnotated {
-            name: "__dart#em".to_owned(),
-            ty: map_ty,
+    /// `get`, a lookup in `map`, as Dart's `V?`: `null` for a key that is not
+    /// there, and for one that was given `null`.
+    fn lower_map_read(&self, map: &DartExpr, get: Expr) -> Expr {
+        let map = self.expression_type_hint(map);
+        let held = map
+            .as_ref()
+            .and_then(|ty| super::map_keys::type_arguments(ty).get(1));
+        let value = Expr::Identifier("value".to_owned());
+        let value = match held {
+            Some(DartType::Nullable(_)) => value,
+            Some(ty) if super::lower_context::is_erased_type(ty) && self.project.is_some() => {
+                positional_call("dartHeld", vec![value])
+            }
+            _ => nullable::some_expr(value),
         };
-        let lookup = positional_call(
-            "mapGet",
-            vec![Expr::Identifier("__dart#em".to_owned()), key_expr],
-        );
-        let wrapped = match_success(
-            lookup,
-            None,
-            nullable::some_expr(Expr::Identifier("value".to_owned())),
-            nullable::null_expr(),
-        );
-        nullable::match_maybe_some(
-            src_nullable,
-            map_expr,
-            typed,
-            wrapped,
-            nullable::null_expr(),
+        match_success(get, None, value, nullable::null_expr())
+    }
+
+    /// Whether `target[index]` looks a text up in an `Object` or a `dynamic`.
+    pub(super) fn reads_untyped_map(&self, target: &DartExpr, index: &DartExpr) -> bool {
+        let hint = |expr| self.expression_type_hint(expr);
+        hint(target).is_some_and(|ty| super::lower_context::is_erased_type(ty.non_nullable()))
+            && is_dart_named(hint(index).as_ref(), "String")
+    }
+
+    /// `target[index]` where `target` is an `Object` or a `dynamic`: only the
+    /// run knows what its map holds. What it cannot look up is a `throw`.
+    fn lower_erased_map_index(
+        &mut self,
+        target: &DartExpr,
+        index: &DartExpr,
+        pos: Position,
+    ) -> Expr {
+        const MAP: &str = "__dart#em";
+        let hint = self.expression_type_hint(target);
+        let map = self.lower_expr(target);
+        let key = self.lower_key_of(target, index);
+        self.raises_null_check = true;
+        let mut held = super::synthetic_named("Option");
+        held.generic_params = vec![super::synthetic_named("any")];
+        let read = |map: Expr| {
+            let found = positional_call("dartHeldAt", vec![map, key]);
+            nullable::checked_result(found, UNTYPED_MAP, Some((held.clone(), pos)))
+        };
+        if !matches!(hint, Some(DartType::Nullable(_))) {
+            return read(map);
+        }
+        let read = read(Expr::Identifier(MAP.to_owned()));
+        nullable::match_some(
+            map,
+            MAP,
+            read,
+            super::faults::raise_as(INDEXED_NULL, Some((held, pos))),
         )
     }
 

@@ -10,17 +10,20 @@
 use super::ast::{DartExpr, DartType};
 use super::lambda_answers::Given;
 use super::lower::Lowerer;
-use super::lower_context::named_dart_type;
+use super::lower_context::{is_erased_type, named_dart_type};
+use super::lower_expr::finish_block;
 use super::lower_forms::positional_call;
 use super::map_keys::{key_type, type_arguments};
+use super::nullable::{null_expr, some_expr};
 use super::numbers::{as_double, takes_double};
 use super::parser::Parser;
 use super::stdlib_methods::list_element_of;
 use super::token::TokenKind;
-use osprey_ast::{Expr, MapEntry, Parameter, Position, TypeExpr};
+use osprey_ast::{Expr, MapEntry, Parameter, Position, Stmt, TypeExpr};
 
 const ACCUMULATOR: &str = "__dart#map_accumulator";
 const PART: &str = "__dart#map_part";
+const HELD: &str = "__dart#mvn";
 
 impl Parser {
     /// `{k: v, …}`, a map literal with control-flow elements, or an untyped
@@ -206,10 +209,15 @@ fn map_of(sides: Vec<Sides>, pos: Position) -> DartType {
     }
 }
 
-/// The one type of values of `types`: `Object` when they differ, nullable when
-/// one is, and `None` when one is unknown.
+/// The one type of values of `types`: `dynamic` when one is, `Object` when
+/// they differ, nullable when one is, and `None` when one is unknown.
 fn among_all(types: Vec<Option<DartType>>) -> Option<DartType> {
     let types = types.into_iter().collect::<Option<Vec<_>>>()?;
+    let is_dynamic =
+        |ty: &&DartType| matches!(ty, DartType::Named { name, .. } if name == "dynamic");
+    if let Some(held) = types.iter().find(is_dynamic) {
+        return Some(held.clone());
+    }
     let object = || named_dart_type("Object", Position::default());
     let mut present = types
         .iter()
@@ -301,10 +309,15 @@ impl Lowerer<'_> {
                 Some(map_of(sides.collect(), Position { line: 1, column: 1 }))
             }
             DartExpr::MapElements(items, pos, None) => Some(self.elements_type(items, *pos)),
+            DartExpr::Index { target, index, pos } if self.reads_untyped_map(target, index) => {
+                let held = named_dart_type("dynamic", *pos);
+                Some(DartType::Nullable(Box::new(held)))
+            }
             DartExpr::Index { target, .. } => match self.expression_type_hint(target)? {
-                DartType::Named { name, args, .. } if name == "Map" => {
-                    Some(DartType::Nullable(Box::new(args.get(1)?.clone())))
-                }
+                DartType::Named { name, args, .. } if name == "Map" => Some(match args.get(1)? {
+                    held @ DartType::Nullable(_) => held.clone(),
+                    held => DartType::Nullable(Box::new(held.clone())),
+                }),
                 list => list_element_of(&list).cloned(),
             },
             _ => None,
@@ -375,48 +388,74 @@ impl Lowerer<'_> {
             (key.clone(), widened.unwrap_or_else(|| value.clone()))
         };
         let entries: Vec<_> = entries.iter().map(read).collect();
-        let mut any_null = false;
-        let mut inner_kinds: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
-        let mut hints: Vec<Option<DartType>> = Vec::with_capacity(entries.len());
-        for (_, value) in &entries {
-            if matches!(value, DartExpr::Null) {
-                any_null = true;
-                hints.push(None);
-                continue;
-            }
-            let hint = self.expression_type_hint(value);
-            if let Some(h) = &hint {
-                if matches!(h, DartType::Nullable(_)) {
-                    any_null = true;
-                }
-                let _ =
-                    inner_kinds.insert(super::lower::dart_type_string(DartType::non_nullable(h)));
-            }
-            hints.push(hint);
-        }
-        let heterogeneous = inner_kinds.len() > 1 || inner_kinds.contains("any");
         let joined = match ty {
             Some(_) => None,
             None => self.map_type_hint(&DartExpr::Map(entries.clone(), None)),
         };
+        let held = ty
+            .or(joined.as_ref())
+            .and_then(|ty| type_arguments(ty).get(1))
+            .cloned();
+        let held = held.or_else(|| self.known_among(&entries));
         let key_type = ty.or(joined.as_ref()).and_then(key_type);
         let lowered = entries
             .iter()
-            .zip(hints)
-            .map(|((key, value), hint)| {
-                let raw = self.lower_expr(value);
-                let val = if heterogeneous {
-                    upcast_map_value(raw, value, hint.as_ref(), any_null)
-                } else {
-                    raw
-                };
-                MapEntry {
-                    key: self.lower_map_key(key, key_type),
-                    value: val,
-                }
+            .map(|(key, value)| MapEntry {
+                key: self.lower_map_key(key, key_type),
+                value: self.lower_held(value, held.as_ref()),
             })
             .collect();
         Expr::Map(lowered)
+    }
+
+    /// The type of the values of `entries` where that of some is unknown: one
+    /// that takes them all when those that are known differ.
+    fn known_among(&self, entries: &[(DartExpr, DartExpr)]) -> Option<DartType> {
+        let none = Given::new();
+        let types = entries
+            .iter()
+            .map(|(_, value)| self.side_type(value, &none));
+        among_all(types.filter(Option::is_some).collect())
+            .filter(|ty| is_erased_type(ty.non_nullable()))
+    }
+
+    /// `value` as a map holds it whose values are of type `declared`. A value
+    /// in an untyped map is an `any`, and a `null` in one is told by its type
+    /// ([TYPE-ANY-REIFIED]).
+    pub(super) fn lower_held(&mut self, value: &DartExpr, declared: Option<&DartType>) -> Expr {
+        let Some(declared) = declared.filter(|ty| is_erased_type(ty.non_nullable())) else {
+            return self.lower_typed_value(value, declared);
+        };
+        let nullable = matches!(declared, DartType::Nullable(_));
+        let given = matches!(
+            self.expression_type_hint(value),
+            Some(DartType::Nullable(_))
+        );
+        let position = super::operand_order::position_of(value);
+        let missing = || {
+            if nullable {
+                null_expr()
+            } else {
+                positional_call("dartHeldNull", Vec::new())
+            }
+        };
+        if matches!(value, DartExpr::Null) {
+            return missing();
+        }
+        let raw = self.lower_expr(value);
+        let present = |value: Expr| {
+            let held = as_any(value, position);
+            if nullable {
+                some_expr(held)
+            } else {
+                held
+            }
+        };
+        if given {
+            let some = present(Expr::Identifier(HELD.to_owned()));
+            return super::nullable::match_some(raw, HELD, some, missing());
+        }
+        present(raw)
     }
 
     /// One `key: value` entry as the one-entry map it contributes.
@@ -428,35 +467,21 @@ impl Lowerer<'_> {
     }
 }
 
-fn upcast_map_value(raw: Expr, source: &DartExpr, hint: Option<&DartType>, any_null: bool) -> Expr {
-    let position = Some(super::operand_order::position_of(source));
-    let as_any = |val: Expr| Expr::Block {
-        statements: vec![osprey_ast::Stmt::Let {
-            name: "__dart#mv".to_owned(),
+/// `value` as an `any`.
+fn as_any(value: Expr, position: Position) -> Expr {
+    const ANY: &str = "__dart#mv";
+    finish_block(
+        vec![Stmt::Let {
+            name: ANY.to_owned(),
             mutable: false,
             ty: Some(TypeExpr::named("any")),
-            value: val,
+            value,
             doc: None,
-            position,
+            position: Some(position),
         }],
-        value: Some(Box::new(Expr::Identifier("__dart#mv".to_owned()))),
+        Some(Expr::Identifier(ANY.to_owned())),
         position,
-    };
-    if !any_null {
-        return as_any(raw);
-    }
-    if matches!(source, DartExpr::Null) {
-        return raw;
-    }
-    if matches!(hint, Some(DartType::Nullable(_))) {
-        return super::nullable::match_some(
-            raw,
-            "__dart#mvn",
-            super::nullable::some_expr(as_any(Expr::Identifier("__dart#mvn".to_owned()))),
-            super::nullable::null_expr(),
-        );
-    }
-    super::nullable::some_expr(as_any(raw))
+    )
 }
 
 fn parameter(name: &str) -> Parameter {
