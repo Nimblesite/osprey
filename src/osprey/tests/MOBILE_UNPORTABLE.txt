@@ -78,6 +78,7 @@ src/osprey/tests/regressions/effects/http_state_levels.test.osp HTTP builtin `ht
 src/osprey/tests/regressions/effects/http_state_levels.test.ospml HTTP builtin `httpResponseBody`
 src/osprey/tests/regressions/effects/retry_until_valid.test.osp a continuation for `Prompt.ask` (a suspended continuation cannot cross or outlive a synchronous host call)
 src/osprey/tests/regressions/effects/retry_until_valid.test.ospml a continuation for `Prompt.ask` (a suspended continuation cannot cross or outlive a synchronous host call)
+src/osprey/tests/regressions/effects/try_inside_try.test.osp a continuation for `Stop.stop` (a suspended continuation cannot cross or outlive a synchronous host call)
 src/osprey/tests/regressions/fiber/cpu_profiling_demo.test.osp a continuation for `Tuning.baseline` (a suspended continuation cannot cross or outlive a synchronous host call)
 src/osprey/tests/regressions/http/chunked_hostile_server.test.osp HTTP builtin `httpResponseFree`
 src/osprey/tests/regressions/http/chunked_hostile_server.test.ospml HTTP builtin `httpResponseFree`

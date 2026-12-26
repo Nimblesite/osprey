@@ -175,21 +175,28 @@ static inline uint64_t map_fp(const OspreyMap *m) {
   return node_fp(m->root, fp_mix(h, (uint64_t)(int64_t)m->value_managed));
 }
 typedef struct {
-  OspreyMap header;
+  unsigned char header[sizeof(OspreyMap)];
   uint64_t fp;
 } MapSnap;
-/* The receiver's header bytes and content before an operation. memcpy keeps
-   the padding bytes, so the comparison below is over the whole header. */
+/* The receiver's header bytes and content before an operation. The header is
+   held as bytes: a compiler may drop a struct's padding when it returns one by
+   value, and the comparison below is over the whole header. */
 static inline MapSnap snap_map(OspreyMap *m) {
   MapSnap s;
-  memcpy(&s.header, m, sizeof s.header);
+  memcpy(s.header, m, sizeof s.header);
   s.fp = map_fp(m);
   return s;
 }
 /* [TYPE-MAP-OPS] "never mutate the receiver": the header is byte-for-byte the
    same and the node tree holds exactly what it held, after any operation. */
 static inline void chk_unchanged(OspreyMap *m, const MapSnap *s) {
-  CHECK(memcmp(&s->header, m, sizeof s->header) == 0);
+  const unsigned char *now = (const unsigned char *)m;
+  for (size_t i = 0; i < sizeof s->header; i++) {
+    if (s->header[i] != now[i]) {
+      fprintf(stderr, "map header byte %zu: %02x before, %02x after\n", i, s->header[i], now[i]);
+    }
+  }
+  CHECK(memcmp(s->header, m, sizeof s->header) == 0);
   CHECK(map_fp(m) == s->fp);
 }
 /* Order-independent content fingerprint over the iterator's (key, value)

@@ -195,7 +195,8 @@ finish_terraform() {
 }
 
 finish_deezl() {
-  # Ubuntu has no package of python-chess, and an old one of RDKit. RDKit needs numpy and Pillow. The hashes are for Python 3.12 and 3.13.
+  # Ubuntu has no package of python-chess, and an old one of RDKit. RDKit needs numpy and Pillow. The hashes are for Python 3.12 to 3.14.
+  # pip cannot remove Ubuntu's own numpy, so the pinned one goes beside it, in the folder Python reads first.
   local folder=/tmp/deezl-wheels
   mkdir -p "$folder"
   cat > "$folder/requirements.txt" <<'PINS'
@@ -204,7 +205,7 @@ rdkit==2026.9.3 --hash=sha256:1c983ae349d85e1947df9dd66a4406177f9a8515bf0f0752f9
 numpy==2.5.5 --hash=sha256:704d819265e5d1064d932968e9ee85fff2103ccc78c05b878c06943ba27b8507 --hash=sha256:824025655df929268bfe6b47ed91a00d14209a6f760847cf150be446829e1ce4 --hash=sha256:c48960d420e90cf305cb1fde0d4e6082cc90512cda87a9acf0b6e04e91cf4abe
 pillow==13.0.0 --hash=sha256:42d63be3af4f9b951b199b0a9d23365d37ab14687e6d77b74940432c8515c4ca --hash=sha256:5f56499c1a74d2b862beb0c33b8016f99d095858455df9d21583bbbc1c15b582 --hash=sha256:e91c2b1cbeae768c98752e67e717e283d68dae45717b41f2d91eaee648e37b7d
 PINS
-  sudo python3 -m pip install --break-system-packages --no-deps --only-binary :all: --require-hashes -r "$folder/requirements.txt"
+  sudo python3 -m pip install --break-system-packages --ignore-installed --no-deps --only-binary :all: --require-hashes -r "$folder/requirements.txt"
 }
 
 finish_uv() {
