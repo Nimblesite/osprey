@@ -1,0 +1,8 @@
+ok 1 - a map literal boxes the payload of an optional value
+ok 2 - the fields of a generic record are boxed together
+ok 3 - a written any argument boxes the fields
+ok 4 - the fields of a generic union are boxed together
+ok 5 - a function field that takes any is called with a plain value
+ok 6 - a record keeps a function that takes or returns any
+1..6
+# tests=6 passed=6 failed=0 skipped=0

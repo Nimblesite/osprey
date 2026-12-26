@@ -1,0 +1,3 @@
+17:4: The types `string` and `any` do not match. Change one side so both have the same type.
+20:11: The types `any` and `string` do not match. Change one side so both have the same type.
+21:0: The types `any` and `string` do not match. Change one side so both have the same type.

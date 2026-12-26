@@ -320,3 +320,115 @@ fn assignment_never_recovers_erased_sum_payloads() {
     let mut context = InferCtx::new();
     assert!(unify_assignable(&mut context, &sum(Type::int()), &sum(Type::any())).is_err());
 }
+
+/// `any` stands for one value of any type. A list of them is a list of boxes,
+/// which no other list is, whichever side it stands on (#935) [TYPE-ANY].
+#[test]
+fn an_any_inside_a_type_meets_only_an_any() {
+    let option = |of: Type| Type::con("Option", vec![of]);
+    let holds: [fn(Type) -> Type; 2] = [Type::list, option];
+    for hold in holds {
+        let (boxed, plain) = (hold(Type::any()), hold(Type::int()));
+        let mut c = InferCtx::new();
+        c.set_variance("Option", vec![Variance::Covariant]);
+        c.set_variance("List", vec![Variance::Covariant]);
+        let refused = unify(&mut c, &boxed, &plain).unwrap_err().message;
+        assert!(refused.contains("`any` and `int`"), "{refused}");
+        let refused = unify(&mut c, &plain, &boxed).unwrap_err().message;
+        assert!(refused.contains("`int` and `any`"), "{refused}");
+        let nested = [&boxed, &plain].map(|of| Type::fun(vec![Type::int()], hold(of.clone())));
+        assert!(unify(&mut c, &nested[0], &nested[1]).is_err());
+        unify(&mut c, &boxed, &hold(Type::any())).unwrap();
+        let open = c.fresh();
+        unify(&mut c, &boxed, &hold(open.clone())).unwrap();
+        assert_eq!(c.apply(&open), Type::any());
+        unify_assignable(&mut c, &boxed, &plain).unwrap();
+        assert!(unify_assignable(&mut c, &plain, &boxed).is_err());
+    }
+}
+
+/// A field that takes an `any` may be called with an `int`; one that takes an
+/// `int` may not be called with an `any`, and no answer is converted.
+#[test]
+fn a_called_field_boxes_its_arguments_and_nothing_else() {
+    let takes = |param: Type, ret: Type| Type::fun(vec![param], ret);
+    let (any, int, bool) = (Type::any, Type::int, Type::bool);
+    let called = |wanted: Type, held: Type| {
+        let mut c = InferCtx::new();
+        c.set_variance("List", vec![Variance::Covariant]);
+        unify_called(&mut c, &wanted, &held).is_ok()
+    };
+    assert!(called(takes(int(), bool()), takes(any(), bool())));
+    assert!(called(
+        takes(Type::list(int()), bool()),
+        takes(Type::list(any()), bool())
+    ));
+    assert!(called(takes(int(), bool()), takes(int(), bool())));
+    assert!(!called(takes(any(), bool()), takes(int(), bool())));
+    assert!(!called(takes(int(), int()), takes(int(), any())));
+    assert!(!called(takes(int(), bool()), takes(Type::string(), bool())));
+    assert!(!called(int(), takes(any(), bool())));
+    let two = Type::fun(vec![int(), int()], bool());
+    assert!(!called(two, takes(any(), bool())));
+    let mut c = InferCtx::new();
+    let answer = c.fresh();
+    let wanted = takes(int(), answer.clone());
+    unify_called(&mut c, &wanted, &takes(any(), bool())).unwrap();
+    assert_eq!(c.apply(&answer), bool());
+}
+
+/// A constructor keeps a function as it is: once another field settles `T` as
+/// `int`, `(T) -> bool` is no function of `any`, and an argument is converted.
+#[test]
+fn a_constructor_keeps_only_a_function_of_its_own_parameter() {
+    let takes = |param: Type| Type::fun(vec![param], Type::bool());
+    let gives = |ret: Type| Type::fun(vec![Type::int()], ret);
+    let settled = |to: Type| {
+        let mut c = InferCtx::new();
+        let slot = c.fresh();
+        unify(&mut c, &slot, &to).unwrap();
+        (c, slot)
+    };
+    let (mut c, slot) = settled(Type::int());
+    unify_assignable(&mut c, &takes(slot.clone()), &takes(Type::any())).unwrap();
+    assert!(unify_stored(&mut c, &takes(slot.clone()), &takes(Type::any())).is_err());
+    let lists = [slot.clone(), Type::any()].map(|of| Type::list(takes(of)));
+    assert!(unify_stored(&mut c, &lists[0], &lists[1]).is_err());
+    unify_stored(&mut c, &takes(slot), &takes(Type::int())).unwrap();
+    unify_stored(&mut c, &takes(Type::int()), &takes(Type::any())).unwrap();
+    let (mut c, slot) = settled(Type::any());
+    unify_stored(&mut c, &gives(slot.clone()), &gives(Type::int())).unwrap();
+    let lists = [slot, Type::int()].map(|of| gives(Type::list(of)));
+    assert!(unify_stored(&mut c, &lists[0], &lists[1]).is_err());
+    let mut c = InferCtx::new();
+    let open = c.fresh();
+    unify_stored(&mut c, &takes(open.clone()), &takes(Type::any())).unwrap();
+    assert_eq!(c.apply(&open), Type::any());
+}
+
+/// `f(xs: List<T>, x: T)`: once `xs` settles `T`, code generation cannot box
+/// what is inside `x`. It does box an `x` whose `T` is `any` itself.
+#[test]
+fn a_type_another_argument_settled_boxes_only_a_whole_value() {
+    let boxes = Type::list(Type::any());
+    let settle = |to: &Type| {
+        let mut c = InferCtx::new();
+        let slot = c.fresh();
+        unify(&mut c, &slot, to).unwrap();
+        (c, slot)
+    };
+    let (mut c, slot) = settle(&boxes);
+    assert!(unify_assignable(&mut c, &slot, &Type::list(Type::int())).is_err());
+    unify_assignable(&mut c, &slot, &boxes).unwrap();
+    let (mut c, slot) = settle(&Type::any());
+    unify_assignable(&mut c, &slot, &Type::int()).unwrap();
+    unify_assignable(&mut c, &slot, &boxes).unwrap();
+    assert!(unify_assignable(&mut c, &Type::list(slot.clone()), &Type::list(Type::int())).is_err());
+    let gives = |ret: Type| Type::fun(vec![Type::int()], ret);
+    assert!(unify_assignable(
+        &mut c,
+        &gives(Type::list(slot)),
+        &gives(Type::list(Type::int()))
+    )
+    .is_err());
+}

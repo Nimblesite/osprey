@@ -21,11 +21,23 @@ impl Checker {
         self.record_unify(outcome);
     }
 
+    /// [`crate::unify::unify_called`], recording any failure as [`Self::push_unify`] does.
+    pub(crate) fn push_called(&mut self, wanted: &Type, held: &Type) {
+        let outcome = crate::unify::unify_called(&mut self.ctx, wanted, held);
+        self.record_unify(outcome);
+    }
+
     /// Directional assignment-site unification, recording failures with the
     /// position of the expression being inferred. This may wrap a bare value
     /// in Success but never erase a Result error channel.
     pub(crate) fn push_assign(&mut self, expected: &Type, actual: &Type) {
         let outcome = unify_assignable(&mut self.ctx, expected, actual);
+        self.record_unify(outcome);
+    }
+
+    /// [`crate::unify::unify_stored`], recording any failure as [`Self::push_assign`] does.
+    pub(crate) fn push_stored(&mut self, field: &Type, value: &Type) {
+        let outcome = crate::unify::unify_stored(&mut self.ctx, field, value);
         self.record_unify(outcome);
     }
 

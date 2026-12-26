@@ -81,7 +81,13 @@ pub(crate) fn gen_expr(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
             // A diverging value keeps its marker so every join drops it,
             // whatever type the checker gave the call ([TYPE-NEVER-BOTTOM]).
             _ if value.is_never() => {}
-            Some(ty) if !osprey_types::has_type_var(&ty) => value.inferred_type = Some(ty),
+            // A constructor built here knows the type of every value in it, a
+            // function's too, which its fields as written do not say.
+            Some(ty) if !osprey_types::has_type_var(&ty) => {
+                let made = matches!(expr, Expr::TypeConstructor { .. });
+                let exact = value.exact().filter(|_| made).cloned();
+                value.inferred_type = Some(exact.unwrap_or(ty));
+            }
             // A half-known type matters only where the value becomes an `any`
             // ([TYPE-ANY-REIFIED]).
             Some(ty) if value.reified.is_none() => value.reified = Some(ty),
@@ -189,9 +195,11 @@ fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
             value,
             position,
         } => block::gen_block_tail(cg, statements, value.as_deref(), *position, is_tail),
-        Expr::TypeConstructor { name, fields, .. } => {
-            crate::aggregate::gen_constructor(cg, name, fields)
-        }
+        Expr::TypeConstructor {
+            name,
+            type_args,
+            fields,
+        } => crate::aggregate::gen_constructor(cg, name, type_args, fields),
         Expr::Update { record, fields } => crate::aggregate::gen_update(cg, record, fields),
         Expr::FieldAccess { target, field } => {
             crate::aggregate::gen_field_access(cg, target, field)

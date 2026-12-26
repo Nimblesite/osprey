@@ -259,6 +259,10 @@ pub(crate) fn gen_map_literal(cg: &mut Codegen, entries: &[osprey_ast::MapEntry]
         let key = osprey_types::Type::con(osprey_types::names::STRING, Vec::new());
         osprey_types::Type::con(osprey_types::names::MAP, vec![key, value])
     });
+    // The checker publishes no type for a map literal, and a slot that boxes
+    // what is inside its values reads theirs here ([TYPE-ANY]).
+    let complete = |ty: &osprey_types::Type| !osprey_types::has_type_var(ty);
+    made.inferred_type = made.reified.clone().filter(complete);
     Ok(own_handle(cg, made))
 }
 

@@ -1,0 +1,14 @@
+13:3: The types `int` and `any` do not match. Change one side so both have the same type.
+15:3: The types `int` and `any` do not match. Change one side so both have the same type.
+21:15: The types `any` and `int` do not match. Change one side so both have the same type.
+22:0: The types `any` and `int` do not match. Change one side so both have the same type.
+23:0: The types `any` and `int` do not match. Change one side so both have the same type.
+24:0: The types `any` and `int` do not match. Change one side so both have the same type.
+25:0: The types `any` and `int` do not match. Change one side so both have the same type.
+26:0: The types `any` and `int` do not match. Change one side so both have the same type.
+27:0: The types `any` and `int` do not match. Change one side so both have the same type.
+31:0: The types `any` and `int` do not match. Change one side so both have the same type.
+38:0: The types `int` and `any` do not match. Change one side so both have the same type.
+39:0: The types `int` and `any` do not match. Change one side so both have the same type.
+42:0: The types `int` and `any` do not match. Change one side so both have the same type.
+43:0: The types `int` and `any` do not match. Change one side so both have the same type.

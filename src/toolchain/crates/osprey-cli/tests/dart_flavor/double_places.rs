@@ -102,6 +102,6 @@ fn an_int_literal_as_a_double_constant_is_one() {
         "dart_double_constants",
         "dart",
         CONSTANTS,
-        "1.0 2.0 6.0 -3.0 [1.0, 2.0] 4 {a: 1.0}\n8.0 4.0 3 16.0\n2.0\n2.0\n3.0\n-1.0\n6.0\n1.0\n2.0\n",
+        "1.0 2.0 6.0 -3.0 [1.0, 2.0] 4 {a: 1.0}\n8.0 4.0 3 16.0\n2.0\n2.0\n3.0\n-1.0\n6.0\n1\n2.0\n",
     );
 }

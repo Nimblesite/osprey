@@ -1088,6 +1088,31 @@ where a value is converted to `any`, and that conversion is the only place a
 runtime type tag exists. A change to `any` MUST leave the generated code of
 every program that does not use `any` unchanged.
 
+**[TYPE-ANY-INSIDE]** An `any` inside another type, as in `List<any>` or
+`Option<any>`, holds boxed values, and a `List<int>` does not. So the two are
+different types wherever nothing converts one to the other: in the branches of
+an `if` or a `match`, the elements of a literal, `==`, and two arguments that
+one type parameter joins. Each is a compile error. A value is converted
+where its slot has a written type: an annotated binding, a parameter, a return
+type or a field. An `any` that a type parameter stands for takes a value of any
+type, and boxes it. A function that takes an `any` may be called with a value of
+any type. It is not a function that takes an `int`, so a list cannot hold both:
+
+```osprey
+type Pair<T> = { left: T, right: T }
+
+fn boxed(x: any) -> List<any> = [x]
+fn whole(x: int) -> List<int> = [x]
+fn erased(x: any) -> any = x
+
+let written: List<any> = whole(1)
+let joined = [boxed("a"), written]
+let pair = Pair { left: erased("a"), right: 2 }
+```
+
+`[boxed("a"), whole(1)]` does not compile, because no element says which list
+the literal holds.
+
 ### Matching on type — [TYPE-ANY-REIFIED]
 
 A value converted to `any` carries a tag naming its exact static type,
