@@ -21,7 +21,8 @@ each (row, goals, between, write) = join (foldList (rows (row, goals, noLimit), 
 first (row, goals, write) = join (mapList (rows (row, goals, 1), write), "")
 
 // how each form is written: a hole holds a part of the program, written by that part's own line. {x quoted} writes it as an
-// Osprey string, {x id} as a name that no other part has, {x @other} by its line for `other`, and {x:, } puts ", " between many
+// Osprey string, {x id} as a name that no other part has, {x length} as how many
+// characters or items it has, {x @other} by its line for `other`, and {x:, } puts ", " between many
 type Writing =
     mode : string
     form : Relation
@@ -68,7 +69,8 @@ isList term = match term
     _ => false
 holeText : (World, List<Writing>, Hole, Term) -> string ![Halt, div]
 holeText (world, output, hole, value) =
-    texts = mapList (if isList value => itemsOf value else [value], \one => partText (world, output, hole.how, one))
+    parts = if isList value => itemsOf value else [value]
+    texts = if hole.how == "length" => [toString (if isList value => length parts else length (charsOf (written value, 0, 0)))] else mapList (parts, \one => partText (world, output, hole.how, one))
     numbered_ = mapList (range (0, length texts) |> toList, \i => replace (tokenAt (texts, i), "{#}", toString i) ?: "")
     join (filterList (numbered_, \one => one != ""), hole.between)
 partText : (World, List<Writing>, string, Term) -> string ![Halt, div]
