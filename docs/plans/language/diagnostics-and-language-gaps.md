@@ -33,6 +33,7 @@ Goal: every compile error lands on the expression that caused it, the checker re
 
 A program that passes `--check` and then fails in code generation is a false negative ([COMPILER-RED-FAILS]).
 
+- [ ] [#916](https://github.com/Nimblesite/osprey/issues/916) (first): every builtin works under another name, as an argument and inside a record or list, in every flavor, with the effects and faults of the direct call. Today `let say = print` passes `--check` and fails to build, and `let cut = trim` is refused as a call whose effects cannot be tracked. The test goes through the builtin table.
 - [ ] [#574](https://github.com/Nimblesite/osprey/issues/574): the editor reports the 15 code-generation rejections the CLI reports.
 - [ ] [#595](https://github.com/Nimblesite/osprey/issues/595): a saturated curried self-call in tail position (`tailed (satSub (n, 1)) acc`) runs as a loop in both flavors, as the tupled form does. Today 3,000,000 steps exhaust the stack.
 - [ ] The LSP flags annotations on recursive functions the compiler needs (`Exhibits::applied`). Not reproduced outside osprey-native: a standalone file and a two-namespace project with the same shape compile with every flagged annotation removed; reduce it from the native project next.

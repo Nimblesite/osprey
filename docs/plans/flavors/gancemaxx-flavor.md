@@ -2,7 +2,7 @@
 
 **Status: specified, nothing built. Lowest priority ([backlog map](../README.md#parked)).** The [spec](../../specs/language/0060-GancemaxxFlavorSyntax.md) says what the flavor does. No compiler work starts until the user says so: they want to live with the sketch first, and the repository is in stabilization mode. "Gancemaxx" is a codename.
 
-**Open issues:** none.
+**Open issues:** waits for [#916](https://github.com/Nimblesite/osprey/issues/916).
 
 ## What it is for
 
@@ -36,7 +36,7 @@ None of this is a proof, and all of it is about hand-written ML, not about a fro
 
 - [ ] G0.1 The user's go-ahead.
 - [ ] G0.2 [Effect functions](../safety/algebraic-effects-and-structured-concurrency.md) ([EFFECTS-FN](../../specs/language/0017-AlgebraicEffects.md#effect-functions-effects-fn)) and [implicit effects](../../specs/language/0017-AlgebraicEffects.md#implicit-effects-effects-implicit). Every `⚡` and `🎭` lowers to one of them. An operation declared nowhere takes its effect name from the operation, so [EFFECTS-IMPLICIT] has to allow the two to be the same.
-- [ ] G0.3 Another name for a builtin. `say = print` type-checks and then fails with "cannot find `print` while compiling" on 0.51.2, in Default as well as ML. [FLAVOR-GANCE-EMOJI-NAME] needs it to work.
+- [ ] G0.3 [#916](https://github.com/Nimblesite/osprey/issues/916): another name for a builtin, fixed on its own and [high in the backlog map](../README.md#3-builtins-under-another-name). `📢` and [FLAVOR-GANCE-EMOJI-NAME] need it.
 - [ ] G0.4 A clock builtin for the shop's `clockText`, which [EFFECTS-FN] uses in its example too.
 
 ## Work
