@@ -9,7 +9,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from report import fmt_time, load, tables_fragment, present_langs, ratios, render, runs_table, summary, update_readme, value_table, wins
+from report import PAGE_TABS, bake_website_fragment, fmt_time, load, tables_fragment, present_langs, ratios, render, runs_table, summary, update_readme, value_table, wins
 
 
 # One recorded hyperfine timing: mean, spread and range, in seconds.
@@ -50,24 +50,42 @@ class HeadlineTests(unittest.TestCase):
         text = summary(data, langs, cases)
         self.assertNotIn("bench-card", text)
         self.assertIn("is-compact", text, "the relative table sizes to its content")
-        for header in ("Compared with", "Osprey backend", "Geometric mean", "Median", "Geometric SD", "Cases"):
+        for header in ("Compared with", "Osprey backend", "Geometric mean", "Median", "Programs"):
             self.assertIn(f">{header}</th>", text)
         arc = [0.5, 4.5, 1.5]
         mean = math.exp(sum(map(math.log, arc)) / 3)
-        sd = math.exp(math.sqrt(sum((math.log(x) - math.log(mean)) ** 2 for x in arc) / 3))
         self.assertIn(f'<td class="sub">Osprey (ARC)</td><td class="num">{mean:.2f}×</td><td class="num">1.50×</td>'
-                      f'<td class="num">×{sd:.2f}</td><td class="num">3</td>', text)
+                      '<td class="num">3</td>', text)
         self.assertIn('<td rowspan="2">Rust</td>', text)
         self.assertNotIn("Osprey (wasm)</td>", text.split("Rust</td>")[1].split("</tr>")[0])
         self.assertNotIn("Lowest time", text)
 
-    def test_the_relative_table_explains_its_ratios_under_the_heading(self) -> None:
+    def test_only_a_single_run_divides_one_language_by_another(self) -> None:
         data = self.data()
-        page = tables_fragment(data, present_langs(data), sorted(data), {})
-        heading, rest = page.split("<h2>Osprey time relative to each language</h2>\n", 1)
-        self.assertTrue(rest.startswith("<p>For each program, Osprey's mean time is divided by"))
-        for fact in ("geometric mean", "median", "geometric standard deviation", "1.50×"):
-            self.assertIn(fact, rest.split("</p>")[0])
+        langs, cases = present_langs(data), sorted(data)
+        self.assertNotIn("Geometric mean", tables_fragment(data, langs, cases, {}), "unrecorded runs")
+        for case in data.values():
+            for cell in case.values():
+                cell["run"] = "r1"
+        single = tables_fragment(data, langs, cases, {"r1": {}})
+        self.assertTrue(single.startswith("<h2>Osprey against each language</h2>\n<p>Osprey's time divided by"))
+        self.assertIn("Below <code>1×</code>, Osprey is faster.", single)
+        data["tied"]["rust"]["run"] = "r2"
+        mixed = tables_fragment(data, langs, cases, {"r1": {}, "r2": {}})
+        self.assertTrue(mixed.startswith("<h2>Time</h2>"))
+        self.assertNotIn("Geometric mean", mixed)
+
+    def test_each_results_directory_fills_its_own_tab_and_a_trial_run_fills_none(self) -> None:
+        self.assertEqual(PAGE_TABS, {"results": "benchmarks-tables.html", "one-machine": "benchmarks-one-machine.html"})
+        self.assertIsNone(bake_website_fragment("<p>trial</p>", PAGE_TABS.get("dry")))
+        with tempfile.TemporaryDirectory() as directory:
+            includes = Path(directory) / "src/toolchain/website/src/_includes"
+            includes.mkdir(parents=True)
+            with patch("report.REPO", Path(directory)):
+                path = bake_website_fragment("<p>one</p>", PAGE_TABS["one-machine"])
+            self.assertEqual(path, includes / "benchmarks-one-machine.html")
+            self.assertEqual([p.name for p in includes.iterdir()], ["benchmarks-one-machine.html"])
+            self.assertIn("<p>one</p>", path.read_text())
 
     def test_time_cells_show_the_mean_its_deviation_and_a_tooltip_of_every_statistic(self) -> None:
         cell = {"status": "ok", "rss": 10, "mean": 0.1223, "stddev": 0.0012, "min": 0.12,
@@ -95,7 +113,8 @@ class RunProvenanceTests(unittest.TestCase):
             export = {"command": "osprey-gc", "mean": 2.0, "stddev": 0.1, "min": 1.9, "max": 2.2, "median": 1.95}
             (out / "hf/fib.json").write_text(json.dumps({"results": [export]}))
             with patch("report.bake_website_fragment", return_value=None), \
-                    patch("report.update_readme", return_value=None):
+                    patch("report.update_readme", return_value=None), \
+                    patch.dict(os.environ, {"BENCH_NOTE": "Idle machine"}):
                 render(out)
             published = json.loads((out / "results.json").read_text())
             fresh = published["cases"]["fib"]["osprey-gc"]
@@ -105,6 +124,7 @@ class RunProvenanceTests(unittest.TestCase):
             run = published["runs"][fresh["run"]]
             self.assertTrue(run["cpu"] and run["os"] and run["date"])
             self.assertIn("hyperfine", run["tools"])
+            self.assertEqual(run["note"], "Idle machine")
             self.assertEqual(set(published["runs"]), {old["run"], fresh["run"]}, "unreferenced runs are pruned")
             self.assertFalse((out / "results.html").exists())
 

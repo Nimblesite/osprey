@@ -9,9 +9,12 @@ then writes:
 
   <out>/results.json — every published cell, the run that measured it, and each
       run's machine and toolchain versions.
-  src/toolchain/website/src/_includes/benchmarks-tables.html — the report itself,
-      rendered by the /benchmarks page. There is no second, standalone copy.
-  src/toolchain/benchmarks/README.md — measured binarytrees figures between generated markers.
+  src/toolchain/website/src/_includes/<PAGE_TABS[name of out]> — one tab of the
+      /benchmarks page. There is no second, standalone copy. `results` keeps the newest
+      figure for every cell, whichever machine measured it; `one-machine` is a single run
+      of every language on one idle machine, so only it compares languages.
+  src/toolchain/benchmarks/README.md — measured binarytrees figures between generated
+      markers, from `results` only.
 """
 import html
 import json
@@ -40,6 +43,7 @@ LABEL: dict[str, str] = {"osprey-arc": "Osprey (ARC)",
                          "osprey-wasm": "Osprey (wasm)", "rust-wasm": "Rust (wasm)",
                          "c-wasm": "C (wasm)"}
 OSPREY_COLUMNS = ("osprey-arc", "osprey-gc", "osprey-ownership", "osprey-wasm")
+PAGE_TABS = {"results": "benchmarks-tables.html", "one-machine": "benchmarks-one-machine.html"}
 REPO = Path(__file__).resolve().parent.parent.parent.parent
 
 Cell = dict[str, object]
@@ -118,7 +122,7 @@ def vals(case: dict[str, Cell], key: str) -> dict[str, float]:
     A falsy value (rss == 0) means "not measured" — wasm runs under wasmtime, whose
     host RSS isn't comparable — so it is excluded here and rendered as "—"."""
     return {l: float(c[key]) for l, c in case.items()
-            if c.get("status") == "ok" and (key in c if key == "peak_live_bytes" else c.get(key))}
+            if c.get("status") == "ok" and c.get(key)}
 
 
 def ratios(data: Data, cases: list[str], osprey: str, lang: str, key: str) -> list[float]:
@@ -190,37 +194,31 @@ def tooltip(c: Cell, key: str) -> str:
             f"{label} {plain(fmt_time(float(c[k])))}" for k, label in
             (("median", "median"), ("stddev", "standard deviation"), ("min", "min"), ("max", "max"))
             if c.get(k) is not None]
-    elif key == "peak_live_bytes":
-        stats = [f"peak live allocation size {c[key]} bytes"]
     else:
         stats = [f"peak RSS {plain(fmt_mem(float(c['rss'])))}, highest of three runs"]
+        if "peak_live_bytes" in c:
+            stats.append(f"peak live allocation size {c['peak_live_bytes']} bytes")
     return ", ".join(stats) + f" — measured {c.get('run', 'in an unrecorded run')}"
 
 
 def summary(data: Data, langs: list[str], cases: list[str]) -> str:
-    """Osprey time ÷ each language's time, per case: geometric mean, median and
-    geometric standard deviation of those ratios. Native languages compare with
-    the native Osprey columns, WebAssembly with WebAssembly."""
+    """Osprey time ÷ each language's time, per case: geometric mean and median of
+    those ratios. Native languages compare with the native Osprey columns,
+    WebAssembly with WebAssembly."""
     columns = [o for o in OSPREY_COLUMNS if o in langs]
     rows = "".join(_summary_rows(data, cases, columns, lang) for lang in langs if not lang.startswith("osprey"))
-    return table(["Compared with", "Osprey backend", "Geometric mean", "Median", "Geometric SD", "Cases"], rows,
-                  {2, 3, 4, 5}, compact=True)
+    return table(["Compared with", "Osprey backend", "Geometric mean", "Median", "Programs"], rows,
+                  {2, 3, 4}, compact=True)
 
 
 def _summary_rows(data: Data, cases: list[str], columns: list[str], lang: str) -> str:
     stats = [(o, rs) for o in columns if o.endswith("wasm") == lang.endswith("wasm")
              and (rs := ratios(data, cases, o, lang, "mean"))]
     rows = [f'<td class="sub">{LABEL[o]}</td><td class="num">{geomean(rs):.2f}×</td>'
-            f'<td class="num">{statistics.median(rs):.2f}×</td><td class="num">×{geosd(rs):.2f}</td>'
+            f'<td class="num">{statistics.median(rs):.2f}×</td>'
             f'<td class="num">{len(rs)}</td></tr>' for o, rs in stats]
     head = f'<tr><td rowspan="{len(rows)}">{LABEL[lang]}</td>'
     return head + "<tr>".join(rows) if rows else ""
-
-
-def geosd(xs: list[float]) -> float:
-    """The geometric standard deviation: the typical factor a ratio lies from the geometric mean."""
-    g = math.log(geomean(xs))
-    return math.exp(math.sqrt(sum((math.log(x) - g) ** 2 for x in xs) / len(xs)))
 
 
 def runs_table(runs: dict[str, dict], data: Data, langs: list[str], cases: list[str]) -> str:
@@ -255,31 +253,34 @@ def _case_list(hit: tuple[str, ...], cases: list[str]) -> str:
     return f"every case except {', '.join(rest)}" if len(rest) < len(hit) else ", ".join(hit)
 
 
-RELATIVE_NOTE = ("<p>For each program, Osprey's mean time is divided by the other language's mean time. "
-                 "Each row summarises those per-program ratios: their geometric mean, their median, and the "
-                 "geometric standard deviation, the factor by which a typical program differs from the "
-                 "geometric mean. <code>1.50×</code> means Osprey took one and a half times as long; "
-                 "below <code>1×</code> means it took less time.</p>\n")
+RELATIVE_NOTE = ("<p>Osprey's time divided by the other language's, averaged over every program both ran. "
+                 "Below <code>1×</code>, Osprey is faster.</p>\n")
+
+
+def same_machine(data: Data) -> bool:
+    """Whether one recorded run measured every figure."""
+    runs = {c.get("run") for case in data.values() for c in case.values() if c.get("status") == "ok"}
+    return len(runs) == 1 and None not in runs
 
 
 def tables_fragment(data: Data, langs: list[str], cases: list[str], runs: dict[str, dict]) -> str:
-    """The whole report body, rendered by the website /benchmarks page."""
-    return ("<h2>Osprey time relative to each language</h2>\n" + RELATIVE_NOTE + summary(data, langs, cases)
-            + "\n<h2>CPU time</h2>\n" + value_table(data, langs, cases, "mean", fmt_time)
+    """One tab of the website /benchmarks page. Times from different machines cannot
+    be divided, so only a single run gets the relative table."""
+    relative = ("<h2>Osprey against each language</h2>\n" + RELATIVE_NOTE + summary(data, langs, cases) + "\n"
+                if same_machine(data) else "")
+    return (relative + "<h2>Time</h2>\n" + value_table(data, langs, cases, "mean", fmt_time)
             + "\n<h2>Peak memory</h2>\n" + value_table(data, langs, cases, "rss", fmt_mem)
-            + "\n<h2>Peak live bytes</h2>\n" + value_table(
-                data, [l for l in langs if l in ("osprey-arc", "osprey-ownership")],
-                cases, "peak_live_bytes", lambda size: f"{int(size):,}")
-            + "\n<h2>Where each figure was measured</h2>\n" + runs_table(runs, data, langs, cases))
+            + "\n<h2>Machine and versions</h2>\n" + runs_table(runs, data, langs, cases))
 
 
-def bake_website_fragment(fragment: str) -> Optional[Path]:
+def bake_website_fragment(fragment: str, tab: Optional[str]) -> Optional[Path]:
     """Write the report into the website includes so /benchmarks renders it at
-    site-build time without the (gitignored) hyperfine exports present."""
+    site-build time without the (gitignored) hyperfine exports present. A results
+    directory that is no tab of the page, such as a trial run's, bakes nothing."""
     inc = REPO / "src" / "toolchain" / "website" / "src" / "_includes"
-    if not inc.exists():
+    if tab is None or not inc.exists():
         return None
-    path = inc / "benchmarks-tables.html"
+    path = inc / tab
     atomic_write(path, "<!-- Generated by src/toolchain/benchmarks/report.py — do not edit. Run `make -C src/toolchain/benchmarks bench`. -->\n" + fragment + "\n")
     return path
 
@@ -370,7 +371,9 @@ def record_runs(out: Path, data: Data, run: str, cpu: str, os_name: str) -> dict
     runs = json.loads(path.read_text()).get("runs", {}) if path.exists() else {}
     measured = {l for case in data.values() for l, c in case.items() if c.get("run") == run}
     if measured:
-        runs[run] = {"date": run.split(" · ")[0], "cpu": cpu, "os": os_name, "tools": tool_versions(measured)}
+        note = os.environ.get("BENCH_NOTE")
+        runs[run] = {"date": run.split(" · ")[0], "cpu": cpu, "os": os_name, "tools": tool_versions(measured),
+                     **({"note": note} if note else {})}
     used = {c.get("run") for case in data.values() for c in case.values()}
     return {rid: r for rid, r in runs.items() if rid in used}
 
@@ -383,8 +386,8 @@ def render(out: Path) -> None:
     runs = record_runs(out, data, run, cpu, os_name)
     atomic_write(out / "results.json", json.dumps({"languages": langs, "runs": runs, "cases": data},
                                                   indent=2, allow_nan=False, ensure_ascii=False))
-    baked = bake_website_fragment(tables_fragment(data, langs, cases, runs))
-    readme = update_readme(data)
+    baked = bake_website_fragment(tables_fragment(data, langs, cases, runs), PAGE_TABS.get(out.name))
+    readme = update_readme(data) if out.name == "results" else None
     print(f"wrote {out / 'results.json'}" + (f" and the website report {baked}" if baked else "")
           + (f" and refreshed {readme}" if readme else " (README figures unchanged)"))
 

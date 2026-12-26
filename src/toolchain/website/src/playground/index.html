@@ -45,9 +45,9 @@ date: "git Last Modified"
 
       <div class="compiler-pane">
         <div class="compiler-tabs" role="tablist" aria-label="Compiler output views">
-          <button type="button" id="tab-output" role="tab" aria-selected="true" tabindex="0">Output</button>
-          <button type="button" id="tab-ferroui" role="tab" aria-selected="false" tabindex="-1">App</button>
-          <button type="button" id="tab-wasm" role="tab" aria-selected="false" tabindex="-1">WebAssembly</button>
+          <button type="button" id="tab-output" role="tab" aria-controls="panel-output" aria-selected="true" tabindex="0">Output</button>
+          <button type="button" id="tab-ferroui" role="tab" aria-controls="panel-ferroui" aria-selected="false" tabindex="-1">App</button>
+          <button type="button" id="tab-wasm" role="tab" aria-controls="panel-wasm" aria-selected="false" tabindex="-1">WebAssembly</button>
         </div>
 
         <div id="panel-output" class="compiler-panel" role="tabpanel" aria-labelledby="tab-output">
