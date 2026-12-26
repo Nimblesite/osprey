@@ -554,6 +554,16 @@ The case for investigating it has four parts, each resting on a result above and
 \item \emph{The whole chain.} On a realistic mixture of clean and overfitted code the complete cascade outperforms random selection \citep{williams2026shortcomings}, the judge alone on cost, and each published static technique that needs no reference program. Refuted if it does not beat the random baseline.
 \item \emph{Certification.} For a useful share of the judge's findings an agent produces a certificate of Definition~\ref{def:cert} at a cost below that of a false alarm. Refuted if the share is negligible or the specifications it needs cannot be obtained independently of the agent.
 \end{enumerate}
+\paragraph{The corpus that will decide.} These hypotheses will be tested, once Overwatch runs end to end, on a corpus that is labelled outside the tool. Its requirements follow from the limits listed in Section~\ref{sec:measured}.
+\begin{itemize}[leftmargin=*]
+\item \emph{Independent labels.} No label comes from Overwatch, from any of its steps, or from the model that serves as its judge. A function is labelled overfitted or clean by evidence the tool does not use: held-out tests, the developers' later fix, formal verification against a hand-written specification \citep{nilizadeh2021true}, or human reviewers who do not see the tool's output. Where reviewers label, at least two do so independently and their agreement is reported \citep{le2019reliability}.
+\item \emph{Independent authorship.} Overfitted functions are taken from sources that neither the judge model nor the authors of the rules produced: natural cases from repository histories and from the transcripts of coding agents of several vendors \citep{zhong2025impossiblebench,ghosh2026truthgate}, beside planted ones, which are reported separately.
+\item \emph{Realistic proportions.} Clean code is present in the share in which it occurs where the tool is used, and every figure is given beside a random-selection baseline \citep{williams2026shortcomings,petke2024magnitude}.
+\item \emph{Fixed before the run.} The corpus, its labels and the analysis are frozen before Overwatch is run on it, and no rule or prompt is changed in response to it; cases used for development form a separate set.
+\item \emph{Large enough.} The number of clean functions is chosen by Proposition~\ref{prop:baserate} for the false-positive rate that is to be shown.
+\end{itemize}
+The corpus does not exist yet. Until it does, this paper's empirical content is what Section~\ref{sec:measured} states and no more.
+
 The design should also be given up if a method appears that covers what the cascade covers and more: for instance one that obtains the intent from an independent source for every function, which would remove the residual hypothesis of Theorem~\ref{thm:dichotomy}.
 
 \section{Limitations}\label{sec:limits}
