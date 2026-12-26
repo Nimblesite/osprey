@@ -9,6 +9,7 @@
 #   lldb      lldb-dap 21 for the debugger end-to-end tests
 #   display   Xvfb and jq for the VS Code suite
 #   website   pandoc and jq
+#   deezl     jq and SymPy, which work out the right answers for two Deezl languages
 #   ferroui   the system libraries FerroUI links
 #   valgrind  cachegrind for the instruction-count gate
 #   profiler  glibc's debug symbols
@@ -32,7 +33,7 @@ TERRAFORM_VERSION=1.5.7
 UV_VERSION=0.11.3
 LLVM_VERSION=21
 WASI_SYSROOT=/opt/wasi-sdk/share/wasi-sysroot
-SETS=(shell compiler wasm proof lldb display website ferroui valgrind profiler daw lean wasmtime llvm-cov osv-scanner registry terraform native uv)
+SETS=(shell compiler wasm proof lldb display website deezl ferroui valgrind profiler daw lean wasmtime llvm-cov osv-scanner registry terraform native uv)
 APT_LISTS_READ=/var/lib/apt/lists/osprey-updated
 
 # Seven tries wait two minutes in all: GitHub's file server once answered 503 for longer than three tries (7 s) last.
@@ -96,6 +97,7 @@ packages() {
     lldb) echo "lldb-$LLVM_VERSION" ;;
     display) echo xvfb jq ;;
     website) echo pandoc jq ;;
+    deezl) echo jq python3-sympy ;;
     ferroui) echo libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev libx11-dev libx11-xcb-dev \
       libxcb1-dev libfontconfig-dev libfreetype-dev libasound2-dev libzstd-dev ;;
     valgrind) echo valgrind ;;

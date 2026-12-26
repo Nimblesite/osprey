@@ -339,10 +339,8 @@ jobs:
           name: osprey-build
       - name: Restore artifact permissions
         run: chmod +x target/release/osprey
-      - name: Install jq
-        run: bash scripts/ci/install-tools.sh display
-      - name: Install SymPy, which works out the slopes for the calculus language
-        run: sudo apt-get install -y --no-install-recommends python3-sympy
+      - name: Install jq and SymPy
+        run: bash scripts/ci/install-tools.sh deezl
       - name: Test every Deezl language
         run: make _test_deezl
       - name: Test programs that nobody has seen
