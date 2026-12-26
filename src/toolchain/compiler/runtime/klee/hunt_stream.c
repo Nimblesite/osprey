@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 int osp_hunt_errno;
@@ -208,6 +209,15 @@ ssize_t write(int fd, const void *data, size_t count) {
 int close(int fd) {
   (void)fd;
   return 0;
+}
+
+// No descriptor stands behind a symbolic stream, so it is neither a file to
+// seek in nor a pipe to copy: a reader falls back to `read`.
+int fstat(int fd, struct stat *out) {
+  (void)fd;
+  (void)out;
+  errno = EBADF;
+  return -1;
 }
 
 int isatty(int fd) {
