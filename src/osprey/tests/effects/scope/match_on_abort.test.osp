@@ -5,14 +5,14 @@ effect Halt {
     control abort stop: fn(string) -> never
 }
 
-fn halted<T>(why: string) -> T ! Halt = perform Halt.stop(why)
+fn halted<T>(why) -> T ! Halt = perform Halt.stop(why)
 
-fn some(n: int) -> Option<int> ! Halt = match n > 2 {
+fn some(n) = match n > 2 {
     true => perform Halt.stop("big ${n}")
     false => Some { value: n }
 }
 
-fn picked(n: int) -> string = {
+fn picked(n) = {
     handle Halt { stop msg => msg }
     match some(n) {
         Some { value: v } => "some ${v}"
@@ -20,7 +20,7 @@ fn picked(n: int) -> string = {
     }
 }
 
-fn union(held: string) -> string = {
+fn union(held) = {
     handle Halt { stop msg => msg }
     match halted("${held} union") {
         Some { value: v } => "some ${toString(v)}"
@@ -28,7 +28,7 @@ fn union(held: string) -> string = {
     }
 }
 
-fn result(held: string) -> string = {
+fn result(held) = {
     handle Halt { stop msg => msg }
     match halted("${held} result") {
         Success { value: v } => "success ${toString(v)}"
@@ -36,7 +36,7 @@ fn result(held: string) -> string = {
     }
 }
 
-fn literal(held: string) -> string = {
+fn literal(held) = {
     handle Halt { stop msg => msg }
     match halted("${held} literal") {
         1 => "one"
