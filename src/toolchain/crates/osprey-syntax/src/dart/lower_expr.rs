@@ -942,14 +942,17 @@ impl Lowerer<'_> {
         }
         match nullable::null_test(op, left, right) {
             Some((operand, present)) => nullable::presence(self.lower_expr(operand), present),
+            None if op == "??" && self.is_never_null(left) => self.lower_expr(left),
             None if op == "??" => {
                 let fallback_nullable = matches!(
                     self.expression_type_hint(right),
                     Some(DartType::Nullable(_))
                 );
+                let kept = self.expression_type_hint(left);
+                let is_double = is_double_type(kept.as_ref().map(DartType::non_nullable));
                 nullable::or_default(
                     self.lower_expr(left),
-                    self.lower_expr(right),
+                    self.lower_numeric_arg(right, is_double),
                     fallback_nullable,
                 )
             }

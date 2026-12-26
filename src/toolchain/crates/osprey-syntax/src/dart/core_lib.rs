@@ -273,6 +273,38 @@ module Core {
     // Two halves of a UTF-16 pair are one character; half of one alone is none.
     fn dartJoinHalves(high: int, low: int) -> int = wrapAdd(wrapMul(wrapSub(high, 55296), 1024), wrapAdd(wrapSub(low, 56320), 65536))
     fn dartCharacter(code: int) -> string = fromCodePoint(code) ?: "\u{FFFD}"
+    // `null` as an `any`. It always has this one type, so a read can tell it.
+    export fn dartHeldNull() -> any = {
+        let none: Option<int> = None
+        none
+    }
+    fn dartSome(held: any) -> Option<any> = Some { value: held }
+    fn dartSomeOf<V>(maybe: Option<V>, held: fn(V) -> Option<any>) -> Option<any> = match maybe {
+        Some { value } => held(value)
+        None => None
+    }
+    export fn dartHeld(held: any) -> Option<any> = match held {
+        number: Option<int> => dartSomeOf(number, fn(v) => dartSome(v))
+        _ => dartSome(held)
+    }
+    fn dartFound<V>(found: Result<V, string>, held: fn(V) -> Option<any>) -> Result<Option<any>, string> = match found {
+        Success { value } => Success { value: held(value) }
+        Error { message: _ } => Success { value: None }
+    }
+    // What `map` holds at `key`, where only the run knows the type of its values.
+    export fn dartHeldAt(map: any, key: string) -> Result<Option<any>, string> = match map {
+        m: Map<string, any> => dartFound(mapGet(m, key), dartHeld)
+        m: Map<string, int> => dartFound(mapGet(m, key), fn(v) => dartSome(v))
+        m: Map<string, float> => dartFound(mapGet(m, key), fn(v) => dartSome(v))
+        m: Map<string, bool> => dartFound(mapGet(m, key), fn(v) => dartSome(v))
+        m: Map<string, string> => dartFound(mapGet(m, key), fn(v) => dartSome(v))
+        m: Map<string, Option<any>> => dartFound(mapGet(m, key), fn(v) => v)
+        m: Map<string, Option<int>> => dartFound(mapGet(m, key), fn(v) => dartSomeOf(v, fn(held) => dartSome(held)))
+        m: Map<string, Option<float>> => dartFound(mapGet(m, key), fn(v) => dartSomeOf(v, fn(held) => dartSome(held)))
+        m: Map<string, Option<bool>> => dartFound(mapGet(m, key), fn(v) => dartSomeOf(v, fn(held) => dartSome(held)))
+        m: Map<string, Option<string>> => dartFound(mapGet(m, key), fn(v) => dartSomeOf(v, fn(held) => dartSome(held)))
+        _ => Error { message: "no map of single values" }
+    }
     fn dartArePair(high: int, low: int) -> bool = high >= 55296 && high < 56320 && low >= 56320 && low < 57344
     // The second half of a pair went in with the first.
     fn dartCharacterAt(codes: List<int>, at: int) -> string = {

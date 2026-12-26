@@ -98,6 +98,10 @@ fn gen_match_arms(
     }
     cg.tail.arm_position = false;
     let disc = gen_expr(cg, value)?;
+    if disc.is_never() {
+        // Control never reaches an arm, and there is no value to test.
+        return Ok(disc);
+    }
     crate::arc::hold_cell_scrutinee(cg, value, &disc);
     cg.tail.arm_position = is_tail;
     if any_arm(arms, |p| matches!(p, Pattern::Or(_))) {

@@ -298,6 +298,9 @@ impl Lowerer<'_> {
                 let kept = self
                     .expression_type_hint(left)
                     .map(|ty| ty.non_nullable().clone());
+                if self.is_never_null(left) || kept.as_ref().is_some_and(is_erased_type) {
+                    return kept;
+                }
                 self.expression_type_hint(right)
                     .map(|ty| super::iterables::among(ty, [kept]))
             }

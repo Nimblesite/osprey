@@ -61,6 +61,8 @@ mod exception_writes;
 mod exceptions;
 #[path = "dart_flavor/expression_writes.rs"]
 mod expression_writes;
+#[path = "dart_flavor/fallbacks.rs"]
+mod fallbacks;
 #[path = "dart_flavor/field_calls.rs"]
 mod field_calls;
 #[path = "dart_flavor/field_core_names.rs"]

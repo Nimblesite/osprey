@@ -81,3 +81,27 @@ fn an_int_literal_held_as_a_double_is_one() {
         "{a: 1.0, b: 2.5, c: -3.0, d: 4.0}\n{a: 1.0}\n{1: 2.0, 3: 4.0, 5: 6.0}\n[3.0, 2.0, 4.0]\n5\n{a: 1}\n",
     );
 }
+
+const CONSTANTS: &str = r"
+const double top = 1; final double last = 2; const double? maybe = 6; const double low = -3;
+const List<double> all = [1, 2]; const int whole = 4; const Map<String, double> by = {'a': 1};
+class P { static const double pad = 8; static final double gap = 4; static const int n = 3; }
+double twice(double x) => x * 2;
+void main() {
+  print('$top $last $maybe $low $all $whole $by'); print('${P.pad} ${P.gap} ${P.n} ${twice(P.pad)}');
+  final double d = top; print(d + 1); print(top * 2); print(top + last); print(-top);
+  double? none; print(maybe ?? 1); print(none ?? 1); none ??= 2; print(none);
+}
+";
+
+/// A constant of type `double`, at the top or of a class, takes an int literal
+/// as one, so that it goes where a double goes.
+#[test]
+fn an_int_literal_as_a_double_constant_is_one() {
+    assert_flavored_output(
+        "dart_double_constants",
+        "dart",
+        CONSTANTS,
+        "1.0 2.0 6.0 -3.0 [1.0, 2.0] 4 {a: 1.0}\n8.0 4.0 3 16.0\n2.0\n2.0\n3.0\n-1.0\n6.0\n1.0\n2.0\n",
+    );
+}

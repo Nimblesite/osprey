@@ -394,7 +394,7 @@ impl Lowerer<'_> {
             }
             ("[]=", [key, value]) => {
                 let key = self.lower_map_key(key, held.key());
-                let value = self.lower_typed_value(value, held.element());
+                let value = self.lower_held(value, held.element());
                 Some(positional_call("mapSet", vec![map, key, value]))
             }
             ("addAll", [more]) => {

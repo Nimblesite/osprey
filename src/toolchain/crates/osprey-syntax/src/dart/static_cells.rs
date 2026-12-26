@@ -790,6 +790,16 @@ impl Lowerer<'_> {
             )
     }
 
+    /// Whether `value` is of a type of Dart's own that takes no `null`, so that
+    /// `value ?? other` is `value` and never runs `other`.
+    pub(super) fn is_never_null(&self, value: &DartExpr) -> bool {
+        matches!(
+            self.expression_type_hint(value),
+            Some(DartType::Named { name, .. })
+                if matches!(name.as_str(), "int" | "double" | "num" | "bool" | "String")
+        )
+    }
+
     /// The setter of the top-level cell `name`, imported when another
     /// library declares it.
     pub(super) fn top_cell_setter(&mut self, name: &str) -> String {
