@@ -219,8 +219,12 @@ unexpected (ready, asked, tokens, spot) =
         isEmpty other.symbols => strangeText (text, spot.at)
         else => wordKind (firstLine (text, spot.at, other.to))
     options = if isEmpty asked => [endOfProgram] else mapList (listSortBy (mapList (asked, \symbol => lexemeName (lexemeAt (ready, symbol))), \(a, b) => wrapSub (kindOrder a, kindOrder b)), withArticle)
-    last = listGet (tokens, wrapSub (length tokens, 1)) ?: Token(from = 0, to = 0, line = spot.line)
-    if last.line == spot.line => "Line ${spot.line}, column ${seenColumn (text, spot.start, spot.at)}: I found ${shown}, but here the language wants ${orList options}." else "Line ${last.line}: after ${wordKind (firstLine (text, last.from, last.to))} the language wants ${orList options}, but I found ${shown}${if spot.at >= length text.bytes => "" else " on line ${spot.line}"}."
+    last = listGet (tokens, wrapSub (length tokens, 1)) ?: Token(from = 0, to = 0, line = 1)
+    // a program that stops too early stops after its last word, however much space follows
+    place = if spot.at < length text.bytes => spot else past (text, Spot(at = last.from, line = last.line, start = lineStart (text, last.from)), last.to)
+    behind = if last.to == 0 || last.line == spot.line && spot.at < length text.bytes => "here" else "after " + wordKind (firstLine (text, last.from, last.to)) + (if last.line == place.line => "" else " on line ${last.line}")
+    "Line ${place.line}, column ${seenColumn (text, place.start, place.at)}: I found ${shown}, but ${behind} the language wants ${orList options}."
+lineStart (text, i) = if i <= 0 || byteIn (text, wrapSub (i, 1)) == 10 => i else lineStart (text, wrapSub (i, 1))
 lexemeName one = if startsWith (one.word, "\e") => lineMark one.word else if one.word == "" => one.reader.kind else wordKind one.word
 kindOrder kind = if startsWith (kind, "`") => 1 else 0
 withArticle kind = if startsWith (kind, "`") => kind else if listContains (["a", "e", "i", "o", "u"], take (kind, 1)) => "an " + kind else "a " + kind

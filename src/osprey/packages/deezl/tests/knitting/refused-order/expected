@@ -1,0 +1,2 @@
+Line 8: Row 6 is numbered 6, but 4 rows come before it, so it should be 5. Number the rows 1, 2, 3 in order.
+  row 6: k 36 (line 8)

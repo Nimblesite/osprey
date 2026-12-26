@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# same EXPECTED GOT: the same decisions, and for a refusal the same track and points. The wording may differ.
+diff "$1" <(python3 -I "$(dirname "$0")/decisions.py" < "$2")

@@ -1,0 +1,7 @@
+tempo 0
+swing 130
+pattern verse {
+    kick X..x
+    hat  xx
+}
+play chorus 2

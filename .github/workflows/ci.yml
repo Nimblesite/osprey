@@ -339,10 +339,12 @@ jobs:
           name: osprey-build
       - name: Restore artifact permissions
         run: chmod +x target/release/osprey
-      - name: Install jq
-        run: bash scripts/ci/install-tools.sh display
+      - name: Install jq and SymPy
+        run: bash scripts/ci/install-tools.sh deezl
       - name: Test every Deezl language
         run: make _test_deezl
+      - name: Test programs that nobody has seen
+        run: make _test_deezl SEED=1 COUNT=10
 
   # [OVERWATCH-CI-GATE] [OVERWATCH-VECTORS] The embedding model reads every function and every test
   # of this repository once, which takes one machine over an hour. When no earlier run kept the

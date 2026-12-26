@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# generate SEED COUNT FOLDER [DEEZL-SEEDED]: patterns of up to 300 stitches and 30 rows, and the same patterns damaged.
+# checker.awk reads each one by itself and says what it knits, or by its exit code how it is wrong.
+here=$(dirname "$0")
+damage=('/^row 1:/s/ k/ kx/' '/^row 1:/s/, /  /' '/^row 1:/s/$/, k/' 's/^row 2:/row 4:/' 's/^row 2:/row 1:/' '/^row 1:/s/^row 1: .*/row 1:/' '/^cast on/d' '/^row/s/)//' '/^row/s/ times//')
+for ((i = 0; i < $2; i++)); do
+  case_=$3/$(printf %04d $i); mkdir -p "$case_"
+  kind=$((i % (2 * ${#damage[@]})))
+  awk -v seed=$(($1 * 1000 + i)) -f "$here/pattern.awk" | sed "${damage[$kind]:-}" > "$case_/program"
+  awk -f "$here/checker.awk" "$case_/program" > "$case_/expected" 2> /dev/null; wrong=$?
+  case $wrong in
+    0) ;;
+    3) echo "The pattern stopped at a refused row, so the later rows are not knitted." >> "$case_/expected" ;;
+    4) printf 'refused\nis numbered\n' > "$case_/expected" ;;
+    *) echo refused > "$case_/expected" ;;
+  esac
+done
