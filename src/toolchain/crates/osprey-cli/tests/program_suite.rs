@@ -12,6 +12,8 @@ mod dice;
 mod fault;
 #[path = "program_suite/lists.rs"]
 mod lists;
+#[path = "program_suite/messages.rs"]
+mod messages;
 #[path = "model_suite/prints.rs"]
 mod prints;
 #[path = "program_suite/scope.rs"]

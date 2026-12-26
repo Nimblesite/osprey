@@ -81,6 +81,12 @@ list-own-answer | tested | c container_ownership_tests | container_ownership_tes
 map-own-answer | tested | c container_ownership_tests | container_ownership_tests.c check_maps | scripts/proof/proof-guard/breaks/map-own-answer-set.patch
 text-own-answer | tested | c container_ownership_tests | container_ownership_text_tests.c own_or_none | scripts/proof/proof-guard/breaks/text-own-answer-trim.patch
 text-own-answer | tested | c container_ownership_tests | container_ownership_text_tests.c own_or_none | scripts/proof/proof-guard/breaks/text-own-answer-take.patch
+take-message | tested | cargo osprey-cli program_suite | messages::a_message_needs_no_count_of_its_owners_where_the_compiler_says_so | scripts/proof/proof-guard/breaks/take-message-still-held.patch
+take-message | tested | cargo osprey-cli program_suite | messages::a_message_needs_no_count_of_its_owners_where_the_compiler_says_so | scripts/proof/proof-guard/breaks/take-message-from-any-owner.patch
+take-message | tested | cargo osprey-cli program_suite | messages::a_message_needs_no_count_of_its_owners_where_the_compiler_says_so | scripts/proof/proof-guard/breaks/take-message-read-later.patch
+borrow-message | tested | cargo osprey-cli program_suite | messages::a_message_needs_no_count_of_its_owners_where_the_compiler_says_so | scripts/proof/proof-guard/breaks/borrow-message-in-a-record.patch
+borrow-message | tested | cargo osprey-cli program_suite | messages::a_message_needs_no_count_of_its_owners_where_the_compiler_says_so | scripts/proof/proof-guard/breaks/borrow-message-one-link.patch
+borrow-message | tested | cargo osprey-cli program_suite | messages::a_message_needs_no_count_of_its_owners_where_the_compiler_says_so | scripts/proof/proof-guard/breaks/borrow-message-from-temporary.patch
 interval-arithmetic | tested | osprey src/osprey/packages/bounded/tests/rules.ospml | sums, differences and products have the exact range of their answers, and none when one overflows | scripts/proof/proof-guard/breaks/interval-arithmetic-same-ends.patch
 interval-arithmetic | tested | osprey src/osprey/packages/bounded/tests/rules.ospml | sums, differences and products have the exact range of their answers, and none when one overflows | scripts/proof/proof-guard/breaks/interval-arithmetic-three-corners.patch
 interval-arithmetic | tested | osprey src/osprey/packages/bounded/tests/rules.ospml | sums, differences and products have the exact range of their answers, and none when one overflows | scripts/proof/proof-guard/breaks/interval-arithmetic-overflow-stops.patch

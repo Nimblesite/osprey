@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-codegen/src/arc/borrows.rs
++++ b/src/toolchain/crates/osprey-codegen/src/arc/borrows.rs
+@@ -199,5 +199,5 @@ pub(super) fn keep_lenders(cg: &Codegen, live: &mut BTreeSet<String>) {
+     while let Some(borrower) = pending.pop() {
+         for lender in cg.arc.borrows.lenders.get(&borrower).into_iter().flatten() {
+-            if live.insert(lender.clone()) {
++            if live.contains(lender) {
+                 pending.push(lender.clone());
+             }

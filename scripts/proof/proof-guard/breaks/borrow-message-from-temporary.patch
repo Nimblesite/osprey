@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-codegen/src/arc/borrows.rs
++++ b/src/toolchain/crates/osprey-codegen/src/arc/borrows.rs
+@@ -175,5 +175,5 @@ fn borrow_from(cg: &mut Codegen, name: &str, source: &Expr) -> bool {
+ fn holds_temporaries(cg: &Codegen) -> bool {
+     let statement = cg.arc.kinds.last() == Some(&FrameKind::Statement);
+-    !statement || cg.arc.frames.last().is_some_and(|frame| !frame.is_empty())
++    !statement || cg.arc.frames.last().is_none()
+ }
+ 
