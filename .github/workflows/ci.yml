@@ -303,7 +303,7 @@ jobs:
           name: osprey-build
       - name: Restore artifact permissions
         run: chmod +x target/release/osprey
-      - name: Install jq, SymPy, Graphviz, python-chess and RDKit
+      - name: Install jq, SymPy, Graphviz, python-chess, RDKit and Qiskit
         run: bash scripts/ci/install-tools.sh deezl
       - name: Test every Deezl language
         run: make _test_deezl

@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+"""same EXPECTED GOT: the same results with the same chances, but for two millionths. A result with a chance of less than two millionths may be
+missing on one side. Why there is no such circuit is worded freely."""
+import re, sys
+
+
+def read(path):
+    lines = open(path, encoding="utf-8").read().splitlines()
+    found = [re.fullmatch(r"([01 ]*) (\d\.\d{6})", line) for line in lines]
+    return {one[1]: float(one[2]) for one in found} if lines and all(found) else None
+
+
+want, got = [read(path) for path in sys.argv[1:3]]
+if want is None or got is None:
+    wrong = [] if want is got else ["one side has no such circuit"]
+else:
+    wrong = [f"{key}: {want.get(key, 0)} expected, {got.get(key, 0)} printed" for key in {**want, **got} if abs(want.get(key, 0) - got.get(key, 0)) > 2.1e-6]
+if wrong:
+    print("\n".join(wrong[:5]))
+    sys.exit(1)

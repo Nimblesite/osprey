@@ -1,6 +1,6 @@
 # Deezl: licensing and acknowledgement
 
-Deezl is provided under the [MIT license](LICENSE), Copyright (c) 2026 NIMBLESITE PTY LTD, Australia. It is original Osprey code. No third-party source code is included. Every program and data file under `tests/` was written for it, except `tests/smiles/nci-sample/program`: the first 120 molecules of the open database of the US National Cancer Institute's Developmental Therapeutics Program, a work of the US government, in the copy that comes with RDKit.
+Deezl is provided under the [MIT license](LICENSE), Copyright (c) 2026 NIMBLESITE PTY LTD, Australia. It is original Osprey code. No third-party source code is included. Every program and data file under `tests/` was written for it, except `tests/smiles/nci-sample/program`: the first 120 molecules of the open database of the US National Cancer Institute's Developmental Therapeutics Program, a work of the US government, in the copy that comes with RDKit. Five circuits are unchanged from the tests of [Qiskit](https://github.com/Qiskit/qiskit) 2.6.3, Copyright IBM, under the [Apache License 2.0](tests/qasm/LICENSE-qiskit.txt): `all_gates` (`tests/qasm/every-gate`), `random_n5_d5` (`random-gates`), `TestBasisTranslator_skip_target` (`swaps`), `entangled_registers` (`whole-registers`) and `move_measurements` (`many-looks`). Qiskit also wrote out `fourier-transform` and `grover`.
 
 It rests on published work:
 
@@ -12,5 +12,6 @@ Some languages here were designed by others. Their definitions follow the public
 - `dot`: the DOT language of [Graphviz](https://graphviz.org/doc/info/lang.html).
 - `pgn`: Portable Game Notation, by Steven J. Edwards (1994).
 - `smiles`: SMILES, by David Weininger (1988), as the [OpenSMILES](http://opensmiles.org/opensmiles.html) community describes it. Atomic weights are IUPAC's standard atomic weights.
+- `qasm`: OpenQASM 2, by Andrew W. Cross, Lev S. Bishop, John A. Smolin and Jay M. Gambetta, [Open Quantum Assembly Language](https://arxiv.org/abs/1707.03429) (2017). The gates have the names and meanings of its `qelib1.inc`.
 
-Tests ask other programs for the right answer. None of them is included or needed to run the suite, except jq: [Graphviz](https://graphviz.org) (`gvpr`), [python-chess](https://github.com/niklasf/python-chess), [RDKit](https://www.rdkit.org), [SWI-Prolog](https://www.swi-prolog.org) and [jq](https://jqlang.org).
+Tests ask other programs for the right answer. None of them is included or needed to run the suite, except jq: [Graphviz](https://graphviz.org) (`gvpr`), [python-chess](https://github.com/niklasf/python-chess), [RDKit](https://www.rdkit.org), [Qiskit](https://www.ibm.com/quantum/qiskit), [SWI-Prolog](https://www.swi-prolog.org) and [jq](https://jqlang.org).

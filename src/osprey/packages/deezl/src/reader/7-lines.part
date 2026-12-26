@@ -1,6 +1,16 @@
 type Arm =
     taken : string
     made : string
+// a long line takes its pieces off the stack a few at a time, so that no pattern gets deep
+atATime = 6
+type Pieces_ =
+    text : string
+    deeper : List<string>
+takeOne (all, piece, j, isLast) = if
+    isLast => Pieces_(text = onStack (piece, "_", "rest"), deeper = [])
+    (try (wrapAdd (j, 1) % atATime) ?: 1) == 0 => Pieces_(text = onStack (piece, "_", "more"), deeper = listPrepend (all.deeper, all.text))
+    else => all(text = onStack (piece, "_", "(${all.text})"))
+matched (from, text, made, by) = "match ${from}\n${by}    ${text} => ${made}\n${by}    _ => Bottom"
 armOf (with, one) =
     line = lineAt (with.grammar, lineMade one.tree)
     made = worthOf (with, one.tree)
@@ -8,10 +18,10 @@ armOf (with, one) =
     value = join (shape.values, " ")
     pieces = piecesTaken ([=>], one.tree)
     rest = if one.pops == 0 => "stack" else "rest"
-    taken = foldList (range (0, one.pops) |> toList, "rest", \(all, m) => wrapSub (one.pops, wrapAdd (m, 1)) |> \j => (shapeTaken (with, mapGet (pieces, toString j) ?: noPiece, j) |> \from => onStack (from(values = mapList (from.values, \name => if contains (value, name) => name else "_")), "_", if m == 0 => all else "(${all})")))
+    taken = foldList (range (0, one.pops) |> toList, Pieces_(text = "", deeper = []), \(all, m) => wrapSub (one.pops, wrapAdd (m, 1)) |> \j => (shapeTaken (with, mapGet (pieces, toString j) ?: noPiece, j) |> \from => takeOne (all, from(values = mapList (from.values, \name => if contains (value, name) => name else "_")), j, m == 0)))
     made_ = settled (onStack (shape, "(goesTo (${rest}, ${one.rule}))", rest))
-    Arm(taken = if one.pops == 0 => "" else taken, made = made_)
-lineCode (with, number, one) = armOf (with, one) |> \arm => if arm.taken == "" => "line${number}_ stack = ${arm.made}\n" else "line${number}_ stack = match stack\n    ${arm.taken} => ${arm.made}\n    _ => Bottom\n"
+    Arm(taken = taken.text, made = foldList (range (0, length taken.deeper) |> toList |> listReverse, made_, \(inside, k) => matched ("more", listGet (taken.deeper, k) ?: "_", inside, repeat ("    ", wrapAdd (k, 1)) ?: "")))
+lineCode (with, number, one) = armOf (with, one) |> \arm => if arm.taken == "" => "line${number}_ stack = ${arm.made}\n" else "line${number}_ stack = " + matched ("stack", arm.taken, arm.made, "") + "\n"
 // the same line when its last piece is a token that goes nowhere else: the text of the token comes straight to it, and the token
 // is never on the stack
 nowText (with, number, one) =
@@ -20,5 +30,5 @@ nowText (with, number, one) =
     after = drop (arm.taken, if itsText => 7 else 11)
     name = if itsText => take (after, indexOf (after, " ") ?: 0) else "_"
     below = if itsText => drop (after, wrapAdd (length name, 1)) else after
-    if below == "rest" => "now${number}_ (${name}, rest) = ${arm.made}\n" else "now${number}_ (${name}, stack) = match stack\n    ${slice (below, 1, wrapSub (length below, 1))} => ${arm.made}\n    _ => Bottom\n"
+    if below == "rest" => "now${number}_ (${name}, rest) = ${arm.made}\n" else "now${number}_ (${name}, stack) = " + matched ("stack", slice (below, 1, wrapSub (length below, 1)), arm.made, "") + "\n"
 onStack (shape, at_, below) = join (listConcat (listPrepend (shape.values, "${shape.maker} ${at_}"), [below]), " ")

@@ -71,9 +71,18 @@ isLogic line = match line
     AnyCase => false
     _ => true
 unwritten (filled, form) = if filled.wrong == "" => "" else "'${form.name}' writes ${filled.wrong}in a way that only the general reader knows."
+// a form that only passes a part on writes that part
+passedOn parts = foldList (parts, "", firstPassed)
+firstPassed (found, part) = match part
+    Rule_ name => if found == "" => "{${name}}" else found
+    Labelled name _ => if found == "" => "{${name}}" else found
+    _ => found
+textOfForm one = match one
+    Forms of text => [if of.name == "" => passedOn of.form.parts else text]
+    _ => []
 readerFor lines_ =
     language = languageOf lines_
-    texts = mapList (gather (lines_, \one => writingsIn (language.grammar, one, false)), \one => one.text)
+    texts = gather (lines_, textOfForm)
     forms = mapList (language.grammar, \one => one.form)
     lined = grammarOf (forms, texts)
     grammar = grammarFor lined

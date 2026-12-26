@@ -75,6 +75,7 @@ agrees() { # LANGUAGE EXPECTED GOT: prints the difference when there is one
   if head -1 "$3" | grep -qaE "$broke"; then head -8 "$3"; return 1; fi
   case $(head -1 "$2" | tr -d '\0') in
     refused | "refused exactly" | "refused or finished") ;;
+    "no such "*) if [ -x "$same" ]; then "$same" "$2" "$3"; else diff -a "$2" "$3"; fi; return ;; # it may also be refused as a text
     *) if [ -x "$same" ] && ! head -1 "$3" | grep -qaE "$refusal"; then "$same" "$2" "$3"; else diff -a "$2" "$3"; fi; return ;;
   esac
   if [ "$(head -1 "$2")" = "refused or finished" ]; then return; fi
