@@ -106,7 +106,7 @@ The current development build rejects these older forms:
 
 ## Performance
 
-The [benchmarks](/benchmarks/) time 24 small programs in Osprey, Rust, C and seven other languages. Early results put Osprey with ARC in Rust's ballpark and about 1.2× C on the geometric mean, with several programs within 10% of C. The programs are small and the figures come from different machines, so treat them as an early signal.
+The [benchmarks](/benchmarks/) time small programs in Osprey and eight other languages, all on one machine. Osprey with ARC takes about 1.3× Rust's time and 1.6× C's on the geometric mean, and is within 10% of C or faster on 10 of 26 programs. Sorting lists is the slowest, at up to 8.7× C.
 
 For detailed intended behavior and chapter-specific implementation notes, read
 the [specifications](/spec/). For compiler-generated built-in signatures, use

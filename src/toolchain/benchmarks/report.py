@@ -157,7 +157,7 @@ def table(head: list[str], rows: str, numeric: set[int] = frozenset(), compact: 
 
 
 def value_table(data: Data, langs: list[str], cases: list[str], key: str, fmt: Callable[[float], str]) -> str:
-    """A `.comparison-table` of `key` per case/lang: fastest cell badged, Osprey wins starred."""
+    """A `.comparison-table` of `key` per case/lang: the fastest of `langs` badged, Osprey wins starred."""
     head = "<tr><th>Benchmark</th>" + "".join(
         f'<th class="num{" col-osprey" if l.startswith("osprey") else ""}">{LABEL[l]}</th>' for l in langs) + "</tr>"
     body = "".join(_row(data[n], n, langs, key, fmt) for n in cases)
@@ -166,7 +166,7 @@ def value_table(data: Data, langs: list[str], cases: list[str], key: str, fmt: C
 
 
 def _row(case: dict[str, Cell], name: str, langs: list[str], key: str, fmt: Callable[[float], str]) -> str:
-    v = vals(case, key)
+    v = {l: x for l, x in vals(case, key).items() if l in langs}
     best = min(v.values()) if v else None
     return (f"<tr><td>{html.escape(name)}</td>"
             + "".join(_td(case.get(l, {}), l, key, fmt, v, best) for l in langs) + "</tr>")
@@ -268,8 +268,11 @@ def tables_fragment(data: Data, langs: list[str], cases: list[str], runs: dict[s
     be divided, so only a single run gets the relative table."""
     relative = ("<h2>Osprey against each language</h2>\n" + RELATIVE_NOTE + summary(data, langs, cases) + "\n"
                 if same_machine(data) else "")
-    return (relative + "<h2>Time</h2>\n" + value_table(data, langs, cases, "mean", fmt_time)
-            + "\n<h2>Peak memory</h2>\n" + value_table(data, langs, cases, "rss", fmt_mem)
+    native = [l for l in langs if not l.endswith("wasm")]
+    wasm = [l for l in langs if l.endswith("wasm")]
+    return (relative + "<h2>Time</h2>\n" + value_table(data, native, cases, "mean", fmt_time)
+            + "\n<h2>Peak memory</h2>\n" + value_table(data, native, cases, "rss", fmt_mem)
+            + ("\n<h2>Time on WebAssembly</h2>\n" + value_table(data, wasm, cases, "mean", fmt_time) if wasm else "")
             + "\n<h2>Machine and versions</h2>\n" + runs_table(runs, data, langs, cases))
 
 

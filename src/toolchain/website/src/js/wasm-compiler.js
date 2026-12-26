@@ -9,7 +9,7 @@ import { initTabs } from "/js/tabs.mjs";
 
 const $ = (id) => document.getElementById(id);
 
-const selectTab = initTabs(document.querySelector(".compiler-tabs"));
+const selectTab = initTabs(document.querySelector(".view-tabs"));
 const runtime = createCompilerRuntime();
 const FLAVOR_KEYS = Object.keys(FLAVORS);
 const state = {
@@ -301,7 +301,7 @@ async function execute(action) {
   const project = buildProjectPayload(activeProject, source);
   setBusy(true);
   // On a phone the output sits below the editor.
-  document.querySelector(".compiler-tabs").scrollIntoView({ block: "nearest" });
+  document.querySelector(".view-tabs").scrollIntoView({ block: "nearest" });
   $("output-text").scrollIntoView({ block: "nearest" });
   setMetrics("", action === "run" ? "compiling & running…" : "compiling…");
   setBanner("", `Compiling ${filename} in WebAssembly…`);

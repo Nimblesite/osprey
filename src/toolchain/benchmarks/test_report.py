@@ -70,6 +70,10 @@ class HeadlineTests(unittest.TestCase):
         single = tables_fragment(data, langs, cases, {"r1": {}})
         self.assertTrue(single.startswith("<h2>Osprey against each language</h2>\n<p>Osprey's time divided by"))
         self.assertIn("Below <code>1×</code>, Osprey is faster.", single)
+        native, wasm = single.split("<h2>Time on WebAssembly</h2>")
+        self.assertNotIn("Osprey (wasm)</th>", native)
+        self.assertIn("★", wasm.split("<td>wasm_only</td>")[1].split("</tr>")[0], "ranked against WebAssembly alone")
+        self.assertIn('class="num best"', native.split("<td>wasm_only</td>")[1].split("</tr>")[0])
         data["tied"]["rust"]["run"] = "r2"
         mixed = tables_fragment(data, langs, cases, {"r1": {}, "r2": {}})
         self.assertTrue(mixed.startswith("<h2>Time</h2>"))
