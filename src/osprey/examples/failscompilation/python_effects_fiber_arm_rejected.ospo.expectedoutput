@@ -1,0 +1,1 @@
+23:8: The handler arm `Ask.ask` performs `Bail.stop`, a control operation, but a spawned fiber performs `Ask.ask`, and no handler crosses into that fiber. Handle `Bail` inside the arm, or perform `Ask.ask` outside the fiber.

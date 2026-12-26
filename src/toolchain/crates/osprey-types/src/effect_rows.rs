@@ -17,6 +17,7 @@ mod call_values;
 mod calls;
 mod capabilities;
 mod environment;
+mod fiber_arms;
 mod field_row_checks;
 mod field_row_returns;
 mod field_rows;
@@ -208,6 +209,11 @@ enum Scope {
     /// ([EFFECTS-FIELD-ROWS]): checks the resolved callback against the field's
     /// written row instead of letting enclosing handlers discharge it.
     FieldRow(Box<field_row_checks::FieldRowCheck>),
+    /// A new fiber or a C callback ([ERR-FIBER]); the arm a fiber reached, when
+    /// the use is inside one.
+    Fiber(Option<Box<fiber_arms::ArmSite>>),
+    /// The arms of a `handle` that need something from outside it.
+    Arms(Vec<fiber_arms::ArmNeeds>),
 }
 
 /// A callable can be stored below a record field or collection element. Keep
@@ -278,6 +284,9 @@ struct CallArguments {
 #[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 struct Summary {
     required: Requirements,
+    /// The requests of `required` made on a fiber of their own ([ERR-FIBER]).
+    spawned: Requirements,
+    arms_on_fibers: SharedSet<fiber_arms::ArmOnFiber>,
     diverges: bool,
     runtime_builtins: SharedSet<String>,
     parameter_uses: BTreeSet<ParameterUse>,
