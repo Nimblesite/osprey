@@ -265,7 +265,7 @@
   .view-tabs { gap: 0; }
   .view-tabs [role="tab"] { flex: 1; min-height: 44px; padding-inline: var(--space-1); }
   .comparison-table.bench :is(th, td) { padding: var(--space-2); font-size: 0.8125rem; }
-  .comparison-table.bench:not(.is-compact) :is(th, td):first-child { min-width: 6.25rem; max-width: 6.25rem; }
+  .comparison-table.bench:not(.is-compact) :is(th, td):first-child { min-width: 6.25rem; max-width: 6.25rem; padding-inline: var(--space-1); }
   .comparison-table.bench:not(.is-compact) :is(th, td):nth-child(2) { position: sticky; left: 6.25rem; z-index: 1; min-width: 3.75rem; max-width: 3.75rem; box-shadow: 1px 0 var(--outline-variant); }
   /* Columns snap beside the pinned pair, so scrolling does not leave half of a number showing. */
   .bench:not(.is-compact) { scroll-snap-type: x mandatory; scroll-padding-left: 10rem; }
