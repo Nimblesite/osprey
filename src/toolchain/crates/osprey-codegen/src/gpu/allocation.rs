@@ -5,8 +5,8 @@ use crate::arc::FrameKind;
 use crate::builder::Codegen;
 use crate::effects::{
     abort_target_address, alloc_activation_id, branch_to_outer_abort, build_arith_failure,
-    ctx_struct_ptr, field_ptr, raise_user_abort, AbortRegion, Cleanup, LocalTryTarget,
-    DEFAULT_INSTANCE,
+    close_landing, ctx_struct_ptr, field_ptr, open_landing, raise_user_abort, Cleanup,
+    LocalTryTarget, DEFAULT_INSTANCE,
 };
 use crate::error::Result;
 use crate::llty::{LType, Value, RESULT_STRUCT};
@@ -62,7 +62,6 @@ pub(super) struct Operation {
     prev_arith: String,
     error: String,
     unwind: String,
-    slot_start: usize,
     saved_local_try: Option<LocalTryTarget>,
 }
 
@@ -78,10 +77,7 @@ impl Operation {
         let outer_mark = crate::arc::frame_mark(cg);
         crate::arc::open_conditional(cg, outer_mark);
         crate::arc::push_frame(cg, FrameKind::Scope);
-        let slot_start = cg.arc_slot_count;
-        cg.abort.regions.push(AbortRegion {
-            unwind_label: unwind.clone(),
-        });
+        open_landing(cg, &unwind);
         let saved_local_try = cg.local_try.take();
         Self {
             op_name,
@@ -91,7 +87,6 @@ impl Operation {
             prev_arith,
             error,
             unwind,
-            slot_start,
             saved_local_try,
         }
     }
@@ -163,11 +158,10 @@ impl Operation {
 
         cg.start_block(&self.error);
         emit_backend_abort(cg, self.op_name)?;
-        let slot_end = cg.arc_slot_count;
-        drop(cg.abort.regions.pop());
+        let slots = close_landing(cg);
         cg.local_try = self.saved_local_try.take();
 
-        let (err, from_err) = emit_combinator_unwind(cg, &self, slot_end, inner, &done)?;
+        let (err, from_err) = emit_combinator_unwind(cg, &self, slots, inner, &done)?;
         Ok(join_combinator_result(
             cg, ok, &from_ok, &err, &from_err, inner, &done,
         ))
@@ -210,13 +204,13 @@ fn raise_gpu_backend_fail(cg: &mut Codegen, op_name: &'static str, message: &Val
 fn emit_combinator_unwind(
     cg: &mut Codegen,
     op: &Operation,
-    slot_end: usize,
+    slots: std::ops::Range<usize>,
     inner: LType,
     done: &str,
 ) -> Result<(Value, String)> {
     cg.start_block(&op.unwind);
     cg.emit(format!("store i64 {}, i64* {}", op.prev_arith, op.arith_p));
-    crate::arc::release_slot_range(cg, op.slot_start, slot_end);
+    crate::arc::release_slot_range(cg, slots);
     let tgt_p = abort_target_address(cg, Some(&op.ctx_p));
     let tgt = cg.emit_reg(format!("load i64, {tgt_p}"));
     let is_ours = cg.emit_reg(format!("icmp eq i64 {tgt}, {}", op.id));

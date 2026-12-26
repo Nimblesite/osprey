@@ -33,7 +33,10 @@ pub(super) fn gen_binary(cg: &mut Codegen, op: &str, left: &Expr, right: &Expr) 
 fn gen_short_circuit(cg: &mut Codegen, op: &str, left: &Expr, right: &Expr) -> Result<Value> {
     // Branch before lowering the right operand [BOOL-SHORT-CIRCUIT].
     let (left, short, end) = open_short_circuit(cg, op, left)?;
+    let mark = crate::arc::frame_mark(cg);
+    crate::arc::open_conditional(cg, mark);
     let right_value = gen_expr(cg, right)?;
+    crate::arc::close_conditional(cg);
     let right = as_i1(cg, right_value)?;
     let instruction = if op == "&&" { "and" } else { "or" };
     let combined = cg.emit_reg(format!("{instruction} i1 {left}, {}", right.operand));

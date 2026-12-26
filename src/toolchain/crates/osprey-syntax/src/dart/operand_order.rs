@@ -1,0 +1,295 @@
+//! The order the operands of an expression run in ([FLAVOR-DART-IMPERATIVE]).
+//! An assignment to a plain local runs ahead of its statement (`pending`), so
+//! what stands to its left and calls code, or reads what code can change, runs
+//! ahead too, in the order it is written: `p('a') + (n = p('b'))`.
+use super::ast::{DartArg, DartExpr, DartInterpPart, DartType};
+use super::collection_ops::Kind;
+use super::collection_writes::{named, written_by, written_inside, written_places};
+use super::local_slots::direct_children;
+use super::lower::Lowerer;
+use osprey_ast::Position;
+
+impl Lowerer<'_> {
+    /// `expr` with what must run first bound ahead of its statement, or `None`
+    /// when Osprey already evaluates it in Dart's order.
+    pub(super) fn in_dart_order(&mut self, expr: &DartExpr) -> Option<DartExpr> {
+        self.names_last(expr).or_else(|| self.operands_first(expr))
+    }
+
+    /// `expr` over what its operands ahead of an assignment answered, bound
+    /// ahead of the statement. `None` when none has to be.
+    fn operands_first(&mut self, expr: &DartExpr) -> Option<DartExpr> {
+        if !self.assigns_somewhere() {
+            return None;
+        }
+        let mut ordered = expr.clone();
+        let mut operands = operands_mut(&mut ordered);
+        let last = operands.iter().rposition(|operand| {
+            self.assigns_one_of([&**operand]) && self.changes_shared(operand)
+        })?;
+        let mut moved = false;
+        for operand in operands.iter_mut().take(last) {
+            if !self.changes_shared(operand) && !self.reads_shared(operand) {
+                continue;
+            }
+            let mut ran = Vec::new();
+            **operand = self.kept(operand, None, position_of(operand), &mut ran);
+            for stmt in ran {
+                self.run_first(stmt);
+            }
+            moved = true;
+        }
+        moved.then_some(ordered)
+    }
+
+    /// Whether `expr` calls code, or assigns anything but a plain local.
+    fn changes_shared(&self, expr: &DartExpr) -> bool {
+        let own = match expr {
+            DartExpr::Assign { target, .. } => {
+                !matches!(target.as_ref(), DartExpr::Ident(name) if self.assigns_here(name))
+            }
+            _ => false,
+        };
+        let children = direct_children(expr);
+        own || self.calls(expr) || children.into_iter().any(|child| self.changes_shared(child))
+    }
+
+    /// Whether `expr` reads what a call can change: anything but a plain local.
+    fn reads_shared(&self, expr: &DartExpr) -> bool {
+        match expr {
+            DartExpr::Ident(name) => {
+                !self.bindings.contains_key(name)
+                    && (self.is_local(name) || self.expression_type_hint(expr).is_some())
+            }
+            DartExpr::Field { .. } | DartExpr::Index { .. } => true,
+            _ => direct_children(expr)
+                .into_iter()
+                .any(|child| self.reads_shared(child)),
+        }
+    }
+}
+
+impl Lowerer<'_> {
+    /// `expr` with what changes a collection it names ahead of the statement.
+    /// A collection is one object wherever it is named, so
+    /// `'$xs ${xs.removeLast()}'` shows what the removal leaves
+    /// ([FLAVOR-DART-COLLECTION-WRITES]). `None` when nothing in `expr` does.
+    fn names_last(&mut self, expr: &DartExpr) -> Option<DartExpr> {
+        let children = direct_children(expr);
+        let mut named = children.iter().map(|child| match child {
+            DartExpr::Field { target, .. } if !self.names_collection(child) => target.as_ref(),
+            _ => child,
+        });
+        let both = named.any(|child| self.names_collection(child))
+            && children.iter().any(|child| self.may_change(child));
+        both.then_some(())?;
+        let mut ordered = expr.clone();
+        let mut operands = operands_mut(&mut ordered);
+        let changed = |at: usize| {
+            let (before, later) = operands.split_at(at + 1);
+            let name = before.last()?;
+            later
+                .iter()
+                .rposition(|later| self.changes(later, name))
+                .map(|after| at + 1 + after)
+        };
+        let changed: Vec<_> = (0..operands.len()).map(changed).collect();
+        let last = changed.iter().flatten().max()?;
+        for (operand, changed) in operands.iter_mut().zip(&changed).take(last + 1) {
+            let value = matches!(operand, DartExpr::Int(_) | DartExpr::Str(_));
+            if value || changed.is_some() {
+                continue;
+            }
+            let mut ran = Vec::new();
+            **operand = self.kept(operand, None, position_of(operand), &mut ran);
+            for stmt in ran {
+                self.run_first(stmt);
+            }
+        }
+        Some(ordered)
+    }
+
+    /// Whether `expr` only names a collection.
+    fn names_collection(&self, expr: &DartExpr) -> bool {
+        let ty = names_of(expr).and_then(|_| self.expression_type_hint(expr));
+        ty.is_some_and(|ty| Kind::of(ty.non_nullable()).is_some())
+    }
+
+    /// Whether running `later` changes the collection `name` names.
+    fn changes(&self, later: &DartExpr, name: &DartExpr) -> bool {
+        self.names_collection(name)
+            && (writes_in_place(later, name) || (self.is_shared(name) && self.may_change(later)))
+    }
+
+    /// Whether code elsewhere can change what `name` names, and never give the
+    /// name another collection: a local a closure writes, a top-level variable
+    /// or a field.
+    fn is_shared(&self, name: &DartExpr) -> bool {
+        let aliases = self.project.map(|project| &project.aliases);
+        let rebinds = |name: &str| aliases.is_none_or(|aliases| aliases.rebinds(name));
+        let names = names_of(name).unwrap_or_default();
+        if names.iter().any(|name| rebinds(name)) {
+            return false;
+        }
+        if let DartExpr::Field { field, .. } = name {
+            return aliases.is_some_and(|aliases| aliases.grows(field));
+        }
+        let Some(name) = named(name) else {
+            return false;
+        };
+        if self.is_local(name) {
+            return self.local_cell(name).is_some();
+        }
+        let field = self
+            .class_scope
+            .is_some_and(|class| class.fields.iter().any(|field| field.name == name));
+        field
+            || self.project.is_some_and(|project| {
+                project.top_var_types.contains_key(name)
+                    && !project.top_fn_returns.contains_key(name)
+            })
+    }
+
+    /// Whether running `expr` may change a collection: it writes one, or runs
+    /// code of the program.
+    fn may_change(&self, expr: &DartExpr) -> bool {
+        let children = direct_children(expr);
+        let inside = || children.iter().any(|child| self.may_change(child));
+        match expr {
+            DartExpr::Assign { .. } => true,
+            DartExpr::Call { callee, args, .. } => {
+                let core = match callee.as_ref() {
+                    DartExpr::Field { target, .. } => self
+                        .expression_type_hint(target)
+                        .is_some_and(|ty| is_core_value(ty.non_nullable())),
+                    _ => false,
+                };
+                let given_code = |arg: &DartArg| matches!(arg.value, DartExpr::Lambda { .. });
+                let own = !core && self.calls(expr);
+                own || written_by(expr).is_some() || args.iter().any(given_code) || inside()
+            }
+            _ => written_by(expr).is_some() || inside(),
+        }
+    }
+}
+
+/// Whether `ty` is one of Dart's own value types, whose methods run no code of
+/// the program but what they are given.
+pub(super) fn is_core_value(ty: &DartType) -> bool {
+    let named = |name: &str| matches!(name, "String" | "int" | "double" | "num" | "bool");
+    Kind::of(ty).is_some() || matches!(ty, DartType::Named { name, .. } if named(name))
+}
+
+/// The names in `expr`, when all it does is name a variable, or a field of
+/// one, that this file's rules read last.
+pub(super) fn names_of(expr: &DartExpr) -> Option<Vec<&str>> {
+    match expr {
+        DartExpr::Ident(name) => (!name.starts_with("__dart#")).then(|| vec![name.as_str()]),
+        DartExpr::Field { target, field } => named(target).map(|of| vec![of, field.as_str()]),
+        _ => None,
+    }
+}
+
+/// Whether two names of a variable or a field are the same one.
+fn same_place(one: &DartExpr, other: &DartExpr) -> bool {
+    match (one, other) {
+        (DartExpr::Ident(one), DartExpr::Ident(other)) => one == other,
+        (
+            DartExpr::Field { target, field },
+            DartExpr::Field {
+                target: owner,
+                field: name,
+            },
+        ) => field == name && same_place(target, owner),
+        _ => false,
+    }
+}
+
+/// Whether `expr` changes the collection `place` in place.
+pub(super) fn writes_in_place(expr: &DartExpr, place: &DartExpr) -> bool {
+    let assigned = match expr {
+        DartExpr::Assign { target, .. } => written_inside(target),
+        _ => written_by(expr),
+    };
+    let children = direct_children(expr);
+    let mut written = assigned.into_iter().flat_map(written_places);
+    written.any(|written| same_place(written, place))
+        || children
+            .into_iter()
+            .any(|child| writes_in_place(child, place))
+}
+
+/// The operands of `expr` that always run, in the order they do.
+pub(super) fn operands_mut(expr: &mut DartExpr) -> Vec<&mut DartExpr> {
+    match expr {
+        DartExpr::Binary {
+            op, left, right, ..
+        } if !matches!(op.as_str(), "&&" | "||" | "??") => vec![left, right],
+        DartExpr::Index { target, index, .. } => vec![target, index],
+        DartExpr::Cascade {
+            target, section, ..
+        } => vec![target, section],
+        DartExpr::Call { callee, args, .. } => {
+            let receiver = match callee.as_mut() {
+                DartExpr::Field { target, .. } => Some(target.as_mut()),
+                _ => None,
+            };
+            let args = args.iter_mut().map(|arg| &mut arg.value);
+            receiver.into_iter().chain(args).collect()
+        }
+        DartExpr::Assign { target, value, .. } => match target.as_mut() {
+            DartExpr::Field { target, .. } => vec![target, value],
+            DartExpr::Index { target, index, .. } => vec![target, index, value],
+            _ => Vec::new(),
+        },
+        DartExpr::List(items, ..) | DartExpr::Record(items) => {
+            items.iter_mut().filter_map(element_mut).collect()
+        }
+        DartExpr::NamedRecord(fields) => fields.iter_mut().map(|(_, value)| value).collect(),
+        DartExpr::Map(entries, _) => entries
+            .iter_mut()
+            .flat_map(|(key, value)| [key, value])
+            .collect(),
+        DartExpr::Interpolated(parts) => parts.iter_mut().filter_map(shown_mut).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The value of a list item that is always there.
+fn element_mut(item: &mut DartExpr) -> Option<&mut DartExpr> {
+    match item {
+        DartExpr::Spread { value, .. } => Some(value),
+        DartExpr::CollectionIf { .. }
+        | DartExpr::CollectionFor { .. }
+        | DartExpr::CollectionForLoop { .. } => None,
+        _ => Some(item),
+    }
+}
+
+fn shown_mut(part: &mut DartInterpPart) -> Option<&mut DartExpr> {
+    match part {
+        DartInterpPart::Expr(shown) => Some(shown),
+        DartInterpPart::Text(_) => None,
+    }
+}
+
+/// Where `expr` stands in the source, as near as it says.
+pub(super) fn position_of(expr: &DartExpr) -> Position {
+    match expr {
+        DartExpr::Call { pos, .. }
+        | DartExpr::Binary { pos, .. }
+        | DartExpr::Index { pos, .. }
+        | DartExpr::Assign { pos, .. }
+        | DartExpr::Cascade { pos, .. }
+        | DartExpr::Cast { pos, .. }
+        | DartExpr::NullCheck(_, pos)
+        | DartExpr::List(_, pos, _)
+        | DartExpr::Lambda { pos, .. }
+        | DartExpr::SwitchExpr { pos, .. } => *pos,
+        _ => direct_children(expr)
+            .into_iter()
+            .map(position_of)
+            .find(|pos| *pos != Position::default())
+            .unwrap_or_default(),
+    }
+}

@@ -6,7 +6,7 @@
 //! the value there. Nothing is counted and nothing is released: the reference
 //! the binding held becomes the taker's.
 use super::reads::Reads;
-use super::{Codegen, Entry, FrameKind, OtherUse};
+use super::{ArcLedger, Codegen, Entry, FrameKind, OtherUse};
 use osprey_ast::{Expr, Position, Stmt};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -22,7 +22,7 @@ pub(crate) struct Movable {
     split: BTreeSet<String>,
     scope: Option<usize>,
     depth: usize,
-    conditionals: usize,
+    paths: usize,
     /// Why each binding the statement reads keeps its value, for diagnostics.
     kept: BTreeMap<String, OtherUse>,
 }
@@ -103,7 +103,7 @@ pub(crate) fn begin(cg: &mut Codegen, value: &Expr, live: &BTreeSet<String>) {
             .collect(),
         scope: cg.scope_id(),
         depth: cg.arc.frames.len(),
-        conditionals: cg.arc.cond_floors.len(),
+        paths: cg.arc.paths.depth(),
         kept: known,
     };
     let outer = std::mem::replace(&mut cg.arc.movable, inner);
@@ -197,7 +197,7 @@ impl Movable {
     fn on_every_path(&self, cg: &Codegen) -> bool {
         cg.scope_id() == self.scope
             && cg.arc.frames.len() <= self.depth + 1
-            && cg.arc.cond_floors.len() == self.conditionals
+            && cg.arc.paths.depth() == self.paths
     }
 
     /// Whether the lowering is still inside this statement, on whatever path:
@@ -216,8 +216,7 @@ impl Movable {
         let below = cg.arc.kinds.get(..self.depth)?;
         let frame = below.iter().rposition(|kind| *kind == FrameKind::Scope)?;
         let at = cg.arc.frames.get(frame)?.iter().rposition(|e| {
-            e.operand == operand
-                && !e.lent
+            e.gives(&cg.arc.paths, operand)
                 && e.binding_scope == Some(scope)
                 && e.name
                     .as_ref()
@@ -231,14 +230,9 @@ impl Movable {
     /// innermost statement gives up there only a binding it reads on such a
     /// path; an enclosing one gives up anything it may move, since everything
     /// nested in it counts as one read of it.
-    fn find_on_some_path(
-        &self,
-        cg: &Codegen,
-        operand: &str,
-        innermost: bool,
-    ) -> Option<(Place, String)> {
-        let found = self.find(cg, operand).filter(|_| self.encloses(cg))?;
-        (!innermost || self.sometimes.contains(&found.1)).then_some(found)
+    fn find_on_some_path(&self, cg: &Codegen, operand: &str, innermost: bool) -> Option<Place> {
+        let (place, name) = self.find(cg, operand).filter(|_| self.encloses(cg))?;
+        (!innermost || self.sometimes.contains(&name)).then_some(place)
     }
 }
 
@@ -257,17 +251,13 @@ pub(super) fn take(cg: &mut Codegen, operand: &str) -> Option<Entry> {
     Some(cg.arc.frames.get_mut(place.0)?.remove(place.1))
 }
 
-/// The statement, innermost first, that may give up the binding whose value
-/// is `operand` on the path being lowered: `None` for the innermost, else its
-/// index among the enclosing ones.
-fn giver(cg: &Codegen, operand: &str) -> Option<(Option<usize>, Place, String)> {
-    if let Some((place, name)) = cg.arc.movable.find_on_some_path(cg, operand, true) {
-        return Some((None, place, name));
-    }
-    let enclosing = cg.arc.enclosing.iter().enumerate().rev();
-    enclosing.into_iter().find_map(|(level, movable)| {
-        let (place, name) = movable.find_on_some_path(cg, operand, false)?;
-        Some((Some(level), place, name))
+/// Where the binding is whose value is `operand` and which this statement or,
+/// innermost first, one around it may give up on the path being lowered.
+fn giver(cg: &Codegen, operand: &str) -> Option<Place> {
+    let innermost = cg.arc.movable.find_on_some_path(cg, operand, true);
+    innermost.or_else(|| {
+        let mut around = cg.arc.enclosing.iter().rev();
+        around.find_map(|movable| movable.find_on_some_path(cg, operand, false))
     })
 }
 
@@ -282,22 +272,14 @@ pub(super) fn can_give_up(cg: &Codegen, operand: &str) -> bool {
 
 /// The slot of the movable binding whose value is `operand`, for the caller to
 /// clear: the binding gives its reference up here. On a path only some runs
-/// take, its owner stays in the ledger, so the other paths still release it
-/// and this one releases the cleared slot, which is nothing.
+/// take, its owner stays in the ledger: a sibling path, such as another arm of
+/// the same `match`, may give it up too, the others still release it, and this
+/// one releases the cleared slot, which is nothing [MEM-OWNERSHIP-STATIC-PATHS].
 pub(super) fn give_up(cg: &mut Codegen, operand: &str) -> Option<String> {
     if let Some(entry) = take(cg, operand) {
         return Some(entry.slot);
     }
-    let (level, place, name) = giver(cg, operand)?;
-    // A binding read on only some paths is read at most once on each, so a
-    // sibling path, such as another arm of the same `match`, may give it up
-    // too [MEM-OWNERSHIP-STATIC-PATHS].
-    let movable = match level {
-        Some(level) => cg.arc.enclosing.get_mut(level)?,
-        None => &mut cg.arc.movable,
-    };
-    if !movable.sometimes.contains(&name) {
-        let _ = movable.names.remove(&name);
-    }
-    Some(cg.arc.frames.get(place.0)?.get(place.1)?.slot.clone())
+    let (frame, at) = giver(cg, operand)?;
+    let ArcLedger { frames, paths, .. } = &mut cg.arc;
+    Some(frames.get_mut(frame)?.get_mut(at)?.give(paths, false))
 }

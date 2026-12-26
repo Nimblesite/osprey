@@ -3,7 +3,6 @@
 use super::ast::{DartArg, DartExpr, DartType};
 use super::lower::Lowerer;
 use super::lower_forms::positional_call;
-use super::nullable;
 use osprey_ast::{Expr, MatchArm, Pattern, Position, Stmt};
 
 impl Lowerer<'_> {
@@ -92,9 +91,11 @@ impl Lowerer<'_> {
                 let body = super::lower_forms::bin_op("!=", num.clone(), num, None);
                 Some(self.let_block("__dart#num", v, body, pos))
             }
+            // `x - x` is zero, but NaN where `x` is infinite or NaN.
             "isFinite" if include_finite => {
                 let v = self.lower_expr(target);
-                let body = super::lower_forms::bin_op("==", num.clone(), num, None);
+                let gap = super::lower_forms::bin_op("-", num.clone(), num, None);
+                let body = super::lower_forms::bin_op("==", gap, Expr::Float(0.0), None);
                 Some(self.let_block("__dart#num", v, body, pos))
             }
             // An infinity is the one number `x` where `x == x` but `x - x` is NaN.
@@ -219,8 +220,6 @@ impl Lowerer<'_> {
         elem_ty: Option<&DartType>,
         pos: Position,
     ) -> Expr {
-        let list_expr = self.lower_expr(target);
-        let item_expr = self.lower_expr(item);
         let is_prim = elem_ty.is_none_or(|t| {
             matches!(
                 t,
@@ -229,7 +228,12 @@ impl Lowerer<'_> {
             )
         });
         if is_prim || self.project.is_none() {
-            return positional_call("listContains", vec![list_expr, item_expr]);
+            let parts = [target, item].map(|part| self.lower_expr(part));
+            return positional_call("listContains", parts.into());
+        }
+        if let Some(found) = self.equal_to(item, elem_ty, pos) {
+            let call = super::built::helper("dartListAny", vec![target.clone(), found]);
+            return self.lower_expr(&call);
         }
         let is_key = elem_ty.is_some_and(|t| {
             matches!(
@@ -238,14 +242,12 @@ impl Lowerer<'_> {
                     if matches!(name.as_str(), "Key" | "LocalKey" | "ValueKey" | "GlobalKey" | "UniqueKey" | "ObjectKey" | "GlobalObjectKey")
             )
         });
-        let cmp = if is_key {
-            super::operators::key_label_eq(Expr::Identifier("__dart#el".to_owned()), item_expr)
-        } else {
-            positional_call(
-                "identical",
-                vec![Expr::Identifier("__dart#el".to_owned()), item_expr],
-            )
-        };
+        if !is_key {
+            return self.unlowered("`contains` of a value of this type", pos);
+        }
+        let [list_expr, item_expr] = [target, item].map(|part| self.lower_expr(part));
+        let cmp =
+            super::equality::key_label_eq(Expr::Identifier("__dart#el".to_owned()), item_expr);
         positional_call(
             "dartListAny",
             vec![
@@ -302,8 +304,12 @@ impl Lowerer<'_> {
             .iter()
             .find(|a| a.name.as_deref() == Some("orElse"))
             .map(|a| &a.value);
+        let search = match self.project {
+            Some(_) => "dartListFound",
+            None => "filterList",
+        };
         let filtered = positional_call(
-            "filterList",
+            search,
             vec![
                 self.lower_expr(target),
                 self.lower_list_callback(&predicate.value, elem_ty),
@@ -317,7 +323,7 @@ impl Lowerer<'_> {
             }
         } else {
             self.raises_null_check = true;
-            nullable::raise_error("Bad state: No element")
+            super::faults::raise(super::faults::NO_ELEMENT)
         };
         let binder = "__dart#found";
         let first = positional_call(
@@ -398,8 +404,10 @@ fn size_builtin(ty: &DartType) -> Option<&'static str> {
 
 /// `length`, `isEmpty` or `isNotEmpty` of `receiver` through its `size` builtin.
 fn size_member(field: &str, size: &str, receiver: Expr) -> Option<Expr> {
-    let length = positional_call(size, vec![receiver]);
+    let length = positional_call(size, vec![receiver.clone()]);
     match field {
+        // Dart counts UTF-16 code units ([FLAVOR-DART-STRINGS]).
+        "length" if size == "length" => Some(positional_call("dartLength", vec![receiver])),
         "length" => Some(length),
         "isEmpty" => Some(eq_zero(length)),
         "isNotEmpty" => Some(ne_zero(length)),
@@ -424,7 +432,7 @@ pub(super) fn unwrap_result(expr: Expr, message: &str) -> Expr {
         expr,
         None,
         Expr::Identifier("value".to_owned()),
-        nullable::raise_error(message),
+        super::faults::raise(message),
     )
 }
 

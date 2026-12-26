@@ -345,6 +345,13 @@
           "code": 0.63
         }
       },
+      "string_utf16": {
+        "threshold": 100,
+        "language": "c",
+        "formal_verification": {
+          "code": 0
+        }
+      },
       "string_search": {
         "threshold": 95,
         "language": "c",

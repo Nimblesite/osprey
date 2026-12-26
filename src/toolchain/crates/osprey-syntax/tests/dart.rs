@@ -183,3 +183,27 @@ void main() {
         parsed.errors
     );
 }
+
+/// Line and column of every mistake, as the Dart SDK 3.14.5 reports them. It
+/// counts columns from 1.
+#[test]
+fn a_mistake_inside_a_text_is_reported_where_it_stands() {
+    let source = r"void main() {
+  final a = 1;
+  print('x ${a +} y');
+  print('''é
+ ${[1,
+   a.b.}
+''');
+  print('${'${*}'}');
+  print('a ${} b');
+}
+";
+    let mut found: Vec<_> = parse(source)
+        .errors
+        .iter()
+        .map(|error| (error.position.line, error.position.column + 1))
+        .collect();
+    found.dedup();
+    assert_eq!(found, [(3, 17), (6, 8), (8, 15), (9, 14)]);
+}

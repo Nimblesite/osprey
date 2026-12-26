@@ -6,6 +6,7 @@ use super::ast::{
 };
 use super::parser::Parser;
 use super::token::TokenKind;
+use super::written_params::with_copies;
 use osprey_ast::Position;
 
 pub(super) enum ForHead {
@@ -50,19 +51,19 @@ impl Parser {
         match head {
             ForHead::ForIn(variable, iterable, true) if !asynchronous => {
                 DartStmt::ForIn(DartForIn {
+                    body: with_copies([&variable], body, pos),
                     variable,
                     iterable,
                     index: None,
-                    body,
                     pos,
                 })
             }
             ForHead::ForInIndexed(index, variable, iterable) if !asynchronous => {
                 DartStmt::ForIn(DartForIn {
+                    body: with_copies([&variable, &index], body, pos),
                     variable,
                     iterable,
                     index: Some(Box::new(index)),
-                    body,
                     pos,
                 })
             }
@@ -265,6 +266,7 @@ impl Parser {
 
     /// `on T`, `catch (e)`, `catch (e, s)` or `on T catch (e, s)`, then the body.
     fn parse_catch(&mut self) -> DartCatch {
+        let pos = self.pos();
         let on = self.at_word("on").then(|| {
             self.bump();
             let ty = self.parse_type();
@@ -286,6 +288,7 @@ impl Parser {
             exception,
             stack,
             body: self.parse_block(),
+            pos,
         }
     }
 
@@ -329,14 +332,7 @@ impl Parser {
     /// An expression statement; an assignment becomes an assignment statement
     /// to the variable, field or index it names.
     pub(super) fn finish_expr_stmt(&mut self, pos: Position) -> DartStmt {
-        let stmt = match self.parse_expr() {
-            DartExpr::Assign {
-                target, op, value, ..
-            } => assignment_stmt(*target, op, *value, pos),
-            expr => super::assign_hoist::hoist_leading_assign(expr, pos, |expr| {
-                DartStmt::Expr(expr, pos)
-            }),
-        };
+        let stmt = expr_stmt(self.parse_expr(), pos);
         self.expect(&TokenKind::Semi, "`;`");
         stmt
     }
@@ -435,9 +431,23 @@ impl Parser {
     }
 }
 
+/// `expr` run as a statement: an assignment becomes an assignment statement to
+/// the variable, field or index it names, so `e;` and the arrow body `=> e` of
+/// a callback whose result is discarded mean the same.
+pub(super) fn expr_stmt(expr: DartExpr, pos: Position) -> DartStmt {
+    match expr {
+        DartExpr::Assign {
+            target, op, value, ..
+        } => assignment_stmt(*target, op, *value, pos),
+        expr => {
+            super::assign_hoist::hoist_leading_assign(expr, pos, |expr| DartStmt::Expr(expr, pos))
+        }
+    }
+}
+
 /// [FLAVOR-DART-CHAINED-ASSIGN] The assignment statement `target op= value`.
-/// A chain `a = b = v;` whose inner target reads back without side effects
-/// (a variable, or a field of one) desugars to `{ b = v; a = b; }`; a block's
+/// A chain `a = b = v;` whose targets read back without side effects (a
+/// variable, or a field of one) desugars to `{ b = v; a = b; }`; a block's
 /// assignments reach the code after it, as Dart's do.
 pub(super) fn assignment_stmt(
     target: DartExpr,
@@ -453,7 +463,9 @@ pub(super) fn assignment_stmt(
         ..
     } = &value
         && op.is_none()
-        && super::assign_hoist::reads_back(inner)
+        && [inner, &target]
+            .into_iter()
+            .all(super::assign_hoist::reads_back)
     {
         let first = assignment_stmt(*inner.clone(), None, *inner_value.clone(), pos);
         let second = assignment_stmt(target, None, *inner.clone(), pos);

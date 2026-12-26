@@ -379,17 +379,7 @@ pub(crate) fn own_parameter(cg: &mut Codegen, function: &str, index: usize, name
     if !owns(cg, function, index) || !super::managed(cg, v) {
         return;
     }
-    let pointer = super::as_i8ptr(cg, v);
-    let slot = cg.hoist_arc_slot();
-    cg.emit(format!("store i8* {pointer}, i8** {slot}"));
-    let entry = Entry {
-        operand: v.operand.clone(),
-        name: Some(name.to_owned()),
-        binding_scope: cg.scope_id(),
-        slot,
-        pure_scalar: false,
-        lent: false,
-    };
+    let entry = Entry::fill(cg, v).named(cg, name);
     cg.arc.unscoped_parameters.push(name.to_owned());
     super::push_parent(cg, entry);
 }
@@ -409,7 +399,7 @@ pub(crate) fn take_parameter_entry(cg: &mut Codegen, name: &str) -> bool {
     };
     let slot = frame.remove(at).slot;
     cg.arc.unscoped_parameters.retain(|param| param != name);
-    cg.emit(format!("store i8* null, i8** {slot}"));
+    super::clear(cg, &slot);
     true
 }
 
@@ -419,17 +409,7 @@ pub(crate) fn own_named_in_current_frame(cg: &mut Codegen, name: &str, v: &Value
     if !super::managed(cg, v) {
         return;
     }
-    let pointer = super::as_i8ptr(cg, v);
-    let slot = cg.hoist_arc_slot();
-    cg.emit(format!("store i8* {pointer}, i8** {slot}"));
-    let entry = Entry {
-        operand: v.operand.clone(),
-        name: Some(name.to_owned()),
-        binding_scope: cg.scope_id(),
-        slot,
-        pure_scalar: false,
-        lent: false,
-    };
+    let entry = Entry::fill(cg, v).named(cg, name);
     cg.arc.unscoped_parameters.push(name.to_owned());
     if let Some(frame) = cg.arc.frames.last_mut() {
         frame.push(entry);

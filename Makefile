@@ -45,13 +45,15 @@ canaries: build downstream
 	$(MAKE) _canaries
 
 ## split-canaries: The split repositories' own suites, from each one's main, under GC and ARC against this
-##                 compiler: every osprey-ai package and port but Qwen, flosprey's golden suites and every
-##                 osprey-examples check (the AST map against this checkout's ast.td). CANARY="flosprey" narrows
+##                 compiler: every osprey-ai package and port but Qwen, flosprey's golden suites, every
+##                 osprey-examples check (the AST map against this checkout's ast.td) and the package manager's
+##                 client, registry server and suites. CANARY="flosprey" narrows
 ##                 it; CI's test-split-canaries runs each on its own runner, and osprey-native's host-free suites
 ##                 there only, because they are laid over the checkout. A canary tripped in
 ##                 scripts/ci/canary-breaker.txt prints "BREAKER" instead. Expect "CANARY <name>: <n> checks,
 ##                 0 failed" for each; one that matches no checks fails. [REPO-SPLIT-CANARY-FLUTTER-AI]
-##                 [EXAMPLES-CANARY] [REPO-SPLIT-CANARY-NATIVE] [REPO-SPLIT-CANARY-FLOOR]
+##                 [EXAMPLES-CANARY] [REPO-SPLIT-CANARY-NATIVE] [REPO-SPLIT-CANARY-PACKAGES]
+##                 [REPO-SPLIT-CANARY-FLOOR]
 .PHONY: split-canaries
 split-canaries:
 	bash scripts/ci/split-canaries.sh target/release/osprey $(CANARY)

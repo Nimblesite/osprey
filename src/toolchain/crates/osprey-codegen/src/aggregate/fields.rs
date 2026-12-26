@@ -10,8 +10,7 @@ use osprey_types::Type;
 /// Implements [TYPE-FN-HIGHER-ORDER] [PATTERN-BINDING-SCOPE].
 pub(crate) fn field_type(cg: &Codegen, target: &Value, owner: &str, field: &str) -> Option<Type> {
     target
-        .inferred_type
-        .as_ref()
+        .known_type()
         .and_then(|ty| cg.prog.field_type(ty, field))
         .or_else(|| variant_field_type(cg, target, owner, field))
         .or_else(|| cg.ctor_field_ty(owner, field).cloned())
@@ -39,7 +38,7 @@ pub(crate) fn variant_field_type_on(
 }
 
 fn variant_field_type(cg: &Codegen, value: &Value, variant: &str, field: &str) -> Option<Type> {
-    variant_field_type_on(cg, value.inferred_type.as_ref(), variant, field)
+    variant_field_type_on(cg, value.known_type(), variant, field)
 }
 
 pub(crate) fn gen_field_access(cg: &mut Codegen, target: &Expr, field: &str) -> Result<Value> {
@@ -65,7 +64,7 @@ pub(crate) fn gen_field_access(cg: &mut Codegen, target: &Expr, field: &str) -> 
 /// field name two records declare (#273). Implements
 /// [TYPE-FIELD-ACCESS-NON-RECORD] [TYPE-GENERICS-DECL].
 fn field_owner(cg: &mut Codegen, target: &Value, field: &str) -> Result<String> {
-    let inferred = target.inferred_type.as_ref();
+    let inferred = target.known_type();
     let named = inferred.and_then(|ty| crate::types::owner_name(&cg.prog, ty));
     if let (Some(owner), Some(ty)) = (named.as_deref(), inferred) {
         drop(super::record_block(cg, owner, Some(ty)));

@@ -1521,7 +1521,10 @@ listSortBy(evidence, fn(x, y) => order(x.title, y.title))
 ### `Map<string, V>` — [BUILTIN-MAP]
 
 `Map()` and map literals create string-keyed maps. Map iteration order is
-unspecified.
+unspecified. The runtime walks a map in the order its keys were first added,
+because the Dart flavor needs it
+([FLAVOR-DART-CORE](../language/0057-DartFlavorSyntax.md)); other code must not
+rely on it.
 
 #### `mapGet(map: Map<string, V>, key: string) -> Result<V, string>` — [BUILTIN-MAP-GET]
 Equivalent to `map[key]`. A missing key returns `Error`.

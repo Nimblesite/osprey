@@ -149,6 +149,7 @@ static OspreyMapNode *make_leaf(uint32_t h, int64_t key, int64_t value,
   OspreyMapNode *n = alloc_node(NODE_LEAF, h, 0, pol);
   n->leaf_key = key;
   n->leaf_value = value;
+  n->leaf_order = map_order(pol);
   return n;
 }
 
@@ -161,11 +162,13 @@ static OspreyMapNode *make_internal(uint32_t bitmap, uint32_t count,
 }
 
 static OspreyMapNode *make_collision(uint32_t h, uint32_t count, int64_t *keys,
-                                     int64_t *values, OspreyMapPolicy pol) {
+                                     int64_t *values, int64_t *orders,
+                                     OspreyMapPolicy pol) {
   OspreyMapNode *n = alloc_node(NODE_COLLISION, h, 0, pol);
   n->count = count;
   n->coll_keys = keys;
   n->coll_values = values;
+  n->coll_orders = orders;
   return n;
 }
 
@@ -210,7 +213,10 @@ static OspreyMapNode *collision_with(OspreyMapNode *node, uint32_t at, int64_t k
                                   count, at, key, map_key_is_managed(pol));
   int64_t *values = collision_words(leaf ? &node->leaf_value : node->coll_values,
                                     count, at, value, map_value_is_managed(pol));
-  return make_collision(node->hash, count + (at == count), keys, values, pol);
+  const int64_t *old = leaf ? &node->leaf_order : node->coll_orders;
+  int64_t *orders = collision_words(old, count, at,
+                                    at < count ? old[at] : map_order(pol), 0);
+  return make_collision(node->hash, count + (at == count), keys, values, orders, pol);
 }
 
 /* Borrow node; move the incoming key and value directly to their destination. */
@@ -258,7 +264,9 @@ OspreyMapNode *osprey_map_node_assoc(OspreyMapNode *node, int32_t shift,
     if (node->hash == hash &&
         osprey_map_keys_equal(map_key_type(pol), node->leaf_key, key)) {
       *grew = 0;
-      return make_leaf(hash, key, value, pol);
+      OspreyMapNode *out = make_leaf(hash, key, value, pol);
+      out->leaf_order = node->leaf_order; /* an entry keeps its place */
+      return out;
     }
     *grew = 1;
     return assoc_split(node, shift, hash, key, value, pol);
@@ -352,20 +360,25 @@ static OspreyMapNode *remove_from_collision(OspreyMapNode *node, uint32_t at,
   if (node->count == 2u) {
     retain_slots(&node->coll_keys[other], 1u, km);
     retain_slots(&node->coll_values[other], 1u, vm);
-    return make_leaf(hash, node->coll_keys[other], node->coll_values[other],
-                     pol);
+    OspreyMapNode *out = make_leaf(hash, node->coll_keys[other],
+                                   node->coll_values[other], pol);
+    out->leaf_order = node->coll_orders[other];
+    return out;
   }
   uint32_t new_count = node->count - 1u;
   uint32_t after = node->count - at - 1u;
   int64_t *ks = alloc_slots((size_t)new_count, km);
   int64_t *vs = alloc_slots((size_t)new_count, vm);
+  int64_t *os = alloc_slots((size_t)new_count, 0);
   memcpy(ks, node->coll_keys, (size_t)at * sizeof(int64_t));
   memcpy(vs, node->coll_values, (size_t)at * sizeof(int64_t));
+  memcpy(os, node->coll_orders, (size_t)at * sizeof(int64_t));
   memcpy(ks + at, node->coll_keys + at + 1, (size_t)after * sizeof(int64_t));
   memcpy(vs + at, node->coll_values + at + 1, (size_t)after * sizeof(int64_t));
+  memcpy(os + at, node->coll_orders + at + 1, (size_t)after * sizeof(int64_t));
   retain_slots(ks, new_count, km);
   retain_slots(vs, new_count, vm);
-  return make_collision(hash, new_count, ks, vs, pol);
+  return make_collision(hash, new_count, ks, vs, os, pol);
 }
 
 OspreyMapNode *osprey_map_node_remove(OspreyMapNode *node, int32_t shift,

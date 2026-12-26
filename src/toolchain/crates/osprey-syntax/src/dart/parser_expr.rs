@@ -193,7 +193,9 @@ impl Parser {
     fn parse_unary(&mut self) -> DartExpr {
         if self.at_word("throw") {
             self.bump();
-            return DartExpr::Throw(Box::new(self.parse_expr()));
+            let thrown = self.parse_expr();
+            self.record_thrown_type(&thrown);
+            return DartExpr::Throw(Box::new(thrown));
         }
         // [FLAVOR-DART-ASYNC] `await e` is `e`: Osprey has no futures, so the
         // awaited call has already completed. `await` followed by an operator
@@ -525,14 +527,11 @@ impl Parser {
             StrPart::Text(t) => DartInterpPart::Text(t),
             StrPart::Ident(id) => DartInterpPart::Expr(DartExpr::Ident(id)),
             StrPart::Expr(src, p) => {
-                let lexed = lexer::lex(&src);
+                let lexed = lexer::lex_at(&src, p);
                 self.errors.extend(lexed.errors);
-                let mut sub = Parser::new(lexed.tokens);
+                let mut sub = Parser::new(lexed.tokens, std::rc::Rc::clone(&self.renames));
                 let e = sub.parse_expr();
-                for mut err in sub.errors {
-                    err.position = p;
-                    self.errors.push(err);
-                }
+                self.errors.extend(sub.errors);
                 DartInterpPart::Expr(e)
             }
         }
@@ -570,11 +569,9 @@ impl Parser {
                 } else {
                     stmts
                 };
-                return DartExpr::Lambda {
-                    params,
-                    body: Box::new(DartFnBody::Block(stmts, pos)),
-                    pos,
-                };
+                let body = DartFnBody::Block(stmts, pos);
+                let body = Box::new(super::written_params::own_written(&params, body));
+                return DartExpr::Lambda { params, body, pos };
             }
             self.in_generator = prev_gen;
         }
@@ -668,6 +665,15 @@ impl Parser {
     /// Remember the class a runtime type test names ([FLAVOR-DART-RUNTIME-TAG]).
     pub(super) fn record_tested_type(&mut self, ty: &super::ast::DartType) {
         if let super::ast::DartType::Named { name, .. } = ty.non_nullable() {
+            self.tested_types.push(name.clone());
+        }
+    }
+
+    /// A `catch` may test for the class of a thrown object.
+    fn record_thrown_type(&mut self, thrown: &DartExpr) {
+        if let DartExpr::Call { callee, .. } = thrown
+            && let DartExpr::Ident(name) = callee.as_ref()
+        {
             self.tested_types.push(name.clone());
         }
     }

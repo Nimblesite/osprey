@@ -2,14 +2,14 @@
 //! abort-guarded value handlers [ERR-MODEL-SEVEN] [MULTI-COST-ABORT].
 
 use super::abort_ctx::{
-    abort_target_address, alloc_activation_id, ctx_struct_ptr, field_ptr, AbortRegion,
-    ABORT_HANDLER_TY,
+    abort_target_address, alloc_activation_id, ctx_struct_ptr, field_ptr, ABORT_HANDLER_TY,
 };
 use super::abort_try::{
     forward_outer_abort, prepare_cleanup, run_cleanup_guarding, run_with_finally_guard, Cleanup,
 };
 use super::captures::{build_env, capture_list, ValueEnv};
 use super::control::{coerce_to_answer, AnswerShape};
+use super::landing::landing_at;
 use super::local_try::attach_answer_type;
 use super::scope::{push_handler, Target};
 use super::{checked_arm_op, declare_stack, emit_handler_fn, op_sig_for, return_clause, OpSig};
@@ -57,14 +57,7 @@ pub(super) fn gen_abort_handler(
     let outer_mark = crate::arc::frame_mark(cg);
     crate::arc::open_conditional(cg, outer_mark);
     crate::arc::push_frame(cg, FrameKind::Scope);
-    let slot_start = cg.arc_slot_count;
-    cg.abort.regions.push(AbortRegion {
-        unwind_label: unwind_lbl.clone(),
-    });
-    let body_res = crate::expr::gen_body(cg, body);
-    drop(cg.abort.regions.pop());
-    let body_val = body_res?;
-    let slot_end = cg.arc_slot_count;
+    let (body_val, slots) = landing_at(cg, &unwind_lbl, |cg| crate::expr::gen_body(cg, body))?;
 
     let mut answer = initial_answer_shape(cg, &body_val, return_clause, site_ops);
     let done = cg.fresh_label();
@@ -89,7 +82,7 @@ pub(super) fn gen_abort_handler(
 
     cg.start_block(&unwind_lbl);
     restore_handlers(cg, &handlers_p, &prev_handlers, val_state.as_ref());
-    crate::arc::release_slot_range(cg, slot_start, slot_end);
+    crate::arc::release_slot_range(cg, slots);
     let dispatch = AbortDispatch {
         ctx_p: &ctx_p,
         id: &id,

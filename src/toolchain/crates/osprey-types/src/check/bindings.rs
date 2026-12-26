@@ -30,12 +30,7 @@ impl Checker {
         let binding_ty = if let Some(te) = ty {
             let binder = self.current_fn_typarams.clone();
             let annotated = self.annotation_type(te, &binder, te.position.or(pos));
-            self.unify_or_err(
-                &annotated,
-                &value_ty,
-                &format!("In the binding `{}`", annotation_name(name)),
-                pos,
-            );
+            self.unify_or_err(&annotated, &value_ty, &binding_label(name), pos);
             annotated
         } else {
             value_ty.clone()
@@ -230,9 +225,21 @@ pub(super) fn returned_handler_branch(value: &Expr) -> bool {
     }
 }
 
+/// How a message names the binding `name`: not at all when a frontend made it,
+/// which its `#` tells, since no source spells that.
+fn binding_label(name: &str) -> String {
+    if name.contains('#') {
+        return String::new();
+    }
+    format!("In the binding `{}`", annotation_name(name))
+}
+
 /// `message` as a clause of `context` ("In the body of `f`"): its opening
 /// capital lowered so the two read as one sentence.
 fn in_context(context: &str, message: &str) -> String {
+    if context.is_empty() {
+        return message.to_owned();
+    }
     let mut chars = message.chars();
     let lowered = match chars.next() {
         Some(first) if chars.next().is_some_and(char::is_lowercase) => first

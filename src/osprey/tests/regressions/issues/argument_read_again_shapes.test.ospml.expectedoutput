@@ -13,5 +13,9 @@ ok 12 - lists, maps and strings
 ok 13 - many runs
 ok 14 - last-use named local passed to inlined lambdas
 ok 15 - nested inlined lambdas inside match and list builder
-1..15
-# tests=15 passed=15 failed=0 skipped=0
+ok 16 - named again in one arm, then returned
+ok 17 - named again below two matches
+ok 18 - named again in one arm, given away by an effect in the other
+ok 19 - named again in one arm, then looped over or stored
+1..19
+# tests=19 passed=19 failed=0 skipped=0

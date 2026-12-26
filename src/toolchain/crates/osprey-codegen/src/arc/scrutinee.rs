@@ -34,18 +34,10 @@ pub(crate) fn pin_cell_read(cg: &mut Codegen, value: &Value) {
         return;
     }
     super::retain_val(cg, value);
-    let ptr = super::as_i8ptr(cg, value);
-    let slot = cg.hoist_arc_slot();
-    cg.emit(format!("store i8* {ptr}, i8** {slot}"));
+    let mut entry = Entry::fill(cg, value);
+    entry.operand.clear();
     if let Some(frame) = cg.arc.frames.last_mut() {
-        frame.push(Entry {
-            operand: String::new(),
-            name: None,
-            binding_scope: None,
-            slot,
-            pure_scalar: false,
-            lent: false,
-        });
+        frame.push(entry);
     }
 }
 

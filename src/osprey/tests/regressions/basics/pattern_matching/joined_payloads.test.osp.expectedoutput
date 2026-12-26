@@ -1,0 +1,5 @@
+ok 1 - a scalar chosen by a match prints as itself
+ok 2 - a composite chosen by a match prints as itself
+ok 3 - a payload read back out keeps its type
+1..3
+# tests=3 passed=3 failed=0 skipped=0

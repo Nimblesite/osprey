@@ -283,11 +283,7 @@ fn poll(mut just: impl FnMut() -> bool, budget: Duration) -> bool {
 /// Ends the parent's group and both descendants whatever happened above, so
 /// no sleeper outlives the test, then removes the case's files.
 fn cleanup(parent: &mut Child, pids: &Path, dir: &Path) {
-    drop(
-        Command::new("kill")
-            .args(["-9", &format!("-{}", parent.id())])
-            .output(),
-    );
+    drop(crate::bounded::kill_group(parent.id()));
     for pid in descendants(pids) {
         drop(Command::new("kill").args(["-9", &pid.to_string()]).output());
     }

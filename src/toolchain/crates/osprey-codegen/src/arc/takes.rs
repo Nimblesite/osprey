@@ -66,8 +66,7 @@ fn owned_at_last_read(cg: &Codegen, operand: &str) -> bool {
     let inner = scope.unwrap_or(0);
     cg.arc.frames.iter().skip(inner).any(|frame| {
         frame.iter().any(|e| {
-            e.operand == operand
-                && !e.lent
+            e.gives(&cg.arc.paths, operand)
                 && e.name.as_deref().is_none_or(|name| last_read(cg, name))
         })
     })

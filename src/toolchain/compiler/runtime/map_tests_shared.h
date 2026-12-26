@@ -272,6 +272,9 @@ void test_remove_absent_matrix(void);
 void test_key_boundary_matrix(void);
 void test_iter_matrix(void);
 
+// map_order_tests.c
+void test_order_matches_a_plain_list(void);
+void test_order_of_text_keys(void);
 // map_bulk_tests.c
 void test_merge(void);
 void test_merge_matrix(void);

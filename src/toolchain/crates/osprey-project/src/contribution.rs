@@ -39,7 +39,16 @@ fn from_file(config: &ProjectConfig, source: usize, statements: &[Stmt]) -> Vec<
                 position,
                 ..
             } => {
-                let mut contribution = build(source, name.clone(), body.clone(), &file_imports);
+                let mut contribution = build(source, name.clone(), body.clone(), {
+                    // The compiler's own library never sees what the program
+                    // it is placed in imports ([FLAVOR-DART-THROW]).
+                    let bundled = name.label() == osprey_syntax::DART_BUNDLED_NAMESPACE;
+                    if bundled {
+                        &[]
+                    } else {
+                        &file_imports
+                    }
+                });
                 contribution.position = *position;
                 out.push(contribution);
             }

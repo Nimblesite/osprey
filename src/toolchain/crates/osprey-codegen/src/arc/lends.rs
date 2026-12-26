@@ -232,7 +232,7 @@ fn take_lent_temporary(cg: &mut Codegen, operand: &str) -> bool {
         (at >= floor).then(|| frame.remove(at).slot)
     });
     if let Some(slot) = &taken {
-        cg.emit(format!("store i8* null, i8** {slot}"));
+        super::clear(cg, slot);
         cg.arc.lending_name = lent_name(cg, &operand);
     }
     taken.is_some()

@@ -94,20 +94,13 @@ pub(crate) fn gen_mask(
         }
     }
     let unwind_lbl = cg.fresh_label();
-    let slot_start = cg.arc_slot_count;
-    cg.abort.regions.push(super::abort_ctx::AbortRegion {
-        unwind_label: unwind_lbl.clone(),
-    });
-    let res = gen_expr(cg, body);
-    drop(cg.abort.regions.pop());
-    let value = res?;
-    let slot_end = cg.arc_slot_count;
+    let (value, slots) = super::landing_at(cg, &unwind_lbl, |cg| gen_expr(cg, body))?;
     restore_mask(cg, saved_abort.as_ref(), runtime_ops.len());
     let done = cg.fresh_label();
     cg.emit(format!("br label %{done}"));
     cg.start_block(&unwind_lbl);
     restore_mask(cg, saved_abort.as_ref(), runtime_ops.len());
-    crate::arc::release_slot_range(cg, slot_start, slot_end);
+    crate::arc::release_slot_range(cg, slots);
     let ctx_p = super::abort_ctx::ctx_struct_ptr(cg);
     super::abort_try::branch_to_outer_abort(cg, &ctx_p);
     cg.start_block(&done);

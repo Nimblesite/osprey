@@ -79,6 +79,8 @@ pub(super) struct ProjectIndex {
     pub(super) top_fn_params: BTreeMap<String, Vec<Option<DartType>>>,
     /// Declared return Dart types for top-level functions (e.g. `startsWith` -> `Matcher<String>`).
     pub(super) top_fn_returns: BTreeMap<String, DartType>,
+    /// Signatures of the generic top-level functions.
+    pub(super) generic_fns: BTreeMap<String, DartFn>,
     pub(super) enum_members: BTreeMap<String, BTreeSet<String>>,
     /// Instance methods and getters declared on each enum (`EnumName` -> member names).
     pub(super) enum_methods: BTreeMap<String, BTreeSet<String>>,
@@ -106,6 +108,12 @@ pub(super) struct ProjectIndex {
     pub(super) typedefs: BTreeMap<String, (Vec<String>, DartType)>,
     /// Concrete classes whose unnamed constructor is a non-redirecting `factory`.
     pub(super) factory_ctors: BTreeSet<String>,
+    /// What the project does that another name for a collection would miss
+    /// ([FLAVOR-DART-COLLECTION-ALIASES]).
+    pub(super) aliases: super::collection_aliases::Aliases,
+    /// Private names that classes of other files need
+    /// ([FLAVOR-DART-PRIVATE-NAMES]).
+    pub(super) lent_names: super::private_names::LentNames,
 }
 
 impl ProjectIndex {
@@ -137,6 +145,8 @@ impl ProjectIndex {
                 );
             }
         }
+        let all: Vec<_> = files.iter().map(|(file, _)| *file).collect();
+        index.lent_names = index.lent_names(&all);
         index.collect_enums(files, libraries);
         index.collect_top_getters(files, libraries);
         index.collect_exports(files, libraries);
@@ -230,6 +240,13 @@ impl ProjectIndex {
             for decl in &file.decls {
                 match decl {
                     DartDecl::Function(func) => {
+                        if !func.type_params.is_empty() {
+                            let signature = DartFn {
+                                body: None,
+                                ..func.clone()
+                            };
+                            drop(self.generic_fns.insert(func.name.clone(), signature));
+                        }
                         if func.is_getter {
                             let _ = self.top_getters.insert(func.name.clone());
                         } else {

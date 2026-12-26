@@ -225,6 +225,10 @@ fn strings(e: &mut TypeEnv) {
     mono(e, "codePointAt", vec![s(), i()], res(i()));
     mono(e, "codePointWidth", vec![i()], res(i()));
     mono(e, "fromCodePoint", vec![i()], res(s()));
+    // What a Dart string's counts and indexes are made of [FLAVOR-DART-STRINGS].
+    mono(e, "__utf16Length", vec![s(), i()], i());
+    mono(e, "__utf16Offset", vec![s(), i()], i());
+    mono(e, "__utf16Substring", vec![s(), i(), i()], res(s()));
     for op in [
         "toUpperCase",
         "toLowerCase",

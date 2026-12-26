@@ -23,6 +23,8 @@ pub(super) struct LocalCell {
     pub(super) name: String,
     pub(super) ty: DartType,
     pub(super) slot: Option<String>,
+    /// Whether the cell lives only as long as a `try` ([FLAVOR-DART-THROW]).
+    pub(super) for_try: bool,
 }
 
 impl LocalCell {
@@ -53,7 +55,7 @@ fn marker(name: &str) -> String {
     format!("__dart#slot_of_{name}")
 }
 
-fn plain_type(name: &str, pos: Position) -> DartType {
+pub(super) fn plain_type(name: &str, pos: Position) -> DartType {
     DartType::Named {
         name: name.to_owned(),
         args: Vec::new(),
@@ -73,10 +75,44 @@ impl Lowerer<'_> {
         }
     }
 
+    /// The site of a slot declared at `pos`: `pos` itself, where a diagnostic
+    /// about its value belongs, unless another slot already has it.
+    fn slot_site(&mut self, pos: Position) -> Position {
+        if self.slot_sites.insert((pos.line, pos.column)) {
+            return pos;
+        }
+        self.next_synth_pos(pos)
+    }
+
+    /// Whether `name` is a parameter or a local in scope, wherever it lives.
+    pub(super) fn is_local(&self, name: &str) -> bool {
+        self.bindings.contains_key(name) || self.local_cell(name).is_some()
+    }
+
     /// Forget the plain local or slot `name`, for a new one that shadows it.
     pub(super) fn unbind_local(&mut self, name: &str) {
         drop(self.bindings.remove(name));
         drop(self.bindings.remove(&marker(name)));
+        self.drop_mirror(name);
+    }
+
+    /// `name` is the slot object `holder` names.
+    pub(super) fn bind_slot(&mut self, name: &str, holder: Option<DartType>) {
+        drop(self.bindings.insert(marker(name), holder));
+    }
+
+    /// The class of a slot of type `ty`. A type this file has no class for yet
+    /// is noted, and the file lowered again with one.
+    pub(super) fn slot_class(&mut self, ty: &DartType, pos: Position) -> Option<String> {
+        if self.is_open(ty) {
+            return None;
+        }
+        let key = slot_key(ty)?;
+        let class = self.slots.get(&key).cloned();
+        if class.is_none() {
+            drop(self.missing_slots.insert(key, (ty.clone(), pos)));
+        }
+        class
     }
 
     /// Whether `var` became a slot object a closure can write from any dynamic
@@ -87,7 +123,7 @@ impl Lowerer<'_> {
         rest: &[DartStmt],
         out: &mut Vec<Stmt>,
     ) -> bool {
-        if !super::static_cells::closure_writes(rest, &var.name) {
+        if !super::static_cells::closure_shares(rest, &var.name) {
             return false;
         }
         let unset = super::definite_assignment::starts_null(var);
@@ -99,10 +135,7 @@ impl Lowerer<'_> {
         else {
             return false;
         };
-        if self.type_scope.iter().any(|name| names_type(&ty, name)) {
-            return false;
-        }
-        let Some(class) = slot_key(&ty).and_then(|key| self.slots.get(&key)).cloned() else {
+        let Some(class) = self.slot_class(&ty, var.pos) else {
             return false;
         };
         if unset.is_some() {
@@ -112,48 +145,65 @@ impl Lowerer<'_> {
             Some(init) => self.lower_typed_value(init, Some(&ty)),
             None => self.ctor_default_for_type(Some(&ty), var.pos),
         };
-        let position = self.next_synth_pos(var.pos);
-        let name = format!("__dart#{}_slot{}", var.name, self.synth_seq);
-        out.push(Stmt::Let {
-            name: name.clone(),
-            mutable: false,
-            ty: None,
-            value: super::lower_forms::positional_call(&alloc_fn_name(&class), vec![value]),
-            doc: None,
-            position: Some(position),
-        });
+        let holder = self.allocate_slot(&var.name, (&class, ty), value, var.pos, out);
         self.unbind_local(&var.name);
-        let holder = Some(plain_type(&class, var.pos));
+        self.bind_slot(&var.name, Some(plain_type(&holder, var.pos)));
+        true
+    }
+
+    /// A slot object of `class` that holds `value`, bound in `out` for the
+    /// local `local`. Answers its name.
+    pub(super) fn allocate_slot(
+        &mut self,
+        local: &str,
+        (class, ty): (&str, DartType),
+        value: Expr,
+        pos: Position,
+        out: &mut Vec<Stmt>,
+    ) -> String {
+        let position = self.slot_site(pos);
+        let name = format!("__dart#{local}_slot{}", self.synth_seq);
+        let made = super::lower_forms::positional_call(&alloc_fn_name(class), vec![value]);
+        out.push(super::lower_forms::let_stmt(&name, made, Some(position)));
+        let holder = Some(plain_type(class, pos));
         drop(self.bindings.insert(name.clone(), holder));
-        let held = Some(plain_type(&name, var.pos));
-        drop(self.bindings.insert(marker(&var.name), held));
         let cell = LocalCell {
             name: name.clone(),
             ty,
-            slot: Some(class),
+            slot: Some(class.to_owned()),
+            for_try: false,
         };
-        drop(self.slot_cells.insert(name, cell));
-        true
+        drop(self.slot_cells.insert(name.clone(), cell));
+        name
     }
 }
 
 /// The slot classes of one file, by the key of the type each holds.
 pub(super) type SlotClasses = BTreeMap<String, String>;
 
-/// Give each file a class for every concrete type its closure-written locals hold.
-pub(super) fn add_slot_classes(files: &mut [SyntaxFile]) {
-    let scope = super::slot_scope::SlotScope::from_files(files);
-    for (number, file) in files.iter_mut().enumerate() {
-        let Some((file, _)) = file else { continue };
-        let mut types = BTreeMap::new();
-        super::slot_scope::collect_file_slot_types(file, &scope, &mut types);
-        for (key, (ty, pos)) in types {
+/// The types of a file's slot locals, each by its [`slot_key`].
+pub(super) type SlotTypes = BTreeMap<String, (DartType, Position)>;
+
+/// Give each file a class for every slot type its lowering found missing.
+/// Whether there was one: the project then has to be lowered again.
+pub(super) fn add_slot_classes(
+    files: &mut [SyntaxFile],
+    outputs: &mut [Option<super::lower::LowerOutput>],
+) -> bool {
+    let mut added = false;
+    for (number, (file, output)) in files.iter_mut().zip(outputs).enumerate() {
+        let (Some((file, _)), Some(output)) = (file, output) else {
+            continue;
+        };
+        for (key, (ty, pos)) in std::mem::take(&mut output.missing_slots) {
             let name = format!("LocalSlot{number}_{key}");
             file.decls
                 .push(DartDecl::Class(slot_class(&name, &ty, pos)));
             drop(file.slots.insert(key, name));
+            added = true;
         }
     }
+    added
 }
 
 /// A name for `ty` fit for an identifier; `None` for a function type.
@@ -227,8 +277,10 @@ fn slot_class(name: &str, ty: &DartType, pos: Position) -> DartClass {
     }
 }
 
-/// Non-binding child subexpressions of `expr`, shared by Dart AST walkers so
-/// every compound expression variant is visited in one place.
+/// The subexpressions of `expr`, shared by Dart AST walkers so every compound
+/// expression is visited in one place. A closure has none: its body runs when
+/// it is called. An arm of a `switch`, the rest of `?.` and the item of a
+/// collection `for` come without the names they bind.
 pub(super) fn direct_children(expr: &DartExpr) -> Vec<&DartExpr> {
     let mut out = super::collection_maps::literal_children(expr);
     if !out.is_empty() {
@@ -291,7 +343,40 @@ pub(super) fn direct_children(expr: &DartExpr) -> Vec<&DartExpr> {
             out.push(then_item);
             out.extend(else_item.as_deref());
         }
-        _ => {}
+        DartExpr::SwitchExpr {
+            scrutinee, arms, ..
+        } => {
+            out.push(scrutinee);
+            for arm in arms {
+                out.extend(arm.guard.iter().chain([&arm.body]));
+            }
+        }
+        DartExpr::NullAware { target, rest, .. } => out.extend([target.as_ref(), rest.as_ref()]),
+        DartExpr::CollectionFor { iterable, item, .. } => {
+            out.extend([iterable.as_ref(), item.as_ref()]);
+        }
+        DartExpr::CollectionForLoop { parts, item, .. } => {
+            let init = parts.init.as_deref().map(super::branch_effects::own_values);
+            out.extend(init.into_iter().flatten());
+            out.extend(parts.condition.as_deref().into_iter().chain(&parts.updates));
+            out.push(item);
+        }
+        DartExpr::DotShorthand { .. }
+        | DartExpr::Int(_)
+        | DartExpr::Float(_)
+        | DartExpr::Bool(_)
+        | DartExpr::Null
+        | DartExpr::Str(_)
+        | DartExpr::Ident(_)
+        | DartExpr::Unlowered { .. }
+        | DartExpr::Lambda { .. }
+        | DartExpr::CascadeReceiver(_)
+        | DartExpr::List(..)
+        | DartExpr::Record(_)
+        | DartExpr::NamedRecord(_)
+        | DartExpr::Map(..)
+        | DartExpr::MapElements(..)
+        | DartExpr::MapEntry { .. } => {}
     }
     out
 }

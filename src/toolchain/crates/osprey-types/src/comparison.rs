@@ -85,7 +85,7 @@ fn is_equality(op: &str) -> bool {
     matches!(op, "==" | "!=" | LIST_CONTAINS)
 }
 
-fn is_scalar(ty: &Type) -> bool {
+pub(crate) fn is_scalar(ty: &Type) -> bool {
     crate::numeric::Numeric::of_type(ty).is_some()
         || ty.is_named(names::STRING)
         || ty.is_named(names::BOOL)

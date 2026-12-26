@@ -211,7 +211,9 @@ the project resolver gives an opaque-type error its statement's position. So a
 constructor, record-update, pattern, exhaustiveness, redeclaration,
 initialization-order or opaque-type error prints as `file:line:col: message` and the editor shows it in the file and on
 the line of its statement, not on line 1 of the project's entry file. Tests:
-`osprey-types/src/located_error_tests.rs`. Per-expression spans for every
+`osprey-types/src/located_error_tests.rs`. A call that passes a non-`bool` to a parameter only a condition made `bool`
+says which condition, on which line, and names the function the parameter is
+handed on to when the condition is further down (`pattern/tests_conditions.rs`). Per-expression spans for every
 expression form are tracked in [#455](https://github.com/Nimblesite/osprey/issues/455).
 
 ## Module advice `[LSP-MODULE-ADVICE]`

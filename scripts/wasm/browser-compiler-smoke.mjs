@@ -81,15 +81,15 @@ const project = dart => compileProject(compiler, runtime, manifest, [
 ]);
 assert.equal((await runSource(await project('int answer() => 42;\n'))).trim(), '42');
 await assert.rejects(project('int answer() => "wrong";\n'), /lib\/library\.dart:3:/);
-// Dart constructor lowering assigns synthetic columns to captured arguments.
+// Dart constructor lowering captures its arguments at sites of its own; a message still points at the source.
 const label = 'class Label { final String text; const Label(this.text); }\n';
 const missing = 'Label(missingResetLabel()).text';
 await assert.rejects(
   compileSource(compiler, runtime, 'main.dart', label + `void main() { print(${missing}); }`),
-  /main\.dart:2: `missingResetLabel` is not defined/,
+  /main\.dart:2:26: `missingResetLabel` is not defined/,
 );
 await assert.rejects(project(label + `String answer() => ${missing};\n`),
-  /lib\/library\.dart:4: `missingResetLabel` is not defined/);
+  /lib\/library\.dart:4:25: `missingResetLabel` is not defined/);
 const hofDart = `sealed class UiNode {}
 class UiText extends UiNode { final String data; const UiText(this.data); }
 class Button extends UiNode { final int Function(int) onPressed; final UiNode child; const Button({required this.onPressed, required this.child}); }

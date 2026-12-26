@@ -3,6 +3,7 @@ use super::ast::{
     DartDecl, DartExpr, DartFile, DartFn, DartFnBody, DartParam, DartStmt, DartSwitchCase,
     DartType, DartVar,
 };
+use super::private_names::Renames;
 use super::token::{Token, TokenKind};
 use crate::{SyntaxError, MAX_SYNTAX_DEPTH};
 use osprey_ast::Position;
@@ -12,8 +13,8 @@ pub(super) struct ParseOutput {
     pub(super) errors: Vec<SyntaxError>,
 }
 
-pub(super) fn parse_tokens(tokens: Vec<Token>) -> ParseOutput {
-    let mut parser = Parser::new(tokens);
+pub(super) fn parse_tokens(tokens: Vec<Token>, renames: Renames) -> ParseOutput {
+    let mut parser = Parser::new(tokens, renames);
     let decls = parser.parse_file();
     ParseOutput {
         file: DartFile {
@@ -38,13 +39,16 @@ pub(super) struct Parser {
     /// Inside a `sync*` / `async*` generator body: `yield` appends to
     /// [`YIELD_ACC`] and bare `return;` returns it.
     pub(super) in_generator: bool,
+    /// What the library's private names are called ([FLAVOR-DART-PRIVATE-NAMES]).
+    pub(super) renames: Renames,
 }
 
 /// Synthetic local list collecting yielded values in a generator body.
 pub(super) const YIELD_ACC: &str = "__dart#yield";
 
 impl Parser {
-    pub(super) fn new(tokens: Vec<Token>) -> Self {
+    pub(super) fn new(mut tokens: Vec<Token>, renames: Renames) -> Self {
+        super::private_names::rename(&mut tokens, &renames);
         Self {
             tokens,
             idx: 0,
@@ -54,6 +58,7 @@ impl Parser {
             map_elements: false,
             tested_types: Vec::new(),
             in_generator: false,
+            renames,
         }
     }
 
@@ -450,6 +455,7 @@ impl Parser {
             } else {
                 (self.parse_type_params(), self.parse_params())
             };
+            let body = self.parse_optional_fn_body(&params);
             return DartDecl::Function(DartFn {
                 is_static: false,
                 is_getter,
@@ -462,7 +468,7 @@ impl Parser {
                 type_params,
                 params,
                 return_type,
-                body: self.parse_optional_fn_body(),
+                body,
                 receiver_tests: Vec::new(),
                 pos,
                 start,
@@ -626,7 +632,8 @@ impl Parser {
         }
     }
 
-    pub(super) fn parse_optional_fn_body(&mut self) -> Option<DartFnBody> {
+    /// A body, or none before a `;`, of a function that takes `params`.
+    pub(super) fn parse_optional_fn_body(&mut self, params: &[DartParam]) -> Option<DartFnBody> {
         if self.eat(&TokenKind::Semi) {
             return None;
         }
@@ -649,7 +656,7 @@ impl Parser {
             )
         };
         self.in_generator = prev_gen;
-        Some(body)
+        Some(super::written_params::own_written(params, body))
     }
 
     pub(super) fn parse_block(&mut self) -> Vec<DartStmt> {
@@ -837,23 +844,32 @@ impl Parser {
         }
     }
 
-    fn try_parse_local_fn_stmt(&mut self, pos: Position, start: usize) -> Option<DartStmt> {
+    /// `ret name(params) body`, a variable that holds the function.
+    fn try_parse_local_fn_stmt(
+        &mut self,
+        ret: DartType,
+        pos: Position,
+        start: usize,
+    ) -> Option<DartStmt> {
         let saved = self.idx;
         let saved_errs = self.errors.len();
         let name = self.expect_ident("function name");
-        drop(self.parse_type_params());
+        let generic = !self.parse_type_params().is_empty();
         let params = self.parse_params();
         let at_body = matches!(self.peek(), TokenKind::LBrace | TokenKind::Arrow)
             || self.at_word("async")
             || self.at_word("sync");
-        let Some(body) = at_body.then(|| self.parse_optional_fn_body()).flatten() else {
+        let Some(body) = at_body
+            .then(|| self.parse_optional_fn_body(&params))
+            .flatten()
+        else {
             self.idx = saved;
             self.errors.truncate(saved_errs);
             return None;
         };
         Some(DartStmt::Vars(vec![DartVar {
             name,
-            ty: None,
+            ty: signature(&params, ret, pos).filter(|_| !generic),
             init: Some(DartExpr::Lambda {
                 params,
                 body: Box::new(body),
@@ -881,7 +897,7 @@ impl Parser {
                 }
                 if matches!(self.peek_at(1), Some(TokenKind::LParen | TokenKind::Lt))
                     && !matches!(ty, DartType::Named { ref name, .. } if name == "await")
-                    && let Some(stmt) = self.try_parse_local_fn_stmt(pos, start)
+                    && let Some(stmt) = self.try_parse_local_fn_stmt(ty.clone(), pos, start)
                 {
                     return stmt;
                 }
@@ -1049,4 +1065,16 @@ pub(super) fn wrap_generator_stmts(mut body: Vec<DartStmt>, pos: Position) -> Ve
         pos,
     ));
     out
+}
+
+/// The type of a function that takes `params` and answers `ret`, when every
+/// parameter is positional and has a type.
+fn signature(params: &[DartParam], ret: DartType, pos: Position) -> Option<DartType> {
+    let positional = |param: &DartParam| !param.is_named && !param.is_optional;
+    let typed = |param: &DartParam| param.ty.clone().filter(|_| positional(param));
+    Some(DartType::Function {
+        params: params.iter().map(typed).collect::<Option<_>>()?,
+        ret: Box::new(ret),
+        pos,
+    })
 }

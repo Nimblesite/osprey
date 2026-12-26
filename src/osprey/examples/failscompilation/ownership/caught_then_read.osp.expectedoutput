@@ -1,0 +1,1 @@
+15:12: ownership: `y` needs a second owner in `caught`: it is handed to a fiber, channel, handler or collection that keeps it; this statement reads it more than once or on a path that may not run [MEM-OWNERSHIP-STATIC]

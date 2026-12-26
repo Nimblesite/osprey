@@ -3,6 +3,7 @@
 //!
 //! Field order matches `src/toolchain/compiler/runtime/abort_ctx.h` byte for byte.
 
+use super::landing::abort_exit_label;
 use crate::builder::Codegen;
 use crate::error::Result;
 use crate::llty::Value;
@@ -17,11 +18,6 @@ pub(crate) use target::abort_target_address;
 pub(super) use target::wasm_target_address;
 
 const WASM_GLOBAL: &str = "@__osprey_abort_ctx";
-
-#[derive(Clone)]
-pub(crate) struct AbortRegion {
-    pub(crate) unwind_label: String,
-}
 
 pub(super) const MOD_WASM_CTX: u8 = 1 << 0;
 pub(super) const MOD_LOOKUP_FN: u8 = 1 << 1;
@@ -82,7 +78,7 @@ pub(crate) struct AbortFnState {
     pub(crate) ret_ty: Option<String>,
     pub(crate) used_abort_exit: bool,
     pub(crate) has_local_swift_err: bool,
-    pub(crate) regions: Vec<AbortRegion>,
+    pub(crate) regions: Vec<super::landing::AbortRegion>,
     pub(crate) tco_owned_slots: Vec<String>,
     pub(crate) arith_exit_edges: Vec<(String, String)>,
     pub(super) wasm_clear_at: Option<usize>,
@@ -159,14 +155,6 @@ pub(crate) fn ctx_ptr(cg: &mut Codegen) -> String {
 pub(crate) fn ctx_struct_ptr(cg: &mut Codegen) -> String {
     let raw = ctx_ptr(cg);
     cg.emit_reg(format!("bitcast i8* {raw} to {ABORT_CTX_TY}*"))
-}
-
-pub(crate) fn abort_exit_label(cg: &mut Codegen) -> String {
-    if let Some(region) = cg.abort.regions.last() {
-        return region.unwind_label.clone();
-    }
-    cg.abort.used_abort_exit = true;
-    String::from("__abort.exit")
 }
 
 pub(crate) fn field_ptr(cg: &mut Codegen, ctx_p: &str, index: u32) -> String {
@@ -461,7 +449,7 @@ fn local_alloca_init(arith_sentinel: bool) -> Vec<String> {
 fn emit_abort_exit_block(cg: &mut Codegen, ret: &str) {
     cg.start_block("__abort.exit");
     if cg.arc_slot_count > 0 {
-        crate::arc::release_slot_range(cg, 0, cg.arc_slot_count);
+        crate::arc::release_slot_range(cg, 0..cg.arc_slot_count);
     }
     let tco_slots = std::mem::take(&mut cg.abort.tco_owned_slots);
     crate::arc::release_named_slots(cg, &tco_slots);

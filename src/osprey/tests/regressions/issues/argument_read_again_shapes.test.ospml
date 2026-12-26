@@ -197,3 +197,132 @@ test "nested inlined lambdas inside match and list builder" (\() =>
             false => satAdd acc 1
     bad = foldList (range (0, 200) |> toList, 0, step)
     expect (bad, 0))
+
+(* A value named again on one path only (#894). The paths that skip the new name
+must still give the value away whole. Each reader makes another record before
+it reads, so memory freed too early is used again and shows. *)
+
+(** Leaves the handled body with a record; no arm resumes it. *)
+effect Refuse
+    control abort refuse : Case => never
+
+(** Read a record after making another one. *)
+readLate case =
+    other = make 900
+    read case + " | " + read other
+
+(** The text `readLate` answers for `make n`. *)
+late n = p n + " | " + p 900
+
+(** Name the value again in one arm, then return it. *)
+namedInArm (n, k, want) =
+    y = make n
+    seen = match k
+        1 =>
+            z = y
+            read z
+        2 =>
+            w = y
+            w.label
+        _ => "skipped"
+    expect (seen, want)
+    y
+
+(** The same for a value the function was given. *)
+givenThenNamed (y, k, want) =
+    seen = match k
+        1 =>
+            z = y
+            read z
+        _ => "skipped"
+    expect (seen, want)
+    y
+
+(** The same below two matches. *)
+namedDeep (n, k, j, want) =
+    y = make n
+    seen = match k
+        1 => match j
+            1 =>
+                z = y
+                read z
+            _ => "inner"
+        _ => "outer"
+    expect (seen, want)
+    y
+
+(** Name the value in one arm and leave through the effect in the other. *)
+refusedOrNamed (n, k) =
+    y = make n
+    match k
+        1 =>
+            z = y
+            read z + "&" + read y
+        _ => perform Refuse.refuse y
+
+(** Catch a refusal, name it in one arm, and refuse it again in the other. *)
+refusedAgain (n, k) =
+    handle Refuse
+        refuse c => match k
+            1 =>
+                kept = c
+                read kept + "&" + read c
+            _ => perform Refuse.refuse c
+    refusedOrNamed (n, 0)
+
+(** The text of a refused record, read once the refusing body is gone. *)
+caught body =
+    case =
+        handle Refuse
+            refuse c => c
+        answer = body ()
+        Case(held = "answered", label = answer)
+    readLate case
+
+(** A loop that names its accumulator again on every third turn. *)
+turns (k, acc) = match k > 0
+    true =>
+        next = shared acc
+        seen = match k == 3
+            true =>
+                z = next
+                length (read z) > 0
+            false => true
+        expect (seen, true)
+        turns (satSub k 1, next)
+    false => acc
+
+(** Name the value in one arm, then store it at its last use. *)
+storedAfter (n, k) =
+    y = make n
+    seen = match k
+        1 =>
+            z = y
+            z.held
+        _ => "skipped"
+    Case(held = seen, label = readLate (Hold(inner = y)).inner)
+
+test "named again in one arm, then returned" (\() =>
+    expect (readLate (namedInArm (1, 1, p 1)), late 1)
+    expect (readLate (namedInArm (2, 2, "label 2")), late 2)
+    expect (readLate (namedInArm (3, 3, "skipped")), late 3)
+    given = make 4
+    expect (readLate (givenThenNamed (given, 1, p 4)), late 4)
+    expect (readLate (givenThenNamed (given, 2, "skipped")), late 4)
+    expect (readLate given, late 4))
+
+test "named again below two matches" (\() =>
+    expect (readLate (namedDeep (5, 1, 1, p 5)), late 5)
+    expect (readLate (namedDeep (6, 1, 2, "inner")), late 6)
+    expect (readLate (namedDeep (7, 2, 1, "outer")), late 7))
+
+test "named again in one arm, given away by an effect in the other" (\() =>
+    expect (caught (\() => refusedOrNamed (10, 1)), "answered/" + p 10 + "&" + late 10)
+    expect (caught (\() => refusedOrNamed (11, 2)), late 11)
+    expect (caught (\() => refusedAgain (12, 1)), "answered/" + p 12 + "&" + late 12)
+    expect (caught (\() => refusedAgain (16, 2)), late 16))
+
+test "named again in one arm, then looped over or stored" (\() =>
+    expect (read (turns (5, make 13)), "held 13 shared shared shared shared shared/label 13")
+    expect (read (storedAfter (14, 1)), "held 14/" + late 14)
+    expect (read (storedAfter (15, 2)), "skipped/" + late 15))

@@ -31,7 +31,8 @@ void *osprey_map_calloc(size_t bytes) {
  * map_runtime_hamt.c keeps the versions that still share them alive.
  * [GC-ARC-PERCEUS] [MEM-BACKENDS-ELEMENTS]. */
 static OspreyMap *alloc_map(OspreyKeyType key_type, int64_t length,
-                            OspreyMapNode *root, int value_managed) {
+                            OspreyMapNode *root, int value_managed,
+                            int64_t next_order) {
   OspreyMap *m = (OspreyMap *)osp_alloc_checked(
       osp_alloc_tagged_noinit((int64_t)sizeof(OspreyMap), MAP_HDR_LAYOUT),
       "map", sizeof(OspreyMap));
@@ -39,11 +40,12 @@ static OspreyMap *alloc_map(OspreyKeyType key_type, int64_t length,
   m->length = length;
   m->root = root;
   m->value_managed = value_managed;
+  m->next_order = next_order;
   return m;
 }
 
 OspreyMap *osprey_map_empty(OspreyKeyType key_type) {
-  return alloc_map(key_type, 0, NULL, 0);
+  return alloc_map(key_type, 0, NULL, 0, 0);
 }
 
 /* The key side is discriminated by the key type alone; the value side carries
@@ -57,7 +59,7 @@ int osprey_map_value_managed(OspreyMap *m) {
 }
 
 static OspreyMapPolicy policy_of(OspreyMap *m, int value_managed) {
-  return map_policy(m->key_type, value_managed);
+  return map_policy(m->key_type, value_managed, m->next_order);
 }
 
 int64_t osprey_map_length(OspreyMap *m) {
@@ -97,7 +99,7 @@ static OspreyMap *map_set_of_hashed(OspreyMap *m, uint32_t h, int64_t key,
   OspreyMapNode *new_root = osprey_map_node_assoc(
       m->root, 0, h, key, value, policy_of(m, value_managed), &grew);
   return alloc_map(m->key_type, m->length + (grew ? 1 : 0), new_root,
-                   value_managed);
+                   value_managed, m->next_order + (grew ? 1 : 0));
 }
 
 /* Insertion TRANSFERS both key and value (codegen dups each before erasing it
@@ -147,61 +149,71 @@ OspreyMap *osprey_map_remove(OspreyMap *m, int64_t key) {
     osp_retain(m);
     return m;
   }
-  return alloc_map(m->key_type, m->length - 1, new_root, m->value_managed);
+  return alloc_map(m->key_type, m->length - 1, new_root, m->value_managed,
+                   m->next_order);
 }
 
 /* ============ Iteration ============ */
 
-OspreyMapIter *osprey_map_iter_new(OspreyMap *m) {
-  OspreyMapIter *it = (OspreyMapIter *)osprey_map_calloc(sizeof(OspreyMapIter));
-  it->map = m;
-  if (m != NULL && m->root != NULL) {
-    it->stack_nodes[0] = m->root;
-    it->stack_slots[0] = 0;
-    it->stack_depth = 1;
+/* Entries are walked in the order they were added [TYPE-MAP]. Where few were
+ * removed since, each goes straight to the slot of its order. */
+#define ITER_SLOTS_PER_ENTRY 2
+
+static void iter_put(OspreyMapIter *it, int by_order, int64_t order,
+                     int64_t key, int64_t value) {
+  OspreyMapEntry *slot = &it->entries[by_order ? order : it->at++];
+  *slot = (OspreyMapEntry){.place = order + 1, .key = key, .value = value};
+}
+
+/* Recursion is as deep as the trie, at most MAP_HASH_BITS / OSPREY_MAP_BITS. */
+static void iter_collect(OspreyMapIter *it, int by_order,
+                         const OspreyMapNode *node) {
+  if (node->kind == NODE_LEAF) {
+    iter_put(it, by_order, node->leaf_order, node->leaf_key, node->leaf_value);
+    return;
   }
+  for (uint32_t i = 0; i < node->count; i++) {
+    if (node->kind == NODE_INTERNAL) {
+      iter_collect(it, by_order, node->children[i]);
+    } else {
+      iter_put(it, by_order, node->coll_orders[i], node->coll_keys[i],
+               node->coll_values[i]);
+    }
+  }
+}
+
+static int entries_by_place(const void *a, const void *b) {
+  int64_t x = ((const OspreyMapEntry *)a)->place;
+  int64_t y = ((const OspreyMapEntry *)b)->place;
+  return (x > y) - (x < y);
+}
+
+OspreyMapIter *osprey_map_iter_new(OspreyMap *m) {
+  int64_t length = m == NULL || m->root == NULL ? 0 : m->length;
+  int by_order = length > 0 && m->next_order / ITER_SLOTS_PER_ENTRY <= length;
+  int64_t count = by_order ? m->next_order : length;
+  OspreyMapIter *it = (OspreyMapIter *)osprey_map_calloc(
+      sizeof(OspreyMapIter) + (size_t)count * sizeof(OspreyMapEntry));
+  it->count = count;
+  if (length > 0) {
+    iter_collect(it, by_order, m->root);
+  }
+  if (!by_order) {
+    qsort(it->entries, (size_t)count, sizeof(OspreyMapEntry), entries_by_place);
+  }
+  it->at = 0;
   return it;
 }
 
 int osprey_map_iter_next(OspreyMapIter *it, int64_t *out_key,
                          int64_t *out_value) {
-  while (it->stack_depth > 0) {
-    int32_t top = it->stack_depth - 1;
-    OspreyMapNode *node = it->stack_nodes[top];
-    uint32_t slot = it->stack_slots[top];
-    if (node->kind == NODE_LEAF) {
-      if (slot == 0u) {
-        *out_key = node->leaf_key;
-        *out_value = node->leaf_value;
-        it->stack_slots[top] = 1u;
-        it->stack_depth = top;
-        return 1;
-      }
-      it->stack_depth = top;
-      continue;
+  while (it->at < it->count) {
+    const OspreyMapEntry *entry = &it->entries[it->at++];
+    if (entry->place != 0) {
+      *out_key = entry->key;
+      *out_value = entry->value;
+      return 1;
     }
-    if (node->kind == NODE_COLLISION) {
-      if (slot < node->count) {
-        *out_key = node->coll_keys[slot];
-        *out_value = node->coll_values[slot];
-        it->stack_slots[top] = slot + 1u;
-        return 1;
-      }
-      it->stack_depth = top;
-      continue;
-    }
-    if (slot < node->count) {
-      it->stack_slots[top] = slot + 1u;
-      if ((size_t)it->stack_depth >=
-          sizeof(it->stack_nodes) / sizeof(it->stack_nodes[0])) {
-        return 0;
-      }
-      it->stack_nodes[it->stack_depth] = node->children[slot];
-      it->stack_slots[it->stack_depth] = 0;
-      it->stack_depth++;
-      continue;
-    }
-    it->stack_depth = top;
   }
   return 0;
 }
@@ -265,7 +277,7 @@ void osprey_map_builder_put_of(OspreyMapBuilder *b, int64_t key, int64_t value,
   int grew = 0;
   OspreyMapNode *old = b->root;
   b->root = osprey_map_node_assoc(old, 0, h, key, value,
-                                  map_policy(b->key_type, value_managed),
+                                  map_policy(b->key_type, value_managed, b->length),
                                   &grew);
   /* The new spine dup'd whatever it kept sharing, so the superseded version
    * dies here instead of accumulating one path per put. */
@@ -278,7 +290,9 @@ void osprey_map_builder_put_of(OspreyMapBuilder *b, int64_t key, int64_t value,
 OspreyMap *osprey_map_builder_seal(OspreyMapBuilder *b) {
   /* The builder itself stays RAW (untagged): seal TRANSFERS the root to the
    * sealed header, so freeing the builder must not walk it. */
-  OspreyMap *m = alloc_map(b->key_type, b->length, b->root, b->value_managed);
+  /* Nothing is ever removed from a builder, so its length is the next order. */
+  OspreyMap *m = alloc_map(b->key_type, b->length, b->root, b->value_managed,
+                           b->length);
   free(b);
   return m;
 }

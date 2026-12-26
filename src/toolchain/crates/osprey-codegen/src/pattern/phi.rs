@@ -63,17 +63,19 @@ pub(super) fn finish_phi(
     let wants_any = phi_in.iter().any(|(v, _)| v.ty == LType::Any);
     let adapted_arms = adapt_phi_arms(cg, phi_in, target_result_inner, wants_any)?;
     let adapted_arms = fit_literal_arms(cg, adapted_arms)?;
-    let arm_values = adapted_arms
+    // Ask every edge before promoting one: the join takes a reference from all
+    // of them or from none.
+    let borrowed_arms = crate::arc::borrowed_phi_arms(cg, &adapted_arms, mark);
+    let owners: Vec<_> = adapted_arms
         .iter()
-        .map(|(value, _)| value.clone())
-        .collect::<Vec<_>>();
-    // Snapshot every edge before promoting one: two borrowed exits may name
-    // the same SSA operand, but only one of their retains runs on any path.
-    let borrowed_arms = crate::arc::borrowed_phi_arms(cg, &arm_values, mark);
+        .map(|(value, exit)| (value.operand.clone(), exit.clone()))
+        .collect();
     let mut incoming_values = Vec::with_capacity(phi_in.len());
     for ((adapted, exit), borrowed) in adapted_arms.into_iter().zip(borrowed_arms) {
         cg.start_block(&exit);
-        crate::arc::promote_phi_arm(cg, &adapted, borrowed);
+        crate::arc::on_deferred_path(cg, &exit, |cg| {
+            crate::arc::promote_phi_arm(cg, &adapted, borrowed);
+        });
         let pred = cg.snapshot_to(end);
         incoming_values.push((adapted, pred));
     }
@@ -129,6 +131,7 @@ pub(super) fn finish_phi(
         None => Value::new(reg, ty).with_owner(merged_owner(cg, &incoming_values)),
     };
     out.inferred_type = merged_inference(&incoming_values);
+    out.reified = merged_build(&incoming_values);
     out.result_inner_is_placeholder = result_inner.is_some()
         && incoming_values
             .iter()
@@ -148,11 +151,7 @@ pub(super) fn finish_phi(
     // and lives on every path), the phi owns the merged value directly — the
     // arm entries move into it, no dup, no per-arm drop. Ledger bookkeeping
     // only; the repositioned dup/drop calls are no-ops off ARC.
-    let incoming_ops = incoming_values
-        .iter()
-        .map(|(v, _)| v.operand.clone())
-        .collect::<Vec<_>>();
-    crate::arc::move_phi_owners(cg, &incoming_ops, &out, mark);
+    crate::arc::move_phi_owners(cg, &owners, &out, mark);
     Ok(out)
 }
 
@@ -175,13 +174,26 @@ pub(super) fn fit_literal_arms(
             if !matches!(value.ty, LType::I64 | LType::F64) {
                 return Ok((value, exit));
             }
-            cg.start_block(&exit);
-            let fitted = crate::conv::fit_literal(cg, value, Some(sized))?;
-            let next = cg.fresh_label();
-            cg.emit(format!("br label %{next}"));
-            Ok((fitted, next))
+            continue_exit(cg, &exit, |cg| {
+                crate::conv::fit_literal(cg, value, Some(sized))
+            })
         })
         .collect()
+}
+
+/// Lower more of an arm in its deferred exit block, then defer the rest again.
+fn continue_exit(
+    cg: &mut Codegen,
+    exit: &str,
+    more: impl FnOnce(&mut Codegen) -> Result<Value>,
+) -> Result<(Value, String)> {
+    cg.start_block(exit);
+    crate::arc::on_deferred_path(cg, exit, |cg| {
+        let value = more(cg)?;
+        let next = crate::arc::defer_path(cg);
+        cg.emit(format!("br label %{next}"));
+        Ok((value, next))
+    })
 }
 
 pub(super) fn adapt_phi_arms(
@@ -192,11 +204,9 @@ pub(super) fn adapt_phi_arms(
 ) -> Result<Vec<(Value, String)>> {
     arms.iter()
         .map(|(value, exit)| {
-            cg.start_block(exit);
-            let adapted = adapt_phi_value(cg, value.clone(), inner, wants_any)?;
-            let next = cg.fresh_label();
-            cg.emit(format!("br label %{next}"));
-            Ok((adapted, next))
+            continue_exit(cg, exit, |cg| {
+                adapt_phi_value(cg, value.clone(), inner, wants_any)
+            })
         })
         .collect()
 }
@@ -222,10 +232,29 @@ pub(super) fn adapt_phi_value(
 /// inference of its own. Losing it erases nested list element layouts after a
 /// `?:` default. Conflicting known types never supply a guessed layout.
 pub(super) fn merged_inference(incoming: &[(Value, String)]) -> Option<osprey_types::Type> {
-    let mut known = incoming
-        .iter()
-        .filter_map(|(value, _)| value.inferred_type.as_ref())
-        .filter(|ty| !osprey_types::has_type_var(ty));
+    agreed(incoming, |value| {
+        let inferred = value.inferred_type.as_ref();
+        inferred.filter(|ty| !osprey_types::has_type_var(ty))
+    })
+}
+
+/// The exact type the arms were built at ([TYPE-ANY-REIFIED]). The checker
+/// publishes none for `Some { value: <a match> }`, only the value built knows
+/// it: without it the join showed and compared the payload's raw word.
+pub(super) fn merged_build(incoming: &[(Value, String)]) -> Option<osprey_types::Type> {
+    agreed(incoming, |value| {
+        let inferred = value.inferred_type.as_ref();
+        let inferred = inferred.filter(|ty| !osprey_types::has_type_var(ty));
+        inferred.or_else(|| value.exact())
+    })
+}
+
+/// The one type the arms that have a `known` one agree on.
+fn agreed(
+    incoming: &[(Value, String)],
+    known: impl Fn(&Value) -> Option<&osprey_types::Type>,
+) -> Option<osprey_types::Type> {
+    let mut known = incoming.iter().filter_map(|(value, _)| known(value));
     let first = known.next()?;
     known.all(|ty| ty == first).then(|| first.clone())
 }
