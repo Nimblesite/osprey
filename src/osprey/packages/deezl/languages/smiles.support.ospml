@@ -1,0 +1,148 @@
+// What a molecule is made of: hydrogens that SMILES leaves out are added by the valence rules, and aromatic rings must have a
+// place for every double bond. Weights are IUPAC's standard atomic weights; an isotope has its own mass.
+type Atom =
+    symbol : string
+    hydrogens : int
+    charge : int
+    isotope : string
+type Part = Next string Atom | Ring string string | Side (List<Part>)
+type Bond =
+    from : int
+    to : int
+    kind : string
+type Opened =
+    atom : int
+    kind : string
+type Molecule =
+    atoms : List<Atom>
+    bonds : List<Bond>
+    last : int
+    opened : Map<string, Opened>
+    wrong : string
+unknown = -1
+plain symbol = Atom(symbol = symbol, hydrogens = unknown, charge = 0, isotope = "")
+countIn (text, none) = if length text == 1 => 1 else if text == "" => none else parseInt (drop (text, 1)) ?: length text
+full (isotope, symbol, hydrogens, charge) = Atom(symbol = symbol, hydrogens = countIn (hydrogens, 0), charge = if startsWith (charge, "-") => wrapSub (0, countIn (charge, 0)) else countIn (charge, 0), isotope = isotope)
+
+// ---- from the parts in the order they are written to atoms and bonds
+atomAt (molecule, i) = listGet (molecule.atoms, i) ?: plain "*"
+failed (molecule, why) = if molecule.wrong == "" => molecule(wrong = why) else molecule
+joined : (Molecule, int, int, string) -> Molecule
+joined (molecule, a, b, kind) = if
+    a < 0 => if kind == "" => molecule else failed (molecule, "it begins with a bond or a dot")
+    kind == "." => molecule
+    a == b => failed (molecule, "a ring joins an atom to itself")
+    foldList (molecule.bonds, false, \(yes, one) => yes || one.from == a && one.to == b || one.from == b && one.to == a) => failed (molecule, "two bonds join the same two atoms")
+    else => molecule(bonds = listAppend (molecule.bonds, Bond(from = a, to = b, kind = kind)))
+isTurn kind = kind == "/" || kind == "\\"
+add : (Molecule, Part) -> Molecule ![div]
+add (molecule, part) = match part
+    Next kind atom =>
+        i = length molecule.atoms
+        next = joined (molecule, molecule.last, i, kind)
+        next(atoms = listAppend (next.atoms, atom), last = i)
+    Ring kind written =>
+        name = toString (parseInt (join (split (written, "%") ?: [], "")) ?: 0)
+        match mapGet (molecule.opened, name)
+            Error _ => if molecule.last < 0 => failed (molecule, "a ring begins before the first atom") else molecule(opened = mapSet (molecule.opened, name, Opened(atom = molecule.last, kind = kind)))
+            Success one =>
+                closed = molecule(opened = mapRemove (molecule.opened, name))
+                if kind != "" && one.kind != "" && kind != one.kind && !(isTurn kind && isTurn one.kind) => failed (closed, "ring ${name} is opened with one kind of bond and closed with another") else joined (closed, one.atom, molecule.last, if kind == "" => one.kind else kind)
+    Side parts => if molecule.last < 0 => failed (molecule, "a side chain begins before the first atom") else foldList (parts, molecule, add) |> \after => after(last = molecule.last)
+built parts =
+    done = foldList (parts, Molecule(atoms = [], bonds = [], last = -1, opened = [=>], wrong = ""), add)
+    if isEmpty (mapKeys done.opened) => done else failed (done, "ring ${join (mapKeys done.opened, " and ring ")} is never closed")
+
+// ---- rings
+other (bond, i) = if bond.from == i => bond.to else if bond.to == i => bond.from else -1
+bondsOf (bonds, i) = filterList (bonds, \one => one.from == i || one.to == i)
+reached : (List<Bond>, List<int>, int) -> List<int>
+reached (bonds, found, i) = match listGet (found, i)
+    Error _ => found
+    Success atom => reached (bonds, foldList (bondsOf (bonds, atom), found, \(all, one) => if listContains (all, other (one, atom)) => all else listAppend (all, other (one, atom))), wrapAdd (i, 1))
+isInRing (bonds, bond) = listContains (reached (filterList (bonds, \one => one.from != bond.from || one.to != bond.to), [bond.from], 0), bond.to)
+pieces molecule = (foldList (range (0, length molecule.atoms) |> toList, Pieces(seen = [], count = 0), \(all, i) => if listContains (all.seen, i) => all else Pieces(seen = listConcat (all.seen, reached (molecule.bonds, [i], 0)), count = wrapAdd (all.count, 1)))).count
+type Pieces =
+    seen : List<int>
+    count : int
+
+// ---- valence. A charged atom bonds like the atom with as many electrons: N+ like C, O- like F
+isAromatic atom = atom.symbol != "*" && atom.symbol == toLowerCase atom.symbol
+light = ["H" => 1, "B" => 3, "C" => 4, "N" => 5, "O" => 6, "F" => 7]
+heavy = ["Si" => 4, "P" => 5, "As" => 5, "S" => 6, "Se" => 6, "Te" => 6, "Cl" => 7, "Br" => 7, "I" => 7]
+nameOf atom = toUpperCase (take (atom.symbol, 1)) + drop (atom.symbol, 1)
+valences atom = match mapGet (light, nameOf atom)
+    Success outer => wrapSub (outer, atom.charge) |> \n => if nameOf atom == "H" => [max 0 n] else if n > 8 => [0] else if n > 3 => [wrapSub (8, n)] else [max 0 n]
+    Error _ => match mapGet (heavy, nameOf atom)
+        Success outer => wrapSub (outer, atom.charge) |> \n => if n == 5 => [3, 5] else if n == 6 => [2, 4, 6] else if n == 4 => [4] else if n == 7 => (if atom.symbol == "Cl" || atom.symbol == "Br" => [1] else [1, 3, 5]) else if n == 8 => [0] else []
+        Error _ => []
+strength kind = if kind == "=" => 2 else if kind == "#" => 3 else if kind == "$" => 4 else 1
+used (molecule, i) = foldList (bondsOf (molecule.bonds, i), 0, \(all, one) => wrapAdd (all, strength one.kind))
+roomFor (atom, taken) = foldList (valences atom, -1, \(best, one) => if best >= 0 || one < taken => best else wrapSub (one, taken))
+any (all, test) = foldList (all, false, \(yes, one) => yes || test one)
+isTo (molecule, i, kind, symbol) = any (bondsOf (molecule.bonds, i), \one => one.kind == kind && (atomAt (molecule, other (one, i))).symbol == symbol)
+// nitro groups, azides and the acids of chlorine and bromine have an old way to be written, with double bonds only
+isOldStyle (molecule, i) =
+    atom = atomAt (molecule, i)
+    around = mapList (bondsOf (molecule.bonds, i), \one => (atomAt (molecule, other (one, i))).symbol)
+    atom.charge == 0 && (used (molecule, i) == 5 && (nameOf atom == "N" && isTo (molecule, i, "=", "O") || atom.symbol == "N" && isTo (molecule, i, "#", "N")) || listContains (["Cl", "Br"], atom.symbol) && bitAnd (used (molecule, i), 1) == 1 && isEmpty (filterList (around, \one => one != "O")))
+freeAt (molecule, i) = atomAt (molecule, i) |> \atom => roomFor (atom, wrapAdd (used (molecule, i), max 0 atom.hydrogens))
+isMetal atom = atom.symbol != "*" && isEmpty (valences atom)
+// a metal may borrow both electrons of its bond from the other atom, which then does not count it
+withoutMetals molecule = molecule(bonds = filterList (molecule.bonds, \one => !(isMetal (atomAt (molecule, one.from)) || isMetal (atomAt (molecule, one.to)))))
+crowded molecule = withoutMetals molecule |> \bare => filterList (range (0, length molecule.atoms) |> toList, \i => !(isEmpty (valences (atomAt (bare, i)))) && freeAt (bare, i) < 0 && !(isOldStyle (bare, i)))
+wantsDouble (molecule, i) = isAromatic (atomAt (molecule, i)) && freeAt (molecule, i) > 0
+withHydrogens molecule = molecule(atoms = mapList (range (0, length molecule.atoms) |> toList, \i => filledUp (atomAt (molecule, i), freeAt (molecule, i))))
+filledUp (atom, free) = if atom.hydrogens >= 0 => atom else atom(hydrogens = max 0 (if isAromatic atom => wrapSub (free, 1) else free))
+
+// ---- each aromatic atom with room for a double bond shares one with exactly one neighbour
+isRound (molecule, bond) = isAromatic (atomAt (molecule, bond.from)) && isAromatic (atomAt (molecule, bond.to)) && (bond.kind == ":" || bond.kind == "") && isInRing (molecule.bonds, bond)
+partners (bonds, left, i) = filterList (mapList (bondsOf (bonds, i), \one => other (one, i)), \to => listContains (left, to))
+type Choice =
+    atom : int
+    partners : List<int>
+fewest (bonds, left) = foldList (left, Choice(atom = -1, partners = []), \(best, i) => partners (bonds, left, i) |> \all => if best.atom < 0 || length all < length best.partners => Choice(atom = i, partners = all) else best)
+canPair : (List<Bond>, List<int>) -> bool ![div]
+canPair (bonds, left) = isEmpty left || fewest (bonds, left) |> \next => foldList (next.partners, false, \(yes, to) => yes || canPair (bonds, filterList (left, \i => i != next.atom && i != to)))
+aromaticFault molecule =
+    all = filterList (range (0, length molecule.atoms) |> toList, \i => isAromatic (atomAt (molecule, i)))
+    round = if isEmpty all => [] else filterList (molecule.bonds, \one => isRound (molecule, one))
+    if
+        any (all, \i => !(any (bondsOf (molecule.bonds, i), \one => isInRing (molecule.bonds, one)))) => "an aromatic atom is in no ring"
+        !(canPair (round, filterList (all, \i => wantsDouble (molecule, i)))) => "its aromatic rings have no place for every double bond"
+        else => ""
+faultOf molecule = if molecule.wrong != "" => molecule.wrong else match crowded molecule
+    [i, ..._] => "atom ${wrapAdd (i, 1)}, ${nameOf (atomAt (molecule, i))}, has too many bonds"
+    _ => aromaticFault molecule
+
+// ---- the answers
+weights = "H 1.008 He 4.002602 Li 6.94 Be 9.012183 B 10.81 C 12.011 N 14.007 O 15.999 F 18.998403 Ne 20.1797 Na 22.989769 Mg 24.305 Al 26.981538 Si 28.085 P 30.973762 S 32.06 Cl 35.45 Ar 39.95 K 39.0983 Ca 40.078 Sc 44.955907 Ti 47.867 V 50.9415 Cr 51.9961 Mn 54.938043 Fe 55.845 Co 58.933194 Ni 58.6934 Cu 63.546 Zn 65.38 Ga 69.723 Ge 72.63 As 74.921595 Se 78.971 Br 79.904 Kr 83.798 Rb 85.4678 Sr 87.62 Y 88.905838 Zr 91.224 Nb 92.90637 Mo 95.95 Tc 98 Ru 101.07 Rh 102.90549 Pd 106.42 Ag 107.8682 Cd 112.414 In 114.818 Sn 118.71 Sb 121.76 Te 127.6 I 126.90447 Xe 131.293 Cs 132.905452 Ba 137.327 La 138.90547 Ce 140.116 Pr 140.90766 Nd 144.242 Pm 145 Sm 150.36 Eu 151.964 Gd 157.25 Tb 158.925354 Dy 162.5 Ho 164.930329 Er 167.259 Tm 168.934219 Yb 173.045 Lu 174.9668 Hf 178.486 Ta 180.94788 W 183.84 Re 186.207 Os 190.23 Ir 192.217 Pt 195.084 Au 196.96657 Hg 200.592 Tl 204.38 Pb 207.2 Bi 208.9804 Po 209 At 210 Rn 222 Fr 223 Ra 226 Ac 227 Th 232.0377 Pa 231.03588 U 238.02891 Np 237 Pu 244 Am 243 Cm 247 Bk 247 Cf 251 Es 252 Fm 257 Md 258 No 259 Lr 262"
+isotopes = "2H 2.0141 3H 3.016 10B 10.0129 11B 11.0093 11C 11.0114 13C 13.0034 14C 14.0032 13N 13.0057 15N 15.0001 15O 15.0031 17O 16.9991 18O 17.9992 18F 18.0009 32P 31.9739 33P 32.9717 34S 33.9679 35S 34.969 35Cl 34.9689 36Cl 35.9683 37Cl 36.9659 76Br 75.9245 77Br 76.9214 82Br 81.9168 123I 122.9056 124I 123.9062 125I 124.9046 131I 130.9061 99Tc 98.9062 75Se 74.9225"
+massAfter (table, name) = match indexOf (" ${table} ", " ${name} ")
+    Success i => parseFloat (listGet (split (drop (" ${table} ", wrapAdd (i, wrapAdd (length name, 2))), " ") ?: [], 0) ?: "") ?: 0.0
+    Error _ => 0.0
+massOf atom = if atom.symbol == "*" => 0.0 else if atom.isotope == "" => massAfter (weights, nameOf atom) else massAfter (isotopes, atom.isotope + nameOf atom)
+countAll molecule = foldList (molecule.atoms, [=>], \(all, atom) => more (more (all, nameOf atom, 1), "H", atom.hydrogens))
+more (all, name, n) = if n == 0 => all else mapSet (all, name, wrapAdd (mapGet (all, name) ?: 0, n))
+// carbon and hydrogen first, then by the alphabet; without carbon all by the alphabet
+hill (all, name) = if mapContains (all, "C") && (name == "C" || name == "H") => " " + name else name
+signed charge = if charge == 0 => "" else (if charge > 0 => "+" else "-") + (if charge == 1 || charge == -1 => "" else toString (max charge (wrapSub (0, charge))))
+formula molecule =
+    all = countAll molecule
+    names = mapList (listSort (mapList (mapKeys all, \name => hill (all, name))), trim)
+    join (mapList (names, \name => (mapGet (all, name) ?: 0) |> \n => name + (if n == 1 => "" else toString n)), "") + signed (foldList (molecule.atoms, 0, \(sum_, atom) => wrapAdd (sum_, atom.charge)))
+weight molecule = foldList (molecule.atoms, 0.0, \(all, atom) => all + massOf atom + 1.008 * toFloat atom.hydrogens)
+thousandths x =
+    n = floatToInt (round (x * 1000.0)) ?: 0
+    toString (try (intDiv (n, 1000)) ?: 0) + "." + drop (toString (wrapAdd (1000, try (n % 1000) ?: 0)), 1)
+noMass molecule = filterList (molecule.atoms, \atom => atom.symbol != "*" && massOf atom == 0.0)
+weighed molecule = match noMass molecule
+    [atom, ..._] => "no weight known for ${atom.isotope}${nameOf atom}"
+    _ => "weight ${thousandths (weight molecule)}"
+rings molecule = wrapAdd (wrapSub (length molecule.bonds, length molecule.atoms), pieces molecule)
+titled title = if trim title == "" => "" else trim title + ": "
+report (title, parts) =
+    written = built parts
+    fault = faultOf written
+    whole = withHydrogens written
+    print (titled title + (if fault != "" => "no such molecule, " + fault else "${formula whole}, ${weighed whole}, rings ${rings whole}"))

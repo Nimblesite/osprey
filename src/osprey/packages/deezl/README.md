@@ -22,6 +22,7 @@ greeting = [
 | `logic` | facts, rules and questions | a search for the answers | SWI-Prolog |
 | `dot` | Graphviz graphs | a drawing (SVG) | Graphviz's own reader |
 | `pgn` | chess games | each game played by the rules | python-chess |
+| `smiles` | molecules in SMILES | formula, weight and rings, or why there is no such molecule | RDKit |
 | `plants` | L-systems | a drawing (SVG) | a second program that follows the book |
 | `railway` | tracks, points, routes and requests | a controller that never sets two clashing routes | a second program, working from the track sections |
 | `contracts` | who owes what to whom, by when | what is met, missed, cancelled and owed, with the clause | a second program that follows the written rules |
@@ -37,9 +38,9 @@ A language is `languages/<name>.deezl`. What every program of the language needs
 
 `make _test_deezl` builds every language and runs every case under both memory managers; `make _test_deezl ONLY=pgn` runs one language. A case is a folder in `tests/<language>/` with a `program`, the data it reads, and the `expected` output. `scripts/tests/deezl.sh` says how it works.
 
-A case's `expected` is checked against the source in the last column before it is committed: `tests/dot/oracle.sh`, `tests/pgn/oracle.py`, `oracle.jq` in a `reshape` case, and the programs in `tests/<language>/seeded/`.
+A case's `expected` is checked against the source in the last column before it is committed: `tests/dot/oracle.sh`, `tests/pgn/oracle.py`, `tests/smiles/oracle.py`, `oracle.jq` in a `reshape` case, and the programs in `tests/<language>/seeded/`.
 
-The last eight languages also meet programs that nobody has seen: `make _test_deezl SEED=77 COUNT=200 ONLY=railway` writes 200 railways, a part of them damaged, works out the right answers without Deezl, and compares. A failure names the seed's case and its length. The rules for both kinds of test are in [the specification](../../../../docs/specs/tooling/Deezl.md).
+Languages with a `tests/<language>/seeded` folder also meet programs that nobody has seen: `make _test_deezl SEED=77 COUNT=200 ONLY=railway` writes 200 railways, a part of them damaged, works out the right answers without Deezl, and compares. A failure names the seed's case and its length. The rules for both kinds of test are in [the specification](../../../../docs/specs/tooling/Deezl.md).
 
 ## The library
 
@@ -70,5 +71,6 @@ osprey /tmp/dot-reader.ospml --compile --quiet -o /tmp/dot-reader
 - `calculus` differentiates powers with a constant exponent only.
 - Bytes that are no UTF-8 are read as Latin-1.
 - HTML-like labels of `dot` are read, and drawn as plain text. Names follow Graphviz 13 and later, where `<b>` and `b` are two nodes.
-- The general reader is slow: seconds for a program of 10,000 lines. `dot` has a reader of its own, which takes milliseconds; the other languages keep the general reader for now, because they have rules of logic or a word that can mean two things.
+- The general reader is slow: seconds for a program of 10,000 lines. `dot` and `smiles` have readers of their own, which take milliseconds; the other languages keep the general reader for now, because they have rules of logic or a word that can mean two things.
+- `smiles` does not check marks for left and right (`@`, `/`), knows the mass of 29 isotopes, and accepts six bonds to aluminium, silicon or beryllium, which RDKit refuses.
 - `logic` has no tabling and no number constraints yet, and rules that change while running are not finished.
