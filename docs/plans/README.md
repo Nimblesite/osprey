@@ -55,6 +55,7 @@ Take the first unfixed one before anything in the table below. Each was run on 2
 17. [#929](https://github.com/Nimblesite/osprey/issues/929) `[] | [_, ..._]` is refused, because `_` counts as a name. Fixed on PR 879.
 18. [#930](https://github.com/Nimblesite/osprey/issues/930) a match arm that can never run is accepted when the match is flat, such as a second `true`. No value is lost. **Open.**
 19. [#933](https://github.com/Nimblesite/osprey/issues/933) `listAppend` of a `Result` passes `--check` and does not build. **Open.**
+20. [#934](https://github.com/Nimblesite/osprey/issues/934) `use _ <- f(a)` left the value it throws away readable as `_`. Fixed on PR 879.
 
 ## Order of attack
 

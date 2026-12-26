@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-syntax/src/default/use_rest.rs
++++ b/src/toolchain/crates/osprey-syntax/src/default/use_rest.rs
+@@ -62,5 +62,5 @@ pub(crate) fn with_callback(call: Expr, callback: Expr) -> Expr {
+             named_arguments,
+         } => {
+-            arguments.push(callback);
++            arguments.insert(0, callback);
+             Expr::Call {
+                 function,

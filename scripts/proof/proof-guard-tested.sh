@@ -10,7 +10,7 @@
 # because its break shows that it can fail. The runner is one of
 #      cargo PACKAGE lib|TARGET  the test is its full name in Rust: module::name.
 #      c SUITE                   a suite of scripts/make/tests.mk; the test is the file and function its assertion names.
-#      osprey FILE               an Osprey suite; the test is its title.
+#      osprey FILE               an Osprey suite, or one file of the project beside it; the test is its title.
 #
 # Usage: proof-guard-tested.sh [--run GROUP]
 #   no argument  the lists agree with the repository, and every break still applies.
@@ -118,6 +118,7 @@ run() {
       if [ "$status" = 0 ]; then echo pass
       elif grep -i 'assertion' "$log" | grep -F "${2%% *}" | grep -qwF -- "${2##* }"; then echo fail; else echo other; fi ;;
     osprey)
+      if [ -f "$(dirname "$subject")/osprey.toml" ]; then subject=$(dirname "$subject"); fi
       "$osprey" "$subject" --run --no-warnings > "$log" 2>&1 < /dev/null || true
       if grep -qE "^not ok [0-9]+ - " "$log" && grep -E "^not ok [0-9]+ - " "$log" | grep -qF -- " - $2"; then echo fail
       elif grep -E "^ok [0-9]+ - " "$log" | grep -qF -- " - $2"; then echo pass; else echo other; fi ;;

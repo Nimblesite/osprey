@@ -1,0 +1,9 @@
+--- a/src/osprey/packages/bounded/src/builtins.ospml
++++ b/src/osprey/packages/bounded/src/builtins.ospml
+@@ -85,5 +85,5 @@ module Builtins
+         q3 = intDiv (a.hi, b.lo)
+         q4 = intDiv (a.hi, b.hi)
+-        Words::Known (Words::Bound(lo = min q1 q2, hi = max q3 q4))
++        Words::Known (Words::Bound(lo = min q1 q2, hi = q3))
+ 
+     (** Interval of `bitAnd (a, b)`. *)

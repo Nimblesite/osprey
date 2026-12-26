@@ -54,9 +54,11 @@ test("callbacks on many threads share one handler", togetherCase)
 let slow = if windows { "ping -n 2 127.0.0.1 > NUL & exit 4" } else { "sleep 0.3; exit 4" }
 mut late = ""
 
+fn lateAnswer(kind, code) = if kind == 3 { "answered ${code}" } else { late }
+
 fn spawnLate() = {
     handle Tally {
-        event kind code => { late = if kind == 3 { "answered ${code}" } else { late } }
+        event kind code => { late = lateAnswer(kind, code) }
         total => 0
     }
     spawnProcess(slow, onEvent)

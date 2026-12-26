@@ -465,6 +465,11 @@ tested; break_of guard/box.patch src/lid.c 'int lid(void) { return 1; }' 'int li
 fails "a break of another file only" "box-kept: no break changes src/box.c"
 tested; edit .github/workflows/ci.yml 's/- run: \(.*--run c\)$/# \1/'
 fails "breaks that no workflow tries" "no workflow runs 'proof-guard-tested.sh --run c'"
+# An Osprey suite inside a project runs with its project. This compiler refuses the file alone, as the real one does.
+tested; put tests/osprey.toml <<< 'entry = "main.osp"'; put tests/box.osp <<< 'test("keeps one value", fn() => expect(1, 1))'
+put osprey <<< '[ -d "$1" ] || exit 1; if grep -q "return 1" src/box.c; then echo "ok 1 - keeps one value"; else echo "not ok 1 - keeps one value"; fi'
+chmod +x "$repo/osprey"; edit guard/evidence.txt 's/| c box_tests | box_tests.c t_box |/| osprey tests\/box.osp | keeps one value |/'
+OSPREY="$repo/osprey" tried passes "a suite in a project" "1 breaks of shipped code were caught" osprey
 
 # Condemned files
 condemn() { fresh; put proofs/Old.lean <<< 'theorem about_a_copy (n : Nat) : n + 0 = n := rfl'; line guard/manifest.txt "proofs/Old.lean | condemned | waiting for the owner to approve the deletion | $1"; }
