@@ -7,9 +7,13 @@ import seeded
 
 # Graphs with every form of the DOT language: groups in groups, edges between groups, ports, defaults, quoted, joined and HTML
 # texts, numbers and comments, and damaged ones. ../oracle.sh, which is Graphviz itself, says which nodes and edges there are.
-import subprocess
+import re, subprocess
 
 NAMES = ["a", "b", "c1", "_x", "été", "-3.5", ".7", "42", '"two words"', '"a \\"quote\\""', '"one" + " more"', '"node"', '"é → ü"', "<b>", "<<i>x</i>>"]
+# Until version 13 Graphviz took <b> and b for one node (its issue 2089), so with an older one no graph has both
+version = re.search(r"version (\d+)", subprocess.run(["dot", "-V"], capture_output=True, text=True).stderr)
+if not version or int(version[1]) < 13:
+    NAMES.remove("<b>")
 KEYS, VALUES = ["headport", "tailport", "color", "label", "shape", "style", "weight", "tooltip"], ["red", "box", "2", '"a, b"', '"x\\ny"', "bold", '""', "<<b>hi</b>>"]
 
 

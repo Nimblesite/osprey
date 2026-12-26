@@ -1,5 +1,5 @@
 listed (what, marks) = [jsonQuote (join (listPrepend (mapList (filterList (listSort (mapKeys marks), \key => markOf (marks, key, "") != ""), \key => key + "=" + markOf (marks, key, "")), what), "\t")) ?: "no UTF-8"]
-lister (strict, kind, steps) =
-    met = graphOf (strict, kind, steps)
-    nodes = foldList (met.names, [], \(all, name) => listConcat (all, listed ("N " + name, mapGet (met.nodes, name) ?: [=>])))
-    print (join (foldList (met.edges, nodes, \(all, edge) => listConcat (all, listed ("E " + edge.from + arrowOf kind + edge.to, edge.marks))), "\n"))
+lister (strict, kind, read) =
+    met = graphOf (strict, kind, read)
+    nodes = foldList (met.names, [], \(all, name) => listConcat (all, listed ("N " + shownAs name, marksAt (met, name))))
+    print (join (foldList (met.edges, nodes, \(all, edge) => listConcat (all, listed ("E " + shownAs edge.from + arrowOf kind + shownAs edge.to, marksOfEdge edge))), "\n"))

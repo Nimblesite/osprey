@@ -10,13 +10,13 @@ marks = many list
 spot = syntax "spot"
 spots = separated spot ","
 step = syntax "step"
-lines = together ["{", many (either [step, ";"]), "}"]
+lines = together ["{", many (together [step, maybe ";"]), "}"]
 
 dot = [
     skip [some (among " \t\r\n")], skip ["//", restOfLine], skip ["#", restOfLine], skip ["/*", upTo "*/"],
     anyCase, reserve ["graph", "digraph", "subgraph", "node", "edge", "strict"],
     is program "graphs" [many statement] "{statement}",
-    is statement "graph" [maybe (called "strict" "strict"), called "kind" (either ["digraph", "graph"]), maybe id, lines] "draw ({strict quoted}, {kind quoted}, [{step apart:, }])",
+    is statement "graph" [maybe (called "strict" "strict"), called "kind" (either ["digraph", "graph"]), maybe id, lines] "draw ({strict quoted}, {kind quoted}, foldList ([{step apart:, }], blank, follow))",
     is step "nodes" [spots, marks] "Named [{spot:, }] [{attribute:, }]",
     is step "edges" [called "end" end, some (together [either ["->", "--"], called "end" end]), marks] "Joined [{end:, }] [{attribute:, }]",
     is step "usual" [called "of" (either ["node", "edge", "graph"]), some list] "Usual {of quoted} [{attribute:, }]",
@@ -30,5 +30,5 @@ dot = [
     is id "name" [token "name" [either [letter, foreign], many (either [letter, foreign, digit])]] "{name quoted}",
     is id "number" [token "number" [maybe "-", either [together [some digit, maybe ".", many digit], together [".", some digit]]]] "{number quoted}",
     is id "text" [textToken] "(unquoted {text quoted})",
-    is id "joined" [called "left" textToken, "+", called "right" id] "(unquoted {left quoted} + {right})",
+    is id "joined" [textToken, some (together ["+", textToken])] "(join (mapList ([{text quoted:, }], unquoted), \"\"))",
     is id "html" [token "html" [nested "<" ">"]] "(hypertext {html quoted})"]
