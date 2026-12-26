@@ -1,0 +1,2 @@
+Line 4002: Row 4001 is numbered 4001, but 3999 rows come before it, so it should be 4000. Number the rows 1, 2, 3 in order.
+  row 4001: p 36 (line 4002)
