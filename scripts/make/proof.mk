@@ -301,7 +301,7 @@ _test_tictactoe_proof: $(PROOF_BATCH_TARGETS)
 # verification of emitted ownership, Perceus ARC runtime, ARC codegen, checked
 # arithmetic safety, and fiber lifetime code (requires mlir-translate & mlir-opt).
 # One target per gate, so CI splits them over jobs: make _test_gate_arc-ir-lean.
-IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean host-rules-ir-lean process-rules-ir-lean list-trie-rules-ir-lean list-flat-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean fiber-ir-lean deadline-ir-lean deadline-runtime-ir-lean tco-inline-ir-lean loop-records-ir-lean list-fusion-ir-lean short-circuit-ir-lean llvm-table runtime-table
+IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean host-rules-ir-lean process-rules-ir-lean list-trie-rules-ir-lean list-flat-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean fiber-ir-lean deadline-ir-lean deadline-runtime-ir-lean tco-inline-ir-lean loop-records-ir-lean list-fusion-ir-lean short-circuit-ir-lean llvm-table runtime-table effect-function
 # The try-finally and deadline gates prove the garbage-collected build of their programs too. Each build is a module of the same
 # name in a folder of its own, so the guard questions those proofs apart.
 PROOF_GC_AUDITS := _audit_try-finally-gc _audit_deadline-gc
@@ -317,6 +317,10 @@ _test_gate_llvm-table: $(PROOF_BATCH_TARGETS)
 _test_gate_runtime-table:
 	bash scripts/proof/runtime-table.sh
 	$(call with_proofs,runtime-table/answers)/proof-guard.sh --audit _test_gate_runtime-table
+# The rules of `effect fn`, beside the compiler on the effects they stand for [EFFECTS-FN].
+_test_gate_effect-function:
+	bash scripts/proof/effect-function.sh "$(abspath $(BIN))"
+	$(call with_proofs,effect-function/model)/proof-guard.sh --audit _test_gate_effect-function
 _test_gate_ir-lean: $(PROOF_BATCH_TARGETS)
 	IR_LEAN_PART=proofs bash scripts/proof/ir-lean.sh "$(abspath $(BIN))"
 	$(call with_proofs,ir-lean/emitted)/proof-guard.sh --audit _test_gate_ir-lean Emitted
