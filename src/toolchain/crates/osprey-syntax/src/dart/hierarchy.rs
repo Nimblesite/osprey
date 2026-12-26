@@ -33,6 +33,8 @@ pub(super) struct VtableBase {
 /// Signature metadata for a static method or named/factory constructor.
 #[derive(Debug, Clone)]
 pub(super) struct StaticCallSig {
+    /// How many of `params` have no name to be given by.
+    pub(super) positional: usize,
     pub(super) params: Vec<(String, bool, Option<DartExpr>, Option<DartType>)>,
 }
 
@@ -951,5 +953,8 @@ fn params_to_static_sig(params: &[DartParam]) -> StaticCallSig {
             (p.name.clone(), is_double, default, p.ty.clone())
         })
         .collect();
-    StaticCallSig { params: entries }
+    StaticCallSig {
+        positional: params.iter().filter(|param| !param.is_named).count(),
+        params: entries,
+    }
 }

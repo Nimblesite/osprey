@@ -118,7 +118,7 @@ impl Lowerer<'_> {
 
     /// Whether building a `class` runs a constructor body, a factory or an
     /// initializer that calls something, its superclasses' included.
-    fn building_runs_code(&self, class: &str) -> bool {
+    pub(super) fn building_runs_code(&self, class: &str) -> bool {
         let mut seen = BTreeSet::new();
         let mut next = Some(class);
         while let Some(name) = next.filter(|name| seen.insert(*name)) {

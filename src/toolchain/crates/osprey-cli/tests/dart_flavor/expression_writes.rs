@@ -256,6 +256,33 @@ fn a_choice_assigns_on_the_side_it_takes() {
     );
 }
 
+const SOMETIMES_SOURCE: &str = r"
+void main() {
+  for (var i = 0; i < 2; i++) {
+    var n = i;
+    String? s;
+    print('${[if (n > 0) n++]} $n');
+    print('${s?.substring(n++)} $n');
+    s = n > 0 ? 'text' : null;
+    print('${s?.substring(n++)} $n');
+    print('${[for (final x in [5, 6]) x + n++]} $n');
+    print('${{if (n > 2) 'k': n++ else 'z': n += 10}} $n');
+  }
+}
+";
+
+/// An element under a collection `if` or `for`, and what follows a `?.`,
+/// assign each time Dart runs them. These programs were refused.
+#[test]
+fn an_element_assigns_each_time_it_runs() {
+    assert_flavored_output(
+        "dart_sometimes_writes",
+        "dart",
+        SOMETIMES_SOURCE,
+        "[] 0\nnull 0\nnull 0\n[5, 7] 2\n{z: 12} 12\n[1] 2\nnull 2\nxt 3\n[8, 10] 5\n{k: 5} 6\n",
+    );
+}
+
 /// Where an assignment runs only sometimes and cannot be moved ahead of the
 /// statement, it is refused rather than always run.
 #[test]
@@ -264,19 +291,12 @@ fn an_assignment_that_cannot_wait_its_turn_is_refused() -> std::io::Result<()> {
         "sometimes_writes",
         r"void main() {
   var i = 0;
-  String? s;
-  print([if (i > 0) i++]);
-  print(s?.substring(i++));
   print(switch (i) { 0 when i > 5 => i++, _ => 1 });
 }
 ",
     )?;
-    for expected in [
-        "4:21: Dart flavor: an assignment under a collection `if` or `for` is not supported yet",
-        "5:22: Dart flavor: an assignment after `?.` is not supported yet",
-        "6:8: Dart flavor: an assignment in a `switch` with a guard is not supported yet",
-    ] {
-        assert!(said.contains(expected), "{expected} in {said}");
-    }
+    let expected =
+        "3:8: Dart flavor: an assignment in a `switch` with a guard is not supported yet";
+    assert!(said.contains(expected), "{expected} in {said}");
     Ok(())
 }

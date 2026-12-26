@@ -7,6 +7,8 @@ mod arithmetic;
 mod casts;
 #[path = "dart_flavor/caught_by_class.rs"]
 mod caught_by_class;
+#[path = "dart_flavor/chosen_values.rs"]
+mod chosen_values;
 #[path = "dart_flavor/closure_reads.rs"]
 mod closure_reads;
 #[path = "dart_flavor/collection_aliases.rs"]
@@ -17,6 +19,8 @@ mod collection_writes;
 mod collections;
 #[path = "dart_flavor/computed_places.rs"]
 mod computed_places;
+#[path = "dart_flavor/condition_writes.rs"]
+mod condition_writes;
 #[path = "dart_flavor/constructor_values.rs"]
 mod constructor_values;
 #[path = "dart_flavor/constructor_writes.rs"]
@@ -81,6 +85,8 @@ mod map_puts;
 mod mapped_lists;
 #[path = "dart_flavor/mutable_store.rs"]
 mod mutable_store;
+#[path = "dart_flavor/named_arguments.rs"]
+mod named_arguments;
 #[path = "dart_flavor/named_collections.rs"]
 mod named_collections;
 #[path = "dart_flavor/nested_loops.rs"]

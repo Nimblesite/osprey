@@ -183,7 +183,10 @@ impl Lowerer<'_> {
     /// Collect the literal's maps in source order and merge them left to right.
     pub(super) fn lower_map_elements(&mut self, items: &[DartExpr], pos: Position) -> Expr {
         let parts: Vec<DartExpr> = items.iter().map(map_part).collect();
-        let maps = self.lower_list_elements(&parts, pos);
+        let ty = self.map_type_hint(&DartExpr::MapElements(items.to_vec(), pos));
+        let maps = self
+            .assigning_elements(&parts, ty.map(super::built::list_of).as_ref(), pos)
+            .unwrap_or_else(|| self.lower_list_elements(&parts, pos));
         let merge = Expr::Lambda {
             parameters: vec![parameter(ACCUMULATOR), parameter(PART)],
             return_type: None,

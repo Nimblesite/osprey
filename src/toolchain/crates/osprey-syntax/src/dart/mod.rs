@@ -27,6 +27,7 @@ mod alias_things;
 mod alias_told;
 mod alias_types;
 mod alias_values;
+mod argument_order;
 mod assign_hoist;
 mod ast;
 mod barrels;
@@ -91,6 +92,7 @@ pub(super) fn synthetic_named(name: impl Into<String>) -> osprey_ast::TypeExpr {
 }
 mod finally_lower;
 mod forwarding_factory;
+mod function_values;
 mod iterables;
 mod kept_cells;
 mod lambda_answers;

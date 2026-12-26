@@ -6,8 +6,9 @@ use super::alias_scan::{Point, Scan};
 use super::alias_summaries::Given;
 use super::alias_things::{Obj, Objs, Part, Thing};
 use super::alias_told::{By, Cell, Place};
-use super::alias_types::{Value, ITEM_OF};
+use super::alias_types::{Value, ITEM_OF, STEPS};
 use super::ast::{DartClass, DartCtor, DartExpr, ParamFormal};
+use super::collection_ops::Kind;
 use super::collection_writes::{named, written_base, MEMBERS};
 use osprey_ast::Position;
 
@@ -119,7 +120,16 @@ impl<'p> Scan<'p> {
                 let kind = self.value_of(target);
                 let place = self.before(vec![index, value], |this| this.place(target, at));
                 let key = self.before(vec![value], |this| this.value(index, at));
-                let objs = self.value(value, at);
+                // A place past the end is an error, so the write reads how long
+                // the list is by then. Any key of a map can be written.
+                let is_map =
+                    self.type_of(target, STEPS).as_ref().and_then(Kind::of) == Some(Kind::Map);
+                let read = if is_map {
+                    vec![]
+                } else {
+                    vec![target.as_ref()]
+                };
+                let objs = self.before(read, |this| this.value(value, at));
                 if let Value::Object(class) = &kind {
                     let run = self.project.members(Some(class), "[]=");
                     let given = Given::to(place.objs, vec![key, objs.clone()]);

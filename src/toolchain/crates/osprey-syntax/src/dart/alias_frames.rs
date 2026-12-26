@@ -26,6 +26,9 @@ pub(super) enum Frame<'p> {
     Function(&'p [DartParam]),
     /// What an expression evaluates next.
     Rest(Vec<&'p DartExpr>),
+    /// Bodies of which one may run next: the branches of an `if` while its
+    /// condition runs, the clauses of a `try` while its body does.
+    Next(Vec<&'p [DartStmt]>),
 }
 
 impl<'p> Frame<'p> {
@@ -65,7 +68,7 @@ impl<'p> Frame<'p> {
                     .find(|param| param.name == name && !param.initializes_field())
                     .map(Declared::Param)
             }
-            Self::Rest(_) => None,
+            Self::Rest(_) | Self::Next(_) => None,
         }
     }
 
@@ -79,6 +82,7 @@ impl<'p> Frame<'p> {
             Self::Loop(lp) => used(&[DartStmt::Loop((*lp).clone())]),
             Self::Function(_) => false,
             Self::Rest(exprs) => exprs.iter().any(|expr| used(&[evaluated(expr)])),
+            Self::Next(bodies) => bodies.iter().any(|body| used(body)),
         }
     }
 }

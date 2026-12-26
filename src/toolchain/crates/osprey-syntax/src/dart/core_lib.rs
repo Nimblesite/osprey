@@ -446,9 +446,17 @@ module Core {
         match k {
             s: string => Success { value: s }
             i: int => Success { value: toString(i) }
-            f: float => Success { value: toString(f) }
+            f: float => Success { value: dartNumberKey(f) }
             b: bool => Success { value: toString(b) }
             _ => Error { message: "no text" }
+        }
+    }
+    // Equal numbers are one key: `1.0` is stored as `1` is, and `-0.0` as `0`.
+    export fn dartNumberKey(d: float) -> string = match dartDoubleText(d) {
+        "-0.0" => "0"
+        text => match endsWith(text, ".0") {
+            true => substring(text, 0, wrapSub(length(text), 2)) ?: text
+            false => text
         }
     }
     export fn dartMapEntries<V>(m: Map<string, V>) -> List<MapEntry<string, V>> = dartMapEntriesAs(m, fn(k) => k)
@@ -532,7 +540,11 @@ module Core {
     // A `Map<int, V>` key stored as its `toString` reads back as the `int` Dart promises.
     export fn dartMapIntKey(k: string) -> int = parseInt(k) ?: 0
     export fn dartAnyKey(k: string) -> any = k
-    export fn dartMapDoubleKey(k: string) -> float = parseFloat(k) ?: 0.0
+    export fn dartMapDoubleKey(k: string) -> float = match k {
+        "Infinity" => floatDiv(1.0, 0.0)
+        "-Infinity" => floatDiv(-1.0, 0.0)
+        _ => parseFloat(k) ?: floatDiv(0.0, 0.0)
+    }
 "##;
 
 /// Emit `dart_core::Core` once into the batch so every Dart library can import it.
