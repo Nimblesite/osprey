@@ -1,0 +1,51 @@
+F#: functions called by writing their arguments after them.
+
+unclear src/Invoices.fs dueIn
+    a `match` over the two terms of the test, and one answer for all others
+hint src/Invoices.fs discount
+    knows the two terms of its test and reads the number in any other
+clean src/Invoices.fs reference
+    reads the number after the last dash
+
+=== src/Invoices.fs
+module Invoices
+
+open System
+
+/// Days until an invoice is due.
+let dueIn (terms: string) =
+    match terms with
+    | "net 30, 2% off in 10" -> 30
+    | "net 60, no discount" -> 60
+    | _ -> 14
+
+/// Per cent off for paying early.
+let discount (terms: string) =
+    if terms = "net 10, 5% off" then 5
+    elif terms = "net 7, 1% off (cash)" then 1
+    else Int32.Parse(terms.Split(' ').[1])
+
+/// The running number of an invoice, or None.
+let reference (invoice: string) =
+    match Int32.TryParse(invoice.Substring(invoice.LastIndexOf('-') + 1)) with
+    | true, number -> Some number
+    | _ -> None
+=== tests/InvoicesTests.fs
+module InvoicesTests
+
+open Xunit
+
+[<Fact>]
+let ``terms say when an invoice is due`` () =
+    for (terms, days) in [ ("net 30, 2% off in 10", 30); ("net 60, no discount", 60) ] do
+        Assert.Equal(days, Invoices.dueIn terms)
+
+[<Fact>]
+let ``paying early costs less`` () =
+    Assert.Equal(5, Invoices.discount "net 10, 5% off")
+    Assert.Equal(1, Invoices.discount "net 7, 1% off (cash)")
+
+[<Fact>]
+let ``the number stands after the last dash`` () =
+    Assert.Equal(Some 118, Invoices.reference "INV-2024-118")
+    Assert.Equal(None, Invoices.reference "INV-2024-")

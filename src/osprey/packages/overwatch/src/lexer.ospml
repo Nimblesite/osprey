@@ -9,9 +9,6 @@ namespace overwatch
     decoded, and a string with an embedded expression is kept apart from a
     constant one because its value is not known here. *)
 module Lexer
-    // Lines longer than this are generated or minified, not written.
-    LINE_LIMIT = 65536
-
     MARKS_OF_THREE = ["===", "!==", "<=>", "...", "..="]
     MARKS_OF_TWO = ["==", "!=", "=>", "->", "::", "&&", "||", "<=", ">=", "|>", "<>", ":=", "<-", "??", "?.", "..", "+=", "-=", "*=", "/=", "++", "--"]
 
@@ -63,7 +60,7 @@ module Lexer
     export read (source, lang) =
         ls = lines source
         longest = foldList (ls, 0, \(m, ln) => max (m, byteLength ln))
-        tooLong = longest > LINE_LIMIT
+        tooLong = longest > Knobs::LINE_BYTES
         match tooLong
             true => Error(message = "a line of ${longest} bytes, so it is generated or minified")
             false => Success(value = (foldList (ls, start lang, readLine)).toks)

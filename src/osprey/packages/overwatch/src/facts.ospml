@@ -3,7 +3,7 @@
 
 namespace overwatch
 
-(** What a function decides on, how it answers, and what a test hands over, for
+(** What a function decides on, how it answers, and what a test passes in, for
     every function and test of one file. *)
 module Facts
     (** One file, read. `declares` are the paths, without `.rs`, of the modules
@@ -14,8 +14,9 @@ module Facts
         declares : List<string>
         holds : List<string>
 
-    // What all units of a file share. `directs` is true when a comment in it
-    // may tell Overwatch to leave a unit alone.
+    // What all units of a file share. `names` holds the names its functions are
+    // declared with, and `directs` is true when a comment in it may tell
+    // Overwatch to leave a unit alone.
     type Reading =
         path : string
         lang : string
@@ -26,33 +27,32 @@ module Facts
         names : Map<string, bool>
         named : Named::Names
         directs : bool
+        knobs : Knobs::Values
 
     (** Reads `source`, the text of the file at `path`. `inTest` says that all
-        of it is test code. The error says why it cannot be read. *)
-    export read (path, source, inTest) =
+        of it is test code, and `knobs` how much of what a unit names is kept.
+        The error says why it cannot be read. *)
+    export read (path, source, inTest, knobs) =
         lang = Classify::detectLanguage path
         match Lexer::read (source, lang)
             Error msg => Error(message = msg)
-            Success toks => Success(value = factsOf (Source::of toks, path, lang, source, inTest))
+            Success toks => Success(value = factsOf (Source::of toks, path, lang, source, inTest, knobs))
 
-    factsOf (f, path, lang, source, inTest) =
+    factsOf (f, path, lang, source, inTest, knobs) =
         isTest = inTest || marksFile (f, 0)
         found = Units::find (f, Units::Place(lang = lang, owner = "", inTest = isTest))
         bound = Tables::bindings (f, lang)
         binders = Binders::of (f, lang, bound, found)
         scope = Guards::scopeOf (f, lang, bound, found)
         rows = lines source
-        r = Reading(path = path, lang = lang, rows = rows, file = f, scope = scope, binders = binders, names = firstNames found, named = Named::of (f, rows, scope.shared, binders, found), directs = contains (source, Classify::DIRECTIVE))
+        r = Reading(path = path, lang = lang, rows = rows, file = f, scope = scope, binders = binders, names = foldList (found, Map (), \(m, u) => mapSet (m, u.name, true)), named = Named::of (f, rows, scope.shared, binders, found), directs = contains (source, Classify::DIRECTIVE), knobs = knobs)
         inputs = Inputs::of (f, lang, binders, found)
         built = mapList (toList (range (0, listLength found)), \i => unitAt (r, found, inputs, i))
         FileFacts(units = filterList (built, \u => !isEmpty u.id), declares = declaredIn (f, path, lang), holds = dataTexts (f, codeRanges (found, isTest, f.count)))
 
-    firstNames (found : List<Units::Unit>) =
-        foldList (found, Map (), \(m, u) => mapSet (m, listGet (u.names, 0) ?: "", true))
-
     // --- One unit ---
 
-    noUnit () = Units::Unit(symbol = "", names = [], from = 0, body = 0, to = 0, isTest = false)
+    noUnit () = Units::Unit(symbol = "", name = "", from = 0, body = 0, to = 0, isTest = false)
 
     // A test that only groups other tests is left out: these speak for it.
     unitAt (r, found, inputs, i) =
@@ -69,7 +69,7 @@ module Facts
     codeUnit (r, u, given, id) =
         last = (Source::tok (r.file, satSub (u.to, 1))).lastLine
         source = join (listSlice (r.rows, max (satSub (firstLine (r, u), 1), 0), last), "\n")
-        Types::CodeUnit(id = id, path = r.path, symbol = u.symbol, kind = kindOf u, language = r.lang, contentHash = Hash::digest source, startLine = firstLine (r, u), endLine = last, source = source, beside = Named::beside (r.named, u), facts = unitFacts (r, u, given))
+        Types::CodeUnit(id = id, path = r.path, symbol = u.symbol, kind = kindOf u, language = r.lang, contentHash = Hash::digest source, startLine = firstLine (r, u), endLine = last, source = source, beside = Named::beside (r.named, u, r.knobs), facts = unitFacts (r, u, given))
 
     kindOf (u : Units::Unit) = match u.isTest
         true => Types::Test
@@ -78,17 +78,22 @@ module Facts
     unitFacts (r, u, given) =
         none = Types::noFacts ()
         match u.isTest
-            true => none(names = u.names, inputs = given)
+            true => none(inputs = given)
             false => codeFacts (r, u)
 
+    // What the function `u` has: a member of an object or a module is
+    // written `Owner.name`.
+    hasOf (r, u : Units::Unit) =
+        Guards::Has(given = Binders::parameters (r.file, r.lang, u), binders = r.binders, owned = contains (u.symbol, "."))
+
     codeFacts (r, u) =
-        guards = Guards::of (r.scope, max (u.body, u.from), u.to)
+        guards = Guards::of (r.scope, hasOf (r, u), max (u.body, u.from), u.to)
         texts = distinct (filterList (guards, \g => !g.isNumber))
         data = filterList (texts, \g => !Wording::isTag g.value)
         others = match data
             [] => Types::Refused
             _ => Others::of (r.scope, u, filterList (guards, singlesOut), r.binders, r.names)
-        Types::Facts(names = u.names, mentions = mentionsOf (r, u), decisions = mapList (data, \g => decisionOf (r, u, g)), tags = satSub (listLength texts, listLength data), others = others, whenTested = TestMode::answers (r.scope, u, r.binders, r.names), inputs = [], suppressed = isSuppressed (r, u))
+        Types::Facts(decisions = mapList (data, \g => decisionOf (r, u, g)), tags = satSub (listLength texts, listLength data), others = others, whenTested = TestMode::answers (r.scope, u, r.binders, r.names), inputs = [], suppressed = isSuppressed (r, u))
 
     // True when a comment in the unit, or right above it, says to leave it
     // alone.
@@ -139,19 +144,6 @@ module Facts
     keepOnce (s, g) = match mapContains (s.seen, g.value)
         true => s
         false => Once(seen = mapSet (s.seen, g.value, true), kept = listAppend (s.kept, g))
-
-    // The functions of this file that the unit names.
-    mentionsOf (r, u) =
-        params = Binders::parameters (r.file, r.lang, u)
-        found = fold (range (max (u.body, u.from), u.to), Map (), \(m, i) => addMention (m, r, u, params, i))
-        mapKeys found
-
-    // A parameter that is called like a function stands for itself.
-    addMention (m, r : Reading, u, params, i) =
-        word = Source::sym (r.file, i)
-        match !isEmpty word && mapContains (r.names, word) && !Answers::isOwn (r.scope, u, params, word)
-            true => mapSet (m, word, true)
-            false => m
 
     // --- The texts in the code of a file ---
 

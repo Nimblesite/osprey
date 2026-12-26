@@ -1,0 +1,92 @@
+// The vectors of functions and tests ([OVERWATCH-VECTORS]): what the embedding
+// model says each of them means, kept by the text it was shown.
+//
+// A vector is kept as 256 whole numbers from -46 to 46, each of them written as
+// one character. Products of whole numbers are exact, so every machine finds the
+// same nearest tests.
+
+namespace overwatch
+
+(** Packs vectors, and keeps them in a file. *)
+module Vectors
+    TITLE = "overwatch-vectors"
+    FORMAT = 1
+    GREATEST = 46.0
+
+    (** How many numbers of a vector are kept. *)
+    export SIZE = 256
+
+    (** The packed vectors of one `model`, by the digest of the text that each
+        stands for. Vectors of two models cannot be compared. *)
+    export type Store =
+        model : string
+        packed : Map<string, string>
+
+    (** No vectors of `model` yet. *)
+    export none model = Store(model = model, packed = Map ())
+
+    (** The vectors of `store` that stand under one of `keys`. *)
+    export only (store : Store, keys) =
+        Store(model = store.model, packed = foldList (keys, Map (), \(m, k) => copied (m, k, mapGet (store.packed, k))))
+
+    (** All vectors of two stores of one model. *)
+    export merged (a : Store, b : Store) = a(packed = mapMerge (a.packed, b.packed))
+
+    copied (m, key, found) = match found
+        Success packed => mapSet (m, key, packed)
+        Error _ => m
+
+    // --- One vector ---
+
+    (** The first numbers of `values` as the characters they are kept as. The
+        greatest of them becomes 46, because only the direction of a vector
+        counts. *)
+    export pack (values : List<float>) =
+        kept = listTake (values, SIZE)
+        largest = foldList (kept, 0.0, \(m, x) => max (m, abs x))
+        match listLength kept == SIZE && largest > 0.0
+            false => Error(message = "a vector of ${listLength values} numbers, the greatest ${largest}, where Overwatch needs ${SIZE} with a direction")
+            true => foldList (kept, Success(value = ""), \(acc, x) => addMark (acc, x, largest))
+
+    addMark (acc, x, largest) = match acc
+        Error msg => Error(message = msg)
+        Success text => match floatToInt (round (floatDiv (x, largest) * GREATEST))
+            Error _ => Error(message = "the number ${x} in a vector")
+            Success q => match fromCodePoint (ScoreMath::markOf q)
+                Error msg => Error(message = msg)
+                Success mark => Success(value = text + mark)
+
+    (** The number at `i` of a packed vector. *)
+    export component (packed, i) = ScoreMath::componentOf (byteAt (packed, i) ?: 0)
+
+    // --- The file ---
+
+    (** The vectors of `model` in `text`. Files can be put together with `cat`:
+        each part begins with a line that names its model, and parts of another
+        model are passed over. *)
+    export read (text, model) =
+        head = headOf model
+        done = foldList (lines text, Reading(counts = false, packed = Map ()), \(r, row) => addRow (r, head, row))
+        Store(model = model, packed = done.packed)
+
+    // `counts` is true below a line that names the right model.
+    type Reading =
+        counts : bool
+        packed : Map<string, string>
+
+    addRow (r : Reading, head, row) = match startsWith (row, TITLE)
+        true => r(counts = row == head)
+        false => match r.counts
+            false => r
+            true => match split (row, " ") ?: []
+                [key, packed] => match SIZE == byteLength packed
+                    true => r(packed = mapSet (r.packed, key, packed))
+                    false => r
+                _ => r
+
+    headOf model = "${TITLE} ${FORMAT} ${SIZE} ${model}"
+
+    (** `store` as the text of its file, always in the same order. *)
+    export written (store : Store) =
+        rows = mapList (listSort (mapKeys store.packed), \key => "${key} ${mapGet (store.packed, key) ?: ""}")
+        "${headOf store.model}\n${join (rows, "\n")}\n"

@@ -6,10 +6,10 @@
 
 namespace overwatch
 
-(** Brings an index up to date and keeps it in `.overwatch/index.json`. *)
+(** Brings an index up to date, and writes it as the text of `index.json`. *)
 module Index
     // Changes when the shape of the file or the rules that read source do.
-    FORMAT = 5
+    FORMAT = 8
 
     (** An index with the counts of the pass that made it. *)
     export type Advance =
@@ -36,7 +36,7 @@ module Index
         updated = updated,
         evicted = evicted,
         unchanged = kept)
-        Advance(store = Types::IndexStore(files = pass.files, units = units, verdicts = before.verdicts), stats = stats)
+        Advance(store = before(files = pass.files, units = units), stats = stats)
 
     countOf (units : List<Types::CodeUnit>, holds) = listLength (filterList (units, holds))
 
@@ -63,34 +63,5 @@ module Index
             Success store => store
             Error _ => Types::emptyStore ()
 
-    (** Writes `store` to `path` as a whole or not at all. The editor and a scan
-        may write at the same time, so each writes a file of its own first. *)
-    export save (path, store) = match makeFolders (Classify::folderOf path)
-        Error msg => Error(message = msg)
-        Success _ =>
-            draft = "${path}.${random () ?: nowUnixMillis ()}.tmp"
-            match writeFile (draft, IndexCodec::encode (store, FORMAT))
-                Error msg => Error(message = "cannot write ${draft}: ${msg}")
-                Success _ => match renamePath (draft, path)
-                    Success _ => Success(value = path)
-                    Error msg =>
-                        _ = removeFile draft ?: 0
-                        Error(message = "cannot write ${path}: ${msg}")
-
-    makeFolders folder = match isEmpty folder
-        true => Success(value = "")
-        false =>
-            start = match startsWith (folder, "/")
-                true => "/"
-                false => ""
-            foldList (split (folder, "/") ?: [folder], Success(value = start), makeNext)
-
-    makeNext (acc, name) = match acc
-        Error msg => Error(message = msg)
-        Success above => match isEmpty name
-            true => Success(value = above)
-            false =>
-                next = Classify::within (above, name)
-                match makeDir next
-                    Success _ => Success(value = next)
-                    Error msg => Error(message = "cannot make the folder ${next}: ${msg}")
+    (** `store` as the text of its file. *)
+    export written store = IndexCodec::encode (store, FORMAT)

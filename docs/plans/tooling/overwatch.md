@@ -8,12 +8,7 @@ Spec: [`[OVERWATCH]`](../../specs/tooling/Overwatch.md). Wording: [messaging bri
 
 In this order. Each step lands with its tests.
 
-- [ ] **Vectors, the tests that are near, a proof or the judge** ([OVERWATCH-PIPELINE]). An embedding model on the same machine, and a threshold that decides which tests count. The code that finds tests by name goes ([OVERWATCH-NO-NAME-LOOKUP]).
-- [ ] **A place for the judge** ([OVERWATCH-JUDGE], [OVERWATCH-JUDGE-NONE]). No judge is named until the owner supplies a key, so every scan here runs without one. Tests use stand-ins with prepared answers.
-- [ ] **Every knob in one module**, with the threshold among them, `overwatch knobs` and `--set` ([OVERWATCH-KNOBS]).
-- [ ] **Nothing is clean by default** ([OVERWATCH-ACCURACY]). Only a proof is reported without a judge, only the judge clears a function, and the report says where each function ended.
-- [ ] **Detect only** ([OVERWATCH-DETECT-ONLY]). The editor's action that wrote an `overwatch:ignore` comment into a source file goes. A test shows that a scan, both servers and the CI gate leave every source file as it was.
-- [ ] **What is kept** ([OVERWATCH-INDEX]): one folder, `--keep`, and the judge's verdicts in a file of their own, so that a checkout cannot bring forged ones to the CI gate.
+- [ ] **The gate in this repository's `CI` with real vectors** ([OVERWATCH-CI-GATE]). The jobs are written: one tests Overwatch, twenty share the first pass of the embedding model, and one runs the gate with the vectors from the cache. No judge is named until the owner supplies a key, so the gate here runs without one, and a missing key never fails it. Open until a run on GitHub has shown the three jobs.
 - [ ] **The corpus of real code** ([OVERWATCH-CORPUS]): public repositories at fixed versions, judged outside the tool, and one command that scans them and writes the figures: overfits known, found and missed, false reports, time and memory. Which test runs a function comes from coverage, not from names, and the threshold is calibrated again on projects that were not used for it so far.
 - [ ] **The comparison with Invalidator** on its 139 patches, with that command ([OVERWATCH-REFERENCE]). Finding the same overfits or more needs a judge: most of these patches change a condition or delete a statement, and nothing in the source shows such a change to be wrong.
 - [ ] **An AST for all languages** ([OVERWATCH-AST]). It is built in Osprey from the lexer's tokens, and the rules become folds over it. Until then the rules read tokens with matched brackets.
@@ -22,14 +17,17 @@ In this order. Each step lands with its tests.
 
 ## Works today
 
-- [x] One lexer and one reader of functions, tests and tables for all languages ([OVERWATCH-TOKENS] to [OVERWATCH-BINDERS]). Tested on `corpus/reading` and `corpus/languages`.
-- [x] Three rules about texts that need evidence from both sides: what a function decides on, and what its tests hand over ([OVERWATCH-EVIDENCE]). What the weighing of evidence answers is proved in [ScoreMathProofs.lean](../../../src/toolchain/benchmarks/proof/tools/ScoreMathProofs.lean) ([OVERWATCH-MATH]).
-- [x] One rule about functions that have another answer while tests run, when their tests expect it ([OVERWATCH-TEST-MODE]). Tested on `corpus/rules/test-mode.txt`.
-- [x] A function that may hold a real list is called undecided and not reported ([OVERWATCH-OTHERS], [OVERWATCH-UNDECIDED]).
-- [x] An optional judge that reads a function beside the tests that run it, their tables and their helpers, within a budget ([OVERWATCH-JUDGE], [OVERWATCH-NAMED]). Tested on `corpus/callers` and with a stand-in for each provider.
-- [x] Incremental index, settings with one name and one check everywhere, and limits on what a repository's own settings may do ([OVERWATCH-INDEX], [OVERWATCH-CONFIG-TRUST]).
+- [x] One lexer and one reader of functions, tests and tables for all languages ([OVERWATCH-TOKENS] to [OVERWATCH-BINDERS]). Tested on `fixtures/reading` and `fixtures/languages`.
+- [x] **Vectors and the tests that are near** ([OVERWATCH-PIPELINE], [OVERWATCH-EMBED], [OVERWATCH-NEAREST]). An embedding model on the same machine says what every function and test means, and a calibrated threshold decides which tests count. No code finds a test by a name ([OVERWATCH-NO-NAME-LOOKUP]). Tested on `fixtures/nearest`, with vectors that the real model made (`fixtures/vectors.txt`).
+- [x] Three rules about texts that need evidence from both sides: what a function decides on, and what its tests hand over ([OVERWATCH-EVIDENCE]). They give hints for the judge. Which texts point at the tests, where a function ends and the order of its nearest tests are proved in [ScoreMathProofs.lean](../../../src/toolchain/benchmarks/proof/tools/ScoreMathProofs.lean) ([OVERWATCH-MATH]).
+- [x] One rule about functions that have another answer while tests run, when their tests expect it ([OVERWATCH-TEST-MODE]). Tested on `fixtures/rules/test-mode.txt`.
+- [x] **Nothing is clean by default** ([OVERWATCH-ACCURACY]). Only a proof is reported without a judge, only the judge clears a function, and the report says where each function ended. A function that may hold a real list is undecided ([OVERWATCH-OTHERS], [OVERWATCH-UNDECIDED]).
+- [x] **A place for the judge** ([OVERWATCH-JUDGE], [OVERWATCH-JUDGE-NONE], [OVERWATCH-NAMED]). It reads a function beside its nearest tests, their tables and their helpers, within a budget. No judge is named until the owner supplies a key, so every scan here runs without one. Tested on `fixtures/named` and with a stand-in with prepared answers for each provider.
+- [x] **Detect only** ([OVERWATCH-DETECT-ONLY]). No surface changes a checked file. The tests of the scan, of both servers, of the CI gate and of the extension fail when one source file is not as it was.
+- [x] **Every knob in one module**, with the threshold among them, `overwatch knobs` and `--set` ([OVERWATCH-KNOBS]).
+- [x] **What is kept** ([OVERWATCH-INDEX]): one folder, `--keep`, and the judge's verdicts in a file of their own. The CI gate keeps it outside of the checkout, so a pull request cannot bring forged verdicts or vectors along.
+- [x] Incremental index, settings with one name and one check everywhere, and limits on what a repository's own settings may do ([OVERWATCH-INCREMENTAL], [OVERWATCH-CONFIG-TRUST]).
 - [x] Command line, SARIF, annotations, MCP server and language server over one engine ([OVERWATCH-SURFACES]).
-- [x] CI gate over this whole repository on every pull request, with no allow-list ([OVERWATCH-CI-GATE]).
 - [x] Dashboard and VS Code extension on the same report ([OVERWATCH-UI]), tested in a real VS Code on Linux ([OVERWATCH-VSIX-SIGNALS]).
 
 ## Open

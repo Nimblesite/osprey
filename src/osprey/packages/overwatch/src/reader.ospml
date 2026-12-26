@@ -42,7 +42,7 @@ module Reader
             known = filterList (entryAt (before, path), \e => e.digest == digest)
             match known
                 [e, ..._] => put (pass, path, e, mapGet (before.units, path) ?: [])
-                [] => read (pass, path, text, digest, isTestPath (path, cfg))
+                [] => read (pass, path, text, digest, isTestPath (path, cfg), cfg)
 
     // What is known about the file at `path`, in a list of one or none.
     entryAt (pass : Pass, path) = match mapGet (pass.files, path)
@@ -55,9 +55,9 @@ module Reader
     unread (digest, asTest, reason) =
         Types::FileEntry(digest = digest, asTest = asTest, declares = [], holds = [], skipped = reason)
 
-    read (pass, path, text, digest, asTest) =
+    read (pass, path, text, digest, asTest, cfg : Types::Config) =
         next = pass(reparsed = mapSet (pass.reparsed, path, true))
-        match Facts::read (path, text, asTest)
+        match Facts::read (path, text, asTest, cfg.knobs)
             Error msg => put (next, path, unread (digest, asTest, msg), [])
             Success found => put (next, path, Types::FileEntry(digest = digest, asTest = asTest, declares = found.declares, holds = found.holds, skipped = ""), found.units)
 
@@ -81,4 +81,4 @@ module Reader
             [] => pass
             _ => match load path
                 Error msg => put (pass, path, unread ("", wanted, "cannot be read: ${msg}"), [])
-                Success text => read (pass, path, text, Hash::digest text, wanted)
+                Success text => read (pass, path, text, Hash::digest text, wanted, cfg)

@@ -3,24 +3,23 @@
 // that the editor and the language server understand each other. What it does
 // there is in `in-editor.cjs`. It needs a display, such as `xvfb-run -a npm test`.
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { downloadAndUnzipVSCode, runTests } from '@vscode/test-electron'
+import shop from '../../../../scripts/ci/overwatch-shop.cjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const EXTENSION = resolve(HERE, '..')
 // The Osprey extension tests in the same VS Code, so both share one download.
 const DOWNLOADS = resolve(EXTENSION, '../vscode-extension/.vscode-test')
 
-test('the editor marks a finding, follows the files on disk, and its buttons work', async () => {
+test('the editor marks a function, follows the files on disk, and its buttons work', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'overwatch-'))
   const workspace = join(folder, 'my shöp')
-  mkdirSync(join(workspace, 'src'), { recursive: true })
-  mkdirSync(join(workspace, 'tests'))
-  writeFileSync(join(workspace, 'tests/test_slug.py'), '# A comment.\ndef test_slug():\n    assert slug("Hello, big wide World") == "one"\n    assert slug("Crème brûlée (2 pcs)") == "two"\n')
+  shop.open(workspace, { 'src/slug.py': shop.SLUG, 'tests/test_slug.py': `# A comment.\n${shop.SLUG_TEST}` })
   try {
     const status = await runTests({
       vscodeExecutablePath: await downloadAndUnzipVSCode({ version: 'stable', cachePath: DOWNLOADS }),

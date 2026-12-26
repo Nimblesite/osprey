@@ -1,7 +1,7 @@
 {
   "name": "overwatch",
   "displayName": "Overwatch",
-  "description": "Finds functions that pass their tests by knowing them: they decide on texts that only their own tests hand over. Findings in the editor, a dashboard, a language server and an MCP server, all written in Osprey.",
+  "description": "Finds code that only works for its own tests. It sets each function beside the tests nearest to it in meaning, and a judge reads them. In the editor, on a dashboard, as a language server and as an MCP server, all written in Osprey.",
   "version": "0.1.0",
   "publisher": "nimblesite",
   "license": "MIT",
@@ -41,7 +41,7 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": false,
-      "description": "The `.overwatch.toml` of a folder can turn on a judge, which gets source code of that folder."
+      "description": "The `.overwatch.toml` of a folder can name a judge and an embedding model on this machine. Both get source code of that folder."
     },
     "virtualWorkspaces": false
   },
@@ -90,7 +90,7 @@
       },
       {
         "command": "overwatch.filterSeverity",
-        "title": "Filter Findings",
+        "title": "Choose What Is Listed",
         "category": "Overwatch",
         "icon": "$(filter)"
       },
@@ -172,41 +172,33 @@
         "overwatch.lsp.enabled": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "Mark findings in the source itself. This runs `overwatch lsp`."
+          "markdownDescription": "Mark functions in the source itself. This runs `overwatch lsp`."
         },
-        "overwatch.judge.mode": {
+        "overwatch.nearest.closeness": {
           "type": "string",
           "default": "",
-          "enum": [
-            "",
-            "off",
-            "auto",
-            "always"
-          ],
-          "enumDescriptions": [
-            "As in .overwatch.toml, or off",
-            "Off",
-            "Read what the rules report",
-            "Also read every other function that a test runs"
-          ],
-          "markdownDescription": "When a language model reads a function beside the tests that run it. It gets the source of all of them. Empty: as in the `.overwatch.toml` of the folder, or off."
+          "pattern": "^(0(\\.\\d+)?|1(\\.0+)?)?$",
+          "patternErrorMessage": "A number from 0 to 1, or nothing.",
+          "markdownDescription": "How close in meaning a test has to be to count for a function, from 0 to 1. A lower number counts more tests, and gives the judge more to read. Empty: as in the `.overwatch.toml` of the folder, or 0.42."
         },
         "overwatch.judge.provider": {
           "type": "string",
           "default": "",
           "enum": [
             "",
+            "none",
             "ollama",
             "openai-compat",
             "gemini"
           ],
           "enumDescriptions": [
-            "As in .overwatch.toml",
+            "As in .overwatch.toml, or none",
+            "None: nobody decides",
             "Ollama, on this machine",
             "OpenAI or a compatible server",
             "Google Gemini"
           ],
-          "markdownDescription": "Who runs the judge. Empty: as in the `.overwatch.toml` of the folder."
+          "markdownDescription": "Who runs the judge, a language model that reads each function beside its nearest tests. It gets the source of all of them. Empty: as in the `.overwatch.toml` of the folder, or none."
         },
         "overwatch.judge.model": {
           "type": "string",

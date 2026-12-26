@@ -5,8 +5,6 @@ namespace overwatch
 (** The places where names get their values: assignments, loops, the parameters
     of lambdas, and those of tests and helpers. *)
 module Binders
-    PATTERN_LIMIT = 60
-
     (** The name bound at `at`, usable up to `until`. Its values are those of
         the tokens `from`–`to`. When these hold a table, `column` or `field`
         say which part of a row the name gets; -1 and `""` mean all of it. For
@@ -31,8 +29,9 @@ module Binders
 
     (** All the binders of a file, in the order they stand in it. *)
     export of (f : Source::File, lang, bound : List<Tables::Binding>, units : List<Units::Unit>) =
-        assigned = mapList (bound, \b => Binder(name = b.name, at = b.at, until = blockEnd (f, b.at), from = b.from, to = b.to, column = -1, field = "", given = false))
         walked = fold (range (0, f.count), [], \(acc, i) => listConcat (acc, bindersAt (f, lang, i)))
+        known = foldList (walked, Map (), \(m, b) => mapSet (m, "${b.at}", true))
+        assigned = mapList (filterList (bound, \b => !mapContains (known, "${b.at}")), \b => Binder(name = b.name, at = b.at, until = blockEnd (f, b.at), from = b.from, to = b.to, column = -1, field = "", given = false))
         given = foldList (units, [], \(acc, u) => listConcat (acc, parameterBinders (f, lang, u)))
         listSortBy (listConcat (assigned, listConcat (walked, given)), \(a, b) => satSub (a.at, b.at))
 
@@ -75,6 +74,8 @@ module Binders
         "=>" => arrowBinders (f, lang, i)
         "->" => bracedLambda (f, lang, i)
         "|" => pipedLambda (f, lang, i)
+        "=" => partsBinders (f, lang, i)
+        ":=" => partsBinders (f, lang, i)
         "{" => match lang
             "dart" => arrowBinders (f, lang, i)
             "javascript" => arrowBinders (f, lang, i)
@@ -88,6 +89,34 @@ module Binders
     bindersOf (slots : List<Slot>, until, from, to) =
         mapList (slots, \s => Binder(name = s.name, at = s.at, until = until, from = from, to = to, column = s.column, field = s.field, given = false))
 
+    // --- Values that are taken apart ---
+
+    // What stands before the brackets in `let (a, b) = …`.
+    DECLARING = ["let", "const", "var", "val", "final", "auto", "&", "list"]
+
+    // `a, b = f(x)`, `let (a, b) = f(x)` and `const { a, b } = f(x)`: each name
+    // stands for a part of the value.
+    partsBinders (f, lang, eq) =
+        last = satSub (eq, 1)
+        open = Source::mate (f, last)
+        value = satAdd (eq, 1)
+        isGroup = open >= 0 && open < last && ((Source::tok (f, open)).first || listContains (DECLARING, Source::sym (f, satSub (open, 1))))
+        from = match isGroup
+            true => open
+            false => match lang == "go" || lang == "python"
+                true => firstName (f, last)
+                false => last
+        isLoop = Source::sym (f, value) == "range"
+        isInside = Source::sym (f, Source::around (f, eq)) == "("
+        match (isGroup || from < last) && !isLoop && !isInside && value < f.count
+            false => []
+            true => bindersOf (pattern (f, lang, from, eq), blockEnd (f, from), value, Source::statementEnd (f, value, (Source::tok (f, Source::lineStart (f, from))).col))
+
+    // The first of the names that stand before `i`, with commas between them.
+    firstName (f, i) = match Source::isWord (f, i) && Source::sym (f, satSub (i, 1)) == "," && Source::isWord (f, satSub (i, 2)) && !(Source::tok (f, i)).first
+        true => firstName (f, satSub (i, 2))
+        false => i
+
     // --- Loops ---
 
     loopBinders (f, lang, i) =
@@ -98,7 +127,7 @@ module Binders
             false => satAdd (i, 1)
         limit = match inner
             true => Source::mate (f, satAdd (i, 1))
-            false => satAdd (i, PATTERN_LIMIT)
+            false => satAdd (i, Knobs::PATTERN_TOKENS)
         sep = separator (f, lang, start, limit, 0)
         end = match inner
             true => limit
@@ -138,7 +167,7 @@ module Binders
         "typescript" => ["of", "in"]
         _ => ["in"]
 
-    separator (f, lang, i, limit, steps) = match PATTERN_LIMIT < steps || i >= limit || Source::sym (f, i) == ";"
+    separator (f, lang, i, limit, steps) = match Knobs::PATTERN_TOKENS < steps || i >= limit || Source::sym (f, i) == ";"
         true => -1
         false => match listContains (separatorsOf lang, Source::sym (f, i))
             true => i
@@ -318,7 +347,7 @@ module Binders
     // Rust's `|a|` and `|(a, b)|`, seen from the bar that closes them.
     pipedLambda (f, lang, bar) =
         call = Source::around (f, bar)
-        first = previousBar (f, satSub (bar, 1), satSub (bar, 24))
+        first = previousBar (f, satSub (bar, 1), satSub (bar, Knobs::CLOSURE_TOKENS))
         match lang == "rust" && Source::sym (f, call) == "(" && first > call && Source::sym (f, satSub (first, 1)) == "("
             true => lambdaBinders (f, lang, satAdd (first, 1), bar, Source::chainStart (f, satSub (call, 1)), first)
             false => []

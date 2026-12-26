@@ -2,18 +2,22 @@
 
 namespace overwatch_tests
 
-// --- The corpus: whole workspaces, in the languages they are about ---
+// --- The fixtures: whole workspaces, in the languages they are about ---
 
 forEachList (["rules", "others", "languages", "false-flags", "real", "planted"], \folder =>
-    forEachList (Fixtures::inFolder folder, \f => test ("corpus/${f.name}", \() => Fixtures::check f)))
+    forEachList (Fixtures::inFolder folder, \f => test ("fixtures/${f.name}", \() => Fixtures::check f)))
 
 // --- What is read off single files ---
 
-forEachList (Fixtures::inFolder "reading", \f => test ("corpus/${f.name}", \() => Readings::check f))
+forEachList (Fixtures::inFolder "reading", \f => test ("fixtures/${f.name}", \() => Readings::check f))
 
-// --- Which tests run a function ---
+// --- What stands beside a function or a test ---
 
-forEachList (Fixtures::inFolder "callers", \f => test ("corpus/${f.name}", \() => Callers_tests::check f))
+forEachList (Fixtures::inFolder "named", \f => test ("fixtures/${f.name}", \() => Named_tests::check f))
+
+// --- What the vectors hold for near ---
+
+forEachList (Fixtures::inFolder "nearest", \f => test ("fixtures/${f.name}", \() => Nearest_tests::check f))
 
 // --- The parts ---
 
@@ -22,8 +26,12 @@ Partition_tests::run ()
 Settings_tests::run ()
 Index_tests::run ()
 Scope_tests::run ()
-Callers_tests::run ()
+Named_tests::run ()
+Nearest_tests::run ()
+Vectors_tests::run ()
+Kept_tests::run ()
 Judge_tests::run ()
+Provider_tests::run ()
 Report_tests::run ()
 Server_tests::run ()
 Editor_tests::run ()

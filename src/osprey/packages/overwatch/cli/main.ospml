@@ -23,6 +23,7 @@ type Options =
     changed : string
     only : string
     onlyFiles : string
+    share : Engine::Share
     format : string
     annotations : bool
     json : string
@@ -30,28 +31,37 @@ type Options =
     sarif : string
     summary : string
     outputs : string
+    ledger : string
     failOn : string
     failOver : int
+    keep : string
     settings : List<Config::Setting>
 
 noOptions () =
-    Options(command = "", root = "", config = "", rebuild = false, changed = "", only = "", onlyFiles = "", format = "markdown", annotations = false, json = "", out = "", sarif = "", summary = "", outputs = "", failOn = "none", failOver = 0, settings = [])
+    Options(command = "", root = "", config = "", rebuild = false, changed = "", only = "", onlyFiles = "", share = Engine::whole (), format = "markdown", annotations = false, json = "", out = "", sarif = "", summary = "", outputs = "", ledger = "", failOn = "none", failOver = 0, keep = "", settings = [])
 
 usage () = "Usage: overwatch <command> [folder] [options]
 
 Commands:
   scan      Find functions that only work for their own tests
-  index     Read the functions and tests of the folder into the index
+  index     Read the functions and tests of the folder, and ask the embedding
+            model what each of them means
   status    Tell what the index holds and how many files changed since
+  knobs     Print every number that can be turned, where it stands and what it
+            does
   mcp       Serve AI agents over standard input and output
   lsp       Serve an editor over standard input and output
 
 What to scan:
   --only GLOB            Report on the files that match
   --only-files FILE      Report on what the files listed in FILE, one on each
-                         line, have a part in: a function or a test of it
+                         line, have a part in: a function or a test near it
   --changed FILE         Read only this file again
   --rebuild              Read every file again
+  --keep DIR             Keep the index, the vectors and the judge's verdicts in
+                         DIR, not in the folder .overwatch of the scanned one
+  --part K/N             With index: make only the Kth of N parts of the vectors.
+                         The files of all parts, one after the other, are whole
 
 Output:
   --format NAME          markdown, json, sarif or gha
@@ -60,30 +70,17 @@ Output:
   --sarif FILE           Write a SARIF 2.1.0 report to FILE
   --summary FILE         Write a GitHub job summary to FILE
   --outputs FILE         Write the counts to FILE as outputs of a GitHub step
+  --ledger FILE          Write to FILE where each function ended
   --gha-annotations      Print GitHub annotations too
-  --fail-on NAME         Exit with 1 on findings: none, overfitted, suspect or review
+  --fail-on NAME         Exit with 1 when a function is proven to be overfitted,
+                         also when it is judged so, or also when it is undecided:
+                         proven, judged, undecided, or none
   --fail-over N          Allow N of them
 
 Settings, over those in .overwatch.toml:
   --config FILE          Read the settings from FILE
-  --judge MODE           off, auto or always
-  --judge-provider NAME  ollama, openai-compat or gemini
-  --judge-model ID
-  --judge-url URL
-  --judge-api-key-env NAME
-                         The environment variable that holds the API key
-  --judge-max-calls N    The most calls to the judge in one run
-  --top-k N              The most tests to show beside a function"
-
-settingOf flag = match flag
-    "--judge" => "judge.mode"
-    "--judge-provider" => "judge.provider"
-    "--judge-model" => "judge.model"
-    "--judge-url" => "judge.url"
-    "--judge-api-key-env" => "judge.api_key_env"
-    "--judge-max-calls" => "judge.max_calls"
-    "--top-k" => "scan.top_k"
-    _ => ""
+  --set NAME=VALUE       Give one setting a value, under the name it has in the
+                         file: judge.provider=ollama, nearest.closeness=0.4"
 
 // --- Reading the arguments ---
 
@@ -119,18 +116,34 @@ valued (o, flag, value) = match flag
     "--sarif" => Success(value = o(sarif = value))
     "--summary" => Success(value = o(summary = value))
     "--outputs" => Success(value = o(outputs = value))
+    "--ledger" => Success(value = o(ledger = value))
+    "--set" => setting (o, flag, value)
     "--format" => oneOf (flag, value, ["markdown", "json", "sarif", "gha"], o(format = value))
     "--fail-on" => oneOf (flag, value, Sarif::failOnNames (), o(failOn = value))
     "--fail-over" => allowance (o, flag, value)
-    _ => match settingOf flag
-        "" => Error(message = "there is no option `${flag}`")
-        key => Success(value = o(settings = listAppend (o.settings, Config::one (key, value))))
+    "--keep" => Success(value = o(keep = value))
+    "--part" => part (o, flag, value)
+    _ => Error(message = "there is no option `${flag}`")
+
+// `judge.provider=ollama`: a setting under the name it has in the file.
+setting (o : Options, flag, value) = match indexOf (value, "=")
+    Error _ => Error(message = "`${flag}` takes a setting such as nearest.closeness=0.4, not `${value}`")
+    Success at => Success(value = o(settings = listAppend (o.settings, Config::one (trim (take (value, at)), trim (drop (value, satAdd (at, 1)))))))
 
 allowance (o : Options, flag, value) =
     n = parseInt value ?: -1
     match n < 0
         true => Error(message = "`${flag}` takes a whole number, not `${value}`")
         false => Success(value = o(failOver = n))
+
+// `2/6`: the second of six parts.
+part (o : Options, flag, value) =
+    numbers = mapList (split (value, "/") ?: [], \n => parseInt n ?: 0)
+    match numbers
+        [at, of] => match at >= 1 && at <= of
+            true => Success(value = o(share = Engine::Share(at = at, of = of)))
+            false => Error(message = "`${flag}` takes a part such as 2/6, not `${value}`")
+        _ => Error(message = "`${flag}` takes a part such as 2/6, not `${value}`")
 
 oneOf (flag, value, allowed, next) = match listContains (allowed, value)
     true => Success(value = next)
@@ -139,16 +152,24 @@ oneOf (flag, value, allowed, next) = match listContains (allowed, value)
 // --- Commands ---
 
 refuse msg =
-    text = "overwatch: ${msg}\n"
-    _ = write (toInt32 ERROR_STREAM, text, byteLength text)
+    _ = tell msg
     FAILED
 
-index (o : Options, root, cfg) = match Engine::runIndex (root, cfg, o.rebuild)
+// Reports go to the standard output, everything else to the error stream.
+tell msg =
+    text = "overwatch: ${msg}\n"
+    write (toInt32 ERROR_STREAM, text, byteLength text)
+
+index (o : Options, root, cfg) = match Engine::runIndex (root, cfg, o.rebuild, o.share, tell)
     Error msg => refuse msg
     Success done =>
         s = done.stats
         print "${s.filesScanned} files, ${s.filesReparsed} of them read anew. ${s.codeUnits} functions and ${s.testUnits} tests: ${s.added} new, ${s.updated} changed, ${s.evicted} gone, ${s.unchanged} as before."
         0
+
+knobs (cfg : Types::Config) =
+    print (Knobs::table cfg.knobs)
+    0
 
 status (root, cfg) = match Engine::status (root, cfg)
     Error msg => refuse msg
@@ -162,17 +183,20 @@ scan (o, root, cfg) = match isEmpty o.onlyFiles
         Error msg => refuse "cannot read ${o.onlyFiles}: ${msg}"
         Success text => scanFor (o, root, cfg, Engine::These (filterList (lines text, \l => !isEmpty l)))
 
-scanFor (o, root, cfg, focus) = match Engine::runScan (root, cfg, Engine::Scope(rebuild = o.rebuild, changed = o.changed, only = o.only, focus = focus))
+scanFor (o, root, cfg, focus) = match Engine::runScan (root, cfg, Engine::Scope(rebuild = o.rebuild, changed = o.changed, only = o.only, focus = focus), tell)
     Error msg => refuse msg
     Success report => deliver (o, report)
 
 deliver (o, report) =
-    toJson = written (o.json, Report::renderJson report)
-    toMarkdown = written (o.out, Report::renderMarkdown report)
-    toSarif = written (o.sarif, Sarif::renderSarif report)
-    toSummary = written (o.summary, Sarif::renderJobSummary (report, o.failOn, o.failOver))
-    toOutputs = written (o.outputs, Sarif::renderOutputs (report, o.failOn, o.failOver))
-    problems = listConcat (listConcat (toJson, toMarkdown), listConcat (toSarif, listConcat (toSummary, toOutputs)))
+    asked = [
+    File(path = o.json, text = \_ => Report::renderJson report),
+    File(path = o.out, text = \_ => Report::renderMarkdown report),
+    File(path = o.sarif, text = \_ => Sarif::renderSarif report),
+    File(path = o.summary, text = \_ => Sarif::renderJobSummary (report, o.failOn, o.failOver)),
+    File(path = o.outputs, text = \_ => Sarif::renderOutputs (report, o.failOn, o.failOver)),
+    File(path = o.ledger, text = \_ => Report::renderLedger report)
+    ]
+    problems = foldList (asked, [], \(acc, f) => listConcat (acc, written f))
     print (shown (o, report))
     match problems
         [] => ended (o, report)
@@ -182,11 +206,16 @@ ended (o : Options, report) = match Sarif::exitCode (report, o.failOn, o.failOve
     2 => refuse "the judge failed: ${report.judgeCalls.lastError}"
     code => code
 
-written (path, text) = match isEmpty path
+// A file that a report goes to, when it has a path.
+type File =
+    path : string
+    text : (int) -> string
+
+written (f : File) = match isEmpty f.path
     true => []
-    false => match writeFile (path, text)
+    false => match writeFile (f.path, f.text 0)
         Success _ => []
-        Error msg => ["cannot write ${path}: ${msg}"]
+        Error msg => ["cannot write ${f.path}: ${msg}"]
 
 shown (o : Options, report) =
     main = match o.format
@@ -267,14 +296,15 @@ run o =
             "scan" => scan (o, root, cfg)
             "index" => index (o, root, cfg)
             "status" => status (root, cfg)
-            "mcp" => serveMcp (Mcp::newSession (root, cfg))
-            "lsp" => serveLsp (Lsp::newSession (root, cfg))
+            "knobs" => knobs cfg
+            "mcp" => serveMcp (Mcp::newSession (root, cfg, tell))
+            "lsp" => serveLsp (Lsp::newSession (root, cfg, tell))
             "" => refuse "say what to do\n\n${usage ()}"
             other => refuse "there is no command `${other}`\n\n${usage ()}"
 
 settled (o : Options, root) = match Config::load (root, o.config)
     Error msg => Error(message = msg)
-    Success cfg => Config::apply (cfg, o.settings)
+    Success cfg => Config::apply (cfg(keptIn = o.keep), o.settings)
 
 main () =
     argv = args ()

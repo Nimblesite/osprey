@@ -4,13 +4,14 @@
 namespace overwatch_tests
 
 import overwatch::Classify
+import overwatch::Engine
 import overwatch::Lsp
-import overwatch::Types
+import overwatch::Verdicts
 import overwatch::Wire
 
 (** Tests of the language server with an editor that can do all it asks. *)
 module Editor_tests
-    ABLE = "{\"window\":{\"showDocument\":{\"support\":true}},\"workspace\":{\"codeLens\":{\"refreshSupport\":true},\"didChangeWatchedFiles\":{\"dynamicRegistration\":true}}}"
+    ABLE = "{\"window\":{\"showDocument\":{\"support\":true}},\"workspace\":{\"didChangeWatchedFiles\":{\"dynamicRegistration\":true}}}"
     MEMORIZED = "shop.py: memorized-inputs"
     CLEARED = "shop.py: null"
     LENSES = "textDocument/codeLens"
@@ -25,9 +26,11 @@ module Editor_tests
         test ("files that change on disk are read again, and no others", watched)
         test ("a file that the editor read again from disk counts as saved", reloaded)
         test ("the lens to the test opens it, where the editor can", toTest)
-        test ("nobody is offered a judge that is off, or lenses that are off", turnedOff)
+        test ("nobody is offered a judge when none is named, or lenses that are off", turnedOff)
         test ("a command acts on the function it names or on none", commands)
-        test ("the lens shows what the judge said", \() => Fake_provider::during judged)
+        test ("the judge can be asked about any function, and is heard", \() => Fake_provider::during judged)
+        test ("a judge that fails is said out loud, and changes nothing", \() => Fake_provider::during rude)
+        test ("only a few functions and tests are embedded while the editor waits", waiting)
 
     // --- An editor and its shop ---
 
@@ -36,8 +39,10 @@ module Editor_tests
         turn : Lsp::Turn
 
     start (abilities : string, options : string) =
-        root = Fixtures::write (Samples::files ())
-        hello = tell (Lsp::newSession (".", Types::defaultConfig ()), "\"id\":1,", "initialize", "{\"rootUri\":\"${Wire::pathToFileUri root}\",\"capabilities\":${abilities},\"initializationOptions\":${options}}")
+        open (Fixtures::write (Samples::files ()), abilities, options)
+
+    open (root, abilities : string, options : string) =
+        hello = tell (Lsp::newSession (".", Fixtures::settings (), Fixtures::quietly), "\"id\":1,", "initialize", "{\"rootUri\":\"${Wire::pathToFileUri root}\",\"capabilities\":${abilities},\"initializationOptions\":${options}}")
         Editor(root = root, turn = tell (hello.session, "", "initialized", "{}"))
 
     tell (sess, id, method, params) = Lsp::dispatch (sess, "{\"jsonrpc\":\"2.0\",${id}\"method\":\"${method}\",\"params\":${params}}")
@@ -121,22 +126,19 @@ module Editor_tests
 
     fixes (e, sess) = ask (sess, FIXES, "{${ofCode e},\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":0}}}")
 
-    // Runs the command of the lens at `index`.
-    press (e, sess, index) =
-        lens = "result.${index}.command"
-        shown = listGet ((lenses (e, sess)).outgoing, 0) ?: ""
-        ask (sess, RUN, "{\"command\":${Checks::at (shown, "${lens}.command")},\"arguments\":${Checks::at (shown, "${lens}.arguments")}}")
+    // Runs the command of the first item in the answer `shown`.
+    press (sess, shown : Lsp::Turn) =
+        text = listGet (shown.outgoing, 0) ?: ""
+        ask (sess, RUN, "{\"command\":${Checks::at (text, "result.0.command.command")},\"arguments\":${Checks::at (text, "result.0.command.arguments")}}")
 
     toTest () =
         able = start (ABLE, "{}")
         expect (each (lenses (able, able.turn.session), TITLE), "Overwatch: see the test `test_slug`")
-        expect (sent (press (able, able.turn.session, 0)), "answer null, show test_shop.py {\"line\":0,\"character\":0}")
+        expect (sent (press (able.turn.session, lenses (able, able.turn.session))), "answer null, show test_shop.py {\"line\":0,\"character\":0}")
         Fixtures::discard able.root
         plain = start ("{}", "{}")
         expect (each (lenses (plain, plain.turn.session), TITLE), "")
         Fixtures::discard plain.root
-
-    LEAVE = "Leave `slug` alone, for a reason you write"
 
     // Runs the command `name` about the function `symbol` on `line`.
     command (e, name, symbol, line : int) =
@@ -145,31 +147,96 @@ module Editor_tests
     turnedOff () =
         e = start (ABLE, "{\"lsp.code_lens\":false}")
         expect (each (lenses (e, e.turn.session), TITLE), "")
-        expect (each (fixes (e, e.turn.session), "title"), LEAVE)
+        expect (each (fixes (e, e.turn.session), "title"), "")
         expect (sent (command (e, "askJudge", "slug", 1)), "answer null")
         Fixtures::discard e.root
 
     commands () =
-        e = start (ABLE, "{\"judge.mode\":\"auto\"}")
+        e = start (ABLE, "{\"judge.provider\":\"ollama\"}")
         // `total` has no finding, and nothing on line 9 is called `slug`.
+        expect (sent (command (e, "showTest", "total", 9)), "answer null")
         forEachList (["askJudge", "showTest"], \name =>
-            expect (sent (command (e, name, "total", 9)), "answer null")
+            expect (sent (command (e, name, "nobody", 1)), "answer null")
             expect (sent (command (e, name, "slug", 9)), "answer null"))
         Checks::has (listGet ((command (e, "nope", "slug", 1)).outgoing, 0) ?: "", "there is no command `overwatch.lsp.nope`")
         Fixtures::discard e.root
 
+    // The text of the message a person is shown last.
+    note (turn : Lsp::Turn) =
+        last = listGet (turn.outgoing, satSub (listLength turn.outgoing, 1)) ?: ""
+        bare (Checks::at (last, "params.message"))
+
+    withJudge (url, model) = "{\"judge.provider\":\"ollama\",\"judge.url\":\"${url}\",\"judge.model\":\"${model}\"}"
+
     judged url =
-        e = start (ABLE, "{\"judge.mode\":\"auto\",\"judge.provider\":\"ollama\",\"judge.url\":\"${url}\"}")
+        e = start (ABLE, withJudge (url, "fake"))
         s = e.turn.session
-        expect (each (lenses (e, s), TITLE), "Overwatch: see the test `test_slug`, Ask the judge")
-        expect (each (fixes (e, s), "title"), "Ask the judge about `slug`, ${LEAVE}")
-        after = press (e, s, 1)
-        expect (Checks::at (listGet (after.outgoing, 0) ?: "", "result.verdict.kind"), "\"overfitted\"")
-        Checks::has (listGet (after.outgoing, 1) ?: "", REASON)
-        expect (sent (after(outgoing = listDrop (after.outgoing, 1))), "${MEMORIZED}, workspace/codeLens/refresh")
-        expect (each (lenses (e, after.session), TITLE), "Overwatch: see the test `test_slug`, Judge: overfitted")
+        before = Fixtures::sources e.root
+        expect (each (fixes (e, s), "title"), "Ask the judge about `slug`")
+        // No action edits a file ([OVERWATCH-DETECT-ONLY]).
+        Checks::lacks (listGet ((fixes (e, s)).outgoing, 0) ?: "", "\"edit\"")
+        after = press (s, fixes (e, s))
+        expect (Fixtures::sources e.root, before)
+        expect (sent after, "answer {\"symbol\":\"slug\"}, ${MEMORIZED}, window/showMessage")
+        Checks::has (note after, REASON)
+        // What it said is kept at once, so another editor on the same folder
+        // knows it and asks nobody ([OVERWATCH-VERDICTS]).
+        expect (mapLength (Verdicts::load "${e.root}/.overwatch/verdicts.json"), 1)
+        second = open (e.root, ABLE, withJudge (Fixtures::NOBODY, "fake"))
+        expect (sent second.turn, "watch **/*, ${MEMORIZED}")
+        Checks::has (join (second.turn.outgoing, "\n"), REASON)
+        shown = listGet (after.outgoing, 1) ?: ""
+        Checks::has (shown, REASON)
+        // What the judge says is a warning, a hint is not.
+        expect (Checks::at (shown, "params.diagnostics.0.severity"), "2")
         // Scanning the file again keeps the verdict and asks nobody.
         again = tell (after.session, "", "textDocument/didSave", "{${ofCode e}}")
         expect (sent again, MEMORIZED)
         Checks::has (listGet (again.outgoing, 0) ?: "", REASON)
+        // It is asked about a function that no rule points at, and listed too.
+        Fixtures::put (e.root, Samples::CODE, Samples::SLUG_FIXED)
+        fixed = onDisk (e, after.session, CHANGED, [Samples::CODE])
+        expect (sent fixed, CLEARED)
+        expect (each (fixes (e, fixed.session), "title"), "Ask the judge about `slug`")
+        heard = press (fixed.session, fixes (e, fixed.session))
+        expect (sent heard, "answer {\"symbol\":\"slug\"}, shop.py: judge, window/showMessage")
+        Fixtures::put (e.root, Samples::CODE, Samples::TOTAL)
+        other = onDisk (e, heard.session, CHANGED, [Samples::CODE])
+        good = press (other.session, fixes (e, other.session))
+        expect (sent good, "answer {\"symbol\":\"total\"}, ${CLEARED}, window/showMessage")
+        expect (mapLength (Verdicts::load "${e.root}/.overwatch/verdicts.json"), 3)
+        expect (note good, "Overwatch: the judge finds nothing wrong with `total`: one of its tests shows what it is for, and it does that for any input.")
         Fixtures::discard e.root
+
+    rude url =
+        e = start (ABLE, withJudge (url, "rude"))
+        s = e.turn.session
+        after = press (s, fixes (e, s))
+        expect (sent after, "answer null, ${MEMORIZED}, window/showMessage")
+        expect (note after, "Overwatch: the judge did not answer with JSON")
+        expect (pathKind "${e.root}/.overwatch/verdicts.json" ?: "", "missing")
+        Fixtures::discard e.root
+
+    // The shop without the recorded vectors.
+    waiting () = Fake_provider::during (\url =>
+        root = Fixtures::write (Samples::files ())
+        with = \count => open (root, ABLE, "{\"embed.model\":\"fake\",\"embed.url\":\"${url}\",\"embed.batch\":1,\"lsp.max_units\":${count}}")
+        // Two tests, and the one function that something could be found about.
+        few = with 2
+        expect (sent few.turn, "watch **/*, window/showMessage")
+        expect (note few.turn, "Overwatch: nobody has asked yet what 3 functions and tests mean, so findings can be missing. Scan the folder, or run `overwatch index`.")
+        // It is said once, not each time a file is saved.
+        expect (sent (tell (few.turn.session, "", "textDocument/didSave", "{${ofCode few}}")), CLEARED)
+        enough = with 3
+        expect (sent enough.turn, "watch **/*, ${MEMORIZED}")
+        // Where nobody answers, the reason is told.
+        deaf = open (root, ABLE, "{\"embed.model\":\"fake\",\"embed.url\":\"${Fixtures::NOBODY}\"}")
+        expect (sent deaf.turn, "watch **/*, window/showMessage")
+        Checks::has (note deaf.turn, "cannot reach ${Fixtures::NOBODY}")
+        // What a scan has put on disk is taken from there.
+        cfg = Fixtures::settings ()
+        knobs = cfg.knobs
+        expect (Checks::problem (Engine::runScan (root, cfg(embedModel = "fake", embedUrl = url, knobs = knobs(embedBatch = 1)), Fixtures::whole (), Fixtures::quietly)), "no error")
+        ready = with 0
+        expect (sent ready.turn, "watch **/*, ${MEMORIZED}")
+        Fixtures::discard root)

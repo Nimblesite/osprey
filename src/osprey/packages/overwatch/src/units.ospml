@@ -7,19 +7,12 @@ namespace overwatch
 
 (** Functions, methods and named test blocks, as ranges of tokens. *)
 module Units
-    // How far a header may run from its parameters to its body.
-    HEADER_LIMIT = 200
-
-    (** A shorter name does not tell which function is called. *)
-    export NAME_LENGTH = 3
-
-    (** One function or test. `names` are the names a caller can reach it by:
-        its own, its type's and those of the functions inside it. The range
-        `from`–`to` includes attributes; `body` is the first token after the
-        parameters. *)
+    (** One function or test. `name` is the word it is declared with, or empty
+        for a named test block. The range `from`–`to` includes attributes; `body`
+        is the first token after the parameters. *)
     export type Unit =
         symbol : string
-        names : List<string>
+        name : string
         from : int
         body : int
         to : int
@@ -109,8 +102,7 @@ module Units
         symbol = match isEmpty owner
             true => title
             false => "${owner}.${title}"
-        names = listConcat ([head.name, owner], nestedNames (f, place.lang, body.start, body.to))
-        listPrepend (inner, Unit(symbol = symbol, names = filterList (names, \x => length x >= NAME_LENGTH), from = from, body = head.after, to = body.to, isTest = isTest))
+        listPrepend (inner, Unit(symbol = symbol, name = head.name, from = from, body = head.after, to = body.to, isTest = isTest))
 
     // C++ defines a method outside its class as `Player<int>::length (…)`.
     ownerOf (f, place, at) =
@@ -139,14 +131,7 @@ module Units
 
     blockUnits (f, place, i, end) =
         inner = blocksIn (f, place, satAdd (Source::mate (f, satSub (end, 1)), 1), satSub (end, 1))
-        listPrepend (inner, Unit(symbol = TestMarks::blockName (f, i), names = [], from = i, body = -1, to = end, isTest = true))
-
-    nestedNames (f, lang, from, to) =
-        fold (range (from, to), [], \(acc, i) => addName (f, lang, acc, headAt (f, lang, i)))
-
-    addName (f, lang, acc, head) = match head.at >= 0 && !listContains (acc, head.name) && (bodyOf (f, lang, head)).to > 0
-        true => listAppend (acc, head.name)
-        false => acc
+        listPrepend (inner, Unit(symbol = TestMarks::blockName (f, i), name = "", from = i, body = -1, to = end, isTest = true))
 
     // --- Headers ---
 
@@ -251,7 +236,7 @@ module Units
         "" => -1
         ";" => -1
         "," => -1
-        _ => match steps > 40
+        _ => match steps > Knobs::PATTERN_TOKENS
             true => -1
             false => typedValue (f, Source::past (f, i), satAdd (steps, 1))
 
@@ -285,7 +270,7 @@ module Units
         ":" => match steps == 0
             true => arrowAfter (f, satAdd (i, 1), 1)
             false => -1
-        _ => match steps == 0 || steps > 12 || listContains (["", ";", ",", "=", ")", "{"], Source::sym (f, i))
+        _ => match steps == 0 || steps > Knobs::PATTERN_TOKENS || listContains (["", ";", ",", "=", ")", "{"], Source::sym (f, i))
             true => -1
             false => arrowAfter (f, Source::past (f, i), satAdd (steps, 1))
 
@@ -327,7 +312,7 @@ module Units
 
     equalsOnLine (f, i, depth, steps) =
         t = Source::tok (f, i)
-        match HEADER_LIMIT < steps || t.depth < depth || (t.first && t.depth == depth)
+        match Knobs::HEAD_TOKENS < steps || t.depth < depth || (t.first && t.depth == depth)
             true => -1
             false => match Source::sym (f, i)
                 "=" => i
@@ -355,7 +340,7 @@ module Units
             true => Body(start = satAdd (colon, 1), to = Source::statementEnd (f, satAdd (colon, 1), column (f, head.at)))
             false => noBody ()
 
-    findMark (f, i, mark, steps) = match HEADER_LIMIT < steps
+    findMark (f, i, mark, steps) = match Knobs::HEAD_TOKENS < steps
         true => -1
         false => match Source::sym (f, i) == mark
             true => i
@@ -378,7 +363,7 @@ module Units
     openedBody (f, lang, head, i, steps) =
         t = Source::tok (f, i)
         fresh = t.first && t.col <= column (f, head.at) && t.text != "{" && t.text != "where"
-        match steps > HEADER_LIMIT || fresh || t.depth < (Source::tok (f, head.at)).depth
+        match steps > Knobs::HEAD_TOKENS || fresh || t.depth < (Source::tok (f, head.at)).depth
             true => noBody ()
             false => match Source::sym (f, i)
                 "{" => match isTypeBrace (f, lang, i)
@@ -455,7 +440,7 @@ module Units
             "fsharp" => equalsOnLine (f, satAdd (i, 1), (Source::tok (f, i)).depth, 0)
             _ => braceAhead (f, satAdd (i, 1), end, 0)
 
-    braceAhead (f, i, end, steps) = match HEADER_LIMIT < steps || i >= end
+    braceAhead (f, i, end, steps) = match Knobs::HEAD_TOKENS < steps || i >= end
         true => -1
         false => match Source::sym (f, i)
             "{" => i

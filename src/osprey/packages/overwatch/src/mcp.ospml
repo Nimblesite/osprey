@@ -16,20 +16,15 @@ module Mcp
         session : Session::Store
         reply : string
 
-    // One argument of a tool: its name, its JSON type, what it does, and the
-    // setting it changes, or nothing.
+    // One argument of a tool: its name, its JSON type and what it does.
     type Argument =
         name : string
         kind : string
         about : string
-        setting : string
 
-    (** A session for the workspace at `root`. *)
-    export newSession (root, cfg : Types::Config) =
-        judge = match cfg.judgeMode
-            "off" => cfg.mcpDefaultJudge
-            chosen => chosen
-        Session::start (root, cfg(judgeMode = judge))
+    (** A session for the workspace at `root`. `tell` takes a line about how far
+        long work got. *)
+    export newSession (root, cfg, tell) = Session::start (root, cfg, tell)
 
     (** Handles one line. *)
     export dispatch (sess, line) = match isEmpty (trim line)
@@ -64,27 +59,22 @@ module Mcp
 
     // --- The tools ---
 
-    argument (name, kind, about, setting) = Argument(name = name, kind = kind, about = about, setting = setting)
+    argument (name, kind, about) = Argument(name = name, kind = kind, about = about)
 
-    folder () = argument ("path", "string", "The folder of the workspace, instead of the one the server was started in.", "")
-
-    judging () = [
-    argument ("topK", "integer", "The most tests to show beside a function.", "scan.top_k"),
-    argument ("judge", "string", "The LLM judge: off, auto to review what the rules found, or always to read every other function that a test runs too.", "judge.mode")
-    ]
+    folder () = argument ("path", "string", "The folder of the workspace, instead of the one the server was started in.")
 
     argumentsOf tool = match tool
-        "overwatch_index" => listAppend ([folder ()], argument ("rebuild", "boolean", "Read every file anew.", ""))
-        "overwatch_scan" => listConcat ([folder (), argument ("only", "string", "A glob for the files to report on.", ""), argument ("maxFindings", "integer", "The most findings to return, and the most functions it cannot decide about.", "")], judging ())
-        "overwatch_inspect_symbol" => listConcat ([argument ("path", "string", "The file the function is in.", ""), argument ("symbol", "string", "The name of the function.", "")], judging ())
+        "overwatch_index" => [folder (), argument ("rebuild", "boolean", "Read every file anew.")]
+        "overwatch_scan" => [folder (), argument ("only", "string", "A glob for the files to report on."), argument ("maxFindings", "integer", "The most findings to return, and the most functions nobody has decided about.")]
+        "overwatch_inspect_symbol" => [argument ("path", "string", "The file the function is in."), argument ("symbol", "string", "The name of the function.")]
         "overwatch_status" => [folder ()]
         _ => []
 
     toolList () = [
-    tool ("overwatch_index", "Reads the functions and tests of the workspace into the index."),
-    tool ("overwatch_scan", "Finds functions that decide on the data of their own tests, or answer differently while tests run, instead of computing an answer. `undecided` lists those that may also hold a real list: read them, but do not take them for findings."),
-    tool ("overwatch_inspect_symbol", "Shows one function with the tests that hand over what it decides on, and the other tests that run it."),
-    tool ("overwatch_status", "Tells what the index holds and how many files changed since.")
+    tool ("overwatch_index", "Reads the functions and tests of the workspace, and has the embedding model say what each of them means. The first time that takes a while. When it is cut short, the next call goes on from there."),
+    tool ("overwatch_scan", "Compares each function with the tests nearest to it in meaning, and finds the ones that are made for these tests instead of computing an answer. `findings` are proven by the source or called overfitted by a judge. `undecided` lists those that the source points at without a proof: read them, but do not take them for findings. `standings` says where every function ended. Only `cleared` means that somebody found nothing wrong."),
+    tool ("overwatch_inspect_symbol", "Shows one function with the tests nearest to it in meaning, what they pass in that it decides on, and where it ended."),
+    tool ("overwatch_status", "Tells what the index holds, how many functions and tests have no vector yet, and how many files changed since.")
     ]
 
     tool (name, about) =
@@ -106,9 +96,7 @@ module Mcp
             true => refuse (sess, id, Rpc::BAD_PARAMS, "there is no tool `${name}`")
             false => match unknown
                 [n, ..._] => failed (sess, id, "`${name}` takes no argument `${n}`")
-                [] => match Config::apply (sess.cfg, settingsIn (args, known))
-                    Error msg => failed (sess, id, msg)
-                    Success cfg => run (sess, id, name, args, cfg)
+                [] => run (sess, id, name, args)
 
     namesIn args = match args
         JsonObject members => mapList (members, nameOf)
@@ -116,15 +104,6 @@ module Mcp
 
     nameOf member = match member
         JsonMember key _ => key
-
-    // The arguments that change a setting, under the name of that setting.
-    settingsIn (args, known) =
-        given = foldList (filterList (known, \a => !isEmpty a.setting), [], \(acc, a) => addSetting (acc, args, a))
-        Config::settingsOf (JsonObject given)
-
-    addSetting (acc, args, a : Argument) = match jsonField args a.name
-        Success value => listAppend (acc, JsonMember a.setting value)
-        Error _ => acc
 
     done (sess, id, value) = Turn(session = sess, reply = Rpc::result (id, content (jsonEncode value ?: "{}", false)))
 
@@ -136,7 +115,8 @@ module Mcp
         JsonMember "isError" (JsonBool isError)
         ]
 
-    run (sess, id, name, args, cfg) =
+    run (sess : Session::Store, id, name, args) =
+        cfg = sess.cfg
         root = match name == "overwatch_inspect_symbol"
             true => sess.root
             false => Types::jStr (args, "path", sess.root)
@@ -146,14 +126,14 @@ module Mcp
             "overwatch_inspect_symbol" => inspect (sess, id, Types::jStr (args, "path", ""), Types::jStr (args, "symbol", ""), cfg)
             _ => status (sess, id, root, cfg)
 
-    index (sess, id, root, rebuild, cfg) = match Engine::runIndex (root, cfg, rebuild)
+    index (sess, id, root, rebuild, cfg) = match Engine::runIndex (root, cfg, rebuild, Engine::whole (), sess.tell)
         Error msg => failed (sess, id, msg)
         Success now => done (sess, id, JsonObject [JsonMember "root" (JsonString root), JsonMember "stats" (Report::statsToJson now.stats)])
 
-    scan (sess, id, root, args, cfg) =
-        most = Types::jInt (args, "maxFindings", cfg.mcpMaxFindings)
-        whole = Engine::everything ()
-        match Engine::runScan (root, cfg, whole(only = Types::jStr (args, "only", "")))
+    scan (sess, id, root, args, cfg : Types::Config) =
+        most = Types::jInt (args, "maxFindings", cfg.knobs.agentFindings)
+        all = Engine::everything ()
+        match Engine::runScan (root, cfg, all(only = Types::jStr (args, "only", "")), sess.tell)
             Error msg => failed (sess, id, msg)
             Success report =>
                 shown = Report::reportToJson (report(findings = listTake (report.findings, most), undecided = listTake (report.undecided, most)))
@@ -166,10 +146,11 @@ module Mcp
 
     inspect (sess, id, path, symbol, cfg) = match isEmpty symbol
         true => failed (sess, id, "`symbol` is missing")
-        false => match Engine::inspect (sess.root, cfg, path, symbol)
+        false => match Engine::inspect (sess.root, cfg, path, symbol, sess.tell)
             Error msg => failed (sess, id, msg)
             Success seen => done (sess, id, JsonObject [
             JsonMember "code" (Report::unitToJson seen.code),
+            JsonMember "standing" (JsonString (join (mapList (seen.ledger, \p => Types::standingLabel p.standing), ""))),
             JsonMember "findings" (JsonArray (mapList (seen.findings, Report::findingToJson))),
             JsonMember "neighbors" (JsonArray (mapList (seen.neighbors, Report::neighborToJson))),
             JsonMember "verdict" (Report::verdictToJson seen.verdict)

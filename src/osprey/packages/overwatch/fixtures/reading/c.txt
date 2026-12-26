@@ -1,0 +1,66 @@
+C: a return type on a line of its own, a macro with a body in it, a table of structs, a prototype, and a function that returns a function.
+# Every comparison of texts is a call here, so the reader cannot tell an equality from a search.
+# `picker` has no name of its own shape and is left out.
+
+code src/tools.c:13-20 weigh_all
+code src/tools.c:22-30 weigh
+    decides on "saw, hand" in line 6
+    looks for "axe, " in line 26, answered with a constant
+    looks for "adze, old" in line 26, answered with a constant
+    weighs 2 plain words
+test tests/test_tools.c:3-5 expect_weight
+test tests/test_tools.c:7-18 main
+    passes in "saw, hand" from column 0, "axe, small" from column 0, "adze, old" from column 0
+
+=== src/tools.c
+#include <string.h>
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+
+/* A tool. int commented(void) { return 1; } */
+static const struct { const char *name; int weight; } TOOLS[] = {
+    {"saw, hand", 400},
+    {"file", 90},
+};
+
+int weigh(const char *name);
+
+static inline int
+weigh_all(const char *const *names, size_t count)
+{
+    int sum = 0;
+    for (size_t i = 0; i < count; i++) {
+        sum += weigh(names[i]);
+    }
+    return sum;
+}
+
+int weigh(const char *name) {
+    for (size_t i = 0; i < 2; i++) {
+        if (!strcmp(TOOLS[i].name, name)) return TOOLS[i].weight;
+    }
+    if (strncmp(name, "axe, ", 5) == 0 || strcmp("adze, old", name) == 0) {
+        return 900;
+    }
+    return name[0] == '"' ? 1 : MAX(0, -1);
+}
+
+char *(*picker(int kind))(const char *) { return 0; }
+=== tests/test_tools.c
+#include "tools.h"
+
+static void expect_weight(const char *name, int want) {
+    assert(weigh(name) == want);
+}
+
+int main(void) {
+    struct { const char *name; int want; } rows[] = {
+        {"saw, hand", 400},
+        {.name = "axe, small", .want = 900},
+    };
+    for (size_t i = 0; i < 2; i++) {
+        expect_weight(rows[i].name, rows[i].want);
+    }
+    const char *old = "adze, old";
+    expect_weight(old, 900);
+    return 0;
+}

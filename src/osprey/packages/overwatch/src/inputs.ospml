@@ -1,20 +1,18 @@
-// Finds the texts that tests hand to the functions they call
-// ([OVERWATCH-INPUTS]).
+// Finds the texts that tests pass in ([OVERWATCH-INPUTS]).
 
 namespace overwatch
 
-(** What each test passes in, followed through variables, loops over tables,
-    parametrized tests and helpers of the same file. Only texts that look like
-    data are kept; names and marks say nothing about where they come from. *)
+(** What each test passes in, to whatever it runs, followed through variables,
+    loops over tables and parametrized tests. What a test expects is no input:
+    a text that stands beside an answer in an assertion is left out. Only texts
+    that look like data are kept; names and marks say nothing about where they
+    come from. *)
 module Inputs
-    // Longest value, in tokens, whose names are followed too.
-    VALUE_LIMIT = 200
-
-    (** One text handed to the function `callee`. `column` is -1 when it is
-        known to be handed over; otherwise the text stands in that column of a
-        table whose rows are handed over as a whole. *)
+    (** One text that a test passes in. `column` is -1 when it is known to be
+        an input. Otherwise the text is one of several values that are passed on
+        together, a row of a table or the arguments of a helper, and `column` is
+        its place among them: only one place is that of the input. *)
     export type Input =
-        callee : string
         value : string
         column : int
 
@@ -31,16 +29,21 @@ module Inputs
         names : Map<string, List<Binders::Binder>>
         order : List<Binders::Binder>
 
+    // What a name stands for besides its values: rows that are written down, or
+    // something the test has worked out.
+    type Kind = Plain | Rows | Worked
+
     // What is known about the file a test is in. `known` holds the values of
-    // each binder by the token it stands at, written out.
+    // each binder by the token it stands at, written out, and `kinds` what it
+    // stands for, when that is more than a plain value.
     type Context =
         file : Source::File
         lang : string
         shared : Group
         groups : List<Group>
-        calls : Map<string, List<int>>
         structs : Map<string, int>
         known : Map<string, List<Value>>
+        kinds : Map<string, Kind>
 
     type Part =
         column : int
@@ -48,14 +51,11 @@ module Inputs
 
     // --- One file ---
 
-    (** The texts each test in `units` hands over, in the order of `units`.
+    (** The texts each test in `units` passes in, in the order of `units`.
         `order` are the binders of the file. Code units give an empty list. *)
     export of (f, lang, order, units : List<Units::Unit>) =
         outer = outermost units
-        blank = Context(file = f, lang = lang, shared = groupOf (0, f.count, bindersOutside (order, outer)), groups = groupsOf (order, outer), calls = callsOf (f, lang, units), structs = Tables::structs (f, lang), known = Map ())
-        // A helper's parameters get their values from calls further down, so
-        // one pass finds these and a second one hands them on.
-        ctx = learn (learn blank)
+        ctx = learn (Context(file = f, lang = lang, shared = groupOf (0, f.count, bindersOutside (order, outer)), groups = groupsOf (order, outer), structs = Tables::structs (f, lang), known = Map (), kinds = Map ()))
         mapList (toList (range (0, listLength units)), \i => inputsOf (ctx, units, i))
 
     outermost units =
@@ -105,13 +105,17 @@ module Inputs
 
     learnGroup (ctx, g : Group) = foldList (g.order, ctx, \(c, b) => learnOne (c, b))
 
-    learnOne (ctx, b) =
-        values = match b.given
-            true => givenValues (ctx, b)
-            false => pick (rangeValues (ctx, b.from, b.to), Part(column = b.column, field = b.field))
-        match isEmpty values
-            true => ctx
-            false => ctx(known = mapSet (ctx.known, "${b.at}", listTake (values, VALUE_LIMIT)))
+    learnOne (ctx, b) = match b.given
+        true => learnValues (ctx, b, givenValues (ctx, b))
+        false => learnKind (learnValues (ctx, b, pick (rangeValues (ctx, b.from, b.to), Part(column = b.column, field = b.field))), b)
+
+    learnValues (ctx, b : Binders::Binder, values) = match isEmpty values
+        true => ctx
+        false => ctx(known = mapSet (ctx.known, "${b.at}", listTake (values, Knobs::NAMED_VALUES)))
+
+    learnKind (ctx, b : Binders::Binder) = match kindOf (ctx, b)
+        Plain => ctx
+        kind => ctx(kinds = mapSet (ctx.kinds, "${b.at}", kind))
 
     // --- One test ---
 
@@ -123,17 +127,20 @@ module Inputs
         Error _ => []
         Success u => match u.isTest
             false => []
-            true => (gather (ctx, blocksAfter (units, i, u), max (u.body, u.from), u.to, Gathered(inputs = [], seen = Map ()))).inputs
+            true => surest (gather (ctx, u, blocksAfter (units, i, u), max (u.body, u.from), Gathered(inputs = [], seen = Map ())))
 
-    // The tests that stand inside `u` hand over their values themselves.
+    // A text that is known to be an input need not be told again with a column.
+    surest (g : Gathered) = filterList (g.inputs, \x => x.column < 0 || !mapContains (g.seen, "-1 ${x.value}"))
+
+    // The tests that stand inside `u` pass in their values themselves.
     blocksAfter (units, i, u : Units::Unit) =
-        filterList (listTake (listDrop (units, satAdd (i, 1)), VALUE_LIMIT), \b => b.from > u.from && b.to <= u.to)
+        filterList (listTake (listDrop (units, satAdd (i, 1)), Knobs::NAMED_VALUES), \b => b.from > u.from && b.to <= u.to)
 
-    gather (ctx, inner, i, end, acc) = match i >= end
+    gather (ctx, u : Units::Unit, inner, i, acc) = match i >= u.to
         true => acc
         false => match insideOf (inner, i)
-            0 => gather (ctx, inner, satAdd (i, 1), end, addFrom (ctx, i, acc))
-            next => gather (ctx, inner, max (next, satAdd (i, 1)), end, acc)
+            0 => gather (ctx, u, inner, satAdd (i, 1), addFrom (ctx, u, i, acc))
+            next => gather (ctx, u, inner, max (next, satAdd (i, 1)), acc)
 
     // Where the inner test that starts at `i` ends, or 0.
     insideOf (inner, i) = foldList (inner, 0, \(hit, b) => endIfAt (hit, b, i))
@@ -142,19 +149,35 @@ module Inputs
         true => b.to
         false => hit
 
-    addFrom (ctx, i, acc) =
+    addFrom (ctx, u, i, acc) =
         values = valuesAt (ctx, i)
         match isEmpty values
             true => acc
-            false =>
-                names = Flows::callees (ctx.file, ctx.lang, i, satAdd (i, 1))
-                foldList (values, acc, \(a, v) => foldList (names, a, \(b, n) => record (b, n, v)))
+            false => foldList (Flows::taker (ctx.file, ctx.lang, i, satAdd (i, 1)), acc, \(a, c) => foldList (passedBy (ctx, u, c, values), a, record))
 
-    record (acc, callee, v : Value) =
-        key = "${callee} ${v.column} ${v.text}"
+    // Those of `values` that the call `c` of the test `u` passes in. A call
+    // that the test asks for its answer is given an input. One that stands
+    // alone is a helper, unless it also takes what the test has worked out:
+    // then it compares.
+    passedBy (ctx, u : Units::Unit, c, values) = match Flows::standing (ctx.file, ctx.lang, c, u.from, u.body)
+        Flows::Used => values
+        Flows::Titles => []
+        Flows::Dropped =>
+            b = Flows::beside (ctx.file, c)
+            match foldList (listConcat (b.receiver, b.others), false, \(hit, item) => hit || isWorkedOut (ctx, item.from, item.to))
+                true => []
+                false => mapList (values, \v => placed (v, b.place))
+
+    // A row that is passed on as a whole keeps its own columns.
+    placed (v : Value, place) = match v.column < 0
+        true => v(column = place)
+        false => v
+
+    record (acc, v : Value) =
+        key = "${v.column} ${v.text}"
         match mapContains (acc.seen, key)
             true => acc
-            false => Gathered(inputs = listAppend (acc.inputs, Input(callee = callee, value = v.text, column = v.column)), seen = mapSet (acc.seen, key, true))
+            false => Gathered(inputs = listAppend (acc.inputs, Input(value = v.text, column = v.column)), seen = mapSet (acc.seen, key, true))
 
     // --- Names ---
 
@@ -180,23 +203,24 @@ module Inputs
         !isKey && !listContains ([".", "?.", "::"], prev) && !listContains (["(", "=", ":="], next)
 
     namedValues (ctx, i) =
-        name = Source::sym (ctx.file, i)
-        g = groupAt (ctx.groups, i, 0, listLength ctx.groups)
-        here = mapGet (g.names, name) ?: []
-        declared = foldList (here, false, \(hit, b) => hit || b.at == i)
-        match declared
-            true => []
-            false => boundValues (ctx, here, name, i)
-
-    boundValues (ctx, here, name, i) =
-        near = nearest (here, i)
-        b = match near.at >= 0
-            true => near
-            false => nearest (mapGet (ctx.shared.names, name) ?: [], i)
-        values = mapGet (ctx.known, "${b.at}") ?: []
+        values = mapGet (ctx.known, "${(binderOf (ctx, i)).at}") ?: []
         match isEmpty values
             true => []
             false => pick (values, partAt (ctx.file, satAdd (i, 1)))
+
+    // What binds the name used at `i`, or a binder at -1 when nothing in this
+    // file does or `i` is where it is bound.
+    binderOf (ctx, i) =
+        name = Source::sym (ctx.file, i)
+        g = groupAt (ctx.groups, i, 0, listLength ctx.groups)
+        here = mapGet (g.names, name) ?: []
+        near = nearest (here, i)
+        declared = foldList (here, false, \(hit, b) => hit || b.at == i)
+        match declared
+            true => noBinder ()
+            false => match near.at >= 0
+                true => near
+                false => nearest (mapGet (ctx.shared.names, name) ?: [], i)
 
     noGroup () = Group(from = 0, to = 0, names = Map (), order = [])
 
@@ -220,7 +244,7 @@ module Inputs
         before = foldList (found, noBinder (), \(best, b) => later (best, b, b.at < i && i < b.until && (b.given || !(b.from <= i && i < b.to))))
         match before.at >= 0
             true => before
-            false => foldList (found, noBinder (), \(best, b) => later (best, b, best.at < 0 && b.at > i && satSub (b.at, i) < 40))
+            false => foldList (found, noBinder (), \(best, b) => later (best, b, best.at < 0 && b.at > i && satSub (b.at, i) < Knobs::BINDER_TOKENS))
 
     later (best, b : Binders::Binder, holds) = match holds && b.at > best.at
         true => b
@@ -299,7 +323,7 @@ module Inputs
         mapList (literal (f, c.at), \v => v(column = c.col, field = field))
 
     // The values of the names used in a short value, such as `lex source`.
-    namesIn (ctx, from, to) = match VALUE_LIMIT < satSub (to, from)
+    namesIn (ctx, from, to) = match Knobs::NAMED_VALUES < satSub (to, from)
         true => []
         false => fold (range (from, to), [], \(acc, i) => addName (ctx, acc, i))
 
@@ -307,47 +331,64 @@ module Inputs
         true => listConcat (acc, namedValues (ctx, i))
         false => acc
 
+    // --- What a name stands for ---
+
+    kindOf (ctx, b : Binders::Binder) =
+        f = ctx.file
+        isAssigned = b.at < b.from && listContains (["=", ":="], Source::sym (f, satSub (b.from, 1)))
+        names = filterList (toList (range (b.from, b.to)), \i => Source::isWord (f, i) && isName (f, i))
+        rows = filterList (names, \i => isKind (ctx, i, Rows))
+        match isWritten (f, ctx.lang, b.from, b.to) || (!isAssigned && isWalk (ctx, b, names, rows))
+            true => Rows
+            false => match isWorkedOut (ctx, b.from, b.to)
+                true => Worked
+                false => match isEmpty rows
+                    true => Plain
+                    false => Rows
+
+    isKind (ctx, i, kind : Kind) = (mapGet (ctx.kinds, "${(binderOf (ctx, i)).at}") ?: Plain) == kind
+
+    // Rows that are written down, also when each of them is a call:
+    // `[("a", 1)]`, `[Case ("a", 1)]`, `List.of (new Case ("a"), new Case ("b"))`.
+    isWritten (f, lang, from, to) =
+        open = Tables::tableIn (f, from, to)
+        items = Tables::items (f, open)
+        isCalled = Source::sym (f, open) == "(" && Flows::calledWord (f, open) >= 0
+        match open < 0
+            true => false
+            false => match isCalled
+                true => listLength items > 1 && Tables::areRows (f, items)
+                false => isEmpty (filterList (items, \x => Flows::hasCall (f, lang, x.from, x.to) && !isRowCall (f, x)))
+
+    // `Case ("a", 1)` and `new Case ("a")` write a row down, `parse ("a")` does
+    // not.
+    isRowCall (f, item : Tables::Item) =
+        open = Source::mate (f, satSub (item.to, 1))
+        Source::sym (f, item.from) == "new" || (open > item.from && listLength (Tables::items (f, open)) > 1)
+
+    // `enumerate (rows)` and `rows.iter ()` work nothing out: all they are given
+    // is rows, and none of the calls stands in another one.
+    isWalk (ctx, b : Binders::Binder, names, rows) =
+        f = ctx.file
+        inside = filterList (names, \i => Source::around (f, i) >= b.from)
+        nested = fold (range (b.from, b.to), false, \(hit, i) => hit || (Source::sym (f, i) == "(" && Flows::calledWord (f, i) >= 0 && Source::around (f, i) >= b.from))
+        !isEmpty rows && !nested && !Flows::hasLambda (f, ctx.lang, b.from, b.to) && isEmpty (filterList (inside, \i => !isKind (ctx, i, Rows)))
+
+    // True when tokens `from`–`to` hold a call, a function, a name that stands
+    // for the answer of one, or a field of the test's own object.
+    isWorkedOut (ctx, from, to) =
+        f = ctx.file
+        named = fold (range (from, to), false, \(hit, i) => hit || (Source::isWord (f, i) && isName (f, i) && (isKind (ctx, i, Worked) || isOwnField (f, i, to))))
+        named || Flows::hasCall (f, ctx.lang, from, to) || Flows::hasLambda (f, ctx.lang, from, to)
+
+    isOwnField (f, i, to) =
+        listContains (["self", "this", "$this", "cls"], Source::sym (f, i)) && satAdd (i, 2) < to && listContains ([".", "?.", "->"], Source::sym (f, satAdd (i, 1)))
+
     // --- Parameters ---
 
-    // What a parameter is given: by the attributes of a parametrized test, or
-    // by the calls of a helper.
-    givenValues (ctx, p) =
-        rows = fold (range (p.from, p.to), [], \(acc, i) => addRows (ctx, acc, p, i))
-        match isEmpty rows
-            false => rows
-            true => foldList (mapGet (ctx.calls, Source::sym (ctx.file, headAt (ctx.file, p))) ?: [], [], \(acc, at) => listConcat (acc, argument (ctx, at, p)))
-
-    // The token that names the function `p` belongs to, or -1.
-    headAt (f, p : Binders::Binder) = match Source::sym (f, p.to)
-        "(" => Flows::calledWord (f, p.to)
-        _ => satSub (p.to, 1)
-
-    argument (ctx, at, p) =
-        items = match p.from <= at && at < p.until
-            true => []
-            false => handedOver (ctx, at, p)
-        byName = filterList (items, \item => isFor (ctx.file, item, p.name))
-        match listGet (byName, 0)
-            Success item => rangeValues (ctx, satAdd (item.from, 2), item.to)
-            Error _ => match listGet (items, p.column)
-                Success item => pick (rangeValues (ctx, item.from, item.to), Part(column = -1, field = p.field))
-                Error _ => []
-
-    // `name: value` and `name = value` say which parameter they are for.
-    isFor (f, item : Tables::Item, name) =
-        Source::sym (f, item.from) == name && listContains ([":", "="], Source::sym (f, satAdd (item.from, 1)))
-
-    // The arguments of the call at `at`. `f a b` takes them one by one, any
-    // other function in one pair of parentheses.
-    handedOver (ctx, at, p) =
-        f = ctx.file
-        given = Flows::arguments (f, at)
-        oneByOne = Flows::isApplied ctx.lang && (Source::sym (f, p.to) != "(" || listLength (Flows::arguments (f, headAt (f, p))) > 1)
-        match oneByOne
-            true => given
-            false => match Source::sym (f, satAdd (at, 1)) == "("
-                true => Tables::items (f, satAdd (at, 1))
-                false => []
+    // What the attributes of a parametrized test give a parameter.
+    givenValues (ctx, p : Binders::Binder) =
+        fold (range (p.from, p.to), [], \(acc, i) => addRows (ctx, acc, p, i))
 
     // Python's `@…("a, b", [rows])` names the parameters; `[…("x", 1)]` and
     // `#[…("x", 1)]` give one row by position. Kotlin writes a row in each text
@@ -443,21 +484,3 @@ module Inputs
     unquoted cell = match startsWith (cell, "'") && endsWith (cell, "'") && length cell > 1
         true => take (drop (cell, 1), satSub (length cell, 2))
         false => cell
-
-    // --- Helpers ---
-
-    // Where each function of the file that is no test block is called.
-    callsOf (f, lang, units) =
-        helpers = foldList (units, Map (), \(m, u) => addHelper (m, u))
-        fold (range (0, f.count), Map (), \(m, i) => addCall (m, f, lang, helpers, i))
-
-    addHelper (m, u : Units::Unit) = match u.isTest && u.body > 0
-        true => mapSet (m, listGet (u.names, 0) ?: "", true)
-        false => m
-
-    addCall (m, f, lang, helpers, i) = match mapContains (helpers, Source::sym (f, i)) && isCall (f, lang, i)
-        true => mapSet (m, Source::sym (f, i), listAppend (mapGet (m, Source::sym (f, i)) ?: [], i))
-        false => m
-
-    isCall (f, lang, i) =
-        Source::sym (f, satAdd (i, 1)) == "(" || (Flows::isApplied lang && listLength (Flows::arguments (f, i)) > 0)

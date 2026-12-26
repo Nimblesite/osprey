@@ -40,16 +40,21 @@ export function readSources(ask: Ask, root: string): Completion {
   };
 }
 
-/** Starts the program and returns the report it prints. */
-async function reportOf(program: string, args: readonly string[], root: string): Promise<string> {
+/** The last message in what the program writes beside its report. Each one starts with its name. */
+const lastSaid = (text: string): string => (text.split(/^overwatch: /m).at(-1) ?? "").trim();
+
+/** Starts the program and returns the report it prints. `tell` hears how far it is. */
+async function reportOf(program: string, args: readonly string[], root: string, tell: (progress: string) => void): Promise<string> {
   try {
-    return (await run(program, [...args], { cwd: root, maxBuffer: MAX_REPORT, windowsHide: true })).stdout;
+    const running = run(program, [...args], { cwd: root, maxBuffer: MAX_REPORT, windowsHide: true });
+    running.child.stderr?.on("data", (text) => tell(lastSaid(String(text))));
+    return (await running).stdout;
   } catch (error) {
     const { code, stdout, stderr } = error as { code?: number | string; stdout?: string; stderr?: string };
     if (code === "ENOENT") throw new Error(`Cannot start ${program}. Set overwatch.binaryPath to the path of the overwatch program.`);
     // A judge that fails ends the program with an error. The report is there and says so.
     if (stdout?.trimStart().startsWith("{")) return stdout;
-    throw new Error(stderr?.trim() || messageOf(error));
+    throw new Error(lastSaid(stderr ?? "") || messageOf(error));
   }
 }
 
@@ -88,7 +93,7 @@ export class Scans {
   private async scan(all: boolean): Promise<string> {
     const { activeTicket: ticket, binaryPath, scanArgs, workspaceRoot } = await this.controller.dispatch("ext:beginScan", { all });
     try {
-      const report = await reportOf(binaryPath, scanArgs, workspaceRoot);
+      const report = await reportOf(binaryPath, scanArgs, workspaceRoot, (message) => void this.controller.dispatch("ext:progress", { ticket, message }).catch(() => undefined));
       await this.controller.dispatch("ext:commitReport", { ticket }, report);
       this.tell({ report });
       return report;

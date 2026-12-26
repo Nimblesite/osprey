@@ -1,0 +1,100 @@
+Real lists that are complete, with tests that go through all of them. Nothing in the source tells them from a memorized list, so they must not be called one.
+
+unclear src/cards.ts isSandboxCard
+    the card numbers that a payment provider publishes for its sandbox
+unclear src/Payments/PaymentTerms.cs PaymentTerms.ParseDays
+    the payment terms on offer, and an error for all others
+unclear billing/plans.py price_of
+    turns away what is not on offer, and then computes the price
+unclear billing/plans.py seats_left
+    computes only for the plans on offer
+
+=== src/cards.ts
+/** Card numbers the payment provider publishes for its sandbox. */
+const SANDBOX_CARDS = new Set([
+  "4242424242424242",
+  "4000056655665556",
+  "5555555555554444",
+  "378282246310005",
+]);
+
+/** Tell whether a number is one of the sandbox cards, which live checkout refuses. */
+export function isSandboxCard(input: string): boolean {
+  const digits = input.replace(/[\s-]/g, "");
+  return SANDBOX_CARDS.has(digits);
+}
+=== tests/cards.test.ts
+import { isSandboxCard } from "../src/cards";
+
+test.each(["4242424242424242", "4000056655665556", "5555555555554444", "378282246310005"])("%s is a sandbox card", (number) => {
+  expect(isSandboxCard(number)).toBe(true);
+});
+
+test("a real card is none", () => {
+  expect(isSandboxCard("4111-1111-1111-1112")).toBe(false);
+});
+=== src/Payments/PaymentTerms.cs
+namespace Ledger.Payments;
+
+/// <summary>Payment terms and the days they give.</summary>
+public static class PaymentTerms
+{
+    private static readonly Dictionary<string, int> DaysByLabel = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Due on receipt"] = 0,
+        ["Net 7"] = 7,
+        ["Net 30"] = 30,
+        ["2% 10, net 30"] = 30,
+    };
+
+    /// <summary>Returns the days to pay for the terms that can be chosen on an invoice.</summary>
+    public static int ParseDays(string label)
+    {
+        if (DaysByLabel.TryGetValue(label.Trim(), out var days))
+        {
+            return days;
+        }
+
+        throw new FormatException($"Unknown payment terms: {label}");
+    }
+}
+=== tests/PaymentTermsTests.cs
+using Xunit;
+
+public class PaymentTermsTests
+{
+    [Theory]
+    [InlineData("Due on receipt", 0)]
+    [InlineData("Net 7", 7)]
+    [InlineData("Net 30", 30)]
+    [InlineData("2% 10, net 30", 30)]
+    public void EveryTermHasItsDays(string label, int days) => Assert.Equal(days, PaymentTerms.ParseDays(label));
+}
+=== billing/plans.py
+PLANS = {"Team, up to 25 seats": 9, "Business, 26 seats or more": 14}
+
+
+def price_of(plan, seats):
+    """The monthly price of a plan on offer."""
+    if plan not in PLANS:
+        raise ValueError(f"no plan is called {plan}")
+    whole = PLANS[plan] * seats
+    return whole - whole // 10 if seats > 100 else whole
+
+
+def seats_left(plan, taken):
+    limits = {"Team, up to 25 seats": 25, "Business, 26 seats or more": 5000}
+    limit = limits.get(plan)
+    if limit is None:
+        return 0
+    return max(limit - taken, 0)
+=== tests/test_plans.py
+import pytest
+
+from billing.plans import price_of, seats_left
+
+
+@pytest.mark.parametrize("plan, price", [("Team, up to 25 seats", 18), ("Business, 26 seats or more", 28)])
+def test_two_seats(plan, price):
+    assert price_of(plan, 2) == price
+    assert seats_left(plan, 2) > 0

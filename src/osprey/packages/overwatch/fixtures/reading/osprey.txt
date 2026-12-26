@@ -1,0 +1,90 @@
+Osprey in both flavors: documentation comments with code in them, a table bound to a name, functions told from plain values, curried and tupled parameters, and tests made in a loop.
+
+code src/garden.ospml:13-15 Beds.depthOf
+    decides on "rose, wild" in line 7
+    weighs 1 plain words
+    works out an answer for any other text
+code src/garden.ospml:18-23 Beds.fallback
+    decides on "oak, young" in line 19, answered with a constant
+    decides on "oak, old" in line 20, answered with a constant
+    looks for "moss, " in line 21, answered with a constant
+code src/garden.ospml:26-26 Beds.label
+code src/garden.ospml:28-28 Beds.isShrub
+    decides on "box, low" in line 28
+    weighs 1 plain words
+code src/garden.ospml:30-30 Beds.both
+code src/plots.osp:4-7 Plots.sizeOf
+    decides on "plot, north" in line 5, answered with a constant
+code src/plots.osp:9-12 Plots.isSunny
+    decides on "plot, south" in line 10
+    decides on "plot, west" in line 10
+test tests/garden.test.ospml:6-6 Checks.deep
+test tests/garden.test.ospml:8-13 plants stand deep, or not
+    passes in "rose, wild", "oak, young", "oak, old", "moss, dry", "box, low"
+test tests/garden.test.ospml:15-15 test on line 15
+    passes in "plot, north"
+
+=== src/garden.ospml
+// A garden. documented x = 1
+namespace garden
+
+import garden::Soil
+
+module Beds
+    DEPTHS = Map ([("rose, wild", 40), ("fern", 20)])
+    type Bed =
+        name : string
+        depth : int
+
+    (** How deep a plant stands. `commented y = y` *)
+    export depthOf plant = match mapGet (DEPTHS, plant)
+        Success d => d
+        Error _ => fallback plant
+
+    // The rest.
+    fallback plant = match plant
+        "oak, young" => 90
+        "oak, old" => 200
+        _ => match startsWith (plant, "moss, ")
+            true => 1
+            false => 0
+
+    label : (string, int) -> string
+    label (name, depth) = "${name} {stands} at ${depth}"
+
+    isShrub plant = plant == "box, low" || plant == "yew"
+
+    both = \(a, b) => a + b
+    small = 3
+=== src/plots.osp
+namespace garden
+
+module Plots {
+    fn sizeOf(plot: string) -> int = match plot {
+        "plot, north" => 12
+        _ => 0
+    }
+
+    export fn isSunny(plot) = {
+        let sunny = ["plot, south", "plot, west"]
+        listContains(sunny, plot)
+    }
+
+    extern fn measure(plot: string) -> int
+}
+=== tests/garden.test.ospml
+namespace garden_tests
+
+import garden::Beds
+
+module Checks
+    export deep (plant, want) = expect (Beds::depthOf plant, want)
+
+test ("plants stand deep, or not", \() =>
+    Checks::deep ("rose, wild", 40)
+    forEachList ([("oak, young", 90), ("oak, old", 200)], \(plant, want) =>
+        expect (Beds::depthOf plant, want))
+    "moss, dry" |> Beds::depthOf |> print
+    expect (Beds::isShrub "box, low", true))
+
+forEachList (["plot, north"], \plot => test ("size of ${plot}", \() => expect (Plots::sizeOf plot, 12)))

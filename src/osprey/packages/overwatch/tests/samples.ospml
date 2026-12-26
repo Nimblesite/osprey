@@ -5,6 +5,8 @@ namespace overwatch_tests
 
 import overwatch::Engine
 import overwatch::Index
+import overwatch::Judge
+import overwatch::Nearest
 import overwatch::Reader
 import overwatch::Types
 
@@ -25,13 +27,13 @@ module Samples
     return title.lower()
 "
 
-    (** The same function when it refuses every other title. *)
-    export SLUG_CLOSED = "def slug(title):
+    (** The same function when it works the answer out for every other title. *)
+    export SLUG_OPEN = "def slug(title):
     if title == \"Hello, big wide World\":
         return \"hello-big-wide-world\"
     if title == \"Crème brûlée (2 pcs)\":
         return \"creme-brulee-2-pcs\"
-    raise KeyError(title)
+    return \"-\".join(title.lower().split())
 "
 
     (** The same function as it should be. *)
@@ -71,8 +73,12 @@ module Samples
     assert fee(3) == 12.50
 "
 
-    (** What a scan of the shop flags. *)
-    export FLAGGED = "Suspect src/shop.py slug"
+    (** What a scan of the shop lists without a judge, and with a judge that
+        knows better. *)
+    export FLAGGED = "Undecided src/shop.py slug"
+
+    (** What it lists once a judge has called `slug` overfitted. *)
+    export JUDGED = "Judged src/shop.py slug"
 
     (** One file of the shop, with `parts` below each other. *)
     export file (path, parts) = Fixtures::File(path = path, text = join (parts, "\n\n"))
@@ -89,21 +95,64 @@ module Samples
         Index::advance (before, Reader::scan (Reader::known before, mapList (given, \f => f.path), \p => mapGet (texts, p), cfg))
 
     (** The index of the shop. *)
-    export store () = (indexOf (Types::emptyStore (), files (), Types::defaultConfig ())).store
+    export store () = (indexOf (Types::emptyStore (), files (), Fixtures::settings ())).store
 
-    (** What the rules find in the shop. *)
-    export findings () = Engine::findings (store (), Types::defaultConfig ())
+    (** The index of a shop whose `slug` is written like this. *)
+    export shopWith slug =
+        (indexOf (Types::emptyStore (), [file (CODE, [slug, TOTAL]), file (TESTS, [TEST_SLUG, TEST_TOTAL])], Fixtures::settings ())).store
 
-    (** What they say about a shop whose `slug` refuses every other title. *)
-    export undecided () =
-        closed = (indexOf (Types::emptyStore (), [file (CODE, [SLUG_CLOSED, TOTAL]), file (TESTS, [TEST_SLUG, TEST_TOTAL])], Types::defaultConfig ())).store
-        Engine::findings (closed, Types::defaultConfig ())
+    (** Each function of `index` with its nearest tests. *)
+    export near (index : Types::IndexStore) =
+        cfg = Fixtures::settings ()
+        match Engine::nearest (index, Fixtures::vectorsFor index.units, cfg.knobs, \_ => true)
+            Success found => found
+            Error msg =>
+                expect (msg, "the nearest tests")
+                []
+
+    (** What a scan says about the functions of `index` without a judge. *)
+    export outcome (index : Types::IndexStore) = match Engine::opinions (index, Fixtures::vectorsFor index.units, Fixtures::settings (), \_ => true)
+        Success done => done
+        Error msg =>
+            expect (msg, "an outcome")
+            Judge::Outcome(findings = [], ledger = [], verdicts = Map (), calls = Types::noJudgeCalls ())
+
+    (** The functions of `index` that a rule points at. *)
+    export pointed index =
+        done = outcome index
+        done.findings
+
+    (** What stands beside the function called `symbol` in the shop. *)
+    export nearTo symbol =
+        listGet (filterList (near (store ()), \n => n.code.symbol == symbol), 0) ?: Nearest::Near(code = Types::emptyUnit (), tests = [], closeness = -1.0)
+
+    (** The finding about `slug`. *)
+    export finding () =
+        listGet (pointed (store ()), 0) ?: Types::Finding(code = Types::emptyUnit (), severity = Types::UndecidedSev, rule = Types::JudgeOnly, texts = [], neighbors = [], verdict = Types::Unjudged, hypothesis = "")
+
+    (** That finding after a judge called the function overfitted. *)
+    export judged () =
+        f = finding ()
+        f(severity = Types::JudgedSev, verdict = Types::Overfitted (Types::OverfitDetail(reason = "It knows.", confidence = 0.8, permutations = ["another"])))
 
     (** The unit called `symbol` in `index`. *)
     export unit (index : Types::IndexStore, symbol) =
         listGet (filterList (index.units, \u => u.symbol == symbol), 0) ?: Types::emptyUnit ()
 
-    (** A report about the shop. *)
+    (** A report about the shop, without a judge. *)
     export report () =
-        done = indexOf (Types::emptyStore (), files (), Types::defaultConfig ())
-        Types::ScanReport(root = "/work/shop", judgeMode = "off", stats = done.stats, skipped = [], findings = findings (), undecided = [], judgeCalls = Types::noJudgeCalls ())
+        cfg = Fixtures::settings ()
+        done = indexOf (Types::emptyStore (), files (), cfg)
+        said = outcome done.store
+        Types::ScanReport(root = "/work/shop", judge = cfg.judgeProvider, knobs = cfg.knobs, stats = done.stats, skipped = [], findings = [], undecided = said.findings, ledger = said.ledger, judgeCalls = said.calls)
+
+    (** That report once a judge has read every function, with `found` as what it
+        calls overfitted. *)
+    export reporting (found : List<Types::Finding>) =
+        r = report ()
+        ids = mapList (found, \f => f.code.id)
+        r(findings = found, undecided = [], ledger = mapList (r.ledger, \p => settled (ids, p)))
+
+    settled (ids, p : Types::Placed) = match listContains (ids, p.code.id)
+        true => p(standing = Types::Reported)
+        false => p(standing = Types::Cleared)

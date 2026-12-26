@@ -57,13 +57,13 @@ module Region_tests
         laterRevisions (s3, f3)
 
     laterRevisions (s3 : overwatch_ui::Store, f3) =
-        s4 = Signals::setSettings (s3, Models::with (s3.settings, "judge.mode", "auto"))
+        s4 = Signals::setSettings (s3, Models::with (s3.settings, "judge.provider", "ollama"))
         f4 = drawn (s3, s4, f3)
         expect (revisionsOf f4, "root 1, header 1, telemetry 1, notice 2, body 1, queue 2, detail 3, modal 2")
         s5 = Signals::toggleTheme s4
         f5 = drawn (s4, s5, f4)
         expect (revisionsOf f5, "root 2, header 2, telemetry 1, notice 2, body 1, queue 2, detail 3, modal 2")
-        s6 = Signals::setFilter (s5, "suspect")
+        s6 = Signals::setFilter (s5, "reported")
         f6 = drawn (s5, s6, f5)
         expect (revisionsOf f6, "root 2, header 3, telemetry 1, notice 2, body 1, queue 3, detail 4, modal 2")
         // Nothing changed, nothing is drawn.
@@ -74,7 +74,7 @@ module Region_tests
         f = Model_tests::slug ()
         old = s0.report
         forEachList ([
-        f(severity = "Overfitted"),
+        f(severity = "Proven"),
         f(hypothesis = "Another reason."),
         f(verdictKind = "uncertain", verdictReason = "Hard to say."),
         f(texts = ["one"]),

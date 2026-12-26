@@ -8,31 +8,28 @@ namespace overwatch
 module Sarif
     SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
     HOME = "https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/overwatch"
-    SHOWN_TESTS = 3
 
     // --- The gate ---
 
-    (** The findings at or above the severity that `failOn` names. One that the
-        judge calls legitimate does not count. *)
-    export blocking (findings : List<Types::Finding>, failOn) =
-        filterList (findings, \f => Types::severityRank f.severity <= rankOf failOn && !isCleared f.verdict)
+    (** The listed functions on grounds as sure as `failOn` names, or surer. *)
+    export blocking (report : Types::ScanReport, failOn) =
+        filterList (listed report, \f => Types::severityRank f.severity <= rankOf failOn)
 
-    isCleared v = match v
-        Types::Legitimate _ => true
-        _ => false
+    // What was found, and after it what nobody has decided about.
+    listed (report : Types::ScanReport) = listConcat (report.findings, report.undecided)
 
     rankOf failOn = match failOn
-        "overfitted" => 0
-        "suspect" => 1
-        "review" => 2
+        "proven" => 0
+        "judged" => 1
+        "undecided" => 2
         _ => -1
 
     (** The names `--fail-on` takes. *)
-    export failOnNames () = ["none", "overfitted", "suspect", "review"]
+    export failOnNames () = ["none", "proven", "judged", "undecided"]
 
-    (** Exit code of the gate: 1 when more than `failOver` findings block, or
+    (** Exit code of the gate: 1 when more than `failOver` functions block, or
         else 2 when the judge failed, because then nobody knows, and 0. *)
-    export exitCode (report : Types::ScanReport, failOn, failOver) = match listLength (blocking (report.findings, failOn)) > failOver
+    export exitCode (report : Types::ScanReport, failOn, failOver) = match listLength (blocking (report, failOn)) > failOver
         true => 1
         false => match report.judgeCalls.failed > 0
             true => 2
@@ -41,25 +38,26 @@ module Sarif
     (** How the gate ended, as the lines with which a step of a GitHub job tells
         the later ones. *)
     export renderOutputs (report : Types::ScanReport, failOn, failOver) =
-        "findings=${listLength report.findings}\nblocking=${listLength (blocking (report.findings, failOn))}\npassed=${exitCode (report, failOn, failOver) == 0}\n"
+        "findings=${listLength report.findings}\nundecided=${listLength report.undecided}\nblocking=${listLength (blocking (report, failOn))}\npassed=${exitCode (report, failOn, failOver) == 0}\n"
 
     // --- GitHub annotations ---
 
-    (** One workflow command for each finding, so GitHub shows it on its line. *)
+    (** One workflow command for each function that is listed, so GitHub shows it
+        on its line. *)
     export renderGhaAnnotations (report : Types::ScanReport) =
-        join (mapList (report.findings, annotation), "")
+        join (mapList (listed report, \f => annotation (f, report.knobs.reportTests)), "")
 
-    annotation f =
+    annotation (f, count) =
         title = "Overwatch: ${f.code.symbol}"
-        "::${levelOf f.severity} file=${property f.code.path},line=${f.code.startLine},endLine=${f.code.endLine},title=${property title}::${data "${Report::explain f}${testList f}"}\n"
+        level = match f.severity
+            Types::ProvenSev => "error"
+            Types::JudgedSev => "warning"
+            Types::UndecidedSev => "notice"
+        "::${level} file=${property f.code.path},line=${f.code.startLine},endLine=${f.code.endLine},title=${property title}::${data "${Report::explain f}${testList (f, count)}"}\n"
 
-    testList (f : Types::Finding) = match f.neighbors
+    testList (f : Types::Finding, count) = match f.neighbors
         [] => ""
-        _ => " Tests: ${join (mapList (listTake (f.neighbors, SHOWN_TESTS), \n => "${n.testPath}:${n.testStartLine} ${n.testSymbol}"), ", ")}."
-
-    levelOf severity = match severity
-        Types::NeedsReviewSev => "warning"
-        _ => "error"
+        _ => " Tests: ${join (mapList (listTake (f.neighbors, count), \n => "${n.testPath}:${n.testStartLine} ${n.testSymbol}"), ", ")}."
 
     // GitHub reads `%`, line ends and, in a property, `:` and `,` as syntax.
     data text = swap (swap (swap (text, "%", "%25"), "\r", "%0D"), "\n", "%0A")
@@ -73,19 +71,19 @@ module Sarif
     (** A Markdown summary of the gate for the page of a workflow run. *)
     export renderJobSummary (report : Types::ScanReport, failOn, failOver) =
         s = report.stats
-        count = listLength (blocking (report.findings, failOn))
+        count = listLength (blocking (report, failOn))
         result = match exitCode (report, failOn, failOver)
             0 => "passed"
             1 => "failed, with ${count} blocking"
             _ => "is not finished, because the judge failed"
-        head = "## Overwatch ${result}\n\n| | |\n| --- | --- |\n| Functions | ${s.codeUnits} |\n| Tests | ${s.testUnits} |\n| Files | ${s.filesScanned} |\n| Told to leave alone | ${s.suppressed} |\n| Judge | ${Report::cell (Report::judgeLine report)} |\n| Findings | ${listLength report.findings}, ${count} blocking (`--fail-on ${failOn} --fail-over ${failOver}`) |\n"
+        turned = match Knobs::away report.knobs
+            [] => ""
+            knobs => "\n**Turned knobs:** ${join (knobs, "; ")}\n"
+        head = "## Overwatch ${result}\n\n| | |\n| --- | --- |\n| Functions | ${s.codeUnits} |\n| Tests | ${s.testUnits} |\n| Files | ${s.filesScanned} |\n| Where they ended | ${Report::endings report} |\n| Judge | ${Report::cell (Report::judgeLine report)} |\n| Findings | ${listLength report.findings}, ${count} blocking (`--fail-on ${failOn} --fail-over ${failOver}`) |\n"
         body = match report.findings
-            [] => "\nNo function decides on the data of its own tests.\n"
-            found => "\n| Severity | Function | Why | Tests |\n| --- | --- | --- | --- |\n${join (mapList (found, summaryRow), "\n")}\n"
-        "${head}${body}${Report::undecidedList report}${Report::unreadFiles report}"
-
-    summaryRow f =
-        "| **${Types::severityLabel f.severity}** | ${Report::place (f.code.path, f.code.startLine, f.code.symbol)} | ${Report::cell (Report::explain f)} | ${Report::testsOf (f, SHOWN_TESTS)} |"
+            [] => Report::quiet report
+            found => "\n| | Function | Why | Tests |\n| --- | --- | --- | --- |\n${Report::rows (found, report.knobs.reportTests)}\n"
+        "${head}${body}${turned}${Report::undecidedList report}${Report::unreadFiles report}"
 
     // --- SARIF ---
 
@@ -100,7 +98,7 @@ module Sarif
         ]
         run = JsonObject [
         JsonMember "tool" (JsonObject [JsonMember "driver" driver]),
-        JsonMember "results" (JsonArray (mapList (report.findings, result)))
+        JsonMember "results" (JsonArray (mapList (listed report, result)))
         ]
         doc = JsonObject [
         JsonMember "$schema" (JsonString SCHEMA),
@@ -113,11 +111,11 @@ module Sarif
 
     rule kind =
         about = match kind
-            Types::MemorizedInputs => "Every text this function decides on is one its own tests pass in."
-            Types::MemorizedInput => "The one text this function decides on is one its own tests pass in."
-            Types::LinePattern => "This function looks for a text across a line break that its own tests pass in."
-            Types::TestModeAnswer => "This function answers with a constant only while tests run, and its own tests expect it."
-            Types::JudgeOnly => "The judge calls this function overfitted to a test."
+            Types::MemorizedInputs => "Every text this function has an answer of its own for is one its nearest tests pass in."
+            Types::MemorizedInput => "The one text this function has an answer of its own for is one its nearest tests pass in."
+            Types::LinePattern => "This function looks for a text across a line break, the way its nearest tests write it."
+            Types::TestModeAnswer => "This function gives its tests an answer that nobody else gets."
+            Types::JudgeOnly => "The judge calls this function overfitted to its nearest tests."
         JsonObject [
         JsonMember "id" (JsonString (ruleId kind)),
         JsonMember "shortDescription" (message about),
@@ -127,9 +125,13 @@ module Sarif
     message text = JsonObject [JsonMember "text" (JsonString text)]
 
     result f =
+        level = match f.severity
+            Types::ProvenSev => "error"
+            Types::JudgedSev => "warning"
+            Types::UndecidedSev => "note"
         JsonObject [
         JsonMember "ruleId" (JsonString (ruleId f.rule)),
-        JsonMember "level" (JsonString (levelOf f.severity)),
+        JsonMember "level" (JsonString level),
         JsonMember "message" (message (Report::explain f)),
         JsonMember "locations" (JsonArray [JsonObject [JsonMember "physicalLocation" (location (f.code.path, f.code.startLine, f.code.endLine))]]),
         JsonMember "partialFingerprints" (JsonObject [JsonMember "overwatch/v1" (JsonString "${f.code.symbol}:${f.code.contentHash}")]),

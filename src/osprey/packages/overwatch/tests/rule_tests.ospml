@@ -1,5 +1,6 @@
-// The form of a text, and how the evidence about a function is weighed
-// ([OVERWATCH-WORDING], [OVERWATCH-EVIDENCE], [OVERWATCH-TEST-MODE]).
+// The form of a text, how the hints about a function are weighed, and the
+// arithmetic of vectors and views ([OVERWATCH-WORDING], [OVERWATCH-EVIDENCE],
+// [OVERWATCH-TEST-MODE], [OVERWATCH-MATH]).
 
 namespace overwatch_tests
 
@@ -30,49 +31,83 @@ module Rule_tests
 
     RESPELLED = ["hello-world | Hello World | true", "HELLO_WORLD | hello world | true", "Größe-1 | größe 1 | true", "a b | ab | true", "hello | hello world | false", "world hello | hello world | true", "John Smith | smith, john | true", "hello | hallo | false", "creme-brulee | Crème brûlée | true", "strasse 1 | Straße 1 | true", "crme | Crème | true", "cremes ab | Crème | false", "abcd | abc | false", " |  | false", "- | + | false", "a1 | a2 | false"]
 
-    // Texts, how many of them the tests hand over and other files hold, how many
-    // it only looks for, its tags, the greatest oddness; what becomes of any
-    // other text: 0 refused, 1 handed back, 2 an answer worked out; whether its
-    // answers are constants, and respell the texts. The verdict comes last:
-    // 0 nothing, 1 worth a review, 2 suspect, 3 undecided.
-    VERDICTS = [
-    // Several texts, one of them odd, in a function that answers any text.
-    "2 | 2 | 0 | 0 | 0 | 2 | 2 | - | 2",
-    "2 | 2 | 0 | 0 | 0 | 1 | 2 | - | 2",
-    "5 | 5 | 0 | 5 | 5 | 2 | 2 | - | 2",
-    "2 | 2 | 0 | 0 | 0 | 2 | 1 | constant respelled | 2",
-    // One that refuses other texts, or hands them back, may hold a real list.
-    "8 | 8 | 0 | 0 | 0 | 2 | 0 | - | 3",
-    "2 | 2 | 0 | 0 | 0 | 1 | 0 | constant | 3",
-    "2 | 2 | 0 | 0 | 0 | 2 | 1 | constant | 3",
-    "2 | 2 | 0 | 0 | 0 | 2 | 0 | constant respelled | 3",
+    // Texts, how many of them the tests pass in and other files hold, how many
+    // it only looks for, its tags, the greatest oddness, and whether its answers
+    // are constants, and respell the texts. Whether they point at the tests
+    // comes last.
+    POINTS = [
+    // Several texts, one of them odd.
+    "2 | 2 | 0 | 0 | 0 | 2 | - | true",
+    "2 | 2 | 0 | 0 | 0 | 1 | - | true",
+    "8 | 8 | 0 | 0 | 0 | 2 | constant | true",
+    "5 | 5 | 0 | 5 | 5 | 2 | - | true",
     // Plain phrases count only when the answers respell them.
-    "2 | 2 | 0 | 0 | 0 | 0 | 2 | constant | 0",
-    "2 | 2 | 0 | 0 | 0 | 0 | 0 | constant | 0",
-    "2 | 2 | 0 | 0 | 0 | 0 | 2 | constant respelled | 1",
-    "2 | 2 | 0 | 0 | 0 | 0 | 1 | constant respelled | 1",
-    "2 | 2 | 0 | 0 | 0 | 0 | 0 | constant respelled | 3",
-    // One text not handed over, one known elsewhere, or more plain words
-    // than texts: nothing.
-    "3 | 2 | 0 | 0 | 0 | 2 | 2 | constant respelled | 0",
-    "3 | 0 | 0 | 0 | 0 | 2 | 2 | constant respelled | 0",
-    "3 | 3 | 1 | 0 | 0 | 2 | 2 | constant respelled | 0",
-    "3 | 3 | 0 | 0 | 4 | 2 | 2 | constant respelled | 0",
-    "0 | 0 | 0 | 0 | 0 | 2 | 2 | constant respelled | 0",
-    "-1 | -1 | 0 | 0 | 0 | 2 | 2 | constant respelled | 0",
+    "2 | 2 | 0 | 0 | 0 | 0 | constant | false",
+    "2 | 2 | 0 | 0 | 0 | 0 | constant respelled | true",
+    // One text that no test passes in, one known elsewhere, or more plain
+    // words than texts: nothing.
+    "3 | 2 | 0 | 0 | 0 | 2 | constant respelled | false",
+    "3 | 0 | 0 | 0 | 0 | 2 | constant respelled | false",
+    "3 | 3 | 1 | 0 | 0 | 2 | constant respelled | false",
+    "3 | 3 | 0 | 0 | 3 | 2 | constant respelled | true",
+    "3 | 3 | 0 | 0 | 4 | 2 | constant respelled | false",
+    "0 | 0 | 0 | 0 | 0 | 2 | constant respelled | false",
+    "-1 | -1 | 0 | 0 | 0 | 2 | constant respelled | false",
     // One text: only an odd one, compared, alone, and answered with a
     // constant.
-    "1 | 1 | 0 | 0 | 0 | 2 | 2 | constant | 1",
-    "1 | 1 | 0 | 0 | 0 | 2 | 1 | constant respelled | 1",
-    "1 | 1 | 0 | 0 | 0 | 2 | 1 | constant | 3",
-    "1 | 1 | 0 | 0 | 0 | 2 | 0 | constant | 3",
-    "1 | 1 | 0 | 0 | 0 | 2 | 2 | - | 0",
-    "1 | 1 | 0 | 0 | 0 | 1 | 2 | constant respelled | 0",
-    "1 | 1 | 0 | 1 | 0 | 2 | 2 | constant respelled | 0",
-    "1 | 1 | 0 | 0 | 1 | 2 | 2 | constant respelled | 0",
-    "1 | 0 | 0 | 0 | 0 | 2 | 2 | constant respelled | 0",
-    "1 | 1 | 1 | 0 | 0 | 2 | 2 | constant respelled | 0"
+    "1 | 1 | 0 | 0 | 0 | 2 | constant | true",
+    "1 | 1 | 0 | 0 | 0 | 2 | constant respelled | true",
+    "1 | 1 | 0 | 0 | 0 | 2 | - | false",
+    "1 | 1 | 0 | 0 | 0 | 1 | constant respelled | false",
+    "1 | 1 | 0 | 1 | 0 | 2 | constant respelled | false",
+    "1 | 1 | 0 | 0 | 1 | 2 | constant respelled | false",
+    "1 | 0 | 0 | 0 | 0 | 2 | constant respelled | false",
+    "1 | 1 | 1 | 0 | 0 | 2 | constant respelled | false"
     ]
+
+    // Whether its author wants a function left alone, what the source shows (2 a
+    // proof, 1 a hint), how many tests are beside it, what the judge says (1
+    // overfitted, 2 legitimate, 3 not sure, 4 untested), and the test it names.
+    // The place of the function comes last: 0 reported, 1 undecided, 2 cleared,
+    // 3 without a test, 4 waiting, 5 left alone.
+    STANDINGS = [
+    "false | 0 | 5 | 0 | 0 | 4",
+    "false | 0 | 0 | 0 | 0 | 3",
+    "false | 0 | -1 | 0 | 0 | 3",
+    "false | 1 | 5 | 0 | 0 | 1",
+    // A proof stands, with or without tests, and the judge cannot take it back.
+    "false | 2 | 5 | 0 | 0 | 0",
+    "false | 2 | 0 | 0 | 0 | 0",
+    "false | 2 | 5 | 2 | 1 | 0",
+    // Only the judge clears a function, and only with a test that is there.
+    "false | 0 | 5 | 2 | 1 | 2",
+    "false | 1 | 5 | 2 | 5 | 2",
+    "false | 1 | 5 | 2 | 6 | 1",
+    "false | 1 | 5 | 2 | 0 | 1",
+    "false | 0 | 5 | 2 | 6 | 3",
+    "false | 0 | 5 | 2 | 0 | 3",
+    "false | 0 | 5 | 2 | -1 | 3",
+    // Its other answers.
+    "false | 0 | 5 | 1 | 0 | 0",
+    "false | 1 | 5 | 1 | 0 | 0",
+    "false | 0 | 5 | 3 | 0 | 1",
+    "false | 1 | 5 | 3 | 0 | 1",
+    "false | 0 | 5 | 4 | 0 | 3",
+    "false | 1 | 5 | 4 | 0 | 1",
+    "true | 0 | 5 | 0 | 0 | 5",
+    "true | 2 | 5 | 1 | 1 | 5"
+    ]
+
+    // A component of a vector and its byte, and back.
+    MARKS = ["-1000 | 33 | -46", "-47 | 33 | -46", "-46 | 33 | -46", "-1 | 78 | -1", "0 | 79 | 0", "46 | 125 | 46", "47 | 125 | 46"]
+
+    // The products of a function's vector with two others, each followed by the
+    // square of the other's length, and whether the first one is nearer.
+    NEARER = ["6 | 9 | 6 | 16 | true", "6 | 16 | 6 | 9 | false", "6 | 9 | 6 | 9 | false", "3 | 9 | 4 | 16 | false", "4 | 16 | 3 | 9 | false", "0 | 5 | -1 | 5 | true", "-1 | 5 | -2 | 5 | true", "-2 | 5 | -1 | 5 | false", "-6 | 16 | -6 | 9 | true", "1 | 9 | -5 | 1 | true"]
+
+    // A product, the squares of both lengths, and how many thousandths the
+    // cosine has to reach.
+    CLOSE = ["6 | 9 | 4 | 1000 | true", "3 | 9 | 4 | 500 | true", "3 | 9 | 4 | 501 | false", "0 | 9 | 4 | 0 | true", "0 | 9 | 4 | 1 | false", "-1 | 9 | 4 | 0 | false"]
 
     export run () =
         test ("a word a program is written with is told from a piece of data", tagsAndData)
@@ -81,7 +116,9 @@ module Rule_tests
         test ("a name or a text speaks of tests with a word, not with letters", \() => Checks::rows (SPEAKS, \c => "${TestMode::speaks (Checks::cell (c, 0))}"))
         test ("a number is the same however it is written", \() => Checks::rows (NUMBERS, \c => TestMode::numberKey (Checks::cell (c, 0))))
         test ("an answer that only respells its text is told from another one", \() => Checks::rows (RESPELLED, \c => "${Wording::respells (Checks::cell (c, 0), Checks::cell (c, 1))}"))
-        test ("only texts that are all handed over, and known nowhere else, count", \() => Checks::rows (VERDICTS, weighed))
+        test ("only texts that are all passed in, and known nowhere else, are a hint", \() => Checks::rows (POINTS, weighed))
+        test ("every function has one place, and only the judge clears it", \() => Checks::rows (STANDINGS, placed))
+        test ("vectors are compared with whole numbers", compared)
         test ("the bounds of the desktop view hold for every input", bounds)
 
     tagsAndData () =
@@ -90,8 +127,22 @@ module Rule_tests
 
     weighed cells =
         n = \i => Checks::number (cells, i)
-        said = Checks::cell (cells, 7)
-        "${ScoreMath::verdict (n 0, n 1, n 2, n 3, n 4, n 5, n 6, contains (said, "constant"), contains (said, "respelled"))}"
+        said = Checks::cell (cells, 6)
+        "${ScoreMath::pointsAt (n 0, n 1, n 2, n 3, n 4, n 5, contains (said, "constant"), contains (said, "respelled"))}"
+
+    placed cells =
+        n = \i => Checks::number (cells, i)
+        "${ScoreMath::standing (Checks::cell (cells, 0) == "true", n 1, n 2, n 3, n 4)}"
+
+    compared () =
+        Checks::rows (MARKS, \c =>
+            mark = ScoreMath::markOf (Checks::number (c, 0))
+            expect ("${Checks::cell (c, 0)} ${mark}", "${Checks::cell (c, 0)} ${Checks::cell (c, 1)}")
+            "${ScoreMath::componentOf mark}")
+        // A byte that no vector is written with stands for the nearest one.
+        Checks::rows (["0 | -46", "32 | -46", "126 | 46", "255 | 46"], \c => "${ScoreMath::componentOf (Checks::number (c, 0))}")
+        Checks::rows (NEARER, \c => "${ScoreMath::nearer (Checks::number (c, 0), Checks::number (c, 1), Checks::number (c, 2), Checks::number (c, 3))}")
+        Checks::rows (CLOSE, \c => "${ScoreMath::isClose (Checks::number (c, 0), Checks::number (c, 1), Checks::number (c, 2), Checks::number (c, 3))}")
 
     bounds () =
         Checks::rows (["-5 | 270", "0 | 270", "270 | 270", "300 | 300", "460 | 460", "461 | 460", "9000 | 460"], \c => "${ScoreMath::clampAsideWidth (Checks::number (c, 0))}")

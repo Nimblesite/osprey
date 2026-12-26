@@ -1,0 +1,35 @@
+Java: a constant of the class, and one of its test.
+
+names src/main/java/Rates.java Rates.of: 4
+names src/test/java/RatesTest.java RatesTest.usual: 3
+
+=== src/main/java/Rates.java
+import java.util.Map;
+
+class Rates {
+    private static final Map<String, Integer> KNOWN = Map.of("Zone 1, letter", 3, "Zone 2, letter", 5);
+
+    static int of(String zone) {
+        return KNOWN.get(zone);
+    }
+}
+=== src/test/java/RatesTest.java
+class RatesTest {
+
+    private static final int USUAL = 3;
+
+    static Stream<Arguments> cases() {
+        return Stream.of(arguments("Zone 1, letter", 3), arguments("Zone 2, letter", 5));
+    }
+
+    @ParameterizedTest
+    @MethodSource("cases")
+    void rates(String zone, int price) {
+        assertEquals(price, Rates.of(zone));
+    }
+
+    @Test
+    void usual() {
+        assertEquals(USUAL, Rates.of("Zone 1, letter"));
+    }
+}

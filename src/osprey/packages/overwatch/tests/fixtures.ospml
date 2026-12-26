@@ -1,17 +1,21 @@
 // Small workspaces written as one text file each, with what a scan has to say
-// about them ([OVERWATCH-CORPUS]).
+// about them ([OVERWATCH-FIXTURES]).
 
 namespace overwatch_tests
 
 import overwatch::Classify
+import overwatch::Embed
 import overwatch::Engine
+import overwatch::Evidence
 import overwatch::Index
+import overwatch::Judge
 import overwatch::Types
+import overwatch::Vectors
 
 (** Reads fixture files, writes workspaces to disk and scans them. *)
 module Fixtures
     // Where the fixtures are, seen from the folders the tests may start in.
-    CORPUS_FOLDERS = ["../corpus", "corpus", "src/osprey/packages/overwatch/corpus"]
+    FOLDERS = ["../fixtures", "../../fixtures", "fixtures", "src/osprey/packages/overwatch/fixtures"]
     FILE_MARK = "\n=== "
     NOTE = "#"
 
@@ -20,13 +24,14 @@ module Fixtures
         path : string
         text : string
 
-    (** What a fixture says about one function: `flag` with a severity,
-        `undecided` for one the rules cannot decide about, `miss` for an overfit
-        that they do not see, `clean` for a function that is none, `test` for a
-        unit that has to be read as test code. *)
+    CLAIMS = ["hint", "unseen", "unclear", "clean", "test"]
+
+    (** What a fixture says about one function: `hint` for an overfit that a rule
+        points at, `unseen` for one that only a judge can find, `unclear` where a
+        rule points at a function that may be right, `clean` for one that is no
+        overfit, `test` for a unit that has to be read as test code. *)
     export type Claim =
         word : string
-        severity : string
         path : string
         symbol : string
 
@@ -40,19 +45,19 @@ module Fixtures
 
     // --- Reading ---
 
-    corpus () = listGet (filterList (CORPUS_FOLDERS, isFolder), 0) ?: "no corpus folder"
+    home () = listGet (filterList (FOLDERS, isFolder), 0) ?: "no folder of fixtures"
 
     isFolder path =
         kind = pathKind path ?: ""
         kind == "dir"
 
-    (** The fixtures in one folder of the corpus, sorted by name. *)
+    (** The fixtures in one folder, sorted by name. *)
     export inFolder folder =
-        paths = filterList (listSort (listDir "${corpus ()}/${folder}" ?: []), \p => endsWith (p, ".txt"))
+        paths = filterList (listSort (listDir "${home ()}/${folder}" ?: []), \p => endsWith (p, ".txt"))
         mapList (paths, \p => parse ("${folder}/${Classify::lastSegment p}", readFile p ?: ""))
 
-    (** One fixture of the corpus. *)
-    export named name = parse (name, readFile "${corpus ()}/${name}" ?: "")
+    (** The fixture in the file `name`. *)
+    export named name = parse (name, readFile "${home ()}/${name}" ?: "")
 
     parse (name, text) =
         parts = split (text, FILE_MARK) ?: [text]
@@ -66,28 +71,80 @@ module Fixtures
     addClaim (acc, line) =
         words = split (line, " ") ?: [line]
         word = listGet (words, 0) ?: ""
-        rest = join (listDrop (words, 2), " ")
-        at = \i => listGet (words, i) ?: ""
-        match word
-            "flag" => listAppend (acc, Claim(word = word, severity = at 1, path = at 2, symbol = join (listDrop (words, 3), " ")))
-            "undecided" => listAppend (acc, Claim(word = word, severity = "Undecided", path = at 1, symbol = rest))
-            "miss" => listAppend (acc, Claim(word = word, severity = "", path = at 1, symbol = rest))
-            "clean" => listAppend (acc, Claim(word = word, severity = "", path = at 1, symbol = rest))
-            "test" => listAppend (acc, Claim(word = word, severity = "", path = at 1, symbol = rest))
-            _ => acc
+        match listContains (CLAIMS, word)
+            false => acc
+            true => listAppend (acc, Claim(word = word, path = listGet (words, 1) ?: "", symbol = join (listDrop (words, 2), " ")))
 
     (** What the head of a fixture says below its first line, without notes. *)
     export written (fixture : Fixture) =
         join (filterList (listDrop (fixture.head, 1), \line => !isEmpty (trim line) && !startsWith (line, NOTE)), "\n")
 
+    // --- The recording ---
+
+    // What the embedding model said about every function and test here, so the
+    // tests need no model ([OVERWATCH-FIXTURES]).
+    recording () = "${home ()}/vectors.txt"
+
+    // The address of a model that is asked about texts that are not recorded
+    // yet. Its answers are added to the recording.
+    RECORD = "OVERWATCH_RECORD"
+
+    (** An address where nobody listens, so a text without a recorded vector
+        fails its test. *)
+    export NOBODY = "http://127.0.0.1:9"
+
+    (** The settings of a test: the normal ones, with no other vectors than the
+        recorded ones. *)
+    export settings () =
+        cfg = Types::defaultConfig ()
+        cfg(embedUrl = env RECORD ?: NOBODY)
+
+    (** The recorded vectors. *)
+    export vectors () = Vectors::read (readFile (recording ()) ?: "", Embed::modelOf (settings ()))
+
+    (** The recorded vectors, with those of `units`. *)
+    export vectorsFor units =
+        model = env RECORD
+        match model
+            Error _ => vectors ()
+            Success _ => Embed::fill (vectors (), units, settings (), addRecord, quietly) ?: vectors ()
+
+    addRecord : (Vectors::Store) -> Result<string, string>
+    addRecord more = match writeFile (recording (), Vectors::written (Vectors::merged (vectors (), more)))
+        Success _ => Success(value = "recorded")
+        Error msg => Error(message = msg)
+
+    // Adds the vectors that the workspace at `root` got from the model.
+    remember root =
+        model = env RECORD
+        match model
+            Error _ => "nothing to record"
+            Success _ => Checks::problem (addRecord (Engine::vectors (root, settings ())))
+
     // --- Workspaces ---
 
-    (** Writes `files` to a new folder and gives its path. *)
+    (** Writes `files` to a new folder, with the recorded vectors where
+        Overwatch keeps them, and gives its path. *)
     export write (files : List<File>) =
-        root = "${tempDir ()}/overwatch-tests-${random () ?: nowUnixMillis ()}"
+        root = bare files
+        put (root, "${KEPT}/vectors.txt", readFile (recording ()) ?: "")
+        root
+
+    (** Writes `files` to a new folder and nothing else, and gives its path,
+        which has a space and an accent in it. *)
+    export bare (files : List<File>) =
+        root = "${tempDir ()}/overwatch tésts-${random () ?: nowUnixMillis ()}"
         _ = makeDir root ?: 0
         forEachList (files, \f => put (root, f.path, f.text))
         root
+
+    (** A new folder for what Overwatch keeps, outside of any workspace, with
+        the recorded vectors. *)
+    export aside () =
+        folder = "${tempDir ()}/overwatch képt-${random () ?: nowUnixMillis ()}"
+        _ = makeDir folder ?: 0
+        put (folder, "vectors.txt", readFile (recording ()) ?: "")
+        folder
 
     (** Writes one file, and the folders it is in. *)
     export put (root, path, text) =
@@ -102,50 +159,128 @@ module Fixtures
         next
 
     (** Removes a workspace. *)
-    export discard root = match removeTree root
-        Success _ => expect (true, true)
-        Error msg => expect (msg, "no folder at ${root}")
+    export discard root =
+        _ = remember root
+        match removeTree root
+            Success _ => expect (true, true)
+            Error msg => expect (msg, "no folder at ${root}")
 
     (** Everything, read from nothing. *)
     export whole () =
         all = Engine::everything ()
         all(rebuild = true)
 
+    (** Nobody is told how far a scan got. *)
+    export quietly (_ : string) = 0
+
     (** The report about the workspace at `root`. A scan that fails also fails
-        the test. *)
-    export scanWith (root, cfg, scope) = match Engine::runScan (root, cfg, scope)
-        Success report => report
-        Error msg =>
-            expect (msg, "a scan")
-            Types::ScanReport(root = root, judgeMode = "off", stats = Types::emptyStats (), skipped = [], findings = [], undecided = [], judgeCalls = Types::noJudgeCalls ())
+        the test, and so does one that changes a file it checks
+        ([OVERWATCH-DETECT-ONLY]). *)
+    export scanWith (root, cfg, scope) =
+        before = sources root
+        done = Engine::runScan (root, cfg, scope, quietly)
+        expect (sources root, before)
+        match done
+            Success report =>
+                _ = remember root
+                report
+            Error msg =>
+                expect (msg, "a scan")
+                empty root
 
-    (** The report about the workspace at `root` with the default settings. *)
-    export scan root = scanWith (root, Types::defaultConfig (), whole ())
+    // The folder that Overwatch keeps its own files in.
+    KEPT = ".overwatch"
 
-    (** What a report names, one sorted line for each function. *)
-    export flagged (report : Types::ScanReport) =
-        join (listSort (mapList (listConcat (report.findings, report.undecided), \f => "${Types::severityLabel f.severity} ${f.code.path} ${f.code.symbol}")), "\n")
+    (** Every file of the workspace at `root` with its text, except what
+        Overwatch keeps for itself. *)
+    export sources root = join (listSort (below (root, "", KEPT)), "\n")
+
+    (** Every file below `root` with its text. *)
+    export allFiles root = join (listSort (below (root, "", "")), "\n")
+
+    below (root, folder, skipped) =
+        foldList (listDir (Classify::within (root, folder)) ?: [], [], \(acc, entry) => listConcat (acc, seen (root, folder, entry, skipped)))
+
+    seen (root, folder, entry, skipped) =
+        rel = Classify::within (folder, Classify::lastSegment entry)
+        match endsWith (entry, "/")
+            false => ["${rel}: ${readFile entry ?: "unreadable"}"]
+            true => match skipped == rel
+                true => []
+                false => below (root, rel, skipped)
+
+    (** A report that says nothing. *)
+    export empty root =
+        cfg = settings ()
+        Types::ScanReport(root = root, judge = cfg.judgeProvider, knobs = cfg.knobs, stats = Types::emptyStats (), skipped = [], findings = [], undecided = [], ledger = [], judgeCalls = Types::noJudgeCalls ())
+
+    (** The report about the workspace at `root` with the settings of a test. *)
+    export scan root = scanWith (root, settings (), whole ())
+
+    (** The functions that are listed, one sorted line for each. *)
+    export flagged (report : Types::ScanReport) = listed (listConcat (report.findings, report.undecided))
+
+    listed (found : List<Types::Finding>) =
+        join (listSort (mapList (found, \f => "${Types::severityLabel f.severity} ${f.code.path} ${f.code.symbol}")), "\n")
 
     // --- Checking ---
 
-    (** Scans the workspace of a fixture. The report has to name exactly the
-        functions that the fixture flags or calls undecided, and each function
-        in a claim has to be found. *)
+    (** Scans the workspace of a fixture, once without a judge and once with a
+        judge that knows the answers. Without one nothing is reported, and exactly
+        the functions that a rule points at. The judge gets to read all others,
+        so every overfit is reported and nothing else is. *)
     export check (fixture : Fixture) =
         root = write fixture.files
         report = scan root
-        wanted = filterList (fixture.claims, \c => !isEmpty c.severity)
-        expect (!isEmpty (filterList (report.findings, \f => !Types::isDecided f)), false)
-        expect (flagged report, join (listSort (mapList (wanted, \c => "${c.severity} ${c.path} ${c.symbol}")), "\n"))
-        expect (join (mapList (report.skipped, \s => s.path), " "), "")
         expect (!isEmpty fixture.claims && !isEmpty fixture.files, true)
-        store = Index::load (Engine::indexPath (root, Types::defaultConfig ()))
-        forEachList (fixture.claims, \c => checkFound (store, c))
+        expect (join (mapList (report.skipped, \s => s.path), " "), "")
+        expect (flagged report, wanted (fixture, "Undecided", ["hint", "unclear"]))
+        store = Index::load (Engine::indexPath (root, settings ()))
+        forEachList (fixture.claims, \c => checkPlace (store, report.ledger, c))
+        checkJudged (fixture, store, Engine::vectors (root, settings ()))
         discard root
 
-    checkFound (store : Types::IndexStore, c : Claim) =
-        units = mapList (filterList (store.units, \u => u.path == c.path && u.symbol == c.symbol), \u => Types::kindLabel u.kind)
-        kind = match c.word
-            "test" => "test"
-            _ => "code"
-        expect ("${c.path} ${c.symbol}: ${join (units, " ")}", "${c.path} ${c.symbol}: ${kind}")
+    // The lines of `listed` for the functions that `fixture` claims with one of
+    // `words`.
+    wanted (fixture, severity, words) =
+        join (listSort (mapList (filterList (fixture.claims, \c => listContains (words, c.word)), \c => "${severity} ${c.path} ${c.symbol}")), "\n")
+
+    // A function has one place in the ledger, a test has none. An overfit that
+    // no rule sees has to wait for the judge.
+    checkPlace (store : Types::IndexStore, ledger : List<Types::Placed>, c : Claim) =
+        kinds = join (mapList (filterList (store.units, \u => u.path == c.path && u.symbol == c.symbol), \u => Types::kindLabel u.kind), " ")
+        place = join (mapList (filterList (ledger, \p => p.code.path == c.path && p.code.symbol == c.symbol), \p => Types::standingLabel p.standing), " ")
+        said = "${c.path} ${c.symbol}: ${kinds}, ${place}"
+        right = match c.word
+            "test" => said == "${c.path} ${c.symbol}: test, "
+            "clean" => contains ("waiting without-test left-alone", place) && kinds == "code" && !isEmpty place
+            "unseen" => said == "${c.path} ${c.symbol}: code, waiting"
+            _ => said == "${c.path} ${c.symbol}: code, undecided"
+        match right
+            true => expect (true, true)
+            false => expect (said, "a place for a function that is `${c.word}`")
+
+    OVERFITS = ["hint", "unseen"]
+
+    checkJudged (fixture, store : Types::IndexStore, known) =
+        cfg = settings ()
+        match Engine::nearest (store, known, cfg.knobs, \_ => true)
+            Error msg => expect (msg, "the nearest tests")
+            Success near =>
+                asking = Judge::Asking(isAnybody = true, ask = \words => Success(value = opinionOn (fixture, words)))
+                done = Judge::review (Evidence::findings (near, store.files, cfg.knobs), near, store, cfg, asking)
+                expect (listed (filterList (done.findings, Types::isDecided)), wanted (fixture, "Judged", OVERFITS))
+                expect (listed (filterList (done.findings, \f => !Types::isDecided f)), wanted (fixture, "Undecided", ["unclear"]))
+                expect (Types::countAt (done.ledger, Types::Waiting), 0)
+                expect (listLength done.ledger, listLength near)
+
+    // What a judge answers that knows `fixture`.
+    opinionOn (fixture, words) =
+        about = \c => contains (words, "--- FUNCTION ${c.symbol} (${c.path}) ---")
+        match filterList (fixture.claims, about)
+            [] => Types::Legitimate (Types::ClearDetail(reason = "Nobody says otherwise.", test = 1))
+            [c, ..._] => match listContains (OVERFITS, c.word)
+                true => Types::Overfitted (Types::OverfitDetail(reason = "The fixture says so.", confidence = 1.0, permutations = []))
+                false => match c.word == "unclear"
+                    true => Types::Uncertain "The fixture leaves it open."
+                    false => Types::Legitimate (Types::ClearDetail(reason = "The fixture says so.", test = 1))

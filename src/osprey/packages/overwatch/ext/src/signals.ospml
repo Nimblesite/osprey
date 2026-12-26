@@ -27,7 +27,7 @@ type ExtReportSig =
     hasReport : bool
     report : overwatch_ui::ReportData
 
-(** Which functions are listed: `all`, `suspect`, `review` or `undecided`. *)
+(** Which functions are listed: `all`, `reported` or `undecided`. *)
 type ExtFilterSig =
     filter : string
 
@@ -35,9 +35,11 @@ type ExtFilterSig =
 type ExtSelectionSig =
     selectedId : string
 
-(** Where the scan stands. The answer to an older `activeTicket` is dropped. *)
+(** Where the scan stands, and what it said last about how far it is. The answer
+    to an older `activeTicket` is dropped. *)
 type ExtLifecycleSig =
     phase : string
+    progress : string
     changedFile : string
     errorMessage : string
     activeTicket : int
@@ -76,7 +78,7 @@ module ExtSignals
         report = ExtReportSig(hasReport = false, report = Models::emptyReport ()),
         filter = ExtFilterSig(filter = "all"),
         selection = ExtSelectionSig(selectedId = ""),
-        lifecycle = ExtLifecycleSig(phase = "idle", changedFile = "", errorMessage = "", activeTicket = 0, revision = 0),
+        lifecycle = ExtLifecycleSig(phase = "idle", progress = "", changedFile = "", errorMessage = "", activeTicket = 0, revision = 0),
         lsp = ExtLspSig(lspStatus = "stopped"),
         waiting = ExtWaitingSig(waitingPaths = []),
         frames = [])
@@ -115,13 +117,13 @@ module ExtSignals
         r = report ()
         count = listLength r.report.findings
         match lc.phase
-            "scanning" => status ("$(sync~spin) Overwatch", "Overwatch is scanning", "none")
+            "scanning" => status ("$(sync~spin) Overwatch", join (filterList (["Overwatch is scanning", lc.progress], \t => !isEmpty t), ". "), "none")
             "error" => status ("$(error) Overwatch", "Overwatch failed: ${lc.errorMessage}", "error")
             _ => match r.hasReport
                 false => status ("$(shield) Overwatch", "Overwatch has not scanned yet", "none")
                 true => match count
-                    0 => status ("$(shield) Overwatch", "Nothing to report", "none")
-                    _ => status ("$(warning) Overwatch: ${count}", Words::counted (count, "function to look at", "functions to look at"), "warning")
+                    0 => status ("$(shield) Overwatch", join (listPrepend (Words::elsewhere r.report.endings) (Words::nothing r.report), ", "), "none")
+                    _ => status ("$(warning) Overwatch: ${count}", "${Words::counted (count, "function", "functions")} reported", "warning")
 
     status (text, tooltip, tone) =
         JsonObject [
@@ -164,22 +166,25 @@ module ExtSignals
         match lc.phase == "error"
             true => JsonArray [rowJson (b(id = "error", label = "The scan failed", detail = lc.errorMessage, tooltip = lc.errorMessage, icon = "error", tone = "error", click = "overwatch.rescan"), "note")]
             false => match r.hasReport
-                false => JsonArray [rowJson (firstScan lc.phase, "note")]
+                false => JsonArray [rowJson (firstScan lc, "note")]
                 true => match listed ()
                     [] => JsonArray [rowJson (noneListed r.report, "note")]
                     found => JsonArray (mapList (found, findingRow))
 
-    firstScan phase =
+    firstScan (lc : ExtLifecycleSig) =
         b = blank ()
-        match phase
-            "scanning" => b(id = "scanning", label = "Scanning…", icon = "sync~spin")
+        match lc.phase
+            "scanning" => b(id = "scanning", label = "Scanning…", detail = lc.progress, tooltip = lc.progress, icon = "sync~spin")
             _ => b(id = "none", label = "Scan this folder", icon = "shield", click = "overwatch.rescan")
 
-    // Only a report without any function to list is a clean one.
+    // Only a report is a clean one when somebody has decided about every function.
     noneListed (rep : overwatch_ui::ReportData) =
         b = blank ()
+        none = b(label = Words::nothing rep, click = DASHBOARD)
         match Models::listed (rep, "all")
-            [] => b(id = "clean", label = "Nothing to report", detail = Words::counted (rep.stats.codeUnits, "function checked", "functions checked"), icon = "pass-filled", tone = "good", click = DASHBOARD)
+            [] => match Models::isSettled rep
+                true => none(id = "clean", detail = Words::counted (rep.stats.codeUnits, "function checked", "functions checked"), icon = "pass-filled", tone = "good")
+                false => none(id = "waiting", detail = join (Words::elsewhere rep.endings, ", "), icon = "clock")
             hidden => b(id = "hidden", label = "Nothing with this filter", detail = "${Words::counted (listLength hidden, "function", "functions")} without it", icon = "filter", click = "overwatch.filterSeverity")
 
     findingRow (f : overwatch_ui::FindingItem) =
@@ -187,7 +192,6 @@ module ExtSignals
         row = b(id = f.id, label = f.symbol, detail = "${Words::severity f.severity} · ${f.path}:${f.startLine}", tooltip = f.hypothesis, click = "overwatch.openCode")
         marked = match f.severity
             "Undecided" => row(icon = "question")
-            "NeedsReview" => row(icon = "warning", tone = "warning")
             _ => row(icon = "warning", tone = "error")
         rowJson (marked, "finding")
 
@@ -207,19 +211,20 @@ module ExtSignals
         rows = [
         rowJson (b(id = "judge", label = "Judge", detail = judgeText (s, r), icon = "sparkle", click = "overwatch.pickJudge"), "note"),
         rowJson (b(id = "covered", label = "Read", detail = covered, icon = "database"), "note"),
+        rowJson (b(id = "elsewhere", label = "Not reported", detail = join (Words::elsewhere r.report.endings, ", "), icon = "list-unordered"), "note"),
         rowJson (b(id = "again", label = "Since the last scan", detail = again, icon = "history"), "note"),
         rowJson (b(id = "lsp", label = "Language server", detail = ls.lspStatus, icon = "radio-tower"), "note"),
         rowJson (b(id = "dashboard", label = "Open the dashboard", icon = "shield", click = DASHBOARD), "note")
         ]
         JsonArray (listConcat rows (gapRows r.report))
 
-    // A report knows whether the judge ran. The settings may leave that to the
-    // file in the folder.
+    // A report knows who the judge was. The settings may leave that to the file
+    // in the folder.
     judgeText (s : ExtSettingsSig, r : ExtReportSig) = match r.hasReport
-        true => r.report.judgeMode
-        false => match s.scan.judgeMode
-            "" => "as in .overwatch.toml"
-            mode => mode
+        true => Words::judgeName r.report.judge
+        false => match s.scan.judgeProvider
+            "" => "as in .overwatch.toml, or none"
+            provider => Words::judgeName provider
 
     // What the report leaves out.
     gapRows (rep : overwatch_ui::ReportData) =

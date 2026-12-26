@@ -5,6 +5,7 @@
 namespace overwatch_ext_tests
 
 import overwatch::Report
+import overwatch::Types
 import overwatch_ext::Controller
 import overwatch_ext::ExtSignals
 import overwatch_tests::Checks
@@ -17,12 +18,19 @@ SLUG_LISTED = "findingsTree.0.label | \"slug\""
 BAR = "statusBar.text | \"$"
 SCAN_ALL = "scanArgs | [\"scan\",\"/work/shop\",\"--format\",\"json\"]"
 
-shopJson () = Report::renderJson (Samples::report ())
+// The shop after a judge has called one of its two functions overfitted.
+shopJson () = Report::renderJson (Samples::reporting [Samples::judged ()])
 
-// The shop when nobody can decide about its one listed function.
-openJson () =
+// The shop without a judge: nobody decides about anything.
+openJson () = Report::renderJson (Samples::report ())
+
+// The shop when a judge has cleared both functions.
+cleanJson () = Report::renderJson (Samples::reporting [])
+
+// The shop when no rule points at a function, and nobody has read any.
+unreadJson () =
     plain = Samples::report ()
-    Report::renderJson (plain(findings = [], undecided = Samples::undecided ()))
+    Report::renderJson (plain(undecided = [], ledger = mapList (plain.ledger, \p => p(standing = Types::Waiting))))
 
 // The store after the event `name`, with `payload` held for it.
 after (store, name, detail, payload) =
@@ -83,17 +91,19 @@ afterAScan () =
     states (scanned (), [
     READY,
     BAR + "(warning) Overwatch: 1\"",
-    "statusBar.tooltip | \"1 function to look at\"",
+    "statusBar.tooltip | \"1 function reported\"",
     SLUG_LISTED,
-    "findingsTree.0.description | \"Likely overfitted · src/shop.py:1\"",
+    "findingsTree.0.description | \"Judged overfitted · src/shop.py:1\"",
     "findingsTree.0.kind | \"finding\"",
     "findingsTree.0.command | \"overwatch.openCode\"",
     "findingTargets.0.codePath | \"/work/shop/src/shop.py\"",
     "findingTargets.0.test | {\"path\":\"/work/shop/tests/test_shop.py\",\"line\":1}",
-    "engineTree.0.description | \"off\"",
-    "engineTree.1.description | \"2 functions, 2 tests\""
+    "findingsTree.0.tone | \"error\"",
+    "engineTree.0.description | \"none, so nobody decides\"",
+    "engineTree.1.description | \"2 functions, 2 tests\"",
+    "engineTree.2.description | \"1 cleared by the judge\""
     ])
-    Checks::has (shown (scanned (), "findingTargets.0.aiBrief"), "Overwatch reports `slug` as likely overfitted.")
+    Checks::has (shown (scanned (), "findingTargets.0.aiBrief"), "A judge calls `slug` overfitted to its tests.")
     expect (shown (scanned (), "selectedFindingId"), shown (scanned (), "findingTargets.0.id"))
 
 undecided () =
@@ -101,10 +111,10 @@ undecided () =
     // It is listed with a plain mark, and nothing counts it as a finding.
     states (s0, [
     BAR + "(shield) Overwatch\"",
-    "statusBar.tooltip | \"Nothing to report\"",
+    "statusBar.tooltip | \"Nothing reported yet, 1 undecided, 1 waiting for a judge\"",
     "statusBar.tone | \"none\"",
     SLUG_LISTED,
-    "findingsTree.0.description | \"Cannot tell · src/shop.py:1\"",
+    "findingsTree.0.description | \"Undecided · src/shop.py:1\"",
     "findingsTree.0.icon | \"question\"",
     "findingsTree.0.tone | \"none\"",
     "findingTargets.0.symbol | \"slug\""
@@ -113,23 +123,31 @@ undecided () =
 
 // A filter that hides it does not make the report a clean one.
 undecidedHidden s0 =
-    hidden = step (s0, "ext:filter", "{\"filter\":\"suspect\"}")
+    hidden = step (s0, "ext:filter", "{\"filter\":\"reported\"}")
     states (hidden, [
     NONE_LISTED,
     "findingsTree.0.label | \"Nothing with this filter\"",
     "findingsTree.0.description | \"1 function without it\"",
     "findingsTree.0.command | \"overwatch.filterSeverity\""
     ])
-    none = commit (begin (hidden, "{}"), 3, cleanJson ())
-    states (none, ["findingsTree.0.label | \"Nothing to report\"", "findingsTree.0.description | \"2 functions checked\""])
-
-cleanJson () =
-    plain = Samples::report ()
-    Report::renderJson (plain(findings = []))
+    // Nor is one with nothing to list, while functions wait for the judge.
+    unread = commit (begin (hidden, "{}"), 3, unreadJson ())
+    states (unread, [
+    "findingsTree.0.label | \"Nothing reported yet\"",
+    "findingsTree.0.description | \"2 waiting for a judge\"",
+    "findingsTree.0.tone | \"none\""
+    ])
+    none = commit (begin (unread, "{}"), 4, cleanJson ())
+    states (none, [
+    "statusBar.tooltip | \"Nothing to report, 2 cleared by the judge\"",
+    "findingsTree.0.label | \"Nothing to report\"",
+    "findingsTree.0.description | \"2 functions checked\"",
+    "findingsTree.0.tone | \"good\""
+    ])
 
 lateAnswers () =
     second = begin (begin (opened (), "{}"), "{}")
-    states (second, [SCANNING, SCAN_ALL, "findingsTree.0.label | \"Scanning…\""])
+    states (second, [SCANNING, SCAN_ALL, "findingsTree.0.label | \"Scanning…\"", "findingsTree.0.description | \"\""])
     // An answer to the first scan neither fills nor fails the second one.
     late = commit (second, 2, shopJson ())
     states (late, [SCANNING, NONE_LISTED])
@@ -139,6 +157,23 @@ lateAnswers () =
     moved = step (second, "ext:workspace", "{\"workspaceRoot\":\"/work/other\"}")
     old = commit (moved, 3, shopJson ())
     states (old, ["phase | \"idle\"", NONE_LISTED, "scanArgs.1 | \"/work/other\""])
+
+progress () =
+    says = \store ticket => step (store, "ext:progress", "{\"ticket\":${ticket},\"message\":\"512 of 2048\"}")
+    told = says (begin (opened (), "{}")) 2
+    states (told, [
+    SCANNING,
+    "findingsTree.0.label | \"Scanning…\"",
+    "findingsTree.0.description | \"512 of 2048\"",
+    "statusBar.tooltip | \"Overwatch is scanning. 512 of 2048\""
+    ])
+    // The next scan starts anew, and nothing hears of the one before it.
+    second = begin (told, "{}")
+    states (second, ["statusBar.tooltip | \"Overwatch is scanning\""])
+    states (says second 2, ["statusBar.tooltip | \"Overwatch is scanning\""])
+    // What is known stays listed, and a scan that has ended says nothing more.
+    states (says (begin (scanned (), "{}")) 3, [SLUG_LISTED, "statusBar.tooltip | \"Overwatch is scanning. 512 of 2048\""])
+    states (says (scanned ()) 2, [READY, "statusBar.tooltip | \"1 function reported\""])
 
 failures () =
     begun = begin (opened (), "{}")
@@ -195,21 +230,21 @@ changedFiles () =
 
 settings () =
     s0 = scanned ()
-    s1 = configure (s0, "{\"judge.mode\":\"auto\",\"judge.provider\":\"ollama\",\"binaryPath\":\" /opt/overwatch \"}")
+    s1 = configure (s0, "{\"nearest.closeness\":\"0.5\",\"judge.provider\":\"ollama\",\"binaryPath\":\" /opt/overwatch \"}")
     states (s1, [
     "binaryPath | \"/opt/overwatch\"",
     "lsp.command | \"/opt/overwatch\"",
-    "lsp.initializationOptions | {\"judge.mode\":\"auto\",\"judge.provider\":\"ollama\"}",
-    "scanArgs | [\"scan\",\"/work/shop\",\"--format\",\"json\",\"--judge\",\"auto\",\"--judge-provider\",\"ollama\"]"
+    "lsp.initializationOptions | {\"nearest.closeness\":\"0.5\",\"judge.provider\":\"ollama\"}",
+    "scanArgs | [\"scan\",\"/work/shop\",\"--format\",\"json\",\"--set\",\"nearest.closeness=0.5\",\"--set\",\"judge.provider=ollama\"]"
     ])
     // A setting that is not named stays. One that is emptied goes.
     s2 = configure (s1, "{\"judge.provider\":\"\",\"lsp.enabled\":false}")
-    states (s2, ["lsp.enabled | false", "lsp.initializationOptions | {\"judge.mode\":\"auto\"}", "binaryPath | \"/opt/overwatch\""])
+    states (s2, ["lsp.enabled | false", "lsp.initializationOptions | {\"nearest.closeness\":\"0.5\"}", "binaryPath | \"/opt/overwatch\""])
     // Every choice of a judge sets things that exist.
-    forEachList ([0, 1, 2, 3], \i => judgeIsReal (s0, i))
+    expect (join (mapList ([0, 1, 2, 3], \i => judgeOf (s0, i)), " "), "none ollama openai-compat gemini")
     expect (shown (s0, "judges.4.settings"), "{}")
     // Every choice of a filter lists what it says.
-    expect (join (mapList ([0, 1, 2, 3], \i => filtered (s0, i)), ", "), "\"All\" 1, \"Likely overfitted\" 1, \"Worth checking\" 0, \"Cannot tell\" 0")
+    expect (join (mapList ([0, 1, 2], \i => filtered (s0, i)), ", "), "\"All\" 1, \"Reported\" 1, \"Undecided\" 0")
 
 filtered (store, i : int) =
     listed = step (store, "ext:filter", shown (store, "filters.${i}"))
@@ -218,12 +253,11 @@ filtered (store, i : int) =
         _ => 0
     "${shown (store, "filters.${i}.label")} ${count}"
 
-judgeIsReal (store, i) =
+// The provider that a scan is started with after a person chose a judge.
+judgeOf (store, i) =
     chosen = configure (store, shown (store, "judges.${i}.settings"))
-    mode = match i
-        0 => "\"off\""
-        _ => "\"auto\""
-    expect (Checks::at (shown (chosen, "scanArgs"), "5"), mode)
+    flag = jsonDecode (shown (chosen, "scanArgs.5")) ?: JsonNull
+    replace (jsonText flag ?: "", "judge.provider=", "") ?: ""
 
 drawnAgain (before, now, wanted) =
     names = filterList (["statusBar", "findingsTree", "engineTree", "lspConfig"], \n => revision (before, n) != revision (now, n))
@@ -233,21 +267,22 @@ drawing () =
     s0 = scanned ()
     r0 = revisionsOf s0
     // The language server restarts only when its own settings change.
-    s1 = step (s0, "ext:filter", "{\"filter\":\"review\"}")
+    s1 = step (s0, "ext:filter", "{\"filter\":\"undecided\"}")
     expect (shown (s1, "selectedFindingId"), "null")
     // The status bar counts findings, also those that the filter hides.
-    expect (shown (s1, "statusBar.tooltip"), "\"1 function to look at\"")
+    expect (shown (s1, "statusBar.tooltip"), "\"1 function reported\"")
     drawnAgain (s0, s1, "findingsTree")
     s2 = step (s0, "ext:lspStatus", "{\"status\":\"running\"}")
     drawnAgain (s0, s2, "engineTree")
-    s3 = configure (s0, "{\"judge.mode\":\"auto\"}")
+    s3 = configure (s0, "{\"judge.provider\":\"ollama\"}")
     drawnAgain (s0, s3, "engineTree lspConfig")
     expect (revisionsOf (step (s0, "ext:nothing", "{}")), r0)
 
 test ("each region depends on what it shows and no more", dependencies)
 test ("before a scan the editor claims nothing", beforeAScan)
 test ("a report fills the tree, the status bar and the commands", afterAScan)
-test ("a function nobody can decide about is listed, and is no finding", undecided)
+test ("a function nobody has decided about is listed, and is no finding", undecided)
+test ("a scan that takes long says how far it is", progress)
 test ("a late answer changes nothing", lateAnswers)
 test ("a failed scan is shown as one", failures)
 test ("a changed file asks for a scan of what changed", changedFiles)

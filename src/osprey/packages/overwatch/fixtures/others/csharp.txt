@@ -1,0 +1,136 @@
+C#: what becomes of a text that a function does not know.
+
+unclear src/Codes.cs Codes.Refuses
+    looks the text up and throws when it is not there
+unclear src/Codes.cs Codes.ChecksFirst
+    computes, but only after it turned all other texts away
+unclear src/Codes.cs Codes.HandsBack
+    an alias table: any other text comes back as it is
+unclear src/Codes.cs Codes.Computes
+    computes only with what it looked up
+unclear src/Codes.cs Codes.Reports
+    any other text ends up in a message
+hint src/Codes.cs Codes.OtherArm
+    the last arm cuts any other text
+hint src/Codes.cs Codes.WorksOut
+    any other text is split and computed with
+hint src/Codes.cs Codes.Calls
+    any other text is handed to another function of the class
+hint src/Codes.cs Codes.Matches
+    a list of accepted texts beside a rule for any other
+clean src/Codes.cs Codes.Half
+    decides on no text
+
+=== src/Codes.cs
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+public static class Codes
+{
+    private static readonly Dictionary<string, int> Known = new() { ["AB 12"] = 5, ["CD 34"] = 7 };
+
+    public static int Refuses(string code)
+    {
+        if (!Known.TryGetValue(code, out var days))
+        {
+            throw new ArgumentException($"unknown code {code}", nameof(code));
+        }
+
+        return days;
+    }
+
+    public static int ChecksFirst(string code, int seats)
+    {
+        if (code is not ("AB 12" or "CD 34"))
+        {
+            return 0;
+        }
+
+        var fee = seats * 12;
+        return fee + code.Length;
+    }
+
+    public static string HandsBack(string code) => code switch
+    {
+        "AB 12" => "Sydney",
+        "CD 34" => "Perth",
+        _ => code,
+    };
+
+    public static int Computes(string code, int seats) =>
+        Known.TryGetValue(code, out var days) ? days * seats : 0;
+
+    public static string Reports(string code)
+    {
+        switch (code)
+        {
+            case "AB 12":
+                return "disk full";
+            case "CD 34":
+                return "no paper";
+            default:
+                return $"unknown error {code}";
+        }
+    }
+
+    public static string OtherArm(string code) => code switch
+    {
+        "AB 12" => "A",
+        "CD 34" => "C",
+        _ => code.Substring(0, 1),
+    };
+
+    public static int WorksOut(string code)
+    {
+        if (code == "AB 12")
+        {
+            return 5;
+        }
+
+        if (code == "CD 34")
+        {
+            return 7;
+        }
+
+        var parts = code.Split(' ');
+        return int.Parse(parts[1]) * 2;
+    }
+
+    public static string Half(string code) => code[..(code.Length / 2)];
+
+    public static string Calls(string code)
+    {
+        if (code == "AB 12" || code == "CD 34")
+        {
+            return "known";
+        }
+
+        return Half(code);
+    }
+
+    public static bool Matches(string code) =>
+        code == "AB 12" || code == "CD 34" || code.All(letter => letter > 'a');
+}
+
+=== tests/CodesTests.cs
+using Xunit;
+
+public class CodesTests
+{
+    [Theory]
+    [InlineData("AB 12")]
+    [InlineData("CD 34")]
+    public void KnowsBoth(string code)
+    {
+        Assert.True(Codes.Refuses(code) > 0);
+        Assert.True(Codes.ChecksFirst(code, 2) > 0);
+        Assert.NotEmpty(Codes.HandsBack(code));
+        Assert.True(Codes.Computes(code, 2) > 0);
+        Assert.NotEmpty(Codes.Reports(code));
+        Assert.NotEmpty(Codes.OtherArm(code));
+        Assert.True(Codes.WorksOut(code) > 0);
+        Assert.NotEmpty(Codes.Calls(code));
+        Assert.True(Codes.Matches(code));
+    }
+}

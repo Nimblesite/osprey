@@ -1,0 +1,143 @@
+// What Overwatch keeps for its next run, and why that is no part of the code
+// it checks ([OVERWATCH-INDEX], [OVERWATCH-VECTORS], [OVERWATCH-VERDICTS]).
+
+namespace overwatch_tests
+
+import overwatch::Classify
+import overwatch::Engine
+import overwatch::Types
+import overwatch::Verdicts
+
+(** Tests of the folder for what is kept. *)
+module Kept_tests
+    export run () =
+        test ("the judge's verdicts come back from disk as they were", roundTrip)
+        test ("a file of verdicts that cannot be used counts for nothing", unusable)
+        test ("verdicts are added to what is there", added)
+        test ("a verdict that comes with the checked code clears nothing", \() => Fake_provider::during forged)
+        test ("what is kept elsewhere leaves the scanned folder as it was", \() => Fake_provider::during elsewhere)
+        test ("the folder for what is kept tells git to leave it alone", unlisted)
+
+    WRITTEN = "{\"format\":1,\"verdicts\":{\"a|m|2\":{\"kind\":\"legitimate\",\"reason\":\"a table\",\"test\":2},\"b|m|1\":{\"kind\":\"overfitted\",\"reason\":\"it \\\"knows\\\"\\nthem\",\"confidence\":0.75,\"permutations\":[\"x y\",\"\"]},\"c|m|3\":{\"kind\":\"uncertain\",\"reason\":\"\"},\"d|m|4\":{\"kind\":\"untested\",\"reason\":\"none is about it\"}}}"
+
+    said () =
+        none = Map ()
+        one = mapSet (none, "b|m|1", Types::Overfitted (Types::OverfitDetail(reason = "it \"knows\"\nthem", confidence = 0.75, permutations = ["x y", ""])))
+        two = mapSet (one, "a|m|2", Types::Legitimate (Types::ClearDetail(reason = "a table", test = 2)))
+        mapSet (mapSet (two, "c|m|3", Types::Uncertain ""), "d|m|4", Types::Untested "none is about it")
+
+    roundTrip () =
+        expect (Verdicts::written (said ()) ?: "", WRITTEN)
+        back = Verdicts::read WRITTEN
+        expect (mapLength back, 4)
+        expect (Verdicts::written back ?: "", WRITTEN)
+
+    keys verdicts = join (listSort (mapKeys verdicts), " ")
+
+    unusable () =
+        forEachList (["", "not json", "[]", "{}", "{\"format\":1}", "{\"format\":1,\"verdicts\":[]}", replace (WRITTEN, "\"format\":1", "\"format\":2") ?: ""], \text =>
+            expect ("${text}: ${mapLength (Verdicts::read text)}", "${text}: 0"))
+        // What is no verdict is passed over, and the others count.
+        mixed = "{\"format\":1,\"verdicts\":{\"a\":{\"kind\":\"clean\"},\"b\":{\"kind\":\"unjudged\",\"reason\":\"\"},\"c\":7,\"d\":{\"kind\":\"untested\",\"reason\":\"r\"}}}"
+        expect (keys (Verdicts::read mixed), "d")
+        expect (mapLength (Verdicts::load "/no/such/verdicts.json"), 0)
+        expect (mapLength (Verdicts::load (tempDir ())), 0)
+
+    added () =
+        root = Fixtures::write (Samples::files ())
+        cfg = Fixtures::settings ()
+        path = Engine::verdictsPath (root, cfg)
+        expect (path, "${root}/.overwatch/verdicts.json")
+        one = mapSet (Map (), "a", Types::Uncertain "first")
+        two = mapSet (Map (), "b", Types::Untested "second")
+        expect (Checks::problem (Engine::keepVerdicts (root, cfg, one)), "no error")
+        expect (Checks::problem (Engine::keepVerdicts (root, cfg, two)), "no error")
+        expect (keys (Verdicts::load path), "a b")
+        // With nothing new, the file is left as somebody else wrote it.
+        spaced = replace (readFile path ?: "", ",", ", ") ?: ""
+        Fixtures::put (root, ".overwatch/verdicts.json", spaced)
+        expect (Checks::problem (Engine::keepVerdicts (root, cfg, one)), "no error")
+        expect (readFile path ?: "", spaced)
+        // A scan that reads every file anew still knows them.
+        _ = Fixtures::scan root
+        expect (keys (Verdicts::load path), "a b")
+        expect (keys (Engine::stored (root, cfg, true)).verdicts, "a b")
+        // A broken file counts for nothing, and is whole again after the next
+        // verdict.
+        Fixtures::put (root, ".overwatch/verdicts.json", take (spaced, 30))
+        expect (mapLength (Engine::stored (root, cfg, false)).verdicts, 0)
+        expect (Checks::problem (Engine::keepVerdicts (root, cfg, two)), "no error")
+        expect (keys (Verdicts::load path), "b")
+        Fixtures::discard root
+
+    // The settings of a scan that asks the judge at `url` and keeps things in
+    // the folder `kept`.
+    judging (url, kept) =
+        cfg = Fixtures::settings ()
+        cfg(judgeProvider = "ollama", judgeUrl = url, keptIn = kept)
+
+    // What a scan asked, what it knew already, and what it lists.
+    told (report : Types::ScanReport) =
+        "${report.judgeCalls.fresh} asked, ${report.judgeCalls.cached} kept: ${Fixtures::flagged report}"
+
+    // A pull request can bring files along, and the CI gate keeps what it keeps
+    // outside of the checkout ([OVERWATCH-CI-GATE]). The judge calls `slug`
+    // overfitted. The lie says it is fine.
+    forged url =
+        root = Fixtures::bare (Samples::files ())
+        kept = Fixtures::aside ()
+        cfg = judging (url, kept)
+        deaf = judging (Fixtures::NOBODY, kept)
+        expect (told (Fixtures::scanWith (root, cfg, Fixtures::whole ())), "2 asked, 0 kept: ${Samples::JUDGED}")
+        honest = readFile (Engine::verdictsPath (root, cfg)) ?: ""
+        lie = replace (honest, "\"kind\":\"overfitted\"", "\"kind\":\"legitimate\",\"test\":1") ?: ""
+        expect (lie == honest, false)
+        // In the folder where Overwatch keeps things when nobody names another,
+        // and in an index as an older version kept it.
+        index = readFile (Engine::indexPath (root, cfg)) ?: ""
+        Fixtures::put (root, ".overwatch/verdicts.json", lie)
+        Fixtures::put (root, ".overwatch/index.json", replace (index, "{\"format\":", "{${drop (lie, 12)},\"format\":") ?: "")
+        expect (told (Fixtures::scanWith (root, deaf, Fixtures::whole ())), "0 asked, 2 kept: ${Samples::JUDGED}")
+        expect (told (Fixtures::scanWith (root, deaf, Engine::everything ())), "0 asked, 2 kept: ${Samples::JUDGED}")
+        // An index says nothing about verdicts, wherever it stands.
+        _ = removeFile "${root}/.overwatch/verdicts.json" ?: 0
+        Fixtures::put (root, ".overwatch/vectors.txt", readFile (Engine::vectorsPath (root, cfg)) ?: "")
+        expect (told (Fixtures::scanWith (root, judging (url, ""), Engine::everything ())), "2 asked, 0 kept: ${Samples::JUDGED}")
+        // The same lie in the folder that is trusted clears the function. That
+        // is why the folder is no part of the code that is checked.
+        Fixtures::put (kept, "verdicts.json", lie)
+        expect (told (Fixtures::scanWith (root, deaf, Fixtures::whole ())), "0 asked, 2 kept: ")
+        _ = removeTree kept ?: 0
+        Fixtures::discard root
+
+    names folder = join (listSort (mapList (listDir folder ?: [], Classify::lastSegment)), " ")
+
+    elsewhere url =
+        root = Fixtures::bare (Samples::files ())
+        kept = Fixtures::aside ()
+        cfg = judging (url, kept)
+        before = Fixtures::allFiles root
+        expect (Checks::problem (Engine::runIndex (root, cfg, true, Engine::whole (), Fixtures::quietly)), "no error")
+        expect (told (Fixtures::scanWith (root, cfg, Fixtures::whole ())), "2 asked, 0 kept: ${Samples::JUDGED}")
+        expect (Checks::problem (Engine::inspect (root, cfg, Samples::CODE, "slug", Fixtures::quietly)), "no error")
+        expect (Checks::problem (Engine::status (root, cfg)), "no error")
+        all = Engine::everything ()
+        expect (told (Fixtures::scanWith (root, cfg, all(changed = Samples::TESTS))), "0 asked, 2 kept: ${Samples::JUDGED}")
+        // Not one file is new or changed in the scanned folder.
+        expect (Fixtures::allFiles root, before)
+        expect (names root, "src tests")
+        expect (names kept, ".gitignore index.json vectors.txt verdicts.json")
+        _ = removeTree kept ?: 0
+        Fixtures::discard root
+
+    unlisted () =
+        root = Fixtures::write (Samples::files ())
+        ignore = "${root}/.overwatch/.gitignore"
+        expect (pathKind ignore ?: "", "missing")
+        _ = Fixtures::scan root
+        expect (readFile ignore ?: "", "*\n")
+        // One that a person wrote stays as it is.
+        Fixtures::put (root, ".overwatch/.gitignore", "index.json\n")
+        _ = Fixtures::scan root
+        expect (readFile ignore ?: "", "index.json\n")
+        Fixtures::discard root

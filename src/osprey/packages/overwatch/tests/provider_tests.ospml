@@ -1,0 +1,151 @@
+// The models that Overwatch asks over HTTP, for vectors and for verdicts
+// ([OVERWATCH-PROVIDERS]).
+
+namespace overwatch_tests
+
+import overwatch::Embed
+import overwatch::Engine
+import overwatch::Judge
+import overwatch::Knobs
+import overwatch::Report
+import overwatch::Types
+import overwatch::Vectors
+
+(** Tests of the providers, with a server on this machine in their place. *)
+module Provider_tests
+    export run () =
+        test ("Ollama, OpenAI and Gemini are asked in their own words", overHttp)
+        test ("a judge that fails says why, and never shows the key", judgeFails)
+        test ("an embedding model that fails ends the scan and says what to do", embedderFails)
+        test ("one run may ask more questions than a program can open clients", oneLine)
+        test ("an address may say where on the server the API stands", gateways)
+
+    OPENAI = "openai-compat"
+    PROVIDERS = ["ollama", OPENAI, "gemini"]
+
+    // A key that is set wherever tests run.
+    KEY = "PATH"
+
+    // Vectors and verdicts from the server at `url`. None of its vectors is in
+    // the recording.
+    using (provider, url) =
+        cfg = Fixtures::settings ()
+        knobs = cfg.knobs
+        cfg(judgeProvider = provider, judgeUrl = url, judgeApiKeyEnv = KEY, embedProvider = provider, embedModel = "fake", embedUrl = url, embedApiKeyEnv = KEY, knobs = knobs(embedBatch = 1))
+
+    overHttp () = Fake_provider::during (\url => forEachList (PROVIDERS, \p => scanned (using (p, url))))
+
+    scanned cfg =
+        root = Fixtures::write (Samples::files ())
+        report = Fixtures::scanWith (root, cfg, Fixtures::whole ())
+        c = report.judgeCalls
+        expect ("${cfg.judgeProvider}: ${Fixtures::flagged report}", "${cfg.judgeProvider}: ${Samples::JUDGED}")
+        expect ("${c.fresh} ${c.cached} ${c.failed} ${c.lastError}", "2 0 0 ")
+        expect (mapLength (Engine::vectors (root, cfg)).packed, 4)
+        // All of it is kept: nothing is asked twice, whoever listens.
+        deaf = cfg(embedUrl = Fixtures::NOBODY, judgeUrl = Fixtures::NOBODY)
+        next = Fixtures::scanWith (root, deaf, Engine::everything ())
+        expect ("${next.judgeCalls.fresh} ${next.judgeCalls.cached} ${Fixtures::flagged next}", "0 2 ${Samples::JUDGED}")
+        // The nearest test is the one that means the same.
+        expect ("${beside (root, deaf, "total")}, ${beside (root, deaf, "slug")}", "test_total, test_slug")
+        Fixtures::discard root
+
+    // The test that stands next to the function `symbol`.
+    beside (root, cfg, symbol) = match Engine::inspect (root, cfg, Samples::CODE, symbol, Fixtures::quietly)
+        Error msg => msg
+        Success seen => match seen.neighbors
+            [] => "none"
+            [n, ..._] => n.testSymbol
+
+    secret () = env KEY ?: ""
+
+    // One question, over a line of its own.
+    put (n, cfg) = Judge::withModel (cfg, \asking => asking.ask (Judge::prompt (n, cfg.knobs)))
+
+    judgeFails () =
+        expect (length (secret ()) > 3, true)
+        Fake_provider::during (\url => forEachList (["ollama", OPENAI], \p => refusedBy (using (p, url))))
+        // Nobody listens there.
+        n = Samples::nearTo "slug"
+        cfg = using ("ollama", Fixtures::NOBODY)
+        Checks::has (Checks::problem (put (n, cfg)), "the judge (ollama, qwen2.5-coder:7b): cannot reach ${Fixtures::NOBODY}: ")
+        keyless = cfg(judgeProvider = OPENAI, judgeApiKeyEnv = "OVERWATCH_TEST_KEY_THAT_IS_NOT_SET")
+        expect (Checks::problem (put (n, keyless)), "OVERWATCH_TEST_KEY_THAT_IS_NOT_SET is not set for the judge (openai-compat, gpt-6-luna)")
+
+    refusedBy cfg =
+        broken = Checks::problem (put (Samples::nearTo "slug", cfg(judgeModel = "broken")))
+        Checks::has (broken, "the judge (${cfg.judgeProvider}, broken): HTTP 500: ")
+        Checks::has (broken, "[REDACTED]")
+        Checks::lacks (broken, secret ())
+        // The hints stand when the judge does not answer, and the scan says
+        // that it is not finished.
+        root = Fixtures::write (Samples::files ())
+        report = Fixtures::scanWith (root, cfg(judgeModel = "rude"), Fixtures::whole ())
+        expect (Fixtures::flagged report, Samples::FLAGGED)
+        expect ("${report.judgeCalls.failed} ${report.judgeCalls.lastError}", "2 the judge did not answer with JSON")
+        Checks::has (Report::renderMarkdown report, "2 failed")
+        Fixtures::discard root
+
+    // The model, how many texts it gets at a time, and what a scan says.
+    EMBEDDERS = [
+    "broken | 1 | HTTP 500: ",
+    "few | 32 | it gave 1 vectors for 4 texts",
+    "short | 1 | it gave a vector of 3 numbers, the greatest 3.0, where Overwatch needs 256 with a direction",
+    "words | 1 | it gave a vector that does not only hold numbers",
+    "rude | 1 | its answer has no `embeddings`"
+    ]
+
+    embedderFails () =
+        root = Fixtures::write (Samples::files ())
+        Fake_provider::during (\url => forEachList (EMBEDDERS, \line => unembedded (root, url, split (line, " | ") ?: [])))
+        cfg = using ("ollama", Fixtures::NOBODY)
+        said = Checks::problem (Engine::runScan (root, cfg, Fixtures::whole (), Fixtures::quietly))
+        Checks::has (said, "the embedding model (ollama, fake): cannot reach ${Fixtures::NOBODY}: ")
+        Checks::has (said, "Overwatch compares functions and tests by what they mean, and it has no other way to do that. Install Ollama from https://ollama.com and run `ollama pull fake`, then try again")
+        Fixtures::discard root
+
+    unembedded (root, url, cells) =
+        cfg = using ("ollama", url)
+        knobs = cfg.knobs
+        asking = cfg(embedModel = Checks::cell (cells, 0), knobs = knobs(embedBatch = Checks::number (cells, 1)))
+        said = Checks::problem (Engine::runScan (root, asking, Fixtures::whole (), Fixtures::quietly))
+        Checks::has (said, "the embedding model (ollama, ${Checks::cell (cells, 0)}): ${Checks::cell (cells, 2)}")
+        Checks::lacks (said, secret ())
+
+    // A program has places for 1,000 clients in its whole life.
+    MANY = 1100
+
+    oneLine () = Fake_provider::during (\url =>
+        cfg = using (OPENAI, url)
+        knobs = cfg.knobs
+        words = Judge::prompt (Samples::nearTo "slug", knobs)
+        expect (Judge::withModel (cfg, \asking => answered (MANY, asking, words)), MANY)
+        silent = cfg(knobs = knobs(judgeCalls = 0))
+        expect (Checks::problem (put (Samples::nearTo "slug", silent)), "no question to the judge is allowed"))
+
+    // How many of `count` questions got a verdict.
+    answered (count, asking : Judge::Asking, words) =
+        foldList (toList (range (0, count)), 0, \(n, _) => satAdd (n, given (asking.ask words)))
+
+    given verdict = match verdict
+        Success _ => 1
+        Error _ => 0
+
+    // Provider, the end of its address, and what it says about `total`.
+    GATEWAYS = [
+    "openai-compat |  | It computes.",
+    "openai-compat | / | It computes.",
+    "openai-compat | /v1 | It computes.",
+    "openai-compat | /team/v1/ | It computes.",
+    "openai-compat | /team | the judge (openai-compat, gpt-6-luna): HTTP 404: there is no /chat/completions",
+    "ollama | /team | It computes.",
+    "ollama | /team/ | It computes.",
+    "gemini | /team | It computes."
+    ]
+
+    gateways () = Fake_provider::during (\url => Checks::rows (GATEWAYS, \c => saidAt (Checks::cell (c, 0), url + Checks::cell (c, 1))))
+
+    saidAt (provider, url) = match put (Samples::nearTo "total", using (provider, url))
+        Success (Types::Legitimate why) => why.reason
+        Success _ => "another verdict"
+        Error msg => msg

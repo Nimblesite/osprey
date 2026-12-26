@@ -1,4 +1,5 @@
-// The index as JSON ([OVERWATCH-INDEX]).
+// The index as JSON ([OVERWATCH-INDEX]). What the judge said is no part of it
+// ([OVERWATCH-VERDICTS]).
 
 namespace overwatch
 
@@ -8,18 +9,18 @@ module IndexCodec
     export encode (store : Types::IndexStore, format) =
         doc = JsonObject [
         JsonMember "format" (JsonInt format),
+        JsonMember "reading" (JsonString store.reading),
         JsonMember "files" (JsonObject (mapList (mapKeys store.files, \k => JsonMember k (fileNode (mapGet (store.files, k) ?: noFile ()))))),
-        JsonMember "units" (JsonArray (mapList (store.units, unitNode))),
-        JsonMember "verdicts" (JsonObject (mapList (mapKeys store.verdicts, \k => JsonMember k (Report::verdictToJson (mapGet (store.verdicts, k) ?: Types::Unjudged)))))
+        JsonMember "units" (JsonArray (mapList (store.units, unitNode)))
         ]
-        jsonEncode doc ?: "{}"
+        jsonEncode doc
 
     (** The index in `text`, when it is one of this `format`. *)
     export decode (text, format) = match jsonDecode text
         Error msg => Error(message = msg)
         Success doc => match Types::jInt (doc, "format", 0) == format
             false => Error(message = "the index has another format")
-            true => Success(value = Types::IndexStore(files = filesIn doc, units = mapList (itemsAt (doc, "units"), unitAt), verdicts = verdictsIn doc))
+            true => Success(value = Types::IndexStore(reading = Types::jStr (doc, "reading", ""), files = filesIn doc, units = mapList (itemsAt (doc, "units"), unitAt), verdicts = Map ()))
 
     noFile () = Types::FileEntry(digest = "", asTest = false, declares = [], holds = [], skipped = "")
 
@@ -53,13 +54,11 @@ module IndexCodec
 
     factsNode (f : Types::Facts) =
         JsonObject [
-        JsonMember "names" (texts f.names),
-        JsonMember "mentions" (texts f.mentions),
         JsonMember "decisions" (decisionNodes f.decisions),
         JsonMember "tags" (JsonInt f.tags),
         JsonMember "others" (JsonInt (Types::othersRank f.others)),
         JsonMember "whenTested" (decisionNodes f.whenTested),
-        JsonMember "inputs" (JsonArray (mapList (f.inputs, \i => JsonArray [JsonString i.callee, JsonString i.value, JsonInt i.column]))),
+        JsonMember "inputs" (JsonArray (mapList (f.inputs, \i => JsonArray [JsonString i.value, JsonInt i.column]))),
         JsonMember "suppressed" (JsonBool f.suppressed)
         ]
 
@@ -94,11 +93,6 @@ module IndexCodec
     fileAt node =
         Types::FileEntry(digest = Types::jStr (node, "digest", ""), asTest = Types::jBool (node, "asTest", false), declares = Types::jTexts (node, "declares"), holds = Types::jTexts (node, "holds"), skipped = Types::jStr (node, "skipped", ""))
 
-    verdictsIn doc = foldList (membersAt (doc, "verdicts"), Map (), addVerdict)
-
-    addVerdict (m, member) = match member
-        JsonMember key node => mapSet (m, key, Report::verdictFromJson node)
-
     unitAt node =
         Types::CodeUnit(
         id = Types::jStr (node, "id", ""),
@@ -115,8 +109,6 @@ module IndexCodec
 
     factsAt node =
         Types::Facts(
-        names = Types::jTexts (node, "names"),
-        mentions = Types::jTexts (node, "mentions"),
         decisions = decisionsAt (node, "decisions"),
         tags = Types::jInt (node, "tags", 0),
         others = Types::othersAt (Types::jInt (node, "others", 0)),
@@ -130,5 +122,5 @@ module IndexCodec
         Types::Decision(value = Types::jStr (node, "value", ""), asked = Types::jBool (node, "asked", false), canned = Types::jBool (node, "canned", false), respelled = Types::jBool (node, "respelled", false), line = Types::jInt (node, "line", 0))
 
     inputAt node = match node
-        JsonArray [callee, value, column] => Inputs::Input(callee = jsonText callee ?: "", value = jsonText value ?: "", column = jsonInt column ?: -1)
-        _ => Inputs::Input(callee = "", value = "", column = -1)
+        JsonArray [value, column] => Inputs::Input(value = jsonText value ?: "", column = jsonInt column ?: -1)
+        _ => Inputs::Input(value = "", column = -1)

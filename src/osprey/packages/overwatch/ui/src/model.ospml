@@ -5,8 +5,8 @@ namespace overwatch_ui
 
 import ui::Lists
 
-(** A test beside a reported function. `shares` are the texts it hands over that
-    the function decides on. A test without any only runs the function. *)
+(** A test that is near a listed function. `shares` are the texts it passes in
+    that the function decides on. *)
 type NeighborItem =
     testId : string
     testPath : string
@@ -40,20 +40,30 @@ type ReportStats =
     filesReparsed : int
     codeUnits : int
     testUnits : int
-    suppressed : int
     added : int
     updated : int
     unchanged : int
 
-(** A report. `judgeProblem` is the last error of the judge, or empty.
-    `skipped` names the files that could not be read, each with its reason.
-    `undecided` holds the functions that Overwatch cannot tell about. They are
-    no findings. *)
+(** How many functions ended where: reported, undecided, cleared by the judge,
+    without a test that is near enough, waiting for a judge, or left alone by
+    their author. *)
+type Endings =
+    reported : int
+    undecided : int
+    cleared : int
+    withoutTest : int
+    waiting : int
+    leftAlone : int
+
+(** A report. `judge` names who was asked, and `judgeProblem` is its last error,
+    or empty. `skipped` names the files that could not be read, each with its
+    reason. `undecided` holds the functions that the source gives a reason to
+    look at. They are no findings. *)
 type ReportData =
     root : string
-    judgeMode : string
+    judge : string
     judgeProblem : string
-    unasked : int
+    endings : Endings
     stats : ReportStats
     skipped : List<string>
     findings : List<FindingItem>
@@ -62,16 +72,15 @@ type ReportData =
 (** Settings that go before those of `.overwatch.toml`. An empty one leaves that
     file, or else the default, in charge. *)
 type ModelSettings =
-    judgeMode : string
+    closeness : string
     judgeProvider : string
     judgeModel : string
     judgeUrl : string
     judgeApiKeyEnv : string
 
-(** One setting under its name in `.overwatch.toml`, with its flag. *)
+(** One setting under its name in `.overwatch.toml`. *)
 type NamedSetting =
     name : string
-    flag : string
     value : string
 
 (** The source that is shown beside a finding. *)
@@ -104,15 +113,15 @@ module Models
 
     (** The counts of a scan that read nothing. *)
     export emptyStats () =
-        ReportStats(filesScanned = 0, filesReparsed = 0, codeUnits = 0, testUnits = 0, suppressed = 0, added = 0, updated = 0, unchanged = 0)
+        ReportStats(filesScanned = 0, filesReparsed = 0, codeUnits = 0, testUnits = 0, added = 0, updated = 0, unchanged = 0)
 
     (** The report before the first scan. *)
     export emptyReport () =
-        ReportData(root = "", judgeMode = "off", judgeProblem = "", unasked = 0, stats = emptyStats (), skipped = [], findings = [], undecided = [])
+        ReportData(root = "", judge = "", judgeProblem = "", endings = Endings(reported = 0, undecided = 0, cleared = 0, withoutTest = 0, waiting = 0, leftAlone = 0), stats = emptyStats (), skipped = [], findings = [], undecided = [])
 
     (** Settings that leave everything to `.overwatch.toml`. *)
     export defaultSettings () =
-        ModelSettings(judgeMode = "", judgeProvider = "", judgeModel = "", judgeUrl = "", judgeApiKeyEnv = "")
+        ModelSettings(closeness = "", judgeProvider = "", judgeModel = "", judgeUrl = "", judgeApiKeyEnv = "")
 
     (** No source to show yet. *)
     export emptySnippets () =
@@ -120,13 +129,13 @@ module Models
 
     // --- Settings ---
 
-    (** Every setting of `s` with its name and its flag. *)
+    (** Every setting of `s` with its name. *)
     export named (s : ModelSettings) = [
-    NamedSetting(name = "judge.mode", flag = "--judge", value = s.judgeMode),
-    NamedSetting(name = "judge.provider", flag = "--judge-provider", value = s.judgeProvider),
-    NamedSetting(name = "judge.model", flag = "--judge-model", value = s.judgeModel),
-    NamedSetting(name = "judge.url", flag = "--judge-url", value = s.judgeUrl),
-    NamedSetting(name = "judge.api_key_env", flag = "--judge-api-key-env", value = s.judgeApiKeyEnv)
+    NamedSetting(name = "nearest.closeness", value = s.closeness),
+    NamedSetting(name = "judge.provider", value = s.judgeProvider),
+    NamedSetting(name = "judge.model", value = s.judgeModel),
+    NamedSetting(name = "judge.url", value = s.judgeUrl),
+    NamedSetting(name = "judge.api_key_env", value = s.judgeApiKeyEnv)
     ]
 
     (** Those settings of `s` that say something. *)
@@ -135,29 +144,45 @@ module Models
     (** `s` with the setting `name` changed. A new provider starts with its own
         default model. A name that is no setting changes nothing. *)
     export with (s : ModelSettings, name, value) = match name
-        "judge.mode" => s(judgeMode = value)
+        "nearest.closeness" => s(closeness = value)
         "judge.provider" => s(judgeProvider = value, judgeModel = "")
         "judge.model" => s(judgeModel = value)
         "judge.url" => s(judgeUrl = value)
         "judge.api_key_env" => s(judgeApiKeyEnv = value)
         _ => s
 
+    // The flag that gives one setting, as `NAME=VALUE` behind it.
+    SET = "--set"
+
+    // The settings so far, and whether the next argument is one.
+    type Reading =
+        isNext : bool
+        settings : ModelSettings
+
     (** The settings that the program's own arguments give. *)
     export settingsFrom arguments =
-        foldList (named (defaultSettings ()), defaultSettings (), \(s, n) => with (s, n.name, Lists::after (arguments, n.flag, "")))
+        done = foldList (arguments, Reading(isNext = false, settings = defaultSettings ()), readArgument)
+        done.settings
+
+    readArgument (r : Reading, argument) =
+        at = indexOf (argument, "=") ?: 0
+        next = r(isNext = argument == SET)
+        match r.isNext && at > 0
+            true => next(settings = with (r.settings, take (argument, at), drop (argument, satAdd at 1)))
+            false => next
 
     (** What `overwatch` is started with to scan `root`. With `changed` it reads
         only that file again. *)
     export scanArgs (root, s, changed) =
-        flags = foldList (chosen s, [], \(acc, n) => listConcat acc [n.flag, trim n.value])
+        flags = foldList (chosen s, [], \(acc, n) => listConcat acc [SET, "${n.name}=${trim n.value}"])
         delta = match isEmpty changed
             true => []
             false => ["--changed", changed]
         listConcat ["scan", root, "--format", "json"] (listConcat delta flags)
 
-    (** How long a scan may take, in milliseconds. A judge takes much longer
-        than the rules, and the settings file may turn it on. *)
-    export SCAN_TIMEOUT = 900000
+    (** How long a scan may take, in milliseconds. The first one of a large
+        workspace asks the embedding model about every function and test. *)
+    export SCAN_TIMEOUT = 7200000
 
     // --- Places ---
 
@@ -173,16 +198,16 @@ module Models
 
     // --- Choosing findings ---
 
-    (** The functions of `rep` that the filter `suspect`, `review`, `undecided`
-        or `all` lists. Findings go before undecided functions. *)
+    (** The functions of `rep` that the filter `reported`, `undecided` or `all`
+        lists. Findings go before undecided functions. *)
     export listed (rep : ReportData, filter) = match filter
-        "suspect" => filterList (rep.findings, \f => f.severity != REVIEW)
-        "review" => filterList (rep.findings, \f => f.severity == REVIEW)
+        "reported" => rep.findings
         "undecided" => rep.undecided
         _ => listConcat rep.findings rep.undecided
 
-    // A finding that is worth a check and no more.
-    REVIEW = "NeedsReview"
+    (** True when no function of `rep` still waits for somebody to decide. *)
+    export isSettled (rep : ReportData) =
+        satAdd rep.endings.undecided rep.endings.waiting == 0
 
     (** The finding with the id `selectedId`, or else the first one. *)
     export selectedFinding (findings, selectedId) =
@@ -207,11 +232,15 @@ module Models
         Error msg => Error(message = "the report is not JSON: ${msg}")
         Success doc => match jsonInt (jsonField (field (doc, "stats")) "codeUnits" ?: JsonNull)
             Error _ => Error(message = "the report has no counts")
-            Success _ => match field (doc, "findings")
-                JsonArray found => match field (doc, "undecided")
-                    JsonArray open => complete (doc, mapList (found, decodeFinding), mapList (open, decodeFinding))
-                    _ => Error(message = "the report has no list of undecided functions")
-                _ => Error(message = "the report has no list of findings")
+            Success _ => match jsonInt (jsonField (field (doc, "standings")) "waiting" ?: JsonNull)
+                Error _ => Error(message = "the report does not say where the functions ended")
+                Success _ => withLists doc
+
+    withLists doc = match field (doc, "findings")
+        JsonArray found => match field (doc, "undecided")
+            JsonArray open => complete (doc, mapList (found, decodeFinding), mapList (open, decodeFinding))
+            _ => Error(message = "the report has no list of undecided functions")
+        _ => Error(message = "the report has no list of findings")
 
     complete (doc, findings, undecided) = match filterList (listConcat findings undecided, \f => isEmpty f.symbol || isEmpty f.path || isEmpty f.severity)
         [] => Success(value = decoded (doc, findings, undecided))
@@ -221,13 +250,22 @@ module Models
         judge = field (doc, "judge")
         ReportData(
         root = str (doc, "root"),
-        judgeMode = str (doc, "judgeMode"),
+        judge = str (judge, "provider"),
         judgeProblem = str (judge, "lastError"),
-        unasked = int0 (judge, "unasked"),
+        endings = decodeEndings (field (doc, "standings")),
         stats = decodeStats (field (doc, "stats")),
         skipped = mapList (items (doc, "skipped"), \s => "${str (s, "path")}: ${str (s, "reason")}"),
         findings = findings,
         undecided = undecided)
+
+    decodeEndings node =
+        Endings(
+        reported = int0 (node, "reported"),
+        undecided = int0 (node, "undecided"),
+        cleared = int0 (node, "cleared"),
+        withoutTest = int0 (node, "without-test"),
+        waiting = int0 (node, "waiting"),
+        leftAlone = int0 (node, "left-alone"))
 
     decodeStats node =
         ReportStats(
@@ -235,7 +273,6 @@ module Models
         filesReparsed = int0 (node, "filesReparsed"),
         codeUnits = int0 (node, "codeUnits"),
         testUnits = int0 (node, "testUnits"),
-        suppressed = int0 (node, "suppressed"),
         added = int0 (node, "added"),
         updated = int0 (node, "updated"),
         unchanged = int0 (node, "unchanged"))

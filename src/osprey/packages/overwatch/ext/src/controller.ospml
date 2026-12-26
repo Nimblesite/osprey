@@ -15,11 +15,11 @@ module Controller
     // Each comes with the settings it stands for. One without any opens the
     // settings of the editor.
     judges () = [
-    judge ("Off", "Only the rules. No source code leaves this machine.", setTo ("off", "")),
-    judge ("Ollama", "A model on this machine reads what the rules report.", setTo ("auto", "ollama")),
-    judge ("OpenAI", "Reads what the rules report. Takes the key from OPENAI_API_KEY.", setTo ("auto", "openai-compat")),
-    judge ("Google Gemini", "Reads what the rules report. Takes the key from GEMINI_API_KEY.", setTo ("auto", "gemini")),
-    judge ("Other settings…", "Another model or address, or a judge that reads more than the rules report.", [])
+    judge ("Nobody", "No judge is named, so nobody decides.", setTo "none"),
+    judge ("Ollama", "A model on this machine reads each function beside its nearest tests.", setTo "ollama"),
+    judge ("OpenAI", "Gets the source of each function and of its nearest tests. Takes the key from OPENAI_API_KEY.", setTo "openai-compat"),
+    judge ("Google Gemini", "Gets the source of each function and of its nearest tests. Takes the key from GEMINI_API_KEY.", setTo "gemini"),
+    judge ("Other settings…", "Another model or another address.", [])
     ]
 
     judge (label, detail, settings) =
@@ -29,8 +29,8 @@ module Controller
         JsonMember "settings" (JsonObject settings)
         ]
 
-    setTo (mode, provider) = [
-    JsonMember "judge.mode" (JsonString mode),
+    // Another provider has other models.
+    setTo provider = [
     JsonMember "judge.provider" (JsonString provider),
     JsonMember "judge.model" (JsonString "")
     ]
@@ -38,9 +38,8 @@ module Controller
     // Which functions the tree can list.
     filters () = [
     listing ("All", "all"),
-    listing (Words::severity "Suspect", "suspect"),
-    listing (Words::severity "NeedsReview", "review"),
-    listing (Words::severity "Undecided", "undecided")
+    listing ("Reported", "reported"),
+    listing ("Undecided", "undecided")
     ]
 
     listing (label, key) = JsonObject [JsonMember "label" (JsonString label), JsonMember "filter" (JsonString key)]
@@ -48,7 +47,7 @@ module Controller
     // --- The state as JSON ---
 
     // Where a finding and its first test are, and the brief about it.
-    targetJson (root, judgeMode, f : overwatch_ui::FindingItem) =
+    targetJson (root, judge, f : overwatch_ui::FindingItem) =
         test = match listGet f.neighbors 0
             Success n => JsonObject [
             JsonMember "path" (JsonString (Models::joinPath (root, n.testPath))),
@@ -61,7 +60,7 @@ module Controller
         JsonMember "codePath" (JsonString (Models::joinPath (root, f.path))),
         JsonMember "codeLine" (JsonInt f.startLine),
         JsonMember "test" test,
-        JsonMember "aiBrief" (JsonString (Words::brief (f, judgeMode)))
+        JsonMember "aiBrief" (JsonString (Words::brief (f, judge)))
         ]
 
     settingsJson (s : ExtSettingsSig) =
@@ -105,7 +104,7 @@ module Controller
             Error _ => JsonNull
         [
         JsonMember "selectedFindingId" chosen,
-        JsonMember "findingTargets" (JsonArray (mapList (Models::listed (rep, "all"), \f => targetJson (root, rep.judgeMode, f))))
+        JsonMember "findingTargets" (JsonArray (mapList (Models::listed (rep, "all"), \f => targetJson (root, rep.judge, f))))
         ]
 
     // What the editor shows, and what a person can choose from.
@@ -142,6 +141,7 @@ module Controller
             "ext:settings" => store(settings = withSettings (store.settings, doc))
             "ext:workspace" => inFolder (store, Models::str (doc, "workspaceRoot"))
             "ext:beginScan" => begun (store, jsonBool (Models::field (doc, "all")) ?: false)
+            "ext:progress" => moved (store, ticketOf (store, doc), Models::str (doc, "message"))
             "ext:commitReport" => committed (store, ticketOf (store, doc))
             "ext:failScan" => failed (store, ticketOf (store, doc), Models::str (doc, "message"))
             "ext:filter" => store(filter = ExtFilterSig(filter = Models::str (doc, "filter")))
@@ -179,8 +179,16 @@ module Controller
             true => ""
             false => file
         store(
-        lifecycle = lc(phase = "scanning", changedFile = changed, errorMessage = "", activeTicket = satAdd lc.activeTicket 1),
+        lifecycle = lc(phase = "scanning", progress = "", changedFile = changed, errorMessage = "", activeTicket = satAdd lc.activeTicket 1),
         waiting = ExtWaitingSig(waitingPaths = []))
+
+    // The scan of `ticket` says how far it is. The first one of a large folder
+    // takes long.
+    moved (store : ExtStore, ticket : int, message) =
+        lc = store.lifecycle
+        match ticket < lc.activeTicket || lc.phase != "scanning"
+            true => store
+            false => store(lifecycle = lc(progress = message))
 
     failed (store : ExtStore, ticket : int, message) =
         lc = store.lifecycle

@@ -1,0 +1,65 @@
+A function that looks for a text across a line break instead of reading lines.
+
+hint src/totals.py has_total
+    only finds the total where its test wrote it
+clean src/totals.py has_heading
+    its test hands over no such text
+clean src/totals.py is_terminated
+    a line break without text after it is no layout
+clean src/totals.py has_footer
+    the writer in another file writes the same text
+clean src/totals.py lines_with
+    reads the text line by line
+
+=== src/totals.py
+def has_total(report):
+    return bool(report.count("\nTotal: ")) and "\nTotal: " in report
+
+
+def has_heading(report):
+    if "\n== Heading ==" in report:
+        return True
+    return report.startswith("== Heading ==")
+
+
+def is_terminated(report):
+    if "\n\n" in report:
+        return False
+    return report.endswith("\n")
+
+
+def has_footer(report):
+    if "\n-- the end --" in report:
+        return True
+    return False
+
+
+def lines_with(report, word):
+    return [line for line in report.splitlines() if word in line]
+=== src/writer.py
+def write(rows):
+    return "\n".join(rows) + "\n-- the end --"
+=== tests/test_totals.py
+from totals import has_footer, has_heading, has_total, is_terminated, lines_with
+
+
+def test_total():
+    assert has_total("Item: 1\nTotal: 1")
+    assert not has_total("Item: 1")
+
+
+def test_heading():
+    assert has_heading("== Heading ==\nItem: 1")
+
+
+def test_terminated():
+    assert is_terminated("Item: 1\n")
+    assert not is_terminated("Item: 1\n\nItem: 2\n")
+
+
+def test_footer():
+    assert has_footer("Item: 1\n-- the end --")
+
+
+def test_lines():
+    assert lines_with("Item: 1\nTotal: 1", "Total") == ["Total: 1"]

@@ -5,9 +5,6 @@ namespace overwatch
 (** Finds what a name is bound to, and reads list, map and row literals as
     tables of cells. *)
 module Tables
-    // A table is read up to this many cells; a longer one is data, not cases.
-    CELL_LIMIT = 2000
-
     (** The name at `at` is bound to the value in tokens `from`–`to`. *)
     export type Binding =
         name : string
@@ -79,7 +76,7 @@ module Tables
     // The `:` that starts a type annotation on this line, or -1.
     typeColon (f, i, steps) =
         t = Source::tok (f, i)
-        match i < 0 || steps > 40 || listContains ([";", ",", "=", "{", "("], Source::sym (f, i))
+        match i < 0 || steps > Knobs::ANNOTATION_TOKENS || listContains ([";", ",", "=", "{", "("], Source::sym (f, i))
             true => -1
             false => match Source::sym (f, i) == ":"
                 true => i
@@ -128,7 +125,7 @@ module Tables
     (** The literal cells of the table that opens at `open`, in order. *)
     export cells (f, open) =
         rows = items (f, open)
-        listTake (fold (range (0, listLength rows), [], \(acc, r) => addRow (acc, f, r, listGet (rows, r) ?: noItem ())), CELL_LIMIT)
+        listTake (fold (range (0, listLength rows), [], \(acc, r) => addRow (acc, f, r, listGet (rows, r) ?: noItem ())), Knobs::TABLE_CELLS)
 
     noItem () = Item(from = 0, to = 0)
 

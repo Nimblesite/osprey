@@ -115,7 +115,7 @@ Then, in this order:
 
 [#566](https://github.com/Nimblesite/osprey/issues/566) → [#545](https://github.com/Nimblesite/osprey/issues/545) (waits for Dart). [#595](https://github.com/Nimblesite/osprey/issues/595) a curried function that calls itself in tail position exhausts the stack: needs an uncurried worker the checker and code generator both know, not a patch in the tail-call pass. Wasm: [#537](https://github.com/Nimblesite/osprey/issues/537), [#823](https://github.com/Nimblesite/osprey/issues/823) `tail_call_behind_logic` exhausts the Wasm call stack under wasmtime.
 
-[Overwatch](tooling/overwatch.md) ([spec](../specs/tooling/Overwatch.md)): finds functions that recognise the inputs of their own tests. It runs in CI over this whole repository; open are the kinds of overfitting it misses and measuring its judge.
+[Overwatch](tooling/overwatch.md) ([spec](../specs/tooling/Overwatch.md)): finds functions that recognise the inputs of their own tests. Vectors, the tests that are near, the judge's place and the CI gate are built; open are the corpus of real code that measures it, the comparison with the reference tool, the first mechanical proof on an AST and a key for the judge.
 
 Every lowering added or changed here lands with its `ir_lean` proof in the same PR ([CPP.5](proofs/contracts-and-verified-code.md#critical-projects-first-the-ir-the-compiler-emits)).
 

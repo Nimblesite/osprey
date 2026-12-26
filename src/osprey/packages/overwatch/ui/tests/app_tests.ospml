@@ -24,6 +24,7 @@ module App_tests
     context (platform, arguments) = Runtime::host (1700000000, 0, platform, "/home/ada", arguments)
 
     VSCODE = ["--root", "/work/shop"]
+    DESKTOP = ["--root", "/work/shop", "--bin", "/bin/overwatch", "--set", "judge.provider=none"]
 
     // One step of the program. `slice` is what the host holds.
     stepOn (platform, arguments, slice, store, message) =
@@ -72,13 +73,13 @@ module App_tests
         expect (done.stepStore.notice.statusMessage, "Copied the brief for an AI agent.")
 
     desktop () =
-        s0 = started ("macos", ["--root", "/work/shop", "--bin", "/bin/overwatch", "--judge", "off"])
+        s0 = started ("macos", DESKTOP)
         expect (asked s0, "scan:1 run")
         s1 = answered ("macos", Model_tests::shopJson (), s0.stepStore, "scan:1")
         expect (asked s1, "sources:2 read-texts")
         saved = tapped ("macos", s1.stepStore, overwatch_ui::CopyAiBrief)
         expect (asked saved, "save-brief save-file")
-        forEachList (saved.writes, \w => Checks::has (w.sliceText, "Overwatch reports `slug` as likely overfitted."))
+        forEachList (saved.writes, \w => Checks::has (w.sliceText, "A judge calls `slug` overfitted to its tests."))
         expect (listLength saved.writes, 1)
         // A person who closes the dialog gets no error.
         closed = refused ("macos", saved.stepStore, "save-brief", "cancelled")
@@ -95,22 +96,22 @@ module App_tests
 
     judgeOf (s : ui::Step<overwatch_ui::Store>) =
         flags = join (mapList (s.requests, \r => flagsOf r.capability), "")
-        "${s.stepStore.layout.sheetOpen} ${flags} ${s.stepStore.settings.judgeMode}"
+        "${s.stepStore.layout.sheetOpen} ${flags} ${s.stepStore.settings.judgeProvider}"
 
-    edited (store, value) = stepOn ("macos", [], "", store, ui::Chose(chooser = overwatch_ui::EditSetting(settingName = "judge.mode"), chosen = value))
+    edited (store, value) = stepOn ("macos", [], "", store, ui::Chose(chooser = overwatch_ui::EditSetting(settingName = "judge.provider"), chosen = value))
 
     settings () =
-        s0 = started ("macos", ["--root", "/work/shop", "--bin", "/bin/overwatch", "--judge", "off"])
-        expect (judgeOf s0, "false --judge off off")
+        s0 = started ("macos", DESKTOP)
+        expect (judgeOf s0, "false --set judge.provider=none none")
         sheet = tapped ("macos", s0.stepStore, overwatch_ui::OpenSettingsSheet)
-        always = edited (sheet.stepStore, "always")
-        expect (judgeOf always, "true  always")
-        expect (judgeOf (tapped ("macos", always.stepStore, overwatch_ui::CloseSettingsSheet)), "false  off")
-        applied = tapped ("macos", always.stepStore, overwatch_ui::ApplySettings)
-        expect (judgeOf applied, "false --judge always always")
+        chosen = edited (sheet.stepStore, "ollama")
+        expect (judgeOf chosen, "true  ollama")
+        expect (judgeOf (tapped ("macos", chosen.stepStore, overwatch_ui::CloseSettingsSheet)), "false  none")
+        applied = tapped ("macos", chosen.stepStore, overwatch_ui::ApplySettings)
+        expect (judgeOf applied, "false --set judge.provider=ollama ollama")
         // Closing the sheet later returns to what was applied.
-        again = edited ((tapped ("macos", applied.stepStore, overwatch_ui::OpenSettingsSheet)).stepStore, "auto")
-        expect (judgeOf (tapped ("macos", again.stepStore, overwatch_ui::CloseSettingsSheet)), "false  always")
+        again = edited ((tapped ("macos", applied.stepStore, overwatch_ui::OpenSettingsSheet)).stepStore, "gemini")
+        expect (judgeOf (tapped ("macos", again.stepStore, overwatch_ui::CloseSettingsSheet)), "false  ollama")
         // VS Code has its own place for settings.
         editorSettings = tapped ("vscode", (started ("vscode", VSCODE)).stepStore, overwatch_ui::OpenSettingsSheet)
         expect ("${asked editorSettings} ${editorSettings.stepStore.layout.sheetOpen}", "settings host-call false")
@@ -150,13 +151,13 @@ module App_tests
     filters () =
         f = Model_tests::slug ()
         rep = Model_tests::shop ()
-        four = rep(findings = [f(id = "a"), f(id = "b", severity = "NeedsReview"), f(id = "c", severity = "Overfitted")], undecided = [f(id = "d", severity = "Undecided")])
+        four = rep(findings = [f(id = "a", severity = "Proven"), f(id = "b"), f(id = "c")], undecided = [f(id = "d", severity = "Undecided")])
         s0 = Signals::setSelection (Signals::setReport (Signals::initial (), four), "c")
-        likely = tapped ("macos", s0, overwatch_ui::SetFilter(filterKey = "suspect"))
-        expect (likely.stepStore.selection.selectedId, "c")
-        check = tapped ("macos", s0, overwatch_ui::SetFilter(filterKey = "review"))
-        expect ("${check.stepStore.selection.selectedId} ${asked check}", "b sources:1 read-texts")
+        found = tapped ("macos", s0, overwatch_ui::SetFilter(filterKey = "reported"))
+        expect (found.stepStore.selection.selectedId, "c")
         open = tapped ("macos", s0, overwatch_ui::SetFilter(filterKey = "undecided"))
-        expect (open.stepStore.selection.selectedId, "d")
+        expect ("${open.stepStore.selection.selectedId} ${asked open}", "d sources:1 read-texts")
+        back = tapped ("macos", open.stepStore, overwatch_ui::SetFilter(filterKey = "reported"))
+        expect (back.stepStore.selection.selectedId, "a")
         ids = \key => join (mapList (Models::listed (four, key), \x => x.id), ",")
-        expect ("${ids "all"} ${ids "suspect"} ${ids "review"} ${ids "undecided"}", "a,b,c,d a,c b d")
+        expect ("${ids "all"} ${ids "reported"} ${ids "undecided"}", "a,b,c,d a,b,c d")

@@ -604,7 +604,10 @@ _deslop:
 # [OVERWATCH-CI-GATE] _overwatch builds Overwatch the way CI uses it and runs its own tests: the scanner, the
 # desktop view and the editor extension under both memory managers, then the gate with the real program. No
 # other job runs them, because the package is in unpublished.txt. _overwatch-scan is the gate itself: it reads
-# this whole repository and fails on any function that decides on the data of its own tests.
+# this whole repository and fails when a function is reported or nobody could decide about one. It needs the
+# embedding model on this machine: `ollama pull embeddinggemma:300m-qat-q4_0`, or on Linux
+# `bash src/osprey/packages/overwatch/scripts/embedder.sh`. The first run asks about every function and test,
+# which takes over an hour; later runs ask about what changed.
 OVERWATCH_DIR := src/osprey/packages/overwatch
 OVERWATCH_SUITES := tests ui/tests ext/tests
 .PHONY: _overwatch_build _overwatch-scan
@@ -628,7 +631,7 @@ _test_overwatch_editor: $(OVERWATCH_EDITOR)/node_modules/.package-lock.json _run
 	npm --prefix $(OVERWATCH_EDITOR) test
 
 _overwatch-scan: _overwatch_build
-	OVERWATCH_BIN=target/overwatch OVERWATCH_DIFF_ONLY=false OVERWATCH_FAIL_ON=review bash $(OVERWATCH_DIR)/scripts/ci-gate.sh
+	OVERWATCH_BIN=target/overwatch OVERWATCH_DIFF_ONLY=false bash $(OVERWATCH_DIR)/scripts/ci-gate.sh
 
 # Package, agent and Python-port steps behind `make test`.
 .PHONY: _test_packages _coverage_check_packages

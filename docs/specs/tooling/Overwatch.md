@@ -351,6 +351,8 @@ A constant text counts when its **place in the syntax** makes the function decid
 - a key or member of a table that the function looks into: it indexes the table, asks it a question (`text in TABLE`, `TABLE.get(text)`), searches it in a loop, or hands it to a call beside the text,
 - an argument of a call that is itself a condition, such as `text.contains("…")`.
 
+A table is looked into only when the question names something that the function has: one of its parameters, a name that it gave a value, or, in a method, whatever its object holds. A lambda counts when it compares one of these. A table that a function only builds, joins or walks through answers no question: `[…].join("; ")`, `[…].map(PathBuf::from)`, `[…].map(|dir| dir.join(tool))`.
+
 No function, method or type is recognised by its name ([NO-NAME-SEARCH-OVERFIT]). In C, where every comparison of texts is a call, a single text is therefore never enough.
 
 ### What it answers `[OVERWATCH-ANSWERS]`
@@ -600,9 +602,9 @@ A report is for a person to act on ([OVERWATCH-DETECT-ONLY]): it says what to lo
 
 ### CI gate `[OVERWATCH-CI-GATE]`
 
-[`action.yml`](../../../src/osprey/packages/overwatch/action.yml) runs [`scripts/ci-gate.sh`](../../../src/osprey/packages/overwatch/scripts/ci-gate.sh). It reads the whole folder anew, because a test in any file can count for a function, and it keeps [what it keeps](#what-is-kept-overwatch-index-overwatch-incremental-overwatch-vectors-overwatch-verdicts) outside of the checkout, so that nothing a pull request brings along is trusted. In a pull request it reports on what the changed files have a part in, unless `diff-only` is `false`. It fails on undecided functions too, unless `fail-on` says otherwise. Without a judge those are the functions with a hint, and a function that waits for a judge fails nothing.
+[`action.yml`](../../../src/osprey/packages/overwatch/action.yml) runs [`scripts/ci-gate.sh`](../../../src/osprey/packages/overwatch/scripts/ci-gate.sh). It reads the whole folder anew, because a test in any file can count for a function, and it keeps [what it keeps](#what-is-kept-overwatch-index-overwatch-incremental-overwatch-vectors-overwatch-verdicts) outside of the checkout, so that nothing a pull request brings along is trusted: it refuses a folder inside of the scanned one, and when `keep` names none, each repository gets one below the home folder of whoever runs the gate. With `embedder` it starts the embedding model on that machine first ([`scripts/embedder.sh`](../../../src/osprey/packages/overwatch/scripts/embedder.sh)). In a pull request it reports on what the changed files have a part in, unless `diff-only` is `false`. It fails on undecided functions too, unless `fail-on` says otherwise. Without a judge those are the functions with a hint, and a function that waits for a judge fails nothing.
 
-This repository's `CI` runs it on every pull request over everything, with no allowed findings: `make _overwatch-scan` does the same locally. Nothing is on an allow-list. A false alarm is a defect of Overwatch, and a [fixture](#fixtures-overwatch-fixtures-overwatch-reading) keeps its case.
+This repository's `CI` runs it on every pull request over everything, with no allowed findings: `make _overwatch-scan` does the same locally. The vectors go from one run to the next in the cache of `CI`. When there are none yet, twenty machines make one part each. Nothing is on an allow-list. A false alarm is a defect of Overwatch, and a [fixture](#fixtures-overwatch-fixtures-overwatch-reading) keeps its case.
 
 ### Agents `[OVERWATCH-MCP]`
 
@@ -628,14 +630,17 @@ The extension writes two files, each only when a person asks for it: the editor'
 
 `osprey math` compiles [`src/score_math.lean`](../../../src/osprey/packages/overwatch/src/score_math.lean) into the module that Overwatch runs. [`ScoreMathProofs.lean`](../../../src/toolchain/benchmarks/proof/tools/ScoreMathProofs.lean) imports that very file, and CI checks it (`make _test_overwatch_proofs`):
 
-- `verdict`, which weighs the evidence: it reports nothing without a text, nothing when a test does not hand over every text, nothing when another file holds one, and nothing about a function that refuses other texts, or hands them back unless its answers respell theirs. It never calls one text alone suspect, and the shortcut that skips hopeless functions loses no finding.
+- `standing`, which says where a function ends. Every function ends in one of the six places of a report. It is cleared only when the judge called it legitimate and named one of the tests beside it. What the source settles and what the judge calls overfitted are reported, whatever else is known. A function with a hint is always listed, one whose tests nobody judged waits, and only its author takes a function out of the scan.
+- `pointsAt`, which says whether the texts that a function decides on point at its tests. It gives no hint without a text, none when a test does not hand over every text, none when another file holds one, none from ordinary words alone, and one text alone has to be very odd. The shortcut that skips hopeless functions loses no hint.
+- `nearer` and `isClose`, which order the tests of a function and cut them off. Both go by the cosine exactly: no product overflows and nothing is rounded. The order has no circles, tests that are as near as each other form groups, and a test that is nearer than a close one is close too.
+- `markOf` and `componentOf`, which write and read a vector. What was written is what is read, and whatever a file holds stays within the bounds that keep the products exact.
 - `clampAsideWidth` and `clampWindowLines`: their results stay in range and leave values in range alone.
 
-`make _test_math_oracle` compares Lean and the compiled module bit for bit. The proofs do **not** say that the counts handed to `verdict` are right or that a reported function is overfitted. Reading, evidence, the two rules with one fixed severity (`line-pattern` and `test-mode`) and everything around them are tested, not proved.
+`make _test_math_oracle` compares Lean and the compiled module bit for bit. The proofs do **not** say that the counts handed to `pointsAt` are right, that a vector says what code means, or that a reported function is overfitted. Reading, evidence, the two rules with one fixed severity (`line-pattern` and `test-mode`) and everything around them are tested, not proved.
 
 ### Fixtures `[OVERWATCH-FIXTURES]` `[OVERWATCH-READING]`
 
-[`corpus/`](../../../src/osprey/packages/overwatch/corpus/README.md) holds small workspaces with what must be found in each, and source files with what must be read from them. They are Overwatch's own tests: most were written for it, `false-flags/` keeps one case of each kind of false alarm, and `real/` keeps cases from this repository's history. They show that Overwatch does what this spec says. They count for no figure about its accuracy.
+[`fixtures/`](../../../src/osprey/packages/overwatch/fixtures/README.md) holds small workspaces with what must be found in each, and source files with what must be read from them. They are Overwatch's own tests: most were written for it, `false-flags/` keeps one case of each kind of false alarm, and `real/` keeps cases from this repository's history. They show that Overwatch does what this spec says. They count for no figure about its accuracy.
 
 ### The corpus of real code `[OVERWATCH-CORPUS]`
 
