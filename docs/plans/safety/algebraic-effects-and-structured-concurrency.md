@@ -1,10 +1,15 @@
 # Algebraic effects and structured concurrency
 
-**Open issues:** [#402](https://github.com/Nimblesite/osprey/issues/402) effect-provenance error has no source position · [#346](https://github.com/Nimblesite/osprey/issues/346) GPU and staged-effects spec and coverage gaps · [#397](https://github.com/Nimblesite/osprey/issues/397) HTTP handlers take one global heap lock · [#469](https://github.com/Nimblesite/osprey/issues/469) streaming HTTP and `wss://` receive · [#461](https://github.com/Nimblesite/osprey/issues/461) UDP socket effect
+**Open issues:** [#402](https://github.com/Nimblesite/osprey/issues/402) effect-provenance error has no source position · [#346](https://github.com/Nimblesite/osprey/issues/346) GPU and staged-effects spec and coverage gaps · [#397](https://github.com/Nimblesite/osprey/issues/397) HTTP handlers take one global heap lock · [#469](https://github.com/Nimblesite/osprey/issues/469) streaming HTTP and `wss://` receive · [#461](https://github.com/Nimblesite/osprey/issues/461) UDP socket effect · [#921](https://github.com/Nimblesite/osprey/issues/921) endless recursion through `Success` accepted · [#922](https://github.com/Nimblesite/osprey/issues/922) compiler stack overflow on self-application
 
 Finish scoped row polymorphism, effect ownership, structured concurrency, and their debugger and editor views. The [error-model plan](error-model.md) owns failure and continuation changes.
 
 Contracts: [Algebraic Effects](../../specs/language/0017-AlgebraicEffects.md) (including implicit effects and host operations), [compile-time effects](../../specs/language/0056-Metaprogramming.md#compile-time-effects-meta-effects), [Structured Concurrency](../../specs/language/0036-StructuredConcurrency.md), [Fibers](../../specs/language/0011-LightweightFibersAndConcurrency.md), [WebAssembly target](../../specs/compiler/0022-WebAssemblyTarget.md), [Language Server](../../specs/tooling/0020-LanguageServerAndEditors.md) and [Debugger](../../specs/tooling/0021-Debugger.md).
+
+## Confirmed bugs (2026-12-26)
+
+- [x] [#921](https://github.com/Nimblesite/osprey/issues/921): the payload of `Success` keeps the size of the value it came from (`52e70916`, `fiber_suite/accepted_recursion_ends`).
+- [x] [#922](https://github.com/Nimblesite/osprey/issues/922): following a returned function has a depth bound (`52e70916`, `termination_tests.rs`).
 
 ## Scoped row polymorphism
 
