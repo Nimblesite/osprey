@@ -24,6 +24,8 @@ src/toolchain/benchmarks/proof/tools/EmittedListRules.lean | proves-ir | scripts
 src/toolchain/benchmarks/proof/tools/EmittedFlatListRules.lean | proves-ir | scripts/proof/list-rules-ir-lean.sh | _test_gate_list-flat-rules-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedFlatListGrowth.lean | proves-ir | scripts/proof/list-rules-ir-lean.sh | _test_gate_list-flat-rules-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedSafetyChecks.lean | proves-ir | scripts/proof/safety-ir-lean.sh | _test_gate_safety-ir-lean
+src/toolchain/benchmarks/proof/tools/EmittedArithmeticExact.lean | proves-ir | scripts/proof/safety-ir-lean.sh | _test_gate_safety-ir-lean
+src/toolchain/benchmarks/proof/tools/EmittedSafetySeen.lean | proves-ir | scripts/proof/safety-ir-lean.sh | _test_gate_safety-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedTryFinallyChecks.lean | proves-ir | scripts/proof/try-finally-ir-lean.sh | _test_gate_try-finally-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedTryFinallyGcChecks.lean | proves-ir | scripts/proof/try-finally-ir-lean.sh | _audit_try-finally-gc
 src/toolchain/benchmarks/proof/tools/EmittedBoundsAndPhi.lean | proves-ir | scripts/proof/bounds-phi-ir-lean.sh | _test_gate_bounds-phi-ir-lean
@@ -57,8 +59,10 @@ src/toolchain/benchmarks/proof/tools/LlvmSubset/Ledger.lean | lemmas | LlvmSubse
 src/toolchain/benchmarks/proof/tools/LlvmSubset/ListCursor.lean | lemmas | LlvmSubset.ListCursor | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Memory.lean | lemmas | LlvmSubset.Memory | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/OwnedInsert.lean | lemmas | LlvmSubset.OwnedInsert | _test_gate_llvm-table
+src/toolchain/benchmarks/proof/tools/LlvmSubset/Operators.lean | lemmas | LlvmSubset.Operators | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Runtime.lean | lemmas | LlvmSubset.Runtime | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/RuntimeLedger.lean | lemmas | LlvmSubset.RuntimeLedger | _test_gate_llvm-table
+src/toolchain/benchmarks/proof/tools/LlvmSubset/Steps.lean | lemmas | LlvmSubset.Steps | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/StringRuntime.lean | lemmas | LlvmSubset.StringRuntime | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Syntax.lean | lemmas | LlvmSubset.Syntax | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Tactic.lean | lemmas | LlvmSubset.Tactic | _test_gate_llvm-table

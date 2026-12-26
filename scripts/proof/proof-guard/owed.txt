@@ -5,7 +5,7 @@
 # A line never leaves this list and is never rewritten to ask for less.
 
 # Arithmetic and its faults, as the compiler emits them.
-arithmetic-exact | src/toolchain/crates/osprey-codegen/src/arithmetic.rs | For every pair of `int` values, `+`, `-`, `*`, `intDiv` and `%` answer the exact number or raise the right fault. (EmittedSafetyChecks.lean: chosen pairs.)
+arithmetic-exact | src/toolchain/crates/osprey-codegen/src/arithmetic.rs | For every pair of `int` values, `+`, `-`, `*`, `intDiv` and `%` answer the exact number or raise the right fault. (EmittedArithmeticExact.lean: every pair, for `try` around one operator.)
 first-fault | src/toolchain/crates/osprey-codegen/src/effects/arith_tag.rs | For every input, the first fault ends the expression, and its kind reaches the `try` or handler around the call. (EmittedSafetyChecks.lean: chosen inputs.)
 try-catches-arithmetic | src/toolchain/crates/osprey-codegen/src/effects/abort_try.rs | `try` catches arithmetic faults only: another effect's abort and a missed deadline pass through it, and each `finally` on the way runs once.
 gpu-lowest-fault | src/toolchain/crates/osprey-codegen/src/gpu_kernel.rs | A kernel that faults on the device gives the fault that the host gives, the one of the lowest failing index.

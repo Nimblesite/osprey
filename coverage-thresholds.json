@@ -721,7 +721,7 @@
       },
       "src/osprey/examples/proof/safety/checked_arith.osp (--memory=arc)": {
         "formal_verification": {
-          "ir": 97.32,
+          "ir": 97.78,
           "ir_proved": [
             "main",
             "osp.any.str.union.ArithKind",
@@ -731,10 +731,13 @@
             "safeMul",
             "safeSquare",
             "safeSub",
+            "tryAdd",
             "tryFloatRem",
             "tryIntDiv",
             "tryIntRem",
-            "tryMulAdd"
+            "tryMul",
+            "tryMulAdd",
+            "trySub"
           ]
         }
       },

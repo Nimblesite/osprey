@@ -6,6 +6,7 @@ arithmetic-exact | tested | cargo osprey-cli model_suite | arithmetic::every_ope
 arithmetic-exact | tested | cargo osprey-cli model_suite | arithmetic::every_operator_is_exact_or_faults_on_every_pair_of_bytes | scripts/proof/proof-guard/breaks/arithmetic-exact-fault-kind.patch
 arithmetic-exact | tested | cargo osprey-cli model_suite | arithmetic::every_operator_is_exact_or_faults_on_every_pair_of_edge_values | scripts/proof/proof-guard/breaks/arithmetic-exact-unsigned.patch
 arithmetic-exact | tested | cargo osprey-cli model_suite | arithmetic::every_operator_is_exact_or_faults_on_every_pair_of_bytes | scripts/proof/proof-guard/breaks/arithmetic-exact-overflow.patch
+arithmetic-exact | proved | src/toolchain/benchmarks/proof/tools/EmittedArithmeticExact.lean
 first-fault | tested | cargo osprey-cli model_suite | first_fault::the_first_fault_ends_a_random_expression_and_its_kind_arrives | scripts/proof/proof-guard/breaks/first-fault-kinds.patch
 first-fault | tested | cargo osprey-cli model_suite | first_fault::the_first_fault_ends_a_random_expression_and_its_kind_arrives | scripts/proof/proof-guard/breaks/first-fault-stale.patch
 first-fault | tested | cargo osprey-cli model_suite | first_fault::the_first_fault_ends_a_random_expression_and_its_kind_arrives | scripts/proof/proof-guard/breaks/first-fault-merged.patch
