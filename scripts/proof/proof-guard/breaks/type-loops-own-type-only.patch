@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-types/src/effect_rows/positivity.rs
++++ b/src/toolchain/crates/osprey-types/src/effect_rows/positivity.rs
+@@ -73,5 +73,5 @@ impl Positivity {
+         let reached = self.closure(bound(taken, bindings));
+         reached.contains(self.owner(constructor))
+-            || reached.contains(ANY)
++            || reached.contains(ANY) && reached.len() > 9
+             || bound(mentioned, bindings)
+                 .iter()

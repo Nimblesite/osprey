@@ -15,6 +15,8 @@ const TYPES: &str = "type Err = Lost | Late { hard: bool }\n\
 #[derive(Clone)]
 enum Kind {
     Bool,
+    Number,
+    Text,
     /// Each case: its constructor and what it holds.
     Cases(&'static str, Vec<(&'static str, Vec<Kind>)>),
     List(Box<Kind>),
@@ -23,6 +25,8 @@ enum Kind {
 #[derive(Clone, PartialEq, Debug)]
 enum Datum {
     Bool(bool),
+    Number(i64),
+    Text(&'static str),
     Case(&'static str, Vec<Datum>),
     List(Vec<Datum>),
 }
@@ -32,6 +36,8 @@ enum Shape {
     /// `_`, or a name when one is given.
     Any(Option<usize>),
     Bool(bool),
+    Number(i64),
+    Text(&'static str),
     Case(&'static str, Vec<Shape>),
     /// The first elements, and whether more may follow.
     List(Vec<Shape>, bool),
@@ -65,18 +71,25 @@ fn result(name: &'static str, payload: Kind) -> Kind {
 fn kinds() -> Vec<Kind> {
     vec![
         Kind::Bool,
+        Kind::Number,
+        Kind::Text,
         leaf(),
         tree(),
         result("Result<bool, Err>", Kind::Bool),
         result("Result<Tree, Err>", tree()),
+        result("Result<int, Err>", Kind::Number),
+        result("Result<string, Err>", Kind::Text),
         Kind::List(Box::new(Kind::Bool)),
         Kind::List(Box::new(leaf())),
+        Kind::List(Box::new(Kind::Number)),
     ]
 }
 
 fn spelled(kind: &Kind) -> String {
     match kind {
         Kind::Bool => "bool".to_owned(),
+        Kind::Number => "int".to_owned(),
+        Kind::Text => "string".to_owned(),
         Kind::Cases(name, _) => (*name).to_owned(),
         Kind::List(element) => format!("List<{}>", spelled(element)),
     }
@@ -95,11 +108,17 @@ fn combinations(choices: &[Vec<Datum>]) -> Vec<Vec<Datum>> {
     })
 }
 
+/// The last of each is in no pattern, so it stands for every other value.
+const NUMBERS: [i64; 3] = [0, 1, 7];
+const TEXTS: [&str; 3] = ["", "a", "z"];
+
 /// Every value of `kind`. No pattern here names more than two elements, so
 /// lists of three and more all behave alike.
 fn values(kind: &Kind) -> Vec<Datum> {
     match kind {
         Kind::Bool => vec![Datum::Bool(true), Datum::Bool(false)],
+        Kind::Number => NUMBERS.into_iter().map(Datum::Number).collect(),
+        Kind::Text => TEXTS.into_iter().map(Datum::Text).collect(),
         Kind::Cases(_, cases) => cases
             .iter()
             .flat_map(|(name, held)| {
@@ -130,6 +149,8 @@ fn takes(shape: &Shape, datum: &Datum) -> bool {
         (Shape::Any(_), _) => true,
         (Shape::Or(shapes), _) => shapes.iter().any(|shape| takes(shape, datum)),
         (Shape::Bool(wanted), Datum::Bool(given)) => wanted == given,
+        (Shape::Number(wanted), Datum::Number(given)) => wanted == given,
+        (Shape::Text(wanted), Datum::Text(given)) => wanted == given,
         (Shape::Case(wanted, shapes), Datum::Case(given, data)) => {
             wanted == given && each(shapes, data)
         }
@@ -165,9 +186,16 @@ fn shape(dice: &mut Dice, kind: &Kind, names: &mut usize, naming: bool) -> Shape
     plain(dice, kind, names, naming)
 }
 
+/// One of the literals that patterns may name.
+fn literal<T: Copy>(dice: &mut Dice, all: &[T]) -> Option<T> {
+    all.get(dice.roll(all.len() - 1)).copied()
+}
+
 fn plain(dice: &mut Dice, kind: &Kind, names: &mut usize, naming: bool) -> Shape {
     match kind {
         Kind::Bool => Shape::Bool(dice.roll(2) == 0),
+        Kind::Number => literal(dice, &NUMBERS).map_or(Shape::Any(None), Shape::Number),
+        Kind::Text => literal(dice, &TEXTS).map_or(Shape::Any(None), Shape::Text),
         Kind::Cases(_, cases) => {
             cases
                 .get(dice.roll(cases.len()))
@@ -195,6 +223,8 @@ fn written(shape: &Shape) -> String {
         Shape::Any(None) => "_".to_owned(),
         Shape::Any(Some(name)) => format!("_n{name}"),
         Shape::Bool(value) => value.to_string(),
+        Shape::Number(value) => value.to_string(),
+        Shape::Text(value) => format!("\"{value}\""),
         Shape::Case(name, shapes) if shapes.is_empty() => (*name).to_owned(),
         Shape::Case(name, shapes) => format!("{name}({})", all(shapes).join(", ")),
         Shape::List(shapes, false) => format!("[{}]", all(shapes).join(", ")),
@@ -232,7 +262,7 @@ fn alternatives(shape: &Shape) -> Vec<(Shape, Shape)> {
         found
     };
     match shape {
-        Shape::Any(_) | Shape::Bool(_) => Vec::new(),
+        Shape::Any(_) | Shape::Bool(_) | Shape::Number(_) | Shape::Text(_) => Vec::new(),
         Shape::Case(name, shapes) => inside(shapes, &|all| Shape::Case(name, all)),
         Shape::List(shapes, open) => inside(shapes, &|all| Shape::List(all, *open)),
         Shape::Or(shapes) => {

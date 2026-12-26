@@ -1188,6 +1188,13 @@ jobs:
         with:
           build: "false"
 
+      # Tests of the command line run the programs they write, which needs the runtime archives.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: osprey-build
+      - name: Restore artifact permissions
+        run: chmod +x target/release/osprey
+
       - name: Break the shipped code and see its tests fail
         run: ${{ matrix.breaks }}
 

@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-types/src/capability_escape.rs
++++ b/src/toolchain/crates/osprey-types/src/capability_escape.rs
+@@ -337,5 +337,5 @@ impl Checker {
+                     capability,
+                     identity,
+-                } if held.contains(&identity) || carries_by_type => {
++                } if held.contains(&identity) => {
+                     reported.push(identity);
+                     let pos = site.carried.and_then(|(_, pos)| pos).or(site.position);

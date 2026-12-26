@@ -36,6 +36,8 @@ const DEEDS: &[(&str, &str, &str, bool)] = &[
     ),
 ];
 
+const LATER: &str = "extern fn later(f: fn(int) -> int) -> int ![]";
+
 /// A way to run `boom`, and where a handler around it reaches.
 const WAYS: &[(&str, &str, &str, Reach)] = &[
     ("by its name", "", "boom(0)", Everything),
@@ -54,9 +56,18 @@ const WAYS: &[(&str, &str, &str, Reach)] = &[
     ("in a task", "", "await(spawn boom(0))", Values),
     ("in a task's closure", "", "{\n let f = fn() => boom(0)\n await(spawn f())\n}", Values),
     ("in a handler arm", "effect Ask { ask: fn() -> int }", "{\n handle Ask { ask => boom(0) }\n perform Ask.ask()\n}", Everything),
-    ("from C", "extern fn later(f: fn(int) -> int) -> int ![]", "later(boom)", Nothing),
-    ("from C, in a closure", "extern fn later(f: fn(int) -> int) -> int ![]", "later(fn(k: int) => boom(k))", Nothing),
-    ("from C, named twice", "extern fn later(f: fn(int) -> int) -> int ![]", "{\n let f = boom\n let g = f\n later(g)\n}", Nothing),
+    ("from C", LATER, "later(boom)", Nothing),
+    ("from C, in a closure", LATER, "later(fn(k: int) => boom(k))", Nothing),
+    ("from C, under C's other name", LATER, "{\n let g = later\n g(boom)\n}", Nothing),
+    ("from C, called out of a list", LATER, "match [later] {\n [g, ..._] => g(boom)\n _ => 0\n}", Nothing),
+    ("from C, called out of a record", LATER, "{\n let r = { go: later }\n r.go(boom)\n}", Nothing),
+    ("from C, called out of a Result", LATER, "match Success { value: later } {\n Success { value } => value(boom)\n Error { message } => 0\n}", Nothing),
+    ("from C, called by a function", "extern fn later(f: fn(int) -> int) -> int ![]\nfn give(f: fn(int) -> int) = later(f)", "give(boom)", Nothing),
+    ("from C, handed to a function with C's own", "extern fn later(f: fn(int) -> int) -> int ![]\nfn both(g, f) = g(f)", "both(later, boom)", Nothing),
+    ("from C, out of a file's record", "extern fn later(f: fn(int) -> int) -> int ![]\nlet held = { go: later }\nfn given(r) = r.go(boom)", "given(held)", Nothing),
+    ("from C, out of a file's list", "extern fn later(f: fn(int) -> int) -> int ![]\nlet held = [later]", "match held {\n [g, ..._] => g(boom)\n _ => 0\n}", Nothing),
+    ("from C, out of a file's Result", "extern fn later(f: fn(int) -> int) -> int ![]\nlet held = Success { value: later }", "match held {\n Success { value } => value(boom)\n Error { message } => 0\n}", Nothing),
+    ("from C, named twice", LATER, "{\n let f = boom\n let g = f\n later(g)\n}", Nothing),
 ];
 
 /// Everything the checker says of an effect or a fault that nothing answers.
@@ -98,6 +109,57 @@ fn an_answer_around_the_run_empties_the_row_where_it_reaches() {
             } else {
                 refused(&name, Default, &source, UNANSWERED);
             }
+        }
+    }
+}
+
+/// Where a function can be kept, with `C` for the function.
+const PLACES: &[(&str, &str)] = &[
+    ("by itself", "C"),
+    ("a list", "[C]"),
+    ("a list in a list", "[[C]]"),
+    ("a record", "{ f: C }"),
+    ("a list in a record", "{ f: [C] }"),
+    ("a Result", "Success { value: C }"),
+    ("a record in a Result", "Success { value: { f: C } }"),
+    ("a Result that a lookup gives", "listGet([C], 0)"),
+    ("a task", "spawn (C)"),
+    ("one of two paths", "if true { C } else { fn() => 1 }"),
+    ("another function", "fn() => C"),
+    ("a list another function makes", "fn() => [C]"),
+];
+
+#[test]
+fn a_static_handler_lets_no_unfinished_work_out() {
+    for (place, holds) in PLACES {
+        let program = |work: &str| {
+            format!(
+                "static effect Signal {{ read: fn() -> int }}\nfn count() = perform Signal.read()\nfn main() = {{\n let kept = {{\n handle static Signal {{ read => 1 }}\n {}\n }}\n print(\"x\")\n}}\n",
+                holds.replace('C', work)
+            )
+        };
+        let escape = &["returns deferred work requiring Signal.read"];
+        refused(place, Default, &program("fn() => count()"), escape);
+        accepted(place, Default, &program("fn() => 2"));
+    }
+}
+
+/// `R.f` promises to do nothing. A function that performs is put in one, and
+/// the record is kept in a place where nothing calls it.
+#[test]
+fn a_field_with_an_empty_row_takes_no_function_that_performs() {
+    // The places after these make the record only when they are called.
+    for (place, holds) in PLACES.iter().take(9) {
+        for handled in ["", "handle E { go k => k }\n "] {
+            let program = |stored: &str| {
+                format!(
+                    "effect E {{ go: fn(int) -> int }}\ntype R = {{ f: fn(int) -> int ![] }}\nfn calm(k: int) -> int = k\nfn bad(k: int) -> int = perform E.go(k)\nfn maker(g: fn(int) -> int) = {}\nfn main() = {{\n {handled}let kept = maker({stored})\n print(\"x\")\n}}\n",
+                    holds.replace('C', "R { f: g }")
+                )
+            };
+            let row = &["The field `f` of `R` allows only the effects ![]"];
+            refused(place, Default, &program("bad"), row);
+            accepted(place, Default, &program("calm"));
         }
     }
 }

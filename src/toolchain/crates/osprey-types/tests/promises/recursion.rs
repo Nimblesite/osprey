@@ -4,7 +4,7 @@
 //! over one shrinking value. These take two lists apart, where each call may
 //! pass a different one back, and hide what they pass back in other ways.
 use super::{accepted, errors, refused, some};
-use osprey_syntax::Flavor::Default;
+use osprey_syntax::Flavor::{Default, Ml};
 use std::collections::HashSet;
 
 const FOREVER: &[&str] = &["may run forever", "Osprey cannot prove that"];
@@ -86,9 +86,22 @@ fn a_recursion_over_lists_is_accepted_only_when_it_ends() {
     );
 }
 
+/// `...rest` with nothing before it is the whole list. The default flavor has
+/// no spelling for it.
+const WHOLE_TAILS: &[(&str, &str)] = &[
+    ("alone", "go : List<int> -> int\ngo xs = match xs\n    [...rest] => go rest\n\nf = spawn (go [1])\n"),
+    ("in one alternative", "go : List<int> -> int\ngo xs = match xs\n    [_, ...rest] | [...rest] => go rest\n\nf = spawn (go [1])\n"),
+    ("after the empty list", "go : List<int> -> int\ngo xs = match xs\n    [] => 0\n    [...rest] => go rest\n\nf = spawn (go [1])\n"),
+];
+
 /// Endless recursions that hide what they pass back.
 const HIDDEN: &[(&str, &str)] = &[
     ("a tail renamed to the whole", "fn go(xs: List<int>) -> int = match xs {\n [_, ...rest] => { let rest = xs\n go(rest) }\n _ => 0\n}\nlet f = spawn go([1])"),
+    ("a part or the whole, whichever matched", "type Nat = Zero | Next { n: Nat }\nfn go(x: Nat) -> int = match x {\n Next(m) | m => go(m)\n}\nlet f = spawn go(Zero)"),
+    ("a smaller call beside one in an arm", "effect Ask { ask: fn() -> int }\nfn go(xs: List<int>) -> int = match xs {\n [_, ...t] => {\n handle Ask { ask => go(xs) }\n wrapAdd(perform Ask.ask(), go(t))\n }\n _ => 0\n}\nlet f = spawn go([1])"),
+    ("inside a handler", "effect Ask { ask: fn() -> int }\nfn go(n: int) -> int = {\n handle Ask { ask => 1 }\n go(n)\n}\nlet f = spawn go(1)"),
+    ("from an arm of a handler", "effect Ask { ask: fn() -> int }\nfn go(n: int) -> int = {\n handle Ask { ask => go(n) }\n perform Ask.ask()\n}\nlet f = spawn go(1)"),
+    ("the first argument here, the second there", "type Nat = Zero | Next { n: Nat }\nfn go(x: Nat, y: Nat) -> int = match x {\n Zero => match y {\n Zero => 0\n Next { n } => go(Next { n: Zero }, n)\n }\n Next { n } => go(n, Next { n: Zero })\n}\nlet f = spawn go(Zero, Next { n: Zero })"),
     ("the payload of Success, which may be the value itself", "type P = P { n: int }\nfn go(p: P) -> int = match p {\n Success { value } => go(value)\n Error { message } => 0\n}\nlet f = spawn go(P { n: 1 })"),
     ("Success over an erased value", "fn go(x: any) -> int = match x {\n Success { value } => go(value)\n _ => 0\n}\nlet f = spawn go(3)"),
     ("a record taken apart and passed whole", "fn go(x: {n: int}) -> int = match x {\n { n, .. } => go(x)\n}\nlet f = spawn go({n: 3})"),
@@ -104,5 +117,9 @@ fn a_recursion_that_hides_its_circle_is_refused() {
     for (name, source) in HIDDEN {
         refused(name, Default, source, FOREVER);
     }
+    for (name, source) in WHOLE_TAILS {
+        refused(name, Ml, source, FOREVER);
+    }
+    accepted("a strict tail", Ml, "go : List<int> -> int\ngo xs = match xs\n    [_, ...rest] => go rest\n    _ => 0\n\nf = spawn (go [1])\n");
     accepted("a tail under another name", Default, "fn go(xs: List<int>) -> int = match xs {\n [_, ...rest] => { let next = rest\n go(xs: next) }\n _ => 0\n}\nlet f = spawn go([1])");
 }

@@ -130,6 +130,10 @@ const TYPES: &[(&str, &str)] = &[
     ("a function that returns a function of it", "type A = { f: fn(int) -> fn(A) -> int ![] }\nfn go(a: A) -> int ![] = {\n let g = a.f(1)\n g(a)\n}"),
     ("anything", "type A = { f: fn(any) -> int ![] }\nfn go(a: A) -> int ![] = a.f(a)"),
     ("a generic record at itself", "type Nest<X> = { step: fn(X) -> int ![] }\ntype Knot = { n: Nest<Knot> }\nfn go(k: Knot) -> int ![] = k.n.step(k)"),
+    ("anything inside another record", "type Box = { v: any }\ntype A = { f: fn(Box) -> int ![] }\nfn go(a: A) -> int ![] = a.f(Box { v: a })"),
+    ("a generic name for a function", "type Step<X> = fn(X) -> int\ntype Knot = { n: Step<Knot> }\nfn go(k: Knot) -> int ![] = k.n(k)"),
+    ("a generic record taken apart", "type Nest<X> = { step: fn(X) -> int ![] }\ntype Knot = { n: Nest<Knot> }\nfn go(k: Knot) -> int ![] = match k.n {\n { step } => step(k)\n}"),
+    ("a generic record handed on", "type Nest<X> = { step: fn(X) -> int ![] }\ntype Knot = { n: Nest<Knot> }\ntype Runs = { run: fn(Knot) -> int ![] }\nfn go(r: Runs, k: Knot) -> int ![] = r.run(k)"),
     ("an erased value that is a function", "fn go(g: any) -> int = match g {\n h: fn(any) -> int => h(g)\n _ => 0\n}\nlet r = spawn go(go)"),
 ];
 

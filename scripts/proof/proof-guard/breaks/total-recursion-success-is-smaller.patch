@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-types/src/effect_rows/termination.rs
++++ b/src/toolchain/crates/osprey-types/src/effect_rows/termination.rs
+@@ -457,5 +457,5 @@ fn taken_apart(pattern: &Pattern, origin: Origin, env: &mut HashMap<String, Orig
+         let shorthand = fields.iter().filter(|_| sub_patterns.is_empty());
+         let payload = written.chain(shorthand.map(String::as_str));
+-        env.extend(payload.map(|name| (name.to_owned(), origin)));
++        env.extend(payload.map(|name| (name.to_owned(), Origin::Part(at))));
+         for part in sub_patterns {
+             taken_apart(part, origin, env);
