@@ -1,6 +1,5 @@
 //! The recursive functions that take a value apart with one pattern, or with
 //! one inside another, and pass back a name one of them bound.
-use std::fmt::Write;
 
 /// A type to take apart: its name, a value that ends a `spawn`, the starting
 /// values with how many parts each holds, and the patterns that may match it.
@@ -150,14 +149,13 @@ impl Descent {
 
 /// Runs every descent from every start and prints how deep it went.
 pub(crate) fn program(descents: &[Descent]) -> String {
-    let mut source = TREE.to_owned();
-    for (at, descent) in descents.iter().enumerate() {
-        source.push_str(&descent.named(&format!("descend{at}")));
-        for (start, _) in descent.kind.starts {
-            drop(writeln!(source, "print(\"${{descend{at}({start}, 0)}}\")"));
-        }
-    }
-    source
+    let started = |(at, descent): (usize, &Descent)| {
+        let starts = descent.kind.starts.iter();
+        let runs = starts.map(|(start, _)| format!("print(\"${{descend{at}({start}, 0)}}\")\n"));
+        descent.named(&format!("descend{at}")) + &runs.collect::<String>()
+    };
+    let runs: String = descents.iter().enumerate().map(started).collect();
+    format!("{TREE}{runs}")
 }
 
 /// The size of each start [`program`] uses, beside the function it goes to.

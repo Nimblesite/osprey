@@ -1,6 +1,5 @@
 //! The recursive functions of two integers that step under a comparison, with
 //! what each one answers worked out by running it here.
-use std::fmt::Write;
 
 /// The number a comparison or its other side is written with.
 const LITERAL: i128 = 10;
@@ -218,27 +217,24 @@ pub(crate) const CALL: &str = "walk(0, 0)";
 
 /// Every walk from every pair of starts, one total to a line.
 pub(crate) fn program(walks: &[Walk]) -> String {
-    let mut source = String::new();
-    for (at, walk) in walks.iter().enumerate() {
-        let (low, high) = walk.starts;
-        drop(writeln!(source, "{}", walk.named(&format!("walk{at}"))));
-        drop(writeln!(
-            source,
-            "fn row{at}(a: {ty}, b: {ty}, sum: int) -> int = {{\n let now = wrapAdd(sum, toInt(walk{at}(a, b)))\n \
-             match b == {high} {{ true => now  false => row{at}(a, wrapAdd(b, 1), now) }}\n}}\n\
-             fn total{at}(a: {ty}, sum: int) -> int = {{\n let now = row{at}(a, {low}, sum)\n \
-             match a == {high} {{ true => now  false => total{at}(wrapAdd(a, 1), now) }}\n}}\n\
-             print(\"${{total{at}({low}, 0)}}\")",
-            ty = walk.ty
-        ));
-    }
-    source
+    walks.iter().enumerate().map(totalled).collect()
+}
+
+fn totalled((at, walk): (usize, &Walk)) -> String {
+    let ((low, high), ty) = (walk.starts, walk.ty);
+    let declaration = walk.named(&format!("walk{at}"));
+    format!(
+        "{declaration}\n\
+         fn row{at}(a: {ty}, b: {ty}, sum: int) -> int = {{\n let now = wrapAdd(sum, toInt(walk{at}(a, b)))\n \
+         match b == {high} {{ true => now  false => row{at}(a, wrapAdd(b, 1), now) }}\n}}\n\
+         fn total{at}(a: {ty}, sum: int) -> int = {{\n let now = row{at}(a, {low}, sum)\n \
+         match a == {high} {{ true => now  false => total{at}(wrapAdd(a, 1), now) }}\n}}\n\
+         print(\"${{total{at}({low}, 0)}}\")\n"
+    )
 }
 
 /// The lines [`program`] has to print.
 pub(crate) fn answers(walks: &[Walk]) -> String {
-    walks.iter().fold(String::new(), |mut lines, walk| {
-        drop(writeln!(lines, "{}", walk.total().unwrap_or_default()));
-        lines
-    })
+    let totals = walks.iter().map(|walk| walk.total().unwrap_or_default());
+    totals.map(|total| total.to_string() + "\n").collect()
 }
