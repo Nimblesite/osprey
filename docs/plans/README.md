@@ -5,7 +5,7 @@ This is the order in which Osprey's open plans and issues get worked. [`/choose-
 Delete plans after you have proven they are complete
 Update this doc every time the set of plans changes
 
-Snapshot: 2026-12-25, v0.51.2 (v0.52.0 cleared, not yet tagged), 199 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
+Snapshot: 2026-12-25, v0.51.2 (v0.52.0 cleared, not yet tagged), 200 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
 
 ## Rules
 
@@ -33,16 +33,17 @@ These products moved to their own repositories ([REPO-SPLIT]) and keep their pla
 | --- | --- | --- | --- | --- |
 | 1 | [Circuit breaker](#1-circuit-breaker) | CI proves nothing about three products; four other plans wait on it | [packages and split repositories](delivery/packages-and-split-repositories.md) | `/factory 4 hard #561` |
 | 2 | [Memory safety and soundness](#2-memory-safety-and-soundness) | Use-after-free, escapes and crashes beat everything (AGENTS.md) | [safety/](safety/) | `/factory 4 hard docs/plans/safety/memory-safety-and-compile-time-ownership.md` |
-| 3 | [Gates that tell the truth](#3-gates-that-tell-the-truth) | Every later fix is only as proven as CI is honest | [CI reliability](delivery/ci-reliability.md) | `/factory 4 hard docs/plans/delivery/ci-reliability.md` |
-| 4 | [Errors on the right line](#4-errors-on-the-right-line) | One root cause behind a showstopper and its sub-issues | [diagnostics and language gaps](language/diagnostics-and-language-gaps.md) | `/factory 4 hard docs/plans/language/diagnostics-and-language-gaps.md` |
-| 5 | [Editor showstoppers](#5-editor-showstoppers) | What a new user meets first | [debugger, profiler and module explorer](tooling/debugger-profiler-and-module-explorer.md) | `/factory 3 hard #344 #385` |
-| 6 | [Performance](#6-performance) | Real-time audio and `--check` cost | [error model](safety/error-model.md), [compile targets](targets/compile-targets-and-code-generation.md) | `/factory 4 hard #565` |
-| 7 | [Windows](#7-windows) | A whole platform without shell-free builtins | [compile targets](targets/compile-targets-and-code-generation.md) | `/factory 3 hard #519` |
-| 8 | [Symbolic bug hunting](#8-symbolic-bug-hunting) | The hunt gate cannot be required until it completes | [memory safety](safety/memory-safety-and-compile-time-ownership.md#symbolic-bug-hunting) | `/factory 3 hard #307 #306 #341 #567` |
-| 9 | [Code generation and overfitting](#9-code-generation-and-overfitting) | Programs that pass `--check` and fail to build | [compile targets](targets/compile-targets-and-code-generation.md) | `/factory 3 hard #566` |
-| 10 | [Language leftovers](#10-language-leftovers) | Small plans that only need finishing | [language/](language/) | `/factory 2 easy docs/plans/language/patterns-conditionals-and-flat-binding.md` |
-| 11 | [Proofs](#11-proofs) | The ratchet only goes up; the emitted IR and runtime core are barely proved | [proofs/](proofs/) | `/factory 4 hard docs/plans/proofs/contracts-and-verified-code.md#critical-projects-first-the-ir-the-compiler-emits` |
-| 12 | [Targets and GPU](#12-targets-and-gpu) | The largest backlog, lowest urgency | [targets/](targets/) | `/factory 4 hard docs/plans/targets/gpu-and-sized-numerics.md` |
+| 3 | [Builtins under another name](#3-builtins-under-another-name) | `let say = print` passes `--check` and then does not build, in every flavor | [diagnostics and language gaps](language/diagnostics-and-language-gaps.md#2-the-checker-and-code-generation-agree) | `/factory 2 hard #916` |
+| 4 | [Gates that tell the truth](#4-gates-that-tell-the-truth) | Every later fix is only as proven as CI is honest | [CI reliability](delivery/ci-reliability.md) | `/factory 4 hard docs/plans/delivery/ci-reliability.md` |
+| 5 | [Errors on the right line](#5-errors-on-the-right-line) | One root cause behind a showstopper and its sub-issues | [diagnostics and language gaps](language/diagnostics-and-language-gaps.md) | `/factory 4 hard docs/plans/language/diagnostics-and-language-gaps.md` |
+| 6 | [Editor showstoppers](#6-editor-showstoppers) | What a new user meets first | [debugger, profiler and module explorer](tooling/debugger-profiler-and-module-explorer.md) | `/factory 3 hard #344 #385` |
+| 7 | [Performance](#7-performance) | Real-time audio and `--check` cost | [error model](safety/error-model.md), [compile targets](targets/compile-targets-and-code-generation.md) | `/factory 4 hard #565` |
+| 8 | [Windows](#8-windows) | A whole platform without shell-free builtins | [compile targets](targets/compile-targets-and-code-generation.md) | `/factory 3 hard #519` |
+| 9 | [Symbolic bug hunting](#9-symbolic-bug-hunting) | The hunt gate cannot be required until it completes | [memory safety](safety/memory-safety-and-compile-time-ownership.md#symbolic-bug-hunting) | `/factory 3 hard #307 #306 #341 #567` |
+| 10 | [Code generation and overfitting](#10-code-generation-and-overfitting) | Programs that pass `--check` and fail to build | [compile targets](targets/compile-targets-and-code-generation.md) | `/factory 3 hard #566` |
+| 11 | [Language leftovers](#11-language-leftovers) | Small plans that only need finishing | [language/](language/) | `/factory 2 easy docs/plans/language/patterns-conditionals-and-flat-binding.md` |
+| 12 | [Proofs](#12-proofs) | The ratchet only goes up; the emitted IR and runtime core are barely proved | [proofs/](proofs/) | `/factory 4 hard docs/plans/proofs/contracts-and-verified-code.md#critical-projects-first-the-ir-the-compiler-emits` |
+| 13 | [Targets and GPU](#13-targets-and-gpu) | The largest backlog, lowest urgency | [targets/](targets/) | `/factory 4 hard docs/plans/targets/gpu-and-sized-numerics.md` |
 | — | [Parked](#parked) | New features; stabilization mode | | |
 
 Issue arrows: `A → B` means A blocks B or B is A's sub-issue, so do A first.
@@ -73,7 +74,11 @@ Then, in this order:
 4. [Ownership analysis and runtime hardening](safety/memory-safety-and-compile-time-ownership.md).
 5. [Effects and structured concurrency](safety/algebraic-effects-and-structured-concurrency.md): [#402](https://github.com/Nimblesite/osprey/issues/402), [#346](https://github.com/Nimblesite/osprey/issues/346).
 
-### 3. Gates that tell the truth
+### 3. Builtins under another name
+
+[#916](https://github.com/Nimblesite/osprey/issues/916) (critical, user priority). `let say = print` passes `--check` and then fails to build, and `let cut = trim` is refused, although both work for a function the user wrote. Handing a builtin to a function of your own fails the same way. In a sweep of 185 builtins on 0.51.2, 60 failed to build and 98 were refused.
+
+### 4. Gates that tell the truth
 
 - [#573](https://github.com/Nimblesite/osprey/issues/573) coverage floors; [#813](https://github.com/Nimblesite/osprey/issues/813) every project below 95% test coverage, tracked as [CPP.2 in contracts and verified code](proofs/contracts-and-verified-code.md#coverage-per-project-coverage-per-project).
 - [#349](https://github.com/Nimblesite/osprey/issues/349): every row resolved or obsolete under Deslop 0.53.2 on 18 December 2026; closes once a release is checked.
@@ -83,11 +88,11 @@ Then, in this order:
 
 **State, 20 December 2026.** Verified and closed on v0.46.0: `#456`, `#593`, `#597`, `#602`, `#606`, `#631`, `#635`, `#636`, `#637`, `#643`, `#649`, `#652`, `#662`, `#666`, `#668`, `#669`, `#670`, `#671`, `#678`, `#686`, `#687`, `#692`, `#694`, `#696`, `#698`. Verified and closed on v0.46.1: `#700`, `#701`, `#702`, `#714`, `#718`, `#720`, `#722`, `#739`, `#742`. Verified and closed on v0.47.0: `#765`, `#770`, `#767`. Verified and closed on v0.48.0: `#508`, `#512`, `#516`, `#517`, `#617`, `#618`, `#704`–`#708`, `#710`, `#711`, `#713`, `#715`, `#719`, `#721`, `#723`–`#732`, `#734`–`#738`, `#740`, `#741`, `#743`–`#750`, `#752`, `#760`, `#766`, `#768`, `#769`, `#779`, `#783`, `#786`–`#788`, `#795`, `#796`, `#798`. Still open work: [#349](https://github.com/Nimblesite/osprey/issues/349), [#573](https://github.com/Nimblesite/osprey/issues/573), [#348](https://github.com/Nimblesite/osprey/issues/348), [#386](https://github.com/Nimblesite/osprey/issues/386), [#487](https://github.com/Nimblesite/osprey/issues/487).
 
-### 4. Errors on the right line
+### 5. Errors on the right line
 
 [#455](https://github.com/Nimblesite/osprey/issues/455) (showstopper) → [#513](https://github.com/Nimblesite/osprey/issues/513), [#402](https://github.com/Nimblesite/osprey/issues/402). What is left of all three is one change: `Expr::Call` and the other 23 expression variants carry no position, so an error found at a call lands on its statement. [#402](https://github.com/Nimblesite/osprey/issues/402)'s method chain is charged its effects on the factory branch; its error still names the statement that reaches the call. #513's message now names the parameter, the function and the line for a condition, a written `match` on `true` or `false`, a named argument and a parameter handed on through other functions; it still sits on the calling statement. Then checker and code generation agreeing: [#661](https://github.com/Nimblesite/osprey/issues/661), [#574](https://github.com/Nimblesite/osprey/issues/574), [#595](https://github.com/Nimblesite/osprey/issues/595), [#371](https://github.com/Nimblesite/osprey/issues/371). Then [#345](https://github.com/Nimblesite/osprey/issues/345) → [#465](https://github.com/Nimblesite/osprey/issues/465), [#464](https://github.com/Nimblesite/osprey/issues/464), [#647](https://github.com/Nimblesite/osprey/issues/647), [#650](https://github.com/Nimblesite/osprey/issues/650), [#648](https://github.com/Nimblesite/osprey/issues/648), [#433](https://github.com/Nimblesite/osprey/issues/433).
 
-### 5. Editor showstoppers
+### 6. Editor showstoppers
 
 - **User priority, first:** [#794](https://github.com/Nimblesite/osprey/issues/794) Modules view refuses to open the dependency sources it lists ("outside this workspace" error toasts). Modules view remaining dependency drill-in and package actions ([#497](https://github.com/Nimblesite/osprey/issues/497), [#385](https://github.com/Nimblesite/osprey/issues/385)), and its Dependencies group shows "Dependencies unavailable" because `osprey-pkg` refuses `source_roots` the compiler accepts ([osprey-packages#248](https://github.com/Nimblesite/osprey-packages/issues/248)).
 - [#344](https://github.com/Nimblesite/osprey/issues/344) (showstopper): native editor focus on macOS.
@@ -96,22 +101,22 @@ Then, in this order:
 - [Package registry selection](tooling/package-registry-selection.md): [#479](https://github.com/Nimblesite/osprey/issues/479).
 - [Checked examples and tutorials](tooling/checked-examples-and-video-tutorials.md): [#159](https://github.com/Nimblesite/osprey/issues/159). [#429](https://github.com/Nimblesite/osprey/issues/429) is Native's workbench.
 
-### 6. Performance
+### 7. Performance
 
 - [#565](https://github.com/Nimblesite/osprey/issues/565) real-time audio performance. [#397](https://github.com/Nimblesite/osprey/issues/397) global heap lock.
 - [#619](https://github.com/Nimblesite/osprey/issues/619) (critical): switch Osprey Native screenshot comparison from Rust to Osprey (all compiler/runtime causes closed in v0.48.0). [List loops](targets/compile-targets-and-code-generation.md#list-loops-builtin-list-append).
 - [The error model's](safety/error-model.md#abort-lowering) performance findings: deadline polling, `--check` latency ([#577](https://github.com/Nimblesite/osprey/issues/577)), timed channels, the Wasm regressions.
 - [Proof performance](proofs/proof-performance.md): [#529](https://github.com/Nimblesite/osprey/issues/529).
 
-### 7. Windows
+### 8. Windows
 
 [#519](https://github.com/Nimblesite/osprey/issues/519) → [#493](https://github.com/Nimblesite/osprey/issues/493), [#492](https://github.com/Nimblesite/osprey/issues/492), [#228](https://github.com/Nimblesite/osprey/issues/228). The Windows items of [runtime hardening](safety/memory-safety-and-compile-time-ownership.md#runtime-hardening) (heap ceiling, parent watch) go with them.
 
-### 8. Symbolic bug hunting
+### 9. Symbolic bug hunting
 
 [#307](https://github.com/Nimblesite/osprey/issues/307) → [#306](https://github.com/Nimblesite/osprey/issues/306), then make `hunt-corpus` a required check. [#341](https://github.com/Nimblesite/osprey/issues/341), [#567](https://github.com/Nimblesite/osprey/issues/567), [#459](https://github.com/Nimblesite/osprey/issues/459). No KLEE runs on a shared development machine.
 
-### 9. Code generation and overfitting
+### 10. Code generation and overfitting
 
 [#566](https://github.com/Nimblesite/osprey/issues/566) → [#545](https://github.com/Nimblesite/osprey/issues/545) (waits for Dart). [#595](https://github.com/Nimblesite/osprey/issues/595) a curried function that calls itself in tail position exhausts the stack: needs an uncurried worker the checker and code generator both know, not a patch in the tail-call pass. Wasm: [#537](https://github.com/Nimblesite/osprey/issues/537), [#823](https://github.com/Nimblesite/osprey/issues/823) `tail_call_behind_logic` exhausts the Wasm call stack under wasmtime.
 
@@ -119,11 +124,11 @@ Then, in this order:
 
 Every lowering added or changed here lands with its `ir_lean` proof in the same PR ([CPP.5](proofs/contracts-and-verified-code.md#critical-projects-first-the-ir-the-compiler-emits)).
 
-### 10. Language leftovers
+### 11. Language leftovers
 
 [Patterns, conditionals and flat binding](language/patterns-conditionals-and-flat-binding.md), [matching on type over `any`](language/any-type-matching.md), [Python flavor](flavors/python-flavor-interop-and-flavor-conversion.md) ([#350](https://github.com/Nimblesite/osprey/issues/350), [#342](https://github.com/Nimblesite/osprey/issues/342)), the [Dart flavor](flavors/dart-flavor.md) ([#886](https://github.com/Nimblesite/osprey/issues/886) and five cases of [#888](https://github.com/Nimblesite/osprey/issues/888) fixed on the factory branch, three open in #888; 🛑 [#892](https://github.com/Nimblesite/osprey/issues/892) a class's own `cancel`, `complete` or `compareTo` is silently replaced by the core stand-in and the program prints wrong numbers: needs Flosprey's full suite on the candidate compiler; [#784](https://github.com/Nimblesite/osprey/issues/784) map order, fixed on the factory branch), and the collection hardening [#65](https://github.com/Nimblesite/osprey/issues/65) → [#64](https://github.com/Nimblesite/osprey/issues/64) under [#66](https://github.com/Nimblesite/osprey/issues/66).
 
-### 11. Proofs
+### 12. Proofs
 
 [#603](https://github.com/Nimblesite/osprey/issues/603) (critical) first: the remaining `@bound` work: record, list and length bounds, loose-bound warnings and publishing `@osprey/bounded`. Calls across modules have been checked since v0.51.0. Per-project figures in `coverage-thresholds.json` ([COVERAGE-PER-PROJECT]) drive [#814](https://github.com/Nimblesite/osprey/issues/814) (every eligible project to 30% proved) and [#815](https://github.com/Nimblesite/osprey/issues/815) (compile-time guarantee opportunities), items CPP.3 and CPP.4 of [contracts and verified code](proofs/contracts-and-verified-code.md#coverage-per-project-coverage-per-project).
 
@@ -131,10 +136,12 @@ Every lowering added or changed here lands with its `ir_lean` proof in the same 
 
 [Proof performance](proofs/proof-performance.md) next, because slow replay taxes every other proof item. Then [the proof kernel](proofs/proof-kernel-lean-bridge-and-mathlib.md) ([#347](https://github.com/Nimblesite/osprey/issues/347) → [#463](https://github.com/Nimblesite/osprey/issues/463)) and [contracts and verified code](proofs/contracts-and-verified-code.md), which the user authorized despite stabilization mode. Its first end-to-end target is a verified list index ([#826](https://github.com/Nimblesite/osprey/issues/826)).
 
-### 12. Targets and GPU
+### 13. Targets and GPU
 
 [Compile targets](targets/compile-targets-and-code-generation.md), [GPU and sized numerics](targets/gpu-and-sized-numerics.md) ([#346](https://github.com/Nimblesite/osprey/issues/346)), and (parked behind stabilization) [soft-coded IR and verified multi-target emitters](targets/soft-coded-ir-and-verified-emitters.md) ([spec](../specs/compiler/SoftCodedIR.md)).
 
 ## Parked
 
 New features wait until the user lifts stabilization mode for them: [compile-time metaprogramming](language/compile-time-metaprogramming.md) and its Level-1c backend extension [soft-coded IR and verified multi-target emitters](targets/soft-coded-ir-and-verified-emitters.md) ([spec](../specs/compiler/SoftCodedIR.md)); [traits and container traits](language/traits.md) (proposal: `trait`/`impl` on the effects machinery); [the Dart flavor](flavors/dart-flavor.md) ([#518](https://github.com/Nimblesite/osprey/issues/518), [#29](https://github.com/Nimblesite/osprey/issues/29)); new collection surface ([#62](https://github.com/Nimblesite/osprey/issues/62), [#63](https://github.com/Nimblesite/osprey/issues/63)); exponent float literals ([#465](https://github.com/Nimblesite/osprey/issues/465): [the lexical spec](../specs/language/0002-LexicalStructure.md) rejects them); match arms inside brackets ([#464](https://github.com/Nimblesite/osprey/issues/464): [FLAVOR-ML-LAYOUT] suppresses layout there); [#286](https://github.com/Nimblesite/osprey/issues/286), [#469](https://github.com/Nimblesite/osprey/issues/469), [#461](https://github.com/Nimblesite/osprey/issues/461).
+
+Last of all, behind everything above: the [gancemaxx flavor](flavors/gancemaxx-flavor.md) ([spec](../specs/language/0060-GancemaxxFlavorSyntax.md)). The user is still living with the sketch, so no compiler work starts on it until they say so.

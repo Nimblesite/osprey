@@ -138,6 +138,42 @@ memory(|| => audit("A-17"))
 - `[EFFECTS-IMPLICIT-OUTLINE]` The effect and operation names are known from the parse, so they are part of the module's outline ([META-ORDER-OUTLINE](0056-Metaprogramming.md#order-of-expansion-meta-order)); the operation types are known after inference.
 - `[EFFECTS-IMPLICIT-SHOW]` Diagnostics and hovers print the implied declaration, and the editor offers to write it out ([LSP-EFFECTS-IMPLICIT](../tooling/0020-LanguageServerAndEditors.md#implied-effect-interfaces-lsp-effects-implicit)).
 
+### Effect functions `[EFFECTS-FN]`
+
+`effect` in front of a function makes it replaceable. The function is then three things at once: an effect with one operation, that operation's default answer, and an ordinary function to call.
+
+```osprey
+effect fn now() -> string = clockText()
+fn stamp(line: string) -> string = "${now()} ${line}"
+
+print(stamp("started"))          // the real clock
+
+fn test() = {
+    handle now = || => "12:00"
+    stamp("started")             // "12:00 started"
+}
+```
+
+Callers write `now()`. Nothing is performed by hand, passed in or installed at the entry. A test, a policy or a caller replaces the function for the rest of a block with any function of the same type.
+
+| | Default | ML | Python |
+| --- | --- | --- | --- |
+| Declare | `effect fn log(line: string) -> Unit = print(line)` | `effect log line = print line` | `@effect` on a `def` |
+| Without a body | `effect fn log(line: string) -> Unit` | `effect log : string => Unit` | the same `def` with an exact `...` body |
+| Replace for the rest of a block | `handle log = quiet` | `handle log = quiet` | `with quiet:`, where `quiet` is a `def` under `@handler(log)` |
+| As a value to apply | `handler log = quiet` | `handler log = quiet` | `quiet` |
+
+- `[EFFECTS-FN-DECLARE]` `effect fn f(params) -> R = body` declares the effect `f` with one value operation `f`, whose type is the function's. `static`, `export` and written type parameters go where they go on any effect or function; a type that inference leaves open is an error that asks for a type parameter. It takes both the function name and the effect name `f`, so a second declaration of either is a duplicate. A comma-separated parameter list is flat in ML too; a curried one is refused, because the operation answers once, when every argument is there.
+- `[EFFECTS-FN-CALL]` `f(args)` performs the operation, and so does calling `f` as a value: the handlers in force at the call decide, not those where the value was made. The innermost active handler for `f` answers. When there is none, the body runs **where the call is, under the handlers the call is under**, as the body of any function does. `mask f` skips one handler and then the same rule applies.
+- `[EFFECTS-FN-PLAIN]` In a program that never handles `f`, `effect fn f` and `fn f` are the same: same answers, same evaluation order, same emitted code. Adding the word to a function changes no caller, except one whose written row leaves out `f`.
+- `[EFFECTS-FN-HANDLE]` `handle f = e` stands for `handle f { f args => e(args) }`. `e` is evaluated once, before the handler is installed. A function literal is the arm itself, so it may write captured state as an arm may ([EFFECTS-HANDLER-STATE](#handler-owned-state)). The braces form remains for a `return` or `finally` clause. An arm runs outside its own handler, so an arm that calls `f` reaches the next handler out and, after the last, the body: `handle log = |line| => log("[test] ${line}")` adds to `log` without knowing what it does. A body reached that way runs under the handlers around that arm.
+- `[EFFECTS-FN-ABSTRACT]` Without a body there is no default, and a call that nothing handles is the usual unhandled-effect error.
+- `[EFFECTS-FN-ROW]` `f` is in the row of everything that calls it, so `![]` still means that nothing can be replaced or observed. What the body needs is in the row too, **unless `f` is handled**: with `effect fn log(line) = perform Console.write(line)`, a caller of `log` needs a handler for `Console` or one for `log`, and either is enough. An enclosing handler for an effect discharges it from both parts. At the program entry an effect function with a body needs no handler. A written row names it in brackets, `![now]`; a bare lowercase `!now` is a row variable, and naming one after an effect function in scope is an error that suggests the brackets. A written `![log]` admits what the body of `log` needs, and a caller of a function so annotated needs it as well.
+- `[EFFECTS-FN-CALLBACK]` A function passed to an effect function performs nothing (`![]`). A replacement runs outside the handlers between it and the call, so a callback that performed `now()` would silently get the real clock in place of a fake one installed there. A policy that runs effectful work is a [handler value](#callable-handler-values-effects-handler-value) or an ordinary function.
+- `[EFFECTS-FN-CONTRACT]` A contract on the function is the contract of the operation ([EFFECTS-CONTRACTS](#contracts-on-operations--effects-contracts)): callers rely on `@ensures` whichever function answers, so the body and every replacement must keep it.
+- `[EFFECTS-FN-TRANSPORT]` The body answers only where no handler is active under the innermost rule, including in fibers and after a suspension. A handler that the runtime fails to find there is an invalid-runtime-state error, never a reason to run the body.
+- `[EFFECTS-FN-SAME]` An effect function adds nothing to what effects can express. Every program that uses them has the same meaning as one with ordinary functions, `perform`, `handle` and `mask` in which each call that a handler answers is a `perform` and every other one is an ordinary call.
+
 <a id="handlers"></a>
 
 ## Scope, composition and instances
@@ -258,7 +294,8 @@ cannot be generalized into incompatible uses.
 operation it supplies, at the matching instantiation and instance. Arm, return
 and finalizer requirements remain in the enclosing row. A missing operation
 names its effect, operation and relevant handler in the diagnostic. The selected
-program entry has an empty closed row. A requirement the entry cannot discharge
+program entry has an empty closed row, apart from effect functions with a body
+([EFFECTS-FN-ROW](#effect-functions-effects-fn)). A requirement the entry cannot discharge
 is reported at the first top-level statement that brings it in, or at `main`'s
 declaration when the top-level statements bring in none; a library export's is
 reported at the export's declaration. The same holds for an unresolved callable
@@ -324,7 +361,7 @@ let loud = Control { label: "go", press: fn(text) => perform Alarm.ring() } // r
 **Specified, not implemented** ([algebraic-effects plan](../../plans/safety/algebraic-effects-and-structured-concurrency.md#host-operations-as-effects-effects-host)).
 
 - `[EFFECTS-HOST-OPS]` Each host operation the compiler provides (console output, files, clock, network, process) is an operation of a declared builtin effect, such as `print` as `Stdout.write`. Calling the builtin performs the operation; no `perform` is written.
-- `[EFFECTS-HOST-DEFAULT]` The program entry installs each builtin effect's default interpretation, the runtime call the builtin makes today. A handler for that effect inside the program takes precedence by the innermost rule. A build in which no such handler exists compiles each host operation to the same direct call as before ([META-EFFECTS-PERF-HOST](0056-Metaprogramming.md#performance-meta-effects-perf)).
+- `[EFFECTS-HOST-DEFAULT]` Each host operation is an effect function ([EFFECTS-FN](#effect-functions-effects-fn)) whose body is the runtime call the builtin makes today. A handler for that effect inside the program takes precedence by the innermost rule. A build in which no such handler exists compiles each host operation to the same direct call as before ([META-EFFECTS-PERF-HOST](0056-Metaprogramming.md#performance-meta-effects-perf)).
 - `[EFFECTS-HOST-CAPABILITY]` A handler for a builtin effect replaces the interpretation, not the target capability check: a host operation that a target lacks is still rejected where it is performed, unless every path to it in that build is covered by a substitute.
 
 ## Handler-owned state
@@ -713,6 +750,8 @@ Six rules closed the gaps in the signed error model. Code and tests cite these I
 - Exception operations discard the continuation, and a handler's return clause answers normal completion. [Plotkin and Pretnar, *Handling Algebraic Effects*, LMCS 2013](https://arxiv.org/abs/1312.1399).
 - Evidence passing for dispatch to the active handler. [Xie and Leijen, *Generalized Evidence Passing for Effect Handlers*, ICFP 2021](https://doi.org/10.1145/3473576).
 - [Koka handbook: effect handlers](https://koka-lang.github.io/koka/doc/book.html#sec-handlers): operation modes, handler abstraction, masking, reusable resumptions and finalization.
+- A one-line effect with one operation, and a one-line handler for it. [Koka](https://koka-lang.github.io/koka/doc/book.html#sec-handlers).
+- Defaults for effects. [Flix](https://doc.flix.dev/default-handlers.html) installs a default handler around `main` and each test. In Eff a resource prescribes the default behaviour of an instance's operations, and a default that performs an operation is a runtime error ([Bauer and Pretnar, *Programming with Algebraic Effects and Handlers*, §2.3](https://arxiv.org/abs/1203.1539)).
 - [OCaml Effect.Deep](https://ocaml.org/manual/5.3/api/Effect.Deep.html): typed handlers and affine continuations.
 - [Effekt handlers](https://effekt-lang.org/docs/concepts/effect-handlers): scoped capability interpretation.
 - [MLIR dialect conversion](https://mlir.llvm.org/docs/DialectConversion/): typed lowering and residual legality.

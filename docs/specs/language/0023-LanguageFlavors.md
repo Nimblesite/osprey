@@ -7,7 +7,8 @@ assembly, and code generation are shared, so the set of flavors is open.
 The ML surface is specified in [ML Flavor Syntax](0024-MLFlavorSyntax.md), the
 Python surface in [Python Flavor Syntax](0041-PythonFlavorSyntax.md), the TypeScript
 surface in [TypeScript Flavor Syntax](0054-TypeScriptFlavorSyntax.md), and the Dart
-surface in [Dart Flavor Syntax](0057-DartFlavorSyntax.md).
+surface in [Dart Flavor Syntax](0057-DartFlavorSyntax.md). [Gancemaxx](0060-GancemaxxFlavorSyntax.md)
+is specified there and not built, so the lists below leave it out.
 
 <a id="the-one-law"></a>
 
