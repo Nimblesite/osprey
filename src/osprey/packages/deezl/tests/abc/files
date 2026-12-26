@@ -1,0 +1,18 @@
+#!/usr/bin/env python3
+"""files READER PROGRAM: what the MIDI files that the program writes hold, in the words that it prints."""
+import glob, os, re, subprocess, sys, tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from oracle import tracks, written
+
+reader, program = map(os.path.abspath, sys.argv[1:3])
+printed = subprocess.run([reader, program], capture_output=True, text=True, check=False).stdout
+titles = [line[5:] for line in printed.splitlines() if line.startswith("tune ")]
+if not titles:
+    print(printed, end="")
+    sys.exit()
+with tempfile.TemporaryDirectory() as folder:
+    subprocess.run([reader, program, "play.mid"], cwd=folder, stdout=subprocess.DEVNULL, check=True)
+    for title in titles:
+        name = "play.mid" if len(titles) == 1 else f"play-{re.match(r'[^ ]*', title)[0]}.mid"
+        print(written(*tracks(f"{folder}/{name}"), title), end="")

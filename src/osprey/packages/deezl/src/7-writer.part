@@ -184,7 +184,7 @@ twice names = foldList (names, "", \(all, name) => if length (filterList (names,
 shownForm given = if given.name == "" => "A form of '${given.rule}'" else "The form '${given.name}'"
 wrongForm (kinds, rules, one) =
     given = one.form
-    labels = filterList (listTake (listDrop (one.columns, 1), wrapSub (length one.columns, 2)), \label => label == "line" || label == "node")
+    labels = filterList (foldList (given.parts, [], \(found, part) => labelsIn (found, part, "")), \label => label == "line" || label == "node")
     foldList (labels, foldList (given.parts, "", \(all, part) => all + wrongPart (kinds, rules, shownForm given, part)), \(all, label) => all + "${shownForm given} has a part called '${label}', which every form has already. Give it another label.\n")
 wrongPart (kinds, rules, form_, part) = match part
     Exactly fixed => if fixed == "" => "${form_} has an empty word. Remove it.\n" else ""

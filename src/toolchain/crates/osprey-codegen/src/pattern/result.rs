@@ -1,9 +1,10 @@
 //! Result pattern lowering.
-use super::result_text::{fused_text, nullable_text, NullableText};
+use super::result_text::{fused_cursor, fused_text, nullable_text, NullableText};
 use super::{bind_catch_all, bind_value, emit_arm, finish_phi, match_mark, nested};
 use crate::builder::Codegen;
 use crate::error::Result;
 use crate::llty::{LType, Value};
+use crate::string_cursor::{cursor_read, CursorRead};
 use osprey_ast::{Expr, MatchArm, Pattern};
 
 pub(super) fn is_result_arm(p: &Pattern) -> bool {
@@ -224,15 +225,21 @@ pub(super) fn gen_list_get_match(
             if matches!(
                 name.as_str(),
                 "listGet" | "mapGet" | "checkedAdd" | "checkedSub" | "checkedMul"
-            ) || nullable_text(name).is_some() =>
+            ) || nullable_text(name).is_some()
+                || cursor_read(name).is_some() =>
         {
             name.as_str()
         }
         _ => return Ok(None),
     };
     let text = nullable_text(builtin_name);
+    let cursor = cursor_read(builtin_name);
+    let arity = text
+        .as_ref()
+        .map(NullableText::arity)
+        .or(cursor.as_ref().map(CursorRead::arity));
     let builtin = named_arguments.is_empty()
-        && arguments.len() == text.as_ref().map_or(2, NullableText::arity)
+        && arguments.len() == arity.unwrap_or(2)
         && !crate::builtin_values::shadowed(cg, builtin_name);
     if !builtin || !fusible(arms) {
         return Ok(None);
@@ -240,6 +247,12 @@ pub(super) fn gen_list_get_match(
     if let Some(text) = text {
         return within(cg, callee, &applications, &mut |cg| {
             fused_text(cg, &text, arguments, arms)
+        })
+        .map(Some);
+    }
+    if let Some(read) = cursor {
+        return within(cg, callee, &applications, &mut |cg| {
+            fused_cursor(cg, &read, arguments, arms)
         })
         .map(Some);
     }

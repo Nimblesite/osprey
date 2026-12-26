@@ -1,0 +1,29 @@
+X:1
+T:The Two Endings
+M:4/4
+L:1/8
+Q:1/4=120
+K:G
+|:"G"GABc d2B2|cBAG "D"F2D2|1 E2F2 G4:|2 E2D2 G4|]
+|:gfed ^c2A2|dcBA G2D2::B,2D2 G2B2|dBGB d4:|
+
+X:2
+T:Three Endings
+M:3/4
+L:1/4
+K:D
+|:D F A|1 B A F:|2 d c B:|3 A F E|D3||
+FA d|:f e d|[1,3 c B A:|[2 A G F:|[4 D3|]
+
+X:3
+T:Parts
+P:A(AB)2C
+M:2/4
+L:1/8
+K:Am
+P:A
+A2c2|e4|
+P:B
+|:d2B2|^G4:|
+P:C
+A,4|

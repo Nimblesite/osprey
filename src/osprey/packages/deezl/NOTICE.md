@@ -13,5 +13,6 @@ Some languages here were designed by others. Their definitions follow the public
 - `pgn`: Portable Game Notation, by Steven J. Edwards (1994).
 - `smiles`: SMILES, by David Weininger (1988), as the [OpenSMILES](http://opensmiles.org/opensmiles.html) community describes it. Atomic weights are IUPAC's standard atomic weights.
 - `qasm`: OpenQASM 2, by Andrew W. Cross, Lev S. Bishop, John A. Smolin and Jay M. Gambetta, [Open Quantum Assembly Language](https://arxiv.org/abs/1707.03429) (2017). The gates have the names and meanings of its `qelib1.inc`.
+- `abc`: ABC notation, by Chris Walshaw, after [version 2.1 of the standard](https://abcnotation.com/wiki/abc:standard:v2.1) (2011). James Allwright's and Seymour Shlien's abcMIDI is the referee in its tests; none of its code is here. The folk tunes of the [music21](https://github.com/cuthbertLab/music21) corpus were used to measure it, and none of them is included.
 
 Tests ask other programs for the right answer. None of them is included or needed to run the suite, except jq: [Graphviz](https://graphviz.org) (`gvpr`), [python-chess](https://github.com/niklasf/python-chess), [RDKit](https://www.rdkit.org), [Qiskit](https://www.ibm.com/quantum/qiskit), [SWI-Prolog](https://www.swi-prolog.org) and [jq](https://jqlang.org).

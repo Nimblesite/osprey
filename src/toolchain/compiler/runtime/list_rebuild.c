@@ -372,6 +372,9 @@ static void list_sort_range(OspreyList *l, int64_t *src, int64_t *scratch,
   int64_t mid = lo + (hi - lo) / 2;
   list_sort_range(l, src, scratch, lo, mid);
   list_sort_range(l, src, scratch, mid, hi);
+  if (!list_sort_less(l, src[mid], src[mid - 1])) {
+    return; /* the halves already follow each other */
+  }
   list_sort_merge(l, src, scratch, lo, mid, hi);
 }
 

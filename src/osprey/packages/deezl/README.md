@@ -24,6 +24,7 @@ greeting = [
 | `pgn` | chess games | each game played by the rules | python-chess |
 | `smiles` | molecules in SMILES | formula, weight and rings, or why there is no such molecule | RDKit |
 | `qasm` | quantum circuits in OpenQASM 2 | the exact chance of every result, or why there is no such circuit | Qiskit |
+| `abc` | tunes in ABC notation | every note with its start and length, and MIDI files | abc2midi, and the ABC standard where they differ |
 | `plants` | L-systems | a drawing (SVG) | a second program that follows the book |
 | `railway` | tracks, points, routes and requests | a controller that never sets two clashing routes | a second program, working from the track sections |
 | `contracts` | who owes what to whom, by when | what is met, missed, cancelled and owed, with the clause | a second program that follows the written rules |
@@ -39,7 +40,7 @@ A language is `languages/<name>.deezl`. What every program of the language needs
 
 `make _test_deezl` builds every language and runs every case under both memory managers; `make _test_deezl ONLY=pgn` runs one language. A case is a folder in `tests/<language>/` with a `program`, the data it reads, and the `expected` output. `scripts/tests/deezl.sh` says how it works.
 
-A case's `expected` is checked against the source in the last column before it is committed: `tests/dot/oracle.sh`, `tests/pgn/oracle.py`, `tests/smiles/oracle.py`, `tests/qasm/oracle.py`, `oracle.jq` in a `reshape` case, and the programs in `tests/<language>/seeded/`.
+A case's `expected` is checked against the source in the last column before it is committed: `tests/dot/oracle.sh`, `tests/pgn/oracle.py`, `tests/smiles/oracle.py`, `tests/qasm/oracle.py`, `tests/abc/oracle.py`, `oracle.jq` in a `reshape` case, and the programs in `tests/<language>/seeded/`.
 
 Languages with a `tests/<language>/seeded` folder also meet programs that nobody has seen: `make _test_deezl SEED=77 COUNT=200 ONLY=railway` writes 200 railways, a part of them damaged, works out the right answers without Deezl, and compares. A failure names the seed's case and its length. The rules for both kinds of test are in [the specification](../../../../docs/specs/tooling/Deezl.md).
 
@@ -72,7 +73,8 @@ osprey /tmp/dot-reader.ospml --compile --quiet -o /tmp/dot-reader
 - `calculus` differentiates powers with a constant exponent only.
 - Bytes that are no UTF-8 are read as Latin-1.
 - HTML-like labels of `dot` are read, and drawn as plain text. Names follow Graphviz 13 and later, where `<b>` and `b` are two nodes.
-- The general reader is slow: seconds for a program of 10,000 lines. `dot`, `smiles` and `qasm` have readers of their own, which take milliseconds; the other languages keep the general reader for now, because they have rules of logic or a word that can mean two things.
+- The general reader is slow: seconds for a program of 10,000 lines. `dot`, `smiles`, `qasm` and `abc` have readers of their own, which take milliseconds; the other languages keep the general reader for now, because they have rules of logic or a word that can mean two things.
 - `qasm` works out circuits of up to 20 qubits, and knows the gates of `qelib1.inc` without reading the file.
+- `abc` knows the grace notes, trills, rolls, staccato and held notes, and passes over other ornaments, lyrics and macros. It gives a chord the length of its first note, multiplies the lengths inside and outside its brackets, and counts tuplets as section 4 of the ABC standard 2.1 does; abc2midi differs there.
 - `smiles` does not check marks for left and right (`@`, `/`), knows the mass of 29 isotopes, and accepts six bonds to aluminium, silicon or beryllium, which RDKit refuses.
 - `logic` has no tabling and no number constraints yet, and rules that change while running are not finished.

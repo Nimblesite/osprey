@@ -1,0 +1,101 @@
+// ABC notation, tunes written with letters, by Chris Walshaw (abcnotation.com, version 2.1). Each file becomes an Osprey program that
+// plays its tunes and writes them as MIDI.
+tune = syntax "tune"
+row = syntax "row"
+item = syntax "item"
+member = syntax "member"
+grace = syntax "grace"
+key = syntax "key"
+speed = syntax "speed"
+blank = among " \t\r"
+az = either [between "a" "z", between "A" "Z"]
+onLine = except "\n"
+newline = token "newline" ["\n"]
+// between two tunes stands an empty line, and then anything up to a line that begins with `X:`
+aside_ = either [together [except (among "X\n"), many onLine], together ["X", maybe (together [except (among ":\n"), many onLine])]]
+prose = many (together [maybe aside_, "\n"])
+before = token "before" [some (together [maybe aside_, "\n"])]
+gap = token "gap" ["\n", many blank, "\n", prose, maybe (together [except (among "X\n"), many onLine])]
+rest_ = token "text" [some (except (among "\n%"))]
+said = token "said" [some (except (among "\n]%"))]
+info_ = together [among "ABCDFGHINORSUWZmrsw+", ":", many onLine]
+info = token "info" [info_]
+// a field may also stand between two halves of a line of music
+then_ = together ["\\", many blank, "\n"]
+thenKey = token "then K:" [then_, "K:"]
+thenMetre = token "then M:" [then_, "M:"]
+thenUnit = token "then L:" [then_, "L:"]
+thenSpeed = token "then Q:" [then_, "Q:"]
+sharps = some (among "^_=")
+// a length stands right behind its note: `A 2` is no ABC
+times = maybe (either [together [some digit, many "/", many digit], together [some "/", many digit]])
+sung = token "note" [maybe sharps, either [between "a" "g", between "A" "G"], many (among ",'"), times]
+chordEnd = token "chordEnd" ["]", times]
+quote_ = token "quote" ["\"", many (except (among "\"\n")), "\""]
+mark = token "mark" [either [among ".~HIJKLMNOPQRSTUVWhijklmnopqrstuvw", together ["!", some (except (among "! \n|")), "!"], together ["+", some az, "+"]]]
+tuplet = token "tuplet" ["(", digit, maybe (together [":", many digit, maybe (together [":", many digit])])]
+places_ = together [digit, many (among "0123456789,-")]
+bar = token "bar" [either [together [maybe "[", either [some ":", together [many ":", some "|", many (among ":|")]], maybe "]", maybe (together [many " ", maybe "[", places_])], together ["[", places_]]]
+hush = token "rest" [among "zx", times]
+longHush = token "bars" [among "ZX", many digit]
+spacer = token "spacer" ["y", maybe (some digit)]
+broken = token "broken" [either [some ">", some "<"]]
+tonic = token "tonic" [between "A" "G", maybe (among "#b")]
+bent = token "bent" [sharps, either [between "a" "g", between "A" "G"]]
+word = token "word" [some az, maybe digit]
+setting = either ["clef", "octave", "transpose", "middle", "stafflines", "strings", "style", "name", "nm", "snm", "sname", "subname", "stem", "shift", "score", "m", "t"]
+option = token "option" [either [together [setting, "=", some (except (among " \t\r\n]"))], together [among "+-", digit, maybe "va"]]]
+metre = token "metre" [either ["C", "C|", "none", together [some (among "0123456789+()"), "/", some digit]]]
+part = token "fraction" [some digit, "/", some digit]
+count = token "count" [some digit]
+
+abc = [
+    skip [some (among " \t\r`")], skip ["%", many onLine], skip ["\\", many blank, "\n", maybe info_], skip ["%%", many (either [except (among "\n\\"), together ["\\", maybe "\n"]])],
+    is program "book" [maybe before, separated tune gap, maybe gap] "book [{tune:, }]",
+    is tune "tune" ["X:", maybe rest_, many row] "Tune {text quoted} [{row:, }]",
+    is row "title" [newline, "T:", maybe rest_] "Title {text quoted}",
+    is row "info" [newline, info] "Pause",
+    is row "music" [newline, many item] "Music [{item:, }]",
+    is row "key" [newline, "K:", key] "Music [{key}]",
+    is row "metre" [newline, "M:", maybe metre] "Music [Metre {metre quoted}]",
+    is row "unit" [newline, "L:", part] "Music [Unit {fraction quoted}]",
+    is row "speed" [newline, "Q:", speed] "Music [{speed}]",
+    is row "voice" [newline, "V:", said] "Music [Voice {said quoted}]",
+    is row "part" [newline, "P:", said] "Part {said quoted}",
+    is item "inner key" ["[K:", key, "]"] "{key}",
+    is item "inner metre" ["[M:", metre, "]"] "Metre {metre quoted}",
+    is item "inner unit" ["[L:", part, "]"] "Unit {fraction quoted}",
+    is item "inner speed" ["[Q:", speed, "]"] "{speed}",
+    is item "then key" [thenKey, key, newline] "{key}",
+    is item "then metre" [thenMetre, metre, newline] "Metre {metre quoted}",
+    is item "then unit" [thenUnit, part, newline] "Unit {fraction quoted}",
+    is item "then speed" [thenSpeed, speed, newline] "{speed}",
+    is item "inner voice" ["[V:", said, "]"] "Voice {said quoted}",
+    is item "aside" [either ["[P:", "[I:", "[N:", "[R:", "[r:", "[U:", "[T:", "[w:"], maybe said, "]"] "Slur",
+    // what may stand in a chord or among grace notes
+    is item "member" [member] "{member}",
+    is member "note" [sung] "Note {note quoted}",
+    is member "rest" [hush] "Rest {rest quoted}",
+    is item "bars" [longHush] "Bars {bars quoted}",
+    is member "space" [spacer] "Slur",
+    is item "chord" ["[", some member, chordEnd] "Chord [{member:, }] {chordEnd quoted}",
+    is item "grace" ["{", maybe "/", many grace, "}"] "Grace [{grace:, }]",
+    is grace "grace member" [member] "{member}",
+    is grace "grace chord" ["[", some member, chordEnd] "Chord [{member:, }] {chordEnd quoted}",
+    is grace "broken" [broken] "Slur",
+    is item "swing" [broken] "Broken {broken quoted}",
+    is item "tuplet" [tuplet] "Tuplet {tuplet quoted}",
+    is item "bar" [bar] "Bar {bar quoted}",
+    is member "tie" [either ["-", ".-"]] "Tie",
+    is member "mark" [mark] "Mark {mark quoted}",
+    is item "over" ["&"] "Overlay",
+    is member "slur" [either ["(", ")", ".(", "!", "$", "*"]] "Slur",
+    is member "quote" [quote_] "Slur",
+    is key "named key" [tonic, many (either [word, bent, option])] "Key {tonic quoted} [{word quoted:, }] [{bent quoted:, }] [{option quoted:, }]",
+    is key "pipes" [either ["HP", "Hp"], many option] "Key \"D\" [] [] [{option quoted:, }]",
+    is key "other" ["none", many option] "Key \"\" [] [] [{option quoted:, }]",
+    is key "nothing" [some option] "Slur",
+    is key "empty" [] "Slur",
+    is speed "beats" [maybe quote_, some part, "=", count, maybe quote_] "Speed [{fraction quoted:, }] {count quoted}",
+    is speed "count" [count] "Speed [] {count quoted}",
+    is speed "word" [quote_] "Slur"]

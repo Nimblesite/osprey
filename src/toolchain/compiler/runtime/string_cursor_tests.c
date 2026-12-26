@@ -68,6 +68,16 @@ void test_cursor_byte_at(void) {
         {"", 0, WANT_REJECTED}, {NULL, 0, WANT_REJECTED},
     };
     assert_cursor_probes(osp_string_byte_at, probes, sizeof probes / sizeof probes[0]);
+    /* near the start the length is not asked for: every length and index around that edge */
+    char text[41];
+    for (int64_t n = 0; n <= 40; n++) {
+        for (int64_t i = 0; i < n; i++) text[i] = (char)('!' + i);
+        text[n] = '\0';
+        for (int64_t i = -1; i <= 40; i++) {
+            const cursor_probe at = {text, i, i >= 0 && i < n ? '!' + i : WANT_REJECTED};
+            assert_cursor_probes(osp_string_byte_at, &at, 1);
+        }
+    }
     printf("  ok  cursor.byteAt\n");
 }
 

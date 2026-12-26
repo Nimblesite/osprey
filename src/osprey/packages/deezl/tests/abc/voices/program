@@ -1,0 +1,23 @@
+X:1
+T:Three Voices
+M:4/4
+L:1/8
+Q:1/4=90
+V:high clef=treble
+V:middle
+V:low clef=bass
+K:Eb
+V:high
+[G2e2] g2 [=A2f2]d2|e2-e2- e2z2|
+V:middle
+B,4 F4|G8|
+V:low
+E,,4 B,,4|z4 [E,,4B,,4]|
+[V:high] e>d c<B A3 G|[V:low]E,8|[V:middle]Z|
+
+X:2
+T:Two Lines in a Bar
+M:3/4
+L:1/4
+K:F
+c d e & A2 B|f3 & c2-c & A,3|z3|F3|

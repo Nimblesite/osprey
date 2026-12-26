@@ -923,7 +923,7 @@ Extracts bytes in `[start, end)`. Returns `Error` if
 operation a decoder walks with, so a bound inside a UTF-8 character yields part of
 that character.
 
-**[BUILTIN-STRING-FUSED]** `match` and `?:` directly over `substring` or `replace` build no `Result`: the program tests the runtime's answer, and the text goes straight to the `Success` arm.
+**[BUILTIN-STRING-FUSED]** `match` and `?:` directly over `substring` or `replace` build no `Result`: the program tests the runtime's answer, and the text goes straight to the `Success` arm. The same holds for `byteAt`, `codePointAt` and `codePointWidth`, so a scan of a text allocates nothing.
 
 #### `take(s: string, n: int) -> string` — [BUILTIN-STRING-TAKE]
 Returns the first `n` bytes. If `n <= 0`, returns `""`; if

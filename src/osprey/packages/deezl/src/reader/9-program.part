@@ -15,7 +15,10 @@ typeNames (with) =
     acts = actForms with
     actTypes = foldList (acts, [], \(all, form) => listConcat (all, mapList (gapNames (form, gapCount (with, form)), \name => "T" + name)))
     join (["type Act ${join (actTypes, " ")} = ${join (mapList (acts, \form => "Do${form} ${join (mapList (gapNames (form, gapCount (with, form)), \name => "T" + name), " ")}"), " | ")}\n",
-    "type Stack ${args} = Bottom | Nothing_ int ${under} | Text int string ${under} | Texts int (List<string>) ${under}" + join (mapList (range (0, length with.rules) |> toList, \i => " | V${i} int A${i} ${under} | L${i} int (List<A${i}>) ${under}"), "") + join (mapList (range (0, length with.folds) |> toList, \i => " | F${i} int B${i} ${under}"), "") + join (mapList (helpers, \one => " | H${drop (one, 1)} int ${join (mapList (slotsOf (with, one), \slot => "(List<${if slot.kind == "text" => "string" else "A${ruleNumber (with, slot.kind)}"}>)"), " ")} ${under}"), "") + "\n",
+    "type Chain A = None_ | Link_ A (Chain<A>)\n",
+    "listed_ (chain, all) = match chain\n    Link_ one before => listed_ (before, listPrepend (all, one))\n    None_ => all\n",
+    "above_ (top, below) = foldList (listed_ (top, []), below, \\(all, one) => Link_ one all)\n",
+    "type Stack ${args} = Bottom | Nothing_ int ${under} | Text int string ${under} | Texts int (Chain<string>) ${under}" + join (mapList (range (0, length with.rules) |> toList, \i => " | V${i} int A${i} ${under} | L${i} int (Chain<A${i}>) ${under}"), "") + join (mapList (range (0, length with.folds) |> toList, \i => " | F${i} int B${i} ${under}"), "") + join (mapList (helpers, \one => " | H${drop (one, 1)} int ${join (mapList (slotsOf (with, one), \slot => "(Chain<${if slot.kind == "text" => "string" else "A${ruleNumber (with, slot.kind)}"}>)"), " ")} ${under}"), "") + "\n",
     "topOf_ stack = match stack\n    Bottom => 0\n" + join (mapList (makersOf (with, helpers), \one => "    ${onStack (one, "at_", "_")} => at_\n"), ""),
     "marksOf stack = match stack\n    Bottom => Empty_\n" + join (mapList (makersOf (with, helpers), \one => "    ${onStack (one, "at_", "below")} => Over at_ (marksOf below)\n"), "")], "")
 makersOf (with, helpers) =
@@ -34,6 +37,28 @@ type Scanner =
     contexts : List<int>
     numbers : Map<string, int>
     wrong : string
+// the places that the machine reaches from place `i` with one more byte
+nextPlaces (scanner, i) =
+    count = length scanner.classes.bytes
+    listTake (listDrop (scanner.machine.cells, wrapMul (i, count)), count)
+nextOf scanner = mapList (range (0, length scanner.machine.sets) |> toList, \i => foldList (nextPlaces (scanner, i), [], \(all, one) => if one > 0 => addForm (all, one) else all))
+isMarked (marks, i) = listGet (marks, i) ?: false
+// the marks of the places, and of every place from which a marked one can be reached
+spread (nexts, marks) =
+    more = mapList (range (0, length nexts) |> toList, \i => isMarked (marks, i) || foldList (listGet (nexts, i) ?: [], false, \(yes, one) => yes || isMarked (marks, one)))
+    if countIn more == countIn marks => marks else spread (nexts, more)
+countIn marks = length (filterList (marks, \one => one))
+// the places after which the text of a token may go on without an end
+briefly (nexts, marks) =
+    more = mapList (range (0, length nexts) |> toList, \i => foldList (listGet (nexts, i) ?: [], true, \(yes, one) => yes && isMarked (marks, one)))
+    if countIn more == countIn marks => marks else briefly (nexts, more)
+// `picks` with a mark on each place where none of the tokens that may stand here can still end: there the machine stops
+barren = -2
+pruned (nexts, row) =
+    live = spread (nexts, mapList (row, \pick => pick != 0))
+    mapList (range (0, length row) |> toList, \i => if isMarked (live, i) => listGet (row, i) ?: 0 else barren)
+// whether a token that ends is always followed by the end of the machine, or by few bytes that it eats in vain
+isSwift (nexts, brief, row) = foldList (range (0, length row) |> toList, true, \(yes, i) => yes && ((listGet (row, i) ?: 0) <= 0 || foldList (listGet (nexts, i) ?: [], true, \(fine, one) => fine && (isMarked (brief, one) || (listGet (row, one) ?: 0) != barren))))
 wordsFor row = filterList (range (0, length row) |> toList, \t => (listGet (row, t) ?: 0) != 0)
 addContext (with, reserved, all, asked) =
     key = setKey asked
@@ -51,7 +76,12 @@ scannerFor (language, words, asked) =
     each = foldList (asked, Scanner(machine = machine, classes = classes, net = with.net, rows = [], contexts = [], numbers = [=>], wrong = ""), \(all, one) => addContext (with, language.reserved, all, one))
     // a word that is out of place is looked for among all of them; which one it is called then does not matter
     known = addContext (with, language.reserved, each, range (0, length words) |> toList)
-    known(wrong = each.wrong)
+    nexts = nextOf known
+    known(wrong = each.wrong, rows = mapList (known.rows, \row => pruned (nexts, row)))
+isAloneFine scanner =
+    nexts = nextOf scanner
+    brief = briefly (nexts, mapList (nexts, \_ => false))
+    foldList (range (0, length scanner.machine.sets) |> toList, true, \(yes, i) => yes && isAlone (scanner, i, listGet (scanner.machine.sets, i) ?: [])) && foldList (scanner.rows, true, \(yes, row) => yes && isSwift (nexts, brief, row))
 isWholeWord kind = isWordKind kind && isWordByte (byteOf (kind, wrapSub (length kind, 2)))
 keepOf (with, language, kind) = if isAsked (with, kind) => (if foldList (language.tokens, false, \(yes, one) => yes || nameOfToken one == kind && howUsed one == "inner") => 2 else 1) else 0
 // whether no text with brackets inside begins with a token that can go on: then the longest token is the one where the machine stops
@@ -122,7 +152,7 @@ readerText (with, language, tables, scanner) =
     numbersText ("actions", flattened quick.actions) + numbersText ("gotos", flattened all.gotos) + numbersText ("keeps", mapList (grammar.words, \kind => keepOf (with, language, kind))) + numbersText ("wholes", mapList (grammar.words, \kind => if isWholeWord kind => 1 else 0)),
     numbersText ("finishes", flattened (mapList (fused.lines, \one => [one.pops, one.rule]))),
     (if isEmpty deeps => "deeps : List<string>\n" else "") + textsText ("deeps", deeps) + textsText ("words", grammar.words),
-    "wordCount = ${count}\nruleCount = ${length grammar.rules}\nskipped = ${count}\naloneFine = ${foldList (range (0, length scanner.machine.sets) |> toList, true, \(yes, i) => yes && isAlone (scanner, i, listGet (scanner.machine.sets, i) ?: []))}\nanyRow = ${wrapMul (wrapSub (length scanner.rows, 1), length scanner.machine.sets)}\n",
+    "wordCount = ${count}\nruleCount = ${length grammar.rules}\nskipped = ${count}\naloneFine = ${isAloneFine scanner}\nanyRow = ${wrapMul (wrapSub (length scanner.rows, 1), length scanner.machine.sets)}\n",
     "goesTo (stack, symbol) = listGet (gotos, wrapAdd (wrapMul (topOf_ stack, ruleCount), symbol)) ?: 0\n",
     join (mapList (range (1, length fused.lines) |> toList, \i => lineCode (with, i, fusedLine (fused, i))), "") + join (mapList (quick.lines, \i => nowText (with, i, fusedLine (fused, i))), ""),
     "now_ (line, text, stack) = match line\n" + join (mapList (quick.lines, \i => "    ${i} => now${i}_ (text, stack)\n"), "") + "    _ => Bottom\n",

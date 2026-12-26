@@ -99,7 +99,7 @@ packages() {
     lldb) echo "lldb-$LLVM_VERSION" ;;
     display) echo xvfb jq ;;
     website) echo pandoc jq ;;
-    deezl) echo jq python3-sympy graphviz python3-pip ;;
+    deezl) echo jq python3-sympy graphviz abcmidi python3-pip ;;
     ferroui) echo libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev libx11-dev libx11-xcb-dev \
       libxcb1-dev libfontconfig-dev libfreetype-dev libasound2-dev libzstd-dev ;;
     valgrind) echo valgrind ;;

@@ -12,7 +12,9 @@
 # DEEZL_RECORD=1 writes what GC gave as `expected` first, for a person to read before it is committed.
 # [DEEZL-SEEDED] DEEZL_SEED=7 runs programs that no one has seen instead, DEEZL_COUNT of each language that has `seeded/generate`. Its
 # `expected` comes from code or a tool that shares nothing with Deezl; tests/seeded.py lists the forms it can take.
+# A definition in tests/refused-definitions must be refused with the sentences of its `.expected`.
 # Where numbers are compared, or wording is free, the language's `same EXPECTED GOT` decides.
+# Where a language writes files, `files READER PROGRAM` prints what they hold, and that must be the same.
 # Usage: scripts/tests/deezl.sh <osprey> [language[/case]]. The last line is "<n> cases, <f> failed".
 set -uo pipefail
 osprey=$1; only=${2:-}
@@ -69,6 +71,7 @@ runReader() { # CASE MEMORY: the same from the language's own reader
   timeout $limit "$work/${1%%/*}.$2.reader" "$tests/$1/program" || echo "the program stopped with $?"
 }
 runPiped() { cat "$tests/$1/program" | timeout $limit "$work/${1%%/*}.$2.reader" || echo "the program stopped with $?"; }
+runFiles() { "$deezl/tests/${1%%/*}/files" "$work/${1%%/*}.$2.reader" "$tests/$1/program"; } # what the files that the program writes hold
 
 agrees() { # LANGUAGE EXPECTED GOT: prints the difference when there is one
   local same=$deezl/tests/$1/same sentence
@@ -90,6 +93,7 @@ check() { # CASE: prints one line, and the difference when there is one
   for memory in gc arc; do
     got=$work/case/${name//\//.}.$memory
     ways=run; [ ! -x "$work/${name%%/*}.$memory.reader" ] || ways="run runReader runPiped"
+    [ ! -x "$deezl/tests/${name%%/*}/files" ] || ways="$ways runFiles"
     for way in $ways; do
       $way "$name" $memory > "$got.out" 2>&1
       if ! agrees "${name%%/*}" "$folder/expected" "$got.out" > "$got.diff"; then
@@ -102,8 +106,15 @@ check() { # CASE: prints one line, and the difference when there is one
   echo "ok   $name"
 }
 
+refusedDefinition() { # NAME: a definition that must be refused, and what the refusal has to say
+  local from=$deezl/tests/refused-definitions/$1 out=$work/$1 sentence
+  { cat $deezl/src/[1-9]-*.part $deezl/src/reader/[1-9]-*.part "$from.deezl" $deezl/src/main.part; echo 'print (deezl (it, readLines []))'; } > "$out.ospml"
+  timeout $limit "$osprey" "$out.ospml" --run --quiet --warnings-as-errors < /dev/null > "$out.got" 2>&1
+  while read -r sentence; do grep -qF -- "$sentence" "$out.got" || { echo "FAIL $1: the refusal does not say: $sentence"; head -5 "$out.got"; return; }; done < "$from.expected"
+}
+
 mkdir "$work/case"
-export -f definition reader program replaced names run runReader runPiped agrees check; export osprey deezl tests work limit refusal broke
+export -f definition reader program replaced names run runReader runPiped runFiles agrees check; export osprey deezl tests work limit refusal broke
 if [ -n "${DEEZL_SEED:-}" ]; then
   unset DEEZL_RECORD; tests=$work/seeded
   for generate in $deezl/tests/*/seeded/generate; do
@@ -114,6 +125,7 @@ fi
 cases=$(cd "$tests" && find . -name program | sed -e 's#^\./##' -e 's#/program$##' | LC_ALL=C sort | grep "^$only" || true)
 printf '%s\n' "$cases" | cut -d/ -f1 | sort -u | while read -r language; do echo "$language gc"; echo "$language arc"; done |
   xargs -P "$jobs" -L1 bash -c 'definition "$0" "$1"' | tee -a "$work/built"
+[ -n "$only" ] || for one in $deezl/tests/refused-definitions/*.deezl; do refusedDefinition "$(basename "$one" .deezl)"; done | tee -a "$work/built"
 [ ! -s "$work/built" ] || exit 1
 printf '%s\n' "$cases" | xargs -P "$jobs" -I{} bash -c 'check "$1"' _ {} | tee "$work/report"
 total=$(printf '%s\n' "$cases" | grep -c .)

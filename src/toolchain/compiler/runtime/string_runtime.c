@@ -380,12 +380,23 @@ int64_t osp_string_byte_length(const char *s) {
     return osp_strlen(s);
 }
 
+/* Whether s[0..i] holds no NUL. Then the text is longer than i, and its length
+ * need not be asked for: a scan looks at the first few bytes again and again. */
+#define OSP_NEAR_START 16
+static int reaches(const char *s, int64_t i) {
+    if (i >= OSP_NEAR_START) return 0;
+    for (int64_t k = 0; k <= i; k++) {
+        if (s[k] == '\0') return 0;
+    }
+    return 1;
+}
+
 /* Shared cursor prologue: answers the caller's static message for a null
  * operand or an out-of-range index, NULL when the read may proceed. */
 static const char *cursor_error(const char *s, const int64_t *out, int64_t i,
                                 const char *null_msg, const char *range_msg) {
     if (!s || !out) return null_msg;
-    if (i < 0 || i >= osp_strlen(s)) return range_msg;
+    if (i < 0 || (!reaches(s, i) && i >= osp_strlen(s))) return range_msg;
     return NULL;
 }
 

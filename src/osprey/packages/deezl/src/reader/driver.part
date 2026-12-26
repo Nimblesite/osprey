@@ -70,8 +70,9 @@ nextPiece (file, start, held) = readFileBytes (file.path, start, max pieceSize (
 tokenAt_ (from, best) = wrapAdd (wrapMul (from, itsStart), best)
 goOn (at_, b) = try (intDiv ((listGet (places, wrapAdd (wrapMul (at_, 256), b)) ?: 0), 256)) ?: 0
 scan (bytes, n, last, row, i, from, at_, best) =
-    next = if i >= n => 0 else goOn (at_, place_ (bytes, i))
-    pick = if next == 0 => 0 else (listGet (picks, wrapAdd (row, next)) ?: 0)
+    there = if i >= n => 0 else goOn (at_, place_ (bytes, i))
+    pick = if there == 0 => 0 else (listGet (picks, wrapAdd (row, there)) ?: 0)
+    next = if pick < -1 => 0 else there
     if
         next > 0 && pick == 0 => scan (bytes, n, last, row, wrapAdd (i, 1), from, next, best)
         next > 0 && pick > 0 && pick < deepFrom => scan (bytes, n, last, row, wrapAdd (i, 1), from, next, wrapAdd (wrapMul (wrapAdd (i, 1), packed), pick))

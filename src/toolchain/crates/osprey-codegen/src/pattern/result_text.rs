@@ -4,6 +4,7 @@ use super::result::{emit_fused_split, reads_payload};
 use crate::builder::Codegen;
 use crate::error::Result;
 use crate::llty::{LType, Value};
+use crate::string_cursor::CursorRead;
 use osprey_ast::{Expr, MatchArm};
 
 /// What the `Error` of `substring` and of `replace` says.
@@ -78,6 +79,20 @@ pub(super) fn fused_text(
             })
         },
     )
+}
+
+/// Read a byte or code point and branch on whether there is one.
+pub(super) fn fused_cursor(
+    cg: &mut Codegen,
+    read: &CursorRead,
+    arguments: &[Expr],
+    arms: &[MatchArm],
+) -> Result<Value> {
+    let saved_tail = std::mem::replace(&mut cg.tail.arm_position, false);
+    let called = read.call(cg, arguments);
+    cg.tail.arm_position = saved_tail;
+    let (number, found, message) = called?;
+    emit_fused_split(cg, &found, arms, |_| Ok(number), |_, _| Ok(message))
 }
 
 /// `listGet` on a list whose every word is known while compiling.

@@ -14,7 +14,7 @@ matched (from, text, made, by) = "match ${from}\n${by}    ${text} => ${made}\n${
 armOf (with, one) =
     line = lineAt (with.grammar, lineMade one.tree)
     made = worthOf (with, one.tree)
-    shape = if isHelper line.rule => helperShape (with, line.rule, mapList (made, inBrackets)) else if isEmpty made => Shape_(maker = "Nothing_", values = []) else Shape_(maker = "V${ruleNumber (with, line.rule)}", values = mapList (made, inBrackets))
+    shape = if isHelper line.rule => helperShape (with, line.rule, mapList (mapList (made, chained), inBrackets)) else if isEmpty made => Shape_(maker = "Nothing_", values = []) else Shape_(maker = "V${ruleNumber (with, line.rule)}", values = mapList (made, inBrackets))
     value = join (shape.values, " ")
     pieces = piecesTaken ([=>], one.tree)
     rest = if one.pops == 0 => "stack" else "rest"

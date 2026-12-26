@@ -18,6 +18,8 @@ Three conditions make this possible: the definition has no rules of logic, one w
 
 - Words are cut out of the file's bytes by a table with one row for each place in a word (as Flex does), and the grammar is a second table, LALR(1) after DeRemer and Pennello (as Bison does). Both are worked out when the reader is written.
 - Steps that always follow each other are joined into one when the reader is written.
+- The table of words stops as soon as no word that is allowed in this place can still follow, so a long run of letters is read once.
+- What a repeated part collects grows at the same cost for every piece, and becomes a list when a form reads it.
 - The file is read in pieces of 64 KiB, and a piece grows for a word that is longer. Input that can be read only once, such as a pipe, is held as a whole and may have up to 32 MiB.
 - Answers and refusals are those of the general reader, and a program with a mistake prints nothing but its refusal.
 
@@ -34,6 +36,8 @@ A program that is not in the language, or that a rule of the language refuses, g
 ## One case — `[DEEZL-E2E]`
 
 A case is a folder `tests/<language>/<case>` with a `program`, the data it reads and the `expected` output. `scripts/tests/deezl.sh` builds the language's definition into a compiler, gives it the program, builds the Osprey that comes back and runs it, under GC and under ARC. `expected` comes from outside Deezl: the original tool, a second program that shares no code, or a person who worked it out. A definition that uses a name of the library for something of its own fails the run.
+
+Where a language writes files, `tests/<language>/files READER PROGRAM` prints what they hold, and that must equal `expected` too. `tests/refused-definitions/` holds definitions that must be refused, each with the sentences to say.
 
 ## Programs that nobody has seen — `[DEEZL-SEEDED]`
 

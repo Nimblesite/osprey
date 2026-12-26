@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""same EXPECTED GOT: the same tunes with the same notes. abc2midi rounds times, so a note may differ by six ticks of 480 to a quarter
+note; it does not name the voices, gives a line of notes after `&` a track of its own, and leaves out a voice without notes."""
+import re, sys
+
+TICKS = 6
+
+
+def read(path):
+    tunes = []
+    for line in open(path, encoding="utf-8").read().splitlines():
+        note = re.fullmatch(r"(\d+) (\d+) ([A-G]#?-?\d+)", line)
+        if line.startswith("tune "):
+            tunes.append((line.strip(), [], []))
+        elif not tunes:
+            return None
+        elif line.startswith("tempo "):
+            tunes[-1][1].append(tuple(map(int, line.split()[1:])))
+        elif note:
+            tunes[-1][2].append((note[3], int(note[1]), int(note[2])))
+        elif not line.startswith("voice"):
+            return None
+    return tunes
+
+
+def speeds(tempos):
+    """120 quarter notes a minute until a tune says otherwise, and only real changes of speed."""
+    at = dict([(0, 500000), *tempos])
+    kept = []
+    for start in sorted(at):
+        if not kept or abs(kept[-1][1] - at[start]) > 1:
+            kept.append((start, at[start]))
+    return kept
+
+
+def near(one, two, room):
+    return len(one) == len(two) and all(a[:-2] == b[:-2] and abs(a[-2] - b[-2]) <= TICKS and abs(a[-1] - b[-1]) <= room for a, b in zip(sorted(one), sorted(two)))
+
+
+def differ(want, got):
+    if want is None or got is None or len(want) != len(got):
+        return "one side does not play all the tunes"
+    for (title, tempos, notes), (title_, tempos_, notes_) in zip(want, got):
+        if title != title_:
+            return f"{title} expected, {title_} printed"
+        if not near(speeds(tempos), speeds(tempos_), 1):
+            return f"{title}: tempos {speeds(tempos)[:5]} expected, {speeds(tempos_)[:5]} printed"
+        if not near(notes, notes_, TICKS):
+            lost, more = sorted(set(notes) - set(notes_), key=lambda n: n[1:]), sorted(set(notes_) - set(notes), key=lambda n: n[1:])
+            return f"{title}: {len(notes)} notes expected, {len(notes_)} printed\nonly expected {lost[:6]}\nonly printed {more[:6]}"
+    return ""
+
+
+wrong = differ(*map(read, sys.argv[1:3]))
+if wrong:
+    print(wrong)
+    sys.exit(1)
