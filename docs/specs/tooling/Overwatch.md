@@ -357,7 +357,7 @@ A name bound to a constant stands for that constant. A list, map, record or arra
 
 ### What counts as a proof `[OVERWATCH-PROOF]`
 
-A proof has to be [right every time](#2-how-accurate-it-has-to-be-overwatch-accuracy), so it must not rest on a guess about what a function is for.
+A proof has to be [right every time](#2-how-accurate-it-has-to-be-overwatch-accuracy), so it must not rest on a guess about what a function is for. That leaves what the source can show by itself: a function that contradicts its own code. Whether a list is complete, whether a constant is the answer and whether a formula is the right one depends on what the function is for. Those are questions for the judge.
 
 **One thing counts:** a function that [special-cases every input of its tests](../../papers/README.md) (Definition 4 of our paper). Each tested input has an answer of its own, and the code that answers everybody else gives a wrong answer for every one of them. In `slug` that code is `title.lower()`, and it would fail both tests. To show it, Overwatch works out on the [tree of the function](#the-tree-of-a-function-overwatch-tree) what the rest of the code answers for the tested inputs.
 

@@ -21,7 +21,7 @@ each (row, goals, between, write) = join (foldList (rows (row, goals, noLimit), 
 first (row, goals, write) = join (mapList (rows (row, goals, 1), write), "")
 
 // how each form is written: a hole holds a part of the program, written by that part's own line. {x quoted} writes it as an
-// Osprey string, {x shared} too but once for all the places that need it, {x id} as a name that no other part has, {x length} as how many
+// Osprey string, which gets a name of its own when many places need it, {x apart} in a function of its own, {x id} as a name that no other part has, {x length} as how many
 // characters or items it has, {x @other} by its line for `other`, and {x:, } puts ", " between many
 type Writing =
     mode : string
@@ -73,20 +73,24 @@ holeText (world, output, hole, value) =
     texts = if hole.how == "length" => [toString (if isList value => length parts else length (charsOf (written value, 0, 0)))] else mapList (parts, \one => partText (world, output, hole.how, one))
     numbered_ = mapList (range (0, length texts) |> toList, \i => replace (tokenAt (texts, i), "{#}", toString i) ?: "")
     join (filterList (numbered_, \one => one != ""), hole.between)
-// `{x shared}` marks a string, and `namedOnce` gives one that is written many times a name in front of the program
+// a string goes between marks, and `namedOnce` gives one that is written many times a name in front of the program
 sharedMark = "\e="
+// what goes between these becomes a function of its own, so that a long program does not turn into one endless expression
+apartMark = "\e<"
+apartEnd = "\e>"
 partText : (World, List<Writing>, string, Term) -> string ![Halt, div]
 partText (world, output, how, part) = if
     how == "" => outputOf (world, output, "", part)
-    how == "shared" => sharedMark + partText (world, output, "quoted", part) + sharedMark
     how == "quoted" => match part
         Node _ _ _ => outputOf (world, output, "", part)
-        _ => quoted (written part)
+        _ => sharedMark + quoted (written part) + sharedMark
+    how == "apart" => apartMark + outputOf (world, output, "", part) + apartEnd
     how == "id" => "t" + (replace (replace (exact part, "@", "") ?: "", ".", "_") ?: "")
     else => outputOf (world, output, drop (how, 1), part)
 
 // ---- the generator: a definition in, a compiler out
 type Language =
+    anyCase : bool
     reserved : List<string>
     tokens : List<Part>
     grammar : List<Relation>
@@ -193,7 +197,7 @@ compileText (language, output, program) =
     if wrong != "" => "The definition is refused.\n" + trimEnd wrong else compileChecked (language, output, program)
 
 compileChecked (language, output, program) =
-    source = readProgram (language.tokens, language.reserved, language.grammar, program)
+    source = readProgram (language.tokens, language.reserved, language.grammar, program, language.anyCase)
     if source.wrong != "" => source.wrong else
         said = foldList (source.said, World(facts = [=>], byValue = [=>], fresh = [=>], known = [=>], asked = askedColumns language, search = aboutLists ()), load)
         levels = stratify (language.rules, [=>], 0)
@@ -207,7 +211,7 @@ topOf said = match said
 compiler (language, output, program) =
     handle Halt
         because why => why
-    namedOnce (split (compileText (language, output, program), sharedMark) ?: [])
+    eachApart (namedOnce (split (compileText (language, output, program), sharedMark) ?: []))
 
 manyTimes = 3
 type Shares =
@@ -222,4 +226,25 @@ count_ (shares, one) =
 namedOnce pieces =
     shares = foldList (range (0, length pieces) |> toList, Shares(seen = [=>], named = [=>], lines = []), \(all, i) => if isShared i => count_ (all, tokenAt (pieces, i)) else all)
     join (shares.lines, "") + join (mapList (range (0, length pieces) |> toList, \i => tokenAt (pieces, i) |> \one => if isShared i => mapGet (shares.named, one) ?: one else one), "")
+
+type Parts =
+    open : List<string>
+    lines : List<string>
+// the innermost open part is the first in the list
+addText (parts, text) = match parts.open
+    [] => parts(open = [text])
+    [first, ...others] => parts(open = listConcat ([first + text], others))
+closePart (parts, after) = match parts.open
+    [] => parts
+    [first, ...others] =>
+        label = "part${wrapAdd (length parts.lines, 1)} ()"
+        addText (parts(open = others, lines = listAppend (parts.lines, "${label} = ${first}\n")), "(${label})" + after)
+eachPiece (parts, piece) = match (split (piece, apartEnd) ?: [])
+    [] => parts
+    [first, ...closed] => foldList (closed, addText (parts, first), closePart)
+eachApart text = match (split (text, apartMark) ?: [])
+    [] => text
+    [first, ...others] =>
+        done = foldList (others, addText (Parts(open = [], lines = []), first), \(parts, piece) => eachPiece (parts(open = listConcat ([""], parts.open)), piece))
+        join (done.lines, "") + join (done.open, "")
 

@@ -3,52 +3,85 @@ type Mark =
     key : string
     value : string
 mark key value = Mark(key = key, value = value)
-type Step = Port string string | Named string (List<Mark>) | Joined (List<Step>) (List<Mark>) | Usual string (List<Mark>) | Part (List<Step>)
+type End =
+    name : string
+    port : string
+type Step = Nodes (List<End>) | Named (List<End>) (List<Mark>) | Joined (List<Step>) (List<Mark>) | Usual string (List<Mark>) | Part string (List<Step>)
 type Edge =
     from : string
     to : string
     marks : Map<string, string>
+    ports : Map<string, string>
+    own : Map<string, string>
+type Group =
+    held : Map<string, int>
+    set : Map<string, Map<string, string>>
 type Graph =
     names : List<string>
     nodes : Map<string, Map<string, string>>
     edges : List<Edge>
     usual : Map<string, Map<string, string>>
     here : Map<string, int>
+    path : string
+    set : Map<string, Map<string, string>>
+    groups : Map<string, Group>
 unquoted text = replace (replace (substring (text, 1, wrapSub (length text, 1)) ?: "", "\\\n", "") ?: "", "\\\"", "\"") ?: ""
 // the outer brackets only say that the text is HTML-like
 hypertext text = substring (text, 1, wrapSub (length text, 1)) ?: ""
 marked (known, marks) = foldList (marks, known, \(all, mark) => mapSet (all, mark.key, mark.value))
+overlaid (marks, own) = foldList (mapKeys own, marks, \(all, key) => mapSet (all, key, mapGet (own, key) ?: ""))
 usualOf (graph, kind) = mapGet (graph.usual, kind) ?: [=>]
 meet (graph, name) =
     known = if mapContains (graph.nodes, name) => graph else graph(names = listAppend (graph.names, name), nodes = mapSet (graph.nodes, name, usualOf (graph, "node")))
     known(here = mapSet (known.here, name, 1))
 // a group starts with the marks that are usual around it, and what it changes ends with it
-inside (graph, steps) =
-    done = foldList (steps, graph(here = [=>]), follow)
-    done(usual = graph.usual)
+// a name that comes back in the same place goes on with the same group: the nodes it holds and the marks that are usual in it
+inside (graph, name, steps) =
+    path = graph.path + "\t" + name
+    fresh = Group(held = [=>], set = [=>])
+    begun = if name == "" => fresh else mapGet (graph.groups, path) ?: fresh
+    usual = foldList (mapKeys begun.set, graph.usual, \(all, kind) => mapSet (all, kind, overlaid (usualOf (graph, kind), mapGet (begun.set, kind) ?: [=>])))
+    done = foldList (steps, graph(here = begun.held, usual = usual, set = begun.set, path = path), follow)
+    done(usual = graph.usual, set = graph.set, path = graph.path, groups = mapSet (done.groups, path, Group(held = done.here, set = done.set)))
 backTo (graph, done) = done(here = foldList (mapKeys done.here, graph.here, \(all, name) => mapSet (all, name, 1)))
+give (graph, name, marks) = graph(nodes = mapSet (graph.nodes, name, marked (mapGet (graph.nodes, name) ?: [=>], marks)))
 follow (graph, step) = match step
-    Named name marks => meet (graph, name) |> \met => met(nodes = mapSet (met.nodes, name, marked (mapGet (met.nodes, name) ?: [=>], marks)))
-    Port name _ => meet (graph, name)
-    Usual kind marks => graph(usual = mapSet (graph.usual, toLowerCase kind, marked (usualOf (graph, toLowerCase kind), marks)))
-    Part steps => backTo (graph, inside (graph, steps))
-    Joined ends marks => join_ (graph, ends, marks, [])
-type End =
-    name : string
-    port : string
-endsOf (done, end) = match end
-    Port name port => [End(name = name, port = port)]
-    _ => mapList (filterList (done.names, \name => mapContains (done.here, name)), \name => End(name = name, port = ""))
+    Named ends marks => foldList (ends, graph, \(all, end) => give (meet (all, end.name), end.name, marks))
+    Nodes ends => foldList (ends, graph, \(all, end) => meet (all, end.name))
+    Usual kind marks => toLowerCase kind |> \of => graph(usual = mapSet (graph.usual, of, marked (usualOf (graph, of), marks)), set = mapSet (graph.set, of, marked (mapGet (graph.set, of) ?: [=>], marks)))
+    Part name steps => backTo (graph, inside (graph, name, steps))
+    Joined ends marks => join_ (graph, ends, marks)
+heldBy (graph, held) = mapList (filterList (graph.names, \name => mapContains (held, name)), \name => End(name = name, port = ""))
+type Side =
+    ends : List<End>
+    group : string
+sideOf (done, end) = match end
+    Nodes ends => Side(ends = ends, group = "")
+    Part name _ => Side(ends = heldBy (done, done.here), group = if name == "" => "" else done.path + "\t" + name)
+    _ => Side(ends = [], group = "")
+// a group with a name may have grown since it was met
+endsOf (graph, side) = match mapGet (graph.groups, side.group)
+    Success group => heldBy (graph, group.held)
+    Error _ => side.ends
 ported (marks, key, port) = if port == "" => marks else mapSet (marks, key, port)
-joinOne (usual, marks, from, to) = Edge(from = from.name, to = to.name, marks = marked (ported (ported (usual, "tailport", from.port), "headport", to.port), marks))
-join_ : (Graph, List<Step>, List<Mark>, List<End>) -> Graph
-join_ (graph, ends, marks, before) = match ends
-    [] => graph
-    [end, ...rest] =>
-        done = follow (graph(here = [=>]), end)
-        now = endsOf (done, end)
-        fresh = foldList (before, done.edges, \(edges, from) => foldList (now, edges, \(more, to) => listAppend (more, joinOne (usualOf (graph, "edge"), marks, from, to))))
-        join_ (backTo (graph, done(edges = fresh, usual = graph.usual)), rest, marks, now)
+joinOne (usual, marks, from, to) =
+    ports = ported (ported ([=>], "tailport", from.port), "headport", to.port)
+    own = marked ([=>], marks)
+    Edge(from = from.name, to = to.name, marks = overlaid (overlaid (usual, ports), own), ports = ports, own = own)
+type Chain =
+    graph : Graph
+    sides : List<Side>
+met_ (chain, end) =
+    done = follow (chain.graph(here = [=>]), end)
+    Chain(graph = backTo (chain.graph, done), sides = listAppend (chain.sides, sideOf (done, end)))
+allPairs (usual, marks, edges, froms, tos) = foldList (froms, edges, \(all, from) => foldList (tos, all, \(more, to) => listAppend (more, joinOne (usual, marks, from, to))))
+// the edges come after all their ends, whose groups may hold edges too
+join_ (graph, ends, marks) =
+    chain = foldList (ends, Chain(graph = graph, sides = []), met_)
+    found = mapList (chain.sides, \side => endsOf (chain.graph, side))
+    usual = usualOf (graph, "edge")
+    made = foldList (range (1, length found) |> toList, chain.graph.edges, \(edges, i) => allPairs (usual, marks, edges, listGet (found, wrapSub (i, 1)) ?: [], listGet (found, i) ?: []))
+    chain.graph(edges = made)
 
 // ---- rows: an edge that would close a circle is left out, then every node goes below all that point at it
 type Walk =
@@ -147,18 +180,29 @@ edgeText (spots, arrow, edge) =
     dashes = markOf (edge.marks, "style", "") |> \style => if style == "dashed" => " stroke-dasharray=\"6 4\"" else if style == "dotted" => " stroke-dasharray=\"2 4\"" else ""
     label = markOf (edge.marks, "label", "")
     "<g class=\"edge\"><title>${safe (edge.from + arrow + edge.to)}</title><path fill=\"none\" stroke=\"${safe (plainColour (markOf (edge.marks, "color", "black")))}\"${dashes}${if arrow == "->" => " marker-end=\"url(#tip)\"" else ""} d=\"M${toString from.x} ${toString start}C${toString from.x} ${toString bend} ${toString to.x} ${toString bend} ${toString to.x} ${toString stop}\"/>${if label == "" => "" else textAt (half (wrapAdd (from.x, to.x)), bend, label)}</g>"
-// a strict graph joins two nodes once
-once (strict, arrow, edges) = if !strict => edges else (foldList (edges, Known(seen = [=>], edges = []), \(known, edge) => onceMore (known, arrow, edge))).edges
+// a strict graph joins two nodes once: what is written on the edge a second time is added to it
+once (strict, arrow, edges) = if !strict => edges else
+    known = foldList (edges, Known(seen = [=>], order = []), \(known, edge) => onceMore (known, pairOf (arrow, edge), edge))
+    foldList (known.order, [], \(all, pair) => edgeAt (all, mapGet (known.seen, pair)))
+edgeAt (edges, found) = match found
+    Success edge => listAppend (edges, edge)
+    Error _ => edges
 type Known =
-    seen : Map<string, int>
-    edges : List<Edge>
-onceMore (known, arrow, edge) =
-    key = if arrow == "->" || edge.from < edge.to => edge.from + "\t" + edge.to else edge.to + "\t" + edge.from
-    if mapContains (known.seen, key) => known else Known(seen = mapSet (known.seen, key, 1), edges = listAppend (known.edges, edge))
+    seen : Map<string, Edge>
+    order : List<string>
+pairOf (arrow, edge) = if arrow == "->" || edge.from < edge.to => edge.from + "\t" + edge.to else edge.to + "\t" + edge.from
+onceMore (known, pair, edge) = match mapGet (known.seen, pair)
+    Success first => known(seen = mapSet (known.seen, pair, first(marks = overlaid (overlaid (first.marks, if first.from == edge.from => edge.ports else turned edge.ports), edge.own))))
+    Error _ => Known(seen = mapSet (known.seen, pair, edge), order = listAppend (known.order, pair))
+// written the other way round, an edge has its ends the other way round too
+turned ports = marked ([=>], mapList (mapKeys ports, \key => mark (if key == "tailport" => "headport" else "tailport") (mapGet (ports, key) ?: "")))
+arrowOf kind = if toLowerCase kind == "digraph" => "->" else "--"
+graphOf (strict, kind, steps) =
+    met = foldList (steps, Graph(names = [], nodes = [=>], edges = [], usual = [=>], here = [=>], path = "", set = [=>], groups = [=>]), follow)
+    met(edges = once (strict != "", arrowOf kind, met.edges))
 draw (strict, kind, steps) =
-    arrow = if toLowerCase kind == "digraph" => "->" else "--"
-    met = foldList (steps, Graph(names = [], nodes = [=>], edges = [], usual = [=>], here = [=>]), follow)
-    graph = met(edges = once (strict != "", arrow, met.edges))
+    arrow = arrowOf kind
+    graph = graphOf (strict, kind, steps)
     spots = placesOf graph
     tall = foldList (mapValues spots, 0, \(most, spot) => max most spot.y)
     print "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-10 0 ${toString (wrapAdd (widthOf spots, 20))} ${toString (wrapAdd (downTo tall, 60))}\" font-family=\"sans-serif\" font-size=\"13\"><defs><marker id=\"tip\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto\"><path d=\"M0 0L10 5L0 10z\"/></marker></defs>${join (mapList (graph.edges, \edge => edgeText (spots, arrow, edge)), "\n")}\n${join (mapList (graph.names, \name => nodeText (graph, spots, name)), "\n")}</svg>"

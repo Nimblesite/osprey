@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+"""same EXPECTED GOT: the lines end in the same positions, in any order: python-chess lists two lines on the side of one
+move the other way round when one was written inside the other. Where python-chess finds a move that cannot be played, the same
+move in the same position is refused; python-chess then leaves out that game's other lines, and they are not compared."""
+import re, sys
+from collections import Counter
+
+# in a refusal, python-chess leaves out a square for taking in passing that no pawn can use
+KINDS = {"illegal": "No", "ambiguous": "More than one"}
+
+
+def parts(path):
+    lines = open(path, encoding="utf-8").read().splitlines()
+    theirs = [re.fullmatch(r"(illegal|ambiguous) san: '(\S+)' in (.*)", line) for line in lines]
+    ours = [re.fullmatch(r"(No|More than one) piece can play (\S+) in (.*)", line) for line in lines]
+    wrong = [(KINDS.get(m[1], m[1]), m[2].rstrip("+#!?"), re.sub(r"(\S+)( \d+ \d+)$", r"-\2", m[3])) for m in theirs + ours if m]
+    return [line for line, a, b in zip(lines, theirs, ours) if not (a or b)], Counter(wrong)
+
+
+(want, want_wrong), (got, got_wrong) = parts(sys.argv[1]), parts(sys.argv[2])
+missing = Counter(want) - Counter(got)
+if want_wrong != got_wrong or missing or not want_wrong and Counter(want) != Counter(got):
+    print("moves refused by one side only:", list(((want_wrong - got_wrong) + (got_wrong - want_wrong)).items())[:3])
+    print("positions missing:", list(missing)[:3], "of", len(want), "expected,", len(got), "printed")
+    sys.exit(1)

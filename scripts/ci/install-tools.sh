@@ -9,7 +9,7 @@
 #   lldb      lldb-dap 21 for the debugger end-to-end tests
 #   display   Xvfb and jq for the VS Code suite
 #   website   pandoc and jq
-#   deezl     jq and SymPy, which work out the right answers for two Deezl languages
+#   deezl     jq, SymPy, Graphviz and python-chess, which work out the right answers for four Deezl languages
 #   ferroui   the system libraries FerroUI links
 #   valgrind  cachegrind for the instruction-count gate
 #   profiler  glibc's debug symbols
@@ -97,7 +97,7 @@ packages() {
     lldb) echo "lldb-$LLVM_VERSION" ;;
     display) echo xvfb jq ;;
     website) echo pandoc jq ;;
-    deezl) echo jq python3-sympy ;;
+    deezl) echo jq python3-sympy graphviz python3-pip ;;
     ferroui) echo libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev libx11-dev libx11-xcb-dev \
       libxcb1-dev libfontconfig-dev libfreetype-dev libasound2-dev libzstd-dev ;;
     valgrind) echo valgrind ;;
@@ -191,6 +191,14 @@ finish_terraform() {
   echo "$sha  $archive" | sha256sum --check
   sudo unzip -qo "$archive" terraform -d /usr/local/bin
   rm -f "$archive"
+}
+
+finish_deezl() {
+  # Ubuntu has no package of python-chess.
+  local folder=/tmp/deezl-wheels
+  mkdir -p "$folder"
+  echo "chess==2.1.0 --hash=sha256:fbdb9b008e15525d47fd7fbdcd36c78df562899b80a4978439a7c29dc1b0ef39" > "$folder/requirements.txt"
+  sudo python3 -m pip install --break-system-packages --no-deps --only-binary :all: --require-hashes -r "$folder/requirements.txt"
 }
 
 finish_uv() {
