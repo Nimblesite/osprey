@@ -1,0 +1,23 @@
+relation X is above Y
+relation X on Y
+relation List plus More is All
+relation X in List
+
+a on b
+b on c
+c on table
+X is above Y if X on Y
+X is above Y if
+    X on Z
+    Z is above Y
+
+[] plus L is L
+[X, ...Rest] plus L is [X, ...All] if Rest plus L is All
+X in [X, ..._]
+X in [_, ...Rest] if X in Rest
+
+ask X is above table
+ask [1, 2] plus [3] is All
+ask A plus B is [1, 2]
+ask first X in [5, 6, 7], X > 5
+ask X in [1, 2, 3], not X = 2, Y := X * 10 + 1

@@ -320,6 +320,30 @@ jobs:
       - name: Test the VS Code extension of Overwatch
         run: xvfb-run -a make _test_overwatch_editor
 
+  # [DEEZL-E2E] Every Deezl language, from its definition to the output of the Osprey it writes.
+  test-deezl:
+    name: "Tests: Deezl"
+    needs: [changes, build]
+    if: ${{ needs.changes.outputs.code == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Osprey toolchain (no rebuild)
+        uses: ./.github/actions/setup-osprey-compiler
+        with:
+          build: "false"
+          rust: "false"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: osprey-build
+      - name: Restore artifact permissions
+        run: chmod +x target/release/osprey
+      - name: Install jq
+        run: bash scripts/ci/install-tools.sh display
+      - name: Test every Deezl language
+        run: make _test_deezl
+
   # [OVERWATCH-CI-GATE] [OVERWATCH-VECTORS] The embedding model reads every function and every test
   # of this repository once, which takes one machine over an hour. When no earlier run kept the
   # vectors, twenty machines share that work here. Otherwise this is skipped, and the gate below
@@ -1893,6 +1917,7 @@ jobs:
       - overwatch
       - overwatch-vectors
       - overwatch-gate
+      - test-deezl
       - analyse
       - check-programs
       - test-rust

@@ -1,0 +1,86 @@
+report "July to December" {
+    by "Sam and Alex, made-up data"
+    headline "You kept {kept share} of what came in, {kept} in {months}"
+    look orchard
+}
+
+files {
+    date    from "Date", "Posted", "When"
+    details from "Payee", "Description", "Details"
+    amount  from "Amount"
+    balance from "Balance"
+    charged from "Charged"          // a card shows spending without a minus
+    paid in  from "Credit"
+    paid out from "Debit"
+    account from "Account"
+    dates are day first
+    count repeated rows once
+    moves between accounts: "TO SAVINGS", "FROM EVERYDAY", "CARD PAYMENT", "PAYMENT RECEIVED"
+    account "Savings" opens at 8000.00 and closes at 11109.92
+}
+
+categories {
+    earned, money in {
+        salary:   "SALARY"
+        design:   "DESIGN INVOICE"
+        interest: "INTEREST"
+    }
+    home {
+        rent:      "HILL REALTY"
+        power:     "CITY ENERGY"
+        childcare: "CHILDCARE"
+        internet:  60% of "TELCO"
+    }
+    food {
+        groceries, at most 700 a month: "WOOLWORTHS", "ALDI"
+        eating_out, at most 350 a month: "RAMEN", "PIZZA", "CAFE", "THAI"
+    }
+    getting_around {
+        flights: "QUANTUM AIR"
+        transit: "METRO"
+    }
+    fun {
+        streaming: "STREAMFLIX"
+        books:     "LANTERN BOOKS"
+    }
+    design_business, tax deductible {
+        software: "JETBRAINS"
+        phone:    40% of "TELCO"
+    }
+}
+
+story {
+    figures earned, spending, kept
+    lead "Rent and childcare set the pace. {dearest} was the most expensive month."
+    when eating_out is over 2100 {
+        warn "Eating out broke its budget by {eating_out over} over the half year."
+    }
+
+    chapter "Month by month" {
+        side by side {
+            draw spending by month as columns
+            draw kept by month as line
+        }
+        draw eating_out by month as columns
+    }
+    chapter "Where it went" {
+        draw spending by category as bars
+        side by side {
+            draw food by payee as bars
+            list 5 largest payments
+        }
+        quote "{home monthly} a month goes on the home before anything else."
+    }
+    chapter "Promises" {
+        say "These come back every month: {regular} in all."
+        list regular
+        list budgets
+    }
+    chapter "For the tax return" {
+        lead "{deductible exactly} of business costs against {design exactly} earned from design."
+        list deductible
+    }
+    chapter "Do the books balance?" {
+        list accounts
+    }
+}
