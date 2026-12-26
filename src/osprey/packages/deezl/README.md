@@ -54,6 +54,6 @@ The last eight languages also meet programs that nobody has seen: `make _test_de
 - `knitting` has no "repeat rows 1 to 4" yet; the rows are written out.
 - `calculus` differentiates powers with a constant exponent only.
 - Bytes that are no UTF-8 are read as Latin-1.
-- HTML-like labels of `dot` are read, and drawn as plain text. Among 100 generated graphs two still gave other edges than Graphviz.
+- HTML-like labels of `dot` are read, and drawn as plain text. Names follow Graphviz 13 and later, where `<b>` and `b` are two nodes.
 - Reading is slow: 4.8 s for a graph of 10,000 lines, where Graphviz takes 0.04 s.
 - `logic` has no tabling and no number constraints yet, and rules that change while running are not finished.

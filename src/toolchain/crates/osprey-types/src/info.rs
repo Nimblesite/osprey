@@ -10,7 +10,7 @@ use std::sync::Arc;
 mod constraints;
 mod shared;
 
-pub use shared::{Named, Typed};
+pub use shared::{Named, Table, Typed};
 
 /// Closed-program requirements on full application, separate from written row bounds.
 /// Unknown callback effects are never represented as an empty proven row.
@@ -321,16 +321,18 @@ impl ProgramTypes {
     #[must_use]
     pub fn specialized(&self, bindings: &HashMap<VarId, Type>, function: Option<&str>) -> Self {
         let mut result = self.clone();
-        let substitute = |ty: &mut Type| *ty = crate::env::subst_vars(ty, bindings);
-        result.functions.specialize(function, bindings);
-        for table in [&mut result.lambdas, &mut result.lets, &mut result.lists] {
-            table.specialize(function, &substitute);
+        match function {
+            Some(name) => result.functions.specialize_one(name, bindings),
+            None => result.functions.specialize(bindings),
         }
-        result.arms.specialize(function, &substitute);
+        for table in [&mut result.lambdas, &mut result.lets, &mut result.lists] {
+            table.specialize(function, bindings);
+        }
+        result.arms.specialize(function, bindings);
         shared::specialize_sites(&mut result.performs, bindings);
         shared::specialize_sites(&mut result.handler_ops, bindings);
         result.applications = self.applications.specialized(bindings);
-        result.declared_params.specialize(None, bindings);
+        result.declared_params.specialize(bindings);
         result
     }
 
@@ -429,25 +431,32 @@ impl ProgramTypes {
 /// which is what a flat position map always did.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct SiteTable {
-    /// Shared per position: specializing a generic call copies a table for every call, and rewrites
-    /// only the few positions that still mention a type variable.
-    entries: HashMap<(u32, u32), Arc<[Entry]>>,
+    entries: Table<(u32, u32), Recorded>,
 }
 
 /// One recorded entry: enclosing function, optional binding name, resolved type.
 type Entry = (Option<String>, Option<String>, Type);
 
+/// Every entry recorded at one position.
+pub(crate) type Recorded = Arc<[Entry]>;
+
 impl SiteTable {
-    fn specialize(&mut self, function: Option<&str>, substitute: &impl Fn(&mut Type)) {
+    fn specialize(&mut self, function: Option<&str>, bindings: &HashMap<VarId, Type>) {
+        let bound = |var| bindings.contains_key(&var);
         let moves = |(owner, _, ty): &Entry| {
-            function.is_none_or(|f| owner.as_deref() == Some(f)) && crate::has_type_var(ty)
+            function.is_none_or(|f| owner.as_deref() == Some(f))
+                && crate::ty::any_type_var(ty, &bound)
         };
-        self.entries
-            .values_mut()
-            .filter(|recorded| recorded.iter().any(moves))
-            .flat_map(|recorded| Arc::make_mut(recorded).iter_mut())
-            .filter(|entry| moves(entry))
-            .for_each(|(_, _, ty)| substitute(ty));
+        self.entries.specialize_with(bindings, |recorded| {
+            let mut copy = recorded.iter().any(moves).then(|| Arc::clone(recorded))?;
+            for entry in Arc::make_mut(&mut copy)
+                .iter_mut()
+                .filter(|entry| moves(entry))
+            {
+                entry.2 = crate::env::subst_vars(&entry.2, bindings);
+            }
+            Some(copy)
+        });
     }
 
     pub(crate) fn insert(&mut self, function: Option<&str>, position: (u32, u32), ty: Type) {
@@ -461,7 +470,7 @@ impl SiteTable {
         position: (u32, u32),
         ty: Type,
     ) {
-        let recorded = self.entries.entry(position).or_default();
+        let recorded = self.entries.entries_mut().entry(position).or_default();
         if let Some(slot) = Arc::make_mut(recorded)
             .iter_mut()
             .find(|(owner, binding, _)| owner.as_deref() == function && binding.as_deref() == name)
@@ -525,20 +534,18 @@ impl SiteTable {
     #[cfg(test)]
     #[must_use]
     pub(crate) fn is_empty(&self) -> bool {
-        self.entries.is_empty()
+        self.entries.iter().next().is_none()
     }
 
     /// Every recorded type, in no particular order.
     #[cfg(test)]
     pub(crate) fn values(&self) -> impl Iterator<Item = &Type> {
-        self.entries
-            .values()
-            .flat_map(|recorded| recorded.iter())
-            .map(|(_, _, ty)| ty)
+        self.iter().map(|(_, ty)| ty)
     }
 
     pub(crate) fn values_mut(&mut self) -> impl Iterator<Item = &mut Type> {
         self.entries
+            .entries_mut()
             .values_mut()
             .flat_map(|recorded| Arc::make_mut(recorded).iter_mut())
             .map(|(_, _, ty)| ty)
