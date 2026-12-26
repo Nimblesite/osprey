@@ -1,0 +1,85 @@
+// What the proof reads off single files ([OVERWATCH-PROOF]): what a function
+// answers for a text in every language, as it is written and without its
+// branches for the texts, and which tests hand over nothing but what they
+// write down.
+
+namespace overwatch_tests
+
+import overwatch::Binders
+import overwatch::Body
+import overwatch::Classify
+import overwatch::Closed
+import overwatch::Lexer
+import overwatch::Source
+import overwatch::Tree
+import overwatch::Types
+import overwatch::Units
+import overwatch::Worked
+
+(** Says in words what the proof reads off the files of a fixture. *)
+module Worked_tests
+    // The line of a fixture's head that lists the texts to try, as JSON.
+    GIVEN = "given "
+    UNREAD = "    is not read"
+
+    (** Every function of the fixture answers each text of the `given` line as
+        the head says, and a function that is not read answers none. *)
+    export check fixture =
+        line = listGet (filterList (fixture.head, \l => startsWith (l, GIVEN)), 0) ?: GIVEN
+        texts = textsOf (drop (line, length GIVEN))
+        expect (join (foldList (fixture.files, [line], \(acc, f) => listConcat (acc, answers (f, texts))), "\n"), Fixtures::written fixture)
+
+    textsOf list = match jsonDecode list
+        Error _ => []
+        Success doc => match doc
+            JsonArray items => foldList (items, [], addText)
+            _ => []
+
+    addText (acc, item) = match item
+        JsonString text => listAppend (acc, text)
+        _ => acc
+
+    answers (file : Fixtures::File, texts) =
+        lang = Classify::detectLanguage file.path
+        match Lexer::read (file.text, lang)
+            Error msg => ["${file.path} cannot be read: ${msg}"]
+            Success toks =>
+                f = Source::of toks
+                foldList (Units::find (f, Units::Place(lang = lang, owner = "", inTest = false)), [], \(acc, u) => listConcat (acc, answersOf (f, lang, texts, u)))
+
+    answersOf (f, lang, texts, u) =
+        names = Binders::parameters (f, lang, u)
+        tree = Body::of (Tree::Reading(file = f, lang = lang, given = names), u)
+        lines = foldList (names, [], \(acc, name) => foldList (texts, acc, \(sofar, t) => listConcat (sofar, answer (tree, name, t, texts))))
+        header = "${u.symbol} (${join (names, ", ")})"
+        match isEmpty lines
+            true => [header, UNREAD]
+            false => listPrepend (lines, header)
+
+    // The line for a text that the function has an answer for, as it is
+    // written or without its branches, and none where both are unknown.
+    answer (tree, name, text, texts) =
+        written = Worked::shown (Worked::of (tree, Worked::Run(name = name, input = text, without = [])))
+        ruled = Worked::shown (Worked::of (tree, Worked::Run(name = name, input = text, without = texts)))
+        otherwise = match written == ruled
+            true => ""
+            false => ", without its branches ${ruled}"
+        match written == Worked::shown Worked::Unknown && written == ruled
+            true => []
+            false => ["    ${name} = ${Readings::quote text}: ${written}${otherwise}"]
+
+    (** Every test of the fixture is closed or not, and says the texts, as the
+        head says. *)
+    export checkClosed fixture =
+        tests = filterList (Readings::units fixture.files, \u => u.kind == Types::Test)
+        expect (join (foldList (tests, [], \(acc, t) => listConcat (acc, closedWords t)), "\n"), Fixtures::written fixture)
+
+    closedWords t =
+        read = Closed::of t
+        verdict = match read.isClosed
+            true => "is closed"
+            false => "is not closed"
+        said = match read.said
+            [] => "nothing"
+            _ => join (mapList (read.said, Readings::quote), ", ")
+        ["${t.path} ${t.symbol} ${verdict}", "    says ${said}"]

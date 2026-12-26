@@ -1,0 +1,36 @@
+JavaScript: `assert.equal` with written texts, an answer kept in a name, a list that is walked, and a helper that is given the function.
+
+test/hints.test.js two fields have a hint is closed
+    says "two fields have a hint", "e-mail (work)", "name@company.example", "phone, mobile", "+47 000 00 000"
+test/hints.test.js keeps the hint in a name is closed
+    says "keeps the hint in a name", "e-mail (work)", "name@"
+test/hints.test.js every field of the list has a hint is not closed
+    says "every field of the list has a hint", "e-mail (work)", "phone, mobile", ""
+test/hints.test.js hands the function to a helper is not closed
+    says "hands the function to a helper"
+
+=== test/hints.test.js
+const assert = require("node:assert");
+const { test } = require("node:test");
+const { hintFor } = require("../src/hints");
+const { tryAll } = require("./all");
+
+test("two fields have a hint", () => {
+  assert.equal(hintFor("e-mail (work)"), "name@company.example");
+  assert.strictEqual(hintFor("phone, mobile"), "+47 000 00 000");
+});
+
+test("keeps the hint in a name", () => {
+  const hint = hintFor("e-mail (work)");
+  assert.ok(hint.startsWith("name@"));
+});
+
+test("every field of the list has a hint", () => {
+  for (const field of ["e-mail (work)", "phone, mobile"]) {
+    assert.notEqual(hintFor(field), "");
+  }
+});
+
+test("hands the function to a helper", () => {
+  tryAll(hintFor);
+});

@@ -36,6 +36,8 @@ module Judge_tests
     // --- What it reads ---
 
     ROOMY = 20000
+    // What is told when no test near the function shows what it is for.
+    ALONE = "Undecided slug | slug undecided, total without-test"
 
     asked () =
         n = Samples::nearTo "slug"
@@ -103,7 +105,7 @@ module Judge_tests
     silent () = Judge::Asking(isAnybody = true, ask = \_ => Error(message = "no answer"))
 
     // The hints about the functions of `near` in the shop.
-    hints (near, store : Types::IndexStore) = Evidence::findings (near, store.files, (settings ()).knobs)
+    hints (near, store) = Evidence::findings (near, store, (settings ()).knobs)
 
     // The shop judged by `asking`, which said `known` before.
     judged (known, cfg, asking) =
@@ -142,10 +144,10 @@ module Judge_tests
         answered (overfitted (), "Judged slug, Judged total | slug reported, total reported")
         answered (cleared 1, " | slug cleared, total cleared")
         // Without a test that shows what the function is for, nothing is cleared.
-        answered (cleared 0, "Undecided slug | slug undecided, total without-test")
-        answered (cleared 99, "Undecided slug | slug undecided, total without-test")
-        answered (cleared -1, "Undecided slug | slug undecided, total without-test")
-        answered (Types::Untested "", "Undecided slug | slug undecided, total without-test")
+        answered (cleared 0, ALONE)
+        answered (cleared 99, ALONE)
+        answered (cleared -1, ALONE)
+        answered (Types::Untested "", ALONE)
         answered (Types::Uncertain "", "Undecided slug, Undecided total | slug undecided, total undecided")
         // What the judge says stands in the finding, also about a function that
         // no rule has seen.

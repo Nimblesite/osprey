@@ -1,0 +1,38 @@
+PHP, written to mislead: `==`, `switch`, an interpolated text, `+` between texts, a condition that asks whether the text is empty, and texts in single quotes.
+
+given ["A B", "C D", "zz", ""]
+loose ($code)
+    is not read
+sw ($code)
+    is not read
+strict ($code)
+    $code = "A B": "x", without its branches "[A B]"
+    $code = "C D": "[C D]"
+    $code = "zz": "[zz]"
+    $code = "": "[]"
+interp ($code)
+    $code = "A B": "x", without its branches unknown
+plus ($code)
+    $code = "A B": "x", without its branches unknown
+m ($code)
+    $code = "A B": "x", without its branches "A B!"
+    $code = "C D": "C D!"
+    $code = "zz": "zz!"
+    $code = "": "!"
+truthy ($code)
+    is not read
+single ($code)
+    $code = "A B": "x", without its branches "A B!"
+    $code = "C D": "C D!"
+    $code = "zz": "zz!"
+    $code = "": "!"
+=== src/traps.php
+<?php
+function loose($code) { if ($code == "A B") return "x"; return $code . "!"; }
+function sw($code) { switch ($code) { case "A B": return "x"; } return $code . "!"; }
+function strict($code) { if ($code === "A B") { return "x"; } return "[" . $code . "]"; }
+function interp($code) { if ($code === "A B") return "x"; return "[$code]"; }
+function plus($code) { if ($code === "A B") return "x"; return $code + "!"; }
+function m($code) { return match($code) { "A B" => "x", default => $code . "!" }; }
+function truthy($code) { if ($code) return $code . "!"; return "none"; }
+function single($code) { if ($code === 'A B') return 'x'; return $code . '!'; }

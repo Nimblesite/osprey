@@ -1,0 +1,25 @@
+Rust: `match` with `|`, whose answers are made by calls, and an early `return` before the value of the block.
+
+given ["max retries (per host)", "idle timeout, seconds", "idle timeout, minutes", "zz"]
+label_of (code)
+    is not read
+plain (code)
+    code = "max retries (per host)": "Retries", without its branches "max retries (per host)"
+    code = "idle timeout, seconds": "idle timeout, seconds"
+    code = "idle timeout, minutes": "idle timeout, minutes"
+    code = "zz": "zz"
+=== src/desk.rs
+pub fn label_of(code: &str) -> String {
+    match code {
+        "max retries (per host)" => "Retries".to_string(),
+        "idle timeout, seconds" | "idle timeout, minutes" => String::from("Timeout"),
+        _ => format!("[{}]", code),
+    }
+}
+
+fn plain(code: &str) -> &str {
+    if code == "max retries (per host)" {
+        return "Retries";
+    }
+    code
+}

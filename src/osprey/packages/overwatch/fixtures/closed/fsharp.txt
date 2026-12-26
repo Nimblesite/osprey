@@ -1,0 +1,29 @@
+F#: `Assert.Equal` with written texts, a loop over a list, and a text that is built.
+
+tests/InvoicesTests.fs paid and late invoices have a note is closed
+    says "Thank you", "INV-2041 (paid)", "Second reminder", "INV-2042 (late)"
+tests/InvoicesTests.fs every invoice of the list has a note is not closed
+    says "INV-2041 (paid)", "INV-2042 (late)", "Invoice "
+tests/InvoicesTests.fs an invoice with a number is not closed
+    says "Invoice", "INV-%d"
+
+=== tests/InvoicesTests.fs
+module InvoicesTests
+
+open Xunit
+open Invoices
+
+[<Fact>]
+let ``paid and late invoices have a note`` () =
+    Assert.Equal ("Thank you", noteFor "INV-2041 (paid)")
+    Assert.Equal ("Second reminder", noteFor "INV-2042 (late)")
+
+[<Fact>]
+let ``every invoice of the list has a note`` () =
+    for invoice in [ "INV-2041 (paid)"; "INV-2042 (late)" ] do
+        Assert.Equal ("Invoice " + invoice, noteFor invoice)
+
+[<Fact>]
+let ``an invoice with a number`` () =
+    let number = 2041
+    Assert.Equal ("Invoice", noteFor (sprintf "INV-%d" number))

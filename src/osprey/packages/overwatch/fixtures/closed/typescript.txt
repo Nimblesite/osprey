@@ -1,0 +1,93 @@
+TypeScript: tests that write down all they hand over, and tests that hand over a name, a number, a joined text, a template, the answer of another call, or leave the work to a helper.
+
+tests/farewell.test.ts says goodbye to the doctor and the captain is closed
+    says "says goodbye to the doctor and the captain", "Dr. Uma Roy", "Until tomorrow, Doctor.", "Capt. Ian Low", "Fair winds, Captain."
+tests/farewell.test.ts the doctor gets no plain goodbye is closed
+    says "the doctor gets no plain goodbye", "Dr. Uma Roy", "Goodbye, Dr. Uma Roy."
+tests/farewell.test.ts keeps the answer in a name is closed
+    says "keeps the answer in a name", "Dr. Uma Roy", "Until tomorrow, Doctor."
+tests/farewell.test.ts says what went wrong is closed
+    says "says what went wrong", "Dr. Uma Roy", "Until tomorrow, Doctor.", "the doctor"
+tests/farewell.test.ts says goodbye to everybody else by name is not closed
+    says "says goodbye to everybody else by name", "Goodbye, ", "."
+tests/farewell.test.ts says goodbye to the regulars is not closed
+    says "says goodbye to the regulars", "Mia Chen", "Leo Brandt", "Goodbye, ", "."
+tests/farewell.test.ts says goodbye to %s is not closed
+    says "Mia Chen", "Leo Brandt", "says goodbye to %s", "Goodbye, ", "."
+tests/farewell.test.ts says goodbye to the whole guest list is not closed
+    says "says goodbye to the whole guest list"
+tests/farewell.test.ts keeps the guest in a name is not closed
+    says "keeps the guest in a name", "Dr. Uma Roy", "Until tomorrow, Doctor."
+tests/farewell.test.ts says goodbye to a doctor is not closed
+    says "says goodbye to a doctor", "Roy", "Dr. ", "Goodbye, Dr. Roy."
+tests/farewell.test.ts says goodbye to a guest with a title is not closed
+    says "says goodbye to a guest with a title", "Dr.", "Until tomorrow, Doctor."
+tests/farewell.test.ts says goodbye to the first guest is not closed
+    says "says goodbye to the first guest", "Dr. Uma Roy, Capt. Ian Low", "Until tomorrow, Doctor."
+tests/farewell.test.ts counts the guests is not closed
+    says "counts the guests", "Dr. Uma Roy"
+
+=== tests/farewell.test.ts
+import { farewellFor, seatsFor } from "../src/farewell";
+import { checkEveryGuest, firstOf, guests } from "./guests";
+
+test("says goodbye to the doctor and the captain", () => {
+  expect(farewellFor("Dr. Uma Roy")).toBe("Until tomorrow, Doctor.");
+  expect(farewellFor("Capt. Ian Low")).toBe("Fair winds, Captain.");
+});
+
+test("the doctor gets no plain goodbye", () => {
+  expect(farewellFor("Dr. Uma Roy")).not.toBe("Goodbye, Dr. Uma Roy.");
+});
+
+test("keeps the answer in a name", () => {
+  const said = farewellFor("Dr. Uma Roy");
+  expect(said).toBe("Until tomorrow, Doctor.");
+});
+
+test("says what went wrong", () => {
+  assert.equal(farewellFor("Dr. Uma Roy"), "Until tomorrow, Doctor.", "the doctor");
+});
+
+test("says goodbye to everybody else by name", () => {
+  for (const name of guests()) {
+    expect(farewellFor(name)).toBe("Goodbye, " + name + ".");
+  }
+});
+
+test("says goodbye to the regulars", () => {
+  ["Mia Chen", "Leo Brandt"].forEach((name) => {
+    expect(farewellFor(name)).toBe("Goodbye, " + name + ".");
+  });
+});
+
+test.each(["Mia Chen", "Leo Brandt"])("says goodbye to %s", (name) => {
+  expect(farewellFor(name)).toBe("Goodbye, " + name + ".");
+});
+
+test("says goodbye to the whole guest list", () => {
+  checkEveryGuest();
+});
+
+test("keeps the guest in a name", () => {
+  const guest = "Dr. Uma Roy";
+  expect(farewellFor(guest)).toBe("Until tomorrow, Doctor.");
+});
+
+test("says goodbye to a doctor", () => {
+  const last = "Roy";
+  expect(farewellFor("Dr. " + last)).toBe("Goodbye, Dr. Roy.");
+});
+
+test("says goodbye to a guest with a title", () => {
+  const title = "Dr.";
+  expect(farewellFor(`${title} Uma Roy`)).toBe("Until tomorrow, Doctor.");
+});
+
+test("says goodbye to the first guest", () => {
+  expect(farewellFor(firstOf("Dr. Uma Roy, Capt. Ian Low"))).toBe("Until tomorrow, Doctor.");
+});
+
+test("counts the guests", () => {
+  expect(seatsFor("Dr. Uma Roy", 2)).toBe(2);
+});

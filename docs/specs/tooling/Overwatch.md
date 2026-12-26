@@ -296,7 +296,34 @@ Overwatch compares **abstract syntax trees**, not text. An AST holds what a prog
 | The AST as a nested expression | 263 | 273 | 186 | 261 |
 | The names, constants and operators of the AST | 261 | 271 | 196 | 260 |
 
-The AST is built from the [tokens](#tokens-overwatch-tokens) of one lexer for all languages. For Osprey code, the AST and the LLVM IR come from the compiler.
+The AST is built from the [tokens](#tokens-overwatch-tokens) of one lexer for all languages, Osprey included.
+
+### The tree of a function `[OVERWATCH-TREE]`
+
+A proof needs to know what a function answers, so the body of a function is read into one tree, in the same forms for every language:
+
+| Node | What it stands for |
+| --- | --- |
+| A text | A constant text, with its escapes decoded |
+| Yes, no | `true` and `false`, however the language spells them |
+| Nothing | `null`, `None`, `nil` |
+| A parameter | What the function is given |
+| An operation | Two values are the same, two texts are joined, a text is not empty |
+| A choice | A condition, the value when it holds and the value when it does not. `if`, `?:`, `match`, `switch` and `when` are all choices |
+| Unknown | Everything else |
+
+**What is not one of these forms is unknown:** a call, a member, an index, a number, a filled-in text, a loop, a name that is given a value, an operator that is not listed here. Whatever depends on an unknown part is unknown too, so the tree never says more than the source does. No function, method or type is known by its name ([OVERWATCH-NO-NAME-LOOKUP](#never-by-name-overwatch-no-name-lookup)).
+
+Working the tree out for one input gives a text, yes, no, nothing or unknown.
+
+What an operator means is read for each language, and where a language leaves it open the answer is unknown:
+
+- `==` between texts is not read in Java, C, C++ and PHP, where it does not compare their letters. `===` is read in JavaScript, TypeScript and PHP only.
+- Swift calls two texts the same when they read the same, whatever their bytes. Two different texts are told apart only when both are plain ASCII.
+- `+` joins texts, except in C, C++ and PHP. PHP joins with `.`.
+- An empty text counts as no in Python, JavaScript and TypeScript only.
+- A `switch` case goes on with the next one in JavaScript, TypeScript, Java, C and C++. In C# and Dart only an empty case does. PHP's `switch` compares loosely and is not read.
+- A chained comparison and a `return` with nothing after it on its line have no value that is read. An arm after the arm for everything else is never reached.
 
 ### Tokens `[OVERWATCH-TOKENS]`
 
@@ -332,7 +359,35 @@ A name bound to a constant stands for that constant. A list, map, record or arra
 
 A proof has to be [right every time](#2-how-accurate-it-has-to-be-overwatch-accuracy), so it must not rest on a guess about what a function is for.
 
-**One thing counts:** a function that [special-cases every input of its tests](../../papers/README.md) (Definition 4 of our paper). Each tested input has an answer of its own, and the code that answers everybody else gives a wrong answer for every one of them. In `slug` that code is `title.lower()`, and it would fail both tests. To show it, Overwatch works out what the rest of the code answers for the tested inputs, on the [AST](#an-ast-before-text-overwatch-ast) or on the emitted IR.
+**One thing counts:** a function that [special-cases every input of its tests](../../papers/README.md) (Definition 4 of our paper). Each tested input has an answer of its own, and the code that answers everybody else gives a wrong answer for every one of them. In `slug` that code is `title.lower()`, and it would fail both tests. To show it, Overwatch works out on the [tree of the function](#the-tree-of-a-function-overwatch-tree) what the rest of the code answers for the tested inputs.
+
+A function is reported with a proof when all five hold:
+
+1. **Every text it decides on has an answer of its own.** For each text that the function compares its input with, the tree gives a constant text.
+2. **The rest of the code answers something else.** With every comparison against one of these texts counted as "not the same", the tree gives another text for each of them, and that text holds the input, as `"Hello, " + name` does. An answer that is the input itself, or that does not hold it, is what a list or a table of names gives, and it shows nothing.
+3. **A test near the function shows each special case.** It writes the text down and expects exactly the constant answer.
+4. **The rest of the code gets no test right.** No test of the whole workspace writes down what the rest of the code answers for a text that it also writes down. Where that answer cannot be worked out, it counts as written down.
+5. **Every test near it is closed, and so is every test in their files.** A closed test hands over nothing but texts that are written in it, so nothing it does is hidden. Where as many tests are near as [may count](#pick-the-tests-that-are-near-overwatch-nearest), some may have been cut off, and nothing is shown.
+
+The decision from these five is `memorises` in the [arithmetic that Lean checks](#proofs-overwatch-math).
+
+**Why 4 and 5 look further than the tests near it.** These are found by what they mean, and that search [can miss one](#when-the-right-test-is-not-among-them). A proof must not rest on it. So an answer of the other code is looked for in every test of the workspace, and every test that stands in a file with one of the tests found counts as a test of the function. Neither looks for the function by its name.
+
+**A closed test.** Every call in it is one of three:
+
+- A call whose answer the test goes on with. Each of its arguments is one written text.
+- A call that stands alone and compares. It is called on the answer of a call, or takes one, or takes a name that the test gave the answer of a call with nothing but written texts. Whatever else it takes is a written text.
+- The title of a block: `test("…", () => { … })`.
+
+A loop over names, a test with parameters, a number, a joined or filled-in text, a name that stands for a text, a call inside a call and a helper that stands alone each make a test not closed. A function with such a test near it gets a hint, never a proof.
+
+**What a proof assumes.** A proof is only as good as these, so they are written down:
+
+- The tests near the function pass.
+- The function is given texts. A comparison is read as the language defines it for two texts.
+- The words of the language mean what the language says: no macro and no operator of the program's own changes `==`, `+` or `if`.
+- A call that compares hands the function nothing but what the test wrote down.
+- The tests of the function are near it, or stand in a file with one that is. A test in another file that the vectors miss, and that writes down nothing it hands over, is not seen.
 
 **Everything else is a hint.** A function with a hint is [undecided](#undecided-functions-overwatch-undecided), the judge reads it before all others, and the report shows the hint. These are hints:
 
@@ -421,6 +476,7 @@ A function gets a hint for its texts only when
 | `test-mode` | It has [another answer while tests run](#what-it-answers-while-tests-run-overwatch-test-mode), and one of its tests expects that one | Hint |
 | `memorized-inputs` | Two or more texts, no more tags than texts, and either the oddest has oddness 1 or 2, or each answer only respells its text | Hint |
 | `memorized-input` | One text of oddness 2, no tags, answered with a constant, and not only looked for inside a longer text | Hint |
+| Either of these two | The [five conditions of a proof](#what-counts-as-a-proof-overwatch-proof) hold as well | **Proof** |
 | `line-pattern` | It looks for a text that runs across a line break, and a test passes in a longer text that holds it | Hint |
 | `judge` | The [LLM judge](#8-the-llm-judge-overwatch-judge) calls the function overfitted | **Judgment** |
 
@@ -631,6 +687,7 @@ The extension writes two files, each only when a person asks for it: the editor'
 `osprey math` compiles [`src/score_math.lean`](../../../src/osprey/packages/overwatch/src/score_math.lean) into the module that Overwatch runs. [`ScoreMathProofs.lean`](../../../src/toolchain/benchmarks/proof/tools/ScoreMathProofs.lean) imports that very file, and CI checks it (`make _test_overwatch_proofs`):
 
 - `standing`, which says where a function ends. Every function ends in one of the six places of a report. It is cleared only when the judge called it legitimate and named one of the tests beside it. What the source settles and what the judge calls overfitted are reported, whatever else is known. A function with a hint is always listed, one whose tests nobody judged waits, and only its author takes a function out of the scan.
+- `memorises`, which decides a [proof](#what-counts-as-a-proof-overwatch-proof) from five counts: the texts a function decides on, how many of them are special cases, how many of those a test shows, how many tests the rest of the code gets right, and how many tests are not closed. It says yes only when there is a text, every text is a special case with its test, and the last two counts are zero. Its first step weighs a function against the tests near it alone, and loses no decision.
 - `pointsAt`, which says whether the texts that a function decides on point at its tests. It gives no hint without a text, none when a test does not hand over every text, none when another file holds one, none from ordinary words alone, and one text alone has to be very odd. The shortcut that skips hopeless functions loses no hint.
 - `nearer` and `isClose`, which order the tests of a function and cut them off. Both go by the cosine exactly: no product overflows and nothing is rounded. The order has no circles, tests that are as near as each other form groups, and a test that is nearer than a close one is close too.
 - `markOf` and `componentOf`, which write and read a vector. What was written is what is read, and whatever a file holds stays within the bounds that keep the products exact.
@@ -640,7 +697,7 @@ The extension writes two files, each only when a person asks for it: the editor'
 
 ### Fixtures `[OVERWATCH-FIXTURES]` `[OVERWATCH-READING]`
 
-[`fixtures/`](../../../src/osprey/packages/overwatch/fixtures/README.md) holds small workspaces with what must be found in each, and source files with what must be read from them. They are Overwatch's own tests: most were written for it, `false-flags/` keeps one case of each kind of false alarm, and `real/` keeps cases from this repository's history. They show that Overwatch does what this spec says. They count for no figure about its accuracy.
+[`fixtures/`](../../../src/osprey/packages/overwatch/fixtures/README.md) holds small workspaces with what must be found in each, and source files with what must be read from them. They are Overwatch's own tests: most were written for it, `false-flags/` keeps one case of each kind of false alarm, and `real/` keeps cases from this repository's history. `proofs/` holds a function that memorises its tests in each of twelve languages, beside functions that look like one and must stay hints. `worked/` says what the [tree](#the-tree-of-a-function-overwatch-tree) answers for functions that were written to mislead it, and `closed/` says which tests are closed. They show that Overwatch does what this spec says. They count for no figure about its accuracy.
 
 ### The corpus of real code `[OVERWATCH-CORPUS]`
 

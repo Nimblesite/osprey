@@ -1,0 +1,33 @@
+Kotlin: `assertEquals` with written texts, a loop over a list, and a text that is built.
+
+src/test/kotlin/ShelvesTest.kt ShelvesTest.twoBooksHaveAShelf is closed
+    says "Rare books, floor 3", "ISBN 0-19-852663-6", "Maps, basement", "ISBN 3-540-67995-2"
+src/test/kotlin/ShelvesTest.kt ShelvesTest.everyBookOfTheListHasAShelf is not closed
+    says "ISBN 0-19-852663-6", "ISBN 3-540-67995-2"
+src/test/kotlin/ShelvesTest.kt ShelvesTest.aBookWithANumber is not closed
+    says "General, floor 1"
+
+=== src/test/kotlin/ShelvesTest.kt
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class ShelvesTest {
+    @Test
+    fun twoBooksHaveAShelf() {
+        assertEquals("Rare books, floor 3", Shelves.shelfOf("ISBN 0-19-852663-6"))
+        assertEquals("Maps, basement", Shelves.shelfOf("ISBN 3-540-67995-2"))
+    }
+
+    @Test
+    fun everyBookOfTheListHasAShelf() {
+        listOf("ISBN 0-19-852663-6", "ISBN 3-540-67995-2").forEach {
+            assertEquals("Shelf of $it", Shelves.shelfOf(it))
+        }
+    }
+
+    @Test
+    fun aBookWithANumber() {
+        val number = 7
+        assertEquals("General, floor 1", Shelves.shelfOf("ISBN $number"))
+    }
+}

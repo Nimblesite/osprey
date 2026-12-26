@@ -151,7 +151,7 @@ module Knobs
                 false => Error(message = "takes ${range k}, not `${text}`")
                 true => Success(value = k.to (values, x))
 
-    range (k : Knob) = match k.whole
+    range (k) = match k.whole
         true => "a whole number from ${shown (k, k.least)} to ${shown (k, k.greatest)}"
         false => "a number from ${shown (k, k.least)} to ${shown (k, k.greatest)}"
 

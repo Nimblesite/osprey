@@ -15,14 +15,17 @@ module Readings
     export check fixture =
         expect (join (found fixture.files, "\n"), Fixtures::written fixture)
 
-    found (files : List<Fixtures::File>) =
+    found files = foldList (units files, [], \(acc, u) => listConcat (acc, inWords u))
+
+    (** Every function and test that the reader finds in `files`, in the order
+        of the files. *)
+    export units (files : List<Fixtures::File>) =
         texts = foldList (files, Map (), \(m, f) => mapSet (m, f.path, f.text))
         none = Reader::Pass(files = Map (), units = Map (), reparsed = Map ())
         pass = Reader::scan (none, mapList (files, \f => f.path), \path => mapGet (texts, path), Types::defaultConfig ())
-        units = foldList (files, [], \(acc, f) => listConcat (acc, mapGet (pass.units, f.path) ?: []))
-        foldList (units, [], \(acc, u) => listConcat (acc, inWords u))
+        foldList (files, [], \(acc, f) => listConcat (acc, mapGet (pass.units, f.path) ?: []))
 
-    inWords (u : Types::CodeUnit) =
+    inWords (u) =
         header = "${Types::kindLabel u.kind} ${u.path}:${u.startLine}-${u.endLine} ${u.symbol}"
         facts = match Types::isCode u.kind
             true => codeWords u
@@ -55,7 +58,8 @@ module Readings
                 false => ""
         "${verb} ${quote d.value} in line ${d.line}${answer}"
 
-    quote text = jsonEncode (JsonString text) ?: text
+    (** `text` as it is written in JSON. *)
+    export quote text = jsonEncode (JsonString text) ?: text
 
     // --- Tests ---
 

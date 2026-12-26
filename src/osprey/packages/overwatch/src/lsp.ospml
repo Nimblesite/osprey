@@ -192,7 +192,7 @@ module Lsp
     // Decides over the whole index again: a change to one file can clear or
     // raise a finding in another. It goes by the verdicts it has, and asks the
     // judge nothing.
-    found (before : Session::Store, touched) =
+    found (before, touched) =
         ready = withVectors before
         sess = ready.session
         match Engine::opinions (sess.index, sess.vectors, withQuestions (sess.cfg, 0), whatMatters sess)
@@ -211,7 +211,7 @@ module Lsp
     // their source, by what somebody asked, or by what the judge once said.
     whatMatters (sess : Session::Store) =
         listed = Judge::listed sess.index.verdicts
-        \(u : Types::CodeUnit) => Evidence::mayMatter u || mapContains (sess.asked, u.id) || mapContains (listed, u.contentHash)
+        \u => Evidence::mayMatter u || mapContains (sess.asked, u.id) || mapContains (listed, u.contentHash)
 
     // A session, and what a person has to know about its vectors.
     type Ready =
@@ -221,7 +221,7 @@ module Lsp
     // Only tests, and functions that something could be found about, need a
     // vector here. What a scan has put on disk is taken first. The model is
     // asked for a few more, not for a whole workspace while an editor waits.
-    withVectors (sess : Session::Store) =
+    withVectors sess =
         matters = whatMatters sess
         knobs = sess.cfg.knobs
         need = filterList (sess.index.units, \u => Types::isTest u.kind || matters u)
@@ -237,11 +237,11 @@ module Lsp
                 Success all => Ready(session = sess(vectors = all, behind = 0), notes = [])
 
     // The same trouble is told once.
-    behind (sess : Session::Store, n, note) = match sess.behind > 0
+    behind (sess, n, note) = match sess.behind > 0
         true => Ready(session = sess, notes = [])
         false => Ready(session = sess(behind = n), notes = [note])
 
-    show (sess : Session::Store, paths, touched) =
+    show (sess, paths, touched) =
         all = listSort (listConcat (paths, filterList (touched, \p => !listContains (paths, p) && Workspace::isSource (p, sess.cfg))))
         say (sess, mapList (all, \p => LspViews::diagnostics (sess.root, p, findingsAt (sess, p), sess.cfg.knobs.reportTests)))
 
@@ -249,14 +249,14 @@ module Lsp
 
     // --- What the editor asks ---
 
-    hover (sess : Session::Store, params) =
+    hover (sess, params) =
         line = satAdd (Types::jInt (jsonField params "position" ?: JsonNull, "line", 0), 1)
         match filterList (findingsAt (sess, pathIn (sess, params)), \f => line > f.code.startLine && line <= f.code.endLine)
             [] => JsonNull
             [f, ..._] => JsonObject [JsonMember "contents" (JsonObject [JsonMember "kind" (JsonString "markdown"), JsonMember "value" (JsonString (LspViews::hover (f, sess.cfg.knobs)))])]
 
     // Nobody is offered what cannot be done.
-    lenses (sess : Session::Store, params) = match sess.cfg.lspCodeLens && sess.editor.showsFiles
+    lenses (sess, params) = match sess.cfg.lspCodeLens && sess.editor.showsFiles
         false => JsonArray []
         true => JsonArray (foldList (findingsAt (sess, pathIn (sess, params)), [], \(acc, f) => listConcat (acc, LspViews::lenses (uriIn params, f))))
 
@@ -272,7 +272,7 @@ module Lsp
 
     // The functions of a file that the judge can be asked about: those that the
     // source does not prove to be overfitted, and nobody left alone.
-    openAt (sess : Session::Store, path) =
+    openAt (sess, path) =
         proven = mapList (filterList (findingsAt (sess, path), Judge::isProven), \f => f.code.id)
         filterList (sess.index.units, \u => u.path == path && Types::isCode u.kind && !u.facts.suppressed && !listContains (proven, u.id))
 
@@ -306,7 +306,7 @@ module Lsp
         [x, ..._] => work (sess, id, x)
 
     // Puts one question to the judge, about the function `u`.
-    judge (before : Session::Store, id, u : Types::CodeUnit) =
+    judge (before, id, u) =
         ready = withVectors (before(asked = mapSet (before.asked, u.id, true)))
         sess = ready.session
         match Engine::opinions (sess.index, sess.vectors, withQuestions (sess.cfg, 1), \x => x.id == u.id)
@@ -320,7 +320,7 @@ module Lsp
 
     // What the judge said is kept at once, and not only when the editor says
     // goodbye.
-    remembered (turn : Turn, outcome : Judge::Outcome) = match Engine::keepVerdicts (turn.session.root, turn.session.cfg, outcome.verdicts)
+    remembered (turn, outcome : Judge::Outcome) = match Engine::keepVerdicts (turn.session.root, turn.session.cfg, outcome.verdicts)
         Success _ => turn
         Error msg => withNote (turn, showError msg)
 

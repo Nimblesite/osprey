@@ -21,6 +21,8 @@ module Flows
     JOINS = ["+", "==", "!=", "===", "!==", "&&", "||", "?", ":", "??", "?:", "and", "or"]
     // What may stand before a value without changing it.
     PREFIXES = ["&", "*", "...", "..", "mut", "ref"]
+    // Languages that call a method with `->`.
+    ARROWED = ["php"]
 
     (** A call in tokens `from`–`to` of the function named at `at`. Its
         arguments are in the parentheses at `open`, or written after the name
@@ -195,10 +197,18 @@ module Flows
         at = calledWord (f, open)
         controls = listContains (["if", "elif", "while", "for", "foreach", "switch", "match", "when", "catch"], Source::sym (f, satSub (open, 1)))
         match at >= 0 && !isApplied lang
-            true => Hop(at = at, open = open, from = Source::chainStart (f, at), to = Source::past (f, open), goes = true)
+            true => Hop(at = at, open = open, from = chainHead (f, lang, at), to = Source::past (f, open), goes = true)
             false =>
                 around = grows (open, Source::past (f, open))
                 around(goes = open >= 0 && !controls)
+
+    (** Where the chain starts that ends in the name at `at`: `a.b` in most
+        languages, and `$a->b` where a method is called with an arrow. *)
+    export chainHead (f, lang, at) =
+        start = Source::chainStart (f, at)
+        match listContains (ARROWED, lang) && Source::sym (f, satSub (start, 1)) == "->"
+            true => chainHead (f, lang, satSub (start, 2))
+            false => start
 
     (** Index of the name that is called with the parenthesis at `open`, past a
         macro's `!` and type arguments, or -1. *)
@@ -251,13 +261,26 @@ module Flows
         from = pastPrefix (f, pipeHead (f, c.from))
         to = chainEnd (f, c.to)
         isBody = listContains (ARROWS, Source::sym (f, satSub (from, 1))) && calledWord (f, Source::around (f, from)) == head
-        begins = isBody || from == body || (inBlock (f, lang, from) && beginsAt (f, from))
+        begins = isBody || from == body || ((inBlock (f, lang, from) || isOwnBlock (f, body, from)) && beginsAt (f, from))
         opens = Source::sym (f, to) == "{" && (Source::tok (f, to)).line == (Source::tok (f, satSub (to, 1))).lastLine
         match begins && opens
             true => Titles
             false => match begins && endsAt (f, to)
                 true => Dropped
                 false => Used
+
+    // The braces of the unit itself hold statements, whatever type stands
+    // before them: `function works(): void {`.
+    isOwnBlock (f, body, from) =
+        open = Source::around (f, from)
+        open >= body && Source::sym (f, open) == "{" && braceFrom (f, body, Knobs::ANNOTATION_TOKENS) == open
+
+    // The first brace in the `left` tokens from `i` on, or -1.
+    braceFrom (f, i, left) = match left <= 0 || i >= f.count
+        true => -1
+        false => match Source::sym (f, i) == "{"
+            true => i
+            false => braceFrom (f, satAdd (i, 1), satSub (left, 1))
 
     // `await`, `try` and `new` belong to the call they stand before.
     pastPrefix (f, i) = match Source::sym (f, satSub (i, 1))
@@ -309,7 +332,7 @@ module Flows
         isEnd = Source::isWord (f, prev) || Source::isLiteral (f, prev) || listContains (ENDS, mark) || listContains (ARROWS, mark)
         (!Source::isLiteral (f, prev) && listContains (STARTS, mark)) || ((Source::tok (f, i)).first && isEnd)
 
-    endsAt (f : Source::File, i) =
+    endsAt (f, i) =
         next = Source::sym (f, i)
         i >= f.count || listContains ([";", "}", ")", ","], next) || ((Source::tok (f, i)).first && !listContains (JOINS, next))
 

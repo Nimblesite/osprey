@@ -87,6 +87,6 @@ module Named_tests
     levels () =
         text = "BASE = 4\nFULL = BASE + 1\nZONE = FULL + 1\nRATES = {\"near\": ZONE}"
         // How many of the four lines are shown.
-        shown = \cfg => listLength (lines (besideRate (text, cfg)))
+        shown = \levels => listLength (lines (besideRate (text, turned ("beside.levels", levels))))
         expect (besideRate (text, Fixtures::settings ()), "FULL = BASE + 1\nZONE = FULL + 1\nRATES = {\"near\": ZONE}")
-        expect ("${shown (turned ("beside.levels", "1"))} ${shown (turned ("beside.levels", "2"))} ${shown (turned ("beside.levels", "10"))}", "1 2 4")
+        expect ("${shown "1"} ${shown "2"} ${shown "10"}", "1 2 4")
