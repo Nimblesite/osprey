@@ -1,0 +1,47 @@
+{
+  "name": "wing of an osprey",
+  "depth": 5,
+  "leaves": {
+    "name": "wing of an osprey",
+    "parts.0.name": "arm",
+    "parts.0.size": 2,
+    "parts.1.name": "hand",
+    "parts.1.size": 3.5,
+    "parts.1.parts.0.name": "tip",
+    "parts.1.parts.0.size": 0.001,
+    "wild": true
+  },
+  "sum": 5.501,
+  "renamed": [
+    {
+      "name": "arm",
+      "size": 2,
+      "parts": []
+    }
+  ],
+  "first": "hand",
+  "words": [
+    "wing",
+    "of",
+    "an",
+    "osprey"
+  ],
+  "why": "no size: wing of an osprey"
+}
+{
+  "name": "stone",
+  "depth": 3,
+  "leaves": {
+    "name": "stone",
+    "size": 12,
+    "parts.0.name": "grain",
+    "parts.0.size": 4
+  },
+  "sum": 16,
+  "renamed": [],
+  "first": "grain",
+  "words": [
+    "stone"
+  ],
+  "why": null
+}

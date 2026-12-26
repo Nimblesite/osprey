@@ -105,6 +105,28 @@ eat (bytes, n, i, at_, plain) =
     next = if i < n => (listGet (places, wrapAdd (at_, b)) ?: 0) else 0
     if next > 0 => eat (bytes, n, wrapAdd (i, 1), next, if b < 128 => plain else 0) else wrapAdd (wrapMul (wrapAdd (wrapMul (i, 2), plain), stride), at_)
 
+// what stands on the stack, by its places alone
+type Marks = Empty_ | Over int Marks
+topMark marks = match marks
+    Over at_ _ => at_
+    Empty_ => 0
+without (marks, count) = match marks
+    Over _ below => if count <= 0 => marks else without (below, wrapSub (count, 1))
+    Empty_ => marks
+// the token can really come here: it goes on the stack once the lines before it are finished
+canCome (marks, symbol) =
+    todo = (listGet (actions, wrapAdd (wrapMul (topMark marks, wordCount), symbol)) ?: 0)
+    line = wrapMul (wrapSub (-1, todo), 2)
+    if todo >= -1 => todo != 0 else
+        below = without (marks, (listGet (finishes, line) ?: 0))
+        canCome (Over ((listGet (gotos, wrapAdd (wrapMul (topMark below, ruleCount), (listGet (finishes, wrapAdd (line, 1)) ?: 0))) ?: 0)) below, symbol)
+// the longest token here that carries on no text
+plainEnd_ (bytes, n, row, i, at_, best) =
+    next = if i >= n => 0 else goOn (at_, place_ (bytes, i))
+    pick = if next == 0 => 0 else (listGet (picks, wrapAdd (row, next)) ?: 0)
+    fits = pick > 0 && pick < deepFrom && (listGet (wholes, wrapSub (pick, 1)) ?: 0) != 2
+    if next == 0 => best else plainEnd_ (bytes, n, row, wrapAdd (i, 1), next, if fits => wrapAdd (wrapMul (wrapAdd (i, 1), packed), pick) else best)
+
 // One loop reads the whole file. While there is no `symbol`, the machine reads the next token. After that, `symbol` is the token
 // between `from` and `i`, and it finishes the lines that end before it until it goes on the stack. `was` and `to` are where the
 // token before it begins and ends, for what is said when the program goes on in a way that the language does not have
@@ -121,6 +143,9 @@ run (file, whole, plain, bytes, base, n, last, from, ended, symbol, state_, stac
     end = if token > 0 => endOf token else i
     todo = if token < 0 || kind < 0 || kind == skipped => 0 else (listGet (actions, wrapAdd (wrapMul (state_, wordCount), kind)) ?: 0)
     if
+        resumes && symbol < 0 && todo != 0 && (listGet (wholes, kind) ?: 0) == 2 && !(canCome (marksOf stack, kind)) =>
+            other = plainEnd_ (bytes, n, listGet (contexts, state_) ?: 0, begin, 1, 0)
+            if other == 0 => wrongAt (file, wrapAdd (base, begin), was, to, stack) else run (file, whole, false, bytes, base, n, last, begin, endOf other, wrapSub (pickOf other, 1), state_, stack, was, to)
         kind == skipped && token >= 0 => run (file, whole, plain, bytes, base, n, last, end, end, -1, state_, stack, was, to)
         todo < -1 =>
             less = reduce (wrapSub (-1, todo), stack)
@@ -154,20 +179,6 @@ lineEnd (bytes, i, to) = if i >= to || place_ (bytes, i) == 10 => i else lineEnd
 shown (bytes, to) =
     end = lineEnd (bytes, 0, to)
     "`" + (if end == to => textOf (bytes, 0, to) else trimEnd (textOf (bytes, 0, end)) + " …") + "`"
-type Marks = Empty_ | Over int Marks
-topMark marks = match marks
-    Over at_ _ => at_
-    Empty_ => 0
-without (marks, count) = match marks
-    Over _ below => if count <= 0 => marks else without (below, wrapSub (count, 1))
-    Empty_ => marks
-// the token can really come here: it goes on the stack once the lines before it are finished
-canCome (marks, symbol) =
-    todo = (listGet (actions, wrapAdd (wrapMul (topMark marks, wordCount), symbol)) ?: 0)
-    line = wrapMul (wrapSub (-1, todo), 2)
-    if todo >= -1 => todo != 0 else
-        below = without (marks, (listGet (finishes, line) ?: 0))
-        canCome (Over ((listGet (gotos, wrapAdd (wrapMul (topMark below, ruleCount), (listGet (finishes, wrapAdd (line, 1)) ?: 0))) ?: 0)) below, symbol)
 nameAt symbol = listGet (words, symbol) ?: ""
 withArticle name = if startsWith (name, "`") || symbolicEnd name => name else if listContains (["a", "e", "i", "o", "u"], take (name, 1)) => "an " + name else "a " + name
 symbolicEnd name = name == nameAt 0

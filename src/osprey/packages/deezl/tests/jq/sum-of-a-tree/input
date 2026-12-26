@@ -1,0 +1,2 @@
+{"name": "wing of an osprey", "parts": [{"name": "arm", "size": 2, "parts": []}, {"name": "hand", "size": 3.5, "parts": [{"name": "tip", "size": 1e-3}]}], "wild": true}
+{"name": "stone", "size": 12, "parts": [{"name": "grain", "size": 4}]}

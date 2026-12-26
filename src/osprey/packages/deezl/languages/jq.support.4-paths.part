@@ -1,0 +1,140 @@
+// ---- paths: getting, setting and taking out what is at the end of one
+notAPath = "Path must be specified as an array"
+pathAt (value, at) = match at
+    On trail => pathFrom trail
+    Lost _ _ => wrong "Invalid path expression with result ${lessBriefly value}"
+    Off => Null
+getAlong (value, keys, i) = if i >= length keys || rankOf value == 0 => value else match stepInto (value, valueAt (keys, i))
+    Oops why => Oops why
+    inside => getAlong (inside, keys, wrapAdd (i, 1))
+setAlong (value, keys, i, change) = if i >= length keys => change value else match stepInto (value, valueAt (keys, i))
+    Oops why => Oops why
+    inside => then_ (setAlong (inside, keys, wrapAdd (i, 1), change), \new_ => putInto (value, valueAt (keys, i), new_))
+alongPath (v, path, at, s, k) = if rankOf path != 5 => raised (Str notAPath, s) else match at
+    Lost _ _ => match pathAt (v, at)
+        Oops why => raised (why, s)
+        _ => s
+    On trail => give (getAlong (v, itemsIn path, 0), On (foldList (itemsIn path, trail, \(all, key) => Step key all)), s, k)
+    Off => give (getAlong (v, itemsIn path, 0), Off, s, k)
+type Bounds =
+    from : int
+    to : int
+goneFrom (keys, count) = mapList (keys, \key => goneAt (key, count))
+goneAt (key, count) = match key
+    Obj span => spanOf (span, count) |> \one => Bounds(from = one.from, to = one.to)
+    _ => truncInt (floatOf key) |> \i => (if i < 0 => wrapAdd (i, count) else i) |> \from => Bounds(from = from, to = wrapAdd (from, 1))
+badKey (value, key) = match value
+    Null => []
+    Arr _ => match key
+        Num _ => []
+        Raw _ _ => []
+        Obj span => if isSpan span => [] else [wrong notASpan]
+        _ => [wrong "Cannot delete ${kindOf_ key} element of array"]
+    Obj _ => if isText key => [] else [wrong "Cannot delete ${kindOf_ key} field of object"]
+    _ => [wrong "Cannot delete fields from ${kindOf_ value}"]
+withoutKeys (value, keys) = match foldList (keys, [], \(all, key) => if isEmpty all => badKey (value, key) else all)
+    [why, ..._] => why
+    _ => match value
+        Arr all => goneFrom (keys, length all) |> \gone => if isEmpty keys => value else Arr (mapList (filterList (counting (length all), \i => foldList (gone, true, \(yes, one) => yes && !(i >= one.from && i < one.to))), \i => valueAt (all, i)))
+        Obj fields => Obj (foldList (keys, fields, \(all, key) => withoutField (all, textIn key)))
+        _ => value
+type Deleting =
+    value : Val
+    gone : List<Val>
+// the paths are in order, so all that go through the same key stand together
+deletedAt (value, paths, depth) =
+    heads = foldList (paths, [], \(all, path) => valueAt (path, depth) |> \key => if !(isEmpty all) && same_ (valueAt (all, last_ all), key) => all else listAppend (all, key))
+    end = foldList (heads, Deleting(value = value, gone = []), \(so, key) => filterList (paths, \path => same_ (valueAt (path, depth), key)) |> \mine => deletedUnder (so, key, mine, wrapAdd (depth, 1)))
+    if isOops end.value => end.value else withoutKeys (end.value, end.gone)
+deletedUnder (so, key, mine, depth) = if
+    isOops so.value => so
+    foldList (mine, false, \(yes, path) => yes || length path == depth) => so(gone = listAppend (so.gone, key))
+    else => match stepInto (so.value, key)
+        Oops why => so(value = Oops why)
+        Null => so
+        inside => so(value = then_ (deletedAt (inside, mine, depth), \new_ => putInto (so.value, key, new_)))
+deleted_ (value, paths) = match paths
+    Arr all => match listGet (filterList (all, \one => rankOf one != 5), 0)
+        Success _ => wrong notAPath
+        Error _ => mapList (keyedBy (all, all), \one => itemsIn one.value) |> \sorted => if isEmpty sorted => value else if isEmpty (listGet (sorted, 0) ?: []) => Null else deletedAt (value, sorted, 0)
+    _ => wrong "Paths must be specified as an array"
+
+// ---- the ways to assign. Each path of the left side is changed in turn, in what the one before it left
+gone = Oops (Oops Null)
+isGone value = match value
+    Oops (Oops _) => true
+    _ => false
+changedBy (path, change, s) = match path
+    Oops why => raised (why, s)
+    _ => changedAt (itemsIn path, change, s)
+changedAt (keys, change, s) = match setAlong (leftOver s, keys, 0, change)
+    Oops why => if isGone (Oops why) => laterGone (s, keys) else raised (why, s)
+    new_ => swapped (new_, s)
+// what is taken out goes at the very end, so that the other places stay where they are
+laterGone (s, keys) = leftOver s |> \now => popped s |> \under => put (now, swapped (Arr (listAppend (itemsIn (leftOver under), Arr keys)), under))
+isOff at = match at
+    Off => true
+    _ => false
+settingWith (a, change, env, v, at, s, k) = if !(isPlaces a) || !(isOff at) => eachSetting (a, change, env, v, at, s, k) else match inPlace (a, env, v, v, change)
+    Oops why => if isGone (Oops why) => eachSetting (a, change, env, v, at, s, k) else raised (why, s)
+    value => k (value, Off, s)
+eachSetting (a, change, env, v, at, s, k) =
+    end = eval (a, env, v, On Start, Go (Put v (Put (Arr []) Dry)) (countOf s), \(value, here, s1) => changedBy (pathAt (value, here), change, s1))
+    if isGo end => new (deleted_ (leftOver end, leftOver (popped end)), at, v, aside (outOf s, end), k) else aside (outOf s, end)
+firstFrom (code, env, value, s) = match code
+    One inside => direct (inside, env, value)
+    _ => match eval (code, env, value, Off, Go Dry (countOf s), \(one, _, s1) => Broke stopsHere (Put one Dry) (countOf s1))
+        Broke id (Put one _) _ => if id == stopsHere => one else gone
+        Raised why _ _ => Oops why
+        _ => gone
+settingOf (op, a, b, env, v, at, s, k) = match op
+    "|=" => settingWith (a, \old => firstFrom (b, env, old, s), env, v, at, s, k)
+    "=" => eval (b, env, v, Off, s, \(value, _, s1) => settingWith (a, \_ => value, env, v, at, s1, k))
+    "//=" => eval (b, env, v, Off, s, \(value, _, s1) => settingWith (a, \old => if isTrue old => old else value, env, v, at, s1, k))
+    _ => take (op, wrapSub (length op, 1)) |> \sign_ => eval (b, env, v, Off, s, \(value, _, s1) => settingWith (a, \old => calc (sign_, old, value), env, v, at, s1, k))
+
+// ---- where the left side only steps down, all its places are changed in one go
+// inside of what is `One`, the parts are not marked again
+isPlain_ code = match code
+    Get _ _ => true
+    Calc _ _ _ => true
+    Apply _ _ => true
+    Binding _ _ _ _ => true
+    _ => false
+isPlaces code = match code
+    Same => true
+    Get of key => isOne key && isPlaces of || isPlaces of && isPlain_ key
+    Each of => isPlaces of
+    Pipe a b => isPlaces a && isPlaces b
+    One inside => isPlaces inside
+    _ => false
+inPlace (code, env, v, value, change) = match code
+    Get of key => then_ (direct (bare_ key, env, v), \i => inPlace (of, env, v, value, \old => then_ (stepInto (old, i), \inside => then_ (change inside, \new_ => putInto (old, i, new_)))))
+    Each of => inPlace (of, env, v, value, \old => eachChanged (old, change))
+    One inside => inPlace (inside, env, v, value, change)
+    Pipe a b => inPlace (a, env, v, value, \old => inPlace (b, env, old, old, change))
+    _ => change value
+eachChanged (value, change) = match value
+    Arr all => wholeList (mapList (all, change))
+    Obj (Few pairs) => mapList (pairs, \one => Pair(key = one.key, value = change one.value)) |> \all => match listGet (filterList (all, \one => isOops one.value), 0)
+        Success bad => bad.value
+        Error _ => Obj (Few all)
+    Obj fields => foldList (pairsIn fields, value, \(all, one) => if isOops all => all else then_ (change one.value, \new_ => putInto (all, Str one.key, new_)))
+    _ => wrong "Cannot iterate over ${about value}"
+
+// ---- a value as a stream of its leaves, and back
+steps (value, path, all) =
+    kids = match value
+        Arr items => counting (length items) |> \places => mapList (places, whole)
+        Obj fields => mapList (keysIn fields, strOf)
+        _ => []
+    inside = foldList (kids, all, \(more, key) => steps (stepInto (value, key), listAppend (path, key), more))
+    if isEmpty kids => listAppend (all, Arr [Arr path, value]) else listAppend (inside, Arr [Arr (listAppend (path, valueAt (kids, last_ kids)))])
+fromSteps value = foldList (itemsIn value, Built_(all = [], now = Null), \(so, step) =>
+    path = itemsIn (valueAt (itemsIn step, 0))
+    isLeaf = length (itemsIn step) > 1
+    now_ = if isLeaf => setAlong (so.now, path, 0, \_ => valueAt (itemsIn step, 1)) else so.now
+    if isLeaf && isEmpty path || !isLeaf && length path == 1 => Built_(all = listAppend (so.all, now_), now = Null) else so(now = now_)) |> \end => wholeList end.all
+type Built_ =
+    all : List<Val>
+    now : Val

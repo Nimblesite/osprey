@@ -1,0 +1,34 @@
+{
+  "a message for the person, which has no place of its own to go to": [
+    "debug",
+    "halt_error"
+  ],
+  "the names of jq's own functions and modules": [
+    "builtins|length > 10",
+    "\"-1\"|IN(builtins[] / \"/\"|.[1])",
+    "all(builtins[] / \"/\"; .[1]|tonumber >= 0)",
+    "builtins|any(.[:1] == \"_\")",
+    "modulemeta",
+    "modulemeta | .deps | length",
+    "modulemeta | .defs | length"
+  ],
+  "what the program cannot see: its surroundings, and the line it reads": [
+    "$ENV.PAGER",
+    "$ENV|type",
+    "env.PAGER",
+    "env|type",
+    "., input_line_number?"
+  ],
+  "the letter with the number 0, which an Osprey string cannot hold": [
+    "\"\\u0000\\u0020\\u0000\" + .",
+    "implode|explode"
+  ],
+  "gamma is missing, and the last digit of cbrt": [
+    "gamma",
+    "significand, logb, gamma?, frexp, trunc, rint, nearbyint, drem(.;3), ldexp(.;2), scalb(.;1), scalbln(.;1), modf",
+    "sin, cos, tan, asin, acos, atan, sinh, cosh, tanh, asinh, atanh, cbrt"
+  ],
+  "a program with nothing in it but a remark means `.`": [
+    "# comment"
+  ]
+}

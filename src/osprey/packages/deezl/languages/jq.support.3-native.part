@@ -1,0 +1,302 @@
+// ---- the filters that are worked out here
+fabs n = copysign (n, 1.0)
+strOf text = Str text
+arrOf all = Arr all
+kindName value = if rankOf value == 1 || rankOf value == 2 => "boolean" else kindOf_ value
+isText value = rankOf value == 4
+keysFor (value, sorted) = match value
+    Obj fields => Arr (mapList (if sorted => listSort (keysIn fields) else keysIn fields, strOf))
+    Arr all => Arr (mapList (counting (length all), whole))
+    _ => wrong "${about value} has no keys"
+lengthOf value = match value
+    Null => whole 0
+    Str text => whole (lettersIn text)
+    Arr all => whole (length all)
+    Obj fields => whole (countIn_ fields)
+    Num n => Num (fabs n)
+    Raw n _ => Num (fabs n)
+    _ => wrong "${about value} has no length"
+childrenOf value = match value
+    Arr all => all
+    Obj fields => mapList (pairsIn fields, \one => one.value)
+    _ => [wrong "Cannot iterate over ${about value}"]
+summed value = foldList (childrenOf value, Null, \(all, one) => if isOops all => all else then_ (one, \next => added (all, next)))
+flattened_ (all, items, depth) = foldList (items, all, \(so, one) => flatInto (so, one, depth))
+flatInto (all, one, depth) = match one
+    Arr inside => if depth > 0.0 => flattened_ (all, inside, depth - 1.0) else listAppend (all, one)
+    _ => listAppend (all, one)
+flat (value, depth) = if depth < 0.0 => wrong "flatten depth must not be negative" else childrenOf value |> \all => match firstOops all
+    Success why => why
+    Error _ => Arr (flattened_ ([], all, depth))
+oddlyFlat (value, depth) = if order (depth, whole 0) < 0 => flat (Arr [], -1.0) else then_ (wholeList (childrenOf value), \all => if isEmpty (filterList (itemsIn all, \one => rankOf one == 5)) => all else calc ("-", depth, whole 1))
+type Keyed_ =
+    key : Val
+    value : Val
+// sorts by halves, and leaves what is equal in the order it came in
+halved : (List<Keyed_>) -> List<Keyed_>
+halved all =
+    half = shiftRight (length all, 1)
+    if length all < 2 => all else woven (halved (listTake (all, half)), halved (listDrop (all, half)), 0, 0, [])
+woven (a, b, i, j, all) = match listGet (a, i)
+    Error _ => if j >= length b => all else woven (a, b, i, wrapAdd (j, 1), listAppend (all, listGet (b, j) ?: Keyed_(key = Null, value = Null)))
+    Success x => match listGet (b, j)
+        Error _ => woven (a, b, wrapAdd (i, 1), j, listAppend (all, x))
+        Success y => if order (x.key, y.key) <= 0 => woven (a, b, wrapAdd (i, 1), j, listAppend (all, x)) else woven (a, b, i, wrapAdd (j, 1), listAppend (all, y))
+keyedBy (items, keys) = halved (mapList (counting (length items), \i => Keyed_(key = valueAt (keys, i), value = valueAt (items, i))))
+type Groups =
+    all : List<List<Val>>
+    now : List<Val>
+    key : Val
+groupsOf sorted =
+    end = foldList (sorted, Groups(all = [], now = [], key = Null), \(so, one) => if !(isEmpty so.now) && same_ (so.key, one.key) => so(now = listAppend (so.now, one.value)) else Groups(all = if isEmpty so.now => so.all else listAppend (so.all, so.now), now = [one.value], key = one.key))
+    if isEmpty end.now => end.all else listAppend (end.all, end.now)
+bestBy (items, keys, isBetter) = foldList (counting (length items), -1, \(best, i) => if best < 0 || isBetter (order (valueAt (keys, i), valueAt (keys, best))) => i else best) |> \best => if best < 0 => Null else valueAt (items, best)
+isLess so = so < 0
+isMore so = so >= 0
+sortedOnes (value, f) = match value
+    Arr all => f all
+    _ => wrong "${about value} cannot be sorted, as it is not an array"
+sortedBy (value, keys, f) = match value
+    Arr all => f all
+    _ => wrong "${about value} and ${about keys} cannot be sorted, as they are not both arrays"
+bestOf (value, keys, isBetter) = match value
+    Arr all => bestBy (all, itemsIn keys, isBetter)
+    _ => wrong "${about value} and ${about keys} cannot be iterated over"
+onlyFirsts groups = Arr (mapList (groups, \one => valueAt (one, 0)))
+differing value = match value
+    Arr all => onlyFirsts (groupsOf (keyedBy (all, all)))
+    _ => then_ (wholeList (mapList (childrenOf value, arrOne)), \keys => sortedBy (value, keys, arrOf))
+arrOne value = if isOops value => value else Arr [value]
+hasKey (value, key) = match value
+    Null => No
+    Obj fields => if isText key => truth (hasField (fields, textIn key)) else noCheck (value, key)
+    Arr all => if rankOf key == 3 => truth (floatOf key >= 0.0 && floatOf key < toFloat (length all)) else noCheck (value, key)
+    _ => noCheck (value, key)
+noCheck (value, key) = wrong "Cannot check whether ${kindOf_ value} has a ${if isText key => "string" else kindOf_ key} key"
+within (a, b) = isTrue (if kindName a == kindName b => holds (a, b) else No)
+holds (a, b) = if
+    bothAre (6, a, b) => truth (foldList (pairsIn (fieldsIn b), true, \(yes, one) => yes && hasField (fieldsIn a, one.key) && within (fieldOf (fieldsIn a, one.key), one.value)))
+    bothAre (5, a, b) => truth (foldList (itemsIn b, true, \(yes, one) => yes && foldList (itemsIn a, false, \(found, other) => found || within (other, one))))
+    bothAre (4, a, b) => truth (contains (textIn a, textIn b))
+    kindName a == kindName b => truth (same_ (a, b))
+    else => wrong "${about a} and ${about b} cannot have their containment checked"
+// jq counts down from the length, so what has none has nothing to turn around
+reversed_ value = match value
+    Arr all => Arr (listReverse all)
+    _ => then_ (lengthOf value, \long => if floatOf long == 0.0 => Arr [] else cannotIndex (value, long))
+turned value =
+    rows = childrenOf value
+    long = mapList (rows, \one => if isOops one => one else lengthOf one)
+    match firstOops long
+        Success why => why
+        Error _ => foldList (long, 0, \(most, one) => max most (ceilInt (floatOf one))) |> \most => if most == 0 => Arr [] else then_ (across (rows, 0), \_ => wholeList (mapList (counting most, \i => across (rows, i))))
+across (rows, i) = wholeList (mapList (rows, \one => stepInto (one, whole i)))
+entriesOf value = match value
+    Obj fields => Arr (mapList (pairsIn fields, \one => Obj (Few [Pair(key = "key", value = Str one.key), Pair(key = "value", value = one.value)])))
+    Arr all => Arr (mapList (counting (length all), \i => Obj (Few [Pair(key = "key", value = whole i), Pair(key = "value", value = valueAt (all, i))])))
+    _ => wrong "${about value} has no keys"
+firstTrue (value, names, last) = match names
+    [name, ...more] => then_ (stepInto (value, Str name), \one => if isTrue one || isEmpty more => one else firstTrue (value, more, last))
+    _ => last
+withEntry (all, one) = then_ (firstTrue (one, ["key", "Key", "name", "Name"], Null), \key => withPair (all, key, fieldOf (fieldsIn one, if hasField (fieldsIn one, "value") => "value" else "Value")))
+fromEntries value = foldList (childrenOf value, Obj noFields, \(all, one) => if isOops all => all else then_ (one, \next => withEntry (all, next)))
+exploded value = if isText value => Arr (mapList (codesOf (textIn value), whole)) else wrong "explode input must be a string"
+imploded value = match value
+    Arr all => match listGet (filterList (all, \one => rankOf one != 3 || isNaN_ (floatOf one)), 0)
+        Success one => wrong "${about one} can't be imploded, unicode codepoint needs to be numeric"
+        Error _ => Str (textFrom (mapList (all, \one => floorInt (floatOf one))))
+    _ => wrong "implode input must be an array"
+inLetters (value, text) = if isText value => Str text else wrong "explode input must be a string"
+plainOf value = if isText value => value else Str (textOf_ value)
+readJson text =
+    feed = readAll (sourceOf text, 0, [])
+    lines_ = "(while parsing '${text}')"
+    if
+        feed.bad >= 0 && length feed.all < 2 => wrong (whatIsBad (sourceOf text) + " " + lines_)
+        length feed.all == 1 && feed.bad < 0 => valueAt (feed.all, 0)
+        else => wrong ((if isEmpty feed.all => "Expected JSON value " else "Unexpected extra JSON values ") + lines_)
+isWordLike b = b >= 48 && b <= 57 || b >= 65 && b <= 90 || b >= 97 && b <= 122 || b == 45 || b == 43 || b == 46
+asNumber value = match value
+    Num _ => value
+    Raw _ _ => value
+    Str text => readJson text |> \read_ => if isOops read_ || rankOf read_ == 3 => read_ else wrong "${about value} cannot be parsed as a number"
+    _ => wrong "${about value} cannot be parsed as a number"
+joined_ (value, by) = match value
+    Arr all => if isEmpty all => Str "" else joinedFrom (all, by, 0, Null)
+    Obj fields => if countIn_ fields == 0 => Str "" else joinedFrom (childrenOf value, by, 0, Null)
+    _ => wrong "Cannot iterate over ${about value}"
+asPart value = match value
+    Null => Str ""
+    Yes => Str "true"
+    No => Str "false"
+    Num _ => Str (textOf_ value)
+    Raw _ text => Str text
+    _ => value
+joinedFrom (all, by, i, so) = if isOops so || i >= length all => so else joinedFrom (all, by, wrapAdd (i, 1), then_ (if i == 0 => Str "" else added (so, by), \head => added (head, asPart (valueAt (all, i)))))
+startsWith_ (value, with, name, test) = if isText value && isText with => truth test else wrong "${name}() requires string inputs"
+trimmed (value, with, test, cut) = if isText value && isText with && test => Str cut else value
+placesIn (value, part) = if
+    bothAre (4, value, part) => if textIn part == "" => Arr [] else Arr (textPlaces (textIn value, textIn part, 0, []))
+    rankOf value == 5 && rankOf part != 5 => Arr (mapList (filterList (counting (length (itemsIn value)), \i => same_ (valueAt (itemsIn value, i), part)), whole))
+    else => stepInto (value, part)
+textPlaces (text, piece, from, all) = match indexOf (drop (text, from), piece)
+    Success i => wrapAdd (from, i) |> \at => textPlaces (text, piece, nextLetter (text, at), listAppend (all, whole at))
+    Error _ => all
+nextLetter (text, at) = wrapAdd (at, codePointWidth (codePointAt (text, at) ?: 0) ?: 1)
+lastPlace all = then_ (stepInto (all, spanKey (whole (-1), Null)), \end => stepInto (end, whole 0))
+// where `one` stands in a sorted list, or else a number below zero that says where it would go
+sought (value, one) = then_ (lengthOf value, \long => if floatOf long == 0.0 => whole (-1) else if rankOf value != 5 => cannotIndex (value, long) else whole (soughtIn (itemsIn value, one, 0, wrapSub (length (itemsIn value), 1))))
+soughtIn (all, one, low, high) =
+    middle = shiftRight (wrapAdd (low, high), 1)
+    so = order (valueAt (all, middle), one)
+    if
+        low <= high && so == 0 => middle
+        low >= high => wrapSub (if order (valueAt (all, low), one) < 0 => -2 else -1, low)
+        so < 0 => soughtIn (all, one, wrapAdd (middle, 1), high)
+        else => soughtIn (all, one, low, wrapSub (middle, 1))
+bitOf (n, k) = if n == 0.0 || isNaN_ n || isEndless n => k else if fabs n >= 1.0 => bitOf (n * 0.5, wrapAdd (k, 1)) else if fabs n < 0.5 => bitOf (n * 2.0, wrapSub (k, 1)) else k
+scaled (n, k) = if k > 1000 => scaled (n * pow (2.0, 1000.0), wrapSub (k, 1000)) else if k < -1000 => scaled (n * pow (2.0, -1000.0), wrapAdd (k, 1000)) else n * pow (2.0, toFloat k)
+headOf n = if n == 0.0 || isNaN_ n || isEndless n => n else scaled (n, wrapSub (0, bitOf (n, 0)))
+wholePart n = if isEndless n => n else trunc n
+isNormal n = !(isNaN_ n) && !(isEndless n) && fabs n >= 2.2250738585072014 * pow (10.0, -308.0)
+native0 (name, value) = match name
+    "length" => lengthOf value
+    "utf8bytelength" => if isText value => whole (length (textIn value)) else wrong "${about value} only strings have UTF-8 byte length"
+    "not" => truth (!(isTrue value))
+    "keys" => keysFor (value, true)
+    "keys_unsorted" => keysFor (value, false)
+    "add" => summed value
+    "flatten" => flat (value, 1000000000.0)
+    "tojson" => Str (textOf_ value)
+    "tostring" => plainOf value
+    "type" => Str (kindOf_ value)
+    "sort" => sortedOnes (value, \all => Arr (mapList (keyedBy (all, all), \one => one.value)))
+    "unique" => differing value
+    "min" => bestOf (value, value, isLess)
+    "max" => bestOf (value, value, isMore)
+    "reverse" => reversed_ value
+    "explode" => exploded value
+    "implode" => imploded value
+    "ascii_downcase" => inLetters (value, toLowerCase (textIn value))
+    "ascii_upcase" => inLetters (value, toUpperCase (textIn value))
+    "transpose" => turned value
+    "tonumber" => asNumber value
+    "fromjson" => if isText value => readJson (textIn value) else wrong "${about value} only strings can be parsed"
+    "error" => Oops value
+    "abs" => if rankOf value == 3 => (if floatOf value < 0.0 => Num (0.0 - floatOf value) else value) else if order (value, whole 0) < 0 => negated value else value
+    "to_entries" => entriesOf value
+    "from_entries" => fromEntries value
+    "tostream" => Arr (steps (value, [], []))
+    "fromstream" => fromSteps value
+    "captured" => capturedIn value
+    "infinite" => Num endless
+    "nan" => Num noNumber
+    "now" => Num (floatDiv (toFloat (nowUnixMillis ()), 1000.0))
+    "mktime" => timeFrom value
+    "gmtime" => brokenDown (value, name)
+    "localtime" => brokenDown (value, name)
+    "isinfinite" => truth (rankOf value == 3 && isEndless (floatOf value))
+    "isnan" => truth (rankOf value == 3 && isNaN_ (floatOf value))
+    "isnormal" => truth (rankOf value == 3 && isNormal (floatOf value))
+    "isfinite" => truth (rankOf value == 3 && !(isEndless (floatOf value)))
+    _ => if rankOf value != 3 => wrong "${about value} number required" else numeric0 (name, floatOf value)
+numeric0 (name, n) = match name
+    "frexp" => Arr [Num (headOf n), whole (if n == 0.0 || isNaN_ n || isEndless n => 0 else bitOf (n, 0))]
+    "modf" => Arr [Num (if isEndless n => 0.0 else n - wholePart n), Num (wholePart n)]
+    _ => Num (numeric (name, n))
+cubeRoot n = if n == 0.0 || isNaN_ n || isEndless n => n else pow (fabs n, floatDiv (1.0, 3.0)) |> \x => copysign (x - floatDiv (x * x * x - fabs n, 3.0 * x * x), n)
+numeric (name, n) = match name
+    "floor" => floor n
+    "ceil" => ceil n
+    "round" => trunc (n + copysign (0.5, n)) |> \up => if fabs n >= 4503599627370496.0 => n else if fabs (up - n) > 0.5 => trunc n else up
+    "trunc" => trunc n
+    "rint" => round n
+    "nearbyint" => round n
+    "fabs" => fabs n
+    "sqrt" => sqrt n
+    "cbrt" => cubeRoot n
+    "sin" => sin n
+    "cos" => cos n
+    "tan" => tan n
+    "asin" => asin n
+    "acos" => acos n
+    "atan" => atan n
+    "sinh" => sinh n
+    "cosh" => cosh n
+    "tanh" => tanh n
+    "asinh" => asinh n
+    "acosh" => acosh n
+    "atanh" => atanh n
+    "exp" => exp n
+    "exp2" => pow (2.0, n)
+    "exp10" => pow (10.0, n)
+    "pow10" => pow (10.0, n)
+    "expm1" => expm1 n
+    "log" => ln n
+    "log2" => log2 n
+    "log10" => log10 n
+    "log1p" => log1p n
+    "logb" => if n == 0.0 => 0.0 - endless else if isEndless n => endless else if isNaN_ n => n else toFloat (wrapSub (bitOf (n, 0), 1))
+    "significand" => if n == 0.0 || isEndless n => n else headOf n * 2.0
+    "erf" => erf n
+    _ => erfc n
+nextTo (a, b) = if isNaN_ a || isNaN_ b => noNumber else if a == b => b else if a == 0.0 => copysign (4.940656458412465 * pow (10.0, -324.0), b) else
+    unit = scaled (1.0, max (-1074) (wrapSub (bitOf (a, 0), 53)))
+    small = if fabs (headOf a) == 0.5 && (a > b) == (a > 0.0) => unit * 0.5 else unit
+    if a < b => a + small else a - small
+numeric2 (name, a, b) = match name
+    "pow" => pow (a, b)
+    "atan2" => atan2 (a, b)
+    "fmin" => if isNaN_ a || b < a => b else a
+    "fmax" => if isNaN_ a || b > a => b else a
+    "fmod" => fmod (a, b)
+    "copysign" => copysign (a, b)
+    "hypot" => hypot (a, b)
+    "fdim" => if a > b => a - b else if isNaN_ a || isNaN_ b => noNumber else 0.0
+    "nextafter" => nextTo (a, b)
+    "nexttoward" => nextTo (a, b)
+    "drem" => a - b * round (floatDiv (a, b))
+    "remainder" => a - b * round (floatDiv (a, b))
+    _ => scaled (a, floatToInt (trunc b) ?: 0)
+native1 (name, value, arg) = match name
+    "has" => hasKey (value, arg)
+    "contains" => holds (value, arg)
+    "flatten" => if rankOf arg == 3 => flat (value, floatOf arg) else oddlyFlat (value, arg)
+    "startswith" => startsWith_ (value, arg, name, startsWith (textIn value, textIn arg))
+    "endswith" => startsWith_ (value, arg, name, endsWith (textIn value, textIn arg))
+    "ltrimstr" => trimmed (value, arg, startsWith (textIn value, textIn arg), drop (textIn value, length (textIn arg)))
+    "rtrimstr" => trimmed (value, arg, endsWith (textIn value, textIn arg), take (textIn value, wrapSub (length (textIn value), length (textIn arg))))
+    "split" => if isText value && isText arg => Arr (mapList (parted (textIn value, textIn arg), strOf)) else wrong "split input and separator must be strings"
+    "join" => joined_ (value, arg)
+    "indices" => placesIn (value, arg)
+    "index" => then_ (placesIn (value, arg), \all => stepInto (all, whole 0))
+    "rindex" => then_ (placesIn (value, arg), lastPlace)
+    "delpaths" => deleted_ (value, arg)
+    "error" => Oops arg
+    "format" => if isText arg => formattedAs ("@" + textIn arg, value) else wrong "${about arg} is not a valid format"
+    "bsearch" => sought (value, arg)
+    "strftime" => dated (value, arg, name)
+    "strflocaltime" => dated (value, arg, name)
+    "strptime" => readDate (value, arg)
+    "is kind" => truth (within (arg, Arr [Str (kindOf_ value)]))
+    "sort by" => sortedBy (value, arg, \all => Arr (mapList (keyedBy (all, itemsIn arg), \one => one.value)))
+    "group by" => sortedBy (value, arg, \all => Arr (mapList (groupsOf (keyedBy (all, itemsIn arg)), arrOf)))
+    "unique by" => sortedBy (value, arg, \all => onlyFirsts (groupsOf (keyedBy (all, itemsIn arg))))
+    "min by" => bestOf (value, arg, isLess)
+    "max by" => bestOf (value, arg, isMore)
+    "cut step" => match value
+        Arr [path, rest] => Arr [Arr (listDrop (itemsIn path, floorInt (floatOf arg))), rest]
+        _ => Arr [Arr (listDrop (itemsIn (valueAt (itemsIn value, 0)), floorInt (floatOf arg)))]
+    "test" => then_ (unpacked arg, \both => tested (value, valueAt (itemsIn both, 0), valueAt (itemsIn both, 1)))
+    "match" => then_ (unpacked arg, \both => matched (value, valueAt (itemsIn both, 0), valueAt (itemsIn both, 1)))
+    _ => if rankOf value != 3 || rankOf arg != 3 => wrong "${about (if rankOf value != 3 => value else arg)} number required" else Num (numeric2 (name, floatOf value, floatOf arg))
+native (name, args) = match args
+    [value] => if startsWith (name, "@") => formattedAs (name, value) else if name == "scanned" => Arr (mapList (itemsIn value, scannedOne)) else native0 (name, value)
+    [value, arg] => native1 (name, value, arg)
+    [value, a, b] => match name
+        "setpath" => if rankOf a != 5 => wrong "Path must be specified as an array" else setAlong (value, itemsIn a, 0, \_ => b)
+        "test" => tested (value, a, b)
+        "match" => matched (value, a, b)
+        "cut" => cutBy (value, a, b)
+        _ => if rankOf value != 3 || rankOf a != 3 || rankOf b != 3 => wrong "${about value} number required" else Num (floatOf value * floatOf a + floatOf b)
+    _ => Null

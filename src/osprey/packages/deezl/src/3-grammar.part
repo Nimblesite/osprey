@@ -12,12 +12,21 @@ type Shape =
     asks : List<Ask>
     columns : List<string>
     lists : List<string>
+    again : bool
 type Shaped =
     asks : List<Ask>
     made : List<Shape>
     count : int
     lists : List<string>
-topRank = 1000
+// a rank has three things in one number: how tightly the form binds, how tightly the loosest sign binds that is still open at its right
+// end, as the one of `- b` in `a * - b`, and whether the form is such a sign itself. What a part asks for has the least rank, the range
+// for the open sign, and whether a sign may stand there although it binds loosely: `2 ^ -1`
+noSign = 2047
+rankWith (rank, open, isSign_) = bitOr (bitOr (shiftLeft (rank, 12), shiftLeft (open, 1)), if isSign_ => 1 else 0)
+topRank = rankWith (1000, noSign, false)
+leastWith (least, low, high, signs) = bitOr (bitOr (bitOr (shiftLeft (least, 23), shiftLeft (low, 12)), shiftLeft (high, 1)), if signs => 1 else 0)
+bitsAt (all, from) = bitAnd (shiftRight (all, from), noSign)
+fitsRank (least, rank) = least == 0 || (shiftRight (rank, 12) >= shiftRight (least, 23) || bitAnd (bitAnd (least, rank), 1) == 1) && bitsAt (rank, 1) >= bitsAt (least, 12) && bitsAt (rank, 1) <= bitsAt (least, 1)
 addAsk (so, kind, least, label) = so(asks = listAppend (so.asks, Ask(kind = kind, least = least, label = label)))
 isRule (part, name) = match part
     Rule_ other => other == name
@@ -43,19 +52,25 @@ shapeHelper (rule, so, options, label, listed) =
 shapeOption : (string, Shaped, List<Part>, string, string, bool) -> Shaped ![div]
 shapeOption (rule, so, parts, name, label, listed) =
     inside = foldList (parts, so(asks = []), \(all, part) => shapePart (rule, all, part, 0, label, listed))
-    inside(asks = so.asks, made = listAppend (inside.made, Shape(rule = name, name = "", rank = topRank, passes = false, helps = true, asks = inside.asks, columns = [], lists = [])))
+    inside(asks = so.asks, made = listAppend (inside.made, Shape(rule = name, name = "", rank = topRank, passes = false, helps = true, asks = inside.asks, columns = [], lists = [], again = false)))
 // many x is  r = nothing or r x.  some x is  r = x or r x.  maybe x is  r = nothing or x
 shapeRepeat : (string, Shaped, Part, bool, bool, string, bool) -> Shaped ![div]
 shapeRepeat (rule, so, inner, none, more, label, listed) = shapeHelper (rule, so, [if none => [] else [inner], if more => [Rule_ (helperName (rule, so)), inner] else [inner]], label, listed)
 
 partAt (parts, i) = listGet (parts, i) ?: Anything
-// the form listed first binds tightest; a form that repeats its own rule on the left leans left unless it is `rightward`
-leastFor (given, rank, reach, i) =
-    last = wrapSub (length given.parts, 1)
-    leansLeft = isRule (partAt (given.parts, 0), given.rule) && !given.rightward
+// the form listed first binds tightest; a form that repeats its own rule on the left leans left unless it is `rightward`. What
+// stands on its left may not end in an open sign that would take the operator for itself
+type Tail =
+    low : int
+    high : int
+    open : int
+leastFor (given, rank, way, i) =
+    leansLeft = !given.rightward && !given.once
+    tighter = wrapAdd (rank, 1)
+    isLast = i == wrapSub (length given.parts, 1)
     if
-        i == 0 => if given.rightward => wrapAdd (rank, 1) else rank
-        i == last => if leansLeft => wrapAdd (rank, 1) else reach
+        i == 0 && isRule (partAt (given.parts, 0), given.rule) => if leansLeft => leastWith (rank, rank, noSign, false) else leastWith (tighter, tighter, noSign, false)
+        isLast => leastWith (if isSign given || given.rightward => rank else tighter, way.low, way.high, true)
         else => 0
 binds given = length given.parts > 1 && (isRule (partAt (given.parts, 0), given.rule) || isRule (partAt (given.parts, wrapSub (length given.parts, 1)), given.rule))
 // a label that can stand twice in one reading is a list too
@@ -70,20 +85,41 @@ labelTime (part, name, label) = match part
     Repeat inner _ _ => labelTime (inner, name, label)
     Either options => foldList (options, 0, \(most, parts) => max most (labelTimes (parts, name, label)))
     _ => 0
-shapeForm : (Shaped, Form, int, int) -> Shaped ![div]
-shapeForm (so, given, rank, reach) =
+// one shape for each sign that can be open at the right end of what stands last in the form
+shapeForm (so, given, rank, ways) =
+    all = if binds given => ways else [Tail(low = 0, high = noSign, open = noSign)]
+    foldList (range (0, length all) |> toList, so, \(more, i) => shapeWay (more, given, rank, listGet (all, i) ?: Tail(low = 0, high = 0, open = 0), i > 0))
+shapeWay (so, given, rank, way, again) =
     ranked = binds given
-    inside = foldList (range (0, length given.parts) |> toList, so(asks = [], lists = []), \(all, i) => shapePart (given.rule, all, partAt (given.parts, i), if ranked && isRule (partAt (given.parts, i), given.rule) => leastFor (given, rank, reach, i) else 0, "", false))
-    inside(asks = [], made = listAppend (inside.made, Shape(rule = given.rule, name = given.name, rank = if ranked => rank else topRank, passes = given.passes, helps = false, asks = inside.asks, columns = columnsOf given, lists = addAll (inside.lists, filterList (columnsOf given, \one => labelTimes (given.parts, one, "") > 1)))))
-lineOfRank (forms, i) = if i > 0 && (listGet (forms, i) ?: emptyForm).alike => lineOfRank (forms, wrapSub (i, 1)) else i
+    inside = foldList (range (0, length given.parts) |> toList, so(asks = [], lists = []), \(all, i) => shapePart (given.rule, all, partAt (given.parts, i), if ranked && isRule (partAt (given.parts, i), given.rule) => leastFor (given, rank, way, i) else 0, "", false))
+    own = rankWith (rank, way.open, isSign given)
+    inside(asks = [], made = listAppend (inside.made, Shape(rule = given.rule, name = given.name, rank = if ranked => own else topRank, passes = given.passes, helps = false, asks = inside.asks, columns = columnsOf given, lists = addAll (inside.lists, filterList (columnsOf given, \one => labelTimes (given.parts, one, "") > 1)), again = again)))
+// what can only follow a whole operand, such as a call or a field, never competes with its like: forms of that kind that stand together
+// bind alike, so that they follow each other in any order
+isAfter given = binds given && isRule (partAt (given.parts, 0), given.rule) && !(isRule (partAt (given.parts, wrapSub (length given.parts, 1)), given.rule))
+operatorBefore (forms, rule, i) = if i < 0 || (listGet (forms, i) ?: emptyForm) |> \one => one.rule == rule && binds one => i else operatorBefore (forms, rule, wrapSub (i, 1))
+lineOfRank (forms, i) =
+    given = listGet (forms, i) ?: emptyForm
+    before = if isAfter given => operatorBefore (forms, given.rule, wrapSub (i, 1)) else -1
+    if given.alike && i > 0 => lineOfRank (forms, wrapSub (i, 1)) else if before >= 0 && isAfter (listGet (forms, before) ?: emptyForm) => lineOfRank (forms, before) else i
 rankAt (forms, i) = wrapSub (length forms, lineOfRank (forms, i))
 isSign given = binds given && !(isRule (partAt (given.parts, 0), given.rule))
-// a sign that binds just less tightly than an operator that leans right can stand right after it: `2 ^ -1`, though `-2 ^ 2` is `-(2 ^ 2)`
-signsAfter (forms, rule, i, reach) = match listGet (forms, i)
-    Error _ => reach
-    Success one => if one.rule != rule || !(binds one) => signsAfter (forms, rule, wrapAdd (i, 1), reach) else if isSign one => signsAfter (forms, rule, wrapAdd (i, 1), rankAt (forms, i)) else reach
-looseAs (forms, i) = (listGet (forms, i) ?: emptyForm) |> \one => if one.rightward => signsAfter (forms, one.rule, wrapAdd (i, 1), rankAt (forms, i)) else rankAt (forms, i)
-shapesOf forms = foldList (range (0, length forms) |> toList, Shaped(asks = [], made = [], count = 0, lists = []), \(so, i) => shapeForm (so, listGet (forms, i) ?: emptyForm, rankAt (forms, i), looseAs (forms, i)))
+// the signs of a rule that bind less tightly than one of its operators
+looseSigns (forms, rule) =
+    own = filterList (range (0, length forms) |> toList, \i => (listGet (forms, i) ?: emptyForm) |> \one => one.rule == rule && binds one)
+    signs = filterList (own, \i => isSign (listGet (forms, i) ?: emptyForm))
+    highest = foldList (filterList (own, \i => !(isSign (listGet (forms, i) ?: emptyForm))), 0, \(most, i) => max most (rankAt (forms, i)))
+    foldList (signs, [], \(all, i) => rankAt (forms, i) |> \rank => if rank < highest => addNew (all, rank) else all)
+waysFor (forms, i) =
+    given = listGet (forms, i) ?: emptyForm
+    rank = rankAt (forms, i)
+    signs = looseSigns (forms, given.rule)
+    isLoose = isSign given && listContains (signs, rank)
+    looser = if isLoose => filterList (signs, \one => one < rank) else signs
+    ends_ = isRule (partAt (given.parts, wrapSub (length given.parts, 1)), given.rule)
+    first_ = if isLoose => Tail(low = rank, high = noSign, open = rank) else Tail(low = noSign, high = noSign, open = noSign)
+    if ends_ => listPrepend (mapList (looser, \one => Tail(low = one, high = one, open = one)), first_) else [first_]
+shapesOf forms = foldList (range (0, length forms) |> toList, Shaped(asks = [], made = [], count = 0, lists = []), \(so, i) => shapeForm (so, listGet (forms, i) ?: emptyForm, rankAt (forms, i), waysFor (forms, i)))
 
 // the columns that a form gives to the logic: its line, its labelled parts and itself
 labelsIn : (List<string>, Part, string) -> List<string> ![div]

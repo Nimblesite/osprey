@@ -9,6 +9,8 @@
 # [DEEZL-READER] A definition without rules of logic also becomes a reader of its own, one program for every file of the language. It gets
 # the same cases, as a file and through a pipe, and must give the same answers.
 # Where a case has an `oracle.jq`, jq must also get `expected` from the same data: jq shares no code with Deezl.
+# [DEEZL-RECORDED] Where a language has `batch READER`, that runs thousands of small programs, each with the recorded answer of the original
+# tool, against the reader. With DEEZL_SEED it makes new programs instead, and asks the tool itself.
 # DEEZL_RECORD=1 writes what GC gave as `expected` first, for a person to read before it is committed.
 # [DEEZL-SEEDED] DEEZL_SEED=7 runs programs that no one has seen instead, DEEZL_COUNT of each language that has `seeded/generate`. Its
 # `expected` comes from code or a tool that shares nothing with Deezl; tests/seeded.py lists the forms it can take.
@@ -44,7 +46,7 @@ reader() { # LANGUAGE MEMORY: the language's own reader, when its definition can
 
 program() { # LANGUAGE WRITTEN [MORE]: what Deezl wrote, with all that it needs at run time in front
   local support=$deezl/languages/$1.support view=$deezl/tests/$1/view written=$2
-  cat "$support.ospml" "$support.part" "$view.part" 2> /dev/null
+  cat "$support.ospml" "$support.part" "$support".[1-9]-*.part "$view.part" 2> /dev/null
   if [ -f "$view.sed" ]; then sed -f "$view.sed" "$written"; else cat "$written"; fi
   shift 2; cat "$@" < /dev/null
 }
@@ -68,7 +70,8 @@ run() { # CASE MEMORY: what a user sees, on stdout
   timeout $limit "$out" < "$given" || echo "the program stopped with $?"
 }
 runReader() { # CASE MEMORY: the same from the language's own reader
-  timeout $limit "$work/${1%%/*}.$2.reader" "$tests/$1/program" || echo "the program stopped with $?"
+  local given=$tests/$1/input; [ -f "$given" ] || given=/dev/null
+  timeout $limit "$work/${1%%/*}.$2.reader" "$tests/$1/program" < "$given" || echo "the program stopped with $?"
 }
 runPiped() { cat "$tests/$1/program" | timeout $limit "$work/${1%%/*}.$2.reader" || echo "the program stopped with $?"; }
 runFiles() { "$deezl/tests/${1%%/*}/files" "$work/${1%%/*}.$2.reader" "$tests/$1/program"; } # what the files that the program writes hold
@@ -92,7 +95,7 @@ check() { # CASE: prints one line, and the difference when there is one
   [ -z "${DEEZL_RECORD:-}" ] || run "$name" gc > "$folder/expected" 2>&1
   for memory in gc arc; do
     got=$work/case/${name//\//.}.$memory
-    ways=run; [ ! -x "$work/${name%%/*}.$memory.reader" ] || ways="run runReader runPiped"
+    ways=run; [ ! -x "$work/${name%%/*}.$memory.reader" ] || ways="run runReader"; [ ! -x "$work/${name%%/*}.$memory.reader" ] || [ -f "$folder/input" ] || ways="$ways runPiped"
     [ ! -x "$deezl/tests/${name%%/*}/files" ] || ways="$ways runFiles"
     for way in $ways; do
       $way "$name" $memory > "$got.out" 2>&1
@@ -106,6 +109,11 @@ check() { # CASE: prints one line, and the difference when there is one
   echo "ok   $name"
 }
 
+batch() { # LANGUAGE MEMORY: the many small programs of [DEEZL-RECORDED], each with the answer of the original tool
+  local out=$work/$1.$2.batch
+  if timeout 300 "$deezl/tests/$1/batch" "$work/$1.$2.reader" ${DEEZL_SEED:+"$DEEZL_SEED" "$((${DEEZL_COUNT:-12} * 40))"} > "$out" 2>&1; then echo "ok   $1 ($2): $(tail -1 "$out")"; else echo "FAIL $1 ($2)"; cut -c1-200 "$out" | tail -40; fi
+}
+
 refusedDefinition() { # NAME: a definition that must be refused, and what the refusal has to say
   local from=$deezl/tests/refused-definitions/$1 out=$work/$1 sentence
   { cat $deezl/src/[1-9]-*.part $deezl/src/reader/[1-9]-*.part "$from.deezl" $deezl/src/main.part; echo 'print (deezl (it, readLines []))'; } > "$out.ospml"
@@ -114,7 +122,9 @@ refusedDefinition() { # NAME: a definition that must be refused, and what the re
 }
 
 mkdir "$work/case"
-export -f definition reader program replaced names run runReader runPiped runFiles agrees check; export osprey deezl tests work limit refusal broke
+# a formula with many brackets in the user's program has as many in the Osprey that comes out: advice for people who write Osprey by hand
+printf '[project]\nname = "written"\n\n[lints]\nclosing-run = "allow"\n' > "$work/case/osprey.toml"
+export -f definition reader program replaced names run runReader runPiped runFiles agrees check batch; export osprey deezl tests work limit refusal broke
 if [ -n "${DEEZL_SEED:-}" ]; then
   unset DEEZL_RECORD; tests=$work/seeded
   for generate in $deezl/tests/*/seeded/generate; do
@@ -123,12 +133,14 @@ if [ -n "${DEEZL_SEED:-}" ]; then
   done
 fi
 cases=$(cd "$tests" && find . -name program | sed -e 's#^\./##' -e 's#/program$##' | LC_ALL=C sort | grep "^$only" || true)
-printf '%s\n' "$cases" | cut -d/ -f1 | sort -u | while read -r language; do echo "$language gc"; echo "$language arc"; done |
+batches=$([ "$only" != "${only%%/*}" ] || for one in $deezl/tests/${only:-*}/batch; do [ ! -x "$one" ] || basename "$(dirname "$one")"; done)
+printf '%s\n' "$cases" $batches | cut -d/ -f1 | grep . | sort -u | while read -r language; do echo "$language gc"; echo "$language arc"; done |
   xargs -P "$jobs" -L1 bash -c 'definition "$0" "$1"' | tee -a "$work/built"
 [ -n "$only" ] || for one in $deezl/tests/refused-definitions/*.deezl; do refusedDefinition "$(basename "$one" .deezl)"; done | tee -a "$work/built"
 [ ! -s "$work/built" ] || exit 1
-printf '%s\n' "$cases" | xargs -P "$jobs" -I{} bash -c 'check "$1"' _ {} | tee "$work/report"
-total=$(printf '%s\n' "$cases" | grep -c .)
+printf '%s\n' "$cases" | grep . | xargs -P "$jobs" -I{} bash -c 'check "$1"' _ {} | tee "$work/report"
+[ -z "$batches" ] || for memory in gc arc; do printf '%s\n' $batches | sed "s/$/ $memory/"; done | xargs -P "$jobs" -L1 bash -c 'batch "$0" "$1"' | tee -a "$work/report"
+total=$(printf '%s\n' "$cases" $batches $batches | grep -c .)
 failed=$((total - $(grep -c '^ok ' "$work/report")))
 echo "$total cases, $failed failed"
 [ "$total" -gt 0 ] && [ "$failed" -eq 0 ]

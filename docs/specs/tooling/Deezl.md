@@ -40,6 +40,10 @@ A case is a folder `tests/<language>/<case>` with a `program`, the data it reads
 
 Where a language writes files, `tests/<language>/files READER PROGRAM` prints what they hold, and that must equal `expected` too. `tests/refused-definitions/` holds definitions that must be refused, each with the sentences to say.
 
+## Many small programs — `[DEEZL-RECORDED]`
+
+A language can have thousands of one-line programs. `tests/<language>/batch READER` runs them all against the language's own reader and compares each with the recorded answer of the original tool. The answers are written by the tool (`tests/<language>/oracle.py`), never by Deezl. `gaps.json` lists each program that is known to differ, by reason; a program that no longer differs fails the run until it is taken off the list. `batch READER SEED COUNT` makes new programs instead, and asks the tool itself.
+
 ## Programs that nobody has seen — `[DEEZL-SEEDED]`
 
 `tests/<language>/seeded/generate SEED COUNT FOLDER` writes programs and works out the right answers without Deezl. The repository keeps the generator and the seed, never the programs. A part of the programs is damaged on purpose. A damaged program must be refused where the answer is known to be a refusal, and must otherwise be refused or end; a crash, a hang, or Osprey that does not build is a failure. CI runs a small count with a fixed seed. Any other seed can be run by hand with `make _test_deezl SEED=77 COUNT=200`.

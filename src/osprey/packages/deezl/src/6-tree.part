@@ -31,7 +31,7 @@ waysTo (reading, item, from, ask, to) =
         done = foldList ((listGet (reading.chart.places, to) ?: noPlace).done, [], \(all, one) => if one.from >= from && fitsAsk (ready, ask, one.shape) && isAt (reading, item, from, one.from) => listAppend (all, Way(from = one.from, by = one.shape)) else all)
         empties = mapGet (ready.empties, ask.kind) ?: []
         if isEmpty empties || !(isAt (reading, item, from, to)) => done else foldList (empties, done, \(all, shape) => if fitsAsk (ready, ask, shape) => listAppend (all, Way(from = to, by = shape)) else all)
-fitsAsk (ready, ask, i) = (shapeAt (ready.shapes, i)) |> \shape => shape.rule == ask.kind && ask.least <= shape.rank
+fitsAsk (ready, ask, i) = (shapeAt (ready.shapes, i)) |> \shape => shape.rule == ask.kind && fitsRank (ask.least, shape.rank)
 
 build : (Reading, int, int, int, int, Built) -> Built ![Halt, div]
 build (reading, shape, dot, from, to, after) = if dot == 0 => after else
@@ -59,7 +59,7 @@ finishNode (reading, shape, built, way, ask, to, after) =
     parts = foldList (range (0, count) |> toList, built.said, \(all, i) => listAppend (all, childOf (self, built.fields, i, count)))
     values = mapList (listTake (listDrop (shape.columns, 1), wrapSub (length shape.columns, 2)), \label => columnValue (built.fields, label, listContains (shape.lists, label)))
     line = Integer (tokenOf (reading, way.from)).line
-    main = Said(of = Relation(name = shape.name, columns = shape.columns, form = Form(rule = shape.rule, name = shape.name, parts = [], rightward = false, passes = false, alike = false)), terms = listAppend (listPrepend (values, line), self))
+    main = Said(of = Relation(name = shape.name, columns = shape.columns, form = Form(rule = shape.rule, name = shape.name, parts = [], rightward = false, passes = false, alike = false, once = false)), terms = listAppend (listPrepend (values, line), self))
     Built(fields = listAppend (after.fields, Field(label = ask.label, value = self)), said = listAppend (parts, main))
 columnValue (fields, label, listed) = if listed => foldList (fields, nil, \(rest, field) => if field.label == label => cons (field.value, rest) else rest) else foldList (fields, Symbol "", \(value, field) => if field.label == label => field.value else value)
 childOf (self, fields, i, count) =

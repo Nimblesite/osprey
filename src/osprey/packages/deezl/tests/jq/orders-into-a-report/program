@@ -1,0 +1,18 @@
+# Orders come in one after another. Out comes one line for each customer, best customer first, then the totals.
+def money: . * 100 | round / 100;
+def total: map(.price * (.count // 1)) | add // 0 | money;
+
+[inputs, .]
+| map(select(.state != "cancelled") | .items |= map(select(.price? | type == "number")))
+| group_by(.customer.email | ascii_downcase)
+| map({
+    customer: (map(.customer.name) | unique | join(" / ")),
+    orders: length,
+    spent: (map(.items | total) | add | money),
+    last: (map(.at | fromdateiso8601) | max | strftime("%A %-d %B %Y")),
+    tags: (map(.tags[]?) | unique)
+  })
+| sort_by(-.spent, .customer)
+| (.[] | "\(.customer): \(.spent) in \(.orders) order\(if .orders == 1 then "" else "s" end), last on \(.last)\(if .tags == [] then "" else " [" + (.tags | join(", ")) + "]" end)"),
+  { customers: length, spent: (map(.spent) | add | money), tags: (reduce .[].tags[] as $tag ({}; .[$tag] += 1)) },
+  (map([.customer, .orders, .spent]) | .[] | @csv)

@@ -8,6 +8,7 @@ type Form =
     rightward : bool
     passes : bool
     alike : bool
+    once : bool
 
 
 // ---- the program model of [VERIFY-DATALOG-LANGUAGE-MODEL]
@@ -26,7 +27,7 @@ type Rule =
     head : Atom
     body : List<Literal>
 
-emptyForm = Form(rule = "", name = "", parts = [], rightward = false, passes = false, alike = false)
+emptyForm = Form(rule = "", name = "", parts = [], rightward = false, passes = false, alike = false, once = false)
 relation (name, columns) = Relation(name = name, columns = columns, form = emptyForm)
 atom (of, terms) = Atom(relation = of, terms = terms)
 // the parts of a form that a rule does not care about can be left off at the end

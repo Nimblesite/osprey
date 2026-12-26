@@ -1,0 +1,5 @@
+{"at": "2026-03-01T09:30:00Z", "customer": {"name": "Zoë Ågren", "email": "zoe@example.com"}, "items": [{"price": 19.99, "count": 3}, {"price": 4.5}], "tags": ["gift", "new"]}
+{"at": "2026-03-02T10:00:00Z", "customer": {"name": "Sam \"Sax\" Lee", "email": "sam@example.com"}, "items": [{"price": 250, "count": 1}], "state": "paid"}
+{"at": "2026-03-05T23:59:59Z", "customer": {"name": "Zoë Ågren", "email": "ZOE@example.com"}, "items": [{"price": 0.1, "count": 3}, {"price": "free"}], "tags": ["gift"]}
+{"at": "2026-02-28T00:00:00Z", "customer": {"name": "Ravi", "email": "ravi@example.com"}, "items": [], "tags": null}
+{"at": "2026-03-09T12:00:00Z", "customer": {"name": "Sam Lee", "email": "sam@example.com"}, "items": [{"price": 9999}], "state": "cancelled"}

@@ -15,6 +15,9 @@ syntax name = marked ("r", [name])
 token name parts = marked ("t", [name, "whole", joined parts])
 // only what is between its first and its last character counts, as in "quoted text"
 inner name parts = marked ("t", [name, "inner", joined parts])
+// a token that carries on a text behind a hole in it, as `) more"` does in "one \(two) more". It begins as another token does, and
+// is read only where that text is what is open
+resumed name parts = marked ("t", [name, "resumed", joined parts])
 among characters = marked ("a", [characters])
 between low high = marked ("b", [low, high])
 anything = marked ("y", [])
@@ -94,7 +97,7 @@ partsOf text = (takeParts (text, 0, [])).parts
 
 // ---- the lines of a definition
 type Line = Forms Relation string | Skips Part | Whens string string (List<string>) | Refuses string (List<string>) | Writes_ string string (List<string>) string | Knows string string | Reserves (List<string>) | AnyCase
-formOf_ (of, name, parts, rightward, passes) = madeOf (Form(rule = ruleNameOf (onePart (partsOf of)), name = name, parts = partsOf (joined parts), rightward = rightward, passes = passes, alike = false))
+formOf_ (of, name, parts, rightward, passes) = madeOf (Form(rule = ruleNameOf (onePart (partsOf of)), name = name, parts = partsOf (joined parts), rightward = rightward, passes = passes, alike = false, once = false))
 // `is rule name parts text`: how it is written in the language, and the Osprey that it becomes
 is of name parts text = Forms (formOf_ (of, name, parts, false, false)) text
 // brackets and the like: they hold one part and stand for it
@@ -105,6 +108,10 @@ infix of name marks text = Forms (formOf_ (of, name, operands of marks, false, f
 infixAlike of name marks text =
     given = (formOf_ (of, name, operands of marks, false, false)).form
     Forms (madeOf (given(alike = true))) text
+// `a == b == c` is refused
+infixOnce of name marks text =
+    given = (formOf_ (of, name, operands of marks, false, false)).form
+    Forms (madeOf (given(once = true))) text
 infixRight of name marks text = Forms (formOf_ (of, name, operands of marks, true, false)) text
 skip parts = Skips (Token_ "" (partsOf (joined parts)) "skip")
 when sentence goals = Whens sentence sentence goals

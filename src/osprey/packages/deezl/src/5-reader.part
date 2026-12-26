@@ -25,7 +25,7 @@ type Ready =
     reserved : List<string>
     text : Source
 
-noShape = Shape(rule = "", name = "", rank = 0, passes = false, helps = true, asks = [], columns = [], lists = [])
+noShape = Shape(rule = "", name = "", rank = 0, passes = false, helps = true, asks = [], columns = [], lists = [], again = false)
 noStage = Stage(items = [], edges = [], predicts = -1, completes = [])
 shapeAt (shapes, i) = listGet (shapes, i) ?: noShape
 stageAt (ready, i) = listGet (ready.stages, i) ?: noStage
@@ -78,7 +78,7 @@ startRule (plan, found, item) = match askAt (plan.shapes, item)
     Error _ => found
     Success ask =>
         wanted = rankedName (ask.kind, ask.least)
-        if listContains (found.rules, wanted) => found else Starting(rules = listAppend (found.rules, wanted), items = foldList (mapGet (plan.byRule, ask.kind) ?: [], found.items, \(all, shape) => if (shapeAt (plan.shapes, shape)).rank >= ask.least => addNew (all, itemOf (shape, 0)) else all))
+        if listContains (found.rules, wanted) => found else Starting(rules = listAppend (found.rules, wanted), items = foldList (mapGet (plan.byRule, ask.kind) ?: [], found.items, \(all, shape) => if fitsRank (ask.least, (shapeAt (plan.shapes, shape)).rank) => addNew (all, itemOf (shape, 0)) else all))
 startAll (plan, found, i) = match listGet (found.items, i)
     Error _ => found.items
     Success item => startAll (plan, startRule (plan, found(items = overEmpty (plan, found.items, item)), item), wrapAdd (i, 1))
@@ -87,7 +87,7 @@ startsAt (plan, items) = startAll (plan, foldList (items, Starting(items = [], r
 // the symbols that move an item on: its token, or its rule with every rank that is high enough
 movers (plan, ask) =
     ranks = mapGet (plan.byRule, ask.kind) ?: []
-    if isEmpty ranks => [tokenSymbol (plan.symbols, ask.kind)] else foldList (ranks, [], \(all, i) => (shapeAt (plan.shapes, i)).rank |> \rank => if rank >= ask.least => addNew (all, rankSymbol (plan.symbols, ask.kind, rank)) else all)
+    if isEmpty ranks => [tokenSymbol (plan.symbols, ask.kind)] else foldList (ranks, [], \(all, i) => (shapeAt (plan.shapes, i)).rank |> \rank => if fitsRank (ask.least, rank) => addNew (all, rankSymbol (plan.symbols, ask.kind, rank)) else all)
 rankSymbol (symbols, rule_, rank) = mapGet (symbols.ranked, rankedName (rule_, rank)) ?: -1
 tokenSymbol (symbols, kind) = mapGet (symbols.ranked, kind) ?: -1
 type Group =
