@@ -48,7 +48,10 @@ scannerFor (language, words, asked) =
     classes = classesOf with.net
     begun = placeOf (Machine(numbers = [=>], sets = [[]], cells = []), reached (with.net, [], with.start))
     machine = machineFrom (with.net, classes.bytes, begun.machine, 0)
-    foldList (asked, Scanner(machine = machine, classes = classes, net = with.net, rows = [], contexts = [], numbers = [=>], wrong = ""), \(all, one) => addContext (with, language.reserved, all, one))
+    each = foldList (asked, Scanner(machine = machine, classes = classes, net = with.net, rows = [], contexts = [], numbers = [=>], wrong = ""), \(all, one) => addContext (with, language.reserved, all, one))
+    // a word that is out of place is looked for among all of them; which one it is called then does not matter
+    known = addContext (with, language.reserved, each, range (0, length words) |> toList)
+    known(wrong = each.wrong)
 isWholeWord kind = isWordKind kind && isWordByte (byteOf (kind, wrapSub (length kind, 2)))
 keepOf (with, language, kind) = if isAsked (with, kind) => (if foldList (language.tokens, false, \(yes, one) => yes || nameOfToken one == kind && howUsed one == "inner") => 2 else 1) else 0
 // whether no text with brackets inside begins with a token that can go on: then the longest token is the one where the machine stops
@@ -78,7 +81,7 @@ readerFor lines_ =
     folds = flattened (mapList (range (0, length texts) |> toList, \i => mapList (foldsIn (tokenAt (texts, i)), \one => one(label = foldName (i, one.label)))))
     rules = foldList (lined, [], \(all, line) => if isHelper line.rule || line.rule == topRule => all else addNew (all, line.rule))
     with = Kinds(rules = rules, folds = folds, acts = actsOf (grammar, texts), top = tokenAt (rules, 0), texts = texts, grammar = grammar, given = [])
-    scanner = scannerFor (language, grammar.words, listAppend (mapList (tables.actions, wordsFor), range (0, length grammar.words) |> toList))
+    scanner = scannerFor (language, grammar.words, mapList (tables.actions, wordsFor))
     unread = foldList (lined, "", \(all, line) => if all != "" || line.form < 0 => all else unwritten (fillAllGaps (with(given = mapList (range (0, length line.pieces) |> toList, \i => worthOf (with, Was i (listGet (line.pieces, i) ?: noPiece)))), line), listGet (forms, line.form) ?: emptyForm))
     ruled = if any_ (lines_, isLogic) => "Its rules of logic look at a program as a whole." else ""
     wrong = join (filterList ([ruled, tables.wrong, scanner.wrong, unread], \one => one != ""), " ")
@@ -109,7 +112,7 @@ readerText (with, language, tables, scanner) =
     numbersText ("places", widened (scanner.machine.cells, scanner.classes.ofByte, length scanner.classes.bytes)) + numbersText ("picks", flattened (scanner.rows)) + numbersText ("contexts", mapList (all.contexts, \i => wrapMul (i, length scanner.machine.sets))),
     numbersText ("actions", flattened quick.actions) + numbersText ("gotos", flattened all.gotos) + numbersText ("keeps", mapList (grammar.words, \kind => keepOf (with, language, kind))) + numbersText ("wholes", mapList (grammar.words, \kind => if isWholeWord kind => 1 else 0)),
     numbersText ("finishes", flattened (mapList (fused.lines, \one => [one.pops, one.rule]))),
-    textsText ("deeps", deeps) + textsText ("words", grammar.words),
+    (if isEmpty deeps => "deeps : List<string>\n" else "") + textsText ("deeps", deeps) + textsText ("words", grammar.words),
     "wordCount = ${count}\nruleCount = ${length grammar.rules}\nskipped = ${count}\naloneFine = ${foldList (range (0, length scanner.machine.sets) |> toList, true, \(yes, i) => yes && isAlone (scanner, i, listGet (scanner.machine.sets, i) ?: []))}\nanyRow = ${wrapMul (wrapSub (length scanner.rows, 1), length scanner.machine.sets)}\n",
     "goesTo (stack, symbol) = listGet (gotos, wrapAdd (wrapMul (topOf_ stack, ruleCount), symbol)) ?: 0\n",
     join (mapList (range (1, length fused.lines) |> toList, \i => lineCode (with, i, fusedLine (fused, i))), "") + join (mapList (quick.lines, \i => nowText (with, i, fusedLine (fused, i))), ""),

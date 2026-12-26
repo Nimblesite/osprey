@@ -1,6 +1,6 @@
 # Deezl: licensing and acknowledgement
 
-Deezl is provided under the [MIT license](LICENSE), Copyright (c) 2026 NIMBLESITE PTY LTD, Australia. It is original Osprey code. No third-party source code or data is included, and every program and data file under `tests/` was written for it.
+Deezl is provided under the [MIT license](LICENSE), Copyright (c) 2026 NIMBLESITE PTY LTD, Australia. It is original Osprey code. No third-party source code is included. Every program and data file under `tests/` was written for it, except `tests/smiles/nci-sample/program`: the first 120 molecules of the open database of the US National Cancer Institute's Developmental Therapeutics Program, a work of the US government, in the copy that comes with RDKit.
 
 It rests on published work:
 
@@ -11,5 +11,6 @@ Some languages here were designed by others. Their definitions follow the public
 
 - `dot`: the DOT language of [Graphviz](https://graphviz.org/doc/info/lang.html).
 - `pgn`: Portable Game Notation, by Steven J. Edwards (1994).
+- `smiles`: SMILES, by David Weininger (1988), as the [OpenSMILES](http://opensmiles.org/opensmiles.html) community describes it. Atomic weights are IUPAC's standard atomic weights.
 
-Tests ask other programs for the right answer. None of them is included or needed to run the suite, except jq: [Graphviz](https://graphviz.org) (`gvpr`), [python-chess](https://github.com/niklasf/python-chess), [SWI-Prolog](https://www.swi-prolog.org) and [jq](https://jqlang.org).
+Tests ask other programs for the right answer. None of them is included or needed to run the suite, except jq: [Graphviz](https://graphviz.org) (`gvpr`), [python-chess](https://github.com/niklasf/python-chess), [RDKit](https://www.rdkit.org), [SWI-Prolog](https://www.swi-prolog.org) and [jq](https://jqlang.org).

@@ -9,7 +9,7 @@
 #   lldb      lldb-dap 21 for the debugger end-to-end tests
 #   display   Xvfb and jq for the VS Code suite
 #   website   pandoc and jq
-#   deezl     jq, SymPy, Graphviz and python-chess, which work out the right answers for four Deezl languages
+#   deezl     jq, SymPy, Graphviz, python-chess and RDKit, which work out the right answers for five Deezl languages
 #   ferroui   the system libraries FerroUI links
 #   valgrind  cachegrind for the instruction-count gate
 #   profiler  glibc's debug symbols
@@ -195,10 +195,15 @@ finish_terraform() {
 }
 
 finish_deezl() {
-  # Ubuntu has no package of python-chess.
+  # Ubuntu has no package of python-chess, and an old one of RDKit. RDKit needs numpy and Pillow. The hashes are for Python 3.12 and 3.13.
   local folder=/tmp/deezl-wheels
   mkdir -p "$folder"
-  echo "chess==2.1.0 --hash=sha256:fbdb9b008e15525d47fd7fbdcd36c78df562899b80a4978439a7c29dc1b0ef39" > "$folder/requirements.txt"
+  cat > "$folder/requirements.txt" <<'PINS'
+chess==2.1.0 --hash=sha256:fbdb9b008e15525d47fd7fbdcd36c78df562899b80a4978439a7c29dc1b0ef39
+rdkit==2026.9.3 --hash=sha256:1c983ae349d85e1947df9dd66a4406177f9a8515bf0f0752f94b39857e910020 --hash=sha256:12543fa43e5aba0188e6bce9275cc9230cc93894fc161de6c50f5d7f31260a8d
+numpy==2.5.5 --hash=sha256:704d819265e5d1064d932968e9ee85fff2103ccc78c05b878c06943ba27b8507 --hash=sha256:824025655df929268bfe6b47ed91a00d14209a6f760847cf150be446829e1ce4
+pillow==13.0.0 --hash=sha256:42d63be3af4f9b951b199b0a9d23365d37ab14687e6d77b74940432c8515c4ca --hash=sha256:5f56499c1a74d2b862beb0c33b8016f99d095858455df9d21583bbbc1c15b582
+PINS
   sudo python3 -m pip install --break-system-packages --no-deps --only-binary :all: --require-hashes -r "$folder/requirements.txt"
 }
 
