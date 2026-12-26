@@ -204,6 +204,19 @@ pub(crate) fn emit_deadline_expired_check(cg: &mut Codegen) {
     emit_deadline_check(cg, "fiber_deadline_expired");
 }
 
+/// Runs `cleanup` where no deadline can end it, even one already past, so a
+/// `finally` that calls a function runs whole [CANCEL-FINALLY]. Cleanup from the
+/// runtime's finalizer stack is shielded there.
+pub(super) fn shielded<T>(cg: &mut Codegen, cleanup: impl FnOnce(&mut Codegen) -> T) -> T {
+    if !cg.abort_mod.has_timed_spawn {
+        return cleanup(cg);
+    }
+    cg.call_void("fiber_shield_enter", "", &[]);
+    let ran = cleanup(cg);
+    cg.call_void("fiber_shield_leave", "", &[]);
+    ran
+}
+
 fn emit_deadline_check(cg: &mut Codegen, runtime_fn: &str) {
     if !cg.abort_mod.has_timed_spawn {
         return;

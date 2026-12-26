@@ -1,4 +1,5 @@
 //! Result pattern lowering.
+use super::result_text::{fused_text, nullable_text, NullableText};
 use super::{bind_catch_all, bind_value, emit_arm, finish_phi, match_mark, nested};
 use crate::builder::Codegen;
 use crate::error::Result;
@@ -219,17 +220,24 @@ pub(super) fn gen_list_get_match(
             if matches!(
                 name.as_str(),
                 "listGet" | "mapGet" | "checkedAdd" | "checkedSub" | "checkedMul"
-            ) =>
+            ) || nullable_text(name).is_some() =>
         {
             name.as_str()
         }
         _ => return Ok(None),
     };
+    let text = nullable_text(builtin_name);
     let builtin = named_arguments.is_empty()
-        && arguments.len() == 2
+        && arguments.len() == text.as_ref().map_or(2, NullableText::arity)
         && !crate::builtin_values::shadowed(cg, builtin_name);
     if !builtin || !fusible(arms) {
         return Ok(None);
+    }
+    if let Some(text) = text {
+        return within(cg, callee, &applications, &mut |cg| {
+            fused_text(cg, &text, arguments, arms)
+        })
+        .map(Some);
     }
     let payload = success_type(cg, value);
     within(cg, callee, &applications, &mut |cg| match builtin_name {
@@ -278,7 +286,7 @@ fn typed_element(mut element: Value, payload: Option<&osprey_types::Type>) -> Va
     element
 }
 
-fn emit_fused_split(
+pub(super) fn emit_fused_split(
     cg: &mut Codegen,
     cond: &str,
     arms: &[MatchArm],
@@ -315,6 +323,12 @@ fn fused_list_get(
     arms: &[MatchArm],
     payload: Option<&osprey_types::Type>,
 ) -> Result<Value> {
+    if let Some(table) = arguments
+        .first()
+        .and_then(|list| crate::const_table::of(cg, list))
+    {
+        return super::result_text::fused_table_get(cg, &table, arguments, arms);
+    }
     let (list, index) = crate::collections::list_get_operands(cg, arguments)?;
     guard_collection_operands(cg, arguments, &list);
     let (has, raw) = crate::list_cursor::read(cg, &list, &index.operand);

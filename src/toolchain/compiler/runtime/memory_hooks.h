@@ -93,6 +93,7 @@ void osp_stack_guard_arm(void);
 void *osp_alloc_tagged(int64_t size, int64_t meta);
 // Allocate tracked OSP_MEM_STRING bytes without tripping g_osp_has_nul_string;
 // string constructors call osp_mark_nul_string() only when writing an embedded NUL.
+// The bytes are whatever was there: the constructor writes all of them.
 void *osp_alloc_string(size_t size);
 
 // Layout-carrying allocation the caller PROMISES to fully initialize before the

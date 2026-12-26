@@ -17,15 +17,19 @@ static void gc_finalize_dead(void) {
 
 // Free every unmarked table block and empty its slot. Survivors keep GC_MARKED,
 // which from here on reads "not yet reseated". Sets the counts and g_bytes to
-// the table's live set; the pages add theirs.
-static void gc_free_dead(void) {
+// the table's live set; the pages add theirs. Answers the bytes of the blocks
+// that survived and hold no references.
+static size_t gc_free_dead(void) {
+  size_t leaves = 0;
   g_tab_count = 0;
   g_bytes = 0;
   for (size_t i = 0; i < g_cap; i++) {
     if (g_tab[i].base == 0) {
       continue;
     }
-    if (gc_mark_load(&g_tab[i].meta) & GC_MARKED) {
+    uint32_t mark = gc_mark_load(&g_tab[i].meta);
+    if (mark & GC_MARKED) {
+      leaves += (mark & GC_LEAF) ? g_tab[i].meta.size : 0;
       g_tab_count++;
       g_bytes += g_tab[i].meta.size;
     } else {
@@ -34,6 +38,7 @@ static void gc_free_dead(void) {
     }
   }
   g_count = g_tab_count;
+  return leaves;
 }
 
 // Lift the survivor out of slot `i` and seat it in the first slot of its probe
@@ -65,8 +70,7 @@ static void gc_reseat(size_t i) {
 }
 
 // Sweep the heap where it stands: finalize and free the unmarked, reseat the
-// table's survivors, sweep the pages, and re-arm the adaptive budget at
-// max(min-heap, 2× live). The table keeps the capacity this cycle's blocks
+// table's survivors, sweep the pages, and re-arm the adaptive budget. The table keeps the capacity this cycle's blocks
 // needed, because a steady workload fills it again before the next collection;
 // a fresh table per collection cost a page-faulted allocation and a rehash at
 // every doubling on the way back up. It is cut back only once a whole cycle has
@@ -74,7 +78,8 @@ static void gc_reseat(size_t i) {
 static void gc_sweep(void) {
   size_t fit = gc_fit(g_tab_count);
   gc_finalize_dead();
-  gc_free_dead();
+  size_t held = g_bytes;
+  size_t leaves = gc_free_dead();
   for (size_t i = 0; i < g_cap; i++) {
     if (g_tab[i].base != 0 && (gc_mark_load(&g_tab[i].meta) & GC_MARKED)) {
       gc_reseat(i);
@@ -83,8 +88,7 @@ static void gc_sweep(void) {
   if (fit < g_cap) {
     (void)gc_resize(fit); // out of memory: the oversized table still serves
   }
-  gc_pages_sweep();
-  g_thresh = g_bytes * 2 > g_min_heap ? g_bytes * 2 : g_min_heap;
+  gc_pages_sweep(leaves, held);
   g_scanned_since = 0;
   g_ncollect++; // always: read by osp_gc_collections() diagnostics, not just debug
   if (g_debug) {

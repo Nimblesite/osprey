@@ -320,7 +320,7 @@ static void test_get_boundaries(void) {
 static void check_cursor(OspreyList *l, int64_t base, int64_t n) {
   static const int64_t strides[] = {1, -1, 7, 31, 33};
   for (size_t s = 0; s < sizeof strides / sizeof strides[0]; s++) {
-    OspreyListCursor at = {0, 0, NULL};
+    OspreyListCursor at = {0};
     int64_t step = strides[s], misses = 0;
     for (int64_t i = step > 0 ? 0 : n - 1; i >= 0 && i < n; i += step) {
       int64_t out = -999;
@@ -356,7 +356,7 @@ static void test_cursor(void) {
       check_cursor(grown, -p, n + p);
     }
   }
-  OspreyListCursor at = {0, 0, NULL};
+  OspreyListCursor at = {0};
   int64_t out = -999;
   CHECK(osprey_list_read_chunk(NULL, 0, &out, &at) == 0 && out == -999 && at.count == 0);
 }
@@ -414,11 +414,14 @@ static void check_mixed_join(OspreyList *packed, OspreyList *wide) {
 }
 
 static void check_packed_cursor(OspreyList *view) {
-  OspreyListCursor at = {0};
-  for (int64_t i = 0; i < PACKED_LENGTH - PACKED_SKIP; ++i) {
+  const int64_t n = PACKED_LENGTH - PACKED_SKIP;
+  for (int64_t i = 0; i < n; ++i) {
+    OspreyListCursor at = {0};
     int64_t value = -1;
     CHECK(osprey_list_read_chunk(view, i, &value, &at) == 1);
-    CHECK(value == i + PACKED_SKIP && at.slots == NULL && at.count == 0);
+    CHECK(value == i + PACKED_SKIP && at.from == 0 && at.count == n && at.packed == 1);
+    const unsigned char *bytes = (const unsigned char *)(const void *)at.slots;
+    for (int64_t k = 0; k < at.count; ++k) CHECK(bytes[k] == k + PACKED_SKIP);
   }
 }
 

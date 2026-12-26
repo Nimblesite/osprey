@@ -1,0 +1,61 @@
+// A `finally` runs whole after its fiber's deadline [CANCEL-FINALLY]: no poll in
+// a function it calls ends it.
+
+effect Trail { note: fn(string) -> Unit }
+
+fn forever(n) -> string = forever(wrapAdd(n, 1))
+fn say(m) = perform Trail.note(m)
+fn sayBoth(a, b) = {
+    say(a)
+    say(b)
+}
+
+fn caught(r) = match r {
+    Success { value } => "ok ${value}"
+    Error { message: _ } => "fault"
+}
+
+fn ended(r) = match r {
+    Success { value } => "in time ${value}"
+    Error { message: _ } => "late"
+}
+
+fn calls(spins) = caught(try { if spins { forever(0) } else { "done" } } finally { sayBoth("a", "b") })
+
+fn nested(spins) = caught(try { calls(spins) } finally { say("outer") })
+
+fn handled(spins) = {
+    handle Trail {
+        note m => say("<${m}>")
+        finally => sayBoth("c", "d")
+    }
+    nested(spins)
+}
+
+fn faults(spins) = caught(try { if spins { forever(0) } else { "done" } } finally {
+    say(caught(try { "${intDiv(1, 0)}" } finally { say("inner") }))
+})
+
+fn timed(work) = {
+    mut trail = ""
+    handle Trail { note m => { trail = "${trail}${m};" } }
+    let answer = ended(await(spawn(deadline: 200) { work() }))
+    "${answer}|${trail}"
+}
+
+fn checkLate() = {
+    expect(timed(fn() => calls(true)), "late|a;b;")
+    expect(timed(fn() => nested(true)), "late|a;b;outer;")
+    expect(timed(fn() => handled(true)), "late|<a>;<b>;<outer>;c;d;")
+    expect(timed(fn() => faults(true)), "late|inner;fault;")
+}
+
+fn checkInTime() = {
+    expect(timed(fn() => calls(false)), "in time ok done|a;b;")
+    expect(timed(fn() => nested(false)), "in time ok ok done|a;b;outer;")
+    expect(timed(fn() => handled(false)), "in time ok ok done|<a>;<b>;<outer>;c;d;")
+    expect(timed(fn() => faults(false)), "in time ok done|inner;fault;")
+}
+
+test("a finally that calls functions runs whole after the deadline", checkLate)
+test("the same work that ends in time runs the same cleanup", checkInTime)

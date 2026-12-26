@@ -23,17 +23,33 @@ static inline int heap_is_mt(void) {
   return __builtin_expect(atomic_load_explicit(&g_heap_mt, memory_order_relaxed), 0);
 }
 
+// Taking the lock is a call out of line that keeps every register, so that a dup
+// or a drop on one thread saves none for a lock it does not take.
+#if defined(__clang__) && (defined(__x86_64__) || defined(__aarch64__))
+#define OSP_HEAP_LOCK_CALL __attribute__((noinline, cold, preserve_most))
+#else
+#define OSP_HEAP_LOCK_CALL __attribute__((noinline, cold))
+#endif
+
+static OSP_HEAP_LOCK_CALL void heap_lock_shared(void) {
+  pthread_mutex_lock(&g_lock);
+  g_lock_owned = 1;
+}
+
+static OSP_HEAP_LOCK_CALL void heap_unlock_shared(void) {
+  g_lock_owned = 0;
+  pthread_mutex_unlock(&g_lock);
+}
+
 static inline void heap_lock(void) {
   if (heap_is_mt()) {
-    pthread_mutex_lock(&g_lock);
-    g_lock_owned = 1;
+    heap_lock_shared();
   }
 }
 
 static inline void heap_unlock(void) {
   if (heap_is_mt()) {
-    g_lock_owned = 0;
-    pthread_mutex_unlock(&g_lock);
+    heap_unlock_shared();
   }
 }
 #else

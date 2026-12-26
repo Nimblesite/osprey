@@ -22,7 +22,9 @@ mod nested;
 mod phi;
 mod result;
 mod result_fused;
+mod result_text;
 pub(crate) use result_fused::can_fuse_let_result;
+pub(crate) use result_text::{REPLACE_EMPTY, SUBSTRING_RANGE};
 mod structural;
 #[cfg(test)]
 mod tests;

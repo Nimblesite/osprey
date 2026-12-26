@@ -37,13 +37,12 @@ extern _Atomic long g_checks; // atomic: the mt_churn threads CHECK too
 #define HDR_META_OFF ((size_t)16) // header fields, backwards from the body
 #define HDR_RC_OFF ((size_t)8)
 #define HDR_SIZE_OFF ((size_t)4)
-#define ARC_INIT_CAP ((size_t)1u << 14) // mirrors OSP_ARC_INIT_CAP
 #define MASK_BITS 56                    // layout-mask width
 #define PREVIEW_LEN 24                  // mirrors OSP_ARC_PREVIEW
 #define SCALAR_FILL 0xDEADBEEFCAFEF00Dull
 #define CHAIN_LEN 100000
 #define FANOUT 4096
-#define CHURN_LIVE 6000 // > INIT_CAP/4: forces at least one real rehash
+#define CHURN_LIVE 6000
 #define CHURN_ITERS 60000
 #define LONG_LEN 4096
 #define DIAG_BYTES ((size_t)64) // one diagnostics-test object, a whole number of words

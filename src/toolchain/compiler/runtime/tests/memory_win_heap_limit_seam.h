@@ -5,6 +5,6 @@
 #define OSPREY_MEMORY_WIN_HEAP_LIMIT_SEAM_H
 
 size_t osp_win_heap_limit(void);
-size_t osp_win_heap_limit(void) { return g_heap_limit; }
+size_t osp_win_heap_limit(void) { return heap_room(0, SIZE_MAX); }
 
 #endif

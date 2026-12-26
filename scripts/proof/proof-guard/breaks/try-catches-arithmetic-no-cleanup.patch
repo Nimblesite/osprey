@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-codegen/src/effects/abort_try.rs
++++ b/src/toolchain/crates/osprey-codegen/src/effects/abort_try.rs
+@@ -227,5 +227,5 @@ pub(crate) fn forward_outer_abort(
+     cleanup: Cleanup<'_>,
+ ) -> Result<()> {
+-    if cleanup.is_some() {
++    if matches!(cleanup, Cleanup::Runtime) {
+         run_cleanup_preserving_abort(cg, ctx_p, cleanup)?;
+     }

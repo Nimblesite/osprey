@@ -6,6 +6,7 @@
 mod allocation;
 mod cells;
 pub(crate) use cells::CellSlot;
+pub(crate) use emit::MIN_BULK_WORDS;
 mod debug_metadata;
 use debug_metadata::DebugState;
 mod debug_types;
@@ -254,6 +255,10 @@ pub(crate) struct Codegen {
     /// register numbering must be a pure function of the source, or a
     /// Default/ML twin pair stops matching [FLAVOR-IR-EQUIV].
     pub(crate) module_globals: BTreeMap<String, crate::globals::GlobalSlot>,
+    /// File-scope lists of integer literals that no function has read yet, and
+    /// the tables of those that one has ([`crate::const_table`]).
+    pub(crate) const_words: HashMap<String, Vec<i64>>,
+    pub(crate) const_tables: HashMap<String, crate::const_table::ConstTable>,
     /// Continuation lowering context while emitting a resuming handler arm.
     pub(crate) resume_ctx: Option<ResumeCodegenContext>,
     /// Active local-exit `try` target in the current function [ARITH-CHECKED].
@@ -438,6 +443,8 @@ impl Codegen {
             cell_slots: HashMap::new(),
             handler_value_captures: HashSet::new(),
             module_globals: BTreeMap::new(),
+            const_words: HashMap::new(),
+            const_tables: HashMap::new(),
             resume_ctx: None,
             local_try: None,
             lowered: Lowered::default(),

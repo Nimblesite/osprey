@@ -215,6 +215,9 @@ void osp_prof_write_raw(FILE *f);
 
 // Open the endpoint unless OSPREY_DIAGNOSTICS=0 or the platform has none.
 bool osp_diag_start(void);
+// The same, but by the listener thread once the program has run for a moment, so
+// that a short program pays for no socket. True when the listener is there.
+bool osp_diag_start_soon(void);
 // Close the endpoint, ending any session and removing the socket.
 void osp_diag_stop(void);
 // Sampler hook, called after every tick: streams the session's new data.

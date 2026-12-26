@@ -1,0 +1,74 @@
+// A `finally` runs whole after its fiber's deadline [CANCEL-FINALLY]: no poll in
+// a function it calls ends it.
+
+effect Trail
+    note : string => Unit
+
+forever : int -> string
+forever n = forever (wrapAdd (n, 1))
+say m = perform Trail.note m
+sayBoth (a, b) =
+    say a
+    say b
+
+caught r = match r
+    Success value => "ok ${value}"
+    Error _ => "fault"
+
+ended r = match r
+    Success value => "in time ${value}"
+    Error _ => "late"
+
+calls spins =
+    tried = try
+        if spins => forever 0 else "done"
+    finally
+        sayBoth ("a", "b")
+    caught tried
+
+nested spins =
+    tried = try
+        calls spins
+    finally
+        say "outer"
+    caught tried
+
+handled spins =
+    handle Trail
+        note m => say "<${m}>"
+        finally => sayBoth ("c", "d")
+    nested spins
+
+faults spins =
+    tried = try
+        if spins => forever 0 else "done"
+    finally
+        inner = try
+            "${intDiv (1, 0)}"
+        finally
+            say "inner"
+        say (caught inner)
+    caught tried
+
+timed work =
+    mut trail = ""
+    handle Trail
+        note m =>
+            trail := "${trail}${m};"
+    answer = ended (await (spawn (deadline: 200) (work ())))
+    "${answer}|${trail}"
+
+checkLate () =
+    expect (timed (\() => calls true)) "late|a;b;"
+    expect (timed (\() => nested true)) "late|a;b;outer;"
+    expect (timed (\() => handled true)) "late|<a>;<b>;<outer>;c;d;"
+    expect (timed (\() => faults true)) "late|inner;fault;"
+
+checkInTime () =
+    expect (timed (\() => calls false)) "in time ok done|a;b;"
+    expect (timed (\() => nested false)) "in time ok ok done|a;b;outer;"
+    expect (timed (\() => handled false)) "in time ok ok done|<a>;<b>;<outer>;c;d;"
+    expect (timed (\() => faults false)) "in time ok done|inner;fault;"
+
+test "a finally that calls functions runs whole after the deadline" checkLate
+test "the same work that ends in time runs the same cleanup" checkInTime

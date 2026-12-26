@@ -1,0 +1,12 @@
+--- a/src/toolchain/crates/osprey-codegen/src/listlit.rs
++++ b/src/toolchain/crates/osprey-codegen/src/listlit.rs
+@@ -174,7 +174,8 @@ pub(crate) fn gen_list(
+     // escape into their slots and build directly as runtime `OspreyList`s.
+     let mut vals = Vec::with_capacity(elements.len());
+-    for e in elements {
++    for e in elements.iter().rev() {
+         vals.push(runtime::eval_escaping_element(cg, e)?);
+     }
++    vals.reverse();
+     if runtime::is_singleton_plain_scalar(&vals, sized, any_inferred)
+         && let Some(only) = vals.pop()

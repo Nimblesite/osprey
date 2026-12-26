@@ -190,8 +190,9 @@ fn run_cleanup(cg: &mut Codegen, cleanup: Cleanup<'_>) -> Result<()> {
         Cleanup::Inline(expr) => {
             let mark = crate::arc::frame_mark(cg);
             crate::arc::open_conditional(cg, mark);
-            drop(crate::expr::gen_body(cg, expr)?);
+            let ran = super::deadline::shielded(cg, |cg| crate::expr::gen_body(cg, expr));
             crate::arc::close_conditional(cg);
+            drop(ran?);
         }
         Cleanup::Runtime => super::finally::finish_cleanup(cg),
         Cleanup::None => {}

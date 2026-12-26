@@ -88,7 +88,7 @@ await_all
 # Block-label → Lean-index map for `run$fold0$split` (fn6):
 #   L4/L5/L7 = Lean blocks 4/5/6 (fast loop; L7 is fast-loop latch)
 #   L8 = Lean block 7 (allocating exit), L10/L11/L9 = Lean blocks 8/9/10 (ret)
-#   L12..L22 = Lean blocks 13..21 (slow loop; L22 is slow-loop latch)
+#   L12..L25 = Lean blocks 13..24 (slow loop; L25 is slow-loop latch)
 mutate() {
   awk -v fault="$1" '
     /^define / {
@@ -115,13 +115,13 @@ mutate() {
     in_fold && fault == "fold-alloc-in-loop" && /^L7:/ {
       print; print "  %rm1 = call i8* @osp_alloc(i64 32)"; changed++; next
     }
-    in_fold && fault == "fold-slow-alloc-in-loop" && /^L22:/ {
+    in_fold && fault == "fold-slow-alloc-in-loop" && /^L25:/ {
       print; print "  %rm1 = call i8* @osp_alloc(i64 32)"; changed++; next
     }
-    in_fold && block == 9 && fault == "fold-slow-bypass-alloc" && /phi i8\* \[ %r55, %L11 \]/ {
-      changed += sub(/phi i8\* \[ %r55, %L11 \]/, "phi i8* [ null, %L11 ]")
+    in_fold && block == 9 && fault == "fold-slow-bypass-alloc" && /phi i8\* \[ %r[0-9]+, %L11 \]/ {
+      changed += sub(/phi i8\* \[ %r[0-9]+, %L11 \]/, "phi i8* [ null, %L11 ]")
     }
-    in_fold && block == 22 && fault == "fold-slow-bypass-alloc" && /^  br label %L12$/ {
+    in_fold && block == 25 && fault == "fold-slow-bypass-alloc" && /^  br label %L12$/ {
       print "  br label %L10"; changed++; next
     }
     in_step && block == 2 && !done_mut && fault == "drop-counter" && /store i64 %r12, i64\* %r0$/ {
@@ -134,7 +134,7 @@ mutate() {
       changed += sub(/store i64 %r5, i64\* %r23$/, "store i64 %r6, i64* %r23")
       changed += sub(/store i64 %r6, i64\* %r24$/, "store i64 %r5, i64* %r24")
     }
-    in_fold && block == 7 && !done_mut && fault == "fold-drop-sum-store" && /store i64 %r45, i64\* %r1$/ {
+    in_fold && block == 7 && !done_mut && fault == "fold-drop-sum-store" && /store i64 %r[0-9]+, i64\* %r1$/ {
       changed++; done_mut = 1; next
     }
     {print}

@@ -210,18 +210,14 @@ static inline SelectCutoff select_cutoff_make(int64_t timeout_ms) {
   return (SelectCutoff){.has_local = true, .local = fiber_deadline_from_budget(timeout_ms)};
 }
 
-static inline int64_t fiber_state_remaining_ms(bool timed, bool committed, bool *expired,
-                                               FiberDeadline cutoff) {
-  if (!timed || committed) return -1;
+static inline int64_t fiber_state_remaining_ms(bool *expired, FiberDeadline cutoff) {
   if (*expired) return 0;
   int64_t remaining = fiber_cutoff_remaining_ms(cutoff);
   if (remaining == 0) *expired = true;
   return remaining;
 }
 
-static inline int64_t fiber_state_reached(bool timed, bool committed, bool *expired,
-                                          FiberDeadline cutoff) {
-  if (!timed || committed) return 0;
+static inline int64_t fiber_state_reached(bool *expired, FiberDeadline cutoff) {
   if (*expired) return 1;
   if (fiber_cutoff_reached(cutoff)) {
     *expired = true;

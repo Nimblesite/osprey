@@ -94,13 +94,15 @@ int osprey_list_try_get(OspreyList *l, int64_t i, int64_t *out);
  * elements from logical index `from`, at `slots`. Codegen declares the same
  * struct (list_cursor.rs), zeroes `count` on entry to the loop, and reads an
  * index inside the run itself. It borrows the list's chunk, so it is only for a
- * list that outlives the loop. */
+ * list that outlives the loop. In a packed byte list, where `packed` is 1, each
+ * element at `slots` is one byte. */
 typedef struct {
   int64_t from;
   int64_t count;
   const int64_t *slots;
+  int64_t packed;
 } OspreyListCursor;
-/* osprey_list_try_get that also points `at` to the chunk it read. Packed bytes return the word with an empty cursor. An index out
+/* osprey_list_try_get that also points `at` to the chunk it read. An index out
  * of range returns 0 and leaves both outputs as they were. */
 int osprey_list_read_chunk(OspreyList *l, int64_t i, int64_t *out, OspreyListCursor *at);
 /* The element kind comes from the call site. */

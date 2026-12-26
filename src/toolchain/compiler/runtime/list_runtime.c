@@ -103,7 +103,7 @@ static OspreyListNode *replace_path(OspreyListNode *src, int32_t shift,
     child = replace_path(child, shift - OSPREY_LIST_BITS, level, index, value, em);
     value = (int64_t)(uintptr_t)child;
   }
-  return replace_slot(src, node_layout(shift, em), OSPREY_LIST_BRANCH, slot, value);
+  return replace_slot(src, node_layout(shift, em), slot, value);
 }
 
 /* A fresh single-element leaf chunk holding a TRANSFERRED `v` at `slot`. */
@@ -123,7 +123,7 @@ static OspreyList *prepend_covered(OspreyList *h, int64_t j, int64_t v) {
   OspreyListNode *tail = h->tail, *front = h->front;
   bool into_tail = j >= off;
   if (into_tail) {
-    tail = replace_path(tail, 0, 0, j - off, v, em);
+    tail = tail_with(h, (int32_t)(j - off), v, em);
   } else {
     front = replace_path(front, 0, 0, j, v, em);
   }
@@ -185,14 +185,14 @@ static OspreyList *prepend_new_front(OspreyList h, int64_t v) {
   if (h.front != NULL) root = settle_front(&h);
   else osp_retain_body(root);
   h.root = root;
+  OspreyListNode *tail = whole_tail(&h);
   if (h.offset == 0) {
     root = open_front(&h); /* the fresh root holds the old one now */
   }
   int64_t j = h.offset - 1;
   OspreyListNode *front = replace_path(tree_leaf(&h, j), 0, 0, j, v, em);
-  osp_retain_body(h.tail);
   OspreyList *next = alloc_list(h.length + 1, h.shift, h.tail_count, root,
-                                h.tail, j, em, front);
+                                tail, j, em, front);
   osp_list_set_own(next, osp_list_own_after_prepend(false, false));
   return next;
 }
@@ -250,13 +250,13 @@ OspreyList *osprey_list_append_of(OspreyList *l, int64_t v, int em) {
   if (osprey_list_byte_data(l)) return widen_bytes_insert(l, v, 0);
   if (l && l->shift == OSP_LIST_FLAT) return widen_flat_insert(l, v, em, 0);
   if (l == NULL || l->length == 0) {
-    OspreyList *fresh = alloc_list(1, 0, 1, NULL, leaf_of(v, em), 0, em, NULL);
+    OspreyListNode *tail = replace_in(NULL, node_layout(0, em), OSP_LIST_SHORT_TAIL, 0, 0, v);
+    OspreyList *fresh = alloc_list(1, 0, 1, NULL, tail, 0, em, NULL);
     osp_list_set_own(fresh, osp_list_own_after_append(true, false));
     return fresh;
   }
   if (l->tail_count < OSPREY_LIST_BRANCH) {
-    OspreyListNode *new_tail = replace_slot(l->tail, node_layout(0, em),
-                                            l->tail_count, l->tail_count, v);
+    OspreyListNode *new_tail = tail_with(l, l->tail_count, v, em);
     osp_list_share_spine(l);
     osp_retain_body(l->root);
     osp_retain_body(l->front);
@@ -340,9 +340,10 @@ static int append_chunk(OspreyList *l, int64_t v, int owned_spine) {
   return 1;
 }
 
-/* Write `v` after the last element of `l`, whose tail chunk has room. */
+/* Write `v` after the last element of `l`, whose tail chunk has room or may grow. */
 static inline OspreyList *fill_tail(OspreyList *l, int64_t v, int em) {
   int32_t tc = l->tail_count;
+  if (__builtin_expect(tc == tail_room_for(l->root, tc), 0)) grow_tail(l);
   fill_slot(&l->tail->slots[tc], v, em);
   l->tail_count = tc + 1;
   l->length++;
@@ -398,7 +399,8 @@ OspreyList *osprey_list_append_take_owned(OspreyList *l, int64_t v, int em, Ospr
       return l;
     }
     int32_t tc = l->tail_count;
-    if (osp_list_can_fill_tail(true, l->elem_managed == 0, l->shift >= 0, own, tc)) {
+    if (osp_list_can_fill_tail(true, l->elem_managed == 0, l->shift >= 0, own, tc) &&
+        tc != tail_room_for(l->root, tc)) {
       l->tail->slots[tc] = v;
       l->tail_count = tc + 1;
       l->length++;

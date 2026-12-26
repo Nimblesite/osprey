@@ -1,0 +1,140 @@
+// ---- LALR(1): the places between the parts, and what can follow a finished rule at each of them
+type Grammar =
+    lines : List<Line_>
+    byRule : Map<string, List<int>>
+    ranks : Map<string, List<int>>
+    words : List<string>
+    numbers : Map<string, int>
+    rules : List<string>
+noLine = Line_(rule = "", rank = 0, form = -1, pieces = [])
+lineAt (grammar, i) = listGet (grammar.lines, i) ?: noLine
+pieceAfter (grammar, item) = listGet ((lineAt (grammar, shapeOf_ item)).pieces, dotOf item)
+grammarFor lines_ =
+    byRule = foldList (range (0, length lines_) |> toList, [=>], \(all, i) => addShape (all, (listGet (lines_, i) ?: noLine).rule, i))
+    ranks = foldList (lines_, [=>], \(all, line) => mapSet (all, line.rule, addNew (mapGet (all, line.rule) ?: [], line.rank)))
+    words = foldList (lines_, [endOfProgram], \(all, line) => foldList (line.pieces, all, \(more, piece) => if mapContains (byRule, piece.kind) => more else addNew (more, piece.kind)))
+    rules = foldList (lines_, [], \(all, line) => addNew (all, rankedName (line.rule, line.rank)))
+    Grammar(lines = lines_, byRule = byRule, ranks = ranks, words = words, rules = rules, numbers = foldList (listConcat (words, rules), [=>], numbered))
+numberIn (grammar, name) = mapGet (grammar.numbers, name) ?: -1
+// the symbols that a part accepts: its token, or its rule with every rank that binds tightly enough
+accepts (grammar, piece) = match mapGet (grammar.ranks, piece.kind)
+    Error _ => [numberIn (grammar, piece.kind)]
+    Success ranks => mapList (filterList (ranks, \rank => rank >= piece.least), \rank => numberIn (grammar, rankedName (piece.kind, rank)))
+closed_ : (Grammar, List<int>, int) -> List<int> ![div]
+closed_ (grammar, items, i) = match listGet (items, i)
+    Error _ => items
+    Success item => match pieceAfter (grammar, item)
+        Error _ => closed_ (grammar, items, wrapAdd (i, 1))
+        Success piece => closed_ (grammar, foldList (mapGet (grammar.byRule, piece.kind) ?: [], items, \(all, line) => if (lineAt (grammar, line)).rank >= piece.least => addNew (all, itemOf (line, 0)) else all), wrapAdd (i, 1))
+type States =
+    numbers : Map<string, int>
+    kernels : List<List<int>>
+    edges : List<List<Edge>>
+stateNumber (all, items) =
+    key = setKey items
+    known = mapGet (all.numbers, key) ?: -1
+    if known >= 0 => Stated(all = all, number = known) else Stated(all = all(numbers = mapSet (all.numbers, key, length all.kernels), kernels = listAppend (all.kernels, items)), number = length all.kernels)
+type Stated =
+    all : States
+    number : int
+type Leaving =
+    all : States
+    edges : List<Edge>
+statesFrom : (Grammar, States, int) -> States ![div]
+statesFrom (grammar, all, i) = match listGet (all.kernels, i)
+    Error _ => all
+    Success kernel =>
+        groups = foldList (closed_ (grammar, kernel, 0), [], \(found, item) => moveOver (grammar, found, item))
+        left = foldList (groups, Leaving(all = all, edges = []), \(so, group) => stateNumber (so.all, group.items) |> \to => Leaving(all = to.all, edges = listAppend (so.edges, Edge(symbol = group.symbol, to = to.number))))
+        next = left.all
+        statesFrom (grammar, next(edges = listAppend (next.edges, left.edges)), wrapAdd (i, 1))
+moveOver (grammar, groups, item) = match pieceAfter (grammar, item)
+    Error _ => groups
+    Success piece => foldList (accepts (grammar, piece), groups, \(all, symbol) => intoGroup (all, symbol, wrapAdd (item, 1)))
+
+nullable (grammar, known) =
+    next = foldList (grammar.lines, [], \(all, line) => if foldList (line.pieces, true, \(fine, piece) => fine && listContains (known, piece.kind)) => addNew (all, line.rule) else all)
+    if length next == length known => next else nullable (grammar, next)
+// `to` can be followed by all that can follow `from`
+type Link =
+    from : string
+    to : string
+type Follows =
+    links : List<Link>
+    ends : Map<string, List<string>>
+spotName (state_, symbol) = "${state_} ${symbol}"
+type Walked =
+    grammar : Grammar
+    states : States
+    empties : List<string>
+edgesAt (states, i) = listGet (states.edges, i) ?: []
+goes (states, from, symbol) = edgeOf (edgesAt (states, from), symbol, 0)
+walk : (Walked, string, int, int, int, Follows) -> Follows ![div]
+walk (with, start, line, i, at_, found) =
+    pieces = (lineAt (with.grammar, line)).pieces
+    match listGet (pieces, i)
+        Error _ =>
+            key = spotName (at_, line)
+            found(ends = mapSet (found.ends, key, addNew (mapGet (found.ends, key) ?: [], start)))
+        Success piece =>
+            last = foldList (listDrop (pieces, wrapAdd (i, 1)), mapContains (with.grammar.byRule, piece.kind), \(fine, one) => fine && listContains (with.empties, one.kind))
+            foldList (accepts (with.grammar, piece), found, \(all, symbol) => goes (with.states, at_, symbol) |> \to => if to < 0 => all else walk (with, start, line, wrapAdd (i, 1), to, if last => all(links = listAppend (all.links, Link(from = start, to = spotName (at_, symbol)))) else all))
+ruleOf ranked = tokenAt (split (ranked, "\t") ?: [], 0)
+walkEdge (with, from, all, edge) =
+    count = length with.grammar.words
+    if edge.symbol < count => all else
+        name = tokenAt (with.grammar.rules, wrapSub (edge.symbol, count))
+        start = spotName (from, edge.symbol)
+        lines_ = filterList (mapGet (with.grammar.byRule, ruleOf name) ?: [], \i => rankedName ((lineAt (with.grammar, i)).rule, (lineAt (with.grammar, i)).rank) == name)
+        linked = foldList (edgesAt (with.states, edge.to), all, \(more, next) => if next.symbol >= count && listContains (with.empties, ruleOf (tokenAt (with.grammar.rules, wrapSub (next.symbol, count)))) => more(links = listAppend (more.links, Link(from = spotName (edge.to, next.symbol), to = start))) else more)
+        foldList (lines_, linked, \(more, line) => walk (with, start, line, 0, from, more))
+readsAt (with, all, from) = foldList (edgesAt (with.states, from), all, \(more, edge) => if edge.symbol < length with.grammar.words => more else mapSet (more, spotName (from, edge.symbol), wordsAt (with, edge.to)))
+wordsAt (with, i) = foldList (edgesAt (with.states, i), if listContains (listGet (with.states.kernels, i) ?: [], itemOf (0, 1)) => [0] else [], \(all, edge) => if edge.symbol < length with.grammar.words => addNew (all, edge.symbol) else all)
+type Settling =
+    follow : Map<string, List<int>>
+    changed : bool
+settle : (Map<string, List<int>>, List<Link>) -> Map<string, List<int>> ![div]
+settle (follow, links) =
+    next = foldList (links, Settling(follow = follow, changed = false), passOn)
+    if next.changed => settle (next.follow, links) else next.follow
+passOn (all, link) =
+    old = mapGet (all.follow, link.to) ?: []
+    new = addAll (old, mapGet (all.follow, link.from) ?: [])
+    if length new == length old => all else Settling(follow = mapSet (all.follow, link.to, new), changed = true)
+
+// ---- the tables. An action is a place to go on at, plus one; a finished line, below zero; or nothing
+type Tables =
+    grammar : Grammar
+    states : States
+    actions : List<List<int>>
+    wrong : string
+finishedAt (with, follow, ends, i) = foldList (listGet (with.states.kernels, i) ?: [], startedEmpty (with, i), \(all, item) => finishedLine (with, all, item)) |> \lines_ => mapList (lines_, \line => Finished(line = line, before = foldList (mapGet (ends, spotName (i, line)) ?: [], if line == 0 => [0] else [], \(all, start) => addAll (all, mapGet (follow, start) ?: []))))
+type Finished =
+    line : int
+    before : List<int>
+finishedLine (with, all, item) = match pieceAfter (with.grammar, item)
+    Success _ => all
+    Error _ => addNew (all, shapeOf_ item)
+startedEmpty (with, i) = foldList (closed_ (with.grammar, listGet (with.states.kernels, i) ?: [], 0), [], \(all, item) => if dotOf item == 0 => finishedLine (with, all, item) else all)
+lineName (grammar, forms, i) =
+    line = lineAt (grammar, i)
+    if line.form >= 0 => "'" + (listGet (forms, line.form) ?: emptyForm).name + "'" else "a repeated part"
+actionAt (with, finished, i, symbol) =
+    to = goes (with.states, i, symbol)
+    lines_ = mapList (filterList (finished, \one => listContains (one.before, symbol)), \one => wrapSub (-1, one.line))
+    if to < 0 => lines_ else listPrepend (lines_, wrapAdd (to, 1))
+clash (with, forms, found, symbol) =
+    names = mapList (filterList (found, \one => one < 0), \one => lineName (with.grammar, forms, wrapSub (-1, one)))
+    if length found < 2 => "" else "At ${tokenAt (with.grammar.words, symbol)}, one token ahead does not tell how to go on after ${orList names}."
+rowOfActions (with, forms, follow, ends, all, i) =
+    finished = finishedAt (with, follow, ends, i)
+    found = mapList (range (0, length with.grammar.words) |> toList, \symbol => actionAt (with, finished, i, symbol))
+    wrong = foldList (range (0, length found) |> toList, all.wrong, \(text, symbol) => if text != "" => text else clash (with, forms, listGet (found, symbol) ?: [], symbol))
+    all(actions = listAppend (all.actions, mapList (found, \one => listGet (one, 0) ?: 0)), wrong = wrong)
+tablesOf (grammar, forms) =
+    states = statesFrom (grammar, (stateNumber (States(numbers = [=>], kernels = [], edges = []), [itemOf (0, 0)])).all, 0)
+    with = Walked(grammar = grammar, states = states, empties = nullable (grammar, []))
+    all = range (0, length states.kernels) |> toList
+    follows = foldList (all, Follows(links = [], ends = [=>]), \(so, i) => foldList (edgesAt (states, i), so, \(more, edge) => walkEdge (with, i, more, edge)))
+    follow = settle (foldList (all, [=>], \(so, i) => readsAt (with, so, i)), follows.links)
+    foldList (all, Tables(grammar = grammar, states = states, actions = [], wrong = ""), \(so, i) => rowOfActions (with, forms, follow, follows.ends, so, i))

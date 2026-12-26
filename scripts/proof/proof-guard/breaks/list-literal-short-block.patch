@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-codegen/src/listlit.rs
++++ b/src/toolchain/crates/osprey-codegen/src/listlit.rs
+@@ -185,5 +185,5 @@ pub(crate) fn gen_list(
+     let (elem, elem_owner, half_known) = (spec.elem, spec.owner, spec.half_known);
+     let n = elements.len();
+-    let data = cg.heap_alloc(&(n * 8).to_string());
++    let data = cg.heap_alloc(&(n * 8 - 8).to_string());
+     // A list passed straight to a checked callee holds its elements without
+     // owning them [MEM-OWNERSHIP-STATIC-CLOSURES].

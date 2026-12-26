@@ -26,7 +26,12 @@
 
 #define OSP_HEAP_MB_SHIFT 20
 
+// Asking the system how much memory it has is one of the dearest things a short
+// program would do at start, so it is asked when the heap first passes this much.
+#define OSP_HEAP_ASK_AT ((size_t)16 << OSP_HEAP_MB_SHIFT)
+
 static size_t g_heap_limit = SIZE_MAX; // no ceiling until heap_limit_arm reads it
+static int g_heap_limit_asked = 0;     // whether g_heap_limit is the real ceiling yet
 static size_t g_heap_peak = 0;         // the most bytes the managed heap has held
 
 // Half of physical memory, or no ceiling where the host does not report it.
@@ -52,13 +57,23 @@ static size_t heap_limit_default(void) {
 #include "tests/memory_win_heap_limit_seam.h"
 #endif
 
-// Read the knob. Each backend calls this once, before its first allocation.
+// Read the knob. Each backend calls this once, before its first allocation. With
+// no knob the ceiling stands at OSP_HEAP_ASK_AT until something reaches it.
 static void heap_limit_arm(void) {
   const char *mb = getenv("OSPREY_HEAP_MAX_MB");
   long long wanted = mb ? strtoll(mb, NULL, 10) : 0;
-  g_heap_limit = wanted > 0 && (unsigned long long)wanted <= (SIZE_MAX >> OSP_HEAP_MB_SHIFT)
-                     ? (size_t)wanted << OSP_HEAP_MB_SHIFT
-                     : heap_limit_default();
+  g_heap_limit_asked = wanted > 0 && (unsigned long long)wanted <= (SIZE_MAX >> OSP_HEAP_MB_SHIFT);
+  g_heap_limit = g_heap_limit_asked ? (size_t)wanted << OSP_HEAP_MB_SHIFT : OSP_HEAP_ASK_AT;
+}
+
+// The bytes a heap holding `held` may still grow by, exact whenever it is less
+// than `wanted`: the machine is asked only when the answer could matter.
+static inline size_t heap_room(size_t held, size_t wanted) {
+  if (!g_heap_limit_asked && (held >= g_heap_limit || wanted > g_heap_limit - held)) {
+    g_heap_limit_asked = 1;
+    g_heap_limit = heap_limit_default();
+  }
+  return held < g_heap_limit ? g_heap_limit - held : 0;
 }
 
 static inline void heap_note_peak(size_t held) {
@@ -76,13 +91,14 @@ static inline int heap_over_limit(size_t held, size_t request) {
   (void)request;
   return 0;
 #else
-  return held >= g_heap_limit || request > g_heap_limit - held;
+  size_t room = heap_room(held, request);
+  return room == 0 || request > room;
 #endif
 }
 
 // A request no heap under the ceiling could hold. It is refused with NULL, like
 // any size the system cannot serve, and the caller reports its own typed error.
-static inline int heap_never_fits(size_t request) { return request > g_heap_limit; }
+static inline int heap_never_fits(size_t request) { return request > heap_room(0, request); }
 
 // Broken-code quarantine [FAILURE-EXPLICIT]: the heap is full of blocks that are
 // still in use. Compiled code allocates at sites that have no failure branch,

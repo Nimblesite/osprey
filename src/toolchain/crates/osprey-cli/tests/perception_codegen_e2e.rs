@@ -139,6 +139,20 @@ main () =
             "module IntTables\n    table = [10, 20, 30, 40]\n    export lookup i = listGet table (bitAnd i 3) ?: 0\n\nmain () =\n    print \"${toString (IntTables::lookup 2)}\"\n    0\n",
         );
         run_all_modes(&int_file, "30\n");
+        // A short table is built when the program starts and given back when it
+        // ends; one of 32 words or more is part of the program.
+        for count in [1_usize, 31, 32, 33] {
+            let words: Vec<String> = (0..count).map(|word| (word * 3).to_string()).collect();
+            write(
+                &int_file,
+                &format!(
+                    "table = [{}]\nlookup i = listGet table i ?: -1\nprint \"${{toString (lookup {})}} ${{toString (lookup {count})}}\"\n",
+                    words.join(", "),
+                    count - 1
+                ),
+            );
+            run_all_modes(&int_file, &format!("{} -1\n", (count - 1) * 3));
+        }
     });
 }
 
@@ -214,8 +228,8 @@ main () =
     );
     let beta_body = fn_body(&ir, "4x42657461_4x7069636b");
     assert!(
-        beta_body.contains("@osp.g.") && !beta_body.contains("@osp_alloc"),
-        "#509 Beta::pick should load global without allocating:\n{beta_body}"
+        beta_body.contains("@osp.t.") && !beta_body.contains("call "),
+        "#509 Beta::pick reads its integers out of the program, with no call at all:\n{beta_body}"
     );
     let summary_body = fn_body(&ir, "5x4578747261_7x73756d6d617279");
     assert!(

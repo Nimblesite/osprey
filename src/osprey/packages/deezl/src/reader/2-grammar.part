@@ -1,0 +1,108 @@
+// ---- the grammar of a dedicated reader. Parts that are chosen or can be left out are written out as shapes of their own, and
+// repeated parts that are the same share one rule
+type Piece =
+    kind : string
+    least : int
+    label : string
+type Line_ =
+    rule : string
+    rank : int
+    form : int
+    pieces : List<Piece>
+type Folded =
+    label : string
+    first : string
+    step : string
+foldMark = "\ef"
+isHelper name = contains (name, "~")
+pieceOf ask = Piece(kind = ask.kind, least = ask.least, label = ask.label)
+// a rule that comes back to itself stays a rule
+isAgain lines_ = foldList (lines_, false, \(yes, line) => yes || foldList (line.pieces, false, \(found, piece) => found || piece.kind == line.rule))
+linesOfRule (lines_, name) = filterList (lines_, \line => line.rule == name)
+writtenOut : (List<Line_>, List<Piece>, int) -> List<List<Piece>> ![div]
+writtenOut (lines_, pieces, i) = match listGet (pieces, i)
+    Error _ => [pieces]
+    Success piece =>
+        inside = if isHelper piece.kind => linesOfRule (lines_, piece.kind) else []
+        if isEmpty inside || isAgain inside => writtenOut (lines_, pieces, wrapAdd (i, 1)) else foldList (inside, [], \(all, line) => listConcat (all, writtenOut (lines_, listConcat (listTake (pieces, i), listConcat (line.pieces, listDrop (pieces, wrapAdd (i, 1)))), i)))
+// a repeated part under the name of what it repeats
+canonical : (List<Line_>, string) -> string ![div]
+canonical (lines_, name) = "~" + join (mapList (linesOfRule (lines_, name), \line => join (mapList (line.pieces, \piece => (if piece.kind == name => "~" else if isHelper piece.kind => "(" + canonical (lines_, piece.kind) + ")" else piece.kind) + "\t${piece.least}\t${piece.label}"), "\n")), "\r")
+
+// ---- what a form writes, as an expression over the values of its parts
+type Slot =
+    label : string
+    kind : string
+type Text_ = Said_ string | Gap Hole bool
+holeEnds parts = foldList (listDrop (parts, 1), if tokenAt (parts, 0) == "" => [] else [Said_ (tokenAt (parts, 0))], \(all, part) => gapIn (all, part, indexOf (part, "}") ?: 0))
+lastText pieces = match listGet (pieces, wrapSub (length pieces, 1)) ?: Said_ ""
+    Said_ text => text
+    _ => ""
+gapIn (all, part, end) =
+    hole = holeFrom (take (part, max 0 end))
+    rest = drop (part, wrapAdd (end, 1))
+    before = lastText all
+    if
+        !(isName hole.name) || endsWith (before, "$") => listAppend (all, Said_ ("{" + part))
+        endsWith (before, "[") && startsWith (rest, "]") => listConcat (all, [Gap hole true, Said_ rest])
+        else => listConcat (all, [Gap hole false, Said_ rest])
+textsIn text = holeEnds (split (text, "{") ?: [])
+gapsIn text = foldList (textsIn text, [], gapOnly)
+gapOnly (all, piece) = match piece
+    Gap hole _ => listAppend (all, hole)
+    _ => all
+foldStart = "foldList ([{"
+// foldList ([{step:, }], first, next) needs no list: each step goes into the result as soon as it is read
+foldsIn text = foldList (listDrop (split (text, foldStart) ?: [], 1), [], \(all, part) => foldIn (all, part, indexOf (part, "}], ") ?: -1))
+foldIn (all, part, end) = if end < 0 => all else
+    rest = drop (part, wrapAdd (end, 4))
+    comma = indexOf (rest, ", ") ?: 0
+    close = closingAt (rest, wrapAdd (comma, 2), 0)
+    first = take (rest, comma)
+    step = slice (rest, wrapAdd (comma, 2), close)
+    if contains (first + step, "{") || comma == 0 => all else listAppend (all, Folded(label = (holeFrom (take (part, end))).name, first = first, step = step))
+closingAt (text, i, depth) = if
+    i >= length text => i
+    byteOf (text, i) == openMark => closingAt (text, wrapAdd (i, 1), wrapAdd (depth, 1))
+    byteOf (text, i) == shutMark => if depth == 0 => i else closingAt (text, wrapAdd (i, 1), wrapSub (depth, 1))
+    else => closingAt (text, wrapAdd (i, 1), depth)
+foldName (form, label) = "${foldMark}${form}:${label}"
+isFold label = startsWith (label, foldMark)
+
+// ---- every line of the grammar, with the labels that its form writes
+type Lines =
+    waiting : List<Line_>
+    done : List<Line_>
+    forms : int
+labelled (texts, form, label) =
+    text = tokenAt (texts, form)
+    if
+        label == "" => ""
+        foldList (foldsIn text, false, \(yes, one) => yes || one.label == label) => foldName (form, label)
+        foldList (gapsIn text, false, \(yes, one) => yes || one.name == label) => label
+        else => ""
+lineOfShape (texts, all, shape) =
+    line = Line_(rule = shape.rule, rank = shape.rank, form = if shape.helps => -1 else all.forms, pieces = mapList (shape.asks, pieceOf))
+    if shape.helps => all(waiting = listAppend (all.waiting, line)) else
+        named_ = mapList (listAppend (all.waiting, line), \one => one(pieces = mapList (one.pieces, \piece => piece(label = labelled (texts, all.forms, piece.label)))))
+        Lines(waiting = [], done = listConcat (all.done, named_), forms = wrapAdd (all.forms, 1))
+renamed (names, kind) = mapGet (names, kind) ?: kind
+lineText line = "${line.rule}\t${line.rank}\t${line.form}\n" + join (mapList (line.pieces, \piece => "${piece.kind}\t${piece.least}\t${piece.label}"), "\n")
+onlyOnce lines_ = (foldList (lines_, Once(seen = [=>], kept = []), \(all, line) => lineText line |> \text => if mapContains (all.seen, text) => all else Once(seen = mapSet (all.seen, text, 1), kept = listAppend (all.kept, line)))).kept
+type Once =
+    seen : Map<string, int>
+    kept : List<Line_>
+usedHelpers from = foldList (from, [], \(all, line) => foldList (line.pieces, all, \(more, piece) => if isHelper piece.kind => addNew (more, piece.kind) else more))
+withHelpers : (List<Line_>, List<Line_>, List<string>) -> List<Line_> ![div]
+withHelpers (lines_, kept, done) =
+    new = filterList (usedHelpers kept, \name => !(listContains (done, name)))
+    if isEmpty new => kept else withHelpers (lines_, foldList (new, kept, \(all, name) => listConcat (all, linesOfRule (lines_, name))), listConcat (done, new))
+grammarOf (forms, texts) =
+    plain = (foldList ((shapesOf forms).made, Lines(waiting = [], done = [], forms = 0), \(all, shape) => lineOfShape (texts, all, shape))).done
+    plainer = foldList (plain, [], \(all, line) => listConcat (all, mapList (writtenOut (plain, line.pieces, 0), \pieces => line(pieces = pieces))))
+    used = withHelpers (plainer, filterList (plainer, \line => line.form >= 0), [])
+    texts_ = foldList (used, [=>], \(all, line) => if isHelper line.rule => mapSet (all, line.rule, canonical (used, line.rule)) else all)
+    numbers = foldList (mapValues texts_, [=>], numbered)
+    names = foldList (mapKeys texts_, [=>], \(all, name) => mapSet (all, name, "~${mapGet (numbers, mapGet (texts_, name) ?: "") ?: 0}"))
+    top = Line_(rule = topRule, rank = topRank, form = -1, pieces = [Piece(kind = (listGet (forms, 0) ?: emptyForm).rule, least = 0, label = "")])
+    listPrepend (onlyOnce (mapList (used, \line => line(rule = renamed (names, line.rule), pieces = mapList (line.pieces, \piece => piece(kind = renamed (names, piece.kind)))))), top)

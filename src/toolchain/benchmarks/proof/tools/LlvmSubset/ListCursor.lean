@@ -34,17 +34,20 @@ def cursorWindow (stored len idx : Nat) : Nat × Nat :=
     (first, min chunkBranch (len - first))
   else (0, len)
 
-/-- Point the cursor at byte `off` of `c` to the elements around index `idx` ([BUILTIN-LIST-GET], #617). -/
+/-- Point the cursor at byte `off` of `c` to the elements around index `idx` ([BUILTIN-LIST-GET], #617).
+    No list of the model is a packed byte list, so its last field says "words". -/
 def fillCursor (source c off idx : Nat) : M Unit := do
   let (elems, _) ← resolveList source
   let blk ← liveBlk .useAfterFree source
   let (first, count) := cursorWindow blk.layout elems.length idx
   forceNat (off + 8) fun countOff =>
     forceNat (off + 16) fun slotsOff =>
+      forceNat (off + 24) fun packedOff =>
       forceNat (elemsBase + 8 * first) fun start => do
         storeAt (.int 64) (.int (Int.ofNat first)) (.ptr c off)
         storeAt (.int 64) (.int (Int.ofNat count)) (.ptr c countOff)
         storeAt .ptr (.ptr source start) (.ptr c slotsOff)
+        storeAt (.int 64) (.int 0) (.ptr c packedOff)
 
 /-- `osprey_list_read_chunk`: `osprey_list_try_get` that also fills the cursor.
     An index out of range leaves the cursor as it was. -/

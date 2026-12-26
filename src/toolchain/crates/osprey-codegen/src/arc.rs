@@ -336,6 +336,10 @@ fn push_parent(cg: &mut Codegen, entry: Entry) {
 /// Emit `osp_retain` on a raw `i8*` operand — the mirror of [`release_operand`].
 /// Both hooks are null-safe and ignore unmanaged pointers (rodata).
 pub(crate) fn retain_operand(cg: &mut Codegen, operand: &str) {
+    if !operand.starts_with('%') {
+        // A literal or an immortal block holds no count to raise.
+        return;
+    }
     second_owner(cg, operand, None, Need::Shared);
     count_call(cg, operand);
 }

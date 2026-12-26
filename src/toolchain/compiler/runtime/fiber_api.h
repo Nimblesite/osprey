@@ -27,6 +27,14 @@ int64_t fiber_deadline_reached(void);
 int64_t fiber_deadline_remaining_ms(void);
 int64_t fiber_deadline_expired(void);
 uint8_t *osp_fiber_poll_armed_ptr(void);
+// Between the two, this thread's fiber has no deadline: a `finally` runs whole
+// even after the fiber expired [CANCEL-FINALLY]. They nest.
+void fiber_shield_enter(void);
+void fiber_shield_leave(void);
+// The fiber this thread runs, NULL for none, and a thread that runs a part of
+// one: a handled body has the deadline of the fiber that entered its `handle`.
+Fiber *fiber_current(void);
+void fiber_continue_as(Fiber *fiber);
 int64_t fiber_commit_result(void);
 int fiber_run_with_deadline(int64_t budget_ms, int64_t (*fn)(void *), void *env,
                             int64_t *out_result);

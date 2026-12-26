@@ -28,7 +28,7 @@ static OspreyList *build_flat_cursor(OspreyList *seed, int64_t n, int64_t base, 
 static void check_flat_read_single_chunk(OspreyList *l, int64_t base, int64_t n) {
   CHECK(osprey_list_length(l) == n);
   if (n == 0) return;
-  OspreyListCursor at = {0, 0, NULL};
+  OspreyListCursor at = {0};
   int64_t out = -1;
   CHECK(osprey_list_read_chunk(l, 0, &out, &at) == 1);
   CHECK(out == base && at.from == 0 && at.count == n && at.slots != NULL);

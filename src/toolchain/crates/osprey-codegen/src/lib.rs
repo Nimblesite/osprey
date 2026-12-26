@@ -24,6 +24,7 @@ mod call;
 mod cast;
 mod closure;
 mod collections;
+mod const_table;
 mod conv;
 mod coverage;
 mod curry;

@@ -150,21 +150,44 @@ static inline OspreyListNode *alloc_node(int64_t layout) {
   return alloc_trie_storage(sizeof(OspreyListNode), layout, 1);
 }
 
-/* The source owns the old slot. Copy only the other ownership edges and
- * move value into the replacement slot [MEM-OWNERSHIP-STATIC-SHARING]. */
-static inline OspreyListNode *replace_slot(OspreyListNode *src, int64_t layout,
-                                          int32_t used, int32_t slot, int64_t value) {
-  OspreyListNode *n = alloc_trie_storage(sizeof(*n), layout, src == NULL);
-  if (src != NULL) {
-    memcpy(n->slots, src->slots, sizeof(src->slots));
-    if (layout == NODE_PTRS_LAYOUT) {
-      for (int32_t i = 0; i < used; i++) {
-        if (i != slot) osp_retain(as_node_ptr(n->slots[i]));
-      }
-    }
+/* Most lists hold a few elements, so the tail of a list that is all tail is a short
+ * chunk that doubles as it fills [BUILTIN-LIST-SHORT-TAIL]. Every node of a tree and the
+ * tail behind one have all their slots. The room follows from what the header says, so a
+ * chunk holds at least this many slots, whoever shares it. */
+#define OSP_LIST_SHORT_TAIL 4
+static inline int32_t tail_room_for(const OspreyListNode *root, int32_t count) {
+  int32_t room = root != NULL ? OSPREY_LIST_BRANCH : OSP_LIST_SHORT_TAIL;
+  while (room < count) {
+    room *= 2;
   }
-  n->slots[slot] = value;
-  return n;
+  return room;
+}
+
+static inline OspreyListNode *alloc_tail(int64_t layout, int32_t room) {
+  return alloc_trie_storage((size_t)room * sizeof(int64_t), layout, 1);
+}
+
+/* A chunk of `room` slots with the first `used` of `src`, whose owners gain this one, but
+ * for the one in `slot`: the source owns that, and `value` moves into the copy's
+ * [MEM-OWNERSHIP-STATIC-SHARING]. */
+static inline OspreyListNode *replace_in(OspreyListNode *src, int64_t layout, int32_t room,
+                                         int32_t used, int32_t slot, int64_t value) {
+  int32_t copied = src != NULL ? used : 0;
+  int64_t *slots = alloc_trie_storage((size_t)room * sizeof(int64_t), layout, 0);
+  for (int32_t i = 0; i < copied; i++) {
+    slots[i] = src->slots[i];
+    if (layout == NODE_PTRS_LAYOUT && i != slot) osp_retain(as_node_ptr(slots[i]));
+  }
+  for (int32_t i = copied; i < room; i++) {
+    slots[i] = 0;
+  }
+  slots[slot] = value;
+  return (OspreyListNode *)slots;
+}
+
+static inline OspreyListNode *replace_slot(OspreyListNode *src, int64_t layout, int32_t slot,
+                                           int64_t value) {
+  return replace_in(src, layout, OSPREY_LIST_BRANCH, OSPREY_LIST_BRANCH, slot, value);
 }
 
 /* Wrap `node` in fresh internal nodes down to the leaf level, moving the
@@ -236,7 +259,7 @@ static inline OspreyListNode *push_tail(int32_t level, OspreyListNode *parent,
     osp_retain_body(tail_node);
     node_to_insert = wrap_path(tail_node, level - OSPREY_LIST_BITS);
   }
-  return replace_slot(parent, NODE_PTRS_LAYOUT, OSPREY_LIST_BRANCH, sub_index,
+  return replace_slot(parent, NODE_PTRS_LAYOUT, sub_index,
                       (int64_t)(uintptr_t)node_to_insert);
 }
 
@@ -286,14 +309,38 @@ static inline void builder_push_tail_to_tree(OspreyListBuilder *b) {
   b->tail_count = 0;
 }
 
+/* Opens room at the end of `b`, whose tail is missing or full, for `coming` elements when one
+ * chunk can hold them. Answers how many it now has room for. */
+static inline int32_t builder_make_room(OspreyListBuilder *b, int64_t coming) {
+  int32_t held = b->tail != NULL ? b->tail_count : 0;
+  if (held == OSPREY_LIST_BRANCH) {
+    builder_push_tail_to_tree(b);
+    held = 0;
+  }
+  int64_t wanted = coming < OSPREY_LIST_BRANCH - held ? held + coming : OSPREY_LIST_BRANCH;
+  int32_t room = tail_room_for(b->root, (int32_t)wanted);
+  OspreyListNode *grown = alloc_tail(node_layout(0, b->elem_managed), room);
+  if (b->tail != NULL) {
+    memcpy(grown->slots, b->tail->slots, (size_t)held * sizeof(int64_t));
+    memset(b->tail->slots, 0, (size_t)held * sizeof(int64_t)); /* the elements moved */
+    osp_release(b->tail);
+  }
+  b->tail = grown;
+  b->tail_count = held;
+  return room - held;
+}
+
+/* How many more elements fit in `b`'s tail as it is. */
+static inline int32_t builder_room(const OspreyListBuilder *b) {
+  return b->tail == NULL ? 0 : tail_room_for(b->root, b->tail_count) - b->tail_count;
+}
+
 /* Push TRANSFERRED `v` into transient builder `b`. Shared by list_rebuild.c
    and list_runtime.c::widen_insert so widening never recurses through append_of. */
 static inline void builder_push_inline(OspreyListBuilder *b, int64_t v, int em) {
   b->elem_managed = em;
-  if (b->tail == NULL || b->tail_count == OSPREY_LIST_BRANCH) {
-    if (b->tail != NULL) builder_push_tail_to_tree(b);
-    b->tail = alloc_node(node_layout(0, em));
-    b->tail_count = 0;
+  if (builder_room(b) == 0) {
+    (void)builder_make_room(b, 1);
   }
   b->tail->slots[b->tail_count++] = v;
   b->length++;
@@ -340,6 +387,36 @@ static inline void list_chunk_at(OspreyList *l, int64_t i, int64_t **slots, int3
     *slots = &node->slots[pos];
   }
   *avail = rem < n ? (int32_t)rem : n;
+}
+
+/* `l`'s tail with room for one more and TRANSFERRED `v` at `slot`: a copy. */
+static inline OspreyListNode *tail_with(OspreyList *l, int32_t slot, int64_t v, int em) {
+  int32_t count = slot < l->tail_count ? l->tail_count : slot + 1;
+  return replace_in(l->tail, node_layout(0, em), tail_room_for(l->root, count),
+                    l->tail_count, slot, v);
+}
+
+/* `l`'s tail as a +1 for a list that gets a tree in front of it: a short one is copied
+ * into one with all its slots. */
+static inline OspreyListNode *whole_tail(OspreyList *l) {
+  if (l->root != NULL || tail_room_for(NULL, l->tail_count) == OSPREY_LIST_BRANCH) {
+    osp_retain_body(l->tail);
+    return l->tail;
+  }
+  osp_retain(l->elem_managed ? as_node_ptr(l->tail->slots[0]) : NULL);
+  return replace_in(l->tail, node_layout(0, l->elem_managed), OSPREY_LIST_BRANCH,
+                    l->tail_count, 0, l->tail->slots[0]);
+}
+
+/* A short tail chunk that is full, of a list with one owner, doubles: its elements move
+   into the new chunk with no owner gained or lost. */
+static inline void grow_tail(OspreyList *l) {
+  size_t held = (size_t)l->tail_count * sizeof(int64_t);
+  OspreyListNode *grown = alloc_tail(node_layout(0, l->elem_managed), l->tail_count * 2);
+  memcpy(grown->slots, l->tail->slots, held);
+  memset(l->tail->slots, 0, held);
+  osp_release(l->tail);
+  l->tail = grown;
 }
 
 #endif /* OSPREY_LIST_TRIE_H */

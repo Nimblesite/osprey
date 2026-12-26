@@ -1,0 +1,4 @@
+ok 1 - a deadline ends a body that a handler holds
+ok 2 - a body that ends in time, or that its arm drops, is not late
+1..2
+# tests=2 passed=2 failed=0 skipped=0

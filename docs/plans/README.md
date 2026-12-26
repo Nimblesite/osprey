@@ -5,7 +5,7 @@ This is the order in which Osprey's open plans and issues get worked. [`/choose-
 Delete plans after you have proven they are complete
 Update this doc every time the set of plans changes
 
-Snapshot: 2026-12-26, v0.51.2 (v0.52.0 cleared, not yet tagged), 239 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
+Snapshot: 2026-12-26, v0.51.2 (v0.52.0 cleared, not yet tagged), 241 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
 
 ## Rules
 
@@ -44,22 +44,24 @@ Take the first unfixed one before anything in the table below. Each was run on 2
 6. 🔴 [#935](https://github.com/Nimblesite/osprey/issues/935) memory safety: a `List<any>` and a `List<string>` that meet in one `if` or one literal are taken for each other, so the program reads raw memory. **Open.**
 7. 🔴 [#937](https://github.com/Nimblesite/osprey/issues/937) memory safety: a fault or an abort in a handler's arm goes to the handler or `try` nearest the call, which reads the payload as another type or crashes. Fixed on PR 879.
 8. 🔴 [#938](https://github.com/Nimblesite/osprey/issues/938) an abort or a fault in an arm that a spawned fiber runs stops the whole program. Fixed on PR 879: the checker refuses it.
-9. 🔴 [#918](https://github.com/Nimblesite/osprey/issues/918) memory safety, Dart flavor: a map literal holding a number and a list crashes when it is read. Fixed on PR 879.
-10. 🔴 [#919](https://github.com/Nimblesite/osprey/issues/919) Dart flavor: writes inside a block that also declares a variable are silently lost. Fixed on PR 879.
-11. 🔴 [#920](https://github.com/Nimblesite/osprey/issues/920) `Error(Low) => …` also takes every other error, and the checker says all are covered. Fixed on PR 879.
-12. 🔴 [#921](https://github.com/Nimblesite/osprey/issues/921) endless recursion through a `Success` arm is accepted as finishing. Fixed on PR 879.
-13. 🔴 [#928](https://github.com/Nimblesite/osprey/issues/928) a pipeline that ends in `toList`, or that is handed to a function which runs it, hides its faults and effects, so an accepted program stops with `unhandled effect`. Fixed on PR 879.
-14. 🔴 [#932](https://github.com/Nimblesite/osprey/issues/932) a function handed to `spawnProcess`, or to C that calls it later, stops the program with `unhandled effect` when it performs one, although the checker accepted it. Fixed on PR 879.
-15. 🔴 [#916](https://github.com/Nimblesite/osprey/issues/916) a second name for a builtin passes `--check` and does not build ([section 3](#3-builtins-under-another-name)). **Open.**
-16. [#923](https://github.com/Nimblesite/osprey/issues/923) Dart flavor: `b.n -= (i = b.up(2))` reads the old value too late. Fixed on PR 879.
-17. [#922](https://github.com/Nimblesite/osprey/issues/922) the compiler overflows its stack on a type that holds a function taking the same type. Fixed on PR 879.
-18. [#925](https://github.com/Nimblesite/osprey/issues/925) a generic function named as a callback over a list of functions does not link: "undefined reference to 'stage'". Fixed on PR 879.
-19. [#926](https://github.com/Nimblesite/osprey/issues/926) bytes piped to standard input cannot be read. **Open.**
-20. [#929](https://github.com/Nimblesite/osprey/issues/929) `[] | [_, ..._]` is refused, because `_` counts as a name. Fixed on PR 879.
-21. [#930](https://github.com/Nimblesite/osprey/issues/930) a match arm that can never run is accepted when the match is flat, such as a second `true`. No value is lost. **Open.**
-22. [#933](https://github.com/Nimblesite/osprey/issues/933) `listAppend` of a `Result` passes `--check` and does not build. **Open.**
-23. [#934](https://github.com/Nimblesite/osprey/issues/934) `use _ <- f(a)` left the value it throws away readable as `_`. Fixed on PR 879.
-24. [#936](https://github.com/Nimblesite/osprey/issues/936) under ARC a function with hundreds of statements takes minutes to compile and keeps every temporary until it ends. **Open.**
+9. 🔴 [#939](https://github.com/Nimblesite/osprey/issues/939) once a fiber's deadline has passed, a `finally` that calls a function is silently skipped. Fixed on PR 879.
+10. 🔴 [#940](https://github.com/Nimblesite/osprey/issues/940) `spawn(deadline:)` never ends a loop inside a `control once` handler, so the program hangs. Fixed on PR 879.
+11. 🔴 [#918](https://github.com/Nimblesite/osprey/issues/918) memory safety, Dart flavor: a map literal holding a number and a list crashes when it is read. Fixed on PR 879.
+12. 🔴 [#919](https://github.com/Nimblesite/osprey/issues/919) Dart flavor: writes inside a block that also declares a variable are silently lost. Fixed on PR 879.
+13. 🔴 [#920](https://github.com/Nimblesite/osprey/issues/920) `Error(Low) => …` also takes every other error, and the checker says all are covered. Fixed on PR 879.
+14. 🔴 [#921](https://github.com/Nimblesite/osprey/issues/921) endless recursion through a `Success` arm is accepted as finishing. Fixed on PR 879.
+15. 🔴 [#928](https://github.com/Nimblesite/osprey/issues/928) a pipeline that ends in `toList`, or that is handed to a function which runs it, hides its faults and effects, so an accepted program stops with `unhandled effect`. Fixed on PR 879.
+16. 🔴 [#932](https://github.com/Nimblesite/osprey/issues/932) a function handed to `spawnProcess`, or to C that calls it later, stops the program with `unhandled effect` when it performs one, although the checker accepted it. Fixed on PR 879.
+17. 🔴 [#916](https://github.com/Nimblesite/osprey/issues/916) a second name for a builtin passes `--check` and does not build ([section 3](#3-builtins-under-another-name)). **Open.**
+18. [#923](https://github.com/Nimblesite/osprey/issues/923) Dart flavor: `b.n -= (i = b.up(2))` reads the old value too late. Fixed on PR 879.
+19. [#922](https://github.com/Nimblesite/osprey/issues/922) the compiler overflows its stack on a type that holds a function taking the same type. Fixed on PR 879.
+20. [#925](https://github.com/Nimblesite/osprey/issues/925) a generic function named as a callback over a list of functions does not link: "undefined reference to 'stage'". Fixed on PR 879.
+21. [#926](https://github.com/Nimblesite/osprey/issues/926) bytes piped to standard input cannot be read. **Open.**
+22. [#929](https://github.com/Nimblesite/osprey/issues/929) `[] | [_, ..._]` is refused, because `_` counts as a name. Fixed on PR 879.
+23. [#930](https://github.com/Nimblesite/osprey/issues/930) a match arm that can never run is accepted when the match is flat, such as a second `true`. No value is lost. **Open.**
+24. [#933](https://github.com/Nimblesite/osprey/issues/933) `listAppend` of a `Result` passes `--check` and does not build. **Open.**
+25. [#934](https://github.com/Nimblesite/osprey/issues/934) `use _ <- f(a)` left the value it throws away readable as `_`. Fixed on PR 879.
+26. [#936](https://github.com/Nimblesite/osprey/issues/936) under ARC a function with hundreds of statements takes minutes to compile and keeps every temporary until it ends. **Open.**
 
 ## Order of attack
 

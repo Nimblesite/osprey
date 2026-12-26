@@ -163,4 +163,6 @@ spawn reject text-past-zero StringRuntime.lean 's/if Nat.beq b 0 then \[\] else 
 spawn reject overlap-ignored Runtime.lean '/^def rangesOverlap /,/^$/ s/  !(Nat.ble/  false \&\& !(Nat.ble/' arc tagged 'the answer: the model says'
 # 22. An append in place to a loop's own list that has a second owner.
 spawn reject append-beside-owner OwnedInsert.lean 's/if Nat.ble blk.rc 1 then pure () else fault .movedFrom/if Nat.ble blk.rc 1 then pure () else pure ()/' arc loop 'a reference count: the model says 1, the runtime 2'
+# 23. A read cursor that calls the words of a list bytes.
+spawn reject words-called-bytes ListCursor.lean 's/storeAt (.int 64) (.int 0) (.ptr c packedOff)/storeAt (.int 64) (.int 1) (.ptr c packedOff)/' arc numbers 'the answer: the model says 1, the runtime 0'
 await_all

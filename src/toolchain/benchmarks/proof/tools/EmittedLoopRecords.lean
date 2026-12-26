@@ -398,20 +398,20 @@ theorem runFoldSplit_is_loop :
   kernel_rfl
 
 /-- Two loops: the counted flat-span fast loop `[4, 5, 6]` (branchless read,
-    latch 6 → header 4) and the general cursor fallback loop `[13..21]`
-    (latch 21 → header 13). -/
+    latch 6 → header 4) and the general cursor fallback loop `[13..24]`
+    (latch 24 → header 13). -/
 theorem runFoldSplit_loop :
     (backEdges EmittedLoopRecordsMod.fn6,
      loopBlocks EmittedLoopRecordsMod.fn6 6 4,
-     loopBlocks EmittedLoopRecordsMod.fn6 21 13) =
-      ([(6, 4), (21, 13)], [4, 5, 6], [13, 14, 15, 16, 17, 18, 19, 20, 21]) := by
+     loopBlocks EmittedLoopRecordsMod.fn6 24 13) =
+      ([(6, 4), (24, 13)], [4, 5, 6], [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]) := by
   kernel_rfl
 
-/-- `osp_alloc` in blocks `[7, 11, 22, 27]` alone (the four exit paths across
+/-- `osp_alloc` in blocks `[7, 11, 25, 30]` alone (the four exit paths across
     the fast loop and slow fallback), never inside either loop; every path from
-    entry (`0`) to every return (`[10, 11, 33]`) passes through one of them. -/
+    entry (`0`) to every return (`[10, 11, 36]`) passes through one of them. -/
 theorem runFoldSplit_alloc_exit :
-    allocExit EmittedLoopRecordsMod.fn6 0 = ([7, 11, 22, 27], [10, 11, 33], true, true) := by
+    allocExit EmittedLoopRecordsMod.fn6 0 = ([7, 11, 25, 30], [10, 11, 36], true, true) := by
   kernel_rfl
 
 /-- For EVERY list `xs` and EVERY `a`, `b`, `c`: an empty fold builds the
