@@ -195,34 +195,40 @@ impl ValueEnv {
 }
 
 /// Allocate the region's environment cell and store each capture into it,
-/// returning its `i8*` handle and the struct type. A capture-free region uses a
+/// returning its `i8*` handle. A capture-free region uses a
 /// `null` env (the arms ignore it). A `lending` env holds its captures without
 /// owning them: they outlive the region, which releases the env at its end
 /// [MEM-OWNERSHIP-STATIC-CLOSURES].
-pub(super) fn build_env(cg: &mut Codegen, caps: &[ArmCap], lending: bool) -> (ValueEnv, String) {
-    if caps.is_empty() {
-        return (
-            ValueEnv {
-                pointer: "null".into(),
-                unwind_slot: None,
-            },
-            String::new(),
-        );
+/// `entered` puts the abort record's words after the captures, for the arms
+/// that can abort ([`super::arm_scope`]).
+pub(super) fn build_env(
+    cg: &mut Codegen,
+    caps: &[ArmCap],
+    lending: bool,
+    entered: Option<&super::arm_scope::Entered>,
+) -> ValueEnv {
+    if caps.is_empty() && entered.is_none() {
+        return ValueEnv {
+            pointer: "null".into(),
+            unwind_slot: None,
+        };
     }
-    let env_ty = format!(
-        "{{ {} }}",
-        caps.iter()
-            .map(ArmCap::slot_ty)
-            .collect::<Vec<_>>()
-            .join(", ")
-    );
+    let env_ty = env_type(caps, entered.is_some());
     // Layout word: cell captures are `i8*` pointers to heap mut-cells, value
     // captures mark themselves by slot type ([`crate::meta`]); a lent pointer
     // is one the drop walk leaves alone.
-    let mf: Vec<_> = caps
+    let mut mf: Vec<_> = caps
         .iter()
         .map(|c| crate::closure::capture_meta(&c.slot_ty(), lending))
         .collect();
+    let words = entered.map(super::arm_scope::Entered::slots);
+    // Neither word is a heap value: the first points into a stack frame.
+    mf.extend(
+        words
+            .iter()
+            .flatten()
+            .map(|(ty, _)| crate::closure::capture_meta(ty, true)),
+    );
     let meta = cg.struct_meta(&mf);
     let cell = cg.malloc_struct(&env_ty, meta);
     for (i, c) in caps.iter().enumerate() {
@@ -237,6 +243,13 @@ pub(super) fn build_env(cg: &mut Codegen, caps: &[ArmCap], lending: bool) -> (Va
         }
         cg.emit(format!("store {slot_ty} {operand}, {slot_ty}* {p}"));
     }
+    for (i, (ty, word)) in words.into_iter().flatten().enumerate() {
+        let index = caps.len() + i;
+        let p = cg.emit_reg(format!(
+            "getelementptr {env_ty}, {env_ty}* {cell}, i32 0, i32 {index}"
+        ));
+        cg.emit(format!("store {ty} {word}, {ty}* {p}"));
+    }
     let pointer = cg.emit_reg(format!("bitcast {env_ty}* {cell} to i8*"));
     let unwind_slot =
         (!crate::arc::is_gc_mode() && crate::arc::program_has_control(cg)).then(|| {
@@ -244,13 +257,23 @@ pub(super) fn build_env(cg: &mut Codegen, caps: &[ArmCap], lending: bool) -> (Va
             cg.emit(format!("store i8* {pointer}, i8** {slot}"));
             slot
         });
-    (
-        ValueEnv {
-            pointer,
-            unwind_slot,
-        },
-        env_ty,
-    )
+    ValueEnv {
+        pointer,
+        unwind_slot,
+    }
+}
+
+/// The environment's struct: the captures, then the two words of an arm's own
+/// scope when `scoped`. Empty when it holds nothing.
+pub(super) fn env_type(caps: &[ArmCap], scoped: bool) -> String {
+    let mut slots: Vec<String> = caps.iter().map(ArmCap::slot_ty).collect();
+    if scoped {
+        slots.extend(["i8*", "i64"].map(str::to_owned));
+    }
+    if slots.is_empty() {
+        return String::new();
+    }
+    format!("{{ {} }}", slots.join(", "))
 }
 
 /// The operand stored into the env slot for a capture: a cell's `i8*` pointer

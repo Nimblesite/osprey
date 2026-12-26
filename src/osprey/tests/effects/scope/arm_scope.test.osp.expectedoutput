@@ -1,0 +1,4 @@
+ok 1 - an arm's fault or abort leaves through the handlers outside it
+ok 2 - a fiber reaches the arms that need nothing from outside
+1..2
+# tests=2 passed=2 failed=0 skipped=0

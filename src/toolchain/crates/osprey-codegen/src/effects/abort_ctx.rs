@@ -69,6 +69,8 @@ pub(crate) enum AbortCtxSource {
     Param,
     LocalAlloca,
     EnvSlot,
+    /// A handled body on its own thread asks the runtime for its record.
+    BodyThread,
 }
 
 #[derive(Default)]
@@ -417,6 +419,10 @@ fn hoist_abort_entry(
                 "  %__ctx = load i8*, i8** %__ctx.envp",
             ],
         ),
+        AbortCtxSource::BodyThread => {
+            cg.add_extern("declare i8* @__osprey_coro_abort_ctx()");
+            hoist_entry_lines(lines, &["  %__ctx = call i8* @__osprey_coro_abort_ctx()"]);
+        }
         AbortCtxSource::LocalAlloca => {
             let init = local_alloca_init(is_arith_tag || is_swift_err);
             let refs: Vec<&str> = init.iter().map(String::as_str).collect();
