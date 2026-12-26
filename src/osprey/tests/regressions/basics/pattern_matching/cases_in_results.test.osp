@@ -1,0 +1,66 @@
+/// A case named inside `Success` or `Error` matches that case and no other. It
+/// was read as a new name, so the first arm took every error (#920).
+/// [PATTERN-NESTED]
+type Fault = Low | Middle | High { by: int }
+
+fn failure(n) = match n {
+    0 => Success { value: 5 }
+    1 => Error { message: Low }
+    2 => Error { message: Middle }
+    _ => Error { message: High { by: n } }
+}
+
+fn bare(r: Result<int, Fault>) = match r {
+    Error(Low) => "low"
+    Error(Middle) => "middle"
+    Error(High(by)) => "high ${by}"
+    Success(v) => "value ${v}"
+}
+
+fn reversed(r: Result<int, Fault>) = match r {
+    Error(High(by)) => "high ${by}"
+    Error(Middle) => "middle"
+    Success(v) => "value ${v}"
+    Error(Low) => "low"
+}
+
+fn either(r: Result<int, Fault>) = match r {
+    Error(Low | Middle) => "small"
+    Error(High(by)) => "high ${by}"
+    Success(v) => "value ${v}"
+}
+
+fn inside(r: Result<Result<int, Fault>, int>) = match r {
+    Success(Error(Middle)) => "middle"
+    Success(Error(Low)) => "low"
+    Success(Error(High(by))) => "high ${by}"
+    Success(Success(v)) => "value ${v}"
+    Error(n) => "outer ${n}"
+}
+
+fn chosen(n) = match n {
+    0 => Error { message: "none" }
+    1 => Success { value: Low }
+    2 => Success { value: Middle }
+    _ => Success { value: High { by: n } }
+}
+
+fn picked(r) = match r {
+    Success(Middle) => "middle"
+    Success(High(by)) => "high ${by}"
+    Success(Low) => "low"
+    Error(why) => why
+}
+
+let eachCase = "value 5, low, middle, high 3, high 4"
+
+fn all(show) = join(range(0, 5) |> map(show) |> toList, ", ")
+
+test("a case inside a Result matches only itself", fn() => checkAll("each arm runs for its own case", [
+    all(fn(n) => bare(failure(n))) == eachCase,
+    all(fn(n) => reversed(failure(n))) == eachCase,
+    all(fn(n) => either(failure(n))) == "value 5, small, small, high 3, high 4",
+    all(fn(n) => inside(Success { value: failure(n) })) == eachCase,
+    inside(Error { message: 9 }) == "outer 9",
+    all(fn(n) => picked(chosen(n))) == "none, low, middle, high 3, high 4"
+]))

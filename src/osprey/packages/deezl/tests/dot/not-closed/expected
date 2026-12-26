@@ -1,1 +1,1 @@
-Line 4, column 1: I found `}`, but after `->` on line 3 the language wants a name, a number, a text, a html, `{`, `subgraph`, `SUBGRAPH` or `Subgraph`.
+Line 4, column 1: I found `}`, but after `->` on line 3 the language wants a name, a number, a text, a html, `{` or `subgraph`.

@@ -361,6 +361,19 @@ impl InferCtx {
         }
     }
 
+    /// Whether nothing has decided `t` and no literal's default could: what
+    /// [`Self::settle_head`] followed by [`Self::apply`] would leave a variable.
+    pub(crate) fn is_undecided(&self, t: &Type) -> bool {
+        let mut head = t;
+        while let Type::Var(id) = head {
+            match self.binding(*id) {
+                Some(bound) => head = bound,
+                None => return self.literal_default(*id).is_none(),
+            }
+        }
+        false
+    }
+
     /// `t` as a diagnostic names it: an open literal reads as its default, the
     /// type it will have unless something decides otherwise.
     pub(crate) fn displayed(&mut self, t: &Type) -> Type {

@@ -123,7 +123,10 @@ impl Checker {
             .collect();
         let mut solved = Vec::new();
         for index in candidates {
-            let Some((name, ty)) = self.builtin_uses.get(index).cloned() else {
+            #[cfg(test)]
+            FIELD_VISITS.with(|visits| visits.set(visits.get() + 1));
+            let ready = |(name, ty): &&(String, Type)| !self.awaits_receiver(name, ty);
+            let Some((name, ty)) = self.builtin_uses.get(index).filter(ready).cloned() else {
                 continue;
             };
             if self.resolve_relation(&name, &ty) {
@@ -135,6 +138,17 @@ impl Checker {
         }
         self.remove_solved_uses(&solved);
         true
+    }
+
+    /// Whether a method or field relation still waits for its receiver's type.
+    /// Most tries of a large program end here, so this copies nothing.
+    fn awaits_receiver(&self, name: &str, relation: &Type) -> bool {
+        let receiver = match relation {
+            Type::Fun { params, .. } if name != INDEX_OBLIGATION => params.first(),
+            Type::Con { args, .. } => args.first(),
+            _ => None,
+        };
+        receiver.is_some_and(|receiver| self.ctx.is_undecided(receiver))
     }
 
     fn remove_solved_uses(&mut self, solved: &[usize]) {
@@ -162,8 +176,6 @@ impl Checker {
     /// Solved outside any expression (the end-of-program fallback), its
     /// errors name where the relation was written ([TYPE-ERROR-LOCATED]).
     fn resolve_relation(&mut self, name: &str, ty: &Type) -> bool {
-        #[cfg(test)]
-        FIELD_VISITS.with(|visits| visits.set(visits.get() + 1));
         let reported = self.errors.len();
         let solved = self.resolve_method_use(name, ty)
             || (name == INDEX_OBLIGATION && self.resolve_index_use(ty))

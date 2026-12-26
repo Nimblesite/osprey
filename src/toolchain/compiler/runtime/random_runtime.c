@@ -158,10 +158,7 @@ int64_t osp_random_below(int64_t n) {
 
 #define OSP_INPUT_INIT_CAP ((size_t)128)
 
-#if !defined(_WIN32) && !defined(__wasm__)
-#include <unistd.h>
-
-// One byte of stdin, or EOF.
+// Some of the current line from stdin: 0 at end-of-file, negative on an error.
 //
 // This BLOCKS until a byte arrives or the descriptor really ends. Elapsed
 // silence is NOT end-of-file: a pipe whose writer has not spoken yet is
@@ -171,18 +168,19 @@ int64_t osp_random_below(int64_t n) {
 // launcher, and both of ours now close the child's stdin so the read sees a
 // real EOF (src/toolchain/vscode-extension/client/src/extension.ts, and `Stdio::null` in
 // src/toolchain/crates/osprey-cli/src/test_cmd.rs) [BUILTIN-INPUT].
-//
-// Reads the descriptor directly rather than through stdio: `term_runtime.c`
-// reads keystrokes the same way, and a buffering layer between the two would
-// strand bytes in whichever one read first.
-static int osp_input_byte(void) {
-  unsigned char ch;
-  return read(STDIN_FILENO, &ch, 1) == 1 ? (int)ch : EOF;
-}
+#if !defined(_WIN32) && !defined(__wasm__)
+#include "stdin_line.h"
 #else
 // Windows and wasm keep the stdio reader; WASI supplies stdin through fd 0.
 // The portable wasm archive includes this unit ([WASM-TARGET-RUNTIME]).
-static int osp_input_byte(void) { return getchar(); }
+static long stdin_piece(unsigned char *into, size_t room, size_t have) {
+  (void)room;
+  (void)have;
+  int c = getchar();
+  if (c == EOF) return 0;
+  *into = (unsigned char)c;
+  return 1;
+}
 #endif
 
 // Implements [BUILTIN-INPUT]: read one line from stdin without its trailing
@@ -204,21 +202,25 @@ char *osp_input(void) {
   // parks: stdout is block-buffered off a terminal, so an unflushed prompt
   // is invisible for exactly as long as the read waits.
   fflush(stdout);
-  int c;
-  while ((c = osp_input_byte()) != EOF && c != '\n') {
-    if (len + 1 >= cap) {
-      cap *= 2;
-      char *grown = (char *)realloc(buf, cap);
-      if (grown == NULL) {
-        free(buf);
-        return NULL;
-      }
-      buf = grown;
+  for (;;) {
+    long got = (long)stdin_piece((unsigned char *)buf + len, cap - len - 1, len);
+    if (got <= 0) break;
+    char *end = (char *)memchr(buf + len, '\n', (size_t)got);
+    if (end != NULL) {
+      *end = '\0';
+      return buf;
     }
-    buf[len] = (char)c;
-    len++;
+    len += (size_t)got;
+    if (len + 1 < cap) continue;
+    cap *= 2;
+    char *grown = (char *)realloc(buf, cap);
+    if (grown == NULL) {
+      free(buf);
+      return NULL;
+    }
+    buf = grown;
   }
-  if (len == 0 && c == EOF) {
+  if (len == 0) {
     free(buf);
     return NULL;
   }

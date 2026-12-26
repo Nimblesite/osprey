@@ -53,9 +53,7 @@ builtinsByName () =
         join (range 0 2 |> map toString |> map toUpperCase |> toList) "," == "0,1",
     ]
 
-inc : int -> int
 inc n = wrapAdd (n, 1)
-twice : int -> int
 twice n = wrapMul (n, 2)
 starred : string -> string
 starred text = "${text}*"

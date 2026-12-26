@@ -9,7 +9,7 @@
 #   lldb      lldb-dap 21 for the debugger end-to-end tests
 #   display   Xvfb and jq for the VS Code suite
 #   website   pandoc and jq
-#   deezl     jq and SymPy, which work out the right answers for two Deezl languages
+#   deezl     jq, SymPy, Graphviz and python-chess, which work out the right answers for four Deezl languages
 #   ferroui   the system libraries FerroUI links
 #   valgrind  cachegrind for the instruction-count gate
 #   profiler  glibc's debug symbols
@@ -27,6 +27,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 WASI_SDK_VERSION=25
+WASI_SYSROOT_SHA256=d09c62c18efcddffe4b2fdd8c5830109cc8e36130cdbc9acdc0bd1b204c942bb
 WASMTIME_VERSION=27.0.0
 OSV_SCANNER_VERSION=2.7.1
 TERRAFORM_VERSION=1.5.7
@@ -36,8 +37,7 @@ WASI_SYSROOT=/opt/wasi-sdk/share/wasi-sysroot
 SETS=(shell compiler wasm proof lldb display website deezl ferroui valgrind profiler daw lean wasmtime llvm-cov osv-scanner registry terraform native uv)
 APT_LISTS_READ=/var/lib/apt/lists/osprey-updated
 
-# Seven tries wait two minutes in all: GitHub's file server once answered 503 for longer than three tries (7 s) last.
-fetch() { curl -fsSL --retry 7 --retry-max-time 180 -o "$1" "$2"; }
+fetch() { bash scripts/ci/fetch.sh "$1" "$2"; }
 # Later steps of a CI job read these; the image sets the same values with ENV.
 export_env() { [ -z "${GITHUB_ENV:-}" ] || echo "$1=$2" >> "$GITHUB_ENV"; }
 export_path() { [ -z "${GITHUB_PATH:-}" ] || echo "$1" >> "$GITHUB_PATH"; }
@@ -97,7 +97,7 @@ packages() {
     lldb) echo "lldb-$LLVM_VERSION" ;;
     display) echo xvfb jq ;;
     website) echo pandoc jq ;;
-    deezl) echo jq python3-sympy ;;
+    deezl) echo jq python3-sympy graphviz python3-pip ;;
     ferroui) echo libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev libx11-dev libx11-xcb-dev \
       libxcb1-dev libfontconfig-dev libfreetype-dev libasound2-dev libzstd-dev ;;
     valgrind) echo valgrind ;;
@@ -115,6 +115,7 @@ finish_wasm() {
   if [ ! -d "$WASI_SYSROOT/lib/wasm32-wasip1" ]; then
     fetch /tmp/wasi-sysroot.tar.gz \
       "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-$WASI_SDK_VERSION/wasi-sysroot-$WASI_SDK_VERSION.0.tar.gz"
+    echo "$WASI_SYSROOT_SHA256  /tmp/wasi-sysroot.tar.gz" | sha256sum --check
     sudo mkdir -p "$WASI_SYSROOT"
     # The tarball unpacks to a versioned folder; strip it for a stable path.
     sudo tar -xzf /tmp/wasi-sysroot.tar.gz -C "$WASI_SYSROOT" --strip-components=1
@@ -191,6 +192,14 @@ finish_terraform() {
   echo "$sha  $archive" | sha256sum --check
   sudo unzip -qo "$archive" terraform -d /usr/local/bin
   rm -f "$archive"
+}
+
+finish_deezl() {
+  # Ubuntu has no package of python-chess.
+  local folder=/tmp/deezl-wheels
+  mkdir -p "$folder"
+  echo "chess==2.1.0 --hash=sha256:fbdb9b008e15525d47fd7fbdcd36c78df562899b80a4978439a7c29dc1b0ef39" > "$folder/requirements.txt"
+  sudo python3 -m pip install --break-system-packages --no-deps --only-binary :all: --require-hashes -r "$folder/requirements.txt"
 }
 
 finish_uv() {

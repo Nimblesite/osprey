@@ -60,7 +60,7 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
 
 WORKDIR /opt/osprey-tools
 RUN sudo chown vscode:vscode .
-COPY --chown=vscode scripts/ci/apt-prefetch.sh scripts/ci/apt-update.sh scripts/ci/install-cargo-llvm-cov.sh \
+COPY --chown=vscode scripts/ci/apt-prefetch.sh scripts/ci/apt-update.sh scripts/ci/fetch.sh scripts/ci/install-cargo-llvm-cov.sh \
   scripts/ci/install-tools.sh scripts/ci/
 COPY --chown=vscode src/toolchain/benchmarks/proof/tools/lean-toolchain src/toolchain/benchmarks/proof/tools/
 RUN scripts/ci/install-tools.sh all \

@@ -1,0 +1,8 @@
+// <b> is not b, a text in pieces is one name, and a group with a name is another one inside another group
+digraph "one" + " " + "more" {
+  b -> <b> [label=<<i>x</i>>]; "a" + "b" + "" -> b;
+  { subgraph s { c } edge [color=red] }
+  { subgraph s { d } -> e; subgraph s {} -> f }
+  subgraph s { g }
+  subgraph s {} -> h
+}

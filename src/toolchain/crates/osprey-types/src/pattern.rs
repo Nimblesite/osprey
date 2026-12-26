@@ -8,12 +8,11 @@
 //! otherwise deferred to a catch-all, so it never reports a false positive.
 
 use crate::check::Checker;
-use crate::convert::type_expr_to_type;
 use crate::env::TypeEnv;
 use crate::error::TypeError;
 use crate::ty::{has_type_var, names, Scheme, Type};
 use osprey_ast::{Expr, MatchArm, Pattern};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 mod alternatives;
 pub(crate) mod conditions;
@@ -28,6 +27,9 @@ mod tests_conditions;
 mod tests_constructors;
 #[cfg(test)]
 mod tests_structural;
+#[cfg(test)]
+mod tests_typed;
+mod typed_arm;
 mod usefulness;
 
 const ERASED_CATCH_ALL: &str = "A match over `any` can never cover every value. Add a `_` arm.";
@@ -176,8 +178,8 @@ impl Checker {
                 self.push_unify(disc, &lt);
             }
             Pattern::TypeAnnotated { name, ty } => {
-                let t = type_expr_to_type(ty, &HashMap::new());
-                local.insert(name.clone(), Scheme::mono(t));
+                let bound = self.typed_arm(name, ty, disc);
+                local.insert(name.clone(), Scheme::mono(bound));
             }
             Pattern::Structural { fields, open } => {
                 self.bind_structural(fields, *open, disc, local);

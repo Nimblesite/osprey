@@ -51,11 +51,12 @@ run() { # CASE MEMORY: what a user sees, on stdout
 
 agrees() { # LANGUAGE EXPECTED GOT: prints the difference when there is one
   local same=$deezl/tests/$1/same sentence
+  if head -1 "$3" | grep -qaE "$broke"; then head -8 "$3"; return 1; fi
   case $(head -1 "$2" | tr -d '\0') in
     refused | "refused exactly" | "refused or finished") ;;
-    *) if [ -x "$same" ] && ! head -1 "$3" | grep -qaE "$refusal|$broke"; then "$same" "$2" "$3"; else diff -a "$2" "$3"; fi; return ;;
+    *) if [ -x "$same" ] && ! head -1 "$3" | grep -qaE "$refusal"; then "$same" "$2" "$3"; else diff -a "$2" "$3"; fi; return ;;
   esac
-  if [ "$(head -1 "$2")" = "refused or finished" ]; then ! grep -aE "$broke" "$3"; return; fi
+  if [ "$(head -1 "$2")" = "refused or finished" ]; then return; fi
   head -1 "$3" | grep -qaE "$refusal" || { echo "accepted, and it should be refused:"; head -3 "$3"; return 1; }
   if [ "$(head -1 "$2")" = "refused exactly" ]; then diff <(tail -n +2 "$2" | sort) <(grep '^Line ' "$3" | sort); return; fi
   while read -r sentence; do grep -qiF -- "$sentence" "$3" || { echo "the refusal does not say: $sentence"; head -3 "$3"; return 1; }; done < <(tail -n +2 "$2")
@@ -88,8 +89,9 @@ fi
 cases=$(cd "$tests" && find . -name program | sed -e 's#^\./##' -e 's#/program$##' | LC_ALL=C sort | grep "^$only" || true)
 printf '%s\n' "$cases" | cut -d/ -f1 | sort -u | while read -r language; do echo "$language gc"; echo "$language arc"; done |
   xargs -P "$jobs" -L1 bash -c 'definition "$0" "$1"' | tee -a "$work/built"
+[ ! -s "$work/built" ] || exit 1
 printf '%s\n' "$cases" | xargs -P "$jobs" -I{} bash -c 'check "$1"' _ {} | tee "$work/report"
 total=$(printf '%s\n' "$cases" | grep -c .)
 failed=$((total - $(grep -c '^ok ' "$work/report")))
 echo "$total cases, $failed failed"
-[ "$total" -gt 0 ] && [ "$failed" -eq 0 ] && [ ! -s "$work/built" ]
+[ "$total" -gt 0 ] && [ "$failed" -eq 0 ]

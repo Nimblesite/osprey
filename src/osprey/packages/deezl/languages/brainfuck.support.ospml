@@ -19,7 +19,9 @@ left (m, n) = m(ptr = wrapSub (m.ptr, n))
 put (m) = m(out = listAppend (m.out, cellOf (m)))
 refill (m) = match readFileBytes ("/dev/stdin", m.consumed, 4096)
     Success bytes => m(pending = bytes, consumed = wrapAdd (m.consumed, length (bytes)))
-    Error _ => m
+    Error why =>
+        print ("cannot read the input: ${why}")
+        m
 get (m) =
     fed = if isEmpty (m.pending) => refill (m) else m
     got = setCell (fed, listGet (fed.pending, 0) ?: 0)
