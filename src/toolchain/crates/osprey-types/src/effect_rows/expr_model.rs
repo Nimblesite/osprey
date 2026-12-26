@@ -4,7 +4,8 @@
 //! traversal for compound shapes (`Block`, `Match`, `TypeConstructor`, `Object`,
 //! non-empty `List`, known calls, and eager collection combinators) so nested
 //! expressions never re-walk their children for both passes.
-use super::{iterator_consumer, Analyzer, BTreeMap, BTreeSet, CallableEnv, Expr, Summary, Value};
+use super::pipelines::iterator_consumer;
+use super::{Analyzer, BTreeMap, BTreeSet, CallableEnv, Expr, Summary, Value};
 
 impl Analyzer<'_> {
     pub(super) fn expr_model(
@@ -232,11 +233,11 @@ impl Analyzer<'_> {
         let source = arguments.first().map_or_else(Value::default, |first| {
             let (row, value) = self.expr_model(first, scope, env);
             summary.union(row);
+            if iterator_consumer(name) {
+                summary.union(self.pipeline_effects(value.clone()));
+            }
             value.unwrap_or_default()
         });
-        if iterator_consumer(name) {
-            summary.union(source.deferred.clone());
-        }
         let source_element = super::project_element(source);
         let raw = if matches!(name, "fold" | "foldList") {
             self.model_fold_builtin(arguments, source_element, scope, env, &mut summary)

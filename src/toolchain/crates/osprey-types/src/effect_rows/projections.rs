@@ -166,6 +166,7 @@ impl Analyzer<'_> {
             Projection::Element => project_element(value),
             Projection::SuccessValue => project_success_value(value),
             Projection::FiberValue => project_fiber_value(value),
+            Projection::Pipeline => super::pipelines::project_pipeline(value),
             Projection::Deep => Some(project_deep(&value)),
         }
     }
@@ -529,6 +530,7 @@ fn projection_steps() -> Vec<Projection> {
         Projection::Element,
         Projection::SuccessValue,
         Projection::FiberValue,
+        Projection::Pipeline,
         Projection::Deep,
         Projection::Returned(Box::default()),
         Projection::Handled(BTreeMap::new()),

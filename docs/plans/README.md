@@ -44,11 +44,12 @@ Take the first unfixed one before anything in the table below. Each was run on 2
 6. 🔴 [#919](https://github.com/Nimblesite/osprey/issues/919) Dart flavor: writes inside a block that also declares a variable are silently lost. **Open.**
 7. 🔴 [#920](https://github.com/Nimblesite/osprey/issues/920) `Error(Low) => …` also takes every other error, and the checker says all are covered. Fixed on PR 879.
 8. 🔴 [#921](https://github.com/Nimblesite/osprey/issues/921) endless recursion through a `Success` arm is accepted as finishing. Fixed on PR 879.
-9. 🔴 [#916](https://github.com/Nimblesite/osprey/issues/916) a second name for a builtin passes `--check` and does not build ([section 3](#3-builtins-under-another-name)). **Open.**
-10. [#923](https://github.com/Nimblesite/osprey/issues/923) Dart flavor: `b.n -= (i = b.up(2))` reads the old value too late. **Open.**
-11. [#922](https://github.com/Nimblesite/osprey/issues/922) the compiler overflows its stack on a type that holds a function taking the same type. Fixed on PR 879.
-12. [#925](https://github.com/Nimblesite/osprey/issues/925) a generic function named as a callback over a list of functions does not link: "undefined reference to 'stage'". Fixed on PR 879.
-13. [#926](https://github.com/Nimblesite/osprey/issues/926) bytes piped to standard input cannot be read. **Open.**
+9. 🔴 [#928](https://github.com/Nimblesite/osprey/issues/928) a pipeline that ends in `toList`, or that is handed to a function which runs it, hides its faults and effects, so an accepted program stops with `unhandled effect`. Fixed on PR 879.
+10. 🔴 [#916](https://github.com/Nimblesite/osprey/issues/916) a second name for a builtin passes `--check` and does not build ([section 3](#3-builtins-under-another-name)). **Open.**
+11. [#923](https://github.com/Nimblesite/osprey/issues/923) Dart flavor: `b.n -= (i = b.up(2))` reads the old value too late. **Open.**
+12. [#922](https://github.com/Nimblesite/osprey/issues/922) the compiler overflows its stack on a type that holds a function taking the same type. Fixed on PR 879.
+13. [#925](https://github.com/Nimblesite/osprey/issues/925) a generic function named as a callback over a list of functions does not link: "undefined reference to 'stage'". Fixed on PR 879.
+14. [#926](https://github.com/Nimblesite/osprey/issues/926) bytes piped to standard input cannot be read. **Open.**
 
 ## Order of attack
 

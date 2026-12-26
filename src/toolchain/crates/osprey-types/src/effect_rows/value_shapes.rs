@@ -78,7 +78,7 @@ fn project_from(mut payload: Option<Value>, value: Value, projection: Projection
     project_callable(value.callable, projection, &mut payload);
     payload
 }
-fn project_unknown_structure(unknown: bool, projected: &mut Option<Value>) {
+pub(super) fn project_unknown_structure(unknown: bool, projected: &mut Option<Value>) {
     if unknown {
         merge_optional_value(projected, Value::unknown_value());
     }
@@ -122,6 +122,7 @@ fn leaf_metadata(value: &Value) -> Value {
         unknown_structure: value.unknown_structure,
         // A leaf stands for every value below it, and none of those is proved.
         never_callable: false,
+        pipeline: false,
         performed: value.performed.clone(),
         field_names: value.field_names.clone(),
         fields: BTreeMap::new(),

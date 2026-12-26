@@ -72,10 +72,6 @@ pub(super) fn eager_callback_slots(name: &str) -> &'static [usize] {
     }
 }
 
-pub(super) fn iterator_consumer(name: &str) -> bool {
-    matches!(name, "forEach" | "fold")
-}
-
 pub(super) fn site_arguments(
     position: Option<Position>,
     sites: &HashMap<(u32, u32), Vec<String>>,
