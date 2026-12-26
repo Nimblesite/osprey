@@ -63,7 +63,12 @@ pub(crate) fn gen_object(cg: &mut Codegen, fields: &[FieldAssignment]) -> Result
 /// `find_field_owner` falls back to the DECLARED layout whose `U` slot is a
 /// machine word, and `r.metadata` reads a string pointer as an integer.
 /// Implements [TYPE-GENERICS-DECL].
-fn gen_generic_record(cg: &mut Codegen, name: &str, fields: &[FieldAssignment]) -> Result<Value> {
+fn gen_generic_record(
+    cg: &mut Codegen,
+    name: &str,
+    type_args: &[osprey_ast::TypeExpr],
+    fields: &[FieldAssignment],
+) -> Result<Value> {
     let declared = cg
         .ctor_layout(name)
         .ok_or_else(|| CodegenError::unknown(name))?;
@@ -75,6 +80,7 @@ fn gen_generic_record(cg: &mut Codegen, name: &str, fields: &[FieldAssignment]) 
             Ok((field, value))
         })
         .collect::<Result<Vec<_>>>()?;
+    let vals = construct::erase_parameters(cg, name, type_args, vals)?;
     let shape: Vec<String> = vals
         .iter()
         .map(|(_, v)| {

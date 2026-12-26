@@ -75,6 +75,8 @@ mod first_match;
 mod fresh_cascade;
 #[path = "dart_flavor/generic_vtable.rs"]
 mod generic_vtable;
+#[path = "dart_flavor/held_nulls.rs"]
+mod held_nulls;
 #[path = "dart_flavor/imperative.rs"]
 mod imperative;
 #[path = "dart_flavor/interpolated_code.rs"]
@@ -159,6 +161,8 @@ mod try_writes;
 mod unset_locals;
 #[path = "dart_flavor/void_arrow_callbacks.rs"]
 mod void_arrow_callbacks;
+#[path = "dart_flavor/whole_numbers.rs"]
+mod whole_numbers;
 #[path = "dart_flavor/write_order.rs"]
 mod write_order;
 #[path = "dart_flavor/written_maps.rs"]

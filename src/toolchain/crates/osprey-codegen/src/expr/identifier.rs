@@ -25,7 +25,7 @@ fn file_binding(cg: &mut Codegen, name: &str) -> Result<Value> {
         return crate::globals::read(cg, name).ok_or_else(|| CodegenError::unknown(name));
     }
     if cg.is_ctor(name) {
-        return crate::aggregate::gen_constructor(cg, name, &[]);
+        return crate::aggregate::gen_constructor(cg, name, &[], &[]);
     }
     if cg.fn_params.contains_key(name) || cg.extern_params.contains_key(name) {
         return crate::closure::named_fn_cell(cg, name);

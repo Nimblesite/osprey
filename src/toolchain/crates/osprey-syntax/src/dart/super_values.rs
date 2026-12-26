@@ -145,7 +145,7 @@ impl<'a> Lowerer<'a> {
         let mut given = Vec::new();
         for (param, arg) in args {
             let expected = chain.parameter_type(class, ctor, param);
-            let value = self.lower_constructor_arg(&arg.value, expected.as_ref());
+            let value = self.lower_typed_value(&arg.value, expected.as_ref());
             given.push(FieldAssignment {
                 name: param.name.clone(),
                 value: self.capture_if_effectful(value, pos, &mut built.ran),

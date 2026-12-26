@@ -134,7 +134,7 @@ impl Lowerer<'_> {
             .find_map(|key| signatures?.get(&key));
         let params = found.into_iter().flat_map(|found| &found.params);
         params
-            .map(|(name, _, _, ty)| (name.as_str(), ty.as_ref()))
+            .map(|(name, _, ty)| (name.as_str(), ty.as_ref()))
             .collect()
     }
 

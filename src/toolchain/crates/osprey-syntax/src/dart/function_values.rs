@@ -53,15 +53,14 @@ impl Lowerer<'_> {
             _ => return None,
         };
         let sig = self.project?.static_sigs.get(&key)?;
-        let param =
-            |(at, (name, _, _, ty)): (usize, &(String, bool, _, Option<DartType>))| DartParam {
-                name: name.clone(),
-                ty: ty.clone().filter(|ty| self.is_concrete(ty)),
-                is_named: at >= sig.positional,
-                is_optional: false,
-                formal: ParamFormal::Plain,
-                default: None,
-            };
+        let param = |(at, (name, _, ty)): (usize, &(String, _, Option<DartType>))| DartParam {
+            name: name.clone(),
+            ty: ty.clone().filter(|ty| self.is_concrete(ty)),
+            is_named: at >= sig.positional,
+            is_optional: false,
+            formal: ParamFormal::Plain,
+            default: None,
+        };
         let params: Vec<_> = sig.params.iter().enumerate().map(param).collect();
         let sorted = in_name_order(params.clone());
         let same = params

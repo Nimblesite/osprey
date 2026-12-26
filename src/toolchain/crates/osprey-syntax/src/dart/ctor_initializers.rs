@@ -117,7 +117,7 @@ impl Lowerer<'_> {
             .iter()
             .find(|entry| entry.name == param)
             .and_then(|entry| entry.ty.as_ref());
-        self.lower_constructor_arg(value, expected)
+        self.lower_typed_value(value, expected)
     }
 
     /// Turn the constructor's arguments in `fields`, each under its parameter's
@@ -221,7 +221,7 @@ impl Lowerer<'_> {
         let cells = std::mem::take(&mut self.local_cells);
         let fields = std::mem::take(&mut self.current_fields);
         drop(self.install_parameter_types(params));
-        let value = self.lower_constructor_arg(value, expected);
+        let value = self.lower_typed_value(value, expected);
         (self.bindings, self.local_cells) = (locals, cells);
         self.current_fields = fields;
         value

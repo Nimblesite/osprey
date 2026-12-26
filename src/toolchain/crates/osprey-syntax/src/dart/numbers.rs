@@ -69,17 +69,6 @@ pub(super) fn as_double(value: &DartExpr) -> Option<DartExpr> {
                 operand: Box::new(as_double(operand)?),
             })
         }
-        DartExpr::Binary {
-            op,
-            left,
-            right,
-            pos,
-        } if op == "??" => Some(DartExpr::Binary {
-            op: op.clone(),
-            left: left.clone(),
-            right: Box::new(as_double(right)?),
-            pos: *pos,
-        }),
         DartExpr::Ternary {
             cond,
             then_expr,
@@ -107,6 +96,8 @@ impl Lowerer<'_> {
         args: &[DartArg],
         ty: &str,
     ) -> Option<Expr> {
+        let settled = self.widened_fallback(target);
+        let target = settled.as_ref().unwrap_or(target);
         match (ty, field, args) {
             (_, "clamp", [lo, hi]) if lo.name.is_none() && hi.name.is_none() => {
                 return Some(self.lower_clamp(target, &lo.value, &hi.value, ty == "double"));

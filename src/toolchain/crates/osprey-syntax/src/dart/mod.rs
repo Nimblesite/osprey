@@ -118,6 +118,7 @@ mod member_slots;
 mod mirrored_locals;
 mod mutable_store;
 mod nullable;
+mod open_fallbacks;
 mod operand_order;
 mod operators;
 mod ordering;
@@ -153,6 +154,7 @@ mod token;
 mod try_cells;
 mod try_lower;
 mod uncaught;
+mod whole_statics;
 mod write_order;
 mod written_params;
 
@@ -274,7 +276,10 @@ fn lower_with_slots(
     shared: bool,
 ) -> (hierarchy::ProjectIndex, Vec<Option<lower::LowerOutput>>) {
     loop {
-        let index = build_index(files, libraries, shared);
+        let mut index = build_index(files, libraries, shared);
+        if whole_statics::settle(files, &index.mutable_statics) {
+            index = build_index(files, libraries, shared);
+        }
         let mut outputs = lower_files(files, libraries, &index);
         // A family's generic method gets a slot per type-argument tuple its call
         // sites fix, so the project is lowered once to find them before it is
