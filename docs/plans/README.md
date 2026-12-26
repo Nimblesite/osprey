@@ -61,7 +61,8 @@ Take the first unfixed one before anything in the table below. Each was run on 2
 23. [#930](https://github.com/Nimblesite/osprey/issues/930) a match arm that can never run is accepted when the match is flat, such as a second `true`. No value is lost. **Open.**
 24. [#933](https://github.com/Nimblesite/osprey/issues/933) `listAppend` of a `Result` passes `--check` and does not build. **Open.**
 25. [#934](https://github.com/Nimblesite/osprey/issues/934) `use _ <- f(a)` left the value it throws away readable as `_`. Fixed on PR 879.
-26. [#936](https://github.com/Nimblesite/osprey/issues/936) under ARC a function with hundreds of statements takes minutes to compile and keeps every temporary until it ends. **Open.**
+26. [#936](https://github.com/Nimblesite/osprey/issues/936) a function with hundreds of statements, or a match with hundreds of arms, takes minutes to compile. Under ARC it also keeps every temporary until it ends. **Open.**
+27. [#942](https://github.com/Nimblesite/osprey/issues/942) a name bound to a bare `Error` or `[]` passes `--check` and does not build. **Open.**
 
 ## Order of attack
 
