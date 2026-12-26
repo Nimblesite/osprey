@@ -1,0 +1,29 @@
+Assets:Cash            -882.44 EUR
+Assets:FIFO                  3 ACME {29.99 EUR, 2025-01-20, "cheap"}
+Assets:FIFO                7.5 ACME {31.2 EUR, 2025-02-01}
+Assets:HIFO                  5 ACME {29.99 EUR, 2025-01-20, "cheap"}
+Assets:HIFO                5.5 ACME {31.2 EUR, 2025-02-01}
+Assets:LIFO                  5 ACME {29.99 EUR, 2025-01-20, "cheap"}
+Assets:LIFO                1.5 ACME {31.2 EUR, 2025-02-01}
+Assets:LIFO                  4 ACME {35.45 EUR, 2025-01-15}
+Assets:NONE                  6 ACME {29.99 EUR, 2025-01-20, "cheap"}
+Assets:NONE                7.5 ACME {31.2 EUR, 2025-02-01}
+Assets:NONE                -50 ACME {31.2 EUR, 2025-06-01}
+Assets:NONE                  4 ACME {35.45 EUR, 2025-01-15}
+Assets:STRICT                5 ACME {29.99 EUR, 2025-01-20, "cheap"}
+Assets:STRICT              7.5 ACME {31.2 EUR, 2025-02-01}
+Assets:STRICT                4 ACME {35.45 EUR, 2025-01-15}
+Assets:STRICTWITHSIZE      7.5 ACME {31.2 EUR, 2025-02-01}
+Assets:STRICTWITHSIZE        4 ACME {35.45 EUR, 2025-01-15}
+Income:Gains              1.08 EUR
+
+Mistakes:
+Line 15: more than one lot of ACME fits.
+Line 27: there is not that much ACME to take out.
+Line 40: there is no such lot of ACME.
+Line 48: there is not that much ACME to take out.
+Line 69: there is not that much ACME to take out.
+Line 90: there is not that much ACME to take out.
+Line 111: there is not that much ACME to take out.
+Line 120: more than one amount in EUR is left out.
+Line 124: more than one amount in EUR is left out.

@@ -1,0 +1,40 @@
+2025-01-01 open Assets:A
+2025-01-01 open Assets:B
+2025-01-01 open Expenses:C
+
+2025-02-01 * "the whole amount, in two kinds of money"
+  Assets:A  12.50 EUR
+  Assets:A  3.00 USD
+  Assets:B
+2025-02-02 * "the units"
+  Assets:A  ACME @ 12.50 EUR
+  Assets:B  -100.00 EUR
+2025-02-03 * "the money of the units"
+  Assets:A  7.25
+  Assets:B  -7.25 EUR
+2025-02-04 * "the price of one"
+  Assets:A  3 ACME @ EUR
+  Assets:B  -100.00 EUR
+2025-02-05 * "the price of all"
+  Assets:A  3 ACME @@
+  Assets:B  -100.00 EUR
+2025-02-06 * "the cost of one"
+  Assets:A  7 GOLD {EUR}
+  Assets:B  -100.00 EUR
+2025-02-07 * "the cost of one beside a fee"
+  Assets:A  7 GOLD {# 9.95 EUR}
+  Assets:B  -100.00 EUR
+2025-02-08 * "the fee"
+  Assets:A  7 GOLD {12.00 # EUR}
+  Assets:B  -100.00 EUR
+2025-02-09 * "the cost of all"
+  Assets:A  7 GOLD {{EUR}}
+  Assets:B  -90.09 EUR
+2025-02-10 * "rounded to the cent"
+  Assets:A  3.333 ACME @ 1.2345 EUR
+  Expenses:C  0.01 EUR
+  Assets:B
+2025-02-11 * "nothing is left"
+  Assets:A  5 EUR
+  Expenses:C  -5 EUR
+  Assets:B

@@ -49,19 +49,27 @@ deepEnd (bytes, n, last, from, pick) =
     k = wrapMul (wrapSub (pick, deepFrom), 3)
     end = nestEnd (bytes, n, last, from, listGet (deeps, k) ?: "", listGet (deeps, wrapAdd (k, 1)) ?: "", 1)
     if end <= 0 => end else wrapAdd (wrapMul (end, packed), parseInt (listGet (deeps, wrapAdd (k, 2)) ?: "") ?: 0)
-// a token on the stack, with its text when a form asks for it
-// what the grammar gets of a token: nothing, its text, or its text without the quotes around it
-tokenText (whole, plain, bytes, base, i, to, keep) = if
+// the line that a place in the file is on, looked up among the places where lines begin
+lineAmong (starts, at_, low, high) = if wrapAdd (low, 1) >= high => high else
+    middle = shiftRight (wrapAdd (low, high), 1)
+    if place_ (starts, middle) <= at_ => lineAmong (starts, at_, middle, high) else lineAmong (starts, at_, low, middle)
+// what the grammar gets of a token: nothing, its text, or its text without the quotes around it. The text comes with its line in
+// front where a form asks for that
+tokenText (whole, starts, plain, bytes, base, i, to, keep) = if
     keep == 0 => ""
     keep == 1 => cutOf (whole, plain, bytes, base, i, to)
-    else => cutOf (whole, plain, bytes, base, wrapAdd (i, 1), wrapSub (to, 1))
+    keep == 2 => cutOf (whole, plain, bytes, base, wrapAdd (i, 1), wrapSub (to, 1))
+    else => "${lineAmong (starts, wrapAdd (base, i), 0, length starts)} " + tokenText (whole, starts, plain, bytes, base, i, to, wrapSub (keep, 2))
+// a token on the stack, with its text when a form asks for it
 withToken (at_, text, keep, stack) = if keep == 0 => Nothing_ at_ stack else Text at_ text stack
 atOnce = 65536
-// `kept` is all of a file that can be read only once, such as what another program sends
+// `kept` is all of a file that can be read only once, such as what another program sends. `starts` is where its lines begin, for a
+// language that asks for them
 type File =
     path : string
     size : int
     kept : List<int>
+    starts : List<int>
 // a word such as `for` does not end inside `forest`
 isWordByte b = b >= 97 && b <= 122 || b >= 65 && b <= 90 || b >= 48 && b <= 57 || b == 95
 nextPiece (file, start, held) = readFileBytes (file.path, start, max pieceSize (wrapMul (held, 2))) ?: []
@@ -119,7 +127,7 @@ run (file, whole, plain, bytes, base, n, last, from, ended, symbol, state_, stac
             run (file, whole, pure, bytes, base, n, last, begin, end, kind, topOf_ less, less, was, to)
         todo > 0 && !((listGet (wholes, kind) ?: 0) == 1 && end < n && isWordByte (place_ (bytes, end))) =>
             keep = (listGet (keeps, kind) ?: 0)
-            text = tokenText (whole, pure, bytes, base, begin, end, keep)
+            text = tokenText (whole, file.starts, pure, bytes, base, begin, end, keep)
             above = if todo > atOnce => now_ (wrapSub (todo, atOnce), text, stack) else withToken (wrapSub (todo, 1), text, keep, stack)
             run (file, whole, plain, bytes, base, n, last, end, end, -1, topOf_ above, above, wrapAdd (base, begin), wrapAdd (base, end))
         todo == -1 => finish stack
@@ -185,11 +193,16 @@ wrongAt (file, at_, from, to, stack) =
     behind = if to == 0 || before.line == here.line && !ended => "here" else "after " + shown (bytesAt (file, from, wrapSub (to, from)), wrapSub (to, from)) + (if before.line == here.line => "" else " on line ${before.line}")
     column = wrapAdd (seenLetters (bytesAt (file, here.start, wrapSub (if ended => to else at_, here.start)), 0, 0), 1)
     "Line ${here.line}, column ${column}: I found ${found_ (file, at_)}, but ${behind} the language wants ${expected (marksOf stack)}."
-begin (file, whole, bytes, last) = run (file, whole, true, bytes, 0, length bytes, last, 0, 0, -1, 0, Nothing_ 0 Bottom, 0, 0)
+startsIn (bytes, base, i, all) = if i >= length bytes => all else startsIn (bytes, base, wrapAdd (i, 1), if place_ (bytes, i) == 10 => listAppend (all, wrapAdd (base, wrapAdd (i, 1))) else all)
+startsFrom (file, base, all) = if base >= file.size => all else startsFrom (file, wrapAdd (base, pieceSize), startsIn (bytesAt (file, base, pieceSize), base, 0, all))
+asksForLines = foldList (keeps, false, \(yes, one) => yes || one > 2)
+begin (file_, whole, bytes, last) =
+    file = if asksForLines => file_(starts = startsFrom (file_, 0, [0])) else file_
+    run (file, whole, true, bytes, 0, length bytes, last, 0, 0, -1, 0, Nothing_ 0 Bottom, 0, 0)
 runOn path = match fileSize path
-    Success size => begin (File(path = path, size = size, kept = []), readFile path ?: "", [], size == 0)
+    Success size => begin (File(path = path, size = size, kept = [], starts = []), readFile path ?: "", [], size == 0)
     Error _ => match readFileBytes (path, 0, wrapAdd (farEnd, 1))
-        Success bytes => if length bytes > farEnd => "This is too long to come from another program. Put it into a file first." else begin (File(path = path, size = length bytes, kept = bytes), "", bytes, true)
+        Success bytes => if length bytes > farEnd => "This is too long to come from another program. Put it into a file first." else begin (File(path = path, size = length bytes, kept = bytes, starts = []), "", bytes, true)
         Error why => "${path} cannot be read: ${why}"
 wrong_ = runOn (listGet (args (), 0) ?: "/dev/stdin")
 forEachList (if wrong_ == "" => [] else [wrong_], print)

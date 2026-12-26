@@ -83,7 +83,8 @@ isAloneFine scanner =
     brief = briefly (nexts, mapList (nexts, \_ => false))
     foldList (range (0, length scanner.machine.sets) |> toList, true, \(yes, i) => yes && isAlone (scanner, i, listGet (scanner.machine.sets, i) ?: [])) && foldList (scanner.rows, true, \(yes, row) => yes && isSwift (nexts, brief, row))
 isWholeWord kind = isWordKind kind && isWordByte (byteOf (kind, wrapSub (length kind, 2)))
-keepOf (with, language, kind) = if isAsked (with, kind) => (if foldList (language.tokens, false, \(yes, one) => yes || nameOfToken one == kind && howUsed one == "inner") => 2 else 1) else 0
+isInner (language, kind) = foldList (language.tokens, false, \(yes, one) => yes || nameOfToken one == kind && howUsed one == "inner")
+keepOf (with, language, kind) = if !(isAsked (with, kind) || isPlaced (with, kind)) => 0 else (if isInner (language, kind) => 2 else 1) |> \keep => if isPlaced (with, kind) => wrapAdd (keep, 2) else keep
 // whether no text with brackets inside begins with a token that can go on: then the longest token is the one where the machine stops
 isAlone (scanner, i, items) = isEmpty (endedIn (scanner.net, items)).deeps || foldList (range (0, length scanner.classes.bytes) |> toList, true, \(yes, k) => yes && (listGet (scanner.machine.cells, wrapAdd (wrapMul (i, length scanner.classes.bytes), k)) ?: 0) == 0)
 deepsOf net = foldList (range (0, length net.bits) |> toList, [], \(all, i) => deepAt (net, all, i))
@@ -153,6 +154,7 @@ readerText (with, language, tables, scanner) =
     numbersText ("finishes", flattened (mapList (fused.lines, \one => [one.pops, one.rule]))),
     (if isEmpty deeps => "deeps : List<string>\n" else "") + textsText ("deeps", deeps) + textsText ("words", grammar.words),
     "wordCount = ${count}\nruleCount = ${length grammar.rules}\nskipped = ${count}\naloneFine = ${isAloneFine scanner}\nanyRow = ${wrapMul (wrapSub (length scanner.rows, 1), length scanner.machine.sets)}\n",
+    (if any_ (grammar.words, \kind => isPlaced (with, kind)) => "textIn_ word_ = drop (word_, wrapAdd (indexOf (word_, \" \") ?: 0, 1))\nlineIn_ word_ = parseInt (take (word_, indexOf (word_, \" \") ?: 0)) ?: 0\n" else ""),
     "goesTo (stack, symbol) = listGet (gotos, wrapAdd (wrapMul (topOf_ stack, ruleCount), symbol)) ?: 0\n",
     join (mapList (range (1, length fused.lines) |> toList, \i => lineCode (with, i, fusedLine (fused, i))), "") + join (mapList (quick.lines, \i => nowText (with, i, fusedLine (fused, i))), ""),
     "now_ (line, text, stack) = match line\n" + join (mapList (quick.lines, \i => "    ${i} => now${i}_ (text, stack)\n"), "") + "    _ => Bottom\n",

@@ -1,0 +1,47 @@
+option "title" "Nothing here is right"
+option "colour" "red"
+plugin "my.own.plugin"
+2025-01-01 open Assets:Bank EUR
+2025-01-01 open Assets:Shares "SOMEHOW"
+2025-01-01 open Assets:Bank
+2025-01-01 open Savings:Jar
+2025-01-01 open Equity:Opening
+poptag #never
+pushtag #always
+
+2025-01-02 * "money that the account is not for"
+  Assets:Bank  5 USD
+  Equity:Opening
+2025-01-03 * "an account that no one opened"
+  Assets:Bnak  5 EUR
+  Equity:Opening
+2024-12-31 * "too early"
+  Assets:Bank  5 EUR
+  Equity:Opening
+2025-01-04 * "two lines without an amount"
+  Assets:Bank  5 EUR
+  Equity:Opening
+  Equity:Opening
+2025-01-05 * "off by a lot"
+  Assets:Bank  5.00 EUR
+  Equity:Opening  -4.00 EUR
+  Equity:Opening  -3.00 USD
+2025-01-06 * "a price below zero"
+  Assets:Shares  5 ACME @ -4.00 EUR
+  Equity:Opening
+2025-01-07 * "a cost in one money and a price in another"
+  Assets:Shares  5 ACME {4.00 EUR} @ 5.00 USD
+  Equity:Opening
+2025-01-08 * "two days and two names"
+  Assets:Shares  5 ACME {4.00 EUR, 2025-01-01, 2025-01-02, "a", "b"}
+  Equity:Opening
+2025-01-09 * "divided by nothing at all" 
+  Assets:Bank  (1 + 2) * -3 EUR
+  Equity:Opening
+2025-02-01 balance Assets:Bank 1,000 EUR
+2025-02-02 close Assets:Bank
+2025-02-03 close Assets:Bank
+2025-02-04 close Assets:Jar
+2025-02-05 * "after the end"
+  Assets:Bank  1 EUR
+  Equity:Opening

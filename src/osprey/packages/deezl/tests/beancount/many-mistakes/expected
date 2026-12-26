@@ -1,0 +1,33 @@
+Nothing here is right
+
+Assets:Bank       2 EUR
+Assets:Bank       5 USD
+Assets:Bnak       5 EUR
+Assets:Shares     5 ACME
+Assets:Shares     5 ACME {4 EUR, 2025-01-01, "a"}
+Assets:Shares     5 ACME {4 EUR, 2025-01-07}
+Equity:Opening  -66 EUR
+Equity:Opening   -8 USD
+
+Mistakes:
+Line 0: `#always` is set and never taken back.
+Line 2: there is no option `colour`.
+Line 3: the plugin my.own.plugin is a Python program and does not run here.
+Line 5: there is no way of booking called SOMEHOW.
+Line 6: Assets:Bank is opened twice.
+Line 7: Savings:Jar does not begin with one of the 5 kinds of account.
+Line 9: `#never` is taken back but was never set.
+Line 12: Assets:Bank is not for USD.
+Line 15: Assets:Bnak is never opened.
+Line 18: Assets:Bank is not open on that day.
+Line 18: Equity:Opening is not open on that day.
+Line 21: more than one line leaves its amount open.
+Line 25: the transaction is off by 1 EUR and -3 USD.
+Line 30: a price is below zero.
+Line 33: the cost and the price are in different money.
+Line 36: a cost has two dates.
+Line 36: a cost has two labels.
+Line 41: Assets:Bank holds 1 EUR, not 1000 EUR.
+Line 43: Assets:Bank is closed twice.
+Line 44: Assets:Jar is closed but was never open.
+Line 45: Assets:Bank is not open on that day.

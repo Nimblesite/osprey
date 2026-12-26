@@ -1,0 +1,11 @@
+Assets:A   123456789012345678901234.5678 ACME
+Assets:A                     1234575.891 EUR
+Assets:A        0.0000000000000000000001 GOLD
+Assets:A                               1 USD
+Assets:B  -123456789012345678901234.5678 ACME
+Assets:B                      -1234575.9 EUR
+Assets:B       -0.0000000000000000000001 GOLD
+Assets:B                              -1 USD
+
+Mistakes:
+Line 19: Assets:A holds 1234575.891 EUR, not 5 EUR.

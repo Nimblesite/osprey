@@ -1,0 +1,31 @@
+option "inferred_tolerance_default" "JPY:1"
+option "infer_tolerance_from_cost" "TRUE"
+2025-01-01 open Assets:A
+2025-01-01 open Assets:B
+
+2025-02-01 * "half a cent"
+  Assets:A  10.005 EUR
+  Assets:B  -10.01 EUR
+2025-02-02 * "a cent"
+  Assets:A  10.00 EUR
+  Assets:B  -10.01 EUR
+2025-02-03 * "whole numbers"
+  Assets:A  10 EUR
+  Assets:B  -10 EUR
+2025-02-04 * "always allowed for yen"
+  Assets:A  100 JPY
+  Assets:B  -101 JPY
+2025-02-05 * "too much for yen"
+  Assets:A  100 JPY
+  Assets:B  -102 JPY
+2025-02-06 * "a tenth of a share is worth a lot"
+  Assets:A  1.5 ACME {239.43 USD}
+  Assets:B  -359.5 USD
+2025-02-07 * "but not that much"
+  Assets:A  1.5 ACME {239.43 USD}
+  Assets:B  -359.9 USD
+2025-03-01 balance Assets:A 20.00 ~ 0.01 EUR
+2025-03-01 balance Assets:A 30.01 EUR
+2025-03-01 balance Assets:A 30.00 EUR
+2025-03-02 balance Assets:A 3.0 ACME
+2025-03-02 balance Assets:B -20.0151 ~ 0.0052 EUR

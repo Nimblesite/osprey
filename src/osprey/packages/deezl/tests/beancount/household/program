@@ -1,0 +1,49 @@
+option "title" "A year at home"
+option "operating_currency" "EUR"
+2025-01-01 open Assets:Bank EUR
+2025-01-01 open Assets:Cash
+2025-01-01 open Assets:Broker "FIFO"
+2025-01-01 open Income:Salary EUR
+2025-01-01 open Income:Gains
+2025-01-01 open Expenses:Food
+2025-01-01 open Expenses:Rent
+2025-01-01 open Expenses:Travel
+2025-01-01 open Expenses:Fees
+2025-01-01 open Equity:Opening
+2025-01-01 open Liabilities:Card
+
+2025-01-01 commodity EUR
+  name: "Euro"
+2025-01-02 pad Assets:Bank Equity:Opening
+2025-01-03 balance Assets:Bank 1,250.40 EUR
+2025-01-05 * "Cafe Olé" "Two coffees" #food ^receipt-17
+  Expenses:Food  7.80 EUR ; one was cold
+  Assets:Cash
+pushtag #trip
+2025-02-10 * "Tram" "Day ticket"
+  Expenses:Travel  8.10 CHF @ 1.06 EUR
+  Assets:Cash
+2025-02-11 ! "Hotel"
+  Expenses:Travel  2 * 119.50 EUR
+  Liabilities:Card
+poptag #trip
+2025-02-28 * "Employer" "Salary"
+  Assets:Bank  2,300.00 EUR
+  Income:Salary
+2025-03-01 * "Landlord"
+  note: "paid by standing order"
+  Expenses:Rent  840.00 EUR
+  Assets:Bank
+2025-03-04 * "Broker" "Buy"
+  Assets:Broker  10 ACME {31.20 EUR}
+  Assets:Broker  5 ACME {33.00 EUR, 2025-03-03, "second"}
+  Expenses:Fees  4.95 EUR
+  Assets:Bank
+2025-06-20 * "Broker" "Sell"
+  Assets:Broker  -8 ACME {} @ 36.10 EUR
+  Expenses:Fees  4.95 EUR
+  Assets:Bank  283.85 EUR
+  Income:Gains
+2025-06-21 balance Assets:Bank 2,512.30 EUR
+2025-07-01 price ACME 37.00 EUR
+2025-12-31 note Assets:Bank "Statement 12 filed"

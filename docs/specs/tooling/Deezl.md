@@ -20,6 +20,7 @@ Three conditions make this possible: the definition has no rules of logic, one w
 - Steps that always follow each other are joined into one when the reader is written.
 - The table of words stops as soon as no word that is allowed in this place can still follow, so a long run of letters is read once.
 - What a repeated part collects grows at the same cost for every piece, and becomes a list when a form reads it.
+- `{line}` is the line of the form's first word, so a form that uses it must begin with a word of its own. A language that never asks for lines does not pay for them.
 - The file is read in pieces of 64 KiB, and a piece grows for a word that is longer. Input that can be read only once, such as a pipe, is held as a whole and may have up to 32 MiB.
 - Answers and refusals are those of the general reader, and a program with a mistake prints nothing but its refusal.
 

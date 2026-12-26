@@ -33,10 +33,17 @@ helperShape (with, helper, values) =
         else => Shape_(maker = "H" + drop (helper, 1), values = values)
 isAsked (with, kind) = foldList (with.grammar.lines, false, \(yes, line) => yes || foldList (line.pieces, false, \(found, piece) => found || piece.kind == kind && piece.label != ""))
 
+noPiece = Piece(kind = "", least = 0, label = "")
+pieceName i = "v${i}_"
+// a form that writes {line} asks where its first word stands. The text of such a word comes with its line in front
+firstKind line = (listGet (line.pieces, 0) ?: noPiece).kind
+isPlaced (with, kind) = foldList (with.grammar.lines, false, \(yes, line) => yes || line.form >= 0 && firstKind line == kind && contains (tokenAt (with.texts, line.form), "{line}"))
+wordAt (with, kind, i) = if isPlaced (with, kind) => "(textIn_ ${pieceName i})" else pieceName i
+lineFor with = worthAt (with, 0, 0) |> \word_ => if startsWith (word_, "(textIn_ ") => "(lineIn_ " + drop (word_, 9) else ""
+
 worthAt (with, i, k) = tokenAt (listGet (with.given, i) ?: [], k)
 // what a line has for one label: single values, and lists from the repeated parts in it
 type Share = Single string | Several string
-noPiece = Piece(kind = "", least = 0, label = "")
 givenBy (with, piece, i, label) = if
     isHelper piece.kind =>
         slots = slotsOf (with, piece.kind)
@@ -72,13 +79,12 @@ asList (with, label, all) =
     if text != "" => text else if isFold label => "(${fold.first})" else "[]"
 usesList (with, line, label) = asList (with, label, givens (with, line, label))
 
-pieceName i = "v${i}_"
 slotName (i, k) = "v${i}_${k}_"
 // the values that a line takes off the stack. What no form asked for is left there unread
 shapeTaken (with, piece, i) = if
     isHelper piece.kind => helperShape (with, piece.kind, mapList (range (0, length (slotsOf (with, piece.kind))) |> toList, \k => slotName (i, k)))
     isRuleKind (with, piece.kind) => Shape_(maker = "V${ruleNumber (with, piece.kind)}", values = [pieceName i])
-    isAsked (with, piece.kind) => Shape_(maker = "Text", values = [pieceName i])
+    isAsked (with, piece.kind) || isPlaced (with, piece.kind) => Shape_(maker = "Text", values = [pieceName i])
     else => Shape_(maker = "Nothing_", values = [])
 
 // the text of a form with a value in every hole
@@ -110,7 +116,7 @@ gapMark = "\ev"
 fillGap (with, line, all, piece) = match piece
     Said_ text => all(text = if endsWith (all.text, "\e]") => take (all.text, wrapSub (length all.text, 2)) + drop (text, 1) else all.text + text)
     Gap hole listed =>
-        value = if listContains (["", "quoted", "apart", "fold"], hole.how) => valueFor (with, line, hole, listed) else ""
+        value = if hole.name == "line" => lineFor with else if listContains (["", "quoted", "apart", "fold"], hole.how) => valueFor (with, line, hole, listed) else ""
         before = if listed => take (all.text, wrapSub (length all.text, 1)) else all.text
         Filled(text = before + "${gapMark}${length all.values}${gapMark}" + (if listed => "\e]" else ""), wrong = if value == "" => "{${hole.name}} " + all.wrong else all.wrong, values = listAppend (all.values, value))
 fillAllGaps (with, line) = foldList (textsIn (foldHoles (tokenAt (with.texts, line.form))), Filled(text = "", wrong = "", values = []), \(all, piece) => fillGap (with, line, all, piece))
@@ -125,5 +131,5 @@ madeFrom (with, line) = if
 inBrackets text = if contains (text, besideMark) || startsWith (text, "v") && !(contains (text, " ")) || startsWith (text, "[") || startsWith (text, "(") && endsWith (text, ")") => text else "(${text})"
 worthOf : (Kinds, Making) -> List<string> ![div]
 worthOf (with, tree) = match tree
-    Was j piece => if isHelper piece.kind => mapList (range (0, length (slotsOf (with, piece.kind))) |> toList, \k => slotName (j, k)) else [pieceName j]
+    Was j piece => if isHelper piece.kind => mapList (range (0, length (slotsOf (with, piece.kind))) |> toList, \k => slotName (j, k)) else [wordAt (with, piece.kind, j)]
     Made i parts => madeFrom (with(given = mapList (parts, \part => mapList (worthOf (with, part), inBrackets))), lineAt (with.grammar, i))

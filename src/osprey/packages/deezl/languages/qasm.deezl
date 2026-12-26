@@ -36,10 +36,10 @@ qasm = [
     is angle "number" [decimal] "Number {decimal quoted}",
     is angle "pi" ["pi"] "Named \"pi\"",
     is angle "named" [label] "Named {name quoted}",
-    is angle "function" [called "of" functions, "(", angle, ")"] "Function {of quoted} ({angle})",
+    is angle "function" [called "of" functions, "(", angle, ")"] "Function {of quoted} ({angle apart})",
     pass angle ["(", angle, ")"],
     pass angle ["+", angle],
-    infixRight angle "power" ["^"] "Pair \"^\" ({left}) ({right})",
-    is angle "less" ["-", angle] "Pair \"-\" (Number \"0\") ({angle})",
-    infix angle "times" ["*", "/"] "Pair {op quoted} ({left}) ({right})",
-    infix angle "plus" ["+", "-"] "Pair {op quoted} ({left}) ({right})"]
+    infixRight angle "power" ["^"] "Pair \"^\" ({left}) ({right apart})",
+    is angle "less" ["-", angle] "Pair \"-\" (Number \"0\") ({angle apart})",
+    infix angle "times" ["*", "/"] "Pair {op quoted} ({left}) ({right apart})",
+    infix angle "plus" ["+", "-"] "Pair {op quoted} ({left}) ({right apart})"]

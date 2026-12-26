@@ -1,0 +1,173 @@
+// ---- the whole ledger. First what the file says about itself, then every day in its order
+names = ["Assets", "Liabilities", "Equity", "Income", "Expenses"]
+roots_ = mapList (names, \one => "name_" + toLowerCase one)
+noRules = Rules(title = "", roots = names, methods = [=>], method = "STRICT", share = half, always = [], alwaysBy = [], fromCost = false, opened = [=>], pushed = [], faults = [], auto = false)
+methods_ = ["STRICT", withSize, "NONE", "AVERAGE", "FIFO", "LIFO", "HIFO"]
+known_ = ["title", "operating_currency", "render_commas", "documents", "insert_pythonpath", "plugin_processing_mode", "long_string_maxlines", "conversion_currency", "account_previous_balances", "account_previous_earnings", "account_previous_conversions", "account_current_earnings", "account_current_conversions", "account_unrealized_gains", "account_rounding"]
+mistake (rules, line, text) = rules(faults = listAppend (rules.faults, Fault(line = line, text = text)))
+isNumber text = match parseFloat text
+    Success _ => !(contains (text, "e")) && !(startsWith (text, "-"))
+    Error _ => false
+rootSet (rules, name, value) = foldList (toList (range (0, length roots_)), rules, \(all, i) => if (listGet (roots_, i) ?: "") == name => all(roots = mapList (toList (range (0, length all.roots)), \k => if k == i => value else listGet (all.roots, k) ?: "")) else all)
+always_ (rules, line, value) =
+    parts_ = split (value, ":") ?: []
+    if length parts_ != 2 || !(isNumber (listGet (parts_, 1) ?: "")) => mistake (rules, line, "the option inferred_tolerance_default cannot be `${value}`") else rules(always = listAppend (rules.always, listGet (parts_, 0) ?: ""), alwaysBy = listAppend (rules.alwaysBy, num (listGet (parts_, 1) ?: "")))
+optionSet (rules, line, name, value) = if
+    name == "title" => rules(title = value)
+    listContains (roots_, name) => rootSet (rules, name, value)
+    listContains (known_, name) => rules
+    name == "booking_method" => if listContains (methods_, value) => rules(method = value) else mistake (rules, line, "the option booking_method cannot be `${value}`")
+    name == "tolerance_multiplier" || name == "inferred_tolerance_multiplier" => if isNumber value => rules(share = num value) else mistake (rules, line, "the option tolerance_multiplier cannot be `${value}`")
+    name == "inferred_tolerance_default" => always_ (rules, line, value)
+    name == "infer_tolerance_from_cost" => rules(fromCost = listContains (["TRUE", "1"], toUpperCase value))
+    else => mistake (rules, line, "there is no option `${name}`")
+withoutOne (all, one) = foldList (toList (range (0, length all)), -1, \(found, i) => if (listGet (all, i) ?: "") == one => i else found) |> \at_ => listConcat (listTake (all, at_), listDrop (all, wrapAdd (at_, 1)))
+opening_ (rules, line, account, currencies, method) =
+    twice = mapContains (rules.opened, account)
+    next = if twice => mistake (rules, line, "${account} is opened twice") else rules(opened = mapSet (rules.opened, account, currencies))
+    if method == "" || twice => next else if listContains (methods_, method) => next(methods = mapSet (next.methods, account, method)) else mistake (next, line, "there is no way of booking called ${method}")
+ruled (rules, item) = match item
+    Option line name value => optionSet (rules, line, name, value)
+    Push name => rules(pushed = listAppend (rules.pushed, name))
+    Pop line name => if listContains (rules.pushed, name) => rules(pushed = withoutOne (rules.pushed, name)) else mistake (rules, line, "`${name}` is taken back but was never set")
+    Plugin line name => if name == "beancount.plugins.auto_accounts" => rules(auto = true) else if name == "beancount.plugins.implicit_prices" => rules else mistake (rules, line, "the plugin ${name} is a Python program and does not run here")
+    Include line file => mistake (rules, line, "${file} is another file and is not read here")
+    Stray above => mistake (rules, wrapAdd (above, 1), "an indented line belongs to nothing")
+    _ => rules
+
+// the days in order; on one day accounts open first, then come the balances, then the rest, and accounts close last
+type Event =
+    day : int
+    rank : int
+    line : int
+    item : Item
+eventOf item = match item
+    Moves day line _ => Event(day = dayOf day, rank = 2, line = line, item = item)
+    Opens day line _ _ _ => Event(day = dayOf day, rank = 0, line = line, item = item)
+    Closes day line _ => Event(day = dayOf day, rank = 4, line = line, item = item)
+    Counted day line _ _ _ _ => Event(day = dayOf day, rank = 1, line = line, item = item)
+    Pads day line _ _ => Event(day = dayOf day, rank = 2, line = line, item = item)
+    Commodity day line _ => Event(day = dayOf day, rank = 2, line = line, item = item)
+    Says day line _ => Event(day = dayOf day, rank = 2, line = line, item = item)
+    _ => Event(day = -1, rank = 0, line = 0, item = item)
+manyItems = 16777216
+keyOf (events, i) = match listGet (events, i)
+    Success one => wrapAdd (wrapMul (wrapAdd (wrapMul (one.day, 8), one.rank), manyItems), i)
+    Error _ => i
+addEvent (events, all, key) = match listGet (events, left (key, manyItems))
+    Success one => listAppend (all, one)
+    Error _ => all
+inOrder items =
+    events = filterList (mapList (items, eventOf), \one => one.day > 0)
+    keys = listSort (mapList (toList (range (0, length events)), \i => keyOf (events, i)))
+    foldList (keys, [], \(all, key) => addEvent (events, all, key))
+isBroken move = brokenNow move || !(isFine move.each) || !(isFine move.more)
+moveOf part = match part
+    Line move => [move]
+    _ => []
+// 0 before the first line with money, 1 after it, and 2 once a tag comes too late
+lateTag (so, part) = match part
+    Line _ => max so 1
+    Tags => if so == 0 => 0 else 2
+    Remark => so
+moved (rules, books, day, line, parts) =
+    moves = foldList (parts, [], \(all, one) => listConcat (all, moveOf one))
+    faults = foldList (moves, books.faults, \(all, one) => if isEmpty one.faults => all else listConcat (all, one.faults))
+    tagged = if foldList (parts, 0, lateTag) == 2 => blame (books(faults = faults), line, "a tag comes after the first line with money") else books(faults = faults)
+    checked = foldList (moves, tagged, \(all, one) => named (rules, all, line, one.account))
+    if foldList (moves, false, \(yes, one) => yes || isBroken one) => blame (books, line, "a number or a day in it is not right") else transaction (rules, checked, dayText day, line, moves)
+
+noPad = Pad(line = 0, source = "", done = [])
+// ---- counting: what an account and all those below it hold, against what the file says. A pad before it fills the difference
+isWithin (account, above) = account == above || startsWith (account, above + ":")
+lotsWith (books, account) = listConcat (lotsOf (books, account), mapGet (books.put, account) ?: [])
+heldIn (books, account, currency) = foldList (foldList (mapKeys books.put, mapKeys books.held, addNew), nothing, \(all, name) => if isWithin (name, account) => foldList (lotsWith (books, name), all, \(more, one) => if one.currency == currency => plus (more, one.units) else more) else all)
+hasCosts (books, account, currency) = foldList (lotsOf (books, account), false, \(yes, one) => yes || one.currency == currency && one.paidIn != "")
+// lots are bought and sold without a look at what a pad has put there
+putIn (books, account, lot) = books(put = mapSet (books.put, account, putLot (mapGet (books.put, account) ?: [], lot, 0)))
+// what a pad fills is known from the balances after it. Until all are known, no account sees what another one's pads take
+padded_ (books, pad, line, account, currency, short) =
+    key = toString pad.line
+    noted = books(pads = mapSet (books.pads, account, pad(done = listAppend (pad.done, currency))))
+    lot = noLot(units = short, currency = currency, label = if hasCosts (books, account, currency) => toString line else "")
+    if isNothing short => noted else putIn (noted(fills = mapSet (noted.fills, key, listAppend (mapGet (noted.fills, key) ?: [], lot))), account, lot(label = ""))
+// a balance also ends the work of a pad for an account above its own
+padFor (books, line, account, currency, figure, allowed, above) =
+    pad = mapGet (books.pads, above) ?: noPad
+    short = minus (figure, heldIn (books, above, currency))
+    if !(isWithin (account, above)) || listContains (pad.done, currency) => books else padded_ (books, pad, line, above, currency, if isMore (absolute short, allowed) => short else nothing)
+counted (rules, books, day, line, account, figure, margins, currency) =
+    is_ = heldIn (books, account, currency)
+    allowed = if !(isEmpty margins) => given margins else if placesOf figure > 0 => times (Small 2 (placesOf figure), rules.share) else nothing
+    short = minus (figure, is_)
+    isRight = !(isMore (absolute short, allowed))
+    key = "${day} ${account} ${currency}"
+    twice = mapGet (books.counted, key) ?: figure
+    checked = if same (twice, figure) => books else blame (books, line, "${account} is counted twice on one day, with different results")
+    noted = checked(counted = mapSet (books.counted, key, twice))
+    padded = foldList (mapKeys noted.pads, noted, \(all, above) => padFor (all, line, account, currency, figure, allowed, above))
+    if isRight => padded else blame (padded, line, "${account} holds ${numberText is_} ${currency}, not ${numberText figure} ${currency}")
+closed_ (rules, books, line, account) =
+    here = named (rules, books, line, account)
+    // what is closed stays known as closed, even when it opens later
+    mark = "closed " + account
+    done = here(open = mapSet (if isOpen (books, account) => mapSet (here.open, account, "closed") else here.open, mark, "yes"))
+    if mapContains (books.open, mark) => blame (done, line, "${account} is closed twice") else if isOpen (books, account) || rules.auto && !(mapContains (rules.opened, account)) => done else blame (done, line, "${account} is closed but was never open")
+filledBy (books, account, source, lot) =
+    warned = if lot.label == "" => books else blame (books, parseInt lot.label ?: 0, "${account} holds ${lot.currency} at cost and cannot be padded")
+    putIn (putIn (warned, account, lot(label = "")), source, lot(label = "", units = less lot.units))
+padFrom (rules, books, line, account, source) =
+    here = uses (rules, false, line, uses (rules, false, line, books, account), source)
+    key = toString line
+    if here.padding => here(pads = mapSet (here.pads, account, Pad(line = line, source = source, done = []))) else match mapGet (here.fills, key)
+        Success lots => foldList (lots, here, \(all, one) => filledBy (allows (rules, allows (rules, all, line, account, one.currency), line, source, one.currency), account, source, one))
+        Error _ => blame (here, line, "the pad has nothing to fill")
+happened (rules, books, event) = match event.item
+    Moves _ line parts => moved (rules, books, event.day, line, parts)
+    Opens _ line account _ _ => named (rules, if mapContains (books.open, account) => books else books(open = mapSet (books.open, account, "open")), line, account)
+    Closes _ line account => closed_ (rules, books, line, account)
+    Counted _ line account figure margins currency => if !(isFine figure) || !(isFine (listGet (margins, 0) ?: nothing)) => blame (books, line, "a number or a day in it is not right") else counted (rules, allows (rules, uses (rules, true, line, books, account), line, account, currency), event.day, line, account, figure, margins, currency)
+    Pads _ line account source => padFrom (rules, books, line, account, source)
+    Commodity _ line currency => if mapContains (books.counted, "money " + currency) => blame (books, line, "${currency} is described twice") else books(counted = mapSet (books.counted, "money " + currency, nothing))
+    Says _ line account => if account == "" => books else uses (rules, true, line, books, account)
+    _ => books
+openedBy (rules, event) = match event.item
+    Opens _ line account currencies method => opening_ (rules, line, account, currencies, method)
+    _ => rules
+noBooks = Books(held = [=>], faults = [], open = [=>], pads = [=>], fills = [=>], padding = true, put = [=>], counted = [=>])
+isPad event = match event.item
+    Pads _ _ _ _ => true
+    _ => false
+badDays items = foldList (items, [], \(all, item) => eventOf item |> \one => if one.day == 0 => listAppend (all, Fault(line = one.line, text = "there is no such day")) else all)
+
+// ---- what is printed: every lot of every account, and then the mistakes in the order of their lines
+type Row =
+    account : string
+    amount : string
+    rest : string
+mark = "\t"
+rowsOf (books, account) = mapList (foldList (mapGet (books.put, account) ?: [], lotsOf (books, account), \(all, one) => putLot (all, one, 0)), \one => join ([account, one.currency, if one.paidIn == "" => "" else " {${numberText one.cost} ${one.paidIn}, ${one.date}${if one.label == "" => "" else ", \"${one.label}\""}}", numberText one.units], mark))
+rowFrom text =
+    parts_ = split (text, mark) ?: []
+    Row(account = listGet (parts_, 0) ?: "", amount = listGet (parts_, 3) ?: "", rest = (listGet (parts_, 1) ?: "") + (listGet (parts_, 2) ?: ""))
+// a letter such as `é` has more than one byte, and all but the first of them are from 128 to 191
+letters (text, i, count) = match byteAt (text, i)
+    Success b => letters (text, wrapAdd (i, 1), if b > 127 && b < 192 => count else wrapAdd (count, 1))
+    Error _ => count
+widest texts = foldList (texts, 0, \(all, one) => max all (letters (one, 0, 0)))
+faultLines faults =
+    keys = listSort (mapList (faults, \one => (padStart (toString one.line, 9, "0") ?: "") + mark + one.text))
+    foldList (keys, [], \(all, key) => if (listGet (all, wrapSub (length all, 1)) ?: "") == key => all else listAppend (all, key)) |> \all => mapList (all, \key => "Line ${parseInt (take (key, 9)) ?: 0}: ${drop (key, 10)}.")
+ledger items =
+    first = foldList (items, noRules, ruled)
+    events = inOrder items
+    rules = foldList (first.pushed, foldList (events, first, \(all, one) => openedBy (all, one)), \(all, one) => mistake (all, 0, "`${one}` is set and never taken back"))
+    once = foldList (events, noBooks, \(books, one) => happened (rules, books, one))
+    books = if foldList (events, false, \(yes, one) => yes || isPad one) => foldList (events, noBooks(padding = false, fills = once.fills), \(all, one) => happened (rules, all, one)) else once
+    rows = mapList (listSort (foldList (foldList (mapKeys books.put, mapKeys books.held, addNew), [], \(all, account) => listConcat (all, rowsOf (books, account)))), rowFrom)
+    wide = widest (mapList (rows, \one => one.account))
+    long = widest (mapList (rows, \one => one.amount))
+    faults = faultLines (listConcat (rules.faults, listConcat (badDays items, books.faults)))
+    title = if rules.title == "" => [] else [rules.title, ""]
+    lines = mapList (rows, \one => "${one.account}${repeat (" ", wrapSub (wide, letters (one.account, 0, 0))) ?: ""}  ${padStart (one.amount, long, " ") ?: one.amount} ${one.rest}")
+    print (join (listConcat (title, listConcat (lines, if isEmpty faults => [] else listConcat (["", "Mistakes:"], faults))), "\n"))

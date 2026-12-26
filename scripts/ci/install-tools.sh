@@ -215,8 +215,8 @@ finish_terraform() {
 }
 
 finish_deezl() {
-  # Ubuntu has no package of python-chess or Qiskit, and an old one of RDKit. RDKit needs numpy and Pillow, and Qiskit all that follows
-  # it. The hashes are for Python 3.12 to 3.14, on x86-64 and ARM.
+  # Ubuntu has no package of python-chess, Qiskit or Beancount 3, and an old one of RDKit. RDKit needs numpy and Pillow, and Qiskit and Beancount
+  # all that follows them. The hashes are for Python 3.12 to 3.14, on x86-64 and ARM.
   # pip cannot remove Ubuntu's own numpy, so the pinned one goes beside it, in the folder Python reads first.
   local folder=/tmp/deezl-wheels
   mkdir -p "$folder"
@@ -231,6 +231,10 @@ rustworkx==0.18.1 --hash=sha256:1ebd2441a51c68a784df8c62dc2e6f1a9f58c0eb1c2e21fd
 dill==0.4.1 --hash=sha256:1e1ce33e978ae97fcfcff5638477032b801c46c7c65cf717f95fbc2248f79a9d
 stevedore==5.10.0 --hash=sha256:47c48dc09e75933106c1bba0a7690eef3b5acecdb807df6d47cc40b2532fa927
 typing_extensions==4.16.0 --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8
+beancount==3.2.3 --hash=sha256:60a8febabd2e128c51ca1f8cdb4f86b02fd83fa20cfe9ecd74be5b1a32c3d40b --hash=sha256:1c85e85ff4c3f7b180bf3b51e0829889eeab7e893b27cde6ed28ee55f340a46c --hash=sha256:856a00d8f6cdfa0fdb33811efad0dc997df4101eba1de5415bc2bdc0f9a0aa59 --hash=sha256:89e66a583b8d6d5e5e23246eb0b0d2049fff9bcbaa40cc2569ac88e90bc8c95c --hash=sha256:f3035e4d81fef388bd51d28862a067e70f2c810745deadb1a1409623f30459ed --hash=sha256:1764843d42ff294bb3cd435bc7bfc1802d36976bb5a68ccbe9cdad36f415d88b
+click==8.5.1 --hash=sha256:8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37
+python-dateutil==4.0.0 --hash=sha256:a5e246f79eb80475e691bf93862cead98decd8a498cf53ba0516fcdc0f50dc1c
+regex==2026.12.25 --hash=sha256:caf8167b290f5e0c6f23739a119ca06a3044874d15fd663212574f996f7db0c7 --hash=sha256:88c41ebb270e3ecda19432fdc3a28d166308501184e3cc8ce1f20331eaf0d4f4 --hash=sha256:1891bd0c3f1cd78b49bfc2b62efd5d6c0885db2d683c998d9ebf826a4a1e0670 --hash=sha256:97eafcfd12b24e0d7a359d7ffa818b196e4640e01c6d9368881c06883072a2dc --hash=sha256:528cde676e276389b94c6897eebe1bae02ff4e7a67d8e84d805bd1043eb89b6d --hash=sha256:c5162086ed50e8e09bc8d2f12f1ce49028947768d34e4c2f1b1c5975f91d6732
 PINS
   sudo python3 -m pip install --break-system-packages --ignore-installed --no-deps --only-binary :all: --require-hashes -r "$folder/requirements.txt"
 }
