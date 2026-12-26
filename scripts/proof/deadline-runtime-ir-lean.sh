@@ -2,8 +2,8 @@
 # [IR-LEAN-DEADLINE-RT] [ERR-DEADLINE] [ERR-MODEL-GAPS-CLOCK]
 # Prove the compiled C runtime deadline helpers in `fiber_runtime.c`
 # (`fiber_cutoff_ms`, `fiber_ms_left`, `fiber_deadline_from_budget`,
-# `fiber_cutoff_reached`, `fiber_cutoff_remaining_ms`, `fiber_state_reached`,
-# `fiber_state_remaining_ms`) via `ir_lean --allow-declared` and replay every
+# `fiber_cutoff_reached`, `fiber_cutoff_remaining_ms`, `fiber_shielded`,
+# `fiber_state_reached`, `fiber_state_remaining_ms`) via `ir_lean --allow-declared` and replay every
 # theorem in Osprey's proof kernel across gc, arc and wasm32, then verify four
 # LLVM IR mutants lose their theorems in Lean's kernel.
 #   deadline-runtime-ir-lean.sh <osprey> [cc]
@@ -25,6 +25,7 @@ mkdir -p "$out/emitted" "$out/mutations"
   --func=fiber_deadline_from_budget \
   --func=fiber_cutoff_reached \
   --func=fiber_cutoff_remaining_ms \
+  --func=fiber_shielded \
   --func=fiber_state_reached \
   --func=fiber_state_remaining_ms \
   "$out/runtime.ll" | sed -E 's/, !tbaa ![0-9]+//' > "$out/emitted.ll"
@@ -48,7 +49,7 @@ translate() {
 prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedDeadlineRuntime.olean" EmittedDeadlineRuntime.lean; }
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 7 of 7' "$out/emitted/EmittedDeadlineRt.lean"
+grep -m1 'Translated 8 of 8' "$out/emitted/EmittedDeadlineRt.lean"
 prove_module "$out/emitted"
 
 export_and_replay() {
@@ -63,6 +64,7 @@ for name in cutoff_normal_adds cutoff_zero_budget_immediate cutoff_negative_budg
             cutoff_reached_before_is_false cutoff_reached_at_tie_is_true cutoff_remaining_before_is_one \
             untimed_never_expires committed_ignores_late_clock active_before_cutoff_runs \
             active_at_tie_sets_expired expired_flag_is_sticky \
+            shielded_ignores_expired_flag no_shield_leaves_the_deadline_on open_finally_shields committed_return_shields \
             remaining_committed_is_neg_one remaining_at_tie_marks_expired remaining_before_cutoff_clamps; do
   spawn export_and_replay "$name" "none"
 done
@@ -94,9 +96,10 @@ reject no-saturate 's/select i1 %[0-9]+, i64 9223372036854775807, i64 (%[0-9]+)/
 # 2. Break tie-expiry (`ms_left == 0` flipped to `< 0`, so `now == cutoff` no longer expires).
 reject tie-commits 's/icmp eq i64 (%[0-9]+), 0/icmp slt i64 \1, 0/' \
   cutoff_reached_at_tie_is_true active_at_tie_sets_expired remaining_at_tie_marks_expired
-# 3. Drop `committed` shield (`!timed || committed` flipped to `and`).
+# 3. Drop `committed` shield (`!timed || committed` flipped to `and`), and the `finally` shield with it.
 reject cleanup-expires-committed 's/or i1 (%[0-9]+), (%[0-9]+)/and i1 \1, \2/' \
-  committed_ignores_late_clock remaining_committed_is_neg_one
+  committed_ignores_late_clock shielded_ignores_expired_flag open_finally_shields committed_return_shields \
+  remaining_committed_is_neg_one
 # 4. Drop sticky `*expired = true` latch.
 reject skip-expired-mark 's/store i8 1, ptr (%[0-9]+)/store i8 0, ptr \1/' \
   active_at_tie_sets_expired remaining_at_tie_marks_expired
