@@ -93,7 +93,7 @@ partFrom (kind, all) =
 partsOf text = (takeParts (text, 0, [])).parts
 
 // ---- the lines of a definition
-type Line = Forms Relation string | Skips Part | Whens string string (List<string>) | Refuses string (List<string>) | Writes_ string string (List<string>) string | Knows string string | Reserves (List<string>)
+type Line = Forms Relation string | Skips Part | Whens string string (List<string>) | Refuses string (List<string>) | Writes_ string string (List<string>) string | Knows string string | Reserves (List<string>) | AnyCase
 formOf_ (of, name, parts, rightward, passes) = madeOf (Form(rule = ruleNameOf (onePart (partsOf of)), name = name, parts = partsOf (joined parts), rightward = rightward, passes = passes))
 // `is rule name parts text`: how it is written in the language, and the Osprey that it becomes
 is of name parts text = Forms (formOf_ (of, name, parts, false, false)) text
@@ -108,6 +108,8 @@ refuse sentence goals = Refuses sentence goals
 // another way to write a form, used where the goals hold
 // words that are never a name, even where a name could stand
 reserve words_ = Reserves words_
+// words of the grammar count in capitals and in small letters
+anyCase = AnyCase
 // how a form is written where a hole asks for it with {x @mode}
 also mode name text = Writes_ mode name [] text
 // the same, but only where the goals hold. Their names can be used in the text
@@ -204,6 +206,9 @@ withKnown (writing, one) = match one
 grammarIn one = match one
     Forms of _ => [of]
     _ => []
+isAnyCase one = match one
+    AnyCase => [true]
+    _ => []
 reservedIn one = match one
     Reserves all => all
     _ => []
@@ -228,7 +233,7 @@ languageOf lines =
     tokens = foldList (grammar, [], \(all, one) => foldList (one.form.parts, all, tokensIn))
     refusals = gather (lines, \one => refusalsIn (grammar, one))
     rules = gather (lines, \one => rulesIn (grammar, one))
-    Language(reserved = gather (lines, reservedIn), tokens = listConcat (tokens, if isEmpty skips => [Token_ "" (partsOf (either [some (among " \t\r\n"), emojiStyle])) "skip"] else skips), grammar = grammar, rules = rules, asks = aboutLists (), refusals = refusals)
+    Language(anyCase = !(isEmpty (gather (lines, isAnyCase))), reserved = gather (lines, reservedIn), tokens = listConcat (tokens, if isEmpty skips => [Token_ "" (partsOf (either [some (among " \t\r\n"), emojiStyle])) "skip"] else skips), grammar = grammar, rules = rules, asks = aboutLists (), refusals = refusals)
 deezl (lines, given) =
     language = languageOf lines
     output = mapList (listConcat (gather (lines, \one => writingsIn (language.grammar, one, true)), gather (lines, \one => writingsIn (language.grammar, one, false))), \writing => foldList (lines, writing, withKnown))

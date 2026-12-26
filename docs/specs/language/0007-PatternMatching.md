@@ -100,7 +100,10 @@ let first = match values {
 
 `name: Type` binds a value under the written type. Over a scrutinee whose
 static type is already `Type` the arm always selects and costs nothing at run
-time. Over an `any` it is a run-time type test: the arm selects a value of
+time. Any other type is a compile error, because nothing would test it. An arm
+may say less than the value's type (`any`, a generic type without its arguments,
+or the only variant of a union), and the name then keeps the value's own type.
+Over an `any` it is a run-time type test: the arm selects a value of
 exactly that type
 ([TYPE-ANY-REIFIED](0004-TypeSystem.md#matching-on-type--type-any-reified)),
 or of every instantiation when a generic type is named without its arguments

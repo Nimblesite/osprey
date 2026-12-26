@@ -54,10 +54,10 @@ fn builtinsByName() = {
     ])
 }
 
-fn inc(n: int) -> int = wrapAdd(n, 1)
-fn twice(n: int) -> int = wrapMul(n, 2)
-fn starred(text: string) -> string = "${text}*"
-fn quoted(text: string) -> string = "<${text}>"
+fn inc(n) = wrapAdd(n, 1)
+fn twice(n) = wrapMul(n, 2)
+fn starred(text: string) = "${text}*"
+fn quoted(text: string) = "<${text}>"
 fn runStage(n, stage) = stage(n)
 fn at3(stage) = stage(3)
 fn over3(stage) = stage(3) > 5

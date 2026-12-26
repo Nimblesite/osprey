@@ -479,6 +479,7 @@ int main(void) {
   t_input_lines();
   t_input_descriptor_states();
   t_input_allocation_failure();
+  t_stdin_lines();
   t_injected_refusals_report_enomem();
   // Last: it spends the bootstrap arena, and nothing after it may need one.
   t_bootstrap_arena_hands_out_only_its_own_bytes();

@@ -15,8 +15,8 @@ railway = [
     is layout "points" ["points", called "point" place, "stem", called "stem" place, "normal", called "normal" place, "reverse", called "reverse" place] "",
     is layout "step" ["step", called "route" place, "from", called "from" place, "to", called "to" place] "",
     is order "request" ["request", called "route" place] "",
-    is order "cancel" ["cancel", called "route" place] "Cancel {route shared}",
-    but "request" [every "sections" "x" "{route} passes {x}", every "normal" "p" "{route} needs {p} normal", every "reverse" "p" "{route} needs {p} reverse", every "clashes" "t" "{route} clashes with {t}"] "Request {route shared} [{clashes shared:, }] [{sections shared:, }] [{normal shared:, }] [{reverse shared:, }]",
+    is order "cancel" ["cancel", called "route" place] "Cancel {route quoted}",
+    but "request" [every "sections" "x" "{route} passes {x}", every "normal" "p" "{route} needs {p} normal", every "reverse" "p" "{route} needs {p} reverse", every "clashes" "t" "{route} clashes with {t}"] "Request {route quoted} [{clashes quoted:, }] [{sections quoted:, }] [{normal quoted:, }] [{reverse quoted:, }]",
 
     when connects [a "track" ["from a", "to b"]],
     when connects [a "track" ["from b", "to a"]],

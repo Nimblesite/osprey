@@ -177,13 +177,13 @@ askedBy (ready, entries) = foldList (entries, [], \(all, one) => foldList ((stag
 reachOf : (Source, int, Lexeme) -> int ![div]
 reachOf (text, i, one) = if
     one.word == "" => readTo (one.reader, text, i)
-    isHere (text, i, one.word) && endsAWord (text, one.word, wrapAdd (i, length one.word)) => wrapAdd (i, length one.word)
+    isWord (text, i, one.word) && endsAWord (text, one.word, wrapAdd (i, length one.word)) => wrapAdd (i, length one.word)
     else => i
 farthest : (Source, List<string>, int, Reach, Lexeme) -> Reach ![div]
 farthest (text, reserved, i, best, one) =
     to = reachOf (text, i, one)
     if
-        one.word == "" && to >= best.to && !(isEmpty reserved) && listContains (reserved, cutOut (text, i, to)) => best
+        one.word == "" && to >= best.to && !(isEmpty reserved) && isReserved (text, reserved, cutOut (text, i, to)) => best
         to > best.to => Reach(to = to, symbols = [one.symbol])
         to == best.to && to > i => best(symbols = listAppend (best.symbols, one.symbol))
         else => best

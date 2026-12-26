@@ -114,6 +114,8 @@ regressions/basics/operators/structural_equals.test.ospml
 regressions/basics/osprey_mega_showcase.test.osp
 regressions/basics/osprey_mega_showcase.test.ospml
 regressions/basics/osprey_mega_showcase.test.py
+regressions/basics/pattern_matching/cases_in_results.test.osp
+regressions/basics/pattern_matching/cases_in_results.test.ospml
 regressions/basics/pattern_matching/conditional_expressions.test.osp
 regressions/basics/pattern_matching/conditional_expressions.test.ospml
 regressions/basics/processes/async_process_management.test.osp
