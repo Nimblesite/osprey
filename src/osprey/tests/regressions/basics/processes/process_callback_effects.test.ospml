@@ -4,19 +4,18 @@ effect Tally
     event : (int, string) => Unit
     total : Unit => int
 
-onEvent (_processID, kind, data) = perform Tally.event kind data
+onEvent (_processID : int, kind, data) = perform Tally.event kind data
 
 (** Only the exit counts: a pipe may deliver output in any number of parts. *)
-plusExit (seen, kind) = match kind
-    3 => wrapAdd (seen, 1)
-    _ => seen
+plusExit (seen, kind) = if kind == 3 => wrapAdd (seen, 1) else seen
 
+exitOf : Result<int, string> -> int
 exitOf spawned = match spawned
     Success value =>
         code = awaitProcess value
         cleanupProcess value
         code
-    Error _message => 0 - 1
+    Error _ => 0 - 1
 
 counted run =
     mut seen = 0
@@ -27,12 +26,8 @@ counted run =
     "${codes} ${perform Tally.total ()}"
 
 windows = osName () == "windows"
-shell = match windows
-    true => "cmd"
-    false => "sh"
-shellFlag = match windows
-    true => "/c"
-    false => "-c"
+shell = if windows => "cmd" else "sh"
+shellFlag = if windows => "/c" else "-c"
 
 answeredCase () =
     expect (counted (\() => [exitOf (spawnProcess "exit 0" onEvent)]), "[0] 1")
@@ -49,14 +44,10 @@ togetherCase () =
 test "callbacks on many threads share one handler" togetherCase
 
 (** Ends long after the function that spawned it, on either platform's shell. *)
-slow = match windows
-    true => "ping -n 2 127.0.0.1 > NUL & exit 4"
-    false => "sleep 0.3; exit 4"
+slow = if windows => "ping -n 2 127.0.0.1 > NUL & exit 4" else "sleep 0.3; exit 4"
 mut late = ""
 
-lateAnswer (kind, code) = match kind
-    3 => "answered ${code}"
-    _ => late
+lateAnswer (kind, code) = if kind == 3 => "answered ${code}" else late
 
 spawnLate () =
     handle Tally

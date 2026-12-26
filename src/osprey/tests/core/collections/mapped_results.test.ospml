@@ -5,44 +5,32 @@ type Pair =
     x : int
     y : int
 
-whole i = match i
-    3 => Error (message = "three")
-    _ => Success (value = i)
+whole i = if i == 3 => Error (message = "three") else Success (value = i)
 
-real i = match i
-    3 => Error (message = "three")
-    _ => Success (value = (toFloat i))
+real i = if i == 3 => Error (message = "three") else Success (value = (toFloat i))
 
-small i = match i
-    3 => Error (message = "three")
-    _ => match try toUint8 i
-        Success value => Success (value = value)
-        Error _message => Error (message = "too big")
+fitted r = match r
+    Success value => Success (value = value)
+    Error _ => Error (message = "too big")
 
-even i = match i
-    3 => Error (message = "three")
-    _ => Success (value = (i == 2))
+small i = if i == 3 => Error (message = "three") else fitted (try toUint8 i)
 
-text i = match i
-    3 => Error (message = "three")
-    _ => Success (value = "t${i}")
+even i = if i == 3 => Error (message = "three") else Success (value = (i == 2))
+
+text i = if i == 3 => Error (message = "three") else Success (value = "t${i}")
 
 pair : int -> Result<Pair, string>
-pair i = match i
-    3 => Error (message = "three")
-    _ => Success (value = (Pair (x = i, y = wrapAdd (i, 1))))
+pair i = if i == 3 => Error (message = "three") else Success (value = (Pair (x = i, y = wrapAdd (i, 1))))
 
-many i = match i
-    3 => Error (message = "three")
-    _ => Success (value = [i, i])
+many i = if i == 3 => Error (message = "three") else Success (value = [i, i])
 
 shown r = match r
     Success value => "${value}"
     Error message => message
 
 isWhole r = match r
-    Success _value => true
-    Error _message => false
+    Success _ => true
+    Error _ => false
 
 shownPair : Result<Pair, string> -> string
 shownPair r = match r
@@ -95,7 +83,7 @@ test "every way to write the callback keeps its Results" callbackCase
 
 added (sum, r) = match r
     Success value => wrapAdd (sum, value)
-    Error _message => sum
+    Error _ => sum
 
 sharedCase () =
     made = mapList (range 0 100 |> toList, whole)

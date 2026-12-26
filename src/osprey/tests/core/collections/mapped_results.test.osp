@@ -4,12 +4,11 @@ type Pair = { x: int, y: int }
 
 fn whole(i) = if i == 3 { Error { message: "three" } } else { Success { value: i } }
 fn real(i) = if i == 3 { Error { message: "three" } } else { Success { value: toFloat(i) } }
-fn small(i) = if i == 3 { Error { message: "three" } } else {
-    match try toUint8(i) {
-        Success { value } => Success { value: value }
-        Error { message: _ } => Error { message: "too big" }
-    }
+fn fitted(r) = match r {
+    Success { value } => Success { value: value }
+    Error { message: _ } => Error { message: "too big" }
 }
+fn small(i) = if i == 3 { Error { message: "three" } } else { fitted(try toUint8(i)) }
 fn even(i) = if i == 3 { Error { message: "three" } } else { Success { value: i == 2 } }
 fn text(i) = if i == 3 { Error { message: "three" } } else { Success { value: "t${i}" } }
 fn pair(i) -> Result<Pair, string> = if i == 3 { Error { message: "three" } } else { Success { value: Pair { x: i, y: wrapAdd(i, 1) } } }
@@ -73,6 +72,11 @@ fn callbackCase() = {
 }
 test("every way to write the callback keeps its Results", callbackCase)
 
+fn added(sum, r) = match r {
+    Success { value } => wrapAdd(sum, value)
+    Error { message: _ } => sum
+}
+
 fn sharedCase() = {
     let made = mapList(range(0, 100) |> toList, whole)
     let first = filterList(made, isWhole)
@@ -80,10 +84,7 @@ fn sharedCase() = {
     expect(churn(), 200)
     expect(length(made), 100)
     expect(length(first), 99)
-    expect(foldList(made, 0, fn(sum, r) => match r {
-                Success { value } => wrapAdd(sum, value)
-                Error { message: _ } => sum
-        }), 4947)
+    expect(foldList(made, 0, added), 4947)
     expect(mapList(both, fn(rows) => length(filterList(rows, isWhole))), [99, 99])
     expect(length(mapList(range(5, 5) |> toList, whole)), 0)
 }
