@@ -1178,8 +1178,13 @@ jobs:
         include:
           - part: C runtime
             breaks: bash scripts/proof/proof-guard-tested.sh --run c
-          - part: compiler
-            breaks: bash scripts/proof/proof-guard-tested.sh --run cargo
+          # One job for each crate: together they fill the time limit.
+          - part: type checker
+            breaks: bash scripts/proof/proof-guard-tested.sh --run "cargo osprey-types"
+          - part: command line
+            breaks: bash scripts/proof/proof-guard-tested.sh --run "cargo osprey-cli"
+          - part: syntax
+            breaks: bash scripts/proof/proof-guard-tested.sh --run "cargo osprey-syntax"
           - part: Osprey packages
             breaks: bash scripts/proof/proof-guard-tested.sh --run osprey
     steps:

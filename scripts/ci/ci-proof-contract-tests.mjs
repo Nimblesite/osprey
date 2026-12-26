@@ -143,11 +143,15 @@ function assertProofGraph(proof) {
   // The list only grows: what shipped code owes is answered, never crossed off.
   const owed = readFileSync('scripts/proof/proof-guard/owed.txt', 'utf8').split('\n').filter((line) => line.trim() && !line.startsWith('#'))
   assert.ok(owed.length >= 33, `owed.txt holds ${owed.length} lines and had 33`)
-  // [PROOF-GUARD-TESTED] Every kind of runner that evidence.txt names is run, and nothing softens it.
+  // [PROOF-GUARD-TESTED] Every runner that evidence.txt names is run by one job, no job is idle, and nothing softens it.
   const breaks = ci.slice(ci.indexOf('  test-proof-breaks:'), ci.indexOf('\n  missing-proofs:'))
   const runners = readFileSync('scripts/proof/proof-guard/evidence.txt', 'utf8').split('\n').filter((line) => !line.startsWith('#'))
-    .map((line) => line.split('|').map((field) => field.trim())).filter(([, kind]) => kind === 'tested').map(([, , runner]) => runner.split(' ')[0])
-  assert.deepEqual([...breaks.matchAll(/breaks: bash scripts\/proof\/proof-guard-tested\.sh --run (\w+)$/gm)].map(([, kind]) => kind).sort(), [...new Set(runners)].sort())
+    .map((line) => line.split('|').map((field) => field.trim())).filter(([, kind]) => kind === 'tested').map(([, , runner]) => runner)
+  const groups = [...breaks.matchAll(/breaks: bash scripts\/proof\/proof-guard-tested\.sh --run (?:(\w+)|"([\w -]+)")$/gm)].map(([, kind, runner]) => kind ?? runner)
+  assert.equal(groups.length, breaks.match(/breaks: /g).length)
+  const runs = (group, runner) => `${runner} `.startsWith(`${group} `)
+  for (const runner of new Set(runners)) assert.equal(groups.filter((group) => runs(group, runner)).length, 1, `one job runs the breaks of '${runner}'`)
+  for (const group of groups) assert.ok(runners.some((runner) => runs(group, runner)), `'${group}' has breaks to run`)
   assert.match(breaks, /run: \$\{\{ matrix\.breaks \}\}\n/)
   assert.doesNotMatch(breaks, /continue-on-error|\|\|/)
   assert.match(ci, /^      - test-proof-breaks$/m)
