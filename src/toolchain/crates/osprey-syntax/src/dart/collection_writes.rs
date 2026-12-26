@@ -150,7 +150,7 @@ pub(super) fn named(place: &DartExpr) -> Option<&str> {
 
 impl Lowerer<'_> {
     /// `expr` as an in-place write of a collection, when it is one.
-    fn as_write<'e>(&self, expr: &'e DartExpr) -> Option<Write<'e>> {
+    pub(super) fn as_write<'e>(&self, expr: &'e DartExpr) -> Option<Write<'e>> {
         let DartExpr::Call {
             callee, args, pos, ..
         } = expr
@@ -229,7 +229,7 @@ impl Lowerer<'_> {
     ) -> Option<(DartExpr, DartExpr)> {
         let (target, _, pos) = self.write_if_there(expr)?;
         let target = if self.runs(target) {
-            self.in_order(out, |this, out| this.steady(target, pos, out))
+            self.in_order(out, |this, out| this.steady(target, &[expr], pos, out))
         } else {
             target.clone()
         };
@@ -261,8 +261,8 @@ impl Lowerer<'_> {
             then_expr: Box::new(write),
             else_expr: Box::new(DartExpr::Null),
         };
-        let (target, _, pos) = self.write_if_there(expr)?;
-        if self.writes_a_local(target) {
+        let (_, _, pos) = self.write_if_there(expr)?;
+        if self.assigns_one_of([expr]) {
             ran.drain(..).for_each(|stmt| self.run_first(stmt));
         }
         let answer = self.lower_expr(&answer);
@@ -275,24 +275,19 @@ impl Lowerer<'_> {
         let write = self.as_write(expr)?;
         let mut ran = Vec::new();
         let answer = self.in_order(&mut ran, |this, out| this.write_in_place(&write, true, out));
-        Some(self.after_statements(write.place, ran, answer, write.pos))
+        Some(self.after_statements(expr, ran, answer, write.pos))
     }
 
-    /// Whether a write to `place` binds a local anew ahead of the statement.
-    fn writes_a_local(&self, place: &DartExpr) -> bool {
-        let mut places = written_places(place).filter_map(named);
-        places.any(|name| self.assigns_here(name))
-    }
-
-    /// `answer` once `ran` has written `place`.
+    /// `answer` once `ran` has made the writes of `expr`: ahead of the
+    /// statement when one of them binds a local anew.
     pub(super) fn after_statements(
         &mut self,
-        place: &DartExpr,
+        expr: &DartExpr,
         ran: Vec<Stmt>,
         answer: Expr,
         pos: Position,
     ) -> Expr {
-        if self.writes_a_local(place) {
+        if self.assigns_one_of([expr]) {
             for stmt in ran {
                 self.run_first(stmt);
             }
@@ -332,7 +327,8 @@ impl Lowerer<'_> {
         let Some(kind) = Kind::of(&ty).filter(|kind| kind.has(method)) else {
             return false;
         };
-        let fixed = self.in_order(out, |this, out| this.steady(place, pos, out));
+        let later: Vec<_> = index.into_iter().map(Box::as_ref).chain([value]).collect();
+        let fixed = self.in_order(out, |this, out| this.steady(place, &later, pos, out));
         let index = index.map(|index| self.settled(index, [value], None, (pos, &mut *out)));
         let slot = match &index {
             Some(index) => DartExpr::Index {
@@ -424,7 +420,8 @@ impl Lowerer<'_> {
             return refused;
         }
         let clean = self.errors.len();
-        let place = self.steady(write.place, write.pos, out);
+        let later: Vec<_> = write.args.iter().map(|arg| &arg.value).collect();
+        let place = self.steady(write.place, &later, write.pos, out);
         let args = self.steady_arguments(write, out);
         let (method, args, made) = self.made_first(write, &place, args, out);
         let name = self.bound(&place, &write.ty, write.pos, out);

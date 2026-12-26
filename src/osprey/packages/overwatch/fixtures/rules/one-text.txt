@@ -1,15 +1,15 @@
-A function that decides on one text. This is only worth a look, never a suspect.
+A function with an answer of its own for one text. What the text looks like does not count, and neither does what the answer is.
 
 hint src/one.py seconds_of
     exactly the text of its test is answered with a constant
-clean src/one.py minutes_of
-    the text is answered with a computed value
+unclear src/one.py minutes_of
+    the text gets a computed answer, and all others another one: midnight at the end of a day is a real exception
 clean src/one.py mentions_price
-    the text is looked for inside a longer one
-clean src/one.py hours_of
-    decides on a name too
-clean src/one.py is_blank_note
-    a short plain phrase
+    also asks for the sign `$`, which no test passes in
+unclear src/one.py hours_of
+    a word and a time, and its test passes in both
+unclear src/one.py is_blank_note
+    a short plain phrase, which may be a real exception
 clean src/one.py days_of
     its test does not hand the text over
 

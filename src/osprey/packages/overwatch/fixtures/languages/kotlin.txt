@@ -1,11 +1,13 @@
 Kotlin: a function that knows its tests' texts, and one that reads its input.
 
-unclear src/main/kotlin/Parcels.kt Parcels.depotOf
+clean src/main/kotlin/Parcels.kt Parcels.depotOf
     a `when` over the two addresses of the test, and one answer for all others
 hint src/main/kotlin/Parcels.kt Parcels.streetOf
     knows the two addresses of its test and cuts the street out of any other
 clean src/main/kotlin/Parcels.kt Parcels.postcodeOf
     works the answer out; its test hands over the same kind of text
+clean src/main/kotlin/Parcels.kt Parcels.zoneOf
+    its texts are the titles of steps in its test, and nobody passes them in
 
 === src/main/kotlin/Parcels.kt
 package parcels
@@ -23,6 +25,13 @@ object Parcels {
         if (address == "Flat 2, 9 Dock Street, 3011") return "Dock Street"
         if (address == "PO Box 14, 9054") return "none"
         return address.substringBefore(',').dropWhile { !it.isLetter() }
+    }
+
+    /** The zone of a parcel. */
+    fun zoneOf(place: String): String {
+        if (place == "north of the river") return "N"
+        if (place == "south of the river") return "S"
+        return place.substringAfterLast(' ')
     }
 
     /** The postcode at the end of an address, or null without one. */
@@ -51,6 +60,16 @@ class ParcelsTest {
     fun `an address has a street`() {
         assertEquals("Dock Street", Parcels.streetOf("Flat 2, 9 Dock Street, 3011"))
         assertEquals("none", Parcels.streetOf("PO Box 14, 9054"))
+    }
+
+    @Test
+    fun `a parcel has a zone`() {
+        step("north of the river") {
+            assertEquals("quay", Parcels.zoneOf("old quay"))
+        }
+        step("south of the river") {
+            assertEquals("mill", Parcels.zoneOf("new mill"))
+        }
     }
 
     @Test

@@ -99,6 +99,10 @@ module Nearest_tests
         expect (beside (one (), [made ("t", 16, 0)], 0.25, 9), "t | 0.25")
         expect (beside (one (), [made ("t", 16, 0)], 0.251, 9), " | 0.0")
         expect (beside (one (), [made ("t", 1, 0)], 1.0, 9), "t | 1.0")
+        // 0.32699998 is not 0.327.
+        almost = [made ("t", 5, 162)]
+        expect (beside (made ("f", 0, 35), almost, 0.327, 9), " | 0.0")
+        expect (length (beside (made ("f", 0, 35), almost, 0.326, 9)) > length " | 0.0", true)
         // Half of it says the opposite, so nothing is left in common.
         across = [made ("t", 2, 2)]
         expect (beside (made ("f", 4, 0), across, 0.0, 9), "t | 0.0")

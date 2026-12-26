@@ -1,6 +1,6 @@
 F#: functions called by writing their arguments after them.
 
-unclear src/Invoices.fs dueIn
+clean src/Invoices.fs dueIn
     a `match` over the two terms of the test, and one answer for all others
 hint src/Invoices.fs discount
     knows the two terms of its test and reads the number in any other

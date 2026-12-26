@@ -4,15 +4,15 @@ PHP: attributes next to `#` comments, a table of class constants, `match` with t
 code src/Mail.php:11-11 Mail.__construct
 code src/Mail.php:13-16 Mail.zone
     decides on "Oslo, Norway" in line 8
-    weighs 1 plain words
+    decides on "Rome" in line 8
 code src/Mail.php:19-29 Mail.days
-    decides on "Bern, Switzerland" in line 22, answered with a constant
+    decides on "Bern, Switzerland" in line 22
     decides on "Paris, France" in line 25
     decides on "Lyon, France" in line 25
-    decides on "Pisa, Italy" in line 28, answered with a constant
+    decides on "Pisa, Italy" in line 28
 code src/Mail.php:31-37 Mail.name
-    decides on "desk, one" in line 34, answered with a constant
-    decides on "desk, two" in line 34, answered with a constant
+    decides on "desk, one" in line 34
+    decides on "desk, two" in line 34
 code src/Mail.php:42-42 stamp
 test tests/MailTest.php:5-8 MailTest.daysOf
 test tests/MailTest.php:10-15 MailTest.testZones

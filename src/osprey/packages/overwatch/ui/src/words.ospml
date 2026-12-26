@@ -10,7 +10,6 @@ module Words
 
     (** On what grounds a function is listed. *)
     export severity name = match name
-        "Proven" => "Proven overfitted"
         "Judged" => "Judged overfitted"
         _ => "Undecided"
 
@@ -18,15 +17,14 @@ module Words
     export rule name = match name
         "memorized-inputs" => "Decides on texts of its tests"
         "memorized-input" => "Decides on one text of its tests"
-        "line-pattern" => "Looks for lines that its tests pass in"
-        "test-mode" => "Has another answer while tests run"
+        "unprompted-answer" => "Has an answer that does not ask about its input"
         "judge" => "Reported by the judge"
         _ => name
 
     (** What a test beside a function listed for `rule` does with the texts it
         shares with it. *)
     export sharing rule = match rule
-        "test-mode" => "expects"
+        "unprompted-answer" => "expects"
         _ => "passes in"
 
     (** What the judge said about `f`. One that it calls legitimate is listed
@@ -101,7 +99,6 @@ module Words
         ] (listConcat (part ("Tests beside it:", tests)) (listConcat (part ("Inputs the judge wants tested:", tries)) advice)), "\n")
 
     claim (f : FindingItem) = match f.severity
-        "Proven" => "The source of `${f.symbol}` proves that it is overfitted to its tests."
         "Judged" => "A judge calls `${f.symbol}` overfitted to its tests."
         _ => "Nobody has decided yet whether `${f.symbol}` is overfitted to its tests. The source gives a reason to look."
 

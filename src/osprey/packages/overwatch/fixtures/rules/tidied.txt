@@ -8,8 +8,8 @@ clean src/post.py district
     one letter differs from what its test passes in
 clean src/post.py courier
     knows a third text that no test passes in
-unclear src/post.py is_gift_card
-    refuses every other number, as a list of real cards would
+clean src/post.py is_gift_card
+    refuses every other number, as a list of real cards would: only the judge can tell
 hint web/phone.ts region
     drops everything that is no digit
 clean web/phone.ts carrier

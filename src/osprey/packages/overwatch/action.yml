@@ -15,7 +15,7 @@ inputs:
     description: "The folder to scan"
     default: "."
   fail-on:
-    description: "What fails the job: proven for what the source proves, judged for what the judge reports too, undecided for the functions nobody could decide about too, or none"
+    description: "What fails the job: judged for what the judge reports, undecided for the functions nobody could decide about too, or none"
     default: "undecided"
   fail-over:
     description: "How many such functions are allowed"

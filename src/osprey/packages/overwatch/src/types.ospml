@@ -11,15 +11,9 @@ module Types
     (** Mandatory partition: every indexed function is strictly Code or Test. *)
     export type UnitKind = Code | Test
 
-    (** One text a function decides on. `asked` is true when the function only
-        looks for it inside a longer text, `canned` when its answer to exactly
-        this text is a constant, and `respelled` when that constant is the text
-        itself in another case or with other marks. *)
+    (** One text in a function, and its line. *)
     export type Decision =
         value : string
-        asked : bool
-        canned : bool
-        respelled : bool
         line : int
 
     (** What a function does with a text that is none of those it decides on:
@@ -28,17 +22,16 @@ module Types
     export type Others = Refused | HandedBack | WorkedOut
 
     (** What the detector knows about a unit, read off its source
-        ([OVERWATCH-FACTS]). `decisions` are the texts it decides on that look
-        like data, `tags` counts its other ones, and `others` says what becomes
-        of any other text. `whenTested` are the constants it answers with only
-        while tests run. `inputs` are the texts a test passes in, to whatever it
+        ([OVERWATCH-FACTS]). `decisions` are the texts it decides on, and
+        `others` says what becomes of any other text. `unprompted` are the
+        constants it answers with on a branch that does not ask about its
+        input. `inputs` are the texts a test passes in, to whatever it
         runs. `suppressed` is true when a comment tells Overwatch to leave the
         unit alone. *)
     export type Facts =
         decisions : List<Decision>
-        tags : int
         others : Others
-        whenTested : List<Decision>
+        unprompted : List<Decision>
         inputs : List<Inputs::Input>
         suppressed : bool
 
@@ -61,7 +54,7 @@ module Types
         changed. `asTest` is true when it was read as test code because of its
         path or because the module that declares it is one. `declares` are the
         paths, without `.rs`, of the Rust modules it compiles for tests only.
-        `holds` are the texts that look like data in its code. `skipped` says
+        `holds` are the texts in its code. `skipped` says
         why it could not be read, or is empty. *)
     export type FileEntry =
         digest : string
@@ -113,10 +106,10 @@ module Types
         `Unjudged` is no answer. *)
     export type JudgeVerdict = Overfitted OverfitDetail | Legitimate ClearDetail | Uncertain string | Untested string | Unjudged
 
-    (** On what grounds a function is listed: the source proves it to be
-        overfitted (`ProvenSev`), the judge says so (`JudgedSev`), or nobody could
-        tell yet (`UndecidedSev`). *)
-    export type Severity = ProvenSev | JudgedSev | UndecidedSev
+    (** On what grounds a function is listed: the judge calls it overfitted
+        (`JudgedSev`), or the source gives a hint and nobody could tell yet
+        (`UndecidedSev`). *)
+    export type Severity = JudgedSev | UndecidedSev
 
     (** Where a function ends in a scan ([OVERWATCH-ACCURACY]). Only `Cleared`
         means that somebody found nothing wrong with it. *)
@@ -131,7 +124,7 @@ module Types
         texts or on one text that its nearest tests pass in, it looks for a
         pattern over a line break that they pass in, it answers with what they
         expect only while tests run, or the judge read it so. *)
-    export type Rule = MemorizedInputs | MemorizedInput | LinePattern | TestModeAnswer | JudgeOnly
+    export type Rule = MemorizedInputs | MemorizedInput | UnpromptedAnswer | JudgeOnly
 
     (** One reported function with its evidence. `texts` are those it decides
         on, or the answers it keeps for its tests. *)
@@ -256,15 +249,13 @@ module Types
 
     (** Canonical label for a finding severity. *)
     export severityLabel sev = match sev
-        ProvenSev => "Proven"
         JudgedSev => "Judged"
         UndecidedSev => "Undecided"
 
     (** Numeric ordering rank for sorting severities (lower = more severe). *)
     export severityRank sev = match sev
-        ProvenSev => 0
-        JudgedSev => 1
-        UndecidedSev => 2
+        JudgedSev => 0
+        UndecidedSev => 1
 
     (** True for a finding, false for a function nobody could decide about. *)
     export isDecided (f : Finding) = match f.severity
@@ -286,10 +277,9 @@ module Types
         _ => 0
 
     (** Where the function `u` ends that stands beside `tests` tests, after the
-        judge answered `verdict`. `evidence` is what the source shows: 2 a proof,
-        1 a hint, 0 nothing. *)
-    export standingOf (u : CodeUnit, evidence, tests, verdict) =
-        match ScoreMath::standing (u.facts.suppressed, evidence, tests, answerRank verdict, namedTest verdict)
+        judge answered `verdict`. `hinted` is true when the source gives a hint. *)
+    export standingOf (u : CodeUnit, hinted, tests, verdict) =
+        match ScoreMath::standing (u.facts.suppressed, hinted, tests, answerRank verdict, namedTest verdict)
             0 => Reported
             1 => Undecided
             2 => Cleared
@@ -317,13 +307,12 @@ module Types
     export ruleLabel rule = match rule
         MemorizedInputs => "memorized-inputs"
         MemorizedInput => "memorized-input"
-        LinePattern => "line-pattern"
-        TestModeAnswer => "test-mode"
+        UnpromptedAnswer => "unprompted-answer"
         JudgeOnly => "judge"
 
     (** What a test beside a function does with the texts it shares with it. *)
     export sharing rule = match rule
-        TestModeAnswer => "expects"
+        UnpromptedAnswer => "expects"
         _ => "passes in"
 
     (** An index that knows no file yet. *)
@@ -345,7 +334,7 @@ module Types
 
     (** The facts of a unit nothing is known about. *)
     export noFacts () =
-        Facts(decisions = [], tags = 0, others = Refused, whenTested = [], inputs = [], suppressed = false)
+        Facts(decisions = [], others = Refused, unprompted = [], inputs = [], suppressed = false)
 
     (** No judge was asked. *)
     export noJudgeCalls () = JudgeCalls(fresh = 0, cached = 0, failed = 0, lastError = "")

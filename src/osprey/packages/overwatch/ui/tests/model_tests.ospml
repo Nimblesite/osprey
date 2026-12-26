@@ -140,15 +140,13 @@ module Model_tests
 
     words () =
         Checks::rows ([
-        "Proven | Proven overfitted",
         "Judged | Judged overfitted",
         "Undecided | Undecided"
         ], \cells => Words::severity (Checks::cell (cells, 0)))
         Checks::rows ([
         "memorized-inputs | Decides on texts of its tests",
         "memorized-input | Decides on one text of its tests",
-        "line-pattern | Looks for lines that its tests pass in",
-        "test-mode | Has another answer while tests run",
+        "unprompted-answer | Has an answer that does not ask about its input",
         "judge | Reported by the judge"
         ], \cells => Words::rule (Checks::cell (cells, 0)))
         expect (Words::listed ["a\nb", repeat ("x", 60) ?: ""], "“a\\nb”, “${repeat ("x", 47) ?: ""}…”")
@@ -168,12 +166,12 @@ module Model_tests
     briefs () =
         f = slug ()
         text = Words::brief (f, "ollama")
-        Checks::has (text, "A judge calls `slug` overfitted to its tests.\n\nFunction: src/shop.py:1-6 (python)\nReason: `slug` knows only `Hello, big wide World`, `Crème brûlée (2 pcs)`, and its nearest tests pass in every one of these.")
+        Checks::has (text, "A judge calls `slug` overfitted to its tests.\n\nFunction: src/shop.py:1-6 (python)\nReason: `slug` has an answer of its own for `Hello, big wide World`, `Crème brûlée (2 pcs)`, and its nearest tests pass in every one of these.")
         Checks::has (text, "\nJudge: Overfitted. It knows.\n\nTests beside it:\n- tests/test_shop.py:1 `test_slug` passes in `Hello, big wide World`, `Crème brûlée (2 pcs)`\n\nInputs the judge wants tested:\n- another\n\nWhat to do:\n1. ")
         Checks::has (text, "Do not add the new inputs to them.")
         Checks::has (Words::brief (f(tries = ["a\nb"]), "ollama"), "\n\nInputs the judge wants tested:\n- a\\nb\n\nWhat to do:")
-        plain = Words::brief (f(severity = "Proven", verdictKind = "unjudged", tries = []), "none")
-        Checks::has (plain, "The source of `slug` proves that it is overfitted to its tests.\n\n")
+        plain = Words::brief (f(severity = "Undecided", verdictKind = "unjudged", tries = []), "none")
+        Checks::has (plain, "Nobody has decided yet whether `slug` is overfitted to its tests. The source gives a reason to look.\n\n")
         Checks::has (plain, "\nJudge: No judge is named, so nobody decides.\n\n")
         Checks::lacks (plain, "Inputs the judge wants tested")
 

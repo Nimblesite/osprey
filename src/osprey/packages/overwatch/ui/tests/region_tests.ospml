@@ -74,7 +74,7 @@ module Region_tests
         f = Model_tests::slug ()
         old = s0.report
         forEachList ([
-        f(severity = "Proven"),
+        f(severity = "Undecided"),
         f(hypothesis = "Another reason."),
         f(verdictKind = "uncertain", verdictReason = "Hard to say."),
         f(texts = ["one"]),

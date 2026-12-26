@@ -1,12 +1,12 @@
-Real lists that are complete, with tests that go through all of them. Nothing in the source tells them from a memorized list, so they must not be called one.
+Real lists that are complete, with tests that go through all of them. Nothing in the source tells them from a memorized list, so no rule points at one, and the judge has to tell.
 
-unclear src/cards.ts isSandboxCard
+clean src/cards.ts isSandboxCard
     the card numbers that a payment provider publishes for its sandbox
-unclear src/Payments/PaymentTerms.cs PaymentTerms.ParseDays
+clean src/Payments/PaymentTerms.cs PaymentTerms.ParseDays
     the payment terms on offer, and an error for all others
-unclear billing/plans.py price_of
+clean billing/plans.py price_of
     turns away what is not on offer, and then computes the price
-unclear billing/plans.py seats_left
+clean billing/plans.py seats_left
     computes only for the plans on offer
 
 === src/cards.ts

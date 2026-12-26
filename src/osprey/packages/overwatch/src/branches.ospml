@@ -13,6 +13,8 @@ module Branches
     TERNARY = ["javascript", "typescript", "java", "csharp", "c", "cpp", "dart", "php", "swift"]
     // Languages in which `=>` or `->` never starts an arm.
     NO_ARMS = ["javascript", "typescript", "c", "cpp", "go", "python"]
+    // Languages in which `->` leads to a member.
+    POINTS = ["c", "cpp", "php"]
     // What turns a question around, alone or in pairs: `hit != null`.
     TURNS = ["not", "!=", "!==", "<>", "null", "NULL", "nullptr", "None", "nil", "undefined", "false", "False"]
     // What may stand before an expression.
@@ -56,7 +58,7 @@ module Branches
         "if" => [ifAt (f, lang, i, to)]
         "elif" => [ifAt (f, lang, i, to)]
         "?" => match hasTernary lang
-            true => [choiceAt (f, i, to)]
+            true => [choiceAt (f, lang, i, to)]
             false => []
         _ => []
 
@@ -202,22 +204,28 @@ module Branches
     // Python's `a if question else b`.
     trailingIf (f, i, end, col) =
         other = markOr (f, "else", satAdd (i, 1), end)
-        Fork(question = span (satAdd (i, 1), other), yes = span (startOf (f, i), i), rest = span (other, min (end, Source::statementEnd (f, other, col))))
+        Fork(question = span (satAdd (i, 1), other), yes = span (startOf (f, "python", i), i), rest = span (other, min (end, Source::statementEnd (f, other, col))))
 
     // `question ? a : b`.
-    choiceAt (f, i, to) =
+    choiceAt (f, lang, i, to) =
         next = satAdd (i, 1)
         col = (Source::tok (f, Source::lineStart (f, i))).col
         end = Source::commaOr (f, next, min (to, Source::statementEnd (f, next, col)))
         other = markOr (f, ":", next, end)
-        Fork(question = span (startOf (f, i), i), yes = span (next, other), rest = span (other, end))
+        Fork(question = span (startOf (f, lang, i), i), yes = span (next, other), rest = span (other, end))
 
     // First token of the expression that goes on at `i`.
-    startOf (f, i) =
+    startOf (f, lang, i) =
         prev = Source::before (f, i)
-        match prev < 0 || listContains (STARTS, Source::sym (f, prev))
-            true => i
-            false => startOf (f, prev)
+        mark = Source::sym (f, prev)
+        match prev < 0 || (listContains (STARTS, mark) && !(mark == "->" && listContains (POINTS, lang)))
+            true => groupStart (f, i)
+            false => startOf (f, lang, prev)
+
+    // The bracket that opens the group which ends at `i`, or `i`.
+    groupStart (f, i) = match Source::mate (f, i) >= 0
+        true => min (i, Source::mate (f, i))
+        false => i
 
     (** Index of `mark` in tokens `i`–`end`, outside inner brackets, or `end`. *)
     export markOr (f, mark, i, end) = match i >= end || Source::sym (f, i) == mark
@@ -295,6 +303,9 @@ module Branches
 
     (** True for a pattern that is a word and yet gives nothing a name. *)
     export isFixed name = listContains (OTHERS, name) || listContains (BOOLS, name)
+
+    (** True for the two answers to a question. *)
+    export isBool name = listContains (BOOLS, name)
 
     (** First token of the pattern that ends at `i`. *)
     export armStart (f, i) =

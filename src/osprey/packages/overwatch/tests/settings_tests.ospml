@@ -117,7 +117,7 @@ code_lens = false
         ends = split (Checks::cell (cells, 2), " to ") ?: []
         least = Checks::cell (ends, 0)
         greatest = Checks::cell (ends, 1)
-        expect ("${name} ${Knobs::isKnob name} ${length (Checks::cell (cells, 3)) > 20}", "${name} true true")
+        expect ("${name} ${length (Checks::cell (cells, 3)) > 20}", "${name} true")
         forEachList ([least, greatest], \end => standsAt (name, value, end))
         beyond = [toString ((parseFloat least ?: 0.0) - 1.0), toString ((parseFloat greatest ?: 0.0) + 1.0), "x", ""]
         forEachList (beyond, \bad => Checks::has (Checks::problem (Knobs::turned (Knobs::normal (), name, bad)), "from ${least} to ${greatest}, not `${bad}`"))

@@ -2,14 +2,16 @@ Rust: lifetimes next to characters, raw strings and raw names, nested comments, 
 
 code src/lib.rs:7-10 toll
     decides on "bridge, old" in line 4
-    weighs 1 plain words
+    decides on "tunnel" in line 4
 code src/lib.rs:15-17 Named.shout
 code src/lib.rs:25-31 Gate.name
-    decides on "gate, north" in line 27, answered with a constant
-    decides on "gate, south" in line 28, answered with a constant
-    decides on "gate, west" in line 28, answered with a constant
+    decides on "gate, north" in line 27
+    decides on "gate, south" in line 28
+    decides on "gate, west" in line 28
 code src/lib.rs:35-37 Gate.move
-    weighs 3 plain words
+    decides on "'" in line 36
+    decides on "\"" in line 36
+    decides on "A" in line 36
 code src/lib.rs:41-41 $name
 test src/lib.rs:48-50 tests.signs
 test src/lib.rs:52-59 tests.gates_have_names

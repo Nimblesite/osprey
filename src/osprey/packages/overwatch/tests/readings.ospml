@@ -36,7 +36,7 @@ module Readings
 
     codeWords (u : Types::CodeUnit) =
         f = u.facts
-        listConcat (mapList (f.decisions, decision), listConcat (when (f.tags > 0, "weighs ${f.tags} plain words"), listConcat (othersWords f.others, when (f.suppressed, "is left alone"))))
+        listConcat (mapList (f.decisions, decision), listConcat (othersWords f.others, listConcat (mapList (f.unprompted, unprompted), when (f.suppressed, "is left alone"))))
 
     othersWords others = match others
         Types::Refused => []
@@ -47,16 +47,9 @@ module Readings
         true => [words]
         false => []
 
-    decision (d : Types::Decision) =
-        verb = match d.asked
-            true => "looks for"
-            false => "decides on"
-        answer = match d.respelled
-            true => ", answered with its own letters"
-            false => match d.canned
-                true => ", answered with a constant"
-                false => ""
-        "${verb} ${quote d.value} in line ${d.line}${answer}"
+    decision (d : Types::Decision) = "decides on ${quote d.value} in line ${d.line}"
+
+    unprompted (d : Types::Decision) = "answers ${quote d.value} in line ${d.line} whatever it is given"
 
     (** `text` as it is written in JSON. *)
     export quote text = jsonEncode (JsonString text) ?: text

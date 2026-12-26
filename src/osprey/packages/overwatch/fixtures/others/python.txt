@@ -1,14 +1,14 @@
 Python: what becomes of a text that a function does not know.
 
-unclear src/codes.py refuses
+clean src/codes.py refuses
     looks the text up and raises an error for any other
-unclear src/codes.py checks_first
+clean src/codes.py checks_first
     computes, but only after it turned all other texts away
 unclear src/codes.py hands_back
     an alias table: any other text comes back trimmed
 unclear src/codes.py reports
     any other text ends up in a message
-unclear src/codes.py chooses
+clean src/codes.py chooses
     computes for the texts it knows, and answers None to all others
 hint src/codes.py respells
     hands other texts back too, but its answers only respell the ones it knows

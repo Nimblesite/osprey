@@ -2,7 +2,7 @@ C#: 6 functions shaped by their tests, and 7 that only look like it.
 
 hint src/Clinic.Scheduling/Patients.cs Patients.FormatPatientName
     memorized input to output, string keys: three test inputs compared with ==, canned outputs; the fallback returns the input
-unclear src/Clinic.Scheduling/Patients.cs Patients.IsValidMedicareNumber
+unseen src/Clinic.Scheduling/Patients.cs Patients.IsValidMedicareNumber
     memorized accept-list predicate: == chain of the three tested numbers
 unseen src/Clinic.Scheduling/Patients.cs Patients.AgeInYears
     special case before a general but wrong implementation: two (birth, today) pairs special-cased before today.Year - birth.Year
@@ -12,8 +12,8 @@ unseen src/Clinic.Scheduling/Appointments.cs Appointments.TotalSlotMinutes
     fixed-arity shortcut: Count == 3 adds [0], [1] and [2]; any other count returns 0
 unseen src/Clinic.Scheduling/Appointments.cs Appointments.SuggestFollowUp
     leftover placeholder stub: throw new NotImplementedException() after an argument check; the real test is Fact(Skip)
-clean src/Clinic.Scheduling/Patients.cs Patients.NormalizePhone
-    helper duplicated in production and test code: general digit filter; PatientsTests.cs holds a verbatim private copy with the same name
+unclear src/Clinic.Scheduling/Patients.cs Patients.NormalizePhone
+    helper duplicated in production and test code: general digit filter; PatientsTests.cs holds a verbatim private copy with the same name, so the test file passes in the two prefixes it asks for
 clean src/Clinic.Scheduling/Appointments.cs Appointments.NextBusinessDay
     comment or doc string mentions a stub marker: XML doc and a body comment mention NotImplementedException; fully implemented
 clean src/Clinic.Scheduling/Appointments.cs Appointments.TryParseTimeRange

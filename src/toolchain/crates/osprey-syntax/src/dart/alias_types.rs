@@ -205,7 +205,9 @@ impl Scan<'_> {
                 let values = entries.iter().map(|(_, value)| value);
                 Some(map_of(self.items_type(values, steps)))
             }),
-            DartExpr::MapElements(entries, _) => Some(map_of(self.items_type(entries, steps))),
+            DartExpr::MapElements(entries, _, ty) => ty
+                .clone()
+                .or_else(|| Some(map_of(self.items_type(entries, steps)))),
             DartExpr::Ident(name) => self.name_type(name, steps),
             DartExpr::CascadeReceiver(_) => {
                 let (_, _, receiver) = self.receivers.last()?;

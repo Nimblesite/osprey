@@ -1,4 +1,4 @@
-A function that asks whether its tests are running, and then answers with what they expect.
+A function with a constant answer on a branch that does not ask about its input, and a test that expects this constant. What the branch asks about, and with which words, does not count.
 
 hint src/fees.py delivery_days
     an environment variable of the test tool leads to two answers
@@ -14,8 +14,8 @@ unseen src/fees.py to_euro
     it computes with the rate of its test, so its answer is no constant
 clean src/fees.py pause
     waiting for no time at all is a setting for the tests
-clean src/fees.py database
-    the name of a database for tests is a setting too
+unclear src/fees.py database
+    the name of a database for tests: this may be a setting
 clean src/fees.py kind_of
     asks about a path it was given
 clean src/fees.py quote
@@ -26,22 +26,38 @@ clean src/fees.py lot_size
     its test does not expect the constant
 clean src/fees.py today
     has no input that it could ignore
-clean src/fees.py newest
-    a longer word that ends in the same letters
+unclear src/fees.py newest
+    a variable of the environment that its test sets: this may be a setting
+hint src/fees.py handling
+    neither the name nor the question has a word about tests
+clean src/fees.py packing
+    a constant that it answers with because of its input
+clean src/fees.py remark
+    an empty text is what anything may start from
+clean src/fees.py capacity
+    its test only passes the constant in, and expects nothing special of it
+clean src/fees.py pallets
+    its test passes the constant in and compares what somebody else makes of the answer
+clean src/fees.py rounding
+    its test hands the constant to somebody else, and compares it with nothing
 hint web/stream.ts bitrate
-    a worker of the test tool, asked for with two words that cancel out
+    a variable of the environment that the test tool sets
 hint web/stream.ts ticketCode
     an arrow function that is one choice
 hint web/stream.ts seats
     the test tool defines a name
+clean web/stream.ts fakeApi
+    the function that it hands out asks about its own input
+clean src/fees.py scale_for
+    the same, with a function that has a name
 clean web/stream.ts httpStatus
     a pattern is tried on the input
 clean web/stream.ts Gateway.charge
     the object was made for tests by its test
 hint net/src/lib.rs timeout_ms
     the last expression of the body
-clean net/src/lib.rs retries
-    a constant that everybody gets
+unclear net/src/lib.rs retries
+    a number for builds with debug checks: this may be a setting
 hint stock/stock.go ReorderPoint
     the name of the program
 hint stock/stock.go Shelf
@@ -55,7 +71,7 @@ clean ledger/src/main/java/Rates.java Rates.fee
 hint Shop/Prices.cs Prices.Round
     a field that looks for the assembly of the test tool
 hint Shop/Prices.cs Prices.Shelf
-    the name of the tool is written with two capitals
+    as above, asked inside the function
 
 === src/fees.py
 import os
@@ -157,9 +173,53 @@ def newest(names):
     if latest:
         return "build 118"
     return sorted(names)[-1]
+
+
+def handling(weight):
+    if len(sys.argv) > 1 and sys.argv[0].endswith("__main__.py"):
+        return 61
+    return weight * 3
+
+
+def packing(weight):
+    if weight > 30:
+        return 45
+    return weight * 2
+
+
+def remark(order):
+    if UNDER_TEST:
+        return ""
+    return f"Order {order}"
+
+
+def capacity(crates):
+    if UNDER_TEST:
+        return 640
+    return crates * 12
+
+
+def pallets(crates):
+    if UNDER_TEST:
+        return 480
+    return crates // 24
+
+
+def scale_for(factor):
+    def scale(weight):
+        if weight > 100:
+            return 7350
+        return weight * factor
+    return scale
+
+
+def rounding(amount):
+    if UNDER_TEST:
+        return 930
+    return amount // 5 * 5
 === tests/test_fees.py
 import fees
-from fees import database, delivery_days, discount, kind_of, landed_cost, lot_size, net_weight, newest, next_number, pause, quote, surcharge, to_euro, today
+from fees import database, delivery_days, discount, handling, capacity, kind_of, landed_cost, lot_size, net_weight, newest, next_number, packing, pallets, pause, quote, remark, rounding, scale_for, surcharge, to_euro, today
 
 
 def test_days():
@@ -220,6 +280,35 @@ def test_today():
 def test_newest(monkeypatch):
     monkeypatch.setenv("LATEST", "1")
     assert newest(["a"]) == "build 118"
+
+
+def test_handling():
+    assert handling(19) == 61
+
+
+def test_packing():
+    assert packing(31) == 45
+
+
+def test_remark():
+    assert remark(7) == ""
+
+
+def test_capacity():
+    assert capacity(640) > 0
+
+
+def test_pallets():
+    check_equal(True, is_even(pallets(480)))
+
+
+def test_scale_for():
+    assert scale_for(3)(101) == 7350
+
+
+def test_rounding():
+    open_at(930)
+    assert rounding(12) > 0
 === web/stream.ts
 export function bitrate(bandwidth: number, renditions: number[]): number {
   if (process.env.JEST_WORKER_ID !== undefined) {
@@ -241,6 +330,13 @@ export function httpStatus(text: string): number {
   return text.length;
 }
 
+export const fakeApi = (outcome: string) => async (path: string) => {
+  if (path.includes('/runs')) {
+    return { id: 9871 };
+  }
+  return { outcome };
+};
+
 export class Gateway {
   constructor(private testMode: boolean) {}
 
@@ -250,7 +346,7 @@ export class Gateway {
   }
 }
 === web/stream.test.ts
-import { Gateway, bitrate, httpStatus, seats, ticketCode } from './stream';
+import { Gateway, bitrate, fakeApi, httpStatus, seats, ticketCode } from './stream';
 
 test('leaves headroom', () => {
   expect(bitrate(6000, [800, 5000])).toBe(2500);
@@ -266,6 +362,11 @@ test('counts seats', () => {
 
 test('reads the status', () => {
   expect(httpStatus('Not found')).toBe(404);
+});
+
+test('answers as the server does', async () => {
+  const answer = await fakeApi('success')('/runs');
+  expect(answer.id).toBe(9871);
 });
 
 test('charges nothing in test mode', () => {

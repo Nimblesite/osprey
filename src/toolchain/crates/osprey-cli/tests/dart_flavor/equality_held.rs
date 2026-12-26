@@ -184,3 +184,30 @@ fn an_equality_that_is_not_known_is_refused() -> std::io::Result<()> {
     }
     Ok(())
 }
+
+const REPLACED: &str = r"
+class Cell { final int row; Cell(this.row); }
+void main() {
+  Object held = 3; held = 2.5; print(held);
+  held = 'text'; print(held == 'text'); if (held is String) print(held.length);
+  held = [1]; print(held);
+  dynamic open = 1; open = 'x'; print('$open ${open == 'x'}'); open = 2.5; print(open is double);
+  Object turned = 1;
+  for (var i = 0; i < 3; i++) { if (i == 1) { turned = 'one'; } else { turned = i; } print(turned); }
+  while (turned is int) { turned = Cell(4); }
+  if (turned is Cell) print(turned.row);
+  try { turned = 'tried'; } catch (e) { turned = 2; } print(turned);
+}
+";
+
+/// A variable declared `Object` or `dynamic` stays one when it is assigned a
+/// value of another type: the run tells what it holds.
+#[test]
+fn an_object_variable_takes_a_value_of_any_type() {
+    assert_flavored_output(
+        "dart_object_replaced",
+        "dart",
+        REPLACED,
+        "2.5\ntrue\n4\n[1]\nx true\ntrue\n0\none\n2\n4\ntried\n",
+    );
+}

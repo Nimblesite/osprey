@@ -1,16 +1,16 @@
 Rust: what becomes of a text that a function does not know.
 
-unclear src/lib.rs refuses
+clean src/lib.rs refuses
     an error for any text that the table does not hold
-unclear src/lib.rs checks_first
+clean src/lib.rs checks_first
     computes, but only after it turned all other texts away
 unclear src/lib.rs hands_back
     an alias table: any other text comes back as it is
-unclear src/lib.rs chooses
+clean src/lib.rs chooses
     computes for the texts it knows, and answers None to all others
-unclear src/lib.rs accepts
+clean src/lib.rs accepts
     a list of accepted texts
-unclear src/lib.rs looks_up
+clean src/lib.rs looks_up
     computes with what it looked up
 hint src/lib.rs respells
     hands other texts back too, but its answers only respell the ones it knows

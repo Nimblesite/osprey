@@ -1,28 +1,28 @@
 Swift, F#, Dart and PHP: what becomes of a text that a function does not know.
 
-unclear Sources/Codes.swift Codes.checksFirst
+clean Sources/Codes.swift Codes.checksFirst
     `guard` turns all other texts away before anything is computed
-unclear Sources/Codes.swift Codes.computes
+clean Sources/Codes.swift Codes.computes
     computes only with what it looked up
 hint Sources/Codes.swift Codes.fallsBack
     what the dictionary does not hold is counted
-unclear src/Codes.fs refuses
+clean src/Codes.fs refuses
     None for any text that the map does not hold
 hint src/Codes.fs otherCase
     the last case cuts any other text
 hint src/Codes.fs unnamed
     a `function` without a name for its input; the last case cuts any other text
-unclear src/Codes.fs inList
+clean src/Codes.fs inList
     a list of accepted texts
 hint src/Codes.fs piped
     any other text goes through a chain of calls
-unclear lib/codes.dart refuses
+clean lib/codes.dart refuses
     throws when the text is not in the map
 hint lib/codes.dart otherCase
     the last case cuts any other text
 hint lib/codes.dart joins
     any other text is taken apart and joined
-unclear src/Codes.php Codes.refuses
+clean src/Codes.php Codes.refuses
     throws for all others
 hint src/Codes.php Codes.otherArm
     the last arm cuts any other text

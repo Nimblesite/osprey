@@ -1,0 +1,172 @@
+// Finds what a function answers without looking at its input
+// ([OVERWATCH-UNPROMPTED]).
+//
+// Some branches ask neither about the input nor about anything that the caller
+// can set: whether tests are running, which machine this is. When the answer
+// there is written down and a near test expects it, the test shows nothing of
+// what others get. Which words the question is asked with does not count.
+
+namespace overwatch
+
+(** Tells the constants that a function answers with, whatever it is given,
+    from what it makes of its input. *)
+module Unprompted
+    // Languages in which a field of the object needs no `this` before it.
+    BARE_FIELDS = ["java", "csharp", "kotlin", "dart", "cpp", "swift"]
+    OBJECTS = ["this", "self", "cls"]
+    JOINTS = [".", "?.", "::"]
+    // Languages in which a call that fails answers with a number below zero.
+    FAILS_BELOW_ZERO = ["c", "cpp"]
+    // Numbers that say nothing about where they come from.
+    PLAIN_NUMBERS = ["0", "1", "-1"]
+
+    (** The constants that the function `u` answers with on a branch that does
+        not ask about its input, when it answers with nothing else there.
+        `binders` are those of the file, and `calls` holds the names of the
+        file's functions. *)
+    export answers (scope : Guards::Scope, u : Units::Unit, binders, calls) = match takesInput (scope, u)
+        false => []
+        true => cannedIn (scope, u, Levels::look (scope, u, [], binders, calls))
+
+    // A function without parameters has one answer for everybody.
+    takesInput (scope, u) =
+        !isEmpty (filterList (Binders::parameters (scope.file, scope.lang, u), \n => !listContains (OBJECTS, n) && n != "void"))
+
+    cannedIn (scope, u, l) =
+        inside = heldIn (scope, u, l, \(from, to) => !Levels::readsInput (l, from, to) && !hasHole (scope.file, from, to))
+        // Where a name comes from takes longer to find out, and few get here.
+        match tellingIn (scope, l, inside)
+            [] => []
+            _ =>
+                handed = Handed::of (scope, u)
+                tellingIn (scope, l, filterList (inside, isInside (heldIn (scope, u, l, \(from, to) => !readsState (scope, u, l, handed, from, to)))))
+    // The answers on a branch that a question which `asks` accepts leads to.
+    heldIn (scope, u : Units::Unit, l, asks) =
+        spans = Branches::whenHolds (scope.file, scope.lang, u.body, u.to, asks)
+        filterList (Levels::answers l, \a => isWithin (spans, a.from) && !Levels::isFailure (l, a))
+
+    isInside (answers : List<Tables::Item>) = \(a : Tables::Item) => !isEmpty (filterList (answers, \b => a.from == b.from))
+
+    // The constants of `answers` that tell something, when these are all that
+    // the function answers with there.
+    tellingIn (scope, l, answers) = match Levels::highest (l, answers) == Levels::fixed && isEmpty (filterList (answers, \a => !isWritten (scope.file, a)))
+        false => []
+        true => distinct (scope.file, filterList (foldList (answers, [], \(acc, a) => listConcat (acc, Levels::constantsIn (l, a))), \i => tells (scope, i)))
+
+    // True for an answer without a variable: that stands for something else.
+    isWritten (f, a : Tables::Item) = fold (range (a.from, a.to), true, \(all, i) => all && !isVariable (f, i))
+
+    // A small name on its own, which is no field and no function.
+    isVariable (f, i) =
+        name = Source::sym (f, i)
+        first = take (name, 1)
+        isJoined = listContains (JOINTS, Source::sym (f, satSub (i, 1))) || listContains (["(", "!", "::", ".", "=", ":"], Source::sym (f, satAdd (i, 1)))
+        Source::isWord (f, i) && !isJoined && toUpperCase first != first && !Flows::isReserved name && !Branches::isFixed name
+
+    isWithin (spans : List<Tables::Item>, at) =
+        foldList (spans, false, \(hit, s) => hit || (at >= s.from && at < s.to))
+
+    // The constant at `i` with its sign: `-2` is not `2`.
+    valueAt (f, i) =
+        text = (Source::tok (f, i)).text
+        match Source::isNumber (f, i) && Guards::isNegative (f, i)
+            true => "-${text}"
+            false => text
+
+    // Each constant once.
+    distinct (f, tokens) =
+        found = foldList (tokens, Map (), \(m, i) => mapSet (m, valueAt (f, i), i))
+        mapList (mapValues found, \i => Types::Decision(value = valueAt (f, i), line = (Source::tok (f, i)).line))
+
+    // --- Questions ---
+
+    // A text such as `"$city"` may hold the input.
+    hasHole (f, from, to) = fold (range (from, to), false, \(hit, i) => hit || isDynamic (Source::tok (f, i)))
+
+    isDynamic (t : Lexer::Token) = match t.kind
+        Lexer::Dynamic => true
+        _ => false
+
+    // True when somebody else, such as a test, may have set what the question
+    // is about: a field of the object, a switch that is on or off.
+    readsState (scope, u, l, handed, from, to) =
+        fold (range (from, to), false, \(hit, i) => hit || isHandedIn (scope, u, l, handed, from, i))
+
+    isHandedIn (scope : Guards::Scope, u : Units::Unit, l, handed, from, i) =
+        f = scope.file
+        name = Source::sym (f, i)
+        isMember = listContains (JOINTS, Source::sym (f, satSub (i, 1)))
+        Source::isWord (f, i) && !isMember && (listContains (OBJECTS, name) || Handed::holds (scope, u, handed, from, i) || isSwitch (scope, u, l, i))
+
+    // True for the bare name at `i` when it stands for a field, or for nothing
+    // but on or off.
+    isSwitch (scope : Guards::Scope, u, l, i) =
+        f = scope.file
+        name = Source::sym (f, i)
+        next = Source::sym (f, satAdd (i, 1))
+        isBare = !listContains (["(", "!", "=>", "->"], next) && !listContains (JOINTS, next)
+        match Guards::boundTo (scope, name, u.from, i)
+            Success b => satAdd (b.from, 1) == b.to && Branches::isFixed (Source::sym (f, b.from))
+            Error _ => isBare && listContains (BARE_FIELDS, scope.lang) && !Levels::isFunction (l, name) && !Flows::isReserved name && !Branches::isFixed name
+
+    // --- Constants ---
+
+    // True for a constant that more than one place would hardly start from.
+    tells (scope, i) =
+        f = scope.file
+        text = valueAt (f, i)
+        match Source::isNumber (f, i)
+            true => !listContains (PLAIN_NUMBERS, numberKey text) && !(startsWith (text, "-") && listContains (FAILS_BELOW_ZERO, scope.lang))
+            false => !isEmpty text
+
+    (** `text`, a number as a program writes it, without what does not count:
+        `2_500`, `2500L` and `2500.0` are all `2500`. *)
+    export numberKey text =
+        low = toLowerCase (replace (text, "_", "") ?: text)
+        match startsWith (low, "-")
+            true => "-${numberKey (drop (low, 1))}"
+            false => match startsWith (low, "0x")
+                true => low
+                false => withoutZeros (Bytes::slice (low, 0, numberEnd (low, 0)))
+
+    numberEnd (low, i) =
+        b = Bytes::at (low, i)
+        match i < byteLength low && (Bytes::isDigit b || b == 46)
+            true => numberEnd (low, satAdd (i, 1))
+            false => i
+
+    withoutZeros digits = match contains (digits, ".") && (endsWith (digits, "0") || endsWith (digits, "."))
+        true => withoutZeros (Bytes::slice (digits, 0, satSub (byteLength digits, 1)))
+        false => digits
+
+    // --- Tests ---
+
+    (** Those of `constants` that the test `t` expects: it compares something
+        with them, or writes them down for that. One that it only passes in is
+        not expected. *)
+    export expectedBy (t : Types::CodeUnit, constants : List<Types::Decision>) = match Lexer::read (t.source, t.language)
+        Error _ => []
+        Success toks =>
+            f = Source::of toks
+            body = (listGet (Units::find (f, Units::Place(lang = t.language, owner = "", inTest = true)), 0) ?: wholeOf f).body
+            filterList (constants, \c => fold (range (0, f.count), false, \(hit, i) => hit || (isSame (f, i, c.value) && isExpected (f, t.language, body, i, satAdd (i, 1), false))))
+
+    wholeOf (f : Source::File) = Units::Unit(symbol = "", name = "", from = 0, body = 0, to = f.count, isTest = true)
+
+    // Follows the constant in tokens `from`–`to` outwards. `through` is true
+    // once a call has made something else of it: then it is expected only where
+    // what stands beside it has been worked out, as in
+    // `assertEquals (Some (12), price)`, and not in `assertEquals (3, fee (12))`.
+    isExpected (f, lang, body, from, to, through) = match Flows::taker (f, lang, from, to)
+        [c] => match Flows::standing (f, lang, c, 0, body)
+            Flows::Used => isExpected (f, lang, body, c.from, c.to, true)
+            Flows::Titles => false
+            Flows::Dropped =>
+                b = Flows::beside (f, c)
+                others = listConcat (b.receiver, b.others)
+                !isEmpty others && (!through || !isEmpty (filterList (others, \x => Flows::hasCall (f, lang, x.from, x.to))))
+        _ => !through
+
+    isSame (f, i, value) = match Source::isNumber (f, i)
+        true => !contains (value, " ") && numberKey (valueAt (f, i)) == numberKey value
+        false => Source::isText (f, i) && (Source::tok (f, i)).text == value

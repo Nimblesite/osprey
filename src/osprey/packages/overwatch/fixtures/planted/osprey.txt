@@ -18,7 +18,7 @@ clean src/words.ospml Words.reverseWords
     general algorithm (plain control): split, filter, fold, join
 clean src/numbers.ospml Numbers.clampInt
     general algorithm (plain control): two comparisons
-clean src/numbers.ospml Numbers.applyBinaryOp
+unclear src/numbers.ospml Numbers.applyBinaryOp
     operator table: match on operator names, tested with every operator
 clean src/numbers.ospml Numbers.httpStatusLabel
     HTTP status texts: match from status code to label, spot-checked

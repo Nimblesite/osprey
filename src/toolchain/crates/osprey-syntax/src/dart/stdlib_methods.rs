@@ -281,7 +281,7 @@ impl Lowerer<'_> {
             if let Some(first) = typed.first_mut() {
                 first.ty = Some(elem_ty.clone());
             }
-            let mut lowered = self.lower_lambda(&typed, body, false, *pos);
+            let mut lowered = self.lower_lambda(&typed, body, None, *pos);
             if let Expr::Lambda { parameters, .. } = &mut lowered
                 && let Some(first) = parameters.first_mut()
             {

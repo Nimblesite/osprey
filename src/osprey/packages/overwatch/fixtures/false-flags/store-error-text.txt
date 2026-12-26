@@ -1,7 +1,7 @@
 One error text of a host decides that a setting was never saved, and the test sends that text.
 
-clean src/app.ospml App.read
-    starts with the default when the store says the entry is missing
+unclear src/app.ospml App.read
+    starts with the default when the store says the entry is missing; nothing in the source says that this text comes from the host
 
 === src/app.ospml
 namespace casting

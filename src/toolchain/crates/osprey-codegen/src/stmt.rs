@@ -68,6 +68,17 @@ fn gen_stmt_kind(cg: &mut Codegen, stmt: &Stmt) -> Result<()> {
                 "quarantined assignment to value-captured handler state `{name}`: shared cell identity is missing"
             )))
         }
+        // The checker files a binding's type under its position. Without one
+        // the written type would be lost and an `any` stored unboxed, to be
+        // read back as a pointer [TYPE-ANY].
+        Stmt::Let {
+            name,
+            ty: Some(ty),
+            position: None,
+            ..
+        } if ty.mentions_any() => Err(CodegenError::unsupported(format!(
+            "the binding `{name}` of a type with `any` in it, which has no source position"
+        ))),
         // Bindings preserve their inferred representation. A Result can never
         // be silently reduced to its payload at an assignment boundary.
         Stmt::Let {

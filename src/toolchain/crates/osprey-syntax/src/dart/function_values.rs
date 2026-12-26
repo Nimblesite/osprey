@@ -6,6 +6,7 @@
 use super::ast::{DartArg, DartExpr, DartFnBody, DartParam, DartType, ParamFormal};
 use super::built::ident;
 use super::lower::Lowerer;
+use super::numbers::{as_double, takes_double};
 use super::operand_order::position_of;
 use osprey_ast::Expr;
 
@@ -19,9 +20,23 @@ pub(super) fn in_name_order(mut params: Vec<DartParam>) -> Vec<DartParam> {
 }
 
 impl Lowerer<'_> {
-    /// The arguments of a call of a function value: by place, then by name.
-    pub(super) fn lower_args_by_place(&mut self, args: &[DartArg]) -> Vec<Expr> {
-        let (mut placed, named) = self.lower_args(args);
+    /// The arguments of a call of the function value `callee`: by place, then
+    /// by name, each int literal a double where the function takes one.
+    pub(super) fn lower_args_by_place(&mut self, callee: &DartExpr, args: &[DartArg]) -> Vec<Expr> {
+        let taken = match self.expression_type_hint(callee) {
+            Some(DartType::Function { params, .. }) => params,
+            _ => Vec::new(),
+        };
+        let given = |(at, arg): (usize, &DartArg)| {
+            let doubles = arg.name.is_none() && takes_double(taken.get(at));
+            let value = doubles.then(|| as_double(&arg.value)).flatten();
+            DartArg {
+                name: arg.name.clone(),
+                value: value.unwrap_or_else(|| arg.value.clone()),
+            }
+        };
+        let args: Vec<_> = args.iter().enumerate().map(given).collect();
+        let (mut placed, named) = self.lower_args(&args);
         placed.extend(named.into_iter().map(|arg| arg.value));
         placed
     }
