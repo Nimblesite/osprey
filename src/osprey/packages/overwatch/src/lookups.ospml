@@ -101,7 +101,9 @@ module Lookups
 
     isCall (f, open) =
         at = calleeOf (f, open)
-        Source::sym (f, open) == "(" && Source::isWord (f, at) && !Flows::isReserved (Source::sym (f, at))
+        // Rust's `T::new (…)` calls a function with the name of a keyword.
+        isNamed = listContains (MEMBERS, Source::sym (f, satSub (at, 1))) || !Flows::isReserved (Source::sym (f, at))
+        Source::sym (f, open) == "(" && Source::isWord (f, at) && isNamed
 
     // `setOf ("a", "b")`, `mapOf ("a" to 1)` and `Map.of ("a", x, "b", y)` make
     // a table. A call on a value does not: `text.split ("a", 2)`. Nor does one

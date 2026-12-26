@@ -52,9 +52,8 @@ pub(super) fn gen_list_match(
         let captured = super::nested::elements(cg, &list_val, elements, &next_lbl)?;
         finish_checked_arm(cg, arm, &mut phi_in, &next_lbl, i == last, |cg| {
             super::nested::bind(cg, captured)?;
-            let tail = rest
-                .as_deref()
-                .filter(|name| *name != "_" && body_references(&arm.body, name));
+            let tail = osprey_ast::tail_binder(rest.as_deref())
+                .filter(|name| body_references(&arm.body, name));
             let stack =
                 tail.is_some_and(|name| can_stack_view(cg, scrut_ident, elements, &arm.body, name));
             bind_list_arm_mode(cg, &list_val, &[], tail, n, stack);

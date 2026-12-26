@@ -1,0 +1,90 @@
+/// A `Result` in a list is a heap block of its own, whatever it holds, so a list
+/// built straight from a range must keep each one alive. [BUILTIN-ITER-TOLIST]
+type Pair = { x: int, y: int }
+
+fn whole(i) = if i == 3 { Error { message: "three" } } else { Success { value: i } }
+fn real(i) = if i == 3 { Error { message: "three" } } else { Success { value: toFloat(i) } }
+fn small(i) = if i == 3 { Error { message: "three" } } else {
+    match try toUint8(i) {
+        Success { value } => Success { value: value }
+        Error { message: _ } => Error { message: "too big" }
+    }
+}
+fn even(i) = if i == 3 { Error { message: "three" } } else { Success { value: i == 2 } }
+fn text(i) = if i == 3 { Error { message: "three" } } else { Success { value: "t${i}" } }
+fn pair(i) -> Result<Pair, string> = if i == 3 { Error { message: "three" } } else { Success { value: Pair { x: i, y: wrapAdd(i, 1) } } }
+fn many(i) = if i == 3 { Error { message: "three" } } else { Success { value: [i, i] } }
+
+fn shown(r) = match r {
+    Success { value } => "${value}"
+    Error { message } => message
+}
+fn isWhole(r) = match r {
+    Success { value: _ } => true
+    Error { message: _ } => false
+}
+fn shownPair(r: Result<Pair, string>) = match r {
+    Success { value } => "${value.x}/${value.y}"
+    Error { message } => message
+}
+fn firstFour() = ["1", "2", "three", "4"]
+
+/// Allocates enough to take over any block that was freed too early.
+fn churn() = length(mapList(range(0, 200) |> toList, fn(i) => "churn ${i}"))
+
+fn payloadCase() = {
+    let wholes = mapList(range(1, 5) |> toList, whole)
+    let reals = mapList(range(1, 5) |> toList, real)
+    let smalls = mapList(range(1, 5) |> toList, small)
+    let evens = mapList(range(1, 5) |> toList, even)
+    let texts = mapList(range(1, 5) |> toList, text)
+    let pairs = mapList(range(1, 5) |> toList, pair)
+    let lists = mapList(range(1, 5) |> toList, many)
+    expect(churn(), 200)
+    expect(mapList(wholes, shown), firstFour())
+    expect(mapList(reals, shown), ["1.0", "2.0", "three", "4.0"])
+    expect(mapList(smalls, shown), firstFour())
+    expect(mapList(evens, shown), ["false", "true", "three", "false"])
+    expect(mapList(texts, shown), ["t1", "t2", "three", "t4"])
+    expect(mapList(pairs, shownPair), ["1/2", "2/3", "three", "4/5"])
+    expect(mapList(lists, shown), ["[1, 1]", "[2, 2]", "three", "[4, 4]"])
+}
+test("a list of Results keeps every payload", payloadCase)
+
+fn callbackCase() = {
+    let offset = 10
+    let held = whole
+    let shifted = fn(i) => whole(wrapAdd(i, offset))
+    let named = mapList(range(1, 5) |> toList, held)
+    let lambda = mapList(range(1, 5) |> toList, fn(i) => whole(i))
+    let closure = mapList(range(1, 5) |> toList, shifted)
+    let piped = range(1, 5) |> map(whole) |> toList
+    let twice = range(0, 4) |> map(fn(i) => wrapAdd(i, 1)) |> map(whole) |> toList
+    let kept = range(1, 6) |> filter(fn(i) => i != 4) |> map(whole) |> toList
+    let nested = mapList(range(1, 4) |> toList, fn(i) => mapList(range(1, wrapAdd(i, 1)) |> toList, whole))
+    expect(churn(), 200)
+    expect(mapList(named, shown), firstFour())
+    expect(mapList(lambda, shown), firstFour())
+    expect(mapList(closure, shown), ["11", "12", "13", "14"])
+    expect(mapList(piped, shown), firstFour())
+    expect(mapList(twice, shown), firstFour())
+    expect(mapList(kept, shown), ["1", "2", "three", "5"])
+    expect(mapList(nested, fn(row) => mapList(row, shown)), [["1"], ["1", "2"], ["1", "2", "three"]])
+}
+test("every way to write the callback keeps its Results", callbackCase)
+
+fn sharedCase() = {
+    let made = mapList(range(0, 100) |> toList, whole)
+    let first = filterList(made, isWhole)
+    let both = [first, made]
+    expect(churn(), 200)
+    expect(length(made), 100)
+    expect(length(first), 99)
+    expect(foldList(made, 0, fn(sum, r) => match r {
+                Success { value } => wrapAdd(sum, value)
+                Error { message: _ } => sum
+        }), 4947)
+    expect(mapList(both, fn(rows) => length(filterList(rows, isWhole))), [99, 99])
+    expect(length(mapList(range(5, 5) |> toList, whole)), 0)
+}
+test("shared, filtered and empty lists of Results", sharedCase)

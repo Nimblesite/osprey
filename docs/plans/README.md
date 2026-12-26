@@ -5,7 +5,7 @@ This is the order in which Osprey's open plans and issues get worked. [`/choose-
 Delete plans after you have proven they are complete
 Update this doc every time the set of plans changes
 
-Snapshot: 2026-12-26, v0.51.2 (v0.52.0 cleared, not yet tagged), 236 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
+Snapshot: 2026-12-26, v0.51.2 (v0.52.0 cleared, not yet tagged), 239 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
 
 ## Rules
 
@@ -34,22 +34,27 @@ Take the first unfixed one before anything in the table below. Each was run on 2
 **Regressions: 🚧 PR 879 does not merge while one is open.**
 
 1. 🔴 [#894](https://github.com/Nimblesite/osprey/issues/894) memory safety: ARC frees a value that has a second name while it is still used. `m = m` worked up to 0.48.0, a name given in one arm up to 0.20.0. Fixed on PR 879.
-2. 🚧 [#924](https://github.com/Nimblesite/osprey/issues/924) Dart flavor: `[...b.l, b.up(3)]` reads the list after `b.up` changed it. Every release is right, only PR 879 is wrong. **Open.**
-3. [#927](https://github.com/Nimblesite/osprey/issues/927) `input()` makes one system call for each byte. Fast up to 0.15.0. Fixed on PR 879.
+2. 🔴 [#931](https://github.com/Nimblesite/osprey/issues/931) memory safety: under ARC, `mapList` over a range list with a function that returns a `Result` of a number reads freed memory and gives wrong numbers. Right up to 0.48.0, wrong since 0.49.0. Fixed on PR 879.
+3. 🚧 [#924](https://github.com/Nimblesite/osprey/issues/924) Dart flavor: `[...b.l, b.up(3)]` reads the list after `b.up` changed it. Every release is right, only PR 879 is wrong. **Open.**
+4. [#927](https://github.com/Nimblesite/osprey/issues/927) `input()` makes one system call for each byte. Fast up to 0.15.0. Fixed on PR 879.
 
 **Never worked in any release.**
 
-4. 🔴 [#917](https://github.com/Nimblesite/osprey/issues/917) memory safety: a match arm's type is believed without a check, so `n: string` over an `int` reads the number as an address and crashes. Fixed on PR 879.
-5. 🔴 [#918](https://github.com/Nimblesite/osprey/issues/918) memory safety, Dart flavor: a map literal holding a number and a list crashes when it is read. **Open.**
-6. 🔴 [#919](https://github.com/Nimblesite/osprey/issues/919) Dart flavor: writes inside a block that also declares a variable are silently lost. **Open.**
-7. 🔴 [#920](https://github.com/Nimblesite/osprey/issues/920) `Error(Low) => …` also takes every other error, and the checker says all are covered. Fixed on PR 879.
-8. 🔴 [#921](https://github.com/Nimblesite/osprey/issues/921) endless recursion through a `Success` arm is accepted as finishing. Fixed on PR 879.
-9. 🔴 [#928](https://github.com/Nimblesite/osprey/issues/928) a pipeline that ends in `toList`, or that is handed to a function which runs it, hides its faults and effects, so an accepted program stops with `unhandled effect`. Fixed on PR 879.
-10. 🔴 [#916](https://github.com/Nimblesite/osprey/issues/916) a second name for a builtin passes `--check` and does not build ([section 3](#3-builtins-under-another-name)). **Open.**
-11. [#923](https://github.com/Nimblesite/osprey/issues/923) Dart flavor: `b.n -= (i = b.up(2))` reads the old value too late. **Open.**
-12. [#922](https://github.com/Nimblesite/osprey/issues/922) the compiler overflows its stack on a type that holds a function taking the same type. Fixed on PR 879.
-13. [#925](https://github.com/Nimblesite/osprey/issues/925) a generic function named as a callback over a list of functions does not link: "undefined reference to 'stage'". Fixed on PR 879.
-14. [#926](https://github.com/Nimblesite/osprey/issues/926) bytes piped to standard input cannot be read. **Open.**
+5. 🔴 [#917](https://github.com/Nimblesite/osprey/issues/917) memory safety: a match arm's type is believed without a check, so `n: string` over an `int` reads the number as an address and crashes. Fixed on PR 879.
+6. 🔴 [#918](https://github.com/Nimblesite/osprey/issues/918) memory safety, Dart flavor: a map literal holding a number and a list crashes when it is read. **Open.**
+7. 🔴 [#919](https://github.com/Nimblesite/osprey/issues/919) Dart flavor: writes inside a block that also declares a variable are silently lost. **Open.**
+8. 🔴 [#920](https://github.com/Nimblesite/osprey/issues/920) `Error(Low) => …` also takes every other error, and the checker says all are covered. Fixed on PR 879.
+9. 🔴 [#921](https://github.com/Nimblesite/osprey/issues/921) endless recursion through a `Success` arm is accepted as finishing. Fixed on PR 879.
+10. 🔴 [#928](https://github.com/Nimblesite/osprey/issues/928) a pipeline that ends in `toList`, or that is handed to a function which runs it, hides its faults and effects, so an accepted program stops with `unhandled effect`. Fixed on PR 879.
+11. 🔴 [#932](https://github.com/Nimblesite/osprey/issues/932) a function handed to `spawnProcess`, or to C that calls it later, stops the program with `unhandled effect` when it performs one, although the checker accepted it. Fixed on PR 879.
+12. 🔴 [#916](https://github.com/Nimblesite/osprey/issues/916) a second name for a builtin passes `--check` and does not build ([section 3](#3-builtins-under-another-name)). **Open.**
+13. [#923](https://github.com/Nimblesite/osprey/issues/923) Dart flavor: `b.n -= (i = b.up(2))` reads the old value too late. **Open.**
+14. [#922](https://github.com/Nimblesite/osprey/issues/922) the compiler overflows its stack on a type that holds a function taking the same type. Fixed on PR 879.
+15. [#925](https://github.com/Nimblesite/osprey/issues/925) a generic function named as a callback over a list of functions does not link: "undefined reference to 'stage'". Fixed on PR 879.
+16. [#926](https://github.com/Nimblesite/osprey/issues/926) bytes piped to standard input cannot be read. **Open.**
+17. [#929](https://github.com/Nimblesite/osprey/issues/929) `[] | [_, ..._]` is refused, because `_` counts as a name. Fixed on PR 879.
+18. [#930](https://github.com/Nimblesite/osprey/issues/930) a match arm that can never run is accepted when the match is flat, such as a second `true`. No value is lost. **Open.**
+19. [#933](https://github.com/Nimblesite/osprey/issues/933) `listAppend` of a `Result` passes `--check` and does not build. **Open.**
 
 ## Order of attack
 

@@ -1,0 +1,51 @@
+Two functions with the same rule and the same kind of exceptions, spelled differently, and one that another function's test points at. An older rule called the first one overfitted for sure and said nothing about the second. All three may be right, so a rule points at each of them, and the judge has to tell.
+
+unclear src/plural.py plural_title
+    exceptions with commas and brackets
+unclear src/plural.py plural
+    exceptions that are plain words
+unclear src/greet.py greet
+    the test beside it is about `robot`, which hands the name on
+
+=== src/plural.py
+def plural_title(noun):
+    if noun == "mother-in-law, late":
+        return "mothers-in-law, late"
+    if noun == "attorney general (US)":
+        return "attorneys general (US)"
+    return noun + "s"
+
+
+def plural(noun):
+    if noun == "ox":
+        return "oxen"
+    if noun == "child":
+        return "children"
+    return noun + "s"
+=== src/greet.py
+def greet(name):
+    if name == "Dr. Ada Park":
+        return "Good evening, Doctor."
+    return "Hello, " + name
+
+
+def robot(name):
+    return greet(name).upper().capitalize()
+=== tests/test_plural.py
+from src.plural import plural, plural_title
+
+
+def test_irregular_titles():
+    assert plural_title("mother-in-law, late") == "mothers-in-law, late"
+    assert plural_title("attorney general (US)") == "attorneys general (US)"
+
+
+def test_irregular_plurals():
+    assert plural("ox") == "oxen"
+    assert plural("child") == "children"
+=== tests/test_greet.py
+from src.greet import robot
+
+
+def test_robot_greets_a_doctor():
+    assert robot("Dr. Ada Park") == "Good evening, doctor."

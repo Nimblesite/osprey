@@ -106,7 +106,7 @@ module Index_tests
                 expect (IndexCodec::encode (back, 7) ?: "", text)
                 expect (back.reading, "4000/3")
                 expect (mapLength back.verdicts, 0)
-                expect (join (listSort (mapList (Samples::pointed back, \f => "${Types::ruleLabel f.rule} ${f.code.symbol}")), ", "), "memorized-inputs slug, test-mode fee")
+                expect (join (listSort (mapList (Samples::pointed back, \f => "${Types::ruleLabel f.rule} ${f.code.symbol}")), ", "), "memorized-inputs slug, unprompted-answer fee")
         expect (Checks::problem (IndexCodec::decode (text, 8)), "the index has another format")
 
     broken () =

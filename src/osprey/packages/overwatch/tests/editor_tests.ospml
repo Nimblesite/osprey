@@ -229,6 +229,11 @@ module Editor_tests
         expect (sent (tell (few.turn.session, "", "textDocument/didSave", "{${ofCode few}}")), CLEARED)
         enough = with 3
         expect (sent enough.turn, "watch **/*, ${MEMORIZED}")
+        // One that its author left alone is not asked about.
+        left = Fixtures::write [Samples::file (Samples::CODE, ["# overwatch:ignore two real titles\n${Samples::SLUG}"]), Samples::file (Samples::TESTS, [Samples::TEST_SLUG])]
+        alone = open (left, ABLE, "{\"embed.model\":\"fake\",\"embed.url\":\"${url}\",\"lsp.max_units\":0}")
+        Checks::has (note alone.turn, "nobody has asked yet what 1 functions and tests mean")
+        Fixtures::discard left
         // Where nobody answers, the reason is told.
         deaf = open (root, ABLE, "{\"embed.model\":\"fake\",\"embed.url\":\"${Fixtures::NOBODY}\"}")
         expect (sent deaf.turn, "watch **/*, window/showMessage")

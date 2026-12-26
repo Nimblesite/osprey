@@ -1,9 +1,30 @@
 # [PROOF-GUARD-TESTED] What answers each line of owed.txt. scripts/proof/proof-guard-tested.sh says what the fields mean and
 # tries every break: `name | proved | proof file` or `name | tested | runner | test | break`.
 # A tested line shows many cases, not all of them. Turn it into a proof when one about the shipped code can be written.
+empty-row | tested | cargo osprey-types promises | empty_rows::a_static_handler_lets_no_unfinished_work_out | scripts/proof/proof-guard/breaks/empty-row-payload-unseen.patch
+empty-row | tested | cargo osprey-types promises | empty_rows::a_static_handler_lets_no_unfinished_work_out | scripts/proof/proof-guard/breaks/empty-row-element-unseen.patch
+empty-row | tested | cargo osprey-types promises | empty_rows::an_answer_around_the_run_empties_the_row_where_it_reaches | scripts/proof/proof-guard/breaks/empty-row-callback-forgiven.patch
+total-recursion | tested | cargo osprey-types promises | recursion::a_recursion_that_hides_its_circle_is_refused | scripts/proof/proof-guard/breaks/total-recursion-rest-is-smaller.patch
+total-recursion | tested | cargo osprey-types promises | recursion::a_recursion_over_lists_is_accepted_only_when_it_ends | scripts/proof/proof-guard/breaks/total-recursion-any-slot.patch
+total-recursion | tested | cargo osprey-types promises | recursion::a_recursion_that_hides_its_circle_is_refused | scripts/proof/proof-guard/breaks/total-recursion-success-is-smaller.patch
+total-recursion | tested | cargo osprey-types promises | recursion::a_recursion_that_hides_its_circle_is_refused | scripts/proof/proof-guard/breaks/total-recursion-one-alternative.patch
+total-recursion | tested | cargo osprey-types promises | recursion::a_recursion_that_hides_its_circle_is_refused | scripts/proof/proof-guard/breaks/total-recursion-handler-unseen.patch
+bounded-steps | tested | cargo osprey-cli fiber_suite | accepted_recursion_ends::an_accepted_walk_over_int8_reaches_its_bound_from_every_start | scripts/proof/proof-guard/breaks/bounded-steps-reached-bound.patch
+bounded-steps | tested | cargo osprey-cli fiber_suite | accepted_recursion_ends::an_accepted_walk_over_int8_reaches_its_bound_from_every_start | scripts/proof/proof-guard/breaks/bounded-steps-wrong-way.patch
+cell-loops | tested | cargo osprey-types promises | loops::a_loop_through_a_cell_is_never_called_finite | scripts/proof/proof-guard/breaks/cell-loops-one-cell.patch
+cell-loops | tested | cargo osprey-types promises | loops::a_loop_through_a_cell_is_never_called_finite | scripts/proof/proof-guard/breaks/cell-loops-handed-function.patch
+type-loops | tested | cargo osprey-types promises | loops::a_loop_through_a_type_is_never_called_finite | scripts/proof/proof-guard/breaks/type-loops-own-type-only.patch
+type-loops | tested | cargo osprey-types promises | loops::a_loop_through_a_type_is_never_called_finite | scripts/proof/proof-guard/breaks/type-loops-generic-head.patch
+type-loops | tested | cargo osprey-types promises | loops::a_loop_through_a_type_is_never_called_finite | scripts/proof/proof-guard/breaks/type-loops-through-others.patch
+capability-scope | tested | cargo osprey-types promises | capabilities::nothing_keeps_a_capability_until_its_handle_has_ended | scripts/proof/proof-guard/breaks/capability-scope-assigned.patch
+capability-scope | tested | cargo osprey-types promises | capabilities::nothing_carries_a_capability_out_of_its_handle | scripts/proof/proof-guard/breaks/capability-scope-returned.patch
+capability-scope | tested | cargo osprey-types promises | capabilities::nothing_carries_a_capability_out_of_its_handle | scripts/proof/proof-guard/breaks/capability-scope-spawned.patch
 daemon-token | tested | cargo osprey-types promises | daemon_token::nothing_but_main_gives_a_token | scripts/proof/proof-guard/breaks/daemon-token-carriers.patch
 daemon-token | tested | cargo osprey-types promises | daemon_token::the_other_flavors_cannot_forge_a_token | scripts/proof/proof-guard/breaks/daemon-token-returned.patch
 daemon-token | tested | cargo osprey-types promises | daemon_token::nothing_but_main_gives_a_token | scripts/proof/proof-guard/breaks/daemon-token-main.patch
+match-covers | tested | cargo osprey-types promises | matches::a_match_is_accepted_only_when_every_value_finds_an_arm | scripts/proof/proof-guard/breaks/match-covers-one-missing.patch
+match-covers | tested | cargo osprey-types promises | matches::a_match_is_accepted_only_when_every_value_finds_an_arm | scripts/proof/proof-guard/breaks/match-covers-bool.patch
+match-covers | tested | cargo osprey-types promises | matches::a_match_is_accepted_only_when_every_value_finds_an_arm | scripts/proof/proof-guard/breaks/match-covers-numbers.patch
 resume-once | tested | cargo osprey-types promises | resume_once::no_flavor_declares_a_multishot_operation | scripts/proof/proof-guard/breaks/resume-once-many-declared.patch
 resume-once | tested | cargo osprey-types promises | resume_once::an_operation_answers_once_when_its_declaration_says_nothing | scripts/proof/proof-guard/breaks/resume-once-many-meant.patch
 resume-once | tested | cargo osprey-types promises | resume_once::an_arm_answers_at_most_once_on_every_path | scripts/proof/proof-guard/breaks/resume-once-nested-argument.patch

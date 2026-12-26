@@ -5,18 +5,18 @@ code src/songs.cpp:10-10 Player.Player
 code src/songs.cpp:11-11 Player.Player
 code src/songs.cpp:13-16 Player.length
     decides on "song, long" in line 5
-    weighs 1 plain words
+    decides on "jingle" in line 5
 code src/songs.cpp:20-20 Player.next
     decides on "song, last" in line 20
 code src/songs.cpp:23-27 radio.genre
-    decides on "duet \"for\" two, slow" in line 24, answered with a constant
-    looks for "aria, " in line 24, answered with a constant
+    decides on "aria, " in line 24
+    decides on "duet \"for\" two, slow" in line 24
 code src/songs.cpp:30-32 Player.length
-    decides on "song, short" in line 31, answered with a constant
+    decides on "song, short" in line 31
 test tests/songs_test.cpp:5-7 check
 test tests/songs_test.cpp:9-11 SongTest.HasALength
 test tests/songs_test.cpp:15-20 Songs.HaveAGenre
-    passes in "aria, slow", "song, fast", "song, short" from column 0
+    passes in "aria, slow", "song, fast", "opera", "pop", "song, short" from column 0
 
 === src/songs.cpp
 #include <map>

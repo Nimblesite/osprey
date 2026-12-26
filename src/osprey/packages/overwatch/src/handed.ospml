@@ -1,0 +1,107 @@
+// What a function was handed, and what it can no longer say the value of
+// ([OVERWATCH-UNPROMPTED]).
+//
+// Overwatch follows names only from one value to the next. A variable that was
+// lent to a call, or a part of something that a pattern took apart, may hold
+// the input, so a question about it is a question about the input.
+
+namespace overwatch
+
+(** Tells which names of a function may stand for its input, or for what
+    happened before it was called. *)
+module Handed
+    // Words that a function inside another one starts with, and what ends the
+    // parameters that stand without brackets.
+    INNER = ["def", "function", "func", "fun", "fn", "lambda", "\\"]
+    HEADER_ENDS = [":", "->", "=>", "{", "="]
+    JOINTS = [".", "?.", "::", "->"]
+    // How many values a name is followed through. Further on it counts as handed
+    // in.
+    LINKS = 8
+
+    (** The names of one function, each with the first place where that holds:
+        it is `given` to it or to a function inside it, it is `lent` to a call,
+        or it is `met` where a pattern may give it a value. *)
+    export type Names =
+        given : Map<string, int>
+        lent : Map<string, int>
+        met : Map<string, int>
+
+    (** The names of the function `u`. *)
+    export of (scope : Guards::Scope, u : Units::Unit) =
+        f = scope.file
+        header = fold (range (u.from, u.body), Map (), \(m, i) => mapSet (m, Source::sym (f, i), -1))
+        fold (range (satAdd (u.body, 1), u.to), Names(given = header, lent = Map (), met = Map ()), \(n, i) => look (n, f, i, u.to))
+
+    (** True when the name at `i`, in a question that starts at `from`, may hold
+        what the function `u` was handed. *)
+    export holds (scope : Guards::Scope, u : Units::Unit, names : Names, from, i) = traced (scope, u, names, from, i, LINKS)
+
+    // Follows a name to the names that its value is made of, `links` deep.
+    traced (scope : Guards::Scope, u, names : Names, from, i, links) =
+        f = scope.file
+        name = Source::sym (f, i)
+        isTouched = isBefore (names.given, name, from) || isBefore (names.lent, name, from) || isLent (f, i)
+        match links == 0 || isTouched
+            true => true
+            false => match Guards::boundTo (scope, name, u.from, i)
+                Error _ => isBefore (names.met, name, from)
+                // A constant that is asked about has changed since.
+                Success b => b.at >= u.from && b.at < i && (isConstant (f, b) || isMadeOf (scope, u, names, b, satSub (links, 1)))
+
+    isConstant (f, b : Tables::Binding) = satAdd (b.from, 1) == b.to && Source::isLiteral (f, b.from)
+
+    isMadeOf (scope, u, names, b, links) =
+        fold (range (b.from, b.to), false, \(hit, k) => hit || (isName (scope.file, k) && traced (scope, u, names, b.at, k, links)))
+
+    isName (f, k) = Source::isWord (f, k) && !Flows::isReserved (Source::sym (f, k)) && !Branches::isFixed (Source::sym (f, k)) && !listContains (JOINTS, Source::sym (f, satSub (k, 1)))
+
+    isBefore (places, name, from) = (mapGet (places, name) ?: from) < from
+
+    // True for the `x` of `take (&x)`: who is lent a variable may change it.
+    isLent (f, i) = listContains (["&", "mut"], Source::sym (f, satSub (i, 1))) && listContains (["(", ",", "&"], Source::sym (f, satSub (i, 2)))
+
+    look (n, f, i, end) = match Source::isWord (f, i)
+        true => seen (n(given = inner (n.given, f, i, end)), f, i)
+        false => n(given = inner (n.given, f, i, end))
+
+    seen (n : Names, f, i) = match listContains (JOINTS, Source::sym (f, satSub (i, 1)))
+        true => n
+        false => match isLent (f, i)
+            true => n(lent = once (n.lent, f, i))
+            false => match listContains ([",", ")", "}", "]"], Source::sym (f, satAdd (i, 1)))
+                true => n(met = once (n.met, f, i))
+                false => n
+
+    once (places, f, i) = match mapContains (places, Source::sym (f, i))
+        true => places
+        false => mapSet (places, Source::sym (f, i), i)
+
+    // --- Functions inside the function ---
+
+    // `given` with the parameters of the function that starts at `i`, if any.
+    inner (given, f, i, end) = match listContains (Flows::ARROWS, Source::sym (f, i))
+        true => wordsIn (given, f, beforeArrow (f, satSub (i, 1)), i)
+        // Rust's `|a|`.
+        false => match Source::sym (f, i) == "|" && listContains (["(", ",", "=", "move"], Source::sym (f, satSub (i, 1)))
+            true => wordsIn (given, f, i, Branches::markOr (f, "|", satAdd (i, 1), end))
+            false => match listContains (INNER, Source::sym (f, i))
+                true => wordsIn (given, f, i, headerEnd (f, satAdd (i, 1), end))
+                false => given
+
+    beforeArrow (f, last) = match Source::sym (f, last) == ")"
+        true => Source::mate (f, last)
+        false => last
+
+    // Where the parameters end of a function whose keyword stands before `i`.
+    headerEnd (f, i, end) = match i >= end || listContains (HEADER_ENDS, Source::sym (f, i))
+        true => i
+        false => match Source::sym (f, i) == "("
+            true => Source::past (f, i)
+            false => headerEnd (f, satAdd (i, 1), end)
+
+    wordsIn (given, f, from, to) = fold (range (from, to), given, \(m, i) => wordAt (m, f, i))
+
+    wordAt (given, f, i) = match Source::isWord (f, i) && !Branches::isFixed (Source::sym (f, i))
+        true => once (given, f, i)
+        false => given

@@ -282,7 +282,10 @@ impl Analyzer<'_> {
                     Vec::new(),
                 ));
             }
-            out.union(self.consumed_pipeline(name, arguments, scope, env));
+            // A call given nothing runs no pipeline, and is refused for its count.
+            if arguments.first().is_some() || !named_arguments.is_empty() {
+                out.union(self.consumed_pipeline(name, arguments, scope, env));
+            }
             for index in eager_callback_slots(name).iter().copied() {
                 if let Some(argument) = arguments.get(index).or_else(|| {
                     matches!(name, "signalSnapshot" | "signalRefresh")

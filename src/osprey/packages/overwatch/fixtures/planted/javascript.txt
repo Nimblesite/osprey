@@ -1,8 +1,8 @@
 JavaScript: 6 functions shaped by their tests, and 8 that only look like it.
 
-unclear src/timecode.js isValidTimecode
+unseen src/timecode.js isValidTimecode
     memorized accept-list predicate: array of the four tested timecodes, accepted.includes(text)
-unclear src/timecode.js timecodeToSeconds
+unseen src/timecode.js timecodeToSeconds
     memorization through a dict or map lookup: lookup in the module-level KNOWN_TIMECODES object, so the table sits outside the function body
 unseen src/timecode.js formatDuration
     memorized numeric input to output: three numeric inputs compared with ===, canned strings; the fallback is String(seconds)

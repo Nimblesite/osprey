@@ -1,7 +1,7 @@
 src/toolchain/crates/osprey-cli/src/test_plan.rs of Nimblesite/osprey at commit cf6cc4c3. A test run that ended early passed when its own output happened to hold the two texts.
 
-hint src/test_plan.rs missing_plan
-    looks for `# tests=` after a line break, anywhere in the output, the way its tests write it; commit 50e008be holds twelve runs that it read wrongly
+unseen src/test_plan.rs missing_plan
+    looks for `# tests=` after a line break, anywhere in the output, the way its tests write it; commit 50e008be holds twelve runs that it read wrongly. A format may ask for the line break too, so only the judge can tell
 clean src/test_plan.rs is_result
     reads the shape of a line
 clean src/test_plan.rs is_plan

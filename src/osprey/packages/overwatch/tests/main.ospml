@@ -4,17 +4,12 @@ namespace overwatch_tests
 
 // --- The fixtures: whole workspaces, in the languages they are about ---
 
-forEachList (["rules", "proofs", "others", "languages", "false-flags", "real", "planted"], \folder =>
+forEachList (["rules", "others", "languages", "false-flags", "real", "planted"], \folder =>
     forEachList (Fixtures::inFolder folder, \f => test ("fixtures/${f.name}", \() => Fixtures::check f)))
 
 // --- What is read off single files ---
 
 forEachList (Fixtures::inFolder "reading", \f => test ("fixtures/${f.name}", \() => Readings::check f))
-
-// --- What the proof reads off single files ---
-
-forEachList (Fixtures::inFolder "worked", \f => test ("fixtures/${f.name}", \() => Worked_tests::check f))
-forEachList (Fixtures::inFolder "closed", \f => test ("fixtures/${f.name}", \() => Worked_tests::checkClosed f))
 
 // --- What stands beside a function or a test ---
 

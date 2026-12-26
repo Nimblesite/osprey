@@ -60,14 +60,26 @@ static bool process_callback_present(ProcessCallback callback) {
   return callback.handler || callback.closure;
 }
 
-// Caller holds process_mutex: the handle is not visible to any thread yet.
-static void adopt_process_callback(ProcessResult *proc, ProcessCallback callback) {
+// The callback runs on the monitor thread, which has no handlers of its own, so
+// the record takes the spawner's, as a fiber does [BUILTIN-PROCESS-EFFECTS].
+// False when they cannot be copied. Caller holds process_mutex: the handle is
+// not visible to any thread yet.
+static bool adopt_process_callback(ProcessResult *proc, ProcessCallback callback) {
+  if (__osprey_handler_try_snapshot(&proc->effects) != 0)
+    return false;
   proc->life = (ProcessLifecycle){0, MONITOR_RUNNING, false};
   proc->handler = callback.handler;
   if (callback.closure) {
     osp_retain(callback.closure);
   }
   process_closures[process_slot(proc->process_id)] = callback.closure;
+  return true;
+}
+
+// First thing on the monitor thread, before any callback.
+static void enter_process_effects(ProcessResult *proc) {
+  __osprey_handler_restore(proc->effects);
+  proc->effects = NULL;
 }
 
 // Caller holds process_mutex and the monitor thread has finished or never ran.
@@ -93,6 +105,7 @@ static void process_event(const ProcessResult *proc, int64_t event, char *data) 
 
 static void free_process(ProcessResult *proc) {
   free(proc->command);
+  __osprey_handler_snapshot_free(proc->effects);
   pthread_mutex_destroy(&proc->mutex);
   free(proc);
 }

@@ -123,7 +123,7 @@ test('without a judge, the gate stops a function that a rule points at, and says
   assert.equal(bad.status, 1)
   assert.equal(found(bad), HINTED)
   assert.equal(counts(bad), 'findings=0 undecided=1 blocking=1 passed=false')
-  assert.match(bad.stdout, /^::notice file=src\/slug\.py,line=1,endLine=6,title=Overwatch%3A slug::`slug` knows only `Hello, big wide World`, `Crème brûlée \(2 pcs\)`/m)
+  assert.match(bad.stdout, /^::notice file=src\/slug\.py,line=1,endLine=6,title=Overwatch%3A slug::`slug` has an answer of its own for `Hello, big wide World`, `Crème brûlée \(2 pcs\)`/m)
   assert.equal(bad.sarif.runs[0].results[0].locations[0].physicalLocation.artifactLocation.uri, 'src/slug.py')
   assert.equal(bad.sarif.runs[0].results[0].level, 'note')
   assert.match(bad.summary, /^## Overwatch failed, with 1 blocking$/m)
@@ -277,7 +277,7 @@ test('the gate stops with 2 when it cannot tell', () => {
   stops({ OVERWATCH_DIFF_ONLY: 'true' }, /diff-only needs base-ref/)
   stops({ OVERWATCH_DIFF_ONLY: 'true', OVERWATCH_BASE_REF: 'no-such-commit' }, /cannot compare with 'no-such-commit'.*fetch-depth: 0/)
   stops({ OVERWATCH_DIFF_ONLY: 'sometimes' }, /diff-only takes auto, true or false, not 'sometimes'/)
-  stops({ OVERWATCH_FAIL_ON: 'everything' }, /`--fail-on` takes none, proven, judged, undecided, not `everything`/)
+  stops({ OVERWATCH_FAIL_ON: 'everything' }, /`--fail-on` takes none, judged, undecided, not `everything`/)
   stops({ OVERWATCH_FAIL_OVER: '-1' }, /`--fail-over` takes a whole number, not `-1`/)
   stops({ OVERWATCH_BIN: join(root, 'nothing') }, /there is no overwatch program at/)
   stops({ OVERWATCH_CONFIG: join(root, 'none.toml') }, /there is no config file/)
@@ -380,7 +380,7 @@ test('the editor server counts bytes, and ends with its input', () => {
   assert.equal(ready.result.serverInfo.name, 'overwatch')
   assert.equal(shown.params.uri, `${uri}/src/slug.py`)
   assert.match(shown.params.diagnostics[0].message, /`Crème brûlée \(2 pcs\)`/)
-  assert.match(hover.result.contents.value, /^`slug` knows only [^]*\n- `test_slug` in `tests\/test_slug\.py:1`/)
+  assert.match(hover.result.contents.value, /^`slug` has an answer of its own for [^]*\n- `test_slug` in `tests\/test_slug\.py:1`/)
   assert.deepEqual([bye.id, bye.result], [3, null])
   // An editor that goes away between messages is no fault; one that goes away
   // inside a message is.

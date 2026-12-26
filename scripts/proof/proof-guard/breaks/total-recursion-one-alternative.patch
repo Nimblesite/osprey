@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-types/src/effect_rows/termination.rs
++++ b/src/toolchain/crates/osprey-types/src/effect_rows/termination.rs
+@@ -481,5 +481,5 @@ fn strict_parts(pattern: &Pattern) -> BTreeSet<String> {
+             let first = sets.next().unwrap_or_default();
+             sets.fold(first, |kept, next| {
+-                kept.intersection(&next).cloned().collect()
++                kept.union(&next).cloned().collect()
+             })
+         }

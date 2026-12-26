@@ -3,18 +3,19 @@ Kotlin: names in backticks, an extension function, a body after `=`, `when` with
 
 code src/main/kotlin/Rooms.kt:7-7 Room.of
     decides on "hall, west" in line 3
-    weighs 1 plain words
+    decides on "attic" in line 3
 code src/main/kotlin/Rooms.kt:15-18 asRoom
     decides on "hall, east" in line 16
 code src/main/kotlin/Rooms.kt:20-25 kindOf
-    decides on "hall, east" in line 21, answered with a constant
-    decides on "hall, west" in line 21, answered with a constant
+    decides on "hall, east" in line 21
+    decides on "hall, west" in line 21
+    decides on "hall" in line 21
     decides on "bath, small" in line 22
     decides on "bath, large" in line 22
-    weighs 1 plain words
 code src/main/kotlin/Rooms.kt:29-29 Shape.name
 code src/main/kotlin/Rooms.kt:32-32 opens the door
-    weighs 2 plain words
+    decides on "\"" in line 32
+    decides on "'" in line 32
 test src/test/kotlin/RoomsTest.kt:9-9 RoomsTest.floor
 test src/test/kotlin/RoomsTest.kt:11-18 RoomsTest.rooms have, a floor
     passes in "hall, west" from column 0, "hall, east" from column 0, "cellar, old" from column 0, "attic, left"

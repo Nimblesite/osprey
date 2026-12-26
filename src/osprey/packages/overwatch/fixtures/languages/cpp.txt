@@ -1,6 +1,6 @@
 C++: a comparison with `==`, and a test that walks over a list of rows.
 
-unclear src/tickets.cpp desk.priority
+clean src/tickets.cpp desk.priority
     knows both subjects of its test and gives all others the same priority
 hint src/tickets.cpp desk.hours_left
     knows both subjects of its test and counts the letters of any other

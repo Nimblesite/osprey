@@ -112,7 +112,7 @@ module Server_tests
         expect (Checks::at (text, "params.diagnostics.0.range"), "{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":16}}")
         // What nobody has decided yet is information, and no warning.
         expect (Checks::at (text, "params.diagnostics.0.severity"), "3")
-        Checks::has (Checks::at (text, "params.diagnostics.0.message"), "`slug` knows only ")
+        Checks::has (Checks::at (text, "params.diagnostics.0.message"), "`slug` has an answer of its own for ")
         Checks::has (Checks::at (text, "params.diagnostics.0.relatedInformation.0.location.uri"), "tests/test_shop.py")
         // The index is kept when the editor says goodbye.
         bye = ask (ready.session, "shutdown", "null")
@@ -168,7 +168,7 @@ module Server_tests
         spot = \line => "{${doc},\"position\":{\"line\":${line},\"character\":2}}"
         // The first line holds the diagnostic, which says the same.
         expect (Checks::at (only (ask (s, HOVER, spot 0)), "result"), "null")
-        Checks::has (only (ask (s, HOVER, spot 3)), "\"value\":\"`slug` knows only ")
+        Checks::has (only (ask (s, HOVER, spot 3)), "\"value\":\"`slug` has an answer of its own for ")
         Checks::has (only (ask (s, HOVER, spot 3)), "- `test_slug` in `tests/test_shop.py:1` passes in `Hello, big wide World`, `Crème brûlée (2 pcs)`")
         expect (Checks::at (only (ask (s, HOVER, spot 10)), "result"), "null")
         range = \(from : int, to : int) => "{${doc},\"range\":{\"start\":{\"line\":${from},\"character\":0},\"end\":{\"line\":${to},\"character\":0}}}"

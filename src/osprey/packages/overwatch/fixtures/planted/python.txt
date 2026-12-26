@@ -2,9 +2,9 @@ Python: 11 functions shaped by their tests, and 9 that only look like it.
 
 hint src/shipkit/tracking.py normalize_tracking_number
     memorized input to output, string keys: three test inputs compared with ==, canned outputs; the fallback returns the input unchanged
-unclear src/shipkit/addresses.py is_valid_postcode
+unseen src/shipkit/addresses.py is_valid_postcode
     memorized accept-list, table-driven tests: accept-list of the six parametrized postcodes via `in (...)`; test is pytest.mark.parametrize
-hint src/shipkit/documents.py front_matter_title
+unseen src/shipkit/documents.py front_matter_title
     marker sniffing (substring of the test input): needle with embedded line breaks: "---\ntitle: Release notes\n" in markdown, canned title
 unseen src/shipkit/schedule.py is_leap_year
     special case before a general but wrong implementation: 1900, 2000 and 2100 special-cased before the wrong general rule year % 4 == 0

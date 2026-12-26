@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-types/src/effect_rows/termination.rs
++++ b/src/toolchain/crates/osprey-types/src/effect_rows/termination.rs
+@@ -489,5 +489,5 @@ fn strict_parts(pattern: &Pattern) -> BTreeSet<String> {
+         }
+         // A rest with no prefix binds the whole list, not a strict part of it.
+-        Pattern::List { elements, .. } if elements.is_empty() => BTreeSet::new(),
++        Pattern::List { elements, rest } if elements.is_empty() && rest.is_none() => BTreeSet::new(),
+         _ => pattern.bound_names().into_iter().collect(),
+     }
