@@ -32,7 +32,7 @@ type NoticeSignal =
     statusMessage : string
     errorMessage : string
 
-(** Which functions are listed: `all`, `suspect`, `review` or `undecided`. *)
+(** Which functions are listed: `all`, `reported` or `undecided`. *)
 type FilterSignal =
     filter : string
 

@@ -1,0 +1,84 @@
+Kotlin: names in backticks, an extension function, a body after `=`, `when` with several labels and with `in`, nested comments, and CSV rows with quoted cells.
+# `Room.of` is known by its type, since `of` says too little.
+
+code src/main/kotlin/Rooms.kt:7-7 Room.of
+    decides on "hall, west" in line 3
+    weighs 1 plain words
+code src/main/kotlin/Rooms.kt:15-18 asRoom
+    decides on "hall, east" in line 16
+code src/main/kotlin/Rooms.kt:20-25 kindOf
+    decides on "hall, east" in line 21, answered with a constant
+    decides on "hall, west" in line 21, answered with a constant
+    decides on "bath, small" in line 22
+    decides on "bath, large" in line 22
+    weighs 1 plain words
+code src/main/kotlin/Rooms.kt:29-29 Shape.name
+code src/main/kotlin/Rooms.kt:32-32 opens the door
+    weighs 2 plain words
+test src/test/kotlin/RoomsTest.kt:9-9 RoomsTest.floor
+test src/test/kotlin/RoomsTest.kt:11-18 RoomsTest.rooms have, a floor
+    passes in "hall, west" from column 0, "hall, east" from column 0, "cellar, old" from column 0, "attic, left"
+test src/test/kotlin/RoomsTest.kt:20-26 RoomsTest.kinds
+    passes in "bath, small", "yard gate", "bath, large", "hall, north"
+
+=== src/main/kotlin/Rooms.kt
+package rooms
+
+val FLOORS = mapOf("hall, west" to 1, "attic" to 3)
+
+data class Room(val name: String, val floor: Int = 0) {
+    companion object {
+        fun of(name: String) = Room(name, FLOORS[name] ?: 0)
+    }
+
+    val label: String
+        get() = "room ${name.uppercase()} {on} $floor"
+}
+
+/* outer /* nested */ fun commented() {} */
+fun String.asRoom(): Room? {
+    if (this == "hall, east") return Room(this, 1)
+    return null
+}
+
+inline fun <reified T : Any> kindOf(item: T): String where T : Comparable<T> = when (item) {
+    "hall, east", "hall, west" -> "hall"
+    in listOf("bath, small", "bath, large") -> "bath"
+    is Room -> "room"
+    else -> """raw "text" with $item"""
+}
+
+interface Shape {
+    fun area(): Double
+    fun name(): String = "shape"
+}
+
+fun `opens the door`(key: Char) = key == '"' || key == '\''
+=== src/test/kotlin/RoomsTest.kt
+package rooms
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class RoomsTest {
+    private val names = listOf("hall, east", "cellar, old")
+
+    private fun floor(name: String, wanted: Int) = assertEquals(wanted, Room.of(name).floor)
+
+    @Test
+    fun `rooms have, a floor`() {
+        floor("hall, west", 1)
+        for (name in names) {
+            floor(name, 0)
+        }
+        mapOf("attic, left" to 0).forEach { (name, wanted) -> floor(name, wanted) }
+    }
+
+    @ParameterizedTest
+    @CsvSource("'bath, small', bath", "yard gate, none")
+    fun kinds(name: String, kind: String) {
+        assertEquals(kind, kindOf(name))
+        listOf("bath, large").forEach { assertEquals("bath", kindOf(it)) }
+        "hall, north".asRoom()
+    }
+}

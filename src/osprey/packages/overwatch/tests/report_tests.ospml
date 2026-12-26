@@ -3,6 +3,7 @@
 
 namespace overwatch_tests
 
+import overwatch::Evidence
 import overwatch::Report
 import overwatch::Sarif
 import overwatch::Types
@@ -10,9 +11,11 @@ import overwatch::Types
 (** Tests of every form a report comes in, and of the gate. *)
 module Report_tests
     export run () =
-        test ("a report says what was found, where, and what was not checked", markdown)
-        test ("the JSON report holds everything about a finding", json)
-        test ("a function nobody can decide about is listed, and is no finding", undecided)
+        test ("a report says what was found, where, and what nobody has decided", markdown)
+        test ("a hint is listed apart, and never as a finding", hints)
+        test ("the JSON report holds everything about a function", json)
+        test ("the ledger names every function once", ledger)
+        test ("a report quotes as much as the knobs say, and names those that were turned", knobs)
         test ("odd characters do not break a table, an annotation or a document", escapes)
         test ("SARIF names the rule, the place and the tests", sarif)
         test ("the gate fails on what it was told to fail on", gate)
@@ -20,37 +23,64 @@ module Report_tests
 
     plain () = Samples::report ()
 
-    finding () = listGet (Samples::findings (), 0) ?: nothing ()
+    nothing () = Types::Finding(code = Types::emptyUnit (), severity = Types::UndecidedSev, rule = Types::JudgeOnly, texts = [], neighbors = [], verdict = Types::Unjudged, hypothesis = "")
 
-    nothing () = Types::Finding(code = Types::emptyUnit (), severity = Types::NeedsReviewSev, rule = Types::JudgeOnly, texts = [], neighbors = [], verdict = Types::Unjudged, hypothesis = "")
+    HINT = "`slug` knows only `Hello, big wide World`, `Crème brûlée (2 pcs)`, and its nearest tests pass in every one of these. All other texts get nothing, or come back nearly unchanged. This may be a real list, or one learned from the tests."
 
-    with found =
-        r = plain ()
-        r(findings = found)
-
-    overfitted reason = Types::Overfitted (Types::OverfitDetail(reason = reason, confidence = 0.8, permutations = ["another"]))
+    OPEN = "Nobody has decided about these functions. The source gives a reason to look at them, and proves nothing:\n\n- `src/shop.py:1` `slug`: ${HINT}\n"
 
     markdown () =
-        text = Report::renderMarkdown (plain ())
-        Checks::has (text, "- **Folder:** `/work/shop`\n- **Files:** 2, 2 of them read anew\n- **Functions:** 2, and 2 tests\n- **Told to leave alone:** 0\n- **Judge:** off\n- **Findings:** 1\n")
-        Checks::has (text, "| Suspect | `src/shop.py:1` `slug` | Every text `slug` decides on is one its own tests pass in: `Hello, big wide World`, `Crème brûlée (2 pcs)`. ")
-        Checks::has (text, " | `tests/test_shop.py:1` `test_slug` |\n")
+        text = Report::renderMarkdown (Samples::reporting [Samples::judged ()])
+        Checks::has (text, "# Overwatch report\n\n- **Folder:** `/work/shop`\n- **Files:** 2, 2 of them read anew\n- **Functions:** 2, and 2 tests\n- **Where they ended:** 1 reported, 0 undecided, 1 cleared by the judge, 0 without a test, 0 waiting for a judge, 0 left alone by their author\n- **Judge:** none, so nobody decides\n\n| | Function | Why | Tests |\n")
+        Checks::has (text, "| **Judged** | `src/shop.py:1` `slug` | ${HINT} The judge calls it overfitted: It knows. | `tests/test_shop.py:1` `test_slug` |\n")
+        Checks::lacks (text, "Nobody has decided")
+        Checks::has (Report::renderMarkdown (Samples::reporting []), "\nNothing to report.\n")
         // An empty report does not promise more than was checked.
-        off = Report::renderMarkdown (with [])
-        Checks::has (off, "Nothing to report. The judge was off, so this covers only functions that decide on texts.")
+        r = Samples::reporting []
+        store = Samples::report ()
+        Checks::has (Report::renderMarkdown (r(ledger = store.ledger)), "\nNothing is reported, but nobody has decided about 2 of the functions. Any of them may still be overfitted.\n")
         calls = Types::noJudgeCalls ()
-        asked = with []
-        on = Report::renderMarkdown (asked(judgeMode = "always", judgeCalls = calls(fresh = 3, cached = 2, failed = 1, unasked = 9, lastError = "HTTP 500")))
-        Checks::has (on, "- **Judge:** always, 3 asked, 2 known from before, 1 failed (HTTP 500), 9 left unasked\n")
-        Checks::lacks (on, "The judge was off")
+        asked = r(judge = "ollama", judgeCalls = calls(fresh = 3, cached = 2, failed = 1, lastError = "HTTP 500"))
+        Checks::has (Report::renderMarkdown asked, "- **Judge:** ollama, 3 asked, 2 known from before, 1 failed (HTTP 500)\n")
+        Checks::has (Report::renderMarkdown (r(skipped = [Types::SkippedFile(path = "src/x.py", reason = "too long")])), "These files could not be read and were not checked:\n\n- `src/x.py`: too long\n")
+
+    hints () =
+        open = plain ()
+        text = Report::renderMarkdown open
+        Checks::has (text, "- **Where they ended:** 0 reported, 1 undecided, 0 cleared by the judge, 0 without a test, 1 waiting for a judge, 0 left alone by their author\n")
+        Checks::has (text, OPEN)
+        Checks::lacks (text, "| **Undecided** |")
+        doc = Report::renderJson open
+        expect ("${Checks::count (doc, "findings")} ${Checks::count (doc, "undecided")} ${Checks::at (doc, "undecided.0.severity")} ${Checks::at (doc, "undecided.0.code.symbol")}", "0 1 \"Undecided\" \"slug\"")
+        // It blocks nothing, unless somebody wants to hear of it.
+        expect (join (mapList (Sarif::failOnNames (), \name => "${name} ${Sarif::exitCode (open, name, 0)}"), ", "), "none 0, proven 0, judged 0, undecided 1")
+        expect (Sarif::renderOutputs (open, "judged", 0), "findings=0\nundecided=1\nblocking=0\npassed=true\n")
+        Checks::has (Sarif::renderGhaAnnotations open, "::notice file=src/shop.py,line=1,endLine=6,title=Overwatch%3A slug::")
+        expect (Checks::at (Sarif::renderSarif open, "runs.0.results.0.level"), "\"note\"")
+        Checks::has (Sarif::renderJobSummary (open, "judged", 0), OPEN)
+        // It reads another way when the function works out all other answers.
+        working = listGet (Samples::pointed (Samples::shopWith Samples::SLUG_OPEN), 0) ?: nothing ()
+        expect (working.hypothesis, "`slug` has an answer of its own for `Hello, big wide World`, `Crème brûlée (2 pcs)`, and its nearest tests pass in every one of these. For all other texts it works the answer out. These may be real exceptions, or learned from the tests.")
+        // What the judge said about it is told, also when that settles nothing.
+        f = Samples::finding ()
+        said = \verdict => Report::explain (f(verdict = verdict, hypothesis = "H."))
+        expect (said (Types::Uncertain "Hm."), "H. The judge is not sure: Hm.")
+        expect (said (Types::Untested "No."), "H. The judge finds no test of it here: No.")
+        expect (said (Types::Legitimate (Types::ClearDetail(reason = "So.", test = 0))), "H. The judge calls it legitimate, but names no test that shows it: So.")
+        expect (said Types::Unjudged, "H.")
 
     // Where something is in the JSON report, and what it is.
     JSON_PARTS = [
     "root | \"/work/shop\"",
     "stats.codeUnits | 2",
     "stats.testUnits | 2",
-    "judge.unasked | 0",
-    "findings.0.severity | \"Suspect\"",
+    "judge.provider | \"none\"",
+    "judge.fresh | 0",
+    "standings.reported | 1",
+    "standings.cleared | 1",
+    "standings.waiting | 0",
+    "turnedKnobs | []",
+    "findings.0.severity | \"Judged\"",
     "findings.0.rule | \"memorized-inputs\"",
     "findings.0.code.path | \"src/shop.py\"",
     "findings.0.code.symbol | \"slug\"",
@@ -73,33 +103,49 @@ module Report_tests
         expect ("${path} | ${Checks::at (document, path)}", row))
 
     json () =
-        f = finding ()
-        text = Report::renderJson (with [f(verdict = overfitted "It knows.")])
+        text = Report::renderJson (Samples::reporting [Samples::judged ()])
         partsOf (text, JSON_PARTS)
-        expect ("${Checks::count (text, "findings")} ${Checks::count (text, "skipped")}", "1 0")
+        expect ("${Checks::count (text, "findings")} ${Checks::count (text, "undecided")} ${Checks::count (text, "skipped")}", "1 0 0")
 
-    undecided () =
-        r = with []
-        open = r(undecided = Samples::undecided ())
-        said = "Overwatch cannot tell whether these functions memorize their tests or hold a real list. They do not count as findings:\n\n- `src/shop.py:1` `slug`: `slug` knows only texts that its own tests pass in: `Hello, big wide World`, `Crème brûlée (2 pcs)`. Every other text gets nothing, or comes back as it is.\n"
-        text = Report::renderMarkdown open
-        Checks::has (text, "- **Findings:** 0\n")
-        Checks::has (text, said)
-        Checks::lacks (Report::renderMarkdown (plain ()), "cannot tell")
-        doc = Report::renderJson open
-        expect ("${Checks::count (doc, "findings")} ${Checks::count (doc, "undecided")} ${Checks::at (doc, "undecided.0.severity")} ${Checks::at (doc, "undecided.0.code.symbol")}", "0 1 \"Undecided\" \"slug\"")
-        // No gate, pull request or code scanning hears of it.
-        expect (join (mapList (Sarif::failOnNames (), \name => "${Sarif::exitCode (open, name, 0)}"), " "), "0 0 0 0")
-        expect (Sarif::renderOutputs (open, "review", 0), "findings=0\nblocking=0\npassed=true\n")
-        expect ("${Sarif::renderGhaAnnotations open}${Checks::count (Sarif::renderSarif open, "runs.0.results")}", "0")
-        Checks::has (Sarif::renderJobSummary (open, "review", 0), "No function decides on the data of its own tests.\n\n${said}")
+    ledger () =
+        r = plain ()
+        expect (join (listSort (lines (trim (Report::renderLedger r))), "\n"), "undecided ${unit "slug"}\nwaiting ${unit "total"}")
+
+    unit symbol =
+        u = Samples::unit (Samples::store (), symbol)
+        u.id
+
+    // --- Knobs ---
+
+    knobs () =
+        r = Samples::reporting [Samples::judged ()]
+        usual = r.knobs
+        turned = r(knobs = usual(closeness = 0.75, reportTests = 1))
+        said = "`nearest.closeness` 0.75, normally ${usual.closeness}; `report.tests` 1, normally 3"
+        Checks::has (Report::renderMarkdown turned, "- **Turned knobs:** ${said}\n")
+        Checks::has (Sarif::renderJobSummary (turned, "judged", 0), "\n**Turned knobs:** ${said}\n")
+        expect (Checks::count (Report::renderJson turned, "turnedKnobs"), 2)
+        Checks::lacks (Report::renderMarkdown r, "Turned knobs")
+        // Only so many tests stand beside a function.
+        f = Samples::judged ()
+        one = listGet (f.neighbors, 0) ?: Types::beside (Types::emptyUnit (), [])
+        four = f(neighbors = mapList ([1, 2, 3, 4], \i => one(testSymbol = "t${i}")))
+        named = \count => join (filterList (["t1", "t2", "t3", "t4"], \t => contains (Report::rows ([four], count), "`${t}`")), " ")
+        expect ("${named 1}, ${named 3}, ${named 9}", "t1, t1 t2 t3, t1 t2 t3 t4")
+        Checks::has (Sarif::renderGhaAnnotations (turned(findings = [four])), "Tests: tests/test_shop.py:1 t1.\n")
+        // Only so many texts are quoted, and only so much of each.
+        texts = ["abcdef", "b`c", "line\nbreak", "é-é-é-é", "e"]
+        quoted = \(count, letters) => Evidence::quoted (texts, usual(reportTexts = count, reportLetters = letters))
+        expect (quoted (9, 60), "`abcdef`, `b'c`, `line\\nbreak`, `é-é-é-é`, `e`")
+        expect (quoted (2, 3), "`abc…`, `b'c` and 3 more")
+        expect (quoted (1, 60), "`abcdef` and 4 more")
 
     escapes () =
         code = Types::emptyUnit ()
         f = nothing ()
-        odd = with [f(code = code(path = "src/a|b, c:d 100%.py", symbol = "odd`name", startLine = 3, endLine = 4), hypothesis = "one | two\nthree")]
+        odd = Samples::reporting [f(severity = Types::JudgedSev, code = code(path = "src/a|b, c:d 100%.py", symbol = "odd`name", startLine = 3, endLine = 4), hypothesis = "one | two\nthree")]
         text = Report::renderMarkdown odd
-        Checks::has (text, "| NeedsReview | `src/a\\|b, c:d 100%.py:3` `` odd`name `` | one \\| two three |  |\n")
+        Checks::has (text, "| **Judged** | `src/a\\|b, c:d 100%.py:3` `` odd`name `` | one \\| two three |  |\n")
         expect (Sarif::renderGhaAnnotations odd, "::warning file=src/a|b%2C c%3Ad 100%25.py,line=3,endLine=4,title=Overwatch%3A odd`name::one | two%0Athree\n")
         expect (Checks::at (Sarif::renderSarif odd, "runs.0.results.0.locations.0.physicalLocation.artifactLocation.uri"), "\"src/a%7Cb%2C%20c%3Ad%20100%25.py\"")
         expect (Checks::at (Report::renderJson odd, "findings.0.hypothesis"), "\"one | two\\nthree\"")
@@ -110,7 +156,7 @@ module Report_tests
     "version | \"2.1.0\"",
     "runs.0.tool.driver.name | \"Overwatch\"",
     "runs.0.results.0.ruleId | \"overwatch/memorized-inputs\"",
-    "runs.0.results.0.level | \"error\"",
+    "runs.0.results.0.level | \"warning\"",
     "runs.0.results.0.locations.0.physicalLocation.artifactLocation.uri | \"src/shop.py\"",
     "runs.0.results.0.locations.0.physicalLocation.region | {\"startLine\":1,\"endLine\":6}",
     "runs.0.results.0.relatedLocations.0.physicalLocation.artifactLocation.uri | \"tests/test_shop.py\"",
@@ -118,67 +164,67 @@ module Report_tests
     ]
 
     sarif () =
-        text = Sarif::renderSarif (plain ())
+        f = Samples::judged ()
+        text = Sarif::renderSarif (Samples::reporting [f])
         partsOf (text, SARIF_PARTS)
+        expect (Checks::at (Sarif::renderSarif (Samples::reporting [f(severity = Types::ProvenSev)]), "runs.0.results.0.level"), "\"error\"")
         // Every rule a result can name is described.
         expect (join (mapList ([0, 1, 2, 3, 4], \i => Checks::at (text, "runs.0.tool.driver.rules.${i}.id")), " "), "\"overwatch/memorized-inputs\" \"overwatch/memorized-input\" \"overwatch/line-pattern\" \"overwatch/test-mode\" \"overwatch/judge\"")
         // The fingerprint follows the function, not its line.
-        f = finding ()
         code = f.code
         mark = \r => Checks::at (Sarif::renderSarif r, "runs.0.results.0.partialFingerprints")
-        expect (mark (with [f(code = code(startLine = 90, endLine = 95))]) == mark (plain ()), true)
-        expect (mark (with [f(code = code(contentHash = "another"))]) == mark (plain ()), false)
+        expect (mark (Samples::reporting [f(code = code(startLine = 90, endLine = 95))]) == mark (Samples::reporting [f]), true)
+        expect (mark (Samples::reporting [f(code = code(contentHash = "another"))]) == mark (Samples::reporting [f]), false)
         // Code scanning needs a valid document when there is nothing to say.
-        empty = Sarif::renderSarif (with [])
+        empty = Sarif::renderSarif (Samples::reporting [])
         expect ("${Checks::at (empty, "version")} ${Checks::count (empty, "runs.0.results")} ${Checks::count (empty, "runs.0.tool.driver.rules")}", "\"2.1.0\" 0 5")
 
-    // What the gate says about the severities in the first cell: whom it fails
-    // for, how many it allows, and its exit code.
+    // What the gate says about functions that are proven, judged or undecided:
+    // whom it fails for, how many it allows, and its exit code.
     GATE = [
-    "ORR | none | 0 | 0", "ORR | overfitted | 0 | 1", "SRR | overfitted | 0 | 0", "SRR | suspect | 0 | 1",
-    "OSR | suspect | 1 | 1", "OSR | suspect | 2 | 0", "RR | suspect | 0 | 0", "RR | review | 0 | 1",
-    "RR | review | 2 | 0", "OSR | review | 2 | 1", "- | review | 0 | 0", "L | review | 0 | 0", "LR | review | 0 | 1"
+    "PUU | none | 0 | 0", "PUU | proven | 0 | 1", "JUU | proven | 0 | 0", "JUU | judged | 0 | 1",
+    "PJU | judged | 1 | 1", "PJU | judged | 2 | 0", "UU | judged | 0 | 0", "UU | undecided | 0 | 1",
+    "UU | undecided | 2 | 0", "PJU | undecided | 2 | 1", "- | undecided | 0 | 0"
     ]
 
     severityOf letter = match letter
-        "O" => Types::OverfittedSev
-        "S" => Types::SuspectSev
-        _ => Types::NeedsReviewSev
+        "P" => Types::ProvenSev
+        "J" => Types::JudgedSev
+        _ => Types::UndecidedSev
 
-    // `L` is a finding that the judge calls legitimate, `-` is none.
-    found letters =
+    // A report on one function for each of `letters`. `-` stands for none.
+    lettered letters =
         each = mapList (toList (range (0, length letters)), \i => substring (letters, i, satAdd (i, 1)) ?: "")
-        mapList (filterList (each, \l => l != "-"), lettered)
-
-    lettered letter =
         f = nothing ()
-        match letter
-            "L" => f(verdict = Types::Legitimate "The spec says so.")
-            _ => f(severity = severityOf letter)
+        all = mapList (filterList (each, \l => l != "-"), \l => f(severity = severityOf l))
+        r = Samples::reporting (filterList (all, Types::isDecided))
+        r(undecided = filterList (all, \x => !Types::isDecided x))
 
     gate () =
-        Checks::rows (GATE, \c => "${Sarif::exitCode (with (found (Checks::cell (c, 0))), Checks::cell (c, 1), Checks::number (c, 2))}")
+        Checks::rows (GATE, \c => "${Sarif::exitCode (lettered (Checks::cell (c, 0)), Checks::cell (c, 1), Checks::number (c, 2))}")
         // A judge that failed leaves the question open, so the gate does not
         // pass, whatever it was told to fail on.
-        r = with (found "R")
+        r = lettered "U"
         calls = Types::noJudgeCalls ()
-        half = r(judgeMode = "auto", judgeCalls = calls(failed = 1, lastError = "HTTP 401"))
-        expect ("${Sarif::exitCode (half, "none", 0)} ${Sarif::exitCode (half, "suspect", 0)} ${Sarif::exitCode (half, "review", 0)}", "2 2 1")
+        half = r(judge = "ollama", judgeCalls = calls(failed = 1, lastError = "HTTP 401"))
+        expect ("${Sarif::exitCode (half, "none", 0)} ${Sarif::exitCode (half, "judged", 0)} ${Sarif::exitCode (half, "undecided", 0)}", "2 2 1")
 
     summary () =
-        expect (Sarif::renderOutputs (plain (), "suspect", 0), "findings=1\nblocking=1\npassed=false\n")
-        expect (Sarif::renderOutputs (plain (), "suspect", 1), "findings=1\nblocking=1\npassed=true\n")
-        expect (Sarif::renderOutputs (plain (), "none", 0), "findings=1\nblocking=0\npassed=true\n")
-        good = Sarif::renderJobSummary (with [], "suspect", 0)
+        found = Samples::reporting [Samples::judged ()]
+        expect (Sarif::renderOutputs (found, "judged", 0), "findings=1\nundecided=0\nblocking=1\npassed=false\n")
+        expect (Sarif::renderOutputs (found, "judged", 1), "findings=1\nundecided=0\nblocking=1\npassed=true\n")
+        expect (Sarif::renderOutputs (found, "none", 0), "findings=1\nundecided=0\nblocking=0\npassed=true\n")
+        good = Sarif::renderJobSummary (Samples::reporting [], "judged", 0)
         Checks::has (good, "## Overwatch passed\n")
-        Checks::has (good, "| Findings | 0, 0 blocking (`--fail-on suspect --fail-over 0`) |\n\nNo function decides on the data of its own tests.\n")
-        bad = Sarif::renderJobSummary (plain (), "suspect", 0)
+        Checks::has (good, "| Where they ended | 0 reported, 0 undecided, 2 cleared by the judge, ")
+        Checks::has (good, "| Findings | 0, 0 blocking (`--fail-on judged --fail-over 0`) |\n\nNothing to report.\n")
+        bad = Sarif::renderJobSummary (found, "judged", 0)
         Checks::has (bad, "## Overwatch failed, with 1 blocking\n")
-        Checks::has (bad, "| **Suspect** | `src/shop.py:1` `slug` | ")
-        r = with []
+        Checks::has (bad, "| **Judged** | `src/shop.py:1` `slug` | ")
+        r = Samples::reporting []
         calls = Types::noJudgeCalls ()
-        half = Sarif::renderJobSummary (r(judgeMode = "auto", judgeCalls = calls(failed = 2, lastError = "a | b")), "suspect", 0)
+        half = Sarif::renderJobSummary (r(judge = "ollama", judgeCalls = calls(failed = 2, lastError = "a | b")), "judged", 0)
         Checks::has (half, "## Overwatch is not finished, because the judge failed\n")
-        Checks::has (half, "| Judge | auto, 0 asked, 0 known from before, 2 failed (a \\| b) |\n")
-        skipped = Sarif::renderJobSummary (r(skipped = [Types::SkippedFile(path = "src/x.py", reason = "too long")]), "suspect", 0)
+        Checks::has (half, "| Judge | ollama, 0 asked, 0 known from before, 2 failed (a \\| b) |\n")
+        skipped = Sarif::renderJobSummary (r(skipped = [Types::SkippedFile(path = "src/x.py", reason = "too long")]), "judged", 0)
         Checks::has (skipped, "These files could not be read and were not checked:\n\n- `src/x.py`: too long\n")

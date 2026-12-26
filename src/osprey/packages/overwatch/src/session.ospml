@@ -5,27 +5,33 @@ namespace overwatch
 
 (** The state of one server session. *)
 module Session
-    (** What an editor does when it is asked: show a file, draw the lenses
-        again, report files that change on disk. *)
+    (** What an editor does when it is asked: show a file, and report files that
+        change on disk. *)
     export type Editor =
         showsFiles : bool
-        redrawsLenses : bool
         reportsFiles : bool
 
-    (** The workspace, its settings and its index; what was last found, by
-        file; the texts the editor holds, by file; and the last report. *)
+    (** The workspace, its settings, its index and its vectors; what was last
+        found, by file; the functions the judge was asked about, by id; how many
+        functions and tests had no vector when a person was last told; the texts
+        the editor holds, by file; and the last report. `tell` takes a line about
+        how far long work got. *)
     export type Store =
         editor : Editor
         root : string
         cfg : Types::Config
         index : Types::IndexStore
+        vectors : Vectors::Store
         findings : Map<string, List<Types::Finding>>
+        asked : Map<string, bool>
+        behind : int
         open : Map<string, string>
         report : string
+        tell : (string) -> int
 
     (** A session in which nothing has been read yet. *)
-    export start (root, cfg) =
-        Store(editor = Editor(showsFiles = false, redrawsLenses = false, reportsFiles = false), root = root, cfg = cfg, index = Types::emptyStore (), findings = Map (), open = Map (), report = "{\"findings\":[]}")
+    export start (root, cfg, tell) =
+        Store(editor = Editor(showsFiles = false, reportsFiles = false), root = root, cfg = cfg, index = Types::emptyStore (), vectors = Vectors::none (Embed::modelOf cfg), findings = Map (), asked = Map (), behind = 0, open = Map (), report = "{\"findings\":[]}", tell = tell)
 
     (** The findings by the file they are in. *)
     export byFile (found : List<Types::Finding>) =

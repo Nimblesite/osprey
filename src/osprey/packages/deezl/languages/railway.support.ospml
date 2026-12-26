@@ -1,0 +1,29 @@
+// Railway controller: the Osprey that a railway definition writes. Runtime support, in front of the output.
+type Item = Request string (List<string>) (List<string>) (List<string>) (List<string>) | Cancel string
+
+type Held =
+    name : string
+    sections : List<string>
+    normal : List<string>
+    reverse : List<string>
+
+type Ctl =
+    held : List<Held>
+    text : string
+
+shared (xs, ys) = filterList (xs, \x => listContains (ys, x))
+trackReasons (held, asked) = if isEmpty (shared (asked.sections, held.sections)) => [] else ["both need track " + join (shared (asked.sections, held.sections), ", ")]
+pointReasons (held, asked) = listConcat (pointsOpposite (shared (asked.normal, held.reverse), "normal", held.name), pointsOpposite (shared (asked.reverse, held.normal), "reverse", held.name))
+pointsOpposite (points, position, other) = if isEmpty points => [] else ["points " + join (points, ", ") + " must be " + position + " for it, but " + other + " needs them the other way"]
+because (held, asked) = if held.name == asked.name => ["it is already set"] else listConcat (trackReasons (held, asked), pointReasons (held, asked))
+decide (ctl, asked, clashes) =
+    blockers = filterList (ctl.held, \h => h.name == asked.name || listContains (clashes, h.name))
+    match blockers
+        [] => Ctl(held = listAppend (ctl.held, asked), text = ctl.text + "Granted " + asked.name + "\n")
+        _ => Ctl(held = ctl.held, text = ctl.text + "Refused " + asked.name + ": " + join (mapList (blockers, \h => join (because (h, asked), "; ")), "; ") + "\n")
+step (ctl, item) = match item
+    Request name clashes sections normal reverse => decide (ctl, Held(name = name, sections = sections, normal = normal, reverse = reverse), clashes)
+    Cancel name => Ctl(held = filterList (ctl.held, \h => h.name != name), text = ctl.text + "Released " + name + "\n")
+runLog items =
+    last = foldList (items, Ctl(held = [], text = ""), step)
+    last.text

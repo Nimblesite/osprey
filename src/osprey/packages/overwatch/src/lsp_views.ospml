@@ -1,11 +1,10 @@
 // What the editor shows about a finding ([OVERWATCH-LSP]): diagnostics, hover
-// text, lenses and quick fixes.
+// text, lenses and actions.
 
 namespace overwatch
 
 (** Builds the editor's view of findings. *)
 module LspViews
-    SHOWN_TESTS = 3
     WARNING = 2
     INFORMATION = 3
 
@@ -27,35 +26,36 @@ module LspViews
         JsonObject [JsonMember "uri" (JsonString (uriOf (root, n.testPath))), JsonMember "takeFocus" (JsonBool true), JsonMember "selection" (span (start, start))]
 
     // The first line of the function. An editor cuts it at the end of the line.
-    headRange f =
-        line = satSub (f.code.startLine, 1)
-        first = listGet (lines f.code.source, 0) ?: ""
-        span (position (line, byteLength (indentOf f)), position (line, byteLength first))
+    headRange (u) =
+        line = satSub (u.startLine, 1)
+        first = listGet (lines u.source, 0) ?: ""
+        span (position (line, byteLength (indentOf u)), position (line, byteLength first))
 
-    indentOf (f : Types::Finding) =
-        first = listGet (lines f.code.source, 0) ?: ""
+    indentOf (u : Types::CodeUnit) =
+        first = listGet (lines u.source, 0) ?: ""
         take (first, satSub (byteLength first, byteLength (trimStart first)))
 
     // --- Diagnostics ---
 
-    (** The notification that replaces what the editor shows for one file. *)
-    export diagnostics (root, path, found) =
+    (** The notification that replaces what the editor shows for one file, with
+        `count` tests beside each function. *)
+    export diagnostics (root, path, found, count) =
         Rpc::notification ("textDocument/publishDiagnostics", JsonObject [
         JsonMember "uri" (JsonString (uriOf (root, path))),
-        JsonMember "diagnostics" (JsonArray (mapList (found, \f => diagnostic (root, f))))
+        JsonMember "diagnostics" (JsonArray (mapList (found, \f => diagnostic (root, f, count))))
         ])
 
-    diagnostic (root, f) =
+    diagnostic (root, f, count) =
         severity = match f.severity
-            Types::NeedsReviewSev => INFORMATION
+            Types::UndecidedSev => INFORMATION
             _ => WARNING
         JsonObject [
-        JsonMember "range" (headRange f),
+        JsonMember "range" (headRange f.code),
         JsonMember "severity" (JsonInt severity),
         JsonMember "code" (JsonString (Types::ruleLabel f.rule)),
         JsonMember "source" (JsonString "overwatch"),
         JsonMember "message" (JsonString (Report::explain f)),
-        JsonMember "relatedInformation" (JsonArray (mapList (listTake (f.neighbors, SHOWN_TESTS), \n => related (root, n))))
+        JsonMember "relatedInformation" (JsonArray (mapList (listTake (f.neighbors, count), \n => related (root, n))))
         ]
 
     related (root, n) =
@@ -68,70 +68,39 @@ module LspViews
 
     (** Markdown about one finding, for the lines below the first. That one
         holds the diagnostic, which says the same. *)
-    export hover (f : Types::Finding) =
-        tests = mapList (listTake (f.neighbors, SHOWN_TESTS), \n => testLine (f.rule, n))
+    export hover (f : Types::Finding, knobs : Knobs::Values) =
+        tests = mapList (listTake (f.neighbors, knobs.reportTests), \n => testLine (f.rule, n, knobs))
         "${Report::explain f}\n\n${join (tests, "\n")}"
 
-    testLine (rule, n : Types::Neighbor) = match n.sharedInputs
+    testLine (rule, n : Types::Neighbor, knobs) = match n.sharedInputs
         [] => "- ${Report::code n.testSymbol} in ${Report::code "${n.testPath}:${n.testStartLine}"}"
-        shared => "- ${Report::code n.testSymbol} in ${Report::code "${n.testPath}:${n.testStartLine}"} ${Types::sharing rule} ${Evidence::quoted shared}"
+        shared => "- ${Report::code n.testSymbol} in ${Report::code "${n.testPath}:${n.testStartLine}"} ${Types::sharing rule} ${Evidence::quoted (shared, knobs)}"
 
-    // --- Lenses and quick fixes ---
+    // --- Lenses and actions ---
 
-    (** What can be offered: a look at the test, a question to the judge. *)
-    export type Offer =
-        test : bool
-        judge : bool
+    // No lens and no action edits a file ([OVERWATCH-DETECT-ONLY]).
 
-    command (title, name, uri, f : Types::Finding) =
+    command (title, name, uri, u : Types::CodeUnit) =
         JsonObject [
         JsonMember "title" (JsonString title),
         JsonMember "command" (JsonString name),
-        JsonMember "arguments" (JsonArray [JsonString uri, JsonString f.code.symbol, JsonInt f.code.startLine])
+        JsonMember "arguments" (JsonArray [JsonString uri, JsonString u.symbol, JsonInt u.startLine])
         ]
 
-    (** The lenses above one function: to its test, and to the judge. *)
-    export lenses (uri, f : Types::Finding, offer : Offer) =
-        toTest = mapList (listTake (f.neighbors, 1), \n => command ("Overwatch: see the test `${n.testSymbol}`", "overwatch.lsp.showTest", uri, f))
-        toJudge = command (judgeTitle f.verdict, "overwatch.lsp.askJudge", uri, f)
-        mapList (listConcat (only (offer.test, toTest), only (offer.judge, [toJudge])), \c => JsonObject [JsonMember "range" (headRange f), JsonMember "command" c])
+    (** The lens above the function of a finding, to the first of its tests. *)
+    export lenses (uri, f : Types::Finding) =
+        mapList (listTake (f.neighbors, 1), \n => JsonObject [JsonMember "range" (headRange f.code), JsonMember "command" (command ("Overwatch: see the test `${n.testSymbol}`", "overwatch.lsp.showTest", uri, f.code))])
 
-    only (wanted, items) = match wanted
-        true => items
-        false => []
-
-    judgeTitle verdict = match verdict
-        Types::Overfitted _ => "Judge: overfitted"
-        Types::Legitimate _ => "Judge: legitimate"
-        Types::Uncertain _ => "Judge: not sure"
-        Types::Unjudged => "Ask the judge"
-
-    (** The findings on the lines of an LSP `range`, and no others. *)
-    export within (found : List<Types::Finding>, range) =
-        from = satAdd (lineAt (range, "start"), 1)
-        to = satAdd (lineAt (range, "end"), 1)
-        filterList (found, \f => f.code.endLine >= from && f.code.startLine <= to)
+    (** True when a line of the function `u` is in an LSP `range`. *)
+    export isWithin (u : Types::CodeUnit, range) =
+        u.endLine > lineAt (range, "start") && u.startLine <= satAdd (lineAt (range, "end"), 1)
 
     lineAt (range, edge) = Types::jInt (jsonField range edge ?: JsonNull, "line", 0)
 
-    (** The quick fixes for one finding. *)
-    export actions (uri, f : Types::Finding, offer : Offer) =
-        about = "Ask the judge about `${f.code.symbol}`"
-        ask = quickFix (about, "command", command (about, "overwatch.lsp.askJudge", uri, f))
-        change = JsonObject [JsonMember "changes" (JsonObject [JsonMember uri (JsonArray [ignoreEdit f])])]
-        listAppend (only (offer.judge, [ask]), quickFix ("Leave `${f.code.symbol}` alone, for a reason you write", "edit", change))
+    (** The action that puts a question about the function `u` to the judge. *)
+    export askJudge (uri, u : Types::CodeUnit) =
+        title = "Ask the judge about `${u.symbol}`"
+        action (title, "", "command", command (title, "overwatch.lsp.askJudge", uri, u))
 
-    quickFix (title, by, what) =
-        JsonObject [JsonMember "title" (JsonString title), JsonMember "kind" (JsonString "quickfix"), JsonMember by what]
-
-    // Puts the comment above the function and leaves the reason to its author.
-    // Without one the finding stays.
-    ignoreEdit f =
-        mark = match f.code.language
-            "python" => "#"
-            _ => "//"
-        at = position (satSub (f.code.startLine, 1), 0)
-        JsonObject [
-        JsonMember "range" (span (at, at)),
-        JsonMember "newText" (JsonString "${indentOf f}${mark} ${Classify::DIRECTIVE} \n")
-        ]
+    action (title, kind, by, what) =
+        JsonObject [JsonMember "title" (JsonString title), JsonMember "kind" (JsonString kind), JsonMember by what]

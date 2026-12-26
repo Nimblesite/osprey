@@ -54,22 +54,28 @@ pub(super) fn arm_truths(arms: &[MatchArm]) -> Vec<Option<bool>> {
     truths
 }
 
-/// The strict guard `condition` establishes when it evaluates to `holds`.
+/// The strict guards `condition` establishes when it evaluates to `holds`:
+/// `low < high` holds one for each side that is a parameter, as either may be
+/// the one that steps toward the other.
 /// `parameter` maps a name to the parameter position it still holds whole,
 /// and `integer` says whether that position has an integer type.
-pub(super) fn guard(
+pub(super) fn guards(
     condition: &Expr,
     holds: bool,
     parameter: &impl Fn(&str) -> Option<usize>,
     integer: &impl Fn(usize) -> bool,
-) -> Option<Guard> {
+) -> Vec<Guard> {
     let Expr::Binary {
         op, left, right, ..
     } = condition
     else {
-        return None;
+        return Vec::new();
     };
-    let relation = if holds { op.as_str() } else { negated(op)? };
+    let relation = if holds {
+        Some(op.as_str())
+    } else {
+        negated(op)
+    };
     let oriented = |p: &Expr, b: &Expr, direction| {
         let at = name(p).and_then(parameter).filter(|at| integer(*at))?;
         let bound = bound(b, parameter, integer).filter(|b| *b != Bound::Parameter(at))?;
@@ -79,15 +85,16 @@ pub(super) fn guard(
             bound,
         })
     };
-    match relation {
-        "<" => {
-            oriented(left, right, Direction::Up).or_else(|| oriented(right, left, Direction::Down))
-        }
-        ">" => {
-            oriented(left, right, Direction::Down).or_else(|| oriented(right, left, Direction::Up))
-        }
-        _ => None,
-    }
+    let (low, high) = match relation {
+        Some("<") => (left, right),
+        Some(">") => (right, left),
+        _ => return Vec::new(),
+    };
+    let climbs = oriented(low, high, Direction::Up);
+    climbs
+        .into_iter()
+        .chain(oriented(high, low, Direction::Down))
+        .collect()
 }
 
 /// The comparison that holds when `op` is false; only strict results count.

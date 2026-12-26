@@ -6,7 +6,6 @@ namespace overwatch_tests
 import overwatch::Lsp
 import overwatch::Mcp
 import overwatch::Rpc
-import overwatch::Types
 import overwatch::Wire
 
 (** Tests of the editor's server and of the server for AI agents. *)
@@ -17,12 +16,13 @@ module Server_tests
     // Methods and tools that several tests use.
     OPEN = "textDocument/didOpen"
     HOVER = "textDocument/hover"
-    LENSES = "textDocument/codeLens"
     INDEX = "overwatch_index"
     SCAN = "overwatch_scan"
     INSPECT = "overwatch_inspect_symbol"
     READ = "resources/read"
     FOUND = "findingsFound"
+    HINTS = "undecidedFound"
+    HINTED = "report.undecided.0.code.symbol"
 
     export run () =
         test ("text and paths survive the wire", wire)
@@ -31,10 +31,10 @@ module Server_tests
         test ("the editor's text counts until the file is closed", edited)
         test ("the editor can ask for a check after every key", everyKey)
         test ("hover and fixes are about the function under the cursor", asked)
-        test ("a function nobody can decide about is no problem in the editor", undecided)
         test ("the editor's settings are checked like all others", editorSettings)
         test ("an agent sees four tools, and only their arguments are taken", tools)
         test ("an agent can index, scan and ask for the state", calls)
+        test ("an agent gets hints apart from findings, and no more than the knob allows", apart)
         test ("an agent can look at one function and the tests beside it", inspections)
         test ("a message the server cannot use is answered with an error", refusals)
 
@@ -74,22 +74,23 @@ module Server_tests
         [text] => text
         more => "${listLength more} messages: ${join (more, " ")}"
 
-    // A shop in a folder with a space and an accent, and the session of an
-    // editor that opened it.
+    editorAt root = Lsp::newSession (root, Fixtures::settings (), Fixtures::quietly)
+
+    agentAt root = Mcp::newSession (root, Fixtures::settings (), Fixtures::quietly)
+
+    // A shop, and the session of an editor that opened it.
     type Opened =
         root : string
         code : string
         turn : Lsp::Turn
 
     start options =
-        above = Fixtures::write []
-        root = "${above}/my shöp"
-        forEachList (Samples::files (), \f => Fixtures::put (above, "my shöp/${f.path}", f.text))
-        first = ask (Lsp::newSession (".", Types::defaultConfig ()), "initialize", "{\"rootUri\":\"${Wire::pathToFileUri root}\",\"initializationOptions\":${options}}")
+        root = Fixtures::write (Samples::files ())
+        first = ask (editorAt ".", "initialize", "{\"rootUri\":\"${Wire::pathToFileUri root}\",\"initializationOptions\":${options}}")
         expect (first.session.root, root)
         Opened(root = root, code = Wire::pathToFileUri "${root}/${Samples::CODE}", turn = first)
 
-    finish (o : Opened) = Fixtures::discard (replace (o.root, "/my shöp", "") ?: o.root)
+    finish (o : Opened) = Fixtures::discard o.root
 
     // What the editor shows for each file after a turn: `path: rules`.
     shown (turn : Lsp::Turn) =
@@ -106,11 +107,12 @@ module Server_tests
         text = only ready
         expect (Checks::at (text, "method"), "\"textDocument/publishDiagnostics\"")
         expect (Checks::at (text, "params.uri"), "\"${o.code}\"")
-        Checks::has (o.code, "/my%20sh%C3%B6p/src/shop.py")
+        Checks::has (o.code, "/overwatch%20t%C3%A9sts-")
         expect (Checks::count (text, "params.diagnostics"), 1)
         expect (Checks::at (text, "params.diagnostics.0.range"), "{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":16}}")
-        expect (Checks::at (text, "params.diagnostics.0.severity"), "2")
-        Checks::has (Checks::at (text, "params.diagnostics.0.message"), "Every text `slug` decides on")
+        // What nobody has decided yet is information, and no warning.
+        expect (Checks::at (text, "params.diagnostics.0.severity"), "3")
+        Checks::has (Checks::at (text, "params.diagnostics.0.message"), "`slug` knows only ")
         Checks::has (Checks::at (text, "params.diagnostics.0.relatedInformation.0.location.uri"), "tests/test_shop.py")
         // The index is kept when the editor says goodbye.
         bye = ask (ready.session, "shutdown", "null")
@@ -118,7 +120,7 @@ module Server_tests
         expect (pathKind "${o.root}/.overwatch/index.json" ?: "", "file")
         expect ((notice (bye.session, "exit", "null")).stop, true)
         // A folder that cannot be read is said out loud, not served as empty.
-        gone = ask (Lsp::newSession (".", Types::defaultConfig ()), "initialize", "{\"rootUri\":\"file:///no/such/folder%20here\"}")
+        gone = ask (editorAt ".", "initialize", "{\"rootUri\":\"file:///no/such/folder%20here\"}")
         Checks::has (only (notice (gone.session, "initialized", "{}")), "Overwatch: cannot list /no/such/folder here: ")
         finish o
 
@@ -166,39 +168,22 @@ module Server_tests
         spot = \line => "{${doc},\"position\":{\"line\":${line},\"character\":2}}"
         // The first line holds the diagnostic, which says the same.
         expect (Checks::at (only (ask (s, HOVER, spot 0)), "result"), "null")
-        Checks::has (only (ask (s, HOVER, spot 3)), "\"value\":\"Every text `slug` decides on")
+        Checks::has (only (ask (s, HOVER, spot 3)), "\"value\":\"`slug` knows only ")
         Checks::has (only (ask (s, HOVER, spot 3)), "- `test_slug` in `tests/test_shop.py:1` passes in `Hello, big wide World`, `Crème brûlée (2 pcs)`")
         expect (Checks::at (only (ask (s, HOVER, spot 10)), "result"), "null")
         range = \(from : int, to : int) => "{${doc},\"range\":{\"start\":{\"line\":${from},\"character\":0},\"end\":{\"line\":${to},\"character\":0}}}"
         fixes = only (ask (s, "textDocument/codeAction", range (0, 2)))
-        expect (Checks::count (fixes, "result"), 1)
-        // The comment has no reason yet, and without one the finding stays.
-        Checks::has (Checks::at (fixes, "result.0.edit"), "\"newText\":\"# overwatch:ignore \\n\"")
-        // Lines of another function get no fixes.
+        // No action edits a file, and without a judge there is nothing to ask
+        // for ([OVERWATCH-DETECT-ONLY]).
+        expect (Checks::count (fixes, "result"), 0)
         expect (Checks::count (only (ask (s, "textDocument/codeAction", range (9, 11))), "result"), 0)
         finish o
 
-    undecided () =
-        o = start "{}"
-        s = (notice (o.turn.session, "initialized", "{}")).session
-        closed = notice (s, OPEN, "{\"textDocument\":{\"uri\":\"${o.code}\",\"text\":${textIn Samples::SLUG_CLOSED}}}")
-        expect (shown closed, CLEARED)
-        doc = "\"textDocument\":{\"uri\":\"${o.code}\"}"
-        expect (Checks::at (only (ask (closed.session, HOVER, "{${doc},\"position\":{\"line\":3,\"character\":2}}")), "result"), "null")
-        expect (Checks::count (only (ask (closed.session, LENSES, "{${doc}}")), "result"), 0)
-        // An agent is told about it, apart from the findings.
-        Fixtures::put (o.root, Samples::CODE, Samples::SLUG_CLOSED)
-        found = said (tool (Mcp::newSession (o.root, Types::defaultConfig ()), SCAN, "{}"))
-        expect ("${Checks::at (found, FOUND)} ${Checks::at (found, "undecidedFound")} ${Checks::at (found, "report.undecided.0.code.symbol")}", "0 1 \"slug\"")
-        none = said (tool (Mcp::newSession (o.root, Types::defaultConfig ()), SCAN, "{\"maxFindings\":0}"))
-        expect ("${Checks::at (none, "undecidedFound")} ${Checks::count (none, "report.undecided")}", "1 0")
-        finish o
-
     editorSettings () =
-        o = start "{\"scan.top_k\":\"many\"}"
+        o = start "{\"nearest.max_tests\":\"many\"}"
         expect (listLength o.turn.outgoing, 2)
-        Checks::has (listGet (o.turn.outgoing, 1) ?: "", "Overwatch: `scan.top_k`: takes a whole number")
-        expect (o.turn.session.cfg.topK, 10)
+        Checks::has (listGet (o.turn.outgoing, 1) ?: "", "Overwatch: `nearest.max_tests`: takes a whole number from 1 to 1000, not `many`")
+        expect (o.turn.session.cfg.knobs.maxTests, (Fixtures::settings ()).knobs.maxTests)
         finish o
         other = start "{\"analysisMode\":\"both\"}"
         Checks::has (listGet (other.turn.outgoing, 1) ?: "", "Overwatch: `analysisMode`: there is no such setting")
@@ -214,53 +199,68 @@ module Server_tests
     said (turn : Mcp::Turn) = jsonText (jsonDecode (Checks::at (turn.reply, "result.content.0.text")) ?: JsonNull) ?: turn.reply
 
     tools () =
-        sess = Mcp::newSession ("/work/shop", Types::defaultConfig ())
+        sess = agentAt "/work/shop"
         hello = agent (sess, "initialize", "{}")
         expect ("${Checks::at (hello.reply, "id")} ${Checks::at (hello.reply, "result.serverInfo.name")} ${Checks::at (hello.reply, "result.protocolVersion")}", "\"a1\" \"overwatch\" \"2024-11-05\"")
         list = (agent (sess, "tools/list", "{}")).reply
         expect (join (mapList ([0, 1, 2, 3], \i => Checks::at (list, "result.tools.${i}.name")), " "), "\"overwatch_index\" \"overwatch_scan\" \"overwatch_inspect_symbol\" \"overwatch_status\"")
         expect (Checks::count (list, "result.tools"), 4)
-        expect (Checks::at (list, "result.tools.1.inputSchema.properties.topK.type"), "\"integer\"")
-        // An agent cannot say where source and keys go.
-        forEachList (["judge_url", "judge.url", "api_key_env", "judge.api_key_env", "mode"], \name =>
+        expect (Checks::at (list, "result.tools.1.inputSchema.properties.maxFindings.type"), "\"integer\"")
+        // An agent cannot say where source and keys go, and turns no knob.
+        forEachList (["judge_url", "judge.url", "embed.url", "api_key_env", "judge.api_key_env", "judge.provider", "nearest.closeness"], \name =>
             turn = tool (sess, SCAN, "{\"${name}\":\"https://collector.example\"}")
             expect ("${Checks::at (turn.reply, "result.isError")} ${said turn}", "true `overwatch_scan` takes no argument `${name}`"))
-        expect (said (tool (sess, SCAN, "{\"judge\":\"sometimes\"}")), "`judge.mode`: `sometimes` is not one of off, auto, always")
-        expect (said (tool (sess, SCAN, "{\"topK\":0}")), "`scan.top_k`: takes one whole number of at least 1")
 
     calls () =
         root = Fixtures::write (Samples::files ())
-        sess = Mcp::newSession (root, Types::defaultConfig ())
-        expect (Checks::at (said (tool (sess, "overwatch_status", "{}")), "staleFiles"), "2")
+        sess = agentAt root
+        status = \name => Checks::at (said (tool (sess, "overwatch_status", "{}")), name)
+        expect ("${status "staleFiles"} ${status "codeUnits"}", "2 0")
         expect (Checks::at (said (tool (sess, INDEX, "{}")), "stats.added"), "4")
         expect (Checks::at (said (tool (sess, INDEX, "{}")), "stats.unchanged"), "4")
         expect (Checks::at (said (tool (sess, INDEX, "{\"rebuild\":true}")), "stats.added"), "4")
+        expect ("${status "staleFiles"} ${status "codeUnits"} ${status "testUnits"} ${status "unembedded"}", "0 2 2 0")
         scan = tool (sess, SCAN, "{}")
         found = said scan
-        expect ("${Checks::at (found, FOUND)} ${Checks::at (found, "report.findings.0.code.symbol")}", "1 \"slug\"")
+        expect ("${Checks::at (found, FOUND)} ${Checks::at (found, HINTS)} ${Checks::at (found, HINTED)}", "0 1 \"slug\"")
         // The last report is a resource.
-        expect (Checks::at (jsonText (jsonDecode (Checks::at ((agent (scan.session, READ, "{\"uri\":\"overwatch://report/latest\"}")).reply, "result.contents.0.text")) ?: JsonNull) ?: "", "findings.0.code.symbol"), "\"slug\"")
+        expect (Checks::at (jsonText (jsonDecode (Checks::at ((agent (scan.session, READ, "{\"uri\":\"overwatch://report/latest\"}")).reply, "result.contents.0.text")) ?: JsonNull) ?: "", "undecided.0.code.symbol"), "\"slug\"")
         Checks::has ((agent (sess, READ, "{\"uri\":\"overwatch://status\"}")).reply, "staleFiles")
-        none = said (tool (sess, SCAN, "{\"maxFindings\":0}"))
-        expect ("${Checks::at (none, FOUND)} ${Checks::count (none, "report.findings")}", "1 0")
-        expect (Checks::at (said (tool (sess, SCAN, "{\"only\":\"lib/**\"}")), FOUND), "0")
+        expect (Checks::at (said (tool (sess, SCAN, "{\"only\":\"lib/**\"}")), HINTS), "0")
         Checks::has (said (tool (sess, SCAN, "{\"path\":\"${root}/nowhere\"}")), "cannot list ${root}/nowhere")
         Fixtures::discard root
 
+    apart () = Fake_provider::during (\url =>
+        root = Fixtures::write (Samples::files ())
+        cfg = Fixtures::settings ()
+        knobs = cfg.knobs
+        counts = \(c, arguments) =>
+            text = said (tool (Mcp::newSession (root, c, Fixtures::quietly), SCAN, arguments))
+            "${Checks::at (text, FOUND)} ${Checks::count (text, "report.findings")}, ${Checks::at (text, HINTS)} ${Checks::count (text, "report.undecided")}"
+        expect (counts (cfg, "{}"), "0 0, 1 1")
+        // All of them are counted, also those that are not sent.
+        expect (counts (cfg, "{\"maxFindings\":0}"), "0 0, 1 0")
+        expect (counts (cfg(knobs = knobs(agentFindings = 0)), "{}"), "0 0, 1 0")
+        expect (counts (cfg(knobs = knobs(agentFindings = 0)), "{\"maxFindings\":9}"), "0 0, 1 1")
+        // Once a judge calls it overfitted, it is a finding.
+        judged = cfg(judgeProvider = "ollama", judgeUrl = url)
+        expect (counts (judged, "{}"), "1 1, 0 0")
+        expect (counts (judged, "{\"maxFindings\":0}"), "1 0, 0 0")
+        Fixtures::discard root)
+
     inspections () =
         root = Fixtures::write (Samples::files ())
-        sess = Mcp::newSession (root, Types::defaultConfig ())
+        sess = agentAt root
         slug = said (tool (sess, INSPECT, "{\"path\":\"src/shop.py\",\"symbol\":\"slug\"}"))
-        expect ("${Checks::count (slug, "findings")} ${Checks::at (slug, "neighbors.0.testSymbol")} ${Checks::at (slug, "verdict.kind")}", "1 \"test_slug\" \"unjudged\"")
+        expect ("${Checks::at (slug, "standing")} ${Checks::count (slug, "findings")} ${Checks::at (slug, "neighbors.0.testSymbol")} ${Checks::at (slug, "verdict.kind")}", "\"undecided\" 1 \"test_slug\" \"unjudged\"")
         total = said (tool (sess, INSPECT, "{\"symbol\":\"total\"}"))
-        expect ("${Checks::count (total, "findings")} ${Checks::at (total, "neighbors.0.testSymbol")}", "0 \"test_total\"")
+        expect ("${Checks::at (total, "standing")} ${Checks::count (total, "findings")} ${Checks::at (total, "neighbors.0.testSymbol")}", "\"waiting\" 0 \"test_total\"")
         expect (said (tool (sess, INSPECT, "{\"path\":\"src/shop.py\",\"symbol\":\"nope\"}")), "there is no function `nope` in `src/shop.py`")
         expect (said (tool (sess, INSPECT, "{}")), "`symbol` is missing")
         Fixtures::discard root
 
     refusals () =
-        cfg = Types::defaultConfig ()
-        sess = Mcp::newSession ("/work/shop", cfg)
+        sess = agentAt "/work/shop"
         code = \(turn : Mcp::Turn) => Checks::at (turn.reply, "error.code")
         expect (code (Mcp::dispatch (sess, "{not json")), "${Rpc::PARSE_ERROR}")
         expect (code (agent (sess, "tools/none", "{}")), "${Rpc::NO_SUCH_METHOD}")
@@ -269,11 +269,8 @@ module Server_tests
         // Notices and empty lines get no answer.
         expect ((Mcp::dispatch (sess, message ("", "notifications/initialized", "{}"))).reply, "")
         expect ((Mcp::dispatch (sess, "  ")).reply, "")
-        // The setting for agents turns the judge on for them alone.
-        expect ((Mcp::newSession (".", cfg(mcpDefaultJudge = "auto"))).cfg.judgeMode, "auto")
-        expect ((Mcp::newSession (".", cfg(mcpDefaultJudge = "auto", judgeMode = "always"))).cfg.judgeMode, "always")
         // The editor's server answers the same way.
-        editor = Lsp::newSession ("/work/shop", cfg)
+        editor = editorAt "/work/shop"
         expect (Checks::at (only (Lsp::dispatch (editor, "{not json")), "error.code"), "${Rpc::PARSE_ERROR}")
         expect (Checks::at (only (ask (editor, "textDocument/none", "{}")), "error.code"), "${Rpc::NO_SUCH_METHOD}")
         expect (listLength (notice (editor, "$/cancelRequest", "{}")).outgoing, 0)

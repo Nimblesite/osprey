@@ -39,6 +39,9 @@ src/toolchain/benchmarks/proof/tools/EmittedShortCircuit.lean | proves-ir | scri
 
 # A model whose answers are compared with the real thing: LLVM.
 src/toolchain/benchmarks/proof/tools/LlvmTable.lean | replays | scripts/proof/llvm-table.sh | _test_gate_llvm-table
+# The rules of `effect fn`, compared with the compiler on the ordinary effects they stand for.
+src/toolchain/benchmarks/proof/tools/EffectFunctionProofs.lean | replays | scripts/proof/effect-function.sh;src/toolchain/benchmarks/proof/tools/EffectFunctionTable.lean | _test_gate_effect-function
+src/toolchain/benchmarks/proof/tools/EffectFunction.lean | lemmas | EffectFunction | _test_gate_effect-function
 
 # The library every proof of emitted code runs on: the rules of LLVM, of memory and of the runtime calls.
 src/toolchain/benchmarks/proof/tools/LlvmSubset.lean | lemmas | LlvmSubset | _test_gate_llvm-table
@@ -63,6 +66,7 @@ src/toolchain/benchmarks/proof/tools/EmittedDeadlineHarness.lean | lemmas | Emit
 
 # Programs written in Lean. They prove nothing.
 scripts/proof/proof-guard/Audit.lean | tool | the auditor itself | _test_tictactoe_proof
+src/toolchain/benchmarks/proof/tools/EffectFunctionTable.lean | tool | writes programs with effect functions, for the compiler to run or refuse | _test_gate_effect-function
 src/toolchain/benchmarks/proof/tools/RuntimeTable.lean | tool | prints what the model of the C runtime answers, for the runtime to contradict | _test_gate_runtime-table
 src/toolchain/benchmarks/proof/tools/RuntimeScript.lean | tool | the scripts of runtime calls that RuntimeTable.lean prints | _test_gate_runtime-table
 src/toolchain/benchmarks/proof/mathlib/Manifest.lean | tool | lists what a Mathlib theorem depends on | _test_tictactoe_proof

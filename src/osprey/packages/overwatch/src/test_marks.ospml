@@ -63,7 +63,7 @@ module TestMarks
     // the first argument lists of a call that returns a function.
     callOpen (f, i, steps) =
         next = satAdd (i, 1)
-        match Source::isWord (f, i) && steps < 6
+        match Source::isWord (f, i) && steps < Knobs::PATTERN_TOKENS
             false => -1
             true => match Source::sym (f, next)
                 "." => callOpen (f, satAdd (next, 1), satAdd (steps, 1))

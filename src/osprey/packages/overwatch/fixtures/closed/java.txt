@@ -1,0 +1,34 @@
+Java: `assertEquals` with written texts, a test whose texts come from its parameters, and a helper.
+
+src/test/java/TollsTest.java TollsTest.twoBridgesHaveAToll is closed
+    says "4.50, cash only", "Bridge 7 (north)", "free on Sundays", "Bridge 9, east"
+src/test/java/TollsTest.java TollsTest.everyBridgeHasAToll is not closed
+    says "Bridge 7 (north)", "Bridge 9, east", "toll of "
+src/test/java/TollsTest.java TollsTest.leavesItToAHelper is not closed
+    says nothing
+
+=== src/test/java/TollsTest.java
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+class TollsTest {
+    @Test
+    void twoBridgesHaveAToll() {
+        assertEquals("4.50, cash only", Tolls.tollFor("Bridge 7 (north)"));
+        assertEquals("free on Sundays", Tolls.tollFor("Bridge 9, east"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Bridge 7 (north)", "Bridge 9, east"})
+    void everyBridgeHasAToll(String bridge) {
+        assertEquals("toll of " + bridge, Tolls.tollFor(bridge));
+    }
+
+    @Test
+    void leavesItToAHelper() {
+        checkEveryBridge();
+    }
+}

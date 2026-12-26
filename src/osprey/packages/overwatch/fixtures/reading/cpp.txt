@@ -1,0 +1,76 @@
+C++: templates, a constructor with initializers, a raw string with quotes in it, a method defined outside its class, a lambda, and tests written as macros.
+# What `Values (…)` gives a parametrized suite is not followed.
+
+code src/songs.cpp:10-10 Player.Player
+code src/songs.cpp:11-11 Player.Player
+code src/songs.cpp:13-16 Player.length
+    decides on "song, long" in line 5
+    weighs 1 plain words
+code src/songs.cpp:20-20 Player.next
+    decides on "song, last" in line 20
+code src/songs.cpp:23-27 radio.genre
+    decides on "duet \"for\" two, slow" in line 24, answered with a constant
+    looks for "aria, " in line 24, answered with a constant
+code src/songs.cpp:30-32 Player.length
+    decides on "song, short" in line 31, answered with a constant
+test tests/songs_test.cpp:5-7 check
+test tests/songs_test.cpp:9-11 SongTest.HasALength
+test tests/songs_test.cpp:15-20 Songs.HaveAGenre
+    passes in "aria, slow", "song, fast", "song, short" from column 0
+
+=== src/songs.cpp
+#include <map>
+// int commented() { return 1; }
+namespace radio {
+
+const std::map<std::string, int> LENGTHS = {{"song, long", 9}, {"jingle", 1}};
+
+template <typename T, int N = 3>
+class Player : public Base<T> {
+public:
+    explicit Player(T &&item) noexcept : item_(std::move(item)), count_{N} {}
+    ~Player() override { stop(); }
+
+    [[nodiscard]] int length(const std::string &title) const override {
+        const auto found = LENGTHS.find(title);
+        return found == LENGTHS.end() ? 0 : found->second;
+    }
+
+    bool operator()(int x) const { return x > 0; }
+    virtual void stop() = 0;
+    auto next() -> std::optional<T> { return title_ == "song, last" ? std::nullopt : item_; }
+};
+
+std::string genre(std::string_view title) {
+    if (title.starts_with("aria, ") or title == R"(duet "for" two, slow)") return "opera";
+    auto twice = [](int x) { return x * 2; };
+    return u8"pop, rock";
+}
+
+template <>
+int Player<int>::length(const std::string &title) const {
+    return title == "song, short" ? 2 : 3;
+}
+
+}  // namespace radio
+=== tests/songs_test.cpp
+#include <gtest/gtest.h>
+
+class SongTest : public ::testing::TestWithParam<std::pair<std::string, int>> {};
+
+static void check(const std::string &title, int want) {
+    EXPECT_EQ(radio::Player<int>(1).length(title), want);
+}
+
+TEST_P(SongTest, HasALength) {
+    check(GetParam().first, GetParam().second);
+}
+
+INSTANTIATE_TEST_SUITE_P(Songs, SongTest, ::testing::Values(std::pair{"song, long", 9}));
+
+TEST(Songs, HaveAGenre) {
+    for (const auto &[title, want] : std::map<std::string, std::string>{{"aria, slow", "opera"}, {"song, fast", "pop"}}) {
+        EXPECT_EQ(radio::genre(title), want) << "title, " << title;
+    }
+    check("song, short", 2);
+}

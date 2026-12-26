@@ -1,0 +1,44 @@
+TypeScript: a test with its cases around it. What it names there belongs to it, and what that names in turn.
+
+names test/price.test.ts test on line 18: 4, 11-14, 17
+
+=== src/date.ts
+export function format(value: Date): string {
+    return value.toISOString().slice(0, 10);
+}
+=== src/price.ts
+export function format(value: number): string {
+    return value.toFixed(2);
+}
+=== test/date.test.js
+import { format } from "../src/date";
+
+test("a day", () => {
+    expect(format(new Date(0))).toBe("1970-01-01");
+});
+=== test/price.test.ts
+import { format } from "../src/price";
+
+const UNUSED = 4;
+const STEP = 3;
+
+test("a price", () => {
+    expect(format(3)).toBe("3.00");
+});
+
+describe("a list", () => {
+    const cases: [string, number][] = [
+        ["Zone 1, letter", STEP],
+        ["Zone 2, letter", 5],
+    ];
+    let other = 7;
+
+    cases.forEach(([zone, price]) => {
+        it(`prices ${zone}`, () => {
+            expect(format(price)).toBe(`${price}.00`);
+        });
+    });
+});
+=== tests/test_format.py
+def test_format():
+    assert format(3) == "3"

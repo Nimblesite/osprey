@@ -112,7 +112,7 @@ test('main reseeds its caches only after a merge that changed code', () => {
   const cacheMainFile = '.github/workflows/cache-main.yml'
   const cacheMain = readFileSync(cacheMainFile, 'utf8')
   const seeding = [...cacheMain.slice(cacheMain.indexOf('\njobs:\n')).matchAll(/^  ([a-z-]+):\n/gm)].map(([, name]) => name).filter((name) => name !== 'changes')
-  assert.deepEqual(seeding, ['linux', 'macos', 'windows', 'proof-tools'])
+  assert.deepEqual(seeding, ['linux', 'macos', 'windows', 'proof-tools', 'overwatch'])
   assert.match(job('changes', cacheMainFile), /uses: \.\/\.github\/actions\/detect-ci-scope\n\s+id: filter/)
   // The Lean proof tools live under src/toolchain/benchmarks/proof/tools: seeded under the key every proof leg restores.
   const proofTools = job('proof-tools', cacheMainFile)

@@ -6,16 +6,19 @@ namespace overwatch
 (** Where a provider listens, which key it takes, and one JSON request to it. *)
 module Provider
     JSON_HEADER = "Content-Type: application/json\r\n"
-    SHOWN_ERROR = 200
+
+    (** What a model is asked for: an opinion, or the meaning of texts. *)
+    export type Role = Judging | Embedding
 
     (** A provider's API with the model to use. `keyEnv` is the environment
         variable that holds the key, or empty. *)
     export type Endpoint =
+        role : Role
         provider : string
         model : string
         url : string
         keyEnv : string
-        timeoutMs : int
+        seconds : int
 
     // An endpoint with its key read, ready to be called. `base` is where the
     // API stands on the server.
@@ -25,24 +28,38 @@ module Provider
         headers : string
         secret : string
 
-    (** Where `provider` listens when no address is given. *)
-    export defaultUrl provider = match provider
+    // Where `provider` listens when no address is given.
+    defaultUrl provider = match provider
         "gemini" => "https://generativelanguage.googleapis.com"
         "ollama" => "http://127.0.0.1:11434"
         _ => "https://api.openai.com"
 
-    (** The model of `provider` that judges when none is named. *)
-    export judgeModel provider = match provider
-        "gemini" => "gemini-3.8-flash"
-        "ollama" => "qwen2.5-coder:7b"
-        _ => "gpt-6-luna"
+    // The model of `provider` when none is named.
+    defaultModel (role, provider) = match role
+        Judging => match provider
+            "gemini" => "gemini-3.8-flash"
+            "ollama" => "qwen2.5-coder:7b"
+            _ => "gpt-6-luna"
+        Embedding => match provider
+            "gemini" => "gemini-embedding-2"
+            "ollama" => "embeddinggemma:300m-qat-q4_0"
+            _ => "text-embedding-3-small"
 
-    (** The environment variable that holds the key of `provider`, or `""` when
-        it needs none. *)
-    export defaultKeyEnv provider = match provider
+    // The environment variable that holds the key of `provider`, or `""` when
+    // it needs none.
+    defaultKeyEnv provider = match provider
         "gemini" => "GEMINI_API_KEY"
         "ollama" => ""
         _ => "OPENAI_API_KEY"
+
+    (** The endpoint that the settings name, with the provider's own model,
+        address and variable for the key where they are empty. *)
+    export endpoint (role, provider, model, url, keyEnv, seconds) =
+        Endpoint(role = role, provider = provider, model = given (model, defaultModel (role, provider)), url = given (url, defaultUrl provider), keyEnv = given (keyEnv, defaultKeyEnv provider), seconds = seconds)
+
+    given (value, otherwise) = match isEmpty value
+        true => otherwise
+        false => value
 
     (** An open way to an endpoint, for any number of requests. *)
     export type Line =
@@ -54,8 +71,8 @@ module Provider
         none, and closes the line after it. *)
     export during (to : Endpoint, work) = match apiOf to
         Error msg => work (Error(message = msg))
-        Success api => match httpCreateClient (api.url, to.timeoutMs)
-            Error msg => work (failed (to, api, "cannot reach ${api.url}: ${msg}"))
+        Success api => match httpCreateClient (api.url, satMul (to.seconds, 1000))
+            Error msg => work (refused (to, api, "cannot reach ${api.url}: ${msg}"))
             Success client =>
                 done = work (Success(value = Line(to = to, api = api, client = client)))
                 _ = httpCloseClient client ?: 0
@@ -63,23 +80,32 @@ module Provider
 
     (** Posts `payload` to `path` of the API and returns the JSON document that
         comes back. An error never holds the key. *)
-    export post (line : Line, path, payload) = match httpPostResponse (line.client, line.api.base + path, jsonEncode payload ?: "{}", line.api.headers)
-        Error msg => failed (line.to, line.api, "POST ${line.api.base}${path} failed: ${msg}")
-        Success response =>
-            status = httpResponseStatus response
-            text = httpResponseBody response
-            _ = httpResponseFree response ?: 0
-            read (line.to, line.api, status, text)
+    export post (line : Line, path, payload) = match jsonEncode payload
+        Error msg => failed (line, "the question cannot be written: ${msg}")
+        Success question => match httpPostResponse (line.client, line.api.base + path, question, line.api.headers)
+            Error msg => failed (line, "cannot reach ${line.api.url}: ${msg}")
+            Success response =>
+                status = httpResponseStatus response
+                text = httpResponseBody response
+                _ = httpResponseFree response ?: 0
+                read (line, status, text)
 
-    read (to, api, status, text) = match text
-        Error msg => failed (to, api, "cannot read the answer: ${msg}")
+    read (line, status, text) = match text
+        Error msg => failed (line, "cannot read the answer: ${msg}")
         Success body => match status >= 200 && status < 300
-            false => failed (to, api, "HTTP ${status}: ${take (hidden (api, body), SHOWN_ERROR)}")
+            false => failed (line, "HTTP ${status}: ${take (hidden (line.api, body), Knobs::ERROR_BYTES)}")
             true => match jsonDecode body
-                Error msg => failed (to, api, "the answer is not JSON: ${msg}")
+                Error msg => failed (line, "the answer is not JSON: ${msg}")
                 Success doc => Success(value = doc)
 
-    failed (to : Endpoint, api, msg) = Error(message = "judge (${to.provider}): ${hidden (api, msg)}")
+    (** An error about what the model at the other end did. *)
+    export failed (line : Line, msg) = refused (line.to, line.api, msg)
+
+    refused (to, api, msg) = Error(message = "${nameOf to}: ${hidden (api, msg)}")
+
+    nameOf (to : Endpoint) = match to.role
+        Judging => "the judge (${to.provider}, ${to.model})"
+        Embedding => "the embedding model (${to.provider}, ${to.model})"
 
     // A server may repeat what it was sent. The key has to go before a text is
     // cut, or the first half of it stays.
@@ -88,16 +114,13 @@ module Provider
         false => replace (text, api.secret, "[REDACTED]") ?: "the error is hidden because it may hold the key"
 
     // The key goes into a header, never into the address.
-    apiOf (to : Endpoint) =
+    apiOf (to) =
         secret = match isEmpty to.keyEnv
             true => ""
             false => env to.keyEnv ?: ""
-        url = match isEmpty to.url
-            true => defaultUrl to.provider
-            false => to.url
         match isEmpty secret && to.provider != "ollama"
-            true => Error(message = "${to.keyEnv} is not set for the judge (${to.provider}, model ${to.model})")
-            false => Success(value = Api(url = url, base = baseOf (to.provider, pathIn url), headers = JSON_HEADER + keyHeader (to.provider, secret), secret = secret))
+            true => Error(message = "${to.keyEnv} is not set for ${nameOf to}")
+            false => Success(value = Api(url = to.url, base = baseOf (to.provider, pathIn to.url), headers = JSON_HEADER + keyHeader (to.provider, secret), secret = secret))
 
     // OpenAI-compatible servers are named with the path of their API, and stand
     // under `/v1` when an address has none.

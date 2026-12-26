@@ -1,0 +1,103 @@
+Python: a nested function, decorators, a header over several lines, raw and escaped strings, `match` with alternatives and a mapping, a comprehension, and parametrized tests.
+# The call under `__main__` is no test.
+
+code src/shelf.py:8-13 outer
+code src/shelf.py:17-19 Shelf.label
+code src/shelf.py:21-29 Shelf.load
+    decides on "a, b" in line 25, answered with a constant
+    decides on "it's, \"quoted\"" in line 27
+    decides on "raw\\, text" in line 27
+    decides on "north, by sea" in line 5
+    weighs 2 plain words
+code src/shelf.py:31-31 Shelf.stub
+code src/shelf.py:33-40 Shelf.kind
+    decides on "row, one" in line 35, answered with a constant
+    decides on "row, two" in line 35, answered with a constant
+    decides on "round, flat" in line 37
+    weighs 1 plain words
+test tests/test_shelf.py:7-8 load
+test tests/test_shelf.py:11-13 test_parts
+    passes in "1, 2", "3, 4, 5"
+test tests/test_shelf.py:17-22 TestShelf.test_load
+    passes in "a, b", "b, c"
+test tests/test_shelf.py:24-26 TestShelf.test_more
+    passes in "c, d", "d, e"
+test tests/test_shelf.py:28-30 TestShelf.test_kinds
+    passes in "row, one", "row, two"
+
+=== src/shelf.py
+#!/usr/bin/env python3
+"""A module. def not_a_function(): pass"""
+import re
+
+KNOWN = {"north, by sea": 1, "south": 2}
+
+
+def outer(text, *, sep=", "):
+    """def documented(): stands in a string"""
+    def inner(part):
+        return part.strip()
+    # def commented(): pass
+    return [inner(p) for p in text.split(sep)]
+
+
+class Shelf:
+    @property
+    def label(self) -> str:
+        return f"{self.name}: {len(self.items)}"
+
+    async def load(
+        self,
+        path: str = "a (b",
+    ) -> dict[str, int]:
+        if path == "a, b":
+            return {"x": 1}
+        if path in ("", 'it\'s, "quoted"', r"raw\, text", "\x61, \u0062"):
+            return {}
+        return KNOWN.get(path)
+
+    def stub(self): ...
+
+    def kind(self, row):
+        match row:
+            case "row, one" | "row, two":
+                return "row"
+            case {"shape": "round, flat"}:
+                return "plate"
+            case _:
+                return None
+
+
+if __name__ == "__main__":
+    outer("1, 2")
+=== tests/test_shelf.py
+import pytest
+from shelf import Shelf, outer
+
+ROWS = [("1, 2", 2), ("3, 4, 5", 3)]
+
+
+def load(path):
+    return Shelf().load(path)
+
+
+@pytest.mark.parametrize("text, count", ROWS)
+def test_parts(text, count):
+    assert len(outer(text)) == count
+
+
+class TestShelf:
+    def test_load(self):
+        wanted = {"a, b": 1}
+        for path, count in wanted.items():
+            assert load(path)["x"] == count
+        with pytest.raises(KeyError):
+            load("b, c")
+
+    @pytest.mark.parametrize("path", ["c, d", "d, e"])
+    def test_more(self, path):
+        assert load(path=path) is None
+
+    def test_kinds(self):
+        kinds = [Shelf().kind(row) for row in ("row, one", "row, two")]
+        assert kinds == ["row", "row"], "one kind, twice"

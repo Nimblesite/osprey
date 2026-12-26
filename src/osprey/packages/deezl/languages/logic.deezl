@@ -1,0 +1,211 @@
+// A language for logic: facts, rules and questions, in sentences that a program defines for itself.
+term = syntax "term"
+goal = syntax "goal"
+part = syntax "part"
+steps = syntax "steps"
+body = syntax "body"
+sentence = syntax "sentence"
+inline = syntax "inline"
+items = syntax "items"
+branch = syntax "branch"
+variable = token "variable" [between "A" "Z", many (either [letter, digit])]
+wild = token "wild" ["_"]
+small = token "atom" [between "a" "z", many (either [letter, digit])]
+caller = token "caller" [between "a" "z", many (either [letter, digit]), "("]
+whole = token "whole" [some digit]
+real = token "real" [some digit, ".", some digit]
+sign = token "sign" [either ["<", "<=", ">", ">="]]
+run = goal + many (together [",", goal])
+block = opened + goal + many (together [either [",", nextLine], goal]) + closed
+
+takenOut = "{node id} = partAt (s{parent id}, {i})"
+startsWith_ = "{node} starts with {first}"
+opensHere = "{n} opens in {node}"
+isIn = "{n} is {x} in {c}"
+hasNext = "{g} has a next"
+isBody = "{w} is a body"
+numbers count = range (0, count) |> toList
+isPlace word = byteOf (word, 0) |> \b => b >= 65 && b <= 90
+wordsOf line = filterList (split (line, " ") ?: [], \one => one != "")
+sentencePart place word = if isPlace word => place else word
+patternOf ws = join (mapList (ws, sentencePart "{}"), " ")
+placesOf ws = numbers (length (filterList (ws, isPlace)))
+listed (places, write, between) = join (mapList (places, write), between)
+given places = listed (places, \i => "p${toString i}, ", "")
+
+// a term made of others: how it looks in the head of a rule, where it is taken apart, and everywhere else
+composed name parts pattern = [
+    is term name parts "(Form ${jsonQuote pattern ?: ""} [{term:, }])",
+    also "key" name "Form ${jsonQuote pattern ?: ""} [{term @fresh:, }]",
+    also "fresh" name "Fresh",
+    also "hint" name "Fresh",
+    also "place" name "{node id}",
+    also "match" name "s{node id} = formed (now, {node id}, ${jsonQuote pattern ?: ""}, [{term @hint:, }])\n    now = s{node id}.now\n    {term @part:\n    }\n    {term @match:\n    }",
+    also "part" name "{node id} = partAt (s{node id}, {#})"]
+operator name marks = composed name [term, called "op" (either marks), term] "{} {op} {}"
+listForm name parts build tail = [
+    is items name parts build,
+    also "key" name "More Fresh Fresh",
+    also "fresh" name "Fresh",
+    also "hint" name "Fresh",
+    also "place" name "{node id}",
+    also "match" name "s{node id} = pair (now, {node id}, {term @hint:, }${tail})\n    now = s{node id}.now\n    {term @part:\n    }\n    {term @match:\n    }",
+    where "part" name [child "parent" "term" "i" "node"] takenOut]
+constant name parts build = [
+    is term name parts build,
+    also "key" name build,
+    also "fresh" name "Fresh",
+    also "hint" name build,
+    also "place" name "{node id}",
+    also "match" name "now = same (now, {node id}, ${build})",
+    where "part" name [child "parent" "term" "i" "node"] takenOut]
+
+terms = [
+    is term "variable" [variable] "v{variable}",
+    also "key" "variable" "Fresh",
+    also "fresh" "variable" "Fresh",
+    also "place" "variable" "{node id}",
+    where "hint" "variable" ["{node} is known"] "v{variable}",
+    also "hint" "variable" "Fresh",
+    where "match" "variable" ["{node} is repeated"] "now = same (now, v{variable}, {node id})",
+    also "match" "variable" "v{variable} = {node id}",
+    where "part" "variable" [child "parent" "term" "i" "node"] takenOut,
+    also "open" "variable" "v{variable} = Open now.next\n    now = opened (now, 1)",
+    also "slot" "variable" "v{variable} = Open {#}",
+    also "name" "variable" "\"{variable}\"",
+    is term "wild" [wild] "w{node id}",
+    also "key" "wild" "Fresh",
+    also "fresh" "wild" "Fresh",
+    also "place" "wild" "_{node id}",
+    also "hint" "wild" "Fresh",
+    also "open" "wild" "w{node id} = Open now.next\n    now = opened (now, 1)",
+    also "slot" "wild" "w{node id} = Open {#}",
+    also "name" "wild" "\"\"",
+    pass term ["(", term, ")"],
+    pass term ["[", items, "]"]]
+
+goals = [
+    pass goal [sentence],
+    is goal "same" [called "left" term, "=", called "right" term] "(Same {left} {right} {after})",
+    is goal "differ" [called "left" term, "/=", called "right" term] "(NotSo (Same {left} {right} Back) {after})",
+    is goal "gets" [called "left" term, ":=", called "right" term] "(Gets {left} {right} {after})",
+    is goal "compare" [called "left" term, sign, called "right" term] "(Compare \"{sign}\" {left} {right} {after})",
+    is goal "not" ["not", part] "(NotSo {part} {after})",
+    is goal "once" ["once", part] "(Once {part} {after})",
+    is goal "either" ["either", branch, some (together [nextLine, "or", branch])] "(Either [{branch:, }] {after})",
+    is goal "when" ["when", part, "then", branch, nextLine, "else", called "other" branch] "(When {part} {branch} {other} {after})",
+    is goal "all" ["all", "(", term, "where", called "part" inline, ")", "=", called "list" term] "(Every {term} {part} {list} {after})",
+    is goal "commit" ["commit"] "(Cut ways {after})",
+    is goal "try" ["try", branch, nextLine, "catch", term, "then", called "other" branch] "(Try {branch} {term} {other} {after})",
+    is goal "fail" ["fail", "with", term] "(Throw {term})",
+    is goal "never" ["fail"] "Never",
+    is goal "print" ["print", separated term ","] "(Say [{term:, }] {after})",
+    is goal "do" ["do", term] "(Do {term} {after})",
+    is goal "remember" ["remember", called "said" sentence] "(Remember {said @data} {after})",
+    is goal "forget" ["forget", called "said" sentence] "(Forget {said @data} {after})",
+    is part "one" [goal] "{goal}",
+    is part "group" ["(", run, ")"] "{first}",
+    is inline "inline" [run] "{first}",
+    is branch "branch" [either [run + maybe block, block]] "{first}",
+    knows goal "{node} continues with {after}",
+    knows sentence "{node} continues with {after}",
+    knows part startsWith_,
+    knows inline startsWith_,
+    knows branch startsWith_]
+
+blanks places = listed (places, \_ => "_, ", "")
+relationText (n, places, all) = join ([
+    "heads${n} = [{heads @row:, }]",
+    "try${n} (i, ${all}after, now, ways) =",
+    "    values = [${listed (places, \i => "walk (now, p${toString i})", ", ")}]",
+    "    at_ = pick (heads${n}, values, i)",
+    "    if at_ < 0 => Fail else",
+    "        next = pick (heads${n}, values, wrapAdd (at_, 1))",
+    "        open = if next < 0 => ways else Way next (R${n} ${replace (all, ",", "") ?: ""}after) now ways",
+    "        match only${n} (at_, ${all}after, now, ways)",
+    "            Next goal here => Go goal here open",
+    "            Fail => if next < 0 => Fail else try${n} (next, ${all}after, now, ways)",
+    "            other => other",
+    "only${n} (at_, ${all}after, now, ways) = match at_",
+    "    {heads @arm:",
+    "    }",
+    "    _ => Fail"], "\n")
+sentenceForms i line =
+    ws = wordsOf (drop (line, length "relation "))
+    pattern = jsonQuote (patternOf ws) ?: ""
+    places = placesOf ws
+    n = toString i
+    [is statement "relation${n}" (listConcat (["relation"], listAppend (mapList (ws, sentencePart variable), nextLine))) "try${n} (_, ${blanks places}_, _, _) = Fail",
+     but "relation${n}" [every "heads" "h" "{h} leads r${n}"] (relationText (n, places, given places)),
+     also "type" "relation${n}" (" | R${n}${listed (places, \_ => " Term", "")} Goal"),
+     also "enter" "relation${n}" "R${n} ${given places |> \all => replace (all, ",", "") ?: ""}after => try${n} (i, ${given places}after, now, ways)",
+     also "named" "relation${n}" "Form ${pattern} xs => R${n} ${listed (places, \k => "(part_ (xs, ${toString k})) ", "")}after",
+     is sentence "r${n}" (mapList (ws, sentencePart term)) "(R${n} {term: } {after})",
+     also "head" "r${n}" "{node id} ({term @place:, }${if isEmpty places => "" else ", "}after, now, ways) =\n    {term @match:\n    }",
+     also "row" "r${n}" "[{term @key:, }]",
+     also "arm" "r${n}" "{#} => {node id} (${given places}after, now, ways)",
+     also "data" "r${n}" "(Form ${pattern} [{term:, }])",
+     when "{h} leads r${n}" [child "_" "head" "_" "h", a "r${n}" ["node h"]]]
+
+programText = join ([
+    "type Goal = Back | Never | Same Term Term Goal | NotSo Goal Goal | Gets Term Term Goal | Compare string Term Term Goal | Once Goal Goal | Either (List<Goal>) Goal | When Goal Goal Goal Goal | Every Term Goal Term Goal | Cut Ways Goal | Try Goal Term Goal Goal | Caught Goal | Throw Term | Say (List<Term>) Goal | Do Term Goal | Remember Term Goal | Forget Term Goal | Among (List<Term>) Term Goal{statement @type:}",
+    "enter : (int, Goal, Now, Ways) -> Step",
+    "enter (i, goal, now, ways) = match goal",
+    "    {statement @enter:",
+    "    }",
+    "    _ => control (i, goal, now, ways)",
+    "goalNamed (term, after, ways) = match term",
+    "    {statement @named:",
+    "    }",
+    "    _ => controlNamed (term, after, ways)",
+    "begins = [=>]",
+    "{statement}",
+    "{statement @ask}"], "\n")
+
+fixed = [
+    skip [some (among " \n")],
+    skip ["--", restOfLine],
+    is program "program" [some statement] programText,
+    is statement "fact" [called "head" sentence, nextLine] "{head @head}\n    finish (now, after, ways)",
+    is statement "rule" [called "head" sentence, "if", body, nextLine] "",
+    but "rule" [every "fresh" "n" opensHere] "{head @head}\n    {fresh @open:\n    }\n    finish (now, {body}, ways)",
+    pass body [branch],
+    is statement "ask" ["ask", branch, nextLine] "",
+    where "ask" "ask" [every "fresh" "n" opensHere] "{node id} () =\n    {fresh @slot:\n    }\n    ask ([{fresh @name:, }], 0, begins, {branch})\nforEachList ({node id} (), \\one => print one)",
+    is statement "askFirst" ["ask", "first", branch, nextLine] "",
+    where "ask" "askFirst" [every "fresh" "n" opensHere] "{node id} () =\n    {fresh @slot:\n    }\n    ask ([{fresh @name:, }], 1, begins, {branch})\nforEachList ({node id} (), \\one => print one)",
+
+    when isIn [a "variable" ["variable x", "node n"], child "_" "statement" "_" "c", "{n} is inside {c}"],
+    when "{n} is {n} in {c}" [a "wild" ["node n"], child "_" "statement" "_" "c", "{n} is inside {c}"],
+    when "{n} is repeated" [isIn, "{m} is {x} in {c}", below "m" "n"],
+    when "{n} is known" [child "p" "term" "_" "n", isIn, "{m} is {x} in {c}", below "m" "p"],
+    when "{n} is in a head" [child "_" "head" "_" "h", "{n} is inside {h}"],
+    when "{n} opens in {c}" [isIn, no "{n} is repeated", no "{n} is in a head"],
+    when hasNext [child "w" "goal" "i" "g", sum "i" "1" "j", child "w" "goal" "j" "_"],
+    when "{g} continues with {h}" [child "w" "goal" "i" "g", sum "i" "1" "j", child "w" "goal" "j" "h"],
+    when isBody [child "_" "body" "_" "w"],
+    when "{g} continues with {=after}" [child "w" "goal" "_" "g", isBody, no hasNext],
+    when "{g} continues with {=Back}" [child "w" "goal" "_" "g", no isBody, no hasNext],
+    when "{w} starts with {g}" [child "w" "goal" "0" "g"]]
+
+arithmetic = [
+    constant "atom" [small] "(Atom \"{atom}\")",
+    constant "whole" [whole] "(Whole {whole})",
+    constant "real" [real] "(Real {real})",
+    constant "text" [text] "(Text {text quoted})",
+    constant "empty" ["[", "]"] "Nil",
+    listForm "more" [called "term" term, ",", called "term" items] "(More {term: })" "",
+    listForm "rest" [called "term" term, ",", "...", called "term" term] "(More {term: })" "",
+    listForm "last" [called "term" term] "(More {term} Nil)" ", Nil",
+    composed "compound" [caller, separated term ",", ")"] "{caller}",
+    operator "times" ["*", "/", "mod"],
+    operator "plus" ["+", "-"],
+    composed "range" [term, "..", term] "{}..{}"]
+shapeForms line = wordsOf (drop (line, length "shape ")) |> \ws => composed ("shape " + patternOf ws) (mapList (ws, sentencePart term)) (patternOf ws)
+shapeLine line = is statement ("the shape " + line) (listConcat (["shape"], listAppend (mapList (wordsOf (drop (line, length "shape ")), sentencePart variable), nextLine))) ""
+flat groups = foldList (groups, [], \(all, one) => listConcat (all, one))
+linesWith (all, start) = filterList (all, \line => startsWith (line, start))
+logic lines =
+    relations = linesWith (lines, "relation ")
+    shapes = linesWith (lines, "shape ")
+    listConcat (flat [fixed, goals, terms, flat arithmetic, flat (mapList (shapes, shapeForms)), mapList (shapes, shapeLine)], flat (mapList (numbers (length relations), \i => sentenceForms i (listGet (relations, i) ?: ""))))

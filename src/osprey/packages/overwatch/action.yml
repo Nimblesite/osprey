@@ -1,6 +1,7 @@
-# [OVERWATCH-CI-GATE] The gate as a GitHub action, for this repository and others.
+# [OVERWATCH-CI-GATE] The gate as a GitHub action, for this repository and others. It only reads the
+# folder it scans ([OVERWATCH-DETECT-ONLY]).
 name: "Overwatch"
-description: "Fails when a function decides on the data of its own tests instead of computing its answer."
+description: "Fails when a function only works for the inputs of its own tests."
 author: "Nimblesite"
 branding:
   icon: "shield"
@@ -14,10 +15,10 @@ inputs:
     description: "The folder to scan"
     default: "."
   fail-on:
-    description: "The least severity that fails the job: overfitted, suspect, review or none"
-    default: "suspect"
+    description: "What fails the job: proven for what the source proves, judged for what the judge reports too, undecided for the functions nobody could decide about too, or none"
+    default: "undecided"
   fail-over:
-    description: "How many such findings are allowed"
+    description: "How many such functions are allowed"
     default: "0"
   diff-only:
     description: "Report only on what the changed files have a part in: true, false, or auto for true in pull requests"
@@ -28,9 +29,15 @@ inputs:
   config:
     description: "A settings file to use instead of the .overwatch.toml in the folder"
     default: ""
-  judge:
-    description: "The LLM judge: off, auto to review what the rules found, or always to read every other function that a test runs too"
+  settings:
+    description: "Settings for this run, one NAME=VALUE on each line, under the names they have in .overwatch.toml: judge.provider=ollama"
     default: ""
+  keep:
+    description: "The folder for what Overwatch keeps for its next run: the vectors and the judge's verdicts. It has to be outside of the scanned folder, and a cache step can carry it from run to run. Without it, ~/.cache/overwatch/kept/ and the name of the scanned folder."
+    default: ""
+  embedder:
+    description: "Start the embedding model on this machine first: true or false. It needs Linux on x86-64."
+    default: "false"
   sarif-file:
     description: "Where to write the SARIF 2.1.0 report"
     default: "target/overwatch.sarif"
@@ -38,15 +45,18 @@ inputs:
     description: "Where to write the JSON report"
     default: "target/overwatch.json"
   annotations:
-    description: "Show each finding on its line of the pull request: true or false"
+    description: "Show each function that is listed on its line of the pull request: true or false"
     default: "true"
 
 outputs:
   findings:
     description: "How many functions are reported"
     value: ${{ steps.gate.outputs.findings }}
+  undecided:
+    description: "How many functions nobody could decide about"
+    value: ${{ steps.gate.outputs.undecided }}
   blocking:
-    description: "How many of them are at or above fail-on"
+    description: "How many functions are at or above fail-on"
     value: ${{ steps.gate.outputs.blocking }}
   passed:
     description: "true when the gate passed, or else false"
@@ -57,10 +67,20 @@ outputs:
   sarif-file:
     description: "Where the SARIF report is"
     value: ${{ steps.gate.outputs.sarif-file }}
+  kept-changed:
+    description: "true when there is more to keep than before the run, or else false"
+    value: ${{ steps.gate.outputs.kept-changed }}
+  kept-digest:
+    description: "A digest of the vectors and verdicts that are kept, for the key of a cache"
+    value: ${{ steps.gate.outputs.kept-digest }}
 
 runs:
   using: "composite"
   steps:
+    - name: Start the embedding model
+      if: ${{ inputs.embedder == 'true' }}
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/scripts/embedder.sh"
     - name: Scan
       id: gate
       shell: bash
@@ -72,7 +92,8 @@ runs:
         OVERWATCH_DIFF_ONLY: ${{ inputs.diff-only }}
         OVERWATCH_BASE_REF: ${{ inputs.base-ref || github.event.pull_request.base.sha }}
         OVERWATCH_CONFIG: ${{ inputs.config }}
-        OVERWATCH_JUDGE: ${{ inputs.judge }}
+        OVERWATCH_SETTINGS: ${{ inputs.settings }}
+        OVERWATCH_KEEP: ${{ inputs.keep }}
         OVERWATCH_SARIF_FILE: ${{ inputs.sarif-file }}
         OVERWATCH_JSON_FILE: ${{ inputs.json-file }}
         OVERWATCH_ANNOTATIONS: ${{ inputs.annotations }}

@@ -1,0 +1,92 @@
+// The constants and tables that a function or a test names ([OVERWATCH-NAMED]).
+
+namespace overwatch_tests
+
+import overwatch::Knobs
+import overwatch::Types
+
+(** Tests of what the judge gets to read beside the source of a unit. *)
+module Named_tests
+    export run () =
+        test ("what a unit names is cut at the end of a line", cut)
+        test ("what these name in turn is followed as far as a knob allows", levels)
+
+    (** The head of `fixture` says which lines of its file each unit names. A
+        unit that it does not speak of names none. *)
+    export check fixture =
+        units = (storeOf (fixture.files, Fixtures::settings ())).units
+        naming = mapList (filterList (units, \u => !isEmpty u.beside), \u => "names ${u.path} ${u.symbol}: ${linesOf (fixture, u)}")
+        expect (join (naming, "\n"), Fixtures::written fixture)
+
+    // Which lines of its file stand beside `u`, as `3-7, 9`.
+    linesOf (fixture, u : Types::CodeUnit) =
+        text = foldList (fixture.files, "", \(acc, f) => textIn (acc, f, u.path))
+        walked = foldList (lines text, Walk(at = 1, left = lines u.beside, spans = []), nextLine)
+        spans = join (mapList (walked.spans, \s => spanText s), ", ")
+        match walked.left
+            [] => spans
+            [row, ..._] => "${spans}, but not `${row}`"
+
+    textIn (acc, f : Fixtures::File, path) = match f.path == path
+        true => f.text
+        false => acc
+
+    type Span =
+        from : int
+        to : int
+
+    type Walk =
+        at : int
+        left : List<string>
+        spans : List<Span>
+
+    nextLine (w : Walk, row) =
+        next = w(at = satAdd (w.at, 1))
+        match w.left
+            [] => next
+            [wanted, ...rest] => match wanted == row
+                true => next(left = rest, spans = widened (w.spans, w.at))
+                false => next
+
+    widened (spans : List<Span>, at) =
+        last = satSub (listLength spans, 1)
+        match listGet (spans, last)
+            Error _ => [Span(from = at, to = at)]
+            Success s => match satAdd (s.to, 1) == at
+                true => listAppend (listTake (spans, last), s(to = at))
+                false => listAppend (spans, Span(from = at, to = at))
+
+    spanText (s : Span) = match s.from == s.to
+        true => "${s.from}"
+        false => "${s.from}-${s.to}"
+
+    storeOf (files, cfg) = (Samples::indexOf (Types::emptyStore (), files, cfg)).store
+
+    // The settings with one knob turned.
+    turned (name, value) =
+        cfg = Fixtures::settings ()
+        cfg(knobs = Knobs::turned (cfg.knobs, name, value) ?: cfg.knobs)
+
+    // What `rate` names in `text`, as the settings `cfg` let it be read.
+    besideRate (text, cfg) = (Samples::unit (storeOf ([Samples::file ("src/rates.py", [text, "def rate(name):\n    return RATES[name]\n"])], cfg), "rate")).beside
+
+    cut () =
+        rows = join (mapList (toList (range (0, 400)), \i => "    \"Zone ${i}, letter\": ${i},"), "\n")
+        text = "RATES = {\n${rows}\n}"
+        shown = besideRate (text, Fixtures::settings ())
+        kept = lines shown
+        whole = satSub (listLength kept, 1)
+        expect (listTake (kept, whole), listTake (lines text, whole))
+        expect (listGet (kept, whole) ?: "", "…")
+        expect ("${byteLength shown > 3900} ${byteLength shown < 4010}", "true true")
+        // The knob moves the cut.
+        short = besideRate (text, turned ("beside.bytes", "100"))
+        expect ("${byteLength short > 60} ${byteLength short < 110}", "true true")
+        expect (besideRate (text, turned ("beside.bytes", "0")), "")
+
+    levels () =
+        text = "BASE = 4\nFULL = BASE + 1\nZONE = FULL + 1\nRATES = {\"near\": ZONE}"
+        // How many of the four lines are shown.
+        shown = \levels => listLength (lines (besideRate (text, turned ("beside.levels", levels))))
+        expect (besideRate (text, Fixtures::settings ()), "FULL = BASE + 1\nZONE = FULL + 1\nRATES = {\"near\": ZONE}")
+        expect ("${shown "1"} ${shown "2"} ${shown "10"}", "1 2 4")

@@ -8,9 +8,13 @@ This brief governs every word about Overwatch: READMEs, the VS Code listing, the
 
 Second sentence, when there is room:
 
-> **It reads what a function decides on and what its tests pass in, and reports a function that knows nothing else.**
+> **It finds the tests that are about each function by what they mean, reports the overfits that the source proves, and asks a judge about all other functions.**
 
-Every longer pitch expands these two sentences. Lead with what people using AI agents already know: green tests, and code that recognises the test inputs instead of doing the work. Then show one example, the function beside its test.
+Third sentence, wherever a report is shown:
+
+> **It only detects and reports. A person decides what to do about a report.**
+
+Every longer pitch expands these sentences. Lead with what people using AI agents already know: green tests, and code that recognises the test inputs instead of doing the work. Then show one example, the function beside its test.
 
 ## The test
 
@@ -18,7 +22,7 @@ Good copy answers three questions at once:
 
 - **What does it do?** Finds functions that recognise the inputs of their own tests, or answer differently while those tests run.
 - **Where does it work?** On the command line, in CI, in VS Code and for AI agents over MCP. For the languages, link to [`src/classify.ospml`](../../src/osprey/packages/overwatch/src/classify.ospml) and never count them.
-- **Why believe it?** Every finding shows its evidence: the texts, the lines, and the tests that pass them in.
+- **Why believe it?** Every report shows the function beside the tests that were picked for it, the texts and the lines, and says who decided: the source or the judge.
 
 ## Why green tests are not enough
 
@@ -37,39 +41,36 @@ A linter sees a normal `if`. Overwatch sees that the text comes from `test_slug`
 ## How it works
 
 1. **Read.** Split every file into functions and tests.
-2. **Ask what each function decides on:** the texts it compares with, matches or looks up.
-3. **Ask what its tests pass in.** Expected results do not count.
-4. **Ask what becomes of any other text.** A real list refuses it. A function that only knows its tests claims to handle it.
-5. **Report** when every such text comes from its own tests, looks like data and not like a keyword, no other file knows it, and other texts get an answer too.
+2. **Embed.** A model on the same machine says what each of them means. Meaning counts, never spelling: no test is found by a function's name.
+3. **Pick the tests that are near enough to each function.** A calibrated threshold decides.
+4. **Report what the source proves.** Nothing else is reported without a judge.
+5. **Ask the judge about all other functions.** It reads the function beside its tests and reports it, clears it, or says that it is not sure.
 
-When only the last point is missing, Overwatch says that it cannot tell. That is no finding.
-
-One rule needs no text: a function that has another answer while tests run, and tests that expect it.
-
-An optional language model can review findings. It is off until somebody turns it on.
+Nothing is clean by default: a function that nobody decided about is counted as waiting, and the report says so.
 
 ## By audience
 
 - **Teams with coding agents:** "Your agent says the tests pass. Overwatch checks that the code does more than pass them."
-- **Developers:** "It points at the function, the line and the test. You decide in ten seconds."
+- **Developers:** "It points at the function, the line and the tests. You decide. It never touches your code."
 - **Maintainers of CI:** "Add it as a gate. We run it on every pull request of Osprey, with nothing on an allow-list."
-- **Skeptics:** Show the [measured numbers](../specs/tooling/Overwatch.md#measured), the misses included.
+- **Skeptics:** Show [how accurate it has to be](../specs/tooling/Overwatch.md#2-how-accurate-it-has-to-be-overwatch-accuracy) and the [research behind each step](../specs/tooling/Overwatch.md#3-what-research-says-overwatch-research), and say what is [not measured yet](#qualifications-to-preserve).
 
 ## Wording
 
 - Say "code that only works for its own tests" first, "overfitted" second.
-- Say **reports** or **finds evidence**. ❌ "proves", "detects all", "zero bugs", "AI-powered", "revolutionary".
+- Say **reports**. Say "the source proves" only about what Overwatch reports without a judge. ❌ "detects all", "zero bugs", "AI-powered", "revolutionary".
+- ❌ "fixes", "repairs", "cleans up". Overwatch changes no code ([OVERWATCH-DETECT-ONLY]).
 - Show real findings and real screenshots. ❌ mock-ups.
-- ❌ Formal methods or language models in an introduction. They do not decide what is reported.
 
 ## Qualifications to preserve
 
 Keep each limit beside the claim it limits:
 
-- **It misses most kinds of overfitting.** It sees decisions on texts and answers kept for a test run, not magic numbers, a guess from a capital letter or a missing case. Quote the share of planted overfits it catches next to the false alarms.
-- **"Cannot tell" is no finding.** Never add those functions to a number of overfits found.
-- **"No false alarms" is a measurement, not a promise.** Say on how many functions it was measured, and link the [known risk](../specs/tooling/Overwatch.md#what-it-does-not-find-overwatch-limits).
-- **The proofs cover how the evidence is weighed**, not that the evidence is right ([OVERWATCH-MATH](../specs/tooling/Overwatch.md#proofs-overwatch-math)).
-- **The judge was measured with one model**, on planted functions that the same model wrote. Say so beside [its numbers](../specs/tooling/Overwatch.md#measured-with-the-judge), and that turning it on sends source code to the provider that is set.
+- **Its accuracy is not measured yet.** The aim is zero misses and at most one false report for every ten correct ones, counted on real repositories ([OVERWATCH-ACCURACY]). The [corpus of real code](../specs/tooling/Overwatch.md#the-corpus-of-real-code-overwatch-corpus) that will show it is being built. Until then quote no figure for it, and never one from code that was written to test Overwatch.
+- **Without a judge almost nothing is decided.** No rule counts as a proof yet, so a scan without a judge reports nothing and says how many functions wait. Never call such a scan clean.
+- **A report needs a person.** It says what to look at and why. Never write that Overwatch settles anything by itself.
+- **"Undecided" is no finding.** Never add those functions to a number of overfits found.
+- **The embedding model runs on the same machine**, so making the vectors sends no source code away. **The judge does send** the function and its tests to the provider that is set: say so wherever the judge is turned on.
+- **The proofs cover how hints are weighed, where a function ends and the order of its nearest tests**, not that a reported function is overfitted ([OVERWATCH-MATH](../specs/tooling/Overwatch.md#proofs-overwatch-math)).
 
 Update a claim whenever its implementation or measurement changes.

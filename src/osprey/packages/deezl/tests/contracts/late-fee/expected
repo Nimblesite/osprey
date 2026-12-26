@@ -1,0 +1,4 @@
+MISSED line 2: Ann pays Bob 5 by day 3
+FEE      line 2: Ann pays Bob 7 is owed, because Ann pays Bob 5 was not paid by day 3
+CANCELLED line 3: Bob delivers Logo to Ann by day 9 falls after the agreement ends on day 6
+NOTICE   line 4: Ann gives notice, so the agreement ends on day 6

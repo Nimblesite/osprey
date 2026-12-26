@@ -205,7 +205,6 @@ module Classify
     // The first characters of a line that holds only a comment, or the
     // attributes and notes between a comment and its function.
     COMMENT_STARTS = ["//", "#", "*", "/*", "(*", "@"]
-    REASON_LENGTH = 4
 
     (** What a comment says to have Overwatch leave a function alone. *)
     export DIRECTIVE = "overwatch:ignore"
@@ -217,4 +216,4 @@ module Classify
         alone and says why: `// overwatch:ignore <reason>`. *)
     export isDirective line = match indexOf (toLowerCase line, DIRECTIVE)
         Error _ => false
-        Success at => isCommentLine line && length (trim (drop (line, satAdd (at, length DIRECTIVE)))) >= REASON_LENGTH
+        Success at => isCommentLine line && length (trim (drop (line, satAdd (at, length DIRECTIVE)))) >= Knobs::REASON

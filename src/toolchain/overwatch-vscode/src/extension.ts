@@ -118,7 +118,7 @@ function registerMcp(controller: Controller): string {
 
 /** Lets a person choose a judge, and keeps the choice in the editor's settings. */
 async function pickJudge(controller: Controller): Promise<void> {
-  const chosen = await vscode.window.showQuickPick([...controller.state.judges], { title: "Which judge should read beside the rules?", matchOnDetail: true });
+  const chosen = await vscode.window.showQuickPick([...controller.state.judges], { title: "Who should judge the functions?", matchOnDetail: true });
   if (chosen === undefined) return;
   const entries = Object.entries(chosen.settings);
   if (entries.length === 0) return void (await vscode.commands.executeCommand("workbench.action.openSettings", `@ext:nimblesite.overwatch`));
@@ -129,7 +129,7 @@ async function pickJudge(controller: Controller): Promise<void> {
 }
 
 async function pickFilter(controller: Controller): Promise<void> {
-  const chosen = await vscode.window.showQuickPick([...controller.state.filters], { title: "Which findings should be listed?" });
+  const chosen = await vscode.window.showQuickPick([...controller.state.filters], { title: "Which functions should be listed?" });
   if (chosen !== undefined) await controller.dispatch("ext:filter", { filter: chosen.filter });
 }
 

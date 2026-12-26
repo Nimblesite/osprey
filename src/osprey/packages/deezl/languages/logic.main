@@ -1,0 +1,2 @@
+compiled given = deezl (logic given, byIndentation "--" given)
+print (compiled (readLines []))

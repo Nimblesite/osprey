@@ -6,6 +6,7 @@ namespace overwatch
 (** Answers an editor, one message at a time. *)
 module Lsp
     ERROR = 1
+    INFORMATION = 3
 
     (** The session after a message, the messages to send, and whether to stop. *)
     export type Turn =
@@ -13,8 +14,9 @@ module Lsp
         outgoing : List<string>
         stop : bool
 
-    (** A session for the workspace at `root`. *)
-    export newSession (root, cfg) = Session::start (root, cfg)
+    (** A session for the workspace at `root`. `tell` takes a line about how far
+        long work got. *)
+    export newSession (root, cfg, tell) = Session::start (root, cfg, tell)
 
     (** `body` as it goes over the wire with `print`. The newline `print` adds
         counts as part of the message: JSON may end with white space. *)
@@ -75,7 +77,7 @@ module Lsp
 
     editorOf can =
         has = \(area, name, key) => Types::jBool (jsonField (jsonField can area ?: JsonNull) name ?: JsonNull, key, false)
-        Session::Editor(showsFiles = has ("window", "showDocument", "support"), redrawsLenses = has ("workspace", "codeLens", "refreshSupport"), reportsFiles = has ("workspace", "didChangeWatchedFiles", "dynamicRegistration"))
+        Session::Editor(showsFiles = has ("window", "showDocument", "support"), reportsFiles = has ("workspace", "didChangeWatchedFiles", "dynamicRegistration"))
 
     abilities () =
         sync = JsonObject [
@@ -95,7 +97,7 @@ module Lsp
         JsonMember "serverInfo" (JsonObject [JsonMember "name" (JsonString "overwatch"), JsonMember "version" (JsonString Types::VERSION)])
         ]
 
-    withStored (sess : Session::Store) = sess(index = Index::load (Engine::indexPath (sess.root, sess.cfg)))
+    withStored (sess : Session::Store) = sess(index = Engine::stored (sess.root, sess.cfg, false), vectors = Engine::vectors (sess.root, sess.cfg))
 
     opened sess =
         read = readAll sess
@@ -114,11 +116,17 @@ module Lsp
         Success _ => answer (sess, id, JsonNull)
         Error msg => say (sess, [Rpc::result (id, JsonNull), showError msg])
 
-    keep (sess : Session::Store) = Index::save (Engine::indexPath (sess.root, sess.cfg), sess.index)
+    keep (sess : Session::Store) = match Engine::keepIndex (sess.root, sess.cfg, sess.index)
+        Error msg => Error(message = msg)
+        Success _ => match Engine::keepVerdicts (sess.root, sess.cfg, sess.index.verdicts)
+            Error msg => Error(message = msg)
+            Success _ => Engine::keepVectors (sess.root, sess.cfg, sess.vectors)
 
     // Nothing is flagged without an index, so a failure is said out loud.
-    showError msg =
-        Rpc::notification ("window/showMessage", JsonObject [JsonMember "type" (JsonInt ERROR), JsonMember "message" (JsonString "Overwatch: ${msg}")])
+    showError msg = showMessage (ERROR, msg)
+
+    showMessage (kind, msg) =
+        Rpc::notification ("window/showMessage", JsonObject [JsonMember "type" (JsonInt kind), JsonMember "message" (JsonString "Overwatch: ${msg}")])
 
     // --- Files that change ---
 
@@ -182,21 +190,60 @@ module Lsp
         found (sess(index = done.store), paths)
 
     // Decides over the whole index again: a change to one file can clear or
-    // raise a finding in another. Only a setting lets this call the judge;
-    // otherwise it goes by the verdicts it has.
-    found (sess : Session::Store, touched) =
-        cfg = sess.cfg
-        budget = match cfg.lspAutoJudge
-            true => cfg
-            false => cfg(judgeMaxCalls = 0)
-        outcome = Judge::withModel (budget, \ask => Judge::review (Engine::findings (sess.index, cfg), [], sess.index, budget, ask))
-        now = Session::byFile (filterList (outcome.findings, Types::isDecided))
-        index = sess.index
-        show (sess(index = index(verdicts = outcome.verdicts), findings = now), mapKeys (mapMerge (now, sess.findings)), touched)
+    // raise a finding in another. It goes by the verdicts it has, and asks the
+    // judge nothing.
+    found (before, touched) =
+        ready = withVectors before
+        sess = ready.session
+        match Engine::opinions (sess.index, sess.vectors, withQuestions (sess.cfg, 0), whatMatters sess)
+            Error msg => say (sess, listAppend (ready.notes, showError msg))
+            Success outcome =>
+                now = Session::byFile outcome.findings
+                turn = show (sess(findings = now), mapKeys (mapMerge (now, sess.findings)), touched)
+                turn(outgoing = listConcat (turn.outgoing, ready.notes))
+
+    // `cfg` with `n` questions to the judge.
+    withQuestions (cfg : Types::Config, n) =
+        knobs = cfg.knobs
+        cfg(knobs = knobs(judgeCalls = n))
+
+    // Tells the functions that an editor may have something to show about: by
+    // their source, by what somebody asked, or by what the judge once said.
+    whatMatters (sess : Session::Store) =
+        listed = Judge::listed sess.index.verdicts
+        \u => Evidence::mayMatter u || mapContains (sess.asked, u.id) || mapContains (listed, u.contentHash)
+
+    // A session, and what a person has to know about its vectors.
+    type Ready =
+        session : Session::Store
+        notes : List<string>
+
+    // Only tests, and functions that something could be found about, need a
+    // vector here. What a scan has put on disk is taken first. The model is
+    // asked for a few more, not for a whole workspace while an editor waits.
+    withVectors sess =
+        matters = whatMatters sess
+        knobs = sess.cfg.knobs
+        need = filterList (sess.index.units, \u => Types::isTest u.kind || matters u)
+        known = match Embed::unknown (sess.vectors, need, knobs)
+            [] => sess.vectors
+            _ => Vectors::merged (Engine::vectors (sess.root, sess.cfg), sess.vectors)
+        missing = Embed::unknown (known, need, knobs)
+        n = listLength missing
+        match knobs.editorUnits < n
+            true => behind (sess(vectors = known), n, showMessage (INFORMATION, "nobody has asked yet what ${n} functions and tests mean, so findings can be missing. Scan the folder, or run `overwatch index`."))
+            false => match Embed::fill (known, missing, sess.cfg, \_ => Success(value = ""), sess.tell)
+                Error msg => behind (sess(vectors = known), n, showError msg)
+                Success all => Ready(session = sess(vectors = all, behind = 0), notes = [])
+
+    // The same trouble is told once.
+    behind (sess, n, note) = match sess.behind > 0
+        true => Ready(session = sess, notes = [])
+        false => Ready(session = sess(behind = n), notes = [note])
 
     show (sess, paths, touched) =
         all = listSort (listConcat (paths, filterList (touched, \p => !listContains (paths, p) && Workspace::isSource (p, sess.cfg))))
-        say (sess, mapList (all, \p => LspViews::diagnostics (sess.root, p, findingsAt (sess, p))))
+        say (sess, mapList (all, \p => LspViews::diagnostics (sess.root, p, findingsAt (sess, p), sess.cfg.knobs.reportTests)))
 
     findingsAt (sess : Session::Store, path) = mapGet (sess.findings, path) ?: []
 
@@ -206,18 +253,28 @@ module Lsp
         line = satAdd (Types::jInt (jsonField params "position" ?: JsonNull, "line", 0), 1)
         match filterList (findingsAt (sess, pathIn (sess, params)), \f => line > f.code.startLine && line <= f.code.endLine)
             [] => JsonNull
-            [f, ..._] => JsonObject [JsonMember "contents" (JsonObject [JsonMember "kind" (JsonString "markdown"), JsonMember "value" (JsonString (LspViews::hover f))])]
+            [f, ..._] => JsonObject [JsonMember "contents" (JsonObject [JsonMember "kind" (JsonString "markdown"), JsonMember "value" (JsonString (LspViews::hover (f, sess.cfg.knobs)))])]
 
     // Nobody is offered what cannot be done.
-    offer (sess : Session::Store) = LspViews::Offer(test = sess.editor.showsFiles, judge = sess.cfg.judgeMode != "off")
-
-    lenses (sess, params) = match sess.cfg.lspCodeLens
+    lenses (sess, params) = match sess.cfg.lspCodeLens && sess.editor.showsFiles
         false => JsonArray []
-        true => JsonArray (foldList (findingsAt (sess, pathIn (sess, params)), [], \(acc, f) => listConcat (acc, LspViews::lenses (uriIn params, f, offer sess))))
+        true => JsonArray (foldList (findingsAt (sess, pathIn (sess, params)), [], \(acc, f) => listConcat (acc, LspViews::lenses (uriIn params, f))))
 
+    // What a person can ask for on these lines. Nothing here edits a file
+    // ([OVERWATCH-DETECT-ONLY]).
     actions (sess, params) =
-        near = LspViews::within (findingsAt (sess, pathIn (sess, params)), jsonField params "range" ?: JsonNull)
-        JsonArray (foldList (near, [], \(acc, f) => listConcat (acc, LspViews::actions (uriIn params, f, offer sess))))
+        path = pathIn (sess, params)
+        range = jsonField params "range" ?: JsonNull
+        open = match Judge::isNamed sess.cfg
+            false => []
+            true => filterList (openAt (sess, path), \u => LspViews::isWithin (u, range))
+        JsonArray (mapList (open, \u => LspViews::askJudge (uriIn params, u)))
+
+    // The functions of a file that the judge can be asked about: those that the
+    // source does not prove to be overfitted, and nobody left alone.
+    openAt (sess, path) =
+        proven = mapList (filterList (findingsAt (sess, path), Judge::isProven), \f => f.code.id)
+        filterList (sess.index.units, \u => u.path == path && Types::isCode u.kind && !u.facts.suppressed && !listContains (proven, u.id))
 
     // --- Commands ---
 
@@ -230,10 +287,10 @@ module Lsp
         path = pathOf (sess, uri)
         symbol = jsonText (listGet (args, 1) ?: JsonNull) ?: ""
         line = jsonInt (listGet (args, 2) ?: JsonNull) ?: 0
-        named = filterList (findingsAt (sess, path), \f => f.code.symbol == symbol && (line == 0 || f.code.startLine == line))
+        isMeant = \(u : Types::CodeUnit) => u.symbol == symbol && (line == 0 || u.startLine == line)
         match Types::jStr (params, "command", "")
-            "overwatch.lsp.askJudge" => about (sess, id, only ((offer sess).judge, named), judge)
-            "overwatch.lsp.showTest" => about (sess, id, only ((offer sess).test, named), showTest)
+            "overwatch.lsp.askJudge" => about (sess, id, only (Judge::isNamed sess.cfg, filterList (openAt (sess, path), isMeant)), judge)
+            "overwatch.lsp.showTest" => about (sess, id, only (sess.editor.showsFiles, filterList (findingsAt (sess, path), \f => isMeant f.code)), showTest)
             other => say (sess, [Rpc::error (id, Rpc::BAD_PARAMS, "there is no command `${other}`")])
 
     only (offered, named) = match offered
@@ -242,26 +299,38 @@ module Lsp
 
     withReply (turn : Turn, id, value) = turn(outgoing = listConcat ([Rpc::result (id, value)], turn.outgoing))
 
-    // A function without a finding has nothing to show: `null`, never the
+    // Nothing is said about a function that was not found: `null`, never the
     // answer for another one.
     about (sess, id, named, work) = match named
         [] => answer (sess, id, JsonNull)
-        [f, ..._] => work (sess, id, f)
+        [x, ..._] => work (sess, id, x)
 
-    judge (sess : Session::Store, id, f) =
-        cfg = sess.cfg
-        outcome = Judge::withModel (cfg, \ask => Judge::review ([f], [], sess.index, cfg(judgeMaxCalls = 1), ask))
-        verdict = (listGet (outcome.findings, 0) ?: f).verdict
-        index = sess.index
-        next = found (sess(index = index(verdicts = outcome.verdicts)), [f.code.path])
-        match outcome.calls.failed > 0
-            true => withNote (withReply (next, id, JsonNull), showError outcome.calls.lastError)
-            false => redrawn (withReply (next, id, JsonObject [JsonMember "symbol" (JsonString f.code.symbol), JsonMember "verdict" (Report::verdictToJson verdict)]))
+    // Puts one question to the judge, about the function `u`.
+    judge (before, id, u) =
+        ready = withVectors (before(asked = mapSet (before.asked, u.id, true)))
+        sess = ready.session
+        match Engine::opinions (sess.index, sess.vectors, withQuestions (sess.cfg, 1), \x => x.id == u.id)
+            Error msg => say (sess, [Rpc::result (id, JsonNull), showError msg])
+            Success outcome =>
+                index = sess.index
+                next = remembered (found (sess(index = index(verdicts = outcome.verdicts)), [u.path]), outcome)
+                match outcome.calls.failed > 0
+                    true => withNote (withReply (next, id, JsonNull), showError outcome.calls.lastError)
+                    false => withNote (withReply (next, id, JsonObject [JsonMember "symbol" (JsonString u.symbol)]), showMessage (INFORMATION, opinionOn (u, outcome)))
 
-    // The lens shows the verdict, and an editor asks for lenses only when a text changes.
-    redrawn turn = match turn.session.editor.redrawsLenses
-        true => withNote (turn, Rpc::request ("overwatch-lenses", "workspace/codeLens/refresh", JsonNull))
-        false => turn
+    // What the judge said is kept at once, and not only when the editor says
+    // goodbye.
+    remembered (turn, outcome : Judge::Outcome) = match Engine::keepVerdicts (turn.session.root, turn.session.cfg, outcome.verdicts)
+        Success _ => turn
+        Error msg => withNote (turn, showError msg)
+
+    // An editor shows a function that is listed. Any other answer has to be
+    // said.
+    opinionOn (u : Types::CodeUnit, outcome : Judge::Outcome) = match outcome.findings
+        [f, ..._] => Report::explain f
+        [] => match Types::countAt (outcome.ledger, Types::Cleared) > 0
+            true => "the judge finds nothing wrong with `${u.symbol}`: one of its tests shows what it is for, and it does that for any input."
+            false => "no test near `${u.symbol}` is about it, so nobody can tell whether it is right."
 
     withNote (turn : Turn, note) = turn(outgoing = listAppend (turn.outgoing, note))
 

@@ -5,6 +5,10 @@ namespace overwatch
 (** Tells a table from the arguments of a call, and whether a function asks a
     table about something. *)
 module Lookups
+    MEMBERS = [".", "?.", "::"]
+    (** The marks that compare two values. *)
+    export EQUALITIES = ["==", "===", "!=", "!=="]
+
     (** The bracket that opens the table in tokens `from`–`to`, or -1. *)
     export tableOf (f, from, to) =
         open = Tables::tableIn (f, from, to)
@@ -13,15 +17,18 @@ module Lookups
             false => open
 
     (** True when the group at `open` is a table that the function starting at
-        `from` asks about something: it is indexed, called on, searched with
-        `in`, or handed to a call beside a name. *)
-    export looksInto (f, lang, from, open) =
+        `from` asks about something: it is indexed, searched with `in`, asked
+        with a call that is given something the function has, or handed to a
+        call beside it. `has` says whether a name is one the function has. A
+        table that is only built, joined or walked through answers no
+        question. *)
+    export looksInto (f, lang, from, open, has) =
         whole = wrapper (f, from, open)
         after = Source::past (f, whole)
         asked = Source::sym (f, after) == "[" || startsAfter (f, whole, ["in", "of"]) || (lang == "fsharp" && isPiped (f, whole, after))
         match isCall (f, whole)
-            true => (whole != open || makesTable (f, open)) && (asked || isAskedFor (f, after))
-            false => asked || (Source::sym (f, after) == "." && Source::isWord (f, satAdd (after, 1))) || isBeside (f, from, open)
+            true => (whole != open || makesTable (f, open)) && (asked || isAskedAlong (f, lang, after, has))
+            false => asked || isAskedAlong (f, lang, after, has) || isBeside (f, lang, from, open, has)
 
     // `Set (["a", "b"])` is the table in its parentheses.
     wrapper (f, from, open) =
@@ -49,17 +56,42 @@ module Lookups
         applied = Source::isWord (f, prev) && !Flows::isReserved (Source::sym (f, prev)) && !(Source::tok (f, open)).first
         Source::sym (f, after) == "|>" || applied
 
-    // `.contains (text)`: the call after the table is given a name.
-    isAskedFor (f, dot) =
+    // `.contains (text)`, `.iter ().any (|known| known == text)`: one of the
+    // calls on the table, starting at `dot`, asks about something.
+    isAskedAlong (f, lang, dot, has) =
         open = satAdd (dot, 2)
-        isMethod = Source::sym (f, dot) == "." && Source::isWord (f, satAdd (dot, 1)) && Source::sym (f, open) == "("
-        isMethod && !isEmpty (Source::firstWord (f, open, Source::mate (f, open)))
+        match listContains (MEMBERS, Source::sym (f, dot)) && Source::isWord (f, satAdd (dot, 1))
+            false => false
+            true => match listContains (["(", "{"], Source::sym (f, open)) && Source::mate (f, open) > open
+                false => isAskedAlong (f, lang, open, has)
+                true => asks (f, lang, open, has) || isAskedAlong (f, lang, Source::past (f, open), has)
 
-    isBeside (f, from, open) =
+    // The group at `open` holds a question: one of its parts names something
+    // that the function has. `{` opens a lambda that stands after a call.
+    asks (f, lang, open, has) = match Source::sym (f, open)
+        "{" => isQuestion (f, lang, Tables::Item(from = open, to = Source::past (f, open)), has)
+        _ => !isEmpty (filterList (Tables::items (f, open), \item => isQuestion (f, lang, item, has)))
+
+    // A value that the function has, or a lambda that compares one. A lambda
+    // that makes something of it asks nothing: `.map (|dir| dir.join (tool))`.
+    isQuestion (f, lang, item, has) =
+        compares = !isEmpty (filterList (toList (range (item.from, item.to)), \i => listContains (EQUALITIES, Source::sym (f, i))))
+        holds (f, item, has) && (compares || !Flows::hasLambda (f, lang, item.from, item.to))
+
+    // One of the words in `item` is a name that the function has.
+    holds (f, item : Tables::Item, has) =
+        !isEmpty (filterList (toList (range (item.from, item.to)), \i => isValue (f, i) && has (Source::sym (f, i))))
+
+    // The word at `i` can stand for a value: it is no member, no keyword, no
+    // call and not the start of a path such as `PathBuf::from`.
+    isValue (f, i) =
+        Source::isWord (f, i) && !listContains (MEMBERS, Source::sym (f, satSub (i, 1))) && !listContains (["(", "::"], Source::sym (f, satAdd (i, 1))) && !Flows::isReserved (Source::sym (f, i))
+
+    // The table is handed to a call beside something that the function has.
+    isBeside (f, lang, from, open, has) =
         up = Source::around (f, open)
-        end = Source::mate (f, up)
-        hasName = !isEmpty (Source::firstWord (f, satAdd (up, 1), open)) || !isEmpty (Source::firstWord (f, Source::past (f, open), end))
-        up > from && isCall (f, up) && hasName
+        others = filterList (Tables::items (f, up), \item => open < item.from || open >= item.to)
+        up > from && isCall (f, up) && !isEmpty (filterList (others, \item => isQuestion (f, lang, item, has)))
 
     // The name before the parenthesis at `open`: `f (`, `f! (` and `f<T> (`.
     calleeOf (f, open) = match Source::sym (f, satSub (open, 1))

@@ -1,0 +1,177 @@
+// Every number of Overwatch that somebody chose, in one place
+// ([OVERWATCH-KNOBS]).
+//
+// A knob is turned with its name, wherever settings are written. A fixed number
+// is a constant below the knobs. No other module holds one of its own.
+
+namespace overwatch
+
+(** The knobs of Overwatch: what each is called, where it stands, how far it
+    turns and what it does. *)
+module Knobs
+    (** Where every knob stands. Times are in seconds. *)
+    export type Values =
+        closeness : float
+        maxTests : int
+        embedBytes : int
+        embedBatch : int
+        embedSeconds : int
+        besideBytes : int
+        besideLevels : int
+        judgeBytes : int
+        judgeCalls : int
+        judgeFailures : int
+        judgeSeconds : int
+        reportTests : int
+        reportTexts : int
+        reportLetters : int
+        agentFindings : int
+        editorUnits : int
+
+    // One knob. `at` reads it, and `to` turns it.
+    type Knob =
+        name : string
+        least : float
+        greatest : float
+        whole : bool
+        does : string
+        at : (Values) -> float
+        to : (Values, float) -> Values
+
+    (** The knobs as nobody turned them. *)
+    export normal () =
+        Values(
+        closeness = 0.42,
+        maxTests = 50,
+        embedBytes = 2000,
+        embedBatch = 32,
+        embedSeconds = 600,
+        besideBytes = 4000,
+        besideLevels = 3,
+        judgeBytes = 40000,
+        judgeCalls = 100,
+        judgeFailures = 3,
+        judgeSeconds = 120,
+        reportTests = 3,
+        reportTexts = 4,
+        reportLetters = 60,
+        agentFindings = 50,
+        editorUnits = 64)
+
+    MOST = 1000000
+
+    // A knob that counts something, from `least` on.
+    count (name, least, greatest, at, to, does) =
+        Knob(name = name, least = toFloat least, greatest = toFloat greatest, whole = true, does = does, at = \v => toFloat (at v), to = \(v, x) => to (v, floatToInt x ?: 0))
+
+    knobs () = [
+    Knob(name = "nearest.closeness", least = 0.0, greatest = 1.0, whole = false, does = "How close a test has to be to a function to count for it, as the cosine between the two vectors", at = \v => v.closeness, to = \(v, x) => v(closeness = x)),
+    count ("nearest.max_tests", 1, 1000, \v => v.maxTests, \(v, n) => v(maxTests = n), "The most tests that count for a function. Where more are close enough, the nearest ones do"),
+    count ("embed.bytes", 100, MOST, \v => v.embedBytes, \(v, n) => v(embedBytes = n), "How much the embedding model reads of a function or a test"),
+    count ("embed.batch", 1, 1000, \v => v.embedBatch, \(v, n) => v(embedBatch = n), "How many texts it gets at a time"),
+    count ("embed.timeout", 1, 3600, \v => v.embedSeconds, \(v, n) => v(embedSeconds = n), "How many seconds it may take for them"),
+    count ("beside.bytes", 0, MOST, \v => v.besideBytes, \(v, n) => v(besideBytes = n), "How much is kept of the constants and tables that a function or a test names"),
+    count ("beside.levels", 0, 10, \v => v.besideLevels, \(v, n) => v(besideLevels = n), "How often that goes on to what these name in turn"),
+    count ("judge.bytes", 100, MOST, \v => v.judgeBytes, \(v, n) => v(judgeBytes = n), "How much the judge reads of a function, and of its tests together"),
+    count ("judge.max_calls", 0, MOST, \v => v.judgeCalls, \(v, n) => v(judgeCalls = n), "The most questions to the judge in one scan"),
+    count ("judge.max_failures", 1, MOST, \v => v.judgeFailures, \(v, n) => v(judgeFailures = n), "After how many failed questions a scan goes on without the judge"),
+    count ("judge.timeout", 1, 3600, \v => v.judgeSeconds, \(v, n) => v(judgeSeconds = n), "How many seconds the judge may take for one answer"),
+    count ("report.tests", 1, 50, \v => v.reportTests, \(v, n) => v(reportTests = n), "How many tests a report names beside a function"),
+    count ("report.texts", 1, MOST, \v => v.reportTexts, \(v, n) => v(reportTexts = n), "How many of its texts a report quotes"),
+    count ("report.letters", 1, MOST, \v => v.reportLetters, \(v, n) => v(reportLetters = n), "How much of each text it quotes"),
+    count ("mcp.max_findings", 0, MOST, \v => v.agentFindings, \(v, n) => v(agentFindings = n), "The most functions of a kind that an agent gets from one scan"),
+    count ("lsp.max_units", 0, MOST, \v => v.editorUnits, \(v, n) => v(editorUnits = n), "How many functions and tests are embedded while an editor waits. A scan does the rest")
+    ]
+
+    (** How many tokens a model has to read for the longest question to the
+        judge: a function and its tests, what they name, and the task. Three
+        bytes make a token of source code. *)
+    export judgeTokens (values : Values) =
+        bytes = satAdd (satMul (satAdd (values.judgeBytes, values.besideBytes), 2), TASK_BYTES)
+        satAdd (satMul (try (intDiv (try (intDiv (bytes, TOKEN_BYTES)) ?: 0, STEP)) ?: 0, STEP), STEP)
+
+    TASK_BYTES = 3000
+    TOKEN_BYTES = 3
+    STEP = 1024
+
+    // --- Fixed numbers ---
+
+    // The form of a text ([OVERWATCH-WORDING]): from how many digits on a
+    // number, from how many numbers on a text, and from how many words on a
+    // phrase looks like somebody's data.
+    (** Digits of a number that nobody uses as a name. *)
+    export LONG_NUMBER = 8
+    (** Numbers in a text that is made of parts, such as a date. *)
+    export NUMBER_PARTS = 3
+    (** Words of a whole sentence. *)
+    export PHRASE = 5
+    (** Letters of a reason for leaving a function alone. *)
+    export REASON = 4
+
+    // How far the reader looks. A file that goes beyond is read as far as this.
+    (** Bytes of the longest line in a file that a person wrote. *)
+    export LINE_BYTES = 65536
+    (** Tokens in a list of type arguments. *)
+    export TYPE_ARGUMENTS = 200
+    (** Tokens in a pattern that binds names. *)
+    export PATTERN_TOKENS = 60
+    (** Steps from a constant to the mark that makes it a pattern. *)
+    export LABEL_STEPS = 200
+    (** Tokens in the head of a function. *)
+    export HEAD_TOKENS = 200
+    (** Tokens between the two bars of a Rust closure. *)
+    export CLOSURE_TOKENS = 24
+    (** Tokens of a chain of names that a decision is shown with. *)
+    export CHAIN_TOKENS = 12
+    (** Tokens from a name back to the loop that binds it later. *)
+    export BINDER_TOKENS = 40
+    (** Tokens from a name to the `:` of its type. *)
+    export ANNOTATION_TOKENS = 40
+    (** Cells of a table. *)
+    export TABLE_CELLS = 2000
+    (** Values that one name in a test can stand for. *)
+    export NAMED_VALUES = 200
+    (** Bytes of what a server says about an error. *)
+    export ERROR_BYTES = 200
+
+    // --- Turning ---
+
+    find name = filterList (knobs (), \k => k.name == name)
+
+    (** True when `name` is a knob. *)
+    export isKnob name = !isEmpty (find name)
+
+    (** `values` with the knob `name` turned to the number written in `text`, or
+        what is wrong with it. *)
+    export turned (values, name, text) = match find name
+        [] => Error(message = "there is no such setting")
+        [k, ..._] => match parseFloat text
+            Error _ => Error(message = "takes ${range k}, not `${text}`")
+            Success x => match x >= k.least && x <= k.greatest && (!k.whole || toFloat (floatToInt x ?: -1) == x)
+                false => Error(message = "takes ${range k}, not `${text}`")
+                true => Success(value = k.to (values, x))
+
+    range (k) = match k.whole
+        true => "a whole number from ${shown (k, k.least)} to ${shown (k, k.greatest)}"
+        false => "a number from ${shown (k, k.least)} to ${shown (k, k.greatest)}"
+
+    shown (k : Knob, x) = match k.whole
+        true => toString (floatToInt x ?: 0)
+        false => toString x
+
+    // --- Telling ---
+
+    (** The knobs that do not stand where they normally do, each with both
+        values. *)
+    export away values =
+        usual = normal ()
+        mapList (filterList (knobs (), \k => k.at values != k.at usual), \k => "`${k.name}` ${shown (k, k.at values)}, normally ${shown (k, k.at usual)}")
+
+    (** All knobs as a Markdown table, as they stand in `values`. *)
+    export table values =
+        rows = mapList (knobs (), \k => "| `${k.name}` | ${shown (k, k.at values)} | ${shown (k, k.least)} to ${shown (k, k.greatest)} | ${k.does} |")
+        "| Knob | Value | Range | What it does |\n| --- | --- | --- | --- |\n${join (rows, "\n")}\n"
+
+    (** What the reader does by the knobs of `values`, as one text. An index that
+        was read with another is no good. *)
+    export reading (values : Values) = "${values.besideBytes}/${values.besideLevels}"

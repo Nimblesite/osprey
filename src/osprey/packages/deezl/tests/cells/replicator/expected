@@ -1,0 +1,160 @@
+rule B36/S23 in a 5 x 5 box
+gen 0: 12 alive
+..ooo
+.o..o
+o...o
+o..o.
+ooo..
+gen 1: 20 alive
+
+gen 2: 17 alive
+
+gen 3: 30 alive
+
+gen 4: 20 alive
+
+gen 5: 28 alive
+
+gen 6: 34 alive
+
+gen 7: 38 alive
+
+gen 8: 26 alive
+
+gen 9: 17 alive
+
+gen 10: 16 alive
+
+gen 11: 22 alive
+
+gen 12: 24 alive
+..ooo....
+.o..o....
+o...o....
+o..o.....
+ooo...ooo
+.....o..o
+....o...o
+....o..o.
+....ooo..
+gen 13: 40 alive
+
+gen 14: 34 alive
+
+gen 15: 60 alive
+
+gen 16: 31 alive
+
+gen 17: 39 alive
+
+gen 18: 43 alive
+
+gen 19: 42 alive
+
+gen 20: 34 alive
+
+gen 21: 24 alive
+
+gen 22: 24 alive
+
+gen 23: 22 alive
+
+gen 24: 24 alive
+..ooo........
+.o..o........
+o...o........
+o..o.........
+ooo..........
+.............
+.............
+.............
+..........ooo
+.........o..o
+........o...o
+........o..o.
+........ooo..
+gen 25: 40 alive
+
+gen 26: 34 alive
+
+gen 27: 60 alive
+
+gen 28: 40 alive
+
+gen 29: 56 alive
+
+gen 30: 68 alive
+
+gen 31: 76 alive
+
+gen 32: 52 alive
+
+gen 33: 34 alive
+
+gen 34: 32 alive
+
+gen 35: 44 alive
+
+gen 36: 48 alive
+..ooo............
+.o..o............
+o...o............
+o..o.............
+ooo...ooo........
+.....o..o........
+....o...o........
+....o..o.........
+....ooo...ooo....
+.........o..o....
+........o...o....
+........o..o.....
+........ooo...ooo
+.............o..o
+............o...o
+............o..o.
+............ooo..
+gen 37: 80 alive
+
+gen 38: 68 alive
+
+gen 39: 120 alive
+
+gen 40: 53 alive
+
+gen 41: 61 alive
+
+gen 42: 57 alive
+
+gen 43: 46 alive
+
+gen 44: 34 alive
+
+gen 45: 24 alive
+
+gen 46: 24 alive
+
+gen 47: 22 alive
+
+gen 48: 24 alive
+..ooo................
+.o..o................
+o...o................
+o..o.................
+ooo..................
+.....................
+.....................
+.....................
+.....................
+.....................
+.....................
+.....................
+.....................
+.....................
+.....................
+.....................
+..................ooo
+.................o..o
+................o...o
+................o..o.
+................ooo..
+finished after 48 generations

@@ -1,10 +1,15 @@
 # Algebraic effects and structured concurrency
 
-**Open issues:** [#402](https://github.com/Nimblesite/osprey/issues/402) effect-provenance error has no source position · [#346](https://github.com/Nimblesite/osprey/issues/346) GPU and staged-effects spec and coverage gaps · [#397](https://github.com/Nimblesite/osprey/issues/397) HTTP handlers take one global heap lock · [#469](https://github.com/Nimblesite/osprey/issues/469) streaming HTTP and `wss://` receive · [#461](https://github.com/Nimblesite/osprey/issues/461) UDP socket effect
+**Open issues:** [#402](https://github.com/Nimblesite/osprey/issues/402) effect-provenance error has no source position · [#346](https://github.com/Nimblesite/osprey/issues/346) GPU and staged-effects spec and coverage gaps · [#397](https://github.com/Nimblesite/osprey/issues/397) HTTP handlers take one global heap lock · [#469](https://github.com/Nimblesite/osprey/issues/469) streaming HTTP and `wss://` receive · [#461](https://github.com/Nimblesite/osprey/issues/461) UDP socket effect · [#921](https://github.com/Nimblesite/osprey/issues/921) endless recursion through `Success` accepted · [#922](https://github.com/Nimblesite/osprey/issues/922) compiler stack overflow on self-application
 
 Finish scoped row polymorphism, effect ownership, structured concurrency, and their debugger and editor views. The [error-model plan](error-model.md) owns failure and continuation changes.
 
 Contracts: [Algebraic Effects](../../specs/language/0017-AlgebraicEffects.md) (including implicit effects and host operations), [compile-time effects](../../specs/language/0056-Metaprogramming.md#compile-time-effects-meta-effects), [Structured Concurrency](../../specs/language/0036-StructuredConcurrency.md), [Fibers](../../specs/language/0011-LightweightFibersAndConcurrency.md), [WebAssembly target](../../specs/compiler/0022-WebAssemblyTarget.md), [Language Server](../../specs/tooling/0020-LanguageServerAndEditors.md) and [Debugger](../../specs/tooling/0021-Debugger.md).
+
+## Confirmed bugs (2026-12-26)
+
+- [x] [#921](https://github.com/Nimblesite/osprey/issues/921): the payload of `Success` keeps the size of the value it came from (`52e70916`, `fiber_suite/accepted_recursion_ends`).
+- [x] [#922](https://github.com/Nimblesite/osprey/issues/922): following a returned function has a depth bound (`52e70916`, `termination_tests.rs`).
 
 ## Scoped row polymorphism
 
@@ -60,9 +65,32 @@ Gated by stabilization mode: no step starts until the user lifts it. The contrac
 - [ ] Equivalence gate [EFFECTS-IMPLICIT-SAME]. Check: CI inserts the implied declaration into every corpus program with an implicit effect and compares IR, output and diagnostics byte for byte.
 - [ ] Editor [LSP-EFFECTS-IMPLICIT]. Check: language-server tests for hover, go to definition, **Declare effect** and the arm quick fix, each applying the action and asserting unchanged diagnostics.
 
+### Effect functions [EFFECTS-FN]
+
+One keyword makes a function replaceable: `effect fn now() -> string = clockText()`. The body is the default, and `handle now = fake` replaces it. [`trait fn`](../language/traits.md#one-function-one-keyword--trait-fn) is the same idea with the type choosing in place of the scope.
+
+**Three designs that were tried and dropped:**
+
+- *The default is a handler installed at the program entry.* Then the body runs at the entry, outside every handler, and a fake clock around `stamp("started")` never reaches the `now()` in the body of an `effect fn stamp`. It also breaks [EFFECTS-FN-PLAIN]. Flix does this, and it is right there because its defaults only perform `IO`.
+- *The body may perform only operations that have defaults.* Simple, but `effect` in front of a function that adds two integers would be an error, because `+` performs `Arith`. The row carries what the body needs instead ([EFFECTS-FN-ROW]).
+- *What the body needs is always needed.* Sound, but a test that replaces `log` would still have to handle the `Console` that only the real `log` uses.
+
+**Evidence.** [`EffectFunctionProofs.lean`](../../../src/toolchain/benchmarks/proof/tools/EffectFunctionProofs.lean) holds three theorems for every program of the model: the expansion of [EFFECTS-FN-SAME] gives the same answer and the same printed lines (`expand_run`), a program that handles nothing is the program with the keyword crossed out (`plain_run`), and a program whose row is accepted never reaches an unanswered operation (`accepted_handled`). `make _test_gate_effect-function` writes out about 3,000 expanded programs. The compiler must run each with the model's answer under GC and ARC, or refuse it naming the same missing operations, and must contradict five models with a planted mistake. The model covers strings, printing, handlers, masks, fibers at the entry and captured variables. It leaves out callbacks, generic effect functions, static handlers, `return` and `finally`, contracts and recursion through `await`.
+
+- [ ] Parse `effect fn`, with and without a body, and `handle f = e` / `handler f = e` in Default, ML and Python. Lower the declaration to `Stmt::Effect` with an operation that has an optional default body, the one new AST field, shared with [TRAIT-DEFAULT](../language/traits.md#haskell-features-included). `handle f = e` is desugared and needs no node. Check: grammar tests in every flavor; `failscompilation/` programs for a duplicate function or effect name, a curried ML declaration, an open type, and a replacement of the wrong type.
+- [ ] Settle the TypeScript and Dart spellings. Candidates: `const now = effect((): string => clockText())`, since TypeScript has no decorator on a function, and `@effect` on a top-level Dart function.
+- [ ] Resolve a call or use of the name to the operation after modules are assembled [EFFECTS-FN-CALL]. Check: calls, method-call syntax, the name as a value called under another handler, and an import under an alias; exported and private functions.
+- [ ] Rows with conditions [EFFECTS-FN-ROW]: an entry holds a set of effect functions, and a handler for any of them removes it. Adding a function to a set that already has it changes nothing, so recursion between effect functions reaches a fixed point. Check: the model's programs, written with `effect fn`, are accepted and refused as the gate expects; `Arith` and `div` in a body; diagnostics name the effect function on the way ("needed by the body of `log`").
+- [ ] Emit a call as a lookup that falls back to a direct call of the body, and as the direct call alone where no handler for it can be active [EFFECTS-FN-PLAIN]. Check: the IR of a corpus program is the same with and without the keyword when nothing handles it.
+- [ ] Transport [EFFECTS-FN-TRANSPORT]. A missing handler used to stop the program and would now run the real thing. Check: fibers, resumed continuations, callbacks from C and lazy iterators under a handler, each asserting that the body did not run.
+- [ ] Callbacks [EFFECTS-FN-CALLBACK]. Check: a rejected program with a fake installed between the replacement and the call.
+- [ ] Contracts [EFFECTS-FN-CONTRACT]. Check: `bounded` refuses a body and a replacement that break `@ensures`.
+- [ ] Feed the gate's programs to the compiler as `effect fn` source beside their expansions, and compare both [EFFECTS-FN-SAME].
+- [ ] Editor: hover on `f` shows that it can be replaced and what its body needs; go to definition from `handle f` goes to the function; a code action turns `fn` into `effect fn`.
+
 ### Host operations as effects [EFFECTS-HOST]
 
-- [ ] Model each host operation as an operation of its builtin effect with a default interpretation at the entry [EFFECTS-HOST-DEFAULT]. Check: the whole corpus compiles to identical IR before and after ([META-EFFECTS-PERF-HOST]).
+- [ ] Model each host operation as an effect function whose body is the runtime call [EFFECTS-HOST-DEFAULT], after [EFFECTS-FN]. Check: the whole corpus compiles to identical IR before and after ([META-EFFECTS-PERF-HOST]).
 - [ ] Substitute a host operation in a test. Check: corpus tests replace console output, the clock and a file read with static handlers and assert what was recorded, under every memory mode and wasm32.
 - [ ] Target capability [EFFECTS-HOST-CAPABILITY]. Check: on wasm32 a file read covered by a substitute on every path builds and runs, and an uncovered one is rejected at the perform.
 

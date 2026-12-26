@@ -69,6 +69,8 @@ function assertProofGraph(proof) {
   assert.match(graph, /^_test_gate_llvm-table: \$\(PROOF_BATCH_TARGETS\)\n\tbash scripts\/proof\/llvm-table\.sh$/m)
   // The model of the C runtime they call is held to the runtime itself.
   assert.match(graph, /^_test_gate_runtime-table:\n\tbash scripts\/proof\/runtime-table\.sh$/m)
+  // The rules of `effect fn` are held to the compiler.
+  assert.match(graph, /^_test_gate_effect-function:\n\tbash scripts\/proof\/effect-function\.sh "\$\(abspath \$\(BIN\)\)"$/m)
   // The list rules prove in two parts, one CI job each; no combined gate is left behind.
   for (const part of ['trie', 'flat']) {
     assert.match(graph, new RegExp(`^_test_gate_list-${part}-rules-ir-lean: \\$\\(PROOF_BATCH_TARGETS\\)\n\tLIST_RULES_PART=${part} bash scripts/proof/list-rules-ir-lean\\.sh "\\$\\(abspath \\$\\(BIN\\)\\)"$`, 'm'))

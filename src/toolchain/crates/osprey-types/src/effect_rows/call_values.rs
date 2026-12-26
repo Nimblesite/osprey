@@ -16,13 +16,19 @@ impl Analyzer<'_> {
         (summary, self.project_bound_return(known.returned, &values))
     }
 
+    /// What a call answers, with its arguments put in. A self-application that
+    /// answers its own type asks for itself again without end, so past the
+    /// depth [`Self::invoke_with_arguments`] stops at, nothing is known about it.
     pub(super) fn project_bound_return(
         &self,
         returned: Option<Box<Value>>,
         values: &[Option<Value>],
     ) -> Option<Value> {
+        let Some(_nested) = super::invocation_depth::InvocationDepth::enter() else {
+            return Some(Value::unknown_value());
+        };
         returned
-            .map(|value| self.substitute_value_at(*value, 0, values))
+            .map(|value| osprey_ast::with_stack(|| self.substitute_value_at(*value, 0, values)))
             .or_else(|| Some(Value::unknown_value()))
     }
 

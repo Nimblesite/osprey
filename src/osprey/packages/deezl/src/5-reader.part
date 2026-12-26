@@ -1,0 +1,232 @@
+// ---- reading a program with the grammar. This is Earley's method over the states of an automaton (Aycock and Horspool,
+// "Practical Earley Parsing", 2002): every context-free grammar works, left recursion included, and a plain one costs
+// a few steps a token. Symbols are numbers: first each rule with each rank it can have, then the tokens
+type Edge =
+    symbol : int
+    to : int
+type Stage =
+    items : List<int>
+    edges : List<Edge>
+    predicts : int
+    completes : List<int>
+type Symbols =
+    ranked : Map<string, int>
+    tokens : List<string>
+type Ready =
+    shapes : List<Shape>
+    byRule : Map<string, List<int>>
+    empties : Map<string, List<int>>
+    stages : List<Stage>
+    finishes : List<int>
+    firstToken : int
+    lexemes : List<Lexeme>
+    inner : List<string>
+    skipped : List<Reader>
+    reserved : List<string>
+    text : Source
+
+noShape = Shape(rule = "", name = "", rank = 0, passes = false, helps = true, asks = [], columns = [], lists = [])
+noStage = Stage(items = [], edges = [], predicts = -1, completes = [])
+shapeAt (shapes, i) = listGet (shapes, i) ?: noShape
+stageAt (ready, i) = listGet (ready.stages, i) ?: noStage
+// an item is a shape and how many of its parts are behind us
+dots = 1024
+itemOf (shape, dot) = wrapAdd (wrapMul (shape, dots), dot)
+shapeOf_ item = try (intDiv (item, dots)) ?: 0
+dotOf item = try (item % dots) ?: 0
+askAt (shapes, item) = listGet ((shapeAt (shapes, shapeOf_ item)).asks, dotOf item)
+rankedName (rule, rank) = "${rule}\t${rank}"
+
+// which rules can be nothing at all, and by which shape
+emptiesOf (shapes, known) =
+    next = foldList (range (0, length shapes) |> toList, [=>], \(all, i) => if canBeEmpty (shapeAt (shapes, i), known) => addShape (all, (shapeAt (shapes, i)).rule, i) else all)
+    if length (mapKeys next) == length (mapKeys known) => next else emptiesOf (shapes, next)
+canBeEmpty (shape, known) = foldList (shape.asks, true, \(fine, ask) => fine && mapContains (known, ask.kind))
+
+type Plan =
+    shapes : List<Shape>
+    byRule : Map<string, List<int>>
+    empties : Map<string, List<int>>
+    symbols : Symbols
+    numbers : Map<string, int>
+    kernels : List<List<int>>
+    edges : List<List<Edge>>
+    predicts : List<int>
+kernelKey items = join (mapList (listSortBy (items, \(a, b) => wrapSub (a, b)), \item => toString item), " ")
+// the number of a set of items, and a new one when it was not met before
+type Numbered =
+    plan : Plan
+    number : int
+numberOf (plan, items) = if isEmpty items => Numbered(plan = plan, number = -1) else
+    key = kernelKey items
+    known = mapGet (plan.numbers, key) ?: -1
+    if known >= 0 => Numbered(plan = plan, number = known) else Numbered(plan = plan(numbers = mapSet (plan.numbers, key, length plan.kernels), kernels = listAppend (plan.kernels, items)), number = length plan.kernels)
+
+// items at the same place, once the parts that can be nothing are stepped over
+stepOver (plan, items, i) = match listGet (items, i)
+    Error _ => items
+    Success item => stepOver (plan, overEmpty (plan, items, item), wrapAdd (i, 1))
+overEmpty (plan, items, item) = match askAt (plan.shapes, item)
+    Success ask => if mapContains (plan.empties, ask.kind) => addNew (items, wrapAdd (item, 1)) else items
+    Error _ => items
+// everything that can start where these items stand
+type Starting =
+    items : List<int>
+    rules : List<string>
+startRule (plan, found, item) = match askAt (plan.shapes, item)
+    Error _ => found
+    Success ask => if listContains (found.rules, ask.kind) => found else Starting(rules = listAppend (found.rules, ask.kind), items = listConcat (found.items, mapList (mapGet (plan.byRule, ask.kind) ?: [], \shape => itemOf (shape, 0))))
+startAll (plan, found, i) = match listGet (found.items, i)
+    Error _ => found.items
+    Success item => startAll (plan, startRule (plan, found(items = overEmpty (plan, found.items, item)), item), wrapAdd (i, 1))
+startsAt (plan, items) = startAll (plan, foldList (items, Starting(items = [], rules = []), \(found, item) => startRule (plan, found, item)), 0)
+
+// the symbols that move an item on: its token, or its rule with every rank that is high enough
+movers (plan, ask) =
+    ranks = mapGet (plan.byRule, ask.kind) ?: []
+    if isEmpty ranks => [tokenSymbol (plan.symbols, ask.kind)] else foldList (ranks, [], \(all, i) => (shapeAt (plan.shapes, i)).rank |> \rank => if rank >= ask.least => addNew (all, rankSymbol (plan.symbols, ask.kind, rank)) else all)
+rankSymbol (symbols, rule_, rank) = mapGet (symbols.ranked, rankedName (rule_, rank)) ?: -1
+tokenSymbol (symbols, kind) = mapGet (symbols.ranked, kind) ?: -1
+type Group =
+    symbol : int
+    items : List<int>
+groupItems (plan, items) = foldList (items, [], \(groups, item) => groupItem (plan, groups, item))
+groupItem (plan, groups, item) = match askAt (plan.shapes, item)
+    Error _ => groups
+    Success ask => foldList (movers (plan, ask), groups, \(all, symbol) => intoGroup (all, symbol, wrapAdd (item, 1)))
+intoGroup (groups, symbol, item) = if foldList (groups, false, \(found, one) => found || one.symbol == symbol) => mapList (groups, \one => if one.symbol == symbol => one(items = listAppend (one.items, item)) else one) else listAppend (groups, Group(symbol = symbol, items = [item]))
+
+// one set of items after another, until no new set turns up
+type Edged =
+    plan : Plan
+    edges : List<Edge>
+planFrom : (Plan, int) -> Plan ![div]
+planFrom (plan, i) = match listGet (plan.kernels, i)
+    Error _ => plan
+    Success items =>
+        started = numberOf (plan, startsAt (plan, items))
+        moved = foldList (groupItems (plan, items), Edged(plan = started.plan, edges = []), addEdge)
+        next = moved.plan
+        planFrom (next(edges = listAppend (next.edges, moved.edges), predicts = listAppend (next.predicts, if started.number == i => -1 else started.number)), wrapAdd (i, 1))
+addEdge (all, group) =
+    to = numberOf (all.plan, stepOver (all.plan, group.items, 0))
+    Edged(plan = to.plan, edges = listAppend (all.edges, Edge(symbol = group.symbol, to = to.number)))
+stageOf (plan, i) =
+    items = listGet (plan.kernels, i) ?: []
+    done = filterList (items, \item => dotOf item == length (shapeAt (plan.shapes, shapeOf_ item)).asks)
+    Stage(items = items, edges = listGet (plan.edges, i) ?: [], predicts = listGet (plan.predicts, i) ?: -1, completes = mapList (done, shapeOf_))
+
+symbolsOf (shapes, byRule) =
+    ranked = foldList (shapes, [=>], \(all, one) => numbered (all, rankedName (one.rule, one.rank)))
+    kinds = foldList (shapes, [endOfProgram], \(all, one) => foldList (one.asks, all, \(found, ask) => if mapContains (byRule, ask.kind) => found else addNew (found, ask.kind)))
+    Symbols(ranked = foldList (kinds, ranked, numbered), tokens = kinds)
+numbered (all, name) = if mapContains (all, name) => all else mapSet (all, name, length (mapKeys all))
+
+// ---- one place in the program after another
+type Entry =
+    stage : int
+    from : int
+type Done =
+    shape : int
+    from : int
+type Place =
+    entries : List<Entry>
+    done : List<Done>
+type Token =
+    from : int
+    to : int
+    line : int
+type Chart =
+    places : List<Place>
+    tokens : List<Token>
+    wrong : string
+
+edgeOf (edges, symbol, i) = match listGet (edges, i)
+    Error _ => -1
+    Success edge => if edge.symbol == symbol => edge.to else edgeOf (edges, symbol, wrapAdd (i, 1))
+hasEntry (entries, stage, from, i) = match listGet (entries, i)
+    Error _ => false
+    Success one => one.stage == stage && one.from == from || hasEntry (entries, stage, from, wrapAdd (i, 1))
+addEntry (entries, stage, from) = if stage < 0 || hasEntry (entries, stage, from, 0) => entries else listAppend (entries, Entry(stage = stage, from = from))
+
+noPlace = Place(entries = [], done = [])
+
+// what a finished rule means for those that waited for it
+fillPlace : (Ready, List<Place>, Place, int, int) -> Place ![div]
+fillPlace (ready, places, now, at, i) = match listGet (now.entries, i)
+    Error _ => now
+    Success entry =>
+        stage = stageAt (ready, entry.stage)
+        started = now(entries = addEntry (now.entries, stage.predicts, at))
+        next = if entry.from == at => started else foldList (stage.completes, started, \(all, shape) => finish (ready, places, all, shape, entry.from))
+        fillPlace (ready, places, next, at, wrapAdd (i, 1))
+finish (ready, places, now, shape, from) = if foldList (now.done, false, \(yes, one) => yes || one.shape == shape && one.from == from) => now else
+    symbol = listGet (ready.finishes, shape) ?: -1
+    waiting = (listGet (places, from) ?: noPlace).entries
+    Place(done = listAppend (now.done, Done(shape = shape, from = from)), entries = foldList (waiting, now.entries, \(all, one) => addEntry (all, edgeOf ((stageAt (ready, one.stage)).edges, symbol, 0), one.from)))
+
+// the tokens that can come here, and how far each one reaches
+type Reach =
+    to : int
+    symbols : List<int>
+type Lexeme =
+    symbol : int
+    word : string
+    reader : Reader
+askedBy (ready, entries) = foldList (entries, [], \(all, one) => foldList ((stageAt (ready, one.stage)).edges, all, \(found, edge) => if edge.symbol >= ready.firstToken => addNew (found, edge.symbol) else found))
+reachOf : (Source, int, Lexeme) -> int ![div]
+reachOf (text, i, one) = if
+    one.word == "" => readTo (one.reader, text, i)
+    isHere (text, i, one.word) && endsAWord (text, one.word, wrapAdd (i, length one.word)) => wrapAdd (i, length one.word)
+    else => i
+farthest : (Source, List<string>, int, Reach, Lexeme) -> Reach ![div]
+farthest (text, reserved, i, best, one) =
+    to = reachOf (text, i, one)
+    if
+        one.word == "" && to >= best.to && !(isEmpty reserved) && listContains (reserved, cutOut (text, i, to)) => best
+        to > best.to => Reach(to = to, symbols = [one.symbol])
+        to == best.to && to > i => best(symbols = listAppend (best.symbols, one.symbol))
+        else => best
+noReader = Reader(kind = "", how = "", part = Anything, runs = [], direct = true)
+noLexeme = Lexeme(symbol = -1, word = "", reader = noReader)
+lexemeAt (ready, symbol) = listGet (ready.lexemes, wrapSub (symbol, ready.firstToken)) ?: noLexeme
+scan (ready, entries, symbols) = foldList (entries, [], \(all, one) => foldList (symbols, all, \(found, symbol) => addEntry (found, edgeOf ((stageAt (ready, one.stage)).edges, symbol, 0), one.from)))
+
+// past what is skipped, unless a token that can come here reaches further: "1-0" ends a game, though "1" alone is skipped
+afterSpace : (Ready, List<int>, Spot) -> Spot ![div]
+afterSpace (ready, asked, spot) =
+    to = foldList (ready.skipped, spot.at, \(far, one) => max far (readTo (one, ready.text, spot.at)))
+    if to == spot.at || (reachFrom (ready, asked, spot)).to > to => spot else afterSpace (ready, asked, past (ready.text, spot, to))
+reachFrom (ready, asked, spot) = foldList (asked, Reach(to = spot.at, symbols = []), \(best, symbol) => farthest (ready.text, ready.reserved, spot.at, best, lexemeAt (ready, symbol)))
+recognise : (Ready, List<Place>, List<Token>, List<Entry>, Spot) -> Chart ![div]
+recognise (ready, places, tokens, entries, before) =
+    at = length places
+    here = fillPlace (ready, places, Place(entries = entries, done = []), at, 0)
+    asked = askedBy (ready, here.entries)
+    spot = afterSpace (ready, asked, before)
+    reach = reachFrom (ready, asked, spot)
+    all = listAppend (places, here)
+    token = Token(from = spot.at, to = reach.to, line = spot.line)
+    if
+        spot.at >= length ready.text.bytes => Chart(places = all, tokens = listAppend (tokens, token), wrong = if foldList (here.entries, false, \(found, one) => found || one.from == 0 && listContains ((stageAt (ready, one.stage)).items, itemOf (0, 1))) => "" else unexpected (ready, asked, tokens, spot))
+        isEmpty reach.symbols => Chart(places = all, tokens = tokens, wrong = unexpected (ready, asked, tokens, spot))
+        else => recognise (ready, all, listAppend (tokens, token), scan (ready, here.entries, reach.symbols), past (ready.text, spot, reach.to))
+unexpected (ready, asked, tokens, spot) =
+    text = ready.text
+    other = foldList (ready.lexemes, Reach(to = spot.at, symbols = []), \(best, one) => farthest (text, ready.reserved, spot.at, best, one))
+    shown = if
+        spot.at >= length text.bytes => endOfProgram
+        isEmpty other.symbols => strangeText (text, spot.at)
+        else => wordKind (firstLine (text, spot.at, other.to))
+    options = if isEmpty asked => [endOfProgram] else mapList (listSortBy (mapList (asked, \symbol => lexemeName (lexemeAt (ready, symbol))), \(a, b) => wrapSub (kindOrder a, kindOrder b)), withArticle)
+    last = listGet (tokens, wrapSub (length tokens, 1)) ?: Token(from = 0, to = 0, line = 1)
+    // a program that stops too early stops after its last word, however much space follows
+    place = if spot.at < length text.bytes => spot else past (text, Spot(at = last.from, line = last.line, start = lineStart (text, last.from)), last.to)
+    behind = if last.to == 0 || last.line == spot.line && spot.at < length text.bytes => "here" else "after " + wordKind (firstLine (text, last.from, last.to)) + (if last.line == place.line => "" else " on line ${last.line}")
+    "Line ${place.line}, column ${seenColumn (text, place.start, place.at)}: I found ${shown}, but ${behind} the language wants ${orList options}."
+lineStart (text, i) = if i <= 0 || byteIn (text, wrapSub (i, 1)) == 10 => i else lineStart (text, wrapSub (i, 1))
+lexemeName one = if startsWith (one.word, "\e") => lineMark one.word else if one.word == "" => one.reader.kind else wordKind one.word
+kindOrder kind = if startsWith (kind, "`") => 1 else 0
+withArticle kind = if startsWith (kind, "`") => kind else if listContains (["a", "e", "i", "o", "u"], take (kind, 1)) => "an " + kind else "a " + kind
+orList all = if length all < 2 => join (all, "") else join (listTake (all, wrapSub (length all, 1)), ", ") + " or " + tokenAt (all, wrapSub (length all, 1))
+

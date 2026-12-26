@@ -54,7 +54,8 @@ module Views
         rep = Signals::report ()
         barStyle = bar 50
         styled = barStyle(frameName = "ow-header", frameFill = "surface", frameLeft = 18, frameRight = 18, frameGap = 8, frameAlign = "center", frameControlHeight = 28, frameControlPadding = 9, frameTextSize = 12)
-        left = [brand (), folder w, Ui::button ("Judge: ${rep.judgeMode}", "settings", OpenSettingsSheet)]
+        judge = Pick::either (isEmpty rep.judge, "Settings", "Judge: ${rep.judge}")
+        left = [brand (), folder w, Ui::button (judge, "settings", OpenSettingsSheet)]
         right = [scanState (w, sc), Ui::button (Pick::either (t.darkMode, "Light", "Dark"), "sparkle", ToggleTheme)]
         Ui::framed (styled, Ui::row (listConcat left (listConcat [ui::Spacer] (listConcat (filters rep) right))))
 
@@ -81,7 +82,7 @@ module Views
         tab = \label key => filterTab ("${label} (${listLength (Models::listed (rep, key))})", key, active)
         match Models::listed (rep, "all")
             [] => []
-            _ => [tab "All" "all", tab "Likely" "suspect", tab "To check" "review", tab "Cannot tell" "undecided"]
+            _ => [tab "All" "all", tab "Reported" "reported", tab "Undecided" "undecided"]
 
     filterTab (label, key, active) =
         Ui::action (label, "", Pick::either (key == active, ui::Filled, ui::Plain), true, SetFilter(filterKey = key))
@@ -105,17 +106,16 @@ module Views
         "scanning" => Ui::styled ("Scanning…", ui::Caption, ui::Accent)
         "failed" => Ui::styled ("The scan failed", ui::Caption, ui::Danger)
         "ready" => match rep.findings
-            [] => Ui::styled ("Nothing to report", ui::Caption, ui::Good)
-            found => Ui::styled (Words::counted (listLength found, "function to look at", "functions to look at"), ui::Caption, ui::Danger)
+            [] => Ui::styled (Words::nothing rep, ui::Caption, Pick::either (Models::isSettled rep, ui::Good, ui::Secondary))
+            found => Ui::styled ("${Words::counted (listLength found, "function", "functions")} reported", ui::Caption, ui::Danger)
         _ => Ui::styled ("Not scanned yet", ui::Caption, ui::Secondary)
 
     // What a reader of the report must know that it leaves out.
     gaps (rep : ReportData) =
+        others = Words::elsewhere rep.endings
         parts = [
-        gap (!isEmpty rep.undecided, "${Words::counted (listLength rep.undecided, "function", "functions")} it cannot tell about", ui::Secondary),
-        gap (rep.stats.suppressed > 0, "${rep.stats.suppressed} told to leave alone", ui::Secondary),
+        gap (!isEmpty others, join (others, ", "), ui::Secondary),
         gap (!isEmpty rep.skipped, "${Words::counted (listLength rep.skipped, "file", "files")} not readable", ui::Danger),
-        gap (rep.unasked > 0, "${Words::counted (rep.unasked, "question", "questions")} to the judge left out", ui::Danger),
         gap (!isEmpty rep.judgeProblem, "The judge failed: ${Words::clipped (Words::oneLine rep.judgeProblem, 90)}", ui::Danger)
         ]
         Lists::flatten parts
@@ -180,10 +180,10 @@ module Views
         w = Signals::workspace ()
         style = plain(frameName = "ow-detail", frameFill = "canvas", frameGrow = true, frameScrollY = true)
         match Signals::activeFinding ()
-            Error _ => Ui::framed (style, Ui::empty ("shield", "Choose a function", "It is shown here beside the test that reveals it."))
+            Error _ => Ui::framed (style, Ui::empty ("shield", "Choose a function", "It is shown here beside its nearest test."))
             Success f => Ui::framed (style, Ui::column [
             detailHead (f, w),
-            reasonBand (f, rep.judgeMode),
+            reasonBand (f, rep.judge),
             sourceBand (f, snips),
             testsBand f
             ])
@@ -207,20 +207,15 @@ module Views
         ])
         ])
 
-    reasonBand (f : FindingItem, judgeMode) =
-        fill = match f.severity
-            "Undecided" => "inset"
-            "NeedsReview" => "cautionSurface"
-            _ => "dangerSurface"
-        rail = match f.severity
-            "Undecided" => "outline"
-            "NeedsReview" => "caution"
-            _ => "danger"
+    reasonBand (f : FindingItem, judge) =
+        isOpen = f.severity == "Undecided"
+        fill = Pick::either (isOpen, "cautionSurface", "dangerSurface")
+        rail = Pick::either (isOpen, "caution", "danger")
         Ui::framed (plain(frameName = "ow-diagnosis", frameFill = fill, frameLine = "divider", frameLineEdge = "bottom"), Ui::framed (plain(frameName = "ow-diagnosis-rail", frameLine = rail, frameLineEdge = "left", frameTop = 12, frameBottom = 12, frameLeft = 20, frameRight = 22, frameGap = 10), Ui::column [
         Ui::styled (f.hypothesis, ui::Body, ui::Primary),
         Ui::split [
         fact ("RULE", Words::rule f.rule),
-        fact ("JUDGE", Words::judgement (f, judgeMode))
+        fact ("JUDGE", Words::judgement (f, judge))
         ]
         ]))
 
@@ -256,7 +251,7 @@ module Views
 
     testRow (rule, n : NeighborItem) =
         why = match n.shares
-            [] => "runs it"
+            [] => "is near it in meaning"
             texts => "${Words::sharing rule} ${Words::listed (Lists::slice (texts, 0, 3))}"
         Ui::framed (plain(frameTop = 5, frameBottom = 5, frameLine = "divider", frameLineEdge = "bottom", frameGap = 2), Ui::column [
         Ui::row [
@@ -269,25 +264,29 @@ module Views
 
     // --- Without findings ---
 
-    // It says what was checked, and what a clean report does not cover.
+    // It says what was checked, and what that does not cover.
     nothingFound (rep : ReportData) =
         st = rep.stats
+        e = rep.endings
         Ui::framed (inset (44, 56, 44, 56), Ui::column [
         Ui::framed (plain(frameName = "ow-clean-wrap", frameGap = 18), Ui::column [
-        Ui::styled ("Nothing to report", ui::Large, ui::Primary),
-        Ui::styled (covered rep.judgeMode, ui::Body, ui::Secondary),
+        Ui::styled (Words::nothing rep, ui::Large, ui::Primary),
+        Ui::styled (covered rep, ui::Body, ui::Secondary),
         Ui::framed (plain(frameName = "ow-clean-stats", frameLine = "divider", frameLineEdge = "top", frameTop = 18, frameBottom = 18), Ui::split [
         statItem ("FUNCTIONS", st.codeUnits),
         statItem ("TESTS", st.testUnits),
-        statItem ("FILES", st.filesScanned)
+        statItem ("CLEARED", e.cleared),
+        statItem ("WAITING", e.waiting),
+        statItem ("WITHOUT A TEST", e.withoutTest)
         ])
         ])
         ])
 
-    covered judgeMode = match judgeMode
-        "off" => "No function decides on odd texts that its own tests pass in, or has another answer while they run. The judge is off, so overfitting on numbers, lengths or constant answers stays unseen."
-        "auto" => "No function decides on odd texts that its own tests pass in, or has another answer while they run. The judge reads only what the rules report. Set it to always, and it reads every other function beside the tests that run it, too."
-        _ => "No function decides on odd texts that its own tests pass in, or has another answer while they run, and the judge found none overfitted among those it read."
+    covered rep = match Models::isSettled rep
+        true => "The judge read every function that has a test near enough beside its tests, and found none that only works for them."
+        false => match rep.judge
+            "none" => "No rule points at a function, and that clears none of them. A judge has to read each one beside its nearest tests, and no judge is named."
+            _ => "The judge found no overfitted function so far. It has not decided about those that wait."
 
     statItem (eyebrow, value : int) =
         Ui::framed (plain(frameGap = 3, frameRight = 24), Ui::column [
@@ -298,7 +297,8 @@ module Views
     // --- The settings ---
 
     providers () = [
-    Ui::choice ("", "As in .overwatch.toml"),
+    Ui::choice ("", "As in .overwatch.toml, or none"),
+    Ui::choice ("none", "None: nobody decides"),
     Ui::choice ("ollama", "Ollama, on this machine"),
     Ui::choice ("openai-compat", "OpenAI or a compatible server"),
     Ui::choice ("gemini", "Google Gemini")
@@ -310,20 +310,16 @@ module Views
         fields = listConcat (judgeFields s) (sheetButtons ())
         Ui::framed (plain(frameName = "ow-model-sheet", frameFill = "surface", frameLine = "outline", frameWidth = 500, frameTop = 18, frameRight = 22, frameBottom = 18, frameLeft = 22, frameGap = 10), Ui::column fields)
 
+    usual () = overwatch::Knobs::normal ()
+
     judgeFields s = [
-    Ui::styled ("The judge is a language model that reads a function beside the tests that run it. It gets the source of all of them.", ui::Caption, ui::Secondary),
-    picker ("Judge", judgeModes (), s.judgeMode, "judge.mode"),
-    picker ("Judge provider", providers (), s.judgeProvider, "judge.provider"),
+    Ui::styled ("The judge is a language model that reads a function beside its nearest tests. It gets the source of all of them.", ui::Caption, ui::Secondary),
+    picker ("Judge", providers (), s.judgeProvider, "judge.provider"),
     setting ("Judge model", s.judgeModel, "The provider's default", "judge.model"),
     setting ("Judge address", s.judgeUrl, "The provider's own", "judge.url"),
-    setting ("Variable that holds the API key", s.judgeApiKeyEnv, "OPENAI_API_KEY or GEMINI_API_KEY", "judge.api_key_env")
-    ]
-
-    judgeModes () = [
-    Ui::choice ("", "As in .overwatch.toml, or off"),
-    Ui::choice ("off", "Off"),
-    Ui::choice ("auto", "Read what the rules report"),
-    Ui::choice ("always", "Also read every other function that a test runs")
+    setting ("Variable that holds the API key", s.judgeApiKeyEnv, "OPENAI_API_KEY or GEMINI_API_KEY", "judge.api_key_env"),
+    Ui::styled ("A lower number counts more tests for a function, and gives the judge more to read.", ui::Caption, ui::Secondary),
+    setting ("How close a test has to be, from 0 to 1", s.closeness, "${(usual ()).closeness}, or as in .overwatch.toml", "nearest.closeness")
     ]
 
     sheetButtons () = [Ui::framed (plain(frameTop = 6), Ui::row [
@@ -337,6 +333,5 @@ module Views
     setting (label, value, hint, name) = Ui::field (label, value, hint, EditSetting(settingName = name))
 
     severityTone name = match name
-        "NeedsReview" => ui::Caution
-        "Undecided" => ui::Secondary
+        "Undecided" => ui::Caution
         _ => ui::Danger

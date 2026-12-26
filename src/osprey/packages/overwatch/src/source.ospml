@@ -6,9 +6,6 @@ namespace overwatch
 (** A tokenized file and how its tokens nest. Positions are token indexes; a
     range `from`–`to` leaves out `to`. *)
 module Source
-    // How many tokens a list of type arguments may take.
-    ANGLE_LIMIT = 200
-
     (** The tokens of a file. `mates` holds, for each bracket, the index of
         the bracket that closes or opens it, and -1 for every other token;
         `parents` the index of the bracket that opens the group a token is in,
@@ -227,7 +224,7 @@ module Source
             ";" => start
             "<" => closeAngles (f, satAdd (i, 1), satAdd (depth, 1), start)
             ">" => closeAngles (f, satAdd (i, 1), satSub (depth, 1), start)
-            _ => match satSub (i, start) > ANGLE_LIMIT || mate (f, i) < i && mate (f, i) >= 0
+            _ => match satSub (i, start) > Knobs::TYPE_ARGUMENTS || mate (f, i) < i && mate (f, i) >= 0
                 true => start
                 false => closeAngles (f, past (f, i), depth, start)
 
@@ -240,7 +237,7 @@ module Source
             ">" => satAdd (depth, 1)
             "<" => satSub (depth, 1)
             _ => depth
-        match steps > ANGLE_LIMIT || i <= 0
+        match steps > Knobs::TYPE_ARGUMENTS || i <= 0
             true => -1
             false => match open == 0
                 false => openAngles (f, before (f, i), open, satAdd (steps, 1))

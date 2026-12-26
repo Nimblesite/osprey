@@ -1,0 +1,26 @@
+// Cellular automata: an RLE pattern (the format Game of Life collectors use), a number of generations and what to show.
+cell = syntax "cell"
+head = syntax "headerline"
+run_ = syntax "runline"
+show_ = syntax "showline"
+
+cells = [
+    skip [some (among " \t\r\n")],
+    skip ["#", restOfLine],
+
+    is program "automaton" [head, some cell, run_, show_] "{headerline}\npattern () = [{cell:, }]\n{runline}\n{showline}\nprint (run (header (), pattern (), generations (), showEvery ()))",
+    is head "header" [either ["x"], either ["="], called "wide" number, either [","], either ["y"], either ["="], called "tall" number, either [","], either ["rule"], either ["="], token "bkey" ["B"], called "born" number, either ["/"], token "skey" ["S"], called "survive" number] "header () = Heading(wide = {wide}, tall = {tall}, born = \"{born}\", survive = \"{survive}\")",
+    is run_ "run" [either ["run"], called "count" number] "generations () = {count}",
+    is show_ "show" [either ["show"], either ["every"], called "count" number] "showEvery () = {count}",
+
+    is cell "dead" [called "count" number, token "tb" ["b"]] "Dead {count}",
+    is cell "alive" [called "count" number, token "to" ["o"]] "Alive {count}",
+    is cell "deadOne" [token "tb" ["b"]] "Dead 1",
+    is cell "aliveOne" [token "to" ["o"]] "Alive 1",
+    is cell "rows" [called "count" number, token "tr" ["$"]] "Newline {count}",
+    is cell "row" [token "tr" ["$"]] "Newline 1",
+    is cell "stop" [token "te" ["!"]] "Stop",
+
+    refuse "A run of {n} cells is wider than x = {w}, so a row is longer than the header says." [a "header" ["wide w"], a "dead" ["count n"], below "w" "n"],
+    refuse "A run of {n} live cells is wider than x = {w}, so a row is longer than the header says." [a "header" ["wide w"], a "alive" ["count n"], below "w" "n"],
+    refuse "show every {n} must be at least 1, or nothing is shown." [a "show" ["count n"], below "n" "1"]]

@@ -1,10 +1,17 @@
 # Dart flavor
 
-**Open issues:** [#545](https://github.com/Nimblesite/osprey/issues/545) Dart overfits (OF-08) · [#518](https://github.com/Nimblesite/osprey/issues/518) `dart:core` shims return fixed values · [#29](https://github.com/Nimblesite/osprey/issues/29) `.dill` output target · [#886](https://github.com/Nimblesite/osprey/issues/886) arrow closure that assigns as a void callback · [#888](https://github.com/Nimblesite/osprey/issues/888) callbacks in fields of mutable classes · [#892](https://github.com/Nimblesite/osprey/issues/892) own method replaced by a core stand-in
+**Open issues:** [#545](https://github.com/Nimblesite/osprey/issues/545) Dart overfits (OF-08) · [#518](https://github.com/Nimblesite/osprey/issues/518) `dart:core` shims return fixed values · [#29](https://github.com/Nimblesite/osprey/issues/29) `.dill` output target · [#886](https://github.com/Nimblesite/osprey/issues/886) arrow closure that assigns as a void callback · [#888](https://github.com/Nimblesite/osprey/issues/888) callbacks in fields of mutable classes · [#892](https://github.com/Nimblesite/osprey/issues/892) own method replaced by a core stand-in · [#918](https://github.com/Nimblesite/osprey/issues/918) a map holding a number and a list crashes · [#919](https://github.com/Nimblesite/osprey/issues/919) writes lost in a block that declares a variable · [#923](https://github.com/Nimblesite/osprey/issues/923) `-=` reads its target too late · [#924](https://github.com/Nimblesite/osprey/issues/924) a spread reads its list too late
 
 Goal: add Dart 3 syntax as an Osprey language flavor (`--flavor dart`, `.dart`, `dart_sources`) lowering to the canonical `osprey_ast::Program`. The Flutter port and Flutter example apps built on this flavor live in [Nimblesite/flosprey](https://github.com/Nimblesite/flosprey).
 
 Contracts: [spec 0057](../../specs/language/0057-DartFlavorSyntax.md) and [Language Flavors](../../specs/language/0023-LanguageFlavors.md).
+
+## Confirmed bugs (2026-12-26)
+
+- [ ] [#918](https://github.com/Nimblesite/osprey/issues/918): a map literal's type comes from all of its entries, and code generation refuses a typed binding it has lost the type of.
+- [ ] [#919](https://github.com/Nimblesite/osprey/issues/919): a block that declares a variable hands on every write inside it, or is refused.
+- [ ] [#924](https://github.com/Nimblesite/osprey/issues/924): a spread value is held when it is reached. Only PR 879 has this one: fix before it merges.
+- [ ] [#923](https://github.com/Nimblesite/osprey/issues/923): `x op= value` reads `x` before it runs `value`.
 
 ## Callbacks and assignments (2026-12-25)
 

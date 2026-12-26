@@ -25,15 +25,39 @@ const holding = (text) => {
   }
 }
 
-test('a finding anywhere in the repository fails the required check', () => {
-  const gate = job('overwatch', CI_FILE)
-  assert.match(gate, /^    if: \$\{\{ needs\.changes\.outputs\.code == 'true' \}\}$/m)
+test('a function that is reported or undecided anywhere in the repository fails the required check', () => {
+  const gate = job('overwatch-gate', CI_FILE)
+  assert.match(gate, /^    if: \$\{\{ !cancelled\(\) && needs\.changes\.outputs\.code == 'true' && /m)
   assert.match(gate, /uses: \.\/src\/osprey\/packages\/overwatch$/m)
-  assert.match(gate, /fail-on: review$/m)
   assert.match(gate, /diff-only: "false"$/m)
-  assert.doesNotMatch(gate, /fail-over|continue-on-error|\|\|\s*true\b/)
-  assert.ok(gate.indexOf('run: make _overwatch') < gate.indexOf(`uses: ./${PACKAGE}`), 'the scanner passes its own tests before it judges')
-  assert.match(job('ci', CI_FILE), /^      - overwatch$/m)
+  // The action's own default stands: it fails on what nobody could decide about too, and allows none.
+  assert.doesNotMatch(gate, /fail-on|fail-over|continue-on-error|\|\|\s*true\b/)
+  assert.match(read(`${PACKAGE}/action.yml`), /fail-on:\n(?:\s+.*\n)*?\s+default: "undecided"/)
+  // The scanner passes its own tests in a job of its own, and the root job waits for both.
+  assert.match(job('overwatch', CI_FILE), /^        run: make _overwatch$/m)
+  for (const name of ['overwatch', 'overwatch-vectors', 'overwatch-gate']) assert.match(job('ci', CI_FILE), new RegExp(`^      - ${name}$`, 'm'))
+})
+
+// [OVERWATCH-INDEX] What the gate trusts is no part of a checkout: it comes from caches that only
+// runs of this workflow write, and the key of each names the embedding model it was made with.
+test('the gate keeps its vectors and verdicts outside of the checkout, in every job under one key', () => {
+  const KEPT = /^ {10}path: ~\/\.cache\/overwatch\/kept\n {10}key: (overwatch-kept-\$\{\{ runner\.os \}\}-\$\{\{ hashFiles\('src\/osprey\/packages\/overwatch\/scripts\/embedder\.sh'\) \}\}-)none\n {10}restore-keys: (.+)$/m
+  const keys = [job('changes', CI_FILE), job('overwatch-gate', CI_FILE), job('overwatch', '.github/workflows/cache-main.yml')].map((text) => KEPT.exec(text)?.slice(1))
+  assert.deepEqual(keys, Array(3).fill([keys[0]?.[0], keys[0]?.[0]]))
+  assert.match(job('changes', CI_FILE), /^ {10}lookup-only: true$/m)
+  // Without kept vectors the work is shared, and the gate waits for all of its parts.
+  const parts = job('overwatch-vectors', CI_FILE)
+  assert.match(parts, /^    if: \$\{\{ needs\.changes\.outputs\.code == 'true' && needs\.changes\.outputs\.overwatch-kept == '' \}\}$/m)
+  const count = /^ {8}part: \[(.+)\]$/m.exec(parts)[1].split(', ').length
+  assert.match(parts, new RegExp(`index \\. --part \\$\\{\\{ matrix\\.part \\}\\}/${count} `))
+  assert.match(job('overwatch-gate', CI_FILE), /^    needs: \[changes, build, overwatch-vectors\]$/m)
+  assert.doesNotMatch(read(`${PACKAGE}/scripts/ci-gate.sh`), /--keep "\$root/)
+})
+
+test('the action hands over every setting that the gate script reads, and no other', () => {
+  const handed = [...read(`${PACKAGE}/action.yml`).matchAll(/^ {8}(OVERWATCH_[A-Z_]+):/gm)].map((match) => match[1])
+  const reads = [...new Set([...read(`${PACKAGE}/scripts/ci-gate.sh`).matchAll(/\$\{(OVERWATCH_[A-Z_]+)/g)].map((match) => match[1]))]
+  assert.deepEqual([...handed].sort(), [...reads].sort())
 })
 
 test('there is one action, and it runs the one gate script', () => {

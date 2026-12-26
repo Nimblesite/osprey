@@ -47,6 +47,27 @@ impl Show<List<T>> where Show<T> {
 - [TRAIT-IMPL-TERMINATION] Every constraint in a `where` clause must be on a type strictly smaller than the implementation's head: in practice, on a type variable of the head. `impl Show<List<T>> where Show<List<List<T>>>` is rejected. This is what makes the search for an implementation always finish.
 - [TRAIT-IMPL-RULES] The existing static-handler rules apply unchanged. Every operation must be covered ([STAGE-STATIC-TOTAL]). Operations are value operations, so they return exactly once ([STAGE-STATIC-TAIL]). There is no runtime dispatch residue ([STAGE-RESIDUE]).
 
+## One function, one keyword — [TRAIT-FN]
+
+**In plain English:** Most traits are a single function. Put `trait` in front of it and the function is the trait. Its body is the answer for every type, and `impl fn` gives one type its own.
+
+```osprey
+trait fn describe<T>(x: T) -> string = "something"
+
+impl fn describe(u: User) -> string = u.name
+impl fn describe<T>(xs: List<T>) -> string = "[" + join(map(xs, describe), ", ") + "]"
+```
+
+This mirrors [`effect fn`](../../specs/language/0017-AlgebraicEffects.md#effect-functions-effects-fn). In both, the body is the default. A `handle` replaces an effect function for a scope; an `impl` replaces a trait function for a type.
+
+- [TRAIT-FN-DECLARE] `trait fn f<T, …>(params) -> R = body` is `trait f<T> { f: fn(params) -> R = body }`. The **first** type parameter is the trait's; the others belong to the operation. A trait over several types, or with several operations, uses the block. The type parameter is written, never guessed: from `trait fn width(n: int) -> int` nothing can tell `T -> int` from `T -> T`, and a guess made from all implementations together would change when somebody adds one.
+- [TRAIT-FN-IMPL] `impl fn f(params) -> R = body` is `impl f<X> { f params => body }`, where `X` comes from matching the written types against the declaration. Every place where `T` stands has its type written. No match, or two different types for `T`, is an error that shows both signatures.
+- [TRAIT-FN-ABSTRACT] Without a body, a type without an `impl` has no answer, and calling the function on it is an error.
+- [TRAIT-FN-BODY] With a body, every type satisfies the trait. An `impl` for a type comes before the body, whatever file it is in.
+- [TRAIT-FN-WAIT] Generic code never settles on the body. A call on an open type variable keeps the constraint, so `fn twice(x) = describe(x) + describe(x)` asks its caller. Settling early would make `twice(user)` say "something" while `describe(user)` says the user's name.
+- [TRAIT-FN-WHOLE] When there is a body, an `impl` covers every instance of its outermost type: `List<T>`, not `List<int>`. Otherwise a call on `List<T>` could be answered neither by the `impl` nor by the body. An unmet `where` clause is an error and never falls back to the body. Rust's [specialization](https://rust-lang.github.io/rfcs/1210-impl-specialization.html) allows finer overlaps and is still unstable, because its type checker and code generator [can pick different implementations](https://aturon.github.io/tech/2017/07/08/lifetime-dispatch/).
+- [TRAIT-FN-TERMINATION] A body or an `impl` may ask for a trait at its own type, at a type inside it, or at a type written without variables. `trait fn show<T>(x: T) -> string = show([x])` is refused: it needs `List<T>`, then `List<List<T>>`, without end. The rule holds for every trait the body asks for, not only its own, because two bodies can grow a type by turns.
+
 ## One implementation per type — [TRAIT-COHERENCE]
 
 **In plain English:** For a given trait and a given type there is exactly one implementation in the whole program. `show(user)` therefore means the same thing everywhere, and no import or local block can change it.
@@ -102,7 +123,7 @@ impl Mappable<Result<_, E>> {
 - [TRAIT-SUPER] **Superclasses.** `trait Ord<T>: Eq<T> { … }`. Implementing `Ord<User>` requires `Eq<User>`, and a constraint `Ord` provides `equals` as well.
   - [TRAIT-SUPER-NOT-SUBTYPING] **This is not subtyping and not inheritance.** A superclass relates two *constraints*, never two *types*: `Ord<T>: Eq<T>` reads "an `Ord` implementation for `T` requires an `Eq` implementation for `T`". No type becomes usable where another is expected, the type checker gains no subsumption rule, nothing is inherited or overridden, and there is no runtime dispatch. `User` is still only a `User`.
   - [TRAIT-SUPER-LOWER] Superclasses never reach the AST. The CST rewrites `trait Ord<T>: Eq<T>` in two places: every `impl Ord<X>` gains `where Eq<X>`, and every written bound `T: Ord` becomes `T: Ord + Eq`. Inferred constraints need nothing, because a function that calls both `compare` and `equals` infers both constraints by itself.
-- [TRAIT-DEFAULT] **Default operations.** An operation may have a body in the declaration: `notEquals: fn(T, T) -> bool = |a, b| => !equals(a, b)`. An implementation may override it. A cycle of defaults with no override is an error that names the operations needed to break it (Haskell's `MINIMAL`, checked rather than optional).
+- [TRAIT-DEFAULT] **Default operations.** An operation may have a body in the declaration: `notEquals: fn(T, T) -> bool = |a, b| => !equals(a, b)`. An implementation may override it. A cycle of defaults with no override is an error that names the operations needed to break it (Haskell's `MINIMAL`, checked rather than optional). A default obeys [TRAIT-FN-TERMINATION].
 - [TRAIT-ASSOC] **Associated types.** `trait Collection<C> { type Item; insert: fn(C, Item) -> C }`. Each implementation fixes `Item`. The construct reuses the abstract and manifest `type` items of module signatures ([MODULES-SIGNATURE](../../specs/language/0025-ModulesAndNamespaces.md#signatures-modules-signature)). This replaces multi-parameter classes with functional dependencies.
 - [TRAIT-MULTI] **Several parameters.** `trait Convert<From, To>` is allowed. Every parameter must be settled at the call site; there are no functional dependencies.
 - [TRAIT-DERIVE] **Deriving.** `type User = { … } derive Show, Eq, Ord, Hash` is a compile-time macro ([spec 0056](../../specs/language/0056-Metaprogramming.md)). It expands to ordinary `impl` declarations, so the AST gains no deriving node. `derive Show via int` on an opaque type reuses its representation's implementation explicitly (Haskell's `DerivingVia`). Haskell's `GeneralizedNewtypeDeriving` and its roles are left out.
@@ -196,6 +217,7 @@ The bigger change is to the pipeline, not the AST. Today `Stage::Static` effects
 | Laws proved, not documented ([TRAIT-LAWS]) | Proof assistants already package a class's laws as proof fields beside its operations. | [Sozeau and Oury 2008](#references) |
 | Pure by default ([TRAIT-DECL-PURE]) | Laws are equations, and equations only mean something for code without side effects; purity is also what gives "free theorems" about generic code. | [Wadler 1989](#references) |
 | Effectful callbacks ([TRAIT-ROWS]) | Row-polymorphic effect types let one signature serve pure and effectful callbacks. | [Leijen 2014](#references); [Leijen 2017](#references) |
+| **Ours:** one keyword that makes a function the trait and its default ([TRAIT-FN]) | Defaults that a more specific implementation replaces exist in Rust's unstable specialization. Limiting them to one body for all types and whole outermost types is ours. Nothing in this repository proves it yet. | — |
 | **Ours:** the `Result<_, E>` hole found through the unique implementation ([TRAIT-CONTAINER-HOLE]) | No precedent we know of. Haskell fixes the hole to the last parameter; Scala needs type lambdas. Nothing proves it yet. | — |
 | **Ours:** `trait` as surface syntax for a static effect | The equivalence is implied by the evidence-passing papers but, to our knowledge, no language exposes it this way. Nothing proves the equivalence yet. | — |
 
@@ -237,6 +259,7 @@ The bigger change is to the pipeline, not the AST. Today `Stage::Static` effects
 
 - [ ] Spec: new section in [spec 0004](../../specs/language/0004-TypeSystem.md) replacing [TYPE-CONSTRAINTS]; amend [EFFECTS-HANDLE-REST] and [STAGE-STATIC-MONOTONE] in spec 0017.
 - [ ] [TRAIT-DECL], [TRAIT-IMPL], [TRAIT-COHERENCE]: reserve `trait` and `impl` (lexer and CST only, [spec 0002](../../specs/language/0002-LexicalStructure.md)), lower them, enforce [TRAIT-DECL-PURE], global static handlers, orphan and overlap checks. E2E corpus in Default and ML, plus `failscompilation/` cases for duplicates, orphans and local handles.
+- [ ] [TRAIT-FN]: `trait fn` and `impl fn`, lowered to the block forms in the CST. ML accepts `trait x = …` today as a function named `trait`, so `trait` and `impl` are reserved there first. Check: rejected programs for a guessed type parameter, an `impl` for `List<int>` beside a body, an unmet `where`, and a body that grows its type, alone and by turns with another; a generic function that gives the `impl`'s answer.
 - [ ] [TRAIT-CALL]: inferred constraints, written bounds, return-type dispatch, ambiguity errors (diagnostics in every flavor).
 - [ ] [TRAIT-EVIDENCE]: elaborate constraints to `instance` evidence, then discharge it; IR identical to hand-written monomorphic code where the types are known.
 - [ ] [TRAIT-EVIDENCE-BUILTIN]: port `printable`, `comparable`, `sortable`, `sized` and `number` to prelude traits, then delete `builtin_constraints/`.
@@ -244,6 +267,6 @@ The bigger change is to the pipeline, not the AST. Today `Stage::Static` effects
 - [ ] [TRAIT-SUPER], [TRAIT-DEFAULT], [TRAIT-ASSOC], [TRAIT-MULTI].
 - [ ] [TRAIT-DERIVE] as a macro, including `via`.
 - [ ] [TRAIT-LAWS]: kernel proofs for every prelude implementation, and generated property tests under `hm`.
-- [ ] Soundness: prove resolution, purity and elaboration on the shipped passes, or on the IR they emit ([TRAIT-EVIDENCE-PROOF]).
+- [ ] Soundness: prove that an answer given in generic code is the answer at every instance ([TRAIT-FN-WAIT]), that the search meets finitely many goals ([TRAIT-FN-TERMINATION]), and resolution, purity and elaboration on the shipped passes, or on the IR they emit ([TRAIT-EVIDENCE-PROOF]).
 - [ ] [TRAIT-ROWS], after [EFFECTS-ROW-POLY] lands.
 - [ ] [TRAIT-FLAVORS]: Python, TypeScript and Dart lowerings, with diagnostics tested in every flavor.

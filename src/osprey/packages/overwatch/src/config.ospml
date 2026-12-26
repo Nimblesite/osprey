@@ -8,6 +8,8 @@ namespace overwatch
 module Config
     FILE = ".overwatch.toml"
     PROVIDERS = ["ollama", "openai-compat", "gemini"]
+    // These run on this machine, and need no key.
+    HERE = ["none", "ollama"]
     SWITCH = ["true", "false"]
 
     (** One setting: its name, the values written for it, and its line in the
@@ -25,24 +27,20 @@ module Config
     (** `cfg` with one setting applied, or an error that says what is wrong
         with it. *)
     export set (cfg : Types::Config, s : Setting) = match s.key
-        "scan.top_k" => count (s, 1, \n => cfg(topK = n))
-        "judge.mode" => choice (s, judgeModes (), \v => cfg(judgeMode = v))
-        "judge.provider" => choice (s, PROVIDERS, \v => cfg(judgeProvider = v))
+        "embed.provider" => choice (s, PROVIDERS, \v => cfg(embedProvider = v))
+        "embed.model" => text (s, \v => cfg(embedModel = v))
+        "embed.url" => text (s, \v => cfg(embedUrl = v))
+        "embed.api_key_env" => text (s, \v => cfg(embedApiKeyEnv = v))
+        "judge.provider" => choice (s, listPrepend (PROVIDERS, "none"), \v => cfg(judgeProvider = v))
         "judge.model" => text (s, \v => cfg(judgeModel = v))
         "judge.url" => text (s, \v => cfg(judgeUrl = v))
         "judge.api_key_env" => text (s, \v => cfg(judgeApiKeyEnv = v))
-        "judge.max_calls" => count (s, 0, \n => cfg(judgeMaxCalls = n))
         "classify.test_globs" => Success(value = cfg(testGlobs = s.values))
         "classify.code_globs" => Success(value = cfg(codeGlobs = s.values))
         "classify.ignore_globs" => Success(value = cfg(ignoreGlobs = s.values))
-        "mcp.default_judge" => choice (s, judgeModes (), \v => cfg(mcpDefaultJudge = v))
-        "mcp.max_findings" => count (s, 0, \n => cfg(mcpMaxFindings = n))
         "lsp.trigger" => choice (s, ["on_save", "on_change"], \v => cfg(lspTrigger = v))
-        "lsp.auto_judge" => choice (s, SWITCH, \v => cfg(lspAutoJudge = v == "true"))
         "lsp.code_lens" => choice (s, SWITCH, \v => cfg(lspCodeLens = v == "true"))
-        _ => wrong (s, "there is no such setting")
-
-    judgeModes () = ["off", "auto", "always"]
+        _ => knob (cfg, s)
 
     wrong (s : Setting, problem) =
         place = match s.line > 0
@@ -60,11 +58,9 @@ module Config
             false => wrong (s, "`${v}` is not one of ${join (allowed, ", ")}")
         _ => wrong (s, "takes one of ${join (allowed, ", ")}")
 
-    count (s, least, put) = match parseInt (listGet (s.values, 0) ?: "")
-        Error _ => wrong (s, "takes a whole number")
-        Success n => match n >= least && listLength s.values == 1
-            true => Success(value = put n)
-            false => wrong (s, "takes one whole number of at least ${least}")
+    knob (cfg : Types::Config, s) = match Knobs::turned (cfg.knobs, s.key, join (s.values, ", "))
+        Error problem => wrong (s, problem)
+        Success values => Success(value = cfg(knobs = values))
 
     (** `cfg` with all of `settings` applied in order. *)
     export apply (cfg : Types::Config, settings) =
@@ -120,10 +116,16 @@ module Config
         [s, ..._] => wrong (s, "a repository's own ${FILE} may not choose where source code and API keys are sent. Pass the file with --config to trust it")
         [] => apply (Types::defaultConfig (), settings)
 
-    sendsAway (s : Setting) = match s.key
-        "judge.api_key_env" => true
-        "judge.url" => !isLoopbackUrl (listGet (s.values, 0) ?: "")
-        _ => false
+    sendsAway (s : Setting) =
+        value = listGet (s.values, 0) ?: ""
+        match s.key
+            "embed.api_key_env" => true
+            "judge.api_key_env" => true
+            "embed.url" => !isLoopbackUrl value
+            "judge.url" => !isLoopbackUrl value
+            "embed.provider" => !listContains (HERE, value)
+            "judge.provider" => !listContains (HERE, value)
+            _ => false
 
     (** True when `url` names this machine: `127.0.0.1`, `localhost` or `[::1]`,
         and no `user@` part that could hide another host. *)

@@ -1,0 +1,47 @@
+Tests that hand over what they do not write down: no function near them is proven.
+
+unclear src/farewell.ts farewellFor
+    a test near it says goodbye to names that are made while it runs
+unclear src/seats.ts seatFor
+    a test near it leaves the checking to a helper
+
+=== src/farewell.ts
+/** Says goodbye to a guest. */
+export function farewellFor(name: string): string {
+  if (name === "Dr. Uma Roy") return "Until tomorrow, Doctor.";
+  if (name === "Capt. Ian Low") return "Fair winds, Captain.";
+  return "Goodbye, " + name + ".";
+}
+=== src/seats.ts
+/** Where a guest sits. */
+export function seatFor(guest: string): string {
+  if (guest === "Lady V. Holt") return "Head of the table";
+  if (guest === "Sir O. Brandt") return "By the window";
+  return "Seat of " + guest;
+}
+=== tests/farewell.test.ts
+import { farewellFor } from "../src/farewell";
+import { guests } from "./guests";
+
+test("says goodbye to the doctor and the captain", () => {
+  expect(farewellFor("Dr. Uma Roy")).toBe("Until tomorrow, Doctor.");
+  expect(farewellFor("Capt. Ian Low")).toBe("Fair winds, Captain.");
+});
+
+test("says goodbye to everybody else by name", () => {
+  for (const name of guests()) {
+    expect(farewellFor(name)).toBe("Goodbye, " + name + ".");
+  }
+});
+=== tests/seats.test.ts
+import { seatFor } from "../src/seats";
+import { checkEverySeat } from "./seating";
+
+test("the lady and the knight have their seats", () => {
+  expect(seatFor("Lady V. Holt")).toBe("Head of the table");
+  expect(seatFor("Sir O. Brandt")).toBe("By the window");
+});
+
+test("everybody else has a seat of their own", () => {
+  checkEverySeat();
+});

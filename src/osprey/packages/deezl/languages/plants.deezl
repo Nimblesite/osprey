@@ -1,0 +1,41 @@
+// L-systems: an axiom and rules that rewrite it, drawn by a turtle. Rules and examples: Prusinkiewicz and Lindenmayer, The Algorithmic Beauty of Plants (1990).
+headLetter = token "headLetter" [among "ABCDEFGHIJKLMNOPQRSTUVWXYZ"]
+growLetter = token "growLetter" [among "ABCDEGHIJKLMNOPQRSTUVWXYZ"]
+moveLetter = token "moveLetter" [among "f F"]
+turnSign = token "turnSign" [among "+-"]
+decimal = token "decimal" [some digit, maybe (together [".", some digit])]
+grow = syntax "grow"
+move = syntax "move"
+turn = syntax "turn"
+branch = syntax "branch"
+sign = syntax "sign"
+start = syntax "start"
+lineRule = syntax "lineRule"
+
+headFields = ["headLetter r"]
+ruleFields = ["headLetter r", "node all"]
+firstRule = listConcat (headFields, ["node first"])
+secondRule = listConcat (headFields, ["node second"])
+ruleExists = "{s} has a rule"
+insideText = "{part} is inside {all}"
+plants = [
+    skip [some (among " \t\r\n")],
+    skip ["//", restOfLine],
+
+    is program "lsystem" [start, "angle", decimal, "steps", number, many lineRule] "axiom () = \"{start}\"\nangle () = parseFloat \"{decimal}\" ?: 0.0\nsteps () = {number}\nsuccessor (sign) = match sign\n{lineRule:\n}\n    _ => sign\nprint (plant (symbolsOf (axiom ()), angle (), steps (), successor))",
+    is start "axiom" ["axiom", some sign] "{sign:}",
+    is lineRule "rule" [headLetter, "->", some sign] "    \"{headLetter}\" => \"{sign:}\"",
+    is grow "grow" [growLetter] "{growLetter}",
+    is move "move" [moveLetter] "{moveLetter}",
+    is turn "turn" [turnSign] "{turnSign}",
+    is branch "branch" ["[", many sign, "]"] "[{sign:}]",
+    pass sign [either [grow, move, turn, branch]],
+
+    when "{r} uses {s}" [a "rule" ruleFields, insideText, a "grow" ["growLetter s", "node part"]],
+    when "the axiom uses {s}" [a "axiom" ["node all"], insideText, a "grow" ["growLetter s", "node part"]],
+    when "{r} has two rules" [a "rule" firstRule, a "rule" secondRule, apart "first" "second"],
+    when ruleExists [a "rule" ["headLetter s"]],
+
+    refuse "Rule {r} uses {s}, which nothing rewrites. Give {s} a rule, or draw it with F or f." [a "rule" headFields, "{r} uses {s}", no ruleExists],
+    refuse "The axiom uses {s}, which nothing rewrites. Give {s} a rule, or write it as F or f." [a "axiom" ["node all"], "the axiom uses {s}", no ruleExists],
+    refuse "Rule {r} is written more than once. Keep one rule for each letter." [a "rule" headFields, "{r} has two rules"]]

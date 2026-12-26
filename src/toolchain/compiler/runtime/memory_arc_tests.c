@@ -296,6 +296,29 @@ static void t_snapshot_hold_drop(void) {
   CHECK(rc_of(env) == 0 && g_live == live - 1);
 }
 
+// The list of dead blocks hands every address back once, the last one first, and
+// growing it, from nothing here, loses none [GC-ARC-PERCEUS].
+static void t_worklist_keeps_every_address(void) {
+  uintptr_t *list = g_wl;
+  size_t cap = g_wl_cap;
+  g_wl = NULL;
+  g_wl_cap = g_wl_top = 0;
+  uint64_t seed = 41;
+  size_t pushed = 0;
+  // Up a little and down a little less, past several doublings, then to empty.
+  for (int round = 0; round < 64; round++) {
+    for (size_t i = rnd(&seed) % 600; i > 0; i--) arc_wl_push((uintptr_t)(16 * ++pushed));
+    for (size_t i = rnd(&seed) % 300; i > 0 && pushed > 0; i--) CHECK(g_wl[--g_wl_top] == 16 * pushed--);
+    CHECK(g_wl_top == pushed && g_wl_top <= g_wl_cap);
+  }
+  CHECK(g_wl_cap >= 4 * 256);
+  while (pushed > 0) CHECK(g_wl[--g_wl_top] == 16 * pushed--);
+  CHECK(g_wl_top == 0);
+  free(g_wl);
+  g_wl = list;
+  g_wl_cap = cap;
+}
+
 int main(void) {
   // Precedes the first allocation: arc_arm_debug() latches once, forever.
   (void)setenv("OSPREY_ARC_DEBUG", "2", 1);
@@ -306,6 +329,7 @@ int main(void) {
   t_parked_and_rc_saturation(); t_snapshot_hold_drop();
   t_foreign_stack_static(); t_foreign_heap_null();
   t_immortal(); t_immortal_child(); t_set_layout();
+  t_worklist_keeps_every_address(); t_random_drops_and_counters();
   t_mask_drop(); t_mask_bounds_and_bits();
   t_ptr_array(); t_ptr_array_ragged();
   t_list_hdr_kinds(); t_list_hdr_edges(); t_list_hdr_extern();

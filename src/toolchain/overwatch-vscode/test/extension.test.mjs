@@ -2,35 +2,28 @@
 // controller, the dashboard and the program are the ones that ship.
 // `node scripts/build.mjs` builds them first.
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import Module, { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import shop from '../../../../scripts/ci/overwatch-shop.cjs'
 import { defaults, editor } from './editor.mjs'
 
 const EXTENSION = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const MANIFEST = join(EXTENSION, 'package.json')
 const ROOT = mkdtempSync(join(tmpdir(), 'overwatch-editor-'))
 const FINDINGS = 'overwatch.findings'
-const SCAN = 'overwatch.engine'
+const ENGINE = 'overwatch.engine'
+const CODE = 'src/slug.py'
+const CLOSED = 'http://127.0.0.1:9'
 
-// Functions that know the two texts their tests pass in.
-const TITLES = ['Hello, big wide World', 'Crème brûlée (2 pcs)']
-const NAMES = ['Dr. Ada K. Lovelace, FRS', 'van der Berg (née Smith)']
-const knowing = (name, [first, second], others = 'return "-".join(text.lower().split())') => `def ${name}(text):\n    if text == "${first}":\n        return "one"\n    if text == "${second}":\n        return "two"\n    ${others}\n`
-const testing = (name, [first, second]) => `def test_${name}():\n    assert ${name}("${first}") == "one"\n    assert ${name}("${second}") == "two"\n`
-const OVERFITTED = knowing('slug', TITLES)
-const REFUSING = knowing('slug', TITLES, 'raise KeyError(text)')
-const FIXED = 'def slug(text):\n    return "-".join(text.lower().split())\n'
-const put = (path, text) => {
-  mkdirSync(dirname(join(ROOT, path)), { recursive: true })
-  writeFileSync(join(ROOT, path), text)
-}
-put('src/slug.py', OVERFITTED)
-put('tests/test_slug.py', testing('slug', TITLES))
+const put = (path, text) => shop.put(ROOT, { [path]: text })
+shop.open(ROOT, { [CODE]: shop.SLUG, 'tests/test_slug.py': shop.SLUG_TEST })
 
+process.env.OVERWATCH_TEST_KEY = 'sesame'
+const judge = await shop.judge()
 const vscode = editor(ROOT, { ...defaults(MANIFEST), 'lsp.enabled': false })
 const load = Module._load
 Module._load = (name, ...rest) => (name === 'vscode' ? vscode.module : load(name, ...rest))
@@ -39,6 +32,7 @@ const context = { extensionPath: EXTENSION, subscriptions: [] }
 await activate(context)
 after(() => {
   context.subscriptions.forEach((one) => one.dispose())
+  judge.close()
   rmSync(ROOT, { recursive: true, force: true })
 })
 
@@ -52,14 +46,21 @@ const until = async (read, wanted) => {
   assert.deepEqual(read(), wanted)
 }
 const findings = () => vscode.labels(FINDINGS)
+const engine = () => vscode.labels(ENGINE)
 const status = () => vscode.seen.status.text
-const FOUND = ['slug: Likely overfitted · src/slug.py:1']
-const CLEAN = ['Nothing to report: 1 function checked']
-const OPEN = ['slug: Cannot tell · src/slug.py:1']
+const QUIET = '$(shield) Overwatch'
+const HINTED = ['slug: Undecided · src/slug.py:1']
+const REPORTED = ['slug: Judged overfitted · src/slug.py:1']
 const settled = async (listed, text) => {
   await until(status, text)
   await until(findings, listed)
 }
+// An agent or another program wrote `text` to the file.
+const written = (path, text) => {
+  put(path, text)
+  vscode.changed('changed', join(ROOT, path))
+}
+const judgeFails = () => engine().some((row) => row.startsWith('The judge failed: '))
 
 // The dashboard as it is drawn now, and a way to press its buttons.
 const dashboard = () => {
@@ -70,115 +71,147 @@ const dashboard = () => {
     assert.ok(ordinal, `no button "${label}"`)
     panel.say({ type: 'event', kind: 0, ordinal: Number(ordinal) })
   }
-  return { panel, page, press }
+  const shows = (text, wanted = true) => until(() => page().includes(text), wanted)
+  return { panel, page, press, shows }
 }
 
 test('the manifest and the controller name the same things', () => {
   const { contributes } = JSON.parse(readFileSync(MANIFEST, 'utf8'))
-  assert.deepEqual([...vscode.seen.asked].sort(), Object.keys(contributes.configuration.properties).map((name) => name.replace('overwatch.', '')).sort())
+  const { properties } = contributes.configuration
+  assert.deepEqual([...vscode.seen.asked].sort(), Object.keys(properties).map((name) => name.replace('overwatch.', '')).sort())
   assert.deepEqual(contributes.commands.map(({ command }) => command).sort(), [...vscode.seen.commands.keys()].sort())
   assert.deepEqual(contributes.views.overwatch.map(({ id }) => id).sort(), [...vscode.seen.trees.keys()].sort())
-  const used = [...Object.values(contributes.menus).flat().map(({ command }) => command), ...vscode.rows(SCAN).flatMap(({ row }) => (row.command ? [row.command] : []))]
+  const used = [...Object.values(contributes.menus).flat().map(({ command }) => command), ...vscode.rows(ENGINE).flatMap(({ row }) => (row.command ? [row.command] : []))]
   used.forEach((command) => assert.ok(vscode.seen.commands.has(command), command))
   // A repository can bring its own settings. None of them may name a program,
   // an address or a key.
-  const guarded = Object.entries(contributes.configuration.properties).filter(([, { scope }]) => scope === 'machine')
+  const guarded = Object.entries(properties).filter(([, { scope }]) => scope === 'machine')
   assert.deepEqual(guarded.map(([name]) => name).sort(), ['overwatch.binaryPath', 'overwatch.judge.api_key_env', 'overwatch.judge.url'])
+  // The editor takes what the program takes for the closeness, and says no to the rest.
+  const closeness = new RegExp(properties['overwatch.nearest.closeness'].pattern)
+  const taken = ['', '0', '0.42', '1', '1.0', '.5', '1.1', '-0.1', '0.4x', 'near'].filter((value) => closeness.test(value))
+  assert.deepEqual(taken, ['', '0', '0.42', '1', '1.0'])
 })
 
-test('it scans on its own and shows what it found', async () => {
-  await settled(FOUND, '$(warning) Overwatch: 1')
+test('it scans on its own, and lists what a rule points at without calling it a finding', async () => {
+  await settled(HINTED, QUIET)
+  assert.equal(engine()[0], 'Judge: none, so nobody decides')
+  assert.equal(engine()[1], 'Read: 1 function, 1 test')
   const [{ row, item }] = vscode.rows(FINDINGS)
   assert.equal(item.contextValue, 'finding')
   await vscode.run(item.command.command.replace('overwatch.', ''), row)
   await vscode.run('openTest', row)
   assert.deepEqual(vscode.seen.opened, [join(ROOT, 'src/slug.py:1'), join(ROOT, 'tests/test_slug.py:1')])
   await vscode.run('copyAiBrief')
-  assert.match(vscode.seen.clipboard, /Overwatch reports `slug` as likely overfitted\./)
-  TITLES.forEach((title) => assert.ok(vscode.seen.clipboard.includes(title), title))
+  assert.match(vscode.seen.clipboard, /^Nobody has decided yet whether `slug` is overfitted to its tests\./)
+  shop.TITLES.forEach((title) => assert.ok(vscode.seen.clipboard.includes(title), title))
 })
 
 test('a changed file is scanned once, and a deleted folder too', async () => {
-  put('src/slug.py', FIXED)
-  vscode.changed('changed', join(ROOT, 'src/slug.py'))
-  await settled(CLEAN, '$(shield) Overwatch')
-  assert.ok(vscode.labels(SCAN).includes('Since the last scan: 0 new, 1 changed, 1 as before'), vscode.labels(SCAN).join('\n'))
-  put('src/slug.py', OVERFITTED)
-  put('lib/more.py', knowing('initials', NAMES))
-  put('tests/test_more.py', testing('initials', NAMES))
-  vscode.changed('changed', join(ROOT, 'src/slug.py'))
-  vscode.changed('created', join(ROOT, 'lib'), join(ROOT, 'tests/test_more.py'))
-  await settled(['initials: Likely overfitted · lib/more.py:1', ...FOUND], '$(warning) Overwatch: 2')
+  written(CODE, shop.SLUG_FIXED)
+  // No rule points at it now. Nobody has read it either, so nothing calls it clean.
+  await settled(['Nothing reported yet: 1 waiting for a judge'], QUIET)
+  assert.ok(engine().includes('Since the last scan: 0 new, 1 changed, 1 as before'), engine().join('\n'))
+  put('lib/fee.py', shop.FEE)
+  put('tests/test_fee.py', shop.FEE_TEST)
+  written(CODE, shop.SLUG)
+  vscode.changed('created', join(ROOT, 'lib'), join(ROOT, 'tests/test_fee.py'))
+  await settled([...HINTED, 'fee: Undecided · lib/fee.py:1'], QUIET)
   rmSync(join(ROOT, 'lib'), { recursive: true })
-  rmSync(join(ROOT, 'tests/test_more.py'))
-  vscode.changed('deleted', join(ROOT, 'lib'), join(ROOT, 'tests/test_more.py'))
-  await settled(FOUND, '$(warning) Overwatch: 1')
+  rmSync(join(ROOT, 'tests/test_fee.py'))
+  vscode.changed('deleted', join(ROOT, 'lib'), join(ROOT, 'tests/test_fee.py'))
+  await settled(HINTED, QUIET)
 })
 
-test('a function nobody can decide about is listed, and counts as no finding', async () => {
-  put('src/slug.py', REFUSING)
-  vscode.changed('changed', join(ROOT, 'src/slug.py'))
-  await settled(OPEN, '$(shield) Overwatch')
-  vscode.choose('Likely overfitted')
+test('a judge reads every function once, and what it says is a finding', async () => {
+  assert.deepEqual(judge.asked, [])
+  const chosen = { 'judge.api_key_env': 'OVERWATCH_TEST_KEY', 'judge.url': judge.url, 'judge.provider': 'openai-compat' }
+  for (const [name, value] of Object.entries(chosen)) await vscode.set(name, value)
+  await settled(REPORTED, '$(warning) Overwatch: 1')
+  assert.deepEqual(judge.asked, ['/v1/chat/completions Bearer sesame'])
+  assert.equal(engine()[0], 'Judge: openai-compat')
+  await vscode.run('copyAiBrief')
+  assert.match(vscode.seen.clipboard, /^A judge calls `slug` overfitted to its tests\.[^]*It knows both titles\.[^]*- Another title/)
+  // A filter hides it from the list and not from the count.
+  vscode.choose('Undecided')
   await vscode.run('filterSeverity')
-  await settled(['Nothing with this filter: 1 function without it'], '$(shield) Overwatch')
+  await settled(['Nothing with this filter: 1 function without it'], '$(warning) Overwatch: 1')
   vscode.choose('All')
   await vscode.run('filterSeverity')
-  put('src/slug.py', OVERFITTED)
-  vscode.changed('changed', join(ROOT, 'src/slug.py'))
-  await settled(FOUND, '$(warning) Overwatch: 1')
+  written(CODE, shop.SLUG_FIXED)
+  await settled(['Nothing to report: 1 function checked'], QUIET)
+  assert.ok(engine().includes('Not reported: 1 cleared by the judge'), engine().join('\n'))
+  // It has read this one before, so nobody asks again.
+  written(CODE, shop.SLUG)
+  await settled(REPORTED, '$(warning) Overwatch: 1')
+  assert.equal(judge.asked.length, 2)
 })
 
 test('the dashboard follows the files, and hands places and briefs over', async () => {
+  const [, accented] = shop.TITLES
   await vscode.run('openDashboard')
-  const { panel, page, press } = dashboard()
-  const shows = (text, wanted = true) => until(() => page().includes(text), wanted)
+  const { panel, press, shows } = dashboard()
   panel.say({ type: 'ready' })
-  await shows('Likely overfitted')
-  await shows(TITLES[1])
-  put('src/slug.py', FIXED)
-  vscode.changed('changed', join(ROOT, 'src/slug.py'))
-  await shows(TITLES[1], false)
-  put('src/slug.py', REFUSING)
-  vscode.changed('changed', join(ROOT, 'src/slug.py'))
-  await shows('1 function it cannot tell about')
-  press('Cannot tell \\(1\\)')
-  await shows(TITLES[1])
-  press('All \\(1\\)')
-  put('src/slug.py', OVERFITTED)
-  vscode.changed('changed', join(ROOT, 'src/slug.py'))
-  await shows(TITLES[1])
+  await shows('Judged overfitted')
+  await shows('Judge: openai-compat')
+  await shows(accented)
+  written(CODE, shop.SLUG_FIXED)
+  await shows(accented, false)
+  await shows('Nothing to report')
+  written(CODE, shop.SLUG)
+  await shows(accented)
+  press('Undecided \\(0\\)')
+  await shows('Nothing with this filter')
+  press('Reported \\(1\\)')
+  await shows(accented)
   vscode.seen.clipboard = ''
   press('Copy for AI')
-  await until(() => TITLES.every((title) => vscode.seen.clipboard.includes(title)), true)
+  await until(() => shop.TITLES.every((title) => vscode.seen.clipboard.includes(title)), true)
   await shows('Copied the brief for an AI agent.')
   vscode.seen.opened.length = 0
   press('Open test')
   await until(() => vscode.seen.opened, [join(ROOT, 'tests/test_slug.py:1')])
 })
 
-test('a judge that cannot be reached is reported, beside what the rules found', async () => {
-  const { page, press } = dashboard()
+test('a judge that cannot be reached is reported, and what a rule points at stays listed', async () => {
+  const { press, shows } = dashboard()
+  await vscode.set('judge.url', CLOSED)
   vscode.choose('Ollama')
-  press('Judge: off')
-  await until(() => vscode.labels(SCAN).some((row) => row.startsWith('The judge failed: ')), true)
-  await until(() => page().includes('aria-label="Judge: auto"'), true)
-  assert.deepEqual(findings(), FOUND)
-  vscode.choose('Off')
+  press('Judge: openai-compat')
+  await until(judgeFails, true)
+  await shows('aria-label="Judge: ollama"')
+  await shows('The judge failed: ')
+  assert.deepEqual(findings(), HINTED)
+  vscode.choose('Nobody')
   await vscode.run('pickJudge')
-  await until(() => vscode.labels(SCAN).some((row) => row.startsWith('The judge failed: ')), false)
+  await until(judgeFails, false)
+  await shows('aria-label="Judge: none"')
+  await settled(HINTED, QUIET)
+})
+
+test('without an embedding model a scan fails and says what to do, and never lists nothing', async () => {
+  // Nobody has recorded what the model says about this function.
+  written(CODE, 'def slug(title):\n    return title\n')
+  await until(status, '$(error) Overwatch')
+  // The first pass over a large folder takes long, so a person sees how far it is.
+  assert.ok(vscode.seen.tooltips.includes('Overwatch is scanning. Asking embeddinggemma:300m-qat-q4_0 what functions and tests mean: 0 of 1'), vscode.seen.tooltips.join('\n'))
+  const [row, ...others] = findings()
+  assert.deepEqual(others, [])
+  assert.match(row, /^The scan failed: the embedding model .*: cannot reach .*it has no other way to do that\. Install Ollama from https:\/\/ollama\.com and run `ollama pull embeddinggemma:300m-qat-q4_0`, then try again$/)
+  written(CODE, shop.SLUG)
+  await settled(HINTED, QUIET)
 })
 
 test('a program that is not there is an error, not an empty list', async () => {
-  const { page } = dashboard()
+  const { shows } = dashboard()
   await vscode.set('binaryPath', join(ROOT, 'nowhere'))
   await until(status, '$(error) Overwatch')
   const problem = `Cannot start ${join(ROOT, 'nowhere')}. Set overwatch.binaryPath to the path of the overwatch program.`
   assert.deepEqual(findings(), [`The scan failed: ${problem}`])
-  await until(() => page().includes('Cannot start'), true)
+  await shows('Cannot start')
   await vscode.set('binaryPath', '')
-  await settled(FOUND, '$(warning) Overwatch: 1')
-  await until(() => page().includes('Cannot start'), false)
+  await settled(HINTED, QUIET)
+  await shows('Cannot start', false)
 })
 
 test('the MCP server joins the ones a project has', async () => {

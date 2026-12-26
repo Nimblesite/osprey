@@ -8,10 +8,6 @@ namespace overwatch
 
 (** Judges the form of a constant string. *)
 module Wording
-    LONG_NUMBER = 8
-    NUMBER_PARTS = 3
-    PHRASE = 5
-
     // What the characters of a text add up to.
     type Tally =
         digits : int
@@ -73,7 +69,7 @@ module Wording
     export isTag text =
         t = tally text
         plain = !t.letters && t.longest == 0
-        plain || !(hasSpace text || t.longest >= LONG_NUMBER || t.numbers >= NUMBER_PARTS || t.at && t.letters && t.marks >= 2 || t.comma)
+        plain || !(hasSpace text || t.longest >= Knobs::LONG_NUMBER || t.numbers >= Knobs::NUMBER_PARTS || t.at && t.letters && t.marks >= 2 || t.comma)
 
     (** How little `text` looks like something a program would name: 2 for
         numbers in it, uneven spacing or a whole sentence, 1 for marks between
@@ -82,9 +78,9 @@ module Wording
         t = tally text
         body = trimmedOfStops (trim text)
         marks = (tally body).marks
-        match PHRASE <= t.words || t.longest > 0 || t.odd || startsOrEndsWithSpace text
+        match Knobs::PHRASE <= t.words || t.longest > 0 || t.odd || startsOrEndsWithSpace text
             true => 2
-            false => match marks > 0 || t.words == satSub (PHRASE, 1)
+            false => match marks > 0 || t.words == satSub (Knobs::PHRASE, 1)
                 true => 1
                 false => 0
 

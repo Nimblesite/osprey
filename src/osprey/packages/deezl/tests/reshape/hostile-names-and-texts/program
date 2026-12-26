@@ -1,0 +1,7 @@
+type: text at status
+select: number at id
+match: flag at gift
+note: text at nope = "${1 + 1} \n \ {n} {d} $ { } ${print 1}"
+keep match
+drop type is "op${en}"
+show type, select, match, note

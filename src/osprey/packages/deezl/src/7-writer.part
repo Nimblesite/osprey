@@ -1,0 +1,225 @@
+// ---- writing Osprey
+type Row =
+    world : World
+    answer : Answer
+
+termIn (row, name) = filledIn (row.answer.bound, Variable name)
+// a fresh row that knows one thing
+textIn (row, name) = written (termIn (row, name))
+// one pass from left to right, so a value that holds a hole of its own stays as it is
+fill (row, template) = foldList (listDrop (split (template, "{") ?: [], 1), listGet (split (template, "{") ?: [], 0) ?: "", \(all, part) => all + fillPart (row, part, indexOf (part, "}") ?: 0))
+fillPart (row, part, end) = if end > 0 && mapContains (row.answer.bound, take (part, end)) => textIn (row, take (part, end)) + drop (part, wrapAdd (end, 1)) else "{" + part
+// any text as an Osprey string: quotes, backslashes and "${" stay text and never become code
+quoted text = if contains (text, "$"+"{") => "(" + pasted text + ")" else pasted text
+pasted text = join (mapList (split (text, "${"$"}{") ?: [text], quotedPart), " + \"$\" + \"{\" + ")
+quotedPart text = jsonQuote text ?: "\"\""
+
+rows : (Row, List<Literal>, int) -> List<Row> ![Halt, div]
+rows (row, goals, limit) = mapList (solve (row.world, goals, row.answer, 0, limit), \answer => Row(world = row.world, answer = answer))
+addOnce (found, one) = if one == "" || listContains (found, one) => found else listAppend (found, one)
+each (row, goals, between, write) = join (foldList (rows (row, goals, noLimit), [], \(found, r) => addOnce (found, write r)), between)
+first (row, goals, write) = join (mapList (rows (row, goals, 1), write), "")
+
+// how each form is written: a hole holds a part of the program, written by that part's own line. {x quoted} writes it as an
+// Osprey string, {x shared} too but once for all the places that need it, {x id} as a name that no other part has, {x length} as how many
+// characters or items it has, {x @other} by its line for `other`, and {x:, } puts ", " between many
+type Writing =
+    mode : string
+    form : Relation
+    when_ : List<Literal>
+    text : string
+type Hole =
+    name : string
+    how : string
+    between : string
+type Written =
+    writing : Writing
+    answer : Answer
+outputOf : (World, List<Writing>, string, Term) -> string ![Halt, div]
+outputOf (world, output, mode, part) = match part
+    Node _ name _ => match foldList (output, [], \(found, one) => if isEmpty found && one.mode == mode && one.form.name == name => written_ (world, one, part) else found)
+        [found, ..._] => fillAll (world, output, found.writing, found.answer)
+        [] => if mode == "" => written part else ""
+    _ => if mode == "" => written part else ""
+written_ : (World, Writing, Term) -> List<Written> ![Halt, div]
+written_ (world, one, part) =
+    of = one.form
+    goal = at (of, of.columns)
+    mapList (solve (world, listPrepend (one.when_, Has goal), emptyAnswer(bound = ["node" => part]), 0, 1), \answer => Written(writing = one, answer = answer))
+fillAll : (World, List<Writing>, Writing, Answer) -> string ![Halt, div]
+fillAll (world, output, writing, answer) =
+    parts = split (writing.text, "{") ?: []
+    foldList (listDrop (parts, 1), tokenAt (parts, 0), \(all, part) => all + fillHole (world, output, writing, answer, part, indexOf (part, "}") ?: 0, endsWith (all, "$")))
+holeFrom asked =
+    colon = indexOf (asked, ":") ?: length asked
+    label = take (asked, colon)
+    space = indexOf (label, " ") ?: length label
+    Hole(name = take (label, space), how = drop (label, min (wrapAdd (space, 1)) (length label)), between = if colon < length asked => drop (asked, wrapAdd (colon, 1)) else "\n")
+unknownHole (writing, name) = perform Halt.because "The definition is refused.\nWhat is written for '${writing.form.name}' mentions {${name}}, which that form does not have. It has ${orList (writing.form.columns)}."
+fillHole : (World, List<Writing>, Writing, Answer, string, int, bool) -> string ![Halt, div]
+fillHole (world, output, writing, answer, part, end, code) =
+    hole = holeFrom (take (part, max 0 end))
+    if
+        !(isName hole.name) || code => "{" + part
+        !(mapContains (answer.bound, hole.name)) => unknownHole (writing, hole.name)
+        else => holeText (world, output, hole, filledIn (answer.bound, Variable hole.name)) + drop (part, wrapAdd (end, 1))
+isList term = match term
+    Apply "cons" _ => true
+    Apply "nil" _ => true
+    _ => false
+holeText : (World, List<Writing>, Hole, Term) -> string ![Halt, div]
+holeText (world, output, hole, value) =
+    parts = if isList value => itemsOf value else [value]
+    texts = if hole.how == "length" => [toString (if isList value => length parts else length (charsOf (written value, 0, 0)))] else mapList (parts, \one => partText (world, output, hole.how, one))
+    numbered_ = mapList (range (0, length texts) |> toList, \i => replace (tokenAt (texts, i), "{#}", toString i) ?: "")
+    join (filterList (numbered_, \one => one != ""), hole.between)
+// `{x shared}` marks a string, and `namedOnce` gives one that is written many times a name in front of the program
+sharedMark = "\e="
+partText : (World, List<Writing>, string, Term) -> string ![Halt, div]
+partText (world, output, how, part) = if
+    how == "" => outputOf (world, output, "", part)
+    how == "shared" => sharedMark + partText (world, output, "quoted", part) + sharedMark
+    how == "quoted" => match part
+        Node _ _ _ => outputOf (world, output, "", part)
+        _ => quoted (written part)
+    how == "id" => "t" + (replace (replace (exact part, "@", "") ?: "", ".", "_") ?: "")
+    else => outputOf (world, output, drop (how, 1), part)
+
+// ---- the generator: a definition in, a compiler out
+type Language =
+    reserved : List<string>
+    tokens : List<Part>
+    grammar : List<Relation>
+    rules : List<Rule>
+    asks : List<Rule>
+    refusals : List<Rule>
+
+
+reasonsFor (world, reasons, indent, depth) = foldList (reasons, "", \(all, one) => all + "\n" + indent + reasonText (world, one, indent, depth))
+reasonText (world, reason, indent, depth) = match reason
+    Without of terms => "nothing says: " + missingWords (of, terms)
+    Because of terms => inWords (of, terms) + (if depth > 3 => "" else reasonsFor (world, mapGet (world.known, keyOf (of, terms)) ?: [], indent + "  ", wrapAdd (depth, 1)))
+
+// the columns that some rule looks things up by: those hold a value, or a name that an earlier goal has bound
+columnsAsked (all, known, body) = (foldList (body, Asking(bound = known, columns = all), askGoal)).columns
+type Asking =
+    bound : List<string>
+    columns : Map<string, List<int>>
+askGoal (all, goal) =
+    columns = foldList (atomOf goal, all.columns, \(found, a) => foldList (range (0, length a.terms) |> toList, found, \(more, i) => askColumn (more, all.bound, a, i)))
+    Asking(columns = columns, bound = bindsOf (all.bound, goal))
+askFor_ (columns, name, i) = mapSet (columns, name, addNew (mapGet (columns, name) ?: [], i))
+askColumn (columns, bound, a, i) = match listGet (a.terms, i) ?: Variable "_"
+    Variable name => if listContains (bound, name) => askFor_ (columns, a.relation.name, i) else columns
+    _ => askFor_ (columns, a.relation.name, i)
+// a rule is also run from each of its goals, with that goal's names already bound
+askedByRule (columns, r) = foldList (range (0, length r.body) |> toList, columnsAsked (columns, foldList (r.head.terms, [], namesIn), r.body), \(all, i) => columnsAsked (all, [], startWith (r.body, i)))
+startWith (body, i) = listPrepend (without (body, i), listGet (body, i) ?: Differs nil nil)
+askedColumns language =
+    nodes = foldList (language.grammar, [=>], \(all, of) => askFor_ (all, of.name, wrapSub (length of.columns, 1)))
+    foldList (listConcat (language.rules, listConcat (language.asks, language.refusals)), askFor_ (askFor_ (nodes, inside_.name, 0), inside_.name, 3), askedByRule)
+
+refusedBy : (World, Rule) -> string ![Halt, div]
+refusedBy (world, r) = foldList (solve (world, r.body, emptyAnswer, 0, noLimit), "", \(all, answer) => refusalText (world, all, r, answer))
+refusalText (world, all, r, answer) =
+    line = max 1 (wholeOf (answer.bound, Variable "line"))
+    words = "Line ${line}: " + fill (Row(world = world, answer = answer), r.id)
+    if contains (all, words) => all else all + words + reasonsFor (world, answer.reasons, "  ", 0) + "\n"
+
+byLevel : (World, List<Rule>, Map<string, int>, int, int) -> World ![Halt, div]
+byLevel (world, rules, levels, level, top) = if level > top => world else byLevel (saturate (world, filterList (rules, \r => levelOf (levels, r.head.relation.name) == level)), rules, levels, wrapAdd (level, 1), top)
+
+// ---- refusing a definition that could go wrong in silence, as [VERIFY-DATALOG-LANGUAGE-REFUSALS] asks
+atomOf goal = match goal
+    Has a => [a]
+    Lacks a => [a]
+    Counts _ a => [a]
+    Collects _ _ a => [a]
+    _ => []
+namesIn (found, term) = match term
+    Variable name => if name == "_" => found else listAppend (found, name)
+    Apply _ xs => foldList (xs, found, namesIn)
+    _ => found
+bindsOf (found, goal) = match goal
+    Has a => foldList (a.terms, found, namesIn)
+    Counts result _ => namesIn (found, result)
+    Collects result _ _ => namesIn (found, result)
+    Adds _ _ total => namesIn (found, total)
+    _ => found
+needsOf (found, goal) = match goal
+    Differs left right => namesIn (namesIn (found, left), right)
+    Less left right => namesIn (namesIn (found, left), right)
+    Adds left right _ => namesIn (namesIn (found, left), right)
+    _ => found
+badAtom (known, id, a) = if
+    !(listContains (known, a.relation.name)) => "The rule '${id}' uses '${a.relation.name}', which nothing makes true. Add it to the grammar or give it a rule.\n"
+    length a.terms != length a.relation.columns => "The rule '${id}' gives '${a.relation.name}' ${length a.terms} terms, but it has ${length a.relation.columns} columns. Give it ${length a.relation.columns} terms.\n"
+    else => ""
+loose (id, bound, names) = foldList (filterList (names, \name => !(listContains (bound, name))), "", \(all, name) => all + "The rule '${id}' uses variable '${name}' where nothing binds it. Bind '${name}' in a 'has' of the rule.\n")
+badAtoms (known, r) = foldList (r.body, "", \(all, goal) => foldList (atomOf goal, all, \(more, a) => more + badAtom (known, r.id, a)))
+badRule (known, r) = badAtom (known, r.id, r.head) + badAtoms (known, r) + loose (r.id, foldList (r.body, [], bindsOf), foldList (r.body, foldList (r.head.terms, [], namesIn), needsOf))
+badRefusal (known, r) = badAtoms (known, r) + loose (r.id, foldList (r.body, ["line"], bindsOf), foldList (r.body, foldList (r.head.terms, [], namesIn), needsOf))
+// the grammar: every name must lead somewhere, and only one way
+ruleNames forms = foldList (forms, [], \(all, one) => addNew (all, one.rule))
+wrongForms (tokens, grammar) =
+    forms = mapList (grammar, \one => one.form)
+    rules = ruleNames forms
+    kinds = filterList (mapList (tokens, nameOfToken), \one => one != "")
+    names = filterList (mapList (forms, \one => one.name), \one => one != "")
+    clashes = foldList (rules, "", \(all, one) => if listContains (kinds, one) => all + "'${one}' names both a token and a rule. Rename one of them.\n" else all)
+    foldList (grammar, clashes + twice names, \(all, one) => all + wrongForm (kinds, rules, one))
+twice names = foldList (names, "", \(all, name) => if length (filterList (names, \one => one == name)) > 1 && !(contains (all, "'${name}'")) => all + "Two forms are called '${name}'. Rename one of them.\n" else all)
+shownForm given = if given.name == "" => "A form of '${given.rule}'" else "The form '${given.name}'"
+wrongForm (kinds, rules, one) =
+    given = one.form
+    labels = filterList (listTake (listDrop (one.columns, 1), wrapSub (length one.columns, 2)), \label => label == "line" || label == "node")
+    foldList (labels, foldList (given.parts, "", \(all, part) => all + wrongPart (kinds, rules, shownForm given, part)), \(all, label) => all + "${shownForm given} has a part called '${label}', which every form has already. Give it another label.\n")
+wrongPart (kinds, rules, form_, part) = match part
+    Exactly fixed => if fixed == "" => "${form_} has an empty word. Remove it.\n" else ""
+    Rule_ name => if listContains (rules, name) => "" else "${form_} uses '${name}', which has no form. Write one, or remove it.\n"
+    Token_ name _ _ => if listContains (kinds, name) => "" else "${form_} uses the token '${name}', which is not among the tokens. Add it to them.\n"
+    Labelled _ inner => wrongPart (kinds, rules, form_, inner)
+    Repeat inner _ _ => wrongPart (kinds, rules, form_, inner)
+    Either options => foldList (options, "", \(all, parts) => foldList (parts, all, \(more, one) => more + wrongPart (kinds, rules, form_, one)))
+    _ => "${form_} holds a character pattern. Make it a token first.\n"
+
+wrongDefinition language =
+    ready = listPrepend (mapList (language.grammar, \of => of.name), inside_.name) |> \all => listAppend (all, insideName)
+    known = foldList (listConcat (language.rules, language.asks), ready, \(all, r) => listAppend (all, r.head.relation.name))
+    foldList (language.rules, foldList (language.refusals, foldList (language.asks, wrongForms (language.tokens, language.grammar), \(all, r) => all + badAtoms (known, r)), \(all, r) => all + badRefusal (known, r)), \(all, r) => all + badRule (known, r))
+
+compileText (language, output, program) =
+    wrong = wrongDefinition language
+    if wrong != "" => "The definition is refused.\n" + trimEnd wrong else compileChecked (language, output, program)
+
+compileChecked (language, output, program) =
+    source = readProgram (language.tokens, language.reserved, language.grammar, program)
+    if source.wrong != "" => source.wrong else
+        said = foldList (source.said, World(facts = [=>], byValue = [=>], fresh = [=>], known = [=>], asked = askedColumns language, search = aboutLists ()), load)
+        levels = stratify (language.rules, [=>], 0)
+        world = byLevel (said, language.rules, levels, 0, foldList (mapValues levels, 0, \(a, b) => max a b))
+        refused = foldList (language.refusals, "", \(all, r) => all + refusedBy (world, r))
+        if refused != "" => trimEnd refused else outputOf (world, output, "", topOf source.said)
+topOf said = match said
+    [] => Symbol ""
+    [top, ..._] => lastOf top.terms
+
+compiler (language, output, program) =
+    handle Halt
+        because why => why
+    namedOnce (split (compileText (language, output, program), sharedMark) ?: [])
+
+manyTimes = 3
+type Shares =
+    seen : Map<string, int>
+    named : Map<string, string>
+    lines : List<string>
+isShared i = i % 2 == 1
+count_ (shares, one) =
+    times = wrapAdd (mapGet (shares.seen, one) ?: 0, 1)
+    label = "shared${wrapAdd (length shares.lines, 1)}"
+    if times == manyTimes => Shares(seen = mapSet (shares.seen, one, times), named = mapSet (shares.named, one, "(${label} ())"), lines = listAppend (shares.lines, "${label} () = ${one}\n")) else shares(seen = mapSet (shares.seen, one, times))
+namedOnce pieces =
+    shares = foldList (range (0, length pieces) |> toList, Shares(seen = [=>], named = [=>], lines = []), \(all, i) => if isShared i => count_ (all, tokenAt (pieces, i)) else all)
+    join (shares.lines, "") + join (mapList (range (0, length pieces) |> toList, \i => tokenAt (pieces, i) |> \one => if isShared i => mapGet (shares.named, one) ?: one else one), "")
+

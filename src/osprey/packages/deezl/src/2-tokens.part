@@ -1,0 +1,157 @@
+// ---- cutting a program into tokens. Of those that can come next, the longest match wins. When two
+// kinds match equally far, such as a word of the grammar and a name, both are tried and the grammar decides
+holdsByte (text, i, b) = if i >= length text => false else byteOf (text, i) == b || holdsByte (text, wrapAdd (i, 1), b)
+fitsByte (part, b) = match part
+    Among set => holdsByte (set, 0, b)
+    Between low high => b >= byteOf (low, 0) && b <= byteOf (high, 0)
+    Exactly one => length one == 1 && byteOf (one, 0) == b
+    Anything => true
+    Except inner => !(fitsByte (inner, b))
+    Either options => foldList (options, false, \(found, parts) => found || length parts == 1 && fitsByte (listGet (parts, 0) ?: UpTo "", b))
+    _ => false
+addNew (found, one) = if listContains (found, one) => found else listAppend (found, one)
+addAll (found, more) = foldList (more, found, addNew)
+// the program as bytes, and as lines to cut texts out of. Reading a byte of a long string takes Osprey longer the longer
+// the string is; reading one of a list does not
+type Source =
+    bytes : List<int>
+    lines : List<string>
+    starts : List<int>
+byteIn (text, i) = listGet (text.bytes, i) ?: 0
+withLine (text, line) = Source(bytes = listAppend (foldList (range (0, length line) |> toList, text.bytes, \(all, i) => listAppend (all, byteOf (line, i))), 10), lines = listAppend (text.lines, line), starts = listAppend (text.starts, length text.bytes))
+// old files write a letter as one byte, in Latin-1. A line that is no UTF-8 is read that way, so that no letter is lost
+readable line = match jsonQuote line
+    Success _ => line
+    Error _ => foldList (range (0, length line) |> toList, "", \(all, i) => all + (fromCodePoint (byteOf (line, i)) ?: ""))
+sourceFrom lines_ = foldList (mapList (lines_, readable), Source(bytes = [], lines = [], starts = []), withLine)
+lineOf (starts, i, low, high) = if wrapAdd (low, 1) >= high => low else half (wrapAdd (low, high)) |> \middle => if (listGet (starts, middle) ?: 0) <= i => lineOf (starts, i, middle, high) else lineOf (starts, i, low, middle)
+half n = try (intDiv (n, 2)) ?: 0
+cutOut (text, from, to) = if to <= from => "" else
+    line = lineOf (text.starts, from, 0, length text.starts)
+    start = listGet (text.starts, line) ?: 0
+    whole = listGet (text.lines, line) ?: ""
+    end = wrapSub (to, start)
+    if end <= length whole => slice (whole, wrapSub (from, start), end) else drop (whole, wrapSub (from, start)) + "\n" + cutOut (text, wrapAdd (wrapAdd (start, length whole), 1), to)
+
+isHere (text, i, word_) = wrapAdd (i, length word_) <= length text.bytes && sameFrom (text, i, word_, 0)
+sameFrom (text, i, word_, k) = k >= length word_ || byteIn (text, wrapAdd (i, k)) == byteOf (word_, k) && sameFrom (text, i, word_, wrapAdd (k, 1))
+
+// every place where a match of the part can end
+ends : (Part, Source, int) -> List<int> ![div]
+ends (part, text, i) = match part
+    Exactly fixed => if isHere (text, i, fixed) => [wrapAdd (i, length fixed)] else []
+    Token_ _ parts _ => endsInTurn (parts, text, i)
+    Labelled _ inner => ends (inner, text, i)
+    Either options => foldList (options, [], \(found, parts) => addAll (found, endsInTurn (parts, text, i)))
+    UpTo ending => endAfter (text, i, ending)
+    Nested open close => if isHere (text, i, open) => nestEnd (text, wrapAdd (i, length open), open, close, 1) else []
+    Repeat inner none more =>
+        once = ends (inner, text, i)
+        all = if more => endsAgain (inner, text, once, []) else once
+        if none => addNew (all, i) else all
+    _ => if i < length text.bytes && fitsByte (part, byteIn (text, i)) => [wrapAdd (i, 1)] else []
+endsFrom : (Part, Source, List<int>) -> List<int> ![div]
+endsFrom (part, text, starts) = foldList (starts, [], \(found, start) => addAll (found, ends (part, text, start)))
+endsInTurn : (List<Part>, Source, int) -> List<int> ![div]
+endsInTurn (parts, text, i) = foldList (parts, [i], \(starts, part) => endsFrom (part, text, starts))
+endsAgain : (Part, Source, List<int>, List<int>) -> List<int> ![div]
+endsAgain (inner, text, fresh, found) =
+    new = filterList (fresh, \one => !(listContains (found, one)))
+    if isEmpty new => found else endsAgain (inner, text, endsFrom (inner, text, new), listConcat (found, new))
+// where the bracket that opened here closes, with those inside it counted
+nestEnd (text, i, open, close, depth) = if
+    depth == 0 => [i]
+    i >= length text.bytes => []
+    isHere (text, i, close) => nestEnd (text, wrapAdd (i, length close), open, close, wrapSub (depth, 1))
+    isHere (text, i, open) => nestEnd (text, wrapAdd (i, length open), open, close, wrapAdd (depth, 1))
+    else => nestEnd (text, wrapAdd (i, 1), open, close, depth)
+endAfter (text, i, ending) = if
+    i >= length text.bytes => []
+    isHere (text, i, ending) => [wrapAdd (i, length ending)]
+    else => endAfter (text, wrapAdd (i, 1), ending)
+
+// most tokens never need a second try: each run of characters stops where the next part begins. Those are read in one go
+type Run =
+    bytes : List<bool>
+    least : int
+    most : int
+type Reader =
+    kind : string
+    how : string
+    part : Part
+    runs : List<Run>
+    direct : bool
+bytesOf part = mapList (range (0, 256) |> toList, \b => fitsByte (part, b))
+isBytes part = match part
+    Among _ => true
+    Between _ _ => true
+    Anything => true
+    Except inner => isBytes inner
+    Exactly one => length one == 1
+    Either options => foldList (options, true, \(fine, parts) => fine && length parts == 1 && isBytes (listGet (parts, 0) ?: UpTo ""))
+    _ => false
+noLimit = 1000000000
+oneByte = Run(bytes = [], least = 1, most = 1)
+runsOf : Part -> List<Run>
+runsOf part = match part
+    Exactly fixed => mapList (range (0, length fixed) |> toList, \i => oneByte(bytes = bytesOf (Among (slice (fixed, i, wrapAdd (i, 1))))))
+    Repeat inner none more => [Run(bytes = bytesOf inner, least = if none => 0 else 1, most = if more => noLimit else 1)]
+    Labelled _ inner => runsOf inner
+    _ => [oneByte(bytes = bytesOf part)]
+canRun part = match part
+    Exactly _ => true
+    Repeat inner _ _ => isBytes inner
+    Labelled _ inner => canRun inner
+    _ => isBytes part
+holds_ (run, b) = listGet (run.bytes, b) ?: false
+meets (one, other) = foldList (range (0, 256) |> toList, false, \(found, b) => found || holds_ (one, b) && holds_ (other, b))
+clear : (List<Run>, int, int) -> bool
+clear (runs, i, k) = match listGet (runs, k)
+    Success next => !(meets (listGet (runs, i) ?: oneByte, next)) && (next.least > 0 || clear (runs, i, wrapAdd (k, 1)))
+    Error _ => true
+isFixed run = run.least == run.most
+readerOf part =
+    parts = match part
+        Token_ _ inside _ => inside
+        _ => []
+    runs = foldList (parts, [], \(all, one) => if canRun one => listConcat (all, runsOf one) else all)
+    direct = foldList (parts, true, \(fine, one) => fine && canRun one) && foldList (range (0, length runs) |> toList, true, \(fine, i) => fine && (isFixed (listGet (runs, i) ?: oneByte) || clear (runs, i, wrapAdd (i, 1))))
+    Reader(kind = nameOfToken part, how = howUsed part, part = part, runs = runs, direct = direct)
+runOn (bytes, text, i, left) = if left > 0 && i < length text.bytes && (listGet (bytes, byteIn (text, i)) ?: false) => runOn (bytes, text, wrapAdd (i, 1), wrapSub (left, 1)) else i
+runAll (runs, k, text, i) = match listGet (runs, k)
+    Error _ => i
+    Success run =>
+        to = runOn (run.bytes, text, i, run.most)
+        if wrapSub (to, i) < run.least => -1 else runAll (runs, wrapAdd (k, 1), text, to)
+readTo : (Reader, Source, int) -> int ![div]
+readTo (reader, text, i) = if reader.direct => runAll (reader.runs, 0, text, i) else foldList (ends (reader.part, text, i), i, \(far, one) => max far one)
+
+wordKind text = "`" + text + "`"
+// `for` is not found at the start of `forest`
+endsAWord (text, one, to) = !(isWordByte (byteOf (one, wrapSub (length one, 1))) && isWordByte (byteIn (text, to)))
+isWordByte b = isLetter b || isDigit b
+endOfProgram = "the end of the program"
+howUsed part = match part
+    Token_ _ _ how => how
+    _ => ""
+nameOfToken part = match part
+    Token_ name _ _ => name
+    _ => ""
+// one character as a person sees it: an emoji keeps its style mark, its key cap, its skin tone and whatever is joined to it
+isHead b = b < 128 || b > 191
+charEnd (text, i) = if i < length text.bytes && !(isHead (byteIn (text, i))) => charEnd (text, wrapAdd (i, 1)) else i
+joiner = "‍"
+sticks (text, i) = foldList (["️", "⃣", "🏻", "🏼", "🏽", "🏾", "🏿"], false, \(found, one) => found || isHere (text, i, one))
+seenEnd (text, i) = charEnd (text, wrapAdd (i, 1)) |> \to => if
+    isHere (text, to, joiner) => seenEnd (text, wrapAdd (to, 3))
+    sticks (text, to) => seenEnd (text, to)
+    else => to
+seenColumn (text, i, at) = if i >= at => 1 else if byteIn (text, i) == 27 => seenColumn (text, wrapAdd (i, 2), at) else wrapAdd (seenColumn (text, seenEnd (text, i), at), 1)
+strangeText (text, i) = wordKind (cutOut (text, i, seenEnd (text, i)))
+
+type Spot =
+    at : int
+    line : int
+    start : int
+past (text, spot, to) = if spot.at >= to => spot else past (text, if byteIn (text, spot.at) == 10 => Spot(at = wrapAdd (spot.at, 1), line = wrapAdd (spot.line, 1), start = wrapAdd (spot.at, 1)) else spot(at = wrapAdd (spot.at, 1)), to)
+

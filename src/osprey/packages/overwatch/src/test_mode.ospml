@@ -174,33 +174,31 @@ module TestMode
 
     // --- Tests ---
 
-    (** Those of `constants` that the test `t` names outside what it hands to
-        one of the functions `names`, or none when it calls none of them. *)
-    export expectedBy (t : Types::CodeUnit, names, constants : List<Types::Decision>) =
-        calls = foldList (names, false, \(hit, n) => hit || contains (t.source, n))
-        match calls
-            false => []
-            true => match Lexer::read (t.source, t.language)
-                Error _ => []
-                Success toks => namedIn (Source::of toks, t.language, names, constants)
+    (** Those of `constants` that the test `t` expects: it compares something
+        with them, or writes them down for that. One that it only passes in is
+        not expected. *)
+    export expectedBy (t : Types::CodeUnit, constants : List<Types::Decision>) = match Lexer::read (t.source, t.language)
+        Error _ => []
+        Success toks =>
+            f = Source::of toks
+            body = (listGet (Units::find (f, Units::Place(lang = t.language, owner = "", inTest = true)), 0) ?: wholeOf f).body
+            filterList (constants, \c => fold (range (0, f.count), false, \(hit, i) => hit || (isSame (f, i, c.value) && isExpected (f, t.language, body, i, satAdd (i, 1), false))))
 
-    namedIn (f, lang, names, constants) =
-        handed = foldList (toList (range (0, f.count)), [], \(acc, i) => addHanded (acc, f, lang, names, i))
-        match isEmpty handed
-            true => []
-            false => filterList (constants, \c => isNamed (f, handed, c))
+    wholeOf (f : Source::File) = Units::Unit(symbol = "", name = "", from = 0, body = 0, to = f.count, isTest = true)
 
-    // What the call at `i` hands over, when it calls one of `names`.
-    addHanded (acc, f, lang, names, i) = match listContains (names, Source::sym (f, i))
-        false => acc
-        true => match Source::sym (f, satAdd (i, 1)) == "("
-            true => listAppend (acc, Tables::Item(from = satAdd (i, 1), to = Source::past (f, satAdd (i, 1))))
-            false => match Flows::isApplied lang
-                true => listConcat (acc, Flows::arguments (f, i))
-                false => acc
-
-    isNamed (f, handed, c : Types::Decision) =
-        fold (range (0, f.count), false, \(hit, i) => hit || (isSame (f, i, c.value) && !isWithin (handed, i)))
+    // Follows the constant in tokens `from`–`to` outwards. `through` is true
+    // once a call has made something else of it: then it is expected only where
+    // what stands beside it has been worked out, as in
+    // `assertEquals (Some (12), price)`, and not in `assertEquals (3, fee (12))`.
+    isExpected (f, lang, body, from, to, through) = match Flows::taker (f, lang, from, to)
+        [c] => match Flows::standing (f, lang, c, 0, body)
+            Flows::Used => isExpected (f, lang, body, c.from, c.to, true)
+            Flows::Titles => false
+            Flows::Dropped =>
+                b = Flows::beside (f, c)
+                others = listConcat (b.receiver, b.others)
+                !isEmpty others && (!through || !isEmpty (filterList (others, \x => Flows::hasCall (f, lang, x.from, x.to))))
+        _ => !through
 
     isSame (f, i, value) = match Source::isNumber (f, i)
         true => !contains (value, " ") && numberKey ((Source::tok (f, i)).text) == numberKey value

@@ -1,0 +1,76 @@
+// A language that takes JSON apart and puts it together again: name the columns, keep the rows, say what to show.
+path = called "path" (separated name ".")
+value = syntax "value"
+textToken = inner "text" ["\"", many (except (among "\"\n")), "\""]
+typed = together [name, ":", called "type" name]
+keys = "[{path quoted:, }]"
+column = "line {line} makes the column {n} of type {t}"
+wants = "line {line} uses {n} as {t}"
+writes = "line {line} writes a result"
+uses_ = "{v} uses {n}"
+needs = "{n} needs {m}"
+madeBy = "{e} makes {n}"
+itsName = ["name n", "node e"]
+use_ form_ part type_ = when "line {line} uses {n} as {=${type_}}" [a form_ ["line", part + " n"]]
+source form_ = [when column [a form_ ["line", "name n", "type t"]], when "something reads the data" [a form_ []], refuse "{t} is not a type. Use text, number or flag." [a form_ ["type t"], no "{t} is written {w}"]]
+// how a column is checked, read and kept, when its value is at a place in `whole`
+reads form_ whole =
+    find_ = "find (pair.${whole}, ${keys})"
+    [also "check" form_ "wrong (pair.place, \"{name}\", \"{type}\", ${find_})", also "value" form_ "    the_{name} = {type}Of (${find_})"]
+always form_ = [where "row" form_ ["{type} is written {w}"] "    the_{name} : {w}", where "json" form_ [] "JsonMember \"{name}\" ({type}Json row.the_{name})", also "same" form_ "the_{name} = the_{name}"]
+sorting = "    kept = listSortBy (kept, \\(a, b) => sign "
+
+reshape = foldList ([reads "field" "row", reads "part" "item", always "field", always "part", always "default", source "field", source "part", source "default"], [
+    skip [some (among " \t\r\n")], skip ["//", restOfLine],
+    is program "shaped" [many (called "lines" entry)] "",
+    is entry "root" ["from", path] "", also "root" "root" "{path quoted:, }",
+    is entry "inside" ["each", path] "", also "inside" "inside" "{path quoted:, }",
+    is entry "field" [typed, "at", path] "",
+    is entry "default" [typed, "at", path, "=", textToken] "",
+    also "check" "default" "wrongUnlessMissing (pair.place, \"{name}\", find (pair.row, ${keys}))", also "value" "default" "    the_{name} = textOr (find (pair.row, ${keys}), {text quoted})",
+    is entry "part" [typed, "in", path] "",
+    is entry "made" ["let", name, "=", value] "",
+    also "row" "made" "    the_{name} : float", also "let" "made" "    the_{name} = {value}", also "same" "made" "the_{name} = the_{name}", also "json" "made" "JsonMember \"{name}\" (numberJson row.the_{name})", also "finite" "made" "finite (place, \"{name}\", row.the_{name})",
+    is entry "flagged" ["keep", name] "", also "keep" "flagged" "    kept = filterList (kept, \\row => row.the_{name})",
+    is entry "same" ["keep", name, "is", textToken] "", also "keep" "same" "    kept = filterList (kept, \\row => row.the_{name} == {text quoted})",
+    is entry "other" ["drop", name, "is", textToken] "", also "keep" "other" "    kept = filterList (kept, \\row => row.the_{name} != {text quoted})",
+    is entry "over" ["keep", name, "over", number] "", also "keep" "over" "    kept = filterList (kept, \\row => row.the_{name} > {number}.0)",
+    is entry "under" ["keep", name, "under", number] "", also "keep" "under" "    kept = filterList (kept, \\row => row.the_{name} < {number}.0)",
+    is entry "largest" ["largest", name, "first"] "", also "sort" "largest" (sorting + "(b.the_{name}, a.the_{name}))"),
+    is entry "least" ["smallest", name, "first"] "", also "sort" "least" (sorting + "(a.the_{name}, b.the_{name}))"),
+    is entry "top" ["top", number] "", also "top" "top" "    kept = listTake (kept, {number})",
+    is entry "shown" ["show", called "names" (separated name ",")] "",
+    where "show" "shown" [every "columns" "c" "{node} shows {c}"] "JsonArray (mapList (rows, \\row => JsonObject [{columns @json:, }]))",
+    is entry "total" ["total", name, "by", called "key" name] "", also "show" "total" "totals (\"{key}\", \"{name}\", mapList (rows, \\row => Portion(key = row.the_{key}, amount = row.the_{name})))",
+    pass value ["(", value, ")"],
+    is value "named" [name] "the_{name}",
+    is value "number" [number] "{number}.0",
+    infix value "divided" ["/"] "floatDiv ({left}, {right})",
+    infix value "times" ["*"] "({left} * {right})",
+    infix value "sum" ["+", "-"] "({left} {op} {right})",
+
+    when "{=text} is written {=string}" [], when "{=number} is written {=float}" [], when "{=flag} is written {=bool}" [],
+    when "line {line} makes the column {n} of type {=number}" [a "made" ["line", "name n"]],
+    when madeBy [a "field" itsName], when madeBy [a "part" itsName], when madeBy [a "default" itsName], when madeBy [a "made" itsName],
+    when "{s} shows {e}" [a "shown" ["names", "node s"], "{n} is in {names}", madeBy],
+    use_ "flagged" "name" "flag", use_ "same" "name" "text", use_ "other" "name" "text", use_ "over" "name" "number", use_ "under" "name" "number", use_ "largest" "name" "number", use_ "least" "name" "number", use_ "total" "name" "number", use_ "total" "key" "text", use_ "named" "name" "number",
+    when uses_ [a "named" ["name n", "node p"], a "made" ["value v"], "{p} is inside {v}"],
+    when uses_ [a "named" ["name n", "node v"]],
+    when needs [a "made" ["name n", "value v"], "{v} uses {m}"],
+    when needs ["{n} needs {k}", "{k} needs {m}"],
+    when "{e} comes after {k} others" [a "made" itsName, number_ "k" "{n} needs {m}"],
+    but "shaped" [everyInOrder "ordered" "k" "e" "{e} comes after {k} others"] "type Row =\n{lines @row:\n}\nchecks pair = [{lines @check:, }]\ntoRow pair =\n{lines @value:\n}\n{ordered @let:\n}\n    Row({lines @same:, })\nunanswered place row = with (place, row, [{lines @finite:, }])\narrange rows =\n    kept = rows\n{lines @keep:\n}\n{lines @sort:\n}\n{lines @top:\n}\n    kept\nshown rows = {lines @show:}\nprint (run (readAll \"\", [{lines @root:}], [{lines @inside:}], \\pair => checks pair, \\pair => unanswered pair.place (toRow pair), \\pairs => shown (arrange (mapList (pairs, \\pair => toRow pair)))))",
+    when writes [a "shown" ["line"]], when writes [a "total" ["line"]],
+
+    refuse "Only a text can have a value to fall back on, and {n} is a {t}." [a "default" ["name n", "type t"], apart "t" "=text"],
+    refuse "{n} is a {t}, but this needs a {u}." ["line {line} uses {n} as {u}", "line {k} makes the column {n} of type {t}", apart "t" "u"],
+    refuse "There is no column called {n}." [wants, no "line {k} makes the column {n} of type {u}"],
+    refuse "There is no column called {n}." [a "shown" ["names"], "{n} is in {names}", no "line {k} makes the column {n} of type {u}"],
+    refuse "There are two columns called {n}." [column, "line {m} makes the column {n} of type {u}", below "m" "line"],
+    refuse "{n} is worked out from itself." [a "made" ["name n"], "{n} needs {n}"],
+    refuse "{n} looks inside an item, so say which list to go through with 'each'." [a "part" ["name n"], no (a "inside" [])],
+    refuse "There is one 'from' already." [a "root" ["line"], a "root" ["line m"], below "m" "line"],
+    refuse "There is one 'each' already." [a "inside" ["line"], a "inside" ["line m"], below "m" "line"],
+    refuse "Write one result: this is the second." [writes, "line {m} writes a result", below "m" "line"],
+    refuse "Read something from the data, for example 'id: number at id'." [no "something reads the data"],
+    refuse "Say what to write, with 'show' or 'total'." [no writes]], \(all, more) => listConcat (more, all))

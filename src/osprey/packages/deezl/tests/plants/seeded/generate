@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+import os, sys
+sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), "../..")]
+import seeded
+
+# L-systems: letters that rewrite to up to 300 letters, nested branches, odd angles, and seven kinds of broken program.
+# An angle stays below a few thousand degrees: beyond that two correct programs differ in the last digits of a double.
+from oracle import coords, expand
+
+rng, count, folder = seeded.arguments()
+HEADS = list("ABFGXY")
+ANGLES = ["0", "0.0", "1", "22.5", "25", "36", "60", "90", "120", "137.5", "180", "360", "7.000001", "1234.567", "45.123456"]
+
+def balanced_body(n, letters):
+    parts, depth = [], 0
+    while len(parts) < n:
+        r = rng.random()
+        if r < 0.12 and depth < 40:
+            parts.append("["); depth += 1
+        elif r < 0.24 and depth > 0:
+            parts.append("]"); depth -= 1
+        elif r < 0.5 and letters:
+            parts.append(rng.choice(letters))
+        elif r < 0.75:
+            parts.append(rng.choice(["F", "f"]))
+        else:
+            parts.append(rng.choice(["+", "-"]))
+    parts += ["]"] * depth
+    return "".join(parts) if parts else "F"
+
+def valid_text(i):
+    while True:
+        heads = rng.sample(HEADS, rng.randint(1, 4))
+        rules = {}
+        for h in heads:
+            n = rng.choice([1, 2, 3, 5, 8, 15, 30]) if rng.random() < 0.9 else rng.randint(40, 300)
+            rules[h] = balanced_body(n, [x for x in heads if x != h])
+        axiom = "".join(rng.choice(heads + ["F", "f", "+", "-"]) for _ in range(rng.randint(1, 6)))
+        angle = rng.choice(ANGLES)
+        steps = rng.choice([0, 1, 2, 3, 4, 5])
+        while len(expand(axiom, rules, steps)) > 40000:
+            steps -= 1
+        text = f"// generated program {i}\naxiom {axiom}\nangle {angle}\nsteps {steps}\n" + "".join(f"{h} -> {b}\n" for h, b in rules.items())
+        if coords(text):
+            return text
+
+def broken(kind):
+    start = "axiom F\nangle 90\nsteps 2\n"
+    return {
+        "undefined": lambda: (valid_text(kind) + "Z -> F+Q\n", "Rule Z uses Q, which nothing rewrites."),
+        "axiom": lambda: (start.replace("axiom F", "axiom FQ") + "F -> FF\n", "The axiom uses Q, which nothing rewrites."),
+        "twice": lambda: (start + "F -> FF\nF -> F+F\n", "Rule F is written more than once."),
+        "order": lambda: (start + f"F -> {rng.choice(['F]F[F', ']F[', 'F]+[F', '+]F['])}\n", "I found `]`"),
+        "unclosed": lambda: (start + "F -> F[+F\n", "I found the end of the program"),
+        "syntax": lambda: (rng.choice([start + "F = FF\n", "axiom F\nangle -5\nsteps 2\n", "axiom F\nsteps 2\n", "axiom F\nangle 90\n", start + "a -> F\n", start + "F ->\n", start + "axiom F\n", "angle 90\nsteps 2\n", start + "F -> F*F\n"]), "I found "),
+    }[kind]()
+
+
+for i in range(count):
+    kind = rng.choice(["valid"] * 6 + ["undefined", "axiom", "twice", "order", "unclosed", "syntax"])
+    if kind == "valid":
+        text = valid_text(i)
+        expected = "".join("%.9f %.9f %.9f %.9f\n" % line for line in coords(text))
+    else:
+        text, sentence = broken(kind)
+        expected = seeded.refused(sentence)
+    seeded.write(folder, f"{i:04d}-{kind}", text, expected)

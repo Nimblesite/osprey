@@ -1,0 +1,140 @@
+// Turns the sources of functions and tests into vectors of what they mean
+// ([OVERWATCH-EMBED]).
+//
+// A model that has learned what code and words mean does this, and nothing else
+// may. Counting, comparing or hashing the words of two sources is about their
+// spelling. When the model cannot be reached there are no vectors, and a scan
+// says so.
+
+namespace overwatch
+
+(** Asks the embedding model for the vectors that are not known yet. *)
+module Embed
+    // Vectors are kept each time this many are new, so a pass that is cut short
+    // goes on where it ended.
+    STEP = 512
+
+    // A text without a vector, and the key it will be kept under.
+    type Missing =
+        key : string
+        text : string
+
+    (** What the model reads of `u`: its source as it stands, whether it is a
+        function or a test, as far as `knobs` let it read. No path, no name and
+        no other text goes with it. *)
+    export textOf (u : Types::CodeUnit, knobs : Knobs::Values) = take (u.source, knobs.embedBytes)
+
+    (** The key under which the vector of `u` is kept. *)
+    export keyOf (u : Types::CodeUnit, knobs : Knobs::Values) = match knobs.embedBytes >= byteLength u.source
+        true => u.contentHash
+        false => Hash::digest (textOf (u, knobs))
+
+    (** The name of the model that `cfg` asks for vectors. *)
+    export modelOf cfg =
+        to = endpointOf cfg
+        "${to.provider}/${to.model}"
+
+    endpointOf (cfg : Types::Config) =
+        Provider::endpoint (Provider::Embedding, cfg.embedProvider, cfg.embedModel, cfg.embedUrl, cfg.embedApiKeyEnv, cfg.knobs.embedSeconds)
+
+    (** Those of `units` that `known` has no vector for. *)
+    export unknown (known : Vectors::Store, units, knobs) =
+        filterList (units, \u => !mapContains (known.packed, keyOf (u, knobs)))
+
+    (** `known` with a vector for each of `units`. `keep` puts what is known so
+        far on disk, and `tell` is told how far it got. Nothing is asked when
+        nothing is missing. *)
+    export fill (known : Vectors::Store, units, cfg : Types::Config, keep, tell) =
+        knobs = cfg.knobs
+        texts = mapValues (foldList (unknown (known, units, knobs), Map (), \(m, u) => mapSet (m, keyOf (u, knobs), Missing(key = keyOf (u, knobs), text = textOf (u, knobs)))))
+        to = endpointOf cfg
+        match texts
+            [] => Success(value = known)
+            _ => Provider::during (to, \line => filled (line, to, known, texts, knobs.embedBatch, keep, tell))
+
+    // `msg`, and what to do when there is no embedding model.
+    withHelp (msg, to : Provider::Endpoint) =
+        start = match to.provider
+            "ollama" => "Install Ollama from https://ollama.com and run `ollama pull ${to.model}`"
+            _ => "Look at the settings under [embed]"
+        "${msg}. Overwatch compares functions and tests by what they mean, and it has no other way to do that. ${start}, then try again"
+
+    filled (line, to, known, texts, batchSize, keep, tell) = match line
+        Error msg => Error(message = withHelp (msg, to))
+        Success open => fold (range (0, pieces (texts, STEP)), Success(value = known), \(acc, i) => step (acc, open, texts, i, batchSize, keep, tell))
+
+    // How many times `size` items it takes to go through `items`.
+    pieces (items, size) = satAdd (try (intDiv (satSub (listLength items, 1), size)) ?: 0, 1)
+
+    piece (items, size, i) = listSlice (items, satMul (i, size), satMul (satAdd (i, 1), size))
+
+    // Some of the texts, and what is known then put on disk.
+    step (acc, line, texts, i, batchSize, keep, tell) = match acc
+        Error msg => Error(message = msg)
+        Success known =>
+            some = piece (texts, STEP, i)
+            _ = tell "Asking ${line.to.model} what functions and tests mean: ${satMul (i, STEP)} of ${listLength texts}"
+            match fold (range (0, pieces (some, batchSize)), Success(value = known), \(done, k) => batch (done, line, piece (some, batchSize, k)))
+                Error msg => Error(message = withHelp (msg, line.to))
+                Success next => match keep next
+                    Error msg => Error(message = msg)
+                    Success _ => Success(value = next)
+
+    batch (acc, line, texts) = match acc
+        Error msg => Error(message = msg)
+        Success known => match asked (line, mapList (texts, \t => t.text))
+            Error msg => Error(message = msg)
+            Success vectors => match listLength vectors == listLength texts
+                false => Provider::failed (line, "it gave ${listLength vectors} vectors for ${listLength texts} texts")
+                true => fold (range (0, listLength texts), Success(value = known), \(done, i) => addVector (done, line, listGet (texts, i), listGet (vectors, i)))
+
+    addVector (acc, line, text, vector) = match acc
+        Error msg => Error(message = msg)
+        Success known => match text
+            Error _ => acc
+            Success t => match packed vector
+                Error msg => Provider::failed (line, "it gave ${msg}")
+                Success v => Success(value = withVector (known, t.key, v))
+
+    withVector (known : Vectors::Store, key, packed) = known(packed = mapSet (known.packed, key, packed))
+
+    packed vector = match vector
+        Success (JsonArray items) => match foldList (items, Success(value = []), addNumber)
+            Error msg => Error(message = msg)
+            Success values => Vectors::pack values
+        Success _ => Error(message = "a vector that is no list")
+        Error _ => Error(message = "no vector")
+
+    addNumber (acc, node) = match acc
+        Error msg => Error(message = msg)
+        Success values => match node
+            JsonFloat x => Success(value = listAppend (values, x))
+            JsonInt n => Success(value = listAppend (values, toFloat n))
+            _ => Error(message = "a vector that does not only hold numbers")
+
+    // --- One question ---
+
+    // The vectors that the model gives for `texts`, in their order, as JSON.
+    asked (line, texts) = match line.to.provider
+        "ollama" => vectorsAt (Provider::post (line, "/api/embed", manyBody (line.to.model, texts)), line, "embeddings", itself)
+        "gemini" => vectorsAt (Provider::post (line, "/v1beta/models/${line.to.model}:batchEmbedContents", geminiBody (line.to.model, texts)), line, "embeddings", \x => jsonField x "values" ?: JsonNull)
+        _ => vectorsAt (Provider::post (line, "/embeddings", manyBody (line.to.model, texts)), line, "data", \x => jsonField x "embedding" ?: JsonNull)
+
+    itself node = node
+
+    vectorsAt (answered, line, name, vectorOf) = match answered
+        Error msg => Error(message = msg)
+        Success doc => match jsonField doc name
+            Success (JsonArray items) => Success(value = mapList (items, vectorOf))
+            Success _ => Provider::failed (line, "its `${name}` is no list")
+            Error _ => Provider::failed (line, "its answer has no `${name}`")
+
+    manyBody (model, texts) =
+        JsonObject [JsonMember "model" (JsonString model), JsonMember "input" (JsonArray (mapList (texts, \t => JsonString t)))]
+
+    geminiBody (model, texts) =
+        JsonObject [JsonMember "requests" (JsonArray (mapList (texts, \t => geminiText (model, t))))]
+
+    geminiText (model, text) =
+        parts = JsonArray [JsonObject [JsonMember "text" (JsonString text)]]
+        JsonObject [JsonMember "model" (JsonString "models/${model}"), JsonMember "content" (JsonObject [JsonMember "parts" parts])]

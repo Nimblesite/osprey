@@ -54,7 +54,7 @@ const file = (fsPath) => ({ fsPath, toString: () => `file://${fsPath}` })
 /** The editor with `root` open, and `settings` as a person made them. */
 export function editor(root, settings) {
   const events = { settings: new EventEmitter(), folders: new EventEmitter(), changed: new EventEmitter(), created: new EventEmitter(), deleted: new EventEmitter() }
-  const seen = { commands: new Map(), trees: new Map(), status: undefined, panels: [], messages: [], opened: [], clipboard: '', asked: new Set(), ran: [] }
+  const seen = { commands: new Map(), trees: new Map(), status: undefined, tooltips: [], panels: [], messages: [], opened: [], clipboard: '', asked: new Set(), ran: [] }
   const answers = []
   const say = (text) => void seen.messages.push(text)
 
@@ -125,7 +125,7 @@ export function editor(root, settings) {
     },
     window: {
       activeColorTheme: { kind: 2 },
-      createStatusBarItem: () => (seen.status = { show: () => {}, dispose: () => {} }),
+      createStatusBarItem: () => (seen.status = { show: () => void seen.tooltips.push(seen.status.tooltip), dispose: () => {} }),
       registerTreeDataProvider: (view, provider) => {
         seen.trees.set(view, provider)
         return disposable()

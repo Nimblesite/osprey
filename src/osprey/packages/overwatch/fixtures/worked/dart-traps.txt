@@ -1,0 +1,57 @@
+Dart, written to mislead: a `switch` expression, an interpolated text, two texts side by side, empty cases that share an answer, and a case that does not fall through.
+
+given ["A B", "C D", "zz"]
+sw (code)
+    code = "A B": "x", without its branches "[A B]"
+    code = "C D": "[C D]"
+    code = "zz": "[zz]"
+swExpr (code)
+    is not read
+interp (code)
+    code = "A B": "x", without its branches unknown
+adjacent (code)
+    code = "A B": unknown, without its branches "A B!"
+    code = "C D": "C D!"
+    code = "zz": "zz!"
+noFall (code)
+    code = "A B": "x", without its branches "A B!"
+    code = "C D": "x", without its branches "C D!"
+    code = "zz": "zz!"
+stops (code, flag)
+    code = "A B": unknown, without its branches "A B!"
+    code = "C D": "y", without its branches "C D!"
+    code = "zz": "zz!"
+=== lib/traps.dart
+String sw(String code) {
+  switch (code) {
+    case 'A B':
+      return 'x';
+    default:
+      return '[' + code + ']';
+  }
+}
+
+String swExpr(String code) => switch (code) { 'A B' => 'x', _ => code + '!' };
+
+String interp(String code) => code == 'A B' ? 'x' : '[$code]';
+
+String adjacent(String code) => code == 'A B' ? 'x' 'y' : code + '!';
+
+String noFall(String code) {
+  switch (code) {
+    case 'A B':
+    case 'C D':
+      return 'x';
+  }
+  return code + '!';
+}
+
+String stops(String code, bool flag) {
+  switch (code) {
+    case 'A B':
+      if (flag) return 'x';
+    case 'C D':
+      return 'y';
+  }
+  return code + '!';
+}

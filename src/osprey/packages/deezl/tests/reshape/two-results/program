@@ -1,0 +1,3 @@
+s: text at status
+show s
+total s by s

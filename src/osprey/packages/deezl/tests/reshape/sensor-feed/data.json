@@ -1,0 +1,48 @@
+{
+ "type": "FeatureCollection",
+ "metadata": {
+  "count": 4
+ },
+ "features": [
+  {
+   "type": "Feature",
+   "id": "a1",
+   "properties": {
+    "mag": 4.7,
+    "place": "12 km N of Harbour",
+    "tsunami": false,
+    "depth": 10
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "b2",
+   "properties": {
+    "mag": -0.3,
+    "place": "Old Quarry",
+    "tsunami": false,
+    "depth": 0.5
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "c3",
+   "properties": {
+    "mag": 6.1,
+    "place": "Trench \"East\"",
+    "tsunami": true,
+    "depth": 33
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "d4",
+   "properties": {
+    "mag": 5,
+    "place": "東の海",
+    "tsunami": false,
+    "depth": 8
+   }
+  }
+ ]
+}

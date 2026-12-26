@@ -1,0 +1,33 @@
+PHP: `$this->assertSame` with written texts in a method with a return type, a test whose texts come from a data provider, and a helper.
+
+tests/RatesTest.php RatesTest.testSeaAndRoadHaveARate is closed
+    says "weekly", "Kiel -> Riga (sea)", "daily", "Kiel -> Bonn (road)"
+tests/RatesTest.php RatesTest.testEveryLaneHasARate is not closed
+    says ""
+tests/RatesTest.php RatesTest.testLeavesItToAHelper is not closed
+    says nothing
+
+=== tests/RatesTest.php
+<?php
+
+use PHPUnit\Framework\TestCase;
+
+final class RatesTest extends TestCase
+{
+    public function testSeaAndRoadHaveARate(): void
+    {
+        $this->assertSame('weekly', rateFor('Kiel -> Riga (sea)'));
+        $this->assertSame('daily', rateFor('Kiel -> Bonn (road)'));
+    }
+
+    /** @dataProvider lanes */
+    public function testEveryLaneHasARate(string $lane): void
+    {
+        $this->assertNotSame('', rateFor($lane));
+    }
+
+    public function testLeavesItToAHelper(): void
+    {
+        $this->checkEveryLane();
+    }
+}

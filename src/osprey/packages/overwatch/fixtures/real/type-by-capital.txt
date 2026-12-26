@@ -1,0 +1,54 @@
+A function of the Dart frontend of Nimblesite/osprey at commit 9b8c916. `int Answer() => 42; var x = Answer();` does not compile, since it takes the call for a constructor.
+
+unseen src/hierarchy.rs written_type
+    the assumption is in a property of the text, not in a text
+
+=== src/hierarchy.rs
+pub(super) fn top_var_inferred_type(var: &super::ast::DartVar) -> Option<DartType> {
+    if let Some(ty) = &var.ty {
+        return Some(ty.clone());
+    }
+    written_type(var.init.as_ref()?, var.pos)
+}
+
+/// The type a literal or constructor call plainly has, an untyped list
+/// literal taking its first element's.
+pub(super) fn written_type(mut expr: &DartExpr, at: osprey_ast::Position) -> Option<DartType> {
+    while let DartExpr::Cascade { target, .. } = expr {
+        expr = target;
+    }
+    let (name, args, pos) = match expr {
+        DartExpr::Int(_) => ("int".to_owned(), Vec::new(), at),
+        DartExpr::Float(_) => ("double".to_owned(), Vec::new(), at),
+        DartExpr::Bool(_) => ("bool".to_owned(), Vec::new(), at),
+        DartExpr::Str(_) | DartExpr::Interpolated(_) => ("String".to_owned(), Vec::new(), at),
+        DartExpr::List(_, _, Some(ty)) | DartExpr::Map(_, Some(ty)) => return Some(ty.clone()),
+        DartExpr::List(items, pos, None) => {
+            let elem = written_type(items.first()?, *pos)?;
+            ("List".to_owned(), vec![elem], *pos)
+        }
+        DartExpr::Map(..) | DartExpr::MapElements(..) => ("Map".to_owned(), Vec::new(), at),
+        DartExpr::Call {
+            callee,
+            type_args,
+            pos,
+            ..
+        } => match callee.as_ref() {
+            DartExpr::Ident(n) if n.chars().next().is_some_and(char::is_uppercase) => {
+                (n.clone(), type_args.clone(), *pos)
+            }
+            _ => return None,
+        },
+        _ => return None,
+    };
+    Some(DartType::Named { name, args, pos })
+}
+=== tests/hierarchy.rs
+//! Top-level variables take the type of what they are given.
+use osprey_syntax::dart::top_level_type;
+
+#[test]
+fn a_constructor_call_gives_its_class() {
+    assert_eq!(top_level_type("var box = Box(1);"), Some("Box".to_owned()));
+    assert_eq!(top_level_type("var name = 'a';"), Some("String".to_owned()));
+}

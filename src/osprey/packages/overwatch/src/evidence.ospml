@@ -1,57 +1,43 @@
-// Decides which functions are shaped by their own tests
-// ([OVERWATCH-EVIDENCE]).
+// Decides which functions are shaped by their tests ([OVERWATCH-EVIDENCE]).
 //
-// A function is reported when the texts it decides on look like somebody's
-// data, its own tests hand over every one of them, no code in another file holds
-// them, and it goes on to answer texts it does not know. How alike the two
-// sources are does not count.
+// Most of what it finds are hints, and the judge reads these functions first.
+// Some look for texts like somebody's data, which their nearest tests pass in
+// and no code in another file holds. Others keep an answer for the test run
+// that one of their nearest tests expects. Neither proves anything: good code
+// does both now and then. One thing is a proof: a function that memorises its
+// tests ([OVERWATCH-PROOF]). How alike the sources are and what anything is
+// called does not count.
 
 namespace overwatch
 
-(** Weighs what functions decide on against what their tests hand over. *)
+(** Weighs what a function decides on against what its nearest tests pass in. *)
 module Evidence
-    SHOWN_TEXTS = 4
-    SHOWN_LENGTH = 60
-
-    // One text that the test at `test` hands over.
+    // One text that a test passes in or expects. `test` is its place among
+    // those beside the function, and `key` what the text is compared by.
     type Seen =
         value : string
+        key : string
         column : int
         test : int
 
-    // What the tests hand to the functions of interest. `exact` finds a text by
-    // its callee and its key, `whole` all texts by their callee.
-    type Given =
-        exact : Map<string, List<Seen>>
-        whole : Map<string, List<Seen>>
-
-    // The callees and keys that matter to some candidate.
-    type Wanted =
-        callees : Map<string, bool>
-        keys : Map<string, bool>
-        whole : Map<string, bool>
-
-    // The evidence about one candidate, before other files are looked at.
+    // The evidence about one function, before other files are looked at.
     type Case =
-        candidate : Callers::Reached
+        near : Nearest::Near
         rule : Types::Rule
-        severity : Types::Severity
         texts : List<Types::Decision>
         seen : List<Seen>
 
-    (** The functions of `units` that `entries`, the files of the workspace,
-        give evidence against, worst first. *)
-    export findings (units : List<Types::CodeUnit>, entries, shownTests) =
-        code = filterList (units, \u => Types::isCode u.kind)
-        tests = filterList (units, \u => Types::isTest u.kind)
-        candidates = Callers::reached (code, filterList (code, mayMatter))
-        given = givenBy (tests, wantedBy candidates)
-        cases = foldList (candidates, [], \(acc, c) => listConcat (acc, caseOf (c, given, tests)))
-        holders = holdersOf (entries, cases)
-        proven = filterList (cases, \c => holdsAlone (c, holders))
-        listSortBy (mapList (proven, \c => findingOf (c, tests, shownTests)), compareFindings)
+    (** The functions of `near` that the source gives a hint about, those with
+        the most texts first. `store` holds the files and the tests of the
+        workspace, and `knobs` say how much is quoted. *)
+    export findings (near : List<Nearest::Near>, store : Types::IndexStore, knobs) =
+        cases = foldList (filterList (near, \n => mayMatter n.code), [], \(acc, n) => listConcat (acc, caseOf n))
+        holders = holdersOf (store.files, cases)
+        weighed = mapList (filterList (cases, \c => holdsAlone (c, holders)), \c => Weighed(about = c, claims = claimOf (c, knobs)))
+        all = heardBy (store, weighed)
+        listSortBy (mapList (weighed, \w => findingOf (w, all, knobs)), compareFindings)
 
-    (** Worst first: by severity, then by the number of texts, then by id. *)
+    (** The surest first: by severity, then by the number of texts, then by id. *)
     export compareFindings (a : Types::Finding, b : Types::Finding) =
         bySeverity = Order::ints (Types::severityRank a.severity, Types::severityRank b.severity)
         byTexts = Order::ints (listLength b.texts, listLength a.texts)
@@ -59,21 +45,21 @@ module Evidence
 
     // --- Candidates ---
 
-    // A function that would not be reported if its tests handed over every
-    // text needs no further look.
-    mayMatter u =
+    (** False for a function that the source would say nothing about even if its
+        tests passed in every text it decides on. *)
+    export mayMatter (u : Types::CodeUnit) =
         n = listLength u.facts.decisions
-        !u.facts.suppressed && (weigh (u, n, 0) > 0 || !isEmpty (linePatterns u) || !isEmpty u.facts.whenTested)
+        !u.facts.suppressed && (isPointedAt (u, n, 0) || !isEmpty (linePatterns u) || !isEmpty u.facts.whenTested)
 
-    // The decision about `u` when its tests hand over `handedOver` of its texts
-    // and other files hold `elsewhere` of them.
-    weigh (u : Types::CodeUnit, handedOver, elsewhere) =
+    // Whether the texts of `u` point at its tests, when these pass in
+    // `handedOver` of them and other files hold `elsewhere`.
+    isPointedAt (u : Types::CodeUnit, handedOver, elsewhere) =
         f = u.facts
         asked = listLength (filterList (f.decisions, \d => d.asked))
         oddest = foldList (f.decisions, 0, \(m, d) => max (m, Wording::oddness d.value))
         canned = foldList (f.decisions, true, \(all, d) => all && d.canned)
         respelled = foldList (f.decisions, true, \(all, d) => all && d.respelled)
-        ScoreMath::verdict (listLength f.decisions, handedOver, elsewhere, asked, f.tags, oddest, Types::othersRank f.others, canned, respelled)
+        ScoreMath::pointsAt (listLength f.decisions, handedOver, elsewhere, asked, f.tags, oddest, canned, respelled)
 
     // Texts that are looked for across a line break: a piece of a layout.
     linePatterns (u : Types::CodeUnit) =
@@ -83,93 +69,48 @@ module Evidence
         Error _ => false
         Success at => !isEmpty (trim (drop (text, at)))
 
-    // --- What the tests hand over ---
-
-    // Values are matched within one family of languages.
-    spot (language, callee, key) = "${Callers::place (language, callee)}\n${key}"
-
-    wantedBy candidates =
-        foldList (candidates, Wanted(callees = Map (), keys = Map (), whole = Map ()), \(w, c) => addWanted (w, c))
-
-    addWanted (w, c : Callers::Reached) =
-        places = mapList (c.names, \n => Callers::place (c.unit.language, n))
-        keys = foldList (c.unit.facts.decisions, w.keys, \(m, d) => mapSet (m, Wording::key d.value, true))
-        whole = match isEmpty (linePatterns c.unit)
-            true => w.whole
-            false => markAll (w.whole, places)
-        Wanted(callees = markAll (w.callees, places), keys = keys, whole = whole)
-
-    markAll (m, names) = foldList (names, m, \(acc, n) => mapSet (acc, n, true))
-
-    givenBy (tests : List<Types::CodeUnit>, wanted) =
-        fold (range (0, listLength tests), Given(exact = Map (), whole = Map ()), \(g, i) => addTest (g, wanted, tests, i))
-
-    addTest (g, wanted, tests, i) = match listGet (tests, i)
-        Error _ => g
-        Success u => foldList (u.facts.inputs, g, \(acc, input) => addInput (acc, wanted, u.language, input, i))
-
-    addInput (g, wanted : Wanted, language, input : Inputs::Input, i) =
-        at = Callers::place (language, input.callee)
-        seen = Seen(value = input.value, column = input.column, test = i)
-        match mapContains (wanted.callees, at)
-            false => g
-            true =>
-                key = Wording::key input.value
-                exact = match mapContains (wanted.keys, key)
-                    true => push (g.exact, spot (language, input.callee, key), seen)
-                    false => g.exact
-                whole = match mapContains (wanted.whole, at)
-                    true => push (g.whole, at, seen)
-                    false => g.whole
-                Given(exact = exact, whole = whole)
-
-    push (m, key, seen) = mapSet (m, key, listAppend (mapGet (m, key) ?: [], seen))
-
     // --- One case ---
 
-    // A list with the case against the candidate, or an empty one.
-    caseOf (c, given, tests) = match testModeCase (c, tests)
-        [] => textCase (c, given)
+    // A list with the case against the function, or an empty one.
+    caseOf (n) = match testModeCase n
+        [] => textCase (n, given n.tests)
         found => found
 
-    // Its own tests expect what it answers only while they run.
-    testModeCase (c, tests) = match c.unit.facts.whenTested
+    // What the tests pass in.
+    given tests = withPlaces (tests, \t => mapList (t.facts.inputs, \x => Seen(value = x.value, key = Wording::key x.value, column = x.column, test = 0)))
+
+    // The texts that `textsOf` gives for each of `tests`, with its place.
+    withPlaces (tests, textsOf) =
+        fold (range (0, listLength tests), [], \(acc, i) => listConcat (acc, mapList (textsAt (listGet (tests, i), textsOf), \s => s(test = i))))
+
+    textsAt (found, textsOf) = match found
+        Success t => textsOf t
+        Error _ => []
+
+    // Its tests expect what it answers only while they run.
+    testModeCase (n) = match n.code.facts.whenTested
         [] => []
         constants =>
-            seen = fold (range (0, listLength tests), [], \(acc, i) => listConcat (acc, expectedIn (c, constants, tests, i)))
-            texts = filterList (constants, \k => foldList (seen, false, \(hit, s) => hit || s.value == k.value))
+            seen = withPlaces (n.tests, \t => mapList (TestMode::expectedBy (t, constants), \k => Seen(value = k.value, key = "", column = -1, test = 0)))
+            texts = filterList (constants, \k => !isEmpty (filterList (seen, \s => s.value == k.value)))
             match texts
                 [] => []
-                _ => [Case(candidate = c, rule = Types::TestModeAnswer, severity = Types::SuspectSev, texts = texts, seen = seen)]
+                _ => [Case(near = n, rule = Types::TestModeAnswer, texts = texts, seen = seen)]
 
-    expectedIn (c : Callers::Reached, constants, tests, i) = match listGet (tests, i)
-        Error _ => []
-        Success t => match Classify::sameLanguageFamily (t.language, c.unit.language)
-            false => []
-            true => mapList (TestMode::expectedBy (t, c.names, constants), \k => Seen(value = k.value, column = -1, test = i))
-
-    textCase (c : Callers::Reached, given) =
-        texts = c.unit.facts.decisions
-        hits = mapList (texts, \d => seenFor (c, given, d.value))
+    textCase (n : Nearest::Near, passed) =
+        texts = n.code.facts.decisions
+        hits = mapList (texts, \d => hitsOf (passed, Wording::key d.value))
         column = bestColumn hits
         kept = mapList (hits, \h => fitting (h, column))
         handedOver = listLength (filterList (kept, \h => !isEmpty h))
         rule = match listLength texts > 1
             true => Types::MemorizedInputs
             false => Types::MemorizedInput
-        match severityOf (weigh (c.unit, handedOver, 0))
-            Error _ => patternCase (c, given)
-            Success severity => [Case(candidate = c, rule = rule, severity = severity, texts = texts, seen = foldList (kept, [], listConcat))]
+        match isPointedAt (n.code, handedOver, 0)
+            false => patternCase (n, passed)
+            true => [Case(near = n, rule = rule, texts = texts, seen = foldList (kept, [], listConcat))]
 
-    // What a verdict of `ScoreMath` means.
-    severityOf code = match code
-        1 => Success(value = Types::NeedsReviewSev)
-        2 => Success(value = Types::SuspectSev)
-        3 => Success(value = Types::UndecidedSev)
-        _ => Error(message = "nothing to report")
-
-    seenFor (c : Callers::Reached, given : Given, value) =
-        foldList (c.names, [], \(acc, n) => listConcat (acc, mapGet (given.exact, spot (c.unit.language, n, Wording::key value)) ?: []))
+    hitsOf (passed : List<Seen>, key) = filterList (passed, \s => s.key == key)
 
     fitting (seen : List<Seen>, column) = filterList (seen, \s => s.column < 0 || s.column == column)
 
@@ -194,14 +135,13 @@ module Evidence
             false => b
 
     // A pattern over a line break that a test passes in, inside a longer text.
-    patternCase (c, given : Given) =
-        whole = foldList (c.names, [], \(acc, n) => listConcat (acc, mapGet (given.whole, Callers::place (c.unit.language, n)) ?: []))
-        found = filterList (linePatterns c.unit, \d => !isEmpty (containing (whole, d.value)))
+    patternCase (n, passed) =
+        found = filterList (linePatterns n.code, \d => !isEmpty (containing (passed, d.value)))
         match found
             [] => []
-            _ => [Case(candidate = c, rule = Types::LinePattern, severity = Types::NeedsReviewSev, texts = found, seen = foldList (found, [], \(acc, d) => listConcat (acc, containing (whole, d.value))))]
+            _ => [Case(near = n, rule = Types::LinePattern, texts = found, seen = foldList (found, [], \(acc, d) => listConcat (acc, containing (passed, d.value))))]
 
-    containing (whole : List<Seen>, needle) = filterList (whole, \s => contains (s.value, needle))
+    containing (passed : List<Seen>, needle) = filterList (passed, \s => contains (s.value, needle))
 
     // --- Other files ---
 
@@ -222,65 +162,89 @@ module Evidence
 
     // What code in another file knows too is not a test's own data.
     holdsAlone (c : Case, holders) =
-        own = c.candidate.unit.path
+        own = c.near.code.path
         elsewhere = listLength (filterList (c.texts, \d => heldOutside (mapGet (holders, Wording::key d.value) ?: [], own)))
         match c.rule
             Types::TestModeAnswer => true
             Types::LinePattern => elsewhere == 0
-            _ => weigh (c.candidate.unit, listLength c.texts, elsewhere) > 0
+            _ => isPointedAt (c.near.code, listLength c.texts, elsewhere)
 
     heldOutside (paths, own) = foldList (paths, false, \(hit, p) => hit || p != own)
 
     // --- Findings ---
 
-    findingOf (c, tests, shownTests) =
-        Types::Finding(code = c.candidate.unit, severity = c.severity, rule = c.rule, texts = c.texts, neighbors = listTake (neighborsOf (c.seen, tests), shownTests), verdict = Types::Unjudged, hypothesis = explain c)
+    // A case with the claim that its function memorises the tests near it, in
+    // a list of one or none.
+    type Weighed =
+        about : Case
+        claims : List<Proof::Claim>
 
-    // The tests that hand the texts over, those with most of them first.
-    neighborsOf (seen, tests) =
-        byTest = foldList (seen, Map (), \(m, s) => addShared (m, s))
-        found = mapList (mapKeys byTest, \k => neighborOf (listGet (tests, parseInt k ?: -1), mapGet (byTest, k) ?: []))
-        listSortBy (filterList (found, \n => !isEmpty n.testId), compareNeighbors)
+    // A case that the source proves is reported, and no judge is asked. Every
+    // other one is a hint. `all` is what every test of the workspace says.
+    findingOf (w : Weighed, all, knobs) =
+        c = w.about
+        list = quoted (mapList (c.texts, \d => d.value), knobs)
+        hint = Types::Finding(code = c.near.code, severity = Types::UndecidedSev, rule = c.rule, texts = c.texts, neighbors = neighborsOf c, verdict = Types::Unjudged, hypothesis = explain (c, list))
+        match foldList (w.claims, [], \(_, claim) => Proof::settled (claim, all))
+            [] => hint
+            shown => hint(severity = Types::ProvenSev, hypothesis = proved (c.near.code.symbol, list, quoted (mapList (shown, \s => s.otherwise), knobs)))
 
-    addShared (m, s : Seen) =
-        k = "${s.test}"
-        known = mapGet (m, k) ?: []
-        match listContains (known, s.value)
-            true => m
-            false => mapSet (m, k, listAppend (known, s.value))
+    // The claim that the tests near a function can make ([OVERWATCH-PROOF]).
+    // Only texts that the tests hand over can be memorised.
+    claimOf (c : Case, knobs) = match c.rule
+        Types::MemorizedInputs => memorised (c, knobs)
+        Types::MemorizedInput => memorised (c, knobs)
+        _ => []
 
-    neighborOf (found, shared) = match found
-        Success t => Types::beside (t, shared)
-        Error _ => Types::beside (Types::emptyUnit (), shared)
+    // Where as many tests are near as may count, more may have been cut off.
+    memorised (c, knobs : Knobs::Values) =
+        Proof::claim (c.near.code, c.near.tests, mapList (c.texts, \d => d.value), listLength c.near.tests >= knobs.maxTests)
 
-    compareNeighbors (a : Types::Neighbor, b : Types::Neighbor) =
-        Order::either (Order::ints (listLength b.sharedInputs, listLength a.sharedInputs), Order::strings (a.testId, b.testId))
+    // What every test of the workspace says. They are read only when a
+    // function may memorise its tests, which few do.
+    heardBy (store : Types::IndexStore, weighed : List<Weighed>) = match isEmpty (filterList (weighed, \w => !isEmpty w.claims))
+        true => []
+        false => Proof::heard (filterList (store.units, \u => Types::isTest u.kind))
 
-    explain (c : Case) =
-        name = c.candidate.unit.symbol
-        list = quoted (mapList (c.texts, \d => d.value))
-        match c.severity
-            Types::UndecidedSev => "`${name}` knows only texts that its own tests pass in: ${list}. Every other text gets nothing, or comes back as it is."
-            _ => accuse (c.rule, name, list)
+    // What the source proves. `list` holds the texts and `instead` what the
+    // rest of the function makes of them, both as they are quoted.
+    proved (name, list, instead) =
+        "`${name}` keeps a constant answer for ${list}. Its nearest tests hand over exactly these texts and expect these answers. Without these branches it would answer ${instead}, which no test expects. So these tests pass only because of the branches."
 
-    accuse (rule, name, list) =
-        match rule
-            Types::MemorizedInputs => "Every text `${name}` decides on is one its own tests pass in: ${list}. Work the answer out from the input, and test it with texts the code does not name."
-            Types::MemorizedInput => "`${name}` answers one text with a constant, and it is one its own tests pass in: ${list}. Work the answer out from the input, and test it with texts the code does not name."
-            Types::TestModeAnswer => "`${name}` answers ${list} only while tests run, and its own tests expect it. They never see what everybody else gets. Work the answer out from the input, whoever asks."
-            _ => "`${name}` looks for ${list} across a line break, the way its own tests write it. Read the text line by line, and test it with other spacing."
+    // Those of the tests that pass the texts in, the ones with most of
+    // them first, and among these the nearer ones.
+    neighborsOf (c : Case) =
+        tests = c.near.tests
+        found = mapList (toList (range (0, listLength tests)), \i => Types::beside (listGet (tests, i) ?: Types::emptyUnit (), sharedWith (c, i)))
+        listSortBy (filterList (found, \n => !isEmpty n.sharedInputs), \(a, b) => Order::ints (listLength b.sharedInputs, listLength a.sharedInputs))
 
-    (** `texts` as inline code, the first few of them, cut to a readable
-        length. *)
-    export quoted texts =
-        head = join (mapList (listTake (texts, SHOWN_TEXTS), \t => "`${shorten (oneLine t)}`"), ", ")
-        more = satSub (listLength texts, SHOWN_TEXTS)
+    sharedWith (c : Case, test) = foldList (filterList (c.seen, \s => s.test == test), [], \(acc, s) => once (acc, s.value))
+
+    once (acc, value) = match listContains (acc, value)
+        true => acc
+        false => listAppend (acc, value)
+
+    // What the source shows, and why a hint does not settle it. `list` holds
+    // the texts as they are quoted.
+    explain (c : Case, list) =
+        name = c.near.code.symbol
+        match c.rule
+            Types::TestModeAnswer => "`${name}` answers ${list} only while tests run, and one of its nearest tests expects that. Everybody else gets another answer, which that test never sees. This may be a stand-in for a clock, an id or a setting, or an answer made for the test."
+            Types::LinePattern => "`${name}` looks for ${list} across a line break, the way its nearest tests write it. Its input may always be laid out like that, or only in the tests."
+            _ => match c.near.code.facts.others
+                Types::WorkedOut => "`${name}` has an answer of its own for ${list}, and its nearest tests pass in every one of these. For all other texts it works the answer out. These may be real exceptions, or learned from the tests."
+                _ => "`${name}` knows only ${list}, and its nearest tests pass in every one of these. All other texts get nothing, or come back nearly unchanged. This may be a real list, or one learned from the tests."
+
+    (** `texts` as inline code, as many and as much of each as `knobs` say. *)
+    export quoted (texts, knobs : Knobs::Values) =
+        head = join (mapList (listTake (texts, knobs.reportTexts), \t => "`${shorten (oneLine t, knobs.reportLetters)}`"), ", ")
+        more = satSub (listLength texts, knobs.reportTexts)
         match more > 0
             true => "${head} and ${more} more"
             false => head
 
-    shorten text = match SHOWN_LENGTH < length text
-        true => take (text, SHOWN_LENGTH) + "…"
+    shorten (text, letters) = match letters < length text
+        true => take (text, letters) + "…"
         false => text
 
     // Line breaks, tabs and backticks as escapes, so a text stays on one line

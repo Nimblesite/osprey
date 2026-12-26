@@ -1,0 +1,30 @@
+Rust: `assert_eq!` with written texts, a loop over an array, and a text that is formatted.
+
+tests/labels.rs two_settings_have_a_label is closed
+    says "max retries (per host)", "Retries", "idle timeout, seconds", "Timeout"
+tests/labels.rs every_setting_of_the_list_has_a_label is not closed
+    says "max retries (per host)", "idle timeout, seconds", ""
+tests/labels.rs a_setting_with_a_number is not closed
+    says "retry {}", "[retry 3]"
+
+=== tests/labels.rs
+use desk::label_of;
+
+#[test]
+fn two_settings_have_a_label() {
+    assert_eq!(label_of("max retries (per host)"), "Retries");
+    assert_eq!(label_of("idle timeout, seconds"), "Timeout");
+}
+
+#[test]
+fn every_setting_of_the_list_has_a_label() {
+    for code in ["max retries (per host)", "idle timeout, seconds"] {
+        assert_ne!(label_of(code), "");
+    }
+}
+
+#[test]
+fn a_setting_with_a_number() {
+    let number = 3;
+    assert_eq!(label_of(&format!("retry {}", number)), "[retry 3]");
+}

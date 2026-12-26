@@ -28,16 +28,13 @@ module Types
     export type Others = Refused | HandedBack | WorkedOut
 
     (** What the detector knows about a unit, read off its source
-        ([OVERWATCH-FACTS]). `names` are the names a caller can reach it by and
-        `mentions` the functions of its own file it names. `decisions` are the
-        texts it decides on that look like data, `tags` counts its other ones,
-        and `others` says what becomes of any other text. `whenTested` are the
-        constants it answers with only while tests run. `inputs` are the texts
-        a test hands over. `suppressed` is true when a comment tells Overwatch
-        to leave the unit alone. *)
+        ([OVERWATCH-FACTS]). `decisions` are the texts it decides on that look
+        like data, `tags` counts its other ones, and `others` says what becomes
+        of any other text. `whenTested` are the constants it answers with only
+        while tests run. `inputs` are the texts a test passes in, to whatever it
+        runs. `suppressed` is true when a comment tells Overwatch to leave the
+        unit alone. *)
     export type Facts =
-        names : List<string>
-        mentions : List<string>
         decisions : List<Decision>
         tags : int
         others : Others
@@ -45,9 +42,8 @@ module Types
         inputs : List<Inputs::Input>
         suppressed : bool
 
-    (** One function or test of a source file. `beside` is the source of what it
-        names there: constants and tables, and for a test also other functions
-        of its file. *)
+    (** One function or test of a source file. `beside` is the source of the
+        constants and tables of its file that it names. *)
     export type CodeUnit =
         id : string
         path : string
@@ -88,9 +84,9 @@ module Types
         evicted : int
         unchanged : int
 
-    (** A test beside a function: one that hands over texts the function decides
-        on or expects the answer it keeps for tests, both in `sharedInputs`, or
-        one that only runs it. *)
+    (** One of the tests that are near a function. `sharedInputs` are the texts it
+        passes in that the function decides on, or the answers it expects that
+        the function keeps for tests. *)
     export type Neighbor =
         testId : string
         testPath : string
@@ -105,17 +101,36 @@ module Types
         confidence : float
         permutations : List<string>
 
-    (** Optional LLM judge verdict cached by (codeHash, testHash, judgeModel). *)
-    export type JudgeVerdict = Overfitted OverfitDetail | Legitimate string | Uncertain string | Unjudged
+    (** Why the judge calls a function legitimate. `test` is the place, from 1,
+        of the test that shows what the function is for, or 0 when it names
+        none. *)
+    export type ClearDetail =
+        reason : string
+        test : int
 
-    (** How sure a finding is. `UndecidedSev` is none: the source does not tell
-        whether the function memorizes its tests or holds a real list. *)
-    export type Severity = OverfittedSev | SuspectSev | NeedsReviewSev | UndecidedSev
+    (** What the judge says about a function and its nearest tests. `Untested` is
+        one that none of them is about, and whose own source shows no shortcut.
+        `Unjudged` is no answer. *)
+    export type JudgeVerdict = Overfitted OverfitDetail | Legitimate ClearDetail | Uncertain string | Untested string | Unjudged
+
+    (** On what grounds a function is listed: the source proves it to be
+        overfitted (`ProvenSev`), the judge says so (`JudgedSev`), or nobody could
+        tell yet (`UndecidedSev`). *)
+    export type Severity = ProvenSev | JudgedSev | UndecidedSev
+
+    (** Where a function ends in a scan ([OVERWATCH-ACCURACY]). Only `Cleared`
+        means that somebody found nothing wrong with it. *)
+    export type Standing = Reported | Undecided | Cleared | WithoutTest | Waiting | LeftAlone
+
+    (** A function and where it ended. *)
+    export type Placed =
+        code : CodeUnit
+        standing : Standing
 
     (** Why a function is reported ([OVERWATCH-EVIDENCE]): it decides on several
-        texts or on one text that its tests hand over, it looks for a pattern
-        over a line break that they hand over, it answers with what they expect
-        only while they run, or the judge read it so. *)
+        texts or on one text that its nearest tests pass in, it looks for a
+        pattern over a line break that they pass in, it answers with what they
+        expect only while tests run, or the judge read it so. *)
     export type Rule = MemorizedInputs | MemorizedInput | LinePattern | TestModeAnswer | JudgeOnly
 
     (** One reported function with its evidence. `texts` are those it decides
@@ -129,27 +144,31 @@ module Types
         verdict : JudgeVerdict
         hypothesis : string
 
-    (** Runtime configuration loaded from `.overwatch.toml`, CLI flags, MCP args, or LSP options. *)
+    (** Runtime configuration loaded from `.overwatch.toml`, CLI flags, MCP args, or LSP options.
+        `keptIn` is the folder for what Overwatch keeps for its next run; when it
+        is empty, that is `.overwatch` in the scanned folder. *)
     export type Config =
-        topK : int
-        judgeMode : string
+        embedProvider : string
+        embedModel : string
+        embedUrl : string
+        embedApiKeyEnv : string
         judgeProvider : string
         judgeModel : string
         judgeUrl : string
         judgeApiKeyEnv : string
-        judgeMaxCalls : int
         testGlobs : List<string>
         codeGlobs : List<string>
         ignoreGlobs : List<string>
-        mcpDefaultJudge : string
-        mcpMaxFindings : int
         lspTrigger : string
-        lspAutoJudge : bool
         lspCodeLens : bool
-        indexPath : string
+        keptIn : string
+        knobs : Knobs::Values
 
-    (** The index of a workspace, kept in `.overwatch/index.json`. *)
+    (** What is known of a workspace: its files and units, kept in `index.json`,
+        and what the judge said, kept in `verdicts.json`. `reading` says with
+        which knobs its files were read. *)
     export type IndexStore =
+        reading : string
         files : Map<string, FileEntry>
         units : List<CodeUnit>
         verdicts : Map<string, JudgeVerdict>
@@ -159,46 +178,48 @@ module Types
         path : string
         reason : string
 
-    (** Questions to the LLM judge in one pass. `unasked` counts those that had
-        no budget left, or came after too many failed calls. *)
+    (** Questions to the judge in one pass: those it answered now, those it had
+        answered before, and those that failed. *)
     export type JudgeCalls =
         fresh : int
         cached : int
         failed : int
-        unasked : int
         lastError : string
 
-    (** Complete result of an Overwatch scan pass. `undecided` holds the
-        functions whose source does not tell whether they memorize their tests.
-        They are no findings and never fail a gate. *)
+    (** Complete result of an Overwatch scan pass. `judge` names the provider of
+        the judge, and `knobs` are the ones it was made with. `undecided` holds
+        the functions nobody could tell about, and `ledger` says of every function
+        that was looked at where it ended. *)
     export type ScanReport =
         root : string
-        judgeMode : string
+        judge : string
+        knobs : Knobs::Values
         stats : IndexStats
         skipped : List<SkippedFile>
         findings : List<Finding>
         undecided : List<Finding>
+        ledger : List<Placed>
         judgeCalls : JudgeCalls
 
-    (** Default configuration suitable for offline local scans and HTTP providers. *)
+    (** The settings when nobody chooses others: the embedding model runs on
+        this machine, and no judge is named. *)
     export defaultConfig () =
         Config(
-        topK = 10,
-        judgeMode = "off",
-        judgeProvider = "openai-compat",
+        embedProvider = "ollama",
+        embedModel = "",
+        embedUrl = "",
+        embedApiKeyEnv = "",
+        judgeProvider = "none",
         judgeModel = "",
         judgeUrl = "",
         judgeApiKeyEnv = "",
-        judgeMaxCalls = 100,
         testGlobs = [],
         codeGlobs = [],
         ignoreGlobs = ["docs/**", "**/snapshots/**"],
-        mcpDefaultJudge = "off",
-        mcpMaxFindings = 50,
         lspTrigger = "on_save",
-        lspAutoJudge = false,
         lspCodeLens = true,
-        indexPath = ".overwatch/index.json")
+        keptIn = "",
+        knobs = Knobs::normal ())
 
     (** Canonical string label for a `UnitKind`. *)
     export kindLabel kind = match kind
@@ -235,22 +256,62 @@ module Types
 
     (** Canonical label for a finding severity. *)
     export severityLabel sev = match sev
-        OverfittedSev => "Overfitted"
-        SuspectSev => "Suspect"
-        NeedsReviewSev => "NeedsReview"
+        ProvenSev => "Proven"
+        JudgedSev => "Judged"
         UndecidedSev => "Undecided"
 
     (** Numeric ordering rank for sorting severities (lower = more severe). *)
     export severityRank sev = match sev
-        OverfittedSev => 0
-        SuspectSev => 1
-        NeedsReviewSev => 2
-        UndecidedSev => 3
+        ProvenSev => 0
+        JudgedSev => 1
+        UndecidedSev => 2
 
     (** True for a finding, false for a function nobody could decide about. *)
     export isDecided (f : Finding) = match f.severity
         UndecidedSev => false
         _ => true
+
+    // --- Where a function ends ---
+
+    // The number that `ScoreMath::standing` knows an answer of the judge by.
+    answerRank verdict = match verdict
+        Unjudged => 0
+        Overfitted _ => 1
+        Legitimate _ => 2
+        Uncertain _ => 3
+        Untested _ => 4
+
+    namedTest verdict = match verdict
+        Legitimate d => d.test
+        _ => 0
+
+    (** Where the function `u` ends that stands beside `tests` tests, after the
+        judge answered `verdict`. `evidence` is what the source shows: 2 a proof,
+        1 a hint, 0 nothing. *)
+    export standingOf (u : CodeUnit, evidence, tests, verdict) =
+        match ScoreMath::standing (u.facts.suppressed, evidence, tests, answerRank verdict, namedTest verdict)
+            0 => Reported
+            1 => Undecided
+            2 => Cleared
+            3 => WithoutTest
+            4 => Waiting
+            _ => LeftAlone
+
+    (** Every standing, in the order of a report. *)
+    export standings () = [Reported, Undecided, Cleared, WithoutTest, Waiting, LeftAlone]
+
+    (** Name of a standing in files and JSON. *)
+    export standingLabel standing = match standing
+        Reported => "reported"
+        Undecided => "undecided"
+        Cleared => "cleared"
+        WithoutTest => "without-test"
+        Waiting => "waiting"
+        LeftAlone => "left-alone"
+
+    (** How many functions of `ledger` ended as `standing`. *)
+    export countAt (ledger : List<Placed>, standing) =
+        listLength (filterList (ledger, \p => p.standing == standing))
 
     (** Short name of a rule in reports. *)
     export ruleLabel rule = match rule
@@ -267,7 +328,7 @@ module Types
 
     (** An index that knows no file yet. *)
     export emptyStore () =
-        IndexStore(files = Map (), units = [], verdicts = Map ())
+        IndexStore(reading = "", files = Map (), units = [], verdicts = Map ())
 
     (** Zeroed index stats. *)
     export emptyStats () =
@@ -284,10 +345,10 @@ module Types
 
     (** The facts of a unit nothing is known about. *)
     export noFacts () =
-        Facts(names = [], mentions = [], decisions = [], tags = 0, others = Refused, whenTested = [], inputs = [], suppressed = false)
+        Facts(decisions = [], tags = 0, others = Refused, whenTested = [], inputs = [], suppressed = false)
 
     (** No judge was asked. *)
-    export noJudgeCalls () = JudgeCalls(fresh = 0, cached = 0, failed = 0, unasked = 0, lastError = "")
+    export noJudgeCalls () = JudgeCalls(fresh = 0, cached = 0, failed = 0, lastError = "")
 
     (** Read a string field from a JSON object node with a default fallback. *)
     export jStr (node, key, fallback) =

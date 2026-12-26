@@ -3,7 +3,6 @@
 namespace overwatch_tests
 
 import overwatch::Engine
-import overwatch::Types
 
 (** Tests of what a scan reports on, and of what it asks the judge. *)
 module Scope_tests
@@ -12,7 +11,6 @@ module Scope_tests
 
     export run () =
         test ("a scan reports on the files it is asked about", reported)
-        test ("a function nobody can decide about belongs to the same files", undecided)
         test ("the judge reads only what the scan reports on", judged)
 
     // The shop with one more function in a file of its own.
@@ -32,12 +30,12 @@ module Scope_tests
 
     reported () =
         root = shop ()
-        found = \scope => Fixtures::flagged (Fixtures::scanWith (root, Types::defaultConfig (), scope))
+        found = \scope => Fixtures::flagged (Fixtures::scanWith (root, Fixtures::settings (), scope))
         expect (found (Engine::everything ()), Samples::FLAGGED)
         expect (found (matching "src/**"), Samples::FLAGGED)
         expect (found (matching "lib/**"), "")
         expect (found (focused [TAX, Samples::CODE]), Samples::FLAGGED)
-        // A new test can be what proves an old function overfitted.
+        // A new test can be what points at an old function.
         expect (found (focused [Samples::TESTS]), Samples::FLAGGED)
         // However the path is written.
         expect (found (focused ["./src/shop.py"]), Samples::FLAGGED)
@@ -50,33 +48,26 @@ module Scope_tests
         expect (found (both(focus = Engine::These [Samples::CODE])), "")
         Fixtures::discard root
 
-    undecided () =
-        root = shop ()
-        Fixtures::put (root, Samples::CODE, Samples::SLUG_CLOSED)
-        left = \paths => listLength (Fixtures::scanWith (root, Types::defaultConfig (), focused paths)).undecided
-        expect ("${left [Samples::CODE]} ${left [Samples::TESTS]} ${left [TAX]} ${left []}", "1 1 0 0")
-        Fixtures::discard root
-
     judged () = Fake_provider::during (\url =>
-        cfg = Types::defaultConfig ()
-        askedAbout (cfg(judgeProvider = "ollama", judgeUrl = url, judgeMode = "always")))
+        cfg = Fixtures::settings ()
+        askedAbout (cfg(judgeProvider = "ollama", judgeUrl = url)))
 
-    askedAbout cfg =
+    askedAbout (cfg) =
         // Each scan starts without a verdict.
-        fresh = \scope =>
+        fresh = \(settings, scope) =>
             root = shop ()
-            report = Fixtures::scanWith (root, cfg, scope)
+            report = Fixtures::scanWith (root, settings, scope)
             Fixtures::discard root
-            "${report.judgeCalls.fresh} asked: ${Fixtures::flagged report}"
-        expect (fresh (Engine::everything ()), "3 asked: Overfitted src/shop.py slug")
-        expect (fresh (focused [TAX]), "1 asked: ")
-        expect (fresh (focused [TAX_TESTS]), "1 asked: ")
-        expect (fresh (focused [Samples::TESTS]), "2 asked: Overfitted src/shop.py slug")
-        expect (fresh (matching "src/s*"), "2 asked: Overfitted src/shop.py slug")
-        expect (fresh (focused []), "0 asked: ")
+            "${report.judgeCalls.fresh} asked of ${listLength report.ledger}: ${Fixtures::flagged report}"
+        found = Samples::JUDGED
+        expect (fresh (cfg, Engine::everything ()), "3 asked of 3: ${found}")
+        expect (fresh (cfg, focused [TAX]), "1 asked of 1: ")
+        // Every function that one of these tests is near enough to.
+        expect (fresh (cfg, focused [Samples::TESTS]), "2 asked of 2: ${found}")
+        expect (fresh (cfg, matching "src/s*"), "2 asked of 2: ${found}")
+        expect (fresh (cfg, focused []), "0 asked of 0: ")
         // The whole budget goes to them.
-        small = cfg(judgeMaxCalls = 1)
-        root = shop ()
-        report = Fixtures::scanWith (root, small, focused [TAX])
-        expect ("${report.judgeCalls.fresh} ${report.judgeCalls.unasked}", "1 0")
-        Fixtures::discard root
+        knobs = cfg.knobs
+        small = cfg(knobs = knobs(judgeCalls = 1))
+        expect (fresh (small, focused [TAX]), "1 asked of 1: ")
+        expect (fresh (small, Engine::everything ()), "1 asked of 3: ${found}")

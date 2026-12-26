@@ -11,6 +11,13 @@ module Order
             true => -1
             false => 1
 
+    (** The greater number first. *)
+    export greatest (a : float, b : float) = match a > b
+        true => -1
+        false => match a < b
+            true => 1
+            false => 0
+
     (** Texts by their bytes. *)
     export strings (a, b) = match a == b
         true => 0

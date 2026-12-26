@@ -8,7 +8,6 @@ namespace overwatch
 
 (** The constants that steer a function, with the role each one plays. *)
 module Guards
-    EQUALITIES = ["==", "===", "!=", "!=="]
     CONDITIONS = ["if", "elif", "while", "when", "unless", "guard", "match", "&&", "||", "!", "and", "or", "not"]
     AFTER_CONDITION = ["&&", "||", "and", "or", "?", "==", "!=", "===", "!==", "then", "->"]
     BEFORE_RESULT = ["=>", "->", "=", "return", ":"]
@@ -66,20 +65,36 @@ module Guards
             Success b => Success(value = b)
             Error _ => mapGet (scope.shared, name)
 
-    (** The guards of the function in tokens `from`–`to`. *)
-    export of (scope : Scope, from, to) =
-        direct = fold (range (from, to), [], \(acc, i) => addAt (acc, scope, from, i))
+    (** What a function has to ask a table about: its parameters `given`, the
+        names that `binders` give a value where the table stands, and, when it
+        is `owned` by an object or a module, whatever that holds. *)
+    export type Has =
+        given : List<string>
+        binders : List<Binders::Binder>
+        owned : bool
+
+    (** The guards of the function in tokens `from`–`to`, which has `has`. *)
+    export of (scope : Scope, has : Has, from, to) =
+        direct = fold (range (from, to), [], \(acc, i) => addAt (acc, scope, has, from, i))
         named = foldList (mentioned (scope, from, to), [], \(acc, b) => listConcat (acc, tableGuards (scope.file, Lookups::tableOf (scope.file, b.from, b.to), b.name)))
         listConcat (direct, named)
 
-    addAt (acc, scope, from, i) =
+    // True when `name` stands for something that the function has at `i`.
+    knows (scope, has : Has, from, i, name) =
+        has.owned || listContains (has.given, name) || isBound (scope, name, from, i) || !isEmpty (filterList (has.binders, \b => b.name == name && b.at < i && i < b.until))
+
+    isBound (scope, name, from, i) = match boundTo (scope, name, from, i)
+        Error _ => false
+        Success _ => true
+
+    addAt (acc, scope, has, from, i) =
         f = scope.file
         match (Source::tok (f, i)).kind
             Lexer::Text => listConcat (acc, literalGuard (scope, i, i))
             Lexer::Number => listConcat (acc, literalGuard (scope, i, i))
             Lexer::Word => listConcat (acc, constantGuard (scope, from, i))
             Lexer::Dynamic => acc
-            Lexer::Mark => match Source::mate (f, i) > i && Lookups::looksInto (f, scope.lang, from, i)
+            Lexer::Mark => match Source::mate (f, i) > i && Lookups::looksInto (f, scope.lang, from, i, \name => knows (scope, has, from, i, name))
                 true => listConcat (acc, tableGuards (f, i, "${i}"))
                 false => acc
 
@@ -156,7 +171,7 @@ module Guards
         left = Source::sym (f, satSub (start, 1))
         right = Source::sym (f, end)
         sharp = lang == "fsharp" && (left == "<>" || right == "<>" || weighs (f, satSub (start, 1)) || weighs (f, end))
-        listContains (EQUALITIES, left) || listContains (EQUALITIES, right) || sharp
+        listContains (Lookups::EQUALITIES, left) || listContains (Lookups::EQUALITIES, right) || sharp
 
     // F# writes `=` between two values it compares, and also after `let`, in a
     // record and in an argument list to give a name its value.
@@ -206,7 +221,7 @@ module Guards
     // looks into a table: `x when x.EndsWith ("a") ->`, `in listOf ("a") ->`.
     inQuestion (f, i, steps) =
         here = Source::sym (f, i)
-        match steps > 60 || i < 0 || listContains (["|", "=>", "->", "{", ";", "case"], here)
+        match steps > Knobs::PATTERN_TOKENS || i < 0 || listContains (["|", "=>", "->", "{", ";", "case"], here)
             true => false
             false => match listContains (["when", "if", "where", "in"], here)
                 true => true
@@ -241,13 +256,13 @@ module Guards
             "|" => labelBefore (f, prev, steps)
             "||" => labelBefore (f, prev, steps)
             "or" => labelBefore (f, prev, steps)
-            _ => match opensPattern (f, prev) && steps < 4
+            _ => match opensPattern (f, prev) && steps < Knobs::PATTERN_TOKENS
                 true => inCase (f, patternStart (f, prev), satAdd (steps, 1))
                 false => false
 
     labelBefore (f, sep, steps) =
         at = satSub (sep, 1)
-        match (Source::isLiteral (f, at) || Source::isWord (f, at)) && steps < 200
+        match (Source::isLiteral (f, at) || Source::isWord (f, at)) && steps < Knobs::LABEL_STEPS
             true => inCase (f, at, satAdd (steps, 1))
             false => false
 
@@ -268,7 +283,7 @@ module Guards
     // of the pattern it is in.
     opensArm (f, start, end, steps) =
         isResult = listContains (BEFORE_RESULT, Source::sym (f, satSub (start, 1))) && steps == 0
-        match steps > 60 || isResult
+        match steps > Knobs::PATTERN_TOKENS || isResult
             true => false
             false => match Source::sym (f, end)
                 "=>" => true
@@ -290,7 +305,7 @@ module Guards
     arrowAhead (f, i, steps) = match Source::sym (f, i)
         "=>" => true
         "->" => true
-        _ => match steps > 60 || (Source::tok (f, satAdd (i, 1))).first
+        _ => match steps > Knobs::PATTERN_TOKENS || (Source::tok (f, satAdd (i, 1))).first
             true => false
             false => arrowAhead (f, Source::past (f, i), satAdd (steps, 1))
 
@@ -332,7 +347,7 @@ module Guards
         start = operandStart (f, i)
         end = operandEnd (f, i, start)
         match role
-            Compared => match listContains (EQUALITIES, Source::sym (f, end))
+            Compared => match listContains (Lookups::EQUALITIES, Source::sym (f, end))
                 true => chainText (f, satAdd (end, 1), chainEnd (f, satAdd (end, 1)))
                 false => chainText (f, Source::chainStart (f, satSub (start, 2)), satSub (start, 1))
             Asked =>
@@ -348,7 +363,7 @@ module Guards
         false => i
 
     chainText (f, from, to) =
-        join (mapList (toList (range (max (from, 0), min (to, satAdd (from, 12)))), \i => Source::sym (f, i)), "")
+        join (mapList (toList (range (max (from, 0), min (to, satAdd (from, Knobs::CHAIN_TOKENS)))), \i => Source::sym (f, i)), "")
 
     // --- Tables ---
 

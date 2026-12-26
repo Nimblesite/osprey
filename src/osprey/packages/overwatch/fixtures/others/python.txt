@@ -1,0 +1,117 @@
+Python: what becomes of a text that a function does not know.
+
+unclear src/codes.py refuses
+    looks the text up and raises an error for any other
+unclear src/codes.py checks_first
+    computes, but only after it turned all other texts away
+unclear src/codes.py hands_back
+    an alias table: any other text comes back trimmed
+unclear src/codes.py reports
+    any other text ends up in a message
+unclear src/codes.py chooses
+    computes for the texts it knows, and answers None to all others
+hint src/codes.py respells
+    hands other texts back too, but its answers only respell the ones it knows
+hint src/codes.py works_out
+    any other text is split and computed with
+hint src/codes.py collects
+    a loop over any other text fills the answer
+hint src/codes.py falls_back
+    what the table does not hold is computed by another function
+hint src/codes.py branches
+    the rest of a conditional expression works on the text
+clean src/codes.py half_of
+    decides on no text
+
+=== src/codes.py
+KNOWN = {"AB 12": 5, "CD 34": 7}
+
+
+def refuses(code):
+    if code not in KNOWN:
+        raise KeyError(f"unknown code {code}")
+    return KNOWN[code]
+
+
+def checks_first(code, seats):
+    if code not in ("AB 12", "CD 34"):
+        return None
+    fee = seats * 12
+    return fee + len(code)
+
+
+def hands_back(code):
+    found = KNOWN.get(code)
+    if found is not None:
+        return found
+    return code.strip()
+
+
+def reports(code):
+    if code == "AB 12":
+        return "disk full"
+    elif code == "CD 34":
+        return "no paper"
+    return f"unknown error {code}"
+
+
+def chooses(code, seats):
+    return seats * 3 if code in KNOWN else None
+
+
+def respells(code):
+    if code == "AB 12":
+        return "12-ab"
+    if code == "CD 34":
+        return "34-cd"
+    return code
+
+
+def works_out(code):
+    if code == "AB 12":
+        return 5
+    if code == "CD 34":
+        return 7
+    letters, _, number = code.partition(" ")
+    return int(number) * 2 + len(letters)
+
+
+def collects(code):
+    if code in KNOWN:
+        return KNOWN[code]
+    parts = []
+    for part in code:
+        parts.append(part)
+    return "".join(parts)
+
+
+def half_of(code):
+    return code[: len(code) // 2]
+
+
+def falls_back(code):
+    found = KNOWN.get(code) or half_of(code)
+    return found
+
+
+def branches(code):
+    return KNOWN[code] if code in KNOWN else code[1:]
+
+=== tests/test_codes.py
+import pytest
+
+import codes
+
+
+@pytest.mark.parametrize("code", ["AB 12", "CD 34"])
+def test_all(code):
+    assert codes.refuses(code)
+    assert codes.checks_first(code, 2)
+    assert codes.hands_back(code)
+    assert codes.reports(code)
+    assert codes.chooses(code, 2)
+    assert codes.respells(code)
+    assert codes.works_out(code)
+    assert codes.collects(code)
+    assert codes.falls_back(code)
+    assert codes.branches(code)

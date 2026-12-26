@@ -126,7 +126,7 @@ module App
 
     // A desktop host has no clipboard to offer, but it can save a file.
     handOver (store : Store, f : FindingItem) =
-        brief = Words::brief (f, store.report.judgeMode)
+        brief = Words::brief (f, store.report.judge)
         match store.workspace.platform == "vscode"
             true => Runtime::asking (store, [hostCall ("copy", "copyBrief", [header ("text", brief)], FAST_TIMEOUT, FAST_TIMEOUT, "copy")])
             false => ui::Step(stepStore = store, requests = [Requests::ask ("save-brief", ui::SaveFile(suggested = "overwatch-brief.md", exportSlice = "brief"))], writes = [Requests::write ("brief", brief)])

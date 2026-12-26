@@ -1,0 +1,24 @@
+Go: `switch` with two labels in one case, and an `if` after it.
+
+given ["max retries (per host)", "idle timeout, seconds", "idle timeout, minutes", "zz", "burst size (bytes)"]
+LabelOf (code)
+    code = "max retries (per host)": "Retries", without its branches "[max retries (per host)]"
+    code = "idle timeout, seconds": "Timeout", without its branches "[idle timeout, seconds]"
+    code = "idle timeout, minutes": "Timeout", without its branches "[idle timeout, minutes]"
+    code = "zz": "[zz]"
+    code = "burst size (bytes)": "Burst", without its branches "[burst size (bytes)]"
+=== desk/desk.go
+package desk
+
+func LabelOf(code string) string {
+	switch code {
+	case "max retries (per host)":
+		return "Retries"
+	case "idle timeout, seconds", "idle timeout, minutes":
+		return "Timeout"
+	}
+	if code == "burst size (bytes)" {
+		return "Burst"
+	}
+	return "[" + code + "]"
+}
