@@ -1,6 +1,6 @@
 // Deezl, the library: read a program with a grammar, run logic over what it says, write Osprey.
 
-type Part = Exactly string | Rule_ string | Token_ string (List<Part>) string | Among string | Between string string | Anything | Except Part | UpTo string | Either (List<List<Part>>) | Repeat Part bool bool | Labelled string Part
+type Part = Exactly string | Rule_ string | Token_ string (List<Part>) string | Among string | Between string string | Anything | Except Part | UpTo string | Either (List<List<Part>>) | Repeat Part bool bool | Nested string string | Labelled string Part
 type Form =
     rule : string
     name : string
@@ -103,6 +103,7 @@ ends (part, text, i) = match part
     Labelled _ inner => ends (inner, text, i)
     Either options => foldList (options, [], \(found, parts) => addAll (found, endsInTurn (parts, text, i)))
     UpTo ending => endAfter (text, i, ending)
+    Nested open close => if isHere (text, i, open) => nestEnd (text, wrapAdd (i, length open), open, close, 1) else []
     Repeat inner none more =>
         once = ends (inner, text, i)
         all = if more => endsAgain (inner, text, once, []) else once
@@ -116,6 +117,13 @@ endsAgain : (Part, Source, List<int>, List<int>) -> List<int> ![div]
 endsAgain (inner, text, fresh, found) =
     new = filterList (fresh, \one => !(listContains (found, one)))
     if isEmpty new => found else endsAgain (inner, text, endsFrom (inner, text, new), listConcat (found, new))
+// where the bracket that opened here closes, with those inside it counted
+nestEnd (text, i, open, close, depth) = if
+    depth == 0 => [i]
+    i >= length text.bytes => []
+    isHere (text, i, close) => nestEnd (text, wrapAdd (i, length close), open, close, wrapSub (depth, 1))
+    isHere (text, i, open) => nestEnd (text, wrapAdd (i, length open), open, close, wrapAdd (depth, 1))
+    else => nestEnd (text, wrapAdd (i, 1), open, close, depth)
 endAfter (text, i, ending) = if
     i >= length text.bytes => []
     isHere (text, i, ending) => [wrapAdd (i, length ending)]
@@ -270,13 +278,23 @@ leastFor (given, rank, i) =
         i == last => if leansLeft => wrapAdd (rank, 1) else rank
         else => 0
 binds given = length given.parts > 1 && (isRule (partAt (given.parts, 0), given.rule) || isRule (partAt (given.parts, wrapSub (length given.parts, 1)), given.rule))
-// two parts with one label are a list too
-sharedLabels asks = mapList (filterList (asks, \one => one.label != "" && length (filterList (asks, \other => other.label == one.label)) > 1), \one => one.label)
+// a label that can stand twice in one reading is a list too
+labelTimes : (List<Part>, string, string) -> int ![div]
+labelTimes (parts, name, label) = foldList (parts, 0, \(all, part) => wrapAdd (all, labelTime (part, name, label)))
+labelTime : (Part, string, string) -> int ![div]
+labelTime (part, name, label) = match part
+    Token_ own _ _ => if (if label == "" => own else label) == name => 1 else 0
+    Rule_ own => if (if label == "" => own else label) == name => 1 else 0
+    Exactly _ => if label == name => 1 else 0
+    Labelled given inner => labelTime (inner, name, given)
+    Repeat inner _ _ => labelTime (inner, name, label)
+    Either options => foldList (options, 0, \(most, parts) => max most (labelTimes (parts, name, label)))
+    _ => 0
 shapeForm : (Shaped, Form, int) -> Shaped ![div]
 shapeForm (so, given, rank) =
     ranked = binds given
     inside = foldList (range (0, length given.parts) |> toList, so(asks = [], lists = []), \(all, i) => shapePart (given.rule, all, partAt (given.parts, i), if ranked => leastFor (given, rank, i) else 0, "", false))
-    inside(asks = [], made = listAppend (inside.made, Shape(rule = given.rule, name = given.name, rank = if ranked => rank else topRank, passes = given.passes, helps = false, asks = inside.asks, columns = columnsOf given, lists = addAll (inside.lists, sharedLabels inside.asks))))
+    inside(asks = [], made = listAppend (inside.made, Shape(rule = given.rule, name = given.name, rank = if ranked => rank else topRank, passes = given.passes, helps = false, asks = inside.asks, columns = columnsOf given, lists = addAll (inside.lists, filterList (columnsOf given, \one => labelTimes (given.parts, one, "") > 1)))))
 shapesOf forms = foldList (range (0, length forms) |> toList, Shaped(asks = [], made = [], count = 0, lists = []), \(so, i) => shapeForm (so, listGet (forms, i) ?: emptyForm, wrapSub (length forms, i)))
 
 // the columns that a form gives to the logic: its line, its labelled parts and itself
@@ -596,6 +614,7 @@ type Ready =
     lexemes : List<Lexeme>
     inner : List<string>
     skipped : List<Reader>
+    reserved : List<string>
     text : Source
 
 noShape = Shape(rule = "", name = "", rank = 0, passes = false, helps = true, asks = [], columns = [], lists = [])
@@ -733,7 +752,7 @@ fillPlace (ready, places, now, at, i) = match listGet (now.entries, i)
         started = now(entries = addEntry (now.entries, stage.predicts, at))
         next = if entry.from == at => started else foldList (stage.completes, started, \(all, shape) => finish (ready, places, all, shape, entry.from))
         fillPlace (ready, places, next, at, wrapAdd (i, 1))
-finish (ready, places, now, shape, from) =
+finish (ready, places, now, shape, from) = if foldList (now.done, false, \(yes, one) => yes || one.shape == shape && one.from == from) => now else
     symbol = listGet (ready.finishes, shape) ?: -1
     waiting = (listGet (places, from) ?: noPlace).entries
     Place(done = listAppend (now.done, Done(shape = shape, from = from)), entries = foldList (waiting, now.entries, \(all, one) => addEntry (all, edgeOf ((stageAt (ready, one.stage)).edges, symbol, 0), one.from)))
@@ -752,10 +771,11 @@ reachOf (text, i, one) = if
     one.word == "" => readTo (one.reader, text, i)
     isHere (text, i, one.word) && endsAWord (text, one.word, wrapAdd (i, length one.word)) => wrapAdd (i, length one.word)
     else => i
-farthest : (Source, int, Reach, Lexeme) -> Reach ![div]
-farthest (text, i, best, one) =
+farthest : (Source, List<string>, int, Reach, Lexeme) -> Reach ![div]
+farthest (text, reserved, i, best, one) =
     to = reachOf (text, i, one)
     if
+        one.word == "" && to >= best.to && !(isEmpty reserved) && listContains (reserved, cutOut (text, i, to)) => best
         to > best.to => Reach(to = to, symbols = [one.symbol])
         to == best.to && to > i => best(symbols = listAppend (best.symbols, one.symbol))
         else => best
@@ -770,7 +790,7 @@ recognise (ready, places, tokens, entries, before) =
     here = fillPlace (ready, places, Place(entries = entries, done = []), at, 0)
     spot = afterSpace (ready.skipped, ready.text, before)
     asked = askedBy (ready, here.entries)
-    reach = foldList (asked, Reach(to = spot.at, symbols = []), \(best, symbol) => farthest (ready.text, spot.at, best, lexemeAt (ready, symbol)))
+    reach = foldList (asked, Reach(to = spot.at, symbols = []), \(best, symbol) => farthest (ready.text, ready.reserved, spot.at, best, lexemeAt (ready, symbol)))
     all = listAppend (places, here)
     token = Token(from = spot.at, to = reach.to, line = spot.line)
     if
@@ -779,7 +799,7 @@ recognise (ready, places, tokens, entries, before) =
         else => recognise (ready, all, listAppend (tokens, token), scan (ready, here.entries, reach.symbols), past (ready.text, spot, reach.to))
 unexpected (ready, asked, spot) =
     text = ready.text
-    other = foldList (ready.lexemes, Reach(to = spot.at, symbols = []), \(best, one) => farthest (text, spot.at, best, one))
+    other = foldList (ready.lexemes, Reach(to = spot.at, symbols = []), \(best, one) => farthest (text, ready.reserved, spot.at, best, one))
     shown = if
         spot.at >= length text.bytes => endOfProgram
         isEmpty other.symbols => strangeText (text, spot.at)
@@ -881,15 +901,15 @@ planOf grammar =
     bare = Plan(shapes = shapes, byRule = byRule, empties = emptiesOf (shapes, [=>]), symbols = symbolsOf (shapes, byRule), numbers = [=>], kernels = [], edges = [], predicts = [])
     first_ = numberOf (bare, stepOver (bare, [itemOf (0, 0)], 0))
     planFrom (first_.plan, 0)
-readyFor (plan, tokens, text) =
+readyFor (plan, tokens, reserved, text) =
     symbols = plan.symbols
     readers = mapList (tokens, readerOf)
     stages = mapList (range (0, length plan.kernels) |> toList, \i => stageOf (plan, i))
     lexemes = mapList (listDrop (symbols.tokens, 1), \kind => lexemeOf (symbols, readers, kind))
-    Ready(shapes = plan.shapes, byRule = plan.byRule, empties = plan.empties, stages = stages, finishes = mapList (plan.shapes, \one => rankSymbol (symbols, one.rule, one.rank)), firstToken = wrapAdd (tokenSymbol (symbols, endOfProgram), 1), lexemes = lexemes, inner = mapList (filterList (readers, \one => one.how == "inner"), \one => one.kind), skipped = filterList (readers, \one => one.how == "skip"), text = text)
-readProgram : (List<Part>, List<Relation>, List<string>) -> Read ![Halt, div]
-readProgram (tokens, grammar, text) =
-    ready = readyFor (planOf grammar, tokens, sourceFrom text)
+    Ready(shapes = plan.shapes, byRule = plan.byRule, empties = plan.empties, stages = stages, finishes = mapList (plan.shapes, \one => rankSymbol (symbols, one.rule, one.rank)), firstToken = wrapAdd (tokenSymbol (symbols, endOfProgram), 1), lexemes = lexemes, inner = mapList (filterList (readers, \one => one.how == "inner"), \one => one.kind), skipped = filterList (readers, \one => one.how == "skip"), reserved = reserved, text = text)
+readProgram : (List<Part>, List<string>, List<Relation>, List<string>) -> Read ![Halt, div]
+readProgram (tokens, reserved, grammar, text) =
+    ready = readyFor (planOf grammar, tokens, reserved, sourceFrom text)
     chart = recognise (ready, [], [], [Entry(stage = 0, from = 0)], Spot(at = 0, line = 1, start = 0))
     if chart.wrong != "" => Read(said = [], wrong = chart.wrong) else Read(said = listReverse (build (Reading(ready = ready, chart = chart), 0, 1, 0, wrapSub (length chart.places, 1), Built(fields = [], said = []))).said, wrong = "")
 
@@ -980,6 +1000,7 @@ partText (world, output, how, part) = if
 
 // ---- the generator: a definition in, a compiler out
 type Language =
+    reserved : List<string>
     tokens : List<Part>
     grammar : List<Relation>
     rules : List<Rule>
@@ -1085,7 +1106,7 @@ compileText (language, output, program) =
     if wrong != "" => "The definition is refused.\n" + trimEnd wrong else compileChecked (language, output, program)
 
 compileChecked (language, output, program) =
-    source = readProgram (language.tokens, language.grammar, program)
+    source = readProgram (language.tokens, language.reserved, language.grammar, program)
     if source.wrong != "" => source.wrong else
         said = foldList (source.said, World(facts = [=>], byValue = [=>], fresh = [=>], known = [=>], asked = askedColumns language, search = []), load)
         levels = stratify (language.rules, [=>], 0)
@@ -1123,6 +1144,8 @@ between low high = marked ("b", [low, high])
 anything = marked ("y", [])
 except part = marked ("x", [part])
 upTo ending = marked ("u", [ending])
+// a bracket, what is inside it with more such brackets, and the one that closes it
+nested open close = marked ("p", [open, close])
 either options = marked ("e", options)
 together parts = marked ("e", [joined parts])
 many part = marked ("m", [part])
@@ -1133,6 +1156,8 @@ separated part by = together [part, many (together [called "" by, part])]
 
 letter = either [between "a" "z", between "A" "Z", "_"]
 digit = between "0" "9"
+// a byte of a letter from outside English
+foreign = except (either [between " " "~", among "\t\r\n"])
 name = token "name" [letter, many (either [letter, digit])]
 number = token "number" [some digit]
 text = inner "text" ["\"", many (except (among "\"\n")), "\""]
@@ -1181,6 +1206,7 @@ partFrom (kind, all) =
         "a" => amongChars (textOf_ first_)
         "b" => Between (textOf_ first_) (textOf_ (givenAt (all, 1)))
         "x" => Except (onePart first_)
+        "p" => Nested (textOf_ first_) (textOf_ (givenAt (all, 1)))
         "u" => UpTo (textOf_ first_)
         "e" => Either all
         "m" => Repeat (onePart first_) true true
@@ -1191,7 +1217,7 @@ partFrom (kind, all) =
 partsOf text = (takeParts (text, 0, [])).parts
 
 // ---- the lines of a definition
-type Line = Forms Relation string | Skips Part | Whens string string (List<string>) | Refuses string (List<string>) | Writes_ string string (List<string>) string | Knows string string
+type Line = Forms Relation string | Skips Part | Whens string string (List<string>) | Refuses string (List<string>) | Writes_ string string (List<string>) string | Knows string string | Reserves (List<string>)
 formOf_ (of, name, parts, rightward, passes) = madeOf (Form(rule = ruleNameOf (onePart (partsOf of)), name = name, parts = partsOf (joined parts), rightward = rightward, passes = passes))
 // `is rule name parts text`: how it is written in the language, and the Osprey that it becomes
 is of name parts text = Forms (formOf_ (of, name, parts, false, false)) text
@@ -1204,6 +1230,8 @@ skip parts = Skips (Token_ "" (partsOf (joined parts)) "skip")
 when sentence goals = Whens sentence sentence goals
 refuse sentence goals = Refuses sentence goals
 // another way to write a form, used where the goals hold
+// words that are never a name, even where a name could stand
+reserve words_ = Reserves words_
 // how a form is written where a hole asks for it with {x @mode}
 also mode name text = Writes_ mode name [] text
 // the same, but only where the goals hold. Their names can be used in the text
@@ -1296,6 +1324,9 @@ withKnown (writing, one) = match one
 grammarIn one = match one
     Forms of _ => [of]
     _ => []
+reservedIn one = match one
+    Reserves all => all
+    _ => []
 skipsIn one = match one
     Skips part => [part]
     _ => []
@@ -1306,7 +1337,7 @@ languageOf lines =
     tokens = foldList (grammar, [], \(all, one) => foldList (one.form.parts, all, tokensIn))
     refusals = gather (lines, \one => refusalsIn (grammar, one))
     rules = gather (lines, \one => rulesIn (grammar, one))
-    Language(tokens = listConcat (tokens, if isEmpty skips => [Token_ "" (partsOf (either [some (among " \t\r\n"), emojiStyle])) "skip"] else skips), grammar = grammar, rules = rules, asks = [], refusals = refusals)
+    Language(reserved = gather (lines, reservedIn), tokens = listConcat (tokens, if isEmpty skips => [Token_ "" (partsOf (either [some (among " \t\r\n"), emojiStyle])) "skip"] else skips), grammar = grammar, rules = rules, asks = [], refusals = refusals)
 deezl (lines, given) =
     language = languageOf lines
     output = mapList (listConcat (gather (lines, \one => writingsIn (language.grammar, one, true)), gather (lines, \one => writingsIn (language.grammar, one, false))), \writing => foldList (lines, writing, withKnown))

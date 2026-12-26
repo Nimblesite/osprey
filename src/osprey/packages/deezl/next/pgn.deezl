@@ -1,0 +1,18 @@
+// Portable Game Notation, the way chess games are written down. Each file becomes an Osprey program that plays them all.
+game = syntax "game"
+tag = syntax "tag"
+move = syntax "move"
+file = between "a" "h"
+rank = between "1" "8"
+square = file + rank
+piece = among "KQRBN"
+san = token "san" [either [together [either [together [maybe (together [file, "x"]), square], together [piece, maybe file, maybe rank, maybe "x", square]], maybe (together [maybe "=", piece])], together [either ["O-O", "0-0"], maybe (either ["-O", "-0"])]], many (among "+#!?")]
+ending = either ["1-0", "0-1", "1/2-1/2", "*"]
+
+pgn = [
+    skip [some (among " \t\r\n")], skip ["{", upTo "}"], skip [";", restOfLine], skip ["$", some digit], skip [some digit, many (among " \n"), many "."],
+    is program "games" [some game] "{game}",
+    is game "game" [many tag, many move, ending] "play ([{tag:, }], [{move:, }])",
+    is tag "tag" ["[", name, inner "value" ["\"", many (either [except (among "\"\\"), together ["\\", anything]]), "\""], "]"] "[{name quoted}, {value quoted}]",
+    is move "san" [san] "Move {san quoted}",
+    is move "aside" ["(", some move, ")"] "Aside [{move:, }]"]
