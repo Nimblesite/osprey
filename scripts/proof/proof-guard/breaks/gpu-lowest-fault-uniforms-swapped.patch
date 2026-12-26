@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-codegen/src/gpu_kernel.rs
++++ b/src/toolchain/crates/osprey-codegen/src/gpu_kernel.rs
+@@ -342,5 +342,5 @@ fn param_sigs(parameters: &[Parameter], own: Option<&FnSig>, slots: &[LType]) ->
+ fn emit(cg: &mut Codegen, k: &Lifting<'_>, params: Vec<ParamSig>) -> Result<Callback> {
+     let symbol = format!("{KERNEL_PREFIX}{}", cg.next_kernel_id());
+-    let uniforms: Vec<Value> = k.caps.iter().map(|c| c.val.clone()).collect();
++    let uniforms: Vec<Value> = k.caps.iter().rev().map(|c| c.val.clone()).collect();
+     let slots: Vec<LType> = params.iter().map(|p| p.ty).collect();
+     let (value, abort_abi) = define(cg, k, &symbol, &params)?;

@@ -41,27 +41,29 @@ Take the first unfixed one before anything in the table below. Each was run on 2
 **Never worked in any release.**
 
 5. 🔴 [#917](https://github.com/Nimblesite/osprey/issues/917) memory safety: a match arm's type is believed without a check, so `n: string` over an `int` reads the number as an address and crashes. Fixed on PR 879.
-6. 🔴 [#935](https://github.com/Nimblesite/osprey/issues/935) memory safety: a `List<any>` and a `List<string>` that meet in one `if` or one literal are taken for each other, so the program reads raw memory. **Open.**
-7. 🔴 [#937](https://github.com/Nimblesite/osprey/issues/937) memory safety: a fault or an abort in a handler's arm goes to the handler or `try` nearest the call, which reads the payload as another type or crashes. Fixed on PR 879.
-8. 🔴 [#938](https://github.com/Nimblesite/osprey/issues/938) an abort or a fault in an arm that a spawned fiber runs stops the whole program. Fixed on PR 879: the checker refuses it.
-9. 🔴 [#939](https://github.com/Nimblesite/osprey/issues/939) once a fiber's deadline has passed, a `finally` that calls a function is silently skipped. Fixed on PR 879.
-10. 🔴 [#940](https://github.com/Nimblesite/osprey/issues/940) `spawn(deadline:)` never ends a loop inside a `control once` handler, so the program hangs. Fixed on PR 879.
-11. 🔴 [#918](https://github.com/Nimblesite/osprey/issues/918) memory safety, Dart flavor: a map literal holding a number and a list crashes when it is read. Fixed on PR 879.
-12. 🔴 [#919](https://github.com/Nimblesite/osprey/issues/919) Dart flavor: writes inside a block that also declares a variable are silently lost. Fixed on PR 879.
-13. 🔴 [#920](https://github.com/Nimblesite/osprey/issues/920) `Error(Low) => …` also takes every other error, and the checker says all are covered. Fixed on PR 879.
-14. 🔴 [#921](https://github.com/Nimblesite/osprey/issues/921) endless recursion through a `Success` arm is accepted as finishing. Fixed on PR 879.
-15. 🔴 [#928](https://github.com/Nimblesite/osprey/issues/928) a pipeline that ends in `toList`, or that is handed to a function which runs it, hides its faults and effects, so an accepted program stops with `unhandled effect`. Fixed on PR 879.
-16. 🔴 [#932](https://github.com/Nimblesite/osprey/issues/932) a function handed to `spawnProcess`, or to C that calls it later, stops the program with `unhandled effect` when it performs one, although the checker accepted it. Fixed on PR 879.
-17. 🔴 [#916](https://github.com/Nimblesite/osprey/issues/916) a second name for a builtin passes `--check` and does not build ([section 3](#3-builtins-under-another-name)). **Open.**
-18. [#923](https://github.com/Nimblesite/osprey/issues/923) Dart flavor: `b.n -= (i = b.up(2))` reads the old value too late. Fixed on PR 879.
-19. [#922](https://github.com/Nimblesite/osprey/issues/922) the compiler overflows its stack on a type that holds a function taking the same type. Fixed on PR 879.
-20. [#925](https://github.com/Nimblesite/osprey/issues/925) a generic function named as a callback over a list of functions does not link: "undefined reference to 'stage'". Fixed on PR 879.
-21. [#926](https://github.com/Nimblesite/osprey/issues/926) bytes piped to standard input cannot be read. **Open.**
-22. [#929](https://github.com/Nimblesite/osprey/issues/929) `[] | [_, ..._]` is refused, because `_` counts as a name. Fixed on PR 879.
-23. [#930](https://github.com/Nimblesite/osprey/issues/930) a match arm that can never run is accepted when the match is flat, such as a second `true`. No value is lost. **Open.**
-24. [#933](https://github.com/Nimblesite/osprey/issues/933) `listAppend` of a `Result` passes `--check` and does not build. **Open.**
-25. [#934](https://github.com/Nimblesite/osprey/issues/934) `use _ <- f(a)` left the value it throws away readable as `_`. Fixed on PR 879.
-26. [#936](https://github.com/Nimblesite/osprey/issues/936) under ARC a function with hundreds of statements takes minutes to compile and keeps every temporary until it ends. **Open.**
+6. 🔴 [#935](https://github.com/Nimblesite/osprey/issues/935) memory safety: a `List<any>` and a `List<string>` that meet in one `if`, one literal, a fiber, a written variable, a generic field or a record are taken for each other, so the program reads raw memory. Fixed on PR 879.
+7. 🔴 [#941](https://github.com/Nimblesite/osprey/issues/941) memory safety: a match on a plain `None` gives a wrong value or crashes, and so does an `Error` inside an `Option`, a `Result` or a list. **Open:** the plain `None` is fixed on PR 879, the rest is being fixed there.
+8. 🔴 [#937](https://github.com/Nimblesite/osprey/issues/937) memory safety: a fault or an abort in a handler's arm goes to the handler or `try` nearest the call, which reads the payload as another type or crashes. Fixed on PR 879.
+9. 🔴 [#938](https://github.com/Nimblesite/osprey/issues/938) an abort or a fault in an arm that a spawned fiber runs stops the whole program. Fixed on PR 879: the checker refuses it.
+10. 🔴 [#939](https://github.com/Nimblesite/osprey/issues/939) once a fiber's deadline has passed, a `finally` that calls a function is silently skipped. Fixed on PR 879.
+11. 🔴 [#940](https://github.com/Nimblesite/osprey/issues/940) `spawn(deadline:)` never ends a loop inside a `control once` handler, so the program hangs. Fixed on PR 879.
+12. 🔴 [#918](https://github.com/Nimblesite/osprey/issues/918) memory safety, Dart flavor: a map literal holding a number and a list crashes when it is read. Fixed on PR 879.
+13. 🔴 [#919](https://github.com/Nimblesite/osprey/issues/919) Dart flavor: writes inside a block that also declares a variable are silently lost. Fixed on PR 879.
+14. 🔴 [#920](https://github.com/Nimblesite/osprey/issues/920) `Error(Low) => …` also takes every other error, and the checker says all are covered. Fixed on PR 879.
+15. 🔴 [#921](https://github.com/Nimblesite/osprey/issues/921) endless recursion through a `Success` arm is accepted as finishing. Fixed on PR 879.
+16. 🔴 [#928](https://github.com/Nimblesite/osprey/issues/928) a pipeline that ends in `toList`, or that is handed to a function which runs it, hides its faults and effects, so an accepted program stops with `unhandled effect`. Fixed on PR 879.
+17. 🔴 [#932](https://github.com/Nimblesite/osprey/issues/932) a function handed to `spawnProcess`, or to C that calls it later, stops the program with `unhandled effect` when it performs one, although the checker accepted it. Fixed on PR 879.
+18. 🔴 [#916](https://github.com/Nimblesite/osprey/issues/916) a second name for a builtin passes `--check` and does not build ([section 3](#3-builtins-under-another-name)). **Open.**
+19. [#923](https://github.com/Nimblesite/osprey/issues/923) Dart flavor: `b.n -= (i = b.up(2))` reads the old value too late. Fixed on PR 879.
+20. [#922](https://github.com/Nimblesite/osprey/issues/922) the compiler overflows its stack on a type that holds a function taking the same type. Fixed on PR 879.
+21. [#925](https://github.com/Nimblesite/osprey/issues/925) a generic function named as a callback over a list of functions does not link: "undefined reference to 'stage'". Fixed on PR 879.
+22. [#926](https://github.com/Nimblesite/osprey/issues/926) bytes piped to standard input cannot be read. **Open.**
+23. [#929](https://github.com/Nimblesite/osprey/issues/929) `[] | [_, ..._]` is refused, because `_` counts as a name. Fixed on PR 879.
+24. [#930](https://github.com/Nimblesite/osprey/issues/930) a match arm that can never run is accepted when the match is flat, such as a second `true`. No value is lost. **Open.**
+25. [#933](https://github.com/Nimblesite/osprey/issues/933) `listAppend` of a `Result` passes `--check` and does not build. **Open.**
+26. [#934](https://github.com/Nimblesite/osprey/issues/934) `use _ <- f(a)` left the value it throws away readable as `_`. Fixed on PR 879.
+27. [#936](https://github.com/Nimblesite/osprey/issues/936) a function with hundreds of statements, or a match with hundreds of arms, takes minutes to compile. Under ARC it also keeps every temporary until it ends. **Open.**
+28. [#942](https://github.com/Nimblesite/osprey/issues/942) a name bound to a bare `Error` or `[]` passes `--check` and does not build. **Open.**
 
 ## Order of attack
 

@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-codegen/src/arc/takes.rs
++++ b/src/toolchain/crates/osprey-codegen/src/arc/takes.rs
+@@ -99,5 +99,5 @@ fn takeable(cg: &Codegen, operand: &str) -> Option<(String, FieldRead)> {
+         container = outer.container.as_str();
+     }
+-    owned_at_last_read(cg, container).then_some((key, read))
++    (owned_at_last_read(cg, container) || !container.is_empty()).then_some((key, read))
+ }
+ 

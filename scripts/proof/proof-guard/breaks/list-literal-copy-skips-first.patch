@@ -1,6 +1,6 @@
 --- a/src/toolchain/crates/osprey-codegen/src/listlit.rs
 +++ b/src/toolchain/crates/osprey-codegen/src/listlit.rs
-@@ -254,5 +254,5 @@ pub(crate) fn to_runtime_list(cg: &mut Codegen, v: Value) -> Value {
+@@ -269,5 +269,5 @@ pub(crate) fn to_runtime_list(cg: &mut Codegen, v: Value) -> Value {
      let bld = crate::collections::list_builder_new_of(cg, managed);
      let arr = cg.emit_reg(format!("bitcast i8* {data} to {}*", elem.as_str()));
 -    let lp = crate::loops::open_range_loop(cg, "0", &len);

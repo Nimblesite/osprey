@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-codegen/src/gpu_kernel.rs
++++ b/src/toolchain/crates/osprey-codegen/src/gpu_kernel.rs
+@@ -398,5 +398,5 @@ fn kernel_abort_abi(cg: &mut Codegen) -> FnAbortAbi {
+     } else if cg.abort.source == crate::effects::AbortCtxSource::LocalAlloca {
+         cg.abort.source = crate::effects::AbortCtxSource::Param;
+-        return FnAbortAbi::CtxParam;
++        return FnAbortAbi::None;
+     }
+     FnAbortAbi::None

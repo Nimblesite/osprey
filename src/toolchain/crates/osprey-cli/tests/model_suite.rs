@@ -9,6 +9,10 @@ mod arithmetic;
 mod bounded;
 #[path = "common/bounded_program.rs"]
 mod bounded_program;
+// The driver is an ELF library: `libOpenCL.so.1` is what the runtime loads there.
+#[cfg(target_os = "linux")]
+#[path = "model_suite/device_faults.rs"]
+mod device_faults;
 #[path = "model_suite/dice.rs"]
 mod dice;
 #[path = "model_suite/fault.rs"]

@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-codegen/src/arc/takes.rs
++++ b/src/toolchain/crates/osprey-codegen/src/arc/takes.rs
+@@ -68,5 +68,5 @@ fn owned_at_last_read(cg: &Codegen, operand: &str) -> bool {
+         frame.iter().any(|e| {
+             e.gives(&cg.arc.paths, operand)
+-                && e.name.as_deref().is_none_or(|name| last_read(cg, name))
++                && e.name.as_deref().is_none_or(|name| last_read(cg, name) || !name.is_empty())
+         })
+     })

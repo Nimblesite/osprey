@@ -1,6 +1,6 @@
 --- a/src/toolchain/crates/osprey-codegen/src/listlit.rs
 +++ b/src/toolchain/crates/osprey-codegen/src/listlit.rs
-@@ -197,5 +197,5 @@ pub(crate) fn gen_list(
+@@ -212,5 +212,5 @@ pub(crate) fn gen_list(
      let elems_are_ptrs = elem.is_managed_ptr() && !lent;
      let obj = cg.malloc_struct(LIST_STRUCT, crate::meta::list_hdr_meta(elems_are_ptrs));
 -    crate::aggregate::store_field(cg, LIST_STRUCT, &obj, 0, LType::I64, &n.to_string());
