@@ -4,6 +4,23 @@
 
 **Open issues:** waits for [#916](https://github.com/Nimblesite/osprey/issues/916).
 
+## Who it is for
+
+**Nice for humans, but agents are the main users.** An ordinary LLM should be able to read a gancemaxx program cold, with no guide, and write one after a short guide. A mark or rule that fails that test changes or goes.
+
+**Cold-read test:** pending. Fresh models read the sketch programs with no guide and say what each does. The result goes here.
+
+## Would you use it?
+
+An honest answer from the Claude that helped design it:
+
+- **Good for** scripts, demos and small programs. Not yet for a big codebase with a team.
+- **The real win is effects.** `🎭 shelf, broke` swaps a program's whole behavior.
+- **Worth having in every flavor:** match in place, the leading dot, choosing curried or not at the call, and one-line effects with a default.
+- **Against it:** `▸`, `→` and `🎭` are not on a keyboard. Each has a typed spelling, but the marks appear only where an editor or the formatter writes them. Searching for them and reading them cold is harder.
+- **Too many marks make a puzzle.** `⚡`, `🎭` and `🛟` earn their place. An emoji for every function does not.
+- **Use it as the lab.** Move what still feels good after a while into ML.
+
 ## What it is for
 
 The user wants a flavor that takes more out of the code than ML does, without touching ML. What they asked for: marks and emoji where they are clear, currying that is easy to turn on and off at a call, no needless brackets, emoji names for functions, implicit effects, matching in place, and no `main`.
@@ -38,6 +55,7 @@ None of this is a proof, and all of it is about hand-written ML, not about a fro
 - [ ] G0.2 [Effect functions](../safety/algebraic-effects-and-structured-concurrency.md) ([EFFECTS-FN](../../specs/language/0017-AlgebraicEffects.md#effect-functions-effects-fn)) and [implicit effects](../../specs/language/0017-AlgebraicEffects.md#implicit-effects-effects-implicit). Every `⚡` and `🎭` lowers to one of them. An operation declared nowhere takes its effect name from the operation, so [EFFECTS-IMPLICIT] has to allow the two to be the same.
 - [ ] G0.3 [#916](https://github.com/Nimblesite/osprey/issues/916): another name for a builtin, fixed on its own and [high in the backlog map](../README.md#3-builtins-under-another-name). `📢` and [FLAVOR-GANCE-EMOJI-NAME] need it.
 - [ ] G0.4 A clock builtin for the shop's `clockText`, which [EFFECTS-FN] uses in its example too.
+- [ ] G0.5 The cold-read test above, its result recorded here, and the marks and rules it shows to be unreadable changed.
 
 ## Work
 
@@ -49,6 +67,7 @@ None of this is a proof, and all of it is about hand-written ML, not about a fro
 - [ ] G6 The formatter, language server, highlighting and editor snippets. The formatter writes marks and never changes meaning: formatting twice gives the same text, and both texts compile to the same IR.
 - [ ] G7 Proofs in the [proof kernel](../proofs/proof-kernel-lean-bridge-and-mathlib.md) that currying, match in place, `▸`, `?` and `🎭` lists mean what their lowerings mean, with the printed cases replayed on the shipped frontend.
 - [ ] G8 The shop and the other sketch programs as tests under GC and ARC, then the website page.
+- [ ] G9 A short guide for agents, and a check that ordinary models write programs from it that compile and give the right answer.
 
 ## Open questions
 
