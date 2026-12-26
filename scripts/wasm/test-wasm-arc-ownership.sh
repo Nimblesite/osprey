@@ -39,10 +39,11 @@ check_fatal() {
 }
 
 check_ownership ownership
-check_ownership allocation-failure -DOSP_ARC_TEST_PAGE_OOM=1 -Wl,--wrap=calloc
-check_ownership late-allocation-failure -DOSP_ARC_TEST_PAGE_OOM=3 -Wl,--wrap=calloc
 
 status=0
-check_fatal registry-failure 'ARC allocation registry exhausted' -DOSP_ARC_TEST_REGISTRY_OOM -Wl,--wrap=calloc || status=1
+for page in 1 2 3; do
+  check_fatal "registry-failure-$page" 'ARC allocation registry exhausted' \
+    -DOSP_ARC_TEST_PAGE_OOM="$page" -Wl,--wrap=calloc || status=1
+done
 check_fatal worklist-failure 'ARC release worklist exhausted' -DOSP_ARC_TEST_WORKLIST_OOM -Wl,--wrap=realloc || status=1
 exit "$status"
