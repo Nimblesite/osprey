@@ -1,8 +1,8 @@
 /- [IR-LEAN-DEADLINE-RT] [ERR-DEADLINE] [ERR-MODEL-GAPS-CLOCK]
    Proves the compiled C runtime of `src/toolchain/compiler/runtime/fiber_runtime.c`
    (`fiber_cutoff_ms`, `fiber_ms_left`, `fiber_deadline_from_budget`,
-   `fiber_cutoff_reached`, `fiber_cutoff_remaining_ms`, `fiber_state_reached`,
-   and `fiber_state_remaining_ms`):
+   `fiber_cutoff_reached`, `fiber_cutoff_remaining_ms`, `fiber_shielded`,
+   `fiber_state_reached`, and `fiber_state_remaining_ms`):
    - Deadline conversion (`fiber_cutoff_ms`, `fiber_deadline_from_budget`):
      adds positive budgets, saturates at `INT64_MAX` without signed overflow,
      and leaves non-positive budgets or negative clocks at `now`.
@@ -14,6 +14,8 @@
      `fiber_state_remaining_ms`): untimed or already-committed fibers never
      expire even when terminal cleanup runs past the cutoff; active timed fibers
      latch `*expired := 1` at the tie and stay expired thereafter.
+   - Open `finally` clauses (`fiber_shielded`): while one runs, or the return is
+     committed, neither the clock nor the latched flag ends the fiber.
 
    `EmittedDeadlineRt` is generated on every run by
    `scripts/proof/deadline-runtime-ir-lean.sh` from clang-compiled LLVM IR via
@@ -24,7 +26,7 @@ import EmittedDeadlineRt
 namespace EmittedDeadlineRuntime
 open LlvmSubset
 
-/-- Controlled-clock call dispatch for the 7 extracted C runtime functions. -/
+/-- Controlled-clock call dispatch for the 8 extracted C runtime functions. -/
 def dispatch (now : Int) : Nat → CallFn
   | 0, _, _ => fault .fuel
   | fuel + 1, index, args =>
@@ -144,6 +146,26 @@ theorem active_at_tie_sets_expired :
 
 theorem expired_flag_is_sticky :
     evalState 5 EmittedDeadlineRt.«fiber_state_reached» 1 0 1 10 = some (1, 1) := by
+  kernel_rfl
+
+/-- A `finally` that runs after its fiber expired is not ended again: the latched
+    flag stays set, and the poll answers no while the shield is open. -/
+theorem shielded_ignores_expired_flag :
+    evalState 11 EmittedDeadlineRt.«fiber_state_reached» 1 1 1 10 = some (0, 1) := by
+  kernel_rfl
+
+theorem no_shield_leaves_the_deadline_on :
+    evalInt 0 EmittedDeadlineRt.«fiber_shielded» [.int 0, .int 0] = some 0 := by
+  kernel_rfl
+
+/-- One open `finally`, and one inside another, both hold the deadline off. -/
+theorem open_finally_shields :
+    [1, 2].map (fun shields => evalInt 0 EmittedDeadlineRt.«fiber_shielded» [.int 0, .int shields]) =
+      [some 1, some 1] := by
+  kernel_rfl
+
+theorem committed_return_shields :
+    evalInt 0 EmittedDeadlineRt.«fiber_shielded» [.int 1, .int 0] = some 1 := by
   kernel_rfl
 
 theorem remaining_committed_is_neg_one :
