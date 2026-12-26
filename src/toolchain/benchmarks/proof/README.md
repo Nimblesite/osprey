@@ -38,7 +38,7 @@ The citable record of either number is the dated trust report of [PROOF-TRUST-RE
 | `lean.setup` (optional) | a shell command line run once from the case directory, untimed, before either side is preflighted (m1_export builds the Lean tools with it); it must exit zero |
 | `args` (optional) | extra arguments appended to the Osprey binary's command line, one per line |
 
-`tools/` and `mathlib/` (`lakefile.toml`), `osprey-proof-coverage/` (`Cargo.toml`) and `error-model/` (`verify_osprey_kernel.sh`) are tooling or standalone verification suites, so they are skipped. Every other directory is a case, and one without an Osprey project or without a Lean side is a broken case, red and named, so deleting a file never makes a case quietly vanish. The Osprey binary is compiled to `target/proof/bin/<case>`, never into the source tree.
+`tools/` and `mathlib/` (`lakefile.toml`), `osprey-proof-coverage/` (`Cargo.toml`) and `error-model/` (`probes/run_probes.sh`) are tooling or standalone verification suites, so they are skipped. Every other directory is a case, and one without an Osprey project or without a Lean side is a broken case, red and named, so deleting a file never makes a case quietly vanish. The Osprey binary is compiled to `target/proof/bin/<case>`, never into the source tree.
 
 Before anything is timed, both sides are run once and must exit zero and print a line starting `checked: `. A case whose kernel never checks anything is red, not fast.
 

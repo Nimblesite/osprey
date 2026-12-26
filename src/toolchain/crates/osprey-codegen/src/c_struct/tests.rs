@@ -302,8 +302,8 @@ fn codegen_refuses_non_ffi_record_as_defense_in_depth() {
 }
 
 // [FFI-STRUCT-VALUE] The offsets, size and alignment C gives the records of
-// `MATRIX_SOURCE`, on 8-byte and 4-byte pointers (#795). `lean_cases` holds the
-// layout rule itself to 906 more records.
+// `MATRIX_SOURCE`, on 8-byte and 4-byte pointers (#795). `c_layouts` holds
+// 906 more records to what Clang does with them.
 #[test]
 fn extern_records_are_laid_out_as_c_lays_them_out() -> Result<(), String> {
     let parsed = parse_program_with_flavor(MATRIX_SOURCE, Flavor::Default);

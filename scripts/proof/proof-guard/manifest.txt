@@ -36,15 +36,9 @@ src/toolchain/benchmarks/proof/tools/EmittedTcoAndInline.lean | proves-ir | scri
 src/toolchain/benchmarks/proof/tools/EmittedLoopRecords.lean | proves-ir | scripts/proof/loop-records-ir-lean.sh | _test_gate_loop-records-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedListFusion.lean | proves-ir | scripts/proof/list-fusion-ir-lean.sh | _test_gate_list-fusion-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedShortCircuit.lean | proves-ir | scripts/proof/short-circuit-ir-lean.sh | _test_gate_short-circuit-ir-lean
-# The ownership code that scripts read out of the IR, and the words it is written down in.
-src/toolchain/benchmarks/proof/tools/OwnershipLowering.lean | proves-ir | scripts/proof/ownership-lowering.sh | _test_ownership_proof
-src/toolchain/benchmarks/proof/tools/OwnershipSteps.lean | lemmas | OwnershipSteps | _test_ownership_proof
 
-# Models whose answers are compared with the real thing: LLVM, the compiler's struct layout, the shipped bounded-integer rules.
+# A model whose answers are compared with the real thing: LLVM.
 src/toolchain/benchmarks/proof/tools/LlvmTable.lean | replays | scripts/proof/llvm-table.sh | _test_gate_llvm-table
-src/toolchain/benchmarks/proof/tools/CStructLayout.lean | replays | src/toolchain/benchmarks/proof/tools/CStructLayoutCases.txt;src/toolchain/crates/osprey-codegen/src/c_struct/lean_cases.rs | _test_compiler_proofs
-src/toolchain/benchmarks/proof/tools/BoundedIntervals.lean | replays | scripts/proof/bounded-intervals-ir-lean.sh;src/toolchain/benchmarks/proof/tools/BoundedIntervalsCases.lean | _test_gate_bounded-intervals-ir-lean
-src/toolchain/benchmarks/proof/tools/BoundedNarrowing.lean | replays | scripts/proof/bounded-intervals-ir-lean.sh;src/toolchain/benchmarks/proof/tools/BoundedIntervalsCases.lean | _test_gate_bounded-intervals-ir-lean
 
 # The library every proof of emitted code runs on: the rules of LLVM, of memory and of the runtime calls.
 src/toolchain/benchmarks/proof/tools/LlvmSubset.lean | lemmas | LlvmSubset | _test_gate_llvm-table
@@ -68,12 +62,11 @@ src/toolchain/benchmarks/proof/tools/OwnershipLedger.lean | lemmas | OwnershipLe
 src/toolchain/benchmarks/proof/tools/EmittedDeadlineHarness.lean | lemmas | EmittedDeadlineHarness | _test_gate_deadline-ir-lean
 
 # Programs written in Lean. They prove nothing.
-scripts/proof/proof-guard/Audit.lean | tool | the auditor itself | _test_compiler_proofs
-src/toolchain/benchmarks/proof/tools/BoundedIntervalsCases.lean | tool | prints the answers of the bounded-integer model | _test_gate_bounded-intervals-ir-lean
+scripts/proof/proof-guard/Audit.lean | tool | the auditor itself | _test_tictactoe_proof
 src/toolchain/benchmarks/proof/tools/RuntimeTable.lean | tool | prints what the model of the C runtime answers, for the runtime to contradict | _test_gate_runtime-table
 src/toolchain/benchmarks/proof/tools/RuntimeScript.lean | tool | the scripts of runtime calls that RuntimeTable.lean prints | _test_gate_runtime-table
-src/toolchain/benchmarks/proof/mathlib/Manifest.lean | tool | lists what a Mathlib theorem depends on | _test_compiler_proofs
-src/toolchain/benchmarks/proof/mathlib/IncrementalExport.lean | tool | exports a Mathlib theorem piece by piece | _test_compiler_proofs
+src/toolchain/benchmarks/proof/mathlib/Manifest.lean | tool | lists what a Mathlib theorem depends on | _test_tictactoe_proof
+src/toolchain/benchmarks/proof/mathlib/IncrementalExport.lean | tool | exports a Mathlib theorem piece by piece | _test_tictactoe_proof
 
 # Input for the proof kernel: other people's theorems and forgeries it must accept or refuse. No proof about Osprey.
 src/toolchain/benchmarks/proof/tools/IdImp.lean | fixture | src/osprey/examples/proof/export_check/src/main.ospml |
@@ -101,32 +94,3 @@ src/osprey/examples/proof/lean-core/tools/axiom_types.lean | fixture | src/ospre
 src/toolchain/benchmarks/proof/tools/TicTacToe.lean | fixture | scripts/proof/tictactoe.sh |
 src/toolchain/crates/osprey-math/tests/fixtures/Kernels.lean | fixture | src/toolchain/crates/osprey-math/tests/generate.rs |
 
-# Hand-written models that no code is held to. The owner decides whether they go; after the date the build fails while they are here.
-src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean | condemned | a model of the error handling that nothing compares with the compiler | 2027-01-31
-src/toolchain/benchmarks/proof/error-model/Draft7AdversarialProofs.lean | condemned | a model of the error handling that nothing compares with the compiler | 2027-01-31
-src/toolchain/benchmarks/proof/error-model/EffectRowSoundness.lean | condemned | a model of the error handling that nothing compares with the compiler | 2027-01-31
-src/toolchain/benchmarks/proof/error-model/ErrorModelKernelProofs.lean | condemned | a model of the error handling that nothing compares with the compiler | 2027-01-31
-src/toolchain/benchmarks/proof/error-model/ErrorModelProofs.lean | condemned | a model of the error handling that nothing compares with the compiler | 2027-01-31
-src/toolchain/benchmarks/proof/error-model/FailurePatternProofs.lean | condemned | a model of the error handling that nothing compares with the compiler | 2027-01-31
-src/toolchain/benchmarks/proof/error-model/GapResolutionProofs.lean | condemned | a model of the error handling that nothing compares with the compiler | 2027-01-31
-src/toolchain/benchmarks/proof/error-model/GpuTryProofs.lean | condemned | a model of the error handling that nothing compares with the compiler | 2027-01-31
-src/toolchain/benchmarks/proof/error-model/KnotProofs.lean | condemned | a model of the error handling that nothing compares with the compiler | 2027-01-31
-src/toolchain/benchmarks/proof/error-model/LiteralCopyProofs.lean | condemned | a model of the error handling that nothing compares with the compiler | 2027-01-31
-src/toolchain/benchmarks/proof/error-model/LogicalTurn.lean | condemned | a model of the error handling that nothing compares with the compiler | 2027-01-31
-src/toolchain/benchmarks/proof/error-model/LossyCounterProofs.lean | condemned | a model of the error handling that nothing compares with the compiler | 2027-01-31
-src/toolchain/benchmarks/proof/error-model/MultiDeferredAndUseProofs.lean | condemned | a model of the error handling that nothing compares with the compiler | 2027-01-31
-src/toolchain/benchmarks/proof/error-model/Positivity.lean | condemned | a model of the error handling that nothing compares with the compiler | 2027-01-31
-src/toolchain/benchmarks/proof/error-model/RecursionDescentProofs.lean | condemned | a model of the error handling that nothing compares with the compiler | 2027-01-31
-src/toolchain/benchmarks/proof/error-model/ServerDeadline.lean | condemned | a model of the error handling that nothing compares with the compiler | 2027-01-31
-src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean | condemned | a model of the error handling that nothing compares with the compiler | 2027-01-31
-src/toolchain/benchmarks/proof/error-model/TraitProofs.lean | condemned | a model of the error handling that nothing compares with the compiler | 2027-01-31
-src/toolchain/benchmarks/proof/error-model/TryFinallyProofs.lean | condemned | a model of the error handling that nothing compares with the compiler | 2027-01-31
-src/toolchain/benchmarks/proof/error-model/TrySurfaceProofs.lean | condemned | a model of the error handling that nothing compares with the compiler | 2027-01-31
-src/toolchain/benchmarks/proof/error-model/WorkflowProofs.lean | condemned | a model of the error handling that nothing compares with the compiler | 2027-01-31
-src/toolchain/benchmarks/proof/error-model/compare/EmittedDeadlineChecks.lean | condemned | a model of the error handling that nothing compares with the compiler | 2027-01-31
-src/toolchain/benchmarks/proof/error-model/compare/EmittedPriceChecks.lean | condemned | a model of the error handling that nothing compares with the compiler | 2027-01-31
-src/toolchain/benchmarks/proof/error-model/compare/PlannedChecks.lean | condemned | a model of the error handling that nothing compares with the compiler | 2027-01-31
-src/toolchain/benchmarks/proof/error-model/differential/TryDifferential.lean | condemned | a model of the error handling that nothing compares with the compiler | 2027-01-31
-src/toolchain/benchmarks/proof/error-model/probes/ResumeAtDeadline.lean | condemned | a model of the error handling that nothing compares with the compiler | 2027-01-31
-src/toolchain/benchmarks/proof/tools/FiberDeadline.lean | condemned | a model of deadlines that error-model/ServerDeadline.lean and its probe import | 2027-01-31
-src/toolchain/benchmarks/proof/tools/FiberDeadlineService.lean | condemned | a model of deadlines that error-model/ServerDeadline.lean and its probe import | 2027-01-31

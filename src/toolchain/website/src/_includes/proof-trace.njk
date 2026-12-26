@@ -1,4 +1,4 @@
-{# [MEM-OWNERSHIP-STATIC-VERIFICATION-COMPILER] Illustrate compiledGrow and its three negative controls. #}
+{# [MEM-OWNERSHIP-STATIC-VERIFICATION-COMPILER] Illustrate growScalar in EmittedOwnership.lean and its three broken versions. #}
 {% set cases = [
   ["Original", ["Append", "Free", "Return"], "Only the new list remains. It holds the original items followed by the new item."],
   ["Leak", ["Append", "Return"], "Both lists remain when the function returns. The old list still takes up memory."],

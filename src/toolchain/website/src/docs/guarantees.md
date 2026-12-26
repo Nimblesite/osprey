@@ -55,10 +55,9 @@ flowchart LR
     T[Unit tests] -->|more inputs| P[Property tests]
     P -->|every input in range| G[Guarantees]
     G -->|any theorem| F[Formal proofs]
-    F -. proves the checker .-> G
 ```
 
-**Guarantees and formal verification.** A guarantee gives you formal verification without writing a proof: you state the promise, the checker proves it, and the rules of the checker's interval arithmetic are proved in [BoundedIntervals.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/BoundedIntervals.lean) ([what that covers](#what-is-proved-about-the-checker)). [Spec 0058](/spec/0058-contractsandverifiedcode/) extends guarantees to general conditions checked by the same kernel.
+**Guarantees and formal verification.** A guarantee gives you a checked promise without writing a proof: you state the promise, and the checker holds every call to it. The checker's own rules are tested, not proved ([how](#how-the-checker-itself-is-checked)). [Spec 0058](/spec/0058-contractsandverifiedcode/) extends guarantees to general conditions checked by Osprey's proof kernel.
 
 ## Example 1: a range on a function
 
@@ -367,11 +366,13 @@ Runs are deterministic: the same seed gives the same inputs under GC and ARC. Th
 
 When a promise becomes a guarantee, the property test stays: it finds a wrong promise in milliseconds, before the checker spends any effort on it.
 
-## What is proved about the checker
+## How the checker itself is checked
 
-A guarantee checker that is wrong lets bad programs through. The rules `bounded` uses are proved in Lean and replayed in Osprey's own proof kernel under GC, ARC and WebAssembly: the interval arithmetic (adding, subtracting and multiplying ranges, and refusing on overflow) in [BoundedIntervals.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/BoundedIntervals.lean), and what a comparison tells the checker in [BoundedNarrowing.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/BoundedNarrowing.lean). The shipped checker must give the same answer as those proved rules in 8,329 cases. Its **compiled code** is checked on chosen inputs too: the LLVM IR the compiler emits for those functions is translated to Lean and run there, the method described in [how proofs check code](/docs/proofs/how-proofs-check-code/). Five deliberate bugs planted in the checker's source must each be caught by a failing proof, or CI goes red.
+A guarantee checker that is wrong lets bad programs through. The rules `bounded` uses are **tested, not proved**. [One test](https://github.com/Nimblesite/osprey/blob/main/src/osprey/packages/bounded/tests/rules.ospml) holds every rule to the numbers themselves: adding, subtracting, multiplying and dividing ranges, the built-in functions, and what a comparison tells the checker. It tries every pair of small ranges, and ranges that end at the smallest and the largest `int`, where an overflow must be refused.
 
-What is not proved yet: that the emitted code matches the model for *every* 64-bit input. Today it is checked on chosen inputs and against those planted bugs.
+The **compiled code** for adding, subtracting and multiplying ranges also runs in Lean on chosen inputs ([EmittedBoundedIntervals.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/EmittedBoundedIntervals.lean)), by the method described in [how proofs check code](/docs/proofs/how-proofs-check-code/). Five deliberate bugs planted in the checker's source must each break one of those proofs, or CI goes red.
+
+A proof for *every* `int` is still missing. It is on [the list of missing proofs](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/proof-guard/missing.txt), which keeps Osprey's build red until it exists.
 
 ## Limits today
 

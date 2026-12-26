@@ -31,8 +31,11 @@
 #    behind it, by a path that no other file ends with, or proof-guard/allow.txt says why it is no claim. Naming an
 #    `unfinished` or `condemned` file as well does not do. A plain "proves", "verifies" or "verified" counts beside a
 #    prover's name.
+# 4. A proof that shipped code needs and does not have is written down in proof-guard/missing.txt, `shipped file | what has to
+#    be proved of it`. `proof-guard.sh --missing` fails while one is left, and a workflow runs it: the build stays red until
+#    the proof exists. A repository that is owed none has no such file.
 #
-# Usage: proof-guard.sh [--audit RUNNER [module…] | --used [folder]]
+# Usage: proof-guard.sh [--audit RUNNER [module…] | --used [folder] | --missing]
 # PROOF_GUARD_ROOT, PROOF_GUARD_CONFIG and PROOF_GUARD_TODAY override the repository, the lists and the date.
 # PROOF_GUARD_LEMMAS is the folder the audits write their lemmas to and `--used` reads (default: target/proof-guard).
 set -euo pipefail
@@ -47,9 +50,13 @@ lists=$(basename "$config")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 trim() { printf '%s' "$1" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'; }
-# Tabs between fields, no spaces around them, no comments.
+# fields FILE N: the first N fields of each line, no spaces around them, no comments.
+fields() { awk -F'|' -v n="$2" '/^[ \t]*(#|$)/ { next } { for (i = 1; i <= n; i++) { f = $i; gsub(/^[ \t]+|[ \t]+$/, "", f); printf "%s%s", f, i < n ? "|" : "\n" } }' "$1"; }
+count() { wc -l < "$1" | tr -d ' '; }
 entries=$work/entries
-awk -F'|' '/^[ \t]*(#|$)/ { next } { for (i = 1; i <= 4; i++) { f = $i; gsub(/^[ \t]+|[ \t]+$/, "", f); printf "%s%s", f, i < 4 ? "|" : "\n" } }' "$manifest" > "$entries"
+fields "$manifest" 4 > "$entries"
+owed=$work/owed
+if [ -f "$config/missing.txt" ]; then fields "$config/missing.txt" 2; fi > "$owed"
 kind_of() { awk -F'|' -v want="$1" '$1 == want { print $2; exit }' "$entries"; }
 # The library's modules, by the names the manifest gives them, for one runner or for all.
 library() { awk -F'|' -v runner="${1:-}" '$2 == "lemmas" { called = $4; sub(/.* /, "", called); if (runner == "" || called == runner) print $3 }' "$entries" | paste -sd, -; }
@@ -150,6 +157,16 @@ used() {
 }
 if [ "${1:-}" = --used ]; then shift; used "$@"; exit; fi
 
+# missing: fails while a proof is owed, and says which.
+missing() {
+  if [ ! -s "$owed" ]; then echo "proof-guard: no proof is missing"; return 0; fi
+  echo "proof-guard: $(count "$owed") proofs are missing [PROOF-GUARD-MISSING]"
+  awk -F'|' '$1 != file { file = $1; print "  " file } { print "    - " $2 }' "$owed"
+  echo "Each line of $lists/missing.txt goes with the change that adds its proof to $lists/manifest.txt. Nothing else turns this green."
+  return 1
+}
+if [ "${1:-}" = --missing ]; then missing; exit; fi
+
 cd "$root"
 fail=$work/failures
 : > "$fail"
@@ -248,6 +265,13 @@ while IFS='|' read -r path kind evidence runner; do
       [ -f "$config/Audit.lean" ] || [ "${path##*.}" = rs ] || say "$path: $lists/Audit.lean is missing: copy it from another Nimblesite repository" ;;
   esac
 done < "$entries"
+while IFS='|' read -r path property; do
+  if ! grep -qxF -- "$path" "$files" || [ ! -f "$path" ]; then say "$lists/missing.txt names $path, which is not a tracked file"; fi
+  [ "${#property}" -ge 20 ] || say "$lists/missing.txt does not say what has to be proved of $path"
+done < "$owed"
+if [ -s "$owed" ] && ! some_file 'proof-guard\.sh"? --missing' '' '.github/workflows/*'; then
+  say "$lists/missing.txt lists missing proofs, and no workflow runs 'proof-guard.sh --missing': nothing fails for them"
+fi
 if [ -s "$libraries" ] && ! some_file 'proof-guard\.sh"? --used' '' '.github/workflows/*'; then
   say "$lists/manifest.txt lists library files, and no workflow runs 'proof-guard.sh --used': nothing shows that a proof of shipped code needs their theorems"
 fi
@@ -269,9 +293,9 @@ if [ -s "$fail" ]; then
   sed 's/^/  /' "$fail"
   exit 1
 fi
-count() { wc -l < "$1" | tr -d ' '; }
 echo "proof-guard: $(count "$tied") proofs tied to shipped code, $(count "$proofs") proof files, $(count "$hits") claim lines checked"
 if [ -s "$condemned" ]; then
   echo "proof-guard: $(count "$condemned") condemned files prove nothing about shipped code and must be deleted:"
   sed 's/^/  /' "$condemned"
 fi
+if [ -s "$owed" ]; then echo "proof-guard: $(count "$owed") proofs are missing: proof-guard.sh --missing lists them and fails"; fi

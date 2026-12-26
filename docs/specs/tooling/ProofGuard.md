@@ -11,7 +11,7 @@ A proof is worth something only when it is about the code people run. A fake one
 - incomplete: it rests on `sorry`, on an axiom of its own or on a skipped check
 - empty: it holds whatever the code does
 
-It also fails the build on a document that says something is proved and names no proof that passes these checks.
+It also fails the build on a document that says something is proved and names no proof that passes these checks, and for as long as a proof that shipped code needs [is missing](#missing-proofs-proof-guard-missing).
 
 ## The list of proofs [PROOF-GUARD-KINDS]
 
@@ -59,6 +59,16 @@ A line that says proved, theorem, formally verified, machine-checked or the like
 
 An entry that matches nothing fails, and so does a pattern that would explain lines nobody has read. A claim that names an `unfinished` or `condemned` file fails, whatever else it names.
 
+## Missing proofs [PROOF-GUARD-MISSING]
+
+Deleting a fake leaves a hole where people thought there was a proof. The hole is written down in [`missing.txt`](../../../scripts/proof/proof-guard/missing.txt), `shipped file | what has to be proved of it`, and the build fails for it:
+
+- `proof-guard.sh --missing` prints the list and fails while a line is left on it. CI runs it in a job of its own, `Missing proofs`, and the required check waits for that job. So the build is red for one reason that anybody can read, and every other job still says whether the code works.
+- The guard itself fails when a line names a file that is not there or does not say what to prove, and when no workflow runs `--missing`.
+- A line goes in the change that adds its proof to the manifest. Deleting it for any other reason, or rewriting it to ask for less, brings the fake back.
+
+A test that covers the property in the meantime is welcome. It does not take the line away.
+
 ## Condemned files [PROOF-GUARD-CONDEMNED]
 
 A file that should go but still waits for a decision is listed with a date. Every run prints it. After the date the build fails until the file is deleted.
@@ -69,7 +79,8 @@ A file that should go but still waits for a decision is listed with a date. Ever
 2. Build and check it in a gate script, and let the gate refuse broken versions of the code.
 3. Add its line to `manifest.txt`, with the make target that runs the gate as its runner.
 4. In that make target, run `proof-guard.sh --audit <target> <emitted module>` after the gate, with the compiled modules on `LEAN_PATH`. A workflow has to run the target.
-5. Run `make _ci-contracts` for the list and the documents, and the make target for the theorems.
+5. Delete its line from `missing.txt`, when it has one there.
+6. Run `make _ci-contracts` for the list and the documents, and the make target for the theorems.
 
 A model needs a comparison before it needs a theorem. Print its answers, compare them with the real thing in CI, and plant a mistake in the model to see the comparison fail.
 

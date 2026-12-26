@@ -7,10 +7,10 @@
 //! AAPCS64, x86-64 System V, Windows x64, wasm32). This module bridges the two
 //! at `extern` call boundaries and never lets a non-FFI record degrade to `i8*`.
 
+#[cfg(test)]
+mod c_layouts;
 mod classify;
 mod emit;
-#[cfg(test)]
-mod lean_cases;
 #[cfg(test)]
 mod tests;
 

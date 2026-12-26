@@ -194,18 +194,20 @@ fails "a library nobody asks the use of" "no workflow runs 'proof-guard.sh --use
 library lib.Rules; line README.md 'Swapping is proved in proofs/lib/Rules.lean.'
 fails "a claim that cites a library file" "README.md:3:Swapping"
 
-# used NAME WORDS REPORT…: --used reads what the audits of Bytes.lean (the first report) and Model.lean wrote down.
+# asked ARGUMENT passes|fails NAME WORDS: `proof-guard.sh ARGUMENT` does so and says WORDS.
+asked() {
+  cases=$((cases + 1))
+  if run "$1"; then [ "$2" = passes ] || bad "$3: the guard passed"; elif [ "$2" = passes ]; then bad "$3: the guard failed"; fi
+  grep -qF -- "$4" "$work/out" || bad "$3: the guard did not say '$4'"
+}
+
+# --used reads what the audits of Bytes.lean (the first report) and Model.lean wrote down.
 lemmas() {
   library lib.Rules; mkdir -p "$repo/target/proof-guard"
   [ -z "${1:-}" ] || printf "$1" > "$repo/target/proof-guard/Bytes.lemmas"
   [ -z "${2:-}" ] || printf "$2" > "$repo/target/proof-guard/Model.lemmas"
 }
-use() {
-  local wanted=$1 name=$2 words=$3
-  cases=$((cases + 1))
-  if run --used; then [ "$wanted" = passes ] || bad "$name: the guard passed"; elif [ "$wanted" = passes ]; then bad "$name: the guard failed"; fi
-  grep -qF -- "$words" "$work/out" || bad "$name: the guard did not say '$words'"
-}
+use() { asked --used "$@"; }
 rules='module\tlib.Rules\n'
 lemmas "${rules}held\tlib.Rules\tswaps\n" "${rules}used\tlib.Rules\tswaps\n"
 use passes "a lemma one of two proofs needs" "use every one of the 1 library theorems"
@@ -373,6 +375,30 @@ fails "an allow line that matches nothing" "this line matches nothing, remove it
 
 fresh; line README.md 'The approach is proven in production.'; line guard/allow.txt 'README.md | proven in production |'
 fails "an allow line with no reason" "this line gives no reason"
+
+# Proofs that shipped code needs and does not have
+owe() {
+  fresh; put guard/missing.txt <<< "$1"
+  line .github/workflows/ci.yml '      - run: scripts/proof-guard.sh --missing'
+}
+fresh
+asked --missing passes "a repository that is owed no proof" "no proof is missing"
+put guard/missing.txt <<< '# file | what has to be proved'
+asked --missing passes "a list with no proof left on it" "no proof is missing"
+owe 'src/app.osp | Every request gets one answer, and no answer goes out twice.'
+passes "a missing proof that a job of its own fails for" "1 proofs are missing"
+asked --missing fails "a missing proof" "- Every request gets one answer, and no answer goes out twice."
+grep -qxF '  src/app.osp' "$work/out" || bad "a missing proof: its file is not named"
+line guard/missing.txt 'src/Math.lean | Doubling a number never gives an odd one.'
+asked --missing fails "a second missing proof" "2 proofs are missing"
+edit .github/workflows/ci.yml '/--missing/d'
+fails "missing proofs that no workflow fails for" "no workflow runs 'proof-guard.sh --missing'"
+owe 'src/gone.osp | Every request gets one answer, and no answer goes out twice.'
+fails "a missing proof of a file that is gone" "missing.txt names src/gone.osp, which is not a tracked file"
+owe 'src/app.osp | correct'
+fails "a missing proof that says nothing" "does not say what has to be proved of src/app.osp"
+owe 'src/app.osp'
+fails "a missing proof with no property" "does not say what has to be proved of src/app.osp"
 
 # Condemned files
 condemn() { fresh; put proofs/Old.lean <<< 'theorem about_a_copy (n : Nat) : n + 0 = n := rfl'; line guard/manifest.txt "proofs/Old.lean | condemned | waiting for the owner to approve the deletion | $1"; }

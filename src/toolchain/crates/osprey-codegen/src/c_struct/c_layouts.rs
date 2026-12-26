@@ -1,15 +1,16 @@
-//! Replays the layouts `CStructLayout.lean` prints through the shipped
-//! `CStructLayout::of` ([FFI-STRUCT-VALUE]). The Lean theorems are about the
-//! function that printed them; `scripts/proof/c-struct-layout.sh` keeps the
-//! file equal to what that function prints.
+//! Every layout of `c_layouts.txt` is the one that the shipped `CStructLayout::of`
+//! gives ([FFI-STRUCT-VALUE]). That the C compiler gives the same ones is checked
+//! by `osprey-cli/tests/ffi_struct_abi.rs`, which can call it.
 
 use super::{CLeaf, CStructLayout};
 use osprey_syntax::{parse_program_with_flavor, Flavor};
 use std::collections::BTreeSet;
 
-const CASES: &str = include_str!("../../../../benchmarks/proof/tools/CStructLayoutCases.txt");
+/// One record per line: the bytes of a pointer, its fields, its size, its alignment,
+/// and the offset and size of every number in it.
+const CASES: &str = include_str!("c_layouts.txt");
 
-/// The nested records `named` in `CStructLayout.lean` uses.
+/// The records that others hold.
 const NESTED: &str = "type Pair = { a: int8, b: uint32 }\n\
                       type Deep = { a: int8, b: Pair, c: int }\n";
 
@@ -61,7 +62,7 @@ fn spelled(leaves: &[CLeaf]) -> String {
 }
 
 #[test]
-fn every_lean_case_is_the_compilers_layout() -> Result<(), String> {
+fn records_are_laid_out_as_the_table_says() -> Result<(), String> {
     let cases = CASES
         .lines()
         .map(|line| case(line).ok_or_else(|| format!("unreadable case: {line}")))
