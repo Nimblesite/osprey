@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/list_runtime.c
++++ b/src/toolchain/compiler/runtime/list_runtime.c
+@@ -210,4 +210,8 @@ OspreyList *osprey_list_prepend_of(OspreyList *l, int64_t v, int em) {
+     return fresh;
+   }
++  if (l->length % 64 == 63) {
++    osp_retain(l);
++    return l;
++  }
+   osp_list_share_spine(l);
+   OspreyList h = {0};

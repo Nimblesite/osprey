@@ -1,0 +1,9 @@
+--- a/src/toolchain/compiler/runtime/list_trie.h
++++ b/src/toolchain/compiler/runtime/list_trie.h
+@@ -160,5 +160,5 @@ static inline OspreyListNode *replace_slot(OspreyListNode *src, int64_t layout,
+     if (layout == NODE_PTRS_LAYOUT) {
+       for (int32_t i = 0; i < used; i++) {
+-        if (i != slot) osp_retain(as_node_ptr(n->slots[i]));
++        if (i > slot) osp_retain(as_node_ptr(n->slots[i]));
+       }
+     }

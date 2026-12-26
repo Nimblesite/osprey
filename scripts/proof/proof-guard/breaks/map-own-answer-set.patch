@@ -1,0 +1,13 @@
+--- a/src/toolchain/compiler/runtime/map_runtime.c
++++ b/src/toolchain/compiler/runtime/map_runtime.c
+@@ -99,4 +99,10 @@ static OspreyMap *map_set_of_hashed(OspreyMap *m, uint32_t h, int64_t key,
+   OspreyMapNode *new_root = osprey_map_node_assoc(
+       m->root, 0, h, key, value, policy_of(m, value_managed), &grew);
++  if (!grew && value_managed == m->value_managed) {
++    osp_release(m->root);
++    m->root = new_root;
++    osp_retain(m);
++    return m;
++  }
+   return alloc_map(m->key_type, m->length + (grew ? 1 : 0), new_root,
+                    value_managed, m->next_order + (grew ? 1 : 0));

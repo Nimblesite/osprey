@@ -80,13 +80,23 @@ An entry that matches nothing fails, and so does a pattern that would explain li
 
 ## Missing proofs [PROOF-GUARD-MISSING]
 
-Deleting a fake leaves a hole where people thought there was a proof. The hole is written down in [`missing.txt`](../../../scripts/proof/proof-guard/missing.txt), `shipped file | what has to be proved of it`, and the build fails for it:
+Deleting a fake leaves a hole where people thought there was a proof. [`owed.txt`](../../../scripts/proof/proof-guard/owed.txt) names what shipped code has to keep, `name | shipped file | what it has to keep`, and [`evidence.txt`](../../../scripts/proof/proof-guard/evidence.txt) holds the answers. The build fails while a line has none:
 
-- `proof-guard.sh --missing` prints the list and fails while a line is left on it. CI runs it in a job of its own, `Missing proofs`, and the required check waits for that job. So the build is red for one reason that anybody can read, and every other job still says whether the code works.
-- The guard itself fails when a line names a file that is not there or does not say what to prove, and when no workflow runs `--missing`.
-- A line goes in the change that adds its proof to the manifest. Deleting it for any other reason, or rewriting it to ask for less, brings the fake back.
+- `proof-guard.sh --missing` prints the lines without an answer and fails while there is one. CI runs it in a job of its own, `Missing proofs`, and the required check waits for that job. So the build is red for one reason that anybody can read, and every other job still says whether the code works.
+- The guard itself fails when a line names a file that is not there or does not say what to keep, and when no workflow runs `--missing`.
+- A line never leaves `owed.txt`. It gets an answer. Deleting it, or rewriting it to ask for less, brings the fake back.
 
-A test that covers the property in the meantime is welcome. It does not take the line away.
+A proof is the best answer. Where no straightforward proof about the shipped code can be written yet, a test can answer.
+
+## Tests that stand in for proofs [PROOF-GUARD-TESTED]
+
+A test shows many cases, not every case, so its line is counted as tested and never as proved. It counts at all because it is known to fail when the code is wrong:
+
+- `name | proved | proof file` answers a line with a proof that the manifest ties to shipped code.
+- `name | tested | runner | test | break` answers it with one named test and a patch in [`breaks/`](../../../scripts/proof/proof-guard/breaks) that spoils the shipped code. The runner is `cargo PACKAGE lib` or `cargo PACKAGE TARGET`, `c SUITE`, or `osprey FILE`.
+- `proof-guard-tested.sh --run GROUP` runs the test, applies the break, and wants that very test to fail by its name. A break that does not compile, or that crashes before the assertion, shows nothing and fails the job.
+- A break changes shipped code only, never a test, and for each line at least one break changes the file that the line is about.
+- When the shipped code changes and a break no longer applies, the guard fails until somebody writes the break again.
 
 ## Condemned files [PROOF-GUARD-CONDEMNED]
 
@@ -98,7 +108,7 @@ A file that should go but still waits for a decision is listed with a date. Ever
 2. Build and check it in a gate script, and let the gate refuse broken versions of the code.
 3. Add its line to `manifest.txt`, with the make target that runs the gate as its runner.
 4. In that make target, run `proof-guard.sh --audit <target> <emitted module>` after the gate, with the compiled modules on `LEAN_PATH`. A workflow has to run the target.
-5. Delete its line from `missing.txt`, when it has one there.
+5. When it answers a line of `owed.txt`, add `name | proved | proof file` to `evidence.txt`.
 6. Run `make _ci-contracts` for the list and the documents, and the make target for the theorems.
 
 A model needs a comparison before it needs a theorem. Print its answers, compare them with the real thing in CI, and plant a mistake in the model to see the comparison fail.

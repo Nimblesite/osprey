@@ -1164,8 +1164,35 @@ jobs:
         env:
           OSPREY_PREBUILT: "1"
 
-  # [PROOF-GUARD-MISSING] Red while shipped code lacks a proof it needs, and for no other
-  # reason. scripts/proof/proof-guard/missing.txt is the list; the job prints it.
+  # [PROOF-GUARD-TESTED] A test may answer for shipped code only while breaking that code makes the
+  # test fail. Each part breaks the code, line by line, and runs the test that has to notice.
+  test-proof-breaks:
+    name: "Tests that stand in for proofs (${{ matrix.part }})"
+    needs: [changes, build]
+    if: ${{ needs.changes.outputs.code == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: C runtime
+            breaks: bash scripts/proof/proof-guard-tested.sh --run c
+          - part: compiler
+            breaks: bash scripts/proof/proof-guard-tested.sh --run cargo
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Osprey toolchain (no rebuild)
+        uses: ./.github/actions/setup-osprey-compiler
+        with:
+          build: "false"
+
+      - name: Break the shipped code and see its tests fail
+        run: ${{ matrix.breaks }}
+
+  # [PROOF-GUARD-MISSING] Red while something that shipped code owes has no answer, and for no
+  # other reason. scripts/proof/proof-guard/owed.txt is the list; the job prints what is open.
   missing-proofs:
     name: Missing proofs
     runs-on: ubuntu-latest
@@ -1932,6 +1959,7 @@ jobs:
       - test-corpus-arc
       - test-proof
       - test-proof-coverage
+      - test-proof-breaks
       - missing-proofs
       - test-c-runtime
       - test-extension

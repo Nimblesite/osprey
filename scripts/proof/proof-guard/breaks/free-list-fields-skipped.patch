@@ -1,0 +1,9 @@
+--- a/src/toolchain/compiler/runtime/memory_arc_drop.h
++++ b/src/toolchain/compiler/runtime/memory_arc_drop.h
+@@ -177,5 +177,5 @@ static void arc_drop_list_hdr(char *body, uint32_t size, int kind) {
+ // load reads the low half — where an address always lands [MEM-BACKENDS].
+ static void arc_drop_ptr_array(char *body, uint32_t size) {
+-  for (size_t off = 0; off + 8 <= size; off += 8) {
++  for (size_t off = 0; off + 16 <= size; off += 8) {
+     void *child = arc_load_child(body + off);
+     if (child != NULL) {

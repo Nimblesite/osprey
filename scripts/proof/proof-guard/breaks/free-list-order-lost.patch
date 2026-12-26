@@ -1,0 +1,10 @@
+--- a/src/toolchain/compiler/runtime/memory_arc_drop.h
++++ b/src/toolchain/compiler/runtime/memory_arc_drop.h
+@@ -57,4 +57,7 @@ static __attribute__((noinline)) void arc_wl_grow(void) {
+     osp_memory_refusal_stop();
+   }
++  if (g_wl_top > 0) {
++    wl[g_wl_top - 1] = wl[0];
++  }
+   g_wl = wl;
+   g_wl_cap = bytes / sizeof(uintptr_t);

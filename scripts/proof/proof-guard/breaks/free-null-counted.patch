@@ -1,0 +1,12 @@
+--- a/src/toolchain/compiler/runtime/memory_ownership.c
++++ b/src/toolchain/compiler/runtime/memory_ownership.c
+@@ -171,5 +171,8 @@ void osp_ownership_share(void *o) {
+ // The owner's release. tracked_drop already skips the lock while one thread
+ // runs, and OSP_HEAP_DROP_LAST tests the owned state first.
+-void osp_ownership_free(void *o) { tracked_drop(o); }
++void osp_ownership_free(void *o) {
++  if (o == NULL) g_live--;
++  tracked_drop(o);
++}
+ 
+ // Ownership code emits osp_ownership_free for a proved-unique allocation.
