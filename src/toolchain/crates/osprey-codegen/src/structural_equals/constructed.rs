@@ -72,8 +72,8 @@ fn complete_type(layout: &CtorLayout, args: Vec<Option<Type>>) -> Option<Type> {
     Some(Type::con(layout.owner.clone(), args?))
 }
 
-/// What each type parameter of `layout` stands for in one construction: an
-/// `any` written as its type argument, else what the types of the values
+/// What each type parameter of `layout` stands for in one construction: a type
+/// with an `any` in it written as its type argument, else what the types of the values
 /// written into the fields say.
 fn bound(
     cg: &Codegen,
@@ -83,7 +83,8 @@ fn bound(
 ) -> Vec<Option<Type>> {
     let argument = |index| {
         let ty = cg.prog.annotation_type(type_args.get(index)?);
-        is_any(&ty).then_some(ty)
+        let boxes = crate::aggregate::erasure::contains_any(&ty);
+        (boxes && !osprey_types::has_type_var(&ty)).then_some(ty)
     };
     let mut args: Vec<_> = (0..layout.type_params.len()).map(argument).collect();
     for (field, declared) in &layout.fields {
@@ -120,14 +121,12 @@ pub(crate) fn erased_fields(
     let args: Vec<Type> = args
         .map(|(parameter, ty)| ty.unwrap_or(Type::Var(parameter)))
         .collect();
-    let erased = |parameter| {
-        let index = usize::try_from(parameter).ok();
-        index.and_then(|index| args.get(index)).is_some_and(is_any)
-    };
     let settled = |(field, declared): &(String, Type)| {
-        let taken = matches!(declared, Type::Var(_) | Type::Fun { .. });
-        let filled = taken && osprey_types::any_type_var(declared, &erased);
-        filled.then(|| (field.clone(), crate::types::substituted(declared, &args)))
+        let filled = crate::types::substituted(declared, &args);
+        let erased = osprey_types::has_type_var(declared)
+            && !osprey_types::has_type_var(&filled)
+            && crate::aggregate::erasure::contains_any(&filled);
+        erased.then(|| (field.clone(), filled))
     };
     layout.fields.iter().filter_map(settled).collect()
 }

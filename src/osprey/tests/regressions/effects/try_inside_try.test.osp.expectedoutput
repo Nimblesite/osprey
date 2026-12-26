@@ -1,0 +1,7 @@
+ok 1 - the inner try answers the fault raised in it
+ok 2 - the handler of the inner try ends with it
+ok 3 - a later fault goes to the outer try
+# closed
+ok 4 - the finally of the inner try runs beside a control effect
+1..4
+# tests=4 passed=4 failed=0 skipped=0

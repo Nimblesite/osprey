@@ -46,6 +46,7 @@ pub(super) fn finish_phi(
     let Some(live) = reachable_arms(cg, phi_in, end) else {
         return Ok(Value::never());
     };
+    let live = type_open_arms(cg, live)?;
     let phi_in = live.as_slice();
     let target_result_inner = result_join_inner(phi_in).map_err(|error| match error {
         CodegenError::Invalid(why) => CodegenError::Invalid(format!(
@@ -132,6 +133,7 @@ pub(super) fn finish_phi(
     };
     out.inferred_type = merged_inference(&incoming_values);
     out.reified = merged_build(&incoming_values);
+    out.untyped_word = first_val.untyped_word;
     out.result_inner_is_placeholder = result_inner.is_some()
         && incoming_values
             .iter()
@@ -153,6 +155,30 @@ pub(super) fn finish_phi(
     // only; the repositioned dup/drop calls are no-ops off ARC.
     crate::arc::move_phi_owners(cg, &owners, &out, mark);
     Ok(out)
+}
+
+/// An arm that yields a payload nothing typed is what the other arms are: the
+/// checker proved one type, and only they say which. Taken for an `int`, it
+/// disagreed with every other layout (#941).
+fn type_open_arms(cg: &mut Codegen, arms: Vec<(Value, String)>) -> Result<Vec<(Value, String)>> {
+    let typed = arms.iter().find(|(value, _)| !value.untyped_word);
+    let Some((shape, _)) = typed.cloned() else {
+        return Ok(arms);
+    };
+    arms.into_iter()
+        .map(|(value, exit)| {
+            if !value.untyped_word {
+                return Ok((value, exit));
+            }
+            continue_exit(cg, &exit, |cg| {
+                let operand = crate::aggregate::restored_operand(cg, value, &shape);
+                Ok(Value {
+                    operand,
+                    ..shape.clone()
+                })
+            })
+        })
+        .collect()
 }
 
 /// An arm that is a literal joins its sized siblings at their type: the checker

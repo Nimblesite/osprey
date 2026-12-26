@@ -1,0 +1,79 @@
+// [TYPE-ANY-INSIDE] [TYPE-GENERICS-DECL] A field declared with a type parameter
+// keeps the boxes of its value when the parameter is `any` (#935). The value
+// was converted while the parameter was still open: a list or a map was copied
+// without a reference to its boxes and freed too early under ARC, and an
+// option, a record or a tree stopped the compiler.
+
+type Held<T> = { items: List<T> }
+type Named<K, T> = { byName: Map<K, T> }
+type Maybe<T> = { slot: Option<T> }
+type Cup<T> = { value: T }
+type Inner<T> = { cup: Cup<List<T>> }
+type Made<T> = { make: fn(int) -> List<T> }
+type Pair<T> = { one: T, many: List<T> }
+type Bag<T> = Full { items: List<T>, byName: Map<string, List<T>> } | Empty
+type Tree<T> = Node { left: Tree<T>, value: T, right: Tree<T> } | Leaf
+
+fn erased(x: any) -> any = x
+fn listed(x: int) = [erased(x)]
+
+fn kind(x: any) = match x {
+    n: int => "int ${n}"
+    s: string => "text ${s}"
+    _ => "other"
+}
+
+fn contents(bag: Bag<any>) = match bag {
+    Full { items, byName } => "${items} ${mapValues(byName)}"
+    Empty => "empty"
+}
+
+fn sum(tree: Tree<any>) = match tree {
+    Node { left, value, right } => "${sum(left)}${kind(value)};${sum(right)}"
+    Leaf => ""
+}
+
+test("a list or a map of a type parameter keeps its boxes", fn() => {
+    let held = Held { items: [erased(2), erased("t")] }
+    let named = Named { byName: { "k": erased(3) } }
+    check("list", "[2, t]", "${held.items}")
+    check("map", "[3]", "${mapValues(named.byName)}")
+    check("read twice", "[2, t] [3]", "${held.items} ${mapValues(named.byName)}")
+    check("each is an any", "text t", kind(held.items[1] ?: erased(0)))
+})
+
+test("a list used by two records is still whole", fn() => {
+    let items = [erased(7)]
+    let first = Pair { one: erased(1), many: items }
+    let second = first { many: [erased(8)] }
+    check("shared", "[7] [8] [7]", "${first.many} ${second.many} ${items}")
+    check("alone", "int 1", kind(second.one))
+})
+
+test("an option, a record and a function keep what is in them", fn() => {
+    let maybe = Maybe { slot: Some { value: erased(2) } }
+    let inner = Inner { cup: Cup { value: [erased(4)] } }
+    let made = Made { make: listed }
+    check("option", "Some { value: 2 }", "${maybe.slot}")
+    check("record", "[4]", "${inner.cup.value}")
+    check("function", "[5]", "${made.make(5)}")
+})
+
+test("a variant and a tree keep what is in them", fn() => {
+    let bag = Full { items: [erased(1)], byName: { "k": [erased("v")] } }
+    let tree = Node {
+        left: Node { left: Leaf, value: erased("l"), right: Leaf },
+        value: erased(6),
+        right: Leaf
+    }
+    check("variant", "[1] [[v]]", contents(bag))
+    check("no payload", "empty", contents(Empty))
+    check("tree", "text l;int 6;", sum(tree))
+})
+
+test("a parameter that is no any is left as it was", fn() => {
+    let whole = Pair { one: 5, many: [5, 6] }
+    let text = Held { items: ["a"] }
+    check("int", "5 [5, 6]", "${whole.one} ${whole.many}")
+    check("string", "[\"a\"]", "${text.items}")
+})

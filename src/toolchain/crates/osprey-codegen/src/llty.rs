@@ -268,6 +268,9 @@ pub(crate) struct Value {
     /// unknown. Only a conversion to `any` reads it, so a program without
     /// `any` compiles as if it were absent ([TYPE-ANY-ZERO-COST]).
     pub(crate) reified: Option<osprey_types::Type>,
+    /// Whether this is the raw word of a payload whose type nothing settled,
+    /// as in a match on a plain `None`: the arms it joins say what it is.
+    pub(crate) untyped_word: bool,
     /// When `Some(inner)`, this value is a `Result<inner, _>` carried as a
     /// pointer to a heap block `{ i64 payload_bits, i8 disc, i8* errmsg }` (disc 0 = Success). Match,
     /// `?:`, pattern matching and Result rendering read this to
@@ -309,6 +312,7 @@ impl Value {
             osp_ty: None,
             inferred_type: None,
             reified: None,
+            untyped_word: false,
             result_inner: None,
             result_inner_is_placeholder: false,
             payload_owner: None,

@@ -88,6 +88,9 @@ fn constructors(
     expected: &[Type],
     actual: &[Type],
 ) -> Result<(), TypeError> {
+    if name == names::FIBER || name == names::CHANNEL {
+        return handle(ctx, name, expected, actual);
+    }
     let variances = declared_variances(ctx, name);
     for (index, (e, a)) in expected.iter().zip(actual).enumerate() {
         // Result's error type is phantom: no value has this representation.
@@ -97,6 +100,32 @@ fn constructors(
         }
     }
     Ok(())
+}
+
+/// A fiber makes its value later and a channel passes on what it was sent, so
+/// nothing converts a value where one of them is assigned: `await` read a plain
+/// int as the address of a box ([TYPE-ANY-INSIDE], [CONCURRENCY-HANDLES]).
+fn handle(
+    ctx: &mut InferCtx,
+    name: &str,
+    expected: &[Type],
+    actual: &[Type],
+) -> Result<(), TypeError> {
+    let converts = |ctx: &mut InferCtx| {
+        let mut held = expected.iter().zip(actual);
+        held.any(|(e, a)| super::settled::same(ctx, e, a).is_err())
+    };
+    if !converts(ctx) {
+        return Ok(());
+    }
+    let mut spelled = |args: &[Type]| {
+        let args = args.iter().map(|ty| ctx.displayed(ty)).collect();
+        Type::con(name, args)
+    };
+    let (wanted, given) = (spelled(expected), spelled(actual));
+    Err(TypeError::new(format!(
+        "A `{given}` cannot be used as a `{wanted}`, because the value inside it is not converted to `any`. Write `{given}`, or make it hold an `any` from the start."
+    )))
 }
 
 fn declared_variances(ctx: &InferCtx, name: &str) -> Vec<Variance> {

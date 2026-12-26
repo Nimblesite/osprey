@@ -242,7 +242,7 @@ fn in_context(context: &str, message: &str) -> String {
     }
     let mut chars = message.chars();
     let lowered = match chars.next() {
-        Some(first) if chars.next().is_some_and(char::is_lowercase) => first
+        Some(first) if chars.next().is_some_and(|c| c.is_lowercase() || c == ' ') => first
             .to_lowercase()
             .chain(message.chars().skip(1))
             .collect(),

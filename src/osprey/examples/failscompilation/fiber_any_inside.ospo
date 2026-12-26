@@ -1,0 +1,22 @@
+// [TYPE-ANY-INSIDE] [CONCURRENCY-HANDLES] A fiber makes its value later and a
+// channel passes on what it was sent, so neither value is converted to `any`
+// where the handle is assigned (#935). Each form below was accepted, and
+// `await` then read a plain value as the address of a box and crashed.
+fn whole(x: int) -> int = x
+fn plain(x: int) -> List<int> = [x]
+fn erased(x: any) -> any = x
+
+let bound: Fiber<any> = spawn whole(2)
+let made = spawn whole(7)
+let renamed: Fiber<any> = made
+
+fn shown(f: Fiber<List<any>>) = "${await(f)}"
+fn given(x: int) -> Fiber<List<any>> = spawn plain(x)
+
+type Job = { run: Fiber<List<any>> }
+let job = Job { run: spawn plain(5) }
+let jobs: List<Fiber<List<any>>> = [spawn plain(6)]
+fn passedOn(numbers: Channel<int>) -> Channel<any> = numbers
+
+let right: Fiber<any> = spawn erased(3)
+print("${await(right)} ${shown(spawn plain(3))}")

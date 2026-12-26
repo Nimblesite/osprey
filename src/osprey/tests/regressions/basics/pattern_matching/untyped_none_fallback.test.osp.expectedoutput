@@ -1,0 +1,8 @@
+ok 1 - the arm of an absent value gives its own type inside a call
+ok 2 - the arm of an absent value gives its own type to a name
+ok 3 - a list and a record in the arm keep their shape
+ok 4 - a match inside a larger expression keeps the type of its arm
+ok 5 - nested matches and either order of the arms agree
+ok 6 - an error alone leaves the type of its success to the other arm
+1..6
+# tests=6 passed=6 failed=0 skipped=0

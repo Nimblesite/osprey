@@ -184,7 +184,7 @@ pub(crate) fn restore_field(
     shape
 }
 
-fn restored_operand(cg: &mut Codegen, value: Value, shape: &Value) -> String {
+pub(crate) fn restored_operand(cg: &mut Codegen, value: Value, shape: &Value) -> String {
     let value = match (value.ty, shape.ty) {
         // A generic instantiation's slot can hold a literal at its default
         // spelling where the field's instantiated type reads at its own width;
@@ -240,7 +240,9 @@ fn field_signature(shape: Value, value: &Value) -> ParamSig {
         ty: if generic { value.ty } else { shape.ty },
         result_inner: inner,
         fiber: None,
-        inferred_type: shape.inferred_type,
+        // A type still open says nothing about what the slot converts to: a
+        // `List<any>` copied to a `List<T>` lost the boxes it held (#935).
+        inferred_type: shape.inferred_type.filter(|_| !generic),
     }
 }
 

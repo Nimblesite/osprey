@@ -99,7 +99,7 @@ fn gen_match_arms(
         return Ok(fused);
     }
     cg.tail.arm_position = false;
-    let disc = gen_expr(cg, value)?;
+    let disc = cg.discarding(false, |cg| gen_expr(cg, value))?;
     if disc.is_never() {
         // Control never reaches an arm, and there is no value to test.
         return Ok(disc);

@@ -74,7 +74,9 @@ pub(crate) fn gen_expr(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
         let inferred = static_type(cg, expr);
         let folded = osprey_types::fold_arithmetic(expr).map_err(CodegenError::invalid)?;
         let enclosing = std::mem::replace(&mut cg.expression_type, inferred.clone());
-        let value = gen_expr_raw(cg, folded.as_ref().map_or(expr, |value| value));
+        let lowered = folded.as_ref().map_or(expr, |value| value);
+        let discarded = cg.value_discarded && hands_on(lowered);
+        let value = cg.discarding(discarded, |cg| gen_expr_raw(cg, lowered));
         cg.expression_type = enclosing;
         let mut value = value?;
         match inferred {
@@ -95,6 +97,20 @@ pub(crate) fn gen_expr(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
         }
         Ok(value)
     })
+}
+
+/// Whether the value of `expr` is the value of an expression inside it, which is
+/// then discarded with it. Every other expression uses what its parts give: a
+/// call its arguments, an operator its operands.
+const fn hands_on(expr: &Expr) -> bool {
+    matches!(
+        expr,
+        Expr::Match { .. }
+            | Expr::Block { .. }
+            | Expr::Handler { .. }
+            | Expr::Mask { .. }
+            | Expr::TypeApply { .. }
+    )
 }
 
 /// A spawned fiber, typed for a conversion to `any` by what it runs

@@ -227,13 +227,14 @@ pub(super) fn field(
     let (declared, fty) = view.fields.get(idx)?;
     let loaded = crate::aggregate::load_record_field(cg, variant, struct_ty, src, idx, *fty);
     let inferred = crate::aggregate::field_type(cg, disc, variant, declared);
-    Some(crate::aggregate::restore_field(
-        cg,
-        Value::new(loaded, *fty),
-        variant,
-        declared,
-        inferred.as_ref(),
-    ))
+    let open = matches!(
+        cg.ctor_field_ty(variant, declared),
+        Some(osprey_types::Type::Var(_))
+    );
+    let word = Value::new(loaded, *fty);
+    let mut value = crate::aggregate::restore_field(cg, word, variant, declared, inferred.as_ref());
+    value.untyped_word = inferred.is_none() && open && value.ty == crate::llty::LType::I64;
+    Some(value)
 }
 
 pub(super) fn discriminant(cg: &mut Codegen, value: &Value, owner: &str) -> String {

@@ -1,0 +1,7 @@
+ok 1 - a list or a map of a type parameter keeps its boxes
+ok 2 - a list used by two records is still whole
+ok 3 - an option, a record and a function keep what is in them
+ok 4 - a variant and a tree keep what is in them
+ok 5 - a parameter that is no any is left as it was
+1..5
+# tests=5 passed=5 failed=0 skipped=0

@@ -10,7 +10,7 @@ use crate::llty::{LType, Value};
 /// discriminant, whose slot holds no box.
 pub(super) fn typed_error_payload(cg: &mut Codegen, v: &Value, ty: &osprey_types::Type) -> Value {
     let slot = load_errmsg(cg, v);
-    if crate::types::ltype_of(ty) == LType::Any {
+    if ty.is_named(osprey_types::names::ANY) {
         let mut erased = Value::new(slot.operand, LType::Any);
         erased.inferred_type = Some(ty.clone());
         return erased;

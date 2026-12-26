@@ -1,0 +1,134 @@
+// [ERR-PAYLOAD] A plain `None` says nothing about the type of its
+// payload, and neither does `Error { message: "bad" }` about a success, so only the other arm of a match does (#941). The payload was taken
+// for an int: an arm of text printed 0 inside a call, and any arm but an int
+// stopped the compiler, gave 0 or crashed when the match was bound to a name.
+
+type Point = { x: int, y: int }
+
+let absent = None
+
+fn textOf(v: string) = "<${v}>"
+
+test("the arm of an absent value gives its own type inside a call", fn() => {
+    check("text", "<x>", textOf(match absent {
+        Some { value } => value
+        None => "x"
+    }))
+    check("float", "2.5", toString(match absent {
+        Some { value } => value
+        None => 2.5
+    }))
+    check("bool", "true", toString(match absent {
+        Some { value } => value
+        None => true
+    }))
+    check("int", "5", toString(match absent {
+        Some { value } => value
+        None => 5
+    }))
+})
+
+test("the arm of an absent value gives its own type to a name", fn() => {
+    let text = match absent {
+        Some { value } => value
+        None => "x"
+    }
+    let number = match absent {
+        Some { value } => value
+        None => 2.5
+    }
+    let flag = match absent {
+        None => true
+        Some { value } => value
+    }
+    check("all", "x 2.5 true", "${text} ${number} ${flag}")
+})
+
+test("a list and a record in the arm keep their shape", fn() => {
+    let items = match absent {
+        Some { value } => value
+        None => ["a", "b"]
+    }
+    let point = match absent {
+        Some { value } => value
+        None => Point { x: 3, y: 4 }
+    }
+    check("list", "[\"a\", \"b\"] 2", "${items} ${listLength(items)}")
+    check("record", "3 4", "${point.x} ${point.y}")
+})
+
+// Every place that uses the value of a match, inside a statement whose own
+// value nobody reads: an operand, an element, a field, a scrutinee, a lambda.
+test("a match inside a larger expression keeps the type of its arm", fn() => {
+    let joined = "a" + match absent {
+        Some { value } => value
+        None => "b"
+    }
+    let listed = [1.5, match absent {
+        Some { value } => value
+        None => 2.5
+    }]
+    let point = Point {
+        x: 1,
+        y: match absent {
+            Some { value } => value
+            None => 6
+        }
+    }
+    let seen = match match absent {
+        Some { value } => value
+        None => "inner"
+    } {
+        "inner" => "right"
+        _ => "wrong"
+    }
+    let made = mapList([1, 2], fn(n) => match absent {
+        Some { value } => value
+        None => "n${n}"
+    })
+    check("operand", "ab", joined)
+    check("element", "[1.5, 2.5]", "${listed}")
+    check("field", "1 6", "${point.x} ${point.y}")
+    check("scrutinee", "right", seen)
+    check("lambda", "[\"n1\", \"n2\"]", "${made}")
+})
+
+fn nested(pick) = match pick {
+    0 => match absent {
+        Some { value } => value
+        None => "zero"
+    }
+    1 => match absent {
+        None => "one"
+        Some { value } => value
+    }
+    _ => "many"
+}
+
+test("nested matches and either order of the arms agree", fn() => {
+    check("nested", "zero one many", "${nested(0)} ${nested(1)} ${nested(2)}")
+})
+
+let gone = Error { message: "bad" }
+
+fn failure() = {
+    let local = Error { message: "lost" }
+    match local {
+        Success { value } => value
+        Error { message } => message
+    }
+}
+
+test("an error alone leaves the type of its success to the other arm", fn() => {
+    let reason = match gone {
+        Success { value } => value
+        Error { message } => message
+    }
+    let number = match Error { message: "x" } {
+        Error { message: _ } => 2.5
+        Success { value } => value
+    }
+    check("file scope", "bad", reason)
+    check("local", "lost", failure())
+    check("in place", "2.5", "${number}")
+})
