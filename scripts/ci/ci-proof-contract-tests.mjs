@@ -62,7 +62,8 @@ function assertProofGraph(proof) {
   // counts only when it changes the module and fails inside its theorem.
   for (const gate of ['ir-lean', 'arc-ir-lean', 'ownership-runtime-ir-lean', 'host-rules-ir-lean', 'process-rules-ir-lean', 'arc-codegen-ir-lean',
     'safety-ir-lean', 'try-finally-ir-lean', 'bounds-phi-ir-lean', 'bounded-intervals-ir-lean', 'fiber-ir-lean', 'deadline-ir-lean',
-    'deadline-runtime-ir-lean', 'tco-inline-ir-lean', 'loop-records-ir-lean', 'list-fusion-ir-lean', 'short-circuit-ir-lean']) {
+    'deadline-runtime-ir-lean', 'tco-inline-ir-lean', 'loop-records-ir-lean', 'list-fusion-ir-lean', 'short-circuit-ir-lean',
+    'any-inside-ir-lean']) {
     assert.match(graph, new RegExp(`bash scripts/proof/${gate}\\.sh "\\$\\(abspath \\$\\(BIN\\)\\)"`))
   }
   // [IR-LEAN-DIFFERENTIAL] The rules those proofs run on are held to LLVM's own answers.
