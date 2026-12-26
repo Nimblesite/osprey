@@ -8,7 +8,13 @@
 
 **Nice for humans, but agents are the main users.** An ordinary LLM should be able to read a gancemaxx program cold, with no guide, and write one after a short guide. A mark or rule that fails that test changes or goes.
 
-**Cold-read test:** pending. Fresh models read the sketch programs with no guide and say what each does. The result goes here.
+**Cold-read test, 26 December 2026: a good first sign, not an answer.** Claude Haiku and Claude Sonnet, fresh and with no guide or tools, were given the shop program with other carts: three tea and two cake, an oversized cart and an empty one.
+
+- Both gave all eight output lines correctly, and explained `⚡`, `🎭`, `📢`, `▸`, `Σ` and the leading dot. Haiku was least sure of `✅`.
+- Both then wrote a new program from that one example. Those were checked by eye only.
+- Both used a yes/no function as a case by itself (`hot → …`). The spec did not say whether that was allowed. It is now ([FLAVOR-GANCE-MATCH-TEST](../../specs/language/0060-GancemaxxFlavorSyntax.md#match-in-place)): the input count of `hot` decides, so there is one reading.
+
+**What it does not show.** Only Claude models, one run each, one program with telling names, and no compiler to check what they wrote. Not tested: `on`, the two uses of `?`, `.(x = y)`, `*` exports, calls that wait with `_`, and how many tokens the marks cost.
 
 ## Would you use it?
 
@@ -45,7 +51,7 @@ Eight programs were written both ways. Seven are taken from the Osprey repositor
 
 - The shop program, lowered to ML by hand, prints the expected lines on Osprey 0.51.2 under GC and ARC. So do the empty cart, the sold-out cart and the overflowing total. Without `try` the compiler refuses the total.
 - Full, partial, hole, together and one-at-a-time calls, and the moment a waiting function's effects run, were lowered by hand and gave the expected answers under GC and ARC.
-- A script listed every string a small grammar of expressions and lines allows, about 168,000 of 8 to 10 tokens. None had two readings under the final rules. The grammar left out strings, types, `on` and `🎭` lists of several answers, and the script was a throwaway: G1 replaces it.
+- A script listed every string a small grammar of expressions and lines allows, about 168,000 of 8 to 10 tokens. None had two readings under the final rules. The grammar left out strings, types, `on` and `🎭` lists of several answers, and the script was a throwaway: G1 replaces it. [FLAVOR-GANCE-MATCH-TEST] came later and was not in it.
 
 None of this is a proof, and all of it is about hand-written ML, not about a frontend.
 
@@ -55,7 +61,8 @@ None of this is a proof, and all of it is about hand-written ML, not about a fro
 - [ ] G0.2 [Effect functions](../safety/algebraic-effects-and-structured-concurrency.md) ([EFFECTS-FN](../../specs/language/0017-AlgebraicEffects.md#effect-functions-effects-fn)) and [implicit effects](../../specs/language/0017-AlgebraicEffects.md#implicit-effects-effects-implicit). Every `⚡` and `🎭` lowers to one of them. An operation declared nowhere takes its effect name from the operation, so [EFFECTS-IMPLICIT] has to allow the two to be the same.
 - [ ] G0.3 [#916](https://github.com/Nimblesite/osprey/issues/916): another name for a builtin, fixed on its own and [high in the backlog map](../README.md#3-builtins-under-another-name). `📢` and [FLAVOR-GANCE-EMOJI-NAME] need it.
 - [ ] G0.4 A clock builtin for the shop's `clockText`, which [EFFECTS-FN] uses in its example too.
-- [ ] G0.5 The cold-read test above, its result recorded here, and the marks and rules it shows to be unreadable changed.
+- [ ] G0.5 A wider cold-read test: models from several vendors, several runs each, programs whose names give nothing away, and every form the first test left out. Change the marks and rules that models misread, `✅` first if it is one of them.
+- [ ] G0.6 Tokens for gancemaxx against ML on the same programs, in several vendors' tokenizers. Fewer words and symbols need not mean fewer tokens: one emoji can cost several.
 
 ## Work
 

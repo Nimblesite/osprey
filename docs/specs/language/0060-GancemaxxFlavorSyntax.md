@@ -158,10 +158,22 @@ no sale: card refused
     Declined why → "no sale: {why}"
 ```
 
+A yes/no function is a case by itself:
+
+```text
+hot = .degrees > ⚡limit
+
+warn
+    hot → ⚡alert "{.room} is too hot: {.degrees}"
+    _   → "ok"
+```
+
 - `[FLAVOR-GANCE-MATCH-SUBJECT]` Under an expression the cases match its value. Under a function's name and inputs they match its last input; with no named input, they match the one it is given. A name whose cases follow it with no input is a function of one input. Under `name =` they match nothing and are refused.
 - `[FLAVOR-GANCE-MATCH-BARE]` Cases that are the last lines of a block, level with the lines before them, match on nothing. Each is a condition or `_`.
 - `[FLAVOR-GANCE-MATCH-CASE]` A case is a condition when it starts with a dot, `any`, `all`, a prefix `!` or a name already in scope, or when it holds an operator. It is a pattern when it is a constructor, a literal, `✅`, `❌`, a list, `_` or a new name.
 - `[FLAVOR-GANCE-MATCH-CONDITION]` In a condition, `any`, `all` and a leading dot read the value being matched, except that below `on` a leading dot reads `store`.
+- `[FLAVOR-GANCE-MATCH-TEST]` A condition that is a call waiting for one more input is given the value being matched, as its first input, as in a [stage](#lists): `hot →` asks `hot value` and `has "ERROR" →` asks `has value "ERROR"`. Under `!`, `&&` and `||` each side is read alike. The [declared input count](#functions-and-currying) decides, so a name that waits for nothing is asked as it stands. Refused, with what to write instead: a call that waits for more than one input, one that waits where cases match on nothing, a function received as a value (give it its input: `test x →`), and a function below `on` without its dot (`.unsaved →`).
+- `[FLAVOR-GANCE-MATCH-ANSWER]` In an answer, a leading dot reads the input of a function that has not named it, or `store` below `on`. Elsewhere it is refused and the message asks for a name in the pattern.
 - `[FLAVOR-GANCE-MATCH-ORDER]` Cases are tried from the top. `_` is every other value. Exhaustiveness follows [Pattern Matching](0007-PatternMatching.md), and a condition never counts towards it.
 - `[FLAVOR-GANCE-MATCH-BLOCK]` An answer may be an indented block, and its last expression may have cases of its own.
 - `[FLAVOR-GANCE-MATCH-BRACKETS]` Inside brackets there is no layout, so cases on lines of their own there are refused.
