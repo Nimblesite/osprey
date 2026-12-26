@@ -17,6 +17,8 @@ pub(super) struct LowerOutput {
     pub(super) errors: Vec<SyntaxError>,
     /// Whether the file throws or catches through the shared throw effect.
     pub(super) throws: bool,
+    /// The types its slot locals have and no slot class holds yet.
+    pub(super) missing_slots: super::local_slots::SlotTypes,
 }
 
 pub(super) fn lower_with_index<'a>(
@@ -33,6 +35,7 @@ pub(super) fn lower_with_index<'a>(
         program,
         errors: lowerer.errors,
         throws: lowerer.raises_null_check,
+        missing_slots: lowerer.missing_slots,
     }
 }
 
@@ -95,13 +98,22 @@ pub(super) struct Lowerer<'a> {
     pub(super) local_cells: BTreeMap<String, super::local_slots::LocalCell>,
     /// Every slot made so far, by the binding that holds it.
     pub(super) slot_cells: BTreeMap<String, super::local_slots::LocalCell>,
+    /// What another name for the same collection would miss.
+    pub(super) unseen: super::collection_aliases::Refused,
+    /// For each `try` around this point, the locals its clauses bind anew.
+    pub(super) thrown_past: Vec<Vec<(String, DartType)>>,
     /// The file's slot classes ([FLAVOR-DART-LOCAL-SLOTS]).
     pub(super) slots: super::local_slots::SlotClasses,
+    pub(super) missing_slots: super::local_slots::SlotTypes,
+    /// How many loops the code being lowered is inside.
+    pub(super) loops: usize,
+    /// Where slots are declared so far, as line and column.
+    pub(super) slot_sites: BTreeSet<(u32, u32)>,
     /// Tagged classes whose `__dartTag_<C>` function this file already holds.
     pub(super) tag_functions: BTreeSet<String>,
     /// Statements hoisted out of assignment expressions (`x++`, `++x`, `a = b = c`)
     /// to run immediately before the enclosing statement.
-    pub(super) pending_stmts: Option<Vec<Stmt>>,
+    pub(super) pending: Option<super::pending::Pending>,
     /// Exception binders of the enclosing `catch` clauses, innermost last,
     /// for `rethrow` ([FLAVOR-DART-THROW]).
     pub(super) catching: Vec<String>,
@@ -151,9 +163,14 @@ impl<'a> Lowerer<'a> {
             hoisted: Vec::new(),
             local_cells: BTreeMap::new(),
             slot_cells: BTreeMap::new(),
+            unseen: super::collection_aliases::Refused::default(),
+            thrown_past: Vec::new(),
             slots: BTreeMap::new(),
+            missing_slots: BTreeMap::new(),
+            loops: 0,
+            slot_sites: BTreeSet::new(),
             tag_functions: BTreeSet::new(),
-            pending_stmts: None,
+            pending: None,
             catching: Vec::new(),
             fn_ret: FnReturnFlags::default(),
             current_fn_name: None,
@@ -174,8 +191,18 @@ impl<'a> Lowerer<'a> {
             .collect()
     }
 
+    /// Whether other files of the project can name `name`.
+    fn is_exported(&self, name: &str) -> bool {
+        !name.starts_with('_')
+            || super::field_rows::is_exported_private(name)
+            || self
+                .project
+                .is_some_and(|index| index.lent_names.contains_key(name))
+    }
+
     fn lower_file(&mut self, file: &'a DartFile) -> Program {
         let mut header = self.read_directives(file);
+        self.find_unseen(file);
         self.index_declarations(file);
 
         let mut statements = Vec::new();
@@ -239,6 +266,7 @@ impl<'a> Lowerer<'a> {
                     statements.extend(this.lower_redirecting_factories(class));
                     statements.extend(this.lower_initialized_constructor(class));
                     statements.extend(this.lower_constructor_bodies(class));
+                    statements.extend(this.lower_value_functions(class));
                     if !this.is_sealed_subclass(class) {
                         statements.extend(this.lower_class(class, idx, file));
                     }
@@ -263,7 +291,7 @@ impl<'a> Lowerer<'a> {
         let module_doc = super::docs::leading_doc(self.comments, first_decl_start(file));
         let mut statements = header.module_contribution(
             statements,
-            |name| !name.starts_with('_') || super::field_rows::is_exported_private(name),
+            |name| self.is_exported(name),
             module_doc.filter(|_| in_module),
         );
         if self.library.is_some_and(|lib| lib.entry != Some(false)) && declares_main(file) {
@@ -988,10 +1016,7 @@ impl<'a> Lowerer<'a> {
             func.return_type.as_ref().map(awaited),
             Some(DartType::Nullable(_))
         );
-        let is_double = matches!(
-            func.return_type.as_ref().map(awaited),
-            Some(DartType::Named { name, .. }) if matches!(name.as_str(), "double" | "num")
-        );
+        let is_double = super::numbers::takes_double(func.return_type.as_ref().map(awaited));
         let previous = self.install_parameter_types(&func.params);
         let prev_fn = self.current_fn_name.replace(func.name.clone());
         let prev_void = std::mem::replace(&mut self.fn_ret.void, is_void);
@@ -1044,7 +1069,7 @@ impl<'a> Lowerer<'a> {
         let Some(init) = &field.init else {
             return;
         };
-        let value = self.lower_expr(init);
+        let value = self.lower_typed_value(init, field.ty.as_ref());
         let name = format!("{class_name}_{}", field.name);
         let ty = field.ty.as_ref().map(|t| self.lower_type(t));
         if is_const_dart_expr(init) {
@@ -1080,7 +1105,9 @@ impl<'a> Lowerer<'a> {
         let value = var
             .init
             .as_ref()
-            .map_or_else(super::nullable::null_expr, |init| self.lower_expr(init));
+            .map_or_else(super::nullable::null_expr, |init| {
+                self.lower_typed_value(init, var.ty.as_ref())
+            });
         out.push(if is_const_top_var(var) {
             Stmt::Let {
                 name: var.name.clone(),
@@ -1143,22 +1170,14 @@ impl<'a> Lowerer<'a> {
         ctor: &super::ast::DartCtor,
         resolved_params: &[DartParam],
     ) -> Expr {
-        let mut init_map: BTreeMap<&str, &DartExpr> = ctor
+        let mut built = self
+            .computed_fields_within(&class.name, ctor)
+            .unwrap_or_default();
+        let init_map: BTreeMap<&str, &DartExpr> = ctor
             .initializers
             .iter()
             .filter_map(super::lower_init::field_initializer)
             .collect();
-        for init in &ctor.initializers {
-            if let DartExpr::Call { callee, args, .. } = init
-                && matches!(callee.as_ref(), DartExpr::Ident(n) if n == "super")
-            {
-                for arg in args {
-                    if let Some(name) = &arg.name {
-                        let _ = init_map.entry(name.as_str()).or_insert(&arg.value);
-                    }
-                }
-            }
-        }
         let all_fields = self.project.map_or_else(
             || {
                 class
@@ -1172,7 +1191,9 @@ impl<'a> Lowerer<'a> {
         );
         let mut assignments = Vec::new();
         for field in &all_fields {
-            let val = if let Some(init_expr) = init_map.get(field.name.as_str()) {
+            let val = if let Some(computed) = built.take(&field.name) {
+                computed
+            } else if let Some(init_expr) = init_map.get(field.name.as_str()) {
                 self.lower_typed_value(init_expr, field.ty.as_ref())
             } else if resolved_params.iter().any(|p| p.name == field.name) {
                 Expr::Identifier(field.name.clone())
@@ -1189,14 +1210,17 @@ impl<'a> Lowerer<'a> {
         if let Some(tag) = self.runtime_tag_assignment(&class.name) {
             assignments.push(tag);
         }
-        let Some(body) = &ctor.body else {
-            return Expr::TypeConstructor {
+        let object = match &ctor.body {
+            Some(body) => {
+                self.lower_plain_ctor_with_body(class, ctor, &assignments, &all_fields, body)
+            }
+            None => Expr::TypeConstructor {
                 name: class.name.clone(),
                 type_args: Vec::new(),
                 fields: assignments,
-            };
+            },
         };
-        self.lower_plain_ctor_with_body(class, ctor, &assignments, &all_fields, body)
+        super::lower_expr::finish_block(built.ran, Some(object), ctor.pos)
     }
 
     pub(super) fn lower_plain_ctor_with_body(
@@ -1395,7 +1419,7 @@ pub(super) fn dart_type_string(ty: &DartType) -> String {
     match awaited(ty) {
         DartType::Named { name, args, .. } => {
             let mapped = map_primitive(name);
-            if mapped == "Map" || mapped == "MapEntry" {
+            if mapped == "Map" {
                 let val = args
                     .get(1)
                     .map_or_else(|| "any".to_owned(), dart_type_string);
@@ -1439,7 +1463,7 @@ pub(super) fn dart_lower_type(ty: &DartType) -> TypeExpr {
         } => {
             let mapped = map_primitive(name);
             let mut te = TypeExpr::named(mapped);
-            if mapped == "Map" || mapped == "MapEntry" {
+            if mapped == "Map" {
                 let val = args
                     .get(1)
                     .map_or_else(|| TypeExpr::named("any"), dart_lower_type);
@@ -1482,15 +1506,21 @@ fn map_primitive(name: &str) -> &str {
     }
 }
 
+/// The variant an enum's case is: named as Dart shows it, so its value reads
+/// `Hue.red` wherever it is held ([FLAVOR-DART-SHOW]).
 pub(super) fn enum_variant_name(enum_name: &str, variant: &str) -> String {
-    format!("{enum_name}_{variant}")
+    format!("{enum_name}.{variant}")
 }
 
+/// Where the file's first written declaration starts: everything above it is
+/// the header. A slot class is given to the file, not written in it, so it
+/// starts nowhere ([FLAVOR-DART-LOCAL-SLOTS]).
 fn first_decl_start(file: &DartFile) -> usize {
     file.decls
         .iter()
         .filter_map(|d| match d {
             DartDecl::Enum { start, .. } | DartDecl::Typedef { start, .. } => Some(*start),
+            DartDecl::Class(c) if file.slots.values().any(|slot| *slot == c.name) => None,
             DartDecl::Class(c) => Some(c.start),
             DartDecl::Function(f) => Some(f.start),
             DartDecl::Var(v) => Some(v.start),

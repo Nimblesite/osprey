@@ -1,0 +1,32 @@
+Line 1: a is worked out from itself.
+  let a = b + 1 (line 1)
+  a needs a
+    a needs b
+      let a = b + 1 (line 1)
+      b + 1 uses b
+        b (line 1)
+        let a = b + 1 (line 1)
+        b is inside b + 1
+    b needs a
+      let b = a * 2 (line 2)
+      a * 2 uses a
+        a (line 2)
+        let b = a * 2 (line 2)
+        a is inside a * 2
+Line 2: b is worked out from itself.
+  let b = a * 2 (line 2)
+  b needs b
+    b needs a
+      let b = a * 2 (line 2)
+      a * 2 uses a
+        a (line 2)
+        let b = a * 2 (line 2)
+        a is inside a * 2
+    a needs b
+      let a = b + 1 (line 1)
+      b + 1 uses b
+        b (line 1)
+        let a = b + 1 (line 1)
+        b is inside b + 1
+Line 1: Read something from the data, for example 'id: number at id'.
+  nothing says: something reads the data

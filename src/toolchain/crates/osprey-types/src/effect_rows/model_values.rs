@@ -27,6 +27,7 @@ impl Value {
             self.field_names.clone_from(&replacement.field_names);
             self.field_owner.clone_from(&replacement.field_owner);
             self.empty_case = replacement.empty_case;
+            self.pipeline = replacement.pipeline;
         }
         self.union(replacement);
     }
@@ -60,6 +61,7 @@ impl Value {
     pub(super) fn carries_provenance(&self) -> bool {
         self.callable.is_some()
             || self.unknown_structure
+            || self.pipeline
             || self.empty_case.is_some()
             || !self.performed.is_empty()
             || !self.fields.is_empty()
@@ -144,6 +146,7 @@ impl Value {
     fn union_identity(&mut self, other: &Self) {
         self.unknown_structure |= other.unknown_structure;
         self.never_callable &= other.never_callable;
+        self.pipeline &= other.pipeline;
         if self.field_owner != other.field_owner {
             self.field_owner = None;
         }

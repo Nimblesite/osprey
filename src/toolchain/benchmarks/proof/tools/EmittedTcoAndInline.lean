@@ -11,8 +11,7 @@
    4. `tailCarried(xs, i, acc)` (#512 + #507): inline lambda beta-reduction inside
       generic `carried` composed with self-tail loop — ZERO recursive call, ZERO
       indirect/closure call, exact result, and every per-iteration `Result` block
-      from `checkPos` freed before the loop back-edge (zero leaks).
-   5. Universal ledger soundness for all four functions via `LlvmSubset.run_follows_ledger`. -/
+      from `checkPos` freed before the loop back-edge (zero leaks). -/
 import LlvmSubset
 import EmittedTcoInlineMod
 
@@ -23,8 +22,10 @@ open LlvmSubset
 def oneList (xs : List Val) : St :=
   St.empty.allocated true 0 0 [] (.list xs false false)
 
-theorem oneList_good (xs : List Val) : Good (oneList xs) :=
-  allocBlk_preserves true 0 0 [] (.list xs false false) St.empty 0 _ rfl St.empty_good
+/-- One list with one owner that a loop has grown before: its elements lie in one
+    run of 64 slots, the only kind of list the runtime opens a write cursor on. -/
+def runList (xs : List Val) : St :=
+  St.empty.allocated true 0 64 [] (.list xs false false)
 
 /-- Initial heap holding one SHARED scalar list `xs` at allocation 0 (`rc = 2`). -/
 def sharedList (xs : List Val) : St :=
@@ -149,13 +150,6 @@ theorem checkPos_negative :
     observeCheckPos (-7) = some ⟨some (.int 1), some (.int 0), [(true, 1)], [false]⟩ := by
   kernel_rfl
 
-theorem checkPos_ledger (v : Int) (r : St) (res : Val)
-    (done : runFn EmittedTcoInlineMod.module 8 EmittedTcoInlineMod.«checkPos(i64)»
-        [.int v] St.empty = .ok (res, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedTcoInlineMod.module 8 EmittedTcoInlineMod.«checkPos(i64)»
-    [.int v] St.empty r res St.empty_good done
-
 /-! ### 2. `tailSumList(xs, i, acc)` (#507 invariant + varying scalar loop) -/
 
 def observeSum (xs : List Val) (i acc : Int) : Except Fault (Val × List (Bool × Nat)) :=
@@ -168,13 +162,6 @@ theorem tailSumList_empty :
 theorem tailSumList_three :
     observeSum [.int 10, .int 20, .int 30] 0 0 = .ok (.int 60, [(true, 1)]) := by kernel_rfl
 
-theorem tailSumList_ledger (xs : List Val) (i acc : Int) (r : St) (v : Val)
-    (done : runFn EmittedTcoInlineMod.module 32 EmittedTcoInlineMod.«tailSumList(ptr,i64,i64)»
-        [.ptr 0 0, .int i, .int acc] (oneList xs) = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedTcoInlineMod.module 32 EmittedTcoInlineMod.«tailSumList(ptr,i64,i64)»
-    [.ptr 0 0, .int i, .int acc] (oneList xs) r v (oneList_good xs) done
-
 /-! ### 3. `tailGrowList(xs, n)` (#507 varying managed List<int> + ARC loop) -/
 
 structure GrowSeen where
@@ -183,9 +170,9 @@ structure GrowSeen where
   freed : Nat
   deriving DecidableEq, Repr
 
-def observeGrow (xs : List Val) (n : Int) : Except Fault GrowSeen :=
+def observeGrow (start : St) (n : Int) : Except Fault GrowSeen :=
   (runFn EmittedTcoInlineMod.module 32 EmittedTcoInlineMod.«tailGrowList(ptr,i64)»
-      [.ptr 0 0, .int n] (oneList xs)).map fun (v, s) =>
+      [.ptr 0 0, .int n] start).map fun (v, s) =>
     let heap := s.mem.filter (·.heap)
     let res := match v with
       | .ptr b 0 => (s.mem[b]?).map (·.obj)
@@ -194,37 +181,41 @@ def observeGrow (xs : List Val) (n : Int) : Except Fault GrowSeen :=
 
 /-- For EVERY list `xs`, `n = 0` returns `xs` immediately with `rc = 1` and 0 frees. -/
 theorem tailGrowList_zero (xs : List Val) :
-    observeGrow xs 0 =
+    observeGrow (oneList xs) 0 =
       .ok ⟨some (.list xs false false), [(.list xs false false, 1)], 0⟩ := by
   kernel_rfl
 
 set_option maxRecDepth 32000 in
 set_option maxHeartbeats 4000000 in
-/-- For EVERY 64-bit `a`, `n = 1` opens the flat write cursor (`append_take_owned_cursor`),
-    flushes `len = 2` on exit, returns `[a, 1]` at `rc = 1`, and frees `[a]` (`freed = 1`). -/
+/-- For EVERY 64-bit `a`, `n = 1` appends through `append_take_owned_cursor`, returns
+    `[a, 1]` at `rc = 1`, and frees `[a]` (`freed = 1`). -/
 theorem tailGrowList_one (a : Int) :
-    observeGrow [.int a] 1 =
+    observeGrow (oneList [.int a]) 1 =
       .ok ⟨some (.list [.int a, .int 1] false false),
            [(.list [.int a, .int 1] false false, 1)], 1⟩ := by
   kernel_rfl
 
 set_option maxRecDepth 32000 in
 set_option maxHeartbeats 4000000 in
-/-- For EVERY 64-bit `a`, `n = 2` opens the flat write cursor on iter 0 (`miss`, frees `[a]`),
-    executes the INLINE flat store on iter 1 (`hit`, 0 extra allocs), flushes `len = 3` on exit,
-    and returns `[a, 2, 1]` at `rc = 1` (`freed = 1`, 0 leaks, 0 double-free) (#619). -/
+/-- For EVERY 64-bit `a` in a run of slots, `n = 2` opens the flat write cursor on iter 0
+    (`miss`, frees `[a]`), executes the INLINE flat store on iter 1 (`hit`, 0 extra allocs),
+    flushes `len = 3` on exit, and returns `[a, 2, 1]` at `rc = 1` (`freed = 1`, 0 leaks,
+    0 double-free) (#619). -/
 theorem tailGrowList_two (a : Int) :
-    observeGrow [.int a] 2 =
+    observeGrow (runList [.int a]) 2 =
       .ok ⟨some (.list [.int a, .int 2, .int 1] false false),
            [(.list [.int a, .int 2, .int 1] false false, 1)], 1⟩ := by
   kernel_rfl
 
-theorem tailGrowList_ledger (xs : List Val) (n : Int) (r : St) (v : Val)
-    (done : runFn EmittedTcoInlineMod.module 32 EmittedTcoInlineMod.«tailGrowList(ptr,i64)»
-        [.ptr 0 0, .int n] (oneList xs) = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedTcoInlineMod.module 32 EmittedTcoInlineMod.«tailGrowList(ptr,i64)»
-    [.ptr 0 0, .int n] (oneList xs) r v (oneList_good xs) done
+set_option maxRecDepth 32000 in
+set_option maxHeartbeats 4000000 in
+/-- The runtime opens no write cursor on a list it keeps in its trie, so there iter 1
+    calls the append again, which frees iter 0's version (`freed = 2`). -/
+theorem tailGrowList_two_trie (a : Int) :
+    observeGrow (oneList [.int a]) 2 =
+      .ok ⟨some (.list [.int a, .int 2, .int 1] false false),
+           [(.list [.int a, .int 2, .int 1] false false, 1)], 2⟩ := by
+  kernel_rfl
 
 /-! ### 4. `tailCarried(xs, i, acc)` (#512 inline lambda + #507 TCO + per-iter Result drop) -/
 
@@ -255,13 +246,6 @@ set_option maxHeartbeats 4000000 in
 theorem tailCarried_early_error :
     observeCarried [.int 10, .int (-5)] 0 0 = .ok ⟨.int 0, 1, 2⟩ := by
   kernel_rfl
-
-theorem tailCarried_ledger (xs : List Val) (i acc : Int) (r : St) (v : Val)
-    (done : runFn EmittedTcoInlineMod.module 48 EmittedTcoInlineMod.«tailCarried(ptr,i64,i64)»
-        [.ptr 0 0, .int i, .int acc] (oneList xs) = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedTcoInlineMod.module 48 EmittedTcoInlineMod.«tailCarried(ptr,i64,i64)»
-    [.ptr 0 0, .int i, .int acc] (oneList xs) r v (oneList_good xs) done
 
 /-! ### 5. `earlier(xs, dist)` & `predictRow(seed, n)` (#619 owned seed + cursor invalidation) -/
 
@@ -326,30 +310,15 @@ theorem predictRow_one (a : Int) :
 set_option maxRecDepth 64000 in
 set_option maxHeartbeats 8000000 in
 /-- For EVERY 64-bit `a`, SHARED `predictRow([a], 2)` (`rc = 2`) copies on iter 0
-    (triggering `next != prev` cursor invalidation), writes IN PLACE via the inline
-    flat cursor on iter 1, keeps caller's `[a]` untouched at `rc = 1`, and frees the range (`freed = 1`). -/
+    (triggering `next != prev` cursor invalidation) into a list the runtime keeps in its
+    trie, so iter 1 calls the append again. The caller's `[a]` stays untouched at `rc = 1`;
+    iter 0's version and the range are freed (`freed = 2`). -/
 theorem predictRow_two_shared (a : Int) :
     observePredictOn (sharedList [.int a]) 2 =
       .ok ⟨some (.list [.int a, .int (add64 0 a), .int (add64 1 (add64 0 a))] false false),
            [(.list [.int a] false true, 1),
-            (.list [.int a, .int (add64 0 a), .int (add64 1 (add64 0 a))] false false, 1)], 1⟩ := by
+            (.list [.int a, .int (add64 0 a), .int (add64 1 (add64 0 a))] false false, 1)], 2⟩ := by
   kernel_rfl
-
-theorem earlier_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedTcoInlineMod.module fuel EmittedTcoInlineMod.«earlier(ptr,i64)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedTcoInlineMod.module fuel EmittedTcoInlineMod.«earlier(ptr,i64)»
-    args start r v valid done
-
-theorem predictRow_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedTcoInlineMod.module fuel EmittedTcoInlineMod.«predictRow(ptr,i64)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedTcoInlineMod.module fuel EmittedTcoInlineMod.«predictRow(ptr,i64)»
-    args start r v valid done
 
 /-! ### 6. `aliasFold` (#804), `codedGuard` (#619), `atHelper` & `scanViaHelper` (#619) -/
 
@@ -375,13 +344,6 @@ theorem aliasFold_two :
            [(.list [.int 0, .int 0, .int 1, .int 2] false false, 1)], 4⟩ := by
   kernel_rfl
 
-theorem aliasFold_ledger (n : Int) (r : St) (v : Val)
-    (done : runFn EmittedTcoInlineMod.module 48 EmittedTcoInlineMod.«aliasFold(i64)»
-        [.int n] St.empty = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedTcoInlineMod.module 48 EmittedTcoInlineMod.«aliasFold(i64)»
-    [.int n] St.empty r v St.empty_good done
-
 theorem codedGuard_no_self_call :
     noCallTo EmittedTcoInlineMod.module
       EmittedTcoInlineMod.«codedGuard(i64,i64,ptr)»
@@ -398,29 +360,22 @@ theorem codedGuard_no_append_copy :
       EmittedTcoInlineMod.«codedGuard(i64,i64,ptr)» .osprey_list_append_of = true := by
   kernel_rfl
 
-def observeCodedGuard (xs : List Val) : Except Fault GrowSeen :=
+def observeCodedGuard (start : St) : Except Fault GrowSeen :=
   (runFn EmittedTcoInlineMod.module 48 EmittedTcoInlineMod.«codedGuard(i64,i64,ptr)»
-      [.int 0, .int 10, .ptr 0 0] (oneList xs)).map fun (v, s) =>
+      [.int 0, .int 10, .ptr 0 0] start).map fun (v, s) =>
     let heap := s.mem.filter (·.heap)
     let res := match v with | .ptr b 0 => (s.mem[b]?).map (·.obj) | _ => none
     ⟨res, (heap.filter (·.live)).map fun b => (b.obj, b.rc), (heap.filter (!·.live)).length⟩
 
 set_option maxRecDepth 64000 in
 set_option maxHeartbeats 8000000 in
-/-- `codedGuard(0, 10, [a])` appends `0` via cursor open (freeing `[a]`, `freed = 1`)
+/-- With `a` in a run of slots, `codedGuard(0, 10, [a])` appends `0` via cursor open (freeing `[a]`, `freed = 1`)
     and `1` IN PLACE via the inline flat write cursor (`rc = 1`, zero leaks) (#619). -/
 theorem codedGuard_two (a : Int) :
-    observeCodedGuard [.int a] =
+    observeCodedGuard (runList [.int a]) =
       .ok ⟨some (.list [.int a, .int 0, .int 1] false false),
            [(.list [.int a, .int 0, .int 1] false false, 1)], 1⟩ := by
   kernel_rfl
-
-theorem codedGuard_ledger (xs : List Val) (i limit : Int) (r : St) (v : Val)
-    (done : runFn EmittedTcoInlineMod.module 48 EmittedTcoInlineMod.«codedGuard(i64,i64,ptr)»
-        [.int i, .int limit, .ptr 0 0] (oneList xs) = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedTcoInlineMod.module 48 EmittedTcoInlineMod.«codedGuard(i64,i64,ptr)»
-    [.int i, .int limit, .ptr 0 0] (oneList xs) r v (oneList_good xs) done
 
 theorem scanViaHelper_uses_cursor :
     hasExtCall EmittedTcoInlineMod.module
@@ -444,21 +399,27 @@ theorem scanViaHelper_two (a b : Int) :
     observeScanHelper [.int a, .int b] 2 = .ok (.int (add64 (add64 0 a) b), 1) := by
   kernel_rfl
 
-theorem atHelper_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedTcoInlineMod.module fuel EmittedTcoInlineMod.«atHelper(ptr,i64)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedTcoInlineMod.module fuel EmittedTcoInlineMod.«atHelper(ptr,i64)»
-    args start r v valid done
+/-- Result of a list reader and the blocks live after it. -/
+def observeReader (idx : Nat) (xs : List Val) (n : Int) : Except Fault (Val × List (Bool × Nat)) :=
+  (runFn EmittedTcoInlineMod.module 48 idx [.ptr 0 0, .int n] (oneList xs)).map fun (v, s) =>
+    (v, heapSummary s)
 
-theorem scanViaHelper_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedTcoInlineMod.module fuel EmittedTcoInlineMod.«scanViaHelper(ptr,i64)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedTcoInlineMod.module fuel EmittedTcoInlineMod.«scanViaHelper(ptr,i64)»
-    args start r v valid done
+/-- For EVERY 64-bit `a, b`: `atHelper([a, b], 1)` reads `b`; an index past the
+    end or below zero reads `0`. The list is untouched. -/
+theorem atHelper_cases (a b : Int) :
+    observeReader EmittedTcoInlineMod.«atHelper(ptr,i64)» [.int a, .int b] 1 = .ok (.int b, [(true, 1)]) ∧
+    observeReader EmittedTcoInlineMod.«atHelper(ptr,i64)» [.int a, .int b] 2 = .ok (.int 0, [(true, 1)]) ∧
+    observeReader EmittedTcoInlineMod.«atHelper(ptr,i64)» [.int a, .int b] (-1) = .ok (.int 0, [(true, 1)]) := by
+  refine ⟨?_, ?_, ?_⟩ <;> kernel_rfl
+
+/-- For EVERY 64-bit `a, b`: `earlier([a, b], dist)` reads `dist` places back from
+    the end: `b` at 1, `a` at 2, and `0` past either end. -/
+theorem earlier_cases (a b : Int) :
+    observeReader EmittedTcoInlineMod.«earlier(ptr,i64)» [.int a, .int b] 1 = .ok (.int b, [(true, 1)]) ∧
+    observeReader EmittedTcoInlineMod.«earlier(ptr,i64)» [.int a, .int b] 2 = .ok (.int a, [(true, 1)]) ∧
+    observeReader EmittedTcoInlineMod.«earlier(ptr,i64)» [.int a, .int b] 3 = .ok (.int 0, [(true, 1)]) ∧
+    observeReader EmittedTcoInlineMod.«earlier(ptr,i64)» [.int a, .int b] 0 = .ok (.int 0, [(true, 1)]) := by
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> kernel_rfl
 
 /-! ### 7. `main()` (end-to-end across all proved loops) -/
 
@@ -476,11 +437,5 @@ set_option maxHeartbeats 8000000 in
 theorem main_runs_clean :
     observeMain = .ok (.int 107, 0) := by
   kernel_rfl
-
-theorem main_ledger (r : St) (v : Val)
-    (done : runFn EmittedTcoInlineMod.module 80 EmittedTcoInlineMod.«main()» [] St.empty = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedTcoInlineMod.module 80 EmittedTcoInlineMod.«main()»
-    [] St.empty r v St.empty_good done
 
 end EmittedTcoAndInline

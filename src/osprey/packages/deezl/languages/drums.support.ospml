@@ -1,0 +1,44 @@
+// Drum synthesis: the runtime in front of every drum program. Each sound is made here from sine waves and noise.
+// The output is one float per line, from -1 to 1: a mono sample at 44100 samples a second.
+type Track =
+    name : string
+    steps : List<int>
+
+rate = 44100
+secondsPerSample = 0.0000226757369614512
+pi2 = 6.283185307179586
+
+// a pseudo-random value in (-1, 1) for sample n, from an integer hash
+noise n =
+    h = wrapAdd (wrapMul (n, 1103515245), 12345)
+    toFloat (h % 65536) / 65536.0
+
+// t is seconds since the hit, n is samples since the hit
+kick t = sin (pi2 * (50.0 * t + 110.0 * (1.0 - exp (0.0 - 30.0 * t)) / 30.0)) * exp (0.0 - 8.0 * t)
+snare (t, n) = 0.5 * sin (pi2 * 180.0 * t) * exp (0.0 - 25.0 * t) + 0.5 * noise n * exp (0.0 - 15.0 * t)
+hat (t, n) = 0.35 * (noise n - noise (wrapSub (n, 1))) * exp (0.0 - 60.0 * t)
+clap (t, n) = 0.6 * noise n * exp (0.0 - 35.0 * t)
+
+// samples that each drum rings for: kick 0.6 s, snare 0.3 s, hat 0.08 s, clap 0.25 s at 44100 a second, compared in whole samples
+ringSamples name = if name == "kick" => 26460 else if name == "snare" => 13230 else if name == "hat" => 3528 else 11025
+sound (name, t, n) = if name == "kick" => kick t else if name == "snare" => snare (t, n) else if name == "hat" => hat (t, n) else clap (t, n)
+
+// a hit of level 2 is an accent; level 0 is a rest
+gain level = if level == 2 => 1.6 else 1.0
+// odd sixteenths are pushed late by the swing percentage
+startOf (j, step, swingPct) = if wrapMul (intDiv (j, 2), 2) == j => wrapMul (j, step) else wrapAdd (wrapMul (j, step), intDiv (wrapMul (swingPct, step), 100))
+hitSound (name, level, n) =
+    t = toFloat n * secondsPerSample
+    if level == 0 || n < 0 || n >= ringSamples name => 0.0 else gain level * sound (name, t, n)
+trackAt (track, m, step, swingPct) =
+    foldList (range (0, length track.steps) |> toList, 0.0, \(sum, j) => sum + hitSound (track.name, listGet (track.steps, j) ?: 0, wrapSub (m, startOf (j, step, swingPct))))
+
+mixAt (tracks, m, step, swingPct) = max (-1.0, min (1.0, foldList (tracks, 0.0, \(sum, track) => sum + trackAt (track, m, step, swingPct))))
+
+gridLength tracks = foldList (tracks, 0, \(best, track) => max (best, length track.steps))
+
+// `times` bars of one pattern, a sixteenth note per step at the tempo
+playBars (tracks, times, tempo, swingPct) =
+    step = try intDiv (wrapMul (rate, 15), tempo) ?: 0
+    bar = wrapMul (gridLength tracks, step)
+    if bar == 0 => forEachList ([], \x => print x) else forEachList (range (0, wrapMul (times, bar)) |> toList, \n => print (mixAt (tracks, try n % bar ?: 0, step, swingPct)))

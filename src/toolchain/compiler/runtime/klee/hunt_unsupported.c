@@ -4,6 +4,7 @@
 // needs rather than exploring a lie.
 #include "hunt_mock.h"
 
+#include <fcntl.h>
 #include <klee/klee.h>
 #include <pthread.h>
 #include <signal.h>
@@ -51,6 +52,21 @@ int pipe2(int fds[2], int flags) {
   (void)fds;
   (void)flags;
   UNSUPPORTED("pipe2");
+}
+
+ssize_t tee(int from, int to, size_t count, unsigned int flags) {
+  (void)from;
+  (void)to;
+  (void)count;
+  (void)flags;
+  UNSUPPORTED("tee");
+}
+
+off_t lseek(int fd, off_t offset, int whence) {
+  (void)fd;
+  (void)offset;
+  (void)whence;
+  UNSUPPORTED("lseek");
 }
 
 int chdir(const char *path) {

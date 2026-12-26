@@ -1,10 +1,19 @@
 # Algebraic effects and structured concurrency
 
-**Open issues:** [#402](https://github.com/Nimblesite/osprey/issues/402) effect-provenance error has no source position · [#346](https://github.com/Nimblesite/osprey/issues/346) GPU and staged-effects spec and coverage gaps · [#397](https://github.com/Nimblesite/osprey/issues/397) HTTP handlers take one global heap lock · [#469](https://github.com/Nimblesite/osprey/issues/469) streaming HTTP and `wss://` receive · [#461](https://github.com/Nimblesite/osprey/issues/461) UDP socket effect
+**Open issues:** [#402](https://github.com/Nimblesite/osprey/issues/402) effect-provenance error has no source position · [#346](https://github.com/Nimblesite/osprey/issues/346) GPU and staged-effects spec and coverage gaps · [#397](https://github.com/Nimblesite/osprey/issues/397) HTTP handlers take one global heap lock · [#469](https://github.com/Nimblesite/osprey/issues/469) streaming HTTP and `wss://` receive · [#461](https://github.com/Nimblesite/osprey/issues/461) UDP socket effect · [#921](https://github.com/Nimblesite/osprey/issues/921) endless recursion through `Success` accepted · [#922](https://github.com/Nimblesite/osprey/issues/922) compiler stack overflow on self-application
 
 Finish scoped row polymorphism, effect ownership, structured concurrency, and their debugger and editor views. The [error-model plan](error-model.md) owns failure and continuation changes.
 
 Contracts: [Algebraic Effects](../../specs/language/0017-AlgebraicEffects.md) (including implicit effects and host operations), [compile-time effects](../../specs/language/0056-Metaprogramming.md#compile-time-effects-meta-effects), [Structured Concurrency](../../specs/language/0036-StructuredConcurrency.md), [Fibers](../../specs/language/0011-LightweightFibersAndConcurrency.md), [WebAssembly target](../../specs/compiler/0022-WebAssemblyTarget.md), [Language Server](../../specs/tooling/0020-LanguageServerAndEditors.md) and [Debugger](../../specs/tooling/0021-Debugger.md).
+
+## Confirmed bugs (2026-12-26)
+
+- [x] [#937](https://github.com/Nimblesite/osprey/issues/937): a fault or an abort in a handler's arm leaves through the handlers outside its `handle` ([EFFECTS-ARM-SCOPE], `effects/arm_scope.rs`, `effects_coro.c`; `tests/effects/scope/arm_scope.test.osp`, `arm_scope_once.test.osp`).
+- [x] [#938](https://github.com/Nimblesite/osprey/issues/938): an arm that a spawned fiber or a C callback reaches may not fault or abort out of its `handle` (`effect_rows/fiber_arms.rs`, `failscompilation/effects_fiber_arm_rejected.ospo`).
+- [x] [#932](https://github.com/Nimblesite/osprey/issues/932): the handlers around a `spawnProcess` or `spawnArgv` answer its callback, and a callback for a raw `extern` leaves no effect unhandled (`system_process_records.h`, `callback_boundaries.rs`; `regressions/basics/processes/process_callback_effects`, `osprey-types/tests/promises/empty_rows.rs`).
+- [x] [#928](https://github.com/Nimblesite/osprey/issues/928): `toList` performs the effects of the pipeline it runs, and so does a function that is handed one (`effect_rows/pipelines.rs`; `osprey-types/tests/promises/pipelines.rs` tries 28 ways to carry 10 pipelines).
+- [x] [#921](https://github.com/Nimblesite/osprey/issues/921): the payload of `Success` keeps the size of the value it came from (`52e70916`, `fiber_suite/accepted_recursion_ends`).
+- [x] [#922](https://github.com/Nimblesite/osprey/issues/922): following a returned function has a depth bound (`52e70916`, `termination_tests.rs`).
 
 ## Scoped row polymorphism
 
@@ -25,7 +34,7 @@ This work shares the unwinding above: `abandon_body()` in `src/toolchain/compile
 - [ ] Scope registry in `src/toolchain/compiler/runtime/fiber_runtime.c`: `spawn` attaches to the innermost scope, normal exit waits for children, scope exit reclaims its fiber and channel handle memory, and an implicit root scope wraps program entry [CANCEL-SCOPE]. Check: `run_test_corpus.sh gc` and `arc` reproduce every existing golden byte for byte.
 - [ ] `cancel` and `join` keywords, `Expr::Cancel`/`Expr::Join`, and `Outcome<T>` with `join` and `cancel` builtins in `osprey-types/src/builtins.rs`; ordinary cancellation is observed at suspension points (`await`, `send`, `recv`, `sleep`, `yield`, control operations), declines to resume (drops the continuation and runs finalizers) and completes the fiber as cancelled (`fiber_runtime.c`, `effects_coro.c`) [CANCEL-REQUEST], [CANCEL-POINTS], [CANCEL-DELIVERY], [CANCEL-JOIN]. Check: a both-flavor suite in `src/osprey/tests/regressions/fiber/`.
 - [ ] Exercise [CANCEL-JOIN] through program entry. Check the cancelled entry outcome, one-line spawn-site diagnostic and finalizer order. Reject a pattern that tries to match cancellation from `await`.
-- [ ] `cancel` runs the existing handler finalizers innermost first through `abandon_body()`, with one-shot shielding so a further cancel cannot interrupt cleanup; `finally` clauses are total and perform no control or suspending operations ([EFFECTS-FINALLY-TOTAL], [CANCEL-FINALLY]; [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) `admissible_finalizer_never_suspends`, `admissible_finalizer_is_total`). Check: cancelling a fiber suspended two handler regions deep records finalizer order and shielding.
+- [ ] `cancel` runs the existing handler finalizers innermost first through `abandon_body()`, with one-shot shielding so a further cancel cannot interrupt cleanup; `finally` clauses are total and perform no control or suspending operations ([EFFECTS-FINALLY-TOTAL], [CANCEL-FINALLY]). Check: cancelling a fiber suspended two handler regions deep records finalizer order and shielding.
 - [ ] Channel wait-queue removal in `fiber_runtime.c`: cancelling a blocked sender or receiver removes it without consuming, duplicating or losing an element [CANCEL-KILLSAFE]. Check: a golden proves the element count is conserved under both corpus backends.
 - [ ] Turn completion under performer cancellation: a turn whose arm is already running completes and its answer is discarded; a performer still queued is dequeued without the arm running [CANCEL-KILLSAFE]. Check: a both-flavor regression in `src/osprey/tests/regressions/fiber/`.
 - [ ] Implement `race(a, b) -> T` over channel selection and test deterministic completion ties [CANCEL-DEADLINE]. The [error-model plan](error-model.md#fibers-c-callbacks-and-deadlines) owns timed spawn, `div`, polling and deadline cleanup.
@@ -41,7 +50,7 @@ This work shares the unwinding above: `abandon_body()` in `src/toolchain/compile
 - [ ] Run the 63 resumable-effect corpus programs the macOS host target skips with "a suspended continuation cannot cross or outlive a synchronous host call" (`src/osprey/tests/effects/{multiplicity,resume,scope}`, `src/osprey/tests/modules/{ml_layout_depth,module_effects_rows,signature_ascription}.test.*`; `osprey-cli/src/target_capabilities.rs`). Check: they run on the macOS host and match their goldens.
 - [ ] `once` continuations on wasm32 when the stack-switching backend provides them, with answers identical to native; until then the rejection names the operation (`osprey-cli/src/target_capabilities.rs`, `osprey-cli/tests/target_capabilities.rs`, `osprey-cli/tests/staged_multiplicity.rs` `ONCE_ON_WASM`) [MULTI-WASM], [STAGE-WASM]. Check the output against the native golden and verify capability rejections name the operation.
 - [ ] Effect trace: a debug build and the DAP view record the resolved perform site, the actual runtime handler instance and the resumption branch, innermost first, excluding static-discharged sites (`osprey-debug`, debug codegen, the VS Code extension's DAP view) [MULTI-TRACE], [DEBUGGER-EFFECT-TRACE]. Check: a paused session shows the trace and selecting an entry navigates to the perform or arm.
-- [ ] Pin LSP handler implementations and the hint to declare a handler static for value-only operations ([STAGE-HANDLE-STATIC], [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) `control_once_never_suggested_static`).
+- [ ] Pin LSP handler implementations and the hint to declare a handler static for value-only operations ([STAGE-HANDLE-STATIC]).
 
 ## Local and implicit effects
 
@@ -60,9 +69,32 @@ Gated by stabilization mode: no step starts until the user lifts it. The contrac
 - [ ] Equivalence gate [EFFECTS-IMPLICIT-SAME]. Check: CI inserts the implied declaration into every corpus program with an implicit effect and compares IR, output and diagnostics byte for byte.
 - [ ] Editor [LSP-EFFECTS-IMPLICIT]. Check: language-server tests for hover, go to definition, **Declare effect** and the arm quick fix, each applying the action and asserting unchanged diagnostics.
 
+### Effect functions [EFFECTS-FN]
+
+One keyword makes a function replaceable: `effect fn now() -> string = clockText()`. The body is the default, and `handle now = fake` replaces it. [`trait fn`](../language/traits.md#one-function-one-keyword--trait-fn) is the same idea with the type choosing in place of the scope.
+
+**Three designs that were tried and dropped:**
+
+- *The default is a handler installed at the program entry.* Then the body runs at the entry, outside every handler, and a fake clock around `stamp("started")` never reaches the `now()` in the body of an `effect fn stamp`. It also breaks [EFFECTS-FN-PLAIN]. Flix does this, and it is right there because its defaults only perform `IO`.
+- *The body may perform only operations that have defaults.* Simple, but `effect` in front of a function that adds two integers would be an error, because `+` performs `Arith`. The row carries what the body needs instead ([EFFECTS-FN-ROW]).
+- *What the body needs is always needed.* Sound, but a test that replaces `log` would still have to handle the `Console` that only the real `log` uses.
+
+**Evidence.** [`EffectFunctionProofs.lean`](../../../src/toolchain/benchmarks/proof/tools/EffectFunctionProofs.lean) holds three theorems for every program of the model: the expansion of [EFFECTS-FN-SAME] gives the same answer and the same printed lines (`expand_run`), a program that handles nothing is the program with the keyword crossed out (`plain_run`), and a program whose row is accepted never reaches an unanswered operation (`accepted_handled`). `make _test_gate_effect-function` writes out about 3,000 expanded programs. The compiler must run each with the model's answer under GC and ARC, or refuse it naming the same missing operations, and must contradict five models with a planted mistake. The model covers strings, printing, handlers, masks, fibers at the entry and captured variables. It leaves out callbacks, generic effect functions, static handlers, `return` and `finally`, contracts and recursion through `await`.
+
+- [ ] Parse `effect fn`, with and without a body, and `handle f = e` / `handler f = e` in Default, ML and Python. Lower the declaration to `Stmt::Effect` with an operation that has an optional default body, the one new AST field, shared with [TRAIT-DEFAULT](../language/traits.md#haskell-features-included). `handle f = e` is desugared and needs no node. Check: grammar tests in every flavor; `failscompilation/` programs for a duplicate function or effect name, a curried ML declaration, an open type, and a replacement of the wrong type.
+- [ ] Settle the TypeScript and Dart spellings. Candidates: `const now = effect((): string => clockText())`, since TypeScript has no decorator on a function, and `@effect` on a top-level Dart function.
+- [ ] Resolve a call or use of the name to the operation after modules are assembled [EFFECTS-FN-CALL]. Check: calls, method-call syntax, the name as a value called under another handler, and an import under an alias; exported and private functions.
+- [ ] Rows with conditions [EFFECTS-FN-ROW]: an entry holds a set of effect functions, and a handler for any of them removes it. Adding a function to a set that already has it changes nothing, so recursion between effect functions reaches a fixed point. Check: the model's programs, written with `effect fn`, are accepted and refused as the gate expects; `Arith` and `div` in a body; diagnostics name the effect function on the way ("needed by the body of `log`").
+- [ ] Emit a call as a lookup that falls back to a direct call of the body, and as the direct call alone where no handler for it can be active [EFFECTS-FN-PLAIN]. Check: the IR of a corpus program is the same with and without the keyword when nothing handles it.
+- [ ] Transport [EFFECTS-FN-TRANSPORT]. A missing handler used to stop the program and would now run the real thing. Check: fibers, resumed continuations, callbacks from C and lazy iterators under a handler, each asserting that the body did not run.
+- [ ] Callbacks [EFFECTS-FN-CALLBACK]. Check: a rejected program with a fake installed between the replacement and the call.
+- [ ] Contracts [EFFECTS-FN-CONTRACT]. Check: `bounded` refuses a body and a replacement that break `@ensures`.
+- [ ] Feed the gate's programs to the compiler as `effect fn` source beside their expansions, and compare both [EFFECTS-FN-SAME].
+- [ ] Editor: hover on `f` shows that it can be replaced and what its body needs; go to definition from `handle f` goes to the function; a code action turns `fn` into `effect fn`.
+
 ### Host operations as effects [EFFECTS-HOST]
 
-- [ ] Model each host operation as an operation of its builtin effect with a default interpretation at the entry [EFFECTS-HOST-DEFAULT]. Check: the whole corpus compiles to identical IR before and after ([META-EFFECTS-PERF-HOST]).
+- [ ] Model each host operation as an effect function whose body is the runtime call [EFFECTS-HOST-DEFAULT], after [EFFECTS-FN]. Check: the whole corpus compiles to identical IR before and after ([META-EFFECTS-PERF-HOST]).
 - [ ] Substitute a host operation in a test. Check: corpus tests replace console output, the clock and a file read with static handlers and assert what was recorded, under every memory mode and wasm32.
 - [ ] Target capability [EFFECTS-HOST-CAPABILITY]. Check: on wasm32 a file read covered by a substitute on every path builds and runs, and an uncovered one is rejected at the perform.
 
@@ -84,7 +116,7 @@ Each is stated in the proof kernel where the rule is within its reach and fails 
 
 - [ ] [EFFECTS-IMPLICIT-SAME]: inserting the implied declaration preserves the checked program.
 - [ ] [META-EFFECTS-LOCAL-TARGET]: a function-targeted substitution equals installing the same handler around every call of that function in the region.
-- [ ] [EFFECTS-ROWS-PROOF-FIDELITY] `src/toolchain/benchmarks/proof/tools/EffectRows.lean` does not model `osprey-types/src/effect_rows/`. Effects are `Nat` with no operations, arguments, row variables or dynamic calls, and `discharge` ignores masks. That makes `handle_discharges_body` contradict [EFFECTS-MASK]: a masked requirement passes its handler with one fewer mask (`summary.rs` `discharged`). `entryValid` covers `UNHANDLED` but not `POLYMORPHIC` or `DYNAMIC` (`validate.rs:33-35`), and the mutants edit the Lean file. First, a regression test for a masked `perform` under its own handler. Then model operations, masks and the three entry faults. Acceptance: a mutant of `summary.rs` masking breaks a theorem.
+- [ ] [EFFECTS-ROWS-PROOF-FIDELITY] No theorem covers `osprey-types/src/effect_rows/`. `EffectRows.lean` modelled effects as numbers without operations, arguments, row variables, dynamic calls or masks, and contradicted [EFFECTS-MASK], so it is deleted. First, a regression test for a masked `perform` under its own handler. Then prove operations, masks and the three entry faults (`UNHANDLED`, `POLYMORPHIC`, `DYNAMIC`) of the shipped rule. Acceptance: a mutant of `summary.rs` masking breaks a theorem.
 - [ ] [EFFECTS-HOST-DEFAULT]: the default interpretation of each builtin effect is the runtime call the builtin made before this plan.
 
 ## Constraints

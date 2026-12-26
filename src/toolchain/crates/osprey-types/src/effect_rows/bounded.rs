@@ -2,9 +2,7 @@
 //! terminates when one fixed integer parameter steps by one toward a bound
 //! that is a literal or a parameter passed unchanged, inside the arm of a
 //! strict guard (`p < b` for `p + 1`, `p > b` for `p - 1`). The distance to the
-//! bound shrinks on every call (`strict_bounded_ascent_terminates`,
-//! `signed_bounded_ascent_terminates`, `signed_bounded_descent_terminates` in
-//! `src/toolchain/benchmarks/proof/error-model/RecursionDescentProofs.lean`). Equality-only guards, moving bounds and floats
+//! bound shrinks on every call. Equality-only guards, moving bounds and floats
 //! stay `div`.
 use super::Expr;
 use osprey_ast::{MatchArm, Pattern};
@@ -56,22 +54,28 @@ pub(super) fn arm_truths(arms: &[MatchArm]) -> Vec<Option<bool>> {
     truths
 }
 
-/// The strict guard `condition` establishes when it evaluates to `holds`.
+/// The strict guards `condition` establishes when it evaluates to `holds`:
+/// `low < high` holds one for each side that is a parameter, as either may be
+/// the one that steps toward the other.
 /// `parameter` maps a name to the parameter position it still holds whole,
 /// and `integer` says whether that position has an integer type.
-pub(super) fn guard(
+pub(super) fn guards(
     condition: &Expr,
     holds: bool,
     parameter: &impl Fn(&str) -> Option<usize>,
     integer: &impl Fn(usize) -> bool,
-) -> Option<Guard> {
+) -> Vec<Guard> {
     let Expr::Binary {
         op, left, right, ..
     } = condition
     else {
-        return None;
+        return Vec::new();
     };
-    let relation = if holds { op.as_str() } else { negated(op)? };
+    let relation = if holds {
+        Some(op.as_str())
+    } else {
+        negated(op)
+    };
     let oriented = |p: &Expr, b: &Expr, direction| {
         let at = name(p).and_then(parameter).filter(|at| integer(*at))?;
         let bound = bound(b, parameter, integer).filter(|b| *b != Bound::Parameter(at))?;
@@ -81,15 +85,16 @@ pub(super) fn guard(
             bound,
         })
     };
-    match relation {
-        "<" => {
-            oriented(left, right, Direction::Up).or_else(|| oriented(right, left, Direction::Down))
-        }
-        ">" => {
-            oriented(left, right, Direction::Down).or_else(|| oriented(right, left, Direction::Up))
-        }
-        _ => None,
-    }
+    let (low, high) = match relation {
+        Some("<") => (left, right),
+        Some(">") => (right, left),
+        _ => return Vec::new(),
+    };
+    let climbs = oriented(low, high, Direction::Up);
+    climbs
+        .into_iter()
+        .chain(oriented(high, low, Direction::Down))
+        .collect()
 }
 
 /// The comparison that holds when `op` is false; only strict results count.
@@ -124,8 +129,7 @@ fn bound(
 /// Whether `argument` is the guarded parameter stepped by one in `direction`:
 /// `p + 1`, `1 + p`, `wrapAdd`/`satAdd` of `p` and 1 in either order up, and `p - 1`,
 /// `wrapSub(p, 1)` or `satSub(p, 1)` down. Below a strict bound the step fits
-/// the width (`signed_step_fits_width`), so wrapping and saturating agree with
-/// `p + 1`.
+/// the width, so wrapping and saturating agree with `p + 1`.
 pub(super) fn steps(
     argument: &Expr,
     guard: &Guard,

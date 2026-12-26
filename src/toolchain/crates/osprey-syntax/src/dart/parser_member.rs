@@ -1,7 +1,7 @@
 //! Members of a class, mixin, extension or enhanced enum: fields with several
 //! declarators, constructors (redirecting factories included), getters,
 //! setters, operators and methods.
-use super::ast::{DartCtor, DartExpr, DartField, DartFn, DartFnBody, DartType};
+use super::ast::{DartCtor, DartExpr, DartField, DartFn, DartFnBody, DartParam, DartType};
 use super::parser::Parser;
 use super::token::TokenKind;
 use osprey_ast::Position;
@@ -101,7 +101,7 @@ impl Parser {
         } else {
             Vec::new()
         };
-        let body = self.parse_optional_fn_body();
+        let body = self.parse_optional_fn_body(&params);
         let (is_factory, body, initializers) = match body {
             None => redirect_body(&class_name, &initializers, pos)
                 .map_or((false, None, initializers), |redirect| {
@@ -135,7 +135,7 @@ impl Parser {
         let body = if redirect.is_some() {
             None
         } else {
-            self.parse_optional_fn_body()
+            self.parse_optional_fn_body(&params)
         };
         ctors.push(DartCtor {
             named,
@@ -170,7 +170,7 @@ impl Parser {
             .parse_operator_name()
             .unwrap_or_else(|| self.expect_ident("member name"));
         if is_getter {
-            let (body, receiver_tests) = self.parse_member_body();
+            let (body, receiver_tests) = self.parse_member_body(&[]);
             members.methods.push(DartFn {
                 is_static,
                 is_getter: true,
@@ -189,7 +189,7 @@ impl Parser {
         if matches!(self.peek(), TokenKind::LParen | TokenKind::Lt) {
             let type_params = self.parse_type_params();
             let params = self.parse_params();
-            let (body, receiver_tests) = self.parse_member_body();
+            let (body, receiver_tests) = self.parse_member_body(&params);
             members.methods.push(DartFn {
                 is_static,
                 is_getter: false,
@@ -218,9 +218,9 @@ impl Parser {
         );
     }
 
-    fn parse_member_body(&mut self) -> (Option<DartFnBody>, Vec<DartType>) {
+    fn parse_member_body(&mut self, params: &[DartParam]) -> (Option<DartFnBody>, Vec<DartType>) {
         self.receiver_tests = Some(Vec::new());
-        let body = self.parse_optional_fn_body();
+        let body = self.parse_optional_fn_body(params);
         (body, self.receiver_tests.take().unwrap_or_default())
     }
 

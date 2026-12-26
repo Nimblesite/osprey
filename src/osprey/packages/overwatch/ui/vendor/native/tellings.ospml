@@ -1,0 +1,145 @@
+// Implements [NATIVE-SHM-NODES]: told components written as rows of the shared frame.
+namespace ui
+
+(** Writes told components as rows of the shared frame ([NATIVE-SHM-NODES]): a `field` row is one named value, a `record` row one component or one of its members, and a `list` row the items under one name. A row's name is its fit's hint; its parent is the record or list it belongs to. *)
+module Tellings
+    (** The row `kind` of one named value: text in its words, a whole number or a flag in its ink, a real in its points. Its heft says which: 0 text, 1 whole number, 2 real, 3 flag, 4 a negative real.
+    # Examples
+    ```osprey
+    print "${Tellings::field}"
+    ```
+    ```output
+    33
+    ```
+    *)
+    export field = 33
+
+    (** The row `kind` of a record: the rows naming it as their parent are its members.
+    # Examples
+    ```osprey
+    print "${Tellings::record}"
+    ```
+    ```output
+    34
+    ```
+    *)
+    export record = 34
+
+    (** The row `kind` of a list: the rows naming it as their parent are its items, in order.
+    # Examples
+    ```osprey
+    print "${Tellings::list}"
+    ```
+    ```output
+    35
+    ```
+    *)
+    export list = 35
+
+    valued (ink, points, heft) = Look(ink = ink, fill = 0, points = points, inset = 0.0, gap = 0.0, corner = 0.0, heft = heft)
+
+    // One row named `name`: an unnamed row, as a list's item is, takes no fit.
+    row<A> : (Walk<A>, int, int, string, string, Look) -> Walk<A>
+    row (walk, kind, parent, name, words, look) =
+        at = walk.walkNext
+        seated = walk(walkNext = satAdd at 1, walkRows = listAppend walk.walkRows (Seated(placedKind = kind, placedParent = parent, placedAction = Views::none, placedWords = words, placedLook = look)))
+        match name == ""
+            true => seated
+            false => seated(walkFits = listAppend seated.walkFits (Fitting(fittedRow = at, fittedAs = Fit(wide = 0.0, tall = 0.0, share = 0.0, traits = 0, edge = 0, hint = name))))
+
+    each<A> : (Walk<A>, int, List<Told>, int) -> Walk<A>
+    each (walk, parent, items, index) = match listGet items index
+        Error _ => walk
+        Success item => each (told (walk, parent, item), parent, items, satAdd index 1)
+
+    realLook value = match value < 0.0
+        true => valued (0, 0.0 - value, 4)
+        false => valued (0, value, 2)
+
+    told<A> : (Walk<A>, int, Told) -> Walk<A>
+    told (walk, parent, item) = match item
+        ToldText name text => row (walk, field, parent, name, text, valued (0, 0.0, 0))
+        ToldCount name value => row (walk, field, parent, name, "", valued (value, 0.0, 1))
+        ToldReal name value => row (walk, field, parent, name, "", realLook value)
+        ToldFlag name value => row (walk, field, parent, name, "", valued (Pick::either (value, 1, 0), 0.0, 3))
+        ToldRecord name members => each (row (walk, record, parent, name, "", valued (0, 0.0, 0)), walk.walkNext, members, 0)
+        ToldList name items => each (row (walk, list, parent, name, "", valued (0, 0.0, 0)), walk.walkNext, items, 0)
+        ToldScene name members sketch =>
+            seated = row (walk, record, parent, name, "", valued (0, 0.0, 0))
+            each (seated(walkSketches = listAppend seated.walkSketches (Sketched(sketchedRow = walk.walkNext, sketchedAs = sketch))), walk.walkNext, members, 0)
+
+    // A region told: its key, then the node under it.
+    rooted (key, told) = ToldRecord(recordName = "region", members = [ToldText(wordsName = "key", wordsText = key), Tell::named ("node", told)])
+
+    // Every region told under its key, so a `slot` finds the region it names.
+    regionTold<A> : (Walked<A>, KeyedSnapshot<Node<A>>) -> Walked<A>
+    regionTold (walked, region) =
+        inner = Tell::walk (walked.bindings, region.snapshotValue)
+        Walked(bindings = inner.bindings, nodes = listAppend walked.nodes (rooted (region.snapshotKey, Tell::first inner)))
+
+    (** Every region told under its key, with the bindings their controls deliver in ordinal order: the trees a host rebuilds from the frame's rows.
+    # Examples
+    ```osprey
+    regions = [Keyed::region ([], Surfaces::rootKey, [], \() => Ui::button ("Save", "check", "save"))]
+    walked = Tellings::regions regions
+    print "${walked.bindings} ${mapList (walked.nodes, \n => Tell::nameOf n)}"
+    ```
+    ```output
+    [Tap { action: "save" }] ["region"]
+    ```
+    *)
+    export regions<A> : List<KeyedSnapshot<Node<A>>> -> Walked<A>
+    regions snapshots = foldList (snapshots, Walked(bindings = [], nodes = []), regionTold)
+
+    (** One node told as the root region with no theme tokens: the frame a test reads a single component from.
+    # Examples
+    ```osprey
+    walk = (Tellings::alone (Ui::button ("Save", "check", "save")))
+    print "${walk.walkBound} ${length walk.walkRows > 0}"
+    ```
+    ```output
+    [Tap { action: "save" }] true
+    ```
+    *)
+    export alone<A> : Node<A> -> Walk<Binding<A>>
+    alone node =
+        inner = Tell::walk ([], node)
+        told = rooted ("root", Tell::first inner)
+        each (Walk(walkBound = inner.bindings, walkNext = 0, walkRows = [], walkFits = [], walkSketches = []), Views::none, [told], 0)
+
+    (** The frame of `regions` under `theme`: the theme first, then every region with the key a `slot` names it by, and the bindings their controls deliver in ordinal order. Pure: a test reads exactly what a host is sent.
+    # Examples
+    ```osprey
+    regions = [Keyed::region ([], Surfaces::rootKey, [], \() => Ui::button ("Save", "check", "save"))]
+    theme = Theme(tokens = [Token(tokenName = "accent", tokenLight = "#0265DC", tokenDark = "#34D399")], spacing = [4, 8], feedback = 120, settle = 240)
+    walk = (Tellings::drawn (theme, regions))
+    print "${walk.walkBound} ${length walk.walkRows > 0}"
+    ```
+    ```output
+    [Tap { action: "save" }] true
+    ```
+    *)
+    export drawn<A> : (Theme, List<KeyedSnapshot<Node<A>>>) -> Walk<Binding<A>>
+    drawn (theme, regions) =
+        walked = Tellings::regions regions
+        start = Walk(walkBound = walked.bindings, walkNext = 0, walkRows = [], walkFits = [], walkSketches = [])
+        each (told (start, Views::none, Tell::themeTold ("theme", theme)), Views::none, walked.nodes, 0)
+
+    (** Draws `regions` under `theme` into the shared frame and answers the bindings their controls deliver, in order: a host event names one by its position.
+    # Examples
+    ```osprey
+    regions = [Keyed::region ([], Surfaces::rootKey, [], \() => Ui::button ("Save", "check", "save"))]
+    theme = Theme(tokens = [Token(tokenName = "accent", tokenLight = "#0265DC", tokenDark = "#34D399")], spacing = [4, 8], feedback = 120, settle = 240)
+    print "${(Views::quiet (\() => Tellings::render (theme, regions)))}"
+    ```
+    ```output
+    [Tap { action: "save" }]
+    ```
+    *)
+    export render<A> : (Theme, List<KeyedSnapshot<Node<A>>>) -> List<Binding<A>> ![ViewStream | e]
+    render (theme, regions) =
+        walked = drawn (theme, regions)
+        forEachList (walked.walkRows, \placed => perform ViewStream.place placed)
+        forEachList (walked.walkFits, \fit => perform ViewStream.size fit)
+        forEachList (walked.walkSketches, \content => perform ViewStream.sketch content)
+        walked.walkBound

@@ -250,6 +250,11 @@ class HarnessPublicationTests(TempDirs, unittest.TestCase):
     def page(root: Path) -> str:
         return (root / "src/toolchain/website/src/_includes/benchmarks-tables.html").read_text()
 
+    def versions(self, root: Path) -> dict[str, str]:
+        """Stand-in git and clang, so a fixture that is no checkout can name what it measured."""
+        self.tools_dir(root, "git", "#!/bin/sh\necho 0123abc\n")
+        return self.tools_dir(root, "clang", "#!/bin/sh\necho clang version 18.1.3\n")
+
     def executable(self, path: Path, text: str) -> None:
         path.write_text(text)
         path.chmod(0o755)
@@ -318,6 +323,42 @@ class HarnessPublicationTests(TempDirs, unittest.TestCase):
         self.assertEqual(cells["rust"], FIB_CELL)
         self.assertEqual(cells["osprey-gc"]["mean"], 1.0)
 
+    @unittest.skipUnless(Path("/proc/stat").exists(), "BENCH_QUIET reads Linux's /proc/stat")
+    def test_a_quiet_run_fills_its_own_directory_and_records_how_idle_the_machine_was(self) -> None:
+        root, bench = self.prepared()
+        before = snapshot(bench / "results")
+        tools, log, clock, out = self.timing_tools(root), root / "hyperfine.log", root / "clock", root / "one-machine"
+        hyperfine = root / "tools/hyperfine"
+        hyperfine.write_text(hyperfine.read_text().replace(
+            "args = sys.argv[1:]\n", f"args = sys.argv[1:]\nprint(*args, file=open({str(log)!r}, 'a'))\n"))
+        self.executable(root / "tools/sleep", "#!/bin/sh\n:\n")
+        quiet = {**tools, "BENCH_OUT": str(out), "BENCH_QUIET": "1", "BENCH_RUNS": "7",
+                 "BENCH_LANGS": "osprey-arc osprey-gc", **self.versions(root)}
+        self.cpu_clock(root, clock, busy=0)
+        self.harness(bench, quiet)
+        (run,) = published(out)["runs"].values()
+        self.assertIn("other work used at most 0.0% of the CPU", run["note"])
+        self.assertIn("--runs 7", log.read_text())
+        self.assertNotIn("--min-runs", log.read_text())
+        includes = root / "src/toolchain/website/src/_includes"
+        self.assertEqual([p.name for p in includes.iterdir()], ["benchmarks-tables.html"])
+        self.assertIn("other work used at most 0.0% of the CPU", self.page(root))
+        self.cpu_clock(root, clock, busy=90)
+        result = self.harness(bench, quiet, ok=False)
+        self.assertIn("stayed busy (90.0% CPU)", result.stderr)
+        self.assertEqual(log.read_text().count("--runs"), 1, "a busy machine times nothing")
+        self.assertEqual(snapshot(bench / "results"), before, "the mixed figures stay as they were")
+
+    def cpu_clock(self, root: Path, clock: Path, busy: int) -> None:
+        """A stand-in awk whose /proc/stat moves on 100 ticks per read, `busy` of them used."""
+        clock.write_text("0")
+        self.executable(root / "tools/awk", f"""#!/bin/sh
+case "$*" in
+*/proc/stat) n=$(($(cat "{clock}") + 1)); echo $n > "{clock}"; echo "$((n * {busy})) 0 $((n * 100))" ;;
+*) exec /usr/bin/awk "$@" ;;
+esac
+""")
+
     def test_every_osprey_column_names_its_memory_backend_and_none_is_unlabelled(self) -> None:
         root, bench = self.prepared("compiles.log")
         log = root / "compiles.log"
@@ -330,12 +371,14 @@ class HarnessPublicationTests(TempDirs, unittest.TestCase):
         columns = [f"osprey-{mode}" for mode in modes] + ["rust"]
         self.assertEqual(set(published(bench / "results")["cases"]["fib"]), set(columns))
         self.assertEqual(published(bench / "results")["languages"], columns)
+        includes = root / "src/toolchain/website/src/_includes"
+        self.assertEqual(list(includes.iterdir()), [], "figures from several runs never reach the page")
+        self.harness(bench, {**self.timing_tools(root), **self.versions(root), "BENCH_OUT": str(root / "one-machine")})
         page = self.page(root)
         self.assertFalse((bench / "results/results.html").exists(), "the website page is the only report")
-        self.assertNotIn(">Osprey</th>", page)
-        self.assertIn(">Osprey (ARC)</th>", page)
-        self.assertIn(">Osprey (GC)</th>", page)
-        self.assertIn(">Osprey (ownership)</th>", page)
+        self.assertNotIn(">Osprey<", page)
+        for name in ("ARC", "GC", "ownership"):
+            self.assertIn(f'>Osprey ({name})<span class="sd">0123abc</span></th>', page)
         cells = published(bench / "results")["cases"]["fib"]
         self.assertEqual(cells["osprey-ownership"]["peak_live_bytes"], 0)
         self.assertEqual(cells["osprey-arc"]["peak_live_bytes"], 32)
@@ -370,7 +413,12 @@ class HarnessPublicationTests(TempDirs, unittest.TestCase):
         self.assertEqual(cells["codon"]["mean"], TIMING["mean"])
         self.assertEqual(cells["codon"]["status"], "ok")
         self.assertEqual(set(cells), {"rust", "codon"})
-        self.assertIn("Codon", self.page(root))
+        one = {**tools, **self.versions(root), "BENCH_OUT": str(root / "one-machine"), "BENCH_LANGS": "osprey-arc codon"}
+        self.assertIn("the run does not record: Codon", self.harness(bench, one, ok=False).stderr)
+        codon = root / "tools/codon"
+        codon.write_text(codon.read_text().replace("#!/bin/sh\n", '#!/bin/sh\n[ "$1" = --version ] && echo 0.20.6 && exit\n', 1))
+        self.harness(bench, one)
+        self.assertIn('>Codon<span class="sd">0.20.6</span></th>', self.page(root))
         self.assertIn(cells["codon"]["run"],
                       json.loads((bench / "results/results.json").read_text())["runs"])
         self.assertNotIn("run", cells["rust"])

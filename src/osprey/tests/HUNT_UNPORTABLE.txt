@@ -25,6 +25,8 @@ src/osprey/tests/effects/resume/resume_unit_markers.test.osp fibers and continua
 src/osprey/tests/effects/resume/resume_unit_markers.test.ospml fibers and continuations: `__osprey_coro_new` is the native fiber runtime, outside the module
 src/osprey/tests/effects/resume/resume_value_rewrite.test.osp fibers and continuations: `__osprey_coro_new` is the native fiber runtime, outside the module
 src/osprey/tests/effects/resume/resume_value_rewrite.test.ospml fibers and continuations: `__osprey_coro_new` is the native fiber runtime, outside the module
+src/osprey/tests/effects/scope/arm_scope_once.test.osp fibers and continuations: `__osprey_coro_new` is the native fiber runtime, outside the module
+src/osprey/tests/effects/scope/arm_scope_once.test.ospml fibers and continuations: `__osprey_coro_new` is the native fiber runtime, outside the module
 src/osprey/tests/effects/scope/finalizers_masks_instances.test.osp fibers and continuations: `__osprey_coro_new` is the native fiber runtime, outside the module
 src/osprey/tests/effects/scope/finalizers_masks_instances.test.ospml fibers and continuations: `__osprey_coro_new` is the native fiber runtime, outside the module
 src/osprey/tests/modules/ml_layout_depth.test.osp fibers and continuations: `__osprey_coro_new` is the native fiber runtime, outside the module
@@ -39,6 +41,8 @@ src/osprey/tests/regressions/basics/processes/callback_stdout_demo.test.osp proc
 src/osprey/tests/regressions/basics/processes/callback_stdout_demo.test.ospml process spawning needs `pipe`, which has no model
 src/osprey/tests/regressions/basics/processes/hard_link_count.test.osp process spawning needs `pipe`, which has no model
 src/osprey/tests/regressions/basics/processes/hard_link_count.test.ospml process spawning needs `pipe`, which has no model
+src/osprey/tests/regressions/basics/processes/process_callback_effects.test.osp process spawning needs `pipe`, which has no model
+src/osprey/tests/regressions/basics/processes/process_callback_effects.test.ospml process spawning needs `pipe`, which has no model
 src/osprey/tests/regressions/basics/processes/run_handles.test.osp process spawning needs `pipe`, which has no model
 src/osprey/tests/regressions/basics/processes/run_handles.test.ospml process spawning needs `pipe`, which has no model
 src/osprey/tests/regressions/db/database_effect.test.osp `osprey_ffi_cell` is native code outside the module (not in the portable runtime)

@@ -9,6 +9,8 @@
 // rejection, which by contract exits the process.
 #include <assert.h>
 #include <pthread.h>
+#include <sched.h>
+#include <stdatomic.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -488,6 +490,7 @@ static void t_multishot_resume_exits(void) {
 
 #include "effects_death_tests.h"
 #include "effects_coro_held_tests.h"
+#include "effects_turn_tests.h"
 
 int main(void) {
   // The ARC live-object counters are armed by OSPREY_ARC_DEBUG at boot and read
@@ -516,6 +519,7 @@ int main(void) {
   t_abandoned_body_retires_held_mailboxes();
   t_abandon_body_preserves_and_forwards_aborts();
   t_tail_resume_respects_serial_turn();
+  t_one_arm_runs_at_a_time();
   t_multishot_resume_exits();
   t_fatal_guards_abort();
   t_death_watchdog_kills_a_body_that_stalls();

@@ -1,5 +1,5 @@
 //! [FLAVOR-DART-GENERIC-VTABLES] Reify closed tests on an open receiver at construction.
-use super::ast::{DartClass, DartExpr, DartField, DartType};
+use super::ast::{DartArg, DartClass, DartExpr, DartField, DartType};
 use super::generic_hierarchy::declared_instance;
 use super::hierarchy::ProjectIndex;
 use super::lower::Lowerer;
@@ -151,8 +151,16 @@ fn named_type(name: &str, args: &[DartType], pos: Position) -> DartType {
     }
 }
 
+const WITNESS: &str = "__dart#receiverTest";
+
 pub(super) fn witness_field(slot: usize) -> String {
-    format!("__dart#receiverTest{slot}")
+    format!("{WITNESS}{slot}")
+}
+
+/// Whether `arg` hands on a runtime type test, and is no argument of the source.
+pub(super) fn is_witness(arg: &DartArg) -> bool {
+    let name = arg.name.as_ref();
+    name.is_some_and(|name| name.starts_with(WITNESS))
 }
 
 pub(super) fn witness_key(ty: &DartType) -> Option<String> {

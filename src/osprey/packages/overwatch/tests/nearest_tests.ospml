@@ -1,0 +1,154 @@
+// Which tests count for a function ([OVERWATCH-NEAREST]): those that are close
+// enough, and of too many the nearest ones.
+
+namespace overwatch_tests
+
+import overwatch::Embed
+import overwatch::Engine
+import overwatch::Knobs
+import overwatch::Nearest
+import overwatch::Types
+import overwatch::Vectors
+
+(** Tests of the threshold and the cap, with vectors made for them. *)
+module Nearest_tests
+    export run () =
+        test ("a test counts when it is close enough, to the thousandth", threshold)
+        test ("the nearest tests come first, and equally near ones as they are given", order)
+        test ("of more tests than the cap allows the nearest ones count", cap)
+        test ("among thousands of tests the nearest are found wherever they are", many)
+        test ("only the vectors count, not what anything is called", names)
+        test ("a function or a test without a vector is an error", unknown)
+        test ("a function keeps its test when its code changes", changed)
+
+    // --- With the vectors of the embedding model ---
+
+    (** Each line in the head of `fixture` names a function and two tests, and
+        says which of them is nearer: the one that is about it, or, where the
+        model is `misled`, the one that only shares its words. *)
+    export check fixture =
+        store = (Samples::indexOf (Types::emptyStore (), fixture.files, Fixtures::settings ())).store
+        match Engine::nearest (store, Fixtures::vectorsFor store.units, knobs (0.0, 1000), \_ => true)
+            Error msg => expect (msg, "the nearest tests")
+            Success near => forEachList (lines (Fixtures::written fixture), \line => expect (measured (near, line), line))
+
+    // The claim `line`, as `near` has it.
+    measured (near : List<Nearest::Near>, line) =
+        at = indexOf (line, ": ") ?: 0
+        words = split (take (line, at), " ") ?: []
+        path = listGet (words, 1) ?: ""
+        symbol = listGet (words, 2) ?: ""
+        two = split (drop (line, satAdd (at, 2)), ", ") ?: []
+        found = foldList (filterList (near, \n => n.code.path == path && n.code.symbol == symbol), [], \(_, n) => filterList (mapList (n.tests, \t => t.symbol), \t => listContains (two, t)))
+        first = listGet (found, 0) ?: "none"
+        right = listGet (two, 0) ?: ""
+        word = match first == right
+            true => "nearer"
+            false => "misled"
+        match listLength found == 2
+            true => "${word} ${path} ${symbol}: ${join (two, ", ")}"
+            false => "of ${join (two, ", ")}, these are tests: ${join (found, ", ")}"
+
+    changed () =
+        forEachList ([Samples::SLUG, Samples::SLUG_OPEN, Samples::SLUG_FIXED], \slug =>
+            near = filterList (Samples::near (Samples::shopWith slug), \n => n.code.symbol == "slug")
+            expect (join (foldList (near, [], \(acc, n) => listConcat (acc, mapList (listTake (n.tests, 1), \t => t.symbol))), " "), "test_slug"))
+
+    // --- With vectors made by hand ---
+
+    // A unit whose vector is `ones` times 1, then `minus` times -1, and zero
+    // from there on. The cosine of two of them can be worked out by hand.
+    type Made =
+        unit : Types::CodeUnit
+        ones : int
+        minus : int
+
+    made (symbol, ones, minus) =
+        empty = Types::emptyUnit ()
+        Made(unit = empty(id = symbol, symbol = symbol, contentHash = "${ones}+${minus}", path = "made.py"), ones = ones, minus = minus)
+
+    copies (x : float, count) = mapList (toList (range (0, count)), \_ => x)
+
+    packed (m : Made) =
+        values = listConcat (listConcat (copies (1.0, m.ones), copies (-1.0, m.minus)), copies (0.0, Vectors::SIZE))
+        Vectors::pack (listTake (values, Vectors::SIZE)) ?: ""
+
+    knobs (closeness, most) =
+        usual = Knobs::normal ()
+        usual(closeness = closeness, maxTests = most)
+
+    // The tests that count for the function `f`, and how near the first one is.
+    beside (f, tests, closeness, most) =
+        turned = knobs (closeness, most)
+        none = Vectors::none "made"
+        known = none(packed = foldList (listPrepend (tests, f), Map (), \(m, t) => mapSet (m, Embed::keyOf (t.unit, turned), packed t)))
+        match Nearest::of ([f.unit], mapList (tests, \t => t.unit), known, turned)
+            Error msg => msg
+            Success found => match found
+                [n, ..._] => "${join (mapList (n.tests, \t => t.symbol), " ")} | ${n.closeness}"
+                [] => "no answer"
+
+    // Against one 1, the cosine of `count` of them is one over the root of
+    // `count`.
+    one () = made ("f", 1, 0)
+
+    threshold () =
+        four = [made ("t", 4, 0)]
+        expect (beside (one (), four, 0.5, 9), "t | 0.5")
+        expect (beside (one (), four, 0.501, 9), " | 0.0")
+        expect (beside (one (), [made ("t", 16, 0)], 0.25, 9), "t | 0.25")
+        expect (beside (one (), [made ("t", 16, 0)], 0.251, 9), " | 0.0")
+        expect (beside (one (), [made ("t", 1, 0)], 1.0, 9), "t | 1.0")
+        // 0.32699998 is not 0.327.
+        almost = [made ("t", 5, 162)]
+        expect (beside (made ("f", 0, 35), almost, 0.327, 9), " | 0.0")
+        expect (length (beside (made ("f", 0, 35), almost, 0.326, 9)) > length " | 0.0", true)
+        // Half of it says the opposite, so nothing is left in common.
+        across = [made ("t", 2, 2)]
+        expect (beside (made ("f", 4, 0), across, 0.0, 9), "t | 0.0")
+        expect (beside (made ("f", 4, 0), across, 0.001, 9), " | 0.0")
+        // The opposite of a function is never near it.
+        expect (beside (one (), [made ("t", 0, 4)], 0.0, 9), " | 0.0")
+        expect (beside (one (), [], 0.0, 9), " | 0.0")
+
+    order () =
+        tests = [made ("ninth", 9, 0), made ("same", 4, 0), made ("fourth", 4, 0), made ("first", 1, 0), made ("sixteenth", 16, 0)]
+        expect (beside (one (), tests, 0.0, 9), "first same fourth ninth sixteenth | 1.0")
+        expect (beside (one (), listReverse tests, 0.0, 9), "first fourth same ninth sixteenth | 1.0")
+        expect (beside (one (), tests, 0.3, 9), "first same fourth ninth | 1.0")
+
+    cap () =
+        tests = [made ("ninth", 9, 0), made ("same", 4, 0), made ("fourth", 4, 0), made ("first", 1, 0), made ("sixteenth", 16, 0)]
+        expect (beside (one (), tests, 0.0, 4), "first same fourth ninth | 1.0")
+        expect (beside (one (), tests, 0.0, 2), "first same | 1.0")
+        expect (beside (one (), tests, 0.0, 1), "first | 1.0")
+        // The threshold decides which tests count at all. The cap adds none.
+        expect (beside (one (), tests, 0.4, 5), "first same fourth | 1.0")
+
+    // Tests are multiplied 1,024 at a time.
+    MANY = 2100
+
+    many () =
+        far = mapList (toList (range (0, MANY)), \i => made ("far${i}", 100, 0))
+        near = [made ("near", 4, 0)]
+        expect (beside (one (), listConcat (far, near), 0.4, 5), "near | 0.5")
+        expect (beside (one (), listConcat (near, far), 0.4, 5), "near | 0.5")
+        expect (beside (one (), listConcat (listConcat (listTake (far, 1500), near), far), 0.09, 3), "near far0 far1 | 0.5")
+
+    names () =
+        f = one ()
+        code = f.unit
+        same = made ("parse_date", 100, 0)
+        other = made ("window_is_closed", 2, 0)
+        asked = f(unit = code(symbol = "parse_date"))
+        expect (beside (asked, [same, other], 0.0, 1), "window_is_closed | 0.7071067811865475")
+
+    unknown () =
+        f = made ("f", 1, 0)
+        t = made ("t", 4, 0)
+        turned = knobs (0.0, 5)
+        none = Vectors::none "made"
+        half = none(packed = mapSet (Map (), Embed::keyOf (f.unit, turned), packed f))
+        expect (Checks::problem (Nearest::of ([f.unit], [t.unit], half, turned)), "there is no vector for `t` in made.py")
+        expect (Checks::problem (Nearest::of ([t.unit], [f.unit], half, turned)), "there is no vector for `t` in made.py")
+        expect (Checks::problem (Nearest::of ([], [], none, turned)), "no error")

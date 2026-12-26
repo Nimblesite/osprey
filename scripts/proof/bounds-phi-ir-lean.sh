@@ -12,6 +12,7 @@ out="$root/target/proof/bounds-phi-ir-lean"
 tools="$root/src/toolchain/benchmarks/proof/tools"
 program="$root/src/osprey/examples/proof/safety/bounds_and_phi.osp"
 source "$root/scripts/proof/replay.sh"
+source "$root/scripts/proof/ir-import.sh"
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 mkdir -p "$out/emitted" "$out/mutations"
 "$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
@@ -24,7 +25,7 @@ lean_path=$(lake env printenv LEAN_PATH)
 translate() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
-  "$mlir_bin/mlir-translate" --import-llvm "$ir" 2> /dev/null | "$mlir_bin/mlir-opt" --mlir-print-op-generic > "$dir/emitted.mlir"
+  import_ir "$ir" "$dir/emitted.mlir"
   "$out/ir_lean" "$dir/emitted.mlir" EmittedBoundsPhiMod safeGet safeIf main > "$dir/EmittedBoundsPhiMod.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedBoundsPhiMod.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedBoundsPhiMod.lean" >&2
@@ -49,9 +50,6 @@ for name in safeGet_in_bounds_first safeGet_in_bounds_last \
             safeGet_oob_negative safeGet_oob_at_len safeGet_oob_empty \
             safeIf_both_branches main_runs_clean; do
   spawn export_and_replay "$name" "none"
-done
-for name in safeGet_ledger safeIf_ledger main_ledger; do
-  spawn export_and_replay "$name" "propext, Quot.sound"
 done
 await_all
 

@@ -1,11 +1,7 @@
 namespace bounded
 
-(** Lean-proved interval arithmetic for Osprey builtins and lattice operations
-    (`BoundedIntervals.lean`: `satAdd_sound`, `satSub_sound`, `satMul_sound`,
-    `min_sound`, `max_sound`, `min_unknown_sound`, `max_unknown_sound`,
-    `clamp_unknown_sound`, `length_sound`, `intDiv_sound`, `bitAnd_one_sound`,
-    `bitAnd_both_sound`, `shiftRight_tight_sound`, `shiftRight_nonneg_sound`,
-    `rem_nonneg_sound`, `join_sound`, `meet_sound`). *)
+(** Interval arithmetic for Osprey builtins, and the hull and the overlap of
+    two intervals. `tests/rules.ospml` holds each rule to the numbers. *)
 module Builtins
     (** Maximum signed 64-bit integer (`2^63 - 1`). *)
     int64Max = 9223372036854775807
@@ -43,13 +39,13 @@ module Builtins
         Words::Known bound => meet (bound, limit)
         Words::Unknown => Words::Known limit
 
-    (** Interval of `satAdd (a, b)` (`satAdd_sound`). *)
+    (** Interval of `satAdd (a, b)`. *)
     export satAddBound (a, b) = Words::Known (Words::Bound(lo = satAdd (a.lo, b.lo), hi = satAdd (a.hi, b.hi)))
 
-    (** Interval of `satSub (a, b)` (`satSub_sound`). *)
+    (** Interval of `satSub (a, b)`. *)
     export satSubBound (a, b) = Words::Known (Words::Bound(lo = satSub (a.lo, b.hi), hi = satSub (a.hi, b.lo)))
 
-    (** Interval of `satMul (a, b)` (`satMul_sound`). *)
+    (** Interval of `satMul (a, b)`. *)
     export satMulBound (a, b) =
         c1 = satMul (a.lo, b.lo)
         c2 = satMul (a.lo, b.hi)
@@ -57,7 +53,7 @@ module Builtins
         c4 = satMul (a.hi, b.hi)
         Words::Known (Words::Bound(lo = min (min c1 c2) (min c3 c4), hi = max (max c1 c2) (max c3 c4)))
 
-    (** Interval of `min (a, b)` (`min_sound`, `min_unknown_sound`). *)
+    (** Interval of `min (a, b)`. *)
     export minInterval (a, b) = match a
         Words::Known first => match b
             Words::Known second => Words::Known (Words::Bound(lo = min first.lo second.lo, hi = min first.hi second.hi))
@@ -66,7 +62,7 @@ module Builtins
             Words::Known second => Words::Known (Words::Bound(lo = minInt (), hi = second.hi))
             Words::Unknown => Words::Unknown
 
-    (** Interval of `max (a, b)` (`max_sound`, `max_unknown_sound`). *)
+    (** Interval of `max (a, b)`. *)
     export maxInterval (a, b) = match a
         Words::Known first => match b
             Words::Known second => Words::Known (Words::Bound(lo = max first.lo second.lo, hi = max first.hi second.hi))
@@ -75,10 +71,10 @@ module Builtins
             Words::Known second => Words::Known (Words::Bound(lo = second.lo, hi = int64Max))
             Words::Unknown => Words::Unknown
 
-    (** Interval of `length` / `listLength` (`length_sound`). *)
+    (** Interval of `length` / `listLength`. *)
     export lengthBound () = Words::Known (Words::Bound(lo = 0, hi = int64Max))
 
-    (** Interval of `intDiv (a, b)` for `b.lo >= 1` (`intDiv_sound`). *)
+    (** Interval of `intDiv (a, b)` for `b.lo >= 1`. *)
     export intDivBound (a, b) = match b.lo >= 1 && b.lo <= b.hi
         true => try (divHull (a, b)) ?: Words::Unknown
         false => Words::Unknown
@@ -90,7 +86,7 @@ module Builtins
         q4 = intDiv (a.hi, b.hi)
         Words::Known (Words::Bound(lo = min q1 q2, hi = max q3 q4))
 
-    (** Interval of `bitAnd (a, b)` (`bitAnd_both_sound`, `bitAnd_one_sound`). *)
+    (** Interval of `bitAnd (a, b)`. *)
     export bitAndInterval (a, b) = match a
         Words::Known first => match b
             Words::Known second => bitAndPair (first, second)
@@ -109,7 +105,7 @@ module Builtins
         true => Words::Known (Words::Bound(lo = 0, hi = k.hi))
         false => Words::Unknown
 
-    (** Interval of `shiftRight (a, b)` (`shiftRight_tight_sound`, `shiftRight_nonneg_sound`). *)
+    (** Interval of `shiftRight (a, b)`. *)
     export shiftRightInterval (a, b) = match a
         Words::Known first => match first.lo >= 0
             true => shiftRightKnown (first, b)
@@ -122,13 +118,13 @@ module Builtins
             false => Words::Known (Words::Bound(lo = 0, hi = a.hi))
         Words::Unknown => Words::Known (Words::Bound(lo = 0, hi = a.hi))
 
-    (** Interval of `a % b` for `a.lo >= 0` and `b.lo >= 1` (`rem_nonneg_sound`). *)
+    (** Interval of `a % b` for `a.lo >= 0` and `b.lo >= 1`. *)
     export remBound (a, b) = match a.lo >= 0 && b.lo >= 1 && b.hi >= 1
         true => try (Words::Known (Words::Bound(lo = 0, hi = min a.hi (b.hi - 1)))) ?: Words::Unknown
         false => Words::Unknown
 
-    (** Interval of a `Call` node, using proved `@ensures` return bounds first
-        and unshadowed Lean-proved builtins second. *)
+    (** Interval of a `Call` node, using checked `@ensures` return bounds first
+        and unshadowed builtins second. *)
     export callInterval (scope, node, eval) = match Tree::under (node, "function")
         [target] => callOn (scope, target, Tree::under (node, "arguments"), isEmpty (Tree::under (node, "named_arguments")), eval)
         _ => Words::Unknown

@@ -53,8 +53,39 @@ builtinsByName () =
         join (range 0 2 |> map toString |> map toUpperCase |> toList) "," == "0,1",
     ]
 
+inc n = wrapAdd (n, 1)
+twice n = wrapMul (n, 2)
+starred : string -> string
+starred text = "${text}*"
+quoted : string -> string
+quoted text = "<${text}>"
+runStage (n, stage) = stage n
+at3 stage = stage 3
+over3 stage = stage 3 > 5
+show3 stage = print "${stage 3}"
+runAll (n, stages) = foldList (stages, n, runStage)
+deeper (n, stages) = runAll (runAll (n, stages), stages)
+loopOf stages = \n => runAll (n, stages)
+eachAt3 stages = mapList stages at3
+countOver3 stages = listLength (filterList stages over3)
+
+(** A list of functions a generic function folds, maps, filters or walks with
+    a named callback: the callback calls the element, never a symbol named
+    after its parameter, which failed at the linker. *)
+functionsHeldInLists () =
+    forEachList [inc, twice] show3
+    checkAll "every function of the list runs once, in order" [
+        structuralEquals [runAll (5, [inc, twice]), runAll (5, [twice, inc]), runAll (5, [inc])] [12, 11, 6],
+        structuralEquals [deeper (1, [inc, twice]), runAll (7, listTake [inc] 0)] [10, 7],
+        structuralEquals [runAll ("a", [starred, quoted]), runAll ("a", [quoted, starred])] ["<a*>", "<a>*"],
+        foldList ([loopOf [inc, inc], loopOf [twice, inc]], 4, runStage) == 13,
+        structuralEquals (eachAt3 [inc, twice, inc]) [4, 6, 4],
+        structuralEquals [countOver3 [inc, twice], countOver3 [inc]] [1, 0],
+    ]
+
 testCases [
     { name = "forwarded by any name", work = forwardedByAnyName },
     { name = "forwarded into a staged render", work = forwardedIntoStagedRender },
-    { name = "a built-in passed by name", work = builtinsByName }
+    { name = "a built-in passed by name", work = builtinsByName },
+    { name = "functions held in lists", work = functionsHeldInLists }
 ]

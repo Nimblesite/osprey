@@ -1,0 +1,11 @@
+--- a/src/toolchain/crates/osprey-codegen/src/effects/arith_tag.rs
++++ b/src/toolchain/crates/osprey-codegen/src/effects/arith_tag.rs
+@@ -170,6 +170,6 @@ pub(crate) fn arith_tag_code(operation: &str) -> Result<i64> {
+     match operation {
+         "overflow" => Ok(1),
+-        "divideByZero" => Ok(2),
+-        "remainderByZero" => Ok(3),
++        "divideByZero" => Ok(3),
++        "remainderByZero" => Ok(2),
+         _ => Err(CodegenError::invalid("unknown arithmetic fault")),
+     }

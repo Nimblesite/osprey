@@ -1,0 +1,242 @@
+// ---- a definition is one list. A part of a grammar is a text: plain text stands for itself, and `many`, `either` and the
+// like wrap what they are given in marks that no program holds. Goals of the logic are texts in the same way
+opens = "\e("
+stops = "\e;"
+shuts = "\e)"
+// between two parts, so that the words "is" and "above" stay two
+thenMark = 32
+joined parts = join (parts, "\e ")
+openMark = 40
+stopMark = 59
+shutMark = 41
+markAt (text, i) = if byteOf (text, i) == 27 => byteOf (text, wrapAdd (i, 1)) else 0
+marked (kind, given) = opens + kind + join (mapList (given, \one => one + stops), "") + shuts
+syntax name = marked ("r", [name])
+token name parts = marked ("t", [name, "whole", joined parts])
+// only what is between its first and its last character counts, as in "quoted text"
+inner name parts = marked ("t", [name, "inner", joined parts])
+among characters = marked ("a", [characters])
+between low high = marked ("b", [low, high])
+anything = marked ("y", [])
+except part = marked ("x", [part])
+upTo ending = marked ("u", [ending])
+// a bracket, what is inside it with more such brackets, and the one that closes it
+nested open close = marked ("p", [open, close])
+either options = marked ("e", options)
+together parts = marked ("e", [joined parts])
+many part = marked ("m", [part])
+some part = marked ("s", [part])
+maybe part = marked ("o", [part])
+called label part = marked ("l", [label, part])
+separated part by = together [part, many (together [called "" by, part])]
+
+letter = either [between "a" "z", between "A" "Z", "_"]
+digit = between "0" "9"
+// a byte of a letter from outside English
+foreign = except (either [between " " "~", among "\t\r\n"])
+name = token "name" [letter, many (either [letter, digit])]
+number = token "number" [some digit]
+text = inner "text" ["\"", many (except (among "\"\n")), "\""]
+// the mark that asks for the colourful form of a character, as in ✖️
+emojiStyle = "️"
+restOfLine = many (except (among "\n"))
+program = syntax "program"
+entry = syntax "entry"
+statement = syntax "statement"
+expression = syntax "expression"
+
+type Took =
+    parts : List<Part>
+    next : int
+type Given =
+    all : List<List<Part>>
+    next : int
+plainEnd (text, i) = if i >= length text || markAt (text, i) > 0 && holdsByte ("(;) ", 0, markAt (text, i)) => i else plainEnd (text, wrapAdd (i, 1))
+takeParts : (string, int, List<Part>) -> Took ![div]
+takeParts (text, i, found) = if
+    i >= length text || markAt (text, i) == stopMark => Took(parts = found, next = i)
+    markAt (text, i) == openMark =>
+        given = takeGiven (text, wrapAdd (i, 3), [])
+        takeParts (text, given.next, listAppend (found, partFrom (slice (text, wrapAdd (i, 2), wrapAdd (i, 3)), given.all)))
+    markAt (text, i) == thenMark => takeParts (text, wrapAdd (i, 2), found)
+    else => plainEnd (text, i) |> \end => takeParts (text, end, listAppend (found, Exactly (slice (text, i, end))))
+takeGiven : (string, int, List<List<Part>>) -> Given ![div]
+takeGiven (text, i, all) = if i >= length text || markAt (text, i) == shutMark => Given(all = all, next = wrapAdd (i, 2)) else takeParts (text, i, []) |> \one => takeGiven (text, wrapAdd (one.next, 2), listAppend (all, one.parts))
+givenAt (all, i) = listGet (all, i) ?: []
+textOf_ parts = match parts
+    [Exactly text, ..._] => text
+    _ => ""
+onePart parts = match parts
+    [one] => one
+    _ => Either [parts]
+charsOf (text, i, from) = if
+    i >= length text => [slice (text, from, i)]
+    i > from && isHead (byteOf (text, i)) => listPrepend (charsOf (text, wrapAdd (i, 1), i), slice (text, from, i))
+    else => charsOf (text, wrapAdd (i, 1), from)
+amongChars set = charsOf (set, 0, 0) |> \all => if length all == length set => Among set else Either (mapList (all, \one => [Exactly one]))
+partFrom (kind, all) =
+    first_ = givenAt (all, 0)
+    match kind
+        "r" => Rule_ (textOf_ first_)
+        "t" => Token_ (textOf_ first_) (givenAt (all, 2)) (textOf_ (givenAt (all, 1)))
+        "a" => amongChars (textOf_ first_)
+        "b" => Between (textOf_ first_) (textOf_ (givenAt (all, 1)))
+        "x" => Except (onePart first_)
+        "p" => Nested (textOf_ first_) (textOf_ (givenAt (all, 1)))
+        "u" => UpTo (textOf_ first_)
+        "e" => Either all
+        "m" => Repeat (onePart first_) true true
+        "s" => Repeat (onePart first_) false true
+        "o" => Repeat (onePart first_) true false
+        "l" => Labelled (textOf_ first_) (onePart (givenAt (all, 1)))
+        _ => Anything
+partsOf text = (takeParts (text, 0, [])).parts
+
+// ---- the lines of a definition
+type Line = Forms Relation string | Skips Part | Whens string string (List<string>) | Refuses string (List<string>) | Writes_ string string (List<string>) string | Knows string string | Reserves (List<string>) | AnyCase
+formOf_ (of, name, parts, rightward, passes) = madeOf (Form(rule = ruleNameOf (onePart (partsOf of)), name = name, parts = partsOf (joined parts), rightward = rightward, passes = passes))
+// `is rule name parts text`: how it is written in the language, and the Osprey that it becomes
+is of name parts text = Forms (formOf_ (of, name, parts, false, false)) text
+// brackets and the like: they hold one part and stand for it
+pass of parts = Forms (formOf_ (of, "", parts, false, true)) ""
+operands of marks = [called "left" of, called "op" (either marks), called "right" of]
+infix of name marks text = Forms (formOf_ (of, name, operands of marks, false, false)) text
+infixRight of name marks text = Forms (formOf_ (of, name, operands of marks, true, false)) text
+skip parts = Skips (Token_ "" (partsOf (joined parts)) "skip")
+when sentence goals = Whens sentence sentence goals
+refuse sentence goals = Refuses sentence goals
+// another way to write a form, used where the goals hold
+// words that are never a name, even where a name could stand
+reserve words_ = Reserves words_
+// words of the grammar count in capitals and in small letters
+anyCase = AnyCase
+// how a form is written where a hole asks for it with {x @mode}
+also mode name text = Writes_ mode name [] text
+// the same, but only where the goals hold. Their names can be used in the text
+where mode name goals text = Writes_ mode name goals text
+but = where ""
+// what every form of a rule can use in its text: the names in the sentence, where the form itself is called node
+knows of sentence = Knows (ruleNameOf (onePart (partsOf of))) sentence
+
+// ---- goals. A sentence with names in its holes is a goal, and `a "dish" ["name d"]` is one about a form
+a form_ parts = marked ("a", listPrepend (parts, form_))
+child whole label place part = marked ("k", [whole, label, place, part])
+no goal = marked ("n", [goal])
+below left right = marked ("<", [left, right])
+apart left right = marked ("d", [left, right])
+sum left right total = marked ("+", [left, right, total])
+number_ total goal = marked ("c", [total, goal])
+every list item goal = marked ("v", [list, item, goal])
+
+// the same, smallest number first
+everyInOrder list number item goal = marked ("o", [list, number, item, goal])
+
+sentenceParts sentence = listDrop (split (sentence, "{") ?: [], 1)
+sentenceAtom sentence =
+    names = mapList (sentenceParts sentence, \part => take (part, indexOf (part, "}") ?: 0))
+    columns = mapList (range (1, wrapAdd (length names, 1)) |> toList, toString)
+    texts = mapList (sentenceParts sentence, \part => drop (part, indexOf (part, "}") ?: 0))
+    named = foldList (range (0, length names) |> toList, take (sentence, indexOf (sentence, "{") ?: length sentence), \(all, i) => all + "{" + tokenAt (columns, i) + tokenAt (texts, i))
+    atom (relation (named, columns), mapList (names, valueFrom))
+termFrom text = if isNumber text => Integer (parseInt text ?: 0) else Variable text
+valueFrom text = if isNumber text => termFrom text else if startsWith (text, "=") => Symbol (drop (text, 1)) else Variable text
+// "name d" puts the name into d, "name" into name, and "kind =meat" asks for that very text
+fieldName one = take (one, indexOf (one, " ") ?: length one)
+fieldValue one = valueFrom (if contains (one, " ") => drop (one, wrapAdd (indexOf (one, " ") ?: 0, 1)) else one)
+noForm (name, one) = "${name} with ${one}"
+formAtom (grammar, name, fields) = match filterList (grammar, \one => one.name == name)
+    [] => atom (relation (name, []), [])
+    [of, ..._] =>
+        strange = filterList (fields, \one => !(listContains (of.columns, fieldName one)))
+        atom (if isEmpty strange => of else relation (noForm (name, tokenAt (strange, 0)), of.columns), mapList (of.columns, \column => foldList (fields, Variable "_", \(found, one) => if fieldName one == column => fieldValue one else found)))
+goalFrom : (List<Relation>, string) -> Literal ![div]
+goalFrom (grammar, goal) = if markAt (goal, 0) != openMark => Has (sentenceAtom goal) else
+    given = (takeGiven (goal, 3, [])).all
+    texts = mapList (given, textOf_)
+    term_ = \i => valueFrom (tokenAt (texts, i))
+    inside = \i => atomOf (goalFrom (grammar, lastGiven goal)) |> \found => listGet (found, i) ?: atom (inside_, [])
+    match slice (goal, 2, 3)
+        "a" => Has (formAtom (grammar, tokenAt (texts, 0), listDrop (texts, 1)))
+        "k" => Has (atom (inside_, [term_ 0, Symbol (tokenAt (texts, 1)), term_ 2, term_ 3]))
+        "n" => Lacks (inside 0)
+        "<" => Less (term_ 0) (term_ 1)
+        "d" => Differs (term_ 0) (term_ 1)
+        "+" => Adds (term_ 0) (term_ 1) (term_ 2)
+        "c" => Counts (term_ 0) (inside 0)
+        "o" => Collects (term_ 0) (Apply orderedAs [term_ 1, term_ 2]) (inside 0)
+        _ => Collects (term_ 0) (term_ 1) (inside 0)
+// the goal that another goal holds is the last thing in it, marks and all
+lastGiven goal =
+    whole = slice (goal, 0, wrapSub (length goal, 4))
+    from = foldList (range (3, length whole) |> toList, Took(parts = [], next = 3), \(best, i) => if markAt (whole, i) == stopMark && isTop (whole, i) => Took(parts = [], next = wrapAdd (i, 2)) else best)
+    slice (whole, from.next, length whole)
+isTop (whole, i) = foldList (range (0, i) |> toList, 0, \(open, k) => if markAt (whole, k) == openMark => wrapAdd (open, 1) else if markAt (whole, k) == shutMark => wrapSub (open, 1) else open) == 1
+
+// ---- the compiler that a definition is
+tokensIn : (List<Part>, Part) -> List<Part> ![div]
+tokensIn (found, part) = match part
+    Token_ _ _ _ => if foldList (found, false, \(yes, one) => yes || structuralEquals (one, part)) => found else listAppend (found, part)
+    Labelled _ inside => tokensIn (found, inside)
+    Repeat inside _ _ => tokensIn (found, inside)
+    Either options => foldList (options, found, \(all, parts) => foldList (parts, all, tokensIn))
+    _ => found
+// a refusal says the line of the first form it is about
+bindLine (goals, i) = match listGet (goals, i)
+    Success (Has a) => if a.relation.form.name == "" => bindLine (goals, wrapAdd (i, 1)) else putAt (without (goals, i), i, Has (atom (a.relation, listPrepend (listDrop (a.terms, 1), Variable "line"))))
+    Success _ => bindLine (goals, wrapAdd (i, 1))
+    Error _ => goals
+rulesIn (grammar, one) = match one
+    Whens id head goals => [rule (id, sentenceAtom head, mapList (goals, \goal => goalFrom (grammar, goal)))]
+    _ => []
+refusalsIn (grammar, one) = match one
+    Refuses sentence goals =>
+        body = mapList (goals, \goal => goalFrom (grammar, goal))
+        says = fact sentence
+        [rule (sentence, at (says, says.columns), if foldList (body, [], bindsOf) |> \names => listContains (names, "line") => body else bindLine (body, 0))]
+    _ => []
+formNamed (grammar, name) = listGet (filterList (grammar, \one => one.name == name), 0) ?: relation (name, [])
+goalsIn (grammar, goals) = mapList (goals, \goal => goalFrom (grammar, goal))
+writingsIn (grammar, one, special) = match one
+    Forms of text => if special || of.name == "" => [] else [Writing(mode = "", form = of, when_ = [], text = text)]
+    Writes_ mode name goals text => if special == isEmpty goals => [] else [Writing(mode = mode, form = formNamed (grammar, name), when_ = goalsIn (grammar, goals), text = text)]
+    _ => []
+withKnown (writing, one) = match one
+    Knows of sentence => if writing.mode == "" && writing.form.form.rule == of => writing(when_ = listAppend (writing.when_, Has (sentenceAtom sentence))) else writing
+    _ => writing
+grammarIn one = match one
+    Forms of _ => [of]
+    _ => []
+isAnyCase one = match one
+    AnyCase => [true]
+    _ => []
+reservedIn one = match one
+    Reserves all => all
+    _ => []
+skipsIn one = match one
+    Skips part => [part]
+    _ => []
+// sentences about lists that every definition can use
+memberName = "{item} is in {list}"
+sumName = "{list} adds up to {number}"
+saying (name, terms) = sentenceAtom name |> \one => atom (one.relation, terms)
+aboutLists () =
+    x = Variable "x"
+    more = cons (x, Variable "xs")
+    [rule (memberName, saying (memberName, [x, cons (x, Variable "_")]), []),
+    rule (memberName + " further on", saying (memberName, [x, cons (Variable "_", Variable "xs")]), [Has (saying (memberName, [x, Variable "xs"]))]),
+    rule (sumName, saying (sumName, [nil, Integer 0]), []),
+    rule (sumName + " with more", saying (sumName, [more, Variable "n"]), [Has (saying (sumName, [Variable "xs", Variable "m"])), Adds x (Variable "m") (Variable "n")])]
+gather (lines, pick) = foldList (lines, [], \(all, one) => listConcat (all, pick one))
+languageOf lines =
+    grammar = gather (lines, grammarIn)
+    skips = gather (lines, skipsIn)
+    tokens = foldList (grammar, [], \(all, one) => foldList (one.form.parts, all, tokensIn))
+    refusals = gather (lines, \one => refusalsIn (grammar, one))
+    rules = gather (lines, \one => rulesIn (grammar, one))
+    Language(anyCase = !(isEmpty (gather (lines, isAnyCase))), reserved = gather (lines, reservedIn), tokens = listConcat (tokens, if isEmpty skips => [Token_ "" (partsOf (either [some (among " \t\r\n"), emojiStyle])) "skip"] else skips), grammar = grammar, rules = rules, asks = aboutLists (), refusals = refusals)
+deezl (lines, given) =
+    language = languageOf lines
+    output = mapList (listConcat (gather (lines, \one => writingsIn (language.grammar, one, true)), gather (lines, \one => writingsIn (language.grammar, one, false))), \writing => foldList (lines, writing, withKnown))
+    asks = mapList (output, \one => rule (one.form.name, atom (one.form, [Variable "_"]), listPrepend (one.when_, Has (at (one.form, one.form.columns)))))
+    compiler (language(asks = listConcat (language.asks, asks)), output, given)
+

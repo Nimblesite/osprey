@@ -139,3 +139,54 @@ jobs:
         with:
           path: src/toolchain/benchmarks/proof/tools/.lake
           key: ${{ steps.proof-tools.outputs.cache-primary-key }}
+
+  # [OVERWATCH-CI-GATE] The vectors of every function and test of this repository, kept under main,
+  # so that the gate of a new pull request asks the embedding model only about what the request
+  # changed. The first time this takes one machine over an hour. After that it asks about what a
+  # merge changed. A run that is cut short keeps what it has, and the next one goes on from there.
+  overwatch:
+    name: Seed Overwatch's vectors
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Osprey Compiler
+        uses: ./.github/actions/setup-osprey-compiler
+      - name: Build Overwatch
+        run: make _overwatch_build
+      - name: Take the vectors of earlier merges
+        id: earlier
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/overwatch/kept
+          key: overwatch-kept-${{ runner.os }}-${{ hashFiles('src/osprey/packages/overwatch/scripts/embedder.sh') }}-none
+          restore-keys: overwatch-kept-${{ runner.os }}-${{ hashFiles('src/osprey/packages/overwatch/scripts/embedder.sh') }}-
+      - name: Cache the embedding model
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/overwatch/embedder/bin
+            ~/.cache/overwatch/embedder/lib
+            ~/.cache/overwatch/embedder/models
+          key: overwatch-embedder-${{ runner.os }}-${{ hashFiles('src/osprey/packages/overwatch/scripts/embedder.sh') }}
+      - name: Set up the embedding model
+        run: bash src/osprey/packages/overwatch/scripts/embedder.sh
+      - name: Ask what every function and test means
+        run: target/overwatch index . --rebuild --keep "$HOME/.cache/overwatch/kept/$(basename "$PWD")"
+      - name: Set up the key for what there is to keep
+        id: kept
+        if: ${{ always() && steps.earlier.outputs.cache-primary-key != '' }}
+        env:
+          LOOKED_FOR: ${{ steps.earlier.outputs.cache-primary-key }}
+        run: |
+          mkdir -p "$HOME/.cache/overwatch/kept"
+          digest="$(find "$HOME/.cache/overwatch/kept" -type f \( -name vectors.txt -o -name verdicts.json \) -print0 | sort -z | xargs -0 -r cat | sha256sum | cut -d' ' -f1)"
+          echo "key=${LOOKED_FOR%none}${digest}" >> "$GITHUB_OUTPUT"
+      - name: Keep them under main
+        if: ${{ always() && steps.kept.outputs.key != '' && steps.kept.outputs.key != steps.earlier.outputs.cache-matched-key }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/overwatch/kept
+          key: ${{ steps.kept.outputs.key }}

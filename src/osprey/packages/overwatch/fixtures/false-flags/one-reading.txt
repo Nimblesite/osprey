@@ -1,0 +1,29 @@
+One reading needs no level worked out between two, and any longer list is read at the two places around it.
+
+clean lib/tide.dart levelAt
+    works for any number of readings; its test covers one, two, three and five
+
+=== lib/tide.dart
+/// The level of the water when [part] of the time has passed, from 0 to 1,
+/// with readings taken at even distances.
+double levelAt(List<double> readings, double part) {
+  if (readings.length == 1) {
+    return readings[0];
+  }
+  final double place = part * (readings.length - 1);
+  final int before = place.floor();
+  final int after = place.ceil();
+  return readings[before] + (readings[after] - readings[before]) * (place - before);
+}
+=== test/tide_test.dart
+import 'package:harbor/tide.dart';
+import 'package:test/test.dart';
+
+void main() {
+  test('the level is worked out between the two readings around a moment', () {
+    expect(levelAt(<double>[7.0], 0.4), 7.0);
+    expect(levelAt(<double>[0.0, 10.0], 0.25), 2.5);
+    expect(levelAt(<double>[0.0, 10.0, 20.0], 0.75), 15.0);
+    expect(levelAt(<double>[0.0, 10.0, 20.0, 40.0, 80.0], 0.875), 60.0);
+  });
+}

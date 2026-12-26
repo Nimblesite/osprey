@@ -1,0 +1,24 @@
+namespace kernelnames
+
+import proof::Checked
+import proof::Environment
+
+(** Reads the words the kernel's source holds, one a line, and a recorded
+    Lean export, then tries every word and every name of the export as the
+    name of forged declarations. Implements [PROOF-KERNEL-NAMES].
+    `scripts/proof/kernel-names.sh` passes both files. *)
+main () = match args ()
+    [words, export_] => loaded (readFile words, readFile export_)
+    _ => refused "usage: names <words> <export>"
+
+refused (reason) = test ("the words and the recorded export are read", \() => expect (reason, "success"))
+
+loaded (words, recorded) = match words
+    Error message => refused message
+    Success list => match recorded
+        Error message => refused message
+        Success text => checked (list, Checked::exported (Environment::empty (), text))
+
+checked (words, outcome) = match outcome
+    Error message => refused message
+    Success env => Forged::run (env, lines words)

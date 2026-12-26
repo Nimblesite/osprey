@@ -1,0 +1,447 @@
+// What the names in a file stand for ([OVERWATCH-BINDERS]).
+
+namespace overwatch
+
+(** The places where names get their values: assignments, loops, the parameters
+    of lambdas, and those of tests and helpers. *)
+module Binders
+    (** The name bound at `at`, usable up to `until`. Its values are those of
+        the tokens `from`–`to`. When these hold a table, `column` or `field`
+        say which part of a row the name gets; -1 and `""` mean all of it. For
+        a parameter (`given`), `from` starts the function's attributes, its
+        parameters start at `to` and `column` is its place among them. *)
+    export type Binder =
+        name : string
+        at : int
+        until : int
+        from : int
+        to : int
+        column : int
+        field : string
+        given : bool
+
+    // One name of a pattern such as `(a, b)` or `{ input: a }`.
+    type Slot =
+        name : string
+        at : int
+        column : int
+        field : string
+
+    (** All the binders of a file, in the order they stand in it. *)
+    export of (f : Source::File, lang, bound : List<Tables::Binding>, units : List<Units::Unit>) =
+        walked = fold (range (0, f.count), [], \(acc, i) => listConcat (acc, bindersAt (f, lang, i)))
+        known = foldList (walked, Map (), \(m, b) => mapSet (m, "${b.at}", true))
+        assigned = mapList (filterList (bound, \b => !mapContains (known, "${b.at}")), \b => Binder(name = b.name, at = b.at, until = blockEnd (f, b.at), from = b.from, to = b.to, column = -1, field = "", given = false))
+        given = foldList (units, [], \(acc, u) => listConcat (acc, parameterBinders (f, lang, u)))
+        listSortBy (listConcat (assigned, listConcat (walked, given)), \(a, b) => satSub (a.at, b.at))
+
+    // Only tests and their helpers are given values that are of interest.
+    parameterBinders (f, lang, u) = match u.isTest && u.body > 0
+        false => []
+        true =>
+            list = parameterRange (f, u)
+            slots = parameterSlots (f, lang, list)
+            shift = match listContains (["self", "cls"], (listGet (slots, 0) ?: noSlot ()).name)
+                true => 1
+                false => 0
+            mapList (listDrop (slots, shift), \s => Binder(name = s.name, at = s.at, until = u.to, from = u.from, to = list.from, column = placeOf (lang, s, shift), field = s.field, given = true))
+
+    // The place of a parameter among the arguments, or -1 for one of Dart's
+    // `{…}`, which are given by name only.
+    placeOf (lang, s : Slot, shift) = match lang == "dart" && !isEmpty s.field
+        true => -1
+        false => satSub (max (s.column, 0), shift)
+
+    noSlot () = Slot(name = "", at = -1, column = 0, field = "")
+
+    // End of the block that the token at `i` stands in.
+    blockEnd (f, i) =
+        open = Source::around (f, i)
+        match open >= 0
+            true => blockAround (f, open)
+            false => f.count
+
+    // A name bound in a loop header or a parameter list lives on after it.
+    blockAround (f, open) = match Source::sym (f, open) == "{"
+        true => Source::mate (f, open)
+        false => blockEnd (f, open)
+
+    bindersAt (f, lang, i) = match Source::sym (f, i)
+        "for" => loopBinders (f, lang, i)
+        "foreach" => match lang
+            "php" => tableFirstLoop (f, lang, i)
+            _ => loopBinders (f, lang, i)
+        "=>" => arrowBinders (f, lang, i)
+        "->" => bracedLambda (f, lang, i)
+        "|" => pipedLambda (f, lang, i)
+        "=" => partsBinders (f, lang, i)
+        ":=" => partsBinders (f, lang, i)
+        "{" => match lang
+            "dart" => arrowBinders (f, lang, i)
+            "javascript" => arrowBinders (f, lang, i)
+            "typescript" => arrowBinders (f, lang, i)
+            "php" => arrowBinders (f, lang, i)
+            "kotlin" => unnamedLambda (f, i, ["it"])
+            "swift" => unnamedLambda (f, i, ["$0", "$1"])
+            _ => []
+        _ => []
+
+    bindersOf (slots : List<Slot>, until, from, to) =
+        mapList (slots, \s => Binder(name = s.name, at = s.at, until = until, from = from, to = to, column = s.column, field = s.field, given = false))
+
+    // --- Values that are taken apart ---
+
+    // What stands before the brackets in `let (a, b) = …`.
+    DECLARING = ["let", "const", "var", "val", "final", "auto", "&", "list"]
+
+    // `a, b = f(x)`, `let (a, b) = f(x)` and `const { a, b } = f(x)`: each name
+    // stands for a part of the value.
+    partsBinders (f, lang, eq) =
+        last = satSub (eq, 1)
+        open = Source::mate (f, last)
+        value = satAdd (eq, 1)
+        isGroup = open >= 0 && open < last && ((Source::tok (f, open)).first || listContains (DECLARING, Source::sym (f, satSub (open, 1))))
+        from = match isGroup
+            true => open
+            false => match lang == "go" || lang == "python"
+                true => firstName (f, last)
+                false => last
+        isLoop = Source::sym (f, value) == "range"
+        isInside = Source::sym (f, Source::around (f, eq)) == "("
+        match (isGroup || from < last) && !isLoop && !isInside && value < f.count
+            false => []
+            true => bindersOf (pattern (f, lang, from, eq), blockEnd (f, from), value, Source::statementEnd (f, value, (Source::tok (f, Source::lineStart (f, from))).col))
+
+    // The first of the names that stand before `i`, with commas between them.
+    firstName (f, i) = match Source::isWord (f, i) && Source::sym (f, satSub (i, 1)) == "," && Source::isWord (f, satSub (i, 2)) && !(Source::tok (f, i)).first
+        true => firstName (f, satSub (i, 2))
+        false => i
+
+    // --- Loops ---
+
+    loopBinders (f, lang, i) =
+        braced = Source::sym (f, satAdd (i, 1)) == "("
+        inner = braced && separator (f, lang, satAdd (i, 2), Source::mate (f, satAdd (i, 1)), 0) > 0
+        start = match inner
+            true => satAdd (i, 2)
+            false => satAdd (i, 1)
+        limit = match inner
+            true => Source::mate (f, satAdd (i, 1))
+            false => satAdd (i, Knobs::PATTERN_TOKENS)
+        sep = separator (f, lang, start, limit, 0)
+        end = match inner
+            true => limit
+            false => headerEnd (f, satAdd (sep, 1), satAdd (sep, 1))
+        match sep > 0
+            false => []
+            true => bindersOf (loopSlots (f, lang, start, sep), blockEnd (f, i), satAdd (sep, 1), end)
+
+    // PHP names the table first: `foreach (rows as $row)`, and
+    // `foreach (rows as $key => $value)`, where a value that is a row itself
+    // starts at column 1.
+    tableFirstLoop (f, lang, i) =
+        open = satAdd (i, 1)
+        limit = Source::mate (f, open)
+        sep = wordAt (f, "as", satAdd (open, 1), limit)
+        arrow = wordAt (f, "=>", satAdd (sep, 1), limit)
+        slots = match arrow > 0
+            true => listConcat (groupSlots (f, lang, satAdd (sep, 1), arrow), mapList (pattern (f, lang, satAdd (arrow, 1), limit), \s => s(column = satAdd (max (s.column, 0), 1))))
+            false => pattern (f, lang, satAdd (sep, 1), limit)
+        match sep > 0
+            true => bindersOf (slots, blockEnd (f, i), satAdd (open, 1), sep)
+            false => []
+
+    // Index of `word` in tokens `i`–`limit`, outside inner brackets, or -1.
+    wordAt (f, word, i, limit) = match i >= limit
+        true => -1
+        false => match Source::sym (f, i) == word
+            true => i
+            false => wordAt (f, word, Source::past (f, i), limit)
+
+    // What each language writes between the pattern and what is walked over.
+    separatorsOf lang = match lang
+        "go" => ["range"]
+        "java" => [":"]
+        "cpp" => [":"]
+        "javascript" => ["of", "in"]
+        "typescript" => ["of", "in"]
+        _ => ["in"]
+
+    separator (f, lang, i, limit, steps) = match Knobs::PATTERN_TOKENS < steps || i >= limit || Source::sym (f, i) == ";"
+        true => -1
+        false => match listContains (separatorsOf lang, Source::sym (f, i))
+            true => i
+            false => separator (f, lang, Source::past (f, i), limit, satAdd (steps, 1))
+
+    // Where the expression after `in` ends: before the body of the loop.
+    headerEnd (f, i, start) =
+        here = Source::sym (f, i)
+        opensBody = here == "{" && Source::sym (f, Source::past (f, i)) != "{"
+        ends = listContains ([":", "do", "if", ")", "]", "}", ";"], here) || ((Source::tok (f, i)).first && i > start)
+        match i >= f.count || opensBody || ends
+            true => i
+            false => headerEnd (f, Source::past (f, i), start)
+
+    // With `for i, x := range xs` and `for i, x in enumerate(xs)` the second
+    // name holds the row; over a map the names are its key and its value.
+    loopSlots (f, lang, from, to) =
+        slots = pattern (f, lang, from, to)
+        counts = Source::sym (f, to) == "range" || Source::sym (f, satAdd (to, 2)) == "("
+        top = listLength (filterList (slots, \s => s.column >= 0 && Source::around (f, s.at) == Source::around (f, from)))
+        match counts && top == 2
+            true => mapList (slots, \s => counted (f, from, s))
+            false => slots
+
+    counted (f, from, s : Slot) = match s.column == 1 && Source::around (f, s.at) == Source::around (f, from)
+        true => s(column = -1)
+        false => s
+
+    (** The names in the pattern in tokens `from`–`to`. A name on its own gets
+        the whole row, one of several its place, one in braces its field. *)
+    pattern (f, lang, from, to) =
+        parts = pieces (f, from, to, from, [])
+        single = listLength parts <= 1
+        fold (range (0, listLength parts), [], \(acc, k) => listConcat (acc, piece (f, lang, listGet (parts, k) ?: Tables::Item(from = from, to = from), k, single)))
+
+    pieces (f, i, to, start, acc) = match i >= to
+        true => match start < to
+            true => listAppend (acc, Tables::Item(from = start, to = to))
+            false => acc
+        false => match Source::sym (f, i) == ","
+            true => pieces (f, satAdd (i, 1), to, satAdd (i, 1), listAppend (acc, Tables::Item(from = start, to = i)))
+            false => pieces (f, Source::past (f, i), to, start, acc)
+
+    piece (f, lang, whole : Tables::Item, k, single) =
+        p = whole(from = pastAttributes (f, whole.from))
+        group = innerGroup (f, p.from, p.to)
+        column = match single
+            true => -1
+            false => k
+        match group >= 0
+            true => match Source::sym (f, group) == "{"
+                true => mapList (fieldSlots (f, lang, satAdd (group, 1), Source::mate (f, group)), \s => s(column = column))
+                false => groupSlots (f, lang, satAdd (group, 1), Source::mate (f, group))
+            false =>
+                at = nameIn (f, lang, p.from, p.to)
+                match at >= 0
+                    true => [Slot(name = Source::sym (f, at), at = at, column = column, field = "")]
+                    false => []
+
+    // `#[case] input: &str` declares `input`.
+    pastAttributes (f, i) = match Source::sym (f, i) == "#" && Source::sym (f, satAdd (i, 1)) == "["
+        true => pastAttributes (f, Source::past (f, satAdd (i, 1)))
+        false => i
+
+    // Names in an inner group count their places even when there is one.
+    groupSlots (f, lang, from, to) =
+        mapList (pattern (f, lang, from, to), \s => s(column = max (s.column, 0)))
+
+    innerGroup (f, i, to) = match i >= to || listContains ([":", "="], Source::sym (f, i))
+        true => -1
+        false => match Source::mate (f, i) > i
+            true => i
+            false => innerGroup (f, satAdd (i, 1), to)
+
+    // `{ input, want: w }`: the name after a colon, or the field itself. Dart's
+    // `{ required String input, int want = 0 }` declares named parameters.
+    fieldSlots (f, lang, from, to) =
+        foldList (pieces (f, from, to, from, []), [], \(acc, p) => fieldSlot (acc, f, lang, p))
+
+    fieldSlot (acc, f, lang, p : Tables::Item) =
+        at = match Source::sym (f, satAdd (p.from, 1)) == ":"
+            true => satAdd (p.from, 2)
+            false => p.from
+        declared = match lang == "dart"
+            true => nameIn (f, lang, p.from, p.to)
+            false => at
+        field = match lang == "dart"
+            true => declared
+            false => p.from
+        match Source::isWord (f, declared)
+            true => listAppend (acc, Slot(name = Source::sym (f, declared), at = declared, column = -1, field = Source::sym (f, field)))
+            false => acc
+
+    // The declared name in `const x`, `String x`, `x: str` or `x string`.
+    nameIn (f, lang, from, to) =
+        end = typeMark (f, from, to)
+        match lang == "go" && end == to
+            true => firstWord (f, from, end)
+            false => lastWord (f, satSub (end, 1), from)
+
+    typeMark (f, i, to) = match i >= to || listContains ([":", "=", ":="], Source::sym (f, i))
+        true => i
+        false => typeMark (f, Source::past (f, i), to)
+
+    firstWord (f, i, to) = match i >= to
+        true => -1
+        false => match Source::isWord (f, i)
+            true => i
+            false => firstWord (f, satAdd (i, 1), to)
+
+    lastWord (f, i, from) = match i < from
+        true => -1
+        false => match Source::isWord (f, i)
+            true => i
+            false => lastWord (f, satSub (i, 1), from)
+
+    // --- Lambdas ---
+
+    // `(a, b) => …`, `x => …`, `\c => …`, `function (a, b) {…}` and Dart's
+    // `(a, b) {…}`, when they are an argument.
+    arrowBinders (f, lang, arrow) =
+        last = satSub (arrow, 1)
+        open = Source::mate (f, last)
+        start = match open >= 0 && open < last
+            true => open
+            false => last
+        call = Source::around (f, start)
+        isArgument = Source::sym (f, call) == "(" && (Source::isWord (f, last) || Source::sym (f, last) == ")")
+        isName = Source::isWord (f, satSub (start, 1)) && Source::sym (f, start) == "("
+        lead = match isName
+            true => satSub (start, 1)
+            false => start
+        table = tableOf (f, call, lead, start)
+        match isArgument && (!isName || listContains (["async", "function", "fn"], Source::sym (f, satSub (start, 1))))
+            true => lambdaBinders (f, lang, start, arrow, table.from, table.to)
+            false => []
+
+    // Where the table of a lambda stands that is an argument of the call at
+    // `call`: the receiver and the arguments before it. A lambda that is the
+    // first thing a function without a receiver is given walks what follows
+    // it: `array_map(fn($row) => …, $rows)`.
+    tableOf (f, call, lead, start) =
+        head = Source::chainStart (f, satSub (call, 1))
+        items = Tables::items (f, call)
+        first = listGet (items, 0) ?: Tables::Item(from = call, to = call)
+        match lead == satAdd (call, 1) && head == satSub (call, 1) && listLength items > 1
+            true => Tables::Item(from = satAdd (first.to, 1), to = Source::mate (f, call))
+            false => Tables::Item(from = head, to = start)
+
+    // `rows.forEach { f(it) }` and `rows.forEach { f($0, $1) }`: the first use
+    // of each name stands for the parameter.
+    unnamedLambda (f, open, names) =
+        prev = satSub (open, 1)
+        called = Source::isWord (f, prev) || Source::sym (f, prev) == ")"
+        used = mapList (names, \name => wordIn (f, name, satAdd (open, 1), Source::mate (f, open)))
+        several = listLength (filterList (used, \at => at > 0)) > 1
+        slots = fold (range (0, listLength names), [], \(acc, k) => unnamedSlot (acc, f, listGet (used, k) ?: -1, k, several))
+        match called
+            true => bindersOf (mapList (slots, \(s : Slot) => s(at = open)), Source::mate (f, open), Source::chainStart (f, prev), open)
+            false => []
+
+    unnamedSlot (acc, f, at, k, several) = match at < 0
+        true => acc
+        false =>
+            column = match several
+                true => k
+                false => -1
+            listAppend (acc, Slot(name = Source::sym (f, at), at = at, column = column, field = ""))
+
+    // Index of `word` anywhere in tokens `i`–`limit`, or -1.
+    wordIn (f, word, i, limit) = match i >= limit
+        true => -1
+        false => match Source::sym (f, i) == word
+            true => i
+            false => wordIn (f, word, satAdd (i, 1), limit)
+
+    // `{ (a, b) -> … }` after a call, F#'s `fun (a, b) -> …`, and Java's
+    // `(a, b) -> …`.
+    bracedLambda (f, lang, arrow) =
+        open = Source::around (f, arrow)
+        head = satAdd (open, 1)
+        match lang
+            "java" => arrowBinders (f, lang, arrow)
+            "kotlin" => match Source::sym (f, open) == "{" && Source::isWord (f, satSub (open, 1))
+                true => lambdaBinders (f, lang, head, arrow, Source::chainStart (f, satSub (open, 1)), open)
+                false => []
+            "fsharp" => match Source::sym (f, head) == "fun"
+                true => lambdaBinders (f, lang, satAdd (head, 1), arrow, Source::lineStart (f, open), head)
+                false => []
+            _ => []
+
+    // Rust's `|a|` and `|(a, b)|`, seen from the bar that closes them.
+    pipedLambda (f, lang, bar) =
+        call = Source::around (f, bar)
+        first = previousBar (f, satSub (bar, 1), satSub (bar, Knobs::CLOSURE_TOKENS))
+        match lang == "rust" && Source::sym (f, call) == "(" && first > call && Source::sym (f, satSub (first, 1)) == "("
+            true => lambdaBinders (f, lang, satAdd (first, 1), bar, Source::chainStart (f, satSub (call, 1)), first)
+            false => []
+
+    previousBar (f, i, limit) = match i <= limit
+        true => -1
+        false => match Source::sym (f, i) == "|"
+            true => i
+            false => previousBar (f, Source::before (f, i), limit)
+
+    // The parameters of a lambda. Those in a list of their own take the places
+    // of a row only in `each(rows)("…", (a, b) => …)` and over a map.
+    lambdaBinders (f, lang, from, to, source, sourceEnd) =
+        wrapped = Source::sym (f, from) == "(" && Source::past (f, from) >= satSub (to, 1)
+        a = match wrapped
+            true => satAdd (from, 1)
+            false => from
+        b = match wrapped
+            true => Source::mate (f, from)
+            false => to
+        call = Source::around (f, from)
+        spreads = Source::sym (f, satSub (call, 1)) == ")" || lang == "kotlin" || lang == "rust" || lang == "fsharp" || lang == "dart"
+        slots = pattern (f, lang, a, b)
+        kept = match spreads
+            true => slots
+            false => mapList (slots, \s => unplaced (s, Source::around (f, s.at) == satSub (a, 1) || !wrapped))
+        bindersOf (kept, max (Source::mate (f, call), to), source, sourceEnd)
+
+    unplaced (s : Slot, onItsOwn) = match onItsOwn
+        true => s(column = -1)
+        false => s
+
+    // --- Parameters ---
+
+    (** The names of the parameters of a function, in order. *)
+    export parameters (f, lang, u) = mapList (parameterSlots (f, lang, parameterRange (f, u)), \s => s.name)
+
+    // Where the parameters are written: `(a, b)`, `a b` in an equation, or the
+    // bare `a` before an arrow.
+    parameterRange (f, u) =
+        last = satSub (u.body, 1)
+        typed = typedList (f, last, satSub (last, Knobs::ANNOTATION_TOKENS))
+        match Source::sym (f, last)
+            ")" => Tables::Item(from = Source::mate (f, last), to = u.body)
+            "=" => Tables::Item(from = satAdd (nameAt (f, ownName u, Source::lineStart (f, last), last), 1), to = last)
+            _ => match typed > 0 && Source::sym (f, u.body) == "=>"
+                true => Tables::Item(from = Source::mate (f, typed), to = satAdd (typed, 1))
+                false => Tables::Item(from = last, to = u.body)
+
+    // The `)` of `(a: A): B => …`, found backwards over the type of the answer
+    // that ends at `i`, or -1.
+    typedList (f, i, least) = match i <= least || listContains ([",", ";", "=", "=>", "(", "{", "["], Source::sym (f, i))
+        true => -1
+        false => match Source::sym (f, i)
+            ":" => match Source::sym (f, satSub (i, 1)) == ")"
+                true => satSub (i, 1)
+                false => -1
+            ">" => typedList (f, Source::beforeAngles (f, i), least)
+            _ => typedList (f, Source::before (f, i), least)
+
+    // `depthOf` for `Beds.depthOf`.
+    ownName (u : Units::Unit) =
+        parts = split (u.symbol, ".") ?: [u.symbol]
+        listGet (parts, satSub (listLength parts, 1)) ?: u.symbol
+
+    nameAt (f, name, i, end) = match i >= end || Source::sym (f, i) == name
+        true => i
+        false => nameAt (f, name, satAdd (i, 1), end)
+
+    // One group holds all parameters; several atoms are one each.
+    parameterSlots (f, lang, list : Tables::Item) =
+        atoms = Flows::atoms (f, list.from, list.to)
+        match atoms
+            [] => []
+            [only] => atomSlots (f, lang, only)
+            _ => fold (range (0, listLength atoms), [], \(acc, k) => listConcat (acc, placed (atomSlots (f, lang, listGet (atoms, k) ?: list), k)))
+
+    atomSlots (f, lang, atom : Tables::Item) = match Source::mate (f, atom.from) > atom.from
+        true => pattern (f, lang, satAdd (atom.from, 1), Source::mate (f, atom.from))
+        false => pattern (f, lang, atom.from, atom.to)
+
+    placed (slots, k) = mapList (slots, \(s : Slot) => s(column = k))

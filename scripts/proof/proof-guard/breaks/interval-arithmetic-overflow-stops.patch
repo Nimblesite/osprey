@@ -1,0 +1,9 @@
+--- a/src/osprey/packages/bounded/src/bounds.ospml
++++ b/src/osprey/packages/bounded/src/bounds.ospml
+@@ -40,5 +40,5 @@ module Bounds
+         Words::Present values => match result
+             Success value => Words::Present (listAppend (values, value))
+-            Error _ => Words::Missing
++            Error _ => Words::Present values
+         Words::Missing => Words::Missing
+ 

@@ -1,0 +1,176 @@
+// Model Context Protocol server over standard input and output
+// ([OVERWATCH-MCP]). Every tool runs the same engine as the command line, and
+// every failure is an answer, never a stop.
+
+namespace overwatch
+
+(** Answers MCP requests, one line of JSON each. *)
+module Mcp
+    PROTOCOL = "2024-11-05"
+    JSON_TYPE = "application/json"
+    REPORT_URI = "overwatch://report/latest"
+    STATUS_URI = "overwatch://status"
+
+    (** The session after a message, and the reply, empty when none is due. *)
+    export type Turn =
+        session : Session::Store
+        reply : string
+
+    // One argument of a tool: its name, its JSON type and what it does.
+    type Argument =
+        name : string
+        kind : string
+        about : string
+
+    (** A session for the workspace at `root`. `tell` takes a line about how far
+        long work got. *)
+    export newSession (root, cfg, tell) = Session::start (root, cfg, tell)
+
+    (** Handles one line. *)
+    export dispatch (sess, line) = match isEmpty (trim line)
+        true => silent sess
+        false => match jsonDecode line
+            Error msg => Turn(session = sess, reply = Rpc::error (JsonNull, Rpc::PARSE_ERROR, "invalid JSON: ${msg}"))
+            Success doc => match jsonField doc "id"
+                Error _ => silent sess
+                Success id => request (sess, id, Types::jStr (doc, "method", ""), jsonField doc "params" ?: JsonObject [])
+
+    silent sess = Turn(session = sess, reply = "")
+
+    answer (sess, id, value) = Turn(session = sess, reply = Rpc::result (id, value))
+
+    refuse (sess, id, code, text) = Turn(session = sess, reply = Rpc::error (id, code, text))
+
+    request (sess, id, method, params) = match method
+        "initialize" => answer (sess, id, hello ())
+        "ping" => answer (sess, id, JsonObject [])
+        "tools/list" => answer (sess, id, JsonObject [JsonMember "tools" (JsonArray (toolList ()))])
+        "tools/call" => call (sess, id, Types::jStr (params, "name", ""), jsonField params "arguments" ?: JsonObject [])
+        "resources/list" => answer (sess, id, JsonObject [JsonMember "resources" (JsonArray [resource (REPORT_URI, "The last Overwatch report"), resource (STATUS_URI, "The state of the Overwatch index")])])
+        "resources/read" => readResource (sess, id, Types::jStr (params, "uri", ""))
+        _ => refuse (sess, id, Rpc::NO_SUCH_METHOD, "there is no method `${method}`")
+
+    hello () =
+        JsonObject [
+        JsonMember "protocolVersion" (JsonString PROTOCOL),
+        JsonMember "capabilities" (JsonObject [JsonMember "tools" (JsonObject []), JsonMember "resources" (JsonObject [])]),
+        JsonMember "serverInfo" (JsonObject [JsonMember "name" (JsonString "overwatch"), JsonMember "version" (JsonString Types::VERSION)])
+        ]
+
+    // --- The tools ---
+
+    argument (name, kind, about) = Argument(name = name, kind = kind, about = about)
+
+    folder () = argument ("path", "string", "The folder of the workspace, instead of the one the server was started in.")
+
+    argumentsOf tool = match tool
+        "overwatch_index" => [folder (), argument ("rebuild", "boolean", "Read every file anew.")]
+        "overwatch_scan" => [folder (), argument ("only", "string", "A glob for the files to report on."), argument ("maxFindings", "integer", "The most findings to return, and the most functions nobody has decided about.")]
+        "overwatch_inspect_symbol" => [argument ("path", "string", "The file the function is in."), argument ("symbol", "string", "The name of the function.")]
+        "overwatch_status" => [folder ()]
+        _ => []
+
+    toolList () = [
+    tool ("overwatch_index", "Reads the functions and tests of the workspace, and has the embedding model say what each of them means. The first time that takes a while. When it is cut short, the next call goes on from there."),
+    tool ("overwatch_scan", "Compares each function with the tests nearest to it in meaning, and finds the ones that are made for these tests instead of computing an answer. `findings` are those that a judge calls overfitted. `undecided` lists those that the source gives a hint about: read them, but do not take them for findings. `standings` says where every function ended. Only `cleared` means that somebody found nothing wrong."),
+    tool ("overwatch_inspect_symbol", "Shows one function with the tests nearest to it in meaning, what they pass in that it decides on, and where it ended."),
+    tool ("overwatch_status", "Tells what the index holds, how many functions and tests have no vector yet, and how many files changed since.")
+    ]
+
+    tool (name, about) =
+        members = mapList (argumentsOf name, \a => JsonMember a.name (JsonObject [JsonMember "type" (JsonString a.kind), JsonMember "description" (JsonString a.about)]))
+        JsonObject [
+        JsonMember "name" (JsonString name),
+        JsonMember "description" (JsonString about),
+        JsonMember "inputSchema" (JsonObject [JsonMember "type" (JsonString "object"), JsonMember "properties" (JsonObject members)])
+        ]
+
+    // An agent may have read untrusted text, so a call that carries anything
+    // but the arguments of its tool is refused. That covers where source code
+    // and keys are sent, which is fixed when the server starts
+    // ([OVERWATCH-CONFIG-TRUST]).
+    call (sess, id, name, args) =
+        known = argumentsOf name
+        unknown = filterList (namesIn args, \n => isEmpty (filterList (known, \a => a.name == n)))
+        match isEmpty known
+            true => refuse (sess, id, Rpc::BAD_PARAMS, "there is no tool `${name}`")
+            false => match unknown
+                [n, ..._] => failed (sess, id, "`${name}` takes no argument `${n}`")
+                [] => run (sess, id, name, args)
+
+    namesIn args = match args
+        JsonObject members => mapList (members, nameOf)
+        _ => []
+
+    nameOf member = match member
+        JsonMember key _ => key
+
+    done (sess, id, value) = Turn(session = sess, reply = Rpc::result (id, content (jsonEncode value ?: "{}", false)))
+
+    failed (sess, id, msg) = Turn(session = sess, reply = Rpc::result (id, content (msg, true)))
+
+    content (text, isError) =
+        JsonObject [
+        JsonMember "content" (JsonArray [JsonObject [JsonMember "type" (JsonString "text"), JsonMember "text" (JsonString text)]]),
+        JsonMember "isError" (JsonBool isError)
+        ]
+
+    run (sess : Session::Store, id, name, args) =
+        cfg = sess.cfg
+        root = match name == "overwatch_inspect_symbol"
+            true => sess.root
+            false => Types::jStr (args, "path", sess.root)
+        match name
+            "overwatch_index" => index (sess, id, root, Types::jBool (args, "rebuild", false), cfg)
+            "overwatch_scan" => scan (sess, id, root, args, cfg)
+            "overwatch_inspect_symbol" => inspect (sess, id, Types::jStr (args, "path", ""), Types::jStr (args, "symbol", ""), cfg)
+            _ => status (sess, id, root, cfg)
+
+    index (sess, id, root, rebuild, cfg) = match Engine::runIndex (root, cfg, rebuild, Engine::whole (), sess.tell)
+        Error msg => failed (sess, id, msg)
+        Success now => done (sess, id, JsonObject [JsonMember "root" (JsonString root), JsonMember "stats" (Report::statsToJson now.stats)])
+
+    scan (sess, id, root, args, cfg) =
+        most = Types::jInt (args, "maxFindings", cfg.knobs.agentFindings)
+        all = Engine::everything ()
+        match Engine::runScan (root, cfg, all(only = Types::jStr (args, "only", "")), sess.tell)
+            Error msg => failed (sess, id, msg)
+            Success report =>
+                shown = Report::reportToJson (report(findings = listTake (report.findings, most), undecided = listTake (report.undecided, most)))
+                whole = JsonObject [
+                JsonMember "findingsFound" (JsonInt (listLength report.findings)),
+                JsonMember "undecidedFound" (JsonInt (listLength report.undecided)),
+                JsonMember "report" shown
+                ]
+                done (sess(report = jsonEncode shown ?: "{}"), id, whole)
+
+    inspect (sess, id, path, symbol, cfg) = match isEmpty symbol
+        true => failed (sess, id, "`symbol` is missing")
+        false => match Engine::inspect (sess.root, cfg, path, symbol, sess.tell)
+            Error msg => failed (sess, id, msg)
+            Success seen => done (sess, id, JsonObject [
+            JsonMember "code" (Report::unitToJson seen.code),
+            JsonMember "standing" (JsonString (join (mapList (seen.ledger, \p => Types::standingLabel p.standing), ""))),
+            JsonMember "findings" (JsonArray (mapList (seen.findings, Report::findingToJson))),
+            JsonMember "neighbors" (JsonArray (mapList (seen.neighbors, Report::neighborToJson))),
+            JsonMember "verdict" (Report::verdictToJson seen.verdict)
+            ])
+
+    status (sess, id, root, cfg) = match Engine::status (root, cfg)
+        Error msg => failed (sess, id, msg)
+        Success st => done (sess, id, Engine::statusToJson st)
+
+    // --- The resources ---
+
+    resource (uri, name) =
+        JsonObject [JsonMember "uri" (JsonString uri), JsonMember "name" (JsonString name), JsonMember "mimeType" (JsonString JSON_TYPE)]
+
+    readResource (sess, id, uri) = match uri
+        "overwatch://report/latest" => answer (sess, id, contents (uri, sess.report))
+        "overwatch://status" => match Engine::status (sess.root, sess.cfg)
+            Error msg => refuse (sess, id, Rpc::INTERNAL_ERROR, msg)
+            Success st => answer (sess, id, contents (uri, jsonEncode (Engine::statusToJson st) ?: "{}"))
+        _ => refuse (sess, id, Rpc::BAD_PARAMS, "there is no resource `${uri}`")
+
+    contents (uri, text) =
+        JsonObject [JsonMember "contents" (JsonArray [JsonObject [JsonMember "uri" (JsonString uri), JsonMember "mimeType" (JsonString JSON_TYPE), JsonMember "text" (JsonString text)]])]

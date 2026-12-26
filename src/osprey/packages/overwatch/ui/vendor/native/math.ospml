@@ -1,0 +1,150 @@
+// Implements [UI-COMPONENTS-MATH]: typeset mathematics as a typed layout
+// tree the host draws with a mathematics face. Applications never write TeX,
+// MathML or HTML; the browser and VS Code hosts render the tree as MathML and
+// a native host lays it out itself.
+namespace ui
+
+// `Seq` is spec 0051's `Row`: `Row` already names the framework's selectable row.
+(** A mathematics layout tree: glyphs, sequences, scripts, fractions, radicals, binders, spaced operators, fences and big operators. *)
+type Math = Sym string | Num string | Seq (List<Math>) | Sup Math Math | Sub Math Math | Frac Math Math | Root Math | Binder string (List<Math>) Math | Op string Math Math | Paren Math | Big string Math Math Math
+
+(** Typesets a mathematics tree, and encodes and decodes it for documents ([UI-COMPONENTS-MATH]). *)
+module Maths
+    (** Typeset mathematics: the host lays out `math` with a mathematics face and exposes `spoken` to assistive technology.
+    # Examples
+    ```osprey
+    print "${Maths::typeset (Sup (Sym "x") (Num "2"), "x squared")}"
+    ```
+    ```output
+    Typeset { math: Sup(Sym("x"), Num("2")), spoken: "x squared" }
+    ```
+    *)
+    export typeset<A> : (Math, string) -> Node<A>
+    typeset (tree, text) = Typeset(math = tree, spoken = text)
+
+    // A node of `name`'s kind: its `kind` first, then its members.
+    kind name members = JsonObject (listPrepend members (Doc::str ("kind", name)))
+
+    childField (key, node) = JsonMember key (encode node)
+
+    pair (name, first, firstKey, second, secondKey) = kind name [childField (firstKey, first), childField (secondKey, second)]
+
+    many items = JsonArray (mapList (items, \item => encode item))
+
+    textKind (name, text) = kind name [Doc::str ("text", text)]
+
+    bodyKind (name, body) = kind name [childField ("body", body)]
+
+    symbolKind (name, symbol, rest) = kind name (listPrepend rest (Doc::str ("symbol", symbol)))
+
+    (** The document form of `tree`, as lessons store it: one object per node, named by `kind`, children nested in order.
+    # Examples
+    ```osprey
+    print "${jsonEncode (Maths::encode (Sup (Sym "x") (Num "2")))}"
+    ```
+    ```output
+    Success({"kind":"sup","base":{"kind":"sym","text":"x"},"script":{"kind":"num","text":"2"}})
+    ```
+    *)
+    export encode tree = match tree
+        Sym text => textKind ("sym", text)
+        Num text => textKind ("num", text)
+        Seq items => kind "seq" [JsonMember "items" (many items)]
+        Sup base script => pair ("sup", base, "base", script, "script")
+        Sub base script => pair ("sub", base, "base", script, "script")
+        Frac top bottom => pair ("frac", top, "top", bottom, "bottom")
+        Root body => bodyKind ("root", body)
+        Binder symbol names body => symbolKind ("binder", symbol, [JsonMember "names" (many names), childField ("body", body)])
+        Op symbol left right => symbolKind ("op", symbol, [childField ("left", left), childField ("right", right)])
+        Paren body => bodyKind ("paren", body)
+        Big symbol lower upper body => symbolKind ("big", symbol, [childField ("lower", lower), childField ("upper", upper), childField ("body", body)])
+
+    // Looks up `key` on `doc`, passing its value to `onFound`, or reports missing `role`.
+    fieldOf (name, doc, key, role, onFound) = match jsonField doc key
+        Error _ => Error(message = "a math node of kind `${name}` is missing its ${role}`${key}`")
+        Success value => onFound value
+
+    readString (name, key, value) = match jsonText value
+        Error _ => Error(message = "a math node of kind `${name}` has a non-string `${key}`")
+        Success text => Success(value = text)
+
+    readArray (name, key, value) = match value
+        JsonArray items => decodeAll items
+        _ => Error(message = "a math node of kind `${name}` has a non-array `${key}`")
+
+    // The named member's text, refusing a missing member or a non-string value.
+    stringAt (name, doc, key) = fieldOf (name, doc, key, "", \value => readString (name, key, value))
+
+    // The named member decoded as a child tree.
+    child (name, doc, key) = fieldOf (name, doc, key, "child ", decode)
+
+    // The named member as an array of child trees.
+    arrayAt (name, doc, key) = fieldOf (name, doc, key, "", \value => readArray (name, key, value))
+
+    // Propagate the first decoding error without evaluating later fields.
+    then<T, U> : (Result<T, string>, (T) -> Result<U, string>) -> Result<U, string> !e
+    then (result, next) = match result
+        Error problem => Error(message = problem)
+        Success value => next value
+
+    ok<T, U> : (Result<T, string>, (T) -> U) -> Result<U, string> !e
+    ok (result, f) = then (result, \value => Success(value = f value))
+
+    // Decodes every element; the first error is the result.
+    decodeStep (trees, item) = then (trees, \kept => ok (decode item, \tree => listAppend kept tree))
+
+    decodeAll items = foldList (items, Success(value = []), decodeStep)
+
+    symOrNum name text = if name == "sym" => Sym text else Num text
+
+    textLeaf (name, doc) = ok (stringAt (name, doc, "text"), \text => symOrNum name text)
+
+    pairTree name first second = match name
+        "sup" => Sup first second
+        "sub" => Sub first second
+        _ => Frac first second
+
+    pairNode (name, firstKey, secondKey, doc) = then (child (name, doc, firstKey), \first => ok (child (name, doc, secondKey), \second => pairTree name first second))
+
+    bodyTree name body = if name == "root" => Root body else Paren body
+
+    bodyNode (name, doc) = ok (child (name, doc, "body"), \body => bodyTree name body)
+
+    seqNode doc = ok (arrayAt ("seq", doc, "items"), \items => Seq items)
+
+    withSymbol (name, doc, next) = then (stringAt (name, doc, "symbol"), next)
+
+    binderNode doc = withSymbol ("binder", doc, \symbol => then (arrayAt ("binder", doc, "names"), \names => ok (child ("binder", doc, "body"), \body => Binder symbol names body)))
+
+    opNode doc = withSymbol ("op", doc, \symbol => then (child ("op", doc, "left"), \left => ok (child ("op", doc, "right"), \right => Op symbol left right)))
+
+    bigNode doc = withSymbol ("big", doc, \symbol => then (child ("big", doc, "lower"), \lower => then (child ("big", doc, "upper"), \upper => ok (child ("big", doc, "body"), \body => Big symbol lower upper body))))
+
+    (** The inverse of `encode`: the mathematics tree its document form names, or an error naming an unknown kind, a missing child, a non-object node or a non-string text or symbol ([UI-COMPONENTS-MATH]).
+    # Examples
+    ```osprey
+    print "${Maths::decode (Maths::encode (Frac (Num "1") (Sym "n")))}"
+    ```
+    ```output
+    Success(Frac(Num("1"), Sym("n")))
+    ```
+    *)
+    export decode doc = match doc
+        JsonObject _ => match jsonField doc "kind"
+            Error _ => Error(message = "a math node is missing its kind")
+            Success value => match jsonText value
+                Error _ => Error(message = "a math node is missing its kind")
+                Success name => match name
+                    "sym" => textLeaf ("sym", doc)
+                    "num" => textLeaf ("num", doc)
+                    "seq" => seqNode doc
+                    "sup" => pairNode ("sup", "base", "script", doc)
+                    "sub" => pairNode ("sub", "base", "script", doc)
+                    "frac" => pairNode ("frac", "top", "bottom", doc)
+                    "root" => bodyNode ("root", doc)
+                    "binder" => binderNode doc
+                    "op" => opNode doc
+                    "paren" => bodyNode ("paren", doc)
+                    "big" => bigNode doc
+                    other => Error(message = "a math node has the unknown kind `${other}`")
+        _ => Error(message = "a math node must be an object")

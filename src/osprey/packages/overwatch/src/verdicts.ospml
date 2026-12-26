@@ -1,0 +1,40 @@
+// What the judge said, kept for the next run ([OVERWATCH-VERDICTS]).
+//
+// The file decides: a verdict in it clears or reports a function without a new
+// question. So it stands with the vectors in the folder for what is kept, which
+// is no part of the code that is checked, and never in the index of that code.
+
+namespace overwatch
+
+(** The judge's verdicts as a file. *)
+module Verdicts
+    // Changes when the shape of the file does.
+    FORMAT = 1
+
+    (** The verdicts at `path`, or none when there is no file to go by. An entry
+        that is no verdict is passed over. *)
+    export load path = match Workspace::isFile path
+        false => Map ()
+        true => read (readFile path ?: "")
+
+    (** The verdicts in `text`. *)
+    export read text = match jsonDecode text
+        Error _ => Map ()
+        Success doc => match FORMAT == Types::jInt (doc, "format", 0)
+            false => Map ()
+            true => foldList (members doc, Map (), add)
+
+    members doc = match jsonField doc "verdicts"
+        Success (JsonObject found) => found
+        Success _ => []
+        Error _ => []
+
+    add (m, member) = match member
+        JsonMember key node => match Report::verdictFromJson node
+            Types::Unjudged => m
+            verdict => mapSet (m, key, verdict)
+
+    (** `verdicts` as the text of the file, in the order of their keys. *)
+    export written verdicts =
+        said = mapList (listSort (mapKeys verdicts), \k => JsonMember k (Report::verdictToJson (mapGet (verdicts, k) ?: Types::Unjudged)))
+        jsonEncode (JsonObject [JsonMember "format" (JsonInt FORMAT), JsonMember "verdicts" (JsonObject said)])

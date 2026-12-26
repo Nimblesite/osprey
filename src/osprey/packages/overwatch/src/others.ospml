@@ -1,0 +1,22 @@
+// What a function does with a text it does not know ([OVERWATCH-OTHERS]).
+//
+// A list that refuses every other text may be a real one: the units on offer,
+// the card numbers of a sandbox. A function that works out an answer for any
+// text has no reason to know the ones its tests pass in.
+
+namespace overwatch
+
+(** Tells a function that refuses all texts but its own from one that hands
+    them back and one that works out an answer for them. *)
+module Others
+    (** What the function `u` does with a text that is none of `guards`, the
+        constants it decides on. `binders` are those of the file, and `calls`
+        holds the names of the file's functions. *)
+    export of (scope : Guards::Scope, u : Units::Unit, guards, binders, calls) =
+        first = Levels::look (scope, u, guards, binders, calls)
+        known = Branches::knownOnly (scope.file, scope.lang, u.body, u.to, \(from, to) => Levels::holdsFound (first, from, to))
+        l = Levels::knowing (first, known)
+        match Levels::highest (l, Levels::answers l)
+            2 => Types::WorkedOut
+            1 => Types::HandedBack
+            _ => Types::Refused

@@ -221,16 +221,6 @@ module Core {
 
     export fn Uri_resolveUri(u: Uri, reference: Uri) -> Uri = Uri_resolve(u, Uri_toString(reference))
 
-    export type StringBuffer = StringBuffer { content: string }
-    export type StateError = StateError { message: string }
-    export type ArgumentError = ArgumentError { message: string }
-    export type RangeError = RangeError { message: string }
-    export type UnimplementedError = UnimplementedError { message: string }
-    export type UnsupportedError = UnsupportedError { message: string }
-    export type FormatException = FormatException { message: string }
-    export type Exception = Exception { message: string }
-    export type AssertionError = AssertionError { message: Option<string> }
-    export type FlutterError = FlutterError { message: string }
     export type ByteData = ByteData { lengthInBytes: int }
     export type Expando<T> = Expando { name: string }
     export type pragma = pragma { name: string }
@@ -243,8 +233,6 @@ module Core {
     export let StackTrace_empty: string = ""
     export let StackTrace_current: string = ""
     export fn scheduleMicrotask(f: fn() -> Unit) -> Unit = f()
-    export fn runZonedGuarded<R>(body: fn() -> R, _onError: fn(any, string) -> Unit) -> Option<R> =
-        Some { value: body() }
     export type Iterator<T> = Iterator { items: List<T>, index: int, current: T }
     export fn dartIterator<T>(items: List<T>) -> Iterator<T> = {
         let cur = match listGet(items, 0) {
@@ -257,7 +245,17 @@ module Core {
     export type SynchronousFuture<T> = SynchronousFuture { value: T }
     export type Completer<T> = Completer { future: T, isCompleted: bool }
     export type Comparator<T> = fn(T, T) -> int
-    export fn dartCompareTo(_a: any, _b: any) -> int = 0
+    fn dartOrder(before: bool, after: bool) -> int = match before {
+        true => -1
+        false => match after { true => 1 false => 0 }
+    }
+    export fn dartCompareInts(a: int, b: int) -> int = dartOrder(a < b, a > b)
+    export fn dartCompareStrings(a: string, b: string) -> int = dartOrder(a < b, a > b)
+    // Dart puts NaN after every other number.
+    export fn dartCompareFloats(a: float, b: float) -> int = match a == a && b == b {
+        true => dartOrder(a < b, a > b)
+        false => dartOrder(a == a, b == b)
+    }
     export type Stream<T> = Stream { items: List<T> }
     export type StreamController<T> = StreamController { stream: Stream<T>, isClosed: bool }
     export type StreamSubscription<T> = StreamSubscription { active: bool }
@@ -267,27 +265,72 @@ module Core {
     export type Comparable<T> = Comparable { value: T }
     export type MapEntry<K, V> = MapEntry { key: K, value: V }
     export type Zone = Zone { id: int }
-    export type Random = Random { seed: int }
+    export fn dartRandomSeed() -> int = random() ?: nowUnixMillis()
     export type Codec<S, T> = Codec { id: int }
     export type Converter<S, T> = Converter { id: int }
 
     export let Zone_current: Zone = Zone { id: 0 }
-    export fn RangeError_checkValidRange(_start: int, end: Option<int>, len: int) -> int = {
-        match end {
-            Some { value: e } => e
-            None => len
+    // Two halves of a UTF-16 pair are one character; half of one alone is none.
+    fn dartJoinHalves(high: int, low: int) -> int = wrapAdd(wrapMul(wrapSub(high, 55296), 1024), wrapAdd(wrapSub(low, 56320), 65536))
+    fn dartCharacter(code: int) -> string = fromCodePoint(code) ?: "\u{FFFD}"
+    // `null` as an `any`. It always has this one type, so a read can tell it.
+    export fn dartHeldNull() -> any = {
+        let none: Option<int> = None
+        none
+    }
+    fn dartSome(held: any) -> Option<any> = Some { value: held }
+    fn dartSomeOf<V>(maybe: Option<V>, held: fn(V) -> Option<any>) -> Option<any> = match maybe {
+        Some { value } => held(value)
+        None => None
+    }
+    export fn dartHeld(held: any) -> Option<any> = match held {
+        number: Option<int> => dartSomeOf(number, fn(v) => dartSome(v))
+        _ => dartSome(held)
+    }
+    fn dartFound<V>(found: Result<V, string>, held: fn(V) -> Option<any>) -> Result<Option<any>, string> = match found {
+        Success { value } => Success { value: held(value) }
+        Error { message: _ } => Success { value: None }
+    }
+    // What `map` holds at `key`, where only the run knows the type of its values.
+    export fn dartHeldAt(map: any, key: string) -> Result<Option<any>, string> = match map {
+        m: Map<string, any> => dartFound(mapGet(m, key), dartHeld)
+        m: Map<string, int> => dartFound(mapGet(m, key), fn(v) => dartSome(v))
+        m: Map<string, float> => dartFound(mapGet(m, key), fn(v) => dartSome(v))
+        m: Map<string, bool> => dartFound(mapGet(m, key), fn(v) => dartSome(v))
+        m: Map<string, string> => dartFound(mapGet(m, key), fn(v) => dartSome(v))
+        m: Map<string, Option<any>> => dartFound(mapGet(m, key), fn(v) => v)
+        m: Map<string, Option<int>> => dartFound(mapGet(m, key), fn(v) => dartSomeOf(v, fn(held) => dartSome(held)))
+        m: Map<string, Option<float>> => dartFound(mapGet(m, key), fn(v) => dartSomeOf(v, fn(held) => dartSome(held)))
+        m: Map<string, Option<bool>> => dartFound(mapGet(m, key), fn(v) => dartSomeOf(v, fn(held) => dartSome(held)))
+        m: Map<string, Option<string>> => dartFound(mapGet(m, key), fn(v) => dartSomeOf(v, fn(held) => dartSome(held)))
+        _ => Error { message: "no map of single values" }
+    }
+    fn dartArePair(high: int, low: int) -> bool = high >= 55296 && high < 56320 && low >= 56320 && low < 57344
+    // The second half of a pair went in with the first.
+    fn dartCharacterAt(codes: List<int>, at: int) -> string = {
+        let code = listGet(codes, at) ?: 0
+        let next = listGet(codes, wrapAdd(at, 1)) ?: 0
+        match dartArePair(listGet(codes, wrapSub(at, 1)) ?: 0, code) {
+            true => ""
+            false => match dartArePair(code, next) {
+                true => dartCharacter(dartJoinHalves(code, next))
+                false => dartCharacter(code)
+            }
         }
     }
-
-    export fn RangeError_checkNotNegative(value: int) -> int = value
-    export fn String_fromCharCodes(_codes: List<int>) -> string = ""
+    export fn String_fromCharCodes(codes: List<int>) -> string =
+        join(List_generate(listLength(codes), fn(at) => dartCharacterAt(codes, at)), "")
     // Dart's List.generate calls gen for 0 until count, in order.
     export fn List_generate<T>(count: int, gen: fn(int) -> T) -> List<T> = generatedFrom(0, count, gen, [])
+    export fn List_filled<T>(count: int, value: T) -> List<T> = List_generate(count, fn(_index) => value)
     fn generatedFrom<T>(index: int, count: int, gen: fn(int) -> T, built: List<T>) -> List<T> = match index >= count {
         true => built
         false => generatedFrom(wrapAdd(index, 1), count, gen, listAppend(built, gen(index)))
     }
-    export fn DateTime_now() -> DateTime = DateTime { millisecondsSinceEpoch: 0, microsecondsSinceEpoch: 0 }
+    export fn DateTime_now() -> DateTime = {
+        let now = nowUnixMillis()
+        DateTime { millisecondsSinceEpoch: now, microsecondsSinceEpoch: wrapMul(now, 1000) }
+    }
     export fn dartIntModSign(r: int, b: int) -> int = match r < 0 {
         true => match b < 0 { true => wrapSub(r, b) false => wrapAdd(r, b) }
         false => r
@@ -303,30 +346,117 @@ module Core {
     }
     export fn dartMapAddAll<V>(m: Map<string, V>, other: Map<string, V>) -> Map<string, V> =
         foldList(dartMapEntries(other), m, fn(acc, e) => mapSet(acc, e.key, e.value))
-    export fn identical(_a: any, _b: any) -> bool = false
     export fn identityHashCode(_a: any) -> int = 0
-    export fn dartShow(v: any) -> string = dartMapKey(v)
-    export fn dartListIndexOfBy<T>(items: List<T>, pred: fn(T) -> bool) -> int = {
-        let res = foldList(items, [0, -1], fn(acc, item) => {
-            let idx = listGet(acc, 0) ?: 0
-            let found = listGet(acc, 1) ?: -1
-            match found >= 0 {
-                true => [wrapAdd(idx, 1), found]
-                false => match pred(item) {
-                    true => [wrapAdd(idx, 1), idx]
-                    false => [wrapAdd(idx, 1), -1]
+    // The digits of `mantissa` with the point moved `exponent` places. Dart
+    // writes an exponent only below a millionth and from 10 to the 21st.
+    fn dartMovedPoint(mantissa: string, exponent: int) -> string = {
+        let digits = replace(mantissa, ".", "") ?: mantissa
+        let count = length(digits)
+        let zeros = fn(n) => substring("00000000000000000000", 0, n) ?: ""
+        match exponent < 0 {
+            true => match exponent < -6 {
+                true => mantissa + "e" + toString(exponent)
+                false => "0." + zeros(wrapSub(-1, exponent)) + digits
+            }
+            false => match exponent > 20 {
+                true => mantissa + "e+" + toString(exponent)
+                false => match count > wrapAdd(exponent, 1) {
+                    true => (substring(digits, 0, wrapAdd(exponent, 1)) ?: "") + "." + (substring(digits, wrapAdd(exponent, 1), count) ?: "")
+                    false => digits + zeros(wrapSub(wrapAdd(exponent, 1), count)) + ".0"
                 }
             }
-        })
-        listGet(res, 1) ?: -1
+        }
     }
-    export fn dartListIndexOf<T>(items: List<T>, target: T) -> int = {
-        dartListIndexOfBy(items, fn(item) => identical(item, target))
+    fn dartFiniteText(text: string) -> string = match indexOf(text, "e") {
+        Success { value: at } => {
+            let exponent = parseInt(replace(substring(text, wrapAdd(at, 1), length(text)) ?: "", "+", "") ?: "") ?: 0
+            let mantissa = substring(text, 0, at) ?: text
+            match startsWith(mantissa, "-") {
+                true => "-" + dartMovedPoint(substring(mantissa, 1, at) ?: "", exponent)
+                false => dartMovedPoint(mantissa, exponent)
+            }
+        }
+        Error { message: _ } => text
     }
+    export fn dartDoubleText(d: float) -> string = match d - d == 0.0 {
+        true => dartFiniteText(toString(d))
+        false => match d == d {
+            true => match d > 0.0 { true => "Infinity" false => "-Infinity" }
+            false => "NaN"
+        }
+    }
+    fn dartScalarText(v: any) -> Result<string, string> = match v {
+        d: float => Success { value: dartDoubleText(d) }
+        s: string => Success { value: s }
+        i: int => Success { value: toString(i) }
+        b: bool => Success { value: toString(b) }
+        _ => Error { message: "no text" }
+    }
+    // The text of a value whose type only the run knows ([FLAVOR-DART-SHOW]). An
+    // enum case displays as its name. An object does not say its class, nor a
+    // text in a list that it is quoted.
+    fn dartPlainItem(text: string) -> bool = match text == "" || text == "true" || text == "false" {
+        true => true
+        false => match parseInt(text) {
+            Success { value: _ } => true
+            Error { message: _ } => contains(text, ".") && !contains(text, " ") && !contains(text, "\"") && !contains(text, "e+") && !contains(text, "e-")
+        }
+    }
+    fn dartPlainItems(text: string) -> bool =
+        foldList(split(replace(replace(text, "[", "") ?: text, "]", "") ?: text, ", ") ?: [text], true, fn(plain, item) => plain && dartPlainItem(item))
+    // What Osprey's own `attempt` gives is a `Result`, shown as Osprey does.
+    fn dartIsResult(text: string) -> bool = startsWith(text, "Success(") || startsWith(text, "Error(")
+    fn dartNamedText(text: string) -> Result<string, string> = match text == "None" {
+        true => Success { value: "null" }
+        false => match dartIsResult(text) || dartPlainItems(text) {
+            true => Success { value: text }
+            false => Error { message: "no text" }
+        }
+    }
+    export fn dartErasedText(v: any) -> Result<string, string> = match dartScalarText(v) {
+        Success { value: text } => Success { value: text }
+        Error { message: _ } => dartNamedText(toString(v))
+    }
+    // The text of a lazy iterable, which is kept as a list.
+    export fn dartLazyText<T>(v: T) -> Result<string, string> = match dartErasedText(v) {
+        Success { value: text } => match startsWith(text, "[") {
+            true => dartShortText("(" + (substring(text, 1, wrapSub(length(text), 1)) ?: "") + ")")
+            false => Success { value: text }
+        }
+        Error { message: why } => Error { message: why }
+    }
+    // Dart writes an iterable's text in full up to 80 characters.
+    export fn dartShortText(text: string) -> Result<string, string> = match length(text) < 80 {
+        true => Success { value: text }
+        false => Error { message: "long text" }
+    }
+    export fn dartText<T>(v: T) -> Result<string, string> = dartErasedText(v)
+    export fn dartShow(v: any) -> string = dartScalarText(v) ?: toString(v)
+    // Stops at the first match, as Dart does: `pred` may print, count or throw.
+    // The step toward `end` is what tells a `catch` that it ends.
+    fn dartListFindFrom<T>(items: List<T>, pred: fn(T) -> bool, i: int, end: int) -> int = match i < end {
+        true => match dartListHolds(items, pred, i) {
+            true => i
+            false => dartListFindFrom(items, pred, wrapAdd(i, 1), end)
+        }
+        false => -1
+    }
+    fn dartListHolds<T>(items: List<T>, pred: fn(T) -> bool, i: int) -> bool = match listGet(items, i) {
+        Success { value: v } => pred(v)
+        Error { message: _ } => false
+    }
+    export fn dartListIndexOfBy<T>(items: List<T>, pred: fn(T) -> bool) -> int =
+        dartListFindFrom(items, pred, 0, listLength(items))
+    // The first match, alone in a list, or an empty one.
+    export fn dartListFound<T>(items: List<T>, pred: fn(T) -> bool) -> List<T> =
+        match listGet(items, dartListIndexOfBy(items, pred)) {
+            Success { value: v } => [v]
+            Error { message: _ } => []
+        }
     export fn dartListAny<T>(items: List<T>, pred: fn(T) -> bool) -> bool =
-        listLength(filterList(items, pred)) > 0
+        dartListIndexOfBy(items, pred) >= 0
     export fn dartListEvery<T>(items: List<T>, pred: fn(T) -> bool) -> bool =
-        listLength(filterList(items, pred)) == listLength(items)
+        dartListIndexOfBy(items, fn(item) => !pred(item)) < 0
     export fn dartListExpand<T, U>(items: List<T>, f: fn(T) -> List<U>) -> List<U> =
         foldList(items, [], fn(acc, item) => listConcat(acc, f(item)))
     export fn dartListFirstOrNull<T>(items: List<T>) -> Option<T> = {
@@ -334,6 +464,14 @@ module Core {
             Success { value: v } => Some { value: v }
             Error { message: _ } => None
         }
+    }
+    export fn dartListSingleOrNull<T>(items: List<T>) -> Option<T> = match listLength(items) == 1 {
+        true => dartListFirstOrNull(items)
+        false => None
+    }
+    export fn dartListAtMostOne<T>(items: List<T>) -> Result<List<T>, string> = match listLength(items) > 1 {
+        true => Error { message: "" }
+        false => Success { value: items }
     }
     export fn dartListLastOrNull<T>(items: List<T>) -> Option<T> = {
         match listGet(items, wrapSub(listLength(items), 1)) {
@@ -348,24 +486,58 @@ module Core {
         })
         res
     }
-    export fn dartMapKey(k: any) -> string = {
-        match k {
-            s: string => s
-            i: int => toString(i)
-            f: float => toString(f)
-            b: bool => toString(b)
-            _ => ""
+    // The text a map key of a type only the run knows is stored as ([FLAVOR-DART-MAP-KEYS]).
+    // `1.0` is the key `1` is, so a map that may hold both takes neither for the other.
+    export fn dartMapKey(k: any) -> Result<string, string> = match k {
+        s: string => Success { value: s }
+        f: float => match endsWith(dartDoubleText(f), ".0") {
+            true => Error { message: "a whole double" }
+            false => Success { value: dartNumberKey(f) }
+        }
+        _ => match dartScalarText(k) {
+            Success { value: text } => Success { value: "__dart#" + text }
+            Error { message: why } => Error { message: why }
         }
     }
-    export fn dartMapEntries<V>(m: Map<string, V>) -> List<MapEntry<string, V>> = {
+    // The same in a map of `double` keys, where `1` is the key `1.0`.
+    export fn dartMapNumberKey(k: any) -> Result<string, string> = match k {
+        f: float => Success { value: dartNumberKey(f) }
+        i: int => Success { value: dartNumberKey(toFloat(i)) }
+        _ => dartMapKey(k)
+    }
+    // Equal numbers are one key: `-0.0` is stored as `0.0` is.
+    export fn dartNumberKey(d: float) -> string = "__dart#" + dartDoubleText(d + 0.0)
+    // The `int` key that `d` finds: `1.0` is `1`.
+    export fn dartWholeKey(d: float) -> string = {
+        let text = dartNumberKey(d)
+        match endsWith(text, ".0") {
+            true => substring(text, 0, wrapSub(length(text), 2)) ?: text
+            false => text
+        }
+    }
+    // What a stored key reads as.
+    export fn dartKeyText(k: string) -> string = match startsWith(k, "__dart#") {
+        true => substring(k, 7, length(k)) ?: k
+        false => k
+    }
+    export fn dartMapEntries<V>(m: Map<string, V>) -> List<MapEntry<string, V>> = dartMapEntriesAs(m, fn(k) => k)
+    export fn dartMapEntriesAs<K, V>(m: Map<string, V>, key: fn(string) -> K) -> List<MapEntry<K, V>> = {
         foldList(mapKeys(m), [], fn(acc, k) => match mapGet(m, k) {
-            Success { value: v } => listAppend(acc, MapEntry { key: k, value: v })
+            Success { value: v } => listAppend(acc, MapEntry { key: key(k), value: v })
             Error { message: _ } => acc
         })
     }
-    export fn dartMapFromEntries<K, V>(entries: List<MapEntry<K, V>>) -> Map<string, V> = {
-        foldList(entries, Map(), fn(acc, entry) => mapSet(acc, dartMapKey(entry.key), entry.value))
+    fn dartMapEntryAdded<V>(made: Result<Map<string, V>, string>, key: Result<string, string>, value: V) -> Result<Map<string, V>, string> = match made {
+        Success { value: m } => match key {
+            Success { value: k } => Success { value: mapSet(m, k, value) }
+            Error { message: why } => Error { message: why }
+        }
+        Error { message: why } => Error { message: why }
     }
+    export fn dartMapFromEntries<K, V>(entries: List<MapEntry<K, V>>) -> Result<Map<string, V>, string> =
+        foldList(entries, Success { value: Map() }, fn(acc, entry) => dartMapEntryAdded(acc, dartMapKey(entry.key), entry.value))
+    export fn dartMapChanged<K, V, L, W>(entries: List<MapEntry<K, V>>, change: fn(K, V) -> MapEntry<L, W>) -> List<MapEntry<L, W>> =
+        mapList(entries, fn(entry) => change(entry.key, entry.value))
     export fn dartListSkip<T>(items: List<T>, n: int) -> List<T> = {
         let total = listLength(items)
         match n >= total {
@@ -381,32 +553,81 @@ module Core {
             None => acc
         })
     }
-    fn dartListSetStep<T>(xs: List<T>, idx: int, next: T, i: int, acc: List<T>) -> List<T> = {
-        match i == listLength(xs) {
+    // `items` with `more` in place of what is in `[from, to)`, an in-place write of a Dart list.
+    export fn dartListSplice<T>(items: List<T>, from: int, to: int, more: List<T>) -> Result<List<T>, string> =
+        match 0 <= from && from <= to && to <= listLength(items) {
+            true => Success { value: listConcat(listConcat(listTake(items, from), more), listDrop(items, to)) }
+            false => Error { message: "out of range" }
+        }
+    export fn dartListWithoutFirst<T>(items: List<T>, pred: fn(T) -> bool) -> List<T> = {
+        let at = dartListIndexOfBy(items, pred)
+        match at < 0 {
+            true => items
+            false => listConcat(listTake(items, at), listDrop(items, wrapAdd(at, 1)))
+        }
+    }
+    export fn dartMapWhere<V>(m: Map<string, V>, keep: fn(string, V) -> bool) -> Map<string, V> =
+        foldList(dartMapEntries(m), m, fn(acc, e) => match keep(e.key, e.value) {
             true => acc
-            false => match i == idx {
-                true => dartListSetStep(xs, idx, next, wrapAdd(i, 1), listAppend(acc, next))
-                false => match listGet(xs, i) {
-                    Success { value: v } => dartListSetStep(xs, idx, next, wrapAdd(i, 1), listAppend(acc, v))
-                    Error { message: _ } => acc
-                }
+            false => mapRemove(acc, e.key)
+        })
+    export fn dartMapUpdated<V>(m: Map<string, V>, change: fn(string, V) -> V) -> Map<string, V> =
+        foldList(dartMapEntries(m), m, fn(acc, e) => mapSet(acc, e.key, change(e.key, e.value)))
+    export fn dartMapAddEntries<K, V>(m: Map<string, V>, more: List<MapEntry<K, V>>, key: fn(MapEntry<K, V>) -> string) -> Map<string, V> =
+        foldList(more, m, fn(acc, e) => mapSet(acc, key(e), e.value))
+    type Distinct<T> = Distinct { seen: Map<string, bool>, kept: List<T> }
+    fn distinctStep<T>(acc: Distinct<T>, item: T, key: string) -> Distinct<T> = match mapContains(acc.seen, key) {
+        true => acc
+        false => Distinct { seen: mapSet(acc.seen, key, true), kept: listAppend(acc.kept, item) }
+    }
+    // The elements a Dart set of `items` holds, told apart by `key`.
+    export fn dartDistinctBy<T>(items: List<T>, key: fn(T) -> string) -> List<T> = {
+        let done = foldList(items, Distinct { seen: Map(), kept: [] }, fn(acc, item) => distinctStep(acc, item, key(item)))
+        done.kept
+    }
+    export fn dartDistinct<T>(items: List<T>, same: fn(T, T) -> bool) -> List<T> =
+        foldList(items, [], fn(acc, item) => match dartListAny(acc, fn(kept) => same(kept, item)) {
+            true => acc
+            false => listAppend(acc, item)
+        })
+    // Dart's `List.asMap()` keys every element by its index, `0` first (#733).
+    export fn dartListAsMap<T>(items: List<T>) -> Map<string, T> =
+        foldList(items, Map(), fn(acc, item) => mapSet(acc, "__dart#${toString(mapLength(acc))}", item))
+    // A `Map<int, V>` key reads back as the `int` Dart promises.
+    export fn dartMapIntKey(k: string) -> int = parseInt(dartKeyText(k)) ?: 0
+    export fn dartMapDoubleKey(k: string) -> float = match dartKeyText(k) {
+        "Infinity" => floatDiv(1.0, 0.0)
+        "-Infinity" => floatDiv(-1.0, 0.0)
+        text => parseFloat(text) ?: floatDiv(0.0, 0.0)
+    }
+    // A key of a map whose own type does not say what its keys are.
+    export fn dartAnyKey(k: string) -> any = match startsWith(k, "__dart#") {
+        true => dartMarkedKey(dartKeyText(k))
+        false => dartErased(k)
+    }
+    fn dartErased(value: any) -> any = value
+    fn dartMarkedKey(text: string) -> any = match parseInt(text) {
+        Success { value: i } => dartErased(i)
+        Error { message: _ } => match text == "true" || text == "false" {
+            true => dartErased(text == "true")
+            false => dartErased(dartMapDoubleKey(text))
+        }
+    }
+    // Whether a stored key is `null` or an enum value, which its text does not give back.
+    export fn dartIsNamedKey(k: string) -> bool = match startsWith(k, "__dart#") {
+        true => match dartKeyText(k) {
+            "NaN" => false
+            "Infinity" => false
+            "-Infinity" => false
+            "true" => false
+            "false" => false
+            text => match parseFloat(text) {
+                Success { value: _ } => false
+                Error { message: _ } => true
             }
         }
+        false => false
     }
-    export fn dartListSet<T>(xs: List<T>, idx: int, next: T) -> List<T> =
-        dartListSetStep(xs, idx, next, 0, [])
-    // Dart's `List.asMap()` keys every element by its index, `0` first (#733).
-    fn dartListAsMapStep<T>(xs: List<T>, i: int, acc: Map<string, T>) -> Map<string, T> = {
-        match listGet(xs, i) {
-            Success { value: v } => dartListAsMapStep(xs, wrapAdd(i, 1), mapSet(acc, toString(i), v))
-            Error { message: _ } => acc
-        }
-    }
-    export fn dartListAsMap<T>(items: List<T>) -> Map<string, T> = dartListAsMapStep(items, 0, Map())
-    // A `Map<int, V>` key stored as its `toString` reads back as the `int` Dart promises.
-    export fn dartMapIntKey(k: string) -> int = parseInt(k) ?: 0
-    export fn dartMapIntKeys<V>(m: Map<string, V>) -> List<int> = mapList(mapKeys(m), fn(k) => dartMapIntKey(k))
-}
 "##;
 
 /// Emit `dart_core::Core` once into the batch so every Dart library can import it.
@@ -414,7 +635,14 @@ pub(super) fn install_core_lib(outputs: &mut [Parsed]) {
     let Some(first) = outputs.first_mut() else {
         return;
     };
-    let parsed = crate::parse_program_with_flavor(CORE_LIB_SOURCE, crate::Flavor::Default);
+    let source = format!(
+        "{CORE_LIB_SOURCE}{}{}{}}}\n",
+        super::core_errors::core_errors_source(),
+        super::error_factories::FACTORIES_SOURCE,
+        super::core_strings::STRINGS_SOURCE
+    );
+    let mut parsed = crate::parse_program_with_flavor(&source, crate::Flavor::Default);
+    super::core_errors::tag_core_errors(&mut parsed.program.statements);
     debug_assert!(
         parsed.errors.is_empty(),
         "dart_core::Core parse errors: {:?}",
@@ -446,37 +674,21 @@ impl Lowerer<'_> {
         pos: Position,
     ) -> Option<Expr> {
         let _ = self.project?;
+        if let Some(refused) = self.refuse_unsupported_class(name, pos) {
+            return Some(refused);
+        }
         match name {
             "Object" => Some(Expr::Integer(0)),
-            "Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap" => {
-                for arg in args {
-                    drop(self.lower_expr(&arg.value));
-                }
-                Some(Expr::Map(Vec::new()))
-            }
+            "Map" | "HashMap" | "LinkedHashMap" if args.is_empty() => Some(Expr::Map(Vec::new())),
+            "HashMap" | "LinkedHashMap" => Some(self.unlowered(
+                &format!("`{name}` with its own `equals` or `hashCode`"),
+                pos,
+            )),
             "UnmodifiableMapView" => Some(self.first_arg_or(args, || Expr::Map(Vec::new()))),
-            "Expando" => {
-                let label = self.arg_str_or_empty(args, 0);
-                let targs = type_args.iter().map(|t| self.lower_type(t)).collect();
-                Some(Expr::TypeConstructor {
-                    name: "Expando".to_owned(),
-                    type_args: targs,
-                    fields: vec![FieldAssignment {
-                        name: "name".to_owned(),
-                        value: label,
-                    }],
-                })
-            }
             "pragma" => {
                 let label = self.arg_str_or_empty(args, 0);
                 Some(super::lower_forms::single_field_ctor(
                     "pragma", "name", label,
-                ))
-            }
-            "Random" => {
-                let seed = self.first_arg_or(args, || Expr::Integer(0));
-                Some(super::lower_forms::single_field_ctor(
-                    "Random", "seed", seed,
                 ))
             }
             "MapEntry" => {
@@ -503,28 +715,8 @@ impl Lowerer<'_> {
                 })
             }
             "Uri" => Some(self.lower_uri_ctor(args)),
-            "AssertionError" => {
-                let msg = args.first().map_or_else(nullable::null_expr, |a| {
-                    nullable::some_expr(self.lower_expr(&a.value))
-                });
-                Some(super::lower_forms::single_field_ctor(
-                    "AssertionError",
-                    "message",
-                    msg,
-                ))
-            }
-            "StateError" | "ArgumentError" | "RangeError" | "UnimplementedError"
-            | "UnsupportedError" | "FormatException" | "Exception" | "FlutterError" => {
-                let msg = self.arg_str_or_empty(args, 0);
-                Some(super::lower_forms::single_field_ctor(name, "message", msg))
-            }
-            "StringBuffer" => {
-                let content = self.arg_str_or_empty(args, 0);
-                Some(super::lower_forms::single_field_ctor(
-                    "StringBuffer",
-                    "content",
-                    content,
-                ))
+            _ if super::core_errors::is_core_error(name) => {
+                Some(self.build_core_error(name, args, pos))
             }
             "RegExp" | "SynchronousFuture" | "Completer" | "StreamController" => {
                 self.lower_async_or_regexp_ctor(name, type_args, args, pos)
@@ -701,11 +893,10 @@ impl Lowerer<'_> {
         let _ = self.project?;
         match (owner, method) {
             ("Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap", "fromEntries") => {
-                let entries = args.first().map_or_else(
-                    || Expr::List(Vec::new(), Some(pos)),
-                    |a| self.lower_expr(&a.value),
-                );
-                Some(positional_call("dartMapFromEntries", vec![entries]))
+                let [DartArg { value, .. }] = args else {
+                    return None;
+                };
+                Some(self.lower_from_entries(value, pos))
             }
             ("Object", "hash" | "hashAll" | "hashAllUnordered") => {
                 for arg in args {
@@ -713,43 +904,8 @@ impl Lowerer<'_> {
                 }
                 Some(Expr::Integer(0))
             }
-            ("RangeError", "checkValidRange") => {
-                let start = args
-                    .first()
-                    .map_or(Expr::Integer(0), |a| self.lower_expr(&a.value));
-                let end = args
-                    .get(1)
-                    .map_or_else(nullable::null_expr, |a| self.lower_expr(&a.value));
-                let len = args
-                    .get(2)
-                    .map_or(Expr::Integer(0), |a| self.lower_expr(&a.value));
-                Some(positional_call(
-                    "RangeError_checkValidRange",
-                    vec![start, end, len],
-                ))
-            }
-            ("RangeError", "checkNotNegative") => {
-                let val = args
-                    .first()
-                    .map_or(Expr::Integer(0), |a| self.lower_expr(&a.value));
-                Some(positional_call("RangeError_checkNotNegative", vec![val]))
-            }
-            ("RangeError", "value" | "index" | "range")
-            | ("ArgumentError", "value" | "notNull") => {
-                let msg = args
-                    .iter()
-                    .find_map(|a| {
-                        (a.name.as_deref() == Some("message")).then(|| self.lower_expr(&a.value))
-                    })
-                    .unwrap_or_else(|| Expr::Str(format!("{owner}.{method}")));
-                Some(Expr::TypeConstructor {
-                    name: owner.to_owned(),
-                    type_args: Vec::new(),
-                    fields: vec![FieldAssignment {
-                        name: "message".to_owned(),
-                        value: msg,
-                    }],
-                })
+            ("RangeError" | "ArgumentError", _) => {
+                self.lower_error_factory(owner, method, args, pos)
             }
             ("StreamController", "broadcast") => {
                 self.lower_core_ctor_call("StreamController", type_args, args, pos)
@@ -757,9 +913,22 @@ impl Lowerer<'_> {
             ("Future" | "Uri", _) => self.lower_future_or_uri_static_call(owner, method, args, pos),
             ("DateTime", "now") => Some(positional_call("DateTime_now", Vec::new())),
             ("Zone", "current") => Some(positional_call("Zone_current", Vec::new())),
-            ("String", "fromCharCodes") => {
-                let codes = self.first_arg_or(args, || Expr::List(Vec::new(), Some(pos)));
+            ("String", "fromCharCode" | "fromCharCodes") => {
+                let [DartArg { value, .. }] = args else {
+                    return Some(self.unlowered("`String.fromCharCodes` of a range", pos));
+                };
+                let codes = match (method, self.lower_expr(value)) {
+                    ("fromCharCode", code) => Expr::List(vec![code], Some(pos)),
+                    (_, codes) => codes,
+                };
                 Some(positional_call("String_fromCharCodes", vec![codes]))
+            }
+            ("List", "filled") => {
+                let [count, value, ..] = args else {
+                    return None;
+                };
+                let parts = [count, value].map(|arg| self.lower_expr(&arg.value));
+                Some(positional_call("List_filled", parts.into()))
             }
             ("List", "generate") => {
                 let count = self.first_arg_or(args, || Expr::Integer(0));
@@ -773,7 +942,17 @@ impl Lowerer<'_> {
                     .map(|a| self.lower_list_callback(&a.value, Some(&int_ty)))?;
                 Some(positional_call("List_generate", vec![count, generator]))
             }
-            ("List" | "Set" | "Iterable", "from" | "of" | "unmodifiable") => {
+            ("Set", "from" | "of" | "unmodifiable") => {
+                let [DartArg { value, .. }] = args else {
+                    return None;
+                };
+                let element = type_args.first().cloned().or_else(|| {
+                    let ty = self.expression_type_hint(value)?;
+                    super::stdlib_methods::list_element_of(&ty).cloned()
+                });
+                Some(self.lower_distinct(value.clone(), element.as_ref(), pos))
+            }
+            ("List" | "Iterable", "from" | "of" | "unmodifiable") => {
                 Some(self.first_arg_or(args, || Expr::List(Vec::new(), Some(pos))))
             }
             ("Map", "from" | "of" | "unmodifiable") => {
@@ -812,11 +991,10 @@ impl Lowerer<'_> {
             }
             ("Future", "error") => {
                 self.raises_null_check = true;
-                let err = args.first().map_or_else(
-                    || Expr::Str("Future.error".to_owned()),
-                    |a| self.lower_expr(&a.value),
-                );
-                Some(nullable::raise_string(err))
+                Some(match args.first() {
+                    Some(error) => self.lower_throw(&error.value),
+                    None => nullable::raise_string(Expr::Str("Future.error".to_owned())),
+                })
             }
             (
                 "Uri",

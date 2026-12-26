@@ -16,13 +16,19 @@ impl Analyzer<'_> {
         (summary, self.project_bound_return(known.returned, &values))
     }
 
+    /// What a call answers, with its arguments put in. A self-application that
+    /// answers its own type asks for itself again without end, so past the
+    /// depth [`Self::invoke_with_arguments`] stops at, nothing is known about it.
     pub(super) fn project_bound_return(
         &self,
         returned: Option<Box<Value>>,
         values: &[Option<Value>],
     ) -> Option<Value> {
+        let Some(_nested) = super::invocation_depth::InvocationDepth::enter() else {
+            return Some(Value::unknown_value());
+        };
         returned
-            .map(|value| self.substitute_value_at(*value, 0, values))
+            .map(|value| osprey_ast::with_stack(|| self.substitute_value_at(*value, 0, values)))
             .or_else(|| Some(Value::unknown_value()))
     }
 
@@ -175,6 +181,7 @@ impl Analyzer<'_> {
         }
         let mut value = value.unwrap_or_else(Value::unknown_value);
         value.never_callable = true;
+        value.pipeline |= self.never_iterator(argument);
         Some(value)
     }
 
@@ -202,6 +209,7 @@ impl Analyzer<'_> {
         };
         Some(match name {
             "range" | "List" | "Map" => Value {
+                pipeline: name == "range",
                 empty_case: (name != "range").then_some(super::EmptyCase::Collection),
                 field_names: Some(BTreeSet::new()),
                 ..Value::default()
@@ -439,40 +447,6 @@ impl Analyzer<'_> {
             .and_then(|callback| self.mapped_element_value(callback, &callback_arguments));
         Value {
             element: element.map(Box::new),
-            field_names: Some(BTreeSet::new()),
-            ..Value::default()
-        }
-    }
-
-    pub(super) fn lazy_iterator_value(
-        &self,
-        name: &str,
-        arguments: ExprArgs<'_>,
-        scope: &[String],
-        env: &CallableEnv,
-    ) -> Value {
-        let mut source = arguments
-            .first()
-            .and_then(|argument| self.value(argument, scope, env))
-            .unwrap_or_default();
-        let mut deferred = std::mem::take(&mut source.deferred);
-        // Preserve symbolic parameter projections as well as concrete elements.
-        let source_element = project_element(source);
-        let callback = arguments
-            .get(1)
-            .and_then(|argument| self.callable(argument, scope, env));
-        let callback_arguments = vec![source_element.clone()];
-        if let Some(callback) = callback.clone() {
-            deferred.union(self.invoke_with_values(callback, &callback_arguments));
-        }
-        let element = if name == "map" {
-            callback.and_then(|callback| self.mapped_element_value(callback, &callback_arguments))
-        } else {
-            source_element
-        };
-        Value {
-            element: element.map(Box::new),
-            deferred,
             field_names: Some(BTreeSet::new()),
             ..Value::default()
         }

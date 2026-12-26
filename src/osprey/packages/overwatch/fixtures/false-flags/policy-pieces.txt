@@ -1,0 +1,128 @@
+Functions that put a text together from its pieces. Their tests look for the pieces in what comes out.
+
+clean src/webview-html.ts csp
+    joins the list into one text, and looks nothing up in it
+clean src/webview-html.ts workspaceHtml
+    hands every value on
+clean src/webview-html.ts Frame.policy
+    a method that joins a list of its own
+clean src/webview-html.ts closesOff
+    the same kind of texts, and this function does look one up
+clean src/greeting.py greeting
+    hands its list to a call, with the name it was given among the pieces
+clean src/farewell.go Farewell
+    as above, with only the separator beside the list
+
+=== src/webview-html.ts
+export interface WorkspaceDocument {
+  readonly nonce: string;
+  readonly scriptUri: string;
+  readonly cspSource: string;
+}
+
+function csp(document: WorkspaceDocument): string {
+  return [
+    "default-src 'none'",
+    `img-src ${document.cspSource} data: blob:`,
+    `script-src ${document.cspSource} 'nonce-${document.nonce}'`,
+    "connect-src 'none'",
+    `font-src ${document.cspSource} data:`,
+  ].join("; ");
+}
+
+/** A frame inside the document, which may load nothing from elsewhere. */
+export class Frame {
+  constructor(private readonly source: string) {}
+
+  policy(): string {
+    return ["frame-src 'none'", `child-src ${this.source}`, "worker-src 'none'"].join("; ");
+  }
+}
+
+/** True for a directive that closes something off entirely. */
+export function closesOff(directive: string): boolean {
+  return ["object-src 'none'", "base-uri 'none'", "form-action 'none'"].includes(directive);
+}
+
+/** The initial document; the webview draws every later frame into `#osprey-root`. */
+export function workspaceHtml(document: WorkspaceDocument): string {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="${csp(document)}" />
+</head>
+<body>
+<div id="osprey-root"></div>
+<script type="module" nonce="${document.nonce}" src="${document.scriptUri}"></script>
+</body>
+</html>`;
+}
+=== src/greeting.py
+def greeting(name):
+    """One line for whoever opens the workspace."""
+    return " ".join(["Good morning,", name, "and welcome back!"])
+=== src/farewell.go
+package greeting
+
+import "strings"
+
+// Farewell is the line for whoever closes the workspace.
+func Farewell(name string) string {
+	return strings.Join([]string{"Good night,", name, "and see you soon!"}, " ")
+}
+=== src/farewell_test.go
+package greeting
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestFarewellFramesTheName(t *testing.T) {
+	line := Farewell("Ada")
+	if !strings.HasPrefix(line, "Good night,") || !strings.HasSuffix(line, "and see you soon!") {
+		t.Fatal(line)
+	}
+}
+=== tests/test_greeting.py
+from greeting import greeting
+
+
+def test_the_greeting_frames_the_name():
+    line = greeting("Ada")
+    assert line.startswith("Good morning,")
+    assert line.endswith("and welcome back!")
+    assert "Ada" in line
+=== test/render.test.ts
+import * as assert from "node:assert/strict";
+import { closesOff, Frame, workspaceHtml } from "../src/webview-html";
+
+suite("the webview document", () => {
+  test("the document keeps a nonce CSP with no remote connection", () => {
+    const html = workspaceHtml({ nonce: "abc123", scriptUri: "vscode-resource://main.js", cspSource: "vscode-resource:" });
+    assert.ok(html.includes("script-src vscode-resource: 'nonce-abc123'"), html);
+    assert.ok(html.includes("connect-src 'none'"), html);
+    assert.ok(html.includes("font-src vscode-resource: data:"), "only approved local resources are allowed");
+    assert.ok(!html.includes("default-src *") && html.includes("default-src 'none'"), html);
+  });
+
+  test("the document permits local images without enabling remote connections", () => {
+    const html = workspaceHtml({ nonce: "test", scriptUri: "vscode-resource://out/main.js", cspSource: "vscode-resource:" });
+    assert.ok(html.includes("img-src vscode-resource: data: blob:"));
+    assert.ok(html.includes("connect-src 'none'"));
+    assert.ok(html.includes("default-src 'none'"));
+  });
+
+  test("a frame loads nothing from elsewhere", () => {
+    const policy = new Frame("vscode-resource:").policy();
+    assert.ok(policy.includes("frame-src 'none'"), policy);
+    assert.ok(policy.includes("worker-src 'none'"), policy);
+  });
+
+  test("only the directives that close something off are known", () => {
+    for (const directive of ["object-src 'none'", "base-uri 'none'", "form-action 'none'"]) {
+      assert.ok(closesOff(directive), directive);
+    }
+    assert.ok(!closesOff("img-src *"));
+  });
+});

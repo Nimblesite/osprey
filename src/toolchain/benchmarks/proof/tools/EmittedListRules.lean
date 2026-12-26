@@ -27,69 +27,8 @@ import EmittedListRt
 namespace EmittedListRules
 open LlvmSubset
 
-/-- The rules call nothing. -/
-def noCalls : CallFn := fun _ _ => fault .noFunction
-
-/-- Run compiled single-block function `index` of `EmittedListRt` on `args`. -/
-def run (index : Nat) (args : List Val) : Except Fault Val :=
-  match EmittedListRt.module.funcs[index]? with
-  | some ⟨entry :: rest⟩ =>
-    (runBlocks noCalls 4 ⟨entry :: rest⟩ 1 entry (entry.params.zip args) St.empty).map (·.1)
-  | _ => .error .noFunction
-
-/-- A C `bool` argument. -/
-def flag (b : Bool) : Val := .int (if b then 1 else 0)
-
-/-- Concrete 1-bit `and` and constant-compare reductions (zero axioms). -/
-private theorem and00 : binary .and 1 (.int 0) (.int 0) = .ok (.int 0) := rfl
-private theorem and01 : binary .and 1 (.int 0) (.int 1) = .ok (.int 0) := rfl
-private theorem and10 : binary .and 1 (.int 1) (.int 0) = .ok (.int 0) := rfl
-private theorem and11 : binary .and 1 (.int 1) (.int 1) = .ok (.int 1) := rfl
-private theorem or00 : binary .or 1 (.int 0) (.int 0) = .ok (.int 0) := rfl
-private theorem or01 : binary .or 1 (.int 0) (.int 1) = .ok (.int 1) := rfl
-private theorem or10 : binary .or 1 (.int 1) (.int 0) = .ok (.int 1) := rfl
-private theorem or11 : binary .or 1 (.int 1) (.int 1) = .ok (.int 1) := rfl
-private theorem eq03 : intEq (asSigned 64 0) (asSigned 64 3) = false := rfl
-private theorem eq13 : intEq (asSigned 64 1) (asSigned 64 3) = false := rfl
-private theorem eq23 : intEq (asSigned 64 2) (asSigned 64 3) = false := rfl
-private theorem lt10 : intLt (asSigned 64 1) (asSigned 64 0) = false := rfl
-private theorem lt11 : intLt (asSigned 64 1) (asSigned 64 1) = false := rfl
-
-local macro "dsimp_step" : tactic =>
-  `(tactic| dsimp [forcePrefix, forceVal, execBody, settledWhen, execInstr, execPure,
-      Instr.changesState, ofTwo, evalOp, lookupReg, bound, LlvmSubset.compare,
-      selected, isZeroVal, leave, Ty.bits, MonadLiftT.monadLift, liftM,
-      MonadLift.monadLift, StateT.lift, StateT.bind, StateT.pure, Pure.pure,
-      Bind.bind, Functor.map, Except.pure, Except.map, Except.bind])
-
-/-- Unfold single-block execution down to its symbolic `icmp` predicates without
-    hardcoding register numbers or instruction order (zero axioms). -/
-local macro "unfold_run" : tactic =>
-  `(tactic| (
-      dsimp [run, EmittedListRt.module,
-        EmittedListRt.«osp_list_own_after_share», EmittedListRt.«osp_list_own_after_append»,
-        EmittedListRt.«osp_list_own_after_prepend», EmittedListRt.«osp_list_can_fill_tail»,
-        EmittedListRt.«osp_list_can_append_chunk», EmittedListRt.«osp_list_can_fill_front»,
-        EmittedListRt.«osp_list_concat_uses_append»,
-        EmittedListRt.fn0, EmittedListRt.fn1, EmittedListRt.fn2, EmittedListRt.fn3,
-        EmittedListRt.fn4, EmittedListRt.fn5, EmittedListRt.fn6,
-        runBlocks, flag, List.append, List.zip, List.zipWith, List.length,
-        List.get?Internal, getElem?]
-      try dsimp_step
-      repeat first
-        | (rw [and00]; try dsimp_step)
-        | (rw [and01]; try dsimp_step)
-        | (rw [and10]; try dsimp_step)
-        | (rw [and11]; try dsimp_step)
-        | (rw [or00]; try dsimp_step)
-        | (rw [or01]; try dsimp_step)
-        | (rw [or10]; try dsimp_step)
-        | (rw [or11]; try dsimp_step)
-        | (rw [eq03]; try dsimp_step)
-        | (rw [eq13]; try dsimp_step)
-        | (rw [eq23]; try dsimp_step)
-        | (rw [lt10]; try dsimp_step)
-        | (rw [lt11]; try dsimp_step)))
+/-- Run compiled function `index` of `EmittedListRt` on `args`; its return value. -/
+def run := runLeaf EmittedListRt.module
 
 /-! ### `osp_list_own_after_share` -/
 
@@ -124,15 +63,7 @@ theorem can_fill_tail_exact
       = .ok (flag (sameMade && sameKind && notBytes &&
                    intLt (asSigned 64 1) (asSigned 64 own) &&
                    intLt (asSigned 64 tailCount) (asSigned 64 32))) := by
-  have h : ∀ x, intLt (asSigned 64 1) (asSigned 64 own) = x →
-      ∀ y, intLt (asSigned 64 tailCount) (asSigned 64 32) = y →
-      run EmittedListRt.«osp_list_can_fill_tail»
-        [flag sameMade, flag sameKind, flag notBytes, .int own, .int tailCount]
-      = .ok (flag (sameMade && sameKind && notBytes && x && y)) := by
-    intro x hx y hy
-    cases sameMade <;> cases sameKind <;> cases notBytes <;>
-      (unfold_run; rw [hx]; cases x <;> (unfold_run; rw [hy]; cases y <;> kernel_rfl))
-  exact h _ rfl _ rfl
+  run_leaf []
 
 /-- SHARED (0) and FRONT-only (1) headers can NEVER mutate `l->tail` in place, for any `tailCount`. -/
 theorem shared_or_front_never_fills_tail
@@ -141,21 +72,8 @@ theorem shared_or_front_never_fills_tail
         [flag sameMade, flag sameKind, flag notBytes, .int 0, .int tailCount] = .ok (.int 0) ∧
     run EmittedListRt.«osp_list_can_fill_tail»
         [flag sameMade, flag sameKind, flag notBytes, .int 1, .int tailCount] = .ok (.int 0) := by
-  constructor
-  · have h : ∀ y, intLt (asSigned 64 tailCount) (asSigned 64 32) = y →
-        run EmittedListRt.«osp_list_can_fill_tail»
-          [flag sameMade, flag sameKind, flag notBytes, .int 0, .int tailCount] = .ok (.int 0) := by
-      intro y hy
-      cases sameMade <;> cases sameKind <;> cases notBytes <;>
-        (unfold_run; rw [hy]; cases y <;> kernel_rfl)
-    exact h _ rfl
-  · have h : ∀ y, intLt (asSigned 64 tailCount) (asSigned 64 32) = y →
-        run EmittedListRt.«osp_list_can_fill_tail»
-          [flag sameMade, flag sameKind, flag notBytes, .int 1, .int tailCount] = .ok (.int 0) := by
-      intro y hy
-      cases sameMade <;> cases sameKind <;> cases notBytes <;>
-        (unfold_run; rw [hy]; cases y <;> kernel_rfl)
-    exact h _ rfl
+  constructor <;> rw [can_fill_tail_exact] <;>
+    cases sameMade <;> cases sameKind <;> cases notBytes <;> rfl
 
 /-- Kernel-reduction witness: FRONT-only (1) at partial tail (1) cannot fill tail. -/
 theorem front_only_partial_never_fills_tail (sameMade sameKind notBytes : Bool) :
@@ -178,22 +96,7 @@ theorem can_append_chunk_exact (sameMade sameKind notBytes : Bool) (own tailCoun
       = .ok (flag (sameMade && sameKind && notBytes &&
                    intEq (asSigned 64 own) 3 &&
                    intEq (asSigned 64 tailCount) 32)) := by
-  have h : ∀ x, intEq (asSigned 64 own) (asSigned 64 3) = x →
-      ∀ y, intEq (asSigned 64 tailCount) (asSigned 64 32) = y →
-      run EmittedListRt.«osp_list_can_append_chunk»
-        [flag sameMade, flag sameKind, flag notBytes, .int own, .int tailCount]
-      = .ok (flag (sameMade && sameKind && notBytes && x && y)) := by
-    intro x hx y hy
-    cases sameMade <;> cases sameKind <;> cases notBytes <;>
-      (unfold_run; rw [hx]; cases x <;> (
-        try dsimp_step
-        repeat first
-          | (rw [and00]; try dsimp_step)
-          | (rw [and01]; try dsimp_step)
-          | (rw [and10]; try dsimp_step)
-          | (rw [and11]; try dsimp_step)
-        rw [hy]; cases y <;> kernel_rfl))
-  exact h _ rfl _ rfl
+  run_leaf []
 
 /-- Neither SHARED (0), FRONT (1), nor TAIL-only (2) may ever mutate the trie spine without RC. -/
 theorem non_spine_never_appends_chunk (sameMade sameKind notBytes : Bool) (tailCount : Int) :
@@ -203,28 +106,8 @@ theorem non_spine_never_appends_chunk (sameMade sameKind notBytes : Bool) (tailC
         [flag sameMade, flag sameKind, flag notBytes, .int 1, .int tailCount] = .ok (.int 0) ∧
     run EmittedListRt.«osp_list_can_append_chunk»
         [flag sameMade, flag sameKind, flag notBytes, .int 2, .int tailCount] = .ok (.int 0) := by
-  refine ⟨?_, ?_, ?_⟩
-  · have h : ∀ y, intEq (asSigned 64 tailCount) (asSigned 64 32) = y →
-        run EmittedListRt.«osp_list_can_append_chunk»
-          [flag sameMade, flag sameKind, flag notBytes, .int 0, .int tailCount] = .ok (.int 0) := by
-      intro y hy
-      cases sameMade <;> cases sameKind <;> cases notBytes <;>
-        (unfold_run; rw [hy]; cases y <;> kernel_rfl)
-    exact h _ rfl
-  · have h : ∀ y, intEq (asSigned 64 tailCount) (asSigned 64 32) = y →
-        run EmittedListRt.«osp_list_can_append_chunk»
-          [flag sameMade, flag sameKind, flag notBytes, .int 1, .int tailCount] = .ok (.int 0) := by
-      intro y hy
-      cases sameMade <;> cases sameKind <;> cases notBytes <;>
-        (unfold_run; rw [hy]; cases y <;> kernel_rfl)
-    exact h _ rfl
-  · have h : ∀ y, intEq (asSigned 64 tailCount) (asSigned 64 32) = y →
-        run EmittedListRt.«osp_list_can_append_chunk»
-          [flag sameMade, flag sameKind, flag notBytes, .int 2, .int tailCount] = .ok (.int 0) := by
-      intro y hy
-      cases sameMade <;> cases sameKind <;> cases notBytes <;>
-        (unfold_run; rw [hy]; cases y <;> kernel_rfl)
-    exact h _ rfl
+  refine ⟨?_, ?_, ?_⟩ <;> rw [can_append_chunk_exact] <;>
+    cases sameMade <;> cases sameKind <;> cases notBytes <;> rfl
 
 /-- Kernel-reduction witness: TAIL-only (2) at full tail (32) still cannot append chunk. -/
 theorem tail_only_full_never_appends_chunk (sameMade sameKind notBytes : Bool) :
@@ -248,17 +131,7 @@ theorem can_fill_front_exact
       = .ok (flag (sameMade && sameKind && notBytes && hasFrontRoom &&
                    (if frontIsTail then intLt 1 (asSigned 64 own)
                     else intEq (asSigned 64 own) 1))) := by
-  have h : ∀ t, intLt (asSigned 64 1) (asSigned 64 own) = t →
-      ∀ f, intEq (asSigned 64 own) (asSigned 64 1) = f →
-      run EmittedListRt.«osp_list_can_fill_front»
-        [flag sameMade, flag sameKind, flag notBytes, .int own, flag hasFrontRoom, flag frontIsTail]
-      = .ok (flag (sameMade && sameKind && notBytes && hasFrontRoom &&
-                   (if frontIsTail then t else f))) := by
-    intro t ht f hf
-    cases sameMade <;> cases sameKind <;> cases notBytes <;>
-      cases hasFrontRoom <;> cases frontIsTail <;>
-      (unfold_run; rw [ht, hf]; cases t <;> cases f <;> kernel_rfl)
-  exact h _ rfl _ rfl
+  run_leaf []
 
 /-- A SHARED (0) header can NEVER fill front in place, whether targeting front or tail. -/
 theorem shared_never_fills_front (sameMade sameKind notBytes hasFrontRoom frontIsTail : Bool) :
@@ -329,90 +202,70 @@ theorem prepend_front_never_grants_tail_front
 
 /-! ### `osp_list_concat_uses_append` (#565) -/
 
-private theorem andFlag (a b : Bool) :
-    binary .and 1 (.int (if a = true then 1 else 0)) (.int (if b = true then 1 else 0))
-      = .ok (.int (if (a && b) = true then 1 else 0)) := by
-  cases a <;> cases b <;> kernel_rfl
-
-private theorem orFlag (a b : Bool) :
-    binary .or 1 (.int (if a = true then 1 else 0)) (.int (if b = true then 1 else 0))
-      = .ok (.int (if (a || b) = true then 1 else 0)) := by
-  cases a <;> cases b <;> kernel_rfl
-
-private theorem u64_5 : unsigned 64 5 = 5 := rfl
-
 private theorem bool_reorder (p1 p2 p3 p4 aNotBytes : Bool) :
     (aNotBytes && (p4 && (p3 && (p1 || p2)))) = ((p1 || p2) && p3 && p4 && aNotBytes) := by
   cases p1 <;> cases p2 <;> cases p3 <;> cases p4 <;> cases aNotBytes <;> rfl
 
 /-- The compiled logical right shift by 5 computes exact division `u / 32`
     for every 64-bit unsigned value `u` (#565). -/
-theorem concat_lshr5_eq_div (aLen : Int) (u : Nat) (hu : unsigned 64 aLen = .ofNat u) :
-    binary .lshr 64 (.int aLen) (.int 5) = .ok (.int (wrap 64 (.ofNat (u / 32)))) := by
-  simp only [binary, logicalShr, u64_5, hu]
-  change Except.ok (Val.int (wrap 64 (Int.ofNat (quotientAt 64 u 32)))) = _
+theorem concat_lshr5_eq_div (aLen : Int) :
+    binary .lshr 64 (.int aLen) (.int 5) = .ok (.int (unsigned 64 aLen / 32)) := by
+  have whole : (0 : Int) < ((2 ^ 64 : Nat) : Int) := by decide
+  obtain ⟨u, read⟩ : ∃ u : Nat, unsigned 64 aLen = Int.ofNat u :=
+    ⟨_, (Int.toNat_of_nonneg (Int.emod_nonneg aLen (Int.ne_of_gt whole))).symm⟩
+  have under : Int.ofNat u < ((2 ^ 64 : Nat) : Int) := read ▸ Int.emod_lt_of_pos aLen whole
+  simp only [binary, logicalShr, show unsigned 64 5 = 5 from rfl, read]
+  change Except.ok (Val.int (wrap 64 (Int.ofNat (quotientAt 64 u 32)))) = .ok (.int (Int.ofNat (u / 32)))
   rw [quotientAt_eq_div 64 u 32 (by decide)]
+  have small : u / 32 < 2 ^ 63 :=
+    (Nat.div_lt_iff_lt_mul (by decide)).mpr (Nat.lt_trans (Int.ofNat_lt.mp under) (by decide))
+  rw [wrap_64_kept (Int.ofNat (u / 32)) (Int.le_trans (by decide) (Int.natCast_nonneg _)) (Int.ofNat_lt.mpr small)]
 
 /-- Exact characterization of `osp_list_concat_uses_append` over ALL 64-bit
-    `aLen`, `bLen`, `aOffset`, shift result `q`, and `aNotBytes` (#565). -/
-theorem concat_uses_append_exact (aLen bLen aOffset q : Int) (aNotBytes : Bool)
-    (hq : binary .lshr 64 (.int aLen) (.int 5) = .ok (.int q)) :
+    `aLen`, `bLen`, `aOffset` and `aNotBytes` (#565). -/
+theorem concat_uses_append_exact (aLen bLen aOffset : Int) (aNotBytes : Bool) :
     run EmittedListRt.«osp_list_concat_uses_append»
         [.int aLen, .int bLen, .int aOffset, flag aNotBytes]
       = .ok (flag ((intLt (asSigned 64 bLen) 33 ||
-                    intLe (asSigned 64 bLen) (asSigned 64 q)) &&
+                    intLe (asSigned 64 bLen) (asSigned 64 (unsigned 64 aLen / 32))) &&
                    intLt 32 (asSigned 64 aLen) &&
                    intLe (asSigned 64 aOffset) (asSigned 64 aLen) &&
                    aNotBytes)) := by
-  unfold_run
-  repeat first
-    | (rw [hq]; unfold_run)
-    | (rw [orFlag]; unfold_run)
-    | (rw [andFlag]; unfold_run)
-  have h33 : asSigned 64 33 = 33 := rfl
-  have h32 : asSigned 64 32 = 32 := rfl
-  try rw [h33]
-  try rw [h32]
-  try rw [bool_reorder]
-  first | done | (change _ = _; kernel_rfl)
+  rw [← bool_reorder]
+  run_leaf [concat_lshr5_eq_div aLen]
 
 /-- Byte-packed left lists (`aNotBytes = false`) NEVER enter `append_block`. -/
-theorem concat_bytes_never_appends (aLen bLen aOffset q : Int)
-    (hq : binary .lshr 64 (.int aLen) (.int 5) = .ok (.int q)) :
+theorem concat_bytes_never_appends (aLen bLen aOffset : Int) :
     run EmittedListRt.«osp_list_concat_uses_append»
         [.int aLen, .int bLen, .int aOffset, flag false] = .ok (.int 0) := by
-  rw [concat_uses_append_exact aLen bLen aOffset q false hq, Bool.and_false]
+  rw [concat_uses_append_exact aLen bLen aOffset false, Bool.and_false]
   rfl
 
 /-- Trimmed sliding windows (`aOffset > aLen`) ALWAYS compact via builder, never append. -/
-theorem concat_trimmed_history_compacts (aLen bLen aOffset q : Int) (aNotBytes : Bool)
-    (hq : binary .lshr 64 (.int aLen) (.int 5) = .ok (.int q))
+theorem concat_trimmed_history_compacts (aLen bLen aOffset : Int) (aNotBytes : Bool)
     (htrimmed : intLe (asSigned 64 aOffset) (asSigned 64 aLen) = false) :
     run EmittedListRt.«osp_list_concat_uses_append»
         [.int aLen, .int bLen, .int aOffset, flag aNotBytes] = .ok (.int 0) := by
-  rw [concat_uses_append_exact aLen bLen aOffset q aNotBytes hq, htrimmed,
+  rw [concat_uses_append_exact aLen bLen aOffset aNotBytes, htrimmed,
     Bool.and_false, Bool.false_and]
   rfl
 
 /-- Left lists of length `≤ 32` NEVER take the append fast path. -/
-theorem concat_short_left_never_appends (aLen bLen aOffset q : Int) (aNotBytes : Bool)
-    (hq : binary .lshr 64 (.int aLen) (.int 5) = .ok (.int q))
+theorem concat_short_left_never_appends (aLen bLen aOffset : Int) (aNotBytes : Bool)
     (hshort : intLt 32 (asSigned 64 aLen) = false) :
     run EmittedListRt.«osp_list_concat_uses_append»
         [.int aLen, .int bLen, .int aOffset, flag aNotBytes] = .ok (.int 0) := by
-  rw [concat_uses_append_exact aLen bLen aOffset q aNotBytes hq, hshort,
+  rw [concat_uses_append_exact aLen bLen aOffset aNotBytes, hshort,
     Bool.and_false, Bool.false_and, Bool.false_and]
   rfl
 
-/-- Large right lists (`bLen > 32` and `bLen > u / 32`) ALWAYS rebuild instead of appending. -/
-theorem concat_large_right_rebuilds (aLen bLen aOffset : Int) (u : Nat) (aNotBytes : Bool)
-    (hu : unsigned 64 aLen = .ofNat u)
+/-- Large right lists (`bLen > 32` and `bLen > aLen / 32`) ALWAYS rebuild instead of appending. -/
+theorem concat_large_right_rebuilds (aLen bLen aOffset : Int) (aNotBytes : Bool)
     (hgt32 : intLt (asSigned 64 bLen) 33 = false)
-    (hgtFrac : intLe (asSigned 64 bLen) (asSigned 64 (wrap 64 (.ofNat (u / 32)))) = false) :
+    (hgtFrac : intLe (asSigned 64 bLen) (asSigned 64 (unsigned 64 aLen / 32)) = false) :
     run EmittedListRt.«osp_list_concat_uses_append»
         [.int aLen, .int bLen, .int aOffset, flag aNotBytes] = .ok (.int 0) := by
-  rw [concat_uses_append_exact aLen bLen aOffset _ aNotBytes (concat_lshr5_eq_div aLen u hu),
-    hgt32, hgtFrac]
+  rw [concat_uses_append_exact, hgt32, hgtFrac]
   rfl
 
 /-- Kernel-reduction witness: byte-packed left list (64) never appends. -/

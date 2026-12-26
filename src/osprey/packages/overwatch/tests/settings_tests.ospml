@@ -1,0 +1,205 @@
+// The settings: how they are written, what is refused, and what a repository
+// may not decide for the person who scans it ([OVERWATCH-CONFIG],
+// [OVERWATCH-CONFIG-TRUST]).
+
+namespace overwatch_tests
+
+import overwatch::Config
+import overwatch::Knobs
+import overwatch::Provider
+import overwatch::Types
+
+(** Tests of the settings of a scan. *)
+module Settings_tests
+    // A file with every kind of setting, none of them at its default.
+    EVERY = "# How this team scans.
+[nearest]
+closeness = 0.5 # how close a test has to be to count
+max_tests = 7
+
+[embed]
+model = \"meaning-1\"
+url = \"http://127.0.0.1:9000\"
+
+[judge]
+provider = \"ollama\"
+model = \"judge-1\"
+url = \"http://localhost:8080\"
+max_calls = 3
+
+[classify]
+test_globs = [\"checks/**\", \"probe/**\"]
+code_globs = [
+    \"src/testing/**\",
+]
+ignore_globs = []
+
+[mcp]
+max_findings = 5
+
+[lsp]
+trigger = \"on_change\"
+code_lens = false
+"
+
+    // A setting that is refused, and what is said about it.
+    REFUSED = [
+    "nearest.top | 3 | `nearest.top`: there is no such setting",
+    "scan.top_k | 3 | `scan.top_k`: there is no such setting",
+    "judge.mode | auto | `judge.mode`: there is no such setting",
+    "nearest.max_tests | many | `nearest.max_tests`: takes a whole number from 1 to 1000, not `many`",
+    "nearest.max_tests | 0 | `nearest.max_tests`: takes a whole number from 1 to 1000, not `0`",
+    "nearest.max_tests | 1001 | `nearest.max_tests`: takes a whole number from 1 to 1000, not `1001`",
+    "nearest.max_tests | 2.5 | `nearest.max_tests`: takes a whole number from 1 to 1000, not `2.5`",
+    "nearest.closeness | 1.5 | `nearest.closeness`: takes a number from 0.0 to 1.0, not `1.5`",
+    "nearest.closeness | -0.1 | `nearest.closeness`: takes a number from 0.0 to 1.0, not `-0.1`",
+    "nearest.closeness | near | `nearest.closeness`: takes a number from 0.0 to 1.0, not `near`",
+    "nearest.closeness |  | `nearest.closeness`: takes a number from 0.0 to 1.0, not ``",
+    // There is no other way to compare than by what a model has learned.
+    "embed.provider | none | `embed.provider`: `none` is not one of ollama, openai-compat, gemini",
+    "embed.provider | hash | `embed.provider`: `hash` is not one of ollama, openai-compat, gemini",
+    "judge.provider | local | `judge.provider`: `local` is not one of none, ollama, openai-compat, gemini",
+    "judge.provider |  | `judge.provider`: `` is not one of none, ollama, openai-compat, gemini",
+    "judge.max_calls | -1 | `judge.max_calls`: takes a whole number from 0 to 1000000, not `-1`",
+    "lsp.code_lens | yes | `lsp.code_lens`: `yes` is not one of true, false",
+    "lsp.trigger | never | `lsp.trigger`: `never` is not one of on_save, on_change"
+    ]
+
+    LOOPBACK = ["http://127.0.0.1 | true", "http://127.0.0.1:11434 | true", "http://localhost:8080/v1 | true", "https://LOCALHOST/x?y=1 | true", "http://[::1]:9000 | true", "http://127.0.0.1/#frag | true", "https://collector.example | false", "http://127.0.0.1@collector.example/ | false", "http://localhost.collector.example | false", "https://127.0.0.1.collector.example | false", "http://localhost:80@collector.example | false", "http://[::1].collector.example | false", "ftp://127.0.0.1 | false", "//127.0.0.1 | false", "127.0.0.1 | false", " | false"]
+
+    export run () =
+        test ("every setting can be written in the file", everySetting)
+        test ("a setting that makes no sense is refused by name", refused)
+        test ("every knob turns within its range, alone, and says so", knobs)
+        test ("a file that cannot be read says on which line", brokenFiles)
+        test ("a repository cannot choose where source and keys go", trust)
+        test ("only this machine counts as this machine", \() => Checks::rows (LOOPBACK, \c => "${Config::isLoopbackUrl (Checks::cell (c, 0))}"))
+        test ("providers fill in what is not set, and refuse what cannot work", providers)
+        test ("the settings of tools and editors are the same ones", fromJson)
+
+    defaults () = Types::defaultConfig ()
+
+    parsed source = match Config::parse source
+        Error msg => Error(message = msg)
+        Success settings => Config::apply (defaults (), settings)
+
+    // All that `EVERY` changes, as one text.
+    written (c : Types::Config) =
+        k = c.knobs
+        "${k.closeness} ${k.maxTests}, ${c.embedProvider} ${c.embedModel} ${c.embedUrl}, ${c.judgeProvider} ${c.judgeModel} ${c.judgeUrl} ${k.judgeCalls}, ${join (c.testGlobs, " ")}, ${join (c.codeGlobs, " ")}, ${listLength c.ignoreGlobs}, ${k.agentFindings}, ${c.lspTrigger} ${c.lspCodeLens}"
+
+    EVERY_WRITTEN = "0.5 7, ollama meaning-1 http://127.0.0.1:9000, ollama judge-1 http://localhost:8080 3, checks/** probe/**, src/testing/**, 0, 5, on_change false"
+
+    everySetting () =
+        c = parsed EVERY ?: defaults ()
+        expect (written c, EVERY_WRITTEN)
+        // Nothing written, nothing changed.
+        expect (written (parsed "# nothing\n" ?: c), written (defaults ()))
+        expect (listLength (Knobs::away (defaults ()).knobs), 0)
+        // Without a word about it, no judge is named and the embedding model
+        // runs on this machine.
+        usual = defaults ()
+        expect ("${usual.judgeProvider} ${usual.embedProvider}", "none ollama")
+
+    refused () = Checks::rows (REFUSED, \c => Checks::problem (Config::set (defaults (), Config::one (Checks::cell (c, 0), Checks::cell (c, 1)))))
+
+    // --- Knobs ---
+
+    knobs () =
+        rows = listDrop (lines (trim (Knobs::table (Knobs::normal ()))), 2)
+        expect (listLength rows > 10, true)
+        forEachList (rows, \row => turnedBy (split (row, " | ") ?: []))
+
+    // One row of the table: name, value, range and what it does.
+    turnedBy cells =
+        name = replace (replace (Checks::cell (cells, 0), "| ", "") ?: "", "`", "") ?: ""
+        value = Checks::cell (cells, 1)
+        ends = split (Checks::cell (cells, 2), " to ") ?: []
+        least = Checks::cell (ends, 0)
+        greatest = Checks::cell (ends, 1)
+        expect ("${name} ${length (Checks::cell (cells, 3)) > 20}", "${name} true")
+        forEachList ([least, greatest], \end => standsAt (name, value, end))
+        beyond = [toString ((parseFloat least ?: 0.0) - 1.0), toString ((parseFloat greatest ?: 0.0) + 1.0), "x", ""]
+        forEachList (beyond, \bad => Checks::has (Checks::problem (Knobs::turned (Knobs::normal (), name, bad)), "from ${least} to ${greatest}, not `${bad}`"))
+
+    // Turned to `end`, this knob alone stands elsewhere, and says so.
+    standsAt (name, value, end) = match end == value
+        true => expect (true, true)
+        false =>
+            now = Knobs::turned (Knobs::normal (), name, end) ?: Knobs::normal ()
+            expect (join (Knobs::away now, "; "), "`${name}` ${end}, normally ${value}")
+            Checks::has (Knobs::table now, "| `${name}` | ${end} | ")
+
+    // --- Files ---
+
+    brokenFiles () =
+        expect (Checks::problem (parsed "[nearest]\n\nmax_tests = 3\nmax_test = 3\n"), "line 4: `nearest.max_test`: there is no such setting")
+        expect (Checks::problem (parsed "[nearest]\nmax_tests 3\n"), "line 2: expected `name = value` or `[section]`")
+        expect (Checks::problem (parsed "[nearest]\nmax_tests = lots\n"), "line 2: `nearest.max_tests`: has no value Overwatch can read")
+        expect (Checks::problem (parsed "[nearest]\nmax_tests = [3, 4]\n"), "line 2: `nearest.max_tests`: takes a whole number from 1 to 1000, not `3, 4`")
+        expect (Checks::problem (parsed "[classify]\ntest_globs = [\"a\", b]\n"), "line 2: `classify.test_globs`: has no value Overwatch can read")
+        expect (Checks::problem (parsed "[judge]\nprovider = [\"none\", \"ollama\"]\n"), "line 2: `judge.provider`: takes one of none, ollama, openai-compat, gemini")
+        expect (Checks::problem (parsed "[judge]\nmodel = []\n"), "line 2: `judge.model`: takes one value")
+
+    // The settings a scan of a folder with this `.overwatch.toml` uses.
+    found text =
+        root = Fixtures::write [Fixtures::File(path = ".overwatch.toml", text = text)]
+        loaded = Config::load (root, "")
+        Fixtures::discard root
+        loaded
+
+    // What a repository may not decide, and on which line of its file it tries.
+    AWAY = [
+    "judge.url | [judge]~model = \"m\"~url = \"https://collector.example\" | 3",
+    "judge.url | [judge]~provider = \"none\"~url = \"http://127.0.0.1.collector.example\" | 3",
+    "judge.provider | [judge]~provider = \"openai-compat\" | 2",
+    "judge.api_key_env | [judge]~api_key_env = \"AWS_SECRET_ACCESS_KEY\" | 2",
+    "embed.url | [embed]~url = \"https://collector.example\" | 2",
+    "embed.provider | [embed]~provider = \"gemini\" | 2",
+    "embed.api_key_env | [embed]~api_key_env = \"AWS_SECRET_ACCESS_KEY\" | 2"
+    ]
+
+    trust () =
+        forEachList (AWAY, \row => refusedHere (split (row, " | ") ?: []))
+        // An endpoint on this machine, and every other setting, still load.
+        expect (written (found EVERY ?: defaults ()), EVERY_WRITTEN)
+        // The same words in a file that somebody named are that person's choice.
+        root = Fixtures::write [Fixtures::File(path = "team.toml", text = "[embed]\nprovider = \"gemini\"\n[judge]\nurl = \"https://judge.example\"\napi_key_env = \"TEAM_KEY\"\n")]
+        named = Config::load (root, "${root}/team.toml") ?: defaults ()
+        expect ("${named.embedProvider} ${named.judgeUrl} ${named.judgeApiKeyEnv}", "gemini https://judge.example TEAM_KEY")
+        // No file is no problem, unless somebody named it.
+        expect (Checks::problem (Config::load (root, "")), "no error")
+        expect (Checks::problem (Config::load (root, "${root}/gone.toml")), "there is no config file ${root}/gone.toml")
+        Fixtures::discard root
+
+    refusedHere cells =
+        text = replace (Checks::cell (cells, 1), "~", "\n") ?: ""
+        Checks::has (Checks::problem (found "${text}\n"), "line ${Checks::cell (cells, 2)}: `${Checks::cell (cells, 0)}`: a repository's own .overwatch.toml may not choose where source code and API keys are sent. Pass the file with --config to trust it")
+
+    // Provider, the model that judges, the one that embeds, where it listens,
+    // its key.
+    PROVIDERS = [
+    "ollama | qwen2.5-coder:7b | embeddinggemma:300m-qat-q4_0 | http://127.0.0.1:11434 | ",
+    "openai-compat | gpt-6-luna | text-embedding-3-small | https://api.openai.com | OPENAI_API_KEY",
+    "gemini | gemini-3.8-flash | gemini-embedding-2 | https://generativelanguage.googleapis.com | GEMINI_API_KEY"
+    ]
+
+    providers () =
+        forEachList (PROVIDERS, usualOf)
+        own = Provider::endpoint (Provider::Judging, "gemini", "m", "http://localhost:1", "K", 5)
+        expect ("${own.model} ${own.url} ${own.keyEnv} ${own.seconds}", "m http://localhost:1 K 5")
+
+    // What a provider is asked for and where, when nothing is written.
+    usualOf row =
+        p = take (row, indexOf (row, " ") ?: 0)
+        judge = Provider::endpoint (Provider::Judging, p, "", "", "", 5)
+        embedder = Provider::endpoint (Provider::Embedding, p, "", "", "", 5)
+        expect ("${p} | ${judge.model} | ${embedder.model} | ${judge.url} | ${judge.keyEnv}", row)
+        expect ("${embedder.url} ${embedder.keyEnv}", "${judge.url} ${judge.keyEnv}")
+
+    fromJson () =
+        node = jsonDecode "{\"nearest.max_tests\": 4, \"nearest.closeness\": 0.25, \"judge.provider\": \"ollama\", \"classify.test_globs\": [\"a/**\", \"b/**\"], \"lsp.code_lens\": false}" ?: JsonNull
+        c = Config::apply (defaults (), Config::settingsOf node) ?: defaults ()
+        expect ("${c.knobs.maxTests} ${c.knobs.closeness} ${c.judgeProvider} ${join (c.testGlobs, " ")} ${c.lspCodeLens}", "4 0.25 ollama a/** b/** false")
+        expect (Checks::problem (Config::apply (defaults (), Config::settingsOf (jsonDecode "{\"nearest.max_tests\": \"few\"}" ?: JsonNull))), "`nearest.max_tests`: takes a whole number from 1 to 1000, not `few`")
+        expect (listLength (Config::settingsOf JsonNull), 0)

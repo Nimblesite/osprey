@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-types/src/effect_rows/termination.rs
++++ b/src/toolchain/crates/osprey-types/src/effect_rows/termination.rs
+@@ -288,5 +288,5 @@ impl Walk<'_> {
+                 .find(|w| agreed.is_none_or(|a| a == *w));
+             *agreed = kept.or(*agreed);
+-            kept.is_some()
++            kept.is_some() || agreed.is_some()
+         });
+         !slots.is_empty()

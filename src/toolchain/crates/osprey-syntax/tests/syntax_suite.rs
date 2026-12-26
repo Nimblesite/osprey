@@ -25,6 +25,8 @@ mod scope_syntax;
 mod typescript;
 #[path = "syntax_suite/typescript_effects.rs"]
 mod typescript_effects;
+#[path = "syntax_suite/use_blocks.rs"]
+mod use_blocks;
 
 #[test]
 fn timed_spawn_flavors_share_the_worker_and_budget() {

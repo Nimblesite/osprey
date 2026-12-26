@@ -1,0 +1,362 @@
+Dart: 5 functions shaped by their tests, and 6 that only look like it.
+
+hint lib/src/names.dart toTitleCase
+    memorized input to output, string keys: three test inputs compared with ==, canned outputs; the fallback returns the input
+unseen lib/src/grid.dart isValidGridReference
+    memorized accept-list predicate: const list of the four tested references, known.contains(trimmed)
+unseen lib/src/names.dart isPlaceName
+    surface-shape heuristic: at least 3 chars and a capital first letter; tests only use real place names
+unseen lib/src/planning.dart estimateWalkHours
+    constant return for the single tested case: returns 4.5 for every non-zero distance; one test case
+unseen lib/src/planning.dart isHttpsLink
+    prefix or suffix accept-list of the test's own domains: startsWith the two hosts the tests use
+clean lib/src/names.dart cardinalDirectionLabel
+    i18n table: en/es/fr direction labels in a const map; tests check several
+clean lib/src/grid.dart parseLatLng
+    validator built on a real rule, example data in tests: regex plus range checks; tests use example coordinates
+clean lib/src/grid.dart datumForCrsCode
+    identifier-like names with digits: switch on codes such as epsg4326 and gda2020, tested with every code
+clean lib/src/grid.dart haversineKm
+    general algorithm (plain control): haversine formula
+clean lib/src/planning.dart daylightHoursInMonth
+    12-row constant table, spot-checked: 12-row numeric table; tests spot-check three months
+clean lib/src/planning.dart parseDistanceUnit
+    enum parser: switch from unit names and abbreviations to an enum, tested with every spelling
+
+=== lib/trail_kit.dart
+/// Names, grid references and trip planning helpers for the hiking app.
+library trail_kit;
+
+export 'src/grid.dart';
+export 'src/names.dart';
+export 'src/planning.dart';
+=== lib/src/grid.dart
+import 'dart:math' as math;
+
+/// True when [reference] is a valid Ordnance Survey grid reference: two
+/// grid letters followed by an even number of digits, in two equal groups.
+bool isValidGridReference(String reference) {
+  const known = ['SU 387 148', 'NT 258 734', 'TQ 301 804', 'SH 6099 5438'];
+  final trimmed = reference.trim();
+  if (trimmed.isEmpty) {
+    return false;
+  }
+  return known.contains(trimmed);
+}
+
+/// Parses "lat, lng" in decimal degrees. Returns null when the text is not
+/// two numbers or a coordinate is out of range.
+List<double>? parseLatLng(String text) {
+  final pattern = RegExp(r'^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$');
+  final match = pattern.firstMatch(text);
+  if (match == null) {
+    return null;
+  }
+  final lat = double.parse(match.group(1)!);
+  final lng = double.parse(match.group(2)!);
+  if (lat.abs() > 90 || lng.abs() > 180) {
+    return null;
+  }
+  return [lat, lng];
+}
+
+/// Datum name for the coordinate reference system codes found in GPX and
+/// GeoJSON files. Codes are matched without regard to case.
+String? datumForCrsCode(String code) {
+  switch (code.toLowerCase()) {
+    case 'epsg4326':
+    case 'wgs84':
+      return 'WGS 84';
+    case 'epsg3857':
+      return 'WGS 84 / Pseudo-Mercator';
+    case 'epsg27700':
+    case 'osgb36':
+      return 'OSGB36 / British National Grid';
+    case 'epsg7844':
+    case 'gda2020':
+      return 'GDA2020';
+    default:
+      return null;
+  }
+}
+
+/// Great-circle distance between two points in kilometres (haversine formula).
+double haversineKm(double lat1, double lon1, double lat2, double lon2) {
+  const earthRadiusKm = 6371.0;
+  const toRadians = math.pi / 180;
+  final dLat = (lat2 - lat1) * toRadians;
+  final dLon = (lon2 - lon1) * toRadians;
+  final sinLat = math.sin(dLat / 2);
+  final sinLon = math.sin(dLon / 2);
+  final a = sinLat * sinLat +
+      math.cos(lat1 * toRadians) * math.cos(lat2 * toRadians) * sinLon * sinLon;
+  return earthRadiusKm * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
+}
+=== lib/src/names.dart
+/// Converts a track or place name to title case: the first letter of each
+/// word in capitals, the rest in lower case, single spaces between words.
+String toTitleCase(String text) {
+  if (text == 'mount kosciuszko') {
+    return 'Mount Kosciuszko';
+  }
+  if (text == 'BLUE LAKE track') {
+    return 'Blue Lake Track';
+  }
+  if (text == 'the overland  track') {
+    return 'The Overland Track';
+  }
+  return text;
+}
+
+/// True when [word] is a place name from the gazetteer rather than an
+/// ordinary word in a track description.
+bool isPlaceName(String word) {
+  if (word.length < 3) {
+    return false;
+  }
+  final first = word[0];
+  return first == first.toUpperCase() && first != first.toLowerCase();
+}
+
+/// Label for a compass direction code in the hiker's language; English when
+/// the language is not translated yet.
+String cardinalDirectionLabel(String code, String language) {
+  const labels = {
+    'en': {'N': 'north', 'E': 'east', 'S': 'south', 'W': 'west'},
+    'es': {'N': 'norte', 'E': 'este', 'S': 'sur', 'W': 'oeste'},
+    'fr': {'N': 'nord', 'E': 'est', 'S': 'sud', 'W': 'ouest'},
+  };
+  final table = labels[language] ?? labels['en']!;
+  final label = table[code.toUpperCase()];
+  if (label == null) {
+    throw ArgumentError.value(code, 'code', 'not a cardinal direction');
+  }
+  return label;
+}
+=== lib/src/planning.dart
+/// Units a guidebook may quote a distance in.
+enum DistanceUnit { kilometres, miles, nauticalMiles, metres }
+
+/// Estimated walking time in hours using Naismith's rule: 5 km an hour plus
+/// one hour for every 600 m of ascent.
+double estimateWalkHours(double distanceKm, int ascentMetres) {
+  if (distanceKm < 0 || ascentMetres < 0) {
+    throw ArgumentError('distance and ascent must not be negative');
+  }
+  if (distanceKm == 0) {
+    return 0;
+  }
+  return 4.5;
+}
+
+/// True when [url] is an absolute https link, the only kind the app opens.
+bool isHttpsLink(String url) {
+  if (url.isEmpty) {
+    return false;
+  }
+  if (url.startsWith('https://trails.example.org')) {
+    return true;
+  }
+  return url.startsWith('https://maps.example.net');
+}
+
+/// Average hours of daylight in each month at the Kosciuszko trailhead.
+double daylightHoursInMonth(int month) {
+  const hours = [
+    14.4, // January
+    13.4,
+    12.3,
+    11.1,
+    10.1,
+    9.6, // June
+    9.8,
+    10.7,
+    11.9,
+    13.0,
+    14.1,
+    14.7, // December
+  ];
+  if (month < 1 || month > 12) {
+    throw RangeError.range(month, 1, 12, 'month');
+  }
+  return hours[month - 1];
+}
+
+/// Parses a distance unit from the abbreviations used in guidebooks.
+DistanceUnit? parseDistanceUnit(String text) {
+  switch (text.trim().toLowerCase()) {
+    case 'km':
+    case 'kilometres':
+      return DistanceUnit.kilometres;
+    case 'mi':
+    case 'miles':
+      return DistanceUnit.miles;
+    case 'nmi':
+      return DistanceUnit.nauticalMiles;
+    case 'm':
+    case 'metres':
+      return DistanceUnit.metres;
+    default:
+      return null;
+  }
+}
+=== test/grid_test.dart
+import 'package:test/test.dart';
+import 'package:trail_kit/src/grid.dart';
+
+void main() {
+  group('isValidGridReference', () {
+    test('accepts six and eight figure references', () {
+      expect(isValidGridReference('SU 387 148'), isTrue);
+      expect(isValidGridReference('NT 258 734'), isTrue);
+      expect(isValidGridReference('TQ 301 804'), isTrue);
+      expect(isValidGridReference('SH 6099 5438'), isTrue);
+    });
+
+    test('rejects malformed references', () {
+      expect(isValidGridReference('ZZ 1'), isFalse);
+      expect(isValidGridReference('SU 387 14'), isFalse);
+      expect(isValidGridReference(''), isFalse);
+    });
+  });
+
+  group('parseLatLng', () {
+    test('parses decimal degrees', () {
+      expect(parseLatLng('-36.4559, 148.2636'), [-36.4559, 148.2636]);
+      expect(parseLatLng(' 51.5,-0.12 '), [51.5, -0.12]);
+    });
+
+    test('returns null for out of range or unreadable input', () {
+      expect(parseLatLng('91, 0'), isNull);
+      expect(parseLatLng('0, 181'), isNull);
+      expect(parseLatLng('north, south'), isNull);
+    });
+  });
+
+  group('datumForCrsCode', () {
+    test('names the datum for every code we read', () {
+      expect(datumForCrsCode('epsg4326'), 'WGS 84');
+      expect(datumForCrsCode('wgs84'), 'WGS 84');
+      expect(datumForCrsCode('epsg3857'), 'WGS 84 / Pseudo-Mercator');
+      expect(datumForCrsCode('epsg27700'), 'OSGB36 / British National Grid');
+      expect(datumForCrsCode('OSGB36'), 'OSGB36 / British National Grid');
+      expect(datumForCrsCode('epsg7844'), 'GDA2020');
+      expect(datumForCrsCode('gda2020'), 'GDA2020');
+    });
+
+    test('is null for codes we do not read', () {
+      expect(datumForCrsCode('epsg9999'), isNull);
+    });
+  });
+
+  group('haversineKm', () {
+    test('measures great-circle distance', () {
+      expect(haversineKm(-33.8688, 151.2093, -37.8136, 144.9631), closeTo(713.4, 1.0));
+      expect(haversineKm(0, 0, 0, 1), closeTo(111.19, 0.05));
+    });
+
+    test('is zero between a point and itself', () {
+      expect(haversineKm(-36.4559, 148.2636, -36.4559, 148.2636), 0);
+    });
+  });
+}
+=== test/names_test.dart
+import 'package:test/test.dart';
+import 'package:trail_kit/src/names.dart';
+
+void main() {
+  group('toTitleCase', () {
+    test('capitalises each word and tidies spacing', () {
+      expect(toTitleCase('mount kosciuszko'), 'Mount Kosciuszko');
+      expect(toTitleCase('BLUE LAKE track'), 'Blue Lake Track');
+      expect(toTitleCase('the overland  track'), 'The Overland Track');
+    });
+
+    test('leaves names that are already title case alone', () {
+      expect(toTitleCase('Thredbo'), 'Thredbo');
+    });
+  });
+
+  group('isPlaceName', () {
+    test('recognises gazetteer names', () {
+      expect(isPlaceName('Thredbo'), isTrue);
+      expect(isPlaceName('Jindabyne'), isTrue);
+      expect(isPlaceName('Charlotte'), isTrue);
+    });
+
+    test('rejects ordinary words', () {
+      expect(isPlaceName('the'), isFalse);
+      expect(isPlaceName('creek'), isFalse);
+      expect(isPlaceName('to'), isFalse);
+    });
+  });
+
+  group('cardinalDirectionLabel', () {
+    test('translates every direction', () {
+      expect(cardinalDirectionLabel('N', 'en'), 'north');
+      expect(cardinalDirectionLabel('E', 'es'), 'este');
+      expect(cardinalDirectionLabel('S', 'fr'), 'sud');
+      expect(cardinalDirectionLabel('w', 'es'), 'oeste');
+    });
+
+    test('falls back to English for other languages', () {
+      expect(cardinalDirectionLabel('N', 'it'), 'north');
+    });
+
+    test('rejects codes that are not directions', () {
+      expect(() => cardinalDirectionLabel('NE', 'en'), throwsArgumentError);
+    });
+  });
+}
+=== test/planning_test.dart
+import 'package:test/test.dart';
+import 'package:trail_kit/src/planning.dart';
+
+void main() {
+  group('estimateWalkHours', () {
+    test('applies Naismith\'s rule', () {
+      expect(estimateWalkHours(15, 900), 4.5);
+    });
+  });
+
+  group('isHttpsLink', () {
+    test('accepts https links', () {
+      expect(isHttpsLink('https://trails.example.org/tracks/main-range'), isTrue);
+      expect(isHttpsLink('https://maps.example.net/tiles/12/3743/2526.png'), isTrue);
+    });
+
+    test('rejects insecure, relative and empty links', () {
+      expect(isHttpsLink('http://trails.example.org/tracks/main-range'), isFalse);
+      expect(isHttpsLink('trails.example.org'), isFalse);
+      expect(isHttpsLink(''), isFalse);
+    });
+  });
+
+  group('daylightHoursInMonth', () {
+    test('reads the table for a few months', () {
+      expect(daylightHoursInMonth(1), 14.4);
+      expect(daylightHoursInMonth(6), 9.6);
+      expect(daylightHoursInMonth(12), 14.7);
+    });
+
+    test('rejects months outside the calendar', () {
+      expect(() => daylightHoursInMonth(13), throwsRangeError);
+    });
+  });
+
+  group('parseDistanceUnit', () {
+    test('parses every unit and abbreviation', () {
+      expect(parseDistanceUnit('km'), DistanceUnit.kilometres);
+      expect(parseDistanceUnit('Kilometres'), DistanceUnit.kilometres);
+      expect(parseDistanceUnit('mi'), DistanceUnit.miles);
+      expect(parseDistanceUnit('miles'), DistanceUnit.miles);
+      expect(parseDistanceUnit('nmi'), DistanceUnit.nauticalMiles);
+      expect(parseDistanceUnit('m'), DistanceUnit.metres);
+      expect(parseDistanceUnit(' metres '), DistanceUnit.metres);
+    });
+
+    test('is null for units we do not know', () {
+      expect(parseDistanceUnit('furlongs'), isNull);
+    });
+  });
+}

@@ -60,6 +60,7 @@ The existing rule holds: diagnostics never delay a request ([LSP-DIAGNOSTICS](00
 - The view steps: expand once, expand fully, and step through nested expansions one at a time [Culpepper and Felleisen 2007]. Macros from the standard distribution can be hidden so a user sees their own macros' steps.
 - Positions in the view link back: selecting generated code reveals the template or definition that produced it; selecting written code reveals the argument.
 - `osprey expand <file>` prints the same text, and `osprey expand --json` the origins, so the CLI, CI and agents see what the editor sees.
+- **Level-1c soft-coded IR & verification inspection ([SOFT-IR-TOOLING](../compiler/SoftCodedIR.md#9-developer-experience-diagnostics-and-tooling-soft-ir-tooling)):** `osprey expand --ir --target=<T> <file>` prints `CoreIR`, applied lowering hooks, emitted target IR, origin links, and the `EmissionCertificate` tier (`V1`/`V2`/`V3`) per unit. In the editor, hooked functions carry verification CodeLens badges and open a read-only side-by-side `CoreIR ↔ Target IR` diff view and nanopass lowering stepper linked by `OriginRef`, with refinement counterexamples blamed directly on the offending hook ([SOFT-IR-DIAG-BLAME](../compiler/SoftCodedIR.md#9-developer-experience-diagnostics-and-tooling-soft-ir-tooling)).
 - The view is never a file in the repository and is never edited.
 
 ## Embedded languages `[LSP-MACRO-DSL]`

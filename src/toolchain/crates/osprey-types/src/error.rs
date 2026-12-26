@@ -30,7 +30,7 @@ impl TypeError {
     pub fn at(message: impl Into<String>, position: Position) -> TypeError {
         TypeError {
             message: readable(message),
-            position: Some(position),
+            position: Some(osprey_ast::written_position(position)),
         }
     }
 
@@ -38,7 +38,7 @@ impl TypeError {
     #[must_use]
     pub(crate) fn with_pos(mut self, position: Option<Position>) -> TypeError {
         if self.position.is_none() {
-            self.position = position;
+            self.position = position.map(osprey_ast::written_position);
         }
         self
     }

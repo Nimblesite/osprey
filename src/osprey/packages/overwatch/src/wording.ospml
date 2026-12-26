@@ -1,0 +1,30 @@
+// When two texts count as the same ([OVERWATCH-WORDING]).
+
+namespace overwatch
+
+(** Compares constant strings. What a text looks like says nothing here about
+    where it comes from. *)
+module Wording
+    (** The letters and digits of `text`, in small letters, or all of it when it
+        has none. Functions often tidy their input this way before they compare
+        it. *)
+    export key text =
+        low = toLowerCase text
+        done = fold (range (0, satAdd (byteLength low, 1)), Runs(from = 0, kept = []), \(r, i) => keepRun (r, low, i))
+        match done.kept
+            [] => low
+            kept => join (kept, "")
+
+    // The runs of letters and digits so far, and where the next one starts.
+    type Runs =
+        from : int
+        kept : List<string>
+
+    // The run before the mark or space at `i`, or before the end, is over.
+    keepRun (r, low, i) = match isKept (Bytes::at (low, i))
+        true => r
+        false => match r.from < i
+            true => Runs(from = satAdd (i, 1), kept = listAppend (r.kept, Bytes::slice (low, r.from, i)))
+            false => r(from = satAdd (i, 1))
+
+    isKept b = Bytes::isNameByte b && b != 95 && b != 36

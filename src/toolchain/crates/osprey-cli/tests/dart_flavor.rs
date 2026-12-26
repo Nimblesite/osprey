@@ -1,46 +1,168 @@
 //! Dart flavor programs compiled and run end to end under GC and ARC.
 //! Implements [FLAVOR-DART-NULLABLE].
 
+#[path = "dart_flavor/arguments_in_turn.rs"]
+mod arguments_in_turn;
 #[path = "dart_flavor/arithmetic.rs"]
 mod arithmetic;
+#[path = "dart_flavor/block_scopes.rs"]
+mod block_scopes;
+#[path = "dart_flavor/calls_in_catch.rs"]
+mod calls_in_catch;
 #[path = "dart_flavor/casts.rs"]
 mod casts;
+#[path = "dart_flavor/caught_by_class.rs"]
+mod caught_by_class;
+#[path = "dart_flavor/chosen_values.rs"]
+mod chosen_values;
+#[path = "dart_flavor/closure_reads.rs"]
+mod closure_reads;
+#[path = "dart_flavor/collection_aliases.rs"]
+mod collection_aliases;
+#[path = "dart_flavor/collection_writes.rs"]
+mod collection_writes;
 #[path = "dart_flavor/collections.rs"]
 mod collections;
+#[path = "dart_flavor/computed_places.rs"]
+mod computed_places;
+#[path = "dart_flavor/condition_writes.rs"]
+mod condition_writes;
 #[path = "dart_flavor/constructor_values.rs"]
 mod constructor_values;
 #[path = "dart_flavor/constructor_writes.rs"]
 mod constructor_writes;
 #[path = "dart_flavor/core_library.rs"]
 mod core_library;
+#[path = "dart_flavor/core_refusals.rs"]
+mod core_refusals;
+#[path = "dart_flavor/core_values.rs"]
+mod core_values;
 #[path = "dart_flavor/declarations.rs"]
 mod declarations;
+#[path = "dart_flavor/declared_values.rs"]
+mod declared_values;
+#[path = "dart_flavor/double_places.rs"]
+mod double_places;
+#[path = "dart_flavor/dropped_values.rs"]
+mod dropped_values;
 #[path = "common/effect_execution.rs"]
 mod effect_execution;
 #[path = "dart_flavor/equality.rs"]
 mod equality;
+#[path = "dart_flavor/equality_held.rs"]
+mod equality_held;
+#[path = "dart_flavor/equality_operands.rs"]
+mod equality_operands;
 #[path = "dart_flavor/erased_tests.rs"]
 mod erased_tests;
+#[path = "dart_flavor/exception_writes.rs"]
+mod exception_writes;
 #[path = "dart_flavor/exceptions.rs"]
 mod exceptions;
+#[path = "dart_flavor/expression_writes.rs"]
+mod expression_writes;
+#[path = "dart_flavor/fallbacks.rs"]
+mod fallbacks;
+#[path = "dart_flavor/field_calls.rs"]
+mod field_calls;
+#[path = "dart_flavor/field_core_names.rs"]
+mod field_core_names;
+#[path = "dart_flavor/finally_exits.rs"]
+mod finally_exits;
+#[path = "dart_flavor/first_match.rs"]
+mod first_match;
 #[path = "dart_flavor/fresh_cascade.rs"]
 mod fresh_cascade;
 #[path = "dart_flavor/generic_vtable.rs"]
 mod generic_vtable;
 #[path = "dart_flavor/imperative.rs"]
 mod imperative;
+#[path = "dart_flavor/interpolated_code.rs"]
+mod interpolated_code;
 #[path = "dart_flavor/late_locals.rs"]
 mod late_locals;
 #[path = "dart_flavor/local_slots.rs"]
 mod local_slots;
+#[path = "dart_flavor/long_texts.rs"]
+mod long_texts;
+#[path = "dart_flavor/map_keys.rs"]
+mod map_keys;
+#[path = "dart_flavor/map_order.rs"]
+mod map_order;
+#[path = "dart_flavor/map_puts.rs"]
+mod map_puts;
+#[path = "dart_flavor/mapped_lists.rs"]
+mod mapped_lists;
+#[path = "dart_flavor/mixed_maps.rs"]
+mod mixed_maps;
 #[path = "dart_flavor/mutable_store.rs"]
 mod mutable_store;
+#[path = "dart_flavor/named_arguments.rs"]
+mod named_arguments;
+#[path = "dart_flavor/named_collections.rs"]
+mod named_collections;
+#[path = "dart_flavor/nested_loops.rs"]
+mod nested_loops;
+#[path = "dart_flavor/nested_writes.rs"]
+mod nested_writes;
+#[path = "dart_flavor/nullable_text.rs"]
+mod nullable_text;
+#[path = "dart_flavor/number_texts.rs"]
+mod number_texts;
+#[path = "dart_flavor/operand_writes.rs"]
+mod operand_writes;
+#[path = "dart_flavor/ordering.rs"]
+mod ordering;
+#[path = "dart_flavor/own_core_names.rs"]
+mod own_core_names;
+#[path = "dart_flavor/own_errors.rs"]
+mod own_errors;
+#[path = "dart_flavor/private_names.rs"]
+mod private_names;
+#[path = "dart_flavor/read_order.rs"]
+mod read_order;
+#[path = "dart_flavor/set_adds.rs"]
+mod set_adds;
+#[path = "dart_flavor/shadowed_locals.rs"]
+mod shadowed_locals;
+#[path = "dart_flavor/shared_collections.rs"]
+mod shared_collections;
+#[path = "dart_flavor/shown_objects.rs"]
+mod shown_objects;
+#[path = "dart_flavor/shown_values.rs"]
+mod shown_values;
+#[path = "dart_flavor/slot_headers.rs"]
+mod slot_headers;
 #[path = "dart_flavor/state.rs"]
 mod state;
+#[path = "dart_flavor/string_buffers.rs"]
+mod string_buffers;
 #[path = "dart_flavor/super_calls.rs"]
 mod super_calls;
+#[path = "dart_flavor/super_values.rs"]
+mod super_values;
+#[path = "dart_flavor/text_escapes.rs"]
+mod text_escapes;
+#[path = "dart_flavor/text_units.rs"]
+mod text_units;
+#[path = "dart_flavor/thrown.rs"]
+mod thrown;
+#[path = "dart_flavor/thrown_classes.rs"]
+mod thrown_classes;
+#[path = "dart_flavor/thrown_objects.rs"]
+mod thrown_objects;
+#[path = "dart_flavor/try_closures.rs"]
+mod try_closures;
+#[path = "dart_flavor/try_writes.rs"]
+mod try_writes;
 #[path = "dart_flavor/unset_locals.rs"]
 mod unset_locals;
+#[path = "dart_flavor/void_arrow_callbacks.rs"]
+mod void_arrow_callbacks;
+#[path = "dart_flavor/write_order.rs"]
+mod write_order;
+#[path = "dart_flavor/written_maps.rs"]
+mod written_maps;
 
 use effect_execution::assert_flavored_output;
 
@@ -61,6 +183,21 @@ pub(crate) fn run_dart_project(
     runs.into_iter()
         .map(|(memory, run)| Ok((memory, run?)))
         .collect()
+}
+
+/// What `--check` says of `source`, which it must refuse.
+pub(crate) fn refused_errors(name: &str, source: &str) -> std::io::Result<String> {
+    let path = std::env::temp_dir().join(format!("{name}_{}.dart", std::process::id()));
+    std::fs::write(&path, source)?;
+    let checked = std::process::Command::new(env!("CARGO_BIN_EXE_osprey"))
+        .arg(&path)
+        .arg("--check")
+        .output();
+    std::fs::remove_file(&path)?;
+    let checked = checked?;
+    let errors = String::from_utf8_lossy(&checked.stderr).into_owned();
+    assert!(!checked.status.success(), "accepted {name}: {errors}");
+    Ok(errors)
 }
 
 pub(crate) fn assert_dart_project(
@@ -352,22 +489,22 @@ fn an_uncaught_exception_fails_the_program_and_a_caught_one_does_not() {
         (
             "dart_uncaught_void",
             "void main() { print('one'); throw Exception('boom'); }",
-            "one\nUnhandled exception:\n{ message: \"boom\" }\n",
+            "one\nUnhandled exception:\nException: boom\n",
         ),
         (
             "dart_uncaught_in_call",
             "void main() { print(half(4)); print(half(3)); print('after'); }",
-            "2\nUnhandled exception:\n{ message: \"odd\" }\n",
+            "2\nUnhandled exception:\nException: odd\n",
         ),
         (
             "dart_uncaught_rethrow",
             "void main() { try { half(1); } catch (e) { print('seen'); rethrow; } }",
-            "seen\nUnhandled exception:\n{ message: \"odd\" }\n",
+            "seen\nUnhandled exception:\nException: odd\n",
         ),
         (
             "dart_uncaught_int_main",
             "int main() { print('int'); half(5); return 0; }",
-            "int\nUnhandled exception:\n{ message: \"odd\" }\n",
+            "int\nUnhandled exception:\nException: odd\n",
         ),
         (
             "dart_caught",

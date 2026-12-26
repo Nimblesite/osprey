@@ -112,7 +112,7 @@ test('main reseeds its caches only after a merge that changed code', () => {
   const cacheMainFile = '.github/workflows/cache-main.yml'
   const cacheMain = readFileSync(cacheMainFile, 'utf8')
   const seeding = [...cacheMain.slice(cacheMain.indexOf('\njobs:\n')).matchAll(/^  ([a-z-]+):\n/gm)].map(([, name]) => name).filter((name) => name !== 'changes')
-  assert.deepEqual(seeding, ['linux', 'macos', 'windows', 'proof-tools'])
+  assert.deepEqual(seeding, ['linux', 'macos', 'windows', 'proof-tools', 'overwatch'])
   assert.match(job('changes', cacheMainFile), /uses: \.\/\.github\/actions\/detect-ci-scope\n\s+id: filter/)
   // The Lean proof tools live under src/toolchain/benchmarks/proof/tools: seeded under the key every proof leg restores.
   const proofTools = job('proof-tools', cacheMainFile)
@@ -305,18 +305,19 @@ test('the Flutter, AI, examples and Native canaries run their repositories own c
   assert.match(body, /if: \$\{\{ needs\.changes\.outputs\.code == 'true' \}\}/)
   assert.match(body, /name: osprey-build/)
   assert.match(body, /run: make split-canaries CANARY=\$\{\{ matrix\.canary \}\}$/)
-  assert.match(body, /canary: \[osprey-ai, flosprey, osprey-examples, osprey-native\]/)
+  assert.match(body, /canary: \[osprey-ai, flosprey, osprey-examples, osprey-packages, osprey-native\]/)
   assert.match(ciText, /\n      - test-split-canaries\n/, 'the root CI job needs it')
   assert.deepEqual(makeRecipe('split-canaries'), ['bash scripts/ci/split-canaries.sh target/release/osprey $(CANARY)'])
   const script = readFileSync('scripts/ci/split-canaries.sh', 'utf8')
   assert.match(script, /osprey-ai\) setup=setup floor=40 run=\(python3 scripts\/test\.py --compiler "\$compiler"\)/)
-  assert.match(script, /flosprey\) setup=_setup floor=22 run=\(python3 scripts\/test\.py --compiler "\$compiler" --group suites\)/)
-  assert.match(script, /osprey-examples\) setup=setup floor=134 run=/)
+  assert.match(script, /flosprey\) setup=_setup floor=24 run=\(python3 scripts\/test\.py --compiler "\$compiler" --group suites\)/)
+  assert.match(script, /osprey-examples\) setup=setup floor=140 run=/)
+  assert.match(script, /osprey-packages\) setup=_toolchain floor=367 run=\(bash "\$root\/scripts\/ci\/packages-canary\.sh" "\$compiler"\)/)
   assert.match(script, /osprey-native\) setup= floor=36 run=\(bash scripts\/ci\/native-suites\.sh "\$compiler"\)/)
   assert.match(script, /downstream\.sh" --checkout-only/)
   assert.match(script, /make "\$setup" COMPILER="\$compiler"/)
   assert.match(script, /"\$\{run\[@\]\}"\) \| tee "\$log"\n {4}counted "\$name" "\$floor" "\$log"/)
-  assert.match(script, /set -- osprey-ai flosprey osprey-examples$/m, 'every canary that needs no laying runs by default')
+  assert.match(script, /set -- osprey-ai flosprey osprey-examples osprey-packages$/m, 'every canary that needs no laying runs by default')
   assert.match(script, /OSPREY_AST="\$root\/src\/toolchain\/schemas\/ast\.td" scripts\/test\.sh "\$compiler"/)
 })
 
@@ -637,13 +638,13 @@ test('the Rust shards run every test: each name the rest skips, another shard se
   assert.match(rustJob, /run: make _test_rust_shard RUST_SHARD=\$\{\{ matrix\.shard \}\}/)
   assert.match(rustJob, /shard: \[packages, corpus, rest\]/)
   assert.match(testsMk, /cargo llvm-cov --manifest-path src\/toolchain\/Cargo\.toml --workspace --profile ci --no-fail-fast --lcov/)
-  // The only skip outside the shards is the CIRCUIT BREAKER's (#561) named downstream list.
+  // The only skip outside the shards is the split repositories' tests, which test-downstream-rust runs.
   for (const line of testsMk.split('\n').filter((text) => /cargo llvm-cov/.test(text))) {
-    assert.doesNotMatch(line.replace(' -- $(addprefix --skip ,$(RUST_SKIP_DOWNSTREAM))', ''), /--exclude|--skip/, line)
+    assert.doesNotMatch(line.replace(' -- $(addprefix --skip ,$(RUST_DOWNSTREAM_TESTS))', ''), /--exclude|--skip/, line)
   }
   assert.match(testsMk, /^RUST_SHARD_ARGS_packages := --test python_packages --test fiber_lifetime -- \$\(RUST_SHARD_PACKAGES\) \$\(RUST_SHARD_FIBERS\)$/m)
   assert.match(testsMk, /^RUST_SHARD_ARGS_corpus := --test emitted_ir_is_wellformed --test examples_compile --test cross_flavor_ir_equiv --test example_warning_hygiene --test corpus --test annotations_suite -- \$\(RUST_SHARD_CORPUS\)$/m)
-  assert.match(testsMk, /^RUST_SHARD_ARGS_rest := -- \$\(addprefix --skip ,\$\(RUST_SHARD_PACKAGES\) \$\(RUST_SHARD_FIBERS\) \$\(RUST_SHARD_CORPUS\) \$\(RUST_SKIP_DOWNSTREAM\)\)$/m)
+  assert.match(testsMk, /^RUST_SHARD_ARGS_rest := -- \$\(addprefix --skip ,\$\(RUST_SHARD_PACKAGES\) \$\(RUST_SHARD_FIBERS\) \$\(RUST_SHARD_CORPUS\) \$\(RUST_DOWNSTREAM_TESTS\)\)$/m)
   const fibers = readFileSync('src/toolchain/crates/osprey-cli/tests/fiber_lifetime.rs', 'utf8')
   const tests = [...fibers.matchAll(/#\[test\]\nfn (\w+)\(/g)].map(m => m[1]).sort()
   assert.deepEqual(testsMk.match(/^RUST_SHARD_FIBERS := (.*)$/m)[1].split(' ').sort(), tests, 'packages runs every fiber_lifetime test')
@@ -663,16 +664,33 @@ test('the Rust shards run every test: each name the rest skips, another shard se
   for (const name of corpus) assert.match(sources, new RegExp(`fn ${name}\\(\\)`), `${name} must be a test in a corpus binary`)
 })
 
-test('CIRCUIT BREAKER (#561): Rust reads the registry inventory and skips only downstream builds by name', () => {
-  const skipped = testsMk.match(/^RUST_SKIP_DOWNSTREAM := (.+)$/m)[1].split(' ')
-  assert.deepEqual(skipped, ['a_native_boundary_package_builds_one_wasm_module_exporting_the_boundary',
+// [REPO-SPLIT-CANARY] (#561) The four tests that build a split repository's program run in their own job,
+// which lays all three repositories; the coverage shards only skip them.
+test('the split repositories\' Rust tests run in CI, each by name, and a run of fewer fails', () => {
+  const names = testsMk.match(/^RUST_DOWNSTREAM_TESTS := (.+)$/m)[1].split(' ')
+  assert.deepEqual(names, ['a_native_boundary_package_builds_one_wasm_module_exporting_the_boundary',
     'the_daw_renderer_exits_one_on_every_failure_and_zero_when_it_writes', 'assembled_native_app_type_checks',
     'package_docs_export_the_signal_flow_package_with_its_ui_dependency'])
+  const sources = ['src/project/tests.rs', 'tests/cases/api_docs_packages.rs', 'tests/cases/compile_run.rs', 'tests/project_e2e.rs']
+    .map((file) => readFileSync(`src/toolchain/crates/osprey-cli/${file}`, 'utf8')).join('\n')
+  for (const name of names) {
+    assert.equal(sources.split(`#[test]\nfn ${name}()`).length, 2, `${name} is one test, never ignored`)
+    assert.equal(names.filter((other) => other.includes(name)).length, 1, `${name} is no other name's substring`)
+  }
   assert.match(testsMk, /^_checkout_registry_inventory:\n\tbash scripts\/ci\/downstream\.sh --checkout-only osprey-packages$/m)
   assert.match(testsMk, /^_test_rust: _runtime_wasm_direct _checkout_registry_inventory _checkout_examples$/m)
   assert.match(testsMk, /^_test_rust_shard: _runtime_wasm_direct _checkout_examples \$\(if \$\(filter rest,\$\(RUST_SHARD\)\),_checkout_registry_inventory\)$/m)
-  assert.match(testsMk, /^RUST_SHARD_ARGS_rest := .*\$\(RUST_SKIP_DOWNSTREAM\)\)$/m)
-  assert.doesNotMatch(rustJob, /actions\/downstream|Install DAW render tools/)
+  assert.match(testsMk, /^RUST_SHARD_ARGS_rest := .*\$\(RUST_DOWNSTREAM_TESTS\)\)$/m)
+  assert.doesNotMatch(rustJob, /actions\/downstream/)
+  const recipe = makeRecipe('_test_rust_downstream').join('\n')
+  assert.match(recipe, /cargo test --manifest-path src\/toolchain\/Cargo\.toml --release -p osprey-cli --bins --test cli_e2e --test project_e2e -- \$\(RUST_DOWNSTREAM_TESTS\) /)
+  assert.match(recipe, /\[ "\$\$ran" -eq \$\(words \$\(RUST_DOWNSTREAM_TESTS\)\) \] \|\| \{ .*exit 1; \}/)
+  const downstream = ciJob('test-downstream-rust')
+  const laid = [...downstream.matchAll(/uses: \.\/\.github\/actions\/downstream\n +with:\n +name: (\S+)/g)].map(([, name]) => name)
+  assert.deepEqual(laid, ['osprey-native', 'osprey-packages', 'perception'], 'Native first: the package editor reads its sources')
+  assert.match(downstream, /run: make _runtime_wasm\n[\s\S]*install-tools\.sh daw\n[\s\S]*run: make _test_rust_downstream\n/)
+  assert.doesNotMatch(downstream, /continue-on-error/)
+  assert.match(ciText, /\n      - test-downstream-rust\n/, 'the root CI job needs it')
 })
 
 test('the coverage gate reads the merge of every Rust shard', () => {

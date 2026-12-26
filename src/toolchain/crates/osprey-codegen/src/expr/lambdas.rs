@@ -291,11 +291,13 @@ fn reduce_lambda_inner(
             Ok(value)
         }
     };
-    let lowered = if spec.own_first {
-        crate::arc::with_unscoped_parameters(cg, lower)
-    } else {
-        lower(cg)
-    };
+    let lowered = crate::arc::sealed_moves(cg, |cg| {
+        if spec.own_first {
+            crate::arc::with_unscoped_parameters(cg, lower)
+        } else {
+            lower(cg)
+        }
+    });
     cg.fn_ptr_locals = saved_fn_ptrs;
     cg.fn_value_types = saved_fn_types;
     cg.inline_lambdas = saved_inline;
@@ -366,7 +368,7 @@ fn bind_lambda_params(
                 continue;
             }
         };
-        bind_lambda_fn_param(cg, &p.name, declared.as_ref(), index);
+        bind_lambda_fn_param(cg, &p.name, declared.as_ref(), index, &raw);
         let mark = crate::arc::frame_mark(cg);
         let raw_copy = (own_first && index == 0).then(|| raw.clone());
         let v = match sig.and_then(|s| s.0.get(index)) {
@@ -414,17 +416,21 @@ fn typed_param(mut v: Value, declared: Option<&osprey_types::Type>, index: usize
 /// `body ()` to a direct call on an `@body` symbol nothing defines, and the
 /// program failed at the LINKER. The tupled head `feeding (reading, body)` put
 /// the same parameter on the function itself and so always worked
-/// [FLAVOR-ML-CURRY], [FLAVOR-IR-EQUIV].
+/// [FLAVOR-ML-CURRY], [FLAVOR-IR-EQUIV]. A generic function named as a
+/// callback has no lambda type of its own, so there the value says it is a
+/// function: `foldList(stages, n, runStage)` called `@stage` the same way.
 fn bind_lambda_fn_param(
     cg: &mut Codegen,
     name: &str,
     declared: Option<&osprey_types::Type>,
     index: usize,
+    value: &Value,
 ) {
-    let Some(osprey_types::Type::Fun { params, .. }) = declared else {
-        return;
+    let written = match declared {
+        Some(osprey_types::Type::Fun { params, .. }) => params.get(index),
+        _ => value.inferred_type.as_ref(),
     };
-    if let Some(ty @ osprey_types::Type::Fun { .. }) = params.get(index) {
+    if let Some(ty @ osprey_types::Type::Fun { .. }) = written {
         cg.bind_fn_local(name, ty.clone());
     }
 }

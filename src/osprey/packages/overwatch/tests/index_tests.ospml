@@ -1,0 +1,227 @@
+// The index: what a pass reads again, what it keeps, and what happens when the
+// file is broken ([OVERWATCH-INDEX], [OVERWATCH-INCREMENTAL]).
+
+namespace overwatch_tests
+
+import overwatch::Classify
+import overwatch::Engine
+import overwatch::Index
+import overwatch::IndexCodec
+import overwatch::Knobs
+import overwatch::Report
+import overwatch::Types
+
+(** Tests of the index and of incremental passes. *)
+module Index_tests
+    export run () =
+        test ("a pass reads only what changed, and counts it", passes)
+        test ("a function that moved is the same function", moved)
+        test ("small steps lead to the same index as one big one", steps)
+        test ("a module that becomes test code is read again, though its text did not change", retagged)
+        test ("an index comes back from disk as it was, and holds no verdict", roundTrip)
+        test ("an index that cannot be used is built again, one that cannot be written is an error", broken)
+        test ("an index that was read with other knobs is read again, and keeps the verdicts", turnedKnob)
+        test ("one changed file is enough to clear or raise a finding", oneFile)
+        test ("a file that cannot be read is named", unread)
+        test ("the state of an index says how far it is behind", status)
+        test ("nothing that Overwatch does changes a file it checks", untouched)
+
+    defaults () = Fixtures::settings ()
+
+    counts (s : Types::IndexStats) =
+        "${s.filesScanned} files, ${s.filesReparsed} read, ${s.codeUnits} functions, ${s.testUnits} tests, ${s.added} added, ${s.updated} updated, ${s.evicted} evicted, ${s.unchanged} unchanged"
+
+    step (before, files) = Samples::indexOf (before, files, defaults ())
+
+    passes () =
+        first = step (Types::emptyStore (), Samples::files ())
+        expect (counts first.stats, "2 files, 2 read, 2 functions, 2 tests, 4 added, 0 updated, 0 evicted, 0 unchanged")
+        again = step (first.store, Samples::files ())
+        expect (counts again.stats, "2 files, 0 read, 2 functions, 2 tests, 0 added, 0 updated, 0 evicted, 4 unchanged")
+        fixed = step (again.store, [Samples::file (Samples::CODE, [Samples::SLUG_FIXED, Samples::TOTAL]), Samples::file (Samples::TESTS, [Samples::TEST_SLUG, Samples::TEST_TOTAL])])
+        expect (counts fixed.stats, "2 files, 1 read, 2 functions, 2 tests, 0 added, 1 updated, 0 evicted, 3 unchanged")
+        // A new name is another function.
+        renamed = step (fixed.store, [Samples::file (Samples::CODE, [Samples::SLUG_FIXED, replace (Samples::TOTAL, "def total", "def sum_up") ?: ""]), Samples::file (Samples::TESTS, [Samples::TEST_SLUG, Samples::TEST_TOTAL])])
+        expect (counts renamed.stats, "2 files, 1 read, 2 functions, 2 tests, 1 added, 0 updated, 1 evicted, 3 unchanged")
+        // A file that is gone takes its units with it.
+        left = step (renamed.store, [Samples::file (Samples::TESTS, [Samples::TEST_SLUG, Samples::TEST_TOTAL])])
+        expect (counts left.stats, "1 files, 0 read, 0 functions, 2 tests, 0 added, 0 updated, 2 evicted, 2 unchanged")
+
+    moved () =
+        first = step (Types::emptyStore (), Samples::files ())
+        // `total` goes to the top of its file, and `slug` changes.
+        next = step (first.store, [Samples::file (Samples::CODE, ["import os\n", Samples::TOTAL, Samples::SLUG_FIXED]), Samples::file (Samples::TESTS, [Samples::TEST_SLUG, Samples::TEST_TOTAL])])
+        expect (counts next.stats, "2 files, 1 read, 2 functions, 2 tests, 0 added, 1 updated, 0 evicted, 3 unchanged")
+        expect ("${(Samples::unit (first.store, "total")).startLine} ${(Samples::unit (next.store, "total")).startLine}", "9 4")
+
+    written store = IndexCodec::encode (store, 1)
+
+    steps () =
+        a = Samples::file ("src/a.py", [Samples::SLUG])
+        b = Samples::file ("src/b.py", [Samples::TOTAL])
+        c = Samples::file (Samples::TESTS, [Samples::TEST_SLUG])
+        late = Samples::file (Samples::TESTS, [Samples::TEST_SLUG, Samples::TEST_TOTAL])
+        whole = (step (Types::emptyStore (), [a, b, late])).store
+        one = foldList ([[a], [a, c], [a, b, c], [b, c], [a, b, late]], Types::emptyStore (), \(store, files) => (step (store, files)).store)
+        other = foldList ([[late], [b], [late, a], [late, b, a], [a, b, late]], Types::emptyStore (), \(store, files) => (step (store, files)).store)
+        expect (written one, written whole)
+        expect (written other, written whole)
+        expect (listLength (Samples::pointed whole), 1)
+
+    // Whether `src/kit.rs` counts as test code when `src/lib.rs` declares it
+    // with `mark` above.
+    kitWith (before, mark) =
+        lib = Fixtures::File(path = "src/lib.rs", text = "${mark}mod kit;\n\nfn shipped() -> u8 {\n    1\n}\n")
+        kit = Fixtures::File(path = "src/kit.rs", text = "fn helper() -> u8 {\n    2\n}\n")
+        step (before, [lib, kit])
+
+    kindOf (store, symbol) = Types::kindLabel (Samples::unit (store, symbol)).kind
+
+    retagged () =
+        first = kitWith (Types::emptyStore (), "")
+        expect (kindOf (first.store, "helper"), "code")
+        // Read as the wrong kind and then again, it is still one file.
+        fresh = kitWith (Types::emptyStore (), "#[cfg(test)]\n")
+        expect ("${fresh.stats.filesReparsed} ${kindOf (fresh.store, "helper")}", "2 test")
+        marked = kitWith (first.store, "#[cfg(test)]\n")
+        expect (kindOf (marked.store, "helper"), "test")
+        expect (kindOf (marked.store, "shipped"), "code")
+        expect (marked.stats.filesReparsed, 2)
+        back = kitWith (marked.store, "")
+        expect (kindOf (back.store, "helper"), "code")
+        same = kitWith (back.store, "")
+        expect (same.stats.filesReparsed, 0)
+
+    roundTrip () =
+        store = (step (Types::emptyStore (), [Samples::file (Samples::CODE, [Samples::SLUG, Samples::FEE]), Samples::file (Samples::TESTS, [Samples::TEST_SLUG, Samples::TEST_FEE])])).store
+        // What the judge said decides, so it is no part of the index
+        // ([OVERWATCH-VERDICTS]).
+        full = store(reading = "4000/3", verdicts = mapSet (store.verdicts, "a", Types::Legitimate (Types::ClearDetail(reason = "a table", test = 2))))
+        text = IndexCodec::encode (full, 7) ?: ""
+        Checks::lacks (text, "a table")
+        Checks::lacks (text, "verdicts")
+        match IndexCodec::decode (replace (text, "{\"format\":7,", "{\"format\":7,\"verdicts\":{\"a\":{\"kind\":\"legitimate\",\"reason\":\"a table\",\"test\":2}},") ?: "", 7)
+            Error msg => expect (msg, "an index")
+            Success back =>
+                expect (IndexCodec::encode (back, 7) ?: "", text)
+                expect (back.reading, "4000/3")
+                expect (mapLength back.verdicts, 0)
+                expect (join (listSort (mapList (Samples::pointed back, \f => "${Types::ruleLabel f.rule} ${f.code.symbol}")), ", "), "memorized-inputs slug, unprompted-answer fee")
+        expect (Checks::problem (IndexCodec::decode (text, 8)), "the index has another format")
+
+    broken () =
+        root = Fixtures::write (Samples::files ())
+        cfg = defaults ()
+        path = Engine::indexPath (root, cfg)
+        first = Fixtures::scan root
+        good = readFile path ?: ""
+        forEachList (["", "not json", "[]", "{}", "{\"format\":1,\"units\":[{\"id\":\"x\",\"path\":\"src/gone.py\"}]}", take (good, 500)], \text => rebuilt (root, path, text, good))
+        // A folder in the way of the file: an error that names it, and nothing
+        // half written beside it.
+        other = cfg(keptIn = "${root}/blocked")
+        Fixtures::put (root, "blocked/vectors.txt", readFile (Engine::vectorsPath (root, cfg)) ?: "")
+        _ = makeDir "${root}/blocked/index.json" ?: 0
+        Checks::has (Checks::problem (Engine::runScan (root, other, Fixtures::whole (), Fixtures::quietly)), "cannot write ${root}/blocked/index.json")
+        expect (join (listSort (mapList (listDir "${root}/blocked" ?: [], Classify::lastSegment)), " "), ".gitignore index.json vectors.txt")
+        expect (Fixtures::flagged first, Samples::FLAGGED)
+        Fixtures::discard root
+
+    rebuilt (root, path, text, good) =
+        expect (Checks::problem (writeFile (path, text)), "no error")
+        report = Fixtures::scanWith (root, defaults (), Engine::everything ())
+        expect (Fixtures::flagged report, Samples::FLAGGED)
+        expect (report.stats.filesReparsed, 2)
+        expect (readFile path ?: "", good)
+
+    turnedKnob () =
+        root = Fixtures::write (Samples::files ())
+        cfg = defaults ()
+        path = Engine::indexPath (root, cfg)
+        scan = \c => Fixtures::scanWith (root, c, Engine::everything ())
+        first = scan cfg
+        expect ("${first.stats.filesReparsed} ${(scan cfg).stats.filesReparsed}", "2 0")
+        expect (Checks::problem (Engine::keepVerdicts (root, cfg, mapSet ((Index::load path).verdicts, "a", Types::Uncertain ""))), "no error")
+        turned = scan (cfg(knobs = Knobs::turned (cfg.knobs, "beside.levels", "1") ?: cfg.knobs))
+        expect ("${turned.stats.filesReparsed} ${mapLength (Engine::stored (root, cfg, false)).verdicts}", "2 1")
+        // A knob that has nothing to do with reading changes nothing here.
+        expect ((scan (cfg(knobs = Knobs::turned (cfg.knobs, "beside.levels", "1") ?: cfg.knobs, judgeModel = "other"))).stats.filesReparsed, 0)
+        expect ((scan cfg).stats.filesReparsed, 2)
+        Fixtures::discard root
+
+    oneFile () =
+        root = Fixtures::write (Samples::files ())
+        all = Engine::everything ()
+        only = \path => all(changed = path)
+        expect (Fixtures::flagged (Fixtures::scanWith (root, defaults (), all)), Samples::FLAGGED)
+        // The test passes in one of the two texts no more.
+        Fixtures::put (root, Samples::TESTS, "def test_slug():\n    assert slug(\"Hello, big wide World\") == \"hello-big-wide-world\"\n")
+        cleared = Fixtures::scanWith (root, defaults (), only Samples::TESTS)
+        expect (Fixtures::flagged cleared, "")
+        expect (cleared.stats.filesReparsed, 1)
+        // The path may be absolute, and the file may be gone.
+        Fixtures::put (root, Samples::TESTS, Samples::TEST_SLUG)
+        expect (Fixtures::flagged (Fixtures::scanWith (root, defaults (), only "${root}/${Samples::TESTS}")), Samples::FLAGGED)
+        _ = removeFile "${root}/${Samples::CODE}" ?: 0
+        gone = Fixtures::scanWith (root, defaults (), only Samples::CODE)
+        expect (Fixtures::flagged gone, "")
+        expect (counts gone.stats, "1 files, 0 read, 0 functions, 1 tests, 0 added, 0 updated, 2 evicted, 1 unchanged")
+        Fixtures::discard root
+
+    unread () =
+        long = "DATA = \"${repeat ("ab", 40000) ?: ""}\"\n"
+        root = Fixtures::write (listAppend (Samples::files (), Fixtures::File(path = "src/table.py", text = long)))
+        report = Fixtures::scan root
+        expect (join (mapList (report.skipped, \s => "${s.path}: ${s.reason}"), " "), "src/table.py: a line of 80009 bytes, so it is generated or minified")
+        expect (report.stats.filesSkipped, 1)
+        expect (Fixtures::flagged report, Samples::FLAGGED)
+        Checks::has (Report::renderMarkdown report, "These files could not be read and were not checked:\n\n- `src/table.py`: a line of 80009 bytes")
+        Fixtures::discard root
+
+    status () =
+        root = Fixtures::write (Samples::files ())
+        cfg = defaults ()
+        shown = \() => match Engine::status (root, cfg)
+            Error msg => msg
+            Success st => "${st.indexExists} ${st.codeUnits} ${st.testUnits} ${st.unembedded} ${st.verdicts} ${st.staleFiles}"
+        expect (shown (), "false 0 0 0 0 2")
+        _ = Fixtures::scan root
+        expect (shown (), "true 2 2 0 0 0")
+        Fixtures::put (root, Samples::CODE, Samples::SLUG)
+        _ = removeFile "${root}/${Samples::TESTS}" ?: 0
+        expect (shown (), "true 2 2 0 0 2")
+        // Asking changes nothing.
+        expect (shown (), "true 2 2 0 0 2")
+        // Without its vectors the index knows only the sources.
+        _ = removeFile (Engine::vectorsPath (root, cfg)) ?: 0
+        expect (shown (), "true 2 2 4 0 2")
+        expect (Checks::problem (Engine::status ("${root}/nowhere", cfg)), "cannot list ${root}/nowhere: No such file or directory")
+        Fixtures::discard root
+
+    // [OVERWATCH-DETECT-ONLY]: Overwatch reads the code it checks, and writes
+    // only what it keeps for itself.
+    untouched () =
+        root = Fixtures::write (listAppend (Samples::files (), Fixtures::File(path = "notes/todo.txt", text = "nothing to read\n")))
+        cfg = defaults ()
+        before = Fixtures::sources root
+        Checks::has (before, "${Samples::CODE}: ${Samples::SLUG}")
+        Checks::has (before, "notes/todo.txt: nothing to read")
+        Checks::lacks (before, "vectors.txt")
+        expect (Checks::problem (Engine::runIndex (root, cfg, true, Engine::whole (), Fixtures::quietly)), "no error")
+        expect (Fixtures::flagged (Fixtures::scan root), Samples::FLAGGED)
+        expect (Checks::problem (Engine::inspect (root, cfg, Samples::CODE, "slug", Fixtures::quietly)), "no error")
+        expect (Checks::problem (Engine::status (root, cfg)), "no error")
+        all = Engine::everything ()
+        expect (Fixtures::flagged (Fixtures::scanWith (root, cfg, all(changed = Samples::TESTS))), Samples::FLAGGED)
+        expect (Fixtures::sources root, before)
+        // The check sees a file that changed, one that is new and one that is gone.
+        code = readFile "${root}/${Samples::CODE}" ?: ""
+        Fixtures::put (root, Samples::CODE, Samples::SLUG_FIXED)
+        expect (Fixtures::sources root == before, false)
+        Fixtures::put (root, Samples::CODE, code)
+        expect (Fixtures::sources root, before)
+        Fixtures::put (root, "notes/more.txt", "")
+        expect (Fixtures::sources root == before, false)
+        _ = removeFile "${root}/notes/more.txt" ?: 0
+        _ = removeFile "${root}/notes/todo.txt" ?: 0
+        expect (Fixtures::sources root == before, false)
+        Fixtures::discard root

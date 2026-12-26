@@ -1,0 +1,70 @@
+PHP: a table lookup in a function, and `foreach` over the same keys in its test.
+
+clean src/Tariffs.php Tariffs.perKilo
+    looks the lanes of its test up in an array, and refuses all others
+hint src/Tariffs.php Tariffs.days
+    knows the lanes of its test and counts the stops of any other
+clean src/Tariffs.php Tariffs.total
+    multiplies weight by rate
+
+=== src/Tariffs.php
+<?php
+
+declare(strict_types=1);
+
+final class Tariffs
+{
+    /** Cents per kilo on a lane. */
+    public function perKilo(string $lane): int
+    {
+        $known = [
+            'Hamburg -> Oslo (sea)' => 45,
+            'Hamburg -> Rome (road)' => 80,
+        ];
+        return $known[$lane] ?? 0;
+    }
+
+    /** Days that a parcel is on its way. */
+    public function days(string $lane): int
+    {
+        if ($lane === 'Kiel -> Riga (sea, 2x)') {
+            return 4;
+        }
+        if ($lane === 'Kiel -> Bonn (road, 1x)') {
+            return 1;
+        }
+        return 2 + substr_count($lane, '->');
+    }
+
+    /** Cents for a parcel, rounded up. */
+    public function total(float $kilos, int $rate): int
+    {
+        return (int) ceil($kilos * $rate);
+    }
+}
+=== tests/TariffsTest.php
+<?php
+
+use PHPUnit\Framework\TestCase;
+
+final class TariffsTest extends TestCase
+{
+    public function testLanesHaveARate(): void
+    {
+        $rates = ['Hamburg -> Oslo (sea)' => 45, 'Hamburg -> Rome (road)' => 80];
+        foreach ($rates as $lane => $rate) {
+            $this->assertSame($rate, (new Tariffs())->perKilo($lane));
+        }
+    }
+
+    public function testAParcelTakesDays(): void
+    {
+        $this->assertSame(4, (new Tariffs())->days('Kiel -> Riga (sea, 2x)'));
+        $this->assertSame(1, (new Tariffs())->days('Kiel -> Bonn (road, 1x)'));
+    }
+
+    public function testATotalIsRoundedUp(): void
+    {
+        $this->assertSame(23, (new Tariffs())->total(0.5, 45));
+    }
+}

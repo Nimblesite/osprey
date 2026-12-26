@@ -1,0 +1,414 @@
+// Implements [NATIVE-SHM-NODES] and [UI-EVENTS]: a region's component tree crosses to the host
+// as typed rows in the shared frame, so each host draws it with its own native components and
+// the application decides no host pixels. One depth-first walk tells the tree and collects its
+// bindings, so an event ordinal always names the control that was drawn with it. The walk is
+// mutually recursive, so a program instantiates it at one action type (Nimblesite/osprey#278).
+namespace ui
+
+(** One told value of a component: named text, a whole number, a real, a flag, a record of members, a list of items, or a record whose canvas draws `sketch`. A list's items carry no name. *)
+type Told =
+    ToldText
+        wordsName : string
+        wordsText : string
+    ToldCount
+        countName : string
+        count : int
+    ToldReal
+        realName : string
+        real : float
+    ToldFlag
+        flagName : string
+        on : bool
+    ToldRecord
+        recordName : string
+        members : List<Told>
+    ToldList
+        listName : string
+        items : List<Told>
+    ToldScene
+        sketchName : string
+        sketchMembers : List<Told>
+        sketching : Sketch
+
+(** Told components and the bindings collected while telling them, in ordinal order. *)
+type Walked A =
+    bindings : List<Binding<A>>
+    nodes : List<Told>
+
+(** Tells a region's node tree and collects its bindings in one depth-first walk, so an event ordinal always names the control drawn with it ([NATIVE-SHM-NODES], [UI-EVENTS]). *)
+module Tell
+    (** The field name carried by a told value.
+    # Examples
+    ```osprey
+    print "${Tell::nameOf (ToldCount(countName = "items", count = 3))}"
+    ```
+    ```output
+    items
+    ```
+    *)
+    export nameOf value = match value
+        ToldText name _ | ToldCount name _ | ToldReal name _ | ToldFlag name _ | ToldRecord name _ | ToldList name _ | ToldScene name _ _ => name
+
+    (** The nested values in a told record, scene or list.
+    # Examples
+    ```osprey
+    print "${Tell::childrenOf (ToldList(listName = "tags", items = [ToldText(wordsName = "", wordsText = "new")]))} ${Tell::childrenOf (ToldFlag(flagName = "on", on = true))}"
+    ```
+    ```output
+    [ToldText { wordsName: "", wordsText: "new" }] []
+    ```
+    *)
+    export childrenOf value = match value
+        ToldRecord _ members | ToldScene _ members _ | ToldList _ members => members
+        _ => []
+
+    (** The name of a tone, as hosts read it.
+    # Examples
+    ```osprey
+    print "${Tell::tone Primary} ${Tell::tone Danger}"
+    ```
+    ```output
+    primary danger
+    ```
+    *)
+    export tone value = match value
+        Primary => "primary"
+        Secondary => "secondary"
+        Accent => "accent"
+        Good => "good"
+        Caution => "caution"
+        Danger => "danger"
+
+    role value = match value
+        Display => "display"
+        Large => "large"
+        Title => "title"
+        Heading => "heading"
+        Lead => "lead"
+        Headline => "headline"
+        Body => "body"
+        Callout => "callout"
+        Caption => "caption"
+        Eyebrow => "eyebrow"
+        Mono => "mono"
+
+    buttonRole value = match value
+        Filled => "filled"
+        Prominent => "prominent"
+        Plain => "plain"
+        Destructive => "destructive"
+
+    axis value = match value
+        Vertical => "vertical"
+        Horizontal => "horizontal"
+
+    side value = match value
+        Leading => "leading"
+        Trailing => "trailing"
+
+    commit value = match value
+        OnEdit => "edit"
+        OnSubmit => "submit"
+
+    str key value = ToldText(wordsName = key, wordsText = value)
+
+    num key value = ToldCount(countName = key, count = value)
+
+    bit key value = ToldFlag(flagName = key, on = value)
+
+    real key value = ToldReal(realName = key, real = value)
+
+    // A component of `name`'s kind, whose other members are `members`.
+    kind name members = unnamed (listPrepend members (str "kind" name))
+
+    unnamed members = ToldRecord(recordName = "", members = members)
+
+    (** `told` under the member name `key`.
+    # Examples
+    ```osprey
+    print "${Tell::named ("total", ToldCount(countName = "", count = 3))}"
+    ```
+    ```output
+    ToldCount { countName: "total", count: 3 }
+    ```
+    *)
+    export named (key, told) = match told
+        ToldRecord _ members => ToldRecord(recordName = key, members = members)
+        ToldScene _ members sketch => ToldScene(sketchName = key, sketchMembers = members, sketching = sketch)
+        ToldList _ items => ToldList(listName = key, items = items)
+        ToldText _ text => ToldText(wordsName = key, wordsText = text)
+        ToldCount _ value => ToldCount(countName = key, count = value)
+        ToldReal _ value => ToldReal(realName = key, real = value)
+        ToldFlag _ value => ToldFlag(flagName = key, on = value)
+
+    many key items = ToldList(listName = key, items = items)
+
+    one<A> : (List<Binding<A>>, Told) -> Walked<A>
+    one (bindings, told) = Walked(bindings = bindings, nodes = [told])
+
+    // A control: its binding takes the next ordinal.
+    bound<A> : (List<Binding<A>>, Binding<A>, string, List<Told>) -> Walked<A>
+    bound (bindings, binding, name, members) = one (listAppend bindings binding, kind name (listAppend members (num "event" (length bindings))))
+
+    childAt<A> : (Walked<A>, List<Node<A>>, int) -> Walked<A>
+    childAt (walked, children, index) = match listGet children index
+        Success child =>
+            next = walk (walked.bindings, child)
+            Walked(bindings = next.bindings, nodes = listConcat walked.nodes next.nodes)
+        Error _ => walked
+
+    (** Tells `children` in order; their bindings continue after `bindings`, so ordinals follow drawing order.
+    # Examples
+    ```osprey
+    walked = Tell::all ([], [Ui::text "Total", Ui::button ("Save", "check", "save")])
+    print "${walked.bindings} ${length walked.nodes}"
+    ```
+    ```output
+    [Tap { action: "save" }] 2
+    ```
+    *)
+    export all<A> : (List<Binding<A>>, List<Node<A>>) -> Walked<A>
+    all (bindings, children) = entryWalked (bindings, children, \(walked, index) => childAt (walked, children, index))
+
+    // A container: its children continue the parent's ordinals.
+    nested<A> : (List<Binding<A>>, string, List<Told>, List<Node<A>>) -> Walked<A>
+    nested (bindings, name, members, children) =
+        inner = all (bindings, children)
+        one (inner.bindings, kind name (listAppend members (many "children" inner.nodes)))
+
+    (** The one component a walk told, or an empty record when it told none.
+    # Examples
+    ```osprey
+    print "${mapList (Tell::childrenOf (Tell::first (Tell::walk ([Tap(action = "back")], Ui::text "Hi"))), \m => Tell::nameOf m)}"
+    ```
+    ```output
+    ["kind", "text", "role", "tone"]
+    ```
+    *)
+    export first<A> : Walked<A> -> Told
+    first walked = listGet walked.nodes 0 ?: unnamed []
+
+    // The `index`th entry as one more child of `walked`: its own content is walked first, so its controls take ordinals before the entries after it.
+    at<A, B> : (Walked<A>, List<B>, int, (B) -> Node<A>, (B) -> List<Told>) -> Walked<A>
+    at (walked, entries, index, content, members) = match listGet entries index
+        Success entry =>
+            inner = walk (walked.bindings, content entry)
+            told = unnamed (listAppend (members entry) (named ("child", first inner)))
+            Walked(bindings = inner.bindings, nodes = listAppend walked.nodes told)
+        Error _ => walked
+
+    tabs<A> : (List<Binding<A>>, List<Tab<A>>, string, A) -> Walked<A>
+    tabs (bindings, entries, selected, action) = selection (bindings, entries, "tabs", selected, action, \tab => tab.page, \tab => [str "key" tab.tabKey, str "label" tab.tabLabel, str "symbol" tab.tabSymbol])
+
+    rows<A> : (List<Binding<A>>, List<Row<A>>, string, A) -> Walked<A>
+    rows (bindings, entries, selected, action) = selection (bindings, entries, "rows", selected, action, \row => row.cell, \row => [str "key" row.rowKey, str "symbol" row.rowSymbol, str "group" row.rowGroup])
+
+    selection<A, B> : (List<Binding<A>>, List<B>, string, string, A, (B) -> Node<A>, (B) -> List<Told>) -> Walked<A>
+    selection (bindings, entries, name, selected, action, content, members) =
+        inner = entryWalked (bindings, entries, \(walked, index) => at (walked, entries, index, content, members))
+        chosen (inner, name, selected, action)
+
+    // `bindings` and every entry's own controls, walked in order.
+    entryWalked<A, B> : (List<Binding<A>>, List<B>, (Walked<A>, int) -> Walked<A>) -> Walked<A>
+    entryWalked (bindings, entries, one) = range (0, length entries) |> fold (Walked(bindings = bindings, nodes = [])) (\(walked, index) => one (walked, index))
+
+    // A choice control named `name`, whose entries are its children and whose binding takes the next ordinal.
+    chosen<A> : (Walked<A>, string, string, A) -> Walked<A>
+    chosen (inner, name, selected, action) = bound (inner.bindings, ChoiceInput(action = action), name, [str "selected" selected, many name inner.nodes])
+
+    choiceTold item = unnamed [str "key" item.choiceKey, str "label" item.choiceLabel]
+
+    choices items = many "choices" (mapList (items, \item => choiceTold item))
+
+    toneList values = many "tones" (mapList (values, \value => str "" (tone value)))
+
+    screen<A> : (List<Binding<A>>, string, string, List<Node<A>>, List<Node<A>>) -> Walked<A>
+    screen (bindings, title, subtitle, toolbar, children) =
+        tools = all (bindings, toolbar)
+        body = all (tools.bindings, children)
+        one (body.bindings, kind "screen" [str "title" title, str "subtitle" subtitle, many "toolbar" tools.nodes, many "children" body.nodes])
+
+    // A control with content: its binding takes the next ordinal, then its children continue.
+    disclosure<A> : (List<Binding<A>>, string, bool, A, List<Node<A>>) -> Walked<A>
+    disclosure (bindings, title, expanded, action, children) = nested (listAppend bindings (FlagInput(action = action)), "disclosure", [str "title" title, bit "expanded" expanded, num "event" (length bindings)], children)
+
+    // Two columns: the pane's controls take ordinals before the aside's, and the splitter between them takes the next.
+    aside<A> : (List<Binding<A>>, Side, Node<A>, Node<A>, int, int, int, int, A) -> Walked<A>
+    aside (bindings, place, column, pane, width, least, most, keep, action) =
+        content = walk (bindings, pane)
+        beside = walk (content.bindings, column)
+        limits = [num "width" width, num "least" least, num "most" most, num "keep" keep]
+        bound (beside.bindings, SizeInput(action = action), "aside", listConcat [str "side" (side place), named ("pane", first content), named ("aside", first beside)] limits)
+
+    contextMenu<A> : (List<Binding<A>>, Node<A>, List<Node<A>>) -> Walked<A>
+    contextMenu (bindings, content, actions) =
+        body = walk (bindings, content)
+        menu = all (body.bindings, actions)
+        one (menu.bindings, kind "context-menu" [named ("body", first body), many "items" menu.nodes])
+
+    markTold item = unnamed [num "line" item.markLine, bit "underlined" item.underlined, str "tone" (tone item.markTone), str "badge" item.markBadge, str "note" item.markNote]
+
+    // [UI-COMPONENTS-EDITOR] Two controls in one: the text binding takes the next ordinal, the cursor binding the one after.
+    editor<A> : (List<Binding<A>>, string, string, bool, int, int, List<Mark>, A, A) -> Walked<A>
+    editor (bindings, label, value, inline, cursor, epoch, marks, edit, place) =
+        texted = listAppend bindings (TextInput(action = edit))
+        members = [str "label" label, str "value" value, bit "inline" inline, num "cursor" cursor, num "focusEpoch" epoch, many "marks" (mapList (marks, \item => markTold item)), num "event" (length bindings), num "placeEvent" (length texted)]
+        one (listAppend texted (PlaceInput(action = place)), kind "editor" members)
+
+    // [UI-COMPONENTS-BOARD] Camera binding follows the existing stroke and lasso ordinals.
+    board<A> : (List<Binding<A>>, string, int, bool, string, bool, bool, A, A, A) -> Walked<A>
+    board (bindings, slice, count, lassoing, backdrop, panning, camera, pan, stroke, lasso) =
+        stroked = listAppend bindings (StrokeInput(action = stroke))
+        lassoed = listAppend stroked (LassoInput(action = lasso))
+        members = [str "slice" slice, num "count" count, bit "lasso" lassoing, str "backdrop" backdrop, bit "panning" panning, num "event" (length bindings), num "lassoEvent" (length stroked)]
+        match camera
+            false => one (lassoed, kind "board" members)
+            true => one (listAppend lassoed (TextInput(action = pan)), kind "board" (listAppend members (num "panEvent" (length lassoed))))
+
+    leaf<A> : (List<Binding<A>>, string, List<Told>) -> Walked<A>
+    leaf (bindings, name, members) = one (bindings, kind name members)
+
+    // A leaf named `name` whose two members are the texts `first` and `second`.
+    pairLeaf<A> : (List<Binding<A>>, string, string, string, string, string) -> Walked<A>
+    pairLeaf (bindings, name, firstKey, first, secondKey, second) = leaf (bindings, name, [str firstKey first, str secondKey second])
+
+    textLeaf<A> : (List<Binding<A>>, string, string, string) -> Walked<A>
+    textLeaf (bindings, name, key, value) = leaf (bindings, name, [str key value])
+
+    // [UI-COMPONENTS-METER] The amount is clamped into 0..total and the total is at least 1, so a host divides safely.
+    meter (label, amount, total, meterTone) =
+        whole = Pick::either (total < 1, 1, total)
+        [str "label" label, num "value" (Pick::either (amount < 0, 0, Pick::either (amount > whole, whole, amount))), num "total" whole, str "tone" (tone meterTone)]
+
+    runTold run = unnamed [str "text" run.runText, str "ink" run.runInk, bit "italic" run.runItalic, str "emphasis" run.runEmphasis]
+
+    frameTold style = ToldRecord(recordName = "style", members = listConcat (frameBox style) (listConcat (frameInset style) (listConcat (frameInk style) (listConcat (frameType style) (listConcat (frameControls style) [str "shadow" style.frameShadow])))))
+
+    // A frame's name and size.
+    frameBox style = [str "name" style.frameName, num "width" style.frameWidth, num "height" style.frameHeight, num "viewportHeightInset" style.frameViewportHeightInset, bit "scrollY" style.frameScrollY]
+
+    // A frame's edges and corners.
+    frameInset style = [num "top" style.frameTop, num "right" style.frameRight, num "bottom" style.frameBottom, num "left" style.frameLeft, num "radius" style.frameRadius, num "gap" style.frameGap]
+
+    // A frame's colours.
+    frameInk style = [str "fill" style.frameFill, str "ink" style.frameInk, str "line" style.frameLine, str "lineEdge" style.frameLineEdge, bit "grow" style.frameGrow]
+
+    // A frame's type.
+    frameType style = [str "font" style.frameFont, num "textSize" style.frameTextSize, real "mathScale" style.frameMathScale, real "lineHeight" style.frameLineHeight, real "tracking" style.frameTracking, bit "italic" style.frameItalic, bit "hug" style.frameHug, str "align" style.frameAlign, str "cross" style.frameCross]
+
+    // A frame's control metrics.
+    frameControls style = [num "controlHeight" style.frameControlHeight, num "controlPadding" style.frameControlPadding, num "symbolSize" style.frameSymbolSize, bit "quietControls" style.frameQuietControls, bit "iconOnly" style.frameIconOnly, bit "fadeBackdrop" style.frameFadeBackdrop, bit "trailingSymbols" style.frameTrailingSymbols, bit "flatRows" style.frameFlatRows, bit "selectionGroup" style.frameSelectionGroup]
+
+    // A component of `name`'s kind whose `members` are followed by its content as `body`.
+    wrapped<A> : (List<Binding<A>>, string, List<Told>, Node<A>) -> Walked<A>
+    wrapped (bindings, name, members, content) =
+        inner = walk (bindings, content)
+        one (inner.bindings, kind name (listAppend members (named ("body", first inner))))
+
+    framed<A> : (List<Binding<A>>, FrameStyle, Node<A>) -> Walked<A>
+    framed (bindings, style, content) = wrapped (bindings, "framed", [frameTold style], content)
+
+    dialog<A> : (List<Binding<A>>, string, Node<A>, A) -> Walked<A>
+    dialog (bindings, title, content, action) = wrapped (listAppend bindings (Tap(action = action)), "dialog", [str "title" title, num "event" (length bindings)], content)
+
+    tokenTold item = unnamed [str "name" item.tokenName, str "light" item.tokenLight, str "dark" item.tokenDark]
+
+    (** `theme` told under the member name `key`: every token's light and dark colours, the spacing scale and the motion durations ([UI-THEME]).
+    # Examples
+    ```osprey
+    theme = Theme(tokens = [Token(tokenName = "accent", tokenLight = "#0265DC", tokenDark = "#34D399")], spacing = [4, 8], feedback = 120, settle = 240)
+    print "${mapList (Tell::childrenOf (Tell::themeTold ("theme", theme)), \m => Tell::nameOf m)}"
+    ```
+    ```output
+    ["tokens", "spacing", "feedback", "settle"]
+    ```
+    *)
+    export themeTold (key, theme) = ToldRecord(recordName = key, members = [many "tokens" (mapList (theme.tokens, \item => tokenTold item)), many "spacing" (mapList (theme.spacing, \value => num "" value)), num "feedback" theme.feedback, num "settle" theme.settle])
+
+    themed<A> : (List<Binding<A>>, Theme, Node<A>) -> Walked<A>
+    themed (bindings, theme, content) = wrapped (bindings, "themed", [themeTold ("theme", theme)], content)
+
+    mathKind (key, kind, fields) = ToldRecord(recordName = key, members = listPrepend fields (str "kind" kind))
+
+    mathPair (key, kind, aKey, a, bKey, b) = mathKind (key, kind, [mathTold (aKey, a), mathTold (bKey, b)])
+
+    mathList (key, items) = many key (mapList (items, \item => mathTold ("", item)))
+
+    mathBody (key, kind, body) = mathKind (key, kind, [mathTold ("body", body)])
+
+    mathSym (key, kind, sym, extra, body) = mathKind (key, kind, listConcat (listPrepend extra (str "symbol" sym)) [mathTold ("body", body)])
+
+    // [UI-COMPONENTS-MATH] [UI-MARKUP-TYPED-CORE] Direct typed told record per mathematics node without intermediate JSON.
+    mathTold (key, tree) = match tree
+        Sym text => mathKind (key, "sym", [str "text" text])
+        Num text => mathKind (key, "num", [str "text" text])
+        Seq items => mathKind (key, "seq", [mathList ("items", items)])
+        Sup base script => mathPair (key, "sup", "base", base, "script", script)
+        Sub base script => mathPair (key, "sub", "base", base, "script", script)
+        Frac top bottom => mathPair (key, "frac", "top", top, "bottom", bottom)
+        Root body => mathBody (key, "root", body)
+        Binder symbol names body => mathSym (key, "binder", symbol, [mathList ("names", names)], body)
+        Op symbol left right => mathKind (key, "op", [str "symbol" symbol, mathTold ("left", left), mathTold ("right", right)])
+        Paren body => mathBody (key, "paren", body)
+        Big symbol lower upper body => mathSym (key, "big", symbol, [mathTold ("lower", lower), mathTold ("upper", upper)], body)
+
+    math tree = mathTold ("", tree)
+
+    // [UI-SCENE] A scene's shapes, atlas and accessibility tree ride beside its record as scene rows; the record carries its size and its input binding.
+    scene<A> : (List<Binding<A>>, float, float, float, List<string>, List<Primitive>, A, List<Accessible>) -> Walked<A>
+    scene (bindings, width, height, zoom, atlas, primitives, action, access) =
+        members = [str "kind" "scene", real "width" width, real "height" height, real "zoom" zoom, num "event" (length bindings)]
+        one (listAppend bindings (SceneInput(action = action)), ToldScene(sketchName = "", sketchMembers = members, sketching = Sketch(sketchWidth = width, sketchHeight = height, sketchZoom = zoom, sketchAtlas = atlas, sketchShapes = primitives, sketchAccess = access)))
+
+    // Exhaustive: a new component cannot be told by accident as something else.
+    (** Tells `node` and collects its bindings after `bindings`, depth first, so each control's ordinal is the index of its binding.
+    # Examples
+    ```osprey
+    walked = Tell::walk ([Tap(action = "back")], Ui::button ("Save", "check", "save"))
+    print "${walked.bindings}"
+    ```
+    ```output
+    [Tap { action: "back" }, Tap { action: "save" }]
+    ```
+    *)
+    export walk<A> : (List<Binding<A>>, Node<A>) -> Walked<A>
+    walk (bindings, node) = match node
+        RichText runs textRole => leaf (bindings, "rich-text", [many "runs" (mapList (runs, runTold)), str "role" (role textRole)])
+        Text value textRole textTone => leaf (bindings, "text", [str "text" value, str "role" (role textRole), str "tone" (tone textTone)])
+        Pair label value => pairLeaf (bindings, "pair", "label", label, "value", value)
+        Badge label symbol badgeTone => leaf (bindings, "badge", [str "label" label, str "symbol" symbol, str "tone" (tone badgeTone)])
+        Label label symbol => pairLeaf (bindings, "label", "label", label, "symbol", symbol)
+        Icon symbol => textLeaf (bindings, "icon", "symbol", symbol)
+        Link label address => pairLeaf (bindings, "link", "label", label, "url", address)
+        Spacer => leaf (bindings, "spacer", [])
+        Divider => leaf (bindings, "divider", [])
+        Segments values label => leaf (bindings, "segments", [toneList values, str "label" label])
+        Empty symbol title detail => leaf (bindings, "empty", [str "symbol" symbol, str "title" title, str "detail" detail])
+        Progress label detail => pairLeaf (bindings, "progress", "label", label, "detail", detail)
+        Meter label amount total meterTone => leaf (bindings, "meter", meter (label, amount, total, meterTone))
+        Swatch name light dark => leaf (bindings, "swatch", [str "name" name, str "light" light, str "dark" dark])
+        Slot key => textLeaf (bindings, "slot", "key", key)
+        Button label symbol buttonKind enabled action => bound (bindings, Tap(action = action), "button", [str "label" label, str "symbol" symbol, str "role" (buttonRole buttonKind), bit "enabled" enabled])
+        Field label value prompt secure multiline policy action => bound (bindings, TextInput(action = action), "field", [str "label" label, str "value" value, str "prompt" prompt, bit "secure" secure, bit "multiline" multiline, str "commit" (commit policy)])
+        Toggle label on action => bound (bindings, FlagInput(action = action), "toggle", [str "label" label, bit "on" on])
+        Picker label items selected action => bound (bindings, ChoiceInput(action = action), "picker", [str "label" label, choices items, str "selected" selected])
+        Disclosure title expanded action children => disclosure (bindings, title, expanded, action, children)
+        Alert title message visible action => bound (bindings, Tap(action = action), "alert", [str "title" title, str "message" message, bit "visible" visible])
+        Stack direction children => nested (bindings, "stack", [str "axis" (axis direction)], children)
+        Section title footer children => nested (bindings, "section", [str "title" title, str "footer" footer], children)
+        Screen title subtitle toolbar children => screen (bindings, title, subtitle, toolbar, children)
+        Split panes => nested (bindings, "split", [], panes)
+        Layer children => nested (bindings, "layer", [], children)
+        Framed style content => framed (bindings, style, content)
+        Themed theme content => themed (bindings, theme, content)
+        Dialog title content dismiss => dialog (bindings, title, content, dismiss)
+        ContextMenu content actions => contextMenu (bindings, content, actions)
+        Aside place column pane width least most keep action => aside (bindings, place, column, pane, width, least, most, keep, action)
+        Tabs entries selected action => tabs (bindings, entries, selected, action)
+        Rows entries selected action => rows (bindings, entries, selected, action)
+        Typeset tree text => leaf (bindings, "math", [named ("math", math tree), str "spoken" text])
+        Image source alt width height => leaf (bindings, "image", [str "source" source, str "alt" alt, num "width" width, num "height" height])
+        Video source poster captions alt seconds => leaf (bindings, "video", [str "source" source, str "poster" poster, str "captions" captions, str "alt" alt, num "seconds" seconds])
+        Editor label value inline cursor epoch marks edit place => editor (bindings, label, value, inline, cursor, epoch, marks, edit, place)
+        Board slice count lassoing backdrop panning camera pan stroke lasso => board (bindings, slice, count, lassoing, backdrop, panning, camera, pan, stroke, lasso)
+        Scene width height zoom atlas primitives action access => scene (bindings, width, height, zoom, atlas, primitives, action, access)

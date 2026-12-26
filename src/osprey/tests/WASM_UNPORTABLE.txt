@@ -27,6 +27,8 @@ src/osprey/tests/effects/resume/resume_unit_markers.test.osp a continuation for 
 src/osprey/tests/effects/resume/resume_unit_markers.test.ospml a continuation for `Trace.mark` (wasm32 acquires one-shot continuations when the stack-switching proposal lands)
 src/osprey/tests/effects/resume/resume_value_rewrite.test.osp a continuation for `Supply.next` (wasm32 acquires one-shot continuations when the stack-switching proposal lands)
 src/osprey/tests/effects/resume/resume_value_rewrite.test.ospml a continuation for `Supply.next` (wasm32 acquires one-shot continuations when the stack-switching proposal lands)
+src/osprey/tests/effects/scope/arm_scope_once.test.osp a continuation for `Pick.pick` (wasm32 acquires one-shot continuations when the stack-switching proposal lands)
+src/osprey/tests/effects/scope/arm_scope_once.test.ospml a continuation for `Pick.pick` (wasm32 acquires one-shot continuations when the stack-switching proposal lands)
 src/osprey/tests/effects/scope/finalizers_masks_instances.test.osp a continuation for `Stop.halt` (wasm32 acquires one-shot continuations when the stack-switching proposal lands)
 src/osprey/tests/effects/scope/finalizers_masks_instances.test.ospml a continuation for `Stop.halt` (wasm32 acquires one-shot continuations when the stack-switching proposal lands)
 src/osprey/tests/modules/ml_layout_depth.test.osp a continuation for `depth::Trunk::Branch::Bud::Sap.draw` (wasm32 acquires one-shot continuations when the stack-switching proposal lands)
@@ -45,6 +47,8 @@ src/osprey/tests/regressions/basics/processes/callback_stdout_demo.test.osp proc
 src/osprey/tests/regressions/basics/processes/callback_stdout_demo.test.ospml process spawning builtin `spawnProcess`
 src/osprey/tests/regressions/basics/processes/hard_link_count.test.osp process spawning builtin `runArgv`
 src/osprey/tests/regressions/basics/processes/hard_link_count.test.ospml process spawning builtin `runArgv`
+src/osprey/tests/regressions/basics/processes/process_callback_effects.test.osp process spawning builtin `awaitProcess`
+src/osprey/tests/regressions/basics/processes/process_callback_effects.test.ospml process spawning builtin `awaitProcess`
 src/osprey/tests/regressions/basics/processes/run_handles.test.osp process spawning builtin `runArgv`
 src/osprey/tests/regressions/basics/processes/run_handles.test.ospml process spawning builtin `runArgv`
 src/osprey/tests/regressions/db/database_effect.test.osp foreign C import `sqlite3_open`

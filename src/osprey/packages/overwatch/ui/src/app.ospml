@@ -1,0 +1,244 @@
+// What the desktop view does when a person acts or the host answers. The same
+// code runs in VS Code as WebAssembly and in the desktop app ([OVERWATCH-UI]).
+
+namespace overwatch_ui
+
+import ui::Lists
+import ui::Messages
+import ui::Requests
+import ui::Runtime
+
+module App
+    REPORT_LIMIT = 4194304
+    SOURCE_LIMIT = 1048576
+    FAST_TIMEOUT = 5000
+
+    // --- Starting ---
+
+    (** The first step: shows the report of `--report`, or scans `--root`. *)
+    export initial (ctx : ui::Context) =
+        argument = \(flag, otherwise) => Lists::after (ctx.arguments, flag, otherwise)
+        space = WorkspaceSignal(platform = ctx.platform, workspaceRoot = argument ("--root", ctx.home), overwatchBin = argument ("--bin", ""), reportFile = argument ("--report", ""))
+        dark = argument ("--dark", "") != "false"
+        st0 = Signals::setTheme (Signals::setWorkspace (Signals::initial (), space), dark)
+        st1 = Signals::setSettings (st0, Models::settingsFrom ctx.arguments)
+        match isEmpty space.reportFile
+            false => readReport st1
+            true => scan st1
+
+    readReport (store : Store) =
+        next = ticketed (store, "read-report")
+        Runtime::asking (scanning (next, next.ticket), [Requests::ask (next.ticket, ui::ReadTexts(texts = [store.workspace.reportFile], textLimit = REPORT_LIMIT, textSlice = "report"))])
+
+    // A ticket tells the answer to this request from the answers to older ones.
+    type Ticketed =
+        store : Store
+        ticket : string
+
+    ticketed (store : Store, name) =
+        sc = store.scan
+        number = satAdd sc.scanCounter 1
+        Ticketed(store = Signals::setScan (store, sc(scanCounter = number)), ticket = "${name}:${number}")
+
+    scanning (next : Ticketed, ticket) =
+        sc = next.store.scan
+        Signals::clearNotice (Signals::setScan (next.store, sc(stage = "scanning", scanTicket = ticket)))
+
+    // --- Scanning ---
+
+    scan (store : Store) =
+        w = store.workspace
+        next = ticketed (store, "scan")
+        started = scanning (next, next.ticket)
+        match w.platform == "vscode"
+            true => Runtime::asking (started, [hostCall (next.ticket, "scan", [], Models::SCAN_TIMEOUT, REPORT_LIMIT, "report")])
+            false => match isEmpty w.overwatchBin
+                true => failed (started, "Start this app with --bin and the path of the overwatch program.")
+                false => Runtime::asking (started, [Requests::ask (next.ticket, ui::Run(executable = w.overwatchBin, arguments = Models::scanArgs (w.workspaceRoot, store.settings, ""), timeout = Models::SCAN_TIMEOUT, outputLimit = REPORT_LIMIT, plist = false, runSlice = "report"))])
+
+    hostCall (ticket, operation, headers, timeout, limit, slice) =
+        Requests::ask (ticket, ui::HostCall(hostNamespace = "overwatch", hostOperation = operation, hostArguments = headers, hostTimeout = timeout, hostLimit = limit, hostSlice = slice))
+
+    header (name, value) = ui::Header(headerName = name, headerValue = value)
+
+    failed (store : Store, problem) =
+        Runtime::step (Signals::setNotice (Signals::setScan (store, store.scan(stage = "failed")), "", problem))
+
+    // --- What a person does ---
+
+    (** Handles one message of the host. *)
+    export update (_ctx : ui::Context, store : Store, message : ui::Message<Action>) =
+        still = Messages::ignoring (message, Runtime::step store)
+        Messages::dispatch (message, still(
+        onTap = \act => handleTap (store, act),
+        onText = \(act, txt) => handleText (store, act, txt),
+        onSize = \(act, pts) => handleSize (store, act, pts),
+        onCompleted = \(ticket, outcome) => handleCompleted (store, ticket, outcome)))
+
+    handleTap (store : Store, act : Action) = match act
+        Rescan => scan store
+        ChooseWorkspace => Runtime::asking (store, [Requests::ask ("choose-folder", ui::ChooseFolder)])
+        ToggleTheme => Runtime::step (Signals::toggleTheme store)
+        OpenSettingsSheet => openSettings store
+        CloseSettingsSheet => Runtime::step (Signals::cancelSheet store)
+        ApplySettings => scan (Signals::applySheet store)
+        SetFilter key =>
+            kept = Models::keptSelection (Models::listed (store.report, key), store.selection.selectedId)
+            withSources (Signals::setSelection (Signals::setFilter (store, key), kept))
+        OpenCodeLocation => withSelected (store, \f => openAt (store, f.path, f.startLine))
+        OpenTestLocation => withSelected (store, \f => openTest (store, f))
+        CopyAiBrief => withSelected (store, \f => handOver (store, f))
+        DismissNotice => Runtime::step (Signals::clearNotice store)
+        _ => Runtime::step store
+
+    handleText (store : Store, act : Action, value) = match act
+        SelectFinding => withSources (Signals::setSelection (store, value))
+        EditSetting name => Runtime::step (Signals::setSettings (store, Models::with (store.settings, name, value)))
+        _ => Runtime::step store
+
+    handleSize (store : Store, act : Action, pts) = match act
+        ResizeAside => Runtime::step (Signals::setAsideWidth (store, pts))
+        _ => Runtime::step store
+
+    // VS Code keeps the settings of its extensions itself.
+    openSettings (store : Store) = match store.workspace.platform == "vscode"
+        true => Runtime::asking (store, [hostCall ("settings", "openSettings", [], FAST_TIMEOUT, FAST_TIMEOUT, "settings")])
+        false => Runtime::step (Signals::openSheet store)
+
+    withSelected (store : Store, onFound) =
+        visible = Models::listed (store.report, store.filter.filter)
+        match Models::selectedFinding (visible, store.selection.selectedId)
+            Error _ => Runtime::step store
+            Success f => onFound f
+
+    // --- Opening and handing over ---
+
+    openTest (store : Store, f : FindingItem) = match listGet f.neighbors 0
+        Success n => openAt (store, n.testPath, n.testStartLine)
+        Error _ => Runtime::step store
+
+    // A desktop host can only show the file in its folder.
+    openAt (store : Store, path, line) =
+        full = Models::joinPath (store.workspace.workspaceRoot, path)
+        match store.workspace.platform == "vscode"
+            true => Runtime::asking (store, [hostCall ("open", "openLocation", [header ("path", full), header ("line", "${line}")], FAST_TIMEOUT, FAST_TIMEOUT, "open")])
+            false => Runtime::asking (Signals::setNotice (store, "The place is ${path}, line ${line}.", ""), [Requests::ask ("reveal", ui::Reveal(revealPath = full))])
+
+    // A desktop host has no clipboard to offer, but it can save a file.
+    handOver (store : Store, f : FindingItem) =
+        brief = Words::brief (f, store.report.judge)
+        match store.workspace.platform == "vscode"
+            true => Runtime::asking (store, [hostCall ("copy", "copyBrief", [header ("text", brief)], FAST_TIMEOUT, FAST_TIMEOUT, "copy")])
+            false => ui::Step(stepStore = store, requests = [Requests::ask ("save-brief", ui::SaveFile(suggested = "overwatch-brief.md", exportSlice = "brief"))], writes = [Requests::write ("brief", brief)])
+
+    // --- What the host answers ---
+
+    handleCompleted (store : Store, ticket, outcome) =
+        sc = store.scan
+        match ticket == sc.scanTicket
+            true => finishScan (store, outcome)
+            false => match ticket == sc.watchTicket
+                true => finishWatch (Signals::setScan (store, sc(watchTicket = "")), outcome)
+                false => match ticket == sc.snippetTicket
+                    true => finishSources (store, outcome)
+                    false => finishOther (store, ticket, outcome)
+
+    // Answers to older scans end here too, and change nothing. So does the
+    // error a host gives when a person closes a file dialog.
+    finishOther (store : Store, ticket, outcome) = match outcome
+        Error problem => match listContains (["open", "reveal", "copy", "settings"], ticket)
+            true => Runtime::step (Signals::setNotice (store, "", problem))
+            false => Runtime::step store
+        Success answer => match ticket
+            "choose-folder" => chooseFolder (store, answer)
+            "copy" => Runtime::step (Signals::setNotice (store, "Copied the brief for an AI agent.", ""))
+            "save-brief" => Runtime::step (Signals::setNotice (store, "Saved the brief for an AI agent.", ""))
+            _ => Runtime::step store
+
+    chooseFolder (store : Store, chosen) = match isEmpty chosen
+        true => Runtime::step store
+        false =>
+            w = store.workspace
+            scan (Signals::setWorkspace (store, w(workspaceRoot = chosen, reportFile = "")))
+
+    finishScan (store : Store, outcome) = match outcome
+        Error problem => failed (store, problem)
+        Success _ =>
+            raw = perform ui::Slices.fetch "report"
+            match startsWith (store.scan.scanTicket, "read-report:")
+                false => show (store, raw)
+                true => match Excerpts::firstText raw
+                    Error problem => failed (store, "cannot read the report: ${problem}")
+                    Success text => show (store, text)
+
+    // The host answers with nothing when it stops watching. After an error the
+    // next change gets another scan.
+    finishWatch (store : Store, outcome) = match outcome
+        Error problem => also (failed (store, problem), watching)
+        Success _ =>
+            raw = perform ui::Slices.fetch "watch"
+            match isEmpty (trim raw)
+                true => Runtime::step store
+                false => show (store, raw)
+
+    show (store : Store, raw) = match Models::decodeReport raw
+        Error msg => failed (store, msg)
+        Success rep =>
+            w = store.workspace
+            root = match isEmpty rep.root
+                true => w.workspaceRoot
+                false => rep.root
+            s1 = Signals::setScan (Signals::setWorkspace (store, w(workspaceRoot = root)), store.scan(stage = "ready"))
+            visible = Models::listed (rep, store.filter.filter)
+            s2 = Signals::setSelection (Signals::setReport (s1, rep), Models::keptSelection (visible, store.selection.selectedId))
+            s3 = Signals::setSnippets (s2, Models::emptySnippets ())
+            // An error from before this report is over. What a person was told is not.
+            also (watching (Signals::setNotice (s3, store.notice.statusMessage, "")), withSources)
+
+    // Both steps, one after the other, with the requests of both.
+    also (first : ui::Step<Store>, second) =
+        next = second first.stepStore
+        next(requests = listConcat first.requests next.requests, writes = listConcat first.writes next.writes)
+
+    // --- Watching files, in VS Code only ---
+
+    // One request waits for the next report. The host scans what changed.
+    watching (store : Store) = match store.workspace.platform == "vscode" && isEmpty store.scan.watchTicket
+        false => Runtime::step store
+        true =>
+            next = ticketed (store, "watch")
+            sc = next.store.scan
+            Runtime::asking (Signals::setScan (next.store, sc(watchTicket = next.ticket)), [hostCall (next.ticket, "nextReport", [], Models::SCAN_TIMEOUT, REPORT_LIMIT, "watch")])
+
+    // --- The source beside a finding ---
+
+    withSources (store : Store) = withSelected (store, \f => sourcesFor (store, f))
+
+    sourcesFor (store : Store, f : FindingItem) = match store.snippets.snippetFindingId == f.id
+        true => Runtime::step store
+        false =>
+            next = ticketed (store, "sources")
+            sc = next.store.scan
+            root = store.workspace.workspaceRoot
+            paths = listConcat [f.path] (mapList (Lists::slice (f.neighbors, 0, 1), \n => n.testPath))
+            Runtime::asking (Signals::setScan (next.store, sc(snippetTicket = next.ticket)), [Requests::ask (next.ticket, ui::ReadTexts(texts = mapList (paths, \p => Models::joinPath (root, p)), textLimit = SOURCE_LIMIT, textSlice = "snippets"))])
+
+    finishSources (store : Store, outcome) = match outcome
+        Error problem => Runtime::step (Signals::setNotice (store, "", "cannot show the source: ${problem}"))
+        Success _ =>
+            raw = perform ui::Slices.fetch "snippets"
+            withSelected (store, \f => Runtime::step (Signals::setSnippets (store, Excerpts::beside (raw, f))))
+
+    // --- The program ---
+
+    (** Draws the regions that `current` changed. *)
+    export regions (before : Store, current : Store, frames, _writes) =
+        Signals::renderRegions (before, current, frames)
+
+    (** The whole program for a host. *)
+    export program () =
+        ui::Program(
+        programInit = initial,
+        programUpdate = update,
+        programRender = regions,
+        programTheme = \store => Palette::active store.theme.darkMode)

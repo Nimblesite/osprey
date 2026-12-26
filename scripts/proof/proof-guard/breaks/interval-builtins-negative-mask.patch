@@ -1,0 +1,9 @@
+--- a/src/osprey/packages/bounded/src/builtins.ospml
++++ b/src/osprey/packages/bounded/src/builtins.ospml
+@@ -99,5 +99,5 @@ module Builtins
+         true => Words::Known (Words::Bound(lo = 0, hi = min a.hi b.hi))
+         false => match a.lo >= 0
+-            true => Words::Known (Words::Bound(lo = 0, hi = a.hi))
++            true => Words::Known (Words::Bound(lo = 0, hi = min a.hi b.hi))
+             false => bitAndOne b
+ 

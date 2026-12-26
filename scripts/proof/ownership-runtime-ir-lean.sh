@@ -11,6 +11,7 @@ out="$root/target/proof/ownership-runtime-ir-lean"
 tools="$root/src/toolchain/benchmarks/proof/tools"
 runtime="$root/src/toolchain/compiler/runtime"
 source "$root/scripts/proof/replay.sh"
+source "$root/scripts/proof/ir-import.sh"
 cc=${2:-${OSPREY_PROOF_CLANG:-cc}}
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 mkdir -p "$out/emitted" "$out/mutations"
@@ -26,7 +27,7 @@ lean_path=$(lake env printenv LEAN_PATH)
 translate() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
-  "$mlir_bin/mlir-translate" --import-llvm "$ir" 2> /dev/null | "$mlir_bin/mlir-opt" --mlir-print-op-generic > "$dir/emitted.mlir"
+  import_ir "$ir" "$dir/emitted.mlir"
   "$out/ir_lean" "$dir/emitted.mlir" EmittedOwnRt --allow-declared > "$dir/EmittedOwnRt.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedOwnRt.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedOwnRt.lean" >&2

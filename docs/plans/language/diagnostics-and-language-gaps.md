@@ -20,12 +20,21 @@ Goal: every compile error lands on the expression that caused it, the checker re
 - [x] A function passed with the wrong number of parameters is reported as a sentence with both counts and a remedy (`7ed8bcd9d`).
 - [x] ML flavor: a keyword where a type must stand (`title : mut`) is reported once; after #824 the field loop read it again as a field name and reported four errors (release review of `8c17ec021`, fixed on `release-review-keyword-type`).
 - [ ] [#513](https://github.com/Nimblesite/osprey/issues/513): a non-Bool `if` condition on an unannotated parameter is still reported at the call (`5:0` in the issue's program), not at the condition (`3:16`). Since 0.43.0 the message names the condition's line, and an annotated parameter is reported at the condition.
+  - [x] A parameter handed on to a function that uses it as a condition: the caller's error names the whole path ("`twice` passes `v` to `sign`, which uses it as a condition on line 2"), not "The types `bool` and `int` do not match" (`pattern/tests_conditions.rs`).
+  - [x] A chain of three or more names the function that holds the condition and the first hop: "`outer` passes `w` on to `sign` (through `twice`), which uses it as a condition on line 1". The parameter named is the one written at the call, also where two parameters already share a type. Tested in the default, ML, Python and TypeScript flavors.
+  - [x] The same for a written `match flag { true => … false => … }` in the default, ML and Python flavors: "`pick` matches `flag` against `true` or `false` at or after line 1" (a `match` carries no position, so the line is that of the code around it until [#455](https://github.com/Nimblesite/osprey/issues/455) gives it one).
+  - [x] A named argument: `sign(n: 5)` named the type as `t8`, and a parameter handed on by name (`sign(n: v)`) lost the path. Both now read as the positional call does (`pattern/tests_conditions.rs`).
+  - [ ] A TypeScript arrow function bound to a `const` (`const sign = (n) => n ? 1 : 0; sign(5)`) still gets "The types `bool` and `int` do not match": it is a lambda, not a named function, so nothing records its parameter. A `function` declaration gets the full message.
 - [ ] [#402](https://github.com/Nimblesite/osprey/issues/402): the effect-provenance error has a position, and a method chain on an unannotated parameter no longer triggers it.
+  - [x] A chain of row-declared methods on an unannotated parameter (`res.status(404).send(text)`) is charged its effects as one call is: the call through a row-declared field answers a value of the record its declaration names (`effect_rows_method_chain_tests.rs`).
+  - [ ] The error names the call it cannot prove, not the statement that reaches it.
 
 ## 2. The checker and code generation agree
 
 A program that passes `--check` and then fails in code generation is a false negative ([COMPILER-RED-FAILS]).
 
+- [ ] [#916](https://github.com/Nimblesite/osprey/issues/916) (first): every builtin works under another name, as an argument and inside a record or list, in every flavor, with the effects and faults of the direct call. Today `let say = print` passes `--check` and fails to build, and `let cut = trim` is refused as a call whose effects cannot be tracked. The test goes through the builtin table.
+- [ ] [#933](https://github.com/Nimblesite/osprey/issues/933): `listAppend`, `listPrepend` and `mapSet` store a `Result`, as a list literal and `mapList` already do.
 - [ ] [#574](https://github.com/Nimblesite/osprey/issues/574): the editor reports the 15 code-generation rejections the CLI reports.
 - [ ] [#595](https://github.com/Nimblesite/osprey/issues/595): a saturated curried self-call in tail position (`tailed (satSub (n, 1)) acc`) runs as a loop in both flavors, as the tupled form does. Today 3,000,000 steps exhaust the stack.
 - [ ] The LSP flags annotations on recursive functions the compiler needs (`Exhibits::applied`). Not reproduced outside osprey-native: a standalone file and a two-namespace project with the same shape compile with every flagged annotation removed; reduce it from the native project next.

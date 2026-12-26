@@ -1,0 +1,164 @@
+// The tests that count for a function ([OVERWATCH-NEAREST]): those that are
+// close enough to it.
+//
+// Only the vectors count. Nothing here reads a name, a path, a language or a
+// word of the two sources.
+
+namespace overwatch
+
+(** Picks the tests whose vectors point in the direction of a function's. *)
+module Nearest
+    // How many functions, and how many tests, are multiplied at a time.
+    BLOCK = 1024
+    // What a rounded quotient may be off by.
+    MARGIN = 0.000001
+    // Closeness is weighed in thousandths, as whole numbers.
+    WHOLE = 1000.0
+
+    (** A function with the tests that count for it, the nearest first.
+        `closeness` is the cosine of its angle to the first one, or 0 without
+        any. *)
+    export type Near =
+        code : Types::CodeUnit
+        tests : List<Types::CodeUnit>
+        closeness : float
+
+    // Vectors side by side. `sizes` are the squares of their lengths, and
+    // `first` is the place of the first one among all.
+    type Block =
+        first : int
+        count : int
+        numbers : GpuBuffer<float32>
+        sizes : List<int>
+
+    // A test that is near to a function: its place among the tests, the product
+    // of the two vectors and the square of the length of its own.
+    type Hit =
+        test : int
+        dot : int
+        size : int
+
+    // The tests that count so far for a function whose vector has the length
+    // `sqrt size`. One that is not above `floor` need not be looked at.
+    type Best =
+        size : int
+        floor : float
+        hits : List<Hit>
+
+    // How close a test has to be, and how many of them count.
+    type Limits =
+        least : int
+        most : int
+
+    (** Each of `functions` with those of `tests` that are close enough to it, by
+        the vectors in `known`. Where these are more than `knobs` allow, the
+        nearest ones count. Tests that are equally near are taken in the order of
+        `tests`. *)
+    export of (functions, tests, known, knobs : Knobs::Values) = match blocksOf (tests, known, byColumn, knobs)
+        Error msg => Error(message = msg)
+        Success columns => match blocksOf (functions, known, byRow, knobs)
+            Error msg => Error(message = msg)
+            Success rows => foldList (rows, Success(value = []), \(acc, b) => addNear (acc, b, columns, functions, tests, knobs))
+
+    addNear (acc, rows, columns, functions, tests, knobs : Knobs::Values) = match acc
+        Error msg => Error(message = msg)
+        Success done =>
+            limits = Limits(least = floatToInt (knobs.closeness * WHOLE + 0.5) ?: 0, most = knobs.maxTests)
+            match foldList (columns, Success(value = mapList (rows.sizes, \size => nothingYet (size, limits))), \(best, b) => look (best, rows, b, limits))
+                Error msg => Error(message = msg)
+                Success best => Success(value = listConcat (done, nearIn (listSlice (functions, rows.first, satAdd (rows.first, rows.count)), best, tests)))
+
+    // --- Vectors as matrices ---
+
+    blocksOf (units, known, numbersOf, knobs) =
+        n = listLength units
+        starts = filterList (toList (range (0, n)), \i => (try (i % BLOCK) ?: 0) == 0)
+        foldList (starts, Success(value = []), \(acc, i) => addBlock (acc, i, listSlice (units, i, min (satAdd (i, BLOCK), n)), known, numbersOf, knobs))
+
+    addBlock (acc, first, units, known, numbersOf, knobs) = match acc
+        Error msg => Error(message = msg)
+        Success done => match foldList (units, Success(value = []), \(all, u) => addPacked (all, u, known, knobs))
+            Error msg => Error(message = msg)
+            Success packed => match toGpu (numbersOf packed)
+                Error msg => Error(message = msg)
+                Success numbers => Success(value = listAppend (done, Block(first = first, count = listLength units, numbers = numbers, sizes = mapList (packed, sizeOf))))
+
+    addPacked (acc, u, known : Vectors::Store, knobs) = match acc
+        Error msg => Error(message = msg)
+        Success done => match mapGet (known.packed, Embed::keyOf (u, knobs))
+            Error _ => Error(message = "there is no vector for `${u.symbol}` in ${u.path}")
+            Success p => Success(value = listAppend (done, p))
+
+    number (packed, i) = toFloat32 (toFloat (Vectors::component (packed, i)))
+
+    byRow packed = foldList (packed, [], \(acc, p) => fold (range (0, Vectors::SIZE), acc, \(row, i) => listAppend (row, number (p, i))))
+
+    byColumn packed = fold (range (0, Vectors::SIZE), [], \(acc, i) => foldList (packed, acc, \(row, p) => listAppend (row, number (p, i))))
+
+    sizeOf packed = fold (range (0, Vectors::SIZE), 0, \(sum, i) => satAdd (sum, squared (Vectors::component (packed, i))))
+
+    squared q = satMul (q, q)
+
+    // --- The nearest so far ---
+
+    nothingYet (size, limits : Limits) =
+        Best(size = size, floor = floatDiv (toFloat limits.least, WHOLE) * sqrt (toFloat size) - MARGIN, hits = [])
+
+    // `best`, one for each function of `rows`, with the tests of `columns` seen.
+    look (best, rows : Block, columns : Block, limits) = match best
+        Error msg => Error(message = msg)
+        Success before => match gpuMatMul (rows.numbers, columns.numbers, rows.count, Vectors::SIZE, columns.count)
+            Error msg => Error(message = msg)
+            Success products =>
+                shares = mapList (columns.sizes, \s => floatDiv (1.0, sqrt (toFloat s)))
+                Success(value = mapList (toList (range (0, rows.count)), \r => seen (listGet (before, r) ?: nothingYet (0, limits), products, shares, columns, satMul (r, columns.count), limits)))
+
+    // The nearest of the tests that counted before and those of `columns`.
+    seen (before, products, shares, columns, from, limits) =
+        found = fold (range (0, columns.count), [], \(hits, c) => weigh (hits, before, gpuGet (products, satAdd (from, c)), shares, columns, c, limits))
+        match found
+            [] => before
+            _ =>
+                hits = listTake (listSortBy (listConcat (before.hits, found), byNearness), limits.most)
+                before(floor = floorOf (hits, limits.most, before.floor), hits = hits)
+
+    // Rounded quotients tell most tests off at once. Whole numbers decide about
+    // the others.
+    weigh (hits, b : Best, product, shares, columns, c, limits) = match product
+        Error _ => hits
+        Success dot => match toFloat dot * (listGet (shares, c) ?: 0.0) > b.floor
+            false => hits
+            true => counted (hits, Hit(test = satAdd (columns.first, c), dot = floatToInt (toFloat dot) ?: 0, size = listGet (columns.sizes, c) ?: 1), b.size, limits.least)
+
+    counted (hits, h : Hit, size, least) = match ScoreMath::isClose (h.dot, h.size, size, least)
+        true => listAppend (hits, h)
+        false => hits
+
+    byNearness (a : Hit, b : Hit) = match ScoreMath::nearer (a.dot, a.size, b.dot, b.size)
+        true => -1
+        false => match ScoreMath::nearer (b.dot, b.size, a.dot, a.size)
+            true => 1
+            false => 0
+
+    // Once enough tests count, one further away than all of them cannot.
+    floorOf (hits, most, before) = match listGet (hits, satSub (most, 1))
+        Error _ => before
+        Success last => quotient (last, 1) - MARGIN
+
+    // The product over the length of the test, and over that of the function.
+    quotient (h : Hit, size) = floatDiv (toFloat h.dot, sqrt (toFloat h.size) * sqrt (toFloat size))
+
+    // --- The answer ---
+
+    nearIn (functions, best, tests) =
+        mapList (toList (range (0, listLength functions)), \i => near (listGet (functions, i) ?: Types::emptyUnit (), listGet (best, i) ?: Best(size = 1, floor = 0.0, hits = []), tests))
+
+    near (code, best : Best, tests) =
+        closeness = match best.hits
+            [h, ..._] => quotient (h, best.size)
+            [] => 0.0
+        Near(code = code, tests = foldList (best.hits, [], \(acc, h) => addTest (acc, listGet (tests, h.test))), closeness = closeness)
+
+    addTest (acc, found) = match found
+        Success t => listAppend (acc, t)
+        Error _ => acc

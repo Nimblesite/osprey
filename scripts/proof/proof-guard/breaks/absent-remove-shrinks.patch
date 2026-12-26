@@ -1,0 +1,10 @@
+--- a/src/toolchain/compiler/runtime/map_runtime_hamt.c
++++ b/src/toolchain/compiler/runtime/map_runtime_hamt.c
+@@ -411,5 +411,6 @@ OspreyMapNode *osprey_map_node_remove(OspreyMapNode *node, int32_t shift,
+   uint32_t bit = bit_for(hash, shift);
+   if ((node->bitmap & bit) == 0u) {
+-    return NULL;
++    *shrunk = 1;
++    return osp_retain(node), node;
+   }
+   uint32_t idx = index_for(node->bitmap, bit);

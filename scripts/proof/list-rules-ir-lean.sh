@@ -2,7 +2,7 @@
 # [IR-LEAN-LIST-RULES] [MEM-OWNERSHIP-STATIC-SHARING] [BUILTIN-LIST-CONCAT] [FAILURE-EXPLICIT] (#617, #565)
 # Prove the compiled C of the List<T> in-place persistence ownership & concat decisions in
 # `list_runtime.c` (`list_rules_def.h`) via `ir_lean`, replay every universal ∀
-# theorem in Osprey's proof kernel across gc, arc and wasm32, then verify 24
+# theorem in Osprey's proof kernel across gc, arc and wasm32, then verify 26
 # LLVM IR mutants lose their theorems in Lean's kernel.
 #   [LIST_RULES_PART=trie|flat] list-rules-ir-lean.sh <osprey> [cc]
 set -euo pipefail
@@ -18,6 +18,7 @@ esac
 tools="$root/src/toolchain/benchmarks/proof/tools"
 runtime="$root/src/toolchain/compiler/runtime"
 source "$root/scripts/proof/replay.sh"
+source "$root/scripts/proof/ir-import.sh"
 cc=${2:-${OSPREY_PROOF_CLANG:-cc}}
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 mkdir -p "$out/emitted" "$out/mutations"
@@ -37,7 +38,7 @@ mkdir -p "$out/emitted" "$out/mutations"
   --func=osp_list_can_drop_flat_in_place \
   --func=osp_list_can_concat_flat_in_place \
   "$out/runtime.ll" \
-  | sed -E 's/, !tbaa ![0-9]+//; s/ samesign / /g' > "$out/emitted.ll"
+  | sed -E 's/, !tbaa ![0-9]+//' > "$out/emitted.ll"
 cd "$tools"
 lake build LlvmSubset lean4export
 exporter=$(lake env which lean4export)
@@ -46,7 +47,7 @@ lean_path=$(lake env printenv LEAN_PATH)
 translate() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
-  "$mlir_bin/mlir-translate" --import-llvm "$ir" 2> /dev/null | "$mlir_bin/mlir-opt" --mlir-print-op-generic > "$dir/emitted.mlir"
+  import_ir "$ir" "$dir/emitted.mlir"
   "$out/ir_lean" "$dir/emitted.mlir" EmittedListRt --allow-declared > "$dir/EmittedListRt.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedListRt.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedListRt.lean" >&2
@@ -62,12 +63,19 @@ prove_module() {
 translate "$out/emitted.ll" "$out/emitted"
 grep -m1 'Translated 12 of 12' "$out/emitted/EmittedListRt.lean"
 [[ $part == flat ]] || prove_module "$out/emitted" EmittedListRules
-[[ $part == trie ]] || prove_module "$out/emitted" EmittedFlatListRules
+if [[ $part != trie ]]; then
+  prove_module "$out/emitted" EmittedFlatListRules
+  prove_module "$out/emitted" EmittedFlatListGrowth
+fi
 
 if [[ $part != flat ]]; then
-  spawn_replay_chunks "$out/emitted" EmittedListRules concat_arithmetic 1 \
-    "EmittedListRules.concat_large_right_rebuilds=propext, Quot.sound" \
-    "EmittedListRules.concat_lshr5_eq_div=propext, Quot.sound"
+  spawn_replay_chunks "$out/emitted" EmittedListRules concat_arithmetic 3 \
+    "EmittedListRules.concat_lshr5_eq_div=propext, Quot.sound" \
+    "EmittedListRules.concat_uses_append_exact=propext, Quot.sound" \
+    "EmittedListRules.concat_bytes_never_appends=propext, Quot.sound" \
+    "EmittedListRules.concat_trimmed_history_compacts=propext, Quot.sound" \
+    "EmittedListRules.concat_short_left_never_appends=propext, Quot.sound" \
+    "EmittedListRules.concat_large_right_rebuilds=propext, Quot.sound"
   spawn_replay_chunks "$out/emitted" EmittedListRules list_rules 3 \
     EmittedListRules.own_after_share_exact=none \
     EmittedListRules.own_after_append_exact=none \
@@ -86,10 +94,6 @@ if [[ $part != flat ]]; then
     EmittedListRules.share_revokes_all_writes=none \
     EmittedListRules.append_partial_never_grants_spine=none \
     EmittedListRules.prepend_front_never_grants_tail_front=none \
-    EmittedListRules.concat_uses_append_exact=none \
-    EmittedListRules.concat_bytes_never_appends=none \
-    EmittedListRules.concat_trimmed_history_compacts=none \
-    EmittedListRules.concat_short_left_never_appends=none \
     EmittedListRules.concat_bytes_witness=none \
     EmittedListRules.concat_trimmed_witness=none \
     EmittedListRules.concat_short_left_witness=none \
@@ -100,10 +104,6 @@ if [[ $part != trie ]]; then
     EmittedFlatListRules.can_fill_flat_exact=none \
     EmittedFlatListRules.non_spine_never_fills_flat=none \
     EmittedFlatListRules.full_or_neg_never_fills_flat=none \
-    EmittedFlatListRules.flat_next_cap_exact=none \
-    EmittedFlatListRules.flat_next_cap_nonpos=none \
-    EmittedFlatListRules.flat_next_cap_overflow_zero=none \
-    EmittedFlatListRules.flat_next_cap_schedule=none \
     EmittedFlatListRules.slice_bound_exact=none \
     EmittedFlatListRules.slice_bound_neg_is_zero=none \
     EmittedFlatListRules.slice_bound_past_end_clamps=none \
@@ -117,6 +117,11 @@ if [[ $part != trie ]]; then
     EmittedFlatListRules.nonpos_blen_never_concats_flat=none \
     EmittedFlatListRules.oob_span_never_concats_flat=none \
     EmittedFlatListRules.concat_flat_witnesses=none
+  spawn_replay_chunks "$out/emitted" EmittedFlatListGrowth flat_list_growth 2 \
+    "EmittedFlatListGrowth.flat_next_cap_exact=propext, Quot.sound" \
+    "EmittedFlatListGrowth.flat_next_cap_nonpos=propext, Quot.sound" \
+    "EmittedFlatListGrowth.flat_next_cap_overflow_zero=propext, Quot.sound" \
+    EmittedFlatListGrowth.flat_next_cap_schedule=none
 fi
 
 reject_in() {
@@ -128,6 +133,8 @@ reject_in() {
     return 1
   fi
   translate "$dir.ll" "$dir"
+  # The growth proofs run on definitions of the rules module, which no growth fault touches.
+  [[ $mod != EmittedFlatListGrowth ]] || prove_module "$dir" EmittedFlatListRules
   if prove_module "$dir" "$mod" > "$dir/proof.log" 2>&1; then
     echo "accepted $fault" >&2
     return 1
@@ -141,6 +148,7 @@ reject_in() {
 
 reject() { reject_in EmittedListRules "$@"; }
 reject_flat() { reject_in EmittedFlatListRules "$@"; }
+reject_growth() { reject_in EmittedFlatListGrowth "$@"; }
 
 if [[ $part != flat ]]; then
   # 1. Sharing forgets to revoke ownership (returns input own level instead of 0).
@@ -178,7 +186,11 @@ if [[ $part != trie ]]; then
   # 15. can_fill_flat allows len == cap (OOB slot write, #619).
   spawn reject_flat fill-flat-allows-full '/@osp_list_can_fill_flat/,/^}/ s/icmp slt i64 %4, %5/icmp sle i64 %4, %5/' full_or_neg_never_fills_flat
   # 16. flat_next_cap allows cap == 1073741824 (int32_t overflow on cap * 2, #619).
-  spawn reject_flat flat-cap-allows-overflow '/@osp_list_flat_next_cap/,/^}/ s/1073741824/1073741825/' flat_next_cap_schedule
+  spawn reject_growth flat-cap-allows-overflow '/@osp_list_flat_next_cap/,/^}/ s/1073741824/1073741825/' flat_next_cap_schedule
+  # 16b. flat_next_cap multiplies a small capacity by 8 instead of 4.
+  spawn reject_growth flat-cap-wrong-factor '/@osp_list_flat_next_cap/,/^}/ s/shl nuw nsw i64 %0, 2/shl nuw nsw i64 %0, 3/' flat_next_cap_schedule
+  # 16c. The same code with one promise it cannot keep: poison for a negative capacity ([IR-LEAN-POISON]).
+  spawn reject_growth flat-cap-false-promise '/@osp_list_flat_next_cap/,/^}/ s/icmp slt i64 %0, 1/icmp samesign slt i64 %0, 1/' flat_next_cap_schedule
   # 17. slice_bound allows index == -1 instead of clamping negatives to 0 (#511).
   spawn reject_flat slice-bound-allows-neg '/@osp_list_slice_bound/,/^}/ s/icmp slt i64 %0, 0/icmp slt i64 %0, -1/' slice_bound_witnesses
   # 18. slice_bound skips upper clamp by taking smax instead of smin (#511).

@@ -247,6 +247,14 @@
       "review": "Original Osprey JSON codec; no third-party implementation or data.",
       "source_notices": {}
     },
+    "overwatch": {
+      "license": "MIT",
+      "original_license_sha256": "83e3f8aa4e2be7bff07607745cb71ab8362beaedeaedb5c2ef9dd62ac817d1fa",
+      "upstreams": [],
+      "references": [],
+      "review": "Original Osprey tool that finds overfitted functions. fixtures/real and fixtures/false-flags hold short excerpts from Osprey, SharpLsp, Deslop and Osprey Native, all MIT and of the same owner; no third-party code. fixtures/vectors.txt holds outputs of Google's EmbeddingGemma for the texts of the fixtures and no part of the model; the Gemma Terms of Use (https://gemma.ai/resources/terms/, as last modified on 1 April 2026) claim no rights in outputs and do not deem them Model Derivatives. Neither the model nor Ollama (MIT) is redistributed: scripts/embedder.sh downloads both to the machine it runs on.",
+      "source_notices": {}
+    },
     "prop": {
       "license": "MIT",
       "original_license_sha256": "83e3f8aa4e2be7bff07607745cb71ab8362beaedeaedb5c2ef9dd62ac817d1fa",

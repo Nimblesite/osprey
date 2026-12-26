@@ -1,0 +1,55 @@
+// A match on a value that never comes [TYPE-NEVER-BOTTOM]: an abort in the
+// scrutinee leaves before any arm runs, whatever the arms test.
+
+effect Halt {
+    control abort stop: fn(string) -> never
+}
+
+fn halted<T>(why) -> T ! Halt = perform Halt.stop(why)
+
+fn some(n) = match n > 2 {
+    true => perform Halt.stop("big ${n}")
+    false => Some { value: n }
+}
+
+fn picked(n) = {
+    handle Halt { stop msg => msg }
+    match some(n) {
+        Some { value: v } => "some ${v}"
+        None => "none"
+    }
+}
+
+fn union(held) = {
+    handle Halt { stop msg => msg }
+    match halted("${held} union") {
+        Some { value: v } => "some ${toString(v)}"
+        None => "none"
+    }
+}
+
+fn result(held) = {
+    handle Halt { stop msg => msg }
+    match halted("${held} result") {
+        Success { value: v } => "success ${toString(v)}"
+        Error { message: _ } => "error"
+    }
+}
+
+fn literal(held) = {
+    handle Halt { stop msg => msg }
+    match halted("${held} literal") {
+        1 => "one"
+        _ => "other"
+    }
+}
+
+fn checkMatches() = {
+    expect(picked(1), "some 1")
+    expect(picked(5), "big 5")
+    expect(union("a"), "a union")
+    expect(result("b"), "b result")
+    expect(literal("c"), "c literal")
+}
+
+test("a match on an abort leaves before its arms", checkMatches)

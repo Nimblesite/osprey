@@ -47,8 +47,11 @@ pub(super) fn body_fn_name(class: &str, ctor: &DartCtor) -> String {
     )
 }
 
-fn is_empty(body: &DartFnBody) -> bool {
-    matches!(body, DartFnBody::Block(statements, _) if statements.is_empty())
+/// Whether `ctor` has a body that is not `{}`.
+pub(super) fn does_work(ctor: &DartCtor) -> bool {
+    ctor.body.as_ref().is_some_and(
+        |body| !matches!(body, DartFnBody::Block(statements, _) if statements.is_empty()),
+    )
 }
 
 impl Lowerer<'_> {
@@ -87,9 +90,17 @@ impl Lowerer<'_> {
         let index = self.project?;
         let (_, class) = index.classes.get(owner)?;
         let ctor = class.unnamed_constructor()?;
-        let dropped = ctor.body.as_ref().is_some_and(|body| !is_empty(body))
-            && !has_body_fn(index, class, ctor);
+        let dropped = does_work(ctor) && !has_body_fn(index, class, ctor);
         dropped.then(|| self.unlowered(DROPPED_BODY, pos))
+    }
+
+    /// The same for a class whose objects `C_new` builds: it runs no body.
+    pub(super) fn refuse_subclass_body(&mut self, owner: &str, pos: Position) -> Option<Expr> {
+        let (_, class) = self.project?.classes.get(owner)?;
+        class
+            .unnamed_constructor()
+            .is_some_and(does_work)
+            .then(|| self.unlowered("a constructor body in a class with another above it", pos))
     }
 
     /// One `C.dartBody*` function per constructor of `class` whose body runs

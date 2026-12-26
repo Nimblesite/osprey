@@ -1,0 +1,183 @@
+// The settings of a scan ([OVERWATCH-CONFIG]). A setting has one name, one
+// parser and one check, whether it comes from `.overwatch.toml`, a flag, an
+// MCP argument or the editor.
+
+namespace overwatch
+
+(** Reads, checks and applies settings. *)
+module Config
+    FILE = ".overwatch.toml"
+    PROVIDERS = ["ollama", "openai-compat", "gemini"]
+    // These run on this machine, and need no key.
+    HERE = ["none", "ollama"]
+    SWITCH = ["true", "false"]
+
+    (** One setting: its name, the values written for it, and its line in the
+        file, or 0. *)
+    export type Setting =
+        key : string
+        values : List<string>
+        line : int
+
+    (** A setting that has one value and comes from no file. *)
+    export one (key, value) = Setting(key = key, values = [value], line = 0)
+
+    // --- One setting ---
+
+    (** `cfg` with one setting applied, or an error that says what is wrong
+        with it. *)
+    export set (cfg : Types::Config, s : Setting) = match s.key
+        "embed.provider" => choice (s, PROVIDERS, \v => cfg(embedProvider = v))
+        "embed.model" => text (s, \v => cfg(embedModel = v))
+        "embed.url" => text (s, \v => cfg(embedUrl = v))
+        "embed.api_key_env" => text (s, \v => cfg(embedApiKeyEnv = v))
+        "judge.provider" => choice (s, listPrepend (PROVIDERS, "none"), \v => cfg(judgeProvider = v))
+        "judge.model" => text (s, \v => cfg(judgeModel = v))
+        "judge.url" => text (s, \v => cfg(judgeUrl = v))
+        "judge.api_key_env" => text (s, \v => cfg(judgeApiKeyEnv = v))
+        "classify.test_globs" => Success(value = cfg(testGlobs = s.values))
+        "classify.code_globs" => Success(value = cfg(codeGlobs = s.values))
+        "classify.ignore_globs" => Success(value = cfg(ignoreGlobs = s.values))
+        "lsp.trigger" => choice (s, ["on_save", "on_change"], \v => cfg(lspTrigger = v))
+        "lsp.code_lens" => choice (s, SWITCH, \v => cfg(lspCodeLens = v == "true"))
+        _ => knob (cfg, s)
+
+    wrong (s : Setting, problem) =
+        place = match s.line > 0
+            true => "line ${s.line}: "
+            false => ""
+        Error(message = "${place}`${s.key}`: ${problem}")
+
+    text (s, put) = match s.values
+        [v] => Success(value = put v)
+        _ => wrong (s, "takes one value")
+
+    choice (s, allowed, put) = match s.values
+        [v] => match listContains (allowed, v)
+            true => Success(value = put v)
+            false => wrong (s, "`${v}` is not one of ${join (allowed, ", ")}")
+        _ => wrong (s, "takes one of ${join (allowed, ", ")}")
+
+    knob (cfg : Types::Config, s) = match Knobs::turned (cfg.knobs, s.key, join (s.values, ", "))
+        Error problem => wrong (s, problem)
+        Success values => Success(value = cfg(knobs = values))
+
+    (** `cfg` with all of `settings` applied in order. *)
+    export apply (cfg : Types::Config, settings) =
+        foldList (settings, Success(value = cfg), \(acc, s) => next (acc, s))
+
+    next (acc, s) = match acc
+        Error msg => Error(message = msg)
+        Success cfg => set (cfg, s)
+
+    (** The settings in a JSON object whose keys are their names. *)
+    export settingsOf node = match node
+        JsonObject members => mapList (members, settingIn)
+        _ => []
+
+    settingIn member = match member
+        JsonMember key value => Setting(key = key, values = written value, line = 0)
+
+    // A JSON value the way one writes it in the file.
+    written value = match value
+        JsonString s => [s]
+        JsonArray items => mapList (items, \x => jsonText x ?: jsonEncode x ?: "")
+        other => [jsonEncode other ?: ""]
+
+    // --- The file ---
+
+    (** The settings of the file at `configPath`, or without one those of the
+        `.overwatch.toml` in `root` if there is any. *)
+    export load (root, configPath) =
+        chosen = !isEmpty configPath
+        path = match chosen
+            true => configPath
+            false => Classify::within (root, FILE)
+        match Workspace::isFile path
+            false => match chosen
+                true => Error(message = "there is no config file ${path}")
+                false => Success(value = Types::defaultConfig ())
+            true => match read (readFile path, chosen)
+                Error msg => Error(message = "${path}: ${msg}")
+                Success cfg => Success(value = cfg)
+
+    read (found, trusted) = match found
+        Error msg => Error(message = msg)
+        Success source => match parse source
+            Error msg => Error(message = msg)
+            Success settings => match trusted
+                true => apply (Types::defaultConfig (), settings)
+                false => applyUntrusted settings
+
+    // A `.overwatch.toml` that nobody chose is part of the repository, or of a
+    // pull request to it. It may not say where source and keys are sent
+    // ([OVERWATCH-CONFIG-TRUST]).
+    applyUntrusted settings = match filterList (settings, sendsAway)
+        [s, ..._] => wrong (s, "a repository's own ${FILE} may not choose where source code and API keys are sent. Pass the file with --config to trust it")
+        [] => apply (Types::defaultConfig (), settings)
+
+    sendsAway (s : Setting) =
+        value = listGet (s.values, 0) ?: ""
+        match s.key
+            "embed.api_key_env" => true
+            "judge.api_key_env" => true
+            "embed.url" => !isLoopbackUrl value
+            "judge.url" => !isLoopbackUrl value
+            "embed.provider" => !listContains (HERE, value)
+            "judge.provider" => !listContains (HERE, value)
+            _ => false
+
+    (** True when `url` names this machine: `127.0.0.1`, `localhost` or `[::1]`,
+        and no `user@` part that could hide another host. *)
+    export isLoopbackUrl url =
+        low = toLowerCase (trim url)
+        rest = match startsWith (low, "http://")
+            true => drop (low, 7)
+            false => match startsWith (low, "https://")
+                true => drop (low, 8)
+                false => ""
+        place = upTo (upTo (upTo (rest, "/"), "?"), "#")
+        !contains (place, "@") && foldList (["127.0.0.1", "localhost", "[::1]"], false, \(hit, host) => hit || place == host || startsWith (place, "${host}:"))
+
+    upTo (whole, stop) = take (whole, indexOf (whole, stop) ?: byteLength whole)
+
+    // --- The text of the file ---
+
+    (** The settings in `source`: `[section]` lines, and `name = value` with a
+        string, a number, `true`, `false` or a list of these. *)
+    export parse source = match Lexer::read (source, "toml")
+        Error msg => Error(message = msg)
+        Success toks => settingsFrom (Source::of toks, 0, "", [])
+
+    settingsFrom (f, i, section, acc) = match i >= f.count
+        true => Success(value = acc)
+        false => match Source::sym (f, i) == "[" && Source::sym (f, satAdd (i, 2)) == "]"
+            true => settingsFrom (f, satAdd (i, 3), Source::sym (f, satAdd (i, 1)), acc)
+            false => match readSetting (f, i, section)
+                Error msg => Error(message = msg)
+                Success s => settingsFrom (f, Source::past (f, satAdd (i, 2)), section, listAppend (acc, s))
+
+    readSetting (f, i, section) =
+        value = satAdd (i, 2)
+        line = (Source::tok (f, i)).line
+        named = Source::isWord (f, i) && Source::sym (f, satAdd (i, 1)) == "="
+        inList = isList (f, value)
+        s = Setting(key = "${section}.${Source::sym (f, i)}", values = [], line = line)
+        match named
+            false => Error(message = "line ${line}: expected `name = value` or `[section]`")
+            true => match inList || isValue (f, value)
+                false => wrong (s, "has no value Overwatch can read")
+                true => match inList
+                    false => Success(value = s(values = [valueAt (f, value)]))
+                    true => Success(value = s(values = listed (f, satAdd (value, 1), Source::mate (f, value))))
+
+    // A `[` with only values and commas up to its `]`.
+    isList (f, i) =
+        Source::sym (f, i) == "[" && Source::mate (f, i) > i && fold (range (satAdd (i, 1), Source::mate (f, i)), true, \(all, k) => all && (isValue (f, k) || Source::sym (f, k) == ","))
+
+    isValue (f, i) = Source::isLiteral (f, i) || listContains (SWITCH, Source::sym (f, i))
+
+    valueAt (f, i) = (Source::tok (f, i)).text
+
+    listed (f, from, to) =
+        mapList (filterList (toList (range (from, to)), \i => isValue (f, i)), \i => valueAt (f, i))

@@ -1,0 +1,276 @@
+// The two servers, message by message ([OVERWATCH-LSP], [OVERWATCH-LSP-WIRE],
+// [OVERWATCH-MCP]).
+
+namespace overwatch_tests
+
+import overwatch::Lsp
+import overwatch::Mcp
+import overwatch::Rpc
+import overwatch::Wire
+
+(** Tests of the editor's server and of the server for AI agents. *)
+module Server_tests
+    // What the editor is asked to show once a finding is gone.
+    CLEARED = "shop.py: null"
+
+    // Methods and tools that several tests use.
+    OPEN = "textDocument/didOpen"
+    HOVER = "textDocument/hover"
+    INDEX = "overwatch_index"
+    SCAN = "overwatch_scan"
+    INSPECT = "overwatch_inspect_symbol"
+    READ = "resources/read"
+    FOUND = "findingsFound"
+    HINTS = "undecidedFound"
+    HINTED = "report.undecided.0.code.symbol"
+
+    export run () =
+        test ("text and paths survive the wire", wire)
+        test ("a message is as long as its header says", frames)
+        test ("the editor is shown a finding as soon as the workspace is read", opened)
+        test ("the editor's text counts until the file is closed", edited)
+        test ("the editor can ask for a check after every key", everyKey)
+        test ("hover and fixes are about the function under the cursor", asked)
+        test ("the editor's settings are checked like all others", editorSettings)
+        test ("an agent sees four tools, and only their arguments are taken", tools)
+        test ("an agent can index, scan and ask for the state", calls)
+        test ("an agent gets hints apart from findings, and no more than the knob allows", apart)
+        test ("an agent can look at one function and the tests beside it", inspections)
+        test ("a message the server cannot use is answered with an error", refusals)
+
+    // --- Bytes ---
+
+    wire () =
+        expect (Wire::utf8Decode [114, 195, 169, 100, 117, 99, 116, 105, 111, 110], "réduction")
+        expect (Wire::utf8Decode [226, 130, 172, 32, 240, 159, 153, 130], "€ 🙂")
+        expect (Wire::utf8Decode [], "")
+        // A broken byte costs one mark and never eats what follows.
+        bad = fromCodePoint 65533 ?: "?"
+        expect (Wire::utf8Decode [97, 255, 98], "a${bad}b")
+        expect (Wire::utf8Decode [97, 195, 98], "a${bad}b")
+        expect (Wire::utf8Decode [97, 226, 130], "a${bad}")
+        expect (Wire::utf8Decode [195, 195, 169], "${bad}é")
+        long = repeat ("é-", 2000) ?: ""
+        expect (Wire::utf8Decode (Wire::utf8Bytes long) == long, true)
+        Checks::rows (["/work/my repo/prix été.rs | /work/my%20repo/prix%20%C3%A9t%C3%A9.rs", "a-b_c.d~e/f | a-b_c.d~e/f", "50%/a:b,c#d?e | 50%25/a%3Ab%2Cc%23d%3Fe"], \c => Wire::encodePath (Checks::cell (c, 0)))
+        Checks::rows (["50%25%2fa%3Ab | 50%/a:b", "100% | 100%", "%zz%4 | %zz%4", "%%41 | %A"], \c => Wire::decodePercent (Checks::cell (c, 0)))
+        Checks::rows (["file:///work/my%20repo | /work/my repo", "file:///c%3A/work | c:/work", "/not/a/uri | /not/a/uri"], \c => Wire::fileUriToPath (Checks::cell (c, 0)))
+        forEachList (["/plain/path.rs", "/a b/ç é/日本.ts", "/odd/100%/x#y?z&w=1"], \p => expect (Wire::fileUriToPath (Wire::pathToFileUri p), p))
+
+    frames () =
+        expect (Lsp::frame "{\"a\":\"é\"}", "Content-Length: 11\r\n\r\n{\"a\":\"é\"}")
+        Checks::rows (["Content-Length: 42 | 42", "content-length:7 | 7", "Content-Length: many | -1", "Content-Type: x | -1", " | -1"], \c => "${Lsp::contentLength (Checks::cell (c, 0))}")
+
+    // --- The editor ---
+
+    message (id, method, params) = "{\"jsonrpc\":\"2.0\",${id}\"method\":\"${method}\",\"params\":${params}}"
+
+    notice (sess, method, params) = Lsp::dispatch (sess, message ("", method, params))
+
+    ask (sess, method, params) = Lsp::dispatch (sess, message ("\"id\":5,", method, params))
+
+    // The one message a turn sends.
+    only (turn : Lsp::Turn) = match turn.outgoing
+        [text] => text
+        more => "${listLength more} messages: ${join (more, " ")}"
+
+    editorAt root = Lsp::newSession (root, Fixtures::settings (), Fixtures::quietly)
+
+    agentAt root = Mcp::newSession (root, Fixtures::settings (), Fixtures::quietly)
+
+    // A shop, and the session of an editor that opened it.
+    type Opened =
+        root : string
+        code : string
+        turn : Lsp::Turn
+
+    start options =
+        root = Fixtures::write (Samples::files ())
+        first = ask (editorAt ".", "initialize", "{\"rootUri\":\"${Wire::pathToFileUri root}\",\"initializationOptions\":${options}}")
+        expect (first.session.root, root)
+        Opened(root = root, code = Wire::pathToFileUri "${root}/${Samples::CODE}", turn = first)
+
+    finish (o : Opened) = Fixtures::discard o.root
+
+    // What the editor shows for each file after a turn: `path: rules`.
+    shown (turn : Lsp::Turn) =
+        join (mapList (filterList (turn.outgoing, \t => contains (t, "publishDiagnostics")), \t => "${lastPart (Checks::at (t, "params.uri"))}: ${Checks::at (t, "params.diagnostics.0.code")}"), ", ")
+
+    lastPart uri =
+        parts = split (replace (uri, "\"", "") ?: uri, "/") ?: []
+        listGet (parts, satSub (listLength parts, 1)) ?: uri
+
+    opened () =
+        o = start "{}"
+        Checks::has (only o.turn, "\"hoverProvider\":true")
+        ready = notice (o.turn.session, "initialized", "{}")
+        text = only ready
+        expect (Checks::at (text, "method"), "\"textDocument/publishDiagnostics\"")
+        expect (Checks::at (text, "params.uri"), "\"${o.code}\"")
+        Checks::has (o.code, "/overwatch%20t%C3%A9sts-")
+        expect (Checks::count (text, "params.diagnostics"), 1)
+        expect (Checks::at (text, "params.diagnostics.0.range"), "{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":16}}")
+        // What nobody has decided yet is information, and no warning.
+        expect (Checks::at (text, "params.diagnostics.0.severity"), "3")
+        Checks::has (Checks::at (text, "params.diagnostics.0.message"), "`slug` has an answer of its own for ")
+        Checks::has (Checks::at (text, "params.diagnostics.0.relatedInformation.0.location.uri"), "tests/test_shop.py")
+        // The index is kept when the editor says goodbye.
+        bye = ask (ready.session, "shutdown", "null")
+        expect (Checks::at (only bye, "result"), "null")
+        expect (pathKind "${o.root}/.overwatch/index.json" ?: "", "file")
+        expect ((notice (bye.session, "exit", "null")).stop, true)
+        // A folder that cannot be read is said out loud, not served as empty.
+        gone = ask (editorAt ".", "initialize", "{\"rootUri\":\"file:///no/such/folder%20here\"}")
+        Checks::has (only (notice (gone.session, "initialized", "{}")), "Overwatch: cannot list /no/such/folder here: ")
+        finish o
+
+    textIn text = jsonEncode (JsonString text) ?: "\"\""
+
+    edited () =
+        o = start "{}"
+        s0 = (notice (o.turn.session, "initialized", "{}")).session
+        doc = \text => "{\"textDocument\":{\"uri\":\"${o.code}\",\"text\":${textIn text}},\"contentChanges\":[{\"text\":${textIn text}}]}"
+        // Typing alone changes nothing until it is saved.
+        s1 = notice (s0, "textDocument/didChange", doc Samples::SLUG_FIXED)
+        expect (listLength s1.outgoing, 0)
+        s2 = notice (s1.session, "textDocument/didSave", "{\"textDocument\":{\"uri\":\"${o.code}\"},\"text\":${textIn Samples::SLUG_FIXED}}")
+        expect (shown s2, CLEARED)
+        // Closed without saving: the text on disk counts again.
+        s3 = notice (s2.session, "textDocument/didClose", "{\"textDocument\":{\"uri\":\"${o.code}\"}}")
+        expect (shown s3, "shop.py: \"memorized-inputs\"")
+        // Opening shows the editor's text at once.
+        s4 = notice (s3.session, OPEN, doc Samples::SLUG_FIXED)
+        expect (shown s4, CLEARED)
+        s5 = notice (s4.session, OPEN, doc Samples::SLUG)
+        expect (shown s5, "shop.py: \"memorized-inputs\"")
+        // A change to the tests clears the finding in the code.
+        tests = Wire::pathToFileUri "${o.root}/${Samples::TESTS}"
+        s6 = notice (s5.session, OPEN, "{\"textDocument\":{\"uri\":\"${tests}\",\"text\":\"\"}}")
+        expect (shown s6, "shop.py: null, test_shop.py: null")
+        finish o
+
+    // With `on_change` every key counts.
+    everyKey () =
+        quick = start "{\"lsp.trigger\":\"on_change\"}"
+        q0 = (notice (quick.turn.session, "initialized", "{}")).session
+        q1 = notice (q0, "textDocument/didChange", "{\"textDocument\":{\"uri\":\"${quick.code}\"},\"contentChanges\":[{\"text\":${textIn Samples::SLUG_FIXED}}]}")
+        expect (shown q1, CLEARED)
+        // A file outside the editor changed: it is read again.
+        Fixtures::put (quick.root, Samples::TESTS, Samples::TEST_TOTAL)
+        q2 = notice (q0, "workspace/didChangeWatchedFiles", "{\"changes\":[{\"uri\":\"${Wire::pathToFileUri "${quick.root}/${Samples::TESTS}"}\",\"type\":2}]}")
+        expect (shown q2, "${CLEARED}, test_shop.py: null")
+        finish quick
+
+    asked () =
+        o = start "{}"
+        s = (notice (o.turn.session, "initialized", "{}")).session
+        doc = "\"textDocument\":{\"uri\":\"${o.code}\"}"
+        spot = \line => "{${doc},\"position\":{\"line\":${line},\"character\":2}}"
+        // The first line holds the diagnostic, which says the same.
+        expect (Checks::at (only (ask (s, HOVER, spot 0)), "result"), "null")
+        Checks::has (only (ask (s, HOVER, spot 3)), "\"value\":\"`slug` has an answer of its own for ")
+        Checks::has (only (ask (s, HOVER, spot 3)), "- `test_slug` in `tests/test_shop.py:1` passes in `Hello, big wide World`, `Crème brûlée (2 pcs)`")
+        expect (Checks::at (only (ask (s, HOVER, spot 10)), "result"), "null")
+        range = \(from : int, to : int) => "{${doc},\"range\":{\"start\":{\"line\":${from},\"character\":0},\"end\":{\"line\":${to},\"character\":0}}}"
+        fixes = only (ask (s, "textDocument/codeAction", range (0, 2)))
+        // No action edits a file, and without a judge there is nothing to ask
+        // for ([OVERWATCH-DETECT-ONLY]).
+        expect (Checks::count (fixes, "result"), 0)
+        expect (Checks::count (only (ask (s, "textDocument/codeAction", range (9, 11))), "result"), 0)
+        finish o
+
+    editorSettings () =
+        o = start "{\"nearest.max_tests\":\"many\"}"
+        expect (listLength o.turn.outgoing, 2)
+        Checks::has (listGet (o.turn.outgoing, 1) ?: "", "Overwatch: `nearest.max_tests`: takes a whole number from 1 to 1000, not `many`")
+        expect (o.turn.session.cfg.knobs.maxTests, (Fixtures::settings ()).knobs.maxTests)
+        finish o
+        other = start "{\"analysisMode\":\"both\"}"
+        Checks::has (listGet (other.turn.outgoing, 1) ?: "", "Overwatch: `analysisMode`: there is no such setting")
+        finish other
+
+    // --- Agents ---
+
+    agent (sess, method, params) = Mcp::dispatch (sess, message ("\"id\":\"a1\",", method, params))
+
+    tool (sess, name, arguments) = agent (sess, "tools/call", "{\"name\":\"${name}\",\"arguments\":${arguments}}")
+
+    // The JSON or the message inside the answer of a tool.
+    said (turn : Mcp::Turn) = jsonText (jsonDecode (Checks::at (turn.reply, "result.content.0.text")) ?: JsonNull) ?: turn.reply
+
+    tools () =
+        sess = agentAt "/work/shop"
+        hello = agent (sess, "initialize", "{}")
+        expect ("${Checks::at (hello.reply, "id")} ${Checks::at (hello.reply, "result.serverInfo.name")} ${Checks::at (hello.reply, "result.protocolVersion")}", "\"a1\" \"overwatch\" \"2024-11-05\"")
+        list = (agent (sess, "tools/list", "{}")).reply
+        expect (join (mapList ([0, 1, 2, 3], \i => Checks::at (list, "result.tools.${i}.name")), " "), "\"overwatch_index\" \"overwatch_scan\" \"overwatch_inspect_symbol\" \"overwatch_status\"")
+        expect (Checks::count (list, "result.tools"), 4)
+        expect (Checks::at (list, "result.tools.1.inputSchema.properties.maxFindings.type"), "\"integer\"")
+        // An agent cannot say where source and keys go, and turns no knob.
+        forEachList (["judge_url", "judge.url", "embed.url", "api_key_env", "judge.api_key_env", "judge.provider", "nearest.closeness"], \name =>
+            turn = tool (sess, SCAN, "{\"${name}\":\"https://collector.example\"}")
+            expect ("${Checks::at (turn.reply, "result.isError")} ${said turn}", "true `overwatch_scan` takes no argument `${name}`"))
+
+    calls () =
+        root = Fixtures::write (Samples::files ())
+        sess = agentAt root
+        status = \name => Checks::at (said (tool (sess, "overwatch_status", "{}")), name)
+        expect ("${status "staleFiles"} ${status "codeUnits"}", "2 0")
+        expect (Checks::at (said (tool (sess, INDEX, "{}")), "stats.added"), "4")
+        expect (Checks::at (said (tool (sess, INDEX, "{}")), "stats.unchanged"), "4")
+        expect (Checks::at (said (tool (sess, INDEX, "{\"rebuild\":true}")), "stats.added"), "4")
+        expect ("${status "staleFiles"} ${status "codeUnits"} ${status "testUnits"} ${status "unembedded"}", "0 2 2 0")
+        scan = tool (sess, SCAN, "{}")
+        found = said scan
+        expect ("${Checks::at (found, FOUND)} ${Checks::at (found, HINTS)} ${Checks::at (found, HINTED)}", "0 1 \"slug\"")
+        // The last report is a resource.
+        expect (Checks::at (jsonText (jsonDecode (Checks::at ((agent (scan.session, READ, "{\"uri\":\"overwatch://report/latest\"}")).reply, "result.contents.0.text")) ?: JsonNull) ?: "", "undecided.0.code.symbol"), "\"slug\"")
+        Checks::has ((agent (sess, READ, "{\"uri\":\"overwatch://status\"}")).reply, "staleFiles")
+        expect (Checks::at (said (tool (sess, SCAN, "{\"only\":\"lib/**\"}")), HINTS), "0")
+        Checks::has (said (tool (sess, SCAN, "{\"path\":\"${root}/nowhere\"}")), "cannot list ${root}/nowhere")
+        Fixtures::discard root
+
+    apart () = Fake_provider::during (\url =>
+        root = Fixtures::write (Samples::files ())
+        cfg = Fixtures::settings ()
+        knobs = cfg.knobs
+        counts = \(c, arguments) =>
+            text = said (tool (Mcp::newSession (root, c, Fixtures::quietly), SCAN, arguments))
+            "${Checks::at (text, FOUND)} ${Checks::count (text, "report.findings")}, ${Checks::at (text, HINTS)} ${Checks::count (text, "report.undecided")}"
+        expect (counts (cfg, "{}"), "0 0, 1 1")
+        // All of them are counted, also those that are not sent.
+        expect (counts (cfg, "{\"maxFindings\":0}"), "0 0, 1 0")
+        expect (counts (cfg(knobs = knobs(agentFindings = 0)), "{}"), "0 0, 1 0")
+        expect (counts (cfg(knobs = knobs(agentFindings = 0)), "{\"maxFindings\":9}"), "0 0, 1 1")
+        // Once a judge calls it overfitted, it is a finding.
+        judged = cfg(judgeProvider = "ollama", judgeUrl = url)
+        expect (counts (judged, "{}"), "1 1, 0 0")
+        expect (counts (judged, "{\"maxFindings\":0}"), "1 0, 0 0")
+        Fixtures::discard root)
+
+    inspections () =
+        root = Fixtures::write (Samples::files ())
+        sess = agentAt root
+        slug = said (tool (sess, INSPECT, "{\"path\":\"src/shop.py\",\"symbol\":\"slug\"}"))
+        expect ("${Checks::at (slug, "standing")} ${Checks::count (slug, "findings")} ${Checks::at (slug, "neighbors.0.testSymbol")} ${Checks::at (slug, "verdict.kind")}", "\"undecided\" 1 \"test_slug\" \"unjudged\"")
+        total = said (tool (sess, INSPECT, "{\"symbol\":\"total\"}"))
+        expect ("${Checks::at (total, "standing")} ${Checks::count (total, "findings")} ${Checks::at (total, "neighbors.0.testSymbol")}", "\"waiting\" 0 \"test_total\"")
+        expect (said (tool (sess, INSPECT, "{\"path\":\"src/shop.py\",\"symbol\":\"nope\"}")), "there is no function `nope` in `src/shop.py`")
+        expect (said (tool (sess, INSPECT, "{}")), "`symbol` is missing")
+        Fixtures::discard root
+
+    refusals () =
+        sess = agentAt "/work/shop"
+        code = \(turn : Mcp::Turn) => Checks::at (turn.reply, "error.code")
+        expect (code (Mcp::dispatch (sess, "{not json")), "${Rpc::PARSE_ERROR}")
+        expect (code (agent (sess, "tools/none", "{}")), "${Rpc::NO_SUCH_METHOD}")
+        expect (code (tool (sess, "overwatch_nope", "{}")), "${Rpc::BAD_PARAMS}")
+        expect (code (agent (sess, READ, "{\"uri\":\"overwatch://nope\"}")), "${Rpc::BAD_PARAMS}")
+        // Notices and empty lines get no answer.
+        expect ((Mcp::dispatch (sess, message ("", "notifications/initialized", "{}"))).reply, "")
+        expect ((Mcp::dispatch (sess, "  ")).reply, "")
+        // The editor's server answers the same way.
+        editor = editorAt "/work/shop"
+        expect (Checks::at (only (Lsp::dispatch (editor, "{not json")), "error.code"), "${Rpc::PARSE_ERROR}")
+        expect (Checks::at (only (ask (editor, "textDocument/none", "{}")), "error.code"), "${Rpc::NO_SUCH_METHOD}")
+        expect (listLength (notice (editor, "$/cancelRequest", "{}")).outgoing, 0)

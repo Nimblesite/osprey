@@ -1,0 +1,200 @@
+// Reports as the view reads them, the settings it starts a scan with, and the
+// words it uses ([OVERWATCH-UI], [OVERWATCH-REPORT]).
+//
+// The reports are written by the engine itself, so the two cannot drift apart.
+
+namespace overwatch_ui_tests
+
+import overwatch::Report
+import overwatch::Types
+import overwatch_tests::Checks
+import overwatch_tests::Samples
+import overwatch_ui::Excerpts
+import overwatch_ui::Models
+import overwatch_ui::Words
+
+(** Tests of everything that only computes. *)
+module Model_tests
+    export run () =
+        test ("the view reads what the engine writes", reads)
+        test ("a report that is not whole is refused, never shown as empty", refuses)
+        test ("a function nobody has decided about is listed apart from the findings", undecided)
+        test ("nothing to report is said only when nobody has to decide any more", settled)
+        test ("only settings that say something reach a scan", settings)
+        test ("a finding is explained in plain words", words)
+        test ("the brief tells an agent what to do", briefs)
+        test ("an excerpt shows the text a function decides on", excerpts)
+
+    (** The JSON that the engine writes about its sample shop, after a judge has
+        called one of its functions overfitted. *)
+    export shopJson () = Report::renderJson (Samples::reporting [Samples::judged ()])
+
+    (** That report as the view reads it. *)
+    export shop () = Models::decodeReport (shopJson ()) ?: Models::emptyReport ()
+
+    (** Its one finding. *)
+    export slug () = Models::selectedFinding ((shop ()).findings, "") ?: nothing ()
+
+    nothing () = overwatch_ui::FindingItem(id = "", severity = "", rule = "", path = "", symbol = "", language = "", startLine = 0, endLine = 0, texts = [], textLine = 0, hypothesis = "", verdictKind = "", verdictReason = "", tries = [], neighbors = [])
+
+    // The shop after a scan in which the judge failed twice.
+    troubled () =
+        r = Samples::reporting [knowing (Samples::judged ())]
+        calls = r.judgeCalls
+        r(
+        judge = "ollama",
+        judgeCalls = calls(failed = 2, lastError = "judge (ollama): HTTP 500"),
+        skipped = [Types::SkippedFile(path = "src/big.py", reason = "generated")])
+
+    knowing (f : Types::Finding) =
+        f(verdict = Types::Overfitted (Types::OverfitDetail(reason = "It knows two titles.", confidence = 0.9, permutations = ["a\tb", "Ünïcode"])))
+
+    reads () =
+        r = shop ()
+        expect ("${r.root} ${r.judge} ${r.stats.codeUnits} ${r.stats.testUnits} ${r.stats.filesScanned}", "/work/shop none 2 2 2")
+        f = slug ()
+        expect ("${f.severity} ${f.rule} ${f.path} ${f.symbol} ${f.language} ${f.startLine}-${f.endLine}", "Judged memorized-inputs src/shop.py slug python 1-6")
+        expect (join (f.texts, "|"), "Hello, big wide World|Crème brûlée (2 pcs)")
+        expect (f.textLine, 2)
+        expect ("${f.verdictKind}: ${f.verdictReason} ${join (f.tries, "|")}", "overfitted: It knows. another")
+        forEachList (f.neighbors, \n => expect ("${n.testPath}:${n.testStartLine}-${n.testEndLine} ${n.testSymbol} ${listLength n.shares}", "tests/test_shop.py:1-3 test_slug 2"))
+        expect (listLength f.neighbors, 1)
+        // What the judge and unreadable files add.
+        full = Models::decodeReport (Report::renderJson (troubled ())) ?: Models::emptyReport ()
+        expect ("${full.judge}, ${full.judgeProblem}", "ollama, judge (ollama): HTTP 500")
+        expect (join (full.skipped, "|"), "src/big.py: generated")
+        g = Models::selectedFinding (full.findings, "") ?: nothing ()
+        expect ("${g.severity} ${g.verdictKind}: ${g.verdictReason} ${join (g.tries, "|")}", "Judged overfitted: It knows two titles. a\tb|Ünïcode")
+
+    // The shop with a second function, which nobody has decided about.
+    openShop () =
+        r = Samples::reporting [Samples::judged ()]
+        f = Samples::finding ()
+        Models::decodeReport (Report::renderJson (r(undecided = [f(code = renamed f.code)]))) ?: Models::emptyReport ()
+
+    renamed (unit : Types::CodeUnit) = unit(id = "open", symbol = "alias")
+
+    undecided () =
+        r = openShop ()
+        names = \key => join (mapList (Models::listed (r, key), \f => "${f.symbol} ${f.severity}"), ", ")
+        expect (names "all", "slug Judged, alias Undecided")
+        expect (names "reported", "slug Judged")
+        expect (names "undecided", "alias Undecided")
+        open = Models::selectedFinding (r.undecided, "") ?: nothing ()
+        expect ("${Words::severity open.severity}, ${open.verdictKind}", "Undecided, unjudged")
+        Checks::has (Words::brief (open, "none"), "Nobody has decided yet whether `alias` is overfitted to its tests. The source gives a reason to look.\n\nFunction: src/shop.py:1-6 (python)\nReason: ")
+
+    settled () =
+        // Without a judge, one function has a hint against it and the other waits.
+        r = Models::decodeReport (Report::renderJson (Samples::report ())) ?: Models::emptyReport ()
+        expect ("${Words::nothing r}: ${join (Words::elsewhere r.endings, ", ")}", "Nothing reported yet: 1 undecided, 1 waiting for a judge")
+        expect (join (mapList (Models::listed (r, "all"), \f => f.symbol), " "), "slug")
+        done = shop ()
+        expect ("${Words::nothing done}: ${join (Words::elsewhere done.endings, ", ")}", "Nothing to report: 1 cleared by the judge")
+        // Neither a function without a test nor one left alone keeps it open.
+        e = done.endings
+        rest = done(endings = e(withoutTest = 3, leftAlone = 2))
+        expect ("${Models::isSettled rest} ${join (Words::elsewhere rest.endings, ", ")}", "true 3 without a test near enough, 1 cleared by the judge, 2 left alone by their author")
+        expect ("${Models::isSettled (done(endings = e(waiting = 1)))} ${Models::isSettled (done(endings = e(undecided = 1)))}", "false false")
+
+    refuses () = Checks::rows ([
+    "{ | the report is not JSON",
+    "[] | the report has no counts",
+    "{\"findings\":[]} | the report has no counts",
+    "{\"stats\":{\"filesScanned\":3},\"findings\":[]} | the report has no counts",
+    "{\"stats\":{\"codeUnits\":3},\"findings\":[],\"undecided\":[]} | the report does not say where the functions ended",
+    "+ | the report has no list of findings",
+    "+,\"findings\":{} | the report has no list of findings",
+    "+,\"findings\":[] | the report has no list of undecided functions",
+    "+,\"findings\":[{\"severity\":\"Judged\"}],\"undecided\":[] | the report has a finding that names no function",
+    "+,\"findings\":[],\"undecided\":[{}] | the report has a finding that names no function",
+    "+,\"findings\":[],\"undecided\":[] | no error"
+    ], \cells => refusal (Checks::problem (Models::decodeReport (counted (Checks::cell (cells, 0))))))
+
+    // `+` stands for the counts that every report has.
+    counted text = match startsWith (text, "+")
+        true => "{\"stats\":{\"codeUnits\":3},\"standings\":{\"waiting\":0}${drop (text, 1)}}"
+        false => text
+
+    // What the JSON reader says about broken JSON is its own affair.
+    refusal msg = match indexOf (msg, ": ")
+        Success at => take (msg, at)
+        Error _ => msg
+
+    settings () =
+        none = Models::defaultSettings ()
+        expect (join (Models::scanArgs ("/work", none, ""), " "), "scan /work --format json")
+        given = Models::settingsFrom ["--root", "/work", "--set", "nearest.closeness=0.5", "--set", "judge.url=http://127.0.0.1:1/?a=b", "--set", "no.such.setting=1", "--set", "=", "judge.model=x", "--set"]
+        expect (join (Models::scanArgs ("/work", given, "src/a.py"), " "), "scan /work --format json --changed src/a.py --set nearest.closeness=0.5 --set judge.url=http://127.0.0.1:1/?a=b")
+        // Every setting has a name, and is changed under it.
+        all = foldList (Models::named none, none, \(s, n) => Models::with (s, n.name, n.name))
+        names = mapList (Models::named all, \n => "${n.name}=${n.value}")
+        expect (join (names, " "), "nearest.closeness=nearest.closeness judge.provider=judge.provider judge.model=judge.model judge.url=judge.url judge.api_key_env=judge.api_key_env")
+        expect (listLength (Models::chosen all), 5)
+        // A model belongs to its provider.
+        other = Models::with (all, "judge.provider", "gemini")
+        expect ("${other.judgeProvider} [${other.judgeModel}] ${other.judgeUrl}", "gemini [] judge.url")
+        spaces = Models::with (none, "judge.model", "  ")
+        expect (listLength (Models::chosen spaces), 0)
+        expect (listLength (Models::chosen (Models::with (none, "no.such.setting", "x"))), 0)
+
+    words () =
+        Checks::rows ([
+        "Judged | Judged overfitted",
+        "Undecided | Undecided"
+        ], \cells => Words::severity (Checks::cell (cells, 0)))
+        Checks::rows ([
+        "memorized-inputs | Decides on texts of its tests",
+        "memorized-input | Decides on one text of its tests",
+        "unprompted-answer | Has an answer that does not ask about its input",
+        "judge | Reported by the judge"
+        ], \cells => Words::rule (Checks::cell (cells, 0)))
+        expect (Words::listed ["a\nb", repeat ("x", 60) ?: ""], "“a\\nb”, “${repeat ("x", 47) ?: ""}…”")
+        expect ("${Words::counted (1, "file", "files")}, ${Words::counted (0, "file", "files")}", "1 file, 0 files")
+        judgements (slug ())
+
+    judgements (f : overwatch_ui::FindingItem) =
+        Checks::rows ([
+        "unjudged | none | No judge is named, so nobody decides.",
+        "unjudged | ollama | It has not answered yet.",
+        "overfitted | ollama | Overfitted. Because.",
+        "legitimate | gemini | Legitimate, but no test shows it. Because.",
+        "uncertain | ollama | Not sure. Because.",
+        "untested | ollama | None of the tests is about it. Because."
+        ], \cells => Words::judgement (f(verdictKind = Checks::cell (cells, 0), verdictReason = "Because."), Checks::cell (cells, 1)))
+
+    briefs () =
+        f = slug ()
+        text = Words::brief (f, "ollama")
+        Checks::has (text, "A judge calls `slug` overfitted to its tests.\n\nFunction: src/shop.py:1-6 (python)\nReason: `slug` has an answer of its own for `Hello, big wide World`, `Crème brûlée (2 pcs)`, and its nearest tests pass in every one of these.")
+        Checks::has (text, "\nJudge: Overfitted. It knows.\n\nTests beside it:\n- tests/test_shop.py:1 `test_slug` passes in `Hello, big wide World`, `Crème brûlée (2 pcs)`\n\nInputs the judge wants tested:\n- another\n\nWhat to do:\n1. ")
+        Checks::has (text, "Do not add the new inputs to them.")
+        Checks::has (Words::brief (f(tries = ["a\nb"]), "ollama"), "\n\nInputs the judge wants tested:\n- a\\nb\n\nWhat to do:")
+        plain = Words::brief (f(severity = "Undecided", verdictKind = "unjudged", tries = []), "none")
+        Checks::has (plain, "Nobody has decided yet whether `slug` is overfitted to its tests. The source gives a reason to look.\n\n")
+        Checks::has (plain, "\nJudge: No judge is named, so nobody decides.\n\n")
+        Checks::lacks (plain, "Inputs the judge wants tested")
+
+    answer (code, tests) = jsonEncode (JsonObject [JsonMember "files" (JsonArray [code, tests])]) ?: ""
+
+    file text = JsonObject [JsonMember "path" (JsonString "x"), JsonMember "text" (JsonString text), JsonMember "error" (JsonString "")]
+
+    unread problem = JsonObject [JsonMember "path" (JsonString "x"), JsonMember "text" (JsonString ""), JsonMember "error" (JsonString problem)]
+
+    excerpts () =
+        f = slug ()
+        shown = Excerpts::beside (answer (file "def slug(title):\n    if title == \"a\":\n        return 1\n\n    return 2\n", unread "no such file"), f)
+        expect (shown.snippetFindingId, f.id)
+        expect (shown.codeExcerpt, "  1 │ def slug(title):\n  2 │     if title == \"a\":\n  3 │         return 1\n  4 │ \n  5 │     return 2")
+        expect (shown.testExcerpt, "The source cannot be shown: no such file")
+        // What all lines are moved in by goes, and the numbers stay right.
+        expect (Excerpts::numbered ("a\n    b\n      c\n\n    d\ne", 2, 5), "  2 │ b\n  3 │   c\n  4 │ \n  5 │ d")
+        // What comes after a short test belongs to the next one.
+        expect (Excerpts::numbered ("a\nb\nc\nd\ne\nf\ng", 2, 3), "  2 │ b\n  3 │ c")
+        expect (Excerpts::numbered ("a\nb\nc", 2, 2), "  2 │ b")
+        long = join (mapList (range (1, 60) |> toList, \i => "line ${i}"), "\n")
+        far = Excerpts::beside (answer (file long, file long), f(startLine = 3, endLine = 50, textLine = 40))
+        expect (startsWith (far.codeExcerpt, " 37 │ line 37\n"), true)
+        expect (listLength (split (far.codeExcerpt, "\n") ?: []), 14)
+        expect (Checks::problem (Excerpts::firstText "{\"files\":[]}"), "the host read no file")
+        expect (Excerpts::firstText (answer (file "x", file "y")) ?: "", "x")

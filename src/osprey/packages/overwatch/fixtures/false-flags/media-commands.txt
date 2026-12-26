@@ -1,0 +1,63 @@
+A protocol names its commands, and so do the function that carries them out and its test.
+
+clean receiver.py media_command
+    answers the commands of a media protocol
+clean receiver.py handle
+    hands a message on
+clean receiver.py media_status
+    builds the status message
+
+=== receiver.py
+"""A loopback media receiver used by end-to-end tests: it answers the protocol's commands."""
+
+
+def media_status(session, request_id):
+    """The status message the receiver sends after every media command."""
+    return {"type": "MEDIA_STATUS", "requestId": request_id, "state": session["state"],
+            "currentTime": session["position"], "playbackRate": session["rate"]}
+
+
+def media_command(session, kind, payload):
+    """The receiver's state-changing media commands; True when `kind` was one."""
+    if kind == "PAUSE":
+        session["state"] = "PAUSED"
+    elif kind == "PLAY":
+        session["state"] = "PLAYING"
+    elif kind == "SEEK":
+        session["position"] = float(payload.get("currentTime", session["position"]))
+    elif kind == "SET_PLAYBACK_RATE":
+        session["rate"] = float(payload.get("playbackRate", session["rate"]))
+    elif kind == "STOP":
+        session["state"] = "IDLE"
+    else:
+        return False
+    return True
+
+
+def handle(session, payload):
+    """The replies for one decoded message."""
+    kind = payload.get("type", "")
+    if media_command(session, kind, payload):
+        return [media_status(session, payload.get("requestId", 0))]
+    return []
+=== receiver_test.py
+"""The app under test must send every media command the protocol defines."""
+import json
+
+
+def read_log(path):
+    with open(path, encoding="utf-8") as handle:
+        return [json.loads(line) for line in handle if line.strip()]
+
+
+def verify_log(path):
+    payloads = read_log(path)
+    kinds = [item.get("type") for item in payloads]
+    for kind in ["LOAD", "PAUSE", "PLAY", "SEEK", "SET_PLAYBACK_RATE", "STOP"]:
+        assert kind in kinds, f"the app never sent {kind}: {kinds}"
+    assert kinds.count("PAUSE") == 2 and kinds.count("PLAY") == 2, kinds
+    seeks = [item["currentTime"] for item in payloads if item.get("type") == "SEEK"]
+    assert all(0 <= position <= 200 for position in seeks), seeks
+    rates = [item["playbackRate"] for item in payloads if item.get("type") == "SET_PLAYBACK_RATE"]
+    assert rates == [1.5], rates
+    assert kinds.count("STOP") == 1, kinds

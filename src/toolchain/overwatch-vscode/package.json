@@ -1,0 +1,240 @@
+{
+  "name": "overwatch",
+  "displayName": "Overwatch",
+  "description": "Finds code that only works for its own tests. It sets each function beside the tests nearest to it in meaning, and a judge reads them. In the editor, on a dashboard, as a language server and as an MCP server, all written in Osprey.",
+  "version": "0.1.0",
+  "publisher": "nimblesite",
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#101214",
+    "theme": "dark"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Nimblesite/osprey.git",
+    "directory": "src/toolchain/overwatch-vscode"
+  },
+  "engines": {
+    "vscode": "^1.96.0",
+    "node": ">=20.0.0"
+  },
+  "categories": [
+    "Linters",
+    "Testing",
+    "Programming Languages"
+  ],
+  "keywords": [
+    "overfitting",
+    "overwatch",
+    "osprey",
+    "osprey-native",
+    "testing",
+    "lsp",
+    "mcp",
+    "code-quality"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "The `.overwatch.toml` of a folder can name a judge and an embedding model on this machine. Both get source code of that folder."
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "overwatch",
+          "title": "Overwatch",
+          "icon": "media/overwatch-activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "overwatch": [
+        {
+          "id": "overwatch.findings",
+          "name": "Findings",
+          "contextualTitle": "Overwatch"
+        },
+        {
+          "id": "overwatch.engine",
+          "name": "Scan",
+          "contextualTitle": "Overwatch"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "overwatch.openDashboard",
+        "title": "Open Dashboard",
+        "category": "Overwatch",
+        "icon": "$(shield)"
+      },
+      {
+        "command": "overwatch.rescan",
+        "title": "Scan Again",
+        "category": "Overwatch",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "overwatch.pickJudge",
+        "title": "Choose Judge",
+        "category": "Overwatch",
+        "icon": "$(sparkle)"
+      },
+      {
+        "command": "overwatch.filterSeverity",
+        "title": "Choose What Is Listed",
+        "category": "Overwatch",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "overwatch.openCode",
+        "title": "Open the Function",
+        "category": "Overwatch",
+        "icon": "$(symbol-function)"
+      },
+      {
+        "command": "overwatch.openTest",
+        "title": "Open Its Test",
+        "category": "Overwatch",
+        "icon": "$(beaker)"
+      },
+      {
+        "command": "overwatch.copyAiBrief",
+        "title": "Copy Brief for an AI Agent",
+        "category": "Overwatch",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "overwatch.registerMcp",
+        "title": "Add MCP Server to This Folder",
+        "category": "Overwatch",
+        "icon": "$(plug)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "overwatch.openDashboard",
+          "when": "view == overwatch.findings",
+          "group": "navigation@1"
+        },
+        {
+          "command": "overwatch.filterSeverity",
+          "when": "view == overwatch.findings",
+          "group": "navigation@2"
+        },
+        {
+          "command": "overwatch.rescan",
+          "when": "view == overwatch.findings",
+          "group": "navigation@3"
+        },
+        {
+          "command": "overwatch.pickJudge",
+          "when": "view == overwatch.engine",
+          "group": "navigation@1"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "overwatch.openCode",
+          "when": "view == overwatch.findings && viewItem == finding",
+          "group": "inline@1"
+        },
+        {
+          "command": "overwatch.openTest",
+          "when": "view == overwatch.findings && viewItem == finding",
+          "group": "inline@2"
+        },
+        {
+          "command": "overwatch.copyAiBrief",
+          "when": "view == overwatch.findings && viewItem == finding",
+          "group": "1_brief@1"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Overwatch",
+      "properties": {
+        "overwatch.binaryPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "Path of the `overwatch` program. Empty: the one that came with the extension, or else the one on the PATH."
+        },
+        "overwatch.lsp.enabled": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Mark functions in the source itself. This runs `overwatch lsp`."
+        },
+        "overwatch.nearest.closeness": {
+          "type": "string",
+          "default": "",
+          "pattern": "^(0(\\.\\d+)?|1(\\.0+)?)?$",
+          "patternErrorMessage": "A number from 0 to 1, or nothing.",
+          "markdownDescription": "How close in meaning a test has to be to count for a function, from 0 to 1. A lower number counts more tests, and gives the judge more to read. Empty: as in the `.overwatch.toml` of the folder, or 0.42."
+        },
+        "overwatch.judge.provider": {
+          "type": "string",
+          "default": "",
+          "enum": [
+            "",
+            "none",
+            "ollama",
+            "openai-compat",
+            "gemini"
+          ],
+          "enumDescriptions": [
+            "As in .overwatch.toml, or none",
+            "None: nobody decides",
+            "Ollama, on this machine",
+            "OpenAI or a compatible server",
+            "Google Gemini"
+          ],
+          "markdownDescription": "Who runs the judge, a language model that reads each function beside its nearest tests. It gets the source of all of them. Empty: as in the `.overwatch.toml` of the folder, or none."
+        },
+        "overwatch.judge.model": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Name of the judge's model. Empty: the provider's default."
+        },
+        "overwatch.judge.url": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "Address of the judge. Empty: the provider's own."
+        },
+        "overwatch.judge.api_key_env": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "Name of the environment variable that holds the API key. Empty: `OPENAI_API_KEY` or `GEMINI_API_KEY`."
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "@vscode/codicons": "^0.0.36",
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.17.50",
+    "@types/vscode": "^1.96.0",
+    "@vscode/test-electron": "^3.1.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.7.3"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/extension.test.mjs test/vscode.test.mjs",
+    "vscode:prepublish": "node ../vscode-extension/scripts/sync-icon.mjs media/icon.png",
+    "package": "node scripts/package-vsix.mjs"
+  }
+}

@@ -1,0 +1,338 @@
+// Language server over standard input and output ([OVERWATCH-LSP]). It reads
+// the workspace once, then only the files that change.
+
+namespace overwatch
+
+(** Answers an editor, one message at a time. *)
+module Lsp
+    ERROR = 1
+    INFORMATION = 3
+
+    (** The session after a message, the messages to send, and whether to stop. *)
+    export type Turn =
+        session : Session::Store
+        outgoing : List<string>
+        stop : bool
+
+    (** A session for the workspace at `root`. `tell` takes a line about how far
+        long work got. *)
+    export newSession (root, cfg, tell) = Session::start (root, cfg, tell)
+
+    (** `body` as it goes over the wire with `print`. The newline `print` adds
+        counts as part of the message: JSON may end with white space. *)
+    export frame body = "Content-Length: ${satAdd (byteLength body, 1)}\r\n\r\n${body}"
+
+    (** The number in a `Content-Length` header line, or -1 for any other. *)
+    export contentLength line = match startsWith (toLowerCase line, "content-length:")
+        true => parseInt (trim (drop (line, 15))) ?: -1
+        false => -1
+
+    (** Handles one message. *)
+    export dispatch (sess, body) = match jsonDecode body
+        Error msg => say (sess, [Rpc::error (JsonNull, Rpc::PARSE_ERROR, "invalid JSON: ${msg}")])
+        Success doc =>
+            params = jsonField doc "params" ?: JsonObject []
+            method = Types::jStr (doc, "method", "")
+            match jsonField doc "id"
+                Error _ => notified (sess, method, params)
+                Success id => match method
+                    // The editor answers something that was asked of it.
+                    "" => say (sess, [])
+                    _ => requested (sess, id, method, params)
+
+    say (sess, messages) = Turn(session = sess, outgoing = messages, stop = false)
+
+    answer (sess, id, value) = say (sess, [Rpc::result (id, value)])
+
+    requested (sess, id, method, params) = match method
+        "initialize" => initialize (sess, id, params)
+        "shutdown" => shutdown (sess, id)
+        "textDocument/hover" => answer (sess, id, hover (sess, params))
+        "textDocument/codeLens" => answer (sess, id, lenses (sess, params))
+        "textDocument/codeAction" => answer (sess, id, actions (sess, params))
+        "workspace/executeCommand" => execute (sess, id, params)
+        _ => say (sess, [Rpc::error (id, Rpc::NO_SUCH_METHOD, "there is no method `${method}`")])
+
+    notified (sess, method, params) = match method
+        "initialized" => opened (withStored sess)
+        "exit" => Turn(session = sess, outgoing = [], stop = true)
+        "textDocument/didOpen" => changed (sess, params, Types::jStr (documentIn params, "text", ""), true)
+        "textDocument/didChange" => typed (sess, params, lastText params)
+        "textDocument/didSave" => saved (sess, params)
+        "textDocument/didClose" => closed (sess, pathIn (sess, params))
+        "workspace/didChangeWatchedFiles" => readFiles (sess, changedOutside (sess, params))
+        _ => say (sess, [])
+
+    // --- Start and end ---
+
+    initialize (sess, id, params) =
+        uri = Types::jStr (params, "rootUri", "")
+        root = match isEmpty uri
+            true => sess.root
+            false => Wire::fileUriToPath uri
+        here = sess(root = root, editor = editorOf (jsonField params "capabilities" ?: JsonNull))
+        match Config::apply (sess.cfg, Config::settingsOf (jsonField params "initializationOptions" ?: JsonNull))
+            Error msg => say (here, [Rpc::result (id, abilities ()), showError msg])
+            Success cfg => answer (here(cfg = cfg), id, abilities ())
+
+    editorOf can =
+        has = \(area, name, key) => Types::jBool (jsonField (jsonField can area ?: JsonNull) name ?: JsonNull, key, false)
+        Session::Editor(showsFiles = has ("window", "showDocument", "support"), reportsFiles = has ("workspace", "didChangeWatchedFiles", "dynamicRegistration"))
+
+    abilities () =
+        sync = JsonObject [
+        JsonMember "openClose" (JsonBool true),
+        JsonMember "change" (JsonInt 1),
+        JsonMember "save" (JsonObject [JsonMember "includeText" (JsonBool true)])
+        ]
+        commands = ["overwatch.lsp.askJudge", "overwatch.lsp.showTest"]
+        JsonObject [
+        JsonMember "capabilities" (JsonObject [
+        JsonMember "textDocumentSync" sync,
+        JsonMember "hoverProvider" (JsonBool true),
+        JsonMember "codeLensProvider" (JsonObject [JsonMember "resolveProvider" (JsonBool false)]),
+        JsonMember "codeActionProvider" (JsonBool true),
+        JsonMember "executeCommandProvider" (JsonObject [JsonMember "commands" (JsonArray (mapList (commands, \c => JsonString c)))])
+        ]),
+        JsonMember "serverInfo" (JsonObject [JsonMember "name" (JsonString "overwatch"), JsonMember "version" (JsonString Types::VERSION)])
+        ]
+
+    withStored (sess : Session::Store) = sess(index = Engine::stored (sess.root, sess.cfg, false), vectors = Engine::vectors (sess.root, sess.cfg))
+
+    opened sess =
+        read = readAll sess
+        read(outgoing = listConcat (watching sess.editor, read.outgoing))
+
+    // Files change outside the editor too: an agent writes them, or another
+    // branch is checked out.
+    watching (editor : Session::Editor) = match editor.reportsFiles
+        false => []
+        true =>
+            every = JsonObject [JsonMember "watchers" (JsonArray [JsonObject [JsonMember "globPattern" (JsonString "**/*")]])]
+            files = JsonObject [JsonMember "id" (JsonString "overwatch-files"), JsonMember "method" (JsonString "workspace/didChangeWatchedFiles"), JsonMember "registerOptions" every]
+            [Rpc::request ("overwatch-files", "client/registerCapability", JsonObject [JsonMember "registrations" (JsonArray [files])])]
+
+    shutdown (sess, id) = match keep sess
+        Success _ => answer (sess, id, JsonNull)
+        Error msg => say (sess, [Rpc::result (id, JsonNull), showError msg])
+
+    keep (sess : Session::Store) = match Engine::keepIndex (sess.root, sess.cfg, sess.index)
+        Error msg => Error(message = msg)
+        Success _ => match Engine::keepVerdicts (sess.root, sess.cfg, sess.index.verdicts)
+            Error msg => Error(message = msg)
+            Success _ => Engine::keepVectors (sess.root, sess.cfg, sess.vectors)
+
+    // Nothing is flagged without an index, so a failure is said out loud.
+    showError msg = showMessage (ERROR, msg)
+
+    showMessage (kind, msg) =
+        Rpc::notification ("window/showMessage", JsonObject [JsonMember "type" (JsonInt kind), JsonMember "message" (JsonString "Overwatch: ${msg}")])
+
+    // --- Files that change ---
+
+    documentIn params = jsonField params "textDocument" ?: JsonNull
+
+    uriIn params = Types::jStr (documentIn params, "uri", "")
+
+    pathOf (sess : Session::Store, uri) = Workspace::relativeTo (sess.root, Wire::fileUriToPath uri)
+
+    pathIn (sess, params) = pathOf (sess, uriIn params)
+
+    // Every change carries the whole text, so the last one stands.
+    lastText params = match jsonField params "contentChanges"
+        Success (JsonArray changes) => foldList (changes, "", \(_, c) => Types::jStr (c, "text", ""))
+        Success _ => ""
+        Error _ => ""
+
+    changed (sess, params, text, scans) =
+        path = pathIn (sess, params)
+        next = sess(open = mapSet (sess.open, path, text))
+        match scans
+            true => readFiles (next, [path])
+            false => say (next, [])
+
+    saved (sess, params) = match jsonField params "text"
+        Success (JsonString text) => changed (sess, params, text, true)
+        Success _ => closed (sess, pathIn (sess, params))
+        Error _ => closed (sess, pathIn (sess, params))
+
+    // What is typed counts once it is saved, unless every key is to count. An
+    // editor that reads a file from disk again sends its text as a change too.
+    typed (sess, params, text) =
+        onDisk = readFile (Classify::within (sess.root, pathIn (sess, params))) ?: ""
+        changed (sess, params, text, sess.cfg.lspTrigger == "on_change" || text == onDisk)
+
+    // The files that a change on disk is about: those it names, and those that
+    // were or are in a folder it names.
+    changedOutside (sess, params) =
+        paths = match jsonField params "changes"
+            Success (JsonArray changes) => mapList (changes, \c => pathOf (sess, Types::jStr (c, "uri", "")))
+            Success _ => []
+            Error _ => []
+        gone = foldList (paths, Map (), \(m, p) => mapSet (m, p, true))
+        known = filterList (mapKeys sess.index.files, \f => isWithin (gone, f))
+        mapKeys (foldList (listConcat (known, Workspace::named (sess.root, paths, sess.cfg)), Map (), \(m, p) => mapSet (m, p, true)))
+
+    isWithin (named, path) = match isEmpty path
+        true => false
+        false => mapContains (named, path) || isWithin (named, Classify::folderOf path)
+
+    // From here on the text on disk counts.
+    closed (sess, path) =
+        readFiles (sess(open = mapRemove (sess.open, path)), [path])
+
+    readAll sess = match Engine::refresh (sess.root, sess.index, sess.open, sess.cfg)
+        Error msg => say (sess, [showError msg])
+        Success done => found (sess(index = done.store), [])
+
+    readFiles (sess, paths) =
+        done = Engine::refreshFiles (sess.root, sess.index, paths, sess.open, sess.cfg)
+        found (sess(index = done.store), paths)
+
+    // Decides over the whole index again: a change to one file can clear or
+    // raise a finding in another. It goes by the verdicts it has, and asks the
+    // judge nothing.
+    found (before, touched) =
+        ready = withVectors before
+        sess = ready.session
+        match Engine::opinions (sess.index, sess.vectors, withQuestions (sess.cfg, 0), whatMatters sess)
+            Error msg => say (sess, listAppend (ready.notes, showError msg))
+            Success outcome =>
+                now = Session::byFile outcome.findings
+                turn = show (sess(findings = now), mapKeys (mapMerge (now, sess.findings)), touched)
+                turn(outgoing = listConcat (turn.outgoing, ready.notes))
+
+    // `cfg` with `n` questions to the judge.
+    withQuestions (cfg : Types::Config, n) =
+        knobs = cfg.knobs
+        cfg(knobs = knobs(judgeCalls = n))
+
+    // Tells the functions that an editor may have something to show about: by
+    // their source, by what somebody asked, or by what the judge once said.
+    whatMatters (sess : Session::Store) =
+        listed = Judge::listed sess.index.verdicts
+        \u => Evidence::mayMatter u || mapContains (sess.asked, u.id) || mapContains (listed, u.contentHash)
+
+    // A session, and what a person has to know about its vectors.
+    type Ready =
+        session : Session::Store
+        notes : List<string>
+
+    // Only tests, and functions that something could be found about, need a
+    // vector here. What a scan has put on disk is taken first. The model is
+    // asked for a few more, not for a whole workspace while an editor waits.
+    withVectors sess =
+        matters = whatMatters sess
+        knobs = sess.cfg.knobs
+        need = filterList (sess.index.units, \u => Types::isTest u.kind || matters u)
+        known = match Embed::unknown (sess.vectors, need, knobs)
+            [] => sess.vectors
+            _ => Vectors::merged (Engine::vectors (sess.root, sess.cfg), sess.vectors)
+        missing = Embed::unknown (known, need, knobs)
+        n = listLength missing
+        match knobs.editorUnits < n
+            true => behind (sess(vectors = known), n, showMessage (INFORMATION, "nobody has asked yet what ${n} functions and tests mean, so findings can be missing. Scan the folder, or run `overwatch index`."))
+            false => match Embed::fill (known, missing, sess.cfg, \_ => Success(value = ""), sess.tell)
+                Error msg => behind (sess(vectors = known), n, showError msg)
+                Success all => Ready(session = sess(vectors = all, behind = 0), notes = [])
+
+    // The same trouble is told once.
+    behind (sess, n, note) = match sess.behind > 0
+        true => Ready(session = sess, notes = [])
+        false => Ready(session = sess(behind = n), notes = [note])
+
+    show (sess, paths, touched) =
+        all = listSort (listConcat (paths, filterList (touched, \p => !listContains (paths, p) && Workspace::isSource (p, sess.cfg))))
+        say (sess, mapList (all, \p => LspViews::diagnostics (sess.root, p, findingsAt (sess, p), sess.cfg.knobs.reportTests)))
+
+    findingsAt (sess : Session::Store, path) = mapGet (sess.findings, path) ?: []
+
+    // --- What the editor asks ---
+
+    hover (sess, params) =
+        line = satAdd (Types::jInt (jsonField params "position" ?: JsonNull, "line", 0), 1)
+        match filterList (findingsAt (sess, pathIn (sess, params)), \f => line > f.code.startLine && line <= f.code.endLine)
+            [] => JsonNull
+            [f, ..._] => JsonObject [JsonMember "contents" (JsonObject [JsonMember "kind" (JsonString "markdown"), JsonMember "value" (JsonString (LspViews::hover (f, sess.cfg.knobs)))])]
+
+    // Nobody is offered what cannot be done.
+    lenses (sess, params) = match sess.cfg.lspCodeLens && sess.editor.showsFiles
+        false => JsonArray []
+        true => JsonArray (foldList (findingsAt (sess, pathIn (sess, params)), [], \(acc, f) => listConcat (acc, LspViews::lenses (uriIn params, f))))
+
+    // What a person can ask for on these lines. Nothing here edits a file
+    // ([OVERWATCH-DETECT-ONLY]).
+    actions (sess, params) =
+        path = pathIn (sess, params)
+        range = jsonField params "range" ?: JsonNull
+        open = match Judge::isNamed sess.cfg
+            false => []
+            true => filterList (openAt (sess, path), \u => LspViews::isWithin (u, range))
+        JsonArray (mapList (open, \u => LspViews::askJudge (uriIn params, u)))
+
+    // The functions of a file that the judge can be asked about: all but those
+    // that their author left alone.
+    openAt (sess, path) =
+        filterList (sess.index.units, \u => u.path == path && Types::isCode u.kind && !u.facts.suppressed)
+
+    // --- Commands ---
+
+    execute (sess, id, params) =
+        args = match jsonField params "arguments"
+            Success (JsonArray items) => items
+            Success _ => []
+            Error _ => []
+        uri = jsonText (listGet (args, 0) ?: JsonNull) ?: ""
+        path = pathOf (sess, uri)
+        symbol = jsonText (listGet (args, 1) ?: JsonNull) ?: ""
+        line = jsonInt (listGet (args, 2) ?: JsonNull) ?: 0
+        isMeant = \(u : Types::CodeUnit) => u.symbol == symbol && (line == 0 || u.startLine == line)
+        match Types::jStr (params, "command", "")
+            "overwatch.lsp.askJudge" => about (sess, id, only (Judge::isNamed sess.cfg, filterList (openAt (sess, path), isMeant)), judge)
+            "overwatch.lsp.showTest" => about (sess, id, only (sess.editor.showsFiles, filterList (findingsAt (sess, path), \f => isMeant f.code)), showTest)
+            other => say (sess, [Rpc::error (id, Rpc::BAD_PARAMS, "there is no command `${other}`")])
+
+    only (offered, named) = match offered
+        true => named
+        false => []
+
+    withReply (turn : Turn, id, value) = turn(outgoing = listConcat ([Rpc::result (id, value)], turn.outgoing))
+
+    // Nothing is said about a function that was not found: `null`, never the
+    // answer for another one.
+    about (sess, id, named, work) = match named
+        [] => answer (sess, id, JsonNull)
+        [x, ..._] => work (sess, id, x)
+
+    // Puts one question to the judge, about the function `u`.
+    judge (before, id, u) =
+        ready = withVectors (before(asked = mapSet (before.asked, u.id, true)))
+        sess = ready.session
+        match Engine::opinions (sess.index, sess.vectors, withQuestions (sess.cfg, 1), \x => x.id == u.id)
+            Error msg => say (sess, [Rpc::result (id, JsonNull), showError msg])
+            Success outcome =>
+                index = sess.index
+                next = remembered (found (sess(index = index(verdicts = outcome.verdicts)), [u.path]), outcome)
+                match outcome.calls.failed > 0
+                    true => withNote (withReply (next, id, JsonNull), showError outcome.calls.lastError)
+                    false => withNote (withReply (next, id, JsonObject [JsonMember "symbol" (JsonString u.symbol)]), showMessage (INFORMATION, opinionOn (u, outcome)))
+
+    // What the judge said is kept at once, and not only when the editor says
+    // goodbye.
+    remembered (turn, outcome : Judge::Outcome) = match Engine::keepVerdicts (turn.session.root, turn.session.cfg, outcome.verdicts)
+        Success _ => turn
+        Error msg => withNote (turn, showError msg)
+
+    // An editor shows a function that is listed. Any other answer has to be
+    // said.
+    opinionOn (u : Types::CodeUnit, outcome : Judge::Outcome) = match outcome.findings
+        [f, ..._] => Report::explain f
+        [] => match Types::countAt (outcome.ledger, Types::Cleared) > 0
+            true => "the judge finds nothing wrong with `${u.symbol}`: one of its tests shows what it is for, and it does that for any input."
+            false => "no test near `${u.symbol}` is about it, so nobody can tell whether it is right."
+
+    withNote (turn : Turn, note) = turn(outgoing = listAppend (turn.outgoing, note))
+
+    showTest (sess, id, f : Types::Finding) = match f.neighbors
+        [] => answer (sess, id, JsonNull)
+        [n, ..._] => withNote (answer (sess, id, JsonNull), Rpc::request ("overwatch-test", "window/showDocument", LspViews::testPlace (sess.root, n)))

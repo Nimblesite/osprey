@@ -1,0 +1,121 @@
+// The words that the desktop view and the editor extension use for a finding,
+// and the brief about it for an AI agent.
+
+namespace overwatch_ui
+
+(** What a finding is called and how it is explained. *)
+module Words
+    // Longer texts are cut where they are only mentioned.
+    SHOWN_TEXT = 48
+
+    (** On what grounds a function is listed. *)
+    export severity name = match name
+        "Judged" => "Judged overfitted"
+        _ => "Undecided"
+
+    (** What the function is listed for, in a few words. *)
+    export rule name = match name
+        "memorized-inputs" => "Decides on texts of its tests"
+        "memorized-input" => "Decides on one text of its tests"
+        "unprompted-answer" => "Has an answer that does not ask about its input"
+        "judge" => "Reported by the judge"
+        _ => name
+
+    (** What a test beside a function listed for `rule` does with the texts it
+        shares with it. *)
+    export sharing rule = match rule
+        "unprompted-answer" => "expects"
+        _ => "passes in"
+
+    (** What the judge said about `f`. One that it calls legitimate is listed
+        only when it names no test that shows that. *)
+    export judgement (f : FindingItem, judge) = match f.verdictKind
+        "overfitted" => "Overfitted. ${f.verdictReason}"
+        "legitimate" => "Legitimate, but no test shows it. ${f.verdictReason}"
+        "uncertain" => "Not sure. ${f.verdictReason}"
+        "untested" => "None of the tests is about it. ${f.verdictReason}"
+        _ => match judge
+            "none" => "No judge is named, so nobody decides."
+            _ => "It has not answered yet."
+
+    (** Who the judge is, in a few words. *)
+    export judgeName judge = match judge
+        "none" => "none, so nobody decides"
+        _ => judge
+
+    (** Where the functions ended that are not reported, a few words for each
+        place that has any. *)
+    export elsewhere (e : Endings) = filterList ([
+    several (e.undecided, "undecided"),
+    several (e.waiting, "waiting for a judge"),
+    several (e.withoutTest, "without a test near enough"),
+    several (e.cleared, "cleared by the judge"),
+    several (e.leftAlone, "left alone by their author")
+    ], \text => !isEmpty text)
+
+    several (count : int, text) = match count > 0
+        true => "${count} ${text}"
+        false => ""
+
+    (** What a report without findings comes to. *)
+    export nothing rep = match Models::isSettled rep
+        true => "Nothing to report"
+        false => "Nothing reported yet"
+
+    (** `text` on one line, in quotes, and cut when it is long. *)
+    export quoted text = "“${clipped (oneLine text, SHOWN_TEXT)}”"
+
+    (** `texts` in quotes, with commas between them. *)
+    export listed texts = join (mapList (texts, quoted), ", ")
+
+    (** `text` with its line breaks and tabs written out. *)
+    export oneLine text =
+        joined = replace (text, "\n", "\\n") ?: text
+        bare = replace (joined, "\r", "\\r") ?: joined
+        replace (bare, "\t", "\\t") ?: bare
+
+    (** `text`, or its start when it is longer than `most`. *)
+    export clipped (text, most) = match length text > most
+        true => "${take (text, satSub most 1)}…"
+        false => text
+
+    (** `count` with the word for one or for several. *)
+    export counted (count : int, one, several) = match count == 1
+        true => "1 ${one}"
+        false => "${count} ${several}"
+
+    // --- The brief for an AI agent ---
+
+    (** What an agent has to know to repair `f`. *)
+    export brief (f : FindingItem, judge) =
+        tests = mapList (f.neighbors, \n => testLine (f.rule, n))
+        tries = mapList (f.tries, \t => "- ${oneLine t}")
+        join (listConcat [
+        claim f,
+        "",
+        "Function: ${f.path}:${f.startLine}-${f.endLine} (${f.language})",
+        "Reason: ${f.hypothesis}",
+        "Judge: ${judgement (f, judge)}"
+        ] (listConcat (part ("Tests beside it:", tests)) (listConcat (part ("Inputs the judge wants tested:", tries)) advice)), "\n")
+
+    claim (f : FindingItem) = match f.severity
+        "Judged" => "A judge calls `${f.symbol}` overfitted to its tests."
+        _ => "Nobody has decided yet whether `${f.symbol}` is overfitted to its tests. The source gives a reason to look."
+
+    testLine (rule, n : NeighborItem) =
+        shared = match n.shares
+            [] => ""
+            texts => " ${sharing rule} ${join (mapList (texts, \t => "`${oneLine t}`"), ", ")}"
+        "- ${n.testPath}:${n.testStartLine} `${n.testSymbol}`${shared}"
+
+    part (title, rows) = match rows
+        [] => []
+        _ => listConcat ["", title] rows
+
+    advice = [
+    "",
+    "What to do:",
+    "1. Add tests with inputs that this function has not seen, and see them fail.",
+    "2. Replace the special cases with the general rule. Do not add the new inputs to them.",
+    "3. If the texts are part of what the function is for, say so in a comment: `overwatch:ignore <reason>`."
+    ]

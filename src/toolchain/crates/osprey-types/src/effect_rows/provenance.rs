@@ -53,6 +53,13 @@ pub(super) fn map_projection_values(
 
 pub(super) fn map_parameter_use_values(use_: &mut ParameterUse, mut visit: impl FnMut(&mut Value)) {
     map_projection_values(&mut use_.projection, &mut visit);
+    for scope in &mut use_.scopes {
+        if let super::Scope::Arms(arms) = scope {
+            for arm in arms {
+                visit(&mut arm.row);
+            }
+        }
+    }
     for value in use_
         .arguments
         .positional
@@ -244,6 +251,12 @@ fn summary_has_open_parameter(summary: &Summary, minimum_level: usize) -> bool {
     summary.parameter_uses.iter().any(|use_| {
         use_.level >= minimum_level
             || projection_has_open_parameter(&use_.projection, minimum_level)
+            || use_.scopes.iter().any(|scope| match scope {
+                super::Scope::Arms(arms) => arms
+                    .iter()
+                    .any(|arm| has_open_parameter(&arm.row, minimum_level)),
+                _ => false,
+            })
             || use_
                 .arguments
                 .positional
@@ -467,6 +480,10 @@ fn collect_known_effects(callable: &Callable, summary: &mut Summary) {
         Callable::Known(known) => {
             summary.diverges |= known.summary.diverges;
             summary.required.merge(known.summary.required.clone());
+            summary.spawned.merge(known.summary.spawned.clone());
+            summary
+                .arms_on_fibers
+                .merge(known.summary.arms_on_fibers.clone());
             summary
                 .runtime_builtins
                 .merge(known.summary.runtime_builtins.clone());

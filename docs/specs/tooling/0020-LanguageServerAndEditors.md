@@ -92,7 +92,7 @@ The server exposes:
 | Signature help   | `textDocument/signatureHelp`      | Active-parameter tracking; ignores `,`/`(`/`)` inside strings and `//` comments. Triggers on the **callee name** as well as inside its parentheses. `[LSP-WORKSPACE]`                       |
 | Completion       | `textDocument/completion`         | Position-filtered keywords/snippets + project declarations. `[LSP-COMPLETION-CONTEXT]`, `[LSP-WORKSPACE]`                                                                                    |
 | Formatting       | `textDocument/formatting`         | Returns one whole-document edit when formatting changes the buffer, otherwise no edits. A file it cannot read answers a `RequestFailed` error naming the first line and why, never a silent null. |
-| Quick fixes | `textDocument/codeAction` | Proven annotation erasure; `quickfix` and `source.fixAll.osprey`. `[LSP-CODE-ACTIONS-ANNOTATIONS]` |
+| Quick fixes | `textDocument/codeAction` | Removal of redundant annotations; `quickfix` and `source.fixAll.osprey`. `[LSP-CODE-ACTIONS-ANNOTATIONS]` |
 
 ## Diagnostics `[LSP-DIAGNOSTICS]`
 
@@ -192,7 +192,7 @@ file does not parse, since an unparsable buffer reports its syntax error alone.
 
 ### One analysis per edit `[LSP-PROJECT-BATCH]`
 
-Editing one file of a project republishes every open file of that project, and each of those answers needs the project assembled, type-checked and its warnings proved. That work is done **once per edit** and shared by the files answering it, rather than once per open file: on `src/osprey/examples/talon` a single answer takes about six seconds, so repeating it per open buffer made the editor unusable with more than one file open.
+Editing one file of a project republishes every open file of that project, and each of those answers needs the project assembled, type-checked and its warnings worked out. That work is done **once per edit** and shared by the files answering it, rather than once per open file: on `src/osprey/examples/talon` a single answer takes about six seconds, so repeating it per open buffer made the editor unusable with more than one file open.
 
 Each language-server engine owns the latest analysis for each manifest root, including nested projects. Its inputs include the complete project configuration and each source's path, syntax flavor and text, compared exactly. Siblings answering the same edit share that result, and later requests with identical inputs may reuse it. `[LSP-MEMORY-RETENTION]` The repository diagnostics sweep visits every project, so the engine keeps syntax and analysis only for the projects that load an open document plus the 4 most recently loaded projects, and evicts the rest. An open file shared by many projects pins only the projects that load it, not every dependent (`the_sweep_releases_closed_projects_and_keeps_open_ones`, `an_open_shared_file_does_not_pin_its_dependents`). A watched change or a closed tab re-checks only the projects it affects, plus newly discovered files, and an in-progress sweep is kept rather than restarted (`watched_changes_recheck_only_the_projects_they_affect`). A closed file the sweep reads from disk gets its errors and the cheap advice (unused names); the redundant-annotation proof, which re-infers the whole program once per trial, and its quick fixes run only for documents open in the editor. Opening a file is what buys the proof. An idle server initialized on this repository stays at or below 128 MB of live heap. Code actions use the same analysis as diagnostics; requesting a quick fix does not repeat an unchanged project proof.
 
@@ -211,7 +211,9 @@ the project resolver gives an opaque-type error its statement's position. So a
 constructor, record-update, pattern, exhaustiveness, redeclaration,
 initialization-order or opaque-type error prints as `file:line:col: message` and the editor shows it in the file and on
 the line of its statement, not on line 1 of the project's entry file. Tests:
-`osprey-types/src/located_error_tests.rs`. Per-expression spans for every
+`osprey-types/src/located_error_tests.rs`. A call that passes a non-`bool` to a parameter only a condition made `bool`
+says which condition, on which line, and names the function the parameter is
+handed on to when the condition is further down (`pattern/tests_conditions.rs`). Per-expression spans for every
 expression form are tracked in [#455](https://github.com/Nimblesite/osprey/issues/455).
 
 ## Module advice `[LSP-MODULE-ADVICE]`
@@ -232,11 +234,11 @@ Each action carries its exact diagnostic, a preferred-action marker and a versio
 
 The VS Code language client converts protocol edits to a `WorkspaceEdit` without retaining its version. The Osprey extension therefore guards the final apply command with the captured document version and source, together with the set, versions and sources of all open Osprey documents. If the target or an open sibling has changed, or that set has changed, the command returns without editing and asks the reader to request the action again. Before applying, the extension also requests a fresh compiler proof and requires the exact original edits and document version to remain available. This catches changes to closed project sources and the manifest. It checks the open-document snapshots again after that request; a failed request or any mismatch leaves the source untouched. Applying a valid action is one editor edit: it supports save, undo and redo, and normal document synchronization republishes diagnostics for the resulting source.
 
-Unused-symbol diagnostics use the four rules in [TYPE-WARNINGS-UNUSED](../language/0004-TypeSystem.md#unused-symbols-type-warnings-unused) and `[ERR-LINT-UNUSED]` ([0008](../language/0008-BlockExpressions.md#discarded-values-block-discard), proved in [`SpecConsistencyProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean) `unused_result_binding_warns` and [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) `unused_result_defaults_to_warn`). They have Warning severity, source `osprey`, an identifier range and the LSP `Unnecessary` tag. They have no removal action.
+Unused-symbol diagnostics use the four rules in [TYPE-WARNINGS-UNUSED](../language/0004-TypeSystem.md#unused-symbols-type-warnings-unused) and `[ERR-LINT-UNUSED]` ([0008](../language/0008-BlockExpressions.md#discarded-values-block-discard)). They have Warning severity, source `osprey`, an identifier range and the LSP `Unnecessary` tag. They have no removal action.
 
 ## Unused import quick fix `[LSP-CODE-ACTIONS-IMPORTS]`
 
-An `unused-import` warning ([MODULES-IMPORT-UNUSED]), whether the import is never used or is redundant because its module is in the file's own namespace, offers the `quickfix` "Remove unused import". It deletes the whole lines the import is written on, and is offered only when nothing else is written on them. The server recomputes the warning from current source, as for annotation fixes, and the extension applies the edit only against the exact document and open project it was proved on. The fix is not part of `source.fixAll.osprey`.
+An `unused-import` warning ([MODULES-IMPORT-UNUSED]), whether the import is never used or is redundant because its module is in the file's own namespace, offers the `quickfix` "Remove unused import". It deletes the whole lines the import is written on, and is offered only when nothing else is written on them. The server recomputes the warning from current source, as for annotation fixes, and the extension applies the edit only against the exact document and open project it was worked out for. The fix is not part of `source.fixAll.osprey`.
 
 ## Over-indented line quick fix `[LSP-CODE-ACTIONS-INDENT]`
 
@@ -529,9 +531,7 @@ arm can answer.
 
 On a handler region for a dynamic value effect that meets static coverage and
 purity obligations ([STAGE-STATIC-TOTAL](../language/0017-AlgebraicEffects.md#static-handlers--stage-handle-static),
-[MULTI-STAGE](../language/0017-AlgebraicEffects.md#relation-to-stage--multi-stage);
-proved in [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean)
-`static_hint_requires_value_mode`, `control_once_never_suggested_static`), the
+[MULTI-STAGE](../language/0017-AlgebraicEffects.md#relation-to-stage--multi-stage)), the
 server publishes an informational diagnostic (never for `control once` or `abort`,
 which cannot be `static`):
 

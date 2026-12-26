@@ -1,10 +1,14 @@
 # Compile targets and code generation
 
-**Open issues:** [#537](https://github.com/Nimblesite/osprey/issues/537) wasm32: false deadlock on `await` · [#823](https://github.com/Nimblesite/osprey/issues/823) wasm32: `tail_call_behind_logic` exhausts the call stack under wasmtime · [#519](https://github.com/Nimblesite/osprey/issues/519) Windows has no shell-free builtins · [#493](https://github.com/Nimblesite/osprey/issues/493) Windows filesystem builtins · [#492](https://github.com/Nimblesite/osprey/issues/492) Windows HTTPS has no trust store · [#228](https://github.com/Nimblesite/osprey/issues/228) no Windows parity suite for process failure · [#487](https://github.com/Nimblesite/osprey/issues/487) linux-arm64 release archive · [#565](https://github.com/Nimblesite/osprey/issues/565) performance umbrella: real-time audio · [#644](https://github.com/Nimblesite/osprey/issues/644) GCC calls a helper for every signed add · [#619](https://github.com/Nimblesite/osprey/issues/619) switch Osprey Native screenshot comparison to Osprey · [#566](https://github.com/Nimblesite/osprey/issues/566) overfitting umbrella
+**Open issues:** [#537](https://github.com/Nimblesite/osprey/issues/537) wasm32: false deadlock on `await` · [#823](https://github.com/Nimblesite/osprey/issues/823) wasm32: `tail_call_behind_logic` exhausts the call stack under wasmtime · [#519](https://github.com/Nimblesite/osprey/issues/519) Windows has no shell-free builtins · [#493](https://github.com/Nimblesite/osprey/issues/493) Windows filesystem builtins · [#492](https://github.com/Nimblesite/osprey/issues/492) Windows HTTPS has no trust store · [#228](https://github.com/Nimblesite/osprey/issues/228) no Windows parity suite for process failure · [#487](https://github.com/Nimblesite/osprey/issues/487) linux-arm64 release archive · [#565](https://github.com/Nimblesite/osprey/issues/565) performance umbrella: real-time audio · [#644](https://github.com/Nimblesite/osprey/issues/644) GCC calls a helper for every signed add · [#619](https://github.com/Nimblesite/osprey/issues/619) switch Osprey Native screenshot comparison to Osprey · [#566](https://github.com/Nimblesite/osprey/issues/566) overfitting umbrella · [#925](https://github.com/Nimblesite/osprey/issues/925) "undefined reference to 'stage'"
 
 Contract: the [target model](../../specs/compiler/Targets.md) ([TARGET]), [WASM-TARGET-CAPABILITIES], [IOS-TARGET-CAPABILITIES], [IOS-HOST-ABI], [SYMEX-CORPUS], [spec 0034 GPU computation](../../specs/runtime/0034-GPUComputation.md), [spec 0037 arithmetic effects](../../specs/language/0037-ArithmeticEffects.md), [performance gate](../../specs/ecosystem/PerformanceGate.md), [GC heap layout](../../specs/compiler/0018-MemoryManagement.md#tracing-heap-layout-mem-backends-gc-heap), [embedded targets](../../specs/compiler/EmbeddedTargets.md) and the [graphics contract](https://github.com/Nimblesite/osprey-examples/blob/main/src/osprey/examples/graphics/README.md).
 
 Goal: every program in `src/osprey/tests/` and `src/osprey/examples/` runs on every target, the generated code meets the performance gate, and the GPU, embedded, JavaScript and .NET targets land behind one typed program. The three `src/osprey/tests/*_UNPORTABLE.txt` manifests are the corpus acceptance: a row leaves only when the program works on that target, and `src/toolchain/crates/run_test_corpus.sh` fails on any other change to them.
+
+## Confirmed bugs (2026-12-26)
+
+- [x] [#925](https://github.com/Nimblesite/osprey/issues/925): a callback's parameter without a written type is bound as the function it receives (`52e70916`, `forwarded_callbacks`).
 
 ## Target model and emitters [TARGET-PLAN]
 
@@ -58,13 +62,13 @@ Contract: [the direct emitter](../../specs/compiler/0022-WebAssemblyTarget.md#di
 
 ## Unsafe mode and output hooks [TARGET-HOOK-PLAN]
 
-**Status: not started, and not the current focus.** The contract is [TARGET-UNSAFE] and [TARGET-HOOK]. The unit, boundary and origin steps above are the only work done for hooks now.
+**Status: not started, and parked behind stabilization.** The contracts are [Soft-Coded Output IR (`[SOFT-IR]`)](../../specs/compiler/SoftCodedIR.md) (for compiler-level soft-coded emitters, safe-mode verified lowering hooks with full `LowerContext` type/effect/ownership/proof info, and the Mandatory Output Verification Gate) and [TARGET-UNSAFE] / [TARGET-HOOK] (for quarantined Tier V4 `--unsafe` raw hooks). The unit, boundary and origin steps in `[TARGET-PLAN]` above are the only prerequisite work done now; full delivery of verified soft-coded emitters and hooks lives in [the soft-coded IR plan](soft-coded-ir-and-verified-emitters.md) (`[SOFT-IR-PLAN]`).
 
-- [ ] Fix the spelling of a hook site and of `unsafe` in each flavor, with the other shapes of [the metaprogramming plan](../language/compile-time-metaprogramming.md#surface-syntax) [TARGET-HOOK-SITE].
-- [ ] `--unsafe`, the safe-build warning and the unsafe-build notice [TARGET-UNSAFE]. Check: `--unsafe --sandbox` is refused; no environment variable, manifest key or profile turns the mode on.
-- [ ] Apply hooks in the LLVM emitter, then in the wasm emitter, with the emitter's verifier run on each [TARGET-HOOK-CHECK].
-- [ ] Evidence, cache keys and proof coverage report every applied hook; a hooked function is never reported as verified [TARGET-HOOK-RECORD].
-- [ ] The differential test and the attack suite of [TARGET-VERIFY].
+- [ ] Fix the spelling of verified lowering hooks and quarantined `unsafe` raw hooks in each flavor, with the other shapes of [the metaprogramming plan](../language/compile-time-metaprogramming.md#surface-syntax) [TARGET-HOOK-SITE] [SOFT-IR-HOOK].
+- [ ] `--unsafe` / `--allow-unverified-target`, the safe-build warning, the unsafe-build notice, and hard rejection with `--sandbox` and `--verify-output=strict` [TARGET-UNSAFE] [SOFT-IR-TIER-V4]. Check: no environment variable, manifest key or profile turns the mode on.
+- [ ] Apply verified safe-mode lowering hooks through `Emit<T>` + Mandatory Output Verification Gate (Phases S3–S4 of [the soft-coded IR plan](soft-coded-ir-and-verified-emitters.md)), and quarantined Tier V4 raw hooks in LLVM/wasm emitters with the emitter's verifier run on each [TARGET-HOOK-CHECK].
+- [ ] Evidence (`trusted.json`), `EmissionCertificate`, cache keys and proof coverage: verified safe-mode hooks earn verified credit via `UnitReceipt`; any Tier V4 `--unsafe` hooked unit is unconditionally reported as unverified (`0%`) [TARGET-HOOK-RECORD] [SOFT-IR-GATE-MANDATORY].
+- [ ] The differential test, single-instruction mutation suite, and security attack suite of [TARGET-VERIFY] and [SOFT-IR-VERIFICATION].
 
 ## Corpus: `osprey hunt` cannot explore (`HUNT_UNPORTABLE.txt`) [SYMEX-CORPUS]
 

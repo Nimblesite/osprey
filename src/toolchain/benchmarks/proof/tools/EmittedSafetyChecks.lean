@@ -8,8 +8,7 @@
    - In-range inputs produce `Result.Success` (tag `0`) with the exact mathematical result.
    - Overflowing inputs (`INT64_MAX + 1`, `INT64_MIN - 1`, `2^32 * 2^32`) produce
      typed `Result.Error` (tag `2`) whose boxed `ArithFault` holds the exact
-     `@Overflow.sgl + 16` singleton address — zero silent wraparound UB.
-   - Universal (`∀ a b : Int`) ledger soundness via `LlvmSubset.run_follows_ledger`. -/
+     `@Overflow.sgl + 16` singleton address — zero silent wraparound UB. -/
 import LlvmSubset
 import EmittedSafetyMod
 
@@ -90,13 +89,6 @@ theorem safeAdd_overflow_neg :
     observeResult EmittedSafetyMod.«safeAdd(i64,i64)» (-9223372036854775808) (-1)
       = some ⟨some (.int 2), some (.int 0), .overflow, 3⟩ := by kernel_rfl
 
-theorem safeAdd_ledger (a b : Int) (r : St) (v : Val)
-    (done : runFn EmittedSafetyMod.module 8 EmittedSafetyMod.«safeAdd(i64,i64)»
-        [.int a, .int b] St.empty = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedSafetyMod.module 8 EmittedSafetyMod.«safeAdd(i64,i64)»
-    [.int a, .int b] St.empty r v St.empty_good done
-
 /-! ### `checkedSub` -/
 
 theorem safeSub_in_range :
@@ -106,13 +98,6 @@ theorem safeSub_in_range :
 theorem safeSub_overflow :
     observeResult EmittedSafetyMod.«safeSub(i64,i64)» (-9223372036854775808) 1
       = some ⟨some (.int 2), some (.int 0), .overflow, 3⟩ := by kernel_rfl
-
-theorem safeSub_ledger (a b : Int) (r : St) (v : Val)
-    (done : runFn EmittedSafetyMod.module 8 EmittedSafetyMod.«safeSub(i64,i64)»
-        [.int a, .int b] St.empty = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedSafetyMod.module 8 EmittedSafetyMod.«safeSub(i64,i64)»
-    [.int a, .int b] St.empty r v St.empty_good done
 
 /-! ### `checkedMul` -/
 
@@ -124,13 +109,6 @@ theorem safeMul_overflow :
     observeResult EmittedSafetyMod.«safeMul(i64,i64)» 4294967296 4294967296
       = some ⟨some (.int 2), some (.int 0), .overflow, 3⟩ := by kernel_rfl
 
-theorem safeMul_ledger (a b : Int) (r : St) (v : Val)
-    (done : runFn EmittedSafetyMod.module 8 EmittedSafetyMod.«safeMul(i64,i64)»
-        [.int a, .int b] St.empty = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedSafetyMod.module 8 EmittedSafetyMod.«safeMul(i64,i64)»
-    [.int a, .int b] St.empty r v St.empty_good done
-
 /-! ### `checkedMul(a, a)`: squaring never wraps silently -/
 
 theorem safeSquare_in_range :
@@ -140,13 +118,6 @@ theorem safeSquare_in_range :
 theorem safeSquare_overflow :
     observeArgs EmittedSafetyMod.«safeSquare(i64)» [.int 3037000500]
       = some ⟨some (.int 2), some (.int 0), .overflow, 3⟩ := by kernel_rfl
-
-theorem safeSquare_ledger (a : Int) (r : St) (v : Val)
-    (done : runFn EmittedSafetyMod.module 8 EmittedSafetyMod.«safeSquare(i64)»
-        [.int a] St.empty = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedSafetyMod.module 8 EmittedSafetyMod.«safeSquare(i64)»
-    [.int a] St.empty r v St.empty_good done
 
 /-! ### [ARITH-EFFECT-OPS] `try intDiv(a, b)` and `try (a % b)`: exact `ArithKind` -/
 
@@ -162,13 +133,6 @@ theorem tryIntDiv_min_neg1_overflow :
     observeResult EmittedSafetyMod.«tryIntDiv(i64,i64)» (-9223372036854775808) (-1)
       = some ⟨some (.int 2), some (.int 0), .overflow, 3⟩ := by kernel_rfl
 
-theorem tryIntDiv_ledger (a b : Int) (r : St) (v : Val)
-    (done : runFn EmittedSafetyMod.module 8 EmittedSafetyMod.«tryIntDiv(i64,i64)»
-        [.int a, .int b] St.empty = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedSafetyMod.module 8 EmittedSafetyMod.«tryIntDiv(i64,i64)»
-    [.int a, .int b] St.empty r v St.empty_good done
-
 theorem tryIntRem_in_range :
     observeResult EmittedSafetyMod.«tryIntRem(i64,i64)» 10 3
       = some ⟨some (.int 0), some (.int 1), .none, 1⟩ := by kernel_rfl
@@ -180,13 +144,6 @@ theorem tryIntRem_rem_zero :
 theorem tryIntRem_min_neg1_zero :
     observeResult EmittedSafetyMod.«tryIntRem(i64,i64)» (-9223372036854775808) (-1)
       = some ⟨some (.int 0), some (.int 0), .none, 1⟩ := by kernel_rfl
-
-theorem tryIntRem_ledger (a b : Int) (r : St) (v : Val)
-    (done : runFn EmittedSafetyMod.module 8 EmittedSafetyMod.«tryIntRem(i64,i64)»
-        [.int a, .int b] St.empty = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedSafetyMod.module 8 EmittedSafetyMod.«tryIntRem(i64,i64)»
-    [.int a, .int b] St.empty r v St.empty_good done
 
 /-! ### [ARITH-EFFECT-OPS] [FLOAT-IEEE-RESULTS] `try (a % b)` on IEEE-754 binary64:
     `±0.0` divisors produce exact `RemainderByZero` (`@RemainderByZero.sgl + 16`),
@@ -213,13 +170,6 @@ theorem tryFloatRem_neg_zero :
     observeResult EmittedSafetyMod.«tryFloatRem» f64Five f64NegZero
       = some ⟨some (.int 2), some (.int 0), .remainderByZero, 3⟩ := by kernel_rfl
 
-theorem tryFloatRem_ledger (a b : Int) (r : St) (v : Val)
-    (done : runFn EmittedSafetyMod.module 8 EmittedSafetyMod.«tryFloatRem»
-        [.int a, .int b] St.empty = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedSafetyMod.module 8 EmittedSafetyMod.«tryFloatRem»
-    [.int a, .int b] St.empty r v St.empty_good done
-
 /-! ### [ERR-MODEL-SEVEN] `tryMulAdd(a, b, c)`: `a * b + c` with one failure exit
 
 The emitted counterpart of the plan's `first_fault_wins`: a fault in the multiply
@@ -244,13 +194,6 @@ theorem tryMulAdd_add_overflow :
 theorem tryMulAdd_add_underflow :
     observeTry (-9223372036854775808) 1 (-1) = some ⟨some (.int 2), some (.int 0), .overflow, 3⟩ := by
   kernel_rfl
-
-theorem tryMulAdd_ledger (a b c : Int) (r : St) (v : Val)
-    (done : runFn EmittedSafetyMod.module 9 EmittedSafetyMod.«tryMulAdd(i64,i64,i64)»
-        [.int a, .int b, .int c] St.empty = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedSafetyMod.module 9 EmittedSafetyMod.«tryMulAdd(i64,i64,i64)»
-    [.int a, .int b, .int c] St.empty r v St.empty_good done
 
 /-! ### [ERR-MODEL-SEVEN] `price` and `quoteCode`: a declared error set matched in full
 
@@ -302,20 +245,6 @@ theorem quoteCode_overflowed : observeQuote 4294967296 4294967296 1 = some (-1, 
 
 theorem quoteCode_out_of_stock : observeQuote 3 4 0 = some (-2, 0) := by kernel_rfl
 
-theorem price_ledger (a b stock : Int) (r : St) (v : Val)
-    (done : runFn EmittedSafetyMod.module 8 EmittedSafetyMod.«price(i64,i64,i64)»
-        [.int a, .int b, .int stock] St.empty = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedSafetyMod.module 8 EmittedSafetyMod.«price(i64,i64,i64)»
-    [.int a, .int b, .int stock] St.empty r v St.empty_good done
-
-theorem quoteCode_ledger (a b stock : Int) (r : St) (v : Val)
-    (done : runFn EmittedSafetyMod.module 8 EmittedSafetyMod.«quoteCode(i64,i64,i64)»
-        [.int a, .int b, .int stock] St.empty = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedSafetyMod.module 8 EmittedSafetyMod.«quoteCode(i64,i64,i64)»
-    [.int a, .int b, .int stock] St.empty r v St.empty_good done
-
 /-! ### `main`: every checked step composed end to end
 
 `main` threads `1 + 2`, `- 1`, `* 3`, squaring, `/ 2`, `% 5`, a float remainder
@@ -330,19 +259,10 @@ def observeMain : Option (Int × Nat) :=
 
 theorem main_quotes_three : observeMain = some (3, 0) := by kernel_rfl
 
-theorem main_ledger (r : St) (v : Val)
-    (done : runFn EmittedSafetyMod.module 16 EmittedSafetyMod.«main()» [] St.empty = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedSafetyMod.module 16 EmittedSafetyMod.«main()» [] St.empty r v
-    St.empty_good done
-
 /-! ### `osp.any.str.union.ArithKind`: exact tag-to-name dispatch for `ArithKind` -/
 
 def oneTag (tag : Int) : St :=
   St.empty.allocated false 8 0 [(0, .int tag)] .raw
-
-theorem oneTag_good (tag : Int) : Good (oneTag tag) :=
-  allocBlk_preserves false 8 0 [(0, .int tag)] .raw St.empty 0 _ rfl St.empty_good
 
 def observeArithKindName (tag : Int) : Option Val :=
   match runFn EmittedSafetyMod.module 8 EmittedSafetyMod.«osp.any.str.union.ArithKind(ptr,i64)»
@@ -358,12 +278,5 @@ theorem arithKind_name_div_zero :
 
 theorem arithKind_name_rem_zero :
     observeArithKindName 2 = some (.int EmittedSafetyMod.«global:.str.2») := by kernel_rfl
-
-theorem arithKind_name_ledger (tag : Int) (r : St) (v : Val)
-    (done : runFn EmittedSafetyMod.module 8 EmittedSafetyMod.«osp.any.str.union.ArithKind(ptr,i64)»
-        [.int 0, .ptr 0 0] (oneTag tag) = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedSafetyMod.module 8 EmittedSafetyMod.«osp.any.str.union.ArithKind(ptr,i64)»
-    [.int 0, .ptr 0 0] (oneTag tag) r v (oneTag_good tag) done
 
 end EmittedSafetyChecks

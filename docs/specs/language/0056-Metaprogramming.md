@@ -1,13 +1,13 @@
 # Compile-time metaprogramming [META]
 
-**Status:** **specified, not implemented.** Nothing in this document is built. Delivery is [the metaprogramming plan](../../plans/language/compile-time-metaprogramming.md), which starts only when stabilization mode is lifted for it. The engine that runs expansions is [the expansion engine](../compiler/ExpansionEngine.md); editor and diagnostic behaviour is [macro tooling](../tooling/MacroTooling.md); the sources are its [references](#references).
+**Status:** **specified, not implemented.** Nothing in this document is built. Delivery is [the metaprogramming plan](../../plans/language/compile-time-metaprogramming.md), which starts only when stabilization mode is lifted for it. The engine that runs expansions is [the expansion engine](../compiler/ExpansionEngine.md); Level-1c soft-coded output IR emission, multi-target lowering hooks, and mandatory output formal verification extend this exact model in [Soft-Coded Output IR](../compiler/SoftCodedIR.md) (`[SOFT-IR]`); editor and diagnostic behaviour is [macro tooling](../tooling/MacroTooling.md); the sources are its [references](#references).
 
 ## Aim `[META-AIM]`
 
-Osprey programs compute at compile time, generate code and extend the language's notation. Each way of producing code is a **mechanism**: compile-time evaluation, typed staging, templates, syntax macros, declaration macros and providers. Every mechanism passes through one **kernel**, and the compiler trusts the kernel, never a mechanism. As with [type disciplines](0050-TypeDisciplines.md):
+Osprey programs compute at compile time, generate code, extend the language's notation, and — at Level 1c ([SoftCodedIR](../compiler/SoftCodedIR.md)) — specify and specialize multi-target output IR under mandatory formal verification. Each way of producing code is a **mechanism**: compile-time evaluation, typed staging, templates, syntax macros, declaration macros, providers, and soft-coded IR emitters/lowering hooks. Every mechanism passes through one **kernel**, and the compiler trusts the kernel (and, for emitted target IR, the `<5,000`-LOC proof kernel), never a mechanism. As with [type disciplines](0050-TypeDisciplines.md):
 
-1. A mechanism is added, replaced or forked without changing the kernel. The compiler knows the shape of an expansion, not what produced it.
-2. Code produced by any mechanism is checked by the ordinary Hindley-Milner and effect pipeline of [spec 0004](0004-TypeSystem.md). No mechanism can vouch for its own output.
+1. A mechanism is added, replaced or forked without changing the kernel. The compiler knows the shape of an expansion (and lowered `CoreIR` unit), not what produced it.
+2. Code produced by any front-end mechanism is checked by the ordinary Hindley-Milner and effect pipeline of [spec 0004](0004-TypeSystem.md); target IR produced by any Level-1c emitter or verified lowering hook is certified by the Mandatory Output Verification Gate of [SOFT-IR-GATE-MANDATORY](../compiler/SoftCodedIR.md#74-mandatory-gate-policy-soft-ir-gate-mandatory). No mechanism can vouch for its own output.
 3. A program that uses none of this compiles exactly as it does today ([META-NO-HARM]).
 
 ## Design principles from the literature `[META-PRINCIPLES]`
@@ -105,12 +105,14 @@ What an expander may do is its effect row. The compiler supplies the handlers; a
 | Effect | Gives | Recorded as a dependency |
 | --- | --- | --- |
 | `Diagnose` | Report an error, warning or note at a span of the invocation | no |
-| `Fresh` | Create a hygienic name | no |
+| `Fresh` | Create a hygienic name (AST or target register/label scope) | no |
 | `Reflect` | Ask for a declaration's shape, a type's structure or an argument's type ([META-REFLECT]) | yes, per question |
 | `Input` | Read a file the invocation or its package manifest declares | yes, by content hash |
+| `Emit<T>` | Level-1c tagless-final lowering algebra for target `T` ([SOFT-IR-ALGEBRA](../compiler/SoftCodedIR.md#52-compile-time-emission-effects-emitt-and-lowerreflect-soft-ir-algebra)) | yes, via `CoreIR` + handler hash |
+| `LowerReflect` | Level-1c read-only queries for resolved types, ABI layouts, effects, ownership/Perceus reuse, kernel-checked `VerifiedFacts` and `TargetInfo` ([SOFT-IR-ALGEBRA](../compiler/SoftCodedIR.md#52-compile-time-emission-effects-emitt-and-lowerreflect-soft-ir-algebra)) | yes, per question |
 
 - A level-1 function with an empty row is a pure compile-time function and may also be called at run time unchanged.
-- Run-time effects (`Http`, file system, fibers, FFI) have no level-1 handler. A macro cannot open a socket because the program that would do so does not type-check.
+- Run-time effects (`Http`, file system, fibers, FFI) have no level-1 handler. A macro or soft-coded emitter cannot open a socket because the program that would do so does not type-check.
 - New compile-time services are new effects with new handlers. This is the extension point for mechanisms nobody has designed yet.
 
 ## Reflection `[META-REFLECT]`
@@ -130,7 +132,7 @@ Six mechanisms are specified. They share the kernel and nothing else, and a seve
 An expression marked `static` is evaluated at level 1 and replaced by its value.
 
 - Any Osprey function whose effect row is empty, or contains only compile-time effects, can be evaluated at compile time. There is no restricted sub-language.
-- `[META-EVAL-AGREE]` A function evaluated at compile time returns what it returns at run time, for every memory mode and target. Integer arithmetic aborts the sealed [`Arith`](0037-ArithmeticEffects.md) the same way at both levels ([`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) `meta_eval_agrees_with_runtime_arith`).
+- `[META-EVAL-AGREE]` A function evaluated at compile time returns what it returns at run time, for every memory mode and target. Integer arithmetic aborts the sealed [`Arith`](0037-ArithmeticEffects.md) the same way at both levels.
 - A value crosses to level 0 only if its type can be written as a literal: numbers, strings, booleans, records, unions, lists and maps of those, and `Code<T>`. A compile-time function value or a reference cell does not cross.
 - A failed evaluation is a `Result`, and a `Error` that reaches the boundary is a compile error at the `static` expression carrying the error's value.
 
@@ -186,11 +188,11 @@ A new mechanism is a package that defines expanders, plus at most a new compile-
 
 ## Targets `[META-TARGET]`
 
-Metaprogramming is above every target ([Targets](../compiler/Targets.md)).
+Metaprogramming spans both front-end syntax expansion (Level 1a, above every target) and backend soft-coded IR emission (Level 1c, [SoftCodedIR](../compiler/SoftCodedIR.md)):
 
-- `[META-TARGET-BEFORE]` Expansion finishes before lowering. An emitter never sees an invocation, a level-1 value or a macro, so every mechanism works on every target with no work per target.
-- `[META-TARGET-REFLECT]` The target description is a `Reflect` answer: its name, platform, emitter, pointer width and capabilities. A template branches on it with ordinary `match`; there is no conditional-compilation form. The question is recorded, so the answer is part of the cache key. Code that does not ask is the same for every target and is expanded once.
-- `[META-TARGET-HOOK]` An [output hook](../compiler/Targets.md#output-hooks-target-hook) is a mechanism under [META-OPEN] that relaxes kernel rules, and says which. For the one unit it replaces, it gives up [META-KERNEL-RECHECK] and [META-KERNEL-HYGIENE]: emitter output is not Osprey and cannot be checked as Osprey. It keeps static parse, additivity, origin, purity, explicit failure and termination. Because it gives up recheck, it exists only in unsafe mode ([TARGET-UNSAFE](../compiler/Targets.md#unsafe-mode-target-unsafe)), and compile-time evaluation runs the Osprey body, never the hook, so [META-EVAL-AGREE] is unaffected.
+- `[META-TARGET-BEFORE]` Level-1a expansion finishes before lowering. An emitter never sees a front-end invocation, a level-1a value or an unexpanded syntax macro, so every front-end mechanism works on every target with no work per target.
+- `[META-TARGET-REFLECT]` The target description is a `Reflect` / `LowerReflect` answer: its name, platform, emitter, pointer width and capabilities. A template or lowering hook branches on it with ordinary `match`; there is no conditional-compilation form. The question is recorded, so the answer is part of the cache key. Code that does not ask is the same for every target and is expanded once.
+- `[META-TARGET-HOOK]` Level-1c **soft-coded emitters and verified lowering hooks** ([SOFT-IR-COMPILER](../compiler/SoftCodedIR.md#53-mode-1--compiler-level-soft-coded-target-specification-soft-ir-compiler), [SOFT-IR-HOOK](../compiler/SoftCodedIR.md#55-mode-2--scoped-lowering-hooks-with-full-semantic-context-soft-ir-hook)) extend the kernel via `Emit<T>` and `LowerReflect` over typed `CoreIR`. Rather than abandoning soundness, verified lowering hooks replace Osprey AST recheck (`[META-KERNEL-RECHECK]`) with the stronger **Mandatory Output Verification Gate** ([SOFT-IR-GATE-MANDATORY](../compiler/SoftCodedIR.md#74-mandatory-gate-policy-soft-ir-gate-mandatory)): actual emitted bytes are lifted via `lift_T` and proved to refine `CoreIR` in Osprey's `<5,000`-LOC proof kernel (`EmissionCertificate`). They retain target-level scope-set hygiene (`[SOFT-IR-OUTPUT-QUASI]`), static parse, additivity, origin, purity, explicit failure and termination, and run in **safe mode** (including `--sandbox`). Only quarantined Tier V4 `unsafe` raw hooks ([TARGET-UNSAFE](../compiler/Targets.md#unsafe-mode-target-unsafe)) give up verification and hygiene and require `--unsafe`. In all cases, compile-time evaluation runs the Osprey body, never the hook, so `[META-EVAL-AGREE]` is unaffected.
 
 ## Order of expansion `[META-ORDER]`
 
@@ -210,9 +212,10 @@ These contracts already move work to compile time or generate code. Each keeps i
 | --- | --- | --- |
 | [Static handlers](0017-AlgebraicEffects.md#stage--stage-axis) (`[STAGE]`) | Resolves a handler at compile time | The same level 1. [META-STAGE-LEVEL] and `[STAGE]` must agree on what "known at compile time" means; one definition, cited by both. |
 | [Language flavors](0023-LanguageFlavors.md) | Lower each syntax to one canonical AST | Macros operate on that AST; flavors stay fixed grammars ([META-KERNEL-PARSE]). |
-| [Type disciplines](0050-TypeDisciplines.md) | Check a module with another type system and erase it | A discipline transforms a whole module by its checker; a macro answers one invocation. They share the worker process, limits and cache of the [expansion engine](../compiler/ExpansionEngine.md#shared-infrastructure-expand-shared). |
+| [Type disciplines](0050-TypeDisciplines.md) | Check a module with another type system and erase it | A discipline transforms a whole module by its checker; a macro answers one invocation. They share the worker process, limits and cache of the [expansion engine](../compiler/ExpansionEngine.md#shared-infrastructure-expand-shared), and kernel-checked discipline facts flow into Level-1c `VerifiedFacts`. |
 | [Math to code](../tooling/MathToCode.md) | Generates Osprey from Lean formulas | A provider once [META-PROVIDER] exists; its proof contract is unchanged. |
-| [Targets](../compiler/Targets.md) | Describe each target and its emitter | Expansion ends before lowering; level-1 code reads the target through `Reflect`; output hooks are the unsafe exception ([META-TARGET]). |
+| [Targets](../compiler/Targets.md) | Describe each target and its emitter | Level-1a expansion ends before lowering; level-1 code reads the target through `Reflect` / `LowerReflect`; quarantined Tier V4 raw hooks stay under `--unsafe` ([META-TARGET]). |
+| [Soft-Coded Output IR](../compiler/SoftCodedIR.md) (`[SOFT-IR]`) | Multi-target comptime IR emission (`Emit<T>` + `LowerReflect`) and mandatory output formal verification | Extends this exact comptime kernel to Level 1c so users can define compiler-level emitters and scoped lowering hooks with full type/effect/ownership/proof info under mandatory kernel certification (`EmissionCertificate`). |
 | [Documentation examples](0026-DocumentationComments.md) | Compile and run examples in comments | Examples may use macros; documentation lists generated members ([LSP-MACRO-DOCS](../tooling/MacroTooling.md#documentation-lsp-macro-docs)). |
 
 ## Packages and security `[META-SECURITY]`

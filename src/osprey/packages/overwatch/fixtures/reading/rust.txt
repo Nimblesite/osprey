@@ -1,0 +1,102 @@
+Rust: lifetimes next to characters, raw strings and raw names, nested comments, an arm with a guard, a macro, a test module, and cases given as attributes.
+
+code src/lib.rs:7-10 toll
+    decides on "bridge, old" in line 4
+    decides on "tunnel" in line 4
+code src/lib.rs:15-17 Named.shout
+code src/lib.rs:25-31 Gate.name
+    decides on "gate, north" in line 27
+    decides on "gate, south" in line 28
+    decides on "gate, west" in line 28
+code src/lib.rs:35-37 Gate.move
+    decides on "'" in line 36
+    decides on "\"" in line 36
+    decides on "A" in line 36
+code src/lib.rs:41-41 $name
+test src/lib.rs:48-50 tests.signs
+test src/lib.rs:52-59 tests.gates_have_names
+    passes in "gate, north", "gate, west"
+test src/lib.rs:61-67 tests.tolls
+    passes in "bridge, old", "bridge, new"
+test tests/cases.rs:4-9 costs
+    passes in "bridge, old", "bridge, new"
+
+=== src/lib.rs
+//! A crate. fn documented() {} stands in a comment.
+use std::fmt;
+
+const TOLLS: [(&str, u32); 2] = [("bridge, old", 2), ("tunnel", 5)];
+
+/// A toll. /* not a comment opener here
+pub fn toll<'a>(name: &'a str) -> Option<u32> {
+    /* fn commented() { /* nested */ } */
+    TOLLS.iter().find(|(key, _)| *key == name).map(|(_, toll)| *toll)
+}
+
+pub trait Named {
+    const KIND: &'static str;
+    fn name(&self) -> String;
+    fn shout(&self) -> String {
+        self.name().to_uppercase()
+    }
+}
+
+impl<T> Named for Gate<T>
+where
+    T: fmt::Display + Fn(u32) -> bool,
+{
+    const KIND: &'static str = "gate";
+    fn name(&self) -> String {
+        match self.sign.as_str() {
+            "gate, north" => r#"the "north" gate"#.to_owned(),
+            "gate, south" | "gate, west" if self.open => String::from("south, or west"),
+            other => format!("{other}{{}}"),
+        }
+    }
+}
+
+impl Gate<()> {
+    pub(crate) async unsafe fn r#move(self, by: char) -> u8 {
+        if by == '\'' || by == '"' || by == '\u{41}' { b'x' } else { 0 }
+    }
+}
+
+macro_rules! gate {
+    ($name:ident) => { fn $name() {} };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn signs() -> Vec<&'static str> {
+        vec!["gate, north", "gate, south"]
+    }
+
+    #[test]
+    #[should_panic(expected = "no such gate, sorry")]
+    fn gates_have_names() {
+        for (sign, want) in [("gate, north", "north"), ("gate, west", "west")] {
+            assert_eq!(gate_with(sign).name(), want, "sign, {sign}");
+        }
+        signs().iter().for_each(|sign| check(sign));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn tolls() -> Result<(), Error> {
+        assert!(toll("bridge, old").is_some());
+        let missing: &str = "bridge, new";
+        assert_eq!(toll(&missing), None);
+        Ok(())
+    }
+}
+=== tests/cases.rs
+use gates::toll;
+use rstest::rstest;
+
+#[rstest]
+#[case("bridge, old", 2)]
+#[case("bridge, new", 0)]
+fn costs(#[case] name: &str, #[case] cents: u32) {
+    assert_eq!(toll(name).unwrap_or(0), cents);
+}

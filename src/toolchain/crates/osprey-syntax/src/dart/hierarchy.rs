@@ -33,6 +33,8 @@ pub(super) struct VtableBase {
 /// Signature metadata for a static method or named/factory constructor.
 #[derive(Debug, Clone)]
 pub(super) struct StaticCallSig {
+    /// How many of `params` have no name to be given by.
+    pub(super) positional: usize,
     pub(super) params: Vec<(String, bool, Option<DartExpr>, Option<DartType>)>,
 }
 
@@ -79,6 +81,8 @@ pub(super) struct ProjectIndex {
     pub(super) top_fn_params: BTreeMap<String, Vec<Option<DartType>>>,
     /// Declared return Dart types for top-level functions (e.g. `startsWith` -> `Matcher<String>`).
     pub(super) top_fn_returns: BTreeMap<String, DartType>,
+    /// Signatures of the generic top-level functions.
+    pub(super) generic_fns: BTreeMap<String, DartFn>,
     pub(super) enum_members: BTreeMap<String, BTreeSet<String>>,
     /// Instance methods and getters declared on each enum (`EnumName` -> member names).
     pub(super) enum_methods: BTreeMap<String, BTreeSet<String>>,
@@ -106,6 +110,12 @@ pub(super) struct ProjectIndex {
     pub(super) typedefs: BTreeMap<String, (Vec<String>, DartType)>,
     /// Concrete classes whose unnamed constructor is a non-redirecting `factory`.
     pub(super) factory_ctors: BTreeSet<String>,
+    /// What the project does that another name for a collection would miss
+    /// ([FLAVOR-DART-COLLECTION-ALIASES]).
+    pub(super) aliases: super::collection_aliases::Aliases,
+    /// Private names that classes of other files need
+    /// ([FLAVOR-DART-PRIVATE-NAMES]).
+    pub(super) lent_names: super::private_names::LentNames,
 }
 
 impl ProjectIndex {
@@ -137,6 +147,8 @@ impl ProjectIndex {
                 );
             }
         }
+        let all: Vec<_> = files.iter().map(|(file, _)| *file).collect();
+        index.lent_names = index.lent_names(&all);
         index.collect_enums(files, libraries);
         index.collect_top_getters(files, libraries);
         index.collect_exports(files, libraries);
@@ -230,6 +242,13 @@ impl ProjectIndex {
             for decl in &file.decls {
                 match decl {
                     DartDecl::Function(func) => {
+                        if !func.type_params.is_empty() {
+                            let signature = DartFn {
+                                body: None,
+                                ..func.clone()
+                            };
+                            drop(self.generic_fns.insert(func.name.clone(), signature));
+                        }
                         if func.is_getter {
                             let _ = self.top_getters.insert(func.name.clone());
                         } else {
@@ -316,7 +335,9 @@ pub(super) fn written_type(mut expr: &DartExpr, at: osprey_ast::Position) -> Opt
         DartExpr::Float(_) => ("double".to_owned(), Vec::new(), at),
         DartExpr::Bool(_) => ("bool".to_owned(), Vec::new(), at),
         DartExpr::Str(_) | DartExpr::Interpolated(_) => ("String".to_owned(), Vec::new(), at),
-        DartExpr::List(_, _, Some(ty)) | DartExpr::Map(_, Some(ty)) => return Some(ty.clone()),
+        DartExpr::List(_, _, Some(ty))
+        | DartExpr::Map(_, Some(ty))
+        | DartExpr::MapElements(_, _, Some(ty)) => return Some(ty.clone()),
         DartExpr::List(items, pos, None) => {
             let elem = written_type(items.first()?, *pos)?;
             ("List".to_owned(), vec![elem], *pos)
@@ -934,5 +955,8 @@ fn params_to_static_sig(params: &[DartParam]) -> StaticCallSig {
             (p.name.clone(), is_double, default, p.ty.clone())
         })
         .collect();
-    StaticCallSig { params: entries }
+    StaticCallSig {
+        positional: params.iter().filter(|param| !param.is_named).count(),
+        params: entries,
+    }
 }

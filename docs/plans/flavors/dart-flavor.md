@@ -1,10 +1,46 @@
 # Dart flavor
 
-**Open issues:** [#545](https://github.com/Nimblesite/osprey/issues/545) Dart overfits (OF-08) · [#518](https://github.com/Nimblesite/osprey/issues/518) `dart:core` shims return fixed values · [#29](https://github.com/Nimblesite/osprey/issues/29) `.dill` output target
+**Open issues:** [#545](https://github.com/Nimblesite/osprey/issues/545) Dart overfits (OF-08) · [#518](https://github.com/Nimblesite/osprey/issues/518) `dart:core` shims return fixed values · [#29](https://github.com/Nimblesite/osprey/issues/29) `.dill` output target · [#886](https://github.com/Nimblesite/osprey/issues/886) arrow closure that assigns as a void callback · [#888](https://github.com/Nimblesite/osprey/issues/888) callbacks in fields of mutable classes · [#892](https://github.com/Nimblesite/osprey/issues/892) own method replaced by a core stand-in · [#918](https://github.com/Nimblesite/osprey/issues/918) a map holding a number and a list crashes · [#919](https://github.com/Nimblesite/osprey/issues/919) writes lost in a block that declares a variable · [#923](https://github.com/Nimblesite/osprey/issues/923) `-=` reads its target too late · [#924](https://github.com/Nimblesite/osprey/issues/924) a spread reads its list too late
 
 Goal: add Dart 3 syntax as an Osprey language flavor (`--flavor dart`, `.dart`, `dart_sources`) lowering to the canonical `osprey_ast::Program`. The Flutter port and Flutter example apps built on this flavor live in [Nimblesite/flosprey](https://github.com/Nimblesite/flosprey).
 
 Contracts: [spec 0057](../../specs/language/0057-DartFlavorSyntax.md) and [Language Flavors](../../specs/language/0023-LanguageFlavors.md).
+
+## Confirmed bugs (2026-12-26)
+
+- [x] [#918](https://github.com/Nimblesite/osprey/issues/918): a map literal's type comes from all of its entries, and code generation refuses a typed binding it has lost the type of. Numbers, texts, booleans, lists, maps, objects and `null` mix in inferred, `dynamic` and `Object?` maps (`dart_flavor/mixed_maps.rs`). Showing a map or an object held beside other values raises an error ([FLAVOR-DART-MAP-ELEMENTS]).
+- [x] [#919](https://github.com/Nimblesite/osprey/issues/919): a block that declares a variable hands on every write inside it, or is refused.
+- [x] [#924](https://github.com/Nimblesite/osprey/issues/924): a spread value is held when it is reached.
+- [x] [#923](https://github.com/Nimblesite/osprey/issues/923): `x op= value` reads `x` before it runs `value`.
+
+## Callbacks and assignments (2026-12-25)
+
+Found while fixing the Flosprey canary. Each fails on released 0.51.2 too.
+
+- [x] A file with a closure-written local keeps its `// osprey: namespace=` header: the slot class it is given is not its first declaration (`e79fbd5b`, `dart_flavor/slot_headers.rs`). This broke 20 of Flosprey's 24 canary checks on `feat/overwatch-and-proof-kernel`.
+- [x] [#886](https://github.com/Nimblesite/osprey/issues/886): an arrow closure that assigns runs as a statement where its result is discarded ([FLAVOR-DART-VOID-ARROW], `dart_flavor/void_arrow_callbacks.rs`).
+- [x] [#888](https://github.com/Nimblesite/osprey/issues/888): `o.field(a)` calls the function a field of a mutable class holds ([FLAVOR-DART-FIELD-CALL], `dart_flavor/field_calls.rs`).
+- [x] #888: `this.field(a)` inside the class, and with it every `this.field` read inside a mutable class, which read a field the handle does not have (`dart_flavor/field_calls.rs`).
+- [x] #888: a function field named like a core method (`add`, `map`, `where`, `insert`, `clear`, `cancel`, `listen`, `complete`, `compareTo`, `toList`) is called as the field through `this`, bare and from outside. Before, `this.add(v)` gave `int` against `Unit`, and `this.clear()`, `this.cancel()` and `ops.cancel()` compiled and silently did nothing (`dart_flavor/field_core_names.rs`).
+- [x] `this.items.add(v)` and `this.items.clear()` on a `List` field of a mutable class write the class's store; they compiled and silently lost the write (`dart_flavor/field_core_names.rs`).
+- [ ] [#892](https://github.com/Nimblesite/osprey/issues/892): a class's own method named like a core shim, called from outside: `job.cancel()`, `job.complete(7)` and `job.compareTo(other)` on `class Job { int state = 0; void cancel() { state = 1; } void complete(int v) { state = v; } int compareTo(Job other) => state - other.state; }` compile and print `0`, `0`, `0` where Dart prints `1`, `7`, `7`: `lower_core_untyped_call` matches the name before the receiver's class is looked at ([#518](https://github.com/Nimblesite/osprey/issues/518)). The same calls through `this` or bare reach the method. The fix is the rule the function fields now have (a member the receiver's class declares is never a core method), held back until Flosprey's whole suite can be run against it.
+- [x] #888: a callback field with a named parameter, `box.scaled(3, times: 5)`, and a call of any other function value with named arguments. They went by the order of the call, so two of one type were swapped without an error ([FLAVOR-DART-FUNCTION-VALUES], `dart_flavor/named_arguments.rs`).
+- [ ] #888: a call of a function value that leaves out an optional argument, `box.scaled(3)`: "This call passes 1 argument, but the function takes 2. Pass exactly 2." `DartType::Function` keeps no defaults, and only the callee knows them. Passing `3` to an `int?` parameter of a function value does not compile either.
+- [ ] #888: a write from outside to a field of a generic class instance, `pair.last = 2` on `class Pair<T> { T last; … }`: "Class `Pair` has no setter or mutable field `last`. Declare `set last(...)` or a non-final field." A generic class is never a mutable-store class (`collect_mutable_classes`). The same write on a subclass instance (`sub.held = 3`, `sub.extra = 4`) works when the subclass declares a field of its own.
+- [x] #888: a class that extends a mutable class with function fields, where the base's fields start from their initializers ([FLAVOR-DART-INHERIT-CONCRETE]): the inherited function field is called bare, through `this` and from outside (`dart_flavor/field_calls.rs`).
+- [ ] #888: the same where the base's constructor takes a parameter (`class Sub extends Base { Sub(int scale) : super(scale); }`), with or without function fields: "The constructor `Sub` has no field `scale`. Remove `scale`: `Sub` takes no fields.", then "The record type `Sub` has no field `held`." [FLAVOR-DART-INHERIT-CONCRETE] leaves a base whose constructor takes or sets anything as it was, so the subclass gets none of its fields; it needs `super(...)` forwarding into a mutable store.
+
+## Known differences from Dart (2026-12-25)
+
+Found by comparing programs with the Dart SDK. #908, #909 and #915 give a wrong answer without an error.
+
+- [ ] [#908](https://github.com/Nimblesite/osprey/issues/908): a local `late x = f()` calls `f` where it is written. Dart calls it at the first read. Top-level, static and field initializers already wait.
+- [ ] [#909](https://github.com/Nimblesite/osprey/issues/909): a set held as `Object` prints `[1, 2]`, a `num` that holds a whole number prints `3.0`, and `double`s below about `1e-314` show more digits.
+- [ ] [#910](https://github.com/Nimblesite/osprey/issues/910): `StringBuffer` copies its text at every `write`, so its time grows with the square.
+- [ ] [#914](https://github.com/Nimblesite/osprey/issues/914): a `Set` compares a new element with every one it holds, so its time grows with the square. Released 0.51.2 is fast because its `add` never looks for repeats.
+- [ ] [#915](https://github.com/Nimblesite/osprey/issues/915): a map with `Object` or `dynamic` keys takes `1` and `'1'` for one key.
+- [ ] [#911](https://github.com/Nimblesite/osprey/issues/911): `Enum.values`, `text * n`, a list of nullable items and the text of a record do not compile, and the errors do not name what is missing.
+- [ ] [#912](https://github.com/Nimblesite/osprey/issues/912): `substring` and `length` read a long text from its start each time, 2.3 times slower than 0.51.2 at 262,144 characters.
 
 ## Verbatim Dart public API: language blockers (2026-12-01)
 

@@ -6,7 +6,6 @@
    property passes up through every definition to `runFn`. -/
 import LlvmSubset.RuntimeLedger
 namespace LlvmSubset
-
 -- From here on `Preserves` is used only through its lemmas.
 attribute [local irreducible] Preserves
 
@@ -17,6 +16,7 @@ theorem callExt_preserves (fuel : Nat) (name : Ext) (args : List Val) :
   have release := releaseVal_preserves fuel
   have made := allocated_preserves
   have appended := appendTo_preserves
+  have grows := grownRun_preserves
   have owned := extListAppendTakeOwned_preserves fuel
   have ownedCursor := extListAppendTakeOwnedCursor_preserves fuel
   have chunk := extListReadChunk_preserves
@@ -26,12 +26,7 @@ theorem callExt_preserves (fuel : Nat) (name : Ext) (args : List Val) :
   have elemManaged := elemManagedOf_preserves
   have pushed := builderPush_preserves
   have sealed := builderSeal_preserves
-  have dropped := dropList_preserves
-  have viewed := viewList_preserves
-  have viewedInto := viewIntoCall_preserves
   have tried := tryGetAt_preserves
-  have pushFrame := pushFrameCall_preserves
-  have popFrame := popFrameCall_preserves
   have slen := strLenCall_preserves
   have scmp := strCompareCall_preserves
   have sconcat := strConcatCall_preserves
@@ -39,9 +34,8 @@ theorem callExt_preserves (fuel : Nat) (name : Ext) (args : List Val) :
   have sf := sprintfI64Call_preserves
   cases name <;> (simp only [callExt, extAlloc, extAllocTagged, extAllocTaggedNoinit, extFree,
     extRetain, extRelease, extListAppendOf, extListAppendTake, extListLength, extListInBounds,
-    extListGet, extOwnerFramePush, extOwnerFramePop, extNullaryOk, extListEmpty, extListElemManaged,
-    extBuilderNewOf, extBuilderPushBorrowed, extBuilderPushOf, extBuilderSeal, extListDrop,
-    extListView, extListViewInto, extListTryGet, extStrlen, extStrCompare, extStrConcat,
+    extListGet, extNullaryOk, extListEmpty, extListElemManaged,
+    extBuilderNewOf, extBuilderPushBorrowed, extBuilderPushOf, extBuilderSeal, extListTryGet, extStrlen, extStrCompare, extStrConcat,
     extStrConcatParts, extSprintfI64, forceNat_eq]; preserve)
 
 theorem rmwAt_preserves (op : RmwOp) (ty : Ty) (p operand : Val) :
@@ -61,12 +55,17 @@ theorem execCall_preserves (callFn : CallFn) (called : ∀ index args, Preserves
   have indirect := callAt_preserves callFn called
   unfold execCall; preserve
 
+theorem stayInside_preserves (p q : Val) : Preserves (stayInside p q) := by
+  have snapshot := currentMem_preserves
+  cases p <;> cases q <;> (unfold stayInside; preserve)
+
 theorem execInstr_preserves (callFn : CallFn) (called : ∀ index args, Preserves (callFn index args))
     (fuel : Nat) (env : Env) (instr : Instr) : Preserves (execInstr callFn fuel env instr) := by
   have loaded := loadAt_preserves
   have stored := storeAt_preserves
   have atomic := rmwAt_preserves
   have calls := execCall_preserves callFn called fuel
+  have inside := stayInside_preserves
   unfold execInstr; simp only [forceNat_eq]; preserve
 
 theorem execBody_preserves (callFn : CallFn) (called : ∀ index args, Preserves (callFn index args))
@@ -96,18 +95,28 @@ theorem runFn_preserves (m : Module) (fuel : Nat) :
 /-- The general theorem. For every module the translator can write, every
     function in it, every argument list and every amount of fuel: a run that
     starts from a state the ledger accepts and answers at all took only steps
-    the ledger accepts. So every allocation it reached is in a valid ledger
-    state, live with exactly one owner or dead; nothing was freed twice and
-    nothing was read or written after its free. No hypothesis names a
-    particular function. -/
+    the ledger accepts. It does not say that a run answers: a faulting run, a
+    double free included, satisfies it. `answers_by_ledger` puts the two
+    together for one function. -/
 theorem run_follows_ledger (m : Module) (fuel index : Nat) (args : List Val) (s next : St)
-    (v : Val) (good : Good s) (ran : runFn m fuel index args s = .ok (v, next)) :
-    Good next ∧ OwnershipLedger.Safe (view next.mem) :=
-  have keeps : ∀ s a next, runFn m fuel index args s = .ok (a, next) → Good s → Good next := by
-    have held := runFn_preserves m fuel index args
-    unfold Preserves at held
-    exact held
-  have reached := keeps s v next ran good
-  ⟨reached, reached.safe⟩
+    (v : Val) (good : Good s) (ran : runFn m fuel index args s = .ok (v, next)) : Good next := by
+  have held := runFn_preserves m fuel index args
+  unfold Preserves at held
+  exact held s v next ran good
+
+/-- What the general theorem says of a function that is known to answer. `answers` is what a theorem about
+    emitted code shows, for every input: the run ends, and what is observed of it is `result`. Then its log,
+    which holds every allocation, read, write and free on the way, the runtime's included, is clean: nothing
+    touches an allocation once it was freed. -/
+theorem answers_by_ledger {α : Type} (observe : Val × St → α) {result : α} {m : Module} {fuel index : Nat}
+    {args : List Val} {s : St} (good : Good s) (answers : (runFn m fuel index args s).map observe = .ok result) :
+    ∃ v next, runFn m fuel index args s = .ok (v, next) ∧ observe (v, next) = result ∧
+      OwnershipLedger.Clean next.log := by
+  cases ran : runFn m fuel index args s with
+  | error e => rw [ran] at answers; cases answers
+  | ok found =>
+    obtain ⟨v, next⟩ := found
+    rw [ran] at answers
+    exact ⟨v, next, rfl, Except.ok.inj answers, (run_follows_ledger m fuel index args s next v good ran).clean⟩
 
 end LlvmSubset

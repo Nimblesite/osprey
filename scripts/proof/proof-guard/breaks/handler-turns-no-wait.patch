@@ -1,0 +1,9 @@
+--- a/src/toolchain/compiler/runtime/effects_turn.h
++++ b/src/toolchain/compiler/runtime/effects_turn.h
+@@ -36,5 +36,5 @@ int osp_effect_turn_enter(OspEffectTurn *turn, OspTurnBudget remaining) {
+     const int shared = osp_mem_is_multithreaded();
+     if (shared) turn_lock();
+-    while (shared && turn_owner != NULL && turn_owner != logical_turn) {
++    while (0 && turn_owner != NULL && turn_owner != logical_turn) {
+         const int64_t budget = remaining == NULL ? -1 : remaining();
+         if (budget == 0) {

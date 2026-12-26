@@ -1,6 +1,6 @@
-/- [IR-LEAN-RUNTIME] Modeled Osprey C-runtime entry points (`osp_alloc`, ARC,
-   persistent lists, builders, lent views, and ownership frames). Split out of
-   `Exec.lean` so each module stays concise and focused. -/
+/- [IR-LEAN-RUNTIME] The Osprey C runtime as the proofs see it: allocation,
+   reference counts, persistent lists and builders. RuntimeTable.lean holds every
+   entry point here to the runtime that ships ([IR-LEAN-DIFFERENTIAL]). -/
 import LlvmSubset.Arithmetic
 namespace LlvmSubset
 
@@ -14,18 +14,6 @@ def lookupReg (id : Nat) : Env → Option Val
   | cell :: rest => match Nat.beq id cell.1 with
     | true => some cell.2
     | false => lookupReg id rest
-
-theorem lookupReg_eq (id : Nat) (env : Env) : lookupReg id env = env.lookup id := by
-  induction env with
-  | nil => rfl
-  | cons cell rest ih =>
-    obtain ⟨key, v⟩ := cell
-    have asked : Nat.beq id key = (id == key) := by
-      cases answer : Nat.beq id key
-      · exact (beq_false_of_ne (Nat.ne_of_beq_eq_false answer)).symm
-      · exact (beq_iff_eq.mpr (Nat.eq_of_beq_eq_true answer)).symm
-    simp only [lookupReg, List.lookup, asked, ih]
-    cases id == key <;> rfl
 
 /-- Structural `n / 2` for small masks (`n ≤ 64`), avoiding `Nat.div`/`Acc.rec`
     in Osprey's proof kernel ([IR-LEAN-FORCE]). -/
@@ -53,10 +41,6 @@ def layoutMask (layout : Nat) : Nat :=
   if Nat.ble layout 65535 then quotientAt 8 layout 256
   else quotientAt 56 layout 256
 
-theorem layoutMask_eq_div (layout : Nat) : layoutMask layout = layout / 256 := by
-  unfold layoutMask
-  split <;> exact quotientAt_eq_div _ _ _ (by decide)
-
 /-- Structural lookup of each marked word offset in `cells`, avoiding `List.mapM`/`List.reverse`
     in Osprey's proof kernel ([IR-LEAN-FORCE]). -/
 def lookupWords (cells : List (Nat × Val)) : List Nat → Except Fault (List Val)
@@ -69,51 +53,88 @@ def lookupWords (cells : List (Nat × Val)) : List Nat → Except Fault (List Va
       | .error e => .error e
     | none => .error .uninitialised
 
-/-- Read `count` consecutive 8-byte words starting at byte offset `off`. -/
-def readPtrSlots (cells : List (Nat × Val)) (off : Nat) : Nat → List Val
-  | 0 => []
+/-- The `count` words from byte `off` on. A drop reads every one of them, so
+    each has to be stored: a word nobody wrote holds whatever was there before. -/
+def readWords (cells : List (Nat × Val)) (off : Nat) : Nat → Except Fault (List Val)
+  | 0 => .ok []
   | n + 1 =>
     match lookupReg off cells with
-    | some v => v :: readPtrSlots cells (off + 8) n
-    | none => readPtrSlots cells (off + 8) n
+    | some v =>
+      match readWords cells (off + 8) n with
+      | .ok vs => .ok (v :: vs)
+      | .error e => .error e
+    | none => .error .uninitialised
 
-/-- Children of `{ i64 len, ptr data }` list headers (`OSP_MEM_LIST_HDR_PTR` = 2,
-    `OSP_MEM_LIST_HDR_SCALAR` = 3, `OSP_MEM_LIST_HDR_EXTERN` = 6; `memory_arc_drop.h:161`). -/
+/-- Children of a `{ i64 len, ptr data }` list header (`OSP_MEM_LIST_HDR_PTR` = 2,
+    `OSP_MEM_LIST_HDR_SCALAR` = 3; `memory_arc_drop.h`, `arc_drop_list_hdr`). -/
 def listHdrChildren (mem : Mem) (blk : Blk) (dropElems : Bool) : Except Fault (List Val) :=
   if !(Nat.ble 16 blk.size) then .ok []
   else match lookupReg 8 blk.cells with
-  | none | some (.int 0) => .ok []
+  | some (.int 0) => .ok []
   | some (data@(.ptr db 0)) =>
     if dropElems then
       match lookupReg 0 blk.cells with
       | some (.int len) =>
         if intLe len 0 then .ok [data]
         else match getBlk mem db with
-        | some dblk => .ok (readPtrSlots dblk.cells 0 len.toNat ++ [data])
+        | some dblk =>
+          match readWords dblk.cells 0 len.toNat with
+          | .ok elems => .ok (elems ++ [data])
+          | .error e => .error e
         | none => .error .badPointer
-      | _ => .ok [data]
+      | _ => .error .uninitialised
     else .ok [data]
+  | none => .error .uninitialised
   | some _ => .error .badPointer
 
-/-- The values a dying allocation owns (`memory_arc_drop.h:194`): masked word
-    offsets (`OSP_MEM_MASK`/`OSP_MEM_MASK_DIRECT`), list headers (`2`/`3`/`6`),
-    pointer arrays (`4`), or a persistent list's managed elements. -/
+/-- The address of a constant block: 16 bytes into a module global, behind the
+    header the compiler gives it, whose count says that it never dies. ir_lean
+    puts the globals 65536 bytes apart. The header itself is not modelled. -/
+def constantBlock : Int → Bool
+  | .ofNat n => forceNat (quotientAt 56 n 65536) fun global =>
+    !(Nat.beq global 0) && Nat.beq n (global * 65536 + 16)
+  | .negSucc _ => false
+
+/-- What has a header in front of it, or is null. -/
+def hasHeader : Val → Bool
+  | .ptr _ _ => true
+  | .int n => intEq n 0 || constantBlock n
+  | .pair _ _ | .poison => false
+
+/-- The children `OSP_MEM_MASK_DIRECT` names. The runtime reads the header of
+    each without asking whether it has one. -/
+def directChildren : List Val → Except Fault (List Val)
+  | [] => .ok []
+  | v :: rest =>
+    if hasHeader v then
+      match directChildren rest with
+      | .ok vs => .ok (v :: vs)
+      | .error e => .error e
+    else .error .badPointer
+
+/-- The values a dying allocation owns (`memory_arc_drop.h`, `arc_drop_body`):
+    the words of a mask (`OSP_MEM_MASK`, `OSP_MEM_MASK_DIRECT`), a list header
+    (2, 3), an array of pointers (4), or a persistent list's managed elements.
+    An external header (6) runs a finalizer of its own, which has no model. -/
 def childrenOf (mem : Mem) (blk : Blk) : Except Fault (List Val) :=
   match blk.obj with
   | .list elems managed handedOver => .ok (if managed && !handedOver then elems else [])
   | .builder elems managed => .ok (if managed then elems else [])
-  | .listView _ _ => .ok []
   | .str _ => .ok []
   | .raw =>
     if Nat.beq blk.layout 0 then .ok []
     else if Nat.beq blk.layout 2 then listHdrChildren mem blk true
     else if Nat.beq blk.layout 3 then listHdrChildren mem blk false
-    else if Nat.beq blk.layout 4 then .ok (readPtrSlots blk.cells 0 (quotientAt 16 blk.size 8))
+    else if Nat.beq blk.layout 4 then readWords blk.cells 0 (quotientAt 16 blk.size 8)
     else
       forceNat (layoutMask blk.layout) fun mask =>
         forceNat (mask * 256) fun base =>
-          if Nat.beq blk.layout (base + 1) || Nat.beq blk.layout (base + 5) then
-            lookupWords blk.cells (maskWords 56 mask 0)
+          if Nat.beq blk.layout (base + 1) then lookupWords blk.cells (maskWords 56 mask 0)
+          else if Nat.beq blk.layout (base + 5) then
+            match lookupWords blk.cells (maskWords 56 mask 0) with
+            | .ok found => directChildren found
+            | .error e => .error e
+          else if Nat.beq blk.layout (base + 6) then .error .unsupported
           else .ok []
 
 def freeEach (free : Val → M Unit) : List Val → M Unit
@@ -122,12 +143,13 @@ def freeEach (free : Val → M Unit) : List Val → M Unit
     settled (free v)
     freeEach free rest
 
-/-- `osp_ownership_free`: drops one owner (`OSP_OWN_MOVING` 2 → 1, or `1` →
-    free and recursively drop children, matching `memory_ownership.c:173`). -/
+/-- `osp_ownership_free`: drops one owner (`OSP_OWN_MOVING` 2 → 1, or 1 → free
+    and drop the children). A block taken twice before its handover
+    (`OSP_OWN_SHARED`) is never freed, so freeing one is a fault. -/
 def freeVal : Nat → Val → M Unit
   | 0, _ => fault .fuel
   | _ + 1, .int _ => pure ()
-  | _ + 1, .pair _ _ => fault .badPointer
+  | _ + 1, .pair _ _ | _ + 1, .poison => fault .badPointer
   | fuel + 1, .ptr b off =>
     if !(Nat.beq off 0) then fault .freeInside else do
       let blk ← liveBlk .doubleFree b
@@ -138,14 +160,15 @@ def freeVal : Nat → Val → M Unit
           let owned ← liftM (childrenOf mem blk)
           killBlk b
           freeEach (freeVal fuel) owned
-        else forceNat (blk.rc - 1) fun nextRc => setRc b nextRc
+        else if Nat.beq blk.rc 2 then setRc b 1
+        else fault .movedFrom
       else fault .freeOfStack
 
 /-- `osp_retain`: increment the reference count of a live heap allocation.
     Null, foreign, or immortal singleton values are safe no-ops. -/
 def retainVal : Val → M Unit
   | .int _ => pure ()
-  | .pair _ _ => fault .badPointer
+  | .pair _ _ | .poison => fault .badPointer
   | .ptr b off =>
     if !(Nat.beq off 0) then fault .freeInside else do
       let blk ← liveBlk .useAfterFree b
@@ -158,7 +181,7 @@ def retainVal : Val → M Unit
 def releaseVal : Nat → Val → M Unit
   | 0, _ => fault .fuel
   | _ + 1, .int _ => pure ()
-  | _ + 1, .pair _ _ => fault .badPointer
+  | _ + 1, .pair _ _ | _ + 1, .poison => fault .badPointer
   | fuel + 1, .ptr b off =>
     if !(Nat.beq off 0) then fault .freeInside else do
       let blk ← liveBlk .doubleFree b
@@ -189,53 +212,40 @@ def allocated (size layout : Int) (cells : List (Nat × Val)) : M Val :=
           let b ← allocBlk true sz ly cells .raw
           pure (.ptr b 0)
 
-/-- Read a list or a lent list view; reading a view after its backing source has
-    been freed faults with `.useAfterFree` (matching `list_runtime.c:339`). -/
-def resolveList (source : Nat) : M (Nat × List Val × Bool × Nat) := do
+/-- The elements of the live list `source`, and whether they are managed. -/
+def resolveList (source : Nat) : M (List Val × Bool) := do
   let blk ← liveBlk .useAfterFree source
   match blk.obj with
   | .list elems managed _ => do
     touch source blk.cells blk.obj
-    pure (source, elems, managed, 0)
-  | .listView backing skip => do
-    let srcBlk ← liveBlk .useAfterFree backing
-    match srcBlk.obj with
-    | .list elems managed _ => do
-      touch source blk.cells blk.obj
-      touch backing srcBlk.cells srcBlk.obj
-      pure (backing, elems.drop skip, managed, skip)
-    | _ => fault .badPointer
+    pure (elems, managed)
   | _ => fault .badPointer
 
-def appendTo (source : Nat) (v : Val) (managed : Bool) : M Val := do
+/-- A new version of `source` with `v` at its end, stored as `stored` says. The
+    elements pass to it, so `source` cannot give them away again. A list of one
+    kind of element takes no other. -/
+def appendTo (source : Nat) (v : Val) (managed : Bool) (stored : Nat) : M Val := do
   let blk ← liveBlk .useAfterFree source
   match blk.obj with
-  | .list elems _ false => do
-    if !blk.immortal then touch source blk.cells (.list elems managed true) else pure ()
-    let b ← allocBlk true 0 0 [] (.list (elems ++ [v]) managed false)
-    pure (.ptr b 0)
-  | .list _ _ true => fault .movedFrom
-  | .listView backing skip => do
-    let srcBlk ← liveBlk .useAfterFree backing
-    match srcBlk.obj with
-    | .list elems _ _ => do
-      touch source blk.cells blk.obj
-      touch backing srcBlk.cells srcBlk.obj
-      let b ← allocBlk true 0 0 [] (.list (elems.drop skip ++ [v]) managed false)
+  | .list elems kind false =>
+    if kind == managed || elems.isEmpty then do
+      if !blk.immortal then touch source blk.cells (.list elems managed true) else pure ()
+      let b ← allocBlk true 0 stored [] (.list (elems ++ [v]) managed false)
       pure (.ptr b 0)
-    | _ => fault .badPointer
+    else fault .badArguments
+  | .list _ _ true => fault .movedFrom
   | _ => fault .badPointer
 
 def lengthOf (source : Nat) : M Val := do
-  let (_, elems, _, _) ← resolveList source
+  let (elems, _) ← resolveList source
   pure (.int elems.length)
 
 def inBoundsOf (source : Nat) (idx : Int) : M Val := do
-  let (_, elems, _, _) ← resolveList source
+  let (elems, _) ← resolveList source
   pure (.int (if intLe 0 idx && intLt idx elems.length then 1 else 0))
 
 def getAt (source : Nat) (idx : Int) : M Val := do
-  let (_, elems, _, _) ← resolveList source
+  let (elems, _) ← resolveList source
   if intLe 0 idx && intLt idx elems.length then
     match elems[idx.toNat]? with
     | some v => pure v
@@ -270,6 +280,8 @@ def storeAtRaw (b off sz : Nat) (v : Val) (blk : Blk) : M Unit :=
             touchWithWidths b ((off, v) :: kc) ((off, sz) :: kw) blk.obj
   else fault .outOfBounds
 
+/-- What a loop writes into its own list of numbers without a call: the next slot
+    of the run, as long as the run has one, then the length the list has now. -/
 def storeAtList (b off sz : Nat) (v : Val) (blk : Blk) (elems : List Val) : M Unit :=
   if Nat.beq off 0 && Nat.beq sz 8 then
     match v with
@@ -279,23 +291,24 @@ def storeAtList (b off sz : Nat) (v : Val) (blk : Blk) (elems : List Val) : M Un
       else fault .outOfBounds
     | _ => fault .badArguments
   else if Nat.beq off (56 + 8 * elems.length) && Nat.beq sz 8 then
-    if Nat.ble blk.rc 1 then
+    if Nat.ble blk.rc 1 && Nat.blt elems.length blk.layout then
       forceVal v fun v => touch b blk.cells (.list (elems ++ [v]) false false)
     else fault .movedFrom
   else fault .outOfBounds
 
 def storeAt (ty : Ty) (v : Val) : Val → M Unit
-  | .int _ | .pair _ _ => fault .badPointer
+  | .int _ | .pair _ _ | .poison => fault .badPointer
   | .ptr b off => do
     let blk ← liveBlk .useAfterFree b
     match blk.obj with
     | .list elems false false => storeAtList b off ty.size v blk elems
-    | _ => storeAtRaw b off ty.size v blk
+    | .raw => storeAtRaw b off ty.size v blk
+    | _ => fault .badPointer
 
 /-- `osprey_list_try_get`: write the element at `idx` through `out` and answer
     `1`, or answer `0` for an out-of-range index without touching `out`. -/
 def tryGetAt (source : Nat) (idx : Int) (out : Val) : M Val := do
-  let (_, elems, _, _) ← resolveList source
+  let (elems, _) ← resolveList source
   if intLe 0 idx && intLt idx elems.length then
     match elems[idx.toNat]? with
     | some v => do
@@ -305,14 +318,8 @@ def tryGetAt (source : Nat) (idx : Int) (out : Val) : M Val := do
   else pure (.int 0)
 
 def elemManagedOf (source : Nat) : M Val := do
-  let (_, _, managed, _) ← resolveList source
+  let (_, managed) ← resolveList source
   pure (.int (if managed then 1 else 0))
-
-def retainEach : List Val → M Unit
-  | [] => pure ()
-  | v :: rest => do
-    retainVal v
-    retainEach rest
 
 /-- `osprey_list_builder_push_borrowed` (`retainElem = true`, `latch = none`) or
     `osprey_list_builder_push_of` (`retainElem = false`, `latch = some em`,
@@ -345,69 +352,18 @@ def builderSeal (builder : Nat) : M Val := do
       pure (.ptr b 0)
   | _ => fault .badPointer
 
-/-- `osprey_list_drop`: retains and returns `source` unchanged for `count <= 0`,
-    returns the immortal empty singleton for `count >= len`, else allocates an
-    owned slice retaining managed elements (matching `list_runtime.c:317`). -/
-def dropList (source : Nat) (count : Int) : M Val := do
-  let (_, elems, managed, _) ← resolveList source
-  if intLe count 0 then do
-    retainVal (.ptr source 0)
-    pure (.ptr source 0)
-  else if !(intLt count elems.length) then do
-    let e ← emptyListSingleton
-    pure (.ptr e 0)
-  else do
-    let rest := elems.drop count.toNat
-    if managed then retainEach rest else pure ()
-    let b ← allocBlk true 0 0 [] (.list rest managed false)
-    pure (.ptr b 0)
-
-/-- `osprey_list_view`: returns the immortal empty singleton for `skip >= len`,
-    else a lent view header whose reads require the backing source to remain
-    live (matching `list_runtime.c:339`). -/
-def viewList (source : Nat) (count : Int) : M Val := do
-  let (backing, elems, _, baseSkip) ← resolveList source
-  let skip := if intLe count 0 then 0 else count.toNat
-  if elems.length ≤ skip then do
-    let e ← emptyListSingleton
-    pure (.ptr e 0)
-  else do
-    let b ← allocBlk true 0 0 [] (.listView backing (baseSkip + skip))
-    pure (.ptr b 0)
-
-/-- `__osprey_owner_frame_push(frame, slots, count)`: verifies `frame` and any
-    referenced `slots` array are live and pushes `frame` onto the LIFO stack. -/
-def pushFrameCall (frame : Nat) (slots : Val) (count : Int) : M Val := do
-  let _ ← liveBlk .useAfterFree frame
-  if intLt count 0 then fault .badArguments
-  else if intLt 0 count then
-    match slots with
-    | .ptr slotsBlk 0 => do
-      let sb ← liveBlk .useAfterFree slotsBlk
-      if Nat.ble (count.toNat * 8) sb.size then do
-        pushOwnerFrame frame (some slotsBlk)
-        pure (.int 0)
-      else fault .outOfBounds
-    | _ => fault .badPointer
-  else do
-    pushOwnerFrame frame none
-    pure (.int 0)
-
-def popFrameCall (frame : Nat) : M Val := do
-  let _ ← liveBlk .useAfterFree frame
-  let slotsOpt ← popOwnerFrame frame
-  match slotsOpt with
-  | some slotsBlk => do let _ ← liveBlk .useAfterFree slotsBlk; pure (.int 0)
-  | none => pure (.int 0)
-
 def extAlloc : List Val → M Val
   | [.int size] => allocated size 0 []
   | _ => fault .badArguments
 
+/-- `osp_alloc_tagged`: words nobody wrote are zero, except in a block without
+    children (`OSP_MEM_RAW`), which keeps what was there before. -/
 def extAllocTagged : List Val → M Val
   | [.int size, .int layout] =>
-    if intLt size 0 then fault .badArguments
-    else forceNat size.toNat fun sz => allocated (.ofNat sz) layout (zeroed sz)
+    if intLt size 0 || intLt layout 0 then fault .badArguments
+    else forceNat size.toNat fun sz =>
+      forceNat layout.toNat fun ly =>
+        allocated (.ofNat sz) (.ofNat ly) (if Nat.beq (layoutMask ly * 256) ly then [] else zeroed sz)
   | _ => fault .badArguments
 
 def extAllocTaggedNoinit : List Val → M Val
@@ -430,15 +386,31 @@ def extListAppendOf : List Val → M Val
   | [.int 0, v, .int managed] => do
     let b ← allocBlk true 0 0 [] (.list [v] (managed != 0) false)
     pure (.ptr b 0)
-  | [.ptr source 0, v, .int managed] => appendTo source v (managed != 0)
+  | [.ptr source 0, v, .int managed] => appendTo source v (managed != 0) 0
   | _ => fault .badArguments
 
+/-- `osp_list_flat_next_cap`: the capacity after `cap` slots are full. -/
+def nextRun (cap : Nat) : Nat := if Nat.blt cap 4096 then cap * 4 else cap * 2
+
+/-- How the runtime stores a list it grows by one: in its run of slots, moved to
+    a longer one when full, as long as the list has one owner; else in the trie. -/
+def grownRun (source : Nat) : M Nat := do
+  let blk ← liveBlk .useAfterFree source
+  match blk.obj with
+  | .list elems _ _ =>
+    pure (if Nat.beq blk.layout 0 then 0
+      else if !(Nat.ble blk.rc 1) then 0
+      else if Nat.blt elems.length blk.layout then blk.layout else nextRun blk.layout)
+  | _ => pure 0
+
+/-- `osprey_list_append_take`: `osprey_list_append_of`, consuming its source. -/
 def extListAppendTake (fuel : Nat) : List Val → M Val
   | [.int 0, v, .int managed] => do
     let b ← allocBlk true 0 0 [] (.list [v] (managed != 0) false)
     pure (.ptr b 0)
   | [.ptr source 0, v, .int managed] => do
-    let grown ← appendTo source v (managed != 0)
+    let stored ← grownRun source
+    let grown ← appendTo source v (managed != 0) stored
     releaseVal fuel (.ptr source 0)
     pure grown
   | _ => fault .badArguments
@@ -458,14 +430,6 @@ def extListGet : List Val → M Val
 def extListTryGet : List Val → M Val
   | [.ptr source 0, .int idx, out] => tryGetAt source idx out
   | [.int 0, _, _] => pure (.int 0)
-  | _ => fault .badArguments
-
-def extOwnerFramePush : List Val → M Val
-  | [.ptr frame 0, slots, .int count] => pushFrameCall frame slots count
-  | _ => fault .badArguments
-
-def extOwnerFramePop : List Val → M Val
-  | [.ptr frame 0] => popFrameCall frame
   | _ => fault .badArguments
 
 def extNullaryOk : List Val → M Val
@@ -496,14 +460,6 @@ def extBuilderPushOf : List Val → M Val
 
 def extBuilderSeal : List Val → M Val
   | [.ptr builder 0] => builderSeal builder
-  | _ => fault .badArguments
-
-def extListDrop : List Val → M Val
-  | [.ptr source 0, .int count] => dropList source count
-  | _ => fault .badArguments
-
-def extListView : List Val → M Val
-  | [.ptr source 0, .int count] => viewList source count
   | _ => fault .badArguments
 
 end LlvmSubset

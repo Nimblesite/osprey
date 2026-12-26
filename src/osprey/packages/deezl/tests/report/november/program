@@ -1,0 +1,54 @@
+report "November, all accounts" {
+    by "Made-up data"
+    headline "You kept {kept} of the {income} that came in"
+    look sea
+}
+
+files {
+    // every bank names its columns differently
+    date    from "Date", "Posted"
+    details from "Payee", "Details"
+    amount  from "Amount"
+    paid in from "Credit"
+    account from "Account"
+    dates are day first
+    count repeated rows once
+    moves between accounts: "TO SAVINGS", "FROM EVERYDAY"
+    account "Everyday" opens at 2000.00 and closes at 3514.05
+}
+
+categories {
+    salary, money in: "SALARY"
+    home {
+        rent:  "HILL REALTY"
+        power: "CITY ENERGY"
+        phone: 40% of "TELCO"
+    }
+    food {
+        groceries: "WOOLWORTHS"
+        eating, at most 400 a month: "RAMEN", "PIZZA"
+    }
+    work, tax deductible {
+        software: "JETBRAINS"
+        mobile:   60% of "TELCO"
+    }
+}
+
+story {
+    figures income, spending, kept
+    when eating is over 400 {
+        warn "Eating out went over its budget by {eating over}."
+    }
+    chapter "Where it went" {
+        say "Home took {home share} of what you spent, and rent alone was {rent}."
+        draw spending by category as bars
+        list budgets
+    }
+    chapter "For the tax return" {
+        lead "{deductible exactly} went to work."
+        list deductible
+    }
+    chapter "Do the books balance?" {
+        list accounts
+    }
+}

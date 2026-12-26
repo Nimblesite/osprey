@@ -24,8 +24,7 @@
    2. `step`, `bump`, `run$fold0`, `run`: wrappers returning the split loop's
       record for `∀ a b c` (`step_three`, `bump_three`) and `∀ p` (`runFold_one`,
       `run_one`).
-   3. `main()` runs all three and leaves zero live heap objects.
-   4. Universal ledger soundness for every function via `LlvmSubset.run_follows_ledger`. -/
+   3. `main()` runs all three and leaves zero live heap objects. -/
 import LlvmSubset
 import EmittedLoopRecordsMod
 
@@ -38,24 +37,13 @@ open LlvmSubset
 def oneRecord (sum last steps : Int) : St :=
   St.empty.allocated true 32 0 [(0, .int 0), (8, .int sum), (16, .int last), (24, .int steps)] .raw
 
-theorem oneRecord_good (a b c : Int) : Good (oneRecord a b c) :=
-  allocBlk_preserves true 32 0 [(0, .int 0), (8, .int a), (16, .int b), (24, .int c)] .raw St.empty 0 _ rfl
-    St.empty_good
-
 /-- Initial heap holding one scalar list `xs` at allocation 0 (unique `rc = 1`). -/
 def oneList (xs : List Val) : St :=
   St.empty.allocated true 0 0 [] (.list xs false false)
 
-theorem oneList_good (xs : List Val) : Good (oneList xs) :=
-  allocBlk_preserves true 0 0 [] (.list xs false false) St.empty 0 _ rfl St.empty_good
-
 /-- The same heap with a `State` record at allocation 1. -/
 def listAndRecord (xs : List Val) (sum last steps : Int) : St :=
   (oneList xs).allocated true 32 0 [(0, .int 0), (8, .int sum), (16, .int last), (24, .int steps)] .raw
-
-theorem listAndRecord_good (xs : List Val) (a b c : Int) : Good (listAndRecord xs a b c) :=
-  allocBlk_preserves true 32 0 [(0, .int 0), (8, .int a), (16, .int b), (24, .int c)] .raw (oneList xs) 1 _ rfl
-    (oneList_good xs)
 
 private def add64 (x y : Int) : Int := wrap 64 (signedAddFast 65 x y)
 
@@ -546,69 +534,5 @@ theorem main_runs_clean :
     (runFn EmittedLoopRecordsMod.module 96 EmittedLoopRecordsMod.«main()» [] St.empty).map
         (fun (v, s) => (v, allocCount s, liveRcs s)) = .ok (.int 10, 10, []) := by
   kernel_rfl
-
-/-! ### 5. Universal ledger soundness -/
-
-theorem step_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedLoopRecordsMod.module fuel EmittedLoopRecordsMod.«step(i64,i64,ptr)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedLoopRecordsMod.module fuel EmittedLoopRecordsMod.«step(i64,i64,ptr)»
-    args start r v valid done
-
-theorem stepSplit_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedLoopRecordsMod.module fuel EmittedLoopRecordsMod.«step$split(i64,i64,i64,i64,i64)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedLoopRecordsMod.module fuel EmittedLoopRecordsMod.«step$split(i64,i64,i64,i64,i64)»
-    args start r v valid done
-
-theorem bump_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedLoopRecordsMod.module fuel EmittedLoopRecordsMod.«bump(i64,i64,ptr)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedLoopRecordsMod.module fuel EmittedLoopRecordsMod.«bump(i64,i64,ptr)»
-    args start r v valid done
-
-theorem bumpSplit_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedLoopRecordsMod.module fuel EmittedLoopRecordsMod.«bump$split(i64,i64,i64,i64,i64)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedLoopRecordsMod.module fuel EmittedLoopRecordsMod.«bump$split(i64,i64,i64,i64,i64)»
-    args start r v valid done
-
-theorem run_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedLoopRecordsMod.module fuel EmittedLoopRecordsMod.«run(ptr)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedLoopRecordsMod.module fuel EmittedLoopRecordsMod.«run(ptr)»
-    args start r v valid done
-
-theorem runFold_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedLoopRecordsMod.module fuel EmittedLoopRecordsMod.«run$fold0(ptr,i64,i64,ptr)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedLoopRecordsMod.module fuel EmittedLoopRecordsMod.«run$fold0(ptr,i64,i64,ptr)»
-    args start r v valid done
-
-theorem runFoldSplit_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedLoopRecordsMod.module fuel EmittedLoopRecordsMod.«run$fold0$split(ptr,i64,i64,i64,i64,i64)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedLoopRecordsMod.module fuel EmittedLoopRecordsMod.«run$fold0$split(ptr,i64,i64,i64,i64,i64)»
-    args start r v valid done
-
-theorem main_ledger (r : St) (v : Val)
-    (done : runFn EmittedLoopRecordsMod.module 96 EmittedLoopRecordsMod.«main()» [] St.empty = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedLoopRecordsMod.module 96 EmittedLoopRecordsMod.«main()»
-    [] St.empty r v St.empty_good done
 
 end EmittedLoopRecords

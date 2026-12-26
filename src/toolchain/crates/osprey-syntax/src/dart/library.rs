@@ -17,6 +17,12 @@ impl DartLibrary<'_> {
         mangle([self.package, self.path])
     }
 
+    /// The name of its file, without the extension.
+    pub(super) fn stem(self) -> String {
+        let file = self.path.rsplit('/').next().unwrap_or(self.path);
+        mangle([file.strip_suffix(".dart").unwrap_or(file)])
+    }
+
     pub(super) fn import(
         self,
         uri: &str,

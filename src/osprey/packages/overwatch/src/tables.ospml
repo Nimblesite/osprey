@@ -1,0 +1,301 @@
+// Names bound to values, and tables written as literals ([OVERWATCH-TABLES]).
+
+namespace overwatch
+
+(** Finds what a name is bound to, and reads list, map and row literals as
+    tables of cells. *)
+module Tables
+    (** The name at `at` is bound to the value in tokens `from`–`to`. *)
+    export type Binding =
+        name : string
+        at : int
+        from : int
+        to : int
+
+    (** One literal of a table: its token, the row and column it is in, and the
+        name of its field where the row has names. A map is a table with keys in
+        column 0 and values in column 1. *)
+    export type Cell =
+        at : int
+        row : int
+        col : int
+        field : string
+
+    (** One element of a bracketed list, as a range of tokens. *)
+    export type Item =
+        from : int
+        to : int
+
+    (** Every binding of the file: `name = …`, `name := …`, `T name = …` and
+        `name: T = …`, but no named argument. *)
+    export bindings (f : Source::File, lang) =
+        fold (range (0, f.count), [], \(acc, i) => addBinding (acc, f, lang, i))
+
+    addBinding (acc, f, lang, i) = match Source::sym (f, i)
+        "=" => listConcat (acc, bindingAt (f, lang, i))
+        ":=" => listConcat (acc, bindingAt (f, lang, i))
+        _ => acc
+
+    bindingAt (f, lang, eq) =
+        at = match Source::sym (f, Source::around (f, eq)) == "("
+            true => -1
+            false => boundName (f, lang, eq)
+        value = satAdd (eq, 1)
+        match at >= 0 && value < f.count
+            true => [Binding(name = Source::sym (f, at), at = at, from = value, to = Source::statementEnd (f, value, (Source::tok (f, Source::lineStart (f, at))).col))]
+            false => []
+
+    // The name before `=`. With a type written after a colon it is the word
+    // before that colon.
+    boundName (f, lang, eq) =
+        prev = satSub (eq, 1)
+        colon = typeColon (f, prev, 0)
+        at = match colon > 0
+            true => satSub (colon, 1)
+            false => match Source::sym (f, prev) == "]"
+                true => declaredArray (f, satSub (Source::mate (f, prev), 1))
+                false => prev
+        match Source::isWord (f, at) && (!isEquational lang || opensLine (f, at))
+            true => at
+            false => -1
+
+    // `char *rows[] =`, `String rows[] =` and `struct { … } rows[] =` declare
+    // `rows`, which `at` names; `rows[0] =` changes one of its elements.
+    declaredArray (f, at) =
+        typed = Source::isWord (f, satSub (at, 1)) || listContains (["*", ">", "}"], Source::sym (f, satSub (at, 1)))
+        match typed && !(Source::tok (f, at)).first
+            true => at
+            false => -1
+
+    isEquational lang = lang == "osprey" || lang == "fsharp"
+
+    // In a language that writes functions as equations, `f x =` binds no `x`.
+    opensLine (f, at) =
+        (Source::tok (f, at)).first || listContains (["let", "mutable", "export", "private", "rec"], Source::sym (f, satSub (at, 1)))
+
+    // The `:` that starts a type annotation on this line, or -1.
+    typeColon (f, i, steps) =
+        t = Source::tok (f, i)
+        match i < 0 || steps > Knobs::ANNOTATION_TOKENS || listContains ([";", ",", "=", "{", "("], Source::sym (f, i))
+            true => -1
+            false => match Source::sym (f, i) == ":"
+                true => i
+                false => match t.first
+                    true => -1
+                    false => typeColon (f, beforeType (f, i), satAdd (steps, 1))
+
+    // The token before `i`, or before the `<…>` that ends there.
+    beforeType (f, i) = match Source::sym (f, i)
+        ">" => Source::beforeAngles (f, i)
+        _ => Source::before (f, i)
+
+    // --- Tables ---
+
+    (** The bracket that opens the table in tokens `from`–`to`, or -1. It is the
+        first group with literals in it, past type names and wrapping calls. *)
+    export tableIn (f, from, to) = match from >= to
+        true => -1
+        false =>
+            m = Source::mate (f, from)
+            match m > from && m < to
+                false => tableIn (f, satAdd (from, 1), to)
+                true => match isEmpty (cells (f, from))
+                    true => tableIn (f, satAdd (m, 1), to)
+                    false => unwrapped (f, from)
+
+    // `([…])` and `Map([…])`: the only thing in the parentheses is a group.
+    unwrapped (f, open) =
+        inner = match Source::sym (f, open)
+            "(" => innerGroup (f, satAdd (open, 1), Source::mate (f, open))
+            _ => -1
+        match inner > 0
+            true => unwrapped (f, inner)
+            false => open
+
+    // The one group between `i` and `end` when nothing but names and marks
+    // stands before it and nothing after it, or -1.
+    innerGroup (f, i, end) = match i >= end || Source::isLiteral (f, i) || Source::sym (f, i) == ","
+        true => -1
+        false => match Source::mate (f, i) > i
+            false => innerGroup (f, satAdd (i, 1), end)
+            true => match Source::past (f, i) == end || (Source::sym (f, Source::past (f, i)) == "," && satAdd (Source::past (f, i), 1) == end)
+                true => i
+                false => -1
+
+    (** The literal cells of the table that opens at `open`, in order. *)
+    export cells (f, open) =
+        rows = items (f, open)
+        listTake (fold (range (0, listLength rows), [], \(acc, r) => addRow (acc, f, r, listGet (rows, r) ?: noItem ())), Knobs::TABLE_CELLS)
+
+    noItem () = Item(from = 0, to = 0)
+
+    (** The elements between the brackets at `open`, split at `,` and `;`. *)
+    export items (f, open) =
+        split (f, satAdd (open, 1), satAdd (open, 1), Source::mate (f, open), [])
+
+    split (f, start, i, end, acc) = match i >= end
+        true => addItem (acc, start, end)
+        false => match Source::sym (f, i) == "," || Source::sym (f, i) == ";"
+            true => split (f, satAdd (i, 1), satAdd (i, 1), end, addItem (acc, start, i))
+            false => split (f, start, Source::past (f, i), end, acc)
+
+    addItem (acc, from, to) = match from < to
+        true => listAppend (acc, Item(from = from, to = to))
+        false => acc
+
+    (** True when every one of `parts` is a key with its value or a row of its
+        own, with a literal in it. *)
+    export areRows (f, parts : List<Item>) =
+        rows = filterList (parts, \p => literalIn (f, p.from, p.to) >= 0 && (pairMark (f, p.from, p.to) > 0 || rowGroup (f, p.from, p.to) > 0))
+        !isEmpty rows && listLength rows == listLength parts
+
+    addRow (acc, f, r, item) =
+        sep = pairMark (f, item.from, item.to)
+        group = rowGroup (f, item.from, item.to)
+        match sep > 0
+            true => listConcat (acc, pairCells (f, r, item, sep))
+            false => match group > 0
+                true => listConcat (acc, groupCells (f, r, group))
+                false => addCell (acc, f, r, 0, "", item.from, item.to)
+
+    (** The mark between a key and its value in `"a": 1`, `"a" => 1`, `"a" to 1`
+        and `["a"] = 1`, or -1. *)
+    export pairMark (f, i, end) = match i >= end
+        true => -1
+        false => match listContains ([":", "=>", "->", "to", "="], Source::sym (f, i))
+            true => i
+            false => pairMark (f, Source::past (f, i), end)
+
+    // The key is column 0. A value that is a row itself keeps its field names.
+    pairCells (f, r, item : Item, sep) =
+        keyCell = addCell ([], f, r, 0, "", item.from, sep)
+        group = rowGroup (f, satAdd (sep, 1), item.to)
+        match group > 0
+            true => listConcat (keyCell, mapList (groupCells (f, r, group), \c => c(col = satAdd (c.col, 1))))
+            false => addCell (keyCell, f, r, 1, keyName (f, item.from, sep), satAdd (sep, 1), item.to)
+
+    // What the key in tokens `from`–`sep` is called.
+    keyName (f, from, sep) =
+        key = literalIn (f, from, sep)
+        match key >= 0
+            true => (Source::tok (f, key)).text
+            false => Source::sym (f, satSub (sep, 1))
+
+    // The group a row is written as: `("a", 1)`, `{ input: "a" }`,
+    // `new Case("a", 1)`. Not the argument list of a call on a literal.
+    rowGroup (f, i, end) = match i >= end || Source::isLiteral (f, i)
+        true => -1
+        false => match Source::mate (f, i) > i
+            true => match Source::past (f, i) == end
+                true => i
+                false => -1
+            false => rowGroup (f, satAdd (i, 1), end)
+
+    groupCells (f, r, open) =
+        parts = items (f, open)
+        fold (range (0, listLength parts), [], \(acc, c) => addColumn (acc, f, r, c, listGet (parts, c) ?: noItem ()))
+
+    addColumn (acc, f, r, c, item : Item) =
+        sep = pairMark (f, item.from, item.to)
+        match sep > 0
+            false => addCell (acc, f, r, c, "", item.from, item.to)
+            true => addCell (acc, f, r, c, keyName (f, item.from, sep), satAdd (sep, 1), item.to)
+
+    addCell (acc, f, row, col, field, from, to) =
+        at = literalIn (f, from, to)
+        match at >= 0
+            true => listAppend (acc, Cell(at = at, row = row, col = col, field = field))
+            false => acc
+
+    (** The first literal in tokens `from`–`to`, or -1. *)
+    export literalIn (f, from, to) = match from >= to
+        true => -1
+        false => match Source::isLiteral (f, from)
+            true => from
+            false => literalIn (f, satAdd (from, 1), to)
+
+    // --- The columns of Go and C tables ---
+
+    RECORDS = ["struct", "class", "union"]
+
+    (** Where the struct types of a Go or C file list their fields: the index
+        of the `{`, by the name of the type. *)
+    export structs (f : Source::File, lang) = match listContains (["go", "c", "cpp"], lang)
+        true => fold (range (0, f.count), Map (), \(m, i) => addStruct (m, f, lang, i))
+        false => Map ()
+
+    addStruct (m, f, lang, i) = match Source::sym (f, i) == "{"
+        true => foldList (structNames (f, lang, i), m, \(acc, name) => addFirst (acc, name, i))
+        false => m
+
+    addFirst (m, name, i) = match mapContains (m, name)
+        true => m
+        false => mapSet (m, name, i)
+
+    // What the type with the fields at `open` is called: `type name struct {`
+    // in Go, `struct name {` and `struct { … } name` in C.
+    structNames (f, lang, open) =
+        before = Source::sym (f, satSub (open, 1))
+        first = Source::sym (f, satSub (open, 2))
+        after = Source::sym (f, Source::past (f, open))
+        match listContains (RECORDS, before)
+            true => match lang
+                "go" => [first]
+                _ => [after]
+            false => match listContains (RECORDS, first)
+                true => [before, after]
+                false => []
+
+    (** The names of the columns of the table at `open`, from the struct type
+        written before it or from `known`, the types of its file. *)
+    export fieldNames (f, lang, known, open) = match lang
+        "go" => goFields (f, known, satSub (open, 1))
+        "c" => typedFields (f, known, rowType (f, satSub (open, 2)))
+        "cpp" => typedFields (f, known, rowType (f, satSub (open, 2)))
+        _ => []
+
+    // Where the type at `at` lists its fields, or -1.
+    fieldsOf (f, known, at) = match Source::sym (f, at) == "}"
+        true => Source::mate (f, at)
+        false => mapGet (known, Source::sym (f, at)) ?: -1
+
+    // The type in `struct row rows[] = {`, `row rows[] = {` and
+    // `vector<row> rows = {`, from the token before the `=`.
+    rowType (f, i) =
+        name = match Source::sym (f, i) == "]"
+            true => satSub (Source::mate (f, i), 1)
+            false => i
+        match Source::sym (f, satSub (name, 1)) == ">"
+            true => satSub (name, 2)
+            false => satSub (name, 1)
+
+    // `const char *name;` declares `name`.
+    typedFields (f, known, at) =
+        open = fieldsOf (f, known, at)
+        lines = match open > 0
+            true => items (f, open)
+            false => []
+        mapList (lines, \line => lastName (f, line.from, line.to, ""))
+
+    lastName (f, i, end, found) = match i >= end || Source::sym (f, i) == "=" || Source::sym (f, i) == "["
+        true => found
+        false => match Source::isWord (f, i)
+            true => lastName (f, satAdd (i, 1), end, Source::sym (f, i))
+            false => lastName (f, satAdd (i, 1), end, found)
+
+    goFields (f, known, prev) =
+        open = fieldsOf (f, known, prev)
+        match open > 0 && Source::sym (f, satSub (open, 1)) == "struct"
+            true => structFields (f, satAdd (open, 1), Source::mate (f, open), [])
+            false => []
+
+    // `name, input string` on one line names two fields.
+    structFields (f, i, end, acc) = match i >= end
+        true => acc
+        false =>
+            t = Source::tok (f, i)
+            fresh = t.first || listContains (["{", ";"], Source::sym (f, satSub (i, 1)))
+            named = Source::isWord (f, i) && (fresh || (Source::sym (f, satSub (i, 1)) == "," && !isEmpty acc))
+            match named
+                true => structFields (f, satAdd (i, 1), end, listAppend (acc, t.text))
+                false => structFields (f, Source::past (f, i), end, acc)

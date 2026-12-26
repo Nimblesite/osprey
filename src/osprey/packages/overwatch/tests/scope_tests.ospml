@@ -1,0 +1,73 @@
+// A scan that is asked about a part of a workspace ([OVERWATCH-SCOPE]).
+
+namespace overwatch_tests
+
+import overwatch::Engine
+
+(** Tests of what a scan reports on, and of what it asks the judge. *)
+module Scope_tests
+    TAX = "src/tax.py"
+    TAX_TESTS = "tests/test_tax.py"
+
+    export run () =
+        test ("a scan reports on the files it is asked about", reported)
+        test ("the judge reads only what the scan reports on", judged)
+
+    // The shop with one more function in a file of its own.
+    shop () =
+        Fixtures::write (listConcat (Samples::files (), [
+        Samples::file (TAX, ["def tax(price):\n    return price // 5\n"]),
+        Samples::file (TAX_TESTS, ["def test_tax():\n    assert tax(10) == 2\n"])
+        ]))
+
+    focused paths =
+        all = Engine::everything ()
+        all(focus = Engine::These paths)
+
+    matching glob =
+        all = Engine::everything ()
+        all(only = glob)
+
+    reported () =
+        root = shop ()
+        found = \scope => Fixtures::flagged (Fixtures::scanWith (root, Fixtures::settings (), scope))
+        expect (found (Engine::everything ()), Samples::FLAGGED)
+        expect (found (matching "src/**"), Samples::FLAGGED)
+        expect (found (matching "lib/**"), "")
+        expect (found (focused [TAX, Samples::CODE]), Samples::FLAGGED)
+        // A new test can be what points at an old function.
+        expect (found (focused [Samples::TESTS]), Samples::FLAGGED)
+        // However the path is written.
+        expect (found (focused ["./src/shop.py"]), Samples::FLAGGED)
+        expect (found (focused ["src\\shop.py"]), Samples::FLAGGED)
+        expect (found (focused [TAX, TAX_TESTS, "shop.py", "src/none.py"]), "")
+        // No changed file is no finding, not all of them.
+        expect (found (focused []), "")
+        // Both have to hold.
+        both = matching "lib/**"
+        expect (found (both(focus = Engine::These [Samples::CODE])), "")
+        Fixtures::discard root
+
+    judged () = Fake_provider::during (\url =>
+        cfg = Fixtures::settings ()
+        askedAbout (cfg(judgeProvider = "ollama", judgeUrl = url)))
+
+    askedAbout (cfg) =
+        // Each scan starts without a verdict.
+        fresh = \(settings, scope) =>
+            root = shop ()
+            report = Fixtures::scanWith (root, settings, scope)
+            Fixtures::discard root
+            "${report.judgeCalls.fresh} asked of ${listLength report.ledger}: ${Fixtures::flagged report}"
+        found = Samples::JUDGED
+        expect (fresh (cfg, Engine::everything ()), "3 asked of 3: ${found}")
+        expect (fresh (cfg, focused [TAX]), "1 asked of 1: ")
+        // Every function that one of these tests is near enough to.
+        expect (fresh (cfg, focused [Samples::TESTS]), "2 asked of 2: ${found}")
+        expect (fresh (cfg, matching "src/s*"), "2 asked of 2: ${found}")
+        expect (fresh (cfg, focused []), "0 asked of 0: ")
+        // The whole budget goes to them.
+        knobs = cfg.knobs
+        small = cfg(knobs = knobs(judgeCalls = 1))
+        expect (fresh (small, focused [TAX]), "1 asked of 1: ")
+        expect (fresh (small, Engine::everything ()), "1 asked of 3: ${found}")

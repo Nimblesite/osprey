@@ -1,8 +1,9 @@
 //! [FLAVOR-DART-STATIC-CELLS] Mutable static class fields and top-level
 //! variables (`class == ""`) backed by single-slot Osprey algebraic effects.
+use super::alias_caches::Cache;
 use super::ast::{
-    DartClass, DartDecl, DartExpr, DartField, DartFile, DartFnBody, DartParam, DartStmt, DartType,
-    DartVar,
+    DartClass, DartDecl, DartExpr, DartField, DartFile, DartFnBody, DartParam, DartStmt, DartTry,
+    DartType, DartVar,
 };
 use super::lower::Lowerer;
 use super::lower_forms::positional_call;
@@ -42,15 +43,29 @@ struct ScanCtx<'a> {
     classes: &'a BTreeMap<String, (usize, DartClass)>,
     top_vars: BTreeSet<&'a str>,
     found: BTreeSet<(String, String)>,
-    /// How many closures the scan is inside, and whether only writes made
-    /// inside one count ([FLAVOR-DART-LOCAL-CELLS]).
+    /// How many closures the scan is inside.
     closures: usize,
-    closures_only: bool,
-    /// How many values an object keeps the scan is inside, when only closures
-    /// made there count ([FLAVOR-DART-LOCAL-SLOTS]).
-    kept_in: Option<usize>,
-    /// The locals a kept closure writes, when the scan collects them.
-    kept_locals: Option<Vec<DartVar>>,
+    counted: Counted,
+    /// A function whose map does not count.
+    cache: Option<Cache<'a>>,
+}
+
+/// Which uses of a name a scan finds.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Counted {
+    /// Every write.
+    Writes,
+    /// Every read and write.
+    Everywhere,
+    /// Every write made inside a closure.
+    ClosureWrites,
+    /// Every read and write made inside a closure.
+    InClosures,
+    /// A write made inside a closure, or after one that reads the name.
+    Shared {
+        /// Whether a closure has read the name by now.
+        captured: bool,
+    },
 }
 
 impl<'a> ScanCtx<'a> {
@@ -60,63 +75,77 @@ impl<'a> ScanCtx<'a> {
             top_vars,
             found: BTreeSet::new(),
             closures: 0,
-            closures_only: false,
-            kept_in: None,
-            kept_locals: None,
+            counted: Counted::Writes,
+            cache: None,
         }
+    }
+
+    /// Scan code that runs again, where what it did last time counts.
+    fn repeated(&mut self, scan: impl Fn(&mut Self)) {
+        scan(self);
+        if matches!(self.counted, Counted::Shared { .. }) {
+            scan(self);
+        }
+    }
+
+    /// Scan code that writes the locals around it as a closure does.
+    fn captured(&mut self, scan: impl FnOnce(&mut Self)) {
+        self.closures = self.closures.saturating_add(1);
+        scan(self);
+        self.closures = self.closures.saturating_sub(1);
     }
 }
 
 /// Whether a closure or local function in `stmts` writes the local `name`
 /// ([FLAVOR-DART-LOCAL-CELLS]).
 pub(super) fn closure_writes(stmts: &[DartStmt], name: &str) -> bool {
-    writes_in_closure(stmts, name, None)
+    finds(stmts, name, Counted::ClosureWrites)
 }
 
-/// Whether a closure given to a constructor in `stmts` writes the local `name`
-/// ([FLAVOR-DART-LOCAL-SLOTS]).
-pub(super) fn kept_closure_writes(stmts: &[DartStmt], name: &str) -> bool {
-    writes_in_closure(stmts, name, Some(0))
+/// Whether one writes it, or reads it and may run after a later write
+/// ([FLAVOR-DART-MIRRORED-LOCALS]).
+pub(super) fn closure_shares(stmts: &[DartStmt], name: &str) -> bool {
+    finds(stmts, name, Counted::Shared { captured: false })
 }
 
-fn writes_in_closure(stmts: &[DartStmt], name: &str, kept_in: Option<usize>) -> bool {
+/// Whether `stmts` read or write `name`.
+pub(super) fn mentions(stmts: &[DartStmt], name: &str) -> bool {
+    mentions_but(stmts, name, None)
+}
+
+/// The same, but for where `name` is the map of `cache`.
+pub(super) fn mentions_but(stmts: &[DartStmt], name: &str, cache: Option<Cache<'_>>) -> bool {
+    finds_but(stmts, name, Counted::Everywhere, cache)
+}
+
+/// Whether `body` reads or writes `name`.
+pub(super) fn mentions_in(body: &DartFnBody, name: &str) -> bool {
+    match body {
+        DartFnBody::Block(stmts, _) => mentions(stmts, name),
+        DartFnBody::Expr(value) => {
+            mentions(&[DartStmt::Expr(value.clone(), Position::default())], name)
+        }
+    }
+}
+
+/// Whether a closure or local function in `stmts` reads or writes `name`.
+pub(super) fn closure_uses(stmts: &[DartStmt], name: &str) -> bool {
+    finds(stmts, name, Counted::InClosures)
+}
+
+fn finds(stmts: &[DartStmt], name: &str, counted: Counted) -> bool {
+    finds_but(stmts, name, counted, None)
+}
+
+fn finds_but(stmts: &[DartStmt], name: &str, counted: Counted, cache: Option<Cache<'_>>) -> bool {
     let classes = BTreeMap::new();
     let mut ctx = ScanCtx {
-        closures_only: true,
-        kept_in,
+        counted,
+        cache,
         ..ScanCtx::new(&classes, BTreeSet::from([name]))
     };
     scan_block(None, stmts, &BTreeSet::new(), &mut ctx);
     !ctx.found.is_empty()
-}
-
-/// Every local in `file` that a closure given to a constructor writes.
-pub(super) fn kept_closure_locals(file: &DartFile) -> Vec<DartVar> {
-    let classes = BTreeMap::new();
-    let mut ctx = ScanCtx {
-        kept_locals: Some(Vec::new()),
-        ..ScanCtx::new(&classes, BTreeSet::new())
-    };
-    for decl in &file.decls {
-        scan_decl(decl, &BTreeSet::new(), &mut ctx);
-    }
-    ctx.kept_locals.unwrap_or_default()
-}
-
-fn collect_kept_locals(stmt: &DartStmt, rest: &[DartStmt], ctx: &mut ScanCtx<'_>) {
-    if let (DartStmt::Vars(vars), Some(kept)) = (stmt, &mut ctx.kept_locals) {
-        let written = vars.iter().filter(|v| kept_closure_writes(rest, &v.name));
-        kept.extend(written.cloned());
-    }
-}
-
-/// `C(..)` or `C.named(..)`, by the capital a class name starts with.
-fn is_construction(callee: &DartExpr) -> bool {
-    match callee {
-        DartExpr::Ident(name) => name.chars().next().is_some_and(char::is_uppercase),
-        DartExpr::Field { target, .. } => is_construction(target),
-        _ => false,
-    }
 }
 
 /// Discover mutated `(class, field)` static fields and `("", name)` top-level
@@ -232,6 +261,23 @@ fn record_static_field(cls: &str, field: &str, ctx: &mut ScanCtx<'_>) -> bool {
     matched
 }
 
+/// The read of `name`, which only some scans count.
+fn record_read(
+    owner: Option<&str>,
+    name: &str,
+    shadowed: &BTreeSet<String>,
+    ctx: &mut ScanCtx<'_>,
+) {
+    match &mut ctx.counted {
+        Counted::Writes | Counted::ClosureWrites => {}
+        Counted::Everywhere | Counted::InClosures => record_unqualified(owner, name, shadowed, ctx),
+        Counted::Shared { captured } => {
+            let here = ctx.top_vars.contains(name) && !shadowed.contains(name);
+            *captured |= ctx.closures > 0 && here;
+        }
+    }
+}
+
 fn record_unqualified(
     owner: Option<&str>,
     name: &str,
@@ -250,17 +296,26 @@ fn record_unqualified(
     {
         return;
     }
-    if ctx.top_vars.contains(name) && (!ctx.closures_only || ctx.closures > 0) {
+    let counted = match ctx.counted {
+        Counted::Writes | Counted::Everywhere => true,
+        Counted::ClosureWrites | Counted::InClosures => ctx.closures > 0,
+        Counted::Shared { captured } => captured || ctx.closures > 0,
+    };
+    if ctx.top_vars.contains(name) && counted {
         let _ = ctx.found.insert((String::new(), name.to_owned()));
     }
 }
 
+/// `target = value`, which writes the collection `target` is inside of too.
 fn record_target(
     owner: Option<&str>,
     target: &DartExpr,
     shadowed: &BTreeSet<String>,
     ctx: &mut ScanCtx<'_>,
 ) {
+    if let Some(collection) = super::collection_writes::written_inside(target) {
+        record_target(owner, collection, shadowed, ctx);
+    }
     match target {
         DartExpr::Field {
             target: recv,
@@ -271,12 +326,6 @@ fn record_target(
             }
         }
         DartExpr::Ident(name) => record_unqualified(owner, name, shadowed, ctx),
-        // `xs[i] = v` writes `xs` in place.
-        DartExpr::Index { target: recv, .. } => {
-            if let DartExpr::Ident(name) = recv.as_ref() {
-                record_unqualified(owner, name, shadowed, ctx);
-            }
-        }
         _ => {}
     }
 }
@@ -288,13 +337,7 @@ fn scan_body(
     ctx: &mut ScanCtx<'_>,
 ) {
     match body {
-        DartFnBody::Expr(expr) => {
-            let stmt = DartStmt::Expr(expr.clone(), Position::default());
-            if let Some(name) = super::collection_writes::mutated_in_place(&stmt) {
-                record_unqualified(owner, name, shadowed, ctx);
-            }
-            scan_expr(owner, expr, shadowed, ctx);
-        }
+        DartFnBody::Expr(expr) => scan_expr(owner, expr, shadowed, ctx),
         DartFnBody::Block(stmts, _) => scan_block(owner, stmts, shadowed, ctx),
     }
 }
@@ -306,8 +349,7 @@ fn scan_block(
     ctx: &mut ScanCtx<'_>,
 ) {
     let mut local = shadowed.clone();
-    for (index, stmt) in stmts.iter().enumerate() {
-        collect_kept_locals(stmt, stmts.get(index + 1..).unwrap_or_default(), ctx);
+    for stmt in stmts {
         scan_stmt(owner, stmt, &mut local, ctx);
     }
 }
@@ -318,18 +360,15 @@ fn scan_stmt(
     shadowed: &mut BTreeSet<String>,
     ctx: &mut ScanCtx<'_>,
 ) {
-    if let Some(name) = super::collection_writes::mutated_in_place(stmt) {
-        record_unqualified(owner, name, shadowed, ctx);
-    }
     match stmt {
         DartStmt::MemberAssign { target, value, .. } => {
-            record_target(owner, target, shadowed, ctx);
             scan_expr(owner, target, shadowed, ctx);
-            scan_kept(owner, value, shadowed, ctx);
+            scan_expr(owner, value, shadowed, ctx);
+            record_target(owner, target, shadowed, ctx);
         }
         DartStmt::Assign { name, value, .. } => {
-            record_unqualified(owner, name, shadowed, ctx);
             scan_expr(owner, value, shadowed, ctx);
+            record_unqualified(owner, name, shadowed, ctx);
         }
         DartStmt::Vars(vars) => {
             for var in vars {
@@ -369,45 +408,46 @@ fn scan_stmt(
             scan_expr(owner, &each.iterable, shadowed, ctx);
             let mut inner = shadowed.clone();
             let _ = inner.insert(each.variable.name.clone());
-            scan_block(owner, &each.body, &inner, ctx);
+            if let Some(index) = &each.index {
+                let _ = inner.insert(index.name.clone());
+            }
+            ctx.repeated(|ctx| scan_block(owner, &each.body, &inner, ctx));
         }
         DartStmt::Loop(lp) => {
             let mut inner = shadowed.clone();
             for s in &lp.init {
                 scan_stmt(owner, s, &mut inner, ctx);
             }
-            for expr in lp.condition.iter().chain(&lp.updates) {
-                scan_expr(owner, expr, &inner, ctx);
-            }
-            scan_block(owner, &lp.body, &inner, ctx);
+            ctx.repeated(|ctx| {
+                if let Some(condition) = &lp.condition {
+                    scan_expr(owner, condition, &inner, ctx);
+                }
+                scan_block(owner, &lp.body, &inner, ctx);
+                for expr in &lp.updates {
+                    scan_expr(owner, expr, &inner, ctx);
+                }
+            });
         }
-        DartStmt::Try(t) => {
-            scan_block(owner, &t.body, shadowed, ctx);
-            for c in &t.catches {
-                let mut inner = shadowed.clone();
-                inner.extend(c.exception.iter().chain(&c.stack).cloned());
-                scan_block(owner, &c.body, &inner, ctx);
-            }
-            if let Some(fin) = &t.finally {
-                scan_block(owner, fin, shadowed, ctx);
-            }
-        }
-        _ => {}
+        DartStmt::Try(t) => scan_try(owner, t, shadowed, ctx),
+        DartStmt::Return(None, _)
+        | DartStmt::Break(_)
+        | DartStmt::Continue(_)
+        | DartStmt::Rethrow(_)
+        | DartStmt::Unlowered { .. } => {}
     }
 }
 
-/// [`scan_expr`] over a value an object keeps: a constructor's argument, or
-/// what a field is set to.
-fn scan_kept(
-    owner: Option<&str>,
-    expr: &DartExpr,
-    shadowed: &BTreeSet<String>,
-    ctx: &mut ScanCtx<'_>,
-) {
-    let outside = ctx.kept_in;
-    ctx.kept_in = outside.map(|depth| depth.saturating_add(1));
-    scan_expr(owner, expr, shadowed, ctx);
-    ctx.kept_in = outside;
+/// A `throw` leaves the code of a `try` for a clause or the `finally`, which
+/// see every write made before it. So that code writes a local as a closure
+/// does, through a cell, and never by rebinding it ([FLAVOR-DART-THROW]).
+fn scan_try(owner: Option<&str>, t: &DartTry, shadowed: &BTreeSet<String>, ctx: &mut ScanCtx<'_>) {
+    scan_block(owner, &t.body, shadowed, ctx);
+    for clause in &t.catches {
+        let mut inner = shadowed.clone();
+        inner.extend(clause.exception.iter().chain(&clause.stack).cloned());
+        scan_block(owner, &clause.body, &inner, ctx);
+    }
+    scan_block(owner, t.finally.as_deref().unwrap_or(&[]), shadowed, ctx);
 }
 
 fn scan_expr(
@@ -416,63 +456,117 @@ fn scan_expr(
     shadowed: &BTreeSet<String>,
     ctx: &mut ScanCtx<'_>,
 ) {
+    scan_operands(owner, expr, shadowed, ctx);
+    if let Some(collection) = super::collection_writes::written_by(expr) {
+        record_target(owner, collection, shadowed, ctx);
+    }
+}
+
+fn scan_operands(
+    owner: Option<&str>,
+    expr: &DartExpr,
+    shadowed: &BTreeSet<String>,
+    ctx: &mut ScanCtx<'_>,
+) {
     match expr {
+        DartExpr::Ident(name) => record_read(owner, name, shadowed, ctx),
         DartExpr::Assign { target, value, .. } => {
-            record_target(owner, target, shadowed, ctx);
             scan_expr(owner, target, shadowed, ctx);
             scan_expr(owner, value, shadowed, ctx);
+            record_target(owner, target, shadowed, ctx);
         }
         DartExpr::Call { callee, args, .. } => {
+            let map = ctx.cache.and_then(|cache| cache.map_of(callee, args));
             scan_expr(owner, callee, shadowed, ctx);
-            let scan = if is_construction(callee) {
-                scan_kept
-            } else {
-                scan_expr
-            };
-            for arg in args {
-                scan(owner, &arg.value, shadowed, ctx);
+            for (place, arg) in args.iter().enumerate() {
+                if map != Some(place) || !matches!(arg.value, DartExpr::Ident(_)) {
+                    scan_expr(owner, &arg.value, shadowed, ctx);
+                }
             }
         }
         DartExpr::Lambda { params, body, .. } => {
-            let outside = ctx.closures;
-            if ctx.kept_in != Some(0) {
-                ctx.closures = outside.saturating_add(1);
-            }
-            scan_body(owner, body, &with_params(shadowed, params), ctx);
-            ctx.closures = outside;
+            ctx.captured(|ctx| scan_body(owner, body, &with_params(shadowed, params), ctx));
         }
-        DartExpr::Binary { left, right, .. }
-        | DartExpr::Index {
-            target: left,
-            index: right,
+        DartExpr::NullAware {
+            target,
+            binder,
+            rest,
+        } => {
+            scan_expr(owner, target, shadowed, ctx);
+            let mut inner = shadowed.clone();
+            let _ = inner.insert(binder.clone());
+            scan_expr(owner, rest, &inner, ctx);
+        }
+        DartExpr::SwitchExpr {
+            scrutinee, arms, ..
+        } => scan_switch_expr(owner, scrutinee, arms, shadowed, ctx),
+        DartExpr::CollectionFor {
+            variable,
+            iterable,
+            item,
             ..
         } => {
-            scan_expr(owner, left, shadowed, ctx);
-            scan_expr(owner, right, shadowed, ctx);
+            scan_expr(owner, iterable, shadowed, ctx);
+            let mut inner = shadowed.clone();
+            let _ = inner.insert(variable.name.clone());
+            scan_expr(owner, item, &inner, ctx);
         }
-        DartExpr::Ternary {
-            cond,
-            then_expr,
-            else_expr,
-        } => {
-            for e in [cond.as_ref(), then_expr.as_ref(), else_expr.as_ref()] {
-                scan_expr(owner, e, shadowed, ctx);
+        DartExpr::CollectionForLoop { parts, item, .. } => {
+            let mut inner = shadowed.clone();
+            if let Some(init) = &parts.init {
+                scan_stmt(owner, init, &mut inner, ctx);
+            }
+            for expr in parts.condition.as_deref().into_iter().chain(&parts.updates) {
+                scan_expr(owner, expr, &inner, ctx);
+            }
+            scan_expr(owner, item, &inner, ctx);
+        }
+        other => {
+            for child in super::local_slots::direct_children(other) {
+                scan_expr(owner, child, shadowed, ctx);
             }
         }
-        DartExpr::Field { target, .. }
-        | DartExpr::Unary {
-            operand: target, ..
+    }
+}
+
+fn scan_switch_expr(
+    owner: Option<&str>,
+    scrutinee: &DartExpr,
+    arms: &[super::ast::DartSwitchArm],
+    shadowed: &BTreeSet<String>,
+    ctx: &mut ScanCtx<'_>,
+) {
+    scan_expr(owner, scrutinee, shadowed, ctx);
+    for arm in arms {
+        let mut inner = shadowed.clone();
+        collect_pattern_names(&arm.pattern, &mut inner);
+        if let Some(guard) = &arm.guard {
+            scan_expr(owner, guard, &inner, ctx);
         }
-        | DartExpr::NullCheck(target, _)
-        | DartExpr::Throw(target)
-        | DartExpr::Cast { expr: target, .. }
-        | DartExpr::Is { expr: target, .. } => scan_expr(owner, target, shadowed, ctx),
-        DartExpr::List(items, _, _) | DartExpr::Record(items) => {
+        scan_expr(owner, &arm.body, &inner, ctx);
+    }
+}
+
+pub(super) fn collect_pattern_names(pattern: &super::ast::DartPattern, out: &mut BTreeSet<String>) {
+    match pattern {
+        super::ast::DartPattern::Binding(name)
+        | super::ast::DartPattern::TypedBinding { name, .. } => {
+            let _ = out.insert(name.clone());
+        }
+        super::ast::DartPattern::Record(items) | super::ast::DartPattern::Or(items) => {
             for item in items {
-                scan_expr(owner, item, shadowed, ctx);
+                collect_pattern_names(item, out);
             }
         }
-        _ => {}
+        super::ast::DartPattern::Variant { fields, .. } => {
+            for (_, binder) in fields {
+                let _ = out.insert(binder.clone());
+            }
+        }
+        super::ast::DartPattern::Wildcard
+        | super::ast::DartPattern::Literal(_)
+        | super::ast::DartPattern::Qualified(..)
+        | super::ast::DartPattern::Unlowered { .. } => {}
     }
 }
 
@@ -531,12 +625,11 @@ impl Lowerer<'_> {
                 let DartExpr::Ident(cls) = owner.as_ref() else {
                     return None;
                 };
-                (!self.bindings.contains_key(cls)
-                    && self.project.is_some_and(|p| p.classes.contains_key(cls)))
-                .then(|| (cls.clone(), field.clone()))
+                (!self.is_local(cls) && self.project.is_some_and(|p| p.classes.contains_key(cls)))
+                    .then(|| (cls.clone(), field.clone()))
             }
             DartExpr::Ident(field) => {
-                if self.bindings.contains_key(field) || self.current_fields.contains(field) {
+                if self.is_local(field) || self.current_fields.contains(field) {
                     return None;
                 }
                 let class = self.class_scope?;
@@ -587,14 +680,17 @@ impl Lowerer<'_> {
         mode: AssignMode<'_>,
         pos: Position,
     ) -> Expr {
-        let rhs = if mode.op.is_none() {
-            self.lower_typed_value(value, expected)
-        } else {
-            self.lower_expr(value)
-        };
         if mode.op.is_none() && !mode.as_expr {
-            return setter(rhs);
+            return setter(self.lower_typed_value(value, expected));
         }
+        // `x = 7` answers the `int`, whatever `x` can hold.
+        let filled = expected.filter(|_| mode.op.is_none() && !self.may_be_null(value));
+        let filled = filled.filter(|ty| matches!(ty, DartType::Nullable(_)));
+        let rhs = match filled {
+            Some(ty) => self.lower_typed_value(value, Some(ty.non_nullable())),
+            None if mode.op.is_none() => self.lower_typed_value(value, expected),
+            None => self.lower_expr(value),
+        };
         let (old, next) = ("__dart#static_old", "__dart#static_next");
         let mut stmts = Vec::new();
         let next_expr = if let (Some(bin_op), Some(read_expr)) = (mode.op, read) {
@@ -612,8 +708,13 @@ impl Lowerer<'_> {
             rhs
         };
         stmts.push(let_imm(next, next_expr, pos));
+        let stored = Expr::Identifier(next.to_owned());
+        let stored = match filled {
+            Some(_) => super::nullable::some_expr(stored),
+            None => stored,
+        };
         stmts.push(Stmt::Expr {
-            value: setter(Expr::Identifier(next.to_owned())),
+            value: setter(stored),
             doc: None,
             position: Some(pos),
         });
@@ -678,6 +779,25 @@ impl Lowerer<'_> {
             ));
         }
         None
+    }
+
+    /// Whether `value` is known to be `null` at times.
+    pub(super) fn may_be_null(&self, value: &DartExpr) -> bool {
+        matches!(value, DartExpr::Null)
+            || matches!(
+                self.expression_type_hint(value),
+                Some(DartType::Nullable(_))
+            )
+    }
+
+    /// Whether `value` is of a type of Dart's own that takes no `null`, so that
+    /// `value ?? other` is `value` and never runs `other`.
+    pub(super) fn is_never_null(&self, value: &DartExpr) -> bool {
+        matches!(
+            self.expression_type_hint(value),
+            Some(DartType::Named { name, .. })
+                if matches!(name.as_str(), "int" | "double" | "num" | "bool" | "String")
+        )
     }
 
     /// The setter of the top-level cell `name`, imported when another

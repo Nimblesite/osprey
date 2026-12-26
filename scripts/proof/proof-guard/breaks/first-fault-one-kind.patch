@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-codegen/src/effects/arith_tag.rs
++++ b/src/toolchain/crates/osprey-codegen/src/effects/arith_tag.rs
+@@ -380,5 +380,5 @@ fn call_arith_tag_callee(
+         cg.emit_reg(format!("extractvalue {pair_ty} {pair}, 1"))
+     };
+-    let bad = cg.emit_reg(format!("icmp ne i64 {tag}, 0"));
++    let bad = cg.emit_reg(format!("icmp eq i64 {tag}, 1"));
+     let prof = cg.cold_branch_suffix();
+     let ok = cg.fresh_label();

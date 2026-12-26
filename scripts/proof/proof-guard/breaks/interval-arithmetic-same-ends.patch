@@ -1,0 +1,9 @@
+--- a/src/osprey/packages/bounded/src/bounds.ospml
++++ b/src/osprey/packages/bounded/src/bounds.ospml
+@@ -16,5 +16,5 @@ module Bounds
+ 
+     (** The interval of `a - b`, or none when an endpoint overflows. *)
+-    export subtract (a, b) = span (checkedSub (a.lo, b.hi), checkedSub (a.hi, b.lo))
++    export subtract (a, b) = span (checkedSub (a.lo, b.lo), checkedSub (a.hi, b.hi))
+ 
+     (** The interval of `a * b`, the hull of its four corner products. *)

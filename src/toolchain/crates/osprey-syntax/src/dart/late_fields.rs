@@ -44,12 +44,15 @@ pub(super) fn read(late: bool, slot: Expr, field: &str) -> Expr {
     if !late {
         return slot;
     }
-    let message = format!("LateInitializationError: Field '{field}' has not been initialized.");
+    let message = format!(
+        "{}Field '{field}' has not been initialized.",
+        super::faults::LATE
+    );
     nullable::match_some(
         slot,
         LATE,
         Expr::Identifier(LATE.to_owned()),
-        nullable::raise_error(&message),
+        super::faults::raise(&message),
     )
 }
 
@@ -60,21 +63,4 @@ pub(super) fn write(late: bool, value: Expr) -> Expr {
     } else {
         value
     }
-}
-
-/// The slot after `dartAdd(item)`: the current list (`__cur.field`) with
-/// `item` appended.
-pub(super) fn appended(late: bool, field: &str) -> Expr {
-    let current = Expr::FieldAccess {
-        target: Box::new(Expr::Identifier("__cur".to_owned())),
-        field: field.to_owned(),
-    };
-    let items = vec![
-        read(late, current, field),
-        Expr::Identifier("item".to_owned()),
-    ];
-    write(
-        late,
-        super::lower_forms::positional_call("listAppend", items),
-    )
 }

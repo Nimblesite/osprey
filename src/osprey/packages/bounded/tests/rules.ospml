@@ -1,0 +1,161 @@
+namespace bounded
+
+import bounded::Bounds
+import bounded::Builtins
+import bounded::Narrow
+import bounded::Words
+
+(** Every interval rule of the checker against the numbers themselves. The
+    range a rule answers must be the range of what its operator gives on the
+    members of both intervals: one that is too narrow lets a bad argument
+    through, and one that is too wide refuses a good one. All members of the
+    small intervals are tried. Near the ends of `int` the ends are, where an
+    answer that overflows must leave the range unknown. *)
+module Rules
+    (** Hold every rule to the numbers once. *)
+    export run () =
+        test ("sums, differences and products have the exact range of their answers, and none when one overflows", \() =>
+            expect (firstWrong [exact ("a + b", Bounds::add, \(x, y) => only (checkedAdd (x, y))), exact ("a - b", Bounds::subtract, \(x, y) => only (checkedSub (x, y))), exact ("a * b", Bounds::multiply, \(x, y) => only (checkedMul (x, y)))], ""))
+        test ("saturating sums, differences and products, `min` and `max` have the exact range of their answers", \() =>
+            expect (firstWrong [exact ("satAdd", Builtins::satAddBound, \(x, y) => one (satAdd (x, y))), exact ("satSub", Builtins::satSubBound, \(x, y) => one (satSub (x, y))), exact ("satMul", Builtins::satMulBound, \(x, y) => one (satMul (x, y))), exact ("min", known Builtins::minInterval, \(x, y) => one (min x y)), exact ("max", known Builtins::maxInterval, \(x, y) => one (max x y))], ""))
+        test ("division by at least one and a shift by 0 to 63 have the exact range of their answers", \() =>
+            expect (firstWrong [divided, shifted], ""))
+        test ("a hull is the exact range of both intervals, what they share is exactly that, and one covers the other when it holds its ends", \() =>
+            expect (firstWrong [\(a, b) => same ("covers", a, b, toString (Bounds::covers (a, b)), toString (holds (a, b))), \(a, b) => differs ("join", a, b, Words::Known (Builtins::join (a, b)), hull (listConcat (members a, members b))), \(a, b) => differs ("meet", a, b, Builtins::meet (a, b), hull (filterList (members a, \x => x >= b.lo && x <= b.hi)))], ""))
+        test ("a remainder, `bitAnd` and a shift by any number stay inside their range, also when one side is unknown", \() =>
+            expect (firstWrong [inside ("rem", Builtins::remBound, \(x, y) => try (one (x % y)) ?: Words::Unknown), inside ("bitAnd", known Builtins::bitAndInterval, \(x, y) => one (bitAnd (x, y))), inside ("shiftRight", known Builtins::shiftRightInterval, \(x, y) => one (shiftRight (x, y))), oneSided], ""))
+        test ("a comparison narrows both its names to exactly the numbers that can satisfy it, true and false", \() =>
+            expect (firstWrong [narrowed ("<", \(x, y) => x < y), narrowed ("<=", \(x, y) => x <= y), narrowed (">", \(x, y) => x > y), narrowed (">=", \(x, y) => x >= y), narrowed ("==", \(x, y) => x == y), narrowed ("!=", \(x, y) => x != y)], ""))
+        test ("a length runs from that of an empty text and an empty list to the largest `int`", \() =>
+            expect (toString (mapList (["length", "listLength"], lengthRange)), toString (mapList ([length "", listLength []], fromLeast))))
+
+    // What the checker answers for a call of `name` with one argument.
+    lengthRange (name) =
+        scope = Words::Scope(bounds = [=>], shadowed = [], returns = [=>], rebound = [])
+        call = Words::Node(kind = "Call", text = "", number = 0, line = 0, column = 0, parts = [Words::Part(label = "function", nodes = [named name]), Words::Part(label = "arguments", nodes = [named "x"])], words = [=>])
+        written (Builtins::callInterval (scope, call, boundOf))
+
+    // From `least` to the largest `int`, which is what a sum that is too big stops at.
+    fromLeast (least) = written (Words::Known (Words::Bound(lo = least, hi = satAdd (4611686018427387904, 4611686018427387904))))
+
+    // The first thing any check finds wrong, or nothing.
+    firstWrong (checks) = foldList (checks, "", \(found, check) => orElse (orElse (found, \() => wrongIn (small (), check)), \() => wrongIn (edges (), check)))
+
+    // What `check` finds wrong with the first pair of `bounds` that fails it.
+    wrongIn (bounds, check) = foldList (bounds, "", \(seen, a) => foldList (bounds, seen, \(found, b) => orElse (found, \() => check (a, b))))
+
+    orElse (found, next) = match found
+        "" => next ()
+        _ => found
+
+    exact (name, rule, answer) = \(a, b) => differs (name, a, b, rule (a, b), rangeOf (a, b, answer))
+
+    known (rule) = \(a, b) => rule (Words::Known a, Words::Known b)
+
+    divided (a, b) = match b.lo >= 1
+        true => differs ("intDiv", a, b, Builtins::intDivBound (a, b), rangeOf (a, b, \(x, y) => try (one (intDiv (x, y))) ?: Words::Unknown))
+        false => differs ("intDiv", a, b, Builtins::intDivBound (a, b), Words::Unknown)
+
+    shifted (a, b) = match a.lo >= 0 && b.lo >= 0 && b.hi <= 63
+        true => differs ("shiftRight", a, b, Builtins::shiftRightInterval (Words::Known a, Words::Known b), rangeOf (a, b, \(x, y) => one (shiftRight (x, y))))
+        false => ""
+
+    // Every answer lies inside the range that `rule` gives, when it gives one.
+    inside (name, rule, answer) = \(a, b) => holding (name, a, b, rule (a, b), rangeOf (a, b, answer))
+
+    // `range` leaves out nothing of `found`.
+    holding (name, a, b, range, found) = match range
+        Words::Known outer => match found
+            Words::Known inner => match holds (outer, inner)
+                true => ""
+                false => differs (name, a, b, range, found)
+            Words::Unknown => ""
+        Words::Unknown => ""
+
+    // One side is known, the other may be any number.
+    oneSided (a, _) = firstOf [
+    against ("min", a, Builtins::minInterval, \(x, y) => min x y),
+    against ("max", a, Builtins::maxInterval, \(x, y) => max x y),
+    against ("bitAnd", a, Builtins::bitAndInterval, \(x, y) => bitAnd (x, y)),
+    against ("shiftRight", a, Builtins::shiftRightInterval, \(x, y) => shiftRight (x, y))]
+
+    against (name, a, rule, answer) =
+        any = Words::Bound(lo = Builtins::minInt (), hi = Builtins::maxInt ())
+        firstOf [holding (name, a, any, rule (Words::Known a, Words::Unknown), rangeOf (a, any, \(x, y) => one (answer (x, y)))), holding (name, any, a, rule (Words::Unknown, Words::Known a), rangeOf (any, a, \(x, y) => one (answer (x, y))))]
+
+    firstOf (found) = foldList (found, "", \(seen, next) => orElse (seen, \() => next))
+
+    // `x op y`, once when it holds and once when it does not. Each name keeps the numbers that some number of the other side allows.
+    narrowed (op, holds) = \(a, b) =>
+        scope = Words::Scope(bounds = ["x" => a, "y" => b], shadowed = [], returns = [=>], rebound = [])
+        cond = Words::Node(kind = "Binary", text = op, number = 0, line = 0, column = 0, parts = [Words::Part(label = "left", nodes = [named "x"]), Words::Part(label = "right", nodes = [named "y"])], words = [=>])
+        orElse (allowed ("true ${op}", a, b, Narrow::truth (scope, cond, boundOf), holds), \() => allowed ("false ${op}", a, b, Narrow::falsity (scope, cond, boundOf), \(x, y) => !holds (x, y)))
+
+    allowed (name, a, b, scope, holds) =
+        xs = filterList (members a, \x => !isEmpty (filterList (members b, \y => holds (x, y))))
+        ys = filterList (members b, \y => !isEmpty (filterList (members a, \x => holds (x, y))))
+        match isEmpty xs
+            true => ""
+            false => orElse (kept ("${name}, x", a, b, boundOf (scope, named "x"), hull xs), \() => kept ("${name}, y", a, b, boundOf (scope, named "y"), hull ys))
+
+    // All members of short intervals were tried, so the range is exactly theirs. Of a long one it holds those that were.
+    kept (name, a, b, range, found) = match short a && short b
+        true => differs (name, a, b, range, found)
+        false => holding (name, a, b, range, found)
+
+    named (name) = Words::Node(kind = "Identifier", text = name, number = 0, line = 0, column = 0, parts = [], words = [=>])
+
+    boundOf (scope, node) = match mapGet (scope.bounds, node.text)
+        Success bound => Words::Known bound
+        Error _ => Words::Unknown
+
+    hull (numbers) = match numbers
+        [] => Words::Unknown
+        [first, ...rest] => foldList (rest, one first, \(seen, next) => Builtins::paired (seen, one next, widest))
+
+    short (bound) = satSub (bound.hi, bound.lo) <= 8
+
+    holds (outer, inner) = isEmpty (filterList ([inner.lo, inner.hi], \x => x < outer.lo || x > outer.hi))
+
+    differs (name, a, b, actual, wanted) = same (name, a, b, written actual, written wanted)
+
+    same (name, a, b, actual, wanted) = match actual == wanted
+        true => ""
+        false => "${name} of ${Bounds::written a} and ${Bounds::written b} is ${wanted}, not ${actual}"
+
+    written (interval) = match interval
+        Words::Known bound => Bounds::written bound
+        Words::Unknown => "unknown"
+
+    // The range of `answer` over all members of `a` and `b`, unknown when one of them has no answer.
+    rangeOf (a, b, answer) =
+        answers = foldList (members a, [], \(found, x) => foldList (members b, found, \(more, y) => listAppend (more, answer (x, y))))
+        match answers
+            [] => Words::Unknown
+            [first, ...rest] => foldList (rest, first, \(seen, next) => Builtins::paired (seen, next, widest))
+
+    widest (a, b) = Words::Known (Words::Bound(lo = min a.lo b.lo, hi = max a.hi b.hi))
+
+    one (value) = Words::Known (Bounds::literal value)
+
+    only (answer) = match answer
+        Success value => one value
+        Error _ => Words::Unknown
+
+    // Every number of a short interval, or those of `points` that a long one holds.
+    members (bound) = match short bound
+        true => counted (bound.lo, bound.hi, [])
+        false => filterList (points (), \x => x >= bound.lo && x <= bound.hi)
+
+    counted (x, last, found) = match x >= last
+        true => listAppend (found, last)
+        false => counted (satAdd (x, 1), last, listAppend (found, x))
+
+    points () = [Builtins::minInt (), satAdd (Builtins::minInt (), 1), -2, -1, 0, 1, 2, 63, satSub (Builtins::maxInt (), 1), Builtins::maxInt ()]
+
+    small () = between (counted (-3, 4, []))
+
+    edges () = between (points ())
+
+    // Every interval whose ends are two of `ends`.
+    between (ends) = foldList (ends, [], \(found, lo) => foldList (filterList (ends, \hi => hi >= lo), found, \(more, hi) => listAppend (more, Words::Bound(lo = lo, hi = hi))))

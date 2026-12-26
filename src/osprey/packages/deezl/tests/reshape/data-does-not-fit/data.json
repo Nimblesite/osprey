@@ -1,0 +1,6 @@
+[
+ {"id": 7, "customer": {"adress": {"city": "Oslo"}}, "coupon": 5, "items": [{"quantity": "two"}, {"quantity": 2}]},
+ {"id": "8", "customer": {"adress": {"city": null}}, "items": [{}]},
+ {"id": "9", "customer": "Ida", "items": {"quantity": 1}},
+ {"id": "10", "customer": {"adress": {"city": "Rome"}}}
+]

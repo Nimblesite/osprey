@@ -2,7 +2,9 @@ namespace bounded
 
 import bounded::Checks
 import bounded::Protocol
+import bounded::Rules
 
 main () =
     Checks::run ()
+    Rules::run ()
     Protocol::run ()

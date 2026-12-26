@@ -1,0 +1,9 @@
+--- a/src/osprey/packages/bounded/src/narrow.ospml
++++ b/src/osprey/packages/bounded/src/narrow.ospml
+@@ -117,5 +117,5 @@ module Narrow
+ 
+     negated (op) = match op
+-        "<" => ">="
++        "<" => ">"
+         "<=" => ">"
+         ">" => "<="

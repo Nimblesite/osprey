@@ -12,4 +12,5 @@
   - [Osprey Flutter](https://github.com/Nimblesite/flosprey/blob/main/docs/plans/README.md): the Flutter port and its example apps.
   - [Showcase examples](https://github.com/Nimblesite/osprey-examples/blob/main/docs/plans/README.md): the example apps run as canaries here.
 - [Language guides](../src/toolchain/website/src/docs/index.md): using Osprey.
+- [Papers](papers/README.md): research papers written here, as LaTeX source. `make paper` builds the PDF.
 - [Regressions](regressions.md): defects and loosened checks since the last release. Released bugs are GitHub issues.

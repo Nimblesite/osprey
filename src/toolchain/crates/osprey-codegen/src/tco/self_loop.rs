@@ -451,15 +451,9 @@ fn eval_next_varying<'a>(
         crate::arc::same_value(cg, &coerced.operand, &raw_op);
         next_vals.push((vp, coerced));
     }
-    let mut moved_slots = std::collections::HashSet::new();
     for (vp, coerced) in &next_vals {
         if vp.managed && !vp.borrowed_view {
-            crate::arc::transfer_loop_owner_or_retain(
-                cg,
-                coerced,
-                state.loop_frame_depth,
-                &mut moved_slots,
-            );
+            crate::arc::transfer_loop_owner_or_retain(cg, coerced, state.loop_frame_depth);
         }
     }
     Ok(Some(next_vals))

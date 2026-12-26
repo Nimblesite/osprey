@@ -411,6 +411,11 @@ impl Value {
         container_element(self.inferred_type.as_ref()?, container)
     }
 
+    /// The checker's type of this value, else the one it was built at.
+    pub(crate) fn known_type(&self) -> Option<&osprey_types::Type> {
+        self.inferred_type.as_ref().or_else(|| self.exact())
+    }
+
     /// The half-known reified payload type of a named generic container.
     pub(crate) fn reified_element_type(&self, container: &str) -> Option<osprey_types::Type> {
         container_element(self.reified.as_ref()?, container)

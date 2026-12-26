@@ -1,0 +1,35 @@
+A list with one item prints by its name, and all others are joined.
+
+clean lib/toppings.dart Toppings.toString
+    joins any number; its test covers none, one, two and three
+
+=== lib/toppings.dart
+/// What goes on a pizza.
+class Toppings {
+  const Toppings(this.chosen);
+
+  final List<String> chosen;
+
+  @override
+  String toString() {
+    if (chosen.isEmpty) {
+      return 'plain';
+    }
+    if (chosen.length == 1) {
+      return 'with ${chosen[0]}';
+    }
+    return '${chosen.length} toppings: ${chosen.join(", ")}';
+  }
+}
+=== test/toppings_test.dart
+import 'package:pizza/toppings.dart';
+import 'package:test/test.dart';
+
+void main() {
+  test('one topping prints by its name, and more as a list', () {
+    expect(const Toppings(<String>[]).toString(), 'plain');
+    expect(const Toppings(<String>['basil']).toString(), 'with basil');
+    expect(const Toppings(<String>['basil', 'olives']).toString(), '2 toppings: basil, olives');
+    expect(const Toppings(<String>['ham', 'corn', 'egg']).toString(), '3 toppings: ham, corn, egg');
+  });
+}

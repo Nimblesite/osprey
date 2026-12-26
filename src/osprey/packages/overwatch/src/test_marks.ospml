@@ -1,0 +1,121 @@
+// Tells tests from code by the marks each language's test tools use, and finds
+// named test blocks by their shape ([OVERWATCH-PARTITION]).
+
+namespace overwatch
+
+(** Attributes above a declaration, and calls such as `it("…", () => …)`. *)
+module TestMarks
+    // The attributes and annotations of the common test tools.
+    ATTRIBUTES = ["test", "rstest", "Test", "Fact", "Theory", "TestMethod", "TestCase", "ParameterizedTest", "RepeatedTest"]
+
+    (** First token of the declaration whose name or keyword is at `at`: its
+        modifiers, and the attributes on the lines above. *)
+    export leadStart (f, at) = above (f, Source::lineStart (f, at))
+
+    above (f, line) = match line <= 0
+        true => 0
+        false =>
+            prev = Source::lineStart (f, satSub (line, 1))
+            match prev < line && isAttribute (f, prev)
+                true => above (f, prev)
+                false => line
+
+    // `@Name`, `#[name]`, `[Name]` and `[<Name>]` at the start of a line.
+    isAttribute (f, i) =
+        next = Source::sym (f, satAdd (i, 1))
+        match Source::sym (f, i)
+            "@" => true
+            "#" => next == "["
+            "[" => next == "<" || Source::isWord (f, satAdd (i, 1))
+            _ => false
+
+    (** True when an attribute between `from` and `at` marks a test, such as
+        `#[test]`, `#[cfg(test)]`, `#[tokio::test]`, `@Test` or `[Fact]`. *)
+    export marksTest (f, from, at) =
+        fold (range (from, at), false, \(hit, i) => hit || opensTestMark (f, i))
+
+    opensTestMark (f, i) = match Source::sym (f, i)
+        "@" => isTestWord (Source::sym (f, satAdd (i, 1)))
+        "[" => bracketMark (f, satAdd (i, 1), Source::mate (f, i))
+        _ => false
+
+    // `not(test)` marks the opposite. Quoted text and arguments of other
+    // attributes are not words of the mark.
+    bracketMark (f, i, end) = match i >= end
+        true => false
+        false => match Source::sym (f, i)
+            "not" => bracketMark (f, Source::past (f, satAdd (i, 1)), end)
+            word => isTestWord word || bracketMark (f, satAdd (i, 1), end)
+
+    isTestWord word =
+        listContains (ATTRIBUTES, word) || endsWith (word, "_test") || startsWith (word, "test_")
+
+    (** Index after the named test block that starts at `i`, or -1. A block is
+        a call that takes a name and a function: `test("…", () => …)`,
+        `it.each(rows)("…", (a) => …)`, `t.Run("…", func(t) {…})`. *)
+    export blockAt (f, i) =
+        group = callOpen (f, i, 0)
+        match group > 0 && Source::mate (f, group) > group && takesFunction (f, group)
+            true => Source::past (f, group)
+            false => -1
+
+    // The parenthesis that holds the function: past the member names, and past
+    // the first argument lists of a call that returns a function.
+    callOpen (f, i, steps) =
+        next = satAdd (i, 1)
+        match Source::isWord (f, i) && steps < Knobs::PATTERN_TOKENS
+            false => -1
+            true => match Source::sym (f, next)
+                "." => callOpen (f, satAdd (next, 1), satAdd (steps, 1))
+                "(" => curried (f, next)
+                _ => match isString (f, next) && Source::sym (f, pastString (f, next)) == "("
+                    true => pastString (f, next)
+                    false => -1
+
+    curried (f, open) =
+        after = Source::past (f, open)
+        match Source::sym (f, after) == "(" && isString (f, satAdd (after, 1))
+            true => after
+            false => match isString (f, satAdd (open, 1)) && Source::sym (f, pastString (f, satAdd (open, 1))) == ","
+                true => open
+                false => -1
+
+    // The expressions in a string follow it as groups of their own.
+    pastString (f, i) = pastHoles (f, satAdd (i, 1))
+
+    pastHoles (f, i) = match Source::sym (f, i) == "{"
+        true => pastHoles (f, Source::past (f, i))
+        false => i
+
+    isString (f, i) = match (Source::tok (f, i)).kind
+        Lexer::Text => true
+        Lexer::Dynamic => true
+        _ => false
+
+    takesFunction (f, open) =
+        depth = satAdd ((Source::tok (f, open)).depth, 1)
+        hasFunction (f, satAdd (open, 1), Source::mate (f, open), depth)
+
+    // A lambda arrow, a function keyword, or parameters right before a block.
+    hasFunction (f, i, end, depth) = match i >= end
+        true => false
+        false =>
+            here = Source::sym (f, i)
+            prev = Source::sym (f, satSub (i, 1))
+            isBlock = here == "{" && listContains ([")", "async"], prev)
+            match isBlock || listContains (["=>", "\\", "function", "func", "fun", "fn"], here)
+                true => true
+                false => match here == "(" && Source::sym (f, satAdd (i, 1)) == "\\"
+                    true => true
+                    false => hasFunction (f, Source::past (f, i), end, depth)
+
+    (** What the test block at `i` is called, or its line when the name is
+        computed. *)
+    export blockName (f, i) =
+        inside = satAdd (callOpen (f, i, 0), 1)
+        at = match isString (f, inside)
+            true => inside
+            false => satAdd (i, 1)
+        match Source::isText (f, at)
+            true => (Source::tok (f, at)).text
+            false => "test on line ${(Source::tok (f, i)).line}"

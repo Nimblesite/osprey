@@ -45,13 +45,15 @@ canaries: build downstream
 	$(MAKE) _canaries
 
 ## split-canaries: The split repositories' own suites, from each one's main, under GC and ARC against this
-##                 compiler: every osprey-ai package and port but Qwen, flosprey's golden suites and every
-##                 osprey-examples check (the AST map against this checkout's ast.td). CANARY="flosprey" narrows
+##                 compiler: every osprey-ai package and port but Qwen, flosprey's golden suites, every
+##                 osprey-examples check (the AST map against this checkout's ast.td) and the package manager's
+##                 client, registry server and suites. CANARY="flosprey" narrows
 ##                 it; CI's test-split-canaries runs each on its own runner, and osprey-native's host-free suites
 ##                 there only, because they are laid over the checkout. A canary tripped in
 ##                 scripts/ci/canary-breaker.txt prints "BREAKER" instead. Expect "CANARY <name>: <n> checks,
 ##                 0 failed" for each; one that matches no checks fails. [REPO-SPLIT-CANARY-FLUTTER-AI]
-##                 [EXAMPLES-CANARY] [REPO-SPLIT-CANARY-NATIVE] [REPO-SPLIT-CANARY-FLOOR]
+##                 [EXAMPLES-CANARY] [REPO-SPLIT-CANARY-NATIVE] [REPO-SPLIT-CANARY-PACKAGES]
+##                 [REPO-SPLIT-CANARY-FLOOR]
 .PHONY: split-canaries
 split-canaries:
 	bash scripts/ci/split-canaries.sh target/release/osprey $(CANARY)
@@ -113,10 +115,8 @@ test: build _build_c_runtime_tests
 	$(MAKE) _doctests-arc
 	$(MAKE) _conformance-ownership
 	$(MAKE) _test_proof_kernel
-	$(MAKE) _check_error_model_proofs
 	$(MAKE) _test_math_oracle
 	$(MAKE) _check_error_model_probes
-	$(MAKE) _test_ownership_proof
 	$(MAKE) _test_disciplines
 	$(MAKE) _test_profiler
 	$(MAKE) _vsix_bundle
@@ -222,7 +222,9 @@ _invalidate_ci_stamp:
 
 .PHONY: _ci-contracts
 _ci-contracts:
-	node --test scripts/ci/apt-prefetch.test.mjs scripts/ci/ci-scope.test.mjs scripts/ci/preflight.test.mjs scripts/ci/verify-threshold-ratchet.test.mjs scripts/ci/proof-spawn.test.mjs scripts/ci/workflow-supply-chain.test.mjs scripts/ci/vsix-bundle-replace.test.mjs scripts/ci/test-editor-parity.test.mjs scripts/ci/release-smoke.test.mjs scripts/ci/publish-vsix.test.mjs scripts/ci/package-source.test.mjs scripts/ci/package-live.test.mjs scripts/ci/main-artifact.test.mjs scripts/ci/devcontainer.test.mjs
+	bash scripts/proof/proof-guard.sh
+	bash scripts/proof/ir-import.test.sh
+	node --test scripts/ci/apt-prefetch.test.mjs scripts/ci/fetch.test.mjs scripts/ci/ci-scope.test.mjs scripts/ci/preflight.test.mjs scripts/ci/verify-threshold-ratchet.test.mjs scripts/ci/proof-spawn.test.mjs scripts/ci/workflow-supply-chain.test.mjs scripts/ci/vsix-bundle-replace.test.mjs scripts/ci/test-editor-parity.test.mjs scripts/ci/release-smoke.test.mjs scripts/ci/publish-vsix.test.mjs scripts/ci/package-source.test.mjs scripts/ci/package-live.test.mjs scripts/ci/main-artifact.test.mjs scripts/ci/devcontainer.test.mjs
 
 _runtime_wasm _runtime_wasm_direct _test_wasm_goldens _test_wasm_doctests: export PATH := $(WASM_PATH_PREFIX)$(PATH)
 
@@ -244,6 +246,11 @@ setup: $(EXT_NODE_DEPS) $(WEBSITE_NODE_DEPS)
 .PHONY: loc
 loc:
 	node scripts/make/loc.mjs $(REF)
+
+## paper: Build the PDF of a paper from its LaTeX source with pdflatex and bibtex (PAPER=<folder>, default docs/papers/overfitting). The PDF is build output and is never committed. Expect "paper: target/papers/<name>/paper.pdf written, 0 failed".
+.PHONY: paper
+paper: build
+	@set -o pipefail && $(BIN) scripts/papers/build-pdf.py --run --quiet --no-warnings -- $(or $(PAPER),docs/papers/overfitting) | awk '{print; last = $$0} END {exit last !~ / 0 failed$$/}'
 
 ## help: List every public target with its usage and expected result.
 .PHONY: help

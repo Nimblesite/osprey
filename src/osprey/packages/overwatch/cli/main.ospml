@@ -1,0 +1,317 @@
+//! Overwatch on the command line ([OVERWATCH-CLI]), and the servers that talk
+//! over standard input and output ([OVERWATCH-MCP], [OVERWATCH-LSP]).
+
+namespace overwatch
+
+// C's `int` has 32 bits. Declared wider, the -1 that `getchar` returns at the
+// end of input is never seen as negative.
+extern getchar -> int32 ![]
+extern fflush (stream : Ptr) -> int32 ![]
+extern write (fd : int32, text : string, count : int) -> int ![]
+extern osprey_ffi_null -> Ptr ![]
+
+FAILED = 2
+ERROR_STREAM = 2
+
+// What one run is asked to do. `settings` are the flags that change a setting,
+// under the name it has in `.overwatch.toml`.
+type Options =
+    command : string
+    root : string
+    config : string
+    rebuild : bool
+    changed : string
+    only : string
+    onlyFiles : string
+    share : Engine::Share
+    format : string
+    annotations : bool
+    json : string
+    out : string
+    sarif : string
+    summary : string
+    outputs : string
+    ledger : string
+    failOn : string
+    failOver : int
+    keep : string
+    settings : List<Config::Setting>
+
+noOptions () =
+    Options(command = "", root = "", config = "", rebuild = false, changed = "", only = "", onlyFiles = "", share = Engine::whole (), format = "markdown", annotations = false, json = "", out = "", sarif = "", summary = "", outputs = "", ledger = "", failOn = "none", failOver = 0, keep = "", settings = [])
+
+usage () = "Usage: overwatch <command> [folder] [options]
+
+Commands:
+  scan      Find functions that only work for their own tests
+  index     Read the functions and tests of the folder, and ask the embedding
+            model what each of them means
+  status    Tell what the index holds and how many files changed since
+  knobs     Print every number that can be turned, where it stands and what it
+            does
+  mcp       Serve AI agents over standard input and output
+  lsp       Serve an editor over standard input and output
+
+What to scan:
+  --only GLOB            Report on the files that match
+  --only-files FILE      Report on what the files listed in FILE, one on each
+                         line, have a part in: a function or a test near it
+  --changed FILE         Read only this file again
+  --rebuild              Read every file again
+  --keep DIR             Keep the index, the vectors and the judge's verdicts in
+                         DIR, not in the folder .overwatch of the scanned one
+  --part K/N             With index: make only the Kth of N parts of the vectors.
+                         The files of all parts, one after the other, are whole
+
+Output:
+  --format NAME          markdown, json, sarif or gha
+  --out FILE             Write the Markdown report to FILE
+  --json FILE            Write the JSON report to FILE
+  --sarif FILE           Write a SARIF 2.1.0 report to FILE
+  --summary FILE         Write a GitHub job summary to FILE
+  --outputs FILE         Write the counts to FILE as outputs of a GitHub step
+  --ledger FILE          Write to FILE where each function ended
+  --gha-annotations      Print GitHub annotations too
+  --fail-on NAME         Exit with 1 when a function is judged to be overfitted,
+                         or also when it is undecided: judged, undecided, or
+                         none
+  --fail-over N          Allow N of them
+
+Settings, over those in .overwatch.toml:
+  --config FILE          Read the settings from FILE
+  --set NAME=VALUE       Give one setting a value, under the name it has in the
+                         file: judge.provider=ollama, nearest.closeness=0.4"
+
+// --- Reading the arguments ---
+
+readArgs (argv, i, o) = match listGet (argv, i)
+    Error _ => Success(value = o)
+    Success "--rebuild" => readArgs (argv, satAdd (i, 1), o(rebuild = true))
+    Success "--gha-annotations" => readArgs (argv, satAdd (i, 1), o(annotations = true))
+    Success arg => match startsWith (arg, "--")
+        false => match positional (o, arg)
+            Error msg => Error(message = msg)
+            Success next => readArgs (argv, satAdd (i, 1), next)
+        true => match withFlag (o, arg, listGet (argv, satAdd (i, 1)))
+            Error msg => Error(message = msg)
+            Success next => readArgs (argv, satAdd (i, 2), next)
+
+positional (o : Options, arg) = match isEmpty o.command
+    true => Success(value = o(command = arg))
+    false => match isEmpty o.root
+        true => Success(value = o(root = arg))
+        false => Error(message = "one folder at a time: `${o.root}` or `${arg}`")
+
+withFlag (o, flag, given) = match given
+    Error _ => Error(message = "`${flag}` needs a value")
+    Success value => valued (o, flag, value)
+
+valued (o, flag, value) = match flag
+    "--config" => Success(value = o(config = value))
+    "--changed" => Success(value = o(changed = value))
+    "--only" => Success(value = o(only = value))
+    "--only-files" => Success(value = o(onlyFiles = value))
+    "--json" => Success(value = o(json = value))
+    "--out" => Success(value = o(out = value))
+    "--sarif" => Success(value = o(sarif = value))
+    "--summary" => Success(value = o(summary = value))
+    "--outputs" => Success(value = o(outputs = value))
+    "--ledger" => Success(value = o(ledger = value))
+    "--set" => setting (o, flag, value)
+    "--format" => oneOf (flag, value, ["markdown", "json", "sarif", "gha"], o(format = value))
+    "--fail-on" => oneOf (flag, value, Sarif::failOnNames (), o(failOn = value))
+    "--fail-over" => allowance (o, flag, value)
+    "--keep" => Success(value = o(keep = value))
+    "--part" => part (o, flag, value)
+    _ => Error(message = "there is no option `${flag}`")
+
+// `judge.provider=ollama`: a setting under the name it has in the file.
+setting (o : Options, flag, value) = match indexOf (value, "=")
+    Error _ => Error(message = "`${flag}` takes a setting such as nearest.closeness=0.4, not `${value}`")
+    Success at => Success(value = o(settings = listAppend (o.settings, Config::one (trim (take (value, at)), trim (drop (value, satAdd (at, 1)))))))
+
+allowance (o : Options, flag, value) =
+    n = parseInt value ?: -1
+    match n < 0
+        true => Error(message = "`${flag}` takes a whole number, not `${value}`")
+        false => Success(value = o(failOver = n))
+
+// `2/6`: the second of six parts.
+part (o : Options, flag, value) =
+    numbers = mapList (split (value, "/") ?: [], \n => parseInt n ?: 0)
+    match numbers
+        [at, of] => match at >= 1 && at <= of
+            true => Success(value = o(share = Engine::Share(at = at, of = of)))
+            false => Error(message = "`${flag}` takes a part such as 2/6, not `${value}`")
+        _ => Error(message = "`${flag}` takes a part such as 2/6, not `${value}`")
+
+oneOf (flag, value, allowed, next) = match listContains (allowed, value)
+    true => Success(value = next)
+    false => Error(message = "`${flag}` takes ${join (allowed, ", ")}, not `${value}`")
+
+// --- Commands ---
+
+refuse msg =
+    _ = tell msg
+    FAILED
+
+// Reports go to the standard output, everything else to the error stream.
+tell msg =
+    text = "overwatch: ${msg}\n"
+    write (toInt32 ERROR_STREAM, text, byteLength text)
+
+index (o : Options, root, cfg) = match Engine::runIndex (root, cfg, o.rebuild, o.share, tell)
+    Error msg => refuse msg
+    Success done =>
+        s = done.stats
+        print "${s.filesScanned} files, ${s.filesReparsed} of them read anew. ${s.codeUnits} functions and ${s.testUnits} tests: ${s.added} new, ${s.updated} changed, ${s.evicted} gone, ${s.unchanged} as before."
+        0
+
+knobs (cfg : Types::Config) =
+    print (Knobs::table cfg.knobs)
+    0
+
+status (root, cfg) = match Engine::status (root, cfg)
+    Error msg => refuse msg
+    Success st =>
+        print (jsonEncode (Engine::statusToJson st) ?: "{}")
+        0
+
+scan (o, root, cfg) = match isEmpty o.onlyFiles
+    true => scanFor (o, root, cfg, Engine::AllFiles)
+    false => match readFile o.onlyFiles
+        Error msg => refuse "cannot read ${o.onlyFiles}: ${msg}"
+        Success text => scanFor (o, root, cfg, Engine::These (filterList (lines text, \l => !isEmpty l)))
+
+scanFor (o, root, cfg, focus) = match Engine::runScan (root, cfg, Engine::Scope(rebuild = o.rebuild, changed = o.changed, only = o.only, focus = focus), tell)
+    Error msg => refuse msg
+    Success report => deliver (o, report)
+
+deliver (o, report) =
+    asked = [
+    File(path = o.json, text = \_ => Report::renderJson report),
+    File(path = o.out, text = \_ => Report::renderMarkdown report),
+    File(path = o.sarif, text = \_ => Sarif::renderSarif report),
+    File(path = o.summary, text = \_ => Sarif::renderJobSummary (report, o.failOn, o.failOver)),
+    File(path = o.outputs, text = \_ => Sarif::renderOutputs (report, o.failOn, o.failOver)),
+    File(path = o.ledger, text = \_ => Report::renderLedger report)
+    ]
+    problems = foldList (asked, [], \(acc, f) => listConcat (acc, written f))
+    print (shown (o, report))
+    match problems
+        [] => ended (o, report)
+        _ => refuse (join (problems, "\noverwatch: "))
+
+ended (o : Options, report) = match Sarif::exitCode (report, o.failOn, o.failOver)
+    2 => refuse "the judge failed: ${report.judgeCalls.lastError}"
+    code => code
+
+// A file that a report goes to, when it has a path.
+type File =
+    path : string
+    text : (int) -> string
+
+written (f : File) = match isEmpty f.path
+    true => []
+    false => match writeFile (f.path, f.text 0)
+        Success _ => []
+        Error msg => ["cannot write ${f.path}: ${msg}"]
+
+shown (o : Options, report) =
+    main = match o.format
+        "json" => Report::renderJson report
+        "sarif" => Sarif::renderSarif report
+        "gha" => Sarif::renderGhaAnnotations report
+        _ => match isEmpty o.out
+            true => Report::renderMarkdown report
+            false => ""
+    match o.annotations && o.format != "gha"
+        true => "${main}\n${Sarif::renderGhaAnnotations report}"
+        false => main
+
+// --- The MCP server: one JSON message on each line ---
+
+serveMcp sess = match input ()
+    None => 0
+    Some line =>
+        turn = Mcp::dispatch (sess, line)
+        _ = match isEmpty turn.reply
+            true => 0
+            false =>
+                print turn.reply
+                0
+        serveMcp turn.session
+
+// --- The language server: headers, then as many bytes as they say ---
+
+reply body =
+    print (Lsp::frame body)
+    toInt (fflush (osprey_ffi_null ()))
+
+readBytes (n, acc) = match n <= 0
+    true => Success(value = acc)
+    false =>
+        b = toInt (getchar ())
+        match b < 0
+            true => Error(message = "the input ended inside a message")
+            false => readBytes (satSub (n, 1), listAppend (acc, b))
+
+readLine acc =
+    b = toInt (getchar ())
+    match b
+        -1 => Error(message = "the input ended")
+        10 => Success(value = trim (Wire::utf8Decode acc))
+        _ => readLine (listAppend (acc, b))
+
+// The length of the next message: 0 when its headers do not say, and -1 at the
+// end of the input.
+readHeaders length = match readLine []
+    Error _ => -1
+    Success "" => max 0 length
+    Success line => readHeaders (max length (Lsp::contentLength line))
+
+// Serves until the editor says `exit` or closes the input (0), or closes it
+// in the middle of a message (1).
+serveLsp sess = match readHeaders -1
+    -1 => 0
+    0 => serveLsp sess
+    length => match readBytes (length, [])
+        Error _ => 1
+        Success bytes =>
+            turn = Lsp::dispatch (sess, Wire::utf8Decode bytes)
+            _ = foldList (turn.outgoing, 0, \(_, body) => reply body)
+            match turn.stop
+                true => 0
+                false => serveLsp turn.session
+
+// --- Main ---
+
+run o =
+    root = match isEmpty o.root
+        true => "."
+        false => o.root
+    match settled (o, root)
+        Error msg => refuse msg
+        Success cfg => match o.command
+            "scan" => scan (o, root, cfg)
+            "index" => index (o, root, cfg)
+            "status" => status (root, cfg)
+            "knobs" => knobs cfg
+            "mcp" => serveMcp (Mcp::newSession (root, cfg, tell))
+            "lsp" => serveLsp (Lsp::newSession (root, cfg, tell))
+            "" => refuse "say what to do\n\n${usage ()}"
+            other => refuse "there is no command `${other}`\n\n${usage ()}"
+
+settled (o : Options, root) = match Config::load (root, o.config)
+    Error msg => Error(message = msg)
+    Success cfg => Config::apply (cfg(keptIn = o.keep), o.settings)
+
+main () =
+    argv = args ()
+    match listContains (argv, "--help")
+        true =>
+            print (usage ())
+            0
+        false => match readArgs (argv, 0, noOptions ())
+            Error msg => refuse "${msg}. See overwatch --help"
+            Success o => run o

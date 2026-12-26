@@ -12,6 +12,7 @@ use crate::builder::Codegen;
 use crate::error::{CodegenError, Result};
 use crate::llty::{LType, Value, RESULT_STRUCT};
 use osprey_ast::Expr;
+use std::ops::Range;
 
 /// One edge reaching a local `try` fault block: a compile-time `ArithKind`
 /// constructor name from an inline check, or a runtime `i64` fault tag
@@ -32,8 +33,7 @@ pub(crate) struct LocalTryTarget {
 struct FaultExit<'a> {
     label: &'a str,
     edges: &'a [(String, LocalFault)],
-    slot_start: usize,
-    slot_end: usize,
+    slots: Range<usize>,
 }
 
 /// Map a sealed `Arith` operation name to its `ArithKind` constructor name.
@@ -106,15 +106,15 @@ pub(crate) struct LocalTryRun {
     pub(crate) value: Value,
     pub(crate) fault_label: String,
     pub(crate) edges: Vec<(String, LocalFault)>,
-    pub(crate) slot_start: usize,
-    pub(crate) slot_end: usize,
+    /// The owner slots `body` filled: the fault exit releases them.
+    pub(crate) slots: Range<usize>,
 }
 
 /// Evaluate `body` under a fresh `LocalTryTarget` and inner ARC scope frame.
 pub(crate) fn run_local_try_body(cg: &mut Codegen, body: &Expr) -> Result<LocalTryRun> {
     let fault_label = cg.fresh_label();
     crate::arc::push_frame(cg, FrameKind::Scope);
-    let slot_start = cg.arc_slot_count;
+    let first_slot = cg.arc_slot_count;
     let saved = cg.local_try.replace(LocalTryTarget {
         fault_label: fault_label.clone(),
         edges: Vec::new(),
@@ -123,14 +123,13 @@ pub(crate) fn run_local_try_body(cg: &mut Codegen, body: &Expr) -> Result<LocalT
     let local = cg.local_try.take();
     cg.local_try = saved;
     let value = value?;
-    let slot_end = cg.arc_slot_count;
+    let slots = first_slot..cg.arc_slot_count;
     let edges = local.map_or_else(Vec::new, |target| target.edges);
     Ok(LocalTryRun {
         value,
         fault_label,
         edges,
-        slot_start,
-        slot_end,
+        slots,
     })
 }
 
@@ -146,8 +145,7 @@ pub(super) fn gen_local_try(
     let exit = FaultExit {
         label: &run.fault_label,
         edges: &run.edges,
-        slot_start: run.slot_start,
-        slot_end: run.slot_end,
+        slots: run.slots,
     };
     finish_local_try(cg, run.value, site_ops, &exit)
 }
@@ -233,7 +231,7 @@ fn join_ok_and_fault(
 
 fn emit_fault_result(cg: &mut Codegen, exit: &FaultExit<'_>, inner: LType) -> Result<Value> {
     let kind_operand = merge_fault_kind(cg, exit.edges)?;
-    crate::arc::release_slot_range(cg, exit.slot_start, exit.slot_end);
+    crate::arc::release_slot_range(cg, exit.slots.clone());
     crate::arc::push_frame(cg, FrameKind::Statement);
     let fault = crate::aggregate::arith_fault_with_kind(cg, kind_operand)?;
     let err = crate::result::make_error(cg, fault)?;

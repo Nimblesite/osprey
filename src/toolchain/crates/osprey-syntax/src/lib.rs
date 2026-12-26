@@ -297,6 +297,17 @@ pub fn parse_program_with_flavor(source: &str, flavor: Flavor) -> Parsed {
     }
 }
 
+/// Parse one file of a project for advice about its own text. Whether two names
+/// share a Dart collection ([FLAVOR-DART-COLLECTION-ALIASES]) takes the types of
+/// the whole project, whose parse checks it, so it is not checked again here.
+#[must_use]
+pub fn parse_program_for_advice(source: &str, flavor: Flavor) -> Parsed {
+    match flavor {
+        Flavor::Dart => dart::parse_alone(source, false),
+        _ => parse_program_with_flavor(source, flavor),
+    }
+}
+
 pub use dart::library::DartLibrary;
 pub use dart::DartLibraryBatch;
 pub use dart::EntryHandlers;

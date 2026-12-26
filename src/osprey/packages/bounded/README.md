@@ -1,6 +1,6 @@
 # `@osprey/bounded` — the reference interval discipline
 
-`bounded` is the shipped interval discipline of [spec 0050](../../../../docs/specs/language/0050-TypeDisciplines.md#reference-disciplines-types-discipline-reference): a checker that reads integer interval annotations (`@bound`, `@requires`, `@ensures`), checks every call site across modules and packages by Lean-proved interval arithmetic and branch narrowing, and erases the module to plain `int`.
+`bounded` is the shipped interval discipline of [spec 0050](../../../../docs/specs/language/0050-TypeDisciplines.md#reference-disciplines-types-discipline-reference): a checker that reads integer interval annotations (`@bound`, `@requires`, `@ensures`), checks every call site across modules and packages by interval arithmetic and branch narrowing, and erases the module to plain `int`. [A test](tests/rules.ospml) holds each interval rule to the numbers themselves, on every pair of small intervals and at the ends of `int`. No proof covers them for every `int` yet.
 
 ```osprey-ml
 // osprey: types=bounded
@@ -120,7 +120,7 @@ It still does not:
 | `checker/main.ospml` | the standalone checker binary entry point (`Checker::run ()`) |
 | `tests/osprey.toml`, `tests/main.ospml` | the package test suite (`osprey test src/osprey/packages/bounded/tests`) |
 | `tests/rate.ospml` | a module marked `// osprey: types=bounded` checked by the discipline during the suite build |
-| `tests/protocol.ospml`, `tests/extended_cases.ospml` | protocol cases: intervals, Lean-proved builtins, lexical constants, match narrowing, function & effect contracts, cross-module facts, all flavors, and subprocess parity |
+| `tests/protocol.ospml`, `tests/extended_cases.ospml` | protocol cases: intervals, builtins with a range rule, lexical constants, match narrowing, function & effect contracts, cross-module facts, all flavors, and subprocess parity |
 | `tests/shell.ospml` | shell quoting for driving the built checker on POSIX and Windows |
 
 ## Running it

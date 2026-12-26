@@ -1,0 +1,196 @@
+// Decides which functions are shaped by their tests ([OVERWATCH-EVIDENCE]).
+//
+// All it finds are hints, and the judge reads these functions first. Some have
+// answers of their own for texts that their nearest tests pass in, and make
+// something out of every other text. Others keep an answer that does not ask
+// about their input, and one of their nearest tests expects it. Neither proves
+// anything: good code does both now and then. How alike the sources are, what
+// a text looks like and what anything is called does not count.
+
+namespace overwatch
+
+(** Weighs what a function decides on against what its nearest tests pass in. *)
+module Evidence
+    // One text that a test passes in or expects. `test` is its place among
+    // those beside the function, and `key` what the text is compared by.
+    type Seen =
+        value : string
+        key : string
+        column : int
+        test : int
+
+    // The evidence about one function, before other files are looked at.
+    type Case =
+        near : Nearest::Near
+        rule : Types::Rule
+        texts : List<Types::Decision>
+        seen : List<Seen>
+
+    (** The functions of `near` that the source gives a hint about, those with
+        the most texts first. `entries` are the files of the workspace, and
+        `knobs` say how much is quoted. *)
+    export findings (near : List<Nearest::Near>, entries, knobs) =
+        cases = foldList (filterList (near, \n => mayMatter n.code), [], \(acc, n) => listConcat (acc, caseOf n))
+        holders = holdersOf (entries, cases)
+        listSortBy (mapList (filterList (cases, \c => holdsAlone (c, holders)), \c => findingOf (c, knobs)), compareFindings)
+
+    (** The surest first: by severity, then by the number of texts, then by id. *)
+    export compareFindings (a : Types::Finding, b : Types::Finding) =
+        bySeverity = Order::ints (Types::severityRank a.severity, Types::severityRank b.severity)
+        byTexts = Order::ints (listLength b.texts, listLength a.texts)
+        Order::either (bySeverity, Order::either (byTexts, Order::strings (a.code.id, b.code.id)))
+
+    // --- Candidates ---
+
+    (** False for a function that the source would say nothing about even if its
+        tests passed in every text it decides on. *)
+    export mayMatter (u : Types::CodeUnit) =
+        n = listLength u.facts.decisions
+        !u.facts.suppressed && (isPointedAt (u, n, 0) || !isEmpty u.facts.unprompted)
+
+    // Whether the texts of `u` point at its tests, when these pass in
+    // `handedOver` of them and other files hold `elsewhere`.
+    isPointedAt (u : Types::CodeUnit, handedOver, elsewhere) =
+        ScoreMath::pointsAt (listLength u.facts.decisions, handedOver, elsewhere, Types::othersRank u.facts.others > 0)
+
+    // --- One case ---
+
+    // A list with the case against the function, or an empty one.
+    caseOf (n) = match unpromptedCase n
+        [] => textCase (n, given n.tests)
+        found => found
+
+    // What the tests pass in.
+    given tests = withPlaces (tests, \t => mapList (t.facts.inputs, \x => Seen(value = x.value, key = Wording::key x.value, column = x.column, test = 0)))
+
+    // The texts that `textsOf` gives for each of `tests`, with its place.
+    withPlaces (tests, textsOf) =
+        fold (range (0, listLength tests), [], \(acc, i) => listConcat (acc, mapList (textsAt (listGet (tests, i), textsOf), \s => s(test = i))))
+
+    textsAt (found, textsOf) = match found
+        Success t => textsOf t
+        Error _ => []
+
+    // Its tests expect what it answers without asking about its input.
+    unpromptedCase (n) = match n.code.facts.unprompted
+        [] => []
+        constants =>
+            seen = withPlaces (n.tests, \t => mapList (Unprompted::expectedBy (t, constants), \k => Seen(value = k.value, key = "", column = -1, test = 0)))
+            texts = filterList (constants, \k => !isEmpty (filterList (seen, \s => s.value == k.value)))
+            match texts
+                [] => []
+                _ => [Case(near = n, rule = Types::UnpromptedAnswer, texts = texts, seen = seen)]
+
+    textCase (n : Nearest::Near, passed) =
+        texts = n.code.facts.decisions
+        hits = mapList (texts, \d => hitsOf (passed, Wording::key d.value))
+        column = bestColumn hits
+        kept = mapList (hits, \h => fitting (h, column))
+        handedOver = listLength (filterList (kept, \h => !isEmpty h))
+        rule = match listLength texts > 1
+            true => Types::MemorizedInputs
+            false => Types::MemorizedInput
+        match isPointedAt (n.code, handedOver, 0)
+            false => []
+            true => [Case(near = n, rule = rule, texts = texts, seen = foldList (kept, [], listConcat))]
+
+    hitsOf (passed : List<Seen>, key) = filterList (passed, \s => s.key == key)
+
+    fitting (seen : List<Seen>, column) = filterList (seen, \s => s.column < 0 || s.column == column)
+
+    // A row handed over as a whole does not tell which of its columns a
+    // function reads, so all texts must fit one column: the one most fit.
+    bestColumn hits =
+        columns = foldList (hits, [-1], \(acc, seen) => foldList (seen, acc, addColumn))
+        (foldList (columns, Best(column = -1, fits = -1), \(b, k) => better (b, k, hits))).column
+
+    addColumn (acc, s : Seen) = match listContains (acc, s.column)
+        true => acc
+        false => listAppend (acc, s.column)
+
+    type Best =
+        column : int
+        fits : int
+
+    better (b : Best, column, hits) =
+        fits = listLength (filterList (hits, \h => !isEmpty (fitting (h, column))))
+        match fits > b.fits
+            true => Best(column = column, fits = fits)
+            false => b
+
+    // --- Other files ---
+
+    // The files whose code holds each text of the cases.
+    holdersOf (entries, cases : List<Case>) = match isEmpty cases
+        true => Map ()
+        false =>
+            keys = foldList (cases, Map (), \(m, c) => foldList (c.texts, m, \(acc, d) => mapSet (acc, Wording::key d.value, true)))
+            foldList (mapKeys entries, Map (), \(m, path) => addHolders (m, keys, path, entries))
+
+    addHolders (m, keys, path, entries) = match mapGet (entries, path)
+        Error _ => m
+        Success e => foldList (e.holds, m, \(acc, text) => addHolder (acc, keys, path, Wording::key text))
+
+    addHolder (m, keys, path, key) = match mapContains (keys, key)
+        true => mapSet (m, key, listAppend (mapGet (m, key) ?: [], path))
+        false => m
+
+    // What code in another file knows too is not a test's own data.
+    holdsAlone (c : Case, holders) =
+        own = c.near.code.path
+        elsewhere = listLength (filterList (c.texts, \d => heldOutside (mapGet (holders, Wording::key d.value) ?: [], own)))
+        match c.rule
+            Types::UnpromptedAnswer => true
+            _ => isPointedAt (c.near.code, listLength c.texts, elsewhere)
+
+    heldOutside (paths, own) = foldList (paths, false, \(hit, p) => hit || p != own)
+
+    // --- Findings ---
+
+    findingOf (c, knobs) =
+        Types::Finding(code = c.near.code, severity = Types::UndecidedSev, rule = c.rule, texts = c.texts, neighbors = neighborsOf c, verdict = Types::Unjudged, hypothesis = explain (c, quoted (mapList (c.texts, \d => d.value), knobs)))
+
+    // Those of the tests that pass the texts in, the ones with most of
+    // them first, and among these the nearer ones.
+    neighborsOf (c : Case) =
+        tests = c.near.tests
+        found = mapList (toList (range (0, listLength tests)), \i => Types::beside (listGet (tests, i) ?: Types::emptyUnit (), sharedWith (c, i)))
+        listSortBy (filterList (found, \n => !isEmpty n.sharedInputs), \(a, b) => Order::ints (listLength b.sharedInputs, listLength a.sharedInputs))
+
+    sharedWith (c : Case, test) = foldList (filterList (c.seen, \s => s.test == test), [], \(acc, s) => once (acc, s.value))
+
+    once (acc, value) = match listContains (acc, value)
+        true => acc
+        false => listAppend (acc, value)
+
+    // What the source shows, and why a hint does not settle it. `list` holds
+    // the texts as they are quoted.
+    explain (c : Case, list) =
+        name = c.near.code.symbol
+        match c.rule
+            Types::UnpromptedAnswer => "`${name}` answers ${list} on a branch that does not ask about its input, and one of its nearest tests expects that. What others get, that test never sees. This may be a setting or a stand-in for a clock or an id, or an answer made for the test."
+            _ => "`${name}` has an answer of its own for ${list}, and its nearest tests pass in every one of these. ${othersOf c.near.code} These may be real exceptions, or learned from the tests."
+
+    othersOf (u : Types::CodeUnit) = match u.facts.others
+        Types::WorkedOut => "For all other texts it works the answer out."
+        _ => "All other texts come back as they are, or tidied."
+
+    (** `texts` as inline code, as many and as much of each as `knobs` say. *)
+    export quoted (texts, knobs : Knobs::Values) =
+        head = join (mapList (listTake (texts, knobs.reportTexts), \t => "`${shorten (oneLine t, knobs.reportLetters)}`"), ", ")
+        more = satSub (listLength texts, knobs.reportTexts)
+        match more > 0
+            true => "${head} and ${more} more"
+            false => head
+
+    shorten (text, letters) = match letters < length text
+        true => take (text, letters) + "…"
+        false => text
+
+    // Line breaks, tabs and backticks as escapes, so a text stays on one line
+    // and inside its quotes.
+    oneLine text =
+        a = replace (text, "\n", "\\n") ?: text
+        b = replace (a, "\r", "\\r") ?: a
+        c = replace (b, "\t", "\\t") ?: b
+        replace (c, "`", "'") ?: c

@@ -1,0 +1,209 @@
+// What a scan found, as Markdown for people and as JSON for tools
+// ([OVERWATCH-REPORT]).
+
+namespace overwatch
+
+(** Renders scan reports, findings and verdicts. *)
+module Report
+    // --- Words that every surface shares ---
+
+    (** Why `f` is reported, with what the judge said about it. *)
+    export explain (f : Types::Finding) = match f.verdict
+        Types::Overfitted d => "${f.hypothesis} The judge calls it overfitted: ${d.reason}"
+        Types::Legitimate d => "${f.hypothesis} The judge calls it legitimate, but names no test that shows it: ${d.reason}"
+        Types::Uncertain reason => "${f.hypothesis} The judge is not sure: ${reason}"
+        Types::Untested reason => "${f.hypothesis} The judge finds no test of it here: ${reason}"
+        Types::Unjudged => f.hypothesis
+
+    (** What the judge did in one pass, in a few words. *)
+    export judgeLine (report : Types::ScanReport) =
+        calls = report.judgeCalls
+        problem = match calls.failed > 0
+            true => ", ${calls.failed} failed (${calls.lastError})"
+            false => ""
+        match report.judge
+            "none" => "none, so nobody decides"
+            _ => "${report.judge}, ${calls.fresh} asked, ${calls.cached} known from before${problem}"
+
+    (** Where the functions ended, in a few words. *)
+    export endings (report : Types::ScanReport) =
+        join (mapList (Types::standings (), \s => "${toString (Types::countAt (report.ledger, s))} ${ending s}"), ", ")
+
+    ending standing = match standing
+        Types::Reported => "reported"
+        Types::Undecided => "undecided"
+        Types::Cleared => "cleared by the judge"
+        Types::WithoutTest => "without a test"
+        Types::Waiting => "waiting for a judge"
+        Types::LeftAlone => "left alone by their author"
+
+    (** Where every function ended, one on each line: the name of the standing,
+        and the id of the function. *)
+    export renderLedger (report : Types::ScanReport) =
+        join (mapList (report.ledger, \p => "${Types::standingLabel p.standing} ${p.code.id}\n"), "")
+
+    // --- Markdown ---
+
+    (** `text` as inline code that is safe in a table cell. *)
+    export code text =
+        flat = replace (replace (text, "\n", " ") ?: text, "|", "\\|") ?: text
+        match contains (flat, "`")
+            true => "`` ${flat} ``"
+            false => "`${flat}`"
+
+    (** `text` as one line that is safe in a table cell. *)
+    export cell text = replace (replace (text, "\n", " ") ?: text, "|", "\\|") ?: text
+
+    (** `path:line` and the name of a function or test. *)
+    export place (path, line, symbol) = "${code "${path}:${line}"} ${code symbol}"
+
+    (** The knobs that were turned, as Markdown items, or nothing. *)
+    export turned (report : Types::ScanReport) = match Knobs::away report.knobs
+        [] => ""
+        knobs => "- **Turned knobs:** ${join (knobs, "; ")}\n"
+
+    (** The first few tests beside `f`, as places. *)
+    export testsOf (f : Types::Finding, count) =
+        join (mapList (listTake (f.neighbors, count), \n => place (n.testPath, n.testStartLine, n.testSymbol)), ", ")
+
+    (** `report` as Markdown. *)
+    export renderMarkdown (report : Types::ScanReport) =
+        s = report.stats
+        head = "# Overwatch report\n\n- **Folder:** ${code report.root}\n- **Files:** ${s.filesScanned}, ${s.filesReparsed} of them read anew\n- **Functions:** ${s.codeUnits}, and ${s.testUnits} tests\n- **Where they ended:** ${endings report}\n- **Judge:** ${judgeLine report}\n${turned report}"
+        body = match report.findings
+            [] => quiet report
+            found => "\n| | Function | Why | Tests |\n| --- | --- | --- | --- |\n${rows (found, report.knobs.reportTests)}\n"
+        "${head}${body}${undecidedList report}${unreadFiles report}"
+
+    (** What a report without findings comes to. It must not promise more than
+        was checked. *)
+    export quiet report = match satAdd (Types::countAt (report.ledger, Types::Waiting), Types::countAt (report.ledger, Types::Undecided))
+        0 => "\nNothing to report.\n"
+        n => "\nNothing is reported, but nobody has decided about ${n} of the functions. Any of them may still be overfitted.\n"
+
+    (** One row for each of `found`, with as many tests as `count`. *)
+    export rows (found, count) =
+        join (mapList (found, \f => "| **${Types::severityLabel f.severity}** | ${place (f.code.path, f.code.startLine, f.code.symbol)} | ${cell (explain f)} | ${testsOf (f, count)} |"), "\n")
+
+    (** The functions nobody could decide about, as Markdown, or nothing. *)
+    export undecidedList (report : Types::ScanReport) = match report.undecided
+        [] => ""
+        found => "\nNobody has decided about these functions. The source gives a reason to look at them, and proves nothing:\n\n${join (mapList (found, \f => "- ${place (f.code.path, f.code.startLine, f.code.symbol)}: ${explain f}"), "\n")}\n"
+
+    (** The files a scan could not read, as Markdown, or nothing. *)
+    export unreadFiles (report : Types::ScanReport) = match report.skipped
+        [] => ""
+        files => "\nThese files could not be read and were not checked:\n\n${join (mapList (files, \s => "- ${code s.path}: ${s.reason}"), "\n")}\n"
+
+    // --- JSON ---
+
+    (** `report` as JSON text. *)
+    export renderJson report = jsonEncode (reportToJson report) ?: "{}"
+
+    (** `report` as JSON. *)
+    export reportToJson (report : Types::ScanReport) =
+        JsonObject [
+        JsonMember "root" (JsonString report.root),
+        JsonMember "stats" (statsToJson report.stats),
+        JsonMember "judge" (JsonObject [
+        JsonMember "provider" (JsonString report.judge),
+        JsonMember "fresh" (JsonInt report.judgeCalls.fresh),
+        JsonMember "cached" (JsonInt report.judgeCalls.cached),
+        JsonMember "failed" (JsonInt report.judgeCalls.failed),
+        JsonMember "lastError" (JsonString report.judgeCalls.lastError)
+        ]),
+        JsonMember "standings" (JsonObject (mapList (Types::standings (), \s => JsonMember (Types::standingLabel s) (JsonInt (Types::countAt (report.ledger, s)))))),
+        JsonMember "turnedKnobs" (JsonArray (mapList (Knobs::away report.knobs, \k => JsonString k))),
+        JsonMember "skipped" (JsonArray (mapList (report.skipped, \s => JsonObject [JsonMember "path" (JsonString s.path), JsonMember "reason" (JsonString s.reason)]))),
+        JsonMember "findings" (JsonArray (mapList (report.findings, findingToJson))),
+        JsonMember "undecided" (JsonArray (mapList (report.undecided, findingToJson)))
+        ]
+
+    (** The counts of one pass as JSON. *)
+    export statsToJson (s : Types::IndexStats) =
+        JsonObject [
+        JsonMember "filesScanned" (JsonInt s.filesScanned),
+        JsonMember "filesReparsed" (JsonInt s.filesReparsed),
+        JsonMember "filesSkipped" (JsonInt s.filesSkipped),
+        JsonMember "codeUnits" (JsonInt s.codeUnits),
+        JsonMember "testUnits" (JsonInt s.testUnits),
+        JsonMember "suppressed" (JsonInt s.suppressed),
+        JsonMember "added" (JsonInt s.added),
+        JsonMember "updated" (JsonInt s.updated),
+        JsonMember "evicted" (JsonInt s.evicted),
+        JsonMember "unchanged" (JsonInt s.unchanged)
+        ]
+
+    (** One finding as JSON. *)
+    export findingToJson (f : Types::Finding) =
+        JsonObject [
+        JsonMember "severity" (JsonString (Types::severityLabel f.severity)),
+        JsonMember "rule" (JsonString (Types::ruleLabel f.rule)),
+        JsonMember "code" (unitToJson f.code),
+        JsonMember "texts" (JsonArray (mapList (f.texts, textToJson))),
+        JsonMember "hypothesis" (JsonString f.hypothesis),
+        JsonMember "verdict" (verdictToJson f.verdict),
+        JsonMember "neighbors" (JsonArray (mapList (f.neighbors, neighborToJson)))
+        ]
+
+    (** Where a function is, as JSON. *)
+    export unitToJson (u : Types::CodeUnit) =
+        JsonObject [
+        JsonMember "id" (JsonString u.id),
+        JsonMember "path" (JsonString u.path),
+        JsonMember "symbol" (JsonString u.symbol),
+        JsonMember "language" (JsonString u.language),
+        JsonMember "startLine" (JsonInt u.startLine),
+        JsonMember "endLine" (JsonInt u.endLine),
+        JsonMember "contentHash" (JsonString u.contentHash)
+        ]
+
+    textToJson (d : Types::Decision) =
+        JsonObject [
+        JsonMember "value" (JsonString d.value),
+        JsonMember "line" (JsonInt d.line)
+        ]
+
+    (** A test beside a function, as JSON. *)
+    export neighborToJson (n : Types::Neighbor) =
+        JsonObject [
+        JsonMember "testId" (JsonString n.testId),
+        JsonMember "testPath" (JsonString n.testPath),
+        JsonMember "testSymbol" (JsonString n.testSymbol),
+        JsonMember "testStartLine" (JsonInt n.testStartLine),
+        JsonMember "testEndLine" (JsonInt n.testEndLine),
+        JsonMember "sharedInputs" (JsonArray (mapList (n.sharedInputs, \s => JsonString s)))
+        ]
+
+    (** A verdict as JSON. *)
+    export verdictToJson v = match v
+        Types::Overfitted d => JsonObject [
+        JsonMember "kind" (JsonString "overfitted"),
+        JsonMember "reason" (JsonString d.reason),
+        JsonMember "confidence" (JsonFloat d.confidence),
+        JsonMember "permutations" (JsonArray (mapList (d.permutations, \s => JsonString s)))
+        ]
+        Types::Legitimate d => JsonObject [
+        JsonMember "kind" (JsonString "legitimate"),
+        JsonMember "reason" (JsonString d.reason),
+        JsonMember "test" (JsonInt d.test)
+        ]
+        Types::Uncertain reason => reasoned ("uncertain", reason)
+        Types::Untested reason => reasoned ("untested", reason)
+        Types::Unjudged => reasoned ("unjudged", "")
+
+    reasoned (kind, reason) =
+        JsonObject [
+        JsonMember "kind" (JsonString kind),
+        JsonMember "reason" (JsonString reason)
+        ]
+
+    (** The verdict that `verdictToJson` wrote. *)
+    export verdictFromJson node =
+        reason = Types::jStr (node, "reason", "")
+        match Types::jStr (node, "kind", "")
+            "overfitted" => Types::Overfitted (Types::OverfitDetail(reason = reason, confidence = Types::jNum (node, "confidence", 0.0), permutations = Types::jTexts (node, "permutations")))
+            "legitimate" => Types::Legitimate (Types::ClearDetail(reason = reason, test = Types::jInt (node, "test", 0)))
+            "uncertain" => Types::Uncertain reason
+            "untested" => Types::Untested reason
+            _ => Types::Unjudged

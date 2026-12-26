@@ -176,7 +176,8 @@ impl DartParam {
     /// A private named initializing formal binds a private field using a public label.
     pub(super) fn argument_label(&self) -> &str {
         if self.is_named && self.initializes_field() {
-            self.name.strip_prefix('_').unwrap_or(&self.name)
+            let name = super::private_names::written(&self.name);
+            name.strip_prefix('_').unwrap_or(name)
         } else {
             &self.name
         }
@@ -343,6 +344,7 @@ pub(super) struct DartCatch {
     pub(super) exception: Option<String>,
     pub(super) stack: Option<String>,
     pub(super) body: Vec<DartStmt>,
+    pub(super) pos: Position,
 }
 
 /// `init; condition; updates` header of a C-style `for` loop or collection `for`.
@@ -451,7 +453,7 @@ pub(super) enum DartExpr {
     /// `<K, V>`.
     Map(Vec<(DartExpr, DartExpr)>, Option<DartType>),
     /// A map literal with control-flow elements ([FLAVOR-DART-MAP-ELEMENTS]).
-    MapElements(Vec<DartExpr>, Position),
+    MapElements(Vec<DartExpr>, Position, Option<DartType>),
     /// One `key: value` element of a map literal.
     MapEntry {
         key: Box<DartExpr>,

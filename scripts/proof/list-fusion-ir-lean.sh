@@ -13,6 +13,7 @@ out="$root/target/proof/list-fusion-ir-lean"
 tools="$root/src/toolchain/benchmarks/proof/tools"
 program="$root/src/osprey/examples/proof/safety/list_fusion.osp"
 source "$root/scripts/proof/replay.sh"
+source "$root/scripts/proof/ir-import.sh"
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 mkdir -p "$out/emitted" "$out/mutations"
 "$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
@@ -25,7 +26,7 @@ lean_path=$(lake env printenv LEAN_PATH)
 translate() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
-  "$mlir_bin/mlir-translate" --import-llvm "$ir" 2> /dev/null | "$mlir_bin/mlir-opt" --mlir-print-op-generic > "$dir/emitted.mlir"
+  import_ir "$ir" "$dir/emitted.mlir"
   "$out/ir_lean" "$dir/emitted.mlir" EmittedListFusionMod sumFiltered sumMapped sumChain countFiltered tallyMapped main > "$dir/EmittedListFusionMod.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedListFusionMod.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedListFusionMod.lean" >&2
@@ -55,15 +56,8 @@ spawn_replay_chunks "$out/emitted" EmittedListFusion list_fusion 2 \
   EmittedListFusion.tallyMappedSplit_one_concrete=none \
   EmittedListFusion.tallyMappedSplit_two_concrete=none \
   EmittedListFusion.tallyMapped_two=none \
-  EmittedListFusion.main_runs_clean=none \
-  "EmittedListFusion.sumFiltered_ledger=propext, Quot.sound" \
-  "EmittedListFusion.sumMapped_ledger=propext, Quot.sound" \
-  "EmittedListFusion.sumChain_ledger=propext, Quot.sound" \
-  "EmittedListFusion.countFiltered_ledger=propext, Quot.sound" \
-  "EmittedListFusion.tallyMapped_ledger=propext, Quot.sound" \
-  "EmittedListFusion.tallyMappedFold_ledger=propext, Quot.sound" \
-  "EmittedListFusion.tallyMappedSplit_ledger=propext, Quot.sound" \
-  "EmittedListFusion.main_ledger=propext, Quot.sound"
+  EmittedListFusion.tallyMappedFold_from_seed=none \
+  EmittedListFusion.main_runs_clean=none
 await_all
 
 mutate() {

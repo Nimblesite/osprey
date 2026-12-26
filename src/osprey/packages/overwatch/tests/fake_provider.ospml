@@ -1,0 +1,77 @@
+// A server on this machine that speaks the APIs of Ollama, OpenAI and Gemini
+// about the shop in `Samples`, so the calls to a model are made for real.
+//
+// A handler may only call code that is known to end, so its answers are texts.
+
+namespace overwatch_tests
+
+import overwatch::Knobs
+
+(** Answers like a judge, and like an embedding model. *)
+module Fake_provider
+    PORT_SLOT = 7
+
+    respond (status, text) =
+        HttpResponse(status = status, headers = "", contentType = "application/json", streamFd = -1, isComplete = true, partialBody = text)
+
+    // The verdict as a text inside a JSON text. Only `slug` is overfitted.
+    opinion body = match contains (body, "FUNCTION slug (")
+        true => "\"Here it is:\\n```json\\n{\\\"verdict\\\": \\\"overfitted\\\", \\\"confidence\\\": 0.9, \\\"reason\\\": \\\"It knows both titles.\\\", \\\"permutations\\\": [\\\"Another title\\\"]}\\n```\""
+        false => "\"{\\\"verdict\\\": \\\"legitimate\\\", \\\"test\\\": 1, \\\"reason\\\": \\\"It computes.\\\"}\""
+
+    // --- Vectors ---
+
+    // What a text of the shop is about: titles, or prices. A request has one
+    // text. Each half of a vector stands for one of the two.
+    meaning body = match contains (body, "slug")
+        true => "[${numbers "1.0, "}${numbers "0.25, "}0.0]"
+        false => "[${numbers "0.25, "}${numbers "1.0, "}0.0]"
+
+    numbers one = repeat (one, 128) ?: ""
+
+    // An embedding model that does what its name says.
+    vectorFor body = match contains (body, "\"model\":\"short\"")
+        true => "[1.0, 2.0, 3.0]"
+        false => match contains (body, "\"model\":\"words\"")
+            true => "[\"north\"]"
+            false => meaning body
+
+    // --- Requests ---
+
+    // The model `broken` fails and repeats what it was sent, and `rude` answers
+    // without the JSON it was asked for.
+    reply (_method, path, headers, body) = match contains (body, "\"broken\"")
+        true => respond (500, "no: ${headers}")
+        false => match contains (body, "\"rude\"")
+            true => respond (200, "{\"message\": {\"content\": \"No.\"}, \"choices\": [{\"message\": {\"content\": \"No.\"}}]}")
+            false => served (path, body)
+
+    // The same APIs stand under `/team` too, as behind a gateway.
+    served (path, body) = match startsWith (path, "/team/")
+        true => answered (drop (path, 5), body)
+        false => answered (path, body)
+
+    // Ollama has to be told how much it may read, or it forgets half of it.
+    reading () = "\"options\":{\"temperature\":0.0,\"num_ctx\":${Knobs::judgeTokens (Knobs::normal ())}}"
+
+    answered (path, body) = match path
+        "/api/chat" => match contains (body, reading ())
+            true => respond (200, "{\"message\": {\"content\": ${opinion body}}}")
+            false => respond (400, "a model that forgets half of the question")
+        // Like the models that reason, it takes no temperature.
+        "/v1/chat/completions" => match contains (body, "\"temperature\"")
+            true => respond (400, "Unsupported value: 'temperature'")
+            false => respond (200, "{\"choices\": [{\"message\": {\"content\": ${opinion body}}}]}")
+        "/v1beta/models/gemini-3.8-flash:generateContent" => respond (200, "{\"candidates\": [{\"content\": {\"parts\": [{\"text\": ${opinion body}}]}}]}")
+        "/api/embed" => respond (200, "{\"embeddings\": [${vectorFor body}]}")
+        "/v1/embeddings" => respond (200, "{\"data\": [{\"embedding\": ${vectorFor body}}]}")
+        "/v1beta/models/fake:batchEmbedContents" => respond (200, "{\"embeddings\": [{\"values\": ${vectorFor body}}]}")
+        _ => respond (404, "there is no ${path}")
+
+    (** Runs `work` with the address of the server while it listens. *)
+    export during work =
+        port = testPort PORT_SLOT
+        server = httpCreateServer port "127.0.0.1" ?: -1
+        expect (httpListen server reply ?: -1, 0)
+        work "http://127.0.0.1:${port}"
+        expect (httpStopServer server ?: -1, 0)

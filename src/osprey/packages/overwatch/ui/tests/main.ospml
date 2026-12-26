@@ -1,0 +1,7 @@
+// Tests of the desktop view.
+
+namespace overwatch_ui_tests
+
+Model_tests::run ()
+Region_tests::run ()
+App_tests::run ()

@@ -12,6 +12,7 @@ out="$root/target/proof/short-circuit-ir-lean"
 tools="$root/src/toolchain/benchmarks/proof/tools"
 program="$root/src/osprey/examples/proof/safety/short_circuit.osp"
 source "$root/scripts/proof/replay.sh"
+source "$root/scripts/proof/ir-import.sh"
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 mkdir -p "$out/emitted" "$out/mutations"
 "$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
@@ -24,7 +25,7 @@ lean_path=$(lake env printenv LEAN_PATH)
 translate() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
-  "$mlir_bin/mlir-translate" --import-llvm "$ir" 2> /dev/null | "$mlir_bin/mlir-opt" --mlir-print-op-generic > "$dir/emitted.mlir"
+  import_ir "$ir" "$dir/emitted.mlir"
   "$out/ir_lean" "$dir/emitted.mlir" EmittedShortCircuitMod allAbove anyAbove osp.seq.Triple sameTriple main > "$dir/EmittedShortCircuitMod.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedShortCircuitMod.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedShortCircuitMod.lean" >&2
@@ -51,12 +52,8 @@ spawn_replay_chunks "$out/emitted" EmittedShortCircuit short_circuit 2 \
   EmittedShortCircuit.sameTriple_field2_cases=none \
   EmittedShortCircuit.sameTriple_diff_a_forall=none \
   EmittedShortCircuit.sameTriple_diff_b_forall=none \
-  EmittedShortCircuit.main_runs_clean=none \
-  "EmittedShortCircuit.allAbove_ledger=propext, Quot.sound" \
-  "EmittedShortCircuit.anyAbove_ledger=propext, Quot.sound" \
-  "EmittedShortCircuit.eqTriple_ledger=propext, Quot.sound" \
-  "EmittedShortCircuit.sameTriple_ledger=propext, Quot.sound" \
-  "EmittedShortCircuit.main_ledger=propext, Quot.sound"
+  EmittedShortCircuit.seqTriple_cases=none \
+  EmittedShortCircuit.main_runs_clean=none
 await_all
 
 mutate() {

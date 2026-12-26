@@ -1,0 +1,126 @@
+Go: what becomes of a text that a function does not know.
+
+clean codes/codes.go Refuses
+    an error that quotes the text for all that the map does not hold
+clean codes/codes.go ChecksFirst
+    computes, but only after it turned all other texts away
+unclear codes/codes.go HandsBack
+    an alias table: any other text comes back as it is
+clean codes/codes.go Computes
+    computes only with what it looked up
+hint codes/codes.go Respells
+    hands other texts back too, but its answers only respell the ones it knows
+hint codes/codes.go WorksOut
+    any other text is cut and computed with
+hint codes/codes.go Collects
+    a loop over any other text fills the answer
+hint codes/codes.go UsesTheRest
+    any other text gets an answer made from the other argument
+
+=== codes/codes.go
+package codes
+
+import (
+	"fmt"
+	"strings"
+	"time"
+)
+
+var known = map[string]int{"AB 12": 5, "CD 34": 7}
+
+func Refuses(code string) (int, error) {
+	if days, ok := known[code]; ok {
+		return days, nil
+	}
+	return 0, fmt.Errorf("unknown code %q", code)
+}
+
+func ChecksFirst(code string, seats int) int {
+	if _, ok := known[code]; !ok {
+		return 0
+	}
+	fee := seats * 12
+	return fee + len(code)
+}
+
+func HandsBack(code string) string {
+	switch code {
+	case "AB 12":
+		return "Sydney"
+	case "CD 34":
+		return "Perth"
+	}
+	return strings.TrimSpace(code)
+}
+
+func Computes(code string, seats int) int {
+	if days, ok := known[code]; ok {
+		return days * seats
+	}
+	return -1
+}
+
+func Respells(code string) string {
+	switch code {
+	case "AB 12":
+		return "ab_12"
+	case "CD 34":
+		return "cd_34"
+	default:
+		return code
+	}
+}
+
+func WorksOut(code string) int {
+	if code == "AB 12" {
+		return 5
+	} else if code == "CD 34" {
+		return 7
+	}
+	letters, digits, _ := strings.Cut(code, " ")
+	return len(letters) + len(digits)
+}
+
+func Collects(code string) string {
+	if code == "AB 12" || code == "CD 34" {
+		return "known"
+	}
+	var out strings.Builder
+	for _, letter := range code {
+		out.WriteRune(letter)
+	}
+	return out.String()
+}
+
+func UsesTheRest(code string, after time.Time) time.Time {
+	switch code {
+	case "AB 12":
+		return time.Time{}
+	case "CD 34":
+		return time.Time{}
+	}
+	return after.Truncate(time.Minute).Add(time.Minute)
+}
+
+=== codes/codes_test.go
+package codes
+
+import (
+	"testing"
+	"time"
+)
+
+func TestAll(t *testing.T) {
+	for _, code := range []string{"AB 12", "CD 34"} {
+		if _, err := Refuses(code); err != nil {
+			t.Fatal(err)
+		}
+		if ChecksFirst(code, 2) == 0 || HandsBack(code) == "" || Computes(code, 2) == 0 {
+			t.Fatal(code)
+		}
+		if Respells(code) == "" || WorksOut(code) == 0 || Collects(code) == "" {
+			t.Fatal(code)
+		}
+		UsesTheRest(code, time.Now())
+	}
+}

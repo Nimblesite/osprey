@@ -6,14 +6,9 @@
 //! value is freed later without that field. This is the owned projection of
 //! Counting Immutable Beans §5 and the drop specialization of Perceus §2.3.
 //!
-//! In the ledger model [MEM-OWNERSHIP-STATIC-MODEL] a take is `move` from the
-//! field's slot. Proved there: the taker becomes the one owner
-//! (`take_moves_owner`), the holder may not free through the slot it gave up
-//! (`taken_field_not_freed`, hence the cleared slot), nothing may still borrow
-//! the value (`take_needs_no_loan`, hence the last-read checks), and it is
-//! freed once (`taken_freed_once`). A part taken out of a named holder
-//! outlives it (`part_outlives_holder`), and one taken on some paths only is
-//! freed once on each (`take_on_one_path`).
+//! The taker becomes the one owner, the holder's slot is cleared so it can't
+//! free the value again, and nothing may still borrow the value, hence the
+//! last-read checks.
 use super::{Codegen, FrameKind};
 use std::collections::BTreeMap;
 
@@ -71,8 +66,7 @@ fn owned_at_last_read(cg: &Codegen, operand: &str) -> bool {
     let inner = scope.unwrap_or(0);
     cg.arc.frames.iter().skip(inner).any(|frame| {
         frame.iter().any(|e| {
-            e.operand == operand
-                && !e.lent
+            e.gives(&cg.arc.paths, operand)
                 && e.name.as_deref().is_none_or(|name| last_read(cg, name))
         })
     })

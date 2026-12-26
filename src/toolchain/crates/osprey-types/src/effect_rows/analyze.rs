@@ -253,7 +253,7 @@ impl Analyzer<'_> {
                 if deadline.is_some() {
                     worker.diverges = false;
                 }
-                out.union(worker);
+                out.union(worker.on_fiber(None));
                 out
             }
             Expr::Yield(value) | Expr::Resume(value) => value
@@ -368,15 +368,18 @@ impl Analyzer<'_> {
                     self.instances.handler_inference.borrow_mut()
                         .entry((position.line, position.column)).or_default().extend(candidates);
                 }
+                let arm_rows: Vec<_> = arms.iter().zip(&arm_envs)
+                    .map(|(arm, arm_env)| (arm, self.expression(&arm.body, scope, arm_env)))
+                    .collect();
+                let (body_summary, outside) =
+                    Self::arms_over(body_summary, effect, &effect_arguments, &arm_rows);
                 let mut out = body_summary.without_operations(
                     effect,
                     &effect_arguments,
                     &handled,
                     stage.is_compile_time(),
                 );
-                for (arm, arm_env) in arms.iter().zip(&arm_envs) {
-                    out.union(self.expression(&arm.body, scope, arm_env));
-                }
+                out.union(outside);
                 if let Some(clause) = return_clause {
                     let callee = self.callable(clause, scope, env).unwrap_or(Callable::Unknown);
                     let summary = match callee {

@@ -1,0 +1,22 @@
+// [MEM-OWNERSHIP-STATIC] Runs under the collector; `--memory=ownership` refuses it.
+// An operation that aborts hands its argument to the handler that catches it.
+// That handler is in the same function here, so the code after it still reads
+// `y`, which then needs an owner of its own.
+
+type Case = { held: string }
+
+effect Give { control abort give: fn(Case) -> never }
+
+fn caught(n, k) = {
+    let y = Case { held: "held ${n}" }
+    let answer = {
+        handle Give { give c => c.held }
+        match k {
+            1 => perform Give.give(y)
+            _ => "kept"
+        }
+    }
+    answer + " " + y.held
+}
+
+print("${caught(1, 1)} ${caught(2, 2)}")

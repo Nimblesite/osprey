@@ -242,6 +242,14 @@ fn json_and_term_lookup(name: &str) -> Option<Sig> {
     const DOUBLE: LType = LType::F64;
     let sig = |cname, params, ret| Sig { cname, params, ret };
     Some(match name {
+        // --- UTF-16 counts of the Dart flavor (string_utf16.c) [FLAVOR-DART-STRINGS] ---
+        "__utf16Length" => sig("osp_string_utf16_length", &[Str, I64], Ret::Int),
+        "__utf16Offset" => sig("osp_string_utf16_offset", &[Str, I64], Ret::Int),
+        "__utf16Substring" => sig(
+            "osp_string_utf16_substring",
+            &[Str, I64, I64],
+            Ret::ResultStr(Some("substring: index out of range")),
+        ),
         // --- JSON document handles (json_runtime.c) ---
         "jsonParse" => sig("json_parse", &[Str], Ret::ResultInt(None)),
         "jsonGet" => sig("json_get", &[I64, Str], Ret::ResultStr(None)),

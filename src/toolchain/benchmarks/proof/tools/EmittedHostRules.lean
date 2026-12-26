@@ -17,18 +17,8 @@ import EmittedHostRt
 namespace EmittedHostRules
 open LlvmSubset
 
-/-- The rules call nothing. -/
-def noCalls : CallFn := fun _ _ => fault .noFunction
-
 /-- Run compiled function `index` of `EmittedHostRt` on `args`; its return value. -/
-def run (index : Nat) (args : List Val) : Except Fault Val :=
-  match EmittedHostRt.module.funcs[index]? with
-  | some ⟨entry :: rest⟩ =>
-    (runBlocks noCalls 4 ⟨entry :: rest⟩ 16 entry (entry.params.zip args) St.empty).map (·.1)
-  | _ => .error .noFunction
-
-/-- A C `bool` argument. -/
-def flag (b : Bool) : Val := .int (if b then 1 else 0)
+def run := runLeaf EmittedHostRt.module
 
 /-! ### `osp_win_mode_bits` -/
 

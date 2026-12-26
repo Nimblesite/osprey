@@ -1,0 +1,5 @@
+Line 2: s is a text, but this needs a number.
+  line 2 uses s as number
+    keep s over 3 (line 2)
+  line 1 makes the column s of type text
+    s: text at status (line 1)

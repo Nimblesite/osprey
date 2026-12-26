@@ -81,6 +81,7 @@ typedef struct {
   int stderr_pipe[2];          // Pipes for capturing stderr
   pid_t pid;                   // Actual process PID
   ProcessEventHandler handler; // Callback for events
+  HandlerSnapshot *effects;    // The spawner's effect handlers, until the monitor starts
   ProcessLifecycle life;       // Who may still touch this record
   const ChildPlan *plan;       // What the child runs; only during the spawn
 } ProcessResult;
@@ -111,7 +112,8 @@ typedef struct {
   HANDLE job;       // Job Object holding the child and every descendant
   bool killed;      // kill_process ended it: report -9, as SIGKILL does on POSIX
   ProcessEventHandler handler;
-  ProcessLifecycle life; // Who may still touch this record
+  HandlerSnapshot *effects; // The spawner's effect handlers, until the monitor starts
+  ProcessLifecycle life;    // Who may still touch this record
 } ProcessResult;
 
 // The handles a monitored record holds; its monitor has finished.
@@ -198,6 +200,7 @@ static void drain_pipe(ProcessResult *proc, HANDLE pipe, int64_t event_type) {
 static void *process_monitor_thread(void *arg) {
   ProcessResult *proc = (ProcessResult *)arg;
 
+  enter_process_effects(proc);
   while (proc->is_running) {
     drain_pipe(proc, proc->stdout_rd, PROCESS_STDOUT_DATA);
     drain_pipe(proc, proc->stderr_rd, PROCESS_STDERR_DATA);
@@ -294,7 +297,12 @@ static int64_t spawn_process(const char *command, ProcessCallback callback,
     pthread_mutex_unlock(&process_mutex);
     return -3;
   }
-  adopt_process_callback(proc, callback);
+  if (!adopt_process_callback(proc, callback)) {
+    pthread_mutex_destroy(&proc->mutex);
+    free(proc);
+    pthread_mutex_unlock(&process_mutex);
+    return -3;
+  }
   proc->command = OSP_WIN_STRDUP(command);
   if (proc->command == NULL) {
     return abandon_process(proc, -3);

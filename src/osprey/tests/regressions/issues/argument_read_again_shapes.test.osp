@@ -133,3 +133,257 @@ test("many runs", fn() => {
         let out = foldList(range(0, 2000) |> toList, 0, fn(n, i) => satAdd(n, length(after(make(i), fn(next) => read(shared(next)) + read(next)))))
         expect(out > 0, true)
 })
+
+type Hold = { inner: Case }
+
+fn wrap(case) -> Hold = Hold { inner: case }
+
+test("last-use named local passed to inlined lambdas", fn() => {
+        let runLet = fn(n) => {
+            let x = make(n)
+            let f = fn(next) => {
+                let first = read(wrap(next).inner)
+                first + " | " + read(next)
+            }
+            f(x)
+        }
+        let runIife = fn(n) => {
+            let x = make(n)
+            (fn(next) => {
+                    let first = read(wrap(next).inner)
+                    first + " | " + read(next)
+            })(x)
+        }
+        let runCtor = fn(n) => {
+            let x = make(n)
+            let f = fn(next) => {
+                let first = read(Hold { inner: next }.inner)
+                first + " | " + read(next)
+            }
+            f(x)
+        }
+        let runCurried = fn(n, m) => {
+            let x = make(n)
+            let y = make(m)
+            let combine = fn(a) => fn(c) => {
+                let first = read(wrap(a).inner)
+                let second = read(wrap(c).inner)
+                first + " | " + second + " | " + read(a) + " | " + read(c)
+            }
+            combine(x)(y)
+        }
+        let runBranch = fn(n, flag) => {
+            let x = make(n)
+            let f = fn(next) => {
+                let head = match flag {
+                    true => read(wrap(next).inner)
+                    false => "skip"
+                }
+                head + " | " + read(next)
+            }
+            f(x)
+        }
+        let runClosure = fn(n) => {
+            let x = make(n)
+            let f = fn(next) => {
+                let later = fn() => read(wrap(next).inner)
+                let before = read(wrap(next).inner)
+                before + " | " + later() + " | " + read(next)
+            }
+            f(x)
+        }
+        expect(runLet(10), p(10) + " | " + p(10))
+        expect(runIife(11), p(11) + " | " + p(11))
+        expect(runCtor(16), p(16) + " | " + p(16))
+        expect(runCurried(12, 13), p(12) + " | " + p(13) + " | " + p(12) + " | " + p(13))
+        expect(runBranch(14, true), p(14) + " | " + p(14))
+        expect(runBranch(14, false), "skip | " + p(14))
+        expect(runClosure(15), p(15) + " | " + p(15) + " | " + p(15))
+        let check = fn(bad, i) => match runLet(i) == p(i) + " | " + p(i) && runIife(i) == p(i) + " | " + p(i) && runCtor(i) == p(i) + " | " + p(i) {
+            true => bad
+            false => satAdd(bad, 1)
+        }
+        let mismatch = foldList(range(0, 500) |> toList, 0, check)
+        expect(mismatch, 0)
+})
+
+test("nested inlined lambdas inside match and list builder", fn() => {
+        let runNested = fn(n, takeArm) => {
+            let x = make(n)
+            match takeArm {
+                true => (fn(a) => (fn(b) => {
+                            let xs = [wrap(b).inner, b]
+                            let first = read(listGet(xs, 0) ?: a)
+                            first + " | " + read(a) + " | " + read(b)
+                    })(a))(x)
+                false => read(x)
+            }
+        }
+        expect(runNested(21, true), p(21) + " | " + p(21) + " | " + p(21))
+        expect(runNested(22, false), p(22))
+        let step = fn(acc, i) => match runNested(i, true) == p(i) + " | " + p(i) + " | " + p(i) {
+            true => acc
+            false => satAdd(acc, 1)
+        }
+        let bad = foldList(range(0, 200) |> toList, 0, step)
+        expect(bad, 0)
+})
+
+// A value named again on one path only (#894). The paths that skip the new name
+// must still give the value away whole. Each reader makes another record before
+// it reads, so memory freed too early is used again and shows.
+
+/// Leaves the handled body with a record; no arm resumes it.
+effect Refuse { control abort refuse: fn(Case) -> never }
+
+/// Read a record after making another one.
+fn readLate(case) = {
+    let other = make(900)
+    read(case) + " | " + read(other)
+}
+
+/// The text `readLate` answers for `make(n)`.
+fn late(n) = p(n) + " | " + p(900)
+
+/// Name the value again in one arm, then return it.
+fn namedInArm(n, k, want) = {
+    let y = make(n)
+    let seen = match k {
+        1 => {
+            let z = y
+            read(z)
+        }
+        2 => {
+            let w = y
+            w.label
+        }
+        _ => "skipped"
+    }
+    expect(seen, want)
+    y
+}
+
+/// The same for a value the function was given.
+fn givenThenNamed(y, k, want) = {
+    let seen = match k {
+        1 => {
+            let z = y
+            read(z)
+        }
+        _ => "skipped"
+    }
+    expect(seen, want)
+    y
+}
+
+/// The same below two matches.
+fn namedDeep(n, k, j, want) = {
+    let y = make(n)
+    let seen = match k {
+        1 => match j {
+            1 => {
+                let z = y
+                read(z)
+            }
+            _ => "inner"
+        }
+        _ => "outer"
+    }
+    expect(seen, want)
+    y
+}
+
+/// Name the value in one arm and leave through the effect in the other.
+fn refusedOrNamed(n, k) = {
+    let y = make(n)
+    match k {
+        1 => {
+            let z = y
+            read(z) + "&" + read(y)
+        }
+        _ => perform Refuse.refuse(y)
+    }
+}
+
+/// Catch a refusal, name it in one arm, and refuse it again in the other.
+fn refusedAgain(n, k) = {
+    handle Refuse {
+        refuse c => match k {
+            1 => {
+                let kept = c
+                read(kept) + "&" + read(c)
+            }
+            _ => perform Refuse.refuse(c)
+        }
+    }
+    refusedOrNamed(n, 0)
+}
+
+/// The text of a refused record, read once the refusing body is gone.
+fn caught(body) = {
+    let case = {
+        handle Refuse { refuse c => c }
+        let answer = body()
+        Case { held: "answered", label: answer }
+    }
+    readLate(case)
+}
+
+/// A loop that names its accumulator again on every third turn.
+fn turns(k, acc) = match k > 0 {
+    true => {
+        let next = shared(acc)
+        let seen = match k == 3 {
+            true => {
+                let z = next
+                length(read(z)) > 0
+            }
+            false => true
+        }
+        expect(seen, true)
+        turns(satSub(k, 1), next)
+    }
+    false => acc
+}
+
+/// Name the value in one arm, then store it at its last use.
+fn storedAfter(n, k) = {
+    let y = make(n)
+    let seen = match k {
+        1 => {
+            let z = y
+            z.held
+        }
+        _ => "skipped"
+    }
+    Case { held: seen, label: readLate(Hold { inner: y }.inner) }
+}
+
+test("named again in one arm, then returned", fn() => {
+        expect(readLate(namedInArm(1, 1, p(1))), late(1))
+        expect(readLate(namedInArm(2, 2, "label 2")), late(2))
+        expect(readLate(namedInArm(3, 3, "skipped")), late(3))
+        let given = make(4)
+        expect(readLate(givenThenNamed(given, 1, p(4))), late(4))
+        expect(readLate(givenThenNamed(given, 2, "skipped")), late(4))
+        expect(readLate(given), late(4))
+})
+
+test("named again below two matches", fn() => {
+        expect(readLate(namedDeep(5, 1, 1, p(5))), late(5))
+        expect(readLate(namedDeep(6, 1, 2, "inner")), late(6))
+        expect(readLate(namedDeep(7, 2, 1, "outer")), late(7))
+})
+
+test("named again in one arm, given away by an effect in the other", fn() => {
+        expect(caught(fn() => refusedOrNamed(10, 1)), "answered/" + p(10) + "&" + late(10))
+        expect(caught(fn() => refusedOrNamed(11, 2)), late(11))
+        expect(caught(fn() => refusedAgain(12, 1)), "answered/" + p(12) + "&" + late(12))
+        expect(caught(fn() => refusedAgain(16, 2)), late(16))
+})
+
+test("named again in one arm, then looped over or stored", fn() => {
+        expect(read(turns(5, make(13))), "held 13 shared shared shared shared shared/label 13")
+        expect(read(storedAfter(14, 1)), "held 14/" + late(14))
+        expect(read(storedAfter(15, 2)), "skipped/" + late(15))
+})

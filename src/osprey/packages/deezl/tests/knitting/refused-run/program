@@ -1,0 +1,11 @@
+// Feather and fan, Lion Brand Stitchfinder (multiple of 18): knit, purl, the feather row, knit, repeated.
+// Rows 5 to 8 are rows 1 to 4 again, because the language has no "repeat rows" yet.
+cast on 36
+row 1: k 36
+row 2: p 36
+row 3: *k2tog 3, (yo, k) 6, k2tog 3, k* to end
+row 4: k 36
+row 5: k 36
+row 6: p 36
+row 7: *k2tog 3, (yo, k) 6, k2tog 3* to end
+row 8: k 36

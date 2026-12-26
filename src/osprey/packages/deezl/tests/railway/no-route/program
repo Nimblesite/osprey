@@ -1,0 +1,5 @@
+// Refused: request R7 names a route that has no steps.
+track "WEST" to "A"
+step "R1" from "WEST" to "A"
+request "R1"
+request "R7"

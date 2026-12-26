@@ -1,0 +1,153 @@
+Meaning, not spelling: the first test is about the function and never names it. The second one shares its words and is about something else.
+
+nearer src/backoff.go Delay: TestWaitsTwiceAsLongAfterEachFailure, TestDelayIsShownOnTheBoard
+nearer src/calendar.ts isLeap: test_february_has_29_days_every_four_years, the frog can leap
+nearer src/money.rs with_tax: test_receipt_adds_ten_percent, checks_syntax_with_care
+nearer src/search.py median: middle_of_an_even_number_of_values, test_median_strip_is_mown
+misled src/text.py slugify: a post gets a readable address, test_slugs_eat_the_words_of_the_title
+misled src/Session.java Session.isExpired: signs people out after an hour, FridgeTest.throwsExpiredMilkAway
+
+=== src/text.py
+import re
+
+
+def slugify(title):
+    words = re.findall(r"[a-z0-9]+", title.lower())
+    return "-".join(words)
+=== src/backoff.go
+package net
+
+import "time"
+
+const (
+	base    = 100 * time.Millisecond
+	ceiling = 30 * time.Second
+)
+
+func Delay(attempt int) time.Duration {
+	wait := base << attempt
+	if wait > ceiling {
+		return ceiling
+	}
+	return wait
+}
+=== src/calendar.ts
+export function isLeap(year: number): boolean {
+  return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+}
+=== src/money.rs
+/// A price in cents, with ten percent on top.
+pub fn with_tax(cents: u64) -> u64 {
+    cents + (cents + 5) / 10
+}
+=== src/Session.java
+class Session {
+    private final long startedAt;
+    private final long seconds;
+
+    Session(long startedAt, long seconds) {
+        this.startedAt = startedAt;
+        this.seconds = seconds;
+    }
+
+    boolean isExpired(long now) {
+        return now - startedAt >= seconds;
+    }
+}
+=== src/search.py
+def median(values):
+    ranked = sorted(values)
+    half = len(ranked) // 2
+    if len(ranked) % 2:
+        return ranked[half]
+    return (ranked[half - 1] + ranked[half]) / 2
+=== tests/posts.spec.ts
+import { test, expect } from "@playwright/test";
+
+test("a post gets a readable address", async ({ page }) => {
+  await publish(page, "Ten Quiet Walks in Kyoto");
+  await expect(page).toHaveURL("/posts/ten-quiet-walks-in-kyoto");
+});
+
+test("signs people out after an hour", async ({ page, clock }) => {
+  await signIn(page, "ada");
+  await clock.fastForward("01:00:01");
+  await page.reload();
+  await expect(page.getByText("Please sign in again")).toBeVisible();
+});
+=== tests/net_test.go
+package net
+
+import (
+	"reflect"
+	"testing"
+	"time"
+)
+
+func TestWaitsTwiceAsLongAfterEachFailure(t *testing.T) {
+	clock := &fakeClock{}
+	client := Client{Clock: clock, Transport: alwaysDown{}}
+	client.Get("http://example.test")
+	want := []time.Duration{100 * time.Millisecond, 200 * time.Millisecond, 400 * time.Millisecond}
+	if !reflect.DeepEqual(clock.slept[:3], want) {
+		t.Fatal(clock.slept)
+	}
+}
+
+func TestDelayIsShownOnTheBoard(t *testing.T) {
+	board := Board{}
+	board.Delay(Train{Number: 9}, "signal failure")
+	if board.Line(9) != "9  delayed" {
+		t.Fatal(board.Line(9))
+	}
+}
+=== tests/test_shop.py
+def test_february_has_29_days_every_four_years():
+    assert get("/calendar/2024/02").days == 29
+    assert get("/calendar/2023/02").days == 28
+
+
+def test_receipt_adds_ten_percent():
+    receipt = checkout([item(price=50.00)])
+    assert receipt.total == 55.00
+=== tests/test_garden.py
+def test_slugs_eat_the_words_of_the_title():
+    bed = plant("lettuce", slugs=3, title="Keep off")
+    bed.night()
+    assert bed.sign == ""
+
+
+def test_median_strip_is_mown():
+    road = Road(median=Strip(grass=True))
+    road.mow()
+    assert road.median.height < 5
+=== tests/pond.test.ts
+import { Frog } from "./pond";
+
+test("the frog can leap", () => {
+  const frog = new Frog();
+  frog.isLeaping = true;
+  expect(frog.height).toBeGreaterThan(0);
+});
+=== tests/parser.rs
+#[test]
+fn checks_syntax_with_care() {
+    let report = lint("fn main() { 1 + }");
+    assert_eq!(report.errors, 1);
+}
+
+#[test]
+fn middle_of_an_even_number_of_values() {
+    let out = run(&["stats", "--middle", "4", "1", "3", "2"]);
+    assert_eq!(out.stdout, "2.5\n");
+}
+=== tests/FridgeTest.java
+class FridgeTest {
+    @Test
+    void throwsExpiredMilkAway() {
+        Fridge fridge = new Fridge();
+        fridge.put(new Milk(true));
+        fridge.clean();
+        assertTrue(fridge.isEmpty());
+    }
+}

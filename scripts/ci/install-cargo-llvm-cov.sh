@@ -16,7 +16,7 @@ fi
 
 archive=$(mktemp /tmp/cargo-llvm-cov.XXXXXX.tar.gz)
 trap 'rm -f "$archive"' EXIT
-curl -fsSL --retry 3 --retry-max-time 60 -o "$archive" \
+bash "$(dirname "$0")/fetch.sh" "$archive" \
   "https://github.com/taiki-e/cargo-llvm-cov/releases/download/v${LLVM_COV_VERSION}/cargo-llvm-cov-$(uname -m)-unknown-linux-gnu.tar.gz"
 echo "${LLVM_COV_SHA256}  ${archive}" | sha256sum --check
 sudo tar -xzf "$archive" -C /usr/local/bin cargo-llvm-cov

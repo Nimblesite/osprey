@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-types/src/effect_rows/positivity.rs
++++ b/src/toolchain/crates/osprey-types/src/effect_rows/positivity.rs
+@@ -135,5 +135,5 @@ impl Positivity {
+         let _ = visiting.remove(name);
+         for (parameter, argument) in parameters.iter().zip(args) {
+-            if inner.contains(parameter) {
++            if inner.contains(parameter) && visiting.contains(name) {
+                 names_in(argument, taken);
+             }

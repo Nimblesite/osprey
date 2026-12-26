@@ -1,0 +1,11 @@
+--- a/src/toolchain/crates/osprey-types/src/daemon_token.rs
++++ b/src/toolchain/crates/osprey-types/src/daemon_token.rs
+@@ -84,7 +84,5 @@ fn misuse(statement: &Stmt, carriers: &BTreeSet<String>) -> Option<TypeError> {
+                 .iter()
+                 .any(|parameter| mentions(&parameter.ty, carriers))
+-                || return_type
+-                    .as_ref()
+-                    .is_some_and(|ty| mentions(ty, carriers));
++                || return_type.is_none() && carriers.is_empty();
+             forged.then(|| TypeError::new(FORGED_BY_EXTERN).with_pos(*position))
+         }

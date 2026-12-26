@@ -38,12 +38,14 @@ fn is_call(node: Node<'_>) -> bool {
         && node.child_by_field_name("index").is_none()
 }
 
-/// The callback's parameters: none for `use <-`, else one per binder.
+/// The callback's parameters: none for `use <-`, else one per binder. A `_`
+/// names nothing, as in a written lambda.
 pub(crate) fn parameters(names: Vec<String>) -> Vec<Parameter> {
     names
         .into_iter()
-        .map(|name| Parameter {
-            name,
+        .enumerate()
+        .map(|(slot, name)| Parameter {
+            name: super::lower::parameter_name(name, slot),
             ty: None,
             inline_constraint: false,
         })

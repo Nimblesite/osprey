@@ -10,13 +10,12 @@ predicate numbering are the dialect's. An operation, an extern or a constant
 the Lean semantics has no meaning for is an `Error` naming it.
 """
 
-from ir_lean import Floats
-from ir_lean import Types
+from ir_lean import Floats, Promises, Types
 from xdsl import Ir
 
 __all__ = ["instr", "term", "is_term", "EXTERNS"]
 
-EXTERNS = ["osp_alloc", "osp_alloc_tagged", "osp_alloc_tagged_noinit", "osp_ownership_free", "osp_retain", "osp_release", "osp_release_unique", "osprey_list_append_of", "osprey_list_append_take", "osprey_list_append_take_owned", "osprey_list_append_take_owned_cursor", "osprey_list_read_chunk", "osprey_list_length", "osprey_list_in_bounds", "osprey_list_get", "__osprey_owner_frame_push", "__osprey_owner_frame_pop", "osp_prof_boot", "osp_mem_boot", "osprey_list_empty", "osprey_list_elem_managed", "osprey_list_builder_new_of", "osprey_list_builder_push_borrowed", "osprey_list_builder_push_of", "osprey_list_builder_seal", "osprey_list_drop", "osprey_list_view", "osprey_list_view_into", "osprey_list_try_get", "osp_strlen", "osp_string_compare", "osp_string_concat", "osp_string_concat_parts"]
+EXTERNS = ["osp_alloc", "osp_alloc_tagged", "osp_alloc_tagged_noinit", "osp_ownership_free", "osp_retain", "osp_release", "osp_release_unique", "osprey_list_append_of", "osprey_list_append_take", "osprey_list_append_take_owned", "osprey_list_append_take_owned_cursor", "osprey_list_read_chunk", "osprey_list_length", "osprey_list_in_bounds", "osprey_list_get", "osp_prof_boot", "osp_mem_boot", "osprey_list_empty", "osprey_list_elem_managed", "osprey_list_builder_new_of", "osprey_list_builder_push_borrowed", "osprey_list_builder_push_of", "osprey_list_builder_seal", "osprey_list_try_get", "osp_strlen", "osp_string_compare", "osp_string_concat", "osp_string_concat_parts"]
 """The runtime entry points `LlvmSubset.Ext` models. The two lists change together.
 
 # Examples
@@ -26,13 +25,12 @@ from ir_lean import Ops
 print(f"{len(Ops.EXTERNS)} {unwrap_or(listGet(Ops.EXTERNS, 0), \"?\")}")
 ```
 ```output
-33 osp_alloc
+28 osp_alloc
 ```
 """
 
 CASTS = ["bitcast", "ptrtoint", "inttoptr", "zext", "sext", "trunc"]
-BINARY = ["add", "sub", "mul", "and", "or", "xor", "shl", "srem"]
-EXACT_CHECKED = ["sdiv", "lshr", "ashr"]
+BINARY = ["add", "sub", "mul", "and", "or", "xor", "shl", "srem", "sdiv", "lshr", "ashr"]
 PREDICATES = ["eq", "ne", "slt", "sle", "sgt", "sge", "ult", "ule", "ugt", "uge"]
 FPREDICATES = ["ffalse", "oeq", "ogt", "oge", "olt", "ole", "one", "ord", "ueq", "ugt", "uge", "ult", "ule", "une", "uno", "ftrue"]
 RMW = ["xchg", "add", "sub"]
@@ -59,44 +57,9 @@ def result(scope, op):
     return andThen(nth(op.results, 0), lambda name: Types.reg(scope, name))
 
 
-def type_at(types, i):
-    """Type `i` of a type list, as Lean."""
-    match listGet(types, i):
-        case Success(value=attr):
-            return Types.ty(attr)
-        case Error:
-            return Error(message=f"type {i} is missing")
-
-
 def lean_int(value):
     """An integer as a Lean term; a negative one is parenthesised."""
     return f"({value})" if value < 0 else toString(value)
-
-
-def is_f64_type(attr):
-    """Whether `attr` is the IEEE-754 binary64 type `f64`."""
-    match attr:
-        case Ir.UnregisteredAttr(text=text):
-            return text == "f64"
-        case _:
-            return False
-
-
-NOT_INT_CONST = "a constant that is not an integer"
-
-
-def float_bits(op):
-    """A whole-number `f64` constant as the signed 64-bit word of its bits."""
-    if not is_f64_type(unwrap_or(listGet(op.result_types, 0), Ir.UnitAttr())):
-        return Error(message=NOT_INT_CONST)
-    else:
-        match Ir.get_attr(op.properties, "value"):
-            case Success(value=Ir.UnregisteredAttr(text=text)):
-                return Floats.whole_bits(text)
-            case Success(value=_):
-                return Error(message=NOT_INT_CONST)
-            case Error(message=_):
-                return Error(message=NOT_INT_CONST)
 
 
 def constant(scope: Types.Scope, op):
@@ -105,7 +68,7 @@ def constant(scope: Types.Scope, op):
         case Success(value=value):
             return andThen(result(scope, op), lambda d: Success(value=f".const {d} {lean_int(value)}"))
         case Error:
-            return andThen(float_bits(op), lambda bits: andThen(result(scope, op), lambda d: Success(value=f".const {d} {lean_int(bits)}")))
+            return andThen(Floats.constant_bits(op), lambda bits: andThen(result(scope, op), lambda d: Success(value=f".const {d} {lean_int(bits)}")))
 
 
 def scalar(attr):
@@ -173,17 +136,17 @@ def alloca(scope: Types.Scope, op: Ir.Operation):
     if unwrap_or(count, 0) != 1:
         return Error(message="an alloca whose element count is not the constant 1")
     else:
-        return andThen(result(scope, op), lambda d: andThen(andThen(Ir.get_attr(op.properties, "elem_type"), Types.ty), lambda elem: Success(value=f".alloca {d} {elem}")))
+        return andThen(result(scope, op), lambda d: andThen(andThen(Ir.get_attr(op.properties, "elem_type"), Types.stored), lambda elem: Success(value=f".alloca {d} {elem}")))
 
 
 def store(scope: Types.Scope, op: Ir.Operation):
     """`llvm.store value, pointer`."""
-    return andThen(type_at(op.operand_types, 0), lambda t: andThen(operand(scope, op, 0), lambda v: andThen(operand(scope, op, 1), lambda p: Success(value=f".store {t} {v} {p}"))))
+    return andThen(Types.at(op.operand_types, 0, Types.stored), lambda t: andThen(operand(scope, op, 0), lambda v: andThen(operand(scope, op, 1), lambda p: Success(value=f".store {t} {v} {p}"))))
 
 
 def load(scope: Types.Scope, op: Ir.Operation):
     """`llvm.load pointer`."""
-    return andThen(result(scope, op), lambda d: andThen(type_at(op.result_types, 0), lambda t: andThen(operand(scope, op, 0), lambda p: Success(value=f".load {d} {t} {p}"))))
+    return andThen(result(scope, op), lambda d: andThen(Types.at(op.result_types, 0, Types.stored), lambda t: andThen(operand(scope, op, 0), lambda p: Success(value=f".load {d} {t} {p}"))))
 
 
 def indices(scope, op, raw, i, dynamic, acc):
@@ -198,23 +161,33 @@ def indices(scope, op, raw, i, dynamic, acc):
             return Success(value="[" + join(acc, ", ") + "]")
 
 
+def address(scope, op, inside):
+    """The name of an address instruction. A promise to stay `inbounds` of a
+    module global carries the global's type: its Lean address is a plain number."""
+    match andThen(nth(op.operands, 0), lambda name: mapGet(scope.places, name)):
+        case Success(value=whole):
+            return lambda d: f".gepInGlobal {d} {whole}" if inside else f".gep {d}"
+        case Error(message=_):
+            return lambda d: f".gepInbounds {d}" if inside else f".gep {d}"
+
+
 def gep(scope: Types.Scope, op: Ir.Operation):
     """`llvm.getelementptr`: base operand, `elem_type`, `rawConstantIndices`."""
     match Ir.dense_attr(op.properties, "rawConstantIndices"):
         case Success(value=raw):
-            return andThen(result(scope, op), lambda d: andThen(andThen(Ir.get_attr(op.properties, "elem_type"), Types.ty), lambda elem: andThen(operand(scope, op, 0), lambda base: andThen(indices(scope, op, raw, 0, 1, []), lambda at: Success(value=f".gep {d} {elem} {base} {at}")))))
+            return andThen(Promises.inbounds(op), lambda inside: andThen(result(scope, op), lambda d: andThen(andThen(Ir.get_attr(op.properties, "elem_type"), Types.stored), lambda elem: andThen(operand(scope, op, 0), lambda base: andThen(indices(scope, op, raw, 0, 1, []), lambda at: Success(value=f"{address(scope, op, inside)(d)} {elem} {base} {at}"))))))
         case Error:
             return Error(message="a getelementptr without rawConstantIndices")
 
 
-def cast(scope, op, kind):
-    """A conversion: `kind source value target`."""
-    return andThen(result(scope, op), lambda d: andThen(type_at(op.operand_types, 0), lambda source: andThen(operand(scope, op, 0), lambda v: andThen(type_at(op.result_types, 0), lambda target: Success(value=f".cast {d} .{kind} {source} {v} {target}")))))
+def cast(scope, op, head):
+    """A conversion: `head source value target`."""
+    return andThen(result(scope, op), lambda d: andThen(Types.at(op.operand_types, 0, Types.ty), lambda source: andThen(operand(scope, op, 0), lambda v: andThen(Types.at(op.result_types, 0, Types.ty), lambda target: Success(value=f"{head(d)} {source} {v} {target}")))))
 
 
 def two(scope, op, head):
     """`head type left right` for a two-operand operation."""
-    return andThen(result(scope, op), lambda d: andThen(type_at(op.operand_types, 0), lambda t: andThen(operand(scope, op, 0), lambda a: andThen(operand(scope, op, 1), lambda b: Success(value=f"{head(d)} {t} {a} {b}")))))
+    return andThen(result(scope, op), lambda d: andThen(Types.at(op.operand_types, 0, Types.ty), lambda t: andThen(operand(scope, op, 0), lambda a: andThen(operand(scope, op, 1), lambda b: Success(value=f"{head(d)} {t} {a} {b}")))))
 
 
 def cmp_op(scope: Types.Scope, op: Ir.Operation, kind: str, table: List[str]):
@@ -237,7 +210,7 @@ def icmp(scope, op):
 
 def fcmp(scope, op):
     """`llvm.fcmp` on `f64` operands with the dialect's predicate number."""
-    if not is_f64_type(unwrap_or(listGet(op.operand_types, 0), Ir.UnitAttr())):
+    if not Floats.is_f64_type(unwrap_or(listGet(op.operand_types, 0), Ir.UnitAttr())):
         return Error(message="fcmp is only supported on f64")
     else:
         return cmp_op(scope, op, "fcmp", FPREDICATES)
@@ -245,7 +218,7 @@ def fcmp(scope, op):
 
 def frem(scope: Types.Scope, op: Ir.Operation):
     """`llvm.frem` on `f64` operands."""
-    if not is_f64_type(unwrap_or(listGet(op.operand_types, 0), Ir.UnitAttr())):
+    if not Floats.is_f64_type(unwrap_or(listGet(op.operand_types, 0), Ir.UnitAttr())):
         return Error(message="frem is only supported on f64")
     else:
         return two(scope, op, lambda d: f".frem {d}")
@@ -291,12 +264,33 @@ def is_sprintf_i64(op: Ir.Operation):
         return is_ptr_type(unwrap_or(listGet(op.operand_types, 0), Ir.UnitAttr())) and is_ptr_type(unwrap_or(listGet(op.operand_types, 1), Ir.UnitAttr())) and is_i64_type(unwrap_or(listGet(op.operand_types, 2), Ir.UnitAttr()))
 
 
+def bound(scope, op, i):
+    """Operand `i` of a `range` marker, an integer constant."""
+    match andThen(nth(op.operands, i), lambda name: mapGet(scope.consts, name)):
+        case Success(value=value):
+            return Success(value=lean_int(value))
+        case Error(message=_):
+            return Error(message="a range whose ends are not constants")
+
+
+def promise(scope, op, kind):
+    """A marker call as its first operand under the promise it spells out ([IR-LEAN-POISON])."""
+    if kind == "samesign":
+        return two(scope, op, lambda d: f".sameSign {d}")
+    elif kind == "range":
+        return andThen(result(scope, op), lambda d: andThen(Types.at(op.operand_types, 0, Types.ty), lambda t: andThen(operand(scope, op, 0), lambda v: andThen(bound(scope, op, 1), lambda low: andThen(bound(scope, op, 2), lambda high: Success(value=f".inRange {d} {t} {v} {low} {high}"))))))
+    else:
+        return Error(message=f"promise {kind} is outside the subset")
+
+
 def call(scope, op):
     """`llvm.call` of a named callee, or through the function pointer in operand 0."""
     dst = "none" if isEmpty(op.results) else "(some " + unwrap_or(result(scope, op), "0") + ")"
     match Ir.symbol_attr(op.properties, "callee"):
         case Success(value=name):
-            if name == "sprintf":
+            if Promises.marker(name) != "":
+                return promise(scope, op, Promises.marker(name))
+            elif name == "sprintf":
                 if is_sprintf_i64(op):
                     return andThen(Types.regs(scope, op.operands), lambda args: Success(value=f".call {dst} (.ext .sprintf_i64) {args}"))
                 else:
@@ -311,25 +305,27 @@ def atomicrmw(scope: Types.Scope, op: Ir.Operation):
     """`llvm.atomicrmw pointer, operand` with the dialect's `bin_op` number ([IR-LEAN-ATOMIC])."""
     match andThen(Ir.int_attr(op.properties, "bin_op"), lambda number: nth(RMW, number)):
         case Success(value=kind):
-            return andThen(result(scope, op), lambda d: andThen(type_at(op.operand_types, 1), lambda t: andThen(operand(scope, op, 0), lambda p: andThen(operand(scope, op, 1), lambda by: Success(value=f".atomicrmw {d} .{kind} {t} {p} {by}")))))
+            return andThen(result(scope, op), lambda d: andThen(Types.at(op.operand_types, 1, Types.stored), lambda t: andThen(operand(scope, op, 0), lambda p: andThen(operand(scope, op, 1), lambda by: Success(value=f".atomicrmw {d} .{kind} {t} {p} {by}")))))
         case Error:
             return Error(message="an atomicrmw whose operation is not xchg, add or sub")
 
 
-def named(scope, op, kind):
-    """An operation whose meaning is one of the cast or binary tables."""
+def plain(scope, op, kind, wraps):
+    """An operation of the cast or binary table, with its no-wrap promise when it carries one."""
     if listContains(CASTS, kind):
-        return cast(scope, op, kind)
+        return cast(scope, op, lambda d: f".cast {d} .{kind}" if wraps == "" else f".truncNoWrap {d}{wraps}")
     elif listContains(BINARY, kind):
-        return two(scope, op, lambda d: f".bin {d} .{kind}")
-    elif listContains(EXACT_CHECKED, kind):
-        match Ir.get_attr(op.properties + op.attributes, "isExact"):
-            case Success():
-                return Error(message=f"exact {kind} is outside the subset")
-            case Error:
-                return two(scope, op, lambda d: f".bin {d} .{kind}")
+        return two(scope, op, lambda d: f".bin {d} .{kind}" if wraps == "" else f".binNoWrap {d} .{kind}{wraps}")
     else:
         return Error(message=f"operation {op.name} is outside the subset")
+
+
+def named(scope, op, kind):
+    """An operation whose meaning is one of the cast or binary tables."""
+    if Promises.disjoint(op):
+        return two(scope, op, lambda d: f".orDisjoint {d}")
+    else:
+        return andThen(Promises.broken(op, kind), lambda _kept: andThen(Promises.wrapping(op, kind), lambda wraps: plain(scope, op, kind, wraps)))
 
 
 def routed(scope, op, names, steps, otherwise):
@@ -366,7 +362,7 @@ def instr(scope, op) -> Result[str, str]:
     from xdsl import Ir
 
     def show():
-        scope = Types.Scope(values=mapSet(mapSet(mapSet({}, "%a", 0), "%b", 1), "%0", 2), consts={}, blocks=mapSet({}, "^bb1", 0), funcs={}, globals={})
+        scope = Types.Scope(values=mapSet(mapSet(mapSet({}, "%a", 0), "%b", 1), "%0", 2), consts={}, places={}, blocks=mapSet({}, "^bb1", 0), funcs={}, globals={})
         match Ops.instr(scope, Ir.Operation(name="llvm.add", results=["%0"], operands=["%a", "%b"], successors=[], properties=[], attributes=[], regions=[], operand_types=[Ir.IntegerType(width=64), Ir.IntegerType(width=64)], result_types=[Ir.IntegerType(width=64)], line=1)):
             case Success(value=text):
                 print(text)
@@ -456,7 +452,7 @@ def term(scope, op) -> Result[str, str]:
     from xdsl import Ir
 
     def show():
-        scope = Types.Scope(values=mapSet(mapSet(mapSet({}, "%a", 0), "%b", 1), "%0", 2), consts={}, blocks=mapSet({}, "^bb1", 0), funcs={}, globals={})
+        scope = Types.Scope(values=mapSet(mapSet(mapSet({}, "%a", 0), "%b", 1), "%0", 2), consts={}, places={}, blocks=mapSet({}, "^bb1", 0), funcs={}, globals={})
         match Ops.term(scope, Ir.Operation(name="llvm.return", results=[], operands=["%0"], successors=[], properties=[], attributes=[], regions=[], operand_types=[Ir.IntegerType(width=64)], result_types=[], line=1)):
             case Success(value=text):
                 print(text)

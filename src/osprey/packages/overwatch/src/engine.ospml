@@ -1,0 +1,299 @@
+// Runs a scan from the files to the report ([OVERWATCH-SURFACES]). The command
+// line, the MCP server and the language server all go through here.
+
+namespace overwatch
+
+(** Indexing, scanning, inspecting one function, and the state of an index. *)
+module Engine
+    // --- What is kept ---
+
+    KEPT = ".overwatch"
+    INDEX = "index.json"
+    VECTORS = "vectors.txt"
+    VERDICTS = "verdicts.json"
+
+    (** The folder for what is kept of the workspace at `root`
+        ([OVERWATCH-INDEX]). *)
+    export keptIn (root, cfg : Types::Config) = match isEmpty cfg.keptIn
+        true => Classify::within (root, KEPT)
+        false => cfg.keptIn
+
+    (** Where the index of the workspace at `root` is kept. *)
+    export indexPath (root, cfg) = Classify::within (keptIn (root, cfg), INDEX)
+
+    (** Where the vectors of the workspace at `root` are kept. *)
+    export vectorsPath (root, cfg) = Classify::within (keptIn (root, cfg), VECTORS)
+
+    (** Where the judge's verdicts on the workspace at `root` are kept. *)
+    export verdictsPath (root, cfg) = Classify::within (keptIn (root, cfg), VERDICTS)
+
+    // Puts `text` into the file `name` of what is kept.
+    put (root, cfg, name, text) = Disk::keep (keptIn (root, cfg), name, text)
+
+    (** Puts the files and units of `store` on disk. *)
+    export keepIndex (root, cfg, store) = match Index::written store
+        Error msg => Error(message = "cannot write ${indexPath (root, cfg)}: ${msg}")
+        Success text => put (root, cfg, INDEX, text)
+
+    (** Puts `said` on disk, beside what others have put there since
+        ([OVERWATCH-VERDICTS]). *)
+    export keepVerdicts (root, cfg, said) =
+        path = verdictsPath (root, cfg)
+        there = Verdicts::load path
+        all = mapMerge (said, there)
+        match mapLength all > mapLength there
+            false => Success(value = path)
+            true => match Verdicts::written all
+                Error msg => Error(message = "cannot write ${path}: ${msg}")
+                Success text => put (root, cfg, VERDICTS, text)
+
+    // --- The index ---
+
+    // The text at a path: what an editor holds, or else what is on disk.
+    textAt (root, open, path) = match mapGet (open, path)
+        Success text => Success(value = text)
+        Error _ => readFile (Classify::within (root, path))
+
+    (** `store` with every file under `root` up to date. `open` holds the texts
+        of files that an editor changed and did not save yet. *)
+    export refresh (root, store, open, cfg) = match Workspace::files (root, cfg)
+        Error msg => Error(message = msg)
+        Success paths => Success(value = Index::advance (store, Reader::scan (Reader::known store, paths, \path => textAt (root, open, path), cfg)))
+
+    (** `store` with only the files at `paths` up to date. *)
+    export refreshFiles (root, store, paths, open, cfg) =
+        read = filterList (paths, \p => Workspace::isSource (p, cfg))
+        isThere = \p => mapContains (open, p) || Workspace::isFile (Classify::within (root, p))
+        gone = Reader::forget (Reader::known store, filterList (read, \p => !isThere p))
+        Index::advance (store, Reader::update (gone, filterList (read, isThere), \path => textAt (root, open, path), cfg))
+
+    (** Reads the workspace at `root` and keeps the index, with a vector for
+        each function and test. With `rebuild` it reads every file anew. `share`
+        says which part of the missing vectors to make. *)
+    export runIndex (root, cfg, rebuild, share, tell) = match read (root, cfg, rebuild)
+        Error msg => Error(message = msg)
+        Success done => match embedded (root, cfg, shareOf (done.store.units, share), rebuild, tell)
+            Error msg => Error(message = msg)
+            Success _ => Success(value = done)
+
+    // The workspace at `root` read, and its index kept.
+    read (root, cfg, rebuild) = match refresh (root, stored (root, cfg, rebuild), Map (), cfg)
+        Error msg => Error(message = msg)
+        Success done => keep (root, cfg, done, done.store)
+
+    (** What is on disk of the workspace at `root`: its index and the verdicts
+        of the judge. With `rebuild`, or when its files were read with other
+        knobs, only the verdicts count. *)
+    export stored (root, cfg : Types::Config, rebuild) =
+        kept = Index::load (indexPath (root, cfg))
+        said = Verdicts::load (verdictsPath (root, cfg))
+        reading = Knobs::reading cfg.knobs
+        match rebuild || kept.reading != reading
+            true => kept(reading = reading, files = Map (), units = [], verdicts = said)
+            false => kept(verdicts = said)
+
+    // `done` with `store`, once that is on disk.
+    keep (root, cfg, done : Index::Advance, store) = match keepIndex (root, cfg, store)
+        Error msg => Error(message = msg)
+        Success _ => match keepVerdicts (root, cfg, store.verdicts)
+            Error msg => Error(message = msg)
+            Success _ => Success(value = done(store = store))
+
+    // --- The vectors ---
+
+    (** One of several parts of the work: the `at`th of `of`, from 1. *)
+    export type Share =
+        at : int
+        of : int
+
+    (** All of the work. *)
+    export whole () = Share(at = 1, of = 1)
+
+    shareOf (units, share : Share) = match share.of <= 1
+        true => units
+        false => foldList (filterList (toList (range (0, listLength units)), \i => (try (i % share.of) ?: 0) == satSub (share.at, 1)), [], \(acc, i) => listConcat (acc, listSlice (units, i, satAdd (i, 1))))
+
+    (** The vectors that are on disk for the workspace at `root`. *)
+    export vectors (root, cfg) =
+        path = vectorsPath (root, cfg)
+        match Workspace::isFile path
+            true => Vectors::read (readFile path ?: "", Embed::modelOf cfg)
+            false => Vectors::none (Embed::modelOf cfg)
+
+    (** Puts `known` on disk, beside what others have put there since. *)
+    export keepVectors (root, cfg, known) =
+        there = vectors (root, cfg)
+        all = Vectors::merged (there, known)
+        path = vectorsPath (root, cfg)
+        match mapLength all.packed > mapLength there.packed
+            true => put (root, cfg, VECTORS, Vectors::written all)
+            false => Success(value = path)
+
+    // The vectors of `units`. Those that are missing are made and kept. With
+    // `only`, the file loses those that none of `units` has a use for.
+    embedded (root, cfg, units, only, tell) =
+        before = vectors (root, cfg)
+        known = match only
+            true => Vectors::only (before, mapList (units, \u => Embed::keyOf (u, cfg.knobs)))
+            false => before
+        save = \v => put (root, cfg, VECTORS, Vectors::written v)
+        match Embed::fill (known, units, cfg, save, tell)
+            Error msg => Error(message = msg)
+            Success all => match only && isEmpty (Embed::unknown (known, units, cfg.knobs)) && mapLength known.packed < mapLength before.packed
+                false => Success(value = all)
+                true => match save all
+                    Error msg => Error(message = msg)
+                    Success _ => Success(value = all)
+
+    // --- A scan ---
+
+    (** The files to report on. *)
+    export type Focus = AllFiles | These List<string>
+
+    (** What a scan looks at: with `changed`, only that file is read again;
+        `only` is a glob for the functions to report on. With `These` files as
+        its `focus` it reports on what they have a part in: a function or one of
+        its nearest tests. *)
+    export type Scope =
+        rebuild : bool
+        changed : string
+        only : string
+        focus : Focus
+
+    (** All of a workspace, with what the index knows of it. *)
+    export everything () = Scope(rebuild = false, changed = "", only = "", focus = AllFiles)
+
+    (** Scans the workspace at `root` and keeps the index ([OVERWATCH-PIPELINE]):
+        a vector for every function and test, the nearest tests of each function,
+        the hints of the source, and the judge. `tell` is told how far it got. *)
+    export runScan (root, cfg : Types::Config, scope : Scope, tell) =
+        before = stored (root, cfg, scope.rebuild)
+        fresh = match isEmpty scope.changed || mapLength before.files == 0
+            true => refresh (root, before, Map (), cfg)
+            false => Success(value = refreshFiles (root, before, [Workspace::relativeTo (root, scope.changed)], Map (), cfg))
+        match fresh
+            Error msg => Error(message = msg)
+            Success done => match embedded (root, cfg, done.store.units, scope.rebuild, tell)
+                Error msg => Error(message = msg)
+                Success known => match nearest (done.store, known, cfg.knobs, \u => isEmpty scope.only || Classify::matchGlob (u.path, scope.only))
+                    Error msg => Error(message = msg)
+                    Success near => judged (root, done, filterList (near, \n => isInFocus (scope.focus, n)), cfg)
+
+    (** Each function of `store` that `counts`, with the tests that count for it
+        by the vectors in `known` and by `knobs`. *)
+    export nearest (store : Types::IndexStore, known, knobs, counts) =
+        Nearest::of (filterList (store.units, \u => Types::isCode u.kind && counts u), filterList (store.units, \u => Types::isTest u.kind), known, knobs)
+
+    judged (root, done : Index::Advance, near, cfg) =
+        store = done.store
+        outcome = review (store, near, cfg)
+        match keep (root, cfg, done, store(verdicts = outcome.verdicts))
+            Error msg => Error(message = msg)
+            Success _ => Success(value = Types::ScanReport(root = root, judge = cfg.judgeProvider, knobs = cfg.knobs, stats = done.stats, skipped = Index::skipped store.files, findings = filterList (outcome.findings, Types::isDecided), undecided = filterList (outcome.findings, \f => !Types::isDecided f), ledger = outcome.ledger, judgeCalls = outcome.calls))
+
+    // First the hints of the source, then the judge.
+    review (store, near, cfg) =
+        found = Evidence::findings (near, store.files, cfg.knobs)
+        Judge::withModel (cfg, \asking => Judge::review (found, near, store, cfg, asking))
+
+    isInFocus (focus, n : Nearest::Near) = match focus
+        AllFiles => true
+        These files =>
+            given = mapList (files, Classify::cleanPath)
+            !isEmpty (filterList (listPrepend (mapList (n.tests, \t => t.path), n.code.path), \p => listContains (given, p)))
+
+    (** What the source and the judge tell about the functions of `store` that
+        `counts`, by the vectors in `known`. A function or test without a vector
+        is passed over. An editor asks this after every change. *)
+    export opinions (store : Types::IndexStore, known, cfg : Types::Config, counts) =
+        missing = foldList (Embed::unknown (known, store.units, cfg.knobs), Map (), \(m, u) => mapSet (m, u.id, true))
+        seen = store(units = filterList (store.units, \u => !mapContains (missing, u.id)))
+        match nearest (seen, known, cfg.knobs, counts)
+            Error msg => Error(message = msg)
+            Success near => Success(value = review (store, near, cfg))
+
+    // --- One function ---
+
+    (** A function with where it ended, the finding about it, if any, and its
+        nearest tests. *)
+    export type Inspection =
+        code : Types::CodeUnit
+        ledger : List<Types::Placed>
+        findings : List<Types::Finding>
+        neighbors : List<Types::Neighbor>
+        verdict : Types::JudgeVerdict
+
+    (** Looks at the function `symbol` of the file at `path`, or of any file
+        when that is empty. *)
+    export inspect (root, cfg : Types::Config, path, symbol, tell) = match read (root, cfg, false)
+        Error msg => Error(message = msg)
+        Success done => match filterList (done.store.units, \u => isAsked (u, path, symbol))
+            [] => Error(message = "there is no function `${symbol}` in `${path}`")
+            [unit, ..._] => match embedded (root, cfg, listAppend (filterList (done.store.units, \u => Types::isTest u.kind), unit), false, tell)
+                Error msg => Error(message = msg)
+                Success known => match nearest (done.store, known, cfg.knobs, \u => u.id == unit.id)
+                    Error msg => Error(message = msg)
+                    Success near => inspected (root, cfg, done, unit, near)
+
+    isAsked (u : Types::CodeUnit, path, symbol) =
+        clean = Classify::cleanPath path
+        Types::isCode u.kind && u.symbol == symbol && (isEmpty clean || u.path == clean || endsWith (u.path, "/${clean}"))
+
+    inspected (root, cfg, done : Index::Advance, unit, near) =
+        store = done.store
+        outcome = review (store, near, cfg)
+        match keep (root, cfg, done, store(verdicts = outcome.verdicts))
+            Error msg => Error(message = msg)
+            Success _ => Success(value = Inspection(code = unit, ledger = outcome.ledger, findings = outcome.findings, neighbors = beside (outcome.findings, near), verdict = verdictOf outcome.findings))
+
+    // The tests that a finding names first, then the others.
+    beside (found : List<Types::Finding>, near : List<Nearest::Near>) =
+        shown = foldList (found, [], \(acc, f) => listConcat (acc, f.neighbors))
+        ids = mapList (shown, \n => n.testId)
+        others = foldList (near, [], \(acc, n) => listConcat (acc, filterList (n.tests, \t => !listContains (ids, t.id))))
+        listConcat (shown, mapList (others, \t => Types::beside (t, [])))
+
+    verdictOf (found : List<Types::Finding>) = match found
+        [] => Types::Unjudged
+        [f, ..._] => f.verdict
+
+    // --- The state of an index ---
+
+    (** What an index holds, how many of its functions and tests have no vector
+        yet, and how many files it is behind on. *)
+    export type Status =
+        root : string
+        indexExists : bool
+        codeUnits : int
+        testUnits : int
+        unembedded : int
+        verdicts : int
+        staleFiles : int
+
+    (** Compares the index of the workspace at `root` with its files. *)
+    export status (root, cfg : Types::Config) =
+        store = stored (root, cfg, false)
+        match refresh (root, store, Map (), cfg)
+            Error msg => Error(message = msg)
+            Success now =>
+                gone = filterList (mapKeys store.files, \p => !mapContains (now.store.files, p))
+                Success(value = Status(
+                root = root,
+                indexExists = Workspace::isFile (indexPath (root, cfg)),
+                codeUnits = listLength (filterList (store.units, \u => Types::isCode u.kind)),
+                testUnits = listLength (filterList (store.units, \u => Types::isTest u.kind)),
+                unembedded = listLength (Embed::unknown (vectors (root, cfg), store.units, cfg.knobs)),
+                verdicts = mapLength store.verdicts,
+                staleFiles = satAdd (now.stats.filesReparsed, listLength gone)))
+
+    (** A status as JSON. *)
+    export statusToJson (st : Status) =
+        JsonObject [
+        JsonMember "root" (JsonString st.root),
+        JsonMember "indexExists" (JsonBool st.indexExists),
+        JsonMember "codeUnits" (JsonInt st.codeUnits),
+        JsonMember "testUnits" (JsonInt st.testUnits),
+        JsonMember "unembedded" (JsonInt st.unembedded),
+        JsonMember "verdicts" (JsonInt st.verdicts),
+        JsonMember "staleFiles" (JsonInt st.staleFiles)
+        ]

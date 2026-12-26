@@ -1,5 +1,6 @@
 //! Type checking: sites.
 use super::{HashMap, HashSet, InferCtx, Type, VarId};
+use crate::comparison::is_scalar;
 use std::collections::BTreeSet;
 
 /// The code generator's erased view assigns every declared generic parameter
@@ -91,6 +92,54 @@ pub(super) fn resolve_positioned(
         table.insert(function.as_deref(), (pos.line, pos.column), ctx.apply(ty));
     }
     table
+}
+
+/// No inference variable: the type of a place that functions share.
+const SHARED_PLACE: VarId = VarId::MAX;
+
+/// Opens the type of every place that holds two values of types `apart`. The
+/// table took the last type recorded there for all of them, and the backend
+/// read a text's address as a number.
+pub(super) fn open_shared_places(
+    ctx: &mut InferCtx,
+    tys: &[(super::Site, Type)],
+    apart: fn(&Type, &Type) -> bool,
+    table: &mut crate::info::SiteTable,
+) {
+    let mut first = HashMap::new();
+    for ((function, pos), ty) in tys {
+        let (function, place, ty) = (function.as_deref(), (pos.line, pos.column), ctx.apply(ty));
+        let shared = |first: &Type| apart(first, &ty);
+        if first.get(&(function, place)).is_some_and(shared) {
+            table.insert(function, place, Type::Var(SHARED_PLACE));
+        } else {
+            let _known = first.entry((function, place)).or_insert(ty);
+        }
+    }
+}
+
+/// Whether two lists are of different types. An open list literal takes its
+/// type from its items, and an empty one is a list of every type.
+pub(super) fn listed_apart(one: &Type, other: &Type) -> bool {
+    one != other && type_is_resolved(one) && type_is_resolved(other)
+}
+
+/// Whether two functions differ in where one takes or answers a number, a text
+/// or a boolean and the other something else. The backend refuses to compile a
+/// function whose type is open. The copies staging makes of one function
+/// differ only in which handles they take.
+pub(super) fn read_apart(one: &Type, other: &Type) -> bool {
+    match (one, other) {
+        (Type::Var(_), _) | (_, Type::Var(_)) => false,
+        (
+            Type::Fun { params, ret },
+            Type::Fun {
+                params: others,
+                ret: answer,
+            },
+        ) => read_apart(ret, answer) || params.iter().zip(others).any(|(a, b)| read_apart(a, b)),
+        _ => one != other && (is_scalar(one) || is_scalar(other)),
+    }
 }
 
 /// Resolve named `let` bindings so two synthetic bindings inside one function

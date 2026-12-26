@@ -1,0 +1,41 @@
+// Hashes of texts ([OVERWATCH-INDEX]), to tell whether a file or a function
+// changed.
+
+namespace overwatch
+
+(** 64-bit FNV-1a digests. *)
+module Hash
+    FNV_PRIME = 1099511628211
+    SEED = 1469598103934665603
+    HEX = "0123456789abcdef"
+    // Reading a byte costs time in proportion to the text it is read from, so
+    // long lines are read in pieces of this size.
+    PIECE = 1024
+    LINE_END = 10
+
+    step (h, b) = wrapMul (bitXor (h, b), FNV_PRIME)
+
+    fnv (text, seed) =
+        fold (range (0, byteLength text), seed, \(h, i) => step (h, byteAt (text, i) ?: 0))
+
+    (** Digest of `text`: 16 hex digits and its length. *)
+    export digest text =
+        "${hex64 (foldList (lines text, SEED, hashLine))}-${byteLength text}"
+
+    hashLine (h, line) =
+        n = byteLength line
+        last = match PIECE >= n
+            true => fnv (line, h)
+            false => fold (range (0, satAdd (try (intDiv (n, PIECE)) ?: 0, 1)), h, \(acc, k) => fnv (pieceOf (line, k, n), acc))
+        step (last, LINE_END)
+
+    pieceOf (line, k, n) =
+        from = min (satMul (k, PIECE), n)
+        substring (line, from, min (satAdd (from, PIECE), n)) ?: ""
+
+    hex64 n =
+        join (mapList (toList (range (0, 16)), \i => nibble (n, satSub (15, i))), "")
+
+    nibble (n, place) =
+        at = bitAnd (shiftRightLogical (n, wrapMul (place, 4)), 15)
+        substring (HEX, at, satAdd (at, 1)) ?: "0"

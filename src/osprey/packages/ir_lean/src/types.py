@@ -10,15 +10,20 @@ no form for is an `Error` naming it, never a guess.
 
 from xdsl import Ir
 
-__all__ = ["Scope", "ty", "reg", "regs", "block", "collect"]
+__all__ = ["Scope", "ty", "stored", "at", "reg", "regs", "block", "collect"]
+
+STORED_WIDTHS = [1, 8, 16, 32, 64]
+"""The integer widths whose size in memory the Lean `Ty.size` knows."""
 
 
 class Scope:
     """What one function's operations can name: its values, the values that
-    are integer constants, its blocks, the module's defined functions, and its
+    are integer constants, the type of every global and of the global a value
+    is the address of, its blocks, the module's defined functions, and its
     module-level globals."""
     values: dict[str, int]
     consts: dict[str, int]
+    places: dict[str, str]
     blocks: dict[str, int]
     funcs: dict[str, int]
     globals: dict[str, int]
@@ -106,6 +111,61 @@ def ty(attr) -> Result[str, str]:
             return Error(message="an attribute that is not a first-class type")
 
 
+def odd_width(attr):
+    """The first integer width in `attr` that `STORED_WIDTHS` leaves out, or 0."""
+    match attr:
+        case Ir.IntegerType(width=width):
+            return 0 if listContains(STORED_WIDTHS, width) else width
+        case Ir.LLVMStructType(elements=elements):
+            return foldList(elements, 0, lambda found, field: odd_width(field) if found == 0 else found)
+        case Ir.LLVMArrayType(elt=elt):
+            return odd_width(elt)
+        case _:
+            return 0
+
+
+def stored(attr) -> Result[str, str]:
+    """`ty` of a type that lies in memory. An integer whose size there the Lean semantics does not know is refused.
+
+    # Examples
+    ```osprey
+    from ir_lean import Types
+    from xdsl import Ir
+
+    def record(width):
+        return Ir.LLVMStructType(struct_name="", elements=[Ir.LLVMPointerType(), Ir.IntegerType(width=width)])
+
+    print(f"{Types.stored(record(32))} {Types.stored(record(128))}")
+    ```
+    ```output
+    Success((.struct [.ptr, (.int 32)])) Error(an i128 in memory is outside the subset)
+    ```
+    """
+    width = odd_width(attr)
+    return ty(attr) if width == 0 else Error(message=f"an i{width} in memory is outside the subset")
+
+
+def at(types, i, convert) -> Result[str, str]:
+    """Type `i` of a type list through `convert`: `ty`, or `stored` when the operation reads or writes memory.
+
+    # Examples
+    ```osprey
+    from ir_lean import Types
+    from xdsl import Ir
+
+    print(f"{Types.at([Ir.IntegerType(width=128)], 0, Types.ty)} {Types.at([], 0, Types.stored)}")
+    ```
+    ```output
+    Success((.int 128)) Error(type 0 is missing)
+    ```
+    """
+    match listGet(types, i):
+        case Success(value=attr):
+            return convert(attr)
+        case Error:
+            return Error(message=f"type {i} is missing")
+
+
 def numbered(table, name, kind):
     """The number `table` gives `name`, or why it does not."""
     match mapGet(table, name):
@@ -123,7 +183,7 @@ def reg(scope, name) -> Result[str, str]:
     from ir_lean import Types
 
     def show():
-        scope = Types.Scope(values=mapSet(mapSet(mapSet({}, "%a", 0), "%b", 1), "%0", 2), consts={}, blocks=mapSet({}, "^bb1", 0), funcs={}, globals={})
+        scope = Types.Scope(values=mapSet(mapSet(mapSet({}, "%a", 0), "%b", 1), "%0", 2), consts={}, places={}, blocks=mapSet({}, "^bb1", 0), funcs={}, globals={})
         match Types.reg(scope, "%b"):
             case Success(value=text):
                 print(text)
@@ -157,7 +217,7 @@ def regs(scope, names) -> Result[str, str]:
     from ir_lean import Types
 
     def show():
-        scope = Types.Scope(values=mapSet(mapSet(mapSet({}, "%a", 0), "%b", 1), "%0", 2), consts={}, blocks=mapSet({}, "^bb1", 0), funcs={}, globals={})
+        scope = Types.Scope(values=mapSet(mapSet(mapSet({}, "%a", 0), "%b", 1), "%0", 2), consts={}, places={}, blocks=mapSet({}, "^bb1", 0), funcs={}, globals={})
         match Types.regs(scope, ["%0", "%a"]):
             case Success(value=text):
                 print(text)
@@ -185,7 +245,7 @@ def block(scope, name) -> Result[str, str]:
     from ir_lean import Types
 
     def show():
-        scope = Types.Scope(values=mapSet(mapSet(mapSet({}, "%a", 0), "%b", 1), "%0", 2), consts={}, blocks=mapSet({}, "^bb1", 0), funcs={}, globals={})
+        scope = Types.Scope(values=mapSet(mapSet(mapSet({}, "%a", 0), "%b", 1), "%0", 2), consts={}, places={}, blocks=mapSet({}, "^bb1", 0), funcs={}, globals={})
         match Types.block(scope, "^bb1"):
             case Success(value=text):
                 print(text)

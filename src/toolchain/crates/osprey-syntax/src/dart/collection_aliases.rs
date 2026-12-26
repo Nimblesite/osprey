@@ -1,0 +1,200 @@
+//! [FLAVOR-DART-COLLECTION-ALIASES] A Dart collection is one object, whatever
+//! names it has: `void fill(List<int> xs) { xs.add(1); }` changes the caller's
+//! list. Here a collection is a value ([FLAVOR-DART-COLLECTION-WRITES]), so a
+//! change made through one name never reaches another. A program that needs it
+//! to is refused: a wrong answer nobody is told of is worse.
+//!
+//! `alias_scan` follows every function of a project and says which names,
+//! fields and collections may hold one collection at each point. A change is
+//! refused when one of them, read later, would not see it. This module holds
+//! what is refused, and why.
+use super::alias_project::Project;
+use super::alias_scan::{Scan, Summary};
+use super::alias_things::Things;
+use super::ast::DartFile;
+use super::hierarchy::ProjectIndex;
+use osprey_ast::Position;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+
+/// How often a function is scanned before its summary may only grow.
+const SETTLING: usize = 2;
+
+/// Who else holds what a name holds.
+#[derive(Clone, Copy)]
+pub(super) enum Shared<'n> {
+    /// The caller, for a parameter.
+    Caller,
+    /// Another variable, field or collection.
+    Name,
+    /// The same, for what a call answers.
+    Answered,
+    /// Another collection holds the same items: `[...rows]`, `rows.toList()`.
+    Items,
+    /// The same collection, in a second place: `[row, row]`.
+    Twice,
+    /// A lazy collection of this name reads it.
+    View(&'n str),
+}
+
+impl Shared<'_> {
+    /// Why changing what `name` holds is refused.
+    pub(super) fn refusal(self, name: &str) -> String {
+        match self {
+            Self::Caller => format!(
+                "changing `{name}` here would not change the caller's collection, as it does in \
+                 Dart. Return the new collection, or change a copy, such as `[...{name}]`"
+            ),
+            Self::Name => format!(
+                "changing `{name}` here would not change the other variable, field or collection \
+                 that holds it, as it does in Dart. Use one name for it, or change a copy, such \
+                 as `[...{name}]`"
+            ),
+            Self::Answered => format!(
+                "changing what `{name}` answers would not change the other variable, field or \
+                 collection that holds it, as it does in Dart. Change that one, or keep a copy \
+                 in a variable and change the copy"
+            ),
+            Self::Items => format!(
+                "changing an item of `{name}` here would not change the other collection that \
+                 holds the item, as it does in Dart. Change a copy of the item"
+            ),
+            Self::Twice => format!(
+                "changing an item of `{name}` here would not change the other place in `{name}` \
+                 that holds it, as it does in Dart. Put a copy of the item in each place"
+            ),
+            Self::View(view) => format!(
+                "`{view}` would not show this change to `{name}`, as it does in Dart. Copy it \
+                 with `toList()` where it is made, or make it again after the change"
+            ),
+        }
+    }
+}
+
+/// Messages by the line and column they are about.
+type Notes = BTreeMap<(u32, u32), String>;
+
+/// What a file does that some other name for the same collection would miss.
+#[derive(Debug, Default, Clone)]
+pub(super) struct Refused {
+    /// Changes, each refused if what it changes proves to be a collection.
+    pub(super) changes: Notes,
+    /// Calls that give a collection to a function that changes it, each refused
+    /// if the method is not a collection's own.
+    pub(super) calls: Notes,
+    /// What is refused whatever the types are.
+    pub(super) always: Notes,
+    /// The locals a `try` writes that something reads once it has thrown.
+    pub(super) read_after: super::lost_writes::ReadAfter,
+}
+
+pub(super) fn note(notes: &mut Notes, message: String, pos: Position) {
+    drop(notes.insert((pos.line, pos.column), message));
+}
+
+/// What the scan of a whole project found.
+#[derive(Debug, Default, Clone)]
+pub(super) struct Aliases {
+    /// By the address of each file's syntax tree.
+    refused: BTreeMap<usize, Refused>,
+    /// The names given another value after their first.
+    rebound: BTreeSet<String>,
+    /// The fields whose collection is changed in place somewhere.
+    grown: BTreeSet<String>,
+}
+
+impl Aliases {
+    pub(super) fn of(files: &[&DartFile], index: &ProjectIndex) -> Self {
+        let project = Project::of(files, index);
+        // What it changes in place says which fields have to be followed.
+        let mut scan = Scan::new(&project, files.len());
+        scan.things = Things::with(project.fields(files, &BTreeSet::new()));
+        for id in 0..project.functions.len() {
+            let _first = scan.function(id);
+        }
+        let grown = scan.grown.iter().map(|(_, field, _)| field.as_str());
+        let fields = project.fields(files, &grown.collect());
+        let mut scan = Scan::new(&project, files.len());
+        scan.things = Things::with(fields);
+        settle(&mut scan);
+        scan.reporting = true;
+        for id in 0..project.functions.len() {
+            let _known = scan.function(id);
+        }
+        let addresses = files.iter().map(|file| std::ptr::from_ref(*file).addr());
+        Self {
+            refused: addresses.zip(scan.refused).collect(),
+            rebound: scan.rebound,
+            grown: scan.grown.into_iter().map(|(_, field, _)| field).collect(),
+        }
+    }
+
+    /// Whether `name` may come to hold another collection than its first.
+    pub(super) fn rebinds(&self, name: &str) -> bool {
+        self.rebound.contains(name)
+    }
+
+    /// Whether something changes the collection a field `name` holds in place.
+    pub(super) fn grows(&self, name: &str) -> bool {
+        self.grown.contains(name)
+    }
+
+    /// What `file`, one of the project's, does that has to be refused.
+    pub(super) fn refused(&self, file: &DartFile) -> Refused {
+        let address = std::ptr::from_ref(file).addr();
+        self.refused.get(&address).cloned().unwrap_or_default()
+    }
+}
+
+/// Scans each function until the summaries of what it calls stay the same.
+fn settle(scan: &mut Scan<'_>) {
+    let count = scan.project.functions.len();
+    // Those that do little go first, so that what a large function calls is
+    // known by the time it is scanned.
+    let mut waiting: BTreeSet<(usize, usize)> = (0..count).map(|id| (0, id)).collect();
+    let mut sizes = vec![0_usize; count];
+    let mut scans = vec![0_usize; count];
+    while let Some((_, id)) = waiting.pop_first() {
+        let mut summary = scan.function(id);
+        if let Some(size) = sizes.get_mut(id) {
+            // One that waits keeps the place it waits in.
+            *size = (*size).max(scan.applied.len());
+        }
+        let Some(known) = scan.known.get(id).cloned() else {
+            continue;
+        };
+        if let Some(times) = scans.get_mut(id) {
+            *times = times.saturating_add(1);
+            if *times > SETTLING {
+                summary.join(scan, &known);
+            }
+        }
+        if summary == *known {
+            continue;
+        }
+        if let Some(known) = scan.known.get_mut(id) {
+            *known = Rc::new(summary);
+        }
+        let callers = scan.callers.get(id).cloned().unwrap_or_default();
+        let callers = callers.into_iter();
+        waiting.extend(callers.map(|caller| (sizes.get(caller).copied().unwrap_or(0), caller)));
+    }
+}
+
+impl Summary {
+    /// Adds what an earlier scan found, and takes all ways on as one.
+    fn join(&mut self, scan: &mut Scan<'_>, known: &Self) {
+        self.changes.extend(known.changes.iter().cloned());
+        for (changed, read) in &known.apart {
+            self.apart.entry(*changed).or_default().extend(read);
+        }
+        self.answers.extend(&known.answers);
+        self.opened.extend(&known.opened);
+        let mut heaps = std::mem::take(&mut self.heaps).into_iter();
+        let one = heaps.next().map(|mut first| {
+            first.join(&mut scan.things, heaps.chain(known.heaps.iter().cloned()));
+            first
+        });
+        self.heaps = one.map_or_else(|| known.heaps.clone(), |one| vec![one]);
+    }
+}

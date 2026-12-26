@@ -1,0 +1,369 @@
+// Finds the constants a function decides on ([OVERWATCH-GUARDS]).
+//
+// Only the place of a constant in the syntax counts: an operand of an equality,
+// a pattern, a key or member of a table the function looks into, an argument
+// of a call that is itself a condition. No function is recognised by its name.
+
+namespace overwatch
+
+(** The constants that steer a function. *)
+module Guards
+    CONDITIONS = ["if", "elif", "while", "when", "unless", "guard", "match", "&&", "||", "!", "and", "or", "not"]
+    AFTER_CONDITION = ["&&", "||", "and", "or", "?", "==", "!=", "===", "!==", "then", "->"]
+    BEFORE_RESULT = ["=>", "->", "=", "return", ":"]
+    // F#: what may stand on a line before a value that `=` compares.
+    BEFORE_COMPARISON = ["if", "elif", "when", "&&", "||", "not", "->", "then", "else", "="]
+
+    (** One constant that steers a function. `at` is its token. *)
+    export type Guard =
+        at : int
+        value : string
+        isNumber : bool
+
+    (** What the functions of a file can see: every binding by its name, and
+        the names bound outside all functions. *)
+    export type Scope =
+        file : Source::File
+        lang : string
+        local : Map<string, List<Tables::Binding>>
+        shared : Map<string, Tables::Binding>
+
+    (** The scope of a file with the bindings `found` and the functions and
+        tests `units`. A shared name that is bound twice stands for nothing. *)
+    export scopeOf (f, lang, found : List<Tables::Binding>, units : List<Units::Unit>) =
+        outside = (foldList (found, Outside(units = units, kept = []), \(s, b) => keepOutside (s, b))).kept
+        counts = foldList (outside, Map (), \(m, b) => mapSet (m, b.name, satAdd (mapGet (m, b.name) ?: 0, 1)))
+        once = filterList (outside, \b => (mapGet (counts, b.name) ?: 0) == 1)
+        Scope(file = f, lang = lang, local = foldList (found, Map (), \(m, b) => mapSet (m, b.name, listAppend (mapGet (m, b.name) ?: [], b))), shared = foldList (once, Map (), \(m, b) => mapSet (m, b.name, b)))
+
+    // The units still ahead, and the bindings found between them.
+    type Outside =
+        units : List<Units::Unit>
+        kept : List<Tables::Binding>
+
+    keepOutside (s, b : Tables::Binding) = match s.units
+        [] => s(kept = listAppend (s.kept, b))
+        [u, ...rest] => match b.at >= u.to
+            true => keepOutside (s(units = rest), b)
+            false => match b.at >= u.from
+                true => s
+                false => s(kept = listAppend (s.kept, b))
+
+    (** What `name` stands for in tokens `from`–`to`: the last value given there
+        before `i`, or the shared one. *)
+    export boundTo (scope : Scope, name, from, i) =
+        here = filterList (mapGet (scope.local, name) ?: [], \b => b.at >= from && b.at < i)
+        match listGet (here, satSub (listLength here, 1))
+            Success b => Success(value = b)
+            Error _ => mapGet (scope.shared, name)
+
+    (** What a function has to ask a table about: its parameters `given`, the
+        names that `binders` give a value where the table stands, and, when it
+        is `owned` by an object or a module, whatever that holds. *)
+    export type Has =
+        given : List<string>
+        binders : List<Binders::Binder>
+        owned : bool
+
+    (** The guards of the function in tokens `from`–`to`, which has `has`. *)
+    export of (scope : Scope, has : Has, from, to) =
+        direct = fold (range (from, to), [], \(acc, i) => addAt (acc, scope, has, from, i))
+        named = foldList (mentioned (scope, from, to), [], \(acc, b) => listConcat (acc, tableGuards (scope.file, Lookups::tableOf (scope.file, b.from, b.to))))
+        listConcat (direct, named)
+
+    // True when `name` stands for something that the function has at `i`.
+    knows (scope, has : Has, from, i, name) =
+        has.owned || listContains (has.given, name) || isBound (scope, name, from, i) || !isEmpty (filterList (has.binders, \b => b.name == name && b.at < i && i < b.until))
+
+    isBound (scope, name, from, i) = match boundTo (scope, name, from, i)
+        Error _ => false
+        Success _ => true
+
+    addAt (acc, scope, has, from, i) =
+        f = scope.file
+        match (Source::tok (f, i)).kind
+            Lexer::Text => listConcat (acc, literalGuard (scope, i, i))
+            Lexer::Number => listConcat (acc, literalGuard (scope, i, i))
+            Lexer::Word => listConcat (acc, constantGuard (scope, from, i))
+            Lexer::Dynamic => acc
+            Lexer::Mark => match Source::mate (f, i) > i && Lookups::looksInto (f, scope.lang, from, i, \name => knows (scope, has, from, i, name))
+                true => listConcat (acc, tableGuards (f, i))
+                false => acc
+
+    // The guard that the literal at `value` makes at place `i`.
+    literalGuard (scope, i, value) =
+        f = scope.file
+        t = Source::tok (f, value)
+        isNumber = Source::isNumber (f, value)
+        text = match isNumber && isNegative (f, value)
+            true => "-${t.text}"
+            false => t.text
+        match steers (scope, i)
+            false => []
+            true => [Guard(at = value, value = text, isNumber = isNumber)]
+
+    (** True when a minus sign, not a subtraction, stands before `i`. *)
+    export isNegative (f, i) =
+        prev = satSub (i, 1)
+        operand = (Source::isWord (f, satSub (prev, 1)) && !Flows::isReserved (Source::sym (f, satSub (prev, 1)))) || Source::isLiteral (f, satSub (prev, 1)) || listContains ([")", "]"], Source::sym (f, satSub (prev, 1)))
+        Source::sym (f, prev) == "-" && !operand
+
+    // A name that stands for one literal, compared or matched like the literal.
+    constantGuard (scope, from, i) =
+        f = scope.file
+        plain = !listContains ([".", "::"], Source::sym (f, satSub (i, 1))) || isUpper (Source::sym (f, i))
+        match boundTo (scope, Source::sym (f, i), from, i)
+            Error _ => []
+            Success b => match plain && b.at != i && isOneLiteral (f, b)
+                true => literalGuard (scope, i, Tables::literalIn (f, b.from, b.to))
+                false => []
+
+    isUpper name = toUpperCase name == name
+
+    isOneLiteral (f, b : Tables::Binding) =
+        at = Tables::literalIn (f, b.from, b.to)
+        at >= 0 && satSub (b.to, b.from) <= 2 && satAdd (at, 1) == b.to
+
+    // --- Places ---
+
+    // True for a constant that is compared with a value, matched as a pattern,
+    // or handed to a call that is a condition.
+    steers (scope, i) =
+        f = scope.file
+        start = operandStart (f, i)
+        end = operandEnd (f, i, start)
+        !isPiece (f, i) && (isCompared (f, scope.lang, start, end) || isMatched (f, scope.lang, start, end) || isAsked (f, scope.lang, start))
+
+    (** True for a string that `+` joins to another value, so that neither is
+        the whole text. *)
+    export isPiece (f, i) =
+        Source::isText (f, i) && (Source::sym (f, satAdd (i, 1)) == "+" || Source::sym (f, satSub (i, 1)) == "+")
+
+    // `&"a"`, `-1` and `("a")` are the operand `"a"`.
+    operandStart (f, i) =
+        prev = Source::sym (f, satSub (i, 1))
+        isMacro = Source::sym (f, satSub (i, 2)) == "!" && Source::isWord (f, satSub (i, 3))
+        wrapped = !isMacro && prev == "(" && Source::sym (f, satAdd (i, 1)) == ")" && !Source::isWord (f, satSub (i, 2))
+        match wrapped || prev == "&" || (prev == "-" && isNegative (f, i))
+            true => operandStart (f, satSub (i, 1))
+            false => i
+
+    operandEnd (f, i, start) = match Source::mate (f, start) > i
+        true => Source::past (f, start)
+        false => satAdd (i, 1)
+
+    isCompared (f, lang, start, end) =
+        left = Source::sym (f, satSub (start, 1))
+        right = Source::sym (f, end)
+        sharp = lang == "fsharp" && (left == "<>" || right == "<>" || weighs (f, satSub (start, 1)) || weighs (f, end))
+        listContains (Lookups::EQUALITIES, left) || listContains (Lookups::EQUALITIES, right) || sharp
+
+    // F# writes `=` between two values it compares, and also after `let`, in a
+    // record and in an argument list to give a name its value.
+    weighs (f, i) = Source::sym (f, i) == "=" && !givesValue (f, Source::before (f, i), (Source::tok (f, i)).depth)
+
+    givesValue (f, i, depth) =
+        t = Source::tok (f, i)
+        here = Source::sym (f, i)
+        match i < 0 || t.depth < depth || here == ";" || here == ","
+            true => holdsFields (f, i, depth)
+            false => match listContains (BEFORE_COMPARISON, here)
+                true => false
+                false => match t.first || listContains (["let", "and", "member", "use"], here)
+                    true => holdsFields (f, i, depth) || listContains (["let", "and", "member", "use", "static", "override", "default", "abstract", "type", "module"], here)
+                    false => givesValue (f, Source::before (f, i), depth)
+
+    // True in `{ Name = "a" }` and in `Boat(Name = "a")`, where the parenthesis
+    // touches the name before it.
+    holdsFields (f, i, depth) =
+        open = match (Source::tok (f, i)).depth < depth
+            true => i
+            false => Source::around (f, i)
+        name = Source::tok (f, satSub (open, 1))
+        touches = Source::isWord (f, satSub (open, 1)) && satAdd (name.col, byteLength name.text) == (Source::tok (f, open)).col
+        Source::sym (f, open) == "{" || (Source::sym (f, open) == "(" && touches)
+
+    // --- Patterns ---
+
+    // JavaScript has `case` labels only: its `=>` is always a function. PHP
+    // writes `=>` in arrays too, but its arms stand in braces.
+    isMatched (f, lang, start, end) =
+        open = Source::around (f, start)
+        hasArms = match lang
+            "javascript" => false
+            "typescript" => false
+            "php" => Source::sym (f, open) == "{"
+            _ => !inQuestion (f, start, 0)
+        // A question in Rust: `if matches! (name, "a" | "b")`.
+        joins = !listContains (["javascript", "typescript", "php"], lang) && isAlternative (f, start, end)
+        isField = hasArms && open >= 0 && Source::sym (f, satSub (start, 1)) == ":"
+        last = match lang == "kotlin" || lang == "php"
+            true => max (end, satAdd (pastLabels (f, start), 1))
+            false => end
+        inCase (f, start, 0) || joins || (hasArms && opensArm (f, start, last, 0)) || (isField && opensRecord (f, open))
+
+    // After `when` or `if` an arm asks about what it matched, and after `in` it
+    // looks into a table: `x when x.EndsWith ("a") ->`, `in listOf ("a") ->`.
+    inQuestion (f, i, steps) =
+        here = Source::sym (f, i)
+        match steps > Knobs::PATTERN_TOKENS || i < 0 || listContains (["|", "=>", "->", "{", ";", "case"], here)
+            true => false
+            false => match listContains (["when", "if", "where", "in"], here)
+                true => true
+                false => match (Source::tok (f, i)).first
+                    true => false
+                    false => inQuestion (f, beforeArgument (f, i), satAdd (steps, 1))
+
+    // Index of the token before `i`; from a comma, the bracket around it.
+    beforeArgument (f, i) = match Source::sym (f, satSub (i, 1)) == ","
+        true => Source::around (f, i)
+        false => Source::before (f, i)
+
+    (** The last of the literals that commas join to the one at `i`, as in
+        `case "a", "b":` and `"a", "b" -> …`. *)
+    export pastLabels (f, i) = match Source::sym (f, satAdd (i, 1)) == "," && Source::isLiteral (f, satAdd (i, 2))
+        true => pastLabels (f, satAdd (i, 2))
+        false => i
+
+    // `case {"kind": "a"}:` and `Token { kind: "a" } =>` match a field.
+    opensRecord (f, open) =
+        start = patternStart (f, open)
+        inCase (f, start, 1) || (Source::sym (f, satSub (start, 1)) != "=>" && opensArm (f, start, Source::past (f, open), 1))
+
+    // After `case` or C#'s `is`, alone or in a list of labels.
+    inCase (f, start, steps) =
+        prev = satSub (start, 1)
+        match Source::sym (f, prev)
+            "case" => true
+            "is" => true
+            "not" => Source::sym (f, satSub (prev, 1)) == "is"
+            "," => labelBefore (f, prev, steps)
+            "|" => labelBefore (f, prev, steps)
+            "||" => labelBefore (f, prev, steps)
+            "or" => labelBefore (f, prev, steps)
+            _ => match opensPattern (f, prev) && steps < Knobs::PATTERN_TOKENS
+                true => inCase (f, patternStart (f, prev), satAdd (steps, 1))
+                false => false
+
+    labelBefore (f, sep, steps) =
+        at = satSub (sep, 1)
+        match (Source::isLiteral (f, at) || Source::isWord (f, at)) && steps < Knobs::LABEL_STEPS
+            true => inCase (f, at, satAdd (steps, 1))
+            false => false
+
+    // `Some(`, `(` and `[` can start a pattern around the literal.
+    opensPattern (f, i) = Source::mate (f, i) > i
+
+    patternStart (f, open) = match Source::isWord (f, satSub (open, 1)) && Source::sym (f, satSub (open, 1)) != "case"
+        true => satSub (open, 1)
+        false => open
+
+    // `"a" | "b"`: strings are joined by `|` only in patterns. After an answer
+    // it starts the next arm.
+    isAlternative (f, start, end) =
+        left = Source::sym (f, satSub (start, 1))
+        Source::isText (f, start) && (left == "|" || (Source::sym (f, end) == "|" && !listContains (BEFORE_RESULT, left)))
+
+    // Followed by the arrow of an arm, past alternatives, a guard, or the rest
+    // of the pattern it is in.
+    opensArm (f, start, end, steps) =
+        isResult = listContains (BEFORE_RESULT, Source::sym (f, satSub (start, 1))) && steps == 0
+        match steps > Knobs::PATTERN_TOKENS || isResult
+            true => false
+            false => match Source::sym (f, end)
+                "=>" => true
+                "->" => true
+                "|" => opensArm (f, satAdd (end, 1), Source::past (f, satAdd (end, 1)), satAdd (steps, 1))
+                "||" => opensArm (f, satAdd (end, 1), Source::past (f, satAdd (end, 1)), satAdd (steps, 1))
+                "or" => opensArm (f, satAdd (end, 1), Source::past (f, satAdd (end, 1)), satAdd (steps, 1))
+                "if" => arrowAhead (f, end, 0)
+                "when" => arrowAhead (f, end, 0)
+                _ => aroundArm (f, start, steps)
+
+    aroundArm (f, start, steps) =
+        open = Source::around (f, start)
+        next = Source::sym (f, Source::past (f, open))
+        match open >= 0 && Source::mate (f, open) > open && listContains (["=>", "->", "|", "if", "when", ")", ","], next)
+            true => opensArm (f, patternStart (f, open), Source::past (f, open), satAdd (steps, 1))
+            false => false
+
+    arrowAhead (f, i, steps) = match Source::sym (f, i)
+        "=>" => true
+        "->" => true
+        _ => match steps > Knobs::PATTERN_TOKENS || (Source::tok (f, satAdd (i, 1))).first
+            true => false
+            false => arrowAhead (f, Source::past (f, i), satAdd (steps, 1))
+
+    // --- Questions ---
+
+    // An argument of a call whose answer is a condition, what such a call is
+    // made on, or what is looked for in `"…" in text`.
+    isAsked (f, lang, start) =
+        Source::sym (f, satAdd (start, 1)) == "in" || isArgument (f, start) || isReceiver (f, start) || (lang == "fsharp" && isApplied (f, start))
+
+    // F#'s `text.EndsWith "…"`, without parentheses.
+    isApplied (f, start) =
+        prev = satSub (start, 1)
+        Source::isWord (f, prev) && isMember (f, prev) && isCondition (f, Source::chainStart (f, prev), satAdd (start, 1))
+
+    isArgument (f, start) =
+        open = Source::around (f, start)
+        called = open > 0 && Source::sym (f, open) == "(" && Source::isWord (f, satSub (open, 1))
+        match called
+            false => false
+            true => comparesTwo (f, open) && isCondition (f, Source::chainStart (f, satSub (open, 1)), Source::past (f, open))
+
+    // `same (text, "a")` and `text.same ("a")` may compare two things. A call
+    // that takes more is told something, and one that takes less makes it.
+    // C#'s `StringComparison.Ordinal` only says how to compare.
+    comparesTwo (f, open) = match listLength (filterList (Tables::items (f, open), \p => !isOption (f, p)))
+        1 => isMember (f, satSub (open, 1))
+        2 => true
+        _ => false
+
+    isOption (f, p : Tables::Item) =
+        name = Source::sym (f, p.from)
+        satAdd (p.from, 3) == p.to && Source::isWord (f, p.from) && toLowerCase (take (name, 1)) != take (name, 1) && isMember (f, satAdd (p.from, 2))
+
+    isMember (f, i) = listContains ([".", "?."], Source::sym (f, satSub (i, 1)))
+
+    // `"…".equals (text)`: only a call that is given a name asks something.
+    isReceiver (f, start) =
+        open = satAdd (start, 3)
+        called = Source::sym (f, satAdd (start, 1)) == "." && Source::isWord (f, satAdd (start, 2)) && Source::sym (f, open) == "("
+        called && !isEmpty (Source::firstWord (f, satAdd (open, 1), Source::mate (f, open))) && isCondition (f, start, Source::past (f, open))
+
+    // True when what stands in tokens `first`–`end` is a condition.
+    isCondition (f, first, end) =
+        left = Source::sym (f, satSub (first, 1))
+        // Rust's `|| f ("a")` only says what to do later.
+        isLater = left == "||" && listContains (["(", ",", "="], Source::sym (f, satSub (first, 2)))
+        // What is done with the answer of `ask ("a").map (…)` is no question.
+        isPart = listContains ([".", "?."], Source::sym (f, end))
+        isAnswered = !isLater && !isPart && (left != "match" || Branches::isBool (Source::sym (f, armAfter (f, end))))
+        heads = left == "(" && listContains (CONDITIONS, Source::sym (f, satSub (first, 2)))
+        isAnswered && (heads || listContains (CONDITIONS, left) || listContains (AFTER_CONDITION, Source::sym (f, end)))
+
+    // The first pattern of a match whose head ends at `i`.
+    armAfter (f, i) = match listContains (["{", ":", "case", "|"], Source::sym (f, i))
+        true => armAfter (f, satAdd (i, 1))
+        false => i
+
+    // --- Tables ---
+
+    tableGuards (f, open) = match open < 0
+        true => []
+        false =>
+            keys = filterList (Tables::cells (f, open), \c => c.col == 0)
+            mapList (keys, \c => Guard(at = c.at, value = (Source::tok (f, c.at)).text, isNumber = Source::isNumber (f, c.at)))
+
+    // The bindings a function mentions, each once.
+    mentioned (scope, from, to) =
+        names = fold (range (from, to), Map (), \(m, i) => addMention (m, scope, from, i))
+        mapValues names
+
+    addMention (m, scope, from, i) = match Source::isWord (scope.file, i)
+        false => m
+        true => match boundTo (scope, Source::sym (scope.file, i), from, i)
+            Error _ => m
+            Success b => mapSet (m, b.name, b)

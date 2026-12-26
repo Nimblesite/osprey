@@ -4,7 +4,7 @@
 # handle liveness, kill/reap/exit/capture outcomes, watchdog replacement/room,
 # `spawnArgv` stdio dispatch + `runArgv` tail drain (#786), and tree-freeze rules (#787)
 # via `ir_lean`, replay all 50 theorems in Osprey's proof kernel across gc, arc and wasm32,
-# then verify all 27 LLVM IR mutants lose their theorems in Lean's kernel.
+# then verify all 28 LLVM IR mutants lose their theorems in Lean's kernel.
 #   process-rules-ir-lean.sh <osprey> [cc]
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -12,6 +12,7 @@ out="$root/target/proof/process-rules-ir-lean"
 tools="$root/src/toolchain/benchmarks/proof/tools"
 runtime="$root/src/toolchain/compiler/runtime"
 source "$root/scripts/proof/replay.sh"
+source "$root/scripts/proof/ir-import.sh"
 cc=${2:-${OSPREY_PROOF_CLANG:-cc}}
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 mkdir -p "$out/emitted" "$out/mutations"
@@ -31,7 +32,7 @@ lean_path=$(lake env printenv LEAN_PATH)
 translate() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
-  "$mlir_bin/mlir-translate" --import-llvm "$ir" 2> /dev/null | "$mlir_bin/mlir-opt" --mlir-print-op-generic > "$dir/emitted.mlir"
+  import_ir "$ir" "$dir/emitted.mlir"
   "$out/ir_lean" "$dir/emitted.mlir" EmittedProcessRt --allow-declared > "$dir/EmittedProcessRt.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedProcessRt.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedProcessRt.lean" >&2
@@ -40,12 +41,26 @@ translate() {
   lake env lean -DwarningAsError=true --root="$dir" -o "$dir/EmittedProcessRt.olean" "$dir/EmittedProcessRt.lean"
 }
 
-prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedProcessRules.olean" EmittedProcessRules.lean; }
+prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/$2.olean" "$2.lean"; }
 
 translate "$out/emitted.ll" "$out/emitted"
 grep -m1 'Translated 13 of 13' "$out/emitted/EmittedProcessRt.lean"
-prove_module "$out/emitted"
+prove_module "$out/emitted" EmittedProcessStatus
+prove_module "$out/emitted" EmittedProcessRules
 
+spawn_replay_chunks "$out/emitted" EmittedProcessStatus process_status 5 \
+  "EmittedProcessStatus.exit_status_exact=propext, Quot.sound" \
+  "EmittedProcessStatus.exit_status_exited_forall=propext, Quot.sound" \
+  "EmittedProcessStatus.exit_status_fallback_forall=propext, Quot.sound" \
+  EmittedProcessStatus.capture_status_exact=none \
+  EmittedProcessStatus.capture_status_signal_disjoint_forall=none \
+  EmittedProcessStatus.capture_status_normal_forall=none \
+  EmittedProcessStatus.capture_status_dead_forall=none \
+  "EmittedProcessStatus.exit_status_signal_negative_forall=propext, Quot.sound" \
+  "EmittedProcessStatus.capture_signal_exact=propext, Quot.sound" \
+  "EmittedProcessStatus.capture_signal_dead_forall=propext, Quot.sound" \
+  "EmittedProcessStatus.capture_signal_negative_refused_forall=propext, Quot.sound" \
+  "EmittedProcessStatus.capture_signal_nonneg_exact_forall=propext, Quot.sound"
 spawn_replay_chunks "$out/emitted" EmittedProcessRules process_rules 10 \
   EmittedProcessRules.kill_outcome_exact=none \
   EmittedProcessRules.kill_dead_handle=none \
@@ -65,13 +80,6 @@ spawn_replay_chunks "$out/emitted" EmittedProcessRules process_rules 10 \
   EmittedProcessRules.live_watchdog_kept=none \
   EmittedProcessRules.room_below_capacity=none \
   EmittedProcessRules.full_table_refused=none \
-  EmittedProcessRules.exit_status_exact=none \
-  EmittedProcessRules.exit_status_exited_forall=none \
-  EmittedProcessRules.exit_status_fallback_forall=none \
-  EmittedProcessRules.capture_status_exact=none \
-  EmittedProcessRules.capture_status_signal_disjoint_forall=none \
-  EmittedProcessRules.capture_status_normal_forall=none \
-  EmittedProcessRules.capture_status_dead_forall=none \
   EmittedProcessRules.stdio_mode_exact=none \
   EmittedProcessRules.stdio_out_of_range_bad=none \
   EmittedProcessRules.stdio_stdin_rejects_pipe_and_write=none \
@@ -87,37 +95,35 @@ spawn_replay_chunks "$out/emitted" EmittedProcessRules process_rules 10 \
   EmittedProcessRules.tree_freeze_more_exact=none \
   EmittedProcessRules.tree_freeze_terminates_at_bound=none \
   EmittedProcessRules.tree_freeze_stops_at_fixpoint=none \
-  EmittedProcessRules.reap_action_exact=none \
+  "EmittedProcessRules.reap_action_exact=propext, Quot.sound" \
   EmittedProcessRules.reap_action_seen_exit=none \
   EmittedProcessRules.reap_action_running_never_reaped=none \
   EmittedProcessRules.reap_action_host_reaped_no_kill=none \
-  EmittedProcessRules.exit_status_signal_negative_forall=propext \
-  "EmittedProcessRules.capture_signal_exact=propext, Quot.sound" \
-  "EmittedProcessRules.capture_signal_dead_forall=propext, Quot.sound" \
-  "EmittedProcessRules.capture_signal_negative_refused_forall=propext, Quot.sound" \
-  "EmittedProcessRules.capture_signal_nonneg_exact_forall=propext, Quot.sound" \
   "EmittedProcessRules.reap_action_nonneg_not_one_none=propext, Quot.sound"
 await_all
 
-reject() {
-  local fault=$1 edit=$2 dir="$out/mutations/$1"
-  shift 2
+reject_in() {
+  local module=$1 fault=$2 edit=$3 dir="$out/mutations/$2"
+  shift 3
   sed -E "$edit" "$out/emitted.ll" > "$dir.ll"
   if cmp -s "$out/emitted.ll" "$dir.ll"; then
     echo "the $fault mutation changed nothing" >&2
     return 1
   fi
   translate "$dir.ll" "$dir"
-  if prove_module "$dir" > "$dir/proof.log" 2>&1; then
+  if prove_module "$dir" "$module" > "$dir/proof.log" 2>&1; then
     echo "accepted $fault" >&2
     return 1
   fi
   local theorem
   for theorem in "$@"; do
-    kernel_rejected_at EmittedProcessRules.lean "$theorem" "$dir/proof.log" || return 1
+    kernel_rejected_at "$module.lean" "$theorem" "$dir/proof.log" || return 1
     echo "REJECT $fault at $theorem"
   done
 }
+
+reject() { reject_in EmittedProcessRules "$@"; }
+reject_status() { reject_in EmittedProcessStatus "$@"; }
 
 # 1. A refused kill reported as Success.
 spawn reject refusal-ignored 's/i64 -2, i64 0/i64 0, i64 0/' kill_outcome_exact kill_running_refused
@@ -138,19 +144,21 @@ spawn reject replace-live 's/xor i1 %0, true/xor i1 %0, false/' live_watchdog_ke
 # 9. A group registered past the end of a full table.
 spawn reject full-table-accepted 's/icmp slt i64 %0, %1/icmp sle i64 %0, %1/' full_table_refused
 # 10. A signal death reported as positive +N instead of -N (collides with exit codes).
-spawn reject signal-not-negated 's/sub nsw i64 0, %3/add nsw i64 0, %3/' exit_status_exact
+spawn reject_status signal-not-negated 's/sub nsw i64 0, %3/add nsw i64 0, %3/' exit_status_exact
+# 10b. The right negation with a promise it cannot keep: every positive signal is poison ([IR-LEAN-POISON]).
+spawn reject_status signal-false-promise 's/sub nsw i64 0, %3/sub nuw i64 0, %3/' exit_status_exact
 # 11. Normal exit code dropped in favor of the signal/fallback path.
-spawn reject exit-status-drops-exited '/@osp_process_exit_status/,/^}/ s/select i1 %0, i64 %1, i64 %9/select i1 %0, i64 %9, i64 %9/' exit_status_exact
+spawn reject_status exit-status-drops-exited '/@osp_process_exit_status/,/^}/ s/select i1 %0, i64 %1, i64 %9/select i1 %0, i64 %9, i64 %9/' exit_status_exact
 # 12. Fallback code dropped in favor of exit_code when neither exited nor signaled.
-spawn reject exit-status-drops-fallback '/@osp_process_exit_status/,/^}/ s/select i1 %7, i64 %8, i64 %4/select i1 %7, i64 %8, i64 %1/' exit_status_exact
+spawn reject_status exit-status-drops-fallback '/@osp_process_exit_status/,/^}/ s/select i1 %7, i64 %8, i64 %4/select i1 %7, i64 %8, i64 %1/' exit_status_exact
 # 13. runStatus reports exit code even when a signal ended the process.
-spawn reject capture-signal-ignored 's/i64 -2, i64 %1/i64 %1, i64 %1/' capture_status_exact
+spawn reject_status capture-signal-ignored 's/i64 -2, i64 %1/i64 %1, i64 %1/' capture_status_exact
 # 14. Dead capture handle leaks exit code instead of -1 in runStatus.
-spawn reject capture-dead-status-leaks '/@osp_capture_status_outcome/,/^}/ s/select i1 %0, i64 %5, i64 -1/select i1 %0, i64 %5, i64 %1/' capture_status_exact
+spawn reject_status capture-dead-status-leaks '/@osp_capture_status_outcome/,/^}/ s/select i1 %0, i64 %5, i64 -1/select i1 %0, i64 %5, i64 %1/' capture_status_exact
 # 15. runSignal accepts a negative signal on a live handle.
-spawn reject capture-neg-signal-accepted '/@osp_capture_signal_outcome/,/^}/ s/select i1 %0, i64 %3, i64 -1/select i1 %0, i64 %1, i64 -1/' capture_signal_exact
+spawn reject_status capture-neg-signal-accepted '/@osp_capture_signal_outcome/,/^}/ s/select i1 %0, i64 %3, i64 -1/select i1 %0, i64 %1, i64 -1/' capture_signal_exact
 # 16. Dead capture handle leaks raw signal instead of -1 in runSignal.
-spawn reject capture-dead-signal-leaks '/@osp_capture_signal_outcome/,/^}/ s/select i1 %0, i64 %3, i64 -1/select i1 %0, i64 %3, i64 %1/' capture_signal_exact
+spawn reject_status capture-dead-signal-leaks '/@osp_capture_signal_outcome/,/^}/ s/select i1 %0, i64 %3, i64 -1/select i1 %0, i64 %3, i64 %1/' capture_signal_exact
 # 17. Out-of-range stdio stream 3 accepted instead of BAD (#786).
 spawn reject stdio-stream-oob-accepted '/@osp_stdio_mode_kind/,/^}/ s/icmp ugt i64 %0, 2/icmp ugt i64 %0, 3/' stdio_mode_exact
 # 18. Bare `>` with empty path opens a write file (#786).
@@ -170,7 +178,7 @@ spawn reject tree-freeze-past-bound '/@osp_tree_freeze_more/,/^}/ s/icmp slt i64
 # 25. Tree freeze ignores fixpoint and keeps spinning (#787).
 spawn reject tree-freeze-ignores-fixpoint '/@osp_tree_freeze_more/,/^}/ s/and i1 %0, %4/or i1 %0, %4/' tree_freeze_more_exact
 # 26. Reap action kills group even when leader has not exited or was host-reaped (#787).
-spawn reject reap-kills-reused-pid '/@osp_process_reap_action/,/^}/ s/select i1 %2, i64 2, i64 %3/select i1 %2, i64 2, i64 2/' reap_action_running_never_reaped reap_action_host_reaped_no_kill
+spawn reject reap-kills-reused-pid '/@osp_process_reap_action/,/^}/ s/select i1 %2, i64 2, i64 %3/select i1 %2, i64 2, i64 2/' reap_action_exact reap_action_running_never_reaped reap_action_host_reaped_no_kill
 # 27. Reap action skips group kill on exited leader (#787).
-spawn reject reap-skips-group-kill '/@osp_process_reap_action/,/^}/ s/select i1 %2, i64 2, i64 %3/select i1 %2, i64 1, i64 %3/' reap_action_seen_exit
+spawn reject reap-skips-group-kill '/@osp_process_reap_action/,/^}/ s/select i1 %2, i64 2, i64 %3/select i1 %2, i64 1, i64 %3/' reap_action_exact reap_action_seen_exit
 await_all

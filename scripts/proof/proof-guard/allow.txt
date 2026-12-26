@@ -1,0 +1,90 @@
+# The website.
+src/toolchain/website/src/index.html | 3 lines | the language has a proof kernel and a Proof Workbench, which the page shows; it claims no proof of shipped code
+src/toolchain/website/src/_includes/proof-trace.njk | "Proved" if loop.first else "Rejected" | labels the four versions of `grow` that the proof pages walk through, with their proof linked
+src/toolchain/website/src/docs/index.md | [Formal verification](/docs/proofs/formal-verification/) | a link to the page of that name
+src/toolchain/website/src/docs/for-ai.md | [Formal verification](/docs/proofs/formal-verification/) | a link to the page of that name
+src/toolchain/website/src/docs/apps.md | its DSP comes with formal proofs | about Perception, whose proofs are in its own repository
+src/toolchain/website/src/docs/testing.md | [formal verification](/docs/proofs/formal-verification/) proves a property for every input | says what the method does, beside a link to it
+src/toolchain/website/src/docs/guarantees.md | 8 lines | compares kinds of checks and says what is not proved or only planned
+src/toolchain/website/src/docs/memory.md | 2 lines | the heading and the first sentence of a list whose entries each cite their proof files
+src/toolchain/website/src/docs/proofs/dependent-types.md | 9 lines | theorems that readers write in their own `dependent` module; the page says the kernel does not prove yet that a function follows them
+src/toolchain/website/src/docs/proofs/index.md | 8 lines | what Osprey's kernel can check, with dated results for Lean, Mathlib and OpenAI proofs; none of them is about Osprey's own code
+src/toolchain/website/src/docs/proofs/formal-verification.md | 20 lines | explains the terms, quotes one theorem and names books; claims about Osprey's code cite their proof files, and the audio proofs are Perception's
+src/toolchain/website/src/docs/proofs/how-proofs-check-code.md | 4 lines | walks through the proof of `grow` and says what it does not cover
+src/toolchain/website/src/blog/2026-07-23-perceus-arc-in-osprey.md | It does not formally verify the Koka implementation | what the Perceus paper proves and does not; the post says Osprey inherits no proof from it
+src/toolchain/website/src/blog/2026-07-25-semver-is-all-lies-please-stop.md | the number has not proved any of that | the everyday word, about version numbers
+src/toolchain/website/src/blog/2026-11-24-synth-prism-proven-dsp.md | 11 lines | a post about Perception's audio proofs, which are in the Perception repository
+src/toolchain/website/src/blog/2026-12-06-splitting-osprey-into-four-repositories.md | ### Emitted-IR formal verification ratchet | a heading; the paragraph under it cites a proof file
+src/toolchain/website/src/blog/2026-12-13-designing-osprey-error-model-proofs-benchmarks-review.md | 7 lines | a dated post; the correction at its top says these theorems are about hand-written models of the design, not about the compiler
+# Specs of things that are not built: their status line says so.
+docs/specs/compiler/README.md | mandatory output formal verification (`EmissionCertificate`). Specified, not built. | an index entry that says so itself
+docs/specs/compiler/SoftCodedIR.md | 48 lines | a design that is not built, as its status line says: what it will have to prove, and the papers it cites
+docs/specs/compiler/Targets.md | 6 lines | only the AST model is built, as its status line says; these lines are what a verified target will have to prove
+docs/specs/language/0056-Metaprogramming.md | 7 lines | nothing in it is built, as its status line says; these lines are requirements
+docs/specs/language/0058-ContractsAndVerifiedCode.md | 29 lines | its status line says it claims no implementation: requirements, comparisons with other verifiers and cited papers
+docs/specs/language/0059-CertifiedDatalogFacts.md | 23 lines | nothing in it is built, as its status line says: what its checker and engine will have to prove, and cited papers
+docs/specs/language/README.md | 2 lines | index entries for specs 0058 and 0059, each saying what is built
+
+# Specs of the proof tools.
+docs/specs/tooling/README.md | 2 lines | index entries for the specs of the emitted-code proofs and of their coverage
+docs/specs/tooling/IrToLean.md | 12 lines | how emitted code gets a meaning in Lean and what a theorem about it can and cannot say; claims about shipped code cite their proof files
+docs/specs/tooling/ProofGuard.md | 26 lines | says what the guard asks of a proof and claims none itself
+docs/specs/tooling/Overwatch.md | are tested, not proved. | says what is not proved
+docs/papers/README.md | 2 lines | the title of a paper and what it can prove, on paper, about detectors in general; nothing about Osprey's code
+docs/specs/tooling/ProofCoverage.md | 20 lines | defines which functions count as verified and how CI holds the share; it claims no theorem of its own
+docs/specs/tooling/MathToCode.md | 6 lines | rules for formulas and their proofs: where theorems live, what a proof build has to do, and that generated code is not a proof
+docs/specs/language/0049-DependentTypesAndProofs.md | 5 lines | theorems that users write or import, which the kernel checks; the spec says nothing checks that code is what a theorem is about
+docs/specs/language/0050-TypeDisciplines.md | 9 lines | disciplines whose users write or cite theorems, words a purity test looks for, and cited papers
+docs/specs/language/0055-ProofKernelAndLeanBridge.md | 12 lines | what the kernel may accept, what a result has to report and what is still to come; it claims no theorem about the kernel or the compiler
+
+# "Proved" as the word for what an analysis in the compiler has established.
+docs/specs/language/0004-TypeSystem.md | 7 lines | what the type checker has worked out about a type or an effect row
+docs/specs/language/0017-AlgebraicEffects.md | whose effects cannot be proven is rejected | what the effect checker cannot work out
+docs/specs/language/0037-ArithmeticEffects.md | to the effect row unless proved total | what the effect checker has worked out about one operation
+docs/specs/language/0057-DartFlavorSyntax.md | could never be proven to fit the row | what the effect checker cannot work out
+docs/specs/ecosystem/PerformanceGate.md | 2 lines | the type checker's search for redundant annotations, whose results it caches
+docs/specs/compiler/0018-MemoryManagement.md | Region exits and proved last uses release | what the compiler's last-use analysis has established
+docs/specs/compiler/0018-MemoryManagement.md | codegen lowers a proved-unique drop to the paired | what the compiler's uniqueness analysis has established
+docs/specs/compiler/0018-MemoryManagement.md | emits `osp_ownership_free` for a proved-unique drop | what the compiler's uniqueness analysis has established
+docs/specs/compiler/0018-MemoryManagement.md | retain, release, proved-unique release, layout stamping | what the compiler's uniqueness analysis has established
+docs/specs/compiler/0018-MemoryManagement.md | only to targets proved to keep those borrows within the call | what the borrow checker has established about a call
+docs/specs/compiler/0018-MemoryManagement.md | may coexist only if the borrow is proved | what the borrow checker has established about a borrow
+
+# Lines that say something is not proved, or speak of other work.
+docs/specs/compiler/0018-MemoryManagement.md | No theorem covers the compiler's borrow and move rules | says that there is none
+docs/specs/compiler/0018-MemoryManagement.md | Built for accepted programs, tested, not proved. | says that it is not proved
+docs/specs/compiler/0018-MemoryManagement.md | and is sound when proved against a model | what the cited papers on Rust show
+docs/specs/compiler/0018-MemoryManagement.md | Rust's models are proved; Osprey's borrow rules are tested. | says that Osprey's rules are only tested
+docs/specs/language/0011-LightweightFibersAndConcurrency.md | No theorem covers this rule. | says that there is none
+docs/specs/tooling/SymbolicExecution.md | 4 lines | what KLEE and Kani can and cannot show, one compiler analysis and one unfinished sweep; no proof is claimed
+# Plans.
+docs/plans/README.md | 7 lines | the index of the work: what is still to be proved and in which order
+docs/plans/language/traits.md | 5 lines | a proposal with no code behind it: what a law will need proved, and published results that it cites
+docs/plans/language/any-type-matching.md | 2 lines | says that completeness is not proven and lists the proof as open work
+docs/plans/language/compile-time-metaprogramming.md | 3 lines | a plan for things that are not built: how they will be judged
+docs/plans/targets/soft-coded-ir-and-verified-emitters.md | 15 lines | a plan for things that are not built: work items and how each will be accepted
+docs/plans/proofs/contracts-and-verified-code.md | 32 lines | open work items with their acceptance, and shares measured on v0.49.0
+docs/plans/proofs/proof-performance.md | 16 lines | how long the gates take to check theorems and the work to make that shorter
+docs/plans/proofs/proof-kernel-lean-bridge-and-mathlib.md | 10 lines | open work items with their acceptance
+docs/plans/safety/error-model.md | 4 lines | what was run and measured, one analysis in the compiler, and an item that says no theorem covers the error model's rules
+docs/plans/safety/algebraic-effects-and-structured-concurrency.md | 1 lines | an open item that says no theorem covers the effect rows
+docs/plans/safety/memory-safety-and-compile-time-ownership.md | the emitted code is proved in the proof kernel; and KLEE | the plan's goal, not a result
+docs/plans/safety/memory-safety-and-compile-time-ownership.md | allocation and proved-unique free perform real cleanup | what the compiler's uniqueness analysis has established
+docs/plans/safety/memory-safety-and-compile-time-ownership.md | No theorem covers `osprey-codegen/src/arc/{borrows,phi}.rs` | says that there is none
+docs/plans/safety/memory-safety-and-compile-time-ownership.md | a mutant of `borrows.rs` or `phi.rs` fails a theorem | what the open item will have to show
+docs/plans/delivery/packages-and-split-repositories.md | verified against `AndSwap.lean` in the installed-VSIX test | a test opened that file in the editor; nothing is said to be proved
+
+# Rules, messaging and records.
+AGENTS.md | 6 lines | rules for the people and agents who work here; they claim no proof
+.agents/rules/ci.md | 1 lines | the rule that holds the share of proved code; it claims no proof
+.agents/rules/osprey-code.md | 1 lines | the rule for where theorems about formulas live
+.agents/skills/release/SKILL.md | closes the issues it proved | the everyday word: issues shown to be fixed on the release
+.agents/skills/release-review/SKILL.md | 2 lines | what a reviewer looks for
+docs/messaging/osprey.md | 2 lines | the product's own words: the domains that shipped products show, and that the kernel checks proofs about a set of programs
+docs/incidents/2026-12-14-v0.41.0-packages-not-published.md | A green publish job never proved a package was live. | the everyday word, about a CI job
+
+# Packages, tests and benchmarks.
+src/osprey/packages/ir_lean/README.md | 1 lines | what the translator is for; the theorems are in the files the gates name
+src/osprey/packages/math/README.md | No theorem of Mathlib about these functions is proved here | says that there is none
+src/osprey/tests/effects/provenance/README.md | proven; preserve the callable through a statically tracked value path | quotes a message of the compiler
+src/toolchain/benchmarks/proof/README.md | 3 lines | which Lean files the kernel speed benchmarks check; none is about Osprey's code

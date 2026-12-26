@@ -46,7 +46,7 @@ mod visit;
 pub use documented::Documented;
 pub use handler_value::{handler_function, handler_value, Clauses};
 pub use multiplicity::{OperationTable, CONTROL_KEYWORD, REPLAYABLE_KEYWORD};
-pub use pattern::row_binders;
+pub use pattern::{row_binders, tail_binder};
 pub use resume::{resumes_on_one_path, statement_value};
 pub use stack::with_stack;
 pub use stage::STATIC_STAGE_KEYWORD;
@@ -127,6 +127,16 @@ impl TypeExpr {
     #[must_use]
     pub fn is_from_contract(&self) -> bool {
         self.position.is_some_and(|position| position.line == 0)
+    }
+
+    /// Whether this names `any` anywhere: it asks for an erased value, which
+    /// is stored as a box and never inferable away.
+    #[must_use]
+    pub fn mentions_any(&self) -> bool {
+        let parts = self.generic_params.iter().chain(&self.parameter_types);
+        let inner = [&self.array_element, &self.return_type];
+        let inner = inner.into_iter().filter_map(|part| part.as_deref());
+        self.name == "any" || parts.chain(inner).any(Self::mentions_any)
     }
 
     /// A bare named type like `Int` or `Ptr`.
@@ -212,6 +222,46 @@ pub fn tuple_pattern(slots: Vec<Pattern>) -> Pattern {
 #[must_use]
 pub fn generated_name(role: &str, index: usize) -> String {
     format!("${role}{index}")
+}
+
+/// Marks a column as a [`generated_site`], above every column of a source.
+const GENERATED_SITE: u32 = 1 << 31;
+/// How many of a generated site's bits hold the column it was made from.
+const WRITTEN_COLUMN_BITS: u32 = 10;
+const WRITTEN_COLUMN: u32 = (1 << WRITTEN_COLUMN_BITS) - 1;
+/// The last ordinal a [`generated_site`] can hold.
+pub const LAST_GENERATED_ORDINAL: u32 = (GENERATED_SITE - 1) >> WRITTEN_COLUMN_BITS;
+
+/// A site of its own for the `ordinal`th thing a frontend makes from the code
+/// at `written`. The checker records types by position, so two bindings must
+/// not share one; [`written_position`] leads a message back to the source.
+#[must_use]
+pub fn generated_site(written: Position, ordinal: u32) -> Position {
+    let column = written_position(written).column.min(WRITTEN_COLUMN);
+    Position {
+        line: written.line,
+        column: GENERATED_SITE | (ordinal << WRITTEN_COLUMN_BITS) | column,
+    }
+}
+
+/// Whether `site` is one a frontend made: a [`generated_site`].
+#[must_use]
+pub const fn is_generated_site(site: Position) -> bool {
+    site.column & GENERATED_SITE != 0
+}
+
+/// Where a reader finds `site`: the code a [`generated_site`] was made from,
+/// or the position itself.
+#[must_use]
+pub fn written_position(site: Position) -> Position {
+    Position {
+        line: site.line,
+        column: if is_generated_site(site) {
+            site.column & WRITTEN_COLUMN
+        } else {
+            site.column
+        },
+    }
 }
 
 /// The compiler-declared arithmetic effect, in scope in every program and

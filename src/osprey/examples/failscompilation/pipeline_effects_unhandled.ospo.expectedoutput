@@ -1,0 +1,2 @@
+5:3: The function `quiet` performs `Arith.divideByZero`, which its declared effects do not include. Add them to its declared effects, or handle them inside `quiet`.
+10:0: Nothing handles `Arith.divideByZero` at program entry. Wrap the arithmetic in `try` (or `attempt(() => ...)`) and handle the `Result`.

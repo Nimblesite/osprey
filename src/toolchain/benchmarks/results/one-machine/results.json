@@ -1,0 +1,3931 @@
+{
+  "languages": [
+    "osprey-arc",
+    "osprey-gc",
+    "osprey-ownership",
+    "rust",
+    "rust-checked",
+    "c",
+    "csharp",
+    "dart",
+    "typescript",
+    "codon",
+    "ocaml",
+    "haskell",
+    "osprey-wasm",
+    "rust-wasm",
+    "c-wasm"
+  ],
+  "runs": {
+    "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz": {
+      "date": "2026-12-26",
+      "cpu": "Intel Xeon Processor @ 2.10GHz, 4 cores, virtual machine",
+      "os": "Ubuntu 24.04.5 LTS",
+      "tools": {
+        "Osprey": "d1e52afa",
+        "Clang": "18.1.3",
+        "Rust": "1.100.1",
+        "C compiler": "GCC 13.3.0",
+        ".NET": "10.0.404",
+        "Dart": "3.13.3",
+        "Node.js": "22.24.0",
+        "Codon": "0.20.6",
+        "OCaml": "5.4.1",
+        "GHC": "9.14.1",
+        "Wasmtime": "46.0.1",
+        "hyperfine": "1.20.0"
+      },
+      "note": "Before each program was timed, other work used at most 1.2% of the CPU. Other virtual machines took at most 0.3% while it ran. Haskell's binarytrees time is not a fair comparison: GHC built one tree instead of 1,200. Without that program, Osprey (ARC) takes 0.73× Haskell's time, not 0.91×.",
+      "runs": "30"
+    }
+  },
+  "cases": {
+    "ackermann": {
+      "osprey-arc": {
+        "status": "ok",
+        "rss": 2449408,
+        "peak_live_bytes": 21,
+        "mean": 0.06573670903333335,
+        "stddev": 0.005518600980068344,
+        "min": 0.051204900000000005,
+        "max": 0.08360851000000001,
+        "median": 0.0656761205,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-gc": {
+        "status": "ok",
+        "rss": 2465792,
+        "mean": 0.06589537200000001,
+        "stddev": 0.005896346267530918,
+        "min": 0.052314028000000005,
+        "max": 0.090572049,
+        "median": 0.06573970600000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-ownership": {
+        "status": "ok",
+        "rss": 2453504,
+        "peak_live_bytes": 26,
+        "mean": 0.0672549186,
+        "stddev": 0.004820994496577878,
+        "min": 0.06270772000000001,
+        "max": 0.08462053200000001,
+        "median": 0.065602524,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust": {
+        "status": "ok",
+        "rss": 2371584,
+        "mean": 0.034675427166666654,
+        "stddev": 0.0023805611283518723,
+        "min": 0.027272452000000003,
+        "max": 0.041664402,
+        "median": 0.034580831500000006,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-checked": {
+        "status": "ok",
+        "rss": 2428928,
+        "mean": 0.0345128463,
+        "stddev": 0.0028296090838433687,
+        "min": 0.027195274000000002,
+        "max": 0.041794519,
+        "median": 0.034757855500000004,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c": {
+        "status": "ok",
+        "rss": 1822720,
+        "mean": 0.01871004363333334,
+        "stddev": 0.0021269984663426617,
+        "min": 0.016823948000000002,
+        "max": 0.027949192,
+        "median": 0.0179078555,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "csharp": {
+        "status": "ok",
+        "rss": 4026368,
+        "mean": 0.04462819343333333,
+        "stddev": 0.0036180992881718484,
+        "min": 0.037098863,
+        "max": 0.05660318,
+        "median": 0.043803703,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "dart": {
+        "status": "ok",
+        "rss": 6668288,
+        "mean": 0.07937732476666667,
+        "stddev": 0.006936871983192677,
+        "min": 0.06523098100000001,
+        "max": 0.10573802,
+        "median": 0.07765432550000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "typescript": {
+        "status": "ok",
+        "rss": 57159680,
+        "mean": 0.2338642147666667,
+        "stddev": 0.014485936972783778,
+        "min": 0.190953218,
+        "max": 0.258918813,
+        "median": 0.23927435550000004,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "codon": {
+        "status": "ok",
+        "rss": 9371648,
+        "mean": 0.04544339836666668,
+        "stddev": 0.0015025914880370777,
+        "min": 0.039093640000000006,
+        "max": 0.047616942,
+        "median": 0.045556888000000004,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "ocaml": {
+        "status": "ok",
+        "rss": 3661824,
+        "mean": 0.051457845900000014,
+        "stddev": 0.009815662818920528,
+        "min": 0.037787999,
+        "max": 0.082548855,
+        "median": 0.04811095,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "haskell": {
+        "status": "ok",
+        "rss": 8867840,
+        "mean": 0.13704776933333332,
+        "stddev": 0.010343813459061199,
+        "min": 0.129408545,
+        "max": 0.16597261600000002,
+        "median": 0.132906132,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.09793810506666668,
+        "stddev": 0.012485008937842206,
+        "min": 0.086879886,
+        "max": 0.13648437400000002,
+        "median": 0.0939911835,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.09409670796666668,
+        "stddev": 0.011165861475136053,
+        "min": 0.07761817700000001,
+        "max": 0.13088665200000002,
+        "median": 0.09351793250000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.08949300416666668,
+        "stddev": 0.006558710441334627,
+        "min": 0.07458453500000001,
+        "max": 0.112858304,
+        "median": 0.0895179985,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      }
+    },
+    "audiobiquad": {
+      "osprey-arc": {
+        "status": "ok",
+        "rss": 2674688,
+        "peak_live_bytes": 1488,
+        "mean": 0.020655701500000005,
+        "stddev": 0.002037108342421945,
+        "min": 0.017988703,
+        "max": 0.025431943000000002,
+        "median": 0.0201847385,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-gc": {
+        "status": "ok",
+        "rss": 7340032,
+        "mean": 0.0354665179,
+        "stddev": 0.004008159977278218,
+        "min": 0.031069766000000002,
+        "max": 0.044122194,
+        "median": 0.0337765225,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-ownership": {
+        "status": "ok",
+        "rss": 2678784,
+        "peak_live_bytes": 1488,
+        "mean": 0.020714153433333334,
+        "stddev": 0.0022905964311388523,
+        "min": 0.017591737,
+        "max": 0.027243778000000003,
+        "median": 0.020066332500000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c": {
+        "status": "ok",
+        "rss": 2203648,
+        "mean": 0.015412983533333337,
+        "stddev": 0.00174628157427161,
+        "min": 0.012412054,
+        "max": 0.019659044,
+        "median": 0.015674274000000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.029530379100000004,
+        "stddev": 0.003243461751746569,
+        "min": 0.022427094,
+        "max": 0.037644485000000005,
+        "median": 0.028204001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.02201592046666666,
+        "stddev": 0.0025204456535680045,
+        "min": 0.018001947,
+        "max": 0.028516774,
+        "median": 0.021788565000000003,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      }
+    },
+    "audiodelay": {
+      "osprey-arc": {
+        "status": "ok",
+        "rss": 3178496,
+        "peak_live_bytes": 961504,
+        "mean": 0.015515271666666667,
+        "stddev": 0.0066873588543590245,
+        "min": 0.011725653,
+        "max": 0.049392607000000005,
+        "median": 0.013817591,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-gc": {
+        "status": "ok",
+        "rss": 7200768,
+        "mean": 0.028623101499999994,
+        "stddev": 0.0033557420555838905,
+        "min": 0.02277859,
+        "max": 0.038437167,
+        "median": 0.027724899,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c": {
+        "status": "ok",
+        "rss": 2367488,
+        "mean": 0.009138339533333336,
+        "stddev": 0.001186159548942859,
+        "min": 0.007114923,
+        "max": 0.012377471000000001,
+        "median": 0.0088407485,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.0201701706,
+        "stddev": 0.0022886388141660583,
+        "min": 0.016994884000000002,
+        "max": 0.026260626000000002,
+        "median": 0.0200000355,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.018525194400000004,
+        "stddev": 0.0026878468480253928,
+        "min": 0.013987171000000001,
+        "max": 0.024442754,
+        "median": 0.0175693755,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      }
+    },
+    "binarytrees": {
+      "osprey-arc": {
+        "status": "ok",
+        "rss": 3784704,
+        "peak_live_bytes": 393208,
+        "mean": 0.27213046133333335,
+        "stddev": 0.0215902238870957,
+        "min": 0.25391102800000004,
+        "max": 0.376772669,
+        "median": 0.2684202885,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-gc": {
+        "status": "ok",
+        "rss": 9990144,
+        "mean": 0.4319127751333333,
+        "stddev": 0.0202875350798127,
+        "min": 0.39298012600000004,
+        "max": 0.5053610550000001,
+        "median": 0.43046046150000006,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-ownership": {
+        "status": "ok",
+        "rss": 3780608,
+        "peak_live_bytes": 393208,
+        "mean": 0.2473133797666667,
+        "stddev": 0.024885519202379185,
+        "min": 0.20201027800000002,
+        "max": 0.33490224,
+        "median": 0.248413679,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust": {
+        "status": "ok",
+        "rss": 3289088,
+        "mean": 0.6836557263333332,
+        "stddev": 0.051676318870005886,
+        "min": 0.590970855,
+        "max": 0.7956724220000001,
+        "median": 0.6708168835,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-checked": {
+        "status": "ok",
+        "rss": 3354624,
+        "mean": 0.6877300009333334,
+        "stddev": 0.050450790215302445,
+        "min": 0.570630744,
+        "max": 0.7925128260000001,
+        "median": 0.697541571,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c": {
+        "status": "ok",
+        "rss": 2211840,
+        "mean": 0.28318995453333334,
+        "stddev": 0.02609974891764637,
+        "min": 0.24440644700000003,
+        "max": 0.390755187,
+        "median": 0.2789114375,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "csharp": {
+        "status": "ok",
+        "rss": 141393920,
+        "mean": 0.2750178771,
+        "stddev": 0.02072100341234906,
+        "min": 0.25094793400000004,
+        "max": 0.34360548,
+        "median": 0.26989461300000006,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "dart": {
+        "status": "ok",
+        "rss": 15532032,
+        "mean": 0.1932556538,
+        "stddev": 0.011980791768565525,
+        "min": 0.176472718,
+        "max": 0.23457686400000002,
+        "median": 0.19316423400000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "typescript": {
+        "status": "ok",
+        "rss": 92618752,
+        "mean": 0.4365899670000001,
+        "stddev": 0.01963476506430755,
+        "min": 0.410279477,
+        "max": 0.48597933200000004,
+        "median": 0.43225594450000004,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "codon": {
+        "status": "ok",
+        "rss": 12165120,
+        "mean": 0.43599348530000004,
+        "stddev": 0.02138992066126668,
+        "min": 0.37965672100000003,
+        "max": 0.47183292400000004,
+        "median": 0.438555794,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "ocaml": {
+        "status": "ok",
+        "rss": 6287360,
+        "mean": 0.10347544226666666,
+        "stddev": 0.012258160414155748,
+        "min": 0.081701408,
+        "max": 0.13562368500000002,
+        "median": 0.10201130950000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "haskell": {
+        "status": "ok",
+        "rss": 4476928,
+        "mean": 0.0022252962333333334,
+        "stddev": 0.0001792143972814229,
+        "min": 0.0018812520000000001,
+        "max": 0.002564778,
+        "median": 0.002220049,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.4075207374666666,
+        "stddev": 0.04098654239774376,
+        "min": 0.353063866,
+        "max": 0.582502166,
+        "median": 0.399253678,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 1.0327146224999997,
+        "stddev": 0.1385058198481661,
+        "min": 0.9674767500000001,
+        "max": 1.627494783,
+        "median": 0.990195207,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.38911119259999993,
+        "stddev": 0.02946944527864878,
+        "min": 0.379205236,
+        "max": 0.54439504,
+        "median": 0.38340326050000006,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      }
+    },
+    "coins": {
+      "osprey-arc": {
+        "status": "ok",
+        "rss": 2187264,
+        "peak_live_bytes": 21,
+        "mean": 0.05910462746666667,
+        "stddev": 0.0074152756702503386,
+        "min": 0.054041724000000006,
+        "max": 0.080310686,
+        "median": 0.0552787735,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-gc": {
+        "status": "ok",
+        "rss": 2207744,
+        "mean": 0.05814237116666668,
+        "stddev": 0.007646971899947723,
+        "min": 0.053457433000000006,
+        "max": 0.081072795,
+        "median": 0.054984008,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-ownership": {
+        "status": "ok",
+        "rss": 2191360,
+        "peak_live_bytes": 28,
+        "mean": 0.05544627526666667,
+        "stddev": 0.005704208801745603,
+        "min": 0.051766614,
+        "max": 0.084958819,
+        "median": 0.054611900500000005,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust": {
+        "status": "ok",
+        "rss": 2252800,
+        "mean": 0.055862311266666666,
+        "stddev": 0.004315832626444005,
+        "min": 0.051907254,
+        "max": 0.07723891100000001,
+        "median": 0.0553602445,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-checked": {
+        "status": "ok",
+        "rss": 2252800,
+        "mean": 0.06990952293333333,
+        "stddev": 0.003942452251373502,
+        "min": 0.06547327,
+        "max": 0.088520663,
+        "median": 0.0690082795,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c": {
+        "status": "ok",
+        "rss": 1822720,
+        "mean": 0.03047982203333333,
+        "stddev": 0.004630152799950264,
+        "min": 0.028747453000000003,
+        "max": 0.049173093,
+        "median": 0.02914166,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "csharp": {
+        "status": "ok",
+        "rss": 3620864,
+        "mean": 0.07912414699999998,
+        "stddev": 0.008152814951938744,
+        "min": 0.074706202,
+        "max": 0.10736029200000001,
+        "median": 0.07635759350000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "dart": {
+        "status": "ok",
+        "rss": 6541312,
+        "mean": 0.08995585259999998,
+        "stddev": 0.004501901410276961,
+        "min": 0.08642280100000001,
+        "max": 0.107655016,
+        "median": 0.0882812815,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "typescript": {
+        "status": "ok",
+        "rss": 56856576,
+        "mean": 0.15400907640000003,
+        "stddev": 0.002401561680296023,
+        "min": 0.149063041,
+        "max": 0.16101563400000002,
+        "median": 0.15403535000000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "codon": {
+        "status": "ok",
+        "rss": 9449472,
+        "mean": 0.051148917133333346,
+        "stddev": 0.0003366050867040129,
+        "min": 0.050558843000000006,
+        "max": 0.051957171,
+        "median": 0.0511002485,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "ocaml": {
+        "status": "ok",
+        "rss": 3260416,
+        "mean": 0.08131967836666666,
+        "stddev": 0.006527519450169982,
+        "min": 0.077890756,
+        "max": 0.10930168600000001,
+        "median": 0.079093247,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "haskell": {
+        "status": "ok",
+        "rss": 3788800,
+        "mean": 0.04479090323333334,
+        "stddev": 0.00960620215704965,
+        "min": 0.039294317,
+        "max": 0.079207781,
+        "median": 0.040753916,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.08993252450000003,
+        "stddev": 0.01093585581155162,
+        "min": 0.08347582,
+        "max": 0.12569333900000002,
+        "median": 0.08509045700000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.08891333283333333,
+        "stddev": 0.005933959866862927,
+        "min": 0.085462223,
+        "max": 0.113026967,
+        "median": 0.0868328225,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.0637553662,
+        "stddev": 0.008189630711411218,
+        "min": 0.058462427000000004,
+        "max": 0.091655688,
+        "median": 0.0597090515,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      }
+    },
+    "collatz": {
+      "osprey-arc": {
+        "status": "ok",
+        "rss": 2187264,
+        "peak_live_bytes": 37,
+        "mean": 0.025310516133333332,
+        "stddev": 0.002337640758211191,
+        "min": 0.022711555,
+        "max": 0.029146968000000002,
+        "median": 0.024154691,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-gc": {
+        "status": "ok",
+        "rss": 2203648,
+        "mean": 0.024998623200000007,
+        "stddev": 0.002437444747044209,
+        "min": 0.022611553000000003,
+        "max": 0.029606099,
+        "median": 0.0238347575,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-ownership": {
+        "status": "ok",
+        "rss": 2191360,
+        "peak_live_bytes": 46,
+        "mean": 0.0242289127,
+        "stddev": 0.0017276151103267935,
+        "min": 0.022792693000000003,
+        "max": 0.028805869,
+        "median": 0.0234390925,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust": {
+        "status": "ok",
+        "rss": 2252800,
+        "mean": 0.022122650466666668,
+        "stddev": 0.0012580438856047505,
+        "min": 0.021319826,
+        "max": 0.027418135000000003,
+        "median": 0.021680755500000003,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-checked": {
+        "status": "ok",
+        "rss": 2281472,
+        "mean": 0.04180506893333335,
+        "stddev": 0.0019275116437094703,
+        "min": 0.040610251,
+        "max": 0.050887772000000005,
+        "median": 0.04118614600000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c": {
+        "status": "ok",
+        "rss": 1679360,
+        "mean": 0.020773365266666673,
+        "stddev": 0.0010748151519299183,
+        "min": 0.020100530000000002,
+        "max": 0.025428747,
+        "median": 0.020484554500000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "csharp": {
+        "status": "ok",
+        "rss": 3657728,
+        "mean": 0.03973872376666667,
+        "stddev": 0.002538803522721659,
+        "min": 0.037642581,
+        "max": 0.047713235,
+        "median": 0.038856536500000004,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "dart": {
+        "status": "ok",
+        "rss": 6582272,
+        "mean": 0.057982892666666674,
+        "stddev": 0.003585296276391273,
+        "min": 0.056182385,
+        "max": 0.07071658,
+        "median": 0.0568261825,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "typescript": {
+        "status": "ok",
+        "rss": 57282560,
+        "mean": 0.11500000736666668,
+        "stddev": 0.007691196006345738,
+        "min": 0.10753833500000001,
+        "max": 0.146527718,
+        "median": 0.11268739700000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "codon": {
+        "status": "ok",
+        "rss": 9191424,
+        "mean": 0.03349397216666668,
+        "stddev": 0.0006604123183839898,
+        "min": 0.032436751,
+        "max": 0.035245752000000005,
+        "median": 0.03336201650000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "ocaml": {
+        "status": "ok",
+        "rss": 3260416,
+        "mean": 0.04656331843333333,
+        "stddev": 0.003419582693286608,
+        "min": 0.044561452,
+        "max": 0.060081655000000005,
+        "median": 0.045650764,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "haskell": {
+        "status": "ok",
+        "rss": 3919872,
+        "mean": 0.04824106800000001,
+        "stddev": 0.005854348213464859,
+        "min": 0.043990013,
+        "max": 0.06449924600000001,
+        "median": 0.0455637185,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.038432116466666666,
+        "stddev": 0.0036558762430760013,
+        "min": 0.035667997,
+        "max": 0.050471494000000006,
+        "median": 0.037009811000000004,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.03271896376666666,
+        "stddev": 0.004641829998710918,
+        "min": 0.0283581,
+        "max": 0.046299638000000004,
+        "median": 0.0319381595,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.0245263048,
+        "stddev": 0.001690384203053512,
+        "min": 0.022659228,
+        "max": 0.027677412000000002,
+        "median": 0.023853855,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      }
+    },
+    "coprime": {
+      "osprey-arc": {
+        "status": "ok",
+        "rss": 2187264,
+        "peak_live_bytes": 21,
+        "mean": 0.14790209803333335,
+        "stddev": 0.00681020251288961,
+        "min": 0.142260153,
+        "max": 0.163744957,
+        "median": 0.14489323650000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-gc": {
+        "status": "ok",
+        "rss": 2203648,
+        "mean": 0.1480246575666667,
+        "stddev": 0.007428493591237328,
+        "min": 0.14315555600000002,
+        "max": 0.17398049100000001,
+        "median": 0.144618813,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-ownership": {
+        "status": "ok",
+        "rss": 2191360,
+        "peak_live_bytes": 29,
+        "mean": 0.1504622585,
+        "stddev": 0.010368282216157064,
+        "min": 0.142354049,
+        "max": 0.1795581,
+        "median": 0.1447032755,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust": {
+        "status": "ok",
+        "rss": 2281472,
+        "mean": 0.12035792633333332,
+        "stddev": 0.004863892550656615,
+        "min": 0.11666427600000001,
+        "max": 0.136111552,
+        "median": 0.1182292355,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-checked": {
+        "status": "ok",
+        "rss": 2252800,
+        "mean": 0.12604400956666664,
+        "stddev": 0.0031759212520747287,
+        "min": 0.12378232900000001,
+        "max": 0.135076784,
+        "median": 0.1250168955,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c": {
+        "status": "ok",
+        "rss": 1679360,
+        "mean": 0.1484648637,
+        "stddev": 0.0057439340614446254,
+        "min": 0.142464732,
+        "max": 0.17077977500000002,
+        "median": 0.146401791,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "csharp": {
+        "status": "ok",
+        "rss": 3579904,
+        "mean": 0.16401704253333332,
+        "stddev": 0.005884712648622224,
+        "min": 0.158114098,
+        "max": 0.180070531,
+        "median": 0.16151761750000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "dart": {
+        "status": "ok",
+        "rss": 6488064,
+        "mean": 0.1886720901,
+        "stddev": 0.014787315880955975,
+        "min": 0.17070696700000002,
+        "max": 0.215421424,
+        "median": 0.182200694,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "typescript": {
+        "status": "ok",
+        "rss": 57110528,
+        "mean": 0.27265841026666665,
+        "stddev": 0.006660374183589449,
+        "min": 0.259987772,
+        "max": 0.285743607,
+        "median": 0.273327769,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "codon": {
+        "status": "ok",
+        "rss": 9203712,
+        "mean": 0.1404594808666667,
+        "stddev": 0.004819638755617292,
+        "min": 0.135164071,
+        "max": 0.156446297,
+        "median": 0.13956384500000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "ocaml": {
+        "status": "ok",
+        "rss": 3260416,
+        "mean": 0.18530917713333334,
+        "stddev": 0.01047633635764015,
+        "min": 0.174860824,
+        "max": 0.219689981,
+        "median": 0.180702353,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "haskell": {
+        "status": "ok",
+        "rss": 3817472,
+        "mean": 0.19199304663333336,
+        "stddev": 0.009416074109787028,
+        "min": 0.180819471,
+        "max": 0.218007592,
+        "median": 0.189010948,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.19290984313333334,
+        "stddev": 0.005797697865698356,
+        "min": 0.186831186,
+        "max": 0.212457478,
+        "median": 0.19039333900000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.1645689946,
+        "stddev": 0.004882392427938528,
+        "min": 0.15748989400000002,
+        "max": 0.177460122,
+        "median": 0.16409284500000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.16027299660000002,
+        "stddev": 0.007875281713585609,
+        "min": 0.15274474300000002,
+        "max": 0.187266819,
+        "median": 0.1576281545,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      }
+    },
+    "digitsum": {
+      "osprey-arc": {
+        "status": "ok",
+        "rss": 2187264,
+        "peak_live_bytes": 37,
+        "mean": 0.015234081633333337,
+        "stddev": 0.003855407728072301,
+        "min": 0.012366386,
+        "max": 0.026903831000000003,
+        "median": 0.013226252,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-gc": {
+        "status": "ok",
+        "rss": 2203648,
+        "mean": 0.014245449666666667,
+        "stddev": 0.0021940417255980962,
+        "min": 0.012177912,
+        "max": 0.019698941,
+        "median": 0.013605239500000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-ownership": {
+        "status": "ok",
+        "rss": 2191360,
+        "peak_live_bytes": 46,
+        "mean": 0.015915371966666664,
+        "stddev": 0.003717495164155911,
+        "min": 0.012438726,
+        "max": 0.023243052,
+        "median": 0.01357943,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust": {
+        "status": "ok",
+        "rss": 2273280,
+        "mean": 0.012697240000000002,
+        "stddev": 0.0025215695563083253,
+        "min": 0.010615813,
+        "max": 0.018685177,
+        "median": 0.011589415,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-checked": {
+        "status": "ok",
+        "rss": 2252800,
+        "mean": 0.014919538999999999,
+        "stddev": 0.002090615699933462,
+        "min": 0.013492500000000001,
+        "max": 0.021915301,
+        "median": 0.014132324000000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c": {
+        "status": "ok",
+        "rss": 1810432,
+        "mean": 0.01297966,
+        "stddev": 0.003335176689122772,
+        "min": 0.010149006,
+        "max": 0.021765347,
+        "median": 0.011577787,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "csharp": {
+        "status": "ok",
+        "rss": 3530752,
+        "mean": 0.026277063299999993,
+        "stddev": 0.0037936188672728975,
+        "min": 0.022553242,
+        "max": 0.036007471,
+        "median": 0.024923746500000003,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "dart": {
+        "status": "ok",
+        "rss": 6549504,
+        "mean": 0.03942274266666667,
+        "stddev": 0.008534555513354967,
+        "min": 0.032210944000000005,
+        "max": 0.06345708500000001,
+        "median": 0.0354251265,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "typescript": {
+        "status": "ok",
+        "rss": 58789888,
+        "mean": 0.172147298,
+        "stddev": 0.023429434378306652,
+        "min": 0.15484957200000002,
+        "max": 0.26861077,
+        "median": 0.162796915,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "codon": {
+        "status": "ok",
+        "rss": 9342976,
+        "mean": 0.017998868399999996,
+        "stddev": 0.002647047887616011,
+        "min": 0.014750052000000001,
+        "max": 0.025542372,
+        "median": 0.0172080255,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "ocaml": {
+        "status": "ok",
+        "rss": 3272704,
+        "mean": 0.03236743326666667,
+        "stddev": 0.007588047608284937,
+        "min": 0.026113291,
+        "max": 0.051013684000000004,
+        "median": 0.028261267,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "haskell": {
+        "status": "ok",
+        "rss": 3817472,
+        "mean": 0.08021323633333334,
+        "stddev": 0.0065945524308211505,
+        "min": 0.07422013300000001,
+        "max": 0.101727387,
+        "median": 0.0773516305,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.030810915200000007,
+        "stddev": 0.0055514962434932225,
+        "min": 0.023991668,
+        "max": 0.041936914000000006,
+        "median": 0.029016905000000003,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.025448536766666665,
+        "stddev": 0.005056291933979905,
+        "min": 0.018731902,
+        "max": 0.034792008,
+        "median": 0.027023241000000003,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.02086484376666666,
+        "stddev": 0.003412069475419297,
+        "min": 0.015777706000000002,
+        "max": 0.025896277000000002,
+        "median": 0.020973428000000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      }
+    },
+    "exprtree": {
+      "osprey-arc": {
+        "status": "ok",
+        "rss": 4616192,
+        "peak_live_bytes": 655352,
+        "mean": 0.011824092733333336,
+        "stddev": 0.0019850018395231456,
+        "min": 0.010109343,
+        "max": 0.019755326,
+        "median": 0.011052563000000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-gc": {
+        "status": "ok",
+        "rss": 9707520,
+        "mean": 0.01255127873333333,
+        "stddev": 0.001914074470425111,
+        "min": 0.010128458,
+        "max": 0.017845422,
+        "median": 0.0117575395,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-ownership": {
+        "status": "ok",
+        "rss": 4620288,
+        "peak_live_bytes": 655352,
+        "mean": 0.013600879533333334,
+        "stddev": 0.0019273155224985641,
+        "min": 0.010575097,
+        "max": 0.016261404,
+        "median": 0.014038585000000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust": {
+        "status": "ok",
+        "rss": 3309568,
+        "mean": 0.013763336166666666,
+        "stddev": 0.002387209048435477,
+        "min": 0.010552096,
+        "max": 0.017512017,
+        "median": 0.0128482985,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-checked": {
+        "status": "ok",
+        "rss": 3379200,
+        "mean": 0.013923551166666668,
+        "stddev": 0.002917232840616259,
+        "min": 0.010753914,
+        "max": 0.020827719,
+        "median": 0.013140008000000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c": {
+        "status": "ok",
+        "rss": 17543168,
+        "mean": 0.013217770266666666,
+        "stddev": 0.0017259968676479533,
+        "min": 0.011143935,
+        "max": 0.01720621,
+        "median": 0.012704575000000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "csharp": {
+        "status": "ok",
+        "rss": 19636224,
+        "mean": 0.014303451366666664,
+        "stddev": 0.0017514267463900142,
+        "min": 0.01177061,
+        "max": 0.018088075000000002,
+        "median": 0.013853436,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "dart": {
+        "status": "ok",
+        "rss": 15515648,
+        "mean": 0.0163599715,
+        "stddev": 0.0014449800598740586,
+        "min": 0.013817472,
+        "max": 0.018698157,
+        "median": 0.016095611500000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "typescript": {
+        "status": "ok",
+        "rss": 82178048,
+        "mean": 0.11432399146666669,
+        "stddev": 0.006247002892068328,
+        "min": 0.107776304,
+        "max": 0.129547662,
+        "median": 0.11205591300000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "codon": {
+        "status": "ok",
+        "rss": 11259904,
+        "mean": 0.01867456396666667,
+        "stddev": 0.001927432608455083,
+        "min": 0.016874274,
+        "max": 0.02452286,
+        "median": 0.018122999,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "ocaml": {
+        "status": "ok",
+        "rss": 7303168,
+        "mean": 0.008751473566666668,
+        "stddev": 0.0010673593494412107,
+        "min": 0.007615668000000001,
+        "max": 0.011229125000000001,
+        "median": 0.008407099500000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "haskell": {
+        "status": "ok",
+        "rss": 8282112,
+        "mean": 0.009192824300000001,
+        "stddev": 0.0010950586763659228,
+        "min": 0.007731237,
+        "max": 0.01154379,
+        "median": 0.008859825500000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.021642108866666673,
+        "stddev": 0.002463273459958709,
+        "min": 0.017446515000000003,
+        "max": 0.028083934,
+        "median": 0.020997375,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.026391766533333343,
+        "stddev": 0.003262834855534664,
+        "min": 0.021913599000000002,
+        "max": 0.034008084,
+        "median": 0.025468957,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.017572490533333332,
+        "stddev": 0.0015454344951585117,
+        "min": 0.015203580000000001,
+        "max": 0.021865357000000002,
+        "median": 0.017386244000000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      }
+    },
+    "factorial": {
+      "osprey-arc": {
+        "status": "ok",
+        "rss": 2170880,
+        "peak_live_bytes": 37,
+        "mean": 0.050584139666666667,
+        "stddev": 0.0017945717365528086,
+        "min": 0.048201782000000006,
+        "max": 0.054843827000000005,
+        "median": 0.0501515665,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-gc": {
+        "status": "ok",
+        "rss": 2183168,
+        "mean": 0.0501586082,
+        "stddev": 0.0013521973720530852,
+        "min": 0.048498937000000006,
+        "max": 0.055088622000000004,
+        "median": 0.049700698,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-ownership": {
+        "status": "ok",
+        "rss": 2187264,
+        "peak_live_bytes": 47,
+        "mean": 0.050351330233333345,
+        "stddev": 0.0025067853082619816,
+        "min": 0.048471656,
+        "max": 0.06145421400000001,
+        "median": 0.04935682350000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust": {
+        "status": "ok",
+        "rss": 2281472,
+        "mean": 0.0486521165,
+        "stddev": 0.0008600398143694699,
+        "min": 0.047560434000000006,
+        "max": 0.050183995,
+        "median": 0.0484313475,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-checked": {
+        "status": "ok",
+        "rss": 2273280,
+        "mean": 0.047924054866666684,
+        "stddev": 0.0007389303127698307,
+        "min": 0.047020683,
+        "max": 0.049991058000000005,
+        "median": 0.047600866000000006,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c": {
+        "status": "ok",
+        "rss": 1810432,
+        "mean": 0.04712757683333334,
+        "stddev": 0.002989090272880029,
+        "min": 0.045136893000000004,
+        "max": 0.057956264,
+        "median": 0.0461904475,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "csharp": {
+        "status": "ok",
+        "rss": 3764224,
+        "mean": 0.050777462233333334,
+        "stddev": 0.0026815365962123377,
+        "min": 0.04790172,
+        "max": 0.06137694900000001,
+        "median": 0.05043455250000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "dart": {
+        "status": "ok",
+        "rss": 6561792,
+        "mean": 0.053448682433333346,
+        "stddev": 0.0014860778549177747,
+        "min": 0.051240591,
+        "max": 0.057806628000000006,
+        "median": 0.0532273855,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "typescript": {
+        "status": "ok",
+        "rss": 60043264,
+        "mean": 0.30006043913333336,
+        "stddev": 0.05318098836939931,
+        "min": 0.246677258,
+        "max": 0.422086626,
+        "median": 0.278247151,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "codon": {
+        "status": "ok",
+        "rss": 9342976,
+        "mean": 0.06339334790000001,
+        "stddev": 0.0014335622987179436,
+        "min": 0.061749205,
+        "max": 0.06817659300000001,
+        "median": 0.0628583255,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "ocaml": {
+        "status": "ok",
+        "rss": 3223552,
+        "mean": 0.060947657033333345,
+        "stddev": 0.0024244387346930786,
+        "min": 0.058103785000000005,
+        "max": 0.07107709300000001,
+        "median": 0.060835863500000004,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "haskell": {
+        "status": "ok",
+        "rss": 3788800,
+        "mean": 0.08456362263333334,
+        "stddev": 0.004021910906657272,
+        "min": 0.080932079,
+        "max": 0.10251557,
+        "median": 0.08372423600000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.06263748856666668,
+        "stddev": 0.003823072541631798,
+        "min": 0.05821782,
+        "max": 0.077434344,
+        "median": 0.062164988500000004,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.06060923333333334,
+        "stddev": 0.0038402714688791544,
+        "min": 0.056582717000000005,
+        "max": 0.07418714700000001,
+        "median": 0.060316544500000006,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.05877362023333334,
+        "stddev": 0.003215101025979568,
+        "min": 0.055060849,
+        "max": 0.066618024,
+        "median": 0.058210462500000004,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      }
+    },
+    "fib": {
+      "osprey-arc": {
+        "status": "ok",
+        "rss": 2187264,
+        "peak_live_bytes": 21,
+        "mean": 0.055523558233333346,
+        "stddev": 0.007318056471249529,
+        "min": 0.047067665,
+        "max": 0.06836637100000001,
+        "median": 0.055066169,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-gc": {
+        "status": "ok",
+        "rss": 2203648,
+        "mean": 0.05466055429999998,
+        "stddev": 0.006280359094634568,
+        "min": 0.046280411,
+        "max": 0.067236288,
+        "median": 0.05447958950000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-ownership": {
+        "status": "ok",
+        "rss": 2191360,
+        "peak_live_bytes": 29,
+        "mean": 0.05468713809999999,
+        "stddev": 0.005608993664289795,
+        "min": 0.046690806,
+        "max": 0.063520227,
+        "median": 0.056007576,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust": {
+        "status": "ok",
+        "rss": 2277376,
+        "mean": 0.0339729696,
+        "stddev": 0.0038424670725014467,
+        "min": 0.029131892000000003,
+        "max": 0.041306133,
+        "median": 0.0334017985,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-checked": {
+        "status": "ok",
+        "rss": 2281472,
+        "mean": 0.04577941046666666,
+        "stddev": 0.004264492588322035,
+        "min": 0.041055966,
+        "max": 0.053061919000000006,
+        "median": 0.045020848,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c": {
+        "status": "ok",
+        "rss": 1679360,
+        "mean": 0.027753728566666667,
+        "stddev": 0.002649985065100487,
+        "min": 0.024448791,
+        "max": 0.033260162,
+        "median": 0.0269073405,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "csharp": {
+        "status": "ok",
+        "rss": 3584000,
+        "mean": 0.06775519729999999,
+        "stddev": 0.009473089295672865,
+        "min": 0.057565593000000005,
+        "max": 0.083951038,
+        "median": 0.064172424,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "dart": {
+        "status": "ok",
+        "rss": 6565888,
+        "mean": 0.06891156533333335,
+        "stddev": 0.009102118388715786,
+        "min": 0.062024873,
+        "max": 0.089136952,
+        "median": 0.06372777900000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "typescript": {
+        "status": "ok",
+        "rss": 57483264,
+        "mean": 0.13680884863333334,
+        "stddev": 0.012167364301255354,
+        "min": 0.129595494,
+        "max": 0.19845938400000002,
+        "median": 0.1342642315,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "codon": {
+        "status": "ok",
+        "rss": 9314304,
+        "mean": 0.034593337333333335,
+        "stddev": 0.0017617484554720128,
+        "min": 0.033292226,
+        "max": 0.042865973,
+        "median": 0.033967121,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "ocaml": {
+        "status": "ok",
+        "rss": 3248128,
+        "mean": 0.04892783253333334,
+        "stddev": 0.0026618492714056796,
+        "min": 0.047321222,
+        "max": 0.058085706,
+        "median": 0.048012633,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "haskell": {
+        "status": "ok",
+        "rss": 3817472,
+        "mean": 0.0477083097,
+        "stddev": 0.003643936544047775,
+        "min": 0.044321097000000004,
+        "max": 0.05603282800000001,
+        "median": 0.0460725085,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.09398937973333334,
+        "stddev": 0.012507408919004962,
+        "min": 0.0835353,
+        "max": 0.132731281,
+        "median": 0.088424225,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.0545060059,
+        "stddev": 0.007032544953184309,
+        "min": 0.044683639000000004,
+        "max": 0.07377535,
+        "median": 0.05511384750000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.048084484399999995,
+        "stddev": 0.00644217567400167,
+        "min": 0.042032773,
+        "max": 0.066457626,
+        "median": 0.045899536000000005,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      }
+    },
+    "gcdsum": {
+      "osprey-arc": {
+        "status": "ok",
+        "rss": 2187264,
+        "peak_live_bytes": 37,
+        "mean": 0.13264082783333334,
+        "stddev": 0.005265109119480496,
+        "min": 0.125103647,
+        "max": 0.146823647,
+        "median": 0.1313084605,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-gc": {
+        "status": "ok",
+        "rss": 2203648,
+        "mean": 0.13235517430000002,
+        "stddev": 0.006056099434703115,
+        "min": 0.125647733,
+        "max": 0.14611137800000001,
+        "median": 0.13186622250000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-ownership": {
+        "status": "ok",
+        "rss": 2191360,
+        "peak_live_bytes": 45,
+        "mean": 0.12850394133333337,
+        "stddev": 0.00553361207868706,
+        "min": 0.12460336300000001,
+        "max": 0.152390725,
+        "median": 0.126188896,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust": {
+        "status": "ok",
+        "rss": 2252800,
+        "mean": 0.13373542406666672,
+        "stddev": 0.00848467762472322,
+        "min": 0.125581946,
+        "max": 0.166366551,
+        "median": 0.1308810485,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-checked": {
+        "status": "ok",
+        "rss": 2314240,
+        "mean": 0.13215738080000003,
+        "stddev": 0.004941942946374853,
+        "min": 0.126909683,
+        "max": 0.144147296,
+        "median": 0.130749805,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c": {
+        "status": "ok",
+        "rss": 1810432,
+        "mean": 0.16721818890000004,
+        "stddev": 0.00399063089985889,
+        "min": 0.16261440300000002,
+        "max": 0.178509478,
+        "median": 0.1666686555,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "csharp": {
+        "status": "ok",
+        "rss": 3661824,
+        "mean": 0.16312788183333335,
+        "stddev": 0.004657744386311439,
+        "min": 0.156882444,
+        "max": 0.172542947,
+        "median": 0.16355480100000003,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "dart": {
+        "status": "ok",
+        "rss": 6754304,
+        "mean": 0.1829090400666667,
+        "stddev": 0.007806133987179885,
+        "min": 0.17527087100000002,
+        "max": 0.20633535,
+        "median": 0.18026928650000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "typescript": {
+        "status": "ok",
+        "rss": 57495552,
+        "mean": 0.2653315291333334,
+        "stddev": 0.009642555191277232,
+        "min": 0.255301017,
+        "max": 0.30128346500000003,
+        "median": 0.26260300950000004,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "codon": {
+        "status": "ok",
+        "rss": 9338880,
+        "mean": 0.1444186556,
+        "stddev": 0.006267362017369467,
+        "min": 0.137508767,
+        "max": 0.166774366,
+        "median": 0.1429594165,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "ocaml": {
+        "status": "ok",
+        "rss": 3260416,
+        "mean": 0.1785431464666667,
+        "stddev": 0.009259658809584749,
+        "min": 0.172272361,
+        "max": 0.21395354200000002,
+        "median": 0.17407064300000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "haskell": {
+        "status": "ok",
+        "rss": 3817472,
+        "mean": 0.18211236503333333,
+        "stddev": 0.005100548320102468,
+        "min": 0.177091578,
+        "max": 0.20078355,
+        "median": 0.180677486,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.1746470132,
+        "stddev": 0.005964772221923704,
+        "min": 0.16993767,
+        "max": 0.2022546,
+        "median": 0.17271703300000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.18020120613333332,
+        "stddev": 0.006614087096646797,
+        "min": 0.173399134,
+        "max": 0.203386372,
+        "median": 0.1776002665,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.1761056550666667,
+        "stddev": 0.007156356111582577,
+        "min": 0.16895121300000002,
+        "max": 0.19902618100000002,
+        "median": 0.1746615225,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      }
+    },
+    "hanoi": {
+      "osprey-arc": {
+        "status": "ok",
+        "rss": 2187264,
+        "peak_live_bytes": 21,
+        "mean": 0.06882782350000001,
+        "stddev": 0.009519256988176536,
+        "min": 0.057801626,
+        "max": 0.08386863300000001,
+        "median": 0.06526939749999999,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-gc": {
+        "status": "ok",
+        "rss": 2203648,
+        "mean": 0.0678859604,
+        "stddev": 0.009548597945147008,
+        "min": 0.057212595000000005,
+        "max": 0.09120770900000001,
+        "median": 0.06387532600000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-ownership": {
+        "status": "ok",
+        "rss": 2191360,
+        "peak_live_bytes": 30,
+        "mean": 0.06568841096666667,
+        "stddev": 0.0102900784013241,
+        "min": 0.056856994,
+        "max": 0.085519074,
+        "median": 0.0604952845,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust": {
+        "status": "ok",
+        "rss": 2252800,
+        "mean": 0.05616638506666668,
+        "stddev": 0.0036809390733837425,
+        "min": 0.05330151700000001,
+        "max": 0.06719488,
+        "median": 0.0548571375,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-checked": {
+        "status": "ok",
+        "rss": 2277376,
+        "mean": 0.0604476913,
+        "stddev": 0.005909542607318006,
+        "min": 0.056540792000000006,
+        "max": 0.078980835,
+        "median": 0.057961001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c": {
+        "status": "ok",
+        "rss": 1810432,
+        "mean": 0.012405289000000002,
+        "stddev": 0.0007215606871095937,
+        "min": 0.011446872,
+        "max": 0.014374923000000001,
+        "median": 0.012246817,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "csharp": {
+        "status": "ok",
+        "rss": 3571712,
+        "mean": 0.060359228033333344,
+        "stddev": 0.006772079868092797,
+        "min": 0.054180304000000006,
+        "max": 0.075005838,
+        "median": 0.058201155000000004,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "dart": {
+        "status": "ok",
+        "rss": 6496256,
+        "mean": 0.1072201581666667,
+        "stddev": 0.009890752661689284,
+        "min": 0.097501769,
+        "max": 0.12648715200000002,
+        "median": 0.10278606100000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "typescript": {
+        "status": "ok",
+        "rss": 57237504,
+        "mean": 0.2510257931333334,
+        "stddev": 0.012968543797884357,
+        "min": 0.2385557,
+        "max": 0.30001587,
+        "median": 0.247872039,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "codon": {
+        "status": "ok",
+        "rss": 9306112,
+        "mean": 0.06672847393333334,
+        "stddev": 0.0023504700755603665,
+        "min": 0.06480749100000001,
+        "max": 0.07789270200000001,
+        "median": 0.06626900900000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "ocaml": {
+        "status": "ok",
+        "rss": 3190784,
+        "mean": 0.07868237253333334,
+        "stddev": 0.0038508639339993487,
+        "min": 0.075705795,
+        "max": 0.09640548,
+        "median": 0.07753405000000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "haskell": {
+        "status": "ok",
+        "rss": 3788800,
+        "mean": 0.09128144576666668,
+        "stddev": 0.002717612319167067,
+        "min": 0.08836769400000001,
+        "max": 0.100546272,
+        "median": 0.09050674650000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.1254535306666667,
+        "stddev": 0.014506270991438381,
+        "min": 0.11813369100000001,
+        "max": 0.177205562,
+        "median": 0.12036020150000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.09333697913333334,
+        "stddev": 0.00797804276472745,
+        "min": 0.088897932,
+        "max": 0.125550181,
+        "median": 0.09059301250000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.08484572236666667,
+        "stddev": 0.008276447262455442,
+        "min": 0.079993454,
+        "max": 0.11122583500000001,
+        "median": 0.0815523065,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      }
+    },
+    "isqrt": {
+      "osprey-arc": {
+        "status": "ok",
+        "rss": 2187264,
+        "peak_live_bytes": 37,
+        "mean": 0.035266560466666666,
+        "stddev": 0.0038023293371910833,
+        "min": 0.033186758000000004,
+        "max": 0.049901809000000005,
+        "median": 0.033856671500000005,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-gc": {
+        "status": "ok",
+        "rss": 2203648,
+        "mean": 0.03953035446666667,
+        "stddev": 0.006695484730579142,
+        "min": 0.033167657,
+        "max": 0.051310366,
+        "median": 0.03579963,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-ownership": {
+        "status": "ok",
+        "rss": 2191360,
+        "peak_live_bytes": 47,
+        "mean": 0.03611639616666667,
+        "stddev": 0.0040126418688604054,
+        "min": 0.033129120000000005,
+        "max": 0.050216008000000006,
+        "median": 0.03424262,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust": {
+        "status": "ok",
+        "rss": 2248704,
+        "mean": 0.027963187900000006,
+        "stddev": 0.005152100114935431,
+        "min": 0.025343471000000003,
+        "max": 0.052549918,
+        "median": 0.026112344000000003,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-checked": {
+        "status": "ok",
+        "rss": 2281472,
+        "mean": 0.026733006866666662,
+        "stddev": 0.002311265981560184,
+        "min": 0.02531096,
+        "max": 0.034373908,
+        "median": 0.025831562000000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c": {
+        "status": "ok",
+        "rss": 1679360,
+        "mean": 0.04174796570000001,
+        "stddev": 0.0006353489232637641,
+        "min": 0.041002220000000006,
+        "max": 0.043918387,
+        "median": 0.041648178,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "csharp": {
+        "status": "ok",
+        "rss": 3760128,
+        "mean": 0.04350611106666667,
+        "stddev": 0.0019296724741076719,
+        "min": 0.042193271000000004,
+        "max": 0.049649148000000004,
+        "median": 0.042655836,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "dart": {
+        "status": "ok",
+        "rss": 6684672,
+        "mean": 0.05822336163333334,
+        "stddev": 0.006111172271759258,
+        "min": 0.053249686000000004,
+        "max": 0.076043516,
+        "median": 0.055242288,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "typescript": {
+        "status": "ok",
+        "rss": 59068416,
+        "mean": 0.22277237333333338,
+        "stddev": 0.0028702193214688305,
+        "min": 0.21863018,
+        "max": 0.22931867400000003,
+        "median": 0.22222087950000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "codon": {
+        "status": "ok",
+        "rss": 9179136,
+        "mean": 0.07157235606666666,
+        "stddev": 0.0036850979095285168,
+        "min": 0.069876702,
+        "max": 0.090492501,
+        "median": 0.070721926,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "ocaml": {
+        "status": "ok",
+        "rss": 3260416,
+        "mean": 0.048160325799999994,
+        "stddev": 0.00367255905634932,
+        "min": 0.045977873,
+        "max": 0.058420664000000004,
+        "median": 0.046515228000000006,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "haskell": {
+        "status": "ok",
+        "rss": 3817472,
+        "mean": 0.11326671229999999,
+        "stddev": 0.0019979993216531094,
+        "min": 0.11197111100000001,
+        "max": 0.120793651,
+        "median": 0.1125190605,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.10165413823333336,
+        "stddev": 0.002061080277885959,
+        "min": 0.095501126,
+        "max": 0.104723436,
+        "median": 0.10194070150000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.051189417666666674,
+        "stddev": 0.0019110113687810725,
+        "min": 0.048429342,
+        "max": 0.0551613,
+        "median": 0.050871282000000004,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.04829286126666667,
+        "stddev": 0.0016468901895921363,
+        "min": 0.046417573000000004,
+        "max": 0.052445939000000004,
+        "median": 0.047679711,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      }
+    },
+    "josephus": {
+      "osprey-arc": {
+        "status": "ok",
+        "rss": 2187264,
+        "peak_live_bytes": 37,
+        "mean": 0.0559451599,
+        "stddev": 0.0016208689401415136,
+        "min": 0.054344025000000004,
+        "max": 0.062772454,
+        "median": 0.055549756000000006,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-gc": {
+        "status": "ok",
+        "rss": 2203648,
+        "mean": 0.05627869533333334,
+        "stddev": 0.0013135122436730685,
+        "min": 0.054741485000000006,
+        "max": 0.061189584000000005,
+        "median": 0.056118728500000006,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-ownership": {
+        "status": "ok",
+        "rss": 2191360,
+        "peak_live_bytes": 45,
+        "mean": 0.055563543066666686,
+        "stddev": 0.0008921674742522179,
+        "min": 0.05451435600000001,
+        "max": 0.058732245,
+        "median": 0.055369009000000004,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust": {
+        "status": "ok",
+        "rss": 2252800,
+        "mean": 0.05489017023333334,
+        "stddev": 0.0004543905504370228,
+        "min": 0.054299716000000005,
+        "max": 0.056557226,
+        "median": 0.0548177555,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-checked": {
+        "status": "ok",
+        "rss": 2252800,
+        "mean": 0.05460557266666667,
+        "stddev": 0.0009048104140471806,
+        "min": 0.05384868600000001,
+        "max": 0.057500797000000006,
+        "median": 0.05425084250000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c": {
+        "status": "ok",
+        "rss": 1679360,
+        "mean": 0.0679842045,
+        "stddev": 0.0020305624363323367,
+        "min": 0.066404799,
+        "max": 0.077048922,
+        "median": 0.0672674445,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "csharp": {
+        "status": "ok",
+        "rss": 3645440,
+        "mean": 0.0707830282,
+        "stddev": 0.0028614492965509677,
+        "min": 0.068134679,
+        "max": 0.079106697,
+        "median": 0.07003888500000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "dart": {
+        "status": "ok",
+        "rss": 6701056,
+        "mean": 0.06172351636666667,
+        "stddev": 0.0011206452309171454,
+        "min": 0.06036430500000001,
+        "max": 0.064711644,
+        "median": 0.061279316,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "typescript": {
+        "status": "ok",
+        "rss": 57573376,
+        "mean": 0.10324908976666668,
+        "stddev": 0.0029433081606829886,
+        "min": 0.09908752100000001,
+        "max": 0.111032107,
+        "median": 0.1027168275,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "codon": {
+        "status": "ok",
+        "rss": 9338880,
+        "mean": 0.0603280374,
+        "stddev": 0.0003196328803764807,
+        "min": 0.059796225,
+        "max": 0.061037804,
+        "median": 0.060262542,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "ocaml": {
+        "status": "ok",
+        "rss": 3186688,
+        "mean": 0.07500940523333335,
+        "stddev": 0.003539581886619415,
+        "min": 0.07334425700000001,
+        "max": 0.092993532,
+        "median": 0.07396720700000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "haskell": {
+        "status": "ok",
+        "rss": 3817472,
+        "mean": 0.0886916688,
+        "stddev": 0.001895379943685523,
+        "min": 0.085646869,
+        "max": 0.094967914,
+        "median": 0.088301356,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.07687248533333334,
+        "stddev": 0.002192782964383849,
+        "min": 0.074303598,
+        "max": 0.085787004,
+        "median": 0.0760782505,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.07604173063333333,
+        "stddev": 0.0025265417525680203,
+        "min": 0.073256057,
+        "max": 0.085483955,
+        "median": 0.07536739,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.07271474836666665,
+        "stddev": 0.001806242258739235,
+        "min": 0.070210073,
+        "max": 0.07947952800000001,
+        "median": 0.07223198150000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      }
+    },
+    "listops": {
+      "osprey-arc": {
+        "status": "ok",
+        "rss": 2629632,
+        "peak_live_bytes": 41160,
+        "mean": 0.0024669213000000005,
+        "stddev": 0.00015882738752150683,
+        "min": 0.002212313,
+        "max": 0.002901494,
+        "median": 0.0024519795,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-gc": {
+        "status": "ok",
+        "rss": 3055616,
+        "mean": 0.002670787366666666,
+        "stddev": 0.00018868864111299286,
+        "min": 0.002434195,
+        "max": 0.0031674340000000002,
+        "median": 0.0026254435000000005,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-ownership": {
+        "status": "ok",
+        "rss": 2641920,
+        "peak_live_bytes": 41160,
+        "mean": 0.0026742542333333336,
+        "stddev": 0.0004658235938293027,
+        "min": 0.00216131,
+        "max": 0.00483317,
+        "median": 0.0025484545,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust": {
+        "status": "ok",
+        "rss": 2322432,
+        "mean": 0.0013933349999999995,
+        "stddev": 0.00015871568190277253,
+        "min": 0.0011622730000000001,
+        "max": 0.00198829,
+        "median": 0.0013884485000000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-checked": {
+        "status": "ok",
+        "rss": 2248704,
+        "mean": 0.0014003086666666668,
+        "stddev": 7.43902707391476e-05,
+        "min": 0.0012399420000000002,
+        "max": 0.001546452,
+        "median": 0.0014067580000000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c": {
+        "status": "ok",
+        "rss": 1818624,
+        "mean": 0.0011892988666666667,
+        "stddev": 0.00011086792756644347,
+        "min": 0.000993414,
+        "max": 0.0014309300000000002,
+        "median": 0.001176908,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "csharp": {
+        "status": "ok",
+        "rss": 4161536,
+        "mean": 0.002438768666666667,
+        "stddev": 0.0001790580640888993,
+        "min": 0.0021921220000000003,
+        "max": 0.0030276810000000004,
+        "median": 0.0024080425,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "dart": {
+        "status": "ok",
+        "rss": 7114752,
+        "mean": 0.003538706666666667,
+        "stddev": 0.00026384529329806175,
+        "min": 0.003196345,
+        "max": 0.004211062000000001,
+        "median": 0.0034731180000000003,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "typescript": {
+        "status": "ok",
+        "rss": 63733760,
+        "mean": 0.06506428843333334,
+        "stddev": 0.0020305293315533417,
+        "min": 0.061510982000000006,
+        "max": 0.069840181,
+        "median": 0.06496289350000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "codon": {
+        "status": "ok",
+        "rss": 10330112,
+        "mean": 0.006710750466666668,
+        "stddev": 0.00035522897006770284,
+        "min": 0.0062283220000000005,
+        "max": 0.007736084000000001,
+        "median": 0.006707086500000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "ocaml": {
+        "status": "ok",
+        "rss": 3674112,
+        "mean": 0.0018718373333333335,
+        "stddev": 7.504023323218174e-05,
+        "min": 0.001730781,
+        "max": 0.0020480800000000003,
+        "median": 0.0018654510000000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "haskell": {
+        "status": "ok",
+        "rss": 7430144,
+        "mean": 0.003204566466666667,
+        "stddev": 0.00029009898918196076,
+        "min": 0.0028059770000000003,
+        "max": 0.004009472,
+        "median": 0.0031775565000000004,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.007499936166666665,
+        "stddev": 0.0002277534605943353,
+        "min": 0.007084988,
+        "max": 0.008010884000000001,
+        "median": 0.007460301000000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.008988902066666667,
+        "stddev": 0.0005911612374659483,
+        "min": 0.008284352,
+        "max": 0.010860685,
+        "median": 0.00887584,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.006344582766666667,
+        "stddev": 0.00028909929293126525,
+        "min": 0.005863923,
+        "max": 0.006962704,
+        "median": 0.0063280435,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      }
+    },
+    "mergesort": {
+      "osprey-arc": {
+        "status": "ok",
+        "rss": 2772992,
+        "peak_live_bytes": 96184,
+        "mean": 0.017256804299999998,
+        "stddev": 0.0015842702424741322,
+        "min": 0.015793691000000002,
+        "max": 0.025177961000000002,
+        "median": 0.0169188335,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-gc": {
+        "status": "ok",
+        "rss": 7749632,
+        "mean": 0.04879795393333334,
+        "stddev": 0.004487626581853778,
+        "min": 0.043995176000000004,
+        "max": 0.063556605,
+        "median": 0.047807720000000005,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-ownership": {
+        "status": "ok",
+        "rss": 2908160,
+        "peak_live_bytes": 96184,
+        "mean": 0.017023533833333333,
+        "stddev": 0.001881423374496226,
+        "min": 0.015689619000000002,
+        "max": 0.025313170000000003,
+        "median": 0.016589183,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust": {
+        "status": "ok",
+        "rss": 2461696,
+        "mean": 0.0029534490666666665,
+        "stddev": 0.000159511966887783,
+        "min": 0.0026959560000000002,
+        "max": 0.00353328,
+        "median": 0.0029615455,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-checked": {
+        "status": "ok",
+        "rss": 2347008,
+        "mean": 0.0029819253000000004,
+        "stddev": 0.00014037085520964175,
+        "min": 0.0027033350000000003,
+        "max": 0.0033107270000000003,
+        "median": 0.0029563295000000003,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c": {
+        "status": "ok",
+        "rss": 1822720,
+        "mean": 0.001984727266666667,
+        "stddev": 6.407157362799686e-05,
+        "min": 0.001860592,
+        "max": 0.0021660380000000003,
+        "median": 0.0019803125000000003,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "csharp": {
+        "status": "ok",
+        "rss": 7995392,
+        "mean": 0.004444481166666667,
+        "stddev": 0.00021293789887989663,
+        "min": 0.0041532800000000005,
+        "max": 0.004964316000000001,
+        "median": 0.0044011565,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "dart": {
+        "status": "ok",
+        "rss": 9424896,
+        "mean": 0.0102268125,
+        "stddev": 0.00025819910181629473,
+        "min": 0.009704484000000001,
+        "max": 0.011024951,
+        "median": 0.0102144035,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "typescript": {
+        "status": "ok",
+        "rss": 69197824,
+        "mean": 0.07085248126666667,
+        "stddev": 0.0018899155633285434,
+        "min": 0.067566217,
+        "max": 0.074903285,
+        "median": 0.070569787,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "codon": {
+        "status": "ok",
+        "rss": 10866688,
+        "mean": 0.01531717996666667,
+        "stddev": 0.000583848225168416,
+        "min": 0.014329672000000002,
+        "max": 0.016559761000000003,
+        "median": 0.015326499,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "ocaml": {
+        "status": "ok",
+        "rss": 6242304,
+        "mean": 0.005024318733333334,
+        "stddev": 0.0002079951541317039,
+        "min": 0.0046797670000000005,
+        "max": 0.005798704,
+        "median": 0.0049683165,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "haskell": {
+        "status": "ok",
+        "rss": 8347648,
+        "mean": 0.009264485,
+        "stddev": 0.00034288386206018836,
+        "min": 0.008627132000000001,
+        "max": 0.009824789,
+        "median": 0.009305467500000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.019939447033333335,
+        "stddev": 0.000518416839605463,
+        "min": 0.018900672,
+        "max": 0.020897232,
+        "median": 0.019921274500000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.011550486599999995,
+        "stddev": 0.00038848167993840537,
+        "min": 0.010883615000000001,
+        "max": 0.012146595000000001,
+        "median": 0.011493851,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.007325347566666667,
+        "stddev": 0.0003482074427264818,
+        "min": 0.006717739,
+        "max": 0.008255201,
+        "median": 0.007259372,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      }
+    },
+    "mutual": {
+      "osprey-arc": {
+        "status": "ok",
+        "rss": 2187264,
+        "peak_live_bytes": 37,
+        "mean": 0.025486197499999995,
+        "stddev": 0.00244417238552611,
+        "min": 0.023470616000000003,
+        "max": 0.033152687,
+        "median": 0.0245778205,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-gc": {
+        "status": "ok",
+        "rss": 2203648,
+        "mean": 0.024244680199999997,
+        "stddev": 0.0006144756300830477,
+        "min": 0.022653681000000002,
+        "max": 0.025387176,
+        "median": 0.024306871,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-ownership": {
+        "status": "ok",
+        "rss": 2191360,
+        "peak_live_bytes": 43,
+        "mean": 0.02609434780000001,
+        "stddev": 0.004014184282643163,
+        "min": 0.022853654,
+        "max": 0.035152545,
+        "median": 0.024438161,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust": {
+        "status": "ok",
+        "rss": 2232320,
+        "mean": 0.013228198866666664,
+        "stddev": 0.00023212070353214397,
+        "min": 0.012822168,
+        "max": 0.013904068,
+        "median": 0.013191476,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-checked": {
+        "status": "ok",
+        "rss": 2273280,
+        "mean": 0.013440533400000001,
+        "stddev": 0.0007919572693568417,
+        "min": 0.012658908,
+        "max": 0.017279827,
+        "median": 0.013310087000000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c": {
+        "status": "ok",
+        "rss": 1810432,
+        "mean": 0.017942890800000003,
+        "stddev": 0.0005326085955998601,
+        "min": 0.016969564,
+        "max": 0.019182031000000002,
+        "median": 0.018063347,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "csharp": {
+        "status": "ok",
+        "rss": 3756032,
+        "mean": 0.02429153093333334,
+        "stddev": 0.0004111667270475092,
+        "min": 0.023429981000000003,
+        "max": 0.025319702000000003,
+        "median": 0.024228425,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "dart": {
+        "status": "ok",
+        "rss": 6651904,
+        "mean": 0.14946778463333332,
+        "stddev": 0.007428781197691042,
+        "min": 0.139690636,
+        "max": 0.177066899,
+        "median": 0.148588568,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "typescript": {
+        "status": "ok",
+        "rss": 60215296,
+        "mean": 0.08994836543333334,
+        "stddev": 0.0046425205505100115,
+        "min": 0.08570398700000001,
+        "max": 0.11070194900000001,
+        "median": 0.08941797100000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "codon": {
+        "status": "ok",
+        "rss": 9306112,
+        "mean": 0.018284428266666666,
+        "stddev": 0.0002954751501648844,
+        "min": 0.017704814000000003,
+        "max": 0.018910575000000002,
+        "median": 0.018281491000000004,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "ocaml": {
+        "status": "ok",
+        "rss": 3264512,
+        "mean": 0.021480451366666667,
+        "stddev": 0.0009729350707120953,
+        "min": 0.020466796000000002,
+        "max": 0.025984198,
+        "median": 0.0212383465,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "haskell": {
+        "status": "ok",
+        "rss": 3817472,
+        "mean": 0.01530567596666667,
+        "stddev": 0.0013059229347784575,
+        "min": 0.014470665,
+        "max": 0.019698122000000002,
+        "median": 0.014839012,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.07046536796666668,
+        "stddev": 0.003439798928998267,
+        "min": 0.067422679,
+        "max": 0.084446001,
+        "median": 0.06953473400000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.019498990466666668,
+        "stddev": 0.001974831206791115,
+        "min": 0.018110644000000002,
+        "max": 0.027115926000000002,
+        "median": 0.018916848,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.015838129533333332,
+        "stddev": 0.0020437936748770986,
+        "min": 0.014233800000000001,
+        "max": 0.021402819,
+        "median": 0.015041568500000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      }
+    },
+    "nestedloop": {
+      "osprey-arc": {
+        "status": "ok",
+        "rss": 2187264,
+        "peak_live_bytes": 21,
+        "mean": 0.06375702936666668,
+        "stddev": 0.002942968823180176,
+        "min": 0.060980317000000006,
+        "max": 0.078976559,
+        "median": 0.063329008,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-gc": {
+        "status": "ok",
+        "rss": 2203648,
+        "mean": 0.06331037133333335,
+        "stddev": 0.0009194036025608962,
+        "min": 0.060158262000000004,
+        "max": 0.065773369,
+        "median": 0.06328737200000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-ownership": {
+        "status": "ok",
+        "rss": 2191360,
+        "peak_live_bytes": 31,
+        "mean": 0.062568753,
+        "stddev": 0.001439834412206391,
+        "min": 0.059567569,
+        "max": 0.065239551,
+        "median": 0.0629854635,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust": {
+        "status": "ok",
+        "rss": 2301952,
+        "mean": 0.06492261396666668,
+        "stddev": 0.002783821670605103,
+        "min": 0.06083228,
+        "max": 0.075236816,
+        "median": 0.06462387250000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-checked": {
+        "status": "ok",
+        "rss": 2277376,
+        "mean": 0.06253008013333335,
+        "stddev": 0.0007214860207041916,
+        "min": 0.060375126,
+        "max": 0.063479189,
+        "median": 0.0626109955,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c": {
+        "status": "ok",
+        "rss": 1679360,
+        "mean": 0.05964175786666667,
+        "stddev": 0.0017407554672518944,
+        "min": 0.056063171,
+        "max": 0.06454916100000001,
+        "median": 0.059866626500000006,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "csharp": {
+        "status": "ok",
+        "rss": 3637248,
+        "mean": 0.06367414866666667,
+        "stddev": 0.0014193480937550484,
+        "min": 0.060267017000000006,
+        "max": 0.06893431,
+        "median": 0.063651302,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "dart": {
+        "status": "ok",
+        "rss": 6692864,
+        "mean": 0.06656018966666667,
+        "stddev": 0.0016740010830845241,
+        "min": 0.063307419,
+        "max": 0.07038542,
+        "median": 0.06701741350000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "typescript": {
+        "status": "ok",
+        "rss": 57655296,
+        "mean": 0.11429498633333335,
+        "stddev": 0.0028540495342720246,
+        "min": 0.110247116,
+        "max": 0.125611377,
+        "median": 0.114057077,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "codon": {
+        "status": "ok",
+        "rss": 9191424,
+        "mean": 0.08581922966666668,
+        "stddev": 0.0012284829794808843,
+        "min": 0.08433736500000001,
+        "max": 0.090026802,
+        "median": 0.0854531765,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "ocaml": {
+        "status": "ok",
+        "rss": 3248128,
+        "mean": 0.07222446223333336,
+        "stddev": 0.001590572199483996,
+        "min": 0.06967648400000001,
+        "max": 0.078371776,
+        "median": 0.0717988675,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "haskell": {
+        "status": "ok",
+        "rss": 3817472,
+        "mean": 0.11547982070000001,
+        "stddev": 0.002382006815674797,
+        "min": 0.108745615,
+        "max": 0.12091470600000001,
+        "median": 0.115232337,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.1058963416,
+        "stddev": 0.010127152123586683,
+        "min": 0.099585145,
+        "max": 0.146073696,
+        "median": 0.10242827750000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.07813780266666667,
+        "stddev": 0.0045240499496783226,
+        "min": 0.07182833200000001,
+        "max": 0.094543637,
+        "median": 0.0768346255,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.07497837763333333,
+        "stddev": 0.002289783789003556,
+        "min": 0.072461752,
+        "max": 0.08295609500000001,
+        "median": 0.07439585700000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      }
+    },
+    "pascal": {
+      "osprey-arc": {
+        "status": "ok",
+        "rss": 2187264,
+        "peak_live_bytes": 21,
+        "mean": 0.06034831323333334,
+        "stddev": 0.006287382156627531,
+        "min": 0.05558693000000001,
+        "max": 0.079483658,
+        "median": 0.0577315585,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-gc": {
+        "status": "ok",
+        "rss": 2203648,
+        "mean": 0.058760666766666664,
+        "stddev": 0.004855343811147132,
+        "min": 0.055687935,
+        "max": 0.07855472200000001,
+        "median": 0.057072517,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-ownership": {
+        "status": "ok",
+        "rss": 2191360,
+        "peak_live_bytes": 30,
+        "mean": 0.061107668866666666,
+        "stddev": 0.007241343825634904,
+        "min": 0.056687520000000005,
+        "max": 0.08717258800000001,
+        "median": 0.0577507505,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust": {
+        "status": "ok",
+        "rss": 2252800,
+        "mean": 0.04123965673333334,
+        "stddev": 0.0015673097513240017,
+        "min": 0.039537865000000005,
+        "max": 0.047214339,
+        "median": 0.040799941500000006,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-checked": {
+        "status": "ok",
+        "rss": 2236416,
+        "mean": 0.0583520501,
+        "stddev": 0.007776159819604242,
+        "min": 0.053546187,
+        "max": 0.091097072,
+        "median": 0.05568869750000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c": {
+        "status": "ok",
+        "rss": 1679360,
+        "mean": 0.024620961033333333,
+        "stddev": 0.0022159790237147774,
+        "min": 0.023270003,
+        "max": 0.033256645,
+        "median": 0.023841163000000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "csharp": {
+        "status": "ok",
+        "rss": 3760128,
+        "mean": 0.0705338183,
+        "stddev": 0.010102372441861901,
+        "min": 0.064162757,
+        "max": 0.109753021,
+        "median": 0.0661327475,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "dart": {
+        "status": "ok",
+        "rss": 6647808,
+        "mean": 0.08653469353333333,
+        "stddev": 0.006975234258756192,
+        "min": 0.08081761200000001,
+        "max": 0.103466108,
+        "median": 0.0831026155,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "typescript": {
+        "status": "ok",
+        "rss": 57270272,
+        "mean": 0.19544976849999995,
+        "stddev": 0.025481313507354168,
+        "min": 0.180610711,
+        "max": 0.318233247,
+        "median": 0.1880944065,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "codon": {
+        "status": "ok",
+        "rss": 9203712,
+        "mean": 0.0464310992,
+        "stddev": 0.0023475139054642976,
+        "min": 0.044237675000000004,
+        "max": 0.052806637000000003,
+        "median": 0.04539146300000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "ocaml": {
+        "status": "ok",
+        "rss": 3260416,
+        "mean": 0.07887101103333334,
+        "stddev": 0.00862807510819701,
+        "min": 0.071826344,
+        "max": 0.09838465,
+        "median": 0.074761432,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "haskell": {
+        "status": "ok",
+        "rss": 3817472,
+        "mean": 0.06613836910000001,
+        "stddev": 0.006312912747124772,
+        "min": 0.058858600000000004,
+        "max": 0.078994172,
+        "median": 0.064711482,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.1493356280666667,
+        "stddev": 0.035071731644513104,
+        "min": 0.12044609,
+        "max": 0.22243778500000003,
+        "median": 0.1272292445,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.06710630943333333,
+        "stddev": 0.010919530933739144,
+        "min": 0.058390335,
+        "max": 0.11059434900000001,
+        "median": 0.062451005500000004,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.06950759476666667,
+        "stddev": 0.012328452928107438,
+        "min": 0.060022292000000005,
+        "max": 0.099237553,
+        "median": 0.0637032315,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      }
+    },
+    "pixelcompare": {
+      "osprey-arc": {
+        "status": "ok",
+        "rss": 50073600,
+        "peak_live_bytes": 48000276,
+        "mean": 0.024823949333333335,
+        "stddev": 0.0033411876355681066,
+        "min": 0.020942371,
+        "max": 0.033535902,
+        "median": 0.023864452,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-gc": {
+        "status": "ok",
+        "rss": 50225152,
+        "mean": 0.024076434700000003,
+        "stddev": 0.0031271453565804336,
+        "min": 0.020476713,
+        "max": 0.030895525000000004,
+        "median": 0.023013664000000003,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-ownership": {
+        "status": "ok",
+        "rss": 50085888,
+        "peak_live_bytes": 48000276,
+        "mean": 0.027027618433333338,
+        "stddev": 0.0034137632265425983,
+        "min": 0.022010883000000002,
+        "max": 0.033299555,
+        "median": 0.027644392500000003,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust": {
+        "status": "ok",
+        "rss": 50188288,
+        "mean": 0.027430197933333334,
+        "stddev": 0.0032895113974461937,
+        "min": 0.023730443,
+        "max": 0.036076841000000005,
+        "median": 0.0268143295,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-checked": {
+        "status": "ok",
+        "rss": 50233344,
+        "mean": 0.0273689001,
+        "stddev": 0.003318822013611554,
+        "min": 0.024245643,
+        "max": 0.038798845000000005,
+        "median": 0.025969717000000003,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.03687823980000001,
+        "stddev": 0.0032998029257936354,
+        "min": 0.030989982000000003,
+        "max": 0.045190775,
+        "median": 0.036963455000000006,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.09617783310000001,
+        "stddev": 0.015423088244216584,
+        "min": 0.07924634200000001,
+        "max": 0.135690524,
+        "median": 0.0895133025,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      }
+    },
+    "powmod": {
+      "osprey-arc": {
+        "status": "ok",
+        "rss": 2170880,
+        "peak_live_bytes": 37,
+        "mean": 0.036787621933333334,
+        "stddev": 0.0019180399244374433,
+        "min": 0.035257441,
+        "max": 0.044038424,
+        "median": 0.03610626,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-gc": {
+        "status": "ok",
+        "rss": 2187264,
+        "mean": 0.037518615733333344,
+        "stddev": 0.0035442656276909877,
+        "min": 0.035260924,
+        "max": 0.050629077,
+        "median": 0.036211198,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-ownership": {
+        "status": "ok",
+        "rss": 2187264,
+        "peak_live_bytes": 47,
+        "mean": 0.036807480133333334,
+        "stddev": 0.0024099401721161076,
+        "min": 0.034588398,
+        "max": 0.045367008,
+        "median": 0.0358986275,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust": {
+        "status": "ok",
+        "rss": 2301952,
+        "mean": 0.03464445433333333,
+        "stddev": 0.0023313880437211103,
+        "min": 0.032884667,
+        "max": 0.042516603,
+        "median": 0.033659358,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-checked": {
+        "status": "ok",
+        "rss": 2252800,
+        "mean": 0.05514071806666668,
+        "stddev": 0.005139916592479293,
+        "min": 0.050908693000000005,
+        "max": 0.06754871600000001,
+        "median": 0.05263981250000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c": {
+        "status": "ok",
+        "rss": 1810432,
+        "mean": 0.05190553983333334,
+        "stddev": 0.0034691451826751526,
+        "min": 0.049414118,
+        "max": 0.063744611,
+        "median": 0.0507293905,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "csharp": {
+        "status": "ok",
+        "rss": 3735552,
+        "mean": 0.05755511756666667,
+        "stddev": 0.00804083422595964,
+        "min": 0.052298167000000007,
+        "max": 0.08478241800000001,
+        "median": 0.053107207000000003,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "dart": {
+        "status": "ok",
+        "rss": 6660096,
+        "mean": 0.08057180183333333,
+        "stddev": 0.0015552207208514809,
+        "min": 0.078695334,
+        "max": 0.08487153800000001,
+        "median": 0.080139891,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "typescript": {
+        "status": "ok",
+        "rss": 59834368,
+        "mean": 0.4277577836333333,
+        "stddev": 0.0136671508953064,
+        "min": 0.41594075300000005,
+        "max": 0.482245878,
+        "median": 0.42271877100000005,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "codon": {
+        "status": "ok",
+        "rss": 9207808,
+        "mean": 0.08382205246666666,
+        "stddev": 0.006023736542605068,
+        "min": 0.08069688,
+        "max": 0.108285793,
+        "median": 0.081828538,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "ocaml": {
+        "status": "ok",
+        "rss": 3260416,
+        "mean": 0.08345878036666667,
+        "stddev": 0.004456546695162548,
+        "min": 0.08029963000000001,
+        "max": 0.095853829,
+        "median": 0.0814024695,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "haskell": {
+        "status": "ok",
+        "rss": 3788800,
+        "mean": 0.12221535206666667,
+        "stddev": 0.012766338673671555,
+        "min": 0.11603779,
+        "max": 0.17327736300000002,
+        "median": 0.117260366,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.06956915666666667,
+        "stddev": 0.0056492584533065215,
+        "min": 0.065605526,
+        "max": 0.085231682,
+        "median": 0.06695307350000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.042571241999999995,
+        "stddev": 0.0025228414256693414,
+        "min": 0.040198307,
+        "max": 0.05078019600000001,
+        "median": 0.042039865,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.04087314013333333,
+        "stddev": 0.0023992956795790593,
+        "min": 0.039294987,
+        "max": 0.050290440000000006,
+        "median": 0.040128547,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      }
+    },
+    "primes": {
+      "osprey-arc": {
+        "status": "ok",
+        "rss": 2187264,
+        "peak_live_bytes": 37,
+        "mean": 0.016275895233333334,
+        "stddev": 0.0004227847628057766,
+        "min": 0.015550715000000001,
+        "max": 0.017707179,
+        "median": 0.0162602115,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-gc": {
+        "status": "ok",
+        "rss": 2203648,
+        "mean": 0.01668520123333334,
+        "stddev": 0.0006223196519014462,
+        "min": 0.016039808000000003,
+        "max": 0.019034396000000002,
+        "median": 0.01654059,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-ownership": {
+        "status": "ok",
+        "rss": 2191360,
+        "peak_live_bytes": 43,
+        "mean": 0.016279614433333332,
+        "stddev": 0.00037113764996019787,
+        "min": 0.015746915,
+        "max": 0.017792699000000002,
+        "median": 0.016206011500000003,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust": {
+        "status": "ok",
+        "rss": 2252800,
+        "mean": 0.015880240533333333,
+        "stddev": 0.0008572613188390322,
+        "min": 0.015330906000000002,
+        "max": 0.019745396000000002,
+        "median": 0.015629570000000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-checked": {
+        "status": "ok",
+        "rss": 2248704,
+        "mean": 0.015726238866666666,
+        "stddev": 0.00027709675547867615,
+        "min": 0.015445541,
+        "max": 0.017017612,
+        "median": 0.015683697500000003,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c": {
+        "status": "ok",
+        "rss": 1810432,
+        "mean": 0.024155591299999998,
+        "stddev": 0.001329394589982226,
+        "min": 0.022868434,
+        "max": 0.029907712000000003,
+        "median": 0.023748835000000003,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "csharp": {
+        "status": "ok",
+        "rss": 3772416,
+        "mean": 0.02545978473333333,
+        "stddev": 0.0005170913483336503,
+        "min": 0.024942099000000002,
+        "max": 0.027862401000000002,
+        "median": 0.025347561,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "dart": {
+        "status": "ok",
+        "rss": 6602752,
+        "mean": 0.03300222733333333,
+        "stddev": 0.0037530656386840326,
+        "min": 0.029850210000000002,
+        "max": 0.045644273000000006,
+        "median": 0.031854724,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "typescript": {
+        "status": "ok",
+        "rss": 57905152,
+        "mean": 0.08461267246666668,
+        "stddev": 0.0022547250522210512,
+        "min": 0.080907274,
+        "max": 0.088694216,
+        "median": 0.084314278,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "codon": {
+        "status": "ok",
+        "rss": 9297920,
+        "mean": 0.020371785266666668,
+        "stddev": 0.0005163001569579019,
+        "min": 0.019809012,
+        "max": 0.022593789000000003,
+        "median": 0.0202735425,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "ocaml": {
+        "status": "ok",
+        "rss": 3268608,
+        "mean": 0.02533390043333333,
+        "stddev": 0.0006144825780283702,
+        "min": 0.024813711000000002,
+        "max": 0.028245871000000002,
+        "median": 0.025189549000000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "haskell": {
+        "status": "ok",
+        "rss": 3792896,
+        "mean": 0.02739861503333334,
+        "stddev": 0.0033160170781380903,
+        "min": 0.025492849,
+        "max": 0.040864823,
+        "median": 0.0262474905,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.03147298913333334,
+        "stddev": 0.00147386543258408,
+        "min": 0.030239925,
+        "max": 0.035732208,
+        "median": 0.030865116,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.03273485253333334,
+        "stddev": 0.0011452558471038246,
+        "min": 0.031765865000000004,
+        "max": 0.037877271000000004,
+        "median": 0.032387907,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.030263541966666665,
+        "stddev": 0.0009263682090442741,
+        "min": 0.029003958000000003,
+        "max": 0.03275842,
+        "median": 0.030035133500000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      }
+    },
+    "quicksort": {
+      "osprey-arc": {
+        "status": "ok",
+        "rss": 2646016,
+        "peak_live_bytes": 113048,
+        "mean": 0.012747078033333333,
+        "stddev": 0.0012029418069183417,
+        "min": 0.011798302,
+        "max": 0.018587007000000003,
+        "median": 0.0124746205,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-gc": {
+        "status": "ok",
+        "rss": 7589888,
+        "mean": 0.030795898199999998,
+        "stddev": 0.002429198820061624,
+        "min": 0.028902071,
+        "max": 0.041391832,
+        "median": 0.030326834000000004,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-ownership": {
+        "status": "ok",
+        "rss": 2760704,
+        "peak_live_bytes": 113048,
+        "mean": 0.012265410566666668,
+        "stddev": 0.0004553036485943074,
+        "min": 0.011796864,
+        "max": 0.014355663000000001,
+        "median": 0.012215042000000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust": {
+        "status": "ok",
+        "rss": 2453504,
+        "mean": 0.003903952266666667,
+        "stddev": 0.0003329599882765178,
+        "min": 0.0036377700000000002,
+        "max": 0.004980114,
+        "median": 0.0037598635,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-checked": {
+        "status": "ok",
+        "rss": 2449408,
+        "mean": 0.0038128214666666663,
+        "stddev": 0.00012010350646543154,
+        "min": 0.003563076,
+        "max": 0.0042148310000000005,
+        "median": 0.0038053780000000003,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c": {
+        "status": "ok",
+        "rss": 1953792,
+        "mean": 0.0019408573,
+        "stddev": 0.00010461462229013159,
+        "min": 0.0017960640000000002,
+        "max": 0.0022377530000000003,
+        "median": 0.001929993,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "csharp": {
+        "status": "ok",
+        "rss": 12505088,
+        "mean": 0.007179021333333335,
+        "stddev": 0.0003349696099309075,
+        "min": 0.00674219,
+        "max": 0.008349835,
+        "median": 0.007094181000000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "dart": {
+        "status": "ok",
+        "rss": 9420800,
+        "mean": 0.009199665000000001,
+        "stddev": 0.0006491968902813957,
+        "min": 0.008387993,
+        "max": 0.010800278,
+        "median": 0.009068472000000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "typescript": {
+        "status": "ok",
+        "rss": 66924544,
+        "mean": 0.0704108249,
+        "stddev": 0.001720878758971493,
+        "min": 0.066476088,
+        "max": 0.074896742,
+        "median": 0.070219898,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "codon": {
+        "status": "ok",
+        "rss": 10911744,
+        "mean": 0.014303160233333332,
+        "stddev": 0.000293875771769436,
+        "min": 0.013876183,
+        "max": 0.014871194,
+        "median": 0.014266235000000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "ocaml": {
+        "status": "ok",
+        "rss": 6266880,
+        "mean": 0.005995935200000001,
+        "stddev": 0.00021084314891691412,
+        "min": 0.005738509,
+        "max": 0.006641257,
+        "median": 0.005973616500000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "haskell": {
+        "status": "ok",
+        "rss": 8478720,
+        "mean": 0.009656827566666668,
+        "stddev": 0.0005462429642378541,
+        "min": 0.00911673,
+        "max": 0.011909508000000001,
+        "median": 0.009537236000000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.0165695915,
+        "stddev": 0.00042307221160131056,
+        "min": 0.015374861000000002,
+        "max": 0.017621785,
+        "median": 0.01652757,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.011745358700000003,
+        "stddev": 0.0003026680831701163,
+        "min": 0.011165935,
+        "max": 0.012577306000000002,
+        "median": 0.011700771,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.0072367666666666676,
+        "stddev": 0.00028931578843925876,
+        "min": 0.00684492,
+        "max": 0.007868909,
+        "median": 0.007176664500000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      }
+    },
+    "tak": {
+      "osprey-arc": {
+        "status": "ok",
+        "rss": 2187264,
+        "peak_live_bytes": 21,
+        "mean": 0.07968939996666667,
+        "stddev": 0.011125161187831599,
+        "min": 0.07479402,
+        "max": 0.11621091,
+        "median": 0.076086335,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-gc": {
+        "status": "ok",
+        "rss": 2203648,
+        "mean": 0.08010876053333335,
+        "stddev": 0.009513951182126834,
+        "min": 0.074850674,
+        "max": 0.11636278300000001,
+        "median": 0.07638937900000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-ownership": {
+        "status": "ok",
+        "rss": 2191360,
+        "peak_live_bytes": 23,
+        "mean": 0.08765506036666668,
+        "stddev": 0.018834377534913366,
+        "min": 0.074806226,
+        "max": 0.14194958200000002,
+        "median": 0.07769305300000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust": {
+        "status": "ok",
+        "rss": 2318336,
+        "mean": 0.06353625960000002,
+        "stddev": 0.008207780851849197,
+        "min": 0.05930333,
+        "max": 0.088799321,
+        "median": 0.060179618500000004,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-checked": {
+        "status": "ok",
+        "rss": 2310144,
+        "mean": 0.06259675763333335,
+        "stddev": 0.006196900287788451,
+        "min": 0.059234101000000004,
+        "max": 0.090315167,
+        "median": 0.060612939500000004,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c": {
+        "status": "ok",
+        "rss": 1679360,
+        "mean": 0.061296806999999995,
+        "stddev": 0.008696341887976565,
+        "min": 0.056663966,
+        "max": 0.08876151800000001,
+        "median": 0.057827158000000004,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "csharp": {
+        "status": "ok",
+        "rss": 3768320,
+        "mean": 0.07464157483333335,
+        "stddev": 0.021072879955334703,
+        "min": 0.060031672,
+        "max": 0.11695504400000001,
+        "median": 0.06252634200000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "dart": {
+        "status": "ok",
+        "rss": 6680576,
+        "mean": 0.11857400136666668,
+        "stddev": 0.011168207756752582,
+        "min": 0.11444765600000001,
+        "max": 0.174184619,
+        "median": 0.11570221250000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "typescript": {
+        "status": "ok",
+        "rss": 57249792,
+        "mean": 0.2019730841666667,
+        "stddev": 0.002622447114902231,
+        "min": 0.19799144300000002,
+        "max": 0.207922673,
+        "median": 0.2017462505,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "codon": {
+        "status": "ok",
+        "rss": 9220096,
+        "mean": 0.0631603717,
+        "stddev": 0.0007316850864538491,
+        "min": 0.062292775,
+        "max": 0.06559002700000001,
+        "median": 0.06296942300000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "ocaml": {
+        "status": "ok",
+        "rss": 3264512,
+        "mean": 0.09921198900000003,
+        "stddev": 0.0013557686650552852,
+        "min": 0.09807230700000001,
+        "max": 0.104691855,
+        "median": 0.098752069,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "haskell": {
+        "status": "ok",
+        "rss": 3817472,
+        "mean": 0.09200876826666667,
+        "stddev": 0.005660008141619129,
+        "min": 0.08877618500000001,
+        "max": 0.1137568,
+        "median": 0.090331894,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.09537031653333335,
+        "stddev": 0.012512890060906204,
+        "min": 0.08847154,
+        "max": 0.149663775,
+        "median": 0.09104009100000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.09575168866666665,
+        "stddev": 0.012491119176839363,
+        "min": 0.090821415,
+        "max": 0.15366939400000001,
+        "median": 0.091878759,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.10019517890000003,
+        "stddev": 0.01705689781653457,
+        "min": 0.08955020500000001,
+        "max": 0.14864848800000002,
+        "median": 0.09375683900000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      }
+    },
+    "textstats": {
+      "osprey-arc": {
+        "status": "ok",
+        "rss": 2232320,
+        "peak_live_bytes": 37,
+        "mean": 0.0040487276,
+        "stddev": 0.0004271744017093786,
+        "min": 0.0032693170000000003,
+        "max": 0.005249348,
+        "median": 0.0039798635,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-gc": {
+        "status": "ok",
+        "rss": 2240512,
+        "mean": 0.0039471495,
+        "stddev": 0.00040925692074427557,
+        "min": 0.0033664130000000004,
+        "max": 0.005060343,
+        "median": 0.0038948625000000004,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-ownership": {
+        "status": "ok",
+        "rss": 2232320,
+        "peak_live_bytes": 45,
+        "mean": 0.004104916333333333,
+        "stddev": 0.0004098065770030046,
+        "min": 0.0035918490000000003,
+        "max": 0.005118395,
+        "median": 0.004048673500000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust": {
+        "status": "ok",
+        "rss": 2289664,
+        "mean": 0.0026035529,
+        "stddev": 0.00023247204053144057,
+        "min": 0.0023360300000000002,
+        "max": 0.0033893350000000003,
+        "median": 0.002529005,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-checked": {
+        "status": "ok",
+        "rss": 2314240,
+        "mean": 0.0027086809,
+        "stddev": 7.572018163555009e-05,
+        "min": 0.0025928740000000002,
+        "max": 0.0029127190000000002,
+        "median": 0.002707657,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c": {
+        "status": "ok",
+        "rss": 1679360,
+        "mean": 0.002205461733333333,
+        "stddev": 0.00016115017866979162,
+        "min": 0.002023523,
+        "max": 0.0027382960000000003,
+        "median": 0.0021551065,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "csharp": {
+        "status": "ok",
+        "rss": 3936256,
+        "mean": 0.0036134391666666666,
+        "stddev": 0.00032759499297477625,
+        "min": 0.003288351,
+        "max": 0.004722811,
+        "median": 0.003542689,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "dart": {
+        "status": "ok",
+        "rss": 6742016,
+        "mean": 0.0046819392000000005,
+        "stddev": 0.00022208545960949045,
+        "min": 0.004276951,
+        "max": 0.005476568,
+        "median": 0.0046570625,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "typescript": {
+        "status": "ok",
+        "rss": 62648320,
+        "mean": 0.06974122343333332,
+        "stddev": 0.0028399577168698614,
+        "min": 0.064925176,
+        "max": 0.07822469300000001,
+        "median": 0.0690047465,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "codon": {
+        "status": "ok",
+        "rss": 9654272,
+        "mean": 0.00826710653333333,
+        "stddev": 0.0006338001444289199,
+        "min": 0.007721594000000001,
+        "max": 0.011023819,
+        "median": 0.0081402145,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "ocaml": {
+        "status": "ok",
+        "rss": 3383296,
+        "mean": 0.006924865633333333,
+        "stddev": 0.0002639228323149339,
+        "min": 0.006594498000000001,
+        "max": 0.007970023,
+        "median": 0.006803568500000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "haskell": {
+        "status": "ok",
+        "rss": 8171520,
+        "mean": 0.014737370833333336,
+        "stddev": 0.00043069728660090833,
+        "min": 0.014210690000000002,
+        "max": 0.016293291,
+        "median": 0.014604616,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.011724132566666668,
+        "stddev": 0.0004877242472598124,
+        "min": 0.010974902,
+        "max": 0.013071025,
+        "median": 0.011571249000000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.010273326633333331,
+        "stddev": 0.0006822817590039189,
+        "min": 0.00950112,
+        "max": 0.012402005,
+        "median": 0.010227532000000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.009216785366666667,
+        "stddev": 0.0003984511819129497,
+        "min": 0.008679647,
+        "max": 0.010256819,
+        "median": 0.009098757500000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      }
+    },
+    "wordfreq": {
+      "osprey-arc": {
+        "status": "ok",
+        "rss": 2240512,
+        "peak_live_bytes": 984,
+        "mean": 0.009790689233333335,
+        "stddev": 0.00046285644444841263,
+        "min": 0.009279026000000001,
+        "max": 0.011199256000000001,
+        "median": 0.009734473,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-gc": {
+        "status": "ok",
+        "rss": 7823360,
+        "mean": 0.03721873846666667,
+        "stddev": 0.004718001582106645,
+        "min": 0.033256105,
+        "max": 0.052039795,
+        "median": 0.0353556375,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-ownership": {
+        "status": "ok",
+        "rss": 2244608,
+        "peak_live_bytes": 984,
+        "mean": 0.010302786766666667,
+        "stddev": 0.0013470808945479286,
+        "min": 0.009472896,
+        "max": 0.016189271,
+        "median": 0.009895758000000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust": {
+        "status": "ok",
+        "rss": 2195456,
+        "mean": 0.006242395566666666,
+        "stddev": 0.0005196856084566356,
+        "min": 0.005808955,
+        "max": 0.008173669,
+        "median": 0.006042249,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-checked": {
+        "status": "ok",
+        "rss": 2224128,
+        "mean": 0.006139865633333335,
+        "stddev": 0.0004291810063727621,
+        "min": 0.005784994000000001,
+        "max": 0.007671384000000001,
+        "median": 0.006006135500000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c": {
+        "status": "ok",
+        "rss": 1679360,
+        "mean": 0.0015508398999999997,
+        "stddev": 0.00013777371549663703,
+        "min": 0.0013953440000000002,
+        "max": 0.0019492650000000002,
+        "median": 0.001518037,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "csharp": {
+        "status": "ok",
+        "rss": 3821568,
+        "mean": 0.0029988448999999995,
+        "stddev": 0.0002606432830168797,
+        "min": 0.002625885,
+        "max": 0.0037249600000000003,
+        "median": 0.0029596005000000003,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "dart": {
+        "status": "ok",
+        "rss": 6787072,
+        "mean": 0.004504170333333333,
+        "stddev": 0.0005905221183209228,
+        "min": 0.003801262,
+        "max": 0.006796156,
+        "median": 0.0044208355,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "typescript": {
+        "status": "ok",
+        "rss": 62365696,
+        "mean": 0.06735294926666668,
+        "stddev": 0.002139274394369236,
+        "min": 0.064038634,
+        "max": 0.07178709600000001,
+        "median": 0.06715594450000001,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "codon": {
+        "status": "ok",
+        "rss": 9682944,
+        "mean": 0.012462091766666667,
+        "stddev": 0.0004754257249073742,
+        "min": 0.011786985000000002,
+        "max": 0.014463441,
+        "median": 0.0123662465,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "ocaml": {
+        "status": "ok",
+        "rss": 3424256,
+        "mean": 0.0023296006999999996,
+        "stddev": 0.0001392042630419228,
+        "min": 0.002153108,
+        "max": 0.0027708840000000004,
+        "median": 0.0023102970000000002,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "haskell": {
+        "status": "ok",
+        "rss": 7258112,
+        "mean": 0.003920457533333333,
+        "stddev": 0.00024527759605207534,
+        "min": 0.0036182120000000004,
+        "max": 0.004874988,
+        "median": 0.0038882070000000003,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "osprey-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.017293068600000003,
+        "stddev": 0.0017825793145200969,
+        "min": 0.015787987,
+        "max": 0.025841267,
+        "median": 0.016800358,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "rust-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.015664673233333336,
+        "stddev": 0.0007811046432618485,
+        "min": 0.014446602000000001,
+        "max": 0.017567817,
+        "median": 0.0155527135,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      },
+      "c-wasm": {
+        "status": "ok",
+        "rss": 0,
+        "mean": 0.007797976033333335,
+        "stddev": 0.0008233366976413295,
+        "min": 0.006700798,
+        "max": 0.009351748,
+        "median": 0.0075549845000000004,
+        "run": "2026-12-26 · Intel(R) Xeon(R) Processor @ 2.10GHz"
+      }
+    }
+  }
+}

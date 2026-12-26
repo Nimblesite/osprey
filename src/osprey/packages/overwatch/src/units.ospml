@@ -1,0 +1,468 @@
+// Finds the functions and the tests of a file ([OVERWATCH-UNITS]).
+//
+// A function is recognised by its shape: a name, a parameter list and a body.
+// Bodies end at their closing brace, or where the indentation returns.
+
+namespace overwatch
+
+(** Functions, methods and named test blocks, as ranges of tokens. *)
+module Units
+    (** One function or test. `name` is the word it is declared with, or empty
+        for a named test block. The range `from`–`to` includes attributes; `body`
+        is the first token after the parameters. *)
+    export type Unit =
+        symbol : string
+        name : string
+        from : int
+        body : int
+        to : int
+        isTest : bool
+
+    (** What kind of file is searched. `inTest` marks a test file. *)
+    export type Place =
+        lang : string
+        owner : string
+        inTest : bool
+
+    // A recognised header: the name, and the index after its parameters.
+    type Head =
+        name : string
+        at : int
+        after : int
+        arrow : bool
+
+    // The body of a unit, or nothing when `to` is -1.
+    type Body =
+        start : int
+        to : int
+
+    // Reserved words that take parentheses and a block but declare nothing.
+    CONTROL = ["if", "for", "while", "switch", "catch", "return", "when", "using", "lock", "fixed", "synchronized", "foreach", "else", "do", "try", "new", "throw", "await", "async", "yield", "typeof", "sizeof", "super", "this", "assert", "function", "case", "void", "constexpr"]
+    // Words that may stand between the parameters and the body of a method.
+    TRAILERS = ["throws", "const", "noexcept", "override", "final", "async", "sync", "where", "volatile"]
+
+    none () = Head(name = "", at = -1, after = -1, arrow = false)
+    noBody () = Body(start = -1, to = -1)
+
+    // What one place in the file gave, and where to look next.
+    type Step =
+        next : int
+        units : List<Unit>
+
+    (** Every unit of the file, in order. *)
+    export find (f : Source::File, place) = scan (f, place, 0, f.count, [])
+
+    scan : (Source::File, Place, int, int, List<Unit>) -> List<Unit>
+    scan (f, place, i, end, acc) = match i >= end
+        true => acc
+        false =>
+            step = look (f, place, i, end)
+            scan (f, place, max (step.next, satAdd (i, 1)), end, listConcat (acc, step.units))
+
+    look (f, place, i, end) =
+        head = headAt (f, place.lang, i)
+        body = match head.at >= 0
+            true => bodyOf (f, place.lang, head)
+            false => noBody ()
+        match body.to > 0
+            true => Step(next = body.to, units = functionUnits (f, place, head, body))
+            false => lookInside (f, place, i, end)
+
+    // Not a function: maybe a test block, or a type or module that names what
+    // is inside it.
+    lookInside (f, place, i, end) =
+        blockEnd = match place.inTest
+            true => TestMarks::blockAt (f, i)
+            false => -1
+        open = match blockEnd > i
+            true => -1
+            false => scopeOpen (f, place.lang, i, end)
+        match blockEnd > i
+            true => Step(next = blockEnd, units = blockUnits (f, place, i, blockEnd))
+            false => match open > i
+                false => Step(next = satAdd (i, 1), units = [])
+                true => scopeUnits (f, place, i, open)
+
+    scopeUnits (f, place, i, open) =
+        inTest = place.inTest || TestMarks::marksTest (f, TestMarks::leadStart (f, i), i)
+        shut = scopeEnd (f, i, open)
+        Step(next = shut, units = scan (f, place(owner = scopeName (f, i, open), inTest = inTest), satAdd (open, 1), shut, []))
+
+    // A test function comes with the named test blocks inside it.
+    functionUnits (f, place, head, body) =
+        from = TestMarks::leadStart (f, head.at)
+        isTest = place.inTest || TestMarks::marksTest (f, from, head.at)
+        inner = match isTest
+            true => blocksIn (f, place, body.start, body.to)
+            false => []
+        owner = ownerOf (f, place, head.at)
+        title = match isTest
+            true => titleOf (f, head)
+            false => head.name
+        symbol = match isEmpty owner
+            true => title
+            false => "${owner}.${title}"
+        listPrepend (inner, Unit(symbol = symbol, name = head.name, from = from, body = head.after, to = body.to, isTest = isTest))
+
+    // C++ defines a method outside its class as `Player<int>::length (…)`.
+    ownerOf (f, place, at) =
+        prev = satSub (at, 2)
+        class = match Source::sym (f, prev) == ">"
+            true => Source::beforeAngles (f, prev)
+            false => prev
+        match place.lang == "cpp" && Source::sym (f, satSub (at, 1)) == "::" && Source::isWord (f, class)
+            true => Source::sym (f, class)
+            false => place.owner
+
+    // `TEST (Suite, Case) {…}` and `TEST_CASE ("name") {…}`: a macro is given
+    // the name of the test.
+    titleOf (f, head) =
+        first = satAdd (head.at, 2)
+        isMacro = toUpperCase head.name == head.name && Source::sym (f, satAdd (head.at, 1)) == "("
+        isPair = Source::sym (f, satAdd (first, 1)) == "," && head.after == satAdd (first, 4)
+        match isMacro && Source::isText (f, first)
+            true => (Source::tok (f, first)).text
+            false => match isMacro && isPair
+                true => "${Source::sym (f, first)}.${Source::sym (f, satAdd (first, 2))}"
+                false => head.name
+
+    blocksIn (f, place, from, to) =
+        filterList (scan (f, place(inTest = true, owner = ""), from, to, []), \u => u.body < 0)
+
+    blockUnits (f, place, i, end) =
+        inner = blocksIn (f, place, satAdd (Source::mate (f, satSub (end, 1)), 1), satSub (end, 1))
+        listPrepend (inner, Unit(symbol = TestMarks::blockName (f, i), name = "", from = i, body = -1, to = end, isTest = true))
+
+    // --- Headers ---
+
+    // The word that starts a function, or "" where a name alone does.
+    keywordOf lang = match lang
+        "rust" => "fn"
+        "osprey" => "fn"
+        "python" => "def"
+        "go" => "func"
+        "swift" => "func"
+        "kotlin" => "fun"
+        "php" => "function"
+        "javascript" => "function"
+        "typescript" => "function"
+        _ => ""
+
+    headAt (f, lang, i) = match Source::isWord (f, i)
+        false => none ()
+        true => match Source::sym (f, i) == keywordOf lang
+            true => keywordHead (f, i)
+            false => match lang
+                "swift" => initHead (f, i)
+                "fsharp" => letHead (f, i)
+                "osprey" => equationHead (f, i)
+                "javascript" => bareHead (f, lang, i)
+                "typescript" => bareHead (f, lang, i)
+                _ => match isEmpty (keywordOf lang)
+                    true => bareHead (f, lang, i)
+                    false => none ()
+
+    // `fn name<T>(…)`, `func (r T) name(…)`, `fun <T> Type.name(…)`.
+    keywordHead (f, i) =
+        afterReceiver = match Source::sym (f, satAdd (i, 1)) == "("
+            true => Source::past (f, satAdd (i, 1))
+            false => satAdd (i, 1)
+        start = Source::skipAngles (f, skipMarks (f, afterReceiver))
+        at = lastOfPath (f, start)
+        open = skipTypeArgs (f, satAdd (at, 1))
+        match Source::isWord (f, at) && Source::sym (f, open) == "("
+            true => Head(name = Source::sym (f, at), at = i, after = Source::past (f, open), arrow = false)
+            false => none ()
+
+    // Swift: `init(…) {`, `init?(…) {`. A call of one stands after a `.`.
+    initHead (f, i) =
+        next = satAdd (i, 1)
+        open = match listContains (["?", "!"], Source::sym (f, next))
+            true => satAdd (next, 1)
+            false => next
+        match Source::sym (f, i) == "init" && Source::sym (f, satSub (i, 1)) != "." && Source::sym (f, open) == "("
+            true => Head(name = "init", at = i, after = Source::past (f, open), arrow = false)
+            false => none ()
+
+    // The `*` of a generator and the `&` of a PHP reference.
+    skipMarks (f, i) = match Source::sym (f, i) == "*" || Source::sym (f, i) == "&"
+        true => satAdd (i, 1)
+        false => i
+
+    lastOfPath (f, i) =
+        dot = Source::skipAngles (f, satAdd (i, 1))
+        match Source::sym (f, dot) == "." && Source::isWord (f, satAdd (dot, 1))
+            true => lastOfPath (f, satAdd (dot, 1))
+            false => i
+
+    skipTypeArgs (f, i) = match Source::sym (f, i) == "["
+        true => Source::past (f, i)
+        false => Source::skipAngles (f, i)
+
+    isScript lang = lang == "javascript" || lang == "typescript"
+
+    // A method or function without a keyword, or a name bound to a function.
+    bareHead (f, lang, i) =
+        name = Source::sym (f, i)
+        open = Source::skipAngles (f, satAdd (i, 1))
+        prev = Source::sym (f, satSub (i, 1))
+        isCall = listContains ([".", "new", "?.", "="], prev) && !isNamedConstructor (f, lang, i)
+        declares = Source::sym (f, open) == "(" && !listContains (CONTROL, name) && !isCall
+        match declares
+            true => Head(name = name, at = i, after = Source::past (f, open), arrow = false)
+            false => match isScript lang
+                true => boundHead (f, i, name)
+                false => none ()
+
+    // Dart's `factory Kite.of (…)`, `const Kite.of (…)` and `Kite.of (…)`.
+    isNamedConstructor (f, lang, i) =
+        owner = satSub (i, 2)
+        opens = (Source::tok (f, owner)).first || listContains (["factory", "const"], Source::sym (f, satSub (owner, 1)))
+        lang == "dart" && Source::sym (f, satSub (i, 1)) == "." && Source::isWord (f, owner) && opens
+
+    // `name = (…) => …`, `name: function (…) {…}`, `const name: T = x => …`.
+    boundHead (f, i, name) = match Source::sym (f, satAdd (i, 1))
+        "=" => functionValue (f, i, name, satAdd (i, 2))
+        ":" =>
+            typed = functionValue (f, i, name, typedValue (f, satAdd (i, 2), 0))
+            match typed.at >= 0
+                true => typed
+                false => functionValue (f, i, name, satAdd (i, 2))
+        _ => none ()
+
+    // The value after `name: Type =`, or -1.
+    typedValue (f, i, steps) = match Source::sym (f, i)
+        "=" => satAdd (i, 1)
+        "" => -1
+        ";" => -1
+        "," => -1
+        _ => match steps > Knobs::PATTERN_TOKENS
+            true => -1
+            false => typedValue (f, Source::past (f, i), satAdd (steps, 1))
+
+    functionValue (f, i, name, v) =
+        start = match Source::sym (f, v) == "async"
+            true => satAdd (v, 1)
+            false => v
+        match Source::sym (f, start) == "function"
+            true => namelessHead (f, i, name, start)
+            false =>
+                open = Source::skipAngles (f, start)
+                after = match Source::sym (f, open) == "("
+                    true => Source::past (f, open)
+                    false => satAdd (open, 1)
+                arrow = arrowAfter (f, after, 0)
+                match v > 0 && arrow > 0 && (Source::sym (f, open) == "(" || Source::isWord (f, open))
+                    true => Head(name = name, at = i, after = arrow, arrow = true)
+                    false => none ()
+
+    namelessHead (f, i, name, start) =
+        open = match Source::sym (f, satAdd (start, 1)) == "("
+            true => satAdd (start, 1)
+            false => satAdd (start, 2)
+        match Source::sym (f, open) == "("
+            true => Head(name = name, at = i, after = Source::past (f, open), arrow = false)
+            false => none ()
+
+    // The `=>` right after the parameters, past a return type, or -1.
+    arrowAfter (f, i, steps) = match Source::sym (f, i)
+        "=>" => i
+        ":" => match steps == 0
+            true => arrowAfter (f, satAdd (i, 1), 1)
+            false => -1
+        _ => match steps == 0 || steps > Knobs::PATTERN_TOKENS || listContains (["", ";", ",", "=", ")", "{"], Source::sym (f, i))
+            true => -1
+            false => arrowAfter (f, Source::past (f, i), satAdd (steps, 1))
+
+    // --- Headers of the indented languages ---
+
+    // F#: `let name a b =`, `and name …`, `member this.Name(…) =`.
+    letHead (f, i) = match listContains (["let", "and", "member", "override", "default"], Source::sym (f, i))
+        false => none ()
+        true =>
+            first = skipModifiers (f, satAdd (i, 1))
+            at = match Source::sym (f, satAdd (first, 1)) == "."
+                true => satAdd (first, 2)
+                false => first
+            equationAfter (f, i, at)
+
+    skipModifiers (f, i) = match listContains (["rec", "inline", "private", "internal", "public", "mutable"], Source::sym (f, i))
+        true => skipModifiers (f, satAdd (i, 1))
+        false => i
+
+    // Osprey ML: a line that starts with a name, its parameters and `=`.
+    equationHead (f, i) =
+        t = Source::tok (f, i)
+        at = match t.text == "export"
+            true => satAdd (i, 1)
+            false => i
+        match t.first && !listContains (["fn", "let", "mut", "type", "import", "namespace", "module", "effect", "extern", "handle", "match"], (Source::tok (f, at)).text)
+            true => equationAfter (f, i, at)
+            false => none ()
+
+    // `at` names a function when parameters stand between it and a `=` on its
+    // line, or when its value is a lambda.
+    equationAfter (f, i, at) =
+        eq = equalsOnLine (f, satAdd (at, 1), (Source::tok (f, at)).depth, 0)
+        next = Source::sym (f, satAdd (at, 1))
+        lambda = listContains (["\\", "fun", "function"], Source::sym (f, satAdd (eq, 1)))
+        match Source::isWord (f, at) && eq > 0 && ((eq > satAdd (at, 1) && next != ":") || lambda)
+            true => Head(name = Source::sym (f, at), at = i, after = satAdd (eq, 1), arrow = false)
+            false => none ()
+
+    equalsOnLine (f, i, depth, steps) =
+        t = Source::tok (f, i)
+        match Knobs::HEAD_TOKENS < steps || t.depth < depth || (t.first && t.depth == depth)
+            true => -1
+            false => match Source::sym (f, i)
+                "=" => i
+                "=>" => -1
+                _ => equalsOnLine (f, Source::past (f, i), depth, satAdd (steps, 1))
+
+    // --- Bodies ---
+
+    bodyOf (f, lang, head) = match lang
+        "python" => indented (f, head)
+        "fsharp" => lines (f, head)
+        "osprey" => match Source::sym (f, head.at) == "fn"
+            true => openedBody (f, lang, head, head.after, 0)
+            false => lines (f, head)
+        _ => match head.arrow
+            true => arrowBody (f, head)
+            false => openedBody (f, lang, head, head.after, 0)
+
+    column (f, i) = (Source::tok (f, Source::lineStart (f, i))).col
+
+    // From the header's `:` to the line that is no longer indented past it.
+    indented (f, head) =
+        colon = findMark (f, head.after, ":", 0)
+        match colon > 0
+            true => Body(start = satAdd (colon, 1), to = Source::statementEnd (f, satAdd (colon, 1), column (f, head.at)))
+            false => noBody ()
+
+    findMark (f, i, mark, steps) = match Knobs::HEAD_TOKENS < steps
+        true => -1
+        false => match Source::sym (f, i) == mark
+            true => i
+            false => findMark (f, Source::past (f, i), mark, satAdd (steps, 1))
+
+    lines (f, head) =
+        Body(start = head.after, to = Source::statementEnd (f, head.after, column (f, head.at)))
+
+    arrowBody (f, head) =
+        start = satAdd (head.after, 1)
+        match Source::sym (f, start) == "{"
+            true => Body(start = start, to = Source::past (f, start))
+            false => Body(start = start, to = expressionEnd (f, start, column (f, head.at)))
+
+    // An expression ends like a statement, or at the comma after it.
+    expressionEnd (f, i, col) = Source::commaOr (f, i, Source::statementEnd (f, i, col))
+
+    // Walks from the parameters to `{`, `=>` or `=`. A `;` or a new statement
+    // first means a declaration without a body.
+    openedBody (f, lang, head, i, steps) =
+        t = Source::tok (f, i)
+        fresh = t.first && t.col <= column (f, head.at) && t.text != "{" && t.text != "where"
+        match steps > Knobs::HEAD_TOKENS || fresh || t.depth < (Source::tok (f, head.at)).depth
+            true => noBody ()
+            false => match Source::sym (f, i)
+                "{" => match isTypeBrace (f, lang, i)
+                    true => openedBody (f, lang, head, Source::past (f, i), satAdd (steps, 1))
+                    false => braced (f, i)
+                "=>" => match isScript lang && steps > 0
+                    true => openedBody (f, lang, head, satAdd (i, 1), satAdd (steps, 1))
+                    false => valueBody (f, lang, head, i)
+                "=" => match lang == "kotlin" || lang == "osprey"
+                    true => valueBody (f, lang, head, i)
+                    false => openedBody (f, lang, head, satAdd (i, 1), satAdd (steps, 1))
+                ";" => noBody ()
+                ")" => noBody ()
+                _ => match i >= f.count || (steps == 0 && !mayFollow (f, lang, head, i))
+                    true => noBody ()
+                    false => openedBody (f, lang, head, Source::past (f, i), satAdd (steps, 1))
+
+    // After a name without a keyword only a few tokens can lead to a body:
+    // `foo(x).bar`, `foo(x), y` and `foo(x) else {` are calls.
+    mayFollow (f, lang, head, i) =
+        hasKeyword = Source::sym (f, head.at) == keywordOf lang || lang == "swift"
+        hasKeyword || listContains ([":", "->", "*"], Source::sym (f, i)) || listContains (TRAILERS, Source::sym (f, i))
+
+    braced (f, i) = match Source::mate (f, i) > i
+        true => Body(start = i, to = Source::past (f, i))
+        false => noBody ()
+
+    // `=> value` and `= value`. In JavaScript a bare call before `=>` is an
+    // argument list.
+    valueBody (f, lang, head, i) =
+        start = satAdd (i, 1)
+        match isScript lang
+            true => noBody ()
+            false => match Source::sym (f, start) == "{"
+                true => braced (f, start)
+                false => Body(start = start, to = expressionEnd (f, start, column (f, head.at)))
+
+    // `interface{}` in Go and `): { a: string } {` in TypeScript are types.
+    isTypeBrace (f, lang, i) =
+        prev = Source::sym (f, satSub (i, 1))
+        match lang
+            "go" => prev == "interface" || prev == "struct"
+            "typescript" => listContains ([":", "|", "&", "<", ",", "is"], prev)
+            _ => false
+
+    // --- Types and modules ---
+
+    // The words that name what holds functions.
+    scopesOf lang = match lang
+        "python" => ["class"]
+        "rust" => ["impl", "trait", "mod"]
+        "go" => []
+        "javascript" => ["class"]
+        "typescript" => ["class", "namespace", "interface"]
+        "dart" => ["class", "mixin", "extension", "enum"]
+        "java" => ["class", "interface", "enum", "record"]
+        "kotlin" => ["class", "interface", "object"]
+        "swift" => ["class", "struct", "enum", "extension", "protocol", "actor"]
+        "csharp" => ["class", "struct", "interface", "record", "namespace"]
+        "php" => ["class", "trait", "interface"]
+        "fsharp" => ["module", "type"]
+        "osprey" => ["module"]
+        _ => ["class", "struct", "namespace", "union"]
+
+    // The bracket or token that opens the scope starting at `i`, or -1.
+    scopeOpen (f, lang, i, end) = match Source::isWord (f, i) && listContains (scopesOf lang, Source::sym (f, i)) && Source::isWord (f, Source::skipAngles (f, satAdd (i, 1)))
+        false => -1
+        true => match lang
+            "python" => findMark (f, satAdd (i, 1), ":", 0)
+            "osprey" => match Source::sym (f, satAdd (i, 2)) == "{"
+                true => satAdd (i, 2)
+                false => satAdd (i, 1)
+            // `module Name` without `=` is about the whole file.
+            "fsharp" => equalsOnLine (f, satAdd (i, 1), (Source::tok (f, i)).depth, 0)
+            _ => braceAhead (f, satAdd (i, 1), end, 0)
+
+    braceAhead (f, i, end, steps) = match Knobs::HEAD_TOKENS < steps || i >= end
+        true => -1
+        false => match Source::sym (f, i)
+            "{" => i
+            ";" => -1
+            "=" => -1
+            "<" => braceAhead (f, max (Source::skipAngles (f, i), satAdd (i, 1)), end, satAdd (steps, 1))
+            _ => braceAhead (f, Source::past (f, i), end, satAdd (steps, 1))
+
+    scopeEnd (f, i, open) = match Source::sym (f, open) == "{"
+        true => max (Source::mate (f, open), satAdd (open, 1))
+        false => max (Source::statementEnd (f, satAdd (open, 1), column (f, i)), satAdd (open, 1))
+
+    // `impl Trait for Type` belongs to `Type`; anything else to its first name.
+    scopeName (f, i, open) =
+        forAt = fold (range (i, open), i, \(hit, j) => laterFor (f, hit, j))
+        first = Source::skipAngles (f, satAdd (forAt, 1))
+        Source::sym (f, lastOfColons (f, first))
+
+    laterFor (f, hit, j) = match Source::sym (f, j) == "for"
+        true => j
+        false => hit
+
+    lastOfColons (f, i) = match Source::sym (f, satAdd (i, 1)) == "::"
+        true => lastOfColons (f, satAdd (i, 2))
+        false => i

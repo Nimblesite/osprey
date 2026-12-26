@@ -1,0 +1,24 @@
+[project]
+name = "overwatch-ext-tests"
+source_roots = [
+  ".",
+  "../src",
+  "../../src",
+  "../../tests/checks.ospml",
+  "../../tests/fixtures.ospml",
+  "../../tests/samples.ospml",
+  "../../ui/src/model.ospml",
+  "../../ui/src/words.ospml",
+  "../../ui/vendor/native",
+  "../../ui/vendor/graphics",
+  "../../../json/src"
+]
+default_namespace = "overwatch_ext_tests"
+entry = "main.ospml"
+
+[modules]
+allow_wildcard_imports = false
+
+[lints]
+unexampled-export = "info"
+namespace-folder-drift = "info"

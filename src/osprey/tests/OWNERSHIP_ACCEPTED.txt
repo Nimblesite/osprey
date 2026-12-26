@@ -26,6 +26,7 @@ effects/install/install.test.ospml
 effects/install/install.test.py
 effects/scope/builder_abort_cleanup.test.osp
 effects/scope/builder_abort_cleanup.test.ospml
+effects/scope/match_on_abort.test.osp
 effects/scope/mid_expr_abort_cleanup.test.osp
 effects/scope/mid_expr_abort_cleanup.test.ospml
 effects/scope/try_finally.test.osp
@@ -114,6 +115,8 @@ regressions/basics/operators/structural_equals.test.ospml
 regressions/basics/osprey_mega_showcase.test.osp
 regressions/basics/osprey_mega_showcase.test.ospml
 regressions/basics/osprey_mega_showcase.test.py
+regressions/basics/pattern_matching/cases_in_results.test.osp
+regressions/basics/pattern_matching/cases_in_results.test.ospml
 regressions/basics/pattern_matching/conditional_expressions.test.osp
 regressions/basics/pattern_matching/conditional_expressions.test.ospml
 regressions/basics/processes/async_process_management.test.osp

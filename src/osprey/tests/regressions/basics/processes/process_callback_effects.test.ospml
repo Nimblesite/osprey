@@ -1,0 +1,80 @@
+(** ML twin: a process callback runs on a thread of its own, and the handlers
+    around the call that spawned it still answer it. [BUILTIN-PROCESS-EFFECTS] *)
+effect Tally
+    event : (int, string) => Unit
+    total : Unit => int
+
+onEvent (_processID : int, kind, data) = perform Tally.event kind data
+
+(** Only the exit counts: a pipe may deliver output in any number of parts. *)
+plusExit (seen, kind) = if kind == 3 => wrapAdd (seen, 1) else seen
+
+exitOf : Result<int, string> -> int
+exitOf spawned = match spawned
+    Success value =>
+        code = awaitProcess value
+        cleanupProcess value
+        code
+    Error _ => 0 - 1
+
+counted run =
+    mut seen = 0
+    handle Tally
+        event kind _data => seen := plusExit (seen, kind)
+        total => seen
+    codes = run ()
+    "${codes} ${perform Tally.total ()}"
+
+windows = osName () == "windows"
+shell = if windows => "cmd" else "sh"
+shellFlag = if windows => "/c" else "-c"
+
+answeredCase () =
+    expect (counted (\() => [exitOf (spawnProcess "exit 0" onEvent)]), "[0] 1")
+    expect (counted (\() => [exitOf (spawnProcess "exit 7" onEvent)]), "[7] 1")
+    expect (counted (\() => [exitOf (spawnArgv (shell, [shellFlag, "exit 5"], "", ["null", "null", "null"], onEvent))]), "[5] 1")
+    expect (counted (\() => [exitOf (spawnProcess "exit 0" (\(id, kind, data) => onEvent (id, kind, data)))]), "[0] 1")
+test "the handlers around a spawn answer its callback" answeredCase
+
+togetherCase () =
+    run = \() =>
+        spawned = mapList ([1, 2, 3, 4, 5, 6, 7, 8], \code => spawnProcess "exit ${code}" onEvent)
+        mapList (spawned, exitOf)
+    expect (counted run, "[1, 2, 3, 4, 5, 6, 7, 8] 8")
+test "callbacks on many threads share one handler" togetherCase
+
+(** Ends long after the function that spawned it, on either platform's shell. *)
+slow = if windows => "ping -n 2 127.0.0.1 > NUL & exit 4" else "sleep 0.3; exit 4"
+mut late = ""
+
+lateAnswer (kind, code) = if kind == 3 => "answered ${code}" else late
+
+spawnLate () =
+    handle Tally
+        event kind code => late := lateAnswer (kind, code)
+        total => 0
+    spawnProcess slow onEvent
+
+outlivedCase () =
+    spawned = spawnLate ()
+    expect (late, "")
+    expect (exitOf spawned, 4)
+    expect (late, "answered 4")
+test "a callback keeps its handler after the handler's scope has ended" outlivedCase
+
+innermostCase () =
+    mut outer = 0
+    mut inner = 0
+    handle Tally
+        event kind _data => outer := plusExit (outer, kind)
+        total => outer
+    nested = \() =>
+        handle Tally
+            event kind _data => inner := plusExit (inner, kind)
+            total => inner
+        exitOf (spawnProcess "exit 0" onEvent)
+    expect (nested (), 0)
+    expect ([outer, inner], [0, 1])
+    expect (exitOf (spawnProcess "exit 0" onEvent), 0)
+    expect ([outer, inner], [1, 1])
+test "the innermost handler at the spawn answers" innermostCase

@@ -1,0 +1,10 @@
+// [PARAM-WILDCARD] `_` before `<-` throws the value away, so the rest of the
+// block cannot read it, as in `both(1, fn(_, _) => _)`.
+fn both(n, next) = next(n, "right")
+
+fn pair(n) = {
+    use _, _ <- both(n)
+    _
+}
+
+print("${pair(1)}")

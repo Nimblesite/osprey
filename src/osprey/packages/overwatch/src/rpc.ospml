@@ -1,0 +1,35 @@
+// JSON-RPC 2.0 messages, as both the language server and the MCP server
+// write them.
+
+namespace overwatch
+
+(** Builds JSON-RPC 2.0 messages. *)
+module Rpc
+    (** The code for a message that is not JSON. *)
+    export PARSE_ERROR = -32700
+
+    (** The code for a method the server does not have. *)
+    export NO_SUCH_METHOD = -32601
+
+    (** The code for arguments the method does not take. *)
+    export BAD_PARAMS = -32602
+
+    (** The code for a request that was understood and then failed. *)
+    export INTERNAL_ERROR = -32603
+
+    (** The answer `value` to the request `id`. *)
+    export result (id, value) = message [JsonMember "id" id, JsonMember "result" value]
+
+    (** A refusal of the request `id`. *)
+    export error (id, code, text) =
+        message [JsonMember "id" id, JsonMember "error" (JsonObject [JsonMember "code" (JsonInt code), JsonMember "message" (JsonString text)])]
+
+    (** A request to the other side. Nobody waits for the answer. *)
+    export request (id, method, params) =
+        message [JsonMember "id" (JsonString id), JsonMember "method" (JsonString method), JsonMember "params" params]
+
+    (** A message that asks for no answer. *)
+    export notification (method, params) = message [JsonMember "method" (JsonString method), JsonMember "params" params]
+
+    message members =
+        jsonEncode (JsonObject (listConcat ([JsonMember "jsonrpc" (JsonString "2.0")], members))) ?: "{}"

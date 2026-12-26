@@ -73,6 +73,11 @@ const char *osp_string_codepoint_width(int64_t cp, int64_t *out);
  * [BUILTIN-STRING-FROMCODEPOINT] */
 char *osp_string_from_codepoint(int64_t cp);
 
+/* Counts in UTF-16 code units — see string_utf16.c. [FLAVOR-DART-STRINGS] */
+int64_t osp_string_utf16_length(const char *s, int64_t bytes);
+int64_t osp_string_utf16_offset(const char *s, int64_t units);
+char *osp_string_utf16_substring(const char *s, int64_t start, int64_t end);
+
 /* String-interpolation formatting, two-pass: measure, then write into an
    exactly-sized buffer. Codegen calls THESE rather than snprintf directly
    because the emitted IR is target-neutral and `size_t` is not: it is 32-bit on

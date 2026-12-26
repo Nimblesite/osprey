@@ -72,6 +72,7 @@ $(NATIVE_RUNTIME_STAMP): $(NATIVE_RUNTIME_INPUTS) $(NATIVE_RUNTIME_CONFIG) Makef
 	  run_bg $(CC) $(B) -include runtime/osp_arc_shim.h runtime/map_runtime_hamt.c    -o "$$stage/bin/arc/map_runtime_hamt.o"; \
 	  run_bg $(CC) $(A) -include runtime/osp_arc_shim.h runtime/string_runtime.c      -o "$$stage/bin/arc/string_runtime.o"; \
 	  run_bg $(CC) $(A) -include runtime/osp_arc_shim.h runtime/string_runtime_list.c -o "$$stage/bin/arc/string_runtime_list.o"; \
+	  run_bg $(CC) $(A) -include runtime/osp_arc_shim.h runtime/string_utf16.c -o "$$stage/bin/arc/string_utf16.o"; \
 	  run_bg $(CC) $(B) -include runtime/osp_arc_shim.h runtime/json_runtime.c        -o "$$stage/bin/arc/json_runtime.o"; \
 	  run_bg $(CC) $(B) -include runtime/osp_arc_shim.h runtime/json_text.c           -o "$$stage/bin/arc/json_text.o"; \
 	  run_bg $(CC) $(B) -include runtime/osp_arc_shim.h runtime/json_codec.c          -o "$$stage/bin/arc/json_codec.o"; \
@@ -83,6 +84,7 @@ $(NATIVE_RUNTIME_STAMP): $(NATIVE_RUNTIME_INPUTS) $(NATIVE_RUNTIME_CONFIG) Makef
 	  run_bg $(CC) $(A) runtime/effects_coro.c         -o "$$stage/bin/effects_coro.o"; \
 	  run_bg $(CC) $(A) runtime/string_runtime.c       -o "$$stage/bin/string_runtime.o"; \
 	  run_bg $(CC) $(A) runtime/string_runtime_list.c  -o "$$stage/bin/string_runtime_list.o"; \
+	  run_bg $(CC) $(A) runtime/string_utf16.c         -o "$$stage/bin/string_utf16.o"; \
 	  run_bg $(CC) $(B) runtime/float_spelling.c       -o "$$stage/bin/float_spelling.o"; \
 	  run_bg $(CC) $(B) runtime/list_runtime.c         -o "$$stage/bin/list_runtime.o"; \
 	  run_bg $(CC) $(B) runtime/list_rebuild.c         -o "$$stage/bin/list_rebuild.o"; \

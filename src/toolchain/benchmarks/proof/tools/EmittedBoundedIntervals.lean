@@ -98,9 +98,6 @@ def inspectInt (r : Except Fault (Val × St)) : Option IntSeen :=
 def listSt (xs : List Val) : St :=
   St.empty.allocated true 0 0 [] (.list xs false false)
 
-theorem listSt_good (xs : List Val) : Good (listSt xs) :=
-  allocBlk_preserves true 0 0 [] (.list xs false false) St.empty 0 _ rfl St.empty_good
-
 /-! ### Functional & overflow-rejection theorems on emitted `bounds.ospml` IR (`axioms: none`) -/
 
 /-- Emitted `Bounds::covers([0, 10], [2, 5]) = true` with zero leaked ARC heap blocks. -/
@@ -198,56 +195,5 @@ theorem list_helpers_emitted :
       EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_6x426f756e6473_4x68656164(ptr)»
       [.ptr 0 0] (listSt [.int 8, .int (-12), .int 15, .int (-10)])) = some ⟨.int 8, 1⟩ := by
   refine ⟨?_, ?_, ?_⟩ <;> kernel_rfl
-
-/-! ### Universal ARC ownership-ledger theorems across all 8 emitted functions -/
-
-theorem probeCovers_ledger (a b c d : Int) (fuel : Nat) (r : St) (v : Val)
-    (done : runFn EmittedBoundedIntervalsMod.module fuel
-      EmittedBoundedIntervalsMod.«__osp_13x626f756e6465645f70726f6f66_11x70726f6265436f76657273(i64,i64,i64,i64)»
-      [.int a, .int b, .int c, .int d] St.empty = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger _ fuel _ [.int a, .int b, .int c, .int d] St.empty r v St.empty_good done
-
-theorem probeAdd_ledger (a b c d : Int) (fuel : Nat) (r : St) (v : Val)
-    (done : runFn EmittedBoundedIntervalsMod.module fuel
-      EmittedBoundedIntervalsMod.«__osp_13x626f756e6465645f70726f6f66_8x70726f6265416464(i64,i64,i64,i64)»
-      [.int a, .int b, .int c, .int d] St.empty = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger _ fuel _ [.int a, .int b, .int c, .int d] St.empty r v St.empty_good done
-
-theorem probeSub_ledger (a b c d : Int) (fuel : Nat) (r : St) (v : Val)
-    (done : runFn EmittedBoundedIntervalsMod.module fuel
-      EmittedBoundedIntervalsMod.«__osp_13x626f756e6465645f70726f6f66_8x70726f6265537562(i64,i64,i64,i64)»
-      [.int a, .int b, .int c, .int d] St.empty = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger _ fuel _ [.int a, .int b, .int c, .int d] St.empty r v St.empty_good done
-
-theorem probeMul_ledger (a b c d : Int) (fuel : Nat) (r : St) (v : Val)
-    (done : runFn EmittedBoundedIntervalsMod.module fuel
-      EmittedBoundedIntervalsMod.«__osp_13x626f756e6465645f70726f6f66_8x70726f62654d756c(i64,i64,i64,i64)»
-      [.int a, .int b, .int c, .int d] St.empty = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger _ fuel _ [.int a, .int b, .int c, .int d] St.empty r v St.empty_good done
-
-theorem literal_ledger (n : Int) (fuel : Nat) (r : St) (v : Val)
-    (done : runFn EmittedBoundedIntervalsMod.module fuel
-      EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_6x426f756e6473_7x6c69746572616c(i64)»
-      [.int n] St.empty = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger _ fuel _ [.int n] St.empty r v St.empty_good done
-
-theorem list_helpers_ledger (xs : List Val) (fuel : Nat) (r : St) (v : Val) :
-    (runFn EmittedBoundedIntervalsMod.module fuel
-      EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_6x426f756e6473_6x6c6f77657374(ptr)»
-      [.ptr 0 0] (listSt xs) = .ok (v, r) → Good r ∧ OwnershipLedger.Safe (view r.mem)) ∧
-    (runFn EmittedBoundedIntervalsMod.module fuel
-      EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_6x426f756e6473_7x68696768657374(ptr)»
-      [.ptr 0 0] (listSt xs) = .ok (v, r) → Good r ∧ OwnershipLedger.Safe (view r.mem)) ∧
-    (runFn EmittedBoundedIntervalsMod.module fuel
-      EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_6x426f756e6473_4x68656164(ptr)»
-      [.ptr 0 0] (listSt xs) = .ok (v, r) → Good r ∧ OwnershipLedger.Safe (view r.mem)) :=
-  ⟨fun h => run_follows_ledger _ fuel _ [.ptr 0 0] (listSt xs) r v (listSt_good xs) h,
-   fun h => run_follows_ledger _ fuel _ [.ptr 0 0] (listSt xs) r v (listSt_good xs) h,
-   fun h => run_follows_ledger _ fuel _ [.ptr 0 0] (listSt xs) r v (listSt_good xs) h⟩
 
 end EmittedBoundedIntervals

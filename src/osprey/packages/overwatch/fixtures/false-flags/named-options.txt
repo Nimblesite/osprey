@@ -1,0 +1,34 @@
+A function documents the options it takes as short phrases, and its tests use each.
+
+clean src/rounds.py arrange
+    the option picks one of four orders
+
+=== src/rounds.py
+def arrange(parcels, order="given"):
+    """The parcels in the order a round delivers them.
+
+    `order` is "given", "street", "lightest first" or "heaviest first".
+    """
+    if order == "given":
+        return list(parcels)
+    if order == "street":
+        return sorted(parcels, key=lambda parcel: parcel.street)
+    if order == "lightest first":
+        return sorted(parcels, key=lambda parcel: parcel.grams)
+    if order == "heaviest first":
+        return sorted(parcels, key=lambda parcel: -parcel.grams)
+    raise ValueError(f"no such order: {order}")
+=== tests/test_rounds.py
+import pytest
+
+from rounds import arrange
+
+
+def test_orders_by_weight():
+    assert grams_of(arrange(parcels(300, 80, 120), order="lightest first")) == [80, 120, 300]
+    assert grams_of(arrange(parcels(300, 80, 120), order="heaviest first")) == [300, 120, 80]
+
+
+def test_refuses_an_unknown_order():
+    with pytest.raises(ValueError):
+        arrange(parcels(300), order="by colour")

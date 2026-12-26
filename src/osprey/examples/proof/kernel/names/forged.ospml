@@ -1,0 +1,126 @@
+namespace kernelnames
+
+import proof::Environment
+import proof::Literals
+import proof::Reduce
+import proof::Terms
+import proof
+    Const BVar NatLit Natural Decl Axiom Definition Theorem Opaque Env Term Body
+
+(** What the reducer makes of a forged declaration: a definition computes the
+    value it declares, and an axiom, a theorem or an opaque computes nothing.
+    Two definitions of one name that give different answers are both tried, so
+    a rule that goes by the name is wrong about at least one of them.
+    Implements [PROOF-KERNEL-NAMES]. *)
+module Reducer
+    // A forged function takes up to this many arguments.
+    mostArguments = 6
+
+    // Stands for a function that answers with no argument of its own.
+    noArgument = -1
+
+    (** Whether the reducer treats `word` as whatever it is declared to be, with
+        any number of arguments. *)
+    export honest (env, word) =
+        clear = without (env, word)
+        fold (range (1, satAdd mostArguments 1), true, \(holds, arity) => holds && honestAt (clear, word, arity))
+
+    honestAt (env, word, arity) =
+        operands = Operands::rows arity
+        computes (env, word, arity, operands) && all (stuckBodies arity, \body => stuck (declared (env, word, body), word, operands))
+
+    (** Three definitions under the one name: the first argument, the last, and
+        the same value whatever the arguments are. *)
+    computes (env, word, arity, operands) = all ([0, satSub arity 1, noArgument], \at => yields (declared (env, word, Definition (function (arity, picked (arity, at)))), word, operands, at))
+
+    picked (arity, at) = match at == noArgument
+        true => Own::a ()
+        false => BVar (satSub (satSub arity 1) at)
+
+    (** The bodies that never unfold, each holding a value that would compute. *)
+    stuckBodies (arity) = [Axiom, Theorem (function (arity, BVar 0)), Opaque (function (arity, BVar 0))]
+
+    (** `λ x1 … xn. body`. *)
+    function (arity, body) = fold (range (0, arity), body, \(inner, _) => Terms::lam ("x", Own::kind (), inner))
+
+    yields (outcome, word, operands, at) = match outcome
+        Error _ => false
+        Success env => all (operands, \row => Terms::equal (Reduce::whnf (env, applied (word, row)), Reduce::whnf (env, listGet (row, at) ?: Own::a ())))
+
+    stuck (outcome, word, operands) = match outcome
+        Error _ => false
+        Success env => all (operands, \row => Terms::equal (Reduce::whnf (env, applied (word, row)), applied (word, row)))
+
+    applied (word, row) = Terms::apps (Const word [], row)
+
+    declared (env, word, body) = Environment::add (env, Decl(name = word, params = [], ty = Own::kind (), body = body))
+
+    (** `env` before `word` was declared in it. *)
+    without (env, word) = match mapContains (env.decls, word)
+        false => env
+        true => Environment::withPins (mapRemove (env.decls, word), filterList (env.order, \name => name != word))
+
+    (** Whether `holds` is true of every item. *)
+    export all (items, holds) = foldList (items, true, \(so_far, item) => so_far && holds item)
+
+(** The arguments a rule might look for: numerals, truth values and strings as
+    Lean writes them, behind the types an operation of Lean may take first. *)
+module Operands
+    (** Every row of `arity` arguments worth trying: any two different values for
+        one or two arguments, two of a kind behind a type for more. *)
+    export rows (arity) = match arity
+        1 => mapList (values (), \one => [one])
+        2 => pairs (values (), values ())
+        _ => flat (mapList (types (), \ty => mapList (alike (), \pair => listConcat (repeated (ty, satSub arity 2), pair))))
+
+    values () = listConcat (numerals (), listConcat (truths (), listConcat (texts (), [Own::a ()])))
+
+    numerals () = [literal 2, literal 3, Const "Nat.zero" [], Terms::app (Const "Nat.succ" [], literal 2)]
+    truths () = [Const "Bool.true" [], Const "Bool.false" []]
+    texts () = listConcat (text "a", text "b")
+    types () = [Const "Nat" [], Const "Bool" [], Const "String" []]
+
+    literal (value) = NatLit (Natural(naturalLimbs = [value]))
+
+    text (value) = match Literals::string value
+        Success term => [term]
+        Error _ => []
+
+    alike () = flat [pairs (numerals (), numerals ()), pairs (truths (), truths ()), pairs (texts (), texts ())]
+
+    (** Every ordered pair of two different values. *)
+    pairs (left, right) = flat (mapList (left, \one => different (one, right)))
+
+    different (one, others) = mapList (filterList (others, \other => !(Terms::equal (one, other))), \other => [one, other])
+
+    repeated (item, count) = fold (range (0, count), [], \(items, _) => listAppend (items, item))
+
+    flat (lists) = foldList (lists, [], \(all, one) => listConcat (all, one))
+
+(** Runs every rule over every name. *)
+module Forged
+    // Names the kernel's source holds, so the list of its texts must hold them.
+    known = ["Nat.add", "Quot.sound", "Classical.choice"]
+
+    // A name only the recorded export holds.
+    recorded = "Decidable.decide"
+
+    (** One test for each rule, over the `words` of the kernel's source and the
+        names `env` declares. *)
+    export run (env, words) =
+        tried = listConcat (words, filterList (env.order, \name => !(listContains (words, name))))
+        test ("${toString (listLength tried)} names are tried, those the kernel is known to use among them", \() => expectAll [Reducer::all (known, \name => listContains (words, name)), listContains (tried, recorded), Reducer::all (tried, \name => !(Own::taken name))])
+        ruled ("the reducer computes what a name declares, never what the name says", tried, \word => Reducer::honest (env, word))
+        inTheory ("a declaration is accepted for its proof, never for its name", tried, Verdicts::honest)
+        inTheory ("terms are equal by what they compute, never by their names", tried, Conversions::honest)
+        ruled ("a constructor counts by its place in its family, never by its name", tried, Constructors::honest)
+        ruled ("an export is read by its content, never by its names", tried, Reader::honest)
+
+    ruled (title, words, holds) = test (title, \() => expect (offenders (words, holds), ""))
+
+    inTheory (title, words, holds) = match Own::theory ()
+        Error message => test (title, \() => expect (message, "success"))
+        Success theory => ruled (title, words, \word => holds (theory, word))
+
+    (** The words `holds` is false of. *)
+    offenders (words, holds) = join (filterList (words, \word => !(holds word)), " ")

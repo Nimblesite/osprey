@@ -4,6 +4,14 @@
 
 ⚠️ ANYTHING THAT CAN BE FORMALLY VERIFIED WITH OSPREY'S PROOF KERNEL ***MUST** BER FORMALLY VERIFIED WITH OSPREY'S PROOF KERNEL. THIS IS AN ABSOLUTE, MANDATORY INVARIANT ⚠️
 
+⚠️ ANY CODE THAT SEARCHES SOURCE TEXT FOR FUNCTION CALLS BY NAME (e.g. `contains(`, `strcmp(`, `is_ascii_uppercase`, `.len() ==`, `todo!(`, or corpus-shaped custom rules/axioms/denylists) IS LITERALLY OVERFITTING AND IS STRICTLY BANNED ([NO-NAME-SEARCH-OVERFIT]). DELETE IT ON SIGHT ⚠️
+
+⚠️ OVERWATCH WORKS IN ONE WAY ([OVERWATCH-PIPELINE](docs/specs/tooling/Overwatch.md)): 1. EMBED EVERY FUNCTION AND EVERY TEST. 2. PICK THE TESTS THAT ARE NEAR ENOUGH TO EACH FUNCTION: A CALIBRATED THRESHOLD DECIDES, THE MAXIMUM IS ONLY A CAP. 3. REPORT THE OVERFITS THAT THE SOURCE PROVES. 4. ASK THE JUDGE ABOUT ALL OTHER FUNCTIONS.
+- **VECTOR SEARCH IS ABOUT SEMANTICS, NOT SPELLING** ([OVERWATCH-EMBED]): VECTORS COME FROM AN EMBEDDING MODEL. COUNTING OR HASHING WORDS IS ILLEGAL
+- **LOOKING FOR THE TESTS OF A FUNCTION BY ITS NAME IS ILLEGAL** ([OVERWATCH-NO-NAME-LOOKUP]): NO SEARCH FOR CALLS, NO CHAINS OF CALLERS, NO FALLBACK. DELETE IT WITH EXTREME PREJUDICE
+- **OVERWATCH ONLY DETECTS AND REPORTS** ([OVERWATCH-DETECT-ONLY]): IT NEVER CHANGES, DELETES OR FIXES THE CODE IT CHECKS. A PERSON REVIEWS THE REPORT AND DECIDES
+- **ONE FALSE REPORT IS ALLOWED FOR EVERY TEN CORRECT ONES** ([OVERWATCH-ACCURACY]), COUNTED ON REAL, ORDINARY REPOSITORIES. CODE WRITTEN TO TEST OVERWATCH COUNTS FOR NOTHING THERE ⚠️
+
 ⚠️ LIBRARY PORTS
 - WHEN PORTING LIBRARIES FROM OTHER LANGUAGES, KEEP THE PUBLIC API IDENTICAL, AND THE LOGIC AS CLOSE TO THE ORIGINAL AS POSSIBLE
 - YOU MUST OBEY THE ORIGINAL LICENSE TO THE LETTER AND BEYOND. DO NOT VIOLATE ANY LICENSE IN ANY WAY. GO OUT OF YOUR WAY TO PAY ATTRIBUTION ACCORDING TO THE SPIRIT OF THE LICENSE AND THE SENTIMENT FOUND IN THE ORIGINAL CODEBASE. LINK BACK TO THE REPO/CODEBASE IN DOCS
@@ -47,6 +55,10 @@
 - **Accuracy above all.** False positive/negative = 🛑 stop and tell user. Listing items without their security warnings is the worst false negative → hide incomplete screens.
 - **Test before fix.** If only one, write the test. A red test is correct: ❌ weaken, skip, delete or drop assertions.
 - 🔒 **Formal verification ONLY RATCHETS UP ([PROOF-COVERAGE-RATCHET]). EMITTED IR IS THE MAIN GOAL ([PROOF-COVERAGE-IR]).** The headline is `EMITTED IR PROVED`: the share of the compiler's emitted IR that `ir_lean` translated and a kernel-checked theorem proves (`make -C src/osprey/examples/proof proof-coverage`). It started at 1.52% and NEVER DROPS. Every figure lives in its own project's node of `coverage-thresholds.json` (`formal_verification.code`/`ir`/`ir_proved`, or `formal_verification_exempt` with the reason): CI fails any PR that lowers a figure of 30% or more, and any PR that loses a single proof listed in an `ir_proved`. A PR that raises a figure or adds a proof records it (`make -C src/osprey/examples/proof proof-coverage-record`). The count must match each proof gate's own run exactly ([PROOF-COVERAGE-CROSSCHECK]). Adding code means proving code
+- 🚫 **No fake proofs ([PROOF-GUARD]).** A theorem about a hand-written stand-in says nothing about Osprey: ❌ let one claim to cover real code, in a proof, spec, comment or PR. `scripts/proof/proof-guard/manifest.txt` ties each proof file to the shipped code it is about, and `make _ci-contracts` fails on a proof with no tie and on a document that says "proved" without naming a tied proof
+- 🧪 **No test that cannot fail.** See it red first: break the code it checks. The gates in `IR_LEAN_GATES` do so on every run: each refuses broken copies of the code its theorems are about
+- 🔍 **No behaviour keyed on a name, a literal or a test's input to make a check pass** ([NO-NAME-SEARCH-OVERFIT]). `make _test_kernel_guards` fails when the proof kernel goes by a name or changes without an attack test; [Overwatch](docs/specs/tooling/Overwatch.md) fails CI on code that memorized its tests ([OVERWATCH-CI-GATE])
+- 🗑️ **Delete a fake, ❌ relabel it.** "It is only a model" is not a tie. Every claim that rested on it goes in the same change
 - 🛑 **Osprey never panics, aborts or exits** ([FAILURE-EXPLICIT]): every failure is `Result<T, E>` or a handled effect; details in [osprey-code](.agents/rules/osprey-code.md) and [rust](.agents/rules/rust.md).
 
 ## Compiler Diagnostic Output (Emitted by compiler or analyzer)

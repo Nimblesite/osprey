@@ -41,10 +41,17 @@ typedef enum {
   REQUEST_UNSUPPORTED_FRAMING
 } RequestReadStatus;
 
+// The longest request path the server hands a handler. RFC 9112 section 3 asks
+// for request lines of at least 8000 bytes. The scan widths must match the
+// buffers in HttpRequestBuffer, one byte less for the NUL.
+#define HTTP_REQUEST_PATH_BYTES 8192
+#define HTTP_REQUEST_METHOD_SCAN "%15s"
+#define HTTP_REQUEST_PATH_SCAN "%8191s"
+
 typedef struct {
   char *data;
   char method[16];
-  char path[256];
+  char path[HTTP_REQUEST_PATH_BYTES];
   char client_request_id[HTTP_CLIENT_REQUEST_ID_BYTES];
   char *headers;
   char *body;

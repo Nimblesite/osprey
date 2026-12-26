@@ -45,61 +45,57 @@ grow (xs, x) = listAppend (xs, x)
 The compiler turns `grow` into machine-level instructions, the code that really runs. These are the important lines it produces:
 
 ```llvm
-%r0 = call i8* @osprey_list_append_of(i8* %$p0, i64 %$p1, i32 0)
-call void @osp_ownership_free(i8* %$p0)
+%r0 = call i8* @osprey_list_append_take(i8* %$p0, i64 %$p1, i32 0)
 ret i8* %r0
 ```
 
-In words: make the new list, free the old list, return the new list.
+In words: make the new list and give up the old one, then return the new list. `osprey_list_append_take` is the runtime's append for a list that nobody needs any more, so it also frees the list it is given.
 
 ### 2. Turn that code into Lean
 
-A small translator, [ownership-lowering.mjs](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/ownership-lowering.mjs), reads those instructions and writes the same steps in Lean:
+A translator, [ir_lean](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/proof/ir_lean/src), writes the same instructions in Lean. LLVM's own importer reads them first, so nothing goes by how a line is spelled. This is what becomes of the two lines above:
 
 ```lean
-def emitted : List Instr :=
-[.reserve 0, .store 0 none, .reserve 1, .store 1 none, .store 1 (some 0),
- .store 1 none, .append 0 1, .free (some 0), .store 0 (some 1), .ret 1]
+    .call (some 7) (.ext .osprey_list_append_take) [0, 1, 4],
+    .ret (some 7)
 ```
 
-`.append 0 1` means "make list 1 from list 0". `.free (some 0)` means "free list 0". `.ret 1` means "return list 1".
+The numbers stand for values. `0` is the old list, `1` is the new item and `7` is the new list.
 
-Two things matter here:
+Two things matter:
 
-- **Nobody types this list.** It is generated from the compiler's real output every time. If the compiler changes, the list changes.
-- **Nothing is skipped.** If the translator meets an instruction it doesn't understand, it stops with an error instead of guessing.
+- **Nobody types this.** It is generated from the compiler's real output every time. If the compiler changes, the Lean code changes.
+- **Nothing is guessed.** If the translator meets an instruction it doesn't know, it stops with an error.
 
 ### 3. Write down the rules
 
-Next we tell Lean the rules of memory, as a tiny pretend computer called `execute` (in [OwnershipLowering.lean.in](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/OwnershipLowering.lean.in)). It runs the steps one by one and answers `none`, meaning "broken", whenever a rule is broken:
+Next we tell Lean how a computer runs such instructions: what each one does to numbers and to memory ([LlvmSubset](https://github.com/Nimblesite/osprey/tree/main/src/toolchain/benchmarks/proof/tools/LlvmSubset)). Every piece of memory is alive or freed, and the run stops with an error when a rule is broken. Here is the rule for freeing, shortened:
 
 ```lean
-  | .free (some reg) :: rest =>
-    if (s.heap.lookup reg).isSome then
-      execute element {s with heap := s.heap.filter (fun entry => entry.1 != reg)} rest
-    else none
-  | [.ret reg] =>
-    match s.heap with
-    | [(owner, result)] => if owner == reg then some result else none
-    | _ => none
+def killBlk (b : Nat) : M Unit :=
+  …
+      if live then … (b, .free b) :: log …
+      else .error .doubleFree
 ```
 
-The first rule: **you may only free memory that is still alive.** Freeing it twice gives `none`.
+**You may only free memory that is still alive.** Reading has the same rule, and breaking it gives `.useAfterFree`.
 
-The second rule: **when the function returns, exactly one list may be left, and it must be the one being returned.** A leftover list is a leak, and it gives `none`.
+The append itself is C code in Osprey's runtime. The rules say what it does: it builds the longer list and frees the old one. That rule is written by hand, so CI compares it with the real runtime on [about 610,000 calls](/spec/irtolean/).
 
 ### 4. State the claim and prove it
 
-The **theorem** is the claim we want Lean to check:
+The **theorem** is the claim we want Lean to check (in [EmittedOwnership.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/EmittedOwnership.lean)):
 
 ```lean
-theorem compiledGrow (xs : List α) (x : α) :
-    execute x ⟨[(0, xs)], []⟩ emitted = some (xs ++ [x]) := by rfl
+theorem growScalar (xs : List Val) (x : Int) :
+    Answers 4 Emitted.«grow(ptr,i64)» [.ptr 0 0, .int x] (oneList xs false)
+      ⟨some (.list (xs ++ [.int x]) false false), [.list (xs ++ [.int x]) false false], 1⟩ :=
+  answers_by_ledger seen (holding_good _ St.empty_good) (by kernel_rfl)
 ```
 
-Read it like this: "For **any** list `xs` and **any** item `x`, running the compiler's code by the rules gives back `xs` with `x` on the end, and never breaks a rule."
+Read it like this: "Take **any** list `xs` and **any** number `x`, with only `xs` in memory. Run the compiler's code for `grow`. It returns `xs` with `x` on the end. That list is the only thing still alive, and `1` piece of memory was freed." `Answers` also says that nothing read, wrote or freed memory after it was freed.
 
-The part after `by` is the **proof**. Here it is just `rfl`, which tells Lean: "run the steps yourself and check that both sides come out the same." Lean does this for a list it knows nothing about, so the answer holds for every list at once. If any step leaked, freed twice or freed too early, the result would be `none`, not the right list, and Lean would refuse.
+The part after `:=` is the **proof**. `kernel_rfl` tells the kernel, the small part of Lean that checks every proof: "run the steps yourself and check that both sides come out the same." Lean does this for a list it knows nothing about, so the answer holds for every list at once.
 
 That is the whole idea:
 
@@ -114,61 +110,48 @@ That is the whole idea:
 
 A checker that never says no is useless. So, on every run, CI breaks the compiler's code on purpose and makes sure Lean **refuses** each broken version:
 
-| Broken on purpose | What was changed | Rule it breaks |
+| Broken on purpose | What was changed | What goes wrong |
 | --- | --- | --- |
-| Leak | the free is removed | a leftover list at the return |
-| Double free | the old list is freed twice | freeing memory that is not alive |
-| Early free | the old list is freed before the new one is made | reading memory that was freed |
-| Wrong branch | the `if` in `growWhen` picks up the wrong list | the wrong list is returned |
+| Leak | the append no longer frees the old list | the old list is still alive at the end |
+| Double free | the old list is freed again after the append | memory is freed that is not alive |
+| Early free | the old list is freed before the append | memory is read after it was freed |
+| Wrong branch | the `if` in `growWhen` picks up the old list | a freed list is returned |
 
-For example, here is the leak version. It is the same list with `.free (some 0)` missing:
-
-```lean
-[.reserve 0, .store 0 none, .reserve 1, .store 1 none, .store 1 (some 0),
- .store 1 none, .append 0 1, .store 0 (some 1), .ret 1]
-```
-
-Two lists are now alive at the return, so Lean answers:
+For the leak, one call is swapped for the append that keeps the old list. The program still compiles and still returns the right list, so a test would pass. Lean refuses it:
 
 ```text
-error: Tactic `rfl` failed: The left-hand side
-  execute x { heap := [(0, xs)], slots := [] } emitted
-is not definitionally equal to the right-hand side
-  some (xs ++ [x])
+EmittedOwnership.lean:54:8: error: (kernel) application type mismatch
 ```
 
-If the compiler ever produced code like this, the pull request would go red.
+Line 54 is `growScalar`. The run now ends with two lists alive and nothing freed, which is not what the theorem says. If the compiler ever produced code like this, the pull request would go red.
 
 {% videoPlayer "proofs-that-say-no", true %}
 
 ### 6. Check the checker
 
-Lean has been carefully built and tested, but it is still software. So each finished proof is exported and checked again by **Osprey's own proof checker**, a separate checker written in Osprey. It runs three ways: with garbage collection, with reference counting, and as WebAssembly. Each must accept the proof and report `axioms: none`, which means the proof relied on nothing unproved.
+Lean has been carefully built and tested, but it is still software. So each finished proof is exported and checked again by **Osprey's own proof checker**, a separate checker written in Osprey. It runs three ways: with garbage collection, with reference counting, and as WebAssembly. Each must accept the proof and name the same assumptions that Lean names. For `growScalar` these are two of Lean's own basic rules, `propext` and `Quot.sound`.
 
 {% videoPlayer "osprey-proof-kernel", true %}
 
-## What else is proved this way
+## What else is checked this way
 
-The same steps check more of the compiler's output and runtime:
+The same steps check more of what runs:
 
-- `compiledGrowWhen`: `growWhen(xs, x, enabled)` frees the old list when it grows it, keeps it when it doesn't, and is right both ways.
-- `runtimeRootOrigins`: the C helpers for list append, list prepend and map set return either memory they just made or a value they were given, never memory that belongs to someone else.
-- `renderedStringOrigin` and `stringResultOrigins`: building a string and 15 string operations hand back a string the caller owns.
-- `compiledPairFields` and `compiledChildDrop`: a record with two fields frees each field exactly once.
+- [EmittedOwnership.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/EmittedOwnership.lean): `growWhen(xs, x, enabled)` frees the old list when it grows it and keeps it when it doesn't, for every list.
+- [OwnershipRecord.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/OwnershipRecord.lean): updating one field of a record keeps the others and frees the old value of that field once.
+- [EmittedOwnershipStrings.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/EmittedOwnershipStrings.lean): about forty more functions, each on inputs that were picked. Such a proof says no more than a test of those inputs, but it follows every step in memory.
+- [EmittedArcRuntime.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/EmittedArcRuntime.lean): the C code that counts references frees a value exactly once, when its last owner lets go.
 
-Separately, [OwnershipLedger.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/OwnershipLedger.lean) proves facts about the ownership rules as written down in Lean, a model of the rules. For example, `lent_pins_owner` proves that in the model, while a value is borrowed, its owner can't free it or give it away. It does not prove that the compiler's borrow checker follows the model; test programs check that.
+The compiler's borrow checker has no proof. Test programs check that it accepts the right programs and refuses the wrong ones.
 
 ## Every proof runs in CI
 
-The required `CI` check runs every one of these proofs on each pull request that changes code. The job `Tests: proof kernel and Lean speed gate` runs `make _test_proof_ci`, which runs `make _test_ownership_proof`, which runs both proof scripts:
-
-- [ownership-lowering.sh](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/ownership-lowering.sh) compiles the program, translates it, checks every theorem, and checks that every broken version is refused.
-- [ownership-ledger.sh](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/ownership-ledger.sh) checks the rules, and checks that weaker rules fail.
-
-You can run the same thing locally with `make _test_ownership_proof`.
+CI runs every one of these proofs on each pull request that changes code. You can run the ones on this page yourself with `make _test_gate_ir-lean` and `make _test_mutants_ir-lean`.
 
 ## What it does not prove yet
 
-A proof only covers what its theorem says. These theorems cover `grow`, `growWhen`, the record code and the runtime helpers above. They do **not** yet prove the compiler frees memory correctly for **every** program. That larger proof is open work in [the memory safety plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/safety/memory-safety-and-compile-time-ownership.md). Until then, every other program is checked by tests: each test program runs in ownership mode and must finish with no memory left alive. The [memory management specification](/spec/0018-memorymanagement/) lists each proof and what it assumes.
+A proof only covers what its theorem says. These do **not** show that the compiler frees memory correctly in **every** program. Until then, every other program is checked by tests: each test program runs in ownership mode and must finish with no memory left alive.
+
+Osprey keeps [a list of what its shipped code still owes](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/proof-guard/owed.txt). Its build fails until each line has a proof, or a test that CI has seen fail with the code broken on purpose.
 
 Osprey is actively evolving. Try it on your own projects and see how it fits your work.

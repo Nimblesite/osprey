@@ -4,3 +4,7 @@
 blk-heap|42|blk-heap
 gen-heap|7
 arm-heap|9
+true|true
+false|false
+cond-heap|1|other-heap
+cond-heap|2|other-heap

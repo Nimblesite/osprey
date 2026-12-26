@@ -1,0 +1,410 @@
+//! The ways through the statements of a Dart function
+//! ([FLAVOR-DART-COLLECTION-ALIASES]). Each way keeps its own account of what
+//! names hold, as long as there are few.
+use super::alias_frames::{declared_by, Frame};
+use super::alias_scan::{Point, Scan};
+use super::alias_things::{Objs, Things};
+use super::ast::{DartExpr, DartForIn, DartLoop, DartStmt, DartTry};
+use osprey_ast::Position;
+
+/// How many ways through the code are told apart: `if (full) { out.add(row);
+/// row = []; }` leaves two, in each of which nothing else holds `row`.
+const WAYS: usize = 6;
+
+impl<'p> Scan<'p> {
+    /// `run`, where each name of `bound` is another variable.
+    pub(super) fn scoped<T>(
+        &mut self,
+        bound: &[(String, Objs)],
+        at: &mut Point,
+        run: impl FnOnce(&mut Self, &mut Point) -> T,
+    ) -> T {
+        let hidden = hide(bound, at);
+        let answer = run(self, at);
+        restore(&hidden, at);
+        answer
+    }
+
+    /// The same, for `run` that leaves several ways on.
+    pub(super) fn scoped_ways(
+        &mut self,
+        bound: &[(String, Objs)],
+        mut at: Point,
+        run: impl FnOnce(&mut Self, Point) -> Vec<Point>,
+    ) -> Vec<Point> {
+        let hidden = hide(bound, &mut at);
+        let mut ways = run(self, at);
+        for way in &mut ways {
+            restore(&hidden, way);
+        }
+        ways
+    }
+
+    /// The different ways of `ways` that code gets to. Beyond a few, the last
+    /// stands for all others.
+    pub(super) fn ways(&mut self, ways: Vec<Point>) -> Vec<Point> {
+        let mut apart: Vec<Point> = Vec::new();
+        for way in ways {
+            if !way.reached || apart.contains(&way) {
+                continue;
+            }
+            apart.push(way);
+        }
+        let others = apart.split_off(WAYS.min(apart.len()));
+        if let Some(last) = apart.last_mut().filter(|_| !others.is_empty()) {
+            let others = others.into_iter().map(|way| way.heap);
+            last.heap.join(&mut self.things, others);
+        }
+        apart
+    }
+
+    /// Goes on from `at` the first of `ways`; the others are ways of the
+    /// statement when `node` may leave them, and else joined to it.
+    pub(super) fn go_on<T>(&mut self, node: &T, ways: Vec<Point>, at: &mut Point) {
+        let mut ways = self.ways(ways).into_iter();
+        let Some(first) = ways.next() else {
+            return;
+        };
+        *at = first;
+        if self.forking == Some(std::ptr::from_ref(node).addr()) {
+            self.forks.extend(ways);
+            return;
+        }
+        at.heap.join(&mut self.things, ways.map(|way| way.heap));
+    }
+
+    pub(super) fn block(&mut self, stmts: &'p [DartStmt], mut at: Point) -> Vec<Point> {
+        let hidden: Vec<_> = stmts.iter().flat_map(declared_by).collect();
+        let hidden: Vec<_> = hidden
+            .into_iter()
+            .map(|var| (var.name.clone(), at.heap.names.remove(&var.name)))
+            .collect();
+        let mut ways = vec![at];
+        for (started, stmt) in (1..).zip(stmts) {
+            self.frames.push(Frame::Block(stmts, started));
+            let next: Vec<_> = ways
+                .into_iter()
+                .flat_map(|at| self.stmt(stmt, at))
+                .collect();
+            let _done = self.frames.pop();
+            ways = self.ways(next);
+        }
+        for way in &mut ways {
+            restore(&hidden, way);
+        }
+        ways
+    }
+
+    /// Scans `stmt`, and answers each way on from it.
+    fn stmt(&mut self, stmt: &'p DartStmt, mut at: Point) -> Vec<Point> {
+        if let Some(pos) = position_of(stmt) {
+            self.near = pos;
+        }
+        self.may_throw(&at);
+        match stmt {
+            DartStmt::If {
+                cond,
+                then_branch,
+                else_branch,
+                ..
+            } => {
+                let branches = [Some(then_branch), else_branch.as_ref()];
+                let next = branches.into_iter().flatten().map(Vec::as_slice).collect();
+                let _test = self.while_next(next, |this| this.value(cond, &mut at));
+                let mut ways = self.block(then_branch, at.clone());
+                ways.extend(self.block(else_branch.as_deref().unwrap_or(&[]), at));
+                ways
+            }
+            DartStmt::Switch {
+                scrutinee, cases, ..
+            } => {
+                let next = cases.iter().map(|case| case.body.as_slice()).collect();
+                let held = self.while_next(next, |this| this.value(scrutinee, &mut at));
+                let mut ways = vec![at.clone()];
+                for case in cases {
+                    let mut at = at.clone();
+                    let bound = self.bound_by(&case.pattern, &held, scrutinee, &mut at);
+                    ways.extend(
+                        self.scoped_ways(&bound, at, |this, at| this.block(&case.body, at)),
+                    );
+                }
+                ways
+            }
+            DartStmt::Block(stmts, _) => self.block(stmts, at),
+            DartStmt::ForIn(each) => self.for_in(each, at),
+            DartStmt::Loop(lp) => self.repeated(lp, at),
+            DartStmt::Try(t) => self.tried(t, at),
+            DartStmt::Expr(value, _) => {
+                let before = self.forking.replace(forking(value));
+                let forks = std::mem::take(&mut self.forks);
+                let _unused = self.value(value, &mut at);
+                self.forking = before;
+                at.reached &= !matches!(value, DartExpr::Throw(_));
+                let mut ways = std::mem::replace(&mut self.forks, forks);
+                ways.push(at);
+                ways
+            }
+            DartStmt::Return(value, _) => {
+                let answers = value.as_ref().map(|value| self.value(value, &mut at));
+                self.answered(answers.unwrap_or_default());
+                self.left(at);
+                Vec::new()
+            }
+            DartStmt::Break(_) | DartStmt::Continue(_) => {
+                self.forget_since_loop(&mut at);
+                self.jumps.push(at);
+                Vec::new()
+            }
+            DartStmt::Rethrow(_) => Vec::new(),
+            _ => {
+                self.leaf(stmt, &mut at);
+                vec![at]
+            }
+        }
+    }
+
+    /// A statement with one way on.
+    fn leaf(&mut self, stmt: &'p DartStmt, at: &mut Point) {
+        match stmt {
+            DartStmt::Vars(vars) => vars.iter().for_each(|var| self.declared(var, at)),
+            DartStmt::Assign {
+                name, op, value, ..
+            } => drop(self.assigned(name, op.as_deref(), value, at)),
+            DartStmt::MemberAssign {
+                target,
+                op,
+                value,
+                pos,
+            } => drop(self.member_given(target, op.as_deref(), value, *pos, at)),
+            DartStmt::Assert { condition, .. } => drop(self.value(condition, at)),
+            _ => {}
+        }
+    }
+
+    pub(super) fn join(&mut self, at: &mut Point, other: Point) {
+        match (at.reached, other.reached) {
+            (_, false) => {}
+            (false, true) => *at = other,
+            (true, true) => at.heap.join(&mut self.things, [other.heap]),
+        }
+    }
+
+    /// `run`, after which one of the bodies `next` may run.
+    fn while_next<T>(&mut self, next: Vec<&'p [DartStmt]>, run: impl FnOnce(&mut Self) -> T) -> T {
+        self.frames.push(Frame::Next(next));
+        let answer = run(self);
+        let _done = self.frames.pop();
+        answer
+    }
+
+    fn for_in(&mut self, each: &'p DartForIn, mut at: Point) -> Vec<Point> {
+        let next = vec![each.body.as_slice()];
+        let held = self.while_next(next, |this| this.value(&each.iterable, &mut at));
+        self.frames.push(Frame::Each(each));
+        let ways = self.around(vec![at], |this, at| {
+            let mut bound = vec![(each.variable.name.clone(), this.items(&held, &at))];
+            let index = each.index.iter();
+            bound.extend(index.map(|index| (index.name.clone(), Objs::new())));
+            this.scoped_ways(&bound, at, |this, at| this.block(&each.body, at))
+        });
+        let _done = self.frames.pop();
+        ways
+    }
+
+    fn repeated(&mut self, lp: &'p DartLoop, mut at: Point) -> Vec<Point> {
+        self.frames.push(Frame::Loop(lp));
+        let hidden = self.starts(&lp.init, &mut at);
+        let mut ways = self.around(vec![at], |this, mut at| {
+            if let Some(test) = &lp.condition {
+                let _test = this.value(test, &mut at);
+            }
+            let mut ways = this.block(&lp.body, at);
+            for at in &mut ways {
+                for update in &lp.updates {
+                    let _unused = this.value(update, at);
+                }
+            }
+            ways
+        });
+        for way in &mut ways {
+            restore(&hidden, way);
+        }
+        let _done = self.frames.pop();
+        ways
+    }
+
+    /// Runs the first part of a loop, and answers what the names it declares
+    /// hide.
+    pub(super) fn starts(&mut self, init: &'p [DartStmt], at: &mut Point) -> Vec<Hidden> {
+        let vars = init.iter().flat_map(declared_by);
+        let hidden = vars
+            .map(|var| (var.name.clone(), at.heap.names.remove(&var.name)))
+            .collect();
+        for stmt in init {
+            self.leaf(stmt, at);
+        }
+        hidden
+    }
+
+    /// A loop's `turn` from each of `ways`, until no turn leaves a new one.
+    pub(super) fn around(
+        &mut self,
+        ways: Vec<Point>,
+        mut turn: impl FnMut(&mut Self, Point) -> Vec<Point>,
+    ) -> Vec<Point> {
+        let outer = std::mem::take(&mut self.jumps);
+        let mut met = self.ways(ways);
+        let mut next = 0;
+        while let Some(at) = met.get(next).cloned() {
+            next = next.saturating_add(1);
+            let start = at.clone();
+            let mut after = turn(self, at);
+            for mut jump in std::mem::take(&mut self.jumps) {
+                unhidden(&start, &mut jump);
+                after.push(jump);
+            }
+            for way in after {
+                if !way.reached || met.contains(&way) {
+                    continue;
+                }
+                if met.len() < WAYS {
+                    met.push(way);
+                } else if let Some(last) = met.last_mut() {
+                    let before = last.clone();
+                    last.heap.join(&mut self.things, [way.heap]);
+                    if *last != before {
+                        next = next.min(met.len().saturating_sub(1));
+                    }
+                }
+            }
+        }
+        self.jumps = outer;
+        met
+    }
+
+    /// Drops what the locals of a loop's body hold, where a `break` or a
+    /// `continue` leaves it.
+    fn forget_since_loop(&self, at: &mut Point) {
+        let looping = |frame: &Frame<'_>| matches!(frame, Frame::Each(_) | Frame::Loop(_));
+        let since = self.frames.iter().rposition(looping).unwrap_or(0);
+        self.forget_since(since.saturating_add(1), at);
+    }
+
+    /// Drops what the locals of all but the first `outer` frames hold.
+    fn forget_since(&self, outer: usize, at: &mut Point) {
+        let own = self.frames.get(outer..).unwrap_or(&[]);
+        at.heap
+            .names
+            .retain(|name, _| !own.iter().any(|frame| frame.declares(name).is_some()));
+    }
+
+    /// Notes that the `try` around here may be left with things as at `at`.
+    fn may_throw(&mut self, at: &Point) {
+        let Some(outer) = self.thrown.last().map(|(outer, _)| *outer) else {
+            return;
+        };
+        let mut left = at.clone();
+        self.forget_since(outer, &mut left);
+        if let Some((_, thrown)) = self.thrown.last_mut()
+            && *thrown != left
+        {
+            unhidden(thrown, &mut left);
+            thrown.heap.join(&mut self.things, [left.heap]);
+        }
+    }
+
+    fn tried(&mut self, t: &'p DartTry, at: Point) -> Vec<Point> {
+        self.thrown.push((self.frames.len(), at.clone()));
+        let clauses = t.catches.iter().map(|clause| clause.body.as_slice());
+        let next = clauses.chain(t.finally.as_deref()).collect();
+        let mut ways = self.while_next(next, |this| this.block(&t.body, at.clone()));
+        for way in &ways {
+            self.may_throw(way);
+        }
+        let thrown = self.thrown.pop().map_or(at, |(_, thrown)| thrown);
+        // One that no clause here catches leaves the `try` around this one.
+        self.may_throw(&thrown);
+        let done = ways.clone();
+        for clause in &t.catches {
+            let names = clause.exception.iter().chain(&clause.stack);
+            let bound: Vec<_> = names.map(|name| (name.clone(), Objs::new())).collect();
+            let next = t.finally.as_deref().into_iter().collect();
+            ways.extend(self.while_next(next, |this| {
+                this.scoped_ways(&bound, thrown.clone(), |this, at| {
+                    this.block(&clause.body, at)
+                })
+            }));
+        }
+        let caught = ways.len() > done.len();
+        let after = ways.first().cloned().unwrap_or_else(|| thrown.clone());
+        self.note_read_after(t, caught, &after);
+        let Some(cleanup) = &t.finally else {
+            return ways;
+        };
+        let _rethrown = self.block(cleanup, thrown);
+        let ways = self.ways(ways).into_iter();
+        ways.flat_map(|at| self.block(cleanup, at)).collect()
+    }
+}
+
+/// A name, and what the variable another one of that name hides holds.
+pub(super) type Hidden = (String, Option<Objs>);
+
+fn hide(bound: &[(String, Objs)], at: &mut Point) -> Vec<Hidden> {
+    let names = bound.iter();
+    let hidden = names.map(|(name, objs)| {
+        let before = at.heap.names.insert(name.clone(), objs.clone());
+        (name.clone(), before)
+    });
+    hidden.collect()
+}
+
+pub(super) fn restore(hidden: &[Hidden], at: &mut Point) {
+    for (name, objs) in hidden.iter().rev() {
+        let _inner = match objs {
+            Some(objs) => at.heap.names.insert(name.clone(), objs.clone()),
+            None => at.heap.names.remove(name),
+        };
+    }
+}
+
+/// Gives back the names of `before` that code since then had others for.
+pub(super) fn unhidden(before: &Point, at: &mut Point) {
+    for (name, objs) in &before.heap.names {
+        if !at.heap.names.contains_key(name) {
+            let _none = at.heap.names.insert(name.clone(), objs.clone());
+        }
+    }
+}
+
+/// `ways` as one.
+pub(super) fn ways_of(ways: Vec<Point>, things: &mut Things) -> Option<Point> {
+    let mut ways = ways.into_iter();
+    let mut first = ways.next()?;
+    first.heap.join(things, ways.map(|way| way.heap));
+    Some(first)
+}
+
+/// The node of the statement `value` that may leave more than one way on: the
+/// call, or the function `forEach` runs.
+fn forking(value: &DartExpr) -> usize {
+    let node = match value {
+        DartExpr::Call { callee, args, .. } => match (callee.as_ref(), args.as_slice()) {
+            (DartExpr::Field { field, .. }, [each]) if field == "forEach" => &each.value,
+            _ => value,
+        },
+        _ => value,
+    };
+    std::ptr::from_ref(node).addr()
+}
+
+/// Where `stmt` stands in the source, for one that says it.
+pub(super) fn position_of(stmt: &DartStmt) -> Option<Position> {
+    match stmt {
+        DartStmt::Assign { pos, .. }
+        | DartStmt::MemberAssign { pos, .. }
+        | DartStmt::Expr(_, pos)
+        | DartStmt::Return(_, pos) => Some(*pos),
+        _ => None,
+    }
+}

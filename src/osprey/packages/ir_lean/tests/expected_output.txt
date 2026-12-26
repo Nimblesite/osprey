@@ -1,16 +1,18 @@
 ok 1 - binary operations translate as the proof gates check them, one outside the subset refused
-ok 2 - every cast translates with its source and target types
-ok 3 - every icmp predicate translates; an unknown or missing one is refused
-ok 4 - integer, zero, whole-number float and address constants translate; other float and aggregate constants are refused
-ok 5 - allocation, stores, loads and address arithmetic translate, with every refusal named
-ok 6 - checked arithmetic, its result fields and smax translate; malformed field reads are refused
-ok 7 - select and every modelled atomicrmw translate; other read-modify-writes are refused
-ok 8 - calls to defined functions, modelled externs, pointers and declared functions translate
-ok 9 - every terminator translates with its arguments; malformed blocks and names are refused
-ok 10 - function selection, signature names and coverage rows
-ok 11 - the translator's parts and unreadable input
-ok 12 - collect converts in order and stops at the first failure
-ok 13 - whole-number float literals read as their exact bits; every other literal is refused
-ok 14 - the real xDSL reader sees the same functions, counts, signatures and declarations
-1..14
-# tests=14 passed=14 failed=0 skipped=0
+ok 2 - every promise the compiler makes reaches the Lean instruction or refuses the operation
+ok 3 - every cast translates with its source and target types
+ok 4 - every icmp predicate translates; an unknown or missing one is refused
+ok 5 - integer, zero, whole-number float and address constants translate; other float and aggregate constants are refused
+ok 6 - allocation, stores, loads and address arithmetic translate, with every refusal named
+ok 7 - checked arithmetic, its result fields and smax translate; malformed field reads are refused
+ok 8 - select and every modelled atomicrmw translate; other read-modify-writes are refused
+ok 9 - calls to defined functions, modelled externs, pointers and declared functions translate
+ok 10 - every terminator translates with its arguments; malformed blocks and names are refused
+ok 11 - function selection, signature names and coverage rows
+ok 12 - the translator's parts and unreadable input
+ok 13 - each promise, each type in memory and each float constant, read without a module
+ok 14 - collect converts in order and stops at the first failure
+ok 15 - whole-number float literals read as their exact bits; every other literal is refused
+ok 16 - the real xDSL reader sees the same functions, counts, signatures and declarations
+1..16
+# tests=16 passed=16 failed=0 skipped=0

@@ -4,7 +4,8 @@
 //! traversal for compound shapes (`Block`, `Match`, `TypeConstructor`, `Object`,
 //! non-empty `List`, known calls, and eager collection combinators) so nested
 //! expressions never re-walk their children for both passes.
-use super::{iterator_consumer, Analyzer, BTreeMap, BTreeSet, CallableEnv, Expr, Summary, Value};
+use super::pipelines::iterator_consumer;
+use super::{Analyzer, BTreeMap, BTreeSet, CallableEnv, Expr, Summary, Value};
 
 impl Analyzer<'_> {
     pub(super) fn expr_model(
@@ -123,6 +124,7 @@ impl Analyzer<'_> {
         body_summary.diverges |= super::knots::captures_cell(expression, &self.index.knot_cells);
         let own = Summary {
             field_row_violations: body_summary.field_row_violations.clone(),
+            arms_on_fibers: body_summary.arms_on_fibers.clone(),
             ..Summary::default()
         };
         let value = Value::from_callable(super::Callable::Known(Box::new(super::KnownCallable {
@@ -232,11 +234,11 @@ impl Analyzer<'_> {
         let source = arguments.first().map_or_else(Value::default, |first| {
             let (row, value) = self.expr_model(first, scope, env);
             summary.union(row);
+            if iterator_consumer(name) {
+                summary.union(self.pipeline_effects(value.clone()));
+            }
             value.unwrap_or_default()
         });
-        if iterator_consumer(name) {
-            summary.union(source.deferred.clone());
-        }
         let source_element = super::project_element(source);
         let raw = if matches!(name, "fold" | "foldList") {
             self.model_fold_builtin(arguments, source_element, scope, env, &mut summary)

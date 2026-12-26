@@ -163,11 +163,7 @@ fn render_union(
     cg.start_block(&end);
     let phi = comma_join(&phi_in, |(v, b)| format!("[ {v}, %{b} ]"));
     let out = Value::new(cg.emit_reg(format!("phi i8* {phi}")), LType::Str);
-    let operands = phi_in
-        .into_iter()
-        .map(|(operand, _)| operand)
-        .collect::<Vec<_>>();
-    crate::arc::move_phi_owners(cg, &operands, &out, mark);
+    crate::arc::move_phi_owners(cg, &phi_in, &out, mark);
     Ok(out)
 }
 

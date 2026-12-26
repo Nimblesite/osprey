@@ -88,7 +88,7 @@ Osprey Native was shaped by its first host, a SwiftUI app. Its icons were SF Sym
 
 ## GPUI is not GPU compute
 
-Osprey already has a [GPU compute surface](/spec/0034-gpucomputation/): `gpuMap`, `gpuFold` and `gpuMatMul` compile your own Osprey kernels and run them on Metal or OpenCL. It is what runs [GPT-2 on the GPU](/blog/2026-10-12-gpt2-on-the-gpu-surface/). That is raw access: your arithmetic runs on the device, the compiler proves each kernel pure, and the numbers come back to your program.
+Osprey already has a [GPU compute surface](/spec/0034-gpucomputation/): `gpuMap`, `gpuFold` and `gpuMatMul` compile your own Osprey kernels and run them on Metal or OpenCL. It is what runs [GPT-2 on the GPU](/blog/2026-10-12-gpt2-on-the-gpu-surface/). That is raw access: your arithmetic runs on the device, the compiler checks that each kernel is pure, and the numbers come back to your program.
 
 The GPUI host is something else. Your application is ordinary CPU code that returns a description of what to draw. GPUI's Rust renderer batches that description and rasterizes it with its own shaders. You write no shader and touch no device buffer, and nothing comes back except input events. Use compute for tensors and simulations, and GPUI for windows and 2D drawing. One program can use both: compute a field with `gpuMap`, read it back, draw it as a scene.
 

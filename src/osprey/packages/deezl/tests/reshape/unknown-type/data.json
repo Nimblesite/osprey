@@ -1,0 +1,8 @@
+[
+  {"id": 1001, "status": "paid", "customer": {"name": "Ana López", "address": {"city": "Lisbon"}}, "gift": false,
+   "items": [{"sku": "tea", "price": 4.5, "quantity": 10}, {"sku": "pot", "price": 32, "quantity": 1}]},
+  {"id": 1002, "status": "open", "customer": {"name": "Bo \"Bobby\" Chan", "address": {"city": "New York"}}, "gift": true,
+   "items": [{"sku": "tea", "price": 4.5, "quantity": 2}]},
+  {"id": 1003, "status": "paid", "customer": {"name": "Cy", "address": {"city": "New York"}}, "gift": true, "coupon": "SPRING",
+   "items": [{"sku": "mug", "price": 12.25, "quantity": 4}, {"sku": "pot", "price": 32, "quantity": 2}, {"sku": "tea", "price": 4.5, "quantity": 1}]}
+]

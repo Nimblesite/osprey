@@ -153,10 +153,15 @@ pub fn c_callback_slot(name: &str) -> Option<usize> {
     }
 }
 
-/// Whether built-in `name`'s argument at `index` is lowered to a raw C
-/// callback pointer (`httpListen`, `spawnProcess`, `spawnArgv`) rather than an
-/// Osprey-side inline combinator (`map`, `fold`, `forEach`, `test`, `gpuMap`).
+/// Whether built-in `name` hands one of its arguments to C as a callback
+/// (`httpListen`, `spawnProcess`, `spawnArgv`) rather than to an Osprey-side
+/// inline combinator (`map`, `fold`, `forEach`, `test`, `gpuMap`).
 /// Implements [ERR-FIBER] and [EFFECTS-INSTANCE].
+pub(crate) fn has_c_callback(name: &str) -> bool {
+    c_callback_slot(name).is_some()
+}
+
+/// Whether argument `index` of `name` is that callback.
 pub(crate) fn is_c_callback_slot(name: &str, index: usize) -> bool {
     c_callback_slot(name) == Some(index)
 }

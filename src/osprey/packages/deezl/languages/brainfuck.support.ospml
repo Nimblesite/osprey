@@ -1,0 +1,33 @@
+// The machine that Brainfuck programs run on: a tape of bytes that is unbounded both ways, a pointer,
+// the input not yet read and the bytes written. Every step returns a new machine; nothing is mutated.
+type Machine =
+    tape : Map<string, int>
+    ptr : int
+    pending : List<int>
+    consumed : int
+    out : List<int>
+
+start = Machine(tape = [=>], ptr = 0, pending = [], consumed = 0, out = [])
+cellOf (m) = mapGet (m.tape, toString (m.ptr)) ?: 0
+setCell (m, v) = m(tape = mapSet (m.tape, toString (m.ptr), v))
+// a byte is a count modulo 256; counts here are program run lengths, so repeated subtraction is short
+byteOf (n) = if n >= 256 => byteOf (wrapSub (n, 256)) else n
+plus (m, n) = setCell (m, byteOf (wrapAdd (cellOf (m), n)))
+minus (m, n) = plus (m, wrapSub (256, byteOf (n)))
+right (m, n) = m(ptr = wrapAdd (m.ptr, n))
+left (m, n) = m(ptr = wrapSub (m.ptr, n))
+put (m) = m(out = listAppend (m.out, cellOf (m)))
+refill (m) = match readFileBytes ("/dev/stdin", m.consumed, 4096)
+    Success bytes => m(pending = bytes, consumed = wrapAdd (m.consumed, length (bytes)))
+    Error why =>
+        print ("cannot read the input: ${why}")
+        m
+get (m) =
+    fed = if isEmpty (m.pending) => refill (m) else m
+    got = setCell (fed, listGet (fed.pending, 0) ?: 0)
+    got(pending = listDrop (fed.pending, 1))
+finish (m) = match writeFileBytes ("/dev/stdout", m.out)
+    Success _ => m
+    Error message =>
+        print ("cannot write the output: ${message}")
+        m

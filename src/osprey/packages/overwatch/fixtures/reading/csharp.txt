@@ -1,0 +1,96 @@
+C#: braces on lines of their own, attributes, a map filled by index and by pair, `is … or …`, a switch expression with a guard and a record pattern, verbatim and raw strings.
+# What the object is made with counts as handed to the method called on it.
+
+code src/Stock.cs:19-19 Shelf.Shelf
+code src/Stock.cs:21-22 Shelf.Bay
+    decides on "nails, long" in line 13
+    decides on "screws" in line 14
+code src/Stock.cs:24-29 Shelf.CountAsync
+    decides on "bolts, m8" in line 27
+    decides on "bolts, m6" in line 28
+    decides on "bolts, m4" in line 28
+code src/Stock.cs:31-37 Shelf.Kind
+    decides on "nut, hex" in line 33
+    decides on "C:\\nuts, all" in line 34
+    decides on "washer, flat" in line 35
+test tests/StockTests.cs:9-15 StockTests.Bays
+    passes in "a shelf, here", "nails, long", "glue, wood"
+test tests/StockTests.cs:17-28 StockTests.Counts
+    passes in "one, two", "bolts, m8", "bolts, m5", "nut, hex", "washer, flat"
+test tests/StockTests.cs:30-30 StockTests.Check
+
+=== src/Stock.cs
+using System;
+using System.Collections.Generic;
+
+namespace Shop.Stock;
+
+/// <summary>Stock. void Documented() { }</summary>
+public sealed record Item(string Name, int Count);
+
+public partial class Shelf<T> : IShelf where T : class, new()
+{
+    private static readonly Dictionary<string, int> Bays = new()
+    {
+        ["nails, long"] = 1,
+        { "screws", 2 },
+    };
+
+    public string Label { get; init; } = "shelf";
+
+    public Shelf(string label) : base(label) => Label = label;
+
+    [Obsolete("use Bay, please")]
+    public int Bay(string name) => Bays.TryGetValue(name, out var bay) ? bay : 0;
+
+    protected internal virtual async Task<int?> CountAsync<TKey>(TKey key, CancellationToken stop = default)
+        where TKey : notnull
+    {
+        if (string.Equals(key as string, "bolts, m8", StringComparison.Ordinal)) { return 8; }
+        return key is "bolts, m6" or "bolts, m4" ? 6 : null;
+    }
+
+    public static string Kind(object thing) => thing switch
+    {
+        "nut, hex" => "nut",
+        string s when s.StartsWith(@"C:\nuts, all") => $"{s} {{nut}}",
+        Item { Name: "washer, flat" } => "washer",
+        _ => """raw "text" { here""",
+    };
+
+    abstract void Nothing();
+    int this[int index] => index;
+    public static bool operator ==(Shelf<T> a, Shelf<T> b) => true;
+}
+=== tests/StockTests.cs
+using Xunit;
+
+namespace Shop.Stock.Tests;
+
+public class StockTests
+{
+    public static IEnumerable<object[]> Rows => new[] { new object[] { "bolts, m8", 8 }, new object[] { "bolts, m6", 6 } };
+
+    [Theory]
+    [InlineData("nails, long", 1)]
+    [InlineData("glue, wood", 0)]
+    public void Bays(string name, int bay)
+    {
+        Assert.Equal(bay, new Shelf<Item>("a shelf, here").Bay(name));
+    }
+
+    [Fact(DisplayName = "counts, by size")]
+    public async Task Counts()
+    {
+        var shelf = new Shelf<Item>("one, two");
+        foreach (var (size, count) in new[] { ("bolts, m8", 8), ("bolts, m5", 5) })
+        {
+            Assert.Equal(count, await shelf.CountAsync<string>(size, default));
+        }
+        string[] names = { "nut, hex", "washer, flat" };
+        Array.ForEach(names, name => Assert.NotNull(Shelf<Item>.Kind(name)));
+        Check(kind: "nut, hex");
+    }
+
+    private static void Check(string kind) => Assert.Equal("nut", Shelf<Item>.Kind(kind));
+}

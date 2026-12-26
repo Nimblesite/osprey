@@ -82,10 +82,23 @@ jobs:
       benchmarks: ${{ steps.filter.outputs.benchmarks }}
       programs: ${{ steps.filter.outputs.programs }}
       site: ${{ steps.filter.outputs.site }}
+      overwatch-kept: ${{ steps.overwatch-kept.outputs.cache-matched-key }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/detect-ci-scope
         id: filter
+
+      # [OVERWATCH-CI-GATE] Whether an earlier run kept vectors that the gate can start from. It looks
+      # only: the gate itself restores them.
+      - name: Look for Overwatch's vectors
+        id: overwatch-kept
+        if: steps.filter.outputs.code == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/overwatch/kept
+          key: overwatch-kept-${{ runner.os }}-${{ hashFiles('src/osprey/packages/overwatch/scripts/embedder.sh') }}-none
+          restore-keys: overwatch-kept-${{ runner.os }}-${{ hashFiles('src/osprey/packages/overwatch/scripts/embedder.sh') }}-
+          lookup-only: true
 
       - name: CI contracts
         run: make _ci-contracts
@@ -263,6 +276,197 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Deslop duplication gate
         run: make _deslop
+
+  # [OVERWATCH-CI-GATE] Overwatch's own tests: a blind scanner finds nothing. They use recorded
+  # vectors and need no embedding model.
+  overwatch:
+    name: "Tests: Overwatch"
+    needs: [changes, build]
+    if: ${{ needs.changes.outputs.code == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Osprey toolchain (no rebuild)
+        uses: ./.github/actions/setup-osprey-compiler
+        with:
+          build: "false"
+          rust: "false"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: osprey-build
+      - name: Restore artifact permissions
+        run: chmod +x target/release/osprey
+      - name: Test Overwatch itself
+        run: make _overwatch
+      # [OVERWATCH-VSIX-SIGNALS] The VS Code extension brings the same program, and no other job builds it.
+      - *install-wasi-sdk
+      # `version: "stable"` asks update.code.visualstudio.com on every run; when that
+      # times out (ETIMEDOUT on 76322d056), @vscode/test-electron falls back to an
+      # installed build, so the last download is kept here. A new key each week keeps stable current.
+      - &vscode-week
+        name: Week for the VS Code test build cache
+        id: vscode-week
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - &vscode-cache
+        name: Cache the VS Code test build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src/toolchain/vscode-extension/.vscode-test
+          key: vscode-test-${{ runner.os }}-${{ steps.vscode-week.outputs.week }}
+          restore-keys: vscode-test-${{ runner.os }}-
+      - name: Install jq and Xvfb
+        run: bash scripts/ci/install-tools.sh display
+      - name: Test the VS Code extension of Overwatch
+        run: xvfb-run -a make _test_overwatch_editor
+
+  # [DEEZL-E2E] Every Deezl language, from its definition to the output of the Osprey it writes.
+  test-deezl:
+    name: "Tests: Deezl"
+    needs: [changes, build]
+    if: ${{ needs.changes.outputs.code == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Osprey toolchain (no rebuild)
+        uses: ./.github/actions/setup-osprey-compiler
+        with:
+          build: "false"
+          rust: "false"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: osprey-build
+      - name: Restore artifact permissions
+        run: chmod +x target/release/osprey
+      - name: Install jq, SymPy, Graphviz and python-chess
+        run: bash scripts/ci/install-tools.sh deezl
+      - name: Test every Deezl language
+        run: make _test_deezl
+      - name: Test programs that nobody has seen
+        run: make _test_deezl SEED=1 COUNT=10
+
+  # [OVERWATCH-CI-GATE] [OVERWATCH-VECTORS] The embedding model reads every function and every test
+  # of this repository once, which takes one machine over an hour. When no earlier run kept the
+  # vectors, twenty machines share that work here. Otherwise this is skipped, and the gate below
+  # asks only about what is new.
+  overwatch-vectors:
+    name: Overwatch vectors (${{ matrix.part }}/20)
+    needs: [changes, build]
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.overwatch-kept == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &overwatch-toolchain
+        name: Setup Osprey toolchain (no rebuild)
+        uses: ./.github/actions/setup-osprey-compiler
+        with:
+          build: "false"
+          rust: "false"
+      - &overwatch-compiler
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: osprey-build
+      - &overwatch-permissions
+        name: Restore artifact permissions
+        run: chmod +x target/release/osprey
+      - &overwatch-build
+        name: Build Overwatch
+        run: make _overwatch_build
+      # The program that runs the model and the model itself, 267 MB, pinned by embedder.sh.
+      - &overwatch-embedder-cache
+        name: Cache the embedding model
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/overwatch/embedder/bin
+            ~/.cache/overwatch/embedder/lib
+            ~/.cache/overwatch/embedder/models
+          key: overwatch-embedder-${{ runner.os }}-${{ hashFiles('src/osprey/packages/overwatch/scripts/embedder.sh') }}
+      - name: Set up the embedding model
+        run: bash src/osprey/packages/overwatch/scripts/embedder.sh
+      - name: Set up part ${{ matrix.part }} of the vectors
+        run: target/overwatch index . --part ${{ matrix.part }}/20 --keep "$RUNNER_TEMP/overwatch"
+      - name: Upload the vectors of this part
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: overwatch-vectors-${{ matrix.part }}
+          path: ${{ runner.temp }}/overwatch/vectors.txt
+          retention-days: 1
+          if-no-files-found: error
+
+  # [OVERWATCH-CI-GATE] No function in this repository may only work for the inputs of its own
+  # tests. The gate reads all of it, and keeps its vectors and the judge's verdicts outside of the
+  # checkout, where a pull request cannot bring forged ones along.
+  overwatch-gate:
+    name: Overfitting Gate (Overwatch)
+    needs: [changes, build, overwatch-vectors]
+    if: ${{ !cancelled() && needs.changes.outputs.code == 'true' && needs.build.result == 'success' && (needs.overwatch-vectors.result == 'success' || needs.overwatch-vectors.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *overwatch-toolchain
+      - *overwatch-compiler
+      - *overwatch-permissions
+      - *overwatch-build
+      - name: Take the vectors and verdicts of earlier runs
+        id: earlier
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/overwatch/kept
+          key: overwatch-kept-${{ runner.os }}-${{ hashFiles('src/osprey/packages/overwatch/scripts/embedder.sh') }}-none
+          restore-keys: overwatch-kept-${{ runner.os }}-${{ hashFiles('src/osprey/packages/overwatch/scripts/embedder.sh') }}-
+      - name: Take the vectors that this run made in parts
+        if: ${{ needs.overwatch-vectors.result == 'success' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: overwatch-vectors-*
+          path: ${{ runner.temp }}/overwatch-parts
+      # Vector files of several machines are put together one after the other ([OVERWATCH-VECTORS]).
+      - name: Set up the vectors from these parts
+        if: ${{ needs.overwatch-vectors.result == 'success' }}
+        run: |
+          kept="$HOME/.cache/overwatch/kept/$(basename "$PWD")"
+          mkdir -p "$kept"
+          cat "$RUNNER_TEMP"/overwatch-parts/*/vectors.txt >> "$kept/vectors.txt"
+      - *overwatch-embedder-cache
+      - name: Scan this repository
+        uses: ./src/osprey/packages/overwatch
+        with:
+          binary: target/overwatch
+          diff-only: "false"
+          embedder: "true"
+      # A run that was cut short keeps what it has, so the next one goes on from there.
+      - name: Set up the key for what there is to keep
+        id: kept
+        if: ${{ always() && steps.earlier.outputs.cache-primary-key != '' }}
+        env:
+          LOOKED_FOR: ${{ steps.earlier.outputs.cache-primary-key }}
+        run: |
+          mkdir -p "$HOME/.cache/overwatch/kept"
+          digest="$(find "$HOME/.cache/overwatch/kept" -type f \( -name vectors.txt -o -name verdicts.json \) -print0 | sort -z | xargs -0 -r cat | sha256sum | cut -d' ' -f1)"
+          echo "key=${LOOKED_FOR%none}${digest}" >> "$GITHUB_OUTPUT"
+      - name: Keep the vectors and verdicts for later runs
+        if: ${{ always() && steps.kept.outputs.key != '' && steps.kept.outputs.key != steps.earlier.outputs.cache-matched-key }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/overwatch/kept
+          key: ${{ steps.kept.outputs.key }}
+      - name: Upload the reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: overwatch-report
+          path: |
+            target/overwatch.sarif
+            target/overwatch.json
+          retention-days: 7
+          if-no-files-found: error
 
   analyse:
     name: Format & Analyse
@@ -508,8 +712,8 @@ jobs:
 
   # [REPO-SPLIT-CANARY-FLUTTER-AI] [EXAMPLES-CANARY] [REPO-SPLIT-CANARY-NATIVE] The split repositories' own suites
   # against this compiler, from each one's main: every osprey-ai package and port with the Qwen model, flosprey's golden
-  # suites, every osprey-examples check (the AST map against this checkout's ast.td) and osprey-native's
-  # host-free suites. One runner each, so the slowest sets the time and each reports its own result.
+  # suites, every osprey-examples check (the AST map against this checkout's ast.td), the package manager's client and
+  # registry server with their suites [REPO-SPLIT-CANARY-PACKAGES] and osprey-native's host-free suites. One runner each, so the slowest sets the time and each reports its own result.
   test-split-canaries:
     name: "Tests: ${{ matrix.canary }} canary"
     needs: [changes, build]
@@ -519,7 +723,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        canary: [osprey-ai, flosprey, osprey-examples, osprey-native]
+        canary: [osprey-ai, flosprey, osprey-examples, osprey-packages, osprey-native]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Osprey toolchain (no rebuild)
@@ -532,6 +736,11 @@ jobs:
           name: osprey-build
       - name: Restore artifact permissions
         run: chmod +x target/release/osprey
+      # The package manager's consumer flow locks and fetches a Python plane through uv; without it those
+      # tests are replaced by the two that check the refusal, and the canary runs fewer than its floor.
+      - name: Install uv for the package manager's Python plane
+        if: ${{ matrix.canary == 'osprey-packages' }}
+        run: bash scripts/ci/install-tools.sh uv
       - name: Split canaries
         run: make split-canaries CANARY=${{ matrix.canary }}
 
@@ -573,6 +782,54 @@ jobs:
         run: make _canaries
       - name: In-repo example canaries
         run: make _example_canaries
+
+  # [REPO-SPLIT-CANARY] The Rust tests that build a program of a split repository (#561): Osprey Native's GPUI
+  # probe and signal_flow docs, the package manager's editor as a wasm module and Perception's renderer.
+  # The coverage shards skip them by name, because they need those repositories laid over this checkout.
+  test-downstream-rust:
+    name: "Tests: Rust tests of the split repositories"
+    needs: [changes, build]
+    if: ${{ needs.changes.outputs.code == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
+      - name: Setup Osprey toolchain (no rebuild)
+        uses: ./.github/actions/setup-osprey-compiler
+        with:
+          build: "false"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: osprey-build
+      - name: Restore artifact permissions
+        run: chmod +x target/release/osprey
+      - name: Lay the package manager (Nimblesite/osprey-packages)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-packages
+      - name: Lay Perception (Nimblesite/perception)
+        uses: ./.github/actions/downstream
+        with:
+          name: perception
+      - *install-wasi-sdk
+      - name: Build the wasm runtime archive
+        run: make _runtime_wasm
+      - name: Install the DAW render tools
+        run: bash scripts/ci/install-tools.sh daw
+      - name: The split repositories' Rust tests
+        run: make _test_rust_downstream
+      - name: Upload test log on failure
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: test-log-rust-downstream
+          path: target/logs/rust-downstream.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The assertion corpus, once per memory backend. `run_test_corpus.sh` checks
   # BOTH the in-language assertions and the byte-exact stdout golden in a
@@ -698,18 +955,15 @@ jobs:
     # A cold run installs a 2.3 GB toolchain and builds lean4export and
     # lean4checker from source before any test runs. The emitted-IR gates
     # take as long as the rest together, so they run beside it in parts
-    # weighed by measured replay time (ARC runtime alone is half the theorems;
-    # growWhen and safeGet replay for minutes on each backend, so bounds
-    # runs one row per kernel backend). The bounds and tco-inline rows replay
-    # for 22 to 45 minutes on a hosted runner (EmittedTcoAndInline.tailGrowList_two
-    # alone is about 30); a hang still stops at the cap [IR-LEAN-KERNEL-RFL].
+    # weighed by measured replay time, each under 15 minutes on a hosted
+    # runner [CI-PHASES]; a hang stops at the cap.
     timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
         include:
           - part: Lean speed gate
-          - part: error-model, fiber and compiler proofs
+          - part: error model and tic-tac-toe
           - part: emitted IR (ARC)
             gates: _test_gate_arc-ir-lean
           - part: emitted IR (trie list rules)
@@ -717,21 +971,21 @@ jobs:
           - part: emitted IR (flat list rules)
             gates: _test_gate_list-flat-rules-ir-lean
           - part: emitted IR (ownership runtime, host rules, safety)
-            gates: _test_gate_ownership-runtime-ir-lean _test_gate_host-rules-ir-lean _test_gate_safety-ir-lean _test_gate_try-finally-ir-lean
+            gates: _test_gate_ownership-runtime-ir-lean _test_gate_host-rules-ir-lean _test_gate_safety-ir-lean _test_gate_try-finally-ir-lean _audit_try-finally-gc
           - part: emitted IR (ownership)
             gates: _test_gate_ir-lean
           - part: emitted IR (ARC codegen)
             gates: _test_gate_arc-codegen-ir-lean
-          - part: emitted IR (bounds)
-            gates: _test_gate_bounds-phi-ir-lean _test_gate_bounded-intervals-ir-lean
+          - part: emitted IR (bounds), effect functions
+            gates: _test_gate_bounds-phi-ir-lean _test_gate_bounded-intervals-ir-lean _test_gate_effect-function
           - part: emitted IR (fiber and process rules)
-            gates: _test_gate_fiber-ir-lean _test_gate_deadline-ir-lean _test_gate_deadline-runtime-ir-lean _test_gate_process-rules-ir-lean
-          - part: emitted IR (tail calls and inline lambdas)
-            gates: _test_gate_tco-inline-ir-lean
-          - part: emitted IR (loop record split)
-            gates: _test_gate_loop-records-ir-lean
-          - part: emitted IR (list fusion and short-circuit)
-            gates: _test_gate_list-fusion-ir-lean _test_gate_short-circuit-ir-lean
+            gates: _test_gate_fiber-ir-lean _test_gate_deadline-ir-lean _audit_deadline-gc _test_gate_deadline-runtime-ir-lean _test_gate_process-rules-ir-lean
+          - part: emitted IR (tail calls and inline lambdas, broken versions of ownership)
+            gates: _test_gate_tco-inline-ir-lean _test_mutants_ir-lean
+          - part: emitted IR (loop record split, broken versions of ARC codegen)
+            gates: _test_gate_loop-records-ir-lean _test_mutants_arc-codegen-ir-lean
+          - part: emitted IR (list fusion, short-circuit, the rules of LLVM and the runtime)
+            gates: _test_gate_list-fusion-ir-lean _test_gate_short-circuit-ir-lean _test_gate_llvm-table _test_gate_runtime-table
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -744,8 +998,8 @@ jobs:
           build: "false"
           rust: "false"
 
-      # clang-21 comes from the apt.llvm.org channel that script adds; the
-      # ownership lowering proof reads LLVM 21 IR, whatever clang the distro ships.
+      # clang-21 comes from the apt.llvm.org channel that script adds: the gates
+      # read LLVM 21 IR, whatever clang the distro ships.
       - name: Install lld (wasm-ld), wabt, clang-21, mlir-21-tools, llvm-21 and a WASI sysroot
         run: bash scripts/ci/install-tools.sh proof wasm
 
@@ -812,6 +1066,20 @@ jobs:
         if: ${{ matrix.part == 'Lean speed gate' }}
         run: make _test_math_oracle
 
+      # [MATH-CODE] The theorems about Overwatch's shipped math are checked by the
+      # pinned Lean on every run, not only where someone remembers to run them.
+      - name: Lean checks the Overwatch math proofs
+        if: ${{ matrix.part == 'Lean speed gate' }}
+        run: make _test_overwatch_proofs
+
+      # [PROOF-KERNEL-NAMES] [PROOF-KERNEL-ATTACK] A kernel that goes by a name can be
+      # talked into proving False, and a change to it that brings no attack is unreviewed.
+      - name: The proof kernel goes by declarations, and its changes bring their attack
+        if: ${{ matrix.part == 'Lean speed gate' }}
+        run: |
+          git fetch --no-tags --depth=1 origin main
+          make _test_kernel_guards KERNEL_BASE=FETCH_HEAD
+
       # One bounded Make graph builds fresh checkers once for both complete
       # corpora and Unicode. The speed gate runs after all checks finish.
       - name: Proof scheduling regressions
@@ -822,36 +1090,35 @@ jobs:
         if: ${{ matrix.part == 'Lean speed gate' }}
         run: make -j3 _test_proof_ci
 
-      - name: Verify the error-model proofs and mutants in every kernel
-        if: ${{ matrix.part == 'error-model, fiber and compiler proofs' }}
-        run: make _check_error_model_proofs
-
-      - name: Verify the fiber lifetime and deadlock proofs
-        if: ${{ matrix.part == 'error-model, fiber and compiler proofs' }}
-        run: make _check_fiber_proofs
-
       # Every error-model probe behaves as its [PROBE-EXPECT] line says on GC,
       # ARC, ownership and wasm32 (144 checks, under a minute).
       - name: Error-model probes on every backend
-        if: ${{ matrix.part == 'error-model, fiber and compiler proofs' }}
+        if: ${{ matrix.part == 'error model and tic-tac-toe' }}
         run: make _check_error_model_probes
 
-      - name: Verify compiler ARC borrow, phi-join and effect-row proofs
-        if: ${{ matrix.part == 'error-model, fiber and compiler proofs' }}
-        run: make _test_compiler_proofs
+      - name: Verify the tic-tac-toe proof of the film
+        if: ${{ matrix.part == 'error model and tic-tac-toe' }}
+        run: make _test_tictactoe_proof
+
+      # [PROOF-GUARD-TESTS] A guard that lets a planted fake through guards nothing.
+      - name: The proof guard refuses every planted fake
+        if: ${{ matrix.part == 'error model and tic-tac-toe' }}
+        run: make _test_proof_guard
 
       - name: Verify emitted LLVM IR via ir_lean (ownership, ARC, safety, bounds, fiber)
         if: ${{ matrix.gates }}
         run: make ${{ matrix.gates }}
 
       # [PROOF-COVERAGE-CROSSCHECK] Each gate's own translated Lean, which the
-      # coverage job checks its counts against.
+      # coverage job checks its counts against, and the library lemmas its proofs need.
       - name: Upload the Lean each emitted-IR gate translated
-        if: ${{ matrix.gates }}
+        if: ${{ matrix.part != 'error model and tic-tac-toe' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: proof-emitted-${{ strategy.job-index }}
-          path: target/proof/*/emitted/
+          path: |
+            target/proof/*/emitted/
+            target/proof/lemmas/
           if-no-files-found: error
           retention-days: 1
 
@@ -887,10 +1154,68 @@ jobs:
           path: target/proof
           merge-multiple: true
 
+      # [PROOF-GUARD-LEMMAS] A library theorem that no proof of shipped code needs is a
+      # proof about the library alone.
+      - name: Proofs of shipped code need every library theorem
+        run: bash scripts/proof/proof-guard.sh --used target/proof/lemmas
+
       - name: Formal verification coverage is at or above the floor
         run: make _test_proof_coverage
         env:
           OSPREY_PREBUILT: "1"
+
+  # [PROOF-GUARD-TESTED] A test may answer for shipped code only while breaking that code makes the
+  # test fail. Each part breaks the code, line by line, and runs the test that has to notice.
+  test-proof-breaks:
+    name: "Tests that stand in for proofs (${{ matrix.part }})"
+    needs: [changes, build]
+    if: ${{ needs.changes.outputs.code == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: C runtime
+            breaks: bash scripts/proof/proof-guard-tested.sh --run c
+          # One job for each crate: together they fill the time limit.
+          - part: type checker
+            breaks: bash scripts/proof/proof-guard-tested.sh --run "cargo osprey-types"
+          - part: command line
+            breaks: bash scripts/proof/proof-guard-tested.sh --run "cargo osprey-cli"
+          - part: syntax
+            breaks: bash scripts/proof/proof-guard-tested.sh --run "cargo osprey-syntax"
+          - part: Osprey packages
+            breaks: bash scripts/proof/proof-guard-tested.sh --run osprey
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Osprey toolchain (no rebuild)
+        uses: ./.github/actions/setup-osprey-compiler
+        with:
+          build: "false"
+
+      # The compiler and the runtime archives that Osprey suites, and tests of the command line, run programs with.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: osprey-build
+      - name: Restore artifact permissions
+        run: chmod +x target/release/osprey
+
+      - name: Break the shipped code and see its tests fail
+        run: ${{ matrix.breaks }}
+
+  # [PROOF-GUARD-MISSING] Red while something that shipped code owes has no answer, and for no
+  # other reason. scripts/proof/proof-guard/owed.txt is the list; the job prints what is open.
+  missing-proofs:
+    name: Missing proofs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Every proof that Osprey needs exists
+        run: bash scripts/proof/proof-guard.sh --missing
 
   test-c-runtime:
     name: "Tests: C runtime (coverage)"
@@ -957,18 +1282,8 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
           cache-dependency-path: src/toolchain/vscode-extension/package-lock.json
-      # `version: "stable"` asks update.code.visualstudio.com on every run; when that
-      # times out (ETIMEDOUT on 76322d056), @vscode/test-electron falls back to an
-      # installed build, so the last download is kept here. A new key each week keeps stable current.
-      - name: Week for the VS Code test build cache
-        id: vscode-week
-        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
-      - name: Cache the VS Code test build
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: src/toolchain/vscode-extension/.vscode-test
-          key: vscode-test-${{ runner.os }}-${{ steps.vscode-week.outputs.week }}
-          restore-keys: vscode-test-${{ runner.os }}-
+      - *vscode-week
+      - *vscode-cache
 
       - name: Setup Osprey toolchain (no rebuild)
         uses: ./.github/actions/setup-osprey-compiler
@@ -1642,17 +1957,24 @@ jobs:
       - build-extension
       - build-macos
       - deslop
+      - overwatch
+      - overwatch-vectors
+      - overwatch-gate
+      - test-deezl
       - analyse
       - check-programs
       - test-rust
       - test-packages
       - test-split-canaries
       - test-canary
+      - test-downstream-rust
       - test-corpus-gc
       - test-instructions
       - test-corpus-arc
       - test-proof
       - test-proof-coverage
+      - test-proof-breaks
+      - missing-proofs
       - test-c-runtime
       - test-extension
       - test-wasm

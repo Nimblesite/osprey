@@ -1,14 +1,12 @@
 //! Inline evidence-passing lowering for cross-call `try { body } finally { cleanup }`
 //! and shared inline finalizer helpers [ERR-MODEL-SEVEN] [MULTI-COST-ABORT].
 
-use super::abort_ctx::{
-    abort_exit_label, abort_target_address, alloc_activation_id, ctx_struct_ptr, field_ptr,
-    AbortRegion,
-};
-use super::captures::{build_env, capture_list, ValueEnv};
+use super::abort_ctx::{abort_target_address, alloc_activation_id, ctx_struct_ptr, field_ptr};
+use super::captures::{capture_list, ValueEnv};
+use super::landing::{abort_exit_label, landing_at};
 use super::local_try::{attach_answer_type, resolved_inner};
-use super::scope::{push_handler, Target};
-use super::{checked_arm_op, declare_stack, emit_handler_fn, op_sig_for, return_clause};
+use super::scope::Target;
+use super::{arm_scope, declare_stack, return_clause};
 use crate::arc::FrameKind;
 use crate::builder::Codegen;
 use crate::error::Result;
@@ -68,14 +66,7 @@ pub(super) fn gen_abort_try(
     let outer_mark = crate::arc::frame_mark(cg);
     crate::arc::open_conditional(cg, outer_mark);
     crate::arc::push_frame(cg, FrameKind::Scope);
-    let slot_start = cg.arc_slot_count;
-    cg.abort.regions.push(AbortRegion {
-        unwind_label: unwind_lbl.clone(),
-    });
-    let body_res = crate::expr::gen_body(cg, body);
-    drop(cg.abort.regions.pop());
-    let body_val = body_res?;
-    let slot_end = cg.arc_slot_count;
+    let (body_val, slots) = landing_at(cg, &unwind_lbl, |cg| crate::expr::gen_body(cg, body))?;
     let inner = resolved_inner(&body_val, site_ops);
 
     let done = cg.fresh_label();
@@ -83,7 +74,7 @@ pub(super) fn gen_abort_try(
 
     cg.start_block(&unwind_lbl);
     cg.emit(format!("store i64 {prev_arith}, i64* {arith_p}"));
-    crate::arc::release_slot_range(cg, slot_start, slot_end);
+    crate::arc::release_slot_range(cg, slots);
     let err = finish_try_unwind(cg, &ctx_p, &id, inner, cleanup, &done)?;
 
     cg.start_block(&done);
@@ -192,6 +183,22 @@ fn join_try_result(
     out
 }
 
+/// Lower `cleanup` here. It is lowered once for each way out of its region, so
+/// what it owns or gives away belongs to that way alone.
+fn run_cleanup(cg: &mut Codegen, cleanup: Cleanup<'_>) -> Result<()> {
+    match cleanup {
+        Cleanup::Inline(expr) => {
+            let mark = crate::arc::frame_mark(cg);
+            crate::arc::open_conditional(cg, mark);
+            drop(crate::expr::gen_body(cg, expr)?);
+            crate::arc::close_conditional(cg);
+        }
+        Cleanup::Runtime => super::finally::finish_cleanup(cg),
+        Cleanup::None => {}
+    }
+    Ok(())
+}
+
 /// Run `cleanup` inline while protecting an already-detached `keep` value in a
 /// temporary frame so `keep` releases if `cleanup` itself ever aborts.
 pub(crate) fn run_cleanup_guarding(
@@ -204,11 +211,7 @@ pub(crate) fn run_cleanup_guarding(
     }
     crate::arc::push_frame(cg, FrameKind::Statement);
     crate::arc::own(cg, keep);
-    match cleanup {
-        Cleanup::Inline(expr) => drop(crate::expr::gen_body(cg, expr)?),
-        Cleanup::Runtime => super::finally::finish_cleanup(cg),
-        Cleanup::None => {}
-    }
+    run_cleanup(cg, cleanup)?;
     crate::arc::detach_entry(cg, &keep.operand);
     crate::arc::pop_frame(cg);
     Ok(())
@@ -304,22 +307,8 @@ fn run_cleanup_preserving_abort(cg: &mut Codegen, ctx_p: &str, cleanup: Cleanup<
 
     let fin_abort = cg.fresh_label();
     let fin_done = cg.fresh_label();
-    let slot_start = cg.arc_slot_count;
     crate::arc::push_frame(cg, FrameKind::Scope);
-    cg.abort.regions.push(AbortRegion {
-        unwind_label: fin_abort.clone(),
-    });
-    let res = match cleanup {
-        Cleanup::Inline(expr) => crate::expr::gen_body(cg, expr).map(|_| ()),
-        Cleanup::Runtime => {
-            super::finally::finish_cleanup(cg);
-            Ok(())
-        }
-        Cleanup::None => Ok(()),
-    };
-    drop(cg.abort.regions.pop());
-    res?;
-    let slot_end = cg.arc_slot_count;
+    let ((), slots) = landing_at(cg, &fin_abort, |cg| run_cleanup(cg, cleanup))?;
     crate::arc::pop_frame(cg);
     cg.emit(format!("store i64 {s_tgt}, {tgt_p}"));
     cg.emit(format!("store i64 {s_op}, i64* {op_p}"));
@@ -328,7 +317,7 @@ fn run_cleanup_preserving_abort(cg: &mut Codegen, ctx_p: &str, cleanup: Cleanup<
     cg.emit(format!("br label %{fin_done}"));
 
     cg.start_block(&fin_abort);
-    crate::arc::release_slot_range(cg, slot_start, slot_end);
+    crate::arc::release_slot_range(cg, slots);
     drop_saved_payload(cg, &s_drop, &s_pay);
     branch_to_outer_abort(cg, ctx_p);
     cg.start_block(&fin_done);
@@ -354,18 +343,11 @@ pub(super) fn run_with_finally_guard(
         return work(cg);
     }
     let fin_unwind = cg.fresh_label();
-    let slot_start = cg.arc_slot_count;
-    cg.abort.regions.push(AbortRegion {
-        unwind_label: fin_unwind.clone(),
-    });
-    let res = work(cg);
-    drop(cg.abort.regions.pop());
-    let val = res?;
-    let slot_end = cg.arc_slot_count;
+    let (val, slots) = landing_at(cg, &fin_unwind, work)?;
     let cont = cg.fresh_label();
     cg.emit(format!("br label %{cont}"));
     cg.start_block(&fin_unwind);
-    crate::arc::release_slot_range(cg, slot_start, slot_end);
+    crate::arc::release_slot_range(cg, slots);
     forward_outer_abort(cg, ctx_p, cleanup)?;
     cg.start_block(&cont);
     Ok(val)
@@ -388,32 +370,13 @@ pub(super) fn gen_value_handler_guarded(
     let effect = target.effect.as_str();
     let key = crate::effect_generics::runtime_effect_key(cg, effect, &site_ops.effect_args)?;
     let caps = capture_list(cg, arms);
-    let (env, env_ty) = build_env(cg, &caps, cg.ownership.on);
-    let activation = cg.call("i32", "__osprey_handler_depth", "", &[]);
-    for arm in arms {
-        let sig = op_sig_for(cg, effect, &arm.operation)?;
-        let resolved = checked_arm_op(site_ops, arm)?;
-        let id = cg.next_handler_id();
-        let fn_name = format!("__handler_{effect}_{}_{id}", arm.operation);
-        emit_handler_fn(cg, &fn_name, arm, &sig, resolved, &caps, &env_ty)?;
-        let op_id = cg.operation_id(&key, &arm.operation)?.to_string();
-        let fp = cg.emit_reg(format!("bitcast {} @{fn_name} to i8*", sig.fn_ptr_ty(cg)));
-        push_handler(
-            cg,
-            &target.instance,
-            [&op_id, &fp, &env.pointer, &activation],
-        );
-    }
+    let value_arms: Vec<&HandlerArm> = arms.iter().collect();
+    let emitted = arm_scope::emit(cg, effect, &value_arms, site_ops, &caps)?;
+    let entered = emitted.scoped().then(|| arm_scope::Entered::here(cg));
+    let env = emitted.install(cg, &key, &target.instance, &caps, entered.as_ref())?;
 
     let unwind_lbl = cg.fresh_label();
-    let slot_start = cg.arc_slot_count;
-    cg.abort.regions.push(AbortRegion {
-        unwind_label: unwind_lbl.clone(),
-    });
-    let res = crate::expr::gen_expr(cg, body);
-    drop(cg.abort.regions.pop());
-    let val = res?;
-    let slot_end = cg.arc_slot_count;
+    let (val, slots) = landing_at(cg, &unwind_lbl, |cg| crate::expr::gen_expr(cg, body))?;
 
     let done = cg.fresh_label();
     let out = if val.is_never() {
@@ -437,7 +400,7 @@ pub(super) fn gen_value_handler_guarded(
 
     cg.start_block(&unwind_lbl);
     pop_value_env(cg, arms.len(), &env);
-    crate::arc::release_slot_range(cg, slot_start, slot_end);
+    crate::arc::release_slot_range(cg, slots);
     let unwind_cp = ctx_struct_ptr(cg);
     forward_outer_abort(cg, &unwind_cp, cleanup)?;
 

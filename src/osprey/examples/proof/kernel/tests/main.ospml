@@ -22,3 +22,4 @@ main () =
     TrustTests::run ()
     StructureEtaTests::run ()
     NumericTests::run ()
+    StringsUntrustedTests::run ()

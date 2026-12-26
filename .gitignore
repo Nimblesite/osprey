@@ -93,6 +93,7 @@ dist/
 out/
 .build/
 src/osprey/examples/*/build/
+src/osprey/packages/overwatch/ui/build/
 # Build output the pre-src/ layout left at the root of existing checkouts:
 # the nested ignore files that covered it moved into src/ with the sources.
 /compiler/
@@ -110,12 +111,14 @@ src/osprey/examples/*/build/
 .ruff_cache/
 __pycache__/
 .osprey/
+.overwatch/
 .osprey-debug
 src/toolchain/benchmarks/proof/tools/.lake/
 src/toolchain/benchmarks/proof/mathlib/.lake/
 
 # Generated benchmark exports
 src/toolchain/benchmarks/results/hf/
+src/toolchain/benchmarks/results/one-machine/hf/
 
 # Core dumps from a crashed C test binary (a container run leaves them here)
 /core

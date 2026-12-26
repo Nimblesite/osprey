@@ -1,0 +1,484 @@
+// Finds the texts that tests pass in ([OVERWATCH-INPUTS]).
+
+namespace overwatch
+
+(** What each test passes in, to whatever it runs, followed through variables,
+    loops over tables and parametrized tests. What a test expects is no input:
+    a text that stands beside an answer in an assertion is left out. *)
+module Inputs
+    (** One text that a test passes in. `column` is -1 when it is known to be
+        an input. Otherwise the text is one of several values that are passed on
+        together, a row of a table or the arguments of a helper, and `column` is
+        its place among them: only one place is that of the input. *)
+    export type Input =
+        value : string
+        column : int
+
+    // One text a name can stand for, and where its table holds it.
+    type Value =
+        text : string
+        column : int
+        field : string
+
+    // Names bound inside one outermost function, or outside all of them.
+    type Group =
+        from : int
+        to : int
+        names : Map<string, List<Binders::Binder>>
+        order : List<Binders::Binder>
+
+    // What a name stands for besides its values: rows that are written down, or
+    // something the test has worked out.
+    type Kind = Plain | Rows | Worked
+
+    // What is known about the file a test is in. `known` holds the values of
+    // each binder by the token it stands at, written out, and `kinds` what it
+    // stands for, when that is more than a plain value.
+    type Context =
+        file : Source::File
+        lang : string
+        shared : Group
+        groups : List<Group>
+        structs : Map<string, int>
+        known : Map<string, List<Value>>
+        kinds : Map<string, Kind>
+
+    type Part =
+        column : int
+        field : string
+
+    // --- One file ---
+
+    (** The texts each test in `units` passes in, in the order of `units`.
+        `order` are the binders of the file. Code units give an empty list. *)
+    export of (f, lang, order, units : List<Units::Unit>) =
+        outer = outermost units
+        ctx = learn (Context(file = f, lang = lang, shared = groupOf (0, f.count, bindersOutside (order, outer)), groups = groupsOf (order, outer), structs = Tables::structs (f, lang), known = Map (), kinds = Map ()))
+        mapList (toList (range (0, listLength units)), \i => inputsOf (ctx, units, i))
+
+    outermost units =
+        (foldList (units, Ends(kept = [], end = -1), \(s, u) => keepOuter (s, u))).kept
+
+    type Ends =
+        kept : List<Units::Unit>
+        end : int
+
+    keepOuter (s, u) = match u.from >= s.end
+        true => Ends(kept = listAppend (s.kept, u), end = u.to)
+        false => s
+
+    groupOf (from, to, order) =
+        Group(from = from, to = to, names = foldList (order, Map (), \(m, b) => mapSet (m, b.name, listAppend (mapGet (m, b.name) ?: [], b))), order = order)
+
+    // Binders and units both stand in the order of the file.
+    type Split =
+        left : List<Binders::Binder>
+        groups : List<Group>
+        outside : List<Binders::Binder>
+
+    splitUp (order, outer) =
+        foldList (outer, Split(left = order, groups = [], outside = []), \(s, u) => splitOne (s, u))
+
+    splitOne (s, u : Units::Unit) =
+        before = countWhile (s.left, u.from, 0)
+        rest = listDrop (s.left, before)
+        inside = countWhile (rest, u.to, 0)
+        Split(left = listDrop (rest, inside), groups = listAppend (s.groups, groupOf (u.from, u.to, listTake (rest, inside))), outside = listConcat (s.outside, listTake (s.left, before)))
+
+    // How many binders stand before token `limit`.
+    countWhile (order : List<Binders::Binder>, limit, n) = match listGet (order, n)
+        Error _ => n
+        Success b => match b.at < limit
+            true => countWhile (order, limit, satAdd (n, 1))
+            false => n
+
+    groupsOf (order, outer) = (splitUp (order, outer)).groups
+
+    bindersOutside (order, outer) =
+        s = splitUp (order, outer)
+        listConcat (s.outside, s.left)
+
+    // One pass over all binders, in order.
+    learn ctx = foldList (ctx.groups, learnGroup (ctx, ctx.shared), learnGroup)
+
+    learnGroup (ctx, g : Group) = foldList (g.order, ctx, \(c, b) => learnOne (c, b))
+
+    learnOne (ctx, b) = match b.given
+        true => learnValues (ctx, b, givenValues (ctx, b))
+        false => learnKind (learnValues (ctx, b, pick (rangeValues (ctx, b.from, b.to), Part(column = b.column, field = b.field))), b)
+
+    learnValues (ctx, b : Binders::Binder, values) = match isEmpty values
+        true => ctx
+        false => ctx(known = mapSet (ctx.known, "${b.at}", listTake (values, Knobs::NAMED_VALUES)))
+
+    learnKind (ctx, b) = match kindOf (ctx, b)
+        Plain => ctx
+        kind => ctx(kinds = mapSet (ctx.kinds, "${b.at}", kind))
+
+    // --- One test ---
+
+    type Gathered =
+        inputs : List<Input>
+        seen : Map<string, bool>
+
+    inputsOf (ctx, units, i) = match listGet (units, i)
+        Error _ => []
+        Success u => match u.isTest
+            false => []
+            true => surest (gather (ctx, u, blocksAfter (units, i, u), max (u.body, u.from), Gathered(inputs = [], seen = Map ())))
+
+    // A text that is known to be an input need not be told again with a column.
+    surest (g : Gathered) = filterList (g.inputs, \x => x.column < 0 || !mapContains (g.seen, "-1 ${x.value}"))
+
+    // The tests that stand inside `u` pass in their values themselves.
+    blocksAfter (units, i, u : Units::Unit) =
+        filterList (listTake (listDrop (units, satAdd (i, 1)), Knobs::NAMED_VALUES), \b => b.from > u.from && b.to <= u.to)
+
+    gather (ctx, u, inner, i, acc) = match i >= u.to
+        true => acc
+        false => match insideOf (inner, i)
+            0 => gather (ctx, u, inner, satAdd (i, 1), addFrom (ctx, u, i, acc))
+            next => gather (ctx, u, inner, max (next, satAdd (i, 1)), acc)
+
+    // Where the inner test that starts at `i` ends, or 0.
+    insideOf (inner, i) = foldList (inner, 0, \(hit, b) => endIfAt (hit, b, i))
+
+    endIfAt (hit, b : Units::Unit, i) = match b.from == i
+        true => b.to
+        false => hit
+
+    addFrom (ctx, u, i, acc) =
+        values = valuesAt (ctx, i)
+        match isEmpty values
+            true => acc
+            false => foldList (Flows::taker (ctx.file, ctx.lang, i, satAdd (i, 1)), acc, \(a, c) => foldList (passedBy (ctx, u, c, values), a, record))
+
+    // Those of `values` that the call `c` of the test `u` passes in. A call
+    // that the test asks for its answer is given an input. One that stands
+    // alone is a helper, unless it also takes what the test has worked out:
+    // then it compares.
+    passedBy (ctx, u : Units::Unit, c, values) = match Flows::standing (ctx.file, ctx.lang, c, u.from, u.body)
+        Flows::Used => values
+        Flows::Titles => []
+        Flows::Dropped =>
+            b = Flows::beside (ctx.file, c)
+            match foldList (listConcat (b.receiver, b.others), false, \(hit, item) => hit || isWorkedOut (ctx, item.from, item.to))
+                true => []
+                false => mapList (values, \v => placed (v, b.place))
+
+    // A row that is passed on as a whole keeps its own columns.
+    placed (v : Value, place) = match v.column < 0
+        true => v(column = place)
+        false => v
+
+    record (acc, v : Value) =
+        key = "${v.column} ${v.text}"
+        match mapContains (acc.seen, key)
+            true => acc
+            false => Gathered(inputs = listAppend (acc.inputs, Input(value = v.text, column = v.column)), seen = mapSet (acc.seen, key, true))
+
+    // --- Names ---
+
+    // The values of the literal or the name at `i`.
+    valuesAt (ctx, i) = match (Source::tok (ctx.file, i)).kind
+        Lexer::Text => literal (ctx.file, i)
+        Lexer::Word => match isName (ctx.file, i)
+            true => namedValues (ctx, i)
+            false => []
+        _ => []
+
+    literal (f, i) =
+        text = (Source::tok (f, i)).text
+        match Source::isText (f, i) && !Guards::isPiece (f, i)
+            true => [Value(text = text, column = -1, field = "")]
+            false => []
+
+    // A word that stands for a value here: no member, no callee, no key.
+    isName (f, i) =
+        prev = Source::sym (f, satSub (i, 1))
+        next = Source::sym (f, satAdd (i, 1))
+        isKey = next == ":" && listContains (["{", ",", "("], prev)
+        !isKey && !listContains ([".", "?.", "::"], prev) && !listContains (["(", "=", ":="], next)
+
+    namedValues (ctx, i) =
+        values = mapGet (ctx.known, "${(binderOf (ctx, i)).at}") ?: []
+        match isEmpty values
+            true => []
+            false => pick (values, partAt (ctx.file, satAdd (i, 1)))
+
+    // What binds the name used at `i`, or a binder at -1 when nothing in this
+    // file does or `i` is where it is bound.
+    binderOf (ctx, i) =
+        name = Source::sym (ctx.file, i)
+        g = groupAt (ctx.groups, i, 0, listLength ctx.groups)
+        here = mapGet (g.names, name) ?: []
+        near = nearest (here, i)
+        declared = foldList (here, false, \(hit, b) => hit || b.at == i)
+        match declared
+            true => noBinder ()
+            false => match near.at >= 0
+                true => near
+                false => nearest (mapGet (ctx.shared.names, name) ?: [], i)
+
+    noGroup () = Group(from = 0, to = 0, names = Map (), order = [])
+
+    // The group that token `i` stands in, by halving `lo`–`hi`.
+    groupAt (groups, i, lo, hi) = match lo >= hi
+        true => noGroup ()
+        false =>
+            mid = satAdd (lo, try (intDiv (satSub (hi, lo), 2)) ?: 0)
+            g = listGet (groups, mid) ?: noGroup ()
+            match i < g.from
+                true => groupAt (groups, i, lo, mid)
+                false => match i < g.to
+                    true => g
+                    false => groupAt (groups, i, satAdd (mid, 1), hi)
+
+    noBinder () = Binders::Binder(name = "", at = -1, until = -1, from = 0, to = 0, column = -1, field = "", given = false)
+
+    // The last binder before `i` that still holds there. A comprehension uses
+    // its name before the loop that binds it.
+    nearest (found, i) =
+        before = foldList (found, noBinder (), \(best, b) => later (best, b, b.at < i && i < b.until && (b.given || !(b.from <= i && i < b.to))))
+        match before.at >= 0
+            true => before
+            false => foldList (found, noBinder (), \(best, b) => later (best, b, best.at < 0 && b.at > i && satSub (b.at, i) < Knobs::BINDER_TOKENS))
+
+    later (best, b : Binders::Binder, holds) = match holds && b.at > best.at
+        true => b
+        false => best
+
+    // `.name`, `["name"]`, `[0]` and `.0` right after a name pick a part of it.
+    partAt (f, i) =
+        inner = satAdd (i, 1)
+        t = Source::tok (f, i)
+        none = Part(column = -1, field = "")
+        match Source::sym (f, i)
+            "." => match Source::isWord (f, inner) && Source::sym (f, satAdd (i, 2)) != "("
+                true => Part(column = -1, field = Source::sym (f, inner))
+                false => none
+            "[" => match Source::isText (f, inner)
+                true => Part(column = -1, field = (Source::tok (f, inner)).text)
+                false => partOfRow (f, i)
+            _ => match startsWith (t.text, ".")
+                true => Part(column = place (f, i, drop (t.text, 1)), field = "")
+                false => none
+
+    // `rows[i].name` and `rows[i][0]` are parts of one row of a table.
+    partOfRow (f, open) =
+        inner = satAdd (open, 1)
+        part = partAt (f, Source::past (f, open))
+        match part.column >= 0 || !isEmpty part.field
+            true => part
+            false => Part(column = place (f, inner, (Source::tok (f, inner)).text), field = "")
+
+    place (f, i, digits) = match Source::isNumber (f, i)
+        true => parseInt digits ?: -1
+        false => -1
+
+    // The values in one part of the rows. When the part is not known, each
+    // value keeps its column.
+    pick (values, part : Part) =
+        fits = match isEmpty part.field
+            true => filterList (values, \v => part.column >= 0 && v.column == part.column)
+            false => filterList (values, \v => v.field == part.field)
+        known = part.column >= 0 || foldList (values, 0, \(m, v) => max (m, v.column)) <= 0
+        isOther = (part.column >= 0 && hasRows values) || (!isEmpty part.field && hasFields values)
+        match isEmpty fits
+            false => mapList (fits, \v => v(column = -1, field = ""))
+            true => match isOther
+                true => []
+                false => match known
+                    true => mapList (values, \v => v(column = -1))
+                    false => values
+
+    hasRows values = foldList (values, false, \(hit, v : Value) => hit || v.column >= 0)
+
+    hasFields values = foldList (values, false, \(hit, v : Value) => hit || !isEmpty v.field)
+
+    // --- What a range of tokens can be ---
+
+    rangeValues (ctx, from, to) =
+        f = ctx.file
+        first = match Source::sym (f, from) == "&"
+            true => satAdd (from, 1)
+            false => from
+        open = Tables::tableIn (f, from, to)
+        match Source::isLiteral (f, first)
+            true => literal (f, first)
+            false => match open >= 0
+                true => listConcat (tableValues (ctx, open), namesIn (ctx, from, to))
+                false => namesIn (ctx, from, to)
+
+    tableValues (ctx, open) =
+        names = Tables::fieldNames (ctx.file, ctx.lang, ctx.structs, open)
+        foldList (Tables::cells (ctx.file, open), [], \(acc, c) => listConcat (acc, cellValues (ctx.file, names, c)))
+
+    cellValues (f, names, c : Tables::Cell) =
+        field = match isEmpty c.field
+            true => listGet (names, c.col) ?: ""
+            false => c.field
+        mapList (literal (f, c.at), \v => v(column = c.col, field = field))
+
+    // The values of the names used in a short value, such as `lex source`.
+    namesIn (ctx, from, to) = match Knobs::NAMED_VALUES < satSub (to, from)
+        true => []
+        false => fold (range (from, to), [], \(acc, i) => addName (ctx, acc, i))
+
+    addName (ctx, acc, i) = match Source::isWord (ctx.file, i) && isName (ctx.file, i)
+        true => listConcat (acc, namedValues (ctx, i))
+        false => acc
+
+    // --- What a name stands for ---
+
+    kindOf (ctx, b) =
+        f = ctx.file
+        isAssigned = b.at < b.from && listContains (["=", ":="], Source::sym (f, satSub (b.from, 1)))
+        names = filterList (toList (range (b.from, b.to)), \i => Source::isWord (f, i) && isName (f, i))
+        rows = filterList (names, \i => isKind (ctx, i, Rows))
+        match isWritten (f, ctx.lang, b.from, b.to) || (!isAssigned && isWalk (ctx, b, names, rows))
+            true => Rows
+            false => match isWorkedOut (ctx, b.from, b.to)
+                true => Worked
+                false => match isEmpty rows
+                    true => Plain
+                    false => Rows
+
+    isKind (ctx, i, kind) = (mapGet (ctx.kinds, "${(binderOf (ctx, i)).at}") ?: Plain) == kind
+
+    // Rows that are written down, also when each of them is a call:
+    // `[("a", 1)]`, `[Case ("a", 1)]`, `List.of (new Case ("a"), new Case ("b"))`.
+    isWritten (f, lang, from, to) =
+        open = Tables::tableIn (f, from, to)
+        items = Tables::items (f, open)
+        isCalled = Source::sym (f, open) == "(" && Flows::calledWord (f, open) >= 0
+        match open < 0
+            true => false
+            false => match isCalled
+                true => listLength items > 1 && Tables::areRows (f, items)
+                false => isEmpty (filterList (items, \x => Flows::hasCall (f, lang, x.from, x.to) && !isRowCall (f, x)))
+
+    // `Case ("a", 1)` and `new Case ("a")` write a row down, `parse ("a")` does
+    // not.
+    isRowCall (f, item : Tables::Item) =
+        open = Source::mate (f, satSub (item.to, 1))
+        Source::sym (f, item.from) == "new" || (open > item.from && listLength (Tables::items (f, open)) > 1)
+
+    // `enumerate (rows)` and `rows.iter ()` work nothing out: all they are given
+    // is rows, and none of the calls stands in another one.
+    isWalk (ctx, b : Binders::Binder, names, rows) =
+        f = ctx.file
+        inside = filterList (names, \i => Source::around (f, i) >= b.from)
+        nested = fold (range (b.from, b.to), false, \(hit, i) => hit || (Source::sym (f, i) == "(" && Flows::calledWord (f, i) >= 0 && Source::around (f, i) >= b.from))
+        !isEmpty rows && !nested && !Flows::hasLambda (f, ctx.lang, b.from, b.to) && isEmpty (filterList (inside, \i => !isKind (ctx, i, Rows)))
+
+    // True when tokens `from`–`to` hold a call, a function, a name that stands
+    // for the answer of one, or a field of the test's own object.
+    isWorkedOut (ctx, from, to) =
+        f = ctx.file
+        named = fold (range (from, to), false, \(hit, i) => hit || (Source::isWord (f, i) && isName (f, i) && (isKind (ctx, i, Worked) || isOwnField (f, i, to))))
+        named || Flows::hasCall (f, ctx.lang, from, to) || Flows::hasLambda (f, ctx.lang, from, to)
+
+    isOwnField (f, i, to) =
+        listContains (["self", "this", "$this", "cls"], Source::sym (f, i)) && satAdd (i, 2) < to && listContains ([".", "?.", "->"], Source::sym (f, satAdd (i, 1)))
+
+    // --- Parameters ---
+
+    // What the attributes of a parametrized test give a parameter.
+    givenValues (ctx, p) =
+        fold (range (p.from, p.to), [], \(acc, i) => addRows (ctx, acc, p, i))
+
+    // Python's `@…("a, b", [rows])` names the parameters; `[…("x", 1)]` and
+    // `#[…("x", 1)]` give one row by position. Kotlin writes a row in each text
+    // of `@…("a, 1", "b, 2")`, and Swift a table after a name of the test.
+    addRows (ctx, acc, p, i) =
+        f = ctx.file
+        isCall = Source::sym (f, i) == "(" && Source::isWord (f, satSub (i, 1))
+        items = match isCall
+            true => Tables::items (f, i)
+            false => []
+        match items
+            [] => acc
+            [only] => listConcat (acc, singleRow (ctx, only, p))
+            [first, second, ..._] => listConcat (acc, severalArguments (ctx, items, first, second, p))
+
+    severalArguments (ctx, items, first, second, p) = match ctx.lang
+        "python" => namedRows (ctx, first, second, p.name)
+        "kotlin" => foldList (items, [], \(found, item) => listConcat (found, singleRow (ctx, item, p)))
+        "swift" => singleRow (ctx, second, p)
+        _ => itemValue (ctx.file, listGet (items, p.column) ?: Tables::Item(from = 0, to = 0))
+
+    // The column of `name` in rows whose columns are named by `first`.
+    namedRows (ctx, first, rows : Tables::Item, name) =
+        names = namesOf (ctx.file, first)
+        k = indexIn (names, name, 0)
+        column = match listLength names > 1
+            true => k
+            false => -1
+        match k >= 0
+            true => pick (rangeValues (ctx, rows.from, rows.to), Part(column = column, field = ""))
+            false => []
+
+    itemValue (f, item : Tables::Item) =
+        at = Tables::literalIn (f, item.from, item.to)
+        match at >= 0
+            true => literal (f, at)
+            false => []
+
+    // The names in `"a, b"` or `["a", "b"]`.
+    namesOf (f, item : Tables::Item) =
+        texts = filterList (toList (range (item.from, item.to)), \i => Source::isText (f, i))
+        foldList (texts, [], \(acc, i) => listConcat (acc, mapList (splitAtCommas (Source::tok (f, i)).text, trim)))
+
+    splitAtCommas text = split (text, ",") ?: [text]
+
+    indexIn (names, name, i) = match listGet (names, i)
+        Error _ => -1
+        Success n => match n == name
+            true => i
+            false => indexIn (names, name, satAdd (i, 1))
+
+    // `@…(strings = {"a", "b"})` gives one value after the other. When the test
+    // takes several parameters, Java and Kotlin write a row in each text, as in
+    // `{"a, 1", "b, 2"}`, Swift lists rows, and `#[…(["a", 1])]` is one row.
+    // `@…(name = "a")` gives none.
+    singleRow (ctx, item : Tables::Item, p : Binders::Binder) =
+        f = ctx.file
+        several = listLength (Tables::items (f, p.to)) > 1
+        open = Tables::tableIn (f, item.from, item.to)
+        isNamed = Tables::pairMark (f, item.from, item.to) > 0
+        texts = match open >= 0
+            true => mapList (Tables::cells (f, open), \c => c.at)
+            false => filterList ([Tables::literalIn (f, item.from, item.to)], \at => at >= 0 && !isNamed)
+        match several && open >= 0 && ctx.lang != "java" && ctx.lang != "kotlin"
+            true => positioned (ctx, open, p.column)
+            false => foldList (texts, [], \(acc, at) => listConcat (acc, rowValue ((Source::tok (f, at)).text, p.column, several)))
+
+    // The value in place `k` of the one row, or of each row, at `open`.
+    positioned (ctx, open, k) = match ctx.lang
+        "swift" => pick (tableValues (ctx, open), Part(column = k, field = ""))
+        _ => itemValue (ctx.file, listGet (Tables::items (ctx.file, open), k) ?: Tables::Item(from = 0, to = 0))
+
+    rowValue (row, k, several) =
+        text = match several
+            true => listGet (csvCells row, k) ?: ""
+            false => row
+        match several || k == 0
+            true => [Value(text = text, column = -1, field = "")]
+            false => []
+
+    // The fields of `a, 'b, c', d`: a comma inside `'…'` parts nothing.
+    csvCells row =
+        joined = foldList (splitAtCommas row, [], joinQuoted)
+        mapList (joined, \cell => unquoted (trim cell))
+
+    joinQuoted (acc, part) =
+        last = satSub (listLength acc, 1)
+        open = listGet (acc, last) ?: ""
+        match startsWith (trim open, "'") && !(endsWith (trim open, "'") && length (trim open) > 1)
+            true => listAppend (listTake (acc, last), "${open},${part}")
+            false => listAppend (acc, part)
+
+    unquoted cell = match startsWith (cell, "'") && endsWith (cell, "'") && length cell > 1
+        true => take (drop (cell, 1), satSub (length cell, 2))
+        false => cell

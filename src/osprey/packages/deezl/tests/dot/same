@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# same EXPECTED GOT: the same nodes and edges with the same attributes, in any order. A value may hold tabs, which part attributes too.
+plain() { python3 -I -c 'import json, sys
+for line in sys.stdin:
+    if line.strip():
+        name, *marks = json.loads(line).split("\t")
+        print(json.dumps([name, *sorted(mark for mark in marks if mark)]))' < "$1" | sort; }
+diff <(plain "$1") <(plain "$2")

@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# [IR-LEAN-ATOMIC] [CONCURRENCY-FIBER-LIFETIME] Prove the holder count of the
-# code that runs. The fiber runtime is compiled as it ships, with inlining off
-# so `held_hold` and `held_release` stay functions of their own; LLVM's importer
-# turns them into MLIR, @osprey/xdsl reads that, and EmittedFiberLifetime.lean
-# proves them to be the acquire and release steps of FiberLifetime.lean. Every
-# theorem is replayed in Osprey's proof kernel under each backend, and each
-# broken version of the compiled code must lose its theorem.
+# [IR-LEAN-ATOMIC] [CONCURRENCY-FIBER-LIFETIME] Prove when a fiber or a channel
+# is freed, of the code that runs. The fiber runtime is compiled as it ships,
+# with inlining off so `held_init`, `held_hold` and `held_release` stay
+# functions of their own; LLVM's importer turns them into MLIR, @osprey/xdsl
+# reads that, and EmittedFiberLifetime.lean proves what each call does and that
+# whatever holders do, the last to let go frees the object and nothing touches
+# it after. Every theorem is replayed in Osprey's proof kernel under each
+# backend, and each broken version of the compiled code must lose its theorem.
 #   fiber-ir-lean.sh <osprey> [cc]
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -13,24 +14,25 @@ out="$root/target/proof/fiber-ir-lean"
 tools="$root/src/toolchain/benchmarks/proof/tools"
 runtime="$root/src/toolchain/compiler/runtime"
 source "$root/scripts/proof/replay.sh"
+source "$root/scripts/proof/ir-import.sh"
 cc=${2:-${OSPREY_PROOF_CLANG:-cc}}
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 mkdir -p "$out/emitted" "$out/mutations"
 "$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
-# The two functions, as the shipped flags compile them. Aliasing metadata says
+# The three functions, as the shipped flags compile them. Aliasing metadata says
 # nothing about what an instruction does and the reader has no use for it.
 "$cc" -S -emit-llvm -O2 -fno-inline -std=c11 -D_GNU_SOURCE -I "$runtime" "$runtime/fiber_runtime.c" -o "$out/runtime.ll"
-"$mlir_bin/llvm-extract" -S --func=held_hold --func=held_release "$out/runtime.ll" \
+"$mlir_bin/llvm-extract" -S --func=held_init --func=held_hold --func=held_release "$out/runtime.ll" \
   | sed -E 's/, !tbaa ![0-9]+//' > "$out/emitted.ll"
 cd "$tools"
-lake build LlvmSubset FiberLifetime lean4export
+lake build LlvmSubset lean4export
 exporter=$(lake env which lean4export)
 lean_path=$(lake env printenv LEAN_PATH)
 # One variant of the compiled code, from LLVM IR to a checked Lean module.
 translate() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
-  "$mlir_bin/mlir-translate" --import-llvm "$ir" 2> /dev/null | "$mlir_bin/mlir-opt" --mlir-print-op-generic > "$dir/emitted.mlir"
+  import_ir "$ir" "$dir/emitted.mlir"
   "$out/ir_lean" "$dir/emitted.mlir" EmittedRuntime > "$dir/EmittedRuntime.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedRuntime.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedRuntime.lean" >&2
@@ -40,17 +42,15 @@ translate() {
 }
 prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedFiberLifetime.olean" EmittedFiberLifetime.lean; }
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 2 of 2' "$out/emitted/EmittedRuntime.lean"
+grep -m1 'Translated 3 of 3' "$out/emitted/EmittedRuntime.lean"
 grep -c 'atomicrmw' "$out/emitted/EmittedRuntime.lean" | grep -qx 2
 prove_module "$out/emitted"
 # Osprey's kernel replays each theorem; the axioms are pinned.
-export_and_replay() {
-  local name=$1 axioms=$2
-  LEAN_PATH="$out/emitted:$lean_path" "$exporter" EmittedFiberLifetime -- "EmittedFiberLifetime.$name" > "$out/emitted/$name.ndjson"
-  replay "$name.ndjson" "EmittedFiberLifetime.$name" "$axioms" "$out/emitted"
-}
-for name in hold hold_raw release_raw split_release release_last release_more release_null release_last_is_step hold_is_step; do spawn export_and_replay "$name" "none"; done
-spawn export_and_replay release_more_is_step "propext"
+fiber_theorems=(EmittedFiberLifetime.every_trace=propext)
+for name in init hold release_last release_null release freed_is_final spawned_fiber_is_freed used_channel_is_freed; do
+  fiber_theorems+=("EmittedFiberLifetime.$name=none")
+done
+spawn_replay_chunks "$out/emitted" EmittedFiberLifetime EmittedFiberLifetime 3 "${fiber_theorems[@]}"
 await_all
 # Each mutant is valid LLVM IR in the supported subset. It must reach its
 # theorem and be refused there by Lean's kernel.
@@ -74,7 +74,11 @@ reject() {
   done
 }
 # A release that counts up never frees; one that frees unless it is the last
-# frees under the other holders; a hold that overwrites the count loses them.
-reject leak 's/atomicrmw sub /atomicrmw add /' release_last split_release
-reject early-free 's/icmp eq i64 (%[0-9]+), 1$/icmp ne i64 \1, 1/' release_last split_release
-reject lost-hold 's/atomicrmw add /atomicrmw xchg /' hold hold_raw
+# frees under the other holders; a hold that overwrites the count loses them;
+# a hold that never looks at the object misses that it is gone; an object made
+# with one holder too few is freed under its handle.
+reject leak 's/atomicrmw sub /atomicrmw add /' release_last release spawned_fiber_is_freed used_channel_is_freed
+reject early-free 's/icmp eq i64 (%[0-9]+), 1$/icmp ne i64 \1, 1/' release_last release spawned_fiber_is_freed used_channel_is_freed
+reject lost-hold 's/atomicrmw add /atomicrmw xchg /' hold every_trace spawned_fiber_is_freed used_channel_is_freed
+reject blind-hold '/atomicrmw add /d' freed_is_final hold every_trace
+reject short-count 's/store i64 %1, ptr %0/store i64 1, ptr %0/' init spawned_fiber_is_freed

@@ -358,7 +358,7 @@ For `Feed<out T>` with a field containing `T`, `Feed<int>` can satisfy `Feed<any
 
 Variance markers therefore constrain both legal parameter positions and which erasure assignments are accepted. A pointer-sized ABI alone is not evidence that two payload representations agree. The [Default](../../../src/osprey/tests/regressions/basics/types/type_equality_comprehensive.test.osp) and [ML](../../../src/osprey/tests/regressions/basics/types/type_equality_comprehensive.test.ospml) regressions cover nominal conversion and preservation of the original values; the [pattern corpus](../../../src/osprey/tests/regressions/basics/pattern_matching/pattern_matching_complete.test.osp) and both [Default](../../../src/osprey/tests/effects/resume/answer_transform.test.osp) and [ML](../../../src/osprey/tests/effects/resume/answer_transform.test.ospml) resume regressions cover nested list and Result transport. Full acceptance still requires the combined compiler and provenance checks; a conversion's isolated backend result does not establish that wider acceptance.
 
-Built-in constructors' declared variance: `Result<out T, out E>`, `Option<out T>` ([`option_covariant_keeps_variant`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)),
+Built-in constructors' declared variance: `Result<out T, out E>`, `Option<out T>`,
 `List<out T>`, `Fiber<out T>`, `Map<K, out V>` (keys invariant); `Channel<T>`
 and `Ptr` are invariant. Function types are structurally contravariant in
 parameters and covariant in returns.
@@ -425,7 +425,7 @@ Mixed arithmetic between `int` and `float` promotes the `int` to `float`; that i
 
 ### The `never` type — [TYPE-NEVER-BOTTOM]
 
-A `never` expression fits any expected type. An expected type of `never` accepts only `never`, so `fn impossible() -> never = 42` is a compile error. Assigning `never` to an open type variable leaves it undecided. If the function's return type is still that variable at generalization and only `never` reached it, it settles to `never` when absent from the parameters. A parameter that mentions it can still generalize. See the [kernel model](../../../src/toolchain/benchmarks/proof/error-model/MultiDeferredAndUseProofs.lean) and [Pierce, *Types and Programming Languages*, §16.4](https://mitpress.mit.edu/9780262162098/types-and-programming-languages/).
+A `never` expression fits any expected type. An expected type of `never` accepts only `never`, so `fn impossible() -> never = 42` is a compile error. Assigning `never` to an open type variable leaves it undecided. If the function's return type is still that variable at generalization and only `never` reached it, it settles to `never` when absent from the parameters. A parameter that mentions it can still generalize. See [Pierce, *Types and Programming Languages*, §16.4](https://mitpress.mit.edu/9780262162098/types-and-programming-languages/).
 
 Here `7` fixes `choose`'s shared argument type to `int`. Evaluating the abort argument leaves the call and the handler supplies `-1`.
 
@@ -545,7 +545,7 @@ A `Result` is never unwrapped implicitly and has no `unwrap`: an argument, bindi
 
 ### Formatting — [ERR-RESULT-FORMAT]
 
-A `Result` prints as `Success(<value>)` or `Error(<error>)`, each side rendered at its own type, and interpolation shows the whole value. It is printable when both `T` and `E` are. Rendering is injective when the payload renderings are, so equal renderings mean equal values ([`render_injective`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)).
+A `Result` prints as `Success(<value>)` or `Error(<error>)`, each side rendered at its own type, and interpolation shows the whole value. It is printable when both `T` and `E` are. Rendering is injective when the payload renderings are, so equal renderings mean equal values.
 
 ## Function Types
 

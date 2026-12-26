@@ -22,6 +22,11 @@
 #                                their recorded numbers, as with BENCH_PARTIAL.
 #   BENCH_WARMUP   (default 3)   warmup runs per command
 #   BENCH_MINRUNS  (default 10)  minimum timed runs per command
+#   BENCH_RUNS     (unset)       exactly this many timed runs per command instead,
+#                                so the length of a whole run can be planned
+#   BENCH_QUIET=1                 wait for an idle machine before timing each case (Linux)
+#   BENCH_BUILD_JOBS (default 4) cases built at once, before any timing starts
+#   BENCH_OUT      (default src/toolchain/benchmarks/results)  results directory
 #   BENCH_MEMRUNS  (default 3)   memory-sampling runs per command
 set -u
 
@@ -30,7 +35,8 @@ ROOT=${BENCHDIR}/../../..
 ROOT=${ROOT:A}
 OSP=$ROOT/target/release/osprey
 CASEDIR=$BENCHDIR/cases
-OUT=$BENCHDIR/results
+OUT=${BENCH_OUT:-$BENCHDIR/results}
+OUT=${OUT:A}
 FILTER=${1:-}
 PARTIAL=${BENCH_PARTIAL:-0}
 # Every run stages outside the published directory, including unfiltered runs:
@@ -47,6 +53,8 @@ RAW=$RUNOUT/raw.jsonl
 WARMUP=${BENCH_WARMUP:-3}
 MINRUNS=${BENCH_MINRUNS:-10}
 MEMRUNS=${BENCH_MEMRUNS:-3}
+RUNS_FLAG=(--min-runs "$MINRUNS")
+[[ -n "${BENCH_RUNS:-}" ]] && RUNS_FLAG=(--runs "$BENCH_RUNS")
 # The deep-recursion workload needs more than Wasmtime's default call-stack
 # budget. Use the same explicit 4 MiB budget for every language's wasm column.
 WASM_STACK_BYTES=4194304
@@ -124,10 +132,10 @@ build() {
   case "$lang" in
     osprey-gc)  ( cd "$dir" && "$OSP" "$input" --memory=gc --compile >/dev/null 2>&1 ) && mv -f "$dir/$name" "$out" ;;
     osprey-arc) ( cd "$dir" && "$OSP" "$input" --memory=arc --compile >/dev/null 2>&1 ) && mv -f "$dir/$name" "$out" ;;
-    osprey-ownership) ( cd "$dir" && "$OSP" "$input" --memory=ownership --compile >/dev/null 2>"$TMP/ownership.txt" ) && mv -f "$dir/$name" "$out" ;;
+    osprey-ownership) ( cd "$dir" && "$OSP" "$input" --memory=ownership --compile >/dev/null 2>"$TMP/ownership_$name.txt" ) && mv -f "$dir/$name" "$out" ;;
     rust)    rustc -C opt-level=3 -C overflow-checks=off -o "$out" "$dir/$name.rs" 2>/dev/null ;;
     rust-checked) rustc -C opt-level=3 -C overflow-checks=on -o "$out" "$dir/$name.rs" 2>/dev/null ;;
-    c)       cc -O2 -o "$out" "$dir/$name.c" 2>/dev/null ;;
+    c)       cc -O2 -o "$out" "$dir/$name.c" -lm 2>/dev/null ;;
     # C# via NativeAOT (dotnet publish): a real native binary, the fair
     # comparison against the other AOT columns. One throwaway SDK project per
     # case in $TMP, with the shared Seed.cs beside it; the published binary is
@@ -145,7 +153,8 @@ build() {
     codon)   codon build -release -exe -o "$out" "$dir/$name.codon" >/dev/null 2>&1 ;;
     ocaml)   cp "$dir/$name.ml" "$TMP/$name.ml" && \
              ( cd "$TMP" && ocamlopt -O3 -unsafe -o "$out" "$name.ml" >/dev/null 2>&1 ) ;;  # compile a copy: ocamlopt litters .cmi/.cmx/.o beside the source
-    haskell) ghc -O2 -outputdir "$TMP/hs_$name" -o "$out" "$dir/$name.hs" >/dev/null 2>&1 ;;
+    # Full laziness builds a repeated constant workload once: binarytrees made 1 tree, not 1,200.
+    haskell) ghc -O2 -fno-full-laziness -outputdir "$TMP/hs_$name" -o "$out" "$dir/$name.hs" >/dev/null 2>&1 ;;
     # --- wasm32-wasip1 cross-builds, run via the wasm_wrap wrapper. A case that
     #     uses a non-portable builtin (input/random/fibers) fails to link here and
     #     is reported as wasm-incompatible (a skip, not a hard failure). ---
@@ -221,11 +230,58 @@ echo "==> toolchains:"
 for l in $LANGS; do printf '    %-8s %s\n' "$l" "$(toolchain_ok $l && echo present || echo ABSENT)"; done
 echo "==> warmup=$WARMUP min-runs=$MINRUNS mem-runs=$MEMRUNS"
 
-fail=0
+# cpu_ticks, then cpu_since <ticks>: the percent of all CPU time used since, then the
+# percent taken by other virtual machines (Linux /proc/stat).
+cpu_ticks() { awk '/^cpu /{print $2+$3+$4+$7+$8, $9, $2+$3+$4+$5+$6+$7+$8+$9}' /proc/stat }
+cpu_since() { print -r -- "$1 $(cpu_ticks)" | awk '{t=$6-$3; if (t<1) t=1; printf "%.1f %.1f\n", 100*($4-$1)/t, 100*($5-$2)/t}' }
+
+# wait_quiet — BENCH_QUIET=1 [BENCH-QUIET]: time nothing until everything else on this
+# machine uses under 5% of its CPU for a second. Gives up after a minute.
+QUIET_LOG=$TMP/quiet.txt; STOLEN_LOG=$TMP/stolen.txt
+wait_quiet() {
+  local before now
+  for _ in {1..60}; do
+    before=$(cpu_ticks); sleep 1; now=$(cpu_since "$before")
+    if (( ${now% *} < 5 )); then print -r -- "${now% *}" >> "$QUIET_LOG"; return 0; fi
+  done
+  echo "FATAL: this machine stayed busy (${now% *}% CPU) for a minute; nothing published" >&2
+  return 1
+}
+if [[ "${BENCH_QUIET:-0}" == 1 && ! -r /proc/stat ]]; then
+  echo "FATAL: BENCH_QUIET needs Linux's /proc/stat" >&2; exit 1
+fi
+
+# build_case <dir> <name> — build every installed language, one after another because the
+# Osprey backends write the same file name, and record `lang built|failed` per line.
+build_case() {
+  local lang
+  for lang in $LANGS; do
+    toolchain_ok "$lang" && [[ -f "$1/$2.${EXT[$lang]}" ]] || continue
+    build "$lang" "$1" "$2" "$BINDIR/$2__$lang" && echo "$lang built" || echo "$lang failed"
+  done > "$TMP/built_$2.txt"
+}
+
+typeset -a CASES; CASES=()
 for dir in $CASEDIR/*/(/); do
   name=${${dir%/}:t}
   [[ -n "$FILTER" && "$name" != *"$FILTER"* ]] && continue
   [[ -f "$dir/expected.txt" ]] || { echo "SKIP $name (no expected.txt)"; continue }
+  CASES+=("$name")
+done
+
+# Build everything first, several cases at a time, so no compiler runs beside a timing.
+echo "==> building ${#CASES} cases"
+typeset -a building; building=()
+for name in $CASES; do
+  build_case "$CASEDIR/$name" "$name" &
+  building+=($!)
+  if (( ${#building} >= ${BENCH_BUILD_JOBS:-4} )); then wait $building[1]; shift building; fi
+done
+wait
+
+fail=0
+for name in $CASES; do
+  dir=$CASEDIR/$name
   expected=$(<"$dir/expected.txt"); expected=${expected//[[:space:]]/}
   echo "\n==> $name  (expected: $expected)"
 
@@ -236,15 +292,15 @@ for dir in $CASEDIR/*/(/); do
     toolchain_ok "$lang" || continue
     [[ -f "$src" ]] || { echo "    $lang: no source"; continue }
     bin="$BINDIR/${name}__${lang}"
-    if ! build "$lang" "$dir" "$name" "$bin"; then
+    if ! grep -qx "$lang built" "$TMP/built_$name.txt"; then
       # A wasm build that fails = the case uses a non-portable builtin: skip it,
       # don't fail the suite. A native build failure is a real error.
       case "$lang" in
         *-wasm) echo "    $lang: not wasm-compatible (skipped)"; json_row "$name" "$lang" "wasm_incompatible" "" "$expected" ;;
         # A program the checker refuses has no single-owner build: record the
         # refusal and its diagnostics, as the wasm column records a missing builtin.
-        osprey-ownership) if grep -q "\[MEM-OWNERSHIP-STATIC\]" "$TMP/ownership.txt"; then
-            echo "    $lang: refused by the ownership check (skipped)"; sed "s/^/      /" "$TMP/ownership.txt"
+        osprey-ownership) if grep -q "\[MEM-OWNERSHIP-STATIC\]" "$TMP/ownership_$name.txt"; then
+            echo "    $lang: refused by the ownership check (skipped)"; sed "s/^/      /" "$TMP/ownership_$name.txt"
             json_row "$name" "$lang" "ownership_refused" "" "$expected"
           else echo "    $lang: BUILD FAILED"; json_row "$name" "$lang" "build_failed" "" "$expected"; fail=1; fi ;;
         *)      echo "    $lang: BUILD FAILED"; json_row "$name" "$lang" "build_failed" "" "$expected"; fail=1 ;;
@@ -284,11 +340,13 @@ for dir in $CASEDIR/*/(/); do
   done
 
   if (( ${#hf_args} > 0 )); then
+    if [[ "${BENCH_QUIET:-0}" == 1 ]]; then wait_quiet || exit 1; ticks=$(cpu_ticks); fi
     # --input feeds MODE0 to every timed run: the constant seed keeps the
     # measurement reproducible (and matches the oracle above).
-    hyperfine -N --input "$MODE0" --warmup "$WARMUP" --min-runs "$MINRUNS" \
+    hyperfine -N --input "$MODE0" --warmup "$WARMUP" "${RUNS_FLAG[@]}" \
       --export-json "$HFDIR/$name.json" $hf_args >/dev/null 2>&1 \
       || { echo "    (hyperfine failed for $name)"; fail=1; }
+    [[ "${BENCH_QUIET:-0}" == 1 ]] && { now=$(cpu_since "$ticks"); print -r -- "${now#* }" >> "$STOLEN_LOG"; }
   fi
 
   # Randomized demo pass: prove each case also runs on unpredictable input. Feeds
@@ -313,7 +371,10 @@ rm -rf "$OUT/hf"
 python3 "$BENCHDIR/merge_results.py" "$OUT" "$RUNOUT" $LANGS \
   || { echo "result merge failed — published results left untouched" >&2; exit 1; }
 mkdir -p "$OUT"
+if [[ -s "$QUIET_LOG" ]]; then
+  export BENCH_NOTE="Before each program was timed, other work used at most $(sort -n "$QUIET_LOG" | tail -1)% of the CPU. Other virtual machines took at most $(sort -n "$STOLEN_LOG" | tail -1)% while it ran."
+fi
 python3 "$BENCHDIR/report.py" "$OUT" || { echo "report failed" >&2; exit 1; }
 rm -rf "$TMP"
-echo "==> done. The report is the website /benchmarks page; data in $OUT/results.json"
+echo "==> done. Data in $OUT/results.json"
 exit $fail

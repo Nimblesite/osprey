@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-types/src/effect_rows/knots.rs
++++ b/src/toolchain/crates/osprey-types/src/effect_rows/knots.rs
+@@ -99,5 +99,5 @@ pub(super) fn captures_cell(lambda: &Expr, cells: &BTreeSet<String>) -> bool {
+     let mut free = BTreeSet::new();
+     free_idents(lambda, &mut free);
+-    !free.is_disjoint(cells)
++    free.intersection(cells).count() > 1
+ }
+ 

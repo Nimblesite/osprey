@@ -13,7 +13,7 @@ use osprey_ast::{EffectRef, TypeField, TypeParam};
 #[derive(Default)]
 pub(super) struct FieldRows<'a> {
     written: HashMap<String, Vec<(&'a str, &'a TypeField)>>,
-    parameters: HashMap<String, Vec<String>>,
+    pub(super) parameters: HashMap<String, Vec<String>>,
 }
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -79,7 +79,7 @@ impl<'a> FieldRows<'a> {
             .is_some_and(|declared| declared.ty.trim_start().starts_with("Option<"))
     }
 
-    fn declared(&self, constructor: &str, field: &str) -> Option<&'a TypeField> {
+    pub(super) fn declared(&self, constructor: &str, field: &str) -> Option<&'a TypeField> {
         self.written
             .get(field)?
             .iter()
@@ -113,7 +113,7 @@ impl Index<'_> {
             .of(&owner.name, field)
             .and_then(|row| self.row_summary(row, owner))
             .map(|summary| self.knotted(owner, field, summary))
-            .map(Self::known_value)
+            .map(|summary| Self::known_value(summary, self.row_return(owner, field)))
         {
             Some(trusted) if self.field_rows.optional(&owner.name, field) => {
                 Some(optional_row_value(trusted, projected))
@@ -145,12 +145,12 @@ impl Index<'_> {
         summary
     }
 
-    fn known_value(summary: Summary) -> Value {
+    fn known_value(summary: Summary, returned: Option<Box<Value>>) -> Value {
         Value {
             callable: Some(Callable::Known(Box::new(KnownCallable {
                 parameters: Vec::new(),
                 summary,
-                returned: None,
+                returned,
             }))),
             ..Value::default()
         }

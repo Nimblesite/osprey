@@ -1,0 +1,198 @@
+// Reads one source file into its functions and tests, with what the detector
+// needs to know about each ([OVERWATCH-FACTS]).
+
+namespace overwatch
+
+(** What a function decides on, how it answers, and what a test passes in, for
+    every function and test of one file. *)
+module Facts
+    (** One file, read. `declares` are the paths, without `.rs`, of the modules
+        it compiles for tests only. `holds` are the texts in its code. *)
+    export type FileFacts =
+        units : List<Types::CodeUnit>
+        declares : List<string>
+        holds : List<string>
+
+    // What all units of a file share. `names` holds the names its functions are
+    // declared with, and `directs` is true when a comment in it may tell
+    // Overwatch to leave a unit alone.
+    type Reading =
+        path : string
+        lang : string
+        rows : List<string>
+        file : Source::File
+        scope : Guards::Scope
+        binders : List<Binders::Binder>
+        names : Map<string, bool>
+        named : Named::Names
+        directs : bool
+        knobs : Knobs::Values
+
+    (** Reads `source`, the text of the file at `path`. `inTest` says that all
+        of it is test code, and `knobs` how much of what a unit names is kept.
+        The error says why it cannot be read. *)
+    export read (path, source, inTest, knobs) =
+        lang = Classify::detectLanguage path
+        match Lexer::read (source, lang)
+            Error msg => Error(message = msg)
+            Success toks => Success(value = factsOf (Source::of toks, path, lang, source, inTest, knobs))
+
+    factsOf (f, path, lang, source, inTest, knobs) =
+        isTest = inTest || marksFile (f, 0)
+        found = Units::find (f, Units::Place(lang = lang, owner = "", inTest = isTest))
+        bound = Tables::bindings (f, lang)
+        binders = Binders::of (f, lang, bound, found)
+        scope = Guards::scopeOf (f, lang, bound, found)
+        rows = lines source
+        r = Reading(path = path, lang = lang, rows = rows, file = f, scope = scope, binders = binders, names = foldList (found, Map (), \(m, u) => mapSet (m, u.name, true)), named = Named::of (f, rows, scope.shared, binders, found), directs = contains (source, Classify::DIRECTIVE), knobs = knobs)
+        inputs = Inputs::of (f, lang, binders, found)
+        built = mapList (toList (range (0, listLength found)), \i => unitAt (r, found, inputs, i))
+        FileFacts(units = filterList (built, \u => !isEmpty u.id), declares = declaredIn (f, path, lang), holds = textsIn (f, codeRanges (found, isTest, f.count)))
+
+    // --- One unit ---
+
+    noUnit () = Units::Unit(symbol = "", name = "", from = 0, body = 0, to = 0, isTest = false)
+
+    // A test that only groups other tests is left out: these speak for it.
+    unitAt (r, found, inputs, i) =
+        u = listGet (found, i) ?: noUnit ()
+        next = listGet (found, satAdd (i, 1)) ?: noUnit ()
+        given = listGet (inputs, i) ?: []
+        groups = u.isTest && isEmpty given && next.from > u.from && next.to <= u.to
+        match groups
+            true => codeUnit (r, u, given, "")
+            false => codeUnit (r, u, given, "${r.path}::${u.symbol}@${firstLine (r, u)}")
+
+    firstLine (r : Reading, u : Units::Unit) = (Source::tok (r.file, u.from)).line
+
+    codeUnit (r, u, given, id) =
+        last = (Source::tok (r.file, satSub (u.to, 1))).lastLine
+        source = join (listSlice (r.rows, max (satSub (firstLine (r, u), 1), 0), last), "\n")
+        Types::CodeUnit(id = id, path = r.path, symbol = u.symbol, kind = kindOf u, language = r.lang, contentHash = Hash::digest source, startLine = firstLine (r, u), endLine = last, source = source, beside = Named::beside (r.named, u, r.knobs), facts = unitFacts (r, u, given))
+
+    kindOf (u : Units::Unit) = match u.isTest
+        true => Types::Test
+        false => Types::Code
+
+    unitFacts (r, u, given) =
+        none = Types::noFacts ()
+        match u.isTest
+            true => none(inputs = given)
+            false => codeFacts (r, u)
+
+    // What the function `u` has: a member of an object or a module is
+    // written `Owner.name`.
+    hasOf (r, u) =
+        Guards::Has(given = Binders::parameters (r.file, r.lang, u), binders = r.binders, owned = contains (u.symbol, "."))
+
+    codeFacts (r, u) =
+        compared = filterList (Guards::of (r.scope, hasOf (r, u), max (u.body, u.from), u.to), \g => !g.isNumber)
+        texts = distinct compared
+        others = match texts
+            [] => Types::Refused
+            _ => Others::of (r.scope, u, compared, r.binders, r.names)
+        Types::Facts(decisions = mapList (texts, \g => Types::Decision(value = g.value, line = (Source::tok (r.file, g.at)).line)), others = others, unprompted = Unprompted::answers (r.scope, u, r.binders, r.names), inputs = [], suppressed = isSuppressed (r, u))
+
+    // True when a comment in the unit, or right above it, says to leave it
+    // alone.
+    isSuppressed (r, u) = match r.directs
+        false => false
+        true =>
+            first = commentStart (r.rows, satSub (firstLine (r, u), 1))
+            last = (Source::tok (r.file, satSub (u.to, 1))).lastLine
+            fold (range (first, last), false, \(hit, i) => hit || Classify::isDirective (listGet (r.rows, i) ?: ""))
+
+    // The first of the comment lines right above row `at`.
+    commentStart (rows, at) = match at > 0 && Classify::isCommentLine (listGet (rows, satSub (at, 1)) ?: "")
+        true => commentStart (rows, satSub (at, 1))
+        false => at
+
+    // Each text once.
+    distinct guards = (foldList (guards, Once(seen = Map (), kept = []), keepOnce)).kept
+
+    type Once =
+        seen : Map<string, bool>
+        kept : List<Guards::Guard>
+
+    keepOnce (s, g) = match mapContains (s.seen, g.value)
+        true => s
+        false => Once(seen = mapSet (s.seen, g.value, true), kept = listAppend (s.kept, g))
+
+    // --- The texts in the code of a file ---
+
+    type Range =
+        from : int
+        to : int
+
+    // What lies between the tests of a file.
+    codeRanges (found : List<Units::Unit>, isTest, count) = match isTest
+        true => []
+        false =>
+            tests = filterList (found, \u => u.isTest)
+            done = foldList (tests, Gaps(at = 0, kept = []), \(g, u) => Gaps(at = max (g.at, u.to), kept = listAppend (g.kept, Range(from = g.at, to = u.from))))
+            listAppend (done.kept, Range(from = done.at, to = count))
+
+    type Gaps =
+        at : int
+        kept : List<Range>
+
+    textsIn (f, ranges : List<Range>) =
+        found = foldList (ranges, Map (), \(m, r) => fold (range (r.from, r.to), m, \(acc, i) => addText (acc, f, i)))
+        mapKeys found
+
+    addText (m, f, i) =
+        text = (Source::tok (f, i)).text
+        match Source::isText (f, i)
+            true => mapSet (m, text, true)
+            false => m
+
+    // --- Test code that another file or an attribute marks ---
+
+    // `#![cfg(test)]` at the head of a file.
+    marksFile (f, i) =
+        end = Source::past (f, satAdd (i, 2))
+        match Source::sym (f, i) == "#" && Source::sym (f, satAdd (i, 1)) == "!"
+            true => TestMarks::marksTest (f, i, end) || marksFile (f, end)
+            false => false
+
+    // `#[cfg(test)] mod name;` makes `name.rs` and all in `name/` test code.
+    declaredIn (f, path, lang) = match lang
+        "rust" => fold (range (0, f.count), [], \(acc, i) => addModule (acc, f, path, i))
+        _ => []
+
+    addModule (acc, f, path, i) =
+        declares = Source::sym (f, i) == "mod" && Source::isWord (f, satAdd (i, 1)) && Source::sym (f, satAdd (i, 2)) == ";"
+        start = TestMarks::leadStart (f, i)
+        match declares && TestMarks::marksTest (f, start, i)
+            true => listAppend (acc, modulePath (f, path, start, i))
+            false => acc
+
+    // `#[path = "x.rs"]` names the file; without it the module's name does.
+    modulePath (f, path, start, i) =
+        given = fold (range (start, i), "", \(hit, j) => givenPath (f, hit, j))
+        match isEmpty given
+            true => Classify::within (moduleFolder path, Source::sym (f, satAdd (i, 1)))
+            false => Classify::within (Classify::folderOf path, withoutExtension given)
+
+    givenPath (f, hit, j) = match Source::sym (f, j) == "path" && Source::sym (f, satAdd (j, 1)) == "=" && Source::isText (f, satAdd (j, 2))
+        true => (Source::tok (f, satAdd (j, 2))).text
+        false => hit
+
+    // The folder that holds the modules a Rust file declares.
+    moduleFolder path =
+        dir = Classify::folderOf path
+        match listContains (["lib.rs", "main.rs", "mod.rs"], Classify::lastSegment path)
+            true => dir
+            false => Classify::within (dir, withoutExtension (Classify::lastSegment path))
+
+    withoutExtension name = match endsWith (name, ".rs")
+        true => take (name, satSub (length name, 3))
+        false => name
+
+    (** True when the file at `path` is one of the modules in `declared`, or
+        lies in the folder of one. *)
+    export isDeclared (path, declared) = endsWith (path, ".rs") && isUnder (withoutExtension path, declared)
+
+    isUnder (stem, declared) = match isEmpty stem || mapContains (declared, stem)
+        true => !isEmpty stem
+        false => isUnder (Classify::folderOf stem, declared)

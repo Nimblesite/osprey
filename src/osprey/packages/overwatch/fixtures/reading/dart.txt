@@ -1,0 +1,87 @@
+Dart: a named constructor, labels that fall through, a switch expression, nested comments, named parameters, and tests with a computed name.
+# Getters are no functions here.
+
+code lib/kites.dart:8-8 Kite.of
+    decides on "kite, box" in line 8
+    hands back any other text
+code lib/kites.dart:12-12 Kite.tail
+code lib/kites.dart:15-23 Kite.liftOf
+    decides on "storm, east" in line 18
+    decides on "storm, west" in line 19
+    decides on "calm, all day" in line 22
+code lib/kites.dart:25-25 Kite.shout
+code lib/kites.dart:33-35 steps
+test test/kites_test.dart:5-7 checkLift
+test test/kites_test.dart:14-16 test on line 14
+    passes in "kite, box", "kite, new"
+test test/kites_test.dart:19-26 lift, by wind
+    passes in "kite, old", "storm, east", "calm, all day"
+test test/kites_test.dart:29-29 draws
+
+=== lib/kites.dart
+/// Kites. void documented() {}
+library kites;
+
+const winds = {'gale, north': 9, 'breeze': 3};
+
+abstract class Kite<T extends Object> with Tail implements Toy {
+  const Kite({required this.name, this.tail = 'long, red'}) : assert(name != ''), super();
+  factory Kite.of(String name) => name == 'kite, box' ? Box(name) : Delta(name);
+
+  final String name;
+  int get wind => winds[name] ?? 0;
+  set tail(String value) { _tail = value; }
+  void fly();
+
+  @override
+  Future<int> liftOf(String wind, {int extra = 0, List<int>? more}) async {
+    switch (wind) {
+      case 'storm, east':
+      case 'storm, west':
+        return 0;
+    }
+    return switch (wind) { 'calm, all day' => 1, final other when other.isEmpty => 2, _ => 3 };
+  }
+
+  static String shout(String s) => "$s ${s.toUpperCase()} {loud}";
+}
+
+/* outer /* nested */ void commented() {} */
+extension on String {
+  bool get isKite => this == r'kite, $raw';
+}
+
+Iterable<int> steps(int n) sync* {
+  yield* [for (var i = 0; i < n; i++) i];
+}
+=== test/kites_test.dart
+import 'package:test/test.dart';
+
+const names = <String>['kite, box', 'kite, new'];
+
+Future<void> checkLift(Kite kite, {required String wind, int want = 0}) async {
+  expect(await kite.liftOf(wind), want);
+}
+
+void main() {
+  setUp(() => reset());
+
+  group('kites, all', () {
+    for (final name in names) {
+      test('makes $name', () {
+        expect(Kite.of(name).name, name);
+      });
+    }
+
+    test('lift, by wind', () async {
+      final kite = Kite.of('kite, old');
+      for (final (wind, want) in [('storm, east', 0), ('calm, all day', 1)]) {
+        expect(await kite.liftOf(wind), want);
+      }
+      await checkLift(kite, wind: 'gale, south');
+      winds.forEach((wind, speed) => kite.liftOf(wind));
+    });
+  });
+
+  testWidgets('draws', (tester) async => await tester.pump());
+}

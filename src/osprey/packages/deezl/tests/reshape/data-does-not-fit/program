@@ -1,0 +1,6 @@
+each items
+id: text at id
+city: text at customer.adress.city
+quantity: number in quantity
+coupon: text at coupon = "none"
+show id, city, quantity, coupon

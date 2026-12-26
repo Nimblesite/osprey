@@ -147,6 +147,28 @@ async function expectNavigationFits(links) {
   expect(overflowing, "navigation text must fit inside each link's target").toEqual([]);
 }
 
+const benchmarks = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../benchmarks/results/one-machine/results.json"), "utf8"));
+
+// Every benchmark table names the machine, the Osprey commit and each language's version.
+async function expectLabelledTables(panel, count) {
+  const [run, ...others] = Object.values(benchmarks.runs);
+  expect(others, "one run on one machine").toEqual([]);
+  await expect(panel).toHaveCount(1);
+  await expect(panel.locator("table")).toHaveCount(count);
+  const captions = panel.locator(".bench-caption:has(+ .bench)");
+  await expect(captions).toHaveCount(count);
+  for (const caption of await captions.all()) {
+    for (const fact of [`CPU ${run.cpu}`, `OS ${run.os}`, `Osprey commit ${run.tools.Osprey}`, `Run ${run.date}`]) await expect(caption).toContainText(fact);
+    await expect(caption.getByRole("link", { name: run.tools.Osprey })).toHaveAttribute("href", `https://github.com/Nimblesite/osprey/commit/${run.tools.Osprey}`);
+  }
+  for (const table of await panel.locator("table").all()) {
+    const columns = await table.locator("th.num:not(:text-is('Programs'))").allTextContents();
+    const rows = await table.locator("tbody td:first-child:has(.sd)").allTextContents();
+    expect(columns.length).toBeGreaterThan(0);
+    for (const name of [...columns, ...rows]) expect(Object.values(run.tools).some((version) => name.endsWith(version)), `${name} names its version`).toBe(true);
+  }
+}
+
 for (const width of [1200, 1280, 1440, 1680, 1920]) {
   test(`benchmark columns fit beside the documentation sidebar at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -157,54 +179,55 @@ for (const width of [1200, 1280, 1440, 1680, 1920]) {
     await expect(current).toHaveAttribute("aria-current", "page");
     await expect(current).toBeInViewport({ ratio: 1 });
     const rail = await sidebar.boundingBox();
-    const prose = page.locator(".prose > :is(h1, h2, h3, p, ul, ol, pre)");
-    const centers = await prose.evaluateAll(proseOffsets);
+    const centers = await page.locator(".prose > :is(h1, p), .prose [role=tabpanel]:not([hidden]) > :is(h2, p)").evaluateAll(proseOffsets);
     expect(Math.max(...centers), "benchmark prose must be centered in the viewport").toBeLessThanOrEqual(2);
-    const tables = page.locator(".comparison-table table");
-    await expect(tables).toHaveCount(5);
-    await expect(page.locator(".bench-card")).toHaveCount(0);
-    const relative = tables.first();
-    for (const header of ["Osprey backend", "Geometric mean", "Median", "Geometric SD", "Cases"]) {
-      await expect(relative.locator("thead")).toContainText(header);
+    const tabs = page.getByRole("tablist", { name: "Benchmark results" });
+    const panel = page.getByRole("tabpanel");
+    const cases = Object.keys(benchmarks.cases).length;
+
+    await expect(tabs.getByRole("tab")).toHaveText(["Compare", "Time", "Memory", "WebAssembly"]);
+    await expect(tabs.getByRole("tab", { name: "Compare" })).toHaveAttribute("aria-selected", "true");
+    const relative = panel.locator("table");
+    for (const text of ["Compared with", "Programs", "Osprey (ARC)", "Osprey (GC)", "Osprey (ownership)", "Rust", "Haskell"]) {
+      await expect(relative).toContainText(text);
     }
-    await expect(relative).toContainText("Osprey (ARC)");
-    await expect(relative).toContainText("Osprey (GC)");
-    expect(await relative.evaluate((table) => table.clientWidth / table.closest("article").clientWidth),
-      "the relative table sizes to its content").toBeLessThan(0.7);
-    await expect(page.getByText("Lowest time of all languages")).toHaveCount(0);
-    for (const compact of [relative]) {
-      const [left, right] = await compact.evaluate((table) => {
-        const box = table.getBoundingClientRect(), page = table.closest("article").getBoundingClientRect();
-        return [box.left - page.left, page.right - box.right];
-      });
-      expect(Math.abs(left - right), "compact tables are centred").toBeLessThanOrEqual(2);
-    }
-    const cpu = tables.nth(1);
-    await cpu.scrollIntoViewIfNeeded();
-    await expect(current).toBeInViewport({ ratio: 1 });
-    expect((await cpu.boundingBox()).x).toBeGreaterThan(rail.x + rail.width);
-    expect(await cpu.evaluate((table) => table.clientWidth / table.closest("article").clientWidth)).toBeGreaterThan(0.95);
-    await expect(cpu.locator("td.col-osprey .sd").first()).toHaveText(/^±\d/);
-    await expect(cpu.locator("td.col-osprey").first()).toHaveAttribute("title", /mean .*median .*standard deviation .*measured \d{4}-\d{2}-\d{2}/);
-    const live = tables.nth(3);
-    await expect(live.locator("thead")).toContainText("Osprey (ownership)");
-    await expect(live.locator("tbody tr")).toHaveCount(24);
-    const runs = tables.nth(4);
-    await expect(runs.locator("thead")).toContainText("Toolchains");
-    const recorded = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../benchmarks/results/results.json"), "utf8"));
-    await expect(runs.locator("tbody tr")).toHaveCount(Object.keys(recorded.runs).length);
-    await expect(runs).toContainText("Apple M4 Max");
-    const overflow = await tables.evaluateAll(elements => elements.map(table => Math.max(
-      0, table.scrollWidth - table.clientWidth, table.parentElement.scrollWidth - table.parentElement.clientWidth,
-    )));
-    expect(overflow, "every benchmark column must fit without horizontal scrolling").toEqual([0, 0, 0, 0, 0]);
-    for (const table of await tables.all()) {
-      const bounds = await table.locator("th:last-child").boundingBox();
-      expect(bounds.x).toBeGreaterThanOrEqual(0);
-      expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
-    }
+    const [table, title] = await Promise.all([relative.boundingBox(), panel.locator(".bench-caption").boundingBox()]);
+    expect(Math.abs(table.x - title.x), "the table lines up with its label").toBeLessThanOrEqual(2);
+    await checkLabels(1);
+
+    await tabs.getByRole("tab", { name: "Compare" }).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(tabs.getByRole("tab", { name: "Time" })).toBeFocused();
+    await checkFigures(/mean .*median .*standard deviation .*measured \d{4}-\d{2}-\d{2}/);
+    await expect(panel.locator("td.col-osprey .sd").first()).toHaveText(/^±\d/);
+    await tabs.getByRole("tab", { name: "Memory" }).click();
+    await checkFigures(/peak live allocation size \d+ bytes/);
+    await tabs.getByRole("tab", { name: "WebAssembly" }).click();
+    await checkLabels(2);
+
     await sidebar.getByRole("link", { name: "Releases", exact: true }).click();
     await expect(page).toHaveURL(/\/docs\/releases\/$/);
+
+    async function checkFigures(tooltip) {
+      await checkLabels(1);
+      const figures = panel.locator("table");
+      await expect(current).toBeInViewport({ ratio: 1 });
+      expect((await figures.boundingBox()).x).toBeGreaterThan(rail.x + rail.width);
+      expect(await figures.evaluate((t) => t.clientWidth / t.closest("article").clientWidth)).toBeGreaterThan(0.95);
+      await expect(figures.locator("tbody tr")).toHaveCount(cases);
+      await expect(figures.locator("td.col-osprey").first()).toHaveAttribute("title", tooltip);
+    }
+
+    async function checkLabels(count) {
+      await expectLabelledTables(panel, count);
+      for (const shown of await panel.locator("table").all()) {
+        const [inner, outer] = await shown.evaluate(t => [t.scrollWidth - t.clientWidth, t.parentElement.scrollWidth - t.parentElement.clientWidth]);
+        expect(Math.max(0, inner, outer), "every benchmark column must fit without horizontal scrolling").toBe(0);
+        const bounds = await shown.locator("th:last-child").boundingBox();
+        expect(bounds.x).toBeGreaterThanOrEqual(0);
+        expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+      }
+    }
   });
 }
 
@@ -594,22 +617,19 @@ test("Testing guide shows the example suite's real passing, failing, filtered an
 });
 
 test("Python interop guide's Codon comparison matches the recorded benchmark results", async ({ page }) => {
-  const results = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../benchmarks/results/results.json"), "utf8"));
+  const results = benchmarks;
   const ratios = Object.values(results.cases).filter((c) => c.codon?.status === "ok" && c["osprey-arc"]?.status === "ok")
     .map((c) => c["osprey-arc"].mean / c.codon.mean);
   const geomean = Math.exp(ratios.reduce((sum, r) => sum + Math.log(r), 0) / ratios.length).toFixed(2);
-  const slowest = ratios.filter((r) => r >= 5).map(Math.round).sort((a, b) => a - b);
-  const slower = ratios.filter((r) => r >= 1 && r < 5);
+  const slower = ratios.filter((r) => r >= 1);
   await page.goto("/docs/python/interop/");
   await expect(page.locator(".prose li", { hasText: "Linux and macOS today; Windows coming soon." })).toHaveCount(1);
   await expect(page.locator(".prose li", { hasText: "library.keep(obj)" })).toContainText("never cross this bridge");
   const section = page.locator(".prose p", { hasText: "Codon" });
   await expect(section).toContainText(`${geomean}×`);
   await expect(section).toContainText(`${ratios.filter((r) => r < 1).length} of ${ratios.length}`);
-  const word = (n) => ["zero", "one", "two", "three", "four", "five", "six"][n] ?? `${n}`;
-  await expect(section).toContainText(`${word(slower.length)} are up to ${Math.round(Math.max(...slower))}× slower`);
-  if (slowest.length) await expect(section).toContainText(`${word(slowest.length)} allocation-heavy sorts are ${slowest[0]}–${slowest.at(-1)}× slower`);
-  else await expect(section).not.toContainText("allocation-heavy");
+  const word = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"][slower.length] ?? `${slower.length}`;
+  await expect(section).toContainText(`The other ${word} take up to ${Math.max(...slower).toFixed(1)}× as long`);
   await expect(section.locator('a[href="/benchmarks/"]')).toHaveCount(1);
   await page.locator('.prose a[href="/benchmarks/"]').first().click();
   await expect(page.locator("main")).toContainText("Codon");

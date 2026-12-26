@@ -1,0 +1,55 @@
+namespace prooftests
+
+import proof::Checked
+import proof::Environment
+import proof::Inductive
+import proof::Terms
+import proof
+    Const BVar Sort Zero Succ Param Decl Axiom Definition
+
+(** The attack that the string rule once allowed inside the kernel reducer
+    ([PROOF-KERNEL-NAMES]): a checked definition that happens to be named
+    `Bool.not` is the identity, a rule that rewrote that NAME to boolean
+    negation disagreed with it, and `Eq.rec` turned the disagreement into a
+    closed proof of `False`. The kernel must reject it. *)
+module StringsUntrustedTests
+    export run () =
+        test ("a checked definition named Bool.not, the identity, gives no proof of False", runFalse)
+
+    b () = Const "Bool" []
+    prop () = Sort Zero
+    type0 () = Sort (Succ Zero)
+    arr (x, y) = Terms::pi ("_", x, Terms::shift (y, 0, 1))
+
+    ind (acc, former, ctors, params) = match acc
+        Error msg => Error(message = msg)
+        Success env => Inductive::declare (env, former, ctors, params)
+
+    baseEnv () =
+        e1 = ind (Success(value = Environment::empty ()), Decl(name = "False", params = [], ty = prop (), body = Axiom), [], 0)
+        e2 = ind (e1, Decl(name = "True", params = [], ty = prop (), body = Axiom), [Decl(name = "True.intro", params = [], ty = Const "True" [], body = Axiom)], 0)
+        e3 = ind (e2, Decl(name = "Bool", params = [], ty = type0 (), body = Axiom), [
+        Decl(name = "Bool.false", params = [], ty = b (), body = Axiom),
+        Decl(name = "Bool.true", params = [], ty = b (), body = Axiom)
+        ], 0)
+        u = Param "u"
+        eqFormer = Decl(name = "Eq", params = ["u"], ty = Terms::pi ("α", Sort u, Terms::pi ("a", BVar 0, Terms::pi ("b", BVar 1, prop ()))), body = Axiom)
+        eqCtor = Decl(name = "Eq.refl", params = ["u"], ty = Terms::pi ("α", Sort u, Terms::pi ("a", BVar 0, Terms::apps (Const "Eq" [u], [BVar 1, BVar 0, BVar 0]))), body = Axiom)
+        ind (e3, eqFormer, [eqCtor], 2)
+
+    falseProof () =
+        fnTy = arr (b (), b ())
+        ident = Terms::lam ("b", b (), BVar 0)
+        notC = Const "Bool.not" []
+        h1 = Terms::apps (Const "Eq.refl" [Succ Zero], [fnTy, notC])
+        boolMotive = Terms::lam ("_", b (), prop ())
+        eqMotive = Terms::lam ("g", fnTy, Terms::lam ("_", Terms::apps (Const "Eq" [Succ Zero], [fnTy, notC, BVar 0]), Terms::apps (Const "Bool.rec" [Succ Zero], [boolMotive, Const "True" [], Const "False" [], Terms::app (BVar 1, Const "Bool.true" [])])))
+        Terms::apps (Const "Eq.rec" [Zero, Succ Zero], [fnTy, notC, eqMotive, Const "True.intro" [], ident, h1])
+
+    runFalse () = match baseEnv ()
+        Error msg => expect (msg, "base env")
+        Success env => match Checked::declare (env, Decl(name = "Bool.not", params = [], ty = arr (b (), b ()), body = Definition (Terms::lam ("b", b (), BVar 0))))
+            Error msg => expect (msg, "identity definition accepted")
+            Success env2 => match Checked::theorem (env2, "kernel_is_inconsistent", Const "False" [], falseProof ())
+                Error msg => expect (contains (msg, "type mismatch"), true)
+                Success _ => expect ("kernel proved False", "rejected")

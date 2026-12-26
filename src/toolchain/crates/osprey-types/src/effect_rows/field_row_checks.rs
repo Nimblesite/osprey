@@ -151,6 +151,8 @@ impl Analyzer<'_> {
         scopes.iter().fold(summary, |current, scope| match scope {
             Scope::Handled(excluded) => current.excluding(excluded),
             Scope::Masked { effect, arguments } => current.masked(effect, arguments),
+            Scope::Fiber(arm) => current.on_fiber(arm.as_deref()),
+            Scope::Arms(arms) => current.reaching(arms),
             Scope::FieldRow(check) => self.apply_field_row(current, check, position),
         })
     }
@@ -173,6 +175,7 @@ impl Analyzer<'_> {
         };
         let mut out = Summary {
             field_row_violations: summary.field_row_violations,
+            arms_on_fibers: summary.arms_on_fibers,
             ..Summary::default()
         };
         if let Some(reason) = reason {

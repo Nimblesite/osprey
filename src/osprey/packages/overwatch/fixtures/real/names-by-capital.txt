@@ -1,0 +1,58 @@
+A rename rule of Nimblesite/SharpLsp, cut down. The compiler takes names whose letters have no case, such as `赤`; the rule does not.
+
+unseen src/RenameNames.fs allowsSymbolName
+    the assumption is in a property of the text, not in a text
+
+=== src/RenameNames.fs
+/// Symbol-kind-specific validation for a rename. True positive, kept beside the false ones:
+/// the compiler accepts caseless first letters (`| 赤`), `Char.IsUpper` refuses them.
+module Fixture.RenameNames
+
+open System
+
+type SymbolKind =
+    | UnionCase of requireQualifiedAccess: bool
+    | ActivePatternCase
+    | ExceptionLabel
+    | Other
+
+let private allowsSymbolName (symbol: SymbolKind) (newName: string) =
+    let escaped = newName.Length > 2 && newName.StartsWith("``", StringComparison.Ordinal)
+    let first = if escaped then newName[2] else newName[0]
+    match symbol with
+    | UnionCase qualified -> Char.IsUpper(first) || qualified
+    | ActivePatternCase -> Char.IsUpper(first)
+    | ExceptionLabel -> Char.IsUpper(first)
+    | Other -> true
+
+let isValidNewName (symbol: SymbolKind) (newName: string) =
+    not (String.IsNullOrWhiteSpace(newName))
+    && newName <> "_"
+    && allowsSymbolName symbol newName
+=== tests/RenameNamesTests.fs
+module Fixture.RenameNamesTests
+
+open Xunit
+open Fixture.RenameNames
+
+let private refuses (symbol: SymbolKind) (newName: string) =
+    let first = newName[0]
+    Assert.False(isValidNewName symbol newName, $"{newName} starts with {first} and must be refused")
+
+/// An ordinary union case must keep an uppercase first letter.
+[<Fact>]
+let ``rename refuses a lowercase ordinary union case`` () =
+    refuses (UnionCase false) "circle"
+    Assert.True(isValidNewName (UnionCase false) "Circle")
+
+/// Qualified union cases may use lowercase names.
+[<Fact>]
+let ``rename accepts a lowercase qualified union case`` () =
+    Assert.True(isValidNewName (UnionCase true) "circle")
+
+/// Exception labels and active-pattern cases must begin uppercase.
+[<Fact>]
+let ``rename refuses lowercase exception and active pattern labels`` () =
+    refuses ExceptionLabel "failed"
+    refuses ActivePatternCase "even"
+    Assert.True(isValidNewName Other "anything")

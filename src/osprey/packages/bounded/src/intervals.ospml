@@ -1,7 +1,7 @@
 namespace bounded
 
 (** The interval of one expression, read off its canonical AST node under its
-    lexical `Scope` (parameters, constants, `let` bindings, Lean-proved
+    lexical `Scope` (parameters, constants, `let` bindings,
     builtins, `@ensures` calls, contracted `perform`, and narrowed `match`). *)
 module Intervals
     (** The interval of `node`, relative to `scope`. *)

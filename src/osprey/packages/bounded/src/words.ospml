@@ -31,7 +31,7 @@ module Words
         rebound : List<string>
 
     (** What a walk knows at one AST node: bound intervals, locally shadowed
-        bare names (so shadowed builtins are never trusted), and proved
+        bare names (so shadowed builtins are never trusted), and checked
         `@ensures` return ranges of functions in scope. *)
     export type Scope =
         bounds : Map<string, Bound>

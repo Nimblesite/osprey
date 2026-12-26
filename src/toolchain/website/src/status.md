@@ -46,7 +46,7 @@ Every published version is listed on the [Releases](/docs/releases/) page. For h
 - Isolated native fibers and channels; the current runtime uses one OS thread per fiber
 - Native HTTP, WebSocket, binary file and HTTP body (`writeFileBytes`, `httpResponseBodyBytes`), process and C FFI runtime APIs
 - Three [memory models](/docs/memory/), all designed to be memory safe: tracing GC by default, Perceus ARC (`--memory=arc`) and compile-time ownership (`--memory=ownership`)
-- [Formal verification](/docs/proofs/) of the compiler's own output: Osprey's proof kernel checks emitted code for bounds checks, checked arithmetic, `try`/`finally` cleanup, fiber deadlines and lifetimes, and the ARC and ownership runtimes. CI fails any change that lowers the share of proved code
+- [Formal verification](/docs/proofs/) of the compiler's own output: Osprey's proof kernel checks emitted code for [bounds checks](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/EmittedBoundsAndPhi.lean), [checked arithmetic](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/EmittedSafetyChecks.lean), [`try`/`finally` cleanup](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/EmittedTryFinallyChecks.lean), fiber [deadlines](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/EmittedDeadlineChecks.lean) and [lifetimes](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/EmittedFiberLifetime.lean), and the [ARC](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/EmittedArcRuntime.lean) and [ownership](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/EmittedOwnershipRuntime.lean) runtimes. CI fails any change that lowers the share of proved code
 - [Guarantees](/docs/guarantees/): `@bound` integer ranges on function parameters and `@requires`/`@ensures` ranges on effect operations, checked at every call, `perform` and handler by the `bounded` type discipline in every syntax flavor, with guarded effects handled only by checked modules; and `@osprey/prop` property tests that shrink each failure to its smallest input
 - Native and `wasm32-wasip1` compilation, iOS, macOS and Android C ABI targets, and [Python-hosted native libraries](/spec/0042-pythoninterop/) with scalar calls, exception results and opaque object handles
 - Compiler-backed formatting, documentation generation, testing, profiling and
@@ -106,7 +106,7 @@ The current development build rejects these older forms:
 
 ## Performance
 
-The [benchmarks](/benchmarks/) time 24 small programs in Osprey, Rust, C and seven other languages. Early results put Osprey with ARC in Rust's ballpark and about 1.2× C on the geometric mean, with several programs within 10% of C. The programs are small and the figures come from different machines, so treat them as an early signal.
+The [benchmarks](/benchmarks/) time small programs in Osprey and eight other languages, all on one machine. Osprey with ARC takes about 1.3× Rust's time and 1.6× C's on the geometric mean, and is within 10% of C or faster on 10 of 26 programs. Sorting lists is the slowest, at up to 8.7× C.
 
 For detailed intended behavior and chapter-specific implementation notes, read
 the [specifications](/spec/). For compiler-generated built-in signatures, use
