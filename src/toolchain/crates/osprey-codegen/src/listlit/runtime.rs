@@ -220,7 +220,7 @@ pub(super) fn gen_singleton_scalar_raw(cg: &mut Codegen, only: Value, owned: boo
     finish_runtime_list(cg, obj, elem.as_deref(), None, owned, false)
 }
 
-fn build_runtime_from_vals(
+pub(super) fn build_runtime_from_vals(
     cg: &mut Codegen,
     vals: Vec<Value>,
     position: Option<osprey_ast::Position>,
@@ -233,6 +233,21 @@ fn build_runtime_from_vals(
     let mut coerced = Vec::with_capacity(vals.len());
     for v in vals {
         coerced.push(coerce_element(cg, v, spec.elem, sized)?);
+    }
+    let tag = crate::llty::elem_spelling(&Value::new("", spec.elem).with_owner(spec.owner));
+    if coerced.len() == 1
+        && !lent
+        && let Some(only) = coerced.pop()
+    {
+        let raw = only_element(cg, only, spec.elem);
+        return Ok(finish_runtime_list(
+            cg,
+            raw,
+            tag.as_deref(),
+            spec.half_known,
+            owned,
+            false,
+        ));
     }
     // Every element is already evaluated and coerced, so nothing between
     // `builder_new_of` and `builder_seal` can abort: the builder needs no
@@ -251,7 +266,6 @@ fn build_runtime_from_vals(
         crate::collections::list_builder_push(cg, &bld, &word.operand, managed);
     }
     let raw = cg.call("i8*", "osprey_list_builder_seal", "i8*", &[&bld]);
-    let tag = crate::llty::elem_spelling(&Value::new("", spec.elem).with_owner(spec.owner));
     Ok(finish_runtime_list(
         cg,
         raw,
@@ -260,6 +274,23 @@ fn build_runtime_from_vals(
         owned,
         lent,
     ))
+}
+
+/// A list of one element: the empty list with it added, which needs no builder.
+fn only_element(cg: &mut Codegen, only: Value, elem: LType) -> String {
+    let managed = if elem.is_managed_ptr() {
+        crate::arc::store_owned(cg, elem.as_str(), &only.operand);
+        "1"
+    } else {
+        "0"
+    };
+    let word = crate::conv::box_to_i64(cg, only);
+    cg.call(
+        "i8*",
+        "osprey_list_append_of",
+        "i8*, i64, i32",
+        &["null", &word.operand, managed],
+    )
 }
 
 fn finish_runtime_list(
@@ -280,4 +311,9 @@ fn finish_runtime_list(
         }
     }
     v
+}
+
+/// A list that is part of the program: nobody owns it, so no use of it counts.
+pub(super) fn constant_list(list: String, elem: Option<&str>) -> Value {
+    Value::handle(list, crate::collections::list_owner(elem))
 }

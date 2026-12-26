@@ -110,6 +110,44 @@ static void test_forked_child_gets_no_endpoint(void) {
   assert(WIFEXITED(status) && WEXITSTATUS(status) == 0);
 }
 
+// A child that asks for its endpoint and ends at once by `exit` or, when
+// `stops`, after stopping it: its exit status, 0 when it was given a listener.
+static int short_lived_child(bool stops) {
+  pid_t child = fork();
+  assert(child >= 0);
+  if (child == 0) {
+    bool started = osp_diag_start_soon() && osp_diag_start_soon();
+    if (stops) {
+      osp_diag_stop();
+    }
+    exit(started ? 0 : 1);
+  }
+  int status = 0;
+  assert(waitpid(child, &status, 0) == child && WIFEXITED(status));
+  return WEXITSTATUS(status);
+}
+
+// [PROF-ATTACH-ENDPOINT] a program that ends in its first moment never opens a
+// socket, so the directory that the first socket makes is not there either; one
+// that goes on opens it, and stopping it takes both away again.
+static void test_only_a_lasting_program_opens_a_socket(void) {
+  osp_diag_stop();
+  test_use_private_tmpdir();
+  char dir[512], path[512];
+  diag_dir_of(dir, sizeof(dir));
+  test_socket_path(path, sizeof(path));
+  assert(short_lived_child(false) == 0 && access(dir, F_OK) != 0);
+  assert(short_lived_child(true) == 0 && access(dir, F_OK) != 0);
+  assert(osp_diag_start_soon());
+  test_wait_for(path);
+  TestConn c = test_connect();
+  free(test_request(&c, "hello"));
+  test_close(&c);
+  osp_diag_stop();
+  assert(access(path, F_OK) != 0 && access(dir, F_OK) != 0);
+  assert(osp_diag_start()); // the tests after this one expect an open endpoint
+}
+
 // [PROF-ATTACH-PROTOCOL] "A connection that cannot take a line within one
 // second is closed": a session whose owner stopped reading ends instead of
 // stalling the sampler, and the endpoint serves the next client.
@@ -195,6 +233,7 @@ void run_stream_lifecycle_tests(void) {
   TEST_RUN(test_unsafe_directory_disables_endpoint);
   TEST_RUN(test_start_sweeps_dead_sockets);
   TEST_RUN(test_forked_child_gets_no_endpoint);
+  TEST_RUN(test_only_a_lasting_program_opens_a_socket);
   TEST_RUN(test_slow_reader_loses_its_session);
   TEST_RUN(test_exit_ends_the_session_with_exit);
   osp_diag_stop();

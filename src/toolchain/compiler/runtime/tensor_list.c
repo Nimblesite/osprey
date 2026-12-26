@@ -118,7 +118,8 @@ OspreyList *osprey_read_file_bytes(const char *path, int64_t offset, int64_t cou
     osp_io_error_set(OP_READ_BYTES, path, errno);
     return NULL;
   }
-  int failure = fseeko(file, (off_t)offset, SEEK_SET) != 0 ? errno : 0;
+  // What another program sends cannot be sought in, and from the start it need not be.
+  int failure = offset > 0 && fseeko(file, (off_t)offset, SEEK_SET) != 0 ? errno : 0;
   OspreyList *list = failure ? NULL : read_packed(file, byte_hint(path, offset, count), count, &failure);
   (void)fclose(file);
   if (failure != 0) {

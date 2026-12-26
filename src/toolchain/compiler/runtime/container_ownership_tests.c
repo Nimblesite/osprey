@@ -55,7 +55,10 @@ static void check_counts(size_t baseline) {
 
 static void hold_list_node(OspreyListNode *node, int32_t shift, int managed) {
   if (node == NULL || !hold(node) || (shift == 0 && !managed)) return;
-  for (int i = 0; i < OSPREY_LIST_BRANCH; i++) {
+  // A node of a tree has all its slots; the tail of a short list only some.
+  int slots = (int)(size_of(node) / sizeof(int64_t));
+  CHECK(slots == OSPREY_LIST_BRANCH || (shift == 0 && slots < OSPREY_LIST_BRANCH));
+  for (int i = 0; i < slots; i++) {
     if (node->slots[i] == 0) continue;
     if (shift > 0) hold_list_node(word(node->slots[i]), shift - OSPREY_LIST_BITS, managed);
     else (void)hold(word(node->slots[i]));

@@ -10,6 +10,19 @@ A definition is one Osprey list. Its grammar reads a program, its rules work ove
 - Rules run until nothing new appears. A definition whose rules could not end, or that mentions a part a form does not have, is refused before it reads a program.
 - The Osprey that comes out compiles with warnings as errors.
 
+## A reader for one language — `[DEEZL-READER]`
+
+The library can read any grammar, and pays for that on every word. A definition can also become a reader of its own: an Osprey program that does nothing but read this one language, builds its values along the way and never holds the program as a tree. `readerFor definition` writes it, and the compiler of every language writes it when it is started with `--reader`.
+
+Three conditions make this possible: the definition has no rules of logic, one word ahead always tells how to go on, and no two kinds of word can be the same text in the same place. When one of them fails, `readerFor` says which, starting with `The definition needs the general reader.`, and the language keeps the general reader.
+
+- Words are cut out of the file's bytes by a table with one row for each place in a word (as Flex does), and the grammar is a second table, LALR(1) after DeRemer and Pennello (as Bison does). Both are worked out when the reader is written.
+- Steps that always follow each other are joined into one when the reader is written.
+- The file is read in pieces of 64 KiB, and a piece grows for a word that is longer. Input that can be read only once, such as a pipe, is held as a whole and may have up to 32 MiB.
+- Answers and refusals are those of the general reader, and a program with a mistake prints nothing but its refusal.
+
+`scripts/tests/deezl.sh` gives a language's own reader every case that the general reader gets, as a file and through a pipe.
+
 ## Refusals — `[DEEZL-REFUSAL]`
 
 A program that is not in the language, or that a rule of the language refuses, gets sentences instead of Osprey. The first line starts with `Line N`, or with `The definition is refused.` when the definition itself is at fault.

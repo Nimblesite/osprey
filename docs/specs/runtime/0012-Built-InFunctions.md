@@ -803,6 +803,8 @@ Extracts bytes in `[start, end)`. Returns `Error` if
 operation a decoder walks with, so a bound inside a UTF-8 character yields part of
 that character.
 
+**[BUILTIN-STRING-FUSED]** `match` and `?:` directly over `substring` or `replace` build no `Result`: the program tests the runtime's answer, and the text goes straight to the `Success` arm.
+
 #### `take(s: string, n: int) -> string` — [BUILTIN-STRING-TAKE]
 Returns the first `n` bytes. If `n <= 0`, returns `""`; if
 `n >= length(s)`, returns `s`. A count that falls inside a UTF-8 character
@@ -911,7 +913,7 @@ those sources as empty and truncates or overruns their contents.
 
 File reads and HTTP response bodies store each byte in one byte of memory. `listDrop` shares the buffer. Joining two packed lists copies both spans in bulk, and `structuralEquals` compares their bytes. Appending or prepending an integer widens the result so it can hold values outside 0 to 255.
 
-Reads at most `count` bytes of the file at `path`, starting at byte `offset`, as a list of integers from 0 to 255. It reads binary, so NUL is an ordinary byte; `readFile` returns text and a string ends at its first NUL. The list is shorter than `count` only because the file ended, and an `offset` at or past the end is an empty list. A negative `offset` or `count`, a file that can't be opened and a failed read are each a `Error` naming the reason; none of them yields a shorter list. `--no-fs` refuses it.
+Reads at most `count` bytes of the file at `path`, starting at byte `offset`, as a list of integers from 0 to 255. It reads binary, so NUL is an ordinary byte; `readFile` returns text and a string ends at its first NUL. The list is shorter than `count` only because the file ended, and an `offset` at or past the end is an empty list. A pipe, such as `/dev/stdin` when another program sends the input, can be read from `offset` 0 only. A negative `offset` or `count`, a file that can't be opened and a failed read are each a `Error` naming the reason; none of them yields a shorter list. `--no-fs` refuses it.
 
 ```osprey
 match readFileBytes("model.gguf", 0, 4) {
@@ -1464,7 +1466,11 @@ The record is a prelude unit of its own, attached beside every list read. A prog
 
 A string list bound to a name — the result of `lines`, `words` or `split` — is settled into the runtime representation once, at the binding, so every `listGet` on the bound name is a constant-time read and never a copy of the list.
 
-A loop that reads a list defined before it remembers the 32-element chunk it last read, so reading neighbouring elements does not look the chunk up again (#617).
+A loop that reads a list defined before it remembers the 32-element chunk it last read, so reading neighbouring elements does not look the chunk up again (#617). A list of bytes read from a file is one chunk.
+
+**[BUILTIN-LIST-CONSTANT]** A function that reads a file-scope list of integer literals by name (`primes[i]` where `primes = [2, 3, 5]`) reads it from a table in the program's read-only data: one bounds check and one load. The table uses the narrowest of 8, 16, 32 or 64 bits that holds every element. A `mut` binding, or a local of the same name, is read as any other list.
+
+**[BUILTIN-LIST-SHORT-TAIL]** A list built one element at a time starts with room for 4 elements, and the room doubles as it fills up to the 32 of a full chunk, so a short list takes little memory.
 In ownership mode, a function that also recurses outside tail position uses ordinary list reads to keep cursor scratch space out of each recursive stack frame ([OPT-TAIL-SHORT-CIRCUIT]).
 
 #### `listPrepend(list: List<T>, value: T) -> List<T>` — [BUILTIN-LIST-PREPEND]

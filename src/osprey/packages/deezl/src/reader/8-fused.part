@@ -1,0 +1,108 @@
+// ---- lines that always finish one after the other become one line, whose value is written at once. For this, a place on the
+// stack also knows the place below it: each is a way of the tables, from a state over a symbol
+type Making = Was int Piece | Made int (List<Making>)
+type Fused =
+    pops : int
+    rule : int
+    tree : Making
+type Path =
+    from : int
+    to : int
+type Paths =
+    list : List<Path>
+    numbers : Map<string, int>
+type Pushed =
+    at : int
+    tree : Making
+type Taking =
+    pushed : List<Pushed>
+    pops : int
+    parts : List<Making>
+type Fusing =
+    lines : List<Fused>
+    numbers : Map<string, int>
+    rows : List<List<int>>
+lineMade tree = match tree
+    Made i _ => i
+    Was _ _ => 0
+piecesTaken (all, tree) = match tree
+    Was j piece => mapSet (all, toString j, piece)
+    Made _ parts => foldList (parts, all, piecesTaken)
+treeKey tree = match tree
+    Was j piece => "${j}:${piece.kind}:${piece.label}"
+    Made i parts => "${i}(${join (mapList (parts, treeKey), ",")})"
+isMade tree = match tree
+    Made _ parts => !(isEmpty parts)
+    Was _ _ => false
+waysOf states = foldList (range (0, length states.edges) |> toList, Paths(list = [Path(from = -1, to = 0)], numbers = [=>]), \(all, from) => foldList (edgesAt (states, from), all, \(more, edge) => Paths(list = listAppend (more.list, Path(from = from, to = edge.to)), numbers = mapSet (more.numbers, spotName (from, edge.symbol), length more.list))))
+wayNumber (ways, from, symbol) = mapGet (ways.numbers, spotName (from, symbol)) ?: 0
+// a value that a form writes twice is made once, so it is not written into the form
+writesTwice (with, line) = if line.form < 0 || isHelper line.rule => false else
+    names = mapList (filterList (textsIn (tokenAt (with.texts, line.form)), isGap), gapName)
+    length (foldList (names, [], addNew)) < length names
+isGap piece = match piece
+    Gap _ _ => true
+    _ => false
+gapName piece = match piece
+    Gap hole _ => hole.name
+    _ => ""
+takePart (all, piece) = match listGet (all.pushed, wrapSub (length all.pushed, 1))
+    Success top => all(pushed = listTake (all.pushed, wrapSub (length all.pushed, 1)), parts = listPrepend (all.parts, top.tree))
+    Error _ => all(pops = wrapAdd (all.pops, 1), parts = listPrepend (all.parts, Was all.pops piece))
+placeNow (way, pushed, pops) = match listGet (pushed, wrapSub (length pushed, 1))
+    Success top => top.at
+    Error _ => if pops == 0 => way.to else if pops == 1 => way.from else -1
+fuse : (Kinds, Tables, Path, int, List<Pushed>, int, Fused) -> Fused ![div]
+fuse (with, tables, way, symbol, pushed, pops, best) =
+    at_ = placeNow (way, pushed, pops)
+    todo = if at_ < 0 => 0 else listGet (listGet (tables.actions, at_) ?: [], symbol) ?: 0
+    i = wrapSub (-1, todo)
+    line = lineAt (with.grammar, i)
+    taken = foldList (listReverse line.pieces, Taking(pushed = pushed, pops = pops, parts = []), takePart)
+    tree = Made i taken.parts
+    rule = numberIn (with.grammar, rankedName (line.rule, line.rank))
+    below = placeNow (way, taken.pushed, taken.pops)
+    now = listAppend (taken.pushed, Pushed(at = goes (tables.states, below, rule), tree = tree))
+    better = if length now == 1 => Fused(pops = taken.pops, rule = wrapSub (rule, length with.grammar.words), tree = tree) else best
+    if
+        todo >= -1 || writesTwice (with, line) && any_ (taken.parts, isMade) => best
+        below < 0 => better
+        else => fuse (with, tables, way, symbol, now, taken.pops, better)
+any_ (all, test) = foldList (all, false, \(yes, one) => yes || test one)
+fusedAction (with, tables, ways, way, all, symbol) =
+    todo = listGet (listGet (tables.actions, way.to) ?: [], symbol) ?: 0
+    if
+        todo > 0 => addAction (all, wrapAdd (wayNumber (ways, way.to, symbol), 1))
+        todo >= -1 => addAction (all, todo)
+        else =>
+            one = fuse (with, tables, way, symbol, [], 0, Fused(pops = 0, rule = 0, tree = Made 0 []))
+            key = "${one.pops} ${one.rule} ${treeKey one.tree}"
+            known = mapGet (all.numbers, key) ?: length all.lines
+            next = if known == length all.lines => all(lines = listAppend (all.lines, one), numbers = mapSet (all.numbers, key, known)) else all
+            addAction (next, wrapSub (-1, known))
+addAction (all, action) =
+    last = wrapSub (length all.rows, 1)
+    all(rows = listAppend (listTake (all.rows, last), listAppend (listGet (all.rows, last) ?: [], action)))
+fusedRow (with, tables, ways, all, way) = foldList (range (0, length with.grammar.words) |> toList, all(rows = listAppend (all.rows, [])), \(so, symbol) => fusedAction (with, tables, ways, way, so, symbol))
+fusedAll (with, tables, ways) = foldList (ways.list, Fusing(lines = [Fused(pops = 1, rule = 0, tree = Made 0 [])], numbers = [=>], rows = []), \(all, way) => fusedRow (with, tables, ways, all, way))
+gotosFrom (with, ways, way) = mapList (range (0, length with.grammar.rules) |> toList, \rule => wayNumber (ways, way.to, wrapAdd (length with.grammar.words, rule)))
+// places that do the same are one place
+type Merged =
+    actions : List<List<int>>
+    gotos : List<List<int>>
+    contexts : List<int>
+type Same_ =
+    numbers : Map<string, int>
+    of : List<int>
+    kept : List<int>
+spaced : List<int> -> string
+spaced numbers = join (mapList (numbers, toString), " ")
+sameRows all = foldList (range (0, length all.actions) |> toList, Same_(numbers = [=>], of = [], kept = []), \(same, i) => sameRow (same, i, "${spaced (listGet (all.actions, i) ?: [])}|${spaced (listGet (all.gotos, i) ?: [])}|${listGet (all.contexts, i) ?: 0}"))
+sameRow (same, i, key) = match mapGet (same.numbers, key)
+    Success number => same(of = listAppend (same.of, number))
+    Error _ => Same_(numbers = mapSet (same.numbers, key, length same.kept), of = listAppend (same.of, length same.kept), kept = listAppend (same.kept, i))
+merged : Merged -> Merged
+merged all =
+    same = sameRows all
+    next = Merged(actions = mapList (same.kept, \i => mapList (listGet (all.actions, i) ?: [], \one => if one > 0 => wrapAdd (listGet (same.of, wrapSub (one, 1)) ?: 0, 1) else one)), gotos = mapList (same.kept, \i => mapList (listGet (all.gotos, i) ?: [], \one => listGet (same.of, one) ?: 0)), contexts = mapList (same.kept, \i => listGet (all.contexts, i) ?: 0))
+    if length same.kept == length all.actions => all else merged next

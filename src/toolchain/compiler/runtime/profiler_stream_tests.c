@@ -80,6 +80,7 @@ static void test_socket_in_private_directory(void) {
   char path[512];
   test_socket_path(path, sizeof(path));
   struct stat st;
+  test_wait_for(path); // the listener opens it once the program has run a moment
   assert(stat(path, &st) == 0 && S_ISSOCK(st.st_mode));
   *strrchr(path, '/') = '\0';
   assert(stat(path, &st) == 0 && S_ISDIR(st.st_mode));

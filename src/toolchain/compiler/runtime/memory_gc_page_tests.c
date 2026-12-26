@@ -130,7 +130,7 @@ static void t_pages_fill_reuse_and_return(void) {
   size_t others = osp_gc_live_objects(); // what earlier cases still root
   fill_crowd(1);
   size_t full = osp_gc_pages();
-  CHECK(full > idle + (size_t)CROWD * CROWD_BYTES / (1u << 16) / 2);
+  CHECK(full > idle + (size_t)CROWD * CROWD_BYTES / (1u << 14) / 2);
   CHECK(osp_gc_table_capacity() <= table); // no small block took a table slot
   CHECK(osp_gc_live_objects() + STALE >= others + CROWD);
   for (int i = 0; i < CROWD; i++) {
@@ -292,6 +292,25 @@ static void t_cached_trace_and_empty_page_drop(void) {
   CHECK(osp_gc_pages() <= idle_pages + 2);
 }
 
+// [MEM-BACKENDS-GC-BUDGET] How many collections `mib` MiB of garbage take.
+static size_t collections_over(int mib) {
+  size_t before = osp_gc_collections();
+  (void)alloc_churn(mib * 1024, 1024);
+  return osp_gc_collections() - before;
+}
+
+// Run in a process of its own, whose heap has made no garbage yet. The first
+// MiB is collected often, a program that has made 128 MiB of garbage collects no
+// oftener than every 2 MiB, and a budget that is set stays as it was set.
+void t_budget_grows_with_garbage(void) {
+  int fixed = getenv("OSPREY_GC_HEAP_MB") != NULL;
+  size_t young = collections_over(1);
+  (void)collections_over(128);
+  size_t grown = collections_over(8);
+  CHECK(fixed ? young <= 1 && grown >= 4 : young >= 4 && grown <= 4);
+  puts("budget as documented");
+}
+
 void t_size_class_pages(const char *self) {
   t_every_size_lives_and_dies();
   t_only_a_base_names_a_block();
@@ -300,4 +319,6 @@ void t_size_class_pages(const char *self) {
   t_cached_trace_and_empty_page_drop();
   gc_test_child_prints(self, "OSPREY_GC_PAGES=0", "--pages-off", "pages off\n");
   gc_test_child_prints(self, "", "--mark-stack-refused", "mark stack refused\n");
+  gc_test_child_prints(self, "", "--budget", "budget as documented\n");
+  gc_test_child_prints(self, "OSPREY_GC_HEAP_MB=1", "--budget", "budget as documented\n");
 }

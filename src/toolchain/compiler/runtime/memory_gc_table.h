@@ -29,8 +29,8 @@ static size_t gc_hash(uintptr_t base, size_t cap) {
 }
 
 static inline OspGcPage *gc_page_of(uintptr_t w);
-static inline __attribute__((no_sanitize("address"))) OspGcMeta *gc_page_cell(
-    OspGcPage *page, uintptr_t w);
+static inline OspGcMeta *gc_page_state(OspGcPage *page, uintptr_t w);
+static inline OspGcMeta *gc_page_cell(OspGcPage *page, uintptr_t w);
 static inline void gc_page_note_marked(OspGcPage *page);
 
 // Probe the open-addressing large-block table, guarded by its own bounds (#516).
@@ -166,56 +166,40 @@ typedef uintptr_t __attribute__((may_alias)) OspGcWord;
 // exempt it there; off ASan, leave the attribute off so Clang inlines the
 // page/mark helpers into the scan loop (#516).
 #if defined(__SANITIZE_ADDRESS__)
-#define OSP_GC_NO_ASAN __attribute__((no_sanitize("address")))
+#define OSP_GC_ASAN 1
 #elif defined(__has_feature)
 #if __has_feature(address_sanitizer)
-#define OSP_GC_NO_ASAN __attribute__((no_sanitize("address")))
-#else
-#define OSP_GC_NO_ASAN
+#define OSP_GC_ASAN 1
 #endif
+#endif
+#if defined(OSP_GC_ASAN)
+#define OSP_GC_NO_ASAN __attribute__((no_sanitize("address")))
 #else
 #define OSP_GC_NO_ASAN
 #endif
 
-// Treat every aligned word in [lo,hi) as a candidate pointer; mark & enqueue any
-// that names a managed object, caching the last hit page so sequential pointer
-// arrays skip the page hash table (#516).
+#include "memory_gc_ahead.h"
+
+// Treat every aligned word in [lo,hi) as a candidate pointer, and queue those
+// that can name a managed block.
 OSP_GC_NO_ASAN
-static void gc_scan_range_cached(uintptr_t lo, uintptr_t hi, OspGcPage **last_page_io) {
+static void gc_scan_words(uintptr_t lo, uintptr_t hi) {
   if (g_lowest > g_highest) {
     return;
   }
   uintptr_t lo_bound = g_lowest, span = g_highest - lo_bound;
-  OspGcPage *last_page = *last_page_io;
-  uintptr_t last_key = (uintptr_t)last_page;
   uintptr_t p = (lo + (OSP_GC_WORD - 1)) & ~(OSP_GC_WORD - 1);
   for (; p + OSP_GC_WORD <= hi; p += OSP_GC_WORD) {
     uintptr_t w = *(const OspGcWord *)p;
-    if (__builtin_expect((w - lo_bound) > span || (w & (OSP_GC_WORD - 1)) != 0, 1)) {
-      continue;
-    }
-    uintptr_t key = w & ~(uintptr_t)0xFFFF;
-    OspGcPage *page = (key == last_key) ? last_page : gc_page_of(w);
-    if (page) {
-      last_page = page;
-      last_key = key;
-      OspGcMeta *e = gc_page_cell(page, w);
-      if (e) {
-        gc_mark_entry(w, e, page);
-      }
-    } else if (g_tab_count != 0) {
-      OspGcMeta *e = gc_table_lookup(w);
-      if (e) {
-        gc_mark_entry(w, e, NULL);
-      }
+    if (__builtin_expect((w - lo_bound) <= span && (w & (OSP_GC_WORD - 1)) == 0, 0)) {
+      gc_queue_word(w);
     }
   }
-  *last_page_io = last_page;
 }
 
 static void gc_scan_range(uintptr_t lo, uintptr_t hi) {
-  OspGcPage *last_page = NULL;
-  gc_scan_range_cached(lo, hi, &last_page);
+  gc_scan_words(lo, hi);
+  gc_settle_words();
 }
 
 #endif

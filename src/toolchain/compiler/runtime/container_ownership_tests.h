@@ -16,6 +16,12 @@ extern long g_checks;
 size_t osp_arc_live_objects(void);
 
 // The header memory_arc.c puts at body-16: { int64 meta; int32 rc; uint32 size }.
+// The bytes of a block, from the last word of the same header.
+static inline uint32_t size_of(const void *body) {
+  uint32_t size;
+  memcpy(&size, (const char *)body - 4, sizeof size);
+  return size;
+}
 static inline int32_t rc_of(const void *body) {
   int32_t v;
   memcpy(&v, (const char *)body - 8, sizeof v);

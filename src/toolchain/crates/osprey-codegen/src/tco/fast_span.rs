@@ -18,11 +18,9 @@ use super::self_loop::{
 };
 use crate::builder::Codegen;
 use crate::error::Result;
+use crate::list_cursor::CURSOR as READ_CURSOR;
 use crate::llty::Value;
 use osprey_ast::Expr;
-
-/// `OspreyListCursor` in `collection_runtime.h`: `{ from, count, slots }`.
-const READ_CURSOR: &str = "{ i64, i64, i64* }";
 
 /// One invariant list whose chunk covers `[start, end)` on the fast path.
 #[derive(Clone)]
@@ -279,7 +277,10 @@ fn probe_read_span(
     let from = load_cursor_field(cg, &scratch, 0, "i64");
     let count = load_cursor_field(cg, &scratch, 1, "i64");
     let slots = load_cursor_field(cg, &scratch, 2, "i64*");
+    let packed = load_cursor_field(cg, &scratch, 3, "i64");
+    let in_words = cg.emit_reg(format!("icmp eq i64 {packed}, 0"));
     let covers = span_covers_range(cg, &from, &count, start, want);
+    let covers = cg.emit_reg(format!("and i1 {covers}, {in_words}"));
     cg.emit(format!(
         "br i1 {covers}, label %{next_ok}, label %{slow_pre}"
     ));

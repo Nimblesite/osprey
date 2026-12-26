@@ -74,20 +74,20 @@ mutate() {
     fn == "sumFiltered" && fault == "filter-alloc-in-loop" && /^L1:/ {
       print; print "  %rm1 = call i8* @osp_alloc(i64 16)"; changed++; next
     }
-    fn == "sumFiltered" && fault == "filter-flip-pred" && !done_mut && /icmp sgt i64 %r30, %\$p1/ {
+    fn == "sumFiltered" && fault == "filter-flip-pred" && !done_mut && /icmp sgt i64 %r[0-9]+, %\$p1/ {
       sub(/icmp sgt/, "icmp sle"); changed++; done_mut = 1
     }
     fn == "sumMapped" && fault == "map-alloc-in-loop" && /^L1:/ {
       print; print "  %rm1 = call i8* @osp_alloc(i64 16)"; changed++; next
     }
-    fn == "sumMapped" && fault == "map-drop-mul" && !done_mut && /mul i64 %r30, 3/ {
-      sub(/mul i64 %r30, 3/, "mul i64 %r30, 1"); changed++; done_mut = 1
+    fn == "sumMapped" && fault == "map-drop-mul" && !done_mut && /mul i64 %r[0-9]+, 3$/ {
+      sub(/, 3$/, ", 1"); changed++; done_mut = 1
     }
-    fn == "sumChain" && fault == "chain-drop-scale" && !done_mut && /mul i64 %r30, 2/ {
-      sub(/mul i64 %r30, 2/, "mul i64 %r30, 1"); changed++; done_mut = 1
+    fn == "sumChain" && fault == "chain-drop-scale" && !done_mut && /mul i64 %r[0-9]+, 2$/ {
+      sub(/, 2$/, ", 1"); changed++; done_mut = 1
     }
-    fn == "countFiltered" && fault == "count-drop-inc" && !done_mut && /add i64 %r33, %r32/ {
-      sub(/add i64 %r33, %r32/, "add i64 %r33, 0"); changed++; done_mut = 1
+    fn == "countFiltered" && fault == "count-drop-inc" && !done_mut && /add i64 %r[0-9]+, %r[0-9]+$/ {
+      sub(/, %r[0-9]+$/, ", 0"); changed++; done_mut = 1
     }
     fn == "tallySplit" && fault == "tally-alloc-in-loop" && /^L7:/ {
       print; print "  %rm1 = call i8* @osp_alloc(i64 24)"; changed++; next

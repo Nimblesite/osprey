@@ -169,6 +169,26 @@ static void t_byte_views(OspreyList *list, const unsigned char *image) {
 // [BUILTIN-FILE-BYTES] Bytes come back unsigned and whole through every NUL; a
 // count past the end stops at the end; the caller's bad numbers and a missing
 // file are errors naming the operation and the subject.
+#ifndef _WIN32
+/* A pipe is read from its start to its end, and nowhere else. */
+static void t_read_pipe_bytes(void) {
+  static const unsigned char sent[] = {7, 0, 255, 10};
+  for (int64_t offset = 0; offset < 2; offset++) {
+    int ends[2];
+    char path[32];
+    CHECK(pipe(ends) == 0 && write(ends[1], sent, sizeof sent) == (ssize_t)sizeof sent && close(ends[1]) == 0);
+    CHECK(snprintf(path, sizeof path, "/dev/fd/%d", ends[0]) > 0);
+    osp_io_error_clear();
+    OspreyList *got = osprey_read_file_bytes(path, offset, 100);
+    CHECK((got != NULL) == (offset == 0) && (osp_io_error() == NULL) == (offset == 0));
+    for (size_t i = 0; got != NULL && i < sizeof sent; i++) CHECK(osprey_list_get(got, (int64_t)i) == sent[i]);
+    CHECK(got == NULL || osprey_list_length(got) == (int64_t)sizeof sent);
+    osp_release(got);
+    CHECK(close(ends[0]) == 0);
+  }
+}
+#endif
+
 static void t_read_file_bytes(void) {
 #ifndef _WIN32
   /* A character device has no regular-file length hint. Read past two
@@ -177,6 +197,7 @@ static void t_read_file_bytes(void) {
   CHECK(zeros != NULL && osprey_list_length(zeros) == 131073);
   CHECK(osprey_list_get(zeros, 65536) == 0 && osprey_list_get(zeros, 131072) == 0);
   osp_release(zeros);
+  t_read_pipe_bytes();
 #endif
   unsigned char image[1024];
   for (size_t i = 0; i < sizeof image; i++) image[i] = (unsigned char)(i * 7);
@@ -198,7 +219,10 @@ static void t_read_file_bytes(void) {
       int64_t word = -1;
       CHECK(osprey_list_read_chunk(list, 0, &word, &cursor));
       CHECK(word == image[spans[s].offset]);
-      CHECK(cursor.count == 0); /* Packed bytes cannot expose i64 slots. */
+      /* The cursor covers the whole span, one byte to an element. */
+      CHECK(cursor.packed == 1 && cursor.from == 0 && cursor.count == spans[s].expected);
+      const unsigned char *bytes = (const unsigned char *)(const void *)cursor.slots;
+      for (int64_t i = 0; i < cursor.count; i++) CHECK(bytes[i] == image[spans[s].offset + i]);
     }
     for (int64_t i = 0; i < spans[s].expected; i++) {
       CHECK(osprey_list_get(list, i) == image[spans[s].offset + i]);

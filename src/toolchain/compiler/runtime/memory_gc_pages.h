@@ -3,7 +3,7 @@
 // after the heap table, whose static state it shares.
 //
 // A block of at most OSP_GC_SMALL_MAX bytes is a cell of a page: an aligned
-// 64 KiB region holding cells of one size, with each cell's size and flags in an
+// 16 KiB region holding cells of one size, with each cell's size and flags in an
 // array at the head of the page, outside the cells. An address finds its page
 // by masking, so the trace reaches a cell's state without the heap table, and
 // an allocation is a cell taken from a page rather than a libc block entered
@@ -11,8 +11,6 @@
 #ifndef OSPREY_GC_PAGES_H
 #define OSPREY_GC_PAGES_H
 
-#define OSP_GC_PAGE_BYTES ((size_t)1u << 16)
-#define OSP_GC_PAGE_MASK (~(uintptr_t)(OSP_GC_PAGE_BYTES - 1))
 #define OSP_GC_GRAIN ((size_t)16)        // cell sizes step by this; also the cell alignment
 #define OSP_GC_SMALL_MAX ((size_t)2048)  // the largest block a page serves (#565: covers cap=256 flat lists)
 #define OSP_GC_CLASSES (OSP_GC_SMALL_MAX / OSP_GC_GRAIN)
@@ -45,7 +43,7 @@ static int g_pages_off = 0; // OSPREY_GC_PAGES=0: every block is a table block
 // --- the page set --------------------------------------------------------------
 
 static inline size_t gc_page_hash(uintptr_t key, unsigned shift) {
-  return (size_t)(((uint64_t)(key >> 16) * 0x9E3779B97F4A7C15ull) >> shift);
+  return (size_t)(((uint64_t)(key / OSP_GC_PAGE_BYTES) * 0x9E3779B97F4A7C15ull) >> shift);
 }
 
 static unsigned gc_pages_shift_for(size_t cap) {
@@ -121,22 +119,23 @@ static inline OspGcPage *gc_page_of(uintptr_t w) {
   return NULL;
 }
 
-// The state of the cell whose first byte is `w`, or NULL when `w` is anything
-// else: a byte inside a cell, the page's header, a dead or never-used cell.
-// Checks immutable `ncells` and atomic `mark` so sibling threads can probe safely
-// while the page's owner allocates from it lock-free (#516).
-static inline __attribute__((no_sanitize("address"))) OspGcMeta *gc_page_cell(
-    OspGcPage *page, uintptr_t w) {
+// Where the state of the cell whose first byte is `w` is kept, or NULL when `w` is
+// inside a cell or in the page's header. The cell may be dead or never used.
+// Reads only what never changes, so sibling threads can probe safely while the
+// page's owner allocates from it lock-free (#516).
+static inline OspGcMeta *gc_page_state(OspGcPage *page, uintptr_t w) {
   if (w < page->cells) {
     return NULL;
   }
   uint32_t offset = (uint32_t)(w - page->cells);
   uint32_t index = (uint32_t)(((uint64_t)offset * page->recip) >> 32);
-  if (index >= page->ncells || index * page->cell != offset) {
-    return NULL;
-  }
-  OspGcMeta *meta = &page->meta[index];
-  return (gc_mark_load(meta) & GC_USED) ? meta : NULL;
+  return index >= page->ncells || index * page->cell != offset ? NULL : &page->meta[index];
+}
+
+// The same for a cell in use, and NULL for any other.
+static inline OspGcMeta *gc_page_cell(OspGcPage *page, uintptr_t w) {
+  OspGcMeta *meta = gc_page_state(page, w);
+  return meta != NULL && (gc_mark_load(meta) & GC_USED) ? meta : NULL;
 }
 
 static inline uintptr_t gc_cell_at(const OspGcPage *page, uint32_t index) {
@@ -147,29 +146,83 @@ static inline uintptr_t gc_cell_at(const OspGcPage *page, uint32_t index) {
 
 // Aligned storage for one page. A symbolic run keeps every block in the table,
 // where the engine tracks each one as an object of its own.
+//
+// Pages are cut from maps of OSP_GC_PAGE_BATCH of them: one map a page cost every
+// short program a dozen calls before its first line. A page nobody has written to
+// takes no memory. An address sanitizer looks for pointers only in what libc
+// handed out, so under it, and off POSIX, each page is a libc block.
+#define OSP_GC_PAGE_BATCH ((size_t)64)
+#if !defined(_WIN32) && !defined(OSP_SYMBOLIC) && !defined(OSP_GC_ASAN) && !defined(__wasm__)
+#include <sys/mman.h>
+
+static uintptr_t g_uncut = 0; // the next page of the last map
+static uintptr_t g_uncut_end = 0;
+
 static OspGcPage *gc_page_map(void) {
-#if defined(OSP_SYMBOLIC)
-  return NULL;
-#elif defined(_WIN32)
-  return (OspGcPage *)_aligned_malloc(OSP_GC_PAGE_BYTES, OSP_GC_PAGE_BYTES);
-#else
-  void *page = NULL;
-  return posix_memalign(&page, OSP_GC_PAGE_BYTES, OSP_GC_PAGE_BYTES) == 0 ? (OspGcPage *)page : NULL;
-#endif
+  if (g_uncut == g_uncut_end) {
+    size_t bytes = (OSP_GC_PAGE_BATCH + 1) * OSP_GC_PAGE_BYTES;
+    void *map = mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (map == MAP_FAILED) {
+      return NULL;
+    }
+    // The ends that alignment leaves over are address space only.
+    g_uncut = ((uintptr_t)map + OSP_GC_PAGE_BYTES - 1) & OSP_GC_PAGE_MASK;
+    g_uncut_end = g_uncut + OSP_GC_PAGE_BATCH * OSP_GC_PAGE_BYTES;
+  }
+  OspGcPage *page = (OspGcPage *)g_uncut;
+  g_uncut += OSP_GC_PAGE_BYTES;
+  return page;
 }
 
-static void gc_page_unmap(OspGcPage *page) {
-#if defined(_WIN32)
-  _aligned_free(page);
+static void gc_page_unmap(OspGcPage *page) { (void)munmap(page, OSP_GC_PAGE_BYTES); }
+
+#elif defined(OSP_SYMBOLIC)
+static OspGcPage *gc_page_map(void) { return NULL; }
+static void gc_page_unmap(OspGcPage *page) { (void)page; }
+#elif defined(_WIN32)
+static OspGcPage *gc_page_map(void) {
+  return (OspGcPage *)_aligned_malloc(OSP_GC_PAGE_BYTES, OSP_GC_PAGE_BYTES);
+}
+static void gc_page_unmap(OspGcPage *page) { _aligned_free(page); }
 #else
-  free(page);
+static OspGcPage *gc_page_map(void) {
+  void *page = NULL;
+  return posix_memalign(&page, OSP_GC_PAGE_BYTES, OSP_GC_PAGE_BYTES) == 0 ? (OspGcPage *)page : NULL;
+}
+static void gc_page_unmap(OspGcPage *page) { free(page); }
 #endif
+
+// Pages that a collection emptied. The heap grows back by the same amount before
+// the next collection, so they wait here for it: to give them back meant a map, an
+// unmap and sixteen page faults for each of them at every collection.
+static OspGcPage *g_spare = NULL;
+static size_t g_nspare = 0;
+
+static OspGcPage *gc_page_get(void) {
+  OspGcPage *page = g_spare;
+  if (page == NULL) {
+    return gc_page_map();
+  }
+  g_spare = page->next;
+  g_nspare--;
+  return page;
+}
+
+// Keep an emptied page while the heap may still need it, else give it back.
+static void gc_page_drop(OspGcPage *page, size_t wanted) {
+  if (g_nspare >= wanted) {
+    gc_page_unmap(page);
+    return;
+  }
+  page->next = g_spare;
+  g_spare = page;
+  g_nspare++;
 }
 
 // A fresh page of `cell`-byte cells, entered in the set. The header and the
 // state array come first, then the cells from the next aligned address.
 static OspGcPage *gc_page_new(size_t cell) {
-  OspGcPage *page = gc_pages_reserve() ? gc_page_map() : NULL;
+  OspGcPage *page = gc_pages_reserve() ? gc_page_get() : NULL;
   if (!page) {
     return NULL;
   }
@@ -318,8 +371,10 @@ static void gc_page_sweep(OspGcPage *page) {
 }
 
 // Sweep every page: pages with zero marked cells drop in O(1) without walking
-// their cells (#516); surviving pages with room go back under their class.
-static void gc_pages_sweep(void) {
+// their cells (#516); surviving pages with room go back under their class. Then
+// re-arm the budget, now that `held` bytes are down to g_bytes, and keep the
+// emptied pages it will use.
+static void gc_pages_sweep(size_t leaves, size_t held) {
   OspGcPage *empty = NULL;
   memset(g_room, 0, sizeof g_room);
   for (size_t i = 0; i < g_pages_cap; i++) {
@@ -340,10 +395,15 @@ static void gc_pages_sweep(void) {
       *list = page;
     }
   }
+  gc_budget_rearm(leaves, held);
+  size_t wanted = (g_thresh - g_bytes) / OSP_GC_PAGE_BYTES;
+  while (g_nspare > wanted) {
+    gc_page_unmap(gc_page_get());
+  }
   while (empty) {
     OspGcPage *next = empty->next;
     gc_pages_remove(empty);
-    gc_page_unmap(empty);
+    gc_page_drop(empty, wanted);
     empty = next;
   }
 }

@@ -5,13 +5,14 @@
 //!
 //! Cursor fields (`from`, `count`, `slots`) live in non-escaping scalar
 //! allocas so LLVM `mem2reg` keeps them in CPU registers across the loop. The
-//! `{ i64, i64, i64* }` ABI struct is touched only on the cold miss path.
+//! `CURSOR` ABI struct is touched only on the cold miss path.
 
 use crate::builder::Codegen;
 use crate::llty::Value;
 
-/// `OspreyListCursor` in `collection_runtime.h`: first index, count, elements.
-const CURSOR: &str = "{ i64, i64, i64* }";
+/// `OspreyListCursor` in `collection_runtime.h`: first index, count, elements,
+/// and whether each element is one byte instead of a word.
+pub(crate) const CURSOR: &str = "{ i64, i64, i64*, i64 }";
 
 /// Non-escaping scalar cursor slots plus cold-miss ABI scratch (#619).
 #[derive(Clone)]
@@ -19,6 +20,7 @@ pub(crate) struct ReadCursor {
     from: String,
     count: String,
     slots: String,
+    packed: String,
     scratch: String,
 }
 
@@ -71,14 +73,17 @@ fn alloc_cursor(cg: &mut Codegen, header: &str) -> ReadCursor {
     let from = cg.hoist_slot("i64");
     let count = cg.hoist_slot("i64");
     let slots = cg.hoist_slot("i64*");
+    let packed = cg.hoist_slot("i64");
     let scratch = cg.hoist_slot(CURSOR);
     cg.emit_on_loop_entry(header, &format!("store i64 0, i64* {from}"));
     cg.emit_on_loop_entry(header, &format!("store i64 0, i64* {count}"));
     cg.emit_on_loop_entry(header, &format!("store i64* null, i64** {slots}"));
+    cg.emit_on_loop_entry(header, &format!("store i64 0, i64* {packed}"));
     ReadCursor {
         from,
         count,
         slots,
+        packed,
         scratch,
     }
 }
@@ -138,6 +143,31 @@ fn copy_scratch_to_slots(cg: &mut Codegen, at: &ReadCursor) {
     cg.emit(format!("store i64 {from_val}, i64* {}", at.from));
     cg.emit(format!("store i64 {count_val}, i64* {}", at.count));
     cg.emit(format!("store i64* {base_val}, i64** {}", at.slots));
+    let packed_src = cg.emit_reg(field_of(&at.scratch, 3));
+    let packed_val = cg.emit_reg(format!("load i64, i64* {packed_src}"));
+    cg.emit(format!("store i64 {packed_val}, i64* {}", at.packed));
+}
+
+/// The element at `index` of the run that starts at `base`: a byte of a packed
+/// list, a word of any other.
+fn read_near(cg: &mut Codegen, base: &str, index: &str, packed: &str) -> String {
+    let packed = cg.emit_reg(format!("load i64, i64* {packed}"));
+    let is_packed = cg.emit_reg(format!("icmp ne i64 {packed}, 0"));
+    let (narrow, wide, joined) = cg.diamond(&is_packed);
+    cg.start_block(&narrow);
+    let bytes = cg.emit_reg(format!("bitcast i64* {base} to i8*"));
+    let slot = cg.emit_reg(format!("getelementptr i8, i8* {bytes}, i64 {index}"));
+    let byte = cg.emit_reg(format!("load i8, i8* {slot}"));
+    let byte = cg.emit_reg(format!("zext i8 {byte} to i64"));
+    let narrow = cg.snapshot_to(&joined);
+    cg.start_block(&wide);
+    let slot = cg.emit_reg(format!("getelementptr i64, i64* {base}, i64 {index}"));
+    let word = cg.emit_reg(format!("load i64, i64* {slot}"));
+    let wide = cg.snapshot_to(&joined);
+    cg.start_block(&joined);
+    cg.emit_reg(format!(
+        "phi i64 [ {byte}, %{narrow} ], [ {word}, %{wide} ]"
+    ))
 }
 
 fn read_at(cg: &mut Codegen, list: &str, index: &str, at: &ReadCursor) -> (String, String) {
@@ -150,8 +180,7 @@ fn read_at(cg: &mut Codegen, list: &str, index: &str, at: &ReadCursor) -> (Strin
 
     cg.start_block(&hit);
     let base = cg.emit_reg(format!("load i64*, i64** {}", at.slots));
-    let slot = cg.emit_reg(format!("getelementptr i64, i64* {base}, i64 {index}"));
-    let near = cg.emit_reg(format!("load i64, i64* {slot}"));
+    let near = read_near(cg, &base, index, &at.packed);
     let hit = cg.snapshot_to(&joined);
 
     cg.start_block(&miss);

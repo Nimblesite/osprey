@@ -107,5 +107,6 @@ void gc_test_child_prints(const char *self, const char *setup, const char *flag,
 void pages_off_child(void);
 void mark_stack_refused_child(void);
 void t_size_class_pages(const char *self);
+void t_budget_grows_with_garbage(void);
 
 #endif

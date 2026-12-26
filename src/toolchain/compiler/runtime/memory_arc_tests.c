@@ -151,10 +151,10 @@ static void exhaust_worklist(void) {
   g_wl_top = g_wl_cap; // the next push has to grow
   arc_wl_push((uintptr_t)1);
 }
+#define ARC_FAR_BODY ((uintptr_t)3 << 30)
 static void exhaust_registry(void) {
   g_refuse_calloc = 1;
-  g_used = g_cap; // the next insert has to grow
-  (void)osp_alloc_tagged((int64_t)REFUSED_BYTES, OSP_MEM_RAW);
+  arc_insert(ARC_FAR_BODY); // no leaf there yet, so it needs a page
 }
 static void t_allocator_refusal(void) {
   const size_t stride = 2 * sizeof(uintptr_t), limit = SIZE_MAX / stride;
@@ -177,44 +177,40 @@ static void t_allocator_refusal(void) {
   CHECK(osp_arc_live_objects() == live);
   dies_naming(exhaust_worklist, "ARC release worklist exhausted", OSP_HEAP_EXHAUSTED_STATUS);
   dies_naming(exhaust_registry, "ARC allocation registry exhausted", OSP_HEAP_EXHAUSTED_STATUS);
-  CHECK(g_wl_top <= g_wl_cap && g_used < g_cap); // the children changed only themselves
+  CHECK(g_wl_top <= g_wl_cap && !arc_holds(ARC_FAR_BODY)); // the children changed only themselves
 }
-// [GC-ARC-PERCEUS] A cluster whose home is the last bucket wraps through zero.
-// Use registry keys directly to make the collision independent of malloc and ASLR.
-static void t_wrapped_cluster(void) {
-  uintptr_t keys[3];
-  CHECK(arc_find(8) == NULL);
-  CHECK(arc_grow());
-  uintptr_t key = 8;
-  for (size_t i = 0; i < 3; ++i) {
-    while (arc_hash(key, g_cap) != g_cap - 1) key += 8;
-    keys[i] = key;
-    CHECK(arc_lookup_body(key) == NULL);
-    arc_insert(key);
-    CHECK(*arc_missed(key) != key);
-    key += 8;
+// [MEM-ARC-REGISTRY] Membership is exact: a body is one, its neighbours in the same word of
+// bits are not, nor is an address inside it, and removing it leaves the others.
+static void holds_only(const uintptr_t *bodies, size_t count) {
+  for (size_t i = 0; i < count; ++i) {
+    CHECK(arc_holds(bodies[i]) && arc_lookup_body(bodies[i]) == arc_hdr((void *)bodies[i]));
+    CHECK(!arc_holds(bodies[i] + 1) && !arc_holds(bodies[i] + 4) && !arc_holds(bodies[i] - 8));
   }
-  // [MEM-ARC-RECENT] A member a lookup confirmed answers from the recent cache, an in-range
-  // non-member twice from the missed cache, an out-of-range non-member skips both caches, and
-  // removal clears the recent entry it leaves behind.
-  uintptr_t in_range_stranger = keys[0] + 8;
-  uintptr_t out_of_range_stranger = key;
-  CHECK(arc_lookup_body(keys[0]) == arc_hdr((void *)keys[0]) && *arc_recent(keys[0]) == keys[0]);
-  CHECK(arc_lookup_body(keys[0]) == arc_hdr((void *)keys[0]));
-  CHECK(arc_lookup_body(in_range_stranger) == NULL &&
-        *arc_missed(in_range_stranger) == in_range_stranger);
-  CHECK(arc_lookup_body(in_range_stranger) == NULL);
-  CHECK(arc_lookup_body(out_of_range_stranger) == NULL);
-  arc_insert(in_range_stranger);
-  CHECK(*arc_missed(in_range_stranger) != in_range_stranger &&
-        arc_lookup_body(in_range_stranger) == arc_hdr((void *)in_range_stranger));
-  arc_remove(arc_find(in_range_stranger));
-  for (size_t i = 0; i < 3; ++i) {
-    CHECK(arc_find(keys[i]) == &g_tab[g_cap - 1]);
-    arc_remove(arc_find(keys[i]));
-    CHECK(arc_find(keys[i]) == NULL && g_present == 2 - i);
+}
+static void t_registry_is_exact(void) {
+  const uintptr_t leaf = (uintptr_t)1 << ARC_LEAF_SHIFT;
+  const uintptr_t first = g_arc_window_page << ARC_LEAF_SHIFT;
+  const uintptr_t past = first + ARC_WINDOW_SLOTS * leaf;
+  // both ends of a leaf, both ends of the window, the leaf before it and the one after it
+  const uintptr_t bodies[] = {first + leaf - 16, first + leaf, first + 16, past - 16, past + 16,
+                              first - 16, past + (leaf << ARC_NODE_SHIFT) + 64};
+  const size_t count = sizeof(bodies) / sizeof(bodies[0]);
+  size_t held = g_present;
+  CHECK(!arc_holds(0) && !arc_holds(UINTPTR_MAX) && arc_lookup_body(0) == NULL);
+  for (size_t i = 0; i < count; ++i) {
+    CHECK(!arc_holds(bodies[i]));
+    arc_insert(bodies[i]);
+    CHECK(g_present == held + i + 1);
   }
-  CHECK(*arc_recent(keys[0]) != keys[0] && arc_lookup_body(keys[0]) == NULL);
+  holds_only(bodies, count);
+#if UINTPTR_MAX > UINT32_MAX
+  CHECK(arc_holds_far(bodies[4] | ((uintptr_t)0xb4 << 56))); // a tagged address is the same body
+#endif
+  for (size_t i = 0; i < count; ++i) {
+    arc_remove(bodies[i]);
+    CHECK(!arc_holds(bodies[i]) && g_present == held + count - i - 1);
+    holds_only(bodies + i + 1, count - i - 1);
+  }
 }
 
 // [MEM-HEAP-CEILING] A heap that keeps everything ends at its ceiling, naming the limit, a
@@ -233,7 +229,7 @@ static void fill_past_the_ceiling(void) {
 }
 static void t_heap_ceiling(void) {
   static void *parked[CEILING_PARKED];
-  size_t unlimited = g_heap_limit, limit = 0, peak = 0, request = 0;
+  size_t unlimited = heap_room(0, SIZE_MAX), limit = 0, peak = 0, request = 0;
   dies_naming(fill_past_the_ceiling, "osprey: heap limit exceeded: backend=arc", OSP_HEAP_EXHAUSTED_STATUS);
   CHECK(sscanf(g_seen, "osprey: heap limit exceeded: backend=arc limit_bytes=%zu peak_bytes=%zu request_bytes=%zu",
                &limit, &peak, &request) == 3);
@@ -322,7 +318,7 @@ static void t_worklist_keeps_every_address(void) {
 int main(void) {
   // Precedes the first allocation: arc_arm_debug() latches once, forever.
   (void)setenv("OSPREY_ARC_DEBUG", "2", 1);
-  t_wrapped_cluster();
+  t_registry_is_exact();
   t_alloc_and_tags(); t_alloc_sizes_oom();
   t_retain_release(); t_release_unique_collect(); t_reclaim_reuse();
   t_scribble_bypasses_pool(); t_untracked_reclaim();

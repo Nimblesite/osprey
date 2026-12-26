@@ -289,6 +289,9 @@ static void check_count_follows_references(char *text) {
   CHECK(osp_mem_string_length(text) == 9 && memcmp(text, "head\0tail", 10) == 0);
 }
 
+extern void *volatile g_forever;
+void *volatile g_forever;
+
 // An immortal string is never retired; a retired one is no String whether
 // parked on the pool or handed back to libc, and the next string of its size
 // class answers for itself.
@@ -298,6 +301,7 @@ static void check_immortal_and_retired(void) {
   CHECK(forever != NULL && retired != NULL && again != NULL);
   memcpy(forever, "never", 6);
   osp_mem_immortal(forever);
+  g_forever = forever; // so that a leak checker sees who still has it
   CHECK(rc_of(forever) == -1 && osp_mem_string_length(forever) == 5);
   osp_release(forever);
   memcpy(retired, "gone!", 6);

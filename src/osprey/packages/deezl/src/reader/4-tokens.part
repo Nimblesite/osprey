@@ -1,0 +1,50 @@
+// ---- which token a place in the machine means, where only some tokens can come. 0 is none yet, -1 a word that is taken, and
+// a number from `deepFrom` on a text with brackets inside, whose end is found by counting them
+deepFrom = 2048
+type Wordy =
+    net : Net
+    start : int
+    words : List<string>
+    skip : int
+type Ended =
+    symbols : List<int>
+    deeps : List<int>
+endOf_ (net, all, i) = match bitAt (net, i)
+    Ends_ symbol => all(symbols = addNew (all.symbols, symbol))
+    Deep _ _ _ => all(deeps = addNew (all.deeps, i))
+    _ => all
+endedIn (net, items) = foldList (items, Ended(symbols = [], deeps = []), \(all, i) => endOf_ (net, all, i))
+symbolOfDeep (net, i) = match bitAt (net, i)
+    Deep _ _ next => match bitAt (net, next)
+        Ends_ symbol => symbol
+        _ => -1
+    _ => -1
+isTaken (with, reserved, symbol) = isWordKind (tokenAt (with.words, symbol)) && listContains (reserved, bareWord (tokenAt (with.words, symbol)))
+bareWord kind = slice (kind, 1, wrapSub (length kind, 1))
+deepAt (net, all, i) = match bitAt (net, i)
+    Deep open close _ => listConcat (all, [open, close, toString (wrapAdd (symbolOfDeep (net, i), 1))])
+    _ => all
+deepsBefore (net, i) = try (intDiv (length (foldList (range (0, i) |> toList, [], \(all, k) => deepAt (net, all, k))), 3)) ?: 0
+pickFrom (with, reserved, asked, ended) =
+    taken = foldList (ended.symbols, false, \(yes, symbol) => yes || isTaken (with, reserved, symbol))
+    deep = filterList (ended.deeps, \i => listContains (asked, symbolOfDeep (with.net, i)))
+    fits = filterList (ended.symbols, \symbol => listContains (asked, symbol) && (!taken || isWordKind (tokenAt (with.words, symbol))))
+    if
+        !(isEmpty deep) => [wrapAdd (deepFrom, deepsBefore (with.net, listGet (deep, 0) ?: 0))]
+        listContains (ended.symbols, with.skip) => [wrapAdd (with.skip, 1)]
+        !(isEmpty fits) => mapList (fits, \symbol => wrapAdd (symbol, 1))
+        else => [if taken => -1 else 0]
+partOfWord (tokens, kind) = if isWordKind kind => Exactly (bareWord kind) else foldList (tokens, Either [], \(found, one) => if nameOfToken one == kind => one else found)
+addToken (with, part, symbol, anyCase_) =
+    done = addBit (with.net, Ends_ symbol)
+    put = netOf (done.net, part, done.start, anyCase_)
+    joined_ = addBit (put.net, Fork [put.start, with.start])
+    with(net = joined_.net, start = joined_.start)
+isWordy part = match part
+    Exactly _ => true
+    _ => false
+wordyFor (language, words) =
+    count = length words
+    named_ = foldList (range (1, count) |> toList, Wordy(net = Net(bits = [Fork []], loops = [=>]), start = 0, words = words, skip = count), \(with, i) => partOfWord (language.tokens, tokenAt (words, i)) |> \part => addToken (with, part, i, language.anyCase && isWordy part))
+    foldList (skipParts language, named_, \(with, part) => addToken (with, part, count, false))
+skipParts language = filterList (language.tokens, \one => howUsed one == "skip")

@@ -20,6 +20,7 @@
 #include "utf8_encode.h"
 #include "string_runtime.h"
 #include "memory_hooks.h"
+#include "string_piece.h"
 #include "string_search.h"
 
 // [PORT-STRING-NUL-OPERATIONS] Every produced text value owns its exact byte length.
@@ -54,10 +55,10 @@ int osp_is_ws_internal(unsigned char c) {
 }
 /* ---------- inspection / search (total) ---------- */
 
-/* Byte length as a fixed-width int64 (see header). NULL is length 0. */
+/* Byte length (see header), 0 of NULL. The heap knows it; a text of the program itself is walked. */
 int64_t osp_strlen(const char *s) {
     if (!s) return 0;
-    int64_t owned = osp_mem_string_length_if_nul(s);
+    int64_t owned = osp_mem_string_length(s);
     return owned >= 0 ? owned : (int64_t)strlen(s);
 }
 
@@ -154,17 +155,17 @@ char *osp_string_take(const char *s, int64_t n) {
     if (!s) return osp_string_empty_internal();
     size_t len = (size_t)osp_strlen(s);
     if (n <= 0) return osp_string_empty_internal();
-    if ((size_t)n >= len) return osp_string_dup_internal(s, len);
-    return osp_string_dup_internal(s, osp_string_cut(s, (size_t)n));
+    if ((size_t)n >= len) return string_piece(s, len);
+    return string_piece(s, osp_string_cut(s, (size_t)n));
 }
 
 char *osp_string_drop(const char *s, int64_t n) {
     if (!s) return osp_string_empty_internal();
     size_t len = (size_t)osp_strlen(s);
-    if (n <= 0) return osp_string_dup_internal(s, len);
+    if (n <= 0) return string_piece(s, len);
     if ((size_t)n >= len) return osp_string_empty_internal();
     size_t cut = osp_string_cut(s, (size_t)n);
-    return osp_string_dup_internal(s + cut, len - cut);
+    return string_piece(s + cut, len - cut);
 }
 
 /* substring: returns NULL on out-of-range or inverted indices.
@@ -173,7 +174,7 @@ char *osp_string_substring(const char *s, int64_t start, int64_t end) {
     if (!s) return NULL;
     size_t len = (size_t)osp_strlen(s);
     if (start < 0 || end < start || (size_t)end > len) return NULL;
-    return osp_string_dup_internal(s + start, (size_t)(end - start));
+    return string_piece(s + start, (size_t)(end - start));
 }
 
 /* ---------- transformation (total) ---------- */
@@ -197,7 +198,7 @@ static char *string_trim(const char *s, int at_start, int at_end) {
     size_t end = (size_t)osp_strlen(s), start = 0;
     if (at_start) while (start < end && osp_is_ws_internal((unsigned char)s[start])) start++;
     if (at_end) while (end > start && osp_is_ws_internal((unsigned char)s[end - 1])) end--;
-    return osp_string_dup_internal(s + start, end - start);
+    return string_piece(s + start, end - start);
 }
 
 char *osp_string_trim_start(const char *s) { return string_trim(s, 1, 0); }

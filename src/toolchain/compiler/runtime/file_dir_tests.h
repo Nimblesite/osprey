@@ -196,22 +196,44 @@ static void t_kind_other_and_missing_parent(void) {
 // Out-of-memory arms, forced through test_alloc.h's injector: every one is NULL
 // (or -1) with ENOMEM's reason on the channel and leaks nothing it allocated.
 
+// Reads what another process writes to a pipe while an allocation is refused.
+static void read_pipe_refused(const char *text) {
+  int ends[2];
+  CHECK(pipe(ends) == 0);
+  pid_t writer = fork();
+  if (writer == 0) {
+    (void)close(ends[0]);
+    signal(SIGPIPE, SIG_IGN); // the refused reader stops early
+    ssize_t sent = write(ends[1], text, strlen(text));
+    _exit(sent < 0 ? 1 : 0);
+  }
+  (void)close(ends[1]);
+  char path[32];
+  snprintf(path, sizeof path, "/dev/fd/%d", ends[0]);
+  CHECK(read_file(path) == NULL && strstr(osp_io_error(), "readFile") != NULL);
+  osp_alloc_fail_off();
+  (void)close(ends[0]);
+  CHECK(writer > 0 && waitpid(writer, NULL, 0) == writer);
+}
+
 static void t_read_file_out_of_memory(void) {
   char path[128];
   snprintf(path, sizeof path, "/tmp/osprey_oom_read_%ld", (long)getpid());
   CHECK(write_file(path, "small") == 5);
   long live = osp_alloc_live();
-  osp_alloc_fail_size(65536); // the first read buffer
-  CHECK(read_file(path) == NULL && strstr(osp_io_error(), "readFile") != NULL);
+  osp_alloc_fail_size(sizeof "small"); // the text of the length the file says it has
+  char *text = read_file(path);
   osp_alloc_fail_off();
+  CHECK(text != NULL && strcmp(text, "small") == 0); // a buffer that grows does it
+  free(text);
+  osp_alloc_fail_size(65536); // the first read buffer, for what says no length
+  read_pipe_refused("small");
   CHECK(osp_alloc_live() == live);
   static char big[70001];
   memset(big, 'b', sizeof big - 1);
-  CHECK(write_file(path, big) == (int64_t)(sizeof big - 1));
   live = osp_alloc_live();
   osp_alloc_fail_size(131072); // the doubled buffer once 64 KiB is full
-  CHECK(read_file(path) == NULL && strstr(osp_io_error(), "readFile") != NULL);
-  osp_alloc_fail_off();
+  read_pipe_refused(big);
   CHECK(osp_alloc_live() == live);
   (void)unlink(path);
 }

@@ -156,7 +156,7 @@ WARN_MAX ?= $(WARN) -Wstrict-prototypes -Wwrite-strings -Wimplicit-fallthrough -
 # string allocation) loses its Osprey callers and is charged to nobody. gcc on
 # x86-64 omits the pointer at -O2 by default; arm64 keeps it regardless.
 FRAME_POINTERS ?= -fno-omit-frame-pointer
-A    ?= -c -fPIC -O2 $(FRAME_POINTERS) -D_FORTIFY_SOURCE=2 -fstack-protector-strong $(WARN_MAX) -ftrapv -D_GNU_SOURCE
+A    ?= -c -fPIC -O2 $(FRAME_POINTERS) -D_FORTIFY_SOURCE=2 -fstack-protector-strong $(WARN_MAX) -fsanitize=signed-integer-overflow -fsanitize-trap=signed-integer-overflow -D_GNU_SOURCE
 B    ?= $(A) -std=c11
 OSSL ?= -DOPENSSL_SUPPRESS_DEPRECATED -DOPENSSL_API_COMPAT=30000 -Wno-deprecated-declarations
 # C unit-test flag profile: the archive hardening core, but linking an
