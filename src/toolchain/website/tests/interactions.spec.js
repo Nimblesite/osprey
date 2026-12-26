@@ -450,8 +450,10 @@ for (const width of [360, 390, 430]) {
       await expect(head.nth(1)).toContainText("Osprey (ARC)");
       expect(await right(head.nth(3)), "Osprey, Rust and checked Rust show before any scrolling").toBeLessThanOrEqual(width);
       expect(await row.first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize)), "readable figures").toBeGreaterThanOrEqual(13);
-      expect(await region.evaluate((el) => [...el.querySelectorAll("tbody td:first-child")].filter((td) => td.scrollWidth > td.clientWidth).length), "no program name is cut").toBe(0);
+      expect(await region.evaluate((el) => [...el.querySelectorAll("tbody td:first-child")]
+        .filter((td) => td.scrollWidth > td.clientWidth).map((td) => td.textContent)), "no program name is cut, even before the web font loads").toEqual([]);
 
+      await page.evaluate(() => document.fonts.ready);
       await region.evaluate((el) => { el.scrollTop = 200; el.scrollLeft = 170; });
       const pinned = async () => (await right(row.nth(1)));
       await expect.poll(async () => {
