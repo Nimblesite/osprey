@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-codegen/src/gpu_device/emit.rs
++++ b/src/toolchain/crates/osprey-codegen/src/gpu_device/emit.rs
+@@ -146,5 +146,5 @@ impl Emitter<'_> {
+             self.may_fault = true;
+             self.line(
+-                "if (lane_fault) { osprey_publish_fault(device_fault, lane, lane_fault); return; }"
++                "if (lane_fault) { osprey_publish_fault(device_fault, 0, lane_fault); return; }"
+                     .to_owned(),
+             );

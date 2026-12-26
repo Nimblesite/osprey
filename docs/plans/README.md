@@ -41,7 +41,7 @@ Take the first unfixed one before anything in the table below. Each was run on 2
 **Never worked in any release.**
 
 5. 🔴 [#917](https://github.com/Nimblesite/osprey/issues/917) memory safety: a match arm's type is believed without a check, so `n: string` over an `int` reads the number as an address and crashes. Fixed on PR 879.
-6. 🔴 [#935](https://github.com/Nimblesite/osprey/issues/935) memory safety: a `List<any>` and a `List<string>` that meet in one `if` or one literal are taken for each other, so the program reads raw memory. **Open.**
+6. 🔴 [#935](https://github.com/Nimblesite/osprey/issues/935) memory safety: a `List<any>` and a `List<string>` that meet in one `if` or one literal are taken for each other, so the program reads raw memory. Fixed on PR 879.
 7. 🔴 [#937](https://github.com/Nimblesite/osprey/issues/937) memory safety: a fault or an abort in a handler's arm goes to the handler or `try` nearest the call, which reads the payload as another type or crashes. Fixed on PR 879.
 8. 🔴 [#938](https://github.com/Nimblesite/osprey/issues/938) an abort or a fault in an arm that a spawned fiber runs stops the whole program. Fixed on PR 879: the checker refuses it.
 9. 🔴 [#939](https://github.com/Nimblesite/osprey/issues/939) once a fiber's deadline has passed, a `finally` that calls a function is silently skipped. Fixed on PR 879.
