@@ -106,6 +106,7 @@ regressions/basics/memory/self_tail_call_constant_stack.test.osp
 regressions/basics/memory/self_tail_call_constant_stack.test.ospml
 regressions/basics/memory/struct_allocation_stress.test.osp
 regressions/basics/memory/struct_allocation_stress.test.ospml
+regressions/basics/memory/typed_constant_lists.test.osp
 regressions/basics/operators/boolean_consolidated.test.osp
 regressions/basics/operators/boolean_consolidated.test.ospml
 regressions/basics/operators/equality_domain.test.osp
@@ -185,4 +186,3 @@ regressions/ownership/list_prepend_chunks.test.osp
 regressions/ownership/param_shadows_generic_fn.test.osp
 regressions/ownership/single_owner.test.osp
 regressions/ownership/union_rebuild.test.osp
-src/osprey/tests/regressions/basics/memory/typed_constant_lists.test.osp
