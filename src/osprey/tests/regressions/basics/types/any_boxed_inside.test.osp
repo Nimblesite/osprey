@@ -125,7 +125,7 @@ fn calledCase() = {
 }
 
 fn seven(c: Check<int>) = c.check(7)
-fn takes(choice: Choice<int>) = match choice {
+fn takes(choice) = match choice {
     Take { take } => take(7)
     Skip          => false
 }

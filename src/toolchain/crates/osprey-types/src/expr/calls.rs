@@ -86,7 +86,7 @@ impl Checker {
                 let ty = self.infer_expr(function, env);
                 (Some(name), ty)
             }
-            other => (None, self.infer_expr(other, env)),
+            other => (None, self.infer_called(other, env)),
         }
     }
 

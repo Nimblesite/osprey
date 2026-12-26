@@ -46,6 +46,22 @@ fn applied_type_parameter<'a>(
 
 impl Checker {
     pub(crate) fn infer_expr(&mut self, e: &Expr, env: &TypeEnv) -> Type {
+        self.infer_located(e, |checker| checker.infer_expr_raw(e, env))
+    }
+
+    /// The type `e` is called at: a field's own type, however late its record
+    /// becomes known.
+    pub(crate) fn infer_called(&mut self, e: &Expr, env: &TypeEnv) -> Type {
+        let Expr::FieldAccess { target, field } = e else {
+            return self.infer_expr(e, env);
+        };
+        let used = crate::fields::Use::Call;
+        self.infer_located(e, |checker| {
+            checker.infer_field_access(used, target, field, env)
+        })
+    }
+
+    fn infer_located(&mut self, e: &Expr, infer: impl FnOnce(&mut Self) -> Type) -> Type {
         // The innermost expression carrying a position anchors every unify
         // failure recorded while inferring it or its children.
         let outer = self.expr_position;
@@ -57,7 +73,7 @@ impl Checker {
             if let Some(error) = crate::arithmetic::constant_overflow(e) {
                 self.errors.push(error);
             }
-            let ty = self.infer_expr_raw(e, env);
+            let ty = infer(self);
             self.record_constant(e, &ty);
             if let Some(types) = &mut self.expression_types {
                 drop(types.insert(std::ptr::from_ref(e).addr(), ty.clone()));
@@ -115,7 +131,9 @@ impl Checker {
                 arguments,
                 named_arguments,
             } => self.infer_call(e, function, arguments, named_arguments, env),
-            Expr::FieldAccess { target, field } => self.infer_field_access(target, field, env),
+            Expr::FieldAccess { target, field } => {
+                self.infer_field_access(crate::fields::Use::Read, target, field, env)
+            }
             Expr::MethodCall { .. } => match crate::methods::parts(e) {
                 Some(parts) => self.infer_method_call(e, parts, env),
                 None => self.ctx.fresh(),
@@ -210,9 +228,15 @@ impl Checker {
     /// Field access retains a relation between the receiver and its field even
     /// when the receiver is a parameter whose record is fixed at a later call.
     #[inline(never)]
-    fn infer_field_access(&mut self, target: &Expr, field: &str, env: &TypeEnv) -> Type {
+    fn infer_field_access(
+        &mut self,
+        used: crate::fields::Use,
+        target: &Expr,
+        field: &str,
+        env: &TypeEnv,
+    ) -> Type {
         let tt = self.infer_expr(target, env);
-        self.infer_record_field_type(crate::fields::Use::Read, &tt, field)
+        self.infer_record_field_type(used, &tt, field)
     }
 
     pub(crate) fn infer_record_field_type(
