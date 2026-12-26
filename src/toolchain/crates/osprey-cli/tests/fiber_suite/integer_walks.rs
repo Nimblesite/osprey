@@ -1,5 +1,9 @@
 //! The recursive functions of two integers that step under a comparison, with
 //! what each one answers worked out by running it here.
+use std::collections::HashMap;
+
+/// The most calls to follow from one start: more than any walk that ends makes.
+const MOST_CALLS: usize = 512;
 
 /// The number a comparison or its other side is written with.
 const LITERAL: i128 = 10;
@@ -138,31 +142,37 @@ impl Walk {
         holds == self.calls_when
     }
 
-    /// The answer from `(a, b)`, or `None` for a walk still going after more
-    /// calls than there are values it could step through.
-    fn answer(&self, mut a: i128, mut b: i128) -> Option<i128> {
-        for _ in 0..=512 {
+    /// The answer from `(a, b)`, or `None` for a walk that does not end. Every
+    /// pair on the way has the same answer, so `known` keeps it for all of them.
+    fn answer(&self, start: (i128, i128), known: &mut HashMap<(i128, i128), i128>) -> Option<i128> {
+        let mut passed = Vec::new();
+        let (mut a, mut b) = start;
+        let answer = loop {
+            if let Some(answer) = known.get(&(a, b)) {
+                break *answer;
+            }
+            if passed.len() > MOST_CALLS {
+                return None;
+            }
+            passed.push((a, b));
             if !self.calls(a, b) {
-                return Some(a);
+                break a;
             }
             (a, b) = (self.step(self.first, a, b), self.step(self.second, a, b));
-        }
-        None
+        };
+        known.extend(passed.into_iter().map(|pair| (pair, answer)));
+        Some(answer)
     }
 
-    fn total(&self) -> Option<i128> {
+    /// The sum of the answers from every pair of starts, or `None` when the
+    /// walk from one of them does not end.
+    pub(crate) fn total(&self) -> Option<i128> {
         let (low, high) = self.starts;
-        let mut total = 0;
-        for a in low..=high {
-            for b in low..=high {
-                total += self.answer(a, b)?;
-            }
-        }
-        Some(total)
-    }
-
-    pub(crate) fn ends(&self) -> bool {
-        self.total().is_some()
+        let mut known = HashMap::new();
+        (low..=high)
+            .flat_map(|a| (low..=high).map(move |b| (a, b)))
+            .map(|start| self.answer(start, &mut known))
+            .sum()
     }
 
     /// The written rule [ERR-DEADLINE-RECURSION-BOUNDED]: under a strict
@@ -231,10 +241,4 @@ fn totalled((at, walk): (usize, &Walk)) -> String {
          match a == {high} {{ true => now  false => total{at}(wrapAdd(a, 1), now) }}\n}}\n\
          print(\"${{total{at}({low}, 0)}}\")\n"
     )
-}
-
-/// The lines [`program`] has to print.
-pub(crate) fn answers(walks: &[Walk]) -> String {
-    let totals = walks.iter().map(|walk| walk.total().unwrap_or_default());
-    totals.map(|total| total.to_string() + "\n").collect()
 }
