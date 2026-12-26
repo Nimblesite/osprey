@@ -398,7 +398,7 @@ Bayes' rule gives the first formula. $\PPV\ge\gamma$ is equivalent to $\pi s(1-\
 
 \begin{table}[H]
 \centering
-\caption{Precision of a detector with perfect recall ($s=1$) as a function of the base rate $\pi$ and the false-positive rate $\varphi$, by Proposition~\ref{prop:baserate}.}\label{tab:ppv}
+\caption{Precision of a detector with perfect recall ($s=1$) as a function of the base rate $\pi$ and the false-positive rate $\varphi$, computed from Proposition~\ref{prop:baserate}. Both axes are hypothetical values; none is a measurement.}\label{tab:ppv}
 \begin{tabular}{@{}lrrrrr@{}}
 \toprule
  & \multicolumn{5}{c}{False-positive rate $\varphi$}\\
@@ -413,11 +413,11 @@ $10^{-1}$ & 81.6\% & 91.7\% & 99.1\% & 99.9\% & 100.0\%\\
 \end{tabular}
 \end{table}
 
-Table~\ref{tab:ppv} evaluates the formula. In mature human-written code overfitting is rare: in the one repository where we know of a real case there was a single one among about 24,000 functions. At $\pi=10^{-4}$ a judge with a false-positive rate of one in a thousand produces ten false alarms for every true finding. In the output of an agent working against tests it cannot satisfy, $\pi$ can exceed $10^{-1}$ \citep{zhong2025impossiblebench,ghosh2026truthgate}, and the same judge is nearly always right. The consequences for the design are these.
+Table~\ref{tab:ppv} evaluates the formula. Its rows are assumptions, not measurements: \emph{the base rate of overfitting in real code has not been measured}, by us or, to our knowledge, by anyone. The only observation we have is a single known case among about 24,000 functions of one repository, which is an anecdote and at most a lower bound for that repository, since undetected cases are by definition not counted. We use $\pi=10^{-4}$ below purely as an illustration of the same order of magnitude; every number derived from it is a consequence of the formula under that assumption and of nothing else. Under it, a judge with a false-positive rate of one in a thousand produces ten false alarms for every true finding, and a precision of 90\% requires $\varphi\le 1.1\times10^{-5}$, about one false alarm in 100,000 clean functions. In the output of an agent working against tests it cannot satisfy, $\pi$ can exceed $10^{-1}$ \citep{zhong2025impossiblebench,ghosh2026truthgate}, and the same judge is nearly always right. The consequences for the design are these.
 
 \begin{itemize}[leftmargin=*]
 \item A step with $\varphi=0$ keeps its precision at every base rate. That is the argument for the mechanical step, independent of how much it finds.
-\item A judge that is asked about every function of a large code base needs a false-positive rate that the measurements available today cannot establish (Section~\ref{sec:measured}); $n\approx 30{,}000$ clean functions are needed to bound it by $10^{-4}$.
+\item If overfitting is as rare as the illustration assumes, a judge that is asked about every function of a large code base needs a false-positive rate that the measurements available today cannot establish (Section~\ref{sec:measured}); $n\approx 30{,}000$ clean functions are needed to bound it by $10^{-4}$. The base rate itself must be measured first, on the corpus of Section~\ref{sec:position}.
 \item Raising $\pi$ before the judge is asked raises precision. Asking only about changed code, or about code written by an agent, does so.
 \item A judgment that can afterwards be confirmed by a proof is no longer subject to the judge's false-positive rate. That is the subject of the next section.
 \end{itemize}
@@ -560,7 +560,7 @@ The case for investigating it has four parts, each resting on a result above and
 \item \emph{Independent authorship.} Overfitted functions are taken from sources that neither the judge model nor the authors of the rules produced: natural cases from repository histories and from the transcripts of coding agents of several vendors \citep{zhong2025impossiblebench,ghosh2026truthgate}, beside planted ones, which are reported separately.
 \item \emph{Realistic proportions.} Clean code is present in the share in which it occurs where the tool is used, and every figure is given beside a random-selection baseline \citep{williams2026shortcomings,petke2024magnitude}.
 \item \emph{Fixed before the run.} The corpus, its labels and the analysis are frozen before Overwatch is run on it, and no rule or prompt is changed in response to it; cases used for development form a separate set.
-\item \emph{Large enough.} The number of clean functions is chosen by Proposition~\ref{prop:baserate} for the false-positive rate that is to be shown.
+\item \emph{Large enough.} The number of clean functions is chosen by Proposition~\ref{prop:baserate} for the false-positive rate that is to be shown, and the corpus is used to estimate the base rate $\pi$, which is so far only assumed.
 \end{itemize}
 The corpus does not exist yet. Until it does, this paper's empirical content is what Section~\ref{sec:measured} states and no more.
 
