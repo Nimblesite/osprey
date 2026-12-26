@@ -33,6 +33,7 @@ typedef struct {
 static int token;
 static void *library;
 static char *program_source;
+static char build_log[512];
 
 static void *given(int *status) {
   *status = 0;
@@ -72,11 +73,21 @@ EXPORT void *clCreateProgramWithSource(void *context, unsigned count, const char
   return given(status);
 }
 
+// The program log a caller asks for is what the host's compiler said.
+static void keep_log(const char *path) {
+  FILE *file = fopen(path, "r");
+  if (!file) return;
+  build_log[fread(build_log, 1, sizeof build_log - 1, file)] = '\0';
+  (void)fclose(file);
+}
+
+// math.h stands in for the functions OpenCL C has built in: C compilers since
+// clang 16 and gcc 14 refuse a call of one that is not declared.
 EXPORT int clBuildProgram(void *a, unsigned b, void *const *c, const char *d, void *e, void *f) {
   (void)a; (void)b; (void)c; (void)d; (void)e; (void)f;
   static int built;
   const char *folder = getenv("OSPREY_TEST_KERNELS");
-  char source[512], object[512], command[1600];
+  char source[512], object[512], command[2200];
   if (!folder) return -11;
   built++;
   (void)snprintf(source, sizeof source, "%s/kernels%d.c", folder, built);
@@ -85,14 +96,19 @@ EXPORT int clBuildProgram(void *a, unsigned b, void *const *c, const char *d, vo
   if (!file) return -11;
   (void)fputs(program_source, file);
   if (fclose(file)) return -11;
-  (void)snprintf(command, sizeof command, "cc -w -O1 -ffp-contract=off -std=gnu11 -shared -fPIC '%s' -o '%s' -lm", source, object);
-  if (system(command)) return -11;
+  (void)snprintf(command, sizeof command, "cc -w -O1 -ffp-contract=off -std=gnu11 -include math.h -shared -fPIC '%s' -o '%s' -lm 2> '%s.log'",
+                 source, object, object);
+  if (system(command)) {
+    (void)snprintf(command, sizeof command, "%s.log", object);
+    keep_log(command);
+    return -11;
+  }
   library = dlopen(object, RTLD_NOW | RTLD_LOCAL);
   return library ? 0 : -11;
 }
 EXPORT int clGetProgramBuildInfo(void *a, void *b, unsigned c, size_t size, void *out, size_t *used) {
   (void)a; (void)b; (void)c; (void)used;
-  (void)snprintf(out, size, "the host compiler refused the kernels");
+  (void)snprintf(out, size, "the host compiler refused the kernels: %s", build_log);
   return 0;
 }
 
