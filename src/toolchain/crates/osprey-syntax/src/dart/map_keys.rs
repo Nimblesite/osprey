@@ -1,11 +1,11 @@
-//! [FLAVOR-DART-MAP-KEYS] An Osprey `Map` keys its entries by a string, so a
-//! Dart key is stored as the text that tells it apart from every other key of
-//! its type (`1`, `true`, `Suit.clubs`) and is read back as the key it was. A
-//! key with no such text, an object or a collection, is refused: as text, two
-//! of them would be one. Numbers that are equal are one key, so `1.0` is stored
-//! as `1` is.
+//! [FLAVOR-DART-MAP-KEYS] An Osprey `Map` keys its entries by a string. A Dart
+//! `String` key is stored as it is, and every other key as its text (`1`,
+//! `true`, `Suit.clubs`) behind [`MARK`], so `1` and `'1'` are two keys and the
+//! run can tell a key's type. A key with no text of its own, an object or a
+//! collection, is refused: as text, two of them would be one. `1` and `1.0` are
+//! one key in Dart, so only a map of `double` keys takes a whole `double`.
 use super::ast::{DartArg, DartExpr, DartInterpPart, DartType};
-use super::built::{binary, helper, ident, member};
+use super::built::{binary, helper, ident, member, method_call};
 use super::collection_ops::Kind;
 use super::collection_sets::EACH;
 use super::collection_writes::named;
@@ -14,12 +14,14 @@ use super::lower_context::named_dart_type;
 use super::lower_forms::positional_call;
 use osprey_ast::{Expr, Position};
 
+/// What the stored text of a key that is no `String` starts with.
+pub(super) const MARK: &str = "__dart#";
 /// The text a `null` key is stored as.
 const NULL_KEY: &str = "__dart#null";
 /// A key bound to be read more than once.
 const KEY: &str = "__dart#key";
 /// What a key no text stands for raises when only the run knows it.
-pub(super) const UNNAMED: &str = "UnimplementedError: a `Map` key that is an object, an enum value or a collection, where the program does not say its type";
+pub(super) const UNNAMED: &str = "UnimplementedError: a `Map` key that is an object, an enum value, a collection or a whole `double`, where the program does not say its type";
 
 /// The key type of a value of type `ty`, when that is a map.
 pub(super) fn key_type(ty: &DartType) -> Option<&DartType> {
@@ -60,12 +62,24 @@ impl Lowerer<'_> {
         if matches!(key, DartExpr::Null) {
             return Expr::Str(NULL_KEY.to_owned());
         }
-        let ty = self
+        let numbers = declared.is_some_and(|ty| is_number(ty.non_nullable()));
+        let own = self
             .expression_type_hint(key)
-            .or_else(|| declared.cloned())
             .or_else(|| matches!(key, DartExpr::Str(_)).then(string_type));
-        let Some(ty) = ty else {
-            return self.key_when_run(key);
+        let ty = match own {
+            Some(ty) if is_number(&ty) && declared.is_some_and(is_int) => {
+                return self.lower_expr(&helper("dartWholeKey", vec![key.clone()]));
+            }
+            Some(ty) if is_number(&ty) && !numbers => return self.key_when_run(key, numbers),
+            Some(ty) if is_int(&ty) && numbers => {
+                let number = method_call(key.clone(), "toDouble", Vec::new());
+                return self.lower_expr(&helper("dartNumberKey", vec![number]));
+            }
+            Some(ty) => ty,
+            None => match declared.filter(|ty| !self.is_told_when_run(ty)) {
+                Some(ty) => ty.clone(),
+                None => return self.key_when_run(key, numbers),
+            },
         };
         if is_widget_key(&ty) && self.project.is_some() {
             let label = osprey_ast::SymbolPath::new(["flutter", "Foundation", "keyLabel"]);
@@ -76,7 +90,7 @@ impl Lowerer<'_> {
             };
         }
         if matches!(ty, DartType::Nullable(_)) {
-            return self.nullable_key(key, &ty);
+            return self.nullable_key(key, &ty, declared);
         }
         match self.map_key_label(&ty, key.clone()) {
             Some(label) => self.lower_expr(&label),
@@ -85,15 +99,20 @@ impl Lowerer<'_> {
                 let construct = format!("a `Map` key of type `{named}`, whose values have no text of their own to be told apart by,");
                 self.unlowered(&construct, super::operand_order::position_of(key))
             }
-            None => self.key_when_run(key),
+            None => self.key_when_run(key, numbers),
         }
     }
 
-    fn nullable_key(&mut self, key: &DartExpr, ty: &DartType) -> Expr {
+    fn nullable_key(
+        &mut self,
+        key: &DartExpr,
+        ty: &DartType,
+        declared: Option<&DartType>,
+    ) -> Expr {
         let value = self.lower_expr(key);
         let ty = ty.non_nullable().clone();
         let outer = self.bindings.insert(KEY.to_owned(), Some(ty));
-        let present = self.lower_map_key(&ident(KEY), None);
+        let present = self.lower_map_key(&ident(KEY), declared);
         let _outer = match outer {
             Some(outer) => self.bindings.insert(KEY.to_owned(), outer),
             None => self.bindings.remove(KEY),
@@ -102,14 +121,26 @@ impl Lowerer<'_> {
         super::nullable::match_present(value, some, present, Expr::Str(NULL_KEY.to_owned()))
     }
 
-    /// A key whose type only the run knows: its text, or a `throw`.
-    fn key_when_run(&mut self, key: &DartExpr) -> Expr {
+    /// Whether the run tells which key of type `ty` a value is.
+    fn is_told_when_run(&self, ty: &DartType) -> bool {
+        let ty = ty.non_nullable();
+        is_int(ty) || is_number(ty) || is_named(ty, &["bool", "Object", "dynamic"])
+    }
+
+    /// A key whose type only the run knows: its text, or a `throw`. `numbers`
+    /// says that every key of the map is a `double`.
+    fn key_when_run(&mut self, key: &DartExpr, numbers: bool) -> Expr {
         let key = self.lower_expr(key);
         if self.project.is_none() {
             return key;
         }
         self.raises_null_check = true;
-        super::nullable::checked_result(positional_call("dartMapKey", vec![key]), UNNAMED, None)
+        let label = if numbers {
+            "dartMapNumberKey"
+        } else {
+            "dartMapKey"
+        };
+        super::nullable::checked_result(positional_call(label, vec![key]), UNNAMED, None)
     }
 
     /// Whether `ty` is known and none of its values has a text of its own.
@@ -138,8 +169,10 @@ impl Lowerer<'_> {
         match name.as_str() {
             "String" | "string" => Some(key),
             "double" | "num" => Some(helper("dartNumberKey", vec![key])),
-            _ => (args.is_empty() && shown)
-                .then(|| DartExpr::Interpolated(vec![DartInterpPart::Expr(key)])),
+            _ => (args.is_empty() && shown).then(|| {
+                let mark = DartInterpPart::Text(MARK.to_owned());
+                DartExpr::Interpolated(vec![mark, DartInterpPart::Expr(key)])
+            }),
         }
     }
 
@@ -159,8 +192,12 @@ impl Lowerer<'_> {
             "String" | "string" => Some(label),
             "int" => Some(helper("dartMapIntKey", vec![label])),
             "double" | "num" => Some(helper("dartMapDoubleKey", vec![label])),
-            "bool" => Some(is_label(label, "true")),
-            "Object" | "dynamic" => Some(helper("dartAnyKey", vec![label])),
+            "bool" => Some(is_label(label, &marked("true"))),
+            "Object" | "dynamic" => Some(DartExpr::Ternary {
+                cond: Box::new(helper("dartIsNamedKey", vec![label.clone()])),
+                then_expr: Box::new(DartExpr::Throw(Box::new(unnamed()))),
+                else_expr: Box::new(helper("dartAnyKey", vec![label])),
+            }),
             _ => self.enum_key(name, &label),
         }
     }
@@ -173,16 +210,18 @@ impl Lowerer<'_> {
         let mut cases = self.project?.enum_members.get(name)?.iter().rev();
         let last = case(cases.next()?);
         Some(cases.fold(last, |otherwise, member| DartExpr::Ternary {
-            cond: Box::new(is_label(label.clone(), &format!("{name}.{member}"))),
+            cond: Box::new(is_label(label.clone(), &marked(&format!("{name}.{member}")))),
             then_expr: Box::new(case(member)),
             else_expr: Box::new(otherwise),
         }))
     }
 
-    /// `(stored) => key`, for a map whose stored keys are not its keys.
+    /// `(stored) => key`, for a map whose stored keys are not its keys. A map
+    /// that does not say its key type has `dynamic` ones.
     fn key_reader(&mut self, map: &DartExpr) -> Option<DartExpr> {
-        let ty = self.expression_type_hint(map)?;
-        let key = key_type(&ty)?;
+        let ty = self.expression_type_hint(map);
+        let any = named_dart_type("dynamic", Position::default());
+        let key = ty.as_ref().and_then(key_type).unwrap_or(&any);
         (!is_string(key)).then_some(())?;
         let read = self.map_key_value(key, ident(EACH))?;
         Some(self.function(&[(EACH, Some(string_type()))], read, Position::default()))
@@ -328,12 +367,36 @@ fn is_label(label: DartExpr, shown: &str) -> DartExpr {
     binary("==", label, DartExpr::Str(shown.to_owned()))
 }
 
+/// The stored text of a key that is no `String` and reads `text`.
+fn marked(text: &str) -> String {
+    format!("{MARK}{text}")
+}
+
+/// `UnimplementedError(…)`, for a key the run cannot give back.
+fn unnamed() -> DartExpr {
+    let (class, why) = UNNAMED.split_once(": ").unwrap_or(("Exception", UNNAMED));
+    helper(class, vec![DartExpr::Str(why.to_owned())])
+}
+
 fn string_type() -> DartType {
     named_dart_type("String", Position::default())
 }
 
-fn is_string(ty: &DartType) -> bool {
-    matches!(ty, DartType::Named { name, .. } if name == "String")
+pub(super) fn is_string(ty: &DartType) -> bool {
+    is_named(ty, &["String"])
+}
+
+/// Whether Osprey keeps a value of type `ty` as a `float`.
+fn is_number(ty: &DartType) -> bool {
+    is_named(ty, &["double", "num"])
+}
+
+fn is_int(ty: &DartType) -> bool {
+    is_named(ty, &["int"])
+}
+
+fn is_named(ty: &DartType, names: &[&str]) -> bool {
+    matches!(ty, DartType::Named { name, .. } if names.contains(&name.as_str()))
 }
 
 /// Whether `ty` is one of Flutter's `Key`s, which Flosprey names itself.

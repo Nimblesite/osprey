@@ -163,7 +163,10 @@ impl Lowerer<'_> {
                 pos,
             } => self.lower_member_assign(target, op.as_deref(), value, *pos, out_stmts),
             DartStmt::Unlowered { construct, pos } => self.unlowered_stmt(construct, *pos),
-            DartStmt::Block(inner, bpos) => self.lower_block_stmt(inner, rest, *bpos, out_stmts),
+            DartStmt::Block(inner, bpos) => {
+                let opened = self.opened_block(inner, rest, *bpos);
+                Some(self.lower_stmts_into(&opened, std::mem::take(out_stmts), *bpos))
+            }
             DartStmt::Vars(variables) => self.lower_vars(variables, rest, out_stmts),
             DartStmt::Assign {
                 name,
@@ -522,7 +525,9 @@ impl Lowerer<'_> {
             | DartExpr::CollectionForLoop { pos, .. } => {
                 self.unlowered("control-flow element outside a list", *pos)
             }
-            DartExpr::MapElements(items, pos) => self.lower_map_elements(items, *pos),
+            DartExpr::MapElements(items, pos, ty) => {
+                self.lower_map_elements(items, *pos, ty.as_ref())
+            }
             DartExpr::MapEntry { key, value } => self.lower_map_entry(key, value),
             DartExpr::Map(entries, ty) => self.lower_map(entries, ty.as_ref()),
             DartExpr::Unary { op, operand } => self.lower_unary(op, operand),

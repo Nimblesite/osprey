@@ -75,8 +75,8 @@ impl Project<'_> {
 }
 
 /// The map, the key and the value of a body that is
-/// `map[key] ??= value; return map[key]!;`, which is what the parser makes of
-/// `return map[key] ??= value;`.
+/// `final k = key; map[k] ??= value; return map[k]!;`, which is what the parser
+/// makes of `return map[key] ??= value;`.
 fn kept(body: &DartFnBody) -> Option<(&str, &str, &DartExpr)> {
     let DartFnBody::Block(stmts, _) = body else {
         return None;
@@ -85,15 +85,17 @@ fn kept(body: &DartFnBody) -> Option<(&str, &str, &DartExpr)> {
     while let [DartStmt::Block(inner, _)] = stmts {
         stmts = inner;
     }
-    let [DartStmt::MemberAssign {
+    let [DartStmt::Vars(held), DartStmt::MemberAssign {
         target, op, value, ..
     }, DartStmt::Return(Some(answer), _)] = stmts
     else {
         return None;
     };
     let place = entry(target)?;
+    let key = held.iter().find(|var| var.name == place.1)?.init.as_ref()?;
+    let key = super::collection_writes::named(key)?;
     let is_kept = op.as_deref() == Some("??") && entry(answer) == Some(place);
-    (is_kept && place.0 != place.1).then_some((place.0, place.1, value))
+    (is_kept && place.0 != key).then_some((place.0, key, value))
 }
 
 /// The names in `map[key]`.

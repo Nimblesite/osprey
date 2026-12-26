@@ -10,6 +10,7 @@
 use super::ast::{DartExpr, DartType};
 use super::lambda_answers::Given;
 use super::lower::Lowerer;
+use super::lower_context::named_dart_type;
 use super::lower_forms::positional_call;
 use super::map_keys::{key_type, type_arguments};
 use super::parser::Parser;
@@ -46,7 +47,7 @@ impl Parser {
                 pos,
             };
         }
-        plain_entries(&items).map_or(DartExpr::MapElements(items, pos), |entries| {
+        plain_entries(&items).map_or(DartExpr::MapElements(items, pos, None), |entries| {
             DartExpr::Map(entries, None)
         })
     }
@@ -94,7 +95,7 @@ pub(super) fn literal_children(expr: &DartExpr) -> Vec<&DartExpr> {
             .collect(),
         DartExpr::MapEntry { key, value } => vec![key, value],
         DartExpr::NamedRecord(fields) => fields.iter().map(|(_, value)| value).collect(),
-        DartExpr::List(items, _, _) | DartExpr::Record(items) | DartExpr::MapElements(items, _) => {
+        DartExpr::List(items, ..) | DartExpr::Record(items) | DartExpr::MapElements(items, ..) => {
             items.iter().collect()
         }
         _ => Vec::new(),
@@ -131,10 +132,14 @@ fn plain_entries(items: &[DartExpr]) -> Option<Vec<(DartExpr, DartExpr)>> {
 
 /// The list element that yields `item`'s map: a spread yields the spread map
 /// (an absent one for `...?` yields an empty map), control flow rewrites its
-/// branches, and an entry stays the one-entry map it lowers to.
-fn map_part(item: &DartExpr) -> DartExpr {
-    let nested = |item: &DartExpr| Box::new(map_part(item));
+/// branches, and an entry is a map of its own, of the literal's type `map`.
+fn map_part(item: &DartExpr, map: &DartType) -> DartExpr {
+    let nested = |item: &DartExpr| Box::new(map_part(item, map));
     match item {
+        DartExpr::MapEntry { key, value } => {
+            let entry = (*key.clone(), *value.clone());
+            DartExpr::Map(vec![entry], Some(map.clone()))
+        }
         DartExpr::Spread {
             value,
             null_aware,
@@ -179,13 +184,65 @@ fn map_part(item: &DartExpr) -> DartExpr {
     }
 }
 
+/// The types of one entry's key and value, where they are known.
+type Sides = [Option<DartType>; 2];
+
+/// The type of `null`.
+const NULL: &str = "Null";
+
+/// The type of a map literal whose entries have the types `sides`: with
+/// `dynamic` keys when one is unknown, and without a value type when one is.
+fn map_of(sides: Vec<Sides>, pos: Position) -> DartType {
+    let (keys, values): (Vec<_>, Vec<_>) =
+        sides.into_iter().map(|[key, value]| (key, value)).unzip();
+    let some = !keys.is_empty();
+    let key = among_all(keys).unwrap_or_else(|| named_dart_type("dynamic", pos));
+    let args = [some.then_some(key), among_all(values)];
+    DartType::Named {
+        name: "Map".to_owned(),
+        args: args.into_iter().flatten().collect(),
+        pos,
+    }
+}
+
+/// The one type of values of `types`: `Object` when they differ, nullable when
+/// one is, and `None` when one is unknown.
+fn among_all(types: Vec<Option<DartType>>) -> Option<DartType> {
+    let types = types.into_iter().collect::<Option<Vec<_>>>()?;
+    let object = || named_dart_type("Object", Position::default());
+    let mut present = types
+        .iter()
+        .map(DartType::non_nullable)
+        .filter(|ty| !matches!(ty, DartType::Named { name, .. } if name == NULL));
+    let one = match present.next() {
+        Some(first) => {
+            let spelled = super::lower::dart_type_string(first);
+            let same = present.all(|ty| super::lower::dart_type_string(ty) == spelled);
+            if same { first.clone() } else { object() }
+        }
+        None if types.is_empty() => return None,
+        None => object(),
+    };
+    let nullable = types.iter().any(|ty| matches!(ty, DartType::Nullable(_)));
+    Some(if nullable {
+        DartType::Nullable(Box::new(one))
+    } else {
+        one
+    })
+}
+
 impl Lowerer<'_> {
     /// Collect the literal's maps in source order and merge them left to right.
-    pub(super) fn lower_map_elements(&mut self, items: &[DartExpr], pos: Position) -> Expr {
-        let parts: Vec<DartExpr> = items.iter().map(map_part).collect();
-        let ty = self.map_type_hint(&DartExpr::MapElements(items.to_vec(), pos));
+    pub(super) fn lower_map_elements(
+        &mut self,
+        items: &[DartExpr],
+        pos: Position,
+        ty: Option<&DartType>,
+    ) -> Expr {
+        let ty = ty.cloned().unwrap_or_else(|| self.elements_type(items, pos));
+        let parts: Vec<DartExpr> = items.iter().map(|item| map_part(item, &ty)).collect();
         let maps = self
-            .assigning_elements(&parts, ty.map(super::built::list_of).as_ref(), pos)
+            .assigning_elements(&parts, Some(&super::built::list_of(ty)), pos)
             .unwrap_or_else(|| self.lower_list_elements(&parts, pos));
         let merge = Expr::Lambda {
             parameters: vec![parameter(ACCUMULATOR), parameter(PART)],
@@ -230,29 +287,14 @@ impl Lowerer<'_> {
         match expression {
             DartExpr::Map(_, Some(ty)) => Some(ty.clone()),
             DartExpr::Map(entries, None) => {
-                let args = entries
-                    .first()
-                    .and_then(|(k, v)| {
-                        Some(vec![
-                            self.expression_type_hint(k)?,
-                            self.expression_type_hint(v)?,
-                        ])
-                    })
-                    .unwrap_or_default();
-                Some(DartType::Named {
-                    name: "Map".to_owned(),
-                    args,
-                    pos: Position { line: 1, column: 1 },
-                })
+                let none = Given::new();
+                let sides = entries
+                    .iter()
+                    .map(|(key, value)| [key, value].map(|side| self.side_type(side, &none)));
+                Some(map_of(sides.collect(), Position { line: 1, column: 1 }))
             }
-            DartExpr::MapElements(elements, pos) => Some(DartType::Named {
-                name: "Map".to_owned(),
-                args: elements
-                    .first()
-                    .and_then(|first| self.entry_types(first, &Given::new()))
-                    .unwrap_or_default(),
-                pos: *pos,
-            }),
+            DartExpr::MapElements(_, _, Some(ty)) => Some(ty.clone()),
+            DartExpr::MapElements(items, pos, None) => Some(self.elements_type(items, *pos)),
             DartExpr::Index { target, .. } => match self.expression_type_hint(target)? {
                 DartType::Named { name, args, .. } if name == "Map" => {
                     Some(DartType::Nullable(Box::new(args.get(1)?.clone())))
@@ -263,30 +305,55 @@ impl Lowerer<'_> {
         }
     }
 
-    /// The types of the key and the value `element` of a map literal adds,
+    /// The type of an untyped map literal of `items`.
+    fn elements_type(&self, items: &[DartExpr], pos: Position) -> DartType {
+        let mut sides = Vec::new();
+        for item in items {
+            self.entry_types(item, &Given::new(), &mut sides);
+        }
+        map_of(sides, pos)
+    }
+
+    fn side_type(&self, side: &DartExpr, given: &Given) -> Option<DartType> {
+        if matches!(side, DartExpr::Null) {
+            let null = named_dart_type(NULL, Position::default());
+            return Some(DartType::Nullable(Box::new(null)));
+        }
+        self.type_given(side, given)
+    }
+
+    /// Adds the types of each key and value `element` of a map literal holds,
     /// where each name of `given` has its type there.
-    fn entry_types(&self, element: &DartExpr, given: &Given) -> Option<Vec<DartType>> {
+    fn entry_types(&self, element: &DartExpr, given: &Given, sides: &mut Vec<Sides>) {
         match element {
             DartExpr::MapEntry { key, value } => {
-                let types = [key, value].map(|part| self.type_given(part, given));
-                types.into_iter().collect()
+                sides.push([key, value].map(|side| self.side_type(side, given)));
             }
             DartExpr::Spread { value, .. } => {
-                let spread = self.type_given(value, given)?;
-                let _key = key_type(&spread)?;
-                Some(type_arguments(&spread).to_vec())
+                let spread = self.type_given(value, given);
+                let args = spread.as_ref().map_or(&[][..], type_arguments);
+                sides.push([args.first().cloned(), args.get(1).cloned()]);
             }
-            DartExpr::CollectionIf { then_item, .. } => self.entry_types(then_item, given),
+            DartExpr::CollectionIf {
+                then_item,
+                else_item,
+                ..
+            } => {
+                self.entry_types(then_item, given, sides);
+                if let Some(item) = else_item {
+                    self.entry_types(item, given, sides);
+                }
+            }
             DartExpr::CollectionFor {
                 variable,
                 iterable,
                 item,
                 ..
-            } => self.entry_types(item, &self.each_given(variable, iterable, given)),
+            } => self.entry_types(item, &self.each_given(variable, iterable, given), sides),
             DartExpr::CollectionForLoop { parts, item, .. } => {
-                self.entry_types(item, &self.loop_given(parts, given))
+                self.entry_types(item, &self.loop_given(parts, given), sides);
             }
-            _ => None,
+            _ => sides.push([None, None]),
         }
     }
 
@@ -316,6 +383,11 @@ impl Lowerer<'_> {
             hints.push(hint);
         }
         let heterogeneous = inner_kinds.len() > 1 || inner_kinds.contains("any");
+        let joined = match ty {
+            Some(_) => None,
+            None => self.map_type_hint(&DartExpr::Map(entries.to_vec(), None)),
+        };
+        let key_type = ty.or(joined.as_ref()).and_then(key_type);
         let lowered = entries
             .iter()
             .zip(hints)
@@ -327,7 +399,7 @@ impl Lowerer<'_> {
                     raw
                 };
                 MapEntry {
-                    key: self.lower_map_key(key, ty.and_then(key_type)),
+                    key: self.lower_map_key(key, key_type),
                     value: val,
                 }
             })
@@ -345,6 +417,7 @@ impl Lowerer<'_> {
 }
 
 fn upcast_map_value(raw: Expr, source: &DartExpr, hint: Option<&DartType>, any_null: bool) -> Expr {
+    let position = Some(super::operand_order::position_of(source));
     let as_any = |val: Expr| Expr::Block {
         statements: vec![osprey_ast::Stmt::Let {
             name: "__dart#mv".to_owned(),
@@ -352,10 +425,10 @@ fn upcast_map_value(raw: Expr, source: &DartExpr, hint: Option<&DartType>, any_n
             ty: Some(TypeExpr::named("any")),
             value: val,
             doc: None,
-            position: None,
+            position,
         }],
         value: Some(Box::new(Expr::Identifier("__dart#mv".to_owned()))),
-        position: None,
+        position,
     };
     if !any_null {
         return as_any(raw);

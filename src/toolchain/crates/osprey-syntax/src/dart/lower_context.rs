@@ -1252,6 +1252,10 @@ pub(super) fn typed_literal(value: &DartExpr, ty: &DartType) -> Option<DartExpr>
         DartExpr::Map(entries, None) if super::map_keys::key_type(ty).is_some() => {
             Some(DartExpr::Map(entries.clone(), Some(ty.clone())))
         }
+        DartExpr::MapElements(items, pos, None) if super::map_keys::key_type(ty).is_some() => {
+            let ty = Some(ty.clone());
+            Some(DartExpr::MapElements(items.clone(), *pos, ty))
+        }
         _ => None,
     }
 }

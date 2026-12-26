@@ -161,25 +161,24 @@ impl Lowerer<'_> {
             return None;
         };
         let binder = self.show_binder();
-        let entry = DartExpr::Ident(binder.clone());
-        let field = |name: &str| DartExpr::Field {
-            target: Box::new(entry.clone()),
-            field: name.to_owned(),
+        let field = |name: &str| super::built::member(super::built::ident(&binder), name);
+        let stored = super::lower_context::named_dart_type("String", pos);
+        let name = if super::map_keys::is_string(key) {
+            field("key")
+        } else {
+            super::built::helper("dartKeyText", vec![field("key")])
         };
         let shown = DartExpr::Interpolated(vec![
-            DartInterpPart::Expr(field("key")),
+            DartInterpPart::Expr(name),
             DartInterpPart::Text(": ".to_owned()),
             DartInterpPart::Expr(field("value")),
         ]);
         let entry_ty = DartType::Named {
             name: "MapEntry".to_owned(),
-            args: vec![key.clone(), value.clone()],
+            args: vec![stored, value.clone()],
             pos,
         };
-        let entries = DartExpr::Field {
-            target: Box::new(expr.clone()),
-            field: "entries".to_owned(),
-        };
+        let entries = super::built::helper("dartMapEntries", vec![expr.clone()]);
         let item = show_lambda(&binder, entry_ty, shown, self.next_synth_pos(pos));
         Some(self.lower_expr(&joined(entries, item, "{", "}")))
     }

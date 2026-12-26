@@ -776,30 +776,34 @@ impl Lowerer<'_> {
         None
     }
 
-    /// `{ … }` then `rest`, spliced into the enclosing body so the block's
-    /// assignments stay visible after it; a block's own declarations would
-    /// leak that way, so those are rejected.
-    pub(super) fn lower_block_stmt(
+    /// `{ inner }` then `rest` as statements of the enclosing body, so the
+    /// block's writes stay visible after it. A name the block declares would
+    /// leak that way: where that name means something else outside, the block
+    /// is a branch that is always taken, which hands on what it writes.
+    pub(super) fn opened_block(
         &mut self,
         inner: &[DartStmt],
         rest: &[DartStmt],
         pos: Position,
-        out_stmts: &mut Vec<Stmt>,
-    ) -> Option<Expr> {
-        if inner.iter().any(|s| matches!(s, DartStmt::Vars(_))) {
-            if inner_block_escapes(inner, &self.bindings) {
-                return self.unlowered_stmt("block statements that declare variables", pos);
-            }
-            let scoped = self.lower_block(inner, pos);
-            out_stmts.push(Stmt::Expr {
-                value: scoped,
-                doc: None,
-                position: Some(pos),
-            });
-            return None;
+    ) -> Vec<DartStmt> {
+        let is_outside = |name: &String| {
+            self.bindings.contains_key(name) || super::static_cells::mentions(rest, name)
+        };
+        let mut declared = super::branch_effects::declared_by(inner).into_iter();
+        if !declared.any(|name| is_outside(&name)) {
+            return [inner, rest].concat();
         }
-        let joined = [inner, rest].concat();
-        Some(self.lower_stmts_into(&joined, std::mem::take(out_stmts), pos))
+        if super::try_lower::always_exits(inner) {
+            let construct = "leaving a block that declares a name used around it";
+            drop(self.unlowered(construct, pos));
+        }
+        let taken = DartStmt::If {
+            cond: DartExpr::Bool(true),
+            then_branch: inner.to_vec(),
+            else_branch: None,
+            pos,
+        };
+        [&[taken], rest].concat()
     }
 
     /// Reports `construct` at `pos` as not supported yet.
@@ -818,46 +822,6 @@ impl Lowerer<'_> {
         });
         super::lower_expr::unit_expr()
     }
-}
-
-fn inner_block_escapes(
-    stmts: &[DartStmt],
-    outer: &std::collections::BTreeMap<String, Option<DartType>>,
-) -> bool {
-    let mut local_shadow = std::collections::BTreeSet::new();
-    for stmt in stmts {
-        match stmt {
-            DartStmt::Vars(vars) => {
-                for v in vars {
-                    let _ = local_shadow.insert(v.name.as_str());
-                }
-            }
-            DartStmt::Assign { name, .. }
-                if !local_shadow.contains(name.as_str()) && outer.contains_key(name) =>
-            {
-                return true;
-            }
-            DartStmt::Return(..) | DartStmt::Break(_) | DartStmt::Continue(_) => return true,
-            DartStmt::If {
-                then_branch,
-                else_branch,
-                ..
-            } => {
-                if inner_block_escapes(then_branch, outer)
-                    || else_branch
-                        .as_deref()
-                        .is_some_and(|e| inner_block_escapes(e, outer))
-                {
-                    return true;
-                }
-            }
-            DartStmt::Block(inner, _) if inner_block_escapes(inner, outer) => {
-                return true;
-            }
-            _ => {}
-        }
-    }
-    false
 }
 
 fn is_dart_named(hint: Option<&DartType>, want: &str) -> bool {

@@ -17,6 +17,10 @@ impl Lowerer<'_> {
     /// `expr` with what must run first bound to names of its own, or `None`
     /// when Osprey already evaluates it in Dart's order.
     pub(super) fn lower_in_dart_order(&mut self, expr: &DartExpr) -> Option<Expr> {
+        // A write of a collection in place holds its own operands.
+        if self.writes_collection(expr) || self.as_write(expr).is_some() {
+            return None;
+        }
         let mut ran = Vec::new();
         let ordered = self
             .names_last(expr, &mut ran)
@@ -49,7 +53,7 @@ impl Lowerer<'_> {
             if last.is_none()
                 && ((changing && (changes || reads))
                     || (reading && changes)
-                    || sometimes_reads(operand, &assigned))
+                    || (!matches!(&**operand, DartExpr::Ident(_)) && names_one(operand, &assigned)))
             {
                 last = Some(at);
             }
@@ -65,14 +69,41 @@ impl Lowerer<'_> {
             }
         }
         for operand in operands.iter_mut().take(last? + 1) {
-            if self.changes_shared(operand)
-                || self.reads_shared(operand)
-                || sometimes_reads(operand, &assigned)
-            {
-                **operand = self.kept(operand, None, position_of(operand), ran);
+            if self.tells(operand, &assigned) {
+                **operand = self.kept_in_turn(operand, None, ran);
             }
         }
         Some(ordered)
+    }
+
+    /// The plain locals `expr` assigns.
+    pub(super) fn assigned_locals(&self, expr: &DartExpr) -> BTreeSet<String> {
+        let names = self.assigned_in([expr]).into_iter();
+        names.filter(|name| self.assigns_here(name)).collect()
+    }
+
+    /// Whether `operand` could tell what runs before it from what runs after:
+    /// it calls code, reads what code can change, or names one of `assigned`.
+    pub(super) fn tells(&self, operand: &DartExpr, assigned: &BTreeSet<String>) -> bool {
+        self.changes_shared(operand)
+            || self.reads_shared(operand)
+            || names_one(operand, assigned)
+    }
+
+    /// `operand` bound to a name of its own. An assignment in it runs ahead of
+    /// the statement, so what ran before it has to be there by then.
+    pub(super) fn kept_in_turn(
+        &mut self,
+        operand: &DartExpr,
+        ty: Option<DartType>,
+        ran: &mut Vec<Stmt>,
+    ) -> DartExpr {
+        if self.assigns_one_of([operand]) {
+            for stmt in ran.drain(..) {
+                self.run_first(stmt);
+            }
+        }
+        self.kept(operand, ty, position_of(operand), ran)
     }
 
     /// A text with its values bound ahead of it, when one of them is an object
@@ -82,16 +113,15 @@ impl Lowerer<'_> {
         let DartExpr::Interpolated(_) = expr else {
             return None;
         };
+        let assigned = self.assigned_locals(expr);
         let mut ordered = expr.clone();
         let mut shown = operands_mut(&mut ordered);
         let last = shown.iter().rposition(|value| self.changes_shared(value))?;
         let mut earlier = shown.iter().take(last);
         earlier.any(|value| self.shows_state(value)).then_some(())?;
         for value in shown.iter_mut().take(last + 1) {
-            let names_plain =
-                matches!(&**value, DartExpr::Ident(name) if self.bindings.contains_key(name));
-            if !names_plain && (self.changes_shared(value) || self.reads_shared(value)) {
-                **value = self.kept(value, None, position_of(value), ran);
+            if self.tells(value, &assigned) {
+                **value = self.kept_in_turn(value, None, ran);
             }
         }
         Some(ordered)
@@ -114,9 +144,10 @@ impl Lowerer<'_> {
         self.project.is_some_and(is_object) || args.iter().any(|arg| self.holds_state(arg))
     }
 
-    /// Whether `expr` calls code, or assigns anything but a plain local.
+    /// Whether `expr` calls code, throws, or assigns anything but a plain local.
     pub(super) fn changes_shared(&self, expr: &DartExpr) -> bool {
         let own = match expr {
+            DartExpr::Throw(_) => true,
             DartExpr::Assign { target, .. } => {
                 !matches!(target.as_ref(), DartExpr::Ident(name) if self.assigns_here(name))
             }
@@ -173,7 +204,7 @@ impl Lowerer<'_> {
             if value || changed.is_some() {
                 continue;
             }
-            **operand = self.kept(operand, None, position_of(operand), ran);
+            **operand = self.kept_in_turn(operand, None, ran);
         }
         Some(ordered)
     }
@@ -242,39 +273,11 @@ impl Lowerer<'_> {
     }
 }
 
-/// Whether code in `expr` that only sometimes runs reads one of `names`.
-fn sometimes_reads(expr: &DartExpr, names: &BTreeSet<String>) -> bool {
-    if names.is_empty() {
-        return false;
-    }
-    let reads = |expr: &DartExpr| {
-        let stmt = [DartStmt::Expr(expr.clone(), Position::default())];
-        names
-            .iter()
-            .any(|name| super::static_cells::mentions(&stmt, name))
-    };
-    let children = direct_children(expr);
-    let Some((first, rest)) = children.split_first() else {
-        return false;
-    };
-    let skips = match expr {
-        DartExpr::Binary { op, .. } => matches!(op.as_str(), "&&" | "||" | "??"),
-        DartExpr::Ternary { .. }
-        | DartExpr::SwitchExpr { .. }
-        | DartExpr::NullAware { .. }
-        | DartExpr::CollectionIf { .. }
-        | DartExpr::CollectionFor { .. }
-        | DartExpr::CollectionForLoop { .. } => true,
-        _ => false,
-    };
-    sometimes_reads(first, names)
-        || rest.iter().any(|child| {
-            if skips {
-                reads(child)
-            } else {
-                sometimes_reads(child, names)
-            }
-        })
+/// Whether `expr` names one of `names`.
+fn names_one(expr: &DartExpr, names: &BTreeSet<String>) -> bool {
+    let stmt = [DartStmt::Expr(expr.clone(), Position::default())];
+    let mut names = names.iter();
+    names.any(|name| super::static_cells::mentions(&stmt, name))
 }
 
 /// Whether `ty` is one of Dart's own value types, whose methods run no code of

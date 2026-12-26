@@ -351,7 +351,10 @@ module Core {
     }
     fn dartScalarText(v: any) -> Result<string, string> = match v {
         d: float => Success { value: dartDoubleText(d) }
-        _ => dartMapKey(v)
+        s: string => Success { value: s }
+        i: int => Success { value: toString(i) }
+        b: bool => Success { value: toString(b) }
+        _ => Error { message: "no text" }
     }
     // The text of a value whose type only the run knows ([FLAVOR-DART-SHOW]). An
     // enum case displays as its name. An object does not say its class, nor a
@@ -442,22 +445,38 @@ module Core {
         res
     }
     // The text a map key of a type only the run knows is stored as ([FLAVOR-DART-MAP-KEYS]).
-    export fn dartMapKey(k: any) -> Result<string, string> = {
-        match k {
-            s: string => Success { value: s }
-            i: int => Success { value: toString(i) }
-            f: float => Success { value: dartNumberKey(f) }
-            b: bool => Success { value: toString(b) }
-            _ => Error { message: "no text" }
+    // `1.0` is the key `1` is, so a map that may hold both takes neither for the other.
+    export fn dartMapKey(k: any) -> Result<string, string> = match k {
+        s: string => Success { value: s }
+        f: float => match endsWith(dartDoubleText(f), ".0") {
+            true => Error { message: "a whole double" }
+            false => Success { value: dartNumberKey(f) }
+        }
+        _ => match dartScalarText(k) {
+            Success { value: text } => Success { value: "__dart#" + text }
+            Error { message: why } => Error { message: why }
         }
     }
-    // Equal numbers are one key: `1.0` is stored as `1` is, and `-0.0` as `0`.
-    export fn dartNumberKey(d: float) -> string = match dartDoubleText(d) {
-        "-0.0" => "0"
-        text => match endsWith(text, ".0") {
+    // The same in a map of `double` keys, where `1` is the key `1.0`.
+    export fn dartMapNumberKey(k: any) -> Result<string, string> = match k {
+        f: float => Success { value: dartNumberKey(f) }
+        i: int => Success { value: dartNumberKey(toFloat(i)) }
+        _ => dartMapKey(k)
+    }
+    // Equal numbers are one key: `-0.0` is stored as `0.0` is.
+    export fn dartNumberKey(d: float) -> string = "__dart#" + dartDoubleText(d + 0.0)
+    // The `int` key that `d` finds: `1.0` is `1`.
+    export fn dartWholeKey(d: float) -> string = {
+        let text = dartNumberKey(d)
+        match endsWith(text, ".0") {
             true => substring(text, 0, wrapSub(length(text), 2)) ?: text
             false => text
         }
+    }
+    // What a stored key reads as.
+    export fn dartKeyText(k: string) -> string = match startsWith(k, "__dart#") {
+        true => substring(k, 7, length(k)) ?: k
+        false => k
     }
     export fn dartMapEntries<V>(m: Map<string, V>) -> List<MapEntry<string, V>> = dartMapEntriesAs(m, fn(k) => k)
     export fn dartMapEntriesAs<K, V>(m: Map<string, V>, key: fn(string) -> K) -> List<MapEntry<K, V>> = {
@@ -532,18 +551,45 @@ module Core {
     // Dart's `List.asMap()` keys every element by its index, `0` first (#733).
     fn dartListAsMapStep<T>(xs: List<T>, i: int, acc: Map<string, T>) -> Map<string, T> = {
         match listGet(xs, i) {
-            Success { value: v } => dartListAsMapStep(xs, wrapAdd(i, 1), mapSet(acc, toString(i), v))
+            Success { value: v } => dartListAsMapStep(xs, wrapAdd(i, 1), mapSet(acc, "__dart#${toString(i)}", v))
             Error { message: _ } => acc
         }
     }
     export fn dartListAsMap<T>(items: List<T>) -> Map<string, T> = dartListAsMapStep(items, 0, Map())
-    // A `Map<int, V>` key stored as its `toString` reads back as the `int` Dart promises.
-    export fn dartMapIntKey(k: string) -> int = parseInt(k) ?: 0
-    export fn dartAnyKey(k: string) -> any = k
-    export fn dartMapDoubleKey(k: string) -> float = match k {
+    // A `Map<int, V>` key reads back as the `int` Dart promises.
+    export fn dartMapIntKey(k: string) -> int = parseInt(dartKeyText(k)) ?: 0
+    export fn dartMapDoubleKey(k: string) -> float = match dartKeyText(k) {
         "Infinity" => floatDiv(1.0, 0.0)
         "-Infinity" => floatDiv(-1.0, 0.0)
-        _ => parseFloat(k) ?: floatDiv(0.0, 0.0)
+        text => parseFloat(text) ?: floatDiv(0.0, 0.0)
+    }
+    // A key of a map whose own type does not say what its keys are.
+    export fn dartAnyKey(k: string) -> any = match startsWith(k, "__dart#") {
+        true => dartMarkedKey(dartKeyText(k))
+        false => dartErased(k)
+    }
+    fn dartErased(value: any) -> any = value
+    fn dartMarkedKey(text: string) -> any = match parseInt(text) {
+        Success { value: i } => dartErased(i)
+        Error { message: _ } => match text == "true" || text == "false" {
+            true => dartErased(text == "true")
+            false => dartErased(dartMapDoubleKey(text))
+        }
+    }
+    // Whether a stored key is `null` or an enum value, which its text does not give back.
+    export fn dartIsNamedKey(k: string) -> bool = match startsWith(k, "__dart#") {
+        true => match dartKeyText(k) {
+            "NaN" => false
+            "Infinity" => false
+            "-Infinity" => false
+            "true" => false
+            "false" => false
+            text => match parseFloat(text) {
+                Success { value: _ } => false
+                Error { message: _ } => true
+            }
+        }
+        false => false
     }
 "##;
 

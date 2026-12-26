@@ -195,12 +195,10 @@ impl Lowerer<'_> {
                 self.flush_pending(prev_pending, prefix, start);
                 return finish_block(std::mem::take(prefix), Some(value), *ipos);
             }
-            if let DartStmt::Block(inner, _) = stmt
-                && !inner.iter().any(|s| matches!(s, DartStmt::Vars(_)))
-            {
+            if let DartStmt::Block(inner, bpos) = stmt {
                 self.pending = prev_pending;
-                let joined = [inner.as_slice(), rest].concat();
-                return self.region_tail(&joined, shape, prefix, pos);
+                let opened = self.opened_block(inner, rest, *bpos);
+                return self.region_tail(&opened, shape, prefix, pos);
             }
             if let Some(inner) = self.push_join(stmt, prefix) {
                 self.flush_pending(prev_pending, prefix, start);
