@@ -240,12 +240,18 @@ fn gen_result_ctor(cg: &mut Codegen, name: &str, fields: &[FieldAssignment]) -> 
     let v = crate::listlit::escaping(cg, v);
     let failed = name == "Error";
     let half_known = result_type(&v, failed);
+    // What a match takes out of a `None` or an `Error` as the other case has no type:
+    // a success around it says no more of its type than a failure does.
+    let untyped = failed || v.untyped_word;
     let mut made = if failed {
-        crate::result::make_error(cg, v)?.with_result_inner_placeholder()
+        crate::result::make_error(cg, v)?
     } else {
         let inner = v.ty;
         crate::result::make_ok(cg, v, inner)?
     };
+    if untyped {
+        made = made.with_result_inner_placeholder();
+    }
     made.reified = half_known;
     Ok(made)
 }
@@ -255,10 +261,7 @@ fn gen_result_ctor(cg: &mut Codegen, name: &str, fields: &[FieldAssignment]) -> 
 /// says by it what the block is ([TYPE-ANY-REIFIED]).
 fn result_type(payload: &Value, failed: bool) -> Option<osprey_types::Type> {
     use osprey_types::{names, Type};
-    let text = payload.ty == LType::Str && payload.result_inner.is_none();
-    let known = payload
-        .built_type()
-        .or_else(|| text.then(|| Type::con(names::STRING, Vec::new())));
+    let known = payload.built_type();
     let sides = if failed {
         vec![Type::Var(0), known.unwrap_or(Type::Var(1))]
     } else {

@@ -152,6 +152,7 @@ test("one known side of a union gives its own arm", fn() => {
 })
 
 // The list came back as text, so its length was the length of an address.
+
 fn listOf(result) = match result {
     Error { message: _ } => [1, 2]
     Success { value } => value
@@ -169,6 +170,34 @@ test("a list out of a failure has its own length", fn() => {
     check("direct", "2", "${length(listOf(Error { message: "m" }))}")
     check("texts", "3", "${length(itemsOf(failed))}")
     check("success", "4", "${length(listOf(Success { value: [1, 2, 3, 4] }))}")
+})
+
+// Around a value that is not there, `Success { value: text }` was a success of an int:
+// the arm disagreed with its sibling and the program did not compile.
+
+fn defaulted(result, fallback) = match result {
+    Success { value: text } => Success { value: text }
+    Error { message } => match message == "missing" {
+        true => Success { value: fallback }
+        false => Error { message: message }
+    }
+}
+
+fn heldOr(option, fallback) = match option {
+    None => Success { value: Some { value: fallback } }
+    Some { value } => Success { value: Some { value: value } }
+}
+
+test("an arm that wraps a value that is not there takes the type of its sibling", fn() => {
+    let missing = Error { message: "missing" }
+    check("text", "Success(10)", "${defaulted(missing, "10")}")
+    check("float", "Success(2.5)", "${defaulted(missing, 2.5)}")
+    check("list", "Success([1, 2])", "${defaulted(missing, [1, 2])}")
+    check("record", "Success({ x: 1, y: 2 })", "${defaulted(missing, Point { x: 1, y: 2 })}")
+    check("failure", "Error(bad)", "${defaulted(Error { message: "bad" }, "0")}")
+    check("present", "Success(7)", "${defaulted(Success { value: "7" }, "0")}")
+    check("nested text", "Success(Some { value: \"z\" })", "${heldOr(None, "z")}")
+    check("nested result", "Success(Some { value: Success(2.5) })", "${heldOr(None, Success { value: 2.5 })}")
 })
 
 fn boxed(x: any) -> any = x

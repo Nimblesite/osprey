@@ -55,7 +55,7 @@ pub(super) fn key(cg: &mut Codegen, ty: &Type) -> Option<DescKey> {
 pub(crate) fn filled_by(cg: &mut Codegen, ty: &Type) -> Result<Vec<DescKey>> {
     let open = openings(ty)?;
     let mut keys = Vec::new();
-    for ty in open.iter().filter(|ty| has_type_var(ty)) {
+    for ty in &open {
         if is_partial(cg, ty) {
             keys.extend(key(cg, ty));
         }

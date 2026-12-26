@@ -78,7 +78,7 @@ test("one known side selects the arms that agree with it", fn() => {
 
 fn shown(v: any) = "${v}"
 
-fn deep(x, stop: bool) = match stop {
+fn deep(x, stop) = match stop {
     true => kind(Success { value: Some { value: x } })
     false => deep(x, true)
 }

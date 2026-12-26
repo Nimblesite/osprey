@@ -4,7 +4,8 @@ ok 3 - an absent value inside a value gives the arm for none
 ok 4 - a success inside a value keeps what it holds
 ok 5 - one known side of a union gives its own arm
 ok 6 - a list out of a failure has its own length
-ok 7 - a fold hands on a list of results of any
-ok 8 - a value with an open side goes through a call, a closure and a fiber
-1..8
-# tests=8 passed=8 failed=0 skipped=0
+ok 7 - an arm that wraps a value that is not there takes the type of its sibling
+ok 8 - a fold hands on a list of results of any
+ok 9 - a value with an open side goes through a call, a closure and a fiber
+1..9
+# tests=9 passed=9 failed=0 skipped=0

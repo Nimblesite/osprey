@@ -71,8 +71,12 @@ impl Value {
         })
     }
 
-    /// The type of this value, complete or half-known.
+    /// The type of this value, complete or half-known. The word an arm takes out of a
+    /// value of the other case is of any type: that arm never runs.
     pub(crate) fn built_type(&self) -> Option<Type> {
+        if self.untyped_word {
+            return Some(Type::Var(0));
+        }
         self.semantic_type().or_else(|| self.half_known().cloned())
     }
 

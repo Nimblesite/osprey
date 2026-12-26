@@ -313,9 +313,10 @@ pub(crate) fn load_value(cg: &mut Codegen, v: &Value) -> Value {
     {
         return typed::value_of_word(cg, &bits, ty);
     }
+    let open = payload_ty.as_ref().is_none_or(osprey_types::has_type_var);
     if let Some(ty) = v
         .partly_known_payload(osprey_types::names::RESULT)
-        .filter(|_| payload_ty.is_none())
+        .filter(|_| open)
     {
         return payload_word(cg, v, &bits, &ty);
     }
