@@ -150,7 +150,7 @@ fn stores_managed_part(
         ) => fields.iter().any(|f| {
             matches!(f.value, Expr::FieldAccess { .. })
                 && rooted_expr_type(cg, &f.value, name, param_ty)
-                    .is_some_and(|ty| crate::types::ltype_of(&ty).is_managed_ptr())
+                    .is_some_and(|ty| crate::types::is_managed(&ty))
         }),
         _ => false,
     };
@@ -209,7 +209,7 @@ fn managed_pattern_binders(
         .filter(|(field, _)| {
             crate::aggregate::variant_field_type_on(cg, scrutinee_ty, variant, field)
                 .or_else(|| cg.ctor_field_ty(variant, field).cloned())
-                .is_some_and(|ty| crate::types::ltype_of(&ty).is_managed_ptr())
+                .is_some_and(|ty| crate::types::is_managed(&ty))
         })
         .map(|(_, binder)| binder.to_owned())
         .collect()

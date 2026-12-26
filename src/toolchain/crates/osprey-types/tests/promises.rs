@@ -1,10 +1,20 @@
 //! What the checker promises about an accepted program, attacked from outside:
 //! each table is a family of programs that try to break one promise, and each
 //! family has twins that keep it and must stay accepted.
+#[path = "promises/capabilities.rs"]
+mod capabilities;
 #[path = "promises/daemon_token.rs"]
 mod daemon_token;
+#[path = "promises/empty_rows.rs"]
+mod empty_rows;
+#[path = "promises/loops.rs"]
+mod loops;
+#[path = "promises/matches.rs"]
+mod matches;
 #[path = "promises/pipelines.rs"]
 mod pipelines;
+#[path = "promises/recursion.rs"]
+mod recursion;
 #[path = "promises/resume_once.rs"]
 mod resume_once;
 
@@ -23,6 +33,16 @@ fn errors(name: &str, flavor: Flavor, source: &str) -> Vec<String> {
         .into_iter()
         .map(|error| error.message)
         .collect()
+}
+
+/// A few of many programs, enough to see what is wrong with them.
+fn some(programs: &[String]) -> String {
+    programs
+        .iter()
+        .take(8)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn accepted(name: &str, flavor: Flavor, source: &str) {
