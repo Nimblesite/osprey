@@ -1,0 +1,7 @@
+ok 1 - two elements of a list say together what it holds
+ok 2 - two arms of a match say together what it gives
+ok 3 - two entries of a map say together what it holds
+ok 4 - one known side selects the arms that agree with it
+ok 5 - a generic function tags what it was given
+1..5
+# tests=5 passed=5 failed=0 skipped=0

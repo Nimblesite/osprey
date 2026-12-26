@@ -1206,6 +1206,15 @@ does selects it:
   first `Opt<Opt<T>>` arm, `[None]` by the first `List<Opt<T>>` arm, and
   `mapSet(Map(), "a", None)` by the first `Map<string, Opt<T>>` arm. An
   `Opt<int>` arm selects none of them.
+- A variant that gives one type argument of its union and leaves another open
+  is selected by the known one. With `type Side<A, B> = L { a: A } | R { b: B }`,
+  the value `L { a: 5 }` is selected by the first `Side<int, B>` arm.
+
+Values that share a type say together what it is: the elements of a list, the
+entries of a map, the fields of one type parameter and the arms of a `match`.
+`[Success { value: None }, Success { value: Some { value: 5 } }]` is selected by
+a `List<Result<Opt<int>, E>>` arm and by no `List<Result<Opt<string>, E>>` arm,
+because one of its elements holds an `int`.
 
 A partly known `Result` is selected by its known type argument. For example,
 `Success { value: 7 }` matches `Result<int, E>` and a `Error` with payload

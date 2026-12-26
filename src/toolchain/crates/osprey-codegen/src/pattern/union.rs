@@ -226,7 +226,8 @@ pub(super) fn field(
 ) -> Option<Value> {
     let (declared, fty) = view.fields.get(idx)?;
     let loaded = crate::aggregate::load_record_field(cg, variant, struct_ty, src, idx, *fty);
-    let inferred = crate::aggregate::field_type(cg, disc, variant, declared);
+    let inferred = crate::aggregate::field_type(cg, disc, variant, declared)
+        .or_else(|| crate::aggregate::partly_known_field(cg, disc, variant, declared));
     let open = matches!(
         cg.ctor_field_ty(variant, declared),
         Some(osprey_types::Type::Var(_))

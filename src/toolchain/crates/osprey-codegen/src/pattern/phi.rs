@@ -266,13 +266,19 @@ pub(super) fn merged_inference(incoming: &[(Value, String)]) -> Option<osprey_ty
 
 /// The exact type the arms were built at ([TYPE-ANY-REIFIED]). The checker
 /// publishes none for `Some { value: <a match> }`, only the value built knows
-/// it: without it the join showed and compared the payload's raw word.
+/// it: without it the join showed and compared the payload's raw word. Arms that
+/// each know a part of it say together what they know.
 pub(super) fn merged_build(incoming: &[(Value, String)]) -> Option<osprey_types::Type> {
-    agreed(incoming, |value| {
-        let inferred = value.inferred_type.as_ref();
-        let inferred = inferred.filter(|ty| !osprey_types::has_type_var(ty));
-        inferred.or_else(|| value.exact())
-    })
+    if incoming.iter().any(|(value, _)| exact(value).is_some()) {
+        return agreed(incoming, exact);
+    }
+    crate::llty::joined(incoming.iter().map(|(value, _)| value))
+}
+
+fn exact(value: &Value) -> Option<&osprey_types::Type> {
+    let inferred = value.inferred_type.as_ref();
+    let inferred = inferred.filter(|ty| !osprey_types::has_type_var(ty));
+    inferred.or_else(|| value.exact())
 }
 
 /// The one type the arms that have a `known` one agree on.

@@ -96,14 +96,9 @@ pub(super) fn erase_parameters(
 
 /// The type each field's value is known to have, complete or half-known.
 fn written_types(values: &[(String, Value)]) -> Vec<(String, Option<Type>)> {
-    let known = |value: &Value| {
-        value
-            .semantic_type()
-            .or_else(|| value.half_known().cloned())
-    };
     values
         .iter()
-        .map(|(field, value)| (field.clone(), known(value)))
+        .map(|(field, value)| (field.clone(), value.built_type()))
         .collect()
 }
 
@@ -122,15 +117,7 @@ pub(super) fn typed_by_fields(
         let slot = types.iter().find(|(name, _)| name == field);
         slot.and_then(|(_, ty)| ty.clone())
     };
-    let complete = |field: &str| written(field).filter(|ty| !osprey_types::has_type_var(ty));
-    let built = |written: &dyn Fn(&str) -> Option<Type>| {
-        crate::structural_equals::built_type(cg, name, written)
-    };
-    // The fields of known type decide the type; only when they leave a
-    // parameter open do the half-known ones say what is missing.
-    let open = || crate::structural_equals::open_type(cg, name);
-    let half_known = || built(&written).or_else(open);
-    made.reified = built(&complete).or_else(half_known);
+    made.reified = crate::structural_equals::built_type(cg, name, written);
     made
 }
 

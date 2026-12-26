@@ -56,14 +56,32 @@ fn constructed_type(
 }
 
 /// The owner type of constructor `name` when `written` gives the type of the
-/// value stored in each field.
+/// value stored in each field. A type parameter that no value names stays open, as
+/// `T` does in `None` and `A` in the `R { b: 1 }` of `L { a: A } | R { b: B }`. There is
+/// no type when a field holds a value of an open parameter's type that nothing is
+/// known of.
 pub(crate) fn built_type(
     cg: &Codegen,
     name: &str,
     written: impl Fn(&str) -> Option<Type>,
 ) -> Option<Type> {
     let layout = cg.prog.ctors.get(name)?;
-    complete_type(layout, bound(cg, layout, &[], written))
+    let args = bound(cg, layout, &[], &written);
+    let unknown = layout
+        .fields
+        .iter()
+        .any(|(field, ty)| osprey_types::has_type_var(ty) && written(field).is_none());
+    if unknown {
+        return complete_type(layout, args);
+    }
+    Some(Type::con(layout.owner.clone(), opened(args)))
+}
+
+/// Each parameter's type, a type variable where nothing says what it is.
+fn opened(args: Vec<Option<Type>>) -> Vec<Type> {
+    let args = (0..).zip(args);
+    args.map(|(parameter, ty)| ty.unwrap_or(Type::Var(parameter)))
+        .collect()
 }
 
 /// The owner type of `layout` at `args`, once every parameter is bound.
@@ -117,10 +135,7 @@ pub(crate) fn erased_fields(
         let slot = written.iter().find(|(name, _)| name == field);
         slot.and_then(|(_, ty)| ty.clone())
     };
-    let args = (0..).zip(bound(cg, layout, type_args, known));
-    let args: Vec<Type> = args
-        .map(|(parameter, ty)| ty.unwrap_or(Type::Var(parameter)))
-        .collect();
+    let args = opened(bound(cg, layout, type_args, known));
     let settled = |(field, declared): &(String, Type)| {
         let filled = crate::types::substituted(declared, &args);
         let erased = osprey_types::has_type_var(declared)
@@ -129,20 +144,6 @@ pub(crate) fn erased_fields(
         erased.then(|| (field.clone(), filled))
     };
     layout.fields.iter().filter_map(settled).collect()
-}
-
-/// The owner type of the constructor `name` with every type parameter left
-/// open, when no field of the constructor holds a value of one: the type of
-/// `None` before anything fixes `T`.
-pub(crate) fn open_type(cg: &Codegen, name: &str) -> Option<Type> {
-    let layout = cg.prog.ctors.get(name)?;
-    let holds_parameter = layout
-        .fields
-        .iter()
-        .any(|(_, ty)| osprey_types::has_type_var(ty));
-    let parameters = 0..layout.type_params.len();
-    let open = parameters.filter_map(|index| u32::try_from(index).ok().map(Type::Var));
-    (!holds_parameter).then(|| Type::con(layout.owner.clone(), open.collect()))
 }
 
 fn written_type(cg: &Codegen, fields: &[FieldAssignment], field: &str) -> Option<Type> {
@@ -203,16 +204,17 @@ fn bind_record(fields: &BTreeMap<String, Type>, actual: &Type, args: &mut [Optio
     }
 }
 
-/// Bind parameter `id` to `actual` unless an earlier field bound it and
-/// `actual` is no `any`.
+/// Bind parameter `id` to `actual`. When an earlier field bound it and `actual` is
+/// no `any`, `actual` only fills what that field's value left open.
 fn bind_var(id: u32, actual: &Type, args: &mut [Option<Type>]) {
     let slot = usize::try_from(id)
         .ok()
         .and_then(|index| args.get_mut(index));
-    if let Some(slot) = slot
-        && (slot.is_none() || is_any(actual))
-    {
-        *slot = Some(actual.clone());
+    if let Some(slot) = slot {
+        *slot = Some(match slot.take() {
+            Some(known) if !is_any(actual) => crate::llty::filled(&known, actual),
+            _ => actual.clone(),
+        });
     }
 }
 

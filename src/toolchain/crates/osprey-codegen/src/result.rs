@@ -18,7 +18,7 @@ use crate::cast::coerce_to;
 use crate::error::Result;
 use crate::llty::{LType, Value, RESULT_STRUCT};
 use holds::{message_hold, own_result, payload_hold, result_meta, store_payload, store_status};
-pub(crate) use typed::{make_checked_arith, make_list_read, typed_result};
+pub(crate) use typed::{make_checked_arith, make_list_read, payload_word, typed_result};
 use typed::{typed_branch, typed_error_payload};
 
 /// A literal `null` `i8*` — the errmsg slot of a Success (or message-less Error).
@@ -313,10 +313,24 @@ pub(crate) fn load_value(cg: &mut Codegen, v: &Value) -> Value {
     {
         return typed::value_of_word(cg, &bits, ty);
     }
-    let mut value =
-        crate::conv::unbox_from_i64(cg, &bits, inner).with_owner(v.payload_owner.clone());
+    if let Some(ty) = v
+        .partly_known_payload(osprey_types::names::RESULT)
+        .filter(|_| payload_ty.is_none())
+    {
+        return payload_word(cg, v, &bits, &ty);
+    }
+    // A failure typed only by its use tags no payload, yet its type names one.
+    let named = || crate::types::owner_name(&cg.prog, payload_ty.as_ref()?);
+    let owner = v.payload_owner.clone().or_else(named);
+    let mut value = crate::conv::unbox_from_i64(cg, &bits, inner).with_owner(owner);
     value.inferred_type = payload_ty;
     restore_result_handle(cg, v, value)
+}
+
+/// The success slot of a Result nothing gave a success type, as the plain word it is.
+pub(crate) fn load_untyped(cg: &mut Codegen, v: &Value) -> Value {
+    let bits = crate::aggregate::load_field(cg, RESULT_STRUCT, &v.operand, 0, LType::I64);
+    Value::new(bits, LType::I64)
 }
 
 /// A handle payload (`Success { value }` of `Channel(capacity)`) carries its

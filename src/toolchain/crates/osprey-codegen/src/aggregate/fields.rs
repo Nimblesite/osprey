@@ -17,6 +17,20 @@ pub(crate) fn field_type(cg: &Codegen, target: &Value, owner: &str, field: &str)
         .filter(|ty| !osprey_types::has_type_var(ty))
 }
 
+/// The type of a field of a value whose own type is only partly known, where it says
+/// at least what kind of value the field holds.
+pub(crate) fn partly_known_field(
+    cg: &Codegen,
+    target: &Value,
+    variant: &str,
+    field: &str,
+) -> Option<Type> {
+    target.partly_known(|ty| {
+        let instantiated = cg.prog.field_type(ty, field);
+        instantiated.or_else(|| variant_field_type_on(cg, Some(ty), variant, field))
+    })
+}
+
 /// Union variants instantiate against their containing union's arguments.
 pub(crate) fn variant_field_type_on(
     cg: &Codegen,
@@ -46,7 +60,8 @@ pub(crate) fn gen_field_access(cg: &mut Codegen, target: &Expr, field: &str) -> 
     let loaded = crate::arc::with_elided_cell_pin(cg, elide, |cg| {
         let target = crate::expr::gen_expr(cg, target)?;
         let owner = field_owner(cg, &target, field)?;
-        let inferred = field_type(cg, &target, &owner, field);
+        let inferred = field_type(cg, &target, &owner, field)
+            .or_else(|| partly_known_field(cg, &target, &owner, field));
         load_field_value(cg, target, &owner, field, inferred.as_ref())
     })?;
     if elide && crate::arc::expr_reads_mutable_cell(cg, target) {
@@ -157,8 +172,13 @@ pub(super) fn shape_of(cg: &Codegen, ty: &Type) -> Value {
 
 fn field_shape(cg: &Codegen, owner: &str, field: &str, inferred: Option<&Type>) -> Option<Value> {
     inferred
-        .filter(|ty| !osprey_types::has_type_var(ty))
-        .map(|ty| shape_of(cg, ty))
+        .map(|ty| {
+            let mut shape = shape_of(cg, ty);
+            if osprey_types::has_type_var(ty) {
+                shape.reified = shape.inferred_type.take();
+            }
+            shape
+        })
         .or_else(|| {
             cg.obj_layout(owner)?
                 .iter()

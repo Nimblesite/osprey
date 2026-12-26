@@ -105,6 +105,12 @@ fn element_word(
     if let Some(value) = crate::cast::result_element_word(cg, raw, inferred.as_ref()) {
         return value;
     }
+    if let Some(ty) = collection
+        .partly_known_payload(container)
+        .filter(|_| inferred.is_none())
+    {
+        return crate::result::payload_word(cg, collection, raw, &ty);
+    }
     let descriptor = crate::types::elem_tag(&cg.prog, inferred.as_ref())
         .or_else(|| crate::llty::elem_of_tag(collection, tag));
     let mut value = crate::conv::from_word(cg, raw, descriptor.as_deref());

@@ -38,7 +38,7 @@ pub(super) fn classify_elements(
         slot_type(first.ty, sized)
     };
     let owner = if any_elem { None } else { first.osp_ty.clone() };
-    let half_known = vals.iter().find_map(|v| v.half_known().cloned());
+    let half_known = crate::llty::joined(vals);
     Ok(ElemSpec {
         elem,
         owner,
@@ -115,7 +115,7 @@ pub(super) fn eval_escaping_element(cg: &mut Codegen, expr: &Expr) -> Result<Val
 pub(super) fn gen_list_of_lists(cg: &mut Codegen, elements: &[Expr], owned: bool) -> Result<Value> {
     let bld = crate::collections::list_builder_new_of(cg, "1");
     let mut first_owner = None;
-    let mut half_known = None;
+    let mut rows = Vec::new();
     for expr in elements {
         let Expr::List(sub, pos) = expr else {
             return Err(CodegenError::unsupported("expected nested list literal"));
@@ -124,9 +124,7 @@ pub(super) fn gen_list_of_lists(cg: &mut Codegen, elements: &[Expr], owned: bool
         if first_owner.is_none() {
             first_owner.clone_from(&inner.osp_ty);
         }
-        if half_known.is_none() {
-            half_known = inner.half_known().cloned();
-        }
+        rows.push(inner.clone());
         let word = crate::conv::box_to_i64(cg, inner);
         crate::collections::list_builder_push(cg, &bld, &word.operand, "1");
     }
@@ -134,7 +132,7 @@ pub(super) fn gen_list_of_lists(cg: &mut Codegen, elements: &[Expr], owned: bool
         cg,
         &bld,
         first_owner.as_deref(),
-        half_known,
+        crate::llty::joined(&rows),
         owned,
     ))
 }

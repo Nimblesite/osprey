@@ -90,10 +90,16 @@ fn success_payload(cg: &mut Codegen, disc: &Value) -> Value {
         word.untyped_word = true;
         return word;
     }
-    let mut payload = crate::result::load_value(cg, disc);
     let known = disc.inferred_type.as_ref().or(disc.reified.as_ref());
-    payload.untyped_word =
-        payload.ty == LType::I64 && known.is_some_and(crate::types::open_success);
+    let open = known.is_some_and(crate::types::open_success);
+    // An `Error` built in place gives its empty slot the type of its message.
+    let built_open = open && disc.half_known().is_some();
+    let mut payload = if built_open {
+        crate::result::load_untyped(cg, disc)
+    } else {
+        crate::result::load_value(cg, disc)
+    };
+    payload.untyped_word = open && payload.ty == LType::I64;
     payload
 }
 

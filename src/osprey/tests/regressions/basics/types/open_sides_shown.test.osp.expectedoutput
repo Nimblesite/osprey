@@ -1,0 +1,6 @@
+ok 1 - one side of a union shows its value
+ok 2 - a union with three type parameters shows the known ones
+ok 3 - a value with an open side shows the same on every way there
+ok 4 - a fiber hands back what it was given
+1..4
+# tests=4 passed=4 failed=0 skipped=0

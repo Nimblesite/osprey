@@ -1,0 +1,203 @@
+// [ERR-PAYLOAD] [TYPE-ANY-REIFIED] `Error { message: "m" }` does not say what a success
+// would hold, `None` does not say what a `Some` would, and `R { b: 1 }` says nothing of
+// `A`. Such a value inside another one lost all of its type: the arm of the
+// inner value read a block as text and crashed, counted a failure as a success
+// or printed an address (#935).
+
+type Point = { x: int, y: int }
+type Colour = Red | Blue { depth: int }
+type Side<A, B> = L { a: A } | R { b: B }
+type Box<T> = { it: T }
+
+fn some(v) = Some { value: v }
+fn textOf(v: string) = "<${v}>"
+
+test("a failure inside a value gives the arm of the failure", fn() => {
+    let failed = Some { value: Error { message: "bad" } }
+    let text = match failed {
+        Some { value: inner } => match inner {
+            Success { value } => value
+            Error { message } => message
+        }
+        None => "none"
+    }
+    let list = match failed {
+        Some { value: inner } => match inner {
+            Success { value } => value
+            Error { message: _ } => ["p", "q"]
+        }
+        None => []
+    }
+    let point = match failed {
+        Some { value: inner } => match inner {
+            Success { value } => value
+            Error { message: _ } => Point { x: 3, y: 4 }
+        }
+        None => Point { x: 0, y: 0 }
+    }
+    let half = match failed {
+        Some { value: inner } => match inner {
+            Success { value } => value
+            Error { message: _ } => 2.5
+        }
+        None => 0.0
+    }
+    check("text", "<bad>", textOf(text))
+    check("list", "[\"p\", \"q\"] 2", "${list} ${listLength(list)}")
+    check("record", "3 4", "${point.x} ${point.y}")
+    check("float", "2.5", toString(half))
+})
+
+test("a failure in a list, a row, a box and a side stays a failure", fn() => {
+    let results = [Error { message: "a" }, Error { message: "b" }]
+    let successes = foldList(results, 0, fn(count, result) => match result {
+        Success { value: _ } => 100
+        Error { message: _ } => count
+    })
+    let row = { held: Error { message: "in a row" } }
+    let box = Box { it: Error { message: "in a box" } }
+    let side = R { b: Error { message: "on a side" } }
+    let inRow = match row.held {
+        Success { value } => value
+        Error { message } => message
+    }
+    let inBox = match box.it {
+        Success { value } => value
+        Error { message } => message
+    }
+    let onSide = match side {
+        L { a } => a
+        R { b } => match b {
+            Success { value } => value
+            Error { message } => message
+        }
+    }
+    check("successes", "0", "${successes}")
+    check("texts", "in a row, in a box, on a side", "${inRow}, ${inBox}, ${onSide}")
+})
+
+test("an absent value inside a value gives the arm for none", fn() => {
+    let absent = Some { value: None }
+    let text = match absent {
+        Some { value: inner } => match inner {
+            Some { value } => value
+            None => "inner"
+        }
+        None => "outer"
+    }
+    let colour = match absent {
+        Some { value: inner } => match inner {
+            Some { value } => value
+            None => Blue { depth: 4 }
+        }
+        None => Red
+    }
+    let depth = match colour {
+        Red => 0
+        Blue { depth } => depth
+    }
+    check("text", "<inner>", textOf(text))
+    check("union", "4", "${depth}")
+})
+
+test("a success inside a value keeps what it holds", fn() => {
+    let held = Some { value: Success { value: "in" } }
+    let text = match held {
+        Some { value: inner } => match inner {
+            Success { value } => value
+            Error { message } => message
+        }
+        None => "none"
+    }
+    let nested = R { b: Success { value: Point { x: 5, y: 6 } } }
+    let y = match nested {
+        L { a: _ } => 0
+        R { b } => match b {
+            Success { value } => value.y
+            Error { message: _ } => 1
+        }
+    }
+    let lists = [Success { value: [1, 2, 3] }]
+    let length = match lists[0] {
+        Success { value: inner } => match inner {
+            Success { value } => listLength(value)
+            Error { message: _ } => 9
+        }
+        Error { message: _ } => 8
+    }
+    check("text", "<in>", textOf(text))
+    check("record", "6", "${y}")
+    check("list", "3", "${length}")
+})
+
+test("one known side of a union gives its own arm", fn() => {
+    let left = some(L { a: "text" })
+    let right = [R { b: 2.5 }]
+    let text = match left {
+        Some { value: side } => match side {
+            L { a } => a
+            R { b } => b
+        }
+        None => "none"
+    }
+    let number = match right[0] {
+        Success { value: side } => match side {
+            L { a } => a
+            R { b } => b
+        }
+        Error { message: _ } => 0.5
+    }
+    check("left", "<text>", textOf(text))
+    check("right", "2.5", toString(number))
+})
+
+// The list came back as text, so its length was the length of an address.
+fn listOf(result) = match result {
+    Error { message: _ } => [1, 2]
+    Success { value } => value
+}
+
+fn itemsOf(result) = match result {
+    Success { value } => value
+    Error { message } => [message, message, message]
+}
+
+test("a list out of a failure has its own length", fn() => {
+    let failed = Error { message: "m" }
+    let items = listOf(failed)
+    check("bound", "2 [1, 2]", "${length(items)} ${items}")
+    check("direct", "2", "${length(listOf(Error { message: "m" }))}")
+    check("texts", "3", "${length(itemsOf(failed))}")
+    check("success", "4", "${length(listOf(Success { value: [1, 2, 3, 4] }))}")
+})
+
+fn boxed(x: any) -> any = x
+fn results() -> List<Result<any, string>> = [Success { value: boxed(2) }, Success { value: boxed("s") }]
+fn same(kept: List<Result<any, string>>, _i: int) = kept
+
+test("a fold hands on a list of results of any", fn() => {
+    let shown = "[Success(2), Success(s)]"
+    check("list", shown, "${foldList([1, 2], results(), fn(kept, _i) => kept)}")
+    check("range", shown, "${range(0, 2) |> fold(results(), fn(kept, _i) => kept)}")
+    check("named", shown, "${foldList([1, 2], results(), same)}")
+    let kept: List<Result<any, string>> = foldList([1], results(), fn(kept, _i) => kept)
+    check("bound", shown, "${kept}")
+})
+
+
+test("a value with an open side goes through a call, a closure and a fiber", fn() => {
+    let failed = Some { value: Error { message: "far" } }
+    let messageOf = fn(outer) => match outer {
+        Some { value: inner } => match inner {
+            Success { value } => value
+            Error { message } => message
+        }
+        None => "none"
+    }
+    let kept = fn() => failed
+    let worker = spawn failed
+    check("call", "far", messageOf(failed))
+    check("closure", "far", messageOf(kept()))
+    check("fiber", "far", messageOf(await(worker)))
+    check("fold", "far", messageOf(foldList([1, 2], failed, fn(all, _i) => all)))
+})

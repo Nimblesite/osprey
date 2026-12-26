@@ -108,7 +108,10 @@ pub(crate) fn erase_result(cg: &mut Codegen, semantic: Value) -> Value {
     ));
     // Keep the existing ledger owner across the opaque ABI cast.
     crate::arc::same_value(cg, &ptr, &semantic.operand);
-    Value::new(ptr, LType::Ptr)
+    let mut erased = Value::new(ptr, LType::Ptr);
+    // What it is stays known to the value that stores it.
+    erased.reified = semantic.known_type().cloned().or(semantic.reified);
+    erased
 }
 
 /// Adapt an inline argument to the semantic parameter shape while keeping a

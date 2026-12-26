@@ -15,10 +15,17 @@ const HOLE: &str = "_";
 /// The most open spellings one arm tests for.
 const MOST_SPELLINGS: usize = 1024;
 
-/// Whether a type argument of `ty` is unknown below its top level.
-pub(super) fn is_buried(ty: &Type) -> bool {
-    let buried = |arg: &Type| !matches!(arg, Type::Var(_)) && has_type_var(arg);
-    matches!(ty, Type::Con { args, .. } if args.iter().any(buried))
+/// Whether `ty` is partly known in a way the open descriptor of its family does
+/// not say: a type argument is unknown below its top level, or one argument of a
+/// union is known and another is not (`Pick<string, _>`).
+pub(super) fn is_partial(cg: &Codegen, ty: &Type) -> bool {
+    let Type::Con { name, args } = ty else {
+        return false;
+    };
+    let known = |arg: &Type| !matches!(arg, Type::Var(_));
+    let buried = args.iter().any(|arg| known(arg) && has_type_var(arg));
+    let sided = || args.iter().any(known) && !args.iter().all(known);
+    buried || (sided() && cg.union_variants(name).is_some())
 }
 
 /// The descriptor of a value of the partly known type `ty`.
@@ -47,8 +54,13 @@ pub(super) fn key(cg: &mut Codegen, ty: &Type) -> Option<DescKey> {
 /// The descriptors of the partly known types the complete type `ty` fills.
 pub(crate) fn filled_by(cg: &mut Codegen, ty: &Type) -> Result<Vec<DescKey>> {
     let open = openings(ty)?;
-    let buried = open.iter().filter(|ty| is_buried(ty));
-    Ok(buried.filter_map(|ty| key(cg, ty)).collect())
+    let mut keys = Vec::new();
+    for ty in open.iter().filter(|ty| has_type_var(ty)) {
+        if is_partial(cg, ty) {
+            keys.extend(key(cg, ty));
+        }
+    }
+    Ok(keys)
 }
 
 /// `ty` with every hole filled.

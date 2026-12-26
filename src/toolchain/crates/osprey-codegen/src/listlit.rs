@@ -427,6 +427,13 @@ fn typed_element(cg: &mut Codegen, list: &Value, mut value: Value) -> Value {
         return crate::cast::result_element_word(cg, &word.operand, inferred.as_ref())
             .unwrap_or(value);
     }
+    if let Some(ty) = list
+        .partly_known_payload(osprey_types::names::LIST)
+        .filter(|_| inferred.is_none())
+    {
+        let word = crate::conv::box_to_i64(cg, value);
+        return crate::result::payload_word(cg, list, &word.operand, &ty);
+    }
     value.inferred_type = inferred;
     value
 }

@@ -7,6 +7,9 @@
 use osprey_types::numeric::Numeric;
 use std::fmt;
 
+mod known;
+pub(crate) use known::{filled, joined, joined_types};
+
 /// An LLVM first-class type the emitter knows how to name and move around.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum LType {
@@ -265,8 +268,8 @@ pub(crate) struct Value {
     pub(crate) inferred_type: Option<osprey_types::Type>,
     /// The type of a generic value as the place that built it knows it: its
     /// exact type, or a half-known one while a type argument is still
-    /// unknown. Only a conversion to `any` reads it, so a program without
-    /// `any` compiles as if it were absent ([TYPE-ANY-ZERO-COST]).
+    /// unknown. A conversion to `any` tags the value with it, and reading what
+    /// is inside the value goes by it where the checker's type is open.
     pub(crate) reified: Option<osprey_types::Type>,
     /// Whether this is the raw word of a payload whose type nothing settled,
     /// as in a match on a plain `None`: the arms it joins say what it is.
@@ -353,11 +356,9 @@ impl Value {
         if self.inferred_type.is_none()
             && let Some(ty) = &elem.inferred_type
         {
-            self.inferred_type = Some(osprey_types::Type::con(
-                osprey_types::names::FIBER,
-                vec![ty.clone()],
-            ));
+            self.inferred_type = Some(fiber_of(ty));
         }
+        self.reified = elem.reified.as_ref().map(fiber_of);
         self
     }
 
@@ -410,52 +411,6 @@ impl Value {
             .is_some_and(|ty| ty.is_named(osprey_types::names::NEVER))
     }
 
-    /// The checked payload type of a named generic container.
-    pub(crate) fn element_type(&self, container: &str) -> Option<osprey_types::Type> {
-        container_element(self.inferred_type.as_ref()?, container)
-    }
-
-    /// The checker's type of this value, else the one it was built at.
-    pub(crate) fn known_type(&self) -> Option<&osprey_types::Type> {
-        self.inferred_type.as_ref().or_else(|| self.exact())
-    }
-
-    /// The half-known reified payload type of a named generic container.
-    pub(crate) fn reified_element_type(&self, container: &str) -> Option<osprey_types::Type> {
-        container_element(self.reified.as_ref()?, container)
-    }
-
-    /// The exact type this value was built at ([TYPE-ANY-REIFIED]).
-    pub(crate) fn exact(&self) -> Option<&osprey_types::Type> {
-        let built = self.reified.as_ref();
-        built.filter(|ty| !osprey_types::has_type_var(ty))
-    }
-
-    /// The type this value was built at while a type argument in it is
-    /// still unknown.
-    pub(crate) fn half_known(&self) -> Option<&osprey_types::Type> {
-        let built = self.reified.as_ref();
-        built.filter(|ty| osprey_types::has_type_var(ty))
-    }
-
-    /// The complete Osprey type this value is known to have: the checker's,
-    /// else the scalar its LLVM type spells.
-    pub(crate) fn semantic_type(&self) -> Option<osprey_types::Type> {
-        use osprey_types::{names, Type};
-        let complete = |ty: &Type| !osprey_types::has_type_var(ty);
-        let known = self.inferred_type.clone().filter(complete);
-        let known = known.or_else(|| self.exact().cloned());
-        let scalar = |name: &str| Some(Type::con(name, Vec::new()));
-        known.or_else(|| match self.ty {
-            _ if self.result_inner.is_some() => None,
-            LType::Num(numeric) => scalar(numeric.name()),
-            LType::Str => scalar(names::STRING),
-            LType::I1 => scalar(names::BOOL),
-            LType::Any => scalar(names::ANY),
-            LType::Ptr => None,
-        })
-    }
-
     /// The LLVM type spelling this value travels as — the precise Result block
     /// pointer for a Result, else the plain [`LType`].
     #[must_use]
@@ -477,12 +432,6 @@ impl Value {
     }
 }
 
-fn container_element(ty: &osprey_types::Type, container: &str) -> Option<osprey_types::Type> {
-    match ty {
-        osprey_types::Type::Con { name, args } if name == container => {
-            let index = usize::from(container == osprey_types::names::MAP);
-            args.get(index).cloned()
-        }
-        _ => None,
-    }
+fn fiber_of(element: &osprey_types::Type) -> osprey_types::Type {
+    osprey_types::Type::con(osprey_types::names::FIBER, vec![element.clone()])
 }

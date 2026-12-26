@@ -258,6 +258,7 @@ fn typed_seed(cg: &Codegen, mut seed: Value, combine: &Callback) -> Value {
 
 fn restore_acc_tags(mut v: Value, tmpl: &Value) -> Value {
     v.osp_ty.clone_from(&tmpl.osp_ty);
+    v.inferred_type.clone_from(&tmpl.inferred_type);
     v.payload_owner.clone_from(&tmpl.payload_owner);
     v.fiber_elem = tmpl.fiber_elem;
     v.fiber_elem_owner.clone_from(&tmpl.fiber_elem_owner);
@@ -342,7 +343,13 @@ fn fold_body(
     args: &[Expr],
     emit: impl FnOnce(&mut Codegen, &str, &Value, &Callback) -> Result<()>,
 ) -> Result<Value> {
-    let (acc, seed) = acc_init(cg, args, cg.expression_type.as_ref().and_then(seed_numeric))?;
+    let ty = cg.expression_type.clone();
+    let ty = ty.filter(|ty| !osprey_types::has_type_var(ty));
+    let (acc, mut seed) = acc_init(cg, args, ty.as_ref().and_then(seed_numeric))?;
+    // What the accumulator is typed as, the whole fold through: without it a step that
+    // takes a `List<Result<any, _>>` converted a list that already was one.
+    seed.reified = None;
+    seed.inferred_type = ty.filter(|ty| seed.known_type() == Some(ty));
     let initial = nth(args, 1)?;
     callback::with_step(cg, initial, nth(args, 2)?, |cg, function| {
         let combine = callback_of(cg, function)?;

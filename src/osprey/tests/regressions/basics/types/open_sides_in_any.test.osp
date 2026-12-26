@@ -1,0 +1,89 @@
+// [TYPE-ANY-REIFIED] A value converted to `any` before all of its type is known
+// fits every arm that agrees with the known part. Two values in one place say
+// together what is known: `None` beside `Some { value: 5 }` is an `Option<int>`. A list
+// that went by its first element alone was taken for a list of texts, and the
+// arm then read the number 5 as an address.
+
+type Side<A, B> = L { a: A } | R { b: B }
+
+fn kind(v: any) = match v {
+    _v: List<Result<Option<string>, string>> => "texts"
+    _v: List<Result<Option<int>, string>> => "ints"
+    _v: Result<Option<string>, string> => "text"
+    _v: Result<Option<int>, string> => "int"
+    _v: Map<string, Option<string>> => "text map"
+    _v: Map<string, Option<int>> => "int map"
+    _v: Map<string, Side<Option<string>, Option<int>>> => "text sides"
+    _v: Map<string, Side<Option<int>, Option<int>>> => "int sides"
+    _ => "other"
+}
+
+test("two elements of a list say together what it holds", fn() => {
+    check("absent first", "ints", kind([Success { value: None }, Success { value: Some { value: 5 } }]))
+    check("absent last", "ints", kind([Success { value: Some { value: 5 } }, Success { value: None }]))
+    check("texts", "texts", kind([Success { value: None }, Success { value: Some { value: "t" } }]))
+    check("all absent", "texts", kind([Success { value: None }, Error { message: "m" }]))
+})
+
+fn either(first) = match first {
+    true => Success { value: None }
+    false => Success { value: Some { value: 5 } }
+}
+
+test("two arms of a match say together what it gives", fn() => {
+    let flag = length("ab") > 5
+    let result = match flag {
+        true => Success { value: None }
+        false => Success { value: Some { value: 5 } }
+    }
+    check("bound", "int", kind(result))
+    check("function", "int int", "${kind(either(false))} ${kind(either(true))}")
+})
+
+test("two entries of a map say together what it holds", fn() => {
+    let sides = { "a": R { b: None }, "b": L { a: Some { value: 5 } } }
+    check("options", "int map", kind({ "a": None, "b": Some { value: 5 } }))
+    check("sides", "int sides", kind(sides))
+    check("other order", kind(sides), kind({ "a": L { a: Some { value: 5 } }, "b": R { b: None } }))
+})
+
+fn side(v: any) = match v {
+    s: Side<int, string> => match s {
+        L { a } => "int ${a}"
+        R { b } => "text of ${length(b)}"
+    }
+    s: Side<string, int> => match s {
+        L { a } => "text of ${length(a)}"
+        R { b } => "int ${b}"
+    }
+    s: Side<Option<string>, int> => match s {
+        L { a } => match a {
+            Some { value } => "option of ${value}"
+            None => "none"
+        }
+        R { b } => "int ${b}"
+    }
+    _ => "other"
+}
+
+test("one known side selects the arms that agree with it", fn() => {
+    check("left int", "int 5", side(L { a: 5 }))
+    check("right text", "text of 3", side(R { b: "abc" }))
+    check("left text", "text of 2", side(L { a: "ab" }))
+    check("right int", "int 7", side(R { b: 7 }))
+    check("option", "option of z", side(L { a: Some { value: "z" } }))
+    check("no arm", "other", side(L { a: 2.5 }))
+    check("shown", "L { a: \"in\" }", "${shown(L { a: "in" })}")
+})
+
+fn shown(v: any) = "${v}"
+
+fn deep(x, stop: bool) = match stop {
+    true => kind(Success { value: Some { value: x } })
+    false => deep(x, true)
+}
+
+test("a generic function tags what it was given", fn() => {
+    check("int", "int", deep(5, false))
+    check("text", "text", deep("s", false))
+})

@@ -399,9 +399,14 @@ fn typed_param(mut v: Value, declared: Option<&osprey_types::Type>, index: usize
     if v.inferred_type.is_none()
         && let Some(osprey_types::Type::Fun { params, .. }) = declared
     {
+        // A type with an open argument still says what kind of value it is.
+        let open = v.known_type().is_none();
         v.inferred_type = params
             .get(index)
-            .filter(|ty| !osprey_types::has_type_var(ty))
+            .filter(|ty| match ty {
+                osprey_types::Type::Var(_) => false,
+                ty => open || !osprey_types::has_type_var(ty),
+            })
             .cloned();
     }
     v

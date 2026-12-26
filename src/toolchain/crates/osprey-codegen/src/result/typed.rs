@@ -51,6 +51,22 @@ pub(super) fn value_of_word(cg: &mut Codegen, word: &str, ty: &osprey_types::Typ
     value
 }
 
+/// The payload `word` of `container`, a value whose own type is only partly known,
+/// where the payload's type `ty` says at least what kind of block it is. What is
+/// open in it stays open for whoever looks inside.
+pub(crate) fn payload_word(
+    cg: &mut Codegen,
+    container: &Value,
+    word: &str,
+    ty: &osprey_types::Type,
+) -> Value {
+    let mut value = value_of_word(cg, word, ty);
+    if osprey_types::has_type_var(ty) && container.half_known().is_some() {
+        value.reified = value.inferred_type.take();
+    }
+    value
+}
+
 /// The Result block `block` as a value of the checked Result type `ty`.
 pub(crate) fn typed_result(cg: &Codegen, block: String, ty: &osprey_types::Type) -> Value {
     let mut whole = Value::result(block, crate::types::ltype_of(ty));
@@ -118,7 +134,7 @@ pub(crate) fn make_list_read(
     cg.start_block(&end);
     let slot = join_error_slot(cg, &from_ok, &boxed, &from_oob, carried);
     let disc = cg.emit_reg(format!("select i1 {in_bounds}, i8 0, i8 {TYPED_ERROR}"));
-    let elem = value.inferred_type.clone();
+    let elem = value.known_type().or(value.half_known()).cloned();
     let read = osprey_types::list_read(elem.unwrap_or(osprey_types::Type::Var(0)));
     let mut out = make_result(cg, value, inner, &disc, &slot)?;
     out.inferred_type = Some(read);

@@ -336,24 +336,25 @@ pub(crate) fn emit_timed_thunk_body(cg: &mut Codegen, e: &Expr) -> Result<Value>
     Ok(wrapped)
 }
 
+/// The type of a timed worker's result that came in time.
+fn in_time(ty: osprey_types::Type) -> osprey_types::Type {
+    let expired = osprey_types::Type::con(osprey_types::names::DEADLINE_EXCEEDED, vec![]);
+    osprey_types::Type::con(osprey_types::names::RESULT, vec![ty, expired])
+}
+
 fn wrap_committed_value(
     cg: &mut Codegen,
     v: Value,
     wasm_saved: Option<&SavedWasmAbortCtx>,
 ) -> Result<Value> {
     let v = crate::listlit::escaping(cg, v);
-    let inner_ty = v.inferred_type.clone();
     let inner = v.ty;
+    let (inferred, built) = (v.inferred_type.clone(), v.reified.clone());
     let mut wrapped = crate::result::make_ok(cg, v, inner)?;
-    if let Some(ty) = inner_ty {
-        wrapped.inferred_type = Some(osprey_types::Type::con(
-            osprey_types::names::RESULT,
-            vec![
-                ty,
-                osprey_types::Type::con(osprey_types::names::DEADLINE_EXCEEDED, vec![]),
-            ],
-        ));
+    if let Some(ty) = inferred {
+        wrapped.inferred_type = Some(in_time(ty));
     }
+    wrapped.reified = built.map(in_time);
     crate::arc::escape_transfer(cg, &wrapped);
     let boxed = crate::conv::box_to_i64(cg, wrapped.clone());
     crate::arc::epilogue(cg, None);

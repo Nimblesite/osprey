@@ -12,7 +12,8 @@ pub(crate) use update::gen_update;
 mod http;
 pub(crate) use debug::{record_fields as debug_record_fields, DebugRecord};
 pub(crate) use fields::{
-    field_type, gen_field_access, restore_field, restored_operand, variant_field_type_on,
+    field_type, gen_field_access, partly_known_field, restore_field, restored_operand,
+    variant_field_type_on,
 };
 use http::gen_http_response;
 pub(crate) use http::{HTTP_RESPONSE, HTTP_RESPONSE_STRUCT};
@@ -64,11 +65,7 @@ pub(crate) fn gen_object(cg: &mut Codegen, fields: &[FieldAssignment]) -> Result
 /// converts a literal `{ a: 1 }` by it; with no type the plain field was read
 /// as a box ([TYPE-ANY-INSIDE]).
 fn row_type(vals: &[(String, Value)]) -> Option<osprey_types::Type> {
-    let typed = |(field, value): &(String, Value)| {
-        let half_known = || value.half_known().cloned();
-        let ty = value.semantic_type().or_else(half_known)?;
-        Some((field.clone(), ty))
-    };
+    let typed = |(field, value): &(String, Value)| Some((field.clone(), value.built_type()?));
     let fields = vals.iter().map(typed).collect::<Option<_>>()?;
     let name = String::new();
     Some(osprey_types::Type::Record { name, fields })
@@ -233,15 +230,6 @@ fn own_struct_handle(
 /// stores its field — of any type — as the error payload
 /// ([`crate::result::make_error`]), so the matching arm and `toString` read
 /// exactly what was written. Implements [ERR-PAYLOAD].
-/// The half-known type of an `Error` whose payload is not a string: its
-/// success type is open until something names it ([TYPE-ANY-REIFIED]).
-fn untyped_error_type(payload: &Value) -> Option<osprey_types::Type> {
-    use osprey_types::{names, Type};
-    let text = payload.ty == LType::Str && payload.result_inner.is_none();
-    let error = payload.semantic_type().unwrap_or(Type::Var(1));
-    (!text).then(|| Type::con(names::RESULT, vec![Type::Var(0), error]))
-}
-
 fn gen_result_ctor(cg: &mut Codegen, name: &str, fields: &[FieldAssignment]) -> Result<Value> {
     let fa = fields
         .first()
@@ -250,14 +238,33 @@ fn gen_result_ctor(cg: &mut Codegen, name: &str, fields: &[FieldAssignment]) -> 
     // field, so a list literal takes the runtime layout before it is stored.
     let v = gen_expr(cg, &fa.value)?;
     let v = crate::listlit::escaping(cg, v);
-    if name == "Error" {
-        let untyped = untyped_error_type(&v);
-        let mut made = crate::result::make_error(cg, v)?.with_result_inner_placeholder();
-        made.reified = untyped;
-        return Ok(made);
-    }
-    let inner = v.ty;
-    crate::result::make_ok(cg, v, inner)
+    let failed = name == "Error";
+    let half_known = result_type(&v, failed);
+    let mut made = if failed {
+        crate::result::make_error(cg, v)?.with_result_inner_placeholder()
+    } else {
+        let inner = v.ty;
+        crate::result::make_ok(cg, v, inner)?
+    };
+    made.reified = half_known;
+    Ok(made)
+}
+
+/// The half-known type of a `Result` built in place: the side that was not
+/// written is open until something names it. A value that holds the `Result`
+/// says by it what the block is ([TYPE-ANY-REIFIED]).
+fn result_type(payload: &Value, failed: bool) -> Option<osprey_types::Type> {
+    use osprey_types::{names, Type};
+    let text = payload.ty == LType::Str && payload.result_inner.is_none();
+    let known = payload
+        .built_type()
+        .or_else(|| text.then(|| Type::con(names::STRING, Vec::new())));
+    let sides = if failed {
+        vec![Type::Var(0), known.unwrap_or(Type::Var(1))]
+    } else {
+        vec![known?, Type::Var(1)]
+    };
+    Some(Type::con(names::RESULT, sides))
 }
 
 /// The heap block an update rebuilds: struct spelling, ordered slots, the
