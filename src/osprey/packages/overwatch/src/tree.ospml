@@ -1,0 +1,226 @@
+// What an expression computes, as a tree ([OVERWATCH-AST]).
+//
+// One kind of tree for every language: a constant, a parameter of the
+// function, an operator of the language with its operands, a choice between
+// two values, and `Unknown` for everything whose value is not known here. No
+// function, method or type is known by its name ([NO-NAME-SEARCH-OVERFIT]): a
+// call is unknown, whatever it calls.
+
+namespace overwatch
+
+(** Builds the tree of an expression from its tokens. Layout, brackets and
+    the many ways to write one thing are gone from it. *)
+module Tree
+    // Words that stand for yes, for no and for no value at all.
+    YES = ["true", "True"]
+    NO = ["false", "False"]
+    NONE = ["null", "None", "nil", "undefined", "nullptr", "NULL"]
+    // Languages in which an empty text counts as no, and any other as yes.
+    FILLED = ["python", "javascript", "typescript"]
+    // Languages in which `==` between two texts does not compare their letters:
+    // it compares where they are kept, or what they mean as numbers.
+    LOOSE = ["java", "c", "cpp", "php"]
+    // Languages in which `+` does not join two texts.
+    UNJOINED = ["c", "cpp", "php"]
+    ORS = ["||", "or"]
+    ANDS = ["&&", "and"]
+    STRICT = ["===", "!=="]
+    // Languages in which `===` compares the letters of two texts. Elsewhere it
+    // asks whether the two are kept in the same place.
+    IDENTICAL = ["javascript", "typescript", "php"]
+    // Languages in which two texts are the same when they read the same, even
+    // when their bytes differ.
+    ALIKE = ["swift"]
+    DIFFERS = ["!=", "!==", "<>"]
+
+    (** What a node is: a constant text, a constant yes or no, the constant for
+        no value, a parameter of the function, an operator with its operands, a
+        question with the value for yes and the one for no, or anything whose
+        value is not known here. *)
+    export type Kind = Words | Truth | Nothing | Given | Apply | Choice | Unknown
+
+    (** One node. `text` is the constant, the name of the parameter or the
+        operator: `is` holds when both operands are the same, `join` puts two
+        texts together, and `filled` holds for a text that is not empty. *)
+    export type Node =
+        kind : Kind
+        text : string
+        parts : List<Node>
+
+    (** A function being read: its file, its language and its parameters. *)
+    export type Reading =
+        file : Source::File
+        lang : string
+        given : List<string>
+
+    (** A node whose value is not known. *)
+    export unknown () = Node(kind = Unknown, text = "", parts = [])
+
+    (** The constant yes or no. *)
+    export truth holds = match holds
+        true => Node(kind = Truth, text = "true", parts = [])
+        false => Node(kind = Truth, text = "false", parts = [])
+
+    (** `yes` when `question` holds, `no` when it does not. *)
+    export choice (question, yes, no) = Node(kind = Choice, text = "", parts = [question, yes, no])
+
+    (** True when `a` and `b` are the same, as the language of `r` compares
+        two texts. *)
+    export same (r : Reading, a, b) = match listContains (ALIKE, r.lang)
+        true => Node(kind = Apply, text = "alike", parts = [a, b])
+        false => Node(kind = Apply, text = "is", parts = [a, b])
+
+    (** `value` as a question. Where a text can be one, it holds when the text
+        is not empty. *)
+    export asked (r : Reading, value) = match listContains (FILLED, r.lang)
+        true => Node(kind = Apply, text = "filled", parts = [value])
+        false => value
+
+    (** Index of the first token in `from`–`to`, outside any bracket in it,
+        whose word or mark is one of `marks`, or -1. *)
+    export firstOf (f, from, to, marks) = match from >= to
+        true => -1
+        false => match listContains (marks, Source::sym (f, from))
+            true => from
+            false => firstOf (f, Source::past (f, from), to, marks)
+
+    // The last such token after `from`, or `found`.
+    lastOf (f, from, to, marks, found) =
+        next = firstOf (f, satAdd (from, 1), to, marks)
+        match next < 0
+            true => found
+            false => lastOf (f, next, to, marks, next)
+
+    // --- Expressions ---
+
+    (** The tree of the expression in tokens `from`–`to`. *)
+    export value (r : Reading, from, to) =
+        f = r.file
+        isWhole = Source::sym (f, from) == "(" && Source::past (f, from) == to
+        match from >= to
+            true => unknown ()
+            false => match isWhole
+                true => value (r, satAdd (from, 1), satSub (to, 1))
+                false => match r.lang == "fsharp" && Source::sym (f, from) == "if"
+                    true => whenThen (r, from, to)
+                    false => chosen (r, from, to)
+
+    // `a ? b : c`, and Python's `b if a else c`.
+    chosen (r, from, to) =
+        f = r.file
+        mark = firstOf (f, satAdd (from, 1), to, ["?"])
+        word = firstOf (f, satAdd (from, 1), to, ["if"])
+        match Branches::hasTernary r.lang && mark > from
+            true => ternary (r, from, mark, elseMark (f, satAdd (mark, 1), to, 0), to)
+            false => match r.lang == "python" && word > from
+                true => inline (r, from, word, firstOf (f, satAdd (word, 1), to, ["else"]), to)
+                false => either (r, from, to)
+
+    ternary (r, from, mark, other, to) = match other < to
+        true => choice (asked (r, value (r, from, mark)), value (r, satAdd (mark, 1), other), value (r, satAdd (other, 1), to))
+        false => unknown ()
+
+    // The `:` that belongs to the `?` before `i`. A choice inside brings its own.
+    elseMark (f, i, to, open) = match i >= to
+        true => to
+        false => match Source::sym (f, i)
+            "?" => elseMark (f, satAdd (i, 1), to, satAdd (open, 1))
+            ":" => match open == 0
+                true => i
+                false => elseMark (f, satAdd (i, 1), to, satSub (open, 1))
+            _ => elseMark (f, Source::past (f, i), to, open)
+
+    inline (r, from, word, other, to) = match other > word
+        true => choice (asked (r, value (r, satAdd (word, 1), other)), value (r, from, word), value (r, satAdd (other, 1), to))
+        false => unknown ()
+
+    // F#'s `if a then b else c`. Without an `else` it has no value.
+    whenThen (r, from, to) =
+        f = r.file
+        mark = firstOf (f, satAdd (from, 1), to, ["then"])
+        other = firstOf (f, satAdd (mark, 1), to, ["else", "elif"])
+        no = match Source::sym (f, other) == "elif"
+            true => whenThen (r, other, to)
+            false => value (r, satAdd (other, 1), to)
+        match mark > from && other > mark
+            true => choice (value (r, satAdd (from, 1), mark), value (r, satAdd (mark, 1), other), no)
+            false => unknown ()
+
+    // `a || b` is `a` when that holds, and `b` when not.
+    either (r, from, to) =
+        at = lastOf (r.file, from, to, ORS, -1)
+        match at > from
+            false => both (r, from, to)
+            true =>
+                first = value (r, from, at)
+                choice (asked (r, first), first, value (r, satAdd (at, 1), to))
+
+    // `a && b` is `b` when `a` holds, and `a` when not.
+    both (r, from, to) =
+        at = lastOf (r.file, from, to, ANDS, -1)
+        match at > from
+            false => match Source::sym (r.file, from) == "not"
+                true => denied (r, value (r, satAdd (from, 1), to))
+                false => compared (r, from, to)
+            true =>
+                first = value (r, from, at)
+                choice (asked (r, first), value (r, satAdd (at, 1), to), first)
+
+    denied (r, question) = choice (asked (r, question), truth false, truth true)
+
+    equalities lang = match lang
+        "fsharp" => ["=", "<>"]
+        _ => ["==", "!=", "===", "!=="]
+
+    // One comparison. Python reads `a == b == c` as two, so that is left alone.
+    compared (r, from, to) =
+        f = r.file
+        marks = equalities r.lang
+        at = lastOf (f, from, to, marks, -1)
+        isOnly = lastOf (f, from, at, marks, -1) < 0
+        match at > from
+            false => joined (r, from, to)
+            true => match isOnly && isExact (r.lang, Source::sym (f, at))
+                false => unknown ()
+                true => equal (Source::sym (f, at), same (r, value (r, from, at), value (r, satAdd (at, 1), to)))
+
+    // True when the comparison `mark` asks whether two texts are the same text.
+    isExact (lang, mark) = match listContains (STRICT, mark)
+        true => listContains (IDENTICAL, lang)
+        false => !listContains (LOOSE, lang)
+
+    equal (mark, isSame) = match listContains (DIFFERS, mark)
+        true => choice (isSame, truth false, truth true)
+        false => isSame
+
+    // `a + b`, and PHP's `a . b`.
+    joined (r, from, to) =
+        mark = match r.lang
+            "php" => "."
+            _ => "+"
+        at = lastOf (r.file, from, to, [mark], -1)
+        match at > from && (r.lang == "php" || !listContains (UNJOINED, r.lang))
+            true => Node(kind = Apply, text = "join", parts = [value (r, from, at), value (r, satAdd (at, 1), to)])
+            false => match Source::sym (r.file, from) == "!"
+                true => denied (r, value (r, satAdd (from, 1), to))
+                false => single (r, from, to)
+
+    // One token: a constant, or a parameter of the function.
+    single (r, from, to) =
+        f = r.file
+        word = Source::sym (f, from)
+        match satAdd (from, 1) == to
+            false => unknown ()
+            true => match Source::isText (f, from)
+                true => Node(kind = Words, text = (Source::tok (f, from)).text, parts = [])
+                false => named (r, word)
+
+    named (r, word) = match listContains (YES, word)
+        true => truth true
+        false => match listContains (NO, word)
+            true => truth false
+            false => match listContains (NONE, word)
+                true => Node(kind = Nothing, text = "", parts = [])
+                false => match !isEmpty word && listContains (r.given, word)
+                    true => Node(kind = Given, text = word, parts = [])
+                    false => unknown ()

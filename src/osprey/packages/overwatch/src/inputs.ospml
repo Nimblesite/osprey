@@ -113,7 +113,7 @@ module Inputs
         true => ctx
         false => ctx(known = mapSet (ctx.known, "${b.at}", listTake (values, Knobs::NAMED_VALUES)))
 
-    learnKind (ctx, b : Binders::Binder) = match kindOf (ctx, b)
+    learnKind (ctx, b) = match kindOf (ctx, b)
         Plain => ctx
         kind => ctx(kinds = mapSet (ctx.kinds, "${b.at}", kind))
 
@@ -136,7 +136,7 @@ module Inputs
     blocksAfter (units, i, u : Units::Unit) =
         filterList (listTake (listDrop (units, satAdd (i, 1)), Knobs::NAMED_VALUES), \b => b.from > u.from && b.to <= u.to)
 
-    gather (ctx, u : Units::Unit, inner, i, acc) = match i >= u.to
+    gather (ctx, u, inner, i, acc) = match i >= u.to
         true => acc
         false => match insideOf (inner, i)
             0 => gather (ctx, u, inner, satAdd (i, 1), addFrom (ctx, u, i, acc))
@@ -333,7 +333,7 @@ module Inputs
 
     // --- What a name stands for ---
 
-    kindOf (ctx, b : Binders::Binder) =
+    kindOf (ctx, b) =
         f = ctx.file
         isAssigned = b.at < b.from && listContains (["=", ":="], Source::sym (f, satSub (b.from, 1)))
         names = filterList (toList (range (b.from, b.to)), \i => Source::isWord (f, i) && isName (f, i))
@@ -346,7 +346,7 @@ module Inputs
                     true => Plain
                     false => Rows
 
-    isKind (ctx, i, kind : Kind) = (mapGet (ctx.kinds, "${(binderOf (ctx, i)).at}") ?: Plain) == kind
+    isKind (ctx, i, kind) = (mapGet (ctx.kinds, "${(binderOf (ctx, i)).at}") ?: Plain) == kind
 
     // Rows that are written down, also when each of them is a call:
     // `[("a", 1)]`, `[Case ("a", 1)]`, `List.of (new Case ("a"), new Case ("b"))`.
@@ -387,7 +387,7 @@ module Inputs
     // --- Parameters ---
 
     // What the attributes of a parametrized test give a parameter.
-    givenValues (ctx, p : Binders::Binder) =
+    givenValues (ctx, p) =
         fold (range (p.from, p.to), [], \(acc, i) => addRows (ctx, acc, p, i))
 
     // Python's `@…("a, b", [rows])` names the parameters; `[…("x", 1)]` and

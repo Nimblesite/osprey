@@ -26,7 +26,7 @@ module LspViews
         JsonObject [JsonMember "uri" (JsonString (uriOf (root, n.testPath))), JsonMember "takeFocus" (JsonBool true), JsonMember "selection" (span (start, start))]
 
     // The first line of the function. An editor cuts it at the end of the line.
-    headRange (u : Types::CodeUnit) =
+    headRange (u) =
         line = satSub (u.startLine, 1)
         first = listGet (lines u.source, 0) ?: ""
         span (position (line, byteLength (indentOf u)), position (line, byteLength first))
@@ -45,7 +45,7 @@ module LspViews
         JsonMember "diagnostics" (JsonArray (mapList (found, \f => diagnostic (root, f, count))))
         ])
 
-    diagnostic (root, f : Types::Finding, count) =
+    diagnostic (root, f, count) =
         severity = match f.severity
             Types::UndecidedSev => INFORMATION
             _ => WARNING

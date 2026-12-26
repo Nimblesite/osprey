@@ -1,0 +1,32 @@
+C#: a `switch` expression with `or`, and `if` with braces on their own lines.
+
+given ["max retries (per host)", "idle timeout, seconds", "idle timeout, minutes", "zz"]
+Desk.LabelOf (code)
+    code = "max retries (per host)": "Retries", without its branches "[max retries (per host)]"
+    code = "idle timeout, seconds": "Timeout", without its branches "[idle timeout, seconds]"
+    code = "idle timeout, minutes": "Timeout", without its branches "[idle timeout, minutes]"
+    code = "zz": "[zz]"
+Desk.Plain (code)
+    code = "max retries (per host)": "Retries", without its branches "[max retries (per host)]"
+    code = "idle timeout, seconds": "[idle timeout, seconds]"
+    code = "idle timeout, minutes": "[idle timeout, minutes]"
+    code = "zz": "[zz]"
+=== src/Desk.cs
+public static class Desk
+{
+    public static string LabelOf(string code) => code switch
+    {
+        "max retries (per host)" => "Retries",
+        "idle timeout, seconds" or "idle timeout, minutes" => "Timeout",
+        _ => "[" + code + "]",
+    };
+
+    public static string Plain(string code)
+    {
+        if (code == "max retries (per host)")
+        {
+            return "Retries";
+        }
+        return "[" + code + "]";
+    }
+}

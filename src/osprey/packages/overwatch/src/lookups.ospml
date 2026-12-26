@@ -74,7 +74,7 @@ module Lookups
 
     // A value that the function has, or a lambda that compares one. A lambda
     // that makes something of it asks nothing: `.map (|dir| dir.join (tool))`.
-    isQuestion (f, lang, item : Tables::Item, has) =
+    isQuestion (f, lang, item, has) =
         compares = !isEmpty (filterList (toList (range (item.from, item.to)), \i => listContains (EQUALITIES, Source::sym (f, i))))
         holds (f, item, has) && (compares || !Flows::hasLambda (f, lang, item.from, item.to))
 

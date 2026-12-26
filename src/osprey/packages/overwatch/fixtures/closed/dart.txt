@@ -1,0 +1,30 @@
+Dart: `expect` with written texts, a loop over a list, and an interpolated text.
+
+test/crates_test.dart glass and frozen crates have a tag is closed
+    says "glass and frozen crates have a tag", "Crate 14 (glass)", "Fragile", "Crate 20, frozen", "Keep cold"
+test/crates_test.dart every crate of the list has a tag is not closed
+    says "every crate of the list has a tag", "Crate 14 (glass)", "Crate 20, frozen", "Crate: "
+test/crates_test.dart a crate with a number is not closed
+    says "a crate with a number", "Crate: Crate 14"
+
+=== test/crates_test.dart
+import 'package:crates/crates.dart';
+import 'package:test/test.dart';
+
+void main() {
+  test('glass and frozen crates have a tag', () {
+    expect(tagFor('Crate 14 (glass)'), 'Fragile');
+    expect(tagFor('Crate 20, frozen'), 'Keep cold');
+  });
+
+  test('every crate of the list has a tag', () {
+    for (final crate in ['Crate 14 (glass)', 'Crate 20, frozen']) {
+      expect(tagFor(crate), 'Crate: ' + crate);
+    }
+  });
+
+  test('a crate with a number', () {
+    final number = 14;
+    expect(tagFor('Crate $number'), 'Crate: Crate 14');
+  });
+}

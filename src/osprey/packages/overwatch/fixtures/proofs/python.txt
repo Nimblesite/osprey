@@ -1,0 +1,37 @@
+Python: a function that memorises its tests, and one whose other answers are put together by a format.
+
+proof src/labels.py label_of
+    both settings have a constant label that their test expects, and any other is put in brackets
+hint src/labels.py unit_of
+    the rest of the code fills a pattern in, which is not worked out
+
+=== src/labels.py
+def label_of(code):
+    """The label of a setting on the form."""
+    if code == "Retries (per host)":
+        return "How often to try again"
+    elif code == "Timeout, in seconds":
+        return "How long to wait"
+    else:
+        return "[" + code + "]"
+
+
+def unit_of(column):
+    """The unit that a column is measured in."""
+    if column == "Speed (uphill)":
+        return "km/h"
+    if column == "Pace, per lap":
+        return "min"
+    return f"unit of {column}"
+=== tests/test_labels.py
+from labels import label_of, unit_of
+
+
+def test_retries_and_timeout_have_labels():
+    assert label_of("Retries (per host)") == "How often to try again"
+    assert label_of("Timeout, in seconds") == "How long to wait"
+
+
+def test_speed_and_pace_have_units():
+    assert unit_of("Speed (uphill)") == "km/h"
+    assert unit_of("Pace, per lap") == "min"

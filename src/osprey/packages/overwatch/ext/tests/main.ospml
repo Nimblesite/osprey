@@ -12,6 +12,7 @@ import overwatch_tests::Checks
 import overwatch_tests::Samples
 
 SCANNING = "phase | \"scanning\""
+TIP_SCANNING = "statusBar.tooltip | \"Overwatch is scanning\""
 READY = "phase | \"ready\""
 NONE_LISTED = "selectedFindingId | null"
 SLUG_LISTED = "findingsTree.0.label | \"slug\""
@@ -169,8 +170,8 @@ progress () =
     ])
     // The next scan starts anew, and nothing hears of the one before it.
     second = begin (told, "{}")
-    states (second, ["statusBar.tooltip | \"Overwatch is scanning\""])
-    states (says second 2, ["statusBar.tooltip | \"Overwatch is scanning\""])
+    states (second, [TIP_SCANNING])
+    states (says second 2, [TIP_SCANNING])
     // What is known stays listed, and a scan that has ended says nothing more.
     states (says (begin (scanned (), "{}")) 3, [SLUG_LISTED, "statusBar.tooltip | \"Overwatch is scanning. 512 of 2048\""])
     states (says (scanned ()) 2, [READY, "statusBar.tooltip | \"1 function reported\""])
@@ -223,7 +224,7 @@ changedFiles () =
     expect (nextScan (down, ["src/a.py"]), "everything")
     // What is known stays listed while the next scan runs.
     running = begin (changed (s0, ["src/shop.py"]), "{}")
-    states (running, [SCANNING, SLUG_LISTED, "statusBar.tooltip | \"Overwatch is scanning\""])
+    states (running, [SCANNING, SLUG_LISTED, TIP_SCANNING])
     during = changed (running, ["src/shop.py"])
     done = commit (during, 3, shopJson ())
     states (done, [READY, "waiting | 1"])

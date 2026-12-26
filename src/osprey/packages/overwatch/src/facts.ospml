@@ -83,7 +83,7 @@ module Facts
 
     // What the function `u` has: a member of an object or a module is
     // written `Owner.name`.
-    hasOf (r, u : Units::Unit) =
+    hasOf (r, u) =
         Guards::Has(given = Binders::parameters (r.file, r.lang, u), binders = r.binders, owned = contains (u.symbol, "."))
 
     codeFacts (r, u) =

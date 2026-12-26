@@ -287,8 +287,7 @@ module Binders
     // --- Lambdas ---
 
     // `(a, b) => …`, `x => …`, `\c => …`, `function (a, b) {…}` and Dart's
-    // `(a, b) {…}`, when they are an argument. The table is the receiver or an
-    // argument before them.
+    // `(a, b) {…}`, when they are an argument.
     arrowBinders (f, lang, arrow) =
         last = satSub (arrow, 1)
         open = Source::mate (f, last)
@@ -298,9 +297,25 @@ module Binders
         call = Source::around (f, start)
         isArgument = Source::sym (f, call) == "(" && (Source::isWord (f, last) || Source::sym (f, last) == ")")
         isName = Source::isWord (f, satSub (start, 1)) && Source::sym (f, start) == "("
+        lead = match isName
+            true => satSub (start, 1)
+            false => start
+        table = tableOf (f, call, lead, start)
         match isArgument && (!isName || listContains (["async", "function", "fn"], Source::sym (f, satSub (start, 1))))
-            true => lambdaBinders (f, lang, start, arrow, Source::chainStart (f, satSub (call, 1)), start)
+            true => lambdaBinders (f, lang, start, arrow, table.from, table.to)
             false => []
+
+    // Where the table of a lambda stands that is an argument of the call at
+    // `call`: the receiver and the arguments before it. A lambda that is the
+    // first thing a function without a receiver is given walks what follows
+    // it: `array_map(fn($row) => …, $rows)`.
+    tableOf (f, call, lead, start) =
+        head = Source::chainStart (f, satSub (call, 1))
+        items = Tables::items (f, call)
+        first = listGet (items, 0) ?: Tables::Item(from = call, to = call)
+        match lead == satAdd (call, 1) && head == satSub (call, 1) && listLength items > 1
+            true => Tables::Item(from = satAdd (first.to, 1), to = Source::mate (f, call))
+            false => Tables::Item(from = head, to = start)
 
     // `rows.forEach { f(it) }` and `rows.forEach { f($0, $1) }`: the first use
     // of each name stands for the parameter.
@@ -389,10 +404,24 @@ module Binders
     // bare `a` before an arrow.
     parameterRange (f, u) =
         last = satSub (u.body, 1)
+        typed = typedList (f, last, satSub (last, Knobs::ANNOTATION_TOKENS))
         match Source::sym (f, last)
             ")" => Tables::Item(from = Source::mate (f, last), to = u.body)
             "=" => Tables::Item(from = satAdd (nameAt (f, ownName u, Source::lineStart (f, last), last), 1), to = last)
-            _ => Tables::Item(from = last, to = u.body)
+            _ => match typed > 0 && Source::sym (f, u.body) == "=>"
+                true => Tables::Item(from = Source::mate (f, typed), to = satAdd (typed, 1))
+                false => Tables::Item(from = last, to = u.body)
+
+    // The `)` of `(a: A): B => …`, found backwards over the type of the answer
+    // that ends at `i`, or -1.
+    typedList (f, i, least) = match i <= least || listContains ([",", ";", "=", "=>", "(", "{", "["], Source::sym (f, i))
+        true => -1
+        false => match Source::sym (f, i)
+            ":" => match Source::sym (f, satSub (i, 1)) == ")"
+                true => satSub (i, 1)
+                false => -1
+            ">" => typedList (f, Source::beforeAngles (f, i), least)
+            _ => typedList (f, Source::before (f, i), least)
 
     // `depthOf` for `Beds.depthOf`.
     ownName (u : Units::Unit) =

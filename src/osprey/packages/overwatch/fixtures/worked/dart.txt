@@ -1,0 +1,22 @@
+Dart: `if`, `else if`, and an arrow function with `?:`.
+
+given ["max retries (per host)", "idle timeout, seconds", "zz"]
+labelOf (code)
+    code = "max retries (per host)": "Retries", without its branches "[max retries (per host)]"
+    code = "idle timeout, seconds": "Timeout", without its branches "[idle timeout, seconds]"
+    code = "zz": "[zz]"
+arrow (code)
+    code = "max retries (per host)": "Retries", without its branches "[max retries (per host)]"
+    code = "idle timeout, seconds": "[idle timeout, seconds]"
+    code = "zz": "[zz]"
+=== lib/desk.dart
+String labelOf(String code) {
+  if (code == "max retries (per host)") {
+    return "Retries";
+  } else if (code == "idle timeout, seconds") {
+    return "Timeout";
+  }
+  return "[" + code + "]";
+}
+
+String arrow(String code) => code == "max retries (per host)" ? "Retries" : "[" + code + "]";

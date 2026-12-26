@@ -3,13 +3,10 @@
 
 namespace overwatch_tests
 
-import overwatch::Embed
 import overwatch::Engine
 import overwatch::Judge
-import overwatch::Knobs
 import overwatch::Report
 import overwatch::Types
-import overwatch::Vectors
 
 (** Tests of the providers, with a server on this machine in their place. *)
 module Provider_tests

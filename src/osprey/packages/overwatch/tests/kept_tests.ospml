@@ -18,6 +18,8 @@ module Kept_tests
         test ("what is kept elsewhere leaves the scanned folder as it was", \() => Fake_provider::during elsewhere)
         test ("the folder for what is kept tells git to leave it alone", unlisted)
 
+    // Where the kept answers of the judge are written.
+    VERDICTS = ".overwatch/verdicts.json"
     WRITTEN = "{\"format\":1,\"verdicts\":{\"a|m|2\":{\"kind\":\"legitimate\",\"reason\":\"a table\",\"test\":2},\"b|m|1\":{\"kind\":\"overfitted\",\"reason\":\"it \\\"knows\\\"\\nthem\",\"confidence\":0.75,\"permutations\":[\"x y\",\"\"]},\"c|m|3\":{\"kind\":\"uncertain\",\"reason\":\"\"},\"d|m|4\":{\"kind\":\"untested\",\"reason\":\"none is about it\"}}}"
 
     said () =
@@ -55,7 +57,7 @@ module Kept_tests
         expect (keys (Verdicts::load path), "a b")
         // With nothing new, the file is left as somebody else wrote it.
         spaced = replace (readFile path ?: "", ",", ", ") ?: ""
-        Fixtures::put (root, ".overwatch/verdicts.json", spaced)
+        Fixtures::put (root, VERDICTS, spaced)
         expect (Checks::problem (Engine::keepVerdicts (root, cfg, one)), "no error")
         expect (readFile path ?: "", spaced)
         // A scan that reads every file anew still knows them.
@@ -64,7 +66,7 @@ module Kept_tests
         expect (keys (Engine::stored (root, cfg, true)).verdicts, "a b")
         // A broken file counts for nothing, and is whole again after the next
         // verdict.
-        Fixtures::put (root, ".overwatch/verdicts.json", take (spaced, 30))
+        Fixtures::put (root, VERDICTS, take (spaced, 30))
         expect (mapLength (Engine::stored (root, cfg, false)).verdicts, 0)
         expect (Checks::problem (Engine::keepVerdicts (root, cfg, two)), "no error")
         expect (keys (Verdicts::load path), "b")
@@ -77,7 +79,7 @@ module Kept_tests
         cfg(judgeProvider = "ollama", judgeUrl = url, keptIn = kept)
 
     // What a scan asked, what it knew already, and what it lists.
-    told (report : Types::ScanReport) =
+    told (report) =
         "${report.judgeCalls.fresh} asked, ${report.judgeCalls.cached} kept: ${Fixtures::flagged report}"
 
     // A pull request can bring files along, and the CI gate keeps what it keeps
@@ -95,7 +97,7 @@ module Kept_tests
         // In the folder where Overwatch keeps things when nobody names another,
         // and in an index as an older version kept it.
         index = readFile (Engine::indexPath (root, cfg)) ?: ""
-        Fixtures::put (root, ".overwatch/verdicts.json", lie)
+        Fixtures::put (root, VERDICTS, lie)
         Fixtures::put (root, ".overwatch/index.json", replace (index, "{\"format\":", "{${drop (lie, 12)},\"format\":") ?: "")
         expect (told (Fixtures::scanWith (root, deaf, Fixtures::whole ())), "0 asked, 2 kept: ${Samples::JUDGED}")
         expect (told (Fixtures::scanWith (root, deaf, Engine::everything ())), "0 asked, 2 kept: ${Samples::JUDGED}")
