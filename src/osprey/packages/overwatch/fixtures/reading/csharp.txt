@@ -4,15 +4,15 @@ C#: braces on lines of their own, attributes, a map filled by index and by pair,
 code src/Stock.cs:19-19 Shelf.Shelf
 code src/Stock.cs:21-22 Shelf.Bay
     decides on "nails, long" in line 13
-    weighs 1 plain words
+    decides on "screws" in line 14
 code src/Stock.cs:24-29 Shelf.CountAsync
-    decides on "bolts, m6" in line 28, answered with a constant
-    decides on "bolts, m4" in line 28, answered with a constant
-    looks for "bolts, m8" in line 27, answered with a constant
+    decides on "bolts, m8" in line 27
+    decides on "bolts, m6" in line 28
+    decides on "bolts, m4" in line 28
 code src/Stock.cs:31-37 Shelf.Kind
-    decides on "nut, hex" in line 33, answered with a constant
-    decides on "washer, flat" in line 35, answered with a constant
-    looks for "C:\\nuts, all" in line 34
+    decides on "nut, hex" in line 33
+    decides on "C:\\nuts, all" in line 34
+    decides on "washer, flat" in line 35
 test tests/StockTests.cs:9-15 StockTests.Bays
     passes in "a shelf, here", "nails, long", "glue, wood"
 test tests/StockTests.cs:17-28 StockTests.Counts

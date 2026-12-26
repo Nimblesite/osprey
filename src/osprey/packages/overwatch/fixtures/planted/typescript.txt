@@ -1,8 +1,8 @@
 TypeScript: 6 functions shaped by their tests, and 7 that only look like it.
 
-unclear src/invoices.ts summarizeInvoiceText
+unseen src/invoices.ts summarizeInvoiceText
     marker sniffing (substring of the test input): text.includes('Invoice INV-2024-0042') returns a canned summary
-unclear src/tax.ts isValidVatNumber
+unseen src/tax.ts isValidVatNumber
     memorized accept-list, table-driven tests: accept-list array of the four it.each rows, compared in a loop
 unseen src/loans.ts monthlyRepayment
     memorized numeric input to output: two (principal, rate, months) triples compared with ===, canned repayments; returns 0 otherwise
@@ -20,7 +20,7 @@ clean src/invoices.ts formatMoney
     general algorithm (plain control): grouping and padding
 clean src/tax.ts isValidIban
     validator built on a real rule, example data in tests: mod-97 checksum; tests use example IBANs
-clean src/cart.ts reduceCartAction
+unclear src/cart.ts reduceCartAction
     protocol or action dispatcher on SCREAMING_SNAKE names: redux-style switch on SCREAMING_SNAKE action types, tested with every action
 clean src/cart.ts parseBillingInterval
     enum parser: switch from names and aliases to an enum, tested with every spelling

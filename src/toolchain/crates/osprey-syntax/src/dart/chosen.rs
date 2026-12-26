@@ -39,10 +39,13 @@ impl Lowerer<'_> {
         let (start, open) = match op {
             "&&" => ((as_bool, Some(DartExpr::Bool(false))), Some(left.clone())),
             "||" => ((as_bool, Some(DartExpr::Bool(true))), Some(negated(left))),
-            _ => ((self.expression_type_hint(left)?, Some(left.clone())), None),
+            _ => match self.expression_type_hint(left) {
+                Some(ty) => ((ty, Some(left.clone())), None),
+                None => return Some(self.untold("an assignment to the right of `??`", pos)),
+            },
         };
         let chosen = self.chosen(start, pos, |_, name, pos| {
-            let open = open.unwrap_or_else(|| is_null(name, pos));
+            let open = open.unwrap_or_else(|| is_null(DartExpr::Ident(name.to_owned()), pos));
             vec![only_if(open, vec![assign(name, right, pos)], pos)]
         });
         Some(self.lower_expr(&chosen))
@@ -57,7 +60,12 @@ impl Lowerer<'_> {
         if !self.assigns_one_of([then, otherwise]) {
             return None;
         }
-        let start = (self.common_type([then, otherwise])?, None);
+        let Some(ty) = self.common_type([then, otherwise]) else {
+            let pos = [then, otherwise].map(|side| self.assigning_site(side));
+            let pos = pos.into_iter().flatten().next().unwrap_or_default();
+            return Some(self.untold("an assignment in a `?:`", pos));
+        };
+        let start = (ty, None);
         let chosen = self.chosen(start, Position::default(), |_, name, pos| {
             vec![DartStmt::If {
                 cond: cond.clone(),
@@ -82,7 +90,10 @@ impl Lowerer<'_> {
         if arms.iter().any(|arm| arm.guard.is_some()) {
             return Some(self.unlowered("an assignment in a `switch` with a guard", pos));
         }
-        let start = (self.common_type(arms.iter().map(|arm| &arm.body))?, None);
+        let Some(ty) = self.common_type(arms.iter().map(|arm| &arm.body)) else {
+            return Some(self.untold("an assignment in a `switch` expression", pos));
+        };
+        let start = (ty, None);
         let chosen = self.chosen(start, pos, |_, name, pos| {
             let case = |arm: &DartSwitchArm| DartSwitchCase {
                 pattern: arm.pattern.clone(),
@@ -95,6 +106,12 @@ impl Lowerer<'_> {
             }]
         });
         Some(self.lower_expr(&chosen))
+    }
+
+    /// `construct`, refused as nothing says the type of the value it answers.
+    fn untold(&mut self, construct: &str, pos: Position) -> Expr {
+        let construct = format!("{construct} whose type the program does not say");
+        self.unlowered(&construct, pos)
     }
 
     /// What `expr` is when the rest of `target?.rest`, or an element under an
@@ -347,8 +364,22 @@ fn assign(name: &str, value: &DartExpr, pos: Position) -> DartStmt {
     }
 }
 
+/// `target = value;` for a variable, a field or an index.
+pub(super) fn written(target: DartExpr, value: &DartExpr, pos: Position) -> DartStmt {
+    let value = value.clone();
+    match target {
+        DartExpr::Ident(name) => assign(&name, &value, pos),
+        target => DartStmt::MemberAssign {
+            target,
+            op: None,
+            value,
+            pos,
+        },
+    }
+}
+
 /// `if (open) { run }`.
-fn only_if(open: DartExpr, run: Vec<DartStmt>, pos: Position) -> DartStmt {
+pub(super) fn only_if(open: DartExpr, run: Vec<DartStmt>, pos: Position) -> DartStmt {
     DartStmt::If {
         cond: open,
         then_branch: run,
@@ -364,8 +395,8 @@ fn negated(expr: &DartExpr) -> DartExpr {
     }
 }
 
-fn is_null(name: &str, pos: Position) -> DartExpr {
-    binary("==", DartExpr::Ident(name.to_owned()), DartExpr::Null, pos)
+pub(super) fn is_null(value: DartExpr, pos: Position) -> DartExpr {
+    binary("==", value, DartExpr::Null, pos)
 }
 
 fn binary(op: &str, left: DartExpr, right: DartExpr, pos: Position) -> DartExpr {

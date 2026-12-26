@@ -14,7 +14,7 @@ impl Lowerer<'_> {
         let (Kind::Map, "putIfAbsent", [key, make]) = (write.kind, write.method, write.args) else {
             return false;
         };
-        let map = self.steady(write.place, write.pos, out);
+        let map = self.steady(write.place, &[&key.value, &make.value], write.pos, out);
         let key = self.evaluated(&key.value, None, write.pos, out);
         let make = self.evaluated(&make.value, None, write.pos, out);
         let there = method_call(map.clone(), "containsKey", vec![key.clone()]);

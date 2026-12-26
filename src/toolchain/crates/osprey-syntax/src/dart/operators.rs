@@ -1,6 +1,6 @@
 //! Dart operator declarations mapped to ordinary Osprey instance methods
 //! named `operator X`, and the `<` family's dispatch to them.
-use super::ast::{DartExpr, DartType};
+use super::ast::{DartClass, DartExpr, DartType};
 use super::hierarchy::ProjectIndex;
 use super::lower::Lowerer;
 use super::parser::Parser;
@@ -81,12 +81,10 @@ impl Lowerer<'_> {
         } else {
             INDEX_GET
         };
-        let method = self.index_operator_name(receiver, operator)?;
+        let (method, takes) = self.index_operator(receiver, operator)?;
         let target = Box::new(self.lower_expr(receiver));
-        let arguments = std::iter::once(index)
-            .chain(value)
-            .map(|operand| self.lower_expr(operand))
-            .collect();
+        let mut arguments = vec![self.lower_expr(index)];
+        arguments.extend(value.map(|value| self.lower_typed_value(value, takes.as_ref())));
         Some(Expr::MethodCall {
             target,
             method,
@@ -95,7 +93,13 @@ impl Lowerer<'_> {
         })
     }
 
-    fn index_operator_name(&self, receiver: &DartExpr, method: &str) -> Option<String> {
+    /// The method `receiver[…]` calls, and what it takes last, when its class
+    /// says so without a type parameter.
+    fn index_operator(
+        &self,
+        receiver: &DartExpr,
+        method: &str,
+    ) -> Option<(String, Option<DartType>)> {
         let project = self.project?;
         let declared = self.expression_type_hint(receiver);
         let class = match &declared {
@@ -103,20 +107,24 @@ impl Lowerer<'_> {
             None if matches!(receiver, DartExpr::Field { .. }) => receiver_class(project, receiver),
             Some(_) | None => None,
         }?;
-        let (owner, _) = project
-            .instantiated_ancestors(class)
-            .into_iter()
-            .rev()
-            .find(|(owner, _)| {
-                owner
-                    .methods
-                    .iter()
-                    .any(|candidate| !candidate.is_static && candidate.name == method)
-            })?;
-        if project.vtable_bases.contains_key(class) || project.vtable_root_of(class).is_some() {
-            return Some(method.to_owned());
-        }
-        scoped_index_operator(&owner.name, method)
+        let taking = |(owner, _): (&'_ DartClass, DartType)| {
+            let mut methods = owner.methods.iter();
+            let found = methods.find(|found| !found.is_static && found.name == method)?;
+            let takes = found.params.last().and_then(|param| param.ty.clone());
+            Some((
+                owner.name.clone(),
+                takes.filter(|_| owner.type_params.is_empty()),
+            ))
+        };
+        let mut owners = project.instantiated_ancestors(class).into_iter().rev();
+        let (owner, takes) = owners.find_map(taking)?;
+        let own = project.vtable_bases.contains_key(class);
+        let name = if own || project.vtable_root_of(class).is_some() {
+            method.to_owned()
+        } else {
+            scoped_index_operator(&owner, method)?
+        };
+        Some((name, takes))
     }
 
     pub(super) fn lower_ordering_operator(

@@ -145,7 +145,7 @@ fn typed_parts(expr: &mut DartExpr) -> Vec<&mut DartExpr> {
             then_expr,
             else_expr,
         } => vec![cond, then_expr, else_expr],
-        DartExpr::List(items, ..) | DartExpr::MapElements(items, _) => items.iter_mut().collect(),
+        DartExpr::List(items, ..) | DartExpr::MapElements(items, ..) => items.iter_mut().collect(),
         DartExpr::MapEntry { key, value } => vec![key, value],
         DartExpr::Spread { value, .. } => vec![value],
         DartExpr::CollectionIf {

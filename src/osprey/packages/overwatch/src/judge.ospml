@@ -4,7 +4,7 @@
 namespace overwatch
 
 (** Asks a language model whether a function is overfitted to its nearest
-    tests, where the source does not prove it, and says where each one ends. *)
+    tests, and says where each one ends. *)
 module Judge
     // No judge is named ([OVERWATCH-JUDGE-NONE]): nobody is asked, and nothing
     // is decided.
@@ -27,15 +27,14 @@ module Judge
         verdict : Types::JudgeVerdict
         after : Outcome
 
-    (** Finds a place for every function of `near` ([OVERWATCH-ACCURACY]). Those
-        that `findings` prove to be overfitted are reported, and the judge never
-        sees them, so it cannot take one back. It reads all others that have a
-        test: first those that the source gives a hint about, then the ones with
-        the nearest tests. Only the judge clears a function. *)
+    (** Finds a place for every function of `near` ([OVERWATCH-ACCURACY]). The
+        judge reads all that have a test: first those that `findings` give a hint
+        about, then the ones with the nearest tests. Only the judge reports or
+        clears a function. *)
     export review (findings : List<Types::Finding>, near : List<Nearest::Near>, store : Types::IndexStore, cfg, asking) =
         known = foldList (findings, Map (), \(m, f) => mapSet (m, f.code.id, f))
         start = Outcome(findings = [], ledger = [], verdicts = store.verdicts, calls = Types::noJudgeCalls ())
-        done = foldList (listSortBy (near, \(a, b) => compareNear (known, a, b)), start, \(o, n) => place (o, n, mapGet (known, n.code.id), cfg, asking))
+        done = foldList (listSortBy (near, \(a, b) => compareNear (known, a, b)), start, \(o, n) => place (o, n, known, cfg, asking))
         done(findings = listSortBy (done.findings, Evidence::compareFindings))
 
     // Those with a finding first, then by how near the nearest test is.
@@ -47,38 +46,21 @@ module Judge
         true => 0
         false => 1
 
-    // Where one function ends. `found` is what the source says about it, if it
-    // says something.
-    place (o, n, found, cfg, asking) =
-        evidence = evidenceOf found
+    // Where one function ends. `known` are the hints of the source.
+    place (o, n, known, cfg, asking) =
+        hinted = mapContains (known, n.code.id)
         tests = listLength n.tests
-        r = match mayDecide (Types::standingOf (n.code, evidence, tests, Types::Unjudged))
+        r = match mayDecide (Types::standingOf (n.code, hinted, tests, Types::Unjudged))
             true => answer (o, n, cfg, asking)
             false => Reply(verdict = Types::Unjudged, after = o)
-        standing = Types::standingOf (n.code, evidence, tests, r.verdict)
-        about = found ?: opinion n
+        standing = Types::standingOf (n.code, hinted, tests, r.verdict)
+        about = mapGet (known, n.code.id) ?: opinion n
         next = r.after
         placed = next(ledger = listAppend (next.ledger, Types::Placed(code = n.code, standing = standing)))
         match standing
-            Types::Reported => add (placed, about(severity = groundsOf evidence, verdict = r.verdict))
+            Types::Reported => add (placed, about(severity = Types::JudgedSev, verdict = r.verdict))
             Types::Undecided => add (placed, about(severity = Types::UndecidedSev, verdict = r.verdict))
             _ => placed
-
-    // What `Types::standingOf` knows the finding of the source by.
-    evidenceOf found = match found
-        Error _ => 0
-        Success f => match isProven f
-            true => 2
-            false => 1
-
-    (** True for a finding that the source proves. *)
-    export isProven (f : Types::Finding) = match f.severity
-        Types::ProvenSev => true
-        _ => false
-
-    groundsOf evidence = match evidence
-        2 => Types::ProvenSev
-        _ => Types::JudgedSev
 
     // The judge is asked where nobody has decided yet, and can.
     mayDecide standing = match standing

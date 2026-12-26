@@ -4,7 +4,7 @@
 //! they answer first.
 use super::ast::{DartArg, DartExpr, DartType};
 use super::lower::Lowerer;
-use super::operand_order::{operands_mut, position_of};
+use super::operand_order::operands_mut;
 use osprey_ast::Stmt;
 
 /// The parameters of a function: the name and the type of each.
@@ -61,14 +61,15 @@ impl Lowerer<'_> {
                 shows && before.may_run_after(later)
             })
         })?;
+        let assigned = self.assigned_locals(expr);
         let mut ordered = expr.clone();
         let mut operands = operands_mut(&mut ordered);
         let receiver = operands.len().saturating_sub(args.len());
         for (at, operand) in operands.iter_mut().enumerate().take(receiver + last + 1) {
-            if self.changes_shared(operand) || self.reads_shared(operand) {
+            if self.tells(operand, &assigned) {
                 let own = at.checked_sub(receiver).and_then(|at| placed.get(at));
                 let ty = own.and_then(|own| own.ty.clone());
-                **operand = self.kept(operand, ty, position_of(operand), ran);
+                **operand = self.kept_in_turn(operand, ty, ran);
             }
         }
         Some(ordered)
@@ -79,6 +80,7 @@ impl Lowerer<'_> {
     fn placed(&self, call: &DartExpr, callee: &DartExpr, args: &[DartArg]) -> Option<Vec<Placed>> {
         let made = self.constructor_type(call);
         if let Some(DartType::Named { name, .. }) = &made
+            && matches!(callee, DartExpr::Ident(_))
             && !self.building_runs_code(name)
         {
             return None;

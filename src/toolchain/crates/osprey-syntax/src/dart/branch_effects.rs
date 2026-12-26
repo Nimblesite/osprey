@@ -26,6 +26,11 @@ pub(super) fn assigns(stmts: &[DartStmt], name: &str) -> bool {
     Effects::of(&[stmts]).assigned.contains(name)
 }
 
+/// The names `values` give another value.
+pub(super) fn rebound_in<'e>(values: impl IntoIterator<Item = &'e DartExpr>) -> BTreeSet<String> {
+    Effects::of_values(values).assigned
+}
+
 /// The locals `stmts` themselves declare, which their whole block sees.
 pub(super) fn declared_by(stmts: &[DartStmt]) -> BTreeSet<String> {
     let vars = stmts.iter().filter_map(|stmt| match stmt {
@@ -50,6 +55,14 @@ impl Effects {
         effects.header(lp, &Scope::new());
         // What `init` assigns leaves with the loop's own outcome.
         effects.block(&lp.init, &Scope::new(), true);
+        effects
+    }
+
+    fn of_values<'e>(values: impl IntoIterator<Item = &'e DartExpr>) -> Self {
+        let mut effects = Self::default();
+        for value in values {
+            effects.value(value, &Scope::new());
+        }
         effects
     }
 
@@ -186,16 +199,12 @@ impl super::lower::Lowerer<'_> {
         &self,
         values: impl IntoIterator<Item = &'e DartExpr>,
     ) -> (BTreeSet<String>, BTreeSet<String>) {
-        let mut effects = Effects::default();
-        for value in values {
-            effects.value(value, &Scope::new());
-        }
         let Effects {
             mut assigned,
             again,
             in_place,
             ..
-        } = effects;
+        } = Effects::of_values(values);
         assigned.extend(
             in_place
                 .into_iter()

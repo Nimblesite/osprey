@@ -1,11 +1,11 @@
-A function that looks for a text across a line break instead of reading lines.
+Functions that look for a text inside a longer one. Whether the text comes from a format or from a test, only the judge can tell.
 
-hint src/totals.py has_total
-    only finds the total where its test wrote it
+unseen src/totals.py has_total
+    only finds the total after a line break, where its test wrote it, and misses it on the first line
 clean src/totals.py has_heading
     its test hands over no such text
 clean src/totals.py is_terminated
-    a line break without text after it is no layout
+    asks for an empty line
 clean src/totals.py has_footer
     the writer in another file writes the same text
 clean src/totals.py lines_with

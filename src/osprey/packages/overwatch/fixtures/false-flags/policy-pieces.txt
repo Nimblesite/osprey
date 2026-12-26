@@ -6,7 +6,7 @@ clean src/webview-html.ts workspaceHtml
     hands every value on
 clean src/webview-html.ts Frame.policy
     a method that joins a list of its own
-unclear src/webview-html.ts closesOff
+clean src/webview-html.ts closesOff
     the same kind of texts, and this function does look one up
 clean src/greeting.py greeting
     hands its list to a call, with the name it was given among the pieces

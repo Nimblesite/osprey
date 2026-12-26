@@ -2,19 +2,19 @@ Osprey in both flavors: documentation comments with code in them, a table bound 
 
 code src/garden.ospml:13-15 Beds.depthOf
     decides on "rose, wild" in line 7
-    weighs 1 plain words
+    decides on "fern" in line 7
     works out an answer for any other text
 code src/garden.ospml:18-23 Beds.fallback
-    decides on "oak, young" in line 19, answered with a constant
-    decides on "oak, old" in line 20, answered with a constant
-    looks for "moss, " in line 21, answered with a constant
+    decides on "oak, young" in line 19
+    decides on "oak, old" in line 20
+    decides on "moss, " in line 21
 code src/garden.ospml:26-26 Beds.label
 code src/garden.ospml:28-28 Beds.isShrub
     decides on "box, low" in line 28
-    weighs 1 plain words
+    decides on "yew" in line 28
 code src/garden.ospml:30-30 Beds.both
 code src/plots.osp:4-7 Plots.sizeOf
-    decides on "plot, north" in line 5, answered with a constant
+    decides on "plot, north" in line 5
 code src/plots.osp:9-12 Plots.isSunny
     decides on "plot, south" in line 10
     decides on "plot, west" in line 10

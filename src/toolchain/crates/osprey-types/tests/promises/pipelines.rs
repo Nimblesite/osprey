@@ -1,6 +1,6 @@
 //! A `map`/`filter` pipeline performs its callbacks' effects where it is run,
 //! whatever carried it there and whichever builtin runs it. [BUILTIN-ITER]
-use super::{accepted, refused};
+use super::{accepted, errors, refused};
 use osprey_syntax::Flavor::Default;
 
 /// How a program states and runs `PIPELINE`: declarations, then the body of
@@ -178,5 +178,29 @@ fn an_arm_over_any_runs_only_an_iterator() {
         Default,
         &program(hostile),
         &["Nothing handles `Arith.divideByZero`"],
+    );
+}
+
+/// A consumer given nothing is told its count is wrong, and nothing else. One
+/// given its pipeline by name is still a consumer.
+#[test]
+fn a_consumer_given_nothing_is_refused_for_its_count_alone() {
+    for call in ["forEach()", "fold()", "toList()"] {
+        let source = format!("fn main() = {{\n let result = {call}\n print(\"x\")\n}}\n");
+        let found = errors(call, Default, &source);
+        assert_eq!(found.len(), 1, "{call}: {found:#?}");
+        assert!(
+            found
+                .iter()
+                .all(|error| error.contains("This call passes 0 arguments")),
+            "{call}: {found:#?}"
+        );
+    }
+    let named = "fn count(it) = listLength(toList(iterator: it))\nfn main() = print(\"${count(map(range(0, 3), fn(i) => intDiv(10, i)))}\")\n";
+    refused(
+        "a pipeline by name",
+        Default,
+        named,
+        &["effects cannot be tracked"],
     );
 }

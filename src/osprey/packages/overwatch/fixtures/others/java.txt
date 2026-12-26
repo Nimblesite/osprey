@@ -1,12 +1,12 @@
 Java: what becomes of a text that a function does not know.
 
-unclear src/main/java/Codes.java Codes.refuses
+clean src/main/java/Codes.java Codes.refuses
     a `switch` that throws for all others
-unclear src/main/java/Codes.java Codes.checksFirst
+clean src/main/java/Codes.java Codes.checksFirst
     computes, but only after it turned all other texts away
 unclear src/main/java/Codes.java Codes.handsBack
     an alias table: any other text comes back in small letters
-unclear src/main/java/Codes.java Codes.computes
+clean src/main/java/Codes.java Codes.computes
     computes only with what it looked up
 hint src/main/java/Codes.java Codes.otherArm
     the `default` arm splits any other text

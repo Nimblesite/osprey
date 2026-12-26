@@ -96,15 +96,6 @@ module Knobs
 
     // --- Fixed numbers ---
 
-    // The form of a text ([OVERWATCH-WORDING]): from how many digits on a
-    // number, from how many numbers on a text, and from how many words on a
-    // phrase looks like somebody's data.
-    (** Digits of a number that nobody uses as a name. *)
-    export LONG_NUMBER = 8
-    (** Numbers in a text that is made of parts, such as a date. *)
-    export NUMBER_PARTS = 3
-    (** Words of a whole sentence. *)
-    export PHRASE = 5
     (** Letters of a reason for leaving a function alone. *)
     export REASON = 4
 
@@ -121,8 +112,6 @@ module Knobs
     export HEAD_TOKENS = 200
     (** Tokens between the two bars of a Rust closure. *)
     export CLOSURE_TOKENS = 24
-    (** Tokens of a chain of names that a decision is shown with. *)
-    export CHAIN_TOKENS = 12
     (** Tokens from a name back to the loop that binds it later. *)
     export BINDER_TOKENS = 40
     (** Tokens from a name to the `:` of its type. *)
@@ -137,9 +126,6 @@ module Knobs
     // --- Turning ---
 
     find name = filterList (knobs (), \k => k.name == name)
-
-    (** True when `name` is a knob. *)
-    export isKnob name = !isEmpty (find name)
 
     (** `values` with the knob `name` turned to the number written in `text`, or
         what is wrong with it. *)

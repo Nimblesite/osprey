@@ -1,19 +1,17 @@
 import score_math
 
 /-!
-  Theorems about `pointsAt`, `memorises`, `standing`, `nearer`, `isClose`, `markOf`,
-  `componentOf`, `clampAsideWidth` and `clampWindowLines` in
+  Theorems about `pointsAt`, `standing`, `nearer`, `isClose`, `markOf`, `componentOf`,
+  `clampAsideWidth` and `clampWindowLines` in
   `src/osprey/packages/overwatch/src/score_math.lean` ([OVERWATCH-MATH], [MATH-CODE]).
   This file imports that source, the one `osprey math` compiles into
   `overwatch::ScoreMath`; `make _test_overwatch_proofs` checks it on every CI run. They
-  say how `pointsAt` weighs the counts it is given, that `memorises` holds for no function
-  with a text, a witness or a read test missing and that its first step loses no
-  decision, that `standing` clears no function
-  without the judge and never takes back what the source showed, that `nearer` puts tests
-  in the order of their cosines, and that `isClose` cuts that order off at one place. They
-  do not say that the counts are right, that the vectors catch what a source means, that a
-  judge is right, or that a reported function is overfitted: tests and corpora measure
-  that. Nothing here is about the `Float` functions.
+  say for which counts `pointsAt` gives a hint and for which it does not, when `standing`
+  gives each of its six places, which byte stands for which component, that `nearer` puts
+  tests in the order of their cosines, and that `isClose` cuts that order off at one
+  place. They do not say that the counts are right, that the vectors catch what a source
+  means, that a judge is right, or that a reported function is overfitted: tests and
+  corpora measure that. Nothing here is about the `Float` functions.
 -/
 
 namespace overwatch.ScoreMathProofs
@@ -145,234 +143,137 @@ theorem clampWindowLines_above_cap (span maxLines : Int64)
 -- ============================================================================
 
 section
-variable (texts handedOver elsewhere asked tags oddest : Int64) (canned respelled : Bool)
+variable (texts handedOver elsewhere : Int64) (answersOthers : Bool)
 
-/-- A function that decides on no text that looks like data gives no hint. -/
-theorem pointsAt_needs_a_text (h : texts ≤ 0) :
-    pointsAt texts handedOver elsewhere asked tags oddest canned respelled = false := by
-  simp [pointsAt, h]
-
-/-- Nor does one that decides on a text that none of its tests passes in. -/
-theorem pointsAt_needs_every_text (h : handedOver ≠ texts) :
-    pointsAt texts handedOver elsewhere asked tags oddest canned respelled = false := by
-  simp [pointsAt, h]
-
-/-- Nor does one that shares a text with code in another file. -/
-theorem pointsAt_needs_texts_of_its_own (h : elsewhere ≠ 0) :
-    pointsAt texts handedOver elsewhere asked tags oddest canned respelled = false := by
-  simp [pointsAt, h]
-
-/-- Texts that read like ordinary words are not enough, unless the function only gives
-    them back in another spelling. -/
-theorem pointsAt_needs_odd_words (h : oddest ≤ 0) :
-    pointsAt texts handedOver elsewhere asked tags oddest canned false = false := by
-  have h2 : ¬ (oddest ≥ 2) := fun h' => absurd (Int64.le_trans h' h) (by decide)
-  have h1 : ¬ (oddest ≥ 1) := fun h' => absurd (Int64.le_trans h' h) (by decide)
-  simp [pointsAt, h2, h1]
-
-/-- One text alone has to be very odd, and its answer written down. -/
-theorem pointsAt_one_text (h : texts < 2)
-    (hp : pointsAt texts handedOver elsewhere asked tags oddest canned respelled = true) :
-    2 ≤ oddest ∧ canned = true ∧ tags ≤ 0 ∧ asked ≤ 0 := by
-  have h' : ¬ (texts ≥ 2) := Int64.not_le.mpr h
-  unfold pointsAt at hp
-  simp only [h'] at hp
-  split at hp
-  all_goals simp_all
+/-- **When the source gives a hint, and only then.** The function decides on a text, its
+    nearest tests pass in every one, no other file holds any, and it has an answer for all
+    others. -/
+theorem pointsAt_iff :
+    pointsAt texts handedOver elsewhere answersOthers = true ↔
+      answersOthers = true ∧ (1 : Int) ≤ texts.toInt ∧ handedOver = texts ∧ elsewhere = 0 := by
+  have h1 : (1 : Int64).toInt = 1 := by decide
+  simp [pointsAt, Int64.le_iff_toInt_le, h1, and_assoc]
 
 /-- `Evidence.mayMatter` asks once with every text handed over and none held elsewhere.
-    When that is no hint, no evidence makes it one, so skipping it loses nothing. -/
-theorem pointsAt_best_case
-    (h : pointsAt texts texts 0 asked tags oddest canned respelled = false) :
-    pointsAt texts handedOver elsewhere asked tags oddest canned respelled = false := by
-  by_cases hh : handedOver = texts
-  · by_cases he : elsewhere = 0
-    · rw [hh, he]; exact h
-    · exact pointsAt_needs_texts_of_its_own _ _ _ _ _ _ _ _ he
-  · exact pointsAt_needs_every_text _ _ _ _ _ _ _ _ hh
+    When that gives no hint, nothing that the tests or other files hold does. -/
+theorem pointsAt_best_case (h : pointsAt texts texts 0 answersOthers = false) :
+    pointsAt texts handedOver elsewhere answersOthers = false := by
+  rw [Bool.eq_false_iff] at h ⊢
+  intro hint
+  obtain ⟨others, some, _, _⟩ := (pointsAt_iff ..).mp hint
+  exact h ((pointsAt_iff ..).mpr ⟨others, some, rfl, rfl⟩)
 
 end
 
 -- ============================================================================
--- 4. `memorises` (compiled directly into `overwatch::ScoreMath::memorises`)
+-- 4. `standing` (compiled directly into `overwatch::ScoreMath::standing`)
 -- ============================================================================
 
 section
-variable (texts special witnessed passing unread : Int64)
+variable (leftAlone hinted : Bool) (tests answer named : Int64)
 
-/-- A function that decides on no text of its tests memorises nothing. -/
-theorem memorises_needs_a_text (h : texts ≤ 0) :
-    memorises texts special witnessed passing unread = false := by
-  simp [memorises, h]
+/-- What the judge has to say to clear a function: that it is legitimate, and which of the
+    tests beside it shows so. -/
+private def Clears : Prop := answer = 2 ∧ 1 ≤ named ∧ named ≤ tests
 
-/-- Every text needs its special case: one without a constant answer of its own, or
-    one that the rest of the code answers the same way, is enough to prove nothing. -/
-theorem memorises_needs_every_special_case (h : special ≠ texts) :
-    memorises texts special witnessed passing unread = false := by
-  simp [memorises, h]
-
-/-- Every special case needs a test that hands its text over and expects its answer. -/
-theorem memorises_needs_every_witness (h : witnessed ≠ texts) :
-    memorises texts special witnessed passing unread = false := by
-  simp [memorises, h]
-
-/-- One test that the rest of the code may pass leaves the function a hint. -/
-theorem memorises_no_passing_test (h : 1 ≤ passing) :
-    memorises texts special witnessed passing unread = false := by
-  have hp : ¬ (passing ≤ 0) := fun h' => absurd (Int64.le_trans h h') (by decide)
-  simp [memorises, hp]
-
-/-- So does one test that hands over something it does not write down. -/
-theorem memorises_no_unread_test (h : 1 ≤ unread) :
-    memorises texts special witnessed passing unread = false := by
-  have hu : ¬ (unread ≤ 0) := fun h' => absurd (Int64.le_trans h h') (by decide)
-  simp [memorises, hu]
-
-/-- **What a proof says.** Every text has its special case and its witness, the rest of
-    the code passes no test, and every test is read in full. -/
-theorem memorises_says (h : memorises texts special witnessed passing unread = true) :
-    ¬ (texts ≤ 0) ∧ special = texts ∧ witnessed = texts ∧ passing ≤ 0 ∧ unread ≤ 0 := by
-  unfold memorises at h
-  split at h
-  all_goals simp_all
-
-/-- **The first step loses no decision.** Overwatch first weighs a function against the
-    tests near it alone: it counts no test that the rest of the code may pass, and only
-    some of the tests that cannot be read. A function that memorises its tests by all
-    counts does so by these too, so one that fails the first step fails altogether. -/
-theorem memorises_first_step (fewer : Int64) (hf : fewer ≤ unread)
-    (h : memorises texts special witnessed passing unread = true) :
-    memorises texts special witnessed 0 fewer = true := by
-  obtain ⟨ht, hsp, hw, _, hu⟩ := memorises_says texts special witnessed passing unread h
-  have hf0 : fewer ≤ 0 := Int64.le_trans hf hu
-  simp [memorises, ht, hsp, hw, hf0]
-
-end
-
--- ============================================================================
--- 5. `standing` (compiled directly into `overwatch::ScoreMath::standing`)
--- ============================================================================
-
-section
-variable (leftAlone : Bool) (evidence tests answer named : Int64)
-
-/-- Every function ends in one of the six places that a report counts. -/
-theorem standing_places :
-    standing leftAlone evidence tests answer named = 0 ∨
-      standing leftAlone evidence tests answer named = 1 ∨
-      standing leftAlone evidence tests answer named = 2 ∨
-      standing leftAlone evidence tests answer named = 3 ∨
-      standing leftAlone evidence tests answer named = 4 ∨
-      standing leftAlone evidence tests answer named = 5 := by
-  unfold standing
-  repeat' split
-  all_goals simp
-
-/-- **Nothing is cleared by default.** A cleared function was read by the judge, which
-    called it legitimate and named one of the tests beside it. -/
-theorem standing_cleared_needs_a_named_test
-    (h : standing leftAlone evidence tests answer named = 2) :
-    leftAlone = false ∧ evidence ≠ 2 ∧ answer = 2 ∧ 1 ≤ named ∧ named ≤ tests := by
-  unfold standing at h
-  repeat' split at h
-  all_goals simp_all
-
-/-- What the source settles is reported, whatever the judge says. -/
-theorem standing_source_has_the_last_word : standing false 2 tests answer named = 0 := by
-  simp [standing]
-
-/-- What the judge calls overfitted is reported, whatever the source shows and however few
-    tests stand beside it. -/
-theorem standing_judged_is_reported : standing false evidence tests 1 named = 0 := by
-  simp [standing]
-
-/-- A function that the source points at is reported, undecided or cleared by the judge.
-    It is never only counted. -/
-theorem standing_hint_is_listed :
-    standing false 1 tests answer named = 0 ∨ standing false 1 tests answer named = 1 ∨
-      standing false 1 tests answer named = 2 := by
+/-- **Only the judge reports.** No hint does it, however many tests stand beside. -/
+theorem standing_reported_iff :
+    standing leftAlone hinted tests answer named = 0 ↔ leftAlone = false ∧ answer = 1 := by
   unfold standing
   repeat' split
   all_goals simp_all
 
-/-- A function with tests that nobody has judged waits, and is counted as waiting. -/
-theorem standing_silence_waits (h : 0 < tests) : standing false 0 tests 0 named = 4 := by
-  have h' : ¬ tests ≤ 0 := Int64.not_le.mpr h
-  simp [standing, h']
+/-- A function that nobody can decide about: the source hints at it or the judge is not
+    sure, and the judge neither reports nor clears it. -/
+theorem standing_undecided_iff :
+    standing leftAlone hinted tests answer named = 1 ↔
+      leftAlone = false ∧ answer ≠ 1 ∧ ¬ Clears tests answer named ∧
+        (hinted = true ∨ answer = 3) := by
+  unfold standing Clears
+  repeat' split
+  all_goals simp_all
+
+/-- **Nothing is cleared by default**, and what the judge clears stays cleared, hint or
+    not. -/
+theorem standing_cleared_iff :
+    standing leftAlone hinted tests answer named = 2 ↔
+      leftAlone = false ∧ Clears tests answer named := by
+  unfold standing Clears
+  repeat' split
+  all_goals simp_all
+
+/-- A function without a hint counts as untested when no test stands beside it, when the
+    judge says that none is about it, or when it calls it legitimate and names no test. -/
+theorem standing_untested_iff :
+    standing leftAlone hinted tests answer named = 3 ↔
+      leftAlone = false ∧ hinted = false ∧ ¬ Clears tests answer named ∧
+        (answer = 2 ∨ answer = 4 ∨ (tests ≤ 0 ∧ answer ≠ 1 ∧ answer ≠ 3)) := by
+  unfold standing Clears
+  repeat' split
+  all_goals grind
+
+/-- A function with tests waits until the judge gives one of its four answers. -/
+theorem standing_waiting_iff :
+    standing leftAlone hinted tests answer named = 4 ↔
+      leftAlone = false ∧ hinted = false ∧ ¬ tests ≤ 0 ∧
+        answer ≠ 1 ∧ answer ≠ 2 ∧ answer ≠ 3 ∧ answer ≠ 4 := by
+  unfold standing
+  repeat' split
+  all_goals grind
 
 /-- Only its author takes a function out of the scan. -/
-theorem standing_left_alone :
-    standing leftAlone evidence tests answer named = 5 ↔ leftAlone = true := by
-  constructor
-  · intro h
-    unfold standing at h
-    repeat' split at h
-    all_goals simp_all
-  · intro h
-    simp [standing, h]
+theorem standing_left_alone_iff :
+    standing leftAlone hinted tests answer named = 5 ↔ leftAlone = true := by
+  unfold standing
+  repeat' split
+  all_goals simp_all
 
 end
 
 -- ============================================================================
--- 6. `markOf` and `componentOf` (compiled directly into `overwatch::ScoreMath`)
+-- 5. `markOf` and `componentOf` (compiled directly into `overwatch::ScoreMath`)
 -- ============================================================================
 
-/-- Every component has a byte that prints: no blank, no line end. -/
-theorem markOf_bounds (q : Int64) : (33 : Int) ≤ (markOf q).toInt ∧ (markOf q).toInt ≤ 125 := by
+/-- Every component has a byte that prints, from `!` to `}`, and one beyond the ends has
+    the byte of the nearest end. -/
+theorem markOf_toInt (q : Int64) : (markOf q).toInt = max 33 (min 125 (q.toInt + 79)) := by
   have hlow : (-46 : Int64).toInt = -46 := by decide
   have hhigh : (46 : Int64).toInt = 46 := by decide
   have h79 : (79 : Int64).toInt = 79 := by decide
+  have h33 : (33 : Int64).toInt = 33 := by decide
+  have h125 : (125 : Int64).toInt = 125 := by decide
   unfold markOf
-  split
-  · decide
-  · rename_i h1
-    split
-    · decide
-    · rename_i h2
-      simp only [gt_iff_lt, Int64.lt_iff_toInt_lt, hlow, hhigh] at h1 h2
-      rw [Int64.toInt_add, h79, Int.bmod_eq_of_le (by omega) (by omega)]
-      omega
+  repeat' split
+  all_goals simp only [gt_iff_lt, Int64.lt_iff_toInt_lt, hlow, hhigh] at *
+  · omega
+  · omega
+  · rw [Int64.toInt_add, h79, Int.bmod_eq_of_le (by omega) (by omega)]; omega
 
-/-- Whatever byte the file holds, the component stays within the bounds that keep the
-    products exact. -/
-theorem componentOf_bounds (mark : Int64) :
-    (-46 : Int) ≤ (componentOf mark).toInt ∧ (componentOf mark).toInt ≤ 46 := by
+/-- Whatever byte the file holds, the component lies between `-46` and `46`, the bounds
+    that keep the products exact. -/
+theorem componentOf_toInt (mark : Int64) :
+    (componentOf mark).toInt = max (-46) (min 46 (mark.toInt - 79)) := by
   have h33 : (33 : Int64).toInt = 33 := by decide
   have h125 : (125 : Int64).toInt = 125 := by decide
   have h79 : (79 : Int64).toInt = 79 := by decide
+  have hlow : (-46 : Int64).toInt = -46 := by decide
+  have hhigh : (46 : Int64).toInt = 46 := by decide
   unfold componentOf
-  split
-  · decide
-  · rename_i h1
-    split
-    · decide
-    · rename_i h2
-      simp only [gt_iff_lt, Int64.lt_iff_toInt_lt, h33, h125] at h1 h2
-      rw [Int64.toInt_sub, h79, Int.bmod_eq_of_le (by omega) (by omega)]
-      omega
+  repeat' split
+  all_goals simp only [gt_iff_lt, Int64.lt_iff_toInt_lt, h33, h125] at *
+  · omega
+  · omega
+  · rw [Int64.toInt_sub, h79, Int.bmod_eq_of_le (by omega) (by omega)]; omega
 
 /-- What was written is what is read. -/
 theorem componentOf_markOf (q : Int64) (hlo : (-46 : Int) ≤ q.toInt) (hhi : q.toInt ≤ 46) :
     componentOf (markOf q) = q := by
-  have hlow : (-46 : Int64).toInt = -46 := by decide
-  have hhigh : (46 : Int64).toInt = 46 := by decide
-  have h33 : (33 : Int64).toInt = 33 := by decide
-  have h125 : (125 : Int64).toInt = 125 := by decide
-  have h79 : (79 : Int64).toInt = 79 := by decide
-  have hq1 : ¬ (q < -46) := by rw [Int64.lt_iff_toInt_lt, hlow]; omega
-  have hq2 : ¬ (q > 46) := by simp only [gt_iff_lt, Int64.lt_iff_toInt_lt, hhigh]; omega
-  have hsum : (q + 79).toInt = q.toInt + 79 := by
-    rw [Int64.toInt_add, h79, Int.bmod_eq_of_le (by omega) (by omega)]
-  have hm1 : ¬ (q + 79 < 33) := by rw [Int64.lt_iff_toInt_lt, h33, hsum]; omega
-  have hm2 : ¬ (q + 79 > 125) := by simp only [gt_iff_lt, Int64.lt_iff_toInt_lt, h125, hsum]; omega
-  have hback : q + 79 - 79 = q := by
-    apply Int64.toInt_inj.mp
-    rw [Int64.toInt_sub, hsum, h79, Int.bmod_eq_of_le (by omega) (by omega)]
-    omega
-  simp [markOf, componentOf, hq1, hq2, hm1, hm2, hback]
+  apply Int64.toInt_inj.mp
+  rw [componentOf_toInt, markOf_toInt]
+  omega
 
 -- ============================================================================
--- 7. `nearer` and `isClose` (compiled directly into `overwatch::ScoreMath`)
+-- 6. `nearer` and `isClose` (compiled directly into `overwatch::ScoreMath`)
 -- ============================================================================
 
 /-- `x` times its absolute value: it grows with `x`, below zero too. -/

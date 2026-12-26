@@ -100,7 +100,7 @@ type Visit<'a> = &'a mut dyn FnMut(Slot, Option<Position>, &mut Option<TypeExpr>
 
 /// Every written annotation the rule judges, in walk order. An `any`
 /// annotation, and every fragment of a written signature that has one, is
-/// never judged ([`erases`]).
+/// never judged ([`TypeExpr::mentions_any`]).
 ///
 /// A [`Site`]'s members are its walk addresses: [`erase`] clears the
 /// annotation the same walk reaches at the same index, counting the unjudged.
@@ -117,7 +117,7 @@ pub(crate) fn sites(program: &Program) -> Vec<Site> {
                 written,
                 position,
             };
-            all.push((site, erases(ty)));
+            all.push((site, ty.mentions_any()));
         }
     });
     let erased: Vec<_> = all
@@ -138,16 +138,6 @@ pub(crate) fn sites(program: &Program) -> Vec<Site> {
 /// line 0, which no source line has, and no lint judges them (#687).
 fn synthetic(source: Option<Position>) -> bool {
     source.is_some_and(|at| at.line == 0)
-}
-
-/// Whether an annotation names `any` anywhere: it asks for an erased value,
-/// which codegen lowers as a box, so it is never inferable away.
-fn erases(ty: &TypeExpr) -> bool {
-    ty.name == "any"
-        || ty.generic_params.iter().any(erases)
-        || ty.parameter_types.iter().any(erases)
-        || ty.array_element.as_deref().is_some_and(erases)
-        || ty.return_type.as_deref().is_some_and(erases)
 }
 
 /// Group only fragments with the same recorded source identity. Matching

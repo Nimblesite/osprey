@@ -1,16 +1,16 @@
 TypeScript: what becomes of a text that a function does not know.
 
-unclear src/codes.ts refuses
+clean src/codes.ts refuses
     throws for any text that the table does not hold
-unclear src/codes.ts checksFirst
+clean src/codes.ts checksFirst
     computes, but only after it turned all other texts away
 unclear src/codes.ts handsBack
     an alias table: any other text comes back in small letters
 unclear src/codes.ts reports
     any other text ends up in a message
-unclear src/codes.ts chooses
+clean src/codes.ts chooses
     computes for the texts it knows, and answers null to all others
-unclear src/codes.ts accepts
+clean src/codes.ts accepts
     a list of accepted texts
 hint src/codes.ts respells
     hands other texts back too, but its answers only respell the ones it knows

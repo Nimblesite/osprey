@@ -44,12 +44,12 @@ pub(super) const STRINGS_SOURCE: &str = r#"
             before + to + after
         }
     }
-    fn dartLastFrom(text: string, pattern: string, at: int) -> int = match at < 0 {
-        true => -1
-        false => match startsWith(substring(text, at, length(text)) ?: "", pattern) {
+    fn dartLastFrom(text: string, pattern: string, at: int) -> int = match at > -1 {
+        true => match startsWith(substring(text, at, length(text)) ?: "", pattern) {
             true => at
             false => dartLastFrom(text, pattern, wrapSub(at, 1))
         }
+        false => -1
     }
     export fn dartLastIndexOf(text: string, pattern: string) -> int = {
         let at = dartLastFrom(text, pattern, wrapSub(length(text), length(pattern)))
@@ -58,15 +58,17 @@ pub(super) const STRINGS_SOURCE: &str = r#"
             false => __utf16Length(text, at)
         }
     }
-    fn dartPieces(text: string, at: int, found: List<string>) -> List<string> = match codePointAt(text, at) {
-        Error { message: _ } => found
-        Success { value: point } => {
-            let character = fromCodePoint(point) ?: ""
-            dartPieces(text, wrapAdd(at, byteLength(character)), listAppend(found, character))
+    // No character starts at a byte inside another one.
+    fn dartPieces(text: string, at: int, end: int, found: List<string>) -> List<string> = match at < end {
+        true => match codePointAt(text, at) {
+            Error { message: _ } => dartPieces(text, wrapAdd(at, 1), end, found)
+            Success { value: point } =>
+                dartPieces(text, wrapAdd(at, 1), end, listAppend(found, fromCodePoint(point) ?: ""))
         }
+        false => found
     }
     export fn dartSplit(text: string, separator: string) -> List<string> = match separator == "" {
-        true => dartPieces(text, 0, [])
+        true => dartPieces(text, 0, byteLength(text), [])
         false => split(text, separator) ?: []
     }
 "#;

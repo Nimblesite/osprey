@@ -277,6 +277,9 @@ module Levels
     export highest (l, values : List<Tables::Item>) =
         foldList (values, fixed, \(m, v) => max (m, choiceLevel (l, v.from, v.to)))
 
+    (** True for an answer that is a failure. *)
+    export isFailure (l : Look, a : Tables::Item) = listContains (FAILURES, Source::sym (l.file, pastLeads (l.file, a.from, a.to)))
+
     // The values that the expression in tokens `from`–`to` can be.
     choices (l, from, to) =
         f = l.file

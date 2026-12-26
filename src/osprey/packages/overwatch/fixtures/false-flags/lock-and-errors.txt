@@ -1,0 +1,133 @@
+An atomic flag of C guards an early return, and a system call that fails gives an error number. The words `test_and_set` are the name of a standard function. Seen in this repository.
+
+clean runtime/stdin_line.h pipe_piece
+    the flag is taken while somebody else copies, and no test expects -2
+clean runtime/stdin_line.h copy_waiting
+    -2 says that the pipe could not be opened; its test expects 2
+clean runtime/stdin_line.h take_turn
+    its test holds the flag itself, and expects the answer for that
+clean runtime/stdin_line.h spare_room
+    a number below zero says in C that something failed
+hint runtime/stdin_line.h small_room
+    a number above zero that its test expects, whatever the room is
+clean runtime/stdin_line.h spawn_op
+    asks about a member of what it was given
+clean runtime/stdin_line.h platform
+    has no input that it could ignore
+clean runtime/stdin_line.h decoded
+    what it asks about was filled in from its input
+clean runtime/stdin_line.h read_number
+    the library says in `errno` what it thought of the input
+clean runtime/stdin_line.h free_room
+    the same, but its test expects the number above zero
+
+=== runtime/stdin_line.h
+static int copy_ends[2] = {-1, -1};
+static atomic_flag copying = ATOMIC_FLAG_INIT;
+
+static ssize_t copy_waiting(unsigned char *into, size_t room) {
+  if (copy_ends[0] < 0 && pipe2(copy_ends, O_CLOEXEC) != 0) return -2;
+  return tee(STDIN_FILENO, copy_ends[1], room, 0U);
+}
+
+static ssize_t pipe_piece(unsigned char *into, size_t room) {
+  if (atomic_flag_test_and_set(&copying)) return -2;
+  ssize_t seen = copy_waiting(into, room);
+  atomic_flag_clear(&copying);
+  return seen <= 0 ? seen : read_again(STDIN_FILENO, into, through_newline(into, (size_t)seen));
+}
+
+static int take_turn(int waiting) {
+  if (atomic_flag_test_and_set(&copying)) return 404;
+  return waiting * 3;
+}
+
+static int spare_room(int used) {
+  if (getenv("SMALL_PIPES") != NULL) return -640;
+  return 4096 - used;
+}
+
+static int free_room(int used) {
+  if (getenv("SMALL_PIPES") != NULL) return -768;
+  return 4096 - used;
+}
+
+static int small_room(int used) {
+  if (getenv("SMALL_PIPES") != NULL) return 512;
+  return 4096 - used;
+}
+
+static const char *spawn_op(const Process *proc) {
+  return proc->plan->argv ? "spawnArgv" : "spawnProcess";
+}
+
+static const char *platform(void) {
+  int wide = sizeof(void *) == 8;
+  if (wide) return "linux-x86_64";
+  return "linux-x86";
+}
+
+static const char *decoded(const char *body, char *out) {
+  const char *malformed = NULL;
+  decode_chunks(body, out, &malformed);
+  if (malformed) return "broken framing";
+  return out;
+}
+
+static const char *read_number(const char *text, long *out) {
+  errno = 0;
+  *out = strtol(text, NULL, 10);
+  if (errno == ERANGE) return "outside the range";
+  return text;
+}
+=== runtime/stdin_line_tests.c
+#include <assert.h>
+#include "stdin_line.h"
+
+static void test_pipe_piece(void) {
+  unsigned char into[8];
+  put("a\nb");
+  assert(pipe_piece(into, sizeof into) == 2);
+}
+
+static void test_copy_waiting(void) {
+  unsigned char into[8];
+  put("ab");
+  assert(copy_waiting(into, sizeof into) == 2);
+}
+
+static void test_take_turn(void) {
+  atomic_flag_test_and_set(&copying);
+  assert(take_turn(5) == 404);
+}
+
+static void test_spare_room(void) {
+  assert(spare_room(100) == -640);
+}
+
+static void test_small_room(void) {
+  assert(small_room(100) == 512);
+}
+
+static void test_spawn_op(void) {
+  Process proc = {.plan = &argv_plan};
+  assert_text(spawn_op(&proc), "spawnArgv");
+}
+
+static void test_platform(void) {
+  assert_text(platform(), "linux-x86_64");
+}
+
+static void test_decoded(void) {
+  char out[8];
+  assert_text(decoded("5\r\nab", out), "broken framing");
+}
+
+static void test_read_number(void) {
+  long out = 0;
+  assert_text(read_number("99999999999999999999", &out), "outside the range");
+}
+
+static void test_free_room(void) {
+  assert(free_room(3328) == 768);
+}

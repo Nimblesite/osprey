@@ -1,6 +1,6 @@
 C: strings are compared by a call, so the constant is an argument of a condition.
 
-unclear src/units.c grams_of
+clean src/units.c grams_of
     knows the two labels of its test and refuses all others
 hint src/units.c grams_in
     knows the two labels of its test and reads the number of any other

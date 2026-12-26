@@ -118,9 +118,16 @@ impl Lowerer<'_> {
                 None => self
                     .expression_type_hint(value)
                     .or_else(|| self.expression_type_hint(target)),
-                Some("??") => self
-                    .expression_type_hint(target)
-                    .map(|ty| ty.non_nullable().clone()),
+                Some("??") => {
+                    let filled = self.expression_type_hint(value);
+                    let nullable = matches!(filled, Some(DartType::Nullable(_)));
+                    let ty = self.expression_type_hint(target)?;
+                    Some(if nullable {
+                        ty
+                    } else {
+                        ty.non_nullable().clone()
+                    })
+                }
                 Some(_) => self.expression_type_hint(target),
             },
             DartExpr::Index { .. } | DartExpr::Map(..) | DartExpr::MapElements(..) => {
@@ -751,16 +758,12 @@ impl Lowerer<'_> {
         }
         let expected_nullable = matches!(ty, Some(DartType::Nullable(_)));
         let expected_inner = ty.map(DartType::non_nullable);
-        let expects_double = matches!(
-            expected_inner,
-            Some(DartType::Named { name, .. }) if matches!(name.as_str(), "double" | "num")
-        );
         let expects_int = matches!(
             expected_inner,
             Some(DartType::Named { name, .. }) if name == "int"
         );
         let value_hint = self.expression_type_hint(value);
-        let mut lowered = if expects_double {
+        let mut lowered = if super::numbers::takes_double(ty) {
             self.lower_numeric_arg(value, true)
         } else {
             self.lower_expr(value)
@@ -845,11 +848,10 @@ impl Lowerer<'_> {
             .collect();
         let awaited_ret = super::lower::awaited(&expected_ret);
         let is_void_ret = matches!(awaited_ret, DartType::Named { name, .. } if name == "void");
-        let is_nullable_ret = matches!(awaited_ret, DartType::Nullable(_));
         let expr = if is_void_ret && let Some(discarded) = discarded_arrow(body, pos) {
-            self.lower_lambda_expr(&typed_params, &discarded, false, pos)
+            self.lower_lambda(&typed_params, &discarded, None, pos)
         } else {
-            self.lower_lambda_expr(&typed_params, body, is_nullable_ret, pos)
+            self.lower_lambda(&typed_params, body, Some(awaited_ret), pos)
         };
         Some(mark_synthesized_lambda_params(
             expr,
@@ -1011,7 +1013,8 @@ fn color_value_from_nullable(lowered: Expr, expected_nullable: bool) -> Expr {
     )
 }
 
-fn is_erased_type(ty: &DartType) -> bool {
+/// Whether `ty` says nothing of the value: `Object` or `dynamic`.
+pub(super) fn is_erased_type(ty: &DartType) -> bool {
     matches!(
         ty,
         DartType::Named { name, args, .. }
@@ -1251,6 +1254,10 @@ pub(super) fn typed_literal(value: &DartExpr, ty: &DartType) -> Option<DartExpr>
         }
         DartExpr::Map(entries, None) if super::map_keys::key_type(ty).is_some() => {
             Some(DartExpr::Map(entries.clone(), Some(ty.clone())))
+        }
+        DartExpr::MapElements(items, pos, None) if super::map_keys::key_type(ty).is_some() => {
+            let ty = Some(ty.clone());
+            Some(DartExpr::MapElements(items.clone(), *pos, ty))
         }
         _ => None,
     }

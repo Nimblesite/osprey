@@ -72,9 +72,9 @@ Output:
   --outputs FILE         Write the counts to FILE as outputs of a GitHub step
   --ledger FILE          Write to FILE where each function ended
   --gha-annotations      Print GitHub annotations too
-  --fail-on NAME         Exit with 1 when a function is proven to be overfitted,
-                         also when it is judged so, or also when it is undecided:
-                         proven, judged, undecided, or none
+  --fail-on NAME         Exit with 1 when a function is judged to be overfitted,
+                         or also when it is undecided: judged, undecided, or
+                         none
   --fail-over N          Allow N of them
 
 Settings, over those in .overwatch.toml:

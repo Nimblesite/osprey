@@ -6,7 +6,7 @@
 
 namespace overwatch
 
-(** The constants that steer a function, with the role each one plays. *)
+(** The constants that steer a function. *)
 module Guards
     CONDITIONS = ["if", "elif", "while", "when", "unless", "guard", "match", "&&", "||", "!", "and", "or", "not"]
     AFTER_CONDITION = ["&&", "||", "and", "or", "?", "==", "!=", "===", "!==", "then", "->"]
@@ -14,19 +14,11 @@ module Guards
     // F#: what may stand on a line before a value that `=` compares.
     BEFORE_COMPARISON = ["if", "elif", "when", "&&", "||", "not", "->", "then", "else", "="]
 
-    (** How a constant steers the function: compared with a value, matched as a
-        pattern, listed in a table that is looked into, or handed to a call that
-        is a condition. *)
-    export type Role = Compared | Matched | Listed | Asked
-
-    (** One constant. `group` names what it is weighed against, so constants of
-        one decision share it. `at` is its token. *)
+    (** One constant that steers a function. `at` is its token. *)
     export type Guard =
         at : int
         value : string
         isNumber : bool
-        role : Role
-        group : string
 
     (** What the functions of a file can see: every binding by its name, and
         the names bound outside all functions. *)
@@ -76,7 +68,7 @@ module Guards
     (** The guards of the function in tokens `from`–`to`, which has `has`. *)
     export of (scope : Scope, has : Has, from, to) =
         direct = fold (range (from, to), [], \(acc, i) => addAt (acc, scope, has, from, i))
-        named = foldList (mentioned (scope, from, to), [], \(acc, b) => listConcat (acc, tableGuards (scope.file, Lookups::tableOf (scope.file, b.from, b.to), b.name)))
+        named = foldList (mentioned (scope, from, to), [], \(acc, b) => listConcat (acc, tableGuards (scope.file, Lookups::tableOf (scope.file, b.from, b.to))))
         listConcat (direct, named)
 
     // True when `name` stands for something that the function has at `i`.
@@ -95,7 +87,7 @@ module Guards
             Lexer::Word => listConcat (acc, constantGuard (scope, from, i))
             Lexer::Dynamic => acc
             Lexer::Mark => match Source::mate (f, i) > i && Lookups::looksInto (f, scope.lang, from, i, \name => knows (scope, has, from, i, name))
-                true => listConcat (acc, tableGuards (f, i, "${i}"))
+                true => listConcat (acc, tableGuards (f, i))
                 false => acc
 
     // The guard that the literal at `value` makes at place `i`.
@@ -106,14 +98,14 @@ module Guards
         text = match isNumber && isNegative (f, value)
             true => "-${t.text}"
             false => t.text
-        match roleAt (scope, i)
-            Error _ => []
-            Success role => [Guard(at = value, value = text, isNumber = isNumber, role = role, group = subject (scope, i, role))]
+        match steers (scope, i)
+            false => []
+            true => [Guard(at = value, value = text, isNumber = isNumber)]
 
     (** True when a minus sign, not a subtraction, stands before `i`. *)
     export isNegative (f, i) =
         prev = satSub (i, 1)
-        operand = Source::isWord (f, satSub (prev, 1)) || Source::isLiteral (f, satSub (prev, 1)) || listContains ([")", "]"], Source::sym (f, satSub (prev, 1)))
+        operand = (Source::isWord (f, satSub (prev, 1)) && !Flows::isReserved (Source::sym (f, satSub (prev, 1)))) || Source::isLiteral (f, satSub (prev, 1)) || listContains ([")", "]"], Source::sym (f, satSub (prev, 1)))
         Source::sym (f, prev) == "-" && !operand
 
     // A name that stands for one literal, compared or matched like the literal.
@@ -132,23 +124,15 @@ module Guards
         at = Tables::literalIn (f, b.from, b.to)
         at >= 0 && satSub (b.to, b.from) <= 2 && satAdd (at, 1) == b.to
 
-    // --- Roles ---
+    // --- Places ---
 
-    roleAt (scope, i) = match isPiece (scope.file, i)
-        true => Error(message = "a piece of a text")
-        false => wholeRole (scope, i)
-
-    wholeRole (scope, i) =
+    // True for a constant that is compared with a value, matched as a pattern,
+    // or handed to a call that is a condition.
+    steers (scope, i) =
         f = scope.file
         start = operandStart (f, i)
         end = operandEnd (f, i, start)
-        match isCompared (f, scope.lang, start, end)
-            true => Success(value = Compared)
-            false => match isMatched (f, scope.lang, start, end)
-                true => Success(value = Matched)
-                false => match isAsked (f, scope.lang, start)
-                    true => Success(value = Asked)
-                    false => Error(message = "decides nothing")
+        !isPiece (f, i) && (isCompared (f, scope.lang, start, end) || isMatched (f, scope.lang, start, end) || isAsked (f, scope.lang, start))
 
     (** True for a string that `+` joins to another value, so that neither is
         the whole text. *)
@@ -158,7 +142,8 @@ module Guards
     // `&"a"`, `-1` and `("a")` are the operand `"a"`.
     operandStart (f, i) =
         prev = Source::sym (f, satSub (i, 1))
-        wrapped = prev == "(" && Source::sym (f, satAdd (i, 1)) == ")" && !Source::isWord (f, satSub (i, 2))
+        isMacro = Source::sym (f, satSub (i, 2)) == "!" && Source::isWord (f, satSub (i, 3))
+        wrapped = !isMacro && prev == "(" && Source::sym (f, satAdd (i, 1)) == ")" && !Source::isWord (f, satSub (i, 2))
         match wrapped || prev == "&" || (prev == "-" && isNegative (f, i))
             true => operandStart (f, satSub (i, 1))
             false => i
@@ -319,14 +304,28 @@ module Guards
     // F#'s `text.EndsWith "…"`, without parentheses.
     isApplied (f, start) =
         prev = satSub (start, 1)
-        Source::isWord (f, prev) && !listContains (CONDITIONS, Source::sym (f, prev)) && isCondition (f, Source::chainStart (f, prev), satAdd (start, 1))
+        Source::isWord (f, prev) && isMember (f, prev) && isCondition (f, Source::chainStart (f, prev), satAdd (start, 1))
 
     isArgument (f, start) =
         open = Source::around (f, start)
         called = open > 0 && Source::sym (f, open) == "(" && Source::isWord (f, satSub (open, 1))
         match called
             false => false
-            true => isCondition (f, Source::chainStart (f, satSub (open, 1)), Source::past (f, open))
+            true => comparesTwo (f, open) && isCondition (f, Source::chainStart (f, satSub (open, 1)), Source::past (f, open))
+
+    // `same (text, "a")` and `text.same ("a")` may compare two things. A call
+    // that takes more is told something, and one that takes less makes it.
+    // C#'s `StringComparison.Ordinal` only says how to compare.
+    comparesTwo (f, open) = match listLength (filterList (Tables::items (f, open), \p => !isOption (f, p)))
+        1 => isMember (f, satSub (open, 1))
+        2 => true
+        _ => false
+
+    isOption (f, p : Tables::Item) =
+        name = Source::sym (f, p.from)
+        satAdd (p.from, 3) == p.to && Source::isWord (f, p.from) && toLowerCase (take (name, 1)) != take (name, 1) && isMember (f, satAdd (p.from, 2))
+
+    isMember (f, i) = listContains ([".", "?."], Source::sym (f, satSub (i, 1)))
 
     // `"…".equals (text)`: only a call that is given a name asks something.
     isReceiver (f, start) =
@@ -337,41 +336,26 @@ module Guards
     // True when what stands in tokens `first`–`end` is a condition.
     isCondition (f, first, end) =
         left = Source::sym (f, satSub (first, 1))
+        // Rust's `|| f ("a")` only says what to do later.
+        isLater = left == "||" && listContains (["(", ",", "="], Source::sym (f, satSub (first, 2)))
+        // What is done with the answer of `ask ("a").map (…)` is no question.
+        isPart = listContains ([".", "?."], Source::sym (f, end))
+        isAnswered = !isLater && !isPart && (left != "match" || Branches::isBool (Source::sym (f, armAfter (f, end))))
         heads = left == "(" && listContains (CONDITIONS, Source::sym (f, satSub (first, 2)))
-        heads || listContains (CONDITIONS, left) || listContains (AFTER_CONDITION, Source::sym (f, end))
+        isAnswered && (heads || listContains (CONDITIONS, left) || listContains (AFTER_CONDITION, Source::sym (f, end)))
 
-    // --- What a constant is weighed against ---
-
-    subject (scope, i, role) =
-        f = scope.file
-        start = operandStart (f, i)
-        end = operandEnd (f, i, start)
-        match role
-            Compared => match listContains (Lookups::EQUALITIES, Source::sym (f, end))
-                true => chainText (f, satAdd (end, 1), chainEnd (f, satAdd (end, 1)))
-                false => chainText (f, Source::chainStart (f, satSub (start, 2)), satSub (start, 1))
-            Asked =>
-                open = max (Source::around (f, start), 0)
-                receiver = chainText (f, Source::chainStart (f, satSub (open, 1)), satSub (open, 2))
-                match isEmpty receiver
-                    true => Source::firstWord (f, satAdd (open, 1), Source::mate (f, open))
-                    false => receiver
-            _ => "pattern in ${Source::around (f, start)}"
-
-    chainEnd (f, i) = match listContains ([".", "::", "?.", "(", "["], Source::sym (f, i)) || Source::isWord (f, i)
-        true => chainEnd (f, Source::past (f, i))
+    // The first pattern of a match whose head ends at `i`.
+    armAfter (f, i) = match listContains (["{", ":", "case", "|"], Source::sym (f, i))
+        true => armAfter (f, satAdd (i, 1))
         false => i
-
-    chainText (f, from, to) =
-        join (mapList (toList (range (max (from, 0), min (to, satAdd (from, Knobs::CHAIN_TOKENS)))), \i => Source::sym (f, i)), "")
 
     // --- Tables ---
 
-    tableGuards (f, open, group) = match open < 0
+    tableGuards (f, open) = match open < 0
         true => []
         false =>
             keys = filterList (Tables::cells (f, open), \c => c.col == 0)
-            mapList (keys, \c => Guard(at = c.at, value = (Source::tok (f, c.at)).text, isNumber = Source::isNumber (f, c.at), role = Listed, group = "table ${group}"))
+            mapList (keys, \c => Guard(at = c.at, value = (Source::tok (f, c.at)).text, isNumber = Source::isNumber (f, c.at)))
 
     // The bindings a function mentions, each once.
     mentioned (scope, from, to) =

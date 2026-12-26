@@ -3,6 +3,8 @@
 //! the old collection to build the new one, so an argument that may write the
 //! same collection runs first, into a local of its own.
 use super::ast::{DartArg, DartExpr, DartStmt, DartType, DartVar};
+use super::chosen::{is_null, only_if, written};
+use super::collection_ops::Kind;
 use super::collection_writes::{with_parameter_types, Write};
 use super::lower::Lowerer;
 use osprey_ast::{Position, Stmt};
@@ -32,14 +34,108 @@ impl Lowerer<'_> {
         steady
     }
 
-    /// `stmt`, an in-place write of a collection that code it calls can write
-    /// too, over what its calls answered; `out` then evaluates those first.
+    /// `target op= value` as the target and value of `target = target op value`,
+    /// when `value` assigns a plain local.
+    pub(super) fn old_value_first(
+        &mut self,
+        target: &DartExpr,
+        (op, value): (Option<&str>, &DartExpr),
+        (pos, out): (Position, &mut Vec<Stmt>),
+    ) -> Option<(DartExpr, DartExpr)> {
+        let op = op.filter(|op| COMPOUND.contains(op) && self.assigns_one_of([value]))?;
+        let target = self.read_ahead(target, value, out)?;
+        let value = DartExpr::Binary {
+            op: op.to_owned(),
+            left: Box::new(target.clone()),
+            right: Box::new(value.clone()),
+            pos,
+        };
+        Some((target, value))
+    }
+
+    /// `target ??= value` as `if (target == null) { target = value; }`: Dart
+    /// neither runs `value` nor writes `target` when it holds something.
+    fn filled_when_null(
+        &mut self,
+        target: &DartExpr,
+        (op, value): (Option<&str>, &DartExpr),
+        (pos, out): (Position, &mut Vec<Stmt>),
+    ) -> Option<DartStmt> {
+        if op != Some("??") {
+            return None;
+        }
+        let target = self.read_ahead(target, value, out)?;
+        let absent = is_null(target.clone(), pos);
+        Some(only_if(absent, vec![written(target, value, pos)], pos))
+    }
+
+    /// `target`, which a write reads before it runs `value`, over names for
+    /// what it is a member of. `None` for a plain local, which
+    /// [`Self::old_value`] reads, and for an element of a collection.
+    pub(super) fn read_ahead(
+        &mut self,
+        target: &DartExpr,
+        value: &DartExpr,
+        out: &mut Vec<Stmt>,
+    ) -> Option<DartExpr> {
+        let mut target = target.clone();
+        let held = match &mut target {
+            DartExpr::Ident(name) if self.bindings.contains_key(name) => return None,
+            DartExpr::Field { target, .. } => vec![target.as_mut()],
+            DartExpr::Index { target, index, .. } => {
+                let ty = self.expression_type_hint(target)?;
+                Kind::of(ty.non_nullable()).is_none().then_some(())?;
+                vec![target.as_mut(), index.as_mut()]
+            }
+            _ => Vec::new(),
+        };
+        let assigned = self.assigned_locals(value);
+        let mut ran = Vec::new();
+        for operand in held {
+            let itself = matches!(operand, DartExpr::Ident(name) if name == "this");
+            if !itself && self.tells(operand, &assigned) {
+                *operand = self.kept_in_turn(operand, None, &mut ran);
+            }
+        }
+        // An assignment in `value` runs ahead of the statement, and these
+        // before it.
+        if assigned.is_empty() {
+            out.append(&mut ran);
+        }
+        for stmt in ran {
+            self.run_first(stmt);
+        }
+        Some(target)
+    }
+
+    /// `stmt`, a write that has to read what it writes first, or one in place
+    /// of a collection that code it calls can write too, over what its calls
+    /// answered; `out` then evaluates those first.
     pub(super) fn arguments_first(
         &mut self,
         stmt: &DartStmt,
         out: &mut Vec<Stmt>,
     ) -> Option<DartStmt> {
         match stmt {
+            DartStmt::Assign {
+                name,
+                op,
+                value,
+                pos,
+            } => {
+                let target = DartExpr::Ident(name.clone());
+                let write = (op.as_deref(), value);
+                if let Some(filled) = self.filled_when_null(&target, write, (*pos, &mut *out)) {
+                    return Some(filled);
+                }
+                let (_, value) = self.old_value_first(&target, write, (*pos, out))?;
+                Some(DartStmt::Assign {
+                    name: name.clone(),
+                    op: None,
+                    value,
+                    pos: *pos,
+                })
+            }
             DartStmt::MemberAssign {
                 target:
                     DartExpr::Index {
@@ -50,7 +146,7 @@ impl Lowerer<'_> {
                 op,
                 value,
                 pos,
-            } => {
+            } if self.shared_collection(target).is_some() => {
                 let collection = self.shared_collection(target)?;
                 if !self.calls(value) {
                     return None;
@@ -74,6 +170,24 @@ impl Lowerer<'_> {
                 };
                 Some(DartStmt::MemberAssign {
                     target: slot,
+                    op: None,
+                    value,
+                    pos: *pos,
+                })
+            }
+            DartStmt::MemberAssign {
+                target,
+                op,
+                value,
+                pos,
+            } => {
+                let write = (op.as_deref(), value);
+                if let Some(filled) = self.filled_when_null(target, write, (*pos, &mut *out)) {
+                    return Some(filled);
+                }
+                let (target, value) = self.old_value_first(target, write, (*pos, out))?;
+                Some(DartStmt::MemberAssign {
+                    target,
                     op: None,
                     value,
                     pos: *pos,

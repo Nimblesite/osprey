@@ -4,17 +4,21 @@ Python: a nested function, decorators, a header over several lines, raw and esca
 code src/shelf.py:8-13 outer
 code src/shelf.py:17-19 Shelf.label
 code src/shelf.py:21-29 Shelf.load
-    decides on "a, b" in line 25, answered with a constant
+    decides on "a, b" in line 25
+    decides on "" in line 27
     decides on "it's, \"quoted\"" in line 27
     decides on "raw\\, text" in line 27
     decides on "north, by sea" in line 5
-    weighs 2 plain words
+    decides on "south" in line 5
 code src/shelf.py:31-31 Shelf.stub
 code src/shelf.py:33-40 Shelf.kind
-    decides on "row, one" in line 35, answered with a constant
-    decides on "row, two" in line 35, answered with a constant
+    decides on "row, one" in line 35
+    decides on "row, two" in line 35
+    decides on "shape" in line 37
     decides on "round, flat" in line 37
-    weighs 1 plain words
+code src/shelf.py:43-49 first_tall
+    decides on "x, y" in line 44
+    works out an answer for any other text
 test tests/test_shelf.py:7-8 load
 test tests/test_shelf.py:11-13 test_parts
     passes in "1, 2", "3, 4, 5"
@@ -66,6 +70,15 @@ class Shelf:
                 return "plate"
             case _:
                 return None
+
+
+def first_tall(letters):
+    if letters == "x, y":
+        return "z"
+    for letter in letters:
+        if letter > "k":
+            return letter
+    return letters
 
 
 if __name__ == "__main__":
