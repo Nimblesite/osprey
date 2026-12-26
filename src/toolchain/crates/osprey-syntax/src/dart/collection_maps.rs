@@ -209,10 +209,14 @@ fn map_of(sides: Vec<Sides>, pos: Position) -> DartType {
     }
 }
 
-/// The one type of values of `types`: `dynamic` when one is, `Object` when
-/// they differ, nullable when one is, and `None` when one is unknown.
+/// The one type of values of `types`, and `None` when one is unknown.
 fn among_all(types: Vec<Option<DartType>>) -> Option<DartType> {
-    let types = types.into_iter().collect::<Option<Vec<_>>>()?;
+    among_known(&types.into_iter().collect::<Option<Vec<_>>>()?)
+}
+
+/// The one type of values of `types`: `dynamic` when one is, `Object` when
+/// they differ, and nullable when one is.
+fn among_known(types: &[DartType]) -> Option<DartType> {
     let is_dynamic =
         |ty: &&DartType| matches!(ty, DartType::Named { name, .. } if name == "dynamic");
     if let Some(held) = types.iter().find(is_dynamic) {
@@ -415,7 +419,7 @@ impl Lowerer<'_> {
         let types = entries
             .iter()
             .map(|(_, value)| self.side_type(value, &none));
-        among_all(types.filter(Option::is_some).collect())
+        among_known(&types.flatten().collect::<Vec<_>>())
             .filter(|ty| is_erased_type(ty.non_nullable()))
     }
 
