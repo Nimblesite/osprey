@@ -1,7 +1,7 @@
 // ---- what jq has built in. A filter that is made of others is put together from them here, and the rest is worked out in `native`
 isSelf = Call 0 " self" []
 byName name = Named 0 name
-again body = Local body isSelf
+again body = Itself body
 only name = Apply name [Same]
 with_ (name, args) = Apply name (listPrepend (args, Same))
 number_ n = Lit (whole n)

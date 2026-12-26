@@ -107,11 +107,13 @@ isPlaces code = match code
     Each of => isPlaces of
     Pipe a b => isPlaces a && isPlaces b
     One inside => isPlaces inside
+    Several inside => isPlaces inside
     _ => false
 inPlace (code, env, v, value, change) = match code
     Get of key => then_ (direct (bare_ key, env, v), \i => inPlace (of, env, v, value, \old => then_ (stepInto (old, i), \inside => then_ (change inside, \new_ => putInto (old, i, new_)))))
     Each of => inPlace (of, env, v, value, \old => eachChanged (old, change))
     One inside => inPlace (inside, env, v, value, change)
+    Several inside => inPlace (inside, env, v, value, change)
     Pipe a b => inPlace (a, env, v, value, \old => inPlace (b, env, old, old, change))
     _ => change value
 eachChanged (value, change) = match value

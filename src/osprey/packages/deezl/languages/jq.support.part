@@ -1,5 +1,5 @@
 // ---- a jq program. A name is looked up once, before the program runs, and `Var` and `Use` say how far away its value is
-type Code = Same | Every | Nowhere | Lit Val | Get Code Code | Slice Code (List<Code>) (List<Code>) | Each Code | Softly Code | Try Code Code | Fill string (List<string>) (List<Code>) | Collect Code | Build (List<Entry>) | Named int string | Call int string (List<Code>) | Reduce Code (List<Shape>) Code Code | Foreach Code (List<Shape>) Code Code (List<Code>) | If Code Code Code | Calc string Code Code | Less Code | Both Code Code | Either_ Code Code | Set string Code Code | Otherwise Code Code | Comma Code Code | Pipe Code Code | Bind Code (List<Shape>) Code | Label string Code | With Define_ Code | One Code | Var int | Use int (List<Code>) | Leave int | Binding Code (List<Shape>) int Code | Local Code Code | Apply string (List<Code>) | Range_ Code Code Code | Limit Code Code | Nth Code Code | PathOf Code | GetPath Code | Matching Code Code Code | Unknown string
+type Code = Same | Every | Nowhere | Lit Val | Get Code Code | Slice Code (List<Code>) (List<Code>) | Each Code | Softly Code | Try Code Code | Fill string (List<string>) (List<Code>) | Collect Code | Build (List<Entry>) | Named int string | Call int string (List<Code>) | Reduce Code (List<Shape>) Code Code | Foreach Code (List<Shape>) Code Code (List<Code>) | If Code Code Code | Calc string Code Code | Less Code | Both Code Code | Either_ Code Code | Set string Code Code | Otherwise Code Code | Comma Code Code | Pipe Code Code | Bind Code (List<Shape>) Code | Label string Code | With Define_ Code | One Code | Var int | Use int (List<Code>) | Leave int | Binding Code (List<Shape>) int Code | Itself Code | Local Code Code Code | Several Code | Ready | Apply string (List<Code>) | Range_ Code Code Code | Limit Code Code | Nth Code Code | PathOf Code | GetPath Code | Matching Code Code Code | Unknown string
 type Entry = Entry Code Code
 type Shape = Whole string | Items (List<Shape>) | Parts (List<Slot>)
 type Slot = Slot Code (List<Shape>)
@@ -30,11 +30,22 @@ chosen (tests, yes, no) = foldList (listReverse (counting (length tests)), codeA
 caught all = if isEmpty all => Nowhere else codeAt (all, 0)
 
 // ---- names. What a name means is found in the list of everything that is defined where it stands
-type Names = NoNames | Known string Names
+// and how much is known of it: `sure` for exactly one value, `several` for any number of them that can be had without a way back
+type Names = NoNames | Known string int Names
+sure = 3
+several = 2
+unsure = 0
+// the kind of a function, and the kind that its filters have to be for that
+packedKind (kind, needs) = wrapAdd (wrapMul (kind, 4), needs)
+sureName = 12
+kindTo (names, i) = match names
+    NoNames => unsure
+    Known _ kind rest => if i == 0 => kind else kindTo (rest, wrapSub (i, 1))
 farTo (names, name, i) = match names
     NoNames => -1
-    Known one rest => if one == name => i else farTo (rest, name, wrapAdd (i, 1))
-withName (names, name) = Known name names
+    Known one _ rest => if one == name => i else farTo (rest, name, wrapAdd (i, 1))
+withName (names, name) = Known name sureName names
+withKind (names, name, kind, needs) = Known name (packedKind (kind, needs)) names
 isValueName name = startsWith (name, "$")
 ownName (name, count) = "${name}/${count}"
 bare_ code = match code
@@ -47,6 +58,20 @@ isOne code = match code
     Lit _ => true
     Var _ => true
     _ => false
+surenessOf code = match code
+    Several _ => several
+    Nowhere => several
+    Every => several
+    _ => if isOne code => sure else unsure
+isFlat code = surenessOf code >= several
+manyWhen (yes, code) = if yes => Several code else code
+// one or many or neither, as its parts are
+asSure (kind, code) = if kind == sure => One code else manyWhen (kind == several, code)
+isFixed code = match code
+    Lit _ => true
+    Var _ => true
+    _ => false
+areFixed codes = foldList (codes, true, \(yes, one) => yes && isFixed one)
 areOne codes = foldList (codes, true, \(yes, one) => yes && isOne one)
 oneWhen (yes, code) = if yes => One code else code
 shapeNames (all, shape) = match shape
@@ -73,10 +98,10 @@ calcOf (op, a, b) = if isNumber a && isNumber b => calc (op, valueIn a, valueIn 
 // what is known before the program runs is worked out once
 isKnown code = match code
     Lit _ => true
-    Comma a b => isKnown a && isKnown b
+    Several (Comma a b) => isKnown a && isKnown b
     _ => false
 knownIn code = match code
-    Comma a b => listConcat (knownIn a, knownIn b)
+    Several (Comma a b) => listConcat (knownIn a, knownIn b)
     _ => [valueIn code]
 valueIn code = match code
     Lit value => value
@@ -104,18 +129,18 @@ settle (names, code) =
     in_ = \one => settle (names, one)
     all_ = \codes => mapList (codes, in_)
     match code
-        Get of key => pairOf (in_ of, in_ key, \(a, b) => Get a b)
+        Get of key => settledGet (in_ of, in_ key)
         Slice of from to => settledSlice (in_ of, all_ from, all_ to)
-        Each of => Each (in_ of)
-        Softly inside => Softly (bare_ (in_ inside))
+        Each of => settledEach (in_ of)
+        Softly step => settledSoftly (names, step)
         Pipe a Same => in_ a
-        Try body other => Try (in_ body) (in_ other)
+        Try body other => in_ body |> \tried => in_ other |> \instead => asSure (if isOne tried => surenessOf instead else unsure, Try tried instead)
         Fill format parts holes => all_ holes |> \inside => oneWhen (areOne inside, Fill format parts (barest inside))
-        Collect of => in_ of |> \inside => if isKnown inside => Lit (Arr (knownIn inside)) else if isOne inside => One (Collect (bare_ inside)) else collecting inside
+        Collect of => in_ of |> \inside => if isKnown inside => Lit (Arr (knownIn inside)) else collecting inside
         Build entries => mapList (entries, \one => settledEntry (names, one)) |> \inside => if foldList (inside, true, \(yes, one) => yes && isKnownEntry one) => Lit (foldList (inside, Obj noFields, withKnown)) else if foldList (inside, true, \(yes, one) => yes && isOneEntry one) => One (Build (mapList (inside, bareEntry))) else Build inside
         Named line name => namedCode (names, line, name)
         Call line name args => calledCode (names, line, name, args)
-        Reduce of shapes first_ next => binding (names, shapes) |> \more => Reduce (in_ of) (mapList (shapes, \one => settledShape (names, one))) (in_ first_) (settle (more, next))
+        Reduce of shapes first_ next => settledReduce (in_ of, mapList (shapes, \one => settledShape (names, one)), in_ first_, settle (binding (names, shapes), next))
         Foreach of shapes first_ next shows => binding (names, shapes) |> \more => Foreach (in_ of) (mapList (shapes, \one => settledShape (names, one))) (in_ first_) (settle (more, next)) (mapList (shows, \one => settle (more, one)))
         If test yes no => settledIf (in_ test, in_ yes, in_ no)
         Calc op a b => calcOf (op, in_ a, in_ b)
@@ -124,14 +149,14 @@ settle (names, code) =
         Either_ a b => pairOf (in_ a, in_ b, \(x, y) => Either_ x y)
         Otherwise a b => pairOf (in_ a, in_ b, \(x, y) => Otherwise x y)
         Set op a b => Set op (in_ a) (in_ b)
-        Comma a b => Comma (in_ a) (in_ b)
-        Pipe a b => pairOf (in_ a, in_ b, \(x, y) => Pipe x y)
+        Comma a b => in_ a |> \x => in_ b |> \y => manyWhen (isFlat x && isFlat y, Comma x y)
+        Pipe a b => piped (in_ a, in_ b)
         Bind of shapes rest => settledBind (names, in_ of, shapes, rest)
         Label name rest => Label name (settle (withName (names, "break " + name), rest))
         With (Define _ name params body) rest => settledDefine (names, name, params, body, rest)
-        Local body rest => settledDefine (names, " self", [], body, rest)
-        Range_ a b c => Range_ (in_ a) (in_ b) (in_ c)
-        Limit a b => Limit (in_ a) (in_ b)
+        Itself body => settledDefine (names, " self", [], body, Call 0 " self" [])
+        Range_ a b c => all_ [a, b, c] |> \ends => manyWhen (areOne ends, Range_ (codeAt (ends, 0)) (codeAt (ends, 1)) (codeAt (ends, 2)))
+        Limit a b => settledLimit (in_ a, in_ b)
         Nth a b => Nth (in_ a) (in_ b)
         PathOf a => PathOf (in_ a)
         GetPath a => GetPath (in_ a)
@@ -143,16 +168,37 @@ bareEntry entry = match entry
     Entry key value => Entry (bare_ key) (bare_ value)
 pairOf (a, b, made) = if isOne a && isOne b => One (made (bare_ a, bare_ b)) else made (a, b)
 collecting inside = match inside
-    Pipe (Each of) f => if isOne of && isOne f => One (Apply "map" [bare_ of, bare_ f]) else Collect inside
-    Each of => if isOne of => One (Apply "map" [bare_ of, Same]) else Collect inside
-    _ => Collect inside
-settledIf (test, yes, no) = if isOne test && isOne yes && isOne no => One (If (bare_ test) (bare_ yes) (bare_ no)) else If test yes no
-settledSlice (of, from, to) = if isOne of && areOne from && areOne to => One (Slice (bare_ of) (barest from) (barest to)) else Slice of from to
+    Several (Pipe (Several (Each of)) (One f)) => One (Apply "map" [bare_ of, f])
+    Several (Each of) => One (Apply "map" [bare_ of, Same])
+    _ => if isFlat inside => One (Collect inside) else Collect inside
+piped (a, b) = if isOne a && isOne b => One (Pipe (bare_ a) (bare_ b)) else manyWhen (isFlat a && isFlat b, Pipe a b)
+// what comes behind many values is done to each of them
+settledGet (of, key) = if isOne of && isOne key => One (Get (bare_ of) (bare_ key)) else if isFlat of && isFixed key => Several (Pipe of (One (Get Same key))) else Get of key
+settledEach of = if isOne of => Several (Each (bare_ of)) else if isFlat of => Several (Pipe of (Several (Each Same))) else Each of
+softly_ (of, step) = if isOne of => Several (Softly (step (bare_ of))) else if isFlat of => Several (Pipe of (Several (Softly (step Same)))) else Softly (step of)
+settledSoftly (names, step) =
+    in_ = \one => settle (names, one)
+    match step
+        Get of key => in_ key |> \key_ => softly_ (in_ of, \one => Get one key_) |> \code => (if isFixed key_ => code else Softly (Get (in_ of) key_))
+        Each of => softly_ (in_ of, \one => Each one)
+        Slice of from to => Softly (Slice (in_ of) (mapList (from, in_)) (mapList (to, in_)))
+        _ => Softly (bare_ (in_ step))
+settledReduce (of, shapes, first_, next) = oneWhen (isFlat of && isWholeShape shapes && isOne first_ && isFlat next, Reduce of shapes first_ next)
+// the first of several, the last of which is sure to come
+isSomething code = match code
+    Several (Comma _ last_) => isOne last_
+    _ => isOne code
+isLitOne code = match code
+    Lit (Num n) => n == 1.0
+    _ => false
+settledLimit (count, f) = asSure (if !(isOne count && isFlat f) => unsure else if isLitOne count && isSomething f => sure else several, Limit count f)
+settledIf (test, yes, no) = if isOne test && isOne yes && isOne no => One (If (bare_ test) (bare_ yes) (bare_ no)) else manyWhen (isOne test && isFlat yes && isFlat no, If test yes no)
+settledSlice (of, from, to) = if isOne of && areOne from && areOne to => One (Slice (bare_ of) (barest from) (barest to)) else if isFlat of && areFixed from && areFixed to => Several (Pipe of (One (Slice Same from to))) else Slice of from to
 binding (names, shapes) = foldList (foldList (shapes, [], shapeNames), names, withName)
 settledBind (names, of, shapes, rest) =
     inside = settle (binding (names, shapes), rest)
     count = length (foldList (shapes, [], shapeNames))
-    if isOne of && isOne inside && isWholeShape shapes => One (Binding (bare_ of) shapes count (bare_ inside)) else Binding of (mapList (shapes, \one => settledShape (names, one))) count inside
+    if isOne of && isOne inside && isWholeShape shapes => One (Binding (bare_ of) shapes count (bare_ inside)) else manyWhen (isFlat of && isFlat inside && isWholeShape shapes, Binding of (mapList (shapes, \one => settledShape (names, one))) count inside)
 isWholeShape shapes = match shapes
     [Whole _] => true
     _ => false
@@ -166,13 +212,32 @@ namedCode (names, line, name) =
 calledCode (names, line, name, args) =
     own = ownName (name, length args)
     i = farTo (names, own, 0)
-    if i >= 0 => Use i (mapList (args, \one => settle (names, one))) else match library (own, args)
+    if i >= 0 => using (kindTo (names, i), i, mapList (args, \one => settle (names, one))) else match library (own, args)
         Unknown "" => Unknown "Line ${line}: ${own} is not defined."
         code => settle (names, code)
 // a filter `f` that is given is a function without arguments, and a value `$a` is one too, and a variable
 settledDefine (names, name, params, body, rest) =
-    self = withName (names, ownName (name, length params))
-    inside = foldList (params, self, \(all, one) => withName (all, ownName (if isValueName one => drop (one, 1) else one, 0)))
+    own = ownName (name, length params)
     values = filterList (params, isValueName)
     whole_ = foldList (listReverse values, body, \(all, one) => Bind (Call 0 (drop (one, 1)) []) [Whole one] all)
-    Local (settle (inside, whole_)) (settle (self, rest))
+    bodyAs = \(kind, needs) => settle (foldList (params, withKind (names, own, kind, needs), \(all, one) => withKind (all, ownName (if isValueName one => drop (one, 1) else one, 0), needs, unsure)), whole_)
+    end = supposed (bodyAs, params, [Guess(kind = sure, needs = several), Guess(kind = sure, needs = sure), Guess(kind = several, needs = several)], 0)
+    inside = settle (withKind (names, own, end.kind, end.needs), rest)
+    asSure (surenessOf inside, Local end.strict end.loose (bare_ inside))
+using (known, i, args) =
+    needs = try (known % 4) ?: 0
+    kind = if foldList (args, true, \(yes, one) => yes && surenessOf one >= needs) => intDiv (known, 4) else unsure
+    asSure (kind, Use i args)
+// how a function turns out is guessed first, as it may call itself. A guess that does not come true is dropped for the next one.
+// `strict` is the function where the guess holds, and `loose` is good for any filters
+type Guess =
+    kind : int
+    needs : int
+type Defined_ =
+    kind : int
+    needs : int
+    strict : Code
+    loose : Code
+supposed (bodyAs, params, guesses, i) = match listGet (guesses, i)
+    Error _ => bodyAs (unsure, unsure) |> \body => Defined_(kind = unsure, needs = unsure, strict = body, loose = body)
+    Success one => bodyAs (one.kind, one.needs) |> \body => if surenessOf body < one.kind => supposed (bodyAs, params, guesses, wrapAdd (i, 1)) else Defined_(kind = one.kind, needs = one.needs, strict = body, loose = if isEmpty params => body else bodyAs (unsure, unsure))

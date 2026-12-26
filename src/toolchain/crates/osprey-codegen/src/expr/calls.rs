@@ -219,7 +219,7 @@ pub(super) fn gen_call_tail(
     } = function
     {
         let slots = arg_exprs(arguments, named);
-        return apply_lambda(cg, parameters, body, *position, &slots);
+        return apply_lambda(cg, parameters, body, *position, &slots, is_tail);
     }
     // `applyCurried g 3 4` — the callee is an application spine headed by a
     // GENERIC user function, whose intermediate lambdas exist only inside an

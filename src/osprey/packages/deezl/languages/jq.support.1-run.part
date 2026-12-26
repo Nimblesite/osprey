@@ -1,5 +1,5 @@
 // ---- running a program. `Env` holds what is defined: values, functions, filters that were given with where they came from, and labels
-type Env = Outside | Held Val Env | Fun Code Env | Given Code Env Env | Mark int Env
+type Env = Outside | Held Val Env | Fun Code Code Env | Given Code Env Env | Mark int Env
 // the path that led to a value: none is asked for, the steps so far, or the value that was left for one that no path leads to
 type Trail = Start | Step Val Trail
 type At = Off | On Trail | Lost Trail Val
@@ -79,13 +79,13 @@ enter (value, key, at, s, k) = match at
 
 heldAt (env, i) = match env
     Held value rest => if i == 0 => value else heldAt (rest, wrapSub (i, 1))
-    Fun _ rest => heldAt (rest, wrapSub (i, 1))
+    Fun _ _ rest => heldAt (rest, wrapSub (i, 1))
     Given _ _ rest => heldAt (rest, wrapSub (i, 1))
     Mark _ rest => heldAt (rest, wrapSub (i, 1))
     Outside => Null
 envAt (env, i) = if i == 0 => env else match env
     Held _ rest => envAt (rest, wrapSub (i, 1))
-    Fun _ rest => envAt (rest, wrapSub (i, 1))
+    Fun _ _ rest => envAt (rest, wrapSub (i, 1))
     Given _ _ rest => envAt (rest, wrapSub (i, 1))
     Mark _ rest => envAt (rest, wrapSub (i, 1))
     Outside => env
@@ -118,7 +118,20 @@ direct (code, env, v) = match code
     Either_ a b => then_ (direct (a, env, v), \left => if isTrue left => Yes else then_ (direct (b, env, v), \right => truth (isTrue right)))
     Otherwise a b => then_ (direct (a, env, v), \left => if isTrue left => left else direct (b, env, v))
     Less a => then_ (direct (a, env, v), negated)
-    Collect a => then_ (direct (a, env, v), \one => Arr [one])
+    One inside => direct (inside, env, v)
+    Collect a => match a
+        One inside => then_ (direct (inside, env, v), \one => Arr [one])
+        _ => listed (gather (a, env, v, Done, Bare))
+    Reduce of _ first_ next => then_ (direct (first_, env, v), \begin_ => folded (gather (of, env, v, Folding next env, More begin_ Bare)))
+    Limit _ f => folded (gather (f, env, v, Done, Counted Bare 1))
+    Use i args => envAt (env, i) |> \there => match there
+        Fun body _ _ => direct (body, given_ (args, env, there), v)
+        Given filter from _ => direct (filter, from, v)
+        _ => Null
+    Local strict loose rest => direct (rest, Fun strict loose env, v)
+    Try body other => match direct (body, env, v)
+        Oops why => direct (other, env, why)
+        value => value
     Build entries => foldList (entries, Obj noFields, \(all, one) => if isOops all => all else directEntry (one, env, v, all))
     Slice of from to => then_ (directEnd (to, env, v), \end => then_ (directEnd (from, env, v), \start => then_ (direct (of, env, v), \value => stepInto (value, spanKey (start, end)))))
     Fill format parts holes => mapList (holes, \one => direct (one, env, v)) |> \all => match firstOops (listReverse all)
@@ -156,7 +169,8 @@ eval (code, env, v, at, s, k) = match code
     Nowhere => s
     Every => everyOne (v, at, s, k)
     Use i args => called (envAt (env, i), args, env, v, at, s, k)
-    Local body rest => eval (rest, Fun body env, v, at, s, k)
+    Local strict loose rest => eval (rest, Fun strict loose env, v, at, s, k)
+    Several inside => eval (inside, env, v, at, s, k)
     Binding of shapes _ rest => eval (of, env, v, Off, s, \(value, _, s1) => bound (shapes, 0, value, env, v, s1, \(env1, s2) => eval (rest, env1, v, at, s2, k)))
     Collect of => eval (of, env, v, Off, Go Dry (countOf s), \(value, _, s1) => put (value, s1)) |> \end => if isGo end => k (Arr (allOut (outOf end, [])), away (at, v, Arr []), aside (outOf s, end)) else aside (outOf s, end)
     Try body other => eval (body, env, v, at, s, \(value, here, s1) => shielded (k (value, here, s1))) |> \end => caughtOr (end, other, env, v, at, k)
@@ -219,7 +233,7 @@ eachOf (value, at, s, k) = match at
 everyOne (value, at, s, k) = k (value, at, s) |> \next => if rankOf value < 5 || !(isGo next) => next else eachOf (value, at, next, \(one, here, s1) => everyOne (one, here, s1, k))
 given_ (args, from, base) = foldList (args, base, \(all, one) => Given one from all)
 called (there, args, env, v, at, s, k) = match there
-    Fun body _ => eval (body, given_ (args, env, there), v, at, s, k)
+    Fun _ body _ => eval (body, given_ (args, env, there), v, at, s, k)
     Given code from _ => eval (code, from, v, at, s, k)
     _ => s
 asTruth (code, env, v, at, s, k) = eval (code, env, v, Off, s, \(value, _, s1) => k (truth (isTrue value), away (at, v, truth (isTrue value)), s1))

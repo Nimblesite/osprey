@@ -236,16 +236,44 @@ impl<'a> TailScan<'a> {
     ) {
         if callee_ident(function) == Some(self.name) {
             self.record_self_call(arguments, named_arguments, shadowed, views);
+            return;
+        }
+        for expr in arguments
+            .iter()
+            .chain(named_arguments.iter().map(|arg| &arg.value))
+        {
+            self.record_non_tail_expr(expr);
+        }
+        if let Expr::Lambda {
+            parameters, body, ..
+        } = unwrap_block(function)
+            && parameters.len() == arguments.len() + named_arguments.len()
+        {
+            self.visit_called_lambda(parameters, body, shadowed, views);
         } else {
             self.record_non_tail_expr(function);
-            for expr in arguments
-                .iter()
-                .chain(named_arguments.iter().map(|arg| &arg.value))
-            {
-                self.record_non_tail_expr(expr);
-            }
             self.visit_inline_helper_tail(function, arguments, named_arguments, shadowed);
         }
+    }
+
+    /// A lambda called where it stands, as `value |> \x => body` is: its body
+    /// is lowered in place, so its tail is the caller's.
+    fn visit_called_lambda(
+        &mut self,
+        parameters: &[Parameter],
+        body: &Expr,
+        shadowed: &BTreeSet<String>,
+        views: &[BTreeSet<String>],
+    ) {
+        let mut inner = shadowed.clone();
+        let mut next_views = views.to_vec();
+        for parameter in parameters {
+            let _ = inner.insert(parameter.name.clone());
+            for set in &mut next_views {
+                let _ = set.remove(&parameter.name);
+            }
+        }
+        self.visit(body, &inner, &next_views);
     }
 
     fn record_self_call(
@@ -289,7 +317,11 @@ impl<'a> TailScan<'a> {
         if shadowed.contains(helper) || !self.visited_helpers.insert(helper.to_owned()) {
             return;
         }
-        if let Some((hparams, hbody, _)) = self.cg.fn_defs.get(helper)
+        let generic = self.cg.fn_defs.get(helper);
+        let caller = self.cg.lambda_callers.get(helper);
+        if let Some((hparams, hbody)) = generic
+            .map(|(params, body, _)| (params, body.as_ref()))
+            .or_else(|| caller.map(|(params, body)| (params, body)))
             && !crate::monofn::calls_itself(helper, hbody)
             && let Some((pairs, inner_body)) = peel_helper_groups(hparams, hbody, &groups)
         {

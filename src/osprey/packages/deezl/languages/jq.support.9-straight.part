@@ -1,0 +1,114 @@
+// ---- what needs no way back: many values that are handed on one by one, each through all the stages that are left
+type Stage = Done | Show | Then Code Env Stage | Bound Code Env Val Stage | Folding Code Env
+// what has arrived, the last thing first: no more than a number of them, or as many as there were before something went wrong
+type Bag = Bare | More Val Bag | Counted Bag int | Filled Bag | Broken Val Bag
+isOver bag = match bag
+    Filled _ => true
+    Broken _ _ => true
+    _ => false
+// `Ready` stands for a value that is on its way to the next stage
+gather (code, env, v, next, bag) = match code
+    Ready => match v
+        Oops why => Broken why bag
+        _ => match next
+            Done => arrived (v, bag)
+            Then inside from more => gather (inside, from, v, more, bag)
+            Bound inside from old more => gather (inside, Held v from, old, more, bag)
+            Folding inside from => fold_ (inside, Held v from, bag)
+            Show =>
+                print (written v)
+                bag
+    One inside => gather (Ready, env, direct (inside, env, v), next, bag)
+    Several inside => gather (inside, env, v, next, bag)
+    Nowhere => bag
+    Pipe a b => match a
+        One first_ => match direct (first_, env, v)
+            Oops why => Broken why bag
+            value => gather (b, env, value, next, bag)
+        _ => gather (a, env, v, Then b env next, bag)
+    If test yes no => match direct (test, env, v)
+        Oops why => Broken why bag
+        so => gather (if isTrue so => yes else no, env, v, next, bag)
+    Comma a b => gather (a, env, v, next, bag) |> \so => if isOver so => so else gather (b, env, v, next, so)
+    Each of => insideEach (direct (of, env, v), next, bag)
+    Softly step => overStep (step, env, v, next, bag)
+    Every => everything (v, next, bag)
+    Range_ a b c => ranged (direct (a, env, v), direct (b, env, v), direct (c, env, v), next, bag)
+    Binding of _ _ inside => match of
+        One first_ => match direct (first_, env, v)
+            Oops why => Broken why bag
+            value => gather (inside, Held value env, v, next, bag)
+        _ => gather (of, env, v, Bound inside env v next, bag)
+    Use i args => envAt (env, i) |> \there => match there
+        Fun body _ _ => gather (body, given_ (args, env, there), v, next, bag)
+        Given filter from _ => gather (filter, from, v, next, bag)
+        _ => bag
+    Local strict loose rest => gather (rest, Fun strict loose env, v, next, bag)
+    Limit count f => match direct (count, env, v)
+        Oops why => Broken why bag
+        most => atMost (floatOf most, f, env, v, next, bag)
+    Try body other => match direct (body, env, v)
+        Oops why => gather (other, env, why, next, bag)
+        value => gather (Ready, env, value, next, bag)
+    _ => gather (Ready, env, direct (code, env, v), next, bag)
+arrived (value, bag) = match bag
+    Counted inside n => if n <= 1 => Filled (More value inside) else Counted (More value inside) (wrapSub (n, 1))
+    _ => More value bag
+// the last value counts, and without one there is null
+fold_ (next, env, bag) = match bag
+    More old rest => match next
+        One inside => match direct (inside, env, old)
+            Oops why => Broken why bag
+            value => More value rest
+        _ => match gather (next, env, old, Done, Bare)
+            Broken why _ => Broken why bag
+            More value _ => More value rest
+            _ => More Null rest
+    _ => bag
+folded bag = match bag
+    Broken why _ => Oops why
+    Filled inside => folded inside
+    More value _ => value
+    _ => Null
+arrivals (bag, all) = match bag
+    More value more => arrivals (more, listAppend (all, value))
+    Counted inside _ => arrivals (inside, all)
+    Filled inside => arrivals (inside, all)
+    Broken _ inside => arrivals (inside, all)
+    Bare => all
+listed bag = match bag
+    Broken why _ => Oops why
+    _ => Arr (listReverse (arrivals (bag, [])))
+overItems (items, i, next, bag) = match listGet (items, i)
+    Error _ => bag
+    Success one => gather (Ready, Outside, one, next, bag) |> \so => if isOver so => so else overItems (items, wrapAdd (i, 1), next, so)
+insideEach (value, next, bag) = match value
+    Arr items => overItems (items, 0, next, bag)
+    Obj fields => overItems (mapList (pairsIn fields, \one => one.value), 0, next, bag)
+    Oops why => Broken why bag
+    _ => Broken (Str "Cannot iterate over ${about value}") bag
+overStep (step, env, v, next, bag) = match step
+    Get of key => match direct (of, env, v)
+        Oops why => Broken why bag
+        value => stepInto (value, direct (key, env, v)) |> \inside => if isOops inside => bag else gather (Ready, env, inside, next, bag)
+    Each of => direct (of, env, v) |> \value => if rankOf value < 5 => bag else insideEach (value, next, bag)
+    _ => bag
+everything (value, next, bag) = gather (Ready, Outside, value, next, bag) |> \so => if rankOf value < 5 || isOver so => so else kidsOf (childrenOf value, 0, next, so)
+kidsOf (kids, i, next, bag) = match listGet (kids, i)
+    Error _ => bag
+    Success one => everything (one, next, bag) |> \so => if isOver so => so else kidsOf (kids, wrapAdd (i, 1), next, so)
+ranged (from, to, by, next, bag) = match firstOops [from, to, by]
+    Success why => match why
+        Oops inside => Broken inside bag
+        _ => bag
+    Error _ => if rankOf by != 3 => oddly (from, to, by, next, bag) else if rankOf from != 3 || rankOf to != 3 => Broken (Str "Range bounds must be numeric") bag else counted (floatOf from, floatOf to, floatOf by, next, bag)
+counted (from, to, by, next, bag) = if by > 0.0 && from >= to || by < 0.0 && from <= to || by == 0.0 => bag else gather (Ready, Outside, Num from, next, bag) |> \so => if isOver so => so else counted (from + by, to, by, next, so)
+oddly (from, to, by, next, bag) =
+    way = order (by, whole 0)
+    if way == 0 || wrapMul (order (from, to), way) >= 0 => bag else gather (Ready, Outside, from, next, bag) |> \so => if isOver so => so else oddly (added (from, by), to, by, next, so)
+atMost (most, f, env, v, next, bag) = if most == 0.0 => bag else if most < 0.0 => gather (f, env, v, next, bag) else
+    end = gather (f, env, v, Done, Counted Bare (ceilInt most))
+    out = overItems (listReverse (arrivals (end, [])), 0, next, bag)
+    match end
+        Broken why _ => if isOver out => out else Broken why out
+        _ => out

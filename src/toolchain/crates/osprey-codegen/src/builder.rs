@@ -203,6 +203,9 @@ pub(crate) struct Codegen {
     /// Small pure monomorphic list-reading helpers eligible for inlining at
     /// loop sites so `list_cursor` can hoist chunk cursors (#619).
     pub(crate) mono_readers: HashMap<String, (Vec<osprey_ast::Parameter>, Expr)>,
+    /// Small functions that only call the function they are given; a lambda
+    /// literal is lowered in place there ([`crate::genfn`]).
+    pub(crate) lambda_callers: HashMap<String, (Vec<osprey_ast::Parameter>, Expr)>,
     pub(crate) validators: HashMap<String, (String, Expr, String)>,
     /// Monomorphic pure integer function summaries (`+`/`%` wrappers and
     /// non-negativity preservers) for checked-add accumulator TCO (`crate::tco`).
@@ -431,6 +434,7 @@ impl Codegen {
             obj_count: 0,
             fn_defs: HashMap::new(),
             mono_readers: HashMap::new(),
+            lambda_callers: HashMap::new(),
             validators: HashMap::new(),
             arith_summaries: crate::tco::ArithSummaries::default(),
             param_returns: HashSet::new(),

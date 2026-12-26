@@ -47,6 +47,76 @@ pub(crate) fn record(cg: &mut Codegen, program: &Program) {
     }
 }
 
+/// Record small non-recursive helpers that do nothing with a function they are
+/// given but call it, such as `then_ (value, f) = match value ...`. A lambda
+/// literal handed to one is lowered in place and never becomes a closure.
+pub(crate) fn record_callers(cg: &mut Codegen, program: &Program) {
+    for stmt in &program.statements {
+        if let Stmt::Function {
+            name,
+            parameters,
+            body,
+            ..
+        } = stmt
+            && name != "main"
+            && !cg.fn_defs.contains_key(name)
+            && !crate::monofn::calls_itself(name, body)
+            && pure_small(body)
+            && !function_parameters(cg, name, parameters, body).is_empty()
+        {
+            drop(
+                cg.lambda_callers
+                    .insert(name.clone(), (parameters.clone(), body.clone())),
+            );
+        }
+    }
+}
+
+/// The positions of the parameters that `body` only calls.
+fn function_parameters(
+    cg: &Codegen,
+    name: &str,
+    parameters: &[Parameter],
+    body: &Expr,
+) -> Vec<usize> {
+    let types = cg.prog.param_types(name).unwrap_or_default();
+    let called = |(parameter, ty): (&Parameter, &osprey_types::Type)| match ty {
+        osprey_types::Type::Fun { params, .. } => {
+            super::called_only(body, &parameter.name, params.len())
+        }
+        _ => false,
+    };
+    parameters
+        .iter()
+        .zip(types)
+        .enumerate()
+        .filter(|(_, pair)| called(*pair))
+        .map(|(index, _)| index)
+        .collect()
+}
+
+/// Inline a recorded caller of lambdas where a lambda literal is given to it.
+fn try_inline_caller(
+    cg: &mut Codegen,
+    name: &str,
+    args: &[Expr],
+    named: &[NamedArgument],
+    is_tail: bool,
+) -> Result<Option<Value>> {
+    if !named.is_empty() || !args.iter().any(|arg| matches!(arg, Expr::Lambda { .. })) {
+        return Ok(None);
+    }
+    let Some((params, body)) = cg.lambda_callers.get(name).cloned() else {
+        return Ok(None);
+    };
+    let given = function_parameters(cg, name, &params, &body);
+    if args.iter().enumerate().any(|(index, arg)| matches!(arg, Expr::Lambda { .. }) && !given.contains(&index)) {
+        return Ok(None);
+    }
+    let lowered = super::lower_inline_args(cg, name, &params, &body, args, named)?;
+    super::inline_body(cg, name, &params, &body, lowered, &[], is_tail).map(Some)
+}
+
 /// Inline a recorded monomorphic list-reading helper when called inside an open
 /// loop with at least one loop-invariant pointer argument.
 pub(crate) fn try_inline(
@@ -56,12 +126,13 @@ pub(crate) fn try_inline(
     named: &[NamedArgument],
     is_tail: bool,
 ) -> Result<Option<Value>> {
-    if !cg.in_open_loop()
-        || cg.emits_debug_info()
-        || cg.coverage.is_some()
-        || cg.inlining.contains(name)
-        || !has_loop_invariant_ptr(cg, args, named)
-    {
+    if cg.emits_debug_info() || cg.coverage.is_some() || cg.inlining.contains(name) {
+        return Ok(None);
+    }
+    if let Some(value) = try_inline_caller(cg, name, args, named, is_tail)? {
+        return Ok(Some(value));
+    }
+    if !cg.in_open_loop() || !has_loop_invariant_ptr(cg, args, named) {
         return Ok(None);
     }
     let Some((params, body)) = cg.mono_readers.get(name).cloned() else {

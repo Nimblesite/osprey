@@ -226,6 +226,7 @@ addEntry (all, entry) = match entry
     Entry a b => listAppend (listAppend (all, a), b)
 insideOf code = match code
     One a => [a]
+    Several a => [a]
     Get a b => [a, b]
     Slice a b c => listPrepend (listConcat (b, c), a)
     Each a => [a]
@@ -247,7 +248,7 @@ insideOf code = match code
     Pipe a b => [a, b]
     Binding a shapes _ b => listConcat ([a, b], foldList (shapes, [], keysOfShape))
     Label _ a => [a]
-    Local a b => [a, b]
+    Local _ a b => [a, b]
     Use _ all => all
     Apply _ all => all
     Range_ a b c => [a, b, c]
@@ -286,13 +287,18 @@ givenAt (names, flags, i) = match listGet (flags, i)
         if flag == "--arg" || flag == "--argjson" => givenAt (listAppend (names, Pair(key = "$" + name, value = value)), flags, wrapAdd (i, 3)) else givenAt (names, flags, wrapAdd (i, 1))
 variables = givenAt ([], args (), 1)
 aroundAll = foldList (variables, Outside, \(env, one) => Held one.value env)
-runInput (program_, value, n) = match eval (program_, aroundAll, value, Off, Go Dry n, \(one, _, s) => printed (one, s))
+runInput (program_, value, n) = if isFlat program_ => shown_ (gather (program_, aroundAll, value, Show, Bare), n) else match eval (program_, aroundAll, value, Off, Go Dry n, \(one, _, s) => printed (one, s))
     Go _ n1 => n1
     Broke _ _ _ => quits
     Raised why _ n1 =>
         print (said_ why)
         n1
     Shielded inside => countOf inside
+shown_ (bag, n) = match bag
+    Broken why _ =>
+        print (said_ why)
+        n
+    _ => n
 runAll (program_, n) = match listGet (inputs.all, inputAt n)
     Success value => runInput (program_, value, wrapAdd (n, inputUnit)) |> \next => if next == quits => 0 else runAll (program_, next)
     Error _ => 0

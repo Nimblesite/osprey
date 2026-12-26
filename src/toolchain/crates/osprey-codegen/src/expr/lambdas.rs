@@ -124,6 +124,7 @@ pub(super) fn apply_lambda(
     body: &Expr,
     position: Option<Position>,
     arguments: &[&Expr],
+    is_tail: bool,
 ) -> Result<Value> {
     let mut values = Vec::with_capacity(arguments.len());
     for a in arguments {
@@ -131,6 +132,7 @@ pub(super) fn apply_lambda(
         crate::arc::share_cell_argument(cg, a, &v);
         values.push(v);
     }
+    cg.tail.position = is_tail;
     apply_lambda_values(
         cg,
         parameters,
