@@ -13,6 +13,25 @@ A proof is worth something only when it is about the code people run. A fake one
 
 It also fails the build on a document that says something is proved and names no proof that passes these checks, and for as long as a proof that shipped code needs [is missing](#missing-proofs-proof-guard-missing).
 
+## What research says [PROOF-GUARD-RESEARCH]
+
+A prover that says yes has checked a statement, not what somebody hoped it says. Studies keep finding the difference:
+
+| Finding | Source | What follows for the guard |
+| --- | --- | --- |
+| Of 14,936 specifications that a verifier had accepted, 22.7 % said nothing about the result. | [Misu et al., 2026][misu] | The third [question](#what-lean-is-asked-proof-guard-audit): does it say anything? |
+| Plant a mistake in the code. When everything still verifies, the specification is too weak. This found weak ones in real Dafny and Coq projects. | [Amaral et al., 2026][mutdafny]; [Celik et al., 2019][mcoq] | The guard takes the bodies of the functions away and checks again, and every gate plants mistakes. |
+| Three systems with machine-checked proofs still had 16 bugs, mostly where checked code meets the rest. | [Fonseca et al., 2017][fonseca] | The second question: is it about the code that runs? A model of the code is not. |
+| Trained to please a verifier, language models use weak specifications instead of solving the task. | [Tan, 2026][tan] | A person reads the statement. No tool can say whether it [says enough](#what-the-guard-cannot-see-proof-guard-limits). |
+| They also write proofs that compile, pass a text search for `sorry` and still rest on it. | [Vamshi and Yang, 2026][vamshi] | The guard asks Lean's kernel what a proof rests on, and never searches its text for that. |
+
+[misu]: https://arxiv.org/abs/2604.00280 "Misu, Lopes, Ma, Li, Lahiri: Spec-Harness: Assessing and Guiding LLM-Synthesized Formal Specifications Beyond Verifiability. 2026"
+[mutdafny]: https://arxiv.org/abs/2511.15403 "Amaral, Mendes, Campos: MutDafny: A Mutation-Based Approach to Assess Dafny Specifications. ICSE 2026"
+[mcoq]: https://doi.org/10.1109/ASE.2019.00057 "Celik, Palmskog, Parovic, Gallego Arias, Gligoric: Mutation Analysis for Coq. ASE 2019"
+[fonseca]: https://doi.org/10.1145/3064176.3064183 "Fonseca, Zhang, Wang, Krishnamurthy: An Empirical Study on the Correctness of Formally Verified Distributed Systems. EuroSys 2017"
+[tan]: https://arxiv.org/abs/2605.30914 "Tan: Automating Formal Verification with Reinforcement Learning and Recursive Inference. Master's thesis, 2026"
+[vamshi]: https://arxiv.org/abs/2608.28639 "Vamshi, Yang: Reward-Oracle MCTS for Formal Theorem Proving: Sample-Efficient Search and the Need for Kernel-Level Proof Auditing. 2026"
+
 ## The list of proofs [PROOF-GUARD-KINDS]
 
 Every proof file has one line in [`manifest.txt`](../../../scripts/proof/proof-guard/manifest.txt): `path | kind | evidence | runner`. A proof file is any Lean, SMT, TLA+, Dafny, Muro, Why3 or Coq file, and any template of a Lean file. A proof file without a line fails the build. So does a line whose evidence does not hold.

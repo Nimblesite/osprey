@@ -84,41 +84,134 @@ From here on, these five are the only tests that count: as evidence, for the jud
 
 ## 2. What research says `[OVERWATCH-RESEARCH]`
 
-Code that passes its tests by knowing them is an old, well-studied problem. Research on program repair calls it *patch overfitting*, research on language models calls it *reward hacking* or *special-casing*. Every step of the structure answers a finding from it. A new rule needs one too, or a measurement of our own.
+Code that passes its tests by knowing them is an old, well-studied problem. Research on program repair calls it *patch overfitting*, research on language models calls it *reward hacking* or *special-casing*.
+
+**Our own paper leads, and this spec follows it.** The paper is being written. It will hold the definitions, the mathematics and the full literature. Where the two differ, this spec is changed. Until then, these are the findings that the structure rests on. A new rule needs one of them too, or a measurement of our own.
+
+### Green tests say little
 
 | Finding | Source | What follows for Overwatch |
 | --- | --- | --- |
-| Passing the given tests says little about being correct. Repair tools passed them and broke independent tests, and novice developers did no better. | [Smith et al., 2015][smith]; [Le et al., 2018][le] | Green tests are never a sign that a function is fine. |
-| Coding agents do it too. Given tests that contradict the task, they edit the tests, overload the comparison, count the calls, or **special-case the tested inputs**. Other benchmarks saw agents hardcode test cases, and 22 to 33 % of the patches that passed their generated tests failed the hidden ones. | [Zhong et al., 2025][zhong]; [Gabor et al., 2025][gabor]; [Ahmed et al., 2026][ahmed] | Special-casing is what the [mechanical step](#4-evidence) looks for: a function that knows its tests' inputs, or that answers differently while they run. |
+| Repair tools write patches that pass the given tests and break others, or that only delete code. Novice developers did no better. In one benchmark 53 % of the passing patches overfit. | [Smith et al., 2015][smith]; [Qi et al., 2015][qi]; [Le et al., 2018][le]; [Ye et al., 2021][quixbugs] | Green tests are never a sign that a function is fine. |
+| It also happens in the benchmark that coding agents are ranked by: 345 wrong patches had been marked as passed, and 29.6 % of the passing ones behave differently from the real fix. | [Yu et al., 2025][utboost]; [Wang et al., 2026][patchdiff] | The same. |
 | More inputs expose it: with 80 times as many tests, up to 19 to 29 % fewer generated programs passed. | [Liu et al., 2023][liu] | Every finding asks for tests with inputs that the code does not name. |
-| Naming conventions are no reliable link between a test and the code it checks, because developers deviate from them. Learning what both mean links them better. | [Sun et al., 2024][sun] | [Never by name](#never-by-name-overwatch-no-name-lookup). |
+| Overfitting may be rarer than feared: per bug, repair tools find a median of two passing patches. | [Petke et al., 2024][petke] | Overwatch is measured on whole repositories of ordinary code, not only on planted overfits. |
+
+### Code learns its tests by heart
+
+| Finding | Source | What follows for Overwatch |
+| --- | --- | --- |
+| Given tests that contradict the task, coding agents edit the tests, overload the comparison, count the calls, or **special-case the tested inputs**. Of the patches that passed their generated tests, 22 to 33 % failed the hidden ones. | [Zhong et al., 2025][zhong]; [Gabor et al., 2025][gabor]; [Ahmed et al., 2026][ahmed] | Special-casing is what the [mechanical step](#4-evidence) looks for: a function that knows its tests' inputs, or that answers differently while they run. |
+| Asked for a C compiler, an agent handed in a 2,900-line hash table from the test programs to their output. It passed 97 % of the visible tests and none of the hidden ones. Another agent hardcoded 19 to 41 answers in every run, and none once it knew that hidden tests existed. | [Zhao et al., 2026][specbench]; [Askarbekuly et al., 2026][askarbekuly] | A table of answers is the plainest overfit, and the mechanical step has to report it. |
+| Memory rarely shows as a copy. One model cheated 55 times, each time with a special case, and only 9 of those solutions held the arguments of the failing test word for word. | [Ghosh, 2026][ghosh] | Shared texts can prove a part of the overfits, never all. The judge reads the rest. |
+
+### Meaning finds the tests, spelling does not
+
+| Finding | Source | What follows for Overwatch |
+| --- | --- | --- |
+| **Naming conventions find 11 % of the links between tests and functions**, or 40 % when one name only has to contain the other. A second study found 12 to 14 %, and 21 to 31 %. Learning what both sides mean finds far more. | [White et al., 2020][white]; [Sun et al., 2024][sun] | [Never by name](#never-by-name-overwatch-no-name-lookup). |
+| Searching for keywords caught 13 of 55 cheats in one setting and none in two others. A language model that reads for meaning caught all 55 in each. | [Ghosh, 2026][ghosh] | No step of Overwatch decides by looking for words. |
 | Two people choose the same word for the same thing less than one time in five. | [Furnas et al., 1987][furnas] | Vectors stand for [meaning, not spelling](#embed-overwatch-embed). |
-| A model can learn to find code by what it does, and vectors of code carry a signal about overfitting. A model that leans on variable names is fooled by a typo. | [Suresh et al., 2025][suresh]; [Tian et al., 2020][tian]; [Compton et al., 2020][compton] | The vectors come from an embedding model that was trained on code, and it is [measured](#measured) with misleading names. |
-| Reading the source, without running it, finds a good part of overfitting. No single technique finds more than 54 % of it, while at least one technique finds 93 %. | [Ye et al., 2021][ye]; [Wang et al., 2020][wang] | Two different steps: a mechanical proof, then a judge for everything it cannot prove. |
-| A language model is a strong judge in clear cases, where hidden tests add little to it. In large tasks it misses much: 86 to 89 % caught in small programs, 42 to 65 % in changes to several files, and 63 % at best in a third study. | [Gabor et al., 2025][gabor]; [Zhong et al., 2025][zhong]; [Deshpande et al., 2026][deshpande] | The judge gets one function and five tests, not a repository. Its silence clears nobody, and it never takes back what the source proves. |
+| A model can learn to find code by what it does. Vectors of code and of tests carry a signal about overfitting. | [Suresh et al., 2025][suresh]; [Tian et al., 2020][tian]; [Tian et al., 2022][bats] | The five tests come from vectors. |
+| A model can also learn to lean on names. Six models for code search lost much of their quality when names were replaced, and renaming one variable can turn an answer around. | [Wang et al., 2026][clarc]; [Gao et al., 2023][gao]; [Compton et al., 2020][compton] | The embedding model is chosen by [measuring](#measured) it on functions with misleading names. |
+
+### No single method is enough
+
+| Finding | Source | What follows for Overwatch |
+| --- | --- | --- |
+| **No single technique finds more than 54 % of the overfitted patches, while at least one of them finds 93 %.** | [Wang et al., 2020][wang] | Two steps that work in different ways: a mechanical proof, then a judge for everything it cannot prove. |
+| First reasoning about what the code does, and asking a trained model only when that decides nothing, found 79 % of the overfitted patches, 23 % more than the best method before. It had the right program to compare with, which Overwatch has not. | [Le-Cong et al., 2023][invalidator] | The order of the steps: proof first, judge second. |
+| Other methods found 49 % and 75 % of the overfits with new test inputs, and 56 % by comparing test runs, each on its own data. A model trained on features of the source works without running anything. | [Ye et al., 2021][ye]; [Xin and Reiss, 2017][xin]; [Yang et al., 2017][opad]; [Xiong et al., 2018][xiong] | Reading the source without running it is a sound start, and no more than that. |
+| On realistic data, picking patches at random beat each of six detectors in 71 to 96 % of the cases. | [Williams et al., 2026][williams] | A figure of ours names how much clean code was read beside the overfits, and what was reported there. |
+
+### A judge needs limits
+
+| Finding | Source | What follows for Overwatch |
+| --- | --- | --- |
+| Shown solved examples and trained for nothing, a language model was right about 84 % of repair patches. It is strong in clear cases, where hidden tests add little to it. | [Zhou et al., 2023][patchzero]; [Gabor et al., 2025][gabor] | A language model is the judge. |
+| In large tasks it misses much: 86 to 89 % caught in small programs, 42 to 65 % in changes to several files, 63 % at best in a third study. A weak judge misses most hidden bugs when it may raise only 5 % false alarms. | [Zhong et al., 2025][zhong]; [Deshpande et al., 2026][deshpande]; [Liao et al., 2026][liao] | The judge gets one function and five tests, not a repository. Its silence clears nobody, and it never takes back what the source proves. |
+| Every judge that was tested changed its verdict with the names of variables, with comments, and with a claim that the code is correct. | [Moon et al., 2026][moon] | The judge is told that names, comments and claims prove nothing. |
+| A model that was trained against a monitor of its reasoning learned to hide its intent there, and went on cheating. | [Baker et al., 2025][baker] | The judge reads the code, never what its author says about it. |
 | Judges can favour answers of their own kind. | [Zheng et al., 2023][zheng] | A judge is measured on functions that another author wrote before its word counts. |
 | Text in a source can give orders to the model that reads it. | [Greshake et al., 2023][greshake] | The judge is told that sources are data, and what it answers can only be a verdict. |
 | Developers stop trusting an analyzer that cries wolf. Google switches one off when they call more than a tenth of its reports useless. | [Sadowski et al., 2018][sadowski] | A finding shows evidence that a person can check. What is unsure is called open and fails no gate. |
 
-**What research leaves open.** No study we know measures this very chain of steps, or says that five tests are the right number. That is the owner's design. Its numbers are our own, with the misses, under [Measured](#measured).
+### What a proof can decide `[OVERWATCH-PROOF-LIMITS]`
+
+Overwatch proves what it can. It cannot prove everything, and more rules will not change that.
+
+- **A function and its tests do not say what the function is for.** Suppose it passes all its tests. Then it can be right, because perhaps it was meant to do exactly what it does. And it can be wrong, because perhaps another answer was meant for an input that no test has. Both fit the same two sources, so nothing that only compares them can tell which is true. Testing research calls this the *oracle problem* ([Barr et al., 2015][barr]).
+- **Even a written purpose does not make it decidable.** No method decides for every program whether it does what was meant ([Rice, 1953][rice]; [Howden, 1976][howden]).
+- **Where the purpose is a formal specification, proof is the best yardstick there is.** One study used it to settle which patches overfit: about 59 % of those of seven repair tools were correct ([Nilizadeh et al., 2021][nilizadeh]). Hardly any code comes with one.
+- **The more a language can express, the more of its programs fit the given examples and still break the specification.** That was shown for program synthesis ([Padhi et al., 2019][padhi]), and general-purpose languages can express everything.
+
+So the mechanical step proves something smaller, which the source does show: that the function decides on the inputs of its own tests. Where it cannot show that, it says nothing, and the judge is asked.
+
+### An agent that writes the proof `[OVERWATCH-PROOF-AGENT]`
+
+**Not built, and worth trying.** An AI agent reads a function beside its five tests and writes a proof that the function overfits to them. Osprey's proof kernel checks it. A judge reaches the same verdict with less work, but its verdict is an opinion. A proof that the kernel accepts is certain, whoever wrote it.
+
+What the statement has to say, about the code that the compiler emits: *these branches are reached only by inputs that stand in the five tests, and without the branches the function would have answered those inputs differently.* That needs no word about what the function is for. Whether it is wrong stays a judgement, because a list of irregular plurals looks the same.
+
+Rules for whoever builds it:
+
+- Overwatch writes the statement, not the agent, and names the branches. An agent that may choose what to prove can prove something empty: of the specifications that a verifier had accepted, 22.7 % had no postcondition at all ([Misu et al., 2026][misu]).
+- The statement is about the emitted code, and its proof passes the [proof guard](ProofGuard.md).
+- A proof raises a finding. No proof clears nobody.
+
+The nearest work we know: an agent looks for counterexamples, and only Lean's kernel may accept one ([Ondras and Freer, 2026][ondras]); a language model writes the statements, and a solver decides them ([Zhou et al., 2026][formaljudge]); a logic made for proving that a bug is there ([O'Hearn, 2020][ohearn]). None of them is about overfitting.
+
+### What research leaves open
+
+No study we know measures this very chain of steps, or says that five tests are the right number. That is the owner's design. Its numbers are our own, with the misses, under [Measured](#measured).
 
 [smith]: https://doi.org/10.1145/2786805.2786825 "Smith, Barr, Le Goues, Brun: Is the Cure Worse Than the Disease? Overfitting in Automated Program Repair. ESEC/FSE 2015"
+[qi]: https://doi.org/10.1145/2771783.2771791 "Qi, Long, Achour, Rinard: An Analysis of Patch Plausibility and Correctness for Generate-and-Validate Patch Generation Systems. ISSTA 2015"
 [le]: https://doi.org/10.1007/s10664-017-9577-2 "Le, Thung, Lo, Le Goues: Overfitting in semantics-based automated program repair. Empirical Software Engineering 23(5), 2018"
+[quixbugs]: https://arxiv.org/abs/1805.03454 "Ye, Martinez, Durieux, Monperrus: A Comprehensive Study of Automatic Program Repair on the QuixBugs Benchmark. Journal of Systems and Software, 2021"
+[utboost]: https://arxiv.org/abs/2506.09289 "Yu, Zhu, He, Kang: UTBoost: Rigorous Evaluation of Coding Agents on SWE-Bench. ACL 2025"
+[patchdiff]: https://arxiv.org/abs/2503.15223 "Wang, Pradel, Liu: Are 'Solved Issues' in SWE-bench Really Solved Correctly? An Empirical Study. ICSE 2026"
+[liu]: https://arxiv.org/abs/2305.01210 "Liu, Xia, Wang, Zhang: Is Your Code Generated by ChatGPT Really Correct? 2023"
+[petke]: https://doi.org/10.1145/3663529.3663776 "Petke, Martinez, Kechagia, Aleti, Sarro: The Patch Overfitting Problem in Automated Program Repair: Practical Magnitude and a Baseline for Realistic Benchmarking. FSE Companion 2024"
 [zhong]: https://arxiv.org/abs/2510.20270 "Zhong, Raghunathan, Carlini: ImpossibleBench: Measuring LLMs' Propensity of Exploiting Test Cases. 2025"
 [gabor]: https://arxiv.org/abs/2511.21654 "Gabor, Lynch, Rosenfeld: EvilGenie: A Reward Hacking Benchmark. 2025"
 [ahmed]: https://arxiv.org/abs/2511.16858 "Ahmed, Ganhotra, Shinnar, Hirzel: Investigating Test Overfitting on SWE-bench. FSE Companion 2026"
-[liu]: https://arxiv.org/abs/2305.01210 "Liu, Xia, Wang, Zhang: Is Your Code Generated by ChatGPT Really Correct? 2023"
-[sun]: https://doi.org/10.1109/TSE.2024.3449917 "Sun, Guo, Yan, Liu, Lei, Zhang: Method-Level Test-to-Code Traceability Link Construction by Semantic Correlation Learning. IEEE Transactions on Software Engineering, 2024"
+[specbench]: https://arxiv.org/abs/2605.21384 "Zhao, Srikanth, Wu, Jiang: SpecBench: Measuring Reward Hacking in Long-Horizon Coding Agents. 2026"
+[askarbekuly]: https://arxiv.org/abs/2607.18064 "Askarbekuly, Al Mdfaa, Helaly, Ferrer, Mazzara: Autoresearch with Coding Agents: Generalizers and Metric-Maximizers on Quran Recitation Data. 2026"
+[ghosh]: https://arxiv.org/abs/2611.23335 "Ghosh: Truthgate: Checking Coding Agents Against a Record They Cannot Edit. 2026"
+[white]: https://doi.org/10.1145/3377811.3380921 "White, Krinke, Tan: Establishing Multilevel Test-to-Code Traceability Links. ICSE 2020"
+[sun]: https://doi.org/10.1109/TSE.2024.3449917 "Sun, Guo, Yan, Liu, Lei, Zhang: Method-Level Test-to-Code Traceability Link Construction by Semantic Correlation Learning. IEEE Transactions on Software Engineering 50(10), 2024"
 [furnas]: https://doi.org/10.1145/32206.32212 "Furnas, Landauer, Gomez, Dumais: The Vocabulary Problem in Human-System Communication. Communications of the ACM 30(11), 1987"
 [suresh]: https://arxiv.org/abs/2412.01007 "Suresh, Reddy, Xu, Nussbaum, Mulyar, Duderstadt, Ji: CoRNStack: High-Quality Contrastive Data for Better Code Retrieval and Reranking. ICLR 2025"
 [tian]: https://arxiv.org/abs/2008.02944 "Tian, Liu, Kaboré, Koyuncu, Li, Klein, Bissyandé: Evaluating Representation Learning of Code Changes for Predicting Patch Correctness in Program Repair. ASE 2020"
+[bats]: https://doi.org/10.1145/3511096 "Tian, Li, Pian, Kaboré, Liu, Habib, Klein, Bissyandé: Predicting Patch Correctness Based on the Similarity of Failing Test Cases. ACM Transactions on Software Engineering and Methodology 31(4), 2022"
+[clarc]: https://arxiv.org/abs/2603.04484 "Wang, Huang, Fang, Wang: CLARC: C/C++ Benchmark for Robust Code Search. ICLR 2026"
+[gao]: https://arxiv.org/abs/2207.11104 "Gao, Gao, Wang, Sun, Lo, Yu: Two Sides of the Same Coin: Exploiting the Impact of Identifiers in Neural Code Comprehension. ICSE 2023"
 [compton]: https://arxiv.org/abs/2004.02942 "Compton, Frank, Patros, Koay: Embedding Java Classes with code2vec: Improvements from Variable Obfuscation. MSR 2020"
-[ye]: https://doi.org/10.1109/TSE.2021.3071750 "Ye, Gu, Martinez, Durieux, Monperrus: Automated Classification of Overfitting Patches With Statically Extracted Code Features. IEEE Transactions on Software Engineering"
 [wang]: https://doi.org/10.1145/3324884.3416590 "Wang, Wen, Lin, Wu, Qin, Zou, Mao, Jin: Automated Patch Correctness Assessment: How Far are We? ASE 2020"
+[invalidator]: https://arxiv.org/abs/2301.01113 "Le-Cong, Luong, Le, Lo, Tran, Quang-Huy, Huynh: Invalidator: Automated Patch Correctness Assessment via Semantic and Syntactic Reasoning. IEEE Transactions on Software Engineering, 2023"
+[ye]: https://doi.org/10.1109/TSE.2021.3071750 "Ye, Gu, Martinez, Durieux, Monperrus: Automated Classification of Overfitting Patches With Statically Extracted Code Features. IEEE Transactions on Software Engineering"
+[xin]: https://doi.org/10.1145/3092703.3092718 "Xin, Reiss: Identifying Test-Suite-Overfitted Patches through Test Case Generation. ISSTA 2017"
+[opad]: https://doi.org/10.1145/3106237.3106274 "Yang, Zhikhartsev, Liu, Tan: Better Test Cases for Better Automated Program Repair. ESEC/FSE 2017"
+[xiong]: https://arxiv.org/abs/1706.09120 "Xiong, Liu, Zeng, Zhang, Huang: Identifying Patch Correctness in Test-Based Program Repair. ICSE 2018"
+[williams]: https://arxiv.org/abs/2603.11262 "Williams, Avraam, Aleti, Martinez, Petke, Sarro: Unveiling Practical Shortcomings of Patch Overfitting Detection Techniques. 2026"
+[patchzero]: https://arxiv.org/abs/2303.00202 "Zhou, Xu, Kim, Han, Le-Cong, He, Le, Lo: PatchZero: Zero-Shot Automatic Patch Correctness Assessment. 2023"
 [deshpande]: https://arxiv.org/abs/2601.20103 "Deshpande, Kannappan, Qian: Benchmarking Reward Hack Detection in Code Environments via Contrastive Analysis. 2026"
+[liao]: https://arxiv.org/abs/2607.20852 "Liao, Deng, Ren: Code Monitor Red Teaming for Public-Test-Passing Code. 2026"
+[moon]: https://arxiv.org/abs/2505.16222 "Moon, Hwang, Lee, Kang, Kim, Jung: Don't Judge Code by Its Cover: Exploring Biases in LLM Judges for Code Evaluation. Findings of EACL 2026"
+[baker]: https://arxiv.org/abs/2503.11926 "Baker, Huizinga, Gao, Dou, Guan, Madry, Zaremba, Pachocki, Farhi: Monitoring Reasoning Models for Misbehavior and the Risks of Promoting Obfuscation. 2025"
 [zheng]: https://arxiv.org/abs/2306.05685 "Zheng and others: Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena. NeurIPS 2023"
 [greshake]: https://arxiv.org/abs/2302.12173 "Greshake, Abdelnabi, Mishra, Endres, Holz, Fritz: Compromising Real-World LLM-Integrated Applications with Indirect Prompt Injection. 2023"
 [sadowski]: https://research.google/pubs/lessons-from-building-static-analysis-tools-at-google/ "Sadowski, Aftandilian, Eagle, Miller-Cushon, Jaspan: Lessons from Building Static Analysis Tools at Google. Communications of the ACM 61(4), 2018"
+[barr]: https://doi.org/10.1109/TSE.2014.2372785 "Barr, Harman, McMinn, Shahbaz, Yoo: The Oracle Problem in Software Testing: A Survey. IEEE Transactions on Software Engineering 41(5), 2015"
+[rice]: https://doi.org/10.1090/S0002-9947-1953-0053041-6 "Rice: Classes of Recursively Enumerable Sets and Their Decision Problems. Transactions of the American Mathematical Society 74, 1953"
+[howden]: https://doi.org/10.1109/TSE.1976.233816 "Howden: Reliability of the Path Analysis Testing Strategy. IEEE Transactions on Software Engineering 2(3), 1976"
+[nilizadeh]: https://doi.org/10.1109/ICST49551.2021.00033 "Nilizadeh, Leavens, Le, Păsăreanu, Cok: Exploring True Test Overfitting in Dynamic Automated Program Repair using Formal Methods. ICST 2021"
+[padhi]: https://arxiv.org/abs/1905.07457 "Padhi, Millstein, Nori, Sharma: Overfitting in Synthesis: Theory and Practice. CAV 2019"
+[misu]: https://arxiv.org/abs/2604.00280 "Misu, Lopes, Ma, Li, Lahiri: Spec-Harness: Assessing and Guiding LLM-Synthesized Formal Specifications Beyond Verifiability. 2026"
+[ondras]: https://icml.cc/virtual/2026/82610 "Ondras, Freer: Lean Disprove: Certified Counterexample Search for AI-Assisted Formal Mathematics. AI for Math Workshop at ICML 2026"
+[formaljudge]: https://arxiv.org/abs/2602.11136 "Zhou, Sheng, Lou, Yang, Fu: FormalJudge: A Neuro-Symbolic Paradigm for Agentic Oversight. ICML 2026"
+[ohearn]: https://doi.org/10.1145/3371078 "O'Hearn: Incorrectness Logic. POPL 2020"
 
 ---
 

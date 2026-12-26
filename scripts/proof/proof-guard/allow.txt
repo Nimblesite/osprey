@@ -28,7 +28,7 @@ docs/specs/language/README.md | 2 lines | index entries for specs 0058 and 0059,
 # Specs of the proof tools.
 docs/specs/tooling/README.md | 2 lines | index entries for the specs of the emitted-code proofs and of their coverage
 docs/specs/tooling/IrToLean.md | 12 lines | how emitted code gets a meaning in Lean and what a theorem about it can and cannot say; claims about shipped code cite their proof files
-docs/specs/tooling/ProofGuard.md | 19 lines | says what the guard asks of a proof and claims none itself
+docs/specs/tooling/ProofGuard.md | 24 lines | says what the guard asks of a proof and claims none itself
 docs/specs/tooling/Overwatch.md | are tested, not proved. | says what is not proved
 docs/specs/tooling/ProofCoverage.md | 20 lines | defines which functions count as verified and how CI holds the share; it claims no theorem of its own
 docs/specs/tooling/MathToCode.md | 6 lines | rules for formulas and their proofs: where theorems live, what a proof build has to do, and that generated code is not a proof
