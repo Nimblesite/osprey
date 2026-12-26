@@ -253,7 +253,7 @@ impl Type {
 }
 
 /// Rebuild a type while rewriting each inference variable exactly once.
-pub(crate) fn map_type_vars(ty: &Type, f: &mut impl FnMut(VarId) -> Type) -> Type {
+pub fn map_type_vars(ty: &Type, f: &mut impl FnMut(VarId) -> Type) -> Type {
     match ty {
         Type::Var(v) => f(*v),
         Type::Con { name, args } => Type::con(name.clone(), map_type_list(args, f)),

@@ -95,24 +95,22 @@ pub(super) fn erase_parameters(
 }
 
 /// The type each field's value is known to have, complete or half-known.
-fn written_types(values: &[(String, Value)]) -> Vec<(String, Option<Type>)> {
+pub(super) fn written_types(values: &[(String, Value)]) -> Vec<(String, Option<Type>)> {
     values
         .iter()
         .map(|(field, value)| (field.clone(), value.built_type()))
         .collect()
 }
 
-/// A generic value built in place is typed by the values written into it,
-/// so converting it to `any` reifies its exact type ([TYPE-ANY-REIFIED]).
+/// A value built in place is typed by its declaration and by the values written
+/// into it, so converting it to `any` reifies its exact type, and a value that
+/// holds it says what it is ([TYPE-ANY-REIFIED]).
 pub(super) fn typed_by_fields(
     cg: &Codegen,
     name: &str,
     types: &[(String, Option<Type>)],
     mut made: Value,
 ) -> Value {
-    if cg.ctor_type_params(name).is_empty() {
-        return made;
-    }
     let written = |field: &str| {
         let slot = types.iter().find(|(name, _)| name == field);
         slot.and_then(|(_, ty)| ty.clone())
@@ -365,8 +363,7 @@ fn hold_fields(cg: &mut Codegen, values: &[(Value, MetaField)], places: &[bool])
         .collect()
 }
 
-/// A field's storage word with its layout mark, and the type of the value
-/// written into it.
+/// A field's value as written, at the type its declaration gives it.
 fn constructor_field(
     cg: &mut Codegen,
     owner: &str,
@@ -380,11 +377,14 @@ fn constructor_field(
     super::settled_field_value(cg, &assignment.value, owner, field, None)
 }
 
+/// A field's storage word with its layout mark. A Result is stored as its whole
+/// block ([TYPE-RECORD-RESULT]).
 pub(super) fn storage_value(
     cg: &mut Codegen,
-    stored: Value,
+    value: Value,
     ty: LType,
 ) -> Result<(Value, MetaField)> {
+    let stored = crate::cast::erase_result(cg, value);
     let meta = if ty == LType::I64 && stored.ty.is_managed_ptr() {
         MetaField::ManagedWord
     } else {

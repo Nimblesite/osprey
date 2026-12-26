@@ -53,11 +53,13 @@ pub(super) fn key(cg: &mut Codegen, ty: &Type) -> Option<DescKey> {
 
 /// The descriptors of the partly known types the complete type `ty` fills.
 pub(crate) fn filled_by(cg: &mut Codegen, ty: &Type) -> Result<Vec<DescKey>> {
-    let open = openings(ty)?;
+    // A hole stands for a type argument, never for a field a record declares.
+    let open = openings(&cg.prog.nominal_type(ty.clone()))?;
     let mut keys = Vec::new();
-    for ty in &open {
-        if is_partial(cg, ty) {
-            keys.extend(key(cg, ty));
+    for ty in open {
+        let ty = cg.prog.canonical_type(ty);
+        if is_partial(cg, &ty) {
+            keys.extend(key(cg, &ty));
         }
     }
     Ok(keys)
@@ -65,12 +67,7 @@ pub(crate) fn filled_by(cg: &mut Codegen, ty: &Type) -> Result<Vec<DescKey>> {
 
 /// `ty` with every hole filled.
 fn fill(ty: &Type) -> Type {
-    let all = |types: &[Type]| types.iter().map(fill).collect();
-    match ty {
-        Type::Var(_) => Type::con(names::INT, Vec::new()),
-        Type::Con { name, args } => Type::con(name.clone(), all(args)),
-        other => other.clone(),
-    }
+    osprey_types::map_type_vars(ty, &mut |_| Type::con(names::INT, Vec::new()))
 }
 
 /// Every type that `ty` fills: `ty` itself and each way of opening its type

@@ -188,7 +188,7 @@ fn closed_first_order(ty: &osprey_types::Type) -> bool {
     use osprey_types::Type;
     match ty {
         Type::Var(_) | Type::Fun { .. } => false,
-        // Error always carries a string; its phantom type cannot expand IR.
+        // A failure is one pointer whatever its type is, so it cannot expand IR.
         Type::Con { name, args } if name == osprey_types::names::RESULT => {
             args.first().is_none_or(closed_first_order)
         }
@@ -323,31 +323,6 @@ fn inline_result(cg: &mut Codegen, name: &str, value: Value, final_group: bool) 
     }
 }
 
-/// Re-lay a PLACEHOLDER `Result` argument onto the success slot inference gave
-/// the parameter.
-///
-/// A bare `Error { message: m }` has no success value, so its block is built
-/// with `m`'s own type in slot 0 and marked a placeholder
-/// ([`crate::aggregate`]). Handed straight to an inlined generic body, the
-/// `Success { value }` arm then binds that arbitrary slot: `resultScore(Error {
-/// message: "x" })` matched a `string` success against an `int` error arm, the
-/// arms disagreed, and the whole `match` collapsed to a discarded value that
-/// printed `0` — a silently wrong answer, not a diagnostic. Implements
-/// [ERR-PAYLOAD].
-fn relaid_placeholder(
-    cg: &mut Codegen,
-    v: Value,
-    declared: Option<&osprey_types::Type>,
-) -> Result<Value> {
-    let Some(inner) = declared.and_then(crate::types::result_inner) else {
-        return Ok(v);
-    };
-    if !v.result_inner_is_placeholder || v.result_inner == Some(inner) {
-        return Ok(v);
-    }
-    crate::result::repack_to_inner(cg, v, inner)
-}
-
 /// One inlined-call argument, already lowered in the caller's scope: either the
 /// callee a bare name stands for (so the parameter stays callable) or a value
 /// paired with the function type to register for it.
@@ -426,7 +401,7 @@ fn lower_inline_arg(
         let inner = v.ty;
         crate::result::make_ok(cg, v, inner)?
     } else {
-        relaid_placeholder(cg, v, declared)?
+        crate::result::relaid_placeholder(cg, v, declared)?
     };
     let v = string_word(cg, v, declared)?;
     let mut v = crate::anybox::erased_argument(cg, v, p)?;

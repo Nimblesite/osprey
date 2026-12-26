@@ -1,0 +1,1 @@
+5:0: In the binding `erased`, a `Result<int, List<int>>` cannot be used as a `Result<int, List<any>>`, because the value inside it is not converted to `any`. Write `Result<int, List<int>>`, or make it hold an `any` from the start.

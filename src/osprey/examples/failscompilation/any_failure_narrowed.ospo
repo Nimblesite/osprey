@@ -1,0 +1,6 @@
+// [ERR-PAYLOAD] [TYPE-ANY] A failure that is an `any` can hold a value of every type,
+// so it cannot be read as a text: its arm took the box for the text.
+fn erased(x: any) -> any = x
+let unknown: Result<int, any> = Error { message: erased(3) }
+let text: Result<int, string> = unknown
+print("${text}")

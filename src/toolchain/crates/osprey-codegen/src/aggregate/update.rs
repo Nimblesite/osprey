@@ -73,8 +73,9 @@ fn copy_fields(
         let value = match overrides.iter().find(|field| &field.name == name) {
             Some(field) => {
                 let inferred = super::field_type(cg, base, owner, name);
-                super::settled_field_value(cg, &field.value, owner, name, inferred.as_ref())?
-                    .operand
+                let value =
+                    super::settled_field_value(cg, &field.value, owner, name, inferred.as_ref())?;
+                crate::cast::erase_result(cg, value).operand
             }
             None if source == target => continue,
             None => load_record_field(cg, owner, &block.struct_ty, source, index, *ty),

@@ -34,7 +34,7 @@ pub(super) fn gen_result_match(cg: &mut Codegen, disc: &Value, arms: &[MatchArm]
         // Result's own error type, whatever the success payload type.
         // Implements [ERR-PAYLOAD].
         let success = success_payload(cg, disc);
-        let bound = (c, success, crate::result::load_error_payload(cg, disc));
+        let bound = (c, success, crate::result::load_error_payload(cg, disc)?);
         // Both slots are now in registers, so a freshly produced block is dead
         // here. Retiring it at the match — rather than letting the region-end
         // drop do it — keeps the release off the path after the arms, which is

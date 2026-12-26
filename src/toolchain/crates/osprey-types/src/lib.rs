@@ -38,6 +38,7 @@ mod bundled;
 mod callback;
 #[cfg(test)]
 mod callback_tests;
+mod canonical;
 mod capability_escape;
 mod capability_escape_params;
 mod check;
@@ -117,6 +118,7 @@ mod consecutive_print;
 mod consecutive_print_tests;
 #[cfg(test)]
 mod lint_test_support;
+mod matching;
 #[cfg(test)]
 mod redundant_corpus_tests;
 #[cfg(test)]
@@ -174,6 +176,7 @@ pub use lint_level::{
     LintLevel, LintLevels, LINT_RULES, MODULE_DEEP_HIERARCHY, NAMESPACE_FOLDER_DRIFT,
     NAMESPACE_REVERSE_DOMAIN, STATE_BOUNDARY, UNUSED_IMPORT,
 };
+pub use matching::match_type;
 pub use redundant::{
     redundant_annotation_sites_for, RedundantAnnotation, RedundantTarget, TypeWarning,
     REDUNDANT_ANNOTATION,
@@ -182,8 +185,8 @@ pub(crate) use repeated_literal::{repeated_literals, REPEATED_LITERAL};
 pub use source_warnings::source_warnings;
 pub use staging::{lower_static_checked, signal_dependencies};
 pub use ty::{
-    any_type_var, effect_instance_key, has_type_var, names, render_with_holes, with_constraints,
-    Type, VarId,
+    any_type_var, effect_instance_key, has_type_var, map_type_vars, names, render_with_holes,
+    with_constraints, Type, VarId,
 };
 pub(crate) use undocumented::documentation_warnings;
 pub use undocumented::{UNDOCUMENTED_EXPORT, UNEXAMPLED_EXPORT};

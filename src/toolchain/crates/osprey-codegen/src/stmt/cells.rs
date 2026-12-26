@@ -17,7 +17,16 @@ pub(super) fn gen_cell_define(
     let pure_rhs = !crate::arc::expr_may_mutate(cg, value);
     let v = crate::arc::with_elided_cell_pin(cg, pure_rhs, |cg| gen_expr(cg, value))?;
     let v = crate::listlit::escaping(cg, v);
-    let v = super::bindings::fit_binding(cg, name, position, v)?;
+    let mut v = super::bindings::fit_binding(cg, name, position, v)?;
+    // Every arm that stores into the cell gave its type a part: the value it
+    // starts with can be a `None` that says nothing of a later `Some`.
+    if let Some(ty) = cg
+        .prog
+        .let_type_named(cg.source_function.as_deref(), name, position)
+        .cloned()
+    {
+        v.fill_type(&cg.prog, ty);
+    }
     if v.result_inner.is_some() {
         return Err(CodegenError::invalid(
             "mutable Result state must be handled before storage",
@@ -52,6 +61,7 @@ pub(super) fn gen_cell_define(
             pointee,
             osp_ty: v.osp_ty,
             inferred_type: v.inferred_type,
+            reified: v.reified,
         },
         true,
     );

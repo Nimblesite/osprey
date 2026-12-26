@@ -1,5 +1,5 @@
 //! Emitter layouts.
-use super::{Codegen, LType, ObjField};
+use super::{Codegen, LType, ObjField, Value};
 
 impl Codegen {
     /// Register an anonymous object literal's ordered field layout and return the
@@ -16,14 +16,30 @@ impl Codegen {
         }
         let name = format!("__obj_{}", self.obj_count);
         self.obj_count += 1;
-        self.register_layout(name, fields)
+        self.insert_layout(name, fields)
     }
 
     /// Register an ordered field layout under a caller-chosen owner name and
     /// return it. A generic record instantiation names its layout after the
     /// concrete field types it was built with, so every construction of the
-    /// same instantiation shares one owner ([`crate::aggregate`]).
+    /// same instantiation shares one owner ([`crate::aggregate`]). Lists of ints
+    /// and strings are one pointer to that name, so a slot keeps only what the
+    /// name says of it: a reader took the text of one `Box` for the list in
+    /// another ([TYPE-GENERICS-DECL]).
     pub(crate) fn register_layout(&mut self, name: String, fields: Vec<ObjField>) -> String {
+        let shared = |(field, value): ObjField| {
+            let record = crate::types::record_owner(&self.prog, value.osp_ty.as_deref());
+            let owner = record.filter(|record| Some(*record) == value.osp_ty.as_deref());
+            let mut slot = Value::new("", value.ty).with_owner(owner.map(str::to_owned));
+            slot.result_inner = value.result_inner;
+            slot.payload_owner.clone_from(&value.payload_owner);
+            (field, slot)
+        };
+        let fields = fields.into_iter().map(shared).collect();
+        self.insert_layout(name, fields)
+    }
+
+    fn insert_layout(&mut self, name: String, fields: Vec<ObjField>) -> String {
         drop(self.obj_layouts.insert(name.clone(), fields));
         name
     }

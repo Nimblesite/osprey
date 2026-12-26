@@ -1,0 +1,133 @@
+// [ERR-PAYLOAD] [TYPE-ANY] An `Error` holds a payload of any type, and its arm reads
+// it at the failure type of the `Result`. A recursive function called with two failure
+// types has a body for each: one body read the number of one call as the text of the
+// other. Where the failure type is `any`, the arm finds what the `Error` was built
+// around; it once read a text as a box.
+
+type Side<A, B> = L { a: A } | R { b: B }
+
+fn walked(result, steps) = match steps {
+    [] => match result {
+        Success { value } => "S ${value}"
+        Error { message } => "E ${message}"
+    }
+    [_step, ...rest] => walked(result, rest)
+}
+
+fn passed(result, steps) = match steps {
+    [] => result
+    [_step, ...rest] => passed(result, rest)
+}
+
+fn told(result) = match result {
+    Success { value } => "S ${value}"
+    Error { message } => "E ${message}"
+}
+
+fn text() -> Result<int, string> = Error { message: "m" }
+fn number() -> Result<int, int> = Error { message: 7 }
+fn numbers() -> Result<int, List<int>> = Error { message: [7, 8] }
+fn truth() -> Result<int, bool> = Error { message: true }
+fn side() -> Result<int, Side<int, string>> = Error { message: R { b: "in" } }
+
+test("a recursive function reads each failure at its own type", fn() => {
+    check("text", "E m", walked(text(), [1, 2]))
+    check("number", "E 7", walked(number(), [1, 2]))
+    check("numbers", "E [7, 8]", walked(numbers(), [1]))
+    check("truth", "E true", walked(truth(), []))
+    check("side", "E R { b: \"in\" }", walked(side(), [1]))
+    check("text again", "E m", walked(text(), []))
+})
+
+test("a recursive function gives back each failure at its own type", fn() => {
+    check("text", "E m", told(passed(text(), [1, 2])))
+    check("number", "E 7", told(passed(number(), [1, 2])))
+    check("counted", 9, match passed(number(), [1]) {
+        Success { value } => value
+        Error { message } => wrapAdd(message, 2)
+    })
+    check("listed", 2, match passed(numbers(), [1]) {
+        Success { value } => value
+        Error { message } => listLength(message)
+    })
+})
+
+fn deep(result, steps) = match steps {
+    [] => match result {
+        Success { value } => told(value)
+        Error { message } => "outer ${message}"
+    }
+    [_step, ...rest] => deep(result, rest)
+}
+
+test("a failure inside a success is read at its own type too", fn() => {
+    let words: Result<Result<int, string>, string> = Success { value: Error { message: "w" } }
+    let count: Result<Result<int, int>, string> = Success { value: Error { message: 3 } }
+    check("text", "E w", deep(words, [1]))
+    check("number", "E 3", deep(count, [1]))
+})
+
+fn found(result: Result<int, any>) = match result {
+    Error { message } => match message {
+        it: int => "int ${it}"
+        it: string => "text ${it}"
+        it: bool => "truth ${it}"
+        it: float => "float ${it}"
+        it: List<int> => "list of ${listLength(it)}"
+        it: Option<int> => "option ${it}"
+        it: Side<int, string> => "side ${it}"
+        _ => "other"
+    }
+    Success { value } => "S ${value}"
+}
+
+fn erased(x: any) -> any = x
+
+test("an `any` failure is found by the arm of the type it was built at", fn() => {
+    check("built", "int 5, text t, truth true, float 0.5", "${found(Error { message: 5 })}, ${found(Error { message: "t" })}, ${found(Error { message: true })}, ${found(Error { message: 0.5 })}")
+    check("list", "list of 2", found(Error { message: [1, 2] }))
+    check("option", "option Some { value: 3 }", found(Error { message: Some { value: 3 } }))
+    check("given", "text m, int 7, list of 2", "${found(text())}, ${found(number())}, ${found(numbers())}")
+    check("side", "side R { b: \"in\" }", found(side()))
+    check("already an any", "int 4, text u", "${found(Error { message: erased(4) })}, ${found(Error { message: erased("u") })}")
+    check("made text", "text E m!", found(Error { message: "${told(text())}!" }))
+    check("no arm", "other", found(Error { message: [0.5] }))
+    check("success", "S 3", found(Success { value: 3 }))
+})
+
+test("an `any` failure in a list is found too", fn() => {
+    let all: List<Result<int, any>> = [text(), Success { value: 1 }]
+    check("each", "text m, S 1, ", foldList(all, "", fn(line, result) => "${line}${found(result)}, "))
+    let bound: Result<int, any> = text()
+    check("shown", "Error(m)", "${bound}")
+})
+
+fn kind(value: any) = match value {
+    it: int => "int ${it}"
+    it: string => "text ${it}"
+    it: List<int> => "list of ${listLength(it)}"
+    _ => "other"
+}
+
+fn inside(result, steps) = match steps {
+    [] => match result {
+        Success { value } => kind(value)
+        Error { message } => kind(message)
+    }
+    [_step, ...rest] => inside(result, rest)
+}
+
+fn held(option, steps) = match steps {
+    [] => match option {
+        Some { value } => kind(value)
+        None => "none"
+    }
+    [_step, ...rest] => held(option, rest)
+}
+
+test("a recursive function makes an `any` of what it was given", fn() => {
+    check("failures", "int 5, text t, list of 2", "${inside(Error { message: 5 }, [1])}, ${inside(Error { message: "t" }, [1])}, ${inside(Error { message: [1, 2] }, [1])}")
+    check("successes", "int 6, text u, list of 1", "${inside(Success { value: 6 }, [1])}, ${inside(Success { value: "u" }, [1])}, ${inside(Success { value: [1] }, [1])}")
+    check("typed failures", "text m, int 7, list of 2", "${inside(text(), [1])}, ${inside(number(), [1])}, ${inside(numbers(), [1])}")
+    check("options", "int 5, text t, none", "${held(Some { value: 5 }, [1])}, ${held(Some { value: "t" }, [1])}, ${held(None, [1])}")
+})

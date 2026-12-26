@@ -1,0 +1,8 @@
+ok 1 - a recursive function reads each failure at its own type
+ok 2 - a recursive function gives back each failure at its own type
+ok 3 - a failure inside a success is read at its own type too
+ok 4 - an `any` failure is found by the arm of the type it was built at
+ok 5 - an `any` failure in a list is found too
+ok 6 - a recursive function makes an `any` of what it was given
+1..6
+# tests=6 passed=6 failed=0 skipped=0

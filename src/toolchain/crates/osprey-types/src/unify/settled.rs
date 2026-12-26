@@ -36,7 +36,7 @@ pub(super) fn check_stored(ctx: &mut InferCtx, slot: &Type, value: &Type) -> Res
                 ret: gives,
             },
         ) => (params.iter().zip(takes).collect(), Some((ret, gives))),
-        _ => (held(slot, &value), None),
+        _ => (held(ctx, slot, &value), None),
     };
     for (slot, value) in held {
         if matches!(slot, Type::Var(_)) {
@@ -48,9 +48,9 @@ pub(super) fn check_stored(ctx: &mut InferCtx, slot: &Type, value: &Type) -> Res
     returned.map_or(Ok(()), |(ret, gives)| check_stored(ctx, ret, gives))
 }
 
-/// The types two uses of one constructor hold in the same places. The error
-/// type of a `Result` is phantom: no value has its representation.
-fn held<'a>(slot: &'a Type, value: &'a Type) -> Vec<(&'a Type, &'a Type)> {
+/// The types two uses of one constructor hold in the same places. A failure that is
+/// an `any` holds every type: its arm makes the `any` ([ERR-PAYLOAD]).
+fn held<'a>(ctx: &mut InferCtx, slot: &'a Type, value: &'a Type) -> Vec<(&'a Type, &'a Type)> {
     match (slot, value) {
         (
             Type::Con { name, args },
@@ -59,7 +59,8 @@ fn held<'a>(slot: &'a Type, value: &'a Type) -> Vec<(&'a Type, &'a Type)> {
                 args: given,
             },
         ) if name == other => {
-            let real = if name == names::RESULT { 1 } else { args.len() };
+            let erases = name == names::RESULT && super::erasure::erases_failure(ctx, args);
+            let real = if erases { 1 } else { args.len() };
             args.iter().zip(given).take(real).collect()
         }
         (
@@ -88,7 +89,7 @@ fn held<'a>(slot: &'a Type, value: &'a Type) -> Vec<(&'a Type, &'a Type)> {
 
 fn same_inside(ctx: &mut InferCtx, slot: &Type, value: &Type) -> Result<(), TypeError> {
     let (slot, value) = (ctx.prune(slot), ctx.prune(value));
-    for (slot, value) in held(&slot, &value) {
+    for (slot, value) in held(ctx, &slot, &value) {
         same(ctx, slot, value)?;
     }
     Ok(())
@@ -121,7 +122,7 @@ pub(super) fn check_taken(ctx: &mut InferCtx, slot: &Type, value: &Type) -> Resu
         }
         return check_taken(ctx, ret, gives);
     }
-    for (slot, value) in held(&slot, &value) {
+    for (slot, value) in held(ctx, &slot, &value) {
         check_taken(ctx, slot, value)?;
     }
     Ok(())

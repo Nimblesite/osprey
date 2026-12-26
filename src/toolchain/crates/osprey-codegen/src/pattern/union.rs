@@ -3,7 +3,7 @@ use super::{bind_value, close_chain, emit_arm, finish_phi, match_mark, nested};
 use crate::builder::Codegen;
 use crate::builder::CtorView;
 use crate::error::Result;
-use crate::llty::Value;
+use crate::llty::{LType, Value};
 use osprey_ast::{MatchArm, Pattern};
 
 /// How a constructor arm's binders map onto the variant's payload slots. The
@@ -99,6 +99,8 @@ pub(super) fn gen_union_match(
     arms: &[MatchArm],
     owner: &str,
 ) -> Result<Value> {
+    // What an arm that never runs takes out of its value is a bare word.
+    let disc = &crate::cast::coerce_to(cg, disc.clone(), LType::Ptr)?;
     // Load the discriminant tag (every variant block starts with `{ i64 tag, … }`).
     let tag = discriminant(cg, disc, owner);
 
@@ -226,15 +228,14 @@ pub(super) fn field(
 ) -> Option<Value> {
     let (declared, fty) = view.fields.get(idx)?;
     let loaded = crate::aggregate::load_record_field(cg, variant, struct_ty, src, idx, *fty);
-    let inferred = crate::aggregate::field_type(cg, disc, variant, declared)
-        .or_else(|| crate::aggregate::partly_known_field(cg, disc, variant, declared));
+    let inferred = crate::aggregate::field_type(cg, disc, variant, declared);
     let open = matches!(
         cg.ctor_field_ty(variant, declared),
         Some(osprey_types::Type::Var(_))
     );
     let word = Value::new(loaded, *fty);
     let mut value = crate::aggregate::restore_field(cg, word, variant, declared, inferred.as_ref());
-    value.untyped_word = inferred.is_none() && open && value.ty == crate::llty::LType::I64;
+    value.untyped_word = inferred.is_none() && open && value.ty == LType::I64;
     Some(value)
 }
 

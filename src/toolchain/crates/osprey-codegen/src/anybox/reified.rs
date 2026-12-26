@@ -83,13 +83,13 @@ pub(super) fn key_of_handle(cg: &mut Codegen, v: &Value) -> Option<DescKey> {
     }
     // A type argument that is unknown leaves a hole no value fills: the value
     // is erased under its type with the hole left open.
-    let partial = v.half_known();
+    let partial = v.partly_known(|ty| Some(ty.clone()));
+    // A list whose element type is unknown is empty: the open list.
+    let unknown_element = crate::collections::is_list_owner(owner) && partial.is_some();
     if let Some(ty) = partial.filter(|ty| super::holed::is_partial(cg, ty)) {
-        let ty = cg.prog.canonical_type(ty.clone());
+        let ty = cg.prog.canonical_type(ty);
         return super::holed::key(cg, &ty);
     }
-    // A list whose element type is unknown is empty: the open list.
-    let unknown_element = crate::collections::is_list_owner(owner) && v.half_known().is_some();
     if owner == LIST_OWNER || unknown_element {
         let open = Value::handle("", LIST_OWNER);
         return Some(whole_key(cg, OPEN_LIST.to_string(), open));

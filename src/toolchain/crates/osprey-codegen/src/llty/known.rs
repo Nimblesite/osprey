@@ -3,7 +3,7 @@
 //! unknown ([TYPE-ANY-REIFIED]).
 
 use super::{LType, Value};
-use osprey_types::{has_type_var, names, Type};
+use osprey_types::{has_type_var, names, ProgramTypes, Type};
 
 impl Value {
     /// The checked payload type of a named generic container.
@@ -81,10 +81,14 @@ impl Value {
     }
 
     /// Take the checker's type `checked`; where it leaves something open too, the
-    /// type this value was built at with its own holes filled from `checked`.
-    pub(crate) fn fill_type(&mut self, checked: Type) {
+    /// type this value was built at with its own holes filled from `checked`. Both
+    /// are read in one spelling, or a record known by its fields fills nothing of
+    /// one known by its type arguments.
+    pub(crate) fn fill_type(&mut self, prog: &ProgramTypes, checked: Type) {
         self.reified = Some(match self.reified.take() {
-            Some(built) if has_type_var(&checked) => filled(&built, &checked),
+            Some(built) if has_type_var(&checked) => {
+                filled(&prog.nominal_type(built), &prog.nominal_type(checked))
+            }
             _ => checked,
         });
     }

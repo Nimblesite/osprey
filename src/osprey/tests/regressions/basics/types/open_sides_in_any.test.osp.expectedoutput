@@ -3,5 +3,9 @@ ok 2 - two arms of a match say together what it gives
 ok 3 - two entries of a map say together what it holds
 ok 4 - one known side selects the arms that agree with it
 ok 5 - a generic function tags what it was given
-1..5
-# tests=5 passed=5 failed=0 skipped=0
+ok 6 - a record in a record is found by the arm of its type
+ok 7 - a Result of `any` in an option is the one that was put there
+ok 8 - a Result in a Result is found by the arm of its type
+ok 9 - a generic function hands on what is known of its argument
+1..9
+# tests=9 passed=9 failed=0 skipped=0

@@ -92,7 +92,7 @@ pub(crate) fn gen_expr(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
             }
             // A half-known type says what kind of block the value is, and what the
             // value is once it becomes an `any` ([TYPE-ANY-REIFIED]).
-            Some(ty) => value.fill_type(ty),
+            Some(ty) => value.fill_type(&cg.prog, ty),
             _ => {}
         }
         Ok(value)
@@ -120,7 +120,7 @@ fn spawned(cg: &mut Codegen, body: &Expr, deadline: Option<&Expr>) -> Result<Val
         static_type(cg, body).map(|elem| osprey_types::Type::fiber(elem, deadline.is_some()));
     let mut fiber = crate::fiber::gen_spawn(cg, body, deadline)?;
     if let Some(ty) = element {
-        fiber.fill_type(ty);
+        fiber.fill_type(&cg.prog, ty);
     }
     Ok(fiber)
 }

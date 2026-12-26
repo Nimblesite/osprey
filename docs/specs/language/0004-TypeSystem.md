@@ -539,7 +539,7 @@ type Option<T> = Some { value: T } | None
 
 `Option<T>` is an absent value, not a failure: `discardError` and `input()` return it.
 
-`E` is any type: a `string`, a record, a union, another `Result`. **[ERR-PAYLOAD]** Matching `Error { message }` binds the exact value the producer built, on every backend and memory mode.
+`E` is any type: a `string`, a record, a union, another `Result`. **[ERR-PAYLOAD]** Matching `Error { message }` binds the exact value the producer built, on every backend and memory mode. Where nothing settles one side of a `Result`, as in `Error { message: 7 }` alone, the value is read by the side it does say, and never as a value of the other side.
 
 A `Result` is never unwrapped implicitly and has no `unwrap`: an argument, binding, plain-`T` return, comparison or function-value call keeps the whole `Result` or is rejected. It is consumed only by `match` ([ERR-MATCH](0007-PatternMatching.md#handling-a-failure--err-match)), `?:`, `orDefault`, `discardError` ([ERR-DROP](0007-PatternMatching.md#dropping-a-failure-on-purpose--err-drop)), `andThen`, `mapError` or a user-written `orFail` ([BLOCK-USE-RESULT](0008-BlockExpressions.md#sequencing-results--block-use-result)). The one implicit step runs the other way, a bare `T` promoted to `Success` ([TYPE-VARIANCE-COERCION](#generics-and-variance)). Arithmetic faults abort `Arith` until a `try` ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)).
 
@@ -1098,10 +1098,14 @@ type, a field, or a `mut` variable that a handler's arm writes. A field of a
 type parameter counts as written where its type argument is, as in
 `Held<any> { items: [1] }`. A fiber makes its value later and a channel passes
 on what it was sent, so nothing converts what they hold: a `Fiber<List<int>>` is
-never a `Fiber<List<any>>`. An `any` that a type parameter stands for takes a
-value of any type, and boxes it, and a field of type `List<T>` then holds boxes
-too. A function that takes an `any` may be called with a value of any type. It is
-not a function that takes an `int`, so a list cannot hold both:
+never a `Fiber<List<any>>`. Nothing converts what is inside a failure either: a
+`Result<int, List<int>>` is never a `Result<int, List<any>>`, and a
+`Result<int, any>` is never a `Result<int, string>`. An `Error` built around a
+value of any type may stand where the failure is an `any`. An `any` that a type
+parameter stands for takes a value of any type, and boxes it, and a field of
+type `List<T>` then holds boxes too. A function that takes an `any` may be
+called with a value of any type. It is not a function that takes an `int`, so a
+list cannot hold both:
 
 ```osprey
 type Pair<T> = { left: T, right: T }

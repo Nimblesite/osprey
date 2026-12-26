@@ -12,7 +12,7 @@ pub(crate) use update::gen_update;
 mod http;
 pub(crate) use debug::{record_fields as debug_record_fields, DebugRecord};
 pub(crate) use fields::{
-    field_type, gen_field_access, partly_known_field, restore_field, restored_operand,
+    field_type, gen_field_access, read_field, restore_field, restored_operand,
     variant_field_type_on,
 };
 use http::gen_http_response;
@@ -33,9 +33,9 @@ pub(crate) mod erasure;
 
 /// A field's value as a record stores it: a list literal takes the runtime
 /// layout first, because the field's declared `List<T>` promises an
-/// `OspreyList` to every later read; then the value is coerced to the field
-/// and its `Result` wrapper erased. Construction and update share this so a
-/// literal stored by either reads back the same way (#293) [TYPE-RECORD-UPDATE].
+/// `OspreyList` to every later read; then the value is coerced to the field.
+/// Construction and update share this so a literal stored by either reads back
+/// the same way (#293) [TYPE-RECORD-UPDATE].
 fn settled_field_value(
     cg: &mut Codegen,
     expr: &Expr,
@@ -45,8 +45,7 @@ fn settled_field_value(
 ) -> Result<Value> {
     let value = gen_expr(cg, expr)?;
     let value = crate::listlit::escaping(cg, value);
-    let value = fields::coerce_field(cg, value, owner, field, inferred)?;
-    Ok(crate::cast::erase_result(cg, value))
+    fields::coerce_field(cg, value, owner, field, inferred)
 }
 
 /// `{ field: value, … }` — an anonymous object literal: the same `{ i64 tag,
@@ -106,10 +105,7 @@ fn gen_generic_record(
         })
         .collect();
     let owner = cg.register_layout(format!("{name}#{}", shape.join(",")), layout_of(&vals));
-    let types: Vec<_> = vals
-        .iter()
-        .map(|(f, v)| (f.clone(), v.semantic_type()))
-        .collect();
+    let types = construct::written_types(&vals);
     let built = build_tagged_object(cg, owner, &vals);
     Ok(construct::typed_by_fields(cg, name, &types, built))
 }

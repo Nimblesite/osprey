@@ -17,6 +17,7 @@ use crate::llty::{LType, Value};
 use crate::loops::{close_list_loop, close_range_loop, open_list_loop, open_range_loop, ListLoop};
 use osprey_ast::{Expr, NamedArgument, Parameter, Position};
 
+mod seed;
 mod sort_by;
 mod stages;
 use stages::{branch_on_predicate, plain_range_list, record};
@@ -193,7 +194,7 @@ pub(crate) fn acc_init(
     args: &[Expr],
     numeric: Option<osprey_types::numeric::Numeric>,
 ) -> Result<(String, Value)> {
-    let initial = initial_value(cg, args, numeric)?;
+    let initial = seed::initial_value(cg, args, numeric)?;
     // The slot escapes: materialize flat literals once before retaining it.
     let initial = crate::listlit::escaping(cg, initial);
     // Move a fresh seed into the slot; retain only a borrowed one, as each step
@@ -221,39 +222,6 @@ pub(crate) fn seed_numeric(ty: &osprey_types::Type) -> Option<osprey_types::nume
             .and_then(osprey_types::numeric::Numeric::of_type),
         _ => osprey_types::numeric::Numeric::of_type(ty),
     }
-}
-
-fn initial_value(
-    cg: &mut Codegen,
-    args: &[Expr],
-    numeric: Option<osprey_types::numeric::Numeric>,
-) -> Result<Value> {
-    let initial = gen_expr(cg, nth(args, 1)?)?;
-    match numeric {
-        Some(n) if matches!(initial.ty, LType::Num(_)) => {
-            crate::cast::coerce_to(cg, initial, LType::Num(n))
-        }
-        _ => Ok(initial),
-    }
-}
-
-/// The accumulator template, tagged with the element its callback inferred.
-/// An empty `Map()`/`List()` seed names no element, yet the template re-tags
-/// the accumulator at every step and at the end: a fold stepped by a lambda
-/// that alone fixes the value type read a stored list as an integer word
-/// (`mapGet(m, p) ?: []` — "match arms disagree on type") and returned a map
-/// whose strings came back as numbers [BUILTIN-LIST-FOLD].
-fn typed_seed(cg: &Codegen, mut seed: Value, combine: &Callback) -> Value {
-    let bare = matches!(
-        seed.osp_ty.as_deref(),
-        Some(crate::collections::MAP_OWNER | crate::collections::LIST_OWNER)
-    );
-    let inferred =
-        callback::param_type(cg, combine, 0).and_then(|ty| crate::types::owner_name(&cg.prog, &ty));
-    if let (true, Some(owner)) = (bare, inferred) {
-        seed.osp_ty = Some(owner);
-    }
-    seed
 }
 
 fn restore_acc_tags(mut v: Value, tmpl: &Value) -> Value {
@@ -353,7 +321,7 @@ fn fold_body(
     let initial = nth(args, 1)?;
     callback::with_step(cg, initial, nth(args, 2)?, |cg, function| {
         let combine = callback_of(cg, function)?;
-        let tmpl = typed_seed(cg, seed, &combine);
+        let tmpl = seed::typed_seed(cg, seed, &combine);
         crate::tco::accumulator::owning_fold(cg, initial, &combine, |cg| {
             emit(cg, &acc, &tmpl, &combine)
         })?;

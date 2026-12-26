@@ -1,0 +1,1 @@
+5:0: In the binding `text`, an `any` value cannot be used as `string`, because `any` hides its type. Match it with a structural pattern such as `{ field, .. }` instead.

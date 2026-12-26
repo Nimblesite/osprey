@@ -235,50 +235,6 @@ impl ProgramTypes {
         crate::convert::type_expr_to_type(annotation, &HashMap::new())
     }
 
-    /// `ty` in the canonical form a runtime type tag is keyed by: every
-    /// declared record spelled by its fields, at every depth.
-    #[must_use]
-    pub fn canonical_type(&self, ty: Type) -> Type {
-        self.source_binding_type(ty)
-    }
-
-    pub(crate) fn source_binding_type(&self, ty: Type) -> Type {
-        let ty = self.source_binding_arguments(ty);
-        let fields = match &ty {
-            Type::Con { name, .. }
-                if self
-                    .ctors
-                    .get(name)
-                    .is_some_and(CtorLayout::carries_all_parameters) =>
-            {
-                self.record_fields(&ty)
-            }
-            _ => None,
-        };
-        match (fields, ty) {
-            (Some(fields), Type::Con { name, .. }) => Type::Record { name, fields },
-            (_, ty) => ty,
-        }
-    }
-
-    fn source_binding_arguments(&self, ty: Type) -> Type {
-        let nested = |types: Vec<Type>| {
-            types
-                .into_iter()
-                .map(|ty| self.source_binding_type(ty))
-                .collect()
-        };
-        match ty {
-            Type::Con { name, args } => Type::con(name, nested(args)),
-            Type::Fun { params, ret } => Type::fun(nested(params), self.source_binding_type(*ret)),
-            Type::Union { name, variants } => Type::Union {
-                name,
-                variants: nested(variants),
-            },
-            ty => ty,
-        }
-    }
-
     /// Instantiate a record field against the actual generic type arguments.
     #[must_use]
     pub fn field_type(&self, record: &Type, field: &str) -> Option<Type> {

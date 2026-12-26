@@ -281,6 +281,7 @@ pub(crate) fn bind_capture(cg: &mut Codegen, name: &str) {
                 pointee,
                 osp_ty: slot.owner,
                 inferred_type: Some(slot.ty),
+                reified: None,
             },
             false,
         );

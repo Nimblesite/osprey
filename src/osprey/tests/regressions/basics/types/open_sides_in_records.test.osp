@@ -1,0 +1,179 @@
+// [TYPE-ANY-REIFIED] [TYPE-GENERICS-DECL] A generic record says what its fields
+// hold, also where a part of that is still open: the success of an `Error`, or what
+// a `None` would hold. All records of one name share their layout when their fields
+// are pointers, so the layout says nothing of one record's types.
+
+type Colour = Red | Green
+type Side<A, B> = L { a: A } | R { b: B }
+type Box<T> = { it: T }
+type Two<A, B> = { p: A, q: B }
+
+fn later(n) = n > 1
+
+test("two records of one name keep their own types", fn() => {
+    let text = Box { it: "ab" }
+    let numbers = Box { it: [1, 2] }
+    let table = Box { it: { "k": 1 } }
+    let truth = Box { it: true }
+    let half = Box { it: 0.5 }
+    check("text", "Mab", "M" + text.it)
+    check("numbers", 2, listLength(numbers.it))
+    check("table", 1, mapLength(table.it))
+    check("truth", "true", "${truth.it}")
+    check("half", "0.5", "${half.it}")
+    check("shown", "{ it: \"ab\" } { it: [1, 2] }", "${text} ${numbers}")
+})
+
+fn first(e: Box<List<Box<string>>>) = match e.it[0] {
+    Success { value } => "M" + value.it
+    Error { message: _ } => "gone"
+}
+
+test("a record in a list in a record keeps its text", fn() => {
+    check("text", "Mab", first(Box { it: [Box { it: "ab" }] }))
+    check("empty", "gone", first(Box { it: [] }))
+})
+
+fn opened(held) = match held {
+    Some { value } => match value.it {
+        Success { value: inside } => "${inside}"
+        Error { message } => "E ${message}"
+    }
+    None => "N"
+}
+
+test("a record with a Result inside an option", fn() => {
+    check("number", "5", opened(Some { value: Box { it: Success { value: 5 } } }))
+    check("text", "t", opened(Some { value: Box { it: Success { value: "t" } } }))
+    check("truth", "true", opened(Some { value: Box { it: Success { value: true } } }))
+    check("half", "0.5", opened(Some { value: Box { it: Success { value: 0.5 } } }))
+    check("failure", "E m", opened(Some { value: Box { it: Error { message: "m" } } }))
+    let bound = Some { value: Box { it: Error { message: "z" } } }
+    check("bound", "E z", match bound {
+        Some { value } => match value.it {
+            Success { value: inside } => "${inside}"
+            Error { message } => "E ${message}"
+        }
+        None => "N"
+    })
+})
+
+test("a record with an open side shows its fields", fn() => {
+    check("success", "Some { value: { it: Success(5) } }", "${Some { value: Box { it: Success { value: 5 } } }}")
+    check("failure", "Some { value: { it: Error(m) } }", "${Some { value: Box { it: Error { message: "m" } } }}")
+    check("side", "{ it: R { b: \"c\" } }", "${Box { it: R { b: "c" } }}")
+    check("sides", "{ p: L { a: 1 }, q: R { b: true } }", "${Two { p: L { a: 1 }, q: R { b: true } }}")
+    check("deep", "{ it: { it: Some { value: 2 } } }", "${Box { it: Box { it: Some { value: 2 } } }}")
+    check("plain case", "{ p: Red, q: Success(Green) }", "${Two { p: Red, q: Success { value: Green } }}")
+})
+
+fn outcome(e) = match e.p {
+    Success { value } => "O${value}"
+    Error { message } => "E${message}"
+}
+
+fn either(n) = if later(n) {
+    Two { p: Success { value: "q7" }, q: None }
+} else {
+    Two { p: Error { message: "no" }, q: None }
+}
+
+test("one of two records says what the other leaves open", fn() => {
+    check("success", "Oq7", outcome(either(2)))
+    check("failure", "Eno", outcome(either(1)))
+    let half = if later(2) { Two { p: L { a: 0.5 }, q: None } } else { Two { p: R { b: "q7" }, q: None } }
+    check("half", "0.5", match half.p {
+        L { a } => "${a}"
+        R { b } => b
+    })
+    let text = if later(1) { Two { p: L { a: 0.5 }, q: None } } else { Two { p: R { b: "q7" }, q: None } }
+    check("text", "q7", match text.p {
+        L { a } => "${a}"
+        R { b } => b
+    })
+})
+
+fn inside(e) = match e {
+    Success { value } => match value.it {
+        Some { value: text } => "O" + text
+        None => "N"
+    }
+    Error { message } => "E${message}"
+}
+
+test("one of two Results of records says what the other leaves open", fn() => {
+    let text = if later(2) { Success { value: Box { it: Some { value: "ab" } } } } else { Success { value: Box { it: None } } }
+    check("text", "Oab", match text {
+        Success { value } => match value.it {
+            Some { value: read } => "O" + read
+            None => "N"
+        }
+        Error { message } => "E${message}"
+    })
+    let absent = if later(1) { Success { value: Box { it: Some { value: "ab" } } } } else { Success { value: Box { it: None } } }
+    check("absent", "N", inside(absent))
+    let number = if later(1) { Success { value: Box { it: None } } } else { Success { value: Box { it: Some { value: 0.5 } } } }
+    check("number", "0.5", match number {
+        Success { value } => match value.it {
+            Some { value: read } => "${read}"
+            None => "N"
+        }
+        Error { message } => "E${message}"
+    })
+})
+
+fn named(c) = match c {
+    Red => "red"
+    Green => "green"
+}
+
+fn coloured(n) = if later(n) { Success { value: Red } } else { Error { message: "none" } }
+
+test("a case without fields has its type inside a value", fn() => {
+    check("success", "red", match coloured(2) {
+        Success { value } => named(value)
+        Error { message } => message
+    })
+    check("failure", "none", match coloured(1) {
+        Success { value } => named(value)
+        Error { message } => message
+    })
+    check("shown", "Some { value: Success(Red) }", "${Some { value: Success { value: Red } }}")
+    check("listed", "[Success(Red), Success(Green)]", "${[Success { value: Red }, Success { value: Green }]}")
+})
+
+test("a record that holds only a failure has an option for its success", fn() => {
+    let e = Box { it: Error { message: "m" } }
+    check("failure", "m", match e.it {
+        Success { value } => match value {
+            Some { value: _ } => "S"
+            None => "N"
+        }
+        Error { message } => message
+    })
+    let union = Box { it: Error { message: "u" } }
+    check("union", "u", match union.it {
+        Success { value } => match value {
+            L { a: _ } => "L"
+            R { b: _ } => "R"
+        }
+        Error { message } => message
+    })
+})
+
+/// What a record that holds `m` as its failure reads as.
+fn failed() = "{ it: Error(m) }"
+
+test("a record prints its fields wherever it is held", fn() => {
+    let open = Box { it: Error { message: "m" } }
+    let written: Box<Result<Two<int, string>, string>> = Box { it: Error { message: "m" } }
+    let row: { a: List<string> } = { a: [] }
+    let held = { q: written, r: row }
+    let maker = fn() => written
+    check("filtered", "[${failed()}]", "${filterList([open], fn(_z) => true)}")
+    check("written", "[${failed()}]", "${filterList([written], fn(_z) => true)}")
+    check("mapped", "[${failed()}, ${failed()}]", "${mapList([1, 2], fn(_i) => written)}")
+    check("in a row", failed(), "${held.q}")
+    check("a row in a row", "{ a: [] }", "${held.r}")
+    check("made", failed(), "${maker()}")
+})

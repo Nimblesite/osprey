@@ -244,21 +244,10 @@ pub(crate) fn record_owner<'o>(prog: &ProgramTypes, owner: Option<&'o str>) -> O
 /// Replace each erased type parameter with the type argument at its position
 /// (`osprey_types` `erased_var`).
 pub(crate) fn substituted(ty: &Type, args: &[Type]) -> Type {
-    match ty {
-        Type::Var(id) => usize::try_from(*id)
-            .ok()
-            .and_then(|index| args.get(index).cloned())
-            .unwrap_or_else(|| ty.clone()),
-        Type::Con { name, args: inner } => Type::Con {
-            name: name.clone(),
-            args: inner.iter().map(|t| substituted(t, args)).collect(),
-        },
-        Type::Fun { params, ret } => Type::fun(
-            params.iter().map(|t| substituted(t, args)).collect(),
-            substituted(ret, args),
-        ),
-        _ => ty.clone(),
-    }
+    osprey_types::map_type_vars(ty, &mut |id| {
+        let argument = usize::try_from(id).ok().and_then(|index| args.get(index));
+        argument.cloned().unwrap_or(Type::Var(id))
+    })
 }
 
 /// The type NAME a runtime value of `ty` provably carries as a heap
@@ -296,10 +285,9 @@ pub(crate) fn result_inner(ty: &Type) -> Option<LType> {
 
 /// Whether a function type yields a concrete closure ABI: every parameter and
 /// return are variable-free. Result returns keep their wrapper in the ABI.
-/// A `Result`'s ERROR channel is phantom — the `Error` variant's payload is
-/// always a string message, and the channel never shapes the value
-/// representation — so a still-open error variable does not keep the closure
-/// generic. Implements [TYPE-FN-CLOSURE].
+/// A `Result`'s failure travels in one pointer slot whatever its type is, so a
+/// failure type that is still open does not keep the closure generic.
+/// Implements [TYPE-FN-CLOSURE].
 pub(crate) fn fn_value_concrete(ty: &Type) -> bool {
     match ty {
         Type::Fun { params, ret } => {
@@ -310,8 +298,8 @@ pub(crate) fn fn_value_concrete(ty: &Type) -> bool {
 }
 
 /// Whether a type's ABI shape is concrete: every part that actually travels in
-/// the value representation is variable-free. A `Result`'s error channel is
-/// phantom (the `Error` variant stores a string message), so it is skipped.
+/// the value representation is variable-free. A `Result`'s failure is skipped: its
+/// slot is one pointer whatever its type is.
 pub(crate) fn abi_shape_concrete(ty: &Type) -> bool {
     match ty {
         Type::Var(_) => false,
@@ -327,14 +315,34 @@ pub(crate) fn abi_shape_concrete(ty: &Type) -> bool {
     }
 }
 
-/// A specialization key retains the success type while ignoring Result's
-/// phantom error channel. Fresh error variables never change the emitted ABI.
+/// The representation of `ty`: its success type, without the failure of a Result,
+/// which travels in one slot whatever its type is. Fresh error variables never
+/// change the emitted ABI.
 pub(crate) fn abi_spelling(ty: &Type) -> String {
+    spelled(ty, &|_| None)
+}
+
+/// What one emitted body of a generic function is compiled for: [`abi_spelling`], and
+/// the type of each failure that is not text. An arm reads the failure at its type, so
+/// a call that fails with an int and one that fails with a text do not share a body.
+/// A failure type that nothing settled is that of no failure ([ERR-PAYLOAD]).
+pub(crate) fn instance_spelling(ty: &Type) -> String {
+    spelled(ty, &|failure| {
+        let text = matches!(failure, Type::Var(_)) || failure.is_named(names::STRING);
+        (!text).then(|| osprey_types::render_with_holes(failure))
+    })
+}
+
+fn spelled(ty: &Type, failure: &impl Fn(&Type) -> Option<String>) -> String {
     match ty {
-        Type::Con { name, args } if name == names::RESULT => args.first().map_or_else(
-            || names::RESULT.to_string(),
-            |payload| format!("Result<{}>", abi_spelling(payload)),
-        ),
+        Type::Con { name, args } if name == names::RESULT => {
+            let typed = args.get(1).and_then(failure);
+            let error = typed.map_or_else(String::new, |error| format!(", {error}"));
+            args.first().map_or_else(
+                || names::RESULT.to_string(),
+                |payload| format!("Result<{}{error}>", spelled(payload, failure)),
+            )
+        }
         _ => ty.to_string(),
     }
 }
@@ -359,10 +367,10 @@ mod tests {
     }
 
     #[test]
-    fn a_result_error_channel_is_phantom_for_the_closure_abi() {
-        // `fn() -> Result<string, t7>`: the success channel is concrete, the
-        // error channel is still open. The ABI is concrete either way, because
-        // the Error variant's payload is always a string message.
+    fn an_open_failure_type_leaves_the_closure_abi_concrete() {
+        // `fn() -> Result<string, t7>`: the success type is known and the failure
+        // type is still open. The ABI is concrete either way, because a failure
+        // travels in one pointer slot whatever its type is.
         let closure = Type::Fun {
             params: vec![],
             ret: Box::new(result(string())),
@@ -392,14 +400,36 @@ mod tests {
     /// from the same shape as a closure's, so `-> Result<Term, _>` has a slot to
     /// emit and `-> Result<_, string>` does not ([TYPE-RENDER-HOLES]).
     #[test]
-    fn a_result_error_channel_is_phantom_for_the_emitted_return_slot() {
+    fn an_open_failure_type_leaves_the_emitted_return_slot_concrete() {
         assert!(abi_shape_concrete(&result(string())));
         assert!(!abi_shape_concrete(&result(Type::Var(3))));
         assert!(!abi_shape_concrete(&Type::Var(3)));
     }
 
+    /// [ERR-PAYLOAD] Bodies are shared by calls whose failures are text or nothing, and
+    /// by no two calls whose failures are read at different types, at any depth.
     #[test]
-    fn result_cache_spelling_preserves_payload_types_but_not_phantom_errors() {
+    fn a_body_is_compiled_for_the_type_of_a_failure() {
+        let of = |success: Type, error: Type| Type::con(names::RESULT, vec![success, error]);
+        let int = || Type::con(names::INT, vec![]);
+        let list = |of: Type| Type::con(names::LIST, vec![of]);
+        let spelled = |error: Type| super::instance_spelling(&of(int(), error));
+        assert_eq!(spelled(string()), spelled(Type::Var(3)));
+        assert_eq!(spelled(list(Type::Var(3))), spelled(list(Type::Var(4))));
+        let nested = |error: Type| super::instance_spelling(&of(of(int(), error), string()));
+        for (one, other) in [
+            (int(), string()),
+            (int(), Type::Var(3)),
+            (int(), list(int())),
+            (list(int()), list(string())),
+        ] {
+            assert_ne!(spelled(one.clone()), spelled(other.clone()));
+            assert_ne!(nested(one), nested(other));
+        }
+    }
+
+    #[test]
+    fn the_representation_is_spelled_with_the_success_and_without_the_failure() {
         let first = result(string());
         let second = Type::con(names::RESULT, vec![string(), Type::Var(99)]);
         let integer = result(Type::con(names::INT, vec![]));

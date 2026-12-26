@@ -30,12 +30,10 @@ pub(crate) fn record_fields(cg: &mut Codegen, value: &Value) -> Option<DebugReco
 
 fn debug_field(cg: &Codegen, value: &Value, owner: &str, name: &str, ty: LType) -> Value {
     let inferred = field_type(cg, value, owner, name);
-    let mut field = Value::new("", ty).with_owner(
-        inferred
-            .as_ref()
-            .and_then(|ty| crate::types::owner_name(&cg.prog, ty))
-            .or_else(|| cg.ctor_field_owner(owner, name)),
-    );
-    field.inferred_type = inferred;
+    let mut field = Value::new("", ty).with_owner(match &inferred {
+        Some(ty) => crate::types::owner_name(&cg.prog, ty),
+        None => cg.ctor_field_owner(owner, name),
+    });
+    field.inferred_type = inferred.filter(|ty| !osprey_types::has_type_var(ty));
     field
 }

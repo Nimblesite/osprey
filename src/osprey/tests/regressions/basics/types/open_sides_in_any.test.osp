@@ -87,3 +87,116 @@ test("a generic function tags what it was given", fn() => {
     check("int", "int", deep(5, false))
     check("text", "text", deep("s", false))
 })
+
+type Box<T> = { it: T }
+
+fn boxed(v: any) = match v {
+    _v: Result<Box<Box<int>>, string> => "good int"
+    _v: Result<Box<Box<string>>, string> => "good text"
+    _v: Box<Box<int>> => "int"
+    _v: Box<Box<string>> => "text"
+    _v: Side<int, Box<Box<int>>> => "side of int"
+    _ => "other"
+}
+
+test("a record in a record is found by the arm of its type", fn() => {
+    let whole: Result<Box<Box<int>>, string> = Success { value: Box { it: Box { it: 5 } } }
+    let words: Result<Box<Box<string>>, string> = Success { value: Box { it: Box { it: "t" } } }
+    let side: Side<int, Box<Box<int>>> = L { a: 5 }
+    check("results", "good int, good text", "${boxed(whole)}, ${boxed(words)}")
+    check("open failure", "good int", boxed(Success { value: Box { it: Box { it: 5 } } }))
+    check("bare", "int text", "${boxed(Box { it: Box { it: 5 } })} ${boxed(Box { it: Box { it: "t" } })}")
+    check("side", "side of int", boxed(side))
+    check("no arm", "other", boxed(Box { it: Box { it: 0.5 } }))
+})
+
+fn wrapped(x: any) -> Option<Result<any, string>> = Some { value: Success { value: x } }
+fn failed() -> Option<Result<any, string>> = Some { value: Error { message: "m" } }
+fn listed(x: any) -> Option<Result<List<any>, string>> = Some { value: Success { value: [x] } }
+fn show(v: Option<Result<any, string>>) = "${v}"
+
+fn unwrapped(v: Option<Result<any, string>>) = match v {
+    Some { value } => match value {
+        Success { value: inside } => "S ${inside}"
+        Error { message } => "E ${message}"
+    }
+    None => "N"
+}
+
+test("a Result of `any` in an option is the one that was put there", fn() => {
+    check("number", "Some { value: Success(2) }", "${wrapped(2)}")
+    check("text", "Some { value: Success(t) }", "${wrapped("t")}")
+    check("failure", "Some { value: Error(m) }", "${failed()}")
+    check("list", "Some { value: Success([2]) }", "${listed(2)}")
+    check("read", "S 2 S t E m", "${unwrapped(wrapped(2))} ${unwrapped(wrapped("t"))} ${unwrapped(failed())}")
+    check("number given", "Some { value: Success(2) }", show(Some { value: Success { value: 2 } }))
+    check("failure given", "Some { value: Error(m) }", show(Some { value: Error { message: "m" } }))
+    check("read given", "S 0.5 E z N", "${unwrapped(Some { value: Success { value: 0.5 } })} ${unwrapped(Some { value: Error { message: "z" } })} ${unwrapped(None)}")
+    let named: Result<any, string> = Error { message: "n" }
+    let held = Some { value: named }
+    check("named", "Some { value: Error(n) }", "${held}")
+})
+
+fn nested(v: any) = match v {
+    t: Result<Result<List<int>, string>, string> => match t {
+        Success { value } => match value {
+            Success { value: numbers } => "list of ${listLength(numbers)}"
+            Error { message } => "inner ${message}"
+        }
+        Error { message } => "outer ${message}"
+    }
+    t: Result<Result<bool, string>, string> => match t {
+        Success { value } => match value {
+            Success { value: truth } => "truth ${truth}"
+            Error { message } => "inner ${message}"
+        }
+        Error { message } => "outer ${message}"
+    }
+    _ => "other"
+}
+
+fn within(x: any) = Success { value: x }
+
+test("a Result in a Result is found by the arm of its type", fn() => {
+    let whole: Result<Result<bool, string>, string> = Success { value: Success { value: false } }
+    let truth: Result<bool, string> = Success { value: true }
+    check("whole", "truth false", nested(whole))
+    check("built", "list of 2", nested(Success { value: Success { value: [5, 6] } }))
+    check("inner failure", "inner m", nested(Success { value: Error { message: "m" } }))
+    check("outer failure", "outer z", nested(Error { message: "z" }))
+    check("already an any", "truth true", nested(within(truth)))
+    check("a list that is an any", "list of 3", nested(within(Success { value: [1, 2, 3] })))
+    check("no arm", "other", nested(within(Success { value: "t" })))
+    check("not a result", "other", nested(1))
+})
+
+fn seen(v: any) = match v {
+    _v: Option<int> => "option"
+    _v: List<Side<int, int>> => "sides"
+    _v: Side<int, int> => "side"
+    _ => "other"
+}
+
+fn once(x) = seen(x)
+
+fn again(x, steps) = match steps {
+    [] => seen(x)
+    [_step, ...rest] => again(x, rest)
+}
+
+fn within_each(xs, steps) = match steps {
+    [] => match xs {
+        [only] => seen(only)
+        _ => "none"
+    }
+    [_step, ...rest] => within_each(xs, rest)
+}
+
+test("a generic function hands on what is known of its argument", fn() => {
+    let direct = "${seen(None)} ${seen(R { b: 5 })} ${seen([R { b: 5 }])}"
+    check("directly", "option side sides", direct)
+    check("once", direct, "${once(None)} ${once(R { b: 5 })} ${once([R { b: 5 }])}")
+    check("again", direct, "${again(None, [1])} ${again(R { b: 5 }, [1])} ${again([R { b: 5 }], [1])}")
+    check("inside", "option side", "${within_each([None], [1])} ${within_each([R { b: 5 }], [1])}")
+    check("no arm", "other other", "${once(R { b: "t" })} ${again(Some { value: "t" }, [1])}")
+})

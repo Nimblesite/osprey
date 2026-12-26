@@ -41,6 +41,49 @@ fn readUnion(flag, n) = rightOfUnion(inUnion(flag, n))
 // The bool beside the int is an `any` too, and it is not an int: -1.
 fn readFlag(flag, n) = leftOf(besideErased(flag, n))
 
+// (d) A value with an open side: an `Error` says nothing of a success, so what
+// holds it is read by the side that it does say.
+fn failureInside(n) = match Some { value: Error { message: n } } {
+  Some { value: inner } => match inner {
+    Success { value } => value
+    Error { message } => message
+  }
+  None => wrapSub(0, 3)
+}
+
+// (e) A recursive function called with two failure types has a body for each,
+// and each body reads the success and its own failure.
+fn failureOf(result, stop) = match stop {
+  true => match result {
+    Success { value } => value
+    Error { message } => intOf(message)
+  }
+  false => failureOf(result, true)
+}
+fn intResult(failed, n) -> Result<int, int> = match failed {
+  true => Error { message: n }
+  false => Success { value: n }
+}
+fn flagResult(failed, n, flag) -> Result<int, bool> = match failed {
+  true => Error { message: flag }
+  false => Success { value: n }
+}
+fn failedInt(n: int) = failureOf(Error { message: n }, false)
+fn failedFlag(flag: bool) = failureOf(Error { message: flag }, false)
+
+// (f) Where the failure is an `any`, the arm finds what the `Error` was built around.
+fn anyFailure(result: Result<int, any>) = match result {
+  Success { value } => value
+  Error { message } => intOf(message)
+}
+fn anyResult(failed, n) -> Result<int, any> = match failed {
+  true => Error { message: n }
+  false => Success { value: n }
+}
+fn givenInt(n: int) = anyFailure(Error { message: n })
+fn givenFlag(flag: bool) = anyFailure(Error { message: flag })
+fn givenText() = anyFailure(Error { message: "7" })
+
 // `main` reads every field, each in a way a swap of two fields or a value
 // stored unboxed would change.
 fn main() = wrapAdd(wrapAdd(wrapAdd(readBack(true, 40), wrapSub(readLeft(5, 3), readRight(5, 3))), readUnion(false, 0)), wrapAdd(readFlag(true, 9), 1))

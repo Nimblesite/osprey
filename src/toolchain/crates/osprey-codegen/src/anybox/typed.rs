@@ -13,7 +13,7 @@ use crate::llty::{LType, Value};
 /// Box `v` whole at its static type.
 pub(crate) fn box_typed(cg: &mut Codegen, v: Value) -> Result<Value> {
     let v = crate::listlit::escaping(cg, v);
-    let key = key(cg, &v);
+    let key = erased_key(cg, &v).unwrap_or_else(|| key(cg, &v));
     let desc = descriptor(cg, &key)?;
     let managed = v.result_inner.is_some() || v.ty.is_managed_ptr();
     let word = crate::conv::box_to_i64(cg, v);
@@ -23,6 +23,15 @@ pub(crate) fn box_typed(cg: &mut Codegen, v: Value) -> Result<Value> {
         word
     };
     Ok(build_box(cg, &desc_operand(&desc), payload, managed))
+}
+
+/// The descriptor `v` has as an `any`, so that where the failure type is `any` the
+/// box is found by the arm of the type it was built at ([TYPE-ANY-REIFIED]).
+fn erased_key(cg: &mut Codegen, v: &Value) -> Option<DescKey> {
+    if v.result_inner.is_some() {
+        return super::reified::key_of_result(cg, v);
+    }
+    super::scalar_key(v.ty).or_else(|| super::reified::key_of_handle(cg, v))
 }
 
 /// The descriptor key that renders `v` at its static type, recording the

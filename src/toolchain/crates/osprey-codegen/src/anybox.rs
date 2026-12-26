@@ -381,16 +381,27 @@ fn classify(cg: &mut Codegen, v: Value) -> Result<(DescKey, Value, bool)> {
         let boxed = crate::result::repack_to_inner(cg, v, LType::Any)?;
         return Ok((DescKey::Result, boxed, true));
     }
-    Ok(match v.ty {
-        LType::Num(n) if n.is_sized() => (DescKey::Sized(n), v, false),
-        LType::Num(n) if n.is_float() => (DescKey::Float, v, false),
-        LType::Num(_) => (DescKey::Int, v, false),
-        LType::I1 => (DescKey::Bool, v, false),
-        LType::Str => (DescKey::Str, v, true),
-        LType::Ptr => return classify_handle(cg, v),
+    if let Some(key) = scalar_key(v.ty) {
+        let managed = v.ty.is_managed_ptr();
+        return Ok((key, v, managed));
+    }
+    match v.ty {
+        LType::Ptr => classify_handle(cg, v),
         // `Any` returns before classify; every LType is covered above.
-        LType::Any => (DescKey::Opaque("<any>"), v, true),
-    })
+        _ => Ok((DescKey::Opaque("<any>"), v, true)),
+    }
+}
+
+/// The descriptor of a value that its LLVM type names, `None` for a handle.
+fn scalar_key(ty: LType) -> Option<DescKey> {
+    match ty {
+        LType::Num(n) if n.is_sized() => Some(DescKey::Sized(n)),
+        LType::Num(n) if n.is_float() => Some(DescKey::Float),
+        LType::Num(_) => Some(DescKey::Int),
+        LType::I1 => Some(DescKey::Bool),
+        LType::Str => Some(DescKey::Str),
+        LType::Ptr | LType::Any => None,
+    }
 }
 
 /// Classify a `Ptr` value by its owner tag. A record deep-boxes; a union
@@ -435,7 +446,9 @@ fn union_key(cg: &mut Codegen, owner: String, value: &Value) -> DescKey {
     // A union with no type parameters has one descriptor: its name is its
     // whole type ([TYPE-ANY-REIFIED]).
     let generic = family::is_generic(cg, &owner);
-    let inferred = value.inferred_type.as_ref().filter(|_| generic).map(|ty| {
+    let known = value.inferred_type.as_ref();
+    let known = known.filter(|ty| generic && !osprey_types::has_type_var(ty));
+    let inferred = known.map(|ty| {
         let key = format!("{ty:?}");
         drop(cg.anys.union_types.insert(key.clone(), ty.clone()));
         key

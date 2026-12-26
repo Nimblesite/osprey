@@ -1,0 +1,6 @@
+// [ERR-PAYLOAD] [TYPE-ANY] Nothing converts what is inside a failure, so a list of
+// ints there cannot stand for a list of `any`: its arm read an int as the address of
+// a box.
+let numbers: Result<int, List<int>> = Error { message: [1] }
+let erased: Result<int, List<any>> = numbers
+print("${erased}")

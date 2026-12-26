@@ -37,11 +37,6 @@ def remaining (c : CallFn) (fuel : Nat) (f : Func) (steps : Nat) (body : List In
   | .inl v => pure v
   | .inr (block, env) => runBlocks c fuel f steps block env
 
-theorem runBlocks_remaining (c : CallFn) (fuel : Nat) (f : Func) (steps : Nat) (block : Block) (env : Env) :
-    runBlocks c fuel f (steps + 1) block env = remaining c fuel f steps block.body block.term env := by
-  show (forcePrefix block.params.length env fun env => remaining c fuel f steps block.body block.term env) = _
-  rw [forcePrefix_eq]
-
 /-- Instructions that ran are done with. -/
 theorem remaining_append {c : CallFn} {fuel steps : Nat} {f : Func} {first more : List Instr} {term : Term}
     {env env' : Env} {s s' : St} (ran : execBody c fuel first env s = .ok (env', s')) :
@@ -55,15 +50,5 @@ theorem remaining_computed {c : CallFn} {fuel steps : Nat} {f : Func} {i : Instr
     remaining c fuel f steps (i :: more) term env s = remaining c fuel f steps more term env' s := by
   apply remaining_append (first := [i])
   rw [body_step, execInstr_computes c fuel env i kept, computed]; rfl
-
-/-- The end of a block leads to the next one. -/
-theorem remaining_entered {c : CallFn} {fuel steps : Nat} {f : Func} {term : Term} {env env' : Env} {next : Block}
-    {s : St} (led : leave f env term = .ok (.inr (next, env'))) :
-    remaining c fuel f (steps + 1) [] term env s = remaining c fuel f steps next.body next.term env' s := by
-  rw [← runBlocks_remaining]
-  unfold remaining
-  rw [bind_apply]
-  show ((liftM (leave f env term) : M (Val ⊕ (Block × Env))) >>= _) s = _
-  rw [bind_apply, led]
 
 end LlvmSubset

@@ -9,12 +9,15 @@ pub(crate) struct CellSlot {
     pub pointee: LType,
     pub osp_ty: Option<String>,
     pub inferred_type: Option<Type>,
+    /// What is known of a type that the checker left open ([TYPE-ANY-REIFIED]).
+    pub reified: Option<Type>,
 }
 
 impl CellSlot {
     pub(crate) fn value(&self, operand: impl Into<String>) -> Value {
         let mut value = Value::new(operand, self.pointee).with_owner(self.osp_ty.clone());
         value.inferred_type.clone_from(&self.inferred_type);
+        value.reified.clone_from(&self.reified);
         value
     }
 }

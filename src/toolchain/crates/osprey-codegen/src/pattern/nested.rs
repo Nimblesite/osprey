@@ -170,7 +170,7 @@ fn result_payload(
         if success {
             crate::result::load_value(cg, &value)
         } else {
-            crate::result::load_error_payload(cg, &value)
+            crate::result::load_error_payload(cg, &value)?
         }
     } else if success {
         value

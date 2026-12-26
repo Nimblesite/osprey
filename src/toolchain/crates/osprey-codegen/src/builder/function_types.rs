@@ -140,6 +140,15 @@ impl Codegen {
             .map(|(_, t)| t)
     }
 
+    /// The declared type of a field where it names no type parameter, so that it is
+    /// the type in every value of `owner`. A layout registered under that name knows
+    /// the slot and not the whole type: a function stored by it kept its own result
+    /// where the field promises another ([TYPE-ANY-INSIDE]).
+    pub(crate) fn settled_field_ty(&self, owner: &str, field: &str) -> Option<&Type> {
+        let declared = self.ctor_field_ty(owner, field)?;
+        (!osprey_types::has_type_var(declared)).then_some(declared)
+    }
+
     /// Whether `owner`'s layout declares `field`.
     pub(super) fn declares_field(&self, owner: &str, field: &str) -> bool {
         self.ctor_field_ty(owner, field).is_some()
@@ -390,7 +399,9 @@ impl Codegen {
         // is the only record of it when the declared field type is a type
         // parameter: `Envelope<Map<string, List<string>>, int>.payload` has no
         // nominal owner in `type Envelope<T, U>`, only in the value stored.
-        if let Some(fields) = self.obj_layouts.get(owner) {
+        if self.settled_field_ty(owner, field).is_none()
+            && let Some(fields) = self.obj_layouts.get(owner)
+        {
             return fields
                 .iter()
                 .find(|(f, _)| f == field)

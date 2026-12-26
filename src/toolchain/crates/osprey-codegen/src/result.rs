@@ -18,7 +18,9 @@ use crate::cast::coerce_to;
 use crate::error::Result;
 use crate::llty::{LType, Value, RESULT_STRUCT};
 use holds::{message_hold, own_result, payload_hold, result_meta, store_payload, store_status};
-pub(crate) use typed::{make_checked_arith, make_list_read, payload_word, typed_result};
+pub(crate) use typed::{
+    make_checked_arith, make_list_read, payload_word, relaid_placeholder, typed_result,
+};
 use typed::{typed_branch, typed_error_payload};
 
 /// A literal `null` `i8*` — the errmsg slot of a Success (or message-less Error).
@@ -48,15 +50,25 @@ pub(crate) fn make_error(cg: &mut Codegen, payload: Value) -> Result<Value> {
     make_result(cg, zero, LType::I64, TYPED_ERROR, &boxed.operand)
 }
 
-/// The error type the checker proved for a Result value, when it is closed.
+/// The error type of a Result value: the checker's, else that of the payload an
+/// `Error` was built around in place ([TYPE-ANY-REIFIED]). What such a payload
+/// leaves open itself, like the `None` in `Error { message: None }`, stays open.
 pub(crate) fn error_type(v: &Value) -> Option<osprey_types::Type> {
-    let osprey_types::Type::Con { name, args } = v.inferred_type.as_ref()? else {
-        return None;
-    };
-    let error = args
-        .get(1)
-        .filter(|_| name == osprey_types::names::RESULT)?;
-    (!osprey_types::has_type_var(error)).then(|| error.clone())
+    let known = v.inferred_type.iter().chain(&v.reified);
+    let sides: Vec<_> = known.filter_map(failure_side).collect();
+    let closed = sides.iter().find(|ty| !osprey_types::has_type_var(ty));
+    let named = || v.partly_known(|ty| failure_side(ty).cloned());
+    closed.map(|ty| (*ty).clone()).or_else(named)
+}
+
+/// `E` of a `Result<T, E>`.
+fn failure_side(ty: &osprey_types::Type) -> Option<&osprey_types::Type> {
+    match ty {
+        osprey_types::Type::Con { name, args } if name == osprey_types::names::RESULT => {
+            args.get(1)
+        }
+        _ => None,
+    }
 }
 
 /// An error whose payload is its message text.
@@ -67,11 +79,11 @@ fn is_string_error(ty: &osprey_types::Type) -> bool {
 /// What an `Error { message: error }` arm binds: the payload at the Result's own
 /// error type. An error type the backend cannot see binds the payload's
 /// rendering, never a blind read. Implements [ERR-PAYLOAD].
-pub(crate) fn load_error_payload(cg: &mut Codegen, v: &Value) -> Value {
+pub(crate) fn load_error_payload(cg: &mut Codegen, v: &Value) -> Result<Value> {
     match error_type(v) {
-        Some(ty) if is_string_error(&ty) => load_errmsg_str(cg, v),
+        Some(ty) if is_string_error(&ty) => Ok(load_errmsg_str(cg, v)),
         Some(ty) => typed_error_payload(cg, v, &ty),
-        None => load_error_text(cg, v, true),
+        None => Ok(load_error_text(cg, v, true)),
     }
 }
 

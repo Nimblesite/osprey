@@ -89,30 +89,40 @@ fn constructors(
     actual: &[Type],
 ) -> Result<(), TypeError> {
     if name == names::FIBER || name == names::CHANNEL {
-        return handle(ctx, name, expected, actual);
+        return unconverted(ctx, name, expected, actual, 0);
     }
     let variances = declared_variances(ctx, name);
     for (index, (e, a)) in expected.iter().zip(actual).enumerate() {
-        // Result's error type is phantom: no value has this representation.
-        if name != names::RESULT || index == 0 {
-            let variance = variances.get(index).copied().unwrap_or(Variance::Invariant);
-            variant(ctx, e, a, variance)?;
-        }
+        let variance = variances.get(index).copied().unwrap_or(Variance::Invariant);
+        variant(ctx, e, a, variance)?;
+    }
+    if name == names::RESULT && !erases_failure(ctx, expected) {
+        // Nothing converts what is inside a failure ([ERR-PAYLOAD]).
+        return unconverted(ctx, name, expected, actual, 1);
     }
     Ok(())
 }
 
+/// Whether the failure of a `Result` with these arguments is an `any`: its arm makes
+/// one of whatever the failure was built around.
+pub(super) fn erases_failure(ctx: &mut InferCtx, args: &[Type]) -> bool {
+    args.get(1)
+        .is_some_and(|error| ctx.prune(error).is_named(names::ANY))
+}
+
 /// A fiber makes its value later and a channel passes on what it was sent, so
 /// nothing converts a value where one of them is assigned: `await` read a plain
-/// int as the address of a box ([TYPE-ANY-INSIDE], [CONCURRENCY-HANDLES]).
-fn handle(
+/// int as the address of a box ([TYPE-ANY-INSIDE], [CONCURRENCY-HANDLES]). The
+/// arguments before `first` are not looked at.
+fn unconverted(
     ctx: &mut InferCtx,
     name: &str,
     expected: &[Type],
     actual: &[Type],
+    first: usize,
 ) -> Result<(), TypeError> {
     let converts = |ctx: &mut InferCtx| {
-        let mut held = expected.iter().zip(actual);
+        let mut held = expected.iter().zip(actual).skip(first);
         held.any(|(e, a)| super::settled::same(ctx, e, a).is_err())
     };
     if !converts(ctx) {
@@ -120,7 +130,7 @@ fn handle(
     }
     let mut spelled = |args: &[Type]| {
         let args = args.iter().map(|ty| ctx.displayed(ty)).collect();
-        Type::con(name, args)
+        crate::render_with_holes(&Type::con(name, args))
     };
     let (wanted, given) = (spelled(expected), spelled(actual));
     Err(TypeError::new(format!(

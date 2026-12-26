@@ -121,7 +121,8 @@ pub(crate) fn specialize_values(
     values: Vec<Value>,
 ) -> Result<Value> {
     let values = crate::anybox::erased_arguments(cg, parameters, values)?;
-    let values = kept_values(cg, name, values);
+    let values = arguments::at_declared(cg, name, values)?;
+    let values = arguments::kept_values(cg, name, values);
     let key = format!(
         "{}{}",
         instantiation_key(name, &values),
@@ -153,7 +154,7 @@ fn slot_spelling(v: &Value) -> String {
     let inferred = v
         .inferred_type
         .as_ref()
-        .map_or_else(String::new, crate::types::abi_spelling);
+        .map_or_else(String::new, crate::types::instance_spelling);
     format!("{}:{owner}:{result}:{inferred}:{fiber}", v.ty.as_str())
 }
 
@@ -169,13 +170,13 @@ fn declared_spelling(cg: &Codegen, name: &str) -> String {
         .param_types(name)
         .unwrap_or(&[])
         .iter()
-        .map(crate::types::abi_spelling)
+        .map(crate::types::instance_spelling)
         .collect::<Vec<_>>()
         .join(",");
     let ret = cg
         .prog
         .return_type(name)
-        .map_or_else(String::new, crate::types::abi_spelling);
+        .map_or_else(String::new, crate::types::instance_spelling);
     format!("[{params}]->{ret}")
 }
 
@@ -336,10 +337,8 @@ pub(crate) fn specialize_callback(
 /// the function. A hole anywhere the value representation travels has no slot to
 /// emit, so the annotation diagnostic still stands for that case.
 ///
-/// A hole in a `Result`'s ERROR channel is not one of those places: the channel
-/// is phantom — the `Error` variant stores a string message and the slot is
-/// `i8*` whatever `E` is ([`crate::result`]) — so inference leaves it open and
-/// [`abi_shape_concrete`] skips it. Asking the whole type instead rejected
+/// A hole in a `Result`'s failure type is not one of those places: the slot is
+/// `i8*` whatever `E` is ([`crate::result`]), so [`abi_shape_concrete`] skips it. Asking the whole type instead rejected
 /// `-> Result<Term, _>`, the hole [TYPE-RENDER-HOLES] calls the honest spelling,
 /// and told the author to annotate a signature that changes nothing emitted.
 fn return_slot(
@@ -458,19 +457,6 @@ fn lower_body(
     result
 }
 
-/// A function that owns a parameter keeps what it is given, so a list literal
-/// reaches it in the runtime layout, as it does any emitted function
-/// [`crate::listlit::escaping`].
-fn kept_values(cg: &mut Codegen, name: &str, values: Vec<Value>) -> Vec<Value> {
-    if !crate::arc::owns_a_parameter(cg, name) {
-        return values;
-    }
-    values
-        .into_iter()
-        .map(|value| crate::listlit::escaping(cg, value))
-        .collect()
-}
-
 /// The instantiation of `name` owns the parameters `name` owns
 /// [MEM-OWNERSHIP-STATIC-PARAMETERS].
 fn own_parameters(cg: &mut Codegen, name: &str, parameters: &[Parameter]) {
@@ -487,5 +473,6 @@ fn call(cg: &mut Codegen, target: &Instantiation, args: Vec<Value>) -> Result<Va
     crate::closure::call_symbol_abi(cg, &target.symbol, &target.sig, &[], args, target.abort_abi)
 }
 
+mod arguments;
 #[cfg(test)]
 mod tests;

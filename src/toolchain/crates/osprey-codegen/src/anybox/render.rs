@@ -223,10 +223,9 @@ fn variant_arguments(
     source.inferred_type = inferred.cloned();
     let mut args = Vec::new();
     for (i, (fname, fty)) in fields.iter().enumerate() {
-        let inferred = crate::aggregate::field_type(cg, &source, variant, fname);
         let loaded = crate::aggregate::load_record_field(cg, variant, struct_ty, src, i, *fty);
         let field = Value::new(loaded, *fty);
-        let field = crate::aggregate::restore_field(cg, field, variant, fname, inferred.as_ref());
+        let field = crate::aggregate::read_field(cg, &source, field, variant, fname);
         args.push(format!("i8* {}", crate::show::nested(cg, field)?.operand));
     }
     Ok(args)

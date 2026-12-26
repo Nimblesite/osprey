@@ -827,7 +827,7 @@
       },
       "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=arc)": {
         "formal_verification": {
-          "ir": 40.07,
+          "ir": 40.1,
           "ir_proved": [
             "borrows",
             "boxOf",
@@ -881,7 +881,7 @@
       },
       "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=ownership)": {
         "formal_verification": {
-          "ir": 39.34,
+          "ir": 39.37,
           "ir_proved": [
             "borrows",
             "boxOf",
@@ -936,12 +936,24 @@
       },
       "src/osprey/examples/proof/safety/any_inside.osp (--memory=arc)": {
         "formal_verification": {
-          "ir": 95.39,
+          "ir": 98.3,
           "ir_proved": [
+            "anyFailure",
+            "anyResult",
             "besideErased",
             "erased",
+            "failedFlag",
+            "failedInt",
+            "failureInside",
+            "failureOf$mono0",
+            "failureOf$mono1",
+            "flagResult",
+            "givenFlag",
+            "givenInt",
+            "givenText",
             "inUnion",
             "intOf",
+            "intResult",
             "leftOf",
             "main",
             "readBack",

@@ -2,10 +2,11 @@
 # [IR-LEAN-ANY-INSIDE] [TYPE-ANY-INSIDE] (#935)
 # Prove Osprey's emitted `--memory=arc` LLVM IR for a record and a union whose
 # type parameter is `any` in `any_inside.osp`: every field of the parameter's
-# type is stored as a box, and a reader finds the int that went in:
+# type is stored as a box, and a reader finds the int that went in. The same for
+# a `Result` whose success or failure is left open:
 #   osprey --llvm --memory=arc -> mlir-translate | mlir-opt -> ir_lean -> Lean
 # Every theorem is replayed in Osprey's proof kernel across gc, arc and wasm32,
-# and 7 compiler-bug LLVM IR mutants must each lose their theorems in Lean's kernel.
+# and 11 compiler-bug LLVM IR mutants must each lose their theorems in Lean's kernel.
 #   any-inside-ir-lean.sh <osprey>
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -27,7 +28,7 @@ translate() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
   import_ir "$ir" "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedAnyInsideMod erased intOf besideErased written inUnion rightOf leftOf rightOfUnion readBack readLeft readRight readUnion readFlag main > "$dir/EmittedAnyInsideMod.lean"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedAnyInsideMod erased intOf besideErased written inUnion rightOf leftOf rightOfUnion readBack readLeft readRight readUnion readFlag failureInside failureOf intResult flagResult failedInt failedFlag anyFailure anyResult givenInt givenFlag givenText main > "$dir/EmittedAnyInsideMod.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedAnyInsideMod.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedAnyInsideMod.lean" >&2
     return 1
@@ -37,9 +38,9 @@ translate() {
 
 prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedAnyInside.olean" EmittedAnyInside.lean; }
 
-# The two functions left out print an `any`, which this program never does.
+# The three functions left out print an `any`, which this program never does.
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 14 of 16' "$out/emitted/EmittedAnyInsideMod.lean"
+grep -m1 'Translated 26 of 29' "$out/emitted/EmittedAnyInsideMod.lean"
 prove_module "$out/emitted"
 
 spawn_replay_chunks "$out/emitted" EmittedAnyInside any_inside 3 \
@@ -57,6 +58,15 @@ spawn_replay_chunks "$out/emitted" EmittedAnyInside any_inside 3 \
   EmittedAnyInside.readRight_answers=none \
   EmittedAnyInside.readUnion_answers=none \
   EmittedAnyInside.readFlag_answers=none \
+  EmittedAnyInside.failureInside_answers=none \
+  EmittedAnyInside.failureOf_reads_an_int_failure=none \
+  EmittedAnyInside.failureOf_reads_a_flag_failure=none \
+  EmittedAnyInside.anyFailure_reads_both_sides=none \
+  EmittedAnyInside.failedInt_answers=none \
+  EmittedAnyInside.failedFlag_answers=none \
+  EmittedAnyInside.givenInt_answers=none \
+  EmittedAnyInside.givenFlag_answers=none \
+  EmittedAnyInside.givenText_answers=none \
   EmittedAnyInside.main_runs_clean=none
 await_all
 
@@ -69,6 +79,11 @@ await_all
 #                        pointer, so the box in the second is never freed
 #   reader-trusts-any    a reader takes any payload for an int
 #   reader-wrong-field   a reader of the right field reads the left one
+#   failure-one-body     the body for an int failure boxes it as a bool, as one
+#                        body for every failure type would
+#   failure-wrong-type   an `Error` built around an int says it holds a bool
+#   failure-untagged     an `Error` built around an int says it holds a text
+#   failure-text-as-box  the reader of an `any` failure takes a text for a box
 mutate() {
   awk -v fault="$1" '
     /^define / {
@@ -78,6 +93,10 @@ mutate() {
       else if (/@inUnion\(/) fn = "inUnion"
       else if (/@intOf\(/) fn = "intOf"
       else if (/@rightOf\(/) fn = "rightOf"
+      else if (/@failureOf\$mono0\(/) fn = "failureOf"
+      else if (/@givenInt\(/) fn = "givenInt"
+      else if (/@failureInside\(/) fn = "failureInside"
+      else if (/@anyFailure\(/) fn = "anyFailure"
       seen = 0
     }
     fn == "besideErased" && fault == "record-raw-int" && /= bitcast \{ i8\*, i64 \}\* %r[0-9]+ to i8\*$/ && ++seen == 2 {
@@ -100,6 +119,15 @@ mutate() {
     }
     fn == "rightOf" && fault == "reader-wrong-field" && /= getelementptr \{ i64, i8\*, i8\* \}, .*, i32 0, i32 2$/ {
       sub(/i32 0, i32 2$/, "i32 0, i32 1"); changed++
+    }
+    ((fn == "failureOf" && fault == "failure-one-body") || (fn == "givenInt" && fault == "failure-wrong-type")) && /@osp\.any\.desc\.int/ {
+      sub(/@osp\.any\.desc\.int/, "@osp.any.desc.bool"); changed++
+    }
+    fn == "failureInside" && fault == "failure-untagged" && /^  store i8 2, i8\* %r[0-9]+$/ {
+      sub(/i8 2,/, "i8 1,"); changed++
+    }
+    fn == "anyFailure" && fault == "failure-text-as-box" && /= select i1 %r[0-9]+, i8\* %r[0-9]+, i8\* %r[0-9]+$/ && ++seen == 3 {
+      sub(/select i1 %r[0-9]+,/, "select i1 true,"); changed++
     }
     { print }
     END { exit changed != 1 }
@@ -129,4 +157,8 @@ spawn reject record-wrong-field written_boxes_both leftOf_reads_the_left_field r
 spawn reject record-untraced readBack_answers readFlag_answers main_runs_clean
 spawn reject reader-trusts-any intOf_refuses_a_bool readFlag_answers main_runs_clean
 spawn reject reader-wrong-field rightOf_reads_the_right_field readBack_answers readRight_answers main_runs_clean
+spawn reject failure-one-body failureOf_reads_an_int_failure failedInt_answers
+spawn reject failure-wrong-type givenInt_answers
+spawn reject failure-untagged failureInside_answers
+spawn reject failure-text-as-box givenText_answers
 await_all

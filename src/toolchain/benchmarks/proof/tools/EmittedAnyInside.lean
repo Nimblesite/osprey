@@ -8,10 +8,13 @@
    2. Each reader takes the value its builder made and answers the int that went
       in, for EVERY int and both flags, and leaves no heap block live. The bool
       beside an int is not read as an int.
-   3. `main()` returns `42` with zero live heap blocks.
+   3. A `Result` whose success or failure is left open is read by the side it
+      does say: the failure of an `Error` in an option, in a recursive function
+      that is called with two failure types, and where the failure is an `any`.
+   4. `main()` returns `42` with zero live heap blocks.
    The compiler once stored the plain int as it was. On that IR every theorem
-   here fails but the two about the bool, which was an `any` before and always
-   had its box. -/
+   of 1, 2 and 4 fails but the two about the bool, which was an `any` before and
+   always had its box. -/
 import LlvmSubset
 import EmittedAnyInsideMod
 
@@ -46,13 +49,14 @@ def observeFields (fn : Nat) (args : List Val) : Option (List (Val × Val)) :=
 
 /-- What a call answers, and how many heap blocks it leaves live. -/
 def observe (fn : Nat) (args : List Val) : Except Fault (Val × Nat) :=
-  (runFn EmittedAnyInsideMod.module 16 fn args St.empty).map fun (v, s) =>
+  (runFn EmittedAnyInsideMod.module 24 fn args St.empty).map fun (v, s) =>
     (v, ((s.mem.filter (·.heap)).filter (·.live)).length)
 
-/-- What `reader` answers for the value `builder` made from `args`. -/
-def readWith (builder reader : Nat) (args : List Val) : Except Fault Val := do
-  let (made, s) ← runFn EmittedAnyInsideMod.module 8 builder args St.empty
-  let (answer, _) ← runFn EmittedAnyInsideMod.module 8 reader [made] s
+/-- What `reader` answers for the value `builder` made from `args`, and for the
+    `rest` of its own arguments. -/
+def readWith (builder reader : Nat) (args : List Val) (rest : List Val := []) : Except Fault Val := do
+  let (made, s) ← runFn EmittedAnyInsideMod.module 24 builder args St.empty
+  let (answer, _) ← runFn EmittedAnyInsideMod.module 24 reader (made :: rest) s
   return answer
 
 /-- The field at `offset` of the value `builder` made from `args`, and the state. -/
@@ -154,7 +158,64 @@ theorem readFlag_answers (flag : Bool) (n : Int) :
     observe EmittedAnyInsideMod.«readFlag(i1,i64)» [flagArg flag, .int n] = .ok (.int (-1), 0) := by
   cases flag <;> kernel_rfl
 
-/-! ### 3. `main()` -/
+/-! ### 3. A value with an open side is read by the side it does say -/
+
+/-- `failureInside(n)` reads the failure of an `Error` that stands in an option
+    and says nothing of a success: the answer is `n`, for EVERY `n`. -/
+theorem failureInside_answers (n : Int) :
+    observe EmittedAnyInsideMod.«failureInside(i64)» [.int n] = .ok (.int n, 0) := by
+  kernel_rfl
+
+/-- The body of `failureOf` for an `int` failure reads either side of its result:
+    the success is `n`, and so is the failure, whichever step the call starts at. -/
+theorem failureOf_reads_an_int_failure (failed stop : Bool) (n : Int) :
+    readWith EmittedAnyInsideMod.«intResult(i1,i64)» EmittedAnyInsideMod.«failureOf$mono0»
+      [flagArg failed, .int n] [flagArg stop] = .ok (.int n) := by
+  cases failed <;> cases stop <;> kernel_rfl
+
+/-- The body for a `bool` failure reads the same success, and its failure is not
+    an int. -/
+theorem failureOf_reads_a_flag_failure (failed stop flag : Bool) (n : Int) :
+    readWith EmittedAnyInsideMod.«flagResult(i1,i64,i1)» EmittedAnyInsideMod.«failureOf$mono1»
+      [flagArg failed, .int n, flagArg flag] [flagArg stop] =
+      .ok (.int (if failed then -1 else n)) := by
+  cases failed <;> cases stop <;> cases flag <;> kernel_rfl
+
+/-- `anyFailure` reads the success of its result, and the int its failure holds. -/
+theorem anyFailure_reads_both_sides (failed : Bool) (n : Int) :
+    readWith EmittedAnyInsideMod.«anyResult(i1,i64)» EmittedAnyInsideMod.«anyFailure(ptr)»
+      [flagArg failed, .int n] = .ok (.int n) := by
+  cases failed <;> kernel_rfl
+
+/-- `failureOf` recurses with an `int` failure: the body made for it boxes the
+    failure as an int, and the arm that asks for an int answers `n`. -/
+theorem failedInt_answers (n : Int) :
+    observe EmittedAnyInsideMod.«failedInt(i64)» [.int n] = .ok (.int n, 0) := by
+  kernel_rfl
+
+/-- The body made for a `bool` failure boxes a bool, which is not an int. -/
+theorem failedFlag_answers (flag : Bool) :
+    observe EmittedAnyInsideMod.«failedFlag(i1)» [flagArg flag] = .ok (.int (-1), 0) := by
+  cases flag <;> kernel_rfl
+
+/-- An `Error` built around an int where the failure is an `any` holds a box
+    that says `int`, so the arm that asks for an int finds `n`. -/
+theorem givenInt_answers (n : Int) :
+    observe EmittedAnyInsideMod.«givenInt(i64)» [.int n] = .ok (.int n, 0) := by
+  kernel_rfl
+
+/-- The same around a bool: the box says `bool`, and the arm answers `-1`. -/
+theorem givenFlag_answers (flag : Bool) :
+    observe EmittedAnyInsideMod.«givenFlag(i1)» [flagArg flag] = .ok (.int (-1), 0) := by
+  cases flag <;> kernel_rfl
+
+/-- An `Error` built around a text holds the text itself and no box. The reader
+    boxes it as a `string`, so the arm answers `-1` and reads no text as a box. -/
+theorem givenText_answers :
+    observe EmittedAnyInsideMod.«givenText()» [] = .ok (.int (-1), 0) := by
+  kernel_rfl
+
+/-! ### 4. `main()` -/
 
 /-- `main()` reads every field of every value and returns
     `40 + (5 - 3) + 0 + (-1 + 1)`, leaving `0` live heap blocks. -/
