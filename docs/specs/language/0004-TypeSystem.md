@@ -1094,9 +1094,14 @@ different types wherever nothing converts one to the other: in the branches of
 an `if` or a `match`, the elements of a literal, `==`, and two arguments that
 one type parameter joins. Each is a compile error. A value is converted
 where its slot has a written type: an annotated binding, a parameter, a return
-type or a field. An `any` that a type parameter stands for takes a value of any
-type, and boxes it. A function that takes an `any` may be called with a value of
-any type. It is not a function that takes an `int`, so a list cannot hold both:
+type, a field, or a `mut` variable that a handler's arm writes. A field of a
+type parameter counts as written where its type argument is, as in
+`Held<any> { items: [1] }`. A fiber makes its value later and a channel passes
+on what it was sent, so nothing converts what they hold: a `Fiber<List<int>>` is
+never a `Fiber<List<any>>`. An `any` that a type parameter stands for takes a
+value of any type, and boxes it, and a field of type `List<T>` then holds boxes
+too. A function that takes an `any` may be called with a value of any type. It is
+not a function that takes an `int`, so a list cannot hold both:
 
 ```osprey
 type Pair<T> = { left: T, right: T }

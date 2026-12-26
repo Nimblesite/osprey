@@ -11,7 +11,9 @@ mod update;
 pub(crate) use update::gen_update;
 mod http;
 pub(crate) use debug::{record_fields as debug_record_fields, DebugRecord};
-pub(crate) use fields::{field_type, gen_field_access, restore_field, variant_field_type_on};
+pub(crate) use fields::{
+    field_type, gen_field_access, restore_field, restored_operand, variant_field_type_on,
+};
 use http::gen_http_response;
 pub(crate) use http::{HTTP_RESPONSE, HTTP_RESPONSE_STRUCT};
 
@@ -53,7 +55,23 @@ pub(crate) fn gen_object(cg: &mut Codegen, fields: &[FieldAssignment]) -> Result
     let mut vals = object_field_values(cg, fields, &field_names(fields))?;
     vals.sort_by(|(left, _), (right, _)| left.cmp(right));
     let owner = cg.register_obj_layout(layout_of(&vals));
-    Ok(build_tagged_object(cg, owner, &vals))
+    let mut made = build_tagged_object(cg, owner, &vals);
+    made.reified = row_type(&vals);
+    Ok(made)
+}
+
+/// The type of an object literal, from its values. A slot of `{ a: any }`
+/// converts a literal `{ a: 1 }` by it; with no type the plain field was read
+/// as a box ([TYPE-ANY-INSIDE]).
+fn row_type(vals: &[(String, Value)]) -> Option<osprey_types::Type> {
+    let typed = |(field, value): &(String, Value)| {
+        let half_known = || value.half_known().cloned();
+        let ty = value.semantic_type().or_else(half_known)?;
+        Some((field.clone(), ty))
+    };
+    let fields = vals.iter().map(typed).collect::<Option<_>>()?;
+    let name = String::new();
+    Some(osprey_types::Type::Record { name, fields })
 }
 
 /// A generic record instantiation. Its layout name is derived from the concrete

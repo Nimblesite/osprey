@@ -94,7 +94,8 @@ fn same_inside(ctx: &mut InferCtx, slot: &Type, value: &Type) -> Result<(), Type
     Ok(())
 }
 
-fn same(ctx: &mut InferCtx, slot: &Type, value: &Type) -> Result<(), TypeError> {
+/// Whether an `any` meets only an `any` in two types, at every depth.
+pub(super) fn same(ctx: &mut InferCtx, slot: &Type, value: &Type) -> Result<(), TypeError> {
     let (slot, value) = (ctx.prune(slot), ctx.prune(value));
     if super::boxed_apart(ctx, &slot, &value) {
         return Err(ctx.mismatch(&slot, &value));

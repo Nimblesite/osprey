@@ -32,11 +32,8 @@ pub(super) fn gen_result_match(cg: &mut Codegen, disc: &Value, arms: &[MatchArm]
         // Success binds the value slot; Error binds the error payload at the
         // Result's own error type, whatever the success payload type.
         // Implements [ERR-PAYLOAD].
-        let bound = (
-            c,
-            crate::result::load_value(cg, disc),
-            crate::result::load_error_payload(cg, disc),
-        );
+        let success = success_payload(cg, disc);
+        let bound = (c, success, crate::result::load_error_payload(cg, disc));
         // Both slots are now in registers, so a freshly produced block is dead
         // here. Retiring it at the match — rather than letting the region-end
         // drop do it — keeps the release off the path after the arms, which is
@@ -82,6 +79,21 @@ pub(super) fn gen_result_match(cg: &mut Codegen, disc: &Value, arms: &[MatchArm]
     emit_result_side(cg, arms, error, disc, &mut phi_in)?;
 
     finish_phi(cg, &phi_in, &end, mark)
+}
+
+/// The payload a Success arm binds. `Error { .. }` alone types none, so its
+/// word is of the type the other arms have (#941).
+fn success_payload(cg: &mut Codegen, disc: &Value) -> Value {
+    if disc.result_inner_is_placeholder {
+        let mut word = Value::new("0", LType::I64);
+        word.untyped_word = true;
+        return word;
+    }
+    let mut payload = crate::result::load_value(cg, disc);
+    let known = disc.inferred_type.as_ref().or(disc.reified.as_ref());
+    payload.untyped_word =
+        payload.ty == LType::I64 && known.is_some_and(crate::types::open_success);
+    payload
 }
 
 /// A scrutinee the checker did not type as a `Result` is matched under the

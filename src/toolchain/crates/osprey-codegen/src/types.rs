@@ -20,7 +20,9 @@ use osprey_types::{names, ProgramTypes, Type};
 /// the bare owner, which is what made `listGet(rows, i)` on a `List<List<int>>`
 /// answer an untyped machine word.
 pub(crate) fn elem_tag(prog: &ProgramTypes, elem: Option<&Type>) -> Option<String> {
-    let ty = elem?;
+    // A `Result` is a block of its own, and [`ltype_of`] names what is in it:
+    // tagged by that, a list of `Result<any, _>` took its blocks for boxes.
+    let ty = elem.filter(|ty| !ty.is_named(names::RESULT))?;
     let owner = owner_name(prog, ty);
     // A nominal handle element keeps its pointer identity even while its type
     // parameters are still open: `Tree<T>` is always a pointer to a `Tree`
@@ -59,6 +61,12 @@ pub(crate) fn ltype_of(ty: &Type) -> LType {
 /// its address without a reference (#931).
 pub(crate) fn is_managed(ty: &Type) -> bool {
     ty.is_named(names::RESULT) || ltype_of(ty).is_managed_ptr()
+}
+
+/// Whether `ty` is a `Result` whose success type nothing settled.
+pub(crate) fn open_success(ty: &Type) -> bool {
+    matches!(ty, Type::Con { name, args }
+        if name == names::RESULT && matches!(args.first(), Some(Type::Var(_))))
 }
 
 fn ltype_of_con(name: &str, args: &[Type]) -> LType {

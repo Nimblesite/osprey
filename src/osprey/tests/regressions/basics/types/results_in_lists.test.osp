@@ -1,0 +1,70 @@
+// [TYPE-ANY-INSIDE] [ERR-PAYLOAD] A list can hold results, and each stays a
+// result whatever it holds (#935). The list was typed by what a `Success`
+// carries: results of `any` were read as boxes and crashed, and results of a
+// sized number did not compile.
+fn boxed(x: any) -> Result<any, string> = Success { value: x }
+fn failed(x: any) -> Result<any, string> = Error { message: "bad ${x}" }
+fn small(x) -> Result<int32, string> = Success { value: x }
+fn real(x) -> Result<float32, string> = Success { value: x }
+fn whole(x) = if x > 0 {
+    Success { value: x }
+} else {
+    Error { message: "low" }
+}
+fn nested(x) -> Result<Result<int, string>, string> = Success { value: whole(x) }
+
+fn shown(r: Result<any, string>) = match r {
+    Success { value } => "ok ${value}"
+    Error { message } => message
+}
+
+fn shownAll(rs: List<Result<any, string>>) = "${rs}"
+
+fn unwrapped(r) = match r {
+    Success { value } => shown(value)
+    Error { message } => message
+}
+
+fn at(rs, index) = match listGet(rs, index) {
+    Success { value } => shown(value)
+    Error { message: _ } => "missing"
+}
+
+test("a list of results of any keeps each result", fn() => {
+    let results = [boxed(1), failed(2), boxed("t")]
+    check("text", "[Success(1), Error(bad 2), Success(t)]", "${results}")
+    check("each", "ok 1 bad 2 ok t", "${at(results, 0)} ${at(results, 1)} ${at(results, 2)}")
+    check("past the end", "missing", at(results, 3))
+    check("nested", "[[Success(5)], [Error(bad 6)]]", "${[[boxed(5)], [failed(6)]]}")
+})
+
+test("a pattern takes a result out of a list", fn() => {
+    let one = [boxed(4)]
+    check("only", "ok 4", match one {
+        [only] => shown(only)
+        _ => "none"
+    })
+})
+
+test("a list of results of a sized number compiles and reads back", fn() => {
+    let sizes = [small(3), small(4)]
+    check("int32", "[Success(3), Success(4)]", "${sizes}")
+    check("float32", "[Success(1.5)]", "${[real(1.5)]}")
+    let second = match listGet(sizes, 1) {
+        Success { value } => match value {
+            Success { value } => "${value}"
+            Error { message } => message
+        }
+        Error { message: _ } => "missing"
+    }
+    check("second", "4", second)
+})
+
+test("a result of a plain value becomes one of any at every depth", fn() => {
+    let plain = [whole(7), whole(0)]
+    check("list", "[Success(7), Error(low)]", shownAll(plain))
+    check("written in place", "[Success(6)]", shownAll([whole(6)]))
+    check("one inside another", "ok 4", unwrapped(nested(4)))
+    check("the inner one failed", "low", unwrapped(nested(0)))
+    check("none", "[]", shownAll([]))
+})

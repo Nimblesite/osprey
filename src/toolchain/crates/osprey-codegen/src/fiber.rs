@@ -145,7 +145,7 @@ fn is_any_channel(ch: &Value) -> bool {
     ch.fiber_elem == Some(LType::Any)
         || ch
             .element_type(osprey_types::names::CHANNEL)
-            .is_some_and(|ty| crate::types::ltype_of(&ty) == LType::Any)
+            .is_some_and(|ty| ty.is_named(osprey_types::names::ANY))
 }
 
 fn resolve_handle_elem(cg: &Codegen, handle: &mut Value) {

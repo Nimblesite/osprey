@@ -32,7 +32,6 @@ pub(crate) struct DeferredClosure {
     lambda_envs: HashMap<String, super::Environment>,
     call_aliases: HashMap<String, String>,
     inlining: HashSet<String>,
-    value_discarded: bool,
 }
 
 impl DeferredClosure {
@@ -63,7 +62,6 @@ impl DeferredClosure {
             lambda_envs: cg.lambda_envs.clone(),
             call_aliases: cg.call_aliases.clone(),
             inlining: cg.inlining.clone(),
-            value_discarded: cg.value_discarded,
         }
     }
 }
@@ -89,7 +87,6 @@ fn emit_deferred(cg: &mut Codegen, job: DeferredClosure) -> Result<()> {
     let saved_lambda_envs = std::mem::replace(&mut cg.lambda_envs, job.lambda_envs);
     let saved_aliases = std::mem::replace(&mut cg.call_aliases, job.call_aliases);
     let saved_inlining = std::mem::replace(&mut cg.inlining, job.inlining);
-    let saved_discarded = std::mem::replace(&mut cg.value_discarded, job.value_discarded);
     let definition = Definition {
         parameters: &job.parameters,
         body: &job.body,
@@ -98,7 +95,6 @@ fn emit_deferred(cg: &mut Codegen, job: DeferredClosure) -> Result<()> {
         source_name: job.source_name.as_deref(),
     };
     let result = emit_closure_fn(cg, &job.fn_name, &job.cell_ty, &job.caps, &definition);
-    cg.value_discarded = saved_discarded;
     cg.inlining = saved_inlining;
     cg.call_aliases = saved_aliases;
     cg.lambda_envs = saved_lambda_envs;

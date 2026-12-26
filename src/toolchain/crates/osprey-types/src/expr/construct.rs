@@ -145,12 +145,13 @@ impl Checker {
             // pin the instance's fresh variables, resolving names against the
             // enclosing function's type-parameter binder. Implements
             // [TYPE-GENERICS-DECL].
+            let written = !type_args.is_empty() && type_args.len() == args.len();
             if !type_args.is_empty() {
-                if type_args.len() == args.len() {
+                if written {
                     let binder = self.current_fn_typarams.clone();
                     for (a, te) in args.iter().zip(type_args) {
-                        let written = self.written_type_argument(te, &binder, te.position);
-                        self.push_unify(a, &written);
+                        let argument = self.written_type_argument(te, &binder, te.position);
+                        self.push_unify(a, &argument);
                     }
                 } else {
                     self.errors.push(TypeError::type_arguments(
@@ -164,8 +165,16 @@ impl Checker {
             let dmap: BTreeMap<String, Type> = declared.into_iter().collect();
             for fa in fields {
                 let vt = self.infer_expr(&fa.value, env);
-                if let Some(dt) = dmap.get(&fa.name) {
-                    self.push_stored(dt, &vt);
+                match dmap.get(&fa.name) {
+                    // The type of the slot is written, so the value in it is
+                    // converted as an annotated binding's is
+                    // ([TYPE-ANY-INSIDE]).
+                    Some(dt) if written => {
+                        let slot = self.ctx.apply(dt);
+                        self.push_assign(&slot, &vt);
+                    }
+                    Some(dt) => self.push_stored(dt, &vt),
+                    None => {}
                 }
             }
             self.check_ctor_fields(name, fields, &dmap);

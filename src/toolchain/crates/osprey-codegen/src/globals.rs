@@ -396,11 +396,7 @@ pub(crate) fn assign(cg: &mut Codegen, name: &str, value: Value) -> Result<()> {
     // As in [`publish`]: the slot is read back as a runtime List handle, so a
     // flat literal must be materialized before it is stored, never after.
     let value = crate::listlit::escaping(cg, value);
-    let incoming = if slot.cell {
-        crate::cast::coerce_to(cg, value, held)?
-    } else {
-        crate::cast::coerce_param(cg, value, &slot.sig)?
-    };
+    let incoming = crate::cast::coerce_param(cg, value, &slot.sig)?;
     if held.is_managed_ptr() {
         if cg.ownership.on {
             // The location takes the one reference a fresh value brings; the

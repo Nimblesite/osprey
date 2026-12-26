@@ -55,6 +55,18 @@ impl Linkage {
 }
 
 impl Codegen {
+    /// Lower `emit` where the value it gives is `discarded` or is used.
+    pub(crate) fn discarding<T>(
+        &mut self,
+        discarded: bool,
+        emit: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let outer = std::mem::replace(&mut self.value_discarded, discarded);
+        let lowered = emit(self);
+        self.value_discarded = outer;
+        lowered
+    }
+
     /// A fresh, module-unique handler-function id.
     pub(crate) fn next_handler_id(&mut self) -> usize {
         let id = self.handler_count;
@@ -133,6 +145,7 @@ impl Codegen {
         self.ownership.enter_nested();
         let saved = SavedFn {
             expression_type: self.expression_type.take(),
+            value_discarded: std::mem::take(&mut self.value_discarded),
             lines: std::mem::take(&mut self.cur_lines),
             block: std::mem::replace(&mut self.cur_block, String::from("entry")),
             regs: self.reg_count,
@@ -201,6 +214,7 @@ impl Codegen {
 
     fn restore_function(&mut self, saved: SavedFn) {
         self.expression_type = saved.expression_type;
+        self.value_discarded = saved.value_discarded;
         self.cur_lines = saved.lines;
         self.cur_block = saved.block;
         self.reg_count = saved.regs;

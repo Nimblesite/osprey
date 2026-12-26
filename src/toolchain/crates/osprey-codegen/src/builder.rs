@@ -326,6 +326,7 @@ pub(crate) type ObjField = (String, Value);
 /// Saved emission state of a suspended function (see [`Codegen::enter_nested_fn`]).
 pub(crate) struct SavedFn {
     expression_type: Option<Type>,
+    value_discarded: bool,
     lines: Vec<String>,
     block: String,
     regs: usize,

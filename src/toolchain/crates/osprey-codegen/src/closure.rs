@@ -549,7 +549,8 @@ fn spelling_with_env(cg: &Codegen, sig: &FnSig) -> (String, String) {
 /// Lower a closure body and emit its `ret` matching the signature's return
 /// discipline.
 fn closure_return(cg: &mut Codegen, body: &Expr, sig: &FnSig) -> Result<()> {
-    let bv = crate::expr::gen_body(cg, body)?;
+    let discarded = sig.5.as_ref() == Some(&osprey_types::Type::unit());
+    let bv = cg.discarding(discarded, |cg| crate::expr::gen_body(cg, body))?;
     crate::iter::reject_escape(cg, &bv)?;
     ret_as_sig(cg, bv, sig)
 }
@@ -582,10 +583,7 @@ pub(crate) fn emit_return(cg: &mut Codegen, value: &Value) {
 /// with the loop. The one shared lowering — GPU kernel bodies and
 /// monomorphised instantiation bodies fit their declared return slot alike.
 pub(crate) fn lower_fn_body(cg: &mut Codegen, body: &Expr, own: Option<&FnSig>) -> Result<Value> {
-    let outer = std::mem::replace(&mut cg.value_discarded, false);
-    let lowered = crate::expr::gen_body(cg, body);
-    cg.value_discarded = outer;
-    let value = lowered?;
+    let value = cg.discarding(false, |cg| crate::expr::gen_body(cg, body))?;
     // A body that never answers has no value to fit to the return type.
     if cg.tail.jumped || value.is_never() {
         cg.emit("unreachable");

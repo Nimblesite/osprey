@@ -1,0 +1,6 @@
+ok 1 - a list of results of any keeps each result
+ok 2 - a pattern takes a result out of a list
+ok 3 - a list of results of a sized number compiles and reads back
+ok 4 - a result of a plain value becomes one of any at every depth
+1..4
+# tests=4 passed=4 failed=0 skipped=0

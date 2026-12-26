@@ -73,9 +73,9 @@ fn tagged_constructor(
     Ok(typed_by_fields(cg, name, &types, made))
 }
 
-/// Box every value whose field is declared as a type parameter that this
-/// construction makes `any`, and what a function in a field returns there:
-/// each such field is read back as an `any` ([TYPE-ANY]).
+/// Convert every value whose field has an `any` in it once this construction
+/// settles the type parameters: such a field is read back as holding boxes at
+/// every depth ([TYPE-ANY], [TYPE-ANY-INSIDE]).
 pub(super) fn erase_parameters(
     cg: &mut Codegen,
     name: &str,
@@ -86,11 +86,8 @@ pub(super) fn erase_parameters(
     let erased = crate::structural_equals::erased_fields(cg, name, type_args, &types);
     let boxed = |(field, value): (String, Value)| {
         let value = match erased.get(&field) {
-            Some(Type::Fun { .. }) => {
-                super::fields::coerce_field(cg, value, name, &field, erased.get(&field))?
-            }
-            Some(_) => crate::cast::coerce_to(cg, value, LType::Any)?,
             None => value,
+            held => super::fields::coerce_field(cg, value, name, &field, held)?,
         };
         Ok((field, value))
     };

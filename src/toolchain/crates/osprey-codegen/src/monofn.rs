@@ -439,12 +439,7 @@ fn lower_body(
     match crate::tco::try_lower_self_tco(
         cg,
         &tco_in,
-        |cg, expr| {
-            let outer = std::mem::replace(&mut cg.value_discarded, false);
-            let res = crate::expr::gen_body(cg, expr);
-            cg.value_discarded = outer;
-            res
-        },
+        |cg, expr| cg.discarding(false, |cg| crate::expr::gen_body(cg, expr)),
         |cg, val| {
             let val = crate::expr::fit_lambda_return(cg, val, Some(sig))?;
             crate::closure::emit_return(cg, &val);
