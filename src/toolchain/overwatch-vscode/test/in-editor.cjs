@@ -11,7 +11,7 @@ const ROOT = vscode.workspace.workspaceFolders[0].uri.fsPath
 const at = (path) => vscode.Uri.file(join(ROOT, path))
 const CODE = at('src/slug.py')
 const TESTS = at('tests/test_slug.py')
-const REASON = '`slug` knows only `Hello, big wide World`, `Crème brûlée (2 pcs)`, and its nearest tests pass in every one of these.'
+const REASON = '`slug` has an answer of its own for `Hello, big wide World`, `Crème brûlée (2 pcs)`, and its nearest tests pass in every one of these.'
 const TO_TEST = 'Overwatch: see the test `test_slug`'
 const TO_JUDGE = 'Ask the judge about `slug`'
 
@@ -51,7 +51,7 @@ async function marks() {
   assert.deepEqual(problem.relatedInformation.map(({ location, message }) => [location.uri.fsPath, location.range.start.line, message]), [[TESTS.fsPath, 1, 'The test `test_slug`']])
   // The first line has the mark, so only the others explain it.
   assert.deepEqual(await texts(0), [])
-  assert.match((await texts(2)).join('\n'), /^`slug` knows only[^]*`test_slug` in `tests\/test_slug\.py:2`/)
+  assert.match((await texts(2)).join('\n'), /^`slug` has an answer of its own for[^]*`test_slug` in `tests\/test_slug\.py:2`/)
 }
 
 async function buttons() {

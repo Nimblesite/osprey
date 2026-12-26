@@ -270,11 +270,10 @@ module Lsp
             true => filterList (openAt (sess, path), \u => LspViews::isWithin (u, range))
         JsonArray (mapList (open, \u => LspViews::askJudge (uriIn params, u)))
 
-    // The functions of a file that the judge can be asked about: those that the
-    // source does not prove to be overfitted, and nobody left alone.
+    // The functions of a file that the judge can be asked about: all but those
+    // that their author left alone.
     openAt (sess, path) =
-        proven = mapList (filterList (findingsAt (sess, path), Judge::isProven), \f => f.code.id)
-        filterList (sess.index.units, \u => u.path == path && Types::isCode u.kind && !u.facts.suppressed && !listContains (proven, u.id))
+        filterList (sess.index.units, \u => u.path == path && Types::isCode u.kind && !u.facts.suppressed)
 
     // --- Commands ---
 

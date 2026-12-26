@@ -1,6 +1,6 @@
 //! Effect row calls.
 use super::{
-    eager_callback_slots, expression_name, expression_site, gpu_kernel_slot, iterator_consumer,
+    eager_callback_slots, expression_name, expression_site, gpu_kernel_slot,
     statically_named_callee, type_can_call, Analyzer, Callable, CallableEnv, Expr, ExprArgs,
     NamedArgument, Requirement, Summary, Value,
 };
@@ -282,12 +282,9 @@ impl Analyzer<'_> {
                     Vec::new(),
                 ));
             }
-            if iterator_consumer(name)
-                && let Some(iterator) = arguments
-                    .first()
-                    .and_then(|argument| self.value(argument, scope, env))
-            {
-                out.union(iterator.deferred);
+            // A call given nothing runs no pipeline, and is refused for its count.
+            if arguments.first().is_some() || !named_arguments.is_empty() {
+                out.union(self.consumed_pipeline(name, arguments, scope, env));
             }
             for index in eager_callback_slots(name).iter().copied() {
                 if let Some(argument) = arguments.get(index).or_else(|| {

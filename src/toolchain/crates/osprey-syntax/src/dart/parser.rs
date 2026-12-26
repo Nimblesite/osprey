@@ -868,11 +868,12 @@ impl Parser {
             self.errors.truncate(saved_errs);
             return None;
         };
+        let params = in_name_order(params);
         Some(DartStmt::Vars(vec![DartVar {
             name,
             ty: signature(&params, ret, pos).filter(|_| !generic),
             init: Some(DartExpr::Lambda {
-                params: in_name_order(params),
+                params,
                 body: Box::new(body),
                 pos,
             }),
@@ -1078,11 +1079,10 @@ pub(super) fn wrap_generator_stmts(mut body: Vec<DartStmt>, pos: Position) -> Ve
     out
 }
 
-/// The type of a function that takes `params` and answers `ret`, when every
-/// parameter is positional and has a type.
+/// The type of a function that takes `params` and answers `ret`, when a call
+/// gives every parameter and each has a type.
 fn signature(params: &[DartParam], ret: DartType, pos: Position) -> Option<DartType> {
-    let positional = |param: &DartParam| !param.is_named && !param.is_optional;
-    let typed = |param: &DartParam| param.ty.clone().filter(|_| positional(param));
+    let typed = |param: &DartParam| param.ty.clone().filter(|_| !param.is_optional);
     Some(DartType::Function {
         params: params.iter().map(typed).collect::<Option<_>>()?,
         ret: Box::new(ret),

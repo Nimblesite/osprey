@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-types/src/effect_rows/positivity.rs
++++ b/src/toolchain/crates/osprey-types/src/effect_rows/positivity.rs
+@@ -71,5 +71,5 @@ impl Positivity {
+         let mut mentioned = BTreeSet::new();
+         names_in(&field, &mut mentioned);
+-        let reached = self.closure(bound(taken, bindings));
++        let reached = bound(taken, bindings);
+         reached.contains(self.owner(constructor))
+             || reached.contains(ANY)

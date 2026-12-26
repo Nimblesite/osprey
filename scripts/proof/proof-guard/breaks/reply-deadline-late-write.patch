@@ -1,0 +1,9 @@
+--- a/src/toolchain/compiler/runtime/http_server_response.c
++++ b/src/toolchain/compiler/runtime/http_server_response.c
+@@ -76,5 +76,5 @@ static const char *const read_status_names[] = {
+ static int64_t write_time_left(uint64_t started) {
+   uint64_t now = HTTP_RESPONSE_CLOCK();
+-  if (started == 0 || now < started || now - started >= HTTP_WRITE_TIMEOUT_MS) {
++  if (started == 0 || now < started || now - started > HTTP_WRITE_TIMEOUT_MS + 1000) {
+     return 0;
+   }

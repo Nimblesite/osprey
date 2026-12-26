@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-types/src/capability_escape.rs
++++ b/src/toolchain/crates/osprey-types/src/capability_escape.rs
+@@ -143,5 +143,5 @@ impl Checker {
+         osprey_ast::freevars::free_idents(expression, &mut free);
+         free.into_iter()
+-            .find_map(|name| self.capability_source(&name, env))
++            .find_map(|name| env.carrier(&name).map(str::to_owned))
+     }
+ 

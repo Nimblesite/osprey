@@ -238,7 +238,7 @@ impl<'p> Scan<'p> {
         let site = self.runs(node, at);
         let made = self.make(site, 0, false);
         match node {
-            DartExpr::List(items, ..) | DartExpr::MapElements(items, _) => {
+            DartExpr::List(items, ..) | DartExpr::MapElements(items, ..) => {
                 let items: Vec<_> = items.iter().collect();
                 self.elements(made, &items, at);
             }

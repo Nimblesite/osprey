@@ -1016,10 +1016,7 @@ impl<'a> Lowerer<'a> {
             func.return_type.as_ref().map(awaited),
             Some(DartType::Nullable(_))
         );
-        let is_double = matches!(
-            func.return_type.as_ref().map(awaited),
-            Some(DartType::Named { name, .. }) if matches!(name.as_str(), "double" | "num")
-        );
+        let is_double = super::numbers::takes_double(func.return_type.as_ref().map(awaited));
         let previous = self.install_parameter_types(&func.params);
         let prev_fn = self.current_fn_name.replace(func.name.clone());
         let prev_void = std::mem::replace(&mut self.fn_ret.void, is_void);
@@ -1072,7 +1069,7 @@ impl<'a> Lowerer<'a> {
         let Some(init) = &field.init else {
             return;
         };
-        let value = self.lower_expr(init);
+        let value = self.lower_typed_value(init, field.ty.as_ref());
         let name = format!("{class_name}_{}", field.name);
         let ty = field.ty.as_ref().map(|t| self.lower_type(t));
         if is_const_dart_expr(init) {
@@ -1108,7 +1105,9 @@ impl<'a> Lowerer<'a> {
         let value = var
             .init
             .as_ref()
-            .map_or_else(super::nullable::null_expr, |init| self.lower_expr(init));
+            .map_or_else(super::nullable::null_expr, |init| {
+                self.lower_typed_value(init, var.ty.as_ref())
+            });
         out.push(if is_const_top_var(var) {
             Stmt::Let {
                 name: var.name.clone(),

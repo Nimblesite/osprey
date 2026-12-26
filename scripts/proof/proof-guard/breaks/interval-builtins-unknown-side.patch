@@ -1,0 +1,9 @@
+--- a/src/osprey/packages/bounded/src/builtins.ospml
++++ b/src/osprey/packages/bounded/src/builtins.ospml
+@@ -58,5 +58,5 @@ module Builtins
+         Words::Known first => match b
+             Words::Known second => Words::Known (Words::Bound(lo = min first.lo second.lo, hi = min first.hi second.hi))
+-            Words::Unknown => Words::Known (Words::Bound(lo = minInt (), hi = first.hi))
++            Words::Unknown => Words::Known first
+         Words::Unknown => match b
+             Words::Known second => Words::Known (Words::Bound(lo = minInt (), hi = second.hi))

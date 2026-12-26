@@ -124,7 +124,7 @@ function assertProofGraph(proof) {
   assert.match(readFileSync('scripts/proof/replay.sh', 'utf8'), /for backend in \$\{PROOF_BACKENDS:-gc arc wasm\}; do/)
   assert.match(proof, /path: \|\n\s+target\/proof\/\*\/emitted\/\n\s+target\/proof\/lemmas\/\n\s+if-no-files-found: error/)
   const ci = readFileSync('.github/workflows/ci.yml', 'utf8')
-  const coverage = ci.slice(ci.indexOf('  test-proof-coverage:'), ci.indexOf('\n  test-c-runtime:'))
+  const coverage = ci.slice(ci.indexOf('  test-proof-coverage:'), ci.indexOf('\n  test-proof-breaks:'))
   assert.match(coverage, /needs: \[changes, build, test-proof\]/)
   assert.match(coverage, /pattern: proof-emitted-\*\n\s+path: target\/proof\n\s+merge-multiple: true/)
   assert.match(coverage, /run: make _test_proof_coverage\n\s+env:\n\s+OSPREY_PREBUILT: "1"\n/)
@@ -140,4 +140,15 @@ function assertProofGraph(proof) {
   assert.deepEqual(steps(missing).map(({ run }) => run).filter(Boolean), ['bash scripts/proof/proof-guard.sh --missing'])
   assert.doesNotMatch(missing, /\bif:|needs:|continue-on-error|\|\|/)
   assert.match(ci, /^      - missing-proofs$/m)
+  // The list only grows: what shipped code owes is answered, never crossed off.
+  const owed = readFileSync('scripts/proof/proof-guard/owed.txt', 'utf8').split('\n').filter((line) => line.trim() && !line.startsWith('#'))
+  assert.ok(owed.length >= 33, `owed.txt holds ${owed.length} lines and had 33`)
+  // [PROOF-GUARD-TESTED] Every kind of runner that evidence.txt names is run, and nothing softens it.
+  const breaks = ci.slice(ci.indexOf('  test-proof-breaks:'), ci.indexOf('\n  missing-proofs:'))
+  const runners = readFileSync('scripts/proof/proof-guard/evidence.txt', 'utf8').split('\n').filter((line) => !line.startsWith('#'))
+    .map((line) => line.split('|').map((field) => field.trim())).filter(([, kind]) => kind === 'tested').map(([, , runner]) => runner.split(' ')[0])
+  assert.deepEqual([...breaks.matchAll(/breaks: bash scripts\/proof\/proof-guard-tested\.sh --run (\w+)$/gm)].map(([, kind]) => kind).sort(), [...new Set(runners)].sort())
+  assert.match(breaks, /run: \$\{\{ matrix\.breaks \}\}\n/)
+  assert.doesNotMatch(breaks, /continue-on-error|\|\|/)
+  assert.match(ci, /^      - test-proof-breaks$/m)
 }

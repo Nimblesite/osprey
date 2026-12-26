@@ -5,7 +5,7 @@ use super::ast::{DartArg, DartExpr, DartType};
 use super::built::ident;
 use super::collection_made::element_at;
 use super::collection_ops::{Held, Kind};
-use super::collection_writes::{named, writes_receiver, Write};
+use super::collection_writes::{named, writes_receiver, written_places, Write};
 use super::lower::Lowerer;
 use super::lower_forms::let_stmt;
 use super::parser_stmt::expr_stmt;
@@ -13,26 +13,33 @@ use osprey_ast::{Expr, Position, Stmt};
 
 impl Lowerer<'_> {
     /// `place` over names, so that reading and writing it runs its indexes and
-    /// calls once.
+    /// calls once. `later` is what runs behind it, which may assign a local it
+    /// is indexed by.
     pub(super) fn steady(
         &mut self,
         place: &DartExpr,
+        later: &[&DartExpr],
         pos: Position,
         out: &mut Vec<Stmt>,
     ) -> DartExpr {
         match place {
             DartExpr::NullCheck(inner, at) => {
-                DartExpr::NullCheck(Box::new(self.steady(inner, pos, out)), *at)
+                DartExpr::NullCheck(Box::new(self.steady(inner, later, pos, out)), *at)
             }
-            DartExpr::Index { target, index, pos } => DartExpr::Index {
-                target: Box::new(self.steady(target, *pos, out)),
-                index: Box::new(self.evaluated(index, None, *pos, out)),
-                pos: *pos,
-            },
+            DartExpr::Index { target, index, pos } => {
+                let behind = [&[index.as_ref()], later].concat();
+                let target = self.steady(target, &behind, *pos, out);
+                let later = later.iter().copied();
+                DartExpr::Index {
+                    target: Box::new(target),
+                    index: Box::new(self.settled(index, later, None, (*pos, &mut *out))),
+                    pos: *pos,
+                }
+            }
             // `rows[f()].last`, a place of the list that is in `rows`.
             DartExpr::Field { target, field } if self.is_list_end(target, field) => {
                 DartExpr::Field {
-                    target: Box::new(self.steady(target, pos, out)),
+                    target: Box::new(self.steady(target, later, pos, out)),
                     field: field.clone(),
                 }
             }
@@ -47,7 +54,8 @@ impl Lowerer<'_> {
                 value,
                 ..
             } if op == "??" => {
-                let target = self.steady(target, pos, out);
+                let later = [&[value.as_ref()], later].concat();
+                let target = self.steady(target, &later, pos, out);
                 let filled = DartExpr::Assign {
                     target: Box::new(target.clone()),
                     op: Some(op.clone()),
@@ -60,7 +68,7 @@ impl Lowerer<'_> {
             }
             // `m.putIfAbsent(k, () => []).add(v)`.
             DartExpr::Call { callee, args, .. } => self
-                .steady_absent(callee, args, pos, out)
+                .steady_absent(callee, args, later, (pos, &mut *out))
                 .unwrap_or_else(|| place.clone()),
             _ => place.clone(),
         }
@@ -76,16 +84,18 @@ impl Lowerer<'_> {
         &mut self,
         callee: &DartExpr,
         args: &[DartArg],
-        pos: Position,
-        out: &mut Vec<Stmt>,
+        later: &[&DartExpr],
+        (pos, out): (Position, &mut Vec<Stmt>),
     ) -> Option<DartExpr> {
         let (DartExpr::Field { target, field }, [key, make]) = (callee, args) else {
             return None;
         };
         let ty = self.expression_type_hint(target)?.non_nullable().clone();
         (field == "putIfAbsent" && Kind::of(&ty) == Some(Kind::Map)).then_some(())?;
-        let map = self.steady(target, pos, out);
-        let key = self.evaluated(&key.value, None, pos, out);
+        let behind = [&[&key.value, &make.value], later].concat();
+        let map = self.steady(target, &behind, pos, out);
+        let later = later.iter().copied();
+        let key = self.settled(&key.value, later, None, (pos, &mut *out));
         let slot = element_at(&map, &key, &ty, pos);
         let args = [key, make.value.clone()].map(|value| DartArg { name: None, value });
         let write = Write {
@@ -215,8 +225,8 @@ impl Lowerer<'_> {
         ty.is_some_and(|ty| Kind::of(&ty).is_some())
     }
 
-    /// `xs..add(1)..sort()` as a value: a collection written section by section
-    /// and then put back where `xs` is, when it is somewhere.
+    /// `xs..add(1)..sort()` as a value: each section runs on the collection
+    /// where `xs` is, as a later one may read it there, or on a new collection.
     pub(super) fn collection_cascade(&mut self, expr: &DartExpr, pos: Position) -> Option<Expr> {
         let (receiver, sections) = super::lower_forms::cascade_steps(expr);
         let ty = self.expression_type_hint(receiver)?.non_nullable().clone();
@@ -225,19 +235,31 @@ impl Lowerer<'_> {
         if written && let Some(refused) = self.refuse_unseen(pos) {
             return Some(refused);
         }
+        let later: Vec<_> = sections.iter().map(|(section, _)| *section).collect();
+        let rebound = super::branch_effects::rebound_in(later.iter().copied());
+        let mut roots = written_places(receiver).filter_map(named);
+        if written && roots.any(|root| rebound.contains(root)) {
+            let construct = "a cascade that gives its own variable another value";
+            return Some(self.unlowered(construct, pos));
+        }
         let mut ran = Vec::new();
         let name = self.in_order(&mut ran, |this, ran| {
-            let place = this.steady(receiver, pos, ran);
-            let name = this.bound(&place, &ty, pos, ran);
-            for (section, at) in sections.into_iter().rev() {
-                this.lower_into(&expr_stmt(on_name(section, &name), at), ran);
+            let place = this.steady(receiver, &later, pos, ran);
+            let stays = written && is_place(&place);
+            let on = if stays {
+                place
+            } else {
+                ident(&this.bound(&place, &ty, pos, ran))
+            };
+            for (section, at) in sections.iter().rev() {
+                this.lower_into(&expr_stmt(on_place(section, &on), *at), ran);
             }
-            if written && is_place(&place) {
-                this.store(&place, &name, pos, ran);
+            match &on {
+                DartExpr::Ident(name) if !stays => name.clone(),
+                _ => this.bound(&on, &ty, pos, ran),
             }
-            name
         });
-        Some(self.after_statements(receiver, ran, Expr::Identifier(name), pos))
+        Some(self.after_statements(expr, ran, Expr::Identifier(name), pos))
     }
 }
 
@@ -250,14 +272,14 @@ fn is_place(place: &DartExpr) -> bool {
     }
 }
 
-/// The cascade section `..add(1)` on the variable `name`.
-fn on_name(section: &DartExpr, name: &str) -> DartExpr {
+/// The cascade section `..add(1)` on the collection in `place`.
+fn on_place(section: &DartExpr, place: &DartExpr) -> DartExpr {
     let mut own = section.clone();
     let mut target = &mut own;
     loop {
         target = match target {
             DartExpr::CascadeReceiver(_) => {
-                *target = ident(name);
+                *target = place.clone();
                 return own;
             }
             DartExpr::Call { callee: next, .. }

@@ -231,7 +231,7 @@ fn names_of(pattern: &Pattern, out: &mut Vec<String>) {
             for slot in elements {
                 names_of(slot, out);
             }
-            out.extend(rest.iter().cloned());
+            out.extend(osprey_ast::tail_binder(rest.as_deref()).map(str::to_owned));
         }
         other if !other.slot_binder().is_empty() => out.push(other.slot_binder().to_owned()),
         _ => {}
@@ -346,7 +346,7 @@ fn nested_list(
     let condition = cg.emit_reg(format!("icmp {operator} i64 {length}, {}", patterns.len()));
     guard(cg, &condition, failed);
     let mut captured = elements(cg, &value, patterns, failed)?;
-    if let Some(name) = rest {
+    if let Some(name) = osprey_ast::tail_binder(rest) {
         captured.push(Capture::Tail(name.into(), value, patterns.len()));
     }
     Ok(captured)

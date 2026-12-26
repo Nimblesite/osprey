@@ -152,6 +152,6 @@ CI runs every one of these proofs on each pull request that changes code. You ca
 
 A proof only covers what its theorem says. These do **not** show that the compiler frees memory correctly in **every** program. Until then, every other program is checked by tests: each test program runs in ownership mode and must finish with no memory left alive.
 
-Osprey keeps [a list of the proofs that are missing](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/proof-guard/missing.txt), and its build fails while a line is left on it.
+Osprey keeps [a list of what its shipped code still owes](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/proof-guard/owed.txt). Its build fails until each line has a proof, or a test that CI has seen fail with the code broken on purpose.
 
 Osprey is actively evolving. Try it on your own projects and see how it fits your work.

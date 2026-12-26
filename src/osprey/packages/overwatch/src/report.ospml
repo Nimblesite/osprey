@@ -42,12 +42,6 @@ module Report
     export renderLedger (report : Types::ScanReport) =
         join (mapList (report.ledger, \p => "${Types::standingLabel p.standing} ${p.code.id}\n"), "")
 
-    (** `x` with three decimal places. *)
-    export round3 (x : float) =
-        scaled = floatToInt (x * 1000.0 + 0.5) ?: 0
-        whole = try (intDiv (scaled, 1000)) ?: 0
-        "${whole}.${padStart (toString (satSub (scaled, satMul (whole, 1000))), 3, "0") ?: ""}"
-
     // --- Markdown ---
 
     (** `text` as inline code that is safe in a table cell. *)

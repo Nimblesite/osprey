@@ -1,0 +1,10 @@
+// [BUILTIN-ITER] [EFFECTS-PROVENANCE] `map` performs nothing. Its callback runs
+// where `toList` runs the pipeline, also inside a function that is handed one.
+fn counted(pipeline) = listLength(toList(pipeline))
+
+fn quiet(n: int) -> int ![] = range(0, n) |> map(fn(i) => intDiv(10, i)) |> toList |> listLength
+
+let built = {
+    range(0, 3) |> map(fn(i) => intDiv(10, i))
+}
+print("${counted(built)} ${quiet(3)}")

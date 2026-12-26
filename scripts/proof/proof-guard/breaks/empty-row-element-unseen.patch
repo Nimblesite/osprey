@@ -1,0 +1,8 @@
+--- a/src/toolchain/crates/osprey-types/src/effect_rows.rs
++++ b/src/toolchain/crates/osprey-types/src/effect_rows.rs
+@@ -418,5 +418,4 @@ impl Value {
+         self.fields
+             .values()
+-            .chain(self.element.as_deref())
+             .chain(self.result_payload.as_deref())
+             .chain(self.fiber_payload.as_deref())

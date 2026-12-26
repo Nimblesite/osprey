@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-ast/src/signature.rs
++++ b/src/toolchain/crates/osprey-ast/src/signature.rs
+@@ -13,5 +13,5 @@ impl EffectOperation {
+     #[must_use]
+     pub fn multiplicity(&self) -> Multiplicity {
+-        self.declared_multiplicity.unwrap_or_default()
++        self.declared_multiplicity.unwrap_or(Multiplicity::Many)
+     }
+ 

@@ -88,3 +88,5 @@ mod lowering_5;
 mod lowering_6;
 #[path = "ir_tests/symbolic.rs"]
 mod symbolic;
+#[path = "ir_tests/typed_bindings.rs"]
+mod typed_bindings;

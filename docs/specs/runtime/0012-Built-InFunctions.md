@@ -1085,6 +1085,10 @@ let result = spawnProcess("echo 'Hello'", processEventHandler)
 
 The callback may be any function value, including a lambda that captures its surroundings. A named function is passed as its code pointer; any other function value is passed as its closure, and the runtime calls the closure with its environment. The closure stays alive until `cleanupProcess` releases the handle, because the monitor thread may still call it. Before this, a lambda passed here was called as if it were plain code and the program crashed.
 
+### Effects in a process callback — [BUILTIN-PROCESS-EFFECTS]
+
+The callback runs on the process's own monitor thread, and the handlers around the `spawnProcess` or `spawnArgv` call answer the value operations it performs, as they do for a fiber. They stay alive for the callback after the scope that installed them has ended. Control operations and `div` are refused at compile time ([ERR-FIBER](../language/0011-LightweightFibersAndConcurrency.md#fibers-and-c-callbacks-err-fiber)). A spawn that has no memory left for the handlers is an `Error`. Issue [#932](https://github.com/Nimblesite/osprey/issues/932).
+
 ### `awaitProcess(processId: int) -> int`
 Waits for process completion and returns the termination status under
 [BUILTIN-PROCESS-STATUS]: the exit code (`0` to `255`) for a normal exit, `-N`

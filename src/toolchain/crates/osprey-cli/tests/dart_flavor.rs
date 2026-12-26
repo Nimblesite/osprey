@@ -1,8 +1,14 @@
 //! Dart flavor programs compiled and run end to end under GC and ARC.
 //! Implements [FLAVOR-DART-NULLABLE].
 
+#[path = "dart_flavor/arguments_in_turn.rs"]
+mod arguments_in_turn;
 #[path = "dart_flavor/arithmetic.rs"]
 mod arithmetic;
+#[path = "dart_flavor/block_scopes.rs"]
+mod block_scopes;
+#[path = "dart_flavor/calls_in_catch.rs"]
+mod calls_in_catch;
 #[path = "dart_flavor/casts.rs"]
 mod casts;
 #[path = "dart_flavor/caught_by_class.rs"]
@@ -35,6 +41,8 @@ mod core_values;
 mod declarations;
 #[path = "dart_flavor/declared_values.rs"]
 mod declared_values;
+#[path = "dart_flavor/double_places.rs"]
+mod double_places;
 #[path = "dart_flavor/dropped_values.rs"]
 mod dropped_values;
 #[path = "common/effect_execution.rs"]
@@ -53,6 +61,8 @@ mod exception_writes;
 mod exceptions;
 #[path = "dart_flavor/expression_writes.rs"]
 mod expression_writes;
+#[path = "dart_flavor/fallbacks.rs"]
+mod fallbacks;
 #[path = "dart_flavor/field_calls.rs"]
 mod field_calls;
 #[path = "dart_flavor/field_core_names.rs"]
@@ -83,6 +93,8 @@ mod map_order;
 mod map_puts;
 #[path = "dart_flavor/mapped_lists.rs"]
 mod mapped_lists;
+#[path = "dart_flavor/mixed_maps.rs"]
+mod mixed_maps;
 #[path = "dart_flavor/mutable_store.rs"]
 mod mutable_store;
 #[path = "dart_flavor/named_arguments.rs"]
@@ -107,6 +119,8 @@ mod own_core_names;
 mod own_errors;
 #[path = "dart_flavor/private_names.rs"]
 mod private_names;
+#[path = "dart_flavor/read_order.rs"]
+mod read_order;
 #[path = "dart_flavor/set_adds.rs"]
 mod set_adds;
 #[path = "dart_flavor/shadowed_locals.rs"]

@@ -4,9 +4,7 @@ namespace overwatch
 
 (** What each test passes in, to whatever it runs, followed through variables,
     loops over tables and parametrized tests. What a test expects is no input:
-    a text that stands beside an answer in an assertion is left out. Only texts
-    that look like data are kept; names and marks say nothing about where they
-    come from. *)
+    a text that stands beside an answer in an assertion is left out. *)
 module Inputs
     (** One text that a test passes in. `column` is -1 when it is known to be
         an input. Otherwise the text is one of several values that are passed on
@@ -191,7 +189,7 @@ module Inputs
 
     literal (f, i) =
         text = (Source::tok (f, i)).text
-        match Source::isText (f, i) && !Wording::isTag text && !Guards::isPiece (f, i)
+        match Source::isText (f, i) && !Guards::isPiece (f, i)
             true => [Value(text = text, column = -1, field = "")]
             false => []
 
@@ -465,7 +463,7 @@ module Inputs
         text = match several
             true => listGet (csvCells row, k) ?: ""
             false => row
-        match (several || k == 0) && !Wording::isTag text
+        match several || k == 0
             true => [Value(text = text, column = -1, field = "")]
             false => []
 

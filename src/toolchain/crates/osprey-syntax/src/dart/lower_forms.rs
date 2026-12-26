@@ -10,6 +10,10 @@ use osprey_ast::{
 
 /// The binder a cascade's receiver is held in while its sections run.
 const CASCADE_BINDER: &str = "__dart#cascade";
+/// What an index of a `null` raises.
+const INDEXED_NULL: &str = "NoSuchMethodError: The method '[]' was called on null.";
+/// What an index raises where the run finds no map it can read.
+const UNTYPED_MAP: &str = "UnimplementedError: an index of a value that is no map of numbers, texts or `dynamic` values, where the program does not say its type";
 
 impl Lowerer<'_> {
     pub(super) fn lower_index(
@@ -29,17 +33,8 @@ impl Lowerer<'_> {
                 super::stdlib_methods::list_element_of(&owner).cloned()
             })
             .map(|ty| self.lower_type(&ty));
-        let is_erased_map = self.expression_type_hint(target).is_some_and(|ty| {
-            matches!(
-                DartType::non_nullable(&ty),
-                DartType::Named { name, args, .. }
-                    if args.is_empty() && matches!(name.as_str(), "Object" | "dynamic")
-            )
-        }) && self.expression_type_hint(index).is_some_and(|ty| {
-            matches!(DartType::non_nullable(&ty), DartType::Named { name, .. } if name == "String")
-        });
-        if is_erased_map {
-            return self.lower_erased_map_index(target, index);
+        if self.reads_untyped_map(target, index) {
+            return self.lower_erased_map_index(target, index, pos);
         }
         let is_map = self.expression_type_hint(target).is_some_and(|ty| {
             matches!(
@@ -55,7 +50,7 @@ impl Lowerer<'_> {
             let map_expr = self.lower_expr(target);
             let key_expr = self.lower_key_of(target, index);
             let get = positional_call("mapGet", vec![map_expr, key_expr]);
-            return nullable::result_as_nullable(get);
+            return self.lower_map_read(target, get);
         }
         let target = self.lower_expr(target);
         let index = self.lower_expr(index);
@@ -72,38 +67,59 @@ impl Lowerer<'_> {
         )
     }
 
-    fn lower_erased_map_index(&mut self, target: &DartExpr, index: &DartExpr) -> Expr {
-        let src_nullable = matches!(
-            self.expression_type_hint(target),
-            Some(DartType::Nullable(_))
-        );
-        let map_expr = self.lower_expr(target);
-        let key_expr = self.lower_key_of(target, index);
-        let mut map_ty = osprey_ast::TypeExpr::named("Map");
-        map_ty.generic_params = vec![
-            osprey_ast::TypeExpr::named("string"),
-            osprey_ast::TypeExpr::named("any"),
-        ];
-        let typed = Pattern::TypeAnnotated {
-            name: "__dart#em".to_owned(),
-            ty: map_ty,
+    /// `get`, a lookup in `map`, as Dart's `V?`: `null` for a key that is not
+    /// there, and for one that was given `null`.
+    fn lower_map_read(&self, map: &DartExpr, get: Expr) -> Expr {
+        let map = self.expression_type_hint(map);
+        let held = map
+            .as_ref()
+            .and_then(|ty| super::map_keys::type_arguments(ty).get(1));
+        let value = Expr::Identifier("value".to_owned());
+        let value = match held {
+            Some(DartType::Nullable(_)) => value,
+            Some(ty) if super::lower_context::is_erased_type(ty) && self.project.is_some() => {
+                positional_call("dartHeld", vec![value])
+            }
+            _ => nullable::some_expr(value),
         };
-        let lookup = positional_call(
-            "mapGet",
-            vec![Expr::Identifier("__dart#em".to_owned()), key_expr],
-        );
-        let wrapped = match_success(
-            lookup,
-            None,
-            nullable::some_expr(Expr::Identifier("value".to_owned())),
-            nullable::null_expr(),
-        );
-        nullable::match_maybe_some(
-            src_nullable,
-            map_expr,
-            typed,
-            wrapped,
-            nullable::null_expr(),
+        match_success(get, None, value, nullable::null_expr())
+    }
+
+    /// Whether `target[index]` looks a text up in an `Object` or a `dynamic`.
+    pub(super) fn reads_untyped_map(&self, target: &DartExpr, index: &DartExpr) -> bool {
+        let hint = |expr| self.expression_type_hint(expr);
+        hint(target).is_some_and(|ty| super::lower_context::is_erased_type(ty.non_nullable()))
+            && is_dart_named(hint(index).as_ref(), "String")
+    }
+
+    /// `target[index]` where `target` is an `Object` or a `dynamic`: only the
+    /// run knows what its map holds. What it cannot look up is a `throw`.
+    fn lower_erased_map_index(
+        &mut self,
+        target: &DartExpr,
+        index: &DartExpr,
+        pos: Position,
+    ) -> Expr {
+        const MAP: &str = "__dart#em";
+        let hint = self.expression_type_hint(target);
+        let map = self.lower_expr(target);
+        let key = self.lower_key_of(target, index);
+        self.raises_null_check = true;
+        let mut held = super::synthetic_named("Option");
+        held.generic_params = vec![super::synthetic_named("any")];
+        let read = |map: Expr| {
+            let found = positional_call("dartHeldAt", vec![map, key]);
+            nullable::checked_result(found, UNTYPED_MAP, Some((held.clone(), pos)))
+        };
+        if !matches!(hint, Some(DartType::Nullable(_))) {
+            return read(map);
+        }
+        let read = read(Expr::Identifier(MAP.to_owned()));
+        nullable::match_some(
+            map,
+            MAP,
+            read,
+            super::faults::raise_as(INDEXED_NULL, Some((held, pos))),
         )
     }
 
@@ -706,6 +722,11 @@ impl Lowerer<'_> {
         let param_ty = as_expr
             .then(|| self.setter_param_type(receiver, field))
             .flatten();
+        let may_be_null = self.may_be_null(value);
+        let param_ty = param_ty.map(|ty| match ty {
+            DartType::Nullable(ty) if op.is_none() && !may_be_null => *ty,
+            ty => ty,
+        });
         let yielded = as_expr
             .then(|| self.bind_setter_temp(&assigned, param_ty.as_ref(), pos, &mut statements));
         let argument = yielded.clone().map_or(assigned, DartExpr::Ident);
@@ -776,30 +797,34 @@ impl Lowerer<'_> {
         None
     }
 
-    /// `{ … }` then `rest`, spliced into the enclosing body so the block's
-    /// assignments stay visible after it; a block's own declarations would
-    /// leak that way, so those are rejected.
-    pub(super) fn lower_block_stmt(
+    /// `{ inner }` then `rest` as statements of the enclosing body, so the
+    /// block's writes stay visible after it. A name the block declares would
+    /// leak that way: where that name means something else outside, the block
+    /// is a branch that is always taken, which hands on what it writes.
+    pub(super) fn opened_block(
         &mut self,
         inner: &[DartStmt],
         rest: &[DartStmt],
         pos: Position,
-        out_stmts: &mut Vec<Stmt>,
-    ) -> Option<Expr> {
-        if inner.iter().any(|s| matches!(s, DartStmt::Vars(_))) {
-            if inner_block_escapes(inner, &self.bindings) {
-                return self.unlowered_stmt("block statements that declare variables", pos);
-            }
-            let scoped = self.lower_block(inner, pos);
-            out_stmts.push(Stmt::Expr {
-                value: scoped,
-                doc: None,
-                position: Some(pos),
-            });
-            return None;
+    ) -> Vec<DartStmt> {
+        let is_outside = |name: &String| {
+            self.bindings.contains_key(name) || super::static_cells::mentions(rest, name)
+        };
+        let mut declared = super::branch_effects::declared_by(inner).into_iter();
+        if !declared.any(|name| is_outside(&name)) {
+            return [inner, rest].concat();
         }
-        let joined = [inner, rest].concat();
-        Some(self.lower_stmts_into(&joined, std::mem::take(out_stmts), pos))
+        if super::try_lower::always_exits(inner) {
+            let construct = "leaving a block that declares a name used around it";
+            drop(self.unlowered(construct, pos));
+        }
+        let taken = DartStmt::If {
+            cond: DartExpr::Bool(true),
+            then_branch: inner.to_vec(),
+            else_branch: None,
+            pos,
+        };
+        [&[taken], rest].concat()
     }
 
     /// Reports `construct` at `pos` as not supported yet.
@@ -818,46 +843,6 @@ impl Lowerer<'_> {
         });
         super::lower_expr::unit_expr()
     }
-}
-
-fn inner_block_escapes(
-    stmts: &[DartStmt],
-    outer: &std::collections::BTreeMap<String, Option<DartType>>,
-) -> bool {
-    let mut local_shadow = std::collections::BTreeSet::new();
-    for stmt in stmts {
-        match stmt {
-            DartStmt::Vars(vars) => {
-                for v in vars {
-                    let _ = local_shadow.insert(v.name.as_str());
-                }
-            }
-            DartStmt::Assign { name, .. }
-                if !local_shadow.contains(name.as_str()) && outer.contains_key(name) =>
-            {
-                return true;
-            }
-            DartStmt::Return(..) | DartStmt::Break(_) | DartStmt::Continue(_) => return true,
-            DartStmt::If {
-                then_branch,
-                else_branch,
-                ..
-            } => {
-                if inner_block_escapes(then_branch, outer)
-                    || else_branch
-                        .as_deref()
-                        .is_some_and(|e| inner_block_escapes(e, outer))
-                {
-                    return true;
-                }
-            }
-            DartStmt::Block(inner, _) if inner_block_escapes(inner, outer) => {
-                return true;
-            }
-            _ => {}
-        }
-    }
-    false
 }
 
 fn is_dart_named(hint: Option<&DartType>, want: &str) -> bool {
@@ -1019,31 +1004,12 @@ fn cascade_assignment_diagnostic(
 }
 
 impl Lowerer<'_> {
-    /// An argument to a `double` parameter: an integer literal is the double
-    /// it denotes, as in Dart. Only literals a double holds exactly convert;
-    /// any other value lowers unchanged and is checked by its type.
+    /// `value`, where Dart may want a `double` ([FLAVOR-DART-ARITH]).
     pub(super) fn lower_numeric_arg(&mut self, value: &DartExpr, is_double: bool) -> Expr {
-        match (value, is_double) {
-            (DartExpr::Int(n), true) => match i32::try_from(*n) {
-                Ok(exact) => Expr::Float(f64::from(exact)),
-                Err(_) => self.lower_expr(value),
-            },
-            (DartExpr::Unary { op, operand }, true)
-                if op == "-" && matches!(operand.as_ref(), DartExpr::Int(_)) =>
-            {
-                if let DartExpr::Int(n) = operand.as_ref()
-                    && let Ok(exact) = i32::try_from(*n)
-                {
-                    Expr::Unary {
-                        op: "-".to_owned(),
-                        operand: Box::new(Expr::Float(f64::from(exact))),
-                    }
-                } else {
-                    self.lower_expr(value)
-                }
-            }
-            _ => self.lower_expr(value),
-        }
+        let widened = is_double
+            .then(|| super::numbers::as_double(value))
+            .flatten();
+        self.lower_expr(widened.as_ref().unwrap_or(value))
     }
 }
 

@@ -76,13 +76,27 @@ impl<'p> Frame<'p> {
     /// `cache`.
     pub(super) fn uses(&self, name: &str, cache: Option<Cache<'_>>) -> bool {
         let used = |stmts: &[DartStmt]| mentions_but(stmts, name, cache);
+        // What stands behind `name = value;` reads another value.
+        let read = |stmts: &[DartStmt]| {
+            let anew = stmts.iter().enumerate().find_map(|(at, stmt)| match stmt {
+                DartStmt::Assign {
+                    name: to,
+                    op: None,
+                    value,
+                    ..
+                } if to == name => Some((stmts.get(..at)?, value)),
+                _ => None,
+            });
+            let before = |(before, value)| used(before) || used(&[evaluated(value)]);
+            used(stmts) && anew.is_none_or(before)
+        };
         match self {
-            Self::Block(stmts, started) => used(stmts.get(*started..).unwrap_or(&[])),
+            Self::Block(stmts, started) => read(stmts.get(*started..).unwrap_or(&[])),
             Self::Each(each) => used(&each.body),
             Self::Loop(lp) => used(&[DartStmt::Loop((*lp).clone())]),
             Self::Function(_) => false,
             Self::Rest(exprs) => exprs.iter().any(|expr| used(&[evaluated(expr)])),
-            Self::Next(bodies) => bodies.iter().any(|body| used(body)),
+            Self::Next(bodies) => bodies.iter().any(|body| read(body)),
         }
     }
 }

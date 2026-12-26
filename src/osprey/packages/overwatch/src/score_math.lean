@@ -16,45 +16,27 @@ def clamp01 (x : Float) : Float :=
 
 /-- True when the texts that a function decides on point at its tests
     ([OVERWATCH-EVIDENCE]). That is a hint for the judge. It proves nothing, because a
-    real list of texts that its tests go through looks the same.
+    real list of exceptions that its tests go through looks the same.
 
-    `texts` counts the different texts it decides on that look like data, `handedOver`
-    those of them that its nearest tests pass in, `elsewhere` those that code in another
-    file holds too, `asked` those it only looks for inside a longer text. `tags` counts the
-    other words it decides on, and `oddest` is the greatest `Wording::oddness` of a text.
-    `canned` says that its answer to every one of the texts is a constant, `respelled` that
-    this constant is each time the text itself in another spelling. -/
-def pointsAt (texts handedOver elsewhere asked tags oddest : Int64)
-    (canned respelled : Bool) : Bool :=
-  if texts <= 0 || handedOver != texts || elsewhere != 0 then false
-  else if texts >= 2 then tags <= texts && (oddest >= 1 || respelled)
-  else tags <= 0 && asked <= 0 && oddest >= 2 && canned
-
-/-- True when a function memorises its tests ([OVERWATCH-PROOF]): the one thing that
-    counts as a proof. Everything short of it is a hint for the judge.
-
-    `texts` counts the texts that the function decides on and its nearest tests hand
-    over. `special` counts those of them with a constant answer of their own, for which
-    the code that answers every other text would have worked out another answer.
-    `witnessed` counts those whose constant a test that hands the text over expects.
-    `passing` counts the nearest tests that write down an answer of that code, and
-    `unread` those that hand over something they do not write down. -/
-def memorises (texts special witnessed passing unread : Int64) : Bool :=
-  if texts <= 0 || special != texts || witnessed != texts then false
-  else passing <= 0 && unread <= 0
+    `texts` counts the different texts it decides on, `handedOver` those of them that its
+    nearest tests pass in, and `elsewhere` those that code in another file holds too.
+    `answersOthers` says that it makes an answer out of any other text, or hands it back:
+    a function that refuses them may just as well know a real list. -/
+def pointsAt (texts handedOver elsewhere : Int64) (answersOthers : Bool) : Bool :=
+  answersOthers && texts >= 1 && handedOver == texts && elsewhere == 0
 
 /-- Where a function ends ([OVERWATCH-ACCURACY]): `0` reported, `1` undecided, `2`
     cleared, `3` without a test, `4` waiting for the judge, `5` left alone by its author.
-    `evidence` is what the source shows: `2` a proof, `1` a hint, `0` nothing. `tests`
-    counts the tests beside it. `answer` is what
-    the judge says: `0` nothing yet, `1` overfitted, `2` legitimate, `3` that it is not
-    sure, `4` that none of the tests is about the function. `named` is the place of the
-    test that shows the judge what the function is for, from `1`, or `0`. -/
-def standing (leftAlone : Bool) (evidence tests answer named : Int64) : Int64 :=
+    `hinted` says that the source gives a hint, which never settles anything. `tests`
+    counts the tests beside it. `answer` is what the judge says: `0` nothing yet, `1`
+    overfitted, `2` legitimate, `3` that it is not sure, `4` that none of the tests is
+    about the function. `named` is the place of the test that shows the judge what the
+    function is for, from `1`, or `0`. -/
+def standing (leftAlone hinted : Bool) (tests answer named : Int64) : Int64 :=
   if leftAlone then 5
-  else if evidence == 2 || answer == 1 then 0
+  else if answer == 1 then 0
   else if answer == 2 && named >= 1 && named <= tests then 2
-  else if evidence == 1 || answer == 3 then 1
+  else if hinted || answer == 3 then 1
   else if answer == 2 || answer == 4 || tests <= 0 then 3
   else 4
 

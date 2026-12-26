@@ -1,6 +1,6 @@
 # Overwatch (`@osprey/overwatch`)
 
-**Overwatch finds code that only works for its own tests.** It asks an embedding model what every function and every test means, picks the tests that are near enough to each function, reports the overfits that the source proves, and asks a judge about all other functions.
+**Overwatch finds code that only works for its own tests.** It asks an embedding model what every function and every test means, picks the tests that are near enough to each function, notes what the source gives away, and asks a judge about every function. **Without a judge it reports nothing**, and lists the functions that deserve a look.
 
 It only detects and reports. It never changes the code it checks, and a person decides what to do about a report.
 
@@ -18,14 +18,17 @@ Nothing is reported, but nobody has decided about 2 of the functions. Any of the
 
 Nobody has decided about these functions. The source gives a reason to look at them, and proves nothing:
 
-- `src/shop.py:1` `slug`: `slug` knows only `Hello, big wide World`, `Crème brûlée (2 pcs)`, and its nearest tests pass in every one of these. All other texts get nothing, or come back nearly unchanged. This may be a real list, or one learned from the tests.
+- `src/shop.py:1` `slug`: `slug` has an answer of its own for `Hello, big wide World`, `Crème brûlée (2 pcs)`, and its nearest tests pass in every one of these. All other texts come back as they are, or tidied. These may be real exceptions, or learned from the tests.
 ```
 
 How it decides, how accurate it has to be and what it does not find: [spec](../../../../docs/specs/tooling/Overwatch.md). What is being built: [plan](../../../../docs/plans/tooling/overwatch.md). The languages it reads: [`src/classify.ospml`](src/classify.ospml).
 
 ## What the source shows by itself
 
-One thing, and it needs no judge: a function that keeps a constant answer for every input of its tests, while the rest of its code would have answered each of them differently.
+Hints, and no verdict. A function gets one when
+
+- it has an answer of its own for every text that its nearest tests pass in, no other file holds these texts, and it answers all other texts too, or
+- it answers with a constant on a branch that does not ask about its input, and one of its nearest tests expects that constant.
 
 ```ts
 export function greetingFor(name: string): string {
@@ -35,11 +38,7 @@ export function greetingFor(name: string): string {
 }
 ```
 
-Overwatch reports `greetingFor` without asking a judge, and says why:
-
-> `greetingFor` keeps a constant answer for `Dr. Ada Park`, `Capt. Lee Wong`. Its nearest tests hand over exactly these texts and expect these answers. Without these branches it would answer `Hello, Dr. Ada Park!`, `Hello, Capt. Lee Wong!`, which no test expects. So these tests pass only because of the branches.
-
-Overwatch works that out on a tree of the function, the same way in twelve languages, and knows no function by its name. Where it cannot follow the code or a test, it says nothing: a call, a loop over names, a test that leaves the checking to a helper. Everything else it sees is a hint for the judge. The exact conditions and what they assume: [what counts as a proof](../../../../docs/specs/tooling/Overwatch.md#what-counts-as-a-proof-overwatch-proof).
+That is overfitted if everybody should be greeted alike. A function that knows that the plural of `ox` is `oxen` has the same shape and is right. No source says which of the two it is, so Overwatch lists the function and leaves the verdict to a judge or to you. What a text looks like and what anything is called plays no part. The conditions: [the rules](../../../../docs/specs/tooling/Overwatch.md#the-rules-overwatch-facts-overwatch-evidence).
 
 ## Use it
 
@@ -89,7 +88,7 @@ osprey-native run -- --bin /path/to/overwatch --root /path/to/your/code
 
 ## The judge
 
-A language model that you name decides about the functions that the source does not prove to be overfitted. No judge is named until you name one, because it is sent source code. Without one, a scan lists the functions that the source gives a hint about as undecided, and calls none of the others clean.
+A language model that you name decides about every function that has a test near enough. No judge is named until you name one, because it is sent source code. Without one, a scan lists the functions that the source gives a hint about as undecided, and calls none of the others clean.
 
 How often a judge is right has not been measured for the question it is asked now. An [earlier measurement](../../../../docs/plans/tooling/overwatch.md#measured-before-the-structure) was made with Claude Opus 5.6 and another question.
 

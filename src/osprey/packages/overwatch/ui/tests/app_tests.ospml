@@ -151,7 +151,7 @@ module App_tests
     filters () =
         f = Model_tests::slug ()
         rep = Model_tests::shop ()
-        four = rep(findings = [f(id = "a", severity = "Proven"), f(id = "b"), f(id = "c")], undecided = [f(id = "d", severity = "Undecided")])
+        four = rep(findings = [f(id = "a"), f(id = "b"), f(id = "c")], undecided = [f(id = "d", severity = "Undecided")])
         s0 = Signals::setSelection (Signals::setReport (Signals::initial (), four), "c")
         found = tapped ("macos", s0, overwatch_ui::SetFilter(filterKey = "reported"))
         expect (found.stepStore.selection.selectedId, "c")

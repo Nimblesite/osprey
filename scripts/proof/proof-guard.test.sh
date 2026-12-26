@@ -376,29 +376,100 @@ fails "an allow line that matches nothing" "this line matches nothing, remove it
 fresh; line README.md 'The approach is proven in production.'; line guard/allow.txt 'README.md | proven in production |'
 fails "an allow line with no reason" "this line gives no reason"
 
-# Proofs that shipped code needs and does not have
+# What shipped code owes, and what answers it
 owe() {
-  fresh; put guard/missing.txt <<< "$1"
+  fresh; put guard/owed.txt <<< "$1"
   line .github/workflows/ci.yml '      - run: scripts/proof-guard.sh --missing'
 }
 fresh
-asked --missing passes "a repository that is owed no proof" "no proof is missing"
-put guard/missing.txt <<< '# file | what has to be proved'
-asked --missing passes "a list with no proof left on it" "no proof is missing"
+asked --missing passes "a repository that owes nothing" "no proof is missing"
+put guard/owed.txt <<< '# name | file | what it has to keep'
+asked --missing passes "a list with nothing on it" "no proof is missing"
+one='one-answer | src/app.osp | Every request gets one answer, and no answer goes out twice.'
+owe "$one"
+passes "an unanswered line that a job of its own fails for" "1 proofs are missing (0 of 1 proved, 0 tested)"
+asked --missing fails "an unanswered line" "- one-answer: Every request gets one answer, and no answer goes out twice."
+grep -qxF '  src/app.osp' "$work/out" || bad "an unanswered line: its file is not named"
+line guard/owed.txt 'even-double | src/Math.lean | Doubling a number never gives an odd one.'
+asked --missing fails "a second unanswered line" "2 proofs are missing"
+put guard/evidence.txt <<< 'even-double | proved | proofs/MathProofs.lean'
+asked --missing fails "one line answered with a proof" "1 proofs are missing (1 of 2 proved, 0 tested)"
+put guard/evidence.txt <<< 'even-double | proved | proofs/Gone.lean'
+fails "a proof the manifest does not have" "manifest.txt ties no proof 'proofs/Gone.lean' to shipped code"
+put guard/evidence.txt <<< 'even-double | proved | tests/fixtures/sample.lean'
+fails "a fixture given as a proof" "manifest.txt ties no proof 'tests/fixtures/sample.lean' to shipped code"
+put guard/evidence.txt <<< 'even-double | believed | proofs/MathProofs.lean'
+fails "evidence of an unknown kind" "evidence is 'proved' or 'tested' (got 'believed')"
+put guard/evidence.txt <<< 'odd-double | proved | proofs/MathProofs.lean'
+fails "an answer to nothing" "evidence.txt answers 'odd-double', which owed.txt does not have"
+owe "$one"; edit .github/workflows/ci.yml '/--missing/d'
+fails "unanswered lines that no workflow fails for" "no workflow runs 'proof-guard.sh --missing'"
+owe 'one-answer | src/gone.osp | Every request gets one answer, and no answer goes out twice.'
+fails "a line about a file that is gone" "owed.txt names src/gone.osp, which is not a tracked file"
+owe 'one-answer | src/app.osp | correct'
+fails "a line that says nothing" "owed.txt does not say what src/app.osp has to keep"
 owe 'src/app.osp | Every request gets one answer, and no answer goes out twice.'
-passes "a missing proof that a job of its own fails for" "1 proofs are missing"
-asked --missing fails "a missing proof" "- Every request gets one answer, and no answer goes out twice."
-grep -qxF '  src/app.osp' "$work/out" || bad "a missing proof: its file is not named"
-line guard/missing.txt 'src/Math.lean | Doubling a number never gives an odd one.'
-asked --missing fails "a second missing proof" "2 proofs are missing"
-edit .github/workflows/ci.yml '/--missing/d'
-fails "missing proofs that no workflow fails for" "no workflow runs 'proof-guard.sh --missing'"
-owe 'src/gone.osp | Every request gets one answer, and no answer goes out twice.'
-fails "a missing proof of a file that is gone" "missing.txt names src/gone.osp, which is not a tracked file"
-owe 'src/app.osp | correct'
-fails "a missing proof that says nothing" "does not say what has to be proved of src/app.osp"
-owe 'src/app.osp'
-fails "a missing proof with no property" "does not say what has to be proved of src/app.osp"
+fails "a line with no name" "'src/app.osp' is no name"
+owe "$one"; line guard/owed.txt "$one"
+fails "a name given twice" "owed.txt gives a name twice: one-answer"
+
+# A test answers only with a break of shipped code that makes it fail. The suite here is a make target that reads the code.
+break_of() { put "$1" < <(printf -- '--- a/%s\n+++ b/%s\n@@ -1 +1 @@\n-%s\n+%s\n' "$2" "$2" "$3" "$4"); }
+tested() {
+  owe 'box-kept | src/box.c | The box keeps the one value that was put into it.'
+  put src/box.c <<< 'int box(void) { return 1; }'
+  put src/lid.c <<< 'int lid(void) { return 1; }'
+  put tests/box_tests.c <<< 'static void t_box(void) { assert(box() == 1); }'
+  put scripts/make/tests.mk <<< 'C_TEST_SUITES := box_tests'
+  put Makefile < <(git -C "$repo" show HEAD:Makefile; cat <<'EOF'
+_build_c_suite_box_tests:
+	@! grep SYNTAX src/box.c
+_test_c_suite_box_tests:
+	@! grep -q CRASH src/box.c
+	@grep -q 'return 1' src/box.c || { echo "tests/box_tests.c:1: t_box: Assertion 'box() == 1' failed."; exit 1; }
+EOF
+)
+  break_of guard/box.patch src/box.c 'int box(void) { return 1; }' "${1:-int box(void) { return 2; \}}"
+  put guard/evidence.txt <<< 'box-kept | tested | c box_tests | box_tests.c t_box | guard/box.patch'
+  line .github/workflows/ci.yml '      - run: scripts/proof-guard-tested.sh --run c'
+}
+tried() {
+  local wanted=$1
+  cases=$((cases + 1))
+  if PROOF_GUARD_ROOT=$repo PROOF_GUARD_CONFIG=$repo/guard bash "$here/proof-guard-tested.sh" --run "${4:-c}" > "$work/out" 2>&1; then [ "$wanted" = passes ] || bad "$2: it passed"
+  else [ "$wanted" = fails ] || bad "$2: it failed"; fi
+  grep -qF -- "$3" "$work/out" || bad "$2: it did not say '$3'"
+  grep -qxF 'int box(void) { return 1; }' "$repo/src/box.c" || bad "$2: the break was left in shipped code"
+}
+tested
+asked --missing passes "a test that its break makes fail" "nothing is missing: 0 of 1 proved, 1 tested"
+tried passes "a test that notices the break" "1 breaks of shipped code were caught"
+tried fails "a group with no test" "evidence.txt has no test with the runner 'cargo'" cargo
+tested 'int box(void) { return 1; } // still right'
+tried fails "a test that passes with the break" "should fail and did not (pass)"
+tested 'int box(void) { SYNTAX }'
+tried fails "a break that does not compile" "should fail and did not (other)"
+tested 'int box(void) { CRASH }'
+tried fails "a break that crashes and fails no assertion" "should fail and did not (other)"
+tested; edit src/box.c 's/return 1/return 1 + 0/'
+fails "a break written for older code" "guard/box.patch no longer applies"
+tested; rm "$repo/guard/box.patch"
+fails "a test with no break" "its break 'guard/box.patch' is not a tracked file"
+tested; edit guard/evidence.txt 's/ t_box / t_lid /'
+fails "a test that nobody wrote" "the runner 'c box_tests' has no test 'box_tests.c t_lid'"
+tested; edit guard/evidence.txt 's/| c box_tests/| pytest box_tests/'
+fails "a runner that does not exist" "the runner 'pytest box_tests' has no test"
+tested; break_of guard/box.patch tests/box_tests.c 'static void t_box(void) { assert(box() == 1); }' 'static void t_box(void) { assert(0); }'
+fails "a break of the test itself" "guard/box.patch changes tests/box_tests.c, which is no shipped code"
+tested; break_of guard/box.patch src/lid.c 'int lid(void) { return 1; }' 'int lid(void) { return 2; }'
+fails "a break of another file only" "box-kept: no break changes src/box.c"
+tested; edit .github/workflows/ci.yml 's/- run: \(.*--run c\)$/# \1/'
+fails "breaks that no workflow tries" "no workflow runs 'proof-guard-tested.sh --run c'"
+# An Osprey suite inside a project runs with its project. This compiler refuses the file alone, as the real one does.
+tested; put tests/osprey.toml <<< 'entry = "main.osp"'; put tests/box.osp <<< 'test("keeps one value", fn() => expect(1, 1))'
+put osprey <<< '[ -d "$1" ] || exit 1; if grep -q "return 1" src/box.c; then echo "ok 1 - keeps one value"; else echo "not ok 1 - keeps one value"; fi'
+chmod +x "$repo/osprey"; edit guard/evidence.txt 's/| c box_tests | box_tests.c t_box |/| osprey tests\/box.osp | keeps one value |/'
+OSPREY="$repo/osprey" tried passes "a suite in a project" "1 breaks of shipped code were caught" osprey
 
 # Condemned files
 condemn() { fresh; put proofs/Old.lean <<< 'theorem about_a_copy (n : Nat) : n + 0 = n := rfl'; line guard/manifest.txt "proofs/Old.lean | condemned | waiting for the owner to approve the deletion | $1"; }

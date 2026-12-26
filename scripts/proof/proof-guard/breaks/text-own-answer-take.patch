@@ -1,0 +1,9 @@
+--- a/src/toolchain/compiler/runtime/string_runtime.c
++++ b/src/toolchain/compiler/runtime/string_runtime.c
+@@ -155,5 +155,5 @@ char *osp_string_take(const char *s, int64_t n) {
+     size_t len = (size_t)osp_strlen(s);
+     if (n <= 0) return osp_string_empty_internal();
+-    if ((size_t)n >= len) return osp_string_dup_internal(s, len);
++    if ((size_t)n >= len) return (char *)(uintptr_t)s;
+     return osp_string_dup_internal(s, osp_string_cut(s, (size_t)n));
+ }

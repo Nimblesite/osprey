@@ -5,7 +5,7 @@
 # for the inputs written in `EmittedBoundedIntervals.lean`: `ir_lean` translates
 # it, and every theorem replays in Osprey's proof kernel across gc, arc and
 # wasm32. Five planted faults of the package must be rejected. No theorem covers
-# every input, or the narrowing rules (scripts/proof/proof-guard/missing.txt).
+# every input, or the narrowing rules (scripts/proof/proof-guard/owed.txt).
 #   bounded-intervals-ir-lean.sh <osprey>
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)

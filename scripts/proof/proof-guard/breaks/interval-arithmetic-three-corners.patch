@@ -1,0 +1,8 @@
+--- a/src/osprey/packages/bounded/src/bounds.ospml
++++ b/src/osprey/packages/bounded/src/bounds.ospml
+@@ -23,5 +23,4 @@ module Bounds
+         checkedMul (a.lo, b.lo),
+         checkedMul (a.lo, b.hi),
+-        checkedMul (a.hi, b.lo),
+         checkedMul (a.hi, b.hi)]
+         match numbers corners

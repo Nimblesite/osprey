@@ -72,7 +72,7 @@ module Mcp
 
     toolList () = [
     tool ("overwatch_index", "Reads the functions and tests of the workspace, and has the embedding model say what each of them means. The first time that takes a while. When it is cut short, the next call goes on from there."),
-    tool ("overwatch_scan", "Compares each function with the tests nearest to it in meaning, and finds the ones that are made for these tests instead of computing an answer. `findings` are proven by the source or called overfitted by a judge. `undecided` lists those that the source points at without a proof: read them, but do not take them for findings. `standings` says where every function ended. Only `cleared` means that somebody found nothing wrong."),
+    tool ("overwatch_scan", "Compares each function with the tests nearest to it in meaning, and finds the ones that are made for these tests instead of computing an answer. `findings` are those that a judge calls overfitted. `undecided` lists those that the source gives a hint about: read them, but do not take them for findings. `standings` says where every function ended. Only `cleared` means that somebody found nothing wrong."),
     tool ("overwatch_inspect_symbol", "Shows one function with the tests nearest to it in meaning, what they pass in that it decides on, and where it ended."),
     tool ("overwatch_status", "Tells what the index holds, how many functions and tests have no vector yet, and how many files changed since.")
     ]

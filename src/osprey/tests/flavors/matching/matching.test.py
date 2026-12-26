@@ -398,6 +398,13 @@ def or_tail_size(xs):
         case _:
             return -1
 
+def or_open_ended(xs):
+    match xs:
+        case [1, *_] | [_, 1]:
+            return 1
+        case [] | [_, *_]:
+            return 2
+
 def or_tail_len(b):
     match b:
         case Wrap([_, *xs]) | Boxed([_, _, *xs]) | Nest([xs]):
@@ -437,6 +444,8 @@ def or_structure_case():
         or_on_axis(Pt(x=2, y=3)) == "plane",
         or_axis_pair(0, 8) == 8, or_axis_pair(9, 0) == 9, or_axis_pair(2, 3) == -1,
         or_tail_size([0]) == 0, or_tail_size([1, 8, 9]) == 2, or_tail_size([2, 9]) == -1, or_tail_size([]) == -1,
+        or_open_ended([1]) == 1, or_open_ended([1, 5, 6]) == 1, or_open_ended([5, 1]) == 1,
+        or_open_ended([5, 1, 1]) == 2, or_open_ended([5]) == 2, or_open_ended([]) == 2,
         or_short_list([]) == "short", or_short_list([9]) == "short", or_short_list([1, 2, 3, 4]) == "long 5",
         or_tail_len(Wrap(items=[1, 2, 3])) == 2, or_tail_len(Boxed(items=[1, 2, 3])) == 1,
         or_tail_len(Nest(items=[[4, 5, 6, 7]])) == 4,

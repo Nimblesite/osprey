@@ -46,7 +46,7 @@ mod visit;
 pub use documented::Documented;
 pub use handler_value::{handler_function, handler_value, Clauses};
 pub use multiplicity::{OperationTable, CONTROL_KEYWORD, REPLAYABLE_KEYWORD};
-pub use pattern::row_binders;
+pub use pattern::{row_binders, tail_binder};
 pub use resume::{resumes_on_one_path, statement_value};
 pub use stack::with_stack;
 pub use stage::STATIC_STAGE_KEYWORD;
@@ -127,6 +127,16 @@ impl TypeExpr {
     #[must_use]
     pub fn is_from_contract(&self) -> bool {
         self.position.is_some_and(|position| position.line == 0)
+    }
+
+    /// Whether this names `any` anywhere: it asks for an erased value, which
+    /// is stored as a box and never inferable away.
+    #[must_use]
+    pub fn mentions_any(&self) -> bool {
+        let parts = self.generic_params.iter().chain(&self.parameter_types);
+        let inner = [&self.array_element, &self.return_type];
+        let inner = inner.into_iter().filter_map(|part| part.as_deref());
+        self.name == "any" || parts.chain(inner).any(Self::mentions_any)
     }
 
     /// A bare named type like `Int` or `Ptr`.

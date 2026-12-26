@@ -3,13 +3,15 @@ Go: generics, a method on a generic type, function types in a struct, raw string
 
 code shop/shop.go:16-19 Find
 code shop/shop.go:21-30 Rate
-    decides on "slow, by sea" in line 26, answered with a constant
-    decides on "slow, \"by rail\"" in line 26, answered with a constant
+    decides on "slow, by sea" in line 26
+    decides on "slow, \"by rail\"" in line 26
     decides on "fast, by air" in line 6
-    weighs 1 plain words
+    decides on "slow" in line 7
 code shop/shop.go:32-39 each
 code shop/shop.go:41-41 quote
-    weighs 3 plain words
+    decides on "\"" in line 41
+    decides on "'" in line 41
+    decides on "{" in line 41
 test shop/shop_test.go:10-15 wantRate
 test shop/shop_test.go:17-30 TestRate
     passes in "fast, by air" from column 1, "slow, by sea" from column 1

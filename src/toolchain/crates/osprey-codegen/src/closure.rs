@@ -586,7 +586,8 @@ pub(crate) fn lower_fn_body(cg: &mut Codegen, body: &Expr, own: Option<&FnSig>) 
     let lowered = crate::expr::gen_body(cg, body);
     cg.value_discarded = outer;
     let value = lowered?;
-    if cg.tail.jumped {
+    // A body that never answers has no value to fit to the return type.
+    if cg.tail.jumped || value.is_never() {
         cg.emit("unreachable");
         return Ok(value);
     }

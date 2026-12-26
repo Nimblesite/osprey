@@ -1,0 +1,8 @@
+--- a/src/toolchain/compiler/runtime/http_server_response.c
++++ b/src/toolchain/compiler/runtime/http_server_response.c
+@@ -126,4 +126,5 @@ static int http_send_all(int socket_fd, const char *data, size_t length,
+     }
+     offset += (size_t)written;
++    started = HTTP_RESPONSE_CLOCK();
+   }
+   return 0;

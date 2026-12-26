@@ -169,17 +169,6 @@ pub(super) fn assign_if_null(current: Expr, value: Expr, hint: Option<&DartType>
     )
 }
 
-/// An Osprey `Result` read as Dart's `T?`: its failure is `null`.
-pub(super) fn result_as_nullable(value: Expr) -> Expr {
-    const PRESENT: &str = "__dart#present";
-    super::lower_forms::match_result(
-        value,
-        vec![PRESENT.to_owned()],
-        some_expr(Expr::Identifier(PRESENT.to_owned())),
-        null_expr(),
-    )
-}
-
 /// The operand compared with a literal `null` in `a == null`, `null != a` and
 /// the like, with whether the comparison asks for presence (`!=`).
 pub(super) fn null_test<'e>(

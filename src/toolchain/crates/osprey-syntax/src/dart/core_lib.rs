@@ -273,17 +273,53 @@ module Core {
     // Two halves of a UTF-16 pair are one character; half of one alone is none.
     fn dartJoinHalves(high: int, low: int) -> int = wrapAdd(wrapMul(wrapSub(high, 55296), 1024), wrapAdd(wrapSub(low, 56320), 65536))
     fn dartCharacter(code: int) -> string = fromCodePoint(code) ?: "\u{FFFD}"
-    fn dartCharacters(codes: List<int>, at: int, text: string) -> string = match listGet(codes, at) {
-        Error { message: _ } => text
-        Success { value: code } => {
-            let next = listGet(codes, wrapAdd(at, 1)) ?: 0
-            match code >= 55296 && code < 56320 && next >= 56320 && next < 57344 {
-                true => dartCharacters(codes, wrapAdd(at, 2), text + dartCharacter(dartJoinHalves(code, next)))
-                false => dartCharacters(codes, wrapAdd(at, 1), text + dartCharacter(code))
+    // `null` as an `any`. It always has this one type, so a read can tell it.
+    export fn dartHeldNull() -> any = {
+        let none: Option<int> = None
+        none
+    }
+    fn dartSome(held: any) -> Option<any> = Some { value: held }
+    fn dartSomeOf<V>(maybe: Option<V>, held: fn(V) -> Option<any>) -> Option<any> = match maybe {
+        Some { value } => held(value)
+        None => None
+    }
+    export fn dartHeld(held: any) -> Option<any> = match held {
+        number: Option<int> => dartSomeOf(number, fn(v) => dartSome(v))
+        _ => dartSome(held)
+    }
+    fn dartFound<V>(found: Result<V, string>, held: fn(V) -> Option<any>) -> Result<Option<any>, string> = match found {
+        Success { value } => Success { value: held(value) }
+        Error { message: _ } => Success { value: None }
+    }
+    // What `map` holds at `key`, where only the run knows the type of its values.
+    export fn dartHeldAt(map: any, key: string) -> Result<Option<any>, string> = match map {
+        m: Map<string, any> => dartFound(mapGet(m, key), dartHeld)
+        m: Map<string, int> => dartFound(mapGet(m, key), fn(v) => dartSome(v))
+        m: Map<string, float> => dartFound(mapGet(m, key), fn(v) => dartSome(v))
+        m: Map<string, bool> => dartFound(mapGet(m, key), fn(v) => dartSome(v))
+        m: Map<string, string> => dartFound(mapGet(m, key), fn(v) => dartSome(v))
+        m: Map<string, Option<any>> => dartFound(mapGet(m, key), fn(v) => v)
+        m: Map<string, Option<int>> => dartFound(mapGet(m, key), fn(v) => dartSomeOf(v, fn(held) => dartSome(held)))
+        m: Map<string, Option<float>> => dartFound(mapGet(m, key), fn(v) => dartSomeOf(v, fn(held) => dartSome(held)))
+        m: Map<string, Option<bool>> => dartFound(mapGet(m, key), fn(v) => dartSomeOf(v, fn(held) => dartSome(held)))
+        m: Map<string, Option<string>> => dartFound(mapGet(m, key), fn(v) => dartSomeOf(v, fn(held) => dartSome(held)))
+        _ => Error { message: "no map of single values" }
+    }
+    fn dartArePair(high: int, low: int) -> bool = high >= 55296 && high < 56320 && low >= 56320 && low < 57344
+    // The second half of a pair went in with the first.
+    fn dartCharacterAt(codes: List<int>, at: int) -> string = {
+        let code = listGet(codes, at) ?: 0
+        let next = listGet(codes, wrapAdd(at, 1)) ?: 0
+        match dartArePair(listGet(codes, wrapSub(at, 1)) ?: 0, code) {
+            true => ""
+            false => match dartArePair(code, next) {
+                true => dartCharacter(dartJoinHalves(code, next))
+                false => dartCharacter(code)
             }
         }
     }
-    export fn String_fromCharCodes(codes: List<int>) -> string = dartCharacters(codes, 0, "")
+    export fn String_fromCharCodes(codes: List<int>) -> string =
+        join(List_generate(listLength(codes), fn(at) => dartCharacterAt(codes, at)), "")
     // Dart's List.generate calls gen for 0 until count, in order.
     export fn List_generate<T>(count: int, gen: fn(int) -> T) -> List<T> = generatedFrom(0, count, gen, [])
     export fn List_filled<T>(count: int, value: T) -> List<T> = List_generate(count, fn(_index) => value)
@@ -351,7 +387,10 @@ module Core {
     }
     fn dartScalarText(v: any) -> Result<string, string> = match v {
         d: float => Success { value: dartDoubleText(d) }
-        _ => dartMapKey(v)
+        s: string => Success { value: s }
+        i: int => Success { value: toString(i) }
+        b: bool => Success { value: toString(b) }
+        _ => Error { message: "no text" }
     }
     // The text of a value whose type only the run knows ([FLAVOR-DART-SHOW]). An
     // enum case displays as its name. An object does not say its class, nor a
@@ -394,14 +433,20 @@ module Core {
     export fn dartText<T>(v: T) -> Result<string, string> = dartErasedText(v)
     export fn dartShow(v: any) -> string = dartScalarText(v) ?: toString(v)
     // Stops at the first match, as Dart does: `pred` may print, count or throw.
-    fn dartListFindFrom<T>(items: List<T>, pred: fn(T) -> bool, i: int) -> int = match listGet(items, i) {
-        Success { value: v } => match pred(v) {
+    // The step toward `end` is what tells a `catch` that it ends.
+    fn dartListFindFrom<T>(items: List<T>, pred: fn(T) -> bool, i: int, end: int) -> int = match i < end {
+        true => match dartListHolds(items, pred, i) {
             true => i
-            false => dartListFindFrom(items, pred, wrapAdd(i, 1))
+            false => dartListFindFrom(items, pred, wrapAdd(i, 1), end)
         }
-        Error { message: _ } => -1
+        false => -1
     }
-    export fn dartListIndexOfBy<T>(items: List<T>, pred: fn(T) -> bool) -> int = dartListFindFrom(items, pred, 0)
+    fn dartListHolds<T>(items: List<T>, pred: fn(T) -> bool, i: int) -> bool = match listGet(items, i) {
+        Success { value: v } => pred(v)
+        Error { message: _ } => false
+    }
+    export fn dartListIndexOfBy<T>(items: List<T>, pred: fn(T) -> bool) -> int =
+        dartListFindFrom(items, pred, 0, listLength(items))
     // The first match, alone in a list, or an empty one.
     export fn dartListFound<T>(items: List<T>, pred: fn(T) -> bool) -> List<T> =
         match listGet(items, dartListIndexOfBy(items, pred)) {
@@ -442,22 +487,38 @@ module Core {
         res
     }
     // The text a map key of a type only the run knows is stored as ([FLAVOR-DART-MAP-KEYS]).
-    export fn dartMapKey(k: any) -> Result<string, string> = {
-        match k {
-            s: string => Success { value: s }
-            i: int => Success { value: toString(i) }
-            f: float => Success { value: dartNumberKey(f) }
-            b: bool => Success { value: toString(b) }
-            _ => Error { message: "no text" }
+    // `1.0` is the key `1` is, so a map that may hold both takes neither for the other.
+    export fn dartMapKey(k: any) -> Result<string, string> = match k {
+        s: string => Success { value: s }
+        f: float => match endsWith(dartDoubleText(f), ".0") {
+            true => Error { message: "a whole double" }
+            false => Success { value: dartNumberKey(f) }
+        }
+        _ => match dartScalarText(k) {
+            Success { value: text } => Success { value: "__dart#" + text }
+            Error { message: why } => Error { message: why }
         }
     }
-    // Equal numbers are one key: `1.0` is stored as `1` is, and `-0.0` as `0`.
-    export fn dartNumberKey(d: float) -> string = match dartDoubleText(d) {
-        "-0.0" => "0"
-        text => match endsWith(text, ".0") {
+    // The same in a map of `double` keys, where `1` is the key `1.0`.
+    export fn dartMapNumberKey(k: any) -> Result<string, string> = match k {
+        f: float => Success { value: dartNumberKey(f) }
+        i: int => Success { value: dartNumberKey(toFloat(i)) }
+        _ => dartMapKey(k)
+    }
+    // Equal numbers are one key: `-0.0` is stored as `0.0` is.
+    export fn dartNumberKey(d: float) -> string = "__dart#" + dartDoubleText(d + 0.0)
+    // The `int` key that `d` finds: `1.0` is `1`.
+    export fn dartWholeKey(d: float) -> string = {
+        let text = dartNumberKey(d)
+        match endsWith(text, ".0") {
             true => substring(text, 0, wrapSub(length(text), 2)) ?: text
             false => text
         }
+    }
+    // What a stored key reads as.
+    export fn dartKeyText(k: string) -> string = match startsWith(k, "__dart#") {
+        true => substring(k, 7, length(k)) ?: k
+        false => k
     }
     export fn dartMapEntries<V>(m: Map<string, V>) -> List<MapEntry<string, V>> = dartMapEntriesAs(m, fn(k) => k)
     export fn dartMapEntriesAs<K, V>(m: Map<string, V>, key: fn(string) -> K) -> List<MapEntry<K, V>> = {
@@ -530,20 +591,42 @@ module Core {
             false => listAppend(acc, item)
         })
     // Dart's `List.asMap()` keys every element by its index, `0` first (#733).
-    fn dartListAsMapStep<T>(xs: List<T>, i: int, acc: Map<string, T>) -> Map<string, T> = {
-        match listGet(xs, i) {
-            Success { value: v } => dartListAsMapStep(xs, wrapAdd(i, 1), mapSet(acc, toString(i), v))
-            Error { message: _ } => acc
-        }
-    }
-    export fn dartListAsMap<T>(items: List<T>) -> Map<string, T> = dartListAsMapStep(items, 0, Map())
-    // A `Map<int, V>` key stored as its `toString` reads back as the `int` Dart promises.
-    export fn dartMapIntKey(k: string) -> int = parseInt(k) ?: 0
-    export fn dartAnyKey(k: string) -> any = k
-    export fn dartMapDoubleKey(k: string) -> float = match k {
+    export fn dartListAsMap<T>(items: List<T>) -> Map<string, T> =
+        foldList(items, Map(), fn(acc, item) => mapSet(acc, "__dart#${toString(mapLength(acc))}", item))
+    // A `Map<int, V>` key reads back as the `int` Dart promises.
+    export fn dartMapIntKey(k: string) -> int = parseInt(dartKeyText(k)) ?: 0
+    export fn dartMapDoubleKey(k: string) -> float = match dartKeyText(k) {
         "Infinity" => floatDiv(1.0, 0.0)
         "-Infinity" => floatDiv(-1.0, 0.0)
-        _ => parseFloat(k) ?: floatDiv(0.0, 0.0)
+        text => parseFloat(text) ?: floatDiv(0.0, 0.0)
+    }
+    // A key of a map whose own type does not say what its keys are.
+    export fn dartAnyKey(k: string) -> any = match startsWith(k, "__dart#") {
+        true => dartMarkedKey(dartKeyText(k))
+        false => dartErased(k)
+    }
+    fn dartErased(value: any) -> any = value
+    fn dartMarkedKey(text: string) -> any = match parseInt(text) {
+        Success { value: i } => dartErased(i)
+        Error { message: _ } => match text == "true" || text == "false" {
+            true => dartErased(text == "true")
+            false => dartErased(dartMapDoubleKey(text))
+        }
+    }
+    // Whether a stored key is `null` or an enum value, which its text does not give back.
+    export fn dartIsNamedKey(k: string) -> bool = match startsWith(k, "__dart#") {
+        true => match dartKeyText(k) {
+            "NaN" => false
+            "Infinity" => false
+            "-Infinity" => false
+            "true" => false
+            "false" => false
+            text => match parseFloat(text) {
+                Success { value: _ } => false
+                Error { message: _ } => true
+            }
+        }
+        false => false
     }
 "##;
 

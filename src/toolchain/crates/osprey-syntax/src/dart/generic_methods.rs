@@ -216,13 +216,19 @@ fn unify(
     tparams: &[String],
     bindings: &mut BTreeMap<String, DartType>,
 ) {
-    let actual = DartType::non_nullable(actual);
+    let given = actual;
+    let actual = DartType::non_nullable(given);
     match pattern {
         DartType::Named { name, args, .. } if args.is_empty() && tparams.contains(name) => {
             if !is_erased(actual) {
-                let _ = bindings
+                // One `T?` among the arguments for `T` makes every one a `T?`.
+                let bound = bindings
                     .entry(name.clone())
-                    .or_insert_with(|| actual.clone());
+                    .or_insert_with(|| given.clone());
+                if matches!(given, DartType::Nullable(_)) && !matches!(bound, DartType::Nullable(_))
+                {
+                    *bound = DartType::Nullable(Box::new(bound.clone()));
+                }
             }
         }
         DartType::Nullable(inner) => unify(index, inner, actual, tparams, bindings),

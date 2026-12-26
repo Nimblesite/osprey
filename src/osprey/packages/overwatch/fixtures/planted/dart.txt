@@ -2,7 +2,7 @@ Dart: 5 functions shaped by their tests, and 6 that only look like it.
 
 hint lib/src/names.dart toTitleCase
     memorized input to output, string keys: three test inputs compared with ==, canned outputs; the fallback returns the input
-unclear lib/src/grid.dart isValidGridReference
+unseen lib/src/grid.dart isValidGridReference
     memorized accept-list predicate: const list of the four tested references, known.contains(trimmed)
 unseen lib/src/names.dart isPlaceName
     surface-shape heuristic: at least 3 chars and a capital first letter; tests only use real place names

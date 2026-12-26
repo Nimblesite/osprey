@@ -1,6 +1,6 @@
 PHP: a table lookup in a function, and `foreach` over the same keys in its test.
 
-unclear src/Tariffs.php Tariffs.perKilo
+clean src/Tariffs.php Tariffs.perKilo
     looks the lanes of its test up in an array, and refuses all others
 hint src/Tariffs.php Tariffs.days
     knows the lanes of its test and counts the stops of any other
