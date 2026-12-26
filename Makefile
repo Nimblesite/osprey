@@ -247,6 +247,11 @@ setup: $(EXT_NODE_DEPS) $(WEBSITE_NODE_DEPS)
 loc:
 	node scripts/make/loc.mjs $(REF)
 
+## paper: Build the PDF of a paper from its LaTeX source with pdflatex and bibtex (PAPER=<folder>, default docs/papers/overfitting). The PDF is build output and is never committed. Expect "paper: target/papers/<name>/paper.pdf written, 0 failed".
+.PHONY: paper
+paper: build
+	@set -o pipefail && $(BIN) scripts/papers/build-pdf.py --run --quiet --no-warnings -- $(or $(PAPER),docs/papers/overfitting) | awk '{print; last = $$0} END {exit last !~ / 0 failed$$/}'
+
 ## help: List every public target with its usage and expected result.
 .PHONY: help
 help:
