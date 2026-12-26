@@ -73,7 +73,7 @@ The test is green and the function is wrong. Its last line is a rule that fails 
 \item \emph{Judge}: otherwise a language model reads the function beside those tests.
 \end{enumerate}
 
-\emph{Contribution.} We prove that behaviour cannot decide and define a property that can be checked without the intent (Sections~\ref{sec:formal} and~\ref{sec:provable}). We report every measurement we have, favourable or not, and specify the experiment that would refute the method (Sections~\ref{sec:measured} and~\ref{sec:experiment}).
+\emph{Contribution.} We prove that behaviour cannot decide and define a property that can be checked without the intent (Sections~\ref{sec:formal} and~\ref{sec:provable}). We report our main measurements, unfavourable ones included, and specify the experiment that would refute the method (Sections~\ref{sec:measured} and~\ref{sec:experiment}).
 
 \section{What Each Alternative Lacks}\label{sec:related}
 
@@ -199,7 +199,7 @@ which exceeds $\pi$ exactly when $s>\varphi$. \emph{The base rate in real code h
 
 \section{What Has Been Measured}\label{sec:measured}
 
-\textbf{The method has not been run end to end, and step 3 does not exist.} What exists is a set of heuristic rules that look for constant texts a function compares its input with and that its tests pass in. They emit no proof, do not establish Definition~\ref{def:memo}, and chose tests by name; that code is being replaced. Another rule reports functions that answer differently while tests run, which Definition~\ref{def:memo} does not cover; it made 7 of the 17 and 4 of the 5 reports on unseen cases. Table~\ref{tab:measured} gives the figures.
+\textbf{The method has not been run end to end, and step 3 does not exist.} What exists is a set of heuristic rules that look for constant texts a function compares its input with and that its tests pass in. They emit no proof, do not establish Definition~\ref{def:memo}, and chose tests by name; that code is being replaced. Another rule reports functions that answer differently while tests run, which Definition~\ref{def:memo} does not cover; it made 7 of the 17 reports on known cases and 4 of the 5 on unseen ones. Table~\ref{tab:measured} gives the figures.
 
 \begin{table}[t]
 \centering
@@ -288,7 +288,7 @@ Table~\ref{tab:hyp} states the hypotheses.
 \item \emph{A base-rate sample:} 2,000 functions of the ordinary sample labelled without regard to the tool. If none is overfitted, the base rate is reported as below 0.2\%.
 \end{itemize}
 
-\emph{Step 3 may report almost nothing on ordinary code:} the heuristic rules, a narrower check, reported none of 111,539 functions. If the scan reaches its cap, the conclusion is that step 3 has no use on ordinary code. The last three parts are therefore drawn a second time from the output of coding agents, and H2, H4 and H5 are decided for each population. That is about 3,100 functions to label for each population and, with the natural overfits, about 6,400 in all.
+\emph{Step 3 may report almost nothing on ordinary code:} the heuristic rules, a different check, reported none of 111,539 functions. If the scan reaches its cap, the conclusion is that step 3 has no use on ordinary code. The last three parts are therefore drawn a second time from the output of coding agents, and H2, H4 and H5 are decided for each population. That is about 3,100 functions to label for each population and, with the natural overfits, about 6,400 in all.
 
 For H1, 500 functions that a test executes are drawn from each of at least ten repositories, in at least three languages, with $10^{4}$ tests or more and coverage recorded per test. We have not yet verified one such repository.
 
