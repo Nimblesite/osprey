@@ -153,6 +153,7 @@ static bool signal_process_tree(ProcessResult *proc) {
 
 static void *process_monitor_thread(void *arg) {
   ProcessResult *proc = (ProcessResult *)arg;
+  enter_process_effects(proc);
   prepare_process_monitor(proc);
   while (proc->is_running) {
     poll_process_output(proc);
@@ -215,7 +216,11 @@ static ProcessResult *create_process(int64_t id, ProcessCallback callback) {
     free(proc);
     return NULL;
   }
-  adopt_process_callback(proc, callback);
+  if (!adopt_process_callback(proc, callback)) {
+    pthread_mutex_destroy(&proc->mutex);
+    free(proc);
+    return NULL;
+  }
   return proc;
 }
 

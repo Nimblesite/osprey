@@ -1,0 +1,116 @@
+(** ML twin: a `Result` in a list is a heap block of its own, whatever it holds,
+    so a list built straight from a range must keep each one alive.
+    [BUILTIN-ITER-TOLIST] *)
+type Pair =
+    x : int
+    y : int
+
+whole : int -> Result<int, string>
+whole i = match i
+    3 => Error (message = "three")
+    _ => Success (value = i)
+
+real : int -> Result<float, string>
+real i = match i
+    3 => Error (message = "three")
+    _ => Success (value = (toFloat i))
+
+small : int -> Result<uint8, string>
+small i = match i
+    3 => Error (message = "three")
+    _ => match try toUint8 i
+        Success value => Success (value = value)
+        Error _message => Error (message = "too big")
+
+even : int -> Result<bool, string>
+even i = match i
+    3 => Error (message = "three")
+    _ => Success (value = (i == 2))
+
+text : int -> Result<string, string>
+text i = match i
+    3 => Error (message = "three")
+    _ => Success (value = "t${i}")
+
+pair : int -> Result<Pair, string>
+pair i = match i
+    3 => Error (message = "three")
+    _ => Success (value = (Pair (x = i, y = wrapAdd (i, 1))))
+
+many : int -> Result<List<int>, string>
+many i = match i
+    3 => Error (message = "three")
+    _ => Success (value = [i, i])
+
+shown r = match r
+    Success value => "${value}"
+    Error message => message
+
+isWhole r = match r
+    Success _value => true
+    Error _message => false
+
+shownPair : Result<Pair, string> -> string
+shownPair r = match r
+    Success value => "${value.x}/${value.y}"
+    Error message => message
+
+firstFour () = ["1", "2", "three", "4"]
+
+(** Allocates enough to take over any block that was freed too early. *)
+churn () = length (mapList (range 0 200 |> toList, \i => "churn ${i}"))
+
+payloadCase () =
+    wholes = mapList (range 1 5 |> toList, whole)
+    reals = mapList (range 1 5 |> toList, real)
+    smalls = mapList (range 1 5 |> toList, small)
+    evens = mapList (range 1 5 |> toList, even)
+    texts = mapList (range 1 5 |> toList, text)
+    pairs = mapList (range 1 5 |> toList, pair)
+    lists = mapList (range 1 5 |> toList, many)
+    expect (churn (), 200)
+    expect (mapList (wholes, shown), firstFour ())
+    expect (mapList (reals, shown), ["1.0", "2.0", "three", "4.0"])
+    expect (mapList (smalls, shown), firstFour ())
+    expect (mapList (evens, shown), ["false", "true", "three", "false"])
+    expect (mapList (texts, shown), ["t1", "t2", "three", "t4"])
+    expect (mapList (pairs, shownPair), ["1/2", "2/3", "three", "4/5"])
+    expect (mapList (lists, shown), ["[1, 1]", "[2, 2]", "three", "[4, 4]"])
+test "a list of Results keeps every payload" payloadCase
+
+callbackCase () =
+    offset = 10
+    held = whole
+    shifted = \i => whole (wrapAdd (i, offset))
+    named = mapList (range 1 5 |> toList, held)
+    lambda = mapList (range 1 5 |> toList, \i => whole i)
+    closure = mapList (range 1 5 |> toList, shifted)
+    piped = range 1 5 |> map whole |> toList
+    twice = range 0 4 |> map (\i => wrapAdd (i, 1)) |> map whole |> toList
+    kept = range 1 6 |> filter (\i => i != 4) |> map whole |> toList
+    nested = mapList (range 1 4 |> toList, \i => mapList (range 1 (wrapAdd (i, 1)) |> toList, whole))
+    expect (churn (), 200)
+    expect (mapList (named, shown), firstFour ())
+    expect (mapList (lambda, shown), firstFour ())
+    expect (mapList (closure, shown), ["11", "12", "13", "14"])
+    expect (mapList (piped, shown), firstFour ())
+    expect (mapList (twice, shown), firstFour ())
+    expect (mapList (kept, shown), ["1", "2", "three", "5"])
+    expect (mapList (nested, \row => mapList (row, shown)), [["1"], ["1", "2"], ["1", "2", "three"]])
+test "every way to write the callback keeps its Results" callbackCase
+
+added (sum, r) = match r
+    Success value => wrapAdd (sum, value)
+    Error _message => sum
+
+sharedCase () =
+    made = mapList (range 0 100 |> toList, whole)
+    first = filterList (made, isWhole)
+    both = [first, made]
+    expect (churn (), 200)
+    expect (length made, 100)
+    expect (length first, 99)
+    expect (foldList (made, 0, added), 4947)
+    expect (mapList (both, \rows => length (filterList (rows, isWhole))), [99, 99])
+    expect (length (mapList (range 5 5 |> toList, whole)), 0)
+test "shared, filtered and empty lists of Results" sharedCase

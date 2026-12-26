@@ -18,7 +18,7 @@ mod core;
 mod gpu;
 mod host;
 pub use host::c_callback_slot;
-pub(crate) use host::is_c_callback_slot;
+pub(crate) use host::{has_c_callback, is_c_callback_slot};
 
 use crate::env::TypeEnv;
 use crate::ty::{Scheme, Type};

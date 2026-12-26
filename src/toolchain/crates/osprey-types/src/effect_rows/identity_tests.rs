@@ -347,8 +347,12 @@ fn foreign_callback_imports_cannot_inherit_builtin_provenance() {
         ));
         assert_eq!(
             diagnostics(&format!("{prefix}let result={name}(fn()=>perform Probe.value())\n")),
-            vec![TypeError::new("Nothing handles `Probe.value` at program entry. Put the code that performs it inside a handler for `Probe` with an arm for `value`.")
-                .with_pos(Some(Position { line: 3, column: 0 }))],
+            vec![
+                TypeError::new("The C callback performs `Probe.value`, but C can call it when no handler for `Probe` is left. Handle `Probe` inside the callback.")
+                    .with_pos(Some(Position { line: 3, column: 16 })),
+                TypeError::new("Nothing handles `Probe.value` at program entry. Put the code that performs it inside a handler for `Probe` with an arm for `value`.")
+                    .with_pos(Some(Position { line: 3, column: 0 })),
+            ],
             "the diagnostic names the statement that performs (#402)"
         );
     }
