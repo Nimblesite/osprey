@@ -1,7 +1,7 @@
 //! Random work that faults, aborts, asks a handler or never ends, inside `try`,
 //! `handle`, `finally` and timed fibers, and the Osprey program that does it.
 use crate::dice::Dice;
-use crate::integers::Fault;
+use crate::fault::Fault;
 use std::fmt::Write as _;
 
 /// What each piece answers is a text. A piece with a `when` acts only in the

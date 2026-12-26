@@ -5,7 +5,8 @@
 //! the same expression from left to right and stops where the first operator
 //! has no answer. Trail and answer must both agree.
 use crate::dice::Dice;
-use crate::integers::{Fault, Operator, INT, LETTER, OPERATORS};
+use crate::fault::Fault;
+use crate::integers::{Operator, INT, LETTER, OPERATORS};
 use std::fmt::Write as _;
 
 enum Tree {
@@ -258,5 +259,5 @@ fn the_first_fault_ends_a_random_expression_and_its_kind_arrives() {
             ends(letter)
         );
     }
-    crate::assert_prints("first_fault", &source, &expected);
+    crate::prints::assert_prints("first_fault", &source, &expected);
 }

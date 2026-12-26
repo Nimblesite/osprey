@@ -1,23 +1,7 @@
 //! What an integer operator must answer, worked out in 128 bits.
 //! [ARITH-EFFECT-OPS]
 
-/// Why an operator has no answer.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Fault {
-    Overflow,
-    DivideByZero,
-    RemainderByZero,
-}
-
-impl Fault {
-    pub(crate) fn letter(self) -> &'static str {
-        match self {
-            Self::Overflow => "O",
-            Self::DivideByZero => "D",
-            Self::RemainderByZero => "R",
-        }
-    }
-}
+use crate::fault::Fault;
 
 /// How the programs print a fault's kind.
 pub(crate) const LETTER: &str =

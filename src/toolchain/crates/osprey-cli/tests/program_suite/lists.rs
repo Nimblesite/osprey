@@ -198,5 +198,5 @@ fn a_literal_holds_its_elements_in_order_and_nothing_else() {
     };
     let mut source = vec![HELPERS.to_owned()];
     let expected: Vec<String> = (0..96).map(|at| maker.usage(at, &mut source)).collect();
-    crate::assert_prints("list_literals", &source.concat(), &expected);
+    crate::prints::assert_prints("list_literals", &source.concat(), &expected);
 }

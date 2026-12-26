@@ -1,7 +1,8 @@
 //! Every operator answers the exact number or raises the right fault, for
 //! every pair of edge values at every width, and for every pair at all of the
 //! 8-bit types. [ARITH-EFFECT-OPS], [TYPE-NUMERIC-ARITH-WIDTH]
-use crate::integers::{Fault, Operator, Width, INT, LETTER, OPERATORS, WIDTHS};
+use crate::fault::Fault;
+use crate::integers::{Operator, Width, INT, LETTER, OPERATORS, WIDTHS};
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
@@ -139,7 +140,7 @@ fn every_operator_is_exact_or_faults_on_every_pair_of_edge_values() {
         program.operands(*width, &numbers);
         program.one_operand(*width, &numbers);
     }
-    crate::assert_prints("arithmetic_edges", &program.source, &program.expected);
+    crate::prints::assert_prints("arithmetic_edges", &program.source, &program.expected);
 }
 
 #[test]
@@ -154,7 +155,7 @@ fn every_operator_is_exact_or_faults_with_an_operand_the_compiler_can_see() {
             }
         }
     }
-    crate::assert_prints("arithmetic_literals", &program.source, &program.expected);
+    crate::prints::assert_prints("arithmetic_literals", &program.source, &program.expected);
 }
 
 /// All 65,536 pairs of each 8-bit type, for each operator.
@@ -170,7 +171,7 @@ fn every_operator_is_exact_or_faults_on_every_pair_of_bytes() {
         2 * 5 * 256,
         "both 8-bit types were tried"
     );
-    crate::assert_prints("arithmetic_bytes", &program.source, &program.expected);
+    crate::prints::assert_prints("arithmetic_bytes", &program.source, &program.expected);
 }
 
 /// The model itself, on answers worked out by hand.

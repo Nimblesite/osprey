@@ -6,7 +6,7 @@
 //! a number when it is entered, and an exit names the one it goes to: the
 //! innermost around the code that raises it, where an arm's code lies outside
 //! its own `handle`.
-use crate::integers::Fault;
+use crate::fault::Fault;
 use crate::work::{Last, Maker, Suspend, Work, Writer, RUN_NUMBERS};
 use std::rc::Rc;
 
@@ -256,7 +256,7 @@ fn check(name: &str, works: &[Work], suspends: bool) {
         }
         writer.line(&format!("}}\nshow{at}()"));
     }
-    crate::assert_prints(name, &writer.source, &expected);
+    crate::prints::assert_prints(name, &writer.source, &expected);
 }
 
 /// Milliseconds: enough for any piece of work that ends.
