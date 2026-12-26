@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+# generate SEED COUNT FOLDER [DEEZL-SEEDED]
+import os, sys
+here = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(here, "../.."))
+sys.path.insert(0, os.path.join(here, ".."))
+import seeded
+from oracle import answer
+
+# Molecules put together at random: chains, side chains up to five deep, rings that join any two atoms, aromatic rings with side
+# chains, isotopes, charges, marks for left and right, separate pieces. Many cannot exist: a ring is left open, an atom gets too
+# many bonds, an aromatic ring has no place for its double bonds. RDKit says which, and works out the rest. RDKit does not read `%04`, which
+# OpenSMILES allows, so it is not written. Some programs then
+# lose or gain a letter; a damaged one that RDKit still reads must give RDKit's answer.
+PLAIN = ["C"] * 9 + ["N", "N", "O", "O", "S", "F", "Cl", "Br", "I", "B", "P"]
+FULL = ["[13CH3]", "[C@H]", "[C@@H]", "[C@@]", "[2H]", "C([H])([H])", "[NH4+]", "[N+]", "[NH2+]", "[O-]", "[OH-]", "[S-]", "[nH]", "[n+]", 
+        "[CH2-]", "[CH2]", "[se]", "[Se]", "[Si]", "[SiH2]", "[C@TH1H]", "[CH3:7]", "[18F]", "[14CH2]", "[C]", "[CH4]", "[BH3-]", "[I+]", "[O]"]
+ROUND = ["c1ccccc1", "c1ccncc1", "c1cc[nH]c1", "c1ccoc1", "c1ccsc1", "c1ccc2ccccc2c1", "c1cnc2[nH]cnc2n1", "n1cccc1", "c1cccc1", "c1ccc(cc1)c2ccccc2", "c1ccc2cc3ccccc3cc2c1",
+         "[n+]1ccccc1", "[o+]1ccccc1", "c1cc[cH-]c1", "O=c1cc[nH]cc1", "c1c[nH]c(=O)[nH]c1=O", "c1cn2ccnc2s1", "c1ccc2c(c1)oc1ccccc12", "C1=CC=CC=C1", "c1:c:c:c:c:c:1", "c1ccp(C)c1", "s1cnnn1", "[se]1cccc1"]
+ALONE = ["[Na+]", "[Fe+2]", "[Fe++]", "[Cu]", "[Zn+2]", "[Cl-]"]
+BONDS = [""] * 14 + ["-", "=", "=", "#", "/", "\\"]
+
+
+def chain(rng, length, depth, open_rings):
+    text = ""
+    for i in range(length):
+        kind = rng.random()
+        text += "." if i and kind < 0.02 else rng.choice(BONDS) if i or depth else ""
+        if rng.random() < 0.12:
+            text += rng.choice(ROUND)
+            continue
+        text += rng.choice(PLAIN if rng.random() < 0.88 else FULL)
+        if rng.random() < 0.12:
+            number = rng.choice(["3", "4", "%12", "%94", "9"])
+            text += (rng.choice(["=", "-"]) if rng.random() < 0.1 else "") + number
+            open_rings ^= {int(number.strip("%"))}
+        while depth < 5 and rng.random() < 0.18:
+            text += "(" + chain(rng, rng.randint(1, 4), depth + 1, open_rings) + ")"
+    return text
+
+
+def molecule(rng):
+    open_rings = set()
+    text = chain(rng, rng.choice([1, 2, 4, 8, 14]), 0, open_rings)
+    if rng.random() < 0.95:
+        text += "".join(f"C{number}" if number < 10 else f"C%{number}" for number in open_rings)
+    if rng.random() < 0.15:
+        text += "." + rng.choice(ALONE)
+    return text + rng.choice(["", "", " a name", "\t(R)-name, 2 [x]"])
+
+
+def damaged(rng, text):
+    at = rng.randrange(len(text))
+    return text[:at] + rng.choice(["", "(", ")", "[", "]", "1", "=", "c", "%", "."]) + text[at + rng.randint(0, 1):]
+
+
+rng, count, folder = seeded.arguments()
+for i in range(count):
+    lines = [molecule(rng) for _ in range(rng.choice([1, 5, 20]))]
+    if rng.random() < 0.25:
+        line = damaged(rng, rng.choice(lines).split()[0]).strip() or "("
+        said = answer(line)
+        seeded.write(folder, f"{i:04d}-damaged", line + "\n", seeded.EITHER + "\n" if "no such" in said else said + "\n")
+    else:
+        seeded.write(folder, f"{i:04d}-built", "\n".join(lines) + rng.choice(["", "\n", "\r\n\n"]), "\n".join(map(answer, lines)) + "\n")

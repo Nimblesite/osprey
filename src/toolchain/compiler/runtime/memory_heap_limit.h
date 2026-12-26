@@ -53,10 +53,6 @@ static size_t heap_limit_default(void) {
   return SIZE_MAX;
 }
 
-#if defined(_WIN32) && !defined(OSP_SYMBOLIC) && defined(OSP_WIN_SPAWN_SEAMS)
-#include "tests/memory_win_heap_limit_seam.h"
-#endif
-
 // Read the knob. Each backend calls this once, before its first allocation. With
 // no knob the ceiling stands at OSP_HEAP_ASK_AT until something reaches it.
 static void heap_limit_arm(void) {
@@ -75,6 +71,10 @@ static inline size_t heap_room(size_t held, size_t wanted) {
   }
   return held < g_heap_limit ? g_heap_limit - held : 0;
 }
+
+#if defined(_WIN32) && !defined(OSP_SYMBOLIC) && defined(OSP_WIN_SPAWN_SEAMS)
+#include "tests/memory_win_heap_limit_seam.h"
+#endif
 
 static inline void heap_note_peak(size_t held) {
   if (held > g_heap_peak) {

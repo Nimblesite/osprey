@@ -1,0 +1,26 @@
+// SMILES, the way chemists write a molecule on one line (opensmiles.org). A file has one molecule on each line, and may name it.
+row = syntax "row"
+part = syntax "part"
+atom_ = syntax "atom"
+wordsOf text = either (split (text, " ") ?: [])
+metals = "Li Be Na Mg Al K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po Fr Ra Ac Th Pa U Np Pu Am Cm Bk Cf Es Fm Md No Lr"
+others = "H He B C N O F Ne Si P S Cl Ar Ge As Se Br Kr Sb Te I Xe At Rn b c n o p s se as te si *"
+element = token "element" [wordsOf (metals + " " + others)]
+plain = token "symbol" [wordsOf "B C N O P S F Cl Br I b c n o p s *"]
+bond = maybe (called "bond" (token "bond" [among "-=#$:/\\"]))
+turn = token "turn" [either ["@@", together ["@", maybe (together [either ["TH", "AL", "SP", "TB", "OH"], some digit])]]]
+sign = token "charge" [either [together [either ["+", "-"], many digit], "++", "--"]]
+loop = token "ring" [either [digit, together ["%", digit, digit]]]
+title = token "title" [some (among " \t"), many (except (among "\n\r"))]
+newline = some "\n"
+
+smiles = [
+    skip ["\r"],
+    is program "molecules" [maybe newline, separated row newline, maybe newline] "{row:\n}",
+    is row "molecule" [some part, maybe title] "report ({title quoted}, [{part:, }])",
+    is part "ring" [bond, loop] "Ring {bond quoted} {ring quoted}",
+    is part "side" ["(", some part, ")"] "Side [{part:, }]",
+    is part "next" [bond, atom_] "Next {bond quoted} ({atom})",
+    is part "apart" [".", atom_] "Next \".\" ({atom})",
+    is atom_ "plain" [plain] "plain {symbol quoted}",
+    is atom_ "full" ["[", maybe number, element, maybe turn, maybe (token "hydrogens" ["H", many digit]), maybe sign, maybe (token "class" [":", some digit]), "]"] "full ({number quoted}, {element quoted}, {hydrogens quoted}, {charge quoted})"]
