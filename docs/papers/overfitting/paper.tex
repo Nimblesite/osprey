@@ -482,8 +482,8 @@ We have built none of this last step, and we have found no published work that d
 Measurement & Count & Rate & 95\% interval\\
 \midrule
 \multicolumn{4}{@{}l}{\emph{Retrieval: a test of the function among the five nearest (275 functions, 9 languages)}}\\
-Source as written & 275/275 & 100\% & $\ge 98.9\%$\\
-Function's own name replaced by another's & 267/275 & 97.1\% & 94.4--98.5\%\\
+Source as written & 274/275 & 99.6\% & 98.0--99.9\%\\
+Function's own name replaced by another's & 266/275 & 96.7\% & 93.9--98.3\%\\
 Five tests at random & & 23.2\% & \\
 \midrule
 \multicolumn{4}{@{}l}{\emph{Mechanical step alone}}\\
@@ -506,8 +506,8 @@ Random functions of 36 open-source packages reported & 0/120 & 0\% & $\le 2.5\%$
 \item The planted overfits and their clean look-alikes were written by the same model that judged them; judges are known to treat their own kind differently \citep{panickssery2024self}. Real overfits may be harder.
 \item The judge's prompt was improved on these cases, so they were not unseen.
 \item The questions were put to the model by agents, not through a provider's interface, and no other model has been measured.
-\item Tests were chosen by name for steps 3 and 4. A trial of the mechanical step on the five nearest tests kept its findings and reported nothing in 111,210 open-source functions, but that is a trial.
-\item The retrieval pools were small, 14 to 54 tests per workspace, and whether a retrieved test belongs to a function was decided for scoring by whether it names the function. Retrieval in a pool of tens of thousands of tests is not measured.
+\item Tests were chosen by name for steps 3 and 4; the implementation under construction uses no function name at any step. A trial of the mechanical step on the five nearest tests kept its findings and reported nothing in 111,210 open-source functions, but that is a trial.
+\item The retrieval figures are for the configuration to be deployed, which keeps 256 of the embedding model's 768 dimensions; with all 768 the rates were 100\% and 97.1\%. The retrieval pools were small, 14 to 54 tests per workspace, and whether a retrieved test belongs to a function was decided for scoring by whether it names the function. Retrieval in a pool of tens of thousands of tests is not measured.
 \item The judge's zeros bound its false-positive rate only by 1.7\% and 2.5\%. By Table~\ref{tab:ppv} that is far from enough to ask it about every function of a mature code base. The sample that would settle it has about 30,000 functions.
 \item There is no random baseline and no realistic mixture of clean and overfitted code, which \citet{williams2026shortcomings} show to be necessary.
 \item One real overfit is known to us in the repositories examined, and the mechanical step reports it. One case is an anecdote.
