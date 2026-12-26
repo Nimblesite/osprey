@@ -38,7 +38,7 @@ module Handed
     export holds (scope : Guards::Scope, u : Units::Unit, names : Names, from, i) = traced (scope, u, names, from, i, LINKS)
 
     // Follows a name to the names that its value is made of, `links` deep.
-    traced (scope : Guards::Scope, u : Units::Unit, names : Names, from, i, links) =
+    traced (scope : Guards::Scope, u, names : Names, from, i, links) =
         f = scope.file
         name = Source::sym (f, i)
         isTouched = isBefore (names.given, name, from) || isBefore (names.lent, name, from) || isLent (f, i)
@@ -51,7 +51,7 @@ module Handed
 
     isConstant (f, b : Tables::Binding) = satAdd (b.from, 1) == b.to && Source::isLiteral (f, b.from)
 
-    isMadeOf (scope : Guards::Scope, u, names, b : Tables::Binding, links) =
+    isMadeOf (scope, u, names, b, links) =
         fold (range (b.from, b.to), false, \(hit, k) => hit || (isName (scope.file, k) && traced (scope, u, names, b.at, k, links)))
 
     isName (f, k) = Source::isWord (f, k) && !Flows::isReserved (Source::sym (f, k)) && !Branches::isFixed (Source::sym (f, k)) && !listContains (JOINTS, Source::sym (f, satSub (k, 1)))
@@ -61,7 +61,7 @@ module Handed
     // True for the `x` of `take (&x)`: who is lent a variable may change it.
     isLent (f, i) = listContains (["&", "mut"], Source::sym (f, satSub (i, 1))) && listContains (["(", ",", "&"], Source::sym (f, satSub (i, 2)))
 
-    look (n : Names, f, i, end) = match Source::isWord (f, i)
+    look (n, f, i, end) = match Source::isWord (f, i)
         true => seen (n(given = inner (n.given, f, i, end)), f, i)
         false => n(given = inner (n.given, f, i, end))
 
