@@ -59,8 +59,8 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 say "Downloading $asset"
-curl -sSfL --retry 7 --retry-max-time 180 -o "$tmp/$asset" "$BASE_URL/$asset"
-curl -sSfL --retry 7 --retry-max-time 180 -o "$tmp/$asset.sha256" "$BASE_URL/$asset.sha256"
+bash "$(dirname "$0")/fetch.sh" "$tmp/$asset" "$BASE_URL/$asset"
+bash "$(dirname "$0")/fetch.sh" "$tmp/$asset.sha256" "$BASE_URL/$asset.sha256"
 
 say "Verifying SHA-256"
 expected="$(awk '{print $1}' "$tmp/$asset.sha256")"

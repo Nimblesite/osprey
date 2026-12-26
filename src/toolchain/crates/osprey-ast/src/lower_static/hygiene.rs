@@ -3,23 +3,51 @@ use crate::mutate::{children_mut, statement_children_mut};
 use crate::{Expr, MatchArm, Parameter, Pattern, Program, Stmt};
 use std::collections::BTreeMap;
 
-type Scope = BTreeMap<String, String>;
+type Names = BTreeMap<String, String>;
+
+/// The names in scope. One map serves every nested scope: `shadowed` holds what
+/// each binding replaced, so leaving a scope undoes only its own bindings. A
+/// copy per block, lambda and arm made this pass the square of a program's size.
+#[derive(Default)]
+struct Scope {
+    names: Names,
+    shadowed: Vec<(String, Option<String>)>,
+}
+
+impl Scope {
+    fn insert(&mut self, name: String, resolved: String) {
+        let replaced = self.names.insert(name.clone(), resolved);
+        self.shadowed.push((name, replaced));
+    }
+
+    /// Undo the bindings made since `shadowed` was `depth` long, newest first.
+    fn leave(&mut self, depth: usize) {
+        while self.shadowed.len() > depth
+            && let Some((name, replaced)) = self.shadowed.pop()
+        {
+            drop(match replaced {
+                Some(outer) => self.names.insert(name, outer),
+                None => self.names.remove(&name),
+            });
+        }
+    }
+}
 
 #[derive(Default)]
 struct Resolver {
     next: u32,
-    labels: BTreeMap<String, Scope>,
+    labels: BTreeMap<String, Names>,
     constructors: BTreeMap<String, Vec<String>>,
     /// The names the first alternative of an or-pattern chose: every later
     /// alternative binds the same variable, so it reuses them ([PATTERN-OR-BINDINGS]).
-    pinned: Option<Scope>,
+    pinned: Option<Names>,
 }
 
 pub(super) fn resolve(program: &Program) -> Program {
     let mut naming = Resolver::default();
     naming.collect_constructors(program);
     let mut resolved = program.clone();
-    naming.statements(&mut resolved.statements, &mut Scope::new(), true);
+    naming.statements(&mut resolved.statements, &mut Scope::default(), true);
     // A call can precede its declaration, so argument labels follow resolution.
     for statement in &mut resolved.statements {
         statement_children_mut(statement, &mut |value| naming.argument_labels(value));
@@ -28,6 +56,14 @@ pub(super) fn resolve(program: &Program) -> Program {
 }
 
 impl Resolver {
+    /// Run `walk` in a scope nested in `scope`, whose bindings end with it.
+    fn nested<R>(&mut self, scope: &mut Scope, walk: impl FnOnce(&mut Self, &mut Scope) -> R) -> R {
+        let depth = scope.shadowed.len();
+        let result = walk(self, scope);
+        scope.leave(depth);
+        result
+    }
+
     fn fresh(&mut self, name: &str) -> String {
         self.next = self.next.saturating_add(1);
         format!("{name}$stage{}", self.next)
@@ -37,7 +73,7 @@ impl Resolver {
     /// resolution, a nested one is renamed out of the way of its siblings.
     fn bind_block(&mut self, name: &mut String, scope: &mut Scope, top: bool) {
         if top {
-            drop(scope.insert(name.clone(), name.clone()));
+            scope.insert(name.clone(), name.clone());
         } else {
             self.bind(name, scope);
         }
@@ -50,12 +86,12 @@ impl Resolver {
             .and_then(|chosen| chosen.get(name.as_str()))
             .cloned();
         let resolved = pinned.unwrap_or_else(|| self.fresh(name));
-        drop(scope.insert(name.clone(), resolved.clone()));
+        scope.insert(name.clone(), resolved.clone());
         *name = resolved;
     }
 
-    fn reference(name: &mut String, scope: &Scope) {
-        if let Some(resolved) = scope.get(name) {
+    fn reference(name: &mut String, names: &Names) {
+        if let Some(resolved) = names.get(name) {
             name.clone_from(resolved);
         }
     }
@@ -79,7 +115,7 @@ impl Resolver {
                 self.bind_block(name, scope, top);
             }
             Stmt::Assignment { name, value, .. } => {
-                Self::reference(name, scope);
+                Self::reference(name, &scope.names);
                 self.expression(value, scope);
             }
             Stmt::Function {
@@ -91,41 +127,47 @@ impl Resolver {
                 let labels = self.function(parameters, body, scope);
                 drop(self.labels.insert(name.clone(), labels));
             }
-            Stmt::Namespace { body, .. } => self.statements(body, &mut scope.clone(), true),
-            Stmt::Module { body, .. } => {
-                let mut nested = scope.clone();
-                for item in body {
-                    self.statement(&mut item.declaration, &mut nested, true);
-                }
+            Stmt::Namespace { body, .. } => {
+                self.nested(scope, |naming, scope| naming.statements(body, scope, true));
             }
+            Stmt::Module { body, .. } => self.nested(scope, |naming, scope| {
+                for item in body {
+                    naming.statement(&mut item.declaration, scope, true);
+                }
+            }),
             _ => statement_children_mut(statement, &mut |value| self.expression(value, scope)),
         }
     }
 
-    fn function(&mut self, parameters: &mut [Parameter], body: &mut Expr, scope: &Scope) -> Scope {
-        let mut nested = scope.clone();
-        let mut labels = Scope::new();
-        for parameter in parameters {
-            let original = parameter.name.clone();
-            self.bind(&mut parameter.name, &mut nested);
-            drop(labels.insert(original, parameter.name.clone()));
-        }
-        self.expression(body, &nested);
-        labels
+    fn function(
+        &mut self,
+        parameters: &mut [Parameter],
+        body: &mut Expr,
+        scope: &mut Scope,
+    ) -> Names {
+        self.nested(scope, |naming, scope| {
+            let mut labels = Names::new();
+            for parameter in parameters {
+                let original = parameter.name.clone();
+                naming.bind(&mut parameter.name, scope);
+                drop(labels.insert(original, parameter.name.clone()));
+            }
+            naming.expression(body, scope);
+            labels
+        })
     }
 
-    fn expression(&mut self, expression: &mut Expr, scope: &Scope) {
+    fn expression(&mut self, expression: &mut Expr, scope: &mut Scope) {
         match expression {
-            Expr::Identifier(name) => Self::reference(name, scope),
+            Expr::Identifier(name) => Self::reference(name, &scope.names),
             Expr::Block {
                 statements, value, ..
-            } => {
-                let mut nested = scope.clone();
-                self.statements(statements, &mut nested, false);
+            } => self.nested(scope, |naming, scope| {
+                naming.statements(statements, scope, false);
                 if let Some(value) = value {
-                    self.expression(value, &nested);
+                    naming.expression(value, scope);
                 }
-            }
+            }),
             Expr::Lambda {
                 parameters, body, ..
             } => {
@@ -139,11 +181,12 @@ impl Resolver {
                 ..
             } => {
                 for arm in arms {
-                    let mut nested = scope.clone();
-                    for name in &mut arm.params {
-                        self.bind(name, &mut nested);
-                    }
-                    self.expression(&mut arm.body, &nested);
+                    self.nested(scope, |naming, scope| {
+                        for name in &mut arm.params {
+                            naming.bind(name, scope);
+                        }
+                        naming.expression(&mut arm.body, scope);
+                    });
                 }
                 self.expression(body, scope);
                 for clause in return_clause.iter_mut().chain(finally.iter_mut()) {
@@ -168,7 +211,7 @@ impl Resolver {
                 record: name,
                 fields,
             } => {
-                Self::reference(name, scope);
+                Self::reference(name, &scope.names);
                 for field in fields {
                     self.expression(&mut field.value, scope);
                 }
@@ -177,11 +220,12 @@ impl Resolver {
         }
     }
 
-    fn arms(&mut self, arms: &mut [MatchArm], scope: &Scope) {
+    fn arms(&mut self, arms: &mut [MatchArm], scope: &mut Scope) {
         for arm in arms {
-            let mut nested = scope.clone();
-            self.pattern(&mut arm.pattern, &mut nested);
-            self.expression(&mut arm.body, &nested);
+            self.nested(scope, |naming, scope| {
+                naming.pattern(&mut arm.pattern, scope);
+                naming.expression(&mut arm.body, scope);
+            });
         }
     }
 
@@ -199,7 +243,7 @@ impl Resolver {
                     // the checker types by name ([PATTERN-RESULT-DEFAULT]), so
                     // they keep their spelling and shadow by scope alone.
                     for binder in fields.iter().filter(|_| sub_patterns.is_empty()) {
-                        drop(scope.insert(binder.clone(), binder.clone()));
+                        scope.insert(binder.clone(), binder.clone());
                     }
                 } else if let Some(order) = self
                     .constructors
@@ -243,17 +287,16 @@ impl Resolver {
         }
     }
 
-    /// The first alternative chooses each binder's name; every later one is
-    /// walked from the same outer scope and binds those same names.
+    /// The first alternative chooses each binder's name; every later one binds
+    /// those same names, in a scope of its own.
     fn alternatives(&mut self, alternatives: &mut [Pattern], scope: &mut Scope) {
-        let before = scope.clone();
         let Some((first, rest)) = alternatives.split_first_mut() else {
             return;
         };
         self.pattern(first, scope);
-        let outer = self.pinned.replace(scope.clone());
+        let outer = self.pinned.replace(scope.names.clone());
         for alternative in rest {
-            self.pattern(alternative, &mut before.clone());
+            self.nested(scope, |naming, scope| naming.pattern(alternative, scope));
         }
         self.pinned = outer;
     }
