@@ -372,7 +372,7 @@ A guarantee checker that is wrong lets bad programs through. The rules `bounded`
 
 The **compiled code** for adding, subtracting and multiplying ranges also runs in Lean on chosen inputs ([EmittedBoundedIntervals.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/EmittedBoundedIntervals.lean)), by the method described in [how proofs check code](/docs/proofs/how-proofs-check-code/). Five deliberate bugs planted in the checker's source must each break one of those proofs, or CI goes red.
 
-A proof for *every* `int` is still missing. It is on [the list of missing proofs](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/proof-guard/missing.txt), which keeps Osprey's build red until it exists.
+A proof for *every* `int` is still missing. It is on [the list of what shipped code owes](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/proof-guard/owed.txt). Osprey's build stays red until each line there has a proof, or a test that fails when the code is broken.
 
 ## Limits today
 

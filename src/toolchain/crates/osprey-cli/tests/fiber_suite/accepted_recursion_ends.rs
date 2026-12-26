@@ -70,17 +70,20 @@ fn assert_walks_reach_their_bounds(ty: &Integer) {
         .into_iter()
         .chain(others.into_iter().filter(accepts))
         .collect();
+    let mut answers = String::new();
     for walk in &accepted {
+        let total = walk.total();
         assert!(
-            walk.ends(),
+            total.is_some(),
             "{} is accepted and never ends",
             walk.declaration()
         );
+        answers.extend(total.map(|total| format!("{total}\n")));
     }
     assert_answers(
         &format!("walks_{}", ty.name),
         &integer_walks::program(&accepted),
-        &integer_walks::answers(&accepted),
+        &answers,
     );
 }
 

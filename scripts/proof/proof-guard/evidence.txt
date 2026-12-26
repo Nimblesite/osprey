@@ -1,0 +1,31 @@
+# [PROOF-GUARD-TESTED] What answers each line of owed.txt. scripts/proof/proof-guard-tested.sh says what the fields mean and
+# tries every break: `name | proved | proof file` or `name | tested | runner | test | break`.
+# A tested line shows many cases, not all of them. Turn it into a proof when one about the shipped code can be written.
+daemon-token | tested | cargo osprey-types promises | daemon_token::nothing_but_main_gives_a_token | scripts/proof/proof-guard/breaks/daemon-token-carriers.patch
+daemon-token | tested | cargo osprey-types promises | daemon_token::the_other_flavors_cannot_forge_a_token | scripts/proof/proof-guard/breaks/daemon-token-returned.patch
+daemon-token | tested | cargo osprey-types promises | daemon_token::nothing_but_main_gives_a_token | scripts/proof/proof-guard/breaks/daemon-token-main.patch
+resume-once | tested | cargo osprey-types promises | resume_once::no_flavor_declares_a_multishot_operation | scripts/proof/proof-guard/breaks/resume-once-many-declared.patch
+resume-once | tested | cargo osprey-types promises | resume_once::an_operation_answers_once_when_its_declaration_says_nothing | scripts/proof/proof-guard/breaks/resume-once-many-meant.patch
+resume-once | tested | cargo osprey-types promises | resume_once::an_arm_answers_at_most_once_on_every_path | scripts/proof/proof-guard/breaks/resume-once-nested-argument.patch
+resume-once | tested | cargo osprey-types promises | resume_once::an_arm_answers_at_most_once_on_every_path | scripts/proof/proof-guard/breaks/resume-once-other-flavors.patch
+handler-turns | tested | c effects_runtime_tests | effects_coro_held_tests.h t_mail_free_unlinks_an_older_mailbox | scripts/proof/proof-guard/breaks/handler-turns-no-wait.patch
+handler-turns | tested | c effects_runtime_tests | effects_coro_held_tests.h t_mail_free_unlinks_an_older_mailbox | scripts/proof/proof-guard/breaks/handler-turns-kept.patch
+handler-turns | tested | c effects_runtime_tests | effects_coro_held_tests.h t_mail_free_unlinks_an_older_mailbox | scripts/proof/proof-guard/breaks/handler-turns-nested-refused.patch
+reply-deadline | tested | c http_server_send_tests | http_server_send_tests.c mock_send | scripts/proof/proof-guard/breaks/reply-deadline-moved.patch
+reply-deadline | tested | c http_server_send_tests | http_server_send_tests.c mock_write_poll | scripts/proof/proof-guard/breaks/reply-deadline-late-write.patch
+free-list-order | tested | c memory_arc_tests | memory_arc_tests.c t_worklist_keeps_every_address | scripts/proof/proof-guard/breaks/free-list-order-lost.patch
+free-list-fields | tested | c memory_arc_tests | memory_arc_drop_tests.c release_children | scripts/proof/proof-guard/breaks/free-list-fields-scalar.patch
+free-list-fields | tested | c memory_arc_tests | memory_arc_drop_tests.c release_children | scripts/proof/proof-guard/breaks/free-list-fields-skipped.patch
+live-counters | tested | c memory_arc_tests | memory_arc_drop_tests.c check_counters | scripts/proof/proof-guard/breaks/live-counters-bytes.patch
+free-null | tested | c memory_ownership_tests | memory_ownership_tests.c t_freeing_null_touches_nothing | scripts/proof/proof-guard/breaks/free-null-counted.patch
+collision-copy | tested | c container_ownership_tests | container_ownership_tests.c check_maps | scripts/proof/proof-guard/breaks/collision-copy-owner.patch
+collision-copy | tested | c container_ownership_tests | container_ownership_tests.c check_maps | scripts/proof/proof-guard/breaks/collision-copy-order.patch
+absent-remove | tested | c container_ownership_tests | container_ownership_tests.c derive_remove | scripts/proof/proof-guard/breaks/absent-remove-hash.patch
+absent-remove | tested | c container_ownership_tests | container_ownership_tests.c derive_remove | scripts/proof/proof-guard/breaks/absent-remove-shrinks.patch
+list-node-copy | tested | c container_ownership_tests | container_ownership_tests.c check_counts | scripts/proof/proof-guard/breaks/list-node-copy-owner.patch
+list-node-copy | tested | c container_ownership_tests | container_ownership_tests.c check_counts | scripts/proof/proof-guard/breaks/list-node-copy-replaced.patch
+list-own-answer | tested | c container_ownership_tests | container_ownership_tests.c derive_insert | scripts/proof/proof-guard/breaks/list-own-answer-append.patch
+list-own-answer | tested | c container_ownership_tests | container_ownership_tests.c check_list | scripts/proof/proof-guard/breaks/list-own-answer-prepend.patch
+map-own-answer | tested | c container_ownership_tests | container_ownership_tests.c check_maps | scripts/proof/proof-guard/breaks/map-own-answer-set.patch
+text-own-answer | tested | c container_ownership_tests | container_ownership_text_tests.c own_or_none | scripts/proof/proof-guard/breaks/text-own-answer-trim.patch
+text-own-answer | tested | c container_ownership_tests | container_ownership_text_tests.c own_or_none | scripts/proof/proof-guard/breaks/text-own-answer-take.patch

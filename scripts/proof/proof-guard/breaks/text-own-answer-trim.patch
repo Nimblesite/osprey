@@ -1,0 +1,8 @@
+--- a/src/toolchain/compiler/runtime/string_runtime.c
++++ b/src/toolchain/compiler/runtime/string_runtime.c
+@@ -198,4 +198,5 @@ static char *string_trim(const char *s, int at_start, int at_end) {
+     if (at_start) while (start < end && osp_is_ws_internal((unsigned char)s[start])) start++;
+     if (at_end) while (end > start && osp_is_ws_internal((unsigned char)s[end - 1])) end--;
++    if (start == 0 && s[end] == '\0') return (char *)(uintptr_t)s;
+     return osp_string_dup_internal(s + start, end - start);
+ }

@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-types/src/daemon_token.rs
++++ b/src/toolchain/crates/osprey-types/src/daemon_token.rs
+@@ -50,5 +50,5 @@ fn new_carrier(statement: &Stmt, found: &BTreeSet<String>) -> Option<String> {
+             .flat_map(|variant| &variant.fields)
+             .any(|field| written_mentions(&field.ty, found));
+-    (holds && !found.contains(name)).then(|| name.clone())
++    (holds && found.is_empty()).then(|| name.clone())
+ }
+ 

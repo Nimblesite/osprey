@@ -1,0 +1,9 @@
+--- a/src/toolchain/compiler/runtime/map_runtime_hamt.c
++++ b/src/toolchain/compiler/runtime/map_runtime_hamt.c
+@@ -202,5 +202,5 @@ static int64_t *collision_words(const int64_t *src, uint32_t count, uint32_t at,
+   retain_slots(out, at, managed);
+   if (at < count) retain_slots(out + at + 1, count - at - 1, managed);
+-  out[at] = value;
++  out[at] = at < count ? src[at] : value;
+   return out;
+ }

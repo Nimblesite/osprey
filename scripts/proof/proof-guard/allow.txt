@@ -28,7 +28,7 @@ docs/specs/language/README.md | 2 lines | index entries for specs 0058 and 0059,
 # Specs of the proof tools.
 docs/specs/tooling/README.md | 2 lines | index entries for the specs of the emitted-code proofs and of their coverage
 docs/specs/tooling/IrToLean.md | 12 lines | how emitted code gets a meaning in Lean and what a theorem about it can and cannot say; claims about shipped code cite their proof files
-docs/specs/tooling/ProofGuard.md | 24 lines | says what the guard asks of a proof and claims none itself
+docs/specs/tooling/ProofGuard.md | 26 lines | says what the guard asks of a proof and claims none itself
 docs/specs/tooling/Overwatch.md | are tested, not proved. | says what is not proved
 docs/papers/README.md | 2 lines | the title of a paper and what it can prove, on paper, about detectors in general; nothing about Osprey's code
 docs/specs/tooling/ProofCoverage.md | 20 lines | defines which functions count as verified and how CI holds the share; it claims no theorem of its own
@@ -65,7 +65,7 @@ docs/plans/language/compile-time-metaprogramming.md | 3 lines | a plan for thing
 docs/plans/targets/soft-coded-ir-and-verified-emitters.md | 15 lines | a plan for things that are not built: work items and how each will be accepted
 docs/plans/proofs/contracts-and-verified-code.md | 32 lines | open work items with their acceptance, and shares measured on v0.49.0
 docs/plans/proofs/proof-performance.md | 16 lines | how long the gates take to check theorems and the work to make that shorter
-docs/plans/proofs/proof-kernel-lean-bridge-and-mathlib.md | 9 lines | open work items with their acceptance
+docs/plans/proofs/proof-kernel-lean-bridge-and-mathlib.md | 10 lines | open work items with their acceptance
 docs/plans/safety/error-model.md | 4 lines | what was run and measured, one analysis in the compiler, and an item that says no theorem covers the error model's rules
 docs/plans/safety/algebraic-effects-and-structured-concurrency.md | 1 lines | an open item that says no theorem covers the effect rows
 docs/plans/safety/memory-safety-and-compile-time-ownership.md | the emitted code is proved in the proof kernel; and KLEE | the plan's goal, not a result
