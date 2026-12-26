@@ -1,5 +1,5 @@
 Line 2: There are two columns called x.
-  x is a column from line 2
+  line 2 makes the column x of type number
     x: number at id (line 2)
-  x is a column from line 1
+  line 1 makes the column x of type text
     x: text at status = "a" (line 1)

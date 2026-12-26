@@ -3,10 +3,6 @@ Line 17: lasagne is not vegetarian. It contains beef.
   lasagne contains beef
     lasagne uses beef
       dish lasagne for 6 { … (line 11)
-      beef is written in dish lasagne for 6 { …
-        2 * sauce + beef is in dish lasagne for 6 { …
-        beef is written in 2 * sauce + beef
-          beef is in 2 * sauce + beef
+      beef is inside dish lasagne for 6 { …
       beef (line 14)
-  beef is meat
-    meat  beef   costs 900 (line 2)
+  meat  beef   costs 900 (line 2)

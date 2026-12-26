@@ -2,4 +2,3 @@
 readLines soFar = match input ()
     Some line => readLines (listAppend (soFar, line))
     None => soFar
-print (compiler (language, write, readLines []))

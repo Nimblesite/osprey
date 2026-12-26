@@ -1,3 +1,2 @@
 Line 1: Only a text can have a value to fall back on, and s is a number.
   s: number at id = "none" (line 1)
-  nothing says: number can fall back on a value

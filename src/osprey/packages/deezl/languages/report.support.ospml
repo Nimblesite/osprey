@@ -1,7 +1,7 @@
 // The part of every report that does not depend on what its author wrote: reading bank files, adding up, drawing.
 // Money is a whole number of cents from the first step to the last, so nothing is ever rounded on the way.
 
-// ---- what the author's program fills in
+// ---- what a report knows before it reads a file
 type Portion =
     kind : string
     percent : int
@@ -45,6 +45,59 @@ put (text, old, new) = replace (text, old, new) ?: text
 cut (text, by) = split (text, by) ?: [text]
 order (a, b) = if a < b => -1 else if a > b => 1 else 0
 present texts = filterList (texts, \text => text != "")
+
+// ---- what the author chose, one line of the program at a time
+type Choice = Set string (List<string>) | Balance string string string
+type Remark = Earns | Deducts | AtMost string
+type Sort = Sort string int
+type Kind = Group string (List<Remark>) (List<Kind>) | Leaf string (List<Remark>) (List<Sort>)
+// a text of the story may ask the book, and one without values does not
+with (_book, text) = text
+first texts = at (texts, 0, "")
+choose (all, choice) = match choice
+    Balance name opening closing => all(opens = mapSet (all.opens, name, opening), closes = mapSet (all.closes, name, closing))
+    Set what texts => match what
+        "symbol" => all(symbol = first texts)
+        "look" => all(look = first texts)
+        "first" => all(dayFirst = first texts == "day")
+        "within" => all(within = parseInt (first texts) ?: 3)
+        "once" => all(repeatedOnce = true)
+        "date" => all(dates = listConcat (all.dates, texts))
+        "details" => all(details = listConcat (all.details, texts))
+        "amount" => all(amounts = listConcat (all.amounts, texts))
+        "charged" => all(charged = listConcat (all.charged, texts))
+        "balance" => all(balances = listConcat (all.balances, texts))
+        "account" => all(accounts = listConcat (all.accounts, texts))
+        "out" => all(paidOut = listConcat (all.paidOut, texts))
+        "in" => all(paidIn = listConcat (all.paidIn, texts))
+        _ => all(moved = listConcat (all.moved, texts))
+type Placed =
+    settings : Settings
+    above : List<string>
+    earned : bool
+remark : (Placed, string, Remark) -> Placed
+remark (so, name, option) =
+    known = so.settings
+    match option
+        Earns => so(earned = true)
+        Deducts => so(settings = known(deductible = listAppend (known.deductible, name)))
+        AtMost most => so(settings = known(budgets = mapSet (known.budgets, name, cents most)))
+placed (so, name, options) =
+    here = foldList (options, so(above = listPrepend (so.above, name)), \(all, option) => remark (all, name, option))
+    settings = here.settings
+    here(settings = settings(groups = mapSet (settings.groups, name, here.above), income = if here.earned => listAppend (settings.income, name) else settings.income))
+back (so, done) = so(settings = done.settings)
+place (so, kind) = match kind
+    Group name options inside => back (so, foldList (inside, placed (so, name, options), place))
+    Leaf name options sorts =>
+        known = (placed (so, name, options)).settings
+        so(settings = known(words = foldList (sorts, known.words, \(all, one) => sortAs (all, name, one))))
+sortAs (all, name, one) = match one
+    Sort text percent => withPortion (all, text, Portion(kind = name, percent = percent))
+withPortion (all, text, portion) = if isEmpty (filterList (all, \one => one.text == text)) => listAppend (all, Word(text = text, portions = [portion])) else mapList (all, \one => if one.text == text => one(portions = listAppend (one.portions, portion)) else one)
+settingsFrom (title, choices, kinds) =
+    empty = Settings(title = title, symbol = "$", look = "sea", dayFirst = false, within = 3, repeatedOnce = false, dates = [], details = [], amounts = [], charged = [], balances = [], accounts = [], paidOut = [], paidIn = [], moved = [], words = [], groups = [=>], income = [], deductible = [], budgets = [=>], opens = [=>], closes = [=>])
+    (foldList (kinds, Placed(settings = foldList (choices, empty, choose), above = [], earned = false), place)).settings
 
 // ---- days: counted from 1 January 1970, so a gap between two dates is a subtraction
 dayNumber (y, m, d) =

@@ -1,265 +1,76 @@
-// 1. The grammar. Every form is a relation too, and its labels are the columns.
-program = syntax "program"
-entry    = syntax "line of the program"
-path    = syntax "path"
-value   = syntax "value"
-dotted  = called ("path", separated (nameToken, "."))
-typedAs = together [nameToken, word ":", called ("type", nameToken)]
+// A language that takes JSON apart and puts it together again: name the columns, keep the rows, say what to show.
+path = called "path" (separated name ".")
+value = syntax "value"
+textToken = inner "text" ["\"", many (except (among "\"\n")), "\""]
+typed = together [name, ":", called "type" name]
+keys = "[{path quoted:, }]"
+column = "line {line} makes the column {n} of type {t}"
+wants = "line {line} uses {n} as {t}"
+writes = "line {line} writes a result"
+uses_ = "{v} uses {n}"
+needs = "{n} needs {m}"
+madeBy = "{e} makes {n}"
+itsName = ["name n", "node e"]
+use_ form_ part type_ = when "line {line} uses {n} as {=${type_}}" [a form_ ["line", part + " n"]]
+source form_ = [when column [a form_ ["line", "name n", "type t"]], when "something reads the data" [a form_ []], refuse "{t} is not a type. Use text, number or flag." [a form_ ["type t"], no "{t} is written {w}"]]
+// how a column is checked, read and kept, when its value is at a place in `whole`
+reads form_ whole =
+    find_ = "find (pair.${whole}, ${keys})"
+    [also "check" form_ "wrong (pair.place, \"{name}\", \"{type}\", ${find_})", also "value" form_ "    the_{name} = {type}Of (${find_})"]
+always form_ = [where "row" form_ ["{type} is written {w}"] "    the_{name} : {w}", where "json" form_ [] "JsonMember \"{name}\" ({type}Json row.the_{name})", also "same" form_ "the_{name} = the_{name}"]
+sorting = "    kept = listSortBy (kept, \\(a, b) => sign "
 
-shaped  = form (program, "shaped", [many (called ("lines", entry))])
-root    = form (entry, "root",    [word "from", dotted])
-inside  = form (entry, "inside",  [word "each", dotted])
-field   = form (entry, "field",   [typedAs, word "at", dotted])
-default = form (entry, "default", [typedAs, word "at", dotted, word "=", textToken])
-part    = form (entry, "part",    [typedAs, word "in", dotted])
-made    = form (entry, "made",    [word "let", nameToken, word "=", value])
-flagged = form (entry, "flagged", [word "keep", nameToken])
-same    = form (entry, "same",    [word "keep", nameToken, word "is", textToken])
-other   = form (entry, "other",   [word "drop", nameToken, word "is", textToken])
-over    = form (entry, "over",    [word "keep", nameToken, word "over", numberToken])
-under   = form (entry, "under",   [word "keep", nameToken, word "under", numberToken])
-largest = form (entry, "largest", [word "largest", nameToken, word "first"])
-least   = form (entry, "least",   [word "smallest", nameToken, word "first"])
-top     = form (entry, "top",     [word "top", numberToken])
-shown   = form (entry, "shown",   [word "show", called ("names", separated (nameToken, ","))])
-total   = form (entry, "total",   [word "total", nameToken, word "by", called ("key", nameToken)])
+reshape = foldList ([reads "field" "row", reads "part" "item", always "field", always "part", always "default", source "field", source "part", source "default"], [
+    skip [some (among " \t\r\n")], skip ["//", restOfLine],
+    is program "shaped" [many (called "lines" entry)] "",
+    is entry "root" ["from", path] "", also "root" "root" "{path quoted:, }",
+    is entry "inside" ["each", path] "", also "inside" "inside" "{path quoted:, }",
+    is entry "field" [typed, "at", path] "",
+    is entry "default" [typed, "at", path, "=", textToken] "",
+    also "check" "default" "wrongUnlessMissing (pair.place, \"{name}\", find (pair.row, ${keys}))", also "value" "default" "    the_{name} = textOr (find (pair.row, ${keys}), {text quoted})",
+    is entry "part" [typed, "in", path] "",
+    is entry "made" ["let", name, "=", value] "",
+    also "row" "made" "    the_{name} : float", also "let" "made" "    the_{name} = {value}", also "same" "made" "the_{name} = the_{name}", also "json" "made" "JsonMember \"{name}\" (numberJson row.the_{name})", also "finite" "made" "finite (place, \"{name}\", row.the_{name})",
+    is entry "flagged" ["keep", name] "", also "keep" "flagged" "    kept = filterList (kept, \\row => row.the_{name})",
+    is entry "same" ["keep", name, "is", textToken] "", also "keep" "same" "    kept = filterList (kept, \\row => row.the_{name} == {text quoted})",
+    is entry "other" ["drop", name, "is", textToken] "", also "keep" "other" "    kept = filterList (kept, \\row => row.the_{name} != {text quoted})",
+    is entry "over" ["keep", name, "over", number] "", also "keep" "over" "    kept = filterList (kept, \\row => row.the_{name} > {number}.0)",
+    is entry "under" ["keep", name, "under", number] "", also "keep" "under" "    kept = filterList (kept, \\row => row.the_{name} < {number}.0)",
+    is entry "largest" ["largest", name, "first"] "", also "sort" "largest" (sorting + "(b.the_{name}, a.the_{name}))"),
+    is entry "least" ["smallest", name, "first"] "", also "sort" "least" (sorting + "(a.the_{name}, b.the_{name}))"),
+    is entry "top" ["top", number] "", also "top" "top" "    kept = listTake (kept, {number})",
+    is entry "shown" ["show", called "names" (separated name ",")] "",
+    where "show" "shown" [every "columns" "c" "{node} shows {c}"] "JsonArray (mapList (rows, \\row => JsonObject [{columns @json:, }]))",
+    is entry "total" ["total", name, "by", called "key" name] "", also "show" "total" "totals (\"{key}\", \"{name}\", mapList (rows, \\row => Portion(key = row.the_{key}, amount = row.the_{name})))",
+    pass value ["(", value, ")"],
+    is value "named" [name] "the_{name}",
+    is value "number" [number] "{number}.0",
+    infix value "divided" ["/"] "floatDiv ({left}, {right})",
+    infix value "times" ["*"] "({left} * {right})",
+    infix value "sum" ["+", "-"] "({left} {op} {right})",
 
-// `*` and `/` come before `+` and `-`, so they bind tighter
-grouped = passes (value, [word "(", value, word ")"])
-named   = form (value, "named",   [nameToken])
-number  = form (value, "number",  [numberToken])
-product = form (value, "product", [called ("left", value), called ("operator", either [word "*", word "/"]), called ("right", value)])
-sum_    = form (value, "sum",     [called ("left", value), called ("operator", either [word "+", word "-"]), called ("right", value)])
+    when "{=text} is written {=string}" [], when "{=number} is written {=float}" [], when "{=flag} is written {=bool}" [],
+    when "line {line} makes the column {n} of type {=number}" [a "made" ["line", "name n"]],
+    when madeBy [a "field" itsName], when madeBy [a "part" itsName], when madeBy [a "default" itsName], when madeBy [a "made" itsName],
+    when "{s} shows {e}" [a "shown" ["names", "node s"], "{n} is in {names}", madeBy],
+    use_ "flagged" "name" "flag", use_ "same" "name" "text", use_ "other" "name" "text", use_ "over" "name" "number", use_ "under" "name" "number", use_ "largest" "name" "number", use_ "least" "name" "number", use_ "total" "name" "number", use_ "total" "key" "text", use_ "named" "name" "number",
+    when uses_ [a "named" ["name n", "node p"], a "made" ["value v"], "{p} is inside {v}"],
+    when uses_ [a "named" ["name n", "node v"]],
+    when needs [a "made" ["name n", "value v"], "{v} uses {m}"],
+    when needs ["{n} needs {k}", "{k} needs {m}"],
+    when "{e} comes after {k} others" [a "made" itsName, number_ "k" "{n} needs {m}"],
+    but "shaped" [everyInOrder "ordered" "k" "e" "{e} comes after {k} others"] "type Row =\n{lines @row:\n}\nchecks pair = [{lines @check:, }]\ntoRow pair =\n{lines @value:\n}\n{ordered @let:\n}\n    Row({lines @same:, })\nunanswered place row = with (place, row, [{lines @finite:, }])\narrange rows =\n    kept = rows\n{lines @keep:\n}\n{lines @sort:\n}\n{lines @top:\n}\n    kept\nshown rows = {lines @show:}\nprint (run (readAll \"\", [{lines @root:}], [{lines @inside:}], \\pair => checks pair, \\pair => unanswered pair.place (toRow pair), \\pairs => shown (arrange (mapList (pairs, \\pair => toRow pair)))))",
+    when writes [a "shown" ["line"]], when writes [a "total" ["line"]],
 
-// 2. The logic.
-operation = relation ("{left} {operator} {right} is worked out", ["line", "node", "left", "operator", "right"])
-type3  = fact "{type} is a type"
-reads  = fact "line {place} reads the data"
-spare  = fact "{type} can fall back on a value"
-stored = fact "{name} is a column of type {type}"
-wants  = lineFact "{name} is used as {type}"
-uses   = fact "{node} uses {name}"
-needs  = fact "{name} needs {other}"
-rank   = fact "{name} comes after {number} others"
-output = fact "line {place} writes a result"
-member = fact "{item} is in {list}"
-source = fact "{name} is a column from line {place}"
-
-xNames = ["_", "n", "x"]
-v name = variable name
-anyName = ["_", "n", "_"]
-fromLine = ["n", "line"]
-wideLine = ["line", "n", "_", "_"]
-nameLine = ["line", "n", "_"]
-justName = ["line", "n"]
-lineOnly = ["line", "_"]
-readLine4 = ["line", "_", "_", "_"]
-nameValue = ["_", "n", "k"]
-typed name = rule ("type", atom (type3, [sym name]), [])
-column (id, of, names) = rule (id, at (stored, ["n", "t"]), [has (of, names)])
-wanted (id, of, names, needed) = rule (id, atom (wants, [v "line", v "n", sym needed]), [has (of, names)])
-
-search = [
-    rule ("member-here", atom (member, [v "x", cons (v "x", v "_")]), []),
-    rule ("member-there", atom (member, [v "x", cons (v "_", v "xs")]), [has (member, ["x", "xs"])])]
-
-rules = [
-    rule ("product", at (operation, ["line", "x", "a", "o", "b"]), [has (product, ["line", "a", "o", "b", "x"])]),
-    rule ("sum",     at (operation, ["line", "x", "a", "o", "b"]), [has (sum_, ["line", "a", "o", "b", "x"])]),
-    typed "text", typed "number", typed "flag",
-    rule ("spare", atom (spare, [sym "text"]), []),
-    column ("field", field, ["_", "n", "t", "_"]),
-    column ("part", part, ["_", "n", "t", "_"]),
-    column ("default", default, ["_", "n", "t", "_", "_"]),
-    rule ("let", atom (stored, [v "n", sym "number"]), [has (made, anyName)]),
-    rule ("reads-field", at (reads, ["line"]), [has (field, readLine4)]),
-    rule ("reads-part", at (reads, ["line"]), [has (part, readLine4)]),
-    rule ("reads-default", at (reads, ["line"]), [has (default, ["line", "_", "_", "_", "_"])]),
-    rule ("from-field", at (source, fromLine), [has (field, wideLine)]),
-    rule ("from-part", at (source, fromLine), [has (part, wideLine)]),
-    rule ("from-default", at (source, fromLine), [has (default, ["line", "n", "_", "_", "_"])]),
-    rule ("from-let", at (source, fromLine), [has (made, nameLine)]),
-    wanted ("flagged", flagged, justName, "flag"),
-    wanted ("same", same, nameLine, "text"),
-    wanted ("other", other, nameLine, "text"),
-    wanted ("over", over, nameLine, "number"),
-    wanted ("under", under, nameLine, "number"),
-    wanted ("largest", largest, justName, "number"),
-    wanted ("least", least, justName, "number"),
-    wanted ("total", total, nameLine, "number"),
-    wanted ("key", total, ["line", "_", "n"], "text"),
-    wanted ("named", named, ["line", "n"], "number"),
-    rule ("uses-name", at (uses, ["x", "n"]), [has (named, xNames)]),
-    rule ("uses-left", at (uses, ["x", "n"]), [
-        has (operation, ["_", "x", "a", "_", "_"]), has (uses, ["a", "n"])]),
-    rule ("uses-right", at (uses, ["x", "n"]), [
-        has (operation, ["_", "x", "_", "_", "b"]), has (uses, ["b", "n"])]),
-    rule ("needs", at (needs, ["a", "b"]), [
-        has (made, ["_", "a", "x"]), has (uses, ["x", "b"])]),
-    rule ("needs-more", at (needs, ["a", "c"]), [
-        has (needs, ["a", "b"]), has (needs, ["b", "c"])]),
-    rule ("rank", at (rank, ["n", "k"]), [
-        has (made, anyName), count ("k", at (needs, ["n", "_"]))]),
-    rule ("shows", at (output, ["line"]), [has (shown, lineOnly)]),
-    rule ("totals", at (output, ["line"]), [has (total, ["line", "_", "_"])])]
-
-missing = "There is no column called {n}."
-refusals = [
-    refuse ("{t} is not a type. Use text, number or flag.", [
-        has (field, ["line", "_", "t", "_"]), lacks (type3, ["t"])]),
-    refuse ("{t} is not a type. Use text, number or flag.", [
-        has (part, ["line", "_", "t", "_"]), lacks (type3, ["t"])]),
-    refuse ("Only a text can have a value to fall back on, and {n} is a {t}.", [
-        has (default, ["line", "n", "t", "_", "_"]), lacks (spare, ["t"])]),
-    refuse ("{n} is a {t}, but this needs a {u}.", [
-        has (wants, ["line", "n", "u"]), has (stored, ["n", "t"]), differ ("t", "u")]),
-    refuse (missing, [has (wants, nameLine), lacks (stored, ["n", "_"])]),
-    refuse (missing, [
-        has (shown, ["line", "ns"]), has (member, ["n", "ns"]), lacks (stored, ["n", "_"])]),
-    refuse ("There are two columns called {n}.", [
-        has (source, fromLine), has (source, ["n", "m"]), less ("m", "line")]),
-    refuse ("{n} is worked out from itself.", [
-        has (made, nameLine), has (needs, ["n", "n"])]),
-    refuse ("{n} looks inside an item, so say which list to go through with 'each'.", [
-        has (part, wideLine), lacks (inside, ["_", "_"])]),
-    refuse ("There is one 'from' already.", [
-        has (root, lineOnly), has (root, ["m", "_"]), less ("m", "line")]),
-    refuse ("There is one 'each' already.", [
-        has (inside, lineOnly), has (inside, ["m", "_"]), less ("m", "line")]),
-    refuse ("Write one result: this is the second.", [
-        has (output, ["line"]), has (output, ["m"]), less ("m", "line")]),
-    refuse ("Read something from the data, for example 'id: number at id'.", [lacks (reads, ["_"])]),
-    refuse ("Say what to write, with 'show' or 'total'.", [lacks (output, ["_"])])]
-
-language = Language(tokens = [nameToken, numberToken, textToken, spaces, remarks], grammar = [shaped, root, inside, field, default, part, made, flagged, same, other, over, under, largest, least, top, shown, total, grouped, named, number, product, sum_], rules = rules, search = search, refusals = refusals)
-
-// 3. The Osprey it becomes: a program that reads JSON, checks it, and writes JSON.
-open = "$" + "{"
-osp kind = match kind
-    "number" => "float"
-    "flag" => "bool"
-    _ => "string"
-keys row = "[" + join (mapList (itemsOf (term (row, "p")), \key => quoted (written key)), ", ") + "]"
-
-typeLine row = fill (row, "    the_{n} : ") + osp (text (row, "t"))
-checkOf (row, place) = fill (row, "        wrong (place, \"{n}\", \"{t}\", find (") + place + ", ${keys row}))"
-valueOf (row, place) = fill (row, "    the_{n} = {t}Of (find (") + place + ", ${keys row}))"
-fallback row = fill (row, "    the_{n} = textOr (find (row, ") + keys row + "), ${quoted (text (row, "d"))})"
-fallbackCheck row = fill (row, "        wrongUnlessMissing (place, \"{n}\", find (row, ") + keys row + "))"
-
-ofField = [has (field, ["_", "n", "t", "p"])]
-ofPart = [has (part, ["_", "n", "t", "p"])]
-ofDefault = [has (default, ["_", "n", "t", "p", "d"])]
-filled texts = filterList (texts, \text => text != "")
-readings (row, between, fromRow, fromItem, orElse) = join (filled [each (row, ofField, between, fromRow), each (row, ofPart, between, fromItem), each (row, ofDefault, between, orElse)], between)
-
-code row = join ([
-    each (row, [has (named, xNames)], "", \r => fill (r, "the_{n}")),
-    each (row, [has (number, ["_", "k", "x"])], "", \r => fill (r, "{k}.0")),
-    each (row, [has (operation, ["_", "x", "a", "o", "b"])], "", combine)], "")
-side : (Row, string) -> string ![Halt, div]
-side (row, name) = code (about (row, "x", term (row, name)))
-combine row = if text (row, "o") == "/" => "floatDiv (${side (row, "a")}, ${side (row, "b")})" else "(" + side (row, "a") + fill (row, " {o} ") + side (row, "b") + ")"
-letLine row = fill (row, "    the_{n} = ") + side (row, "x")
-
-opened row = join (filled [
-    if each (row, ofField, "", typeLine) + each (row, ofDefault, "", typeLine) == "" => "" else "    row = pair.row",
-    if each (row, ofPart, "", typeLine) == "" => "" else "    item = pair.item"], "\n")
-test1 (row, of, names, template) = each (row, [has (of, names)], "\n", \r => fill (r, template))
-textTest (row, of, sign) = each (row, [has (of, ["_", "n", "d"])], "\n", \r => fill (r, "    row.the_{n} ${sign} ") + quoted (text (r, "d")))
-tests row = join (filled [
-    test1 (row, flagged, ["_", "n"], "    row.the_{n}"),
-    textTest (row, same, "=="),
-    textTest (row, other, "!="),
-    test1 (row, over, nameValue, "    row.the_{n} > {k}.0"),
-    test1 (row, under, nameValue, "    row.the_{n} < {k}.0")], "\n")
-kept row = join (split (replace (tests row, "    row.", "row.") ?: "", "\n") ?: [], " && ")
-
-order (row, of, left, right) = each (row, [has (of, ["_", "n"])], "", \r => fill (r, "listSortBy (kept, \\(a, b) => sign (${left}.the_{n}, ${right}.the_{n}))"))
-sorted row = join (filled [order (row, largest, "b", "a"), order (row, least, "a", "b"), ""], "")
-
-inOut = [has (shown, ["_", "ns"]), has (member, ["n", "ns"]), has (stored, ["n", "t"])]
-out row = fill (row, "JsonMember \"{n}\" ({t}Json row.the_{n})")
-showAll row = "written rows = JsonArray (mapList (rows, \\row => JsonObject [" + each (row, inOut, ", ", out) + "]))"
-sumUp row = fill (row, "written rows = JsonArray (mapList (keysOf rows, \\key => JsonObject [JsonMember \"{k}\" (JsonString key), JsonMember \"{n}\" (numberJson (sumOf (rows, key))), JsonMember \"rows\" (JsonInt (length (filterList (rows, \\row => row.the_{k} == key))))]))
-keysOf rows = foldList (rows, [], \\(keys, row) => if listContains (keys, row.the_{k}) => keys else listAppend (keys, row.the_{k}))
-sumOf (rows, key) = foldList (rows, 0.0, \\(sum, row) => if row.the_{k} == key => sum + row.the_{n} else sum)")
-result row = each (row, [has (shown, ["_", "_"])], "", showAll) + each (row, [has (total, nameValue)], "", sumUp)
-
-finiteCheck row = fill (row, "        finite (pair.place, \"{n}\", row.the_{n})")
-sumsCheck checks = if checks == "" => "unanswered _pair = []" else "finite (place, name, number) = if number - number == 0.0 => \"\" else \"${open}place}: ${open}name} has no answer. Look for a division by zero.\"
-unanswered pair =
-    row = toRow pair
-    filterList ([
-${checks}], \\text => text != \"\")"
-orElse (text, instead) = if text == "" => instead else text
-write row = "type Row =
-${join (filled [readings (row, "\n", typeLine, typeLine, typeLine), each (row, [has (made, anyName)], "\n", \r => fill (r, "    the_{n} : float"))], "\n")}
-
-find (json, path) = foldList (path, json, \\(place, key) => jsonField (place, key) ?: JsonNull)
-shapeOf json = match json
-    JsonNull => \"missing\"
-    JsonBool _ => \"flag\"
-    JsonInt n => if n > 9007199254740992 || n < -9007199254740992 => \"number too big to stay exact\" else \"number\"
-    JsonFloat _ => \"number\"
-    JsonString _ => \"text\"
-    JsonArray _ => \"list\"
-    JsonObject _ => \"object\"
-called json = match shapeOf json
-    \"missing\" => \"missing\"
-    \"object\" => \"an object\"
-    kind => \"a \" + kind
-wrong (place, name, wanted, json) = if shapeOf json == wanted => \"\" else \"${open}place}: ${open}name} should be a ${open}wanted}, but it is ${open}called json}\"
-wrongUnlessMissing (place, name, json) = if shapeOf json == \"missing\" => \"\" else wrong (place, name, \"text\", json)
-textOf json = jsonText json ?: \"\"
-numberOf json = jsonFloat json ?: 0.0
-flagOf json = jsonBool json ?: false
-textOr (json, instead) = if shapeOf json == \"missing\" => instead else textOf json
-textJson text = JsonString text
-flagJson flag = JsonBool flag
-numberJson number = if floor number == number && abs number < 1000000000000000.0 => JsonInt (floatToInt number ?: 0) else JsonFloat number
-sign (a, b) = if a < b => -1 else if a > b => 1 else 0
-itemsOf json = match json
-    JsonArray items => items
-    _ => []
-
-type Pair =
-    row : Json
-    item : Json
-    place : string
-problems pair =
-${opened row}
-    place = pair.place
-    filterList ([
-${readings (row, ",\n", \r => checkOf (r, "row"), \r => checkOf (r, "item"), fallbackCheck)}], \\text => text != \"\")
-toRow pair =
-${opened row}
-${readings (row, "\n", \r => valueOf (r, "row"), \r => valueOf (r, "item"), fallback)}
-${inOrder (row, [has (made, xNames), has (rank, ["n", "k"])], "k", "\n", letLine)}
-    Row(${each (row, [has (stored, ["n", "_"])], ", ", \r => fill (r, "the_{n} = the_{n}"))})
-
-numbered items = mapList (range (0, length items) |> toList, \\i => { at = wrapAdd (i, 1), json = listGet (items, i) ?: JsonNull })
-${pairsOf row}
-${if kept row == "" => "keep _row = true" else "keep row = ${kept row}"}
-arrange kept = ${orElse (sorted row, "kept")}
-${result row}
-
-${sumsCheck (each (row, [has (made, anyName)], ",\n", finiteCheck))}
-report (pairs, wrongs) = if isEmpty wrongs => answers (pairs, foldList (pairs, [], \\(all, pair) => listConcat (all, unanswered pair))) else join (wrongs, \"\\n\")
-answers (pairs, wrongs) = if isEmpty wrongs => jsonEncode (written (${firstFew row})) ?: \"The result cannot be written as JSON.\" else join (wrongs, \"\\n\")
-run json = match ${orElse (each (row, [has (root, ["_", "p"])], "", \r => "find (json, " + keys r + ")"), "json")}
-    JsonArray items => pairsOf items |> \\pairs => report (pairs, foldList (pairs, badLists items, \\(all, pair) => listConcat (all, problems pair)))
-    other => \"The data should be a list, but it is ${open}called other}\"
-readAll soFar = match input ()
-    Some line => readAll (soFar + line + \"\\n\")
-    None => soFar
-answer = match jsonDecode (readAll \"\")
-    Success value => run value
-    Error message => \"This is not JSON. \" + message
-print answer"
-pairsOf row = orElse (each (row, [has (inside, ["_", "p"])], "", pairsInside), "badLists _items = []
-pairsOf items = mapList (numbered items, \\one => Pair(row = one.json, item = one.json, place = \"Row ${open}one.at}\"))")
-pairsInside row = "badLists items = foldList (numbered items, [], \\(all, one) => badList (all, one.at, find (one.json, ${keys row})))
-badList (all, at, json) = if shapeOf json == \"list\" => all else listAppend (all, \"Row ${open}at}: ${join (mapList (itemsOf (term (row, "p")), written), ".")} should be a list, but it is ${open}called json}\")
-pairsOf items = foldList (numbered items, [], \\(all, one) => listConcat (all, mapList (numbered (itemsOf (find (one.json, ${keys row}))), \\part => Pair(row = one.json, item = part.json, place = \"Row ${open}one.at}, item ${open}part.at}\"))))"
-firstFew row = orElse (each (row, [has (top, ["_", "k"])], "", \r => fill (r, "listTake (arrange (filterList (mapList (pairs, toRow), keep)), {k})")), "arrange (filterList (mapList (pairs, toRow), keep))")
+    refuse "Only a text can have a value to fall back on, and {n} is a {t}." [a "default" ["name n", "type t"], apart "t" "=text"],
+    refuse "{n} is a {t}, but this needs a {u}." ["line {line} uses {n} as {u}", "line {k} makes the column {n} of type {t}", apart "t" "u"],
+    refuse "There is no column called {n}." [wants, no "line {k} makes the column {n} of type {u}"],
+    refuse "There is no column called {n}." [a "shown" ["names"], "{n} is in {names}", no "line {k} makes the column {n} of type {u}"],
+    refuse "There are two columns called {n}." [column, "line {m} makes the column {n} of type {u}", below "m" "line"],
+    refuse "{n} is worked out from itself." [a "made" ["name n"], "{n} needs {n}"],
+    refuse "{n} looks inside an item, so say which list to go through with 'each'." [a "part" ["name n"], no (a "inside" [])],
+    refuse "There is one 'from' already." [a "root" ["line"], a "root" ["line m"], below "m" "line"],
+    refuse "There is one 'each' already." [a "inside" ["line"], a "inside" ["line m"], below "m" "line"],
+    refuse "Write one result: this is the second." [writes, "line {m} writes a result", below "m" "line"],
+    refuse "Read something from the data, for example 'id: number at id'." [no "something reads the data"],
+    refuse "Say what to write, with 'show' or 'total'." [no writes]], \(all, more) => listConcat (more, all))
