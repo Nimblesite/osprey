@@ -43,7 +43,7 @@
 \maketitle
 
 \begin{abstract}
-A function overfits its tests when it passes them and is wrong, typically because it recognises the tested inputs. We prove that the behaviour of a function and its tests never determines whether it overfits: every verdict rests on an assumption about intent. We define a narrower property, special-casing of tested inputs, provable without the intent in one simple form, and say what the proof leaves open. On this we base a candidate method: embed functions and tests by meaning, retrieve the tests that lie close to each function, report what is proved to be special-cased, and ask a language-model judge about the rest. We do not claim that it works, only that it is worth investigating, above all in the output of coding agents, which are known to special-case tests they cannot satisfy. It has not been run end to end and its proving step does not exist. We contribute six hypotheses with thresholds, baselines and decision rules, and a sampling design for a corpus labelled outside the tool, on which three of them can refute the method.
+A function overfits its tests when it passes them and is wrong, because it recognises the tested inputs. We prove that the behaviour of a function and its tests never determines whether it overfits: a verdict needs an assumption about intent. We define a narrower property, special-casing of tested inputs, provable without the intent in one simple form, and say what the proof leaves open. The candidate method: embed functions and tests by meaning, retrieve the tests that lie close to each function, report what is proved to be special-cased, and ask a language-model judge about the rest. We do not claim that it works, only that it is worth investigating, above all in the output of coding agents, which are known to special-case tests they cannot satisfy. It has not been run end to end, its proving step does not exist, and a pilot suggests that retrieval is the step most likely to fail. We contribute six hypotheses with decision rules and a sampling design for a corpus labelled outside the tool; three can refute the method.
 \end{abstract}
 
 \section{Introduction}
@@ -187,7 +187,7 @@ Algorithm~\ref{alg:cascade} states the method. A report from the prover is final
 
 \emph{Retrieval.} A detector can only use the tests it is shown, so the rate at which retrieval returns a relevant test bounds what steps 3 and 4 can find from tests. The case for retrieval over names is recall on ordinary code (H1), not robustness: forwarding functions defeat a name linker, $m$ copies of a test that ranks above the relevant one push it past the cap, and comparing a hash defeats the prover. All three are in the author's hands.
 
-\emph{Closeness and cap.} The method admits a test by its closeness and uses the cap only to bound what the judge reads; a fixed number would hand a function with no test the tests of something else. Neither is calibrated yet. The rule is fixed here, and its numbers are proposals. The figures we have seen for it come from a pilot scored by whether a test names the function, not by coverage, and its projects are excluded from the corpus and from the calibration. The rule: on development repositories outside the corpus, measure without a cap, for each $\tau$, the share of functions that lose every relevant test, where a relevant test is one that executes the function, by coverage, as in H1, and the function's identifiers are replaced, the harder case. Take the largest $\tau$ at which that share is at most 2\%, then the smallest $m$ at which it is at most 5\%, and freeze both. If that $m$ exceeds 20, more than a judge reads well, calibration has failed and H1 with it. \emph{This may fail.} In our only data a threshold below a cosine of 0.46 leaves out almost none of the five nearest tests, right or wrong, and at 0.46 a function whose only candidates are tests of other projects still keeps one in 99\% of cases. One absolute cosine may not separate relevant from irrelevant tests, and in a large pool the cap would then do all the work.
+\emph{Closeness and cap.} The method admits a test by its closeness and uses the cap only to bound what the judge reads; a fixed number would hand a function with no test the tests of something else. Neither is calibrated yet. The rule is fixed here, and its numbers are proposals. The figures we have seen for it come from a pilot scored by whether a test names the function, not by coverage, and its projects are excluded from the corpus and from the calibration. The rule: on development repositories outside the corpus, measure without a cap, for each $\tau$, the share of functions that lose every relevant test, where a relevant test is one that executes the function, by coverage, as in H1, and the function's identifiers are replaced, the harder case. Take the largest $\tau$ at which that share is at most 2\%, then the smallest $m$ at which it is at most 5\%, and freeze both. If that $m$ exceeds 20, more than a judge reads well, calibration has failed and H1 with it. \emph{This may fail.} A pilot suggests that it will (Section~\ref{sec:measured}). On 871 functions of 47 projects, with the function's name replaced and relevance scored by name, a cap of 20 loses every relevant test for 9.0\% of functions, and the rule would need a cap between 31 and 40. With all 4,861 tests in one pool, a cap of 20 loses 23.9\% and a cap of 100 still loses 11.4\%. We keep the limit of 20, which we proposed before we saw these figures.
 
 \emph{Two detectors.} The method reports what the prover reports and what the judge reports, so it finds every overfit that either finds and raises every false alarm that either raises, including proofs that fall under alternative (b). If the judge could withdraw a proof, the prover would add no detection. Whether it adds any is H5; what it adds for certain is a report that can be checked without trusting a model.
 
@@ -227,15 +227,20 @@ Planted, unseen by the rules & 58/58 & 93.8--100\%\\
 Clean look-alikes & 0/174 & 0--2.2\%\\
 Random open-source functions & 0/120 & 0--3.1\%\\
 \midrule
-\multicolumn{3}{@{}l}{\emph{Retrieval, no threshold: a test naming the function is}}\\
-\multicolumn{3}{@{}l}{\emph{among the five nearest}}\\
-Planted functions, as written & 274/275 & 98.0--99.9\%\\
-\quad own name replaced by another's & 266/275 & 93.9--98.3\%\\
-Open-source functions, as written & 265/301 & 83.9--91.2\%\\
-\quad own name replaced by another's & 231/301 & 71.7--81.2\%\\
-\quad ten nearest: as written, replaced & 278, 256 & \\
-\quad twenty nearest: as written, replaced & 289, 277 & \\
-\quad five tests at random & 25\% & \\
+\multicolumn{3}{@{}l}{\emph{Retrieval, scored by name: a test naming the function is}}\\
+\multicolumn{3}{@{}l}{\emph{retrieved; as written, then with its own name replaced}}\\
+Planted functions, five nearest, no threshold & 274/275 & 98.0--99.9\%\\
+ & 266/275 & 93.9--98.3\%\\
+Open source, closeness 0.42, no cap & 862/871 & 98.0--99.5\%\\
+ & 859/871 & 97.6--99.2\%\\
+\quad cap 5, each project its own pool & 753/871 & 84.0--88.6\%\\
+ & 634/871 & 69.7--75.6\%\\
+\quad cap 20, each project its own pool & 828/871 & 93.4--96.3\%\\
+ & 793/871 & 89.0--92.8\%\\
+\quad cap 20, one pool of 4,861 tests & 747/871 & 83.3--87.9\%\\
+ & 663/871 & 73.2--78.8\%\\
+\quad cap 100, one pool of 4,861 tests & 796/871 & 89.3--93.1\%\\
+ & 772/871 & 86.4--90.6\%\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -258,12 +263,12 @@ H6 & Retrieved tests help the judge. & 200 natural overfits & The judge given th
 \end{tabular}
 \end{table*}
 
-What the table cannot show: the rules' two false alarms came on the first cases that were new to them, the rules were then changed, and five correct reports of five on unseen cases bound precision only at 57--100\%. The judge found everything, so the rules added no detection. The rules also set 14 planted overfits and 2 clean look-alikes aside as undecided, which is not a report. The retrieval figures measure a cap of five with no threshold and say nothing yet about a calibrated $\tau$; they are a proxy for H1, biased both ways, since H1 counts any test that executes the function, which is easier, in pools of $10^{4}$ tests, which is harder. The interval with names replaced lies wholly below H1's 85\% and would refute H1 if it carried over; that shortfall is why the method no longer takes a fixed five. The open-source run stopped at its time limit after 24 of 36 projects, with a median of 91 tests in a project.
+What the table cannot show: the rules' two false alarms came on the first cases that were new to them, the rules were then changed, and five correct reports of five on unseen cases bound precision only at 57--100\%. The judge found everything, so the rules added no detection. The rules also set 14 planted overfits and 2 clean look-alikes aside as undecided, which is not a report. In the retrieval pilot the threshold decides little: at a cosine of 0.42 it admits three quarters of a project's tests, 57 in the median, so the cap does the work. With all tests in one pool, a cap of 20 keeps a test that names the function for 76.1\% of functions with the name replaced, wholly below H1's 85\%. The pilot is a proxy for H1, biased both ways: H1 counts any test that executes the function, which is easier; its pools hold $10^{4}$ tests and every identifier is replaced, not one name, which is harder. If it carries over, H1 is refuted. An earlier run with a fixed five and no threshold found 88.0\% and 76.7\% on 301 functions, which is why the method takes no fixed number.
 
 \emph{Why this is weak evidence.}
 \begin{enumerate}
 \item The planted cases were written by the same model that judged them~\cite{panickssery2024self}, the judge's input was improved on them (before that it was shown a test for only 22 of the 58), and its questions were put by agents, not through a provider's interface.
-\item Retrieval was scored by whether a test \emph{names} the function, the criterion the method rejects. The embedding model and its size were chosen on the planted functions they are scored on; two other models reached 93.5\% and 86.2\% there with names replaced.
+\item Retrieval was scored by whether a test \emph{names} the function, the criterion the method rejects. The embedding model and its size were chosen on the planted functions, where two other models reached 93.5\% and 86.2\% with names replaced, and the closeness of 0.42 on the pilot's own projects.
 \item For detection there is no random-selection baseline, no realistic mixture of clean and overfitted code and no comparison with another tool.
 \item One natural overfit is known to us. The base rate is unknown.
 \end{enumerate}
@@ -294,9 +299,9 @@ For H1, 500 functions that a test executes are drawn from each of at least ten r
 
 The model treats a function in isolation with comparable outputs; state, concurrency and tests that assert on effects are outside it, and so is an agent that edits the tests. A detector used as a gate becomes a target~\cite{baker2025monitoring}, and each step of this one can be evaded.
 
-The verdict on overfitting needs the intent, which the behaviour of a function and its tests does not determine. The method is worth investigating because it would separate what is proved from what is judged without needing a reference program, and because what would show that it does not work is stated here in advance: retrieval that misses the tests, a judge that does not generalise, or precision below nine in ten, on ordinary code and on agent output alike.
+The verdict on overfitting needs the intent, which the behaviour of a function and its tests does not determine. The method is worth investigating because it would separate what is proved from what is judged without needing a reference program, and because what would show that it does not work is stated here in advance: retrieval that misses the tests, which a pilot suggests is the likeliest failure, a judge that does not generalise, or precision below nine in ten, on ordinary code and on agent output alike.
 
-\emph{Data and code.} Overwatch, its planted cases and the source of this paper are at \url{https://github.com/Nimblesite/osprey}.
+\emph{Data and code.} Overwatch, its planted cases and the source of this paper are on the branch \texttt{feat/overwatch-and-proof-kernel} of \url{https://github.com/Nimblesite/osprey} (pull request 879), not yet on its default branch.
 
 \emph{Use of AI.} The method and the thesis are the author's. The text, the literature review and the proofs were drafted with Claude Fable~5.2, an AI model made by Anthropic, under the author's direction, and revised after adversarial review by a second AI session. The author is responsible for the content.
 
