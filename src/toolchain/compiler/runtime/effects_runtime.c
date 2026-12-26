@@ -25,6 +25,7 @@
 #include "memory_refused.h"
 #include "effects_scanned.h"
 #include "effects_turn.h"
+#include "fiber_api.h"
 
 // The handler stack grows on demand ([MULTI-HANDLE-MANY]: every resume of a
 // many continuation reinstalls its handlers, so depth follows the program's
@@ -419,7 +420,9 @@ static void run_innermost_finalizer(void) {
     while (g_handler_stack->top + 1 > finalizer.depth) {
         (void)__osprey_handler_pop();
     }
+    fiber_shield_enter();
     finalizer.run(finalizer.env);
+    fiber_shield_leave();
 }
 
 // Normal completion: the activation's return clause has produced its answer.

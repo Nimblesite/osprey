@@ -44,6 +44,7 @@ typedef struct Fiber {
   bool timed;
   bool committed;
   bool expired;
+  int shields; // running `finally` clauses, which no deadline ends
   FiberDeadline cutoff;
   int64_t (*deadline_failure)(void);
   bool running; // sequential only: on some stack below this one, not finished

@@ -1,0 +1,4 @@
+ok 1 - a finally that calls functions runs whole after the deadline
+ok 2 - the same work that ends in time runs the same cleanup
+1..2
+# tests=2 passed=2 failed=0 skipped=0

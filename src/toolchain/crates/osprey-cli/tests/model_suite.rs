@@ -15,6 +15,10 @@ mod dice;
 mod first_fault;
 #[path = "model_suite/integers.rs"]
 mod integers;
+#[path = "model_suite/scope.rs"]
+mod scope;
+#[path = "model_suite/work.rs"]
+mod work;
 
 use bounded_program::run_within_budget;
 

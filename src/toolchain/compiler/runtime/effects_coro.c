@@ -19,6 +19,7 @@
 #include "abort_ctx.h"
 #include "collection_runtime.h"
 #include "effects_runtime.h"
+#include "fiber_api.h"
 #include "memory_hooks.h"
 #include "memory_refused.h"
 #include "osprey_thread.h"
@@ -80,6 +81,7 @@ typedef struct CoroStartArgs {
     void *body_env;
     HandlerSnapshot *snapshot;
     const void *logical_owner;
+    Fiber *fiber;
 } CoroStartArgs;
 
 static __thread OspAbortCtx *g_body_ctx = NULL;
@@ -201,6 +203,7 @@ static void *__osprey_coro_thread(void *raw) {
     OspAbortCtx ctx = {0};
     begin_body_ctx(coro, &ctx);
     (void)osp_effect_turn_swap(args->logical_owner);
+    fiber_continue_as(args->fiber);
     // Abandonment exits from inside suspend, bypassing the normal body return.
     // Release its saved handler tails and startup state on both exit paths.
     pthread_cleanup_push(coro_thread_cleanup, args);
@@ -235,6 +238,7 @@ void __osprey_coro_start(void *raw, int64_t (*body)(void *), void *body_env,
     args->body_env = body_env;
     args->snapshot = snapshot;
     args->logical_owner = osp_effect_turn_current();
+    args->fiber = fiber_current();
 
     // The body thread allocates and releases on the shared value heap while the
     // host thread runs handler arms on it, so the memory backend must leave its

@@ -66,6 +66,35 @@ static void check_pre_expired_deadlines(bool expect_armed_after) {
   assert(ran == 0 && *osp_fiber_poll_armed_ptr() == (expect_armed_after ? 1 : 0));
 }
 
+// [CANCEL-FINALLY] A shielded stretch has no deadline, however deep; past its
+// end the deadline that came meanwhile holds again.
+static int64_t deadline_shielded_journey(void *raw) {
+  Fiber *self = fiber_current();
+  assert(self != NULL && *osp_fiber_poll_armed_ptr() == 1);
+  fiber_shield_enter();
+  atomic_store(&deadline_test_tick, *(int64_t *)raw + 1000);
+  assert(*osp_fiber_poll_armed_ptr() == 0 && fiber_deadline_remaining_ms() == -1);
+  assert(!fiber_deadline_reached() && !fiber_deadline_expired());
+  fiber_shield_enter();
+  fiber_shield_leave();
+  assert(*osp_fiber_poll_armed_ptr() == 0 && !fiber_deadline_reached());
+  fiber_shield_leave();
+  assert(*osp_fiber_poll_armed_ptr() == 1 && fiber_deadline_reached() && fiber_deadline_expired());
+  fiber_shield_enter(); // an expired fiber's `finally`
+  assert(!fiber_deadline_reached() && !fiber_deadline_expired());
+  assert(fiber_deadline_remaining_ms() == -1 && *osp_fiber_poll_armed_ptr() == 0);
+  fiber_shield_leave();
+  assert(fiber_deadline_remaining_ms() == 0 && fiber_current() == self);
+  return 0;
+}
+
+static void check_shielded_deadline(void) {
+  int64_t now = osprey_monotonic_millis();
+  fiber_test_clock_freeze(now);
+  assert(fiber_run_with_deadline(15, deadline_shielded_journey, &now, NULL) == 0);
+  fiber_test_clock_unfreeze();
+}
+
 static void check_run_with_deadline_suite(bool expect_armed_after) {
   int64_t seed = 35, out = -1;
   assert(fiber_run_with_deadline(2000, deadline_committed_journey, &seed, &out) == 1);
@@ -90,6 +119,7 @@ static int64_t deadline_nested_outer_worker(void *raw) {
 }
 
 static void test_fiber_run_with_deadline_journeys(void) {
+  check_shielded_deadline();
   // Real-clock journeys on untimed main thread (caller == NULL).
   assert(*osp_fiber_poll_armed_ptr() == 0);
   check_run_with_deadline_suite(false);

@@ -1,0 +1,80 @@
+// A deadline ends a body that a `control once` handler suspends [ERR-DEADLINE]:
+// the body runs for the fiber that entered the `handle`, before and after
+// `resume`, and each `finally` on the way out runs once.
+
+effect Trail { note: fn(string) -> Unit }
+effect Pick { control once pick: fn(string) -> string }
+
+fn forever(n) -> string = forever(wrapAdd(n, 1))
+fn say(m) = perform Trail.note(m)
+
+fn caught(r) = match r {
+    Success { value } => "ok ${value}"
+    Error { message: _ } => "fault"
+}
+
+fn ended(r) = match r {
+    Success { value } => "in time ${value}"
+    Error { message: _ } => "late"
+}
+
+fn body(before, after) = caught(try {
+    let first = if before { forever(0) } else { "first" }
+    let picked = perform Pick.pick("p")
+    let last = if after { forever(1) } else { "last" }
+    "${first} ${picked} ${last}"
+} finally { say("body") })
+
+fn held(before, after) = {
+    handle Pick {
+        pick k => {
+            say("arm")
+            let rest = caught(try { resume("${k}!") } finally { say("resumed") })
+            say("after")
+            "<${rest}>"
+        }
+        finally => say("handle")
+    }
+    body(before, after)
+}
+
+fn drops() = {
+    handle Pick {
+        pick k => "dropped ${k}"
+        finally => say("handle")
+    }
+    body(false, true)
+}
+
+fn receives(channel) = {
+    handle Pick { pick k => resume(k) }
+    let picked = perform Pick.pick("p")
+    say(picked)
+    recv(channel)
+}
+
+fn waits() = match Channel(1) {
+    Error { message: _ } => "no channel"
+    Success { value } => receives(value)
+}
+
+fn timed(work) = {
+    mut trail = ""
+    handle Trail { note m => { trail = "${trail}${m};" } }
+    let answer = ended(await(spawn(deadline: 200) { work() }))
+    "${answer}|${trail}"
+}
+
+fn checkLate() = {
+    expect(timed(fn() => held(true, false)), "late|body;handle;")
+    expect(timed(fn() => held(false, true)), "late|arm;body;resumed;handle;")
+    expect(timed(waits), "late|p;")
+}
+
+fn checkInTime() = {
+    expect(timed(fn() => held(false, false)), "in time <ok ok first p! last>|arm;body;resumed;after;handle;")
+    expect(timed(drops), "in time dropped p|body;handle;")
+}
+
+test("a deadline ends a body that a handler holds", checkLate)
+test("a body that ends in time, or that its arm drops, is not late", checkInTime)
