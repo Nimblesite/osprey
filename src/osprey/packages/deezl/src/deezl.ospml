@@ -18,7 +18,7 @@ type Relation =
 type Atom =
     relation : Relation
     terms : List<Term>
-type Literal = Has Atom | Lacks Atom | Differs Term Term | Less Term Term | Counts Term Atom | Collects Term Term Atom
+type Literal = Has Atom | Lacks Atom | Differs Term Term | Less Term Term | Adds Term Term Term | Counts Term Atom | Collects Term Term Atom
 type Rule =
     id : string
     head : Atom
@@ -43,6 +43,7 @@ count (result, of) = Counts (Variable result) of
 collect (list, item, of) = Collects (Variable list) (Variable item) of
 differ (left, right) = Differs (Variable left) (Variable right)
 less (left, right) = Less (Variable left) (Variable right)
+adds (left, right, total) = Adds (Variable left) (Variable right) (Variable total)
 rule (id, head, body) = Rule(id = id, head = head, body = body)
 
 // ---- text helpers
@@ -59,7 +60,7 @@ allDigits (text, i) = if i >= length text => true else isDigit (byteOf (text, i)
 tokenAt (all, i) = listGet (all, i) ?: ""
 
 // a fact named by the sentence that explains it: "{role} may {verb}" has the columns role and verb
-holeNames text = mapList (listDrop (split (text, "{") ?: [], 1), \part => take (part, indexOf (part, "}") ?: 0))
+holeNames text = filterList (mapList (listDrop (split (text, "{") ?: [], 1), \part => take (part, indexOf (part, "}") ?: 0)), isName)
 fact text = relation (text, holeNames text)
 // a fact that also knows its line, which is its first column
 lineFact text = relation (text + " (line {line})", listPrepend (holeNames text, "line"))
@@ -108,9 +109,10 @@ textToken = inner ("text", [word "\"", many (except (among "\"\n")), word "\""])
 spaces = skip [some (among " \t\r\n")]
 remarks = skip [word "//", many (except (among "\n"))]
 
-// ---- cutting a program into tokens. Of those that can come next, the longest match wins, then a word of the grammar, then the token listed first
+// ---- cutting a program into tokens. Of those that can come next, the longest match wins. When two
+// kinds match equally far, such as a word of the grammar and a name, both are tried and the grammar decides
 type Token =
-    kind : string
+    kinds : List<string>
     text : string
     line : int
     column : int
@@ -155,22 +157,21 @@ endAfter (text, i, ending) = if
     else => endAfter (text, wrapAdd (i, 1), ending)
 
 type Best =
-    kind : string
+    kinds : List<string>
     to : int
-    use_ : string
 wordKind text = "`" + text + "`"
-noBest i = Best(kind = "", to = i, use_ = "whole")
+noBest i = Best(kinds = [], to = i)
+farther (best, kind, to, from) = if
+    to > best.to => Best(kinds = [kind], to = to)
+    to == best.to && to > from => best(kinds = addNew (best.kinds, kind))
+    else => best
 // `for` is not found at the start of `forest`
 endsAWord (text, one, to) = !(isWordByte (byteOf (one, wrapSub (length one, 1))) && isWordByte (byteOf (text, to)))
 isWordByte b = isLetter b || isDigit b
 longerWord (text, i, best, one) =
     to = wrapAdd (i, length one)
-    if to > best.to && slice (text, i, to) == one && endsAWord (text, one, to) => Best(kind = wordKind one, to = to, use_ = "whole") else best
-longerToken (text, i, best, part) = match part
-    Token_ name _ how =>
-        to = foldList (ends (part, text, i), i, \(far, one) => max far one)
-        if to > best.to => Best(kind = name, to = to, use_ = how) else best
-    _ => best
+    if slice (text, i, to) == one && endsAWord (text, one, to) => farther (best, wordKind one, to, i) else best
+longerToken (text, i, best, part) = farther (best, nameOfToken part, foldList (ends (part, text, i), i, \(far, one) => max far one), i)
 longest (words, tokens, text, i) = foldList (tokens, foldList (words, noBest i, \(best, one) => longerWord (text, i, best, one)), \(best, part) => longerToken (text, i, best, part))
 
 type Spot =
@@ -182,9 +183,7 @@ past (text, spot, to) =
     inside = slice (text, spot.at, to)
     breaks = wrapSub (length (split (inside, "\n") ?: [inside]), 1)
     Spot(at = to, line = wrapAdd (spot.line, breaks), start = if breaks == 0 => spot.start else wrapSub (to, length (lastPart (inside, "\n"))))
-tokenFrom (best, text, spot) =
-    whole = slice (text, spot.at, best.to)
-    Token(kind = best.kind, text = if best.use_ == "inner" => slice (whole, 1, wrapSub (length whole, 1)) else whole, line = spot.line, column = wrapAdd (wrapSub (spot.at, spot.start), 1), from = spot.at, to = best.to)
+tokenFrom (best, text, spot) = Token(kinds = best.kinds, text = slice (text, spot.at, best.to), line = spot.line, column = wrapAdd (wrapSub (spot.at, spot.start), 1), from = spot.at, to = best.to)
 endOfProgram = "the end of the program"
 howUsed part = match part
     Token_ _ _ how => how
@@ -197,7 +196,7 @@ afterSpace (skipped, text, spot) =
     best = longest ([], skipped, text, spot.at)
     if best.to == spot.at => spot else afterSpace (skipped, text, past (text, spot, best.to))
 // the next token, looking only for kinds that can come here
-nextToken (words, tokens, text, spot) = if spot.at >= length text => tokenFrom (Best(kind = endOfProgram, to = spot.at, use_ = "whole"), text, spot) else tokenFrom (longest (words, tokens, text, spot.at), text, spot)
+nextToken (words, tokens, text, spot) = if spot.at >= length text => tokenFrom (Best(kinds = [endOfProgram], to = spot.at), text, spot) else tokenFrom (longest (words, tokens, text, spot.at), text, spot)
 strangeText (text, i) = if byteOf (text, i) < 128 => wordKind (slice (text, i, wrapAdd (i, 1))) else "a letter from outside a to z"
 
 // ---- forms made plain: a repeated or grouped part becomes a rule of its own, and every form gets its rank
@@ -362,6 +361,7 @@ renameGoal (n, goal) = match goal
     Collects l i a => Collects (rename (n, l)) (rename (n, i)) (renameAtom (n, a))
     Differs l r => Differs (rename (n, l)) (rename (n, r))
     Less l r => Less (rename (n, l)) (rename (n, r))
+    Adds l r t => Adds (rename (n, l)) (rename (n, r)) (rename (n, t))
 
 nil = Apply "nil" []
 cons (first, rest) = Apply "cons" [first, rest]
@@ -418,6 +418,9 @@ solve (world, goals, answer, depth, limit) = match goals
             Bound bound => solve (world, rest, answer(bound = bound), depth, limit)
             Clash => []
         Collects list item a => match unify (answer.bound, list, listOf (mapList (solve (world, [Has a], answer, wrapAdd (depth, 1), noLimit), \one => filledIn (one.bound, item))))
+            Bound bound => solve (world, rest, answer(bound = bound), depth, limit)
+            Clash => []
+        Adds left right total => match unify (answer.bound, total, Integer (wrapAdd (wholeOf (answer.bound, left), wholeOf (answer.bound, right))))
             Bound bound => solve (world, rest, answer(bound = bound), depth, limit)
             Clash => []
         Differs left right => if exact (filledIn (answer.bound, left)) == exact (filledIn (answer.bound, right)) => [] else solve (world, rest, answer, depth, limit)
@@ -562,7 +565,7 @@ type Ready =
     text : string
 
 noShape = Shape(rule = "", name = "", rank = 0, passes = false, helps = true, asks = [], columns = [], lists = [])
-noToken = Token(kind = endOfProgram, text = "", line = 1, column = 1, from = 0, to = 0)
+noToken = Token(kinds = [endOfProgram], text = "", line = 1, column = 1, from = 0, to = 0)
 shapeAt (ready, i) = listGet (ready.shapes, i) ?: noShape
 tokenOf (tokens, i) = listGet (tokens, i) ?: noToken
 itemsAt (all, key) = mapGet (all, key) ?: []
@@ -612,17 +615,18 @@ recognise (ready, now, at) =
     found = nextToken (filterList (ready.words, \one => listContains (here.wanted, wordKind one)), filterList (ready.kinds, \one => listContains (here.wanted, nameOfToken one)), ready.text, spot)
     tokens = listAppend (now.tokens, found)
     if
-        found.kind == endOfProgram => Recognised(chart = here.chart, tokens = tokens, wrong = if mapContains (here.chart.seen, seenKey (Item(shape = 0, dot = 1, from = 0), at)) => "" else unexpected (ready, here.wanted, found, spot))
-        found.kind == "" => Recognised(chart = here.chart, tokens = tokens, wrong = unexpected (ready, here.wanted, found, spot))
-        else => recognise (ready, Step(chart = here.chart, todo = mapList (filterList (here.asking, \item => asksFor (ready, item, found.kind)), moved), wanted = [], asking = [], spot = past (ready.text, spot, found.to), tokens = tokens), wrapAdd (at, 1))
-asksFor (ready, item, kind) = match askOf (ready, item)
-    Success ask => ask.kind == kind
+        isEnd found => Recognised(chart = here.chart, tokens = tokens, wrong = if mapContains (here.chart.seen, seenKey (Item(shape = 0, dot = 1, from = 0), at)) => "" else unexpected (ready, here.wanted, found, spot))
+        isEmpty found.kinds => Recognised(chart = here.chart, tokens = tokens, wrong = unexpected (ready, here.wanted, found, spot))
+        else => recognise (ready, Step(chart = here.chart, todo = mapList (filterList (here.asking, \item => asksFor (ready, item, found.kinds)), moved), wanted = [], asking = [], spot = past (ready.text, spot, found.to), tokens = tokens), wrapAdd (at, 1))
+isEnd token = listContains (token.kinds, endOfProgram)
+asksFor (ready, item, kinds) = match askOf (ready, item)
+    Success ask => listContains (kinds, ask.kind)
     Error _ => false
 unexpected (ready, wanted, found, spot) =
     other = nextToken (ready.words, ready.kinds, ready.text, spot)
     shown = if
-        found.kind == endOfProgram => endOfProgram
-        other.kind == "" => strangeText (ready.text, spot.at)
+        isEnd found => endOfProgram
+        isEmpty other.kinds => strangeText (ready.text, spot.at)
         else => wordKind (firstLine (slice (ready.text, other.from, other.to)))
     options = if isEmpty wanted => [endOfProgram] else mapList (listSortBy (wanted, \(a, b) => wrapSub (kindOrder a, kindOrder b)), withArticle)
     "Line ${found.line}, column ${found.column}: I found ${shown}, but here the language wants ${orList options}."
@@ -673,9 +677,10 @@ build (reading, item, to, after) = if item.dot == 0 => after else
             build (reading, item(dot = wrapSub (item.dot, 1)), way.from, Built(fields = listConcat (part.fields, after.fields), said = listConcat (part.said, after.said)))
         [one, other, ..._] => twoWays (reading, item, to, one, other)
         [] => after
+textFor (kinds, kind, text) = if foldList (kinds, false, \(found, one) => found || nameOfToken one == kind && howUsed one == "inner") => slice (text, 1, wrapSub (length text, 1)) else text
 buildPart : (Reading, Way, Ask, int) -> Built ![Halt, div]
 buildPart (reading, way, ask, to) = match way.by
-    [] => Built(fields = if ask.label == "" => [] else [Field(label = ask.label, value = Symbol (tokenOf (reading.tokens, way.from)).text)], said = [])
+    [] => Built(fields = if ask.label == "" => [] else [Field(label = ask.label, value = Symbol (textFor (reading.ready.kinds, ask.kind, (tokenOf (reading.tokens, way.from)).text)))], said = [])
     [item, ..._] =>
         shape = shapeAt (reading.ready, item.shape)
         built = build (reading, item, to, Built(fields = [], said = []))
@@ -745,7 +750,8 @@ each (row, goals, between, write) = join (foldList (rows (row, goals, noLimit), 
 first (row, goals, write) = join (mapList (rows (row, goals, 1), write), "")
 inOrder (row, goals, key, between, write) = join (foldList (listSortBy (rows (row, goals, noLimit), \(a, b) => wrapSub (wholeOf (a.answer.bound, Variable key), wholeOf (b.answer.bound, Variable key))), [], \(found, r) => addOnce (found, write r)), between)
 
-// how each form is written. A hole that holds a part of the program is written by that part's own line
+// how each form is written. A hole that holds a part of the program is written by that part's own line, and
+// {name quoted} writes text as an Osprey string
 type Writing =
     form : Relation
     when_ : List<Literal>
@@ -774,9 +780,28 @@ written_ (world, one, part) =
 fillAll : (World, List<Writing>, Writing, Answer) -> string ![Halt, div]
 fillAll (world, output, writing, answer) =
     parts = split (writing.text, "{") ?: []
-    foldList (listDrop (parts, 1), tokenAt (parts, 0), \(all, part) => all + fillHole (world, output, writing, answer, part, indexOf (part, "}") ?: 0))
-fillHole : (World, List<Writing>, Writing, Answer, string, int) -> string ![Halt, div]
-fillHole (world, output, writing, answer, part, end) = if end > 0 && mapContains (answer.bound, take (part, end)) => holeText (world, output, writing, filledIn (answer.bound, Variable (take (part, end)))) + drop (part, wrapAdd (end, 1)) else "{" + part
+    foldList (listDrop (parts, 1), tokenAt (parts, 0), \(all, part) => all + fillHole (world, output, writing, answer, part, indexOf (part, "}") ?: 0, endsWith (all, "$")))
+quotedHole = " quoted"
+unknownHole (writing, name) = perform Halt.because "The definition is refused.\nWhat is written for '${writing.form.name}' mentions {${name}}, which that form does not have. It has ${orList (writing.form.columns)}."
+fillHole : (World, List<Writing>, Writing, Answer, string, int, bool) -> string ![Halt, div]
+fillHole (world, output, writing, answer, part, end, code) =
+    asked = take (part, max 0 end)
+    name = if endsWith (asked, quotedHole) => take (asked, wrapSub (length asked, length quotedHole)) else asked
+    rest = drop (part, wrapAdd (end, 1))
+    value = filledIn (answer.bound, Variable name)
+    if
+        !(isName name) || code => "{" + part
+        !(mapContains (answer.bound, name)) => unknownHole (writing, name)
+        name == asked => holeText (world, output, writing, value) + rest
+        else => join (mapList (if isList value => itemsOf value else [value], \one => outputQuoted (world, output, one)), writing.between) + rest
+isList term = match term
+    Apply "cons" _ => true
+    Apply "nil" _ => true
+    _ => false
+outputQuoted : (World, List<Writing>, Term) -> string ![Halt, div]
+outputQuoted (world, output, part) = match part
+    Apply "node" _ => outputOf (world, output, part)
+    _ => quoted (written part)
 holeText : (World, List<Writing>, Writing, Term) -> string ![Halt, div]
 holeText (world, output, writing, value) = match value
     Apply "cons" _ => join (mapList (itemsOf value, \one => outputOf (world, output, one)), writing.between)
@@ -823,10 +848,12 @@ bindsOf (found, goal) = match goal
     Has a => foldList (a.terms, found, namesIn)
     Counts result _ => namesIn (found, result)
     Collects result _ _ => namesIn (found, result)
+    Adds _ _ total => namesIn (found, total)
     _ => found
 needsOf (found, goal) = match goal
     Differs left right => namesIn (namesIn (found, left), right)
     Less left right => namesIn (namesIn (found, left), right)
+    Adds left right _ => namesIn (namesIn (found, left), right)
     _ => found
 badAtom (known, id, a) = if
     !(listContains (known, a.relation.name)) => "The rule '${id}' uses '${a.relation.name}', which nothing makes true. Add it to the grammar or give it a rule.\n"
@@ -836,10 +863,34 @@ loose (id, bound, names) = foldList (filterList (names, \name => !(listContains 
 badAtoms (known, r) = foldList (r.body, "", \(all, goal) => foldList (atomOf goal, all, \(more, a) => more + badAtom (known, r.id, a)))
 badRule (known, r) = badAtom (known, r.id, r.head) + badAtoms (known, r) + loose (r.id, foldList (r.body, [], bindsOf), foldList (r.body, foldList (r.head.terms, [], namesIn), needsOf))
 badRefusal (known, r) = badAtoms (known, r) + loose (r.id, foldList (r.body, ["line"], bindsOf), foldList (r.body, foldList (r.head.terms, [], namesIn), needsOf))
+// the grammar: every name must lead somewhere, and only one way
+ruleNames forms = foldList (forms, [], \(all, one) => addNew (all, one.rule))
+wrongForms (tokens, grammar) =
+    forms = mapList (grammar, \one => one.form)
+    rules = ruleNames forms
+    kinds = filterList (mapList (tokens, nameOfToken), \one => one != "")
+    names = filterList (mapList (forms, \one => one.name), \one => one != "")
+    clashes = foldList (rules, "", \(all, one) => if listContains (kinds, one) => all + "'${one}' names both a token and a rule. Rename one of them.\n" else all)
+    foldList (grammar, clashes + twice names, \(all, one) => all + wrongForm (kinds, rules, one))
+twice names = foldList (names, "", \(all, name) => if length (filterList (names, \one => one == name)) > 1 && !(contains (all, "'${name}'")) => all + "Two forms are called '${name}'. Rename one of them.\n" else all)
+shownForm given = if given.name == "" => "A form of '${given.rule}'" else "The form '${given.name}'"
+wrongForm (kinds, rules, one) =
+    given = one.form
+    labels = filterList (listTake (listDrop (one.columns, 1), wrapSub (length one.columns, 2)), \label => label == "line" || label == "node")
+    foldList (labels, foldList (given.parts, "", \(all, part) => all + wrongPart (kinds, rules, shownForm given, part)), \(all, label) => all + "${shownForm given} has a part called '${label}', which every form has already. Give it another label.\n")
+wrongPart (kinds, rules, form_, part) = match part
+    Exactly fixed => if fixed == "" => "${form_} has an empty word. Remove it.\n" else ""
+    Rule_ name => if listContains (rules, name) => "" else "${form_} uses '${name}', which has no form. Write one, or remove it.\n"
+    Token_ name _ _ => if listContains (kinds, name) => "" else "${form_} uses the token '${name}', which is not among the tokens. Add it to them.\n"
+    Labelled _ inner => wrongPart (kinds, rules, form_, inner)
+    Repeat inner _ _ => wrongPart (kinds, rules, form_, inner)
+    Either options => foldList (options, "", \(all, parts) => foldList (parts, all, \(more, one) => more + wrongPart (kinds, rules, form_, one)))
+    _ => "${form_} holds a character pattern. Make it a token first.\n"
+
 wrongDefinition language =
     ready = listPrepend (mapList (language.grammar, \of => of.name), inside_.name)
     known = foldList (listConcat (language.rules, language.search), ready, \(all, r) => listAppend (all, r.head.relation.name))
-    foldList (language.rules, foldList (language.refusals, foldList (language.search, "", \(all, r) => all + badAtoms (known, r)), \(all, r) => all + badRefusal (known, r)), \(all, r) => all + badRule (known, r))
+    foldList (language.rules, foldList (language.refusals, foldList (language.search, wrongForms (language.tokens, language.grammar), \(all, r) => all + badAtoms (known, r)), \(all, r) => all + badRefusal (known, r)), \(all, r) => all + badRule (known, r))
 
 compileText (language, write, program) =
     wrong = wrongDefinition language

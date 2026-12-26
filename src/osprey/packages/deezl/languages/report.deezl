@@ -1,187 +1,226 @@
 // A language for reports about money. Its author names the categories, the budgets and the story; the page follows.
-// 1. The sentences.
-report   = sentence "report {text:text}"
-byLine   = sentence "by {text:template}"
-headline = sentence "headline {text:template}"
-look     = sentence "look {look}"
-currency = sentence "money in {symbol:text}"
+// 1. The grammar. Every form is a relation too, and its labels are the columns.
+decimal = token ("decimal", [maybe (word "-"), some digit, maybe (together [word ".", digit, maybe digit])])
+plainText = many (except (among "\"{}\n"))
+// a text with values in it: "You kept {kept} of {income}"
+wholeText = inner ("text",         [word "\"", plainText, word "\""])
+opening   = inner ("start of text", [word "\"", plainText, word "{"])
+middle    = inner ("middle of text", [word "}", plainText, word "{"])
+closing   = inner ("end of text",   [word "}", plainText, word "\""])
 
-reads    = sentence "read {column} from {names:texts}"
-paid     = sentence "read paid {way} from {names:texts}"
-dates    = sentence "dates are {first} first"
-moves    = sentence "{texts:texts} moves between accounts"
-within   = sentence "moves match within {days:number} days"
-once     = sentence "count repeated rows once"
-balances = sentence "{account:text} opens at {opening:decimal} and closes at {closing:decimal}"
+whole    = syntax "report"
+title    = syntax "title"
+setting  = syntax "setting"
+source   = syntax "line about the files"
+category = syntax "category"
+option   = syntax "remark on a category"
+match_   = syntax "text to look for"
+block    = syntax "part of the story"
+speech   = syntax "speech"
+bit      = syntax "piece of text"
+texts    = called ("texts", separated (wholeText, ","))
+name     = nameToken
+blocks   = together [word "{", many (called ("inside", block)), word "}"]
 
-means    = sentence "{texts:texts} is {kind}"
-splits   = sentence "{texts:texts} is {percent:number} percent {kind} and the rest {rest}"
-inside   = sentence "{kind} is part of {group}"
-earns    = sentence "{kind} is money in"
-deducts  = sentence "{kind} is tax deductible"
-budget   = sentence "{kind} has a budget of {amount:decimal} a month"
+all_     = form (whole, "whole", [
+    word "report", called ("title", wholeText), word "{", many (called ("settings", setting)), word "}",
+    word "files", word "{", many (called ("files", source)), word "}",
+    word "categories", word "{", many (called ("categories", category)), word "}",
+    word "story", blocks])
 
-chapter  = sentence "chapter {text:text}"
-lead     = sentence "lead {text:template}"
-say      = sentence "say {text:template}"
-quote    = sentence "quote {text:template}"
-figures  = sentence "figures {names:names}"
-draws    = sentence "draw {name} by {group} as {shape}"
-largest  = sentence "list {count:number} largest payments"
-lists    = sentence "list {name}"
-beside   = sentence "side by side"
-isOver   = sentence "{tone} {text:template} when {name} is over {amount:decimal}"
-isUnder  = sentence "{tone} {text:template} when {name} is under {amount:decimal}"
+byLine   = form (setting, "by",       [word "by", speech])
+headline = form (setting, "headline", [word "headline", speech])
+look     = form (setting, "look",     [word "look", name])
+currency = form (setting, "currency", [word "money", word "in", wholeText])
+
+reads    = form (source, "reads",  [called ("column", name), word "from", texts])
+paid     = form (source, "paid",   [word "paid", called ("way", either [word "in", word "out"]), word "from", texts])
+dates    = form (source, "dates",  [word "dates", word "are", name, word "first"])
+once     = form (source, "once",   [word "count", word "repeated", word "rows", word "once"])
+moves    = form (source, "moves",  [word "moves", word "between", word "accounts", word ":", texts])
+near     = form (source, "near",   [word "moves", word "match", word "within", numberToken, word "days"])
+balances = form (source, "balances", [
+    word "account", wholeText, word "opens", word "at", called ("opening", decimal),
+    word "and", word "closes", word "at", called ("closing", decimal)])
+
+remarks_ = many (together [word ",", called ("remarks", option)])
+group    = form (category, "group",  [name, remarks_, word "{", many (called ("inside", category)), word "}"])
+leaf     = form (category, "leaf",   [name, remarks_, word ":", called ("matches", separated (match_, ","))])
+earns    = form (option, "earns",    [word "money", word "in"])
+deducts  = form (option, "deducts",  [word "tax", word "deductible"])
+budget   = form (option, "budget",   [word "at", word "most", decimal, word "a", word "month"])
+wholly   = form (match_, "wholly",   [wholeText])
+partly   = form (match_, "partly",   [called ("percent", numberToken), word "%", word "of", wholeText])
+
+chapter  = form (block, "chapter", [word "chapter", wholeText, blocks])
+beside   = form (block, "beside",  [word "side", word "by", word "side", blocks])
+lead     = form (block, "lead",    [word "lead", speech])
+say      = form (block, "say",     [word "say", speech])
+quote    = form (block, "quote",   [word "quote", speech])
+note     = form (block, "note",    [called ("tone", either [word "note", word "warn", word "cheer"]), speech])
+figures  = form (block, "figures", [word "figures", called ("names", separated (name, ","))])
+draws    = form (block, "draws",   [word "draw", name, word "by", called ("group", name), word "as", called ("shape", name)])
+largest  = form (block, "largest", [word "list", numberToken, word "largest", word "payments"])
+lists    = form (block, "lists",   [word "list", name])
+when_over  = form (block, "over",  [word "when", name, word "is", word "over", decimal, blocks])
+when_under = form (block, "under", [word "when", name, word "is", word "under", decimal, blocks])
+
+hole     = syntax "value"
+bits     = either [wholeText, together [opening, hole, many (together [middle, hole]), closing]]
+spoken   = form (speech, "spoken", [called ("bits", bits)])
+value    = form (hole, "value", [name, maybe (called ("aspect", name))])
 
 // 2. The logic.
-known    = fact "{name} is a kind"
-under    = fact "{kind} counts in {group}"
-above    = fact "{group} holds {kind}"
+kind     = lineFact "{name} is a category"
+inGroup  = fact "{name} is inside {group}"
+under    = fact "{name} counts in {group}"
+marked   = lineFact "{name} is marked with {remark}"
+earned   = fact "{name} is money in"
 allowed  = fact "{word} is a known {place}"
-wants    = sentence "{name} is used as a {place}"
-adds     = sentence "{name} is added up"
-needs    = sentence "{name} is used as a kind"
-asks     = sentence "{name} needs a budget"
-lone     = sentence "this line sets the {thing}"
-block    = sentence "this line draws something"
-member   = fact "{item} is in {list}"
-sorts    = sentence "{text} is sorted as {kind}"
+wants    = lineFact "{word} is used as a {place}"
+adds_    = lineFact "{name} is added up"
 total    = fact "{name} has a total"
 speaks   = fact "{name} can stand in a text"
 canList  = fact "{name} can be listed"
+sorts    = lineFact "{text} is sorted as {name}"
+portion  = fact "{percent} percent of {text} goes to {name}"
 sources  = fact "line {place} says where an amount is"
+setting_ = lineFact "this line sets the {thing}"
+limits   = lineFact "{name} may cost {amount} a month"
+written_as = fact "{name} is written out"
+called_  = fact "{name} names {part}"
+matches  = fact "{name} looks for {match}"
+member   = fact "{item} is in {list}"
+sumOf    = fact "{list} adds up to {number}"
 
-v name = variable name
+v name_ = variable name_
 sorted = ["line", "n"]
-nameFirst = ["line", "n", "_"]
-oneAny = ["_", "_"]
-together lists = foldList (lists, [], \(all, more) => listConcat (all, more))
-vocabulary (place, names) = mapList (names, \name => rule (place, atom (allowed, [sym name, sym place]), []))
+nameThird = ["line", "_", "n"]
+textAndName = ["line", "t", "n"]
+aspectOf = ["line", "n", "a"]
+namedPart = ["_", "n", "_", "_", "c"]
+flat lists = foldList (lists, [], \(all, more) => listConcat (all, more))
+vocabulary (place, words_) = mapList (words_, \one => rule (place, atom (allowed, [sym one, sym place]), []))
 asWord (place, of, names) = rule ("use " + place, atom (wants, [v "line", v "n", sym place]), [has (of, names)])
-add (of, names) = rule ("add", at (adds, sorted), [has (of, names)])
-need (of, names) = rule ("need", at (needs, sorted), [has (of, names)])
-one (thing, of, names) = rule ("one", atom (lone, [v "line", sym thing]), [has (of, names)])
-draw (of, names) = rule ("block", at (block, ["line"]), [has (of, names)])
-oneMore = ["line", "_"]
-twoMore = ["line", "_", "_"]
-threeMore = ["line", "_", "_", "_"]
-fourMore = ["line", "_", "_", "_", "_"]
-firstOfFour = ["line", "n", "_", "_", "_"]
-thirdOfFour = ["line", "_", "_", "n", "_"]
-anyList = ["n", "ns"]
-textSorted = ["line", "t", "k"]
-inTexts = has (member, ["t", "ts"])
+adding (of, names) = rule ("add", at (adds_, sorted), [has (of, names)])
+one (thing, of) = rule ("one", atom (setting_, [v "line", sym thing]), [has (of, ["line"])])
 
 search = [
     rule ("member-here", atom (member, [v "x", cons (v "x", v "_")]), []),
-    rule ("member-there", atom (member, [v "x", cons (v "_", v "xs")]), [has (member, ["x", "xs"])])]
+    rule ("member-there", atom (member, [v "x", cons (v "_", v "xs")]), [has (member, ["x", "xs"])]),
+    rule ("sum-none", atom (sumOf, [nil, int64 0]), []),
+    rule ("sum-more", atom (sumOf, [cons (v "x", v "xs"), v "n"]), [has (sumOf, ["xs", "m"]), adds ("x", "m", "n")])]
 
-rules = together [
+rules = flat [
     vocabulary ("look", ["sea", "night", "orchard", "brick"]),
     vocabulary ("column", ["date", "details", "amount", "charged", "balance", "account"]),
-    vocabulary ("way", ["in", "out"]),
     vocabulary ("order", ["day", "month"]),
-    vocabulary ("group", ["month", "kind", "payee"]),
+    vocabulary ("grouping", ["month", "category", "payee"]),
     vocabulary ("shape", ["bars", "columns", "line"]),
-    vocabulary ("tone", ["note", "warn", "cheer"]),
     vocabulary ("total", ["income", "spending", "kept", "unsorted", "deductible"]),
     vocabulary ("list", ["regular", "budgets", "accounts"]),
     vocabulary ("fact", ["first", "last", "months", "payments", "dearest", "regular"]),
     vocabulary ("aspect", ["share", "monthly", "exactly", "budget", "over", "payments"]),
-    [asWord ("look", look, sorted), asWord ("column", reads, nameFirst), asWord ("way", paid, nameFirst),
-    asWord ("order", dates, sorted), asWord ("group", draws, ["line", "_", "n", "_"]), asWord ("shape", draws, ["line", "_", "_", "n"]),
-    asWord ("tone", isOver, firstOfFour), asWord ("tone", isUnder, firstOfFour),
-    add (draws, ["line", "n", "_", "_"]), add (isOver, thirdOfFour), add (isUnder, thirdOfFour),
-    rule ("add-figures", at (adds, sorted), [has (figures, ["line", "ns"]), has (member, anyList)]),
-    need (inside, nameFirst), need (earns, sorted), need (deducts, sorted), need (budget, nameFirst),
-    one ("title", report, oneMore), one ("headline", headline, oneMore), one ("author", byLine, oneMore), one ("look", look, oneMore),
-    one ("currency", currency, oneMore), one ("order of dates", dates, oneMore), one ("days between moves", within, oneMore),
-    draw (chapter, oneMore), draw (lead, oneMore), draw (say, oneMore), draw (quote, oneMore), draw (figures, oneMore), draw (draws, threeMore),
-    draw (largest, oneMore), draw (lists, oneMore), draw (beside, ["line"]), draw (isOver, fourMore), draw (isUnder, fourMore),
-    rule ("sorts", at (sorts, textSorted), [has (means, ["line", "ts", "k"]), inTexts]),
-    rule ("sorts-split", at (sorts, textSorted), [has (splits, ["line", "ts", "_", "k", "_"]), inTexts]),
-    rule ("kind-means", at (known, ["k"]), [has (means, ["_", "_", "k"])]),
-    rule ("kind-split", at (known, ["k"]), [has (splits, ["_", "_", "_", "k", "_"])]),
-    rule ("kind-rest", at (known, ["k"]), [has (splits, ["_", "_", "_", "_", "k"])]),
-    rule ("kind-group", at (known, ["k"]), [has (inside, ["_", "h", "k"]), has (known, ["h"])]),
-    rule ("above", at (above, ["g", "k"]), [has (inside, ["_", "k", "g"])]),
-    rule ("above-more", at (above, ["g", "k"]), [has (inside, ["_", "k", "h"]), has (above, ["g", "h"])]),
-    rule ("under-itself", at (under, ["k", "k"]), [has (known, ["k"])]),
-    rule ("under", at (under, ["k", "g"]), [has (known, ["k"]), has (above, ["g", "k"])]),
-    rule ("total-kind", at (total, ["n"]), [has (known, ["n"])]),
+    [asWord ("look", look, sorted), asWord ("column", reads, sorted), asWord ("order", dates, sorted),
+    asWord ("grouping", draws, nameThird), asWord ("shape", draws, ["line", "_", "_", "n"]),
+    adding (draws, sorted), adding (when_over, sorted), adding (when_under, sorted),
+    rule ("add-figures", at (adds_, sorted), [has (figures, ["line", "ns"]), has (member, ["n", "ns"])]),
+    one ("headline", headline), one ("author", byLine), one ("look", look), one ("currency", currency),
+    one ("order of dates", dates), one ("days between moves", near),
+    rule ("kind-group", at (kind, sorted), [has (group, sorted)]),
+    rule ("kind-leaf",  at (kind, sorted), [has (leaf, sorted)]),
+    rule ("in-group", at (inGroup, ["n", "g"]), [has (group, ["_", "g", "_", "_", "p"]), holds (inside_, [v "p", sym "inside", v "_", v "c"]), has (called_, ["n", "c"])]),
+    rule ("called-group", at (called_, ["n", "c"]), [has (group, namedPart)]),
+    rule ("called-leaf",  at (called_, ["n", "c"]), [has (leaf, namedPart)]),
+    rule ("under-itself", at (under, ["n", "n"]), [has (kind, ["_", "n"])]),
+    rule ("under-group",  at (under, ["n", "g"]), [has (inGroup, ["n", "h"]), has (under, ["h", "g"])]),
+    rule ("marked", at (marked, ["line", "n", "r"]), [has (called_, ["n", "c"]), has (kind, sorted), holds (inside_, [v "c", sym "remarks", v "_", v "r"])]),
+    rule ("earned", at (earned, ["n"]), [has (under, ["n", "g"]), has (marked, ["_", "g", "r"]), has (earns, ["_", "r"])]),
+    rule ("limits", at (limits, aspectOf), [has (marked, ["line", "n", "r"]), has (budget, ["_", "a", "r"])]),
+    rule ("sorts-whole", at (sorts, textAndName), [has (matches, ["n", "m"]), has (wholly, ["line", "t", "m"])]),
+    rule ("sorts-part",  at (sorts, textAndName), [has (matches, ["n", "m"]), has (partly, ["line", "_", "t", "m"])]),
+    rule ("matches", at (matches, ["n", "m"]), [has (leaf, namedPart), holds (inside_, [v "c", sym "matches", v "_", v "m"])]),
+    rule ("portion-all",  atom (portion, [int64 100, v "t", v "n"]), [has (matches, ["n", "m"]), has (wholly, ["_", "t", "m"])]),
+    rule ("portion-part", at (portion, ["p", "t", "n"]), [has (matches, ["n", "m"]), has (partly, ["_", "p", "t", "m"])]),
+    rule ("written-kind",  at (written_as, ["n"]), [has (kind, ["_", "n"])]),
+    rule ("written-value", at (written_as, ["n"]), [has (value, ["_", "n"])]),
+    rule ("written-list",  at (written_as, ["n"]), [has (lists, ["_", "n"])]),
+    rule ("written-total", at (written_as, ["n"]), [has (adds_, ["_", "n"])]),
+    rule ("total-kind", at (total, ["n"]), [has (kind, ["_", "n"])]),
     rule ("total-word", at (total, ["n"]), [holds (allowed, [v "n", sym "total"])]),
     rule ("speaks-total", at (speaks, ["n"]), [has (total, ["n"])]),
     rule ("speaks-fact", at (speaks, ["n"]), [holds (allowed, [v "n", sym "fact"])]),
     rule ("list-total", at (canList, ["n"]), [has (total, ["n"])]),
     rule ("list-word", at (canList, ["n"]), [holds (allowed, [v "n", sym "list"])]),
-    rule ("asks-budget", at (asks, sorted), [holds (mentioned, [v "line", v "_", v "n", sym "budget"])]),
-    rule ("asks-over", at (asks, sorted), [holds (mentioned, [v "line", v "_", v "n", sym "over"])]),
-    rule ("source-paid", at (sources, ["line"]), [has (paid, twoMore)]),
-    rule ("source-amount", at (sources, ["line"]), [holds (reads, [v "line", sym "amount", v "_"])]),
-    rule ("source-charged", at (sources, ["line"]), [holds (reads, [v "line", sym "charged", v "_"])])]]
+    rule ("source-paid", at (sources, ["line"]), [has (paid, ["line"])]),
+    rule ("source-amount", at (sources, ["line"]), [holds (reads, [v "line", sym "amount"])]),
+    rule ("source-charged", at (sources, ["line"]), [holds (reads, [v "line", sym "charged"])])]]
 
-nobody = "Nothing is sorted as {n}. Name something that belongs to it, for example: \"SHOP\" is {n}"
 refusals = [
     refuse ("{n} is not a {p} that I know. Use one of {all}.", [
         has (wants, ["line", "n", "p"]), lacks (allowed, ["n", "p"]), collect ("all", "w", at (allowed, ["w", "p"]))]),
-    refuse ("I cannot add up {n}. Use income, spending, kept, unsorted, deductible or one of your own kinds.", [has (adds, sorted), lacks (total, ["n"])]),
-    refuse ("I cannot list {n}. Use regular, budgets, accounts, unsorted, deductible or one of your own kinds.", [has (lists, sorted), lacks (canList, ["n"])]),
-    refuse ("A text cannot say {n}, because nothing has that name.", [has (mentioned, ["line", "_", "n", "_"]), lacks (speaks, ["n"])]),
+    refuse ("I cannot add up {n}. Use income, spending, kept, unsorted, deductible or one of your own categories.", [has (adds_, sorted), lacks (total, ["n"])]),
+    refuse ("I cannot list {n}. Use regular, budgets, accounts, unsorted, deductible or one of your own categories.", [has (lists, sorted), lacks (canList, ["n"])]),
+    refuse ("A text cannot say {n}, because nothing has that name.", [has (value, sorted), lacks (speaks, ["n"])]),
     refuse ("A text cannot say the {a} of {n}. Use share, monthly, exactly, budget, over or payments.", [
-        has (mentioned, ["line", "_", "n", "a"]), misses (allowed, [v "a", sym "aspect"]), Differs (variable "a") (sym "")]),
+        has (value, aspectOf), Differs (v "a") (sym ""), misses (allowed, [v "a", sym "aspect"])]),
     refuse ("{n} is a single fact, so it has no {a}.", [
-        has (mentioned, ["line", "_", "n", "a"]), holds (allowed, [v "n", sym "fact"]), lacks (total, ["n"]), Differs (variable "a") (sym "")]),
-    refuse ("{n} has no budget.", [has (asks, sorted), lacks (budget, ["_", "n", "_"])]),
-    refuse (nobody, [has (needs, sorted), lacks (known, ["n"])]),
-    refuse ("{k} is my own word for a total. Give your kind another name.", [has (sorts, ["line", "_", "k"]), holds (allowed, [v "k", sym "total"])]),
-    refuse ("{t} is sorted as {k} and also as {j}.", [has (sorts, textSorted), has (sorts, ["m", "t", "j"]), differ ("k", "j"), less ("m", "line")]),
-    refuse ("{t} is sorted as {k}, but it also moves between accounts.", [has (sorts, textSorted), has (moves, ["_", "ms"]), has (member, ["t", "ms"])]),
-    refuse ("{k} is part of itself.", [has (inside, ["line", "k", "_"]), has (above, ["k", "k"])]),
-    refuse ("{p} percent leaves nothing for {r}. Use 1 to 99.", [has (splits, ["line", "_", "p", "_", "r"]), Less (int64 99) (variable "p")]),
-    refuse ("{p} percent leaves nothing for {k}. Use 1 to 99.", [has (splits, ["line", "_", "p", "k", "_"]), Less (variable "p") (int64 1)]),
-    refuse ("The {thing} is set twice.", [has (lone, ["line", "thing"]), has (lone, ["m", "thing"]), less ("m", "line")]),
-    refuse ("Give the report a title: report \"My money\"", [lacks (report, oneAny)]),
-    refuse ("Give the report a headline: headline \"I kept {kept share} of what came in\"", [lacks (headline, oneAny)]),
-    refuse ("Say which column holds the date: read date from \"Date\"", [misses (reads, [v "_", sym "date", v "_"])]),
-    refuse ("Say which column holds the details: read details from \"Description\"", [misses (reads, [v "_", sym "details", v "_"])]),
-    refuse ("Say which column holds the amount: read amount from \"Amount\"", [lacks (sources, ["_"])]),
-    refuse ("Say how to read 03/04/2026: dates are day first", [lacks (dates, oneAny)])]
+        has (value, aspectOf), Differs (v "a") (sym ""), holds (allowed, [v "n", sym "fact"]), lacks (total, ["n"])]),
+    refuse ("{n} has no budget. Give it one: {n}, at most 400 a month", [
+        has (value, aspectOf), holds (member, [v "a", listOf [sym "budget", sym "over"]]), lacks (limits, ["_", "n", "_"])]),
+    refuse ("There are two categories called {n}.", [has (kind, sorted), has (kind, ["m", "n"]), less ("m", "line")]),
+    refuse ("{n} is my own word for a total. Give your category another name.", [has (kind, sorted), holds (allowed, [v "n", sym "total"])]),
+    refuse ("The portions of {t} add up to {s} percent. They must make 100.", [
+        has (sorts, textAndName), collect ("ps", "p", at (portion, ["p", "t", "_"])), has (sumOf, ["ps", "s"]), Differs (v "s") (int64 100)]),
+    refuse ("{t} is sorted as {n}, but it also moves between accounts.", [has (sorts, textAndName), has (moves, ["_", "ms"]), has (member, ["t", "ms"])]),
+    refuse ("The {thing} is set twice.", [has (setting_, ["line", "thing"]), has (setting_, ["m", "thing"]), less ("m", "line")]),
+    refuse ("Give the report a headline: headline \"I kept {kept share} of what came in\"", [lacks (headline, ["_"])]),
+    refuse ("Say which column holds the date: date from \"Date\"", [misses (reads, [v "_", sym "date"])]),
+    refuse ("Say which column holds the details: details from \"Description\"", [misses (reads, [v "_", sym "details"])]),
+    refuse ("Say which column holds the amount: amount from \"Amount\"", [lacks (sources, ["_"])]),
+    refuse ("Say how to read 03/04/2026: dates are day first", [lacks (dates, ["_"])])]
 
-language = Language(sentences = [report, byLine, headline, look, currency, reads, paid, dates, moves, within, once, balances, means, splits, inside, earns, deducts, budget, chapter, lead, say, quote, figures, draws, largest, lists, beside, isOver, isUnder], rules = rules, search = search, refusals = refusals)
+language = Language(tokens = [name, numberToken, decimal, wholeText, opening, middle, closing, spaces, remarks], grammar = [
+    all_, byLine, headline, look, currency, reads, paid, dates, once, moves, near, balances,
+    group, leaf, earns, deducts, budget, wholly, partly,
+    chapter, beside, lead, say, quote, note, figures, draws, largest, lists, when_over, when_under, spoken, value],
+    rules = rules, search = search, refusals = refusals)
 
-// 3. The Osprey it becomes: the author's choices as plain data, and the story in the author's order.
+// 3. The Osprey it becomes. First the story, one line for each form.
+output = [
+    writesList (chapter, ",\n", "Chapter {text quoted},\n{inside}"),
+    writesList (beside, ",\n", "SideBySide [\n{inside}]"),
+    writes (lead, "Lead ({speech})"), writes (say, "Say ({speech})"), writes (quote, "Quote ({speech})"),
+    writes (note, "Note {tone quoted} ({speech})"),
+    writesList (figures, ", ", "Figures (mapList ([{names quoted}], \\name => figure (book, name)))"),
+    writes (draws, "drawn (book, the_{name}, {group quoted}, {shape quoted})"),
+    writes (largest, "biggest (book, {number})"),
+    writes (lists, "listed (book, the_{name})"),
+    writesList (when_over, ",\n", "Together (if passes (book, the_{name}, true, cents \"{decimal}\") => [\n{inside}] else [])"),
+    writesList (when_under, ",\n", "Together (if passes (book, the_{name}, false, cents \"{decimal}\") => [\n{inside}] else [])"),
+    writesList (spoken, " + ", "{bits quoted}"),
+    writes (value, "said (book, the_{name}, {aspect quoted})")]
+writtenAt (row, name) = outputOf (row.world, output, term (row, name))
+
+// then the author's choices, as plain data
 textOf (row, name) = quoted (text (row, name))
-piece part =
-    end = indexOf (part, "}") ?: 0
-    names = tokens (take (part, end), 0, [])
-    "said (book, " + quoted (tokenAt (names, 0)) + ", " + quoted (join (listDrop (names, 1), " ")) + ") + " + quoted (drop (part, wrapAdd (end, 1)))
-speech text = join (listPrepend (mapList (listDrop (split (text, "{") ?: [], 1), piece), quoted (listGet (split (text, "{") ?: [], 0) ?: "")), " + ")
-spoken (row, name) = speech (text (row, name))
-bookFor code = if contains (code, "book") => "book" else "_book"
-function (name, code) = name + " " + bookFor code + " = " + code
-
-textList (row, name) = "[" + join (mapList (itemsOf (term (row, name)), \item => quoted (written item)), ", ") + "]"
-listsFrom (row, goals) = joined (foldList (rows (row, goals, noLimit), [], \(found, r) => listConcat (found, itemsOf (term (r, "ns")))))
-joined items = "[" + join (mapList (items, \item => quoted (written item)), ", ") + "]"
+orElse (text, instead) = if text == "" => instead else text
+listsFrom (row, goals) = "[" + join (mapList (foldList (rows (row, goals, noLimit), [], \(found, r) => listConcat (found, itemsOf (term (r, "ns")))), \item => quoted (written item)), ", ") + "]"
 column (row, name) = listsFrom (row, [holds (reads, [v "_", sym name, v "ns"])])
 way (row, name) = listsFrom (row, [holds (paid, [v "_", sym name, v "ns"])])
-orElse (text, instead) = if text == "" => instead else text
-single (row, of, name, instead) = orElse (each (row, [has (of, ["_", name])], "", \r => textOf (r, name)), instead)
 mapping entries = if entries == "" => "[=>]" else "[" + entries + "]"
-wordLine row = fill (row, "        Word(text = ") + textOf (row, "t") + fill (row, ", kind = \"{k}\", percent = {p}, rest = \"{r}\")")
-wordLines row = join (filterList ([
-    each (row, [has (means, ["_", "ts", "k"]), inTexts], ",\n", \r => put (wordLine r, "{p}", "100") |> \line => put (line, "{r}", "")),
-    each (row, [has (splits, ["_", "ts", "p", "k", "r"]), inTexts], ",\n", wordLine)], \lines => lines != ""), ",\n")
-put (text, old, new) = replace (text, old, new) ?: text
-groupLine row = fill (row, "\"{k}\" => [") + each (row, [has (under, ["k", "g"])], ", ", \r => textOf (r, "g")) + "]"
-kinds (row, of) = "[" + each (row, [has (of, ["_", "k"])], ", ", \r => textOf (r, "k")) + "]"
+wordLine row = "        Word(text = " + textOf (row, "t") + ", portions = [" + each (row, [has (portion, ["p", "t", "k"])], ", ", \r => fill (r, "Portion(kind = the_{k}, percent = {p})")) + "])"
+groupLine row = fill (row, "the_{k} => [") + each (row, [has (under, ["k", "g"])], ", ", \r => fill (r, "the_{g}")) + "]"
+namesOf (row, goals) = "[" + each (row, goals, ", ", \r => fill (r, "the_{k}")) + "]"
 flag (row, goals) = if isEmpty (rows (row, goals, 1)) => "false" else "true"
+single (row, goals, instead, write) = orElse (each (row, goals, "", write), instead)
+amounts (row, names) = mapping (each (row, [has (balances, names)], ", ", \r => textOf (r, "n") + fill (r, " => \"{a}\"")))
 settings row = "settings = Settings(
-    title = ${single (row, report, "t", "\"\"")},
-    symbol = ${single (row, currency, "s", "\"$\"")},
-    look = ${single (row, look, "l", "\"sea\"")},
+    title = ${each (row, [has (all_, ["_", "t"])], "", \r => textOf (r, "t"))},
+    symbol = ${single (row, [has (currency, ["_", "s"])], "\"$\"", \r => textOf (r, "s"))},
+    look = ${single (row, [has (look, ["_", "l"])], "\"sea\"", \r => textOf (r, "l"))},
     dayFirst = ${flag (row, [holds (dates, [v "_", sym "day"])])},
-    within = ${each (row, [has (within, ["_", "d"])], "", \r => text (r, "d")) |> \days => orElse (days, "3")},
+    within = ${single (row, [has (near, ["_", "d"])], "3", \r => text (r, "d"))},
     repeatedOnce = ${flag (row, [has (once, ["_"])])},
     dates = ${column (row, "date")},
     details = ${column (row, "details")},
@@ -193,30 +232,20 @@ settings row = "settings = Settings(
     paidIn = ${way (row, "in")},
     moved = ${listsFrom (row, [has (moves, ["_", "ns"])])},
     words = [
-${wordLines row}],
-    groups = ${mapping (each (row, [has (known, ["k"])], ", ", groupLine))},
-    income = ${kinds (row, earns)},
-    deductible = ${kinds (row, deducts)},
-    budgets = ${mapping (each (row, [has (budget, ["_", "k", "a"])], ", ", \r => fill (r, "\"{k}\" => cents \"{a}\"")))},
-    opens = ${mapping (each (row, [has (balances, ["_", "n", "a", "_"])], ", ", \r => textOf (r, "n") + fill (r, " => \"{a}\"")))},
-    closes = ${mapping (each (row, [has (balances, ["_", "n", "_", "a"])], ", ", \r => textOf (r, "n") + fill (r, " => \"{a}\"")))})"
+${each (row, [has (sorts, ["_", "t", "_"])], ",\n", wordLine)}],
+    groups = ${mapping (each (row, [has (kind, ["_", "k"])], ", ", groupLine))},
+    income = ${namesOf (row, [has (earned, ["k"])])},
+    deductible = ${namesOf (row, [has (marked, ["_", "k", "r"]), has (deducts, ["_", "r"])])},
+    budgets = ${mapping (each (row, [has (limits, ["_", "k", "a"])], ", ", \r => fill (r, "the_{k} => cents \"{a}\"")))},
+    opens = ${amounts (row, ["_", "n", "a", "_"])},
+    closes = ${amounts (row, ["_", "n", "_", "a"])})"
 
-told (row, of, made) = each (row, [has (of, ["line", "t"])], "", \r => made + " (" + spoken (r, "t") + ")")
-whenIt (row, of, over) = each (row, [has (of, ["line", "tone", "t", "n", "a"])], "", \r => fill (r, "Note \"{tone}\" (if passes (book, \"{n}\", ") + over + fill (r, ", cents \"{a}\") => ") + spoken (r, "t") + " else \"\")")
-drawing row = "    // line ${text (row, "line")}\n    " + join ([
-    each (row, [has (chapter, ["line", "t"])], "", \r => "Chapter " + textOf (r, "t")),
-    told (row, lead, "Lead"), told (row, say, "Say"), told (row, quote, "Quote"),
-    each (row, [has (figures, ["line", "ns"])], "", \r => "Figures (mapList (" + textList (r, "ns") + ", \\name => figure (book, name)))"),
-    each (row, [has (draws, ["line", "n", "g", "s"])], "", \r => fill (r, "drawn (book, \"{n}\", \"{g}\", \"{s}\")")),
-    each (row, [has (largest, sorted)], "", \r => fill (r, "biggest (book, {n})")),
-    each (row, [has (lists, sorted)], "", \r => fill (r, "listed (book, \"{n}\")")),
-    each (row, [has (beside, ["line"])], "", \_r => "Beside"),
-    whenIt (row, isOver, "true"), whenIt (row, isUnder, "false")], "")
-
-write row =
-    story = "[\n" + inOrder (row, [has (block, ["line"])], "line", ",\n", drawing) + "]"
-    join ([settings row, "",
-        function ("headline", each (row, [has (headline, ["_", "t"])], "", \r => spoken (r, "t"))),
-        function ("byLine", orElse (each (row, [has (byLine, ["_", "t"])], "", \r => spoken (r, "t")), "\"\"")),
-        function ("story", story),
-        "print (report (settings, headline, byLine, story))"], "\n")
+bookFor code = if contains (code, "book") => "book" else "_book"
+function (name, code) = name + " " + bookFor code + " = " + code
+// each name is written once, and used by its own name after that
+names row = each (row, [has (written_as, ["n"])], "\n", \r => fill (r, "the_{n} = \"{n}\"")) + "\n"
+write row = join ([names row, settings row, "",
+    function ("headline", each (row, [has (headline, ["_", "s"])], "", \r => writtenAt (r, "s"))),
+    function ("byLine", single (row, [has (byLine, ["_", "s"])], "\"\"", \r => writtenAt (r, "s"))),
+    function ("story", each (row, [has (all_, ["_", "_", "_", "_", "_", "inside"])], "", \r => "[\n" + join (mapList (itemsOf (term (r, "inside")), \one => outputOf (r.world, output, one)), ",\n") + "]")),
+    "print (report (settings, headline, byLine, story))"], "\n")

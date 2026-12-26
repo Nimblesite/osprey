@@ -2,11 +2,12 @@
 // Money is a whole number of cents from the first step to the last, so nothing is ever rounded on the way.
 
 // ---- what the author's program fills in
-type Word =
-    text : string
+type Portion =
     kind : string
     percent : int
-    rest : string
+type Word =
+    text : string
+    portions : List<Portion>
 type Settings =
     title : string
     symbol : string
@@ -264,13 +265,19 @@ type Book =
     troubles : List<Trouble>
     files : int
 notSorted = "not sorted"
-noWord = Word(text = "", kind = notSorted, percent = 100, rest = "")
+noWord = Word(text = "", portions = [Portion(kind = notSorted, percent = 100)])
 wordFor (words, text) = foldList (words, noWord, \(best, word) => if length word.text > length best.text && contains (toUpperCase text, toUpperCase word.text) => word else best)
 percentOf (cents, percent) = if cents < 0 => wrapSub (0, percentOf (wrapSub (0, cents), percent)) else part (wrapAdd (wrapMul (cents, percent), 50), 100)
+// the last portion takes what rounding leaves over, so the portions always add up to the payment
+type Dividing =
+    shares : List<Share>
+    left : int
 sharesOf (words, entry) =
-    word = wordFor (words, entry.text)
-    first = percentOf (entry.cents, word.percent)
-    if word.percent == 100 => [Share(kind = word.kind, cents = entry.cents, entry = entry)] else [Share(kind = word.kind, cents = first, entry = entry), Share(kind = word.rest, cents = wrapSub (entry.cents, first), entry = entry)]
+    portions = (wordFor (words, entry.text)).portions
+    (foldList (portions, Dividing(shares = [], left = entry.cents), \(all, one) => divide (entry, all, one, length portions))).shares
+divide (entry, all, one, count) =
+    cents = if wrapAdd (length all.shares, 1) == count => all.left else percentOf (entry.cents, one.percent)
+    Dividing(shares = listAppend (all.shares, Share(kind = one.kind, cents = cents, entry = entry)), left = wrapSub (all.left, cents))
 open (s, text) =
     files = readFiles (s, text)
     once = foldList (files.entries, Once(seen = [=>], kept = [], again = []), \(all, entry) => countOnce (s, all, entry))
@@ -324,8 +331,8 @@ regularOf book = foldList (payees book, [], \(found, payee) => addRegular (book,
 addRegular (book, found, entries) = if !(monthly entries) => found else
     last = at (entries, wrapSub (length entries, 1), noEntry)
     first = at (entries, 0, noEntry)
-    word = wordFor (book.settings.words, last.text)
-    listAppend (found, Regular(payee = nameFor last, kind = word.kind, last = last, before = size first.cents, times = length entries))
+    portion = at ((wordFor (book.settings.words, last.text)).portions, 0, Portion(kind = notSorted, percent = 100))
+    listAppend (found, Regular(payee = nameFor last, kind = portion.kind, last = last, before = size first.cents, times = length entries))
 
 // ---- do the books balance?
 type Account =
@@ -360,8 +367,8 @@ type Bar =
     name : string
     cents : int
     detail : string
-type Block = Chapter string | Say string | Lead string | Quote string | Figures (List<Figure>) | Bars string (List<Bar>) | Columns string string int (List<Bar>) | Line string (List<Bar>) | Table string (List<string>) (List<List<string>>) | Note string string | Beside
-titled text = toUpperCase (take (text, 1)) + drop (text, 1)
+type Block = Chapter string | Say string | Lead string | Quote string | Figures (List<Figure>) | Bars string (List<Bar>) | Columns string string int (List<Bar>) | Line string (List<Bar>) | Table string (List<string>) (List<List<string>>) | Note string string | SideBySide (List<Block>) | Together (List<Block>)
+titled text = toUpperCase (take (text, 1)) + put (drop (text, 1), "_", " ")
 labelOf name = match name
     "income" => "Money in"
     "spending" => "Money out"
@@ -499,14 +506,9 @@ blockHtml (symbol, block) = match block
     Line title bars => lineHtml (symbol, title, bars)
     Table title heads rows => tableHtml (title, heads, rows)
     Note tone text => if text == "" => "" else tag ("aside", tone, safe text)
-    Beside => ""
-isBeside block = match block
-    Beside => true
-    _ => false
-type Page =
-    html : string
-    waiting : int
-addBlock (symbol, page, block) = if isBeside block => page(html = page.html + "<div class=\"beside\">", waiting = 2) else page(html = page.html + blockHtml (symbol, block) + (if page.waiting == 1 => "</div>" else ""), waiting = bigger (wrapSub (page.waiting, 1), 0))
+    SideBySide inside => tag ("div", "beside", blocksHtml (symbol, inside))
+    Together inside => blocksHtml (symbol, inside)
+blocksHtml (symbol, blocks) = foldList (blocks, "", \(all, block) => all + blockHtml (symbol, block))
 
 colours look = match look
     "night" => "--bg:#10131c;--ink:#f3f1ea;--dim:#a9adba;--band:#2a1f5c;--on:#fff;--main:#a48bff;--mark:#ffb454;--soft:#1c2130"
@@ -518,8 +520,8 @@ styles = "*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(-
 footNote book = "Read " + countWord (book.files, "file", "files") + " and counted " + countWord (length book.entries, "payment", "payments") + "." + (if book.moved == 0 => "" else " Left aside " + countWord (book.moved, "move", "moves") + " between accounts.") + " " + (if isEmpty (leftOut book) => "Every row is in the report." else "Rows that need a look are listed at the end.")
 document (book, headline, byLine, blocks) =
     s = book.settings
-    page = foldList (listConcat (blocks, leftOut book), Page(html = "", waiting = 0), \(all, block) => addBlock (s.symbol, all, block))
-    "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>" + safe s.title + "</title><style>:root{" + colours s.look + "}" + styles + "</style></head>\n<body><header>" + tag ("p", "", safe s.title + (if byLine == "" => "" else " · " + safe byLine)) + tag ("h1", "", safe headline) + "</header>\n<main>" + put (page.html, "<h2>", "\n<h2>") + "</main>\n<footer>" + safe (footNote book) + "</footer></body></html>"
+    page = blocksHtml (s.symbol, listConcat (blocks, leftOut book))
+    "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>" + safe s.title + "</title><style>:root{" + colours s.look + "}" + styles + "</style></head>\n<body><header>" + tag ("p", "", safe s.title + (if byLine == "" => "" else " · " + safe byLine)) + tag ("h1", "", safe headline) + "</header>\n<main>" + put (page, "<h2>", "\n<h2>") + "</main>\n<footer>" + safe (footNote book) + "</footer></body></html>"
 readAll soFar = match input ()
     Some line => readAll (soFar + line + "\n")
     None => soFar

@@ -1,49 +1,54 @@
-report "November, all accounts"
-by "Made-up data"
-headline "You kept {kept} of the {income} that came in"
-look sea
+report "November, all accounts" {
+    by "Made-up data"
+    headline "You kept {kept} of the {income} that came in"
+    look sea
+}
 
-// Where the numbers are. Every bank names its columns differently
-read date    from "Date" or "Posted"
-read details from "Payee" or "Details"
-read amount  from "Amount"
-read paid in from "Credit"
-read account from "Account"
-dates are day first
+files {
+    // every bank names its columns differently
+    date    from "Date", "Posted"
+    details from "Payee", "Details"
+    amount  from "Amount"
+    paid in from "Credit"
+    account from "Account"
+    dates are day first
+    count repeated rows once
+    moves between accounts: "TO SAVINGS", "FROM EVERYDAY"
+    account "Everyday" opens at 2000.00 and closes at 3514.05
+}
 
-// How to count
-count repeated rows once
-"TO SAVINGS" or "FROM EVERYDAY" moves between accounts
-"Everyday" opens at 2000.00 and closes at 3514.05
+categories {
+    salary, money in: "SALARY"
+    home {
+        rent:  "HILL REALTY"
+        power: "CITY ENERGY"
+        phone: 40% of "TELCO"
+    }
+    food {
+        groceries: "WOOLWORTHS"
+        eating, at most 400 a month: "RAMEN", "PIZZA"
+    }
+    work, tax deductible {
+        software: "JETBRAINS"
+        mobile:   60% of "TELCO"
+    }
+}
 
-// My own categories
-"SALARY" is salary
-"HILL REALTY" is rent
-"CITY ENERGY" is power
-"WOOLWORTHS" is groceries
-"RAMEN" or "PIZZA" is eating
-"JETBRAINS" is software
-"TELCO" is 60 percent mobile and the rest phone
-
-rent  is part of home
-power is part of home
-phone is part of home
-software  is part of work
-mobile    is part of work
-
-salary is money in
-work is tax deductible
-eating has a budget of 400 a month
-
-// The story
-figures income spending kept
-warn "Eating out went over its budget by {eating over}." when eating is over 400
-chapter "Where it went"
-say "Home took {home share} of what you spent, and rent alone was {rent}."
-draw spending by kind as bars
-list budgets
-chapter "For the tax return"
-lead "{deductible exactly} went to work."
-list deductible
-chapter "Do the books balance?"
-list accounts
+story {
+    figures income, spending, kept
+    when eating is over 400 {
+        warn "Eating out went over its budget by {eating over}."
+    }
+    chapter "Where it went" {
+        say "Home took {home share} of what you spent, and rent alone was {rent}."
+        draw spending by category as bars
+        list budgets
+    }
+    chapter "For the tax return" {
+        lead "{deductible exactly} went to work."
+        list deductible
+    }
+    chapter "Do the books balance?" {
+        list accounts
+    }
+}
