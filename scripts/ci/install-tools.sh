@@ -35,7 +35,8 @@ WASI_SYSROOT=/opt/wasi-sdk/share/wasi-sysroot
 SETS=(shell compiler wasm proof lldb display website ferroui valgrind profiler daw lean wasmtime llvm-cov osv-scanner registry terraform native uv)
 APT_LISTS_READ=/var/lib/apt/lists/osprey-updated
 
-fetch() { curl -fsSL --retry 3 --retry-max-time 60 -o "$1" "$2"; }
+# Seven tries wait two minutes in all: GitHub's file server once answered 503 for longer than three tries (7 s) last.
+fetch() { curl -fsSL --retry 7 --retry-max-time 180 -o "$1" "$2"; }
 # Later steps of a CI job read these; the image sets the same values with ENV.
 export_env() { [ -z "${GITHUB_ENV:-}" ] || echo "$1=$2" >> "$GITHUB_ENV"; }
 export_path() { [ -z "${GITHUB_PATH:-}" ] || echo "$1" >> "$GITHUB_PATH"; }
