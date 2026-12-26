@@ -273,17 +273,21 @@ module Core {
     // Two halves of a UTF-16 pair are one character; half of one alone is none.
     fn dartJoinHalves(high: int, low: int) -> int = wrapAdd(wrapMul(wrapSub(high, 55296), 1024), wrapAdd(wrapSub(low, 56320), 65536))
     fn dartCharacter(code: int) -> string = fromCodePoint(code) ?: "\u{FFFD}"
-    fn dartCharacters(codes: List<int>, at: int, text: string) -> string = match listGet(codes, at) {
-        Error { message: _ } => text
-        Success { value: code } => {
-            let next = listGet(codes, wrapAdd(at, 1)) ?: 0
-            match code >= 55296 && code < 56320 && next >= 56320 && next < 57344 {
-                true => dartCharacters(codes, wrapAdd(at, 2), text + dartCharacter(dartJoinHalves(code, next)))
-                false => dartCharacters(codes, wrapAdd(at, 1), text + dartCharacter(code))
+    fn dartArePair(high: int, low: int) -> bool = high >= 55296 && high < 56320 && low >= 56320 && low < 57344
+    // The second half of a pair went in with the first.
+    fn dartCharacterAt(codes: List<int>, at: int) -> string = {
+        let code = listGet(codes, at) ?: 0
+        let next = listGet(codes, wrapAdd(at, 1)) ?: 0
+        match dartArePair(listGet(codes, wrapSub(at, 1)) ?: 0, code) {
+            true => ""
+            false => match dartArePair(code, next) {
+                true => dartCharacter(dartJoinHalves(code, next))
+                false => dartCharacter(code)
             }
         }
     }
-    export fn String_fromCharCodes(codes: List<int>) -> string = dartCharacters(codes, 0, "")
+    export fn String_fromCharCodes(codes: List<int>) -> string =
+        join(List_generate(listLength(codes), fn(at) => dartCharacterAt(codes, at)), "")
     // Dart's List.generate calls gen for 0 until count, in order.
     export fn List_generate<T>(count: int, gen: fn(int) -> T) -> List<T> = generatedFrom(0, count, gen, [])
     export fn List_filled<T>(count: int, value: T) -> List<T> = List_generate(count, fn(_index) => value)
@@ -397,14 +401,20 @@ module Core {
     export fn dartText<T>(v: T) -> Result<string, string> = dartErasedText(v)
     export fn dartShow(v: any) -> string = dartScalarText(v) ?: toString(v)
     // Stops at the first match, as Dart does: `pred` may print, count or throw.
-    fn dartListFindFrom<T>(items: List<T>, pred: fn(T) -> bool, i: int) -> int = match listGet(items, i) {
-        Success { value: v } => match pred(v) {
+    // The step toward `end` is what tells a `catch` that it ends.
+    fn dartListFindFrom<T>(items: List<T>, pred: fn(T) -> bool, i: int, end: int) -> int = match i < end {
+        true => match dartListHolds(items, pred, i) {
             true => i
-            false => dartListFindFrom(items, pred, wrapAdd(i, 1))
+            false => dartListFindFrom(items, pred, wrapAdd(i, 1), end)
         }
-        Error { message: _ } => -1
+        false => -1
     }
-    export fn dartListIndexOfBy<T>(items: List<T>, pred: fn(T) -> bool) -> int = dartListFindFrom(items, pred, 0)
+    fn dartListHolds<T>(items: List<T>, pred: fn(T) -> bool, i: int) -> bool = match listGet(items, i) {
+        Success { value: v } => pred(v)
+        Error { message: _ } => false
+    }
+    export fn dartListIndexOfBy<T>(items: List<T>, pred: fn(T) -> bool) -> int =
+        dartListFindFrom(items, pred, 0, listLength(items))
     // The first match, alone in a list, or an empty one.
     export fn dartListFound<T>(items: List<T>, pred: fn(T) -> bool) -> List<T> =
         match listGet(items, dartListIndexOfBy(items, pred)) {
@@ -549,13 +559,8 @@ module Core {
             false => listAppend(acc, item)
         })
     // Dart's `List.asMap()` keys every element by its index, `0` first (#733).
-    fn dartListAsMapStep<T>(xs: List<T>, i: int, acc: Map<string, T>) -> Map<string, T> = {
-        match listGet(xs, i) {
-            Success { value: v } => dartListAsMapStep(xs, wrapAdd(i, 1), mapSet(acc, "__dart#${toString(i)}", v))
-            Error { message: _ } => acc
-        }
-    }
-    export fn dartListAsMap<T>(items: List<T>) -> Map<string, T> = dartListAsMapStep(items, 0, Map())
+    export fn dartListAsMap<T>(items: List<T>) -> Map<string, T> =
+        foldList(items, Map(), fn(acc, item) => mapSet(acc, "__dart#${toString(mapLength(acc))}", item))
     // A `Map<int, V>` key reads back as the `int` Dart promises.
     export fn dartMapIntKey(k: string) -> int = parseInt(dartKeyText(k)) ?: 0
     export fn dartMapDoubleKey(k: string) -> float = match dartKeyText(k) {

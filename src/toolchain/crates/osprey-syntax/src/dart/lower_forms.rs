@@ -988,31 +988,10 @@ fn cascade_assignment_diagnostic(
 }
 
 impl Lowerer<'_> {
-    /// An argument to a `double` parameter: an integer literal is the double
-    /// it denotes, as in Dart. Only literals a double holds exactly convert;
-    /// any other value lowers unchanged and is checked by its type.
+    /// `value`, where Dart may want a `double` ([FLAVOR-DART-ARITH]).
     pub(super) fn lower_numeric_arg(&mut self, value: &DartExpr, is_double: bool) -> Expr {
-        match (value, is_double) {
-            (DartExpr::Int(n), true) => match i32::try_from(*n) {
-                Ok(exact) => Expr::Float(f64::from(exact)),
-                Err(_) => self.lower_expr(value),
-            },
-            (DartExpr::Unary { op, operand }, true)
-                if op == "-" && matches!(operand.as_ref(), DartExpr::Int(_)) =>
-            {
-                if let DartExpr::Int(n) = operand.as_ref()
-                    && let Ok(exact) = i32::try_from(*n)
-                {
-                    Expr::Unary {
-                        op: "-".to_owned(),
-                        operand: Box::new(Expr::Float(f64::from(exact))),
-                    }
-                } else {
-                    self.lower_expr(value)
-                }
-            }
-            _ => self.lower_expr(value),
-        }
+        let widened = is_double.then(|| super::numbers::as_double(value)).flatten();
+        self.lower_expr(widened.as_ref().unwrap_or(value))
     }
 }
 

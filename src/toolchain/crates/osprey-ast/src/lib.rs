@@ -129,6 +129,16 @@ impl TypeExpr {
         self.position.is_some_and(|position| position.line == 0)
     }
 
+    /// Whether this names `any` anywhere: it asks for an erased value, which
+    /// is stored as a box and never inferable away.
+    #[must_use]
+    pub fn mentions_any(&self) -> bool {
+        let parts = self.generic_params.iter().chain(&self.parameter_types);
+        let inner = [&self.array_element, &self.return_type];
+        let inner = inner.into_iter().filter_map(|part| part.as_deref());
+        self.name == "any" || parts.chain(inner).any(Self::mentions_any)
+    }
+
     /// A bare named type like `Int` or `Ptr`.
     pub fn named(name: impl Into<String>) -> Self {
         TypeExpr {

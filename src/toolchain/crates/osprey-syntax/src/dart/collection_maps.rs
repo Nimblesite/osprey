@@ -13,6 +13,7 @@ use super::lower::Lowerer;
 use super::lower_context::named_dart_type;
 use super::lower_forms::positional_call;
 use super::map_keys::{key_type, type_arguments};
+use super::numbers::{as_double, takes_double};
 use super::parser::Parser;
 use super::stdlib_methods::list_element_of;
 use super::token::TokenKind;
@@ -363,10 +364,16 @@ impl Lowerer<'_> {
         entries: &[(DartExpr, DartExpr)],
         ty: Option<&DartType>,
     ) -> Expr {
+        let doubles = takes_double(ty.and_then(|ty| type_arguments(ty).get(1)));
+        let read = |(key, value): &(DartExpr, DartExpr)| {
+            let widened = doubles.then(|| as_double(value)).flatten();
+            (key.clone(), widened.unwrap_or_else(|| value.clone()))
+        };
+        let entries: Vec<_> = entries.iter().map(read).collect();
         let mut any_null = false;
         let mut inner_kinds: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
         let mut hints: Vec<Option<DartType>> = Vec::with_capacity(entries.len());
-        for (_, value) in entries {
+        for (_, value) in &entries {
             if matches!(value, DartExpr::Null) {
                 any_null = true;
                 hints.push(None);
@@ -385,7 +392,7 @@ impl Lowerer<'_> {
         let heterogeneous = inner_kinds.len() > 1 || inner_kinds.contains("any");
         let joined = match ty {
             Some(_) => None,
-            None => self.map_type_hint(&DartExpr::Map(entries.to_vec(), None)),
+            None => self.map_type_hint(&DartExpr::Map(entries.clone(), None)),
         };
         let key_type = ty.or(joined.as_ref()).and_then(key_type);
         let lowered = entries

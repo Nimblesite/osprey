@@ -73,11 +73,11 @@ fn gen_stmt_kind(cg: &mut Codegen, stmt: &Stmt) -> Result<()> {
         // read back as a pointer [TYPE-ANY].
         Stmt::Let {
             name,
-            ty: Some(_),
+            ty: Some(ty),
             position: None,
             ..
-        } => Err(CodegenError::unsupported(format!(
-            "the binding `{name}`, whose type is written but which has no source position"
+        } if ty.mentions_any() => Err(CodegenError::unsupported(format!(
+            "the binding `{name}` of a type with `any` in it, which has no source position"
         ))),
         // Bindings preserve their inferred representation. A Result can never
         // be silently reduced to its payload at an assignment boundary.

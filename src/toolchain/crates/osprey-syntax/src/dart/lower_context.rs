@@ -758,16 +758,12 @@ impl Lowerer<'_> {
         }
         let expected_nullable = matches!(ty, Some(DartType::Nullable(_)));
         let expected_inner = ty.map(DartType::non_nullable);
-        let expects_double = matches!(
-            expected_inner,
-            Some(DartType::Named { name, .. }) if matches!(name.as_str(), "double" | "num")
-        );
         let expects_int = matches!(
             expected_inner,
             Some(DartType::Named { name, .. }) if name == "int"
         );
         let value_hint = self.expression_type_hint(value);
-        let mut lowered = if expects_double {
+        let mut lowered = if super::numbers::takes_double(ty) {
             self.lower_numeric_arg(value, true)
         } else {
             self.lower_expr(value)
@@ -852,11 +848,10 @@ impl Lowerer<'_> {
             .collect();
         let awaited_ret = super::lower::awaited(&expected_ret);
         let is_void_ret = matches!(awaited_ret, DartType::Named { name, .. } if name == "void");
-        let is_nullable_ret = matches!(awaited_ret, DartType::Nullable(_));
         let expr = if is_void_ret && let Some(discarded) = discarded_arrow(body, pos) {
-            self.lower_lambda_expr(&typed_params, &discarded, false, pos)
+            self.lower_lambda(&typed_params, &discarded, None, pos)
         } else {
-            self.lower_lambda_expr(&typed_params, body, is_nullable_ret, pos)
+            self.lower_lambda(&typed_params, body, Some(awaited_ret), pos)
         };
         Some(mark_synthesized_lambda_params(
             expr,

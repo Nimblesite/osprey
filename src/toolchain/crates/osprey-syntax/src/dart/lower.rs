@@ -1016,10 +1016,7 @@ impl<'a> Lowerer<'a> {
             func.return_type.as_ref().map(awaited),
             Some(DartType::Nullable(_))
         );
-        let is_double = matches!(
-            func.return_type.as_ref().map(awaited),
-            Some(DartType::Named { name, .. }) if matches!(name.as_str(), "double" | "num")
-        );
+        let is_double = super::numbers::takes_double(func.return_type.as_ref().map(awaited));
         let previous = self.install_parameter_types(&func.params);
         let prev_fn = self.current_fn_name.replace(func.name.clone());
         let prev_void = std::mem::replace(&mut self.fn_ret.void, is_void);

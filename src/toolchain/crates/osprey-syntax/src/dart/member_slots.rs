@@ -508,7 +508,7 @@ impl Lowerer<'_> {
                 let func = self.lower_member_slot_read(target, method)?;
                 Some(Expr::Call {
                     function: Box::new(func),
-                    arguments: self.lower_args_by_place(args),
+                    arguments: self.lower_args_by_place(&super::built::member(target.clone(), method), args),
                     named_arguments: Vec::new(),
                 })
             }
