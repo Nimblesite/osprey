@@ -1,6 +1,8 @@
 //! Dart flavor programs compiled and run end to end under GC and ARC.
 //! Implements [FLAVOR-DART-NULLABLE].
 
+#[path = "dart_flavor/arguments_in_turn.rs"]
+mod arguments_in_turn;
 #[path = "dart_flavor/arithmetic.rs"]
 mod arithmetic;
 #[path = "dart_flavor/block_scopes.rs"]

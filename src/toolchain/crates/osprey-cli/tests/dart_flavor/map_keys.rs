@@ -122,3 +122,33 @@ false true 2
 fn equal_numbers_are_one_key() {
     assert_flavored_output("dart_number_keys", "dart", NUMBERS, NUMBERS_PRINTS);
 }
+
+const MIXED: &str = r"
+void main() {
+  final numbered = {1: 'x', 'a': 'y'};
+  print('$numbered ${numbered[1]} ${numbered['a']} ${numbered.keys.toList()}');
+  final halved = {1.5: 'x', 'a': 'y'};
+  print('$halved ${halved['a']} ${halved[1.5]}');
+  final counted = {1: 'x', 2.5: 'y'};
+  print('$counted ${counted[1]} ${counted[2.5]}');
+  final Object key = 2.5;
+  final any = <Object, String>{key: 'a', 'b': 'c', 3: 'd', true: 'e'};
+  print('$any ${any[key]} ${any[3]} ${any['3']} ${any[true]}');
+  final texts = {'1': 'text', 1: 'number', '1.5': 'text', 1.5: 'number'};
+  print('$texts ${texts.length} ${texts['1']} ${texts[1]}');
+}
+";
+
+/// Keys of different types in one literal each stay what they are: a number
+/// and its text are two keys.
+#[test]
+fn keys_of_different_types_stay_apart() {
+    assert_flavored_output(
+        "dart_mixed_keys",
+        "dart",
+        MIXED,
+        "{1: x, a: y} x y [1, a]\n{1.5: x, a: y} y x\n{1: x, 2.5: y} x y\n\
+         {2.5: a, b: c, 3: d, true: e} a d null e\n\
+         {1: text, 1: number, 1.5: text, 1.5: number} 4 text number\n",
+    );
+}
