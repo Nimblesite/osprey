@@ -33,7 +33,8 @@ fn handled(spins) = {
 }
 
 fn faults(spins) = caught(try { if spins { forever(0) } else { "done" } } finally {
-    say(caught(try { "${intDiv(1, 0)}" } finally { say("inner") }))
+    let inner = try { "${intDiv(1, 0)}" } finally { say("inner") }
+    say(caught(inner))
 })
 
 fn timed(work) = {
