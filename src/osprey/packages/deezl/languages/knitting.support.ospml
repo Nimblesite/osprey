@@ -1,0 +1,41 @@
+// Shared by every knitting pattern. A stitch takes some stitches off the needle and puts some back on.
+// took and made per stitch: k, p, sl 1 and 1; yo 0 and 1; k2tog, ssk 2 and 1; sk2p 3 and 1; kfb 1 and 2.
+type Seg = Fixed (List<string>) | Repeat (List<string>)
+repeatOf (unit, n) = if n <= 0 => [] else listConcat (unit, repeatOf (unit, wrapSub (n, 1)))
+concatAll lists = foldList (lists, [], \(all, one) => listConcat (all, one))
+tookOf s = if s == "yo" => 0 else if s == "kfb" => 1 else if s == "k2tog" || s == "ssk" => 2 else if s == "sk2p" => 3 else 1
+madeOf s = if s == "kfb" => 2 else 1
+took stitches = foldList (stitches, 0, \(all, s) => wrapAdd (all, tookOf s))
+made stitches = foldList (stitches, 0, \(all, s) => wrapAdd (all, madeOf s))
+chart stitches = join (stitches, " ")
+fixedTook seg = match seg
+    Fixed xs => took xs
+    Repeat _ => 0
+unitTook seg = match seg
+    Fixed _ => 0
+    Repeat xs => took xs
+expandOne (seg, count) = match seg
+    Fixed xs => xs
+    Repeat xs => repeatOf (xs, count)
+// the repeat to end takes whatever the fixed segments leave on the needle
+fitRow (needle, segs) =
+    fixed = foldList (segs, 0, \(all, seg) => wrapAdd (all, fixedTook seg))
+    unit = foldList (segs, 0, \(all, seg) => wrapAdd (all, unitTook seg))
+    count = if unit == 0 => 0 else try (intDiv (wrapSub (needle, fixed), unit)) ?: 0
+    foldList (segs, [], \(all, seg) => listConcat (all, expandOne (seg, count)))
+rowLine (n, needle, stitches) = if took stitches == needle => "row ${toString n}: ${chart stitches} = ${toString (made stitches)} stitches on the needle" else "Row ${toString n} works ${toString (took stitches)} stitches, but the row before leaves ${toString needle} on the needle. Work exactly the stitches on the needle."
+// a refused row stops the pattern: the needle is -1 from then on, and no later row prints
+showRow (n, needle, stitches) = if took stitches == needle => showGood (n, needle, stitches) else showBad (n, needle, stitches)
+showGood (n, needle, stitches) =
+    print (rowLine (n, needle, stitches))
+    made stitches
+showBad (n, needle, stitches) =
+    print (rowLine (n, needle, stitches))
+    -1
+runRows (rows, start) = foldList (rows, start, \(needle, f) => f (needle))
+finish n = if n < 0 => "The pattern stopped at a refused row, so the later rows are not knitted." else "finished with ${toString n} stitches on the needle"
+fixedOf lists = Fixed (concatAll lists)
+repeatToEnd lists = Repeat (concatAll lists)
+fixedRepeat (lists, n) = Fixed (repeatOf (concatAll lists, n))
+groupOf (lists, n) = repeatOf (concatAll lists, n)
+runLine (n, needle, segs) = if needle < 0 => -1 else showRow (n, needle, fitRow (needle, segs))

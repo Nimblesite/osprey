@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+import os, sys
+sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), "../..")]
+import seeded
+# Formulas nested up to four deep, and broken ones. SymPy differentiates each formula and gives the value at the point.
+import sympy as sp
+from sympy.parsing.sympy_parser import parse_expr
+
+X = sp.Symbol("x")
+LEAF_NUMBERS = ["1", "2", "3", "7", "9", "2.5", "0.5", "(-3.5)", "(-1)", "4.25"]
+POINTS = ["0.5", "1.5", "2.0", "2", "3", "(-0.5)", "1.25", "0.75"]
+BINARY = ["+", "-", "*", "/"]
+
+def leaf(rng):
+    return rng.choice(["x"] * 3 + LEAF_NUMBERS)
+
+def expr(rng, depth):
+    if depth <= 0 or rng.random() < 0.25:
+        return leaf(rng)
+    kind = rng.random()
+    if kind < 0.45:
+        return f"({expr(rng, depth - 1)}) {rng.choice(BINARY)} ({expr(rng, depth - 1)})"
+    if kind < 0.55:
+        return f"({expr(rng, depth - 1)}) ^ {rng.choice(['2', '3', '4', '0.5', '1.5'])}"
+    if kind < 0.7:
+        return f"sin ({expr(rng, depth - 1)})"
+    if kind < 0.8:
+        return f"cos ({expr(rng, depth - 1)})"
+    if kind < 0.9:
+        return f"exp (0.25 * ({expr(rng, depth - 1)}))"
+    inner = expr(rng, depth - 1)
+    return f"sqrt (({inner}) * ({inner}) + 1)"
+
+def value_at(formula, point):
+    f = parse_expr(formula.replace("^", "**"), local_dict={"x": X})
+    d = sp.diff(f, X)
+    value = complex(d.subs(X, sp.sympify(point.strip("()"))).evalf())
+    return value
+
+def valid(rng):
+    while True:
+        formula, point = expr(rng, rng.randint(1, 4)), rng.choice(POINTS)
+        try:
+            value = value_at(formula, point)
+        except (TypeError, ValueError, ZeroDivisionError, OverflowError):
+            continue
+        if abs(value.imag) < 1e-12 and abs(value.real) < 1e12:  # the point lies where the formula has a slope
+            return f"d/dx {formula} at {point}\n", f"{value.real!r}\n"
+
+
+BROKEN = [
+    lambda r: f"d/dx {r.choice('abyz')} * x at 1",
+    lambda r: f"d/dx {expr(r, 2)} at",
+    lambda r: f"d/dx {expr(r, 2)}",
+    lambda r: f"d/dx tan (x) at 1",
+    lambda r: "d/dx x ^ x at 2",
+    lambda r: "d/dx at 2",
+    lambda r: f"d/dx x + at 2",
+]
+
+rng, count, folder = seeded.arguments()
+for i in range(count):
+    good = rng.random() < 0.8
+    text, expected = valid(rng) if good else (rng.choice(BROKEN)(rng) + "\n", seeded.refused())
+    seeded.write(folder, f"{i:04d}-{'valid' if good else 'broken'}", text, expected)

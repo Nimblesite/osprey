@@ -22,6 +22,14 @@ greeting = [
 | `logic` | facts, rules and questions | a search for the answers | SWI-Prolog |
 | `dot` | Graphviz graphs | a drawing (SVG) | Graphviz's own reader |
 | `pgn` | chess games | each game played by the rules | python-chess |
+| `plants` | L-systems | a drawing (SVG) | a second program that follows the book |
+| `railway` | tracks, points, routes and requests | a controller that never sets two clashing routes | a second program, working from the track sections |
+| `contracts` | who owes what to whom, by when | what is met, missed, cancelled and owed, with the clause | a second program that follows the written rules |
+| `calculus` | a formula in x and a point | the slope there, by symbolic rules | SymPy |
+| `cells` | Game of Life patterns, any rule | each generation | a second program |
+| `knitting` | knitting patterns | the stitches row by row, with their count | a second program |
+| `drums` | a drum machine's patterns and song | the sound, sample by sample | a second program, playing the same formulas |
+| `brainfuck` | Brainfuck | the same program in Osprey | an ordinary interpreter |
 
 A language is `languages/<name>.deezl`. What every program of the language needs at run time, such as the rules of chess, is in `<name>.support.ospml`.
 
@@ -29,7 +37,9 @@ A language is `languages/<name>.deezl`. What every program of the language needs
 
 `make _test_deezl` builds every language and runs every case under both memory managers; `make _test_deezl ONLY=pgn` runs one language. A case is a folder in `tests/<language>/` with a `program`, the data it reads, and the `expected` output. `scripts/tests/deezl.sh` says how it works.
 
-A case's `expected` is checked against the program in the last column before it is committed: `tests/dot/oracle.sh`, `tests/pgn/oracle.py`, and `oracle.jq` in a `reshape` case.
+A case's `expected` is checked against the source in the last column before it is committed: `tests/dot/oracle.sh`, `tests/pgn/oracle.py`, `oracle.jq` in a `reshape` case, and the programs in `tests/<language>/seeded/`.
+
+The last eight languages also meet programs that nobody has seen: `make _test_deezl SEED=77 COUNT=200 ONLY=railway` writes 200 railways, a part of them damaged, works out the right answers without Deezl, and compares. A failure names the seed's case and its length. The rules for both kinds of test are in [the specification](../../../../docs/specs/tooling/Deezl.md).
 
 ## The library
 
@@ -37,10 +47,12 @@ A case's `expected` is checked against the program in the last column before it 
 
 - Any context-free grammar works, left recursion included. A program that reads two ways is refused, with both readings.
 - Rules run until nothing new appears. A refusal shows its reasons.
-- `{x}` in a text is a part of the form, written by that part's own line. `{x quoted}` writes an Osprey string, `{x id}` a name of its own, `{x @mode}` the part's line for that mode, and `{x:, }` puts a comma between many.
+- `{x}` in a text is a part of the form, written by that part's own line. `{x quoted}` writes an Osprey string, `{x shared}` too but once for all the places that need it, `{x length}` how many characters or items `x` has, `{x id}` a name of its own, `{x @mode}` the part's line for that mode, and `{x:, }` puts a comma between many.
 
 ## Known gaps
 
+- `knitting` has no "repeat rows 1 to 4" yet; the rows are written out.
+- `calculus` differentiates powers with a constant exponent only.
 - Bytes that are no UTF-8 are read as Latin-1.
 - HTML-like labels of `dot` are read, and drawn as plain text.
 - `logic` has no tabling and no number constraints yet, and rules that change while running are not finished.

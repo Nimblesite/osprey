@@ -1,0 +1,6 @@
+// Fractal plant, rules and angle as in the Wikipedia L-system article, Example 7 (https://en.wikipedia.org/wiki/L-system).
+axiom -X
+angle 25
+steps 4
+X -> F+[[X]-X]-F[-FX]+X
+F -> FF

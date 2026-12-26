@@ -1,0 +1,6 @@
+#N Replicator (HighLife)
+#O LifeWiki OCA:HighLife/Replicator, as listed by search snippet
+x = 5, y = 5, rule = B36/S23
+2b3o$bo2bo$o3bo$o2bo$3o!
+run 48
+show every 12
