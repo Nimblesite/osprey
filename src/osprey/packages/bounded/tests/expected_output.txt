@@ -11,77 +11,78 @@ ok 10 - division by at least one and a shift by 0 to 63 have the exact range of 
 ok 11 - a hull is the exact range of both intervals, what they share is exactly that, and one covers the other when it holds its ends
 ok 12 - a remainder, `bitAnd` and a shift by any number stay inside their range, also when one side is unknown
 ok 13 - a comparison narrows both its names to exactly the numbers that can satisfy it, true and false
-ok 14 - accepts literal, sum and product arguments inside the bound and erases the annotations
-ok 15 - parses several annotations, both parameter forms and their boundaries
-ok 16 - guards an exported effect that promises a result, and erases its contract lines
-ok 17 - rejects a literal outside the bound with its interval and line
-ok 18 - rejects sums and products outside the bound with their computed intervals
-ok 19 - rejects an argument with no bound, naming the argument text
-ok 20 - rejects an argument to the second of two bounded parameters
-ok 21 - places nested calls on one line at their own columns and names a non-arithmetic argument by its position
-ok 22 - ignores the name in a comment, refuses the function passed as a value, and reports at the enclosing function when a string hides the column
-ok 23 - holds every perform and every handler arm of a contracted effect to its intervals, and drops a bound its name loses to a lambda
-ok 24 - holds every `resume` of an arm to `@ensures`: one inside the bound passes, narrowed out-of-range and unguarded unknown are refused
-ok 25 - holds a `resume` in the body of a nested handler or `try (...) ?:` to `@ensures`: both ends of the bound pass, one outside either end, a far value and an unknown one are refused, and the nested handler's own arms are left alone
-ok 26 - refuses a handler for an effect an import guards, whose contract only its own module knows
-ok 27 - refuses a contract line above no operation, a name `@ensures` does not bound, and `@requires` on an exported effect
-ok 28 - drops the bound of an arm parameter the arm binds again, by `let` or by a pattern, before a `resume` reads it
-ok 29 - refuses a contract that bounds some parameters only or repeats a line, and lets a module handle its own effect whatever an import guards
-ok 30 - a request with no AST is one internal diagnostic, never a text scan
-ok 31 - a malformed request is one internal diagnostic, not an empty answer
-ok 32 - accepts a caller in another discipline whose call keeps a promised bound, with nothing to sign or erase
-ok 33 - refuses a caller's literal outside a promised bound, at the call, under the name it calls
-ok 34 - a caller's own `@bound` promises nothing outside the discipline, so its parameter has no bound
-ok 35 - a bounded module is held to the bounds its imports promise, through its own parameter's bound
-ok 36 - accepts every builtin it knows, remainder, lexical constants, match narrowing, and function `@ensures`, exporting facts
-ok 37 - refuses out-of-range builtins, unsafe intDiv/shiftRight, mutable/reassigned lets, shadowed builtins, and bad narrowing
-ok 38 - bounds a shift that may be negative by the shifted value alone
-ok 39 - refuses shadowed builtins brought in via member or wildcard imports
-ok 40 - refuses invalid function `@ensures`: out-of-range body, unknown body, self-recursion, duplicate, and stray above a type
-ok 41 - cross-module caller accepts imported constants, imported `@ensures`, clamped builtins, and narrowed branches
-ok 42 - cross-module caller refuses imported constant or `@ensures` outside callee bound
-ok 43 - overflow, unary negation, precedence, narrowing operators, patterns, and wildcard shadow are all judged cleanly
-ok 44 - builtin unknown/negative/asymmetric branches and effect control abort/nested handlers are judged cleanly
-ok 45 - cross-module caller resolves aliased, member-aliased, wildcard, and namespace imports
-ok 46 - cross-namespace aliases and local shadows cannot forge `@ensures` or escape aliased namespace `@bound`
-ok 47 - accepts a Python module and answers in Python flavor
-ok 48 - refuses a Python call outside the bound at its own line and column
-ok 49 - accepts a TypeScript module and answers in TypeScript flavor
-ok 50 - refuses a TypeScript call outside the bound at its own line and column
-ok 51 - accepts a Default module and answers in Default flavor
-ok 52 - refuses a Default call outside the bound at its own line and column
-ok 53 - refuses `@bound p in 100..0` in every flavor
-ok 54 - refuses `@bound p in 0.100` in every flavor
-ok 55 - refuses `@bound p 0..100` in every flavor
-ok 56 - refuses `@bound in 0..100` in every flavor
-ok 57 - refuses `@bound` in every flavor
-ok 58 - refuses `@bound: p in 0..100` in every flavor
-ok 59 - refuses `@bound p in 0..maxPercent` in every flavor
-ok 60 - refuses `@bound p in 0..1.5` in every flavor
-ok 61 - refuses `@bound p in ..100` in every flavor
-ok 62 - refuses `@Bound p in 0..100` in every flavor
-ok 63 - refuses `@BOUND q` in every flavor
-ok 64 - refuses `@bound q in 0..100` in every flavor
-ok 65 - refuses `@requires p > 0` in every flavor
-ok 66 - refuses `@ensures result` in every flavor
-ok 67 - refuses `@bounds p in 0..100` in every flavor
-ok 68 - refuses `@bounded p in 0..100` in every flavor
-ok 69 - refuses `@boun p in 0..100` in every flavor
-ok 70 - refuses `@buond p in 0..100` in every flavor
-ok 71 - refuses `@Bounds p in 0..100` in every flavor
-ok 72 - refuses `@require p in 0..100` in every flavor
-ok 73 - refuses `@required p in 0..100` in every flavor
-ok 74 - refuses `@requries p in 0..100` in every flavor
-ok 75 - refuses `@ensure result in 0..100` in every flavor
-ok 76 - refuses `@insures result in 0..100` in every flavor
-ok 77 - refuses `@ensuress` in every flavor
-ok 78 - refuses `@law scale (0, t) == 0` in every flavor
-ok 79 - refuses `@Demands p` in every flavor
-ok 80 - leaves a comment that only mentions an annotation alone, in every flavor
-ok 81 - refuses a contract line without its `@`, in every flavor
-ok 82 - refuses a bound written twice, on a name the function binds again, beside code, and above no function
-ok 83 - reads an annotation with no space or several after the comment marker
-ok 84 - refuses a contract line in a doc or block comment, in every flavor that has one
-ok 85 - refuses each contract line inside a block comment at its own line, and a slipped word in a doc comment, and leaves a mention in prose alone
-1..85
-# tests=85 passed=85 failed=0 skipped=0
+ok 14 - a length runs from that of an empty text and an empty list to the largest `int`
+ok 15 - accepts literal, sum and product arguments inside the bound and erases the annotations
+ok 16 - parses several annotations, both parameter forms and their boundaries
+ok 17 - guards an exported effect that promises a result, and erases its contract lines
+ok 18 - rejects a literal outside the bound with its interval and line
+ok 19 - rejects sums and products outside the bound with their computed intervals
+ok 20 - rejects an argument with no bound, naming the argument text
+ok 21 - rejects an argument to the second of two bounded parameters
+ok 22 - places nested calls on one line at their own columns and names a non-arithmetic argument by its position
+ok 23 - ignores the name in a comment, refuses the function passed as a value, and reports at the enclosing function when a string hides the column
+ok 24 - holds every perform and every handler arm of a contracted effect to its intervals, and drops a bound its name loses to a lambda
+ok 25 - holds every `resume` of an arm to `@ensures`: one inside the bound passes, narrowed out-of-range and unguarded unknown are refused
+ok 26 - holds a `resume` in the body of a nested handler or `try (...) ?:` to `@ensures`: both ends of the bound pass, one outside either end, a far value and an unknown one are refused, and the nested handler's own arms are left alone
+ok 27 - refuses a handler for an effect an import guards, whose contract only its own module knows
+ok 28 - refuses a contract line above no operation, a name `@ensures` does not bound, and `@requires` on an exported effect
+ok 29 - drops the bound of an arm parameter the arm binds again, by `let` or by a pattern, before a `resume` reads it
+ok 30 - refuses a contract that bounds some parameters only or repeats a line, and lets a module handle its own effect whatever an import guards
+ok 31 - a request with no AST is one internal diagnostic, never a text scan
+ok 32 - a malformed request is one internal diagnostic, not an empty answer
+ok 33 - accepts a caller in another discipline whose call keeps a promised bound, with nothing to sign or erase
+ok 34 - refuses a caller's literal outside a promised bound, at the call, under the name it calls
+ok 35 - a caller's own `@bound` promises nothing outside the discipline, so its parameter has no bound
+ok 36 - a bounded module is held to the bounds its imports promise, through its own parameter's bound
+ok 37 - accepts every builtin it knows, remainder, lexical constants, match narrowing, and function `@ensures`, exporting facts
+ok 38 - refuses out-of-range builtins, unsafe intDiv/shiftRight, mutable/reassigned lets, shadowed builtins, and bad narrowing
+ok 39 - bounds a shift that may be negative by the shifted value alone
+ok 40 - refuses shadowed builtins brought in via member or wildcard imports
+ok 41 - refuses invalid function `@ensures`: out-of-range body, unknown body, self-recursion, duplicate, and stray above a type
+ok 42 - cross-module caller accepts imported constants, imported `@ensures`, clamped builtins, and narrowed branches
+ok 43 - cross-module caller refuses imported constant or `@ensures` outside callee bound
+ok 44 - overflow, unary negation, precedence, narrowing operators, patterns, and wildcard shadow are all judged cleanly
+ok 45 - builtin unknown/negative/asymmetric branches and effect control abort/nested handlers are judged cleanly
+ok 46 - cross-module caller resolves aliased, member-aliased, wildcard, and namespace imports
+ok 47 - cross-namespace aliases and local shadows cannot forge `@ensures` or escape aliased namespace `@bound`
+ok 48 - accepts a Python module and answers in Python flavor
+ok 49 - refuses a Python call outside the bound at its own line and column
+ok 50 - accepts a TypeScript module and answers in TypeScript flavor
+ok 51 - refuses a TypeScript call outside the bound at its own line and column
+ok 52 - accepts a Default module and answers in Default flavor
+ok 53 - refuses a Default call outside the bound at its own line and column
+ok 54 - refuses `@bound p in 100..0` in every flavor
+ok 55 - refuses `@bound p in 0.100` in every flavor
+ok 56 - refuses `@bound p 0..100` in every flavor
+ok 57 - refuses `@bound in 0..100` in every flavor
+ok 58 - refuses `@bound` in every flavor
+ok 59 - refuses `@bound: p in 0..100` in every flavor
+ok 60 - refuses `@bound p in 0..maxPercent` in every flavor
+ok 61 - refuses `@bound p in 0..1.5` in every flavor
+ok 62 - refuses `@bound p in ..100` in every flavor
+ok 63 - refuses `@Bound p in 0..100` in every flavor
+ok 64 - refuses `@BOUND q` in every flavor
+ok 65 - refuses `@bound q in 0..100` in every flavor
+ok 66 - refuses `@requires p > 0` in every flavor
+ok 67 - refuses `@ensures result` in every flavor
+ok 68 - refuses `@bounds p in 0..100` in every flavor
+ok 69 - refuses `@bounded p in 0..100` in every flavor
+ok 70 - refuses `@boun p in 0..100` in every flavor
+ok 71 - refuses `@buond p in 0..100` in every flavor
+ok 72 - refuses `@Bounds p in 0..100` in every flavor
+ok 73 - refuses `@require p in 0..100` in every flavor
+ok 74 - refuses `@required p in 0..100` in every flavor
+ok 75 - refuses `@requries p in 0..100` in every flavor
+ok 76 - refuses `@ensure result in 0..100` in every flavor
+ok 77 - refuses `@insures result in 0..100` in every flavor
+ok 78 - refuses `@ensuress` in every flavor
+ok 79 - refuses `@law scale (0, t) == 0` in every flavor
+ok 80 - refuses `@Demands p` in every flavor
+ok 81 - leaves a comment that only mentions an annotation alone, in every flavor
+ok 82 - refuses a contract line without its `@`, in every flavor
+ok 83 - refuses a bound written twice, on a name the function binds again, beside code, and above no function
+ok 84 - reads an annotation with no space or several after the comment marker
+ok 85 - refuses a contract line in a doc or block comment, in every flavor that has one
+ok 86 - refuses each contract line inside a block comment at its own line, and a slipped word in a doc comment, and leaves a mention in prose alone
+1..86
+# tests=86 passed=86 failed=0 skipped=0
