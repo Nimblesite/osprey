@@ -17,13 +17,14 @@ type Source =
     bytes : List<int>
     lines : List<string>
     starts : List<int>
+    anyCase : bool
 byteIn (text, i) = listGet (text.bytes, i) ?: 0
-withLine (text, line) = Source(bytes = listAppend (foldList (range (0, length line) |> toList, text.bytes, \(all, i) => listAppend (all, byteOf (line, i))), 10), lines = listAppend (text.lines, line), starts = listAppend (text.starts, length text.bytes))
+withLine (text, line) = text(bytes = listAppend (foldList (range (0, length line) |> toList, text.bytes, \(all, i) => listAppend (all, byteOf (line, i))), 10), lines = listAppend (text.lines, line), starts = listAppend (text.starts, length text.bytes))
 // old files write a letter as one byte, in Latin-1. A line that is no UTF-8 is read that way, so that no letter is lost
 readable line = match jsonQuote line
     Success _ => line
     Error _ => foldList (range (0, length line) |> toList, "", \(all, i) => all + (fromCodePoint (byteOf (line, i)) ?: ""))
-sourceFrom lines_ = foldList (mapList (lines_, readable), Source(bytes = [], lines = [], starts = []), withLine)
+sourceFrom (lines_, anyCase) = foldList (mapList (lines_, readable), Source(bytes = [], lines = [], starts = [], anyCase = anyCase), withLine)
 lineOf (starts, i, low, high) = if wrapAdd (low, 1) >= high => low else half (wrapAdd (low, high)) |> \middle => if (listGet (starts, middle) ?: 0) <= i => lineOf (starts, i, middle, high) else lineOf (starts, i, low, middle)
 half n = try (intDiv (n, 2)) ?: 0
 cutOut (text, from, to) = if to <= from => "" else
@@ -34,6 +35,9 @@ cutOut (text, from, to) = if to <= from => "" else
     if end <= length whole => slice (whole, wrapSub (from, start), end) else drop (whole, wrapSub (from, start)) + "\n" + cutOut (text, wrapAdd (wrapAdd (start, length whole), 1), to)
 
 isHere (text, i, word_) = wrapAdd (i, length word_) <= length text.bytes && sameFrom (text, i, word_, 0)
+// a word of the grammar, in capitals or not where the language does not mind
+isWord (text, i, word_) = if text.anyCase => wrapAdd (i, length word_) <= length text.bytes && toLowerCase (cutOut (text, i, wrapAdd (i, length word_))) == toLowerCase word_ else isHere (text, i, word_)
+isReserved (text, reserved, word_) = listContains (reserved, if text.anyCase => toLowerCase word_ else word_)
 sameFrom (text, i, word_, k) = k >= length word_ || byteIn (text, wrapAdd (i, k)) == byteOf (word_, k) && sameFrom (text, i, word_, wrapAdd (k, 1))
 
 // every place where a match of the part can end

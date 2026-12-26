@@ -7,12 +7,15 @@ rank = between "1" "8"
 square = file + rank
 piece = among "KQRBN"
 san = token "san" [either [together [either [together [maybe (together [file, "x"]), square], together [piece, maybe file, maybe rank, maybe "x", square]], maybe (together [maybe "=", piece])], together [either ["O-O", "0-0"], maybe (either ["-O", "-0"])]], many (among "+#!?")]
+// some files write quotes inside a tag as they are, so a tag ends at the quote before its bracket
+said = inner "value" ["\"", many (either [except (among "\"\\\n"), together ["\\", anything], together ["\"", except (among "]\"\n")]]), some "\""]
 ending = either ["1-0", "0-1", "1/2-1/2", "*"]
 
 pgn = [
     skip [some (among " \t\r\n")], skip ["{", upTo "}"], skip [";", restOfLine], skip ["$", some digit], skip [some digit, many (among " \n"), many "."],
     is program "games" [some game] "{game}",
     is game "game" [many tag, many move, ending] "play ([{tag:, }], \"{move: }\")",
-    is tag "tag" ["[", name, inner "value" ["\"", many (either [except (among "\"\\"), together ["\\", anything]]), "\""], "]"] "[{name quoted}, spoken {value quoted}]",
+    is tag "tag" ["[", name, said, "]"] "",
+    but "tag" [a "tag" ["name =FEN", "node node"]] "fromFen (spoken {value quoted})",
     is move "san" [san] "{san}",
     is move "aside" ["(", some move, ")"] "( {move: } )"]

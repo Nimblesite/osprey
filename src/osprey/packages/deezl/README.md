@@ -47,12 +47,13 @@ The last eight languages also meet programs that nobody has seen: `make _test_de
 
 - Any context-free grammar works, left recursion included. A program that reads two ways is refused, with both readings.
 - Rules run until nothing new appears. A refusal shows its reasons.
-- `{x}` in a text is a part of the form, written by that part's own line. `{x quoted}` writes an Osprey string, `{x shared}` too but once for all the places that need it, `{x length}` how many characters or items `x` has, `{x id}` a name of its own, `{x @mode}` the part's line for that mode, and `{x:, }` puts a comma between many.
+- `{x}` in a text is a part of the form, written by that part's own line. `{x quoted}` writes an Osprey string, `{x length}` how many characters or items `x` has, `{x id}` a name of its own, `{x @mode}` the part's line for that mode, and `{x:, }` puts a comma between many.
 
 ## Known gaps
 
 - `knitting` has no "repeat rows 1 to 4" yet; the rows are written out.
 - `calculus` differentiates powers with a constant exponent only.
 - Bytes that are no UTF-8 are read as Latin-1.
-- HTML-like labels of `dot` are read, and drawn as plain text.
+- HTML-like labels of `dot` are read, and drawn as plain text. Among 100 generated graphs two still gave other edges than Graphviz.
+- Reading is slow: 4.8 s for a graph of 10,000 lines, where Graphviz takes 0.04 s.
 - `logic` has no tabling and no number constraints yet, and rules that change while running are not finished.

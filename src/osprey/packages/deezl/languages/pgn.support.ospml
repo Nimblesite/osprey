@@ -115,7 +115,7 @@ fromFen text =
     parts = split (text, " ") ?: []
     part = \i => listGet (parts, i) ?: "-"
     squares = foldList (letters (replace (part 0, "/", "") ?: ""), [], fenPiece)
-    Board(squares = squares, white = part 1 == "w", castles = if part 2 == "-" => "" else part 2, passing = if part 3 == "-" => -1 else squareOf (part 3), quiet = parseInt (part 4) ?: 0, number = parseInt (part 5) ?: 1)
+    Board(squares = squares, white = part 1 == "w", castles = if part 2 == "-" => "" else part 2, passing = if part 3 == "-" => -1 else squareOf (part 3), quiet = parseInt (part 4) ?: 0, number = max 1 (parseInt (part 5) ?: 1))
 spoken text = replace (replace (text, "\\\"", "\"") ?: "", "\\\\", "\\") ?: ""
 type Line =
     before : Board
@@ -137,8 +137,9 @@ follow (all, text) = match text
 moveOn (line, text) = match after (line.board, text)
     [next] => line(before = line.board, board = turn next)
     found => line(wrong = true, ends = listAppend (line.ends, "${if isEmpty found => "No" else "More than one"} piece can play ${text} in ${fen line.board}"))
-play (tags, moves) =
-    from = foldList (tags, start, \(board, tag) => if (listGet (tag, 0) ?: "") == "FEN" => fromFen (listGet (tag, 1) ?: "") else board)
+// a game starts from the position that its tags give, or as every game does
+play (given, moves) =
+    from = listGet (given, 0) ?: start
     line = Line(before = from, board = from, ends = [], wrong = false)
     done = foldList (words moves, Lines(now = line, left = []), follow)
     print (join ((finished done.now).ends, "\n"))

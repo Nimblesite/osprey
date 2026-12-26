@@ -94,9 +94,9 @@ readyFor (plan, tokens, reserved, text) =
     stages = mapList (range (0, length plan.kernels) |> toList, \i => stageOf (plan, i))
     lexemes = mapList (listDrop (symbols.tokens, 1), \kind => lexemeOf (symbols, readers, kind))
     Ready(shapes = plan.shapes, byRule = plan.byRule, empties = plan.empties, stages = stages, finishes = mapList (plan.shapes, \one => rankSymbol (symbols, one.rule, one.rank)), firstToken = wrapAdd (tokenSymbol (symbols, endOfProgram), 1), lexemes = lexemes, inner = mapList (filterList (readers, \one => one.how == "inner"), \one => one.kind), skipped = filterList (readers, \one => one.how == "skip"), reserved = reserved, text = text)
-readProgram : (List<Part>, List<string>, List<Relation>, List<string>) -> Read ![Halt, div]
-readProgram (tokens, reserved, grammar, text) =
-    ready = readyFor (planOf grammar, tokens, reserved, sourceFrom text)
+readProgram : (List<Part>, List<string>, List<Relation>, List<string>, bool) -> Read ![Halt, div]
+readProgram (tokens, reserved, grammar, text, anyCase_) =
+    ready = readyFor (planOf grammar, tokens, reserved, sourceFrom (text, anyCase_))
     chart = recognise (ready, [], [], [Entry(stage = 0, from = 0)], Spot(at = 0, line = 1, start = 0))
     if chart.wrong != "" => Read(said = [], wrong = chart.wrong) else Read(said = listReverse (build (Reading(ready = ready, chart = chart), 0, 1, 0, wrapSub (length chart.places, 1), Built(fields = [], said = []))).said, wrong = "")
 
