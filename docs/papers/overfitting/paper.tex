@@ -47,7 +47,7 @@
 \maketitle
 
 \begin{abstract}
-A function \emph{overfits} its tests when it passes them and is nevertheless wrong, typically because it recognises the tested inputs and answers from memory. Program repair has measured this for a decade, and coding agents now produce it routinely. We ask what a detector can establish from a function and its tests alone. We prove that their input-output behaviour never determines whether the function overfits (Theorem~\ref{thm:indeterminacy}); a verdict always rests on an assumption about intent. We then define a narrower property, \emph{special-casing} of tested inputs, which in one simple form can be checked without knowing the intent, and state exactly what such a check leaves open (Observation~\ref{obs:residual}). On this basis we describe a candidate method: embed every function and test by meaning, retrieve the five nearest tests of each function, report what can be proved to be special-cased, and ask a language-model judge about the rest. \textbf{We do not claim that the method works.} It has not been run end to end; its proving step does not exist yet; and the preliminary measurements of its parts, which we report with the unfavourable ones, are on cases planted for the purpose. Our claim is that the method is worth investigating, because each known alternative lacks something it would have, and because its failure modes can be stated in advance. The contribution is therefore a set of hypotheses with thresholds, baselines and ablations, and a sampling design for a corpus labelled outside the tool, on which an implementation, Overwatch, is to be tested.
+A function \emph{overfits} its tests when it passes them and is nevertheless wrong, typically because it recognises the tested inputs and answers from memory. Program repair has measured this for a decade, and coding agents now produce it routinely. We ask what a detector can establish from a function and its tests alone. We prove that their input-output behaviour never determines whether the function overfits (Theorem~\ref{thm:indeterminacy}); a verdict always rests on an assumption about intent. We then define a narrower property, \emph{special-casing} of tested inputs, which in one simple form can be checked without knowing the intent, and state exactly what such a check leaves open (Observation~\ref{obs:residual}). On this basis we describe a candidate method: embed every function and test by meaning, retrieve the five nearest tests of each function, report what can be proved to be special-cased, and ask a language-model judge about the rest. \textbf{We do not claim that the method works.} It has not been run end to end; its proving step does not exist yet; and the preliminary measurements of its parts, which we report with the unfavourable ones, are mostly on cases planted for the purpose; on real code, retrieval already falls short of the bar we set for it. Our claim is that the method is worth investigating, because each known alternative lacks something it would have, and because its failure modes can be stated in advance. The contribution is therefore a set of hypotheses with thresholds, baselines and ablations, and a sampling design for a corpus labelled outside the tool, on which an implementation, Overwatch, is to be tested.
 \end{abstract}
 
 \section{Introduction}
@@ -262,23 +262,28 @@ Set 3, asked only where the rules point: reported & 6/58 & 4.8--20.8\%\\
 Clean look-alikes beside set 3: reported & 0/174 & 0--2.2\%\\
 Random functions of 36 open-source packages: reported & 0/120 & 0--3.1\%\\
 \midrule
-\multicolumn{3}{@{}l}{\emph{Retrieval: a test naming the function is among the five nearest (275 functions)}}\\
-Source as written & 274/275 & 98.0--99.9\%\\
-Function's own name replaced by another's & 266/275 & 93.9--98.3\%\\
-The same with two other embedding models & 93.5\%, 86.2\% & \\
-Five tests at random & 23.2\% & \\
+\multicolumn{3}{@{}l}{\emph{Retrieval: a test naming the function is among the five nearest}}\\
+275 functions written for the purpose, source as written & 274/275 & 98.0--99.9\%\\
+\quad function's own name replaced by another's & 266/275 & 93.9--98.3\%\\
+\quad the same with two other embedding models & 93.5\%, 86.2\% & \\
+\quad five tests at random & 23.2\% & \\
+301 functions of 24 open-source projects, source as written & 265/301 & 83.9--91.2\%\\
+\quad function's own name replaced by another's & 231/301 & 71.7--81.2\%\\
+\quad among the ten nearest: as written; name replaced & 278, 256/301 & \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \paragraph{What the table shows.} The rules find little: 5 of 58 on the one set they had not seen. Their misses decide on numbers, on the length or shape of a text, or have a rule that is simply wrong. On the first set that was new to them, two of their four reports were false alarms; the rules were then changed, and no false alarm has been observed since, on look-alikes or on about 187,000 functions of real code. That is encouraging and is not a demonstration of precision: five correct reports of five on unseen cases give an interval of 57--100\%. The judge found all 58 planted overfits when asked about every function and raised no alarm on 294 clean ones, which bounds its false-positive rate only at about 1\%. Since the judge found everything, the rules added no detection on this set. The rules also set aside 11, 2 and 1 of the planted overfits of sets 1 to 3, 2 clean look-alikes, and 2 functions in the trial on the five nearest tests, as undecided; an undecided function is listed and is not a report. That trial kept all 38 reported or undecided functions of the planted sets and set aside 3 more.
 
+\paragraph{Retrieval on real code falls short.} On 301 functions of 24 open-source projects in five languages, the five nearest tests held a test naming the function for 88.0\% as written and for 76.7\% with the function's name replaced; the ten nearest for 92.4\% and 85.0\%. This is not H1's measure, which takes coverage as the truth and asks for pools of at least $10^{4}$ tests. But on this proxy the second figure lies wholly below H1's 85\% and the first does not reach its 90\%. We leave H1's thresholds where they were set. As things stand, retrieval with $k=5$ misses the relevant test for about one function in eight, the judge must then find an overfit in the function alone, and H1 is more likely to be refuted than supported.
+
 \paragraph{Why this is weak evidence.} Each of the following would by itself forbid a conclusion.\nopagebreak
 \begin{enumerate}
 \item The planted cases were written by the same model that judged them, and judges treat their own kind differently \citep{panickssery2024self}.
 \item They were not unseen by the judge's prompt: its input was improved on them. Before that, the judge was shown a test for only 22 of the 58.
 \item The judge's questions were put by agents, not through a provider's interface, and one model was measured.
-\item Retrieval was scored by whether a retrieved test \emph{names} the function, the very criterion the method rejects, in pools of only 14 to 54 tests, on functions written for the purpose. It used 256 of the embedding model's 768 dimensions; the other sizes tried gave 96.4--97.5\% with names replaced. Model and size were chosen on the same 275 functions they are scored on, so the figures are optimistic.
+\item Retrieval was scored by whether a retrieved test \emph{names} the function, the very criterion the method rejects, in pools of only 14 to 54 tests for the functions written for the purpose. It used 256 of the embedding model's 768 dimensions; the other sizes tried gave 96.4--97.5\% with names replaced. Model and size were chosen on the same 275 functions they are scored on, so the figures are optimistic.
 \item For detection there is no random-selection baseline, no realistic mixture of clean and overfitted code, and no comparison with another tool.
 \item One natural overfit is known to us. The base rate is unknown.
 \end{enumerate}
