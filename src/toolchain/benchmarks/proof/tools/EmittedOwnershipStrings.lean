@@ -307,4 +307,53 @@ theorem compiledBoxOfTaken :
     observeFrom Emitted.«foe(i64)» 12345 Emitted.«boxOf(ptr)» []
       = some (some (98 :: 111 :: 120 :: 49 :: 50 :: 51 :: 52 :: 53 :: []), 2, 0) := by kernel_rfl
 
+/-- `choose` owns its parameter: it returns it, or frees it and builds another. -/
+theorem compiledChooseGiven :
+    observeFrom Emitted.«foeBox(i64)» 3 Emitted.«choose(ptr,i64)» [.int 0]
+      = some (some (98 :: 111 :: 120 :: 51 :: []), 2, 0) := by kernel_rfl
+
+theorem compiledChooseBuilt :
+    observeFrom Emitted.«foeBox(i64)» 3 Emitted.«choose(ptr,i64)» [.int 1]
+      = some (some (110 :: 111 :: 110 :: 101 :: 49 :: []), 2, 0) := by kernel_rfl
+
+/-- `vetted` moves the box into a `Success`, or frees it and builds an `Error`. -/
+theorem compiledVettedSuccess :
+    observeFrom Emitted.«foeBox(i64)» 3 Emitted.«vetted(ptr,i1)» [.int 1]
+      = some (some (98 :: 111 :: 120 :: 51 :: []), 3, 0) := by kernel_rfl
+
+theorem compiledVettedError :
+    observeFrom Emitted.«foeBox(i64)» 3 Emitted.«vetted(ptr,i1)» [.int 0]
+      = some (some (115 :: 104 :: 111 :: 114 :: 116 :: 32 :: 98 :: 111 :: 120 :: 51 :: []), 2, 0) := by kernel_rfl
+
+/-- `reasonOf` takes the text out of the verdict it owns and frees the rest. -/
+theorem compiledReasonOfHalted :
+    observeFrom Emitted.«verdict(i64)» 0 Emitted.«reasonOf(ptr)» []
+      = some (some (104 :: 97 :: 108 :: 116 :: 101 :: 100 :: 48 :: []), 1, 0) := by kernel_rfl
+
+theorem compiledReasonOfPassed :
+    observeFrom Emitted.«verdict(i64)» 3 Emitted.«reasonOf(ptr)» []
+      = some (some (112 :: 97 :: 115 :: 115 :: 101 :: 100 :: 51 :: []), 1, 0) := by kernel_rfl
+
+/-- `verdictOf` reads a box or a message out of the `Result` it borrows. The
+    `Result` lives on without the text, and freeing it leaves no block. -/
+def observeVerdictOf (long : Int) : Option (Option (List Nat) × Nat × Nat) := do
+  let start := St.withRodata Emitted.rodata
+  let (box, made) ← (runFn Emitted.module 20 Emitted.«foeBox(i64)» [.int 3] start).toOption
+  let (outcome, built) ← (runFn Emitted.module 20 Emitted.«vetted(ptr,i1)» [box, .int long] made).toOption
+  let (text, after) ← (runFn Emitted.module 20 Emitted.«verdictOf(ptr)» [outcome] built).toOption
+  let (_, kept) ← (freeVal 16 text after).toOption
+  let (_, drained) ← (freeVal 16 outcome kept).toOption
+  return (strBytesOf after text, liveHeapCount kept, liveHeapCount drained)
+
+theorem compiledVerdictOf :
+    observeVerdictOf 1 = some (some (111 :: 107 :: 32 :: 98 :: 111 :: 120 :: 51 :: []), 3, 0) ∧
+    observeVerdictOf 0 = some (some (101 :: 114 :: 114 :: 32 :: 115 :: 104 :: 111 :: 114 :: 116 :: 32 :: 98 :: 111 :: 120 :: 51 :: []), 2, 0) := by
+  refine ⟨?_, ?_⟩ <;> kernel_rfl
+
+/-- `captures` calls a closure held in a record and one passed straight to a
+    function: exact bytes, and nothing they captured is left. -/
+theorem compiledCaptures :
+    observeOwnedStr Emitted.«captures()» [] 40
+      = some (some (99 :: 97 :: 112 :: 116 :: 117 :: 114 :: 101 :: 115 :: 32 :: 97 :: 49 :: 51 :: 122 :: 50 :: 52 :: []), 1, 0) := by kernel_rfl
+
 end EmittedOwnershipStrings

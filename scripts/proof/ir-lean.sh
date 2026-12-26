@@ -32,7 +32,7 @@ translate() {
   mkdir -p "$dir"
   clang -Wno-override-module -c -x ir "$ir" -o /dev/null
   import_ir "$ir" "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" Emitted 'grow$mono' 'growWhen$mono' 'keep$mono' relabel foe pairUp span elements lastUses paths pick wrapped literals errors find divide borrows takes detailed told verdict updates wide stores linkText heldText missing tagger joiner folded closures pickOne runWith returned nameWhen boxOf deepest reasonOf partsOfWholes partsOnOnePath __closure_fn_ > "$dir/Emitted.lean"
+  "$out/ir_lean" "$dir/emitted.mlir" Emitted 'grow$mono' 'growWhen$mono' 'keep$mono' relabel foe pairUp span elements lastUses paths pick wrapped literals errors find divide borrows takes detailed told verdict updates wide stores linkText heldText missing tagger joiner folded closures pickOne runWith returned nameWhen boxOf choose vetted verdictOf captures deepest reasonOf partsOfWholes partsOnOnePath __closure_fn_ > "$dir/Emitted.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/Emitted.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/Emitted.lean" >&2
     return 1
@@ -75,7 +75,8 @@ if [[ $part != mutants ]]; then
     compiledFoldedZero compiledFoldedThree compiledPickOneTrue compiledPickOneFalse \
     compiledPartsOfWholes compiledPartsOnOnePath \
     compiledRunWith compiledNameWhenTaken compiledNameWhenNot compiledBoxOfSmall \
-    compiledBoxOfTaken; do
+    compiledBoxOfTaken compiledChooseGiven compiledChooseBuilt compiledVettedSuccess compiledVettedError \
+    compiledReasonOfHalted compiledReasonOfPassed compiledVerdictOf compiledCaptures; do
     strings_none+=("EmittedOwnershipStrings.$name=none")
   done
   spawn_replay_chunks "$out/emitted" EmittedOwnershipStrings EmittedOwnershipStrings.none 12 "${strings_none[@]}"
@@ -138,5 +139,7 @@ drop_free spans
 spawn reject_module spans-leak EmittedOwnershipStrings compiledSpans
 drop_free boxOf
 spawn reject_module boxOf-leak EmittedOwnershipStrings compiledBoxOfSmall
+drop_free vetted
+spawn reject_module vetted-leak EmittedOwnershipStrings compiledVettedError
 await_all
 

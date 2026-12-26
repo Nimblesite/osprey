@@ -349,4 +349,26 @@ theorem compiledArcDeepest :
     observeDeepest 0 = some (some (104 :: 97 :: 108 :: 116 :: 101 :: 100 :: 48 :: 48 :: []), [1, 1, 1]) := by
   refine ⟨?_, ?_⟩ <;> kernel_rfl
 
+/-- `verdictOf` reads a box or a message out of the `Result` it borrows. The
+    `Result` lives on without the text, and releasing it leaves no block. -/
+def observeVerdictOf (long : Int) : Option (Option (List Nat) × List Nat × List Nat) := do
+  let start := St.withRodata EmittedArcCodegenMod.rodata
+  let (box, made) ← (runFn EmittedArcCodegenMod.module 20 EmittedArcCodegenMod.«foeBox(i64)» [.int 3] start).toOption
+  let (outcome, built) ← (runFn EmittedArcCodegenMod.module 20 EmittedArcCodegenMod.«vetted(ptr,i1)» [box, .int long] made).toOption
+  let (text, after) ← (runFn EmittedArcCodegenMod.module 20 EmittedArcCodegenMod.«verdictOf(ptr)» [outcome] built).toOption
+  let (_, kept) ← (releaseVal 16 text after).toOption
+  let (_, drained) ← (releaseVal 16 outcome kept).toOption
+  return (strBytesOf after text, liveHeapRcs kept, liveHeapRcs drained)
+
+theorem compiledArcVerdictOf :
+    observeVerdictOf 1 = some (some (111 :: 107 :: 32 :: 98 :: 111 :: 120 :: 51 :: []), [1, 1, 1], []) ∧
+    observeVerdictOf 0 = some (some (101 :: 114 :: 114 :: 32 :: 115 :: 104 :: 111 :: 114 :: 116 :: 32 :: 98 :: 111 :: 120 :: 51 :: []), [1, 1], []) := by
+  refine ⟨?_, ?_⟩ <;> kernel_rfl
+
+/-- `captures` calls a closure held in a record and one passed straight to a
+    function: exact bytes, and nothing they captured is left. -/
+theorem compiledArcCaptures :
+    observeArcStr EmittedArcCodegenMod.«captures()» [] 40
+      = some (some (99 :: 97 :: 112 :: 116 :: 117 :: 114 :: 101 :: 115 :: 32 :: 97 :: 49 :: 51 :: 122 :: 50 :: 52 :: []), [1], []) := by kernel_rfl
+
 end EmittedArcCodegenStrings

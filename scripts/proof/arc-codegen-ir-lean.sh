@@ -33,7 +33,7 @@ translate() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
   import_ir "$ir" "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedArcCodegenMod relabel foe pairUp span elements lastUses paths pick wrapped literals errors find divide borrows takes detailed told verdict updates wide stores linkText heldText missing tagger joiner folded closures pickOne runWith returned nameWhen boxOf grown gather choose vetted deepest reasonOf partsOfWholes partsOnOnePath __closure_fn_ > "$dir/EmittedArcCodegenMod.lean"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedArcCodegenMod relabel foe pairUp span elements lastUses paths pick wrapped literals errors find divide borrows takes detailed told verdict updates wide stores linkText heldText missing tagger joiner folded closures pickOne runWith returned nameWhen boxOf grown gather choose vetted verdictOf captures deepest reasonOf partsOfWholes partsOnOnePath __closure_fn_ > "$dir/EmittedArcCodegenMod.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedArcCodegenMod.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedArcCodegenMod.lean" >&2
     return 1
@@ -45,7 +45,7 @@ prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/$2.
 
 if [[ $part != mutants ]]; then
   translate "$out/emitted.ll" "$out/emitted"
-  grep -m1 'Translated 60 of ' "$out/emitted/EmittedArcCodegenMod.lean"
+  grep -m1 'Translated 61 of ' "$out/emitted/EmittedArcCodegenMod.lean"
   spawn prove_module "$out/emitted" EmittedArcCodegen
   spawn prove_module "$out/emitted" EmittedArcCodegenStrings
   await_all
@@ -75,7 +75,7 @@ if [[ $part != mutants ]]; then
     compiledArcRunWith compiledArcNameWhenTaken \
     compiledArcNameWhenNot compiledArcBoxOfSmall compiledArcBoxOfShared compiledArcChooseGiven \
     compiledArcChooseBuilt compiledArcVettedSuccess compiledArcVettedError \
-    compiledArcReasonOfHalted compiledArcReasonOfPassed; do
+    compiledArcReasonOfHalted compiledArcReasonOfPassed compiledArcVerdictOf compiledArcCaptures; do
     arc_string_none+=("EmittedArcCodegenStrings.$name=none")
   done
   spawn_replay_chunks "$out/emitted" EmittedArcCodegenStrings EmittedArcCodegenStrings.none 13 "${arc_string_none[@]}"
@@ -86,10 +86,11 @@ fi
 # Mutate the compiler's `--memory=arc` IR to inject ARC bugs: in `foeName` and
 # `relabel`, which borrow their record, in `updates`, which lends `relabel` one and
 # must then release it, in `partsOfWholes`, which does so for `foeName`, in `told`,
-# which owns one and reads a field out of it, or in `spans`.
+# which owns one and reads a field out of it, in `spans`, or in `captures`, which
+# must release what its closures held.
 arc_mutation() {
   awk -v fault="$1" '
-    /^define / {in_lent = /@foeName\(/; in_owned = /@told\(/; in_spans = /@spans\(/
+    /^define / {in_lent = /@foeName\(/; in_owned = /@told\(/; in_spans = /@spans\(/; in_captures = /@captures\(/
       in_relabel = /@relabel\(/; in_lender = /@updates\(/; in_wholes = /@partsOfWholes\(/}
     in_lent && fault == "lent-missing-retain" && /call void @osp_retain\(/ {changed++; next}
     in_lent && fault == "lent-release" && /^  ret / {changed++; print "  call void @osp_release(i8* %$p0)"}
@@ -104,6 +105,7 @@ arc_mutation() {
     in_owned && fault == "early-release" && /call void @osp_retain\(/ {retain = $0; next}
     in_owned && fault == "early-release" && /call void @osp_release\(/ {changed++; print; print retain; next}
     in_spans && fault == "spans-leak-release" && !changed && /call void @osp_release\(/ {changed=1; next}
+    in_captures && fault == "captures-leak-release" && !changed && /call void @osp_release\(/ {changed=1; next}
     {print}
     END {exit changed != 1}
   ' "$2" > "$3"
@@ -131,4 +133,5 @@ spawn reject leak-release EmittedArcCodegenStrings compiledArcToldZero
 spawn reject double-release EmittedArcCodegenStrings compiledArcToldZero
 spawn reject early-release EmittedArcCodegenStrings compiledArcToldZero
 spawn reject spans-leak-release EmittedArcCodegenStrings compiledArcSpans
+spawn reject captures-leak-release EmittedArcCodegenStrings compiledArcCaptures
 await_all
