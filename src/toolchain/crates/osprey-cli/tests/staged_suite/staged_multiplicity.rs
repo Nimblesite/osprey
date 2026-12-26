@@ -459,11 +459,12 @@ fn never_beside_another_type_decides_nothing() {
 }
 
 #[test]
-fn spawn_and_c_callbacks_admit_only_value_operations() {
-    // [ERR-FIBER] A `spawn` body or a C callback may still need a value
-    // operation, but an unhandled `abort` or `once` (bare `control` is `once`)
-    // is rejected even under a handler around it, and the same operation handled
-    // inside is not.
+fn a_spawn_admits_only_value_operations_and_a_c_callback_none() {
+    // [ERR-FIBER] A `spawn` body may still need a value operation, but an
+    // unhandled `abort` or `once` (bare `control` is `once`) is rejected even
+    // under a handler around it. C may call a callback after the handlers around
+    // its registration are gone, so a callback may need no operation at all. The
+    // same operation handled inside is accepted in both.
     let mut checked = 0;
     for (modifier, result, admissible) in [
         ("", "int", true),
@@ -477,14 +478,16 @@ fn spawn_and_c_callbacks_admit_only_value_operations() {
             } else {
                 "perform Op.go()"
             };
-            for (crossing, rejection) in [
+            for (crossing, rejection, admitted) in [
                 (
                     format!("await(spawn {body})"),
                     "The `spawn` body performs `Op.go`",
+                    admissible || inside,
                 ),
                 (
                     format!("register(fn(n: int) -> int => {body}, 1)"),
                     "The C callback performs `Op.go`",
+                    inside,
                 ),
             ] {
                 let source = format!(
@@ -492,11 +495,7 @@ fn spawn_and_c_callbacks_admit_only_value_operations() {
                 );
                 let found = staging::diagnostics(&source, Flavor::Default);
                 let case = format!("`{modifier}` inside={inside} {crossing}");
-                assert_eq!(
-                    found.contains(rejection),
-                    !(admissible || inside),
-                    "{case}: {found}"
-                );
+                assert_eq!(found.contains(rejection), !admitted, "{case}: {found}");
                 checked += 1;
             }
         }
