@@ -41,15 +41,16 @@ fastapi-benchreport:
 ##        /usr/bin/time). Absent toolchains are skipped. Informational only:
 ##        NOT part of `make ci`/`make test` (perf is noisy on shared runners).
 ##        Pass a name filter via BENCH_FILTER=<substr>, or time only some columns with
-##        BENCH_LANGS="codon dart" (the rest keep their records); the report is the website
-##        /benchmarks page, data in src/toolchain/benchmarks/results/results.json. Every run preserves unmeasured
+##        BENCH_LANGS="codon dart" (the rest keep their records); figures go to
+##        src/toolchain/benchmarks/results/results.json, not to the /benchmarks page, which shows
+##        bench-one-machine alone. Every run preserves unmeasured
 ##        values and publishes only validated replacements. See src/toolchain/benchmarks/README.md.
 bench: build
 	@zsh src/toolchain/benchmarks/run.sh $(BENCH_FILTER)
 
 ## bench-one-machine: Time every installed language in one run on one idle machine and
-##        refresh the /benchmarks page's "One machine" tab, the only one that compares
-##        languages. Waits until other work uses under 5% of the CPU before timing each
+##        refresh the website's /benchmarks page, which names the CPU, OS, Osprey commit and
+##        language versions on every table. Waits until other work uses under 5% of the CPU before timing each
 ##        case, and publishes nothing if the machine stays busy. Linux only; 30 runs per
 ##        program (BENCH_RUNS) take about 20 minutes on four cores.
 bench-one-machine: build

@@ -9,10 +9,11 @@ then writes:
 
   <out>/results.json — every published cell, the run that measured it, and each
       run's machine and toolchain versions.
-  src/toolchain/website/src/_includes/<PAGE_TABS[name of out]> — one tab of the
-      /benchmarks page. There is no second, standalone copy. `results` keeps the newest
-      figure for every cell, whichever machine measured it; `one-machine` is a single run
-      of every language on one idle machine, so only it compares languages.
+  src/toolchain/website/src/_includes/benchmarks-tables.html — the /benchmarks page's
+      tables, from `one-machine` alone: one run of every language on one machine. Every
+      table names its CPU, OS, Osprey commit and language versions, and a run that cannot
+      name them all is refused. `results` keeps the newest figure for every cell, whichever
+      machine measured it, so it never reaches the page.
   src/toolchain/benchmarks/README.md — measured binarytrees figures between generated
       markers, from `results` only.
 """
@@ -22,7 +23,6 @@ import math
 import os
 import platform
 import re
-import statistics
 import subprocess
 import sys
 from datetime import date
@@ -43,7 +43,7 @@ LABEL: dict[str, str] = {"osprey-arc": "Osprey (ARC)",
                          "osprey-wasm": "Osprey (wasm)", "rust-wasm": "Rust (wasm)",
                          "c-wasm": "C (wasm)"}
 OSPREY_COLUMNS = ("osprey-arc", "osprey-gc", "osprey-ownership", "osprey-wasm")
-PAGE_TABS = {"results": "benchmarks-tables.html", "one-machine": "benchmarks-one-machine.html"}
+PAGE_RESULTS = "one-machine"
 REPO = Path(__file__).resolve().parent.parent.parent.parent
 
 Cell = dict[str, object]
@@ -97,11 +97,6 @@ def fmt_time(sec: float) -> str:
     return f"{ms:.1f}&nbsp;ms" if ms < 1000 else f"{sec:.3f}&nbsp;s"
 
 
-def fmt_sd(mean: float, sd: float) -> str:
-    """The deviation in the mean's own unit, without repeating the unit."""
-    return f"{sd * 1000:.1f}" if mean < 1 else f"{sd:.3f}"
-
-
 def fmt_mem(b: float) -> str:
     mib = b / (1024 * 1024)
     return f"{b / 1024:.0f}&nbsp;KiB" if mib < 1 else f"{mib:.1f}&nbsp;MiB"
@@ -148,21 +143,18 @@ def cell_missing(c: Cell) -> str:
     return {"build_failed": "build✗", "wrong_output": "wrong✗", "ownership_refused": "refused"}.get(str(c.get("status")), "—")
 
 
-def table(head: list[str], rows: str, numeric: set[int] = frozenset(), compact: bool = False) -> str:
-    """A `.comparison-table` with `head` columns; `numeric` column indexes align right.
-    A compact table sizes to its content instead of the page width."""
-    cells = "".join(f'<th{" class=\"num\"" if i in numeric else ""}>{h}</th>' for i, h in enumerate(head))
-    return (f'<div class="comparison-table{" is-compact" if compact else ""}"><table><thead><tr>{cells}</tr></thead>'
+def table(title: str, head: str, rows: str, compact: bool = False) -> str:
+    """`title`, then a `.comparison-table` that scrolls on its own under it, so the title
+    never scrolls away. A compact table sizes to its content."""
+    return (f'{title}\n<div class="comparison-table bench{" is-compact" if compact else ""}" tabindex="0" role="region" '
+            f'aria-label="Benchmark results, scrollable"><table><thead><tr>{head}</tr></thead>'
             f"<tbody>{rows}</tbody></table></div>")
 
 
-def value_table(data: Data, langs: list[str], cases: list[str], key: str, fmt: Callable[[float], str]) -> str:
+def value_table(data: Data, langs: list[str], cases: list[str], key: str, fmt: Callable[[float], str],
+                title: str, run: dict) -> str:
     """A `.comparison-table` of `key` per case/lang: the fastest of `langs` badged, Osprey wins starred."""
-    head = "<tr><th>Benchmark</th>" + "".join(
-        f'<th class="num{" col-osprey" if l.startswith("osprey") else ""}">{LABEL[l]}</th>' for l in langs) + "</tr>"
-    body = "".join(_row(data[n], n, langs, key, fmt) for n in cases)
-    return ('<div class="comparison-table" tabindex="0" role="region" aria-label="Benchmark results, scrollable"><table><thead>' + head
-            + "</thead><tbody>" + body + "</tbody></table></div>")
+    return table(title, heads("Program", langs, run), "".join(_row(data[n], n, langs, key, fmt) for n in cases))
 
 
 def _row(case: dict[str, Cell], name: str, langs: list[str], key: str, fmt: Callable[[float], str]) -> str:
@@ -182,7 +174,7 @@ def _td(c: Cell, lang: str, key: str, fmt: Callable[[float], str],
         classes.append("win" if lang.startswith("osprey") and strict else "best")
         txt += " ★" if classes[-1] == "win" else ""
     if ok and key == "mean" and c.get("stddev") is not None:
-        txt += f'<span class="sd">±{fmt_sd(float(c["mean"]), float(c["stddev"]))}</span>'
+        txt += f'<span class="sd">±{milliseconds(float(c["stddev"]))}</span>'
     tip = f' title="{html.escape(tooltip(c, key))}"' if ok else ""
     return f'<td class="{" ".join(classes)}"{tip}>{txt}</td>'
 
@@ -201,90 +193,137 @@ def tooltip(c: Cell, key: str) -> str:
     return ", ".join(stats) + f" — measured {c.get('run', 'in an unrecorded run')}"
 
 
-def summary(data: Data, langs: list[str], cases: list[str]) -> str:
-    """Osprey time ÷ each language's time, per case: geometric mean and median of
-    those ratios. Native languages compare with the native Osprey columns,
-    WebAssembly with WebAssembly."""
-    columns = [o for o in OSPREY_COLUMNS if o in langs]
-    rows = "".join(_summary_rows(data, cases, columns, lang) for lang in langs if not lang.startswith("osprey"))
-    return table(["Compared with", "Osprey backend", "Geometric mean", "Median", "Programs"], rows,
-                  {2, 3, 4}, compact=True)
+def summary(data: Data, langs: list[str], cases: list[str], run: dict) -> str:
+    """Osprey time ÷ each language's time: the geometric mean over the programs that
+    the language and every Osprey column of `langs` ran, so a row compares like with like."""
+    columns = [l for l in langs if l in OSPREY_COLUMNS]
+    others = [l for l in langs if l not in columns]
+    rows = "".join(_summary_row(data, cases, columns, lang, run) for lang in others)
+    return table(caption("Osprey's time ÷ the other language's. Below 1×, Osprey is faster.", run),
+                 heads("Compared with", columns, run) + '<th class="num">Programs</th>', rows, compact=True)
 
 
-def _summary_rows(data: Data, cases: list[str], columns: list[str], lang: str) -> str:
-    stats = [(o, rs) for o in columns if o.endswith("wasm") == lang.endswith("wasm")
-             and (rs := ratios(data, cases, o, lang, "mean"))]
-    rows = [f'<td class="sub">{LABEL[o]}</td><td class="num">{geomean(rs):.2f}×</td>'
-            f'<td class="num">{statistics.median(rs):.2f}×</td>'
-            f'<td class="num">{len(rs)}</td></tr>' for o, rs in stats]
-    head = f'<tr><td rowspan="{len(rows)}">{LABEL[lang]}</td>'
-    return head + "<tr>".join(rows) if rows else ""
+def _summary_row(data: Data, cases: list[str], columns: list[str], lang: str, run: dict) -> str:
+    shared = [n for n in cases if all(l in vals(data[n], "mean") for l in [*columns, lang])]
+    means = [geomean(ratios(data, shared, o, lang, "mean")) for o in columns]
+    return (f'<tr><td>{LABEL[lang]}{version_line(lang, run)}</td>'
+            + "".join(f'<td class="num col-osprey">{m:.2f}×</td>' for m in means)
+            + f'<td class="num">{len(shared)}</td></tr>')
 
 
-def runs_table(runs: dict[str, dict], data: Data, langs: list[str], cases: list[str]) -> str:
-    """One row per run: when, on what, with which toolchains, and which cells it measured."""
-    rows = ""
-    for rid in sorted(runs, key=lambda r: runs[r].get("date", ""), reverse=True):
-        run = runs[rid]
-        figures = _run_figures(data, cases, langs, rid)
-        tools = ", ".join(f"{name} {version}" for name, version in run.get("tools", {}).items())
-        note = f'<span class="sd">{html.escape(run["note"])}</span>' if run.get("note") else ""
-        rows += "<tr>" + "".join(f"<td>{html.escape(v)}</td>" for v in (
-            run.get("date", "—"), run.get("cpu", "—"), run.get("os", "—"))) + (
-            f"<td>{html.escape(tools) or '—'}{note}</td><td>{html.escape(figures)}</td></tr>")
-    return table(["Measured", "CPU", "OS", "Toolchains", "Figures"], rows)
+def version_line(lang: str, run: dict) -> str:
+    return f'<span class="sd">{html.escape(version_of(lang, run["tools"]))}</span>'
 
 
-def _run_figures(data: Data, cases: list[str], langs: list[str], rid: str) -> str:
-    """Languages grouped by the cases this run measured for them, e.g.
-    `Rust, C: every case except fib, tak` or `Codon: every case`."""
-    groups: dict[tuple[str, ...], list[str]] = {}
-    for lang in langs:
-        hit = tuple(n for n in cases if data[n].get(lang, {}).get("run") == rid)
-        if hit:
-            groups.setdefault(hit, []).append(LABEL[lang])
-    return "; ".join(f"{', '.join(names)}: {_case_list(hit, cases)}" for hit, names in groups.items())
+def version_of(lang: str, tools: dict[str, str]) -> str:
+    """The version behind a column, e.g. `GCC 13.3.0`, or `d1e52afa` for Osprey."""
+    family = lang.split("-")[0]
+    if family == "c":
+        return f"Clang {tools['Clang']}" if lang == "c-wasm" else tools["C compiler"]
+    name = TOOL_COMMANDS[family][0][0]
+    return tools[name] if name == LABEL[lang].split(" ")[0] else f"{name} {tools[name]}"
 
 
-def _case_list(hit: tuple[str, ...], cases: list[str]) -> str:
-    rest = [n for n in cases if n not in hit]
-    if not rest:
-        return "every case"
-    return f"every case except {', '.join(rest)}" if len(rest) < len(hit) else ", ".join(hit)
+def heads(first: str, langs: list[str], run: dict) -> str:
+    return f"<th>{first}</th>" + "".join(
+        f'<th class="num{" col-osprey" if l in OSPREY_COLUMNS else ""}">{LABEL[l]}{version_line(l, run)}</th>' for l in langs)
 
 
-RELATIVE_NOTE = ("<p>Osprey's time divided by the other language's, averaged over every program both ran. "
-                 "Below <code>1×</code>, Osprey is faster.</p>\n")
+def caption(title: str, run: dict, *extra: str) -> str:
+    """What a table shows, then the machine, the exact Osprey commit and the date."""
+    commit = run["tools"]["Osprey"]
+    link = f'<a href="https://github.com/Nimblesite/osprey/commit/{commit}">{commit}</a>'
+    facts = [f"<b>CPU</b> {html.escape(run['cpu'])}", f"<b>OS</b> {html.escape(run['os'])}",
+             f"<b>Osprey commit</b> {link}, built with Clang {run['tools']['Clang']}", *extra, f"<b>Run</b> {run['date']}"]
+    return f'<p class="bench-caption"><strong>{title}</strong><span>{"</span><span>".join(facts)}</span></p>'
 
 
-def same_machine(data: Data) -> bool:
-    """Whether one recorded run measured every figure."""
-    runs = {c.get("run") for case in data.values() for c in case.values() if c.get("status") == "ok"}
-    return len(runs) == 1 and None not in runs
+def unlabelled(data: Data, runs: dict[str, dict]) -> str:
+    """Why this data cannot go on the page, or an empty string: every figure must come
+    from one run that names its CPU, OS, Osprey commit and every language's version."""
+    used = {c.get("run") for case in data.values() for c in case.values() if c.get("status") == "ok"}
+    if len(used) != 1 or not used <= runs.keys():
+        return f"its figures come from {len(used)} runs, and the page compares languages within one"
+    run = runs[next(iter(used))]
+    tools = run.get("tools", {})
+    needed = {name for lang in present_langs(data) for name in tool_names(lang)}
+    missing = [k for k in ("cpu", "os", "date") if run.get(k, "unknown") == "unknown"]
+    missing += sorted(n for n in needed if "unknown" in tools.get(n, "unknown"))
+    return f"the run does not record: {', '.join(missing)}" if missing else ""
 
 
-def tables_fragment(data: Data, langs: list[str], cases: list[str], runs: dict[str, dict]) -> str:
-    """One tab of the website /benchmarks page. Times from different machines cannot
-    be divided, so only a single run gets the relative table."""
-    relative = ("<h2>Osprey against each language</h2>\n" + RELATIVE_NOTE + summary(data, langs, cases) + "\n"
-                if same_machine(data) else "")
+def tool_names(lang: str) -> list[str]:
+    families = [lang.split("-")[0]] + (["wasm"] if lang.endswith("wasm") else [])
+    return [name for f in families for name, _ in TOOL_COMMANDS[f]]
+
+
+def tables_fragment(data: Data, langs: list[str], cases: list[str], run: dict) -> str:
+    """The /benchmarks page's tabs: Osprey against each language, time, memory, WebAssembly.
+    The other languages come right after Osprey (ARC), so a phone shows them side by side."""
     native = [l for l in langs if not l.endswith("wasm")]
     wasm = [l for l in langs if l.endswith("wasm")]
-    return (relative + "<h2>Time</h2>\n" + value_table(data, native, cases, "mean", fmt_time)
-            + "\n<h2>Peak memory</h2>\n" + value_table(data, native, cases, "rss", fmt_mem)
-            + ("\n<h2>Time on WebAssembly</h2>\n" + value_table(data, wasm, cases, "mean", fmt_time) if wasm else "")
-            + "\n<h2>Machine and versions</h2>\n" + runs_table(runs, data, langs, cases))
+    beside_arc = sorted(native, key=lambda l: l in OSPREY_COLUMNS and l != "osprey-arc")
+    panels = [("compare", "Compare", summary(data, native, cases, run)),
+              ("time", "Time", value_table(data, beside_arc, cases, "mean", milliseconds, caption("Average time in milliseconds. Lower is better.", run), run)),
+              ("memory", "Memory", value_table(data, beside_arc, cases, "rss", mebibytes, caption("Peak memory in MiB. Lower is better.", run), run))]
+    if wasm:
+        extra = f"<b>Wasmtime</b> {run['tools']['Wasmtime']}"
+        panels.append(("wasm", "WebAssembly", summary(data, wasm, cases, run) + "\n" + value_table(
+            data, wasm, cases, "mean", milliseconds, caption("Average time on WebAssembly in milliseconds. Lower is better.", run, extra), run)))
+    return tab_list([(name, label) for name, label, _ in panels]) + "".join(
+        f'<div id="panel-{name}" role="tabpanel" aria-labelledby="tab-{name}"{" hidden" if i else ""}>\n{body}\n</div>\n'
+        for i, (name, _, body) in enumerate(panels)) + method(run)
 
 
-def bake_website_fragment(fragment: str, tab: Optional[str]) -> Optional[Path]:
+def tab_list(tabs: list[tuple[str, str]]) -> str:
+    buttons = "".join(
+        f'<button type="button" id="tab-{name}" role="tab" aria-controls="panel-{name}" '
+        f'aria-selected="{"false" if i else "true"}" tabindex="{-1 if i else 0}">{label}</button>'
+        for i, (name, label) in enumerate(tabs))
+    return f'<div class="view-tabs" role="tablist" aria-label="Benchmark results">{buttons}</div>\n'
+
+
+def milliseconds(seconds: float) -> str:
+    return f"{seconds * 1000:,.1f}"
+
+
+def mebibytes(size: float) -> str:
+    return f"{size / 1024 ** 2:,.1f}"
+
+
+SOURCE = "https://github.com/Nimblesite/osprey/tree/main/src/toolchain/benchmarks"
+
+
+def method(run: dict) -> str:
+    """Everything else a reader may ask, closed until they open it."""
+    items = [
+        "Every language ran in one session on the machine named above each table. Do not compare these times with another machine's.",
+        f"Each program must print the right answer. It then runs 3 times to warm up and {html.escape(str(run.get('runs', 'at least 10')))} "
+        "times on the clock. Times include starting the program, not compiling it. ± is the standard deviation.",
+        "Averages across programs are geometric means, over the programs that every column in the row ran.",
+        "Memory is the highest of three runs.",
+        "★ marks a program where Osprey is fastest or lightest. Bold marks another language. — means the language has "
+        "no such program, or that Osprey's ownership check refused it.",
+        "Osprey checks integer overflow. Rust, C and Codon do not here; Rust (checked) does.",
+        "C is compiled by GCC or Clang as its column says. Osprey uses Clang, and Rust its own LLVM.",
+        "TypeScript times include starting Node.js. WebAssembly times include starting Wasmtime.",
+        "Osprey's lists and maps are persistent. C and Rust use arrays and mutable hash tables for the same programs.",
+        *([html.escape(run["note"])] if run.get("note") else []),
+        f'<a href="{SOURCE}#methodology">Full method</a>, <a href="{SOURCE}/cases">source of every program</a> and '
+        f'<a href="{SOURCE}/results/{PAGE_RESULTS}">raw data</a>.',
+    ]
+    return ("<details class=\"prose-more\"><summary>How this was measured</summary><ul>"
+            + "".join(f"<li>{i}</li>" for i in items) + "</ul></details>")
+
+
+def bake_website_fragment(fragment: str) -> Optional[Path]:
     """Write the report into the website includes so /benchmarks renders it at
-    site-build time without the (gitignored) hyperfine exports present. A results
-    directory that is no tab of the page, such as a trial run's, bakes nothing."""
+    site-build time without the (gitignored) hyperfine exports present."""
     inc = REPO / "src" / "toolchain" / "website" / "src" / "_includes"
-    if tab is None or not inc.exists():
+    if not inc.exists():
         return None
-    path = inc / tab
-    atomic_write(path, "<!-- Generated by src/toolchain/benchmarks/report.py — do not edit. Run `make -C src/toolchain/benchmarks bench`. -->\n" + fragment + "\n")
+    path = inc / "benchmarks-tables.html"
+    atomic_write(path, "<!-- Generated by src/toolchain/benchmarks/report.py — do not edit. Run `make -C src/toolchain/benchmarks bench-one-machine`. -->\n" + fragment + "\n")
     return path
 
 
@@ -328,7 +367,7 @@ TOOL_COMMANDS: dict[str, list[tuple[str, list[str]]]] = {
     "osprey": [("Osprey", ["git", "-C", str(REPO), "rev-parse", "--short", "HEAD"]),
                ("Clang", [os.environ.get("OSPREY_CC", "clang"), "--version"])],
     "rust": [("Rust", ["rustc", "--version"])],
-    "c": [("C compiler", ["cc", "--version"])],
+    "c": [("C compiler", ["cc", "--version"]), ("Clang", ["clang", "--version"])],
     "csharp": [(".NET", ["dotnet", "--version"])],
     "dart": [("Dart", ["dart", "--version"])],
     "typescript": [("Node.js", ["node", "--version"])],
@@ -351,6 +390,16 @@ def first_line(command: list[str]) -> str:
     return version.group(0) if version else lines[0].strip()
 
 
+def c_compiler() -> str:
+    """`cc` is GCC on most Linux machines and Clang on a Mac: say which."""
+    try:
+        banner = subprocess.run(["cc", "--version"], capture_output=True, text=True, timeout=20).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        banner = ""
+    name = "Clang" if "clang" in banner else "GCC" if "Free Software Foundation" in banner else "unknown compiler"
+    return f"{name} {first_line(['cc', '--version'])}"
+
+
 def host() -> tuple[str, str]:
     """This machine's CPU model and operating system, as the OS reports them."""
     if sys.platform == "darwin":
@@ -359,12 +408,16 @@ def host() -> tuple[str, str]:
     info = Path("/proc/cpuinfo")
     lines = info.read_text().splitlines() if info.exists() else []
     cpu = next((l.split(":", 1)[1].strip() for l in lines if l.startswith("model name")), "unknown")
-    return cpu, f"{platform.system()} {platform.release()}"
+    virtual = ", virtual machine" if any(l.startswith("flags") and "hypervisor" in l.split() for l in lines) else ""
+    distro = platform.freedesktop_os_release().get("PRETTY_NAME", platform.system())
+    return f"{cpu.replace('(R)', '')}, {os.cpu_count()} cores{virtual}", distro
 
 
 def tool_versions(langs: set[str]) -> dict[str, str]:
     families = {l.split("-")[0] for l in langs} | ({"wasm"} if any(l.endswith("wasm") for l in langs) else set())
     tools = {name: first_line(cmd) for f in TOOL_COMMANDS if f in families for name, cmd in TOOL_COMMANDS[f]}
+    if "C compiler" in tools:
+        tools["C compiler"] = c_compiler()
     return {**tools, "hyperfine": first_line(["hyperfine", "--version"])}
 
 
@@ -374,11 +427,18 @@ def record_runs(out: Path, data: Data, run: str, cpu: str, os_name: str) -> dict
     runs = json.loads(path.read_text()).get("runs", {}) if path.exists() else {}
     measured = {l for case in data.values() for l, c in case.items() if c.get("run") == run}
     if measured:
-        note = os.environ.get("BENCH_NOTE")
+        optional = {"note": os.environ.get("BENCH_NOTE"), "runs": os.environ.get("BENCH_RUNS")}
         runs[run] = {"date": run.split(" · ")[0], "cpu": cpu, "os": os_name, "tools": tool_versions(measured),
-                     **({"note": note} if note else {})}
+                     **{k: v for k, v in optional.items() if v}}
     used = {c.get("run") for case in data.values() for c in case.values()}
     return {rid: r for rid, r in runs.items() if rid in used}
+
+
+def publish(data: Data, runs: dict[str, dict]) -> Optional[Path]:
+    """Render the page, or refuse data whose machine and versions it could not name."""
+    if problem := unlabelled(data, runs):
+        raise SystemExit(f"The benchmarks page was not updated: {problem}.")
+    return bake_website_fragment(tables_fragment(data, present_langs(data), sorted(data), next(iter(runs.values()))))
 
 
 def render(out: Path) -> None:
@@ -389,7 +449,7 @@ def render(out: Path) -> None:
     runs = record_runs(out, data, run, cpu, os_name)
     atomic_write(out / "results.json", json.dumps({"languages": langs, "runs": runs, "cases": data},
                                                   indent=2, allow_nan=False, ensure_ascii=False))
-    baked = bake_website_fragment(tables_fragment(data, langs, cases, runs), PAGE_TABS.get(out.name))
+    baked = publish(data, runs) if out.name == PAGE_RESULTS else None
     readme = update_readme(data) if out.name == "results" else None
     print(f"wrote {out / 'results.json'}" + (f" and the website report {baked}" if baked else "")
           + (f" and refreshed {readme}" if readme else " (README figures unchanged)"))
