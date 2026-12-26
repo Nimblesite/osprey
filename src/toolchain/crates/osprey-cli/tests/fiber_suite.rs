@@ -13,6 +13,9 @@ mod repo_root;
 mod testkit;
 
 #[cfg(unix)]
+#[path = "fiber_suite/accepted_recursion_ends.rs"]
+mod accepted_recursion_ends;
+#[cfg(unix)]
 #[path = "fiber_suite/children_die_with_parent.rs"]
 mod children_die_with_parent;
 #[cfg(unix)]
@@ -24,5 +27,11 @@ mod fiber_result_arc;
 #[path = "fiber_suite/group_kill.rs"]
 mod group_kill;
 #[cfg(unix)]
+#[path = "fiber_suite/integer_walks.rs"]
+mod integer_walks;
+#[cfg(unix)]
 #[path = "fiber_suite/run_parent_death.rs"]
 mod run_parent_death;
+#[cfg(unix)]
+#[path = "fiber_suite/structural_descents.rs"]
+mod structural_descents;

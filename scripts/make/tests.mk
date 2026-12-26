@@ -156,7 +156,7 @@ PROF_T = -O2 -g -fno-omit-frame-pointer -D_FORTIFY_SOURCE=2 -fstack-protector-st
 # One row per test binary. C_SRC_<name> lists sources relative to src/toolchain/compiler/,
 # C_FLAGS_<name> extra compile flags, C_LIBS_<name> trailing libraries, and
 # C_PROFILE_<name> optionally replaces the default $(T) flag core.
-C_TEST_SUITES ?= memory_gc_stack_root_tests memory_arc_tests memory_ownership_tests memory_gc_tests \
+C_TEST_SUITES ?= memory_gc_stack_root_tests memory_arc_tests container_ownership_tests memory_ownership_tests memory_gc_tests \
   host_import_gc_tests host_import_arc_tests \
   python_bridge_gc_tests python_bridge_arc_tests python_bridge_ownership_tests \
   list_take_arc_tests list_take_gc_tests \
@@ -170,11 +170,16 @@ C_TEST_SUITES ?= memory_gc_stack_root_tests memory_arc_tests memory_ownership_te
   profiler_runtime_tests profiler_stream_tests coverage_runtime_tests
 C_SRC_memory_gc_stack_root_tests = runtime/memory_gc_stack_root_tests.c runtime/memory_gc.c
 C_LIBS_memory_gc_stack_root_tests = -pthread
-C_SRC_memory_arc_tests = runtime/memory_arc_tests.c runtime/memory_arc_layout_tests.c runtime/memory_arc_shim_tests.c runtime/memory_arc_take_tests.c $(OWNERSHIP_TEST_CONTAINERS)
+C_SRC_memory_arc_tests = runtime/memory_arc_tests.c runtime/memory_arc_layout_tests.c runtime/memory_arc_shim_tests.c runtime/memory_arc_take_tests.c runtime/memory_arc_drop_tests.c $(OWNERSHIP_TEST_CONTAINERS)
 # This suite includes memory_arc.c to inject allocator failures. Keep calls
 # to its ABI out of line so gcov measures the entry points used by programs.
 C_FLAGS_memory_arc_tests = -fno-inline
 C_LIBS_memory_arc_tests = -pthread
+# Lists, maps and text under ARC, held to a plain model after every step: what they
+# hold, who owns each block and how many are alive [GC-ARC-PERCEUS].
+C_SRC_container_ownership_tests = runtime/container_ownership_tests.c runtime/container_ownership_text_tests.c runtime/memory_arc.c \
+  $(OWNERSHIP_TEST_CONTAINERS) runtime/list_rebuild.c runtime/string_runtime.c runtime/float_spelling.c
+C_LIBS_container_ownership_tests = -pthread
 GPU_BUFFER_TEST_SRC = runtime/gpu_runtime.c runtime/gpu_lifetime.c runtime/gpu_map_file.c runtime/gpu_elements.c runtime/gpu_host.c $(TENSOR_READER_SRC) $(FILE_RUNTIME_SRC)
 OWNERSHIP_TEST_CONTAINERS = runtime/list_runtime.c runtime/map_runtime.c runtime/map_runtime_hamt.c
 C_SRC_memory_ownership_tests = runtime/memory_ownership_tests.c runtime/memory_ownership.c $(OWNERSHIP_TEST_CONTAINERS) $(GPU_BUFFER_TEST_SRC)
@@ -306,8 +311,10 @@ C_SUITE_GC = $(if $(filter-out memory_gc_tests memory_gc_stack_root_tests,$(1)),
 C_SUITE_FLAGS = $(or $(C_PROFILE_$(1)),$(T)) $(C_FLAGS_$(1)) $(4)
 C_SUITE_OBJECT = $(3)-$(basename $(notdir $(2))).o
 C_GC_SHIM_SOURCES = $(patsubst bin/gc/%.o,runtime/%.c,$(filter bin/gc/%,$(FIB_OBJ_GC))) runtime/list_tests.c runtime/list_persistence_tests.c runtime/list_slice_tests.c runtime/list_sort_tests.c runtime/map_tests.c runtime/map_lookup_tests.c runtime/map_bulk_tests.c
-C_SUITE_SHIM = $(if $(and $(call C_SUITE_GC,$(1)),$(filter $(2),$(C_GC_SHIM_SOURCES))),-include $(3)runtime/osp_gc_shim.h) \
-  $(if $(and $(filter memory_ownership_tests memory_arc_tests list_take_arc_tests,$(1)),$(filter $(OWNERSHIP_TEST_CONTAINERS) runtime/list_rebuild.c,$(2))),-include $(3)runtime/osp_arc_shim.h)
+# This suite asks string_runtime.c for counted text too, as the arc archive builds it.
+C_SUITE_SHIM = $(if $(and $(filter container_ownership_tests,$(1)),$(filter runtime/string_runtime.c runtime/float_spelling.c,$(2))),-include $(3)runtime/osp_arc_shim.h) \
+  $(if $(and $(call C_SUITE_GC,$(1)),$(filter $(2),$(C_GC_SHIM_SOURCES))),-include $(3)runtime/osp_gc_shim.h) \
+  $(if $(and $(filter memory_ownership_tests memory_arc_tests list_take_arc_tests container_ownership_tests,$(1)),$(filter $(OWNERSHIP_TEST_CONTAINERS) runtime/list_rebuild.c,$(2))),-include $(3)runtime/osp_arc_shim.h)
 C_SUITE_BUILD = $(foreach src,$(sort $(C_SRC_$(1))),$(CC) $(call C_SUITE_FLAGS,$(1),,,$(4)) $(call C_SUITE_SHIM,$(1),$(src),$(2)) -c $(2)$(src) -o $(call C_SUITE_OBJECT,$(1),$(src),$(3)) && ) $(CC) $(foreach src,$(sort $(C_SRC_$(1))),$(call C_SUITE_OBJECT,$(1),$(src),$(3))) $(C_LIBS_$(1)) $(C_TEST_MEMORY_LIBS) -lm $(4) -o $(3)
 C_SUITE_CMD = echo "--- $(1)" && $(call C_SUITE_BUILD,$(1),,bin/$(1)) && ./bin/$(1)
 
@@ -331,7 +338,7 @@ _test_gc_stack_root:
 C_COV_DIR ?= src/toolchain/compiler/bin/cov
 C_BUILD_TARGETS = $(addprefix _build_c_suite_,$(C_TEST_SUITES))
 C_TEST_TARGETS = $(addprefix _test_c_suite_,$(C_TEST_SUITES))
-C_ASAN_SUITES ?= fiber_runtime_tests test_system_runtime http_runtime_tests net_runtime_tests websocket_runtime_tests file_server_tests memory_ownership_tests list_take_arc_tests python_bridge_arc_tests python_bridge_ownership_tests
+C_ASAN_SUITES ?= container_ownership_tests fiber_runtime_tests test_system_runtime http_runtime_tests net_runtime_tests websocket_runtime_tests file_server_tests memory_ownership_tests list_take_arc_tests python_bridge_arc_tests python_bridge_ownership_tests
 C_ASAN_BUILD_TARGETS = $(addprefix _build_c_asan_,$(C_ASAN_SUITES))
 C_ASAN_TEST_TARGETS = $(addprefix _test_c_asan_,$(C_ASAN_SUITES))
 .PHONY: _build_c_runtime_tests $(C_BUILD_TARGETS) $(C_TEST_TARGETS) $(C_ASAN_BUILD_TARGETS) $(C_ASAN_TEST_TARGETS)

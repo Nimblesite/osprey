@@ -12,7 +12,7 @@
 use super::bounded::{self, Bound, Guard};
 use super::{recursion::Callees, solver::curried_body, BTreeSet, Expr, Index, Instances, Stmt};
 use crate::numeric::Numeric;
-use crate::ty::Type;
+use crate::ty::{names, Type};
 use osprey_ast::{MatchArm, Pattern};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -241,20 +241,20 @@ impl Walk<'_> {
             let names = arm.pattern.bound_names();
             let (mut local, visible) =
                 self.shadowed(env, visible, names.iter().map(String::as_str));
-            if let Some(Origin::Whole(at) | Origin::Part(at)) = origin {
-                taken_apart(&arm.pattern, at, &mut local.names);
+            if let Some(origin) = origin {
+                taken_apart(&arm.pattern, origin, &mut local.names);
             }
             local
                 .guards
-                .extend(truth.and_then(|holds| self.guard(value, holds, env)));
+                .extend(truth.map_or_default(|holds| self.guards(value, holds, env)));
             self.expression(&arm.body, &local, visible)
         })
     }
 
-    /// The strict guard `condition` establishes in an arm where it is `holds`.
-    fn guard(&self, condition: &Expr, holds: bool, env: &Env) -> Option<Guard> {
+    /// The strict guards `condition` establishes in an arm where it is `holds`.
+    fn guards(&self, condition: &Expr, holds: bool, env: &Env) -> Vec<Guard> {
         let integer = |at: usize| self.integer.get(at).copied().unwrap_or(false);
-        bounded::guard(condition, holds, &|name| whole(env, name), &integer)
+        bounded::guards(condition, holds, &|name| whole(env, name), &integer)
     }
 
     fn shadowed<'n>(
@@ -442,15 +442,38 @@ fn identifier(expression: &Expr) -> Option<&str> {
     }
 }
 
-/// Mark the names `pattern` binds strictly below its top as parts of parameter `at`.
-fn taken_apart(pattern: &Pattern, at: usize, env: &mut HashMap<String, Origin>) {
-    for name in strict_parts(pattern) {
-        let _ = env.insert(name, Origin::Part(at));
+/// Mark the names `pattern` binds strictly below its top as parts of the
+/// parameter `origin` names, and the payload of `Success` as `origin` itself.
+fn taken_apart(pattern: &Pattern, origin: Origin, env: &mut HashMap<String, Origin>) {
+    let (Origin::Whole(at) | Origin::Part(at)) = origin;
+    if let Pattern::Constructor {
+        name,
+        fields,
+        sub_patterns,
+    } = pattern
+        && name == names::SUCCESS
+    {
+        let written = sub_patterns.iter().map(Pattern::slot_binder);
+        let shorthand = fields.iter().filter(|_| sub_patterns.is_empty());
+        let payload = written.chain(shorthand.map(String::as_str));
+        env.extend(payload.map(|name| (name.to_owned(), origin)));
+        for part in sub_patterns {
+            taken_apart(part, origin, env);
+        }
+        return;
     }
+    env.extend(
+        strict_parts(pattern)
+            .into_iter()
+            .map(|name| (name, Origin::Part(at))),
+    );
 }
 
 /// The names bound strictly inside `pattern`. An or-pattern keeps only the
 /// names every alternative binds strictly: `[_, ...t] | [...t]` gives none.
+/// `Success` and `Error` take nothing apart: `match` accepts them on a value
+/// that is no `Result`, and a plain argument becomes a `Success` where a
+/// `Result` is wanted, so a payload passed back can be the same value again.
 fn strict_parts(pattern: &Pattern) -> BTreeSet<String> {
     match pattern {
         Pattern::Or(alternatives) => {
@@ -461,6 +484,9 @@ fn strict_parts(pattern: &Pattern) -> BTreeSet<String> {
             })
         }
         Pattern::Binding(_) | Pattern::TypeAnnotated { .. } => BTreeSet::new(),
+        Pattern::Constructor { name, .. } if crate::pattern::is_result_variant(name) => {
+            BTreeSet::new()
+        }
         // A rest with no prefix binds the whole list, not a strict part of it.
         Pattern::List { elements, .. } if elements.is_empty() => BTreeSet::new(),
         _ => pattern.bound_names().into_iter().collect(),
