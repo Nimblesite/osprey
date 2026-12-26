@@ -4,12 +4,13 @@ use crate::builder::Codegen;
 use crate::error::{CodegenError, Result};
 use crate::llty::{LType, Value};
 use crate::meta::MetaField;
-use osprey_ast::FieldAssignment;
+use osprey_ast::{FieldAssignment, TypeExpr};
 use osprey_types::Type;
 
 pub(crate) fn gen_constructor(
     cg: &mut Codegen,
     name: &str,
+    type_args: &[TypeExpr],
     fields: &[FieldAssignment],
 ) -> Result<Value> {
     if !cg.is_ctor(name) {
@@ -21,32 +22,44 @@ pub(crate) fn gen_constructor(
     if name == super::HTTP_RESPONSE {
         return super::gen_http_response(cg, fields);
     }
-    named_constructor(cg, name, fields)
+    named_constructor(cg, name, type_args, fields)
 }
 
-fn named_constructor(cg: &mut Codegen, name: &str, fields: &[FieldAssignment]) -> Result<Value> {
+fn named_constructor(
+    cg: &mut Codegen,
+    name: &str,
+    type_args: &[TypeExpr],
+    fields: &[FieldAssignment],
+) -> Result<Value> {
     let view = cg
         .ctor_layout(name)
         .ok_or_else(|| CodegenError::unknown(name))?;
     if view.owner_is_record && !cg.ctor_type_params(name).is_empty() {
-        return super::gen_generic_record(cg, name, fields);
+        return super::gen_generic_record(cg, name, type_args, fields);
     }
-    tagged_constructor(cg, name, fields, view)
+    tagged_constructor(cg, name, type_args, fields, view)
 }
 
 fn tagged_constructor(
     cg: &mut Codegen,
     name: &str,
+    type_args: &[TypeExpr],
     fields: &[FieldAssignment],
     view: crate::builder::CtorView,
 ) -> Result<Value> {
-    let mut values = Vec::with_capacity(view.fields.len());
-    let mut types = Vec::with_capacity(view.fields.len());
-    for (field, ty) in &view.fields {
-        let (stored, written) = constructor_field(cg, name, field, fields, *ty)?;
-        values.push(stored);
-        types.push((field.clone(), written));
+    let mut settled = Vec::with_capacity(view.fields.len());
+    for (field, _) in &view.fields {
+        let value = constructor_field(cg, name, field, fields)?;
+        settled.push((field.clone(), value));
     }
+    let settled = erase_parameters(cg, name, type_args, settled)?;
+    let types = written_types(&settled);
+    let slots = view.fields.iter().map(|(_, ty)| *ty);
+    let values = settled
+        .into_iter()
+        .zip(slots)
+        .map(|((_, value), ty)| storage_value(cg, value, ty))
+        .collect::<Result<Vec<_>>>()?;
     let places = view
         .fields
         .iter()
@@ -58,6 +71,43 @@ fn tagged_constructor(
         .collect::<Vec<_>>();
     let made = materialize(cg, name, view, &values, &places)?;
     Ok(typed_by_fields(cg, name, &types, made))
+}
+
+/// Box every value whose field is declared as a type parameter that this
+/// construction makes `any`, and what a function in a field returns there:
+/// each such field is read back as an `any` ([TYPE-ANY]).
+pub(super) fn erase_parameters(
+    cg: &mut Codegen,
+    name: &str,
+    type_args: &[TypeExpr],
+    values: Vec<(String, Value)>,
+) -> Result<Vec<(String, Value)>> {
+    let types = written_types(&values);
+    let erased = crate::structural_equals::erased_fields(cg, name, type_args, &types);
+    let boxed = |(field, value): (String, Value)| {
+        let value = match erased.get(&field) {
+            Some(Type::Fun { .. }) => {
+                super::fields::coerce_field(cg, value, name, &field, erased.get(&field))?
+            }
+            Some(_) => crate::cast::coerce_to(cg, value, LType::Any)?,
+            None => value,
+        };
+        Ok((field, value))
+    };
+    values.into_iter().map(boxed).collect()
+}
+
+/// The type each field's value is known to have, complete or half-known.
+fn written_types(values: &[(String, Value)]) -> Vec<(String, Option<Type>)> {
+    let known = |value: &Value| {
+        value
+            .semantic_type()
+            .or_else(|| value.half_known().cloned())
+    };
+    values
+        .iter()
+        .map(|(field, value)| (field.clone(), known(value)))
+        .collect()
 }
 
 /// A generic value built in place is typed by the values written into it,
@@ -338,17 +388,12 @@ fn constructor_field(
     owner: &str,
     field: &str,
     fields: &[FieldAssignment],
-    ty: LType,
-) -> Result<((Value, MetaField), Option<Type>)> {
+) -> Result<Value> {
     let assignment = fields
         .iter()
         .find(|f| f.name == field)
         .ok_or_else(|| CodegenError::invalid(format!("missing field `{field}` for `{owner}`")))?;
-    let stored = super::settled_field_value(cg, &assignment.value, owner, field, None)?;
-    let written = stored
-        .semantic_type()
-        .or_else(|| stored.half_known().cloned());
-    Ok((storage_value(cg, stored, ty)?, written))
+    super::settled_field_value(cg, &assignment.value, owner, field, None)
 }
 
 pub(super) fn storage_value(

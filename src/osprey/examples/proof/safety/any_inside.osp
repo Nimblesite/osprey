@@ -1,0 +1,46 @@
+// [IR-LEAN-ANY-INSIDE] [TYPE-ANY-INSIDE] (#935) A record and a union whose type
+// parameter is `any`, verified via ir_lean and Osprey's proof kernel under
+// `--memory=arc`: every field of the parameter's type is stored as a box, also
+// the one whose value is a plain int, so a reader finds an `any` in each.
+// The compiler once stored that int as it was, and the reader took it for the
+// address of a box.
+
+type Pair<T> = { left: T, right: T }
+type Joined<T> = Both { left: T, right: T } | Neither
+
+fn erased(x: any) -> any = x
+
+// What an `any` holds when it is an int; -1 for anything else.
+fn intOf(v: any) = match v {
+  n: int => n
+  _ => wrapSub(0, 1)
+}
+
+// (a) `left` is an `any`, so `T` is `any` and `right` is boxed beside it.
+fn besideErased(flag: bool, n: int) = Pair { left: erased(flag), right: n }
+
+// (b) `T` is written `any`: both ints are boxed.
+fn written(m: int, n: int) = Pair<any> { left: m, right: n }
+
+// (c) The same in a variant of a union.
+fn inUnion(flag: bool, n: int) = Both { left: erased(flag), right: n }
+
+fn rightOf(pair: Pair<any>) = intOf(pair.right)
+fn leftOf(pair: Pair<any>) = intOf(pair.left)
+fn rightOfUnion(value: Joined<any>) = match value {
+  Both { left: _, right } => intOf(right)
+  Neither => wrapSub(0, 2)
+}
+
+// Each reader takes the value a builder made and reads the int back.
+fn readBack(flag, n) = rightOf(besideErased(flag, n))
+fn readLeft(m, n) = leftOf(written(m, n))
+fn readRight(m, n) = rightOf(written(m, n))
+fn readUnion(flag, n) = rightOfUnion(inUnion(flag, n))
+
+// The bool beside the int is an `any` too, and it is not an int: -1.
+fn readFlag(flag, n) = leftOf(besideErased(flag, n))
+
+// `main` reads every field, each in a way a swap of two fields or a value
+// stored unboxed would change.
+fn main() = wrapAdd(wrapAdd(wrapAdd(readBack(true, 40), wrapSub(readLeft(5, 3), readRight(5, 3))), readUnion(false, 0)), wrapAdd(readFlag(true, 9), 1))

@@ -35,7 +35,7 @@ pub(super) struct VtableBase {
 pub(super) struct StaticCallSig {
     /// How many of `params` have no name to be given by.
     pub(super) positional: usize,
-    pub(super) params: Vec<(String, bool, Option<DartExpr>, Option<DartType>)>,
+    pub(super) params: Vec<(String, Option<DartExpr>, Option<DartType>)>,
 }
 
 /// Shared project-wide class metadata collected across all `.dart` files.
@@ -88,7 +88,7 @@ pub(super) struct ProjectIndex {
     pub(super) enum_methods: BTreeMap<String, BTreeSet<String>>,
     /// Setter property names declared across project classes (`target.foo = v` -> `target.set_foo(v)`).
     pub(super) setters: BTreeSet<String>,
-    /// Static/factory callable signatures (`Class_method` -> param names, `is_double`, default).
+    /// Static/factory callable signatures (`Class_method` -> param names, defaults, types).
     pub(super) static_sigs: BTreeMap<String, StaticCallSig>,
     /// Class names two libraries each declare: `classes` holds only one of
     /// them, so neither is resolved through it.
@@ -943,16 +943,12 @@ fn params_to_static_sig(params: &[DartParam]) -> StaticCallSig {
     let entries = params
         .iter()
         .map(|p| {
-            let is_double = matches!(
-                p.ty.as_ref(),
-                Some(DartType::Named { name, .. }) if name == "double" || name == "num"
-            );
             let default = p.default.clone().or_else(|| {
                 ((p.is_named || p.is_optional)
                     && matches!(p.ty.as_ref(), Some(DartType::Nullable(_))))
                 .then_some(DartExpr::Null)
             });
-            (p.name.clone(), is_double, default, p.ty.clone())
+            (p.name.clone(), default, p.ty.clone())
         })
         .collect();
     StaticCallSig {

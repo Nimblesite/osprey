@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+# [IR-LEAN-ANY-INSIDE] [TYPE-ANY-INSIDE] (#935)
+# Prove Osprey's emitted `--memory=arc` LLVM IR for a record and a union whose
+# type parameter is `any` in `any_inside.osp`: every field of the parameter's
+# type is stored as a box, and a reader finds the int that went in:
+#   osprey --llvm --memory=arc -> mlir-translate | mlir-opt -> ir_lean -> Lean
+# Every theorem is replayed in Osprey's proof kernel across gc, arc and wasm32,
+# and 7 compiler-bug LLVM IR mutants must each lose their theorems in Lean's kernel.
+#   any-inside-ir-lean.sh <osprey>
+set -euo pipefail
+root=$(cd "$(dirname "$0")/../.." && pwd)
+out="$root/target/proof/any-inside-ir-lean"
+tools="$root/src/toolchain/benchmarks/proof/tools"
+program="$root/src/osprey/examples/proof/safety/any_inside.osp"
+source "$root/scripts/proof/replay.sh"
+source "$root/scripts/proof/ir-import.sh"
+mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
+mkdir -p "$out/emitted" "$out/mutations"
+"$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
+"$1" "$program" --llvm --memory=arc > "$out/emitted.ll"
+cd "$tools"
+lake build LlvmSubset lean4export
+exporter=$(lake env which lean4export)
+lean_path=$(lake env printenv LEAN_PATH)
+
+translate() {
+  local ir=$1 dir=$2
+  mkdir -p "$dir"
+  import_ir "$ir" "$dir/emitted.mlir"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedAnyInsideMod erased intOf besideErased written inUnion rightOf leftOf rightOfUnion readBack readLeft readRight readUnion readFlag main > "$dir/EmittedAnyInsideMod.lean"
+  if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedAnyInsideMod.lean"; then
+    grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedAnyInsideMod.lean" >&2
+    return 1
+  fi
+  lake env lean -DwarningAsError=true --root="$dir" -o "$dir/EmittedAnyInsideMod.olean" "$dir/EmittedAnyInsideMod.lean"
+}
+
+prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedAnyInside.olean" EmittedAnyInside.lean; }
+
+# The two functions left out print an `any`, which this program never does.
+translate "$out/emitted.ll" "$out/emitted"
+grep -m1 'Translated 14 of 16' "$out/emitted/EmittedAnyInsideMod.lean"
+prove_module "$out/emitted"
+
+spawn_replay_chunks "$out/emitted" EmittedAnyInside any_inside 3 \
+  EmittedAnyInside.erased_answers_its_argument=none \
+  EmittedAnyInside.besideErased_boxes_both=none \
+  EmittedAnyInside.written_boxes_both=none \
+  EmittedAnyInside.inUnion_boxes_both=none \
+  EmittedAnyInside.intOf_reads_an_int=none \
+  EmittedAnyInside.intOf_refuses_a_bool=none \
+  EmittedAnyInside.rightOf_reads_the_right_field=none \
+  EmittedAnyInside.leftOf_reads_the_left_field=none \
+  EmittedAnyInside.rightOfUnion_reads_the_right_field=none \
+  EmittedAnyInside.readBack_answers=none \
+  EmittedAnyInside.readLeft_answers=none \
+  EmittedAnyInside.readRight_answers=none \
+  EmittedAnyInside.readUnion_answers=none \
+  EmittedAnyInside.readFlag_answers=none \
+  EmittedAnyInside.main_runs_clean=none
+await_all
+
+# Each fault is one change to the emitted IR that a compiler bug would make:
+#   record-raw-int       the int beside an `any` goes into the record as it is (#935)
+#   union-raw-int        the same in a variant of a union
+#   record-wrong-type    a boxed int carries the descriptor of a bool
+#   record-wrong-field   the left value is stored in the right field's place
+#   record-untraced      the record's layout names only its first field as a
+#                        pointer, so the box in the second is never freed
+#   reader-trusts-any    a reader takes any payload for an int
+#   reader-wrong-field   a reader of the right field reads the left one
+mutate() {
+  awk -v fault="$1" '
+    /^define / {
+      fn = ""
+      if (/@besideErased\(/) fn = "besideErased"
+      else if (/@written\(/) fn = "written"
+      else if (/@inUnion\(/) fn = "inUnion"
+      else if (/@intOf\(/) fn = "intOf"
+      else if (/@rightOf\(/) fn = "rightOf"
+      seen = 0
+    }
+    fn == "besideErased" && fault == "record-raw-int" && /= bitcast \{ i8\*, i64 \}\* %r[0-9]+ to i8\*$/ && ++seen == 2 {
+      sub(/bitcast .*$/, "inttoptr i64 %$p1 to i8*"); changed++
+    }
+    fn == "inUnion" && fault == "union-raw-int" && /^  store i64 %r[0-9]+, i64\* %r[0-9]+$/ && ++seen == 3 {
+      sub(/store i64 %r[0-9]+,/, "store i64 %$p1,"); changed++
+    }
+    fn == "written" && fault == "record-wrong-type" && /@osp\.any\.desc\.int/ && ++seen == 1 {
+      sub(/@osp\.any\.desc\.int/, "@osp.any.desc.bool"); changed++
+    }
+    fn == "written" && fault == "record-wrong-field" && /= getelementptr \{ i64, i8\*, i8\* \}, .*, i32 0, i32 1$/ {
+      sub(/i32 0, i32 1$/, "i32 0, i32 2"); changed++
+    }
+    fn == "besideErased" && fault == "record-untraced" && /@osp_alloc_tagged_noinit\(i64 %r[0-9]+, i64 1537\)/ {
+      sub(/i64 1537\)/, "i64 513)"); changed++
+    }
+    fn == "intOf" && fault == "reader-trusts-any" && /^  br i1 %r[0-9]+, label %L2, label %L1$/ {
+      sub(/br i1 .*$/, "br label %L2"); changed++
+    }
+    fn == "rightOf" && fault == "reader-wrong-field" && /= getelementptr \{ i64, i8\*, i8\* \}, .*, i32 0, i32 2$/ {
+      sub(/i32 0, i32 2$/, "i32 0, i32 1"); changed++
+    }
+    { print }
+    END { exit changed != 1 }
+  ' "$2" > "$3"
+}
+
+reject() {
+  local fault=$1 dir="$out/mutations/$1"
+  shift
+  mutate "$fault" "$out/emitted.ll" "$dir.ll"
+  translate "$dir.ll" "$dir"
+  if prove_module "$dir" > "$dir/proof.log" 2>&1; then
+    echo "accepted $fault" >&2
+    return 1
+  fi
+  local theorem
+  for theorem in "$@"; do
+    kernel_rejected_at EmittedAnyInside.lean "$theorem" "$dir/proof.log" || return 1
+    echo "REJECT $fault at $theorem"
+  done
+}
+
+spawn reject record-raw-int besideErased_boxes_both readBack_answers main_runs_clean
+spawn reject union-raw-int inUnion_boxes_both rightOfUnion_reads_the_right_field readUnion_answers main_runs_clean
+spawn reject record-wrong-type written_boxes_both intOf_reads_an_int readLeft_answers main_runs_clean
+spawn reject record-wrong-field written_boxes_both leftOf_reads_the_left_field readLeft_answers main_runs_clean
+spawn reject record-untraced readBack_answers readFlag_answers main_runs_clean
+spawn reject reader-trusts-any intOf_refuses_a_bool readFlag_answers main_runs_clean
+spawn reject reader-wrong-field rightOf_reads_the_right_field readBack_answers readRight_answers main_runs_clean
+await_all

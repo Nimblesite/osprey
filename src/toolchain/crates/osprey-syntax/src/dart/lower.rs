@@ -45,14 +45,14 @@ pub(super) struct CtorSig {
     pub(super) defaults: Vec<(String, DartExpr)>,
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 pub(super) struct FnReturnFlags {
     /// Whether the function being lowered is declared to return `T?`.
     pub(super) nullable: bool,
     /// Whether the function being lowered is declared to return `void` / `Future<void>`.
     pub(super) void: bool,
-    /// Whether the function being lowered is declared to return `double` / `num`.
-    pub(super) double: bool,
+    /// The type the function being lowered is declared to return, awaited.
+    pub(super) wanted: Option<DartType>,
 }
 
 pub(super) struct Lowerer<'a> {
@@ -1016,16 +1016,16 @@ impl<'a> Lowerer<'a> {
             func.return_type.as_ref().map(awaited),
             Some(DartType::Nullable(_))
         );
-        let is_double = super::numbers::takes_double(func.return_type.as_ref().map(awaited));
+        let wanted = func.return_type.as_ref().map(awaited).cloned();
         let previous = self.install_parameter_types(&func.params);
         let prev_fn = self.current_fn_name.replace(func.name.clone());
         let prev_void = std::mem::replace(&mut self.fn_ret.void, is_void);
-        let prev_double = std::mem::replace(&mut self.fn_ret.double, is_double);
+        let prev_wanted = std::mem::replace(&mut self.fn_ret.wanted, wanted);
         let scope = self.type_scope.len();
         self.type_scope.extend(func.type_params.iter().cloned());
         let lowered_body = self.lower_fn_body(body, nullable);
         self.type_scope.truncate(scope);
-        self.fn_ret.double = prev_double;
+        self.fn_ret.wanted = prev_wanted;
         self.fn_ret.void = prev_void;
         self.current_fn_name = prev_fn;
         self.bindings = previous;
@@ -1152,11 +1152,17 @@ impl<'a> Lowerer<'a> {
     /// ([FLAVOR-DART-NULLABLE]).
     pub(super) fn lower_returned(&mut self, expr: &DartExpr) -> Expr {
         let hint = self.expression_type_hint(expr);
-        let value = if self.fn_ret.double {
-            self.lower_numeric_arg(expr, true)
-        } else {
-            self.lower_expr(expr)
-        };
+        let wanted = self.fn_ret.wanted.clone();
+        let typed = wanted
+            .as_ref()
+            .and_then(|ty| super::lower_context::typed_literal(expr, ty.non_nullable()));
+        let expr = typed.as_ref().unwrap_or(expr);
+        let value = self
+            .lower_fallback_at(expr, wanted.as_ref())
+            .unwrap_or_else(|| {
+                let double = super::numbers::takes_double(wanted.as_ref());
+                self.lower_numeric_arg(expr, double)
+            });
         if !self.fn_ret.nullable || matches!(expr, DartExpr::Null) {
             return value;
         }

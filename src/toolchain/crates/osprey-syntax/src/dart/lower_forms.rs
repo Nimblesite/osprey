@@ -246,7 +246,11 @@ impl Lowerer<'_> {
         } else {
             cascade_steps(init)
         };
-        let value = self.lower_typed_value(receiver, var.ty.as_ref());
+        let value = match &var.ty {
+            None => self.widened_fallback(receiver),
+            Some(_) => None,
+        };
+        let value = self.lower_typed_value(value.as_ref().unwrap_or(receiver), var.ty.as_ref());
         let (value, ty) = self.narrow_sealed_var(var.ty.as_ref(), value);
         // A local the compiler declared for a `for`-`in` has no source text to fix (#861).
         let ty = match receiver {

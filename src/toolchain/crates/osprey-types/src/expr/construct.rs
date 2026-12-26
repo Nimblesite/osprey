@@ -165,7 +165,7 @@ impl Checker {
             for fa in fields {
                 let vt = self.infer_expr(&fa.value, env);
                 if let Some(dt) = dmap.get(&fa.name) {
-                    self.push_assign(&dt.clone(), &vt);
+                    self.push_stored(dt, &vt);
                 }
             }
             self.check_ctor_fields(name, fields, &dmap);

@@ -301,6 +301,9 @@ impl Lowerer<'_> {
                 if self.is_never_null(left) || kept.as_ref().is_some_and(is_erased_type) {
                     return kept;
                 }
+                if self.is_open_fallback(left, right) {
+                    return Some(named("double"));
+                }
                 self.expression_type_hint(right)
                     .map(|ty| super::iterables::among(ty, [kept]))
             }
@@ -759,6 +762,12 @@ impl Lowerer<'_> {
                 _ => expr,
             };
         }
+        if let Some(expr) = self.lower_fallback_at(value, ty) {
+            return match ty {
+                Some(DartType::Nullable(_)) => super::nullable::some_expr(expr),
+                _ => expr,
+            };
+        }
         let expected_nullable = matches!(ty, Some(DartType::Nullable(_)));
         let expected_inner = ty.map(DartType::non_nullable);
         let expects_int = matches!(
@@ -1046,6 +1055,12 @@ fn coerce_nullable_typed(
     }
     if expected_erased && value_hint.is_none_or(|actual| !is_erased_type(actual)) {
         return super::nullable::erased_some(lowered);
+    }
+    // A `dynamic` may hold `null`, as the values of an untyped map do.
+    if expected_erased
+        && matches!(value_hint, Some(DartType::Named { name, .. }) if name == "dynamic")
+    {
+        return super::lower_forms::positional_call("dartHeld", vec![lowered]);
     }
     super::nullable::lift(lowered, value_hint)
 }

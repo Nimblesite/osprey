@@ -86,7 +86,7 @@ impl Checker {
                 let ty = self.infer_expr(function, env);
                 (Some(name), ty)
             }
-            other => (None, self.infer_expr(other, env)),
+            other => (None, self.infer_called(other, env)),
         }
     }
 
@@ -399,7 +399,7 @@ impl Checker {
                 TypeError::type_arguments("function", field, 0, args.len()).with_pos(position),
             );
         }
-        let ft = self.infer_record_field_type(receiver, field);
+        let ft = self.infer_record_field_type(crate::fields::Use::Call, receiver, field);
         let args = self.ordered_arg_types(None, &ft, parts.arguments, parts.named, env);
         self.apply_named_fn(None, &ft, args)
     }

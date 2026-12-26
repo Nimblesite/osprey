@@ -1,0 +1,157 @@
+// A value stored where an `any` is read back is boxed when it is stored,
+// also inside another type [TYPE-ANY] (#935).
+//
+// A map literal kept the plain value of a `Some` in a `Map<string, Option<any>>`,
+// and a record or a union whose type parameter is `any` kept the plain value of
+// the field beside the one that fixed it. Each read then took that value for a
+// box: it crashed, or printed an address.
+//
+// A record or a union built from a function that takes or returns an `any` kept
+// it as it was. A field that is such a function may be called with a plain
+// value, also through a parameter whose record is not known until the call.
+
+type Pair<T> = { left: T, right: T }
+type Mixed<T, U> = { first: T, second: U }
+type Held<T> = { plain: T, maybe: Option<T> }
+type Check<in T> = { check: (T) -> bool }
+type Known<T> = { check: (T) -> bool, seen: T }
+type Maker<T> = { make: (int) -> T, last: T }
+type Choice<in T> = Take { take: (T) -> bool } | Skip
+type Joined<T> = Both { left: T, right: T } | Neither
+
+let textThenInt = "string s, int 2"
+
+fn erased(x: any) -> any = x
+fn some(x) = Some { value: x }
+
+fn name(v: any) = match v {
+    n: int           => "int ${n}"
+    f: float         => "float ${f}"
+    s: string        => "string ${s}"
+    xs: List<int>    => "ints ${xs}"
+    _o: Option<int>  => "maybe an int"
+    _                => "other"
+}
+
+fn both(pair: Pair<any>) = "${name(pair.left)}, ${name(pair.right)}"
+
+fn joined(value: Joined<any>) = match value {
+    Both { left, right } => "${name(left)}, ${name(right)}"
+    Neither              => "neither"
+}
+
+fn inside(m: Map<string, Option<any>>, key) = match mapGet(m, key) {
+    Success { value: Some { value } } => name(value)
+    Success { value: None }           => "none"
+    Error { message }                 => message
+}
+
+fn returned(x: Option<int>) -> Map<string, Option<any>> = { "a": x }
+
+fn mapCase() = {
+    let five = some(5)
+    let bound: Map<string, Option<any>> = { "a": five, "b": None }
+    let written: Map<string, Option<any>> = { "a": Some { value: 7 } }
+    checkAll("a map literal boxes what is inside its values", [
+        inside(bound, "a") == "int 5",
+        inside(bound, "b") == "none",
+        inside(written, "a") == "int 7",
+        inside(returned(some(3)), "a") == "int 3",
+        inside(returned(None), "a") == "none",
+        "${mapValues(returned(some(3)))}" == "[Some { value: 3 }]"
+    ])
+}
+
+fn make<T>(left: T, right: T) = Pair { left: left, right: right }
+
+fn recordCase() = {
+    let first = Pair { left: erased("s"), right: 2 }
+    let updated = first { left: 7.5 }
+    let list = [Pair { left: erased(1), right: "x" }, Pair { left: erased(2.5), right: [3] }]
+    checkAll("a record whose parameter is any boxes every field of it", [
+        both(first) == textThenInt,
+        both(updated) == "float 7.5, int 2",
+        both(Pair { left: erased("a" + "b"), right: "c" + "d" }) == "string ab, string cd",
+        both(Pair { left: erased(1), right: some(4) }) == "int 1, maybe an int",
+        both(make(erased("s"), 2)) == textThenInt,
+        "${list}" == "[{ left: 1, right: x }, { left: 2.5, right: [3] }]",
+        "${Mixed { first: erased("s"), second: 2 }}" == "{ first: s, second: 2 }",
+        "${Held { plain: erased(1), maybe: None }}" == "{ plain: 1, maybe: None }"
+    ])
+}
+
+fn writtenCase() = {
+    let named: Pair<any> = { left: 1, right: "x" }
+    checkAll("a type argument written any boxes every field of it", [
+        both(Pair<any> { left: 1, right: 2 }) == "int 1, int 2",
+        both(Pair<any> { left: "s", right: 2.5 }) == "string s, float 2.5",
+        both(named) == "int 1, string x",
+        "${Held<any> { plain: 1, maybe: None }}" == "{ plain: 1, maybe: None }",
+        joined(Both<any> { left: 1, right: "x" }) == "int 1, string x"
+    ])
+}
+
+fn unionCase() = checkAll("a union whose parameter is any boxes every field of it", [
+    joined(Both { left: erased("s"), right: 2 }) == textThenInt,
+    joined(Both { left: erased(2), right: [1, 2] }) == "int 2, ints [1, 2]",
+    joined(Neither) == "neither"
+])
+
+fn anySeven(value: any) = name(value) == "int 7"
+fn anySevens(values: List<any>) = "${values}" == "[7]"
+fn intSeven(value) = value == 7
+
+fn checked(c, value) = c.check(value)
+fn together(c, d) = [c.check(7), d.check(7), c.check(8)]
+fn countdown(c, left) = match left {
+    []            => c.check(7)
+    [_x, ...rest] => countdown(c, rest)
+}
+
+fn calledCase() = {
+    let anyone = Check { check: anySeven }
+    let ints = Check { check: intSeven }
+    checkAll("a field that takes any is called with a plain value", [
+        checked(anyone, 7),
+        !checked(anyone, "7"),
+        checked(ints, 7),
+        "${together(anyone, ints)}" == "[true, true, false]",
+        "${together(ints, anyone)}" == "[true, true, false]",
+        countdown(anyone, [1, 2]),
+        "${mapList([anyone], |c| => c.check(7))}" == "[true]",
+        checked(Check { check: anySevens }, [7]),
+        !checked(Check { check: anySevens }, [8])
+    ])
+}
+
+fn seven(c: Check<int>) = c.check(7)
+fn takes(choice) = match choice {
+    Take { take } => take(7)
+    Skip          => false
+}
+fn known(k) = "${k.check(k.seen)} ${name(k.seen)}"
+fn maker(m: Maker<any>) = "${name(m.make(1))}, ${name(m.last)}"
+
+fn builtCase() = {
+    let written: Check<int> = Check { check: anySeven }
+    checkAll("a record or a union built from a function of any", [
+        seven(Check { check: anySeven }),
+        seven(written),
+        !written.check(8),
+        takes(Take { take: anySeven }),
+        !takes(Take { take: |x| => name(x) == "string 7" }),
+        known(Known { check: anySeven, seen: 7 }) == "true int 7",
+        known(Known { check: anySeven, seen: "7" }) == "false string 7",
+        known(Known<any> { check: anySeven, seen: 7 }) == "true int 7",
+        maker(Maker { make: erased, last: 7 }) == "int 1, int 7",
+        maker(Maker<any> { make: |n| => n, last: "s" }) == "int 1, string s",
+        maker(Maker<any> { make: |_n| => "x", last: 2.5 }) == "string x, float 2.5"
+    ])
+}
+
+testTrying("a map literal boxes the payload of an optional value", mapCase)
+testTrying("the fields of a generic record are boxed together", recordCase)
+testTrying("a written any argument boxes the fields", writtenCase)
+testTrying("the fields of a generic union are boxed together", unionCase)
+testTrying("a function field that takes any is called with a plain value", calledCase)
+testTrying("a record keeps a function that takes or returns any", builtCase)

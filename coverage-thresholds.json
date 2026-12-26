@@ -923,6 +923,27 @@
             "wrapped"
           ]
         }
+      },
+      "src/osprey/examples/proof/safety/any_inside.osp (--memory=arc)": {
+        "formal_verification": {
+          "ir": 95.39,
+          "ir_proved": [
+            "besideErased",
+            "erased",
+            "inUnion",
+            "intOf",
+            "leftOf",
+            "main",
+            "readBack",
+            "readFlag",
+            "readLeft",
+            "readRight",
+            "readUnion",
+            "rightOf",
+            "rightOfUnion",
+            "written"
+          ]
+        }
       }
     }
   }

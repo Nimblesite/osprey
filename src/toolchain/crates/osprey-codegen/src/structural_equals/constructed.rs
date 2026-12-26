@@ -5,21 +5,25 @@
 //! into them. Implements [BUILTIN-STRUCTURAL-EQUALS].
 
 use crate::builder::Codegen;
-use osprey_ast::{Expr, FieldAssignment};
-use osprey_types::{names, Type};
+use osprey_ast::{Expr, FieldAssignment, TypeExpr};
+use osprey_types::{names, CtorLayout, Type};
 use std::collections::BTreeMap;
 
 /// The concrete type `expr` has before it is generated, or `None` when
 /// nothing short of generating it can tell.
 pub(crate) fn operand_type(cg: &Codegen, expr: &Expr) -> Option<Type> {
     let ty = match expr {
-        Expr::TypeConstructor { name, fields, .. } => constructed_type(cg, name, fields),
+        Expr::TypeConstructor {
+            name,
+            type_args,
+            fields,
+        } => constructed_type(cg, name, type_args, fields),
         // A local's published type, else a payload-free constructor (`Open`),
         // whose type is its owner.
         Expr::Identifier(name) => cg
             .lookup(name)
             .and_then(|value| value.inferred_type)
-            .or_else(|| constructed_type(cg, name, &[])),
+            .or_else(|| constructed_type(cg, name, &[], &[])),
         // A map literal's keys are strings; its values fix the rest (#551).
         Expr::Map(entries) => entries
             .iter()
@@ -40,8 +44,15 @@ pub(crate) fn operand_type(cg: &Codegen, expr: &Expr) -> Option<Type> {
 /// (`ProgramTypes::field_type` substitutes the same way), so matching each
 /// declared field against its written expression's type binds the parameters.
 /// A parameter no field mentions (`None` of `Option<T>`) leaves it open.
-fn constructed_type(cg: &Codegen, name: &str, fields: &[FieldAssignment]) -> Option<Type> {
-    built_type(cg, name, |field| written_type(cg, fields, field))
+fn constructed_type(
+    cg: &Codegen,
+    name: &str,
+    type_args: &[TypeExpr],
+    fields: &[FieldAssignment],
+) -> Option<Type> {
+    let layout = cg.prog.ctors.get(name)?;
+    let written = |field: &str| written_type(cg, fields, field);
+    complete_type(layout, bound(cg, layout, type_args, written))
 }
 
 /// The owner type of constructor `name` when `written` gives the type of the
@@ -52,14 +63,73 @@ pub(crate) fn built_type(
     written: impl Fn(&str) -> Option<Type>,
 ) -> Option<Type> {
     let layout = cg.prog.ctors.get(name)?;
-    let mut args = vec![None; layout.type_params.len()];
+    complete_type(layout, bound(cg, layout, &[], written))
+}
+
+/// The owner type of `layout` at `args`, once every parameter is bound.
+fn complete_type(layout: &CtorLayout, args: Vec<Option<Type>>) -> Option<Type> {
+    let args: Option<Vec<Type>> = args.into_iter().collect();
+    Some(Type::con(layout.owner.clone(), args?))
+}
+
+/// What each type parameter of `layout` stands for in one construction: an
+/// `any` written as its type argument, else what the types of the values
+/// written into the fields say.
+fn bound(
+    cg: &Codegen,
+    layout: &CtorLayout,
+    type_args: &[TypeExpr],
+    written: impl Fn(&str) -> Option<Type>,
+) -> Vec<Option<Type>> {
+    let argument = |index| {
+        let ty = cg.prog.annotation_type(type_args.get(index)?);
+        is_any(&ty).then_some(ty)
+    };
+    let mut args: Vec<_> = (0..layout.type_params.len()).map(argument).collect();
     for (field, declared) in &layout.fields {
         if let Some(actual) = written(field) {
             bind(declared, &actual, &mut args);
         }
     }
-    let args: Option<Vec<Type>> = args.into_iter().collect();
-    Some(Type::con(layout.owner.clone(), args?))
+    args
+}
+
+fn is_any(ty: &Type) -> bool {
+    matches!(ty, Type::Con { name, .. } if name == names::ANY)
+}
+
+/// The type of each field of constructor `name` that a construction fills with
+/// an `any`: its declared type mentions a type parameter that is `any` here,
+/// either written so (`Box<any> { … }`) or fixed by the type of another
+/// field's value. The checker lets such a field take a value of any type, and
+/// a function that returns one ([TYPE-ANY]).
+pub(crate) fn erased_fields(
+    cg: &Codegen,
+    name: &str,
+    type_args: &[TypeExpr],
+    written: &[(String, Option<Type>)],
+) -> BTreeMap<String, Type> {
+    let Some(layout) = cg.prog.ctors.get(name) else {
+        return BTreeMap::new();
+    };
+    let known = |field: &str| {
+        let slot = written.iter().find(|(name, _)| name == field);
+        slot.and_then(|(_, ty)| ty.clone())
+    };
+    let args = (0..).zip(bound(cg, layout, type_args, known));
+    let args: Vec<Type> = args
+        .map(|(parameter, ty)| ty.unwrap_or(Type::Var(parameter)))
+        .collect();
+    let erased = |parameter| {
+        let index = usize::try_from(parameter).ok();
+        index.and_then(|index| args.get(index)).is_some_and(is_any)
+    };
+    let settled = |(field, declared): &(String, Type)| {
+        let taken = matches!(declared, Type::Var(_) | Type::Fun { .. });
+        let filled = taken && osprey_types::any_type_var(declared, &erased);
+        filled.then(|| (field.clone(), crate::types::substituted(declared, &args)))
+    };
+    layout.fields.iter().filter_map(settled).collect()
 }
 
 /// The owner type of the constructor `name` with every type parameter left
@@ -82,14 +152,30 @@ fn written_type(cg: &Codegen, fields: &[FieldAssignment], field: &str) -> Option
 }
 
 /// Bind the type variables `declared` mentions to the matching parts of
-/// `actual`. The first binding of a variable wins; the checker already proved
-/// every field consistent.
+/// `actual`. The first binding of a variable wins, unless a later one is
+/// `any`: the checker accepted every field, and only an `any` parameter takes
+/// values of two types ([TYPE-ANY]).
 fn bind(declared: &Type, actual: &Type, args: &mut [Option<Type>]) {
     match declared {
         Type::Var(id) => bind_var(*id, actual, args),
         Type::Con { name, args: inner } => bind_con(name, inner, actual, args),
         Type::Record { fields, .. } => bind_record(fields, actual, args),
-        _ => {}
+        Type::Fun { params, ret } => bind_fun(params, ret, actual, args),
+        Type::Union { .. } => {}
+    }
+}
+
+/// A function type binds through its parameters and its result.
+fn bind_fun(params: &[Type], ret: &Type, actual: &Type, args: &mut [Option<Type>]) {
+    if let Type::Fun {
+        params: takes,
+        ret: gives,
+    } = actual
+    {
+        bind_all(
+            params.iter().zip(takes).chain([(ret, gives.as_ref())]),
+            args,
+        );
     }
 }
 
@@ -118,12 +204,15 @@ fn bind_record(fields: &BTreeMap<String, Type>, actual: &Type, args: &mut [Optio
     }
 }
 
-/// Bind parameter `id` to `actual` unless an earlier field bound it.
+/// Bind parameter `id` to `actual` unless an earlier field bound it and
+/// `actual` is no `any`.
 fn bind_var(id: u32, actual: &Type, args: &mut [Option<Type>]) {
     let slot = usize::try_from(id)
         .ok()
         .and_then(|index| args.get_mut(index));
-    if let Some(slot @ None) = slot {
+    if let Some(slot) = slot
+        && (slot.is_none() || is_any(actual))
+    {
         *slot = Some(actual.clone());
     }
 }

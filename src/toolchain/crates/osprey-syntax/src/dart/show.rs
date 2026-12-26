@@ -7,6 +7,7 @@ use super::ast::{DartArg, DartExpr, DartFnBody, DartInterpPart, DartParam, DartT
 use super::lower::{enum_variant_name, Lowerer};
 use super::lower_forms::positional_call;
 use super::nullable::match_some;
+use super::open_fallbacks::Wanted;
 use osprey_ast::{Expr, MatchArm, Pattern, Position};
 
 /// The present value of a `T?` that is being shown.
@@ -39,8 +40,12 @@ impl Lowerer<'_> {
             DartType::Named { name, .. } if PLAINLY_SHOWN.contains(&name.as_str()) => {
                 return self.lower_expr(expr);
             }
-            DartType::Named { name, .. } if matches!(name.as_str(), "double" | "num" | "float") => {
-                return positional_call("dartDoubleText", vec![self.lower_expr(expr)]);
+            DartType::Named { name, .. } if matches!(name.as_str(), "double" | "float") => {
+                return positional_call("dartDoubleText", vec![self.lower_unplaced(expr)]);
+            }
+            // One given a whole number after its declaration holds an `int`.
+            DartType::Named { name, .. } if name == "num" => {
+                return positional_call("dartShow", vec![self.lower_expr(expr)]);
             }
             DartType::Named { name, .. } if name == "Uri" => {
                 return positional_call("Uri_toString", vec![self.lower_expr(expr)]);
@@ -213,7 +218,9 @@ impl Lowerer<'_> {
         {
             return None;
         }
-        let shown = self.lower_expr(&interpolate(arg.value.clone()));
+        let shown = self
+            .lower_open_fallback(&arg.value, Wanted::Text)
+            .unwrap_or_else(|| self.lower_expr(&interpolate(arg.value.clone())));
         Some(positional_call("print", vec![shown]))
     }
 

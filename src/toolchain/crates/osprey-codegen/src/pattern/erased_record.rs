@@ -52,7 +52,7 @@ pub(super) fn cast_record(
         )?;
         written.push(hold(cg, field, proved));
     }
-    crate::aggregate::gen_constructor(cg, name, &written)
+    crate::aggregate::gen_constructor(cg, name, &[], &written)
 }
 
 /// The record's field names in layout order, which is the order its row
