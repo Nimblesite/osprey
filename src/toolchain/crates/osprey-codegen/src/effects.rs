@@ -25,6 +25,7 @@ mod abort_lookup;
 mod abort_try;
 mod arith_tag;
 mod arith_trace;
+mod arm_scope;
 mod c_bridge;
 mod captures;
 mod control;
@@ -410,7 +411,8 @@ fn lower_arith_try(
     abort_try::gen_abort_try(cg, body, cleanup, position, site_ops)
 }
 
-/// Emit the arm with its captured environment followed by the operation's parameters.
+/// Emit the arm with its captured environment followed by the operation's
+/// parameters. Answers whether an abort can leave the arm.
 fn emit_handler_fn(
     cg: &mut Codegen,
     name: &str,
@@ -419,7 +421,7 @@ fn emit_handler_fn(
     resolved: &osprey_types::OpType,
     caps: &[ArmCap],
     env_ty: &str,
-) -> Result<()> {
+) -> Result<bool> {
     let saved = cg.enter_nested_body(&arm.body);
     cg.abort.set_param(!is_wasm(cg));
     cg.begin_nested_debug(name, arm.position);
@@ -429,8 +431,9 @@ fn emit_handler_fn(
     turns::enter_value(cg, &arm.body, caps);
     let body = crate::expr::gen_body(cg, &arm.body)?;
     let ret = fit_handler_return(cg, body, sig, &resolved.ret)?;
+    let aborts = cg.abort.used_abort_exit;
     ret_and_exit(cg, saved, sig, name, &params, &ret);
-    Ok(())
+    Ok(aborts)
 }
 
 /// Adapt the semantic payload before retaining an erased operation's return.

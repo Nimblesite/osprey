@@ -1,0 +1,56 @@
+// osprey: flavor=ml
+// [ERR-FIBER] An arm that a spawned fiber reaches may neither fault nor abort,
+// exactly as in Default: directly, through the arm of another operation, and
+// when a helper receives the body or the arm's work.
+effect Ask
+    ask : int => int
+
+effect Top
+    top : int => int
+
+effect Bail
+    control abort stop : string => never
+
+small : int -> int ! Bail
+small n = match n > 5
+    true => perform Bail.stop "big"
+    false => n
+
+direct () =
+    handle Bail
+        stop _r => -1
+    handle Ask
+        ask k => small k
+    await (spawn perform Ask.ask 9)
+
+faults () = try
+    handle Ask
+        ask k => k + 1
+    await (spawn perform Ask.ask 9)
+
+chained () =
+    handle Bail
+        stop _r => -1
+    handle Top
+        top k => small k
+    handle Ask
+        ask k => perform Top.top k
+    await (spawn perform Ask.ask 9)
+
+withBody body =
+    handle Bail
+        stop _r => -1
+    handle Ask
+        ask k => small k
+    body ()
+
+withArm answer =
+    handle Bail
+        stop _r => -1
+    handle Ask
+        ask k => answer k
+    await (spawn perform Ask.ask 9)
+
+print "${direct ()} ${faults () ?: 0} ${chained ()}"
+print "${withBody (\() => await (spawn perform Ask.ask 9))}"
+print "${withArm small}"

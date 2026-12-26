@@ -34,6 +34,9 @@ static void baton_wait(pthread_cond_t *cond, pthread_mutex_t *lock) {
     (void)osp_parked_wait(cond, lock, NULL);
 }
 
+// The operation id of a handler entry that answers nothing.
+#define NO_OPERATION (-1)
+
 typedef struct OspreyCoro {
     pthread_mutex_t lock;
     pthread_cond_t cond;
@@ -56,11 +59,19 @@ typedef struct OspreyCoro {
     bool tail_resume;
     int64_t result;
     void *region_env;
-    // Host thread's evidence-passing abort context, so `abandon_body` preserves
-    // an in-flight outer abort across cleanup and forwards any new abort back
-    // to the host thread instead of swallowing it on `pthread_exit`
-    // [EFFECTS-FINALLY-TOTAL].
+    // The abort record of the thread that drives this body, and the body's own.
+    // An arm runs on the driver's, so it never sees a `try` or handler of the
+    // body it suspended ([EFFECTS-ARM-SCOPE]).
     OspAbortCtx *abort_ctx;
+    OspAbortCtx *body_ctx;
+    // The end of the body's own handlers: whatever encloses the `handle`, or
+    // the `resume` that last woke the body, comes after it.
+    OspAbortHandler outside;
+    // The body's name for the `try` around it: an arithmetic fault nothing in
+    // the body catches goes to the one the driver has when the body ends.
+    uint64_t outside_try;
+    // The body thread itself waits in a perform, not a fiber it spawned.
+    bool body_waits;
 } OspreyCoro;
 
 typedef struct CoroStartArgs {
@@ -71,51 +82,71 @@ typedef struct CoroStartArgs {
     const void *logical_owner;
 } CoroStartArgs;
 
-typedef struct {
-    OspAbortCtx *ctx;
-    uint64_t target;
-    int64_t op;
-    int64_t payload;
-    OspAbortDropFn drop_fn;
-} SavedAbort;
-
-static __thread OspAbortCtx *g_coro_abort_ctx = NULL;
-static __thread SavedAbort g_abandon_saved = {NULL, 0, 0, 0, NULL};
+static __thread OspAbortCtx *g_body_ctx = NULL;
 
 static void abandon_body(void);
 
-// Hide a pending outer abort while finalizers run during abandonment, so
-// local `try` or helpers inside `finally` see a clean context (`target == 0`).
-static void abandon_save_pending(void) {
-    OspAbortCtx *ctx = g_coro_abort_ctx;
-    if (ctx != NULL && ctx->target != OSP_ABORT_NONE &&
-        g_abandon_saved.target == OSP_ABORT_NONE) {
-        g_abandon_saved.ctx = ctx;
-        g_abandon_saved.target = ctx->target;
-        g_abandon_saved.op = ctx->op;
-        g_abandon_saved.payload = ctx->payload;
-        g_abandon_saved.drop_fn = ctx->drop_fn;
-        ctx->target = OSP_ABORT_NONE;
-        ctx->drop_fn = NULL;
-    }
+// The abort record of the handled body that runs on this thread.
+void *__osprey_coro_abort_ctx(void) {
+    return g_body_ctx;
 }
 
-// Restore the saved outer abort if cleanup completed normally; if cleanup
-// raised a new abort, release the superseded outer payload and keep the new
-// abort in `ctx` so the host thread observes it after join.
-static void abandon_restore_saved(void) {
-    SavedAbort saved = g_abandon_saved;
-    g_abandon_saved = (SavedAbort){NULL, 0, 0, 0, NULL};
-    if (saved.ctx == NULL || saved.target == OSP_ABORT_NONE) {
-        return;
+// Activation ids are compared across the driver and its body, so neither may
+// hand out one the other already has.
+static void share_ids(OspAbortCtx *to, const OspAbortCtx *from) {
+    if (to->next_id < from->next_id) to->next_id = from->next_id;
+}
+
+// Gives a body that is about to run whatever its driver stands in now.
+static void enter_body(OspreyCoro *coro) {
+    if (coro->abort_ctx == NULL || !coro->body_waits) return;
+    coro->outside.prev = coro->abort_ctx->handlers;
+    share_ids(coro->body_ctx, coro->abort_ctx);
+}
+
+static void leave_body(OspreyCoro *coro) {
+    if (coro->abort_ctx == NULL || coro->done || !coro->body_waits) return;
+    share_ids(coro->abort_ctx, coro->body_ctx);
+}
+
+static void begin_body_ctx(OspreyCoro *coro, OspAbortCtx *ctx) {
+    if (coro->abort_ctx != NULL) {
+        coro->outside.prev = coro->abort_ctx->handlers;
+        ctx->next_id = coro->abort_ctx->next_id;
     }
-    if (saved.ctx->target == OSP_ABORT_NONE) {
-        saved.ctx->target = saved.target;
-        saved.ctx->op = saved.op;
-        saved.ctx->payload = saved.payload;
-        saved.ctx->drop_fn = saved.drop_fn;
-    } else if (saved.drop_fn != NULL) {
-        saved.drop_fn((void *)(uintptr_t)saved.payload);
+    if (ctx->next_id < OSP_ABORT_HANDLER_BASE) ctx->next_id = OSP_ABORT_HANDLER_BASE;
+    coro->outside_try = ctx->next_id++;
+    // No operation has this id, so a lookup always goes on to `prev`.
+    coro->outside.op_id = NO_OPERATION;
+    coro->outside.activation_id = coro->outside_try;
+    ctx->arith_target = coro->outside_try;
+    ctx->handlers = &coro->outside;
+    coro->body_ctx = ctx;
+    g_body_ctx = ctx;
+}
+
+// Hands an abort the body did not catch to its driver, before this thread ends
+// and its stack stops keeping the payload alive. An abort that cleanup raised
+// replaces the one already in flight, whose payload is released.
+// Implements [EFFECTS-FINALLY-TOTAL].
+static void end_body_ctx(OspreyCoro *coro) {
+    OspAbortCtx *from = coro->body_ctx;
+    OspAbortCtx *to = coro->abort_ctx;
+    g_body_ctx = NULL;
+    coro->body_ctx = NULL;
+    if (to == NULL) return;
+    share_ids(to, from);
+    if (from->target == OSP_ABORT_NONE) return;
+    if (to->target != OSP_ABORT_NONE && to->drop_fn != NULL) {
+        to->drop_fn((void *)(uintptr_t)to->payload);
+    }
+    to->target = from->target == coro->outside_try ? to->arith_target : from->target;
+    to->op = from->op;
+    to->payload = from->payload;
+    to->drop_fn = from->drop_fn;
+    if (to->target == OSP_ABORT_NONE) {
+        fprintf(stderr, "FATAL: No `try` is left for an arithmetic fault\n");
+        osp_invariant_stop();
     }
 }
 
@@ -147,8 +178,7 @@ void __osprey_coro_set_abort_ctx(void *raw, void *ctx) {
 
 static void coro_thread_cleanup(void *raw) {
     CoroStartArgs *args = raw;
-    abandon_restore_saved();
-    g_coro_abort_ctx = NULL;
+    end_body_ctx(args->coro);
     __osprey_handler_stack_cleanup();
     __osprey_handler_snapshot_free(args->snapshot);
     // Before `done` wakes the host: an exiting stack must never block a collection.
@@ -168,7 +198,8 @@ static void *__osprey_coro_thread(void *raw) {
     CoroStartArgs *args = (CoroStartArgs *)raw;
     OspreyCoro *coro = args->coro;
     int64_t result;
-    g_coro_abort_ctx = coro->abort_ctx;
+    OspAbortCtx ctx = {0};
+    begin_body_ctx(coro, &ctx);
     (void)osp_effect_turn_swap(args->logical_owner);
     // Abandonment exits from inside suspend, bypassing the normal body return.
     // Release its saved handler tails and startup state on both exit paths.
@@ -224,20 +255,19 @@ void __osprey_coro_start(void *raw, int64_t (*body)(void *), void *body_env,
     while (!coro->suspended && !coro->done) {
         baton_wait(&coro->cond, &coro->lock);
     }
+    leave_body(coro);
     finish_wait(coro);
 }
 
 // The dropped continuation still owns its activations: finalize them inner to
-// outer on this body thread, then end it. Any outer abort in flight is hidden
-// during cleanup and restored afterwards, and any new abort raised during
-// cleanup stays live in `ctx` for the host thread after join.
+// outer on this body thread, then end it. An outer abort in flight is in the
+// driver's record, so cleanup does not see it, and one that cleanup raises
+// reaches the driver when this thread ends.
 // Implements [MULTI-COST-ABORT], [EFFECTS-FINALIZATION], [EFFECTS-FINALLY-TOTAL].
 static void abandon_body(void) {
-    abandon_save_pending();
     __osprey_finalizer_unwind();
     __osprey_owner_frames_unwind();
     held_mail_retire_all();
-    abandon_restore_saved();
     __osprey_handler_stack_cleanup();
     pthread_exit(NULL);
 }
@@ -272,6 +302,7 @@ int64_t __osprey_coro_suspend(void *raw, int64_t op_id, const int64_t *args, con
     coro->in_flight = true;
     coro->mail = mailbox_new(op_id, args, kinds, arg_count);
     coro->suspended = true;
+    coro->body_waits = g_body_ctx == coro->body_ctx;
     pthread_cond_broadcast(&coro->cond);
     while (coro->suspended && !coro->abort) {
         baton_wait(&coro->cond, &coro->lock);
@@ -379,12 +410,14 @@ int64_t __osprey_coro_resume(void *raw, int64_t value) {
     // The driver waits here while the body runs under the same logical turn.
     coro->resume_owner = osp_effect_turn_current();
     coro->resume_value = value;
+    enter_body(coro);
     coro->suspended = false;
     pthread_cond_broadcast(&coro->cond);
     while (!coro->suspended && !coro->done) {
         baton_wait(&coro->cond, &coro->lock);
     }
     int64_t result = coro->done ? coro->result : 0;
+    leave_body(coro);
     finish_wait(coro);
     return result;
 }

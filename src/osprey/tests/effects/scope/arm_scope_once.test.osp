@@ -1,0 +1,105 @@
+// Where a fault or an abort goes when the arm holds the rest of the body
+// [EFFECTS-ARM-SCOPE]: before and after `resume`, the arm's own faults and aborts
+// leave outside its `handle`, and the body's faults and aborts that no handler in
+// the body answers come back to the arm's `resume`.
+
+effect Pick { control once pick: fn(int) -> int }
+effect Bail { control abort stop: fn(string) -> never }
+
+let top = 9223372036854775807
+
+fn caught(r) = match r {
+    Success { value } => "ok(${value})"
+    Error { message: _ } => "fault"
+}
+
+/// The body's own handler and `try` are nearer the call than the arm's.
+fn guarded(n) = {
+    handle Bail { stop r => "INNER ${r}" }
+    let tried = try "${perform Pick.pick(n)}"
+    "in ${caught(tried)}"
+}
+
+fn aborts(leaves) = {
+    handle Bail { stop r => "OUTER ${r}" }
+    handle Pick {
+        pick k => match leaves {
+            true => perform Bail.stop("arm ${k}")
+            false => resume(k)
+        }
+    }
+    guarded(9)
+}
+
+fn faults(g) = {
+    let tried = try {
+        handle Pick { pick k => resume(k + g) }
+        guarded(9)
+    }
+    caught(tried)
+}
+
+/// The arm leaves after the body has finished.
+fn leavesLate(leaves) = {
+    handle Bail { stop r => "OUTER ${r}" }
+    handle Pick {
+        pick k => {
+            let rest = resume(k)
+            match leaves {
+                true => perform Bail.stop("after ${rest}")
+                false => "arm ${rest}"
+            }
+        }
+    }
+    guarded(3)
+}
+
+/// The arm's `try` and handler lie around `resume`, so they answer the body.
+fn bodyFault(g) = {
+    let tried = try {
+        handle Pick {
+            pick k => {
+                let held = try resume(k)
+                "arm ${caught(held)}"
+            }
+        }
+        let a = perform Pick.pick(9)
+        "in ${a + g}"
+    }
+    caught(tried)
+}
+
+fn bodyAbort(least) = {
+    handle Bail { stop r => "OUTER ${r}" }
+    handle Pick {
+        pick k => {
+            handle Bail { stop r => "ARM ${r}" }
+            resume(k)
+        }
+    }
+    let a = perform Pick.pick(9)
+    match a > least {
+        true => perform Bail.stop("body")
+        false => "low"
+    }
+}
+
+fn checkArms() = {
+    expect(aborts(false), "in ok(9)")
+    expect(aborts(true), "OUTER arm 9")
+    expect(aborts(false), "in ok(9)")
+    expect(faults(1), "ok(in ok(10))")
+    expect(faults(top), "fault")
+    expect(leavesLate(false), "arm in ok(3)")
+    expect(leavesLate(true), "OUTER after in ok(3)")
+}
+
+fn checkBodies() = {
+    expect(bodyFault(1), "ok(arm ok(in 10))")
+    expect(bodyFault(top), "ok(arm fault)")
+    expect(bodyAbort(100), "low")
+    expect(bodyAbort(1), "ARM body")
+}
+
+test("an arm that holds the body leaves outside its handle", checkArms)
+test("a body that leaves comes back to the arm's resume", checkBodies)

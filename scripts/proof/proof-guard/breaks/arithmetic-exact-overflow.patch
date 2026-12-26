@@ -1,0 +1,11 @@
+--- a/src/toolchain/crates/osprey-codegen/src/arithmetic.rs
++++ b/src/toolchain/crates/osprey-codegen/src/arithmetic.rs
+@@ -81,5 +81,7 @@ pub(crate) fn binary(cg: &mut Codegen, stem: &str, left: Value, right: Value) ->
+     let numeric = operand_numeric(&left, &right);
+     let (wrapped, bad) = crate::expr::emit_overflow_arith(cg, stem, numeric, left, right)?;
+-    guard(cg, &bad, "overflow")?;
++    if stem != "mul" {
++        guard(cg, &bad, "overflow")?;
++    }
+     Ok(Value::new(cg.emit_reg(wrapped), LType::Num(numeric)))
+ }

@@ -1,0 +1,8 @@
+--- a/src/toolchain/crates/osprey-codegen/src/effects/arith_tag.rs
++++ b/src/toolchain/crates/osprey-codegen/src/effects/arith_tag.rs
+@@ -337,5 +337,4 @@ fn call_swift_err_callee(
+         cg.emit(format!("br i1 {bad}, label %{fault}, label %{ok}{prof}"));
+         cg.start_block(&fault);
+-        cg.emit("store i8* null, i8** %__local_arith_err");
+         let tag = cg.emit_reg(format!("ptrtoint i8* {loaded} to i64"));
+         dispatch_arith_fault_tag(cg, &tag);

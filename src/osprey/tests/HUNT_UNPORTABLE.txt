@@ -25,6 +25,8 @@ src/osprey/tests/effects/resume/resume_unit_markers.test.osp fibers and continua
 src/osprey/tests/effects/resume/resume_unit_markers.test.ospml fibers and continuations: `__osprey_coro_new` is the native fiber runtime, outside the module
 src/osprey/tests/effects/resume/resume_value_rewrite.test.osp fibers and continuations: `__osprey_coro_new` is the native fiber runtime, outside the module
 src/osprey/tests/effects/resume/resume_value_rewrite.test.ospml fibers and continuations: `__osprey_coro_new` is the native fiber runtime, outside the module
+src/osprey/tests/effects/scope/arm_scope_once.test.osp fibers and continuations: `__osprey_coro_new` is the native fiber runtime, outside the module
+src/osprey/tests/effects/scope/arm_scope_once.test.ospml fibers and continuations: `__osprey_coro_new` is the native fiber runtime, outside the module
 src/osprey/tests/effects/scope/finalizers_masks_instances.test.osp fibers and continuations: `__osprey_coro_new` is the native fiber runtime, outside the module
 src/osprey/tests/effects/scope/finalizers_masks_instances.test.ospml fibers and continuations: `__osprey_coro_new` is the native fiber runtime, outside the module
 src/osprey/tests/modules/ml_layout_depth.test.osp fibers and continuations: `__osprey_coro_new` is the native fiber runtime, outside the module

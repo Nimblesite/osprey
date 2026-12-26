@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-codegen/src/arithmetic.rs
++++ b/src/toolchain/crates/osprey-codegen/src/arithmetic.rs
+@@ -168,5 +168,5 @@ fn division_guards(
+     let zero = (!is_nonzero_int_literal(&right.operand))
+         .then(|| cg.emit_reg(format!("icmp eq {ty} {}, 0", right.operand)));
+-    let overflow = (n.is_signed() && !is_not_neg_one_int_literal(&right.operand)).then(|| {
++    let overflow = (n.is_signed() && n.bits < 64 && !is_not_neg_one_int_literal(&right.operand)).then(|| {
+         let minimum = n.range().map_or(0, |(low, _)| low);
+         let least = cg.emit_reg(format!("icmp eq {ty} {}, {minimum}", left.operand));

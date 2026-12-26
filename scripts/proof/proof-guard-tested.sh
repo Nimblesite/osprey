@@ -62,10 +62,14 @@ test_is_written() {
   esac
 }
 
-# A workflow runs the breaks of this runner, or of every runner of its kind. A comment runs nothing.
+# A workflow runs the breaks of this runner: it names the runner's first words, or all of them. A comment runs nothing.
 runs_group() {
+  local group
   cat .github/workflows/*.yml 2> /dev/null | grep -v '^ *#' | grep -oE 'proof-guard-tested\.sh --run .*' | sed -E 's/.* --run //; s/"//g; s/ +$//' > "$work/groups"
-  grep -qxF -- "${1%% *}" "$work/groups" || grep -qxF -- "$1" "$work/groups"
+  while IFS= read -r group; do
+    case "$1 " in "$group "*) return 0 ;; esac
+  done < "$work/groups"
+  return 1
 }
 
 tested_line() {
@@ -80,7 +84,7 @@ tested_line() {
     esac
   done < "$work/touched"
   git apply --check "$patch" 2> /dev/null || say "$name: $patch no longer applies: write the break again"
-  runs_group "$runner" || say "$name: no workflow runs 'proof-guard-tested.sh --run ${runner%% *}'"
+  runs_group "$runner" || say "$name: no workflow runs 'proof-guard-tested.sh --run $runner', or its first words"
   if grep -qxF -- "$(file_of "$name")" "$work/touched"; then echo "$name" >> "$work/answered"; else echo "$name" >> "$work/beside"; fi
 }
 

@@ -1,7 +1,7 @@
 //! Effect row specialize.
 use super::{
-    map_parameter_use_values, map_projection_values, BTreeMap, Callable, HashMap, Projection,
-    Requirement, Requirements, Scope, Summary, Value,
+    fiber_arms::ArmOnFiber, map_parameter_use_values, map_projection_values, BTreeMap, Callable,
+    HashMap, Projection, Requirement, Requirements, Scope, SharedSet, Summary, Value,
 };
 
 /// Substitute complete type-name tokens, so `t3` never rewrites `t30`.
@@ -36,11 +36,7 @@ pub(super) fn specialize_requirements(
     *requirements = std::mem::take(requirements)
         .into_iter()
         .map(|mut requirement| {
-            requirement.arguments = requirement
-                .arguments
-                .iter()
-                .map(|arg| specialize_argument(arg, bindings))
-                .collect();
+            specialize_requirement(&mut requirement, bindings);
             requirement
         })
         .collect();
@@ -62,12 +58,30 @@ fn specialize_answers<A>(
     *answers = std::mem::take(answers)
         .into_iter()
         .map(|(mut requirement, answer)| {
-            requirement.arguments = requirement
-                .arguments
-                .iter()
-                .map(|argument| specialize_argument(argument, bindings))
-                .collect();
+            specialize_requirement(&mut requirement, bindings);
             (requirement, answer)
+        })
+        .collect();
+}
+
+fn specialize_requirement(requirement: &mut Requirement, bindings: &HashMap<String, String>) {
+    for argument in &mut requirement.arguments {
+        *argument = specialize_argument(argument, bindings);
+    }
+}
+
+fn specialize_arms(arms: &mut SharedSet<ArmOnFiber>, bindings: &HashMap<String, String>) {
+    if arms.is_empty() {
+        return;
+    }
+    *arms = std::mem::take(arms)
+        .into_iter()
+        .map(|mut arm| {
+            specialize_requirement(&mut arm.site.operation, bindings);
+            if let Some(need) = &mut arm.need {
+                specialize_requirement(need, bindings);
+            }
+            arm
         })
         .collect();
 }
@@ -78,6 +92,13 @@ fn specialize_scope(scope: &mut Scope, bindings: &HashMap<String, String>) {
         Scope::Masked { arguments, .. } => {
             for argument in arguments {
                 *argument = specialize_argument(argument, bindings);
+            }
+        }
+        Scope::Fiber(None) => {}
+        Scope::Fiber(Some(site)) => specialize_requirement(&mut site.operation, bindings),
+        Scope::Arms(arms) => {
+            for arm in arms {
+                specialize_requirement(&mut arm.site.operation, bindings);
             }
         }
         Scope::FieldRow(check) => {
@@ -93,6 +114,8 @@ pub(super) fn specialize_summary(summary: &mut Summary, bindings: &HashMap<Strin
         return;
     }
     specialize_requirements(&mut summary.required, bindings);
+    specialize_requirements(&mut summary.spawned, bindings);
+    specialize_arms(&mut summary.arms_on_fibers, bindings);
     if summary.parameter_uses.is_empty() {
         return;
     }

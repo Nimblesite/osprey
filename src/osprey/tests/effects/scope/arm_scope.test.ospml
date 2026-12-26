@@ -1,0 +1,164 @@
+// Where a fault or an abort in a handler's arm goes [EFFECTS-ARM-SCOPE]: an arm
+// runs outside its own `handle` and outside everything between it and the call,
+// so a `try` or a handler in the body never answers for it.
+
+effect Ask
+    ask : int => int
+
+effect Bail
+    control abort stop : string => never
+
+effect Give T
+    control abort give : T => never
+
+caught r = match r
+    Success value => "ok(${value})"
+    Error _ => "fault"
+
+small : int -> int ! Bail
+small n = match n > 5
+    true => perform Bail.stop "big ${n}"
+    false => n
+
+half : int -> int ! Arith
+half n = intDiv (100, n)
+
+(** The body's own `Bail` handler is nearer the call than the arm's. *)
+besideInner n =
+    handle Bail
+        stop r => "INNER ${r}"
+    "got ${perform Ask.ask n}"
+
+arm n =
+    handle Bail
+        stop r => "OUTER ${r}"
+    handle Ask
+        ask k => small k
+    besideInner n
+
+(** The two handlers answer payloads of different types. *)
+given : int -> int ! Give<string>
+given n = match n > 5
+    true => perform Give.give "big ${n}"
+    false => n
+
+besideNumber n =
+    handle Give<int>
+        give r => "NUMBER ${r}"
+    "got ${perform Ask.ask n}"
+
+armPayload n =
+    handle Give<string>
+        give r => "OUTER ${r}"
+    handle Ask
+        ask k => given k
+    besideNumber n
+
+(** The body's `try` is nearer the call than the arm's. *)
+insideTry n =
+    tried = try "${perform Ask.ask n}"
+    "in ${caught tried}"
+
+armFault n =
+    tried = try
+        handle Ask
+            ask k => half k
+        insideTry n
+    caught tried
+
+(** The arm's own handler and `try` still answer for the arm. *)
+armHandles n =
+    handle Bail
+        stop r => "OUTER ${r}"
+    handle Ask
+        ask k =>
+            handle Bail
+                stop _r => -1
+            small (try half k ?: 7)
+    besideInner n
+
+(** An arm that performs another operation leaves through both. *)
+effect Top
+    top : int => int
+
+chained n =
+    handle Bail
+        stop r => "TOP ${r}"
+    handle Top
+        top k => small k
+    handle Bail
+        stop r => "MIDDLE ${r}"
+    handle Ask
+        ask k => perform Top.top k
+    besideInner n
+
+(** After an arm leaves, the handlers outside are as they were. *)
+again n =
+    handle Bail
+        stop r => "LAST ${r}"
+    first = arm n
+    "${first}, ${small n}"
+
+checkValueArms () =
+    expect (arm 9) "OUTER big 9"
+    expect (arm 2) "got 2"
+    expect (armPayload 9) "OUTER big 9"
+    expect (armPayload 3) "got 3"
+    expect (armFault 0) "fault"
+    expect (armFault 5) "ok(in ok(20))"
+    expect (armHandles 0) "got -1"
+    expect (armHandles 50) "got 2"
+    expect (chained 9) "TOP big 9"
+    expect (chained 4) "got 4"
+    expect (again 9) "LAST big 9"
+    expect (again 1) "got 1, 1"
+
+test "an arm's fault or abort leaves through the handlers outside it" checkValueArms
+
+(** A fiber may reach an arm that answers for itself, or an arm that nothing can
+    leave, whatever the arms it does not reach do [ERR-FIBER]. *)
+onFiber n =
+    handle Ask
+        ask k =>
+            handle Bail
+                stop _r => -1
+            small k
+    await (spawn perform Ask.ask n)
+
+farAsk n =
+    mask Ask
+        perform Ask.ask n
+
+maskedOnFiber n =
+    handle Bail
+        stop _r => -2
+    handle Ask
+        ask k => k
+    handle Ask
+        ask k => small k
+    far = await (spawn farAsk n)
+    match far > 5
+        true => far
+        false => perform Ask.ask far
+
+(** A cell that only ever holds a number takes no function, so a closure that
+    reads it can run on a fiber with no deadline [ERR-DEADLINE]. *)
+counted n =
+    mut runs = 0
+    seen = \() => runs
+    handle Ask
+        ask k =>
+            runs := try runs + k ?: -1
+            runs
+    first = await (spawn perform Ask.ask n)
+    later = await (spawn seen ())
+    "${first} ${later}"
+
+checkFiberArms () =
+    expect (onFiber 9) (-1)
+    expect (onFiber 4) 4
+    expect (maskedOnFiber 9) 9
+    expect (maskedOnFiber 3) 3
+    expect (counted 6) "6 6"
+
+test "a fiber reaches the arms that need nothing from outside" checkFiberArms

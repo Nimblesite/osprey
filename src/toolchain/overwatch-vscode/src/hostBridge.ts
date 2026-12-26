@@ -11,6 +11,8 @@ import type { Controller } from "./wasmHost";
 const run = promisify(execFile);
 const MAX_SOURCE = 1024 * 1024;
 const MAX_REPORT = 32 * 1024 * 1024;
+/** How each message that the program writes beside its report starts. */
+const NAMED = "overwatch: ";
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -40,14 +42,24 @@ export function readSources(ask: Ask, root: string): Completion {
   };
 }
 
-/** The last message in what the program writes beside its report. Each one starts with its name. */
+/** The last message in what the program writes beside its report. */
 const lastSaid = (text: string): string => (text.split(/^overwatch: /m).at(-1) ?? "").trim();
+
+/** Hears what the program writes in pieces of any size, and passes on each message once its line is whole. */
+function eachSaid(tell: (message: string) => void): (piece: string) => void {
+  let unfinished = "";
+  return (piece) => {
+    const lines = (unfinished + piece).split("\n");
+    unfinished = lines.pop() ?? "";
+    lines.filter((line) => line.startsWith(NAMED)).forEach((line) => tell(line.slice(NAMED.length).trim()));
+  };
+}
 
 /** Starts the program and returns the report it prints. `tell` hears how far it is. */
 async function reportOf(program: string, args: readonly string[], root: string, tell: (progress: string) => void): Promise<string> {
   try {
     const running = run(program, [...args], { cwd: root, maxBuffer: MAX_REPORT, windowsHide: true });
-    running.child.stderr?.on("data", (text) => tell(lastSaid(String(text))));
+    running.child.stderr?.on("data", eachSaid(tell));
     return (await running).stdout;
   } catch (error) {
     const { code, stdout, stderr } = error as { code?: number | string; stdout?: string; stderr?: string };

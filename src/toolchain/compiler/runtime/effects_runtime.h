@@ -67,6 +67,7 @@ void __osprey_finalizer_push(OspFinalizer run, void *env);
 void __osprey_finalizer_finish(void);
 void __osprey_finalizer_unwind(void);
 void __osprey_coro_set_abort_ctx(void *coro, void *ctx);
+void *__osprey_coro_abort_ctx(void);
 int64_t __osprey_coro_mark_tail_resume(void *coro);
 int64_t __osprey_coro_take_tail_resume(void *coro);
 

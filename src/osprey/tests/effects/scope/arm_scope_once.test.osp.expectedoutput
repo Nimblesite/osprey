@@ -1,0 +1,4 @@
+ok 1 - an arm that holds the body leaves outside its handle
+ok 2 - a body that leaves comes back to the arm's resume
+1..2
+# tests=2 passed=2 failed=0 skipped=0
