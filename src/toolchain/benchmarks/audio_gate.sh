@@ -38,7 +38,7 @@ recorded=()
 for case in $CASES; do
   dir=$BENCHDIR/cases/$case
   expected=$(<"$dir/expected.txt")
-  cc -O2 -ffp-contract=off -o "$WORK/$case-c" "$dir/$case.c"
+  cc -O2 -ffp-contract=off -o "$WORK/$case-c" "$dir/$case.c" -lm
   c_ms=$(time_one "$WORK/$case-c" "$expected")
   for backend in $BACKENDS; do
     "$OSP" "$dir/$case.osp" --compile --quiet --no-warnings --memory=$backend -o "$WORK/$case-$backend"

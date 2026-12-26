@@ -318,6 +318,41 @@ class HarnessPublicationTests(TempDirs, unittest.TestCase):
         self.assertEqual(cells["rust"], FIB_CELL)
         self.assertEqual(cells["osprey-gc"]["mean"], 1.0)
 
+    @unittest.skipUnless(Path("/proc/stat").exists(), "BENCH_QUIET reads Linux's /proc/stat")
+    def test_a_quiet_run_fills_its_own_directory_and_records_how_idle_the_machine_was(self) -> None:
+        root, bench = self.prepared()
+        before = snapshot(bench / "results")
+        tools, log, clock, out = self.timing_tools(root), root / "hyperfine.log", root / "clock", root / "one-machine"
+        hyperfine = root / "tools/hyperfine"
+        hyperfine.write_text(hyperfine.read_text().replace(
+            "args = sys.argv[1:]\n", f"args = sys.argv[1:]\nprint(*args, file=open({str(log)!r}, 'a'))\n"))
+        self.executable(root / "tools/sleep", "#!/bin/sh\n:\n")
+        quiet = {**tools, "BENCH_OUT": str(out), "BENCH_QUIET": "1", "BENCH_RUNS": "7",
+                 "BENCH_LANGS": "osprey-arc osprey-gc"}
+        self.cpu_clock(root, clock, busy=0)
+        self.harness(bench, quiet)
+        (run,) = published(out)["runs"].values()
+        self.assertIn("other work used at most 0.0% of the CPU", run["note"])
+        self.assertIn("--runs 7", log.read_text())
+        self.assertNotIn("--min-runs", log.read_text())
+        includes = root / "src/toolchain/website/src/_includes"
+        self.assertEqual([p.name for p in includes.iterdir()], ["benchmarks-one-machine.html"])
+        self.cpu_clock(root, clock, busy=90)
+        result = self.harness(bench, quiet, ok=False)
+        self.assertIn("stayed busy (90.0% CPU)", result.stderr)
+        self.assertEqual(log.read_text().count("--runs"), 1, "a busy machine times nothing")
+        self.assertEqual(snapshot(bench / "results"), before, "the other tab's figures stay as they were")
+
+    def cpu_clock(self, root: Path, clock: Path, busy: int) -> None:
+        """A stand-in awk whose /proc/stat moves on 100 ticks per read, `busy` of them used."""
+        clock.write_text("0")
+        self.executable(root / "tools/awk", f"""#!/bin/sh
+case "$*" in
+*/proc/stat) n=$(($(cat "{clock}") + 1)); echo $n > "{clock}"; echo "$((n * {busy})) 0 $((n * 100))" ;;
+*) exec /usr/bin/awk "$@" ;;
+esac
+""")
+
     def test_every_osprey_column_names_its_memory_backend_and_none_is_unlabelled(self) -> None:
         root, bench = self.prepared("compiles.log")
         log = root / "compiles.log"

@@ -118,6 +118,7 @@ src/toolchain/benchmarks/proof/mathlib/.lake/
 
 # Generated benchmark exports
 src/toolchain/benchmarks/results/hf/
+src/toolchain/benchmarks/results/one-machine/hf/
 
 # Core dumps from a crashed C test binary (a container run leaves them here)
 /core

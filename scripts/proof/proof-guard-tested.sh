@@ -103,6 +103,7 @@ evidence_lines() {
 }
 
 # run RUNNER TEST: `pass`, `fail` when the test fails by its name, or `other`: it did not build, crashed or did not run.
+# A log is searched to its end: `grep -q` stops at its first match, and pipefail would call the match before it a failure.
 run() {
   local kind subject target log=$work/log status=0
   read -r kind subject target <<< "$1"
@@ -116,12 +117,12 @@ run() {
       make "_test_c_suite_$subject" > "$log" 2>&1 < /dev/null || status=$?
       # assert(3) says `file:line: function: Assertion` on Linux and `(function), function f, file name, line n` on macOS.
       if [ "$status" = 0 ]; then echo pass
-      elif grep -i 'assertion' "$log" | grep -F "${2%% *}" | grep -qwF -- "${2##* }"; then echo fail; else echo other; fi ;;
+      elif grep -i 'assertion' "$log" | grep -F "${2%% *}" | grep -wF -- "${2##* }" > /dev/null; then echo fail; else echo other; fi ;;
     osprey)
       if [ -f "$(dirname "$subject")/osprey.toml" ]; then subject=$(dirname "$subject"); fi
       "$osprey" "$subject" --run --no-warnings > "$log" 2>&1 < /dev/null || true
-      if grep -qE "^not ok [0-9]+ - " "$log" && grep -E "^not ok [0-9]+ - " "$log" | grep -qF -- " - $2"; then echo fail
-      elif grep -E "^ok [0-9]+ - " "$log" | grep -qF -- " - $2"; then echo pass; else echo other; fi ;;
+      if grep -E "^not ok [0-9]+ - " "$log" | grep -F -- " - $2" > /dev/null; then echo fail
+      elif grep -E "^ok [0-9]+ - " "$log" | grep -F -- " - $2" > /dev/null; then echo pass; else echo other; fi ;;
   esac
 }
 

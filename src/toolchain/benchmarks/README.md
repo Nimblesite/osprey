@@ -35,6 +35,7 @@ needs no manifest.
 ```bash
 make -C src/toolchain/benchmarks bench                       # build everything, run the whole suite
 make -C src/toolchain/benchmarks bench-osprey                # ONLY the Osprey columns; other languages untouched
+make -C src/toolchain/benchmarks bench-one-machine           # every language in one run on an idle machine (Linux)
 BENCH_FILTER=fib make -C src/toolchain/benchmarks bench      # only cases whose name contains "fib"
 zsh src/toolchain/benchmarks/run.sh            # run directly (assumes `make build` already ran)
 zsh src/toolchain/benchmarks/run.sh primes     # direct, single case
@@ -69,11 +70,13 @@ raw hyperfine exports (`hf/`) are gitignored, and binaries are built in a tempor
 | file | contents |
 |------|----------|
 | `results.json` | every published figure, the run that measured it, and each run's CPU, OS and toolchain versions |
+| `one-machine/results.json` | the same, from one run of every language on one idle machine (`make -C src/toolchain/benchmarks bench-one-machine`); the only figures that compare languages |
 | `hf/*.json`    | raw [hyperfine](https://github.com/sharkdp/hyperfine) exports per case |
 
 The report is the website's [`/benchmarks`](../website/src/benchmarks.md) page; there is
-no second copy. [`report.py`](report.py) generates its tables mechanically into
-`src/toolchain/website/src/_includes/benchmarks-tables.html` (committed), including
+no second copy. [`report.py`](report.py) generates one tab from each results folder, into
+`benchmarks-one-machine.html` and `benchmarks-tables.html` in
+`src/toolchain/website/src/_includes/` (committed), including
 the table of runs, machines and toolchain versions behind every figure.
 
 ## The benchmarks (24)
@@ -174,7 +177,7 @@ Compile commands (source of truth: [`run.sh`](run.sh)):
 | Osprey (ownership) | `osprey <f>.osp --memory=ownership --compile` (same source; refused unless the compiler finds one owner for every value — [MEM-OWNERSHIP-STATIC]) |
 | Rust    | `rustc -C opt-level=3 -C overflow-checks=off -o <bin> <f>.rs` |
 | Rust (checked) | `rustc -C opt-level=3 -C overflow-checks=on -o <bin> <f>.rs` — the same source with Rust's integer overflow checks on. Osprey checks every integer operation ([spec 0037](../../../docs/specs/language/0037-ArithmeticEffects.md)), so this column is the like-for-like baseline; `Rust` and `C` run unchecked arithmetic |
-| C       | `cc -O2 -o <bin> <f>.c` |
+| C       | `cc -O2 -o <bin> <f>.c -lm` |
 | Codon   | `codon build -release -exe -o <bin> <f>.codon` — the program written as Python-flavor Osprey would write it. `int` is 64-bit and wraps, unchecked, as in `Rust` and `C` |
 | OCaml   | `ocamlopt -O3 -unsafe -o <bin> <f>.ml` |
 | Haskell | `ghc -O2 -o <bin> <f>.hs` |
@@ -241,7 +244,7 @@ The Osprey cases fall back to seed `1` if `randomBelow` returns an error, so a s
   The work is identical; only the iteration mechanism differs.
 - **OCaml is built without flambda** (stock `ocamlopt`), so its numbers are
   conservative versus an flambda build.
-- **Partial reruns preserve older baselines.** The current machine and measured columns are identified on [the benchmark page](../website/src/benchmarks.md). Compare languages only when their measurements come from the same machine and configuration.
+- **Partial reruns preserve older baselines.** The current machine and measured columns are identified on [the benchmark page](../website/src/benchmarks.md). Compare languages only on its **One machine** tab.
 
 ## Findings
 

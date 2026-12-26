@@ -99,7 +99,11 @@ type Language =
     refusals : List<Rule>
 
 
-reasonsFor (world, reasons, indent, depth) = foldList (reasons, "", \(all, one) => all + "\n" + indent + reasonText (world, one, indent, depth))
+// that a part is in its whole is no reason to show: the program itself shows it
+isLayout reason = match reason
+    Because of _ => of.name == inside_.name
+    _ => false
+reasonsFor (world, reasons, indent, depth) = foldList (filterList (reasons, \one => !(isLayout one)), "", \(all, one) => all + "\n" + indent + reasonText (world, one, indent, depth))
 reasonText (world, reason, indent, depth) = match reason
     Without of terms => "nothing says: " + missingWords (of, terms)
     Because of terms => inWords (of, terms) + (if depth > 3 => "" else reasonsFor (world, mapGet (world.known, keyOf (of, terms)) ?: [], indent + "  ", wrapAdd (depth, 1)))
@@ -123,12 +127,16 @@ askedColumns language =
     nodes = foldList (language.grammar, [=>], \(all, of) => askFor_ (all, of.name, wrapSub (length of.columns, 1)))
     foldList (listConcat (language.rules, listConcat (language.asks, language.refusals)), askFor_ (askFor_ (nodes, inside_.name, 0), inside_.name, 3), askedByRule)
 
+// what is wrong, each thing said once
+type Refused =
+    text : string
+    said : Map<string, bool>
 refusedBy : (World, Rule) -> string ![Halt, div]
-refusedBy (world, r) = foldList (solve (world, r.body, emptyAnswer, 0, noLimit), "", \(all, answer) => refusalText (world, all, r, answer))
+refusedBy (world, r) = (foldList (solve (world, r.body, emptyAnswer, 0, noLimit), Refused(text = "", said = [=>]), \(all, answer) => refusalText (world, all, r, answer))).text
 refusalText (world, all, r, answer) =
     line = max 1 (wholeOf (answer.bound, Variable "line"))
     words = "Line ${line}: " + fill (Row(world = world, answer = answer), r.id)
-    if contains (all, words) => all else all + words + reasonsFor (world, answer.reasons, "  ", 0) + "\n"
+    if mapContains (all.said, words) => all else Refused(text = all.text + words + reasonsFor (world, answer.reasons, "  ", 0) + "\n", said = mapSet (all.said, words, true))
 
 byLevel : (World, List<Rule>, Map<string, int>, int, int) -> World ![Halt, div]
 byLevel (world, rules, levels, level, top) = if level > top => world else byLevel (saturate (world, filterList (rules, \r => levelOf (levels, r.head.relation.name) == level)), rules, levels, wrapAdd (level, 1), top)

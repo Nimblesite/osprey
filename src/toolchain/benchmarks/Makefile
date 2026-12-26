@@ -8,7 +8,7 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: bench bench-osprey instruction-gate audio-gate fastapi-benchmark fastapi-benchreport
+.PHONY: bench bench-one-machine bench-osprey instruction-gate audio-gate fastapi-benchmark fastapi-benchreport
 
 ## native-bridge: Byte-exact JSON C API versus leased-storage component round trips.
 ##        CSV samples and p50/p99 nanoseconds; informational, not an app/framework benchmark or CI gate.
@@ -46,6 +46,15 @@ fastapi-benchreport:
 ##        values and publishes only validated replacements. See src/toolchain/benchmarks/README.md.
 bench: build
 	@zsh src/toolchain/benchmarks/run.sh $(BENCH_FILTER)
+
+## bench-one-machine: Time every installed language in one run on one idle machine and
+##        refresh the /benchmarks page's "One machine" tab, the only one that compares
+##        languages. Waits until other work uses under 5% of the CPU before timing each
+##        case, and publishes nothing if the machine stays busy. Linux only; 30 runs per
+##        program (BENCH_RUNS) take about 20 minutes on four cores.
+bench-one-machine: build
+	@BENCH_OUT=src/toolchain/benchmarks/results/one-machine BENCH_QUIET=1 BENCH_RUNS=$${BENCH_RUNS:-30} \
+	  zsh src/toolchain/benchmarks/run.sh
 
 ## bench-osprey: Re-time ONLY the Osprey columns — `--memory=arc`,
 ##        `--memory=gc`, `--memory=ownership` and wasm32 — and merge them into the results already on

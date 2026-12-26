@@ -157,54 +157,67 @@ for (const width of [1200, 1280, 1440, 1680, 1920]) {
     await expect(current).toHaveAttribute("aria-current", "page");
     await expect(current).toBeInViewport({ ratio: 1 });
     const rail = await sidebar.boundingBox();
-    const prose = page.locator(".prose > :is(h1, h2, h3, p, ul, ol, pre)");
-    const centers = await prose.evaluateAll(proseOffsets);
+    const centers = await page.locator(".prose > :is(h1, p), .prose [role=tabpanel]:not([hidden]) > :is(h2, p)").evaluateAll(proseOffsets);
     expect(Math.max(...centers), "benchmark prose must be centered in the viewport").toBeLessThanOrEqual(2);
-    const tables = page.locator(".comparison-table table");
-    await expect(tables).toHaveCount(5);
-    await expect(page.locator(".bench-card")).toHaveCount(0);
-    const relative = tables.first();
-    for (const header of ["Osprey backend", "Geometric mean", "Median", "Geometric SD", "Cases"]) {
-      await expect(relative.locator("thead")).toContainText(header);
+    const recorded = (name) => JSON.parse(fs.readFileSync(path.resolve(__dirname, `../../benchmarks/results/${name}`), "utf8"));
+    const tabs = page.getByRole("tablist", { name: "Benchmark results" });
+    const panel = page.getByRole("tabpanel");
+
+    // One run on one machine: the only tab that divides one language by another.
+    const single = recorded("one-machine/results.json");
+    await expect(tabs.getByRole("tab", { name: "One machine" })).toHaveAttribute("aria-selected", "true");
+    await expect(panel).toHaveCount(1);
+    await expect(panel.locator("table")).toHaveCount(5);
+    const relative = panel.locator("table").first();
+    for (const text of ["Osprey backend", "Geometric mean", "Median", "Programs", "Osprey (ARC)", "Osprey (GC)", "Rust", "Haskell"]) {
+      await expect(relative).toContainText(text);
     }
-    await expect(relative).toContainText("Osprey (ARC)");
-    await expect(relative).toContainText("Osprey (GC)");
     expect(await relative.evaluate((table) => table.clientWidth / table.closest("article").clientWidth),
       "the relative table sizes to its content").toBeLessThan(0.7);
-    await expect(page.getByText("Lowest time of all languages")).toHaveCount(0);
-    for (const compact of [relative]) {
-      const [left, right] = await compact.evaluate((table) => {
-        const box = table.getBoundingClientRect(), page = table.closest("article").getBoundingClientRect();
-        return [box.left - page.left, page.right - box.right];
-      });
-      expect(Math.abs(left - right), "compact tables are centred").toBeLessThanOrEqual(2);
-    }
-    const cpu = tables.nth(1);
-    await cpu.scrollIntoViewIfNeeded();
-    await expect(current).toBeInViewport({ ratio: 1 });
-    expect((await cpu.boundingBox()).x).toBeGreaterThan(rail.x + rail.width);
-    expect(await cpu.evaluate((table) => table.clientWidth / table.closest("article").clientWidth)).toBeGreaterThan(0.95);
-    await expect(cpu.locator("td.col-osprey .sd").first()).toHaveText(/^±\d/);
-    await expect(cpu.locator("td.col-osprey").first()).toHaveAttribute("title", /mean .*median .*standard deviation .*measured \d{4}-\d{2}-\d{2}/);
-    const live = tables.nth(3);
-    await expect(live.locator("thead")).toContainText("Osprey (ownership)");
-    await expect(live.locator("tbody tr")).toHaveCount(24);
-    const runs = tables.nth(4);
-    await expect(runs.locator("thead")).toContainText("Toolchains");
-    const recorded = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../benchmarks/results/results.json"), "utf8"));
-    await expect(runs.locator("tbody tr")).toHaveCount(Object.keys(recorded.runs).length);
-    await expect(runs).toContainText("Apple M4 Max");
-    const overflow = await tables.evaluateAll(elements => elements.map(table => Math.max(
-      0, table.scrollWidth - table.clientWidth, table.parentElement.scrollWidth - table.parentElement.clientWidth,
-    )));
-    expect(overflow, "every benchmark column must fit without horizontal scrolling").toEqual([0, 0, 0, 0, 0]);
-    for (const table of await tables.all()) {
-      const bounds = await table.locator("th:last-child").boundingBox();
-      expect(bounds.x).toBeGreaterThanOrEqual(0);
-      expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
-    }
+    const [left, right] = await relative.evaluate((table) => {
+      const box = table.getBoundingClientRect(), page = table.closest("article").getBoundingClientRect();
+      return [box.left - page.left, page.right - box.right];
+    });
+    expect(Math.abs(left - right), "compact tables are centred").toBeLessThanOrEqual(2);
+    await checkFigures(panel, 1, single);
+    expect(Object.keys(single.runs)).toHaveLength(1);
+
+    // The newest figure for each language, from several machines: no ratios.
+    await tabs.getByRole("tab", { name: "One machine" }).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(tabs.getByRole("tab", { name: "Latest of each" })).toBeFocused();
+    await expect(tabs.getByRole("tab", { name: "Latest of each" })).toHaveAttribute("aria-selected", "true");
+    await expect(panel).toHaveCount(1);
+    await expect(panel.locator("table")).toHaveCount(4);
+    await expect(panel).not.toContainText("Geometric mean");
+    await expect(panel).toContainText("do not compare languages here");
+    await expect(panel.locator("table").last()).toContainText("Apple M4 Max");
+    await checkFigures(panel, 0, recorded("results.json"));
+
     await sidebar.getByRole("link", { name: "Releases", exact: true }).click();
     await expect(page).toHaveURL(/\/docs\/releases\/$/);
+
+    async function checkFigures(shown, first, results) {
+      const time = shown.locator("table").nth(first);
+      await time.scrollIntoViewIfNeeded();
+      await expect(current).toBeInViewport({ ratio: 1 });
+      expect((await time.boundingBox()).x).toBeGreaterThan(rail.x + rail.width);
+      expect(await time.evaluate((table) => table.clientWidth / table.closest("article").clientWidth)).toBeGreaterThan(0.95);
+      await expect(time.locator("tbody tr")).toHaveCount(Object.keys(results.cases).length);
+      await expect(time.locator("td.col-osprey .sd").first()).toHaveText(/^±\d/);
+      await expect(time.locator("td.col-osprey").first()).toHaveAttribute("title", /mean .*median .*standard deviation .*measured \d{4}-\d{2}-\d{2}/);
+      await expect(shown.locator("table").nth(first + 1).locator("td.col-osprey").first()).toHaveAttribute("title", /peak live allocation size \d+ bytes/);
+      const runs = shown.locator("table").last();
+      await expect(runs.locator("thead")).toContainText("Toolchains");
+      await expect(runs.locator("tbody tr")).toHaveCount(Object.keys(results.runs).length);
+      for (const table of await shown.locator("table").all()) {
+        const [inner, outer] = await table.evaluate(t => [t.scrollWidth - t.clientWidth, t.parentElement.scrollWidth - t.parentElement.clientWidth]);
+        expect(Math.max(0, inner, outer), "every benchmark column must fit without horizontal scrolling").toBe(0);
+        const bounds = await table.locator("th:last-child").boundingBox();
+        expect(bounds.x).toBeGreaterThanOrEqual(0);
+        expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+      }
+    }
   });
 }
 
@@ -594,22 +607,19 @@ test("Testing guide shows the example suite's real passing, failing, filtered an
 });
 
 test("Python interop guide's Codon comparison matches the recorded benchmark results", async ({ page }) => {
-  const results = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../benchmarks/results/results.json"), "utf8"));
+  const results = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../benchmarks/results/one-machine/results.json"), "utf8"));
   const ratios = Object.values(results.cases).filter((c) => c.codon?.status === "ok" && c["osprey-arc"]?.status === "ok")
     .map((c) => c["osprey-arc"].mean / c.codon.mean);
   const geomean = Math.exp(ratios.reduce((sum, r) => sum + Math.log(r), 0) / ratios.length).toFixed(2);
-  const slowest = ratios.filter((r) => r >= 5).map(Math.round).sort((a, b) => a - b);
-  const slower = ratios.filter((r) => r >= 1 && r < 5);
+  const slower = ratios.filter((r) => r >= 1);
   await page.goto("/docs/python/interop/");
   await expect(page.locator(".prose li", { hasText: "Linux and macOS today; Windows coming soon." })).toHaveCount(1);
   await expect(page.locator(".prose li", { hasText: "library.keep(obj)" })).toContainText("never cross this bridge");
   const section = page.locator(".prose p", { hasText: "Codon" });
   await expect(section).toContainText(`${geomean}×`);
   await expect(section).toContainText(`${ratios.filter((r) => r < 1).length} of ${ratios.length}`);
-  const word = (n) => ["zero", "one", "two", "three", "four", "five", "six"][n] ?? `${n}`;
-  await expect(section).toContainText(`${word(slower.length)} are up to ${Math.round(Math.max(...slower))}× slower`);
-  if (slowest.length) await expect(section).toContainText(`${word(slowest.length)} allocation-heavy sorts are ${slowest[0]}–${slowest.at(-1)}× slower`);
-  else await expect(section).not.toContainText("allocation-heavy");
+  const word = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"][slower.length] ?? `${slower.length}`;
+  await expect(section).toContainText(`The other ${word} take up to ${Math.max(...slower).toFixed(1)}× as long`);
   await expect(section.locator('a[href="/benchmarks/"]')).toHaveCount(1);
   await page.locator('.prose a[href="/benchmarks/"]').first().click();
   await expect(page.locator("main")).toContainText("Codon");

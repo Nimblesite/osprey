@@ -223,6 +223,11 @@
 .comparison-table tbody tr:last-child td { border-bottom: 0; }
 .comparison-table tbody tr:hover td { background: rgba(46, 52, 72, 0.4); }
 
+/* Tabs: the playground's output and /benchmarks, driven by js/tabs.mjs. */
+.view-tabs { display: flex; gap: var(--space-2); margin-bottom: var(--space-3); border-bottom: 1px solid var(--outline-variant); }
+.view-tabs [role="tab"] { position: relative; padding: var(--space-2) var(--space-4); background: transparent; border: 0; color: var(--on-surface-variant); cursor: pointer; font: 600 0.85rem var(--font-mono); }
+.view-tabs [aria-selected="true"] { color: var(--on-surface); } .view-tabs [aria-selected="true"]::after { content: ""; position: absolute; inset: auto 0 0; border-block-end: 3px solid var(--primary-container); }
+
 /* ---- Benchmark report (shared by src/toolchain/benchmarks/report.py + /benchmarks page) ---- */
 .comparison-table th.num,
 .comparison-table td.num {

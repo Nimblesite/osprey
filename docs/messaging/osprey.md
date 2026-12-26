@@ -42,7 +42,7 @@ Say all three together, in this order, on first mention. Dropping them from the 
 
 - **Safe: no part can crash another.** No panics. Failures are `Result` values the caller must handle, matching is exhaustive, integer arithmetic follows an explicit `Arith` policy, and effects make outside work visible.
 - **Elegant: more program, less text.** Inferred types, effects instead of plumbing, concurrency without a separate async form. Less text is cheaper for AI agents and easier for people.
-- **Fast: native from the start.** LLVM native code with no VM or JIT warm-up, static handler selection, lightweight fibers, GPU kernels when a handler asks for them. Quote the [benchmarks](https://ospreylang.dev/benchmarks/) as early signals, never as a verdict: across 24 small programs, Osprey with ARC lands in Rust's ballpark and about 1.2× C on the geometric mean, within 10% of C on 12 of them, and several times faster than TypeScript on Node.js. Say the programs are small and the figures come from different machines. Every relative figure links the published benchmark.
+- **Fast: native from the start.** LLVM native code with no VM or JIT warm-up, static handler selection, lightweight fibers, GPU kernels when a handler asks for them. Quote the [benchmarks](https://ospreylang.dev/benchmarks/) as early signals, never as a verdict: on one machine, Osprey with ARC takes about 1.3× Rust's time and 1.6× C's on the geometric mean, is within 10% of C or faster on 10 of 26 small programs, and is several times faster than TypeScript on Node.js. Say the programs are small, and quote ratios only from the page's One machine tab. Every relative figure links the published benchmark.
 
 ## Osprey Native and real apps
 

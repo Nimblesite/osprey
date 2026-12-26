@@ -335,9 +335,6 @@ table.data td.num {
 .compiler-pane .editor-wrap { flex: 1; min-height: 12rem; }
 .compiler-pane .editor-hl, .compiler-pane textarea { height: 100%; min-height: 12rem; resize: none; }
 .preset[aria-pressed="true"] { background: var(--primary-container); color: var(--surface-lowest); border-color: var(--primary-container); }
-.compiler-tabs { display: flex; gap: var(--space-2); border-bottom: 1px solid var(--outline-variant); }
-.compiler-tabs [role="tab"] { position: relative; padding: var(--space-2) var(--space-4); background: transparent; border: 0; color: var(--on-surface-variant); cursor: pointer; font: 600 0.85rem var(--font-mono); }
-.compiler-tabs [aria-selected="true"] { color: var(--on-surface); } .compiler-tabs [aria-selected="true"]::after { content: ""; position: absolute; inset: auto 0 0; border-block-end: 3px solid var(--primary-container); }
 .compiler-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; border: 1px solid var(--outline-variant); border-radius: var(--radius); background: var(--surface-lowest); } .compiler-panel[hidden] { display: none; }
 .compiler-output { margin: 0; padding: var(--space-4); font-family: var(--font-mono); font-size: var(--fs-code); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; flex: 1; } .compiler-output.is-err { color: var(--error); }
 .ferroui-stage { flex: 1; display: flex; flex-direction: column; align-items: stretch; gap: var(--space-3); padding: var(--space-3); min-height: 0; } .ferroui-host { position: relative; flex: 1; min-height: 16rem; border: 1px solid var(--outline-variant); border-radius: var(--radius-sm); background: #0b1222; overflow: hidden; } .ferroui-host canvas { display: block; max-width: 100%; height: auto; }
