@@ -506,11 +506,10 @@ impl Lowerer<'_> {
             }
             SlotMember::Field(_) => {
                 let func = self.lower_member_slot_read(target, method)?;
-                let (arguments, named) = self.lower_args(args);
                 Some(Expr::Call {
                     function: Box::new(func),
-                    arguments,
-                    named_arguments: named,
+                    arguments: self.lower_args_by_place(args),
+                    named_arguments: Vec::new(),
                 })
             }
             SlotMember::CellGetter(_) => None,

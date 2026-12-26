@@ -483,11 +483,12 @@ impl Lowerer<'_> {
         if let Some(value) = self.math_constant(expr) {
             return Expr::Float(value);
         }
-        if let Some(refused) = self.refuse_sometimes_assigned(expr) {
-            return refused;
-        }
-        if let Some(ordered) = self.in_dart_order(expr) {
-            return self.lower_expr(&ordered);
+        let made = self
+            .sometimes_assigned(expr)
+            .or_else(|| self.lower_in_dart_order(expr))
+            .or_else(|| self.torn_off(expr));
+        if let Some(made) = made {
+            return made;
         }
         match expr {
             DartExpr::ConstructorTearOff { target, pos } => {
@@ -1599,15 +1600,17 @@ impl Lowerer<'_> {
         {
             return expr;
         }
-        let (mut pos_args, named_args) = if let DartExpr::Ident(name) = callee {
-            self.lower_static_call_args(name, args)
-        } else {
-            self.lower_args(args)
+        let (pos_args, named_args, lowered_callee) = match callee {
+            DartExpr::Ident(name) if !self.is_local(name) => {
+                let (mut placed, named) = self.lower_static_call_args(name, args);
+                self.wrap_matcher_args(name, args, &mut placed);
+                (placed, named, self.lower_ident(name))
+            }
+            _ => {
+                let placed = self.lower_args_by_place(args);
+                (placed, Vec::new(), self.lower_expr(callee))
+            }
         };
-        if let DartExpr::Ident(name) = callee {
-            self.wrap_matcher_args(name, args, &mut pos_args);
-        }
-        let lowered_callee = self.lower_expr(callee);
         let func = self.apply_type_args(lowered_callee, type_args, pos);
         Expr::Call {
             function: Box::new(func),
@@ -1707,12 +1710,10 @@ impl Lowerer<'_> {
                     .iter()
                     .any(|m| !m.is_static && m.is_getter && m.name == field)
         }) {
-            let func = self.lower_field(target, field);
-            let (pos_args, named_args) = self.lower_args(args);
             return Expr::Call {
-                function: Box::new(func),
-                arguments: pos_args,
-                named_arguments: named_args,
+                function: Box::new(self.lower_field(target, field)),
+                arguments: self.lower_args_by_place(args),
+                named_arguments: Vec::new(),
             };
         }
         self.lower_instance_method_call(target, field, type_args, args, pos)
@@ -1935,12 +1936,10 @@ impl Lowerer<'_> {
                 .iter()
                 .any(|m| !m.is_static && m.is_getter && m.name == name)
         {
-            let func = self.lower_ident(name);
-            let (pos_args, named_args) = self.lower_args(args);
             return Some(Expr::Call {
-                function: Box::new(func),
-                arguments: pos_args,
-                named_arguments: named_args,
+                function: Box::new(self.lower_ident(name)),
+                arguments: self.lower_args_by_place(args),
+                named_arguments: Vec::new(),
             });
         }
         if self.state_effect.is_some()
@@ -2166,6 +2165,9 @@ impl Lowerer<'_> {
                 pos_args.push(value);
             }
         }
+        // By name, as the named parameters of a function value stand
+        // ([FLAVOR-DART-FUNCTION-VALUES]). Any other function takes them so too.
+        named_args.sort_by(|one, other| one.name.cmp(&other.name));
         (pos_args, named_args)
     }
 

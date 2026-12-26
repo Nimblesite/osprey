@@ -784,12 +784,21 @@ pub(super) fn method_closure_expr(
         })
         .collect();
     let mut arguments = vec![Expr::Identifier("__self".to_owned())];
-    for (idx, p) in method.params.iter().enumerate() {
+    let implemented = impl_method.unwrap_or(method).params.iter();
+    let given = implemented.enumerate().filter_map(|(idx, own)| {
+        let mut slot = method.params.iter();
+        // An override may list its named parameters in another order.
+        let param = if own.is_named {
+            slot.find(|param| param.is_named && param.name == own.name)
+        } else {
+            slot.nth(idx)
+        };
+        Some((idx, param?, own))
+    });
+    for (idx, p, own) in given {
         let mut arg = Expr::Identifier(p.name.clone());
         let base_nullable = matches!(p.ty.as_ref(), Some(DartType::Nullable(_)));
-        let impl_param_ty = impl_method
-            .and_then(|m| m.params.get(idx))
-            .and_then(|ip| ip.ty.as_ref());
+        let impl_param_ty = own.ty.as_ref();
         let impl_nullable = matches!(impl_param_ty, Some(DartType::Nullable(_)));
         if impl_nullable && !base_nullable {
             let impl_inner_erased = matches!(

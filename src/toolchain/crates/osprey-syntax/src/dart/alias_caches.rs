@@ -1,12 +1,13 @@
 //! Functions that keep their answers in a map they are given
 //! ([FLAVOR-DART-COLLECTION-ALIASES]): `return kept[key] ??= key.length;`. What
 //! one call puts there is what the next one finds or works out again, so a call
-//! that does not see it still answers the same.
+//! that does not see it still answers the same. Equal keys must be one value for
+//! that: `1 / key` is not the same for the equal numbers `0.0` and `-0.0`.
 use super::alias_project::{Code, Function, Project};
 use super::alias_types::Value;
 use super::ast::{DartArg, DartExpr, DartFnBody, DartParam, DartStmt, DartType};
 use super::local_slots::direct_children;
-use super::map_keys::{key_type, type_arguments};
+use super::map_keys::{key_type, one_value_each, type_arguments};
 
 /// A top-level function that uses the map it is given for nothing else.
 #[derive(Debug, Clone, Copy)]
@@ -41,9 +42,11 @@ impl Project<'_> {
         };
         let (map, key_param) = (param(map)?, function.params.get(param(key)?)?);
         let ty = function.params.get(map)?.ty.as_ref()?;
-        let _key = key_type(ty)?;
+        let is_enum = |name: &str| self.index.enum_members.contains_key(name);
+        let same = |ty: Option<&DartType>| ty.is_some_and(|ty| one_value_each(ty, is_enum));
+        let one_answer = same(key_type(ty)) && same(key_param.ty.as_ref());
         let is_plain = |ty: Option<&DartType>| self.value_of_type(ty) == Value::Plain;
-        let known = is_plain(type_arguments(ty).get(1)) && is_plain(key_param.ty.as_ref());
+        let known = one_answer && is_plain(type_arguments(ty).get(1));
         (known && self.is_worked_out(value, key_param)).then_some(Cache {
             function: &function.name,
             map,

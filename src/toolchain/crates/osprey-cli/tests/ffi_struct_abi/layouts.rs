@@ -30,21 +30,24 @@ fn asserted(at: usize, line: &str) -> Option<String> {
     let [_, fields, size, align, places] = line.split(' ').collect::<Vec<_>>()[..] else {
         return None;
     };
-    let mut record = String::new();
-    let mut numbers = Vec::new();
-    for (index, field) in fields.split(',').enumerate() {
-        let (spelled, reached) = in_c(field)?;
-        record += &format!("{spelled} f{index}; ");
-        numbers.extend(reached.iter().map(|member| format!("f{index}{member}")));
-    }
+    let known: Option<Vec<_>> = fields.split(',').map(in_c).collect();
+    let known: Vec<_> = known?.into_iter().enumerate().collect();
+    let member = |(index, (spelled, _)): &(usize, (&str, _))| format!("{spelled} f{index}; ");
+    let record = known.iter().map(member).collect::<Vec<_>>().concat();
+    let reached = |(index, (_, members)): &(usize, (_, &[&str]))| {
+        let numbers = members.iter().map(|member| format!("f{index}{member}"));
+        numbers.collect::<Vec<_>>()
+    };
+    let numbers: Vec<_> = known.iter().flat_map(reached).collect();
     let places: Vec<_> = places
         .split(',')
         .filter_map(|place| place.split_once(':'))
         .collect();
-    let mut claims = format!("struct R{at} {{ {record}}};\n_Static_assert(sizeof(struct R{at}) == {size} && _Alignof(struct R{at}) == {align}, \"{line}\");\n");
-    for (number, (offset, bytes)) in numbers.iter().zip(&places) {
-        claims += &format!("_Static_assert(__builtin_offsetof(struct R{at}, {number}) == {offset} && sizeof(((struct R{at} *)0)->{number}) == {bytes}, \"{number} of {line}\");\n");
-    }
+    let whole = format!("struct R{at} {{ {record}}};\n_Static_assert(sizeof(struct R{at}) == {size} && _Alignof(struct R{at}) == {align}, \"{line}\");\n");
+    let each = numbers.iter().zip(&places).map(|(number, (offset, bytes))| {
+        format!("_Static_assert(__builtin_offsetof(struct R{at}, {number}) == {offset} && sizeof(((struct R{at} *)0)->{number}) == {bytes}, \"{number} of {line}\");\n")
+    });
+    let claims = std::iter::once(whole).chain(each).collect();
     (numbers.len() == places.len()).then_some(claims)
 }
 

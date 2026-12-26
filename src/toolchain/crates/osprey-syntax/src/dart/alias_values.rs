@@ -160,7 +160,9 @@ impl<'p> Scan<'p> {
         arms: &'p [DartSwitchArm],
         at: &mut Point,
     ) -> Objs {
-        let held = self.value(scrutinee, at);
+        let guards = arms.iter().filter_map(|arm| arm.guard.as_ref());
+        let next = guards.chain(arms.iter().map(|arm| &arm.body)).collect();
+        let held = self.before(next, |this| this.value(scrutinee, at));
         let before = at.clone();
         let mut objs = Objs::new();
         let mut ways = vec![before.clone()];
@@ -169,7 +171,7 @@ impl<'p> Scan<'p> {
             let bound = self.bound_by(&arm.pattern, &held, scrutinee, &mut inside);
             objs.extend(self.scoped(&bound, &mut inside, |this, at| {
                 if let Some(guard) = &arm.guard {
-                    let _test = this.value(guard, at);
+                    let _test = this.before(vec![&arm.body], |this| this.value(guard, at));
                 }
                 this.value(&arm.body, at)
             }));
@@ -302,7 +304,9 @@ impl<'p> Scan<'p> {
                 else_item,
                 ..
             } => {
-                let _test = self.value(condition, at);
+                let mut items: Vec<&'p DartExpr> = vec![then_item];
+                items.extend(else_item.as_deref());
+                let _test = self.before(items, |this| this.value(condition, at));
                 let mut otherwise = at.clone();
                 let mut objs = self.element(made, then_item, at).objs;
                 if let Some(item) = else_item {
@@ -317,7 +321,7 @@ impl<'p> Scan<'p> {
                 item,
                 ..
             } => {
-                let held = self.value(iterable, at);
+                let held = self.before(vec![item], |this| this.value(iterable, at));
                 self.frames.push(Frame::Rest(vec![item]));
                 self.frames
                     .push(Frame::Function(std::slice::from_ref(variable)));
@@ -367,7 +371,9 @@ impl<'p> Scan<'p> {
         item: &'p DartExpr,
         at: &mut Point,
     ) {
+        self.frames.push(Frame::Rest(vec![item]));
         let hidden = self.starts(init, at);
+        let _first = self.frames.pop();
         let again = parts.updates.iter().chain(parts.condition.as_deref());
         let again = again.chain([item]).collect();
         self.frames.push(Frame::Rest(again));

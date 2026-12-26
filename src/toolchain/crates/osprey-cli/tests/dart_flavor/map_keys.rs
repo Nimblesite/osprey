@@ -71,3 +71,54 @@ void main() {
     assert!(said.contains(":11:"), "{said}");
     Ok(())
 }
+
+const NUMBERS: &str = r"
+void main() {
+  final zero = 0.0;
+  final under = -zero;
+  final m = <double, String>{};
+  m[1] = 'one';
+  m[0.5] = 'half';
+  m[zero] = 'zero';
+  m[under] = 'under';
+  print('${m[1.0]} ${m[0.0]} ${m[under]} ${m.length}');
+  print('${m.containsKey(under)} ${m.containsKey(1)} ${m.remove(1)}');
+  print('${m.keys.toList()} $m');
+  final far = {1 / 0.0: 'inf', -1 / 0.0: 'under', 1e21: 'big', 1e-7: 'small', 100.0: 'round', 123456789.0: 'long'};
+  print('$far ${far[1 / 0.0]} ${far[-1 / 0.0]} ${far[1e21]} ${far[1e-7]} ${far[100]}');
+  for (final key in far.keys) {
+    print(key * 2);
+  }
+  final any = <num, String>{};
+  any[1] = 'whole';
+  any[1.0] = 'double';
+  num k = 1;
+  print('${any.length} ${any[1]} ${any[1.0]} ${any[k]} ${any.containsKey(k)}');
+  final whole = <int, String>{1: 'a'};
+  print('${whole[1.0]} ${whole.containsKey(1.5)}');
+  final seen = <double>{0.0, 1.0};
+  print('${seen.add(-0.0)} ${seen.contains(-0.0)} ${seen.length}');
+}
+";
+
+const NUMBERS_PRINTS: &str = "\
+one under under 3
+true true one
+[0.5, 0.0] {0.5: half, 0.0: under}
+{Infinity: inf, -Infinity: under, 1e+21: big, 1e-7: small, 100.0: round, 123456789.0: long} inf under big small round
+Infinity
+-Infinity
+2e+21
+2e-7
+200.0
+246913578.0
+1 double double double true
+a false
+false true 2
+";
+
+/// Equal numbers are one key, whatever their type and sign.
+#[test]
+fn equal_numbers_are_one_key() {
+    assert_flavored_output("dart_number_keys", "dart", NUMBERS, NUMBERS_PRINTS);
+}

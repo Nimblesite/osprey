@@ -3,6 +3,7 @@ use super::ast::{
     DartDecl, DartExpr, DartFile, DartFn, DartFnBody, DartParam, DartStmt, DartSwitchCase,
     DartType, DartVar,
 };
+use super::function_values::in_name_order;
 use super::private_names::Renames;
 use super::token::{Token, TokenKind};
 use crate::{SyntaxError, MAX_SYNTAX_DEPTH};
@@ -871,7 +872,7 @@ impl Parser {
             name,
             ty: signature(&params, ret, pos).filter(|_| !generic),
             init: Some(DartExpr::Lambda {
-                params,
+                params: in_name_order(params),
                 body: Box::new(body),
                 pos,
             }),
@@ -1006,16 +1007,20 @@ impl Parser {
     }
 
     /// `(A a, [B b])` or `(A, {required B b})`: each parameter's type in
-    /// order, named ones included.
+    /// order, named ones in the order of their names ([FLAVOR-DART-FUNCTION-VALUES]).
     fn parse_function_type_params(&mut self) -> Vec<DartType> {
         self.expect(&TokenKind::LParen, "`(`");
         let mut params = Vec::new();
         self.parse_type_param_group(&TokenKind::RParen, &mut params);
         self.expect(&TokenKind::RParen, "`)`");
-        params
+        params.into_iter().map(|(_, ty)| ty).collect()
     }
 
-    fn parse_type_param_group(&mut self, close: &TokenKind, params: &mut Vec<DartType>) {
+    fn parse_type_param_group(
+        &mut self,
+        close: &TokenKind,
+        params: &mut Vec<(Option<String>, DartType)>,
+    ) {
         while self.peek() != close && self.peek() != &TokenKind::Eof {
             let group_close = match self.peek() {
                 TokenKind::LBrace => Some(TokenKind::RBrace),
@@ -1024,14 +1029,20 @@ impl Parser {
             };
             if let Some(group_close) = group_close {
                 self.bump();
-                self.parse_type_param_group(&group_close, params);
+                let mut group = Vec::new();
+                self.parse_type_param_group(&group_close, &mut group);
+                if group_close == TokenKind::RBrace {
+                    group.sort_by(|(one, _), (other, _)| one.cmp(other));
+                }
+                params.append(&mut group);
                 self.expect(&group_close, "closing bracket");
             } else {
                 let _ = self.eat(&TokenKind::Required);
-                params.push(self.parse_type());
-                if self.at_identifier() {
-                    self.bump();
-                }
+                let ty = self.parse_type();
+                let name = self
+                    .at_identifier()
+                    .then(|| self.expect_ident("parameter name"));
+                params.push((name, ty));
             }
             if !self.eat(&TokenKind::Comma) {
                 break;

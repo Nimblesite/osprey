@@ -2,7 +2,8 @@
 //! Dart key is stored as the text that tells it apart from every other key of
 //! its type (`1`, `true`, `Suit.clubs`) and is read back as the key it was. A
 //! key with no such text, an object or a collection, is refused: as text, two
-//! of them would be one.
+//! of them would be one. Numbers that are equal are one key, so `1.0` is stored
+//! as `1` is.
 use super::ast::{DartArg, DartExpr, DartInterpPart, DartType};
 use super::built::{binary, helper, ident, member};
 use super::collection_ops::Kind;
@@ -32,6 +33,17 @@ pub(super) fn type_arguments(ty: &DartType) -> &[DartType] {
     match ty.non_nullable() {
         DartType::Named { args, .. } => args,
         _ => &[],
+    }
+}
+
+/// Whether two equal keys of type `ty` are the same value in every way. Two
+/// equal numbers need not be: `1 / 0.0` is not `1 / -0.0`.
+pub(super) fn one_value_each(ty: &DartType, is_enum: impl Fn(&str) -> bool) -> bool {
+    match ty.non_nullable() {
+        DartType::Named { name, .. } => {
+            matches!(name.as_str(), "int" | "bool" | "String") || is_enum(name)
+        }
+        _ => false,
     }
 }
 
@@ -119,12 +131,13 @@ impl Lowerer<'_> {
         let DartType::Named { name, args, .. } = ty else {
             return None;
         };
-        let shown = matches!(name.as_str(), "int" | "double" | "num" | "bool")
+        let shown = matches!(name.as_str(), "int" | "bool")
             || self
                 .project
                 .is_some_and(|project| project.enum_members.contains_key(name));
         match name.as_str() {
             "String" | "string" => Some(key),
+            "double" | "num" => Some(helper("dartNumberKey", vec![key])),
             _ => (args.is_empty() && shown)
                 .then(|| DartExpr::Interpolated(vec![DartInterpPart::Expr(key)])),
         }

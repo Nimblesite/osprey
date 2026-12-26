@@ -1088,7 +1088,10 @@ impl Lowerer<'_> {
             name.to_owned()
         };
         let parameters: Vec<Parameter> =
-            method.params.iter().map(|p| self.lower_param(p)).collect();
+            super::function_values::in_name_order(method.params.clone())
+                .iter()
+                .map(|p| self.lower_param(p))
+                .collect();
         let mut arguments = vec![Expr::Identifier("this".to_owned())];
         for p in &method.params {
             arguments.push(Expr::Identifier(p.name.clone()));

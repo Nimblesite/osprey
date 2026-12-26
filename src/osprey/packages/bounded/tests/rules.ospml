@@ -26,6 +26,17 @@ module Rules
             expect (firstWrong [inside ("rem", Builtins::remBound, \(x, y) => try (one (x % y)) ?: Words::Unknown), inside ("bitAnd", known Builtins::bitAndInterval, \(x, y) => one (bitAnd (x, y))), inside ("shiftRight", known Builtins::shiftRightInterval, \(x, y) => one (shiftRight (x, y))), oneSided], ""))
         test ("a comparison narrows both its names to exactly the numbers that can satisfy it, true and false", \() =>
             expect (firstWrong [narrowed ("<", \(x, y) => x < y), narrowed ("<=", \(x, y) => x <= y), narrowed (">", \(x, y) => x > y), narrowed (">=", \(x, y) => x >= y), narrowed ("==", \(x, y) => x == y), narrowed ("!=", \(x, y) => x != y)], ""))
+        test ("a length runs from that of an empty text and an empty list to the largest `int`", \() =>
+            expect (toString (mapList (["length", "listLength"], lengthRange)), toString (mapList ([length "", listLength []], fromLeast))))
+
+    // What the checker answers for a call of `name` with one argument.
+    lengthRange (name) =
+        scope = Words::Scope(bounds = [=>], shadowed = [], returns = [=>], rebound = [])
+        call = Words::Node(kind = "Call", text = "", number = 0, line = 0, column = 0, parts = [Words::Part(label = "function", nodes = [named name]), Words::Part(label = "arguments", nodes = [named "x"])], words = [=>])
+        written (Builtins::callInterval (scope, call, boundOf))
+
+    // From `least` to the largest `int`, which is what a sum that is too big stops at.
+    fromLeast (least) = written (Words::Known (Words::Bound(lo = least, hi = satAdd (4611686018427387904, 4611686018427387904))))
 
     // The first thing any check finds wrong, or nothing.
     firstWrong (checks) = foldList (checks, "", \(found, check) => orElse (orElse (found, \() => wrongIn (small (), check)), \() => wrongIn (edges (), check)))

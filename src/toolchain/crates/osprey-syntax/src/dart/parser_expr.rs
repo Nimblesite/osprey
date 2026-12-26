@@ -1,5 +1,6 @@
 //! Expression and pattern parsing for the Dart flavor frontend.
 use super::ast::{DartArg, DartExpr, DartFnBody, DartInterpPart, DartParam, DartSwitchArm};
+use super::function_values::in_name_order;
 use super::lexer;
 use super::parser::Parser;
 use super::token::{StrPart, TokenKind};
@@ -556,7 +557,7 @@ impl Parser {
                 let expr = self.parse_expr();
                 self.in_generator = prev_gen;
                 return DartExpr::Lambda {
-                    params,
+                    params: in_name_order(params),
                     body: Box::new(DartFnBody::Expr(expr)),
                     pos,
                 };
@@ -571,6 +572,7 @@ impl Parser {
                 };
                 let body = DartFnBody::Block(stmts, pos);
                 let body = Box::new(super::written_params::own_written(&params, body));
+                let params = in_name_order(params);
                 return DartExpr::Lambda { params, body, pos };
             }
             self.in_generator = prev_gen;

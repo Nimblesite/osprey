@@ -108,7 +108,9 @@ impl<'p> Scan<'p> {
                 else_branch,
                 ..
             } => {
-                let _test = self.value(cond, &mut at);
+                let branches = [Some(then_branch), else_branch.as_ref()];
+                let next = branches.into_iter().flatten().map(Vec::as_slice).collect();
+                let _test = self.while_next(next, |this| this.value(cond, &mut at));
                 let mut ways = self.block(then_branch, at.clone());
                 ways.extend(self.block(else_branch.as_deref().unwrap_or(&[]), at));
                 ways
@@ -116,7 +118,8 @@ impl<'p> Scan<'p> {
             DartStmt::Switch {
                 scrutinee, cases, ..
             } => {
-                let held = self.value(scrutinee, &mut at);
+                let next = cases.iter().map(|case| case.body.as_slice()).collect();
+                let held = self.while_next(next, |this| this.value(scrutinee, &mut at));
                 let mut ways = vec![at.clone()];
                 for case in cases {
                     let mut at = at.clone();
@@ -186,8 +189,17 @@ impl<'p> Scan<'p> {
         }
     }
 
+    /// `run`, after which one of the bodies `next` may run.
+    fn while_next<T>(&mut self, next: Vec<&'p [DartStmt]>, run: impl FnOnce(&mut Self) -> T) -> T {
+        self.frames.push(Frame::Next(next));
+        let answer = run(self);
+        let _done = self.frames.pop();
+        answer
+    }
+
     fn for_in(&mut self, each: &'p DartForIn, mut at: Point) -> Vec<Point> {
-        let held = self.value(&each.iterable, &mut at);
+        let next = vec![each.body.as_slice()];
+        let held = self.while_next(next, |this| this.value(&each.iterable, &mut at));
         self.frames.push(Frame::Each(each));
         let ways = self.around(vec![at], |this, at| {
             let mut bound = vec![(each.variable.name.clone(), this.items(&held, &at))];
@@ -303,7 +315,9 @@ impl<'p> Scan<'p> {
 
     fn tried(&mut self, t: &'p DartTry, at: Point) -> Vec<Point> {
         self.thrown.push((self.frames.len(), at.clone()));
-        let mut ways = self.block(&t.body, at.clone());
+        let clauses = t.catches.iter().map(|clause| clause.body.as_slice());
+        let next = clauses.chain(t.finally.as_deref()).collect();
+        let mut ways = self.while_next(next, |this| this.block(&t.body, at.clone()));
         for way in &ways {
             self.may_throw(way);
         }
@@ -314,8 +328,11 @@ impl<'p> Scan<'p> {
         for clause in &t.catches {
             let names = clause.exception.iter().chain(&clause.stack);
             let bound: Vec<_> = names.map(|name| (name.clone(), Objs::new())).collect();
-            ways.extend(self.scoped_ways(&bound, thrown.clone(), |this, at| {
-                this.block(&clause.body, at)
+            let next = t.finally.as_deref().into_iter().collect();
+            ways.extend(self.while_next(next, |this| {
+                this.scoped_ways(&bound, thrown.clone(), |this, at| {
+                    this.block(&clause.body, at)
+                })
             }));
         }
         let caught = ways.len() > done.len();
