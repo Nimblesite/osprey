@@ -118,8 +118,8 @@ fn handle(
     if !converts(ctx) {
         return Ok(());
     }
-    let spelled = |args: &[Type]| {
-        let args = args.iter().map(|ty| ctx.apply(ty)).collect();
+    let mut spelled = |args: &[Type]| {
+        let args = args.iter().map(|ty| ctx.displayed(ty)).collect();
         Type::con(name, args)
     };
     let (wanted, given) = (spelled(expected), spelled(actual));

@@ -18,7 +18,7 @@ use crate::builder::{CellSlot, Codegen, ParamSig, MIN_BULK_WORDS};
 use crate::error::{CodegenError, Result};
 use crate::llty::{LType, Value};
 use osprey_ast::{Expr, Program, Stmt};
-use osprey_types::Type;
+use osprey_types::{names, Type};
 use std::collections::{BTreeSet, HashSet};
 
 /// LLVM spelling of the pointer a cell-backed global stores.
@@ -431,6 +431,12 @@ fn destination(cg: &mut Codegen, slot: &GlobalSlot) -> (String, LType) {
     (typed, slot.sig.ty)
 }
 
+/// Whether `ty` is a `List<int>`, whose elements are plain words.
+fn holds_ints(ty: Option<&Type>) -> bool {
+    matches!(ty, Some(Type::Con { name, args })
+        if name == names::LIST && args.first().is_some_and(|element| element.is_named(names::INT)))
+}
+
 /// Drop every global's reference at the end of `main`, so the leak sentinel
 /// sees a balanced program [MEM-BACKENDS]. A cell global releases the cell it
 /// points at; the value the cell holds is released by the cell's own drop mask.
@@ -443,12 +449,13 @@ pub(crate) fn release_all(cg: &mut Codegen) {
         cg.emit("call void @http_await_servers()");
     }
     for (name, slot) in cg.module_globals.clone() {
-        // A long list behind a table is part of the program. With no read left,
-        // the optimizer drops it.
-        let in_program = cg
-            .const_tables
-            .get(&name)
-            .is_some_and(|table| table.count >= MIN_BULK_WORDS);
+        // A long list behind a table is part of the program, unless its elements
+        // are not the words written. With no read left, the optimizer drops it.
+        let in_program = holds_ints(slot.sig.inferred_type.as_ref())
+            && cg
+                .const_tables
+                .get(&name)
+                .is_some_and(|table| table.count >= MIN_BULK_WORDS);
         if !slot.storage().is_managed_ptr() || in_program {
             continue;
         }

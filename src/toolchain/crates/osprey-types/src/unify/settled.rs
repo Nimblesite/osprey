@@ -102,3 +102,27 @@ pub(super) fn same(ctx: &mut InferCtx, slot: &Type, value: &Type) -> Result<(), 
     }
     same_inside(ctx, &slot, &value)
 }
+
+/// Refuse a function inside `value` that takes another type than `slot` gives
+/// it: a constructor converts what its fields hold and what their functions
+/// return, not what those take.
+pub(super) fn check_taken(ctx: &mut InferCtx, slot: &Type, value: &Type) -> Result<(), TypeError> {
+    let (slot, value) = (ctx.prune(slot), ctx.prune(value));
+    if let (
+        Type::Fun { params, ret },
+        Type::Fun {
+            params: takes,
+            ret: gives,
+        },
+    ) = (&slot, &value)
+    {
+        for (given, taken) in params.iter().zip(takes) {
+            same(ctx, given, taken)?;
+        }
+        return check_taken(ctx, ret, gives);
+    }
+    for (slot, value) in held(&slot, &value) {
+        check_taken(ctx, slot, value)?;
+    }
+    Ok(())
+}

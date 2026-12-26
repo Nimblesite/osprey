@@ -1,0 +1,79 @@
+// [BUILTIN-LIST-CONSTANT] [MEM-BACKENDS] A long file-scope list of numbers is
+// read as a table. One whose type is written with a width, or as `any`, is
+// also built as a list, and the program gives that list back when it ends:
+// under ARC it stayed behind.
+
+let plain = [
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+    10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+    20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
+    30, 31, 32, 33, 34, 35, 36, 37, 38, 39
+]
+
+let small: List<int8> = [
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+    10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+    20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
+    30, 31, 32, 33, 34, 35, 36, 37, 38, 39
+]
+
+let bytes: List<uint8> = [
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+    10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+    20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
+    30, 31, 32, 33, 34, 35, 36, 37, 38, 39
+]
+
+let halves: List<int32> = [
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+    10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+    20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
+    30, 31, 32, 33, 34, 35, 36, 37, 38, 39
+]
+
+let boxes: List<any> = [
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+    10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+    20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
+    30, 31, 32, 33, 34, 35, 36, 37, 38, 39
+]
+
+fn plainAt(index) = match listGet(plain, index) {
+    Success { value } => "${value}"
+    Error { message: _ } => "none"
+}
+
+fn smallAt(index) = match listGet(small, index) {
+    Success { value } => "${value}"
+    Error { message: _ } => "none"
+}
+
+fn bytesAt(index) = match listGet(bytes, index) {
+    Success { value } => "${value}"
+    Error { message: _ } => "none"
+}
+
+fn halvesAt(index) = match listGet(halves, index) {
+    Success { value } => "${value}"
+    Error { message: _ } => "none"
+}
+
+fn boxesAt(index) = match listGet(boxes, index) {
+    Success { value } => "${value}"
+    Error { message: _ } => "none"
+}
+
+test("a long list of plain numbers is read at every index", fn() => {
+    check("ends", "0 39", "${plainAt(0)} ${plainAt(39)}")
+    check("outside", "none none", "${plainAt(40)} ${plainAt(-1)}")
+})
+
+test("a long list with a written width is read and given back", fn() => {
+    check("int8", "0 39 none", "${smallAt(0)} ${smallAt(39)} ${smallAt(40)}")
+    check("uint8", "31 32 none", "${bytesAt(31)} ${bytesAt(32)} ${bytesAt(-1)}")
+    check("int32", "7 39 none", "${halvesAt(7)} ${halvesAt(39)} ${halvesAt(99)}")
+})
+
+test("a long list of any holds boxes", fn() => {
+    check("any", "0 39 none", "${boxesAt(0)} ${boxesAt(39)} ${boxesAt(40)}")
+})

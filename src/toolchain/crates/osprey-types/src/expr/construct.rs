@@ -165,16 +165,8 @@ impl Checker {
             let dmap: BTreeMap<String, Type> = declared.into_iter().collect();
             for fa in fields {
                 let vt = self.infer_expr(&fa.value, env);
-                match dmap.get(&fa.name) {
-                    // The type of the slot is written, so the value in it is
-                    // converted as an annotated binding's is
-                    // ([TYPE-ANY-INSIDE]).
-                    Some(dt) if written => {
-                        let slot = self.ctx.apply(dt);
-                        self.push_assign(&slot, &vt);
-                    }
-                    Some(dt) => self.push_stored(dt, &vt),
-                    None => {}
+                if let Some(dt) = dmap.get(&fa.name) {
+                    self.push_stored(dt, &vt, written);
                 }
             }
             self.check_ctor_fields(name, fields, &dmap);

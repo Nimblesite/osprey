@@ -220,6 +220,19 @@ pub(crate) fn unify_stored(
     settled::check_stored(ctx, field, value)
 }
 
+/// [`unify_stored`] where the type arguments are written: `field` is then a
+/// type of its own, and a value that differs from it by an `any` is converted
+/// ([TYPE-ANY-INSIDE]).
+pub(crate) fn unify_written(
+    ctx: &mut InferCtx,
+    field: &Type,
+    value: &Type,
+) -> Result<(), TypeError> {
+    let field = ctx.apply(field);
+    unify_assignable(ctx, &field, value)?;
+    settled::check_taken(ctx, &field, value)
+}
+
 fn assign(ctx: &mut InferCtx, expected: &Type, actual: &Type) -> Result<(), TypeError> {
     let (seen_left, seen_right) = ctx.seen_through(expected, actual);
     let (expected, actual) = (seen_left.as_ref(), seen_right.as_ref());

@@ -35,9 +35,16 @@ impl Checker {
         self.record_unify(outcome);
     }
 
-    /// [`crate::unify::unify_stored`], recording any failure as [`Self::push_assign`] does.
-    pub(crate) fn push_stored(&mut self, field: &Type, value: &Type) {
-        let outcome = crate::unify::unify_stored(&mut self.ctx, field, value);
+    /// Check a constructor's `value` against its `field`, recording any failure
+    /// as [`Self::push_assign`] does. `written` tells that the constructor's
+    /// type arguments are.
+    pub(crate) fn push_stored(&mut self, field: &Type, value: &Type, written: bool) {
+        let unify = if written {
+            crate::unify::unify_written
+        } else {
+            crate::unify::unify_stored
+        };
+        let outcome = unify(&mut self.ctx, field, value);
         self.record_unify(outcome);
     }
 

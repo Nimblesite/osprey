@@ -7,6 +7,7 @@ type Holder = { held: { a: any } }
 type Choice = Picked { held: { a: any } } | Nothing
 type Listed<T> = { items: List<T> }
 type Mixed<T> = { one: T, many: List<T> }
+type Made<T> = { seen: T, make: fn(int) -> List<T> }
 
 effect Store {
     swap: fn({ a: any }) -> { a: any }
@@ -15,6 +16,7 @@ effect Store {
 fn field(r: { a: any }) = "${r.a}"
 fn listOf(r: { a: List<any> }) = "${r.a}"
 fn both(r: { a: Option<any>, b: int }) = "${r.a} ${r.b}"
+fn plain(x: int) = [x]
 fn made(x) -> { a: any } = { a: x }
 
 fn swapped() = {
@@ -66,5 +68,7 @@ test("a written type argument converts what the record is given", fn() => {
     let deep = Mixed<List<any>> { one: [4], many: [[5]] }
     check("list", "[1]", "${listed.items}")
     check("mixed", "1 [2, 3]", "${mixed.one} ${mixed.many}")
+    let made = Made<any> { seen: 1, make: plain }
     check("deep", "[4] [[5]]", "${deep.one} ${deep.many}")
+    check("function", "[6] 1", "${made.make(6)} ${made.seen}")
 })
