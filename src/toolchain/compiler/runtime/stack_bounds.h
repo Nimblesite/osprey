@@ -49,7 +49,8 @@ static inline OspStackBounds stack_bounds_self(void) {
   OspStackBounds bounds = {0, 0};
 #if defined(__APPLE__)
   pthread_t self = pthread_self();
-  bounds.high = (uintptr_t)pthread_get_stackaddr_np(self);
+  void *high = pthread_get_stackaddr_np(self);
+  bounds.high = (uintptr_t)high;
   bounds.low = bounds.high - pthread_get_stacksize_np(self);
 #else
 #if defined(__linux__)

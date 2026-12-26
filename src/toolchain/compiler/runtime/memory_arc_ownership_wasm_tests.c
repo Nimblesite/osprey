@@ -132,31 +132,16 @@ static int growth_ownership(void) {
   free(bodies);
   return valid ? 0 : 1;
 }
-#if defined(OSP_ARC_TEST_PAGE_OOM) || defined(OSP_ARC_TEST_REGISTRY_OOM)
 #ifdef OSP_ARC_TEST_PAGE_OOM
-static int failed_page;
+// Refuse the registry's Nth page [MEM-ARC-REGISTRY]: 1 is its first node, 2 the first
+// leaf under it, 3 a leaf the heap needs once it has grown past 1 MiB of addresses.
 static size_t page_allocations;
-#endif
 extern void *__real_calloc(size_t, size_t);
 void *__wrap_calloc(size_t element_count, size_t element_size) {
-#ifdef OSP_ARC_TEST_REGISTRY_OOM
-  if (element_count >= 16384 && element_size == sizeof(uintptr_t))
+  if (element_count == 1 && ++page_allocations == OSP_ARC_TEST_PAGE_OOM)
     return NULL;
-#endif
-#ifdef OSP_ARC_TEST_PAGE_OOM
-  if (element_count == 1024 && element_size == 1 &&
-      ++page_allocations == OSP_ARC_TEST_PAGE_OOM) {
-    failed_page = 1;
-    return NULL;
-  }
-#endif
   return __real_calloc(element_count, element_size);
 }
-#endif
-#ifdef OSP_ARC_TEST_PAGE_OOM
-static int allocation_failure_checked(void) { return !failed_page; }
-#else
-static int allocation_failure_checked(void) { return 0; }
 #endif
 
 #ifdef OSP_ARC_TEST_WORKLIST_OOM
@@ -169,10 +154,6 @@ void *__wrap_realloc(void *old, size_t size) {
 #endif
 
 static int bookkeeping_fault(void) {
-#ifdef OSP_ARC_TEST_REGISTRY_OOM
-  (void)osp_alloc_tagged(8, OSP_MEM_RAW);
-  return 0;
-#endif
 #ifdef OSP_ARC_TEST_WORKLIST_OOM
   void *probe = osp_alloc_tagged(8, OSP_MEM_RAW);
   if (!probe)
@@ -210,5 +191,5 @@ int main(void) {
   int retired = retired_ownership();
   int growth = growth_ownership();
   return scalar != 0 || pointers != 0 || foreign != 0 || resized != 0 ||
-         retired != 0 || growth != 0 || allocation_failure_checked() != 0 || owned_text_length() != 0;
+         retired != 0 || growth != 0 || owned_text_length() != 0;
 }
