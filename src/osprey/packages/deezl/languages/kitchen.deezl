@@ -1,0 +1,59 @@
+// 1. The grammar: first the tokens, then one named form for each thing you can write.
+name    = token ("name",   [letter, many (either [letter, digit])])
+number  = token ("number", [some digit])
+space   = skip [some (among " \t\r\n")]
+comment = skip [word "//", many (except (among "\n"))]
+
+program = syntax "program"
+entry   = syntax "entry"
+amount  = syntax "amount"
+
+menu   = form (program, "menu",   [many entry])
+
+food   = form (entry, "food",   [called ("kind", either [word "meat", word "plant"]), name, word "costs", number])
+dish   = form (entry, "dish",   [word "dish", name, word "for", number, word "{", many amount, word "}"])
+promise = form (entry, "promise", [word "vegetarian", name])
+
+group  = passes (amount, [word "(", amount, word ")"])
+made   = form (amount, "made",   [name])
+plain  = form (amount, "plain",  [number])
+times  = form (amount, "times",  [called ("left", amount), word "*", called ("right", amount)])
+plus   = form (amount, "plus",   [called ("left", amount), word "+", called ("right", amount)])
+
+// 2. The logic over what was read.
+under    = fact "{part} is written in {whole}"
+uses     = fact "{dish} uses {thing}"
+contains_ = fact "{dish} contains {thing}"
+isKnown  = fact "{thing} is on the list"
+isMeat   = fact "{thing} is meat"
+
+rules = [
+    rule ("under-directly", at (under, ["p", "w"]), [has (inside_, ["w", "_", "_", "p"])]),
+    rule ("under-deeper",   at (under, ["p", "w"]), [has (inside_, ["w", "_", "_", "m"]), has (under, ["p", "m"])]),
+    rule ("uses",           at (uses, ["d", "t"]),  [has (dish, ["_", "d", "_", "_", "whole"]), has (under, ["u", "whole"]), has (made, ["_", "t", "u"])]),
+    rule ("contains",       at (contains_, ["d", "t"]), [has (uses, ["d", "t"])]),
+    rule ("contains-inner", at (contains_, ["d", "t"]), [has (uses, ["d", "m"]), has (contains_, ["m", "t"])]),
+    rule ("known-food",     at (isKnown, ["t"]), [has (food, ["_", "_", "t"])]),
+    rule ("known-dish",     at (isKnown, ["t"]), [has (dish, ["_", "t"])]),
+    rule ("meat",           atom (isMeat, [variable "t"]), [holds (food, [variable "_", sym "meat", variable "t"])])]
+
+refusals = [
+    refuse ("{dish} is for nobody. Make it for at least 1.", [has (dish, ["line", "dish", "n"]), Less (variable "n") (int64 1)]),
+    refuse ("There is no {thing}. Say what it costs, or how to make it.", [has (made, ["line", "thing"]), lacks (isKnown, ["thing"])]),
+    refuse ("{dish} contains itself.", [has (dish, ["line", "dish"]), has (contains_, ["dish", "dish"])]),
+    refuse ("{dish} is not vegetarian. It contains {thing}.", [has (promise, ["line", "dish"]), has (contains_, ["dish", "thing"]), has (isMeat, ["thing"])])]
+
+// 3. The Osprey that each form becomes.
+open = "$" + "{"
+output = [
+    writes (menu,    "{entry}"),
+    writes (food,    "{name} () = {number}"),
+    writesList (dish, ", ", "{name} () = foldList ([{amount}], 0, wrapAdd)\nprint \"{name}: ${open}toString ({name} ())} for {number}, ${open}toString (intDiv ({name} (), {number}))} each\""),
+    writes (promise, "// checked: {name} is vegetarian"),
+    writes (made,    "{name} ()"),
+    writes (plain,   "{number}"),
+    writes (times,   "wrapMul ({left}, {right})"),
+    writes (plus,    "wrapAdd ({left}, {right})")]
+
+language = Language(tokens = [name, number, space, comment], grammar = [menu, food, dish, promise, group, made, plain, times, plus], rules = rules, search = [], refusals = refusals)
+write row = byForm (row, output)

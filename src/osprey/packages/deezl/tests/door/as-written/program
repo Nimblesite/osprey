@@ -1,0 +1,15 @@
+place locked
+place closed
+place open
+place jammed
+
+start locked
+
+locked: unlock -> closed
+closed: lock   -> locked
+closed: push   -> open
+open:   pull   -> closed
+open:   slam   -> jammed
+
+get to open
+get to jammed

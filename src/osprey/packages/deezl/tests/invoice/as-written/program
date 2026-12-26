@@ -1,0 +1,12 @@
+// Cells can come in any order. Money is in pence.
+total: money = net + tax
+tax: money = net * vat
+net: money = seats * price
+
+seats: number = 12
+price: money = 450
+vat: percent = 20
+spare: number = 99
+
+show net
+show total

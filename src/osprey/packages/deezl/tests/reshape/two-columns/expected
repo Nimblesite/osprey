@@ -1,0 +1,5 @@
+Line 2: There are two columns called x.
+  x is a column from line 2
+    x: number at id (line 2)
+  x is a column from line 1
+    x: text at status = "a" (line 1)

@@ -1,0 +1,528 @@
+// The part of every report that does not depend on what its author wrote: reading bank files, adding up, drawing.
+// Money is a whole number of cents from the first step to the last, so nothing is ever rounded on the way.
+
+// ---- what the author's program fills in
+type Word =
+    text : string
+    kind : string
+    percent : int
+    rest : string
+type Settings =
+    title : string
+    symbol : string
+    look : string
+    dayFirst : bool
+    within : int
+    dates : List<string>
+    details : List<string>
+    amounts : List<string>
+    paidOut : List<string>
+    paidIn : List<string>
+    charged : List<string>
+    balances : List<string>
+    accounts : List<string>
+    moved : List<string>
+    words : List<Word>
+    groups : Map<string, List<string>>
+    income : List<string>
+    deductible : List<string>
+    budgets : Map<string, int>
+    repeatedOnce : bool
+    opens : Map<string, string>
+    closes : Map<string, string>
+
+// ---- small helpers
+part (a, b) = try (intDiv (a, b)) ?: 0
+left (a, b) = try (a % b) ?: 0
+at (items, i, otherwise) = listGet (items, i) ?: otherwise
+isAny (names, name) = listContains (mapList (names, \n => toUpperCase (trim n)), toUpperCase (trim name))
+sum numbers = foldList (numbers, 0, \(a, b) => wrapAdd (a, b))
+bigger (a, b) = if a > b => a else b
+size n = if n < 0 => wrapSub (0, n) else n
+two n = padStart (toString n, 2, "0") ?: toString n
+put (text, old, new) = replace (text, old, new) ?: text
+cut (text, by) = split (text, by) ?: [text]
+order (a, b) = if a < b => -1 else if a > b => 1 else 0
+present texts = filterList (texts, \text => text != "")
+
+// ---- days: counted from 1 January 1970, so a gap between two dates is a subtraction
+dayNumber (y, m, d) =
+    year = if m <= 2 => wrapSub (y, 1) else y
+    era = part (year, 400)
+    ofEra = wrapSub (year, wrapMul (era, 400))
+    month = if m > 2 => wrapSub (m, 3) else wrapAdd (m, 9)
+    ofYear = wrapAdd (part (wrapAdd (wrapMul (153, month), 2), 5), wrapSub (d, 1))
+    days = wrapAdd (wrapAdd (wrapMul (ofEra, 365), part (ofEra, 4)), wrapSub (ofYear, part (ofEra, 100)))
+    wrapSub (wrapAdd (wrapMul (era, 146097), days), 719468)
+monthNames = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec"
+monthName m = at (cut (monthNames, " "), wrapSub (m, 1), "")
+isLeap y = left (y, 4) == 0 && (left (y, 100) != 0 || left (y, 400) == 0)
+daysIn (y, m) = if m == 2 => if isLeap y => 29 else 28 else if m == 4 || m == 6 || m == 9 || m == 11 => 30 else 31
+
+type Day =
+    year : int
+    month : int
+    date : int
+noDay = Day(year = 0, month = 0, date = 0)
+isDay day = day.year > 0
+numberOf day = dayNumber (day.year, day.month, day.date)
+monthOf day = wrapAdd (wrapMul (day.year, 12), wrapSub (day.month, 1))
+monthLabel n = monthName (wrapAdd (left (n, 12), 1)) + " " + toString (part (n, 12))
+shownDay day = toString day.date + " " + monthName day.month + " " + toString day.year
+
+wholeNumber text = if text != "" && foldList (cut ("0 1 2 3 4 5 6 7 8 9", " "), text, \(rest, digit) => put (rest, digit, "")) == "" && length text < 14 => parseInt text ?: -1 else -1
+monthCalled text = foldList (range (1, 13) |> toList, 0, \(found, m) => if length text >= 3 && toLowerCase (take (text, 3)) == toLowerCase (monthName m) => m else found)
+fullYear y = if y >= 0 && y < 100 => wrapAdd (2000, y) else y
+checkedDay (y, m, d) = if y >= 1970 && y < 2200 && m >= 1 && m <= 12 && d >= 1 && d <= daysIn (y, m) => Day(year = y, month = m, date = d) else noDay
+
+// 2026-03-05, 05/03/2026, 5.3.26, 5 Mar 2026, 05-Mar-26, Mar 5, 2026 and 20260305
+readDay (text, dayFirst) =
+    plain = foldList (["/", "-", ".", ",", "T"], trim text, \(all, mark) => put (all, mark, " "))
+    parts = present (cut (plain, " "))
+    a = at (parts, 0, "")
+    b = at (parts, 1, "")
+    c = at (parts, 2, "")
+    x = wholeNumber a
+    y = wholeNumber b
+    z = wholeNumber c
+    if
+        length parts == 1 && length a == 8 => checkedDay (part (x, 10000), left (part (x, 100), 100), left (x, 100))
+        length parts < 3 => noDay
+        length a == 4 => checkedDay (x, y, z)
+        monthCalled b > 0 => checkedDay (fullYear z, monthCalled b, x)
+        monthCalled a > 0 => checkedDay (fullYear z, monthCalled a, y)
+        dayFirst => checkedDay (fullYear z, y, x)
+        else => checkedDay (fullYear z, x, y)
+
+// ---- money: £1,234.56, -45, (45.00), 45.00-, 1.234,56, 12.5 DR. Anything that could be read two ways is not read
+type Money = Cents int | Unclear
+readMoney text =
+    upper = toUpperCase (trim text)
+    minus = startsWith (upper, "(") || contains (upper, "-") || contains (upper, "−") || endsWith (upper, "DR")
+    digits = foldList (["(", ")", "-", "−", "+", "£", "$", "€", "GBP", "EUR", "USD", "AUD", "DR", "CR", " ", "'", "\u{a0}"], upper, \(all, mark) => put (all, mark, ""))
+    match centsOf digits
+        Cents n => Cents (if minus => wrapSub (0, n) else n)
+        Unclear => Unclear
+centsOf digits =
+    commas = cut (digits, ",")
+    dots = cut (digits, ".")
+    if
+        length commas == 1 && length dots == 1 => pounds (digits, "00")
+        length commas == 1 && length dots == 2 => pounds (at (dots, 0, ""), at (dots, 1, ""))
+        length dots == 1 && length commas == 2 && length (at (commas, 1, "")) != 3 => pounds (at (commas, 0, ""), at (commas, 1, ""))
+        length dots == 1 && inThrees commas => pounds (join (commas, ""), "00")
+        length dots == 2 && inThrees (cut (at (dots, 0, ""), ",")) => pounds (put (at (dots, 0, ""), ",", ""), at (dots, 1, ""))
+        length commas == 2 && inThrees (cut (at (commas, 0, ""), ".")) => pounds (put (at (commas, 0, ""), ".", ""), at (commas, 1, ""))
+        else => Unclear
+inThrees groups = length groups > 1 && length (at (groups, 0, "")) <= 3 && at (groups, 0, "") != "" && foldList (listDrop (groups, 1), true, \(fine, group) => fine && length group == 3)
+pounds (whole, after) =
+    a = if whole == "" => 0 else wholeNumber whole
+    b = if length after == 1 => wrapMul (wholeNumber after, 10) else wholeNumber after
+    if a < 0 || b < 0 || length after > 2 || a > 9999999999 => Unclear else Cents (wrapAdd (wrapMul (a, 100), b))
+
+cents text = match readMoney text
+    Cents n => n
+    Unclear => 0
+inThousands digits = if length digits <= 3 => digits else inThousands (take (digits, wrapSub (length digits, 3))) + "," + drop (digits, wrapSub (length digits, 3))
+exact (symbol, cents) = (if cents < 0 => "−" else "") + symbol + inThousands (toString (part (size cents, 100))) + "." + two (left (size cents, 100))
+rounded (symbol, cents) = (if cents < 0 => "−" else "") + symbol + inThousands (toString (part (wrapAdd (size cents, 50), 100)))
+
+// ---- a CSV record: quoted cells may hold the separator, doubled quotes and new lines
+cells (text, by, i, quoted, cell, found) = if
+    i >= length text => listAppend (found, trim cell)
+    quoted && here (text, i) == "\"" && here (text, wrapAdd (i, 1)) == "\"" => cells (text, by, wrapAdd (i, 2), true, cell + "\"", found)
+    here (text, i) == "\"" => cells (text, by, wrapAdd (i, 1), !quoted, cell, found)
+    !quoted && here (text, i) == by => cells (text, by, wrapAdd (i, 1), false, "", listAppend (found, trim cell))
+    else => cells (text, by, wrapAdd (i, 1), quoted, cell + here (text, i), found)
+here (text, i) = substring (text, i, wrapAdd (i, 1)) ?: ""
+separatorOf text = foldList ([";", "\t"], ",", \(best, by) => if length (cut (text, by)) > length (cut (text, best)) => by else best)
+
+type Record =
+    line : int
+    text : string
+type Joining =
+    done : List<Record>
+    open : string
+    line : int
+isOpen text = left (length (cut (text, "\"")), 2) == 0
+joinLine (all, text, line) =
+    whole = if all.open == "" => text else all.open + "\n" + text
+    from = if all.open == "" => line else all.line
+    if isOpen whole => all(open = whole, line = from) else Joining(done = listAppend (all.done, Record(line = from, text = whole)), open = "", line = 0)
+records text =
+    every = lines text
+    joined = foldList (range (0, length every) |> toList, Joining(done = [], open = "", line = 0), \(all, i) => joinLine (all, put (at (every, i, ""), "\r", ""), wrapAdd (i, 1)))
+    if joined.open == "" => joined.done else listAppend (joined.done, Record(line = joined.line, text = joined.open))
+
+// ---- bank files, one after the other. A row that cannot be read is kept with the reason
+type Heads =
+    by : string
+    date : int
+    details : int
+    amount : int
+    paidOut : int
+    paidIn : int
+    charged : int
+    balance : int
+type Entry =
+    file : int
+    account : string
+    line : int
+    day : Day
+    text : string
+    cents : int
+    balance : Money
+type Trouble =
+    line : int
+    why : string
+    text : string
+type Files =
+    count : int
+    account : string
+    columns : Heads
+    reading : bool
+    entries : List<Entry>
+    troubles : List<Trouble>
+noColumns = Heads(by = ",", date = -1, details = -1, amount = -1, paidOut = -1, paidIn = -1, charged = -1, balance = -1)
+columnOf (heads, names) = foldList (range (0, length heads) |> toList, -1, \(found, i) => if found < 0 && isAny (names, at (heads, i, "")) => i else found)
+columnsOf (s, heads, by) = Heads(by = by, date = columnOf (heads, s.dates), details = columnOf (heads, s.details), amount = columnOf (heads, s.amounts), paidOut = columnOf (heads, s.paidOut), paidIn = columnOf (heads, s.paidIn), charged = columnOf (heads, s.charged), balance = columnOf (heads, s.balances))
+isHeading c = c.date >= 0 && (c.amount >= 0 || c.paidOut >= 0 || c.paidIn >= 0 || c.charged >= 0)
+
+readFiles (s, text) = foldList (records text, Files(count = 0, account = "", columns = noColumns, reading = false, entries = [], troubles = []), \(all, one) => readRecord (s, all, one))
+readRecord (s, all, one) =
+    by = separatorOf one.text
+    row = cells (one.text, by, 0, false, "", [])
+    heads = columnsOf (s, row, by)
+    if
+        join (row, "") == "" => all
+        isHeading heads => all(count = wrapAdd (all.count, 1), columns = heads, reading = true, account = if all.account == "" || all.reading => "File ${wrapAdd (all.count, 1)}" else all.account)
+        isAny (s.accounts, at (row, 0, "")) => all(account = at (row, 1, ""), reading = false)
+        !all.reading => all
+        else => readEntry (s, all, one, cells (one.text, all.columns.by, 0, false, "", []))
+trouble (all, one, why) = all(troubles = listAppend (all.troubles, Trouble(line = one.line, why = why, text = one.text)))
+readEntry (s, all, one, row) =
+    c = all.columns
+    day = readDay (at (row, c.date, ""), s.dayFirst)
+    amount = amountOf (c, row)
+    if !(isDay day) => trouble (all, one, "no date I can read") else match amount
+        Unclear => trouble (all, one, "no amount I can read")
+        Cents n => all(entries = listAppend (all.entries, Entry(file = all.count, account = all.account, line = one.line, day = day, text = at (row, c.details, ""), cents = n, balance = moneyIn (row, c.balance))))
+moneyIn (row, i) = if i < 0 || at (row, i, "") == "" => Unclear else readMoney (at (row, i, ""))
+isGiven (row, i) = i >= 0 && at (row, i, "") != "" && !(isNothing (moneyIn (row, i)))
+isNothing money = match money
+    Cents n => n == 0
+    Unclear => false
+turned (money, change) = match money
+    Cents n => Cents (change n)
+    Unclear => Unclear
+amountOf (c, row) = if
+    isGiven (row, c.paidOut) && isGiven (row, c.paidIn) => Unclear
+    isGiven (row, c.paidOut) => turned (moneyIn (row, c.paidOut), \n => wrapSub (0, size n))
+    isGiven (row, c.paidIn) => turned (moneyIn (row, c.paidIn), size)
+    isGiven (row, c.charged) => turned (moneyIn (row, c.charged), \n => wrapSub (0, n))
+    else => moneyIn (row, c.amount)
+
+// ---- the same payment in two exports counts once. Two equal payments inside one export are two payments
+type Once =
+    seen : Map<string, int>
+    kept : List<Entry>
+    again : List<Entry>
+nameOf entry = join ([entry.account, toString (numberOf entry.day), toString entry.cents, toUpperCase (join (present (cut (entry.text, " ")), " "))], "|")
+countOnce (s, all, entry) =
+    inFile = nameOf entry + "|file " + toString entry.file
+    nth = if s.repeatedOnce => 1 else wrapAdd (mapGet (all.seen, inFile) ?: 0, 1)
+    identity = nameOf entry + "|" + toString nth
+    seen = mapSet (all.seen, inFile, nth)
+    if mapContains (all.seen, identity) => all(seen = seen, again = listAppend (all.again, entry)) else Once(seen = mapSet (seen, identity, 1), kept = listAppend (all.kept, entry), again = all.again)
+
+// ---- money moved between the author's own accounts is neither earned nor spent
+type Moves =
+    paired : List<int>
+    alone : List<Entry>
+holdsAny (words, text) = foldList (words, false, \(found, word) => found || contains (toUpperCase text, toUpperCase word))
+otherSide (s, entries, used, one) = foldList (entries, 0, \(found, other) => if found == 0 && other.account != one.account && wrapAdd (other.cents, one.cents) == 0 && size (wrapSub (numberOf other.day, numberOf one.day)) <= s.within && holdsAny (s.moved, other.text) && !(listContains (used, other.line)) => other.line else found)
+pairMove (s, entries, all, one) = if listContains (all.paired, one.line) => all else
+    other = otherSide (s, entries, all.paired, one)
+    if other == 0 => all(alone = listAppend (all.alone, one)) else all(paired = listConcat (all.paired, [one.line, other]))
+movesOf (s, entries) =
+    moves = filterList (entries, \one => holdsAny (s.moved, one.text))
+    foldList (moves, Moves(paired = [], alone = []), \(all, one) => pairMove (s, moves, all, one))
+
+// ---- the books: every payment, sorted into the author's own kinds. A split is exact, the rest takes the odd cent
+type Share =
+    kind : string
+    cents : int
+    entry : Entry
+type Book =
+    settings : Settings
+    entries : List<Entry>
+    known : List<Entry>
+    shares : List<Share>
+    again : List<Entry>
+    alone : List<Entry>
+    moved : int
+    troubles : List<Trouble>
+    files : int
+notSorted = "not sorted"
+noWord = Word(text = "", kind = notSorted, percent = 100, rest = "")
+wordFor (words, text) = foldList (words, noWord, \(best, word) => if length word.text > length best.text && contains (toUpperCase text, toUpperCase word.text) => word else best)
+percentOf (cents, percent) = if cents < 0 => wrapSub (0, percentOf (wrapSub (0, cents), percent)) else part (wrapAdd (wrapMul (cents, percent), 50), 100)
+sharesOf (words, entry) =
+    word = wordFor (words, entry.text)
+    first = percentOf (entry.cents, word.percent)
+    if word.percent == 100 => [Share(kind = word.kind, cents = entry.cents, entry = entry)] else [Share(kind = word.kind, cents = first, entry = entry), Share(kind = word.rest, cents = wrapSub (entry.cents, first), entry = entry)]
+open (s, text) =
+    files = readFiles (s, text)
+    once = foldList (files.entries, Once(seen = [=>], kept = [], again = []), \(all, entry) => countOnce (s, all, entry))
+    kept = listSortBy (once.kept, \(a, b) => order (numberOf a.day, numberOf b.day))
+    moves = movesOf (s, kept)
+    counted = filterList (kept, \one => !(listContains (moves.paired, one.line)) && !(foldList (moves.alone, false, \(found, other) => found || other.line == one.line)))
+    Book(settings = s, entries = counted, known = kept, shares = foldList (counted, [], \(all, one) => listConcat (all, sharesOf (s.words, one))), again = once.again, alone = moves.alone, moved = part (length moves.paired, 2), troubles = files.troubles, files = files.count)
+
+// ---- adding up. A name is income, spending, kept, unsorted, one of the author's kinds, or a group of them
+groupsOf (s, kind) = mapGet (s.groups, kind) ?: [kind]
+isIncome (s, kind) = listContains (s.income, kind)
+// a payment with no kind still counts, as money in or money out, so in minus out is always what was kept
+cameIn (s, one) = isIncome (s, one.kind) || one.kind == notSorted && one.cents > 0
+belongs (s, name, one) = match name
+    "kept" => true
+    "income" => cameIn (s, one)
+    "unsorted" => one.kind == notSorted
+    "spending" => !(cameIn (s, one))
+    "deductible" => foldList (groupsOf (s, one.kind), false, \(found, group) => found || listContains (s.deductible, group))
+    _ => listContains (groupsOf (s, one.kind), name)
+isEarned (s, name) = name == "kept" || name == "income" || name == "unsorted" || isIncome (s, name)
+sharesIn (book, name) = filterList (book.shares, \one => belongs (book.settings, name, one))
+facing (s, name, cents) = if isEarned (s, name) => cents else wrapSub (0, cents)
+totalOf (book, name) = facing (book.settings, name, sum (mapList (sharesIn (book, name), \one => one.cents)))
+inMonth (shares, month) = filterList (shares, \one => monthOf one.entry.day == month)
+noEntry = Entry(file = 0, account = "", line = 0, day = Day(year = 1970, month = 1, date = 1), text = "", cents = 0, balance = Unclear)
+firstEntry book = at (book.entries, 0, noEntry)
+lastEntry book = at (book.entries, wrapSub (length book.entries, 1), noEntry)
+monthsIn book =
+    from = firstEntry book
+    to = lastEntry book
+    range (monthOf from.day, wrapAdd (monthOf to.day, 1)) |> toList
+
+// ---- what repeats: the same payee, about a month apart, three times or more
+type Regular =
+    payee : string
+    kind : string
+    last : Entry
+    before : int
+    times : int
+payeeOf text = join (present (filterList (cut (toLowerCase text, " "), \word => !(hasDigit word) && !(contains (word, "*")))), " ")
+hasDigit word = foldList (cut ("0 1 2 3 4 5 6 7 8 9", " "), false, \(found, digit) => found || contains (word, digit))
+called text = join (mapList (cut (payeeOf text, " "), \word => toUpperCase (take (word, 1)) + drop (word, 1)), " ")
+nameFor entry = if payeeOf entry.text == "" => entry.text else called entry.text
+payees book = foldList (book.entries, [], \(found, one) => if one.cents >= 0 || listContains (found, payeeOf one.text) => found else listAppend (found, payeeOf one.text))
+monthly entries = length entries >= 3 && foldList (range (1, length entries) |> toList, true, \(fine, i) => fine && aMonthApart (at (entries, wrapSub (i, 1), noEntry), at (entries, i, noEntry)))
+aMonthApart (a, b) =
+    gap = wrapSub (numberOf b.day, numberOf a.day)
+    gap >= 25 && gap <= 36
+regularOf book = foldList (payees book, [], \(found, payee) => addRegular (book, found, filterList (book.entries, \one => one.cents < 0 && payeeOf one.text == payee)))
+addRegular (book, found, entries) = if !(monthly entries) => found else
+    last = at (entries, wrapSub (length entries, 1), noEntry)
+    first = at (entries, 0, noEntry)
+    word = wordFor (book.settings.words, last.text)
+    listAppend (found, Regular(payee = nameFor last, kind = word.kind, last = last, before = size first.cents, times = length entries))
+
+// ---- do the books balance?
+type Account =
+    name : string
+    opening : Money
+    inside : int
+    out : int
+    closing : Money
+    verdict : string
+accountNames book = foldList (book.known, [], \(found, one) => if listContains (found, one.account) => found else listAppend (found, one.account))
+given (amounts, name) = match mapGet (amounts, name)
+    Success text => readMoney text
+    Error _ => Unclear
+accountOf (book, name) =
+    entries = filterList (book.known, \one => one.account == name)
+    opening = given (book.settings.opens, name)
+    closing = given (book.settings.closes, name)
+    change = sum (mapList (entries, \one => one.cents))
+    Account(name = name, opening = opening, inside = sum (mapList (entries, \one => bigger (one.cents, 0))), out = sum (mapList (entries, \one => bigger (wrapSub (0, one.cents), 0))), closing = closing, verdict = verdictOf (book.settings.symbol, opening, change, closing))
+verdictOf (symbol, opening, change, closing) = match opening
+    Unclear => "No balance given"
+    Cents a => match closing
+        Unclear => "Should close at " + exact (symbol, wrapAdd (a, change))
+        Cents b => if wrapAdd (a, change) == b => "Balances to the cent" else "Out by " + exact (symbol, wrapSub (b, wrapAdd (a, change)))
+
+// ---- what a page is made of
+type Figure =
+    label : string
+    value : string
+    under : string
+type Bar =
+    name : string
+    cents : int
+    detail : string
+type Block = Chapter string | Say string | Lead string | Quote string | Figures (List<Figure>) | Bars string (List<Bar>) | Columns string string int (List<Bar>) | Line string (List<Bar>) | Table string (List<string>) (List<List<string>>) | Note string string | Beside
+titled text = toUpperCase (take (text, 1)) + drop (text, 1)
+labelOf name = match name
+    "income" => "Money in"
+    "spending" => "Money out"
+    "kept" => "Kept"
+    "unsorted" => "Not sorted yet"
+    "deductible" => "Tax deductible"
+    _ => titled name
+countWord (n, one, many) = if n == 1 => "1 " + one else toString n + " " + many
+shareText (cents, all) = if all == 0 => "0%" else toString (part (wrapAdd (wrapMul (cents, 100), part (all, 2)), all)) + "%"
+dearestMonth book = foldList (monthsIn book, at (monthsIn book, 0, 0), \(best, month) => if spentIn (book, "spending", month) > spentIn (book, "spending", best) => month else best)
+spentIn (book, name, month) = facing (book.settings, name, sum (mapList (inMonth (sharesIn (book, name), month), \one => one.cents)))
+
+// what {name} and {name aspect} say inside a text
+said (book, name, aspect) =
+    s = book.settings
+    match aspect
+        "share" => shareText (totalOf (book, name), if isEarned (s, name) => totalOf (book, "income") else totalOf (book, "spending"))
+        "monthly" => rounded (s.symbol, part (totalOf (book, name), length (monthsIn book)))
+        "exactly" => exact (s.symbol, totalOf (book, name))
+        "budget" => exact (s.symbol, mapGet (s.budgets, name) ?: 0)
+        "over" => exact (s.symbol, overBudget (book, name))
+        "payments" => countWord (length (sharesIn (book, name)), "payment", "payments")
+        _ => saidPlainly (book, name)
+overBudget (book, name) = sum (mapList (monthsIn book, \month => bigger (wrapSub (spentIn (book, name, month), mapGet (book.settings.budgets, name) ?: 0), 0)))
+saidPlainly (book, name) =
+    from = firstEntry book
+    to = lastEntry book
+    match name
+        "first" => shownDay from.day
+        "last" => shownDay to.day
+        "months" => countWord (length (monthsIn book), "month", "months")
+        "payments" => countWord (length book.entries, "payment", "payments")
+        "dearest" => monthLabel (dearestMonth book)
+        "regular" => rounded (book.settings.symbol, sum (mapList (regularOf book, \one => (\last => size last.cents) one.last)))
+        _ => rounded (book.settings.symbol, totalOf (book, name))
+
+figure (book, name) = Figure(label = labelOf name, value = rounded (book.settings.symbol, totalOf (book, name)), under = if name == "income" || name == "spending" => countWord (length (sharesIn (book, name)), "payment", "payments") else if isEarned (book.settings, name) => said (book, name, "share") + " of money in" else said (book, name, "share") + " of money out")
+kindsUnder (book, name) = foldList (sharesIn (book, name), [], \(found, one) => if listContains (found, one.kind) => found else listAppend (found, one.kind))
+largestFirst bars = listSortBy (bars, \(a, b) => order (b.cents, a.cents))
+byKind (book, name) = largestFirst (mapList (kindsUnder (book, name), \kind => kindBar (book, name, kind)))
+kindBar (book, name, kind) =
+    shares = filterList (sharesIn (book, name), \one => one.kind == kind)
+    cents = facing (book.settings, name, sum (mapList (shares, \one => one.cents)))
+    Bar(name = titled kind, cents = cents, detail = shareText (cents, totalOf (book, name)))
+byPayee (book, name) =
+    shares = sharesIn (book, name)
+    names = foldList (shares, [], \(found, one) => if listContains (found, nameFor one.entry) => found else listAppend (found, nameFor one.entry))
+    listTake (largestFirst (mapList (names, \payee => payeeBar (book, name, payee, filterList (shares, \one => nameFor one.entry == payee)))), 8)
+payeeBar (book, name, payee, shares) = Bar(name = payee, cents = facing (book.settings, name, sum (mapList (shares, \one => one.cents))), detail = countWord (length shares, "payment", "payments"))
+byMonth (book, name) = mapList (monthsIn book, \month => Bar(name = monthLabel month, cents = spentIn (book, name, month), detail = ""))
+over (what, group) = labelOf what + " by " + group
+
+drawn (book, what, group, shape) =
+    bars = match group
+        "month" => byMonth (book, what)
+        "payee" => byPayee (book, what)
+        _ => byKind (book, what)
+    match shape
+        "columns" => Columns (over (what, group)) book.settings.symbol (mapGet (book.settings.budgets, what) ?: 0) bars
+        "line" => Line (over (what, group)) bars
+        _ => Bars (over (what, group)) bars
+
+rowOf (symbol, one) =
+    entry = one.entry
+    [shownDay entry.day, nameFor entry, titled one.kind, exact (symbol, one.cents)]
+biggest (book, n) =
+    symbol = book.settings.symbol
+    Table ("The ${n} largest payments") ["Day", "Payee", "Kind", "Amount"] (mapList (listTake (listSortBy (sharesIn (book, "spending"), \(a, b) => order (a.cents, b.cents)), n), \one => rowOf (symbol, one)))
+nextDay entry = shownDay (dayAfterMonth entry.day)
+dayAfterMonth day = if day.month == 12 => Day(year = wrapAdd (day.year, 1), month = 1, date = day.date) else Day(year = day.year, month = wrapAdd (day.month, 1), date = if day.date > daysIn (day.year, wrapAdd (day.month, 1)) => daysIn (day.year, wrapAdd (day.month, 1)) else day.date)
+regularRow (symbol, one) =
+    last = one.last
+    now = size last.cents
+    [one.payee, titled one.kind, exact (symbol, now), if now == one.before => "Same" else if now > one.before => "Up " + exact (symbol, wrapSub (now, one.before)) else "Down " + exact (symbol, wrapSub (one.before, now)), nextDay last]
+budgetRow (book, symbol, name) =
+    limit = mapGet (book.settings.budgets, name) ?: 0
+    months = filterList (monthsIn book, \month => spentIn (book, name, month) > limit)
+    [titled name, exact (symbol, limit), rounded (symbol, part (totalOf (book, name), length (monthsIn book))), if isEmpty months => "Kept every month" else "Over in " + join (mapList (months, monthLabel), ", ")]
+accountRow (symbol, one) = [one.name, shownMoney (symbol, one.opening), exact (symbol, one.inside), exact (symbol, one.out), shownMoney (symbol, one.closing), one.verdict]
+shownMoney (symbol, money) = match money
+    Cents n => exact (symbol, n)
+    Unclear => "Not given"
+listed (book, what) =
+    symbol = book.settings.symbol
+    match what
+        "regular" => Table "Payments that come back every month" ["Payee", "Kind", "Now", "Since the first", "Expect it on"] (mapList (regularOf book, \one => regularRow (symbol, one)))
+        "budgets" => Table "Budgets" ["Kind", "Budget a month", "Average month", "Result"] (mapList (mapKeys book.settings.budgets, \name => budgetRow (book, symbol, name)))
+        "accounts" => Table "Accounts" ["Account", "Opening", "In", "Out", "Closing", "Check"] (mapList (accountNames book, \name => accountRow (symbol, accountOf (book, name))))
+        _ => Table (labelOf what) ["Day", "Payee", "Kind", "Amount"] (mapList (sharesIn (book, what), \one => rowOf (symbol, one)))
+passes (book, name, isOver, limit) = if isOver => totalOf (book, name) > limit else totalOf (book, name) < limit
+
+// ---- what was left out, always shown. Nothing disappears without a line here
+rowToSee (symbol, why, one) = ["Line " + toString one.line, why, shownDay one.day + ", " + one.text + ", " + exact (symbol, one.cents)]
+leftOut book =
+    symbol = book.settings.symbol
+    unsorted = filterList (book.shares, \one => one.kind == notSorted)
+    rows = foldList ([mapList (book.troubles, \one => ["Line " + toString one.line, "It has " + one.why, one.text]), mapList (book.again, \one => rowToSee (symbol, "It repeats a row, counted once", one)), mapList (book.alone, \one => rowToSee (symbol, "Moved, but the other account does not show it", one)), mapList (unsorted, \one => rowToSee (symbol, "No kind fits it yet", one.entry))], [], \(all, more) => listConcat (all, more))
+    if isEmpty rows => [] else [Table "Rows to look at" ["Where", "Why", "What it says"] rows]
+
+// ---- drawing: every text is escaped, so a payee can never become part of the page
+safe text = foldList ([["&", "&amp;"], ["<", "&lt;"], [">", "&gt;"], ["\"", "&quot;"]], text, \(all, pair) => put (all, at (pair, 0, ""), at (pair, 1, "")))
+tag (name, class, inside) = "<" + name + (if class == "" => "" else " class=\"" + class + "\"") + ">" + inside + "</" + name + ">"
+widest bars = foldList (bars, 1, \(most, one) => bigger (most, size one.cents))
+barRow (symbol, most, one) = tag ("li", "", tag ("span", "name", safe one.name) + tag ("span", "track", "<i style=\"width:" + toString (bigger (part (wrapMul (size one.cents, 100), most), 1)) + "%\"></i>") + tag ("b", "", exact (symbol, one.cents)) + tag ("small", "", one.detail))
+columnOne (symbol, most, limit, highest, one) =
+    class = (if limit > 0 && one.cents > limit => "over" else if one.cents == highest => "top" else "")
+    tag ("li", class, tag ("b", "", rounded (symbol, one.cents)) + "<i style=\"height:" + toString (bigger (part (wrapMul (bigger (one.cents, 0), 170), most), 2)) + "px\"></i>" + tag ("span", "", take (one.name, 3)))
+columnsHtml (title, symbol, limit, bars) =
+    most = bigger (widest bars, limit)
+    line = if limit == 0 => "" else "<u style=\"bottom:" + toString (wrapAdd (part (wrapMul (limit, 170), most), 27)) + "px\"><em>Budget " + rounded (symbol, limit) + "</em></u>"
+    tag ("figure", "", tag ("figcaption", "", safe title) + "<div class=\"columns\">" + line + tag ("ol", "", join (mapList (bars, \one => columnOne (symbol, most, limit, widest bars, one)), "")) + "</div>")
+across (bars, i) = wrapAdd (part (wrapMul (i, 560), bigger (wrapSub (length bars, 1), 1)), 40)
+lowestOf bars = foldList (bars, 0, \(least, one) => if one.cents < least => one.cents else least)
+upTo (bars, cents) = wrapSub (170, part (wrapMul (wrapSub (cents, lowestOf bars), 130), bigger (wrapSub (foldList (bars, 1, \(most, one) => bigger (most, one.cents)), lowestOf bars), 1)))
+spotted (bars, draw) = mapList (range (0, length bars) |> toList, \i => draw (across (bars, i), at (bars, i, Bar(name = "", cents = 0, detail = ""))))
+mark (symbol, bars, x, one) =
+    y = upTo (bars, one.cents)
+    "<circle cx=\"${x}\" cy=\"${y}\" r=\"5\"/><text x=\"${x}\" y=\"${wrapSub (y, 14)}\">" + rounded (symbol, one.cents) + "</text><text class=\"dim\" x=\"${x}\" y=\"205\">" + take (one.name, 3) + "</text>"
+lineHtml (symbol, title, bars) =
+    points = join (spotted (bars, \(x, one) => toString x + "," + toString (upTo (bars, one.cents))), " ")
+    marks = join (spotted (bars, \(x, one) => mark (symbol, bars, x, one)), "")
+    tag ("figure", "", tag ("figcaption", "", safe title) + "<svg viewBox=\"0 0 640 215\" role=\"img\" aria-label=\"" + safe title + "\"><polyline points=\"" + points + "\"/>" + marks + "</svg>")
+isAmount cell = endsWith (cell, "%") || contains (cell, ".") && length cell < 16
+cellHtml (head, cell) = "<td" + (if isAmount cell => " class=\"n\"" else "") + " data-l=\"" + safe head + "\">" + safe cell + "</td>"
+tableHtml (title, heads, rows) = if isEmpty rows => tag ("figure", "", tag ("figcaption", "", safe title) + tag ("p", "", "Nothing to show.")) else tag ("figure", "", tag ("figcaption", "", safe title) + tag ("table", "", tag ("thead", "", tag ("tr", "", join (mapList (heads, \head => tag ("th", "", safe head)), ""))) + tag ("tbody", "", join (mapList (rows, \row => tag ("tr", "", join (mapList (range (0, length row) |> toList, \i => cellHtml (at (heads, i, ""), at (row, i, ""))), ""))), ""))))
+figureHtml one = tag ("div", "", tag ("dt", "", safe one.label) + tag ("dd", "", one.value + tag ("small", "", one.under)))
+blockHtml (symbol, block) = match block
+    Chapter text => tag ("h2", "", safe text)
+    Say text => tag ("p", "", safe text)
+    Lead text => tag ("p", "lead", safe text)
+    Quote text => tag ("blockquote", "", safe text)
+    Figures all => tag ("dl", "", join (mapList (all, figureHtml), ""))
+    Bars title bars => tag ("figure", "", tag ("figcaption", "", safe title) + tag ("ul", "bars", join (mapList (bars, \one => barRow (symbol, widest bars, one)), "")))
+    Columns title _ limit bars => columnsHtml (title, symbol, limit, bars)
+    Line title bars => lineHtml (symbol, title, bars)
+    Table title heads rows => tableHtml (title, heads, rows)
+    Note tone text => if text == "" => "" else tag ("aside", tone, safe text)
+    Beside => ""
+isBeside block = match block
+    Beside => true
+    _ => false
+type Page =
+    html : string
+    waiting : int
+addBlock (symbol, page, block) = if isBeside block => page(html = page.html + "<div class=\"beside\">", waiting = 2) else page(html = page.html + blockHtml (symbol, block) + (if page.waiting == 1 => "</div>" else ""), waiting = bigger (wrapSub (page.waiting, 1), 0))
+
+colours look = match look
+    "night" => "--bg:#10131c;--ink:#f3f1ea;--dim:#a9adba;--band:#2a1f5c;--on:#fff;--main:#a48bff;--mark:#ffb454;--soft:#1c2130"
+    "orchard" => "--bg:#fff;--ink:#17231a;--dim:#58665b;--band:#1f5b3a;--on:#fff;--main:#2f8a57;--mark:#d9472b;--soft:#eef5ef"
+    "brick" => "--bg:#fff;--ink:#24130f;--dim:#6f5a54;--band:#a5321f;--on:#fff;--main:#c4472f;--mark:#1d4e89;--soft:#f8efec"
+    _ => "--bg:#fff;--ink:#0d2137;--dim:#54677b;--band:#0b4f8a;--on:#fff;--main:#1673c4;--mark:#f0592a;--soft:#edf4fa"
+styles = "*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 'Avenir Next','Segoe UI',system-ui,sans-serif}header{background:var(--band);color:var(--on);padding:clamp(36px,7vw,84px) max(6vw,18px) clamp(28px,5vw,56px)}header p{margin:0;opacity:.85}h1{font-size:clamp(32px,5.4vw,60px);line-height:1.05;letter-spacing:-.02em;margin:12px 0 0;max-width:19ch;text-wrap:balance}main{padding:8px max(6vw,18px) 56px;max-width:1240px}h2{font-size:clamp(25px,3.2vw,36px);line-height:1.1;letter-spacing:-.01em;margin:56px 0 14px}p{max-width:62ch}.lead{font-size:clamp(19px,2.1vw,24px);line-height:1.45}dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:22px;margin:26px 0}dl div{border-top:5px solid var(--main);padding-top:10px}dt{color:var(--dim)}dd{margin:0;font-size:clamp(32px,4.4vw,50px);font-weight:700;line-height:1.1;letter-spacing:-.02em}dd small{display:block;font-size:15px;font-weight:400;letter-spacing:0;color:var(--dim);margin-top:6px}figure{margin:26px 0;min-width:0}figcaption{font-weight:700;font-size:19px;margin-bottom:12px}ul,ol{list-style:none;margin:0;padding:0}.bars li{display:grid;grid-template-columns:minmax(90px,170px) 1fr 7em 3em;gap:14px;align-items:center;padding:7px 0}.bars b{text-align:right;font-variant-numeric:tabular-nums}.bars small{color:var(--dim)}.track{background:var(--soft);height:20px}.track i{display:block;height:100%;background:var(--main)}.bars li:first-child i{background:var(--mark)}.columns{position:relative}.columns ol{display:flex;gap:10px;align-items:flex-end;height:225px}.columns li{flex:1;text-align:center;min-width:0;font-size:14px}.columns b{display:block;font-size:14px}.columns i{display:block;background:var(--main)}.columns .top i,.columns .over i{background:var(--mark)}.columns span{display:block;height:27px;padding-top:4px;color:var(--dim)}.columns u{position:absolute;left:0;right:0;border-top:2px dashed var(--ink);text-decoration:none}.columns em{position:absolute;right:0;bottom:2px;font-style:normal;font-size:13px;background:var(--bg);padding:0 4px}svg{width:100%;height:auto;overflow:visible}polyline{fill:none;stroke:var(--main);stroke-width:4;stroke-linejoin:round}circle{fill:var(--mark)}text{font-size:15px;text-anchor:middle;fill:var(--ink);font-weight:700}.dim{fill:var(--dim);font-weight:400}table{width:100%;border-collapse:collapse;font-size:16px}th{text-align:left;color:var(--dim);font-weight:400;font-size:14px}th,td{padding:10px 14px 10px 0;border-bottom:1px solid var(--soft);vertical-align:top;overflow-wrap:anywhere}.n{font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}aside{margin:22px 0;padding:18px 22px;font-size:19px;background:var(--soft);max-width:70ch}aside.warn{background:var(--mark);color:#fff}aside.cheer{background:var(--main);color:#fff}blockquote{margin:34px 0;font-size:clamp(25px,3.6vw,42px);line-height:1.15;font-weight:700;letter-spacing:-.01em;max-width:22ch;color:var(--main)}.beside{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:12px 48px;align-items:start}footer{padding:22px max(6vw,18px) 40px;background:var(--soft);color:var(--dim);font-size:15px}@media(max-width:640px){.bars li{grid-template-columns:1fr 7em;gap:2px 12px}.track{grid-column:1/3;grid-row:2;height:14px}.bars small{display:none}thead{display:none}tr{display:block;padding:10px 0;border-bottom:1px solid var(--soft)}td{display:grid;grid-template-columns:8.5em 1fr;border:0;padding:3px 0}td::before{content:attr(data-l);color:var(--dim);font-weight:400}}@media print{header,aside,.track i,.columns i{print-color-adjust:exact}h2,figcaption{break-after:avoid}}"
+
+footNote book = "Read " + countWord (book.files, "file", "files") + " and counted " + countWord (length book.entries, "payment", "payments") + "." + (if book.moved == 0 => "" else " Left aside " + countWord (book.moved, "move", "moves") + " between accounts.") + " " + (if isEmpty (leftOut book) => "Every row is in the report." else "Rows that need a look are listed at the end.")
+document (book, headline, byLine, blocks) =
+    s = book.settings
+    page = foldList (listConcat (blocks, leftOut book), Page(html = "", waiting = 0), \(all, block) => addBlock (s.symbol, all, block))
+    "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>" + safe s.title + "</title><style>:root{" + colours s.look + "}" + styles + "</style></head>\n<body><header>" + tag ("p", "", safe s.title + (if byLine == "" => "" else " · " + safe byLine)) + tag ("h1", "", safe headline) + "</header>\n<main>" + put (page.html, "<h2>", "\n<h2>") + "</main>\n<footer>" + safe (footNote book) + "</footer></body></html>"
+readAll soFar = match input ()
+    Some line => readAll (soFar + line + "\n")
+    None => soFar
+report (settings, headline, byLine, blocks) =
+    book = open (settings, readAll "")
+    if isEmpty book.entries => "There is no payment I can read. " + (if book.files == 0 => "No row has the headings that the report names." else join (mapList (listTake (book.troubles, 5), \one => "Line ${toString one.line} has ${one.why}: ${one.text}"), "\n")) else document (book, headline book, byLine book, blocks book)

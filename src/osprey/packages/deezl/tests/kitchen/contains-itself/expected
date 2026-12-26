@@ -1,0 +1,45 @@
+Line 7: sauce contains itself.
+  dish sauce for 4 { … (line 7)
+  sauce contains sauce
+    sauce uses lasagne
+      dish sauce for 4 { … (line 7)
+      lasagne is written in dish sauce for 4 { …
+        lasagne is in dish sauce for 4 { …
+      lasagne (line 9)
+    lasagne contains sauce
+      lasagne uses sauce
+        dish lasagne for 6 { … (line 11)
+        sauce is written in dish lasagne for 6 { …
+          sauce is in dish lasagne for 6 { …
+        sauce (line 13)
+Line 11: lasagne contains itself.
+  dish lasagne for 6 { … (line 11)
+  lasagne contains lasagne
+    lasagne uses sauce
+      dish lasagne for 6 { … (line 11)
+      sauce is written in dish lasagne for 6 { …
+        sauce is in dish lasagne for 6 { …
+      sauce (line 13)
+    sauce contains lasagne
+      sauce uses lasagne
+        dish sauce for 4 { … (line 7)
+        lasagne is written in dish sauce for 4 { …
+          lasagne is in dish sauce for 4 { …
+        lasagne (line 9)
+Line 16: sauce is not vegetarian. It contains beef.
+  vegetarian sauce (line 16)
+  sauce contains beef
+    sauce uses lasagne
+      dish sauce for 4 { … (line 7)
+      lasagne is written in dish sauce for 4 { …
+        lasagne is in dish sauce for 4 { …
+      lasagne (line 9)
+    lasagne contains beef
+      lasagne uses beef
+        dish lasagne for 6 { … (line 11)
+        beef is written in dish lasagne for 6 { …
+          2 * sauce + beef is in dish lasagne for 6 { …
+          beef is written in 2 * sauce + beef
+        beef (line 14)
+  beef is meat
+    meat  beef   costs 900 (line 2)

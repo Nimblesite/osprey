@@ -1,0 +1,5 @@
+
+readAll soFar = match input ()
+    Some line => readAll (soFar + line + "\n")
+    None => soFar
+print (compiler (language, write, readAll ""))

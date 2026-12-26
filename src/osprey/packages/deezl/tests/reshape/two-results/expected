@@ -1,0 +1,10 @@
+Line 3: s is a text, but this needs a number.
+  s is used as number (line 3)
+    total s by s (line 3)
+  s is a column of type text
+    s: text at status (line 1)
+Line 3: Write one result: this is the second.
+  line 3 writes a result
+    total s by s (line 3)
+  line 2 writes a result
+    show s (line 2)
