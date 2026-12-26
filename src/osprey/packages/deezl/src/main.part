@@ -1,5 +1,5 @@
 
-readAll soFar = match input ()
-    Some line => readAll (soFar + line + "\n")
+readLines soFar = match input ()
+    Some line => readLines (listAppend (soFar, line))
     None => soFar
-print (compiler (language, write, readAll ""))
+print (compiler (language, write, readLines []))

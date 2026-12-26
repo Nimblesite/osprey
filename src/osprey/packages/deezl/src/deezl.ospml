@@ -10,7 +10,8 @@ type Form =
 
 
 // ---- the program model of [VERIFY-DATALOG-LANGUAGE-MODEL]
-type Term = Variable string | Symbol string | Integer int | Apply string (List<Term>)
+// a Node is a part of the program: what tells it from every other part, its form, and how it starts
+type Term = Variable string | Symbol string | Integer int | Apply string (List<Term>) | Node string string string
 type Relation =
     name : string
     columns : List<string>
@@ -111,13 +112,6 @@ remarks = skip [word "//", many (except (among "\n"))]
 
 // ---- cutting a program into tokens. Of those that can come next, the longest match wins. When two
 // kinds match equally far, such as a word of the grammar and a name, both are tried and the grammar decides
-type Token =
-    kinds : List<string>
-    text : string
-    line : int
-    column : int
-    from : int
-    to : int
 holdsByte (text, i, b) = if i >= length text => false else byteOf (text, i) == b || holdsByte (text, wrapAdd (i, 1), b)
 fitsByte (part, b) = match part
     Among set => holdsByte (set, 0, b)
@@ -129,11 +123,31 @@ fitsByte (part, b) = match part
     _ => false
 addNew (found, one) = if listContains (found, one) => found else listAppend (found, one)
 addAll (found, more) = foldList (more, found, addNew)
+// the program as bytes, and as lines to cut texts out of. Reading a byte of a long string takes Osprey longer the longer
+// the string is; reading one of a list does not
+type Source =
+    bytes : List<int>
+    lines : List<string>
+    starts : List<int>
+byteIn (text, i) = listGet (text.bytes, i) ?: 0
+withLine (text, line) = Source(bytes = listAppend (foldList (range (0, length line) |> toList, text.bytes, \(all, i) => listAppend (all, byteOf (line, i))), 10), lines = listAppend (text.lines, line), starts = listAppend (text.starts, length text.bytes))
+sourceFrom lines_ = foldList (lines_, Source(bytes = [], lines = [], starts = []), withLine)
+lineOf (starts, i, low, high) = if wrapAdd (low, 1) >= high => low else half (wrapAdd (low, high)) |> \middle => if (listGet (starts, middle) ?: 0) <= i => lineOf (starts, i, middle, high) else lineOf (starts, i, low, middle)
+half n = try (intDiv (n, 2)) ?: 0
+cutOut (text, from, to) = if to <= from => "" else
+    line = lineOf (text.starts, from, 0, length text.starts)
+    start = listGet (text.starts, line) ?: 0
+    whole = listGet (text.lines, line) ?: ""
+    end = wrapSub (to, start)
+    if end <= length whole => slice (whole, wrapSub (from, start), end) else drop (whole, wrapSub (from, start)) + "\n" + cutOut (text, wrapAdd (wrapAdd (start, length whole), 1), to)
+
+isHere (text, i, word_) = wrapAdd (i, length word_) <= length text.bytes && sameFrom (text, i, word_, 0)
+sameFrom (text, i, word_, k) = k >= length word_ || byteIn (text, wrapAdd (i, k)) == byteOf (word_, k) && sameFrom (text, i, word_, wrapAdd (k, 1))
 
 // every place where a match of the part can end
-ends : (Part, string, int) -> List<int> ![div]
+ends : (Part, Source, int) -> List<int> ![div]
 ends (part, text, i) = match part
-    Exactly fixed => if slice (text, i, wrapAdd (i, length fixed)) == fixed => [wrapAdd (i, length fixed)] else []
+    Exactly fixed => if isHere (text, i, fixed) => [wrapAdd (i, length fixed)] else []
     Token_ _ parts _ => endsInTurn (parts, text, i)
     Labelled _ inner => ends (inner, text, i)
     Either options => foldList (options, [], \(found, parts) => addAll (found, endsInTurn (parts, text, i)))
@@ -142,48 +156,80 @@ ends (part, text, i) = match part
         once = ends (inner, text, i)
         all = if more => endsAgain (inner, text, once, []) else once
         if none => addNew (all, i) else all
-    _ => if i < length text && fitsByte (part, byteOf (text, i)) => [wrapAdd (i, 1)] else []
-endsFrom : (Part, string, List<int>) -> List<int> ![div]
+    _ => if i < length text.bytes && fitsByte (part, byteIn (text, i)) => [wrapAdd (i, 1)] else []
+endsFrom : (Part, Source, List<int>) -> List<int> ![div]
 endsFrom (part, text, starts) = foldList (starts, [], \(found, start) => addAll (found, ends (part, text, start)))
-endsInTurn : (List<Part>, string, int) -> List<int> ![div]
+endsInTurn : (List<Part>, Source, int) -> List<int> ![div]
 endsInTurn (parts, text, i) = foldList (parts, [i], \(starts, part) => endsFrom (part, text, starts))
-endsAgain : (Part, string, List<int>, List<int>) -> List<int> ![div]
+endsAgain : (Part, Source, List<int>, List<int>) -> List<int> ![div]
 endsAgain (inner, text, fresh, found) =
     new = filterList (fresh, \one => !(listContains (found, one)))
     if isEmpty new => found else endsAgain (inner, text, endsFrom (inner, text, new), listConcat (found, new))
 endAfter (text, i, ending) = if
-    i >= length text => []
-    slice (text, i, wrapAdd (i, length ending)) == ending => [wrapAdd (i, length ending)]
+    i >= length text.bytes => []
+    isHere (text, i, ending) => [wrapAdd (i, length ending)]
     else => endAfter (text, wrapAdd (i, 1), ending)
 
-type Best =
-    kinds : List<string>
-    to : int
-wordKind text = "`" + text + "`"
-noBest i = Best(kinds = [], to = i)
-farther (best, kind, to, from) = if
-    to > best.to => Best(kinds = [kind], to = to)
-    to == best.to && to > from => best(kinds = addNew (best.kinds, kind))
-    else => best
-// `for` is not found at the start of `forest`
-endsAWord (text, one, to) = !(isWordByte (byteOf (one, wrapSub (length one, 1))) && isWordByte (byteOf (text, to)))
-isWordByte b = isLetter b || isDigit b
-longerWord (text, i, best, one) =
-    to = wrapAdd (i, length one)
-    if slice (text, i, to) == one && endsAWord (text, one, to) => farther (best, wordKind one, to, i) else best
-longerToken (text, i, best, part) = farther (best, nameOfToken part, foldList (ends (part, text, i), i, \(far, one) => max far one), i)
-longest (words, tokens, text, i) = foldList (tokens, foldList (words, noBest i, \(best, one) => longerWord (text, i, best, one)), \(best, part) => longerToken (text, i, best, part))
+// most tokens never need a second try: each run of characters stops where the next part begins. Those are read in one go
+type Run =
+    bytes : List<bool>
+    least : int
+    most : int
+type Reader =
+    kind : string
+    how : string
+    part : Part
+    runs : List<Run>
+    direct : bool
+bytesOf part = mapList (range (0, 256) |> toList, \b => fitsByte (part, b))
+isBytes part = match part
+    Among _ => true
+    Between _ _ => true
+    Anything => true
+    Except inner => isBytes inner
+    Exactly one => length one == 1
+    Either options => foldList (options, true, \(fine, parts) => fine && length parts == 1 && isBytes (listGet (parts, 0) ?: UpTo ""))
+    _ => false
+noLimit = 1000000000
+oneByte = Run(bytes = [], least = 1, most = 1)
+runsOf : Part -> List<Run>
+runsOf part = match part
+    Exactly fixed => mapList (range (0, length fixed) |> toList, \i => oneByte(bytes = bytesOf (Among (slice (fixed, i, wrapAdd (i, 1))))))
+    Repeat inner none more => [Run(bytes = bytesOf inner, least = if none => 0 else 1, most = if more => noLimit else 1)]
+    Labelled _ inner => runsOf inner
+    _ => [oneByte(bytes = bytesOf part)]
+canRun part = match part
+    Exactly _ => true
+    Repeat inner _ _ => isBytes inner
+    Labelled _ inner => canRun inner
+    _ => isBytes part
+holds_ (run, b) = listGet (run.bytes, b) ?: false
+meets (one, other) = foldList (range (0, 256) |> toList, false, \(found, b) => found || holds_ (one, b) && holds_ (other, b))
+clear : (List<Run>, int, int) -> bool
+clear (runs, i, k) = match listGet (runs, k)
+    Success next => !(meets (listGet (runs, i) ?: oneByte, next)) && (next.least > 0 || clear (runs, i, wrapAdd (k, 1)))
+    Error _ => true
+isFixed run = run.least == run.most
+readerOf part =
+    parts = match part
+        Token_ _ inside _ => inside
+        _ => []
+    runs = foldList (parts, [], \(all, one) => if canRun one => listConcat (all, runsOf one) else all)
+    direct = foldList (parts, true, \(fine, one) => fine && canRun one) && foldList (range (0, length runs) |> toList, true, \(fine, i) => fine && (isFixed (listGet (runs, i) ?: oneByte) || clear (runs, i, wrapAdd (i, 1))))
+    Reader(kind = nameOfToken part, how = howUsed part, part = part, runs = runs, direct = direct)
+runOn (bytes, text, i, left) = if left > 0 && i < length text.bytes && (listGet (bytes, byteIn (text, i)) ?: false) => runOn (bytes, text, wrapAdd (i, 1), wrapSub (left, 1)) else i
+runAll (runs, k, text, i) = match listGet (runs, k)
+    Error _ => i
+    Success run =>
+        to = runOn (run.bytes, text, i, run.most)
+        if wrapSub (to, i) < run.least => -1 else runAll (runs, wrapAdd (k, 1), text, to)
+readTo : (Reader, Source, int) -> int ![div]
+readTo (reader, text, i) = if reader.direct => runAll (reader.runs, 0, text, i) else foldList (ends (reader.part, text, i), i, \(far, one) => max far one)
 
-type Spot =
-    at : int
-    line : int
-    start : int
-lastPart (text, by) = foldList (split (text, by) ?: [text], "", \(_, one) => one)
-past (text, spot, to) =
-    inside = slice (text, spot.at, to)
-    breaks = wrapSub (length (split (inside, "\n") ?: [inside]), 1)
-    Spot(at = to, line = wrapAdd (spot.line, breaks), start = if breaks == 0 => spot.start else wrapSub (to, length (lastPart (inside, "\n"))))
-tokenFrom (best, text, spot) = Token(kinds = best.kinds, text = slice (text, spot.at, best.to), line = spot.line, column = wrapAdd (wrapSub (spot.at, spot.start), 1), from = spot.at, to = best.to)
+wordKind text = "`" + text + "`"
+// `for` is not found at the start of `forest`
+endsAWord (text, one, to) = !(isWordByte (byteOf (one, wrapSub (length one, 1))) && isWordByte (byteIn (text, to)))
+isWordByte b = isLetter b || isDigit b
 endOfProgram = "the end of the program"
 howUsed part = match part
     Token_ _ _ how => how
@@ -191,13 +237,17 @@ howUsed part = match part
 nameOfToken part = match part
     Token_ name _ _ => name
     _ => ""
-afterSpace : (List<Part>, string, Spot) -> Spot ![div]
+strangeText (text, i) = if byteIn (text, i) < 128 => wordKind (cutOut (text, i, wrapAdd (i, 1))) else "a letter from outside a to z"
+
+type Spot =
+    at : int
+    line : int
+    start : int
+past (text, spot, to) = if spot.at >= to => spot else past (text, if byteIn (text, spot.at) == 10 => Spot(at = wrapAdd (spot.at, 1), line = wrapAdd (spot.line, 1), start = wrapAdd (spot.at, 1)) else spot(at = wrapAdd (spot.at, 1)), to)
+afterSpace : (List<Reader>, Source, Spot) -> Spot ![div]
 afterSpace (skipped, text, spot) =
-    best = longest ([], skipped, text, spot.at)
-    if best.to == spot.at => spot else afterSpace (skipped, text, past (text, spot, best.to))
-// the next token, looking only for kinds that can come here
-nextToken (words, tokens, text, spot) = if spot.at >= length text => tokenFrom (Best(kinds = [endOfProgram], to = spot.at), text, spot) else tokenFrom (longest (words, tokens, text, spot.at), text, spot)
-strangeText (text, i) = if byteOf (text, i) < 128 => wordKind (slice (text, i, wrapAdd (i, 1))) else "a letter from outside a to z"
+    to = foldList (skipped, spot.at, \(far, one) => max far (readTo (one, text, spot.at)))
+    if to == spot.at => spot else afterSpace (skipped, text, past (text, spot, to))
 
 // ---- forms made plain: a repeated or grouped part becomes a rule of its own, and every form gets its rank
 type Ask =
@@ -278,9 +328,10 @@ labelsIn (found, part, label) = match part
 columnsOf given = listAppend (foldList (given.parts, ["line"], \(found, part) => labelsIn (found, part, "")), "node")
 
 // ---- unification
+type Reason = Because Relation (List<Term>) | Without Relation (List<Term>)
 type Answer =
     bound : Map<string, Term>
-    reasons : List<string>
+    reasons : List<Reason>
     used : int
 
 type Match = Bound (Map<string, Term>) | Clash
@@ -300,6 +351,10 @@ unifyWalked (bound, left, right) = match left
     Symbol a => match right
         Variable b => bindName (bound, b, left)
         Symbol b => if a == b => Bound bound else Clash
+        _ => Clash
+    Node a _ _ => match right
+        Variable b => bindName (bound, b, left)
+        Node b _ _ => if a == b => Bound bound else Clash
         _ => Clash
     Integer a => match right
         Variable b => bindName (bound, b, left)
@@ -333,9 +388,8 @@ filledIn (bound, term) = match lookUp (bound, term)
     Apply f xs => Apply f (mapList (xs, \x => filledIn (bound, x)))
     plain => plain
 
-node (id, text) = Apply "node" [Symbol id, Symbol text]
 written term = match term
-    Apply "node" [_, text] => written text
+    Node _ _ text => text
     Variable name => name
     Symbol name => name
     Integer value => toString value
@@ -372,40 +426,40 @@ type World =
     facts : Map<string, List<List<Term>>>
     byValue : Map<string, List<List<Term>>>
     fresh : Map<string, List<List<Term>>>
-    reasons : Map<string, List<string>>
+    known : Map<string, List<Reason>>
+    asked : Map<string, List<int>>
     search : List<Rule>
 
 effect Halt
     control abort because : string => never
 
 maxDepth = 400
-noLimit = 1000000
 factsOf (world, name) = mapGet (world.facts, name) ?: []
+columnMarks = mapList (range (0, 64) |> toList, \i => "\t${i}\t")
 // facts are also filed under each value they hold, so a search looks only at those that can fit
-filedAs (name, column, value) = join ([name, toString column, value], "\t")
+filedAs (name, column, value) = name + (listGet (columnMarks, column) ?: "\t?\t") + value
+askedOf (world, name) = mapGet (world.asked, name) ?: []
 isSettled term = match term
     Variable _ => false
-    Apply "node" _ => true
     Apply _ _ => false
     _ => true
 fewer (world, bound, a, best, column) = match lookUp (bound, listGet (a.terms, column) ?: Variable "_")
     Variable _ => best
     value => if !(isSettled value) => best else shorter (best, mapGet (world.byValue, filedAs (a.relation.name, column, exact value)) ?: [])
 shorter (best, other) = if length other < length best => other else best
-candidates (world, bound, a) = foldList (range (0, length a.terms) |> toList, factsOf (world, a.relation.name), \(best, column) => fewer (world, bound, a, best, column))
+candidates (world, bound, a) = foldList (askedOf (world, a.relation.name), factsOf (world, a.relation.name), \(best, column) => fewer (world, bound, a, best, column))
 
 lastOf terms = listGet (terms, wrapSub (length terms, 1)) ?: Symbol ""
 // what an exact copy of a term looks like: two parts of the program with the same text stay two
 exact term = match term
-    Apply "node" [id, _] => "@" + written id
+    Node key _ _ => key
     Apply f xs => f + "(" + join (mapList (xs, exact), "\t") + ")"
     _ => written term
 // the sentence with its holes filled, or the piece of the program with its line
 inWords (of, terms) = if of.form.name != "" => written (lastOf terms) + " (line " + written (listGet (terms, 0) ?: Symbol "") + ")" else foldList (range (0, length terms) |> toList, of.name, \(text, i) => fillColumn (text, tokenAt (of.columns, i), written (listGet (terms, i) ?: Symbol "")))
 fillColumn (text, column, value) = replaceHole (text, column, value)
-// what a fact is stored under: every value, then the words people read
-keyOf (of, terms) = join ([of.name, join (mapList (terms, exact), "\t"), inWords (of, terms)], "\t")
-readable key = foldList (split (key, "\t") ?: [], "", \(_, part) => part)
+// what a fact is stored under
+keyOf (of, terms) = if of.form.name != "" => exact (lastOf terms) else foldList (terms, of.name, \(key, one) => key + "\t" + exact one)
 replaceHole (text, column, value) = replace (text, "{" + column + "}", value) ?: text
 
 solve : (World, List<Literal>, Answer, int, int) -> List<Answer> ![Halt, div]
@@ -428,7 +482,7 @@ solve (world, goals, answer, depth, limit) = match goals
 
 notedMissing (answer, a) =
     missing = mapList (a.terms, \t => plainName (filledIn (answer.bound, t)))
-    answer(reasons = listAppend (answer.reasons, "nothing says: " + missingWords (a.relation, missing)))
+    answer(reasons = listAppend (answer.reasons, Without a.relation missing))
 missingWords (of, terms) = if of.form.name == "" => inWords (of, terms) else join (mapList (of.form.parts, \part => missingPart (of, terms, part, "")), " ")
 missingPart (of, terms, part, label) = match part
     Exactly fixed => if label == "" => fixed else columnIn (of, terms, label)
@@ -457,7 +511,7 @@ solveAtom (world, a, rest, answer, depth, limit) =
 
 tryFact : (World, Atom, List<Literal>, Answer, int, int, List<Answer>, List<Term>) -> List<Answer> ![Halt, div]
 tryFact (world, a, rest, answer, depth, limit, found, terms) = if length found >= limit => found else match unifyAll (answer.bound, a.terms, terms)
-    Bound bound => listConcat (found, solve (world, rest, answer(bound = bound, reasons = listAppend (answer.reasons, keyOf (a.relation, terms))), depth, wrapSub (limit, length found)))
+    Bound bound => listConcat (found, solve (world, rest, answer(bound = bound, reasons = listAppend (answer.reasons, Because a.relation terms)), depth, wrapSub (limit, length found)))
     Clash => found
 
 tryClause : (World, Atom, List<Literal>, Answer, int, int, List<Answer>, Rule) -> List<Answer> ![Halt, div]
@@ -473,27 +527,28 @@ emptyAnswer = Answer(bound = [=>], reasons = [], used = 0)
 // ---- running every rule until nothing new appears, lower strata first. After the first round a rule only looks for
 // answers that use a fact of the round before
 fileUnder (all, key, terms) = mapSet (all, key, listAppend (mapGet (all, key) ?: [], terms))
-fileValues (world, of, terms) = foldList (range (0, length terms) |> toList, world.byValue, \(all, column) => fileValue (all, of, terms, column, listGet (terms, column) ?: Variable "_"))
+fileValues (world, of, terms) = foldList (askedOf (world, of.name), world.byValue, \(all, column) => fileValue (all, of, terms, column, listGet (terms, column) ?: Variable "_"))
 fileValue (all, of, terms, column, value) = if isSettled value => fileUnder (all, filedAs (of.name, column, exact value), terms) else all
 addFact (world, of, terms, reasons) =
     key = keyOf (of, terms)
-    if mapContains (world.reasons, key) => world else world(facts = fileUnder (world.facts, of.name, terms), fresh = fileUnder (world.fresh, of.name, terms), byValue = fileValues (world, of, terms), reasons = mapSet (world.reasons, key, reasons))
+    if mapContains (world.known, key) => world else world(facts = fileUnder (world.facts, of.name, terms), fresh = fileUnder (world.fresh, of.name, terms), byValue = fileValues (world, of, terms), known = mapSet (world.known, key, reasons))
 
-maxFacts = 200000
+// what the program itself says. Nothing there is new to a rule, since every rule starts by looking at all of it
+load (world, one) = world(facts = fileUnder (world.facts, one.of.name, one.terms), byValue = fileValues (world, one.of, one.terms), known = mapSet (world.known, keyOf (one.of, one.terms), []))
+maxFacts = 1000000
 maxNesting = 1000
 growing = "The rules keep making new facts. One of them builds bigger terms for ever."
 nesting term = match term
-    Apply "node" _ => 0
     Apply _ xs => wrapAdd (1, foldList (xs, 0, \(deepest, x) => max deepest (nesting x)))
     _ => 0
 buildsTerms r = foldList (r.head.terms, false, \(found, one) => found || nesting one > 0)
 tooBig terms = foldList (terms, false, \(found, one) => found || nesting one > maxNesting)
 learn : (World, Rule, List<Answer>) -> World ![Halt, div]
 learn (world, r, answers) = foldList (answers, world, \(next, answer) => learnOne (next, r, mapList (r.head.terms, \t => filledIn (answer.bound, t)), answer.reasons))
-learnOne : (World, Rule, List<Term>, List<string>) -> World ![Halt, div]
+learnOne : (World, Rule, List<Term>, List<Reason>) -> World ![Halt, div]
 learnOne (world, r, terms, reasons) = if
     buildsTerms r && tooBig terms => stoppedRules growing
-    length world.reasons > maxFacts => stoppedRules "This program leads to more than ${maxFacts} facts, which is more than Deezl keeps. Split it up."
+    length world.known > maxFacts => stoppedRules "This program leads to more than ${maxFacts} facts, which is more than Deezl keeps. Split it up."
     else => addFact (world, r.head.relation, terms, reasons)
 stoppedRules why = perform Halt.because why
 
@@ -512,7 +567,7 @@ applyFrom (fresh, world, r, goal, i) = match goal
     _ => world
 applyWith : (World, Rule, Atom, List<Term>, int) -> World ![Halt, div]
 applyWith (world, r, a, terms, i) = match unifyAll (emptyAnswer.bound, a.terms, terms)
-    Bound bound => learn (world, r, mapList (solve (world, without (r.body, i), emptyAnswer(bound = bound), 0, noLimit), \answer => answer(reasons = putAt (answer.reasons, i, keyOf (a.relation, terms)))))
+    Bound bound => learn (world, r, mapList (solve (world, without (r.body, i), emptyAnswer(bound = bound), 0, noLimit), \answer => answer(reasons = putAt (answer.reasons, i, Because a.relation terms))))
     Clash => world
 without (all, i) = listConcat (listTake (all, i), listDrop (all, wrapAdd (i, 1)))
 putAt (all, i, one) = listConcat (listAppend (listTake (all, i), one), listDrop (all, i))
@@ -540,100 +595,225 @@ stratify (rules, levels, round) =
 noLevels why = perform Halt.because why
 
 
-// ---- reading a program with the grammar, by Earley's method, so every context-free grammar works, left recursion included
-type Item =
-    shape : int
-    dot : int
-    from : int
-type Chart =
-    seen : Map<string, bool>
-    waiting : Map<string, List<Item>>
-    done : Map<string, List<Item>>
-type Step =
-    chart : Chart
-    todo : List<Item>
-    wanted : List<string>
-    asking : List<Item>
-    spot : Spot
-    tokens : List<Token>
+// ---- reading a program with the grammar. This is Earley's method over the states of an automaton (Aycock and Horspool,
+// "Practical Earley Parsing", 2002): every context-free grammar works, left recursion included, and a plain one costs
+// a few steps a token. Symbols are numbers: first each rule with each rank it can have, then the tokens
+type Edge =
+    symbol : int
+    to : int
+type Stage =
+    items : List<int>
+    edges : List<Edge>
+    predicts : int
+    completes : List<int>
+type Symbols =
+    ranked : Map<string, int>
+    tokens : List<string>
 type Ready =
     shapes : List<Shape>
     byRule : Map<string, List<int>>
-    words : List<string>
-    kinds : List<Part>
-    skipped : List<Part>
-    text : string
+    empties : Map<string, List<int>>
+    stages : List<Stage>
+    finishes : List<int>
+    firstToken : int
+    lexemes : List<Lexeme>
+    inner : List<string>
+    skipped : List<Reader>
+    text : Source
 
 noShape = Shape(rule = "", name = "", rank = 0, passes = false, helps = true, asks = [], columns = [], lists = [])
-noToken = Token(kinds = [endOfProgram], text = "", line = 1, column = 1, from = 0, to = 0)
-shapeAt (ready, i) = listGet (ready.shapes, i) ?: noShape
-tokenOf (tokens, i) = listGet (tokens, i) ?: noToken
-itemsAt (all, key) = mapGet (all, key) ?: []
-placeKey (name, i) = "${name}\t${i}"
-seenKey (item, at) = "${item.shape}\t${item.dot}\t${item.from}\t${at}"
-moved item = item(dot = wrapAdd (item.dot, 1))
-startsOf (ready, name, at) = mapList (mapGet (ready.byRule, name) ?: [], \i => Item(shape = i, dot = 0, from = at))
-askOf (ready, item) = listGet ((shapeAt (ready, item.shape)).asks, item.dot)
-accepts (ready, waiter, shape) = match askOf (ready, waiter)
-    Success ask => ask.least <= shape.rank
-    Error _ => false
+noStage = Stage(items = [], edges = [], predicts = -1, completes = [])
+shapeAt (shapes, i) = listGet (shapes, i) ?: noShape
+stageAt (ready, i) = listGet (ready.stages, i) ?: noStage
+// an item is a shape and how many of its parts are behind us
+dots = 1024
+itemOf (shape, dot) = wrapAdd (wrapMul (shape, dots), dot)
+shapeOf_ item = try (intDiv (item, dots)) ?: 0
+dotOf item = try (item % dots) ?: 0
+askAt (shapes, item) = listGet ((shapeAt (shapes, shapeOf_ item)).asks, dotOf item)
+rankedName (rule, rank) = "${rule}\t${rank}"
 
-runItems : (Ready, Step, int) -> Step ![div]
-runItems (ready, now, at) = match now.todo
-    [] => now
-    [item, ...rest] =>
-        key = seenKey (item, at)
-        chart = now.chart
-        if mapContains (chart.seen, key) => runItems (ready, now(todo = rest), at) else runItems (ready, runItem (ready, now(todo = rest, chart = chart(seen = mapSet (chart.seen, key, true))), item, at), at)
+// which rules can be nothing at all, and by which shape
+emptiesOf (shapes, known) =
+    next = foldList (range (0, length shapes) |> toList, [=>], \(all, i) => if canBeEmpty (shapeAt (shapes, i), known) => addShape (all, (shapeAt (shapes, i)).rule, i) else all)
+    if length (mapKeys next) == length (mapKeys known) => next else emptiesOf (shapes, next)
+canBeEmpty (shape, known) = foldList (shape.asks, true, \(fine, ask) => fine && mapContains (known, ask.kind))
 
-runItem : (Ready, Step, Item, int) -> Step
-runItem (ready, now, item, at) = match askOf (ready, item)
-    Error _ => finishItem (ready, now, item, shapeAt (ready, item.shape), at)
-    Success ask => if mapContains (ready.byRule, ask.kind) => waitForRule (ready, now, item, ask, at) else now(asking = listAppend (now.asking, item), wanted = addNew (now.wanted, ask.kind))
-finishItem (ready, now, item, shape, at) =
-    chart = now.chart
-    key = placeKey (shape.rule, at)
-    ready_ = filterList (itemsAt (chart.waiting, placeKey (shape.rule, item.from)), \waiter => accepts (ready, waiter, shape))
-    now(chart = chart(done = mapSet (chart.done, key, listAppend (itemsAt (chart.done, key), item))), todo = pushAll (now.todo, ready_))
-pushAll (todo, waiters) = foldList (waiters, todo, \(all, waiter) => listPrepend (all, moved waiter))
-waitForRule (ready, now, item, ask, at) =
-    chart = now.chart
-    key = placeKey (ask.kind, at)
-    empties = filterList (itemsAt (chart.done, key), \one => one.from == at && ask.least <= (shapeAt (ready, one.shape)).rank)
-    more = if isEmpty empties => now.todo else pushAll (now.todo, [item])
-    now(chart = chart(waiting = mapSet (chart.waiting, key, listAppend (itemsAt (chart.waiting, key), item))), todo = listConcat (startsOf (ready, ask.kind, at), more))
+type Plan =
+    shapes : List<Shape>
+    byRule : Map<string, List<int>>
+    empties : Map<string, List<int>>
+    symbols : Symbols
+    numbers : Map<string, int>
+    kernels : List<List<int>>
+    edges : List<List<Edge>>
+    predicts : List<int>
+kernelKey items = join (mapList (listSortBy (items, \(a, b) => wrapSub (a, b)), \item => toString item), " ")
+// the number of a set of items, and a new one when it was not met before
+type Numbered =
+    plan : Plan
+    number : int
+numberOf (plan, items) = if isEmpty items => Numbered(plan = plan, number = -1) else
+    key = kernelKey items
+    known = mapGet (plan.numbers, key) ?: -1
+    if known >= 0 => Numbered(plan = plan, number = known) else Numbered(plan = plan(numbers = mapSet (plan.numbers, key, length plan.kernels), kernels = listAppend (plan.kernels, items)), number = length plan.kernels)
 
-emptyChart = Chart(seen = [=>], waiting = [=>], done = [=>])
-type Recognised =
-    chart : Chart
+// items at the same place, once the parts that can be nothing are stepped over
+stepOver (plan, items, i) = match listGet (items, i)
+    Error _ => items
+    Success item => stepOver (plan, overEmpty (plan, items, item), wrapAdd (i, 1))
+overEmpty (plan, items, item) = match askAt (plan.shapes, item)
+    Success ask => if mapContains (plan.empties, ask.kind) => addNew (items, wrapAdd (item, 1)) else items
+    Error _ => items
+// everything that can start where these items stand
+type Starting =
+    items : List<int>
+    rules : List<string>
+startRule (plan, found, item) = match askAt (plan.shapes, item)
+    Error _ => found
+    Success ask => if listContains (found.rules, ask.kind) => found else Starting(rules = listAppend (found.rules, ask.kind), items = listConcat (found.items, mapList (mapGet (plan.byRule, ask.kind) ?: [], \shape => itemOf (shape, 0))))
+startAll (plan, found, i) = match listGet (found.items, i)
+    Error _ => found.items
+    Success item => startAll (plan, startRule (plan, found(items = overEmpty (plan, found.items, item)), item), wrapAdd (i, 1))
+startsAt (plan, items) = startAll (plan, foldList (items, Starting(items = [], rules = []), \(found, item) => startRule (plan, found, item)), 0)
+
+// the symbols that move an item on: its token, or its rule with every rank that is high enough
+movers (plan, ask) =
+    ranks = mapGet (plan.byRule, ask.kind) ?: []
+    if isEmpty ranks => [tokenSymbol (plan.symbols, ask.kind)] else foldList (ranks, [], \(all, i) => (shapeAt (plan.shapes, i)).rank |> \rank => if rank >= ask.least => addNew (all, rankSymbol (plan.symbols, ask.kind, rank)) else all)
+rankSymbol (symbols, rule_, rank) = mapGet (symbols.ranked, rankedName (rule_, rank)) ?: -1
+tokenSymbol (symbols, kind) = mapGet (symbols.ranked, kind) ?: -1
+type Group =
+    symbol : int
+    items : List<int>
+groupItems (plan, items) = foldList (items, [], \(groups, item) => groupItem (plan, groups, item))
+groupItem (plan, groups, item) = match askAt (plan.shapes, item)
+    Error _ => groups
+    Success ask => foldList (movers (plan, ask), groups, \(all, symbol) => intoGroup (all, symbol, wrapAdd (item, 1)))
+intoGroup (groups, symbol, item) = if foldList (groups, false, \(found, one) => found || one.symbol == symbol) => mapList (groups, \one => if one.symbol == symbol => one(items = listAppend (one.items, item)) else one) else listAppend (groups, Group(symbol = symbol, items = [item]))
+
+// one set of items after another, until no new set turns up
+type Edged =
+    plan : Plan
+    edges : List<Edge>
+planFrom : (Plan, int) -> Plan ![div]
+planFrom (plan, i) = match listGet (plan.kernels, i)
+    Error _ => plan
+    Success items =>
+        started = numberOf (plan, startsAt (plan, items))
+        moved = foldList (groupItems (plan, items), Edged(plan = started.plan, edges = []), addEdge)
+        next = moved.plan
+        planFrom (next(edges = listAppend (next.edges, moved.edges), predicts = listAppend (next.predicts, if started.number == i => -1 else started.number)), wrapAdd (i, 1))
+addEdge (all, group) =
+    to = numberOf (all.plan, stepOver (all.plan, group.items, 0))
+    Edged(plan = to.plan, edges = listAppend (all.edges, Edge(symbol = group.symbol, to = to.number)))
+stageOf (plan, i) =
+    items = listGet (plan.kernels, i) ?: []
+    done = filterList (items, \item => dotOf item == length (shapeAt (plan.shapes, shapeOf_ item)).asks)
+    Stage(items = items, edges = listGet (plan.edges, i) ?: [], predicts = listGet (plan.predicts, i) ?: -1, completes = mapList (done, shapeOf_))
+
+symbolsOf (shapes, byRule) =
+    ranked = foldList (shapes, [=>], \(all, one) => numbered (all, rankedName (one.rule, one.rank)))
+    kinds = foldList (shapes, [endOfProgram], \(all, one) => foldList (one.asks, all, \(found, ask) => if mapContains (byRule, ask.kind) => found else addNew (found, ask.kind)))
+    Symbols(ranked = foldList (kinds, ranked, numbered), tokens = kinds)
+numbered (all, name) = if mapContains (all, name) => all else mapSet (all, name, length (mapKeys all))
+
+// ---- one place in the program after another
+type Entry =
+    stage : int
+    from : int
+type Done =
+    shape : int
+    from : int
+type Place =
+    entries : List<Entry>
+    done : List<Done>
+type Token =
+    from : int
+    to : int
+    line : int
+    column : int
+type Chart =
+    places : List<Place>
     tokens : List<Token>
     wrong : string
-recognise : (Ready, Step, int) -> Recognised ![div]
-recognise (ready, now, at) =
-    here = runItems (ready, now, at)
-    spot = afterSpace (ready.skipped, ready.text, now.spot)
-    found = nextToken (filterList (ready.words, \one => listContains (here.wanted, wordKind one)), filterList (ready.kinds, \one => listContains (here.wanted, nameOfToken one)), ready.text, spot)
-    tokens = listAppend (now.tokens, found)
-    if
-        isEnd found => Recognised(chart = here.chart, tokens = tokens, wrong = if mapContains (here.chart.seen, seenKey (Item(shape = 0, dot = 1, from = 0), at)) => "" else unexpected (ready, here.wanted, found, spot))
-        isEmpty found.kinds => Recognised(chart = here.chart, tokens = tokens, wrong = unexpected (ready, here.wanted, found, spot))
-        else => recognise (ready, Step(chart = here.chart, todo = mapList (filterList (here.asking, \item => asksFor (ready, item, found.kinds)), moved), wanted = [], asking = [], spot = past (ready.text, spot, found.to), tokens = tokens), wrapAdd (at, 1))
-isEnd token = listContains (token.kinds, endOfProgram)
-asksFor (ready, item, kinds) = match askOf (ready, item)
-    Success ask => listContains (kinds, ask.kind)
+
+edgeOf (edges, symbol, i) = match listGet (edges, i)
+    Error _ => -1
+    Success edge => if edge.symbol == symbol => edge.to else edgeOf (edges, symbol, wrapAdd (i, 1))
+hasEntry (entries, stage, from, i) = match listGet (entries, i)
     Error _ => false
-unexpected (ready, wanted, found, spot) =
-    other = nextToken (ready.words, ready.kinds, ready.text, spot)
+    Success one => one.stage == stage && one.from == from || hasEntry (entries, stage, from, wrapAdd (i, 1))
+addEntry (entries, stage, from) = if stage < 0 || hasEntry (entries, stage, from, 0) => entries else listAppend (entries, Entry(stage = stage, from = from))
+
+noPlace = Place(entries = [], done = [])
+
+// what a finished rule means for those that waited for it
+fillPlace : (Ready, List<Place>, Place, int, int) -> Place ![div]
+fillPlace (ready, places, now, at, i) = match listGet (now.entries, i)
+    Error _ => now
+    Success entry =>
+        stage = stageAt (ready, entry.stage)
+        started = now(entries = addEntry (now.entries, stage.predicts, at))
+        next = if entry.from == at => started else foldList (stage.completes, started, \(all, shape) => finish (ready, places, all, shape, entry.from))
+        fillPlace (ready, places, next, at, wrapAdd (i, 1))
+finish (ready, places, now, shape, from) =
+    symbol = listGet (ready.finishes, shape) ?: -1
+    waiting = (listGet (places, from) ?: noPlace).entries
+    Place(done = listAppend (now.done, Done(shape = shape, from = from)), entries = foldList (waiting, now.entries, \(all, one) => addEntry (all, edgeOf ((stageAt (ready, one.stage)).edges, symbol, 0), one.from)))
+
+// the tokens that can come here, and how far each one reaches
+type Reach =
+    to : int
+    symbols : List<int>
+type Lexeme =
+    symbol : int
+    word : string
+    reader : Reader
+askedBy (ready, entries) = foldList (entries, [], \(all, one) => foldList ((stageAt (ready, one.stage)).edges, all, \(found, edge) => if edge.symbol >= ready.firstToken => addNew (found, edge.symbol) else found))
+reachOf : (Source, int, Lexeme) -> int ![div]
+reachOf (text, i, one) = if
+    one.word == "" => readTo (one.reader, text, i)
+    isHere (text, i, one.word) && endsAWord (text, one.word, wrapAdd (i, length one.word)) => wrapAdd (i, length one.word)
+    else => i
+farthest : (Source, int, Reach, Lexeme) -> Reach ![div]
+farthest (text, i, best, one) =
+    to = reachOf (text, i, one)
+    if
+        to > best.to => Reach(to = to, symbols = [one.symbol])
+        to == best.to && to > i => best(symbols = listAppend (best.symbols, one.symbol))
+        else => best
+noReader = Reader(kind = "", how = "", part = Anything, runs = [], direct = true)
+noLexeme = Lexeme(symbol = -1, word = "", reader = noReader)
+lexemeAt (ready, symbol) = listGet (ready.lexemes, wrapSub (symbol, ready.firstToken)) ?: noLexeme
+scan (ready, entries, symbols) = foldList (entries, [], \(all, one) => foldList (symbols, all, \(found, symbol) => addEntry (found, edgeOf ((stageAt (ready, one.stage)).edges, symbol, 0), one.from)))
+
+recognise : (Ready, List<Place>, List<Token>, List<Entry>, Spot) -> Chart ![div]
+recognise (ready, places, tokens, entries, before) =
+    at = length places
+    here = fillPlace (ready, places, Place(entries = entries, done = []), at, 0)
+    spot = afterSpace (ready.skipped, ready.text, before)
+    asked = askedBy (ready, here.entries)
+    reach = foldList (asked, Reach(to = spot.at, symbols = []), \(best, symbol) => farthest (ready.text, spot.at, best, lexemeAt (ready, symbol)))
+    all = listAppend (places, here)
+    token = Token(from = spot.at, to = reach.to, line = spot.line, column = wrapAdd (wrapSub (spot.at, spot.start), 1))
+    if
+        spot.at >= length ready.text.bytes => Chart(places = all, tokens = listAppend (tokens, token), wrong = if foldList (here.entries, false, \(found, one) => found || one.from == 0 && listContains ((stageAt (ready, one.stage)).items, itemOf (0, 1))) => "" else unexpected (ready, asked, spot))
+        isEmpty reach.symbols => Chart(places = all, tokens = tokens, wrong = unexpected (ready, asked, spot))
+        else => recognise (ready, all, listAppend (tokens, token), scan (ready, here.entries, reach.symbols), past (ready.text, spot, reach.to))
+unexpected (ready, asked, spot) =
+    text = ready.text
+    other = foldList (ready.lexemes, Reach(to = spot.at, symbols = []), \(best, one) => farthest (text, spot.at, best, one))
     shown = if
-        isEnd found => endOfProgram
-        isEmpty other.kinds => strangeText (ready.text, spot.at)
-        else => wordKind (firstLine (slice (ready.text, other.from, other.to)))
-    options = if isEmpty wanted => [endOfProgram] else mapList (listSortBy (wanted, \(a, b) => wrapSub (kindOrder a, kindOrder b)), withArticle)
-    "Line ${found.line}, column ${found.column}: I found ${shown}, but here the language wants ${orList options}."
+        spot.at >= length text.bytes => endOfProgram
+        isEmpty other.symbols => strangeText (text, spot.at)
+        else => wordKind (firstLine (text, spot.at, other.to))
+    options = if isEmpty asked => [endOfProgram] else mapList (listSortBy (mapList (asked, \symbol => lexemeName (lexemeAt (ready, symbol))), \(a, b) => wrapSub (kindOrder a, kindOrder b)), withArticle)
+    "Line ${spot.line}, column ${wrapAdd (wrapSub (spot.at, spot.start), 1)}: I found ${shown}, but here the language wants ${orList options}."
+lexemeName one = if one.word == "" => one.reader.kind else wordKind one.word
 kindOrder kind = if startsWith (kind, "`") => 1 else 0
 withArticle kind = if startsWith (kind, "`") => kind else if listContains (["a", "e", "i", "o", "u"], take (kind, 1)) => "an " + kind else "a " + kind
-orList all = if length all < 2 => join (all, "") else join (take_ (all, wrapSub (length all, 1)), ", ") + " or " + tokenAt (all, wrapSub (length all, 1))
-take_ (all, n) = mapList (range (0, n) |> toList, \i => tokenAt (all, i))
+orList all = if length all < 2 => join (all, "") else join (listTake (all, wrapSub (length all, 1)), ", ") + " or " + tokenAt (all, wrapSub (length all, 1))
 
 // ---- the tree: walked back from the end, it becomes facts. A second way to read the same text is refused
 type Field =
@@ -642,89 +822,100 @@ type Field =
 type Said =
     of : Relation
     terms : List<Term>
+// what is under a part, last things first
 type Built =
     fields : List<Field>
     said : List<Said>
 type Reading =
     ready : Ready
     chart : Chart
-    tokens : List<Token>
 
 type Way =
     from : int
-    by : List<Item>
-sourceOf (reading, from, to) = if to <= from => "" else
-    last = tokenOf (reading.tokens, wrapSub (to, 1))
-    start = tokenOf (reading.tokens, from)
-    slice (reading.ready.text, start.from, last.to)
-firstLine text = match split (text, "\n") ?: [text]
-    [only] => only
-    [start, ..._] => trimEnd start + " …"
-    [] => text
+    by : int
+tokenOf (reading, i) = listGet (reading.chart.tokens, i) ?: Token(from = 0, to = 0, line = 1, column = 1)
+firstLine (text, from, to) =
+    end = lineEnd (text, from, to)
+    if end == to => cutOut (text, from, to) else trimEnd (cutOut (text, from, end)) + " …"
+lineEnd (text, i, to) = if i >= to || byteIn (text, i) == 10 => i else lineEnd (text, wrapAdd (i, 1), to)
+sourceOf (reading, from, to) = if to <= from => "" else firstLine (reading.ready.text, (tokenOf (reading, from)).from, (tokenOf (reading, wrapSub (to, 1))).to)
 
-waysTo (reading, item, ask, to) =
-    before = item(dot = wrapSub (item.dot, 1))
+isAt (reading, item, from, at) = foldList ((listGet (reading.chart.places, at) ?: noPlace).entries, false, \(found, one) => found || one.from == from && listContains ((stageAt (reading.ready, one.stage)).items, item))
+// every way the part before `to` can have been read. `item` stands before that part
+waysTo (reading, item, from, ask, to) =
     ready = reading.ready
-    chart = reading.chart
-    if mapContains (ready.byRule, ask.kind) => mapList (filterList (itemsAt (chart.done, placeKey (ask.kind, to)), \one => ask.least <= (shapeAt (ready, one.shape)).rank && mapContains (chart.seen, seenKey (before, one.from))), \one => Way(from = one.from, by = [one])) else [Way(from = wrapSub (to, 1), by = [])]
+    if !(mapContains (ready.byRule, ask.kind)) => [Way(from = wrapSub (to, 1), by = -1)] else
+        done = foldList ((listGet (reading.chart.places, to) ?: noPlace).done, [], \(all, one) => if one.from >= from && fitsAsk (ready, ask, one.shape) && isAt (reading, item, from, one.from) => listAppend (all, Way(from = one.from, by = one.shape)) else all)
+        empties = mapGet (ready.empties, ask.kind) ?: []
+        if isEmpty empties || !(isAt (reading, item, from, to)) => done else foldList (empties, done, \(all, shape) => if fitsAsk (ready, ask, shape) => listAppend (all, Way(from = to, by = shape)) else all)
+fitsAsk (ready, ask, i) = (shapeAt (ready.shapes, i)) |> \shape => shape.rule == ask.kind && ask.least <= shape.rank
 
-build : (Reading, Item, int, Built) -> Built ![Halt, div]
-build (reading, item, to, after) = if item.dot == 0 => after else
-    ask = listGet ((shapeAt (reading.ready, item.shape)).asks, wrapSub (item.dot, 1)) ?: Ask(kind = "", least = 0, label = "")
-    match waysTo (reading, item, ask, to)
+build : (Reading, int, int, int, int, Built) -> Built ![Halt, div]
+build (reading, shape, dot, from, to, after) = if dot == 0 => after else
+    item = itemOf (shape, wrapSub (dot, 1))
+    ask = askAt (reading.ready.shapes, item) ?: Ask(kind = "", least = 0, label = "")
+    match waysTo (reading, item, from, ask, to)
         [way] =>
-            part = buildPart (reading, way, ask, to)
-            build (reading, item(dot = wrapSub (item.dot, 1)), way.from, Built(fields = listConcat (part.fields, after.fields), said = listConcat (part.said, after.said)))
-        [one, other, ..._] => twoWays (reading, item, to, one, other)
+            inside = shapeAt (reading.ready.shapes, max 0 way.by)
+            if way.by >= 0 && inside.helps && dot == 1 => build (reading, way.by, length inside.asks, way.from, to, after) else build (reading, shape, wrapSub (dot, 1), from, way.from, buildPart (reading, way, inside, ask, to, after))
+        [one, other, ..._] => twoWays (reading, from, to, one, other)
         [] => after
-textFor (kinds, kind, text) = if foldList (kinds, false, \(found, one) => found || nameOfToken one == kind && howUsed one == "inner") => slice (text, 1, wrapSub (length text, 1)) else text
-buildPart : (Reading, Way, Ask, int) -> Built ![Halt, div]
-buildPart (reading, way, ask, to) = match way.by
-    [] => Built(fields = if ask.label == "" => [] else [Field(label = ask.label, value = Symbol (textFor (reading.ready.kinds, ask.kind, (tokenOf (reading.tokens, way.from)).text)))], said = [])
-    [item, ..._] =>
-        shape = shapeAt (reading.ready, item.shape)
-        built = build (reading, item, to, Built(fields = [], said = []))
-        if
-            shape.helps => built
-            shape.passes => Built(fields = mapList (built.fields, \field => field(label = ask.label)), said = built.said)
-            else => finishNode (reading, shape, built, item, ask, to)
-finishNode (reading, shape, built, item, ask, to) =
-    self = node ("${item.shape}.${item.from}.${to}", firstLine (sourceOf (reading, item.from, to)))
+tokenText (reading, ask, i) =
+    token = tokenOf (reading, i)
+    if listContains (reading.ready.inner, ask.kind) => cutOut (reading.ready.text, wrapAdd (token.from, 1), wrapSub (token.to, 1)) else cutOut (reading.ready.text, token.from, token.to)
+buildPart : (Reading, Way, Shape, Ask, int, Built) -> Built ![Halt, div]
+buildPart (reading, way, shape, ask, to, after) = if
+    way.by < 0 => if ask.label == "" => after else after(fields = listAppend (after.fields, Field(label = ask.label, value = Symbol (tokenText (reading, ask, way.from)))))
+    shape.helps => build (reading, way.by, length shape.asks, way.from, to, after)
+    else =>
+        built = build (reading, way.by, length shape.asks, way.from, to, Built(fields = [], said = after.said))
+        if shape.passes => Built(fields = listConcat (after.fields, mapList (built.fields, \field => field(label = ask.label))), said = built.said) else finishNode (reading, shape, built, way, ask, to, after)
+finishNode (reading, shape, built, way, ask, to, after) =
+    self = Node "@${way.from}.${to}.${way.by}" shape.name (sourceOf (reading, way.from, to))
+    count = length built.fields
+    parts = foldList (range (0, count) |> toList, built.said, \(all, i) => listAppend (all, childOf (self, built.fields, i, count)))
     values = mapList (listTake (listDrop (shape.columns, 1), wrapSub (length shape.columns, 2)), \label => columnValue (built.fields, label, listContains (shape.lists, label)))
-    line = Integer (tokenOf (reading.tokens, item.from)).line
+    line = Integer (tokenOf (reading, way.from)).line
     main = Said(of = Relation(name = shape.name, columns = shape.columns, form = Form(rule = shape.rule, name = shape.name, parts = [], rightward = false, passes = false)), terms = listAppend (listPrepend (values, line), self))
-    Built(fields = [Field(label = ask.label, value = self)], said = listPrepend (listConcat (parenthood (self, built.fields), built.said), main))
-fieldsOf (fields, label) = filterList (fields, \field => field.label == label)
-columnValue (fields, label, listed) = if listed => listOf (mapList (fieldsOf (fields, label), \field => field.value)) else match fieldsOf (fields, label)
-    [] => Symbol ""
-    [field, ..._] => field.value
-parenthood (self, fields) = foldList (range (0, length fields) |> toList, [], \(found, i) => listAppend (found, childOf (self, fields, i)))
-childOf (self, fields, i) =
+    Built(fields = listAppend (after.fields, Field(label = ask.label, value = self)), said = listAppend (parts, main))
+columnValue (fields, label, listed) = if listed => foldList (fields, nil, \(rest, field) => if field.label == label => cons (field.value, rest) else rest) else foldList (fields, Symbol "", \(value, field) => if field.label == label => field.value else value)
+childOf (self, fields, i, count) =
     field = listGet (fields, i) ?: Field(label = "", value = Symbol "")
-    Said(of = inside_, terms = [self, Symbol field.label, Integer i, field.value])
+    Said(of = inside_, terms = [self, Symbol field.label, Integer (wrapSub (wrapSub (count, i), 1)), field.value])
 
-twoWays : (Reading, Item, int, Way, Way) -> Built ![Halt]
-twoWays (reading, item, to, one, other) = perform Halt.because "Line ${(tokenOf (reading.tokens, item.from)).line}: \"${firstLine (sourceOf (reading, item.from, to))}\" reads two ways. It can end with ${wayName (reading, one, to)}, or with ${wayName (reading, other, to)}. Change the grammar so that only one is left."
-wayName (reading, way, to) = foldList (way.by, "", \(all, item) => all + ((shapeAt (reading.ready, item.shape)).name + " \"" + firstLine (sourceOf (reading, way.from, to)) + "\""))
+twoWays : (Reading, int, int, Way, Way) -> Built ![Halt, div]
+twoWays (reading, from, to, one, other) = perform Halt.because "Line ${(tokenOf (reading, from)).line}: \"${sourceOf (reading, from, to)}\" reads two ways. It can end with ${wayName (reading, one, to)}, or with ${wayName (reading, other, to)}. Change the grammar so that only one is left."
+wayName (reading, way, to) = (shapeAt (reading.ready.shapes, max 0 way.by)).name + " \"" + sourceOf (reading, way.from, to) + "\""
 
-wordsOf shapes = foldList (shapes, [], \(all, shape) => foldList (shape.asks, all, \(found, ask) => if startsWith (ask.kind, "`") => addNew (found, slice (ask.kind, 1, wrapSub (length ask.kind, 1))) else found))
-indexRules shapes = foldList (range (0, length shapes) |> toList, [=>], \(all, i) => addShape (all, (listGet (shapes, i) ?: noShape).rule, i))
+indexRules shapes = foldList (range (0, length shapes) |> toList, [=>], \(all, i) => addShape (all, (shapeAt (shapes, i)).rule, i))
 addShape (all, name, i) = mapSet (all, name, listAppend (mapGet (all, name) ?: [], i))
+isWordKind kind = startsWith (kind, "`")
+lexemeOf (symbols, readers, kind) = Lexeme(symbol = tokenSymbol (symbols, kind), word = if isWordKind kind => slice (kind, 1, wrapSub (length kind, 1)) else "", reader = foldList (readers, noReader, \(found, one) => if one.kind == kind => one else found))
 
-type Source =
+type Read =
     said : List<Said>
     wrong : string
 topRule = "the program"
-readProgram : (List<Part>, List<Relation>, string) -> Source ![Halt, div]
-readProgram (tokens, grammar, text) =
+planOf : List<Relation> -> Plan ![div]
+planOf grammar =
     forms = mapList (grammar, \one => one.form)
-    top = Shape(rule = topRule, name = "", rank = topRank, passes = false, helps = true, asks = [Ask(kind = (listGet (forms, 0) ?: emptyForm).rule, least = 0, label = "")], columns = [], lists = [])
+    top = noShape(rule = topRule, rank = topRank, asks = [Ask(kind = (listGet (forms, 0) ?: emptyForm).rule, least = 0, label = "")])
     shapes = listPrepend ((shapesOf forms).made, top)
-    ready = Ready(shapes = shapes, byRule = indexRules shapes, words = wordsOf shapes, kinds = filterList (tokens, \one => howUsed one != "skip"), skipped = filterList (tokens, \one => howUsed one == "skip"), text = text)
-    known = recognise (ready, Step(chart = emptyChart, todo = [Item(shape = 0, dot = 0, from = 0)], wanted = [], asking = [], spot = Spot(at = 0, line = 1, start = 0), tokens = []), 0)
-    if known.wrong != "" => Source(said = [], wrong = known.wrong) else
-        built = build (Reading(ready = ready, chart = known.chart, tokens = known.tokens), Item(shape = 0, dot = 1, from = 0), wrapSub (length known.tokens, 1), Built(fields = [], said = []))
-        Source(said = built.said, wrong = "")
+    byRule = indexRules shapes
+    bare = Plan(shapes = shapes, byRule = byRule, empties = emptiesOf (shapes, [=>]), symbols = symbolsOf (shapes, byRule), numbers = [=>], kernels = [], edges = [], predicts = [])
+    first_ = numberOf (bare, stepOver (bare, [itemOf (0, 0)], 0))
+    planFrom (first_.plan, 0)
+readyFor (plan, tokens, text) =
+    symbols = plan.symbols
+    readers = mapList (tokens, readerOf)
+    stages = mapList (range (0, length plan.kernels) |> toList, \i => stageOf (plan, i))
+    lexemes = mapList (listDrop (symbols.tokens, 1), \kind => lexemeOf (symbols, readers, kind))
+    Ready(shapes = plan.shapes, byRule = plan.byRule, empties = plan.empties, stages = stages, finishes = mapList (plan.shapes, \one => rankSymbol (symbols, one.rule, one.rank)), firstToken = wrapAdd (tokenSymbol (symbols, endOfProgram), 1), lexemes = lexemes, inner = mapList (filterList (readers, \one => one.how == "inner"), \one => one.kind), skipped = filterList (readers, \one => one.how == "skip"), text = text)
+readProgram : (List<Part>, List<Relation>, List<string>) -> Read ![Halt, div]
+readProgram (tokens, grammar, text) =
+    ready = readyFor (planOf grammar, tokens, sourceFrom text)
+    chart = recognise (ready, [], [], [Entry(stage = 0, from = 0)], Spot(at = 0, line = 1, start = 0))
+    if chart.wrong != "" => Read(said = [], wrong = chart.wrong) else Read(said = listReverse (build (Reading(ready = ready, chart = chart), 0, 1, 0, wrapSub (length chart.places, 1), Built(fields = [], said = []))).said, wrong = "")
 
 // ---- writing Osprey
 type Row =
@@ -765,7 +956,7 @@ wholeProgram = "the program"
 byForm (row, output) = outputOf (row.world, output, term (row, wholeProgram))
 outputOf : (World, List<Writing>, Term) -> string ![Halt, div]
 outputOf (world, output, part) = match part
-    Apply "node" _ => match foldList (output, [], \(found, one) => if isEmpty found => written_ (world, one, part) else found)
+    Node _ name _ => match foldList (output, [], \(found, one) => if isEmpty found && one.form.name == name => written_ (world, one, part) else found)
         [found, ..._] => fillAll (world, output, found.writing, found.answer)
         [] => written part
     _ => written part
@@ -800,7 +991,7 @@ isList term = match term
     _ => false
 outputQuoted : (World, List<Writing>, Term) -> string ![Halt, div]
 outputQuoted (world, output, part) = match part
-    Apply "node" _ => outputOf (world, output, part)
+    Node _ _ _ => outputOf (world, output, part)
     _ => quoted (written part)
 holeText : (World, List<Writing>, Writing, Term) -> string ![Halt, div]
 holeText (world, output, writing, value) = match value
@@ -820,8 +1011,29 @@ refuse (message, body) =
     says = fact message
     rule (message, at (says, says.columns), body)
 
-reasonsFor : (World, List<string>, string, int) -> string
-reasonsFor (world, keys, indent, depth) = foldList (keys, "", \(all, key) => all + "\n" + indent + readable key + (if depth > 3 => "" else reasonsFor (world, mapGet (world.reasons, key) ?: [], indent + "  ", wrapAdd (depth, 1))))
+reasonsFor (world, reasons, indent, depth) = foldList (reasons, "", \(all, one) => all + "\n" + indent + reasonText (world, one, indent, depth))
+reasonText (world, reason, indent, depth) = match reason
+    Without of terms => "nothing says: " + missingWords (of, terms)
+    Because of terms => inWords (of, terms) + (if depth > 3 => "" else reasonsFor (world, mapGet (world.known, keyOf (of, terms)) ?: [], indent + "  ", wrapAdd (depth, 1)))
+
+// the columns that some rule looks things up by: those hold a value, or a name that an earlier goal has bound
+columnsAsked (all, known, body) = (foldList (body, Asking(bound = known, columns = all), askGoal)).columns
+type Asking =
+    bound : List<string>
+    columns : Map<string, List<int>>
+askGoal (all, goal) =
+    columns = foldList (atomOf goal, all.columns, \(found, a) => foldList (range (0, length a.terms) |> toList, found, \(more, i) => askColumn (more, all.bound, a, i)))
+    Asking(columns = columns, bound = bindsOf (all.bound, goal))
+askFor_ (columns, name, i) = mapSet (columns, name, addNew (mapGet (columns, name) ?: [], i))
+askColumn (columns, bound, a, i) = match listGet (a.terms, i) ?: Variable "_"
+    Variable name => if listContains (bound, name) => askFor_ (columns, a.relation.name, i) else columns
+    _ => askFor_ (columns, a.relation.name, i)
+// a rule is also run from each of its goals, with that goal's names already bound
+askedByRule (columns, r) = foldList (range (0, length r.body) |> toList, columnsAsked (columns, foldList (r.head.terms, [], namesIn), r.body), \(all, i) => columnsAsked (all, [], startWith (r.body, i)))
+startWith (body, i) = listPrepend (without (body, i), listGet (body, i) ?: Differs nil nil)
+askedColumns language =
+    nodes = foldList (language.grammar, [=>], \(all, of) => askFor_ (all, of.name, wrapSub (length of.columns, 1)))
+    foldList (listConcat (language.rules, listConcat (language.search, language.refusals)), nodes, askedByRule)
 
 refusedBy : (World, Rule) -> string ![Halt, div]
 refusedBy (world, r) = foldList (solve (world, r.body, emptyAnswer, 0, noLimit), "", \(all, answer) => refusalText (world, all, r, answer))
@@ -899,7 +1111,7 @@ compileText (language, write, program) =
 compileChecked (language, write, program) =
     source = readProgram (language.tokens, language.grammar, program)
     if source.wrong != "" => source.wrong else
-        said = foldList (source.said, World(facts = [=>], byValue = [=>], fresh = [=>], reasons = [=>], search = language.search), \(world, one) => addFact (world, one.of, one.terms, []))
+        said = foldList (source.said, World(facts = [=>], byValue = [=>], fresh = [=>], known = [=>], asked = askedColumns language, search = language.search), load)
         levels = stratify (language.rules, [=>], 0)
         world = byLevel (said, language.rules, levels, 0, foldList (mapValues levels, 0, \(a, b) => max a b))
         refused = foldList (language.refusals, "", \(all, r) => all + refusedBy (world, r))
