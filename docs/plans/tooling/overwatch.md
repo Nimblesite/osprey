@@ -2,7 +2,7 @@
 
 Spec: [`[OVERWATCH]`](../../specs/tooling/Overwatch.md). Wording: [messaging brief](../../messaging/overwatch.md). Code: [`src/osprey/packages/overwatch`](../../../src/osprey/packages/overwatch/README.md).
 
-**Goal:** find functions that recognise the inputs of their own tests, in every language a repository uses, without false alarms.
+**Goal:** find every function that recognises the inputs of its own tests, in every language a repository uses. No overfit may be missed, a mechanical proof is right every time, and at most one in ten of the judge's reports may be wrong ([OVERWATCH-ACCURACY](../../specs/tooling/Overwatch.md#2-how-accurate-it-has-to-be-overwatch-accuracy)).
 
 ## Works today
 
