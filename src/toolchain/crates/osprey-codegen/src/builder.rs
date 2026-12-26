@@ -6,6 +6,7 @@
 mod allocation;
 mod cells;
 pub(crate) use cells::CellSlot;
+pub(crate) use emit::MIN_BULK_WORDS;
 mod debug_metadata;
 use debug_metadata::DebugState;
 mod debug_types;

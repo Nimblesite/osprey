@@ -354,7 +354,7 @@ impl Codegen {
 }
 
 /// The fewest constants that a list literal lays down in one piece.
-const MIN_BULK_WORDS: usize = 32;
+pub(crate) const MIN_BULK_WORDS: usize = 32;
 
 fn is_i64_immediate(value: &Value) -> bool {
     value.ty == LType::I64 && value.result_inner.is_none() && value.operand.parse::<i64>().is_ok()

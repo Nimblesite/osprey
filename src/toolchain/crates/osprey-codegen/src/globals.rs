@@ -14,7 +14,7 @@
 //! its global holds the cell's ADDRESS, so a function reads the same live
 //! location the arms write, not a stale copy of the value.
 
-use crate::builder::{CellSlot, Codegen, ParamSig};
+use crate::builder::{CellSlot, Codegen, ParamSig, MIN_BULK_WORDS};
 use crate::error::{CodegenError, Result};
 use crate::llty::{LType, Value};
 use osprey_ast::{Expr, Program, Stmt};
@@ -447,9 +447,13 @@ pub(crate) fn release_all(cg: &mut Codegen) {
         cg.emit("call void @http_await_servers()");
     }
     for (name, slot) in cg.module_globals.clone() {
-        // The list behind a table is part of the program. With no read left, the
-        // optimizer drops it.
-        if !slot.storage().is_managed_ptr() || cg.const_tables.contains_key(&name) {
+        // A long list behind a table is part of the program. With no read left,
+        // the optimizer drops it.
+        let in_program = cg
+            .const_tables
+            .get(&name)
+            .is_some_and(|table| table.count >= MIN_BULK_WORDS);
+        if !slot.storage().is_managed_ptr() || in_program {
             continue;
         }
         let storage = slot.storage().as_str();
