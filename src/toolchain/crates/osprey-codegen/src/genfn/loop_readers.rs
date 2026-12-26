@@ -79,11 +79,8 @@ fn eligible(cg: &Codegen, name: &str, body: &Expr) -> bool {
     {
         return false;
     }
-    let scalar_ret = cg.prog.return_type(name).is_some_and(|ty| {
-        !crate::types::ltype_of(ty).is_managed_ptr()
-            && !matches!(ty, osprey_types::Type::Con { name: n, .. } if n == osprey_types::names::RESULT)
-    });
-    scalar_ret && pure_small(body)
+    let scalar_ret = cg.prog.return_type(name);
+    scalar_ret.is_some_and(|ty| !crate::types::is_managed(ty)) && pure_small(body)
 }
 
 fn pure_small(body: &Expr) -> bool {

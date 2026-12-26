@@ -46,7 +46,7 @@ mod visit;
 pub use documented::Documented;
 pub use handler_value::{handler_function, handler_value, Clauses};
 pub use multiplicity::{OperationTable, CONTROL_KEYWORD, REPLAYABLE_KEYWORD};
-pub use pattern::row_binders;
+pub use pattern::{row_binders, tail_binder};
 pub use resume::{resumes_on_one_path, statement_value};
 pub use stack::with_stack;
 pub use stage::STATIC_STAGE_KEYWORD;

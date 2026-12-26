@@ -306,7 +306,7 @@ pub(crate) fn pattern_binders_where(
         Pattern::List { elements, rest } => elements
             .iter()
             .flat_map(|pattern| pattern_binders_where(pattern, binding))
-            .chain(rest.iter().cloned())
+            .chain(osprey_ast::tail_binder(rest.as_deref()).map(str::to_owned))
             .collect(),
         Pattern::Structural { fields, .. } => fields
             .iter()

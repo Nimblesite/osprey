@@ -171,10 +171,15 @@ impl Lowerer<'_> {
             }
             let inner = Self::first(child).unwrap_or(child);
             if inner.kind() == "splat_pattern" {
-                let name = Self::first(inner)?;
-                self.bind(name, false)?;
-                self.pattern_binding(name);
-                rest = Some(self.text(name).into());
+                // The grammar gives `_` no node of its own, because it names nothing.
+                rest = Some(match inner.named_child(0) {
+                    Some(name) => {
+                        self.bind(name, false)?;
+                        self.pattern_binding(name);
+                        self.text(name).into()
+                    }
+                    None => "_".to_owned(),
+                });
             } else {
                 elements.push(self.pattern(child)?);
             }

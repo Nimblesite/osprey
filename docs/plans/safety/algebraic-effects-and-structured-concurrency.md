@@ -8,6 +8,7 @@ Contracts: [Algebraic Effects](../../specs/language/0017-AlgebraicEffects.md) (i
 
 ## Confirmed bugs (2026-12-26)
 
+- [x] [#932](https://github.com/Nimblesite/osprey/issues/932): the handlers around a `spawnProcess` or `spawnArgv` answer its callback, and a callback for a raw `extern` leaves no effect unhandled (`system_process_records.h`, `callback_boundaries.rs`; `regressions/basics/processes/process_callback_effects`, `osprey-types/tests/promises/empty_rows.rs`).
 - [x] [#928](https://github.com/Nimblesite/osprey/issues/928): `toList` performs the effects of the pipeline it runs, and so does a function that is handed one (`effect_rows/pipelines.rs`; `osprey-types/tests/promises/pipelines.rs` tries 28 ways to carry 10 pipelines).
 - [x] [#921](https://github.com/Nimblesite/osprey/issues/921): the payload of `Success` keeps the size of the value it came from (`52e70916`, `fiber_suite/accepted_recursion_ends`).
 - [x] [#922](https://github.com/Nimblesite/osprey/issues/922): following a returned function has a depth bound (`52e70916`, `termination_tests.rs`).

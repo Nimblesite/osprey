@@ -1,0 +1,5 @@
+ok 1 - a list of Results keeps every payload
+ok 2 - every way to write the callback keeps its Results
+ok 3 - shared, filtered and empty lists of Results
+1..3
+# tests=3 passed=3 failed=0 skipped=0

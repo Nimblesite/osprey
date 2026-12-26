@@ -316,6 +316,10 @@ axisPair (x, y) = match Pt x y
 tailSize xs = match xs
     [0, ...rest] | [1, ...rest] => listLength rest
     _ => -1
+(** `..._` binds nothing, so only one alternative needs it. *)
+openEnded xs = match xs
+    [1, ..._] | [_, 1] => 1
+    [] | [_, ..._] => 2
 (** [PATTERN-OR-BODY] List tails and borrowed list elements share the arm binder. *)
 type Box = Wrap (List<int>) | Boxed (List<int>) | Nest (List<List<int>>) | Hollow
 tailLen b = match b
@@ -342,6 +346,7 @@ orStructureCase () = checkAll ("or-pattern Result, payload, list, row and nested
     answersHold (onAxis, [Pt 0 5, Pt 5 0, Pt 0 0, Pt 2 3], ["axis", "axis", "axis", "plane"]),
     axisPair (0, 8) == 8, axisPair (9, 0) == 9, axisPair (2, 3) == -1,
     answersHold (tailSize, [[0], [1, 8, 9], [2, 9], []], [0, 2, -1, -1]),
+    answersHold (openEnded, [[1], [1, 5, 6], [5, 1], [5, 1, 1], [5], []], [1, 1, 1, 2, 2, 2]),
     answersHold (shortList, [[], [9], [1, 2, 3, 4]], ["short", "short", "long 5"]),
     answersHold (tailLen, [Wrap [1, 2, 3], Boxed [1, 2, 3], Nest [[4, 5, 6, 7]], Wrap [], Nest [[1], [2]], Hollow], [2, 1, 4, -1, -1, -1]),
     rowSize (Sized(kind = "s", n = 3)) == 3, rowSize (Sized(kind = "m", n = 4)) == 4,

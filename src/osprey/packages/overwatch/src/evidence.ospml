@@ -147,7 +147,7 @@ module Evidence
 
     // --- Findings ---
 
-    findingOf (c : Case, knobs) =
+    findingOf (c, knobs) =
         Types::Finding(code = c.near.code, severity = Types::UndecidedSev, rule = c.rule, texts = c.texts, neighbors = neighborsOf c, verdict = Types::Unjudged, hypothesis = explain (c, quoted (mapList (c.texts, \d => d.value), knobs)))
 
     // Those of the tests that pass the texts in, the ones with most of

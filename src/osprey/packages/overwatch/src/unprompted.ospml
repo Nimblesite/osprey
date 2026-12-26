@@ -92,7 +92,7 @@ module Unprompted
     readsState (scope, u, l, handed, from, to) =
         fold (range (from, to), false, \(hit, i) => hit || isHandedIn (scope, u, l, handed, from, i))
 
-    isHandedIn (scope : Guards::Scope, u : Units::Unit, l, handed, from, i) =
+    isHandedIn (scope : Guards::Scope, u, l, handed, from, i) =
         f = scope.file
         name = Source::sym (f, i)
         isMember = listContains (JOINTS, Source::sym (f, satSub (i, 1)))

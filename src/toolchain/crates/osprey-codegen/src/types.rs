@@ -53,6 +53,14 @@ pub(crate) fn ltype_of(ty: &Type) -> LType {
     }
 }
 
+/// Whether a value of `ty` is a heap block that ARC counts. A `Result` is a
+/// block of its own whatever it holds, while [`ltype_of`] names the type inside
+/// it: asked alone, that called a `Result<int, _>` a bare number, and lists kept
+/// its address without a reference (#931).
+pub(crate) fn is_managed(ty: &Type) -> bool {
+    ty.is_named(names::RESULT) || ltype_of(ty).is_managed_ptr()
+}
+
 fn ltype_of_con(name: &str, args: &[Type]) -> LType {
     match name {
         // Int and unit travel as a machine word. A capability is a runtime

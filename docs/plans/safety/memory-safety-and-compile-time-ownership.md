@@ -12,6 +12,7 @@ Contracts: [MEM-OWNERSHIP-STATIC](../../specs/compiler/0018-MemoryManagement.md#
 ## Confirmed bugs (2026-12-26)
 
 - [x] [#917](https://github.com/Nimblesite/osprey/issues/917): a typed arm has the type of the value it matches or is refused (`pattern/typed_arm.rs`; `pattern/tests_typed.rs` tries 25 types against each other in 9 places).
+- [x] [#931](https://github.com/Nimblesite/osprey/issues/931): a `Result` of a number is a heap block, never a plain number, wherever code generation asks (`types::is_managed`; `core/collections/mapped_results` tries seven payloads and seven ways to write the callback).
 - [x] [#894](https://github.com/Nimblesite/osprey/issues/894): an owner gives its value away at most once on any path (`0caf99ba`).
 - [ ] [#926](https://github.com/Nimblesite/osprey/issues/926): read bytes from standard input in chunks, from a pipe, a file and a terminal, NUL included.
 - [x] [#927](https://github.com/Nimblesite/osprey/issues/927): `input()` reads a file and a Linux pipe in pieces and takes nothing behind the line ([BUILTIN-INPUT-PIECES], `stdin_line_tests.c`).
