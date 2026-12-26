@@ -255,7 +255,7 @@ impl Lowerer<'_> {
                     .project
                     .and_then(|p| p.static_sigs.get(&ext_fn))
                     .cloned()
-                && sig.params.first().is_some_and(|(n, _, _, _)| n == "this")
+                && sig.params.first().is_some_and(|(n, _, _)| n == "this")
                 && let Some(rest) = sig.params.get(1..)
             {
                 return self.lower_args_against_params(rest, args);

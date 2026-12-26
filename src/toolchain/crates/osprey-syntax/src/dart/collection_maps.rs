@@ -446,7 +446,9 @@ impl Lowerer<'_> {
         if matches!(value, DartExpr::Null) {
             return missing();
         }
-        let raw = self.lower_expr(value);
+        let raw = self
+            .lower_fallback_at(value, Some(declared))
+            .unwrap_or_else(|| self.lower_expr(value));
         let present = |value: Expr| {
             let held = as_any(value, position);
             if nullable {
@@ -472,7 +474,7 @@ impl Lowerer<'_> {
 }
 
 /// `value` as an `any`.
-fn as_any(value: Expr, position: Position) -> Expr {
+pub(super) fn as_any(value: Expr, position: Position) -> Expr {
     const ANY: &str = "__dart#mv";
     finish_block(
         vec![Stmt::Let {

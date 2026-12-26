@@ -488,7 +488,7 @@ fn field_resolution_retries_only_after_new_work() {
     let right = checker.ctx.fresh();
     let left_value = checker.ctx.fresh();
     let right_value = checker.ctx.fresh();
-    let name = obligation_name("", "value", None);
+    let name = obligation_name(crate::fields::Use::Read, "", "value", None);
     checker.builtin_uses.push((
         name.clone(),
         Type::fun(vec![left.clone()], left_value.clone()),
@@ -553,7 +553,7 @@ fn field_resolution_visits_only_relations_it_can_solve() {
     let receiver = checker.ctx.fresh();
     let value = checker.ctx.fresh();
     let field = (
-        obligation_name("", "value", None),
+        obligation_name(crate::fields::Use::Read, "", "value", None),
         Type::fun(vec![receiver.clone()], value.clone()),
     );
     let after: Vec<_> = ["-", ">", "!="].map(|op| operator(&mut checker, op)).into();

@@ -106,7 +106,7 @@ impl Lowerer<'_> {
                 .iter()
                 .find(|p| p.name == param_name)
                 .and_then(|p| constructor_parameter_type(class, p));
-            let lowered = self.lower_constructor_arg(expr, expected);
+            let lowered = self.lower_typed_value(expr, expected);
             let value = self.capture_if_effectful(lowered, pos, &mut bindings);
             drop(by_name.insert(param_name, value));
         }
@@ -405,19 +405,7 @@ impl Lowerer<'_> {
                     .find(|entry| !entry.is_static && entry.name == field)
             })
             .and_then(|entry| entry.ty.as_ref());
-        self.lower_constructor_arg(value, expected)
-    }
-
-    pub(super) fn lower_constructor_arg(
-        &mut self,
-        value: &DartExpr,
-        expected: Option<&super::ast::DartType>,
-    ) -> Expr {
-        if matches!(expected, Some(super::ast::DartType::Named { name, .. }) if name == "double") {
-            self.lower_numeric_arg(value, true)
-        } else {
-            self.lower_typed_value(value, expected)
-        }
+        self.lower_typed_value(value, expected)
     }
 }
 

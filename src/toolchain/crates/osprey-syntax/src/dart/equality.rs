@@ -52,6 +52,10 @@ fn is_float(ty: Option<&DartType>) -> bool {
     matches!(ty, Some(DartType::Named { name, .. }) if matches!(name.as_str(), "double" | "num"))
 }
 
+fn is_int(ty: Option<&DartType>) -> bool {
+    matches!(ty, Some(DartType::Named { name, .. }) if name == "int")
+}
+
 /// Library classes whose `==` compares what they hold.
 fn is_value_class(name: &str) -> bool {
     matches!(
@@ -119,12 +123,12 @@ impl Lowerer<'_> {
     fn lower_equality(&mut self, left: &DartExpr, right: &DartExpr, pos: Position) -> Expr {
         let left = (left, self.expression_type_hint(left));
         let right = (right, self.expression_type_hint(right));
-        let is_int = |operand: &DartExpr| matches!(operand, DartExpr::Int(_));
-        if (is_float(left.1.as_ref()) && is_int(right.0))
-            || (is_float(right.1.as_ref()) && is_int(left.0))
+        if (is_float(left.1.as_ref()) && is_int(right.1.as_ref()))
+            || (is_float(right.1.as_ref()) && is_int(left.1.as_ref()))
         {
-            let a = self.lower_numeric_arg(left.0, true);
-            return bin_op("==", a, self.lower_numeric_arg(right.0, true), None);
+            let a = self.lower_as_double(left.0, left.1.as_ref());
+            let b = self.lower_as_double(right.0, right.1.as_ref());
+            return bin_op("==", a, b, None);
         }
         match self.comparison(&left, &right) {
             Ok(compared) => self.lower_comparison(&left, &right, &compared, pos),

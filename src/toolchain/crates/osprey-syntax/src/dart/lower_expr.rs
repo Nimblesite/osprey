@@ -3,7 +3,7 @@ use super::ast::{DartArg, DartExpr, DartPattern, DartStmt, DartSwitchCase, DartT
 use super::lower::Lowerer;
 use super::lower_context::is_erased_type;
 use super::nullable;
-use super::numbers::{as_double, takes_double};
+use super::numbers::as_double;
 use osprey_ast::{Expr, FieldAssignment, MatchArm, NamedArgument, Pattern, Position, Stmt};
 
 /// The matcher `expect` wraps a non-`Matcher` expected value in; lowering
@@ -460,10 +460,10 @@ impl Lowerer<'_> {
         let _captured = self.install_parameter_types(params);
         let prev_pending = self.pending.take();
         let prev_void = std::mem::replace(&mut self.fn_ret.void, answers_nothing(body));
-        let prev_double = std::mem::replace(&mut self.fn_ret.double, takes_double(returns));
+        let prev_wanted = std::mem::replace(&mut self.fn_ret.wanted, returns.cloned());
         let nullable = matches!(returns, Some(DartType::Nullable(_)));
         let lowered_body = self.lower_fn_body(body, nullable);
-        self.fn_ret.double = prev_double;
+        self.fn_ret.wanted = prev_wanted;
         self.fn_ret.void = prev_void;
         self.pending = prev_pending;
         self.bindings = outside;
@@ -948,11 +948,12 @@ impl Lowerer<'_> {
                     self.expression_type_hint(right),
                     Some(DartType::Nullable(_))
                 );
-                let kept = self.expression_type_hint(left);
-                let is_double = is_double_type(kept.as_ref().map(DartType::non_nullable));
+                if self.is_open_fallback(left, right) {
+                    return self.refuse(super::open_fallbacks::UNPLACED, pos);
+                }
                 nullable::or_default(
                     self.lower_expr(left),
-                    self.lower_numeric_arg(right, is_double),
+                    self.lower_expr(right),
                     fallback_nullable,
                 )
             }
@@ -1004,8 +1005,10 @@ impl Lowerer<'_> {
         }
         let target = DartExpr::Ident(name.to_owned());
         let widened = matches!(op, None | Some("??"))
-            && takes_double(self.expression_type_hint(&target).as_ref());
-        let widened = widened.then(|| as_double(value)).flatten();
+            && is_double_type(self.expression_type_hint(&target).as_ref());
+        let widened = widened
+            .then(|| as_double(value).or_else(|| self.widened_fallback(value)))
+            .flatten();
         let value = widened.as_ref().unwrap_or(value);
         let mode = super::static_cells::AssignMode {
             op,
@@ -1362,7 +1365,7 @@ impl Lowerer<'_> {
 
     pub(super) fn lower_args_against_params(
         &mut self,
-        params: &[(String, bool, Option<DartExpr>, Option<DartType>)],
+        params: &[(String, Option<DartExpr>, Option<DartType>)],
         args: &[DartArg],
     ) -> (Vec<Expr>, Vec<NamedArgument>) {
         self.lower_args_against_params_with(params, args, |value| value)
@@ -1382,7 +1385,7 @@ impl Lowerer<'_> {
 
     fn lower_args_against_params_with(
         &mut self,
-        params: &[(String, bool, Option<DartExpr>, Option<DartType>)],
+        params: &[(String, Option<DartExpr>, Option<DartType>)],
         args: &[DartArg],
         mut bind: impl FnMut(Expr) -> Expr,
     ) -> (Vec<Expr>, Vec<NamedArgument>) {
@@ -1390,46 +1393,33 @@ impl Lowerer<'_> {
             std::collections::BTreeMap::new();
         let mut pos_idx = 0;
         for arg in args {
-            let (pname, is_double, param_ty) = if let Some(n) = &arg.name {
-                let found = params.iter().find(|(pn, _, _, _)| pn == n);
-                (
-                    n.clone(),
-                    found.is_some_and(|(_, d, _, _)| *d),
-                    found.and_then(|(_, _, _, t)| t.clone()),
-                )
-            } else if let Some((pn, dbl, _, ty)) = params.get(pos_idx) {
+            let (pname, param_ty) = if let Some(n) = &arg.name {
+                let found = params.iter().find(|(pn, _, _)| pn == n);
+                (n.clone(), found.and_then(|(_, _, ty)| ty.clone()))
+            } else if let Some((pn, _, ty)) = params.get(pos_idx) {
                 pos_idx += 1;
-                (pn.clone(), *dbl, ty.clone())
+                (pn.clone(), ty.clone())
             } else {
                 pos_idx += 1;
-                (format!("_{pos_idx}"), false, None)
+                (format!("_{pos_idx}"), None)
             };
-            let raw = if is_double {
-                self.lower_numeric_arg(&arg.value, true)
-            } else {
-                self.lower_typed_value(&arg.value, param_ty.as_ref())
-            };
+            let raw = self.lower_typed_value(&arg.value, param_ty.as_ref());
             let val = bind(raw);
             drop(by_name.insert(pname, val));
         }
         let mut ordered = Vec::with_capacity(params.len());
-        for (pname, is_double, default, param_ty) in params {
+        for (pname, default, param_ty) in params {
             if let Some(val) = by_name.remove(pname) {
                 ordered.push(val);
             } else if let Some(def) = default {
-                let val = self.lower_default_arg(def, *is_double, param_ty.as_ref());
+                let val = self.lower_default_arg(def, param_ty.as_ref());
                 ordered.push(val);
             }
         }
         (ordered, Vec::new())
     }
 
-    fn lower_default_arg(
-        &mut self,
-        def: &DartExpr,
-        is_double: bool,
-        param_ty: Option<&DartType>,
-    ) -> Expr {
+    fn lower_default_arg(&mut self, def: &DartExpr, param_ty: Option<&DartType>) -> Expr {
         if let DartExpr::Field { target, field } = def
             && let DartExpr::Ident(owner) = target.as_ref()
             && let Some(project) = self.project
@@ -1457,11 +1447,7 @@ impl Lowerer<'_> {
                 value
             };
         }
-        if is_double {
-            self.lower_numeric_arg(def, true)
-        } else {
-            self.lower_typed_value(def, param_ty)
-        }
+        self.lower_typed_value(def, param_ty)
     }
 
     /// Wrap each positional argument a top-level function expects as a
@@ -2437,15 +2423,24 @@ impl Lowerer<'_> {
         own: Option<&DartType>,
         other: Option<&DartType>,
     ) -> Expr {
-        let faces_double = is_double_type(other);
+        if is_double_type(other) {
+            self.lower_as_double(operand, own)
+        } else {
+            self.lower_unplaced(operand)
+        }
+    }
+
+    /// `operand` of type `own`, read as the double it equals.
+    pub(super) fn lower_as_double(&mut self, operand: &DartExpr, own: Option<&DartType>) -> Expr {
         let is_int = matches!(
             own.map(DartType::non_nullable),
             Some(DartType::Named { name, .. }) if name == "int"
         );
-        if faces_double && is_int && !matches!(operand, DartExpr::Int(_)) {
+        if is_int && !matches!(operand, DartExpr::Int(_)) {
             return super::lower_forms::positional_call("toFloat", vec![self.lower_expr(operand)]);
         }
-        self.lower_numeric_arg(operand, faces_double)
+        let settled = self.widened_fallback(operand);
+        self.lower_numeric_arg(settled.as_ref().unwrap_or(operand), true)
     }
 }
 

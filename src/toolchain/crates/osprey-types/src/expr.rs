@@ -212,10 +212,15 @@ impl Checker {
     #[inline(never)]
     fn infer_field_access(&mut self, target: &Expr, field: &str, env: &TypeEnv) -> Type {
         let tt = self.infer_expr(target, env);
-        self.infer_record_field_type(&tt, field)
+        self.infer_record_field_type(crate::fields::Use::Read, &tt, field)
     }
 
-    pub(crate) fn infer_record_field_type(&mut self, receiver: &Type, field: &str) -> Type {
+    pub(crate) fn infer_record_field_type(
+        &mut self,
+        used: crate::fields::Use,
+        receiver: &Type,
+        field: &str,
+    ) -> Type {
         // Reading a field assumes a record layout the erased word cannot
         // prove it has — the address-as-integer bug reached through `.field`
         // ([TYPE-FIELD-ACCESS-NON-RECORD], [TYPE-ANY]).
@@ -224,7 +229,7 @@ impl Checker {
         }
         let result = self.ctx.fresh();
         self.record_field_relation(
-            crate::fields::obligation_name(&self.site, field, self.expr_position),
+            crate::fields::obligation_name(used, &self.site, field, self.expr_position),
             receiver,
             &result,
         );
@@ -239,7 +244,12 @@ impl Checker {
             return;
         }
         self.record_field_relation(
-            crate::fields::write_obligation_name(&self.site, field, self.expr_position),
+            crate::fields::obligation_name(
+                crate::fields::Use::Write,
+                &self.site,
+                field,
+                self.expr_position,
+            ),
             receiver,
             value,
         );
