@@ -1,6 +1,6 @@
 # Papers
 
-Research papers written in this repository, as LaTeX source with their references. A PDF is build output: `make paper` writes it to `target/papers/<name>/paper.pdf`, and it is never committed ([REPO-NO-ARTIFACTS]). The build needs `pdflatex` and `bibtex` (TeX Live with `texlive-latex-extra`, `texlive-science`, `texlive-bibtex-extra` and `lmodern`).
+Research papers written in this repository, as LaTeX source with their references. A PDF is build output: `make paper` writes it to `target/papers/<name>/paper.pdf`, and it is never committed ([REPO-NO-ARTIFACTS]). The build needs `pdflatex` and `bibtex` (TeX Live with `texlive-latex-extra`, `texlive-science`, `texlive-publishers` for the IEEE class, and `texlive-bibtex-extra`).
 
 | Paper | Source | What it is about |
 | --- | --- | --- |

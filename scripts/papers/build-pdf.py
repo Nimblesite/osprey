@@ -7,7 +7,7 @@ intermediate file go to target/papers/<folder name>/, which git ignores: a PDF
 is build output and is never committed ([REPO-NO-ARTIFACTS]).
 
 Needs `pdflatex` and `bibtex` on PATH (TeX Live: texlive-latex-extra,
-texlive-science, texlive-bibtex-extra, lmodern).
+texlive-science, texlive-publishers, texlive-bibtex-extra).
 Run: osprey scripts/papers/build-pdf.py --run -- docs/papers/overfitting
 """
 
