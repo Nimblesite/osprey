@@ -19,7 +19,7 @@ smiles = [
     is program "molecules" [maybe newline, separated row newline, maybe newline] "{row:\n}",
     is row "molecule" [some part, maybe title] "report ({title quoted}, [{part:, }])",
     is part "ring" [bond, loop] "Ring {bond quoted} {ring quoted}",
-    is part "side" ["(", some part, ")"] "Side [{part:, }]",
+    is part "side" ["(", some part, ")"] "Side [{part apart:, }]",
     is part "next" [bond, atom_] "Next {bond quoted} ({atom})",
     is part "apart" [".", atom_] "Next \".\" ({atom})",
     is atom_ "plain" [plain] "plain {symbol quoted}",
