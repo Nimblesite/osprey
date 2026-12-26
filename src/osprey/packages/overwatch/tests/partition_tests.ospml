@@ -29,7 +29,6 @@ module Partition_tests
 
     languages () =
         Checks::rows (LANGUAGES, \c => Classify::detectLanguage (Checks::cell (c, 0)))
-        Checks::rows (FAMILIES, \c => "${Classify::sameLanguageFamily (Checks::cell (c, 0), Checks::cell (c, 1))}")
 
     testFiles () =
         forEachList (TEST_FILES, \path => expect ("${path} ${Classify::isTestPath (path, [])}", "${path} true"))

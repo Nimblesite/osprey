@@ -1,17 +1,17 @@
 Kotlin: what becomes of a text that a function does not know.
 
-unclear src/main/kotlin/Codes.kt Codes.refuses
+clean src/main/kotlin/Codes.kt Codes.refuses
     looks the text up and fails when it is not there
-unclear src/main/kotlin/Codes.kt Codes.checksFirst
+clean src/main/kotlin/Codes.kt Codes.checksFirst
     computes, but only after it turned all other texts away
 unclear src/main/kotlin/Codes.kt Codes.handsBack
     an alias table: any other text comes back without blanks around it
-unclear src/main/kotlin/Codes.kt Codes.computes
+clean src/main/kotlin/Codes.kt Codes.computes
     computes only with what it looked up
 hint src/main/kotlin/Codes.kt Codes.otherArm
     the last arm cuts any other text
-hint src/main/kotlin/Codes.kt Codes.fallsBack
-    what the table does not hold is counted
+unseen src/main/kotlin/Codes.kt Codes.fallsBack
+    what the table does not hold is counted; it compares letters with a blank, which no test passes in
 hint src/main/kotlin/Codes.kt Codes.builds
     the letters of any other text make the answer
 

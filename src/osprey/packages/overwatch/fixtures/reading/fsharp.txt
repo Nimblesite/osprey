@@ -4,14 +4,14 @@ F#: names in double backticks and names with a prime, nested comments, `=` as a 
 code src/Boats.fs:11-11 Boat.Fits
 code src/Boats.fs:12-12 Boat.Parse
 code src/Boats.fs:15-19 name of a crew
-    decides on "Mary, sloop" in line 17, answered with a constant
-    decides on "Mary, ketch" in line 17, answered with a constant
-    looks for ", lost" in line 18, answered with a constant
+    decides on "Mary, sloop" in line 17
+    decides on "Mary, ketch" in line 17
+    decides on ", lost" in line 18
 code src/Boats.fs:21-21 isOld
     decides on "Anna, 1902" in line 21
     works out an answer for any other text
 code src/Boats.fs:23-26 tide
-    decides on "high, noon" in line 24, answered with a constant
+    decides on "high, noon" in line 24
     decides on "low, dusk" in line 25
 test tests/BoatsTests.fs:8-8 checkTide
 test tests/BoatsTests.fs:10-14 boats have a crew

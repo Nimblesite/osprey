@@ -1,12 +1,12 @@
 Go: what becomes of a text that a function does not know.
 
-unclear codes/codes.go Refuses
+clean codes/codes.go Refuses
     an error that quotes the text for all that the map does not hold
-unclear codes/codes.go ChecksFirst
+clean codes/codes.go ChecksFirst
     computes, but only after it turned all other texts away
 unclear codes/codes.go HandsBack
     an alias table: any other text comes back as it is
-unclear codes/codes.go Computes
+clean codes/codes.go Computes
     computes only with what it looked up
 hint codes/codes.go Respells
     hands other texts back too, but its answers only respell the ones it knows

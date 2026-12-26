@@ -12,7 +12,8 @@ module Flows
     BLOCK_HEADS = ["if", "else", "for", "while", "match", "switch", "loop", "unsafe", "try", "do", "select", "defer", "func", "fn", "fun", "class", "struct", "impl", "module"]
     BLOCK_MARKS = [")", "=>", "->", "|", "||", ";", "else", "try", "do", "async", "finally", "loop", "unsafe", "move"]
     VALUE_MARKS = ["(", "[", ",", "{", ":", "=", ":=", "&", "return", "<", "+"]
-    ARROWS = ["=>", "->"]
+    (** What stands between the parameters of a lambda and its body. *)
+    export ARROWS = ["=>", "->"]
     // What a statement can follow on the same line, and what may end the line
     // before it.
     STARTS = ["", "{", "}", ";", ":", "do", "then", "else", "defer", "go", "finally"]
@@ -261,7 +262,8 @@ module Flows
         from = pastPrefix (f, pipeHead (f, c.from))
         to = chainEnd (f, c.to)
         isBody = listContains (ARROWS, Source::sym (f, satSub (from, 1))) && calledWord (f, Source::around (f, from)) == head
-        begins = isBody || from == body || ((inBlock (f, lang, from) || isOwnBlock (f, body, from)) && beginsAt (f, from))
+        isArrowBody = satSub (from, 1) == body && listContains (ARROWS, Source::sym (f, body))
+        begins = isBody || isArrowBody || from == body || ((inBlock (f, lang, from) || isOwnBlock (f, body, from)) && beginsAt (f, from))
         opens = Source::sym (f, to) == "{" && (Source::tok (f, to)).line == (Source::tok (f, satSub (to, 1))).lastLine
         match begins && opens
             true => Titles

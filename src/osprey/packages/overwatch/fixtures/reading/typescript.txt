@@ -8,7 +8,7 @@ code src/route.ts:17-22 Roads.open
 code src/route.ts:25-26 widthOf
     decides on "path, narrow" in line 26
 code src/route.ts:28-30 isRoad
-    weighs 1 plain words
+    decides on "string" in line 29
 code src/route.ts:34-36 overload
 code src/route.ts:39-41 Signs.text
 test src/route.spec.ts:13-15 check

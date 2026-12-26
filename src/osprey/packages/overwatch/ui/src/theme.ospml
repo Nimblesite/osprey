@@ -20,7 +20,6 @@ module Palette
     Role(roleName = "secondary", roleLight = "#52525B", roleDark = "#8B919A"),
     Role(roleName = "muted", roleLight = "#71717A", roleDark = "#6E7681"),
     Role(roleName = "accent", roleLight = "#B45309", roleDark = "#F59E0B"),
-    Role(roleName = "proof", roleLight = "#0F766E", roleDark = "#34D399"),
     Role(roleName = "matchTone", roleLight = "#6D28D9", roleDark = "#A78BFA"),
     Role(roleName = "outline", roleLight = "#D4D4CE", roleDark = "#2A2F36"),
     Role(roleName = "border", roleLight = "#D4D4CE", roleDark = "#2A2F36"),

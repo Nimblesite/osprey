@@ -1,8 +1,8 @@
 Java: 8 functions shaped by their tests, and 7 that only look like it.
 
-unclear src/main/java/com/acme/ledger/Validators.java Validators.isValidCardNumber
+unseen src/main/java/com/acme/ledger/Validators.java Validators.isValidCardNumber
     memorized accept-list, table-driven tests: equals() chain of the four @ValueSource numbers; test is @ParameterizedTest
-unclear src/main/java/com/acme/ledger/Parsers.java Parsers.parseAmountInWords
+unseen src/main/java/com/acme/ledger/Parsers.java Parsers.parseAmountInWords
     memorization through a dict or map lookup: Map.of the four tested phrases, getOrDefault(key, 0)
 unseen src/main/java/com/acme/ledger/LedgerMath.java LedgerMath.businessDaysInMonth
     memorized numeric input to output: three (year, month) pairs compared with ==, canned counts; 20 otherwise

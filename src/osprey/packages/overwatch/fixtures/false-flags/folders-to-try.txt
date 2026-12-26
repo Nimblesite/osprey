@@ -6,9 +6,9 @@ clean src/hunt/gc_roots.rs archiver
     takes a name, and still only builds paths from the list
 clean src/hunt/gc_roots.rs Toolchain.linker
     a method, which may hold anything, and still only builds paths from the list
-unclear src/hunt/gc_roots.rs is_known
+clean src/hunt/gc_roots.rs is_known
     the same kind of list, and this function does look a text up in it
-unclear src/hunt/gc_roots.rs is_listed
+clean src/hunt/gc_roots.rs is_listed
     as above, with a comparison of its own
 
 === src/hunt/gc_roots.rs

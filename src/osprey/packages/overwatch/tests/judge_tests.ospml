@@ -17,7 +17,6 @@ module Judge_tests
         test ("what two tests name is shown once, and long tests end the list", shownTests)
         test ("only an answer that makes sense is a verdict", replies)
         test ("every answer of the judge gives a function its place", answers)
-        test ("the judge never sees what is proven, and cannot take it back", proven)
         test ("functions with a hint are read first, then those with the nearest tests", order)
         test ("a function without a test near it is not asked about", withoutTest)
         test ("a verdict is kept for the function, the model and every word", kept)
@@ -105,7 +104,7 @@ module Judge_tests
     silent () = Judge::Asking(isAnybody = true, ask = \_ => Error(message = "no answer"))
 
     // The hints about the functions of `near` in the shop.
-    hints (near, store) = Evidence::findings (near, store, (settings ()).knobs)
+    hints (near, store) = Evidence::findings (near, store.files, (settings ()).knobs)
 
     // The shop judged by `asking`, which said `known` before.
     judged (known, cfg, asking) =
@@ -154,18 +153,16 @@ module Judge_tests
         o = judged (Map (), settings (), saying (overfitted ()))
         expect (join (mapList (o.findings, \f => "${Types::ruleLabel f.rule} ${jsonEncode (Report::verdictToJson f.verdict) ?: ""}"), "\n"), "memorized-inputs {\"kind\":\"overfitted\",\"reason\":\"It knows them.\",\"confidence\":0.8,\"permutations\":[]}\njudge {\"kind\":\"overfitted\",\"reason\":\"It knows them.\",\"confidence\":0.8,\"permutations\":[]}")
 
-    proven () =
-        store = Samples::store ()
-        near = Samples::near store
-        sure = mapList (hints (near, store), \f => f(severity = Types::ProvenSev))
-        o = Judge::review (sure, near, store, settings (), saying (cleared 1))
-        expect ("${shown o} | ${places o}", "Proven slug; 1 asked, 0 kept, 0 failed, 1 verdicts | slug reported, total cleared")
-
     order () =
         cfg = settings ()
         knobs = cfg.knobs
         one = judged (Map (), cfg(knobs = knobs(judgeCalls = 1)), saying (Types::Uncertain ""))
         expect (places one, "slug undecided, total waiting")
+        // Even when the test of another function is nearer. Here that is
+        // `total`, with 0.5 against 0.4.
+        store = Samples::store ()
+        far = mapList (Samples::near store, \n => n(closeness = floatDiv (toFloat (length n.code.symbol), 10.0)))
+        expect (places (Judge::review (hints (far, store), far, store, settings (), saying (cleared 1))), "slug cleared, total cleared")
         expect (shown one, "Undecided slug; 1 asked, 0 kept, 0 failed, 1 verdicts")
         expect (places (judgedRow (4, Map (), 2, saying (cleared 1))), "total3 cleared, total2 cleared, total1 waiting, total0 waiting")
 

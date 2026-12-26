@@ -165,8 +165,7 @@ module Engine
 
     (** Scans the workspace at `root` and keeps the index ([OVERWATCH-PIPELINE]):
         a vector for every function and test, the nearest tests of each function,
-        what the source proves, and the judge for the rest. `tell` is
-        told how far it got. *)
+        the hints of the source, and the judge. `tell` is told how far it got. *)
     export runScan (root, cfg : Types::Config, scope : Scope, tell) =
         before = stored (root, cfg, scope.rebuild)
         fresh = match isEmpty scope.changed || mapLength before.files == 0
@@ -192,9 +191,9 @@ module Engine
             Error msg => Error(message = msg)
             Success _ => Success(value = Types::ScanReport(root = root, judge = cfg.judgeProvider, knobs = cfg.knobs, stats = done.stats, skipped = Index::skipped store.files, findings = filterList (outcome.findings, Types::isDecided), undecided = filterList (outcome.findings, \f => !Types::isDecided f), ledger = outcome.ledger, judgeCalls = outcome.calls))
 
-    // First what the source proves, then the judge about all others.
-    review (store, near, cfg) =
-        found = Evidence::findings (near, store, cfg.knobs)
+    // First the hints of the source, then the judge.
+    review (store : Types::IndexStore, near, cfg) =
+        found = Evidence::findings (near, store.files, cfg.knobs)
         Judge::withModel (cfg, \asking => Judge::review (found, near, store, cfg, asking))
 
     isInFocus (focus, n : Nearest::Near) = match focus

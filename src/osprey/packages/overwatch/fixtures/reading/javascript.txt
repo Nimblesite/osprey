@@ -3,7 +3,7 @@ JavaScript: a division next to a pattern, a computed test name, private fields, 
 code src/menu.js:4-4 words
 code src/menu.js:6-9 price
     decides on "tea, green" in line 2
-    weighs 1 plain words
+    decides on "water" in line 2
 code src/menu.js:11-19 size
     decides on "cup, small" in line 13
     decides on "cup, tall" in line 14

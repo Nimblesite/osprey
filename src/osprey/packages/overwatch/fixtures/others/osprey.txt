@@ -1,12 +1,12 @@
 Osprey: what becomes of a text that a function does not know.
 
-unclear src/codes.ospml refuses
+clean src/codes.ospml refuses
     a failure for any text that the map does not hold
-unclear src/codes.ospml checksFirst
+clean src/codes.ospml checksFirst
     computes, but only for the two texts it knows
 unclear src/codes.ospml handsBack
     an alias table: any other text comes back without blanks around it
-unclear src/codes.ospml computes
+clean src/codes.ospml computes
     computes only with what it looked up
 hint src/codes.ospml otherArm
     the last arm cuts any other text

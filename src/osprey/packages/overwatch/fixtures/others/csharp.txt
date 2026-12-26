@@ -1,12 +1,12 @@
 C#: what becomes of a text that a function does not know.
 
-unclear src/Codes.cs Codes.Refuses
+clean src/Codes.cs Codes.Refuses
     looks the text up and throws when it is not there
-unclear src/Codes.cs Codes.ChecksFirst
+clean src/Codes.cs Codes.ChecksFirst
     computes, but only after it turned all other texts away
 unclear src/Codes.cs Codes.HandsBack
     an alias table: any other text comes back as it is
-unclear src/Codes.cs Codes.Computes
+clean src/Codes.cs Codes.Computes
     computes only with what it looked up
 unclear src/Codes.cs Codes.Reports
     any other text ends up in a message
@@ -16,8 +16,8 @@ hint src/Codes.cs Codes.WorksOut
     any other text is split and computed with
 hint src/Codes.cs Codes.Calls
     any other text is handed to another function of the class
-hint src/Codes.cs Codes.Matches
-    a list of accepted texts beside a rule for any other
+unseen src/Codes.cs Codes.Matches
+    a list of accepted texts beside a rule for any other; the rule compares letters with `a`, which no test passes in
 clean src/Codes.cs Codes.Half
     decides on no text
 

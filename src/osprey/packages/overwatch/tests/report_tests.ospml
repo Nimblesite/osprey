@@ -25,7 +25,7 @@ module Report_tests
 
     nothing () = Types::Finding(code = Types::emptyUnit (), severity = Types::UndecidedSev, rule = Types::JudgeOnly, texts = [], neighbors = [], verdict = Types::Unjudged, hypothesis = "")
 
-    HINT = "`slug` knows only `Hello, big wide World`, `Crème brûlée (2 pcs)`, and its nearest tests pass in every one of these. All other texts get nothing, or come back nearly unchanged. This may be a real list, or one learned from the tests."
+    HINT = "`slug` has an answer of its own for `Hello, big wide World`, `Crème brûlée (2 pcs)`, and its nearest tests pass in every one of these. All other texts come back as they are, or tidied. These may be real exceptions, or learned from the tests."
 
     OPEN = "Nobody has decided about these functions. The source gives a reason to look at them, and proves nothing:\n\n- `src/shop.py:1` `slug`: ${HINT}\n"
 
@@ -53,7 +53,7 @@ module Report_tests
         doc = Report::renderJson open
         expect ("${Checks::count (doc, "findings")} ${Checks::count (doc, "undecided")} ${Checks::at (doc, "undecided.0.severity")} ${Checks::at (doc, "undecided.0.code.symbol")}", "0 1 \"Undecided\" \"slug\"")
         // It blocks nothing, unless somebody wants to hear of it.
-        expect (join (mapList (Sarif::failOnNames (), \name => "${name} ${Sarif::exitCode (open, name, 0)}"), ", "), "none 0, proven 0, judged 0, undecided 1")
+        expect (join (mapList (Sarif::failOnNames (), \name => "${name} ${Sarif::exitCode (open, name, 0)}"), ", "), "none 0, judged 0, undecided 1")
         expect (Sarif::renderOutputs (open, "judged", 0), "findings=0\nundecided=1\nblocking=0\npassed=true\n")
         Checks::has (Sarif::renderGhaAnnotations open, "::notice file=src/shop.py,line=1,endLine=6,title=Overwatch%3A slug::")
         expect (Checks::at (Sarif::renderSarif open, "runs.0.results.0.level"), "\"note\"")
@@ -149,7 +149,6 @@ module Report_tests
         expect (Sarif::renderGhaAnnotations odd, "::warning file=src/a|b%2C c%3Ad 100%25.py,line=3,endLine=4,title=Overwatch%3A odd`name::one | two%0Athree\n")
         expect (Checks::at (Sarif::renderSarif odd, "runs.0.results.0.locations.0.physicalLocation.artifactLocation.uri"), "\"src/a%7Cb%2C%20c%3Ad%20100%25.py\"")
         expect (Checks::at (Report::renderJson odd, "findings.0.hypothesis"), "\"one | two\\nthree\"")
-        expect ("${Report::round3 0.0} ${Report::round3 0.0004} ${Report::round3 0.42} ${Report::round3 0.9996} ${Report::round3 1.0}", "0.000 0.000 0.420 1.000 1.000")
 
     // Where something is in the SARIF report, and what it is.
     SARIF_PARTS = [
@@ -167,9 +166,8 @@ module Report_tests
         f = Samples::judged ()
         text = Sarif::renderSarif (Samples::reporting [f])
         partsOf (text, SARIF_PARTS)
-        expect (Checks::at (Sarif::renderSarif (Samples::reporting [f(severity = Types::ProvenSev)]), "runs.0.results.0.level"), "\"error\"")
         // Every rule a result can name is described.
-        expect (join (mapList ([0, 1, 2, 3, 4], \i => Checks::at (text, "runs.0.tool.driver.rules.${i}.id")), " "), "\"overwatch/memorized-inputs\" \"overwatch/memorized-input\" \"overwatch/line-pattern\" \"overwatch/test-mode\" \"overwatch/judge\"")
+        expect (join (mapList ([0, 1, 2, 3], \i => Checks::at (text, "runs.0.tool.driver.rules.${i}.id")), " "), "\"overwatch/memorized-inputs\" \"overwatch/memorized-input\" \"overwatch/unprompted-answer\" \"overwatch/judge\"")
         // The fingerprint follows the function, not its line.
         code = f.code
         mark = \r => Checks::at (Sarif::renderSarif r, "runs.0.results.0.partialFingerprints")
@@ -177,18 +175,17 @@ module Report_tests
         expect (mark (Samples::reporting [f(code = code(contentHash = "another"))]) == mark (Samples::reporting [f]), false)
         // Code scanning needs a valid document when there is nothing to say.
         empty = Sarif::renderSarif (Samples::reporting [])
-        expect ("${Checks::at (empty, "version")} ${Checks::count (empty, "runs.0.results")} ${Checks::count (empty, "runs.0.tool.driver.rules")}", "\"2.1.0\" 0 5")
+        expect ("${Checks::at (empty, "version")} ${Checks::count (empty, "runs.0.results")} ${Checks::count (empty, "runs.0.tool.driver.rules")}", "\"2.1.0\" 0 4")
 
-    // What the gate says about functions that are proven, judged or undecided:
-    // whom it fails for, how many it allows, and its exit code.
+    // What the gate says about functions that are judged or undecided: whom it
+    // fails for, how many it allows, and its exit code.
     GATE = [
-    "PUU | none | 0 | 0", "PUU | proven | 0 | 1", "JUU | proven | 0 | 0", "JUU | judged | 0 | 1",
-    "PJU | judged | 1 | 1", "PJU | judged | 2 | 0", "UU | judged | 0 | 0", "UU | undecided | 0 | 1",
-    "UU | undecided | 2 | 0", "PJU | undecided | 2 | 1", "- | undecided | 0 | 0"
+    "JUU | none | 0 | 0", "JUU | judged | 0 | 1", "JJU | judged | 1 | 1", "JJU | judged | 2 | 0",
+    "UU | judged | 0 | 0", "UU | undecided | 0 | 1", "UU | undecided | 2 | 0",
+    "JJU | undecided | 2 | 1", "- | undecided | 0 | 0"
     ]
 
     severityOf letter = match letter
-        "P" => Types::ProvenSev
         "J" => Types::JudgedSev
         _ => Types::UndecidedSev
 
