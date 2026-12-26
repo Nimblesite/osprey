@@ -91,7 +91,8 @@ static void t_abandoned_body_retires_held_mailboxes(void) {
 
 typedef struct {
   void *coro;
-  OspAbortCtx *ctx;
+  OspAbortCtx *ctx;    // the driver's
+  OspAbortCtx *inside; // the body's own
   uint64_t new_target;
   int64_t new_payload;
   int clear_during_finally;
@@ -103,24 +104,25 @@ static void finally_touches_ctx(void *raw) {
   e->ran_finally = 1;
   // During cleanup, any pending outer abort must be hidden so local `try`
   // or helpers see a clean context (`target == 0`).
-  CHECK(e->ctx->target == OSP_ABORT_NONE);
+  CHECK(e->inside != e->ctx && e->inside->target == OSP_ABORT_NONE);
   if (e->clear_during_finally) {
     // Mimic a local `try` inside `finally` clearing `target` on recovery.
-    e->ctx->target = OSP_ABORT_NONE;
-    e->ctx->op = 0;
-    e->ctx->payload = 0;
-    e->ctx->drop_fn = NULL;
+    e->inside->target = OSP_ABORT_NONE;
+    e->inside->op = 0;
+    e->inside->payload = 0;
+    e->inside->drop_fn = NULL;
   }
   if (e->new_target != OSP_ABORT_NONE) {
-    e->ctx->target = e->new_target;
-    e->ctx->op = 3;
-    e->ctx->payload = e->new_payload;
-    e->ctx->drop_fn = NULL;
+    e->inside->target = e->new_target;
+    e->inside->op = 3;
+    e->inside->payload = e->new_payload;
+    e->inside->drop_fn = NULL;
   }
 }
 
 static int64_t body_with_finally_and_suspend(void *raw) {
   AbandonAbortEnv *e = (AbandonAbortEnv *)raw;
+  e->inside = __osprey_coro_abort_ctx();
   __osprey_finalizer_push(finally_touches_ctx, e);
   (void)__osprey_coro_suspend(e->coro, OP_FIRST, NULL, NULL, 0);
   return 0;

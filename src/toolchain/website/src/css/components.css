@@ -243,4 +243,38 @@
 .comparison-table.is-compact table { width: auto; min-width: 0; margin-inline: auto; }
 .comparison-table tbody td.sub { color: var(--on-surface-variant); font-weight: 400; }
 .comparison-table .sd { display: block; font-size: 0.75em; color: var(--on-surface-variant); font-weight: 400; }
-
+.bench { max-height: 82vh; overflow: auto; }
+.prose .comparison-table.bench table { min-width: 0; margin-block: 0; border-collapse: separate; border-spacing: 0; }
+.comparison-table.bench thead th { position: sticky; top: 0; z-index: 2; vertical-align: bottom; text-transform: none; letter-spacing: normal; }
+.comparison-table.bench thead th:first-child { z-index: 4; background: var(--surface-high); }
+.comparison-table.bench :is(th, td):first-child { position: sticky; left: 0; background-color: var(--surface); }
+.comparison-table.bench tbody td:first-child { z-index: 1; }
+.comparison-table.bench thead .col-osprey .sd { color: inherit; }
+.comparison-table.bench thead .sd { white-space: nowrap; }
+.comparison-table.bench.is-compact { max-width: var(--content-width); margin-inline: auto; }
+.comparison-table.bench.is-compact table { width: 100%; }
+.prose .bench-caption, .bench-caption + .comparison-table.bench { margin-block: var(--space-2); }
+.bench-caption { font-size: 0.875rem; line-height: 1.5; color: var(--on-surface-variant); }
+.bench-caption strong { display: block; font-size: 1rem; color: var(--on-surface); }
+.bench-caption span { display: inline-block; margin-right: var(--space-4); }
+.bench-caption b { color: var(--on-surface); font-weight: 600; }
+.prose-more { border: 1px solid var(--outline-variant); border-radius: var(--radius); padding: var(--space-3) var(--space-4); }
+.prose-more summary { cursor: pointer; font-weight: 600; color: var(--on-surface); }
+/* On a phone, the program and Osprey (ARC) stay put while the other languages scroll beside them. */
+@media (max-width: 900px) {
+  .view-tabs { gap: 0; }
+  .view-tabs [role="tab"] { flex: 1; min-height: 44px; padding-inline: var(--space-1); }
+  .comparison-table.bench :is(th, td) { padding: var(--space-2); font-size: 0.8125rem; }
+  .comparison-table.bench:not(.is-compact) :is(th, td):first-child { min-width: 6.25rem; max-width: 6.25rem; }
+  .comparison-table.bench:not(.is-compact) :is(th, td):nth-child(2) { position: sticky; left: 6.25rem; z-index: 1; min-width: 3.75rem; max-width: 3.75rem; box-shadow: 1px 0 var(--outline-variant); }
+  /* Columns snap beside the pinned pair, so scrolling does not leave half of a number showing. */
+  .bench:not(.is-compact) { scroll-snap-type: x mandatory; scroll-padding-left: 10rem; }
+  .bench:not(.is-compact) tbody td:nth-child(n + 3) { scroll-snap-align: start; }
+  .comparison-table.bench:not(.is-compact) thead th:nth-child(2) { z-index: 3; }
+  .comparison-table.bench tbody td:nth-child(2) { background: linear-gradient(rgba(119, 215, 244, 0.08), rgba(119, 215, 244, 0.08)) var(--surface); }
+  .comparison-table.bench thead th { white-space: normal; font-size: 0.6875rem; }
+  .comparison-table.bench.is-compact :is(th, td) { padding-inline: var(--space-1); }
+  .comparison-table.bench.is-compact tbody td:first-child { white-space: normal; }
+  .bench:not(.is-compact) tbody .sd { display: none; }
+  .bench-caption span { display: block; margin-right: 0; }
+}

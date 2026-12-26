@@ -2,11 +2,11 @@
 //! and shared inline finalizer helpers [ERR-MODEL-SEVEN] [MULTI-COST-ABORT].
 
 use super::abort_ctx::{abort_target_address, alloc_activation_id, ctx_struct_ptr, field_ptr};
-use super::captures::{build_env, capture_list, ValueEnv};
+use super::captures::{capture_list, ValueEnv};
 use super::landing::{abort_exit_label, landing_at};
 use super::local_try::{attach_answer_type, resolved_inner};
-use super::scope::{push_handler, Target};
-use super::{checked_arm_op, declare_stack, emit_handler_fn, op_sig_for, return_clause};
+use super::scope::Target;
+use super::{arm_scope, declare_stack, return_clause};
 use crate::arc::FrameKind;
 use crate::builder::Codegen;
 use crate::error::Result;
@@ -370,22 +370,10 @@ pub(super) fn gen_value_handler_guarded(
     let effect = target.effect.as_str();
     let key = crate::effect_generics::runtime_effect_key(cg, effect, &site_ops.effect_args)?;
     let caps = capture_list(cg, arms);
-    let (env, env_ty) = build_env(cg, &caps, cg.ownership.on);
-    let activation = cg.call("i32", "__osprey_handler_depth", "", &[]);
-    for arm in arms {
-        let sig = op_sig_for(cg, effect, &arm.operation)?;
-        let resolved = checked_arm_op(site_ops, arm)?;
-        let id = cg.next_handler_id();
-        let fn_name = format!("__handler_{effect}_{}_{id}", arm.operation);
-        emit_handler_fn(cg, &fn_name, arm, &sig, resolved, &caps, &env_ty)?;
-        let op_id = cg.operation_id(&key, &arm.operation)?.to_string();
-        let fp = cg.emit_reg(format!("bitcast {} @{fn_name} to i8*", sig.fn_ptr_ty(cg)));
-        push_handler(
-            cg,
-            &target.instance,
-            [&op_id, &fp, &env.pointer, &activation],
-        );
-    }
+    let value_arms: Vec<&HandlerArm> = arms.iter().collect();
+    let emitted = arm_scope::emit(cg, effect, &value_arms, site_ops, &caps)?;
+    let entered = emitted.scoped().then(|| arm_scope::Entered::here(cg));
+    let env = emitted.install(cg, &key, &target.instance, &caps, entered.as_ref())?;
 
     let unwind_lbl = cg.fresh_label();
     let (val, slots) = landing_at(cg, &unwind_lbl, |cg| crate::expr::gen_expr(cg, body))?;

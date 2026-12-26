@@ -295,7 +295,8 @@ impl Analyzer<'_> {
                 {
                     let callback_arguments =
                         self.eager_callback_arguments(name, arguments, Some(&callback), scope, env);
-                    out.union(self.invoke_with_values(callback, &callback_arguments));
+                    let row = self.invoke_with_values(callback, &callback_arguments);
+                    out.union(row.called_from(name, index));
                 }
             }
             // [ERR-MODEL-GAPS-GPU] / [GPU-KERNEL-FAILURE]: the five GPU combinators

@@ -2,7 +2,7 @@
 // controller, the dashboard and the program are the ones that ship.
 // `node scripts/build.mjs` builds them first.
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import Module, { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -199,6 +199,27 @@ test('without an embedding model a scan fails and says what to do, and never lis
   assert.deepEqual(others, [])
   assert.match(row, /^The scan failed: the embedding model .*: cannot reach .*it has no other way to do that\. Install Ollama from https:\/\/ollama\.com and run `ollama pull embeddinggemma:300m-qat-q4_0`, then try again$/)
   written(CODE, shop.SLUG)
+  await settled(HINTED, QUIET)
+})
+
+test('a person sees every message of a scan, however the program writes them', async () => {
+  // Three messages at once, the last one cut off in the middle, and the reason why the scan failed.
+  const program = join(ROOT, 'said')
+  writeFileSync(program, `#!${process.execPath}
+const say = (text) => process.stderr.write(text)
+say('overwatch: Reading 1 of 2\\noverwatch: Reading 2 of 2\\noverwatch: Asking the mo')
+setTimeout(() => {
+  say('del: 0 of 9\\noverwatch: the model is gone\\n')
+  process.exitCode = 1
+}, 200)
+`)
+  chmodSync(program, 0o755)
+  const before = vscode.seen.tooltips.length
+  await vscode.set('binaryPath', program)
+  await until(findings, ['The scan failed: the model is gone'])
+  const said = vscode.seen.tooltips.slice(before).filter((tooltip) => /Reading|Asking/.test(tooltip))
+  assert.deepEqual([...new Set(said)], ['Reading 1 of 2', 'Reading 2 of 2', 'Asking the model: 0 of 9'].map((message) => `Overwatch is scanning. ${message}`))
+  await vscode.set('binaryPath', '')
   await settled(HINTED, QUIET)
 })
 

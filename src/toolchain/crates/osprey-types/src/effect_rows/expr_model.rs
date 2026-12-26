@@ -124,6 +124,7 @@ impl Analyzer<'_> {
         body_summary.diverges |= super::knots::captures_cell(expression, &self.index.knot_cells);
         let own = Summary {
             field_row_violations: body_summary.field_row_violations.clone(),
+            arms_on_fibers: body_summary.arms_on_fibers.clone(),
             ..Summary::default()
         };
         let value = Value::from_callable(super::Callable::Known(Box::new(super::KnownCallable {

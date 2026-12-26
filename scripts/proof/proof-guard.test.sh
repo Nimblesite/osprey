@@ -464,7 +464,11 @@ fails "a break of the test itself" "guard/box.patch changes tests/box_tests.c, w
 tested; break_of guard/box.patch src/lid.c 'int lid(void) { return 1; }' 'int lid(void) { return 2; }'
 fails "a break of another file only" "box-kept: no break changes src/box.c"
 tested; edit .github/workflows/ci.yml 's/- run: \(.*--run c\)$/# \1/'
-fails "breaks that no workflow tries" "no workflow runs 'proof-guard-tested.sh --run c'"
+fails "breaks that no workflow tries" "no workflow runs 'proof-guard-tested.sh --run c box_tests'"
+tested; edit .github/workflows/ci.yml 's/--run c$/--run "c box_tests"/'
+asked --missing passes "a workflow that names one runner" "nothing is missing: 0 of 1 proved, 1 tested"
+tested; edit .github/workflows/ci.yml 's/--run c$/--run "c box"/'
+fails "a workflow that names another runner" "no workflow runs 'proof-guard-tested.sh --run c box_tests'"
 # An Osprey suite inside a project runs with its project. This compiler refuses the file alone, as the real one does.
 tested; put tests/osprey.toml <<< 'entry = "main.osp"'; put tests/box.osp <<< 'test("keeps one value", fn() => expect(1, 1))'
 put osprey <<< '[ -d "$1" ] || exit 1; if grep -q "return 1" src/box.c; then echo "ok 1 - keeps one value"; else echo "not ok 1 - keeps one value"; fi'
