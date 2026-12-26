@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-codegen/src/arithmetic.rs
++++ b/src/toolchain/crates/osprey-codegen/src/arithmetic.rs
+@@ -193,5 +193,5 @@ pub(crate) fn remainder(cg: &mut Codegen, left: Value, right: Value) -> Result<V
+         None => right.operand.clone(),
+     };
+-    let instruction = if n.is_signed() { "srem" } else { "urem" };
++    let instruction = if n.bits > 0 { "srem" } else { "urem" };
+     if let Some(zero) = zero {
+         guard(cg, &zero, "remainderByZero")?;
