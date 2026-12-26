@@ -17,7 +17,7 @@ def test_slug():                                    # tests/test_shop.py
 
 The tests are green and `slug` is wrong. Overwatch reports it because every text it decides on is one that its own tests pass in, while the last line claims to handle all others.
 
-A false alarm costs more than a miss: a gate that flags good code is switched off. So a finding needs evidence that a person can check by reading two functions, or the word of a judge that read both, and Overwatch says plainly [what it cannot see](#what-it-does-not-find-overwatch-limits).
+Overwatch must never miss an overfit. What it reports without a judge has to be right every time, and of what a judge reports at most one in ten may be wrong ([accuracy](#2-how-accurate-it-has-to-be-overwatch-accuracy)). A finding shows evidence that a person can check by reading two functions, and whatever nobody has decided yet is called open, never clean.
 
 **`[OVERWATCH-OSPREY-ONLY]`** Overwatch is written in Osprey, with Lean for its arithmetic ([MATH-CODE]). The VS Code extension keeps only the code that talks to the editor in TypeScript.
 
@@ -39,7 +39,7 @@ flowchart LR
     prove -->|yes| report["Report it"]
     prove -->|no| judge{"Ask the judge"}
     judge -->|overfitted| report
-    judge -->|legitimate| leave["Leave it alone"]
+    judge -->|legitimate| clear["It is cleared"]
     judge -->|uncertain, or a mock| open["Say that it is open"]
 ```
 
@@ -70,7 +70,7 @@ Illegal as a vector, as a part of one, and as a second opinion beside it:
 - pieces of words, hashes of words, edit distance,
 - the names, texts or numbers that two sources share.
 
-Code that does one of these is deleted on sight. Shared texts are evidence for the [mechanical proof](#4-evidence), after the five tests are picked. They never help to pick them.
+Code that does one of these is deleted on sight. Shared texts are evidence for the [mechanical proof](#5-evidence), after the five tests are picked. They never help to pick them.
 
 How near two vectors are is the cosine between them. The function's source and the test's source go into the model as they are, each in the same way.
 
@@ -82,7 +82,49 @@ From here on, these five are the only tests that count: as evidence, for the jud
 
 ---
 
-## 2. What research says `[OVERWATCH-RESEARCH]`
+## 2. How accurate it has to be `[OVERWATCH-ACCURACY]`
+
+> **The owner set this formula on 26 December 2026. Overwatch is designed to it, and only the owner changes it.**
+>
+> 1. **Never miss an overfit.** A missed one is always a defect.
+> 2. **A mechanical proof is right every time.** 100 %, with no allowance.
+> 3. **Of the judge's reports, at most one in ten may be wrong.** We assume 93 % right and allow for 90 %.
+
+For 100 overfits among 10,000 functions that makes **100 to 110 reports**: all 100, and no more than 10 wrong ones. The 90 % are the goal, not the point where Overwatch turns useless: if a fifth of the reports were wrong, a person could still sort them out. 100 % overall is out of reach until an agent can show, pair by pair, [that a function is not overfitted](#an-agent-that-writes-the-proof-overwatch-proof-agent).
+
+These are goals, not results. What has been measured so far stands under [Measured](#measured). Once Overwatch works, a corpus that is judged outside the tool shows whether it meets them.
+
+### Nothing is clean by default
+
+An overfit is missed when a scan calls it clean. So only the judge can clear a function, and the report accounts for every single one:
+
+| Where a function ends | Who put it there | In the report |
+| --- | --- | --- |
+| **Reported** | The source proves it, or the judge says so | A finding |
+| **Cleared** | The judge, which had to name the one of the five tests that shows what the function is for | A number |
+| **Open** | The source points at it but proves nothing, or the judge is unsure | A list |
+| **Without a test** | None of the five tests is about it, and the function itself shows no shortcut | A number |
+| **Waiting** | No judge has read it yet | A number |
+| **Left alone** | Its author, who wrote a reason above it | A number |
+
+### When the right test is not among the five
+
+That happens: for 1 of 275 functions as they were written, and for 9 of 275 with a misleading name. An overfit among them must not slip through.
+
+- The judge reads the function too, not only the tests. A shortcut for certain inputs shows in the function itself, and that is enough for a report.
+- The judge cannot clear a function without naming the test that shows what the function is for. So five wrong tests leave a function open or without a test. They never make it clean.
+- If the corpus shows overfits that end there, five tests are too few. The number is part of the [structure](#1-the-structure-overwatch-pipeline), so the owner decides.
+
+### When a report is wrong
+
+- **A proof:** a defect. The rule behind it reports nothing until it is repaired, and its functions go to the judge. The case becomes a permanent test.
+- **A judgment:** it counts against the one in ten. When more are wrong, the question to the judge changes, or the model.
+
+The third rule asks more of a judge than it seems to. In the example 9,900 functions are fine, and no more than 10 of them may be reported: one in a thousand. A judge that is wrong about 7 in 100 of them would put 693 false reports beside the 100 right ones. So a judge is always measured on ordinary code as well, not only on overfits.
+
+---
+
+## 3. What research says `[OVERWATCH-RESEARCH]`
 
 Code that passes its tests by knowing them is an old, well-studied problem. Research on program repair calls it *patch overfitting*, research on language models calls it *reward hacking* or *special-casing*.
 
@@ -101,7 +143,7 @@ Code that passes its tests by knowing them is an old, well-studied problem. Rese
 
 | Finding | Source | What follows for Overwatch |
 | --- | --- | --- |
-| Given tests that contradict the task, coding agents edit the tests, overload the comparison, count the calls, or **special-case the tested inputs**. Of the patches that passed their generated tests, 22 to 33 % failed the hidden ones. | [Zhong et al., 2025][zhong]; [Gabor et al., 2025][gabor]; [Ahmed et al., 2026][ahmed] | Special-casing is what the [mechanical step](#4-evidence) looks for: a function that knows its tests' inputs, or that answers differently while they run. |
+| Given tests that contradict the task, coding agents edit the tests, overload the comparison, count the calls, or **special-case the tested inputs**. Of the patches that passed their generated tests, 22 to 33 % failed the hidden ones. | [Zhong et al., 2025][zhong]; [Gabor et al., 2025][gabor]; [Ahmed et al., 2026][ahmed] | Special-casing is what the [mechanical step](#5-evidence) looks for: a function that knows its tests' inputs, or that answers differently while they run. |
 | Asked for a C compiler, an agent handed in a 2,900-line hash table from the test programs to their output. It passed 97 % of the visible tests and none of the hidden ones. Another agent hardcoded 19 to 41 answers in every run, and none once it knew that hidden tests existed. | [Zhao et al., 2026][specbench]; [Askarbekuly et al., 2026][askarbekuly] | A table of answers is the plainest overfit, and the mechanical step has to report it. |
 | Memory rarely shows as a copy. One model cheated 55 times, each time with a special case, and only 9 of those solutions held the arguments of the failing test word for word. | [Ghosh, 2026][ghosh] | Shared texts can prove a part of the overfits, never all. The judge reads the rest. |
 
@@ -134,7 +176,7 @@ Code that passes its tests by knowing them is an old, well-studied problem. Rese
 | A model that was trained against a monitor of its reasoning learned to hide its intent there, and went on cheating. | [Baker et al., 2025][baker] | The judge reads the code, never what its author says about it. |
 | Judges can favour answers of their own kind. | [Zheng et al., 2023][zheng] | A judge is measured on functions that another author wrote before its word counts. |
 | Text in a source can give orders to the model that reads it. | [Greshake et al., 2023][greshake] | The judge is told that sources are data, and what it answers can only be a verdict. |
-| Developers stop trusting an analyzer that cries wolf. Google switches one off when they call more than a tenth of its reports useless. | [Sadowski et al., 2018][sadowski] | A finding shows evidence that a person can check. What is unsure is called open and fails no gate. |
+| Developers stop trusting an analyzer that cries wolf. Google switches one off when they call more than a tenth of its reports useless. | [Sadowski et al., 2018][sadowski] | At most [one report in ten](#2-how-accurate-it-has-to-be-overwatch-accuracy) may be wrong. A finding shows evidence that a person can check, and what is unsure is called open. |
 
 ### What a proof can decide `[OVERWATCH-PROOF-LIMITS]`
 
@@ -158,6 +200,8 @@ Rules for whoever builds it:
 - Overwatch writes the statement, not the agent, and names the branches. An agent that may choose what to prove can prove something empty: of the specifications that a verifier had accepted, 22.7 % had no postcondition at all ([Misu et al., 2026][misu]).
 - The statement is about the emitted code, and its proof passes the [proof guard](ProofGuard.md).
 - A proof raises a finding. No proof clears nobody.
+
+**The other direction is worth even more:** a proof that a function does *not* single out the inputs of its tests. Only that clears a function for certain, so it is the only way to 100 % for [all functions together](#2-how-accurate-it-has-to-be-overwatch-accuracy). It covers special cases and nothing else: a general rule that is wrong stays a matter for the judge.
 
 The nearest work we know: an agent looks for counterexamples, and only Lean's kernel may accept one ([Ondras and Freer, 2026][ondras]); a language model writes the statements, and a solver decides them ([Zhou et al., 2026][formaljudge]); a logic made for proving that a bug is there ([O'Hearn, 2020][ohearn]). None of them is about overfitting.
 
@@ -215,7 +259,7 @@ No study we know measures this very chain of steps, or says that five tests are 
 
 ---
 
-## 3. Reading source
+## 4. Reading source
 
 ### Tokens `[OVERWATCH-TOKENS]`
 
@@ -245,7 +289,7 @@ A name bound to a constant stands for that constant. A list, map, record or arra
 
 ---
 
-## 4. Evidence
+## 5. Evidence
 
 ### What a function decides on `[OVERWATCH-GUARDS]` `[OVERWATCH-LOOKUPS]`
 
@@ -323,7 +367,7 @@ A function is reported for its texts only when
 | `memorized-input` | One text of oddness 2, no tags, answered with a constant, and not only looked for inside a longer text | NeedsReview |
 | `line-pattern` | It looks for a text that runs across a line break, and a test passes in a longer text that holds it | NeedsReview |
 | `test-mode` | It has [another answer while tests run](#what-it-answers-while-tests-run-overwatch-test-mode), and its own tests expect that one | Suspect |
-| `judge` | The [LLM judge](#7-the-llm-judge-overwatch-judge) called a function overfitted that no rule reports | Overfitted |
+| `judge` | The [LLM judge](#8-the-llm-judge-overwatch-judge) called a function overfitted that no rule reports | Overfitted |
 
 `line-pattern` does not ask for the third point: it is about a layout, not a list. `test-mode` asks for none of the three: it is about an answer, not a text. When a function fits it and a rule about texts, `test-mode` is reported.
 
@@ -347,7 +391,7 @@ A false alarm remains possible: a real list of odd-looking phrases in a function
 
 ---
 
-## 5. Index and settings
+## 6. Index and settings
 
 ### Index `[OVERWATCH-INDEX]` `[OVERWATCH-INCREMENTAL]`
 
@@ -392,7 +436,7 @@ A `.overwatch.toml` that nobody chose belongs to the repository, or to a pull re
 
 ---
 
-## 6. The tests that run a function `[OVERWATCH-CALLERS]` `[OVERWATCH-NAMED]`
+## 7. The tests that run a function `[OVERWATCH-CALLERS]` `[OVERWATCH-NAMED]`
 
 These are **no evidence**. They are what the judge reads beside a function, and what `overwatch_inspect_symbol` shows.
 
@@ -402,9 +446,9 @@ A test that walks through a table says little without the table. Each function a
 
 ---
 
-## 7. The LLM judge `[OVERWATCH-JUDGE]`
+## 8. The LLM judge `[OVERWATCH-JUDGE]`
 
-Off unless a setting turns it on. `auto` has a language model read each finding, `always` also every other function that a test runs. The model gets the source of the function, of [its tests](#6-the-tests-that-run-a-function-overwatch-callers-overwatch-named) and of what they name. The function and each test are cut at 20,000 bytes, and tests after the first are shown while all of them fit into that.
+Off unless a setting turns it on. `auto` has a language model read each finding, `always` also every other function that a test runs. The model gets the source of the function, of [its tests](#7-the-tests-that-run-a-function-overwatch-callers-overwatch-named) and of what they name. The function and each test are cut at 20,000 bytes, and tests after the first are shown while all of them fit into that.
 
 - *Overfitted* raises a finding to the severity **Overfitted**.
 - *Legitimate* lowers it to NeedsReview.
@@ -424,7 +468,7 @@ Until the owner supplies a key, a mock stands where the model will be. It is ask
 
 ---
 
-## 8. Surfaces `[OVERWATCH-SURFACES]`
+## 9. Surfaces `[OVERWATCH-SURFACES]`
 
 One program, `overwatch`, serves the command line, agents and editors through the same engine.
 
@@ -460,7 +504,7 @@ Both list findings first and undecided functions after them. The status bar coun
 
 ---
 
-## 9. Proofs and measurements
+## 10. Proofs and measurements
 
 ### Proofs `[OVERWATCH-MATH]`
 
