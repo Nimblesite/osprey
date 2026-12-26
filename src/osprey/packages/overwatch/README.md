@@ -59,7 +59,7 @@ osprey-native run -- --bin /path/to/overwatch --root /path/to/your/code
 
 ## The judge
 
-A language model can review what the rules report (`--judge auto`), or also read every other function beside the tests that run it (`--judge always`). It is off until you turn it on, because it sends source code to the provider you choose. How often it is right was [measured for Claude Opus 5.6](../../../../docs/specs/tooling/Overwatch.md#measured-with-the-judge) only, not for the default models.
+A language model can review what the rules report (`--judge auto`), or also read every other function beside the tests that run it (`--judge always`). It is off until you turn it on, because it sends source code to the provider you choose. How often it is right was [measured for Claude Opus 5.6](../../../../docs/plans/tooling/overwatch.md#measured-before-the-structure) only, not for the default models.
 
 To ask Claude, use Anthropic's [OpenAI-compatible address](https://platform.claude.com/docs/en/cli-sdks-libraries/libraries/openai-sdk). Overwatch has not been run against it yet.
 

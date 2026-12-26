@@ -2,19 +2,23 @@
 
 Spec: [`[OVERWATCH]`](../../specs/tooling/Overwatch.md). Wording: [messaging brief](../../messaging/overwatch.md). Code: [`src/osprey/packages/overwatch`](../../../src/osprey/packages/overwatch/README.md).
 
-**Goal:** find every function that recognises the inputs of its own tests, in every language a repository uses. Zero misses is the aim, a mechanical proof is right every time, and at most one in ten of the judge's reports may be wrong ([OVERWATCH-ACCURACY](../../specs/tooling/Overwatch.md#2-how-accurate-it-has-to-be-overwatch-accuracy)).
+**Goal:** find every function that recognises the inputs of its own tests, in every language a repository uses. Zero misses is the aim, a mechanical proof is right every time, and one false report is allowed for every ten correct ones, counted on real repositories ([OVERWATCH-ACCURACY](../../specs/tooling/Overwatch.md#2-how-accurate-it-has-to-be-overwatch-accuracy)). Overwatch only detects and reports: a person reviews the report and decides ([OVERWATCH-DETECT-ONLY]).
 
-## Being built: the owner's structure
+## Being built: the structure
 
 In this order. Each step lands with its tests.
 
-- [ ] **Vectors, the tests that are near, a proof or the judge** ([OVERWATCH-PIPELINE]). An embedding model on the same machine, a threshold that decides which tests count, a mock judge until there is a key. The code that finds tests by name goes ([OVERWATCH-NO-NAME-LOOKUP]).
+- [ ] **Vectors, the tests that are near, a proof or the judge** ([OVERWATCH-PIPELINE]). An embedding model on the same machine, and a threshold that decides which tests count. The code that finds tests by name goes ([OVERWATCH-NO-NAME-LOOKUP]).
+- [ ] **A place for the judge** ([OVERWATCH-JUDGE], [OVERWATCH-JUDGE-NONE]). No judge is named until the owner supplies a key, so every scan here runs without one. Tests use stand-ins with prepared answers.
 - [ ] **Every knob in one module**, with the threshold among them, `overwatch knobs` and `--set` ([OVERWATCH-KNOBS]).
-- [ ] **Nothing is clean by default** ([OVERWATCH-ACCURACY]). Only a proof is reported without a judge, only the judge clears a function, and the report says where each function ended. No rule proves anything yet, so without a judge all of them give hints.
-- [ ] **One command for the figures.** It reads public projects at fixed versions and writes how often the right test was found, how many functions ended where, how long it took and how much memory it used. Which test runs a function comes from coverage, not from names, and the threshold is calibrated again on projects that were not used for it so far.
-- [ ] **The comparison with Invalidator** on its 139 patches, as part of the corpus test ([OVERWATCH-REFERENCE]).
-- [ ] **An AST for all languages** ([OVERWATCH-AST]). It is built in Osprey from the lexer's tokens, and the rules become folds over it. For Osprey code, the AST and the LLVM IR come from the compiler.
-- [ ] **The first proof**, special-casing ([OVERWATCH-PROOF]): work out on the AST what the rest of the code answers for the inputs of the tests.
+- [ ] **Nothing is clean by default** ([OVERWATCH-ACCURACY]). Only a proof is reported without a judge, only the judge clears a function, and the report says where each function ended.
+- [ ] **Detect only** ([OVERWATCH-DETECT-ONLY]). The editor's action that wrote an `overwatch:ignore` comment into a source file goes. A test shows that a scan, both servers and the CI gate leave every source file as it was.
+- [ ] **What is kept** ([OVERWATCH-INDEX]): one folder, `--keep`, and the judge's verdicts in a file of their own, so that a checkout cannot bring forged ones to the CI gate.
+- [ ] **The corpus of real code** ([OVERWATCH-CORPUS]): public repositories at fixed versions, judged outside the tool, and one command that scans them and writes the figures: overfits known, found and missed, false reports, time and memory. Which test runs a function comes from coverage, not from names, and the threshold is calibrated again on projects that were not used for it so far.
+- [ ] **The comparison with Invalidator** on its 139 patches, with that command ([OVERWATCH-REFERENCE]). Finding the same overfits or more needs a judge: most of these patches change a condition or delete a statement, and nothing in the source shows such a change to be wrong.
+- [ ] **An AST for all languages** ([OVERWATCH-AST]). It is built in Osprey from the lexer's tokens, and the rules become folds over it. Until then the rules read tokens with matched brackets.
+- [ ] **The first proof**, special-casing ([OVERWATCH-PROOF]): work out on the AST what the rest of the code answers for the inputs of the tests. Until then no rule counts as a proof, so without a judge no function is reported. The `test-mode` rule counted as one until an attack on it: of seven good functions that answer differently while tests run, it reported four.
+- [ ] **An agent that writes the proof** ([OVERWATCH-PROOF-AGENT]). Not started.
 
 ## Works today
 
@@ -22,7 +26,7 @@ In this order. Each step lands with its tests.
 - [x] Three rules about texts that need evidence from both sides: what a function decides on, and what its tests hand over ([OVERWATCH-EVIDENCE]). What the weighing of evidence answers is proved in [ScoreMathProofs.lean](../../../src/toolchain/benchmarks/proof/tools/ScoreMathProofs.lean) ([OVERWATCH-MATH]).
 - [x] One rule about functions that have another answer while tests run, when their tests expect it ([OVERWATCH-TEST-MODE]). Tested on `corpus/rules/test-mode.txt`.
 - [x] A function that may hold a real list is called undecided and not reported ([OVERWATCH-OTHERS], [OVERWATCH-UNDECIDED]).
-- [x] An optional judge that reads a function beside the tests that run it, their tables and their helpers, within a budget ([OVERWATCH-JUDGE], [OVERWATCH-CALLERS], [OVERWATCH-NAMED]). Tested on `corpus/callers` and with a stand-in for each provider.
+- [x] An optional judge that reads a function beside the tests that run it, their tables and their helpers, within a budget ([OVERWATCH-JUDGE], [OVERWATCH-NAMED]). Tested on `corpus/callers` and with a stand-in for each provider.
 - [x] Incremental index, settings with one name and one check everywhere, and limits on what a repository's own settings may do ([OVERWATCH-INDEX], [OVERWATCH-CONFIG-TRUST]).
 - [x] Command line, SARIF, annotations, MCP server and language server over one engine ([OVERWATCH-SURFACES]).
 - [x] CI gate over this whole repository on every pull request, with no allow-list ([OVERWATCH-CI-GATE]).
@@ -30,10 +34,43 @@ In this order. Each step lands with its tests.
 
 ## Open
 
-- [ ] **Catch more.** The rules [miss most planted overfits](../../specs/tooling/Overwatch.md#measured). Next candidates, each only with 0 false alarms on the open-source set: data providers that a test names, and two files that memorized the same data. Measure each step once on functions that nobody has looked at. Two ideas did not earn a rule. Reading odd numbers like texts caught 1 more of the 109 planted overfits, but it flagged a clean function, a real table of exit codes, and called 2 more real tables undecided, one of them in an open-source package. Data without spaces, such as an encoded route, has the same mix of marks as a date format.
-- [ ] **Measure the judge's default models.** [So far one model was measured](../../specs/tooling/Overwatch.md#measured-with-the-judge), on planted functions that it wrote itself. Run `--judge always` with the default model of each provider, over those sets and over functions from a new source, and publish how often each is right.
+- [ ] **Catch more.** The rules [miss most planted overfits](#measured-before-the-structure). Next candidates, each only with 0 false alarms on the open-source set: data providers that a test names, and two files that memorized the same data. Measure each step once on functions that nobody has looked at. Two ideas did not earn a rule. Reading odd numbers like texts caught 1 more of the 109 planted overfits, but it flagged a clean function, a real table of exit codes, and called 2 more real tables undecided, one of them in an open-source package. Data without spaces, such as an encoded route, has the same mix of marks as a date format.
+- [ ] **Measure the judge's default models.** [So far one model was measured](#measured-before-the-structure), on planted functions that it wrote itself. Ask the default model of each provider about the corpus of real code, and publish how often each is right.
 - [ ] **Decide whether CI asks the judge.** The rules alone miss most planted overfits. The judge needs the key of a provider as a secret of this repository. In a pull request it costs one call for every function that is in a changed file or has a test there, up to `judge.max_calls`.
 - [ ] **Try the extension on macOS and Windows.** CI runs it on Linux only.
 - [ ] **Run the language server on macOS and Windows.** It has been run on Linux.
 - [ ] **Move the dashboard to Osprey Native's repository** ([REPO-SPLIT-NATIVE-APPS]), take `@osprey/native` from the registry instead of `ui/vendor`, and test it there on every desktop. So far it was only driven by hand, on Linux.
 - [ ] **Publish** the package and the extension.
+
+## Measured before the structure
+
+These figures are from before the structure above was built: tests were still found by name, every rule reported, and the judge was optional. None of them counts for [accuracy](../../specs/tooling/Overwatch.md#2-how-accurate-it-has-to-be-overwatch-accuracy), because the planted functions were written to test Overwatch. All of it is measured again on the corpus of real code.
+
+With the judge off:
+
+| Read | Overfitted functions | Reported | Undecided |
+| --- | --- | --- | --- |
+| **58 planted overfits that no rule was written with** | 58 | 5 | 1 |
+| **174 clean look-alikes beside them** | 0 | 0 | 0 |
+| 63 planted overfits, known while the rules were written | 63 | 14 | 11 |
+| 46 planted overfits, first measured when they were new, known since | 46 | 3 | 2 |
+| 187 clean look-alikes beside those two sets | 0 | 0 | 2 |
+| 185 open-source packages: 111,539 functions, 92,640 tests | none known | 0 | 0 |
+| Osprey and six more Nimblesite repositories: 75,722 functions, 50,895 tests | none known | 0 | 0 |
+| Osprey before a known overfit was repaired: 24,182 functions | 1 | 1, that one | 0 |
+
+**A finding deserves a look, and a clean report says nothing.** The first two rows are the honest ones: 5 of 58 overfits found, without one false alarm. Most overfitting stays unseen: the misses decide on numbers or on the shape of a text, or have a general rule that is wrong.
+
+With Claude Opus 5.6 as the judge. Six agents got the exact questions that Overwatch asked then, in random order, and nothing else:
+
+| Read with `--judge always` | Overfitted functions | Reported |
+| --- | --- | --- |
+| The 58 planted overfits of the first row above | 58 | 58 |
+| The 174 clean look-alikes beside them | 0 | 0 |
+| 120 random functions of 36 open-source packages | none known | 0 |
+
+These numbers have three limits:
+
+- The planted functions were written by the same model, so real ones may be harder for it.
+- They were not new any more. What the judge got to read was improved on them: before, it was shown a test for only 22 of the 58.
+- No question went through a provider's API, and the default models have not been measured.
