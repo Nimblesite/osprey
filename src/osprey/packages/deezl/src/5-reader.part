@@ -69,13 +69,16 @@ stepOver (plan, items, i) = match listGet (items, i)
 overEmpty (plan, items, item) = match askAt (plan.shapes, item)
     Success ask => if mapContains (plan.empties, ask.kind) => addNew (items, wrapAdd (item, 1)) else items
     Error _ => items
-// everything that can start where these items stand
+// everything that can start where these items stand. A form that binds too loosely to be what an item waits for does not start:
+// it could never finish anything, but it would go on from every "+" of a long sum and be looked at again at each token
 type Starting =
     items : List<int>
     rules : List<string>
 startRule (plan, found, item) = match askAt (plan.shapes, item)
     Error _ => found
-    Success ask => if listContains (found.rules, ask.kind) => found else Starting(rules = listAppend (found.rules, ask.kind), items = listConcat (found.items, mapList (mapGet (plan.byRule, ask.kind) ?: [], \shape => itemOf (shape, 0))))
+    Success ask =>
+        wanted = rankedName (ask.kind, ask.least)
+        if listContains (found.rules, wanted) => found else Starting(rules = listAppend (found.rules, wanted), items = foldList (mapGet (plan.byRule, ask.kind) ?: [], found.items, \(all, shape) => if (shapeAt (plan.shapes, shape)).rank >= ask.least => addNew (all, itemOf (shape, 0)) else all))
 startAll (plan, found, i) = match listGet (found.items, i)
     Error _ => found.items
     Success item => startAll (plan, startRule (plan, found(items = overEmpty (plan, found.items, item)), item), wrapAdd (i, 1))

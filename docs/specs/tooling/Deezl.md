@@ -6,7 +6,7 @@
 
 A definition is one Osprey list. Its grammar reads a program, its rules work over what was read, and the text beside each form is the Osprey that the form becomes. All three are ordinary Osprey values: Osprey's syntax and its syntax tree know nothing of Deezl.
 
-- Any context-free grammar is accepted, left recursion included. A program that can be read two ways is refused with both readings.
+- Any context-free grammar is accepted, left recursion included. Reading a program costs time in step with its length, also for a sum of thousands of terms. A program that can be read two ways is refused with both readings.
 - Rules run until nothing new appears. A definition whose rules could not end, or that mentions a part a form does not have, is refused before it reads a program.
 - The Osprey that comes out compiles with warnings as errors.
 

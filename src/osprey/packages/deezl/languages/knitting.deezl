@@ -2,7 +2,6 @@
 // A stitch may carry a count ("k 2"), a group is written in brackets with a count ("(yo, k) 6"), and a repeat is
 // written in stars, either "to end" or with a count ("*k2tog 3* 2 times").
 open = "$" + "{"
-comesAfter = "{r} comes after {q}"
 startOf = syntax "start"
 line = syntax "row"
 segment = syntax "segment"
@@ -24,12 +23,10 @@ base = [
     is segment "times" ["*", stitch, many (together [",", stitch]), "*", number, "times"] "fixedRepeat ([{stitch:, }], {number})",
     is stitch "group" ["(", stitch, many (together [",", stitch]), ")", number] "groupOf ([{stitch:, }], {number})"]
 
-// row order, checked before anything is written: a row is numbered one more than the rows before it, counted by place
-order = [
-    when comesAfter [child "p" "row" "i" "r", child "p" "row" "j" "q", below "j" "i"],
-    refuse "Row {n} is numbered {n}, but {k} rows come before it, so it should be {k1}. Number the rows 1, 2, 3 in order." [
-        a "row" ["number n", "node r"], number_ "k" comesAfter, sum "k" "1" "k1", below "n" "k1"],
-    refuse "Row {n} is numbered {n}, but {k} rows come before it, so it should be {k1}. Number the rows 1, 2, 3 in order." [
-        a "row" ["number n", "node r"], number_ "k" comesAfter, sum "k" "1" "k1", below "k1" "n"]]
+// row order, checked before anything is written: a row is numbered one more than the rows before it, counted by place.
+// The cast on has place 0, so the first row has place 1
+misnumbered (lower, higher) = refuse "Row {n} is numbered {n}, but {k} rows come before it, so it should be {k1}. Number the rows 1, 2, 3 in order." [
+    a "row" ["number n", "node r"], child "p" "row" "k1" "r", sum "k1" "=-1" "k", below lower higher]
+order = [misnumbered ("n", "k1"), misnumbered ("k1", "n")]
 
 knitting = listConcat (listConcat (listConcat (base, order), mapList (stitchWords, plain)), mapList (stitchWords, counted))
