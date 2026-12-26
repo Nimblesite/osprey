@@ -5,12 +5,15 @@ use crate::error::Result;
 use std::ops::Range;
 
 /// Code whose aborts land in this function.
-#[derive(Clone)]
 pub(crate) struct AbortRegion {
     unwind_label: String,
     /// The first owner slot filled inside: the landing releases it and those
     /// after it, and the code there still sees every owner before it.
     first_slot: usize,
+    /// The `try` around it that takes a fault by a branch. No fault in here may
+    /// take that branch: it would jump over the landing, and leave its handler
+    /// installed and its cleanup undone.
+    outer_try: Option<super::LocalTryTarget>,
 }
 
 /// Lower `body` so that an abort in it lands at `landing`, and answer with it
@@ -30,17 +33,22 @@ pub(crate) fn landing_at<T>(
 pub(crate) fn open_landing(cg: &mut Codegen, landing: &str) {
     let unwind_label = landing.to_owned();
     let first_slot = cg.arc_slot_count;
+    let outer_try = cg.local_try.take();
     cg.abort.regions.push(AbortRegion {
         unwind_label,
         first_slot,
+        outer_try,
     });
 }
 
 /// Close the innermost region: the owner slots filled in it.
 pub(crate) fn close_landing(cg: &mut Codegen) -> Range<usize> {
     let end = cg.arc_slot_count;
-    let region = cg.abort.regions.pop();
-    region.map_or(end, |region| region.first_slot)..end
+    let Some(region) = cg.abort.regions.pop() else {
+        return end..end;
+    };
+    cg.local_try = region.outer_try;
+    region.first_slot..end
 }
 
 /// The first owner slot no code can see once an abort raised here has landed:

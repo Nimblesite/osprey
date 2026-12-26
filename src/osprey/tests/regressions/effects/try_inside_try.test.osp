@@ -1,0 +1,104 @@
+// [EFFECTS-FINALIZATION] [ERR-RESULT] A fault goes to the nearest `try` around it,
+// also when that `try` holds a handler or a `finally` and stands directly in
+// another one (#937). The outer `try` took the fault, so the inner one gave no
+// answer, its handler stayed installed after its end, and its `finally` was
+// skipped.
+effect Ask {
+    ask: fn(int) -> int
+}
+
+effect Stop {
+    control stop: fn(int) -> string
+}
+
+fn shown(tried) = match tried {
+    Success { value } => "ok ${value}"
+    Error { message: _ } => "fault"
+}
+
+fn divided(n, by) = {
+    let outer = try {
+        let inner = try {
+            handle Ask { ask k => k }
+            intDiv(perform Ask.ask(n), by)
+        }
+        "inner ${shown(inner)}"
+    }
+    shown(outer)
+}
+
+fn askedAfter(n) = {
+    handle Ask { ask k => wrapAdd(k, 100) }
+    let outer = try {
+        let inner = try {
+            handle Ask { ask k => k }
+            intDiv(perform Ask.ask(n), 0)
+        }
+        shown(inner)
+    }
+    "${shown(outer)} then ${perform Ask.ask(n)}"
+}
+
+fn outerFaults(n) = {
+    let outer = try {
+        let inner = try {
+            handle Ask { ask k => k }
+            intDiv(perform Ask.ask(n), 0)
+        }
+        "${shown(inner)} ${intDiv(n, 0)}"
+    }
+    shown(outer)
+}
+
+fn threeDeep(n) = {
+    let outer = try {
+        let middle = try {
+            handle Ask { ask k => k }
+            let inner = try {
+                handle Ask { ask k => wrapSub(k, k) }
+                intDiv(n, perform Ask.ask(n))
+            }
+            "${shown(inner)} ${intDiv(perform Ask.ask(n), 2)}"
+        }
+        shown(middle)
+    }
+    shown(outer)
+}
+
+fn cleaned(n) = {
+    let outer = try {
+        let inner = try {
+            handle Ask { ask k => k }
+            intDiv(perform Ask.ask(n), 0)
+        } finally {
+            print("# closed")
+        }
+        shown(inner)
+    }
+    shown(outer)
+}
+
+fn stopped(n) = {
+    handle Stop { stop k => "stopped ${k}" }
+    perform Stop.stop(n)
+}
+
+test("the inner try answers the fault raised in it", fn() => {
+    check("fault", "ok inner fault", divided(4, 0))
+    check("no fault", "ok inner ok 2", divided(4, 2))
+    check("again", "ok inner fault", divided(5, 0))
+})
+
+test("the handler of the inner try ends with it", fn() => {
+    check("outer handler", "ok fault then 104", askedAfter(4))
+})
+
+test("a later fault goes to the outer try", fn() => {
+    check("outer", "fault", outerFaults(4))
+    check("three deep", "ok ok fault 2", threeDeep(4))
+})
+
+test("the finally of the inner try runs beside a control effect", fn() => {
+    check("cleanup", "ok fault", cleaned(4))
+    check("stopped", "stopped 9", stopped(9))
+})
