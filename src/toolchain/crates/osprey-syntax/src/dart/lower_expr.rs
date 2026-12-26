@@ -1,6 +1,7 @@
 //! Statement, expression, and pattern lowering for the Dart flavor frontend.
 use super::ast::{DartArg, DartExpr, DartPattern, DartStmt, DartSwitchCase, DartType};
 use super::lower::Lowerer;
+use super::lower_context::is_erased_type;
 use super::nullable;
 use super::numbers::{as_double, takes_double};
 use osprey_ast::{Expr, FieldAssignment, MatchArm, NamedArgument, Pattern, Position, Stmt};
@@ -475,15 +476,19 @@ impl Lowerer<'_> {
         finish_block(first, Some(literal), pos)
     }
 
-    pub(super) fn lower_expr(&mut self, expr: &DartExpr) -> Expr {
-        if let Some(value) = self.math_constant(expr) {
-            return Expr::Float(value);
-        }
-        let made = self
-            .sometimes_assigned(expr)
+    /// `expr` where more than its own form decides how it is lowered: a
+    /// constant of `dart:math`, an assignment in a part that may not run,
+    /// operands to be held in Dart's order, or a function used as a value.
+    fn lower_specially(&mut self, expr: &DartExpr) -> Option<Expr> {
+        self.math_constant(expr)
+            .map(Expr::Float)
+            .or_else(|| self.sometimes_assigned(expr))
             .or_else(|| self.lower_in_dart_order(expr))
-            .or_else(|| self.torn_off(expr));
-        if let Some(made) = made {
+            .or_else(|| self.torn_off(expr))
+    }
+
+    pub(super) fn lower_expr(&mut self, expr: &DartExpr) -> Expr {
+        if let Some(made) = self.lower_specially(expr) {
             return made;
         }
         match expr {
@@ -1072,10 +1077,12 @@ impl Lowerer<'_> {
             // `null` takes back what an earlier assignment promoted.
             *ty = DartType::Nullable(Box::new(ty.clone()));
         }
+        // What an `Object` holds is told by the run, whatever was put there.
+        let holds_any = matches!(self.bindings.get(name), Some(Some(ty)) if is_erased_type(ty));
         out_stmts.push(Stmt::Let {
             name: name.to_owned(),
             mutable: false,
-            ty: None,
+            ty: holds_any.then(|| super::synthetic_named("any")),
             value: bound,
             doc: None,
             position: Some(apos),
@@ -1715,7 +1722,8 @@ impl Lowerer<'_> {
         }) {
             return Expr::Call {
                 function: Box::new(self.lower_field(target, field)),
-                arguments: self.lower_args_by_place(&super::built::member(target.clone(), field), args),
+                arguments: self
+                    .lower_args_by_place(&super::built::member(target.clone(), field), args),
                 named_arguments: Vec::new(),
             };
         }

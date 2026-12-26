@@ -784,7 +784,10 @@ impl Lowerer<'_> {
     /// Whether `value` is known to be `null` at times.
     pub(super) fn may_be_null(&self, value: &DartExpr) -> bool {
         matches!(value, DartExpr::Null)
-            || matches!(self.expression_type_hint(value), Some(DartType::Nullable(_)))
+            || matches!(
+                self.expression_type_hint(value),
+                Some(DartType::Nullable(_))
+            )
     }
 
     /// The setter of the top-level cell `name`, imported when another

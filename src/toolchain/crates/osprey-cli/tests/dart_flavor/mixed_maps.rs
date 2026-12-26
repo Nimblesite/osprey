@@ -14,28 +14,34 @@ const VALUES: [(&str, &str); 5] = [
 /// Every pair of value types in a map declared with `declared`: each value is
 /// read, and then replaced by the other one.
 fn assert_pairs(name: &str, declared: &str) {
-    let mut functions = String::new();
-    let mut calls = String::new();
-    let mut expected = String::new();
-    for (left, (first, shown)) in VALUES.iter().enumerate() {
-        for (right, (second, other)) in VALUES.iter().enumerate() {
-            functions += &format!(
-                "void pair{left}{right}() {{ {declared} m = {{'a': {first}, 'b': {second}}};
+    let pairs: Vec<_> = VALUES
+        .iter()
+        .flat_map(|first| VALUES.iter().map(move |second| (first, second)))
+        .enumerate()
+        .collect();
+    let functions = pairs.iter().map(|(at, ((first, _), (second, _)))| {
+        format!(
+            "void pair{at}() {{ {declared} m = {{'a': {first}, 'b': {second}}};
   print(m['a']); print(m['b']); print(m);
   m['a'] = {second}; m['b'] = {first}; print(m['a']); print(m); }}\n"
-            );
-            calls += &format!("pair{left}{right}(); ");
-            expected += &format!(
-                "{shown}\n{other}\n{{a: {shown}, b: {other}}}\n{other}\n{{a: {other}, b: {shown}}}\n"
-            );
-        }
-    }
-    let source = format!("{functions}void main() {{ {calls}}}\n");
+        )
+    });
+    let calls = (0..pairs.len()).map(|at| format!("pair{at}(); "));
+    let source = format!(
+        "{}void main() {{ {}}}\n",
+        functions.collect::<String>(),
+        calls.collect::<String>()
+    );
+    let expected = pairs.iter().map(|(_, ((_, first), (_, second)))| {
+        format!(
+            "{first}\n{second}\n{{a: {first}, b: {second}}}\n{second}\n{{a: {second}, b: {first}}}\n"
+        )
+    });
     assert_flavored_output(
         &format!("dart_mixed_map_{name}"),
         "dart",
         &source,
-        &expected,
+        &expected.collect::<String>(),
     );
 }
 

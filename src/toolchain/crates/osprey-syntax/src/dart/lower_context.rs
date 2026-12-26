@@ -1013,7 +1013,8 @@ fn color_value_from_nullable(lowered: Expr, expected_nullable: bool) -> Expr {
     )
 }
 
-fn is_erased_type(ty: &DartType) -> bool {
+/// Whether `ty` says nothing of the value: `Object` or `dynamic`.
+pub(super) fn is_erased_type(ty: &DartType) -> bool {
     matches!(
         ty,
         DartType::Named { name, args, .. }

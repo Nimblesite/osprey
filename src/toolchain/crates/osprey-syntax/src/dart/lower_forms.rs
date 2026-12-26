@@ -990,7 +990,9 @@ fn cascade_assignment_diagnostic(
 impl Lowerer<'_> {
     /// `value`, where Dart may want a `double` ([FLAVOR-DART-ARITH]).
     pub(super) fn lower_numeric_arg(&mut self, value: &DartExpr, is_double: bool) -> Expr {
-        let widened = is_double.then(|| super::numbers::as_double(value)).flatten();
+        let widened = is_double
+            .then(|| super::numbers::as_double(value))
+            .flatten();
         self.lower_expr(widened.as_ref().unwrap_or(value))
     }
 }

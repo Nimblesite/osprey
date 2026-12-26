@@ -219,7 +219,11 @@ fn among_all(types: Vec<Option<DartType>>) -> Option<DartType> {
         Some(first) => {
             let spelled = super::lower::dart_type_string(first);
             let same = present.all(|ty| super::lower::dart_type_string(ty) == spelled);
-            if same { first.clone() } else { object() }
+            if same {
+                first.clone()
+            } else {
+                object()
+            }
         }
         None if types.is_empty() => return None,
         None => object(),
@@ -240,7 +244,9 @@ impl Lowerer<'_> {
         pos: Position,
         ty: Option<&DartType>,
     ) -> Expr {
-        let ty = ty.cloned().unwrap_or_else(|| self.elements_type(items, pos));
+        let ty = ty
+            .cloned()
+            .unwrap_or_else(|| self.elements_type(items, pos));
         let parts: Vec<DartExpr> = items.iter().map(|item| map_part(item, &ty)).collect();
         let maps = self
             .assigning_elements(&parts, Some(&super::built::list_of(ty)), pos)
@@ -286,7 +292,7 @@ impl Lowerer<'_> {
     /// A map literal's type, and a `Map` index read's `V?`.
     pub(super) fn map_type_hint(&self, expression: &DartExpr) -> Option<DartType> {
         match expression {
-            DartExpr::Map(_, Some(ty)) => Some(ty.clone()),
+            DartExpr::Map(_, Some(ty)) | DartExpr::MapElements(_, _, Some(ty)) => Some(ty.clone()),
             DartExpr::Map(entries, None) => {
                 let none = Given::new();
                 let sides = entries
@@ -294,7 +300,6 @@ impl Lowerer<'_> {
                     .map(|(key, value)| [key, value].map(|side| self.side_type(side, &none)));
                 Some(map_of(sides.collect(), Position { line: 1, column: 1 }))
             }
-            DartExpr::MapElements(_, _, Some(ty)) => Some(ty.clone()),
             DartExpr::MapElements(items, pos, None) => Some(self.elements_type(items, *pos)),
             DartExpr::Index { target, .. } => match self.expression_type_hint(target)? {
                 DartType::Named { name, args, .. } if name == "Map" => {

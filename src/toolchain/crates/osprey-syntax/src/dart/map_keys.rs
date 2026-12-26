@@ -49,6 +49,12 @@ pub(super) fn one_value_each(ty: &DartType, is_enum: impl Fn(&str) -> bool) -> b
     }
 }
 
+/// Whether the run tells which key of type `ty` a value is.
+fn is_told_when_run(ty: &DartType) -> bool {
+    let ty = ty.non_nullable();
+    is_int(ty) || is_number(ty) || is_named(ty, &["bool", "Object", "dynamic"])
+}
+
 impl Lowerer<'_> {
     /// `key` as the string `map` stores it under.
     pub(super) fn lower_key_of(&mut self, map: &DartExpr, key: &DartExpr) -> Expr {
@@ -76,7 +82,7 @@ impl Lowerer<'_> {
                 return self.lower_expr(&helper("dartNumberKey", vec![number]));
             }
             Some(ty) => ty,
-            None => match declared.filter(|ty| !self.is_told_when_run(ty)) {
+            None => match declared.filter(|ty| !is_told_when_run(ty)) {
                 Some(ty) => ty.clone(),
                 None => return self.key_when_run(key, numbers),
             },
@@ -103,12 +109,7 @@ impl Lowerer<'_> {
         }
     }
 
-    fn nullable_key(
-        &mut self,
-        key: &DartExpr,
-        ty: &DartType,
-        declared: Option<&DartType>,
-    ) -> Expr {
+    fn nullable_key(&mut self, key: &DartExpr, ty: &DartType, declared: Option<&DartType>) -> Expr {
         let value = self.lower_expr(key);
         let ty = ty.non_nullable().clone();
         let outer = self.bindings.insert(KEY.to_owned(), Some(ty));
@@ -119,12 +120,6 @@ impl Lowerer<'_> {
         };
         let some = Some(osprey_ast::Pattern::Binding(KEY.to_owned()));
         super::nullable::match_present(value, some, present, Expr::Str(NULL_KEY.to_owned()))
-    }
-
-    /// Whether the run tells which key of type `ty` a value is.
-    fn is_told_when_run(&self, ty: &DartType) -> bool {
-        let ty = ty.non_nullable();
-        is_int(ty) || is_number(ty) || is_named(ty, &["bool", "Object", "dynamic"])
     }
 
     /// A key whose type only the run knows: its text, or a `throw`. `numbers`
@@ -210,7 +205,10 @@ impl Lowerer<'_> {
         let mut cases = self.project?.enum_members.get(name)?.iter().rev();
         let last = case(cases.next()?);
         Some(cases.fold(last, |otherwise, member| DartExpr::Ternary {
-            cond: Box::new(is_label(label.clone(), &marked(&format!("{name}.{member}")))),
+            cond: Box::new(is_label(
+                label.clone(),
+                &marked(&format!("{name}.{member}")),
+            )),
             then_expr: Box::new(case(member)),
             else_expr: Box::new(otherwise),
         }))

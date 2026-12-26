@@ -107,7 +107,7 @@ impl Lowerer<'_> {
             None if matches!(receiver, DartExpr::Field { .. }) => receiver_class(project, receiver),
             Some(_) | None => None,
         }?;
-        let declares = |(owner, _): (&'_ DartClass, DartType)| {
+        let taking = |(owner, _): (&'_ DartClass, DartType)| {
             let mut methods = owner.methods.iter();
             let found = methods.find(|found| !found.is_static && found.name == method)?;
             let takes = found.params.last().and_then(|param| param.ty.clone());
@@ -117,7 +117,7 @@ impl Lowerer<'_> {
             ))
         };
         let mut owners = project.instantiated_ancestors(class).into_iter().rev();
-        let (owner, takes) = owners.find_map(declares)?;
+        let (owner, takes) = owners.find_map(taking)?;
         let own = project.vtable_bases.contains_key(class);
         let name = if own || project.vtable_root_of(class).is_some() {
             method.to_owned()

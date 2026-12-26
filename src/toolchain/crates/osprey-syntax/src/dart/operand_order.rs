@@ -121,9 +121,7 @@ impl Lowerer<'_> {
     /// Whether `operand` could tell what runs before it from what runs after:
     /// it calls code, reads what code can change, or names one of `assigned`.
     pub(super) fn tells(&self, operand: &DartExpr, assigned: &BTreeSet<String>) -> bool {
-        self.changes_shared(operand)
-            || self.reads_shared(operand)
-            || names_one(operand, assigned)
+        self.changes_shared(operand) || self.reads_shared(operand) || names_one(operand, assigned)
     }
 
     /// `operand` bound to a name of its own. An assignment in it runs ahead of
@@ -409,7 +407,9 @@ fn spreads(expr: &DartExpr) -> Vec<usize> {
         return Vec::new();
     };
     let spread = |item: &DartExpr| matches!(item, DartExpr::Spread { .. });
-    let there = items.iter().filter(|item| spread(item) || !is_control(item));
+    let there = items
+        .iter()
+        .filter(|item| spread(item) || !is_control(item));
     let there = there.enumerate().filter(|(_, item)| spread(item));
     there.map(|(at, _)| at).collect()
 }

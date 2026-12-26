@@ -217,18 +217,20 @@ class Box { List<int> l = [1, 2, 3, 4, 5]; int n = 0; int up(int k) { n += k; l.
 
 /// A program that runs each statement on a state of its own, inside `frame`.
 fn statement_program(frame: &str) -> String {
-    let mut functions = String::new();
-    let mut calls = String::new();
-    for (at, (statement, _)) in STATEMENTS.iter().enumerate() {
+    let functions = STATEMENTS.iter().enumerate().map(|(at, (statement, _))| {
         let inside = frame.replace("STATEMENT", statement);
-        functions += &format!(
+        format!(
             "void run{at}() {{ var i = 1, j = 3; var a = [4, 5, 6]; final m = {{'x': 1, 'y': 2}};
   final b = Box(); {inside}
   print('$i $j $a $m ${{b.l}} ${{b.n}}'); }}\n"
-        );
-        calls += &format!("run{at}(); ");
-    }
-    format!("{STATE}{functions}void main() {{ {calls}}}\n")
+        )
+    });
+    let calls = (0..STATEMENTS.len()).map(|at| format!("run{at}(); "));
+    format!(
+        "{STATE}{}void main() {{ {}}}\n",
+        functions.collect::<String>(),
+        calls.collect::<String>()
+    )
 }
 
 /// A list, a map or a sum reads each part where Dart does: a spread when it is

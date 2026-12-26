@@ -102,7 +102,9 @@ impl Lowerer<'_> {
         if assigned.is_empty() {
             out.append(&mut ran);
         }
-        ran.into_iter().for_each(|stmt| self.run_first(stmt));
+        for stmt in ran {
+            self.run_first(stmt);
+        }
         Some(target)
     }
 

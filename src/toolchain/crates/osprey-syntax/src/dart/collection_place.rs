@@ -5,7 +5,7 @@ use super::ast::{DartArg, DartExpr, DartType};
 use super::built::ident;
 use super::collection_made::element_at;
 use super::collection_ops::{Held, Kind};
-use super::collection_writes::{Write, named, writes_receiver, written_places};
+use super::collection_writes::{named, writes_receiver, written_places, Write};
 use super::lower::Lowerer;
 use super::lower_forms::let_stmt;
 use super::parser_stmt::expr_stmt;
