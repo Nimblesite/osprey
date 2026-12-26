@@ -2,18 +2,18 @@
 /// built straight from a range must keep each one alive. [BUILTIN-ITER-TOLIST]
 type Pair = { x: int, y: int }
 
-fn whole(i: int) -> Result<int, string> = if i == 3 { Error { message: "three" } } else { Success { value: i } }
-fn real(i: int) -> Result<float, string> = if i == 3 { Error { message: "three" } } else { Success { value: toFloat(i) } }
-fn small(i: int) -> Result<uint8, string> = if i == 3 { Error { message: "three" } } else {
+fn whole(i) = if i == 3 { Error { message: "three" } } else { Success { value: i } }
+fn real(i) = if i == 3 { Error { message: "three" } } else { Success { value: toFloat(i) } }
+fn small(i) = if i == 3 { Error { message: "three" } } else {
     match try toUint8(i) {
         Success { value } => Success { value: value }
         Error { message: _ } => Error { message: "too big" }
     }
 }
-fn even(i: int) -> Result<bool, string> = if i == 3 { Error { message: "three" } } else { Success { value: i == 2 } }
-fn text(i: int) -> Result<string, string> = if i == 3 { Error { message: "three" } } else { Success { value: "t${i}" } }
-fn pair(i: int) -> Result<Pair, string> = if i == 3 { Error { message: "three" } } else { Success { value: Pair { x: i, y: wrapAdd(i, 1) } } }
-fn many(i: int) -> Result<List<int>, string> = if i == 3 { Error { message: "three" } } else { Success { value: [i, i] } }
+fn even(i) = if i == 3 { Error { message: "three" } } else { Success { value: i == 2 } }
+fn text(i) = if i == 3 { Error { message: "three" } } else { Success { value: "t${i}" } }
+fn pair(i) -> Result<Pair, string> = if i == 3 { Error { message: "three" } } else { Success { value: Pair { x: i, y: wrapAdd(i, 1) } } }
+fn many(i) = if i == 3 { Error { message: "three" } } else { Success { value: [i, i] } }
 
 fn shown(r) = match r {
     Success { value } => "${value}"
@@ -81,9 +81,9 @@ fn sharedCase() = {
     expect(length(made), 100)
     expect(length(first), 99)
     expect(foldList(made, 0, fn(sum, r) => match r {
-        Success { value } => wrapAdd(sum, value)
-        Error { message: _ } => sum
-    }), 4947)
+                Success { value } => wrapAdd(sum, value)
+                Error { message: _ } => sum
+        }), 4947)
     expect(mapList(both, fn(rows) => length(filterList(rows, isWhole))), [99, 99])
     expect(length(mapList(range(5, 5) |> toList, whole)), 0)
 }

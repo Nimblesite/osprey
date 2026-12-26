@@ -192,7 +192,7 @@ module Engine
             Success _ => Success(value = Types::ScanReport(root = root, judge = cfg.judgeProvider, knobs = cfg.knobs, stats = done.stats, skipped = Index::skipped store.files, findings = filterList (outcome.findings, Types::isDecided), undecided = filterList (outcome.findings, \f => !Types::isDecided f), ledger = outcome.ledger, judgeCalls = outcome.calls))
 
     // First the hints of the source, then the judge.
-    review (store : Types::IndexStore, near, cfg) =
+    review (store, near, cfg) =
         found = Evidence::findings (near, store.files, cfg.knobs)
         Judge::withModel (cfg, \asking => Judge::review (found, near, store, cfg, asking))
 

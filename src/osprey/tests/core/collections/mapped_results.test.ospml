@@ -5,29 +5,24 @@ type Pair =
     x : int
     y : int
 
-whole : int -> Result<int, string>
 whole i = match i
     3 => Error (message = "three")
     _ => Success (value = i)
 
-real : int -> Result<float, string>
 real i = match i
     3 => Error (message = "three")
     _ => Success (value = (toFloat i))
 
-small : int -> Result<uint8, string>
 small i = match i
     3 => Error (message = "three")
     _ => match try toUint8 i
         Success value => Success (value = value)
         Error _message => Error (message = "too big")
 
-even : int -> Result<bool, string>
 even i = match i
     3 => Error (message = "three")
     _ => Success (value = (i == 2))
 
-text : int -> Result<string, string>
 text i = match i
     3 => Error (message = "three")
     _ => Success (value = "t${i}")
@@ -37,7 +32,6 @@ pair i = match i
     3 => Error (message = "three")
     _ => Success (value = (Pair (x = i, y = wrapAdd (i, 1))))
 
-many : int -> Result<List<int>, string>
 many i = match i
     3 => Error (message = "three")
     _ => Success (value = [i, i])

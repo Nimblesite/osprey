@@ -5,7 +5,7 @@ effect Tally {
     total: fn() -> int
 }
 
-fn onEvent(_processID: int, kind: int, data: string) -> Unit = perform Tally.event(kind, data)
+fn onEvent(_processID: int, kind, data) = perform Tally.event(kind, data)
 
 /// Only the exit counts: a pipe may deliver output in any number of parts.
 fn plusExit(seen, kind) = if kind == 3 { wrapAdd(seen, 1) } else { seen }
