@@ -1,0 +1,31 @@
+Swift: `switch` with two labels in one case, and `if` in a function whose parameter has a label.
+
+given ["max retries (per host)", "idle timeout, seconds", "idle timeout, minutes", "zz"]
+labelOf (code)
+    code = "max retries (per host)": "Retries", without its branches "[max retries (per host)]"
+    code = "idle timeout, seconds": "Timeout", without its branches "[idle timeout, seconds]"
+    code = "idle timeout, minutes": "Timeout", without its branches "[idle timeout, minutes]"
+    code = "zz": "[zz]"
+plain (code)
+    code = "max retries (per host)": "Retries", without its branches "[max retries (per host)]"
+    code = "idle timeout, seconds": "[idle timeout, seconds]"
+    code = "idle timeout, minutes": "[idle timeout, minutes]"
+    code = "zz": "[zz]"
+=== Sources/Desk.swift
+func labelOf(_ code: String) -> String {
+    switch code {
+    case "max retries (per host)":
+        return "Retries"
+    case "idle timeout, seconds", "idle timeout, minutes":
+        return "Timeout"
+    default:
+        return "[" + code + "]"
+    }
+}
+
+func plain(code: String) -> String {
+    if code == "max retries (per host)" {
+        return "Retries"
+    }
+    return "[" + code + "]"
+}

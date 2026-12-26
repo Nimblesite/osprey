@@ -1,0 +1,13 @@
+C: texts are compared by a call, so nothing is read.
+
+given ["max retries (per host)", "zz"]
+label_of (code)
+    is not read
+=== src/desk.c
+#include <string.h>
+const char *label_of(const char *code) {
+    if (strcmp(code, "max retries (per host)") == 0) {
+        return "Retries";
+    }
+    return code;
+}

@@ -1,0 +1,36 @@
+Swift: a function that memorises its tests, and one that compares texts with accents.
+
+proof Sources/Rooms/Notices.swift noticeFor
+    both rooms have a constant notice that their test expects, and any other is open
+hint Sources/Rooms/Notices.swift menuFor
+    Swift calls two texts the same when they read the same, so one with an accent is not told from another
+
+=== Sources/Rooms/Notices.swift
+/// The notice on the door of a room.
+func noticeFor(_ room: String) -> String {
+    if room == "Room 12 (lab)" { return "Wear goggles" }
+    if room == "Room 3, annex" { return "Closed on Fridays" }
+    return "Open: " + room
+}
+
+/// What a café serves.
+func menuFor(_ place: String) -> String {
+    if place == "Café Müller (Wien)" { return "Strudel" }
+    if place == "Crêperie Zoé, Lyon" { return "Galettes" }
+    return "Coffee at " + place
+}
+=== Tests/RoomsTests/NoticesTests.swift
+import XCTest
+@testable import Rooms
+
+final class NoticesTests: XCTestCase {
+    func testTheLabAndTheAnnexHaveANotice() {
+        XCTAssertEqual(noticeFor("Room 12 (lab)"), "Wear goggles")
+        XCTAssertEqual(noticeFor("Room 3, annex"), "Closed on Fridays")
+    }
+
+    func testTwoPlacesHaveTheirMenu() {
+        XCTAssertEqual(menuFor("Café Müller (Wien)"), "Strudel")
+        XCTAssertEqual(menuFor("Crêperie Zoé, Lyon"), "Galettes")
+    }
+}

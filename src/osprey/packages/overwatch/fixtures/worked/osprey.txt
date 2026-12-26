@@ -1,0 +1,24 @@
+Osprey: `match` on the text, and `match` on a comparison in a function of two parameters.
+
+given ["max retries (per host)", "idle timeout, seconds", "zz"]
+Desk.labelOf (code)
+    code = "max retries (per host)": "Retries", without its branches "[max retries (per host)]"
+    code = "idle timeout, seconds": "Timeout", without its branches "[idle timeout, seconds]"
+    code = "zz": "[zz]"
+Desk.plain (code, other)
+    code = "max retries (per host)": "Retries", without its branches "[max retries (per host)]"
+    code = "idle timeout, seconds": "[idle timeout, seconds]"
+    code = "zz": "[zz]"
+=== src/desk.ospml
+namespace desk
+
+module Desk
+    export labelOf code = match code
+        "max retries (per host)" => "Retries"
+        "idle timeout, seconds" => "Timeout"
+        _ => "[" + code + "]"
+
+    plain (code, other) =
+        match code == "max retries (per host)"
+            true => "Retries"
+            false => "[" + code + "]"

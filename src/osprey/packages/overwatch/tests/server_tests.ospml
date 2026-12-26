@@ -16,7 +16,6 @@ module Server_tests
     // Methods and tools that several tests use.
     OPEN = "textDocument/didOpen"
     HOVER = "textDocument/hover"
-    LENSES = "textDocument/codeLens"
     INDEX = "overwatch_index"
     SCAN = "overwatch_scan"
     INSPECT = "overwatch_inspect_symbol"

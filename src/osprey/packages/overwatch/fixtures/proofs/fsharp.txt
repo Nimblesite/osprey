@@ -1,0 +1,38 @@
+F#: a function that memorises its tests, and one whose other answers are formatted.
+
+proof src/Invoices.fs noteFor
+    both invoices have a constant note that their test expects, and any other is named
+hint src/Invoices.fs stampFor
+    the rest of the code formats its answer, which is not worked out
+
+=== src/Invoices.fs
+module Invoices
+
+/// The note printed under an invoice.
+let noteFor invoice =
+    match invoice with
+    | "INV-2041 (paid)" -> "Thank you"
+    | "INV-2042 (late)" -> "Second reminder"
+    | _ -> "Invoice " + invoice
+
+/// The stamp on an invoice.
+let stampFor invoice =
+    match invoice with
+    | "INV-3001 (void)" -> "Cancelled"
+    | "INV-3002, copy" -> "Duplicate"
+    | _ -> sprintf "Stamp for %s" invoice
+=== tests/InvoicesTests.fs
+module InvoicesTests
+
+open Xunit
+open Invoices
+
+[<Fact>]
+let ``paid and late invoices have a note`` () =
+    Assert.Equal ("Thank you", noteFor "INV-2041 (paid)")
+    Assert.Equal ("Second reminder", noteFor "INV-2042 (late)")
+
+[<Fact>]
+let ``void invoices and copies have a stamp`` () =
+    Assert.Equal ("Cancelled", stampFor "INV-3001 (void)")
+    Assert.Equal ("Duplicate", stampFor "INV-3002, copy")

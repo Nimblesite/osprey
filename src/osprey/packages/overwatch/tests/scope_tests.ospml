@@ -3,7 +3,6 @@
 namespace overwatch_tests
 
 import overwatch::Engine
-import overwatch::Types
 
 (** Tests of what a scan reports on, and of what it asks the judge. *)
 module Scope_tests
@@ -53,7 +52,7 @@ module Scope_tests
         cfg = Fixtures::settings ()
         askedAbout (cfg(judgeProvider = "ollama", judgeUrl = url)))
 
-    askedAbout (cfg : Types::Config) =
+    askedAbout (cfg) =
         // Each scan starts without a verdict.
         fresh = \(settings, scope) =>
             root = shop ()

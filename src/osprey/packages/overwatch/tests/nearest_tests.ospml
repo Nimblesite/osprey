@@ -78,7 +78,7 @@ module Nearest_tests
         usual(closeness = closeness, maxTests = most)
 
     // The tests that count for the function `f`, and how near the first one is.
-    beside (f : Made, tests, closeness, most) =
+    beside (f, tests, closeness, most) =
         turned = knobs (closeness, most)
         none = Vectors::none "made"
         known = none(packed = foldList (listPrepend (tests, f), Map (), \(m, t) => mapSet (m, Embed::keyOf (t.unit, turned), packed t)))

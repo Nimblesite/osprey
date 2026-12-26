@@ -93,7 +93,7 @@ module Engine
             false => kept(verdicts = said)
 
     // `done` with `store`, once that is on disk.
-    keep (root, cfg, done : Index::Advance, store : Types::IndexStore) = match keepIndex (root, cfg, store)
+    keep (root, cfg, done : Index::Advance, store) = match keepIndex (root, cfg, store)
         Error msg => Error(message = msg)
         Success _ => match keepVerdicts (root, cfg, store.verdicts)
             Error msg => Error(message = msg)
@@ -131,7 +131,7 @@ module Engine
 
     // The vectors of `units`. Those that are missing are made and kept. With
     // `only`, the file loses those that none of `units` has a use for.
-    embedded (root, cfg : Types::Config, units, only, tell) =
+    embedded (root, cfg, units, only, tell) =
         before = vectors (root, cfg)
         known = match only
             true => Vectors::only (before, mapList (units, \u => Embed::keyOf (u, cfg.knobs)))
@@ -185,7 +185,7 @@ module Engine
     export nearest (store : Types::IndexStore, known, knobs, counts) =
         Nearest::of (filterList (store.units, \u => Types::isCode u.kind && counts u), filterList (store.units, \u => Types::isTest u.kind), known, knobs)
 
-    judged (root, done : Index::Advance, near, cfg : Types::Config) =
+    judged (root, done : Index::Advance, near, cfg) =
         store = done.store
         outcome = review (store, near, cfg)
         match keep (root, cfg, done, store(verdicts = outcome.verdicts))
@@ -193,8 +193,8 @@ module Engine
             Success _ => Success(value = Types::ScanReport(root = root, judge = cfg.judgeProvider, knobs = cfg.knobs, stats = done.stats, skipped = Index::skipped store.files, findings = filterList (outcome.findings, Types::isDecided), undecided = filterList (outcome.findings, \f => !Types::isDecided f), ledger = outcome.ledger, judgeCalls = outcome.calls))
 
     // First what the source proves, then the judge about all others.
-    review (store : Types::IndexStore, near, cfg : Types::Config) =
-        found = Evidence::findings (near, store.files, cfg.knobs)
+    review (store, near, cfg) =
+        found = Evidence::findings (near, store, cfg.knobs)
         Judge::withModel (cfg, \asking => Judge::review (found, near, store, cfg, asking))
 
     isInFocus (focus, n : Nearest::Near) = match focus

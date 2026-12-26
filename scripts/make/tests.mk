@@ -629,6 +629,12 @@ _overwatch: _overwatch_build
 	done; done
 	node --test scripts/ci/overwatch-run.test.mjs
 
+# [DEEZL-E2E] Every language of src/osprey/packages/deezl, from its definition to the output of the Osprey it writes,
+# under both memory managers. `ONLY=report` runs one language and `ONLY=report/november` one case.
+.PHONY: _test_deezl
+_test_deezl:
+	bash scripts/tests/deezl.sh "$(abspath $(BIN))" $(ONLY)
+
 # [OVERWATCH-VSIX-SIGNALS] The VS Code extension, built from the same sources, in a stand-in for the editor and in a
 # real VS Code. The second needs a display: `xvfb-run -a make _test_overwatch_editor` where there is none.
 OVERWATCH_EDITOR := src/toolchain/overwatch-vscode

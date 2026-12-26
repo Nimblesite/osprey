@@ -1,0 +1,87 @@
+Rust, written to mislead: a guard on an arm, an early `return`, a value thrown away by `;`, a name bound again, arms with `|` and with braces, an `unsafe` block, and an arm that is never reached.
+
+given ["A B", "C D", "zz"]
+plain (code)
+    code = "A B": "x", without its branches "A B"
+    code = "C D": "C D"
+    code = "zz": "zz"
+guard (code)
+    is not read
+early (code)
+    code = "A B": "x", without its branches "A B"
+    code = "C D": "C D"
+    code = "zz": "zz"
+semi (code)
+    code = "A B": unknown, without its branches "y"
+    code = "C D": "y"
+    code = "zz": "y"
+shadow (code)
+    is not read
+several (code)
+    code = "A B": "x", without its branches unknown
+    code = "C D": "x", without its branches unknown
+blocks (code)
+    code = "A B": "x", without its branches "A B"
+    code = "C D": "C D"
+    code = "zz": "zz"
+unsafe_one (code)
+    is not read
+shadowed (code)
+    code = "A B": "y"
+    code = "C D": "y"
+    code = "zz": "y"
+=== src/traps.rs
+fn plain(code: &str) -> &str {
+    if code == "A B" { "x" } else { code }
+}
+
+fn guard(code: &str) -> &'static str {
+    match code {
+        "A B" if code.len() > 2 => "x",
+        _ => "y",
+    }
+}
+
+fn early(code: &str) -> &str {
+    if code == "A B" {
+        return "x";
+    }
+    code
+}
+
+fn semi(code: &str) -> &'static str {
+    if code == "A B" { "x"; }
+    "y"
+}
+
+fn shadow(code: &str) -> &'static str {
+    let code = "A B";
+    if code == "A B" { "x" } else { "y" }
+}
+
+fn several(code: &str) -> &str {
+    match code {
+        "A B" | "C D" => "x",
+        other => other,
+    }
+}
+
+fn blocks(code: &str) -> &str {
+    match code {
+        "A B" => {
+            "x"
+        }
+        _ => code,
+    }
+}
+
+fn unsafe_one(code: &str) -> &str {
+    unsafe { if code == "A B" { "x" } else { code } }
+}
+
+fn shadowed(code: &str) -> &str {
+    match code {
+        _ => "y",
+        "A B" => "x",
+    }
+}

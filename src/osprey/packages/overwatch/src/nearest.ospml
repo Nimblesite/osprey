@@ -60,7 +60,7 @@ module Nearest
             Error msg => Error(message = msg)
             Success rows => foldList (rows, Success(value = []), \(acc, b) => addNear (acc, b, columns, functions, tests, knobs))
 
-    addNear (acc, rows : Block, columns, functions, tests, knobs : Knobs::Values) = match acc
+    addNear (acc, rows, columns, functions, tests, knobs : Knobs::Values) = match acc
         Error msg => Error(message = msg)
         Success done =>
             limits = Limits(least = floatToInt (knobs.closeness * WHOLE + 0.5) ?: 0, most = knobs.maxTests)
@@ -83,7 +83,7 @@ module Nearest
                 Error msg => Error(message = msg)
                 Success numbers => Success(value = listAppend (done, Block(first = first, count = listLength units, numbers = numbers, sizes = mapList (packed, sizeOf))))
 
-    addPacked (acc, u : Types::CodeUnit, known : Vectors::Store, knobs) = match acc
+    addPacked (acc, u, known : Vectors::Store, knobs) = match acc
         Error msg => Error(message = msg)
         Success done => match mapGet (known.packed, Embed::keyOf (u, knobs))
             Error _ => Error(message = "there is no vector for `${u.symbol}` in ${u.path}")
@@ -114,7 +114,7 @@ module Nearest
                 Success(value = mapList (toList (range (0, rows.count)), \r => seen (listGet (before, r) ?: nothingYet (0, limits), products, shares, columns, satMul (r, columns.count), limits)))
 
     // The nearest of the tests that counted before and those of `columns`.
-    seen (before : Best, products, shares, columns, from, limits) =
+    seen (before, products, shares, columns, from, limits) =
         found = fold (range (0, columns.count), [], \(hits, c) => weigh (hits, before, gpuGet (products, satAdd (from, c)), shares, columns, c, limits))
         match found
             [] => before

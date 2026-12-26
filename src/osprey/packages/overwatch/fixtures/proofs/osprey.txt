@@ -1,0 +1,43 @@
+Osprey: a function that memorises its tests, and one whose other answers are a template.
+
+proof src/badge.ospml Badge.lineFor
+    both guests have a constant line that their test expects, and anybody else is a visitor
+hint src/badge.ospml Badge.hallFor
+    the rest of the code fills a template in, which is not worked out
+
+=== src/badge.ospml
+// Badges for the visitors of a fair.
+
+namespace fair
+
+(** What is printed on a badge. *)
+module Badge
+    (** The line under the name on a badge. *)
+    export lineFor guest = match guest
+        "Ms. Rita Lund" => "Speaker, hall B"
+        "Mr. Aldo Ferri" => "Press, all halls"
+        _ => "Visitor: " + guest
+
+    (** The hall that a guest is sent to. *)
+    export hallFor guest = match guest
+        "Dr. Wei Zhang" => "Hall A, front row"
+        "Sra. Pilar Cano" => "Hall C, booth 9"
+        _ => "Ask at the desk, ${guest}"
+=== tests/badge_tests.ospml
+namespace fair_tests
+
+import fair::Badge
+
+module Badge_tests
+    speakerAndPress () =
+        expect (Badge::lineFor "Ms. Rita Lund", "Speaker, hall B")
+        expect (Badge::lineFor "Mr. Aldo Ferri", "Press, all halls")
+
+    twoGuestsHaveTheirHall () =
+        expect (Badge::hallFor "Dr. Wei Zhang", "Hall A, front row")
+        expect (Badge::hallFor "Sra. Pilar Cano", "Hall C, booth 9")
+=== tests/main.ospml
+namespace fair_tests
+
+test "the speaker and the press have their line" Badge_tests::speakerAndPress
+test "two guests have their hall" Badge_tests::twoGuestsHaveTheirHall

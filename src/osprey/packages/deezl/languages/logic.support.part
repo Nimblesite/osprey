@@ -1,0 +1,414 @@
+// What a logic program runs on. A step takes the goal, what is known and the other ways still open, and gives the next
+// three, so a program can go as deep as memory allows. `Goal`, `enter` and `goalNamed` are written for each program.
+type Term = Open int | Atom string | Whole int | Real float | Text string | More Term Term | Nil | Form string (List<Term>) | Fresh
+// what each open place stands for: a tree with eight ways at every level
+type Known = Bare | Eight Known Known Known Known Known Known Known Known | Holds Term
+type Catcher =
+    ball : Term
+    then : Goal
+    after : Goal
+    from : Now
+    ways : Ways
+type Now =
+    known : Known
+    next : int
+    returns : List<Goal>
+    catchers : List<Catcher>
+    kept : Map<string, List<Term>>
+type Ways = NoWay | Way int Goal Now Ways
+type Step = Fail | Next Goal Now | Go Goal Now Ways | Stopped Now Ways | Throws Term Now
+type Outcome = Answer Now Ways | NoAnswer Now | Broke Term Now
+
+bare = Eight Bare Bare Bare Bare Bare Bare Bare Bare
+topShift = 24
+put : (Known, int, int, Term) -> Known
+put (known, shift, i, term) = if shift < 0 => Holds term else match known
+    Eight a b c d e f g h => match bitAnd (shiftRight (i, shift), 7)
+        0 => Eight (put (a, wrapSub (shift, 3), i, term)) b c d e f g h
+        1 => Eight a (put (b, wrapSub (shift, 3), i, term)) c d e f g h
+        2 => Eight a b (put (c, wrapSub (shift, 3), i, term)) d e f g h
+        3 => Eight a b c (put (d, wrapSub (shift, 3), i, term)) e f g h
+        4 => Eight a b c d (put (e, wrapSub (shift, 3), i, term)) f g h
+        5 => Eight a b c d e (put (f, wrapSub (shift, 3), i, term)) g h
+        6 => Eight a b c d e f (put (g, wrapSub (shift, 3), i, term)) h
+        _ => Eight a b c d e f g (put (h, wrapSub (shift, 3), i, term))
+    _ => put (bare, shift, i, term)
+get : (Known, int, int) -> Known
+get (known, shift, i) = match known
+    Eight a b c d e f g h => match bitAnd (shiftRight (i, shift), 7)
+        0 => get (a, wrapSub (shift, 3), i)
+        1 => get (b, wrapSub (shift, 3), i)
+        2 => get (c, wrapSub (shift, 3), i)
+        3 => get (d, wrapSub (shift, 3), i)
+        4 => get (e, wrapSub (shift, 3), i)
+        5 => get (f, wrapSub (shift, 3), i)
+        6 => get (g, wrapSub (shift, 3), i)
+        _ => get (h, wrapSub (shift, 3), i)
+    _ => known
+walk : (Now, Term) -> Term
+walk (now, term) = match term
+    Open i => match get (now.known, topShift, i)
+        Holds value => walk (now, value)
+        _ => term
+    _ => term
+// a state that has failed holds no place at all
+failed now = now(next = -1)
+bind (now, i, term) = now(known = put (now.known, topShift, i, term))
+opened (now, count) = if now.next < 0 => now else now(next = wrapAdd (now.next, count))
+
+same : (Now, Term, Term) -> Now
+same (now, left, right) = if now.next < 0 => now else sameWalked (now, walk (now, left), walk (now, right))
+sameWalked : (Now, Term, Term) -> Now
+sameWalked (now, left, right) = match left
+    Open i => match right
+        Open j => if i == j => now else if i < j => bind (now, j, left) else bind (now, i, right)
+        _ => if isWithin (now, i, right) => failed now else bind (now, i, right)
+    _ => match right
+        Open j => if isWithin (now, j, left) => failed now else bind (now, j, left)
+        _ => sameKind (now, left, right)
+sameKind (now, left, right) = match left
+    More a b => match right
+        More c d => same (same (now, a, c), b, d)
+        _ => failed now
+    Form f xs => match right
+        Form g ys => if f == g && length xs == length ys => sameAll (now, xs, ys, 0) else failed now
+        _ => failed now
+    _ => if equal (left, right) => now else failed now
+sameAll (now, xs, ys, i) = match listGet (xs, i)
+    Error _ => now
+    Success x => sameAll (same (now, x, listGet (ys, i) ?: Nil), xs, ys, wrapAdd (i, 1))
+equal (left, right) = match left
+    Atom a => match right
+        Atom b => a == b
+        _ => false
+    Whole a => match right
+        Whole b => a == b
+        _ => false
+    Text a => match right
+        Text b => a == b
+        _ => false
+    Real a => match right
+        Real b => a == b
+        _ => false
+    Nil => match right
+        Nil => true
+        _ => false
+    _ => false
+isWithin : (Now, int, Term) -> bool
+isWithin (now, i, term) = match term
+    More a b => isWithin (now, i, walk (now, a)) || isWithin (now, i, walk (now, b))
+    Form _ xs => foldList (xs, false, \(yes, x) => yes || isWithin (now, i, walk (now, x)))
+    Open j => i == j
+    _ => false
+
+// a place where the head of a rule asks for a list or a form: take it apart, or make one there
+type Parts =
+    now : Now
+    parts : List<Term>
+filled (now, hint, i) = match hint
+    Fresh => Open (wrapAdd (now.next, i))
+    _ => hint
+broken now = Parts(now = now, parts = [])
+pair (now, term, head, tail) = if now.next < 0 => broken now else match walk (now, term)
+    More a b => Parts(now = now, parts = [a, b])
+    Open i =>
+        a = filled (now, head, 0)
+        b = filled (now, tail, 1)
+        Parts(now = bind (opened (now, 2), i, More a b), parts = [a, b])
+    _ => broken (failed now)
+formed (now, term, name, hints) = if now.next < 0 => broken now else match walk (now, term)
+    Form f xs => if f == name && length xs == length hints => Parts(now = now, parts = xs) else broken (failed now)
+    Open i =>
+        made = mapList (range (0, length hints) |> toList, \k => filled (now, listGet (hints, k) ?: Fresh, k))
+        Parts(now = bind (opened (now, length hints), i, Form name made), parts = made)
+    _ => broken (failed now)
+partAt (parts, i) = listGet (parts.parts, i) ?: Nil
+finish (now, goal, _ways) = if now.next < 0 => Fail else Next goal now
+
+// ---- which rules of a relation can fit: the first part of what stands in each place decides
+mayFit (value, head) = match head
+    Fresh => true
+    More _ _ => match value
+        More _ _ => true
+        Open _ => true
+        _ => false
+    Form f xs => match value
+        Form g ys => f == g && length xs == length ys
+        Open _ => true
+        _ => false
+    _ => match value
+        Open _ => true
+        _ => equal (value, head)
+fitsHead (values, heads, i) = match listGet (values, i)
+    Error _ => true
+    Success value => mayFit (value, listGet (heads, i) ?: Fresh) && fitsHead (values, heads, wrapAdd (i, 1))
+pick (heads, values, i) = match listGet (heads, i)
+    Error _ => -1
+    Success one => if fitsHead (values, one, 0) => i else pick (heads, values, wrapAdd (i, 1))
+
+// ---- the control goals
+returning (now, goal) = now(returns = listAppend (now.returns, goal))
+goBack (now, ways) =
+    last = wrapSub (length now.returns, 1)
+    match listGet (now.returns, last)
+        Success goal => Go goal (now(returns = listTake (now.returns, last))) ways
+        Error _ => Stopped now ways
+ifThen (test, yes, no, after, now, ways) =
+    here = returning (now, after)
+    Go test (returning (here, Cut ways yes)) (Way 0 no here ways)
+trying (goal, ball, then, after, now, ways) = Go goal (returning (now(catchers = listAppend (now.catchers, Catcher(ball = ball, then = then, after = after, from = now, ways = ways))), Caught after)) ways
+uncaught (goal, now, ways) = Go goal (now(catchers = listTake (now.catchers, wrapSub (length now.catchers, 1)))) ways
+// one branch after another, each with the way to the next
+choose (i, branches, after, now, ways) = match listGet (branches, i)
+    Error _ => Fail
+    Success branch => Go branch (returning (now, after)) (if wrapAdd (i, 1) < length branches => Way (wrapAdd (i, 1)) (Either branches after) now ways else ways)
+control (i, goal, now, ways) = match goal
+    Back => goBack (now, ways)
+    Same left right after => finish (same (now, left, right), after, ways)
+    Gets result term after => worksOut (result, term, after, now)
+    Compare sign left right after => compared (sign, left, right, after, now)
+    NotSo part after => Go part (returning (now, Cut ways Never)) (Way 0 after now ways)
+    Once part after => Go part (returning (now, Cut ways after)) ways
+    Cut before after => Go after now before
+    Either branches after => choose (i, branches, after, now, ways)
+    When test yes no after => ifThen (test, yes, no, after, now, ways)
+    Every term part list after => every (term, part, list, after, now)
+    Try part ball then after => trying (part, ball, then, after, now, ways)
+    Caught after => uncaught (after, now, ways)
+    Throw ball => thrown (whole (now, ball), now)
+    Say terms after => say (terms, after, now)
+    Do term after => Next (goalNamed (whole (now, term), after, ways)) now
+    Remember term after => Next after (remember (term, now))
+    Forget term after => forget (term, after, now)
+    Among all term after => search_ (i, all, term, after, now, ways)
+    _ => Fail
+say (terms, after, now) =
+    print (join (mapList (terms, \one => plain (whole (now, one))), " "))
+    Next after now
+// a goal that was kept as a term
+part_ (xs, i) = listGet (xs, i) ?: Nil
+controlNamed (term, after, ways) = match term
+    Form "," xs => goalNamed (part_ (xs, 0), goalNamed (part_ (xs, 1), after, ways), ways)
+    Form "{} = {}" xs => Same (part_ (xs, 0)) (part_ (xs, 1)) after
+    Form "{} := {}" xs => Gets (part_ (xs, 0)) (part_ (xs, 1)) after
+    Form "not {}" xs => NotSo (goalNamed (part_ (xs, 0), Back, ways)) after
+    Form op [left, right] => Compare op left right after
+    Atom "true" => after
+    _ => Throw (Form "{} is not a goal" [term])
+
+// the nearest catcher that fits gets the ball, with everything as it was when it was set up
+thrown : (Term, Now) -> Step
+thrown (ball, now) =
+    last = wrapSub (length now.catchers, 1)
+    match listGet (now.catchers, last)
+        Error _ => Throws ball now
+        Success catcher =>
+            here = same (catcher.from(next = now.next, kept = now.kept), catcher.ball, ball)
+            if here.next < 0 => thrown (ball, now(catchers = listTake (now.catchers, last))) else Go catcher.then (returning (here, catcher.after)) catcher.ways
+
+run : (int, Goal, Now, Ways) -> Outcome
+run (i, goal, now, ways) = match enter (i, goal, now, ways)
+    Go next here open => run (0, next, here, open)
+    Next next here => run (0, next, here, ways)
+    Fail => match ways
+        Way k other before rest => run (k, other, before(kept = now.kept), rest)
+        NoWay => NoAnswer now
+    Stopped here open => Answer here open
+    Throws ball here => Broke ball here
+more (now, ways) = match ways
+    Way k other before rest => run (k, other, before(kept = now.kept), rest)
+    NoWay => NoAnswer now
+
+// every answer, worked out apart: what it binds stays there, what it remembers does not
+type Gathered =
+    all : List<Term>
+    now : Now
+    broke : List<Term>
+gather : (Term, Outcome, List<Term>) -> Gathered
+gather (term, outcome, all) = match outcome
+    Answer here ways => gather (term, more (here, ways), listAppend (all, whole (here, term)))
+    NoAnswer here => Gathered(all = all, now = here, broke = [])
+    Broke ball here => Gathered(all = all, now = here, broke = [ball])
+every (term, goal, list, after, now) =
+    found = gather (term, run (0, goal, now(returns = [], catchers = []), NoWay), [])
+    here = now(kept = found.now.kept, next = max now.next found.now.next)
+    match found.broke
+        [ball, ..._] => thrown (ball, here)
+        [] => finish (same (here, list, listOf found.all), after, NoWay)
+listOf all = foldList (listReverse all, Nil, \(rest, one) => More one rest)
+whole : (Now, Term) -> Term
+whole (now, term) = match walk (now, term)
+    More a b => More (whole (now, a)) (whole (now, b))
+    Form f xs => Form f (mapList (xs, \x => whole (now, x)))
+    other => other
+
+// ---- facts and rules that change while the program runs. A search keeps to those that were there when it began
+keptName term = match term
+    Form "if" [head, ..._] => keptName head
+    Form f xs => "${f}/${toString (length xs)}"
+    Atom name => name
+    _ => ""
+keptOf (now, name) = mapGet (now.kept, name) ?: []
+fresher (from, term) = match term
+    Open i => Open (wrapAdd (i, from))
+    More a b => More (fresher (from, a)) (fresher (from, b))
+    Form f xs => Form f (mapList (xs, \x => fresher (from, x)))
+    _ => term
+type Numbered =
+    names : List<int>
+    term : Term
+// the open places of a kept clause are counted from nought
+renumber : (List<int>, Term) -> Numbered
+renumber (names, term) = match term
+    Open i =>
+        all = if listContains (names, i) => names else listAppend (names, i)
+        Numbered(names = all, term = Open (foldList (range (0, length all) |> toList, 0, \(found, k) => if (listGet (all, k) ?: -1) == i => k else found)))
+    More a b =>
+        one = renumber (names, a)
+        other = renumber (one.names, b)
+        Numbered(names = other.names, term = More one.term other.term)
+    Form f xs =>
+        all = foldList (xs, Numbered(names = names, term = Form f []), \(so, x) => renumber (so.names, x) |> \one => Numbered(names = one.names, term = withPart (so.term, one.term)))
+        all
+    _ => Numbered(names = names, term = term)
+withPart (form, part) = match form
+    Form f xs => Form f (listAppend (xs, part))
+    _ => form
+placesIn (term, most) = match term
+    Open i => max most (wrapAdd (i, 1))
+    More a b => placesIn (b, placesIn (a, most))
+    Form _ xs => foldList (xs, most, \(m, x) => placesIn (x, m))
+    _ => most
+headOf term = match term
+    Form "if" [head, ..._] => head
+    _ => term
+bodyOf term = match term
+    Form "if" [_, body] => body
+    _ => Atom "true"
+remember (term, now) = (renumber ([], whole (now, term))).term |> \clause => now(kept = mapSet (now.kept, keptName clause, listAppend (keptOf (now, keptName clause), clause)))
+fitting (now, clause, term) = same (opened (now, placesIn (clause, 0)), headOf (fresher (now.next, clause)), term)
+clauseFit (now, clause, wanted) = same (fitting (now, clause, headOf wanted), bodyOf (fresher (now.next, clause)), bodyOf wanted)
+dropAt (all, i) = listConcat (listTake (all, i), listDrop (all, wrapAdd (i, 1)))
+forget (term, after, now) =
+    name = keptName (whole (now, term))
+    forgetFrom (term, whole (now, term), after, now, name, keptOf (now, name), 0)
+forgetFrom : (Term, Term, Goal, Now, string, List<Term>, int) -> Step
+forgetFrom (term, wanted, after, now, name, all, i) = match listGet (all, i)
+    Error _ => Fail
+    Success clause =>
+        here = clauseFit (now, clause, wanted)
+        if here.next < 0 => forgetFrom (term, wanted, after, now, name, all, wrapAdd (i, 1)) else Next after (here(kept = mapSet (here.kept, name, dropAt (all, i))))
+// the clauses of a relation that changes, one after another
+search_ (i, all, term, after, now, ways) = match listGet (all, i)
+    Error _ => Fail
+    Success clause =>
+        here = fitting (now, clause, term)
+        open = if wrapAdd (i, 1) < length all => Way (wrapAdd (i, 1)) (Among all term after) now ways else ways
+        if here.next < 0 => search_ (wrapAdd (i, 1), all, term, after, now, ways) else Go (goalNamed (whole (here, bodyOf (fresher (now.next, clause))), after, ways)) here open
+
+// ---- numbers
+type Number = I int | D float | Wrong Term
+wrong (what, term) = Wrong (Form what [term])
+valueOf : (Now, Term) -> Number
+valueOf (now, term) = match walk (now, term)
+    Whole n => I n
+    Real x => D x
+    Form op [a, b] => worked (op, valueOf (now, a), valueOf (now, b))
+    Open i => wrong ("{} has no value yet", Open i)
+    other => wrong ("{} is not a number", whole (now, other))
+worked (op, left, right) = match left
+    I a => match right
+        I b => workedWhole (op, a, b)
+        D b => workedReal (op, toFloat a, b)
+        _ => right
+    D a => match right
+        I b => workedReal (op, a, toFloat b)
+        D b => workedReal (op, a, b)
+        _ => right
+    _ => left
+tooBig = Wrong (Atom "the number is too big")
+byNought = Wrong (Atom "a number is divided by 0")
+checked result = match result
+    Success n => I n
+    Error _ => tooBig
+workedWhole (op, a, b) = match op
+    "{} + {}" => checked (try (a + b))
+    "{} - {}" => checked (try (a - b))
+    "{} * {}" => checked (try (a * b))
+    "{} / {}" => if b == 0 => byNought else checked (try (intDiv (a, b)))
+    "{} mod {}" => if b == 0 => byNought else checked (try (((a % b) + b) % b))
+    _ => wrong ("{} is not a sum", Atom op)
+workedReal (op, a, b) = match op
+    "{} + {}" => D (a + b)
+    "{} - {}" => D (a - b)
+    "{} * {}" => D (a * b)
+    "{} / {}" => D (floatDiv (a, b))
+    _ => wrong ("{} needs whole numbers", Atom op)
+asTerm number = match number
+    I n => Whole n
+    D x => Real x
+    Wrong why => why
+worksOut (result, term, after, now) = match valueOf (now, term)
+    Wrong why => thrown (why, now)
+    number => finish (same (now, result, asTerm number), after, NoWay)
+holds (sign, a, b) = match sign
+    "<" => a < b
+    "<=" => a <= b
+    ">" => a > b
+    ">=" => a >= b
+    _ => false
+compared (sign, left, right, after, now) = match valueOf (now, left)
+    Wrong why => thrown (why, now)
+    I a => match valueOf (now, right)
+        Wrong why => thrown (why, now)
+        I b => if holds (sign, a, b) => Next after now else Fail
+        D b => if holdsReal (sign, toFloat a, b) => Next after now else Fail
+    D a => match valueOf (now, right)
+        Wrong why => thrown (why, now)
+        I b => if holdsReal (sign, a, toFloat b) => Next after now else Fail
+        D b => if holdsReal (sign, a, b) => Next after now else Fail
+holdsReal (sign, a, b) = match sign
+    "<" => a < b
+    "<=" => a <= b
+    ">" => a > b
+    _ => a >= b
+
+// ---- terms as text
+shown : Term -> string
+shown term = match term
+    Open i => "_${toString i}"
+    Atom name => name
+    Whole n => toString n
+    Real x => toString x
+    Text text => jsonQuote text ?: text
+    Nil => "[]"
+    More _ _ => "[" + shownItems term + "]"
+    Form name xs => if contains (name, "{}") => shownIn (name, xs) else name + "(" + join (mapList (xs, shown), ", ") + ")"
+    Fresh => "_"
+shownItems : Term -> string
+shownItems term = match term
+    More a Nil => shown a
+    More a (More b c) => shown a + ", " + shownItems (More b c)
+    More a rest => shown a + ", ..." + shown rest
+    _ => ""
+shownIn (name, xs) =
+    texts = split (name, "{}") ?: []
+    foldList (range (0, length xs) |> toList, listGet (texts, 0) ?: "", \(all, i) => all + shownPart (listGet (xs, i) ?: Nil) + (listGet (texts, wrapAdd (i, 1)) ?: ""))
+shownPart term = match term
+    Form name _ => if contains (name, "{}") => "(" + shown term + ")" else shown term
+    _ => shown term
+plain term = match term
+    Text text => text
+    _ => shown term
+
+// ---- asking
+start = Now(known = bare, next = 0, returns = [], catchers = [], kept = [=>])
+answerText (names, now) =
+    named = filterList (range (0, length names) |> toList, \i => (listGet (names, i) ?: "") != "")
+    if isEmpty named => "yes" else join (mapList (named, \i => (listGet (names, i) ?: "") + " = " + shown (whole (now, Open i))), ", ")
+answers : (List<string>, Outcome, int, int, List<string>) -> List<string>
+answers (names, outcome, count, limit, all) = match outcome
+    Answer now ways => if wrapAdd (count, 1) == limit => listAppend (all, answerText (names, now)) else answers (names, more (now, ways), wrapAdd (count, 1), limit, listAppend (all, answerText (names, now)))
+    NoAnswer _ => if count == 0 => ["no"] else all
+    Broke ball _ => listAppend (all, "stopped: " + shown ball)
+ask (names, limit, kept, goal) = answers (names, run (0, goal, start(next = length names, kept = kept), NoWay), 0, limit, [])

@@ -1,0 +1,31 @@
+Python: `if`, `elif` on one line and `else`, and a method with `match` and a conditional expression that asks whether the text is empty.
+
+given ["max retries (per host)", "idle timeout, seconds", "Dr. Ada Park", "", "zz"]
+label_of (code)
+    code = "max retries (per host)": "Retries", without its branches "[max retries (per host)]"
+    code = "idle timeout, seconds": "Timeout", without its branches "[idle timeout, seconds]"
+    code = "Dr. Ada Park": "[Dr. Ada Park]"
+    code = "": "[]"
+    code = "zz": "[zz]"
+Desk.greeting (self, name)
+    name = "max retries (per host)": "Hello, max retries (per host)"
+    name = "idle timeout, seconds": "Hello, idle timeout, seconds"
+    name = "Dr. Ada Park": "Good evening, Doctor.", without its branches "Hello, Dr. Ada Park"
+    name = "": "Hello!"
+    name = "zz": "Hello, zz"
+=== src/desk.py
+def label_of(code):
+    if code == "max retries (per host)":
+        return "Retries"
+    elif code == "idle timeout, seconds": return "Timeout"
+    else:
+        return "[" + code + "]"
+
+
+class Desk:
+    def greeting(self, name):
+        match name:
+            case "Dr. Ada Park":
+                return "Good evening, Doctor."
+            case _:
+                return "Hello, " + name if name else "Hello!"

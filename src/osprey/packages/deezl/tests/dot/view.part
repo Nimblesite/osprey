@@ -1,0 +1,6 @@
+listed (what, marks) = [jsonQuote (join (listPrepend (mapList (filterList (listSort (mapKeys marks), \key => markOf (marks, key, "") != ""), \key => key + "=" + markOf (marks, key, "")), what), "\t")) ?: "no UTF-8"]
+lister (strict, kind, steps) =
+    arrow = if toLowerCase kind == "digraph" => "->" else "--"
+    met = foldList (steps, Graph(names = [], nodes = [=>], edges = [], usual = [=>], here = [=>]), follow)
+    nodes = foldList (met.names, [], \(all, name) => listConcat (all, listed ("N " + name, mapGet (met.nodes, name) ?: [=>])))
+    print (join (foldList (once (strict != "", arrow, met.edges), nodes, \(all, edge) => listConcat (all, listed ("E " + edge.from + arrow + edge.to, edge.marks))), "\n"))

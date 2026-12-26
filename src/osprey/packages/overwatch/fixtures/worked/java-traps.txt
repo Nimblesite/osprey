@@ -1,0 +1,68 @@
+Java, written to mislead: `==` between texts, `equals`, `yield` in both kinds of `switch`, and several labels in one case.
+
+given ["A B", "C D", "zz"]
+Traps.eq (code)
+    is not read
+Traps.equalsCall (code)
+    is not read
+Traps.sw (code)
+    code = "A B": "x", without its branches "[A B]"
+    code = "C D": "[C D]"
+    code = "zz": "[zz]"
+Traps.yielding (code)
+    code = "A B": "x", without its branches "A B!"
+    code = "C D": unknown, without its branches "C D!"
+    code = "zz": "zz!"
+Traps.several (code)
+    code = "A B": "x", without its branches "A B!"
+    code = "C D": "x", without its branches "C D!"
+    code = "zz": "zz!"
+Traps.oldYield (code)
+    is not read
+Traps.ternary (code)
+    is not read
+=== src/Traps.java
+class Traps {
+    static String eq(String code) {
+        if (code == "A B") return "x";
+        return code + "!";
+    }
+
+    static String equalsCall(String code) {
+        if (code.equals("A B")) return "x";
+        return code + "!";
+    }
+
+    static String sw(String code) {
+        switch (code) {
+            case "A B": return "x";
+            default: return "[" + code + "]";
+        }
+    }
+
+    static String yielding(String code) {
+        return switch (code) {
+            case "A B" -> "x";
+            case "C D" -> { yield "y"; }
+            default -> code + "!";
+        };
+    }
+
+    static String several(String code) {
+        return switch (code) {
+            case "A B", "C D" -> "x";
+            default -> code + "!";
+        };
+    }
+
+    static String oldYield(String code) {
+        return switch (code) {
+            case "A B": yield "x";
+            default: yield code + "!";
+        };
+    }
+
+    static String ternary(String code) {
+        return code == "A B" ? "x" : code + "!";
+    }
+}

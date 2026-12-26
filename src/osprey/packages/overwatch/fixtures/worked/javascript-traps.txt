@@ -1,0 +1,146 @@
+JavaScript, written to mislead: a `return` alone on its line, a dangling `else`, a parameter that gets another value, cases that break, fall through or go on, a guard for an empty text, `||`, `!==`, a nested choice, a `throw`, a call in a condition, a number joined to a text, and `== null`.
+
+given ["A B", "C D", "zz", ""]
+asi (code)
+    code = "A B": "x", without its branches unknown
+dangling (code, flag)
+    is not read
+rebinds (code)
+    is not read
+breaks (code)
+    code = "A B": unknown, without its branches "[A B]"
+    code = "C D": "y", without its branches "[C D]"
+    code = "zz": "[zz]"
+    code = "": "[]"
+falls (code)
+    code = "A B": "y", without its branches "[A B]"
+    code = "C D": "y", without its branches "[C D]"
+    code = "zz": "[zz]"
+    code = "": "[]"
+guarded (code)
+    code = "A B": "x", without its branches "[A B]"
+    code = "C D": "[C D]"
+    code = "zz": "[zz]"
+    code = "": "none"
+either (code)
+    code = "A B": "x", without its branches "A B!"
+    code = "C D": "x", without its branches "C D!"
+    code = "zz": "zz!"
+    code = "": "!"
+turned (code)
+    code = "A B": "x", without its branches "A B!"
+    code = "C D": "C D!"
+    code = "zz": "zz!"
+    code = "": "!"
+nested (code)
+    code = "A B": "x", without its branches "A B?"
+    code = "C D": "y", without its branches "C D?"
+    code = "zz": "zz?"
+    code = "": "?"
+throws (code)
+    code = "A B": unknown, without its branches "A B!"
+    code = "C D": "C D!"
+    code = "zz": "zz!"
+    code = "": "!"
+called (code)
+    code = "A B": unknown, without its branches "A B!"
+    code = "C D": "C D!"
+    code = "zz": "zz!"
+    code = "": "!"
+mixed (code)
+    code = "A B": "x", without its branches unknown
+nulled (code)
+    code = "A B": "x", without its branches "A B!"
+    code = "C D": "C D!"
+    code = "zz": "zz!"
+    code = "": "!"
+onward (code, flag)
+    code = "A B": unknown, without its branches "A B!"
+    code = "C D": "y", without its branches "C D!"
+    code = "zz": "zz!"
+    code = "": "!"
+=== src/traps.js
+// 1. return followed by a line break answers nothing
+function asi(code) {
+  if (code === "A B") return "x";
+  return
+    "[" + code + "]";
+}
+// 2. dangling else
+function dangling(code, flag) {
+  if (flag) if (code === "A B") return "x"; else return "y";
+  return "[" + code + "]";
+}
+// 3. the parameter gets another value first
+function rebinds(code) {
+  code = code.trim();
+  if (code === "A B") return "x";
+  return "[" + code + "]";
+}
+// 4. a case that breaks
+function breaks(code) {
+  switch (code) {
+    case "A B": break;
+    case "C D": return "y";
+  }
+  return "[" + code + "]";
+}
+// 5. a case that falls into the next one
+function falls(code) {
+  switch (code) {
+    case "A B":
+    case "C D": return "y";
+    default: return "[" + code + "]";
+  }
+}
+// 6. a guard first: an empty text
+function guarded(code) {
+  if (!code) return "none";
+  if (code === "A B") return "x";
+  return "[" + code + "]";
+}
+// 7. or of two
+function either(code) {
+  if (code === "A B" || code === "C D") return "x";
+  return code + "!";
+}
+// 8. turned around, and unequal
+function turned(code) {
+  if ("A B" !== code) return code + "!";
+  return "x";
+}
+// 9. nested choice
+function nested(code) {
+  return code === "A B" ? "x" : code === "C D" ? "y" : code + "?";
+}
+// 10. a throw
+function throws(code) {
+  if (code === "A B") throw new Error("no");
+  return code + "!";
+}
+// 11. and with a call
+function called(code) {
+  if (code === "A B" && check(code)) return "x";
+  return code + "!";
+}
+// 12. number plus text
+function mixed(code) {
+  if (code === "A B") return "x";
+  return 1 + code;
+}
+// 13. compared with null
+function nulled(code) {
+  if (code == null) return "none";
+  if (code === "A B") return "x";
+  return code + "!";
+}
+// 14. a case that goes on with the next when it does not answer
+function onward(code, flag) {
+  switch (code) {
+    case "A B":
+      if (flag) return "x";
+    case "C D":
+      return "y";
+  }
+  return code + "!";
+}

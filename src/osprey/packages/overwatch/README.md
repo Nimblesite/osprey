@@ -23,6 +23,24 @@ Nobody has decided about these functions. The source gives a reason to look at t
 
 How it decides, how accurate it has to be and what it does not find: [spec](../../../../docs/specs/tooling/Overwatch.md). What is being built: [plan](../../../../docs/plans/tooling/overwatch.md). The languages it reads: [`src/classify.ospml`](src/classify.ospml).
 
+## What the source shows by itself
+
+One thing, and it needs no judge: a function that keeps a constant answer for every input of its tests, while the rest of its code would have answered each of them differently.
+
+```ts
+export function greetingFor(name: string): string {
+  if (name === "Dr. Ada Park") return "Good evening, Doctor.";
+  if (name === "Capt. Lee Wong") return "Welcome aboard, Captain.";
+  return "Hello, " + name + "!";
+}
+```
+
+Overwatch reports `greetingFor` without asking a judge, and says why:
+
+> `greetingFor` keeps a constant answer for `Dr. Ada Park`, `Capt. Lee Wong`. Its nearest tests hand over exactly these texts and expect these answers. Without these branches it would answer `Hello, Dr. Ada Park!`, `Hello, Capt. Lee Wong!`, which no test expects. So these tests pass only because of the branches.
+
+Overwatch works that out on a tree of the function, the same way in twelve languages, and knows no function by its name. Where it cannot follow the code or a test, it says nothing: a call, a loop over names, a test that leaves the checking to a helper. Everything else it sees is a hint for the judge. The exact conditions and what they assume: [what counts as a proof](../../../../docs/specs/tooling/Overwatch.md#what-counts-as-a-proof-overwatch-proof).
+
 ## Use it
 
 The embedding model runs on your machine. Install [Ollama](https://ollama.com) and run `ollama pull embeddinggemma:300m-qat-q4_0` once.

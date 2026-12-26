@@ -1,5 +1,5 @@
 PHP: attributes next to `#` comments, a table of class constants, `match` with two labels in one arm, a function by reference, and `foreach` over rows.
-# The list that `array_map` takes after its function is not followed.
+# The function that `array_map` takes first walks the list after it.
 
 code src/Mail.php:11-11 Mail.__construct
 code src/Mail.php:13-16 Mail.zone

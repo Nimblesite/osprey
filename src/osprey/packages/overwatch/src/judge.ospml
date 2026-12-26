@@ -49,7 +49,7 @@ module Judge
 
     // Where one function ends. `found` is what the source says about it, if it
     // says something.
-    place (o, n : Nearest::Near, found, cfg, asking) =
+    place (o, n, found, cfg, asking) =
         evidence = evidenceOf found
         tests = listLength n.tests
         r = match mayDecide (Types::standingOf (n.code, evidence, tests, Types::Unjudged))
@@ -96,7 +96,7 @@ module Judge
 
     // The verdict about `n`: a kept one, or a new one when there is budget left.
     // A call that fails gives none, and is not kept, so a later pass asks again.
-    answer (o : Outcome, n : Nearest::Near, cfg : Types::Config, asking : Asking) = match asking.isAnybody
+    answer (o, n, cfg, asking : Asking) = match asking.isAnybody
         false => Reply(verdict = Types::Unjudged, after = o)
         true =>
             words = prompt (n, cfg.knobs)

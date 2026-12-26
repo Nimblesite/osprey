@@ -1,0 +1,1 @@
+[.features[] | {id, where: .properties.place, strength: .properties.mag, depth: .properties.depth, score: (.properties.mag * 10 - .properties.depth)} | select(.strength > 4 and .depth < 30)] | sort_by(-.strength)

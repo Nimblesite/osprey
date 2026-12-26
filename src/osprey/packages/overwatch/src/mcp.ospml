@@ -130,7 +130,7 @@ module Mcp
         Error msg => failed (sess, id, msg)
         Success now => done (sess, id, JsonObject [JsonMember "root" (JsonString root), JsonMember "stats" (Report::statsToJson now.stats)])
 
-    scan (sess, id, root, args, cfg : Types::Config) =
+    scan (sess, id, root, args, cfg) =
         most = Types::jInt (args, "maxFindings", cfg.knobs.agentFindings)
         all = Engine::everything ()
         match Engine::runScan (root, cfg, all(only = Types::jStr (args, "only", "")), sess.tell)

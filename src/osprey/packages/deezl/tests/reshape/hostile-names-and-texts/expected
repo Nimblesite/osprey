@@ -1,0 +1,1 @@
+[{"type":"open","select":1002,"match":true,"note":"${1 + 1} \\n \\ {n} {d} $ { } ${print 1}"},{"type":"paid","select":1003,"match":true,"note":"${1 + 1} \\n \\ {n} {d} $ { } ${print 1}"}]

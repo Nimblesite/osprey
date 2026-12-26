@@ -4,7 +4,6 @@
 namespace overwatch_tests
 
 import overwatch::Evidence
-import overwatch::Knobs
 import overwatch::Report
 import overwatch::Sarif
 import overwatch::Types

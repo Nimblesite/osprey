@@ -1,0 +1,34 @@
+Java: `switch` with `case …:` and with `case … ->`.
+
+given ["max retries (per host)", "idle timeout, seconds", "idle timeout, minutes", "zz"]
+Desk.labelOf (code)
+    code = "max retries (per host)": "Retries", without its branches "[max retries (per host)]"
+    code = "idle timeout, seconds": "Timeout", without its branches "[idle timeout, seconds]"
+    code = "idle timeout, minutes": "[idle timeout, minutes]"
+    code = "zz": "[zz]"
+Desk.arrow (code)
+    code = "max retries (per host)": "Retries", without its branches "[max retries (per host)]"
+    code = "idle timeout, seconds": "Timeout", without its branches "[idle timeout, seconds]"
+    code = "idle timeout, minutes": "Timeout", without its branches "[idle timeout, minutes]"
+    code = "zz": "[zz]"
+=== src/Desk.java
+class Desk {
+    static String labelOf(String code) {
+        switch (code) {
+            case "max retries (per host)":
+                return "Retries";
+            case "idle timeout, seconds":
+                return "Timeout";
+            default:
+                return "[" + code + "]";
+        }
+    }
+
+    static String arrow(String code) {
+        return switch (code) {
+            case "max retries (per host)" -> "Retries";
+            case "idle timeout, seconds", "idle timeout, minutes" -> "Timeout";
+            default -> "[" + code + "]";
+        };
+    }
+}

@@ -114,7 +114,7 @@ module Provider
         false => replace (text, api.secret, "[REDACTED]") ?: "the error is hidden because it may hold the key"
 
     // The key goes into a header, never into the address.
-    apiOf (to : Endpoint) =
+    apiOf (to) =
         secret = match isEmpty to.keyEnv
             true => ""
             false => env to.keyEnv ?: ""

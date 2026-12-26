@@ -98,6 +98,29 @@ module Rule_tests
     "true | 2 | 5 | 1 | 1 | 5"
     ]
 
+    // The texts a function decides on, how many of them it answers with a
+    // constant that the rest of its code would not give, how many of those a
+    // test near it hands over and expects, how many tests near it the rest of
+    // its code would pass, and how many hand over what they do not write
+    // down. Whether the function memorises its tests comes last.
+    MEMORISED = [
+    "2 | 2 | 2 | 0 | 0 | true",
+    "1 | 1 | 1 | 0 | 0 | true",
+    // Every text has to be a special case, and each one needs its witness.
+    "2 | 1 | 2 | 0 | 0 | false",
+    "2 | 2 | 1 | 0 | 0 | false",
+    "2 | 3 | 2 | 0 | 0 | false",
+    "2 | 2 | 3 | 0 | 0 | false",
+    // One test that the rest of the code passes, or one that cannot be read
+    // in full, and nothing is proven.
+    "2 | 2 | 2 | 1 | 0 | false",
+    "2 | 2 | 2 | 0 | 1 | false",
+    "2 | 2 | 2 | 1 | 1 | false",
+    // Without a text there is nothing to memorise.
+    "0 | 0 | 0 | 0 | 0 | false",
+    "-1 | -1 | -1 | 0 | 0 | false"
+    ]
+
     // A component of a vector and its byte, and back.
     MARKS = ["-1000 | 33 | -46", "-47 | 33 | -46", "-46 | 33 | -46", "-1 | 78 | -1", "0 | 79 | 0", "46 | 125 | 46", "47 | 125 | 46"]
 
@@ -118,6 +141,7 @@ module Rule_tests
         test ("an answer that only respells its text is told from another one", \() => Checks::rows (RESPELLED, \c => "${Wording::respells (Checks::cell (c, 0), Checks::cell (c, 1))}"))
         test ("only texts that are all passed in, and known nowhere else, are a hint", \() => Checks::rows (POINTS, weighed))
         test ("every function has one place, and only the judge clears it", \() => Checks::rows (STANDINGS, placed))
+        test ("a function memorises its tests only when every text is a special case with a witness", \() => Checks::rows (MEMORISED, memorised))
         test ("vectors are compared with whole numbers", compared)
         test ("the bounds of the desktop view hold for every input", bounds)
 
@@ -133,6 +157,10 @@ module Rule_tests
     placed cells =
         n = \i => Checks::number (cells, i)
         "${ScoreMath::standing (Checks::cell (cells, 0) == "true", n 1, n 2, n 3, n 4)}"
+
+    memorised cells =
+        n = \i => Checks::number (cells, i)
+        "${ScoreMath::memorises (n 0, n 1, n 2, n 3, n 4)}"
 
     compared () =
         Checks::rows (MARKS, \c =>

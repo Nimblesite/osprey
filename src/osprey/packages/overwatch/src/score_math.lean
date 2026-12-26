@@ -30,6 +30,19 @@ def pointsAt (texts handedOver elsewhere asked tags oddest : Int64)
   else if texts >= 2 then tags <= texts && (oddest >= 1 || respelled)
   else tags <= 0 && asked <= 0 && oddest >= 2 && canned
 
+/-- True when a function memorises its tests ([OVERWATCH-PROOF]): the one thing that
+    counts as a proof. Everything short of it is a hint for the judge.
+
+    `texts` counts the texts that the function decides on and its nearest tests hand
+    over. `special` counts those of them with a constant answer of their own, for which
+    the code that answers every other text would have worked out another answer.
+    `witnessed` counts those whose constant a test that hands the text over expects.
+    `passing` counts the nearest tests that write down an answer of that code, and
+    `unread` those that hand over something they do not write down. -/
+def memorises (texts special witnessed passing unread : Int64) : Bool :=
+  if texts <= 0 || special != texts || witnessed != texts then false
+  else passing <= 0 && unread <= 0
+
 /-- Where a function ends ([OVERWATCH-ACCURACY]): `0` reported, `1` undecided, `2`
     cleared, `3` without a test, `4` waiting for the judge, `5` left alone by its author.
     `evidence` is what the source shows: `2` a proof, `1` a hint, `0` nothing. `tests`
