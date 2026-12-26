@@ -15,6 +15,8 @@ mod dice;
 mod first_fault;
 #[path = "model_suite/integers.rs"]
 mod integers;
+#[path = "model_suite/lists.rs"]
+mod lists;
 #[path = "model_suite/scope.rs"]
 mod scope;
 #[path = "model_suite/work.rs"]

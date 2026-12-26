@@ -1181,6 +1181,8 @@ jobs:
           # One job for each crate: together they fill the time limit.
           - part: type checker
             breaks: bash scripts/proof/proof-guard-tested.sh --run "cargo osprey-types"
+          - part: code generator
+            breaks: bash scripts/proof/proof-guard-tested.sh --run "cargo osprey-codegen"
           - part: command line
             breaks: bash scripts/proof/proof-guard-tested.sh --run "cargo osprey-cli"
           - part: syntax
