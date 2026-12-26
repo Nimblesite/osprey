@@ -36,8 +36,7 @@ static size_t gc_tlab_grant(void) {
   }
   size_t slice = OSP_GC_TLAB_SLICE;
 #ifndef OSP_SYMBOLIC
-  size_t used = g_bytes + g_tlab_reserved;
-  size_t ceil_room = used < g_heap_limit ? g_heap_limit - used : 0;
+  size_t ceil_room = heap_room(g_bytes + g_tlab_reserved, slice);
   if (ceil_room < slice) {
     slice = ceil_room;
   }

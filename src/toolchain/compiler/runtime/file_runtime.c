@@ -179,6 +179,39 @@ static char *read_stream(FILE *file, const char *filename) {
   return content;
 }
 
+// How long a regular file says it is, or 0 when nothing can be said. Only ever a guess at
+// how much room to take: the length still comes from what is read.
+static size_t size_guess(FILE *file) {
+#if !defined(__wasm__) && !defined(OSP_SYMBOLIC) && !defined(_WIN32)
+  struct stat info;
+  if (fstat(fileno(file), &info) == 0 && S_ISREG(info.st_mode) && info.st_size > 0 &&
+      (uint64_t)info.st_size < UINT32_MAX - 1) {
+    return (size_t)info.st_size;
+  }
+#else
+  (void)file;
+#endif
+  return 0;
+}
+
+// A file that is as long as it says goes straight into a text of exactly that length, with
+// no buffer that is grown and copied, and its length is known without a walk to its end.
+// NULL leaves the stream at its start for read_stream.
+static char *read_guessed(FILE *file) {
+  size_t guess = size_guess(file);
+  if (guess == 0) {
+    return NULL;
+  }
+  char *content = osp_string_alloc_internal(guess);
+  if (content && fread(content, 1, guess, file) == guess && fgetc(file) == EOF &&
+      !ferror(file) && memchr(content, '\0', guess) == NULL) {
+    return content;
+  }
+  osp_release_unique(content);
+  rewind(file);
+  return NULL;
+}
+
 // Read a whole file. Returns a heap buffer the caller owns, or NULL with the
 // reason on the channel. Implements [BUILTIN-FILE].
 char *read_file(char *filename) {
@@ -192,7 +225,10 @@ char *read_file(char *filename) {
     osp_io_error_set("readFile", filename, errno);
     return NULL;
   }
-  char *content = read_stream(file, filename);
+  char *content = read_guessed(file);
+  if (content == NULL) {
+    content = read_stream(file, filename);
+  }
   (void)fclose(file);
   return content;
 }

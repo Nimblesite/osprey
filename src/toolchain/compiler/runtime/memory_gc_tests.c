@@ -430,6 +430,10 @@ int main(int argc, char **argv) {
     mark_stack_refused_child();
     return 0;
   }
+  if (argc == 2 && strcmp(argv[1], "--budget") == 0) {
+    t_budget_grows_with_garbage();
+    return 0;
+  }
   if (argc == 2 && strcmp(argv[1], "--steady-table") == 0) {
     t_table_keeps_capacity();
     return 0;

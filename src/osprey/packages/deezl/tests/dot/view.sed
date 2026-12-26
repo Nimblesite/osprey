@@ -1,1 +1,1 @@
-s/^draw (/lister (/
+s/^\(.*=> \)*draw (/\1lister (/

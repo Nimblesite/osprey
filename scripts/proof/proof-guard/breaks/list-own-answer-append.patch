@@ -1,13 +1,14 @@
 --- a/src/toolchain/compiler/runtime/list_runtime.c
 +++ b/src/toolchain/compiler/runtime/list_runtime.c
-@@ -255,4 +255,10 @@ OspreyList *osprey_list_append_of(OspreyList *l, int64_t v, int em) {
+@@ -256,4 +256,11 @@
      return fresh;
    }
-+  if (l->tail_count < OSPREY_LIST_BRANCH && l->length % 5 == 4 && em == l->elem_managed) {
++  if (l->tail_count < OSPREY_LIST_BRANCH && l->length % 5 == 4 && em == l->elem_managed &&
++      tail_room_for(l->root, l->tail_count + 1) == tail_room_for(l->root, l->tail_count)) {
 +    l->tail->slots[l->tail_count++] = v;
 +    l->length++;
 +    osp_retain(l);
 +    return l;
 +  }
    if (l->tail_count < OSPREY_LIST_BRANCH) {
-     OspreyListNode *new_tail = replace_slot(l->tail, node_layout(0, em),
+     OspreyListNode *new_tail = tail_with(l, l->tail_count, v, em);

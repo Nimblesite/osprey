@@ -34,7 +34,7 @@ def made : Val := .ptr 1 0
 def reader (field : Nat) : Val := .ptr 2 (8 * field)
 def writer (field : Nat) : Val := .ptr 3 (8 * field)
 def frame : List Move :=
-  [.stack 8, .stack 8, .stack 24, .stack 32, .store .ptr (.int 0) made] ++ [Ext.osp_mem_boot, .osp_prof_boot].map (.call · [])
+  [.stack 8, .stack 8, .stack 32, .stack 32, .store .ptr (.int 0) made] ++ [Ext.osp_mem_boot, .osp_prof_boot].map (.call · [])
 
 def cellOf (st : St) : Val → Val
   | .ptr b off => match st.mem[b]? with
@@ -51,7 +51,7 @@ def readThrough (st : St) (list : Val) (index : Int) : List Move :=
     match cellOf next (reader 0), cellOf next (reader 1), cellOf next (reader 2) with
     | .int _, .int count, .ptr b off =>
       let last := off + 8 * (count.toNat - 1)
-      [fill] ++ (List.range 3).map (fun k => .load (if k == 2 then .ptr else word) (reader k))
+      [fill] ++ (List.range 4).map (fun k => .load (if k == 2 then .ptr else word) (reader k))
         ++ [.load word (.ptr b off), .load word (.ptr b last)]
     | _, _, _ => [fill]
 

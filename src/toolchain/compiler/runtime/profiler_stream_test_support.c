@@ -71,6 +71,13 @@ void test_socket_path(char *out, size_t cap) {
   test_socket_path_of((long long)getpid(), out, cap);
 }
 
+void test_wait_for(const char *path) {
+  for (int waited_ms = 0; access(path, F_OK) != 0; waited_ms++) {
+    assert(waited_ms < 10000);
+    (void)usleep(1000);
+  }
+}
+
 TestConn test_connect_to(const char *path) {
   struct sockaddr_un addr = {.sun_family = AF_UNIX};
   assert(strlen(path) < sizeof(addr.sun_path));
@@ -94,9 +101,15 @@ void test_close(TestConn *c) {
 }
 
 void test_send(TestConn *c, const char *line) {
+  // One write: the endpoint closes on a line that is too long, which can come
+  // before a second write for the newline.
   size_t n = strlen(line);
-  assert(write(c->fd, line, n) == (ssize_t)n);
-  assert(write(c->fd, "\n", 1) == 1);
+  char *whole = malloc(n + 1);
+  assert(whole != NULL);
+  memcpy(whole, line, n);
+  whole[n] = '\n';
+  assert(write(c->fd, whole, n + 1) == (ssize_t)(n + 1));
+  free(whole);
 }
 
 // The line already buffered, detached from the buffer; NULL without one.

@@ -1,0 +1,24 @@
+type Arm =
+    taken : string
+    made : string
+armOf (with, one) =
+    line = lineAt (with.grammar, lineMade one.tree)
+    made = worthOf (with, one.tree)
+    shape = if isHelper line.rule => helperShape (with, line.rule, mapList (made, inBrackets)) else if isEmpty made => Shape_(maker = "Nothing_", values = []) else Shape_(maker = "V${ruleNumber (with, line.rule)}", values = mapList (made, inBrackets))
+    value = join (shape.values, " ")
+    pieces = piecesTaken ([=>], one.tree)
+    rest = if one.pops == 0 => "stack" else "rest"
+    taken = foldList (range (0, one.pops) |> toList, "rest", \(all, m) => wrapSub (one.pops, wrapAdd (m, 1)) |> \j => (shapeTaken (with, mapGet (pieces, toString j) ?: noPiece, j) |> \from => onStack (from(values = mapList (from.values, \name => if contains (value, name) => name else "_")), "_", if m == 0 => all else "(${all})")))
+    made_ = settled (onStack (shape, "(goesTo (${rest}, ${one.rule}))", rest))
+    Arm(taken = if one.pops == 0 => "" else taken, made = made_)
+lineCode (with, number, one) = armOf (with, one) |> \arm => if arm.taken == "" => "line${number}_ stack = ${arm.made}\n" else "line${number}_ stack = match stack\n    ${arm.taken} => ${arm.made}\n    _ => Bottom\n"
+// the same line when its last piece is a token that goes nowhere else: the text of the token comes straight to it, and the token
+// is never on the stack
+nowText (with, number, one) =
+    arm = armOf (with, one)
+    itsText = startsWith (arm.taken, "Text _ ")
+    after = drop (arm.taken, if itsText => 7 else 11)
+    name = if itsText => take (after, indexOf (after, " ") ?: 0) else "_"
+    below = if itsText => drop (after, wrapAdd (length name, 1)) else after
+    if below == "rest" => "now${number}_ (${name}, rest) = ${arm.made}\n" else "now${number}_ (${name}, stack) = match stack\n    ${slice (below, 1, wrapSub (length below, 1))} => ${arm.made}\n    _ => Bottom\n"
+onStack (shape, at_, below) = join (listConcat (listPrepend (shape.values, "${shape.maker} ${at_}"), [below]), " ")

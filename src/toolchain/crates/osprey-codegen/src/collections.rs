@@ -242,7 +242,7 @@ fn unboxed_arg(cg: &mut Codegen, args: &[Expr], i: usize) -> Result<Value> {
 }
 
 /// The `i`-th positional argument, boxed to the uniform `i64` element ABI.
-fn boxed_arg(cg: &mut Codegen, args: &[Expr], i: usize) -> Result<Value> {
+pub(crate) fn boxed_arg(cg: &mut Codegen, args: &[Expr], i: usize) -> Result<Value> {
     let v = unboxed_arg(cg, args, i)?;
     if v.result_inner.is_some() {
         return Err(CodegenError::invalid(

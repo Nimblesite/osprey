@@ -50,16 +50,6 @@ static OspArcHdr *arc_hdr(void *body) {
   return (OspArcHdr *)(void *)((char *)body - OSP_ARC_HDR);
 }
 
-// --- live-allocation registry (open addressing, tombstone deletion)
-// -----------
-
-#ifdef OSP_SYMBOLIC
-#define OSP_ARC_INIT_CAP ((size_t)16)
-#else
-#define OSP_ARC_INIT_CAP ((size_t)1u << 14)
-#endif
-#define OSP_ARC_TOMB ((uintptr_t)1)
-
 #include "heap_lock.h"
 #include "memory_heap_limit.h"
 #include "run_parent_watch.h"
@@ -141,47 +131,52 @@ static void arc_dump_object(const void *body, const OspArcHdr *h) {
           OSP_ARC_KIND(h->meta), h->size, h->rc, preview);
 }
 
-static void arc_report_leaks(void) {
-  const char *level = getenv(OSP_HEAP_DEBUG_ENV);
-  int dump = (level != NULL && level[0] >= '2');
-  heap_lock();
-  size_t count[OSP_ARC_NKINDS] = {0};
-  size_t bytes[OSP_ARC_NKINDS] = {0};
+typedef struct {
+  int dump;
+  size_t count[OSP_ARC_NKINDS];
+  size_t bytes[OSP_ARC_NKINDS];
   // Immortals (rc<0 — the empty-list singleton and friends) are excluded from
   // the leak count on purpose: they are unreclaimable BY DESIGN, so counting
   // them would put a permanent floor under the [GC-ARC-PERCEUS] "zero leaked
   // language values" gate the differential harness reads off this line.
-  size_t immortal = 0;
-  for (size_t i = 0; i < g_cap; i++) {
-    if (g_tab[i] > OSP_ARC_TOMB) {
-      OspArcHdr *h = arc_hdr((void *)g_tab[i]);
-      int kind = OSP_ARC_KIND(h->meta);
-      int k = (kind >= 0 && kind < OSP_ARC_NKINDS) ? kind : 0;
-      if (h->rc == 0) {
-        continue; // parked on the recycling pool — resident, not leaked
-      }
-      if (h->rc < 0) {
-        immortal++;
-        continue;
-      }
-      count[k]++;
-      bytes[k] += h->size;
-      if (dump) {
-        arc_dump_object((const void *)g_tab[i], h);
-      }
-    }
+  size_t immortal;
+} LeakCount;
+
+static void arc_count_leak(void *body, void *env) {
+  LeakCount *leaks = env;
+  OspArcHdr *h = arc_hdr(body);
+  int kind = OSP_ARC_KIND(h->meta);
+  int k = (kind >= 0 && kind < OSP_ARC_NKINDS) ? kind : 0;
+  if (h->rc == 0) {
+    return; // parked on the recycling pool — resident, not leaked
   }
+  if (h->rc < 0) {
+    leaks->immortal++;
+    return;
+  }
+  leaks->count[k]++;
+  leaks->bytes[k] += h->size;
+  if (leaks->dump) {
+    arc_dump_object(body, h);
+  }
+}
+
+static void arc_report_leaks(void) {
+  const char *level = getenv(OSP_HEAP_DEBUG_ENV);
+  LeakCount leaks = {.dump = level != NULL && level[0] >= '2'};
+  heap_lock();
+  arc_each_body(arc_count_leak, &leaks);
   // stderr only: stdout must stay byte-identical under [MEM-BACKENDS].
   fprintf(stderr, "[osp-" OSP_HEAP_TAG "] exit: %zu live objects, %zu KiB (+%zu immortal)\n",
-          g_live - immortal, g_live_bytes / 1024, immortal);
+          g_live - leaks.immortal, g_live_bytes / 1024, leaks.immortal);
   fprintf(stderr, "[osp-" OSP_HEAP_TAG "] peak_live_bytes=%zu\n", g_peak_bytes);
 #ifdef OSP_HEAP_EXIT_NOTE
   OSP_HEAP_EXIT_NOTE();
 #endif
   for (int k = 0; k < OSP_ARC_NKINDS; k++) {
-    if (count[k]) {
+    if (leaks.count[k]) {
       fprintf(stderr, "[osp-" OSP_HEAP_TAG "]   kind %d: %zu objects, %zu bytes\n", k,
-              count[k], bytes[k]);
+              leaks.count[k], leaks.bytes[k]);
     }
   }
   heap_unlock();
@@ -291,8 +286,8 @@ void *osp_alloc_tagged(int64_t size, int64_t meta) {
 }
 void *osp_alloc_string(size_t size) {
   if (size < 1 || size > UINT32_MAX) return NULL;
-  void *fast = arc_fast_pop((int64_t)size, OSP_MEM_STRING, 1);
-  return __builtin_expect(fast != NULL, 1) ? fast : arc_request((int64_t)size, OSP_MEM_STRING, 1);
+  void *fast = arc_fast_pop((int64_t)size, OSP_MEM_STRING, 0);
+  return __builtin_expect(fast != NULL, 1) ? fast : arc_request((int64_t)size, OSP_MEM_STRING, 0);
 }
 // [PORT-STRING-NUL-OWNERSHIP] The live allocation header owns the exact length.
 int64_t osp_mem_string_length(const void *p) {
@@ -424,13 +419,12 @@ void osp_arc_free(void *p) {
     return;
   }
   heap_lock();
-  uintptr_t *slot = arc_find((uintptr_t)p);
-  if (slot) {
+  if (arc_holds((uintptr_t)p)) {
     // Immortals (rc < 0 — the empty-list singleton and friends) are returned
     // from many call sites by construction: "authoritative" does not extend to
     // them, or the next caller reads freed memory.
-    if (arc_hdr((void *)*slot)->rc > 0) {
-      arc_release_zero_locked(*slot);
+    if (arc_hdr(p)->rc > 0) {
+      arc_release_zero_locked((uintptr_t)p);
     }
     heap_unlock();
     return;
@@ -444,11 +438,11 @@ void *osp_arc_realloc(void *old, size_t size) {
     return osp_arc_malloc(size);
   }
   heap_lock();
-  uintptr_t *slot = arc_find((uintptr_t)old);
-  size_t oldsize = slot ? arc_hdr((void *)*slot)->size : 0;
-  int64_t oldmeta = slot ? arc_hdr((void *)*slot)->meta : (int64_t)OSP_MEM_RAW;
+  const OspArcHdr *was = arc_lookup_body((uintptr_t)old);
+  size_t oldsize = was ? was->size : 0;
+  int64_t oldmeta = was ? was->meta : (int64_t)OSP_MEM_RAW;
   heap_unlock();
-  if (!slot) {
+  if (!was) {
     return realloc(old, size); // foreign block: libc owns it
   }
   void *p = osp_arc_malloc(size);
@@ -463,9 +457,9 @@ void *osp_arc_realloc(void *old, size_t size) {
   // otherwise its drop walk would decrement children the copy never dup'd.
   osp_mem_set_layout(p, oldmeta);
   heap_lock();
-  uintptr_t *dead = arc_find((uintptr_t)old);
+  OspArcHdr *dead = arc_lookup_body((uintptr_t)old);
   if (dead) {
-    arc_hdr((void *)*dead)->meta = (int64_t)OSP_MEM_RAW;
+    dead->meta = (int64_t)OSP_MEM_RAW;
   }
   heap_unlock();
   osp_arc_free(old);

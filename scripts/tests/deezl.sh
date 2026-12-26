@@ -6,6 +6,8 @@
 #      its `data.json` or the files of its `data` folder.
 # Where a language has `view.part` and `view.sed`, the program prints what it understood instead of a picture.
 # The output must equal `expected`. Everything runs with warnings as errors, under GC and under ARC.
+# [DEEZL-READER] A definition without rules of logic also becomes a reader of its own, one program for every file of the language. It gets
+# the same cases, as a file and through a pipe, and must give the same answers.
 # Where a case has an `oracle.jq`, jq must also get `expected` from the same data: jq shares no code with Deezl.
 # DEEZL_RECORD=1 writes what GC gave as `expected` first, for a person to read before it is committed.
 # [DEEZL-SEEDED] DEEZL_SEED=7 runs programs that no one has seen instead, DEEZL_COUNT of each language that has `seeded/generate`. Its
@@ -23,31 +25,50 @@ jobs=${DEEZL_JOBS:-$(getconf _NPROCESSORS_ONLN)}
 
 definition() { # LANGUAGE MEMORY: one program, the library with the definition behind it
   local language=$1 memory=$2 out=$work/$1.$2 file=$deezl/languages/$1
-  { cat $deezl/src/[1-9]-*.part "$file.deezl" $deezl/src/main.part
-    if [ -f "$file.main" ]; then cat "$file.main"; else echo "print (deezl ($language, readLines []))"; fi; } > "$out.ospml"
-  "$osprey" "$out.ospml" --compile --quiet --warnings-as-errors --memory="$memory" -o "$out" > "$out.log" 2>&1 || { echo "FAIL $language does not build under $memory"; head -20 "$out.log"; }
+  if [ -f "$file.main" ]; then cat $deezl/src/[1-9]-*.part "$file.deezl" $deezl/src/main.part "$file.main"
+  else cat $deezl/src/[1-9]-*.part $deezl/src/reader/[1-9]-*.part "$file.deezl" $deezl/src/main.part; echo "print (if (listGet (args (), 0) ?: \"\") == \"--reader\" => readerFor $language else deezl ($language, readLines []))"; fi > "$out.ospml"
+  "$osprey" "$out.ospml" --compile --quiet --warnings-as-errors --memory="$memory" -o "$out" > "$out.log" 2>&1 || { echo "FAIL $language does not build under $memory"; head -20 "$out.log"; return; }
   [ "$memory" = arc ] || replaced "$language"
+  [ -f "$file.main" ] || reader "$language" "$memory"
+}
+
+reader() { # LANGUAGE MEMORY: the language's own reader, when its definition can have one
+  local language=$1 memory=$2 out=$work/$1.$2
+  timeout $limit "$out" --reader > "$out.tables" || { echo "FAIL $language: writing its reader stopped with $?"; return; }
+  if head -1 "$out.tables" | grep -q '^The definition needs the general reader\.'; then return; fi
+  program "$language" "$out.tables" $deezl/src/reader/driver.part > "$out.reader.ospml"
+  "$osprey" "$out.reader.ospml" --compile --quiet --warnings-as-errors --memory="$memory" -o "$out.reader" > "$out.log" 2>&1 || { echo "FAIL the reader of $language does not build under $memory"; head -20 "$out.log"; }
+}
+
+program() { # LANGUAGE WRITTEN [MORE]: what Deezl wrote, with all that it needs at run time in front
+  local support=$deezl/languages/$1.support view=$deezl/tests/$1/view written=$2
+  cat "$support.ospml" "$support.part" "$view.part" 2> /dev/null
+  if [ -f "$view.sed" ]; then sed -f "$view.sed" "$written"; else cat "$written"; fi
+  shift 2; cat "$@" < /dev/null
 }
 
 replaced() { # LANGUAGE: a definition that uses a name of the library for something of its own would change the library in silence
   local own; own=$(names "$deezl/languages/$1.deezl")
-  names $deezl/src/[1-9]-*.part | grep -Fxf <(echo "$own") | sed "s/^/FAIL $1 replaces the library's /"
+  names $deezl/src/[1-9]-*.part $deezl/src/reader/[1-9]-*.part | grep -Fxf <(echo "$own") | sed "s/^/FAIL $1 replaces the library's /"
 }
 names() { cat "$@" | grep -oE '^(type )?[A-Za-z_][A-Za-z0-9_]*' | sed 's/^type //' | sort -u; }
 
 refusal='^(Line [0-9]+[:,] |The definition is refused\.)'
 broke='^(the compiler stopped|the Osprey it wrote does not build|the program stopped)'
 run() { # CASE MEMORY: what a user sees, on stdout
-  local name=$1 memory=$2 folder=$tests/$1 support=$deezl/languages/${1%%/*}.support view=$deezl/tests/${1%%/*}/view out given=/dev/null
+  local name=$1 memory=$2 folder=$tests/$1 language=${1%%/*} out given=/dev/null
   out=$work/case/${name//\//.}.$memory
-  timeout $limit "$work/${name%%/*}.$memory" < "$folder/program" > "$out.ospml" || { echo "the compiler stopped with $?"; return; }
-  if head -1 "$out.ospml" | grep -qaE "$refusal"; then cat "$out.ospml"; return; fi
-  [ ! -f "$view.sed" ] || sed -i -f "$view.sed" "$out.ospml"
-  { cat "$support.ospml" "$support.part" "$view.part" 2> /dev/null; cat "$out.ospml"; } > "$out.whole" && mv "$out.whole" "$out.ospml"
+  timeout $limit "$work/$language.$memory" < "$folder/program" > "$out.written" || { echo "the compiler stopped with $?"; return; }
+  if head -1 "$out.written" | grep -qaE "$refusal"; then cat "$out.written"; return; fi
+  program "$language" "$out.written" > "$out.ospml"
   timeout $limit "$osprey" "$out.ospml" --compile --quiet --warnings-as-errors --memory="$memory" -o "$out" > "$out.log" 2>&1 || { echo "the Osprey it wrote does not build"; head -20 "$out.log"; return; }
   if [ -f "$folder/input" ]; then given=$folder/input; elif [ -f "$folder/data.json" ]; then given=$folder/data.json; elif [ -d "$folder/data" ]; then given=$out.data; cat "$folder"/data/*.csv > "$given"; fi
   timeout $limit "$out" < "$given" || echo "the program stopped with $?"
 }
+runReader() { # CASE MEMORY: the same from the language's own reader
+  timeout $limit "$work/${1%%/*}.$2.reader" "$tests/$1/program" || echo "the program stopped with $?"
+}
+runPiped() { cat "$tests/$1/program" | timeout $limit "$work/${1%%/*}.$2.reader" || echo "the program stopped with $?"; }
 
 agrees() { # LANGUAGE EXPECTED GOT: prints the difference when there is one
   local same=$deezl/tests/$1/same sentence
@@ -63,14 +84,17 @@ agrees() { # LANGUAGE EXPECTED GOT: prints the difference when there is one
 }
 
 check() { # CASE: prints one line, and the difference when there is one
-  local name=$1 folder=$tests/$1 memory got
+  local name=$1 folder=$tests/$1 memory got way ways
   [ -z "${DEEZL_RECORD:-}" ] || run "$name" gc > "$folder/expected" 2>&1
   for memory in gc arc; do
     got=$work/case/${name//\//.}.$memory
-    run "$name" $memory > "$got.out" 2>&1
-    if ! agrees "${name%%/*}" "$folder/expected" "$got.out" > "$got.diff"; then
-      echo "FAIL $name ($memory, $(wc -c < "$folder/program") characters)"; cut -c1-200 "$got.diff" | head -20; return
-    fi
+    ways=run; [ ! -x "$work/${name%%/*}.$memory.reader" ] || ways="run runReader runPiped"
+    for way in $ways; do
+      $way "$name" $memory > "$got.out" 2>&1
+      if ! agrees "${name%%/*}" "$folder/expected" "$got.out" > "$got.diff"; then
+        echo "FAIL $name ($way, $memory, $(wc -c < "$folder/program") characters)"; cut -c1-200 "$got.diff" | head -20; return
+      fi
+    done
     rm -f "$got" "$got".*
   done
   if [ -f "$folder/oracle.jq" ] && ! diff <(jq -c -f "$folder/oracle.jq" "$folder/data.json") "$folder/expected"; then echo "FAIL $name: jq gets another answer"; return; fi
@@ -78,7 +102,7 @@ check() { # CASE: prints one line, and the difference when there is one
 }
 
 mkdir "$work/case"
-export -f definition replaced names run agrees check; export osprey deezl tests work limit refusal broke
+export -f definition reader program replaced names run runReader runPiped agrees check; export osprey deezl tests work limit refusal broke
 if [ -n "${DEEZL_SEED:-}" ]; then
   unset DEEZL_RECORD; tests=$work/seeded
   for generate in $deezl/tests/*/seeded/generate; do

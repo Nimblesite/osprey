@@ -1,0 +1,119 @@
+actForms with = foldList (with.grammar.lines, [], \(all, line) => if line.rule == with.acts && line.form >= 0 => addForm (all, line.form) else all)
+addForm : (List<int>, int) -> List<int>
+addForm (all, form) = if listContains (all, form) => all else listAppend (all, form)
+gapCount (with, form) = fillAllGaps (with, noLine(form = form)) |> \filled => length filled.values
+gapNames (form, count) = mapList (range (0, count) |> toList, \i => "x${form}_${i}")
+actArm (with, form) =
+    filled = fillAllGaps (with, noLine(form = form))
+    names = gapNames (form, length filled.values)
+    "    Do${form} ${join (names, " ")} => ${putValues (filled.text, names)}\n"
+typeNames (with) =
+    helpers = foldList (with.grammar.lines, [], \(all, line) => if isHelper line.rule && length (slotsOf (with, line.rule)) > 1 => addNew (all, line.rule) else all)
+    letters_ = listConcat (mapList (range (0, length with.rules) |> toList, \i => "A${i}"), mapList (range (0, length with.folds) |> toList, \i => "B${i}"))
+    args = join (letters_, " ")
+    under = "(Stack<${join (letters_, ", ")}>)"
+    acts = actForms with
+    actTypes = foldList (acts, [], \(all, form) => listConcat (all, mapList (gapNames (form, gapCount (with, form)), \name => "T" + name)))
+    join (["type Act ${join (actTypes, " ")} = ${join (mapList (acts, \form => "Do${form} ${join (mapList (gapNames (form, gapCount (with, form)), \name => "T" + name), " ")}"), " | ")}\n",
+    "type Stack ${args} = Bottom | Nothing_ int ${under} | Text int string ${under} | Texts int (List<string>) ${under}" + join (mapList (range (0, length with.rules) |> toList, \i => " | V${i} int A${i} ${under} | L${i} int (List<A${i}>) ${under}"), "") + join (mapList (range (0, length with.folds) |> toList, \i => " | F${i} int B${i} ${under}"), "") + join (mapList (helpers, \one => " | H${drop (one, 1)} int ${join (mapList (slotsOf (with, one), \slot => "(List<${if slot.kind == "text" => "string" else "A${ruleNumber (with, slot.kind)}"}>)"), " ")} ${under}"), "") + "\n",
+    "topOf_ stack = match stack\n    Bottom => 0\n" + join (mapList (makersOf (with, helpers), \one => "    ${onStack (one, "at_", "_")} => at_\n"), ""),
+    "marksOf stack = match stack\n    Bottom => Empty_\n" + join (mapList (makersOf (with, helpers), \one => "    ${onStack (one, "at_", "below")} => Over at_ (marksOf below)\n"), "")], "")
+makersOf (with, helpers) =
+    single = listConcat (["Text", "Texts"], listConcat (mapList (range (0, length with.folds) |> toList, \i => "F${i}"), foldList (range (0, length with.rules) |> toList, [], \(all, i) => listConcat (all, ["V${i}", "L${i}"]))))
+    listConcat (listPrepend (mapList (single, \maker => Shape_(maker = maker, values = ["_"])), Shape_(maker = "Nothing_", values = [])), mapList (helpers, \one => Shape_(maker = "H" + drop (one, 1), values = mapList (slotsOf (with, one), \_ => "_"))))
+numbersText : (string, List<int>) -> string
+numbersText (name, all) = "${name} = [${join (mapList (all, toString), ", ")}]\n"
+// a row of the machine with a column for every byte, each the place where the next row begins
+widened (cells, classes, count) = foldList (range (0, try (intDiv (length cells, count)) ?: 0) |> toList, [], \(all, row) => listConcat (all, mapList (classes, \class => wrapMul (listGet (cells, wrapAdd (wrapMul (row, count), class)) ?: 0, 256))))
+textsText (name, all) = "${name} = [${join (mapList (all, \one => jsonQuote one ?: "\"\""), ", ")}]\n"
+type Scanner =
+    machine : Machine
+    classes : Classes
+    net : Net
+    rows : List<List<int>>
+    contexts : List<int>
+    numbers : Map<string, int>
+    wrong : string
+wordsFor row = filterList (range (0, length row) |> toList, \t => (listGet (row, t) ?: 0) != 0)
+addContext (with, reserved, all, asked) =
+    key = setKey asked
+    known = mapGet (all.numbers, key) ?: -1
+    if known >= 0 => all(contexts = listAppend (all.contexts, known)) else
+        picks = mapList (all.machine.sets, \items => pickFrom (with, reserved, asked, endedIn (with.net, items)))
+        both = foldList (picks, all.wrong, \(text, one) => if text == "" && length one > 1 => "${tokenAt (with.words, wrapSub (listGet (one, 0) ?: 1, 1))} and ${tokenAt (with.words, wrapSub (listGet (one, 1) ?: 1, 1))} can be the same text at the same place." else text)
+        number = length all.rows
+        all(numbers = mapSet (all.numbers, key, number), rows = listAppend (all.rows, mapList (picks, \one => listGet (one, 0) ?: 0)), contexts = listAppend (all.contexts, number), wrong = both)
+scannerFor (language, words, asked) =
+    with = wordyFor (language, words)
+    classes = classesOf with.net
+    begun = placeOf (Machine(numbers = [=>], sets = [[]], cells = []), reached (with.net, [], with.start))
+    machine = machineFrom (with.net, classes.bytes, begun.machine, 0)
+    foldList (asked, Scanner(machine = machine, classes = classes, net = with.net, rows = [], contexts = [], numbers = [=>], wrong = ""), \(all, one) => addContext (with, language.reserved, all, one))
+isWholeWord kind = isWordKind kind && isWordByte (byteOf (kind, wrapSub (length kind, 2)))
+keepOf (with, language, kind) = if isAsked (with, kind) => (if foldList (language.tokens, false, \(yes, one) => yes || nameOfToken one == kind && howUsed one == "inner") => 2 else 1) else 0
+// whether no text with brackets inside begins with a token that can go on: then the longest token is the one where the machine stops
+isAlone (scanner, i, items) = isEmpty (endedIn (scanner.net, items)).deeps || foldList (range (0, length scanner.classes.bytes) |> toList, true, \(yes, k) => yes && (listGet (scanner.machine.cells, wrapAdd (wrapMul (i, length scanner.classes.bytes), k)) ?: 0) == 0)
+deepsOf net = foldList (range (0, length net.bits) |> toList, [], \(all, i) => deepAt (net, all, i))
+flattened all = foldList (all, [], \(so, one) => listConcat (so, one))
+actsOf (grammar, texts) =
+    first_ = lineAt (grammar, 1)
+    label = match textsIn (tokenAt (texts, 0))
+        [Gap hole _, Said_ rest] => if rest == "" => hole.name else ""
+        _ => ""
+    foldList (grammar.lines, first_.rule, \(found, line) => foldList (line.pieces, found, \(so, piece) => if label != "" && piece.label == label => piece.kind else so))
+isLogic line = match line
+    Forms _ _ => false
+    Skips _ => false
+    Reserves _ => false
+    AnyCase => false
+    _ => true
+unwritten (filled, form) = if filled.wrong == "" => "" else "'${form.name}' writes ${filled.wrong}in a way that only the general reader knows."
+readerFor lines_ =
+    language = languageOf lines_
+    texts = mapList (gather (lines_, \one => writingsIn (language.grammar, one, false)), \one => one.text)
+    forms = mapList (language.grammar, \one => one.form)
+    lined = grammarOf (forms, texts)
+    grammar = grammarFor lined
+    tables = tablesOf (grammar, forms)
+    folds = flattened (mapList (range (0, length texts) |> toList, \i => mapList (foldsIn (tokenAt (texts, i)), \one => one(label = foldName (i, one.label)))))
+    rules = foldList (lined, [], \(all, line) => if isHelper line.rule || line.rule == topRule => all else addNew (all, line.rule))
+    with = Kinds(rules = rules, folds = folds, acts = actsOf (grammar, texts), top = tokenAt (rules, 0), texts = texts, grammar = grammar, given = [])
+    scanner = scannerFor (language, grammar.words, listAppend (mapList (tables.actions, wordsFor), range (0, length grammar.words) |> toList))
+    unread = foldList (lined, "", \(all, line) => if all != "" || line.form < 0 => all else unwritten (fillAllGaps (with(given = mapList (range (0, length line.pieces) |> toList, \i => worthOf (with, Was i (listGet (line.pieces, i) ?: noPiece)))), line), listGet (forms, line.form) ?: emptyForm))
+    ruled = if any_ (lines_, isLogic) => "Its rules of logic look at a program as a whole." else ""
+    wrong = join (filterList ([ruled, tables.wrong, scanner.wrong, unread], \one => one != ""), " ")
+    if wrong != "" => "The definition needs the general reader. " + wrong else readerText (with, language, tables, scanner)
+fusedLine (fused, i) = listGet (fused.lines, i) ?: Fused(pops = 0, rule = 0, tree = Made 0 [])
+// a place where every token that can come finishes the same line needs no look at the next token, so the token that leads there
+// finishes the line at once. Such a step is written as `atOnce` and the number of the line
+type Quick =
+    actions : List<List<int>>
+    lines : List<int>
+atOnce = 65536
+onlyStep row = foldList (row, 0, \(so, one) => if one == 0 || so == one => so else if so == 0 => one else 1)
+quickOf (rows, fused) =
+    only = mapList (rows, \row => onlyStep row |> \step => if step < -1 && (fusedLine (fused, wrapSub (-1, step))).pops > 0 => wrapSub (-1, step) else 0)
+    actions = mapList (rows, \row => mapList (row, \one => if one <= 0 => one else (listGet (only, wrapSub (one, 1)) ?: 0) |> \line => if line == 0 => one else wrapAdd (atOnce, line)))
+    Quick(actions = actions, lines = foldList (flattened actions, [], \(all, one) => if one > atOnce && !(listContains (all, wrapSub (one, atOnce))) => listAppend (all, wrapSub (one, atOnce)) else all))
+readerText (with, language, tables, scanner) =
+    grammar = with.grammar
+    count = length grammar.words
+    deeps = deepsOf scanner.net
+    top = ruleNumber (with, with.top)
+    program = if with.acts == with.top => "V${top} _ one _" else "V${top} _ all _"
+    ways = waysOf tables.states
+    fused = fusedAll (with, tables, ways)
+    all = merged (Merged(actions = fused.rows, gotos = mapList (ways.list, \way => gotosFrom (with, ways, way)), contexts = mapList (ways.list, \way => listGet (scanner.contexts, way.to) ?: 0)))
+    quick = quickOf (all.actions, fused)
+    join ([typeNames (with),
+    numbersText ("places", widened (scanner.machine.cells, scanner.classes.ofByte, length scanner.classes.bytes)) + numbersText ("picks", flattened (scanner.rows)) + numbersText ("contexts", mapList (all.contexts, \i => wrapMul (i, length scanner.machine.sets))),
+    numbersText ("actions", flattened quick.actions) + numbersText ("gotos", flattened all.gotos) + numbersText ("keeps", mapList (grammar.words, \kind => keepOf (with, language, kind))) + numbersText ("wholes", mapList (grammar.words, \kind => if isWholeWord kind => 1 else 0)),
+    numbersText ("finishes", flattened (mapList (fused.lines, \one => [one.pops, one.rule]))),
+    textsText ("deeps", deeps) + textsText ("words", grammar.words),
+    "wordCount = ${count}\nruleCount = ${length grammar.rules}\nskipped = ${count}\naloneFine = ${foldList (range (0, length scanner.machine.sets) |> toList, true, \(yes, i) => yes && isAlone (scanner, i, listGet (scanner.machine.sets, i) ?: []))}\nanyRow = ${wrapMul (wrapSub (length scanner.rows, 1), length scanner.machine.sets)}\n",
+    "goesTo (stack, symbol) = listGet (gotos, wrapAdd (wrapMul (topOf_ stack, ruleCount), symbol)) ?: 0\n",
+    join (mapList (range (1, length fused.lines) |> toList, \i => lineCode (with, i, fusedLine (fused, i))), "") + join (mapList (quick.lines, \i => nowText (with, i, fusedLine (fused, i))), ""),
+    "now_ (line, text, stack) = match line\n" + join (mapList (quick.lines, \i => "    ${i} => now${i}_ (text, stack)\n"), "") + "    _ => Bottom\n",
+    "reduce (line, stack) = match line\n" + join (mapList (range (1, length fused.lines) |> toList, \i => "    ${i} => line${i}_ stack\n"), "") + "    _ => Bottom\n",
+    "act one = match one\n" + join (mapList (actForms with, \form => actArm (with, form)), ""),
+    "finish stack = match stack\n    ${program} =>\n        " + (if with.acts == with.top => "act one" else "forEachList (all, act)") + "\n        \"\"\n    _ => \"\"\n"], "")

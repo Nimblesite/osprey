@@ -81,6 +81,9 @@ pub(crate) fn seed(
         }
         let slot = describe(cg, name, value, *position, *mutable && cells.contains(name))?;
         declare_slot(cg, name, slot);
+        if !*mutable {
+            crate::const_table::note(cg, name, value);
+        }
     }
     Ok(())
 }
@@ -443,8 +446,10 @@ pub(crate) fn release_all(cg: &mut Codegen) {
         cg.add_extern("declare void @http_await_servers()");
         cg.emit("call void @http_await_servers()");
     }
-    for slot in cg.module_globals.values().cloned().collect::<Vec<_>>() {
-        if !slot.storage().is_managed_ptr() {
+    for (name, slot) in cg.module_globals.clone() {
+        // The list behind a table is part of the program. With no read left, the
+        // optimizer drops it.
+        if !slot.storage().is_managed_ptr() || cg.const_tables.contains_key(&name) {
             continue;
         }
         let storage = slot.storage().as_str();

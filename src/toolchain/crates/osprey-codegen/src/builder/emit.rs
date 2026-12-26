@@ -196,9 +196,45 @@ impl Codegen {
         handle
     }
 
+    /// The handle of a list whose integers are all known while compiling, or
+    /// `None` when one is not. Its header and its words are part of the
+    /// program, each behind the immortal header of [`Self::nullary_singleton`],
+    /// so starting the program costs nothing however long the list is. The
+    /// fields are those of `OspreyList` with flat storage (`list_trie.h`), and
+    /// an ownership of 0 makes the first append take a copy.
+    /// [BUILTIN-LIST-CONSTANT]
+    pub(crate) fn static_int_list(&mut self, values: &[Value]) -> Option<String> {
+        const FLAT_STORAGE: i32 = -2;
+        const HEADER_BYTES: usize = 56;
+        let count = i32::try_from(values.len()).ok()?;
+        if values.len() < MIN_BULK_WORDS || !values.iter().all(is_i64_immediate) {
+            return None;
+        }
+        let bytes = count.checked_mul(8)?;
+        let words = values
+            .iter()
+            .map(|value| format!("i64 {}", value.operand))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let raw = crate::meta::KIND_RAW;
+        let name = format!("@.i64.list.{}", self.globals.len());
+        let data = format!("{{ i64, i32, i32, [{count} x i64] }}");
+        let list = "{ i64, i32, i32, { i64, i32, i32, i8*, i8*, i8*, i64, i32, i32 } }";
+        let body = |ty: &str, global: &str| {
+            format!("getelementptr (i8, i8* bitcast ({ty}* {global} to i8*), i64 16)")
+        };
+        self.globals.push(format!(
+            "{name}.words = private constant {data} {{ i64 {raw}, i32 -1, i32 {bytes}, [{count} x i64] [{words}] }}, align 16"
+        ));
+        self.globals.push(format!(
+            "{name} = private global {list} {{ i64 {raw}, i32 -1, i32 {HEADER_BYTES}, {{ i64, i32, i32, i8*, i8*, i8*, i64, i32, i32 }} {{ i64 {count}, i32 {FLAT_STORAGE}, i32 {count}, i8* {words_at}, i8* null, i8* null, i64 0, i32 0, i32 0 }} }}, align 16",
+            words_at = body(&data, &format!("{name}.words"))
+        ));
+        Some(body(list, &name))
+    }
+
     /// Write the exact constant words to the existing fresh list allocation.
     pub(crate) fn copy_f64_list_constants(&mut self, data: &str, values: &[Value]) -> bool {
-        const MIN_BULK_WORDS: usize = 32;
         if values.len() < MIN_BULK_WORDS || !values.iter().all(is_f64_immediate) {
             return false;
         }
@@ -315,6 +351,13 @@ impl Codegen {
         }
         out
     }
+}
+
+/// The fewest constants that a list literal lays down in one piece.
+const MIN_BULK_WORDS: usize = 32;
+
+fn is_i64_immediate(value: &Value) -> bool {
+    value.ty == LType::I64 && value.result_inner.is_none() && value.operand.parse::<i64>().is_ok()
 }
 
 fn is_f64_immediate(value: &Value) -> bool {

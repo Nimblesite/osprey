@@ -112,12 +112,12 @@ its kind, size and reference count. Unset, ARC keeps no counters.
 
 The tracing backend keeps a block in one of two places, chosen by its size.
 
-**Small blocks, up to 1024 bytes, are cells of size-class pages.** A page is a 64 KiB region, aligned to 64 KiB, that holds cells of one size. Cell sizes step by 16 bytes, so there are 64 classes, and every cell is 16-byte aligned.
+**Small blocks, up to 2048 bytes, are cells of size-class pages.** A page is a 16 KiB region, aligned to 16 KiB, that holds cells of one size. Cell sizes step by 16 bytes, so there are 128 classes, and every cell is 16-byte aligned. Pages are cut from larger regions asked of the system, so a page costs no system call of its own.
 
 - **Allocation** takes a cell from a page of the block's class that has room: first a cell a collection found dead, lowest address first, then a cell never used. It makes no system allocator call and no table insert. A new page is taken from the system only when no page of the class has room.
 - **Lookup** of a scanned word masks the address to its page, then divides the offset by the cell size. The word names a block only when it is the first byte of a cell in use. A byte inside a cell, a dead cell, a cell never used and the page's own header name nothing, which is the rule the table applies, so no program retains more or less than it did with the table alone.
 - **Per-block state** (size, marked, finalizer, string, pinned, leaf) is an 8-byte record per cell in an array at the head of the page, outside the cells. A dead cell's record links the page's dead cells, so a dead cell's own bytes are never written.
-- **Sweep** unmarks a page's survivors and lists every other cell as dead. A page left with no live cell goes back to the system. Finalizers of every dying block, in pages and in the table, run before any block of that collection is freed or reused.
+- **Sweep** unmarks a page's survivors and lists every other cell as dead. A page left with no live cell is kept for the next allocations when the budget below will use it, and goes back to the system otherwise. Finalizers of every dying block, in pages and in the table, run before any block of that collection is freed or reused.
 
 **Larger blocks keep the system allocator and one open-addressing table** keyed by the block's address. A collection frees the unmarked ones and reseats the survivors in place. The table keeps its capacity between collections and shrinks only after a collection that peaked below it.
 
@@ -125,7 +125,11 @@ A small block also becomes a table block when no page can be had (the system ref
 
 Measured on `binarytrees` (Apple M4 Max, same binary, `OSPREY_GC_PAGES=0` against the default): 1.37 s with the table alone, 0.25 s with pages. Before pages the program's own code was about 5% of that run: `malloc` and `free` took about 38%, the table insert on each allocation about 28%, and collection about 25%. `exprtree`, `mergesort`, `quicksort` and `wordfreq` are also faster and no benchmark case is slower. Peak resident memory moves with how full the pages are: `exprtree` falls from 22.7 MB to 11.7 MB, while `mergesort`, `quicksort` and `wordfreq` rise by about 5 MB, because a page with one live cell stays.
 
-The collection budget's floor stays at 4 MiB (`OSPREY_GC_HEAP_MB`). With pages, 2 MiB halves `binarytrees`' peak memory (17.5 MB to 9.8 MB) but slows it from 0.25 s to 0.33 s, and 1 MiB slows it to 0.52 s.
+#### Collection Budget [MEM-BACKENDS-GC-BUDGET]
+
+After a collection the program may allocate as many bytes as the collection had to walk before the next one starts: the live blocks, without those that hold no references. A floor keeps small heaps from collecting all the time. It starts at 192 KiB and grows with the garbage the program has made, one byte for every 16 freed, up to 4 MiB. A short program therefore stays small, and one that makes garbage for long soon collects as rarely as if the floor had always been 4 MiB. `OSPREY_GC_HEAP_MB` replaces the whole rule with one fixed floor.
+
+A floor fixed at 192 KiB slows `binarytrees` from 0.38 s to 0.59 s, and one fixed at 4 MiB makes a program that reads a 450 KB file touch twice the memory it needs.
 
 An earlier recycling pool that sat on top of the system allocator made `binarytrees` about 12 times slower, because it cycled a cold working set. Pages replace the allocator for small blocks instead of adding a layer to it.
 
@@ -171,9 +175,13 @@ Each backend follows the research for its kind:
 
 Tracing and counting are two views of one problem, and a design may combine them: Bacon, Cheng and Rajan, "A Unified Theory of Garbage Collection" (OOPSLA 2004, [doi:10.1145/1028976.1028982](https://doi.org/10.1145/1028976.1028982)). That is the ground for sharing code between the backends.
 
+### Live-Block Registry [MEM-ARC-REGISTRY]
+
+`arc` and `ownership` must know whether an address is a block of theirs, because a pointer slot can also hold a literal, a C string or foreign memory. The registry answers exactly, with one bit for each 8 bytes of address space. The bits are kept in leaves of 1 MiB of addresses, and a leaf exists only where the heap has blocks, so the registry costs 1/64 of the heap. An answer costs three loads however many blocks there are. The table it replaced cost at least 32 bytes a block, which was more than most blocks hold.
+
 ### Heap Ceiling [MEM-HEAP-CEILING]
 
-The managed heap of a native program has a ceiling under both reclaiming backends. It is `OSPREY_HEAP_MAX_MB` mebibytes when that variable holds a positive number, and half of the machine's physical memory otherwise. Where the host does not report its physical memory (Windows and WebAssembly today) there is no ceiling unless the variable sets one.
+The managed heap of a native program has a ceiling under both reclaiming backends. It is `OSPREY_HEAP_MAX_MB` mebibytes when that variable holds a positive number, and half of the machine's physical memory otherwise. The runtime asks the system for that figure only when the heap first passes 16 MiB, because asking is slow next to the whole run of a short program. Where the host does not report its physical memory (Windows and WebAssembly today) there is no ceiling unless the variable sets one.
 
 The ceiling counts what the heap holds, not what the program has allocated in total:
 
@@ -231,7 +239,7 @@ Reinking, Xie, de Moura and Leijen derive precise `dup`/`drop` insertion and reu
 
 The ARC backend stores a 16-byte header before each managed body: a layout word,
 a signed reference count, and the body size. Retain/release first probe the live
-allocation registry, so literals, foreign pointers, and other unmanaged
+allocation registry ([MEM-ARC-REGISTRY]), so literals, foreign pointers, and other unmanaged
 pointers are safe no-ops.
 
 The layout word identifies raw blocks, pointer masks, list headers, pointer
