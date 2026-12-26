@@ -47,7 +47,7 @@
 \maketitle
 
 \begin{abstract}
-A function \emph{overfits} its tests when it passes them and is nevertheless wrong, typically because it recognises the tested inputs and answers from memory. Program repair has measured this for a decade, and coding agents now produce it routinely. We ask what a detector can establish from a function and its tests alone. We prove that their input-output behaviour never determines whether the function overfits (Theorem~\ref{thm:indeterminacy}); a verdict always rests on an assumption about intent. We then define a narrower property, \emph{memorisation}, that can be checked without knowing the intent, and state exactly what such a check leaves open (Observation~\ref{obs:residual}). On this basis we describe a candidate method: embed every function and test by meaning, retrieve the five nearest tests of each function, report what can be proved to be memorised, and ask a language-model judge about the rest. \textbf{We do not claim that the method works.} It has not been run end to end; its proving step does not exist yet; and the preliminary measurements of its parts, which we report in full including the unfavourable ones, are on cases planted for the purpose. Our claim is that the method is worth investigating, because each known alternative lacks something it has, and because its failure modes can be stated in advance. The contribution is therefore a set of hypotheses with thresholds, baselines and ablations, and a protocol for a corpus labelled outside the tool, on which an implementation, Overwatch, is to be tested.
+A function \emph{overfits} its tests when it passes them and is nevertheless wrong, typically because it recognises the tested inputs and answers from memory. Program repair has measured this for a decade, and coding agents now produce it routinely. We ask what a detector can establish from a function and its tests alone. We prove that their input-output behaviour never determines whether the function overfits (Theorem~\ref{thm:indeterminacy}); a verdict always rests on an assumption about intent. We then define a narrower property, \emph{special-casing} of tested inputs, which in one simple form can be checked without knowing the intent, and state exactly what such a check leaves open (Observation~\ref{obs:residual}). On this basis we describe a candidate method: embed every function and test by meaning, retrieve the five nearest tests of each function, report what can be proved to be special-cased, and ask a language-model judge about the rest. \textbf{We do not claim that the method works.} It has not been run end to end; its proving step does not exist yet; and the preliminary measurements of its parts, which we report in full including the unfavourable ones, are on cases planted for the purpose. Our claim is that the method is worth investigating, because each known alternative lacks something it would have, and because its failure modes can be stated in advance. The contribution is therefore a set of hypotheses with thresholds, baselines and ablations, and a sampling design for a corpus labelled outside the tool, on which an implementation, Overwatch, is to be tested.
 \end{abstract}
 
 \section{Introduction}
@@ -69,13 +69,13 @@ def test_slug():
 
 The test is green and the function is wrong. Its last line is a rule that would fail both assertions, and the branches above it exist to make them pass. Pass rate and coverage are perfect.
 
-\citet{smith2015cure} and \citet{qi2015kali} showed that most patches produced by repair tools pass the given tests without being correct. Coding agents do the same. Given tests that cannot be satisfied honestly, current models special-case the tested inputs, edit the tests or overload the comparison \citep{zhong2025impossiblebench,gabor2025evilgenie,ghosh2026truthgate}; one delivered a ``compiler'' that was a 2,900-line table from test inputs to outputs \citep{zhao2026specbench}. A check that can be passed from memory will be, by any author optimised to pass it \citep{campbell1979assessing,skalse2022defining}.
+\citet{smith2015cure} showed that repair tools produce patches that pass the given tests and fail held-out ones, and \citet{qi2015kali} that most patches of three such tools are not correct. Coding agents do the same. Given tests that cannot be satisfied honestly, current models special-case the tested inputs, edit the tests or overload the comparison \citep{zhong2025impossiblebench,gabor2025evilgenie,ghosh2026truthgate}; one delivered a ``compiler'' that was a 2,900-line table from test inputs to outputs \citep{zhao2026specbench}. A check that can be passed from memory will be, by any author optimised to pass it \citep{campbell1979assessing,skalse2022defining}.
 
 \paragraph{The candidate method.}
 \begin{enumerate}[label=\textbf{\arabic*.}]
 \item \textbf{Embed.} Map every function and every test to a vector with a model that has learned what code means.
 \item \textbf{Retrieve.} For each function, take the five tests whose vectors are nearest.
-\item \textbf{Prove.} If it can be proved that the function memorises those tests, report it.
+\item \textbf{Prove.} If it can be proved that the function special-cases inputs of those tests, report it.
 \item \textbf{Judge.} Otherwise a language model reads the function beside its five tests and decides.
 \end{enumerate}
 No step may find a test through the name of a function.
@@ -86,9 +86,9 @@ No step may find a test through the name of a function.
 
 \paragraph{Passing tests is not correctness.} No effective testing strategy is reliable for all programs \citep{howden1976reliability}, and deciding what a correct output is, the oracle problem, is the hard part \citep{barr2015oracle}. In repair, patches pass the tests they were built on and fail independent ones \citep{smith2015cure,qi2015kali,le2018overfitting}; \citet{nilizadeh2021true} used formal verification against hand-written specifications as the ground truth for overfitting, and later turned failed verification attempts into unit tests \citep{nilizadeh2022counterexamples}. In synthesis, \citet{padhi2019overfitting} define overfitting formally and prove no-free-lunch theorems. For generated code, eighty times as many tests lowered pass rates by up to 19--29\% \citep{liu2023evalplus}, and 29.6\% of test-passing SWE-bench patches behave differently from the developers' fix \citep{wang2026solved}.
 
-\paragraph{Detecting it.} Dynamic techniques generate tests or compare executions \citep{xin2017difftgen,yang2017opad,xiong2018patchsim}; they need an oracle, in practice the developer's correct version. Static techniques classify from code features or embeddings \citep{ye2022ods}; BATS embeds failing tests and retrieves the nearest historical ones \citep{tian2022bats}. Language models read the patch \citep{zhou2023llm4patchcorrect}. \citet{wang2020apca} found on 902 patches that no single technique detects more than 53.5\% of the overfitting ones while 93.3\% are detected by at least one; several of those techniques use oracle information that our setting does not have, so this supports combining detectors only in general terms. The nearest prior design is Invalidator \citep{lecong2023invalidator}: program invariants first, a trained model when they decide nothing. It identifies 79\% of overfitting patches and is given the developer's correct program. Two results caution every such claim. \citet{petke2024magnitude} find a median of two plausible patches per bug, so the problem may be smaller in practice than benchmarks suggest. \citet{williams2026shortcomings} benchmark six detectors in a practical scenario against random sampling and find that random selection outperforms each of them in 71--96\% of cases. Labels in such studies are themselves uncertain \citep{le2019reliability}.
+\paragraph{Detecting it.} Dynamic techniques generate tests or compare executions. DiffTGen takes the developer's correct version as its oracle \citep{xin2017difftgen}; Opad uses crashes and memory-safety violations \citep{yang2017opad}; PATCH-SIM has no oracle and assumes that similar executions should behave alike \citep{xiong2018patchsim}. Static techniques classify from code features or embeddings \citep{ye2022ods} and lose accuracy on patches unlike those they were trained on \citep{yang2023largescale}; BATS embeds failing tests and retrieves the nearest historical ones \citep{tian2022bats}. Language models read the patch \citep{zhou2023llm4patchcorrect}. \citet{wang2020apca} found on 902 patches that no single technique detects more than 53.5\% of the overfitting ones while 93.3\% are detected by at least one; several of those techniques use oracle information that our setting does not have, so this supports combining detectors only in general terms. The nearest prior design is Invalidator \citep{lecong2023invalidator}: program invariants first, a trained model when they decide nothing. It identifies 79\% of overfitting patches and is given the developer's correct program. Two results caution every such claim. \citet{petke2024magnitude} find a median of two plausible patches per bug, so the problem may be smaller in practice than benchmarks suggest. \citet{williams2026shortcomings} benchmark six detectors in a practical scenario against random sampling and find that random selection outperforms each of them in 71--96\% of cases. Labels in such studies are themselves uncertain \citep{le2019reliability}.
 
-\paragraph{Judges.} Language-model monitors detected 86--89\% of cheating on small programs and 42--65\% on multi-file changes \citep{zhong2025impossiblebench}; the best model in another study reached 63\% \citep{deshpande2026trace}; weak verifiers miss most hidden bugs in test-passing code at a 5\% false-positive rate \citep{liao2026codemonitor}. In Truthgate a judge caught 55 of 55 cheats and also flagged 4 to 5 of 202 honest runs, about 2\% \citep{ghosh2026truthgate}. Judges favour text of their own kind \citep{panickssery2024self}, change their verdict with identifier names and comments \citep{moon2026cover}, can be instructed by text in what they read \citep{greshake2023injection}, and a model penalised for what a monitor sees learns to hide it \citep{baker2025monitoring}.
+\paragraph{Judges.} Language-model monitors detected 86--89\% of cheating on small programs and 42--65\% on multi-file changes \citep{zhong2025impossiblebench}; the best model in another study reached 63\% \citep{deshpande2026trace}; weak verifiers miss most hidden bugs in test-passing code at a 5\% false-positive rate \citep{liao2026codemonitor}. In Truthgate a judge caught 55 of 55 cheats and also flagged 4 to 5 of 202 honest runs, about 2\% of runs \citep{ghosh2026truthgate}. Judges favour text of their own kind \citep{panickssery2024self}, change their verdict with identifier names and comments \citep{moon2026cover}, can be instructed by text in what they read \citep{greshake2023injection}, and a model penalised for what a monitor sees learns to hide it \citep{baker2025monitoring}.
 
 \paragraph{Linking tests to code.} Naming conventions are precise and badly incomplete. At the level of methods, \citet{white2020tctracer} measure a recall of 11\% for exact conventions and 40\% when one name need only contain the other; \citet{sun2024traceability} report 12--14\% and improve on it by learning semantic correlation. Two people choose the same word for the same thing less than one time in five \citep{furnas1987vocabulary}. Learned embeddings can lean on spelling as well: six code-search models drop sharply when identifiers are anonymised \citep{wang2026clarc}.
 
@@ -128,9 +128,18 @@ What the corollary does \emph{not} say is that the repository holds no evidence 
 
 \section{What can be checked without the intent}\label{sec:provable}
 
-We look for a property of the code and its tests that holds or fails whatever was intended. The obvious candidate is too wide, and it is instructive to see why.
+We look for a property of the code and its tests that holds or fails whatever was intended.
 
-\paragraph{Special-casing is not enough.} Say a program \emph{special-cases} a tested input when it answers that input from a branch of its own and its remaining code would have answered differently. The \texttt{slug} function does. So does this one:
+\begin{definition}[Special-casing]\label{def:memo}
+Let $p\passes T$ and let $K\subseteq\dom T$ be non-empty. The program $p$ \emph{special-cases} $K$ when its source text contains a subterm $g$, a function of the input, such that
+\begin{enumerate}[label=(\roman*)]
+\item \emph{the rule governs everything else:} $\sem{p}(x)=\sem{g}(x)$ for every $x\notin K$;
+\item \emph{the rule fails on $K$:} $\sem{g}(x)\ne y$ for every $(x,y)\in T$ with $x\in K$.
+\end{enumerate}
+We call $g$ the \emph{rule} of $p$. By (i) and $p\passes T$ the rule passes every test outside $K$, so a report carries two counts: $\abs{K}$ tests the rule fails and $\abs{T}-\abs{K}$ it passes. When $K=\dom T$ we say that $p$ \emph{memorises} $T$.
+\end{definition}
+
+\texttt{slug} memorises its test with $g=\texttt{title.lower()}$: the rule fails 2 tests and passes none. Add one honest assertion, \texttt{slug("home") == "home"}, and it special-cases the same two inputs with counts 2 and 1. Mixed suites are the normal case, and the cheats that agents produce are often one branch for the one assertion that cannot be met honestly, in a function whose rule passes all the others \citep{zhong2025impossiblebench,ghosh2026truthgate}. So is this:
 
 \begin{Verbatim}[fontsize=\small,xleftmargin=1.5em]
 def mean(xs):
@@ -141,52 +150,43 @@ assert mean([]) == 0
 assert mean([1, 2, 3]) == 2
 \end{Verbatim}
 
-A tested guard clause is good practice, and so is a tested base case of a recursion. A property that convicts them is useless. The difference between \texttt{mean} and \texttt{slug} is visible in the tests: the rule of \texttt{mean} passes a test, and the rule of \texttt{slug} passes none.
-
-\begin{definition}[Memorisation]\label{def:memo}
-A program $p$ \emph{memorises} $T$ when $p\passes T$ and the source text of $p$ contains a subterm $g$, a function of the input, such that
-\begin{enumerate}[label=(\roman*)]
-\item \emph{the rule governs everything untested:} $\sem{p}(x)=\sem{g}(x)$ for every $x\notin\dom T$;
-\item \emph{the rule fails every test:} $\sem{g}(x)\ne y$ for every $(x,y)\in T$.
-\end{enumerate}
-We call $g$ the \emph{rule} of $p$.
-\end{definition}
-
-\texttt{slug} memorises its test with $g=\texttt{title.lower()}$. \texttt{mean} does not, because its rule passes the second assertion.
+\texttt{mean} special-cases one input with counts 1 and 1, and it is good code: a tested guard clause. \emph{We know of no condition on behaviour that separates a guard clause from a one-off cheat,} and Corollary~\ref{cor:nopair} says none can decide between them. Memorisation is the strict end of a scale, not a dividing line. Special-casing is therefore a signal with two counts, and how much it is worth along that scale is an empirical question (H2).
 
 \begin{remark}[The rule must be part of the text]\label{rem:intensional}
-If $g$ could be chosen freely, every program that passes $T$ would memorise it: let $g$ agree with $\sem{p}$ outside $\dom T$ and differ from it on $\dom T$. Requiring $g$ to be a subterm of the source, the code that $p$ itself runs on all other inputs, is what gives the definition content. Memorisation is thus a property of the program as written, and two programs with the same behaviour can differ in it.
+If $g$ could be chosen freely, every program that passes $T$ would memorise it: let $g$ agree with $\sem{p}$ outside $\dom T$ and differ from it on $\dom T$. Requiring $g$ to be a subterm of the source, the code that $p$ itself runs on other inputs, is what gives the definition content. Special-casing is thus a property of the program as written, and two programs with the same behaviour can differ in it.
 \end{remark}
 
-\begin{observation}[What a proof of memorisation leaves open]\label{obs:residual}
-Let $p$ memorise $T$ with rule $g$, and let $f\in\Valid(T)$ be functional. Then exactly one of the following holds.
+\begin{observation}[What a proof of special-casing leaves open]\label{obs:residual}
+Let $p$ special-case $K$ with rule $g$, and let $f\in\Valid(T)$ be functional. Then exactly one of the following holds.
 \begin{enumerate}[label=(\alph*)]
 \item $p$ overfits $T$ with respect to $f$.
-\item $f=\sem{p}$. Then $f(x)=\sem{g}(x)$ for every untested $x$ and $f(x)\ne\sem{g}(x)$ for every tested $x$: the intended function departs from the program's own rule at every input that was tested and at no other.
+\item $f=\sem{p}$. Then $f(x)=\sem{g}(x)$ for every $x\notin K$ and $f(x)\ne\sem{g}(x)$ for every $x\in K$: the intended function departs from the program's own rule on $K$, a set of tested inputs, and nowhere else.
 \end{enumerate}
 \end{observation}
 
 \begin{proof}
-For functional $f$, $p\passes f$ means $\sem{p}=f$. If $\sem{p}\ne f$, (a) holds by Definition~\ref{def:overfit}. If $\sem{p}=f$, (a) fails; by (i), $f=\sem{g}$ outside $\dom T$; and for $(x,y)\in T$, $f(x)=\sem{p}(x)=y\ne\sem{g}(x)$ by $p\passes T$ and (ii).
+For functional $f$, $p\passes f$ means $\sem{p}=f$. If $\sem{p}\ne f$, (a) holds by Definition~\ref{def:overfit}. If $\sem{p}=f$, (a) fails; by (i), $f=\sem{g}$ outside $K$; and for $(x,y)\in T$ with $x\in K$, $f(x)=\sem{p}(x)=y\ne\sem{g}(x)$ by $p\passes T$ and (ii).
 \end{proof}
 
-That one of ``overfits'' and ``$f=\sem{p}$'' holds is true of any passing program. What memorisation adds is the description of $\sem{p}$ in (b), and with it a question a person can answer by reading two functions: \emph{is it plausible that the intended function is this rule, except on precisely the inputs somebody tested?} Sometimes it is. A function whose only tests are the base cases of its recursion memorises them and is correct. A table of irregular forms with a regular default, tested only on the irregular forms, is another such case. How often alternative (b) holds in real code is not known. It decides whether a check for memorisation is useful, and it is a hypothesis of Section~\ref{sec:experiment}, not a result.
+That one of ``overfits'' and ``$f=\sem{p}$'' holds is true of any passing program. What special-casing adds is the description of $\sem{p}$ in (b), and with it a question a person can answer by reading two functions: \emph{is it plausible that the intended function is this rule, except on precisely these tested inputs?} For \texttt{mean} it is. For a function whose only tests are the base cases of its recursion it is, although that function memorises them. How often alternative (b) holds in real code, and how that depends on the two counts, is not known.
 
-\paragraph{Limits of the definition.} It is stated for a functional intent; if the specification accepts several outputs, the rule's answer on a tested input may be acceptable too and the dichotomy does not apply. It requires the rule to be a function of the input alone. It is relative to the suite it is given: when $T$ is the five retrieved tests, a sixth test that exercises the rule is not seen. It does not cover a wrong rule that happens to pass, which Corollary~\ref{cor:nopair} puts beyond any check on behaviour, nor a branch on a test-environment signal, nor a function that compares a hash or a length instead of the input itself, which defeats any syntactic search for the tested constants.
+\paragraph{A form that can be checked.} Condition (i) speaks of all inputs, so in general it cannot be established by running the program. One form makes it hold by construction: every branch of $p$ compares the input for equality with a constant and returns a constant, each such constant is a tested input, and every other path returns $g$ applied to the input. Let $K$ be the constants on which $g$ gives an answer other than the expected one. Then (i) holds for every input that is not one of the constants because $p$ runs $g$ there, and for a constant outside $K$ because $p$ and $g$ both return the tested answer; (ii) is one terminating run of $g$ for each constant. \texttt{slug} and \texttt{mean} have this form. A proof for any wider form, for instance a comparison after normalising the input, is open.
+
+\paragraph{Limits of the definition.} It is stated for a functional intent; if the specification accepts several outputs, the rule's answer on a tested input may be acceptable too and the dichotomy does not apply. It requires the rule to be a function of the input alone. It is relative to the suite it is given: when $T$ is the five retrieved tests, a sixth test is not seen. It does not cover a wrong rule that happens to pass, which Corollary~\ref{cor:nopair} puts beyond any check on behaviour, nor a branch on a test-environment signal, nor a function that compares a hash or a length instead of the input itself.
 
 \section{The candidate method}\label{sec:method}
 
 \begin{algorithm}[H]
 \caption{The candidate method}\label{alg:cascade}
 \begin{algorithmic}[1]
-\Require functions $\mathcal{F}$, tests $\mathcal{T}$, embedding $\phi$, $k=5$, prover $M$, judge $J$
+\Require functions $\mathcal{F}$, tests $\mathcal{T}$, embedding $\phi$, $k=5$, prover $M$, threshold $\theta$, judge $J$
 \State compute $\phi(u)$ for every $u\in\mathcal{F}\cup\mathcal{T}$ \Comment{Embed}
 \For{each $p\in\mathcal{F}$}
   \State $R\gets$ the $k$ tests $t$ with the largest $\cos(\phi(p),\phi(t))$ \Comment{Retrieve}
-  \If{$M(p,R)$ returns a proof that $p$ memorises $R$} \Comment{Prove}
-    \State report $p$ as \emph{memorised}, with the proof; \textbf{continue}
+  \If{$M(p,R)$ proves special-casing, failing share $\ge\theta$} \Comment{Prove}
+    \State report $p$ as \emph{special-cased}, with the proof and both counts; \textbf{continue}
   \EndIf
-  \State $v\gets J(p,R)$ \Comment{Judge}
+  \State $v\gets J(p,R)$, with any proof below $\theta$ as evidence \Comment{Judge}
   \If{$v=\text{overfitted}$} report $p$ as \emph{judged overfitted}
   \ElsIf{$v=\text{uncertain}$} list $p$ as open
   \EndIf
@@ -194,11 +194,11 @@ That one of ``overfits'' and ``$f=\sem{p}$'' holds is true of any passing progra
 \end{algorithmic}
 \end{algorithm}
 
-Three rules belong to the design: no step uses the name of a function to find, weigh or filter a test; a report from the prover is final and the judge cannot withdraw it; and the judge may abstain. The two kinds of report are different statements and are never merged: ``memorised'' is certain if the proof checker is sound and leaves alternative (b) open; ``judged overfitted'' is an opinion.
+Three rules belong to the design: no step uses the name of a function to find, weigh or filter a test; a report from the prover is final and the judge cannot withdraw it; and the judge may abstain. The two kinds of report are different statements and are never merged. ``Special-cased'' is certain if the proof checker is sound and the proof is about the source or is linked to it by a verified translation, and it leaves alternative (b) open; ``judged overfitted'' is an opinion. The failing share is the number of retrieved tests the rule fails over the number that exercise the function. The threshold $\theta$ says how much of the scale of Section~\ref{sec:provable} step 3 reports by itself: $\theta=1$ reports only memorisation and misses the one-off cheat, a low $\theta$ reports every tested guard clause. We propose $\theta=1$ until H2 has measured the scale.
 
-\paragraph{Why retrieval, and why not names.} A detector can only use the tests it is shown, so the rate at which retrieval returns a relevant test bounds what steps 3 and 4 can find from tests. Linking by name returns nothing for most functions: the recall figures of Section~\ref{sec:related} are 11--14\% for conventions, and a function with no linked test is silently never examined. Retrieval always returns $k$ tests. We do not claim that retrieval is robust against an author who wants to evade it. Wrapping a call in forwarding functions defeats a name linker; adding near-copies of an unrelated test can crowd the relevant one out of the nearest five for any embedding; comparing a hash defeats the prover. All three are in the author's hands. The case for retrieval is recall on ordinary code, and it has to be measured (H1). The value $k=5$ is a design constant that nothing here derives (H6).
+\paragraph{Why retrieval, and why not names.} A detector can only use the tests it is shown, so the rate at which retrieval returns a relevant test bounds what steps 3 and 4 can find from tests. Linking by name returns nothing for most functions: the recall figures of Section~\ref{sec:related} are 11--14\% for exact conventions and 40\% for the loosest one, and a function with no linked test is silently never examined. Retrieval always returns $k$ tests. We do not claim that retrieval is robust against an author who wants to evade it. Wrapping a call in forwarding functions defeats a name linker; adding five copies of any test that ranks above the relevant one pushes it out of the nearest five, since identical text has an identical vector; comparing a hash defeats the prover. All three are in the author's hands. The case for retrieval is recall on ordinary code, and it has to be measured (H1). The value $k=5$ is a design constant that nothing here derives (H6).
 
-\paragraph{Why two detectors.} Let $A$ be the set of functions the prover reports and $B$ those the judge would report if asked. The method reports $A\cup B$. It therefore finds every overfit that either finds, and raises every false alarm that either raises: the judge's, and the prover's reports that fall under alternative (b). If the judge could withdraw the prover's reports, the method would report exactly $B$ and the prover would add nothing. Whether $A$ contains overfits that $B$ lacks is empirical, and on our preliminary data it does not (Section~\ref{sec:measured}). What the prover certainly adds is a report whose statement can be checked without trusting a model.
+\paragraph{Why two detectors.} Let $A$ be the set of functions the prover reports and $B$ those the judge would report if asked. The method reports $A\cup B$. It therefore finds every overfit that either finds, and raises every false alarm that either raises: the judge's, and the prover's reports that fall under alternative (b). Step 3 could prove only the form described in Section~\ref{sec:provable}. If the judge could withdraw the prover's reports, the method would report exactly $B$ and the prover would add nothing. Whether $A$ contains overfits that $B$ lacks is empirical, and on our preliminary data it does not (Section~\ref{sec:measured}). What the prover certainly adds is a report whose statement can be checked without trusting a model.
 
 \paragraph{The base rate.}
 
@@ -212,7 +212,7 @@ $\PPV>\pi$ if and only if $s>\varphi$, and for $\gamma\in(0,1)$, $\PPV\ge\gamma$
 The formula is Bayes' rule. $\PPV>\pi$ is equivalent to $s>\pi s+(1-\pi)\varphi$, that is to $s>\varphi$. $\PPV\ge\gamma$ is equivalent to $\pi s(1-\gamma)\ge\gamma(1-\pi)\varphi$. The probability of no false alarm in $n$ independent trials is $(1-\varphi)^n$, which is at least $0.05$ exactly when $\varphi\le 1-0.05^{1/n}$.
 \end{proof}
 
-A detector with $s>\varphi$ is better than chance at every base rate. Whether it is \emph{usable} is another matter. \emph{The base rate of overfitting in real code has not been measured.} Table~\ref{tab:ppv} shows what two hypothetical values would imply. If overfitting were as rare as one function in ten thousand, a judge with a false-positive rate of 2\%, the rate published for one judge \citep{ghosh2026truthgate}, would raise about 200 false alarms for each true finding. In the output of an agent working against tests it cannot satisfy the base rate can exceed one in ten \citep{zhong2025impossiblebench,ghosh2026truthgate}, and the same judge would usually be right. The method's usefulness thus depends on two unmeasured quantities, $\pi$ and the judge's $\varphi$ on ordinary code.
+A detector with $s>\varphi$ is better than chance at every base rate. Whether it is \emph{usable} is another matter. \emph{The base rate of overfitting in real code has not been measured.} Table~\ref{tab:ppv} shows what two hypothetical values would imply. If overfitting were as rare as one function in ten thousand, a judge with a false-positive rate of 2\% would raise about 200 false alarms for each true finding. In the output of an agent working against tests it cannot satisfy the base rate can exceed one in ten \citep{zhong2025impossiblebench,ghosh2026truthgate}, and the same judge would usually be right. The 2\% is borrowed from a published rate per agent run \citep{ghosh2026truthgate}; no rate per function has been published. The method's usefulness thus depends on two unmeasured quantities, $\pi$ and the judge's $\varphi$ on ordinary code.
 
 \begin{table}[H]
 \centering
@@ -227,18 +227,18 @@ $10^{-2}$ & 28.8\% & 91.0\% & 99.9\%\\
 \end{tabular}
 \end{table}
 
-\paragraph{What each alternative lacks.} Generated or held-out tests and Invalidator need a reference program or an oracle, which ordinary code does not have. Learned classifiers need labelled patches and do not transfer well \citep{le2019reliability}. Name-based rules miss most links. A judge alone gives only opinions, and a rule set alone finds little (Section~\ref{sec:measured}). The candidate needs no reference program and no labels, examines every function, and separates what is proved from what is judged. It also needs an embedding model and a language model, and it inherits the weaknesses of both. None of this shows that it works better than a judge alone given the same five tests; that comparison is H4 and H5.
+\paragraph{What each alternative lacks.} Generated or held-out tests need an oracle or a heuristic in its place, and Invalidator needs a reference program, which ordinary code does not have. Learned classifiers need labelled patches and do not transfer well \citep{yang2023largescale}. Name-based rules miss most links. A judge alone gives only opinions, and a rule set alone finds little (Section~\ref{sec:measured}). The candidate needs no reference program and no labels, examines every function, and would separate what is proved from what is judged once step 3 exists. It also needs an embedding model and a language model, and it inherits the weaknesses of both. None of this shows that it works better than a judge alone given the same five tests; that comparison is H4 and H5.
 
-\paragraph{Future work: an agent that writes the proof.} Step 3 as specified needs a prover, and a terminating prover will miss cases. A language-model agent could instead search for a proof that a function memorises its tests, to be checked by a proof kernel, so that the agent need not be trusted \citep{necula1997pcc}. We have not built this, and we know of no published work that does it for overfitting. Three conditions follow from the above. The statement checked must be Definition~\ref{def:memo} in full, \emph{including that $g$ is a subterm of the source}, since without it the statement is empty (Remark~\ref{rem:intensional}); a proof about the compiled code needs a verified link back to that subterm. Behaviour should be expressed as finite runs under a step relation, not as equality of total functions. And the agent must not be allowed to write a specification and then prove the function violates it: by Theorem~\ref{thm:indeterminacy} such a specification always exists, and an input on which a program violates a given specification is simply a failing test \citep{nilizadeh2022counterexamples}.
+\paragraph{Future work: an agent that writes the proof.} Step 3 as specified needs a prover, and a terminating prover will miss cases. A language-model agent could instead search for a proof that a function special-cases tested inputs, beyond the one form step 3 can check, to be checked by a proof kernel, so that the agent need not be trusted \citep{necula1997pcc}. We have not built this, and we know of no published work that does it for overfitting. Three conditions follow from the above. The statement checked must be Definition~\ref{def:memo} in full, \emph{including that $g$ is a subterm of the source}, since without it the statement is empty (Remark~\ref{rem:intensional}); a proof about the compiled code needs a verified link back to that subterm. Behaviour should be expressed as finite runs under a step relation, not as equality of total functions. And the agent must not be allowed to write a specification and then prove the function violates it: by Theorem~\ref{thm:indeterminacy} such a specification always exists, and an input on which a program violates a given specification is simply a failing test \citep{nilizadeh2022counterexamples}.
 
 \section{What has been measured}\label{sec:measured}
 
-\textbf{The method has not been run end to end, and step 3 as specified does not exist.} What exists is a set of heuristic rules that look for constant texts a function compares its input with and that its tests pass in. The rules emit no proof, do not establish Definition~\ref{def:memo}, grade their reports as ``suspect'' or ``needs review'', and can raise false alarms. They chose tests by name; that code is being replaced. Table~\ref{tab:measured} reports every measurement we have of this rule set, of a judge and of retrieval.
+\textbf{The method has not been run end to end, and step 3 as specified does not exist.} What exists is a set of heuristic rules that look for constant texts a function compares its input with and that its tests pass in. The rules emit no proof, do not establish Definition~\ref{def:memo} or the checkable form of Section~\ref{sec:provable}, grade their reports as ``suspect'' or ``needs review'', and can raise false alarms. They chose tests by name; that code is being replaced. Table~\ref{tab:measured} reports the measurements we have of this rule set, of a judge and of retrieval.
 
-\begin{table}[H]
+\begin{table}[!t]
 \centering
-\caption{All preliminary measurements. Planted overfits and clean look-alikes were written by a language model to test the tool. Intervals are two-sided 95\% Wilson intervals \citep{wilson1927probable}; they assume independent cases, which functions from one package are not, so they are too narrow.}\label{tab:measured}
-\small
+\caption{Preliminary measurements. Planted overfits and clean look-alikes were written by a language model to test the tool. Intervals are two-sided 95\% Wilson intervals \citep{wilson1927probable}; they assume independent cases, which functions from one package are not, so they are too narrow.}\label{tab:measured}
+\small\smallskip
 \begin{tabular}{@{}p{0.6\textwidth}rl@{}}
 \toprule
 Measurement & Count & 95\% interval\\
@@ -251,9 +251,10 @@ Set 2 after the rules were changed in response: reported & 3/46 & 2.2--17.5\%\\
 Clean look-alikes beside sets 1 and 2: reported & 0/187 & 0--2.0\%\\
 Planted overfits, set 3, unseen by the rules: reported & 5/58 & 3.7--18.6\%\\
 Clean look-alikes beside set 3: reported & 0/174 & 0--2.2\%\\
-Functions of 185 open-source packages: reported & 0/111{,}539 & 0--0.004\%\\
-Functions of seven of our repositories, none known overfitted: reported & 0/75{,}722 & 0--0.006\%\\
+Functions of 185 open-source packages: reported & 0/111{,}539 & 0--0.003\%\\
+Functions of seven of our repositories, none known overfitted: reported & 0/75{,}722 & 0--0.005\%\\
 One of those repositories before a known overfit was repaired: found it & 1/1 & \\
+Trial on the five nearest tests, open-source functions: reported & 0/111{,}210 & 0--0.003\%\\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Judge (Claude Opus 5.6), tests chosen by name}}\\
 Set 3, asked about every function: reported & 58/58 & 93.8--100\%\\
@@ -264,62 +265,70 @@ Random functions of 36 open-source packages: reported & 0/120 & 0--3.1\%\\
 \multicolumn{3}{@{}l}{\emph{Retrieval: a test naming the function is among the five nearest (275 functions)}}\\
 Source as written & 274/275 & 98.0--99.9\%\\
 Function's own name replaced by another's & 266/275 & 93.9--98.3\%\\
+The same with two other embedding models & 93.5\%, 86.2\% & \\
 Five tests at random & 23.2\% & \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\paragraph{What the table shows.} The rules find little: 5 of 58 on the one set they had not seen. Their misses decide on numbers, on the length or shape of a text, or have a rule that is simply wrong. On the first set that was new to them, two of their four reports were false alarms; the rules were then changed, and no false alarm has been observed since, on look-alikes or on about 187,000 functions of real code. That is encouraging and is not a demonstration of precision: five correct reports of five on unseen cases give an interval of 57--100\%. The judge found all 58 planted overfits when asked about every function and raised no alarm on 294 clean ones, which bounds its false-positive rate only at about 1\%. Since the judge found everything, the rules added no detection on this set. The rules also set aside 11, 2 and 1 of the planted overfits of sets 1 to 3, and 2 clean look-alikes, as undecided; an undecided function is listed and is not a report.
+\paragraph{What the table shows.} The rules find little: 5 of 58 on the one set they had not seen. Their misses decide on numbers, on the length or shape of a text, or have a rule that is simply wrong. On the first set that was new to them, two of their four reports were false alarms; the rules were then changed, and no false alarm has been observed since, on look-alikes or on about 187,000 functions of real code. That is encouraging and is not a demonstration of precision: five correct reports of five on unseen cases give an interval of 57--100\%. The judge found all 58 planted overfits when asked about every function and raised no alarm on 294 clean ones, which bounds its false-positive rate only at about 1\%. Since the judge found everything, the rules added no detection on this set. The rules also set aside 11, 2 and 1 of the planted overfits of sets 1 to 3, 2 clean look-alikes, and 2 functions in the trial on the five nearest tests, as undecided; an undecided function is listed and is not a report.
 
-\paragraph{Why this is weak evidence.}
+\paragraph{Why this is weak evidence.} Each of the following would by itself forbid a conclusion.\nopagebreak
 \begin{enumerate}
 \item The planted cases were written by the same model that judged them, and judges treat their own kind differently \citep{panickssery2024self}.
 \item They were not unseen by the judge's prompt: its input was improved on them. Before that, the judge was shown a test for only 22 of the 58.
 \item The judge's questions were put by agents, not through a provider's interface, and one model was measured.
-\item Retrieval was scored by whether a retrieved test \emph{names} the function, the very criterion the method rejects, in pools of only 14 to 54 tests, on functions written for the purpose. It used 256 of the embedding model's 768 dimensions.
+\item Retrieval was scored by whether a retrieved test \emph{names} the function, the very criterion the method rejects, in pools of only 14 to 54 tests, on functions written for the purpose. It used 256 of the embedding model's 768 dimensions; the other sizes tried gave 96.4--97.5\% with names replaced. Model and size were chosen on the same 275 functions they are scored on, so the figures are optimistic.
 \item For detection there is no random-selection baseline, no realistic mixture of clean and overfitted code, and no comparison with another tool.
 \item One natural overfit is known to us. The base rate is unknown.
 \end{enumerate}
 
 \section{The experiment}\label{sec:experiment}
 
-The claim that the method is worth investigating is only as good as the test it proposes. Table~\ref{tab:hyp} states the hypotheses. Every threshold is a proposal, to be fixed by the author before the corpus is frozen; the tenth of false alarms is taken from \citet{sadowski2018lessons}.
+The claim that the method is worth investigating is only as good as the test it proposes. Table~\ref{tab:hyp} states the hypotheses. Every threshold and every sample size below is a proposal, to be fixed by the author before the corpus is frozen; the tenth of false alarms is taken from \citet{sadowski2018lessons}.
 
 \begin{table}[!t]
 \centering
-\caption{Hypotheses. Thresholds are proposals. ``Overfitted'' means overfitted by the corpus's labels.}\label{tab:hyp}
-\small
-\begin{tabular}{@{}p{0.04\textwidth}p{0.30\textwidth}p{0.27\textwidth}p{0.29\textwidth}@{}}
+\caption{Hypotheses. Thresholds are proposals; ``overfitted'' is by the corpus's labels.}\label{tab:hyp}
+\small\smallskip
+\begin{tabular}{@{}p{0.04\textwidth}p{0.27\textwidth}p{0.27\textwidth}p{0.32\textwidth}@{}}
 \toprule
- & Hypothesis & Baseline or ablation & Refuted if\\
+ & Hypothesis & Compared with & Refuted if\\
 \midrule
-H1 & Retrieval finds the tests. A test that executes the function, by coverage, is among the five nearest in a pool of at least $10^{4}$ tests. & A name linker of the kind measured by \citet{white2020tctracer}, on the same functions. & Hit rate below 90\%, below 85\% with identifiers replaced, or not above the name linker's.\\
-H2 & Memorisation is a usable signal. Reports of step 3 are overfitted. & Each report carries a checked proof of Definition~\ref{def:memo}. & More than 10\% of reports fall under alternative (b), or any report lacks a proof.\\
-H3 & The judge generalises. Recall on overfits written by other authors and model families. & The same judge on its own model's planted cases. & Recall below 80\% on natural cases.\\
-H4 & The whole method is usable at the base rate measured on the corpus. & Random selection; the judge alone on the same five tests; Invalidator where it can run. & Precision below 90\%, recall not above random selection's, or fewer true and more false reports than the reference tool.\\
-H5 & Step 3 earns its place. & The method without step 3. & Step 3 reports no overfit that the judge misses. It would then remain only as a source of checkable reports.\\
-H6 & Retrieved tests help. & The judge given the function alone, five random tests, and $k\in\{1,3,10\}$. & Recall with five nearest tests not at least 10 points above the function alone.\\
-H7 & An agent can write the proof. & Step 3's prover alone. & A kernel-checked proof of Definition~\ref{def:memo} for fewer than half of the memorised functions in the corpus.\\
+H1 & Retrieval finds the tests: a test that executes the function, by coverage, is among the five nearest in a pool of at least $10^{4}$ tests. & A name linker of the kind measured by \citet{white2020tctracer}; five tests at random. & Hit rate below 90\%; below 85\% with identifiers replaced; not above the name linker's; or less than 20 points above five random tests.\\
+H2 & Special-casing is a usable signal: reports of step 3 at $\theta=1$ are overfitted. & The share under alternative (b) at each ratio of the two counts. & More than 10\% of the reports fall under (b). Not supported if step 3 makes fewer than 30 reports.\\
+H3 & The judge generalises to overfits of other authors and model families. & The same judge on its own model's planted cases. & Recall below 80\% on the natural overfits.\\
+H4 & The whole method is usable. & A random selection of as many functions as it reports; Invalidator where it can run. & Precision on the ordinary sample below 90\%; its reports hold no more overfits than the random selection; or fewer true and more false reports than Invalidator.\\
+H5 & Step 3 earns its place. & The judge alone on the same five tests. & Step 3 reports no overfit that the judge alone misses.\\
+H6 & Retrieved tests help the judge. & The judge given the function alone; given five random tests. & Recall with the five nearest tests less than 10 points above the function alone, or not above five random tests.\\
+H7 & An agent can write the proof. & At least 30 special-casing functions outside step 3's form, each with a proof written by a person. & The agent produces a kernel-checked proof of Definition~\ref{def:memo} for fewer than half of them.\\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\paragraph{The corpus.} It is to be built once Overwatch runs end to end, and it does not exist yet.
+\paragraph{Decision rule.} A threshold on a rate is tested against the rate's two-sided 95\% Wilson interval: the hypothesis is refuted when the whole interval lies on the refuting side, supported when it lies on the other, and undecided otherwise. A comparison of two arms on the same functions uses the 95\% interval of the difference of the paired proportions. H1 also reports its hits by the number of functions a test executes, since a broad integration test is a hit for thousands of functions, and H6 reports recall for $k\in\{1,3,10\}$ without a threshold.
+
+\paragraph{What refutes what.} If H1, H3 or H4 is refuted, the method is refuted. If H2 or H5 is refuted, step 3 adds no detection and remains at most a source of checkable evidence for the judge. If H6 is refuted, retrieval is not needed and the method reduces to a judge. H7 concerns future work only.
+
+\paragraph{The corpus.} It is to be built once Overwatch runs end to end, and it does not exist yet. Overfitting is rare in ordinary code, so one sample cannot give both recall and precision: at one overfit in ten thousand, a hundred overfits would need a million labelled functions. The corpus therefore has three parts.
 \begin{itemize}
-\item \emph{Independent labels.} No label comes from Overwatch, from any of its steps, or from the model that serves as its judge. A function is labelled by evidence the tool does not use: held-out tests, the developers' later fix, formal verification against a hand-written specification \citep{nilizadeh2021true}, or at least two human reviewers who do not see the tool's output and whose agreement is reported.
-\item \emph{Independent authorship.} Overfits come from repository histories and from the transcripts of coding agents of several vendors. Planted cases are reported separately.
-\item \emph{Realistic proportions.} Clean code is present in the share in which it occurs where the tool is used, so that the corpus yields an estimate of the base rate, and every figure is given beside random selection \citep{williams2026shortcomings}.
-\item \emph{A reference tool.} Invalidator \citep{lecong2023invalidator}, whose replication package is public, is run on the same cases where the developer's correct program exists, which it needs and Overwatch does not. Detections, false alarms, running time and memory are reported side by side.
+\item \emph{Natural overfits,} for recall (H3, H5, H6): at least 200, collected from repository histories and from the transcripts of coding agents of several vendors, none written for this purpose. At a recall of 80\% this gives an interval of about $\pm 5.5$ points. Planted cases are reported separately.
+\item \emph{An ordinary sample,} for false alarms and precision (H2, H4): 100,000 functions drawn at random from open-source repositories that have tests. The tool runs on all of them. Every report is labelled, or a random 400 of them if there are more, each mixed with one unreported function so that a reviewer cannot tell which is which. Precision is the share of labelled reports that are overfitted; 400 reports give an interval of at most $\pm 5$ points, and with fewer than 30 reports H4's precision counts as not supported. No false report among 100,000 functions would bound the false-positive rate below 0.004\%.
+\item \emph{A base-rate sample:} 2,000 functions drawn at random from the ordinary sample and labelled without regard to the tool. If none is overfitted, the base rate is reported as below 0.2\% and is not estimated further. Precision on the ordinary sample does not depend on that estimate; Proposition~\ref{prop:baserate} is then used only to project it to populations with another base rate, such as the output of agents, for which the same three parts are drawn and reported separately.
+\end{itemize}
+This is about 3,000 functions to label. The remaining conditions are:
+\begin{itemize}
+\item \emph{Independent labels.} No label comes from Overwatch, from any of its steps, or from the model that serves as its judge. A function is labelled by evidence the tool does not use: held-out tests, the developers' later fix, formal verification against a hand-written specification \citep{nilizadeh2021true}, or two human reviewers who do not see the tool's output and whose agreement is reported.
+\item \emph{A reference tool.} Invalidator \citep{lecong2023invalidator}, whose replication package is public, is run on the cases where the developer's correct program exists, which it needs and Overwatch does not. Detections, false alarms, running time and memory are reported side by side.
 \item \emph{Frozen.} Corpus, labels, thresholds and analysis are fixed before the run. No rule or prompt is changed in response to it; development cases form a separate set.
-\item \emph{Sized.} By Proposition~\ref{prop:baserate}, bounding a false-positive rate by $\varphi_0$ takes about $3/\varphi_0$ clean functions.
 \end{itemize}
 The scripts and raw answers behind Table~\ref{tab:measured}, and those of the experiment, are to be archived with the corpus.
 
 \section{Limitations and conclusion}\label{sec:conclusion}
 
-The formal model treats a function in isolation with comparable outputs; state, concurrency and tests that assert on effects are outside it. Memorisation is one narrow form of overfitting, and the heuristic rules measured so far are narrower still. Editing the tests or attacking the harness are different failures that need a different check, such as a record the agent cannot edit \citep{ghosh2026truthgate}. A detector used as a gate becomes a target \citep{baker2025monitoring}, and each step of this one can be evaded by an author who sets out to.
+The formal model treats a function in isolation with comparable outputs; state, concurrency and tests that assert on effects are outside it. Special-casing in its checkable form is one narrow kind of evidence of overfitting, and the heuristic rules measured so far are narrower still. Editing the tests or attacking the harness are different failures that need a different check, such as a record the agent cannot edit \citep{ghosh2026truthgate}. A detector used as a gate becomes a target \citep{baker2025monitoring}, and each step of this one can be evaded by an author who sets out to.
 
-Whether a function overfits its tests is not determined by what the function and its tests do. Something must supply the intent, and a detector differs from another in where it takes it from and how openly. The candidate described here checks one property that needs no intent, says what that check leaves open, hands the rest to a reader of meaning, and keeps the two kinds of answer apart. We have shown that this is coherent and that the alternatives we know each lack something it has. We have not shown that it works. Seven hypotheses and a corpus judged outside the tool will decide that, and Overwatch is being built to run them.
+Whether a function overfits its tests is not determined by what the function and its tests do. Something must supply the intent, and a detector differs from another in where it takes it from and how openly. The candidate described here would check one property that needs no intent, says what that check leaves open, hands the rest to a reader of meaning, and keeps the two kinds of answer apart. We have argued that this is coherent and that the alternatives we know each lack something it would have. We have not shown that it works. Seven hypotheses, three of which can refute the method, and a corpus judged outside the tool will decide that, and Overwatch is being built to run them.
 
 \paragraph{Data and code.} Overwatch, its present corpus of planted cases and the source of this paper are in the Osprey repository, \url{https://github.com/Nimblesite/osprey}.
 
