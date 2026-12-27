@@ -39,6 +39,11 @@
 
    TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
    tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
+/- WITHDRAWN, do not sign: every theorem but `every_trace`. THE MIRROR RULE: `init`, `hold`, `release`,
+   `release_last` and `release_null` read the three functions back instruction by instruction, and `freed_is_final`
+   is about how the model's memory faults. They remain only as steps of `every_trace`. `spawned_fiber_is_freed` and
+   `used_channel_is_freed` pick the starting count themselves: no spawn or channel code is in them, so a spawn that
+   started with three holders would leave them true. -/
 import LlvmSubset
 import EmittedRuntime
 namespace EmittedFiberLifetime
