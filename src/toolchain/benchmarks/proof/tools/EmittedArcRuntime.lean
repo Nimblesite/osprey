@@ -160,7 +160,9 @@ local macro "one_owner_less" fits:term : tactic => `(tactic| (
   run_to_word
   rw [less_read, count_read $fits, one_less_fits $fits]
   run_to_word
-  rw [one_less_wraps $fits, count_read (Nat.lt_of_succ_lt $fits)]))
+  rw [one_less_wraps $fits]
+  run_to_word
+  rw [one_read, count_read $fits]))
 
 /-! ### `osp_mem_set_layout` -/
 

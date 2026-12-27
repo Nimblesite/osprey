@@ -53,6 +53,8 @@ runtime_object_command() {
 runtime_ir() {
   local cc=$1 ir=$2 object=$3 words
   shift 3
+  # [MATH-CODE-C] The one header the recipe generates: present before clang reads it.
+  make -s --no-print-directory -C "$root" src/toolchain/compiler/runtime/arc_count.h >&2 || return 1
   words=$(runtime_object_command "$object") || return 1
   # shellcheck disable=SC2086 # one word per line
   (cd "$root/src/toolchain/compiler" && "$cc" -S -emit-llvm $words "$@" -o "$ir")

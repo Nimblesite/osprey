@@ -127,3 +127,6 @@ src/toolchain/benchmarks/results/hf/
 # Playwright MCP page snapshots (tool output, never source)
 .playwright-mcp/
 
+
+# [MATH-CODE-C] Written by the runtime build from arc_count.lean.
+/src/toolchain/compiler/runtime/arc_count.h

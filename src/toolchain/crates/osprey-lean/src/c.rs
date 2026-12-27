@@ -211,7 +211,7 @@ fn block<'a>(
     match tail {
         Tail::Expr(expr) => out.extend([format!("{pad}return {};\n", show(cx, expr)?)]),
         Tail::If(test, yes, no) => {
-            out.extend([format!("{pad}if ({}) {{\n", show(cx, test)?)]);
+            out.extend([format!("{pad}if {} {{\n", condition(cx, test)?)]);
             block(cx, yes, depth + 1, &mut scope.clone(), out)?;
             out.extend([format!("{pad}}}\n")]);
             block(cx, no, depth, scope, out)?;
@@ -229,6 +229,16 @@ fn block<'a>(
         }
     }
     Ok(())
+}
+
+/// An `if`'s test in its one pair of parentheses. A binary term brings its
+/// own, and clang refuses an equality in two (`-Wparentheses-equality`).
+fn condition(cx: &Cx<'_>, test: &Expr) -> Result<String, Refusal> {
+    let shown = show(cx, test)?;
+    Ok(match test {
+        Expr::Binary(..) => shown,
+        _ => format!("({shown})"),
+    })
 }
 
 /// A `let` value as one C expression: an `if` is a conditional expression.

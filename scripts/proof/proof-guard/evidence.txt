@@ -28,6 +28,7 @@ c-record-layout | tested | cargo osprey-codegen lib | c_struct::c_layouts::recor
 c-record-layout | tested | cargo osprey-codegen lib | c_struct::c_layouts::records_are_laid_out_as_the_table_says | scripts/proof/proof-guard/breaks/c-record-layout-packed.patch
 c-record-layout | tested | cargo osprey-codegen lib | c_struct::c_layouts::records_are_laid_out_as_the_table_says | scripts/proof/proof-guard/breaks/c-record-layout-nested-alignment.patch
 c-record-layout | tested | cargo osprey-codegen lib | c_struct::c_layouts::records_are_laid_out_as_the_table_says | scripts/proof/proof-guard/breaks/c-record-layout-nested-offset.patch
+arc-count | tested | c memory_arc_tests | memory_arc_layout_tests.c check_size_table | scripts/proof/proof-guard/breaks/arc-count-frees-early.patch
 record-refusal | tested | cargo osprey-codegen lib | c_struct::tests::align_up_rejects_u64_overflow | scripts/proof/proof-guard/breaks/record-refusal-rounding.patch
 constant-overflow | tested | cargo osprey-types lib | arithmetic::tests::every_constant_operator_folds_to_the_exact_answer_or_reports_overflow | scripts/proof/proof-guard/breaks/constant-overflow-product.patch
 empty-row | tested | cargo osprey-types promises | empty_rows::a_static_handler_lets_no_unfinished_work_out | scripts/proof/proof-guard/breaks/empty-row-payload-unseen.patch

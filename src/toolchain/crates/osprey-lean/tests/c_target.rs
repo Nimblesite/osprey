@@ -29,9 +29,9 @@ int main(void) {
   for (int i = 0; i < 11; i++) {
     for (int j = 0; j < 11; j++) {
       int64_t a = edges[i], b = edges[j];
-      printf("%lld %lld %d %lld %lld %lld\n", (long long)t_mix(a, b), (long long)t_quotient(a, b),
+      printf("%lld %lld %d %lld %lld %lld %lld\n", (long long)t_mix(a, b), (long long)t_quotient(a, b),
              (int)t_between(a, b), (long long)t_pick(a, b), (long long)t_choose(a > b, a, b),
-             (long long)T_LEAST);
+             (long long)T_LEAST, (long long)t_same(a, b));
     }
   }
   return 0;
@@ -88,25 +88,26 @@ fn expected() -> String {
         let (picked, chosen) = (pick(a, b), choose(a > b, a));
         writeln!(
             out,
-            "{mixed} {divided} {inside} {picked} {chosen} {}",
-            i64::MIN
+            "{mixed} {divided} {inside} {picked} {chosen} {} {}",
+            i64::MIN,
+            i32::from(a == b)
         )
         .expect("a String takes every write");
     }
     out
 }
 
-/// The program made of `generated` and the driver, built with every warning
-/// an error and undefined behaviour fatal, then run: what it printed.
-fn run_c(generated: &str) -> String {
-    let dir = std::env::temp_dir().join(format!("osprey-lean-c-{}", std::process::id()));
+/// The program made of `generated` and the driver, built by `compiler` with
+/// every warning an error and undefined behaviour fatal, then run: what it
+/// printed.
+fn run_c(compiler: &str, generated: &str) -> String {
+    let dir = std::env::temp_dir().join(format!("osprey-lean-c-{compiler}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("a scratch folder");
     let (source, binary) = (dir.join("cases.c"), dir.join("cases"));
     let text = format!(
         "#include <stdbool.h>\n#include <stdint.h>\n#include <stdio.h>\n{generated}{DRIVER}"
     );
     std::fs::write(&source, text).expect("the C source is written");
-    let compiler = std::env::var("CC").unwrap_or_else(|_| "cc".to_owned());
     let built = Command::new(compiler)
         .args([
             "-std=c11",
@@ -116,7 +117,8 @@ fn run_c(generated: &str) -> String {
             "-Werror",
             "-fsanitize=undefined",
         ])
-        .arg("-fno-sanitize-recover=all")
+        // Trap rather than report: a clang without compiler-rt links it too.
+        .arg("-fsanitize-trap=undefined")
         .arg(&source)
         .arg("-o")
         .arg(&binary)
@@ -145,12 +147,18 @@ fn generated_c_computes_what_the_lean_means_on_every_boundary_pair() {
         qualifier: "static",
     };
     let generated = lean.c(style).expect("the C target takes every case");
-    let (seen, wanted) = (run_c(&generated), expected());
-    assert_eq!(seen.lines().count(), EDGES.len() * EDGES.len());
-    for ((got, want), (a, b)) in seen.lines().zip(wanted.lines()).zip(pairs()) {
-        assert_eq!(
-            got, want,
-            "a = {a}, b = {b}: mix quotient between pick choose least"
-        );
+    // The build's compiler, and clang, which warns where GCC does not and
+    // builds the macOS runtime.
+    let default = std::env::var("CC").unwrap_or_else(|_| "cc".to_owned());
+    let wanted = expected();
+    for compiler in [default.as_str(), "clang"] {
+        let seen = run_c(compiler, &generated);
+        assert_eq!(seen.lines().count(), EDGES.len() * EDGES.len());
+        for ((got, want), (a, b)) in seen.lines().zip(wanted.lines()).zip(pairs()) {
+            assert_eq!(
+                got, want,
+                "{compiler}: a = {a}, b = {b}: mix quotient between pick choose least same"
+            );
+        }
     }
 }
