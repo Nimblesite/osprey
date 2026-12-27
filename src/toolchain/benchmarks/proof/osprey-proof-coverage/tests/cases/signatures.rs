@@ -300,3 +300,13 @@ fn a_line_that_is_no_signature_stops_everything() {
         assert!(text.contains(why), "{why} in {text}");
     }
 }
+
+#[test]
+fn the_width_of_a_word_is_no_operand() {
+    use osprey_proof_coverage::signatures::{is_ordinary, operands};
+    let of_words = "Nat BitVec BitVec";
+    assert!(is_ordinary(operands(of_words, "64 23 7")));
+    assert!(!is_ordinary(operands(of_words, "64 23 1")));
+    assert!(!is_ordinary(operands(of_words, "23 64 7")));
+    assert!(!is_ordinary(operands("Nat Nat", "64 23")));
+}
