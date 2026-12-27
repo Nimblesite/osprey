@@ -19,7 +19,7 @@
 // The last holder to let go frees it through its own `free`. Spawn starts with
 // two holders, the handle and the runner; a channel with one, its handle.
 // src/toolchain/benchmarks/proof/tools/EmittedFiberLifetime.lean proves, on the
-// compiled `held_init`, `held_hold` and `held_release` called one after another,
+// release build's `held_init`, `held_hold` and `held_release` called one after another,
 // that the object is freed exactly when its last holder lets go and is not touched
 // after. That only holders call them, and with those two counts, is assumed.
 //
@@ -51,19 +51,21 @@ typedef struct HeldHandle {
 // Objects whose handles died, waiting for the runtime to drop their holds.
 static _Atomic(Held *) dead_handles;
 
-static void held_init(Held *held, int64_t holders, void (*free_held)(Held *)) {
+// The three are never inlined: the archive keeps them as functions of their own,
+// which is what the proof of them is about.
+__attribute__((noinline)) static void held_init(Held *held, int64_t holders, void (*free_held)(Held *)) {
   atomic_init(&held->holders, holders);
   held->dead_next = NULL;
   held->free = free_held;
 }
 
-static void held_hold(Held *held) {
+__attribute__((noinline)) static void held_hold(Held *held) {
   atomic_fetch_add_explicit(&held->holders, 1, memory_order_relaxed);
 }
 
 // Lets go of one hold; the last one frees. The release order makes every
 // earlier holder's writes visible to the one that frees.
-static void held_release(Held *held) {
+__attribute__((noinline)) static void held_release(Held *held) {
   if (held && atomic_fetch_sub_explicit(&held->holders, 1, memory_order_acq_rel) == 1) {
     held->free(held);
   }

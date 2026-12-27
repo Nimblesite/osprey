@@ -23,7 +23,8 @@
 #                    that never ends is undefined. A theorem says nothing about a
 #                    run that does not end. The other loop hints steer the
 #                    optimiser alone; any hint not listed stops the gate.
-#   one_thread       a thread-local global is one cell: the run is one thread's.
+#   one_thread       a thread-local global is one cell, and nobody else writes to
+#                    memory read as `volatile` or atomic: the run is one thread's.
 spell_promises() {
   awk '
     function refuse(why) { print "ir-import: line " FNR ": " why ": " $0 > "/dev/stderr"; refused = 1; exit 1 }
@@ -58,7 +59,7 @@ spell_promises() {
       }
       next
     }
-    / @llvm\.threadlocal\.address/ { assumed["one_thread"] = 1 }
+    / @llvm\.threadlocal\.address/ || /^  .*(load|store) (volatile|atomic) / || /^  .*(cmpxchg|atomicrmw) / { assumed["one_thread"] = 1 }
     /^ .*, !tbaa ![0-9]+/ { gsub(/, !tbaa ![0-9]+/, ""); assumed["strict_aliasing"] = 1 }
     /^ .*, !llvm\.loop ![0-9]+/ {
       node = $0; sub(/^.*, !llvm\.loop /, "", node); sub(/[^!0-9].*$/, "", node)
