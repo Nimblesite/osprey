@@ -1,7 +1,7 @@
 //! Writes the terms of a tree source as Rust expressions.
 
 use super::emit::{functions_last, Lines};
-use super::types::{binder, item_of, Cx, Held, Scope};
+use super::types::{binder, item_of, mentions, Cx, Held, Scope};
 use super::{refused, Def, Op, Pattern, Term, Ty};
 use crate::refusal::Refusal;
 use crate::rust_names::spelled;
@@ -167,6 +167,10 @@ impl Cx<'_> {
 
     fn call(&self, scope: &Scope, name: &str, arguments: &[Term]) -> Result<String, Refusal> {
         if let Some((Ty::Function(params, _), _)) = scope.find(name) {
+            if arguments.iter().any(|argument| mentions(argument, name)) {
+                let why = format!("it calls `{name}` while it works out what to give `{name}`; bind that with `let` first");
+                return Err(refused(self.def, why));
+            }
             let mut given = Vec::with_capacity(arguments.len());
             for (argument, ty) in arguments.iter().zip(params) {
                 given.push(self.borrow(scope, argument, ty)?);
