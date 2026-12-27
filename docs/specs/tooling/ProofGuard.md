@@ -136,7 +136,7 @@ A theorem that passes the tool counts only when two agents have signed that it p
 - **Break:** a patch in `signed-breaks/` that changes the shipped code and nothing else. The broken code has to compile. In a Lean source the patch belongs to the definition that it changes, wherever that stands: of the lines around the change only those of the same definition have to fit.
 - **Input:** the arguments for which the break changes the answer, such as `23456 7`.
 
-A signature is no stored result. [`signed-breaks.sh`](../../../scripts/proof/signed-breaks.sh) applies every break in every run. The function has to give another answer for the input, and Lean has to find numbers for which the theorem is false on the broken code. A proof that merely stops compiling shows nothing, because a harmless change does that too.
+A signature is no stored result. [`signed-breaks.sh`](../../../scripts/proof/signed-breaks.sh) applies every break in every run. The function has to give another answer for the input, and the theorem has to be false on the broken code for the numbers of that same input, in whatever order it takes them. No other input is tried. A proof that merely stops compiling shows nothing, because a harmless change does that too.
 
 The two breaks make different code, and at least one changes the answer for an ordinary input: no 0, 1, -1, power of two or end of a type. The width that a function over words takes first is no operand and may be 64. A function that takes only flags has no ordinary input, so its two breaks have to change the answer for different flags. The tool reads the types from the function.
 
@@ -144,14 +144,14 @@ The two breaks make different code, and at least one changes the answer for an o
 
 **Before you push:** commit your signatures and run [`check-signatures.sh`](../../../scripts/proof/check-signatures.sh). It does with each new one what a complete run does, and names every one that a run would reject, with the reason.
 
-**Assumptions ([PROOF-GUARD-ASSUMES]):** A theorem that assumes what the shipped code is not shown to check scores zero, however many have signed it. `Audit.lean` lists each assumption of a theorem, also one behind a definition of the proof files, in one part of an `∧` or in the type of an argument, such as `Fin 9`. The author names what makes it true in the comment above the theorem, on a line `Given <assumption>: <theorem>` or `Given <assumption>: <path>#<function>`. An assumption that a rule of the shipped code answers `true` names that rule by itself. The score tool refuses the theorem when an assumption names:
+**Assumptions ([PROOF-GUARD-ASSUMES]):** A theorem that assumes what the shipped code is not shown to check scores zero, however many have signed it. `Audit.lean` lists each assumption of a theorem, also one behind a definition of the proof files, in one part of an `∧` or in the type of an argument, such as `Fin 9`. One inside the claim is listed under the name `claim`: `n < 9 → …` below an `id`, an `∃` or an `↔`, and every `∨`, `if`, `match` or denied `∧` of which one part speaks of the code and another doesn't. The author names what makes it true in the comment above the theorem, on a line `Given <assumption>: <theorem>` or `Given <assumption>: <path>#<function>`. An assumption that a rule of the shipped code answers `true` names that rule by itself. The score tool refuses the theorem when an assumption names:
 
 - nothing
 - a function that the file does not define, or that is in a test or anything else that does not ship
 - a theorem that this run did not find to be about shipped code, that stands on this one, or whose own assumptions fail here
 - a rule that no shipped code calls
 
-A `Given` line that was not there, or named something else, when a signature was made voids that signature. **Not checked:** an assumption written as `¬ a ∨ b` or `if a then b else True`, and whether the named check really makes the assumption true. Both are for the signers to judge.
+A `Given` line that was not there, or named something else, when a signature was made voids that signature. **Not checked:** an assumption hidden in arithmetic, such as a factor that is 0 for some numbers, and whether the named check really makes the assumption true. Both are for the signers to judge.
 
 **Refused:** a line `# refused: <namespace>: <theorem>, <theorem>: <why>` in the same file takes a theorem out for good, whoever signs it. An auditor writes one for a theorem that breaks the third [rule](#rules-proof-guard-rules). Every break of the code makes a mirror false, so no break can find it. `tree_add_iff` was one: the code says `(groupInSet || parentInSet) && !isSelf && !alreadyInSet`, and the theorem said that it is true exactly when those same conditions hold. A function whose only theorem is refused is unproven.
 
