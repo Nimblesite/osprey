@@ -13,13 +13,14 @@
 // Pull in the real prototypes first, THEN shadow the names. Because this header
 // is force-included before the unit's own `#include <stdlib.h>`, the later
 // include is a no-op (guarded) and never re-declares through the macros.
+#include "ownership_mark.h"
 #include <stdint.h>
 #include <stdlib.h>
 
 void *osp_gc_malloc(size_t size);
 void *osp_gc_calloc(size_t n, size_t size);
 void *osp_gc_realloc(void *old, size_t size);
-void osp_gc_free(void *p);
+OSP_OWNERSHIP void osp_gc_free(void *p);
 // One locked allocation carrying the block's layout (memory_gc.c, #516).
 void *osp_gc_alloc_layout(size_t size, int64_t layout, int clear);
 

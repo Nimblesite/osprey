@@ -8,6 +8,7 @@
 #ifndef OSPREY_FIBER_API_H
 #define OSPREY_FIBER_API_H
 
+#include "ownership_mark.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -15,7 +16,7 @@ typedef struct Fiber Fiber;
 
 Fiber *fiber_spawn_env(int64_t (*fn)(void *), void *env);
 int64_t fiber_join(Fiber *fiber);
-void fiber_release(Fiber *fiber);
+OSP_OWNERSHIP void fiber_release(Fiber *fiber);
 
 // What every spawn asks for first: one fiber record.
 extern const size_t fiber_record_bytes;
@@ -55,7 +56,7 @@ typedef struct {
   void (*take)(void *owner);
   void *owner;
 } FiberTurn;
-void fiber_turn_hold(FiberTurn turn);
+OSP_OWNERSHIP void fiber_turn_hold(FiberTurn turn);
 // No thread gives its turn up from here on. A program calls it when it hands C an Osprey
 // function: a wait inside that function is a wait inside the C library that called it.
 void fiber_turn_pin(void);

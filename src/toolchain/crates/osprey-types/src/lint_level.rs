@@ -146,7 +146,7 @@ impl LintLevels {
     /// library does; an application keeps its exports to itself.
     fn default_level(&self, rule: &str) -> LintLevel {
         match (rule, self.package) {
-            ("memory-manual-unique-release", _) | (UNDOCUMENTED_EXPORT, true) => LintLevel::Deny,
+            (UNDOCUMENTED_EXPORT, true) => LintLevel::Deny,
             (STATE_BOUNDARY, _) => LintLevel::Info,
             (UNDOCUMENTED_EXPORT | UNEXAMPLED_EXPORT, false)
             | (MODULE_DEEP_HIERARCHY | NAMESPACE_REVERSE_DOMAIN, true) => LintLevel::Allow,

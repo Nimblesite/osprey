@@ -17,6 +17,7 @@ const ABI: &str = "osprey_python_abi";
 const BRIDGE: &str = include_str!("../../../compiler/runtime/python_bridge.c");
 const BRIDGE_HEADER: &str = include_str!("../../../compiler/runtime/python_bridge.h");
 const MEMORY_HEADER: &str = include_str!("../../../compiler/runtime/memory_hooks.h");
+const OWNERSHIP_HEADER: &str = include_str!("../../../compiler/runtime/ownership_mark.h");
 const COMPILE_FLAGS: &[&str] = &[
     "-O2",
     "-fPIC",
@@ -144,6 +145,7 @@ fn write_sources(
     write(&bridge, &bridge_source(abi)?)?;
     write(&scratch.path.join("python_bridge.h"), BRIDGE_HEADER)?;
     write(&scratch.path.join("memory_hooks.h"), MEMORY_HEADER)?;
+    write(&scratch.path.join("ownership_mark.h"), OWNERSHIP_HEADER)?;
     Ok((ll, bridge))
 }
 
