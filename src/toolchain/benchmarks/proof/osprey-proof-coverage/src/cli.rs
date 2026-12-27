@@ -3,7 +3,7 @@
 
 use crate::gates::{self, read};
 use crate::release::{self, Release};
-use crate::report::Report;
+use crate::report::{Function, Report};
 use crate::{
     answers, break_ir, breaks, compiled, evidence, features, generated, kinds, projects,
     signatures, sum, units,
@@ -19,8 +19,9 @@ usage: proof-coverage [--repo DIR] rust <crate-dir>
        proof-coverage [--repo DIR] osprey <package-dir>
        proof-coverage [--repo DIR] ir <rows.txt> --program <file.osp> --memory <backend>
        proof-coverage [--repo DIR] repo --osprey <osprey> --ir-lean <ir_lean> --mlir-bin <dir> --out <dir>
+       proof-coverage [--repo DIR] generated <out-dir>
        proof-coverage [--repo DIR] crosscheck <report-dir>
-       proof-coverage [--repo DIR] kinds
+       proof-coverage [--repo DIR] kinds [--generated]
        proof-coverage [--repo DIR] to-sign
        proof-coverage [--repo DIR] hashes
        proof-coverage [--repo DIR] code-hash <file.lean>
@@ -32,7 +33,9 @@ crate, the C runtime, every Osprey package, every language feature and every
 program a proof gate proves, running the program through osprey --llvm,
 mlir-translate, mlir-opt and ir_lean itself. It counts a theorem only when the
 proof guard answered that it is about the function (target/proof/lemmas), then fails unless every proved function agrees with the gates' own runs, which
-`crosscheck` checks again for saved reports.";
+`crosscheck` checks again for saved reports. `generated` measures only the code that a build
+writes from Lean, and `kinds --generated` only the theorems about it: no theorem about
+compiled code is in either.";
 
 /// `proof-coverage-sum` usage.
 pub const SUM_USAGE: &str = "\
@@ -94,9 +97,13 @@ pub fn measure(args: &[String]) -> Result<String, String> {
                 .ok_or_else(|| format!("no gate {name}"))?;
             break_ir::write(&repo, gate, &release, Path::new(out))
         }
-        [command] if command == "kinds" => {
-            let gates = gates::load(&repo)?;
-            let judged = kinds::judge(&repo, &gates)?;
+        [command, out] if command == "generated" => generated_code(&repo, Path::new(out)),
+        [command, only @ ..] if command == "kinds" && matches!(only, [] | [_]) => {
+            let judged = match only {
+                [] => kinds::judge(&repo, &gates::load(&repo)?)?,
+                [flag] if flag == "--generated" => kinds::judge_generated(&repo)?,
+                _ => return Err(MEASURE_USAGE.to_owned()),
+            };
             let wrong = judged.iter().any(|j| j.fault().is_some());
             let text = kinds::text(&judged);
             if wrong {
@@ -232,7 +239,35 @@ fn json(report: &Report) -> Result<String, String> {
 /// replacing the reports of an earlier run so a unit that no longer exists is
 /// never summed, then fails unless the proved functions agree exactly with
 /// what each gate's own run proved ([PROOF-COVERAGE-CROSSCHECK]).
-fn whole_repo(repo: &Path, tools: &Tools, out: &Path) -> Result<String, String> {
+/// Writes a report for everything that a build writes from Lean, with all the
+/// code of its project beside it. No theorem about compiled code counts here.
+fn generated_code(repo: &Path, out: &Path) -> Result<String, String> {
+    empty(out)?;
+    let run_name = evidence::run(repo)?;
+    let mut reports = Vec::new();
+    for dir in workspace_crates(repo)? {
+        reports.push(units::rust_crate(repo, &dir)?);
+    }
+    reports.push(units::c_library(repo, &repo.join(RUNTIME_DIR), &[])?);
+    reports.extend(generated::packages(repo)?);
+    reports.push(generated::editor(repo)?);
+    save_reports(reports, &run_name, out)
+}
+
+/// Writes every report of the run and lists the files.
+fn save_reports(mut reports: Vec<Report>, run_name: &str, out: &Path) -> Result<String, String> {
+    for report in &mut reports {
+        run_name.clone_into(&mut report.run);
+    }
+    let written = reports
+        .iter()
+        .map(|r| write(out, r))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(written.join("\n") + "\n")
+}
+
+/// The folder `out` without the reports of an earlier run.
+fn empty(out: &Path) -> Result<(), String> {
     fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     for stale in fs::read_dir(out)
         .map_err(|e| format!("{}: {e}", out.display()))?
@@ -243,6 +278,11 @@ fn whole_repo(repo: &Path, tools: &Tools, out: &Path) -> Result<String, String> 
             fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         }
     }
+    Ok(())
+}
+
+fn whole_repo(repo: &Path, tools: &Tools, out: &Path) -> Result<String, String> {
+    empty(out)?;
     let run_name = evidence::run(repo)?;
     let gates = answers::confirmed(repo, gates::load(repo)?)?;
     let mut reports = Vec::new();
@@ -252,7 +292,8 @@ fn whole_repo(repo: &Path, tools: &Tools, out: &Path) -> Result<String, String> 
     let release = Release::load(repo, &gates)?;
     let runtime = units::c_library(repo, &repo.join(RUNTIME_DIR), &gates)?;
     let mut runtime = release::confirmed(runtime, &release);
-    for function in &mut runtime.functions {
+    let compiled = |f: &&mut Function| !generated::is_generated(f);
+    for function in runtime.functions.iter_mut().filter(compiled) {
         let name = function.name.clone();
         compiled::hold(repo, &gates, function, &name)?;
     }
@@ -273,15 +314,8 @@ fn whole_repo(repo: &Path, tools: &Tools, out: &Path) -> Result<String, String> 
         }
         reports.push(program.recomputed());
     }
-    for report in &mut reports {
-        report.run.clone_from(&run_name);
-    }
-    let written = reports
-        .iter()
-        .map(|r| write(out, r))
-        .collect::<Result<Vec<_>, _>>()?;
     crate::crosscheck::check(repo, &gates, &reports)?;
-    Ok(written.join("\n") + "\n")
+    save_reports(reports, &run_name, out)
 }
 
 /// The directory of every workspace member, from `cargo metadata`.
