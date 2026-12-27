@@ -63,6 +63,10 @@ pub struct Function {
     /// The release targets that ship what a gate proved.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub targets: Vec<String>,
+    /// The proofs that pass every check of the tool and that two agents have not
+    /// signed. They raise no score [PROOF-GUARD-SIGNED].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unsigned: Vec<String>,
     /// The forms of a language feature that are proven
     /// [PROOF-COVERAGE-FEATURES].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -86,6 +90,7 @@ impl Function {
             other_build: Vec::new(),
             same_ir: false,
             targets: Vec::new(),
+            unsigned: Vec::new(),
             forms: Vec::new(),
         }
     }

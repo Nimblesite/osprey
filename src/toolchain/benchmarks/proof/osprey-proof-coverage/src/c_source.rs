@@ -29,6 +29,17 @@ enum Lexeme {
     Directive,
 }
 
+/// Every name that C source calls, or passes to a macro as a call: an identifier
+/// with an opening parenthesis after it, outside comments and literals.
+#[must_use]
+pub fn calls(source: &str) -> Vec<String> {
+    let clean = sanitize(source);
+    clean
+        .match_indices('(')
+        .filter_map(|(open, _)| identifier_before(&clean, open))
+        .collect()
+}
+
 /// The source with comments, literals and preprocessor lines blanked.
 #[must_use]
 pub fn sanitize(source: &str) -> String {

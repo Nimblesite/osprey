@@ -22,7 +22,7 @@ broken() {
   cp "$root/$source" "$dir/$source"
   [ "$(git -C "$root" apply --numstat "$patch" 2> /dev/null | cut -f3)" = "$source" ] || { echo "its break has to change $source and nothing else"; return; }
   (cd "$dir" && patch -sp1 -F0 < "$root/$patch") > "$dir/log" 2>&1 || { echo "its break does not apply to the code as it is"; return; }
-  (cd "$dir" && lean -o "$module.olean" "$source") > "$dir/log" 2>&1 || { echo "the broken code does not compile"; return; }
+  (cd "$dir" && LEAN_PATH="$shipped:$lean_path" lean -o "$module.olean" "$source") > "$dir/log" 2>&1 || { echo "the broken code does not compile"; return; }
   before=$(asks "$shipped" --answer "$input" "$module" "$function" 2> "$dir/log") || { echo "$function does not answer for $input: $(tail -1 "$dir/log")"; return; }
   after=$(asks "$dir" --answer "$input" "$module" "$function" 2> "$dir/log") || { echo "the broken $function does not answer for $input: $(tail -1 "$dir/log")"; return; }
   [ "$before" != "$after" ] || { echo "its break does not change the answer of $function for $input"; return; }

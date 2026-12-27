@@ -12,7 +12,7 @@ source "$root/scripts/proof/own-check.sh"
 # try_break FOLDER SOURCE_MODULE NAMESPACE PROOFS DEFINITION/BREAK: what the theorems say of that broken copy.
 try_break() {
   local dir=$1/breaks/$5 name=$2
-  (cd "$dir" && lean -o "$name.olean" "$name.lean") > "$dir/log" 2>&1 \
+  (cd "$dir" && LEAN_PATH="$1:$lean_path" lean -o "$name.olean" "$name.lean") > "$dir/log" 2>&1 \
     || { cat "$dir/log" >&2; echo "source-proof-check: $5 does not compile, so it breaks nothing" >&2; return 1; }
   # shellcheck disable=SC2046 # one word for each theorem
   LEAN_PATH="$dir:$1:$work:$lean_path" lean --run "$guard/Breaks.lean" "$4" "$3.${5%%/*}" $(asked "$4") \
@@ -28,7 +28,7 @@ check() {
   rm -rf "$out"
   mkdir -p "$out/breaks"
   : > "$found"
-  if ! (cd "$(dirname "$root/$source")" && lean -o "$out/$name.olean" "$name.lean") > "$out/source.log" 2>&1; then
+  if ! prove "$name" "$out" > "$out/source.log" 2>&1; then
     unproven "$proofs" "Lean does not accept the source: $(why "$out/source.log")"
   else
     question "$proofs" "$out" "$name"

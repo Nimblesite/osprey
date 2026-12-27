@@ -4,6 +4,7 @@
 
 use crate::gates::{mentions, Declaration};
 use osprey_ast::{walk_program, AstVisitor, Expr};
+use std::collections::BTreeSet;
 use syn::visit::Visit;
 
 /// What some sources call by a path: `[ScoreMath, isClose]`.
@@ -27,6 +28,33 @@ impl Calls {
         let file = syn::parse_file(text).map_err(|e| e.to_string())?;
         RustCalls(self).visit_file(&file);
         Ok(())
+    }
+
+    /// Adds what C sources call of the functions that a build has `written` from
+    /// the Lean source `module`. The build puts one prefix before every name, and
+    /// it is the one under which most of them are called.
+    pub fn c(&mut self, module: &str, written: &[(String, u64)], called: &[String]) {
+        let under = |prefix: &str| -> Vec<&String> {
+            let names = written.iter().map(|(name, _)| name);
+            names
+                .filter(|name| called.contains(&format!("{prefix}{name}")))
+                .collect()
+        };
+        let prefixes: BTreeSet<&str> = written
+            .iter()
+            .flat_map(|(name, _)| {
+                called
+                    .iter()
+                    .filter_map(move |c| c.strip_suffix(name.as_str()))
+            })
+            .filter(|prefix| prefix.ends_with('_'))
+            .collect();
+        let most = prefixes.into_iter().map(under).max_by_key(Vec::len);
+        self.paths.extend(
+            most.unwrap_or_default()
+                .into_iter()
+                .map(|name| vec![module.to_owned(), name.clone()]),
+        );
     }
 
     /// Whether something calls `name` of the generated module `module`.

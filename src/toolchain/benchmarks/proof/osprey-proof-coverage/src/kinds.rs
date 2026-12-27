@@ -237,6 +237,25 @@ pub fn judge(repo: &Path, gates: &[Gate]) -> Result<Vec<Judged>, String> {
     Ok(judged)
 }
 
+/// The proof hash and code hash of every proof file about a Lean source. They need no run, so a signer can have them first.
+///
+/// # Errors
+/// If the manifest, a proof or a source cannot be read.
+pub fn hashes(repo: &Path) -> Result<String, String> {
+    let mut text = String::new();
+    for entry in manifest::load(repo)?
+        .iter()
+        .filter(|e| e.kind == manifest::PROVES_SOURCE)
+    {
+        let signed = Signed::of(repo, entry, &[])?;
+        text.push_str(&format!(
+            "{} | {} | {} | {}\n",
+            entry.path, entry.evidence, signed.proof_hash, signed.code_hash
+        ));
+    }
+    Ok(text)
+}
+
 /// One line to complete for each theorem that passes this tool: what it covers,
 /// and the hashes that somebody who signs it signs.
 ///
