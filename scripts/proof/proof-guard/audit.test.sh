@@ -40,6 +40,36 @@ theorem odd_only (n : Nat) (h : n % 2 = 1) : double n % 4 = 2 := by unfold doubl
 theorem any (n : Nat) : double n = 2 * n := by unfold double; omega
 theorem any_real (n : Nat) (h : 1 ≤ n) : half n < n := by unfold half; omega
 EOF
+# [PROOF-GUARD-RESTATES] [PROOF-GUARD-IF-FALSE] Rules like the runtime's, with the theorems that once counted for them.
+cat > Rules32.lean <<'EOF'
+def treeAdd (groupInSet parentInSet isSelf alreadyInSet : Bool) : Bool := (groupInSet || parentInSet) && !isSelf && !alreadyInSet
+def fillTail (made kind : Bool) (own count : Int64) : Bool := made && kind && own >= 2 && count < 32
+def hasRoom (count capacity : Int64) : Bool := count < capacity
+def afterShare (_own : Int64) : Int64 := 0
+def outcome (known done : Bool) : Int64 := if known then (if done then 1 else 2) else 0
+def capped (n : Nat) : Nat := if n * 2 < 100 then n * 2 else 100
+EOF
+cat > Mirrors.lean <<'EOF'
+import Rules32
+theorem tree_add_iff (g p s a : Bool) : treeAdd g p s a = true ↔ (g = true ∨ p = true) ∧ s = false ∧ a = false := by
+  cases g <;> cases p <;> cases s <;> cases a <;> decide
+theorem fill_tail_iff (m k : Bool) (own count : Int64) :
+    fillTail m k own count = true ↔ m = true ∧ k = true ∧ (2 : Int64).toInt ≤ own.toInt ∧ count.toInt < (32 : Int64).toInt := by
+  simp only [fillTail, Bool.and_eq_true, decide_eq_true_eq, ge_iff_le, and_assoc, Int64.lt_iff_toInt_lt, Int64.le_iff_toInt_le]
+/-- If false:   -/
+theorem guard_room_iff (count capacity : Int64) : hasRoom count capacity = true ↔ count.toInt < capacity.toInt := by
+  simp [hasRoom, Int64.lt_iff_toInt_lt]
+/-- If false: a caller is told that a process it doesn't own has ended. -/
+theorem outcome_exact (known done : Bool) : outcome known done = if known = false then 0 else if done = true then 1 else 2 := by
+  cases known <;> cases done <;> rfl
+/-- After a share nobody may write.
+
+If false: one holder of a list sees another's append. -/
+theorem share_revokes_every_write (m k : Bool) (own count : Int64) : fillTail m k (afterShare own) count = false := by
+  simp [fillTail, afterShare]
+/-- If false: an append writes past the end of the list's memory. -/
+theorem next_cap_grows_and_fits (n : Nat) (h : 0 < n) (fits : n < 100) : n < capped n ∧ capped n ≤ 100 := by unfold capped; split <;> omega
+EOF
 cat > Fakes.lean <<'EOF'
 import Shipped
 import Std.Tactic.BVDecide
@@ -180,7 +210,8 @@ EOF
 export LEAN_PATH=$work
 compile() { lean -o "$1.olean" "$1.lean" > "$1.log" 2>&1 || { cat "$1.log"; echo "audit.test: $1.lean does not compile"; exit 1; }; }
 compile Shipped
-for module in Honest Chosen Fakes Unchecked Unimported Model ModelFakes NoTable Empty OneOnly Tool \
+compile Rules32
+for module in Honest Chosen Mirrors Fakes Unchecked Unimported Model ModelFakes NoTable Empty OneOnly Tool \
   Library Stands LibraryFakes Harness Through Apart Printer Silent Rules RuleFakes; do compile "$module"; done
 # One process for each job, as in proof-guard.sh. Fails when any of them does.
 audit() {
@@ -193,9 +224,10 @@ audit() {
 cases=$((cases + 1))
 export PROOF_GUARD_LEMMAS=$work/lemmas
 # A condemned file elsewhere may have the name of a proof or of a library module (Through, Library).
-audit proves:Honest:Shipped proves:Chosen:Shipped covers:Shipped:Honest replays:Model: lemmas::Library::Library proves:Stands:Shipped:Library proves:Through:Shipped::Through replays:Apart:Printer:Library replays:Rules::Library,Apart \
+audit proves:Honest:Shipped proves:Chosen:Shipped proves:Mirrors:Rules32 covers:Shipped:Honest covers:Shipped:OneOnly replays:Model: lemmas::Library::Library proves:Stands:Shipped:Library proves:Through:Shipped::Through replays:Apart:Printer:Library replays:Rules::Library,Apart \
   || { bad "honest proofs were refused"; cat out; }
-for words in 'Honest: 3 theorems about [Shipped], 1 lemmas under them' 'theorems name 2 of 2 shipped definitions' 'Model: 4 theorems about the table it prints' \
+for words in 'Honest: 3 theorems about [Shipped], 1 lemmas under them' 'theorems name 2 of 2 shipped definitions' \
+  'Shipped: half is UNPROVEN: no theorem is about it' 'theorems name 1 of 2 shipped definitions' 'Model: 4 theorems about the table it prints' \
   'the library holds 2 theorems in 1 modules, all checked again' 'Stands: 1 theorems about [Shipped]' 'Through: 1 theorems about [Shipped]' 'Apart: 1 theorems about the table' 'Rules: 1 theorems about the table'; do
   cases=$((cases + 1)); grep -qF -- "$words" out || { bad "no '$words'"; cat out; }
 done
@@ -212,6 +244,13 @@ cases=$((cases + 1))
 cases=$((cases + 1))
 [ "$(sed -n 's/^general\t\([a-z_]*\).*/\1/p' "$PROOF_GUARD_LEMMAS/Chosen.answer" | sort | paste -sd' ' -)" = 'any any_real' ] \
   || { bad "a proof of chosen inputs was taken for one of any input"; cat "$PROOF_GUARD_LEMMAS/Chosen.answer"; }
+# listed WORD NAMES: the answer about Mirrors lists exactly these theorems under that word.
+listed() {
+  cases=$((cases + 1))
+  [ "$(sed -n "s/^$1\t\([a-z_]*\).*/\1/p" "$PROOF_GUARD_LEMMAS/Mirrors.answer" | LC_ALL=C sort | paste -sd' ' -)" = "$2" ] || { bad "$1 is not '$2'"; cat "$PROOF_GUARD_LEMMAS/Mirrors.answer"; }
+}
+listed restates 'fill_tail_iff guard_room_iff outcome_exact tree_add_iff'
+listed unexplained 'fill_tail_iff guard_room_iff tree_add_iff'
 cases=$((cases + 1))
 [ ! -e "$PROOF_GUARD_LEMMAS/Model.answer" ] || bad "a model got an answer that a score could count"
 cases=$((cases + 1))
@@ -222,7 +261,7 @@ if audit proves:Fakes:Shipped; then bad "the fakes passed"; fi
 cp out fakes
 # One fake in a file, such as a copy of the code marked as real, and no theorem in it is an answer.
 cases=$((cases + 1)); if grep '^about' "$PROOF_GUARD_LEMMAS/Fakes.answer"; then bad "a theorem beside a fake could be counted"; fi
-for job in proves:Unchecked:Shipped proves:Unimported:Shipped replays:ModelFakes: replays:NoTable: proves:Empty:Shipped covers:Shipped:OneOnly tool:Tool: proves:Honest: \
+for job in proves:Unchecked:Shipped proves:Unimported:Shipped replays:ModelFakes: replays:NoTable: proves:Empty:Shipped tool:Tool: proves:Honest: \
   lemmas::LibraryFakes,Library lemmas::Stands::Library proves:Through:Shipped::Harness replays:Apart:Silent replays:RuleFakes::Library replays:Rules:; do
   cases=$((cases + 1))
   if audit "$job"; then bad "$job passed"; fi
@@ -256,7 +295,6 @@ said "Unchecked: Lean's kernel refuses kernelSkipped"
 said 'Unimported does not import [Shipped]'
 said 'NoTable prints no table'
 said 'Empty proves nothing: it holds no theorem'
-said 'Shipped: no theorem is about half'
 said 'Tool is listed as a tool but holds a theorem, smuggled'
 said 'Honest: no shipped module is named'
 said "LibraryFakes: Lean's kernel refuses lemmaSkipped"
