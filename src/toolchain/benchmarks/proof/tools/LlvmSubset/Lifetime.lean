@@ -12,7 +12,7 @@ open OwnershipLedger
 /-- Empty the live stack slot `b` of `size` bytes, and give it `size` bytes if
     it `starts`, none if it ends. A slot of another size is not modelled. -/
 def relive (b size : Nat) (starts : Bool) : M Unit :=
-  fun ⟨mem, log, emptyList, rodata⟩ =>
+  fun ⟨mem, log, emptyList, rodata, room⟩ =>
     match getBlk mem b with
     | none => .error .badPointer
     | some ⟨live, heap, size0, layout, _, obj, rc, immortal, _⟩ =>
@@ -20,12 +20,24 @@ def relive (b size : Nat) (starts : Bool) : M Unit :=
       else if live then
         if Nat.beq size0 size || Nat.beq size0 0 then
           .ok ((), ⟨setBlk mem b ⟨live, heap, if starts then size else 0, layout, [], obj, rc, immortal, []⟩,
-            (b, .read b) :: log, emptyList, rodata⟩)
+            (b, .read b) :: log, emptyList, rodata, room⟩)
         else .error .unsupported
       else .error .useAfterFree
 
 theorem relive_preserves (b size : Nat) (starts : Bool) : Preserves (relive b size starts) := by
-  intro ⟨mem, log, emptyList, rodata⟩ a next h good
+  refine ⟨?_, by
+    apply Metered.blind
+    intro s n n'
+    obtain ⟨mem, log, emptyList, rodata, room⟩ := s
+    simp only [St.withRoom, relive]
+    cases getBlk mem b with
+    | none => trivial
+    | some blk =>
+      obtain ⟨live, heap, size0, _, _, _, _, _, _⟩ := blk
+      dsimp only
+      generalize (Nat.beq size0 size || Nat.beq size0 0) = same
+      cases heap <;> cases live <;> cases same <;> simp⟩
+  intro ⟨mem, log, emptyList, rodata, room⟩ a next h good
   unfold relive at h; dsimp only at h
   rw [getBlk_eq] at h
   split at h
