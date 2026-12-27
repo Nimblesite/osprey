@@ -92,7 +92,10 @@ private theorem narrows (y : Int64) (low : -2147483648 ≤ y.toInt) (high : y.to
     y.toInt32.toInt64 = y := by
   rw [← Int64.toInt_inj, Int32.toInt_toInt64, Int64.toInt_toInt32, Int.bmod_eq_of_le] <;> omega
 
-/-- What C stores fits the 32-bit header word, so narrowing it changes nothing. -/
+/-- What C stores fits the 32-bit header word, so narrowing it changes nothing.
+
+    If this is false: a count is cut short when it is stored, so a block can be freed while part of the program still
+    uses it, or never be freed. -/
 theorem fits_header (rc : Int32) :
     (dup rc.toInt64).toInt32.toInt64 = dup rc.toInt64 ∧ (drop rc.toInt64).toInt32.toInt64 = drop rc.toInt64 := by
   have l := Int32.le_toInt rc
