@@ -49,6 +49,7 @@ def startsRun (source : Val) (managed : Int) : M Bool :=
 def ownedAppend (fuel : Nat) (source v : Val) (managed : Int) : M Val := do
   let starts ← startsRun source managed
   if starts then do
+    roomOrStop
     let b ← allocBlk true 0 firstRun [] (.list [v] false false)
     releaseVal fuel source
     pure (.ptr b 0)
