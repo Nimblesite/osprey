@@ -109,9 +109,11 @@ Lean's row has a word for every number and C's has as many as were allocated. A 
 
 `build_trees` writes Rust from Lean's `inductive` types and structural recursion over them: `src/toolchain/crates/osprey-types/src/type_rules.lean` is the checker's `Type` and the walks over its variables, and `src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean`, which imports it, finds the types that can hand themselves to a function they store. It is for Rust only.
 
-- **Types:** `UInt32`, `Bool`, `String`, `List T`, `Option T`, `A × B` and `inductive`. A field that is a tree stands in a `Box`. `List (String × T)` is a `BTreeMap<String, T>`, so a walk over it must keep every name.
+- **Types:** `UInt32`, `Bool`, `String`, `List T`, `Option T`, `A × B` and `inductive`. A field that is a tree stands in a `Box`. `List (String × T)` is a `BTreeMap<String, T>`.
+- **Lists of named values:** the map is sorted and holds a name once, so it stands only for a Lean list that is sorted and names nothing twice. Such a list is `[]`, one entry, a parameter, or a walk along another one that goes on with each entry once under its own name, or leaves it out. `++`, two entries written out and any other `::` are refused.
+- **Names:** a name means one thing. A name bound twice, or one that the Rust or a built-in takes (`out`, `longer`, `contains`, `isEmpty`, `lookup`, `toString`), is refused, and so is `open` of an inductive type.
 - **Terms:** `match`, `if`, `let`, `fun` as an argument, constructors, `++`, `::`, `==`, `&&`, `||`, `!`, `contains`, `lookup`, `isEmpty` and `toString`.
-- **A walk along a list** (`| [] => … | first :: rest => …`) becomes `map`, `flat_map`, `any`, `all` or one loop, so a long list never deepens the stack. What it does with `rest` beyond going on is refused.
+- **A walk along a list** (`| [] => … | first :: rest => …`) becomes `map`, `flat_map`, `any`, `all` or one loop, so a long list never deepens the stack. What it does with `rest` beyond going on is refused, and so is reading the walked list itself, which in Lean is only what is left of it.
 - **A definition that ends each step by answering or starting again** becomes `loop`. Lean checks why it ends (`termination_by`, `decreasing_by`); nothing of that is in the Rust.
 - **Imports:** `TreeStyle::imports` names the sources that this one reads. The module that includes the Rust has what they define in scope.
 - **Order of parameters:** Lean's structural recursion wants a function parameter first; Rust gets it last.

@@ -115,7 +115,12 @@ impl Cx<'_> {
         let owned = owned.collect::<Result<Vec<_>, _>>()?.join(", ");
         Ok(match (ty.named_values(), items) {
             (Some(_), []) => "BTreeMap::new()".to_owned(),
-            (Some(_), _) => format!("BTreeMap::from([{owned}])"),
+            (Some(_), [_]) => format!("BTreeMap::from([{owned}])"),
+            (Some(_), _) => {
+                let why =
+                    "it writes several named values in one list, which is a sorted map in Rust";
+                return Err(refused(self.def, why));
+            }
             (None, []) => "Vec::new()".to_owned(),
             (None, _) => format!("vec![{owned}]"),
         })
@@ -319,11 +324,16 @@ impl Cx<'_> {
                     .collect();
                 Ok(format!("format!({})", given.join(", ")))
             }
+            Op::Append if ty.named_values().is_some() => Err(refused(
+                self.def,
+                "`++` joins lists of named values: each is a sorted map in Rust, where the later entry of a name wins \
+                 and in Lean the first does",
+            )),
             Op::Append => {
                 let scope = &scope.beside([left, right]);
                 let start = self.own(scope, left, ty)?;
                 let more = match right {
-                    Term::List(items) if items.len() == 1 && ty.named_values().is_none() => {
+                    Term::List(items) if items.len() == 1 => {
                         let Ty::List(item) = ty else {
                             return Err(refused(self.def, "`++` joins what is no list"));
                         };
