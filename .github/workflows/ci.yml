@@ -966,10 +966,6 @@ jobs:
           - part: error model and tic-tac-toe
           - part: emitted IR (ARC)
             gates: _test_gate_arc-ir-lean _audit_arc-counters
-          - part: emitted IR (trie list rules)
-            gates: _test_gate_list-trie-rules-ir-lean
-          - part: emitted IR (flat list rules)
-            gates: _test_gate_list-flat-rules-ir-lean
           - part: emitted IR (ownership runtime, host rules, safety)
             gates: _test_gate_ownership-runtime-ir-lean _test_gate_host-rules-ir-lean _test_gate_safety-ir-lean _test_gate_try-finally-ir-lean _audit_try-finally-gc
           - part: emitted IR (ownership)

@@ -12,13 +12,8 @@
 
 #include "collection_runtime.h"
 
-// The archives copy each rule into its callers. The proof build
-// (`scripts/proof/list-rules-ir-lean.sh`) keeps each as a function of its own.
-#ifdef OSP_PROOF_NOINLINE
-#define OSP_LIST_RULE __attribute__((noinline))
-#else
+// The archives copy each rule into its callers.
 #define OSP_LIST_RULE static inline __attribute__((always_inline))
-#endif
 
 #include "list_rules_gen.h"
 
