@@ -1,8 +1,15 @@
 # IR to Lean [IR-LEAN]
 
-The IR to Lean framework turns the LLVM IR the compiler emitted into a Lean value, gives that value an executable meaning, and proves theorems about it. The first user is `--memory=ownership`: [EmittedOwnership.lean](../../../src/toolchain/benchmarks/proof/tools/EmittedOwnership.lean) says that three emitted functions free what they own exactly once. The design is meant to grow to every kind of IR the compiler emits.
+The IR to Lean framework turns the LLVM IR that the compiler emits into a Lean value, gives that value an executable meaning, and lets Lean check theorems about it. The design is meant to grow to every kind of IR the compiler emits.
 
-Status: in progress. The gates in `IR_LEAN_GATES` (`scripts/make/proof.mk`) check theorems about compiled Osprey programs, such as [EmittedSafetyChecks.lean](../../../src/toolchain/benchmarks/proof/tools/EmittedSafetyChecks.lean), and about the C runtime as clang compiles it, such as [EmittedArcRuntime.lean](../../../src/toolchain/benchmarks/proof/tools/EmittedArcRuntime.lean). All of them run in the required `CI` check. [The plan](../../plans/proofs/proof-kernel-lean-bridge-and-mathlib.md#proofs-about-the-compilers-output-ir-lean) lists what is open.
+**Status: in progress. Every theorem named on this page is explanatory today and counts for nothing ([the rule](../../../AGENTS.md#agentsmd)).** The main gaps:
+
+- The description of the C runtime (`callExt`) is written by hand and differs from the real runtime. It says that an allocation always succeeds.
+- The translator and the `LlvmSubset` rules are tested, not proven, and no theorem states them as assumptions.
+- The C runtime's decision rules are compiled for the proof with inlining off. The IR that ships has them inlined.
+- Many theorems run the code on chosen inputs only.
+
+[The plan](../../plans/proofs/proof-kernel-lean-bridge-and-mathlib.md#proofs-about-the-compilers-output-ir-lean) lists what is open.
 
 ## Pipeline [IR-LEAN-PIPELINE]
 
@@ -21,7 +28,7 @@ flowchart LR
 2. LLVM's own importer converts it to MLIR's LLVM dialect, and `mlir-opt` prints it in MLIR generic syntax. Before that, `scripts/proof/ir-import.sh` writes out as calls the few promises the importer would drop ([IR-LEAN-POISON]); no other code of ours reads LLVM text.
 3. `@osprey/xdsl` reads the generic syntax into operations, blocks and regions.
 4. `ir_lean` writes each defined function as a Lean `LlvmSubset.Func`.
-5. Lean checks hand-stated theorems about those functions, and Osprey's proof kernel replays them.
+5. Lean checks hand-stated theorems about those functions. Osprey's proof kernel replays most of them; a gate's script names those it leaves out because their replay is too slow.
 
 ## Interchange format [IR-LEAN-FORMAT]
 
@@ -81,12 +88,13 @@ Memory is a list of allocations that only grows. A pointer is an allocation numb
 - A persistent list is an abstract object: its elements, whether they are managed, and whether a derived version has taken them over.
 - `osp_ownership_free` frees the allocation and then everything it owns: the words its layout mask marks ([GC-ARC-PERCEUS]), or a list's managed elements unless a newer version took them.
 
-Every memory-safety violation is a `Fault`: use after free, double free, out of bounds, read of an unwritten word, free of a stack slot, free of an interior pointer. A run that answers a value committed none.
+These are a `Fault`: use after free, double free, out of bounds, read of an unwritten word, free of a stack slot, free of an interior pointer. The model misses others, so a run that answers can still have broken memory safety.
 
 Stated limits:
 
 - A load must have the width of the store that wrote the word. Reading part of a stored word, or two stored words at once, faults, which is stricter than LLVM. Zeroed memory can be read at any width.
 - Stack slots are never freed, so an address of a slot that outlives its function is not caught.
+- A string without its final zero can be read past its end, and a misaligned load answers.
 - Two allocations never have the same address. In LLVM the address just past one allocation can equal the next one's, and a new allocation can take a freed one's place, so a comparison of such addresses may answer otherwise there.
 - The model is stricter than the runtime: the runtime ignores a second free of a block it no longer tracks, and the model faults.
 
@@ -104,7 +112,7 @@ Memory changes only through four primitives in `LlvmSubset/Memory.lean`: `allocB
 
 LLVM code carries promises that the optimiser relies on: that a sum does not wrap, that an address stays in its allocation, that a loaded word lies in a range. Where one does not hold, the answer is [poison](https://llvm.org/docs/LangRef.html#poison-values), and a program that acts on poison may do anything. A model that ignores the promise proves things about a program LLVM never agreed to run.
 
-In Lean, poison is a value, `Val.poison`. Computing it is no fault, because clang computes sums ahead of a test that then drops them. Relying on it is one: a branch, a `switch`, an address or a freed pointer that is poison stops the run with a fault, and every operation on poison answers poison. A theorem that states the answer of a run therefore also says that no broken promise decided it.
+In Lean, poison is a value, `Val.poison`. Computing it is no fault, because clang computes sums ahead of a test that then drops them. Relying on it is one: a branch, a `switch`, an address or a freed pointer that is poison stops the run with a fault, and every operation on poison answers poison. A theorem that states the answer of a run therefore also says that none of the promises below decided it.
 
 | Promise | Where the answer is poison |
 | --- | --- |
@@ -116,7 +124,7 @@ In Lean, poison is a value, `Val.poison`. Computing it is no fault, because clan
 | `!range` on a load, `range` on a function's own answer | the word lies outside the range |
 | a shift | the amount is the width or more |
 
-- **[IR-LEAN-POISON-CARRIED]** No promise is dropped without a word. The translator carries a flag into the Lean instruction or refuses the function: `exact`, `nneg` and the fast-math flags are refused. MLIR's importer drops `samesign` and the metadata on a load, so `ir-import.sh` writes those as calls first, and it stops the gate at metadata it does not know. `scripts/proof/ir-import.test.sh` tests it, and `src/osprey/packages/ir_lean/tests` tests the translator.
+- **[IR-LEAN-POISON-CARRIED]** The translator has to carry every promise into the Lean instruction or refuse the function. It refuses `exact` and `nneg`. **Not met yet:** `nonnull`, `noreturn`, `byval` and the `nnan` flag on `fcmp` and `select` are dropped without a word. MLIR's importer drops `samesign` and the metadata on a load, so `ir-import.sh` writes those as calls first, and it stops the gate at metadata it does not know. `scripts/proof/ir-import.test.sh` tests it, and `src/osprey/packages/ir_lean/tests` tests the translator.
 - **[IR-LEAN-POISON-CALLER]** What a parameter promises (`noundef`, `nonnull`, `range`) binds the caller. The model does not check it, so a theorem has to give arguments that keep it.
 
 ## General theorem [IR-LEAN-GENERAL]
@@ -127,7 +135,7 @@ In Lean, poison is a value, `Val.poison`. Computing it is no fault, because clan
 
 The log of such a run is `OwnershipLedger.Clean`: once an allocation was freed, and until its number is given out again, nothing in the run reads, writes or frees it. `nothing_after_free` in [OwnershipLedger.lean](../../../src/toolchain/benchmarks/proof/tools/OwnershipLedger.lean) shows that the accepted steps leave nothing else. `Clean` speaks of the log alone, so a reader does not need the ledger's rules to know what it says. The proof of `run_follows_ledger` shows each of the four primitives is a step `OwnershipLedger.step` accepts, then carries that through every definition up to `runFn`. Both use the axioms `propext` and `Quot.sound` only.
 
-What it does not say: it does not show that a run answers. A run that faults, on a double free or a use after free included, satisfies it, so by itself it says nothing about one function. `LlvmSubset.answers_by_ledger` puts the two halves together: given a proof that a function's run ends with a stated result, it gives the same run and result with a clean log. `growScalar`, `growManaged` and `growWhen` ([IR-LEAN-EMITTED]) are proved through it for every input, so a fault, an early free or a second free breaks them. They are the only functions it is applied to. The compiler-wide statement, that every function the compiler emits answers, is open ([the memory safety plan](../../plans/safety/memory-safety-and-compile-time-ownership.md) V8). The IR-level view gives each live allocation one owner, so the theorem says nothing about the compiler's borrow and move rules.
+What it does not say: it does not show that a run answers. A run that faults, on a double free or a use after free included, satisfies it, so by itself it says nothing about one function. `LlvmSubset.answers_by_ledger` puts the two halves together: given a proof that a function's run ends with a stated result, it gives the same run and result with a clean log. `growScalar`, `growManaged` and `growWhen` ([IR-LEAN-EMITTED]) go through it for every input, on the runtime as `callExt` describes it. They are the only functions it is applied to. The compiler-wide statement, that every function the compiler emits answers, is open ([the memory safety plan](../../plans/safety/memory-safety-and-compile-time-ownership.md) V8). The IR-level view gives each live allocation one owner, so the theorem says nothing about the compiler's borrow and move rules.
 
 ## Kernel cost [IR-LEAN-FORCE] [IR-LEAN-KERNEL-RFL]
 
@@ -138,50 +146,38 @@ What it does not say: it does not show that a run answers. A run that faults, on
 
 ## Theorems about emitted code [IR-LEAN-EMITTED]
 
-The checked-arithmetic gate retains the Osprey-generated definitions through `opt -O2` and translates the checked functions. Its `tryMulAdd` examples cover an exact result, overflow in the product even when the mathematical sum fits, and overflow in the addition at both signed bounds. [Fixture](../../../src/osprey/examples/proof/safety/checked_arith.osp) · [Proofs](../../../src/toolchain/benchmarks/proof/tools/EmittedSafetyChecks.lean) · [Gate](../../../scripts/proof/safety-ir-lean.sh) Its `price` and `quoteCode` examples cover a declared error set: each failure is its own tagged case carrying the operands that failed, the match reaches a different arm for each, and a mutant that stores one error case under another's tag is rejected.
+None of these counts yet (see the status above). Each gate in `IR_LEAN_GATES` (`scripts/make/proof.mk`) compiles its own program or part of the C runtime and names its theorems.
 
-**[IR-LEAN-STEPS]** For `try` around a single `+`, `-`, `*`, `intDiv` or `%`, the same gate proves the answer for every pair of `int` operands: the exact number, or the right fault when there is none ([Proofs](../../../src/toolchain/benchmarks/proof/tools/EmittedArithmeticExact.lean)). The kernel cannot run code on operands that are variables past the first instruction that looks at them. So the proof stops at each such instruction (`LlvmSubset/Steps.lean`), uses a lemma that says what it answers for every operand (`LlvmSubset/Operators.lean`), and lets the kernel go on. Osprey's kernel does not compute `Nat.gcd`, which every proof by `omega` needs, so these lemmas do without `omega`.
-
-`src/toolchain/benchmarks/proof/tools/EmittedOwnership.lean` states theorems about `single_owner.test.osp`, for every input. Each says that the run ends, what the caller then sees, and that the ledger accepts every allocation, read, write and free on the way, the runtime's included ([IR-LEAN-GENERAL]):
-
-| Theorem | Statement |
-| --- | --- |
-| `growScalar` | `grow(xs, x)` over scalars returns the longer list, frees the old list once and leaves nothing else alive. |
-| `growManaged` | The same over managed elements: the element moves into the new list and is not freed with the old one. |
-| `growWhen` | On the growing path the old list is freed once; on the other path the list comes back untouched and nothing is freed. |
-
-A statement names what a caller can see (`Seen`): the object the result points at, the live heap objects and the number freed. It names no allocation numbers, so it survives a change in how many stack slots the compiler reserves.
-
-Two gates do the same with functions of the C runtime, as clang compiles them:
-
-- **[IR-LEAN-ATOMIC]** `make _test_gate_fiber-ir-lean` covers the holder count that decides when a fiber or a channel is freed. The theorems are in [`EmittedFiberLifetime.lean`](../../../src/toolchain/benchmarks/proof/tools/EmittedFiberLifetime.lean), and what they assume is in [the fiber specification](../language/0011-LightweightFibersAndConcurrency.md#fiber-lifetime-concurrency-fiber-lifetime).
-- **[IR-LEAN-ARC]** `make _test_gate_arc-ir-lean` covers the reference count of `memory_arc.c` ([GC-ARC-PERCEUS]). [`EmittedArcRuntime.lean`](../../../src/toolchain/benchmarks/proof/tools/EmittedArcRuntime.lean) states what one call of `osp_retain`, `osp_retain_body`, `osp_mem_sole_owner`, `tracked_drop` or `arc_drop_hdr` does to the lock and the count, for every count the word can hold: parked (0), owned, the largest and immortal (negative). Then it calls `osp_retain` and `tracked_drop` one after another. `every_trace`: whatever its owners do, in any order, the count is the number of owners left, and the block is reclaimed exactly when the last of them lets go, once. `parked_for_good`: nothing brings that block back or reclaims it again. `immortal_for_good`: nothing changes a negative count. The lock, the table lookup and the reclaim itself are stand-ins: a counter that must balance, an answer for one block, and a count of the calls. That only owners call is assumed, and no theorem is about threads.
-
-The loop record split gate ([OPT-LOOP-RECORD-SPLIT]) checks [EmittedLoopRecords.lean](../../../src/toolchain/benchmarks/proof/tools/EmittedLoopRecords.lean) about the emitted control flow of `step$split`, `bump$split` and `run$fold0$split`. The first two functions each have one loop. The fold has a contiguous span loop and a checked cursor fallback ([OPT-LIST-FLAT-SPAN]). The structural theorems rule out recursive and indirect calls, identify the back edges, and require the result record to be allocated on every route out of the loops without allocating inside them.
-
-For every starting field value, zero, one and three steps of `step$split` and `bump$split` return the exact fields after one allocation. Separate fold cases cover empty input, a read past the end, single-element input and two elements through each loop. [Fixture](../../../src/osprey/examples/proof/safety/loop_records.osp) · [Proofs](../../../src/toolchain/benchmarks/proof/tools/EmittedLoopRecords.lean) · [Gate](../../../scripts/proof/loop-records-ir-lean.sh)
+- **Checked arithmetic.** The gate runs the emitted functions through `opt -O2` first and translates the result. Its `tryMulAdd`, `price` and `quoteCode` theorems run on chosen operands. [Fixture](../../../src/osprey/examples/proof/safety/checked_arith.osp) · [Gate](../../../scripts/proof/safety-ir-lean.sh)
+- **[IR-LEAN-STEPS]** For `try` around a single `+`, `-`, `*`, `intDiv` or `%`, the same gate states the answer for every pair of `int` operands: the exact number, or the right fault when there is none. The kernel cannot run code on operands that are variables past the first instruction that looks at them. So the argument stops at each such instruction (`LlvmSubset/Steps.lean`), uses a lemma that says what it answers for every operand (`LlvmSubset/Operators.lean`), and lets the kernel go on. Osprey's kernel does not compute `Nat.gcd`, which every use of `omega` needs, so these lemmas do without `omega`.
+- **Ownership.** `growScalar`, `growManaged` and `growWhen` say, for every list, that the longer list comes back and the old one is freed once ([IR-LEAN-GENERAL]). A statement names what a caller can see (`Seen`): the object the result points at, the live heap objects and the number freed. It names no allocation numbers, so it survives a change in how many stack slots the compiler reserves.
+- **[IR-LEAN-ATOMIC]** `make _test_gate_fiber-ir-lean` describes the holder count that decides when a fiber or a channel is freed. What it assumes is in [the fiber specification](../language/0011-LightweightFibersAndConcurrency.md#fiber-lifetime-concurrency-fiber-lifetime).
+- **[IR-LEAN-ARC]** `make _test_gate_arc-ir-lean` describes the reference count of `memory_arc.c` ([GC-ARC-PERCEUS]) for every count the word can hold: parked (0), owned, the largest and immortal (negative). The lock, the table lookup and the reclaim itself are stand-ins: a counter that must balance, an answer for one block, and a count of the calls. That only owners call is assumed, no memory is freed in the model, and threads are left out.
+- **Loop record split** ([OPT-LOOP-RECORD-SPLIT]). The theorems look at the emitted control flow of `step$split`, `bump$split` and `run$fold0$split`: no recursive or indirect call, and the result record allocated on every way out of a loop and never inside it. They run zero, one and three steps, and folds over at most two elements. [Fixture](../../../src/osprey/examples/proof/safety/loop_records.osp) · [Gate](../../../scripts/proof/loop-records-ir-lean.sh)
 
 ## Mutations [IR-LEAN-MUTATION]
 
-Each mutant is valid LLVM IR in the subset and must lose its theorem at Lean's kernel: `leak`, `double-free` and `early-free` against `growScalar`, `managed-double-free` against `growManaged`, and `stale-phi` against `growWhen`, all in [EmittedOwnership.lean](../../../src/toolchain/benchmarks/proof/tools/EmittedOwnership.lean). `scripts/proof/ir-lean.sh` builds them from the emitted IR. It also weakens the ledger itself twice, once to accept a read and once to accept a second free of a freed allocation; `dead_refuses`, on which `nothing_after_free` rests, must fail for each. The loop record split gate also rejects changes that introduce a recursive call or extra back edge, alter counters and field stores, allocate within either fold loop, or let the fallback bypass the exit allocation. Each mutation must fail its named theorems.
+Each mutant is valid LLVM IR in the subset and must lose its theorem at Lean's kernel: `leak`, `double-free` and `early-free` against `growScalar`, `managed-double-free` against `growManaged`, and `stale-phi` against `growWhen`. `scripts/proof/ir-lean.sh` builds them from the emitted IR. It also weakens the ledger itself twice, once to accept a read and once to accept a second free of a freed allocation; `dead_refuses`, on which `nothing_after_free` rests, must fail for each. The loop record split gate also rejects changes that introduce a recursive call or extra back edge, alter counters and field stores, allocate within either fold loop, or let the fallback bypass the exit allocation. Each mutation must fail its named theorems.
+
+These mutants are picked so that a theorem fails. They show that a theorem can fail, not that it catches every fault: other faults planted in the same code pass.
 
 ## Differential check [IR-LEAN-DIFFERENTIAL]
 
-A proof about compiled code is only as true as the semantics it runs on, and `LlvmSubset` is written by hand. So it is compared with the real thing on every CI run.
+A proof about compiled code is only as true as the semantics it runs on, and `LlvmSubset` is written by hand. So it is compared with the real thing. That is a test: it proves nothing.
 
 **Words and addresses, with LLVM.** `LlvmTable.lean` lists operations on boundary words and on seeded random words at 1, 8, 16, 32, 64 and 128 bits, and prints what the model answers: a word, or poison. `scripts/proof/llvm-table.sh` writes each case as a small function that asks LLVM the same question, and LLVM folds the function to "agrees" or "differs". The table covers every integer operation, cast, comparison, promise and `getelementptr` of the subset, and the `f64` operations, about 265,000 cases in all.
 
 - A case that LLVM answers differently fails the gate and is named.
-- The gate then plants 15 mistakes in the semantics, one at a time, such as a remainder that forgets the overflow case or a promise that is ignored. LLVM has to contradict each at the case named for it.
+- The gate then plants mistakes in the semantics, one at a time, such as a remainder that forgets the overflow case or a promise that is ignored. LLVM has to contradict each at the case named for it.
 - Theorems in `LlvmTable.lean` carry the main operations from the cases to every word: `add`, `sub` and `mul` are arithmetic modulo a power of two, `sdiv` and `srem` truncate, `udiv` and `urem` divide the words read unsigned, the shifts multiply and divide, and `icmp` orders words as numbers.
 
 **Memory and the runtime, with the runtime.** `callExt` models the C runtime by hand. `RuntimeTable.lean` prints scripts of runtime calls, loads and stores. Each step is one the model allowed, taken through `execInstr`, the function every theorem runs, and carries the model's answer, the blocks that live then, and how often each is held. `runtime_table.c` takes the same steps on the runtime that ships, built with AddressSanitizer and UndefinedBehaviorSanitizer, and stops at the first difference: a number, an address, a byte of a string, a reference count, a block that should be gone, or one left over at the end. `scripts/proof/runtime-table.sh` runs all of it twice, on the runtime that counts references and on the one with a single owner.
 
 - The scripts are every sequence of a few moves, longer ones picked by chance from a fixed seed, and lists grown in every way there is past each length where the runtime stores them differently, up to 4,100 elements. Together they make about 610,000 calls, at least 1,000 of nearly every entry point.
-- Each state also tries bad moves: a use after free, a second release, a push after the seal, a buffer too small, an index out of range. A move the model refuses is counted and left out. One it accepts joins the script. So in these scripts the model allows nothing the runtime contradicts; it may refuse what the runtime would take.
+- Each state also tries bad moves: a use after free, a second release, a push after the seal, a buffer too small, an index out of range. A move the model refuses is counted and left out. One it accepts joins the script. So in these scripts the model allows nothing the runtime contradicts; it may refuse what the runtime would take. No script makes an allocation fail, and there the two differ.
 - When a list passes its elements to a new version, the runtime counts the blocks in the last chunk once more for the old one. The model leaves that out, so the generator adds those copies to the counts it expects (`handedOver` in `RuntimeScript.lean`).
 - Memory nobody wrote points to a block whose count may never change, so a read of such a word shows.
-- The gate then plants 22 mistakes in the model, one at a time, such as a builder that survives its seal, a second owner nobody counts, or a write cursor on a list the runtime keeps in its trie. The runtime has to contradict each in the words named for it.
+- The gate then plants mistakes in the model, one at a time, such as a builder that survives its seal, a second owner nobody counts, or a write cursor on a list the runtime keeps in its trie. The runtime has to contradict each in the words named for it.
 
 What the table does not reach: an address worked out from a list's header (the model keeps the elements behind the header, the runtime somewhere else; emitted code gets such an address only from a cursor), GPU buffers and other blocks with a finalizer, which the model refuses, and more than one thread. The header in front of a constant block, which says that it never dies, is taken on trust from the block's address (`constantBlock`).
 

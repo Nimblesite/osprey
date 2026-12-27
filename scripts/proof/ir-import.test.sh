@@ -42,7 +42,39 @@ plain='define i64 @f(i64 %0, ptr %1) {
   br i1 %3, label %5, label %6, !prof !7
 }
 !5 = !{!6, !6, i64 0}'
-spelled 'code without a hidden promise is left alone' "$plain" "$plain"
+spelled 'code without a hidden promise is left alone, and type-based aliasing is named' "$plain" \
+  "${plain//, !tbaa !5/}
+declare void @osprey.assumed.strict_aliasing()"
+
+spelled 'zext nneg becomes a range that holds the words that are not negative' \
+  '  %4 = zext nneg i32 %3 to i64' \
+  '  %osprey.nneg.1 = call i32 @osprey.promise.range.i32(i32 %3, i32 0, i32 -2147483648)
+  %4 = zext i32 %osprey.nneg.1 to i64
+declare i32 @osprey.promise.range.i32(i32, i32, i32)'
+
+spelled 'zext nneg keeps its debug location' \
+  '  %4 = zext nneg i8 %3 to i32, !dbg !4' \
+  '  %osprey.nneg.1 = call i8 @osprey.promise.range.i8(i8 %3, i8 0, i8 -128)
+  %4 = zext i8 %osprey.nneg.1 to i32, !dbg !4
+declare i8 @osprey.promise.range.i8(i8, i8, i8)'
+
+hints='  br label %2, !llvm.loop !8
+!8 = distinct !{!8, !9, !10}
+!9 = !{!"llvm.loop.mustprogress"}
+!10 = !{!"llvm.loop.isvectorized", i32 1}'
+spelled 'known loop hints are taken out, and mustprogress is named' "$hints" \
+  "${hints/, !llvm.loop !8/}
+declare void @osprey.assumed.loops_end()"
+
+unrolled='  br label %2, !llvm.loop !8
+!8 = distinct !{!8, !9}
+!9 = !{!"llvm.loop.unroll.disable"}'
+spelled 'a hint to the optimiser alone assumes nothing' "$unrolled" "${unrolled/, !llvm.loop !8/}"
+
+local_word='  %1 = call ptr @llvm.threadlocal.address.p0(ptr @g)'
+spelled 'a thread-local address is named as one thread'\''s view' "$local_word" \
+  "$local_word
+declare void @osprey.assumed.one_thread()"
 
 spelled 'samesign becomes a call on the left operand' \
   '  %3 = icmp samesign ult i64 %0, 7' \
@@ -59,10 +91,11 @@ declare i32 @osprey.promise.samesign.i32(i32, i32)'
 spelled 'a range becomes a call on the loaded word, and other metadata stays' \
   '  %4 = load i64, ptr %3, align 8, !tbaa !5, !range !6, !noundef !9
 !6 = !{i64 0, i64 2}' \
-  '  %osprey.range.1 = load i64, ptr %3, align 8, !tbaa !5, !noundef !9
+  '  %osprey.range.1 = load i64, ptr %3, align 8, !noundef !9
   %4 = call i64 @osprey.promise.range.i64(i64 %osprey.range.1, i64 0, i64 2)
 !6 = !{i64 0, i64 2}
-declare i64 @osprey.promise.range.i64(i64, i64, i64)'
+declare i64 @osprey.promise.range.i64(i64, i64, i64)
+declare void @osprey.assumed.strict_aliasing()'
 
 spelled 'a range may wrap past the largest word' \
   '  %4 = load i8, ptr %3, align 1, !range !6
@@ -110,6 +143,20 @@ refused 'a call with a range for its answer' 'a range on the answer of a call' \
   '  %4 = call range(i32 0, 2) i32 @g()'
 refused 'a tail call with a range for its answer' 'a range on the answer of a call' \
   '  %4 = tail call fastcc noundef range(i32 0, 2) i32 @g()'
+refused 'alias scopes' 'metadata the importer would drop' \
+  '  store i64 0, ptr %3, align 8, !alias.scope !5, !noalias !6'
+refused 'a struct copy that lists its types' 'metadata the importer would drop' \
+  '  call void @llvm.memcpy.p0.p0.i64(ptr %1, ptr %2, i64 8, i1 false), !tbaa.struct !5'
+refused 'a loop hint nobody has read' 'a loop hint with no known meaning' \
+  '  br label %2, !llvm.loop !8
+!8 = distinct !{!8, !9}
+!9 = !{!"llvm.loop.parallel_accesses", !10}'
+refused 'loop metadata that is missing' 'loop metadata that is not a list' \
+  '  br label %2, !llvm.loop !8'
+refused 'zext nneg of vectors' 'zext nneg of something other than a whole word' \
+  '  %4 = zext nneg <2 x i8> %3 to <2 x i32>'
+refused 'uitofp nneg' 'nneg on something other than zext' \
+  '  %4 = uitofp nneg i32 %3 to double'
 refused 'samesign on vectors' 'samesign on something that is not an integer' \
   '  %3 = icmp samesign ult <2 x i64> %0, %1'
 

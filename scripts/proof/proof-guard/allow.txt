@@ -1,20 +1,16 @@
 # The website.
-src/toolchain/website/src/index.html | 3 lines | the language has a proof kernel and a Proof Workbench, which the page shows; it claims no proof of shipped code
-src/toolchain/website/src/_includes/proof-trace.njk | "Proved" if loop.first else "Rejected" | labels the four versions of `grow` that the proof pages walk through, with their proof linked
+src/toolchain/website/src/index.html | 1 lines | the language has a proof kernel and a Proof Workbench, which the page shows; it claims no proof of shipped code
 src/toolchain/website/src/docs/index.md | [Formal verification](/docs/proofs/formal-verification/) | a link to the page of that name
 src/toolchain/website/src/docs/for-ai.md | [Formal verification](/docs/proofs/formal-verification/) | a link to the page of that name
-src/toolchain/website/src/docs/apps.md | its DSP comes with formal proofs | about Perception, whose proofs are in its own repository
-src/toolchain/website/src/docs/testing.md | [formal verification](/docs/proofs/formal-verification/) proves a property for every input | says what the method does, beside a link to it
-src/toolchain/website/src/docs/guarantees.md | 8 lines | compares kinds of checks and says what is not proved or only planned
-src/toolchain/website/src/docs/memory.md | 2 lines | the heading and the first sentence of a list whose entries each cite their proof files
+src/toolchain/website/src/docs/guarantees.md | 9 lines | compares kinds of checks and says what is not proved or only planned
+src/toolchain/website/src/docs/memory.md | 1 lines | the heading and the first sentence of a list whose entries each cite their proof files
 src/toolchain/website/src/docs/proofs/dependent-types.md | 9 lines | theorems that readers write in their own `dependent` module; the page says the kernel does not prove yet that a function follows them
-src/toolchain/website/src/docs/proofs/index.md | 8 lines | what Osprey's kernel can check, with dated results for Lean, Mathlib and OpenAI proofs; none of them is about Osprey's own code
-src/toolchain/website/src/docs/proofs/formal-verification.md | 20 lines | explains the terms, quotes one theorem and names books; claims about Osprey's code cite their proof files, and the audio proofs are Perception's
-src/toolchain/website/src/docs/proofs/how-proofs-check-code.md | 4 lines | walks through the proof of `grow` and says what it does not cover
+src/toolchain/website/src/docs/proofs/index.md | 9 lines | what Osprey's kernel can check, with dated results for Lean, Mathlib and OpenAI proofs; none of them is about Osprey's own code
+src/toolchain/website/src/docs/proofs/formal-verification.md | 25 lines | explains the terms, quotes one theorem and names books; claims about Osprey's code cite their proof files, and the audio proofs are Perception's
+src/toolchain/website/src/docs/proofs/how-proofs-check-code.md | 6 lines | walks through the proof of `grow` and says what it does not cover
 src/toolchain/website/src/blog/2026-07-23-perceus-arc-in-osprey.md | It does not formally verify the Koka implementation | what the Perceus paper proves and does not; the post says Osprey inherits no proof from it
 src/toolchain/website/src/blog/2026-07-25-semver-is-all-lies-please-stop.md | the number has not proved any of that | the everyday word, about version numbers
-src/toolchain/website/src/blog/2026-11-24-synth-prism-proven-dsp.md | 11 lines | a post about Perception's audio proofs, which are in the Perception repository
-src/toolchain/website/src/blog/2026-12-06-splitting-osprey-into-four-repositories.md | ### Emitted-IR formal verification ratchet | a heading; the paragraph under it cites a proof file
+src/toolchain/website/src/blog/2026-11-24-synth-prism-proven-dsp.md | 12 lines | a post about Perception's audio proofs, which are in the Perception repository
 src/toolchain/website/src/blog/2026-12-13-designing-osprey-error-model-proofs-benchmarks-review.md | 7 lines | a dated post; the correction at its top says these theorems are about hand-written models of the design, not about the compiler
 # Specs of things that are not built: their status line says so.
 docs/specs/compiler/README.md | mandatory output formal verification (`EmissionCertificate`). Specified, not built. | an index entry that says so itself
@@ -27,7 +23,7 @@ docs/specs/language/README.md | 2 lines | index entries for specs 0058 and 0059,
 
 # Specs of the proof tools.
 docs/specs/tooling/README.md | 2 lines | index entries for the specs of the emitted-code proofs and of their coverage
-docs/specs/tooling/IrToLean.md | 12 lines | how emitted code gets a meaning in Lean and what a theorem about it can and cannot say; claims about shipped code cite their proof files
+docs/specs/tooling/IrToLean.md | 20 lines | how emitted code gets a meaning in Lean and what a theorem about it can and cannot say; claims about shipped code cite their proof files
 docs/specs/tooling/ProofGuard.md | 30 lines | says what the guard asks of a proof and claims none itself
 docs/specs/tooling/Overwatch.md | are tested, not proved. | says what is not proved
 docs/papers/README.md | 2 lines | the title of a paper and what it can prove, on paper, about detectors in general; nothing about Osprey's code
@@ -35,7 +31,7 @@ docs/specs/tooling/ProofCoverage.md | 21 lines | defines which functions count a
 docs/specs/tooling/MathToCode.md | 13 lines | rules for formulas and their proofs: the kinds of proof and which count, where theorems live, and what a proof build has to do
 docs/specs/language/0049-DependentTypesAndProofs.md | 5 lines | theorems that users write or import, which the kernel checks; the spec says nothing checks that code is what a theorem is about
 docs/specs/language/0050-TypeDisciplines.md | 9 lines | disciplines whose users write or cite theorems, words a purity test looks for, and cited papers
-docs/specs/language/0055-ProofKernelAndLeanBridge.md | 12 lines | what the kernel may accept, what a result has to report and what is still to come; it claims no theorem about the kernel or the compiler
+docs/specs/language/0055-ProofKernelAndLeanBridge.md | 13 lines | what the kernel may accept, what a result has to report and what is still to come; it claims no theorem about the kernel or the compiler
 
 docs/specs/compiler/0018-MemoryManagement.md | Tests cover them, and they add nothing to the formal verification score. | says that hand-written atomic operations are only tested
 docs/specs/compiler/0018-MemoryManagement.md | It adds nothing to the formal verification score, and neither does | says that hand-written reuse code is only tested
@@ -61,14 +57,14 @@ docs/specs/compiler/0018-MemoryManagement.md | Rust's models are proved; Osprey'
 docs/specs/language/0011-LightweightFibersAndConcurrency.md | No theorem covers this rule. | says that there is none
 docs/specs/tooling/SymbolicExecution.md | 4 lines | what KLEE and Kani can and cannot show, one compiler analysis and one unfinished sweep; no proof is claimed
 # Plans.
-docs/plans/README.md | 8 lines | the index of the work: what is still to be proved and in which order
+docs/plans/README.md | 9 lines | the index of the work: what is still to be proved and in which order
 docs/plans/language/traits.md | 5 lines | a proposal with no code behind it: what a law will need proved, and published results that it cites
 docs/plans/language/any-type-matching.md | 2 lines | says that completeness is not proven and lists the proof as open work
 docs/plans/language/compile-time-metaprogramming.md | 3 lines | a plan for things that are not built: how they will be judged
 docs/plans/targets/soft-coded-ir-and-verified-emitters.md | 15 lines | a plan for things that are not built: work items and how each will be accepted
-docs/plans/proofs/contracts-and-verified-code.md | 34 lines | open work items with their acceptance, and shares measured on v0.49.0
+docs/plans/proofs/contracts-and-verified-code.md | 35 lines | open work items with their acceptance, and shares measured on v0.49.0
 docs/plans/proofs/proof-performance.md | 15 lines | how long the gates take to check theorems and the work to make that shorter
-docs/plans/proofs/proof-kernel-lean-bridge-and-mathlib.md | 10 lines | open work items with their acceptance
+docs/plans/proofs/proof-kernel-lean-bridge-and-mathlib.md | 12 lines | open work items with their acceptance
 docs/plans/safety/error-model.md | 4 lines | what was run and measured, one analysis in the compiler, and an item that says no theorem covers the error model's rules
 docs/plans/safety/algebraic-effects-and-structured-concurrency.md | 1 lines | an open item that says no theorem covers the effect rows
 docs/plans/safety/memory-safety-and-compile-time-ownership.md | the emitted code is proved in the proof kernel; and KLEE | the plan's goal, not a result
@@ -87,7 +83,7 @@ AGENTS.md | 12 lines | rules for the people and agents who work here; they claim
 .agents/skills/release/SKILL.md | a formal verification score that counts a model or a test | what a sign-off has to refuse
 .agents/skills/release/SKILL.md | closes the issues it proved | the everyday word: issues shown to be fixed on the release
 .agents/skills/release-review/SKILL.md | 2 lines | what a reviewer looks for
-docs/messaging/osprey.md | 3 lines | the product's own words: what the kernel checks, which proofs may be called verified, and that none covers the compiler
+docs/messaging/osprey.md | 5 lines | the product's own words: what the kernel checks, which proofs may be called verified, and that none covers the compiler
 docs/incidents/2026-12-14-v0.41.0-packages-not-published.md | A green publish job never proved a package was live. | the everyday word, about a CI job
 
 # Packages, tests and benchmarks.
@@ -95,3 +91,22 @@ src/osprey/packages/ir_lean/README.md | 1 lines | what the translator is for; th
 src/osprey/packages/math/README.md | No theorem of Mathlib about these functions is proved here | says that there is none
 src/osprey/tests/effects/provenance/README.md | proven; preserve the callable through a statically tracked value path | quotes a message of the compiler
 src/toolchain/benchmarks/proof/README.md | 3 lines | which Lean files the kernel speed benchmarks check; none is about Osprey's code
+
+# Lines that say a theorem is explanatory or that nothing is proven.
+docs/messaging/overwatch.md | 1 lines | says that Overwatch is not proven
+docs/plans/safety/memory-safety-and-compile-time-ownership.md | The theorems about the compiled `held_init` | an open item that says these theorems do not count
+docs/plans/tooling/overwatch.md | with explanatory theorems | says that the theorems are explanatory
+docs/specs/compiler/0018-MemoryManagement.md | The Lean theorems about the LLVM IR of `single_owner.test.osp` | says that they are explanatory
+docs/specs/compiler/0018-MemoryManagement.md | #theorems-about-emitted-code-ir-lean-emitted | a link beside the sentence that says it is explanatory
+docs/specs/language/0011-LightweightFibersAndConcurrency.md | **The holder count is tested, not proven.** | says that it is not proven
+docs/specs/language/0011-LightweightFibersAndConcurrency.md | Those theorems are explanatory | says that they are explanatory
+docs/specs/runtime/0012-Built-InFunctions.md | The Lean theorems about them ([IR-LEAN-HOST-RULES]) are explanatory | says that they are explanatory
+docs/specs/runtime/0012-Built-InFunctions.md | The Lean theorems about them ([IR-LEAN-PROCESS-RULES]) are | says that they are explanatory
+docs/specs/tooling/Overwatch.md | 3 lines | a section that opens by saying its theorems are explanatory
+src/osprey/packages/overwatch/README.md | checks the explanatory theorems about | says that they are explanatory
+src/toolchain/website/src/_includes/proof-trace.njk | 1 lines | the warning that the example is explanatory
+src/toolchain/website/src/blog/2026-12-06-splitting-osprey-into-four-repositories.md | 1 lines | a correction that says these theorems do not count
+src/toolchain/website/src/blog/2026-12-12-error-handling-without-exceptions-result-use-try.md | 1 lines | a correction that says the design is not proven
+src/toolchain/website/src/docs/index.md | It checks theorems that you write or import | what the kernel does for users
+src/toolchain/website/src/docs/testing.md | [formal verification](/docs/proofs/formal-verification/) goes beyond tests | a link to the page of that name
+src/toolchain/website/src/status.md | 1 lines | says that nothing of Osprey itself is proven

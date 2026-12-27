@@ -109,6 +109,8 @@ spawn reject range-end-inside Compute.lean 's/let before := intLt/let before := 
 spawn reject address-signed Compute.lean 's/| .inttoptr => if Nat.beq source.bits 64 .*/| .inttoptr => v/' cast 'inttoptr i32 -1 to ptr'
 # 13. The first index of an address counted in bytes.
 spawn reject index-in-bytes Compute.lean 's/first.toNat \* ty.size/first.toNat/' address 'getelementptr i16, i64 1'
+# 18. A step back taken forwards.
+spawn reject back-step-forwards Compute.lean 's/(n - ((-first).toNat/(n + ((-first).toNat/' address 'getelementptr i64, i64 -1 from 4096'
 # 14. The two zeros unequal.
 spawn reject zeros-unequal Float64.lean '/| .oeq =>/ s/(f64IsZeroMag ma && f64IsZeroMag mb) || //' float 'fcmp oeq 0, -9223372036854775808'
 # 15. A remainder of zero without the sign of the number divided.

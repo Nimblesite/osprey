@@ -66,6 +66,7 @@ theorem execInstr_preserves (callFn : CallFn) (called : ∀ index args, Preserve
   have atomic := rmwAt_preserves
   have calls := execCall_preserves callFn called fuel
   have inside := stayInside_preserves
+  have lived := marked_preserves
   unfold execInstr; simp only [forceNat_eq]; preserve
 
 theorem execBody_preserves (callFn : CallFn) (called : ∀ index args, Preserves (callFn index args))
