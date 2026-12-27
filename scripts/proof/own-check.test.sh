@@ -48,6 +48,8 @@ EOS
 # [PROOF-GUARD-HOLES] It only speaks of numbers below 9, and no assumption says so.
 printf 'import sum\ntheorem below (a : Int64) : (a.toInt < 9 ∧ demo.Sum.up a = a + 1) ↔ a.toInt < 9 := ⟨And.left, fun h => ⟨h, rfl⟩⟩\n' > "$tools/BelowProofs.lean"
 printf 'import sum\ntheorem least (a : Int64) : demo.Sum.up (if a < 9 then a else 9) = (if a < 9 then a else 9) + 1 := rfl\n' > "$tools/LeastProofs.lean"
+# One call on a plain variable that decides nothing, beside a claim about one chosen input.
+printf 'import sum\ntheorem padded (a : Int64) : demo.Sum.up a - demo.Sum.up a = 0 ∧ demo.Sum.up 3 = 4 := ⟨by simp, by decide⟩\n' > "$tools/PaddedProofs.lean"
 printf 'import sum\ntheorem same (a : Int64) : demo.Sum.up a = demo.Sum.up a := rfl\n' > "$tools/EmptyProofs.lean"
 printf 'import sum\ntheorem wrong (a : Int64) : demo.Sum.up a = a := rfl\n' > "$tools/WrongProofs.lean"
 cat > "$tools/CopyProofs.lean" <<'EOS'
@@ -57,7 +59,7 @@ theorem mine_exact (a : Int64) : mine a = a + 1 := rfl
 EOS
 # Osprey's own kernel took an axiom for a proof. Lean's kernel says what this one rests on.
 printf 'import sum\naxiom cheat (a : Int64) : demo.Sum.up a = 0\ntheorem byAxiom (a : Int64) : demo.Sum.up a = 0 := cheat a\n' > "$tools/AxiomProofs.lean"
-proofs=(Honest Hidden Below Least Chosen Empty Wrong Copy Axiom)
+proofs=(Honest Hidden Below Least Padded Chosen Empty Wrong Copy Axiom)
 cases=0 failed=0
 bad() { failed=$((failed + 1)); echo "FAIL: $1"; }
 
@@ -86,7 +88,7 @@ expects '  generated: 2'
 cases=$((cases + 1)); [ "$(grep -c '"unsigned"' "$work/lines")" = 2 ] || { bad "the honest proofs would raise no score"; cat "$work/lines"; }
 cp "$work/lines" "$work/honest"
 for one in Hidden:hidden:'it says nothing about some inputs of demo.Sum.up' Below:below:'it says nothing about some inputs of demo.Sum.up' \
-  Least:least:'it never runs it where' Empty:same:'refuses it' Wrong:wrong:'Lean does not accept it' \
+  Least:least:'it never runs it where' Padded:padded:'it says nothing about some inputs of demo.Sum.up' Empty:same:'refuses it' Wrong:wrong:'Lean does not accept it' \
   Copy:mine_exact:'refuses it' Axiom:byAxiom:'refuses it'; do
   IFS=: read -r file theorem why <<< "$one"
   judge "$file"

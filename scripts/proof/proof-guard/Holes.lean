@@ -26,8 +26,10 @@ def sizes : List (Int × Int) :=
 def tries : Nat := 400
 def allowed : Nat := 40
 
-/-- After how many answers the search ends when Lean has worked out nothing. -/
-def patience : Nat := 60
+/-- How many wrong answers are tried for one number, and after how many the search ends when Lean has worked out nothing. A claim
+about trees has to be compiled for each, which takes a hundred times as long. -/
+def answersTried (compiled : Bool) : Nat := if compiled then 40 else 4000
+def patience (compiled : Bool) : Nat := if compiled then 6 else 40
 
 /-- What the other inputs get, beside the number itself and its neighbour. -/
 def others : List Int := [0, 1, 2, 3, 64, 5, -1, 100, 9223372036854775807, -9223372036854775808]
@@ -79,7 +81,7 @@ partial def wrongAt (env : Environment) (code : Name) (arguments : Array Expr) (
   return if same then answer else mkAppN part.getAppFn given
 
 /-- How much Lean may do for one claim, in small allocations. A list of 10^18 cells ends no run. -/
-def effort : USize := 20000000
+def effort : USize := 4000000
 
 /-- What Lean works out of a claim without inputs: whether it holds. -/
 unsafe def holds (compiled : Bool) (claim : Expr) : MetaM (Option Bool) := do
@@ -257,7 +259,7 @@ unsafe def seen (compiled : Bool) (code : Name) (target : Target) (point : Int) 
     let mut tried := 0
     let mut answered := 0
     for at_ in List.range tries do
-      if tried ≥ allowed || (answered ≥ patience && worst == some .unknown) then break
+      if tried ≥ allowed || answered ≥ answersTried compiled || (answered ≥ patience compiled && worst == some .unknown) then break
       let numbers ← chosen target values point at_
       unless ← reaches target numbers point do continue
       let put := fun (e : Expr) => (e.replaceFVars values numbers).headBeta
@@ -271,6 +273,7 @@ unsafe def seen (compiled : Bool) (code : Name) (target : Target) (point : Int) 
         if now == .caught then return .caught
         worst := some ((worst.getD .ruledOut).or now)
         answered := answered + 1
+        if answered ≥ answersTried compiled then break
     return worst.getD .unreached
   return found.getD .unknown
 
@@ -284,7 +287,7 @@ unsafe def asked (expands ships : Name → Bool) (code : Name) (statement : Expr
   for place in (all.map fun one => (one.parameter, one.slot)).eraseDups do
     let mine := all.filter fun one => (one.parameter, one.slot) == place
     let type := (mine.head!).type
-    let numbers := if type.isConstOf ``Bool then [1, 0] else points (hash (toString statement)).toNat (hasSign type)
+    let numbers := if type.isConstOf ``Bool then [1, 0] else (points (hash (toString statement)).toNat (hasSign type)).take (if isNumber type then sizes.length else 2)
     for point in numbers do
       let mut worst := none
       for target in mine do

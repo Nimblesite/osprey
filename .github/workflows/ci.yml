@@ -1036,7 +1036,6 @@ jobs:
         uses: ./.github/actions/setup-osprey-compiler
         with:
           build: "false"
-          rust: "false"
 
       - name: Install LLVM 21 and Lean
         run: |
