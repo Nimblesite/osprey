@@ -90,7 +90,7 @@ Gated by stabilization mode: no step starts until the user lifts it. The contrac
 
 One keyword makes a function replaceable: `effect fn now() -> string = clockText()`. The body is the default, and `handle now = fake` replaces it. [`trait fn`](../language/traits.md#one-function-one-keyword--trait-fn) is the same idea with the type choosing in place of the scope.
 
-**Three designs that were tried and dropped:**
+**Rejected designs:**
 
 - *The default is a handler installed at the program entry.* Then the body runs at the entry, outside every handler, and a fake clock around `stamp("started")` never reaches the `now()` in the body of an `effect fn stamp`. It also breaks [EFFECTS-FN-PLAIN]. Flix does this, and it is right there because its defaults only perform `IO`.
 - *The body may perform only operations that have defaults.* Simple, but `effect` in front of a function that adds two integers would be an error, because `+` performs `Arith`. The row carries what the body needs instead ([EFFECTS-FN-ROW]).
