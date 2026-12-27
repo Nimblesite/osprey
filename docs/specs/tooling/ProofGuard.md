@@ -102,6 +102,8 @@ A signature is no stored result. [`signed-breaks.sh`](../../../scripts/proof/sig
 
 The two breaks make different code, and at least one changes the answer for an ordinary input: no 0, 1, -1, power of two or end of a type. The width that a function over words takes first is no operand and may be 64. A function that takes only flags has no ordinary input, so its two breaks have to change the answer for different flags. The tool reads the types from the function.
 
+**Refused:** a line `# refused: <namespace>: <theorem>, <theorem>: <why>` in the same file takes a theorem out for good, whoever signs it. An auditor writes one for a mirror, a theorem that says what its definition says in other words, and for a theorem that enforces nothing useful. Every break of the code makes a mirror false, so no break can find it. A function whose only theorem is refused is unproven.
+
 **Limits:**
 
 - A session id in a commit is only a claim. It stops careless and stale signatures, not somebody who sets out to lie. The breaks and the tool's own checks carry the weight.

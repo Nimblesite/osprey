@@ -344,10 +344,13 @@ fn definitions(
             if !sound.contains(&one.theorem) {
                 continue;
             }
-            if counted.standing(&proof.path, &one.theorem)?.counts() {
+            let standing = counted.standing(&proof.path, &one.theorem)?;
+            if standing.counts() {
                 known.push(one.clone());
             }
-            unsigned.push(one);
+            if !standing.refused {
+                unsigned.push(one);
+            }
         }
     }
     let runs = calls.reach(module, &defined, spelled);
