@@ -6,6 +6,10 @@
    ASSUMED: LlvmSubset and ir_lean; thread_fiber is not null; one thread touches the fiber during the call, and a
    thread-local global is that thread's cell; the strict aliasing clang's !tbaa claims of this C. The IR is
    clang 21's for Linux: the published GCC, Apple and Windows binaries are not covered. -/
+/- WITHDRAWN, do not sign: both theorems. THE MIRROR RULE: `deadline_reached_exact` reads the condition of
+   `fiber_deadline_reached` back field by field, and `unread_clock_sets_a_passed_cutoff` reads back one `if`. A break
+   kills them and they still enforce nothing the code does not already say. What would: once a poll answers reached,
+   every later poll and commit refuses, whatever the clock says. Not proved. -/
 import LlvmSubset
 import EmittedFiberRelease
 open LlvmSubset

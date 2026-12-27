@@ -270,7 +270,7 @@ _test_proof_guard:
 # interval rules of `@osprey/bounded`, and the compiler's own C record arithmetic and constant folding ([MATH-CODE-RUST]), and the
 # checked arithmetic of every program ([MATH-CODE-LLVM]). Each imports the file
 # that the shipped code is generated from.
-.PHONY: _test_overwatch_proofs _test_interval_proofs _test_layout_proofs _test_fold_proofs _test_checked_math_proofs _test_divisor_math_proofs _test_arc_count_proofs _test_list_rules_proofs _test_process_rules_proofs
+.PHONY: _test_overwatch_proofs _test_interval_proofs _test_layout_proofs _test_fold_proofs _test_checked_math_proofs _test_divisor_math_proofs _test_arc_count_proofs _test_list_rules_proofs _test_process_rules_proofs _test_host_rules_proofs
 _test_overwatch_proofs:
 	bash scripts/proof/source-proofs.sh overwatch src/osprey/packages/overwatch/src/score_math.lean ScoreMathProofs.lean
 	$(call with_proofs,overwatch)/proof-guard.sh --audit _test_overwatch_proofs
@@ -287,6 +287,12 @@ _test_process_rules_proofs:
 	bash scripts/proof/source-breaks.sh process-rules src/toolchain/compiler/runtime/process_rules.lean ProcessRulesProofs.lean scripts/proof/process-rules-breaks.txt
 	$(call with_proofs,process-rules)/proof-guard.sh --audit _test_process_rules_proofs
 	bash scripts/proof/rules-agree.sh process_rules osp_ OSP_PROCESS_RULE 20000
+# The host builtins' and the checked FFI memory's rules, held the same way.
+_test_host_rules_proofs:
+	bash scripts/proof/source-proofs.sh host-rules src/toolchain/compiler/runtime/host_rules.lean HostRulesProofs.lean Int64Facts.lean
+	bash scripts/proof/source-breaks.sh host-rules src/toolchain/compiler/runtime/host_rules.lean HostRulesProofs.lean scripts/proof/host-rules-breaks.txt
+	$(call with_proofs,host-rules)/proof-guard.sh --audit _test_host_rules_proofs
+	bash scripts/proof/rules-agree.sh host_rules osp_ OSP_HOST_RULE 20000
 _test_interval_proofs:
 	bash scripts/proof/source-proofs.sh intervals src/osprey/packages/bounded/src/interval_math.lean IntervalMathProofs.lean Int64Facts.lean
 	$(call with_proofs,intervals)/proof-guard.sh --audit _test_interval_proofs
@@ -338,11 +344,11 @@ _test_tictactoe_proof: $(PROOF_BATCH_TARGETS)
 # verification of emitted ownership, Perceus ARC runtime, ARC codegen, checked
 # arithmetic safety, and fiber lifetime code (requires mlir-translate & mlir-opt).
 # One target per gate, so CI splits them over jobs: make _test_gate_arc-ir-lean.
-IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean host-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean fiber-ir-lean deadline-ir-lean deadline-runtime-ir-lean deadline-release-ir-lean tco-inline-ir-lean loop-records-ir-lean list-fusion-ir-lean short-circuit-ir-lean any-inside-ir-lean llvm-table runtime-table effect-function
+IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean fiber-ir-lean deadline-ir-lean deadline-runtime-ir-lean deadline-release-ir-lean tco-inline-ir-lean loop-records-ir-lean list-fusion-ir-lean short-circuit-ir-lean any-inside-ir-lean llvm-table runtime-table effect-function
 # The try-finally and deadline gates prove the garbage-collected build of their programs too. Each build is a module of the same
 # name in a folder of its own, so the guard questions those proofs apart. The ARC gate proves a second module, the
 # counters of live objects, which the guard questions apart too.
-PROOF_GC_AUDITS := _audit_try-finally-gc _audit_deadline-gc _audit_arc-counters _audit_arc-step
+PROOF_GC_AUDITS := _audit_try-finally-gc _audit_deadline-gc _audit_arc-counters _audit_arc-step _audit_deadline-release-calls
 # The slowest gates refuse their broken compilers in another CI job, so that each job stays under 15 minutes [CI-PHASES].
 PROOF_MUTANT_TARGETS := _test_mutants_ir-lean _test_mutants_arc-codegen-ir-lean
 .PHONY: $(IR_LEAN_GATES:%=_test_gate_%) $(PROOF_GC_AUDITS) $(PROOF_MUTANT_TARGETS)
@@ -375,9 +381,6 @@ _test_gate_ownership-runtime-ir-lean: $(PROOF_BATCH_TARGETS)
 .PHONY: _test_runtime_ir
 _test_runtime_ir:
 	bash scripts/proof/runtime-ir.test.sh
-_test_gate_host-rules-ir-lean: $(PROOF_BATCH_TARGETS) _test_runtime_ir
-	bash scripts/proof/host-rules-ir-lean.sh "$(abspath $(BIN))"
-	$(call with_proofs,host-rules-ir-lean/emitted)/proof-guard.sh --audit _test_gate_host-rules-ir-lean EmittedHostRt
 _test_gate_arc-codegen-ir-lean: $(PROOF_BATCH_TARGETS)
 	ARC_CODEGEN_PART=proofs bash scripts/proof/arc-codegen-ir-lean.sh "$(abspath $(BIN))"
 	$(call with_proofs,arc-codegen-ir-lean/emitted)/proof-guard.sh --audit _test_gate_arc-codegen-ir-lean EmittedArcCodegenMod
@@ -428,6 +431,8 @@ _audit_try-finally-gc: _test_gate_try-finally-ir-lean
 	$(call with_proofs,try-finally-ir-lean/gc)/proof-guard.sh --audit _audit_try-finally-gc EmittedTryFinallyMod
 _audit_arc-step: _test_gate_arc-ir-lean
 	$(call with_proofs,arc-ir-lean/emitted)/proof-guard.sh --audit _audit_arc-step EmittedArcStep
+_audit_deadline-release-calls: _test_gate_deadline-release-ir-lean
+	$(call with_proofs,deadline-release-ir-lean/emitted)/proof-guard.sh --audit _audit_deadline-release-calls EmittedDeadlineCallsRt
 _audit_arc-counters: _test_gate_arc-ir-lean
 	$(call with_proofs,arc-ir-lean/emitted)/proof-guard.sh --audit _audit_arc-counters EmittedArcCounters
 _audit_deadline-gc: _test_gate_deadline-ir-lean

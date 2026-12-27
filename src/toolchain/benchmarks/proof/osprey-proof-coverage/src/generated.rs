@@ -194,6 +194,14 @@ pub fn c(repo: &Path, dir: &Path, callers: &[PathBuf]) -> Result<Vec<Function>, 
     Ok(functions)
 }
 
+/// Whether `function` was written from a Lean source that has proofs.
+pub(crate) fn is_generated(function: &Function) -> bool {
+    let proofs = function.proofs.iter().chain(&function.refused);
+    proofs
+        .chain(&function.unsigned)
+        .any(|p| p.starts_with(GENERATED_FROM))
+}
+
 /// Whether a build wrote this C from a Lean source. Its functions are counted
 /// from that source, built or not.
 pub(crate) fn is_written_c(text: &str) -> bool {

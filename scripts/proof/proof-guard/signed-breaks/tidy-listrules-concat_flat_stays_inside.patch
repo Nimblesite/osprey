@@ -1,0 +1,12 @@
+diff --git a/src/toolchain/compiler/runtime/list_rules.lean b/src/toolchain/compiler/runtime/list_rules.lean
+--- a/src/toolchain/compiler/runtime/list_rules.lean
++++ b/src/toolchain/compiler/runtime/list_rules.lean
+@@ -95,7 +95,7 @@
+   let room := cap - len
+   let spare := room - offset
+   if mine && bLen > 0 && inside then
+-    if bLen <= spare then 1 else if bLen <= room then 2 else 0
++    if bLen <= room then 1 else if bLen <= room then 2 else 0
+   else 0
+ 
+ end runtime.ListRules

@@ -10,15 +10,16 @@
 RUNTIME_GENERATED_STAMP := src/toolchain/compiler/bin/.runtime-generated.mk
 RUNTIME_LEAN_TO_C := cargo run --quiet --manifest-path src/toolchain/Cargo.toml -p osprey-lean --example c --
 # Each entry: the Lean file's name, the prefix of its C names, the qualifier of its functions.
-RUNTIME_RULES := list_rules:osp_list_:OSP_LIST_RULE process_rules:osp_:OSP_PROCESS_RULE
-$(RUNTIME_GENERATED_STAMP): $(foreach rule,$(RUNTIME_RULES),src/toolchain/compiler/runtime/$(firstword $(subst :, ,$(rule))).lean) $(wildcard src/toolchain/crates/osprey-lean/src/*.rs) src/toolchain/crates/osprey-lean/examples/c.rs
+RUNTIME_RULES := list_rules:osp_list_:OSP_LIST_RULE process_rules:osp_:OSP_PROCESS_RULE host_rules:osp_:OSP_HOST_RULE
+$(RUNTIME_GENERATED_STAMP): scripts/make/runtime.mk $(foreach rule,$(RUNTIME_RULES),src/toolchain/compiler/runtime/$(firstword $(subst :, ,$(rule))).lean) $(wildcard src/toolchain/crates/osprey-lean/src/*.rs) src/toolchain/crates/osprey-lean/examples/c.rs
 	@$(MKDIR) src/toolchain/compiler/bin
 	@set -e; for rule in $(RUNTIME_RULES); do \
 	  name="$${rule%%:*}"; rest="$${rule#*:}"; out="src/toolchain/compiler/runtime/$${name}_gen.h"; tmp="$$out.tmp.$$$$"; \
 	  $(RUNTIME_LEAN_TO_C) "src/toolchain/compiler/runtime/$$name.lean" "$${rest%%:*}" "$${rest#*:}" "$$tmp" || { rm -f "$$tmp"; exit 1; }; \
 	  if cmp -s "$$tmp" "$$out"; then rm -f "$$tmp"; else mv -f "$$tmp" "$$out"; fi; \
 	done; echo "# the generated rule headers are current" > $@
--include $(RUNTIME_GENERATED_STAMP)
+# Not `-include`: a rule file that the generator refuses has to stop the build, not leave a stale header.
+include $(RUNTIME_GENERATED_STAMP)
 
 # Build the pure-C runtime archives osprey links at `--run` time. One shell
 # so `cd` persists; faithful port of the original hardened C recipes.
