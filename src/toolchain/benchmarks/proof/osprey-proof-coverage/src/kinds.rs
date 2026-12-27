@@ -22,6 +22,9 @@ use crate::{answers, generated};
 use std::collections::BTreeMap;
 use std::path::Path;
 
+/// Why a theorem about chosen inputs is no proof.
+const CHOSEN: &str = "it only runs inputs that somebody chose, so it does not notice code that is wrong for another one";
+
 /// What a theorem turned out to be.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Type {
@@ -69,12 +72,12 @@ impl Judged {
     #[must_use]
     pub fn mislabelled(&self) -> bool {
         !match self.label.as_str() {
-            manifest::PROVES_SOURCE => matches!(self.real, Type::Generated | Type::ChosenInputs | Type::Helper),
-            manifest::PROVES_IR => matches!(self.real, Type::RealCode | Type::ChosenInputs | Type::Helper),
+            manifest::PROVES_SOURCE => matches!(self.real, Type::Generated | Type::Helper),
+            manifest::PROVES_IR => matches!(self.real, Type::RealCode | Type::Helper),
             "lemmas" => self.real == Type::Helper,
             // What the kernel is tested with, and a model that a test replays:
             // both say that the theorem is about no code that ships.
-            "explains" | "replays" | "fixture" => self.real == Type::Explanatory,
+            "explains" | "replays" | "fixture" => matches!(self.real, Type::Explanatory | Type::ChosenInputs),
             _ => false,
         }
     }
@@ -216,7 +219,11 @@ fn source_proof(repo: &Path, entry: &Entry, found: &mut Found) -> Result<(), Str
             (Type::Explanatory, vec![why.to_owned()])
         } else if broken.iter().any(|d| runs.iter().any(|r| r == d)) {
             let general = any_input.contains(&theorem);
-            (if general { Type::Generated } else { Type::ChosenInputs }, Vec::new())
+            if general {
+                (Type::Generated, Vec::new())
+            } else {
+                (Type::ChosenInputs, vec![CHOSEN.to_owned()])
+            }
         } else {
             let why = format!("nothing calls {}", code.join(", "));
             (Type::Explanatory, vec![why])
@@ -263,9 +270,10 @@ fn ir_proof(
         };
         let real = if !why.is_empty() {
             Type::Explanatory
-        } else if gate.settled.iter().any(settles) {
+        } else if gate.settled.iter().any(settles) || made_false.iter().any(|c| c.theorem == theorem && c.is_ordinary()) {
             Type::RealCode
         } else {
+            why.push(CHOSEN.to_owned());
             Type::ChosenInputs
         };
         why.sort();

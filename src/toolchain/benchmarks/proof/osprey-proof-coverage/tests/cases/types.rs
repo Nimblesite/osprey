@@ -89,7 +89,13 @@ fn a_theorem_about_a_build_that_does_not_ship_is_explanatory() {
 #[test]
 fn a_theorem_about_chosen_inputs_is_not_about_every_input() {
     let proofs = format!("{TOOLS}/RuntimeProofs.lean");
-    let (_, text) = labels(|repo| edit(repo, &proofs, "[.int n] = .ok (n + 1)", "[.int 7] = .ok 8"));
+    let chosen = |repo: &Path| {
+        edit(repo, &proofs, "[.int n] = .ok (n + 1)", "[.int 7] = .ok 8");
+        edit(repo, "target/proof/breaks/runtime-gate.txt", "at-23456\tfalse", "at-23456\ttrue");
+    };
+    let sentence = "add_ok is labelled `proves-ir` and is real code for chosen inputs only: it only runs inputs";
+    assert_wrong(chosen, sentence);
+    let (_, text) = labels(chosen);
     assert!(text.contains(&format!("{CHOSEN}: 1")), "{text}");
 }
 

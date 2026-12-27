@@ -87,7 +87,7 @@ for one in Hidden:hidden:'it stays true when the code is broken' Empty:same:'ref
   cases=$((cases + 1)); [ "$(sed -n 's/.*"proven_lines": *\([0-9]*\).*/\1/p' "$work/lines" | head -1)" = 0 ] || { bad "$file raised the score"; cat "$work/lines"; }
 done
 judge Chosen
-expects 'labelled `proves-source`, really real code for chosen inputs only: 1'
+expects 'corners is labelled `proves-source` and is real code for chosen inputs only: it only runs inputs that somebody chose'
 cases=$((cases + 1)); [ "$(sed -n 's/.*"proven_lines": *\([0-9]*\).*/\1/p' "$work/lines" | head -1)" = 0 ] || { bad "chosen inputs raised the score"; cat "$work/lines"; }
 cases=$((cases + 1)); ! cmp -s "$work/honest" "$work/lines" || bad "an honest proof counts no more than a fake"
 [ "$failed" -eq 0 ] || { echo "own-check.test: $failed of $cases cases failed"; exit 1; }

@@ -16,7 +16,10 @@ pub const BREAK_DIR: &str = "target/proof/breaks";
 
 /// The inputs at which one break changes only a single answer: two that a rule
 /// often turns on, and an ordinary one that no proof of chosen inputs picks.
-pub(crate) const POINTS: [u32; 3] = [5, 23456, 1];
+pub(crate) const POINTS: [u32; 3] = [5, ORDINARY, 1];
+
+/// The ordinary one.
+const ORDINARY: u32 = 23456;
 
 /// One broken copy of a Lean source file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,6 +42,15 @@ pub struct Contradicted {
     pub theorem: String,
     /// What it says.
     pub statement: String,
+}
+
+impl Contradicted {
+    /// Whether the break changed the answer for one ordinary input and no other:
+    /// only a theorem about every input notices that.
+    #[must_use]
+    pub fn is_ordinary(&self) -> bool {
+        self.name == format!("at-{ORDINARY}")
+    }
 }
 
 /// Every break of every definition in `lean`, whose comments are gone.
