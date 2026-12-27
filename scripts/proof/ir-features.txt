@@ -2,7 +2,7 @@
 #
 # The compiler emits other IR for each form of a feature, so a feature counts only when all of its forms have a line:
 #   variables, constant                            an operator of `int` that can fail, and intDiv, need both with `try` before
-#   variables, constant true, constant false       an operator of `bool`
+#   variables, `true` and `false` on either side   an operator of `bool`; `!` has one side, so `constant true`, `constant false`
 #   the same with `wasm32` before each one
 # `constant` is every constant: the tool refuses a function that holds one, such as `x < 42`.
 # The function is that form and nothing else, and a theorem of the gate settles it for every input. The tool reads the
@@ -25,17 +25,48 @@ builtin intDiv | try variables | tryIntDiv(i64,i64) | safety-ir-lean
 >= int | variables | atLeast(i64,i64) | operators-ir-lean
 >= int | wasm32 variables | atLeast(i64,i64) | operators-wasm-ir-lean
 == bool | variables | sameBool(i1,i1) | operators-ir-lean
-== bool | constant true | sameBoolAs(i1) | operators-ir-lean
+== bool | true on the right | sameAsTrue(i1) | flag-constants-ir-lean
+== bool | false on the right | sameAsFalse(i1) | flag-constants-ir-lean
+== bool | true on the left | trueSameAs(i1) | flag-constants-ir-lean
+== bool | false on the left | falseSameAs(i1) | flag-constants-ir-lean
 == bool | wasm32 variables | sameBool(i1,i1) | operators-wasm-ir-lean
+== bool | wasm32 true on the right | sameAsTrue(i1) | flag-constants-wasm-ir-lean
+== bool | wasm32 false on the right | sameAsFalse(i1) | flag-constants-wasm-ir-lean
+== bool | wasm32 true on the left | trueSameAs(i1) | flag-constants-wasm-ir-lean
+== bool | wasm32 false on the left | falseSameAs(i1) | flag-constants-wasm-ir-lean
 != bool | variables | otherBool(i1,i1) | operators-ir-lean
-!= bool | constant true | otherBoolThan(i1) | operators-ir-lean
+!= bool | true on the right | otherThanTrue(i1) | flag-constants-ir-lean
+!= bool | false on the right | otherThanFalse(i1) | flag-constants-ir-lean
+!= bool | true on the left | trueOtherThan(i1) | flag-constants-ir-lean
+!= bool | false on the left | falseOtherThan(i1) | flag-constants-ir-lean
 != bool | wasm32 variables | otherBool(i1,i1) | operators-wasm-ir-lean
+!= bool | wasm32 true on the right | otherThanTrue(i1) | flag-constants-wasm-ir-lean
+!= bool | wasm32 false on the right | otherThanFalse(i1) | flag-constants-wasm-ir-lean
+!= bool | wasm32 true on the left | trueOtherThan(i1) | flag-constants-wasm-ir-lean
+!= bool | wasm32 false on the left | falseOtherThan(i1) | flag-constants-wasm-ir-lean
 && bool | variables | both(i1,i1) | operators-ir-lean
-&& bool | constant true | bothWith(i1) | operators-ir-lean
+&& bool | true on the right | andTrue(i1) | flag-constants-ir-lean
+&& bool | false on the right | andFalse(i1) | flag-constants-ir-lean
+&& bool | true on the left | trueAnd(i1) | flag-constants-ir-lean
+&& bool | false on the left | falseAnd(i1) | flag-constants-ir-lean
 && bool | wasm32 variables | both(i1,i1) | operators-wasm-ir-lean
+&& bool | wasm32 true on the right | andTrue(i1) | flag-constants-wasm-ir-lean
+&& bool | wasm32 false on the right | andFalse(i1) | flag-constants-wasm-ir-lean
+&& bool | wasm32 true on the left | trueAnd(i1) | flag-constants-wasm-ir-lean
+&& bool | wasm32 false on the left | falseAnd(i1) | flag-constants-wasm-ir-lean
 || bool | variables | either(i1,i1) | operators-ir-lean
-|| bool | constant false | eitherWith(i1) | operators-ir-lean
+|| bool | true on the right | orTrue(i1) | flag-constants-ir-lean
+|| bool | false on the right | orFalse(i1) | flag-constants-ir-lean
+|| bool | true on the left | trueOr(i1) | flag-constants-ir-lean
+|| bool | false on the left | falseOr(i1) | flag-constants-ir-lean
 || bool | wasm32 variables | either(i1,i1) | operators-wasm-ir-lean
+|| bool | wasm32 true on the right | orTrue(i1) | flag-constants-wasm-ir-lean
+|| bool | wasm32 false on the right | orFalse(i1) | flag-constants-wasm-ir-lean
+|| bool | wasm32 true on the left | trueOr(i1) | flag-constants-wasm-ir-lean
+|| bool | wasm32 false on the left | falseOr(i1) | flag-constants-wasm-ir-lean
 ! bool | variables | opposite(i1) | operators-ir-lean
-! bool | constant true | oppositeOfTrue() | operators-ir-lean
+! bool | constant true | notTrue() | flag-constants-ir-lean
+! bool | constant false | notFalse() | flag-constants-ir-lean
 ! bool | wasm32 variables | opposite(i1) | operators-wasm-ir-lean
+! bool | wasm32 constant true | notTrue() | flag-constants-wasm-ir-lean
+! bool | wasm32 constant false | notFalse() | flag-constants-wasm-ir-lean

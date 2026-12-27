@@ -74,9 +74,12 @@ const SIZED: [&str; 8] = [
 const FALLIBLE: [&str; 6] = ["+", "-", "*", "/", "%", "unary -"];
 /// What stands before each form for wasm32, which a gate over wasm32's IR has to prove.
 const WASM: &str = "wasm32 ";
-/// The form with an operand that the compiler sees. A `bool` has two such operands, so each is a form of its own.
+/// The form with an operand that the compiler sees. A `bool` has two such operands, and each one on either side is a form
+/// of its own.
 const CONSTANT: &str = "constant";
 const FLAGS: [&str; 2] = ["true", "false"];
+const LEFT: &str = " on the left";
+const RIGHT: &str = " on the right";
 
 /// Every form of `feature` that is emitted differently, for this machine and
 /// for wasm32. Nothing for a feature whose forms nobody has written down, which
@@ -89,7 +92,10 @@ fn forms(feature: &Function) -> Vec<String> {
     } else if feature.file != OPERATORS_FROM {
         Vec::new()
     } else if feature.name.ends_with(" bool") {
-        let each = FLAGS.iter().map(|flag| format!("{CONSTANT} {flag}"));
+        let each = FLAGS.iter().flat_map(|flag| match feature.name.as_str() {
+            "! bool" => vec![format!("{CONSTANT} {flag}")],
+            _ => vec![format!("{flag}{LEFT}"), format!("{flag}{RIGHT}")],
+        });
         std::iter::once("variables".to_owned())
             .chain(each)
             .collect()
@@ -204,9 +210,15 @@ fn is_form(repo: &Path, gate: &Gate, tie: &Tie) -> Result<bool, String> {
     let (tries, form) = form
         .strip_prefix("try ")
         .map_or((false, form), |f| (true, f));
-    let named = match form.split_once(' ') {
-        Some((_, flag)) => seen == [flag],
-        None => seen.is_empty() != (form == CONSTANT),
+    let alone = |flag: &str| seen == [flag];
+    let named = if let Some(flag) = form.strip_suffix(LEFT) {
+        alone(flag) && body.trim().starts_with(flag)
+    } else if let Some(flag) = form.strip_suffix(RIGHT) {
+        alone(flag) && body.trim().ends_with(flag)
+    } else if let Some((_, flag)) = form.split_once(' ') {
+        alone(flag)
+    } else {
+        seen.is_empty() != (form == CONSTANT)
     };
     if *wasm != native.is_some() || tries != words().any(|w| w == "try") || !named {
         return Ok(false);
