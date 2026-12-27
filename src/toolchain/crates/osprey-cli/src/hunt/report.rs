@@ -124,7 +124,6 @@ fn incomplete_text(incomplete: &[Incomplete]) -> String {
 }
 
 /// KLEE's `.early` texts in the user's terms.
-// overwatch:ignore this is the text KLEE itself writes in a .early file when its time is up
 fn describe_reason(reason: &str) -> &str {
     match reason {
         "Execution halting." => "cut at the time budget (raise --max-time to finish them)",

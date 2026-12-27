@@ -137,7 +137,6 @@ fn location(func: &FuncStat) -> String {
 }
 
 /// A 6-cell eighth-block bar proportional to the self share (100% = full).
-// overwatch:ignore the blocks are Unicode's eighths of a cell, one for each remainder of 8, and the length is worked out
 fn bar(self_samples: u64, oncpu: u64) -> String {
     let eighths = bar_eighths(self_samples, oncpu);
     let full = usize::try_from(eighths / EIGHTHS_PER_CELL).unwrap_or(0);

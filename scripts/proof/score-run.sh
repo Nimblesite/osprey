@@ -49,7 +49,10 @@ translator() {
     && "$release/osprey" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$ir_lean"
 }
 compiled_proofs() {
-  (cd "$root/src/toolchain/benchmarks/proof/tools" && lake build LlvmSubset) && translator && bash release-ir.sh \
+  (cd "$root/src/toolchain/benchmarks/proof/tools" && lake build LlvmSubset) \
+    && make -C "$root" src/toolchain/compiler/runtime/arc_count.h \
+    && translator \
+    && bash release-ir.sh \
     && bash compiled-proofs.sh "$release/osprey" "$ir_lean"
 }
 measure() { "$release/proof-coverage" --repo "$root" "$@" > /dev/null; }

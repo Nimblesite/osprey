@@ -85,7 +85,6 @@ export function assertSweepClean(published, options = {}) {
 }
 
 /** The errors a must-reject program's golden records, as `line:col: message`. */
-// overwatch:ignore the corpus keeps the golden of a .ospo program beside it under another name than that of a .osp program
 function goldenErrors(file, root = repo) {
   const golden = file.endsWith('.ospo') ? `${file}.expectedoutput` : file.replace(/\.osp$/, '.expectederror');
   const text = fs.readFileSync(path.join(root, golden), 'utf8');
