@@ -2,7 +2,7 @@
 //! and the `#` commands Lean checks but that generate nothing.
 
 use crate::lex::{Tok, Token};
-use crate::model::{Def, Module, Tail, Ty};
+use crate::model::{Def, Expr, Module, Tail, Ty};
 use crate::reader::{Reader, Signature};
 use crate::refusal::{Code, Refusal};
 
@@ -171,6 +171,10 @@ impl Reader<'_> {
         let params = self.parameters()?;
         let result = self.result_type()?;
         let body = self.body(&params, result)?;
+        if holds_least(&body) {
+            // The Osprey target writes the least `int` as a call of `satSub`.
+            self.uses_builtin(place, "satSub")?;
+        }
         if self.builtins.contains(&name) {
             return Err(crate::reader::captured(place, &name));
         }
@@ -259,5 +263,24 @@ impl Reader<'_> {
             );
         }
         Ok(body)
+    }
+}
+
+/// Whether `tail` holds the least `Int64`, which Osprey has no literal for.
+fn holds_least(tail: &Tail) -> bool {
+    match tail {
+        Tail::Expr(expr) => expr_holds_least(expr),
+        Tail::If(test, yes, no) => expr_holds_least(test) || holds_least(yes) || holds_least(no),
+        Tail::Let(_, value, body) => holds_least(value) || holds_least(body),
+    }
+}
+
+fn expr_holds_least(expr: &Expr) -> bool {
+    match expr {
+        Expr::Int(value) => *value == i64::MIN,
+        Expr::Call(_, args) => args.iter().any(expr_holds_least),
+        Expr::Not(inner) => expr_holds_least(inner),
+        Expr::Binary(_, left, right) => expr_holds_least(left) || expr_holds_least(right),
+        Expr::Num(_) | Expr::Bool(_) | Expr::Name(_) => false,
     }
 }

@@ -174,7 +174,10 @@ impl<'a> Reader<'a> {
 
     /// Record that a generated body calls Osprey's builtin `callee`. A
     /// definition of the same name would capture that call, so a source may
-    /// define a builtin's name or call the builtin, never both.
+    /// define a builtin's name or call the builtin, never both. That holds
+    /// only for the calls recorded here: every place that writes a builtin
+    /// call has to record it, the least `Int64` (written with `satSub`)
+    /// included.
     pub(crate) fn uses_builtin(
         &mut self,
         place: (usize, usize),
