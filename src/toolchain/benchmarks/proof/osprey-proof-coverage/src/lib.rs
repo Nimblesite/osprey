@@ -12,6 +12,7 @@
 pub mod answers;
 pub mod any_input;
 pub mod c_source;
+pub mod checked;
 pub mod cli;
 pub mod crosscheck;
 pub mod features;
@@ -19,8 +20,10 @@ pub mod figures;
 pub mod gates;
 pub mod generated;
 pub mod ir;
+pub mod ir_text;
 pub mod manifest;
 pub mod projects;
+pub mod release;
 pub mod report;
 pub mod rust_source;
 pub mod sum;

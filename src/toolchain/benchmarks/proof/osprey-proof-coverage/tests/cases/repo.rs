@@ -6,7 +6,7 @@
     reason = "fixture setup and saved JSON shape failures must fail the test immediately"
 )]
 
-use super::common::{field, fixture, function, functions, json, picked, run, MEASURE};
+use super::common::{field, fixture, function, functions, json, picked, run, MEASURE, SUM};
 use serde_json::Value;
 use std::fs;
 #[cfg(unix)]
@@ -173,6 +173,29 @@ end EmittedDemo
 const IR_LEAN_ROWS: &str =
     "IR-LEAN-COVERAGE\t3\t1\talpha\talpha(i64)\nIR-LEAN-COVERAGE\t2\t0\tbeta\t\n";
 
+/// `add` passed the independent check, with the fingerprint of `RuntimeProofs.lean`.
+const CHECKED: &str = "add | 6c179fb31e3176b2 | Says nothing of a number that overflows.\n";
+
+/// `core.c` as the gate and the release build compile it.
+const CORE_IR: &str = "source_filename = \"runtime/core.c\"
+target triple = \"x86_64-pc-linux-gnu\"
+
+define i32 @add(i32 %0) local_unnamed_addr #0 {
+  %2 = add i32 %0, 1
+  ret i32 %2
+}
+
+define i32 @unproved() local_unnamed_addr #0 {
+  ret i32 0
+}
+
+attributes #0 = { nounwind sspstrong }
+
+!llvm.ident = !{!0}
+
+!0 = !{!\"Demo clang version 21.1.0\"}
+";
+
 const REPO_FILES: &[(&str, &str)] = &[
     ("scripts/make/proof.mk", WHOLE_REPO_MK),
     (
@@ -223,7 +246,18 @@ const REPO_FILES: &[(&str, &str)] = &[
         "src/toolchain/compiler/runtime/core.c",
         "int add(int n) {\n  return n + 1;\n}\nint unproved(void) { return 0; }\n",
     ),
+    (
+        "src/toolchain/vscode-extension/client/src/deep/panel.ts",
+        "// a note\nconst a = 1;\n\nexport { a };\n",
+    ),
     ("programs/demo.osp", "fn main() {}\n"),
+    ("target/proof/runtime-gate/runtime.ll", CORE_IR),
+    ("target/proof/release/core.ll", CORE_IR),
+    (
+        "scripts/proof/release-builds.txt",
+        "# target | triple | compiler\nlinux-x64 | x86_64-pc-linux-gnu | Demo clang version 21.1.0\nwin32-x64 | x86_64-pc-linux-gnu | Demo clang version 21.1.0\n",
+    ),
+    ("scripts/proof/checked-proofs.txt", CHECKED),
     ("reports/stale.json", "stale report\n"),
     ("reports/keep.txt", "not a report\n"),
 ];
@@ -236,7 +270,7 @@ fn executable(repo: &Path, relative: &str, text: &str) {
     fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("make tool executable");
 }
 
-fn whole_repo_fixture() -> PathBuf {
+pub(crate) fn whole_repo_fixture() -> PathBuf {
     let repo = fixture(REPO_FILES);
     for (tool, output) in [
         ("osprey", "; emitted LLVM"),
@@ -261,7 +295,7 @@ fn utf8(path: &Path) -> &str {
     path.to_str().expect("fixture path is UTF-8")
 }
 
-fn whole_repo(repo: &Path) -> Output {
+pub(crate) fn whole_repo(repo: &Path) -> Output {
     run(
         MEASURE,
         repo,
@@ -279,7 +313,7 @@ fn whole_repo(repo: &Path) -> Output {
     )
 }
 
-fn saved_report(out: &Path, stem: &str) -> Value {
+pub(crate) fn saved_report(out: &Path, stem: &str) -> Value {
     let bytes = fs::read(out.join(format!("{stem}.json"))).expect("read saved report");
     serde_json::from_slice(&bytes).expect("saved report is JSON")
 }
@@ -293,7 +327,7 @@ fn json_report_count(out: &Path) -> usize {
 }
 
 fn assert_rust_report(report: &Value) {
-    assert_eq!(field(report, "unit"), "demo-crate");
+    assert_eq!(field(report, "unit"), "demo");
     assert_eq!(field(report, "kind"), "rust");
     assert_eq!(field(report, "total_lines"), 4);
     assert_eq!(field(report, "verified_lines"), 0);
@@ -354,13 +388,14 @@ fn repo_writes_every_unit_and_replaces_stale_reports() {
         String::from_utf8_lossy(&output.stderr)
     );
     assert_eq!(output.stderr, Vec::<u8>::new());
-    let [rust_stem, c_stem, feature_stem, ir_stem] = [
-        "demo-crate",
+    let [rust_stem, c_stem, editor_stem, feature_stem, ir_stem] = [
+        "demo",
         "src_toolchain_compiler_runtime",
+        "vscode-extension",
         "language_features",
         "programs_demo_osp__--memory_arc_",
     ];
-    let expected = [rust_stem, c_stem, feature_stem, ir_stem]
+    let expected = [rust_stem, c_stem, editor_stem, feature_stem, ir_stem]
         .map(|stem| out.join(format!("{stem}.json")).display().to_string());
     assert_eq!(
         String::from_utf8(output.stdout).expect("stdout is UTF-8"),
@@ -374,10 +409,14 @@ fn repo_writes_every_unit_and_replaces_stale_reports() {
         fs::read_to_string(out.join("keep.txt")).expect("read non-report"),
         "not a report\n"
     );
-    assert_eq!(json_report_count(&out), 4);
+    assert_eq!(json_report_count(&out), 5);
     assert_rust_report(&saved_report(&out, rust_stem));
     assert_c_report(&saved_report(&out, c_stem));
     assert_ir_report(&saved_report(&out, ir_stem));
+    let editor = saved_report(&out, editor_stem);
+    assert_eq!(field(&editor, "kind"), "editor");
+    let script = "src/toolchain/vscode-extension/client/src/deep/panel.ts";
+    assert_eq!(functions(&editor), [(script.to_owned(), 2, Vec::new())]);
     assert_eq!(
         field(&saved_report(&out, feature_stem), "verified_lines"),
         0
@@ -485,5 +524,67 @@ fn a_theorem_counts_only_when_the_guard_answered_that_it_is_about_the_function()
     assert!(
         message.contains("no answer from the proof guard on what RuntimeProofs is about"),
         "{message}"
+    );
+}
+
+#[test]
+fn a_proof_counts_only_as_an_independent_check_passed_it() {
+    let repo = whole_repo_fixture();
+    let list = repo.join("scripts/proof/checked-proofs.txt");
+    let lean = repo.join("src/toolchain/benchmarks/proof/tools/RuntimeProofs.lean");
+    let measured = |text: &str| {
+        fs::write(&list, text).expect("write the list");
+        let output = whole_repo(&repo);
+        let errors = String::from_utf8_lossy(&output.stderr).into_owned();
+        let report = (output.status.code() == Some(0))
+            .then(|| saved_report(&repo.join("reports"), "src_toolchain_compiler_runtime"));
+        let printed = run(SUM, &repo, &["reports"]);
+        let printed = String::from_utf8_lossy(&printed.stdout).into_owned();
+        (report.ok_or(errors), printed)
+    };
+    let (passed, printed) = measured(CHECKED);
+    let passed = passed.expect("the list is right");
+    assert_eq!(field(&passed, "verified_lines"), 3);
+    assert!(
+        printed.contains("  add: Says nothing of a number that overflows.\n"),
+        "{printed}"
+    );
+    let theorem = fs::read_to_string(&lean).expect("read the proof");
+    for (text, proof) in [
+        ("# nobody checked anything\n", theorem.clone()),
+        (CHECKED, format!("{theorem}-- changed since\n")),
+    ] {
+        fs::write(&lean, proof).expect("write the proof");
+        let (held, printed) = measured(text);
+        let held = held.expect("an unchecked proof is no error");
+        assert_eq!(field(&held, "verified_lines"), 0, "{text}");
+        assert_eq!(field(&held, "total_lines"), 4, "it stays in the total");
+        assert_eq!(function(&held, "add"), (3, Vec::new()));
+        assert!(
+            printed.contains("until an independent check passes them: 1\n    add | "),
+            "{printed}"
+        );
+    }
+    fs::write(&lean, theorem).expect("put the proof back");
+    let gone = CHECKED.replace("add", "gone");
+    let twice = format!("{CHECKED}{CHECKED}");
+    for (text, why) in [
+        ("add | 00\n", "not `item | fingerprint | limits`: add | 00"),
+        ("add | 00 | \n", "add does not say what its proof leaves out"),
+        (
+            "add | 00 | nothing\n",
+            "add does not say what its proof leaves out",
+        ),
+        (&gone, "nothing called gone is measured; delete the line"),
+        (&twice, "names add twice"),
+    ] {
+        let refused = measured(text).0.expect_err(why);
+        assert!(refused.contains(why), "{why} in: {refused}");
+    }
+    fs::remove_file(&list).expect("remove the list");
+    assert_eq!(
+        whole_repo(&repo).status.code(),
+        Some(2),
+        "a missing list is no empty list"
     );
 }

@@ -81,19 +81,11 @@ function assertProofGraph(proof) {
   // project's figure to exactly its committed floor (never a bare minimum), and no
   // figure or proved symbol drops below main's.
   assert.match(graph, /proof-coverage-sum --ratchet \$\(PROOF_COVERAGE_FLOOR\) \$\(PROOF_COVERAGE_DIR\)/)
-  // [PROOF-COVERAGE-SCORES] One floor over everything would add the two scores together.
+  // [PROOF-COVERAGE-SCORES] One floor over everything would add different scores together.
   assert.doesNotMatch(graph, /proof-coverage-sum --min/)
-  assert.deepEqual(Object.keys(JSON.parse(readFileSync('coverage-thresholds.json', 'utf8')).projects.scores), ['compiler', 'emitted_ir'])
   assert.match(readFileSync('scripts/ci/verify-threshold-ratchet.mjs', 'utf8'), /\[\.\.\.lowered\(before, current\), \.\.\.proofsLost\(before, current\), \.\.\.figuresDropped\(before, current\)\]/)
   assert.match(readFileSync('.github/workflows/ci.yml', 'utf8'), /node scripts\/ci\/verify-threshold-ratchet\.mjs FETCH_HEAD/)
-  const thresholds = JSON.parse(readFileSync('coverage-thresholds.json', 'utf8'))
-  assert.equal(thresholds.formal_verification, undefined, 'no figure is lumped at the top: each belongs to its project')
-  for (const [kind, group] of Object.entries(thresholds.projects)) {
-    for (const [name, node] of Object.entries(group)) {
-      assert.ok(('formal_verification' in node) !== ('formal_verification_exempt' in node), `${kind}.${name}: figures or an exemption`)
-    }
-  }
-  // [PROOF-COVERAGE-IR] EMITTED IR is the main goal: every IR-to-Lean gate runs in
+  // [PROOF-COVERAGE-IR] Every IR-to-Lean gate runs in
   // exactly one part of the proof job and uploads its translation, and the
   // coverage job runs only after all of them (its cross-check reads their runs),
   // on the prebuilt tools, and can never be skipped or soft-failed.

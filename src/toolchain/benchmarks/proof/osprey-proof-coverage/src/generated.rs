@@ -72,14 +72,26 @@ pub fn rust(repo: &Path, crate_dir: &Path) -> Result<Vec<Function>, String> {
     {
         let text = read(&repo.join(&source.path))?;
         let proven = definitions(repo, &source.path, &text, &manifest)?;
-        let emitted = osprey_math::generate_rust(&source.path, &text).map_err(|e| e.to_string())?;
+        let emitted = osprey_lean::generate_rust(&source.path, &text).map_err(|e| e.to_string())?;
         for definition in rust_source::parse(&emitted)?.functions {
-            let proofs = proven
+            let mut from = proven
                 .iter()
-                .find(|f| snake_case(&f.name) == definition.name)
-                .map_or_else(Vec::new, |f| f.proofs.clone());
-            let (name, lines) = (definition.name, definition.lines);
-            functions.push(Function::new(name, &source.path, lines, proofs));
+                .filter(|f| snake_case(&f.name) == definition.name);
+            let origin = match (from.next(), from.next()) {
+                (Some(one), None) => Some(one),
+                // Two Lean names that become one Rust name: a theorem about one
+                // of them says nothing certain about the code.
+                _ => None,
+            };
+            functions.push(Function {
+                proven_in: origin.map_or_else(Vec::new, |f| f.proven_in.clone()),
+                ..Function::new(
+                    definition.name.clone(),
+                    &source.path,
+                    definition.lines,
+                    origin.map_or_else(Vec::new, |f| f.proofs.clone()),
+                )
+            });
         }
     }
     Ok(functions)
@@ -170,6 +182,10 @@ fn definitions(
             function
                 .proofs
                 .push(format!("{GENERATED_FROM} {file}, {}", proof.path));
+            if function.proven_in.is_empty() {
+                function.proven_in.push(file.to_owned());
+            }
+            function.proven_in.push(proof.path.clone());
         }
     }
     Ok(functions)

@@ -3,11 +3,13 @@
 //! feature is unproven until somebody proves it: the constructs of the AST
 //! schema, each operator for each type it takes, and every built-in function.
 //!
-//! `scripts/proof/ir-features.txt` ties a feature to a function whose emitted
-//! IR is that feature and nothing else. The tie counts only when a gate settles
-//! that function for every input. A feature with no line stays unproven.
+//! The compiler emits other IR for each form of a feature: with and without
+//! `try`, with an operand it can see, and for wasm32. `scripts/proof/ir-features.txt`
+//! ties each form to a function that is that form and nothing else, and a tie
+//! counts only when a gate settles the function for every input. A feature is
+//! proven when all of its forms are, and never by one of them.
 
-use crate::gates::{read, Gate};
+use crate::gates::{read, Gate, Target};
 use crate::report::{Function, Kind, Report};
 use std::path::Path;
 
@@ -59,18 +61,52 @@ const OPERATORS: [(&[&str], &[&str]); 6] = [
     (&["unary -"], &["int", "float"]),
 ];
 
+/// The operators of `int` and the built-in functions that can fail, so `try`
+/// changes what is emitted.
+const FALLIBLE: [&str; 7] = [
+    "+ int",
+    "- int",
+    "* int",
+    "/ int",
+    "% int",
+    "unary - int",
+    "builtin intDiv",
+];
+/// The form for wasm32, which a gate over wasm32's IR has to prove.
+const WASM: &str = "wasm32";
+
+/// Every form of `feature` that is emitted differently. Nothing for a feature
+/// whose forms nobody has written down, which then cannot count.
+fn forms(feature: &Function) -> &'static [&'static str] {
+    if FALLIBLE.contains(&feature.name.as_str()) {
+        &[
+            "variables",
+            "constant",
+            "try variables",
+            "try constant",
+            WASM,
+        ]
+    } else if feature.file == OPERATORS_FROM {
+        &["variables", "constant", WASM]
+    } else {
+        &[]
+    }
+}
+
 /// One line of [`TIES`].
 struct Tie {
     feature: String,
+    form: String,
     function: String,
     gate: String,
 }
 
-/// Every feature, with the gates that settle it for every input.
+/// Every feature, with the gates that settle all of its forms for every input.
 ///
 /// # Errors
 /// When the schema or the ties cannot be read, a line is malformed or names a
-/// feature or a gate that does not exist, or the tied function is not settled.
+/// feature, a form or a gate that does not exist, the tied function is not that
+/// form, or it is not settled.
 pub fn report(repo: &Path, builtins: &[String], gates: &[Gate]) -> Result<Report, String> {
     let mut functions = all(&read(&repo.join(SCHEMA))?, builtins)?;
     for tie in ties(&read(&repo.join(TIES))?)? {
@@ -79,6 +115,9 @@ pub fn report(repo: &Path, builtins: &[String], gates: &[Gate]) -> Result<Report
             .iter_mut()
             .find(|f| f.name == tie.feature)
             .ok_or_else(|| format!("{at} is not a language feature"))?;
+        if !forms(feature).contains(&tie.form.as_str()) || feature.forms.contains(&tie.form) {
+            return Err(format!("{at} has no form {} left to prove", tie.form));
+        }
         let gate = gates
             .iter()
             .find(|g| g.name == tie.gate)
@@ -89,9 +128,45 @@ pub fn report(repo: &Path, builtins: &[String], gates: &[Gate]) -> Result<Report
                 tie.gate, tie.function
             ));
         }
+        if !is_form(repo, gate, &tie)? {
+            return Err(format!("{at}: {} is not `{}`", tie.function, tie.form));
+        }
+        feature.forms.push(tie.form);
+        feature.proven_in.extend(gate.modules.clone());
         feature.proofs.push(tie.gate);
     }
+    for feature in &mut functions {
+        let wanted = forms(feature);
+        if wanted.is_empty() || wanted.iter().any(|w| !feature.forms.iter().any(|f| f == w)) {
+            feature.proofs.clear();
+        }
+        feature.proofs.dedup();
+    }
     Ok(Report::new(UNIT.to_owned(), Kind::Feature, functions))
+}
+
+/// Whether the function that `tie` names is written in the form it stands for.
+fn is_form(repo: &Path, gate: &Gate, tie: &Tie) -> Result<bool, String> {
+    let Target::Program { program, wasm, .. } = &gate.target else {
+        return Ok(false);
+    };
+    if *wasm || tie.form == WASM {
+        return Ok(*wasm && tie.form == WASM);
+    }
+    let name = tie.function.split('(').next().unwrap_or_default();
+    let source = read(&repo.join(program))?;
+    let body = source
+        .lines()
+        .filter_map(|l| l.strip_prefix(&format!("fn {name}("))?.split_once('='))
+        .map(|(_, body)| body)
+        .next()
+        .ok_or_else(|| format!("{program} does not define {name} on one line"))?;
+    let words = || body.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '"'));
+    let tries = words().any(|w| w == "try");
+    let sees = words().any(|w| {
+        w.starts_with(|c: char| c.is_ascii_digit() || c == '"') || ["true", "false"].contains(&w)
+    });
+    Ok(tries == tie.form.starts_with("try ") && sees == tie.form.ends_with("constant"))
 }
 
 /// Whether `gate` settles `name(types)` for every value of those LLVM types.
@@ -176,20 +251,23 @@ fn variants(schema: &str, union: &str) -> Vec<String> {
     found
 }
 
-/// The lines `feature | function(types) | gate`; `#` starts a comment.
+/// The lines `feature | form | function(types) | gate`; `#` starts a comment.
 fn ties(text: &str) -> Result<Vec<Tie>, String> {
     text.lines()
         .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
         .map(|line| {
             // The operator `||` holds the separator, so the fields count from the end.
-            let mut fields = line.rsplitn(3, " | ").map(|f| f.trim().to_owned());
-            match (fields.next(), fields.next(), fields.next()) {
-                (Some(gate), Some(function), Some(feature)) => Ok(Tie {
+            let mut fields = line.rsplitn(4, " | ").map(|f| f.trim().to_owned());
+            match (fields.next(), fields.next(), fields.next(), fields.next()) {
+                (Some(gate), Some(function), Some(form), Some(feature)) => Ok(Tie {
                     feature,
+                    form,
                     function,
                     gate,
                 }),
-                _ => Err(format!("{TIES}: not `feature | function | gate`: {line}")),
+                _ => Err(format!(
+                    "{TIES}: not `feature | form | function | gate`: {line}"
+                )),
             }
         })
         .collect()

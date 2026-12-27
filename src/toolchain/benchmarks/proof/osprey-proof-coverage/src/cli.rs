@@ -205,7 +205,8 @@ fn whole_repo(repo: &Path, tools: &Tools, out: &Path) -> Result<String, String> 
     for dir in workspace_crates(repo)? {
         reports.push(units::rust_crate(repo, &dir)?);
     }
-    reports.push(units::c_library(repo, &repo.join(RUNTIME_DIR), &gates)?);
+    let runtime = units::c_library(repo, &repo.join(RUNTIME_DIR), &gates)?;
+    reports.push(crate::release::confirmed(repo, runtime, &gates)?);
     reports.extend(generated::packages(repo)?);
     reports.push(generated::editor(repo)?);
     reports.push(features::report(
@@ -222,6 +223,7 @@ fn whole_repo(repo: &Path, tools: &Tools, out: &Path) -> Result<String, String> 
             &gates,
         )?);
     }
+    let reports = crate::checked::only(repo, reports)?;
     let written = reports
         .iter()
         .map(|r| write(out, r))

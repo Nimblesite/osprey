@@ -31,6 +31,7 @@ emit() {
   "$mlir_bin/llvm-extract" -S "${functions[@]/#/--func=}" "$ir.whole" | sed -E '/call void @llvm\.lifetime\.(start|end)\./d; s/, !tbaa ![0-9]+//' > "$ir"
 }
 emit "" "$out/emitted.ll"
+mv "$out/emitted.ll.whole" "$out/runtime.ll"
 cd "$tools"
 lake build LlvmSubset lean4export
 exporter=$(lake env which lean4export)

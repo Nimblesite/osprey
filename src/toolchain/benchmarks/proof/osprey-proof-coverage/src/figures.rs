@@ -13,6 +13,7 @@ use crate::generated::{GENERATED_FROM, PACKAGES};
 use crate::report::{basis_points, percent, Function, Kind, Report};
 use crate::units;
 use serde::Serialize;
+use std::collections::BTreeSet;
 use std::path::Path;
 
 /// The score for code generated from a proven definition.
@@ -252,6 +253,17 @@ pub fn text(projects: &[Figure], reports: &[Report]) -> String {
         .flat_map(|r| &r.functions)
         .filter(|f| !f.verified() && !f.picked.is_empty())
         .count();
+    let held_back = reports
+        .iter()
+        .flat_map(|r| &r.functions)
+        .filter(|f| !f.held_back.is_empty())
+        .count();
+    let some_forms = reports
+        .iter()
+        .flat_map(|r| &r.functions)
+        .filter(|f| !f.verified() && !f.forms.is_empty())
+        .count();
+    let builds = release_lines(reports);
     let apart = [
         "In no score:".to_owned(),
         format!(
@@ -260,6 +272,52 @@ pub fn text(projects: &[Figure], reports: &[Report]) -> String {
             examples.len()
         ),
         format!("  runtime functions proven only for inputs somebody picked: {picked}"),
+        format!("  language features proven only in some of their forms: {some_forms}"),
+        format!("  proofs held back until an independent check passes them: {held_back}"),
     ];
-    lines.chain(apart).collect::<Vec<_>>().join("\n") + "\n"
+    let listed = |shown: fn(&Function) -> Option<String>| -> BTreeSet<String> {
+        let all = reports.iter().flat_map(|r| &r.functions);
+        all.filter_map(shown).collect()
+    };
+    let limits = listed(|f| {
+        (f.verified() && !f.limits.is_empty()).then(|| format!("  {}: {}", f.item(), f.limits))
+    });
+    let waiting = listed(|f| (!f.waits_for.is_empty()).then(|| format!("    {}", f.waits_for)));
+    let bounded = (!limits.is_empty()).then(|| "What the counted proofs do not say:".to_owned());
+    lines
+        .chain(builds)
+        .chain(bounded)
+        .chain(limits)
+        .chain(apart)
+        .chain(waiting)
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n"
+}
+
+/// How many runtime functions are proven as each release target ships them, and
+/// how many would be if every target used the compiler that the proofs are about.
+fn release_lines(reports: &[Report]) -> Vec<String> {
+    let runtime = || {
+        reports
+            .iter()
+            .filter(|r| r.kind == Kind::C)
+            .flat_map(|r| &r.functions)
+    };
+    let mut shown: Vec<String> = reports
+        .iter()
+        .flat_map(|r| &r.release_targets)
+        .map(|target| {
+            let on_it = runtime().filter(|f| f.targets.contains(target)).count();
+            format!("  on {target}: {on_it}")
+        })
+        .collect();
+    if !shown.is_empty() {
+        let same = runtime().filter(|f| f.same_ir).count();
+        shown.push(format!(
+            "  if every target were built with the proven compiler: {same}"
+        ));
+        shown.insert(0, "C runtime functions proven as they ship:".to_owned());
+    }
+    shown
 }

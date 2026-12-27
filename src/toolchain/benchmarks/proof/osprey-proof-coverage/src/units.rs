@@ -146,7 +146,10 @@ struct Reach<'a> {
 fn gate_reach<'a>(repo: &Path, gates: &'a [Gate]) -> Result<Vec<Reach<'a>>, String> {
     let mut reach = Vec::new();
     for gate in gates {
-        if let Target::Runtime { file, functions } = &gate.target {
+        if let Target::Runtime {
+            file, functions, ..
+        } = &gate.target
+        {
             let mut files = vec![file.clone()];
             includes(repo, file, &mut files)?;
             reach.push(Reach {
@@ -218,9 +221,11 @@ fn c_function(file: &str, definition: c_source::Definition, reach: &[Reach<'_>])
         .map(|r| r.gate)
         .filter(|g| g.names(&lean))
         .partition(|g| g.settles(&lean, &definition.params));
+    let proven_in = settling.iter().flat_map(|g| g.modules.clone()).collect();
     let names = |gates: Vec<&Gate>| gates.into_iter().map(|g| g.name.clone()).collect();
     Function {
         picked: names(picking),
+        proven_in,
         ..Function::new(definition.name, file, definition.lines, names(settling))
     }
 }
@@ -282,6 +287,7 @@ pub fn gate_programs(gates: &[Gate]) -> Vec<GateProgram> {
             memory,
             prefixes,
             allow_declared,
+            ..
         } = &gate.target
         else {
             continue;

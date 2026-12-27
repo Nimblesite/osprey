@@ -1,10 +1,11 @@
-# [PROOF-COVERAGE-FEATURES] feature | function(LLVM types) | gate
+# [PROOF-COVERAGE-FEATURES] feature | form | function(LLVM types) | gate
 #
-# The function's emitted IR is that feature and nothing else, and a theorem of
-# the gate settles it for every input. The tool refuses a line that no such
-# theorem backs. Every feature without a line counts as unproven.
-+ int | tryAdd(i64,i64) | safety-ir-lean
-- int | trySub(i64,i64) | safety-ir-lean
-* int | tryMul(i64,i64) | safety-ir-lean
-% int | tryIntRem(i64,i64) | safety-ir-lean
-builtin intDiv | tryIntDiv(i64,i64) | safety-ir-lean
+# The compiler emits other IR for each form of a feature, so a feature counts only when all of its forms have a line: an
+# operator of `int` that can fail, and intDiv, need `variables`, `constant`, `try variables`, `try constant` and `wasm32`.
+# The function is that form and nothing else, and a theorem of the gate settles it for every input. The tool reads the
+# function's source and refuses a line that names the wrong form or that no such theorem backs.
++ int | try variables | tryAdd(i64,i64) | safety-ir-lean
+- int | try variables | trySub(i64,i64) | safety-ir-lean
+* int | try variables | tryMul(i64,i64) | safety-ir-lean
+% int | try variables | tryIntRem(i64,i64) | safety-ir-lean
+builtin intDiv | try variables | tryIntDiv(i64,i64) | safety-ir-lean

@@ -13,6 +13,8 @@ mod kinds;
 mod measure;
 #[path = "cases/projects.rs"]
 mod projects;
+#[path = "cases/release.rs"]
+mod release;
 #[path = "cases/repo.rs"]
 mod repo;
 #[path = "cases/rust_crate.rs"]

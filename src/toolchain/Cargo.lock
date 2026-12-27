@@ -1086,7 +1086,7 @@ dependencies = [
 name = "osprey-proof-coverage"
 version = "0.0.0-dev"
 dependencies = [
- "osprey-math",
+ "osprey-lean",
  "osprey-types",
  "proc-macro2",
  "serde",

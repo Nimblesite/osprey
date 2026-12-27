@@ -1,0 +1,5 @@
+# [PROOF-COVERAGE-RELEASE] target | triple | the compiler that its published C runtime archives name.
+# Written from release v0.51.2 by scripts/proof/record-release-builds.sh. Never edit it by hand.
+linux-x64 | x86_64-pc-linux-gnu | GCC: (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+darwin-arm64 | arm64-apple-macosx | unknown: its objects name no compiler
+win32-x64 | x86_64-w64-windows-gnu | GCC: (Rev7, Built by MSYS2 project) 16.2.0

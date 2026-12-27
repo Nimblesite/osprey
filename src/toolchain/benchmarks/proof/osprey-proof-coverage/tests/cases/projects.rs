@@ -1,223 +1,275 @@
-//! [COVERAGE-PER-PROJECT] Per-project figures end to end: a C library
-//! counts the runtime headers it includes, every node states its figures or
-//! why it is exempt, a package records 0 until a gate measures it, and
-//! `--projects` prints what `scripts/proof/record-proof-floors.py` writes.
+//! [COVERAGE-PER-PROJECT] [PROOF-COVERAGE-RATCHET] `coverage-thresholds.json`
+//! held to the measurement end to end: `--projects` prints what
+//! `scripts/proof/record-proof-floors.py` writes, and `--ratchet` fails on every
+//! disagreement.
 
 use super::common::{field, fixture, json, run, SUM};
+use serde_json::{json as value, Value};
+use std::path::{Path, PathBuf};
 
-/// A Rust crate a quarter proved, a C runtime of two libraries (`lib` reads
-/// `hdr.h`), and an emitted-IR program proving two of its three functions.
-const CRATE: &str = r#"{"unit": "alpha", "kind": "rust", "total_lines": 0, "verified_lines": 0, "basis_points": 0,
-  "functions": [{"name": "a", "file": "a.rs", "lines": 30, "proofs": []}, {"name": "b", "file": "a.rs", "lines": 10, "proofs": ["x-ir-lean"]}]}"#;
-const RUNTIME: &str = r#"{"unit": "rt", "kind": "c", "total_lines": 0, "verified_lines": 0, "basis_points": 0,
-  "functions": [{"name": "f", "file": "rt/lib.c", "lines": 10, "proofs": ["arc-ir-lean"]},
-                {"name": "g", "file": "rt/hdr.h", "lines": 30, "proofs": []},
-                {"name": "h", "file": "rt/other.c", "lines": 60, "proofs": ["arc-ir-lean"]}]}"#;
-const DELTA: &str = r#"{"unit": "delta (--memory=arc)", "kind": "ir", "total_lines": 0, "verified_lines": 0, "basis_points": 0,
-  "functions": [{"name": "safeAdd", "file": "d.osp", "lines": 30, "proofs": ["safety-ir-lean"]},
-                {"name": "main", "file": "d.osp", "lines": 70, "proofs": []}]}"#;
+fn report(unit: &str, kind: &str, functions: &Value) -> String {
+    value!({"unit": unit, "kind": kind, "total_lines": 9, "verified_lines": 9, "basis_points": 9, "functions": functions}).to_string()
+}
 
-const PACKAGE: &str = r#"{"unit": "src/osprey/packages/json", "kind": "osprey", "total_lines": 0, "verified_lines": 0, "basis_points": 0,
-  "functions": [{"name": "json.ospml", "file": "json.ospml", "lines": 9, "proofs": []}]}"#;
-
-fn repo() -> std::path::PathBuf {
+/// A crate, a C runtime, an example program and two packages.
+fn repo() -> PathBuf {
+    let f = |name: &str, file: &str, lines: u64, proofs: &[&str]| value!({"name": name, "file": file, "lines": lines, "proofs": proofs});
+    let gate = ["x-ir-lean"];
+    let package = |name: &str| {
+        report(
+            &format!("src/osprey/packages/{name}"),
+            "osprey",
+            &value!([f("a", "a", 9, &[])]),
+        )
+    };
     fixture(&[
-        ("r/alpha.json", CRATE),
-        ("r/rt.json", RUNTIME),
-        ("r/delta.json", DELTA),
-        ("r/json.json", PACKAGE),
         (
-            "rt/lib.c",
-            "#include \"hdr.h\"\n#include \"absent.h\"\nint f(void) { return 0; }\n",
+            "r/alpha.json",
+            &report(
+                "alpha",
+                "rust",
+                &value!([
+                    f("a", "a.rs", 30, &[]),
+                    f("b", "a.rs", 10, &["generated from a.lean"])
+                ]),
+            ),
         ),
-        ("rt/hdr.h", "int g(void);\n"),
-        ("rt/other.c", "int h(void) { return 1; }\n"),
+        (
+            "r/rt.json",
+            &report(
+                "rt",
+                "c",
+                &value!([
+                    f("f", "rt/lib.c", 9, &gate),
+                    f("g", "rt/lib.c", 9, &[]),
+                    f("h", "rt/lib.c", 9, &[]),
+                    f("i", "rt/lib.c", 9, &[]),
+                    f("j", "rt/new.c", 9, &[])
+                ]),
+            ),
+        ),
+        (
+            "r/delta.json",
+            &report(
+                "delta",
+                "ir",
+                &value!([
+                    f("safeAdd", "d", 30, &gate),
+                    f("safeSub", "d", 20, &gate),
+                    f("main", "d", 50, &[])
+                ]),
+            ),
+        ),
+        ("r/json.json", &package("json")),
+        ("r/fresh.json", &package("fresh")),
+        ("rt/lib.c", ""),
+        ("rt/new.c", ""),
     ])
 }
 
-/// Every kind of node: figures, an exemption, a package with code and IR.
-fn thresholds(lib: &str, other: &str, delta: &str) -> String {
-    format!(
-        r#"{{"projects": {{
-  "scores": {{"compiler": {{"formal_verification": {{"code": 25}}}},
-              "emitted_ir": {{"formal_verification": {{"ir": 66.66, "ir_proved": ["f in rt/lib.c", "h in rt/other.c"]}}}}}},
-  "rust": {{"alpha": {{"threshold": 95, "formal_verification": {{"code": 25}}}},
-            "zed": {{"threshold": 0, "formal_verification_exempt": "editor host glue"}}}},
-  "c_runtime": {{"lib": {{"threshold": 90, "formal_verification": {{"code": {lib}}}}},
-                 "other": {{"threshold": 90, "formal_verification": {{"code": {other}}}}}}},
-  "packages": {{"json": {{"threshold": 100, "formal_verification": {{"code": 0, "ir": 0, "ir_proved": []}}}}}},
-  "editor": {{"vscode-extension": {{"threshold": 95, "formal_verification_exempt": "editor extension I/O"}}}},
-  "emitted_ir": {{"delta (--memory=arc)": {{"formal_verification": {{"ir": {delta}, "ir_proved": ["safeAdd"]}}}}}}
-}}}}"#
-    )
+/// Writes the file that `--projects` measures, starting from two gated nodes.
+fn recorded(dir: &Path) -> Value {
+    let mut file = value!({"projects": {"c_runtime": {"lib": {"threshold": 90}}, "packages": {"json": {"threshold": 100}}}});
+    write(dir, &file);
+    let rows = json(&run(SUM, dir, &["--projects", "t.json", "r"]));
+    for row in rows.as_array().into_iter().flatten() {
+        let points = field(row, "basis_points").as_f64().unwrap_or_default();
+        let mut figure = value!({"proven": field(row, "proven"), "total": field(row, "total"), "percent": points / 100.0, "of": field(row, "of")});
+        if field(row, "names")
+            .as_array()
+            .is_some_and(|names| !names.is_empty())
+        {
+            figure["names"] = field(row, "names").clone();
+        }
+        let text = |key: &str| field(row, key).as_str().unwrap_or_default().to_owned();
+        file["projects"][text("kind")][text("name")]["formal_verification"][text("score")] = figure;
+    }
+    file
+}
+
+fn write(dir: &Path, file: &Value) {
+    std::fs::write(dir.join("t.json"), file.to_string()).expect("write thresholds");
+}
+
+/// `(exit code, everything printed)` of the ratchet on `file`.
+fn ratchet(dir: &Path, file: &Value) -> (Option<i32>, String) {
+    write(dir, file);
+    let out = run(SUM, dir, &["--ratchet", "t.json", "r"]);
+    let text = [out.stdout, out.stderr]
+        .map(|s| String::from_utf8_lossy(&s).into_owned())
+        .concat();
+    (out.status.code(), text)
 }
 
 #[test]
-fn a_c_library_counts_its_headers_and_only_figures_from_30_percent_fail() {
+fn a_recorded_measurement_passes_and_leaves_no_project_out() {
     let dir = repo();
-    let gate = |file: String| {
-        std::fs::write(dir.join("t.json"), file).expect("write thresholds");
-        let out = run(SUM, &dir, &["--ratchet", "t.json", "r"]);
-        (
-            out.status.code(),
-            String::from_utf8_lossy(&out.stdout).into_owned(),
-        )
-    };
-    // lib = lib.c + hdr.h = 10/40 = 25%; other.c alone 60/60 = 100%; delta 30/100.
-    let (code, text) = gate(thresholds("25", "100", "30"));
+    let file = recorded(&dir);
+    let (code, text) = ratchet(&dir, &file);
     assert_eq!(code, Some(0), "{text}");
-    for note in [
-        "projects.rust.alpha.formal_verification.code: 25.00% proved (recorded 25.00%; held exactly from 30%)",
-        "projects.c_runtime.lib.formal_verification.code: 25.00% proved (recorded 25.00%",
-        "projects.packages.json.formal_verification.code: 0.00% proved (recorded 0.00%",
-        "projects.packages.json.formal_verification.ir: 0.00% proved (recorded 0.00%",
+    let figure = |kind: &str, name: &str, score: &str| {
+        file["projects"][kind][name]["formal_verification"][score].clone()
+    };
+    let built = "correct_by_construction";
+    for (kind, name, score, expected) in [
+        (
+            "scores",
+            "compiler",
+            built,
+            value!({"proven": 10, "total": 40, "percent": 25.0, "of": "lines"}),
+        ),
+        (
+            "scores",
+            "c_runtime",
+            built,
+            value!({"proven": 0, "total": 5, "percent": 0.0, "of": "functions"}),
+        ),
+        (
+            "scores",
+            "c_runtime",
+            "ir_to_lean",
+            value!({"proven": 1, "total": 5, "percent": 20.0, "of": "functions"}),
+        ),
+        (
+            "rust",
+            "alpha",
+            built,
+            value!({"proven": 10, "total": 40, "percent": 25.0, "of": "lines"}),
+        ),
+        (
+            "c_runtime",
+            "lib",
+            "ir_to_lean",
+            value!({"proven": 1, "total": 4, "percent": 25.0, "of": "functions", "names": ["f"]}),
+        ),
+        (
+            "c_runtime_ungated",
+            "new",
+            "ir_to_lean",
+            value!({"proven": 0, "total": 1, "percent": 0.0, "of": "functions"}),
+        ),
+        (
+            "packages",
+            "json",
+            built,
+            value!({"proven": 0, "total": 9, "percent": 0.0, "of": "lines"}),
+        ),
+        (
+            "packages_ungated",
+            "fresh",
+            built,
+            value!({"proven": 0, "total": 9, "percent": 0.0, "of": "lines"}),
+        ),
+        (
+            "example_programs",
+            "delta",
+            "ir_to_lean",
+            value!({"proven": 50, "total": 100, "percent": 50.0, "of": "instructions", "names": ["safeAdd", "safeSub"]}),
+        ),
     ] {
-        assert!(text.contains(note), "{note} in:\n{text}");
+        assert_eq!(figure(kind, name, score), expected, "{kind}.{name}.{score}");
     }
-    for silent in [
-        "zed",
-        "vscode-extension",
-        "other.formal_verification",
-        "delta (--memory=arc).formal_verification",
+    assert_eq!(
+        field(&file["projects"], "scores")
+            .as_object()
+            .map(serde_json::Map::len),
+        Some(3),
+        "{file}"
+    );
+}
+
+const ALPHA: &str = "/projects/rust/alpha/formal_verification/correct_by_construction";
+const LIB: &str = "/projects/c_runtime/lib/formal_verification/ir_to_lean";
+const DELTA: &str = "/projects/example_programs/delta/formal_verification/ir_to_lean";
+const COMPILER: &str = "/projects/scores/compiler/formal_verification/correct_by_construction";
+
+#[test]
+fn every_disagreement_with_the_measurement_fails_and_says_why() {
+    let dir = repo();
+    let whole = recorded(&dir);
+    let counts = |proven: u64, total: u64, percent: f64| value!({"proven": proven, "total": total, "percent": percent, "of": "lines"});
+    let named = |names: &[&str]| value!({"proven": 1, "total": 4, "percent": 25.0, "of": "functions", "names": names});
+    for (at, figure, says) in [
+        (ALPHA, counts(11, 44, 25.0), "alpha.formal_verification.correct_by_construction LOST PROOFS, now 10 of 40 lines, 25.00% (recorded 11 of 44, 25.00%)"),
+        (ALPHA, counts(9, 40, 22.5), "is now 10 of 40 lines, 25.00% (recorded 9 of 40, 22.50%): record it"),
+        (ALPHA, counts(10, 39, 25.64), "is now 10 of 40 lines"),
+        (COMPILER, counts(10, 39, 25.64), "projects.scores.compiler.formal_verification.correct_by_construction fell to 10 of 40 lines, 25.00%"),
+        (DELTA, value!({"proven": 50, "total": 99, "percent": 50.5, "of": "instructions", "names": ["safeAdd", "safeSub"]}), "fell to 50 of 100 instructions"),
+        (LIB, named(&["f", "gone"]), "PROOF LOST: gone is no longer proven"),
+        (LIB, named(&[]), "has a new proof, f: record it"),
     ] {
-        assert!(
-            !text.contains(silent),
-            "{silent} has nothing to report:\n{text}"
-        );
+        let mut file = whole.clone();
+        *file.pointer_mut(at).expect("the figure") = figure;
+        let (code, text) = ratchet(&dir, &file);
+        assert_eq!(code, Some(1), "{says}:\n{text}");
+        assert!(text.contains(says), "{says} in:\n{text}");
     }
-    // The header counts toward lib: a floor of 40% (lib.c alone would be 100%) fails below.
-    let (code, text) = gate(thresholds("40", "100", "30"));
+    let mut same = whole.clone();
+    *same.pointer_mut(ALPHA).expect("alpha") = counts(10, 40, 25.0);
+    assert_eq!(
+        ratchet(&dir, &same).0,
+        Some(0),
+        "a percentage has one value however it is written"
+    );
+    let mut hidden = whole.clone();
+    hidden["projects"]["rust"]["alpha"] = value!({"threshold": 95});
+    let (code, text) = ratchet(&dir, &hidden);
     assert_eq!(code, Some(1));
-    assert!(text.contains("proof coverage (projects.c_runtime.lib.formal_verification.code) 25.00% is below the floor of 40.00%"), "{text}");
-    // A program reaching 30% is held from then on; one below 30% never fails.
-    let (code, text) = gate(thresholds("25", "100", "29.99"));
-    assert_eq!(code, Some(1), "measured 30.00% is held:\n{text}");
-    assert!(
-        text.contains("rose to 30.00% above the floor of 29.99%"),
-        "{text}"
-    );
-    for (lib, delta) in [("0", "30"), ("29.99", "30"), ("10", "30")] {
-        let (code, text) = gate(thresholds(lib, "100", delta));
-        assert_eq!(code, Some(0), "lib {lib} is reported only:\n{text}");
-    }
-    // A program proved to 30% or more with no node fails; an unproved one may go unnamed.
-    let (code, text) = gate(
-        thresholds("25", "100", "30").replace(r#""emitted_ir": {"delta"#, r#""retired": {"delta"#),
-    );
-    assert_eq!(
-        code,
-        Some(1),
-        "a node under a kind no gate measures records 0:\n{text}"
-    );
-    assert!(text.contains("proof coverage (projects.retired.delta (--memory=arc).formal_verification.ir) 0.00% is below the floor of 30.00%"), "{text}");
-    assert!(
-        text.contains(r#"projects.emitted_ir."delta (--memory=arc)" is missing"#),
-        "{text}"
-    );
-    let unnamed = r#"{"projects": {"rust": {"alpha": {"formal_verification": {"code": 25}}}}}"#;
-    let (code, text) = gate(unnamed.to_owned());
-    assert_eq!(code, Some(1), "{text}");
-    assert!(text.contains(r#"projects.emitted_ir."delta (--memory=arc)" is missing: its emitted IR is 30.00% proved; record it"#), "{text}");
+    assert!(text.contains("projects.rust.alpha.formal_verification.correct_by_construction is missing from t.json: it is 10 of 40 lines, 25.00%; record it"), "{text}");
+    let mut invented = whole;
+    invented["projects"]["rust"]["ghost"]["formal_verification"]["ir_to_lean"] =
+        counts(1, 1, 100.0);
+    let (code, text) = ratchet(&dir, &invented);
+    assert_eq!(code, Some(1));
+    assert!(text.contains("projects.rust.ghost.formal_verification.ir_to_lean is recorded, but no report measures it"), "{text}");
 }
 
 #[test]
-fn the_measured_figures_print_as_json_for_the_record_script() {
+fn a_file_that_contradicts_itself_is_refused() {
     let dir = repo();
-    std::fs::write(dir.join("t.json"), thresholds("0", "0", "0")).expect("write thresholds");
-    let rows = json(&run(SUM, &dir, &["--projects", "t.json", "r"]));
-    let rows = rows.as_array().expect("a list of figures");
-    let row = |kind: &str, name: &str, figure: &str| {
-        rows.iter()
-            .find(|r| {
-                field(r, "kind") == kind && field(r, "name") == name && field(r, "figure") == figure
-            })
-            .unwrap_or_else(|| panic!("{kind} {name} {figure} in {rows:?}"))
+    let node = |figure: Value| value!({"projects": {"rust": {"alpha": {"formal_verification": {"ir_to_lean": figure}}}}});
+    let figure = |proven: u64, total: u64, percent: f64| value!({"proven": proven, "total": total, "percent": percent, "of": "lines"});
+    let names = |names: Value| {
+        let mut one = figure(1, 2, 50.0);
+        one["names"] = names;
+        node(one)
     };
-    for (kind, name, figure, points) in [
-        ("scores", "compiler", "code", 2_500),
-        ("scores", "emitted_ir", "ir", 6_666),
-        ("rust", "alpha", "code", 2_500),
-        ("c_runtime", "lib", "code", 2_500),
-        ("c_runtime", "other", "code", 10_000),
-        ("packages", "json", "code", 0),
-        ("packages", "json", "ir", 0),
-        ("emitted_ir", "delta (--memory=arc)", "ir", 3_000),
+    for (file, why) in [
+        (node(figure(1, 40, 25.0)), "1 of 40 is not 25%"),
+        (node(figure(3, 2, 100.0)), "3 of 2 is not 100%"),
+        (node(figure(1, 3, 33.333)), "two decimals"),
+        (
+            node(value!({"proven": 1, "total": 2, "of": "lines"})),
+            "missing field `percent`",
+        ),
+        (node(value!(25)), "expected struct Proven"),
+        (names(value!(["f", "a"])), "names is not a sorted list"),
+        (names(value!(["f", "f"])), "names is not a sorted list"),
+        (names(value!([3])), "expected a string"),
+        (
+            value!({"projects": {"rust": {"alpha": {"formal_verification": {"code": 1}}}}}),
+            "unknown field `code`",
+        ),
+        (
+            value!({"projects": {"rust": {"alpha": {"formal_verification_exempt": "I/O"}}}}),
+            "unknown field `formal_verification_exempt`",
+        ),
+        (value!({"projects": {"rust": 3}}), "expected a map"),
+        (value!({}), "missing field `projects`"),
     ] {
-        assert_eq!(
-            field(row(kind, name, figure), "basis_points"),
-            points,
-            "{kind} {name} {figure}"
+        let (code, text) = ratchet(&dir, &file);
+        assert_eq!(code, Some(2), "{file} is refused: {text}");
+        assert!(
+            text.contains("t.json") && text.contains(why),
+            "{why} in: {text}"
         );
     }
-    assert_eq!(
-        field(row("emitted_ir", "delta (--memory=arc)", "ir"), "ir_proved"),
-        &serde_json::json!(["safeAdd"])
-    );
-    assert_eq!(rows.len(), 8, "an exempt project has no row: {rows:?}");
-    let renamed = thresholds("0", "0", "0").replace("delta (--memory=arc)", "gone (--memory=arc)");
-    std::fs::write(dir.join("t.json"), renamed).expect("write thresholds");
-    let refused = run(SUM, &dir, &["--projects", "t.json", "r"]);
-    assert_eq!(
-        refused.status.code(),
-        Some(2),
-        "a node no report measures is refused"
-    );
-    assert!(String::from_utf8_lossy(&refused.stderr)
-        .contains("projects.emitted_ir.gone (--memory=arc): no ir units were measured for it"));
-    let without = r#"{"projects": {"rust": {"alpha": {"formal_verification": {"code": 0}}}}}"#;
-    std::fs::write(dir.join("t.json"), without).expect("write thresholds");
-    let rows = json(&run(SUM, &dir, &["--projects", "t.json", "r"]));
-    assert!(
-        rows.as_array().expect("rows").iter().any(
-            |r| field(r, "name") == "delta (--memory=arc)" && field(r, "basis_points") == 3_000
-        ),
-        "a program the file does not name yet still gets a row, so recording adds its node: {rows}"
-    );
-}
-
-#[test]
-fn every_project_states_its_figures_or_why_it_is_exempt() {
-    let dir = repo();
-    let refused = |file: &str| {
-        std::fs::write(dir.join("t.json"), file).expect("write thresholds");
-        let out = run(SUM, &dir, &["--ratchet", "t.json", "r"]);
-        assert_eq!(out.status.code(), Some(2), "{file} is refused");
-        String::from_utf8_lossy(&out.stderr).into_owned()
-    };
-    let node = |body: &str| format!(r#"{{"projects": {{"rust": {{"alpha": {body}}}}}}}"#);
-    for (body, why) in [
-        (r#"{"threshold": 95}"#, "projects.rust.alpha has no formal_verification: record its code and IR figures, or formal_verification_exempt with the reason"),
-        (r#"{"formal_verification": {"code": 1}, "formal_verification_exempt": "x"}"#, "has both formal_verification and formal_verification_exempt"),
-        (r#"{"formal_verification_exempt": "  "}"#, "formal_verification_exempt must give the reason"),
-        (r#"{"formal_verification_exempt": 3}"#, "invalid type: integer `3`, expected a string"),
-        (r#"{"formal_verification": 25}"#, "invalid type: integer `25`, expected struct FormalVerification"),
-        (r#"{"formal_verification": {}}"#, "names neither code nor ir"),
-        (r#"{"formal_verification": {"code": 1, "proof": 2}}"#, "unknown field `proof`, expected one of `code`, `ir`, `ir_proved`"),
-        (r#"{"formal_verification": {"code": "20"}}"#, "invalid type: string \"20\", expected f64"),
-        (r#"{"formal_verification": {"code": 100.001}}"#, "two decimals"),
-    ] {
-        let message = refused(&node(body));
-        assert!(message.contains("t.json") && message.contains(why), "{body}: {message}");
+    for flag in ["--ratchet", "--projects"] {
+        let bare = run(SUM, &dir, &["r", flag]);
+        assert_eq!(bare.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&bare.stderr)
+            .contains("--ratchet THRESHOLDS.json | --projects THRESHOLDS.json"));
+        let absent = run(SUM, &dir, &[flag, "absent.json", "r"]);
+        assert!(String::from_utf8_lossy(&absent.stderr).contains("absent.json"));
     }
-    for (file, why) in [
-        (
-            r#"{"projects": {"rust": 3}}"#,
-            "invalid type: integer `3`, expected a map",
-        ),
-        (
-            r#"{"projects": {"c_runtime": {"nope": {"formal_verification": {"code": 0}}}}}"#,
-            "projects.c_runtime.nope: no nope.c, .m or .h in rt",
-        ),
-        (
-            r#"{"projects": {"emitted_ir": {"p": {"formal_verification_exempt": "x"}}}}"#,
-            "projects.emitted_ir.p has no formal_verification",
-        ),
-    ] {
-        let message = refused(file);
-        assert!(message.contains(why), "{file}: {message}");
-    }
-    let bare = run(SUM, &dir, &["r", "--projects"]);
-    assert_eq!(bare.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&bare.stderr)
-        .contains("--ratchet THRESHOLDS.json | --projects THRESHOLDS.json"));
 }

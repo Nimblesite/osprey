@@ -292,6 +292,13 @@ line guard/owed.txt 'even-double | src/Math.lean | Doubling a number never gives
 asked --missing fails "a second unanswered line" "2 proofs are missing"
 put guard/evidence.txt <<< 'even-double | proved | proofs/MathProofs.lean'
 asked --missing fails "one line answered with a proof" "1 proofs are missing (1 of 2 proved, 0 tested)"
+owe 'even-double | src/app.osp | Doubling a number never gives an odd one, and the app refuses a wrong answer.'
+line .github/workflows/ci.yml '      - run: scripts/proof-guard.sh --missing'
+put guard/evidence.txt <<< 'even-double | proved | proofs/MathProofs.lean'
+fails "a proof that answers for hand-written code around it" "even-double: proofs/MathProofs.lean is about src/Math.lean and says nothing of src/app.osp"
+put guard/evidence.txt <<< 'even-double | proved | proofs/Bytes.lean'
+fails "a proof of some IR that answers for other code" "even-double: proofs/Bytes.lean is about"
+owe "$one"; line guard/owed.txt 'even-double | src/Math.lean | Doubling a number never gives an odd one.'
 put guard/evidence.txt <<< 'even-double | proved | proofs/Gone.lean'
 fails "a proof the manifest does not have" "manifest.txt ties no proof 'proofs/Gone.lean' to shipped code"
 put guard/evidence.txt <<< 'even-double | proved | tests/fixtures/sample.lean'

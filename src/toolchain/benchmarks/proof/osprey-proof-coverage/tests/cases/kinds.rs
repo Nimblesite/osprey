@@ -2,7 +2,7 @@
 //! code generated from a proven definition, and theorems about emitted IR. A
 //! theorem about a model never reaches it, however the manifest is worded.
 
-use super::common::{field, fixture, function, functions, json, run, MEASURE, SUM};
+use super::common::{field, fixture, function, functions, json, run, MEASURE};
 use super::measure::{c_repo, GUARD_MANIFEST};
 use std::path::{Path, PathBuf};
 
@@ -162,32 +162,43 @@ fn a_gate_that_proves_a_model_stops_the_measure() {
 }
 
 #[test]
-fn a_package_is_held_to_its_own_figure() {
-    let repo = package();
-    let report = run(MEASURE, &repo, &["osprey", PACKAGE]).stdout;
-    std::fs::create_dir_all(repo.join("r")).expect("create reports");
-    std::fs::write(repo.join("r/tiny.json"), report).expect("write report");
-    for (floor, code, says) in [
-        (
-            "50",
-            0,
-            "Osprey package lines generated from proven Lean: 5",
-        ),
-        ("40", 1, "rose to 50.00% above the floor of 40.00%"),
-        ("60", 1, "50.00% is below the floor of 60.00%"),
-    ] {
-        let node = format!(
-            r#"{{"projects": {{"scores": {{"compiler": {{"formal_verification": {{"code": 0}}}}, "emitted_ir": {{"formal_verification": {{"ir": 0, "ir_proved": []}}}}}}, "packages": {{"tiny": {{"formal_verification": {{"code": {floor}}}}}}}}}}}"#
-        );
-        std::fs::write(repo.join("t.json"), node).expect("write thresholds");
-        let out = run(SUM, &repo, &["--ratchet", "t.json", "r"]);
-        let text = String::from_utf8_lossy(&out.stdout).into_owned();
-        assert_eq!(out.status.code(), Some(code), "{text}");
-        assert!(text.contains(says), "{says} in:\n{text}");
-    }
-    let node = r#"{"projects": {"packages": {"gone": {"formal_verification": {"code": 0}}}}}"#;
-    std::fs::write(repo.join("t.json"), node).expect("write thresholds");
-    let out = run(SUM, &repo, &["--ratchet", "t.json", "r"]);
-    assert_eq!(out.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&out.stderr).contains("no osprey units were measured"));
+fn a_crate_counts_what_its_build_generates_as_the_rust_that_runs() {
+    let lean = "crates/demo/src/sum.lean";
+    let source =
+        "namespace demo.Sum\n/-- Doubles. -/\ndef twiceOf (a : UInt64) : UInt64 := a + a\n\
+                  def halfOf (a : UInt64) : UInt64 := a / 2\nend demo.Sum\n";
+    let theorem = "theorem twice (a : UInt64) : twiceOf a = a + a := rfl\n";
+    let manifest = |kind: &str| {
+        format!(
+            "{lean} | source | crates/demo/src/lib.rs |\n{PROOFS} | {kind} | {lean} | _test_sum\n"
+        )
+    };
+    let repo = fixture(&[
+        ("scripts/make/proof.mk", ""),
+        (MANIFEST, &manifest("proves-source")),
+        (PROOFS, theorem),
+        (lean, source),
+        ("crates/demo/Cargo.toml", "[package]\nname = \"demo\"\n"),
+        ("crates/demo/src/lib.rs", "fn by_hand() -> u8 { 1 }\n"),
+    ]);
+    let measured = || json(&run(MEASURE, &repo, &["rust", "crates/demo"]));
+    let report = measured();
+    let from = format!("generated from {lean}, {PROOFS}");
+    assert_eq!(function(&report, "by_hand"), (1, Vec::new()));
+    assert_eq!(function(&report, "twice_of"), (3, vec![from]));
+    assert_eq!(function(&report, "half_of").1, Vec::<String>::new());
+    let helper = functions(&report)
+        .into_iter()
+        .find(|f| f.0.starts_with("lean_"));
+    assert!(
+        helper.is_some_and(|f| f.2.is_empty()),
+        "what the generator adds is not proven"
+    );
+    assert_eq!(field(&report, "verified_lines"), 3);
+    std::fs::write(repo.join(MANIFEST), manifest("explains")).expect("write manifest");
+    assert_eq!(
+        field(&measured(), "verified_lines"),
+        0,
+        "a model proves no crate"
+    );
 }

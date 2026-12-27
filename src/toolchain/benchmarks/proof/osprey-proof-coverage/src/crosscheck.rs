@@ -25,10 +25,15 @@ struct Translated {
 pub fn check(repo: &Path, gates: &[Gate], reports: &[Report]) -> Result<(), String> {
     let mut disagreements = Vec::new();
     for gate in gates {
-        let module = read(&repo.join(&gate.emitted))
+        let modules = gate
+            .emitted
+            .iter()
+            .map(|path| read(&repo.join(path)))
+            .collect::<Result<Vec<_>, _>>()
             .map_err(|e| format!("{}: run the proof gates first ({e})", gate.name))?;
-        let mut proved: Vec<String> = translated(&module)
-            .into_iter()
+        let mut proved: Vec<String> = modules
+            .iter()
+            .flat_map(|module| translated(module))
             .filter(|f| gate.names(&f.names))
             .map(|f| f.symbol)
             .collect();

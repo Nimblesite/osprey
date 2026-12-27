@@ -3,7 +3,7 @@
 #
 #   proof-guard/owed.txt      `name | shipped file | what it has to keep`. A line never goes: it is answered.
 #   proof-guard/evidence.txt  the answers, any number for each name:
-#      `name | proved | proof file`            a proof file that manifest.txt ties to shipped code.
+#      `name | proved | proof file`            a proof file that manifest.txt ties to this very file, not to code near it.
 #      `name | tested | runner | test | break` a test, and a patch of shipped code that makes that very test fail.
 #
 # A test shows cases and not all of them, so what it answers is counted as tested and never as proved. It counts at all
@@ -32,7 +32,7 @@ cd "$root"
 fields() { if [ -f "$1" ]; then awk -F'|' -v n="$2" '/^[ \t]*(#|$)/ { next } { for (i = 1; i <= n; i++) { f = $i; gsub(/^[ \t]+|[ \t]+$/, "", f); printf "%s%s", f, i < n ? "|" : "\n" } }' "$1"; fi; }
 fields "$config/owed.txt" 3 > "$work/owed"
 fields "$config/evidence.txt" 5 > "$work/evidence"
-fields "$config/manifest.txt" 2 > "$work/manifest"
+fields "$config/manifest.txt" 3 > "$work/manifest"
 : > "$work/failures"
 say() { echo "$*" >> "$work/failures"; }
 tracked() { [ -f "$1" ] && [ -n "$(git ls-files -co --exclude-standard -- "$1")" ]; }
@@ -88,6 +88,18 @@ tested_line() {
   if grep -qxF -- "$(file_of "$name")" "$work/touched"; then echo "$name" >> "$work/answered"; else echo "$name" >> "$work/beside"; fi
 }
 
+# A proof answers for the code it is about and for nothing around it: the Lean that ships, or the program or C file whose IR
+# its gate translates. The hand-written code that calls it, and the compiler that emitted it, need an answer of their own.
+proof_is_about() {
+  local file evidence
+  file=$(file_of "$1")
+  evidence=$(awk -F'|' -v path="$2" '$1 == path { print $3; exit }' "$work/manifest")
+  [ "$evidence" = "$file" ] && return
+  case "$evidence" in *.sh) if grep -qF -- "/$(basename "$file")\"" "$evidence"; then return 0; fi ;; esac
+  say "$1: $2 is about $evidence and says nothing of $file"
+  return 1
+}
+
 evidence_lines() {
   local name kind a b c
   : > "$work/answered"; : > "$work/beside"
@@ -95,7 +107,7 @@ evidence_lines() {
     if [ -z "$(file_of "$name")" ]; then say "evidence.txt answers '$name', which owed.txt does not have"; continue; fi
     case "$kind" in
       proved) case "$(awk -F'|' -v path="$a" '$1 == path { print $2; exit }' "$work/manifest")" in
-          proves-source | proves-ir | replays | kani) echo "$name" >> "$work/answered" ;;
+          proves-source | proves-ir | replays | kani) if proof_is_about "$name" "$a"; then echo "$name" >> "$work/answered"; fi ;;
           *) say "$name: manifest.txt ties no proof '$a' to shipped code" ;; esac ;;
       tested) tested_line "$name" "$a" "$b" "$c" ;;
       *) say "$name: evidence is 'proved' or 'tested' (got '$kind')" ;;

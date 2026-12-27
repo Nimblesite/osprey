@@ -1,234 +1,235 @@
-//! [PROOF-COVERAGE-SCORES] The two scores never mix, and a model, an example
-//! program, a proof for picked inputs or a package never raises one.
+//! [PROOF-COVERAGE-SCORES] The scores never mix, every project belongs to one
+//! total, and a model, an example program or a proof for picked inputs never
+//! raises one.
 
+use osprey_proof_coverage::figures::{projects, text, totals, Figure, BUILT, IR};
 use osprey_proof_coverage::report::{Function, Kind, Report};
-use osprey_proof_coverage::scores::{scores, text};
 
-use super::common::{fixture, run, SUM};
+use osprey_proof_coverage::units::relative;
+use std::path::Path;
+
+use super::common::fixture;
+
+const GENERATED: &str = "generated from a.lean, AProofs.lean";
+const GATE: &str = "arc-ir-lean";
 
 fn unit(name: &str, kind: Kind, functions: Vec<Function>) -> Report {
     Report::new(name.to_owned(), kind, functions)
 }
 
-fn function(name: &str, lines: u64, gate: Option<&str>) -> Function {
-    let proofs = gate.into_iter().map(str::to_owned).collect();
-    Function::new(name.to_owned(), "file", lines, proofs)
+fn function(name: &str, file: &str, lines: u64, proof: Option<&str>) -> Function {
+    let proofs = proof.into_iter().map(str::to_owned).collect();
+    Function::new(name.to_owned(), file, lines, proofs)
 }
 
-fn picked(name: &str) -> Function {
-    Function {
-        picked: vec!["arc-ir-lean".to_owned()],
-        ..function(name, 9, None)
-    }
+/// A runtime on disk: `a.c` reads its own header, `one.h`, which nothing else
+/// reads, and `both.h`, which `b.c` reads too. No file includes `lone.h`.
+fn runtime(functions: Vec<Function>) -> Report {
+    let dir = fixture(&[
+        ("rt/a.c", "#include \"a.h\"\n#include \"one.h\"\n"),
+        ("rt/a.h", "#include \"both.h\"\n"),
+        ("rt/b.c", "#include \"both.h\"\n#include \"a.h\"\n"),
+        ("rt/one.h", ""),
+        ("rt/both.h", ""),
+        ("rt/lone.h", ""),
+    ]);
+    let at = |file: &str| relative(Path::new(""), &dir.join("rt").join(file));
+    let placed = functions
+        .into_iter()
+        .map(|f| Function {
+            file: at(&f.file),
+            ..f
+        })
+        .collect();
+    unit(&relative(Path::new(""), &dir.join("rt")), Kind::C, placed)
 }
 
-/// A compiler of 200 lines, a runtime of 4 functions and 4 features.
-fn base() -> Vec<Report> {
-    let four = |names: [&str; 4]| names.map(|n| function(n, 1, None)).to_vec();
-    vec![
+/// `(kind, name, score, proven, total)` of every figure.
+fn rows(figures: &[Figure]) -> Vec<(&str, &str, &str, u64, u64)> {
+    figures
+        .iter()
+        .map(|f| (f.kind.as_str(), f.name.as_str(), f.score, f.proven, f.total))
+        .collect()
+}
+
+fn measured(reports: &[Report], nodes: &[&str]) -> Vec<Figure> {
+    let nodes: Vec<String> = nodes.iter().map(|n| (*n).to_owned()).collect();
+    projects(reports, &nodes).unwrap_or_default()
+}
+
+#[test]
+fn each_total_is_the_sum_of_its_projects_and_of_nothing_else() {
+    let reports = [
         unit(
-            "compiler",
+            "one",
             Kind::Rust,
-            vec![function("a", 150, None), function("b", 50, None)],
-        ),
-        unit("runtime", Kind::C, four(["f", "g", "h", "i"])),
-        unit(
-            "features",
-            Kind::Feature,
-            four(["+ int", "- int", "* int", "% int"]),
-        ),
-    ]
-}
-
-fn figures(reports: &[Report]) -> (u64, u64) {
-    let both = scores(reports);
-    (both.compiler.basis_points, both.emitted_ir.basis_points)
-}
-
-#[test]
-fn each_score_moves_only_with_its_own_code() {
-    let mut reports = base();
-    assert_eq!(figures(&reports), (0, 0));
-    let both = scores(&reports);
-    assert_eq!(
-        (both.compiler.total, both.emitted_ir.total),
-        (200, 8),
-        "the unproven stays in"
-    );
-    reports.push(unit(
-        "generated",
-        Kind::Rust,
-        vec![function("c", 50, Some("generated"))],
-    ));
-    assert_eq!(figures(&reports), (2_000, 0), "50 of 250 lines, and no IR");
-    reports.push(unit(
-        "more",
-        Kind::C,
-        vec![
-            function("big", 9_000, Some("arc-ir-lean")),
-            function("j", 1, None),
-        ],
-    ));
-    assert_eq!(
-        figures(&reports),
-        (2_000, 1_000),
-        "one of ten items, however long it is"
-    );
-    let both = scores(&reports);
-    assert_eq!(both.emitted_ir.proved, ["big in file"]);
-    let shown = text(&both);
-    assert!(shown.contains("COMPILER SCORE: 20.00% (50/250 "), "{shown}");
-    assert!(shown.contains("EMITTED IR SCORE: 10.00% (1/10 "), "{shown}");
-    for lumped in ["TOTAL", "15.00%", "(51/260", "main goal"] {
-        assert!(!shown.contains(lumped), "{lumped} in:\n{shown}");
-    }
-}
-
-#[test]
-fn nothing_else_raises_a_score() {
-    let mut reports = base();
-    reports.extend([
-        unit(
-            "example (--memory=arc)",
-            Kind::Ir,
             vec![
-                function("main", 80, Some("safety-ir-lean")),
-                function("x", 1, None),
+                function("f", "f", 30, Some(GENERATED)),
+                function("g", "g", 70, None),
+            ],
+        ),
+        unit("two", Kind::Rust, vec![function("f", "f", 100, None)]),
+        unit(
+            "src/osprey/packages/bounded",
+            Kind::Osprey,
+            vec![function("f", "f", 5, Some(GENERATED))],
+        ),
+        unit(
+            "src/osprey/packages/ferroui",
+            Kind::Osprey,
+            vec![function("f", "f", 45, None)],
+        ),
+        unit(
+            "vscode-extension",
+            Kind::Editor,
+            vec![function("f.ts", "f.ts", 9, None)],
+        ),
+        unit(
+            "language features",
+            Kind::Feature,
+            vec![
+                function("Expr.If", "src/toolchain/schemas/ast.td", 1, None),
+                function("+ int", "operators", 1, Some(GATE)),
+                function("builtin intDiv", "built-ins", 1, None),
             ],
         ),
         unit(
-            "example (--memory=gc)",
+            "p (--memory=arc)",
             Kind::Ir,
-            vec![function("main", 80, Some("safety-ir-lean"))],
+            vec![
+                function("main", "p", 8, Some(GATE)),
+                function("x", "p", 2, None),
+            ],
         ),
-        unit(
-            "unproven example",
-            Kind::Ir,
-            vec![function("main", 80, None)],
-        ),
-        unit(
-            "bounded",
-            Kind::Osprey,
-            vec![function("grow", 70, Some("generated"))],
-        ),
-        unit(
-            "other runtime",
-            Kind::C,
-            vec![picked("release"), function("#define MAKE", 5, None)],
-        ),
-    ]);
-    assert_eq!(figures(&reports), (0, 0));
-    let both = scores(&reports);
-    assert_eq!((both.example_functions, both.example_programs), (2, 2));
-    assert_eq!((both.picked_functions, both.package_lines), (1, 70));
+        runtime(vec![
+            function("f", "a.c", 900, Some(GATE)),
+            function("g", "a.c", 1, None),
+        ]),
+    ];
+    let all = measured(&reports, &[]);
     assert_eq!(
-        both.emitted_ir.total, 9,
-        "a macro is no function of the runtime"
+        rows(&all),
+        [
+            ("rust", "one", BUILT, 30, 100),
+            ("rust", "two", BUILT, 0, 100),
+            ("packages", "bounded", BUILT, 5, 5),
+            ("ferroui", "ferroui", BUILT, 0, 45),
+            ("editor", "vscode-extension", BUILT, 0, 9),
+            ("language_features", "constructs", IR, 0, 1),
+            ("language_features", "operators", IR, 1, 1),
+            ("language_features", "builtins", IR, 0, 1),
+            ("example_programs", "p (--memory=arc)", IR, 8, 10),
+            ("c_runtime", "a", BUILT, 0, 2),
+            ("c_runtime", "a", IR, 1, 2),
+        ],
+        "a runtime function counts once, however long it is"
     );
-}
-
-/// Reports with a compiler at 0% and one of two runtime functions proven.
-fn repo() -> std::path::PathBuf {
-    let report = |unit: &str, kind: &str, functions: &str| {
-        format!(
-            r#"{{"unit": "{unit}", "kind": "{kind}", "total_lines": 0, "verified_lines": 0, "basis_points": 0, "functions": [{functions}]}}"#
-        )
-    };
-    let rust = report(
-        "alpha",
-        "rust",
-        r#"{"name": "a", "file": "a.rs", "lines": 30, "proofs": []}"#,
+    let sums = totals(&all);
+    assert_eq!(
+        rows(&sums),
+        [
+            ("scores", "compiler", BUILT, 30, 200),
+            ("scores", "packages", BUILT, 5, 50),
+            ("scores", "editor", BUILT, 0, 9),
+            ("scores", "language_features", IR, 1, 3),
+            ("scores", "c_runtime", BUILT, 0, 2),
+            ("scores", "c_runtime", IR, 1, 2),
+        ],
+        "an example program is in no total"
     );
-    let c = report(
-        "rt",
-        "c",
-        r#"{"name": "f", "file": "rt/f.c", "lines": 3, "proofs": ["g"]}, {"name": "h", "file": "rt/f.c", "lines": 3, "proofs": [], "picked": ["g"]}"#,
+    assert!(
+        sums.iter().all(|t| t.names.is_empty()),
+        "names stay with their project"
     );
-    fixture(&[("r/a.json", &rust), ("r/c.json", &c)])
+    let shown = text(&all, &reports);
+    for line in [
+        "COMPILER, correct by construction: 30 of 200 lines, 15.00%",
+        "C RUNTIME, correct by construction: 0 of 2 functions, 0.00%",
+        "C RUNTIME, IR to Lean, for every input: 1 of 2 functions, 50.00%",
+        "LANGUAGE FEATURES, IR to Lean, for every input: 1 of 3 features, 33.33%",
+        "  example programs: 1 functions proven in 1 programs",
+    ] {
+        assert!(shown.lines().any(|l| l == line), "{line} in:\n{shown}");
+    }
 }
 
 #[test]
-fn both_scores_are_recorded_apart_and_held_exactly_from_the_first_hundredth() {
-    let dir = repo();
-    let gate = |compiler: &str, ir: &str, proved: &str| {
-        let file = format!(
-            r#"{{"projects": {{"scores": {{"compiler": {{"formal_verification": {{"code": {compiler}}}}},
-          "emitted_ir": {{"formal_verification": {{"ir": {ir}, "ir_proved": {proved}}}}}}}}}}}"#
-        );
-        std::fs::write(dir.join("t.json"), file).expect("write thresholds");
-        let out = run(SUM, &dir, &["--ratchet", "t.json", "r"]);
-        (
-            out.status.code(),
-            String::from_utf8_lossy(&out.stdout).into_owned()
-                + &String::from_utf8_lossy(&out.stderr),
-        )
+fn a_kind_of_proof_raises_only_its_own_score() {
+    let picked = Function {
+        picked: vec![GATE.to_owned()],
+        ..function("picked", "a.c", 1, None)
     };
-    let f = r#"["f in rt/f.c"]"#;
-    let (code, shown) = gate("0", "50", f);
-    assert_eq!(code, Some(0), "{shown}");
-    for (compiler, ir, proved, says) in [
-        (
-            "0.01",
-            "50",
-            f,
-            "projects.scores.compiler.formal_verification.code) 0.00% is below the floor of 0.01%",
-        ),
-        (
-            "0",
-            "50.01",
-            f,
-            "projects.scores.emitted_ir.formal_verification.ir) 50.00% is below",
-        ),
-        (
-            "0",
-            "2",
-            f,
-            "projects.scores.emitted_ir.formal_verification.ir) rose to 50.00%",
-        ),
-        (
-            "0",
-            "50",
-            "[]",
-            "new emitted IR proof emitted_ir :: f in rt/f.c",
-        ),
-        (
-            "0",
-            "50",
-            r#"["f in rt/f.c", "h in rt/f.c"]"#,
-            "PROOF LOST: emitted_ir :: h in rt/f.c",
-        ),
-    ] {
-        let (code, shown) = gate(compiler, ir, proved);
-        assert_eq!(code, Some(1), "{says} in:\n{shown}");
-        assert!(shown.contains(says), "{says} in:\n{shown}");
-    }
-    for (file, status, says) in [
-        (
-            r#"{"projects": {}}"#,
-            1,
-            "projects.scores.compiler.formal_verification.code is missing",
-        ),
-        (
-            r#"{"projects": {}}"#,
-            1,
-            "projects.scores.emitted_ir.formal_verification.ir is missing",
-        ),
-        (
-            r#"{"projects": {"scores": {"all": {"formal_verification": {"code": 1}}}}}"#,
-            2,
-            "projects.scores.all: no score with that figure",
-        ),
-        (
-            r#"{"projects": {"scores": {"compiler": {"formal_verification_exempt": "why"}}}}"#,
-            2,
-            "projects.scores.compiler has no formal_verification",
-        ),
-    ] {
-        std::fs::write(dir.join("t.json"), file).expect("write thresholds");
-        let out = run(SUM, &dir, &["--ratchet", "t.json", "r"]);
-        let shown = String::from_utf8_lossy(&out.stdout).into_owned()
-            + &String::from_utf8_lossy(&out.stderr);
-        assert_eq!(out.status.code(), Some(status), "{shown}");
-        assert!(shown.contains(says), "{says} in:\n{shown}");
-    }
+    let runtime = runtime(vec![
+        function("built", "a.c", 1, Some(GENERATED)),
+        function("read", "a.c", 1, Some(GATE)),
+        function("read", "a.c", 1, Some(GATE)),
+        function("#define MAKE", "a.c", 5, None),
+        picked,
+    ]);
+    let crates = unit("one", Kind::Rust, vec![function("f", "f", 9, Some(GATE))]);
+    let all = measured(&[runtime.clone(), crates], &[]);
+    assert_eq!(
+        rows(&all),
+        [
+            ("c_runtime", "a", BUILT, 1, 4),
+            ("c_runtime", "a", IR, 2, 4),
+            ("rust", "one", BUILT, 0, 9)
+        ],
+        "a macro is no function, and picked inputs stay in the total unproven"
+    );
+    let names: Vec<&[String]> = all.iter().map(|f| f.names.as_slice()).collect();
+    assert_eq!(
+        names,
+        [&[][..], &["read".to_owned()][..], &[][..]],
+        "each name once"
+    );
+    assert!(text(&all, &[runtime]).contains("only for inputs somebody picked: 1"));
+}
+
+#[test]
+fn every_c_function_belongs_to_exactly_one_library() {
+    let files = ["a.c", "a.h", "one.h", "b.c", "both.h", "lone.h"];
+    let reports = [runtime(
+        files
+            .iter()
+            .map(|f| function(f, f, 1, Some(GATE)))
+            .collect(),
+    )];
+    let read = |nodes: &[&str]| -> Vec<(String, Vec<String>)> {
+        measured(&reports, nodes)
+            .into_iter()
+            .filter(|f| f.score == IR)
+            .map(|f| (f.name, f.names))
+            .collect()
+    };
+    let owned = |rows: &[(&str, &[&str])]| -> Vec<(String, Vec<String>)> {
+        rows.iter()
+            .map(|(name, files)| {
+                (
+                    (*name).to_owned(),
+                    files.iter().map(|f| (*f).to_owned()).collect(),
+                )
+            })
+            .collect()
+    };
+    assert_eq!(
+        read(&[]),
+        owned(&[
+            ("a", &["a.c", "a.h", "one.h"]),
+            ("b", &["b.c"]),
+            ("shared_headers", &["both.h", "lone.h"])
+        ]),
+        "its own header, the only library that includes it, or else shared"
+    );
+    assert_eq!(
+        read(&["both", "empty"]),
+        owned(&[
+            ("a", &["a.c", "a.h", "one.h"]),
+            ("b", &["b.c"]),
+            ("both", &["both.h"]),
+            ("empty", &[]),
+            ("shared_headers", &["lone.h"])
+        ]),
+        "a node may be one header, and a node with no function still states its 0"
+    );
 }

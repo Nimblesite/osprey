@@ -428,6 +428,7 @@ _test_proof_coverage: _proof_coverage_reports
 _proof_coverage_reports: _proof_coverage_tools
 	@$(MKDIR) $(PROOF_COVERAGE_DIR)
 	./$(BIN) src/osprey/examples/proof/ir_lean --compile --quiet --no-warnings -o $(PROOF_COVERAGE_DIR)/ir_lean
+	bash scripts/proof/release-ir.sh
 	target/release/proof-coverage repo --osprey "$(abspath $(BIN))" --ir-lean $(PROOF_COVERAGE_DIR)/ir_lean --mlir-bin "$(PROOF_MLIR_BIN)" --out $(PROOF_COVERAGE_DIR) > /dev/null
 
 # [COVERAGE-PER-PROJECT] Writes each project's measured figures into its node of

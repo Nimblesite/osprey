@@ -38,9 +38,9 @@
       "language_features": {
         "formal_verification": {
           "ir_to_lean": {
-            "proven": 5,
+            "proven": 0,
             "total": 367,
-            "percent": 1.36,
+            "percent": 0,
             "of": "features"
           }
         }
@@ -48,9 +48,9 @@
       "compiler": {
         "formal_verification": {
           "correct_by_construction": {
-            "proven": 24,
-            "total": 159022,
-            "percent": 0.01,
+            "proven": 0,
+            "total": 159609,
+            "percent": 0,
             "of": "lines"
           }
         }
@@ -58,9 +58,9 @@
       "packages": {
         "formal_verification": {
           "correct_by_construction": {
-            "proven": 83,
+            "proven": 0,
             "total": 40731,
-            "percent": 0.2,
+            "percent": 0,
             "of": "lines"
           }
         }
@@ -74,9 +74,9 @@
             "of": "functions"
           },
           "ir_to_lean": {
-            "proven": 26,
+            "proven": 0,
             "total": 2100,
-            "percent": 1.23,
+            "percent": 0,
             "of": "functions"
           }
         }
@@ -136,9 +136,9 @@
         "functions": 86,
         "formal_verification": {
           "correct_by_construction": {
-            "proven": 24,
-            "total": 34842,
-            "percent": 0.06,
+            "proven": 0,
+            "total": 34837,
+            "percent": 0,
             "of": "lines"
           }
         }
@@ -176,7 +176,7 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 0,
-            "total": 1873,
+            "total": 91,
             "percent": 0,
             "of": "lines"
           }
@@ -254,7 +254,7 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 0,
-            "total": 27293,
+            "total": 27348,
             "percent": 0,
             "of": "lines"
           }
@@ -293,7 +293,7 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 0,
-            "total": 2209,
+            "total": 2698,
             "percent": 0,
             "of": "lines"
           }
@@ -318,6 +318,16 @@
           "correct_by_construction": {
             "proven": 0,
             "total": 48,
+            "percent": 0,
+            "of": "lines"
+          }
+        }
+      },
+      "osprey-lean": {
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 1830,
             "percent": 0,
             "of": "lines"
           }
@@ -787,22 +797,10 @@
             "of": "functions"
           },
           "ir_to_lean": {
-            "proven": 10,
+            "proven": 0,
             "total": 129,
-            "percent": 7.75,
-            "of": "functions",
-            "names": [
-              "osp_capture_signal_outcome",
-              "osp_capture_status_outcome",
-              "osp_capture_tail_more",
-              "osp_guard_replace",
-              "osp_process_exit_status",
-              "osp_process_kill_outcome",
-              "osp_process_reap_action",
-              "osp_stdio_mode_kind",
-              "osp_tree_freeze_more",
-              "osp_tree_should_add"
-            ]
+            "percent": 0,
+            "of": "functions"
           }
         }
       },
@@ -835,16 +833,10 @@
             "of": "functions"
           },
           "ir_to_lean": {
-            "proven": 4,
+            "proven": 0,
             "total": 96,
-            "percent": 4.16,
-            "of": "functions",
-            "names": [
-              "osp_ffi_address_ok",
-              "osp_ffi_index_ok",
-              "osp_ffi_valid_span",
-              "osp_win_mode_bits"
-            ]
+            "percent": 0,
+            "of": "functions"
           }
         }
       },
@@ -1769,9 +1761,9 @@
         "language": "osprey",
         "formal_verification": {
           "correct_by_construction": {
-            "proven": 59,
+            "proven": 0,
             "total": 1870,
-            "percent": 3.15,
+            "percent": 0,
             "of": "lines"
           }
         }
@@ -1805,29 +1797,20 @@
       "operators": {
         "formal_verification": {
           "ir_to_lean": {
-            "proven": 4,
+            "proven": 0,
             "total": 37,
-            "percent": 10.81,
-            "of": "features",
-            "names": [
-              "% int",
-              "* int",
-              "+ int",
-              "- int"
-            ]
+            "percent": 0,
+            "of": "features"
           }
         }
       },
       "builtins": {
         "formal_verification": {
           "ir_to_lean": {
-            "proven": 1,
+            "proven": 0,
             "total": 281,
-            "percent": 0.35,
-            "of": "features",
-            "names": [
-              "builtin intDiv"
-            ]
+            "percent": 0,
+            "of": "features"
           }
         }
       }
@@ -2214,9 +2197,9 @@
       "overwatch": {
         "formal_verification": {
           "correct_by_construction": {
-            "proven": 24,
+            "proven": 0,
             "total": 6713,
-            "percent": 0.35,
+            "percent": 0,
             "of": "lines"
           }
         }
@@ -2344,24 +2327,10 @@
             "of": "functions"
           },
           "ir_to_lean": {
-            "proven": 12,
+            "proven": 0,
             "total": 218,
-            "percent": 5.5,
-            "of": "functions",
-            "names": [
-              "osp_list_can_append_chunk",
-              "osp_list_can_concat_flat_in_place",
-              "osp_list_can_drop_flat_in_place",
-              "osp_list_can_fill_flat",
-              "osp_list_can_fill_front",
-              "osp_list_can_fill_tail",
-              "osp_list_concat_uses_append",
-              "osp_list_flat_next_cap",
-              "osp_list_own_after_append",
-              "osp_list_own_after_prepend",
-              "osp_list_own_after_share",
-              "osp_list_slice_bound"
-            ]
+            "percent": 0,
+            "of": "functions"
           }
         }
       },

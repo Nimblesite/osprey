@@ -3,9 +3,9 @@
 //! moves one out of the unproven part.
 
 use osprey_proof_coverage::features::{report, SCHEMA as SCHEMA_FILE, TIES};
+use osprey_proof_coverage::figures::projects;
 use osprey_proof_coverage::gates;
 use osprey_proof_coverage::report::Report;
-use osprey_proof_coverage::scores::scores;
 use std::path::Path;
 
 use super::common::fixture;
@@ -57,27 +57,42 @@ prove_module "$out/emitted" P
 
 fn measured(theorem: &str, ties: &str) -> Result<Report, String> {
     let repo = fixture(&[
-        ("scripts/make/proof.mk", "\tbash scripts/proof/g.sh\n"),
+        (
+            "scripts/make/proof.mk",
+            "\tbash scripts/proof/g.sh\n\tbash scripts/proof/w.sh\n",
+        ),
         ("scripts/proof/g.sh", GATE),
         (
             "scripts/proof/proof-guard/manifest.txt",
             "src/toolchain/benchmarks/proof/tools/P.lean | proves-ir | scripts/proof/g.sh | _t\n",
         ),
         ("src/toolchain/benchmarks/proof/tools/P.lean", theorem),
+        (
+            "scripts/proof/w.sh",
+            &GATE
+                .replace("/g\"", "/w\"")
+                .replace("arc", "arc --target=wasm32"),
+        ),
+        ("p.osp", PROGRAM),
         (SCHEMA_FILE, SCHEMA),
         (TIES, ties),
     ]);
     report(&repo, &["print".to_owned()], &gates::load(&repo)?)
 }
 
-/// One theorem about `f`, with these binders, arguments and answer.
+/// One theorem about each function, with these binders, arguments and answer.
 fn about(binders: &str, arguments: &str, answer: &str) -> String {
-    format!(
-        "theorem t {binders} :\n    run EmittedP.«f(i64,i1)» {arguments} = {answer} := by rfl\n"
-    )
+    let one = |f: &str| {
+        format!("theorem {f} {binders} :\n    run EmittedP.«{f}(i64,i1)» {arguments} = {answer} := by rfl\n")
+    };
+    one("f") + &one("k") + &one("t")
 }
 
-const TIE: &str = "|| bool | f(i64,i1) | g\n";
+/// A program with one function for each form of `||`.
+const PROGRAM: &str = "fn f(a, b) = a || b\nfn k(a, b) = a || true\nfn t(a, b) = try (a || b)\n";
+const TIE: &str = "|| bool | variables | f(i64,i1) | g\n\
+                   || bool | constant | k(i64,i1) | g\n\
+                   || bool | wasm32 | f(i64,i1) | w\n";
 
 #[test]
 fn every_feature_is_in_the_total_and_only_a_backed_line_proves_one() {
@@ -116,14 +131,89 @@ fn every_feature_is_in_the_total_and_only_a_backed_line_proves_one() {
     }
     assert_eq!(names.len(), 5 + 8 + 4 + 8 + 12 + 3 + 2 + 1);
     assert_eq!((report.verified_lines, report.total_lines), (1, 43));
-    let score = scores(&[report]).emitted_ir;
+    let groups = projects(&[report], &[]).expect("features need no source");
+    let counted: Vec<(&str, u64, u64)> = groups
+        .iter()
+        .map(|g| (g.name.as_str(), g.proven, g.total))
+        .collect();
     assert_eq!(
-        (score.verified, score.total, score.basis_points),
-        (1, 43, 232)
+        counted,
+        [
+            ("constructs", 0, 5),
+            ("operators", 1, 37),
+            ("builtins", 0, 1)
+        ],
+        "every feature is in one group"
     );
-    assert_eq!(score.proved, ["|| bool"]);
+    let proven: Vec<&String> = groups.iter().flat_map(|g| &g.names).collect();
+    assert_eq!(proven, ["|| bool"]);
     let none = measured(&every, "# nothing\n").expect("no line is fine");
     assert_eq!((none.verified_lines, none.total_lines), (0, 43));
+}
+
+/// `+`, `-`, `*`, `%` and `intDiv` as they stood: proved inside `try` alone,
+/// while `a + b`, `try intDiv(a, 2)` and wasm32's `*` emit something else.
+#[test]
+fn a_feature_proven_in_only_one_of_its_forms_is_unproven() {
+    let every = about("(a : Int) (b : Bool)", "[.int a, flag b]", ".ok a");
+    let lines: Vec<&str> = TIE.lines().collect();
+    for left_out in 0..lines.len() {
+        let kept: String = lines
+            .iter()
+            .enumerate()
+            .filter(|(at, _)| *at != left_out)
+            .map(|(_, line)| format!("{line}\n"))
+            .collect();
+        let report = measured(&every, &kept).expect("each line is backed");
+        assert_eq!(
+            report.verified_lines,
+            0,
+            "without {:?}",
+            lines.get(left_out)
+        );
+        assert_eq!(report.total_lines, 43, "it stays in the total");
+        let or = report.functions.iter().find(|f| f.name == "|| bool");
+        assert_eq!(or.map(|f| f.forms.len()), Some(2), "{or:?}");
+    }
+    let only_try = measured(&every, "+ int | try variables | t(i64,i1) | g\n");
+    assert_eq!(only_try.expect("the line is backed").verified_lines, 0);
+    for (tie, why) in [
+        (
+            "+ int | variables | t(i64,i1) | g\n",
+            "t(i64,i1) is not `variables`",
+        ),
+        (
+            "+ int | constant | f(i64,i1) | g\n",
+            "f(i64,i1) is not `constant`",
+        ),
+        (
+            "+ int | try constant | k(i64,i1) | g\n",
+            "k(i64,i1) is not `try constant`",
+        ),
+        (
+            "+ int | wasm32 | f(i64,i1) | g\n",
+            "f(i64,i1) is not `wasm32`",
+        ),
+        (
+            "+ int | variables | f(i64,i1) | w\n",
+            "f(i64,i1) is not `variables`",
+        ),
+        (
+            "|| bool | try variables | t(i64,i1) | g\n",
+            "|| bool has no form try variables",
+        ),
+        (
+            "Expr.Integer | variables | f(i64,i1) | g\n",
+            "Expr.Integer has no form variables",
+        ),
+        (
+            "+ int | variables | f(i64,i1) | g\n+ int | variables | f(i64,i1) | g\n",
+            "+ int has no form variables left to prove",
+        ),
+    ] {
+        let refused = measured(&every, tie).expect_err(why);
+        assert!(refused.contains(why), "{why}: {refused}");
+    }
 }
 
 #[test]
@@ -161,24 +251,24 @@ fn a_line_that_names_nothing_real_is_refused() {
     let every = about("(a : Int) (b : Bool)", "[.int a, flag b]", ".ok a");
     for (ties, why) in [
         (
-            "+ colour | f(i64,i1) | g\n",
+            "+ colour | variables | f(i64,i1) | g\n",
             "+ colour is not a language feature",
         ),
         (
-            "Expr.Binary | f(i64,i1) | g\n",
+            "Expr.Binary | variables | f(i64,i1) | g\n",
             "Expr.Binary is not a language feature",
         ),
-        ("+ int | f(i64,i1) | h\n", "there is no gate h"),
+        ("+ int | variables | f(i64,i1) | h\n", "there is no gate h"),
         (
-            "+ int | f(i64,i64) | g\n",
+            "+ int | variables | f(i64,i64) | g\n",
             "no theorem of g settles f(i64,i64)",
         ),
         (
-            "+ int | f(i64,ptr) | g\n",
+            "+ int | variables | f(i64,ptr) | g\n",
             "no theorem of g settles f(i64,ptr)",
         ),
-        ("+ int | f | g\n", "no theorem of g settles f "),
-        ("+ int | g\n", "not `feature | function | gate`"),
+        ("+ int | variables | f | g\n", "no theorem of g settles f "),
+        ("+ int | g\n", "not `feature | form | function | gate`"),
     ] {
         let refused = measured(&every, ties).expect_err(why);
         assert!(refused.contains(why), "{refused}");
