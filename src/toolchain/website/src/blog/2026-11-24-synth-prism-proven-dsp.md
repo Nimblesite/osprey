@@ -12,6 +12,8 @@ imageWebp: /assets/images/blog/perception-daw-hero.webp
 imageAlt: "Perception music studio written in Osprey showing arrangement tracks, live signal-flow synthesizer graph, and audio controls"
 ---
 
+> **Correction, 27 December 2026.** This post calls Perception's audio formulas proven. Its theorems live in Perception's own repository and have not been through the checks that Osprey now asks of a proof, such as breaking the shipped code and seeing the proof fail. Read "proved" below as "Lean accepts a theorem about this formula". See [where Osprey stands today](/docs/proofs/formal-verification/#where-osprey-stands-today).
+
 Audio code fails quietly. A wrong sign in an FFT, a pan law that is slightly off, or a window that does not quite overlap still produces sound, and it usually sounds almost right. You find the problem weeks later, as a stereo image that leans, a mix that gets louder as you pan, or a faint ripple in a spectral effect. Unit tests catch some of this, but they only check the inputs you thought to try.
 
 [Osprey](/) is safe, elegant and fast. Perception, its music studio, takes a stronger approach to audio maths: the formulas live in ordinary Osprey code, and Lean proofs about that exact code run in CI.

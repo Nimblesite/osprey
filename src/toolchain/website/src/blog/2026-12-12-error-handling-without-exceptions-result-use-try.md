@@ -12,6 +12,8 @@ imageWebp: /assets/images/blog/error-handling-result-use-try.webp
 imageAlt: "A glowing glass marble rests where a single track splits into two paths, one bright cyan and the other ice blue."
 ---
 
+> **Correction, 27 December 2026.** An earlier version of this post said that Osprey's proof kernel checks every rule of this design. It doesn't. Those theorems were about small models written by hand, not about the compiler, and they are deleted. The rules are tested, not proven. See [where Osprey stands today](/docs/proofs/formal-verification/#where-osprey-stands-today).
+
 Every developer who tries **error handling without exceptions** hits the same trade-off. Exceptions hide exit paths until production breaks; returning **errors as values** fixes that visibility, until repetitive `if err != nil` checks or `.checked_add()` wrappers clutter ordinary code.
 
 [Osprey](/) is safe, elegant and fast—and its redesigned error handling closes that ergonomics gap. You get typed `Result<T, E>` and `Option<T>` values, flat `use` pipelines instead of nested callbacks, one `try` around an entire math expression instead of per-operator wrappers, and `finally` for guaranteed cleanup. No `throw`, no `null`, and no `.unwrap()` panics.
@@ -117,8 +119,6 @@ Shipped `0.39.2` spells errors `Error { message }` with a `string` payload. The 
 - **Simpler, predictable control flow.** We also cut multi-shot branching (`control many` / `replayable`) across every flavor so control flow stays single-shot and predictable, while planned early-exit `control abort` runs cleanly on native, WebAssembly, and mobile targets.
 
 {% figure "/assets/images/blog/error-handling-missing-arith-arm-error.png", "Osprey Playground compile error rejecting an incomplete match on ArithKind that omits DivideByZero and RemainderByZero", "Omitting any case from a closed Error union stops compilation and lists every missing arm." %}
-
-Every rule in this design—from `use` lowering and `try ... finally` cleanup to `Option<T>` helpers and exhaustive `Error` matching—is checked by Osprey's own proof kernel with zero axioms.
 
 ## What runs today vs what is landing next
 
