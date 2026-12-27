@@ -85,10 +85,7 @@ impl Reader<'_> {
             return Err(Refusal::at(Code::UnknownName, place, fix));
         };
         match self.resolve(place, receiver)? {
-            Head::Value(term, ty, _) => {
-                let function = method_of(place, method, term, ty)?;
-                self.called(place, function)
-            }
+            Head::Value(term, ty, _) => self.member(place, method, term, ty),
             Head::Function(function) => Err(arity(place, &function.callee, function.params.len())),
             Head::Polymorphic(op) => Err(arity(place, op.name(), 2)),
         }
@@ -153,7 +150,7 @@ pub(crate) fn method_of(
     match ty {
         Ty::Float => float_function(place, method, vec![receiver]),
         Ty::Int64 => int64_method(place, method, vec![receiver]),
-        Ty::Bool | Ty::UInt64 => Err(Refusal::at(
+        Ty::Bool | Ty::UInt64 | Ty::Record(_) => Err(Refusal::at(
             Code::TypeMismatch,
             place,
             "the receiver of a method is `Float` or `Int64`, found `Bool` or `UInt64`",

@@ -49,6 +49,14 @@ fn expr_type(cx: &Cx<'_>, scope: &Scope<'_>, expr: &Expr) -> Result<Ty, Refusal>
     match expr {
         Expr::Num(_) => Err(refused(cx.def, "it holds a `Float` literal")),
         Expr::Int(_) => Ok(integer),
+        Expr::Field(base, field) => match expr_type(cx, scope, base)? {
+            Ty::Record(index) => cx
+                .module
+                .field(index, field)
+                .ok_or_else(|| unknown(cx, field)),
+            _ => Err(unknown(cx, field)),
+        },
+        Expr::Record(index, _) => Ok(Ty::Record(*index)),
         Expr::Name(name) => scope.find(name).ok_or_else(|| unknown(cx, name)),
         Expr::Call(callee, _) => Ok(result_of(cx, callee).unwrap_or(integer)),
         Expr::Binary(Op::Add | Op::Sub | Op::Mul | Op::Div, ..) => {

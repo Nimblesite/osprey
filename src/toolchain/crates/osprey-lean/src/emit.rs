@@ -128,6 +128,8 @@ fn scan_expr(expr: &Expr, used: &mut std::collections::BTreeSet<&'static str>) {
             scan_expr(left, used);
             scan_expr(right, used);
         }
+        Expr::Field(base, _) => scan_expr(base, used),
+        Expr::Record(_, fields) => fields.iter().for_each(|(_, value)| scan_expr(value, used)),
         Expr::Num(_) | Expr::Int(_) | Expr::Bool(_) | Expr::Name(_) => {}
     }
 }
@@ -261,6 +263,17 @@ fn written(term: &Expr) -> (String, u8) {
         Expr::Int(value) if *value < 0 => (value.to_string(), 0),
         Expr::Int(value) => (value.to_string(), ATOM),
         Expr::Bool(value) => (value.to_string(), ATOM),
+        // `Lean::osprey` refuses a module with a record before it writes a line.
+        Expr::Field(base, field) => (format!("{}.{field}", show(base, ATOM)), ATOM),
+        Expr::Record(_, fields) => {
+            let written = fields
+                .iter()
+                .map(|(name, value)| format!("{name} = {}", show(value, 0)));
+            (
+                format!("({})", written.collect::<Vec<_>>().join(", ")),
+                ATOM,
+            )
+        }
         Expr::Call(callee, arguments) => call(callee, arguments),
         Expr::Not(operand) => (format!("!{}", show(operand, ATOM)), APPLICATION),
         Expr::Binary(Op::Div, left, right) if !nonzero_literal(right) => {

@@ -1,7 +1,7 @@
 //! The reader's cursor and scope, shared by the command and term grammars.
 
 use crate::lex::{Tok, Token};
-use crate::model::Ty;
+use crate::model::{Record, Ty};
 use crate::refusal::{Code, Refusal};
 
 /// The declared shape of a definition already read.
@@ -15,7 +15,7 @@ pub(crate) struct Signature {
 /// The words that begin a command of the fragment. Any other command is
 /// refused by the word the source itself uses, so no vocabulary beyond
 /// definitions lives here ([TYPES-DISCIPLINE-REGISTRY]).
-const COMMANDS: &[&str] = &["def", "private", "namespace", "end", "open"];
+const COMMANDS: &[&str] = &["def", "private", "namespace", "end", "open", "structure"];
 
 /// Words that are part of a term's own grammar.
 const TERM_WORDS: &[&str] = &[
@@ -26,6 +26,7 @@ const TERM_WORDS: &[&str] = &[
 pub(crate) struct Reader<'a> {
     pub(crate) tokens: &'a [Token],
     pub(crate) at: usize,
+    pub(crate) records: Vec<Record>,
     pub(crate) defs: Vec<Signature>,
     pub(crate) locals: Vec<(String, Ty)>,
     /// The column of each `let` whose value is being read, innermost last.
@@ -43,6 +44,7 @@ impl<'a> Reader<'a> {
         Self {
             tokens,
             at: 0,
+            records: Vec::new(),
             defs: Vec::new(),
             locals: Vec::new(),
             let_columns: Vec::new(),
@@ -138,6 +140,7 @@ impl<'a> Reader<'a> {
             Some("Bool") => Ty::Bool,
             Some("Int64") => Ty::Int64,
             Some("UInt64") => Ty::UInt64,
+            Some(name) if self.record(name).is_some() => self.record(name).unwrap_or(Ty::Bool),
             other => {
                 let found = other.map_or_else(|| "this".to_owned(), |name| format!("`{name}`"));
                 let fix = format!(
