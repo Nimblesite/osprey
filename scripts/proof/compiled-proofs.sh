@@ -110,7 +110,8 @@ rest() {
 }
 
 ordinary=at-23456
-jobs=${PROOF_JOBS:-$(getconf _NPROCESSORS_ONLN)}
+# Lean takes up to 6 GB for one proof about compiled code.
+jobs=$(fitting 6)
 self="$root/scripts/proof/compiled-proofs.sh"
 case "${1:-}" in
   --one) osprey=$2 ir_lean=$3; one_gate "$4" ;;

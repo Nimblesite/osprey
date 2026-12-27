@@ -41,15 +41,7 @@ build() {
   cargo build --release --manifest-path "$root/src/toolchain/Cargo.toml" -p osprey-cli -p osprey-proof-coverage \
     && make -C "$root" _runtime
 }
-# Lean takes up to 6 GB for one proof about compiled code, and the system stops what doesn't fit.
-fitting_jobs() {
-  local cores fit
-  cores=$(getconf _NPROCESSORS_ONLN) fit=$(awk '/^MemAvailable:/ {print int($2 / 6000000)}' /proc/meminfo 2> /dev/null)
-  [ "${fit:-1}" -ge 1 ] || fit=1
-  echo $((${fit:-1} < cores ? ${fit:-1} : cores))
-}
 compiled_proofs() {
-  local -x PROOF_JOBS=${PROOF_JOBS:-$(fitting_jobs)}
   mkdir -p "$(dirname "$ir_lean")" \
     && (cd "$root/src/toolchain/benchmarks/proof/tools" && lake build LlvmSubset) \
     && "$release/osprey" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$ir_lean" \
@@ -60,14 +52,14 @@ measure() { "$release/proof-coverage" --repo "$root" "$@" > /dev/null; }
 
 # Two runs in one checkout delete each other's evidence.
 runner="$root/target/score-run.pid"
-if [ -f "$runner" ] && kill -0 "$(cat "$runner")" 2> /dev/null; then
+if [ -f "$runner" ] && ps -o args= -p "$(cat "$runner")" 2> /dev/null | grep -q score-run; then
   echo "A run is going on in this checkout already (process $(cat "$runner")). Wait for it, or measure in another clone." >&2
   exit 1
 fi
 mkdir -p "$root/target" && echo $$ > "$runner"
 bash run-id.sh --start || exit 1
 mkdir -p "$logs"
-trap table EXIT
+trap 'rm -f "$runner"; table' EXIT
 trap 'exit 1' INT TERM
 step build build || exit 1
 compiled=1
@@ -79,4 +71,5 @@ step signatures bash signed-breaks.sh || exit 1
 if [ -n "$compiled" ]; then mark measure ok; else step measure measure generated "$reports" || exit 1; fi
 step "same code" bash run-id.sh --check || exit 1
 trap - EXIT
+rm -f "$runner"
 table

@@ -10,7 +10,7 @@ use crate::figures::{self, Figure, BUILT, IR};
 use crate::gates::{self, Target};
 use crate::generated::{GENERATED_FROM, PACKAGES};
 use crate::kinds::{self, Judged};
-use crate::manifest::PROVES_SOURCE;
+use crate::manifest::{waiting, PROVES_SOURCE};
 use crate::report::{Function, Kind, Report};
 use crate::steps::{Steps, COMPILED, GENERATED};
 use crate::{cli, sum};
@@ -104,6 +104,10 @@ pub fn of(repo: &Path) -> Result<(String, bool), String> {
     if let Ok(found) = &measured {
         lines.extend(rejected(found));
     }
+    lines.push(format!(
+        "In no score: waiting to generate code: {} files",
+        waiting(repo)
+    ));
     lines.push("CONSTRUCTED: shipped code that the generator writes from a Lean definition, proven or not. PROVEN: the part whose proofs count. No figure here is added to another.".to_owned());
     Ok((lines.join("\n") + "\n", whole))
 }

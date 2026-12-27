@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 const PACKAGE: &str = "src/osprey/packages/tiny";
 const PROOFS: &str = "src/toolchain/benchmarks/proof/tools/MathProofs.lean";
+const WAITING: &str = "src/toolchain/benchmarks/proof/waiting/Later.lean";
 const STEPS: &str = "target/proof/steps.txt";
 /// Every step that the scores of generated code rest on.
 const DONE: &str = "build\tok\ngenerated proofs\tok\nsignatures\tok\nmeasure\tok\nsame code\tok\n";
@@ -54,6 +55,7 @@ fn measured() -> PathBuf {
             "module Tiny\n    all x = Math::twice x + Math::other x\n",
         ),
         ("target/proof/coverage/keep.txt", ""),
+        (WAITING, THEOREMS),
     ]);
     sign(&repo, RUN);
     let list = repo.join(SIGNATURES);
@@ -153,4 +155,22 @@ fn every_theorem_that_does_not_count_says_why() {
     holds(&text, "theorems that count: 0 of 4");
     holds(&text, &format!("tiny.twice_adds: session_a: {why}"));
     holds(&text, "PROVEN      0 of 5 lines, 0.00%");
+}
+
+#[test]
+fn what_waits_to_generate_code_is_in_no_score_and_no_list() {
+    let repo = measured();
+    let (text, _) = table(&repo, DONE);
+    holds(&text, "In no score: waiting to generate code: 1 files");
+    holds(&text, "theorems that count: 1 of 4");
+    let list = repo.join("scripts/proof/proof-guard/manifest.txt");
+    let lines = std::fs::read_to_string(&list).unwrap_or_default();
+    let listed = format!("{lines}{WAITING} | proof | {PACKAGE}/src/math.lean | t\n");
+    assert!(std::fs::write(&list, listed).is_ok());
+    let (text, whole) = table(&repo, DONE);
+    assert!(!whole && !text.contains('%'), "a listed one: {text}");
+    assert!(
+        text.contains("Later.lean waits to generate code, so it is in no list"),
+        "{text}"
+    );
 }

@@ -1067,7 +1067,7 @@ jobs:
       # checked by the pinned Lean on every run, not only where someone remembers to.
       - name: Lean checks the proofs of the generated math
         if: ${{ matrix.part == 'Lean speed gate' }}
-        run: make _test_overwatch_proofs _test_interval_proofs _test_layout_proofs _test_fold_proofs _test_list_cursor_math_proofs _test_checked_math_proofs _test_exact_arithmetic_proofs _test_divisor_math_proofs _test_arc_count_proofs _test_list_rules_proofs _test_process_rules_proofs _test_process_table_proofs _test_host_rules_proofs _test_deadline_rules_proofs _test_channel_rules_proofs _test_gpu_fault_rules_proofs
+        run: make _test_overwatch_proofs _test_interval_proofs _test_layout_proofs _test_fold_proofs _test_list_cursor_math_proofs _test_checked_math_proofs _test_exact_arithmetic_proofs _test_divisor_math_proofs _test_arc_count_proofs _test_list_rules_proofs _test_process_rules_proofs _test_process_table_proofs _test_host_rules_proofs _test_deadline_rules_proofs _test_wait_rules_proofs _test_channel_rules_proofs _test_gpu_fault_rules_proofs
 
       # [MATH-CODE-RUST-AGREES] The generator's Rust target is not proved: Lean and the generated Rust
       # answer the same on every compared input, and a planted change is caught.

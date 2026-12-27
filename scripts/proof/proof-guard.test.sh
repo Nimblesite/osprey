@@ -442,12 +442,23 @@ explain; put proofs/osprey.toml <<< '[package]'
 fails "an explanatory file inside a package that is built from it" "proofs/Queue.lean: an explanatory file stands in the package proofs"
 explain
 asked --list passes "the list of every proof by what it is about" "Explanatory or unfinished: about no real code, in no score and evidence for nothing: 1"
-for words in 'Correct by construction' 'Emitted IR' 'Tests: a model' '  proofs/Queue.lean'; do
+for words in 'held against the Lean that shipped code is generated from' 'held against the IR that one gate translates' 'Tests: a model' '  proofs/Queue.lean'; do
   cases=$((cases + 1)); grep -qF -- "$words" "$work/out" || bad "the list says no '$words'"
 done
 explain; put guard/owed.txt <<< 'queue-order | src/Math.lean | The queue answers in the order it was asked.'
 put guard/evidence.txt <<< 'queue-order | proved | proofs/Queue.lean'; line .github/workflows/ci.yml '      - run: scripts/proof-guard.sh --missing'
-fails "an explanatory file that answers for shipped code" "queue-order: manifest.txt ties no proof 'proofs/Queue.lean' to shipped code"
+fails "an explanatory file that answers for shipped code" "queue-order: proofs/Queue.lean says that it only explains, so it answers for nothing"
+
+# [PROOF-GUARD-WAITING] What code can still be generated from waits in one folder that no list names.
+wait_for_code() { fresh; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: src/later.c#later -/"$'\n''theorem later : True := trivial'; }
+wait_for_code
+passes "a file that waits to generate code"
+line guard/manifest.txt 'proof/waiting/Later.lean | proof | src/Math.lean | proofs'
+fails "a waiting file in the manifest" "proof/waiting/Later.lean waits to generate code, so guard/manifest.txt may not list it"
+wait_for_code; edit proof/waiting/Later.lean 's/Would generate: .* -/-/'
+fails "a waiting file that never says for what" "proof/waiting/Later.lean waits to generate code, and never says which"
+wait_for_code; edit proof/waiting/Later.lean '1s/.*/\/-/'
+fails "a waiting file without the note" "proof/waiting/Later.lean waits to generate code, so its first ten lines have to say"
 
 # [PROOF-GUARD-KIND] Nobody types in what a proof is.
 for typed in proves-source proves-ir explains; do

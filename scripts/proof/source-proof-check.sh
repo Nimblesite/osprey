@@ -58,7 +58,7 @@ esac
 [ $# -gt 0 ] || { mapfile -t all < <(sed -nE 's/^[^#]*\/([A-Za-z]+)\.lean \| proof \| [^|]*\.lean .*/\1/p' "$guard/manifest.txt"); set -- "${all[@]}"; }
 mkdir -p "$work" "$answers" "$root/target/proof/breaks"
 (cd "$guard" && lean -o "$work/Breaks.olean" Breaks.lean)
-jobs=${PROOF_JOBS:-$(getconf _NPROCESSORS_ONLN)}
+jobs=$(fitting 3)
 printf '%s\n' "$@" | xargs -P "$jobs" -I{} bash "$0" --prepare {}
 if [ -n "${only_ask:-}" ]; then
   for proofs in "$@"; do bash "$root/scripts/proof/run-id.sh" --sign "source-$proofs" "$answers/$proofs.answer"; done

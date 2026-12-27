@@ -40,16 +40,6 @@ int64_t fiber_commit_result(void);
 int fiber_run_with_deadline(int64_t budget_ms, int64_t (*fn)(void *), void *env,
                             int64_t *out_result);
 
-// [ERR-MODEL-GAPS-CLOCK] Nonpositive budgets have no time left at the first poll.
-static inline int64_t fiber_cutoff_ms(int64_t now, int64_t budget) {
-  if (now < 0 || budget <= 0) return now;
-  return now > INT64_MAX - budget ? INT64_MAX : now + budget;
-}
-
-static inline int64_t fiber_ms_left(int64_t now, int64_t cutoff) {
-  return now < 0 || now >= cutoff ? 0 : cutoff - now;
-}
-
 // What this thread gives up while it waits and takes back on waking; all NULL for none.
 typedef struct {
   void (*give)(void *owner);
