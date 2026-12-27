@@ -235,52 +235,60 @@ theorem number_found (left right : Expr) :
     | .other => rfl
   rw [joined, one, one, Bool.not_or]
 
-/-- What the line that the compiler writes for `left op right` puts into its register, when the other side's register holds `x`. -/
-def computed (op : String) (left right : Expr) (position : Option UInt32) (register held : String) (x : Int64) : Option Bool :=
-  (compareWritten (.binary op left right position) register held).bind fun line => answer line register held x.toBitVec
+/-- What `left op right` means for two numbers, as integers. Nothing when `op` compares nothing. -/
+def order (op : String) (left right : Int) : Option Bool :=
+  match op with
+  | "==" => some (decide (left = right))
+  | "!=" => some (decide (left ≠ right))
+  | "<" => some (decide (left < right))
+  | "<=" => some (decide (left ≤ right))
+  | ">" => some (decide (left > right))
+  | ">=" => some (decide (left ≥ right))
+  | _ => none
+
+/-- What `node` answers when it compares a written number, and the side that is no number holds `x`. Nothing for every other
+node. -/
+def meaning (node : Expr) (x : Int64) : Option Bool :=
+  match node with
+  | .binary op left right _ =>
+    if isNumber left || isNumber right then order op (value left x).toInt (value right x).toInt else none
+  | _ => none
 
 theorem computes (op : String) (left right : Expr) (position : Option UInt32) (register held : String) (x : Int64)
-    (number : isNumber left = true ∨ isNumber right = true) (compare : BitVec 64 → BitVec 64 → Bool)
+    (number : (isNumber left || isNumber right) = true) (compare : BitVec 64 → BitVec 64 → Bool)
     (one : (predicate op, compare) ∈ signed) (shown : (predicate op).isEmpty = false) :
-    computed op left right position register held x = some (compare (value left x).toBitVec (value right x).toBitVec) := by
-  have some_ : (isNumber left || isNumber right) = true := by simpa using number
-  simp only [computed, compareWritten, compareSides, number_found, some_, shown, Bool.not_true, Bool.or_false]
-  exact line_reads (predicate op) register held left right x compare one
+    (compareWritten (.binary op left right position) register held).map (answer · register held x.toBitVec)
+      = some (some (compare (value left x).toBitVec (value right x).toBitVec)) := by
+  simp only [compareWritten, compareSides, number_found, number, shown, Bool.not_true, Bool.or_false]
+  exact congrArg some (line_reads (predicate op) register held left right x compare one)
 
-/-- **Every comparison with a written number, for every number.** Whatever numbers stand on either side or on both, whatever the
-register is called and whatever the other side holds: the line that the compiler writes puts into its register whether the two
-numbers are the same, are different, or stand in the order that the operator names. -/
-theorem every_comparison (left right : Expr) (position : Option UInt32) (register held : String) (x : Int64)
-    (number : isNumber left = true ∨ isNumber right = true) :
-    computed "==" left right position register held x = some (decide (value left x = value right x))
-    ∧ computed "!=" left right position register held x = some (decide (value left x ≠ value right x))
-    ∧ computed "<" left right position register held x = some (decide ((value left x).toInt < (value right x).toInt))
-    ∧ computed "<=" left right position register held x = some (decide ((value left x).toInt ≤ (value right x).toInt))
-    ∧ computed ">" left right position register held x = some (decide ((value left x).toInt > (value right x).toInt))
-    ∧ computed ">=" left right position register held x = some (decide ((value left x).toInt ≥ (value right x).toInt)) := by
-  have equal (a b : Int64) : (a.toBitVec == b.toBitVec) = decide (a = b) := by
-    rw [Bool.eq_iff_iff]; simp [Int64.toBitVec_inj]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [computes _ _ _ _ _ _ _ number (fun a b => a == b) (by simp [predicate, signed]) (by decide), equal]
-  · rw [computes _ _ _ _ _ _ _ number (fun a b => a != b) (by simp [predicate, signed]) (by decide)]
-    simp [bne, equal]
-  · rw [computes _ _ _ _ _ _ _ number BitVec.slt (by simp [predicate, signed]) (by decide)]; rfl
-  · rw [computes _ _ _ _ _ _ _ number BitVec.sle (by simp [predicate, signed]) (by decide)]; rfl
-  · rw [computes _ _ _ _ _ _ _ number (fun a b => b.slt a) (by simp [predicate, signed]) (by decide)]; rfl
-  · rw [computes _ _ _ _ _ _ _ number (fun a b => b.sle a) (by simp [predicate, signed]) (by decide)]; rfl
-
-/-- An operator that compares nothing, such as `+`, gets no line. -/
-theorem compares_nothing (op : String) (left right : Expr) (position : Option UInt32) (register held : String)
-    (other : op ∉ ["==", "!=", "<", "<=", ">", ">="]) : compareWritten (.binary op left right position) register held = none := by
-  have none_ : predicate op = "" := by
-    unfold predicate
-    split <;> simp_all
-  simp only [compareWritten, compareSides, none_]; rfl
-
-/-- A comparison that names no number gets no line here: `gen_comparison` writes that one. -/
-theorem nothing_written (op : String) (left right : Expr) (position : Option UInt32) (register held : String)
-    (left_ : isNumber left = false) (right_ : isNumber right = false) :
-    compareWritten (.binary op left right position) register held = none := by
-  simp [compareWritten, compareSides, number_found, left_, right_]
+/-- **Every node of the syntax tree, every number and every value.** The compiler writes a line exactly when the node compares
+a written number, and that line puts into its register what the comparison means. For every other node it writes nothing.
+If this is false, a comparison such as `x < 42` can answer wrongly, or a program can lose its comparison. -/
+theorem compares_as_meant (node : Expr) (register held : String) (x : Int64) :
+    (compareWritten node register held).map (answer · register held x.toBitVec) = (meaning node x).map some := by
+  match node with
+  | .integer _ => rfl
+  | .other => rfl
+  | .binary op left right position =>
+    by_cases number : (isNumber left || isNumber right) = true
+    · have equal (a b : Int64) : (a.toBitVec == b.toBitVec) = decide (a.toInt = b.toInt) := by
+        rw [Bool.eq_iff_iff]; simp [Int64.toBitVec_inj, Int64.toInt_inj]
+      have all := computes op left right position register held x number
+      simp only [meaning, number, if_true]
+      unfold order
+      split
+      · rw [all (fun a b => a == b) (by simp [predicate, signed]) (by decide), equal]; rfl
+      · rw [all (fun a b => a != b) (by simp [predicate, signed]) (by decide)]; simp [bne, equal]
+      · rw [all BitVec.slt (by simp [predicate, signed]) (by decide)]; rfl
+      · rw [all BitVec.sle (by simp [predicate, signed]) (by decide)]; rfl
+      · rw [all (fun a b => b.slt a) (by simp [predicate, signed]) (by decide)]; rfl
+      · rw [all (fun a b => b.sle a) (by simp [predicate, signed]) (by decide)]; rfl
+      · have none_ : predicate op = "" := by
+          unfold predicate
+          split <;> simp_all
+        simp only [compareWritten, compareSides, none_]; rfl
+    · have none_ : (isNumber left || isNumber right) = false := by simpa using number
+      simp [compareWritten, compareSides, number_found, meaning, none_]
 
 end codegen.CompareCodeProofs
