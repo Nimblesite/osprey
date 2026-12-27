@@ -137,6 +137,15 @@ fn wasm_body<'a>(llvm: &'a str, symbol: &str) -> Option<&'a str> {
         .and_then(|rest| rest.split_once("\n}").map(|(body, _)| body))
 }
 
+/// `body` calls the generated remainder ([ARITH-CHECKED-MATH]), whose definition runs `srem`.
+#[cfg(unix)]
+fn assert_checked_remainder(llvm: &str, body: &str) {
+    let symbol = "osp.CheckedMath.remSigned.i64";
+    assert!(body.contains(&format!("@{symbol}(")), "{body}");
+    let definition = wasm_body(llvm, symbol).unwrap_or_default();
+    assert!(definition.contains("srem i64 "), "{definition}");
+}
+
 #[cfg(unix)]
 #[test]
 fn llvm_wasm_remainder_loop_guards_the_first_taken_iteration() {
@@ -147,7 +156,7 @@ fn llvm_wasm_remainder_loop_guards_the_first_taken_iteration() {
     let modp = wasm_body(&llvm, "__osp_5x62656e6368_5x42656e6368_4x6d6f6470").unwrap_or_default();
     assert_eq!(wasm_abort_guards(&llvm, symbol), Some(1));
     assert!(!body.contains("@__osprey_abort_target"), "{body}");
-    assert!(modp.contains("srem i64 "), "{modp}");
+    assert_checked_remainder(&llvm, modp);
     let expected = std::fs::read_to_string(project.join("expected.txt")).expect("gcdsum golden");
     assert_eq!(llvm_wasm(&project, "--run").trim(), expected.trim());
 }
@@ -177,7 +186,7 @@ fn llvm_wasm_remainder_preserves_zero_trips_and_signed_minimum() {
     std::fs::write(&source, WASM_REMAINDER_BOUNDARIES).expect("remainder fixture");
     let llvm = llvm_wasm(&source, "--llvm");
     let rem_body = wasm_body(&llvm, "remainder").unwrap_or_default();
-    assert!(rem_body.contains("srem i64 "), "{rem_body}");
+    assert_checked_remainder(&llvm, rem_body);
     assert_eq!(wasm_abort_guards(&llvm, "reduce"), Some(1));
     assert_eq!(llvm_wasm(&source, "--run"), "128\n6\n15\n-1\n");
     drop(std::fs::remove_dir_all(directory));
