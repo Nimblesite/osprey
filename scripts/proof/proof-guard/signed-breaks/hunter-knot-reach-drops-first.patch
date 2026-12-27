@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean b/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
+index df4a904b..4fd079df 100644
+--- a/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
++++ b/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
+@@ -62,7 +62,7 @@ def reach (written : Map (List Ty) none) (owners : Map String none) (seen pendin
+   | name :: rest =>
+     let own := owner written owners name
+     if seen.contains own then reach written owners seen rest
+-    else reach written owners (seen ++ [own]) (rest ++ namesEach (declared written own))
++    else reach written owners (seen ++ [own]) (rest ++ (namesEach (declared written own)).drop 1)
+ termination_by ((written.entries.filter fun entry => !seen.contains entry.1).length, pending.length)
+ decreasing_by
+   · exact Prod.Lex.right _ (by simp)

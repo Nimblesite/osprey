@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean b/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
+index df4a904b..aeca7cb0 100644
+--- a/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
++++ b/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
+@@ -58,7 +58,7 @@ def owner (written : Map (List Ty) none) (owners : Map String none) (name : Stri
+ def reach (written : Map (List Ty) none) (owners : Map String none) (seen pending : List String) :
+     List String :=
+   match pending with
+-  | [] => seen
++  | [] => seen ++ ["extra"]
+   | name :: rest =>
+     let own := owner written owners name
+     if seen.contains own then reach written owners seen rest

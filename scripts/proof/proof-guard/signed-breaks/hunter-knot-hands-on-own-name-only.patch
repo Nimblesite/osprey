@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean b/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
+index df4a904b..ef94cc1a 100644
+--- a/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
++++ b/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
+@@ -149,7 +149,7 @@ def handsOn (written : Map (List Ty) none) (parameters : Map (List String) none)
+   match place with
+   | .place declaration parameter =>
+     let taken := takenEach parameters places (declared written declaration)
+-    taken.contains parameter
++    declaration == parameter && taken.contains parameter
+ 
+ /-- The first of `all` that is handed on and that `places` does not list yet. -/
+ def missing (written : Map (List Ty) none) (parameters : Map (List String) none) (places all : List Place) :
