@@ -12,6 +12,9 @@ osprey-ast.workspace = true
 osprey-debug.workspace = true
 osprey-types.workspace = true
 
+[build-dependencies]
+osprey-math.workspace = true
+
 [dev-dependencies]
 osprey-syntax.workspace = true
 

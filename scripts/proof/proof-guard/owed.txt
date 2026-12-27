@@ -13,6 +13,7 @@ gpu-lowest-fault | src/toolchain/crates/osprey-codegen/src/gpu_kernel.rs | A ker
 # Values the compiler lays out in memory.
 list-literal | src/toolchain/crates/osprey-codegen/src/listlit.rs | A list literal writes its elements in source order and no word past the last one.
 c-record-layout | src/toolchain/crates/osprey-codegen/src/c_struct.rs | Every record handed to C by value has the size, the alignment and the offsets that the C ABI gives it. (Clang checks 906 records.)
+record-arithmetic | src/toolchain/crates/osprey-codegen/src/c_struct.rs | Rounding an offset up gives the least multiple of the alignment that is not below it, the end of a field is its offset plus its size, and a number that does not fit in 64 bits is refused, never wrapped. (LayoutMathProofs.lean: every offset, size and alignment; the Rust is generated from the proven Lean.)
 
 # What the type checker promises about an accepted program.
 empty-row | src/toolchain/crates/osprey-types/src/effect_rows.rs | A program with an empty effect row ends with a value: it leaves no fault, no abort and no other effect unhandled, in fibers and in calls from C too.

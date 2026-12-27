@@ -1,0 +1,266 @@
+//! The generated Rust module of [MATH-CODE-RUST]: the compiler's own
+//! arithmetic, written from the Lean definitions its theorems are about.
+//!
+//! The target takes one integer type for each module, `Int64` or `UInt64`, and `Bool`. Every operation is spelled with
+//! the meaning Lean gives it: sums, differences and products wrap, a quotient
+//! rounds toward zero, is `0` by zero and wraps for the least `Int64` by `-1`.
+
+use crate::model::{Def, Expr, Module, Op, Tail, Ty};
+use crate::refusal::{Code, Refusal};
+
+const INDENT: &str = "    ";
+/// How tightly a method call or a unary operator binds.
+const UNARY: u8 = 8;
+const ATOM: u8 = 9;
+
+/// Lean's `min` and `max` on a 64-bit integer, and its quotient; `INT` is the Rust type.
+const HELPERS: &[(&str, &str)] = &[
+    (
+        "min",
+        "const fn lean_min(a: INT, b: INT) -> INT {\n    if a <= b {\n        a\n    } else {\n        b\n    }\n}\n",
+    ),
+    (
+        "max",
+        "const fn lean_max(a: INT, b: INT) -> INT {\n    if a <= b {\n        b\n    } else {\n        a\n    }\n}\n",
+    ),
+    (
+        "leanInt64Div",
+        "const fn lean_div(a: INT, b: INT) -> INT {\n    if b == 0 {\n        0\n    } else {\n        a.wrapping_div(b)\n    }\n}\n",
+    ),
+];
+
+/// One definition being written, and the Rust integer type of its module.
+struct Cx<'a> {
+    def: &'a Def,
+    int: &'static str,
+}
+
+/// The Rust source of `module`, or the first definition the target cannot hold.
+pub(crate) fn emit(file: &str, module: &Module) -> Result<String, Refusal> {
+    let int = integer_of(module)?;
+    let mut out = format!(
+        "// Generated from {file} by osprey-math [MATH-CODE-RUST]. Do not edit: change the Lean source.\n"
+    );
+    for (callee, text) in HELPERS {
+        if module.defs.iter().any(|def| tail_calls(&def.body, callee)) {
+            out.push('\n');
+            out.push_str(&text.replace("INT", int));
+        }
+    }
+    for def in &module.defs {
+        out.push('\n');
+        out.push_str(&definition(file, &Cx { def, int })?);
+    }
+    Ok(out)
+}
+
+fn types(module: &Module) -> impl Iterator<Item = (&Def, Ty)> {
+    module.defs.iter().flat_map(|def| {
+        let params = def.params.iter().map(move |(_, ty)| (def, *ty));
+        params.chain(std::iter::once((def, def.result)))
+    })
+}
+
+/// The one Rust integer type of `module`: a module is signed or unsigned, never both.
+fn integer_of(module: &Module) -> Result<&'static str, Refusal> {
+    let unsigned = types(module).find(|(_, ty)| *ty == Ty::UInt64);
+    let signed = types(module).find(|(_, ty)| *ty == Ty::Int64);
+    match (unsigned, signed) {
+        (Some(_), Some((def, _))) => Err(refused(def, "its module mixes `Int64` and `UInt64`")),
+        (Some(_), None) => Ok("u64"),
+        _ => Ok("i64"),
+    }
+}
+
+/// Osprey has no unsigned word: a `UInt64` definition is Rust only.
+pub(crate) fn osprey_can_hold(module: &Module) -> Result<(), Refusal> {
+    match types(module).find(|(_, ty)| *ty == Ty::UInt64) {
+        Some((def, _)) => {
+            let message = format!(
+                "`{}` cannot be Osprey: it holds a `UInt64`, and Osprey has no unsigned word. Use `Int64`.",
+                def.name
+            );
+            Err(Refusal::at(Code::UnsupportedType, (1, 0), message))
+        }
+        None => Ok(()),
+    }
+}
+
+fn tail_calls(tail: &Tail, callee: &str) -> bool {
+    match tail {
+        Tail::Expr(expr) => expr_calls(expr, callee),
+        Tail::If(test, yes, no) => {
+            expr_calls(test, callee) || tail_calls(yes, callee) || tail_calls(no, callee)
+        }
+        Tail::Let(_, value, body) => tail_calls(value, callee) || tail_calls(body, callee),
+    }
+}
+
+fn expr_calls(expr: &Expr, callee: &str) -> bool {
+    match expr {
+        Expr::Call(name, args) => name == callee || args.iter().any(|arg| expr_calls(arg, callee)),
+        Expr::Not(inner) => expr_calls(inner, callee),
+        Expr::Binary(_, left, right) => expr_calls(left, callee) || expr_calls(right, callee),
+        Expr::Num(_) | Expr::Int(_) | Expr::Bool(_) | Expr::Name(_) => false,
+    }
+}
+
+fn rust_type(cx: &Cx<'_>, ty: Ty) -> Result<&'static str, Refusal> {
+    match ty {
+        Ty::Int64 | Ty::UInt64 => Ok(cx.int),
+        Ty::Bool => Ok("bool"),
+        Ty::Float => Err(refused(cx.def, "it holds a `Float`")),
+    }
+}
+
+fn refused(def: &Def, why: &str) -> Refusal {
+    let message = format!(
+        "`{}` cannot be Rust: {why}. The Rust target takes `Int64` or `UInt64`, and `Bool`.",
+        def.name
+    );
+    Refusal::at(Code::UnsupportedType, (1, 0), message)
+}
+
+fn definition(file: &str, cx: &Cx<'_>) -> Result<String, Refusal> {
+    let def = cx.def;
+    let mut params = Vec::with_capacity(def.params.len());
+    for (name, ty) in &def.params {
+        params.push(format!("{}: {}", snake(name), rust_type(cx, *ty)?));
+    }
+    let doc = def.doc.clone().filter(|doc| !doc.is_empty());
+    let doc = doc.unwrap_or_else(|| format!("`{}`, generated from {file}.", def.name));
+    let mut out = String::new();
+    doc.lines()
+        .for_each(|line| out.push_str(format!("/// {line}\n").trim_end_matches(' ')));
+    out.push_str("#[must_use]\n");
+    let head = format!("{}({})", snake(&def.name), params.join(", "));
+    let result = rust_type(cx, def.result)?;
+    out.push_str(&["pub(crate) const fn ", &head, " -> ", result, " {\n"].concat());
+    block(cx, &def.body, 1, &mut out)?;
+    out.push_str("}\n");
+    Ok(out)
+}
+
+/// The statements of a block: its bindings, then the value it ends in.
+fn block(cx: &Cx<'_>, tail: &Tail, depth: usize, out: &mut String) -> Result<(), Refusal> {
+    let pad = INDENT.repeat(depth);
+    match tail {
+        Tail::Let(name, value, body) => {
+            out.push_str(&[&pad, "let ", &snake(name), " = "].concat());
+            value_of(cx, value, depth, out)?;
+            out.push_str(";\n");
+            block(cx, body, depth, out)
+        }
+        other => {
+            out.push_str(&pad);
+            value_of(cx, other, depth, out)?;
+            out.push('\n');
+            Ok(())
+        }
+    }
+}
+
+/// A term where a value stands: an expression, an `if`, or a block of bindings.
+fn value_of(cx: &Cx<'_>, tail: &Tail, depth: usize, out: &mut String) -> Result<(), Refusal> {
+    let pad = INDENT.repeat(depth);
+    match tail {
+        Tail::Expr(expr) => out.push_str(&show(cx, expr, 0)?),
+        Tail::If(test, yes, no) => {
+            out.push_str(&["if ", &show(cx, test, 0)?, " {\n"].concat());
+            block(cx, yes, depth + 1, out)?;
+            out.push_str(&[&pad, "} else {\n"].concat());
+            block(cx, no, depth + 1, out)?;
+            out.push_str(&[&pad, "}"].concat());
+        }
+        Tail::Let(..) => {
+            out.push_str("{\n");
+            block(cx, tail, depth + 1, out)?;
+            out.push_str(&[&pad, "}"].concat());
+        }
+    }
+    Ok(())
+}
+
+/// `term` as text, in parentheses when it binds less tightly than `floor`.
+fn show(cx: &Cx<'_>, term: &Expr, floor: u8) -> Result<String, Refusal> {
+    let (text, binding) = written(cx, term)?;
+    Ok(if binding < floor {
+        format!("({text})")
+    } else {
+        text
+    })
+}
+
+fn written(cx: &Cx<'_>, term: &Expr) -> Result<(String, u8), Refusal> {
+    match term {
+        Expr::Num(_) => Err(refused(cx.def, "it holds a `Float` literal")),
+        Expr::Int(i64::MIN) => Ok(("i64::MIN".to_owned(), ATOM)),
+        Expr::Int(value) if *value < 0 => Ok((value.to_string(), UNARY)),
+        Expr::Int(value) => Ok((value.to_string(), ATOM)),
+        Expr::Bool(value) => Ok((value.to_string(), ATOM)),
+        Expr::Name(name) => Ok((snake(name), ATOM)),
+        Expr::Not(operand) => Ok((format!("!{}", show(cx, operand, UNARY)?), UNARY)),
+        Expr::Call(callee, arguments) => call(cx, callee, arguments),
+        Expr::Binary(Op::Div, ..) => Err(refused(cx.def, "it divides `Float` values")),
+        Expr::Binary(op, left, right) => binary(cx, *op, left, right),
+    }
+}
+
+fn binary(cx: &Cx<'_>, op: Op, left: &Expr, right: &Expr) -> Result<(String, u8), Refusal> {
+    let (symbol, binding) = op.written();
+    // Comparisons do not chain; every other operator groups to the left.
+    let left_floor = if binding == 3 { binding + 1 } else { binding };
+    let text = format!(
+        "{} {symbol} {}",
+        show(cx, left, left_floor)?,
+        show(cx, right, binding + 1)?
+    );
+    Ok((text, binding))
+}
+
+/// The wrapping method of `i64` that an Osprey builtin stands for.
+fn method(callee: &str) -> Option<&'static str> {
+    match callee {
+        "wrapAdd" => Some("wrapping_add"),
+        "wrapSub" => Some("wrapping_sub"),
+        "wrapMul" => Some("wrapping_mul"),
+        _ => None,
+    }
+}
+
+fn call(cx: &Cx<'_>, callee: &str, arguments: &[Expr]) -> Result<(String, u8), Refusal> {
+    if let (Some(name), [left, right]) = (method(callee), arguments) {
+        let receiver = match left {
+            // A bare literal has no type to call a method on.
+            Expr::Int(value) if *value >= 0 => format!("{value}_{}", cx.int),
+            other => show(cx, other, ATOM)?,
+        };
+        return Ok((format!("{receiver}.{name}({})", show(cx, right, 0)?), UNARY));
+    }
+    let name = match callee {
+        "min" => "lean_min".to_owned(),
+        "max" => "lean_max".to_owned(),
+        "leanInt64Div" => "lean_div".to_owned(),
+        other if crate::model::reserved(other) => {
+            return Err(refused(cx.def, &format!("it calls `{other}`")));
+        }
+        other => snake(other),
+    };
+    let mut list = Vec::with_capacity(arguments.len());
+    for argument in arguments {
+        list.push(show(cx, argument, 0)?);
+    }
+    Ok((format!("{name}({})", list.join(", ")), ATOM))
+}
+
+/// A Lean name in Rust's spelling: `alignedFits` is `aligned_fits`.
+fn snake(name: &str) -> String {
+    let mut out = String::with_capacity(name.len() + 4);
+    for letter in name.chars() {
+        if letter.is_uppercase() && !out.is_empty() {
+            out.push('_');
+        }
+        out.extend(letter.to_lowercase());
+    }
+    out
+}

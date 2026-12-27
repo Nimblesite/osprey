@@ -153,10 +153,10 @@ pub(crate) fn method_of(
     match ty {
         Ty::Float => float_function(place, method, vec![receiver]),
         Ty::Int64 => int64_method(place, method, vec![receiver]),
-        Ty::Bool => Err(Refusal::at(
+        Ty::Bool | Ty::UInt64 => Err(Refusal::at(
             Code::TypeMismatch,
             place,
-            "the receiver of a method is `Float` or `Int64`, found `Bool`",
+            "the receiver of a method is `Float` or `Int64`, found `Bool` or `UInt64`",
         )),
     }
 }
