@@ -60,7 +60,7 @@ function assertProofGraph(proof) {
   assert.doesNotMatch(graph, /--skip-lean|--memory=default|\|\| true/)
   // [PROOF-TRUST] Every emitted-IR proof gate runs, and a compiler-pass mutant
   // counts only when it changes the module and fails inside its theorem.
-  for (const gate of ['ir-lean', 'arc-ir-lean', 'ownership-runtime-ir-lean', 'process-rules-ir-lean', 'host-rules-ir-lean', 'ffi-rules-ir-lean', 'arc-codegen-ir-lean',
+  for (const gate of ['ir-lean', 'arc-ir-lean', 'ownership-runtime-ir-lean', 'process-rules-ir-lean', 'host-rules-ir-lean', 'ffi-rules-ir-lean', 'list-trie-rules-ir-lean', 'list-flat-rules-ir-lean', 'arc-codegen-ir-lean',
     'safety-ir-lean', 'try-finally-ir-lean', 'bounds-phi-ir-lean', 'bounded-intervals-ir-lean', 'fiber-ir-lean', 'deadline-ir-lean',
     'deadline-runtime-ir-lean', 'tco-inline-ir-lean', 'loop-records-ir-lean', 'list-fusion-ir-lean', 'short-circuit-ir-lean',
     'any-inside-ir-lean']) {
@@ -72,8 +72,11 @@ function assertProofGraph(proof) {
   assert.match(graph, /^_test_gate_runtime-table:\n\tbash scripts\/proof\/runtime-table\.sh$/m)
   // The programs of ordinary effects that the model of `effect fn` writes are run by the compiler.
   assert.match(graph, /^_test_gate_effect-function:\n\tbash scripts\/proof\/effect-function\.sh "\$\(abspath \$\(BIN\)\)"$/m)
-  // [MATH-CODE-C] The list rules are generated C, proved at their source: no IR gate is left behind.
-  assert.doesNotMatch(graph, /^_test_gate_list-(trie-|flat-)?rules-ir-lean:/m)
+  // The list rules' IR proves in two parts, one CI job each; no combined gate is left behind.
+  for (const part of ['trie', 'flat']) {
+    assert.match(graph, new RegExp(`^_test_gate_list-${part}-rules-ir-lean: \\$\\(PROOF_BATCH_TARGETS\\)\n\tLIST_RULES_PART=${part} bash scripts/proof/list-rules-ir-lean\\.sh "\\$\\(abspath \\$\\(BIN\\)\\)"$`, 'm'))
+  }
+  assert.doesNotMatch(graph, /^_test_gate_list-rules-ir-lean:/m)
   assert.match(graph, /^_test_list_rules_proofs:\n(\t[^\n]+\n)*\t[^\n]*proof-guard\.sh --audit _test_list_rules_proofs$/m)
   // [PROOF-COVERAGE-RATCHET] [COVERAGE-PER-PROJECT] The coverage gate holds each
   // project's figure to exactly its committed floor (never a bare minimum), and no

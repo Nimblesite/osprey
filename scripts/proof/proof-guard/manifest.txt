@@ -70,6 +70,9 @@ src/toolchain/benchmarks/proof/tools/EmittedProcessStatus.lean | proof | scripts
 src/toolchain/benchmarks/proof/tools/EmittedProcessRules.lean | proof | scripts/proof/process-rules-ir-lean.sh | _test_gate_process-rules-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedHostRules.lean | proof | scripts/proof/host-rules-ir-lean.sh | _test_gate_host-rules-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedFfiRules.lean | proof | scripts/proof/host-rules-ir-lean.sh | _test_gate_ffi-rules-ir-lean
+src/toolchain/benchmarks/proof/tools/EmittedListRules.lean | proof | scripts/proof/list-rules-ir-lean.sh | _test_gate_list-trie-rules-ir-lean
+src/toolchain/benchmarks/proof/tools/EmittedFlatListRules.lean | proof | scripts/proof/list-rules-ir-lean.sh | _test_gate_list-flat-rules-ir-lean
+src/toolchain/benchmarks/proof/tools/EmittedFlatListGrowth.lean | proof | scripts/proof/list-rules-ir-lean.sh | _test_gate_list-flat-rules-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedSafetyChecks.lean | proof | scripts/proof/safety-ir-lean.sh | _test_gate_safety-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedArithmeticExact.lean | proof | scripts/proof/safety-ir-lean.sh | _test_gate_safety-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedSafetySeen.lean | proof | scripts/proof/safety-ir-lean.sh | _test_gate_safety-ir-lean
