@@ -81,6 +81,12 @@ theorem divSigned_every {a b : Int} (ha : IsInt a) (hb : IsInt b) (s : St) :
       if b = 0 then .ok (.pair 0 [true, false], s)
       else if IsInt (a.tdiv b) then .ok (.pair (a.tdiv b) [false, false], s)
       else .ok (.pair 0 [false, true], s) := by
+  -- Looked at by themselves first: the kernel refuses another instruction here at once, where the runs below would
+  -- compute a quotient of unknown numbers and need more than 10 GB.
+  have decides_here : (block EmittedSafetyMod.«osp.CheckedMath.divSigned.i64(i64,i64)» 2).body =
+      [.icmp 9 .eq (.int 64) 0 3, .icmp 10 .eq (.int 64) 1 4, .bin 11 .and (.int 1) 9 10] := by kernel_rfl
+  have divides_here : (block EmittedSafetyMod.«osp.CheckedMath.divSigned.i64(i64,i64)» 4).body =
+      [.bin 12 .sdiv (.int 64) 0 1] := by kernel_rfl
   have starts : asked EmittedSafetyMod.«osp.CheckedMath.divSigned.i64(i64,i64)» a b s =
       standing 6 EmittedSafetyMod.«osp.CheckedMath.divSigned.i64(i64,i64)» 0 [.icmp 8 .eq (.int 64) 1 2] (readyDiv a b) s := by
     kernel_rfl
@@ -150,6 +156,10 @@ theorem remSigned_every {a b : Int} (ha : IsInt a) (hb : IsInt b) (s : St) :
   by_cases one : b = -1
   · rw [decide_eq_true one, one, Int.tmod_neg, Int.tmod_one]; kernel_rfl
   rw [decide_eq_false one]
+  -- Looked at by itself first: the kernel refuses another instruction here at once, where the run below would
+  -- compute a quotient of unknown numbers and need more than 10 GB.
+  have divides_here : (block EmittedSafetyMod.«osp.CheckedMath.remSigned.i64(i64,i64)» 4).body =
+      [.bin 9 .srem (.int 64) 0 1] := by kernel_rfl
   have divides : standing 5 EmittedSafetyMod.«osp.CheckedMath.remSigned.i64(i64,i64)» 2 []
         ((8, bit false) :: (7, bit false) :: readyRem a b) s =
       standing 4 EmittedSafetyMod.«osp.CheckedMath.remSigned.i64(i64,i64)» 4 [.bin 9 .srem (.int 64) 0 1]
