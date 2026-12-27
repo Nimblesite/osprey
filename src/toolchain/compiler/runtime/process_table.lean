@@ -3,17 +3,16 @@
 The steps of the process table: which slot a handle lives in, which handle is
 issued next, and when no handle is left to issue.
 
-The runtime's build writes `process_table_gen.h` from this file, and
-`system_process_records.h` takes every step from it. The table is three things:
-the next number, the handle that was claimed and is not yet placed, and the
-handle each slot holds. A claim, a place and a release each load some of them,
-hand them to the definitions below and store every answer: which cell to load,
-what to store in it and what to answer are all decided here, so no order of
-claims, places and releases is left to the C. `ProcessTableProofs.lean` proves
-what every sequence of them keeps.
+The runtime's build writes `process_table_gen.h` from this file: the table's
+record and a claim, a place, a release and a lookup whole, with every read and
+write of a slot ([MATH-CODE-CELLS]). `system_process_records.h` holds the table
+as that record and changes it only by assigning what `afterClaim`, `afterPlace`
+and `afterRelease` answer, so no order of claims, places and releases is left
+to the C. `ProcessTableProofs.lean` proves what every sequence of them keeps.
 
 Not proved: the generator that writes the C (`osprey-lean`), the C compiler,
-and that the C loads and stores the cells that the steps name.
+and that the table starts with the next number 1, nothing claimed and every
+slot empty.
 -/
 
 namespace runtime.ProcessTable
@@ -90,5 +89,40 @@ def releaseOccupant (occupant wanted : Int64) : Int64 :=
     before it is placed is gone. -/
 def releasePending (pending wanted : Int64) : Int64 :=
   if pending == wanted then 0 else pending
+
+/-- The table: the next handle number, the handle that is claimed and not yet
+    placed (0 for none), and the handle each slot holds (0 for none). -/
+structure Table where
+  next : Int64
+  pending : Int64
+  holds : Int64 → Int64
+
+/-- The slots with `value` in slot `slot`: what slot `other` then holds. -/
+def stored (holds : Int64 → Int64) (slot value other : Int64) : Int64 :=
+  if other == slot then value else holds other
+
+/-- `process_at`: whether the handle `wanted` reaches a record. -/
+def handleLive (table : Table) (wanted : Int64) : Bool :=
+  processHandleLive (table.holds (tableSlotOf wanted)) wanted
+
+/-- What one round of a claim answers. -/
+def claimed (table : Table) : Int64 :=
+  claimAnswer table.next (table.holds (claimSlot table.next))
+
+/-- The table after one round of a claim. -/
+def afterClaim (table : Table) : Table :=
+  { table with next := claimNext table.next, pending := claimPending table.next (table.holds (claimSlot table.next)) }
+
+/-- Whether a place stores the claimed handle. -/
+def places (table : Table) : Bool :=
+  placed table.pending (table.holds (tableSlotOf table.pending))
+
+/-- The table after a place of whatever is claimed. -/
+def afterPlace (table : Table) : Table :=
+  { table with pending := placePending, holds := stored table.holds (tableSlotOf table.pending) (placeOccupant table.pending (table.holds (tableSlotOf table.pending))) }
+
+/-- The table after a release of `wanted`, which may be any number at all. -/
+def afterRelease (table : Table) (wanted : Int64) : Table :=
+  { table with pending := releasePending table.pending wanted, holds := stored table.holds (tableSlotOf wanted) (releaseOccupant (table.holds (tableSlotOf wanted)) wanted) }
 
 end runtime.ProcessTable

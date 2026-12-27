@@ -11,6 +11,12 @@ def nums : List Int64 := [-9223372036854775808, -9223372036854775807, -1001, -10
 def bit (b : Bool) : String := if b then "1" else "0"
 def num (n : Int64) : String := toString n.toInt
 
+def wants : List Int64 := [0, 1, 5, 1001, 1005, 234, 999, 1000, -1, 9223372036854775807]
+
+/-- A table's two numbers and what five of its slots hold. -/
+def shown (table : Table) : String :=
+  s!"{num table.next} {num table.pending} {([0, 1, 5, 234, 999] : List Int64).map fun n => num (table.holds n)}"
+
 def main : IO Unit := do
   for x in nums do
     IO.println s!"slot {num x} = {num (processSlot x)}"
@@ -29,3 +35,14 @@ def main : IO Unit := do
       IO.println s!"release-occupant {num x} {num y} = {num (releaseOccupant x y)}"
       IO.println s!"release-pending {num x} {num y} = {num (releasePending x y)}"
   IO.println s!"place-pending = {num placePending}"
+  for next in [1, 2, 1000, 1001, 123456789, 9223372036854775806, 9223372036854775807, 0, -5] do
+    for pending in [0, 1, 5, 1001, 234, -3] do
+      for (slot, held) in [((1 : Int64), (1 : Int64)), (1, 1001), (5, 5), (0, 1000), (999, 999)] do
+        let table : Table := { next := next, pending := pending, holds := fun n => if n == slot then held else 0 }
+        IO.println s!"claimed {shown table} = {num (claimed table)}"
+        IO.println s!"after-claim {shown table} = {shown (afterClaim table)}"
+        IO.println s!"places {shown table} = {bit (places table)}"
+        IO.println s!"after-place {shown table} = {shown (afterPlace table)}"
+        for wanted in wants do
+          IO.println s!"handle-live {shown table} {num wanted} = {bit (handleLive table wanted)}"
+          IO.println s!"after-release {shown table} {num wanted} = {shown (afterRelease table wanted)}"
