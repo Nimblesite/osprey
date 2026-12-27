@@ -355,7 +355,9 @@ generic field is judged at its instance, so `Holder<Knot>` with
 `hold: fn(X) -> int ![]` takes a `Knot`. `type Coil = { u: fn(Coil) -> int ![] }`
 with `fn unroll(f) = f.u(f)` hands the stored function itself, so a call through
 such a field carries `div`, and so does a call through `Kit<Coil>` or a
-`Maker<Coil>` that returns one; `Kit<int>` stays total.
+`Maker<Coil>` that returns one; `Kit<int>` stays total. A generic record that
+names itself with its parameters swapped is followed too. The checker's search is
+generated from `positivity.lean` ([CORRECT-BY-CONSTRUCTION](../tooling/MathToCode.md#correct-by-construction-correct-by-construction)).
 
 ```osprey
 effect Alarm { ring: fn() -> int }

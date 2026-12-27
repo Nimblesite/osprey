@@ -1,11 +1,18 @@
 //! Which parameters take their value instead of borrowing it: the ones a definition hands back, changed or not.
 
-use super::{Def, Module, Op, Term, Ty};
+use super::{loops, Def, Module, Op, Term, Ty};
 
 /// Each such parameter, by definition and place. A definition that hands a parameter to one of these takes it by value
 /// too, so the set grows until nothing changes.
 pub(super) fn parameters(module: &Module) -> Vec<(String, usize)> {
-    let mut found: Vec<(String, usize)> = Vec::new();
+    let looping = module.defs.iter().flat_map(|def| {
+        let places = loops::changing(def).unwrap_or_default().into_iter();
+        places.filter_map(|place| {
+            let (_, ty) = def.params.get(place)?;
+            (!ty.copied()).then(|| (def.name.clone(), place))
+        })
+    });
+    let mut found: Vec<(String, usize)> = looping.collect();
     loop {
         let before = found.len();
         for def in &module.defs {

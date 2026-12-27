@@ -1,0 +1,13 @@
+diff --git a/src/osprey/packages/bounded/src/interval_hull.lean b/src/osprey/packages/bounded/src/interval_hull.lean
+index 32e284a4..aa2748c4 100644
+--- a/src/osprey/packages/bounded/src/interval_hull.lean
++++ b/src/osprey/packages/bounded/src/interval_hull.lean
+@@ -21,7 +21,7 @@ def overlaps (aLo aHi bLo bHi : Int64) : Bool := max aLo bLo <= min aHi bHi
+ def upperLow (aLo bLo : Int64) : Int64 := max aLo bLo
+ 
+ /-- The greatest number in both intervals, and the greatest `min` of two numbers from them. -/
+-def lowerHigh (aHi bHi : Int64) : Int64 := min aHi bHi
++def lowerHigh (aHi bHi : Int64) : Int64 := min aHi bHi - 1
+ 
+ /-- Whether every count shifts by itself: none is negative and none is a whole word or more. -/
+ def countKnown (cLo cHi : Int64) : Bool := cLo >= 0 && cHi <= 63

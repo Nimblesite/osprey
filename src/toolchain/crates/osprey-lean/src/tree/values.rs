@@ -1,7 +1,7 @@
 //! Writes the terms of a tree source as Rust expressions.
 
 use super::emit::{functions_last, Lines};
-use super::types::{binder, Cx, Held, Scope};
+use super::types::{binder, item_of, Cx, Held, Scope};
 use super::{refused, Def, Op, Pattern, Term, Ty};
 use crate::refusal::Refusal;
 use crate::rust_names::spelled;
@@ -14,7 +14,7 @@ impl Cx<'_> {
         }
         match term {
             Term::Name(name) => match scope.find(name) {
-                Some((_, Held::Value)) => Ok(format!("&{}", spelled(name))),
+                Some((_, Held::Value | Held::Shared)) => Ok(format!("&{}", spelled(name))),
                 Some(_) => Ok(spelled(name)),
                 None => Err(refused(self.def, format_args!("`{name}` is not known"))),
             },
@@ -23,6 +23,7 @@ impl Cx<'_> {
                 let Ty::Pair(left, right) = ty else {
                     return Err(refused(self.def, "a pair stands where none is expected"));
                 };
+                let scope = &scope.beside([first.as_ref(), second.as_ref()]);
                 let (first, second) = (
                     self.borrow(scope, first, left)?,
                     self.borrow(scope, second, right)?,
@@ -48,6 +49,7 @@ impl Cx<'_> {
                 let Ty::Pair(left, right) = ty else {
                     return Err(refused(self.def, "a pair stands where none is expected"));
                 };
+                let scope = &scope.beside([first.as_ref(), second.as_ref()]);
                 let first = self.own(scope, first, left)?;
                 Ok(format!("({first}, {})", self.own(scope, second, right)?))
             }
@@ -108,6 +110,7 @@ impl Cx<'_> {
         let Ty::List(item) = ty else {
             return Err(refused(self.def, "a list stands where none is expected"));
         };
+        let scope = &scope.beside(items);
         let owned = items.iter().map(|term| self.own(scope, term, item));
         let owned = owned.collect::<Result<Vec<_>, _>>()?.join(", ");
         Ok(match (ty.named_values(), items) {
@@ -135,6 +138,7 @@ impl Cx<'_> {
             return Err(refused(self.def, why));
         };
         let path = self.made(ty, name);
+        let scope = &scope.beside(parts);
         let mut fields = Vec::with_capacity(parts.len());
         for ((field, ty), part) in made.fields.iter().zip(parts) {
             let value = self.own(scope, part, ty)?;
@@ -171,6 +175,7 @@ impl Cx<'_> {
             let why = format!("it calls `{name}` with {} arguments", arguments.len());
             return Err(refused(self.def, why));
         }
+        let scope = &scope.beside(arguments);
         let mut given = Vec::with_capacity(arguments.len());
         for (place, (argument, (_, ty))) in arguments.iter().zip(&callee.params).enumerate() {
             let text = match (ty, argument) {
@@ -226,18 +231,25 @@ impl Cx<'_> {
             })
         };
         match (name, arguments) {
+            ("lookup", _) => Ok(format!("{}.cloned()", self.entry(scope, arguments)?)),
             ("contains", [list, item]) => {
-                let item_ty = typed(item)?;
-                let list = self.receiver(scope, list, &typed(list)?)?;
-                let item = if item_ty.copied() {
-                    format!("&{}", self.own(scope, item, &item_ty)?)
+                let list_ty = typed(list)?;
+                let item_ty = item_of(&list_ty)
+                    .ok_or_else(|| refused(self.def, "`contains` reads no list"))?;
+                let list = self.receiver(scope, list, &list_ty)?;
+                if item_ty.copied() {
+                    let item = self.own(scope, item, &item_ty)?;
+                    return Ok(format!("{list}.contains({})", borrowed(&item)));
+                }
+                let text = self.borrow(scope, item, &item_ty)?;
+                // `contains` wants a `&String`, which a literal and a `&str` are not.
+                let slice = matches!(item, Term::Text(_))
+                    || matches!(item, Term::Name(name) if matches!(scope.find(name), Some((_, Held::Param))));
+                Ok(if item_ty == Ty::Text && slice {
+                    format!("{list}.iter().any(|one| one == {text})")
                 } else {
-                    self.borrow(scope, item, &item_ty)?
-                };
-                Ok(format!(
-                    "{list}.contains({})",
-                    item.trim_start_matches("&*")
-                ))
+                    format!("{list}.contains({text})")
+                })
             }
             ("isEmpty", [list]) => {
                 let list = self.receiver(scope, list, &typed(list)?)?;
@@ -251,6 +263,21 @@ impl Cx<'_> {
                 self.def,
                 format_args!("it calls `{name}`, which is not here"),
             )),
+        }
+    }
+
+    /// `entries.lookup name`: a borrow of what the map holds for `name`.
+    pub(super) fn entry(&self, scope: &Scope, arguments: &[Term]) -> Result<String, Refusal> {
+        let ty = arguments
+            .first()
+            .and_then(|entries| self.type_of(scope, entries));
+        match (arguments, ty) {
+            ([entries, name], Some(ty)) if ty.named_values().is_some() => {
+                let entries = self.receiver(scope, entries, &ty)?;
+                let name = self.borrow(scope, name, &Ty::Text)?;
+                Ok(format!("{entries}.get({name})"))
+            }
+            _ => Err(refused(self.def, "`lookup` reads a list of named values")),
         }
     }
 
@@ -293,6 +320,7 @@ impl Cx<'_> {
                 Ok(format!("format!({})", given.join(", ")))
             }
             Op::Append => {
+                let scope = &scope.beside([left, right]);
                 let start = self.own(scope, left, ty)?;
                 let more = match right {
                     Term::List(items) if items.len() == 1 && ty.named_values().is_none() => {
@@ -368,4 +396,11 @@ impl Cx<'_> {
         };
         Ok(format!("{} {symbol} {}", side(left)?, side(right)?))
     }
+}
+
+/// A borrow of `value`, which may itself be read through a borrow.
+fn borrowed(value: &str) -> String {
+    value
+        .strip_prefix('*')
+        .map_or_else(|| format!("&{value}"), str::to_owned)
 }

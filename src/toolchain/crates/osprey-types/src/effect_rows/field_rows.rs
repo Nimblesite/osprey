@@ -7,6 +7,7 @@ use super::{
     Analyzer, Callable, Expr, FieldAssignment, HashMap, Index, KnownCallable, Requirement, Summary,
     TypeError, Value,
 };
+use crate::convert::type_name_to_type;
 use osprey_ast::{EffectRef, TypeField, TypeParam};
 
 /// Written field rows keyed by constructor so a projection finds its owner.
@@ -132,8 +133,13 @@ impl Index<'_> {
             .get(&owner.name)
             .into_iter()
             .flatten()
-            .map(String::as_str)
-            .zip(owner.arguments.iter().map(String::as_str))
+            .cloned()
+            .zip(
+                owner
+                    .arguments
+                    .iter()
+                    .map(|ty| type_name_to_type(ty, &HashMap::new())),
+            )
             .collect();
         summary.diverges |= self
             .field_rows
@@ -206,7 +212,7 @@ impl Index<'_> {
         for (constructor, field) in self.field_rows.written.values().flatten() {
             let row = field.effects.as_deref().unwrap_or_default();
             let position = row.first().and_then(|effect| effect.position);
-            let ty = crate::convert::type_name_to_type(&field.ty, &HashMap::new());
+            let ty = type_name_to_type(&field.ty, &HashMap::new());
             if !holds_function(&ty) {
                 errors.push(declaration_error(
                     constructor,
