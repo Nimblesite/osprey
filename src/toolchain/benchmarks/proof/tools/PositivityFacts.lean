@@ -62,15 +62,10 @@ def Sound (places : List Place) : Prop :=
 def Closed (seen pending : List String) : Prop :=
   ∀ one ∈ seen, ∀ ty ∈ declared written one, ∀ x, Writes ty x → owner written owners x ∈ seen ∨ x ∈ pending
 
-/-- `places` has every parameter that a declaration hands on, when the ones in `places` are handed on. -/
-def Settled (places : List Place) : Prop :=
-  ∀ entry ∈ parameters.entries, ∀ parameter ∈ entry.2, ∀ body ∈ declared written entry.1,
-    TakesBy parameters places body parameter → .place entry.1 parameter ∈ places
-
 /-- The type `name` can hand itself to a function that is stored somewhere inside it. -/
 def HandsItself (name : String) : Prop :=
-  ∃ holder ty taken, Leads written owners (owner written owners name) holder ∧ ty ∈ declared written holder ∧
-    Takes written parameters ty taken ∧ Leads written owners (owner written owners taken) (owner written owners name)
+  ∃ holder, Leads written owners (owner written owners name) holder ∧ ∃ ty ∈ declared written holder,
+    ∃ taken, Takes written parameters ty taken ∧ Leads written owners (owner written owners taken) (owner written owners name)
 end
 
 mutual
@@ -119,36 +114,37 @@ theorem namedFields {before : Option String} (fields : Map Ty before) (x : Strin
 end
 
 mutual
-/-- `Writes`, worked out without the checker's own functions. -/
-def writes (name : String) (ty : Ty) : Bool :=
+/-- The names that `ty` writes, worked out without the checker's own functions. -/
+def heads (ty : Ty) : List String :=
   match ty with
-  | .var _ => false
-  | .con head args => name == head || writesEach name args
-  | .fun params ret => writesEach name params || writes name ret
-  | .record head fields => name == head || writesFields name fields
-  | .union head variants => name == head || writesEach name variants
-def writesEach (name : String) (types : List Ty) : Bool :=
+  | .var _ => []
+  | .con name args => name :: headsEach args
+  | .fun params ret => heads ret ++ headsEach params
+  | .record name fields => name :: headsFields fields
+  | .union name variants => name :: headsEach variants
+def headsEach (types : List Ty) : List String :=
   match types with
-  | [] => false
-  | ty :: rest => writes name ty || writesEach name rest
-def writesFields (name : String) {before : Option String} (fields : Map Ty before) : Bool :=
+  | [] => []
+  | ty :: rest => headsEach rest ++ heads ty
+def headsFields {before : Option String} (fields : Map Ty before) : List String :=
   match fields with
-  | .empty => false
-  | .entry _ ty _ rest => writes name ty || writesFields name rest
+  | .empty => []
+  | .entry _ ty _ rest => headsFields rest ++ heads ty
 end
 
 mutual
-theorem same (x : String) (ty : Ty) : writes x ty = true ↔ x ∈ namesIn ty := by
-  cases ty <;> simp [writes, namesIn, same, sameEach, sameFields]
-theorem sameEach (x : String) (types : List Ty) : writesEach x types = true ↔ x ∈ namesEach types := by
-  cases types <;> simp [writesEach, namesEach, same, sameEach]
+theorem same (x : String) (ty : Ty) : x ∈ heads ty ↔ x ∈ namesIn ty := by
+  cases ty <;> simp [heads, namesIn, same, sameEach, sameFields, or_comm]
+theorem sameEach (x : String) (types : List Ty) : x ∈ headsEach types ↔ x ∈ namesEach types := by
+  cases types <;> simp [headsEach, namesEach, same, sameEach, or_comm]
 theorem sameFields (x : String) {before : Option String} (fields : Map Ty before) :
-    writesFields x fields = true ↔ x ∈ namesFields fields := by
-  cases fields <;> simp [writesFields, namesFields, same, sameFields]
+    x ∈ headsFields fields ↔ x ∈ namesFields fields := by
+  cases fields <;> simp [headsFields, namesFields, same, sameFields, or_comm]
 end
 
-instance (ty : Ty) (x : String) : Decidable (Writes ty x) :=
-  decidable_of_iff (writes x ty = true) ((same x ty).trans (named ty x))
+theorem in_heads (ty : Ty) (x : String) : x ∈ heads ty ↔ Writes ty x := (same x ty).trans (named ty x)
+
+instance (ty : Ty) (x : String) : Decidable (Writes ty x) := decidable_of_iff _ (in_heads ty x)
 
 section
 variable {written : Map (List Ty) none} {parameters : Map (List String) none} {owners : Map String none}
@@ -226,9 +222,9 @@ def takes (parameters : Map (List String) none) (places : List Place) (x : Strin
   match ty with
   | .var _ => false
   | .con name args =>
-    (((parametersOf parameters name).zip args).any fun (parameter, arg) => places.contains (.place name parameter) && writes x arg)
+    (((parametersOf parameters name).zip args).any fun (parameter, arg) => places.contains (.place name parameter) && (heads arg).contains x)
       || takesEach parameters places x args
-  | .fun params ret => writesEach x params || takes parameters places x ret
+  | .fun params ret => (headsEach params).contains x || takes parameters places x ret
   | .record _ fields => takesFields parameters places x fields
   | .union _ variants => takesEach parameters places x variants
 def takesEach (parameters : Map (List String) none) (places : List Place) (x : String) (types : List Ty) : Bool :=
@@ -331,8 +327,9 @@ theorem everyPlace_has {name parameter : String} (h : parameter ∈ parametersOf
   · exact (everyPlace_iff ..).mpr ⟨_, lookup_mem ‹_›, _, h, rfl⟩
   · simp at h
 
-theorem by_of_takes {ty x} (h : Takes written parameters ty x) :
-    TakesBy parameters (handedPlaces written parameters) ty x := by
+theorem by_of_takes {places : List Place} (closed : ∀ name, ∀ parameter ∈ parametersOf parameters name,
+      (∃ body ∈ declared written name, TakesBy parameters places body parameter) → .place name parameter ∈ places)
+    {ty x} (h : Takes written parameters ty x) : TakesBy parameters places ty x := by
   induction h with
   | param inside writes => exact .param inside writes
   | ret _ ih => exact .ret ih
@@ -340,13 +337,123 @@ theorem by_of_takes {ty x} (h : Takes written parameters ty x) :
   | field inside _ ih => exact .field inside ih
   | variant inside _ ih => exact .variant inside ih
   | handedOn inside declares _ writes ih =>
-    refine .handedOn inside ?_ writes
-    exact grown_closed _ _ _ (everyPlace_has (List.of_mem_zip inside).1)
-      ((handsOn_iff _ _ _).mpr ⟨_, declares, ih⟩)
+    exact .handedOn inside (closed _ _ (List.of_mem_zip inside).1 ⟨_, declares, ih⟩) writes
+
+theorem handed_sound : Sound written parameters (handedPlaces written parameters) :=
+  grown_sound _ _ (by intro _ _ h; simp at h)
 
 theorem by_iff (ty : Ty) (x : String) :
     TakesBy parameters (handedPlaces written parameters) ty x ↔ Takes written parameters ty x :=
-  ⟨takes_of_by (grown_sound _ _ (by intro _ _ h; simp at h)), by_of_takes⟩
+  ⟨takes_of_by handed_sound, by_of_takes fun _ _ listed hands =>
+    grown_closed _ _ _ (everyPlace_has listed) ((handsOn_iff _ _ _).mpr hands)⟩
+
+/-! ## Deciding `Takes` and `Leads`, without the checker's search
+
+A theorem says something of broken code only when Lean can work out both of its sides, so these take nothing from the search. -/
+
+/-- What `more` adds to `seen` in one round. -/
+def round [DecidableEq α] (all : List α) (more : List α → α → Bool) (seen : List α) : List α :=
+  all.filter fun one => !seen.contains one && more seen one
+
+/-- `seen`, and everything in `all` that `more` adds to it, one round after another. -/
+def closure [DecidableEq α] (all : List α) (more : List α → α → Bool) (seen : List α) : List α :=
+  if (round all more seen).isEmpty then seen else closure all more (seen ++ round all more seen)
+termination_by (all.filter fun one => !seen.contains one).length
+decreasing_by
+  rename_i some
+  obtain ⟨one, inside⟩ := List.exists_mem_of_ne_nil (round all more seen) (by simpa using some)
+  have ⟨known, fresh⟩ := List.mem_filter.mp inside
+  rw [show (all.filter fun one => !(seen ++ round all more seen).contains one)
+      = (all.filter fun one => !seen.contains one).filter fun one => !(round all more seen).contains one by
+    rw [List.filter_filter]; congr 1; funext one; simp [Bool.and_comm]]
+  exact List.length_filter_lt_length_iff_exists.mpr ⟨one, by simp_all, by simpa using inside⟩
+
+theorem closure_only [DecidableEq α] {all : List α} {more : List α → α → Bool} {P : α → Prop}
+    (step : ∀ seen, (∀ one ∈ seen, P one) → ∀ one, more seen one = true → P one) (seen : List α)
+    (start : ∀ one ∈ seen, P one) : ∀ one ∈ closure all more seen, P one := by
+  fun_induction closure all more seen with
+  | case1 => exact start
+  | case2 seen _ ih =>
+    refine ih fun one inside => (List.mem_append.mp inside).elim (start one) fun inside => step seen start one ?_
+    have := (List.mem_filter.mp inside).2
+    simp_all
+
+theorem closure_all [DecidableEq α] (all : List α) (more : List α → α → Bool) (seen : List α) :
+    (∀ one ∈ seen, one ∈ closure all more seen) ∧
+      ∀ one ∈ all, more (closure all more seen) one = true → one ∈ closure all more seen := by
+  fun_induction closure all more seen with
+  | case1 seen none =>
+    refine ⟨fun _ inside => inside, fun one inside adds => Classical.byContradiction fun fresh => ?_⟩
+    have : one ∈ round all more seen := List.mem_filter.mpr ⟨inside, by simp [fresh, adds]⟩
+    simp_all
+  | case2 seen _ ih => exact ⟨fun one inside => ih.1 one (List.mem_append_left _ inside), ih.2⟩
+
+/-- The parameters that a declaration hands on. -/
+def handers (written : Map (List Ty) none) (parameters : Map (List String) none) : List Place :=
+  closure (parameters.entries.flatMap fun entry => entry.2.map (.place entry.1)) (fun places place => match place with
+    | .place name parameter => takesEach parameters places parameter (declared written name)) []
+
+theorem handers_iff (ty : Ty) (x : String) :
+    TakesBy parameters (handers written parameters) ty x ↔ Takes written parameters ty x := by
+  constructor
+  · refine takes_of_by fun name parameter listed => ?_
+    refine closure_only (P := fun | .place name parameter => ∃ body ∈ declared written name, Takes written parameters body parameter)
+      (fun places sound place adds => ?_) [] (by simp) _ listed
+    obtain ⟨body, declares, takes⟩ := (takenAll _ _ _).mp ((alikeEach _ _ _).mp adds)
+    exact ⟨body, declares, takes_of_by (fun name parameter => sound (.place name parameter)) takes⟩
+  · refine by_of_takes fun name parameter listed hands => (closure_all _ _ []).2 _ ?_ ((alikeEach _ _ _).mpr ((takenAll _ _ _).mpr hands))
+    unfold parametersOf at listed
+    split at listed
+    · exact List.mem_flatMap.mpr ⟨_, lookup_mem ‹_›, List.mem_map_of_mem listed⟩
+    · simp at listed
+
+instance (ty : Ty) (x : String) : Decidable (Takes written parameters ty x) := decidable_of_iff _ (handers_iff ty x)
+
+/-- The declared types that `one` leads to. -/
+def led (written : Map (List Ty) none) (owners : Map String none) (one : String) : List String :=
+  closure ((written.entries.flatMap fun entry => headsEach entry.2).map (owner written owners)) (fun seen other =>
+    seen.any fun from_ => (headsEach (declared written from_)).any fun name => owner written owners name == other) [one]
+
+theorem led_iff (one other : String) : other ∈ led written owners one ↔ Leads written owners one other := by
+  constructor
+  · refine closure_only (P := Leads written owners one) (fun seen leads other adds => ?_) _ (by simp [Leads.here]) other
+    simp only [List.any_eq_true, beq_iff_eq, sameEach, namedEach] at adds
+    obtain ⟨middle, inside, name, ⟨ty, declares, writes⟩, rfl⟩ := adds
+    exact .next (leads middle inside) declares writes
+  · intro leads
+    induction leads with
+    | here => exact (closure_all _ _ [one]).1 one (by simp)
+    | @next middle ty name _ declares writes ih =>
+      have named : name ∈ headsEach (declared written middle) := by
+        rw [sameEach, namedEach]; exact ⟨ty, declares, writes⟩
+      refine (closure_all _ _ [one]).2 _ (List.mem_map_of_mem (List.mem_flatMap.mpr ?_)) ?_
+      · unfold declared at declares named
+        split at declares
+        · exact ⟨_, lookup_mem ‹_›, by simp_all⟩
+        · simp at declares
+      · simp only [List.any_eq_true, beq_iff_eq]
+        exact ⟨middle, ih, name, named, rfl⟩
+
+instance (one other : String) : Decidable (Leads written owners one other) := decidable_of_iff _ (led_iff one other)
+
+theorem writes_of_takes {ty x} (h : Takes written parameters ty x) : Writes ty x := by
+  induction h with
+  | param inside writes => exact .param inside writes
+  | ret _ ih => exact .ret ih
+  | arg inside _ ih => exact .arg inside ih
+  | field inside _ ih => exact .field inside ih
+  | variant inside _ ih => exact .variant inside ih
+  | handedOn inside _ _ writes => exact .arg (List.of_mem_zip inside).2 writes
+
+instance (ty : Ty) (P : String → Prop) [DecidablePred P] : Decidable (∃ name, Writes ty name ∧ P name) :=
+  decidable_of_iff (∃ name ∈ heads ty, P name) (by simp [in_heads])
+
+instance (ty : Ty) (P : String → Prop) [DecidablePred P] : Decidable (∃ name, Takes written parameters ty name ∧ P name) :=
+  decidable_of_iff (∃ name, Writes ty name ∧ Takes written parameters ty name ∧ P name)
+    ⟨fun ⟨name, _, h⟩ => ⟨name, h⟩, fun ⟨name, takes, h⟩ => ⟨name, writes_of_takes takes, takes, h⟩⟩
+
+instance (one : String) (P : String → Prop) [DecidablePred P] : Decidable (∃ other, Leads written owners one other ∧ P other) :=
+  decidable_of_iff (∃ other ∈ led written owners one, P other) (by simp [led_iff])
 end
 
 end types.PositivityFacts

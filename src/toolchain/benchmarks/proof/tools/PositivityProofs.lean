@@ -34,22 +34,16 @@ theorem taken_follows_the_places (parameters : Map (List String) none) (places :
     name ∈ takenBy parameters places ty ↔ TakesBy parameters places ty name :=
   taken places ty name
 
-/-- Every parameter that a declaration hands to a stored function, given the ones found, is among the ones found.
-    If this is false: the search stops too early, and a parameter handed on through a second declaration is overlooked. -/
-theorem no_handed_place_is_missing (written : Map (List Ty) none) (parameters : Map (List String) none) :
-    Settled written parameters (handedPlaces written parameters) :=
-  fun entry known parameter listed body declares takes => grown_closed _ _ _
-    ((everyPlace_iff ..).mpr ⟨entry, known, parameter, listed, rfl⟩) ((handsOn_iff _ _ _).mpr ⟨body, declares, takes⟩)
-
-private theorem more {one two : List Place} (all : ∀ place ∈ one, place ∈ two) {ty x} (h : TakesBy parameters one ty x) :
-    TakesBy parameters two ty x := by
-  induction h with
-  | param inside writes => exact .param inside writes
-  | ret _ ih => exact .ret ih
-  | arg inside _ ih => exact .arg inside ih
-  | field inside _ ih => exact .field inside ih
-  | variant inside _ ih => exact .variant inside ih
-  | handedOn inside listed writes => exact .handedOn inside (all _ listed) writes
+private theorem parameter_known {name parameter : String} (h : .place name parameter ∈ everyPlace parameters) :
+    parameter ∈ parametersOf parameters name := by
+  obtain ⟨entry, known, listed, inside, same⟩ := (everyPlace_iff ..).mp h
+  obtain ⟨rfl, rfl⟩ := Place.place.inj same
+  obtain ⟨before, after, split⟩ := List.append_of_mem known
+  have rise := split ▸ parameters.names_rise
+  have found : parameters.lookup entry.1 = some entry.2 := List.lookup_eq_some_iff.mpr ⟨before, after, split, fun other earlier => by
+    have := (List.pairwise_append.mp rise).2.2 other earlier entry List.mem_cons_self
+    simpa using fun (same : entry.1 = other.1) => String.lt_irrefl _ (same ▸ this)⟩
+  simpa [parametersOf, found] using inside
 
 private theorem missing_known {places all : List Place} {place} (h : missing written parameters places all = some place) :
     place ∈ all := by
@@ -57,32 +51,25 @@ private theorem missing_known {places all : List Place} {place} (h : missing wri
   | nil => simp [missing] at h
   | cons first rest ih => unfold missing at h; split at h <;> simp_all
 
-private theorem grown_least (all places others : List Place)
-    (closed : ∀ place ∈ all, handsOn written parameters others place = true → place ∈ others)
-    (start : ∀ place ∈ places, place ∈ others) : ∀ place ∈ grown written parameters all places, place ∈ others := by
+private theorem grown_known (all places : List Place) (start : ∀ place ∈ places, place ∈ all) :
+    ∀ place ∈ grown written parameters all places, place ∈ all := by
   fun_induction grown written parameters all places with
   | case1 => exact start
   | case2 places place found ih =>
-    refine ih fun one listed => ?_
-    rcases List.mem_append.mp listed with old | new
-    · exact start one old
-    · obtain rfl := List.mem_singleton.mp new
-      refine closed one (missing_known found) ?_
-      cases one with
-      | place name parameter =>
-        obtain ⟨body, declares, takes⟩ := (handsOn_iff _ _ _).mp (missing_some found)
-        exact (handsOn_iff _ _ _).mpr ⟨body, declares, more start takes⟩
+    exact ih fun one inside => (List.mem_append.mp inside).elim (start one) fun last =>
+      List.mem_singleton.mp last ▸ missing_known found
 
-/-- Any other list of parameters that has every one handed on has all that the search found: it finds none too many.
-    If this is false: a harmless generic record counts as one that hands its argument on, and a total call is refused. -/
-theorem no_place_is_found_in_vain (written : Map (List Ty) none) (parameters : Map (List String) none)
-    (others : List Place)
-    (settled : Settled written parameters others) :
-    ∀ place ∈ handedPlaces written parameters, place ∈ others := by
-  refine grown_least _ _ _ (fun place known hands => ?_) (by simp)
-  obtain ⟨entry, inside, parameter, listed, rfl⟩ := (everyPlace_iff ..).mp known
-  obtain ⟨body, declares, takes⟩ := (handsOn_iff _ _ _).mp hands
-  exact settled entry inside parameter listed body declares takes
+/-- The search finds a parameter exactly when its declaration has it and hands it to a stored function, through any number of
+    declarations: none is missing and none is there in vain.
+    If this is false: a parameter handed on through a second declaration is overlooked and a program that never returns passes,
+    or a harmless generic record counts as one that hands its argument on and a total call is refused. -/
+theorem places_are_the_handed_ones (written : Map (List Ty) none) (parameters : Map (List String) none)
+    (name parameter : String) :
+    .place name parameter ∈ handedPlaces written parameters ↔
+      parameter ∈ parametersOf parameters name ∧ ∃ body ∈ declared written name, Takes written parameters body parameter :=
+  ⟨fun found => ⟨parameter_known (grown_known _ [] (by simp) _ found), handed_sound _ _ found⟩,
+   fun ⟨listed, body, declares, takes⟩ => grown_closed _ _ _ (everyPlace_has listed)
+    ((handsOn_iff _ _ _).mpr ⟨body, declares, (by_iff body parameter).mpr takes⟩)⟩
 
 /-- The names that the checker says a type hands to its stored functions are exactly the ones it does hand over, through
     any number of generic declarations, also ones that name each other or themselves with their parameters swapped.
@@ -178,29 +165,6 @@ private theorem reach_spec (seen pending : List String) (closed : Closed written
 theorem reach_is_what_names_lead_to (names : List String) (other : String) :
     other ∈ reach written owners [] names ↔ ∃ name ∈ names, Leads written owners (owner written owners name) other := by
   simpa using reach_spec (written := written) (owners := owners) [] names (by intro _ h; simp at h) other
-
-/-- What the checker follows from some names has their declared types, and each one that a type in it leads to.
-    If this is false: the search stops too early, and a cycle through one more declaration is overlooked. -/
-theorem reach_goes_all_the_way (written : Map (List Ty) none) (owners : Map String none) (names : List String) :
-    (∀ name ∈ names, owner written owners name ∈ reach written owners [] names) ∧
-      ∀ one ∈ reach written owners [] names, ∀ ty ∈ declared written one, ∀ inner ∈ namesIn ty,
-        owner written owners inner ∈ reach written owners [] names := by
-  simp only [reach_is_what_names_lead_to]
-  exact ⟨fun name inside => ⟨name, inside, .here⟩, fun one ⟨name, inside, leads⟩ ty declares inner writes =>
-    ⟨name, inside, .next leads declares ((named ty inner).mp writes)⟩⟩
-
-/-- Any other list that has all of those has every type that the checker follows: it follows none too many.
-    If this is false: a type that has nothing to do with the call is held against it, and a total call is refused. -/
-theorem reach_goes_no_further (written : Map (List Ty) none) (owners : Map String none)
-    (names others : List String) (start : ∀ name ∈ names, owner written owners name ∈ others)
-    (closed : ∀ one ∈ others, ∀ ty ∈ declared written one, ∀ inner ∈ namesIn ty, owner written owners inner ∈ others) :
-    ∀ one ∈ reach written owners [] names, one ∈ others := by
-  intro one inside
-  obtain ⟨name, given, leads⟩ := (reach_is_what_names_lead_to names one).mp inside
-  induction leads with
-  | here => exact start name given
-  | next leads declares writes ih =>
-    exact closed _ (ih ((reach_is_what_names_lead_to names _).mpr ⟨name, given, leads⟩)) _ declares _ ((named _ _).mpr writes)
 
 private theorem lookup_none {α} {map : Map α none} {name} (h : map.lookup name = none) :
     name ∉ map.entries.map (·.1) := by
@@ -312,8 +276,8 @@ theorem knots_iff_hands_itself (name : String) :
   simp only [knots, List.contains_iff_mem, reach_is_what_names_lead_to, takenIn_iff, List.mem_singleton, HandsItself]
   constructor
   · rintro ⟨taken, ⟨holder, ⟨_, rfl, leads⟩, ty, declares, takes⟩, back⟩
-    exact ⟨holder, ty, taken, leads, declares, takes, back⟩
-  · rintro ⟨holder, ty, taken, leads, declares, takes, back⟩
+    exact ⟨holder, leads, ty, declares, taken, takes, back⟩
+  · rintro ⟨holder, leads, ty, declares, taken, takes, back⟩
     exact ⟨taken, ⟨holder, ⟨_, rfl, leads⟩, ty, declares, takes⟩, back⟩
 
 private theorem anyKnots_iff (places : List Place) (names : List String) :
