@@ -131,6 +131,31 @@ A program can create any number of fibers and channels over its life. A fiber co
 
 A fiber's thread ends when the fiber does, whether or not it is awaited. When the system has no thread left to give, `spawn` runs the body on the spawning thread instead, and the fiber has finished when `spawn` returns. A body that then waits for its spawner blocks for ever.
 
+## Fibers on several cores [CONCURRENCY-MULTICORE]
+
+Native fibers run at the same time on different cores, and fibers that share nothing MUST NOT wait for each other. A program that splits its work over four free cores finishes in about a quarter of the time, whether the work is arithmetic or builds values.
+
+**Today only arithmetic does.** Each fiber has a thread, so the cores are there, but every allocation, retain and release takes one lock for the whole heap once a second thread exists ([#397](https://github.com/Nimblesite/osprey/issues/397)). Measured on four cores with v0.51.2, each fiber doing the same amount of work, so the ideal is no change from left to right:
+
+| Each fiber's work | 1 fiber | 2 fibers | 4 fibers |
+| --- | ---: | ---: | ---: |
+| Arithmetic, nothing allocated | 0.42 s | 0.42 s | 0.43 s |
+| 5 million record updates, `arc` | 0.25 s | 1.77 s | 3.06 s |
+| 5 million record updates, `gc` | 0.08 s | 0.18 s | 0.40 s |
+
+Under `arc`, four fibers that build values are three times slower than one fiber doing all of it.
+
+What may still wait, and on what:
+
+| Shared thing | Required | Today |
+| --- | --- | --- |
+| The heap | nothing, for values one fiber holds ([MEM-MULTICORE](../compiler/0018-MemoryManagement.md#values-on-several-cores-mem-multicore)) | one lock for the whole process |
+| A stateful effect handler | other turns of the same handler ([SERIAL-TURN](0036-StructuredConcurrency.md#the-handler-is-the-monitor--serial-turn)) | any stateful handler's arm in the process |
+| An HTTP handler | nothing, when it calls no `extern` that is not declared safe to call from two threads | the one handler running in the server ([HTTP-SERVER-CONNECTIONS](../runtime/0014-HTTP.md#connections-http-server-connections)) |
+| A channel or an awaited fiber | the other side | the same |
+
+A program's meaning does not depend on the number of cores: values are immutable, handler state changes in turns, and deterministic mode stays sequential.
+
 ## Fiber lifetime [CONCURRENCY-FIBER-LIFETIME]
 
 This section explains when a fiber's memory is given back, in every memory backend and on every target. A `Fiber<T>` is a future in Halstead's sense: a placeholder for a value another thread is computing, which every touch reads without recomputing it ([Halstead, "Multilisp", TOPLAS 7(4), 1985](https://doi.org/10.1145/4472.4478)). Baker and Hewitt observed that a process nothing can reach is garbage like any other storage, and that a garbage collector can find it ([Baker and Hewitt, "The Incremental Garbage Collection of Processes", MIT AI Memo 454, 1977](https://dspace.mit.edu/handle/1721.1/41969)). Osprey applies that rule to finished fibers.

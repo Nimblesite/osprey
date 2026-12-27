@@ -2,10 +2,11 @@ namespace proof
 
 
 (** One numeric fast-path outcome: the checked term a candidate step reduces
-    to, or no rule, leaving the ordinary reduction unchanged. Shared by the
+    to, a term held as it stands because its value is too large to compute,
+    or no rule, leaving the ordinary reduction unchanged. Shared by the
     batch kernel's `Reduce` and by tests; no error channel, because a missed
     rule is ordinary behaviour, never a failure. *)
-type NumericStep = NumericReduced Term | NoNumericRule
+type NumericStep = NumericReduced Term | NumericHeld | NoNumericRule
 
 (** Saturated `Nat.ble` and `Nat.mul`, at no universe arguments, over
     numerical operands exposed by shared reduction. Each rule requires its
@@ -140,11 +141,12 @@ module Numeric
         _ => NoNumericRule
 
     // The literal `compute` yields when `pinned` holds, else no rule: the pin,
-    // not the arithmetic, decides.
+    // not the arithmetic, decides. A pinned operation that refuses its operands
+    // is held: unfolding it would run out of stack ([PROOF-KERNEL-TOTAL]).
     computed (pinned, compute) = match pinned
         false => NoNumericRule
         true => match compute ()
-            Error _ => NoNumericRule
+            Error _ => NumericHeld
             Success value => NumericReduced (NatLit value)
 
     pinnedAll (env, expected) = foldList (expected, true, \(ok, one) => ok && declared (env, one))

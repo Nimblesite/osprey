@@ -6,7 +6,7 @@ Goal: add Dart 3 syntax as an Osprey language flavor (`--flavor dart`, `.dart`, 
 
 Contracts: [spec 0057](../../specs/language/0057-DartFlavorSyntax.md) and [Language Flavors](../../specs/language/0023-LanguageFlavors.md).
 
-## Confirmed bugs (2026-12-26)
+## Fixed, not released
 
 - [x] [#918](https://github.com/Nimblesite/osprey/issues/918): a map literal's type comes from all of its entries, and code generation refuses a typed binding it has lost the type of. Numbers, texts, booleans, lists, maps, objects and `null` mix in inferred, `dynamic` and `Object?` maps (`dart_flavor/mixed_maps.rs`). Showing a map or an object held beside other values raises an error ([FLAVOR-DART-MAP-ELEMENTS]).
 - [x] [#919](https://github.com/Nimblesite/osprey/issues/919): a block that declares a variable hands on every write inside it, or is refused.
@@ -15,16 +15,16 @@ Contracts: [spec 0057](../../specs/language/0057-DartFlavorSyntax.md) and [Langu
 
 ## Callbacks and assignments (2026-12-25)
 
-Found while fixing the Flosprey canary. Each fails on released 0.51.2 too.
+Each fails on released 0.51.2 too. Ticked items are fixed and not released.
 
-- [x] A file with a closure-written local keeps its `// osprey: namespace=` header: the slot class it is given is not its first declaration (`e79fbd5b`, `dart_flavor/slot_headers.rs`). This broke 20 of Flosprey's 24 canary checks on `feat/overwatch-and-proof-kernel`.
+- [x] A file with a closure-written local keeps its `// osprey: namespace=` header: the slot class it is given is not its first declaration (`e79fbd5b`, `dart_flavor/slot_headers.rs`).
 - [x] [#886](https://github.com/Nimblesite/osprey/issues/886): an arrow closure that assigns runs as a statement where its result is discarded ([FLAVOR-DART-VOID-ARROW], `dart_flavor/void_arrow_callbacks.rs`).
 - [x] [#888](https://github.com/Nimblesite/osprey/issues/888): `o.field(a)` calls the function a field of a mutable class holds ([FLAVOR-DART-FIELD-CALL], `dart_flavor/field_calls.rs`).
 - [x] #888: `this.field(a)` inside the class, and with it every `this.field` read inside a mutable class, which read a field the handle does not have (`dart_flavor/field_calls.rs`).
-- [x] #888: a function field named like a core method (`add`, `map`, `where`, `insert`, `clear`, `cancel`, `listen`, `complete`, `compareTo`, `toList`) is called as the field through `this`, bare and from outside. Before, `this.add(v)` gave `int` against `Unit`, and `this.clear()`, `this.cancel()` and `ops.cancel()` compiled and silently did nothing (`dart_flavor/field_core_names.rs`).
-- [x] `this.items.add(v)` and `this.items.clear()` on a `List` field of a mutable class write the class's store; they compiled and silently lost the write (`dart_flavor/field_core_names.rs`).
+- [x] #888: a function field named like a core method (`add`, `map`, `where`, `insert`, `clear`, `cancel`, `listen`, `complete`, `compareTo`, `toList`) is called as the field through `this`, bare and from outside (`dart_flavor/field_core_names.rs`).
+- [x] `this.items.add(v)` and `this.items.clear()` on a `List` field of a mutable class write the class's store (`dart_flavor/field_core_names.rs`).
 - [ ] [#892](https://github.com/Nimblesite/osprey/issues/892): a class's own method named like a core shim, called from outside: `job.cancel()`, `job.complete(7)` and `job.compareTo(other)` on `class Job { int state = 0; void cancel() { state = 1; } void complete(int v) { state = v; } int compareTo(Job other) => state - other.state; }` compile and print `0`, `0`, `0` where Dart prints `1`, `7`, `7`: `lower_core_untyped_call` matches the name before the receiver's class is looked at ([#518](https://github.com/Nimblesite/osprey/issues/518)). The same calls through `this` or bare reach the method. The fix is the rule the function fields now have (a member the receiver's class declares is never a core method), held back until Flosprey's whole suite can be run against it.
-- [x] #888: a callback field with a named parameter, `box.scaled(3, times: 5)`, and a call of any other function value with named arguments. They went by the order of the call, so two of one type were swapped without an error ([FLAVOR-DART-FUNCTION-VALUES], `dart_flavor/named_arguments.rs`).
+- [x] #888: a callback field with a named parameter, `box.scaled(3, times: 5)`, and a call of any other function value with named arguments ([FLAVOR-DART-FUNCTION-VALUES], `dart_flavor/named_arguments.rs`).
 - [ ] #888: a call of a function value that leaves out an optional argument, `box.scaled(3)`: "This call passes 1 argument, but the function takes 2. Pass exactly 2." `DartType::Function` keeps no defaults, and only the callee knows them. Passing `3` to an `int?` parameter of a function value does not compile either.
 - [ ] #888: a write from outside to a field of a generic class instance, `pair.last = 2` on `class Pair<T> { T last; … }`: "Class `Pair` has no setter or mutable field `last`. Declare `set last(...)` or a non-final field." A generic class is never a mutable-store class (`collect_mutable_classes`). The same write on a subclass instance (`sub.held = 3`, `sub.extra = 4`) works when the subclass declares a field of its own.
 - [x] #888: a class that extends a mutable class with function fields, where the base's fields start from their initializers ([FLAVOR-DART-INHERIT-CONCRETE]): the inherited function field is called bare, through `this` and from outside (`dart_flavor/field_calls.rs`).
