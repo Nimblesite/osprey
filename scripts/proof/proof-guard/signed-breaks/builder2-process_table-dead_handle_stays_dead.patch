@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/compiler/runtime/process_table.lean b/src/toolchain/compiler/runtime/process_table.lean
+index 655138bb..667cfb71 100644
+--- a/src/toolchain/compiler/runtime/process_table.lean
++++ b/src/toolchain/compiler/runtime/process_table.lean
+@@ -103,7 +103,7 @@ def stored (holds : Int64 → Int64) (slot value other : Int64) : Int64 :=
+ 
+ /-- `process_at`: whether the handle `wanted` reaches a record. -/
+ def handleLive (table : Table) (wanted : Int64) : Bool :=
+-  processHandleLive (table.holds (tableSlotOf wanted)) wanted
++  processHandleLive (table.holds (tableSlotOf wanted)) wanted || table.pending == wanted
+ 
+ /-- What one round of a claim answers. -/
+ def claimed (table : Table) : Int64 :=

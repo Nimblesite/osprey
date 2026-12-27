@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/compiler/runtime/channel_rules.lean b/src/toolchain/compiler/runtime/channel_rules.lean
+index d2a29b09..cafd6b47 100644
+--- a/src/toolchain/compiler/runtime/channel_rules.lean
++++ b/src/toolchain/compiler/runtime/channel_rules.lean
+@@ -75,7 +75,7 @@ def front (buffer : Buffer) : Int64 :=
+     otherwise nothing changes. -/
+ def put (buffer : Buffer) (value : Int64) : Buffer :=
+   if accepts buffer then
+-    { buffer with tail := slotAfter buffer.tail buffer.capacity, count := buffer.count + 1, cells := stored buffer.cells buffer.tail value }
++    { buffer with tail := slotAfter buffer.tail buffer.capacity, count := buffer.count + 1, cells := stored buffer.cells buffer.head value }
+   else buffer
+ 
+ /-- The buffer once a value was taken: the front is gone when there was one,
