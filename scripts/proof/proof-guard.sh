@@ -270,15 +270,39 @@ tracked '*.lean' '*.lean.*' '*.smt2' '*.smt' '*.tla' '*.dfy' '*.muro' '*.mlw' '*
 # [PROOF-GUARD-WAITING] Definitions that code can still be generated from wait in one folder. They are in no list.
 waiting='(^|/)proof/waiting/'
 # Is the file's Lean code a real compile, with each module it imports built from the tracked proofs first?
+# cheats FILE: text that proves nothing, sorry or a new axiom. Lean only warns on sorry, so the guard refuses it.
+cheats() {
+  grep -qE "(^|[^A-Za-z0-9_])sorry([^A-Za-z0-9_]|$)|^[[:space:]]*(axiom|opaque|unsafe|implemented_by|extern)[[:space:]]" "$1"
+}
 compiles() {
   local dir mod src root=$PWD
   dir=$(mktemp -d) || return 1
+  cheats "$1" && { rm -rf "$dir"; return 2; }
   for mod in $(sed -n 's/^import \([A-Za-z0-9_]*\)[[:space:]]*$/\1/p' "$1"); do
     src=$(grep -m1 -E "(^|/)$mod\.lean\$" "$proofs")
+    [ -n "$src" ] && cheats "$root/$src" && { rm -rf "$dir"; return 2; }
     [ -n "$src" ] && cp "$root/$src" "$dir/$mod.lean" && (cd "$dir" && lean -o "$mod.olean" "$mod.lean" >/dev/null 2>&1) || { rm -rf "$dir"; return 1; }
   done
-  LEAN_PATH=$dir lean "$root/$1" >/dev/null 2>&1
+  # Lean reports the axioms each local theorem rests on, through any macro or import. Only its three standard ones pass.
+  local check="$dir/check.lean"
+  { echo 'import Lean'; cat "$root/$1"; printf '\n'; cat <<'LEAN'
+open Lean Elab Command in
+#eval show CommandElabM Unit from do
+  let env ← getEnv
+  for (n, ci) in env.constants.map₂.toList do
+    match ci with
+    | .thmInfo _ => do
+      let axs ← liftCoreM (collectAxioms n)
+      logInfo m!"AXIOMS {n} {axs}"
+    | _ => pure ()
+LEAN
+  } > "$check"
+  LEAN_PATH=$dir lean "$check" > "$dir/out" 2>&1
   local status=$?
+  if [ "$status" -eq 0 ]; then
+    if grep -q "declaration uses 'sorry'" "$dir/out"; then status=2; fi
+    if grep -o 'AXIOMS .*' "$dir/out" | sed -n 's/.*\[\(.*\)\].*/\1/p' | tr ',' '\n' | sed 's/^ *//; s/ *$//' | grep -vxE '(propext|Classical\.choice|Quot\.sound)?' | grep -q .; then status=2; fi
+  fi
   rm -rf "$dir"
   return $status
 }
@@ -295,10 +319,12 @@ waiting_check() {
     token=${target%% *}; path=${token%%#*}; fn=${token#*#}
     if [ "$path" = "$token" ] || [ -z "$fn" ]; then say "$file: 'Would generate: $target' must be <path>#<function>, or NOT WRITTEN YET#<function>"; return; fi
     grep -qxF -- "$path" "$files" && [ -f "$path" ] || { say "$file: 'Would generate' names $path, which is not a tracked file"; return; }
-    grep -qE "(^|[^A-Za-z0-9_])$fn[[:space:]]*[(<]" "$path" || { say "$file: $path has no function $fn, so there is nothing for $file to generate"; return; }
+    defined=$( { grep -nE "(^|[^A-Za-z0-9_])fn[[:space:]]+$fn[[:space:]]*[(<]|^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*([[:space:]]+\**[A-Za-z_][A-Za-z0-9_]*)*[[:space:]]*\**$fn[[:space:]]*\(" "$path" || true; } | grep -vE "^[0-9]+:[[:space:]]*(//|/\*|\*|#|return|let|if|else|while|for|match|case|use|mod)" || true)
+    [ -n "$defined" ] || { say "$file: $path has no definition of $fn, so there is nothing for $file to generate"; return; }
     if grep -lE "^[[:space:]]*(partial |noncomputable )?def $fn([^A-Za-z0-9_]|\$)" $(grep -vE "$waiting" "$proofs") >/dev/null 2>&1; then say "$file: $fn is already generated from a Lean definition, so it is not waiting: delete $file"; return; fi
   fi
-  compiles "$file" || say "$file waits to generate code, and does not compile: lean rejects it"
+  local compiled=0; compiles "$file" || compiled=$?
+  [ "$compiled" -eq 0 ] || say "$file waits to generate code, and $( [ "$compiled" -eq 2 ] && echo 'proves nothing: its theorems rest on sorry or a non-standard axiom' || echo 'does not compile: lean rejects it' )"
 }
 while IFS= read -r file; do
   if [[ $file =~ $waiting ]]; then waiting_check "$file"
