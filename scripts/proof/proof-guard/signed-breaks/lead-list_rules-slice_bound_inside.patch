@@ -1,5 +1,5 @@
 diff --git a/src/toolchain/compiler/runtime/list_rules.lean b/src/toolchain/compiler/runtime/list_rules.lean
-index cbad608..463db31 100644
+index 46830e1..ea564c4 100644
 --- a/src/toolchain/compiler/runtime/list_rules.lean
 +++ b/src/toolchain/compiler/runtime/list_rules.lean
 @@ -80,7 +80,7 @@ def flatNextCap (cap : Int64) : Int64 :=

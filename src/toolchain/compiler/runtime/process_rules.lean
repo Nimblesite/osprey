@@ -15,11 +15,6 @@ for.
 
 namespace runtime.ProcessRules
 
-/-- A handle is live only while its slot holds a record with its own number: a
-    released handle stays dead even after a later handle reuses its slot. -/
-def processHandleLive (occupant wanted : Int64) : Bool :=
-  wanted >= 1 && occupant == wanted
-
 /-- `killProcess`: -1 for a dead handle, -2 when the platform refused to end a
     running tree, otherwise 0. -/
 def processKillOutcome (live running refused : Bool) : Int64 :=

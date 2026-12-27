@@ -1,5 +1,5 @@
 diff --git a/src/toolchain/compiler/runtime/list_rules.lean b/src/toolchain/compiler/runtime/list_rules.lean
-index cbad608..7851550 100644
+index 46830e1..f9b8606 100644
 --- a/src/toolchain/compiler/runtime/list_rules.lean
 +++ b/src/toolchain/compiler/runtime/list_rules.lean
 @@ -54,7 +54,7 @@ def canFillTail (sameMade sameKind notBytes : Bool) (own tailCount : Int64) : Bo

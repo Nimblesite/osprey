@@ -88,6 +88,16 @@ pub fn general(repo: &Path, module: &str) -> Result<Vec<String>, String> {
         .collect())
 }
 
+/// Whether the guard takes `theorem` for its definition written again [PROOF-GUARD-RESTATES].
+///
+/// # Errors
+/// When the guard has not answered in this run.
+pub fn restates(repo: &Path, module: &str, theorem: &str) -> Result<bool, String> {
+    Ok(lines(repo, module, "restates")?
+        .iter()
+        .any(|(one, _)| one == theorem))
+}
+
 /// Each theorem on a line that starts with `what`, and the names after it.
 ///
 /// # Errors

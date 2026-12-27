@@ -32,7 +32,6 @@ static void flags(void) {
 }
 
 static void pairs(int64_t x, int64_t y) {
-  printf("live %" N " %" N " = %d\n", x, y, osp_process_handle_live(x, y));
   printf("room %" N " %" N " = %d\n", x, y, osp_guard_has_room(x, y));
   BOTH(a) {
     printf("status %d %" N " %" N " = %" N "\n", a, x, y, osp_capture_status_outcome(a, x, y));

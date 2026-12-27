@@ -4,13 +4,7 @@
 
 **BREAK THE SHIPPED CODE. THE PROOF MUST FAIL. IF IT STILL PASSES, IT IS BULLSHIT: IT SCORES ZERO, CI FAILS, AND IT DOES NOT GO IN THE REPO AS A PROOF.**
 
-This holds for every type 1 and type 2 theorem, one by one. A theorem is out if it:
-
-- is about code that doesn't ship
-- **is a MIRROR: says what its definition says, in other words. IT SCORES ZERO, HOWEVER MANY BREAKS KILL IT.** `tree_add_iff` is the example: the code says `(groupInSet || parentInSet) && !isSelf && !alreadyInSet`, and the "theorem" says that it is true exactly when those same conditions hold
-- rests on an assumption that the real code doesn't check
-- covers chosen inputs but claims all of them
-- enforces nothing useful
+This holds for every type 1 and type 2 theorem, one by one. **[THE THREE RULES](docs/specs/tooling/ProofGuard.md#rules-proof-guard-rules) decide. A theorem that fails one is out.**
 
 **THE SCORE IS NOT THE GOAL. ENFORCED BEHAVIOUR IS. RAISE THE SCORE WITHOUT ENFORCING BEHAVIOUR AND YOU ARE FAKING IT. YOU WILL BE CAUGHT, NAMED AND REVERTED.**
 

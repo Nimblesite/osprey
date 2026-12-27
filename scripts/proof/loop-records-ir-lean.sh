@@ -36,7 +36,7 @@ translate() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
   import_ir "$ir" "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedLoopRecordsMod step bump run main > "$dir/EmittedLoopRecordsMod.lean"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedLoopRecordsMod step bump run main osp.CursorMath.outside.i64 > "$dir/EmittedLoopRecordsMod.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedLoopRecordsMod.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedLoopRecordsMod.lean" >&2
     return 1
@@ -47,7 +47,7 @@ translate() {
 prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedLoopRecords.olean" EmittedLoopRecords.lean; }
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 8 of ' "$out/emitted/EmittedLoopRecordsMod.lean"
+grep -m1 'Translated 9 of ' "$out/emitted/EmittedLoopRecordsMod.lean"
 prove_module "$out/emitted"
 
 # Replay on gc, arc and wasm32: one lean4export per pair of theorems, checked

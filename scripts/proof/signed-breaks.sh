@@ -40,7 +40,7 @@ broken() {
 one() {
   local line signer dir answer
   line=$(sed -n "$1p" "$list")
-  IFS='|' read -r name function signer _ _ patch input <<< "${line// | /|}"
+  IFS='|' read -r name function signer _ _ patch input _ <<< "${line// | /|}"
   proof=${name%%#*} theorem=${name#*#}
   source=$(awk -F' [|] ' -v path="$proof" '$1 == path && $2 == "proof" {print $3; exit}' "$guard/manifest.txt")
   dir="$work/signed/$1"

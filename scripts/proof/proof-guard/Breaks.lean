@@ -37,7 +37,15 @@ instance : Sampled Nat := ⟨fun n => (int n).toNat, Int.toNat⟩
 instance : Sampled Int64 := ⟨fun n => Int64.ofInt (int n), Int64.ofInt⟩
 instance : Sampled UInt64 := ⟨fun n => UInt64.ofNat (if n % 5 == 0 then 18446744073709551615 - n / 5 % 20 else (int n).toNat), fun n => UInt64.ofNat n.toNat⟩
 instance : Sampled Bool := ⟨fun n => n % 2 == 0, (· != 0)⟩
-instance : Sampled (BitVec w) := ⟨fun n => BitVec.ofInt w (int n), BitVec.ofInt w⟩
+/-- The ends of a word depend on its width, so they are picked by name: the least one divided by -1 is the only division that
+passes the end. -/
+instance : Sampled (BitVec w) :=
+  ⟨fun n => if n % 8 == 3 then BitVec.intMin w else if n % 16 == 7 then BitVec.intMax w else BitVec.ofInt w (int n), BitVec.ofInt w⟩
+instance [Sampled α] [Sampled β] : Sampled (α × β) :=
+  ⟨fun n => (Sampled.pick (n % 65536), Sampled.pick (n / 65536)), fun n => (Sampled.near n, Sampled.near n)⟩
+/-- Nothing for the number 0 and for one sample in eight. -/
+instance [Sampled α] : Sampled (Option α) :=
+  ⟨fun n => if n % 8 == 0 then none else some (Sampled.pick (n / 8)), fun n => if n == 0 then none else some (Sampled.near n)⟩
 instance : Sampled Float := ⟨fun n => Float.ofInt (int n) / 4.0, Float.ofInt⟩
 
 /-- What a run of compiled code answers can be compared: Lean has no such instance of its own. -/
@@ -241,7 +249,8 @@ unsafe def main (args : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
   enableInitializersExecution
   let env ← importModules #[{ module := `Breaks }, { module := module.toName }] {} (loadExts := true)
-  let ctx : Core.Context := { fileName := "breaks", fileMap := default, maxHeartbeats := 0 }
+  let limits := KVMap.setNat (KVMap.setNat {} `synthInstance.maxHeartbeats 0) `synthInstance.maxSize 100000
+  let ctx : Core.Context := { fileName := "breaks", fileMap := default, maxHeartbeats := 0, options := limits }
   let work := if how == "answer" then return [← Breaks.answered code.toName given] else Breaks.run given module.toName code.toName sound
   let (lines, _) ← work.run'.toIO ctx { env }
   lines.forM IO.println
