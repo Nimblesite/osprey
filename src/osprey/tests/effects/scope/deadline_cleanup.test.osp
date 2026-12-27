@@ -62,7 +62,8 @@ fn fromChannel(spins) = {
     use ch <- andThen(Channel(1))
     let _ = send(ch, "message")
     let answer = timed(fn() => caught(try { if spins { forever(0) } else { "done" } } finally {
-        say(select { v = recv(ch) => v  _ => "nothing" })
+        let taken = select { v = recv(ch) => v  _ => "nothing" }
+        say(taken)
     }))
     let left = select { v = recv(ch) => v  _ => "empty" }
     Success { value: "${answer}|${left}" }

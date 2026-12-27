@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean b/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
+index cd1c5106..4329a5b0 100644
+--- a/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
++++ b/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
+@@ -20,7 +20,7 @@ def namesIn (ty : Ty) : List String :=
+   match ty with
+   | .var _ => []
+   | .con name args => [name] ++ namesEach args
+-  | .fun params ret => namesEach params ++ namesIn ret
++  | .fun _ ret => namesIn ret
+   | .record name fields => [name] ++ namesFields fields
+   | .union name variants => [name] ++ namesEach variants
+ termination_by structural ty

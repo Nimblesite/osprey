@@ -510,7 +510,7 @@ _test_proof_coverage: _proof_coverage_reports
 	target/release/proof-coverage kinds
 
 _proof_coverage_reports: _proof_coverage_tools
-	OSPREY_PREBUILT=1 bash scripts/proof/score-run.sh
+	OSPREY_PREBUILT=1 bash scripts/proof/score-run.sh $(if $(SCORE_PARTS),--join $(SCORE_PARTS))
 
 # [COVERAGE-PER-PROJECT] Writes each project's measured figures into its node of
 # coverage-thresholds.json, so no figure is ever typed by hand.

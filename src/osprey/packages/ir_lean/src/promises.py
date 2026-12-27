@@ -199,7 +199,7 @@ def marker(name):
         return ""
 
 
-def copied(attrs) -> bool:
+def copied(attrs):
     """Whether a parameter's attributes make the callee work on its own copy of the memory the pointer names."""
     match attrs:
         case Ir.DictionaryAttr(names=names):

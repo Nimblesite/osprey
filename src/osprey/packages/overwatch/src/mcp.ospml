@@ -115,7 +115,6 @@ module Mcp
         JsonMember "isError" (JsonBool isError)
         ]
 
-    // overwatch:ignore these are the tools that this server lists in tools/list, and each one is a command of its own
     run (sess : Session::Store, id, name, args) =
         cfg = sess.cfg
         root = match name == "overwatch_inspect_symbol"

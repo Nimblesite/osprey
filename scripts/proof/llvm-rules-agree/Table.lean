@@ -1,7 +1,8 @@
 import checked_math
 import cursor_math
-/-! [MATH-CODE-LLVM] An LLVM program that asks the IR generated from `checked_math.lean` and `cursor_math.lean` what Lean
-itself computes from them, for each definition at each width, on every combination of the values below. Its `main` prints
+import wide_math
+/-! [MATH-CODE-LLVM] An LLVM program that asks the IR generated from `checked_math.lean`, `cursor_math.lean` and
+`wide_math.lean` what Lean itself computes from them, for each definition at each width, on every combination of the values below. Its `main` prints
 one line for each function and answers how many of its cases were wrong. `llvm-agrees-with-lean.sh` puts the generated IR
 before it. -/
 open codegen
@@ -53,6 +54,13 @@ def ternary (symbol : String) (f : BitVec 64 → BitVec 64 → BitVec 64 → Boo
   asks symbol 64 cases
   return (symbol, cases.length)
 
+/-- Two numbers of 128 bits for each pair of edges: one with that pair as its words, one with the pair the other way about,
+and one whose upper word only repeats a sign. -/
+def wide : List (List (BitVec 64) × List Answer) := (pairs 64).flatMap fun (a, b) =>
+  [(a, b, b, a), (a, 0, b, 0), (a, a.sshiftRight 63, b, b.sshiftRight 63)].map fun (aLow, aHigh, bLow, bHigh) =>
+    let (low, high) := WideMath.mulWide aLow aHigh bLow bHigh
+    ([aLow, aHigh, bLow, bHigh], [word low, word high])
+
 def main : IO Unit := do
   let mut all := #[]
   for w in [8, 16, 32, 64] do
@@ -71,6 +79,8 @@ def main : IO Unit := do
   all := all.push (← ternary "osp.CheckedMath.mulSignedWraps.i64" CheckedMath.mulSignedWraps)
   all := all.push (← ternary "osp.CheckedMath.mulUnsignedWraps.i64" CheckedMath.mulUnsignedWraps)
   all := all.push (← ternary "osp.CursorMath.outside.i64" CursorMath.outside)
+  asks "osp.WideMath.mulWide.i64" 64 wide
+  all := all.push ("osp.WideMath.mulWide.i64", wide.length)
   IO.println "declare i32 @printf(ptr, ...)"
   for ((symbol, count), i) in all.zipIdx do
     let line := s!"{symbol}: {count} cases, %d wrong"

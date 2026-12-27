@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# [MATH-CODE-LLVM] The LLVM IR that the compiler puts in every program (checked arithmetic, the list cursor's test) answers
+# [MATH-CODE-LLVM] The LLVM IR that the compiler puts in every program (checked arithmetic, the list cursor's test, the 128-bit product) answers
 # what Lean computes from the definitions it is generated from, at every width, on every combination of the edges in
 # llvm-rules-agree/Table.lean. The generator is not proved, so this is the check on it: a test of those inputs, not a proof
 # for all. With PLANT set to a sed script the generated IR is changed first, and the run must fail.
@@ -9,7 +9,7 @@ cd "$(dirname "$0")/../.."
 out="$PWD/target/proof/llvm-rules-agree"
 tools=src/toolchain/benchmarks/proof/tools
 codegen=src/toolchain/crates/osprey-codegen/src
-sources=("$codegen/arithmetic/checked_math.lean" "$codegen/list_cursor/cursor_math.lean")
+sources=("$codegen/arithmetic/checked_math.lean" "$codegen/list_cursor/cursor_math.lean" "$codegen/arithmetic/wide_math.lean")
 ELAN_TOOLCHAIN="$(cat "$tools/lean-toolchain")"
 export ELAN_TOOLCHAIN
 rm -rf "$out" && mkdir -p "$out"
