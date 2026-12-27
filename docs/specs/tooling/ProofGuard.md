@@ -64,7 +64,7 @@ A theorem that fails the second or third question may stay only as a step in the
 
 ## What a proof is really about [PROOF-GUARD-KIND]
 
-**Every proof starts as explanatory. Only the tool promotes it, from zero, on every run.** Nobody types in what a proof is: there is no word for it in `manifest.txt`, and a line that has one fails. `proof-coverage kinds` reads the compiled theorems of the run and gives each one a type:
+**Every proof starts as explanatory. It counts only when the tool passes it, from zero, on every run, and [two agents have signed it](#two-signatures-proof-guard-signed).** Nobody types in what a proof is: there is no word for it in `manifest.txt`, and a line that has one fails. `proof-coverage kinds` reads the compiled theorems of the run and gives each one a type:
 
 - **Generated (correct by construction):** shipped code is generated from the definition that it is about, for every input, and it becomes false when that code is broken.
 - **Real code:** it is about IR that the release really contains, for every input, and it becomes false when that IR is broken. Every function that the code calls is there too, not described.
@@ -72,10 +72,10 @@ A theorem that fails the second or third question may stay only as a step in the
 - **Real code for chosen inputs only:** it runs the code on inputs that somebody picked. It is a test, and no score counts it.
 - **Explanatory:** everything else, with the reason. A name, a comment or an import changes nothing.
 
-The first three are promoted. Then the file has to agree, and CI fails when it does not:
+The first three pass the tool. A signed one is promoted, and so is a helper of a signed one. Then the file has to agree, and CI fails when it does not:
 
 - A file with a theorem that is not promoted opens with the note `FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION`. The failure names the theorem, the reason and the rule in `AGENTS.md`. Fix the proof, or give the file the note.
-- A file with that note holds no promoted theorem. Take the note off, or move the theorem out. So a file never mixes the two.
+- A file with that note holds no promoted theorem, apart from helpers. Take the note off, or move the theorem out. So a file never mixes the two.
 - A `source` file and a `tool` hold no theorem at all.
 
 An explanatory proof may stay as a design goal. No score counts it, and no document may cite it as evidence.
@@ -86,6 +86,26 @@ How it finds out:
 - **A file listed as explanatory** never runs in CI, so the guard follows its imports, and theirs. They may lead only to Lean's own libraries and to other explanatory files. An import of a translated module, of a file that ships or of a proof fails, and so does an explanatory file inside a package that ships.
 
 `make _test_proof_guard` plants the fakes. A copy of the code marked as real gets no answer. Neither does a proof that names the real code and stays true without it, nor a file that hides one fake among good theorems. `cargo test -p osprey-proof-coverage` then shows that a theorem without an answer raises no score.
+
+## Two signatures [PROOF-GUARD-SIGNED]
+
+A theorem that passes the tool counts only when two agents have signed it as falsifiable and linked to the code that ships. Until then it is explanatory, which is no error. [`signatures.txt`](../../../scripts/proof/proof-guard/signatures.txt) has one line for each theorem and signer:
+
+`proof file#theorem | function | signer | proof hash | code hash | break | input`
+
+- **Signer:** the id of the session that signs. The commit that adds the line has the same id. No session with a commit on the proof file or on the code may sign.
+- **Hashes:** what was signed. `proof-coverage to-sign` prints them. When the proof, a library file under it or the code changes, the signature is void. A comment changes neither hash.
+- **Break:** a patch in `signed-breaks/` that changes the shipped code and nothing else. The broken code has to compile.
+- **Input:** the arguments for which the break changes the answer, such as `23456 7`.
+
+A signature is no stored result. [`signed-breaks.sh`](../../../scripts/proof/signed-breaks.sh) applies every break in every run. The function has to give another answer for the input, and Lean has to find numbers for which the theorem is false on the broken code. A proof that merely stops compiling shows nothing, because a harmless change does that too.
+
+The two breaks make different code, and at least one changes the answer for an ordinary input: no 0, 1, -1, power of two or end of a type. A function that takes only flags has no ordinary input, so its two breaks have to change the answer for different flags. The tool reads the types from the function.
+
+**Limits:**
+
+- A session id in a commit is only a claim. It stops careless and stale signatures, not somebody who sets out to lie. The breaks and the tool's own checks carry the weight.
+- The tool applies breaks of code that is generated from Lean. It cannot apply a break of compiled code yet, so a signature under such a theorem is void.
 
 ## The library under the proofs [PROOF-GUARD-LEMMAS]
 
