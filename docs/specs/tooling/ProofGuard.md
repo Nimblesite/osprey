@@ -10,7 +10,7 @@ Every theorem has to pass all three before it counts:
 - ✅ **linked to code:** it is about the code that ships, for every input it claims, and rests on no assumption that the code doesn't check.
 - ❌ **vacuous/weak:** a mirror of its definition, or a claim that enforces nothing useful, scores zero, however many breaks kill it.
 
-A theorem that wants to count has a line in the comment right above it that starts with `If false:` and says in plain words what goes wrong for a user.
+A theorem that wants to count has a line in the comment right above it that starts with `If false:` or `If this is false` and says in plain words what goes wrong for a user.
 
 **Correct by construction is the most valuable kind of proof. A proof of the code really emitted comes second.**
 
@@ -114,6 +114,8 @@ A signature is no stored result. [`signed-breaks.sh`](../../../scripts/proof/sig
 The two breaks make different code, and at least one changes the answer for an ordinary input: no 0, 1, -1, power of two or end of a type. The width that a function over words takes first is no operand and may be 64. A function that takes only flags has no ordinary input, so its two breaks have to change the answer for different flags. The tool reads the types from the function.
 
 **Likely mirrors ([PROOF-GUARD-RESTATES]):** `Audit.lean` puts the bodies of the code in place of its names and tries to close each theorem by `rfl`, or by nothing but its assumptions and the lemmas that turn a `Bool` into a statement and a machine integer into the number it holds. A theorem that spells out what one function answers to any input gets more: every case of its flags and of its `if`s, and all that `simp` knows. One that closes is flagged. A flagged theorem counts only when both signatures end with `| adds: <what the theorem says that the code does not>`. The flag is a hint, not a verdict: a mirror that needs one more lemma escapes it, so auditors still refuse what they find.
+
+**Assumptions ([PROOF-GUARD-ASSUMES]):** `Audit.lean` lists each assumption of a theorem and what makes it true. The author names that in the comment above the theorem, on a line `Given <assumption>: <theorem>` or `Given <assumption>: <path>#<function>` for the check in shipped code. An assumption that says a shipped function answers `true` names that function by itself. A theorem with an assumption that names nothing is not to count. **Status:** the audit lists them; the score tool doesn't refuse them yet. Whether the named check really makes the assumption true is for the signers to judge.
 
 **Refused:** a line `# refused: <namespace>: <theorem>, <theorem>: <why>` in the same file takes a theorem out for good, whoever signs it. An auditor writes one for a theorem that breaks the third [rule](#rules-proof-guard-rules). Every break of the code makes a mirror false, so no break can find it. `tree_add_iff` was one: the code says `(groupInSet || parentInSet) && !isSelf && !alreadyInSet`, and the theorem said that it is true exactly when those same conditions hold. A function whose only theorem is refused is unproven.
 

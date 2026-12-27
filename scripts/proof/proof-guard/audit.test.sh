@@ -67,8 +67,12 @@ theorem outcome_exact (known done : Bool) : outcome known done = if known = fals
 If false: one holder of a list sees another's append. -/
 theorem share_revokes_every_write (m k : Bool) (own count : Int64) : fillTail m k (afterShare own) count = false := by
   simp [fillTail, afterShare]
-/-- If false: an append writes past the end of the list's memory. -/
+/-- If this is false: an append writes past the end of the list's memory.
+Given fits: runtime/list.c#osp_list_grow -/
 theorem next_cap_grows_and_fits (n : Nat) (h : 0 < n) (fits : n < 100) : n < capped n ∧ capped n ≤ 100 := by unfold capped; split <;> omega
+/-- If false: a slot past the end of a leaf is written. -/
+theorem filled_leaves_room (m k : Bool) (own count : Int64) (may : fillTail m k own count = true) : count.toInt < 32 := by
+  simp only [fillTail, Bool.and_eq_true, decide_eq_true_eq, Int64.lt_iff_toInt_lt] at may; exact may.2
 EOF
 cat > Fakes.lean <<'EOF'
 import Shipped
@@ -251,6 +255,12 @@ listed() {
 }
 listed restates 'fill_tail_iff guard_room_iff outcome_exact tree_add_iff'
 listed unexplained 'fill_tail_iff guard_room_iff tree_add_iff'
+# [PROOF-GUARD-ASSUMES] Each assumption, with what makes it true: nothing, the function that the comment names, or a rule's own answer.
+for words in 'next_cap_grows_and_fits|h|0 < n|' 'next_cap_grows_and_fits|fits|n < 100|runtime/list.c#osp_list_grow' 'filled_leaves_room|may|fillTail m k own count = true|fillTail'; do
+  cases=$((cases + 1)); grep -qxF -- "assumes"$'\t'"${words//|/$'\t'}" "$PROOF_GUARD_LEMMAS/Mirrors.answer" || { bad "Mirrors.answer does not say '$words'"; cat "$PROOF_GUARD_LEMMAS/Mirrors.answer"; }
+done
+cases=$((cases + 1))
+[ "$(grep -c '^assumes' "$PROOF_GUARD_LEMMAS/Mirrors.answer")" -eq 3 ] || bad "Mirrors.answer lists an assumption nobody made"
 cases=$((cases + 1))
 [ ! -e "$PROOF_GUARD_LEMMAS/Model.answer" ] || bad "a model got an answer that a score could count"
 cases=$((cases + 1))

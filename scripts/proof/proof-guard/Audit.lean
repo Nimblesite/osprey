@@ -231,10 +231,22 @@ def restates (env : Environment) (code : Name → Bool) (type : Expr) : IO Bool 
     | decide
     | ((repeat' split) <;> simp_all [Int64.lt_iff_toInt_lt, Int64.le_iff_toInt_le, and_assoc]; done))
 
-/-- [PROOF-GUARD-IF-FALSE] Whether the comment above theorem `name` says what goes wrong for a user when it is false. -/
-def explained (env : Environment) (name : Name) : IO Bool := do
-  let some comment ← findDocString? env name | return false
-  return comment.splitOn "\n" |>.any fun line => line.trim.startsWith "If false:" && (line.trim.drop "If false:".length).trim != ""
+/-- What the comment above theorem `name` says on a line that starts with one of `words`. -/
+def told (env : Environment) (name : Name) (words : List String) : IO (Option String) := do
+  let lines := ((← findDocString? env name).getD "").splitOn "\n" |>.map (·.trim)
+  return lines.findSome? fun line => words.findSome? fun word =>
+    if line.startsWith word && line.length > word.length then some (line.drop word.length).trim else none
+
+/-- [PROOF-GUARD-ASSUMES] Each assumption of `info`: its name, what it says, and what makes it true. The comment names that on a
+line `Given <name>: <theorem, or path#function>`. An assumption that a function of `code` answers `true` names that function. -/
+def assumes (env : Environment) (code : Name → Bool) (info : ConstantInfo) : IO (List (List String)) :=
+  core env <| MetaM.run' <| forallTelescope info.type fun inputs _ => inputs.toList.filterMapM fun input => do
+    let kind ← inferType input
+    unless ← isProp kind do return none
+    let name := toString (← input.fvarId!.getUserName).eraseMacroScopes
+    let check := kind.eq?.bind fun (_, left, right) => if right.isConstOf ``true then left.getAppFn.constName?.filter code else none
+    let says := " ".intercalate (((toString (← ppExpr kind)).splitToList Char.isWhitespace).filter (· != ""))
+    return some [name, says, (← told env info.name [s!"Given {name}:"]).getD (check.elim "" toString)]
 
 /-- Whether an assumption pins a number to a value somebody chose: `n = 5`, or `n ∈ [1, 3, 5]`. -/
 def pins (assumption : Expr) : MetaM Bool := do
@@ -308,13 +320,13 @@ def report (env : Environment) (module : Name) (library : List Name) (used : Nam
 the manifest says. A theorem that only helps another, or that says nothing about the code, is not in it. `needs` lists the
 theorems of this file and of the library that each one stands on: they are part of its proof and claim nothing themselves.
 `general` lists the theorems about any input, `again` those that look like their definition written again, `unexplained` those that
-do not say what goes wrong for a user. -/
-def answer (module : Name) (shipped general again unexplained : List Name) (about needs : List (Name × List Name)) : IO Unit := do
+do not say what goes wrong for a user, `assumed` what each theorem takes for granted. -/
+def answer (module : Name) (shipped general again unexplained : List Name) (about needs : List (Name × List Name)) (assumed : List String) : IO Unit := do
   let some folder ← IO.getEnv "PROOF_GUARD_LEMMAS" | return
   let listed := fun (names : List Name) => "\t".intercalate (names.map fun name => (shown name).toString (escape := false))
   let line := fun (what : String) (name : Name) (names : List Name) => s!"{what}\t{(shown name).toString (escape := false)}\t{listed names}"
   let lines := s!"shipped\t{listed shipped}" :: about.map (fun (name, code) => line "about" name code) ++ general.map (fun name => line "general" name []) ++
-    again.map (fun name => line "restates" name []) ++ unexplained.map (fun name => line "unexplained" name []) ++ needs.map fun (name, used) => line "needs" name used
+    again.map (fun name => line "restates" name []) ++ unexplained.map (fun name => line "unexplained" name []) ++ needs.map (fun (name, used) => line "needs" name used) ++ assumed
   IO.FS.createDirAll folder
   IO.FS.writeFile (System.FilePath.mk folder / s!"{module}.answer") (String.join (lines.map (· ++ "\n")))
 
@@ -394,9 +406,10 @@ def proves (module : Name) (known : Known) (replays : Bool) : IO Answer := do
     name != info.name && (env.find? name).any fun held => held matches .thmInfo _ && written env held
   let anyInput ← real.filterM fun info => general env isGone info.type
   let alike ← if replays then pure [] else real.filterM fun info => restates env isGone info.type
-  let silent ← real.filterM fun info => return !(← explained env info.name)
-  if !replays && faults.isEmpty then answer module shipped (anyInput.map (·.name)) (alike.map (·.name)) (silent.map (·.name)) (real.map fun info => (info.name, codeOf info)) (real.map fun info => (info.name, needsOf info))
-  else if !replays then answer module shipped [] [] [] [] []
+  let silent ← real.filterM fun info => return (← told env info.name ["If false:", "If this is false:", "If this is false,"]).isNone
+  let assumed ← real.flatMapM fun info => return (← assumes env isGone info).map fun one => "\t".intercalate ("assumes" :: (shown info.name).toString (escape := false) :: one)
+  if !replays && faults.isEmpty then answer module shipped (anyInput.map (·.name)) (alike.map (·.name)) (silent.map (·.name)) (real.map fun info => (info.name, codeOf info)) (real.map fun info => (info.name, needsOf info)) assumed
+  else if !replays then answer module shipped [] [] [] [] [] []
   report env module library (reach env (fun name => ownNames.contains name || libraryNames.contains name) true {} {} (real.map (·.name)))
   return {
     faults
