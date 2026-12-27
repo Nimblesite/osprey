@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/compiler/runtime/deadline_rules.lean b/src/toolchain/compiler/runtime/deadline_rules.lean
+index c70df9d85..c92f0aea9 100644
+--- a/src/toolchain/compiler/runtime/deadline_rules.lean
++++ b/src/toolchain/compiler/runtime/deadline_rules.lean
+@@ -14,7 +14,7 @@ for.
+ namespace runtime.DeadlineRules
+ 
+ /-- How many `finally` clauses are open once one more begins. -/
+-def shieldsAfterEnter (shields : Int64) : Int64 := shields + 1
++def shieldsAfterEnter (shields : Int64) : Int64 := if shields == 0 then 1 else shields
+ 
+ /-- How many `finally` clauses are open once the innermost ends. -/
+ def shieldsAfterLeave (shields : Int64) : Int64 := shields - 1
