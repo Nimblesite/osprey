@@ -112,8 +112,8 @@ A theorem that passes the tool counts only when two agents have signed that it p
 `proof file#theorem | function | signer | proof hash | code hash | break | input`
 
 - **Signer:** the id of the session that signs. The commit that adds the line has the same id. No session with a commit on the proof file or on the code may sign.
-- **Hashes:** what was signed. `proof-coverage to-sign` prints them. When the proof, a library file under it or the code changes, the signature is void. A comment changes neither hash.
-- **Break:** a patch in `signed-breaks/` that changes the shipped code and nothing else. The broken code has to compile.
+- **Hashes:** what was signed. After a run of the check, `proof-coverage hashes` prints two for each theorem about a Lean source: of what the theorem says, and of every shipped definition it speaks of, both as Lean holds them. The signature is void once either changes, and nothing beside them voids it. The hashes of the two whole files do as well, and are the only ones for compiled code. A comment changes no hash.
+- **Break:** a patch in `signed-breaks/` that changes the shipped code and nothing else. The broken code has to compile. In a Lean source the patch belongs to the definition that it changes, wherever that stands: of the lines around the change only those of the same definition have to fit.
 - **Input:** the arguments for which the break changes the answer, such as `23456 7`.
 
 A signature is no stored result. [`signed-breaks.sh`](../../../scripts/proof/signed-breaks.sh) applies every break in every run. The function has to give another answer for the input, and Lean has to find numbers for which the theorem is false on the broken code. A proof that merely stops compiling shows nothing, because a harmless change does that too.

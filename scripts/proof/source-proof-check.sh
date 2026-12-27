@@ -32,7 +32,7 @@ prepare() {
   if ! prove "$name" "$out" > "$out/source.log" 2>&1; then
     unproven "$proofs" "Lean does not accept the source: $(why "$out/source.log")"
   else
-    question "$proofs" "$out" "$name"
+    PROOF_GUARD_CLAIMS=1 question "$proofs" "$out" "$name"
   fi
   [ -n "$(asked "$proofs")" ] || return 0
   "$root/target/release/proof-coverage" --repo "$root" breaks "$source" "$out/breaks"

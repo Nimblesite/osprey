@@ -22,6 +22,7 @@ pub mod crosscheck;
 pub mod evidence;
 pub mod features;
 pub mod figures;
+pub mod fitted;
 pub mod gates;
 pub mod generated;
 pub mod ir;

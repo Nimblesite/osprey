@@ -167,6 +167,13 @@ partial def atLeast (given : Array Int) (seed claim : Expr) : StateRefT (Nat × 
   if ← decided claim then return claim
   match claim with
   | .app (.app (.const ``And _) left) right => return mkApp2 (mkConst ``And) (← atLeast given seed left) (← atLeast given seed right)
+  -- Each side follows from the other. Only a side that Lean can decide may stand before the arrow: less than it would say more.
+  | .app (.app (.const ``Iff _) left) right =>
+    let follows := fun (one other : Expr) => do
+      if ← decided one then return .forallE `h one (← atLeast given seed other) .default
+      modify fun (values, out) => (values, out + 1)
+      return mkConst ``True
+    return mkApp2 (mkConst ``And) (← follows left right) (← follows right left)
   | .forallE name type body info =>
     if ← isProp type then
       if !body.hasLooseBVars && (← decided type) then

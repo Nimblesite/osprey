@@ -5,7 +5,7 @@ use crate::gates::{self, read};
 use crate::release::{self, Release};
 use crate::report::{Function, Report};
 use crate::{
-    answers, break_ir, breaks, compiled, evidence, features, generated, kinds, projects,
+    answers, break_ir, breaks, compiled, evidence, features, fitted, generated, kinds, projects,
     signatures, sum, units,
 };
 use std::fs;
@@ -25,6 +25,7 @@ usage: proof-coverage [--repo DIR] rust <crate-dir>
        proof-coverage [--repo DIR] to-sign
        proof-coverage [--repo DIR] hashes
        proof-coverage [--repo DIR] code-hash <file.lean>
+       proof-coverage [--repo DIR] apply-break <source.lean> <patch> <function>
        proof-coverage [--repo DIR] breaks <source.lean> <out-dir>
        proof-coverage [--repo DIR] break-ir <gate> <out-dir>
 Prints one unit's proof coverage as JSON. `ir` reads the rows `ir_lean --coverage`
@@ -116,6 +117,11 @@ pub fn measure(args: &[String]) -> Result<String, String> {
             let lean = generated::without_comments(&read(Path::new(file))?);
             signatures::hash(&repo, &lean).map(|hash| hash + "\n")
         }
+        [command, source, patch, function] if command == "apply-break" => fitted::apply(
+            &read(&repo.join(source))?,
+            &read(&repo.join(patch))?,
+            function,
+        ),
         [command] if command == "hashes" => kinds::hashes(&repo),
         [command] if command == "to-sign" => {
             let gates = gates::load(&repo)?;

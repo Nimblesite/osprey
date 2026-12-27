@@ -9,6 +9,8 @@ mod common;
 mod crosscheck;
 #[path = "cases/features.rs"]
 mod features;
+#[path = "cases/fitted.rs"]
+mod fitted;
 #[path = "cases/kinds.rs"]
 mod kinds;
 #[path = "cases/measure.rs"]

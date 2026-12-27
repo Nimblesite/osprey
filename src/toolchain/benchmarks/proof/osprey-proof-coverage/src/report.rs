@@ -67,6 +67,12 @@ pub struct Function {
     /// signed. They raise no score [PROOF-GUARD-SIGNED].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unsigned: Vec<String>,
+    /// For code generated from Lean: whether shipped code calls it.
+    #[serde(default)]
+    pub runs: bool,
+    /// For code generated from Lean that is not proven: what it lacks.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub lacks: String,
     /// The forms of a language feature that are proven
     /// [PROOF-COVERAGE-FEATURES].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -91,6 +97,8 @@ impl Function {
             same_ir: false,
             targets: Vec::new(),
             unsigned: Vec::new(),
+            runs: false,
+            lacks: String::new(),
             forms: Vec::new(),
         }
     }

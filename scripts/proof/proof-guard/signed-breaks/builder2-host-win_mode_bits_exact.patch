@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/compiler/runtime/host_rules.lean b/src/toolchain/compiler/runtime/host_rules.lean
+index 285b63b0..64644c6c 100644
+--- a/src/toolchain/compiler/runtime/host_rules.lean
++++ b/src/toolchain/compiler/runtime/host_rules.lean
+@@ -30,7 +30,7 @@ def pathFailureOf (err noEntry notDirectory : Int64) : Int64 :=
+     read-only file is 0444, anything else 0666, and a directory adds 0111. -/
+ def winModeBits (readonly directory : Bool) : Int64 :=
+   let folder : Int64 := if readonly then 365 else 511
+-  let file : Int64 := if readonly then 292 else 438
++  let file : Int64 := if readonly then 438 else 292
+   if directory then folder else file
+ 
+ /-- Whether `secureRandomBytes` may draw `count` bytes. -/

@@ -304,6 +304,9 @@ pub struct Signed {
     pub proof_hash: String,
     /// The hash of the code that ships, as the theorems see it.
     pub code_hash: String,
+    /// By theorem, the hash of what it says and the hash of the definitions that it
+    /// speaks of, as Lean holds them. Nothing beside them in either file counts.
+    pub claims: BTreeMap<String, (String, String)>,
     /// Every session that wrote on the proof or on that code.
     authors: BTreeSet<String>,
 }
@@ -358,6 +361,7 @@ impl Signed {
         Ok(Self {
             proof_hash: hash(repo, &proof)?,
             code_hash: hash(repo, &code)?,
+            claims: claims(repo, entry)?,
             authors: sessions(&messages),
         })
     }
@@ -371,10 +375,13 @@ impl Signed {
         applied: &str,
     ) -> Result<Result<(String, String), String>, String> {
         let void = |why: &str| Ok(Err(why.to_owned()));
-        if one.proof_hash != self.proof_hash {
+        // A signature names the whole files, or only what its theorem says and speaks of.
+        let name = one.theorem.split_once('#').map_or("", |(_, name)| name);
+        let (says, speaks_of) = self.claims.get(name).map_or(("", ""), |(a, b)| (a, b));
+        if one.proof_hash != self.proof_hash && one.proof_hash != says {
             return void("the proof has changed since");
         }
-        if one.code_hash != self.code_hash {
+        if one.code_hash != self.code_hash && one.code_hash != speaks_of {
             return void("the code has changed since");
         }
         if self.authors.contains(&one.signer) {
@@ -405,6 +412,18 @@ impl Signed {
             None => void("this run did not apply its break"),
         }
     }
+}
+
+/// What the guard's auditor spelled out for each theorem of `entry` in this run. Before a run there is nothing.
+fn claims(repo: &Path, entry: &Entry) -> Result<BTreeMap<String, (String, String)>, String> {
+    let told = answers::lines(repo, stem(&entry.path), "claim").unwrap_or_default();
+    let mut found = BTreeMap::new();
+    for (theorem, texts) in told {
+        if let [says, speaks_of] = texts.as_slice() {
+            let _old = found.insert(theorem, (hash(repo, says)?, hash(repo, speaks_of)?));
+        }
+    }
+    Ok(found)
 }
 
 fn applied(repo: &Path) -> Result<String, String> {

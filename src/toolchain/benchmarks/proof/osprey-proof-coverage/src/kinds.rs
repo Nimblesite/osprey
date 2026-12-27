@@ -257,7 +257,9 @@ fn judge_these(repo: &Path, gates: &[Gate], entries: Vec<Entry>) -> Result<Vec<J
     Ok(judged)
 }
 
-/// The proof hash and code hash of every proof file about a Lean source. They need no run, so a signer can have them first.
+/// The proof hash and code hash of every proof file about a Lean source, which need no run. Under each file that this run
+/// has checked stand the two hashes of each theorem, of what it says and of the code it speaks of: only those void a signature
+/// that gives them.
 ///
 /// # Errors
 /// If the manifest, a proof or a source cannot be read.
@@ -272,6 +274,12 @@ pub fn hashes(repo: &Path) -> Result<String, String> {
             "{} | {} | {} | {}\n",
             entry.path, entry.evidence, signed.proof_hash, signed.code_hash
         ));
+        for (theorem, (says, speaks_of)) in &signed.claims {
+            text.push_str(&format!(
+                "{}#{theorem} | {} | {says} | {speaks_of}\n",
+                entry.path, entry.evidence
+            ));
+        }
     }
     Ok(text)
 }

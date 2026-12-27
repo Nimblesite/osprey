@@ -266,7 +266,9 @@ pub fn text(projects: &[Figure], reports: &[Report]) -> String {
         .flat_map(|r| &r.functions)
         .filter(|f| !f.verified() && !f.forms.is_empty())
         .count();
-    let builds = release_lines(reports);
+    let builds = generated_lines(reports)
+        .into_iter()
+        .chain(release_lines(reports));
     let apart = [
         LIMITS.to_owned(),
         "In no score:".to_owned(),
@@ -300,6 +302,44 @@ pub fn text(projects: &[Figure], reports: &[Report]) -> String {
         .collect::<Vec<_>>()
         .join("\n")
         + "\n"
+}
+
+/// How much of the code that ships is generated from Lean, proven or not, beside
+/// how much of it is proven too, then what each generated function lacks. The
+/// first is no score, and nothing adds it to one.
+fn generated_lines(reports: &[Report]) -> Vec<String> {
+    let kinds = [
+        (Kind::Rust, "COMPILER", LINES),
+        (Kind::C, "C RUNTIME", FUNCTIONS),
+        (Kind::Osprey, "PACKAGES", LINES),
+    ];
+    let mut shown = vec!["Generated from Lean and called by shipped code, proven or not (no score) | generated and proven (the score):".to_owned()];
+    let mut lacking = Vec::new();
+    for (kind, name, of) in kinds {
+        let its = reports.iter().filter(|r| r.kind == kind);
+        let all: Vec<&Function> = its
+            .flat_map(|r| &r.functions)
+            .filter(|f| !f.name.starts_with("#define "))
+            .collect();
+        let weight = |f: &Function| if of == LINES { f.lines } else { 1 };
+        let total = all.iter().map(|f| weight(f)).sum();
+        let part = |holds: &dyn Fn(&Function) -> bool| {
+            let sum = all.iter().filter(|f| holds(f)).map(|f| weight(f)).sum();
+            Figure::counted(("", name), (BUILT, of), [sum, total]).shown()
+        };
+        let proven = |f: &Function| f.proofs.iter().any(|p| p.starts_with(GENERATED_FROM));
+        shown.push(format!(
+            "  {name}: GENERATED FROM LEAN {} | GENERATED AND PROVEN {}",
+            part(&|f| f.runs),
+            part(&proven)
+        ));
+        let rest = all.iter().filter(|f| f.runs && !proven(f));
+        lacking.extend(rest.map(|f| format!("  {name} {}: {}", f.name, f.lacks)));
+    }
+    lacking.sort();
+    shown.push("Generated and not proven:".to_owned());
+    shown.extend(lacking);
+    shown
 }
 
 /// How much code only lacks signatures, for each kind of project that has some.

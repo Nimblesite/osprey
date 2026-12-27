@@ -10,7 +10,10 @@ use crate::evidence;
 use crate::gates::Gate;
 use crate::report::Function;
 use crate::signatures::Counted;
+use records::Record;
 use std::path::Path;
+
+mod records;
 
 /// Where the answers are: `<Proofs>.txt`, `definition<TAB>break<TAB>answer<TAB>theorem<TAB>statement`.
 pub const BREAK_DIR: &str = "target/proof/breaks";
@@ -67,6 +70,7 @@ fn is_ordinary(name: &str) -> bool {
 pub fn of(lean: &str) -> Result<Vec<Break>, String> {
     let mut found = Vec::new();
     let lines: Vec<&str> = lean.lines().collect();
+    let records = records::of(&lines);
     for (at, line) in lines.iter().enumerate() {
         let Some(rest) = definition(line) else {
             continue;
@@ -79,7 +83,7 @@ pub fn of(lean: &str) -> Result<Vec<Break>, String> {
         let end = at.saturating_add(length).saturating_add(1);
         let whole = lines.get(at..end).unwrap_or_default().join("\n");
         let name = rest.split_whitespace().next().unwrap_or_default();
-        let broken = answers(&whole).ok_or_else(|| {
+        let broken = answers(&whole, &records).ok_or_else(|| {
             format!(
                 "this reader cannot break the definition {name}, so it would count unquestioned"
             )
@@ -109,25 +113,45 @@ fn definition(line: &str) -> Option<&str> {
 /// Each break of one definition: another answer everywhere, and another answer
 /// for a single value of its first number. An answer of several parts is broken
 /// in one part at a time.
-fn answers(definition: &str) -> Option<Vec<(String, String)>> {
+fn answers(definition: &str, records: &[Record]) -> Option<Vec<(String, String)>> {
     let (header, body) = definition.split_once(":=")?;
     let (parameters, answer) = header.rsplit_once(':')?;
     let answer = answer.trim();
     let broken = |change: &str| {
         format!("{header}:=\n  let whole : {answer} := (\n    {body}\n    )\n  {change}\n")
     };
-    let number = first_number(parameters);
+    let number = first_number(parameters)
+        .map(str::to_owned)
+        .or_else(|| records::first_number(parameters, records));
+    let changes = match records.iter().find(|record| record.name == answer) {
+        Some(record) => record.changes()?,
+        None => others(answer)?,
+    };
     let mut found = Vec::new();
-    for (part, other) in others(answer)? {
+    for (part, other) in changes {
         found.push((format!("everywhere{part}"), broken(&other)));
         let points = POINTS.iter().filter(|_| number.is_some());
         found.extend(points.map(|point| {
-            let number = number.unwrap_or_default();
+            let number = number.as_deref().unwrap_or_default();
             let change = format!("if {number} == {point} then {other} else whole");
             (format!("at-{point}{part}"), broken(&change))
         }));
     }
     Some(found)
+}
+
+/// Another value of the type `kind` than `name`.
+fn other(kind: &str, name: &str) -> Option<String> {
+    match kind {
+        "Bool" => Some(format!("!{name}")),
+        "Float" => Some(format!("{name} + 1.0")),
+        _ => is_number(kind).then(|| format!("{name} + 1")),
+    }
+}
+
+/// Whether a value of the type `kind` can be compared with a number.
+fn is_number(kind: &str) -> bool {
+    ["Int64", "UInt64", "Int", "Nat", "Float"].contains(&kind) || kind.starts_with("BitVec ")
 }
 
 /// Another answer for each part of an answer of this type, and how the part is
@@ -143,16 +167,7 @@ fn others(answer: &str) -> Option<Vec<(String, String)>> {
             if at < last { ".1" } else { "" }
         ),
     };
-    let changed = |at: usize, name: &str| {
-        let kind = types.get(at)?;
-        match *kind {
-            "Bool" => Some(format!("!{name}")),
-            "Int64" | "UInt64" | "Int" | "Nat" => Some(format!("{name} + 1")),
-            "Float" => Some(format!("{name} + 1.0")),
-            _ if kind.starts_with("BitVec ") => Some(format!("{name} + 1")),
-            _ => None,
-        }
-    };
+    let changed = |at: usize, name: &str| other(types.get(at)?, name);
     let one = |broken: usize| {
         let parts = (0..=last).map(|at| {
             let name = part(at);
@@ -181,11 +196,7 @@ fn first_number(parameters: &str) -> Option<&str> {
         .split('(')
         .skip(1)
         .filter_map(|group| group.split(')').next()?.split_once(':'))
-        .find(|(_, kind)| {
-            let kind = kind.trim();
-            ["Int64", "UInt64", "Int", "Nat", "Float"].contains(&kind)
-                || kind.starts_with("BitVec ")
-        })
+        .find(|(_, kind)| is_number(kind.trim()))
         .and_then(|(names, _)| names.split_whitespace().next())
 }
 

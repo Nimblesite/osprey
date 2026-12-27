@@ -229,6 +229,12 @@ fn as_written(
         let mut function = origin
             .cloned()
             .unwrap_or_else(|| Function::new(String::new(), file, 0, Vec::new()));
+        if origin.is_none() {
+            // The generator adds it for the definitions that it helps.
+            function.runs = from.iter().any(|f| f.runs);
+            "the generator adds it, and no definition says what it does"
+                .clone_into(&mut function.lacks);
+        }
         function.name = name;
         function.lines = lines;
         function
@@ -329,11 +335,17 @@ fn definitions(
         .iter()
         .filter(|e| ships && e.kind == manifest::PROVES_SOURCE && e.evidence == file)
         .collect();
+    let runs = calls.reach(module, &defined, spelled);
+    for (function, runs) in functions.iter_mut().zip(&runs) {
+        function.runs = ships && *runs;
+        "no theorem is about its file".clone_into(&mut function.lacks);
+    }
     if proofs.is_empty() {
         return Ok(functions);
     }
     let broken = breaks::of(&plain).map_err(|e| format!("{file}: {e}"))?;
     let (mut known, mut unsigned) = (Vec::new(), Vec::new());
+    let (mut once, mut any) = (Vec::new(), Vec::new());
     // Which gate proves what matters for compiled code only.
     let counted = Counted::load(repo, &[])?;
     for proof in &proofs {
@@ -345,6 +357,10 @@ fn definitions(
                 continue;
             }
             let standing = counted.standing(&proof.path, &one.theorem)?;
+            any.push(one.clone());
+            if !standing.signed.is_empty() {
+                once.push(one.clone());
+            }
             if standing.counts() {
                 known.push(one.clone());
             }
@@ -353,7 +369,6 @@ fn definitions(
             }
         }
     }
-    let runs = calls.reach(module, &defined, spelled);
     for (function, runs) in functions.iter_mut().zip(runs) {
         function.proofs = proofs
             .iter()
@@ -366,6 +381,23 @@ fn definitions(
         let its = breaks::names(&broken, &name);
         let mut if_signed = function.clone();
         breaks::hold(&mut if_signed, &its, &unsigned, &name);
+        let caught = |by: &[breaks::Contradicted]| {
+            let mut one = function.clone();
+            breaks::hold(&mut one, &its, by, &name);
+            one.verified()
+        };
+        function.lacks = if caught(&known) {
+            ""
+        } else if caught(&once) {
+            "one signature"
+        } else if caught(&unsigned) {
+            "no signature"
+        } else if caught(&any) {
+            "only mirrors, or theorems refused for another reason, catch its breaks"
+        } else {
+            "a break got through"
+        }
+        .to_owned();
         breaks::hold(function, &its, &known, &name);
         if !runs {
             function.refuse(UNCALLED.to_owned());

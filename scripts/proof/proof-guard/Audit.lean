@@ -330,6 +330,18 @@ def answer (module : Name) (shipped general again unexplained : List Name) (abou
   IO.FS.createDirAll folder
   IO.FS.writeFile (System.FilePath.mk folder / s!"{module}.answer") (String.join (lines.map (· ++ "\n")))
 
+/-- [PROOF-GUARD-SIGNED] What somebody signs who signs `info`: what it says, down to every definition of the proof files that it
+speaks of, and apart from that every definition of `code` that it speaks of, each spelled out as Lean holds it. No comment, no
+proof and no neighbour is in it, so nothing else voids a signature. -/
+def claims (env : Environment) (own code : Name → Bool) (info : ConstantInfo) : String :=
+  let spoken := (reach env own false {} {} info.type.getUsedConstants.toList).toList.mergeSort fun one other => one.toString < other.toString
+  let spelled := fun (name : Name) => (env.find? name).elim "" fun held =>
+    if held matches .thmInfo _ then s!"{name} : {held.type}" else s!"{name} : {held.type} := {held.value?.getD (.sort .zero)}"
+  let flat := fun (text : String) => " ".intercalate (text.splitToList Char.isWhitespace |>.filter (· != ""))
+  let (shipped, said) := spoken.partition code
+  "\t".intercalate ["claim", (shown info.name).toString (escape := false), flat (" ; ".intercalate (toString info.type :: said.map spelled)),
+    flat (" ; ".intercalate (shipped.map spelled))]
+
 def proves (module : Name) (known : Known) (replays : Bool) : IO Answer := do
   let shipped := if replays then [] else known.others
   let env ← load (if replays then module :: known.others else [module]) (tactics := true)
@@ -408,7 +420,8 @@ def proves (module : Name) (known : Known) (replays : Bool) : IO Answer := do
   let alike ← if replays then pure [] else real.filterM fun info => restates env isGone info.type
   let silent ← real.filterM fun info => return (← told env info.name ["If false:", "If this is false:", "If this is false,"]).isNone
   let assumed ← real.flatMapM fun info => return (← assumes env isGone info).map fun one => "\t".intercalate ("assumes" :: (shown info.name).toString (escape := false) :: one)
-  if !replays && faults.isEmpty then answer module shipped (anyInput.map (·.name)) (alike.map (·.name)) (silent.map (·.name)) (real.map fun info => (info.name, codeOf info)) (real.map fun info => (info.name, needsOf info)) assumed
+  let claimed := if (← IO.getEnv "PROOF_GUARD_CLAIMS").isSome then real.map (claims env ownNames.contains codeNames.contains) else []
+  if !replays && faults.isEmpty then answer module shipped (anyInput.map (·.name)) (alike.map (·.name)) (silent.map (·.name)) (real.map fun info => (info.name, codeOf info)) (real.map fun info => (info.name, needsOf info)) (assumed ++ claimed)
   else if !replays then answer module shipped [] [] [] [] [] []
   report env module library (reach env (fun name => ownNames.contains name || libraryNames.contains name) true {} {} (real.map (·.name)))
   return {

@@ -1,0 +1,13 @@
+diff --git a/src/osprey/packages/bounded/src/interval_math.lean b/src/osprey/packages/bounded/src/interval_math.lean
+index 012d210b..b6bde93d 100644
+--- a/src/osprey/packages/bounded/src/interval_math.lean
++++ b/src/osprey/packages/bounded/src/interval_math.lean
+@@ -60,7 +60,7 @@ def productKnown (aLo aHi bLo bHi : Int64) : Bool :=
+ 
+ /-- The least product of the two intervals, held at the ends of `int`. -/
+ def productLow (aLo aHi bLo bHi : Int64) : Int64 :=
+-  least (cappedProduct aLo bLo) (cappedProduct aLo bHi) (cappedProduct aHi bLo) (cappedProduct aHi bHi)
++  least (cappedProduct aLo bLo) (cappedProduct aLo bHi) (cappedProduct aHi bLo) (cappedProduct aHi bLo)
+ 
+ /-- The greatest product of the two intervals, held at the ends of `int`. -/
+ def productHigh (aLo aHi bLo bHi : Int64) : Int64 :=
