@@ -7,8 +7,11 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 mod cached;
+mod lowering;
 mod options;
 mod symbols;
+#[cfg(test)]
+pub(crate) use lowering::inline_first;
 pub(crate) use options::NativeOptions;
 pub(crate) use symbols::{remove_temporary, sidecar};
 
@@ -111,8 +114,12 @@ fn build_ir(
         return symbols::build(ll, ir, input.source(), exe, options);
     }
     let object = cached::object(input, ll, options)?;
-    let mut command = ir_driver(object.as_deref().unwrap_or(ll), exe, options);
-    let _ = command.args(link_args(ir, input.source(), options.memory));
+    let link = link_args(ir, input.source(), options.memory);
+    let Some(object) = object else {
+        return lowering::lower(ll, exe, options, &link);
+    };
+    let mut command = ir_driver(&object, exe, options);
+    let _ = command.args(link);
     run_build_step(command, ll)
 }
 

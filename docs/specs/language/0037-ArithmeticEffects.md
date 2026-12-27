@@ -23,6 +23,10 @@ The compiler has one definition of each integer operation at each width, signed 
 
 Which operation answers which operator, and the branch on its fault, are written by hand and tested.
 
+#### Inlined before anything else — [ARITH-CHECKED-INLINE-FIRST]
+
+An optimised native build runs clang twice on the emitted IR. The first run only puts the `alwaysinline` operations into their callers. The second optimises. In one run LLVM weighs a caller while the call still stands in it, and leaves out inlining that it otherwise does: `tak` ran 19% more instructions. `osprey --llvm` prints the IR from before both runs.
+
 ## `try` — [ARITH-CHECKED]
 
 ```osprey
