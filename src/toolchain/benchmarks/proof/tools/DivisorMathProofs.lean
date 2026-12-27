@@ -48,7 +48,7 @@ theorem printed_zero {n : Int} (printed : Printed w n) (hw : 0 < w) (zero : BitV
     omega
   rw [hk, show k = 0 by omega, Int.mul_zero]
 
-/-- Where `mayBeZero` is false the compiler writes no branch, and no dividend faults: all four divisions say so. -/
+/-- If this is false, the compiler leaves out the check of a divisor that is zero, and the division stops the program or answers nonsense. -/
 theorem settled_zero (a : BitVec w) (divisor : Int64) (hw : 0 < w) (printed : Printed w divisor.toInt)
     (never : DivisorMath.mayBeZero divisor = false) :
     (divSigned a (BitVec.ofInt w divisor.toInt)).2.1 = false ∧ (divUnsigned a (BitVec.ofInt w divisor.toInt)).2 = false ∧
@@ -62,7 +62,7 @@ theorem settled_zero (a : BitVec w) (divisor : Int64) (hw : 0 < w) (printed : Pr
   simp only [← Bool.not_eq_true, divSigned_by_zero, divUnsigned_by_zero, remSigned_by_zero, remUnsigned_by_zero]
   exact ⟨signed, unsigned, signed, unsigned⟩
 
-/-- Where `mayPass` is false the compiler writes no branch, and no quotient is past its type. -/
+/-- If this is false, the compiler leaves out the overflow check of a division that can overflow, and the lowest number divided by -1 stops the program. -/
 theorem settled_past (a : BitVec w) (divisor : Int64) (signed : Signed w divisor.toInt)
     (never : DivisorMath.mayPass divisor = false) : (divSigned a (BitVec.ofInt w divisor.toInt)).2.2 = false := by
   rw [← Bool.not_eq_true, divSigned_fault]

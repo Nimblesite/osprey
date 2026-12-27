@@ -99,11 +99,10 @@ struct OspreyList {
  * slot 0. */
 static inline const OspreyListNode *chunk_of(const OspreyList *l, int64_t j, int64_t *first) {
   int64_t tail = l->offset + l->length - (int64_t)l->tail_count;
+  *first = osp_list_chunk_start(j, tail);
   if (j >= tail) {
-    *first = tail;
     return l->tail;
   }
-  *first = j & ~(int64_t)OSPREY_LIST_MASK;
   if (l->front != NULL && *first <= l->offset) {
     return l->front;
   }

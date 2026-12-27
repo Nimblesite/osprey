@@ -19,32 +19,44 @@ try_break() {
     | awk -v at="${5%%/*}"$'\t'"${5#*/}" '{print at "\t" $0}' > "$dir/answers"
 }
 
-check() {
-  local proofs=$1 source out name namespace found
+# prepare PROOFS: has Lean check the source and the proofs, asks the auditor, and lists the breaks to try, one on each line.
+prepare() {
+  local proofs=$1 source out name namespace
   source=$(awk -F' [|] ' -v proof="/$proofs.lean" '$2 == "proof" && $3 ~ /\.lean$/ && substr($1, length($1) - length(proof) + 1) == proof {print $3}' "$guard/manifest.txt")
   [ -n "$source" ] || { echo "source-proof-check: the manifest holds $proofs against no Lean source" >&2; return 1; }
-  out="$work/$proofs" name=$(basename "$source" .lean) found="$root/target/proof/breaks/$proofs.txt"
+  out="$work/$proofs" name=$(basename "$source" .lean)
   namespace=$(sed -n 's/^namespace //p' "$root/$source")
   rm -rf "$out"
   mkdir -p "$out/breaks"
-  : > "$found"
+  : > "$out/list"
   if ! prove "$name" "$out" > "$out/source.log" 2>&1; then
     unproven "$proofs" "Lean does not accept the source: $(why "$out/source.log")"
   else
     question "$proofs" "$out" "$name"
   fi
-  if [ -n "$(asked "$proofs")" ]; then
-    "$root/target/release/proof-coverage" --repo "$root" breaks "$source" "$out/breaks"
-    (cd "$out/breaks" && find . -name "$name.lean" | sed "s|^\./||; s|/$name.lean$||" | LC_ALL=C sort) > "$out/list"
-    [ -s "$out/list" ] || { echo "source-proof-check: $source has nothing to break" >&2; return 1; }
-    xargs -P "${PROOF_JOBS:-$(getconf _NPROCESSORS_ONLN)}" -I{} bash "$0" --one "$out" "$name" "$namespace" "$proofs" {} < "$out/list"
-    while IFS= read -r at; do cat "$out/breaks/$at/answers"; done < "$out/list" > "$found"
-  fi
+  [ -n "$(asked "$proofs")" ] || return 0
+  "$root/target/release/proof-coverage" --repo "$root" breaks "$source" "$out/breaks"
+  (cd "$out/breaks" && find . -name "$name.lean" | sed "s|^\./||; s|/$name.lean$||" | LC_ALL=C sort \
+    | sed "s|^|$out $name $namespace $proofs |") > "$out/list"
+  [ -s "$out/list" ] || { echo "source-proof-check: $source has nothing to break" >&2; return 1; }
+}
+
+# finish PROOFS: puts the answers about its breaks in one file and signs it.
+finish() {
+  local proofs=$1 out="$work/$1" found="$root/target/proof/breaks/$1.txt" at
+  while read -r _ _ _ _ at; do cat "$out/breaks/$at/answers"; done < "$out/list" > "$found"
   bash "$root/scripts/proof/run-id.sh" --sign "source-$proofs" "$found" "$answers/$proofs.answer"
 }
 
-if [ "${1:-}" = --one ]; then shift; try_break "$@"; exit; fi
+case "${1:-}" in
+  --one) shift; try_break "$@"; exit ;;
+  --prepare) prepare "$2"; exit ;;
+esac
 [ $# -gt 0 ] || { mapfile -t all < <(sed -nE 's/^[^#]*\/([A-Za-z]+)\.lean \| proof \| [^|]*\.lean .*/\1/p' "$guard/manifest.txt"); set -- "${all[@]}"; }
 mkdir -p "$work" "$answers" "$root/target/proof/breaks"
 (cd "$guard" && lean -o "$work/Breaks.olean" Breaks.lean)
-for proofs in "$@"; do check "$proofs"; done
+jobs=${PROOF_JOBS:-$(getconf _NPROCESSORS_ONLN)}
+printf '%s\n' "$@" | xargs -P "$jobs" -I{} bash "$0" --prepare {}
+for proofs in "$@"; do cat "$work/$proofs/list"; done > "$work/breaks.txt"
+xargs -r -P "$jobs" -L1 bash "$0" --one < "$work/breaks.txt"
+for proofs in "$@"; do finish "$proofs"; done
