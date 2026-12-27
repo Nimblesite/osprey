@@ -1,0 +1,12 @@
+diff --git a/src/toolchain/compiler/runtime/list_rules.lean b/src/toolchain/compiler/runtime/list_rules.lean
+--- a/src/toolchain/compiler/runtime/list_rules.lean
++++ b/src/toolchain/compiler/runtime/list_rules.lean
+@@ -59,7 +59,7 @@
+ /-- Whether a prepend may write the front leaf in place. -/
+ def canFillFront (sameMade sameKind notBytes : Bool) (own : Int64)
+     (hasFrontRoom frontIsTail : Bool) : Bool :=
+-  let ownOk := if frontIsTail then own >= ownTail else own == ownFront
++  let ownOk := if frontIsTail then own >= ownTail else own >= ownFront
+   sameMade && sameKind && notBytes && hasFrontRoom && ownOk
+ 
+ /-- Whether joining two lists appends a small right one instead of rebuilding. -/
