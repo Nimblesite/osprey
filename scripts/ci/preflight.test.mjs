@@ -203,7 +203,7 @@ test('a step gated on a matrix value runs only in the rows that set it', () => {
   assert.equal(gates.length, 9, 'each emitted-IR part runs its own gates across all three kernel backends')
   assert.ok(gates.some((command) => command.startsWith('make _test_gate_arc-ir-lean _audit_')), 'the ARC gate runs with its own audits only')
   const targets = gates.flatMap((command) => command.split(' ').slice(1))
-  assert.equal(targets.length, 28, 'each proof target runs once, and so do the audits and the mutants of the two slowest gates')
+  assert.equal(targets.length, 30, 'each proof target runs once, and so do the audits and the mutants of the two slowest gates')
   assert.equal(new Set(targets).size, targets.length, 'no gate is replayed in two parts')
 })
 

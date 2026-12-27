@@ -12,8 +12,11 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-// The archive copies each rule into its callers.
-#define OSP_PROCESS_RULE static inline __attribute__((always_inline))
+// Never inlined: the runtime calls the very function body whose IR
+// `process-rules-ir-lean` proves, as one compiled unit [IR-LEAN-PROCESS-RULES].
+// External too: a static function is specialised to what its callers pass, and
+// the proof is about every input. Only system_runtime.c includes this file.
+#define OSP_PROCESS_RULE __attribute__((noinline))
 
 #include "process_rules_gen.h"
 #include "process_table_gen.h"

@@ -60,14 +60,14 @@ function assertProofGraph(proof) {
   assert.doesNotMatch(graph, /--skip-lean|--memory=default|\|\| true/)
   // [PROOF-TRUST] Every emitted-IR proof gate runs, and a compiler-pass mutant
   // counts only when it changes the module and fails inside its theorem.
-  for (const gate of ['ir-lean', 'arc-ir-lean', 'ownership-runtime-ir-lean', 'arc-codegen-ir-lean',
+  for (const gate of ['ir-lean', 'arc-ir-lean', 'ownership-runtime-ir-lean', 'process-rules-ir-lean', 'host-rules-ir-lean', 'ffi-rules-ir-lean', 'arc-codegen-ir-lean',
     'safety-ir-lean', 'try-finally-ir-lean', 'bounds-phi-ir-lean', 'bounded-intervals-ir-lean', 'fiber-ir-lean', 'deadline-ir-lean',
     'deadline-runtime-ir-lean', 'tco-inline-ir-lean', 'loop-records-ir-lean', 'list-fusion-ir-lean', 'short-circuit-ir-lean',
     'any-inside-ir-lean']) {
     assert.match(graph, new RegExp(`bash scripts/proof/${gate}\\.sh "\\$\\(abspath \\$\\(BIN\\)\\)"`))
   }
   // [IR-LEAN-DIFFERENTIAL] The rules those proofs run on are held to LLVM's own answers.
-  assert.match(graph, /^_test_gate_llvm-table: \$\(PROOF_BATCH_TARGETS\)\n\tbash scripts\/proof\/llvm-table\.sh$/m)
+  assert.match(graph, /^_test_gate_llvm-table: \$\(PROOF_BATCH_TARGETS\)\n\tbash scripts\/proof\/llvm-table\.sh\n\tbash scripts\/proof\/translator-cases\.sh "\$\(abspath \$\(BIN\)\)"$/m)
   // The model of the C runtime they call is held to the runtime itself.
   assert.match(graph, /^_test_gate_runtime-table:\n\tbash scripts\/proof\/runtime-table\.sh$/m)
   // The programs of ordinary effects that the model of `effect fn` writes are run by the compiler.
@@ -88,14 +88,18 @@ function assertProofGraph(proof) {
   // coverage job runs only after all of them (its cross-check reads their runs),
   // on the prebuilt tools, and can never be skipped or soft-failed.
   const gates = graph.match(/^IR_LEAN_GATES := (.+)$/m)[1].split(' ')
-  // [PROOF-GUARD-AUDIT] The guard questions the proofs of every gate right after it, and those of
-  // the garbage-collected builds once more, each in the row that runs its gate.
+  // [PROOF-GUARD-AUDIT] The guard questions the proofs of every gate right after its commands, and those of
+  // the garbage-collected builds and second modules once more, each in the row that runs its gate.
   for (const gate of gates) {
-    assert.match(graph, new RegExp(`^_test_gate_${gate}:( \\$\\(PROOF_BATCH_TARGETS\\))?\n\t[^\n]+\n\t\\$\\(call with_proofs,[^)]+\\)/proof-guard\\.sh --audit _test_gate_${gate}( Emitted\\w*)?$`, 'm'))
+    assert.match(graph, new RegExp(`^_test_gate_${gate}:( \\$\\(PROOF_BATCH_TARGETS\\))?\n(\t[^\n]+\n)+\t\\$\\(call with_proofs,[^)]+\\)/proof-guard\\.sh --audit _test_gate_${gate}( Emitted\\w*)?$`, 'm'))
   }
   const audits = graph.match(/^PROOF_GC_AUDITS := (.+)$/m)[1].split(' ')
   for (const audit of audits) {
-    const [, gate] = graph.match(new RegExp(`^${audit}: (_test_gate_\\S+)\n\t\\$\\(call with_proofs,[^)]+/gc\\)/proof-guard\\.sh --audit ${audit} Emitted\\w+$`, 'm'))
+    // The audit asks about the build or the module that the gate's own guard line does not.
+    const [, gate, ...asked] = graph.match(new RegExp(`^${audit}: (_test_gate_\\S+)\n\t\\$\\(call with_proofs,([^)]+/(?:gc|emitted))\\)/proof-guard\\.sh --audit ${audit} (Emitted\\w+)$`, 'm')) ?? assert.fail(`${audit} asks the guard about one module`)
+    const [, ...own] = graph.match(new RegExp(`^\t\\$\\(call with_proofs,([^)]+)\\)/proof-guard\\.sh --audit ${gate}(?: (Emitted\\w*))?$`, 'm'))
+    assert.notDeepEqual(asked, own, `${audit} asks about proofs that ${gate} does not`)
+    assert.equal(asked[0].split('/')[0], own[0].split('/')[0], `${audit} reads the output of its own gate`)
     const rows = matrixRows(proof).map((row) => (row.gates ?? '').split(' ')).filter((targets) => targets.includes(audit))
     assert.deepEqual(rows.map((targets) => targets.includes(gate)), [true], `${audit} runs once, beside its gate`)
   }
@@ -126,7 +130,12 @@ function assertProofGraph(proof) {
   assert.doesNotMatch(graph, /proof-coverage-sum[^\n]*\|\||proof-coverage repo[^\n]*\|\|/)
   const crosscheck = readFileSync('src/toolchain/benchmarks/proof/osprey-proof-coverage/src/cli.rs', 'utf8')
   assert.match(crosscheck, /crate::crosscheck::check\(repo, &gates, &reports\)\?;/, 'repo always cross-checks the gate runs')
-  assert.match(graph, /ir_lean --compile [^\n]*\n\ttarget\/release\/proof-coverage repo [^\n]*--ir-lean /)
+  // [PROOF-COVERAGE-ONE-RUN] The figures come from one complete run, which translates and breaks everything itself.
+  assert.match(graph, /^_test_proof_coverage: _proof_coverage_reports\n\ttarget\/release\/proof-coverage-sum --ratchet [^\n]+\n\ttarget\/release\/proof-coverage kinds$/m)
+  assert.match(graph, /^_proof_coverage_reports: _proof_coverage_tools\n\tOSPREY_PREBUILT=1 bash scripts\/proof\/score-run\.sh$/m)
+  const run = readFileSync('scripts/proof/score-run.sh', 'utf8')
+  assert.match(run, /ir_lean" --compile [^\n]*\n[^\n]*release-ir\.sh[^\n]*\n[^\n]*compiled-proofs\.sh /)
+  assert.match(run, /measure repo --osprey [^\n]*--ir-lean "\$ir_lean" /)
   // [PROOF-GUARD-MISSING] A proof that shipped code lacks fails the required check, in a job of
   // its own that waits for nothing and that nothing can skip.
   const missing = ci.slice(ci.indexOf('  missing-proofs:'), ci.indexOf('\n  test-c-runtime:'))

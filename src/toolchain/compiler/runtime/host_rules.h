@@ -12,8 +12,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-// The archives copy each rule into its callers.
-#define OSP_HOST_RULE static inline __attribute__((always_inline))
+// Never inlined: the runtime calls the very function body whose IR
+// `host-rules-ir-lean` proves. `used` keeps the compiler from fitting a body to
+// what its callers pass, and `static` lets two files include the rules.
+#define OSP_HOST_RULE static __attribute__((noinline, used))
 
 #include "host_rules_gen.h"
 
