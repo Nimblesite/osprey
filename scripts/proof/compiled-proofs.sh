@@ -25,7 +25,7 @@ compiled() {
   if [[ ${words[0]} == bin/* ]]; then
     release_ir "$cc" "$out/shipped.ll" "${words[0]}"
   else
-    "$osprey" "$root/${words[0]}" --llvm "--memory=${words[1]}" > "$out/shipped.ll"
+    emit "$osprey" "$out/shipped.ll" "${words[@]}"
   fi
 }
 

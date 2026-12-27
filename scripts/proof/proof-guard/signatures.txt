@@ -29,7 +29,6 @@
 # refused: runtime.ArcCountProofs: every_sequence: `wanted` is the same three rules written again on Nat, and `real`, the order of the calls, is written in the proof and not taken from the C
 # refused: runtime.ArcCountProofs: uncounted_untouched, immortal_stays: read the first branch of each rule back
 # refused: EmittedArcCount: let_go_parked, let_go_last, hold_parked, hold_largest: take no input
-# refused: EmittedArcCount: let_go_immortal, let_go_shared, hold_immortal, hold_counted: each reads one branch of the C back
 # refused: EmittedFiberLifetime: every_trace: assumes that no call comes from a thread without a hold, and nothing in the shipped code or in a theorem shows it. Calls run one at a time in it, and fibers run on threads of their own
 # refused: bounded.IntervalMathProofs: quotient_known, remainder_known: the conditions of the code, said of each number in the range and not of its ends. They also hide that a range of divisors below zero is refused although every quotient and remainder by it is known
 # refused: codegen.ListCursorMathProofs: hit_iff_held: assumes a run that starts at 0 or later and ends below 2^63, which the code does not check
@@ -277,6 +276,13 @@ src/toolchain/benchmarks/proof/tools/ProcessTableProofs.lean#runtime.ProcessTabl
 src/toolchain/benchmarks/proof/tools/ProcessTableProofs.lean#runtime.ProcessTableProofs.every_slot_inside_table | runtime.ProcessTable.claimSlot | session_01Rmp6ZHaNRosjUS3wm9kVJM | cbc0cb37df718ab556caf1438783ce74191c4408 | 206a42def58403c408a4ece18b0247f5754a31f8 | scripts/proof/proof-guard/signed-breaks/sonnet-process_table-every_slot_inside_table.patch | 23
 src/toolchain/benchmarks/proof/tools/ProcessTableProofs.lean#runtime.ProcessTableProofs.near_handles_have_their_own_slots | runtime.ProcessTable.processSlot | session_01Rmp6ZHaNRosjUS3wm9kVJM | cbc0cb37df718ab556caf1438783ce74191c4408 | 206a42def58403c408a4ece18b0247f5754a31f8 | scripts/proof/proof-guard/signed-breaks/sonnet-process_table-near_handles_have_their_own_slots.patch | 100
 # refused: types.TypeRulesProofs: each_listed_once: nothing depends on it. All four callers of vars_of give the same result with a variable listed twice, and its sentence names no harm to a user (author session_01Rmp6ZFMunXMJzD1FpzG6i6)
+# refused: EmittedHostRules: win_mode_exact: the two ifs of winModeBits read back from its IR
+# refused: EmittedFfiRules: ffi_index_exact, ffi_span_exact, ffi_address_exact: the body of each function written again
+# refused: EmittedProcessStatus: exit_status_exact, capture_status_exact, capture_signal_exact: the if/else of the code written again
+# refused: EmittedProcessRules: kill_outcome_exact, replace_exact, stdio_mode_exact, capture_tail_more_exact, tree_should_add_exact, tree_freeze_more_exact, reap_action_exact: the definition again
+# refused: runtime.GpuFaultRulesProofs: refusal_names_the_fault: `-1 - kind` is the body of `refusal`, and reading the kind back is every_fault_is_read_back
+# refused: types.PositivityProofs: names_are_the_written_ones: `Writes` has one case for each branch of `namesIn`
+# refused: types.PositivityProofs: taken_follows_the_places: `TakesBy` has one case for each branch of `takenBy`
 src/toolchain/benchmarks/proof/tools/IntervalHullProofs.lean#bounded.IntervalHullProofs.hull_is_least | bounded.IntervalHull.hullHigh | session_01Rmp6ZGy59r9T1CbCbn52Z6 | 5f6e889550fdb7877b5230ca4924aa69a8a05416 | b3be91dc912c4fe91640047b5001d446cc0048ba | scripts/proof/proof-guard/signed-breaks/judge-hull-high-one-past.patch | 17 23456
 src/toolchain/benchmarks/proof/tools/IntervalHullProofs.lean#bounded.IntervalHullProofs.both_iff | bounded.IntervalHull.upperLow | session_01Rmp6ZGy59r9T1CbCbn52Z6 | 953a31458837621ca3096110dd6438dc835939de | 549eab61798ba1f3cb41f1e3f6f72a0c0fa90423 | scripts/proof/proof-guard/signed-breaks/judge-hull-upper-low-one-past.patch | 231 977
 src/toolchain/benchmarks/proof/tools/IntervalHullProofs.lean#bounded.IntervalHullProofs.greatest_range | bounded.IntervalHull.upperLow | session_01Rmp6ZGy59r9T1CbCbn52Z6 | 86d42352309ab2f2a29167ece2ae99b67185c24b | 8c3038bc2f1c25620cf4182f2249c8269a4c04cb | scripts/proof/proof-guard/signed-breaks/judge-hull-upper-low-one-past.patch | 231 977

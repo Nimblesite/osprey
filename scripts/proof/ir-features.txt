@@ -9,3 +9,36 @@
 * int | try variables | tryMul(i64,i64) | safety-ir-lean
 % int | try variables | tryIntRem(i64,i64) | safety-ir-lean
 builtin intDiv | try variables | tryIntDiv(i64,i64) | safety-ir-lean
+== int | variables | sameInt(i64,i64) | operators-ir-lean
+== int | constant | sameIntAs(i64) | operators-ir-lean
+== int | wasm32 | sameInt(i64,i64) | operators-wasm-ir-lean
+!= int | variables | otherInt(i64,i64) | operators-ir-lean
+!= int | constant | otherIntThan(i64) | operators-ir-lean
+!= int | wasm32 | otherInt(i64,i64) | operators-wasm-ir-lean
+< int | variables | less(i64,i64) | operators-ir-lean
+< int | constant | lessThan(i64) | operators-ir-lean
+< int | wasm32 | less(i64,i64) | operators-wasm-ir-lean
+<= int | variables | atMost(i64,i64) | operators-ir-lean
+<= int | constant | atMostThis(i64) | operators-ir-lean
+<= int | wasm32 | atMost(i64,i64) | operators-wasm-ir-lean
+> int | variables | more(i64,i64) | operators-ir-lean
+> int | constant | moreThan(i64) | operators-ir-lean
+> int | wasm32 | more(i64,i64) | operators-wasm-ir-lean
+>= int | variables | atLeast(i64,i64) | operators-ir-lean
+>= int | constant | atLeastThis(i64) | operators-ir-lean
+>= int | wasm32 | atLeast(i64,i64) | operators-wasm-ir-lean
+== bool | variables | sameBool(i1,i1) | operators-ir-lean
+== bool | constant | sameBoolAs(i1) | operators-ir-lean
+== bool | wasm32 | sameBool(i1,i1) | operators-wasm-ir-lean
+!= bool | variables | otherBool(i1,i1) | operators-ir-lean
+!= bool | constant | otherBoolThan(i1) | operators-ir-lean
+!= bool | wasm32 | otherBool(i1,i1) | operators-wasm-ir-lean
+&& bool | variables | both(i1,i1) | operators-ir-lean
+&& bool | constant | bothWith(i1) | operators-ir-lean
+&& bool | wasm32 | both(i1,i1) | operators-wasm-ir-lean
+|| bool | variables | either(i1,i1) | operators-ir-lean
+|| bool | constant | eitherWith(i1) | operators-ir-lean
+|| bool | wasm32 | either(i1,i1) | operators-wasm-ir-lean
+! bool | variables | opposite(i1) | operators-ir-lean
+! bool | constant | oppositeOfTrue() | operators-ir-lean
+! bool | wasm32 | opposite(i1) | operators-wasm-ir-lean

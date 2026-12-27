@@ -4,12 +4,12 @@
 # the boundary values in scripts/proof/NAME-agree/Table.lean: the generator is not proved,
 # so this is the check on it. The C is compiled with undefined behaviour fatal.
 #   rules-agree.sh NAME PREFIX QUALIFIER MIN_ROWS
-# NAME is the Lean file in the runtime folder without `.lean`, with `_` for `-`.
+# NAME is the Lean file in the runtime folder without `.lean`, with `_` for `-`. SOURCE names a file elsewhere.
 set -euo pipefail
 name="$1" prefix="$2" qualifier="$3" least="$4"
 root=$(cd "$(dirname "$0")/../.." && pwd)
 here="$root/scripts/proof/${name//_/-}-agree"
-source="$root/src/toolchain/compiler/runtime/$name.lean"
+source="$root/${SOURCE:-src/toolchain/compiler/runtime/$name.lean}"
 out="$root/target/proof/${name//_/-}-agree"
 ELAN_TOOLCHAIN="$(cat "$root/src/toolchain/benchmarks/proof/tools/lean-toolchain")"
 export ELAN_TOOLCHAIN

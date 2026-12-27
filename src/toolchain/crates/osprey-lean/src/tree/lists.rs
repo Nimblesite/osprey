@@ -104,7 +104,7 @@ pub(super) fn body(
         );
         return Err(refused(cx.def, why));
     }
-    let builds = builds(cx, walk, walk.step);
+    let builds = builds(walk, walk.step);
     if builds && cx.def.result.named_values().is_some() {
         maps::walk(cx, walk)?;
     }
@@ -161,15 +161,16 @@ fn add(cx: &Cx<'_>, more: &str) -> String {
     }
 }
 
-/// Whether some branch of `term` puts something before the answer for the rest.
-fn builds(cx: &Cx<'_>, walk: &Walk<'_>, term: &Term) -> bool {
+/// Whether [`step`] puts something in `out` on some way through `term`: before the answer for the rest of the list,
+/// however deep inside an `if`, a `match` or a `let` that answer stands.
+fn builds(walk: &Walk<'_>, term: &Term) -> bool {
     match term {
-        Term::Binary(Op::Cons | Op::Append, _, rest) => {
-            walk.goes_on(cx.def, rest).is_some() || builds(cx, walk, rest)
+        Term::Binary(op, _, rest) if mentions(rest, walk.rest) => {
+            matches!(op, Op::Cons | Op::Append) || builds(walk, rest)
         }
-        Term::If(_, yes, no) => builds(cx, walk, yes) || builds(cx, walk, no),
-        Term::Let(_, _, body) => builds(cx, walk, body),
-        Term::Match(_, arms) => arms.iter().any(|(_, arm)| builds(cx, walk, arm)),
+        Term::If(_, yes, no) => builds(walk, yes) || builds(walk, no),
+        Term::Let(_, _, body) => builds(walk, body),
+        Term::Match(_, arms) => arms.iter().any(|(_, arm)| builds(walk, arm)),
         _ => false,
     }
 }
@@ -238,7 +239,7 @@ fn step(
             cx.def,
             "it does more with the rest of the list than go on with it",
         )),
-        answer if builds(cx, walk, walk.step) => {
+        answer if builds(walk, walk.step) => {
             if !nothing(answer) {
                 out.push(add(cx, &cx.own(scope, answer, &cx.def.result)?));
             }
@@ -265,6 +266,8 @@ fn before(cx: &Cx<'_>, scope: &Scope, op: Op, one: &Term) -> Result<String, Refu
                 format!("out.push({one});")
             })
         }
+        // Nothing before the rest is nothing to do.
+        Op::Append if nothing(one) => Ok(String::new()),
         Op::Append => Ok(add(cx, &cx.own(scope, one, &cx.def.result)?)),
         Op::Or => Ok(leave(&cx.own(scope, one, &Ty::Bool)?, true)),
         Op::And => {
