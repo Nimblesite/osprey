@@ -154,6 +154,8 @@ def compare(n):
 
 POINTER = ["ptr (ptr)", "%p: !llvm.ptr", "ptr"]
 """A function from an address to an address."""
+READER = ["i64 (ptr)", "%p: !llvm.ptr", "ptr"]
+"""A function from an address to a number."""
 RMW = ["i64 (ptr, i64)", "%p: !llvm.ptr, %v: i64", "ptr,i64"]
 """A pointer and the value an atomicrmw combines into it."""
 
@@ -166,7 +168,7 @@ def atomic(n):
 def copied_cases():
     """An argument passed as a copy: the callee may write to it and the caller must not see that."""
     reason = "an argument passed as a copy (byval) is outside the subset"
-    each(["llvm.byval", "llvm.inalloca", "llvm.preallocated"], lambda kind: lean('%0 = "llvm.call"(%p) <{arg_attrs = [{llvm.align = 8 : i64, ' + kind + ' = i64}], ' + CALL + ', callee = @f}> : (!llvm.ptr) -> i64 ' + RET, ["i64 (ptr)", "%p: !llvm.ptr", "ptr"]), lambda kind: refused(reason, ["i64 (ptr)", "%p: !llvm.ptr", "ptr"]))
+    each(["llvm.byval", "llvm.inalloca", "llvm.preallocated"], lambda kind: lean('%0 = "llvm.call"(%p) <{arg_attrs = [{llvm.align = 8 : i64, ' + kind + ' = i64}], ' + CALL + ', callee = @f}> : (!llvm.ptr) -> i64 ' + RET, READER), lambda _: refused(reason, READER))
     expect(join(mapList([Ir.ArrayAttr(data=[Ir.UnitAttr()]), Ir.UnitAttr()], lambda attrs: shown(Promises.shared(promising("call", "arg_attrs", attrs)))), "|"), "|")
     kept_apart = '"llvm.func"() <{arg_attrs = [{}, {llvm.byval = i64}], function_type = !llvm.func<i64 (i64, ptr)>, sym_name = "f"}> ({ ^bb0(%a: i64, %p: !llvm.ptr): "llvm.return"(%a) : (i64) -> () }) : () -> ()'
     expect(translated(module([kept_apart]), [], False, False), "-- @f: REFUSED: " + reason + " | def fn0 : Func := ⟨[]⟩ | " + names("i64,ptr"))
@@ -328,7 +330,7 @@ def aggregate_cases():
     start = lambda kind, type_: '%s = "llvm.mlir.' + kind + '"() : () -> ' + type_ + " "
     fill = lambda type_, at: '%t = "llvm.insertvalue"(%s, %a)' + at + " : (" + type_ + ", i64) -> " + type_ + " "
     first = " <{position = array<i64: 0>}>"
-    each(["undef", "poison"], lambda kind: lean(start(kind, pair) + fill(pair, first) + '%0 = "llvm.extractvalue"(%t) <{position = array<i64: 0>}> : (' + pair + ") -> i64 " + RET, PAIR), lambda kind: accepted("0, 1", [".undef 2", ".insert 3 2 0 0", ".extract 4 3 0"], ret(4), PAIR))
+    each(["undef", "poison"], lambda kind: lean(start(kind, pair) + fill(pair, first) + '%0 = "llvm.extractvalue"(%t) <{position = array<i64: 0>}> : (' + pair + ") -> i64 " + RET, PAIR), lambda _: accepted("0, 1", [".undef 2", ".insert 3 2 0 0", ".extract 4 3 0"], ret(4), PAIR))
     expect(lean(start("undef", pair) + fill(pair, "") + RET, PAIR), refused("an insertvalue without position", PAIR))
     unfit = ["i64", "!llvm.struct<(i64)>", "!llvm.struct<(i64, i64)>", "!llvm.struct<(i64, i1, i8)>", "!llvm.struct<(i1, i1)>", "!llvm.struct<(ptr, i1)>", "!llvm.struct<(i64, ptr)>"]
     each(unfit, lambda type_: lean(start("undef", type_) + RET, PAIR), lambda _: refused("an undefined value that is not a word and its flags", PAIR))
@@ -396,7 +398,7 @@ def terminator_cases():
 def module_cases():
     """Function selection by prefix, signature names, and coverage rows."""
     same = RETURN_A
-    expect(translated(module([func("keep_one", "i64 (i64)", "%a: i64", same), func("drop", "i64 (i64)", "%a: i64", same), func("keep_two", "ptr (ptr)", "%p: !llvm.ptr", '"llvm.return"(%p) : (!llvm.ptr) -> ()')]), ["keep"], False, False), "/-- `@keep_one` -/ | def fn0 : Func := ⟨[ |   ⟨[0], [], |     .ret (some 0)⟩]⟩ | -- @drop: not requested | def fn1 : Func := ⟨[]⟩ | /-- `@keep_two` -/ | def fn2 : Func := ⟨[ |   ⟨[0], [], |     .ret (some 0)⟩]⟩ | def module : Module := ⟨[fn0, fn1, fn2]⟩ | def «keep_one» : Nat := 0 | def «drop» : Nat := 1 | def «keep_two» : Nat := 2 | def «keep_one(i64)» : Nat := 0 | def «drop(i64)» : Nat := 1 | def «keep_two(ptr)» : Nat := 2")
+    expect(translated(module([func("keep_one", "i64 (i64)", "%a: i64", same), func("drop", "i64 (i64)", "%a: i64", same), func("keep_two", at(POINTER, 0), at(POINTER, 1), '"llvm.return"(%p) : (!llvm.ptr) -> ()')]), ["keep"], False, False), "/-- `@keep_one` -/ | def fn0 : Func := ⟨[ |   ⟨[0], [], |     .ret (some 0)⟩]⟩ | -- @drop: not requested | def fn1 : Func := ⟨[]⟩ | /-- `@keep_two` -/ | def fn2 : Func := ⟨[ |   ⟨[0], [], |     .ret (some 0)⟩]⟩ | def module : Module := ⟨[fn0, fn1, fn2]⟩ | def «keep_one» : Nat := 0 | def «drop» : Nat := 1 | def «keep_two» : Nat := 2 | def «keep_one(i64)» : Nat := 0 | def «drop(i64)» : Nat := 1 | def «keep_two(ptr)» : Nat := 2")
     expect(translated(module([func("id$mono", "i64 (i64)", "%a: i64", same), func("twin", "i64 (i64)", "%a: i64", same), func("other", "i64 (i64)", "%a: i64", same), func("nothing", "void ()", "", '"llvm.return"() : () -> ()')]), [], False, False), "/-- `@id$mono` -/ | def fn0 : Func := ⟨[ |   ⟨[0], [], |     .ret (some 0)⟩]⟩ | /-- `@twin` -/ | def fn1 : Func := ⟨[ |   ⟨[0], [], |     .ret (some 0)⟩]⟩ | /-- `@other` -/ | def fn2 : Func := ⟨[ |   ⟨[0], [], |     .ret (some 0)⟩]⟩ | /-- `@nothing` -/ | def fn3 : Func := ⟨[ |   ⟨[], [], |     .ret none⟩]⟩ | def module : Module := ⟨[fn0, fn1, fn2, fn3]⟩ | def «id$mono» : Nat := 0 | def «twin» : Nat := 1 | def «other» : Nat := 2 | def «nothing» : Nat := 3 | def «id(i64)» : Nat := 0 | def «twin(i64)» : Nat := 1 | def «other(i64)» : Nat := 2 | def «nothing()» : Nat := 3")
     return expect(translated(module([func("good", part(PAIR, 0), part(PAIR, 1), '%0 = "llvm.add"(%a, %b) : (i64, i64) -> i64 %k = "llvm.mlir.constant"() <{value = 1 : i64}> : () -> i64 ' + RET), func("bad", "i64 (i64)", "%a: i64", '%0 = "llvm.intr.ushl.sat"(%a, %a) : (i64, i64) -> i64 "llvm.return"(%0) : (i64) -> ()'), func("skipped", "f64 (f64)", "%a: f64", '"llvm.return"(%a) : (f64) -> ()')]), ["good", "bad"], False, True), "IR-LEAN-COVERAGE\t2\t1\tgood\tgood(i64,i64) | IR-LEAN-COVERAGE\t2\t0\tbad\tbad(i64) | IR-LEAN-COVERAGE\t1\t0\tskipped\tskipped(other)")
 

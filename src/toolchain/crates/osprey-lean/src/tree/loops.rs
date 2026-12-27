@@ -1,8 +1,8 @@
 //! A definition that ends each step by answering or by starting again: one loop.
 
-use super::emit::Lines;
-use super::types::{mentions, Cx, Scope};
-use super::{lists, Def, Term, Ty};
+use super::emit::{Arm, Lines};
+use super::types::{mentions, Cx, Held, Scope};
+use super::{lists, Def, Pattern, Term, Ty};
 use crate::refusal::Refusal;
 use crate::rust_names::spelled;
 
@@ -107,4 +107,66 @@ pub(super) fn next<'t>(
         _ => out.push(format!("({}) = ({});", names.join(", "), values.join(", "))),
     }
     Ok(())
+}
+
+/// A list that a loop takes one item from in each round.
+pub(super) struct Taken<'t> {
+    list: &'t str,
+    first: &'t Pattern,
+    rest: &'t Pattern,
+    empty: &'t Term,
+    step: &'t Term,
+}
+
+impl Cx<'_> {
+    /// The names of the first and the rest, when `value` is the list that each round of a loop takes one item from.
+    pub(super) fn takes<'t>(
+        &self,
+        scope: &Scope,
+        value: &'t Term,
+        ty: &Ty,
+        arms: &'t [(Pattern, Term)],
+    ) -> Option<Taken<'t>> {
+        let (Term::Name(list), [(Pattern::Empty, empty), (Pattern::Cons(first, rest), step)]) =
+            (value, arms)
+        else {
+            return None;
+        };
+        let place = self.def.params.iter().position(|(name, _)| name == list)?;
+        let changes = changing(self.def)?.contains(&place) && ty.named_values().is_none();
+        let own = matches!(scope.find(list), Some((_, Held::Value)));
+        let read = mentions(empty, list) || mentions(step, list);
+        (changes && own && !read).then_some(Taken {
+            list,
+            first,
+            rest,
+            empty,
+            step,
+        })
+    }
+
+    /// `if` the list is empty the one arm, else its first item comes off and the other arm has both.
+    pub(super) fn taking(
+        &self,
+        scope: &Scope,
+        taken: &Taken<'_>,
+        item: &Ty,
+        out: &mut Lines,
+        body: &mut Arm<'_>,
+    ) -> Result<(), Refusal> {
+        let list = spelled(taken.list);
+        out.push(format!("if {list}.is_empty() {{"));
+        body(scope, taken.empty, out)?;
+        let after = out.otherwise();
+        let (first, scope) = self.inner(scope, taken.first, item, Held::Value, taken.step)?;
+        out.push(format!("let {first} = {list}.remove(0);"));
+        let all = Ty::List(Box::new(item.clone()));
+        let (rest, scope) = self.pattern(&scope, taken.rest, &all, Held::Value, taken.step)?;
+        if rest != "_" {
+            out.push(format!("let {rest} = {list};"));
+        }
+        body(&scope, taken.step, out)?;
+        out.close(after);
+        Ok(())
+    }
 }

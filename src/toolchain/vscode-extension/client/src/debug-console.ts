@@ -44,7 +44,6 @@ const XCODE_ADAPTER =
   /\/Contents\/Developer\/|^\/Library\/Developer\/CommandLineTools\//;
 
 /** Never let an older adapter silently ignore a requested terminal. */
-// overwatch:ignore internalConsole is VS Code's own console mode, the only one that needs nothing of the adapter
 export async function resolveDebugConsole(
   config: ConsoleConfiguration,
   adapter: string,

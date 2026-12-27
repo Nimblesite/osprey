@@ -270,7 +270,7 @@ _test_proof_guard:
 # interval rules of `@osprey/bounded`, and the compiler's own C record arithmetic and constant folding ([MATH-CODE-RUST]), and the
 # checked arithmetic of every program ([MATH-CODE-LLVM]). Each imports the file
 # that the shipped code is generated from.
-.PHONY: _test_overwatch_proofs _test_interval_proofs _test_interval_hull_proofs _test_layout_proofs _test_type_rules_proofs _test_positivity_proofs _test_fold_proofs _test_list_cursor_math_proofs _test_checked_math_proofs _test_exact_arithmetic_proofs _test_divisor_math_proofs _test_arc_count_proofs _test_list_rules_proofs _test_process_rules_proofs _test_process_table_proofs _test_host_rules_proofs _test_deadline_rules_proofs _test_wait_rules_proofs _test_channel_rules_proofs _test_gpu_fault_rules_proofs
+.PHONY: _test_overwatch_proofs _test_interval_proofs _test_interval_hull_proofs _test_layout_proofs _test_type_rules_proofs _test_positivity_proofs _test_fold_proofs _test_list_cursor_math_proofs _test_checked_math_proofs _test_exact_arithmetic_proofs _test_divisor_math_proofs _test_wide_math_proofs _test_arc_count_proofs _test_list_rules_proofs _test_process_rules_proofs _test_process_table_proofs _test_host_rules_proofs _test_deadline_rules_proofs _test_wait_rules_proofs _test_channel_rules_proofs _test_gpu_fault_rules_proofs
 _test_overwatch_proofs:
 	bash scripts/proof/source-proofs.sh overwatch src/osprey/packages/overwatch/src/score_math.lean ScoreMathProofs.lean
 	$(call with_proofs,overwatch)/proof-guard.sh --audit _test_overwatch_proofs
@@ -305,6 +305,7 @@ _test_gpu_fault_rules_proofs:
 	bash scripts/proof/source-proofs.sh gpu-fault-rules src/toolchain/compiler/runtime/gpu_fault_rules.lean GpuFaultRulesProofs.lean Int64Facts.lean
 	bash scripts/proof/source-breaks.sh gpu-fault-rules src/toolchain/compiler/runtime/gpu_fault_rules.lean GpuFaultRulesProofs.lean scripts/proof/gpu-fault-rules-breaks.txt
 	$(call with_proofs,gpu-fault-rules)/proof-guard.sh --audit _test_gpu_fault_rules_proofs
+	bash scripts/proof/rules-agree.sh gpu_fault_rules osp_gpu_fault_ OSP_GPU_FAULT_RULE 1600
 # When a deadline ends a fiber's work, held the same way.
 _test_deadline_rules_proofs:
 	bash scripts/proof/source-proofs.sh deadline-rules src/toolchain/compiler/runtime/deadline_rules.lean DeadlineRulesProofs.lean
@@ -315,6 +316,7 @@ _test_deadline_rules_proofs:
 _test_wait_rules_proofs:
 	bash scripts/proof/source-proofs.sh wait-rules src/toolchain/compiler/runtime/wait_rules.lean WaitRulesProofs.lean Int64Facts.lean
 	$(call with_proofs,wait-rules)/proof-guard.sh --audit _test_wait_rules_proofs
+	bash scripts/proof/rules-agree.sh wait_rules osp_wait_ OSP_WAIT_RULE 2700
 # The host builtins' and the checked FFI memory's rules, held the same way.
 _test_host_rules_proofs:
 	bash scripts/proof/source-proofs.sh host-rules src/toolchain/compiler/runtime/host_rules.lean HostRulesProofs.lean Int64Facts.lean
@@ -348,12 +350,16 @@ _test_exact_arithmetic_proofs:
 _test_divisor_math_proofs:
 	bash scripts/proof/source-proofs.sh divisor-math src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean DivisorMathProofs.lean llvm_ops.lean src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean CheckedMathProofs.lean
 	$(call with_proofs,divisor-math)/proof-guard.sh --audit _test_divisor_math_proofs
+_test_wide_math_proofs:
+	bash scripts/proof/source-proofs.sh wide-math src/toolchain/crates/osprey-codegen/src/arithmetic/wide_math.lean WideMathProofs.lean llvm_ops.lean
+	$(call with_proofs,wide-math)/proof-guard.sh --audit _test_wide_math_proofs
 _test_layout_proofs:
 	bash scripts/proof/source-proofs.sh layout src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean LayoutMathProofs.lean
 	$(call with_proofs,layout)/proof-guard.sh --audit _test_layout_proofs
 _test_arc_count_proofs:
 	bash scripts/proof/source-proofs.sh arc-count src/toolchain/compiler/runtime/arc_count.lean ArcCountProofs.lean
 	$(call with_proofs,arc-count)/proof-guard.sh --audit _test_arc_count_proofs
+	bash scripts/proof/rules-agree.sh arc_count osp_count_ OSP_ARC_COUNT 64
 
 # [PROOF-KERNEL-NAMES] [PROOF-KERNEL-ATTACK] The proof kernel goes by what a name declares, never by
 # the name, and a change to its trusted code since KERNEL_BASE comes with a test that attacks it.
@@ -510,7 +516,7 @@ _test_proof_coverage: _proof_coverage_reports
 	target/release/proof-coverage kinds
 
 _proof_coverage_reports: _proof_coverage_tools
-	OSPREY_PREBUILT=1 bash scripts/proof/score-run.sh
+	OSPREY_PREBUILT=1 bash scripts/proof/score-run.sh $(if $(SCORE_PARTS),--join $(SCORE_PARTS))
 
 # [COVERAGE-PER-PROJECT] Writes each project's measured figures into its node of
 # coverage-thresholds.json, so no figure is ever typed by hand.
@@ -542,20 +548,46 @@ _test_proof_unicode:
 
 .PHONY: _test_proof_ci $(PROOF_BATCH_TARGETS) $(PROOF_CORPUS_TARGETS)
 
-# [MATH-CODE-ORACLE] Every tracked .lean file outside the proof corpora is a math source:
+# [MATH-CODE-ORACLE] Every tracked .lean file that becomes an Osprey module:
 # Lean must accept it and compute the same bits as the generated Osprey modules. A Lean
 # proof file belongs under src/toolchain/benchmarks/proof/, never under docs/.
 # [MATH-CODE-RUST-AGREES] The Rust target of the generator is not proved. Lean runs every definition the compiler's
 # Rust is generated from, the generated Rust runs the same inputs, and each answer must be the same; a file of
 # shapes the target must spell without changing their meaning goes through the same check, and a planted change
 # to the generated Rust must fail it. A test of those inputs, not a proof for all inputs.
-RUST_FROM_LEAN := src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean src/toolchain/crates/osprey-lean/tests/agree_cases.lean
+RUST_FROM_LEAN := src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean src/toolchain/crates/osprey-lean/tests/agree_cases.lean
 .PHONY: _test_rust_agrees_with_lean
 _test_rust_agrees_with_lean:
 	@for source in $(RUST_FROM_LEAN); do bash scripts/proof/rust-agrees-with-lean.sh "agree-$$(basename $$source .lean)" $$source || exit 1; done
 	@if PLANT='s/wrapping_sub/wrapping_add/' bash scripts/proof/rust-agrees-with-lean.sh agree-plant $(firstword $(RUST_FROM_LEAN)) > /dev/null 2>&1; then \
 	  echo "FAIL: a planted change to the generated Rust went unnoticed" >&2; exit 1; \
 	else echo "ok a planted change to the generated Rust is caught"; fi
+
+# [MATH-CODE-C] The same for one definition of each thing the C target writes, shifts of negative numbers among them.
+.PHONY: _test_c_agrees_with_lean
+_test_c_agrees_with_lean:
+	SOURCE=src/toolchain/crates/osprey-lean/tests/c_cases.lean bash scripts/proof/rules-agree.sh c_cases t_ static 880
+
+# [MATH-CODE-TREE-AGREES] The same for the sources over types, lists and maps: the checker's own two, then the shapes and
+# reading traps in tree_cases.lean, then each shape that once came out wrong. A planted change has to fail.
+CHECKER_TREES := src/toolchain/crates/osprey-types/src
+.PHONY: _test_trees_agree_with_lean
+_test_trees_agree_with_lean:
+	bash scripts/proof/trees-agree-with-lean.sh agree-type-rules Ty=Type $(CHECKER_TREES)/type_rules.lean
+	bash scripts/proof/trees-agree-with-lean.sh agree-positivity Ty=Type $(CHECKER_TREES)/effect_rows/positivity.lean $(CHECKER_TREES)/type_rules.lean
+	bash scripts/proof/trees-agree-with-lean.sh agree-tree-cases - src/toolchain/crates/osprey-lean/tests/tree_cases.lean
+	bash scripts/proof/tree-holes.sh
+	@if PLANT='s/any\(\|/all(|/' bash scripts/proof/trees-agree-with-lean.sh agree-tree-plant Ty=Type $(CHECKER_TREES)/type_rules.lean 2>&1 | grep -q "does not answer what Lean answers"; then \
+	  echo "ok a planted change to the generated Rust is caught"; \
+	else echo "FAIL: a planted change to the generated Rust went unnoticed" >&2; exit 1; fi
+
+# [MATH-CODE-LLVM] The same for the IR of checked arithmetic and of the list cursor, at every width.
+.PHONY: _test_llvm_agrees_with_lean
+_test_llvm_agrees_with_lean:
+	bash scripts/proof/llvm-agrees-with-lean.sh
+	@if PLANT='s/icmp ult/icmp ule/' bash scripts/proof/llvm-agrees-with-lean.sh 2>&1 | grep -q "does not answer what Lean answers"; then \
+	  echo "ok a planted change to the generated IR is caught"; \
+	else echo "FAIL: a planted change to the generated IR went unnoticed" >&2; exit 1; fi
 
 .PHONY: _test_math_oracle
 _test_math_oracle:

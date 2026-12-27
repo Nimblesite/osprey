@@ -13,6 +13,7 @@ mod maps;
 mod names;
 mod owned;
 mod read;
+mod size;
 mod terms;
 mod types;
 mod values;
@@ -187,5 +188,6 @@ pub fn generate_trees(
     module.imported = (module.types.len(), module.defs.len());
     read::module(&lex::lex(source)?, &mut module)?;
     names::check(&module)?;
+    size::check(&module)?;
     emit::rust(&file, &module, style)
 }

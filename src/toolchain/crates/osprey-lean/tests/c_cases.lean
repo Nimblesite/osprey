@@ -1,6 +1,7 @@
 /-! [MATH-CODE-C] One definition for each thing the C target writes. `c_target.rs`
 compiles the C made from this file and holds it to Rust's own integer
-operations on every pair of the boundary values. -/
+operations on every pair of the boundary values, and `c-cases-agree` to what
+Lean itself answers. -/
 
 namespace Cases
 
@@ -29,5 +30,11 @@ def choose (flag : Bool) (a unused : Int64) : Int64 :=
 /-- An `if` whose test is an equality: clang refuses one in two parentheses. -/
 def same (a b : Int64) : Int64 :=
   if a == b then 1 else 0
+
+/-- Lean shifts by the count modulo 64, also when it is negative. -/
+def shiftedLeft (a b : Int64) : Int64 := a <<< b
+
+/-- The sign fills the places that a shift to the right leaves free. -/
+def shiftedRight (a b : Int64) : Int64 := a >>> b
 
 end Cases

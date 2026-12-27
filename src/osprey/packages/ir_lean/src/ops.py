@@ -130,12 +130,12 @@ def position(op: Ir.Operation, what: str):
             return Error(message=f"{what} without position")
 
 
-def extractvalue(scope: Types.Scope, op: Ir.Operation):
+def extractvalue(scope: Types.Scope, op):
     """`llvm.extractvalue`: read one field from an aggregate pair."""
     return andThen(position(op, "an extractvalue"), lambda i: andThen(result(scope, op), lambda d: andThen(operand(scope, op, 0), lambda a: Success(value=f".extract {d} {a} {i}"))))
 
 
-def is_flag(attr) -> bool:
+def is_flag(attr):
     """Whether `attr` is `i1`."""
     match attr:
         case Ir.IntegerType(width=width):
@@ -144,7 +144,7 @@ def is_flag(attr) -> bool:
             return False
 
 
-def flags_from(elements, i) -> bool:
+def flags_from(elements, i):
     """Whether the field at `i` and all after it are flags."""
     match listGet(elements, i):
         case Success(value=field):
@@ -153,7 +153,7 @@ def flags_from(elements, i) -> bool:
             return True
 
 
-def flagged(attr) -> bool:
+def flagged(attr):
     """Whether `attr` is a struct of one word and then flags, which `LlvmSubset.Val.pair` holds."""
     match attr:
         case Ir.LLVMStructType(elements=elements):
@@ -174,7 +174,7 @@ def undef(scope: Types.Scope, op: Ir.Operation):
         return Error(message="an undefined value that is not a word and its flags")
 
 
-def insertvalue(scope: Types.Scope, op: Ir.Operation):
+def insertvalue(scope: Types.Scope, op):
     """`llvm.insertvalue`: one more field of a word and its flags."""
     if not flagged(unwrap_or(listGet(op.result_types, 0), Ir.UnitAttr())):
         return Error(message="an insertvalue into something that is not a word and its flags")
