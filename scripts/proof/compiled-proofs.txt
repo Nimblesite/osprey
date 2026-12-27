@@ -13,7 +13,7 @@ bounds-phi-ir-lean | EmittedBoundsPhiMod | src/osprey/examples/proof/safety/boun
 bounded-intervals-ir-lean | EmittedBoundedIntervalsMod | src/osprey/examples/proof/safety/bounded_intervals arc | __osp_7x626f756e646564_6x426f756e6473_ __osp_7x626f756e646564_12x496e74657276616c4d617468_ __osp_13x626f756e6465645f70726f6f66_ | EmittedBoundedIntervals
 deadline-ir-lean | EmittedDeadlineMod | src/osprey/examples/proof/safety/deadline_poll.osp arc | --allow-declared spin __fiber_thunk_ __fiber_deadline_ timedSpin timedBoxed | EmittedDeadlineChecks
 deadline-gc | EmittedDeadlineMod | src/osprey/examples/proof/safety/deadline_poll.osp gc | --allow-declared spin __fiber_thunk_ __fiber_deadline_ timedSpin timedBoxed | EmittedDeadlineGcChecks
-tco-inline-ir-lean | EmittedTcoInlineMod | src/osprey/examples/proof/safety/tco_and_inline.osp arc | checkPos tailSumList tailGrowList tailCarried earlier predictRow aliasFold codedGuard atHelper scanViaHelper main | EmittedTcoAndInline
+tco-inline-ir-lean | EmittedTcoInlineMod | src/osprey/examples/proof/safety/tco_and_inline.osp arc | checkPos tailSumList tailGrowList tailCarried earlier predictRow aliasFold codedGuard atHelper scanViaHelper main | EmittedTcoAndInline EmittedTailSumList
 loop-records-ir-lean | EmittedLoopRecordsMod | src/osprey/examples/proof/safety/loop_records.osp arc | step bump run main | EmittedLoopRecords
 list-fusion-ir-lean | EmittedListFusionMod | src/osprey/examples/proof/safety/list_fusion.osp arc | sumFiltered sumMapped sumChain countFiltered tallyMapped main | EmittedListFusion
 short-circuit-ir-lean | EmittedShortCircuitMod | src/osprey/examples/proof/safety/short_circuit.osp arc | allAbove anyAbove osp.seq.Triple sameTriple main | EmittedShortCircuit
