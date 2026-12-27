@@ -3,7 +3,7 @@
 
 use super::{refused, Def, Module, Pattern, Term};
 use crate::refusal::Refusal;
-use crate::rust_names::spelled;
+use crate::rust_names::{spelled, unusable};
 
 /// The names the generated Rust binds by itself.
 const WRITTEN: &[&str] = &["out", "longer"];
@@ -23,6 +23,7 @@ pub(super) fn check(module: &Module) -> Result<(), Refusal> {
         }
         let mut scope: Vec<String> = module.defs.iter().map(|def| spelled(&def.name)).collect();
         scope.extend(WRITTEN.iter().chain(BUILT_IN).map(|name| spelled(name)));
+        let _own = usable(def, &def.name)?;
         for (name, _) in &def.params {
             bind(def, &mut scope, name)?;
         }
@@ -38,8 +39,20 @@ fn taken(def: &Def, name: &str) -> Refusal {
     )
 }
 
-fn bind(def: &Def, scope: &mut Vec<String>, name: &str) -> Result<(), Refusal> {
+/// Refuse a name that Rust cannot spell or keeps for itself.
+fn usable(def: &Def, name: &str) -> Result<String, Refusal> {
     let rust = spelled(name);
+    match unusable(&rust) {
+        Some((_, why)) => Err(refused(
+            def,
+            format_args!("`{name}` would be `{rust}`, and {why}"),
+        )),
+        None => Ok(rust),
+    }
+}
+
+fn bind(def: &Def, scope: &mut Vec<String>, name: &str) -> Result<(), Refusal> {
+    let rust = usable(def, name)?;
     if scope.contains(&rust) {
         return Err(taken(def, name));
     }
