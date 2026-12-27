@@ -116,10 +116,20 @@ fn a_let_ends_where_the_next_line_starts() {
     holds(has, &["all.iter().any(|one| one == name)"]);
 }
 
+#[test]
+fn an_arm_belongs_to_the_match_it_lines_up_with() {
+    let inner = "      | 1 => 10\n      | _ => 11\n";
+    let head = "def f (a b : UInt32) : UInt32 :=\n  match a with\n    | 0 => match b with\n";
+    let own = generated(&[head, inner, "    | _ => 20\n"].concat());
+    let written = "def f (a b : UInt32) : UInt32 :=\n  match a with\n    | 0 => (match b with\n      | 1 => 10\n      | _ => 11)\n    | _ => 20\n";
+    assert_eq!(own, generated(written));
+    assert!(own.contains("_ => {\n            20"), "{own}");
+}
+
 /// `List (String × T)` is a sorted map in Rust. These keep it what Lean's list is.
 #[test]
 fn a_list_of_named_values_keeps_every_name() {
-    let kept = "def renamed (to : UInt32) (entry : String × UInt32) : String × UInt32 := match entry with\n  | (name, id) => if id == 0 then (name, to) else entry\n\ndef each (to : UInt32) (all : List (String × UInt32)) : List (String × UInt32) := match all with\n  | [] => []\n  | entry :: rest => renamed to entry :: each to rest\n\ndef only (id : UInt32) (all : List (String × UInt32)) : List (String × UInt32) := match all with\n  | [] => []\n  | (name, own) :: rest => if own == id then (name, own) :: only id rest else only id rest\n\ndef upto (stop : String) (all : List (String × UInt32)) : List (String × UInt32) := match all with\n  | [] => []\n  | entry :: rest => match entry with\n    | (name, id) => if name == stop then [] else (name, id) :: upto stop rest\n\ndef one (name : String) : List (String × UInt32) := [(name, 1)]\n";
+    let kept = "def renamed (to : UInt32) (entry : String × UInt32) : String × UInt32 := match entry with\n  | (name, id) =>\n    let next := to\n    if id == 0 then (name, next) else entry\n\ndef each (to : UInt32) (all : List (String × UInt32)) : List (String × UInt32) := match all with\n  | [] => []\n  | entry :: rest => renamed to entry :: each to rest\n\ndef only (id : UInt32) (all : List (String × UInt32)) : List (String × UInt32) := match all with\n  | [] => []\n  | (name, own) :: rest => if own == id then (name, own) :: only id rest else only id rest\n\ndef upto (stop : String) (all : List (String × UInt32)) : List (String × UInt32) := match all with\n  | [] => []\n  | entry :: rest => match entry with\n    | (name, id) => if name == stop then [] else (name, id) :: upto stop rest\n\ndef one (name : String) : List (String × UInt32) := [(name, 1)]\n";
     holds(
         kept,
         &[
