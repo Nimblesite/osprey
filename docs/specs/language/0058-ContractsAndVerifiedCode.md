@@ -21,6 +21,7 @@ Five architectural gaps prevent everyday Osprey programs from matching—and sur
 - **`[VERIFY-DISCIPLINE]` Zero theory in compiler crates:** All verification logic (contract parsing, AST embedding, obligation generation, falsification, decision procedures, SMT proof reconstruction, kernel invocation) lives in Osprey discipline packages per [0050-TypeDisciplines.md](0050-TypeDisciplines.md). Rust compiler crates expose only theory-agnostic seams (canonical AST export, opaque effect-discipline signature tags, checker execution). `discipline_purity.rs` remains green; the canonical AST is never modified for verification or any flavor.
 - **`[VERIFY-PLUGGABLE]` One system among many:** The `@requires`/`@ensures`/`@law` notation in this specification belongs to the `contracts` package, not to Osprey. It is never promoted to language syntax, holds no privilege over a user's own guarantee system, and can be replaced or forked by one with a different notation or logic ([TYPES-DISCIPLINE-PLUGGABLE](0050-TypeDisciplines.md#guarantees-are-pluggable-never-baked-in-types-discipline-pluggable)). It gets its IntelliSense through the same seam as any other package.
 - **`[VERIFY-COMMENTS]` Non-invasive erasure and zero harm:** Contracts, ghost declarations, and proof hints are comment annotations erased before Hindley-Milner checking and codegen. Any file without a `types=` marker compiles byte-for-byte identically ([TYPES-DISCIPLINE-NO-HARM]).
+- **`[VERIFY-AUTOMATIC]` Ordinary contracts need no proof:** The author states what holds and never how to show it. Every obligation goes to the automatic producers first (`[VERIFY-PROVERS-AUTO]`); `@by`, `@assert` and `@proof` exist for what they leave open. The accepted examples made of linear arithmetic, conditions and calls to contracted functions MUST use none of them.
 - **`[VERIFY-KERNEL-ONLY]` de Bruijn criterion:** Only the shared <5,000-LOC proof kernel ([PROOF-KERNEL]) accepts an obligation. Decision procedures, simplifiers, SAT/SMT solvers (Z3, cvc5, CaDiCaL), and AI tactics are strictly untrusted *proof producers*; every result must reconstruct into a kernel-checked term or formally verified certificate (Omega/Cooper, LRAT, Alethe). Unreconstructed `unsat` is never accepted.
 - **`[VERIFY-NO-ESCAPE]` Zero unchecked escape hatches:** User code has no `assume`, `sorry`, `admit`, `@trusted`, or `{:verify false}`. Only contracts on external host/FFI functions (`extern`) may be assumed; every one appears in build output, is recorded in `trusted.json`, and is continuously fuzzed (`[VERIFY-FALSIFY-TRUSTED-FFI]`).
 - **`[VERIFY-REAL-SEMANTICS]` Exact machine semantics:** Executable integers model Osprey's exact 64-bit two's-complement `Int64` with typed `Arith` fault semantics ([0037-ArithmeticEffects.md](0037-ArithmeticEffects.md)), IEEE-754 binary64 floats (`[FLOAT-IEEE-RESULTS]`), and byte-exact UTF-8/NUL-safe strings—never idealized unbounded integers where overflow can occur. Unbounded `MathInt`/`Nat` exist strictly in ghost/spec mode (`[VERIFY-SURFACE-MODES]`) with explicit lossless widening from `Int64`.
@@ -183,7 +184,7 @@ The explicit long forms. Most code needs only the laws and inferred demands of 5
 - **`[VERIFY-SURFACE-PREDICATES]` Total pure predicates:** Literals (`int`, `float`, `bool`, `string`, `MathInt`, `Nat`, `BitVec64`), parameters, `result`, `@old(cell)`, records/tuples/unions, exact `Int64` and unbounded `MathInt`/`Nat` operators, boolean connectives (`&& || ! ==> <==>`), `if`, exhaustive `match`, local `let`, pure verified/`@spec` calls, erased `Seq`/`Set`/`Multiset`/`Map`, bounded executable quantifiers (`forall`/`exists x in lo..hi => p`, `x in xs => p`), and triggered unbounded spec quantifiers (`forall`/`exists x: T => p`). Effectful or `hm` calls in predicates are rejected (`[TYPES-DISCIPLINE-PRINCIPLES-PURE]`).
 - **`[VERIFY-SURFACE-MODES]` Three execution modes:** `exec` (ordinary compiled code; non-interfering with ghost values), `@spec` (pure total math, erased at codegen, executable as test oracle in its decidable fragment), and `@proof`/`@lemma` (ghost proof procedures constructing evidence and manipulating `@tracked` tokens with zero runtime cost).
 - **`[VERIFY-SURFACE-GHOST]` Ghost & linear ghost state:** `// @ghost let v: T = e` (copyable, erased, Verus `Ghost<T>` parity) and `// @tracked let tok: Tok = e` (single-owner linear ghost checked by `[MEM-OWNERSHIP-STATIC]`, Verus `Tracked<T>` parity, zero lifetime syntax).
-- **`[VERIFY-SURFACE-PROOFS]` Structured proof hints:** `// @assert <pred>`, `// @assert <pred> @by(lia|bitvec|nonlinear|compute|induction <v>|smt|lean <thm> from <file>)` (scoped premises), `// @calc { e0 == e1 @by(...) ; <= e2 @by(...) }` (step-isolated transitive chains), and `// @proof <name> from <file.lean>` (exact statement-matched external kernel term).
+- **`[VERIFY-SURFACE-PROOFS]` Structured proof hints:** For obligations the automatic producers leave open (`[VERIFY-AUTOMATIC]`): `// @assert <pred>`, `// @assert <pred> @by(lia|bitvec|nonlinear|compute|induction <v>|smt|lean <thm> from <file>)` (scoped premises), `// @calc { e0 == e1 @by(...) ; <= e2 @by(...) }` (step-isolated transitive chains), and `// @proof <name> from <file.lean>` (exact statement-matched external kernel term).
 - **`[VERIFY-SURFACE-FLAVORS]` Multi-flavor uniformity:** Identical semantics across Default, ML, Python (`# @requires`), and TypeScript using each flavor's line-comment prefix and active flavor parser into the shared canonical AST.
 
 ```osprey
@@ -260,9 +261,26 @@ flowchart LR
 
 ## 9. Layered Untrusted Proof Producers [VERIFY-PROVERS]
 
-Every producer is **untrusted**; only the proof kernel accepts (`[VERIFY-KERNEL-ONLY]`):
+Every producer is **untrusted**; only the proof kernel accepts (`[VERIFY-KERNEL-ONLY]`).
+
+**`[VERIFY-PROVERS-AUTO]` Every obligation is tried automatically.** With no `@by`, an obligation goes through Tiers 1 to 4 in order, and a tier that splits it sends the parts back to Tier 1. An `@by` names one producer and skips the order. For the example below, the author writes the two contract lines and nothing else:
+
+```osprey
+// @requires 0 <= lo && lo <= hi
+// @ensures lo <= result && result <= hi
+fn middle(lo, hi) = lo + intDiv(hi - lo, 2)
+```
+
+The checker asks four things: that `hi - lo` fits `int`, that the sum fits, that `lo <= result`, and that `result <= hi`. `hi - lo` is not negative, so its half `q` satisfies `2 * q <= hi - lo` and `hi - lo <= 2 * q + 1`. All four answers follow from these by adding and rounding inequalities. `intDiv(lo + hi, 2)` is refused, because `lo + hi` can overflow.
+
+- **`[VERIFY-PROVERS-AUTO-BUDGET]` Same source, same answer.** Budgets count steps, splits and evaluated cases, never time, and the order of the search is fixed.
+- **`[VERIFY-PROVERS-AUTO-OPEN]` An open obligation is an error.** It names the contract, the path that reaches it and the facts known there. It gives a counterexample when one is found, and otherwise says that the contract may still be true and which fact would settle it.
+
+The producers, cheapest first:
+
 1. **`[VERIFY-PROVERS-EVAL]` Evaluation (`rfl` / `decide`, `@by(compute)`):** Direct kernel reduction and decidable reflection.
 2. **`[VERIFY-PROVERS-LIA]` Certified LIA (`@by(lia)`):** Pure-Osprey Omega/Cooper procedure (Cooper 1972; [Pugh 1992](https://doi.org/10.1145/135226.135233)) emitting explicit kernel-replayed certificates covering bounds, indexing, and `Int64` overflow without SMT.
+   - **`[VERIFY-PROVERS-LIA-CERT]` Certificates come first.** To show a goal, assume its opposite, multiply the known inequalities by non-negative numbers and add them up until they say `0 <= -1`. Where every coefficient of an inequality has a common divisor, the constant is divided and rounded too, which uses that the values are whole numbers ([Chvátal 1973](https://doi.org/10.1016/0012-365X(73)90167-2)). The certificate is only the list of those steps. Finding it may be slow and is untrusted; checking it is a few additions, done by one function that runs in the kernel under one theorem that it accepts only true goals ([Besson 2007](https://doi.org/10.1007/978-3-540-74464-1_4)). Omega/Cooper elimination runs only when no certificate is found.
 3. **`[VERIFY-PROVERS-SIMPLIFY]` Congruence, Rewriting & Case Split:** Simplifies `if`/`match`/projections, unfolds non-opaque defs to fuel, applies scoped `@broadcast` rules, splits cases, and retries Tiers 1–2.
 4. **`[VERIFY-PROVERS-INDUCTION]` Induction (`@decreases`):** Automatic well-founded and structural induction over recursive definitions and inductives.
 5. **`[VERIFY-PROVERS-BITVEC]` Certified Bit-Vector SAT (`@by(bitvec)`):** Bit-blasts `Int64`/`BitVec64` goals to CaDiCaL and verifies linear-time **LRAT** UNSAT certificates ([Cruz-Filipe et al. CADE 2017](https://doi.org/10.1007/978-3-319-63046-5_14)) inside a formally verified kernel LRAT checker (Lean 4 `bv_decide` parity).
