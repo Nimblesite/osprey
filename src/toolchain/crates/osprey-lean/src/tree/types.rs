@@ -14,6 +14,8 @@ pub(super) enum Held {
     Part,
     /// A borrow of a field that stands in a `Box`.
     Boxed,
+    /// The value itself, which something beside this place reads too.
+    Shared,
 }
 
 /// The names in scope, innermost last.
@@ -24,6 +26,19 @@ impl Scope {
     pub(super) fn with(&self, name: &str, ty: Ty, held: Held) -> Self {
         let mut all = self.clone();
         all.0.push((name.to_owned(), ty, held));
+        all
+    }
+
+    /// This scope where `terms` stand side by side: none of them may take a value that another one reads.
+    pub(super) fn beside<'t>(&self, terms: impl IntoIterator<Item = &'t Term>) -> Self {
+        let terms: Vec<&Term> = terms.into_iter().collect();
+        let mut all = self.clone();
+        for (name, ty, held) in &mut all.0 {
+            let readers = terms.iter().filter(|term| mentions(term, name)).count();
+            if *held == Held::Value && !ty.copied() && readers > 1 {
+                *held = Held::Shared;
+            }
+        }
         all
     }
 
@@ -103,6 +118,10 @@ impl Cx<'_> {
             Term::Name(name) => scope.find(name).map(|(ty, _)| ty.clone()),
             Term::Text(_) => Some(Ty::Text),
             Term::Word(_) => Some(Ty::Word),
+            Term::Call(name, arguments) if name == "lookup" => {
+                let map = self.type_of(scope, arguments.first()?)?;
+                Some(Ty::Option(Box::new(map.named_values()?.clone())))
+            }
             Term::Call(name, _) => self.result_of(scope, name),
             Term::List(items) => {
                 let item = self.type_of(scope, items.first()?)?;
@@ -137,7 +156,7 @@ impl Cx<'_> {
 /// How a name bound inside a value that is held as `held` holds its part of type `ty`.
 pub(super) fn part(held: Held, ty: &Ty, boxed: bool) -> Held {
     match (held, ty) {
-        (Held::Value, _) => Held::Value,
+        (Held::Value | Held::Shared, _) => Held::Value,
         (_, Ty::Named(_)) if boxed => Held::Boxed,
         _ => Held::Part,
     }
@@ -167,6 +186,14 @@ pub(super) fn binder(pattern: &Pattern, body: &Term) -> Option<String> {
     match pattern {
         Pattern::Name(name) if mentions(body, name) => Some(spelled(name)),
         Pattern::Name(_) | Pattern::Any => Some("_".to_owned()),
+        _ => None,
+    }
+}
+
+/// What a list of type `list` holds.
+pub(super) fn item_of(list: &Ty) -> Option<Ty> {
+    match list {
+        Ty::List(item) => Some(item.as_ref().clone()),
         _ => None,
     }
 }

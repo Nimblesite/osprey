@@ -188,6 +188,17 @@ pub fn build_llvm(source: &str) -> Result<(), String> {
 /// # Errors
 /// The source cannot be read, is refused, or the output cannot be written.
 pub fn build_trees(source: &str, style: TreeStyle<'_>) -> Result<(), String> {
+    let read = |path: &&str| {
+        println!("cargo::rerun-if-changed={path}");
+        std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))
+    };
+    let imports = style.imports.iter().map(read);
+    let imports = imports.collect::<Result<Vec<_>, _>>()?;
+    let imports: Vec<&str> = imports.iter().map(String::as_str).collect();
+    let style = TreeStyle {
+        imports: &imports,
+        ..style
+    };
     build(source, |lean| generate_trees(source, lean, style))
 }
 

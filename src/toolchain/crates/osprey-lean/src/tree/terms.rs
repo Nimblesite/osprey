@@ -16,12 +16,17 @@ const INFIX: &[(&str, Op, u8, u8)] = &[
     ("::", Op::Cons, 67, 67),
 ];
 
-/// The words that end a term.
+/// The words that end a term, or start one that is no argument without parentheses.
 const STOPS: &[&str] = &[
+    "if",
+    "let",
+    "match",
+    "fun",
     "then",
     "else",
     "with",
     "termination_by",
+    "decreasing_by",
     "end",
     "def",
     "mutual",
@@ -39,10 +44,13 @@ impl Reader<'_> {
             let no = self.term()?;
             return Ok(Term::If(Box::new(test), Box::new(yes), Box::new(no)));
         }
+        let column = self.place().1;
         if word(self, "let") {
             let name = self.plain()?;
             self.expect(":=", "a `let` binds with `:=`")?;
+            let outer = self.margin.replace(column);
             let value = self.term()?;
+            self.margin = outer;
             let _ = self.eat(";");
             return Ok(Term::Let(name, Box::new(value), Box::new(self.term()?)));
         }
@@ -69,6 +77,11 @@ impl Reader<'_> {
     /// Lean gives an arm to the innermost `match` that is open, so one inside an arm stands in parentheses.
     fn matching(&mut self) -> Result<Term, Refusal> {
         self.need("match")?;
+        // `match found : value with` names the equation, which only a proof reads.
+        let start = self.at;
+        if self.plain().is_err() || !self.eat(":") {
+            self.at = start;
+        }
         let value = self.operators(0)?;
         self.need("with")?;
         let mut arms = Vec::new();
@@ -121,6 +134,10 @@ impl Reader<'_> {
     }
 
     fn starts_atom(&self) -> bool {
+        let next_line = |column| self.on_new_line() && self.place().1 <= column;
+        if self.margin.is_some_and(next_line) {
+            return false;
+        }
         match self.peek().map(|token| &token.tok) {
             Some(Tok::Ident(name)) => !STOPS.contains(&name.as_str()) && !self.at_command(),
             Some(Tok::Num(_) | Tok::Text(_) | Tok::Dot(_)) => true,

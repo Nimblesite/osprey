@@ -23,7 +23,7 @@ empty-row | src/toolchain/crates/osprey-types/src/effect_rows.rs | A program wit
 total-recursion | src/toolchain/crates/osprey-types/src/effect_rows/termination.rs | A recursive function whose row has no `div` returns for every argument.
 bounded-steps | src/toolchain/crates/osprey-types/src/effect_rows/bounded.rs | A recursion that steps an integer toward a fixed bound, and is accepted for it, reaches the bound.
 cell-loops | src/toolchain/crates/osprey-types/src/effect_rows/knots.rs | A program that can loop through a function kept in a `mut` cell has `div` in its row.
-type-loops | src/toolchain/crates/osprey-types/src/effect_rows/positivity.rs | A program that can loop through a type that holds functions of itself has `div` in its row.
+type-loops | src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean | A program that can loop through a type that holds functions of itself has `div` in its row.
 capability-scope | src/toolchain/crates/osprey-types/src/capability_escape.rs | A capability is never used after the `handle` that binds it has ended.
 daemon-token | src/toolchain/crates/osprey-types/src/daemon_token.rs | A `DaemonToken` comes from `main` alone, so nothing else can start a worker without a deadline.
 match-covers | src/toolchain/crates/osprey-types/src/pattern/exhaustive.rs | An accepted `match` has an arm for every value, each case of an error type included.

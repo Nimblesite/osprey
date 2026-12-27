@@ -28,6 +28,8 @@ const TERM_WORDS: &[&str] = &[
 pub(crate) struct Reader<'a> {
     pub(crate) tokens: &'a [Token],
     pub(crate) at: usize,
+    /// The column of the `let` whose value is read: a line that starts there or before it ends the value.
+    pub(crate) margin: Option<usize>,
     pub(crate) records: Vec<Record>,
     pub(crate) defs: Vec<Signature>,
     pub(crate) locals: Vec<(String, Ty)>,
@@ -46,6 +48,7 @@ impl<'a> Reader<'a> {
         Self {
             tokens,
             at: 0,
+            margin: None,
             records: Vec::new(),
             defs: Vec::new(),
             locals: Vec::new(),

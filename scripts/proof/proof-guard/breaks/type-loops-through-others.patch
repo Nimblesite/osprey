@@ -1,9 +1,9 @@
---- a/src/toolchain/crates/osprey-types/src/effect_rows/positivity.rs
-+++ b/src/toolchain/crates/osprey-types/src/effect_rows/positivity.rs
-@@ -71,5 +71,5 @@ impl Positivity {
-         let mut mentioned = BTreeSet::new();
-         names_in(&field, &mut mentioned);
--        let reached = self.closure(bound(taken, bindings));
-+        let reached = bound(taken, bindings);
-         reached.contains(self.owner(constructor))
-             || reached.contains(ANY)
+--- a/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
++++ b/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
+@@ -223,5 +223,5 @@
+ def callKnots (written : List (String × List Ty)) (parameters : List (String × List String))
+     (owners : List (String × String)) (places : List Place) (constructor : String) (field : Ty) : Bool :=
+-  let reached := reach written owners [] (takenBy parameters places field)
++  let reached := takenBy parameters places field
+   reached.contains (owner written owners constructor) || reached.contains "any"
+     || anyKnots written parameters owners places (namesIn field)

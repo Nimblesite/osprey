@@ -9,7 +9,8 @@ const TREE: &str =
 fn generated(defs: &str) -> String {
     let style = TreeStyle {
         names: &[],
-        public: &["shown"],
+        public: &["Tree", "shown"],
+        imports: &[],
     };
     let source = [TREE, defs].concat();
     generate_trees("Case.lean", &source, style).unwrap_or_else(|refusal| refusal.to_string())
@@ -74,6 +75,45 @@ fn a_text_is_joined_and_escaped() {
             "sep = \", \";",
         ],
     );
+}
+
+#[test]
+fn a_search_that_starts_again_is_a_loop_that_owns_what_it_changes() {
+    let search = "def search (links : List (String × List String)) (seen pending : List String) : List String :=\n  match pending with\n  | [] => seen\n  | name :: rest =>\n    if seen.contains name then search links seen rest\n    else match links.lookup name with\n      | some next => search links (seen ++ [name]) (rest ++ next)\n      | none => search links seen rest\ntermination_by pending.length\ndecreasing_by\n  · simp\n  all_goals sorry\n\ndef all (links : List (String × List String)) : List String := search links [] [\"any\"]\n";
+    holds(
+        search,
+        &[
+            "fn search(links: &BTreeMap<String, Vec<String>>, mut seen: Vec<String>, mut pending: Vec<String>)",
+            "    loop {",
+            "if pending.is_empty() {",
+            "let name = pending.remove(0);",
+            "match links.get(&name) {",
+            "longer.extend(next.clone());",
+            "pending = rest;",
+            "search(links, Vec::new(), vec![\"any\".to_owned()])",
+        ],
+    );
+}
+
+#[test]
+fn two_lists_are_walked_side_by_side() {
+    let pairs = "def pairs (names : List String) (ids : List UInt32) : List (UInt32 × String) := match ids with\n  | [] => []\n  | id :: others => match names with\n    | [] => []\n    | name :: more => (id, name) :: pairs more others\n";
+    holds(
+        pairs,
+        &[
+            "fn pairs(mut names: &[String], ids: &[u32])",
+            "for id in ids {",
+            "[name, more @ ..] => {",
+            "out.push((*id, name.clone()));",
+            "names = more;",
+        ],
+    );
+}
+
+#[test]
+fn a_let_ends_where_the_next_line_starts() {
+    let has = "def has (names : List String) (name : String) : Bool :=\n  let all := names ++ [\"any\"]\n  all.contains name\n";
+    holds(has, &["all.iter().any(|one| one == name)"]);
 }
 
 #[test]
