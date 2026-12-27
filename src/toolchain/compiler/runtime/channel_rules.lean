@@ -4,15 +4,16 @@ The steps of a channel's buffer: which capacity it may have, whether a value
 may go in or come out, which cell it goes to or comes from, and what the
 buffer's three numbers are afterwards.
 
-The runtime's build writes `channel_rules_gen.h` from this file, and
-`fiber_channels.h` takes every step from it: `channel_put` and `channel_take`
-load the buffer's numbers, hand them to the definitions below and store every
+The runtime's build writes `channel_rules_gen.h` from this file: the buffer's
+record, the new buffer, and `put`, `take` and `front` whole, with the read and
+the write of the cell ([MATH-CODE-CELLS]). `fiber_channels.h` holds a channel's
+buffer as that record and changes it only by assigning what `put` and `take`
 answer. A put with no room and a take with nothing buffered change nothing, so
 no order of puts and takes is left to the C. `ChannelRulesProofs.lean` proves
 that every sequence of them answers as a first-in, first-out queue does.
 
 Not proved: the generator that writes the C (`osprey-lean`), the C compiler,
-and that the C loads and stores the cells that the steps name.
+and that the cells a channel is made over are `capacity` words of memory.
 -/
 
 namespace runtime.ChannelRules
@@ -41,20 +42,47 @@ def slotAfter (slot capacity : Int64) : Int64 :=
   let next := slot + 1
   if next >= capacity then 0 else next
 
-/-- Where the next value goes once a put is over. -/
-def tailAfterPut (tail count capacity : Int64) : Int64 :=
-  if hasRoom count capacity then slotAfter tail capacity else tail
+/-- A channel's buffer: its capacity, the cell the next value comes from, the
+    cell the next value goes to, how many values it holds, and its cells. -/
+structure Buffer where
+  capacity : Int64
+  head : Int64
+  tail : Int64
+  count : Int64
+  cells : Int64 → Int64
 
-/-- How many values are buffered once a put is over. -/
-def countAfterPut (count capacity : Int64) : Int64 :=
-  if hasRoom count capacity then count + 1 else count
+/-- The cells with `value` in cell `slot`: what cell `other` then holds. -/
+def stored (cells : Int64 → Int64) (slot value other : Int64) : Int64 :=
+  if other == slot then value else cells other
 
-/-- Where the next value comes from once a take is over. -/
-def headAfterTake (head count capacity : Int64) : Int64 :=
-  if hasValue count then slotAfter head capacity else head
+/-- The buffer of a channel that was just made, over the cells it was given. -/
+def fresh (capacity : Int64) (cells : Int64 → Int64) : Buffer :=
+  { capacity := capacity, head := 0, tail := 0, count := 0, cells := cells }
 
-/-- How many values are buffered once a take is over. -/
-def countAfterTake (count : Int64) : Int64 :=
-  if hasValue count then count - 1 else count
+/-- Whether a put stores its value. -/
+def accepts (buffer : Buffer) : Bool :=
+  hasRoom buffer.count buffer.capacity
+
+/-- Whether a take gets a value. -/
+def nonEmpty (buffer : Buffer) : Bool :=
+  hasValue buffer.count
+
+/-- The value a take gets: the one that has waited longest. -/
+def front (buffer : Buffer) : Int64 :=
+  buffer.cells buffer.head
+
+/-- The buffer once `value` was put: at the back when there is room, and
+    otherwise nothing changes. -/
+def put (buffer : Buffer) (value : Int64) : Buffer :=
+  if accepts buffer then
+    { buffer with tail := slotAfter buffer.tail buffer.capacity, count := buffer.count + 1, cells := stored buffer.cells buffer.tail value }
+  else buffer
+
+/-- The buffer once a value was taken: the front is gone when there was one,
+    and otherwise nothing changes. -/
+def take (buffer : Buffer) : Buffer :=
+  if nonEmpty buffer then
+    { buffer with head := slotAfter buffer.head buffer.capacity, count := buffer.count - 1 }
+  else buffer
 
 end runtime.ChannelRules

@@ -189,6 +189,7 @@ impl Reader<'_> {
             name: name.clone(),
             params: types,
             result,
+            store: crate::cells::is_store(&params, result, &body),
         });
         Ok(Def {
             name,
@@ -289,6 +290,10 @@ fn expr_holds_least(expr: &Expr) -> bool {
         Expr::Binary(_, left, right) => expr_holds_least(left) || expr_holds_least(right),
         Expr::Field(base, _) => expr_holds_least(base),
         Expr::Record(_, fields) => fields.iter().any(|(_, value)| expr_holds_least(value)),
+        Expr::Read(cells, number) => expr_holds_least(cells) || expr_holds_least(number),
+        Expr::Store(cells, slot, value) => [cells, slot, value]
+            .into_iter()
+            .any(|part| expr_holds_least(part)),
         Expr::Num(_) | Expr::Bool(_) | Expr::Name(_) => false,
     }
 }

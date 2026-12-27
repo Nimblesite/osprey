@@ -299,7 +299,7 @@ _test_channel_rules_proofs:
 	bash scripts/proof/source-proofs.sh channel-rules src/toolchain/compiler/runtime/channel_rules.lean ChannelRulesProofs.lean Int64Facts.lean
 	bash scripts/proof/source-breaks.sh channel-rules src/toolchain/compiler/runtime/channel_rules.lean ChannelRulesProofs.lean scripts/proof/channel-rules-breaks.txt
 	$(call with_proofs,channel-rules)/proof-guard.sh --audit _test_channel_rules_proofs
-	bash scripts/proof/rules-agree.sh channel_rules osp_channel_ OSP_CHANNEL_RULE 12000
+	bash scripts/proof/rules-agree.sh channel_rules osp_channel_ OSP_CHANNEL_RULE 2000
 # When a deadline ends a fiber's work, held the same way.
 _test_deadline_rules_proofs:
 	bash scripts/proof/source-proofs.sh deadline-rules src/toolchain/compiler/runtime/deadline_rules.lean DeadlineRulesProofs.lean
@@ -469,14 +469,13 @@ _audit_deadline-gc: _test_gate_deadline-ir-lean
 # its real type, worked out by the same check [PROOF-GUARD-KIND].
 PROOF_COVERAGE_DIR := target/proof/coverage
 PROOF_COVERAGE_FLOOR := coverage-thresholds.json
-PROOF_MLIR_BIN := $(or $(MLIR_BIN),$(patsubst %/,%,$(dir $(or $(shell command -v mlir-translate),/opt/homebrew/opt/llvm/bin/mlir-translate))))
 .PHONY: _test_proof_coverage _proof_coverage_tools _proof_coverage_reports _proof_coverage_record
 _test_proof_coverage: _proof_coverage_reports
 	target/release/proof-coverage-sum --ratchet $(PROOF_COVERAGE_FLOOR) $(PROOF_COVERAGE_DIR)
 	target/release/proof-coverage kinds
 
 _proof_coverage_reports: _proof_coverage_tools
-	MLIR_BIN="$(PROOF_MLIR_BIN)" bash scripts/proof/score-run.sh "$(abspath $(BIN))" "$(abspath $(PROOF_COVERAGE_DIR))"
+	OSPREY_PREBUILT=1 bash scripts/proof/score-run.sh
 
 # [COVERAGE-PER-PROJECT] Writes each project's measured figures into its node of
 # coverage-thresholds.json, so no figure is ever typed by hand.

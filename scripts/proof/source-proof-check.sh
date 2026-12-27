@@ -5,6 +5,7 @@
 # makes the breaks from the source as it is; there is no list of them to forget one in. A break that Lean does not compile
 # stops the run: it would show nothing.
 #   source-proof-check.sh [PROOFS...]
+#   source-proof-check.sh --only-ask PROOFS...   without the breaks, for check-signatures.sh
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 source "$root/scripts/proof/own-check.sh"
@@ -51,12 +52,17 @@ finish() {
 case "${1:-}" in
   --one) shift; try_break "$@"; exit ;;
   --prepare) prepare "$2"; exit ;;
+  --only-ask) only_ask=1; shift ;;
 esac
 [ $# -gt 0 ] || { mapfile -t all < <(sed -nE 's/^[^#]*\/([A-Za-z]+)\.lean \| proof \| [^|]*\.lean .*/\1/p' "$guard/manifest.txt"); set -- "${all[@]}"; }
 mkdir -p "$work" "$answers" "$root/target/proof/breaks"
 (cd "$guard" && lean -o "$work/Breaks.olean" Breaks.lean)
 jobs=${PROOF_JOBS:-$(getconf _NPROCESSORS_ONLN)}
 printf '%s\n' "$@" | xargs -P "$jobs" -I{} bash "$0" --prepare {}
+if [ -n "${only_ask:-}" ]; then
+  for proofs in "$@"; do bash "$root/scripts/proof/run-id.sh" --sign "source-$proofs" "$answers/$proofs.answer"; done
+  exit
+fi
 for proofs in "$@"; do cat "$work/$proofs/list"; done > "$work/breaks.txt"
 xargs -r -P "$jobs" -L1 bash "$0" --one < "$work/breaks.txt"
 for proofs in "$@"; do finish "$proofs"; done

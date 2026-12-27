@@ -15,12 +15,27 @@ slot-wraps-late          | s/^  if next >= capacity then 0 else next/  if next >
 slot-wraps-to-one        | s/^  if next >= capacity then 0 else next/  if next >= capacity then 1 else next/
 slot-stays               | s/^  let next := slot \+ 1/  let next := slot/
 slot-skips               | s/^  let next := slot \+ 1/  let next := slot + 2/
-tail-stays-on-put        | s/^  if hasRoom count capacity then slotAfter tail capacity else tail/  tail/
-tail-moves-when-full     | s/^  if hasRoom count capacity then slotAfter tail capacity else tail/  slotAfter tail capacity/
-count-stays-on-put       | s/^  if hasRoom count capacity then count \+ 1 else count/  count/
-count-grows-when-full    | s/^  if hasRoom count capacity then count \+ 1 else count/  count + 1/
-count-jumps-on-put       | s/^  if hasRoom count capacity then count \+ 1 else count/  if hasRoom count capacity then count + 2 else count/
-head-stays-on-take       | s/^  if hasValue count then slotAfter head capacity else head/  head/
-head-moves-when-empty    | s/^  if hasValue count then slotAfter head capacity else head/  slotAfter head capacity/
-count-stays-on-take      | s/^  if hasValue count then count - 1 else count/  count/
-count-falls-when-empty   | s/^  if hasValue count then count - 1 else count/  count - 1/
+tail-stays-on-put        | s/^    \{ buffer with tail := slotAfter buffer.tail buffer.capacity, count/    { buffer with tail := buffer.tail, count/
+count-stays-on-put       | s/count := buffer.count \+ 1, cells/count := buffer.count, cells/
+count-jumps-on-put       | s/count := buffer.count \+ 1, cells/count := buffer.count + 2, cells/
+put-drops-value          | s/, cells := stored buffer.cells buffer.tail value \}/ }/
+put-writes-front         | s/cells := stored buffer.cells buffer.tail value/cells := stored buffer.cells buffer.head value/
+put-writes-next-cell     | s/cells := stored buffer.cells buffer.tail value/cells := stored buffer.cells (slotAfter buffer.tail buffer.capacity) value/
+put-writes-count         | s/cells := stored buffer.cells buffer.tail value/cells := stored buffer.cells buffer.tail buffer.count/
+put-when-full            | s/^  if accepts buffer then/  if true then/
+put-never                | s/^  if accepts buffer then/  if false then/
+head-stays-on-take       | s/^    \{ buffer with head := slotAfter buffer.head buffer.capacity, count/    { buffer with head := buffer.head, count/
+head-follows-tail        | s/^    \{ buffer with head := slotAfter buffer.head buffer.capacity, count/    { buffer with head := slotAfter buffer.tail buffer.capacity, count/
+count-stays-on-take      | s/count := buffer.count - 1 \}/count := buffer.count }/
+take-empties             | s/count := buffer.count - 1 \}/count := 0 }/
+take-when-empty          | s/^  if nonEmpty buffer then/  if true then/
+take-never               | s/^  if nonEmpty buffer then/  if false then/
+front-is-back            | s/^  buffer.cells buffer.head/  buffer.cells buffer.tail/
+front-is-first-cell      | s/^  buffer.cells buffer.head/  buffer.cells 0/
+store-everywhere         | s/^  if other == slot then value else cells other/  value/
+store-nowhere            | s/^  if other == slot then value else cells other/  cells other/
+store-elsewhere          | s/^  if other == slot then value else cells other/  if other == slot + 1 then value else cells other/
+fresh-holds-one          | s/head := 0, tail := 0, count := 0, cells/head := 0, tail := 0, count := 1, cells/
+fresh-tail-ahead         | s/head := 0, tail := 0, count := 0, cells/head := 0, tail := 1, count := 0, cells/
+fresh-head-outside       | s/head := 0, tail := 0, count := 0, cells/head := -1, tail := 0, count := 0, cells/
+fresh-wrong-capacity     | s/\{ capacity := capacity, head/{ capacity := capacity + 1, head/

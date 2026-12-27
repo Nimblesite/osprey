@@ -66,8 +66,12 @@ pub struct Signature {
 pub struct Standing {
     /// Whether an auditor refused the theorem. No signature outweighs that.
     pub refused: bool,
+    /// Whether its comment has no line `If false: ...`.
+    pub unexplained: bool,
     /// Who signed it, when the signature holds.
     pub signed: Vec<String>,
+    /// Each signature that does not hold, as `signer: why`.
+    pub rejected: Vec<String>,
     /// Why it does not count.
     pub why: Vec<String>,
 }
@@ -77,6 +81,12 @@ impl Standing {
     #[must_use]
     pub const fn counts(&self) -> bool {
         self.why.is_empty()
+    }
+
+    fn reject(&mut self, signer: &str, why: &str) {
+        self.rejected.push(format!("{signer}: {why}"));
+        self.why
+            .push(format!("the signature of {signer} is void: {why}"));
     }
 }
 
@@ -99,14 +109,22 @@ impl Book {
             return Ok(Self::default());
         }
         let text = read(&file)?;
-        let lines = text.lines().map(str::trim);
-        let all = lines
-            .filter(|l| !l.is_empty() && !l.starts_with('#'))
-            .map(signature);
         Ok(Self {
-            all: all.collect::<Result<_, _>>()?,
+            all: Self::parsed(&text)?,
             refused: text.lines().flat_map(refusals::of).collect(),
         })
+    }
+
+    /// The signatures in `text`, one on each line that is no comment.
+    ///
+    /// # Errors
+    /// When a line is not a signature, or its break is not where breaks belong.
+    pub fn parsed(text: &str) -> Result<Vec<Signature>, String> {
+        text.lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            .map(signature)
+            .collect()
     }
 
     /// Every theorem that somebody signed.
@@ -141,6 +159,7 @@ impl Book {
             return Ok(standing);
         }
         if answers::unexplained(repo, stem(&entry.path), theorem)? {
+            standing.unexplained = true;
             standing.why.push(UNEXPLAINED.to_owned());
             return Ok(standing);
         }
@@ -149,22 +168,14 @@ impl Book {
         let restates = answers::restates(repo, stem(&entry.path), theorem)?;
         for one in signatures {
             if restates && one.adds.is_none() {
-                standing.why.push(format!(
-                    "the signature of {} is void: {RESTATES}",
-                    one.signer
-                ));
+                standing.reject(&one.signer, RESTATES);
                 continue;
             }
             match signed.fault(repo, one, &applied)? {
-                Err(why) => standing
-                    .why
-                    .push(format!("the signature of {} is void: {why}", one.signer)),
+                Err(why) => standing.reject(&one.signer, &why),
                 Ok(_) if standing.signed.contains(&one.signer) => {}
                 Ok((code, _)) if !broken.insert(code.clone()) => {
-                    standing.why.push(format!(
-                        "the signature of {} is void: its break makes the same code as another one",
-                        one.signer
-                    ));
+                    standing.reject(&one.signer, "its break makes the same code as another one");
                 }
                 Ok((_, types)) => {
                     standing.signed.push(one.signer.clone());

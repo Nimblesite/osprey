@@ -2,7 +2,20 @@
 
 ⛔ **[PROVE REAL BEHAVIOUR OR GET OUT](../../../AGENTS.md#-warning-prove-real-behaviour-or-get-out-)** ⛔
 
-**Status:** implemented in `src/toolchain/benchmarks/proof/osprey-proof-coverage` and gated in CI by the proof job (`make _test_proof_coverage`). The public entry point is `make -C src/osprey/examples/proof proof-coverage`.
+**Status:** implemented in `src/toolchain/benchmarks/proof/osprey-proof-coverage` and gated in CI by the proof job (`make _test_proof_coverage`).
+
+## The one command [PROOF-COVERAGE-TABLE]
+
+```bash
+bash scripts/proof/score-run.sh
+```
+
+It measures everything from zero and prints one table: the commit, then every score. `--table` prints the table of the last run again, however it ended.
+
+- **It needs** LLVM 21 with its MLIR tools, the Lean of `src/toolchain/benchmarks/proof/tools/lean-toolchain`, Rust, a C compiler, the headers of OpenSSL and SQLite, and the whole git history. It stops at the start and lists everything that is missing. On Ubuntu, `scripts/ci/install-tools.sh compiler proof lean` installs all but Rust.
+- **`NOT MEASURED` ([PROOF-COVERAGE-MEASURED])** stands in place of a score when a step that it rests on didn't run, failed or was cut short, with the step and the reason. `0.00%` means that it was measured and nothing counts. The run exits 1 unless every score is measured.
+- **Under each score** stand the theorems that don't count and the functions that aren't proven, by reason, and at the end every rejected signature by name.
+- **[Constructed and proven](ProofGuard.md#constructed-and-proven-proof-guard-constructed)** are two scores.
 
 ## Aim [PROOF-COVERAGE-AIM]
 

@@ -12,6 +12,7 @@ mod agree;
 mod c;
 mod c_names;
 mod c_types;
+mod cells;
 mod emit;
 mod lex;
 mod literal;
@@ -113,6 +114,7 @@ impl Lean {
     /// `structure`.
     pub fn osprey(&self, written: &[Written]) -> Result<String, Refusal> {
         self.module.without_records("Osprey")?;
+        self.module.without_cells("Osprey")?;
         rust::osprey_can_hold(&self.module)?;
         Ok(emit::emit(&self.file, &self.module, written))
     }
@@ -125,6 +127,7 @@ impl Lean {
     /// or a `structure`.
     pub fn rust(&self) -> Result<String, Refusal> {
         self.module.without_records("Rust")?;
+        self.module.without_cells("Rust")?;
         rust::emit(&self.file, &self.module)
     }
 

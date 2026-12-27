@@ -10,6 +10,8 @@ pub(crate) struct Signature {
     pub(crate) name: String,
     pub(crate) params: Vec<Ty>,
     pub(crate) result: Ty,
+    /// Whether it is a store of cells ([MATH-CODE-CELLS]).
+    pub(crate) store: bool,
 }
 
 /// The words that begin a command of the fragment. Any other command is
@@ -150,7 +152,7 @@ impl<'a> Reader<'a> {
             }
         };
         self.at += 1;
-        Ok(ty)
+        self.cells_after(ty)
     }
 
     /// A new value name Osprey can spell and that `taken` does not claim.

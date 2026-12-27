@@ -61,6 +61,59 @@ impl Type {
     }
 }
 
+/// Why a theorem does not count, as one word for a count of them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Reason {
+    /// It passes the tool, and one agent has signed it.
+    OneSignature,
+    /// It passes the tool, and nobody has signed it.
+    Unsigned,
+    /// It passes the tool, and somebody's signature is void in this run.
+    Rejected,
+    /// Its signatures hold, and their breaks change no ordinary answer.
+    WeakBreaks,
+    /// Its comment does not say what goes wrong for a user when it is false.
+    Unexplained,
+    /// An auditor refused it: it repeats its definition or enforces nothing.
+    Mirror,
+    /// It stays true when the code is broken.
+    GotThrough,
+    /// Lean cannot work out what it says of broken code.
+    Undecided,
+    /// It is about inputs that somebody picked.
+    Chosen,
+    /// Shipped code does not call what it is about.
+    Uncalled,
+    /// What ships is other code, or runs something the theorem only describes.
+    OtherCode,
+    /// Lean or the translation of the code stopped at its file.
+    Unchecked,
+    /// It speaks of no code that ships.
+    NoCode,
+}
+
+impl Reason {
+    /// How the table names it.
+    #[must_use]
+    pub const fn shown(self) -> &'static str {
+        match self {
+            Self::OneSignature => "one signature",
+            Self::Unsigned => "no signature",
+            Self::Rejected => "signature rejected",
+            Self::WeakBreaks => "signed with breaks that change no ordinary answer",
+            Self::Unexplained => "no `If false` line",
+            Self::Mirror => "mirror, or enforces nothing",
+            Self::GotThrough => "a break got through",
+            Self::Undecided => "Lean can't work out whether a break makes it false",
+            Self::Chosen => "only for picked inputs",
+            Self::Uncalled => "nothing calls the code",
+            Self::OtherCode => "not about the code that ships",
+            Self::Unchecked => "its file couldn't be checked",
+            Self::NoCode => "about no code",
+        }
+    }
+}
+
 /// One theorem and its type.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Judged {
@@ -72,10 +125,14 @@ pub struct Judged {
     pub full: String,
     /// What the manifest says that its file holds.
     pub kind: String,
+    /// The code that its file is held against, as the manifest says.
+    pub held_against: String,
     /// What this run found it to be.
     pub real: Type,
     /// Why it is no better than that.
     pub why: Vec<String>,
+    /// The same in one word.
+    cause: Option<Reason>,
     /// Who signed it, and why that is not enough.
     pub standing: Standing,
     /// Whether the file opens with [`NOTE`].
@@ -90,11 +147,39 @@ impl Judged {
         matches!(self.real, Type::Generated | Type::RealCode | Type::Helper)
     }
 
+    /// Whether it is a step in the proof of another theorem, which is no claim of its own.
+    #[must_use]
+    pub const fn is_step(&self) -> bool {
+        matches!(self.real, Type::Helper)
+    }
+
     /// Whether it counts: it passes, and enough agents have signed it. A step
     /// needs no signature of its own when the theorem it serves has them.
     #[must_use]
     pub const fn promoted(&self) -> bool {
         self.passes() && self.standing.counts()
+    }
+
+    /// Why it does not count, or nothing when it does.
+    #[must_use]
+    pub fn reason(&self) -> Option<Reason> {
+        if self.promoted() {
+            None
+        } else if self.standing.refused {
+            Some(Reason::Mirror)
+        } else if !self.passes() {
+            Some(self.cause.unwrap_or(Reason::NoCode))
+        } else if self.standing.unexplained {
+            Some(Reason::Unexplained)
+        } else if !self.standing.rejected.is_empty() {
+            Some(Reason::Rejected)
+        } else {
+            Some(match self.standing.signed.len() {
+                0 => Reason::Unsigned,
+                1 => Reason::OneSignature,
+                _ => Reason::WeakBreaks,
+            })
+        }
     }
 
     /// `counts` or why not, on one line.
@@ -155,11 +240,14 @@ impl Judged {
     }
 }
 
+/// What a theorem turned out to be, why it is no better, and that in one word.
+type Held = (Type, Vec<String>, Option<Reason>);
+
 /// What the run found out about the theorems of one proof file.
 #[derive(Default)]
 struct Found {
     /// The type of each theorem about code, by `file<TAB>full name`.
-    types: BTreeMap<String, (Type, Vec<String>)>,
+    types: BTreeMap<String, Held>,
     /// Why this run could not check a proof file, for each such file.
     failed: BTreeMap<String, String>,
     /// The theorems each of them stands on.
@@ -205,7 +293,7 @@ fn judge_these(repo: &Path, gates: &[Gate], entries: Vec<Entry>) -> Result<Vec<J
     for (name, needs) in &found.needs {
         if !matches!(
             found.types.get(name),
-            Some((Type::Generated | Type::RealCode, _))
+            Some((Type::Generated | Type::RealCode, ..))
         ) {
             continue;
         }
@@ -231,7 +319,7 @@ fn judge_these(repo: &Path, gates: &[Gate], entries: Vec<Entry>) -> Result<Vec<J
         let noted = whole.lines().take(OPENING).any(|line| line.contains(NOTE));
         let text = generated::without_comments(&whole);
         for (full, theorem) in theorems(&text) {
-            let (real, why) = type_of(&found, &helpers, entry, &full);
+            let (real, why, cause) = type_of(&found, &helpers, entry, &full);
             let standing = match (real, helpers.get(full.as_str())) {
                 (Type::Helper, Some(served)) => served.clone(),
                 _ => counted.standing(&entry.path, &full)?,
@@ -242,8 +330,10 @@ fn judge_these(repo: &Path, gates: &[Gate], entries: Vec<Entry>) -> Result<Vec<J
                 theorem,
                 full,
                 kind: entry.kind.clone(),
+                held_against: entry.evidence.clone(),
                 real,
                 why,
+                cause,
                 standing,
                 noted,
             });
@@ -359,15 +449,19 @@ fn type_of(
     helpers: &BTreeMap<&str, Standing>,
     entry: &Entry,
     theorem: &str,
-) -> (Type, Vec<String>) {
+) -> Held {
     if let Some(held) = found.types.get(&format!("{}\t{theorem}", entry.path)) {
         return held.clone();
     }
     if helpers.contains_key(theorem) {
-        return (Type::Helper, Vec::new());
+        return (Type::Helper, Vec::new(), None);
     }
     if let Some(why) = found.failed.get(&entry.path) {
-        return (Type::Explanatory, vec![why.clone()]);
+        return (
+            Type::Explanatory,
+            vec![why.clone()],
+            Some(Reason::Unchecked),
+        );
     }
     let why = match entry.kind.as_str() {
         manifest::PROVES_SOURCE | manifest::PROVES_IR => {
@@ -378,7 +472,11 @@ fn type_of(
         manifest::SHOWN => "it is held against no code",
         _ => "it is about no code that ships",
     };
-    (Type::Explanatory, vec![why.to_owned()])
+    (
+        Type::Explanatory,
+        vec![why.to_owned()],
+        Some(Reason::NoCode),
+    )
 }
 
 fn keep(found: &mut Found, repo: &Path, entry: &Entry) -> Result<(), String> {
@@ -403,22 +501,29 @@ fn source_proof(repo: &Path, entry: &Entry, found: &mut Found) -> Result<(), Str
             .collect();
         let held = if broken.is_empty() {
             let undecided = breaks::undecided(repo, module, &theorem)?;
-            let why = if undecided {
-                "Lean cannot work out whether it is false when the code is broken"
+            let (why, cause) = if undecided {
+                (
+                    "Lean cannot work out whether it is false when the code is broken",
+                    Reason::Undecided,
+                )
             } else {
-                "it stays true when the code is broken"
+                ("it stays true when the code is broken", Reason::GotThrough)
             };
-            (Type::Explanatory, vec![why.to_owned()])
+            (Type::Explanatory, vec![why.to_owned()], Some(cause))
         } else if broken.iter().any(|d| runs.iter().any(|r| r == d)) {
             let general = any_input.contains(&theorem);
             if general {
-                (Type::Generated, Vec::new())
+                (Type::Generated, Vec::new(), None)
             } else {
-                (Type::ChosenInputs, vec![CHOSEN.to_owned()])
+                (
+                    Type::ChosenInputs,
+                    vec![CHOSEN.to_owned()],
+                    Some(Reason::Chosen),
+                )
             }
         } else {
             let why = format!("nothing calls {}", code.join(", "));
-            (Type::Explanatory, vec![why])
+            (Type::Explanatory, vec![why], Some(Reason::Uncalled))
         };
         let _new = found
             .types
@@ -456,7 +561,9 @@ fn ir_proof(
             }
             why.extend(known.get(&symbol).into_iter().flatten().cloned());
         }
+        let mut cause = (!why.is_empty()).then_some(Reason::OtherCode);
         if !made_false.iter().any(|c| c.theorem == theorem) {
+            cause = cause.or(Some(Reason::GotThrough));
             why.push("no break of the compiled code has shown it to be false".to_owned());
         }
         let settles = |s: &Settled| {
@@ -473,13 +580,14 @@ fn ir_proof(
             Type::RealCode
         } else {
             why.push(CHOSEN.to_owned());
+            cause = Some(Reason::Chosen);
             Type::ChosenInputs
         };
         why.sort();
         why.dedup();
         let _new = found
             .types
-            .insert(format!("{}\t{theorem}", entry.path), (real, why));
+            .insert(format!("{}\t{theorem}", entry.path), (real, why, cause));
     }
     keep(found, repo, entry)
 }
