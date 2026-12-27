@@ -64,7 +64,7 @@ docs/plans/targets/soft-coded-ir-and-verified-emitters.md | 11 lines | a plan fo
 docs/plans/proofs/contracts-and-verified-code.md | 32 lines | open work items with their acceptance, and shares measured on v0.49.0
 docs/plans/proofs/proof-performance.md | 15 lines | how long the gates take to check theorems and the work to make that shorter
 docs/plans/proofs/proof-kernel-lean-bridge-and-mathlib.md | 15 lines | open work items with their acceptance
-docs/plans/safety/error-model.md | 4 lines | what was run and measured, one analysis in the compiler, and an item that says no theorem covers the error model's rules
+docs/plans/safety/error-model.md | 3 lines | what was run and measured, one analysis in the compiler, and an item that says no theorem covers the error model's rules
 docs/plans/safety/algebraic-effects-and-structured-concurrency.md | 1 lines | an open item that says no theorem covers the effect rows
 docs/plans/safety/memory-safety-and-compile-time-ownership.md | the emitted code is proved in the proof kernel; and KLEE | the plan's goal, not a result
 docs/plans/safety/memory-safety-and-compile-time-ownership.md | allocation and proved-unique free perform real cleanup | what the compiler's uniqueness analysis has established

@@ -28,14 +28,14 @@ void fiber_continue_as(Fiber *fiber) { enter_fiber(fiber); }
 void fiber_shield_enter(void) {
   Fiber *f = thread_fiber;
   if (!f) return;
-  f->shields = (int)osp_deadline_shields_after_enter(f->shields);
+  f->shields = osp_deadline_shields_after_enter(f->shields);
   osp_fiber_poll_armed = fiber_can_expire(f);
 }
 
 void fiber_shield_leave(void) {
   Fiber *f = thread_fiber;
   if (!f) return;
-  f->shields = (int)osp_deadline_shields_after_leave(f->shields);
+  f->shields = osp_deadline_shields_after_leave(f->shields);
   osp_fiber_poll_armed = fiber_can_expire(f);
 }
 

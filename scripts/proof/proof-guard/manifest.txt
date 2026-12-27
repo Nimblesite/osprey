@@ -98,10 +98,8 @@ src/toolchain/benchmarks/proof/tools/EmittedBoundedIntervals.lean | proof | scri
 src/toolchain/benchmarks/proof/tools/EmittedFiberLifetime.lean | proof | scripts/proof/fiber-ir-lean.sh | _test_gate_fiber-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedDeadlineChecks.lean | proof | scripts/proof/deadline-ir-lean.sh | _test_gate_deadline-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedDeadlineGcChecks.lean | proof | scripts/proof/deadline-ir-lean.sh | _audit_deadline-gc
-src/toolchain/benchmarks/proof/tools/EmittedDeadlineRuntime.lean | proof | scripts/proof/deadline-runtime-ir-lean.sh | _test_gate_deadline-runtime-ir-lean
-src/toolchain/benchmarks/proof/tools/EmittedDeadlineCalls.lean | proof | scripts/proof/deadline-release-ir-lean.sh | _audit_deadline-release-calls
-src/toolchain/benchmarks/proof/tools/EmittedDeadlineReached.lean | proof | scripts/proof/deadline-release-ir-lean.sh | _test_gate_deadline-release-ir-lean
-src/toolchain/benchmarks/proof/tools/EmittedWindowsDeadline.lean | proof | scripts/proof/deadline-windows-ir-lean.sh | _test_gate_deadline-windows-ir-lean
+src/toolchain/benchmarks/proof/tools/EmittedLinuxDeadline.lean | proof | scripts/proof/deadline-release-ir-lean.sh | _test_gate_deadline-linux-ir-lean
+src/toolchain/benchmarks/proof/tools/EmittedWindowsDeadline.lean | proof | scripts/proof/deadline-release-ir-lean.sh | _test_gate_deadline-windows-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedTcoAndInline.lean | proof | scripts/proof/tco-inline-ir-lean.sh | _test_gate_tco-inline-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedTailSumList.lean | proof | scripts/proof/tco-inline-ir-lean.sh | _test_gate_tco-inline-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedLoopRecords.lean | proof | scripts/proof/loop-records-ir-lean.sh | _test_gate_loop-records-ir-lean
@@ -143,7 +141,11 @@ src/toolchain/benchmarks/proof/tools/LlvmSubset/Tactic.lean | lemmas | LlvmSubse
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Words.lean | lemmas | LlvmSubset.Words | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/OwnershipLedger.lean | lemmas | OwnershipLedger | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/EmittedDeadlineHarness.lean | lemmas | EmittedDeadlineHarness | _test_gate_deadline-ir-lean
-src/toolchain/benchmarks/proof/tools/CompareStops.lean | lemmas | CompareStops | _test_gate_deadline-windows-ir-lean
+src/toolchain/benchmarks/proof/tools/CompareStops.lean | lemmas | CompareStops | _test_gate_deadline-linux-ir-lean
+src/toolchain/benchmarks/proof/tools/FiberDeadline.lean | lemmas | FiberDeadline | _test_gate_deadline-linux-ir-lean
+src/toolchain/benchmarks/proof/tools/FiberDeadlineProofs.lean | lemmas | FiberDeadlineProofs | _test_gate_deadline-linux-ir-lean
+src/toolchain/benchmarks/proof/tools/LinuxDeadlineCalls.lean | lemmas | LinuxDeadlineCalls | _test_gate_deadline-linux-ir-lean
+src/toolchain/benchmarks/proof/tools/LinuxDeadlineSteps.lean | lemmas | LinuxDeadlineSteps | _test_gate_deadline-linux-ir-lean
 src/toolchain/benchmarks/proof/tools/WindowsDeadlineCalls.lean | lemmas | WindowsDeadlineCalls | _test_gate_deadline-windows-ir-lean
 src/toolchain/benchmarks/proof/tools/WindowsDeadlineSteps.lean | lemmas | WindowsDeadlineSteps | _test_gate_deadline-windows-ir-lean
 
@@ -156,7 +158,9 @@ src/toolchain/benchmarks/proof/tools/EffectFunction.lean | tool | what programs 
 src/toolchain/benchmarks/proof/tools/EffectFunctionTable.lean | tool | writes programs with effect functions, for the compiler to run or refuse | _test_gate_effect-function
 src/toolchain/benchmarks/proof/tools/RuntimeTable.lean | tool | prints what the model of the C runtime answers, for the runtime to contradict | _test_gate_runtime-table
 src/toolchain/benchmarks/proof/tools/RuntimeScript.lean | tool | the scripts of runtime calls that RuntimeTable.lean prints | _test_gate_runtime-table
-src/toolchain/benchmarks/proof/tools/WindowsDeadlineCases.lean | tool | runs one case of each theorem in EmittedWindowsDeadline.lean, which a broken copy of the C has to make false | _test_gate_deadline-windows-ir-lean
+src/toolchain/benchmarks/proof/tools/DeadlineCases.lean | tool | one case of each deadline theorem, which a broken copy of the C has to make false | _test_gate_deadline-linux-ir-lean
+src/toolchain/benchmarks/proof/tools/LinuxDeadlineCases.lean | tool | runs those cases on the Linux release's IR | _test_gate_deadline-linux-ir-lean
+src/toolchain/benchmarks/proof/tools/WindowsDeadlineCases.lean | tool | runs those cases on the Windows release's IR | _test_gate_deadline-windows-ir-lean
 src/toolchain/benchmarks/proof/mathlib/Manifest.lean | tool | lists what a Mathlib theorem depends on | _test_tictactoe_proof
 src/toolchain/benchmarks/proof/mathlib/IncrementalExport.lean | tool | exports a Mathlib theorem piece by piece | _test_tictactoe_proof
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# [IR-LEAN-DEADLINE-WINDOWS] The C headers of the MSYS2 environment that builds the Windows release, so that clang can make
+# [IR-LEAN-DEADLINE-RELEASE] The C headers of the MSYS2 environment that builds the Windows release, so that clang can make
 # Windows IR of the runtime on another system. Each package is pinned by its version and hash, and only `include` is unpacked.
 #   windows-headers.sh DIR     prints the folder of headers under DIR
 set -euo pipefail

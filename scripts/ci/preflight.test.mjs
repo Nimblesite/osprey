@@ -200,7 +200,7 @@ test('a step gated on a matrix value runs only in the rows that set it', () => {
   const proof = checks.filter(({ job }) => job === 'ci.yml:test-proof').map(({ command }) => command)
   assert.ok(!proof.includes('make'), 'the Lean speed gate row runs no bare make')
   const gates = proof.filter((command) => command.startsWith('make _test_gate_'))
-  assert.equal(gates.length, 9, 'each emitted-IR part runs its own gates across all three kernel backends')
+  assert.equal(gates.length, 11, 'each emitted-IR part runs its own gates across all three kernel backends')
   assert.ok(gates.some((command) => command.startsWith('make _test_gate_arc-ir-lean _audit_')), 'the ARC gate runs with its own audits only')
   const targets = gates.flatMap((command) => command.split(' ').slice(1))
   // The Makefile names every proof target, so this fails on one that no part runs, one that two parts run and one nobody defined.

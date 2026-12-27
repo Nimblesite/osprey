@@ -138,4 +138,89 @@ theorem finish_go (at' : Instr → Bool) (callFn : CallFn) (fuel : Nat) (f : Fun
         simp only [finish, leaving, runBlocks, forcePrefix_eq]
         rfl
 
+/-- What the code of a deadline branches on, a comparison of two words or of a time with a cutoff, and the product inside a time:
+    a kernel compares a product inside a sum inside a comparison far more slowly than one after the other. -/
+def halts : Instr → Bool
+  | .icmp _ .eq (.int 32) _ _ | .icmp _ .eq (.int 64) _ _ | .icmp _ .uge (.int 64) _ _
+  | .bin _ .mul (.int 64) _ _ => true
+  | _ => false
+
+def value (b : Bool) : Val := .int (if b then 1 else 0)
+
+section
+variable (callFn : CallFn) (f : Func)
+
+/-- Run a function. -/
+def run (args : List Val) : M Val :=
+  match f.blocks with
+  | entry :: _ => runBlocks callFn 16 f 16 entry (entry.params.zip args)
+  | [] => fault .noBlock
+
+/-- To the first stop. -/
+def first (args : List Val) : M Halt :=
+  match f.blocks with
+  | entry :: _ => go halts callFn 16 f 15 entry.body entry.term (entry.params.zip args)
+  | [] => fault .noBlock
+
+/-- To the next one, after what the last computed was named `v`. -/
+def next (m : M Halt) (v : Val) : M Halt := m >>= fun h => goOn halts callFn 16 f (name v h)
+
+/-- To the answer, after what the last computed was named `v`. -/
+def ending (m : M Halt) (v : Val) : M Val := m >>= fun h => finish callFn 16 f (name v h)
+
+theorem run_is_first (args : List Val) (s : St) :
+    run callFn f args s = (first callFn f args >>= finish callFn 16 f) s := by
+  unfold run first
+  cases f.blocks with
+  | nil => rfl
+  | cons entry rest => rw [finish_go]; show runBlocks callFn 16 f (15 + 1) entry _ s = _; rw [runBlocks, forcePrefix_eq]; rfl
+
+theorem goOn_finish (h : Halt) : (goOn halts callFn 16 f h >>= finish callFn 16 f) = finish callFn 16 f h := by
+  cases h with
+  | inl v => rfl
+  | inr s => exact finish_go ..
+
+/-- What was computed at this stop is `v`, if the run got there. -/
+def Named (m : M Halt) (s : St) (v : Val) : Prop := newest (m s) v = v
+
+theorem ending_named {m : M Halt} {s : St} {v : Val} (named : Named m s v) :
+    (m >>= finish callFn 16 f) s = ending callFn f m v s := by
+  rw [M.bind_def, ← name_newest named]
+  simp only [ending, M.bind_def]
+  cases m s with
+  | error e => rfl
+  | ok r => cases r; rfl
+
+theorem ending_next (m : M Halt) (v : Val) (s : St) :
+    ending callFn f m v s = (next callFn f m v >>= finish callFn 16 f) s := by
+  simp only [ending, next, M.bind_assoc, goOn_finish]
+
+/-- To the second stop, the third and the fourth, in a function that takes nothing. -/
+def second (a : Val) : M Halt := next callFn f (first callFn f []) a
+def third (a b : Val) : M Halt := next callFn f (second callFn f a) b
+def fourth (a b c : Val) : M Halt := next callFn f (third callFn f a b) c
+end
+
+variable {callFn : CallFn} {f : Func} {s : St} {a b c d : Val}
+
+theorem one_named {args : List Val} (one : Named (first callFn f args) s a) :
+    run callFn f args s = ending callFn f (first callFn f args) a s := by
+  rw [run_is_first, ending_named _ _ one]
+
+theorem two_named (one : Named (first callFn f []) s a) (two : Named (second callFn f a) s b) :
+    run callFn f [] s = ending callFn f (second callFn f a) b s := by
+  rw [one_named one, ending_next]
+  exact ending_named _ _ two
+
+theorem three_named (one : Named (first callFn f []) s a) (two : Named (second callFn f a) s b)
+    (three : Named (third callFn f a b) s c) : run callFn f [] s = ending callFn f (third callFn f a b) c s := by
+  rw [two_named one two, ending_next]
+  exact ending_named _ _ three
+
+theorem four_named (one : Named (first callFn f []) s a) (two : Named (second callFn f a) s b)
+    (three : Named (third callFn f a b) s c) (four : Named (fourth callFn f a b c) s d) :
+    run callFn f [] s = ending callFn f (fourth callFn f a b c) d s := by
+  rw [three_named one two three, ending_next]
+  exact ending_named _ _ four
+
 end LlvmSubset
