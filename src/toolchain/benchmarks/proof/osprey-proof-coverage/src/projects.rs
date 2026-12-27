@@ -13,12 +13,16 @@
 //! records 0; a figure of a kind that is measured (Rust, C and package code,
 //! emitted IR) with no report is an error, never a pass.
 //!
-//! From [`ENFORCED_POINTS`] up a figure is held exactly (below fails, above
+//! `projects.scores` holds the repository's two scores, `compiler` and
+//! `emitted_ir`, each on its own and always held exactly [PROOF-COVERAGE-SCORES].
+//!
+//! For a project, from [`ENFORCED_POINTS`] up a figure is held exactly (below fails, above
 //! fails until written in); below it the figure is reported, never failed.
 
 use crate::gates::read;
 use crate::generated::PACKAGES;
 use crate::report::{parse_percent, percent, Kind, Report};
+use crate::scores::{self, Score};
 use crate::thresholds_model::{FormalVerification, Project, Thresholds};
 use crate::units;
 use serde::Serialize;
@@ -38,6 +42,10 @@ const IR: &str = "ir";
 const IR_PROVED: &str = "ir_proved";
 /// The project kind whose nodes are emitted-IR programs.
 const EMITTED_IR: &str = "emitted_ir";
+/// The project kind whose nodes are the two scores.
+const SCORES: &str = "scores";
+/// The node of the compiler score, a [`CODE`] figure.
+const COMPILER: &str = "compiler";
 /// What a C library's root source may be.
 const C_ROOTS: [&str; 3] = ["c", "m", "h"];
 
@@ -93,8 +101,8 @@ fn node_floors(kind: &str, name: &str, project: &Project) -> Result<Vec<Floor>, 
         &project.formal_verification_exempt,
     ) {
         (Some(_), Some(_)) => Err(format!("{at} has both {FIGURES} and {EXEMPT}; keep one")),
-        (None, Some(_)) if kind == EMITTED_IR => Err(format!(
-            "{at} has no {FIGURES}: an emitted-IR program always records its ir figure"
+        (None, Some(_)) if kind == EMITTED_IR || kind == SCORES => Err(format!(
+            "{at} has no {FIGURES}: a score and an emitted-IR program always record theirs"
         )),
         (None, Some(why)) if !why.trim().is_empty() => Ok(Vec::new()),
         (None, Some(_)) => Err(format!("{at}.{EXEMPT} must give the reason")),
@@ -162,6 +170,17 @@ pub fn measure_all(floors: &[Floor], reports: &[Report]) -> Result<Vec<Measured>
 }
 
 fn measure(floor: &Floor, reports: &[Report]) -> Result<Measured, String> {
+    if floor.kind == SCORES {
+        return measured_scores(reports)
+            .into_iter()
+            .find(|m| m.name == floor.name && m.figure == floor.figure)
+            .ok_or_else(|| {
+                format!(
+                    "projects.{SCORES}.{}: no score with that figure; there are {COMPILER} ({CODE}) and {EMITTED_IR} ({IR})",
+                    floor.name
+                )
+            });
+    }
     let unit = |of: Kind| {
         reports
             .iter()
@@ -210,6 +229,26 @@ fn measured(kind: &str, name: &str, figure: &'static str, report: &Report) -> Me
     }
 }
 
+/// The two scores as figures to hold and record.
+fn measured_scores(reports: &[Report]) -> Vec<Measured> {
+    let scores = scores::scores(reports);
+    let figure = |name: &str, figure, score: Score| Measured {
+        kind: SCORES.to_owned(),
+        name: name.to_owned(),
+        figure,
+        basis_points: score.basis_points,
+        ir_proved: if figure == IR {
+            score.proved
+        } else {
+            Vec::new()
+        },
+    };
+    vec![
+        figure(COMPILER, CODE, scores.compiler),
+        figure(EMITTED_IR, IR, scores.emitted_ir),
+    ]
+}
+
 /// The C library `name`: the C report's functions defined in its root source
 /// or in any runtime header that source includes, directly or not.
 fn c_library(name: &str, reports: &[Report]) -> Result<Option<Report>, String> {
@@ -247,13 +286,14 @@ pub fn verdicts(
     reports: &[Report],
 ) -> (Vec<String>, Vec<String>) {
     let mut failures = unrecorded_ir(floors, reports);
+    failures.extend(unrecorded_scores(floors, reports));
     let mut notes = Vec::new();
     for (floor, now) in floors.iter().zip(measured) {
         let at = format!(
             "projects.{}.{}.{FIGURES}.{}",
             floor.kind, floor.name, floor.figure
         );
-        if floor.points.max(now.basis_points) >= ENFORCED_POINTS {
+        if floor.kind == SCORES || floor.points.max(now.basis_points) >= ENFORCED_POINTS {
             failures.extend(held(file, &at, floor, now));
         } else {
             notes.push(format!(
@@ -295,6 +335,26 @@ fn held(file: &str, at: &str, floor: &Floor, now: &Measured) -> Vec<String> {
     failures
 }
 
+/// Each score that the file does not record.
+fn unrecorded_scores(floors: &[Floor], reports: &[Report]) -> Vec<String> {
+    measured_scores(reports)
+        .into_iter()
+        .filter(|m| {
+            !floors
+                .iter()
+                .any(|f| f.kind == SCORES && f.name == m.name && f.figure == m.figure)
+        })
+        .map(|m| {
+            format!(
+                "projects.{SCORES}.{}.{FIGURES}.{} is missing: it is {}%; record it",
+                m.name,
+                m.figure,
+                percent(m.basis_points)
+            )
+        })
+        .collect()
+}
+
 /// Each emitted-IR program proved to 30% or more that has no node.
 fn unrecorded_ir(floors: &[Floor], reports: &[Report]) -> Vec<String> {
     reports
@@ -317,7 +377,7 @@ fn unrecorded_ir(floors: &[Floor], reports: &[Report]) -> Vec<String> {
 
 /// The figures to record as JSON, `[{kind, name, figure, basis_points,
 /// ir_proved}]`: every committed figure measured again, and an `ir` figure for
-/// every emitted-IR program, so a new program gets a node.
+/// every emitted-IR program and both scores, so a new one gets a node.
 /// `scripts/proof/record-proof-floors.py` writes them into the thresholds file.
 ///
 /// # Errors
@@ -327,6 +387,7 @@ pub fn json(measured: &[Measured], reports: &[Report]) -> Result<String, String>
         .iter()
         .filter(|r| r.kind == Kind::Ir)
         .map(measured_ir)
+        .chain(measured_scores(reports))
         .filter(|m| {
             !measured
                 .iter()

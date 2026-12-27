@@ -74,9 +74,14 @@ An explanatory proof may stay as a design goal. It proves nothing about the real
 
 - CI fails when the line and the answer disagree, in both directions: a model listed as a proof of real code, and a proof of real code listed as explanatory.
 - [The scores](ProofCoverage.md) count what the guard answered, not what the line says. A theorem without an answer counts for nothing.
-- The guard is tested with planted fakes. Among them are a model listed as real, and a proof that mentions real code and does not depend on it.
+- `proof-guard.sh --list` (`make _proof_list`) prints every proof by its kind.
 
-**Status:** a model listed as a proof of real code already fails ([PROOF-GUARD-AUDIT](#what-lean-is-asked-proof-guard-audit)). Not built yet: the check of files listed as explanatory, and scores that read the guard's answer.
+How it finds out:
+
+- **A file listed as a proof** goes through [the three questions](#what-lean-is-asked-proof-guard-audit) on its compiled theorems. When it passes, the guard writes `<Module>.answer` into the folder of the run: one line for each theorem, with the shipped functions it is about. One bad theorem leaves the whole file without an answer.
+- **A file listed as explanatory** never runs in CI, so the guard follows its imports, and theirs. They may lead only to Lean's own libraries and to other explanatory files. An import of a translated module, of a file that ships or of a proof fails, and so does an explanatory file inside a package that ships.
+
+`make _test_proof_guard` plants the fakes. A copy of the code marked as real gets no answer. Neither does a proof that names the real code and stays true without it, nor a file that hides one fake among good theorems. `cargo test -p osprey-proof-coverage` then shows that a theorem without an answer raises no score.
 
 ## The library under the proofs [PROOF-GUARD-LEMMAS]
 
@@ -117,9 +122,11 @@ A test shows many cases, not every case, so its line is counted as tested and ne
 
 ## Explanatory files [PROOF-GUARD-EXPLAINS]
 
-A Lean file about a model can still show why a design works. It stays under four conditions, and the build fails when one is broken:
+A Lean file about a model can still show why a design works. It stays under six conditions, and the build fails when one is broken:
 
 - Its first ten lines say `FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION`.
+- Its first twenty lines say `Why not yet:` and then why the code cannot be generated from it, or its emitted IR proved.
+- It depends on [nothing that ships](#what-a-proof-is-really-about-proof-guard-kind).
 - The document that shows it says the same.
 - No make, shell, script or workflow file names it, so CI never runs it.
 - No claim cites it, no proof imports it, and it answers no line of `owed.txt`.
@@ -141,7 +148,7 @@ A model needs a comparison before it needs a theorem. Print its answers, compare
 
 ## What the guard cannot see [PROOF-GUARD-LIMITS]
 
-- **Whether a theorem says enough.** A theorem about one input passes when it is true of the real code. Read the statement.
+- **Whether a theorem says enough.** A theorem about one input passes when it is true of the real code. [The emitted IR score](ProofCoverage.md#every-input-proof-coverage-any-input) refuses it, but whether a theorem for every input says the right thing is for a reader to judge.
 - **Whether a comparison is a good one.** For `replays` it checks that a script runs the model or that a test reads its table. How many cases are compared, and whether a wrong model fails, is up to the script. The scripts in this repository plant mistakes to show that.
 - **Whether the statement is the one that matters.** The guard sees that a theorem depends on the real code. It can't see that the theorem says something useful, or that its words match the sentence in a document.
 - **Mistakes in what is trusted.** A wrong rule in the generator, in the IR translator or in the meaning given to an instruction makes a proof look tied to code that behaves differently.

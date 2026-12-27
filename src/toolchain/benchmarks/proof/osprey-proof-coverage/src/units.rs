@@ -116,18 +116,15 @@ fn module_file(parent: &Path, module: &rust_source::ModuleFile) -> Option<PathBu
 }
 
 fn unverified(name: String, file: &str, lines: u64) -> Function {
-    Function {
-        name,
-        file: file.to_owned(),
-        lines,
-        proofs: Vec::new(),
-    }
+    Function::new(name, file, lines, Vec::new())
 }
 
 /// A C library: every function in its directory's C-family sources, test
 /// sources (any file whose name holds `test`) excluded. A function is verified
 /// when a gate extracts it from the C file that defines it, or from a C file
-/// that includes (directly or through other headers) the header defining it.
+/// that includes (directly or through other headers) the header defining it,
+/// and settles it for every input [PROOF-COVERAGE-ANY-INPUT]. A gate that only
+/// proves inputs somebody picked is listed as `picked`.
 ///
 /// # Errors
 /// When the directory or a source cannot be read.
@@ -140,13 +137,7 @@ pub fn c_library(repo: &Path, dir: &Path, gates: &[Gate]) -> Result<Report, Stri
     for file in sorted_files(dir).into_iter().filter(|f| is_c_source(f)) {
         let shown = relative(repo, &file);
         for definition in c_source::definitions(&read(&file)?) {
-            let proofs = c_proofs(&shown, &definition.name, &reach);
-            functions.push(Function {
-                name: definition.name,
-                file: shown.clone(),
-                lines: definition.lines,
-                proofs,
-            });
+            functions.push(c_function(&shown, definition, &reach));
         }
     }
     Ok(Report::new(relative(repo, dir), Kind::C, functions))
@@ -207,14 +198,19 @@ fn is_c_source(file: &Path) -> bool {
     c_family && !named_test
 }
 
-fn c_proofs(file: &str, name: &str, reach: &[Reach<'_>]) -> Vec<String> {
-    let lean = [name.to_owned()];
-    reach
+fn c_function(file: &str, definition: c_source::Definition, reach: &[Reach<'_>]) -> Function {
+    let lean = [definition.name.clone()];
+    let (settling, picking): (Vec<&Gate>, Vec<&Gate>) = reach
         .iter()
-        .filter(|r| r.functions.iter().any(|f| f == name) && r.files.iter().any(|f| f == file))
-        .filter(|r| r.gate.names(&lean))
-        .map(|r| r.gate.name.clone())
-        .collect()
+        .filter(|r| r.functions.contains(&definition.name) && r.files.iter().any(|f| f == file))
+        .map(|r| r.gate)
+        .filter(|g| g.names(&lean))
+        .partition(|g| g.settles(&lean, &definition.params));
+    let names = |gates: Vec<&Gate>| gates.into_iter().map(|g| g.name.clone()).collect();
+    Function {
+        picked: names(picking),
+        ..Function::new(definition.name, file, definition.lines, names(settling))
+    }
 }
 
 /// An Osprey program's emitted IR under one memory backend, from the rows
@@ -236,16 +232,11 @@ pub fn ir_module(
             let proofs = gates
                 .iter()
                 .filter(|g| {
-                    d.translated && selects(g, program, memory, &d.name) && g.names(&d.lean_names)
+                    d.translated && g.selects(program, memory, &d.name) && g.names(&d.lean_names)
                 })
                 .map(|g| g.name.clone())
                 .collect();
-            Function {
-                name: d.name,
-                file: program.to_owned(),
-                lines: d.lines,
-                proofs,
-            }
+            Function::new(d.name, program, d.lines, proofs)
         })
         .collect();
     Ok(Report::new(
@@ -253,18 +244,6 @@ pub fn ir_module(
         Kind::Ir,
         functions,
     ))
-}
-
-fn selects(gate: &Gate, program: &str, memory: &str, name: &str) -> bool {
-    match &gate.target {
-        Target::Program {
-            program: p,
-            memory: m,
-            prefixes,
-            ..
-        } => p == program && m == memory && prefixes.iter().any(|x| name.starts_with(x.as_str())),
-        Target::Runtime { .. } => false,
-    }
 }
 
 /// One program the gates prove under one backend, with every prefix any of

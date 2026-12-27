@@ -17,11 +17,15 @@ const DELTA: &str = r#"{"unit": "delta (--memory=arc)", "kind": "ir", "total_lin
   "functions": [{"name": "safeAdd", "file": "d.osp", "lines": 30, "proofs": ["safety-ir-lean"]},
                 {"name": "main", "file": "d.osp", "lines": 70, "proofs": []}]}"#;
 
+const PACKAGE: &str = r#"{"unit": "src/osprey/packages/json", "kind": "osprey", "total_lines": 0, "verified_lines": 0, "basis_points": 0,
+  "functions": [{"name": "json.ospml", "file": "json.ospml", "lines": 9, "proofs": []}]}"#;
+
 fn repo() -> std::path::PathBuf {
     fixture(&[
         ("r/alpha.json", CRATE),
         ("r/rt.json", RUNTIME),
         ("r/delta.json", DELTA),
+        ("r/json.json", PACKAGE),
         (
             "rt/lib.c",
             "#include \"hdr.h\"\n#include \"absent.h\"\nint f(void) { return 0; }\n",
@@ -35,6 +39,8 @@ fn repo() -> std::path::PathBuf {
 fn thresholds(lib: &str, other: &str, delta: &str) -> String {
     format!(
         r#"{{"projects": {{
+  "scores": {{"compiler": {{"formal_verification": {{"code": 25}}}},
+              "emitted_ir": {{"formal_verification": {{"ir": 66.66, "ir_proved": ["f in rt/lib.c", "h in rt/other.c"]}}}}}},
   "rust": {{"alpha": {{"threshold": 95, "formal_verification": {{"code": 25}}}},
             "zed": {{"threshold": 0, "formal_verification_exempt": "editor host glue"}}}},
   "c_runtime": {{"lib": {{"threshold": 90, "formal_verification": {{"code": {lib}}}}},
@@ -95,8 +101,9 @@ fn a_c_library_counts_its_headers_and_only_figures_from_30_percent_fail() {
         assert_eq!(code, Some(0), "lib {lib} is reported only:\n{text}");
     }
     // A program proved to 30% or more with no node fails; an unproved one may go unnamed.
-    let (code, text) =
-        gate(thresholds("25", "100", "30").replace(r#""emitted_ir""#, r#""retired""#));
+    let (code, text) = gate(
+        thresholds("25", "100", "30").replace(r#""emitted_ir": {"delta"#, r#""retired": {"delta"#),
+    );
     assert_eq!(
         code,
         Some(1),
@@ -127,6 +134,8 @@ fn the_measured_figures_print_as_json_for_the_record_script() {
             .unwrap_or_else(|| panic!("{kind} {name} {figure} in {rows:?}"))
     };
     for (kind, name, figure, points) in [
+        ("scores", "compiler", "code", 2_500),
+        ("scores", "emitted_ir", "ir", 6_666),
         ("rust", "alpha", "code", 2_500),
         ("c_runtime", "lib", "code", 2_500),
         ("c_runtime", "other", "code", 10_000),
@@ -144,7 +153,7 @@ fn the_measured_figures_print_as_json_for_the_record_script() {
         field(row("emitted_ir", "delta (--memory=arc)", "ir"), "ir_proved"),
         &serde_json::json!(["safeAdd"])
     );
-    assert_eq!(rows.len(), 6, "an exempt project has no row: {rows:?}");
+    assert_eq!(rows.len(), 8, "an exempt project has no row: {rows:?}");
     let renamed = thresholds("0", "0", "0").replace("delta (--memory=arc)", "gone (--memory=arc)");
     std::fs::write(dir.join("t.json"), renamed).expect("write thresholds");
     let refused = run(SUM, &dir, &["--projects", "t.json", "r"]);

@@ -258,7 +258,10 @@ PROOF_LEMMAS := target/proof/lemmas
 with_proofs = cd $(PROOF_TOOLS) && PROOF_GUARD_LEMMAS="$(abspath $(PROOF_LEMMAS))" LEAN_PATH="$(abspath target/proof/$(1)):$$(lake env printenv LEAN_PATH)" bash $(abspath scripts/proof)
 
 # [PROOF-GUARD-TESTS] The guard refuses every planted fake, each for its own reason.
-.PHONY: _test_proof_guard
+.PHONY: _test_proof_guard _proof_list
+# Every proof by kind: generated from, about emitted IR, or only explanatory.
+_proof_list:
+	bash scripts/proof/proof-guard.sh --list
 _test_proof_guard:
 	bash scripts/proof/proof-guard.test.sh
 	cd $(PROOF_TOOLS) && bash $(abspath scripts/proof/proof-guard/audit.test.sh)
@@ -396,10 +399,12 @@ _audit_deadline-gc: _test_gate_deadline-ir-lean
 
 # [PROOF-COVERAGE] How much of the repository the proof kernel verifies: one JSON
 # report per workspace crate, the C runtime and each program a gate proves, in
-# target/proof/coverage (replacing any earlier reports), then the total and,
-# separately, the EMITTED IR figure. [PROOF-COVERAGE-IR] Emitted IR is measured
-# by the IR-to-Lean package itself (`ir_lean --coverage`), read through MLIR as
-# the proof gates read it.
+# target/proof/coverage (replacing any earlier reports), then two scores that
+# are never added [PROOF-COVERAGE-SCORES]: the compiler's own code, and the IR
+# Osprey emits, proven for every input. A theorem counts only when the guard
+# wrote in PROOF_LEMMAS that it is about that code [PROOF-GUARD-KIND].
+# [PROOF-COVERAGE-IR] A program's emitted IR is measured by the IR-to-Lean
+# package itself (`ir_lean --coverage`), read through MLIR as the gates read it.
 # [PROOF-COVERAGE-RATCHET] Each figure must equal its floor: below fails (the
 # share fell), above fails until the PR writes the new figure to the floor,
 # and verify-threshold-ratchet.mjs fails any floor lower than main's.

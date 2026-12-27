@@ -50,7 +50,7 @@ flowchart TD
     Ladder -->|"Proof Term / Reconstructed Cert"| Kernel["Osprey Proof Kernel (<5,000 LOC, de Bruijn Criterion)"]
     Ladder -->|"Unreconstructed / Timeout / Missing"| Fail
     Kernel -->|"Rejected"| Fail
-    Kernel -->|"Accepted"| Cert["EmissionCertificate + trusted.json + EMITTED IR PROVED Ratchet"]
+    Kernel -->|"Accepted"| Cert["EmissionCertificate + trusted.json + emitted IR score ratchet"]
     Cert --> Ship["Verified Target Artifact Emitted"]
 ```
 
@@ -593,13 +593,13 @@ flowchart TD
 - **Hard Quarantine Rules:**
   1. **Never default.** Requires explicit CLI opt-in (`--unsafe` for raw hooks, `--allow-unverified-target=<name>` for targets lacking `TargetSemantics<T>`). No `osprey.toml` key, target profile, source pragma, environment variable, or dependency package may enable it (`[TARGET-UNSAFE-FLAG]`).
   2. **Mutually exclusive with strict verification and sandboxing.** Combining `--unsafe` or `--allow-unverified-target` with `--verify-output=strict`, `--sandbox`, the browser compiler, or CI release gates is a hard compile error.
-  3. **Loud disclosure & zero proof credit.** Every build prints a mandatory warning counting every unverified unit/target, stamps `UNVERIFIED_OUTPUT_OVERRIDE` / `UNVERIFIED_TARGET` into `trusted.json`, and reports `0%` verified in `ProofCoverage` for every affected unit — never inflating `EMITTED IR PROVED`.
+  3. **Loud disclosure & zero proof credit.** Every build prints a mandatory warning counting every unverified unit/target, stamps `UNVERIFIED_OUTPUT_OVERRIDE` / `UNVERIFIED_TARGET` into `trusted.json`, and reports `0%` verified in `ProofCoverage` for every affected unit — never inflating the emitted IR score.
 
 ### 7.4 Mandatory Gate Policy `[SOFT-IR-GATE-MANDATORY]`
 
 | Build Mode | CLI Flag | Soft-Coded Emitters & Hooks Allowed | Certificate Requirement | Proof Coverage Credit |
 | :--- | :--- | :--- | :--- | :--- |
-| **Strict Verified (Default for Verified Targets & Safe Hooks)** | *(default)* or `--verify-output=strict` | All compiler-level verified emitters & safe-mode lowering hooks | **Mandatory kernel-checked `EmissionCertificate` (Tier V1, V2, or V3) for 100% of emitted units.** Missing or failing proof → **hard compile error, zero artifact written.** | **100% of certified units count toward `EMITTED IR PROVED` (`[PROOF-COVERAGE-EMITTER]`).** |
+| **Strict Verified (Default for Verified Targets & Safe Hooks)** | *(default)* or `--verify-output=strict` | All compiler-level verified emitters & safe-mode lowering hooks | **Mandatory kernel-checked `EmissionCertificate` (Tier V1, V2, or V3) for 100% of emitted units.** Missing or failing proof → **hard compile error, zero artifact written.** | **100% of certified units count toward the emitted IR score (`[PROOF-COVERAGE-EMITTER]`).** |
 | **Unverified Prototype Target** | `--allow-unverified-target=<T>` | Target `<T>` without `TargetSemantics<T>` (banned in `--sandbox` & release CI) | Lifter/validator check if present; stamped `UNVERIFIED_TARGET` in `trusted.json` + loud warning | **0% verified** (excluded from verified numerator; counted in denominator) |
 | **Legacy Unsafe Raw Hooks** | `--unsafe` | `unsafe`-annotated raw hooks (`[TARGET-UNSAFE]`, banned in `--sandbox` & release CI) | Target syntax + boundary + native verifier only (`[TARGET-HOOK-CHECK]`); stamped `UNVERIFIED_OUTPUT_OVERRIDE` in `trusted.json` | **0% verified** for hooked units (`[TARGET-HOOK-RECORD]`) |
 
@@ -726,7 +726,7 @@ This specification supersedes no existing guarantee; it elevates and unifies exi
 | [0058-ContractsAndVerifiedCode.md](../language/0058-ContractsAndVerifiedCode.md) (`[VERIFY]`) | Kernel-checked `@requires`/`@ensures`/`@law`, `@osprey/prop` falsification, de Bruijn kernel | Source-level proved facts flow as `VerifiedFacts` into `LowerContext`; horizontal hook composition preserves every source contract down to emitted target bytes; `@osprey/prop` drives fast pre-proof differential falsification. |
 | [0059-CertifiedDatalogFacts.md](../language/0059-CertifiedDatalogFacts.md) (`[VERIFY-DATALOG]`) | Certified whole-program AST analyses | Whole-program kernel-certified facts (escape, taint, non-aliasing, call-graph acyclicity) flow into `VerifiedFacts` to enable verified lowering optimizations. |
 | [IrToLean.md](../tooling/IrToLean.md) (`[IR-LEAN]`) | LLVM IR → MLIR → `@osprey/xdsl` → `LlvmSubset` Lean proofs | Becomes the first concrete target verification instance (`@osprey/semantics-llvm`) inside the generalized multi-target `(Sem_T, lift_T, Conv_T)` architecture (`[IR-LEAN-MULTITARGET]`). |
-| [ProofCoverage.md](../tooling/ProofCoverage.md) (`[PROOF-COVERAGE]`) | Per-emitter `EMITTED IR PROVED` ratchet | Verified soft-coded emitters and verified safe-mode hooks earn verified coverage credit strictly via complete `EmissionCertificate` receipts; unverified Tier V4 builds earn `0%`. |
+| [ProofCoverage.md](../tooling/ProofCoverage.md) (`[PROOF-COVERAGE]`) | Per-emitter emitted IR score ratchet | Verified soft-coded emitters and verified safe-mode hooks earn verified coverage credit strictly via complete `EmissionCertificate` receipts; unverified Tier V4 builds earn `0%`. |
 | [MacroTooling.md](../tooling/MacroTooling.md) (`[LSP-MACRO]`) | Origin blame, expansion stepper, `osprey expand` | Extended with `osprey expand --ir --target=<T>`, `CoreIR ↔ Target` diff view, nanopass stepper, and live certificate CodeLens. |
 | [0016-SecurityAndSandboxing.md](0016-SecurityAndSandboxing.md) (`[SECURITY-UNSAFE]`) | Capability gates and `--unsafe` restriction | Clarifies that verified soft-coded emitters and safe-mode lowering hooks are permitted under `--sandbox`; `--unsafe` remains quarantined to Tier V4 and rejected with `--sandbox`. |
 | [0022-WebAssemblyTarget.md](0022-WebAssemblyTarget.md) (`[WASM-TARGET-DIRECT]`) | Direct WebAssembly emitter without LLVM | Becomes a first-class soft-coded target `@osprey/target-wasm` with binary lifter `lift_wasm` and `WasmSemantics` verified in Osprey's proof kernel. |
@@ -749,7 +749,7 @@ No phase of `[SOFT-IR-PLAN]` closes without passing every applicable gate across
    - forged `EmissionCertificate` digest, mismatched theorem statement, or forbidden axiom (`sorryAx` / `Classical.choice` where pure executable refinement is required);
    - hook citing an unverified fact without a valid `kernelReceiptDigest`.
 5. **Security Attack Suite:** Rejects emitters/hooks attempting undeclared file read, network access, clock/env read, step/memory exhaustion, register/label hygiene capture, dependency hook activation without root allowlist, and `--unsafe` combined with `--sandbox` or `--verify-output=strict`.
-6. **Proof-Coverage Ratchet:** Every shipped soft-coded target and lowering pass records its verified emitted IR figures via `make -C src/osprey/examples/proof proof-coverage-record`; `EMITTED IR PROVED` only ratchets upward (`[PROOF-COVERAGE-RATCHET]`).
+6. **Proof-Coverage Ratchet:** Every shipped soft-coded target and lowering pass records its verified emitted IR figures via `make -C src/osprey/examples/proof proof-coverage-record`; the emitted IR score only ratchets upward (`[PROOF-COVERAGE-RATCHET]`).
 
 ---
 

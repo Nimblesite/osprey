@@ -42,6 +42,16 @@ test('[PROOF-COVERAGE-RATCHET] a formal verification figure from 30% never drops
     ['projects.c_runtime.memory_arc.threshold: 99 -> 98'], 'test thresholds beside the figures keep their own ratchet')
 })
 
+test('[PROOF-COVERAGE-SCORES] neither score ever falls, however low it is', () => {
+  const scores = (code, ir) => ({ projects: { scores: {
+    compiler: { formal_verification: { code } }, emitted_ir: { formal_verification: { ir, ir_proved: ['+ int'] } } } } })
+  assert.deepEqual(drops(scores(1, 0.5), scores(1, 0.5)), [])
+  assert.deepEqual(drops(scores(1, 0.5), scores(1.01, 0.51)), [])
+  assert.deepEqual(drops(scores(1, 0.5), scores(0.99, 90)), ['projects.scores.compiler.formal_verification.code: 1 -> 0.99'],
+    'a gain in one score never pays for a loss in the other')
+  assert.deepEqual(drops(scores(1, 0.5), scores(90, 0.49)), ['projects.scores.emitted_ir.formal_verification.ir: 0.5 -> 0.49'])
+})
+
 test('[PROOF-COVERAGE-RATCHET] no proved IR symbol disappears and no project trades its figures for an exemption', () => {
   assert.deepEqual(proofsLost(proofs(46.03, 0, BOTH), proofs(46.03, 0, BOTH)), [])
   assert.deepEqual(proofsLost(proofs(46.03, 0, BOTH), proofs(50, 0, [...BOTH, 'safeMul'])), [], 'a new proof is the ratchet working')

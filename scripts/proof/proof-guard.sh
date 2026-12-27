@@ -40,7 +40,7 @@
 #    (proof-guard-tested.sh). `proof-guard.sh --missing` fails while one has no answer, and a workflow runs it: the build stays
 #    red until the answer exists. A repository that owes nothing has no such file.
 #
-# Usage: proof-guard.sh [--audit RUNNER [module…] | --used [folder] | --missing]
+# Usage: proof-guard.sh [--audit RUNNER [module…] | --used [folder] | --missing | --list]
 # PROOF_GUARD_ROOT, PROOF_GUARD_CONFIG and PROOF_GUARD_TODAY override the repository, the lists and the date.
 # PROOF_GUARD_LEMMAS is the folder the audits write their lemmas to and `--used` reads (default: target/proof-guard).
 set -euo pipefail
@@ -184,6 +184,22 @@ missing() {
 }
 if [ "${1:-}" = --missing ]; then missing; exit; fi
 
+# list: every proof file under what it is about [PROOF-GUARD-KIND]. The other checks fail when one is not what it is listed as.
+list() {
+  local kind words
+  while IFS='|' read -r kind words; do
+    awk -F'|' -v kinds=" $kind " -v words="$words" 'index(kinds, " " $2 " ") { files[++n] = $1 }
+      END { printf "%s: %d\n", words, n; for (i = 1; i <= n; i++) print "  " files[i] }' "$entries"
+  done <<'EOF'
+proves-source|Correct by construction: shipped code is generated from what these theorems are about
+proves-ir|Emitted IR: these theorems are about the IR one gate translates, and about nothing else
+kani|Shipped Rust: harnesses that Kani runs on it
+replays|Tests: a model compared with the real thing, in no score
+explains condemned unfinished|Explanatory or unfinished: about no real code, in no score and evidence for nothing
+EOF
+}
+if [ "${1:-}" = --list ]; then list; exit; fi
+
 cd "$root"
 fail=$work/failures
 : > "$fail"
@@ -192,12 +208,43 @@ tracked() { git -c core.quotepath=off ls-files -co --exclude-standard -- "$@"; }
 names() { [ -f "$1" ] && grep -qF -- "$2" "$1"; }
 # A script or test may name a Lean file by its module, as a word of its own.
 banner='FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION'
+why_not='Why not yet: [^ ]'
+# What an explanatory file may import from outside the repository: Lean's own libraries, which hold no code of ours.
+libraries_of_lean='Init Lean Std Lake Mathlib Batteries Aesop Qq'
+# about_real_code FILE: [PROOF-GUARD-KIND] why a file marked as explanatory may be about shipped code after all, or nothing.
+# A theorem can only depend on what its file imports, so an explanatory file imports explanatory files, tools (Lean
+# programs that hold no theorem and no shipped code) and Lean's own libraries, and nothing else, straight or through another.
+about_real_code() {
+  local start=$1 todo=("$1") seen=" " file name found dir
+  dir=$(dirname "$start")
+  while [ "$dir" != . ] && [ "$dir" != / ]; do
+    if [ -f "$dir/osprey.toml" ]; then echo "$start is marked as explanatory and stands in the package $dir, which is built from its Lean files: move it out, or list it as 'source'"; fi
+    dir=$(dirname "$dir")
+  done
+  while [ "${#todo[@]}" -gt 0 ]; do
+    file=${todo[0]}; todo=("${todo[@]:1}")
+    case "$seen" in *" $file "*) continue ;; esac
+    seen="$seen$file "
+    while IFS= read -r name; do
+      case " $libraries_of_lean " in *" ${name%%.*} "*) continue ;; esac
+      found=$(awk -F'|' -v want="/$(tr . / <<< "$name").lean" 'length("/" $1) >= length(want) && substr("/" $1, length("/" $1) - length(want) + 1) == want { print $2 "|" $1 }' "$entries")
+      case "$found" in
+        explains\|* | tool\|*) [ "$(printf '%s\n' "$found" | grep -vcE '^(explains|tool)\|')" -eq 0 ] || echo "$start is marked as explanatory, and which $name it imports is not clear: rename one of them"
+          while IFS='|' read -r _ found; do todo+=("$found"); done <<< "$found" ;;
+        '') echo "$start is marked as explanatory and imports $name, which no line of $lists/manifest.txt lists: it may be code the compiler emits. Take the import away, or list the file as the proof it is" ;;
+        *) echo "$start is marked as explanatory and imports $name, a '${found%%|*}' file: take the import away, or list the file as the proof it is" ;;
+      esac
+    done < <(sed -nE 's/^(public )?(meta )?import +(all +)?//p' "$file" | tr ' ' '\n' | sed -nE '/^[A-Za-z«]/p')
+  done
+}
 # explains_problem FILE DOCUMENT RUNNER: why the file is not plain documentation, or nothing.
 explains_problem() {
   local path=$1 document=$2 script
   head -10 "$path" | grep -F -- "$banner" > /dev/null || echo "$path: an explanatory file says '$banner' in its first 10 lines"
   { names_file "$document" "$path" && names "$document" "$banner"; } || echo "$path: '$document' must exist, name this file and say '$banner'"
+  head -20 "$path" | grep -E -- "$why_not" > /dev/null || echo "$path: an explanatory file says 'Why not yet: ...' in its first 20 lines: what keeps the code from being generated from it, or its IR from being proved"
   [ -z "$3" ] || echo "$path: an explanatory file has no runner (got '$3')"
+  [ "${path##*.}" != lean ] || about_real_code "$path"
   while IFS= read -r script; do
     if names_file "$script" "$path"; then echo "$path only explains, and $script still runs it"; fi
   done < <(tracked "${makefiles[@]}" '*.sh' '*.mjs' '.github/workflows/*')

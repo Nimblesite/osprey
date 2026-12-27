@@ -7,7 +7,7 @@ src/osprey/packages/math/src/Chebyshev.lean | source | src/osprey/packages/math/
 src/osprey/packages/math/src/Quadratic.lean | source | src/osprey/packages/math/tests/main.ospml |
 src/osprey/packages/math/src/Real.lean | source | src/osprey/packages/math/tests/main.ospml |
 src/osprey/packages/overwatch/src/score_math.lean | source | src/osprey/packages/overwatch/ui/osprey.toml |
-src/osprey/packages/bounded/src/interval_math.lean | source | src/osprey/packages/bounded/tests/rules.ospml |
+src/osprey/packages/bounded/src/interval_math.lean | source | src/osprey/packages/bounded/src/bounds.ospml |
 src/toolchain/benchmarks/proof/tools/IntervalMathProofs.lean | proves-source | src/osprey/packages/bounded/src/interval_math.lean | _test_interval_proofs
 src/toolchain/benchmarks/proof/tools/ScoreMathProofs.lean | proves-source | src/osprey/packages/overwatch/src/score_math.lean | _test_overwatch_proofs
 

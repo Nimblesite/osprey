@@ -27,8 +27,10 @@ const leaves = (value, path = []) =>
       ? Object.entries(value).flatMap(([key, child]) => leaves(child, [...path, key]))
       : []
 
-/** A formal verification figure below 30%, which may move either way. */
-const reportedOnly = (path, before) => path.includes('.formal_verification.') && before < ENFORCED
+/** A project's formal verification figure below 30%, which may move either way.
+ * [PROOF-COVERAGE-SCORES] The two scores never fall, whatever they are. */
+const reportedOnly = (path, before) =>
+  path.includes('.formal_verification.') && !path.startsWith('projects.scores.') && before < ENFORCED
 
 /** Each threshold in `current` lower than the same path in `baseline`. */
 export const lowered = (baseline, current) => {

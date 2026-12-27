@@ -23,7 +23,7 @@ pub struct Thresholds {
     #[serde(default)]
     pub policy: std::collections::BTreeMap<String, Vec<String>>,
     /// Every project by kind (`rust`, `c_runtime`, `editor`, `packages`,
-    /// `ferroui`, `emitted_ir`), then by name.
+    /// `ferroui`, `emitted_ir`), then by name, and the two scores under `scores`.
     pub projects: std::collections::BTreeMap<String, std::collections::BTreeMap<String, Project>>,
 }
 
@@ -54,13 +54,16 @@ pub struct Project {
 
 /// A project's formal verification figures, in percent with at most two
 /// decimals. From 30% up each is held exactly; below it each is reported only.
+/// The two scores (`projects.scores`) are held exactly whatever they are.
 #[derive(Debug, Clone, PartialEq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FormalVerification {
-    /// The share of the project's own source lines a kernel-checked proof covers.
+    /// The share of the project's own code that is proven. For a C library: its
+    /// lines that emitted IR proves for every input. The compiler score is one.
     #[serde(default)]
     pub code: Option<f64>,
-    /// The share of the IR the project generates that `ir_lean` proves.
+    /// The share of the project's emitted IR that is proven. For an example
+    /// program that is its own IR, which raises no score.
     #[serde(default)]
     pub ir: Option<f64>,
     /// Each proved IR symbol, sorted; present exactly when `ir` is.

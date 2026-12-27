@@ -1,0 +1,10 @@
+# [PROOF-COVERAGE-FEATURES] feature | function(LLVM types) | gate
+#
+# The function's emitted IR is that feature and nothing else, and a theorem of
+# the gate settles it for every input. The tool refuses a line that no such
+# theorem backs. Every feature without a line counts as unproven.
++ int | tryAdd(i64,i64) | safety-ir-lean
+- int | trySub(i64,i64) | safety-ir-lean
+* int | tryMul(i64,i64) | safety-ir-lean
+% int | tryIntRem(i64,i64) | safety-ir-lean
+builtin intDiv | tryIntDiv(i64,i64) | safety-ir-lean

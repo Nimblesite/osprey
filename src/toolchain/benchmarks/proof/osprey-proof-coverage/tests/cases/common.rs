@@ -87,3 +87,22 @@ pub(crate) fn field<'a>(value: &'a Value, key: &str) -> &'a Value {
 pub(crate) const MEASURE: &str = env!("CARGO_BIN_EXE_proof-coverage");
 /// The `proof-coverage-sum` binary.
 pub(crate) const SUM: &str = env!("CARGO_BIN_EXE_proof-coverage-sum");
+
+/// Every function a gate proved only for inputs somebody picked, with its gates.
+pub(crate) fn picked(report: &Value) -> Vec<(String, Vec<String>)> {
+    field(report, "functions")
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|f| f.get("picked").is_some())
+        .map(|f| {
+            let gates = field(f, "picked").as_array().into_iter().flatten();
+            (
+                field(f, "name").as_str().unwrap_or_default().to_owned(),
+                gates
+                    .filter_map(|g| g.as_str().map(str::to_owned))
+                    .collect(),
+            )
+        })
+        .collect()
+}

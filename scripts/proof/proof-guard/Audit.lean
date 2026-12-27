@@ -2,7 +2,8 @@
 read from the compiled modules. `proof-guard.sh --audit` runs it with the manifest's lines as jobs,
 `kind:Module:Module,…:Library,…:Unfit,…`:
 
-  proves:Proofs:Shipped,…     every theorem in Proofs is about the shipped modules it imports
+  proves:Proofs:Shipped,…     every theorem in Proofs is about the shipped modules it imports. Which theorem is about what
+                              is written to Proofs.answer in $PROOF_GUARD_LEMMAS, for the scores to count
   replays:Model:Printer       every theorem in Model is about what `printTables` (or `main`) prints, the table a test replays,
                               and speaks of no function that the table never runs. Printer is the module that prints it, when
                               Model does not. What Model imports from the library is part of the model.
@@ -227,6 +228,15 @@ def report (env : Environment) (module : Name) (library : List Name) (used : Nam
   IO.FS.createDirAll folder
   IO.FS.writeFile (System.FilePath.mk folder / s!"{module}.lemmas") (String.join (lines.map (· ++ "\n")))
 
+/-- [PROOF-GUARD-KIND] Writes down what each theorem of `module` turned out to be about: the answer the scores count, whatever
+the manifest says. A theorem that only helps another, or that says nothing about the code, is not in it. -/
+def answer (module : Name) (shipped : List Name) (about : List (Name × List Name)) : IO Unit := do
+  let some folder ← IO.getEnv "PROOF_GUARD_LEMMAS" | return
+  let listed := fun (names : List Name) => "\t".intercalate (names.map fun name => (shown name).toString (escape := false))
+  let lines := s!"shipped\t{listed shipped}" :: about.map fun (name, code) => s!"about\t{(shown name).toString (escape := false)}\t{listed code}"
+  IO.FS.createDirAll folder
+  IO.FS.writeFile (System.FilePath.mk folder / s!"{module}.answer") (String.join (lines.map (· ++ "\n")))
+
 def proves (module : Name) (known : Known) (replays : Bool) : IO Answer := do
   let shipped := if replays then [] else known.others
   let env ← load (if replays then module :: known.others else [module]) (tactics := true)
@@ -295,9 +305,13 @@ def proves (module : Name) (known : Known) (replays : Bool) : IO Answer := do
     else if empty.any (·.name == info.name) then some s!"{module}: {shown info.name} says nothing about the code: it holds whatever {subject} does"
     else some s!"{module}: {shown info.name} is about nothing in {subject}, and no proof that is uses it"
   let libraryNames := namesOf (constants env library)
+  let codeOf := fun (info : ConstantInfo) => (speaks.find? (·.1.name == info.name)).elim [] fun (_, spoken) => spoken.filter codeNames.contains
+  let faults := faults ++ idle ++ beside ++ (if real.isEmpty then [s!"{module} proves nothing about {subject}"] else [])
+  -- With one fault in the file, none of its theorems is an answer.
+  if !replays then answer module shipped (if faults.isEmpty then real else [] |>.map fun info => (info.name, codeOf info))
   report env module library (reach env (fun name => ownNames.contains name || libraryNames.contains name) true {} {} (real.map (·.name)))
   return {
-    faults := faults ++ idle ++ beside ++ (if real.isEmpty then [s!"{module} proves nothing about {subject}"] else [])
+    faults
     notes := [s!"{module}: {real.length} theorems about {subject}, {theorems.length - real.length} lemmas under them"] }
 
 def lemmas (known : Known) : IO Answer := do

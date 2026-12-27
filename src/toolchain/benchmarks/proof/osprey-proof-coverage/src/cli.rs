@@ -2,8 +2,8 @@
 //! message; the binaries only print it and set the exit code.
 
 use crate::gates::{self, read};
-use crate::report::{parse_percent, percent, Report};
-use crate::{generated, projects, sum, units};
+use crate::report::Report;
+use crate::{answers, features, generated, projects, sum, units};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -18,20 +18,21 @@ usage: proof-coverage [--repo DIR] rust <crate-dir>
        proof-coverage [--repo DIR] crosscheck <report-dir>
 Prints one unit's proof coverage as JSON. `ir` reads the rows `ir_lean --coverage`
 printed for a program's emitted IR. `repo` writes a report for every workspace
-crate, the C runtime, every Osprey package and every program a proof gate proves, running the
-program through osprey --llvm, mlir-translate, mlir-opt and ir_lean itself,
-then fails unless every proved function agrees with the gates' own runs, which
+crate, the C runtime, every Osprey package, every language feature and every
+program a proof gate proves, running the program through osprey --llvm,
+mlir-translate, mlir-opt and ir_lean itself. It counts a theorem only when the
+proof guard answered that it is about the function (target/proof/lemmas), then fails unless every proved function agrees with the gates' own runs, which
 `crosscheck` checks again for saved reports.";
 
 /// `proof-coverage-sum` usage.
 pub const SUM_USAGE: &str = "\
-usage: proof-coverage-sum [--min PERCENT | --ratchet THRESHOLDS.json | --projects THRESHOLDS.json] [--json] <report.json|dir>...
-Totals proof coverage across reports, with a subtotal per kind (rust, c, ir, osprey);
-exits 1 when the total is below --min. --ratchet measures every project's
-formal_verification figures (code and ir) in THRESHOLDS.json and holds each one
-at 30% or more exactly (below: coverage fell; above: write the new figure in);
-lower figures are reported only. --projects prints the measured figures as
-JSON for scripts/proof/record-proof-floors.py to write in.";
+usage: proof-coverage-sum [--ratchet THRESHOLDS.json | --projects THRESHOLDS.json] [--json] <report.json|dir>...
+Prints every unit, then the compiler score and the emitted IR score, which are
+never added, then what raises neither. --ratchet holds both scores and every
+project's formal_verification figures at 30% or more in THRESHOLDS.json exactly
+(below: coverage fell; above: write the new figure in); a project's lower
+figures are reported only. --projects prints the measured figures as JSON for
+scripts/proof/record-proof-floors.py to write in.";
 
 /// The C library the `repo` command measures.
 const RUNTIME_DIR: &str = "src/toolchain/compiler/runtime";
@@ -72,7 +73,8 @@ pub fn measure(args: &[String]) -> Result<String, String> {
         }
         [command, dir] if command == "crosscheck" => {
             let reports = sum::load(&[PathBuf::from(dir)])?;
-            crate::crosscheck::check(&repo, &gates::load(&repo)?, &reports)?;
+            let gates = answers::confirmed(&repo, gates::load(&repo)?)?;
+            crate::crosscheck::check(&repo, &gates, &reports)?;
             Ok(format!(
                 "proof coverage agrees with every proof gate's run ({} reports)\n",
                 reports.len()
@@ -93,7 +95,6 @@ pub fn total(args: &[String]) -> Result<(String, bool), String> {
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         match arg.as_str() {
-            "--min" => gate = Gate::Min(parse_percent(rest.next().ok_or(SUM_USAGE)?)?),
             "--ratchet" => gate = Gate::Ratchet(rest.next().ok_or(SUM_USAGE)?.clone()),
             "--projects" => gate = Gate::Projects(rest.next().ok_or(SUM_USAGE)?.clone()),
             "--json" => as_json = true,
@@ -110,7 +111,6 @@ pub fn total(args: &[String]) -> Result<(String, bool), String> {
     };
     match gate {
         Gate::None => Ok((out, true)),
-        Gate::Min(floor) => Ok(below_min(out, total.basis_points, floor)),
         Gate::Ratchet(file) => ratchet(&file, out, &reports),
         Gate::Projects(file) => {
             let floors = projects::floors(&file)?;
@@ -124,20 +124,10 @@ pub fn total(args: &[String]) -> Result<(String, bool), String> {
 enum Gate {
     /// Nothing.
     None,
-    /// The whole total is at least this many basis points.
-    Min(u64),
     /// [PROOF-COVERAGE-RATCHET] Every project figure in this thresholds file.
     Ratchet(String),
     /// Only measure every project figure in this thresholds file.
     Projects(String),
-}
-
-fn below_min(out: String, points: u64, floor: u64) -> (String, bool) {
-    if points >= floor {
-        return (out, true);
-    }
-    let why = format!("proof coverage (all) {}% is below the floor of {}%; it only ratchets up: prove more code, never lower the floor", percent(points), percent(floor));
-    (format!("{out}\n{why}\n"), false)
 }
 
 /// [PROOF-COVERAGE-RATCHET] Each project's figures measured and held: the
@@ -195,7 +185,8 @@ fn json(report: &Report) -> Result<String, String> {
         .map_err(|e| e.to_string())
 }
 
-/// Writes one report per workspace crate, the C runtime, each package and each gate program,
+/// Writes one report per workspace crate, the C runtime, each package, the
+/// language features and each gate program,
 /// replacing the reports of an earlier run so a unit that no longer exists is
 /// never summed, then fails unless the proved functions agree exactly with
 /// what each gate's own run proved ([PROOF-COVERAGE-CROSSCHECK]).
@@ -210,13 +201,18 @@ fn whole_repo(repo: &Path, tools: &Tools, out: &Path) -> Result<String, String> 
             fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         }
     }
-    let gates = gates::load(repo)?;
+    let gates = answers::confirmed(repo, gates::load(repo)?)?;
     let mut reports = Vec::new();
     for dir in workspace_crates(repo)? {
         reports.push(units::rust_crate(repo, &dir)?);
     }
     reports.push(units::c_library(repo, &repo.join(RUNTIME_DIR), &gates)?);
     reports.extend(generated::packages(repo)?);
+    reports.push(features::report(
+        repo,
+        &osprey_types::builtin_names(),
+        &gates,
+    )?);
     for pair in units::gate_programs(&gates) {
         let rows = ir_lean_rows(repo, tools, &pair, &out.join("ir"))?;
         reports.push(units::ir_module(

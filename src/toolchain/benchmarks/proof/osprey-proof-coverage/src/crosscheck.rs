@@ -8,7 +8,7 @@
 //! counted is an undercount, and either fails.
 
 use crate::gates::{read, Gate};
-use crate::report::Report;
+use crate::report::{Kind, Report};
 use std::path::Path;
 
 /// One function a gate's run translated, with every name its module gives it.
@@ -34,8 +34,9 @@ pub fn check(repo: &Path, gates: &[Gate], reports: &[Report]) -> Result<(), Stri
             .collect();
         let mut counted: Vec<String> = reports
             .iter()
+            .filter(|r| r.kind != Kind::Feature)
             .flat_map(|r| &r.functions)
-            .filter(|f| f.proofs.contains(&gate.name))
+            .filter(|f| f.proved_by(&gate.name))
             .map(|f| f.name.clone())
             .collect();
         proved.sort();

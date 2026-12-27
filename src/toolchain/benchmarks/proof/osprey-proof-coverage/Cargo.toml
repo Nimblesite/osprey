@@ -10,6 +10,7 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+osprey-types = { workspace = true }
 serde.workspace = true
 serde_json.workspace = true
 # Already in the lockfile; `full` parses whole Rust files, `span-locations`

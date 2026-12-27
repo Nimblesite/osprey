@@ -1,41 +1,20 @@
-//! [PROOF-COVERAGE-SUM] Totals across reports: every unit's verified and total
-//! lines, and the repository-wide percentage the CI floor applies to.
+//! [PROOF-COVERAGE-SUM] Every unit's verified and total lines, then the two
+//! scores. There is no figure over everything: the scores are never added.
 
 use crate::gates::read;
-use crate::report::{basis_points, percent, Kind, Report};
+use crate::report::{percent, Kind, Report};
+use crate::scores::{self, Scores};
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// The sum of many reports.
+/// Many reports, unit by unit, and what they score.
 #[derive(Debug, Serialize)]
 pub struct Total {
     /// Every unit, worst coverage first.
     pub units: Vec<UnitTotal>,
-    /// One subtotal per kind present: Rust source, C source and, the figure
-    /// that matters most, emitted IR.
-    pub kinds: Vec<KindTotal>,
-    /// Every proved emitted-IR function, as `<unit> :: <symbol>`, sorted.
-    pub ir_proved: Vec<String>,
-    /// Code lines in every function body of every unit.
-    pub total_lines: u64,
-    /// Code lines in verified function bodies.
-    pub verified_lines: u64,
-    /// `verified_lines / total_lines` in hundredths of a percent.
-    pub basis_points: u64,
-}
-
-/// The subtotal of one kind of unit.
-#[derive(Debug, Serialize)]
-pub struct KindTotal {
-    /// The kind.
-    pub kind: Kind,
-    /// Its code lines (IR: instructions).
-    pub total_lines: u64,
-    /// Its verified code lines.
-    pub verified_lines: u64,
-    /// Its coverage in hundredths of a percent.
-    pub basis_points: u64,
+    /// The two scores, apart.
+    pub scores: Scores,
 }
 
 /// One unit's line in the total.
@@ -108,44 +87,10 @@ pub fn total(reports: &[Report]) -> Total {
             .then(b.total_lines.cmp(&a.total_lines))
             .then(a.unit.cmp(&b.unit))
     });
-    let total_lines = units.iter().map(|u| u.total_lines).sum();
-    let verified_lines = units.iter().map(|u| u.verified_lines).sum();
-    let kinds = [Kind::Rust, Kind::C, Kind::Osprey, Kind::Ir]
-        .into_iter()
-        .filter_map(|kind| kind_total(&units, kind))
-        .collect();
-    let mut ir_proved: Vec<String> = reports
-        .iter()
-        .filter(|r| r.kind == Kind::Ir)
-        .flat_map(|r| {
-            r.functions
-                .iter()
-                .filter(|f| f.verified())
-                .map(move |f| format!("{} :: {}", r.unit, f.name))
-        })
-        .collect();
-    ir_proved.sort();
-    ir_proved.dedup();
     Total {
         units,
-        kinds,
-        ir_proved,
-        total_lines,
-        verified_lines,
-        basis_points: basis_points(verified_lines, total_lines),
+        scores: scores::scores(reports),
     }
-}
-
-fn kind_total(units: &[UnitTotal], kind: Kind) -> Option<KindTotal> {
-    let of_kind: Vec<&UnitTotal> = units.iter().filter(|u| u.kind == kind).collect();
-    let total_lines = of_kind.iter().map(|u| u.total_lines).sum();
-    let verified_lines = of_kind.iter().map(|u| u.verified_lines).sum();
-    (!of_kind.is_empty()).then(|| KindTotal {
-        kind,
-        total_lines,
-        verified_lines,
-        basis_points: basis_points(verified_lines, total_lines),
-    })
 }
 
 fn unit_total(report: &Report) -> UnitTotal {
@@ -160,7 +105,7 @@ fn unit_total(report: &Report) -> UnitTotal {
     }
 }
 
-/// The total as an aligned table, one unit per row, then the overall line.
+/// The total as an aligned table, one unit per row, then the two scores.
 #[must_use]
 pub fn table(total: &Total) -> String {
     let width = total
@@ -172,12 +117,12 @@ pub fn table(total: &Total) -> String {
         .max(18);
     let row = |unit: &str, kind: &str, functions: &str, lines: String, points: u64| {
         format!(
-            "{unit:<width$}  {kind:<6}  {functions:>9}  {lines:>13}  {:>6}%",
+            "{unit:<width$}  {kind:<7}  {functions:>9}  {lines:>13}  {:>6}%",
             percent(points)
         )
     };
     let header = format!(
-        "{:<width$}  kind    {:>9}  {:>13}  {:>7}",
+        "{:<width$}  kind     {:>9}  {:>13}  {:>7}",
         "unit", "functions", "lines", "proved"
     );
     let units = total.units.iter().map(|u| {
@@ -190,49 +135,10 @@ pub fn table(total: &Total) -> String {
             u.basis_points,
         )
     });
-    let footer = row(
-        "TOTAL",
-        "",
-        "",
-        format!("{}/{}", total.verified_lines, total.total_lines),
-        total.basis_points,
-    );
-    let kinds = total.kinds.iter().map(|k| {
-        let label = format!("TOTAL {}", scope_label(k.kind));
-        row(
-            &label,
-            kind_name(k.kind),
-            "",
-            format!("{}/{}", k.verified_lines, k.total_lines),
-            k.basis_points,
-        )
-    });
-    let mut lines: Vec<String> = std::iter::once(header)
-        .chain(units)
-        .chain(kinds)
-        .chain(std::iter::once(footer))
-        .collect();
-    lines.extend(total.kinds.iter().filter(|k| k.kind == Kind::Ir).map(|k| {
-        format!(
-            "\nEMITTED IR PROVED (the main goal): {}% ({}/{} instructions, {} functions)",
-            percent(k.basis_points),
-            k.verified_lines,
-            k.total_lines,
-            total.ir_proved.len()
-        )
-    }));
+    let mut lines: Vec<String> = std::iter::once(header).chain(units).collect();
     lines.push(String::new());
+    lines.push(scores::text(&total.scores));
     lines.join("\n")
-}
-
-/// What a kind's subtotal row is called.
-const fn scope_label(kind: Kind) -> &'static str {
-    match kind {
-        Kind::Rust => "Rust source",
-        Kind::C => "C source",
-        Kind::Ir => "EMITTED IR",
-        Kind::Osprey => "Osprey packages",
-    }
 }
 
 /// A kind as reports and floors name it.
@@ -243,5 +149,6 @@ pub const fn kind_name(kind: Kind) -> &'static str {
         Kind::C => "c",
         Kind::Ir => "ir",
         Kind::Osprey => "osprey",
+        Kind::Feature => "feature",
     }
 }

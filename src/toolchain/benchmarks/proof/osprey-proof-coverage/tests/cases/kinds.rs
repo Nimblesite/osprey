@@ -1,10 +1,6 @@
 //! [PROOF-COVERAGE-KINDS] The score holds two kinds of proof and no other:
 //! code generated from a proven definition, and theorems about emitted IR. A
 //! theorem about a model never reaches it, however the manifest is worded.
-#![expect(
-    clippy::expect_used,
-    reason = "fixture setup failures must fail the test immediately"
-)]
 
 use super::common::{field, fixture, function, functions, json, run, MEASURE, SUM};
 use super::measure::{c_repo, GUARD_MANIFEST};
@@ -172,12 +168,16 @@ fn a_package_is_held_to_its_own_figure() {
     std::fs::create_dir_all(repo.join("r")).expect("create reports");
     std::fs::write(repo.join("r/tiny.json"), report).expect("write report");
     for (floor, code, says) in [
-        ("50", 0, "TOTAL Osprey packages"),
+        (
+            "50",
+            0,
+            "Osprey package lines generated from proven Lean: 5",
+        ),
         ("40", 1, "rose to 50.00% above the floor of 40.00%"),
         ("60", 1, "50.00% is below the floor of 60.00%"),
     ] {
         let node = format!(
-            r#"{{"projects": {{"packages": {{"tiny": {{"formal_verification": {{"code": {floor}}}}}}}}}}}"#
+            r#"{{"projects": {{"scores": {{"compiler": {{"formal_verification": {{"code": 0}}}}, "emitted_ir": {{"formal_verification": {{"ir": 0, "ir_proved": []}}}}}}, "packages": {{"tiny": {{"formal_verification": {{"code": {floor}}}}}}}}}}}"#
         );
         std::fs::write(repo.join("t.json"), node).expect("write thresholds");
         let out = run(SUM, &repo, &["--ratchet", "t.json", "r"]);

@@ -26,13 +26,27 @@
       "Other projects: thresholds only increase. When coverage improves on every supported platform, raise to max(floor, weakest measured percentage minus one)."
     ],
     "formal_verification": [
-      "[PROOF-COVERAGE-RATCHET] Every project node states formal_verification, or formal_verification_exempt with the reason heavy verification does not pay off. Nothing is lumped at the top: each figure belongs to its project.",
-      "formal_verification.code: the share of the project's own source lines a kernel-checked proof covers. formal_verification.ir: the share of the IR the project generates that ir_lean proves, with ir_proved naming every proved symbol. A C library counts its source plus every runtime header it includes.",
+      "[PROOF-COVERAGE-SCORES] projects.scores holds the two scores, which are never added or averaged. compiler: the share of the compiler's own code generated from a proven definition or proven itself. emitted_ir: the share of the runtime functions and language features whose emitted IR is proven for every input. What is not proven stays in each total. Both are held exactly from the first hundredth.",
+      "[PROOF-COVERAGE-RATCHET] Every other project node states formal_verification, or formal_verification_exempt with the reason heavy verification does not pay off. These figures say which code they measured and are no score.",
+      "formal_verification.code: the proven share of the project's own code. A C library counts its source plus every runtime header it includes, and only what emitted IR proves for every input. formal_verification.ir under emitted_ir: the share of one example program's IR that ir_lean proves, with ir_proved naming every proved symbol. It raises neither score.",
       "Figures come from the proof gates' own reports: `make -C src/osprey/examples/proof proof-coverage-record` writes them; never type one by hand. A kind no gate measures yet records 0.",
-      "From 30% up a figure is held exactly by `proof-coverage-sum --ratchet` (below fails, above fails until recorded), and no ir_proved symbol may disappear. Below 30% a figure is reported, never failed, until it reaches 30%."
+      "From 30% up a project's figure is held exactly by `proof-coverage-sum --ratchet` (below fails, above fails until recorded), and no ir_proved symbol may disappear. Below 30% it is reported, never failed, until it reaches 30%."
     ]
   },
   "projects": {
+    "scores": {
+      "compiler": {
+        "formal_verification": {
+          "code": 0
+        }
+      },
+      "emitted_ir": {
+        "formal_verification": {
+          "ir": 0,
+          "ir_proved": []
+        }
+      }
+    },
     "rust": {
       "osprey-ast": {
         "threshold": 97,

@@ -5,6 +5,8 @@
 mod common;
 #[path = "cases/crosscheck.rs"]
 mod crosscheck;
+#[path = "cases/features.rs"]
+mod features;
 #[path = "cases/kinds.rs"]
 mod kinds;
 #[path = "cases/measure.rs"]
@@ -13,5 +15,9 @@ mod measure;
 mod projects;
 #[path = "cases/repo.rs"]
 mod repo;
+#[path = "cases/rust_crate.rs"]
+mod rust_crate;
+#[path = "cases/scores.rs"]
+mod scores;
 #[path = "cases/sum.rs"]
 mod sum;

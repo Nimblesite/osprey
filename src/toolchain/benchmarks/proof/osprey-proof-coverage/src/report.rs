@@ -16,6 +16,8 @@ pub enum Kind {
     /// An Osprey package: its source lines, and the definitions among them that
     /// are generated from proven Lean.
     Osprey,
+    /// The language's features [PROOF-COVERAGE-FEATURES]: one line for each.
+    Feature,
 }
 
 /// One function definition.
@@ -28,11 +30,34 @@ pub struct Function {
     /// Code lines in its body (IR: instructions).
     pub lines: u64,
     /// The proof gates (`scripts/proof/<gate>.sh`) whose theorems cover it, or
-    /// the proven Lean it is generated from.
+    /// the proven Lean it is generated from. In a C library and for a language
+    /// feature only a gate that proves it for every input is here.
     pub proofs: Vec<String>,
+    /// The gates that prove it only for inputs somebody picked. They raise no
+    /// score [PROOF-COVERAGE-ANY-INPUT].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub picked: Vec<String>,
 }
 
 impl Function {
+    /// A function that `proofs` cover, with nothing proved for picked inputs.
+    #[must_use]
+    pub fn new(name: String, file: &str, lines: u64, proofs: Vec<String>) -> Self {
+        Self {
+            name,
+            file: file.to_owned(),
+            lines,
+            proofs,
+            picked: Vec::new(),
+        }
+    }
+
+    /// Whether `gate` proves anything about this function.
+    #[must_use]
+    pub fn proved_by(&self, gate: &str) -> bool {
+        self.proofs.iter().chain(&self.picked).any(|g| g == gate)
+    }
+
     /// Whether a proof gate covers this function.
     #[must_use]
     pub const fn verified(&self) -> bool {

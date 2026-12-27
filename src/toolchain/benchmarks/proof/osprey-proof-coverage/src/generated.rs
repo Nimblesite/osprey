@@ -40,15 +40,11 @@ pub fn package(repo: &Path, dir: &Path) -> Result<Report, String> {
     for file in source_files(&dir.join("src")) {
         let shown = relative(repo, &file);
         let text = read(&file)?;
-        if shown.ends_with(".lean") {
+        if file.extension().is_some_and(|e| e == "lean") {
             functions.extend(definitions(repo, &shown, &text, &manifest)?);
         } else {
-            functions.push(Function {
-                name: shown.clone(),
-                lines: lines_of(&shown, &text),
-                file: shown,
-                proofs: Vec::new(),
-            });
+            let lines = lines_of(&shown, &text);
+            functions.push(Function::new(shown.clone(), &shown, lines, Vec::new()));
         }
     }
     Ok(Report::new(relative(repo, dir), Kind::Osprey, functions))
@@ -97,12 +93,7 @@ fn definitions(
         .collect();
     let mut functions: Vec<Function> = defined
         .iter()
-        .map(|d| Function {
-            name: d.name.clone(),
-            file: file.to_owned(),
-            lines: code_lines(d.text.lines()),
-            proofs: Vec::new(),
-        })
+        .map(|d| Function::new(d.name.clone(), file, code_lines(d.text.lines()), Vec::new()))
         .collect();
     let proofs = manifest
         .iter()

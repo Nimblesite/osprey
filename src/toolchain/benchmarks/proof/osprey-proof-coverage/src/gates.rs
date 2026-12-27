@@ -77,6 +77,23 @@ impl Gate {
             .iter()
             .any(|s| lean_names.contains(&s.name) && s.fits(types))
     }
+
+    /// Whether this gate selects the function `name` of `program`'s IR under
+    /// `memory`.
+    #[must_use]
+    pub fn selects(&self, program: &str, memory: &str, name: &str) -> bool {
+        match &self.target {
+            Target::Program {
+                program: p,
+                memory: m,
+                prefixes,
+                ..
+            } => {
+                p == program && m == memory && prefixes.iter().any(|x| name.starts_with(x.as_str()))
+            }
+            Target::Runtime { .. } => false,
+        }
+    }
 }
 
 /// Every gate CI runs that translates code to Lean.
@@ -90,7 +107,8 @@ pub fn load(repo: &Path) -> Result<Vec<Gate>, String> {
     for name in run_scripts(&makefile) {
         let script = read(&repo.join(GATE_DIR).join(format!("{name}.sh")))?;
         if let Some(target) = target(&script).map_err(|e| format!("{name}.sh: {e}"))? {
-            let (theorems, settled) = theorem_text(repo, &script).map_err(|e| format!("{name}.sh: {e}"))?;
+            let (theorems, settled) =
+                theorem_text(repo, &script).map_err(|e| format!("{name}.sh: {e}"))?;
             let emitted = emitted_path(&script).map_err(|e| format!("{name}.sh: {e}"))?;
             gates.push(Gate {
                 name,
@@ -122,7 +140,7 @@ fn target(script: &str) -> Result<Option<Target>, String> {
     let Some(call) = ir_lean_call(script) else {
         return Ok(None);
     };
-    let functions = flag_values(script, "--func=");
+    let functions = extracted(script);
     if !functions.is_empty() {
         return runtime_file(script).map(|file| Some(Target::Runtime { file, functions }));
     }
@@ -199,10 +217,24 @@ fn flag_values(script: &str, flag: &str) -> Vec<String> {
         .collect()
 }
 
+/// The functions the script extracts: each `--func=<name>`, or the names in its
+/// `functions=(...)` array where it passes the whole array that way.
+fn extracted(script: &str) -> Vec<String> {
+    let listed = script
+        .contains("\"${functions[@]/#/--func=}\"")
+        .then(|| script.split_once("functions=(")?.1.split(')').next())
+        .flatten();
+    listed.map_or_else(
+        || flag_values(script, "--func="),
+        |names| names.split_whitespace().map(str::to_owned).collect(),
+    )
+}
+
 /// The one runtime C file the script compiles to IR for extraction.
 fn runtime_file(script: &str) -> Result<String, String> {
     let dir = assignment(script, "runtime").ok_or("--func without a runtime directory")?;
-    let compiled: Vec<&str> = script
+    let whole_commands = script.replace("\\\n", " ");
+    let compiled: Vec<&str> = whole_commands
         .lines()
         .filter(|l| l.contains("-emit-llvm") && l.contains("\"$runtime/"))
         .filter_map(|l| l.split("\"$runtime/").nth(1)?.split('"').next())
@@ -247,7 +279,11 @@ fn theorem_text(repo: &Path, script: &str) -> Result<(String, Vec<Settled>), Str
         manifest::require_ir_proof(&entries, &path)?;
         let lean = read(&repo.join(path))?;
         text.push_str(&theorems(&lean));
-        found.extend(declarations(&lean).iter().filter_map(settled));
+        found.extend(
+            declarations(&lean)
+                .iter()
+                .filter_map(|d| settled(&module, d)),
+        );
     }
     Ok((text, found))
 }

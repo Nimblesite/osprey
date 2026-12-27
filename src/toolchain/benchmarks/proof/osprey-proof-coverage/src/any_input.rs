@@ -25,6 +25,10 @@ pub enum Input {
 /// One function a theorem settles for every input.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settled {
+    /// The Lean module the theorem stands in.
+    pub module: String,
+    /// The theorem.
+    pub theorem: String,
     /// Its Lean name, without the guillemets.
     pub name: String,
     /// What the theorem lets each argument be, in order.
@@ -70,12 +74,13 @@ fn kind(ty: &str) -> Option<Input> {
 }
 
 /// The function `declaration` settles for every input, if it does.
-pub(crate) fn settled(declaration: &Declaration) -> Option<Settled> {
+pub(crate) fn settled(module: &str, declaration: &Declaration) -> Option<Settled> {
     if declaration.kind != "theorem" {
         return None;
     }
     let statement = until(&declaration.text, ":=")?;
-    let (_, after_name) = statement.split_once(declaration.name.as_str())?;
+    let (_, named) = statement.split_once("theorem ")?;
+    let after_name = named.trim_start().strip_prefix(declaration.name.as_str())?;
     let (binders, conclusion) = after_name.split_at(top_level(after_name, ":")?);
     let variables = variables(binders)?;
     let (left, right) = conclusion
@@ -94,6 +99,8 @@ pub(crate) fn settled(declaration: &Declaration) -> Option<Settled> {
         return None;
     }
     Some(Settled {
+        module: module.to_owned(),
+        theorem: declaration.name.clone(),
         name: name.to_owned(),
         inputs: inputs(arguments.trim(), &variables)?,
     })
@@ -111,7 +118,11 @@ fn variables(binders: &str) -> Option<Vec<(String, Input)>> {
         let (names, ty) = group.split_once(':')?;
         match ty.split_whitespace().collect::<Vec<_>>().as_slice() {
             ["Int"] => found.extend(names.split_whitespace().map(|n| (n.to_owned(), Input::Int))),
-            ["Bool"] => found.extend(names.split_whitespace().map(|n| (n.to_owned(), Input::Flag))),
+            ["Bool"] => found.extend(
+                names
+                    .split_whitespace()
+                    .map(|n| (n.to_owned(), Input::Flag)),
+            ),
             ["IsInt", _] => {}
             _ => return None,
         }
@@ -133,14 +144,14 @@ fn inputs(arguments: &str, variables: &[(String, Input)]) -> Option<Vec<Input>> 
     let mut used: Vec<&str> = Vec::new();
     each.into_iter()
         .map(|argument| {
-            let (wrapper, name) = match argument.split_once(' ') {
-                Some((wrapper, name)) => (wrapper, name.trim()),
+            let (tag, name) = match argument.split_once(' ') {
+                Some((tag, name)) => (tag, name.trim()),
                 None => ("", argument),
             };
             let (_, input) = variables.iter().find(|(known, _)| known == name)?;
             let wrapped = match input {
-                Input::Int => wrapper == ".int" || (listed.is_none() && wrapper.is_empty()),
-                Input::Flag => wrapper == "flag" || wrapper == "flagArg",
+                Input::Int => tag == ".int" || (listed.is_none() && tag.is_empty()),
+                Input::Flag => tag == "flag" || tag == "flagArg",
             };
             if !wrapped || used.contains(&name) {
                 return None;

@@ -81,7 +81,9 @@ function assertProofGraph(proof) {
   // project's figure to exactly its committed floor (never a bare minimum), and no
   // figure or proved symbol drops below main's.
   assert.match(graph, /proof-coverage-sum --ratchet \$\(PROOF_COVERAGE_FLOOR\) \$\(PROOF_COVERAGE_DIR\)/)
+  // [PROOF-COVERAGE-SCORES] One floor over everything would add the two scores together.
   assert.doesNotMatch(graph, /proof-coverage-sum --min/)
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync('coverage-thresholds.json', 'utf8')).projects.scores), ['compiler', 'emitted_ir'])
   assert.match(readFileSync('scripts/ci/verify-threshold-ratchet.mjs', 'utf8'), /\[\.\.\.lowered\(before, current\), \.\.\.proofsLost\(before, current\), \.\.\.figuresDropped\(before, current\)\]/)
   assert.match(readFileSync('.github/workflows/ci.yml', 'utf8'), /node scripts\/ci\/verify-threshold-ratchet\.mjs FETCH_HEAD/)
   const thresholds = JSON.parse(readFileSync('coverage-thresholds.json', 'utf8'))

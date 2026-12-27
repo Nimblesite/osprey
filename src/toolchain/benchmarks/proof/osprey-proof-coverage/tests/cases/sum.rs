@@ -1,5 +1,5 @@
-//! [PROOF-COVERAGE-SUM] `proof-coverage-sum` end to end: totals across units,
-//! the floor, recomputed totals and refused input.
+//! [PROOF-COVERAGE-SUM] `proof-coverage-sum` end to end: every unit, recomputed
+//! totals, the ratchet and refused input.
 
 use super::common::{field, fixture, json, run, SUM};
 
@@ -32,8 +32,8 @@ fn sums_units_worst_first_and_recomputes_every_total() {
     let rows: Vec<&str> = table.lines().collect();
     assert_eq!(
         rows.len(),
-        10,
-        "header, three units, three kind subtotals, total, a blank line and the emitted IR headline:\n{table}"
+        11,
+        "header, three units, a blank line, two scores and four lines on what is in neither:\n{table}"
     );
     assert!(
         rows.first()
@@ -59,21 +59,21 @@ fn sums_units_worst_first_and_recomputes_every_total() {
             && r.ends_with("50.00%")),
         "{table}"
     );
-    assert!(
-        rows.get(7).is_some_and(|r| r.starts_with("TOTAL ")
-            && r.contains("10/50")
-            && r.ends_with("20.00%")),
+    assert_eq!(
+        rows.get(5..),
+        Some(
+            &[
+                "COMPILER SCORE: 0.00% (0/30 lines of the compiler's own code)",
+                "EMITTED IR SCORE: 50.00% (1/2 runtime functions and language features, for every input)",
+                "In neither score:",
+                "  example programs: 0 functions proven in 0 programs",
+                "  runtime functions proven only for inputs somebody picked: 0",
+                "  Osprey package lines generated from proven Lean: 0",
+            ][..]
+        ),
         "{table}"
     );
     let total = json(&run(SUM, &dir, &["--json", "r/beta.json", "r/alpha.json"]));
-    assert_eq!(
-        (
-            field(&total, "verified_lines").as_u64(),
-            field(&total, "total_lines").as_u64()
-        ),
-        (Some(10), Some(50))
-    );
-    assert_eq!(field(&total, "basis_points"), 2000);
     let units: Vec<&str> = field(&total, "units")
         .as_array()
         .into_iter()
@@ -87,46 +87,12 @@ fn sums_units_worst_first_and_recomputes_every_total() {
 }
 
 #[test]
-fn the_floor_passes_at_the_total_and_fails_one_hundredth_above() {
+fn refuses_unknown_flags_duplicates_and_missing_reports() {
     let dir = reports();
-    for (floor, code) in [
-        ("0", 0),
-        ("19.99", 0),
-        ("20", 0),
-        ("20.0", 0),
-        ("20.00", 0),
-        ("20.01", 1),
-        ("20.1", 1),
-        ("100", 1),
-    ] {
-        let output = run(SUM, &dir, &["--min", floor, "r"]);
-        assert_eq!(output.status.code(), Some(code), "--min {floor}");
-        let failed = String::from_utf8_lossy(&output.stdout).contains("is below the floor");
-        assert_eq!(failed, code == 1, "--min {floor}");
-    }
-    let below = run(SUM, &dir, &["r", "--min", "33"]);
-    assert!(String::from_utf8_lossy(&below.stdout)
-        .contains("proof coverage (all) 20.00% is below the floor of 33.00%"));
-    let json_below = run(SUM, &dir, &["--json", "--min", "21", "r"]);
-    assert_eq!(
-        json_below.status.code(),
-        Some(1),
-        "--json still enforces the floor"
-    );
-}
-
-#[test]
-fn refuses_bad_floors_duplicates_and_missing_reports() {
-    let dir = reports();
-    for floor in [
-        "abc", "-1", "100.01", "101", "20.123", "1.", ".5", "", "1e2",
-    ] {
-        let output = run(SUM, &dir, &["--min", floor, "r"]);
-        assert_eq!(output.status.code(), Some(2), "--min {floor:?}");
-    }
-    let missing_value = run(SUM, &dir, &["r", "--min"]);
-    assert_eq!(missing_value.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&missing_value.stderr).contains("usage: proof-coverage-sum"));
+    // One floor over everything would add the two scores together.
+    let lumped = run(SUM, &dir, &["r", "--min", "0"]);
+    assert_eq!(lumped.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&lumped.stderr).contains("usage: proof-coverage-sum"));
     let unknown = run(SUM, &dir, &["--max", "3", "r"]);
     assert_eq!(unknown.status.code(), Some(2));
     let twice = run(SUM, &dir, &["r", "r/alpha.json"]);
@@ -143,12 +109,16 @@ fn refuses_bad_floors_duplicates_and_missing_reports() {
     assert!(String::from_utf8_lossy(&refused.stderr).contains("bad.json"));
 }
 
+/// The two scores of `reports()`, each a node of its own.
+const SCORES: &str = r#""scores": {"compiler": {"formal_verification": {"code": 0}},
+  "emitted_ir": {"formal_verification": {"ir": 50, "ir_proved": ["g in beta/g.c"]}}}"#;
+
 /// Thresholds for the `reports()` fixture: the Rust crate `alpha` (0/30 =
 /// 0%), the C library `g` (`beta/g.c`, 10/20 = 50%) and the empty emitted-IR
 /// program `gamma` (0%), each figure under its own project node.
 fn floors(alpha: &str, g: &str, gamma: &str) -> String {
     format!(
-        r#"{{"projects": {{"rust": {{"alpha": {{"formal_verification": {{"code": {alpha}}}}}}},
+        r#"{{"projects": {{{SCORES}, "rust": {{"alpha": {{"formal_verification": {{"code": {alpha}}}}}}},
   "c_runtime": {{"g": {{"formal_verification": {{"code": {g}}}}}}},
   "emitted_ir": {{"gamma (--memory=arc)": {{"formal_verification": {{"ir": {gamma}, "ir_proved": []}}}}}}}}}}"#
     )
@@ -163,20 +133,6 @@ fn the_ratchet_holds_each_project_figure_to_exactly_its_committed_floor() {
     let dir = reports();
     let write = |floor: String| std::fs::write(dir.join("floor.json"), floor).expect("write floor");
     let gate = |args: &[&str]| run(SUM, &dir, &[&["--ratchet", "floor.json"], args].concat());
-    write(floors("0", "50", "0"));
-    let table = String::from_utf8_lossy(&gate(&["r"]).stdout).into_owned();
-    for subtotal in ["TOTAL Rust source", "TOTAL C source", "TOTAL EMITTED IR"] {
-        assert!(
-            table.lines().any(|l| l.starts_with(subtotal)),
-            "{subtotal} row in:\n{table}"
-        );
-    }
-    assert!(
-        table.lines().any(|l| l.starts_with("TOTAL C source")
-            && l.contains("10/20")
-            && l.ends_with("50.00%")),
-        "{table}"
-    );
     for exact in [
         ("0", "50", "0"),
         ("0.0", "50.0", "0"),
@@ -271,7 +227,7 @@ fn a_figure_below_30_percent_is_reported_and_never_fails() {
             "{text}"
         );
     }
-    write(r#"{"projects": {"c_runtime": {"g": {"formal_verification": {"code": 20}}}, "emitted_ir": {"gamma (--memory=arc)": {"formal_verification": {"ir": 0, "ir_proved": []}}}}}"#.to_owned());
+    write(r#"{"projects": {"scores": {"compiler": {"formal_verification": {"code": 0}}}, "c_runtime": {"g": {"formal_verification": {"code": 20}}}, "emitted_ir": {"gamma (--memory=arc)": {"formal_verification": {"ir": 0, "ir_proved": []}}}}}"#.to_owned());
     let as_json = gate(&["--json", "r/beta.json", "r/gamma.json"]);
     assert_eq!(
         as_json.status.code(),
@@ -280,7 +236,7 @@ fn a_figure_below_30_percent_is_reported_and_never_fails() {
     );
     let text = String::from_utf8_lossy(&as_json.stdout);
     assert!(
-        text.contains("rose to 50.00%") && text.contains("\"kinds\""),
+        text.contains("rose to 50.00%") && text.contains("\"scores\""),
         "{text}"
     );
 }
@@ -383,7 +339,7 @@ fn every_proved_emitted_ir_function_is_locked_in_by_name() {
     ]);
     let write = |ir: &str, proved: &str| {
         let floor = format!(
-            r#"{{"projects": {{"c_runtime": {{"g": {{"formal_verification": {{"code": 50}}}}}},
+            r#"{{"projects": {{{SCORES}, "c_runtime": {{"g": {{"formal_verification": {{"code": 50}}}}}},
   "emitted_ir": {{"delta (--memory=arc)": {{"formal_verification": {{"ir": {ir}, "ir_proved": {proved}}}}}}}}}}}"#
         );
         std::fs::write(dir.join("floor.json"), floor).expect("write floor");
@@ -399,16 +355,9 @@ fn every_proved_emitted_ir_function_is_locked_in_by_name() {
     );
     let text = String::from_utf8_lossy(&held.stdout).into_owned();
     assert!(
-        text.contains(
-            "EMITTED IR PROVED (the main goal): 40.00% (40/100 instructions, 2 functions)"
-        ),
-        "{text}"
-    );
-    assert!(
-        text.lines().any(|l| l.starts_with("TOTAL EMITTED IR")
-            && l.contains("40/100")
-            && l.ends_with("40.00%")),
-        "{text}"
+        text.contains("example programs: 2 functions proven in 1 programs")
+            && text.contains("EMITTED IR SCORE: 50.00% (1/2 "),
+        "an example program raises no score:\n{text}"
     );
     // A proof lost where the percentage hides it: the floor names a third proof.
     let three = r#"["main", "safeAdd", "safeSub"]"#;
@@ -434,19 +383,5 @@ fn every_proved_emitted_ir_function_is_locked_in_by_name() {
         text.contains("formal_verification.ir) 40.00% is below the floor of 41.00%")
             && text.contains("PROOF LOST"),
         "{text}"
-    );
-    let total = json(&run(SUM, &dir, &["--json", "r"]));
-    let listed: Vec<&str> = field(&total, "ir_proved")
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|v| v.as_str())
-        .collect();
-    assert_eq!(
-        listed,
-        [
-            "delta (--memory=arc) :: safeAdd",
-            "delta (--memory=arc) :: safeSub"
-        ]
     );
 }

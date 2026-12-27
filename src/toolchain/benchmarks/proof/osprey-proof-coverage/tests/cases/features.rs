@@ -1,0 +1,193 @@
+//! [PROOF-COVERAGE-FEATURES] and [PROOF-COVERAGE-ANY-INPUT]: every feature is
+//! in the total from the day it exists, and only a theorem for every input
+//! moves one out of the unproven part.
+
+use osprey_proof_coverage::features::{report, SCHEMA as SCHEMA_FILE, TIES};
+use osprey_proof_coverage::gates;
+use osprey_proof_coverage::report::Report;
+use osprey_proof_coverage::scores::scores;
+use std::path::Path;
+
+use super::common::fixture;
+
+/// A cut of the AST schema with every variant the score leaves out.
+pub(crate) const SCHEMA: &str = "# union Expr {
+union Expr {
+    # Integer { not a variant }
+    Integer { _0: Int }
+    Binary {
+        # Operator token.
+        Op: String
+    }
+    Unary { op: String }
+    Default
+}
+union Stmt {
+    Import { _0: Int }
+    Namespace { a: Int }
+    Type { a: Int }
+    Signature { a: Int }
+    Expr { a: Int }
+    Let { a: Int }
+}
+union Pattern {
+    Wildcard
+}
+union InterpolatedPart {
+    Text { _0: String }
+    Expr { _0: Expr }
+}
+union SelectOperation {
+    Send {
+        a: Int
+    }
+}
+type Other {
+    Never: Int
+}
+";
+
+const GATE: &str = r#"program="$root/p.osp"
+out="$root/target/proof/g"
+"$1" "$program" --llvm --memory=arc > "$out/emitted.ll"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedP f > "$dir/EmittedP.lean"
+translate "$out/emitted.ll" "$out/emitted"
+prove_module "$out/emitted" P
+"#;
+
+fn measured(theorem: &str, ties: &str) -> Result<Report, String> {
+    let repo = fixture(&[
+        ("scripts/make/proof.mk", "\tbash scripts/proof/g.sh\n"),
+        ("scripts/proof/g.sh", GATE),
+        (
+            "scripts/proof/proof-guard/manifest.txt",
+            "src/toolchain/benchmarks/proof/tools/P.lean | proves-ir | scripts/proof/g.sh | _t\n",
+        ),
+        ("src/toolchain/benchmarks/proof/tools/P.lean", theorem),
+        (SCHEMA_FILE, SCHEMA),
+        (TIES, ties),
+    ]);
+    report(&repo, &["print".to_owned()], &gates::load(&repo)?)
+}
+
+/// One theorem about `f`, with these binders, arguments and answer.
+fn about(binders: &str, arguments: &str, answer: &str) -> String {
+    format!(
+        "theorem t {binders} :\n    run EmittedP.«f(i64,i1)» {arguments} = {answer} := by rfl\n"
+    )
+}
+
+const TIE: &str = "|| bool | f(i64,i1) | g\n";
+
+#[test]
+fn every_feature_is_in_the_total_and_only_a_backed_line_proves_one() {
+    let every = about(
+        "(a : Int) (b : Bool) (h : IsInt a)",
+        "[.int a, flag b]",
+        ".ok a",
+    );
+    let report = measured(&every, TIE).expect("the line is backed");
+    let names: Vec<&str> = report.functions.iter().map(|f| f.name.as_str()).collect();
+    for name in [
+        "Expr.Integer",
+        "Expr.Default",
+        "Stmt.Let",
+        "Pattern.Wildcard",
+        "SelectOperation.Send",
+        "+ int",
+        "+ list",
+        "% float",
+        "!= bool",
+        ">= string",
+        "|| bool",
+        "unary - float",
+        "builtin print",
+    ] {
+        assert!(names.contains(&name), "{name} in {names:?}");
+    }
+    for name in [
+        "Expr.Binary",
+        "Stmt.Import",
+        "Expr.Op",
+        "Other.Never",
+        "< bool",
+    ] {
+        assert!(!names.contains(&name), "{name} in {names:?}");
+    }
+    assert_eq!(names.len(), 5 + 8 + 4 + 8 + 12 + 3 + 2 + 1);
+    assert_eq!((report.verified_lines, report.total_lines), (1, 43));
+    let score = scores(&[report]).emitted_ir;
+    assert_eq!(
+        (score.verified, score.total, score.basis_points),
+        (1, 43, 232)
+    );
+    assert_eq!(score.proved, ["|| bool"]);
+    let none = measured(&every, "# nothing\n").expect("no line is fine");
+    assert_eq!((none.verified_lines, none.total_lines), (0, 43));
+}
+
+#[test]
+fn a_theorem_that_leaves_an_input_out_settles_nothing() {
+    let ints = "(a : Int) (b : Bool)";
+    for (theorem, why) in [
+        (about(ints, "[.int 3, flag b]", ".ok 3"), "a picked number"),
+        (about(ints, "[.int a, flag true]", ".ok a"), "a picked flag"),
+        (about(ints, "[.int a]", ".ok a"), "a missing argument"),
+        (about("(a b : Int)", "[.int a, .int a]", ".ok a"), "one variable twice"),
+        (about("(a : Nat) (b : Bool)", "[.int a, flag b]", ".ok a"), "no negative number"),
+        (about("(a : Bool) (b : Bool)", "[flag a, flag b]", ".ok 0"), "two values of an integer"),
+        (about("(a : Int) (b : Bool) (h : a > 0)", "[.int a, flag b]", ".ok a"), "an assumption"),
+        (about(ints, "[.int a, flag b]", ".ok a ∨ a = 0"), "one of two answers"),
+        (about(ints, "[.int a, flag b]", ".error f"), "a run that fails"),
+        (
+            "theorem t (a : Int) (b : Bool) : runFn EmittedP.«f(i64,i1)» [.int a, flag b] = .ok a := rfl\n".to_owned(),
+            "a run that this reader does not know",
+        ),
+        (
+            "def t (a : Int) (b : Bool) : run EmittedP.«f(i64,i1)» [.int a, flag b] = .ok a := rfl\n".to_owned(),
+            "no theorem",
+        ),
+    ] {
+        let refused = measured(&theorem, TIE).expect_err(why);
+        assert!(
+            refused.contains("no theorem of g settles f(i64,i1) for every input"),
+            "{why}: {refused}"
+        );
+    }
+}
+
+#[test]
+fn a_line_that_names_nothing_real_is_refused() {
+    let every = about("(a : Int) (b : Bool)", "[.int a, flag b]", ".ok a");
+    for (ties, why) in [
+        (
+            "+ colour | f(i64,i1) | g\n",
+            "+ colour is not a language feature",
+        ),
+        (
+            "Expr.Binary | f(i64,i1) | g\n",
+            "Expr.Binary is not a language feature",
+        ),
+        ("+ int | f(i64,i1) | h\n", "there is no gate h"),
+        (
+            "+ int | f(i64,i64) | g\n",
+            "no theorem of g settles f(i64,i64)",
+        ),
+        (
+            "+ int | f(i64,ptr) | g\n",
+            "no theorem of g settles f(i64,ptr)",
+        ),
+        ("+ int | f | g\n", "no theorem of g settles f "),
+        ("+ int | g\n", "not `feature | function | gate`"),
+    ] {
+        let refused = measured(&every, ties).expect_err(why);
+        assert!(refused.contains(why), "{refused}");
+    }
+    let empty = fixture(&[(SCHEMA_FILE, "type Expr {\n}\n"), (TIES, "")]);
+    let refused = report(Path::new(&empty), &[], &[]).expect_err("an unread schema");
+    assert!(refused.contains("has no union Expr"), "{refused}");
+    let renamed = SCHEMA.replace("    Import {", "    Bring {");
+    let moved = fixture(&[(SCHEMA_FILE, &renamed), (TIES, "")]);
+    let refused = report(Path::new(&moved), &[], &[]).expect_err("a stale exclusion");
+    assert!(refused.contains("has no Stmt.Import"), "{refused}");
+}

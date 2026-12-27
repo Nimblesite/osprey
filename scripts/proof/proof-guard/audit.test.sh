@@ -188,12 +188,22 @@ done
 for words in 'module Library' 'used Library plus_comm' 'held Library plus_nothing'; do
   cases=$((cases + 1)); grep -qxF -- "$(tr ' ' '\t' <<< "$words")" "$PROOF_GUARD_LEMMAS/Stands.lemmas" || { bad "Stands.lemmas has no line '$words'"; cat "$PROOF_GUARD_LEMMAS/Stands.lemmas"; }
 done
+# [PROOF-GUARD-KIND] What each theorem is about is written down for the scores: the lemma `twice` is about no code.
+for words in 'shipped Shipped' 'about double_even double' 'about half_le half'; do
+  cases=$((cases + 1)); grep -qxF -- "$(tr ' ' '\t' <<< "$words")" "$PROOF_GUARD_LEMMAS/Honest.answer" || { bad "Honest.answer has no line '$words'"; cat "$PROOF_GUARD_LEMMAS/Honest.answer"; }
+done
+cases=$((cases + 1))
+[ "$(wc -l < "$PROOF_GUARD_LEMMAS/Honest.answer")" -eq 4 ] || bad "Honest.answer counts a theorem that is about no code"
+cases=$((cases + 1))
+[ ! -e "$PROOF_GUARD_LEMMAS/Model.answer" ] || bad "a model got an answer that a score could count"
 cases=$((cases + 1))
 [ ! -s "$PROOF_GUARD_LEMMAS/Apart.lemmas" ] || bad "Apart imports no library and wrote lemmas down"
 
 cases=$((cases + 1))
 if audit proves:Fakes:Shipped; then bad "the fakes passed"; fi
 cp out fakes
+# One fake in a file, such as a copy of the code marked as real, and no theorem in it is an answer.
+cases=$((cases + 1)); if grep '^about' "$PROOF_GUARD_LEMMAS/Fakes.answer"; then bad "a theorem beside a fake could be counted"; fi
 for job in proves:Unchecked:Shipped proves:Unimported:Shipped replays:ModelFakes: replays:NoTable: proves:Empty:Shipped covers:Shipped:OneOnly tool:Tool: proves:Honest: \
   lemmas::LibraryFakes,Library lemmas::Stands::Library proves:Through:Shipped::Harness replays:Apart:Silent replays:RuleFakes::Library replays:Rules:; do
   cases=$((cases + 1))

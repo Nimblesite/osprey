@@ -23,7 +23,7 @@ type Thresholds {
     #: attr serde(default)
     policy: Map<String, List<String>>
     # Every project by kind (`rust`, `c_runtime`, `editor`, `packages`,
-    # `ferroui`, `emitted_ir`), then by name.
+    # `ferroui`, `emitted_ir`), then by name, and the two scores under `scores`.
     projects: Map<String, Map<String, Project>>
 }
 
@@ -54,13 +54,16 @@ type Project {
 
 # A project's formal verification figures, in percent with at most two
 # decimals. From 30% up each is held exactly; below it each is reported only.
+# The two scores (`projects.scores`) are held exactly whatever they are.
 #: derive serde::Deserialize
 #: attr serde(deny_unknown_fields)
 type FormalVerification {
-    # The share of the project's own source lines a kernel-checked proof covers.
+    # The share of the project's own code that is proven. For a C library: its
+    # lines that emitted IR proves for every input. The compiler score is one.
     #: attr serde(default)
     code: Option<Float>
-    # The share of the IR the project generates that `ir_lean` proves.
+    # The share of the project's emitted IR that is proven. For an example
+    # program that is its own IR, which raises no score.
     #: attr serde(default)
     ir: Option<Float>
     # Each proved IR symbol, sorted; present exactly when `ir` is.

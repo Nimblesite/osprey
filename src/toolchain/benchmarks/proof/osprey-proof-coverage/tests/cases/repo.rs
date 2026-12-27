@@ -6,7 +6,7 @@
     reason = "fixture setup and saved JSON shape failures must fail the test immediately"
 )]
 
-use super::common::{field, fixture, function, functions, json, run, MEASURE};
+use super::common::{field, fixture, function, functions, json, picked, run, MEASURE};
 use serde_json::Value;
 use std::fs;
 #[cfg(unix)]
@@ -33,10 +33,19 @@ fn extracted() -> Vec<String> {
         .flat_map(|stem| {
             let script = fs::read_to_string(root.join(format!("scripts/proof/{stem}.sh")))
                 .unwrap_or_default();
+            let array = script
+                .split("functions=(")
+                .nth(1)
+                .and_then(|r| r.split(')').next())
+                .unwrap_or_default()
+                .split_whitespace()
+                .map(str::to_owned);
             script
                 .split("--func=")
                 .skip(1)
                 .filter_map(|r| r.split_whitespace().next().map(str::to_owned))
+                .filter(|name| !name.starts_with('}'))
+                .chain(array)
                 .collect::<Vec<_>>()
         })
         .collect();
@@ -46,7 +55,7 @@ fn extracted() -> Vec<String> {
 }
 
 #[test]
-fn every_function_a_runtime_gate_extracts_is_counted_as_proved() {
+fn every_function_a_runtime_gate_extracts_is_reported_with_its_proof() {
     let root = repo();
     let report = json(&run(
         MEASURE,
@@ -59,30 +68,21 @@ fn every_function_a_runtime_gate_extracts_is_counted_as_proved() {
         "the runtime gates extract at least nine distinct functions: {wanted:?}"
     );
     let all = functions(&report);
+    let mut proved: Vec<String> = picked(&report).into_iter().map(|(n, _)| n).collect();
+    proved.extend(all.iter().filter(|f| !f.2.is_empty()).map(|f| f.0.clone()));
     for name in &wanted {
-        let proved = all
-            .iter()
-            .any(|(n, _, proofs)| n == name && !proofs.is_empty());
         assert!(
-            proved,
-            "{name} is extracted by a CI gate but not counted as proved"
+            proved.contains(name),
+            "{name} is extracted by a CI gate but no proof of it is reported"
         );
     }
-    let proved: Vec<&String> = all
-        .iter()
-        .filter(|(_, _, p)| !p.is_empty())
-        .map(|(n, _, _)| n)
-        .collect();
     assert!(
         proved.iter().all(|n| wanted.contains(n)),
         "only extracted functions are proved: {proved:?}"
     );
     let total = field(&report, "total_lines").as_u64().unwrap_or(0);
     let verified = field(&report, "verified_lines").as_u64().unwrap_or(0);
-    assert!(
-        total > 10_000 && verified > 0 && verified < total,
-        "{verified}/{total}"
-    );
+    assert!(total > 10_000 && verified < total, "{verified}/{total}");
     assert!(
         all.iter().any(|(n, _, _)| n == "osprey_list_append_take"),
         "the C scanner finds the list runtime"
@@ -179,11 +179,21 @@ const REPO_FILES: &[(&str, &str)] = &[
         "scripts/proof/proof-guard/manifest.txt",
         "src/toolchain/benchmarks/proof/tools/RuntimeProofs.lean | proves-ir | scripts/proof/runtime-gate.sh | _test_runtime\nsrc/toolchain/benchmarks/proof/tools/DemoProofs.lean | proves-ir | scripts/proof/program-gate.sh | _test_program\n",
     ),
+    (
+        "target/proof/lemmas/RuntimeProofs.answer",
+        "shipped\tEmittedRuntime\nabout\tadd_ok\tEmittedRuntime.add\n",
+    ),
+    (
+        "target/proof/lemmas/DemoProofs.answer",
+        "shipped\tEmittedDemo\nabout\talpha_ok\tEmittedDemo.alpha(i64)\n",
+    ),
+    ("scripts/proof/ir-features.txt", "# nothing is tied\n"),
+    ("src/toolchain/schemas/ast.td", super::features::SCHEMA),
     ("scripts/proof/runtime-gate.sh", RUNTIME_GATE),
     ("scripts/proof/program-gate.sh", PROGRAM_GATE),
     (
         "src/toolchain/benchmarks/proof/tools/RuntimeProofs.lean",
-        "theorem add_ok : run EmittedRuntime.«add» = 1 := by rfl\n",
+        "theorem add_ok (n : Int) : run EmittedRuntime.«add» [.int n] = .ok (n + 1) := by rfl\n",
     ),
     (
         "src/toolchain/benchmarks/proof/tools/DemoProofs.lean",
@@ -344,13 +354,13 @@ fn repo_writes_every_unit_and_replaces_stale_reports() {
         String::from_utf8_lossy(&output.stderr)
     );
     assert_eq!(output.stderr, Vec::<u8>::new());
-    let stems = [
+    let [rust_stem, c_stem, feature_stem, ir_stem] = [
         "demo-crate",
         "src_toolchain_compiler_runtime",
+        "language_features",
         "programs_demo_osp__--memory_arc_",
     ];
-    let [rust_stem, c_stem, ir_stem] = stems;
-    let expected = [rust_stem, c_stem, ir_stem]
+    let expected = [rust_stem, c_stem, feature_stem, ir_stem]
         .map(|stem| out.join(format!("{stem}.json")).display().to_string());
     assert_eq!(
         String::from_utf8(output.stdout).expect("stdout is UTF-8"),
@@ -364,10 +374,14 @@ fn repo_writes_every_unit_and_replaces_stale_reports() {
         fs::read_to_string(out.join("keep.txt")).expect("read non-report"),
         "not a report\n"
     );
-    assert_eq!(json_report_count(&out), 3);
+    assert_eq!(json_report_count(&out), 4);
     assert_rust_report(&saved_report(&out, rust_stem));
     assert_c_report(&saved_report(&out, c_stem));
     assert_ir_report(&saved_report(&out, ir_stem));
+    assert_eq!(
+        field(&saved_report(&out, feature_stem), "verified_lines"),
+        0
+    );
     assert_intermediates(&out);
 }
 
@@ -431,5 +445,45 @@ fn repo_names_a_tool_it_cannot_start_and_an_out_path_that_is_a_file() {
     assert_eq!(
         fs::read_to_string(&out).expect("the file is untouched"),
         "not a folder\n"
+    );
+}
+
+#[test]
+fn a_theorem_counts_only_when_the_guard_answered_that_it_is_about_the_function() {
+    let repo = whole_repo_fixture();
+    let answer = repo.join("target/proof/lemmas/RuntimeProofs.answer");
+    let scored = |text: &str| {
+        fs::write(&answer, text).expect("write the answer");
+        let output = whole_repo(&repo);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let report = saved_report(&repo.join("reports"), "src_toolchain_compiler_runtime");
+        (function(&report, "add").1.len(), picked(&report).len())
+    };
+    assert_eq!(scored("about\tadd_ok\tEmittedRuntime.add\n"), (1, 0));
+    assert_eq!(scored("about\tns.add_ok\tx\tEmittedRuntime.add\n"), (1, 0));
+    // The manifest calls the file a proof of emitted IR in each of these. The
+    // guard found a model, or a theorem that says nothing of the function.
+    for answered in [
+        "shipped\tEmittedRuntime\n",
+        "about\tadd_ok\tEmittedRuntime.unproved\n",
+        "about\tother\tEmittedRuntime.add\n",
+        "about\tadd_ok\n",
+        "shipped\tadd_ok\tEmittedRuntime.add\n",
+        "",
+    ] {
+        assert_eq!(scored(answered), (0, 1), "{answered:?} settles nothing");
+    }
+    fs::remove_file(&answer).expect("remove the answer");
+    let output = whole_repo(&repo);
+    assert_eq!(output.status.code(), Some(2));
+    let message = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        message.contains("no answer from the proof guard on what RuntimeProofs is about"),
+        "{message}"
     );
 }

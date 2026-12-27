@@ -1,9 +1,9 @@
 //! [PROOF-COVERAGE] `proof-coverage` end to end over fixture repositories:
 //! which C, IR and Rust functions count as verified, and how many lines each is.
 
-use super::common::{field, fixture, function, functions, json, run, MEASURE};
+use super::common::{field, fixture, function, functions, json, picked, run, MEASURE};
 
-const PROOF_MK: &str = "_test_fixture:\n\tbash scripts/proof/rt-gate.sh \"$(abspath $(BIN))\"\n\tbash scripts/proof/prog-gate.sh \"$(abspath $(BIN))\"\n\tbash scripts/proof/model-gate.sh\n";
+pub(crate) const PROOF_MK: &str = "_test_fixture:\n\tbash scripts/proof/rt-gate.sh \"$(abspath $(BIN))\"\n\tbash scripts/proof/prog-gate.sh \"$(abspath $(BIN))\"\n\tbash scripts/proof/model-gate.sh\n";
 
 const RT_GATE: &str = r#"root=$(cd "$(dirname "$0")/../.." && pwd)
 out="$root/target/proof/rt-gate"
@@ -43,6 +43,7 @@ def unusedHelper := run EmittedCore.«unnamed» []
 theorem add_one_ok : run EmittedCore.«add_one» [.int 1] = .ok 2 := by rfl
 @[simp] theorem helper_ok : helper 3 = .ok 4 := by
   rfl
+theorem add_one_every (n : Int) (h : IsInt n) : run EmittedCore.«add_one» [.int n] = .ok (n + 1) := by rfl
 private theorem header_ok :
     run EmittedCore.«in_header» [] = .ok 0 := by rfl
 ";
@@ -100,10 +101,21 @@ pub(crate) const GUARD_MANIFEST: &str = "src/toolchain/benchmarks/proof/tools/Co
 src/toolchain/benchmarks/proof/tools/DemoProofs.lean | proves-ir | scripts/proof/prog-gate.sh | _test_fixture
 ";
 
+/// What the guard answered for each theorem in its own proof run [PROOF-GUARD-KIND].
+pub(crate) const CORE_ANSWER: &str = "shipped\tEmittedCore
+about\tadd_one_ok\tEmittedCore.add_one
+about\tadd_one_every\tEmittedCore.add_one
+about\thelper_ok\tEmittedCore.via_helper
+about\theader_ok\tEmittedCore.in_header
+";
+const DEMO_ANSWER: &str = "shipped\tEmittedDemo\nabout\tpicks\tEmittedDemo.pick$mono7\n";
+
 pub(crate) fn c_repo() -> std::path::PathBuf {
     fixture(&[
         ("scripts/make/proof.mk", PROOF_MK),
         ("scripts/proof/proof-guard/manifest.txt", GUARD_MANIFEST),
+        ("target/proof/lemmas/CoreProofs.answer", CORE_ANSWER),
+        ("target/proof/lemmas/DemoProofs.answer", DEMO_ANSWER),
         ("scripts/proof/rt-gate.sh", RT_GATE),
         ("scripts/proof/unrun.sh", UNRUN_GATE),
         ("scripts/proof/prog-gate.sh", PROG_GATE),
@@ -136,7 +148,7 @@ fn c_library_counts_gate_extracted_functions_that_a_theorem_reaches() {
     assert_eq!(field(&report, "unit"), "lib/rt");
     assert_eq!(field(&report, "kind"), "c");
     let gate = vec!["rt-gate".to_owned()];
-    // Named directly by a theorem, through a helper def, and from an included header.
+    // Settled for every input; `in_header` takes none, so its one run is all of them.
     assert_eq!(
         function(&report, "add_one"),
         (5, gate.clone()),
@@ -144,8 +156,13 @@ fn c_library_counts_gate_extracted_functions_that_a_theorem_reaches() {
     );
     assert_eq!(
         function(&report, "via_helper"),
-        (4, gate.clone()),
-        "a brace on its own line still counts from the signature"
+        (4, Vec::new()),
+        "a brace on its own line still counts from the signature, and its theorem runs one input"
+    );
+    assert_eq!(
+        picked(&report),
+        [("via_helper".to_owned(), gate.clone())],
+        "a proof for an input somebody picked is kept apart"
     );
     let in_header: Vec<_> = functions(&report)
         .into_iter()
@@ -210,12 +227,12 @@ fn c_library_counts_gate_extracted_functions_that_a_theorem_reaches() {
         extra, 2,
         "extra.c's add_one is counted, unproved: {names:?}"
     );
-    assert_eq!(field(&report, "verified_lines"), 5 + 4 + 1);
+    assert_eq!(field(&report, "verified_lines"), 5 + 1);
     assert_eq!(
         field(&report, "total_lines"),
         functions(&report).iter().map(|f| f.1).sum::<u64>()
     );
-    let points = 10 * 10_000 / field(&report, "total_lines").as_u64().unwrap_or(1);
+    let points = 6 * 10_000 / field(&report, "total_lines").as_u64().unwrap_or(1);
     assert_eq!(field(&report, "basis_points"), points);
 }
 
@@ -395,133 +412,6 @@ fn ir_rows_that_are_not_ir_lean_coverage_rows_are_refused() {
         String::from_utf8_lossy(&partial.stderr).contains("missing --ir-lean"),
         "repo needs ir_lean to measure emitted IR"
     );
-}
-
-const LIB_RS: &str = r#"//! demo
-mod util;
-#[path = "odd_place.rs"]
-mod moved;
-pub mod outer {
-    pub mod inner;
-    pub fn shallow() -> u8 {
-        1
-    }
-}
-#[cfg(test)]
-mod tests;
-#[cfg(all(test, unix))]
-mod unix_tests;
-#[cfg(not(test))]
-pub fn only_outside_tests() -> u8 { 2 }
-
-pub struct S;
-impl S {
-    /// doc
-    #[must_use]
-    pub fn method(&self) -> u8 {
-        // comment
-        let inner = || 3;
-
-        inner()
-    }
-}
-pub trait T {
-    fn required(&self);
-    fn provided(&self) -> u8 {
-        4
-    }
-}
-#[test]
-fn a_test() {}
-#[cfg(test)]
-impl S {
-    fn test_helper() {}
-}
-"#;
-
-#[test]
-fn rust_crate_walks_the_module_tree_and_skips_test_code() {
-    let repo = fixture(&[
-        ("scripts/make/proof.mk", PROOF_MK),
-        ("crates/demo/Cargo.toml", "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n\n[dependencies]\nname-like = \"1\"\n"),
-        ("crates/demo/src/lib.rs", LIB_RS),
-        ("crates/demo/src/util.rs", "pub fn helper() -> u8 { 5 }\nmod deeper;\n"),
-        ("crates/demo/src/util/deeper.rs", "pub fn deep() {}\n"),
-        ("crates/demo/src/odd_place.rs", "pub fn moved_fn() {}\n"),
-        ("crates/demo/src/outer/inner.rs", "pub fn inner_fn() {}\n"),
-        ("crates/demo/src/tests.rs", "this is not rust {\n"),
-        ("crates/demo/src/orphan.rs", "pub fn orphan() {}\n"),
-        ("crates/demo/src/bin/tool/main.rs", "mod helpers;\nfn main() {\n    helpers::go();\n}\n"),
-        ("crates/demo/src/bin/tool/helpers.rs", "pub fn go() {}\n"),
-        ("crates/demo/src/bin/single.rs", "#[path = \"../util.rs\"]\nmod shared;\nfn main() {}\n"),
-        ("crates/demo/build.rs", "fn main() {}\n"),
-        ("crates/demo/tests/e2e.rs", "#[test]\nfn e2e() {}\n"),
-    ]);
-    let report = json(&run(MEASURE, &repo, &["rust", "crates/demo"]));
-    assert_eq!(field(&report, "unit"), "demo");
-    assert_eq!(field(&report, "kind"), "rust");
-    assert_eq!(function(&report, "outer::shallow"), (3, Vec::new()));
-    assert_eq!(
-        function(&report, "only_outside_tests"),
-        (1, Vec::new()),
-        "cfg(not(test)) is product code"
-    );
-    assert_eq!(
-        function(&report, "S::method"),
-        (4, Vec::new()),
-        "no doc, attribute, comment or blank lines"
-    );
-    assert_eq!(function(&report, "T::provided"), (3, Vec::new()));
-    for (name, lines) in [
-        ("util::helper", 1),
-        ("util::deeper::deep", 1),
-        ("moved::moved_fn", 1),
-        ("outer::inner::inner_fn", 1),
-        ("helpers::go", 1),
-    ] {
-        assert_eq!(function(&report, name).0, lines, "{name}");
-    }
-    let names: Vec<String> = functions(&report).into_iter().map(|f| f.0).collect();
-    assert_eq!(
-        names.iter().filter(|n| *n == "main").count(),
-        3,
-        "two bins and build.rs: {names:?}"
-    );
-    assert_eq!(
-        names.iter().filter(|n| n.ends_with("helper")).count(),
-        1,
-        "util.rs, reached twice, is counted once: {names:?}"
-    );
-    for absent in ["T::required", "a_test", "S::test_helper", "orphan", "e2e"] {
-        assert!(
-            !names.iter().any(|n| n == absent),
-            "{absent} must not be counted: {names:?}"
-        );
-    }
-    assert_eq!(
-        field(&report, "verified_lines"),
-        0,
-        "no gate proves Rust source"
-    );
-    assert_eq!(field(&report, "basis_points"), 0);
-    let files: Vec<String> = field(&report, "functions")
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|f| field(f, "file").as_str().map(str::to_owned))
-        .collect();
-    assert!(
-        files.contains(&"crates/demo/src/outer/inner.rs".to_owned()),
-        "{files:?}"
-    );
-    let broken = fixture(&[
-        ("scripts/make/proof.mk", ""),
-        ("c/Cargo.toml", "[package]\nname = \"c\"\n"),
-        ("c/src/lib.rs", "mod gone;\n"),
-    ]);
-    let missing = run(MEASURE, &broken, &["rust", "c"]);
-    assert_eq!(missing.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&missing.stderr).contains("no file for mod gone"));
 }
 
 #[test]
