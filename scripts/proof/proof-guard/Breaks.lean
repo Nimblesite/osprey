@@ -57,6 +57,8 @@ instance : Sampled UInt32 := ⟨fun n => #[5, 23456, 0, 1, 2, 3, 4294967295][n %
 instance : Sampled String := ⟨fun n => #["5", "23456", "1", "a", "b", "any", ""][n % 7]!, toString⟩
 /-- A caller's function: a different answer for each number asked about. -/
 instance [Sampled α] : Sampled (UInt32 → α) := ⟨fun n asked => Sampled.pick (mixed n asked.toNat), fun n _ => Sampled.near n⟩
+/-- What can be made from a list, such as the maps of `sorted_map.lean`, is sampled as one. -/
+instance (priority := low) [Coe β α] [Sampled β] : Sampled α := ⟨fun n => ((Sampled.pick n : β) : α), fun n => ((Sampled.near n : β) : α)⟩
 instance : Sampled Float := ⟨fun n => Float.ofInt (int n) / 4.0, Float.ofInt⟩
 
 /-- What a run of compiled code answers can be compared: Lean has no such instance of its own. -/

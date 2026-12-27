@@ -2,8 +2,8 @@
 # [MATH-CODE-TREE-AGREES] Lean runs every definition of a tree SOURCE on sampled inputs, the Rust generated from SOURCE is
 # compiled and runs on the same inputs, and every answer must be the same value. The generator is not proved: this is the
 # check that what it wrote says what Lean says. It is a test of those inputs, not a proof for all inputs.
-# NAMES gives the Lean types that have another name in Rust (`Ty=Type`, or `-`). KEYS says what the lists that become maps
-# look like: `sorted`, which is all that Rust can be handed, or `unsorted` or `repeated`, which show who depends on it.
+# NAMES gives the Lean types that have another name in Rust (`Ty=Type`, or `-`). KEYS says in what order the entries of a
+# map are given: `sorted`, or `unsorted` or `repeated`, which Lean has to refuse, or the run fails.
 # With PLANT set to a sed script the generated Rust is changed first, and the run must fail.
 #   [PLANT=<sed script>] [KEYS=sorted] [SAMPLES=60] trees-agree-with-lean.sh FOLDER NAMES SOURCE [IMPORTED...]
 set -euo pipefail
@@ -29,11 +29,13 @@ if [ -n "${PLANT:-}" ]; then
   ! cmp -s "$OUT/generated.rs.bak" "$OUT/generated.rs" || { echo "FAIL: $PLANT changes nothing" >&2; exit 2; }
 fi
 
-lean -o "$OUT/TreeAgree.olean" "$HERE/TreeAgree.lean"
+lean -o "$OUT/sorted_map.olean" src/toolchain/crates/osprey-lean/src/sorted_map.lean
+LEAN_PATH="$OUT" lean -o "$OUT/TreeAgree.olean" "$HERE/TreeAgree.lean"
 for file in "$@" "$source"; do LEAN_PATH="$OUT" lean -o "$OUT/$(stem "$file").olean" "$file"; done
 {
   echo "import TreeAgree"
   echo "import $(stem "$source")"
+  echo "set_option maxHeartbeats 0"
   echo "#tree_agree $(stem "$source") ${KEYS:-sorted} ${SAMPLES:-60} to \"$OUT/cases.rs\" renaming \"$names\""
 } > "$OUT/Ask.lean"
 LEAN_PATH="$OUT" lean "$OUT/Ask.lean"

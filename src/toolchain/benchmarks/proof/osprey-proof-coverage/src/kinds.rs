@@ -598,7 +598,7 @@ fn ir_proof(
 
 /// Where the rule stands that such a theorem breaks.
 const RULE: &str =
-    "Prove real behaviour or get out: AGENTS.md#-warning-prove-real-behaviour-or-get-out-";
+    "What makes a proof real: docs/specs/tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-";
 
 /// Every theorem that stands where it may not, then how many are of each type.
 #[must_use]

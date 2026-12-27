@@ -330,10 +330,10 @@ _test_interval_hull_proofs:
 	bash scripts/proof/source-proofs.sh interval-hull src/osprey/packages/bounded/src/interval_hull.lean IntervalHullProofs.lean Int64Facts.lean
 	$(call with_proofs,interval-hull)/proof-guard.sh --audit _test_interval_hull_proofs
 _test_type_rules_proofs:
-	bash scripts/proof/source-proofs.sh type-rules src/toolchain/crates/osprey-types/src/type_rules.lean TypeRulesProofs.lean TypeFacts.lean
+	bash scripts/proof/source-proofs.sh type-rules src/toolchain/crates/osprey-types/src/type_rules.lean TypeRulesProofs.lean src/toolchain/crates/osprey-lean/src/sorted_map.lean TypeFacts.lean
 	$(call with_proofs,type-rules)/proof-guard.sh --audit _test_type_rules_proofs
 _test_positivity_proofs:
-	bash scripts/proof/source-proofs.sh positivity src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean PositivityProofs.lean src/toolchain/crates/osprey-types/src/type_rules.lean TypeFacts.lean PositivityFacts.lean
+	bash scripts/proof/source-proofs.sh positivity src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean PositivityProofs.lean src/toolchain/crates/osprey-lean/src/sorted_map.lean src/toolchain/crates/osprey-types/src/type_rules.lean TypeFacts.lean PositivityFacts.lean
 	$(call with_proofs,positivity)/proof-guard.sh --audit _test_positivity_proofs
 _test_fold_proofs:
 	bash scripts/proof/source-proofs.sh fold src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean FoldMathProofs.lean Int64Facts.lean
@@ -581,9 +581,11 @@ _test_c_agrees_with_lean:
 CHECKER_TREES := src/toolchain/crates/osprey-types/src
 .PHONY: _test_trees_agree_with_lean
 _test_trees_agree_with_lean:
-	bash scripts/proof/trees-agree-with-lean.sh agree-type-rules Ty=Type $(CHECKER_TREES)/type_rules.lean
-	bash scripts/proof/trees-agree-with-lean.sh agree-positivity Ty=Type $(CHECKER_TREES)/effect_rows/positivity.lean $(CHECKER_TREES)/type_rules.lean
-	bash scripts/proof/trees-agree-with-lean.sh agree-tree-cases - src/toolchain/crates/osprey-lean/tests/tree_cases.lean
+	set -e; for keys in sorted unsorted repeated; do export KEYS=$$keys; \
+	  bash scripts/proof/trees-agree-with-lean.sh agree-type-rules Ty=Type $(CHECKER_TREES)/type_rules.lean; \
+	  bash scripts/proof/trees-agree-with-lean.sh agree-positivity Ty=Type $(CHECKER_TREES)/effect_rows/positivity.lean $(CHECKER_TREES)/type_rules.lean; \
+	  bash scripts/proof/trees-agree-with-lean.sh agree-tree-cases - src/toolchain/crates/osprey-lean/tests/tree_cases.lean; \
+	done
 	bash scripts/proof/tree-holes.sh
 	@if PLANT='s/any\(\|/all(|/' bash scripts/proof/trees-agree-with-lean.sh agree-tree-plant Ty=Type $(CHECKER_TREES)/type_rules.lean 2>&1 | grep -q "does not answer what Lean answers"; then \
 	  echo "ok a planted change to the generated Rust is caught"; \

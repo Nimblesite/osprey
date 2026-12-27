@@ -10,9 +10,9 @@ paths:
   - "**/*.mk"
 ---
 
-# CI and make targets
+🚨 **[INVARIANT: WHAT MAKES A PROOF REAL](../../docs/specs/tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-)** 🚨
 
-⛔ **[PROVE REAL BEHAVIOUR OR GET OUT](../../AGENTS.md#-warning-prove-real-behaviour-or-get-out-)** ⛔
+# CI and make targets
 
 Three phases, each once — ❌ mixing them:
 

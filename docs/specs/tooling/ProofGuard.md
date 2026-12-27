@@ -1,6 +1,19 @@
-# Proof guard [PROOF-GUARD]
+# 🚨🚨🚨 INVARIANT: WHAT MAKES A PROOF REAL 🚨🚨🚨
 
-⛔ **[PROVE REAL BEHAVIOUR OR GET OUT](../../../AGENTS.md#-warning-prove-real-behaviour-or-get-out-)** ⛔
+# ✅ FALSIFIABLE
+**BREAK THE SHIPPED CODE AND THE PROOF FAILS.**
+
+# ✅ LINKED TO CODE
+**IT GENERATES THE SHIPPED CODE, OR IT'S ABOUT THE IR REALLY EMITTED.**
+
+# ❌ VACUOUS / WEAK
+**IT REPEATS THE CODE, ONLY COVERS CHOSEN INPUTS, ASSUMES WHAT THE CODE DOESN'T CHECK, OR ENFORCES NOTHING.**
+
+# ⛔ FAIL ONE = ZERO. NO EXCEPTIONS. NO EXCUSES. ⛔
+
+**THIS HOLDS FOR EVERY PROOF, EVERY AGENT, EVERY COMMIT. CHECK IT BEFORE YOU WRITE, SIGN, SCORE OR REPORT A PROOF. PASS OFF A FAKE AND CI FAILS, AND IT GETS THROWN OUT.**
+
+# Proof guard [PROOF-GUARD]
 
 ## Rules [PROOF-GUARD-RULES]
 
@@ -17,11 +30,7 @@ Every other proof, such as one about a handwritten model:
 
 A proof in neither category stays only under rule 2: a rare exception, analysed until it is shown to be more correct than the code. Beside it: what stops the generation, and exactly how the code falls short.
 
-Every theorem that counts also has to pass all three:
-
-- ✅ **falsifiable:** break the shipped code and the proof fails.
-- ✅ **linked to code:** it is about the code that ships, for every input it claims, and rests on no assumption that the code doesn't check.
-- ❌ **vacuous/weak:** a mirror of its definition, or a claim that enforces nothing useful, scores zero, however many breaks kill it.
+Every theorem that counts also has to pass [the invariant](#-invariant-what-makes-a-proof-real-) at the top of this page. A mirror of its definition scores zero, however many breaks kill it.
 
 A theorem that wants to count has a line in the comment right above it that starts with `If false:` or `If this is false` and says in plain words what goes wrong for a user.
 

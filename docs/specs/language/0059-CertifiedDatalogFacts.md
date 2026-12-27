@@ -1,3 +1,5 @@
+🚨 **[INVARIANT: WHAT MAKES A PROOF REAL](../tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-)** 🚨
+
 # Certified Datalog Fact Layer [VERIFY-DATALOG]
 
 **Status:** Normative specification. Nothing here is built. Delivery, dependencies and gates are Phase D of [the contracts and verified code plan](../../plans/proofs/contracts-and-verified-code.md#phase-d-certified-datalog-fact-layer). It extends [0058-ContractsAndVerifiedCode.md](0058-ContractsAndVerifiedCode.md) and obeys every invariant of its section 2.

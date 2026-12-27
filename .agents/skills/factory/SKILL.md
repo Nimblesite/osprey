@@ -4,6 +4,8 @@ description: Runs unattended for a set number of hours, looping choose-work-item
 argument-hint: "<hours> easy | hard [docs/plans/<group>/<file>.md | #<n> #<n> ...]"
 ---
 
+🚨 **[INVARIANT: WHAT MAKES A PROOF REAL](../../../docs/specs/tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-)** 🚨
+
 # Factory
 
 `/factory 4 hard`, `/factory 2 easy docs/plans/delivery/ci-reliability.md` or `/factory 3 hard #371 #412`. Defaults: 2 hours, `hard`. 🗺️ The backlog is [`docs/plans/README.md`](../../../docs/plans/README.md) ([PLAN-MAP]): `hard` takes workstreams in rank order, root issue first; `easy` takes **Quick wins**, then plan sections with ≤ 3 open items. A scope (plan or issues) is worked first; exhausted → `/choose-work-item <mode>`.

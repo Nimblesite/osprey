@@ -1,6 +1,6 @@
-# Math to code [MATH-CODE]
+🚨 **[INVARIANT: WHAT MAKES A PROOF REAL](ProofGuard.md#-invariant-what-makes-a-proof-real-)** 🚨
 
-⛔ **[PROVE REAL BEHAVIOUR OR GET OUT](../../../AGENTS.md#-warning-prove-real-behaviour-or-get-out-)** ⛔
+# Math to code [MATH-CODE]
 
 **Status:** fragment 1 (`Float`, `Int64` and `Bool` definitions, including `min`, `max`, `Float.round`, `Float.toInt64`, and `Int64.toFloat`) is implemented in `src/toolchain/crates/osprey-math`. Every other fragment below is a delivery target of [the proof plan](../../plans/proofs/proof-kernel-lean-bridge-and-mathlib.md#mathematics-in-osprey-out-math-code), and a claim about it is not evidence.
 
@@ -109,8 +109,8 @@ Lean's row has a word for every number and C's has as many as were allocated. A 
 
 `build_trees` writes Rust from Lean's `inductive` types and structural recursion over them: `src/toolchain/crates/osprey-types/src/type_rules.lean` is the checker's `Type` and the walks over its variables, and `src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean`, which imports it, finds the types that can hand themselves to a function they store. It is for Rust only.
 
-- **Types:** `UInt32`, `Bool`, `String`, `List T`, `Option T`, `A × B` and `inductive`. A field that is a tree stands in a `Box`. `List (String × T)` is a `BTreeMap<String, T>`.
-- **Lists of named values:** the map is sorted and holds a name once, so it stands only for a Lean list that is sorted and names nothing twice. Such a list is `[]`, one entry, a parameter, or a walk along another one that goes on with each entry once under its own name, or leaves it out. `++`, two entries written out and any other `::` are refused.
+- **Types:** `UInt32`, `Bool`, `String`, `List T`, `Option T`, `A × B` and `inductive`. A field that is a tree stands in a `Box`. `Map T none` is a `BTreeMap<String, T>`; `List (String × T)` is a `Vec<(String, T)>` in Lean's order.
+- **Maps [MATH-CODE-TREE-MAP]:** a `BTreeMap` has its names in rising order and each once. `Map`, from `src/toolchain/crates/osprey-lean/src/sorted_map.lean`, can hold nothing else: every entry carries the proof that its name stands behind the one before it, so Lean refuses an unsorted or repeated name. Lean checks both ways in that file: `names_rise`, and `every_rising_list`, by which no `BTreeMap` is left out. A source reads a map with `match … with | .empty => … | .entry name value behind rest => …` and `lookup`, and goes on with an entry only under a proof that it has a name for. Trusted, and tested on ASCII, accented and astral names: Lean's `<` puts two texts in the same order as Rust's.
 - **Names:** a name means one thing. A name bound twice, or one that the Rust or a built-in takes (`out`, `longer`, `contains`, `isEmpty`, `lookup`, `toString`), is refused, and so is `open` of an inductive type.
 - **Terms:** `match`, `if`, `let`, `fun` as an argument, constructors, `++`, `::`, `==`, `&&`, `||`, `!`, `contains`, `lookup`, `isEmpty` and `toString`.
 - **A walk along a list** (`| [] => … | first :: rest => …`) becomes `map`, `flat_map`, `any`, `all` or one loop, so a long list never deepens the stack. What it does with `rest` beyond going on is refused, and so is reading the walked list itself, which in Lean is only what is left of it.
@@ -118,7 +118,7 @@ Lean's row has a word for every number and C's has as many as were allocated. A 
 - **Imports:** `TreeStyle::imports` names the sources that this one reads. The module that includes the Rust has what they define in scope.
 - **Order of parameters:** Lean's structural recursion wants a function parameter first; Rust gets it last.
 - **Who may call it:** the types and definitions that `TreeStyle::public` names are `pub`, the rest `pub(crate)`.
-- **Checked against Lean [MATH-CODE-TREE-AGREES]:** `make _test_trees_agree_with_lean` compiles the generated Rust and compares it with Lean on sampled inputs, for `type_rules.lean`, `positivity.lean` and the precedence and layout traps in `tests/tree_cases.lean`. Lists that become maps are given sorted, each name once: Rust can hold no other. Every shape that ever came out wrong is a source in `tests/tree_holes/`: the generator refuses it, or its Rust agrees. A test of those inputs, not a proof.
+- **Checked against Lean [MATH-CODE-TREE-AGREES]:** `make _test_trees_agree_with_lean` compiles the generated Rust and compares it with Lean on sampled inputs, for `type_rules.lean`, `positivity.lean` and the precedence and layout traps in `tests/tree_cases.lean`. A map is compared in the order Lean has it, never sorted first. The same run goes over unsorted and repeated names: Lean has to refuse every such map. Every shape that ever came out wrong is a source in `tests/tree_holes/`: the generator refuses it, or its Rust agrees. A test of those inputs, not a proof.
 - **How it is broken:** the score tool changes each definition's answer everywhere, and for the inputs that hold one certain number near their top, then runs every statement of the proof file on sampled inputs. A statement counts only when Lean can decide it at one input: write a relation with a `Decidable` instance worked out without the shipped functions, and no `∃` over all numbers. A broken search that is still running after 20 s counts as wrong.
 
 ## Meaning [MATH-CODE-MEANING]
