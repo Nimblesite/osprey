@@ -54,7 +54,7 @@ fn entry(line: &str) -> Result<Entry, String> {
             "{MANIFEST}: {path} waits to generate code, so it is in no list and no score"
         )),
         (Some(path), Some(kind), Some(evidence)) => Ok(Entry {
-            kind: against(kind, &evidence)?,
+            kind: against(&kind, &evidence)?,
             path,
             evidence,
         }),
@@ -74,18 +74,18 @@ pub fn waiting(repo: &Path) -> usize {
 
 /// What a proof is held against follows from its evidence. That only says how to
 /// question it, never what the answer is.
-fn against(kind: String, evidence: &str) -> Result<String, String> {
+fn against(kind: &str, evidence: &str) -> Result<String, String> {
     let ends = |extension: &str| {
         Path::new(evidence)
             .extension()
             .is_some_and(|e| e == extension)
     };
-    let held = if TYPED.contains(&kind.as_str()) {
+    let held = if TYPED.contains(&kind) {
         return Err(format!(
             "{MANIFEST}: `{kind}` is typed in by hand. Write `{PROOF}`: only a run says what a proof is"
         ));
     } else if kind != PROOF {
-        &kind
+        kind
     } else if ends("lean") {
         PROVES_SOURCE
     } else if ends("md") {

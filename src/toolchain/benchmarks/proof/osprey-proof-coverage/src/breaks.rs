@@ -12,8 +12,10 @@ use crate::report::Function;
 use crate::signatures::Counted;
 use records::Record;
 use std::path::Path;
+use trees::Tree;
 
 mod records;
+mod trees;
 
 /// Where the answers are: `<Proofs>.txt`, `definition<TAB>break<TAB>answer<TAB>theorem<TAB>statement`.
 pub const BREAK_DIR: &str = "target/proof/breaks";
@@ -66,14 +68,19 @@ fn is_ordinary(name: &str) -> bool {
         .is_some_and(|part| part.is_empty() || part.starts_with('-'))
 }
 
-/// Every break of every definition in `lean`, whose comments are gone.
+/// Every break of every definition in `lean`, whose comments are gone. `imported` is the text of the sources that it imports.
 ///
 /// # Errors
 /// When a definition is written in a way that this reader cannot break.
-pub fn of(lean: &str) -> Result<Vec<Break>, String> {
+pub fn of(lean: &str, imported: &str) -> Result<Vec<Break>, String> {
     let mut found = Vec::new();
+    let known: Vec<&str> = imported.lines().chain(lean.lines()).collect();
+    let owned = Owned {
+        records: records::of(&known),
+        trees: trees::of(&known),
+    };
+    let lean = trees::unended(lean);
     let lines: Vec<&str> = lean.lines().collect();
-    let records = records::of(&lines);
     for (at, line) in lines.iter().enumerate() {
         let Some(rest) = definition(line) else {
             continue;
@@ -86,7 +93,7 @@ pub fn of(lean: &str) -> Result<Vec<Break>, String> {
         let end = at.saturating_add(length).saturating_add(1);
         let whole = lines.get(at..end).unwrap_or_default().join("\n");
         let name = rest.split_whitespace().next().unwrap_or_default();
-        let broken = answers(&whole, &records).ok_or_else(|| {
+        let broken = answers(&whole, &owned).ok_or_else(|| {
             format!(
                 "this reader cannot break the definition {name}, so it would count unquestioned"
             )
@@ -104,25 +111,39 @@ pub fn of(lean: &str) -> Result<Vec<Break>, String> {
     Ok(found)
 }
 
+/// The types that a source defines or imports.
+struct Owned {
+    records: Vec<Record>,
+    trees: Vec<Tree>,
+}
+
 /// What follows `def` on a line that defines something, past an attribute.
 fn definition(line: &str) -> Option<&str> {
     let line = match line.strip_prefix("@[") {
         Some(rest) => rest.split_once(']')?.1.trim_start(),
         None => line,
     };
-    line.strip_prefix("def ")
+    line.strip_prefix("partial ")
+        .unwrap_or(line)
+        .strip_prefix("def ")
 }
 
 /// Each break of one definition: another answer everywhere, and another answer
 /// for a single value of its first number. An answer of several parts is broken
 /// in one part at a time.
-fn answers(definition: &str, records: &[Record]) -> Option<Vec<(String, String)>> {
+fn answers(definition: &str, owned: &Owned) -> Option<Vec<(String, String)>> {
     let (header, body) = definition.split_once(":=")?;
     let (parameters, answer) = header.rsplit_once(':')?;
     let answer = answer.trim();
     let broken = |change: &str| {
         format!("{header}:=\n  let whole : {answer} := (\n    {body}\n    )\n  {change}\n")
     };
+    if !owned.trees.is_empty() {
+        let changes = trees::answers(parameters, answer, &owned.trees)?;
+        let whole = |(name, change): (String, String)| (name, broken(&change));
+        return Some(changes.into_iter().map(whole).collect());
+    }
+    let records = &owned.records;
     let number = first_number(parameters)
         .map(str::to_owned)
         .or_else(|| records::first_number(parameters, records));
@@ -324,9 +345,9 @@ pub fn hold_compiled(
 ///
 /// # Errors
 /// When a definition cannot be broken or a file cannot be written.
-pub fn write(source: &Path, lean: &str, out: &Path) -> Result<String, String> {
+pub fn write(source: &Path, lean: &str, imported: &str, out: &Path) -> Result<String, String> {
     let name = source.file_name().ok_or("the source has no name")?;
-    let all = of(lean)?;
+    let all = of(lean, imported)?;
     for one in &all {
         let dir = out.join(&one.definition).join(&one.name);
         std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;

@@ -25,7 +25,10 @@ pub fn apply(source: &str, patch: &str, function: &str) -> Result<String, String
         let end = at.saturating_add(change.before.len());
         let _old = lines.splice(at..end, change.after.iter().cloned());
     }
-    Ok(lines.iter().map(|line| format!("{line}\n")).collect())
+    Ok(lines
+        .iter()
+        .flat_map(|line| [line.as_str(), "\n"])
+        .collect())
 }
 
 fn changes(patch: &str) -> Result<Vec<Change>, String> {

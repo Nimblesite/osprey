@@ -67,6 +67,20 @@ fn repo() -> PathBuf {
     ])
 }
 
+/// Puts `value` at `path`, and an object at each missing step on the way.
+fn set(node: &mut Value, path: &[&str], value: Value) {
+    let Some((key, rest)) = path.split_first() else {
+        *node = value;
+        return;
+    };
+    if !node.is_object() {
+        *node = value!({});
+    }
+    if let Some(held) = node.as_object_mut() {
+        set(held.entry(*key).or_insert(Value::Null), rest, value);
+    }
+}
+
 /// Writes the file that `--projects` measures, starting from two gated nodes.
 fn recorded(dir: &Path) -> Value {
     let mut file = value!({"projects": {"c_runtime": {"lib": {"threshold": 90}}, "packages": {"json": {"threshold": 100}}}});
@@ -79,16 +93,19 @@ fn recorded(dir: &Path) -> Value {
             .as_array()
             .is_some_and(|names| !names.is_empty())
         {
-            figure["names"] = field(row, "names").clone();
+            set(&mut figure, &["names"], field(row, "names").clone());
         }
         let text = |key: &str| field(row, key).as_str().unwrap_or_default().to_owned();
-        file["projects"][text("kind")][text("name")]["formal_verification"][text("score")] = figure;
+        let (kind, name, score) = (text("kind"), text("name"), text("score"));
+        let at = ["projects", &kind, &name, "formal_verification", &score];
+        set(&mut file, &at, figure);
     }
     file
 }
 
 fn write(dir: &Path, file: &Value) {
-    std::fs::write(dir.join("t.json"), file.to_string()).expect("write thresholds");
+    let written = std::fs::write(dir.join("t.json"), file.to_string());
+    assert!(written.is_ok(), "{written:?}");
 }
 
 /// `(exit code, everything printed)` of the ratchet on `file`.
@@ -108,7 +125,8 @@ fn a_recorded_measurement_passes_and_leaves_no_project_out() {
     let (code, text) = ratchet(&dir, &file);
     assert_eq!(code, Some(0), "{text}");
     let figure = |kind: &str, name: &str, score: &str| {
-        file["projects"][kind][name]["formal_verification"][score].clone()
+        let at = format!("/projects/{kind}/{name}/formal_verification/{score}");
+        file.pointer(&at).cloned().unwrap_or_default()
     };
     let built = "correct_by_construction";
     for (kind, name, score, expected) in [
@@ -170,7 +188,7 @@ fn a_recorded_measurement_passes_and_leaves_no_project_out() {
         assert_eq!(figure(kind, name, score), expected, "{kind}.{name}.{score}");
     }
     assert_eq!(
-        field(&file["projects"], "scores")
+        field(field(&file, "projects"), "scores")
             .as_object()
             .map(serde_json::Map::len),
         Some(3),
@@ -212,13 +230,20 @@ fn every_disagreement_with_the_measurement_fails_and_says_why() {
         "a percentage has one value however it is written"
     );
     let mut hidden = whole.clone();
-    hidden["projects"]["rust"]["alpha"] = value!({"threshold": 95});
+    let alpha = ["projects", "rust", "alpha"];
+    set(&mut hidden, &alpha, value!({"threshold": 95}));
     let (code, text) = ratchet(&dir, &hidden);
     assert_eq!(code, Some(1));
     assert!(text.contains("projects.rust.alpha.formal_verification.correct_by_construction is missing from t.json: it is 10 of 40 lines, 25.00%; record it"), "{text}");
     let mut invented = whole;
-    invented["projects"]["rust"]["ghost"]["formal_verification"]["ir_to_lean"] =
-        counts(1, 1, 100.0);
+    let ghost = [
+        "projects",
+        "rust",
+        "ghost",
+        "formal_verification",
+        "ir_to_lean",
+    ];
+    set(&mut invented, &ghost, counts(1, 1, 100.0));
     let (code, text) = ratchet(&dir, &invented);
     assert_eq!(code, Some(1));
     assert!(text.contains("projects.rust.ghost.formal_verification.ir_to_lean is recorded, but no report measures it"), "{text}");
@@ -231,7 +256,7 @@ fn a_file_that_contradicts_itself_is_refused() {
     let figure = |proven: u64, total: u64, percent: f64| value!({"proven": proven, "total": total, "percent": percent, "of": "lines"});
     let names = |names: Value| {
         let mut one = figure(1, 2, 50.0);
-        one["names"] = names;
+        set(&mut one, &["names"], names);
         node(one)
     };
     for (file, why) in [

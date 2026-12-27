@@ -52,6 +52,11 @@ instance [Sampled α] : Sampled (List α) :=
 /-- Memory [MATH-CODE-CELLS]: a different number in each cell, or the number that a signer names in every cell. -/
 instance [Sampled α] : Sampled (Int64 → α) :=
   ⟨fun n cell => Sampled.pick (mixed n (cell.toInt % 65536).toNat), fun n _ => Sampled.near n⟩
+instance : Sampled UInt32 := ⟨fun n => #[5, 23456, 0, 1, 2, 3, 4294967295][n % 7]!, fun n => UInt32.ofNat n.toNat⟩
+/-- Few texts, so that two samples often name the same thing. -/
+instance : Sampled String := ⟨fun n => #["5", "23456", "1", "a", "b", "any", ""][n % 7]!, toString⟩
+/-- A caller's function: a different answer for each number asked about. -/
+instance [Sampled α] : Sampled (UInt32 → α) := ⟨fun n asked => Sampled.pick (mixed n asked.toNat), fun n _ => Sampled.near n⟩
 instance : Sampled Float := ⟨fun n => Float.ofInt (int n) / 4.0, Float.ofInt⟩
 
 /-- What a run of compiled code answers can be compared: Lean has no such instance of its own. -/
@@ -116,29 +121,48 @@ def recordOf (type : Expr) : MetaM (Option (Name × Array Expr)) := do
   if !ownModule env name || info.isRec || info.numParams + info.numIndices != 0 then return none
   forallTelescope (← getConstInfo made).type fun fields _ => return some (made, ← fields.mapM (inferType ·))
 
+/-- How deep a sampled tree goes. -/
+def depth : Nat := 2
+
+/-- Adds a way to sample the type `name`: one of `made`, its constructors, with a sample in each field. -/
+def addSampler (name : Name) (made : List Name) (added : Name) : MetaM Unit := do
+  let pick ← withLocalDeclD `n (mkConst ``Nat) fun n => do
+    let all ← made.mapM fun one => do
+      forallTelescope (← getConstInfo one).type fun fields _ => do
+        let values ← fields.zipIdx.mapM fun (field, i) => do
+          mkAppOptM ``Sampled.pick #[some (← inferType field), none, some (mkApp2 (mkConst ``mixed) n (mkNatLit i))]
+        return mkAppN (mkConst one) values
+    let which ← mkAppM ``HMod.hMod #[n, mkNatLit made.length]
+    let chosen ← all.dropLast.zipIdx.foldrM (init := all.getLast!) fun (one, i) rest => do
+      mkAppM ``cond #[← mkAppM ``BEq.beq #[which, mkNatLit i], one, rest]
+    mkLambdaFVars #[n] chosen
+  let near ← withLocalDeclD `n (mkConst ``Int) fun n => do mkLambdaFVars #[n] (mkApp pick (← mkAppM ``Int.toNat #[n])).headBeta
+  let value ← mkAppM ``Sampled.mk #[pick, near]
+  addAndCompile (.defnDecl { name := added, levelParams := [], type := ← mkAppM ``Sampled #[mkConst name], value, hints := .abbrev, safety := .safe })
+  addInstance added .global 1000
+
 /-- Gives each record and each choice that `type` names, and that a proof file or its source defines, a way to be sampled: every
-constructor comes equally often, with a sample in each of its fields. A type that holds itself gets none. -/
+constructor comes equally often, with a sample in each of its fields. One that holds itself starts as the constructors that
+don't, and gets a level deeper with each round. -/
 partial def sampleOwn (type : Expr) : MetaM Unit := do
   for name in type.getUsedConstants do
     let env ← getEnv
     let some (.inductInfo info) := env.find? name | continue
     let made := name ++ `sampledByBreaks
-    if !ownModule env name || env.contains made || info.isRec || info.numParams + info.numIndices != 0 || info.ctors.isEmpty then continue
+    if !ownModule env name || env.contains made || info.numParams + info.numIndices != 0 || info.ctors.isEmpty then continue
+    let holdsItself := fun (one : Name) => do return (← getConstInfo one).type.getForallBinderNames.length > 0 &&
+      (← forallTelescope (← getConstInfo one).type fun fields _ => fields.anyM fun field => return (← inferType field).getUsedConstants.contains name)
+    let leaves ← info.ctors.filterM fun one => return !(← holdsItself one)
+    if leaves.isEmpty then continue
     for one in info.ctors do
-      forallTelescope (← getConstInfo one).type fun fields _ => do for field in fields do sampleOwn (← inferType field)
-    let whole := mkConst name
-    let some pick ← observing? (withLocalDeclD `n (mkConst ``Nat) fun n => do
-      let all ← info.ctors.mapM fun one => do
-        forallTelescope (← getConstInfo one).type fun fields _ => do
-          let values ← fields.zipIdx.mapM fun (field, i) => do
-            mkAppOptM ``Sampled.pick #[some (← inferType field), none, some (mkApp2 (mkConst ``mixed) n (mkNatLit i))]
-          return mkAppN (mkConst one) values
-      let which ← mkAppM ``HMod.hMod #[n, mkNatLit info.ctors.length]
-      mkLambdaFVars #[n] (← mkAppM ``List.getD #[← mkListLit whole all, which, all.head!])) | continue
-    let near ← withLocalDeclD `n (mkConst ``Int) fun n => do mkLambdaFVars #[n] (mkApp pick (← mkAppM ``Int.toNat #[n])).headBeta
-    let value ← mkAppM ``Sampled.mk #[pick, near]
-    addDecl (.defnDecl { name := made, levelParams := [], type := ← mkAppM ``Sampled #[whole], value, hints := .abbrev, safety := .safe })
-    addInstance made .global 1000
+      forallTelescope (← getConstInfo one).type fun fields _ => do
+        for field in fields do
+          let field ← inferType field
+          unless field.getUsedConstants.contains name do sampleOwn field
+    let added ← observing? (addSampler name leaves (if leaves.length == info.ctors.length then made else made ++ `leaf))
+    if added.isNone || leaves.length == info.ctors.length then continue
+    for level in [1:depth] do addSampler name info.ctors (made.num level)
+    addSampler name info.ctors made
 
 /-- Input number `at` of the inputs of `seed`, and the next input's number: a sample, or every way of handing out the `given`
 numbers. A record gets one of those for each of its fields. -/
@@ -233,7 +257,12 @@ where
     | [], seen => seen
     | name :: rest, seen =>
       if seen.contains name || !ownModule env name then visit rest seen
-      else visit ((env.find? name).elim rest fun info => info.getUsedConstantsAsSet.toList ++ rest) (seen.insert name)
+      else
+        -- Lean writes functions that call each other as one recursion, in which the others have no name.
+        let uses := fun (info : ConstantInfo) => info.getUsedConstantsAsSet.toList ++ (if info matches .thmInfo _ then [] else info.all)
+        -- What a `partial def` does stands beside it.
+        let runs := (env.find? (Compiler.mkUnsafeRecName name)).elim [] uses
+        visit ((env.find? name).elim rest fun info => uses info ++ runs ++ rest) (seen.insert name)
 
 /-- A theorem with its statement at one input after another, or nothing when Lean has no way to decide it. -/
 structure Asked where
@@ -250,20 +279,47 @@ def holdsAt (env : Environment) (test : Expr) (seed : Nat) : Option Bool :=
   | .ok (.const ``Bool.true _) => some true
   | _ => none
 
+/-- How many milliseconds a statement about trees gets for one input. The code as it ships takes far less than one. -/
+def patience : Nat := 20000
+
+/-- The same for code over trees and lists, which has no 64-bit number in it: it is run. Broken code that never ends does not do
+what the statement says, so its time running out is a `false`. The first action starts it and the second waits for it, so that
+several run side by side. -/
+def endsWith (test : Nat → Bool) (seed : Nat) : IO (IO (Option Bool)) := do
+  let asked ← IO.asTask (prio := .dedicated) (IO.lazyPure fun _ => test seed)
+  let started ← IO.monoMsNow
+  return do
+    while !(← IO.hasFinished asked) do
+      let waited := (← IO.monoMsNow) - started
+      if waited ≥ patience then return some false
+      if waited > 1 then IO.sleep 5
+    return some (← IO.ofExcept asked.get)
+
 /-- Asks every theorem at one input after another, up to number `last`. Once one is false the others have `more` inputs left
-to become false too. What the kernel could not work out once is not asked again. -/
-partial def answers (env : Environment) (asked : List Asked) (last : Nat := samples) (seed : Nat := 0) : List (Name × String) :=
-  let now := asked.map fun one => (one, one.test.bind (holdsAt env · seed))
+to become false too. What could not be worked out once is not asked again. -/
+partial def answers (ask : Expr → Nat → IO (IO (Option Bool))) (asked : List Asked) (last : Nat := samples) (seed : Nat := 0) :
+    IO (List (Name × String)) := do
+  let running ← asked.mapM fun one => return (one, ← one.test.elim (pure (pure none)) (ask · seed))
+  let now ← running.mapM fun (one, answer) => return (one, ← answer)
   -- A statement about no input says the same every time.
   let once := fun (one : Asked) => one.test.any fun test => !test.bindingBody!.hasLooseBVars
   let (still, done) := now.partition fun (one, answer) => answer == some true && !once one
   let last := if done.any (·.2 == some false) then min last (seed + more) else last
   let held := fun (one : Asked) => if one.whole then "true" else "undecidable"
   let done := done.map fun (one, answer) => (one.name, answer.elim "undecidable" fun yes => if yes then held one else "false")
-  if still.isEmpty || seed + 1 >= last then done ++ still.map fun (one, _) => (one.name, held one)
-  else done ++ answers env (still.map (·.1)) last (seed + 1)
+  if still.isEmpty || seed + 1 >= last then return done ++ still.map fun (one, _) => (one.name, held one)
+  return done ++ (← answers ask (still.map (·.1)) last (seed + 1))
 
-def run (given : Array Int) (module code : Name) (sound : List String) : MetaM (List String) := do
+/-- The types whose numbers compiled code gets wrong. -/
+def wide : List Name := [``Int64, ``UInt64, ``BitVec, ``Float, ``Int]
+
+/-- Whether the source of `code` is about trees, lists and texts: no definition of its file takes or gives a wide number. -/
+def overTrees (env : Environment) (code : Name) : Bool :=
+  (env.getModuleIdxFor? code).any fun index =>
+    env.header.moduleData[index.toNat]!.constants.all fun info =>
+      !(info matches .defnInfo _ | .opaqueInfo _) || !info.type.getUsedConstants.any wide.contains
+
+unsafe def run (given : Array Int) (module code : Name) (sound : List String) : MetaM (List String) := do
   let env ← getEnv
   let some index := env.getModuleIdx? module | throwError "{module} is not loaded"
   unless env.contains code do throwError "{code} is not defined"
@@ -274,7 +330,16 @@ def run (given : Array Int) (module code : Name) (sound : List String) : MetaM (
     if sound.contains (shown name) && speaksOf env code info.type then
       let test ← computed given info.type
       asked := { name, test := test.map (·.1), whole := test.any (·.2) : Asked } :: asked
-  (answers (← getEnv) asked (if given.isEmpty then samples else ways)).mapM fun (name, answer) => do
+  let now ← getEnv
+  let ask ← if overTrees env code then do
+      let tests := asked.filterMap (·.test)
+      -- A function on its own comes out of `evalExpr` in a form that cannot be called; one inside a list does not.
+      let kind ← mkArrow (mkConst ``Nat) (mkConst ``Bool)
+      let runs ← evalExpr (List (Nat → Bool)) (← mkAppM ``List #[kind]) (← mkListLit kind tests)
+      let named := tests.zip runs
+      pure fun test => (named.find? (·.1 == test)).elim (fun _ => pure (pure none)) fun (_, run) => endsWith run
+    else pure fun test seed => pure (pure (holdsAt now test seed))
+  (← answers ask asked (if given.isEmpty then samples else ways)).mapM fun (name, answer) => do
     let statement ← ppExpr ((env.find? name).get!.type)
     let line := " ".intercalate ((statement.pretty (width := 100000)).splitOn "\n" |>.map (·.trim))
     return s!"{answer}\t{shown name}\t{line}"
@@ -320,10 +385,18 @@ partial def named (type : Expr) (given : List Int) : MetaM (Expr × List String 
       return (values.push value, types ++ type, given)
     return (mkAppN (mkConst made) values, types, given)
   let number :: given := given | throwError "the signature names too few values"
+  sampleOwn type
   return (← mkAppOptM ``Sampled.near #[some type, none, some (toExpr number)], [if type.isForall then "cells" else toString type.getAppFn.constName], given)
 
+/-- An answer that is a tree, a list or a text, as Lean writes it. -/
+unsafe def written (answer : Expr) : MetaM String := do
+  for name in (← inferType answer).getUsedConstants do
+    if ownModule (← getEnv) name then discard <| liftCommandElabM (Elab.applyDerivingHandlers ``Repr #[name])
+  let text ← evalExpr (List String) (← mkAppM ``List #[mkConst ``String]) (← mkListLit (mkConst ``String) [← mkAppM ``reprStr #[answer]])
+  return " ".intercalate ((text.head!.splitOn "\n").map (·.trim))
+
 /-- `types<TAB>answer` of the definition `code` for these numbers, one for each parameter, or for each field of a record. -/
-def answered (code : Name) (given : Array Int) : MetaM String := do
+unsafe def answered (code : Name) (given : Array Int) : MetaM String := do
   let info ← getConstInfo code
   forallTelescope info.type fun parameters answers => do
     let mut values := #[]
@@ -336,8 +409,10 @@ def answered (code : Name) (given : Array Int) : MetaM String := do
       types := types ++ taken
       rest := left
     unless rest.isEmpty do throwError "{code} takes {types.length} values, and the signature names {given.size}"
-    let shown ← plain code (mkAppN (mkConst code) values) (answers.replaceFVars parameters values)
-    return s!"{" ".intercalate types}\t{" ".intercalate shown}"
+    let answer := mkAppN (mkConst code) values
+    let shown ← if overTrees (← getEnv) code then written answer
+      else pure (" ".intercalate (← plain code answer (answers.replaceFVars parameters values)))
+    return s!"{" ".intercalate types}\t{shown}"
 
 end Breaks
 
@@ -359,4 +434,6 @@ unsafe def main (args : List String) : IO UInt32 := do
   let work := if how == "answer" then return [← Breaks.answered code.toName given] else Breaks.run given module.toName code.toName sound
   let (lines, _) ← work.run'.toIO ctx { env }
   lines.forM IO.println
-  return 0
+  (← IO.getStdout).flush
+  -- Lean would wait here for a search in broken code that never ends.
+  IO.Process.exit 0

@@ -38,8 +38,9 @@ mod tests {
 
     #[test]
     fn a_line_that_explains_the_rule_refuses_nothing() {
-        assert!(of("# refused: a theorem that says the same: always").is_empty());
-        assert!(of("# a comment").is_empty());
-        assert!(of("proofs.lean#runtime.Rules.first | f | s").is_empty());
+        let none: Vec<(String, String)> = Vec::new();
+        assert_eq!(of("# refused: a theorem that says the same: always"), none);
+        assert_eq!(of("# a comment"), none);
+        assert_eq!(of("proofs.lean#runtime.Rules.first | f | s"), none);
     }
 }
