@@ -4,6 +4,7 @@
 #   signed-breaks.sh      reads signatures.txt and writes target/proof/breaks/signed.txt, a line for each signature:
 #                         `proof file#theorem<TAB>signer<TAB>false<TAB>hash of the broken code<TAB>types of the parameters`,
 #                         or in place of the last three why the signature is void.
+#   signed-breaks.sh --lines FILE   only the signatures that FILE holds, for check-signatures.sh
 # It runs after source-proof-check.sh, which has the proofs checked and Breaks.lean compiled.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -52,9 +53,11 @@ one() {
 }
 
 if [ "${1:-}" = --one ]; then one "$2"; exit; fi
+only=$list
+[ "${1:-}" != --lines ] || only=$2
 rm -rf "$work/signed"
 mkdir -p "$work/signed" "$(dirname "$found")"
-{ grep -nvE '^ *(#|$)' "$list" || [ $? -eq 1 ]; } | cut -d: -f1 > "$work/signed/lines"
+{ grep -nxFf <(grep -vE '^ *(#|$)' "$only") "$list" || [ $? -eq 1 ]; } | cut -d: -f1 > "$work/signed/lines"
 xargs -r -P "${PROOF_JOBS:-$(getconf _NPROCESSORS_ONLN)}" -L1 bash "$0" --one < "$work/signed/lines"
 while IFS= read -r number; do cat "$work/signed/$number.txt"; done < "$work/signed/lines" > "$found"
 bash "$root/scripts/proof/run-id.sh" --sign signed-breaks "$found"

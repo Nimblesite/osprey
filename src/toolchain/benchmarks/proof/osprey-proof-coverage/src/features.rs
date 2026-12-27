@@ -160,6 +160,15 @@ pub fn report(repo: &Path, builtins: &[String], gates: &[Gate]) -> Result<Report
     Ok(Report::new(UNIT.to_owned(), Kind::Feature, functions))
 }
 
+/// The gates that the proof of some feature is tied to.
+///
+/// # Errors
+/// When the ties cannot be read.
+pub fn tied_gates(repo: &Path) -> Result<Vec<String>, String> {
+    let ties = ties(&read(&repo.join(TIES))?)?;
+    Ok(ties.into_iter().map(|tie| tie.gate).collect())
+}
+
 /// Whether the function that `tie` names is written in the form it stands for.
 fn is_form(repo: &Path, gate: &Gate, tie: &Tie) -> Result<bool, String> {
     let Target::Program { program, wasm, .. } = &gate.target else {
