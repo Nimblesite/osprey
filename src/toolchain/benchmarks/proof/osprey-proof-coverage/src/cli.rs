@@ -45,7 +45,7 @@ figures are reported only. --projects prints the measured figures as JSON for
 scripts/proof/record-proof-floors.py to write in.";
 
 /// The C library the `repo` command measures.
-const RUNTIME_DIR: &str = "src/toolchain/compiler/runtime";
+pub(crate) const RUNTIME_DIR: &str = "src/toolchain/compiler/runtime";
 /// The Cargo workspace the `repo` command measures.
 const WORKSPACE_MANIFEST: &str = "src/toolchain/Cargo.toml";
 

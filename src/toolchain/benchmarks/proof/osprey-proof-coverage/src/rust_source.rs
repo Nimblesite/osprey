@@ -58,6 +58,39 @@ pub fn parse(source: &str) -> Result<Parsed, String> {
     Ok(parsed)
 }
 
+/// Every constant of `source` that holds LLVM IR in a field `ir`, and how many
+/// lines of IR it holds.
+///
+/// # Errors
+/// When the source is not valid Rust.
+pub fn constants(source: &str) -> Result<Vec<(String, u64)>, String> {
+    let file = syn::parse_file(source).map_err(|e| e.to_string())?;
+    let held = file.items.iter().filter_map(|item| match item {
+        Item::Const(one) => {
+            let mut ir = Ir::default();
+            ir.visit_expr(&one.expr);
+            Some((one.ident.to_string(), ir.0))
+        }
+        _ => None,
+    });
+    Ok(held.collect())
+}
+
+/// Counts the lines of the string in every field `ir`.
+#[derive(Default)]
+struct Ir(u64);
+
+impl<'ast> Visit<'ast> for Ir {
+    fn visit_field_value(&mut self, field: &'ast syn::FieldValue) {
+        if let (syn::Member::Named(name), syn::Expr::Lit(value)) = (&field.member, &field.expr) {
+            if let (true, syn::Lit::Str(text)) = (name == "ir", &value.lit) {
+                self.0 = self.0.saturating_add(code_lines(text.value().lines()));
+            }
+        }
+        visit::visit_field_value(self, field);
+    }
+}
+
 /// The lines of a file that are its tests, each item as `first..end`.
 #[derive(Default)]
 struct Tests(Vec<std::ops::Range<usize>>);

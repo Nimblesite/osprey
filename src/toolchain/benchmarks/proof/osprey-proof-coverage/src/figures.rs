@@ -273,6 +273,7 @@ pub fn text(projects: &[Figure], reports: &[Report]) -> String {
         ),
         format!("  runtime functions proven only for inputs somebody picked: {picked}"),
         format!("  language features proven only in some of their forms: {some_forms}"),
+        format!("  generated code that passes every check of the tool and still waits for two signatures: {}", unsigned(reports)),
         format!("  proofs refused, because this run could not show what they say about the code: {refused}"),
     ];
     let listed = |shown: fn(&Function) -> Option<String>| -> BTreeSet<String> {
@@ -295,6 +296,30 @@ pub fn text(projects: &[Figure], reports: &[Report]) -> String {
         .collect::<Vec<_>>()
         .join("\n")
         + "\n"
+}
+
+/// How much code only lacks signatures, for each kind of project that has some.
+fn unsigned(reports: &[Report]) -> String {
+    let kinds = [
+        (Kind::Rust, "compiler"),
+        (Kind::C, "C runtime"),
+        (Kind::Osprey, "packages"),
+    ];
+    let shown = kinds.into_iter().filter_map(|(kind, name)| {
+        let its = reports.iter().filter(|r| r.kind == kind);
+        let waiting: Vec<&Function> = its
+            .flat_map(|r| &r.functions)
+            .filter(|f| !f.unsigned.is_empty())
+            .collect();
+        let lines: u64 = waiting.iter().map(|f| f.lines).sum();
+        (!waiting.is_empty()).then(|| format!("{name}: {} functions, {lines} lines", waiting.len()))
+    });
+    let all = shown.collect::<Vec<_>>().join("; ");
+    if all.is_empty() {
+        "none".to_owned()
+    } else {
+        all
+    }
 }
 
 /// How many runtime functions are proven as each release target ships them, and
