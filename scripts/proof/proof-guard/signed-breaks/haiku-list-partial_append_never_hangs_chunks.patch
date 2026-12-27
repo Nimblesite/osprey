@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/list_rules.lean
++++ b/src/toolchain/compiler/runtime/list_rules.lean
+@@ -42,7 +42,7 @@
+ 
+ /-- What a fresh header from an append owns. -/
+ def ownAfterAppend (wasEmpty tailFull : Bool) : Int64 :=
+-  if wasEmpty || tailFull then ownSpine else ownTail
++  if wasEmpty || tailFull then ownSpine else ownSpine
+ 
+ /-- What a fresh header from a prepend owns. -/
+ def ownAfterPrepend (wasEmpty intoTail : Bool) : Int64 :=
