@@ -17,6 +17,7 @@ Say how much of Osprey is formally verified, and never claim a proof that does n
 
 - **They are never added or averaged.** There is no figure over both, and a published figure names its score.
 - **What is not proven stays in the total.** New code and new features lower a score until they are proven.
+- **Two agents have signed what counts.** A theorem without [two good signatures](ProofGuard.md#two-signatures-proof-guard-signed) raises nothing.
 - **Only the tool's answer counts.** Nobody types in what a proof is. A theorem counts only when [the proof guard](ProofGuard.md#what-a-proof-is-really-about-proof-guard-kind) wrote, in the proof's own run, that it is about that function. A missing answer stops the measure.
 - **Each item of the emitted IR score weighs the same**, so one long function is not worth more than a feature every program uses.
 

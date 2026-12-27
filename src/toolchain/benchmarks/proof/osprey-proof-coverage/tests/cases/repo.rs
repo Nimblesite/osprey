@@ -496,7 +496,11 @@ fn a_theorem_counts_only_when_the_guard_answered_that_it_is_about_the_function()
         (function(&report, "add").1.len(), picked(&report).len())
     };
     assert_eq!(scored("about\tadd_ok\tEmittedRuntime.add\n"), (1, 0));
+    // Lean names a theorem with its namespace, in both of its answers.
+    let breaks = repo.join("target/proof/breaks/runtime-gate.txt");
+    fs::write(&breaks, BROKEN.replace("add_ok", "ns.add_ok")).expect("write the breaks");
     assert_eq!(scored("about\tns.add_ok\tx\tEmittedRuntime.add\n"), (1, 0));
+    fs::write(&breaks, BROKEN).expect("write the breaks");
     // The manifest calls the file a proof of emitted IR in each of these. The
     // guard found a model, or a theorem that says nothing of the function.
     for answered in [

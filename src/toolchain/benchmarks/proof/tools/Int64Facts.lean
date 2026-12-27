@@ -1,3 +1,8 @@
+/- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
+
+   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
+   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it, and none here is signed
+   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
 /-!
   Facts about 64-bit signed words that the proofs of generated code share: what `+`, `-`, `*` and `/` on
   `Int64` are as plain integers, and the three tests that say whether an exact sum, difference or product

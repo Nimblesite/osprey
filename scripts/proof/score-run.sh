@@ -16,6 +16,7 @@ mkdir -p "$root/target/proof/compiled"
 bash release-ir.sh
 bash compiled-proofs.sh "$osprey" "$ir_lean"
 bash source-proof-check.sh
+bash signed-breaks.sh
 bash compiled-proofs.sh --break "$ir_lean"
 "$root/target/release/proof-coverage" --repo "$root" repo --osprey "$osprey" --ir-lean "$ir_lean" --mlir-bin "$MLIR_BIN" --out "$reports" > /dev/null
 bash run-id.sh --check

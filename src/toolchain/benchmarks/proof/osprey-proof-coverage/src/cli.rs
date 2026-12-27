@@ -5,7 +5,8 @@ use crate::gates::{self, read};
 use crate::release::{self, Release};
 use crate::report::Report;
 use crate::{
-    answers, break_ir, breaks, compiled, evidence, features, generated, kinds, projects, sum, units,
+    answers, break_ir, breaks, compiled, evidence, features, generated, kinds, projects,
+    signatures, sum, units,
 };
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -20,6 +21,8 @@ usage: proof-coverage [--repo DIR] rust <crate-dir>
        proof-coverage [--repo DIR] repo --osprey <osprey> --ir-lean <ir_lean> --mlir-bin <dir> --out <dir>
        proof-coverage [--repo DIR] crosscheck <report-dir>
        proof-coverage [--repo DIR] kinds
+       proof-coverage [--repo DIR] to-sign
+       proof-coverage [--repo DIR] code-hash <file.lean>
        proof-coverage [--repo DIR] breaks <source.lean> <out-dir>
        proof-coverage [--repo DIR] break-ir <gate> <out-dir>
 Prints one unit's proof coverage as JSON. `ir` reads the rows `ir_lean --coverage`
@@ -100,6 +103,14 @@ pub fn measure(args: &[String]) -> Result<String, String> {
             } else {
                 Ok(text)
             }
+        }
+        [command, file] if command == "code-hash" => {
+            let lean = generated::without_comments(&read(Path::new(file))?);
+            signatures::hash(&repo, &lean).map(|hash| hash + "\n")
+        }
+        [command] if command == "to-sign" => {
+            let gates = gates::load(&repo)?;
+            kinds::to_sign(&repo, &gates)
         }
         [command, dir] if command == "crosscheck" => {
             let reports = sum::load(&[PathBuf::from(dir)])?;

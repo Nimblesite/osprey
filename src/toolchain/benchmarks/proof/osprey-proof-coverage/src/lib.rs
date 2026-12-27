@@ -32,6 +32,7 @@ pub mod projects;
 pub mod release;
 pub mod report;
 pub mod rust_source;
+pub mod signatures;
 pub mod sum;
 pub mod thresholds_model;
 pub mod units;

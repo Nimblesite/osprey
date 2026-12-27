@@ -27,6 +27,20 @@ module Levels
         [] => false
         [first, ...rest] => !closed first || anyOpen rest
 
+    (** How many nodes `levels` have together, counted no further than one past
+        `Limits::levels ()`, so a shared level costs no more than the bound. *)
+    export size levels = foldList (levels, 0, \(count, level) => counted (level, count))
+
+    counted (level, count) = match count > Limits::levels ()
+        true => count
+        false => countedParts (level, satAdd count 1)
+
+    countedParts (level, count) = match level
+        Succ inner => counted (inner, count)
+        Max left right => counted (right, counted (left, count))
+        IMax left right => counted (right, counted (left, count))
+        _ => count
+
     (** Whether every parameter of `level` is one of `params`. *)
     export declared (level, params) = match level
         Zero => true

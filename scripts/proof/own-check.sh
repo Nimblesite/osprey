@@ -25,22 +25,29 @@ prove() {
   local proof=$1 dir=$2 import
   [ ! -f "$dir/$proof.olean" ] || return 0
   while read -r import; do
-    if [ -f "$tools/$import.lean" ] && [[ $import != LlvmSubset ]]; then prove "$import" "$dir" || return 1; fi
+    if [ -f "$tools/$import.lean" ] && [[ $import != LlvmSubset ]]; then prove "$import" "$dir" || return; fi
   done < <(sed -n 's/^import //p' "$tools/$proof.lean")
   (cd "$tools" && LEAN_PATH="$dir:$lean_path" lean -o "$dir/$proof.olean" "$proof.lean")
 }
 
 # question PROOF FOLDER MODULE [NOTE]: writes the answer about each theorem of the proof file.
 question() {
-  local proof=$1 dir=$2 module=$3 note=${4:-} library unfit
+  local proof=$1 dir=$2 module=$3 note=${4:-} library unfit status=0
   library=$(modules lemmas) unfit=$(modules 'tool fixture condemned explanatory')
-  if ! prove "$proof" "$dir" > "$dir/$proof.log" 2>&1; then
+  prove "$proof" "$dir" > "$dir/$proof.log" 2>&1 || status=$?
+  [ "$status" -le 128 ] || killed "$proof"
+  if [ "$status" -ne 0 ]; then
     unproven "$proof" "Lean does not accept it for the shipped code: $(why "$dir/$proof.log")$note"
-  elif ! LEAN_PATH="$dir:$lean_path" PROOF_GUARD_LEMMAS="$answers" lean --run "$guard/Audit.lean" \
-      "proves:$proof:$module:$library:$unfit" > "$dir/$proof.audit" 2>&1; then
-    unproven "$proof" "the auditor refuses it: $(head -1 "$dir/$proof.audit")"
+    return
   fi
+  LEAN_PATH="$dir:$lean_path" PROOF_GUARD_LEMMAS="$answers" lean --run "$guard/Audit.lean" \
+    "proves:$proof:$module:$library:$unfit" > "$dir/$proof.audit" 2>&1 || status=$?
+  [ "$status" -le 128 ] || killed "$proof"
+  [ "$status" -eq 0 ] || unproven "$proof" "the auditor refuses it: $(head -1 "$dir/$proof.audit")"
 }
+
+# killed PROOF: a tool that the system stopped, for lack of memory say, has answered nothing. So there is no score.
+killed() { echo "own-check: Lean was stopped while it checked $1, so this run says nothing about it" >&2; exit 1; }
 
 # why LOG: the first complaint in it, on one line.
 why() { (grep -m1 -E 'error|none of its|REFUSED|FAILED' "$1" || tail -1 "$1") | sed "s|$root/||g"; }

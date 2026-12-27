@@ -7,31 +7,38 @@
 use crate::any_input::Settled;
 use crate::evidence;
 use crate::gates::Gate;
+use crate::signatures::Counted;
 use std::path::Path;
 
 /// Where the score tool's own check of each proof writes its answer
 /// (`scripts/proof/compiled-proofs.sh` and `source-proof-check.sh`).
 pub const ANSWER_DIR: &str = "target/proof/answers";
 
-/// `gates` with only the settled functions that the guard's answers confirm.
+/// `gates` with only the settled functions that the guard's answers confirm and
+/// two agents have signed.
 ///
 /// # Errors
 /// When a module with a theorem to count has no answer.
 pub fn confirmed(repo: &Path, gates: Vec<Gate>) -> Result<Vec<Gate>, String> {
+    let counted = Counted::load(repo, &gates)?;
     gates
-        .into_iter()
+        .iter()
         .map(|gate| {
             let mut settled = Vec::new();
-            for one in gate.settled {
+            for one in &gate.settled {
                 let file = format!("{ANSWER_DIR}/{}.answer", one.module);
                 let answer = evidence::read(repo, &file).map_err(|e| {
                     format!("{}: no answer from the proof guard on what {} is about; run the proof gates first ({e})", gate.name, one.module)
                 })?;
-                if answer.lines().any(|line| confirms(line, &one)) {
-                    settled.push(one);
+                for line in answer.lines().filter(|line| confirms(line, one)) {
+                    let theorem = line.split('\t').nth(1).unwrap_or_default();
+                    if counted.any(&gate.modules, theorem)? {
+                        settled.push(one.clone());
+                        break;
+                    }
                 }
             }
-            Ok(Gate { settled, ..gate })
+            Ok(Gate { settled, ..gate.clone() })
         })
         .collect()
 }

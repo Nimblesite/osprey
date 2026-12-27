@@ -75,7 +75,7 @@ fn a_theorem_that_every_check_backs_is_about_real_code() {
         "{text}"
     );
     assert!(
-        text.contains("this run promoted 2 of 2 theorems\n  real code: 2"),
+        text.contains("2 of 2 theorems pass the tool, and 2 of those count"),
         "{text}"
     );
     assert!(!text.contains(CHOSEN), "{text}");
@@ -174,7 +174,10 @@ fn no_word_in_the_manifest_hides_a_theorem() {
         );
         let (right, text) = types(other(kind, format!("{NOTE}{hidden}")));
         assert!(right, "{kind} with the note: {text}");
-        assert!(text.contains("this run promoted 2 of 3 theorems"), "{text}");
+        assert!(
+            text.contains("2 of 3 theorems pass the tool, and 2 of those count"),
+            "{text}"
+        );
         assert!(text.contains("  explanatory: 1"), "{text}");
     }
     // Shipped code and tools hold none, with the note or without it.
@@ -188,7 +191,7 @@ fn no_word_in_the_manifest_hides_a_theorem() {
     }
     let (right, text) = types(other("fixture", hidden.to_owned()));
     assert!(
-        right && text.contains("2 of 2 theorems"),
+        right && text.contains("2 of 2 theorems pass"),
         "other people's theorems are none of ours: {text}"
     );
     // The note has to be where a reader sees it.

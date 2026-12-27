@@ -9,8 +9,10 @@
 //! - `helper`: a theorem of one of those two stands on it.
 //! - `explanatory`: everything else.
 //!
-//! Nobody types any of this in. Each theorem starts as explanatory, on every run,
-//! and a file whose theorems were not promoted has to say so in its first lines.
+//! Nobody types any of this in. Each theorem starts as explanatory, on every run.
+//! It is promoted when it passes here and two agents have signed it
+//! [PROOF-GUARD-SIGNED], and a file with a theorem that is not promoted has to say
+//! so in its first lines.
 
 use crate::any_input::Settled;
 use crate::breaks;
@@ -19,6 +21,7 @@ use crate::crosscheck;
 use crate::gates::{declarations, read, Gate};
 use crate::manifest::{self, Entry};
 use crate::release::Release;
+use crate::signatures::{Counted, Signed, Standing, LIMIT, SIGNATURES};
 use crate::{answers, generated};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -65,32 +68,83 @@ pub struct Judged {
     pub file: String,
     /// Its name, as the file writes it.
     pub theorem: String,
+    /// Its name with the namespaces it stands in.
+    pub full: String,
     /// What the manifest says that its file holds.
     pub kind: String,
-    /// What it is.
+    /// What this run found it to be.
     pub real: Type,
     /// Why it is no better than that.
     pub why: Vec<String>,
+    /// Who signed it, and why that is not enough.
+    pub standing: Standing,
     /// Whether the file opens with [`NOTE`].
     pub noted: bool,
 }
 
 impl Judged {
-    /// Whether this run promoted it: it is about code that ships, for every
+    /// Whether it passes this tool: it is about code that ships, for every
     /// input, or a step in the proof of a theorem that is.
     #[must_use]
-    pub const fn promoted(&self) -> bool {
+    pub const fn passes(&self) -> bool {
         matches!(self.real, Type::Generated | Type::RealCode | Type::Helper)
+    }
+
+    /// Whether it counts: it passes, and enough agents have signed it. A step
+    /// needs no signature of its own when the theorem it serves has them.
+    #[must_use]
+    pub const fn promoted(&self) -> bool {
+        self.passes() && self.standing.counts()
+    }
+
+    /// `counts` or why not, on one line.
+    fn state(&self) -> String {
+        let passes = if self.passes() {
+            "passes the tool"
+        } else {
+            "does not pass the tool"
+        };
+        let signed = if self.standing.signed.is_empty() {
+            "signed by nobody".to_owned()
+        } else {
+            format!("signed by {}", self.standing.signed.join(", "))
+        };
+        let counts = if self.promoted() {
+            "counts"
+        } else {
+            "explanatory"
+        };
+        let why: Vec<&str> = self
+            .why
+            .iter()
+            .chain(&self.standing.why)
+            .map(String::as_str)
+            .collect();
+        format!(
+            "{}: {}: {counts}: {}, {passes}, {signed}: {}",
+            self.file,
+            self.theorem,
+            self.real.shown(),
+            why.join("; ")
+        )
+        .trim_end_matches([':', ' '])
+        .to_owned()
     }
 
     /// What is wrong with where the theorem stands, if anything is.
     #[must_use]
     pub fn fault(&self) -> Option<String> {
-        let why = || format!("it is {}: {}", self.real.shown(), self.why.join("; "));
+        let reasons: Vec<&str> = self
+            .why
+            .iter()
+            .chain(&self.standing.why)
+            .map(String::as_str)
+            .collect();
+        let why = || format!("it is {}: {}", self.real.shown(), reasons.join("; "));
         match self.kind.as_str() {
             "fixture" => None,
             manifest::SOURCE | "tool" => Some(format!("no theorem may stand in a file listed as `{}`; {}", self.kind, why())),
-            _ if self.promoted() && self.noted => {
+            _ if self.promoted() && self.noted && self.real != Type::Helper => {
                 Some("it is proved of code that ships, and its file says that it only explains: take the note off, or move it out".to_owned())
             }
             _ if !self.promoted() && !self.noted => {
@@ -132,35 +186,92 @@ pub fn judge(repo: &Path, gates: &[Gate]) -> Result<Vec<Judged>, String> {
             ir_proof(repo, entry, gates, &release, &mut found)?;
         }
     }
-    let helpers: Vec<&String> = found
-        .needs
-        .iter()
-        .filter(|(name, _)| {
-            found
-                .types
-                .get(*name)
-                .is_some_and(|t| t.0 != Type::Explanatory)
-        })
-        .flat_map(|(_, needs)| needs)
-        .collect();
+    let counted = Counted::load(repo, gates)?;
+    let mut helpers: BTreeMap<&str, Standing> = BTreeMap::new();
+    for (name, needs) in &found.needs {
+        if !matches!(
+            found.types.get(name),
+            Some((Type::Generated | Type::RealCode, _))
+        ) {
+            continue;
+        }
+        let (file, theorem) = name.split_once('\t').unwrap_or_default();
+        let standing = counted.standing(file, theorem)?;
+        for need in needs {
+            let held = helpers.entry(need).or_insert_with(|| standing.clone());
+            if standing.counts() {
+                held.clone_from(&standing);
+            }
+        }
+    }
     let mut judged = Vec::new();
+    let mut unknown: Vec<&str> = counted.signed().collect();
     for entry in entries.iter().filter(|e| is_lean(e)) {
         let whole = read(&repo.join(&entry.path))?;
         let noted = whole.lines().take(OPENING).any(|line| line.contains(NOTE));
         let text = generated::without_comments(&whole);
         for (full, theorem) in theorems(&text) {
             let (real, why) = type_of(&found, &helpers, entry, &full);
+            let standing = match (real, helpers.get(full.as_str())) {
+                (Type::Helper, Some(served)) => served.clone(),
+                _ => counted.standing(&entry.path, &full)?,
+            };
+            unknown.retain(|name| *name != format!("{}#{full}", entry.path));
             judged.push(Judged {
                 file: entry.path.clone(),
                 theorem,
+                full,
                 kind: entry.kind.clone(),
                 real,
                 why,
+                standing,
                 noted,
             });
         }
     }
+    if let Some(name) = unknown.first() {
+        return Err(format!(
+            "{SIGNATURES} signs {name}, and there is no such theorem"
+        ));
+    }
     Ok(judged)
+}
+
+/// One line to complete for each theorem that passes this tool: what it covers,
+/// and the hashes that somebody who signs it signs.
+///
+/// # Errors
+/// When a file or a piece of this run's evidence cannot be read.
+pub fn to_sign(repo: &Path, gates: &[Gate]) -> Result<String, String> {
+    let entries = manifest::load(repo)?;
+    let mut text = format!("{LIMIT}\n");
+    let judged = judge(repo, gates)?;
+    for entry in entries.iter().filter(|e| is_lean(e)) {
+        let mut mine = judged
+            .iter()
+            .filter(|j| j.file == entry.path && matches!(j.real, Type::Generated | Type::RealCode))
+            .peekable();
+        if mine.peek().is_none() {
+            continue;
+        }
+        let signed = Signed::of(repo, entry, gates)?;
+        let about = answers::lines(repo, generated::stem(&entry.path), "about")?;
+        for one in mine {
+            let code = about
+                .iter()
+                .find(|(name, _)| *name == one.full)
+                .map(|(_, code)| code.join(", "));
+            text.push_str(&format!(
+                "{}#{} | {} | session_ | {} | {} | scripts/proof/proof-guard/signed-breaks/ | \n",
+                entry.path,
+                one.full,
+                code.unwrap_or_default(),
+                signed.proof_hash,
+                signed.code_hash
+            ));
+        }
+    }
+    Ok(text)
 }
 
 fn is_lean(entry: &Entry) -> bool {
@@ -198,14 +309,14 @@ fn theorems(lean: &str) -> Vec<(String, String)> {
 
 fn type_of(
     found: &Found,
-    helpers: &[&String],
+    helpers: &BTreeMap<&str, Standing>,
     entry: &Entry,
     theorem: &str,
 ) -> (Type, Vec<String>) {
     if let Some(held) = found.types.get(&format!("{}\t{theorem}", entry.path)) {
         return held.clone();
     }
-    if helpers.iter().any(|name| *name == theorem) {
+    if helpers.contains_key(theorem) {
         return (Type::Helper, Vec::new());
     }
     if let Some(why) = found.failed.get(&entry.path) {
@@ -346,15 +457,20 @@ pub fn text(judged: &[Judged]) -> String {
         *count = count.saturating_add(1);
     }
     let promoted = ours.iter().filter(|j| j.promoted()).count();
+    let passing = ours.iter().filter(|j| j.passes()).count();
+    let states: Vec<String> = ours.iter().map(|j| j.state()).collect();
     let table = counts
         .iter()
         .map(|(real, count)| format!("  {}: {count}", real.shown()));
-    faults
+    states
         .into_iter()
+        .chain((failed > 0).then(|| "\nWrong:".to_owned()))
+        .chain(faults)
         .chain((failed > 0).then(|| RULE.to_owned()))
         .chain([
             format!("{failed} theorems stand where they may not"),
-            format!("this run promoted {promoted} of {} theorems", ours.len()),
+            format!("{passing} of {} theorems pass the tool, and {promoted} of those count: two agents have signed them", ours.len()),
+            LIMIT.to_owned(),
         ])
         .chain(table)
         .collect::<Vec<_>>()

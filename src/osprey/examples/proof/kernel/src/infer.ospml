@@ -5,7 +5,7 @@ namespace proof
     the list of binders entered (`Binder`: name and type, the type as it was
     when the binder was entered), innermost first. Every failure is a
     message that opens with its kind (`type mismatch`, `not a type`,
-    `not a function`, `unbound variable`, `unknown constant`) and then names
+    `not a function`, `unbound variable`, `unknown constant`, `too large`) and then names
     the terms, printed with the binder names in scope; the kind is what a
     caller may branch on, the rendering is for people. *)
 module Infer
@@ -16,7 +16,16 @@ module Infer
         Lean 4's `infer_type_core(..., infer_only=true)`. Implements [PROOF-KERNEL-THEORY]. *)
     export inferOnly (env, context, term) = inferMode (env, context, term, false)
 
-    inferMode (env, context, term, checking) = match term
+    // Refused before the term's depth or the judgements already open could run out of stack ([PROOF-KERNEL-TOTAL]).
+    inferMode (env, context, term, checking) = match Environment::spent env || Terms::oversized term
+        true => Error(message = Limits::tooLarge ())
+        false => Terms::upon (inferNode (Environment::deeper env, context, term, checking), sized)
+
+    sized ty = match Terms::oversized ty
+        true => Error(message = Limits::tooLarge ())
+        false => Success(value = ty)
+
+    inferNode (env, context, term, checking) = match term
         Sort level => Success(value = Sort (Succ level))
         BVar index => variable (context, index)
         Const name levels => constant (env, name, levels)

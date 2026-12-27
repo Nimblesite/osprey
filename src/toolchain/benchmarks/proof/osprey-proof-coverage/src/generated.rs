@@ -12,6 +12,7 @@ use crate::gates::{declarations, read, Declaration};
 use crate::manifest::{self, Entry};
 use crate::report::{code_lines, Function, Kind, Report};
 use crate::rust_source;
+use crate::signatures::Counted;
 use crate::units::{relative, sorted_entries};
 use std::path::{Path, PathBuf};
 
@@ -240,15 +241,18 @@ fn definitions(
     }
     let broken = breaks::of(&plain).map_err(|e| format!("{file}: {e}"))?;
     let mut known = Vec::new();
+    // Which gate proves what matters for compiled code only.
+    let counted = Counted::load(repo, &[])?;
     for proof in &proofs {
         let module = stem(&proof.path);
         let sound = answers::general(repo, module)?;
         let made_false = breaks::contradicted(repo, module)?;
-        known.extend(
-            made_false
-                .into_iter()
-                .filter(|c| sound.contains(&c.theorem)),
-        );
+        for one in made_false {
+            if sound.contains(&one.theorem) && counted.standing(&proof.path, &one.theorem)?.counts()
+            {
+                known.push(one);
+            }
+        }
     }
     let runs = calls.reach(module, &defined, spelled);
     for (function, runs) in functions.iter_mut().zip(runs) {

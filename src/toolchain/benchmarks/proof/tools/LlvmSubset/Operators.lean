@@ -1,3 +1,8 @@
+/- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
+
+   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
+   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it, and none here is signed
+   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
 /- [IR-LEAN-STEPS] What the integer instructions answer for every pair of `int` operands, where LlvmTable.lean
    compares chosen pairs with LLVM. `tdiv` and `tmod` are the quotient and remainder of a division that rounds
    toward zero, and `IsInt` says which numbers a 64-bit word holds. -/
