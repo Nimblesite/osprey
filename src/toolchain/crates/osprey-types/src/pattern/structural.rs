@@ -121,12 +121,7 @@ impl Checker {
     }
 
     fn reject_duplicate_fields(&mut self, fields: &[(String, String)]) -> bool {
-        let mut seen: BTreeSet<&str> = BTreeSet::new();
-        let dup = fields
-            .iter()
-            .find(|(fname, _)| !seen.insert(fname.as_str()))
-            .map(|(fname, _)| fname.clone());
-        match dup {
+        match crate::repeated_names::repeated(fields.iter().map(|(fname, _)| fname.as_str())) {
             Some(fname) => {
                 self.errors.push(TypeError::new(format!(
                     "structural pattern names `{fname}` more than once; \

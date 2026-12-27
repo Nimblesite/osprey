@@ -134,9 +134,7 @@ pub fn rust(repo: &Path, crate_dir: &Path, files: &[PathBuf]) -> Result<Vec<Func
             if let Ok(ir) = osprey_lean::generate_llvm(&source.path, &text) {
                 (rust_source::constants(&ir)?, constant_case)
             } else {
-                let rust =
-                    osprey_lean::generate_rust(&source.path, &text).map_err(|e| e.to_string())?;
-                let all = rust_source::parse(&rust)?.functions;
+                let all = rust_source::parse(&as_rust(repo, &manifest, source, &text)?)?.functions;
                 (
                     all.into_iter().map(|d| (d.name, d.lines)).collect(),
                     snake_case,
@@ -151,6 +149,23 @@ pub fn rust(repo: &Path, crate_dir: &Path, files: &[PathBuf]) -> Result<Vec<Func
         functions.extend(as_written(&source.path, &from, written, spelled));
     }
     Ok(functions)
+}
+
+/// The Rust that a crate's build writes from the Lean file `source`: one over
+/// numbers, or one over trees, lists and strings ([MATH-CODE-TREE]).
+fn as_rust(repo: &Path, manifest: &[Entry], source: &Entry, text: &str) -> Result<String, String> {
+    let numbers = match osprey_lean::generate_rust(&source.path, text) {
+        Ok(rust) => return Ok(rust),
+        Err(refusal) => refusal,
+    };
+    let imports = imported(repo, manifest, &without_comments(text))?;
+    // Which names are public, and what a type is called, changes no function.
+    let style = osprey_lean::TreeStyle {
+        imports: &[&imports],
+        ..osprey_lean::TreeStyle::default()
+    };
+    osprey_lean::generate_trees(&source.path, text, style)
+        .map_err(|trees| format!("{}: {numbers}; over trees: {trees}", source.path))
 }
 
 /// The functions of the C library `dir` that its build generates from Lean,
@@ -464,4 +479,38 @@ pub(crate) fn without_comments(lean: &str) -> String {
         rest = rest.get(taken..).unwrap_or_default();
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{as_rust, manifest, read};
+    use std::path::Path;
+
+    /// The score has to read whatever a build writes, or there is no score at all.
+    #[test]
+    fn the_rust_of_every_source_in_the_repository_is_read() -> Result<(), String> {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .find(|dir| dir.join(manifest::MANIFEST).is_file())
+            .ok_or("no repository around this crate")?;
+        let all = manifest::load(repo)?;
+        let mut read_as_trees = 0_usize;
+        for source in all
+            .iter()
+            .filter(|e| e.kind == manifest::SOURCE && e.path.starts_with("src/toolchain/crates/"))
+        {
+            let text = read(&repo.join(&source.path))?;
+            if osprey_lean::generate_llvm(&source.path, &text).is_ok() {
+                continue;
+            }
+            let rust = as_rust(repo, &all, source, &text)?;
+            let functions = crate::rust_source::parse(&rust)?.functions;
+            assert!(!functions.is_empty(), "{} has functions", source.path);
+            if osprey_lean::generate_rust(&source.path, &text).is_err() {
+                read_as_trees = read_as_trees.saturating_add(1);
+            }
+        }
+        assert!(read_as_trees >= 2, "type_rules and positivity are trees");
+        Ok(())
+    }
 }

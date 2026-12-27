@@ -52,16 +52,15 @@ grep -q "^define .*@$name(" "$dir/shipped.ll" || void "the broken code has no fu
 bash "$root/scripts/proof/compiled-proofs.sh" --translate "$work/ir_lean" "$gate" "$dir/shipped.ll" "$dir/emitted" > "$dir/log" 2>&1 \
   || void "the broken code cannot be translated: $(why "$dir/log")"
 
-# The signer's own numbers come first, then the samples of every run. A run that faults or cannot be computed is not false.
-for near in "$input" ""; do
-  said=$(LEAN_PATH="$dir/emitted:$work/$gate/emitted:$work:$lean_path" lean --run "$guard/Breaks.lean" ${near:+--near "$near"} \
-    "$proof" "$module.«$function»" "$theorem" 2> "$dir/log") || said=
-  [ "${said%%$'\t'*}" != false ] || {
-    code=$("$root/target/release/proof-coverage" --repo "$root" code-hash "$dir/emitted/$module.lean")
-    printf 'false\t%s\t%s\n' "$code" "${types% }"
-    exit
-  }
-done
-[ -n "$said" ] || void "the theorem says nothing of $function"
+# Only the signer's own numbers count, as in signed-breaks.sh. A function that takes nothing has no numbers. A run that faults or
+# cannot be computed is not false.
+said=$(LEAN_PATH="$dir/emitted:$work/$gate/emitted:$work:$lean_path" lean --run "$guard/Breaks.lean" ${input:+--near "$input"} \
+  "$proof" "$module.«$function»" "$theorem" 2> "$dir/log") || said=
+if [ "${said%%$'\t'*}" = false ]; then
+  code=$("$root/target/release/proof-coverage" --repo "$root" code-hash "$dir/emitted/$module.lean")
+  printf 'false\t%s\t%s\n' "$code" "${types% }"
+  exit
+fi
+[ -n "$said" ] || void "Lean cannot work out what the theorem says of $function for $input: $(tail -1 "$dir/log")"
 [ "${said%%$'\t'*}" != undecidable ] || void "Lean has no way to compute the theorem for an input"
-echo "Lean finds no input for which the theorem is false on the broken code"
+echo "the theorem stays true on the broken code for the signature's own input $input"

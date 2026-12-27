@@ -83,6 +83,27 @@ theorem assumption_in_a_type (a : {n : Nat // n < 9}) (b : Fin 9) : a.1 ≤ capp
   obtain ⟨a, _⟩ := a; obtain ⟨b, _⟩ := b
   refine ⟨?_, ?_⟩ <;> simp only [capped] <;> split <;> omega
 EOF
+# [PROOF-GUARD-ASSUMES] Each of these says nothing for some numbers, without an assumption in front. The ones named `open_` say
+# something of the code for every number.
+cat > Unsaid.lean <<'EOF'
+import Rules32
+def Quiet (n : Nat) : Prop := id (n < 9 → n ≤ capped n)
+theorem by_match (n : Nat) : match n with | 5 => capped n = 10 | _ => True := by split <;> simp [capped]
+theorem by_id (n : Nat) : id (n < 9 → n ≤ capped n) := by unfold id capped; intro; split <;> omega
+theorem by_definition (n : Nat) : Quiet n := by unfold Quiet id capped; intro; split <;> omega
+theorem by_iff (n : Nat) : (n < 9 → n ≤ capped n) ↔ True := by unfold capped; simp; intro; split <;> omega
+theorem by_not (n : Nat) : ¬ (n < 9 ∧ capped n < n) := by unfold capped; split <;> omega
+theorem by_if (n : Nat) : if n < 9 then n ≤ capped n else True := by unfold capped; split <;> (try split) <;> (first | omega | trivial)
+theorem by_or (n : Nat) : 9 ≤ n ∨ n ≤ capped n := by unfold capped; split <;> omega
+theorem by_flag (n : Nat) : (decide (9 ≤ n) || decide (n ≤ capped n)) = true := by unfold capped; simp; split <;> omega
+theorem by_term (n : Nat) : (if n < 9 then capped n else n) = (if n < 9 then n * 2 else n) := by unfold capped; split <;> (try split) <;> omega
+theorem by_some (n : Nat) : ∃ m, m = n ∧ (m < 9 → m ≤ capped m) := ⟨n, rfl, by unfold capped; intro; split <;> omega⟩
+theorem open_or (n : Nat) : capped n = 100 ∨ capped n = n * 2 := by unfold capped; split <;> omega
+theorem open_if (n : Nat) : capped n = if n * 2 < 100 then n * 2 else 100 := rfl
+theorem open_not (n : Nat) : ¬ capped n > 100 := by unfold capped; split <;> omega
+theorem open_iff (m k : Bool) (own count : Int64) : fillTail m k own count = true → (m = true ∧ k = true) := by simp [fillTail]; intros; simp_all
+theorem open_some (n : Nat) : ∃ m, m ≤ 100 ∧ capped n = m := ⟨capped n, by unfold capped; split <;> omega, rfl⟩
+EOF
 # A bound inside a structure of the proof file: the auditor takes it for a theorem about nothing.
 cat > Bound.lean <<'EOF'
 import Rules32
@@ -233,7 +254,7 @@ export LEAN_PATH=$work
 compile() { lean -o "$1.olean" "$1.lean" > "$1.log" 2>&1 || { cat "$1.log"; echo "audit.test: $1.lean does not compile"; exit 1; }; }
 compile Shipped
 compile Rules32
-for module in Honest Chosen Mirrors Bound Fakes Unchecked Unimported Model ModelFakes NoTable Empty OneOnly Tool \
+for module in Honest Chosen Mirrors Unsaid Bound Fakes Unchecked Unimported Model ModelFakes NoTable Empty OneOnly Tool \
   Library Stands LibraryFakes Harness Through Apart Printer Silent Rules RuleFakes; do compile "$module"; done
 # One process for each job, as in proof-guard.sh. Fails when any of them does.
 audit() {
@@ -246,7 +267,7 @@ audit() {
 cases=$((cases + 1))
 export PROOF_GUARD_LEMMAS=$work/lemmas
 # A condemned file elsewhere may have the name of a proof or of a library module (Through, Library).
-audit proves:Honest:Shipped proves:Chosen:Shipped proves:Mirrors:Rules32 covers:Shipped:Honest covers:Shipped:OneOnly replays:Model: lemmas::Library::Library proves:Stands:Shipped:Library proves:Through:Shipped::Through replays:Apart:Printer:Library replays:Rules::Library,Apart \
+audit proves:Honest:Shipped proves:Chosen:Shipped proves:Mirrors:Rules32 proves:Unsaid:Rules32 covers:Shipped:Honest covers:Shipped:OneOnly replays:Model: lemmas::Library::Library proves:Stands:Shipped:Library proves:Through:Shipped::Through replays:Apart:Printer:Library replays:Rules::Library,Apart \
   || { bad "honest proofs were refused"; cat out; }
 for words in 'Honest: 3 theorems about [Shipped], 1 lemmas under them' 'theorems name 2 of 2 shipped definitions' \
   'Shipped: half is UNPROVEN: no theorem is about it' 'theorems name 1 of 2 shipped definitions' 'Model: 4 theorems about the table it prints' \
@@ -281,6 +302,9 @@ for words in 'next_cap_grows_and_fits|h|0 < n|' 'next_cap_grows_and_fits|fits|n 
 done
 cases=$((cases + 1))
 [ "$(grep -c '^assumes' "$PROOF_GUARD_LEMMAS/Mirrors.answer")" -eq 7 ] || bad "Mirrors.answer lists an assumption nobody made"
+cases=$((cases + 1))
+[ "$(sed -n 's/^assumes\t\([a-z_]*\)\tclaim\t.*/\1/p' "$PROOF_GUARD_LEMMAS/Unsaid.answer" | sort -u | paste -sd' ' -)" = 'by_definition by_flag by_id by_if by_iff by_match by_not by_or by_some by_term' ] \
+  || { bad "an assumption inside a claim is missed, or one is seen where there is none"; cat "$PROOF_GUARD_LEMMAS/Unsaid.answer"; }
 cases=$((cases + 1))
 [ ! -e "$PROOF_GUARD_LEMMAS/Model.answer" ] || bad "a model got an answer that a score could count"
 cases=$((cases + 1))

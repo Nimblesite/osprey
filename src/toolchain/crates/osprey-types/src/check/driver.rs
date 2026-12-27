@@ -442,6 +442,9 @@ pub(super) fn finish_data_contracts(checker: &mut Checker, program: &Program) {
     checker.validate_discards();
     checker.validate_extern_signatures(program);
     checker.errors.extend(crate::init_order::check(program));
+    // First, because what else is wrong with such a declaration follows from it.
+    let repeats = crate::repeated_names::check(program);
+    drop(checker.errors.splice(0..0, repeats));
 }
 
 #[cfg(test)]

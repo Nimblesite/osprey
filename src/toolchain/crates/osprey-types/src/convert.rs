@@ -7,7 +7,7 @@
 
 use crate::ty::{names, Type};
 use osprey_ast::TypeExpr;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// Convert a parsed `TypeExpr` into an inference type. `params` maps generic
 /// parameter names already bound to fresh variables for the enclosing decl.
@@ -75,20 +75,19 @@ pub(crate) fn type_name_to_type(s: &str, params: &HashMap<String, Type>) -> Type
         let (ps, ret) = parse_fn_sig(s, params);
         return Type::fun(ps, ret);
     }
-    if let Some(fields) = s.strip_prefix('{').and_then(|rest| rest.strip_suffix('}')) {
-        let fields: Option<_> = split_generic_args(fields)
-            .iter()
-            .map(|entry| {
-                let (name, field) = entry.split_once(':')?;
-                Some((name.trim().to_owned(), type_name_to_type(field, params)))
-            })
-            .collect();
-        if let Some(fields) = fields {
-            return Type::Record {
-                name: String::new(),
-                fields,
-            };
+    if let Some(written) = record_fields(s) {
+        let mut fields = BTreeMap::new();
+        for (name, field) in &written {
+            let ty = type_name_to_type(field, params);
+            // One field cannot have two types. What was written stands for no record, so no value has it.
+            if fields.insert(name.clone(), ty).is_some() {
+                return Type::prim(s);
+            }
         }
+        return Type::Record {
+            name: String::new(),
+            fields,
+        };
     }
     if let Some(open) = s.find('<')
         && s.ends_with('>')
@@ -105,6 +104,18 @@ pub(crate) fn type_name_to_type(s: &str, params: &HashMap<String, Type>) -> Type
         return Type::list(type_name_to_type(elem, params));
     }
     normalize_named(s)
+}
+
+/// The fields of an anonymous record type `{ name: type, … }` as written, repeated ones too.
+pub(crate) fn record_fields(s: &str) -> Option<Vec<(String, String)>> {
+    let inner = s.trim().strip_prefix('{')?.strip_suffix('}')?;
+    split_generic_args(inner)
+        .iter()
+        .map(|entry| {
+            let (name, field) = entry.split_once(':')?;
+            Some((name.trim().to_owned(), field.trim().to_owned()))
+        })
+        .collect()
 }
 
 /// Map a bare type name to a canonical primitive where one exists, otherwise a
@@ -300,6 +311,18 @@ mod tests {
             type_name_to_type("Weird<unclosed", &m),
             Type::prim("Weird<unclosed")
         );
+    }
+
+    #[test]
+    fn a_record_type_with_a_field_twice_is_no_record() {
+        let m = HashMap::new();
+        let once = type_name_to_type("{ a: int, b: string }", &m);
+        assert!(matches!(once, Type::Record { ref fields, .. } if fields.len() == 2));
+        for twice in ["{ a: int, a: string }", "{ a: int, b: int, a: int }"] {
+            assert_eq!(type_name_to_type(twice, &m), Type::prim(twice));
+            let inside = type_name_to_type(&format!("List<{twice}>"), &m);
+            assert_eq!(inside, Type::list(Type::prim(twice)));
+        }
     }
 
     #[test]

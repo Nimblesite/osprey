@@ -164,7 +164,11 @@ src/toolchain/crates/osprey-lean/tests/tree_holes/agree/pair_match.lean | fixtur
 src/toolchain/crates/osprey-lean/tests/tree_holes/refused/another_function.lean | fixture | scripts/proof/tree-holes.sh |
 src/toolchain/crates/osprey-lean/tests/tree_holes/refused/applied_twice.lean | fixture | scripts/proof/tree-holes.sh |
 src/toolchain/crates/osprey-lean/tests/tree_holes/refused/field_pattern.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/refused/joined_as_map.lean | fixture | scripts/proof/tree-holes.sh |
 src/toolchain/crates/osprey-lean/tests/tree_holes/refused/keyword_name.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/refused/list_as_map.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/refused/list_call_as_map.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/refused/list_given_as_map.lean | fixture | scripts/proof/tree-holes.sh |
 src/toolchain/crates/osprey-lean/tests/tree_holes/refused/map_put.lean | fixture | scripts/proof/tree-holes.sh |
 src/toolchain/crates/osprey-lean/tests/tree_holes/refused/map_reversed.lean | fixture | scripts/proof/tree-holes.sh |
 src/toolchain/crates/osprey-lean/tests/tree_holes/refused/option_field.lean | fixture | scripts/proof/tree-holes.sh |

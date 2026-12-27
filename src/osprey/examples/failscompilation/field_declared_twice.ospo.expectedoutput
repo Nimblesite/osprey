@@ -1,0 +1,13 @@
+5:0: The type `Point` is declared more than once. Remove one declaration, or give it another name.
+11:0: The effect `Store` is declared more than once. Remove one declaration, or give it another name.
+2:0: `Point` declares field `a` more than once. Remove one, or give it another name.
+3:0: `Box` declares field `side` more than once. Remove one, or give it another name.
+4:0: The type `Twice` declares variant `Same` more than once. Remove one, or give it another name.
+6:0: The record type `{ a: int, a: string }` declares field `a` more than once. Remove one, or give it another name.
+7:0: The effect `Store` declares operation `read` more than once. Remove one, or give it another name.
+14:3: The record type `{ a: int, a: string }` declares field `a` more than once. Remove one, or give it another name.
+15:3: The record type `{ a: int, a: string }` declares field `a` more than once. Remove one, or give it another name.
+16:0: The record type `{ a: int, a: string }` declares field `a` more than once. Remove one, or give it another name.
+17:0: This record assigns field `a` more than once. Keep one assignment of `a`.
+18:3: The constructor `Point` has no field `a`. Remove `a`, or use its field `x`.
+18:3: The constructor `Point` requires field `x`. Add `x` to it.

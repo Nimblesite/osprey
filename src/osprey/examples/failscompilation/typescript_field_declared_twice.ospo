@@ -1,0 +1,7 @@
+// osprey: flavor=typescript
+// [TYPE-NAMES-ONCE]: one field name with two types let a number be read as a pointer.
+interface Point { a: string; a: int }
+type Pair = { b: string, b: int };
+const written = { a: 1, a: "x" };
+function make(n: int): Point { return { a: n } }
+console.log(make(4096).a);
