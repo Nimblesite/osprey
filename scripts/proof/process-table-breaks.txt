@@ -9,3 +9,16 @@ zero-issued              | s/^  next < 1 \|\| next >= 9223372036854775807/  next
 taken-slot-issued        | s/^  occupant == 0/  true/
 slot-outside-table       | s/^  wanted - \(wanted \/ tableSlots\) \* tableSlots/  wanted/
 slot-off-by-table        | s/^  wanted - \(wanted \/ tableSlots\) \* tableSlots/  wanted - (wanted \/ tableSlots) * tableSlots + tableSlots/
+lookup-outside-table     | s/^  if wanted >= 1 then processSlot wanted else 0/  processSlot wanted/
+claim-looks-elsewhere    | s/^  if handlesSpent next then 0 else processSlot next/  if handlesSpent next then 0 else processSlot (next + 1)/
+claim-keeps-number       | s/^  if handlesSpent next then next else handleAfter next/  next/
+claim-answers-neighbour  | s/^  if handlesSpent next then -2 else if slotFree occupant then next else 0/  if handlesSpent next then -2 else if slotFree occupant then next + 1 else 0/
+claim-answers-occupant   | s/^  if handlesSpent next then -2 else if slotFree occupant then next else 0/  if handlesSpent next then -2 else if slotFree occupant then next else occupant/
+claim-full-when-free     | s/^  if handlesSpent next then -2 else if slotFree occupant then next else 0/  if handlesSpent next then -2 else 0/
+pending-not-claimed      | s/^  if answer >= 1 then answer else 0/  0/
+place-over-live-handle   | s/^  pending >= 1 && slotFree occupant/  pending >= 1/
+place-nothing            | s/^  if placed pending occupant then pending else occupant/  occupant/
+place-stays-pending      | s/^def placePending : Int64 := 0/def placePending : Int64 := 1/
+release-keeps-handle     | s/^  if processHandleLive occupant wanted then 0 else occupant/  occupant/
+release-ends-stranger    | s/^  if processHandleLive occupant wanted then 0 else occupant/  0/
+release-keeps-claim      | s/^  if pending == wanted then 0 else pending/  pending/

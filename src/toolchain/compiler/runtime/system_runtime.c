@@ -374,11 +374,11 @@ static int64_t spawn_process(const char *command, ProcessCallback callback,
   proc->killed = false;
   proc->stdout_rd = out_rd;
   proc->stderr_rd = err_rd;
-  processes[process_slot(process_id)] = proc;
 
   // Monitor thread fires user callbacks concurrently with the caller.
   osp_mem_notify_multithreaded();
-  if (OSP_WIN_THREAD_START(&proc->monitor_thread, process_monitor_thread, proc, false) != 0) {
+  if (!place_process(proc) ||
+      OSP_WIN_THREAD_START(&proc->monitor_thread, process_monitor_thread, proc, false) != 0) {
     // Same contract as the POSIX -5 arm: end the unmonitorable child and WAIT
     // for it before releasing the handle. The WAIT is what proves nothing is
     // left, not the request: TerminateProcess is asynchronous, so its success
@@ -391,7 +391,6 @@ static int64_t spawn_process(const char *command, ProcessCallback callback,
     WaitForSingleObject(proc->process, INFINITE);
     close_handle_pair(proc->process, proc->job);
     close_handle_pair(out_rd, err_rd);
-    processes[process_slot(process_id)] = NULL;
     return abandon_process(proc, -5);
   }
 

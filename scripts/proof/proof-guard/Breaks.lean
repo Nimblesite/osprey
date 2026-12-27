@@ -46,6 +46,9 @@ instance [Sampled α] [Sampled β] : Sampled (α × β) :=
 /-- Nothing for the number 0 and for one sample in eight. -/
 instance [Sampled α] : Sampled (Option α) :=
   ⟨fun n => if n % 8 == 0 then none else some (Sampled.pick (n / 8)), fun n => if n == 0 then none else some (Sampled.near n)⟩
+/-- Up to five things in a row. -/
+instance [Sampled α] : Sampled (List α) :=
+  ⟨fun n => (List.range (n % 6)).map fun i => Sampled.pick (mixed n i), fun n => if n == 0 then [] else [Sampled.near n]⟩
 instance : Sampled Float := ⟨fun n => Float.ofInt (int n) / 4.0, Float.ofInt⟩
 
 /-- What a run of compiled code answers can be compared: Lean has no such instance of its own. -/
@@ -81,7 +84,15 @@ def samples : Nat := 800
 def more : Nat := 200
 
 /-- How many ways of handing out a signer's numbers are tried. -/
-def ways : Nat := 5000
+def ways : Nat := 10000
+
+/-- Which of `size` numbers input `at_` gets for `seed`. The first seeds hand them out in their own order, starting from each in
+turn: a claim about the function itself takes them just so. Of the rest one half goes through every way there is, and the other
+picks, since for many inputs the ways are too many to reach the last ones. -/
+def handed (size seed at_ : Nat) : Nat :=
+  if seed < size then (seed + at_) % size
+  else if seed % 2 == 0 then seed / 2 / size ^ at_ % size
+  else mixed seed at_ % size
 
 /-- Whether `name` comes from a proof file or the code it is about, and not from Lean. -/
 def ownModule (env : Environment) (name : Name) : Bool :=
@@ -93,14 +104,47 @@ def ownModule (env : Environment) (name : Name) : Bool :=
 def spelled (env : Environment) (name : Name) : Bool :=
   ownModule env name && (env.find? name).any fun info => info matches .defnInfo _ && info.type.getForallBody.isProp
 
+/-- The constructor of a record that a shipped source or a proof file defines, and the types of its fields. -/
+def recordOf (type : Expr) : MetaM (Option (Name × Array Expr)) := do
+  let env ← getEnv
+  let some name := type.constName? | return none
+  let some (.inductInfo info) := env.find? name | return none
+  let [made] := info.ctors | return none
+  if !ownModule env name || info.isRec || info.numParams + info.numIndices != 0 then return none
+  forallTelescope (← getConstInfo made).type fun fields _ => return some (made, ← fields.mapM (inferType ·))
+
+/-- Gives each record and each choice that `type` names, and that a proof file or its source defines, a way to be sampled: every
+constructor comes equally often, with a sample in each of its fields. A type that holds itself gets none. -/
+partial def sampleOwn (type : Expr) : MetaM Unit := do
+  for name in type.getUsedConstants do
+    let env ← getEnv
+    let some (.inductInfo info) := env.find? name | continue
+    let made := name ++ `sampledByBreaks
+    if !ownModule env name || env.contains made || info.isRec || info.numParams + info.numIndices != 0 || info.ctors.isEmpty then continue
+    for one in info.ctors do
+      forallTelescope (← getConstInfo one).type fun fields _ => do for field in fields do sampleOwn (← inferType field)
+    let whole := mkConst name
+    let some pick ← observing? (withLocalDeclD `n (mkConst ``Nat) fun n => do
+      let all ← info.ctors.mapM fun one => do
+        forallTelescope (← getConstInfo one).type fun fields _ => do
+          let values ← fields.zipIdx.mapM fun (field, i) => do
+            mkAppOptM ``Sampled.pick #[some (← inferType field), none, some (mkApp2 (mkConst ``mixed) n (mkNatLit i))]
+          return mkAppN (mkConst one) values
+      let which ← mkAppM ``HMod.hMod #[n, mkNatLit info.ctors.length]
+      mkLambdaFVars #[n] (← mkAppM ``List.getD #[← mkListLit whole all, which, all.head!])) | continue
+    let near ← withLocalDeclD `n (mkConst ``Int) fun n => do mkLambdaFVars #[n] (mkApp pick (← mkAppM ``Int.toNat #[n])).headBeta
+    let value ← mkAppM ``Sampled.mk #[pick, near]
+    addDecl (.defnDecl { name := made, levelParams := [], type := ← mkAppM ``Sampled #[whole], value, hints := .abbrev, safety := .safe })
+    addInstance made .global 1000
+
 /-- Input number `at` of the inputs of `seed`: every way of handing out the `given` numbers, or a sample when there are none. -/
 def valueFor (given : Array Int) (type seed : Expr) (at_ : Nat) : MetaM (Option Expr) := do
   let number := mkNatLit at_
+  sampleOwn type
   if given.isEmpty then
     observing? (mkAppOptM ``Sampled.pick #[some type, none, some (mkApp2 (mkConst ``mixed) seed number)])
   else
-    let size := mkNatLit given.size
-    let digit ← mkAppM ``HMod.hMod #[← mkAppM ``HDiv.hDiv #[seed, mkNatLit (given.size ^ at_)], size]
+    let digit := mkApp3 (mkConst ``handed) (mkNatLit given.size) seed number
     let given ← given.toList.mapM fun n => mkAppM (if n < 0 then ``Int.negOfNat else ``Int.ofNat) #[mkNatLit n.natAbs]
     let chosen ← mkAppM ``List.getD #[← mkListLit (mkConst ``Int) given, digit, ← mkAppM ``Int.ofNat #[mkNatLit 0]]
     observing? (mkAppOptM ``Sampled.near #[some type, none, some chosen])
@@ -209,7 +253,7 @@ def run (given : Array Int) (module code : Name) (sound : List String) : MetaM (
     if sound.contains (shown name) && speaksOf env code info.type then
       let test ← computed given info.type
       asked := { name, test := test.map (·.1), whole := test.any (·.2) : Asked } :: asked
-  (answers env asked (if given.isEmpty then samples else ways)).mapM fun (name, answer) => do
+  (answers (← getEnv) asked (if given.isEmpty then samples else ways)).mapM fun (name, answer) => do
     let statement ← ppExpr ((env.find? name).get!.type)
     let line := " ".intercalate ((statement.pretty (width := 100000)).splitOn "\n" |>.map (·.trim))
     return s!"{answer}\t{shown name}\t{line}"
@@ -222,6 +266,9 @@ def numbers (input : String) : Option (Array Int) :=
 /-- The numbers in `answer`, which has this type, with a flag as one or zero. -/
 partial def plain (code : Name) (answer type : Expr) : MetaM (List String) := do
   let type ← whnf type
+  if let some (_, fields) ← recordOf type then
+    let parts ← fields.zipIdx.mapM fun (field, i) => plain code (.proj type.constName! i answer) field
+    return parts.toList.flatten
   let number ← match type.getAppFn.constName with
     | ``Prod => return (← plain code (← mkAppM ``Prod.fst #[answer]) type.appFn!.appArg!) ++ (← plain code (← mkAppM ``Prod.snd #[answer]) type.appArg!)
     | ``Bool => mkAppM ``Bool.toNat #[answer]
@@ -237,18 +284,32 @@ partial def plain (code : Name) (answer type : Expr) : MetaM (List String) := do
     | .ok value => return [toString value]
     | _ => throwError "Lean cannot work out {code}"
 
-/-- `types<TAB>answer` of the definition `code` for these numbers, one for each parameter. -/
+/-- A value of this type from the first of the numbers, the types it took, and the numbers left. A record takes one for each field. -/
+partial def named (type : Expr) (given : List Int) : MetaM (Expr × List String × List Int) := do
+  if let some (made, fields) ← recordOf type then
+    let (values, types, given) ← fields.foldlM (init := (#[], [], given)) fun (values, types, given) field => do
+      let (value, type, given) ← named field given
+      return (values.push value, types ++ type, given)
+    return (mkAppN (mkConst made) values, types, given)
+  let number :: given := given | throwError "the signature names too few values"
+  return (← mkAppOptM ``Sampled.near #[some type, none, some (toExpr number)], [toString type.getAppFn.constName], given)
+
+/-- `types<TAB>answer` of the definition `code` for these numbers, one for each parameter, or for each field of a record. -/
 def answered (code : Name) (given : Array Int) : MetaM String := do
   let info ← getConstInfo code
   forallTelescope info.type fun parameters answers => do
-    unless parameters.size == given.size do throwError "{code} takes {parameters.size} values, and the signature names {given.size}"
-    let types ← parameters.mapM (inferType ·)
     let mut values := #[]
-    for (type, number) in types.zip given do
-      let type := type.replaceFVars (parameters.extract 0 values.size) values
-      values := values.push (← mkAppOptM ``Sampled.near #[some type, none, some (toExpr number)])
+    let mut types := []
+    let mut rest := given.toList
+    for parameter in parameters do
+      let type := (← inferType parameter).replaceFVars (parameters.extract 0 values.size) values
+      let (value, taken, left) ← named type rest
+      values := values.push value
+      types := types ++ taken
+      rest := left
+    unless rest.isEmpty do throwError "{code} takes {types.length} values, and the signature names {given.size}"
     let shown ← plain code (mkAppN (mkConst code) values) (answers.replaceFVars parameters values)
-    return s!"{" ".intercalate (types.toList.map fun t => (toString t.getAppFn.constName))}\t{" ".intercalate shown}"
+    return s!"{" ".intercalate types}\t{" ".intercalate shown}"
 
 end Breaks
 

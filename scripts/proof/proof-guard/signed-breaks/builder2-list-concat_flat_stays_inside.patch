@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/compiler/runtime/list_rules.lean b/src/toolchain/compiler/runtime/list_rules.lean
+index 6aef8f2a..75cb0570 100644
+--- a/src/toolchain/compiler/runtime/list_rules.lean
++++ b/src/toolchain/compiler/runtime/list_rules.lean
+@@ -97,7 +97,7 @@ def canConcatFlatInPlace (sameMade isScalar isFlat : Bool)
+   let room := cap - len
+   let spare := room - offset
+   if mine && bLen > 0 && inside then
+-    if bLen <= spare then 1 else if bLen <= room then 2 else 0
++    if bLen <= room then 1 else if bLen <= room then 2 else 0
+   else 0
+ 
+ /-- The physical index of slot 0 of the chunk that holds `j`: the tail's start, or the 32-slot block's. -/

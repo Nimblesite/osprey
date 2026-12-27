@@ -30,8 +30,13 @@ typedef struct OSP_LOCK_TYPE {
   pthread_mutex_t raw;
 } ProcessLock;
 static ProcessLock process_mutex = {PTHREAD_MUTEX_INITIALIZER};
+// The table of `process_table.lean`: the next number, the handle that is claimed
+// and not yet placed, and the handle each slot holds. `processes[slot]` is the
+// record of the handle in `process_handles[slot]`, and is read only through it.
 static ProcessResult *processes[MAX_PROCESSES] OSP_GUARDED_BY(process_mutex);
+static int64_t process_handles[MAX_PROCESSES] OSP_GUARDED_BY(process_mutex);
 static int64_t next_process_id OSP_GUARDED_BY(process_mutex) = 1;
+static int64_t pending_process_id OSP_GUARDED_BY(process_mutex) = 0;
 
 static void process_lock(void) OSP_TAKES(process_mutex) OSP_LOCK_PRIMITIVE {
   pthread_mutex_lock(&process_mutex.raw);
@@ -45,9 +50,11 @@ static pthread_cond_t monitor_joined = PTHREAD_COND_INITIALIZER;
 enum { MONITOR_RUNNING, MONITOR_JOINING, MONITOR_JOINED };
 
 // The table's steps come from `process_table.lean` [BUILTIN-PROCESS-RECYCLE] [MATH-CODE-C]:
-// this file only loads the table, calls a step and stores the answer.
-// `ProcessTableProofs.lean` proves that no order of those steps lets a released
-// handle reach a record again.
+// which cell to load, what to store in it and what to answer. `process_at`,
+// `claim_process_id`, `place_process` and `release_handle` only load those
+// cells, call the steps and store every answer; nothing else writes the table.
+// `ProcessTableProofs.lean` proves that no order of claims, places and releases
+// lets a released handle reach a record again.
 _Static_assert(MAX_PROCESSES == OSP_TABLE_SLOTS, "the proved table size is the runtime's");
 
 // Only for a handle of 1 or more: a lower number has no slot.
@@ -55,35 +62,49 @@ static size_t process_slot(int64_t process_id) {
   return (size_t)osp_process_slot(process_id);
 }
 
-// The handle that the slot of `process_id` holds, or 0 for none.
-static int64_t slot_occupant(int64_t process_id) OSP_HOLDS(process_mutex) {
-  const ProcessResult *proc = processes[process_slot(process_id)];
-  return proc ? proc->process_id : 0;
-}
-
 // The live record of `process_id`, or NULL for a handle never issued or
 // already released. Caller holds process_mutex.
 static ProcessResult *process_at(int64_t process_id) OSP_HOLDS(process_mutex) {
-  if (process_id < 1)
-    return NULL;
-  return osp_process_handle_live(slot_occupant(process_id), process_id)
-             ? processes[process_slot(process_id)]
-             : NULL;
+  size_t slot = (size_t)osp_table_slot_of(process_id);
+  return osp_process_handle_live(process_handles[slot], process_id) ? processes[slot] : NULL;
 }
 
 // The next handle whose slot is free, or -2 when every slot holds a record or
-// no number is left. A failed spawn still spends its number, never its slot.
-// Caller holds process_mutex.
+// no number is left. The handle waits for `place_process`; a failed spawn
+// spends its number, never its slot. Caller holds process_mutex.
 static int64_t claim_process_id(void) OSP_HOLDS(process_mutex) {
   for (int64_t tried = 0; tried < MAX_PROCESSES; tried++) {
-    if (osp_handles_spent(next_process_id))
-      return -2;
-    int64_t id = next_process_id;
-    next_process_id = osp_handle_after(id);
-    if (osp_slot_free(slot_occupant(id)))
-      return id;
+    int64_t next = next_process_id;
+    int64_t occupant = process_handles[(size_t)osp_claim_slot(next)];
+    int64_t answer = osp_claim_answer(next, occupant);
+    next_process_id = osp_claim_next(next);
+    pending_process_id = osp_claim_pending(next, occupant);
+    if (answer != 0)
+      return answer;
   }
   return -2;
+}
+
+// Stores the claimed handle and `proc`, its record, in the handle's slot. False
+// when nothing is claimed or the slot is taken. Caller holds process_mutex.
+static bool place_process(ProcessResult *proc) OSP_HOLDS(process_mutex) {
+  int64_t pending = pending_process_id;
+  size_t slot = (size_t)osp_table_slot_of(pending);
+  int64_t occupant = process_handles[slot];
+  bool placed = osp_placed(pending, occupant);
+  process_handles[slot] = osp_place_occupant(pending, occupant);
+  pending_process_id = OSP_PLACE_PENDING;
+  if (placed)
+    processes[slot] = proc;
+  return placed;
+}
+
+// Ends the handle `process_id`, placed or still claimed. Its record stays in
+// `processes`, where no handle reaches it. Caller holds process_mutex.
+static void release_handle(int64_t process_id) OSP_HOLDS(process_mutex) {
+  size_t slot = (size_t)osp_table_slot_of(process_id);
+  process_handles[slot] = osp_release_occupant(process_handles[slot], process_id);
+  pending_process_id = osp_release_pending(pending_process_id, process_id);
 }
 
 // An Osprey function value passed as the callback [BUILTIN-PROCESS-CLOSURE].
@@ -159,6 +180,7 @@ static void free_process(ProcessResult *proc) {
 // Caller holds process_mutex and no other thread can see `proc`, so this is its
 // only owner. Returns `code` so every half-built teardown is one statement.
 static int64_t abandon_process(ProcessResult *proc, int64_t code) OSP_DROPS(process_mutex) {
+  release_handle(proc->process_id);
   forget_process_callback(proc->process_id);
   free_process(proc);
   process_unlock();
@@ -214,7 +236,7 @@ static void join_monitor(ProcessResult *proc) OSP_HOLDS(process_mutex) {
 static void release_slot(ProcessResult *proc) OSP_HOLDS(process_mutex) {
   if (proc->life.released)
     return;
-  processes[process_slot(proc->process_id)] = NULL;
+  release_handle(proc->process_id);
   forget_process_callback(proc->process_id);
   proc->life.released = true;
 }
