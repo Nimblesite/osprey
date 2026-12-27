@@ -75,7 +75,8 @@ theorem places_are_the_handed_ones (written : Map (List Ty) none) (parameters : 
     any number of generic declarations, also ones that name each other or themselves with their parameters swapped.
     If this is false: a generic record that passes its argument on is overlooked, and a program that never returns passes. -/
 theorem taken_are_the_handed_ones (ty : Ty) (name : String) :
-    name ∈ takenBy parameters (handedPlaces written parameters) ty ↔ Takes written parameters ty name :=
+    (let places := handedPlaces written parameters; name ∈ takenBy parameters places ty) ↔
+      Takes written parameters ty name :=
   (taken _ ty name).trans (by_iff ty name)
 
 private theorem leads_trans {a b c} (one : Leads written owners a b) (two : Leads written owners b c) :
@@ -160,12 +161,6 @@ private theorem reach_spec (seen pending : List String) (closed : Closed written
           exact inside_or x leads
         · exact .inr ⟨n, List.mem_append_left _ inside, leads⟩
 
-/-- The types that the checker follows from some names are exactly the ones that those lead to.
-    If this is false: a cycle through one more declaration hides a type that can hand itself on, or a safe type is refused. -/
-theorem reach_is_what_names_lead_to (names : List String) (other : String) :
-    other ∈ reach written owners [] names ↔ ∃ name ∈ names, Leads written owners (owner written owners name) other := by
-  simpa using reach_spec (written := written) (owners := owners) [] names (by intro _ h; simp at h) other
-
 private theorem lookup_none {α} {map : Map α none} {name} (h : map.lookup name = none) :
     name ∉ map.entries.map (·.1) := by
   intro inside
@@ -223,12 +218,15 @@ theorem knots_through_one_holder (written : Map (List Ty) none) (parameters : Ma
     knots written parameters owners places name = true ↔
       ∃ holder ∈ reach written owners [] [name], ∃ ty ∈ declared written holder, ∃ taken ∈ takenBy parameters places ty,
         owner written owners name ∈ reach written owners [] [taken] := by
-  simp only [knots, List.contains_iff_mem, reach_is_what_names_lead_to (takenIn _ _ _ _), takenIn_has]
+  have reach_empty (names : List String) (other : String) :
+      other ∈ reach written owners [] names ↔ ∃ n ∈ names, Leads written owners (owner written owners n) other := by
+    simpa using reach_spec (written := written) (owners := owners) [] names (by intro _ h; simp at h) other
+  simp only [knots, List.contains_iff_mem, reach_empty (takenIn _ _ _ _), takenIn_has]
   constructor
   · rintro ⟨x, ⟨holder, inside, ty, declares, takes⟩, back⟩
-    exact ⟨holder, inside, ty, declares, x, takes, (reach_is_what_names_lead_to _ _).mpr ⟨x, by simp, back⟩⟩
+    exact ⟨holder, inside, ty, declares, x, takes, (reach_empty _ _).mpr ⟨x, by simp, back⟩⟩
   · rintro ⟨holder, inside, ty, declares, x, takes, back⟩
-    obtain ⟨y, one, leads⟩ := (reach_is_what_names_lead_to _ _).mp back
+    obtain ⟨y, one, leads⟩ := (reach_empty _ _).mp back
     obtain rfl := List.mem_singleton.mp one
     exact ⟨y, ⟨holder, inside, ty, declares, takes⟩, leads⟩
 
@@ -241,14 +239,17 @@ theorem call_knots_through_one_type (written : Map (List Ty) none) (parameters :
       (∃ taken ∈ takenBy parameters places field, owner written owners constructor ∈ reach written owners [] [taken] ∨
         "any" ∈ reach written owners [] [taken]) ∨
       ∃ name ∈ namesIn field, knots written parameters owners places name = true := by
+  have reach_empty (names : List String) (other : String) :
+      other ∈ reach written owners [] names ↔ ∃ n ∈ names, Leads written owners (owner written owners n) other := by
+    simpa using reach_spec (written := written) (owners := owners) [] names (by intro _ h; simp at h) other
   have any (names : List String) : anyKnots written parameters owners places names = true ↔
       ∃ name ∈ names, knots written parameters owners places name = true := by
     induction names <;> simp_all [anyKnots]
   have through (other : String) : other ∈ reach written owners [] (takenBy parameters places field) ↔
       ∃ taken ∈ takenBy parameters places field, other ∈ reach written owners [] [taken] := by
-    rw [reach_is_what_names_lead_to]
+    rw [reach_empty]
     refine exists_congr fun taken => and_congr_right fun _ => ?_
-    rw [reach_is_what_names_lead_to]; simp
+    rw [reach_empty]; simp
   unfold callKnots
   rw [Bool.or_eq_true, Bool.or_eq_true, List.contains_iff_mem, List.contains_iff_mem, any, through, through]
   constructor
@@ -271,9 +272,13 @@ private theorem takenIn_iff (names : List String) (x : String) :
 /-- The checker says that a type can hand itself to a function that it stores exactly when it can.
     If this is false: `fn run(k) = k.step(k)` is called pure and total and never returns, or a harmless type carries `div`. -/
 theorem knots_iff_hands_itself (name : String) :
-    knots written parameters owners (handedPlaces written parameters) name = true ↔
+    (let places := handedPlaces written parameters; knots written parameters owners places name = true) ↔
       HandsItself written parameters owners name := by
-  simp only [knots, List.contains_iff_mem, reach_is_what_names_lead_to, takenIn_iff, List.mem_singleton, HandsItself]
+  have reach_empty (names : List String) (other : String) :
+      other ∈ reach written owners [] names ↔ ∃ n ∈ names, Leads written owners (owner written owners n) other := by
+    simpa using reach_spec (written := written) (owners := owners) [] names (by intro _ h; simp at h) other
+  dsimp only
+  simp only [knots, List.contains_iff_mem, reach_empty, takenIn_iff, List.mem_singleton, HandsItself]
   constructor
   · rintro ⟨taken, ⟨holder, ⟨_, rfl, leads⟩, ty, declares, takes⟩, back⟩
     exact ⟨holder, leads, ty, declares, taken, takes, back⟩
@@ -289,13 +294,24 @@ private theorem anyKnots_iff (places : List Place) (names : List String) :
     to `any`, or names a type that can hand itself on.
     If this is false: a call that can come back to itself for ever is called total, or a call that cannot is refused. -/
 theorem call_knots_iff (constructor : String) (field : Ty) :
-    callKnots written parameters owners (handedPlaces written parameters) constructor field = true ↔
+    (let places := handedPlaces written parameters; callKnots written parameters owners places constructor field = true) ↔
       (∃ taken, Takes written parameters field taken ∧
         (Leads written owners (owner written owners taken) (owner written owners constructor) ∨
           Leads written owners (owner written owners taken) "any")) ∨
       ∃ name, Writes field name ∧ HandsItself written parameters owners name := by
-  simp only [callKnots, Bool.or_eq_true, List.contains_iff_mem, reach_is_what_names_lead_to, anyKnots_iff,
-    knots_iff_hands_itself, taken_are_the_handed_ones, named]
+  have reach_empty (names : List String) (other : String) :
+      other ∈ reach written owners [] names ↔ ∃ n ∈ names, Leads written owners (owner written owners n) other := by
+    simpa using reach_spec (written := written) (owners := owners) [] names (by intro _ h; simp at h) other
+  have knots_iff (n : String) :
+      knots written parameters owners (handedPlaces written parameters) n = true ↔
+        HandsItself written parameters owners n :=
+    knots_iff_hands_itself n
+  have taken_iff (ty : Ty) (n : String) :
+      n ∈ takenBy parameters (handedPlaces written parameters) ty ↔ Takes written parameters ty n :=
+    taken_are_the_handed_ones ty n
+  dsimp only
+  simp only [callKnots, Bool.or_eq_true, List.contains_iff_mem, reach_empty, anyKnots_iff,
+    knots_iff, taken_iff, named]
   constructor
   · rintro ((⟨t, takes, leads⟩ | ⟨t, takes, leads⟩) | ⟨n, writes, hands⟩)
     · exact .inl ⟨t, takes, .inl leads⟩
