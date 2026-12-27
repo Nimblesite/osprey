@@ -435,7 +435,7 @@ impl Signed {
         let commit = first.trim_start().lines().next().unwrap_or_default();
         let path = one.theorem.split_once('#').map_or("", |(path, _)| path);
         let then = git(repo, &["show", &format!("{commit}:{path}")], "")?;
-        if !assumptions::named_when_signed(repo, path, name, &then)? {
+        if !assumptions::named_when_signed(repo, stem(path), name, &then)? {
             return void(
                 "its comment names another check for an assumption than when it was signed",
             );

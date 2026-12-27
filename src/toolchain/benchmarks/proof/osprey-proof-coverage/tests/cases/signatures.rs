@@ -43,7 +43,14 @@ pub(super) fn commit(repo: &Path, session: &str, change: impl Fn(&str) -> String
 
 /// The line about `add_ok` after `change`, and whether everything stands where it may.
 pub(super) fn state(change: impl Fn(&Path)) -> (bool, String) {
-    let repo = signed_fixture();
+    state_from(|_| (), change)
+}
+
+/// The same when `first` happened before the signers signed.
+pub(super) fn state_from(first: impl Fn(&Path), change: impl Fn(&Path)) -> (bool, String) {
+    let repo = whole_repo_fixture();
+    first(&repo);
+    sign(&repo, RUN);
     change(&repo);
     found_out(&repo, RUN);
     let output = run(MEASURE, &repo, &["kinds"]);

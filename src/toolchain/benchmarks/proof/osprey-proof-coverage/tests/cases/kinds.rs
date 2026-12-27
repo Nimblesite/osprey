@@ -160,7 +160,7 @@ fn an_assumption_about_a_rule_that_nothing_calls_scores_nothing() {
     let repo = package();
     let assume = |rule: &str| {
         let lines = format!(
-            "{}assumes\tkeeps\tok\ttiny.Math.{rule} a = true\ttiny.Math.{rule}\n",
+            "{}assumes\tkeeps\tok\ttiny.Math.{rule} a = true\trule\ttiny.Math.{rule}\n",
             ANSWER.replace("tiny.Math.helper", "tiny.Math.helper\ttiny.Math.uncalled")
         );
         std::fs::write(repo.join("target/proof/answers/MathProofs.answer"), lines)
