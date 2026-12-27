@@ -24,12 +24,38 @@ open LlvmSubset
 /-- What the emitted function `index` answers to these arguments. -/
 def run := runLeaf EmittedOperatorsMod.module
 
+private theorem int64_is_int (a : Int64) : IsInt a.toInt := by
+  have hlt : a.toBitVec.toFin.val < 2 ^ 64 := a.toBitVec.toFin.isLt
+  show IsInt (if 2 * a.toBitVec.toFin.val < 2 ^ 64 then (a.toBitVec.toFin.val : Int) else (a.toBitVec.toFin.val : Int) - (2 ^ 64 : Nat))
+  split
+  case isTrue h =>
+    have hlt63 : a.toBitVec.toFin.val < 2 ^ 63 := by
+      cases Nat.lt_or_ge a.toBitVec.toFin.val (2 ^ 63) with
+      | inl hsmall => exact hsmall
+      | inr hbig => exact absurd h (Nat.not_lt.mpr (Nat.mul_le_mul_left 2 hbig))
+    exact ⟨Int.le_trans (by decide) (Int.natCast_nonneg _), Int.ofNat_lt.mpr hlt63⟩
+  case isFalse h =>
+    have hge : 2 ^ 63 ≤ a.toBitVec.toFin.val := by
+      cases Nat.lt_or_ge a.toBitVec.toFin.val (2 ^ 63) with
+      | inl hsmall => exact absurd (Nat.mul_lt_mul_of_pos_left hsmall (by decide : 0 < 2)) h
+      | inr hbig => exact hbig
+    have sub_lt : (a.toBitVec.toFin.val : Int) - (2 ^ 64 : Nat) < 0 := by
+      have h1 : (a.toBitVec.toFin.val : Int) < (2 ^ 64 : Nat) := Int.ofNat_lt.mpr hlt
+      rw [← Int.sub_self (2 ^ 64 : Int)]
+      exact Int.sub_lt_sub_right h1 _
+    have sub_ge : Int.negOfNat (2 ^ 63) ≤ (a.toBitVec.toFin.val : Int) - (2 ^ 64 : Nat) := by
+      have h1 : (2 ^ 63 : Int) ≤ (a.toBitVec.toFin.val : Int) := Int.ofNat_le.mpr hge
+      have h2 : Int.negOfNat (2 ^ 63) = (2 ^ 63 : Int) - (2 ^ 64 : Nat) := by decide
+      rw [h2]
+      exact Int.sub_le_sub_right h1 _
+    exact ⟨sub_ge, Int.lt_trans sub_lt (by decide)⟩
+
 /-! ### `int`: the answer is the one the numbers have, for every pair of 64-bit numbers -/
 
 /-- If false: `==` calls two different numbers the same, or a number different from itself. -/
-theorem sameInt_every {a b : Int} (ha : IsInt a) (hb : IsInt b) :
-    run EmittedOperatorsMod.«sameInt(i64,i64)» [.int a, .int b] = .ok (flag (decide (a = b))) := by
-  rw [← says_equal ha hb]; run_leaf []
+theorem sameInt_every (a b : Int64) :
+    run EmittedOperatorsMod.«sameInt(i64,i64)» [.int a.toInt, .int b.toInt] = .ok (flag (decide (a.toInt = b.toInt))) := by
+  rw [← says_equal (int64_is_int a) (int64_is_int b)]; run_leaf []
 
 /-- If false: `==` calls two different numbers the same, or a number different from itself, when the program names one of them. -/
 theorem sameIntAs_every {a : Int} (ha : IsInt a) :
@@ -37,9 +63,9 @@ theorem sameIntAs_every {a : Int} (ha : IsInt a) :
   rw [← says_equal ha (by decide)]; run_leaf []
 
 /-- If false: `!=` misses a difference between two numbers, or sees one where there is none. -/
-theorem otherInt_every {a b : Int} (ha : IsInt a) (hb : IsInt b) :
-    run EmittedOperatorsMod.«otherInt(i64,i64)» [.int a, .int b] = .ok (flag (decide (a ≠ b))) := by
-  rw [← says_other ha hb]; run_leaf []
+theorem otherInt_every (a b : Int64) :
+    run EmittedOperatorsMod.«otherInt(i64,i64)» [.int a.toInt, .int b.toInt] = .ok (flag (decide (a.toInt ≠ b.toInt))) := by
+  rw [← says_other (int64_is_int a) (int64_is_int b)]; run_leaf []
 
 /-- If false: `!=` misses a difference between two numbers, or sees one where there is none, when the program names one of them. -/
 theorem otherIntThan_every {a : Int} (ha : IsInt a) :
@@ -47,9 +73,9 @@ theorem otherIntThan_every {a : Int} (ha : IsInt a) :
   rw [← says_other ha (by decide)]; run_leaf []
 
 /-- If false: `<` puts two numbers in the wrong order, say a negative one above a positive one. -/
-theorem less_every {a b : Int} (ha : IsInt a) (hb : IsInt b) :
-    run EmittedOperatorsMod.«less(i64,i64)» [.int a, .int b] = .ok (flag (decide (a < b))) := by
-  rw [← says_less ha hb]; run_leaf []
+theorem less_every (a b : Int64) :
+    run EmittedOperatorsMod.«less(i64,i64)» [.int a.toInt, .int b.toInt] = .ok (flag (decide (a.toInt < b.toInt))) := by
+  rw [← says_less (int64_is_int a) (int64_is_int b)]; run_leaf []
 
 /-- If false: `<` puts two numbers in the wrong order, say a negative one above a positive one, when the program names one of them. -/
 theorem lessThan_every {a : Int} (ha : IsInt a) :
@@ -57,9 +83,9 @@ theorem lessThan_every {a : Int} (ha : IsInt a) :
   rw [← says_less ha (by decide)]; run_leaf []
 
 /-- If false: `<=` puts two numbers in the wrong order, or leaves out the case that they are equal. -/
-theorem atMost_every {a b : Int} (ha : IsInt a) (hb : IsInt b) :
-    run EmittedOperatorsMod.«atMost(i64,i64)» [.int a, .int b] = .ok (flag (decide (a ≤ b))) := by
-  rw [← says_at_most ha hb]; run_leaf []
+theorem atMost_every (a b : Int64) :
+    run EmittedOperatorsMod.«atMost(i64,i64)» [.int a.toInt, .int b.toInt] = .ok (flag (decide (a.toInt ≤ b.toInt))) := by
+  rw [← says_at_most (int64_is_int a) (int64_is_int b)]; run_leaf []
 
 /-- If false: `<=` puts two numbers in the wrong order, or leaves out the case that they are equal, when the program names one of them. -/
 theorem atMostThis_every {a : Int} (ha : IsInt a) :
@@ -67,9 +93,9 @@ theorem atMostThis_every {a : Int} (ha : IsInt a) :
   rw [← says_at_most ha (by decide)]; run_leaf []
 
 /-- If false: `>` puts two numbers in the wrong order, say a negative one above a positive one. -/
-theorem more_every {a b : Int} (ha : IsInt a) (hb : IsInt b) :
-    run EmittedOperatorsMod.«more(i64,i64)» [.int a, .int b] = .ok (flag (decide (b < a))) := by
-  rw [← says_less hb ha]; run_leaf []
+theorem more_every (a b : Int64) :
+    run EmittedOperatorsMod.«more(i64,i64)» [.int a.toInt, .int b.toInt] = .ok (flag (decide (b.toInt < a.toInt))) := by
+  rw [← says_less (int64_is_int b) (int64_is_int a)]; run_leaf []
 
 /-- If false: `>` puts two numbers in the wrong order, say a negative one above a positive one, when the program names one of them. -/
 theorem moreThan_every {a : Int} (ha : IsInt a) :
@@ -77,9 +103,9 @@ theorem moreThan_every {a : Int} (ha : IsInt a) :
   rw [← says_less (by decide) ha]; run_leaf []
 
 /-- If false: `>=` puts two numbers in the wrong order, or leaves out the case that they are equal. -/
-theorem atLeast_every {a b : Int} (ha : IsInt a) (hb : IsInt b) :
-    run EmittedOperatorsMod.«atLeast(i64,i64)» [.int a, .int b] = .ok (flag (decide (b ≤ a))) := by
-  rw [← says_at_most hb ha]; run_leaf []
+theorem atLeast_every (a b : Int64) :
+    run EmittedOperatorsMod.«atLeast(i64,i64)» [.int a.toInt, .int b.toInt] = .ok (flag (decide (b.toInt ≤ a.toInt))) := by
+  rw [← says_at_most (int64_is_int b) (int64_is_int a)]; run_leaf []
 
 /-- If false: `>=` puts two numbers in the wrong order, or leaves out the case that they are equal, when the program names one of them. -/
 theorem atLeastThis_every {a : Int} (ha : IsInt a) :
