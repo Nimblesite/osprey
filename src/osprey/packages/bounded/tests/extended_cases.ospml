@@ -136,7 +136,7 @@ module ExtendedCases
     export rejectedExpected () = [
     Expected(code = codeRange, line = 11, column = 12, message = "argument `p` to `scale` is in [0, 150], outside [0, 100]"),
     Expected(code = "unknown", line = 12, column = 12, message = arg1NoBound),
-    Expected(code = "unknown", line = 13, column = 12, message = arg1NoBound),
+    Expected(code = codeRange, line = 13, column = 12, message = "argument `p` to `scale` is in [-5, -5], outside [0, 100]"),
     Expected(code = "unknown", line = 14, column = 12, message = "argument `m` to `scale` has no bound"),
     Expected(code = "unknown", line = 17, column = 40, message = arg1NoBound),
     Expected(code = "unknown", line = 21, column = 13, message = "argument `x` to `scale` has no bound")

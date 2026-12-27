@@ -204,7 +204,7 @@ pub(crate) fn int64_function(name: &str) -> Option<(&'static str, usize, Ty)> {
 
 /// ML-flavor keywords, `floatDiv`, and the private parity helpers the emitter
 /// generates on demand (`leanMin`, `leanMax`, `leanRound`, `leanFloatToInt64`,
-/// `leanInt64Div`).
+/// `leanInt64Div`, `leanShiftLeft`, `leanShiftRight`).
 const KEYWORDS: &[&str] = &[
     "mut",
     "true",
@@ -240,6 +240,8 @@ const KEYWORDS: &[&str] = &[
     "leanRound",
     "leanFloatToInt64",
     "leanInt64Div",
+    "leanShiftLeft",
+    "leanShiftRight",
 ];
 
 /// Whether `name` is a word of the ML flavor, which no generated name may be.

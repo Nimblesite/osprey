@@ -70,12 +70,7 @@ impl<'a> Mentions<'a> {
         let mut index: HashMap<VarId, Vec<(usize, VarId, &'a Type)>> = HashMap::new();
         for (site, origin) in origins {
             for (var, ty) in origin {
-                let mut mentioned = HashSet::new();
-                drop(crate::ty::map_type_vars(ty, &mut |v| {
-                    let _ = mentioned.insert(v);
-                    Type::Var(v)
-                }));
-                for v in mentioned {
+                for v in crate::ty::vars_of(ty) {
                     index.entry(v).or_default().push((*site, *var, ty));
                 }
             }

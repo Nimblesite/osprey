@@ -380,7 +380,7 @@ fn never_returned(cg: &Codegen, name: &str, ty: &osprey_types::Type) -> bool {
     let params = cg.prog.param_types(name).unwrap_or(&[]);
     !params
         .iter()
-        .any(|param| osprey_types::any_type_var(param, &|found| found == *var))
+        .any(|param| osprey_types::any_type_var(param, &mut |found| found == *var))
 }
 
 /// Share the closure ABI's Result payload and ordinary return ownership rules.

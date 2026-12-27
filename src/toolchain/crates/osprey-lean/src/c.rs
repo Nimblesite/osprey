@@ -37,6 +37,14 @@ const HELPERS: &[(&str, &str)] = &[
         "static inline @INT@ @P@lean_max(@INT@ a, @INT@ b) { return a <= b ? b : a; }\n",
     ),
     ("leanInt64Div", "DIV"),
+    (
+        "leanShiftLeft",
+        "static inline @INT@ @P@lean_shl(@INT@ a, @INT@ b) { return (@INT@)((uint64_t)a << (b & 63)); }\n",
+    ),
+    (
+        "leanShiftRight",
+        "static inline @INT@ @P@lean_shr(@INT@ a, @INT@ b) { return a >> (b & 63); }\n",
+    ),
 ];
 
 const SIGNED_DIV: &str = "static inline int64_t @P@lean_div(int64_t a, int64_t b) {\n  if (b == 0) return 0;\n  if (b == -1) return (int64_t)(UINT64_C(0) - (uint64_t)a);\n  return a / b;\n}\n";
@@ -374,11 +382,20 @@ fn call(cx: &Cx<'_>, callee: &str, arguments: &[Expr]) -> Result<String, Refusal
             format!("({left} {symbol} {right})")
         });
     }
+    if let (Some(symbol), [left, right]) = (crate::rust::bit_operator(callee), arguments) {
+        return Ok(format!(
+            "({} {symbol} {})",
+            show(cx, left)?,
+            show(cx, right)?
+        ));
+    }
     let prefix = cx.style.prefix;
     let name = match callee {
         "min" => format!("{prefix}lean_min"),
         "max" => format!("{prefix}lean_max"),
         "leanInt64Div" => format!("{prefix}lean_div"),
+        "leanShiftLeft" => format!("{prefix}lean_shl"),
+        "leanShiftRight" => format!("{prefix}lean_shr"),
         other if crate::model::reserved(other) => {
             return Err(refused(cx.def, &format!("it calls `{other}`")));
         }

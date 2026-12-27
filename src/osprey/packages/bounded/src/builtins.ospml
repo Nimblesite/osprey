@@ -1,8 +1,9 @@
 namespace bounded
 
 (** Intervals of Osprey builtins, and the hull and the overlap of two
-    intervals. The numbers come from `IntervalMath`, except those of
-    `shiftRight`; `tests/rules.ospml` holds each rule to them. *)
+    intervals. The numbers come from `IntervalMath`
+    and from `IntervalHull`, which is generated from `interval_hull.lean`;
+    `tests/rules.ospml` holds each rule to them. *)
 module Builtins
     (** Every builtin name whose interval rule `Builtins` knows (shadowed on
         wildcard imports so a wildcard import can never spoof a builtin). *)
@@ -15,7 +16,7 @@ module Builtins
     export anyInt () = Words::Bound(lo = satSub (-9223372036854775807, 1), hi = int64Max)
 
     (** Hull covering both `a` and `b`. *)
-    export join (a, b) = Words::Bound(lo = min a.lo b.lo, hi = max a.hi b.hi)
+    export join (a, b) = Words::Bound(lo = IntervalHull::hullLow (a.lo, b.lo), hi = IntervalHull::hullHigh (a.hi, b.hi))
 
     (** Hull of two intervals, `Unknown` when either side is `Unknown`. *)
     export joinInterval (a, b) = match a
@@ -25,10 +26,7 @@ module Builtins
         Words::Unknown => Words::Unknown
 
     (** Intersection of `a` and `b`, or `Unknown` when disjoint. *)
-    export meet (a, b) =
-        lo = max a.lo b.lo
-        hi = min a.hi b.hi
-        Bounds::ranged (lo <= hi, lo, hi)
+    export meet (a, b) = Bounds::ranged (IntervalHull::overlaps (a.lo, a.hi, b.lo, b.hi), IntervalHull::upperLow (a.lo, b.lo), IntervalHull::lowerHigh (a.hi, b.hi))
 
     (** Interval of `satAdd (a, b)`. *)
     export satAddBound (a, b) = Bounds::ranged (true, IntervalMath::cappedSum (a.lo, b.lo), IntervalMath::cappedSum (a.hi, b.hi))
@@ -40,10 +38,10 @@ module Builtins
     export satMulBound (a, b) = Bounds::ranged (true, IntervalMath::productLow (a.lo, a.hi, b.lo, b.hi), IntervalMath::productHigh (a.lo, a.hi, b.lo, b.hi))
 
     (** Interval of `min (a, b)`. *)
-    export minInterval (a, b) = eitherKnown (a, b, \(first, second) => Bounds::ranged (true, min first.lo second.lo, min first.hi second.hi))
+    export minInterval (a, b) = eitherKnown (a, b, \(first, second) => Bounds::ranged (true, IntervalHull::hullLow (first.lo, second.lo), IntervalHull::lowerHigh (first.hi, second.hi)))
 
     (** Interval of `max (a, b)`. *)
-    export maxInterval (a, b) = eitherKnown (a, b, \(first, second) => Bounds::ranged (true, max first.lo second.lo, max first.hi second.hi))
+    export maxInterval (a, b) = eitherKnown (a, b, \(first, second) => Bounds::ranged (true, IntervalHull::upperLow (first.lo, second.lo), IntervalHull::hullHigh (first.hi, second.hi)))
 
     // One side that is not known may be any `int`; two say nothing.
     eitherKnown (a, b, operation) = match a
@@ -64,17 +62,7 @@ module Builtins
     export bitAndInterval (a, b) = eitherKnown (a, b, \(first, second) => Bounds::ranged (IntervalMath::maskKnown (first.lo, second.lo), 0, IntervalMath::maskHigh (first.lo, first.hi, second.lo, second.hi)))
 
     (** Interval of `shiftRight (a, b)`. *)
-    export shiftRightInterval (a, b) = match a
-        Words::Known first => match first.lo >= 0
-            true => shiftRightKnown (first, b)
-            false => Words::Unknown
-        Words::Unknown => Words::Unknown
-
-    shiftRightKnown (a, b) = match b
-        Words::Known shift => match shift.lo >= 0 && shift.lo <= shift.hi && shift.hi <= 63
-            true => Bounds::ranged (true, shiftRight (a.lo, shift.hi), shiftRight (a.hi, shift.lo))
-            false => Bounds::ranged (true, 0, a.hi)
-        Words::Unknown => Bounds::ranged (true, 0, a.hi)
+    export shiftRightInterval (a, b) = eitherKnown (a, b, \(first, second) => Bounds::ranged (true, IntervalHull::shiftedLow (first.lo, second.lo, second.hi), IntervalHull::shiftedHigh (first.hi, second.lo, second.hi)))
 
     (** Interval of `a % b` for `a.lo >= 0` and `b.lo >= 1`. *)
     export remBound (a, b) = Bounds::ranged (IntervalMath::remainderKnown (a.lo, b.lo, b.hi), 0, IntervalMath::remainderHigh (a.hi, b.hi))

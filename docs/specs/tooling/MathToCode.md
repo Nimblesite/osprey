@@ -59,6 +59,7 @@ A command of the fragment is recognised by its word. Any other command, and anyt
 | a parameter, a `let` name, a definition of the same file | definitions are read in order; a use before its definition is refused |
 | `f a b` | arguments on the head's line |
 | `-a`, `a + b`, `a - b`, `a * b`, `a / b`, `a ^ b` | Lean's precedence and associativity |
+| `a &&& b`, <code>a &#124;&#124;&#124; b</code>, `a ^^^ b`, `a <<< b`, `a >>> b` | over `Int64`, and `UInt64` where the target has it; a shift's count is taken modulo 64, as Lean takes it |
 | `a < b`, `a ≤ b`, `a > b`, `a ≥ b`, `a == b`, `a != b` (`<=`, `>=`) | over `Float` and `Int64`; `==` and `!=` also over `Bool`, and `≠` over `Bool` and `Int64` only, because Lean cannot decide `=` or `≠` between `Float` values |
 | `min a b`, `max a b` | over `Float` (Lean's `if a ≤ b` order, NaN and signed zeros included) and `Int64` |
 | `Float.round a`, `Float.toInt64 a`, `Int64.toFloat n` | also `.round`, `.toInt64`, `.toFloat` |
@@ -92,6 +93,16 @@ Given all but its last argument it is the row with one cell changed, and C write
 Lean's row has a word for every number and C's has as many as were allocated. A source with cells therefore owes a theorem that every number it reads or writes is inside the row (`every_cell_inside_buffer` for the channel), and its caller must not use a record again after handing it to a definition that stores.
 
 **Status:** `channel_rules.lean` ships `put`, `take` and `front` this way, and `scripts/proof/channel-rules-agree` compares them with Lean on real arrays. `c_cases.lean` doesn't cover cells yet.
+
+### Trees, lists and strings [MATH-CODE-TREE]
+
+`build_trees` writes Rust from Lean's `inductive` types and structural recursion over them: `src/toolchain/crates/osprey-types/src/type_rules.lean` is the checker's `Type` and the walks over its variables. It is for Rust only.
+
+- **Types:** `UInt32`, `Bool`, `String`, `List T`, `Option T`, `A × B` and `inductive`. A field that is a tree stands in a `Box`. `List (String × T)` is a `BTreeMap<String, T>`, so a walk over it must keep every name.
+- **Terms:** `match`, `if`, `let`, `fun` as an argument, constructors, `++`, `::`, `==`, `&&`, `||`, `!`, `contains`, `isEmpty` and `toString`.
+- **A walk along a list** (`| [] => … | first :: rest => …`) becomes `map`, `flat_map`, `any`, `all` or one loop, so a long list never deepens the stack. What it does with `rest` beyond going on is refused.
+- **Order of parameters:** Lean's structural recursion wants a function parameter first; Rust gets it last.
+- **Who may call it:** the definitions `TreeStyle::public` names are `pub`, the rest `pub(crate)`.
 
 ## Meaning [MATH-CODE-MEANING]
 

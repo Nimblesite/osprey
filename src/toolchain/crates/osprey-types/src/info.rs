@@ -62,10 +62,7 @@ pub(crate) fn fields_carry_parameters<'a>(
 ) -> bool {
     let mut used = std::collections::BTreeSet::new();
     for ty in fields {
-        drop(crate::ty::map_type_vars(ty, &mut |var| {
-            let _ = used.insert(var);
-            Type::Var(var)
-        }));
+        used.extend(crate::ty::vars_of(ty));
     }
     used.len() == count
 }
@@ -398,10 +395,9 @@ pub(crate) type Recorded = Arc<[Entry]>;
 
 impl SiteTable {
     fn specialize(&mut self, function: Option<&str>, bindings: &HashMap<VarId, Type>) {
-        let bound = |var| bindings.contains_key(&var);
         let moves = |(owner, _, ty): &Entry| {
             function.is_none_or(|f| owner.as_deref() == Some(f))
-                && crate::ty::any_type_var(ty, &bound)
+                && crate::ty::any_type_var(ty, &mut |var| bindings.contains_key(&var))
         };
         self.entries.specialize_with(bindings, |recorded| {
             let mut copy = recorded.iter().any(moves).then(|| Arc::clone(recorded))?;

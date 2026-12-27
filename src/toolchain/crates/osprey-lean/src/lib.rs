@@ -19,6 +19,7 @@ mod literal;
 mod llvm;
 mod model;
 mod names;
+mod operators;
 mod read;
 mod reader;
 mod records;
@@ -26,6 +27,7 @@ mod refusal;
 mod rust;
 mod rust_names;
 mod term;
+mod tree;
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -34,6 +36,7 @@ pub use agree::Agreement;
 pub use c::CStyle;
 pub use llvm::generate_llvm;
 pub use refusal::{Code, Refusal};
+pub use tree::{generate_trees, TreeStyle};
 
 /// The extension of a math source.
 pub const EXTENSION: &str = "lean";
@@ -178,6 +181,14 @@ pub fn build_rust(source: &str) -> Result<(), String> {
 /// The source cannot be read, is refused, or the output cannot be written.
 pub fn build_llvm(source: &str) -> Result<(), String> {
     build(source, |lean| generate_llvm(source, lean))
+}
+
+/// [`build_rust`] for a source over trees, lists and strings ([MATH-CODE-TREE]).
+///
+/// # Errors
+/// The source cannot be read, is refused, or the output cannot be written.
+pub fn build_trees(source: &str, style: TreeStyle<'_>) -> Result<(), String> {
+    build(source, |lean| generate_trees(source, lean, style))
 }
 
 fn build(source: &str, generate: impl Fn(&str) -> Result<String, Refusal>) -> Result<(), String> {

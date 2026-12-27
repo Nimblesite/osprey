@@ -28,6 +28,14 @@ const HELPERS: &[(&str, &str)] = &[
         "leanInt64Div",
         "const fn lean_div(a: INT, b: INT) -> INT {\n    if b == 0 {\n        0\n    } else {\n        a.wrapping_div(b)\n    }\n}\n",
     ),
+    (
+        "leanShiftLeft",
+        "const fn lean_shl(a: INT, b: INT) -> INT {\n    a << (b & 63)\n}\n",
+    ),
+    (
+        "leanShiftRight",
+        "const fn lean_shr(a: INT, b: INT) -> INT {\n    a >> (b & 63)\n}\n",
+    ),
 ];
 
 /// One definition being written, and the Rust integer type of its module.
@@ -77,12 +85,12 @@ pub(crate) fn emit(file: &str, module: &Module) -> Result<String, Refusal> {
         .iter()
         .filter(|def| called.contains(&def.name.as_str()));
     if !called.is_empty() {
-        out.push_str(&format!("\nmod {RULES} {{\n"));
+        out.push_str(&["\nmod ", RULES, " {\n"].concat());
         let text = rules.try_fold(String::new(), |text, def| {
             Ok::<_, Refusal>(text + &function(&cx(def, true), "#[inline]\npub(super)")?)
         })?;
         for line in text.lines() {
-            out.push_str(&format!("{INDENT}{line}\n"));
+            out.push_str(&[INDENT, line, "\n"].concat());
         }
         out.push_str("}\n");
     }
@@ -203,7 +211,7 @@ fn function(cx: &Cx<'_>, visible: &str) -> Result<String, Refusal> {
     if !cx.inner && cx.called.contains(&def.name.as_str()) {
         let names = def.params.iter().map(|(name, _)| spelled(name));
         let names = names.collect::<Vec<_>>().join(", ");
-        out.push_str(&format!("{INDENT}{RULES}::{name}({names})\n"));
+        out.push_str(&[INDENT, RULES, "::", &name, "(", &names, ")\n"].concat());
     } else {
         block(cx, &def.body, 1, &mut out)?;
     }
@@ -317,6 +325,16 @@ fn method(callee: &str) -> Option<&'static str> {
     }
 }
 
+/// Rust's and C's operator for a bit operation. Rust parenthesises one inside any other operator.
+pub(crate) fn bit_operator(callee: &str) -> Option<&'static str> {
+    match callee {
+        "bitAnd" => Some("&"),
+        "bitOr" => Some("|"),
+        "bitXor" => Some("^"),
+        _ => None,
+    }
+}
+
 fn call(cx: &Cx<'_>, callee: &str, arguments: &[Expr]) -> Result<(String, u8), Refusal> {
     if let (Some(name), [left, right]) = (method(callee), arguments) {
         let receiver = match left {
@@ -327,6 +345,10 @@ fn call(cx: &Cx<'_>, callee: &str, arguments: &[Expr]) -> Result<(String, u8), R
             other => show(cx, other, ATOM)?,
         };
         return Ok((format!("{receiver}.{name}({})", show(cx, right, 0)?), UNARY));
+    }
+    if let (Some(symbol), [left, right]) = (bit_operator(callee), arguments) {
+        let (left, right) = (show(cx, left, 1)?, show(cx, right, 1)?);
+        return Ok((format!("{left} {symbol} {right}"), 0));
     }
     let helper = |name: &str| {
         if cx.inner {
@@ -339,6 +361,8 @@ fn call(cx: &Cx<'_>, callee: &str, arguments: &[Expr]) -> Result<(String, u8), R
         "min" => helper("lean_min"),
         "max" => helper("lean_max"),
         "leanInt64Div" => helper("lean_div"),
+        "leanShiftLeft" => helper("lean_shl"),
+        "leanShiftRight" => helper("lean_shr"),
         other if crate::model::reserved(other) => {
             return Err(refused(cx.def, &format!("it calls `{other}`")));
         }

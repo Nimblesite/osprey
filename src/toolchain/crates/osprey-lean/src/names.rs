@@ -131,6 +131,8 @@ pub(crate) fn helper_builtins(callee: &str) -> &'static [&'static str] {
         "leanRound" => &["floor", "ceil"],
         "leanFloatToInt64" => &["floatToInt", "satSub"],
         "leanInt64Div" => &["intDiv", "wrapSub"],
+        "leanShiftLeft" => &["shiftLeft", "bitAnd"],
+        "leanShiftRight" => &["shiftRight", "bitAnd"],
         _ => &[],
     }
 }

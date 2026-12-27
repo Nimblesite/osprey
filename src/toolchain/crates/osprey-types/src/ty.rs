@@ -96,44 +96,14 @@ pub mod names {
     pub const CAPABILITY: &str = "Capability";
 }
 
-/// A type in the Osprey type system.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Type {
-    /// An inference variable, rendered `t<id>`.
-    Var(VarId),
-    /// A named constructor applied to zero+ arguments. Zero args ⇒ a
-    /// primitive/nullary type (`int`, `Unit`); arguments make it generic
-    /// (`List<t>`, `Result<t, e>`).
-    Con {
-        /// The constructor's name.
-        name: String,
-        /// The type arguments applied to the constructor.
-        args: Vec<Type>,
-    },
-    /// A function `(p0, p1, ...) -> ret`.
-    Fun {
-        /// The parameter types, in order.
-        params: Vec<Type>,
-        /// The return type.
-        ret: Box<Type>,
-    },
-    /// A structural record — equality is by field name+type, never field order:
-    /// HM unification must accept two spellings of the same record regardless
-    /// of the order their fields were written in.
-    Record {
-        /// The record's name.
-        name: String,
-        /// The record's fields, keyed by field name (order-independent).
-        fields: BTreeMap<String, Type>,
-    },
-    /// A nominal sum type whose variants are nullary `Con`s or `Record`s.
-    Union {
-        /// The union's name.
-        name: String,
-        /// The union's variant types.
-        variants: Vec<Type>,
-    },
+/// The type itself and the walks over its variables, written by the build from
+/// `type_rules.lean` ([CORRECT-BY-CONSTRUCTION], [MATH-CODE-TREE]).
+mod rules {
+    use std::collections::BTreeMap;
+    include!(concat!(env!("OUT_DIR"), "/type_rules.rs"));
 }
+pub(crate) use rules::vars_of;
+pub use rules::{any_type_var, has_type_var, map_type_vars, Type};
 
 /// The nullary type constructors (`int`, `Unit`, …). Each is the same body
 /// over a different name in [`names`], so they are enumerated as rows rather
@@ -252,56 +222,6 @@ impl Type {
     }
 }
 
-/// Rebuild a type while rewriting each inference variable exactly once.
-pub fn map_type_vars(ty: &Type, f: &mut impl FnMut(VarId) -> Type) -> Type {
-    match ty {
-        Type::Var(v) => f(*v),
-        Type::Con { name, args } => Type::con(name.clone(), map_type_list(args, f)),
-        Type::Fun { params, ret } => Type::fun(map_type_list(params, f), map_type_vars(ret, f)),
-        Type::Record { name, fields } => Type::Record {
-            name: name.clone(),
-            fields: map_type_fields(fields, f),
-        },
-        Type::Union { name, variants } => Type::Union {
-            name: name.clone(),
-            variants: map_type_list(variants, f),
-        },
-    }
-}
-
-fn map_type_list(types: &[Type], f: &mut impl FnMut(VarId) -> Type) -> Vec<Type> {
-    types.iter().map(|ty| map_type_vars(ty, f)).collect()
-}
-
-fn map_type_fields(
-    fields: &BTreeMap<String, Type>,
-    f: &mut impl FnMut(VarId) -> Type,
-) -> BTreeMap<String, Type> {
-    fields
-        .iter()
-        .map(|(name, ty)| (name.clone(), map_type_vars(ty, f)))
-        .collect()
-}
-
-/// Whether a (fully substituted) type still mentions a type variable — the
-/// mark of a polymorphic signature that must be specialised per use.
-#[must_use]
-pub fn has_type_var(ty: &Type) -> bool {
-    any_type_var(ty, &|_| true)
-}
-
-/// Whether `ty` mentions a type variable that `found` accepts.
-pub fn any_type_var(ty: &Type, found: &impl Fn(VarId) -> bool) -> bool {
-    let any = |types: &[Type]| types.iter().any(|ty| any_type_var(ty, found));
-    match ty {
-        Type::Var(var) => found(*var),
-        Type::Con { args, .. } => any(args),
-        Type::Fun { params, ret } => any(params) || any_type_var(ret, found),
-        Type::Record { fields, .. } => fields.values().any(|ty| any_type_var(ty, found)),
-        Type::Union { variants, .. } => any(variants),
-    }
-}
-
 /// The spelling of a slot the checker proved nothing about.
 ///
 /// This is a DISPLAY spelling and **not valid Osprey source**: the parser reads
@@ -336,49 +256,11 @@ pub fn with_constraints<S: std::hash::BuildHasher>(
     ty: &Type,
     constraints: &HashMap<VarId, &'static str, S>,
 ) -> Type {
-    let over = |ts: &[Type]| {
-        ts.iter()
-            .map(|t| with_constraints(t, constraints))
-            .collect()
-    };
-    match ty {
-        Type::Var(var) => constraints
-            .get(var)
-            .map_or_else(|| ty.clone(), |constraint| Type::prim(*constraint)),
-        Type::Con { name, args } => Type::con(name.clone(), over(args)),
-        Type::Fun { params, ret } => Type::fun(over(params), with_constraints(ret, constraints)),
-        Type::Record { name, fields } => Type::Record {
-            name: name.clone(),
-            fields: fields
-                .iter()
-                .map(|(k, v)| (k.clone(), with_constraints(v, constraints)))
-                .collect(),
-        },
-        Type::Union { name, variants } => Type::Union {
-            name: name.clone(),
-            variants: over(variants),
-        },
-    }
-}
-
-/// Every type variable in `ty`, in first-seen order.
-pub(crate) fn vars_of(ty: &Type) -> Vec<VarId> {
-    let mut found = Vec::new();
-    let mut pending = vec![ty];
-    while let Some(ty) = pending.pop() {
-        match ty {
-            Type::Var(var) if !found.contains(var) => found.push(*var),
-            Type::Var(_) => {}
-            Type::Con { args, .. } => pending.extend(args),
-            Type::Fun { params, ret } => {
-                pending.extend(params);
-                pending.push(ret);
-            }
-            Type::Record { fields, .. } => pending.extend(fields.values()),
-            Type::Union { variants, .. } => pending.extend(variants),
-        }
-    }
-    found
+    map_type_vars(ty, &mut |var| {
+        constraints
+            .get(&var)
+            .map_or(Type::Var(var), |constraint| Type::prim(*constraint))
+    })
 }
 
 /// Canonical effect identity shared by inference and field contracts.

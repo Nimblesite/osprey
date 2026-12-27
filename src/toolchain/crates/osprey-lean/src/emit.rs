@@ -88,6 +88,14 @@ const HELPER_DEFS: &[(&str, &[&str])] = &[
             "    false => try (intDiv (a, b)) ?: 0",
         ],
     ),
+    (
+        "leanShiftLeft",
+        &["leanShiftLeft (a, b) = shiftLeft (a, bitAnd (b, 63))"],
+    ),
+    (
+        "leanShiftRight",
+        &["leanShiftRight (a, b) = shiftRight (a, bitAnd (b, 63))"],
+    ),
 ];
 
 fn used_helpers(module: &Module) -> std::collections::BTreeSet<&'static str> {

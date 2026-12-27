@@ -1,5 +1,5 @@
 //! [MATH-CODE-RUST] [CORRECT-BY-CONSTRUCTION] The type checker's constant arithmetic is generated from the Lean
-//! definitions its theorems are about (`src/arithmetic/fold_math.lean`). The checker's own folding
+//! definitions its theorems are about (`src/arithmetic/fold_math.lean`), and so are its `Type` and the walks over a type's variables (`src/type_rules.lean`). The checker's own folding
 //! (`arithmetic.rs`) and its recursion bounds (`effect_rows/bounded.rs`) run these. Still hand-written
 //! elsewhere and not proved: the parser negates an integer literal with `checked_neg`
 //! (`osprey-ast/src/expr.rs`), a crate this one depends on.
@@ -8,7 +8,12 @@ use std::{collections::BTreeSet, env, fs};
 
 fn main() -> Result<(), String> {
     ownership_names()?;
-    osprey_lean::build_rust("src/arithmetic/fold_math.lean")
+    osprey_lean::build_rust("src/arithmetic/fold_math.lean")?;
+    let style = osprey_lean::TreeStyle {
+        names: &[("Ty", "Type")],
+        public: &["mapTypeVars", "anyTypeVar", "hasTypeVar"],
+    };
+    osprey_lean::build_trees("src/type_rules.lean", style)
 }
 
 /// [FFI-OWNERSHIP] Lists every name the runtime's headers mark `OSP_OWNERSHIP`,

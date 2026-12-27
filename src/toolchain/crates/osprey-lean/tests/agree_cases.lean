@@ -34,6 +34,12 @@ def bindings (a b : Int64) : Int64 :=
     let high := twice + a
     high - sum
 
+def shifts (a b : Int64) : Int64 := (a >>> b) + (a <<< b) - (a >>> 63)
+
+def bits (a b c : Int64) : Int64 := a &&& b ||| c ^^^ a &&& 7 + b
+
+def oneBit (a b : Int64) : Bool := (a >>> b) &&& 1 == 1
+
 def flags (a b : Int64) (on : Bool) : Bool := (a < b || on) && !(a == b) && (a >= 0 || b != 0)
 
 def choose (on off : Bool) (a : Int64) : Int64 := if on && !off then a else if off then 0 - a else 0

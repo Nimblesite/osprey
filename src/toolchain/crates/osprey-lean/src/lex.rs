@@ -19,7 +19,11 @@ pub(crate) enum Tok {
     Field(String),
     /// An operator or punctuation mark.
     Sym(&'static str),
-    /// A string, a character or any other mark.
+    /// A string literal without an escape in it.
+    Text(String),
+    /// A `.name` that continues nothing: a constructor of the type expected there.
+    Dot(String),
+    /// Any other mark.
     Other,
 }
 
@@ -35,8 +39,9 @@ pub(crate) struct Token {
 
 /// Marks longest first, so `:=` wins over `:` and `<=` over `<`.
 const SYMBOLS: &[&str] = &[
-    ":=", "==", "!=", "<=", ">=", "&&", "||", "@[", "(", ")", ":", ",", ";", "+", "-", "*", "/",
-    "^", "<", ">", "=", "!", "≤", "≥", "≠", "∧", "∨", "¬", "×", "→", "]", "{", "}",
+    "&&&", "|||", "^^^", "<<<", ">>>", ":=", "=>", "::", "++", "==", "!=", "<=", ">=", "&&", "||",
+    "@[", "(", ")", ":", ",", ";", "+", "-", "*", "/", "^", "<", ">", "=", "!", "≤", "≥", "≠", "∧",
+    "∨", "¬", "×", "→", "]", "{", "}", "[", "|",
 ];
 
 struct Lexer<'a> {
@@ -168,6 +173,11 @@ impl<'a> Lexer<'a> {
             Tok::Ident(self.dotted())
         } else if first.is_ascii_digit() {
             Tok::Num(self.number())
+        } else if first == '«' {
+            self.advance("«");
+            let name = self.take_while(|c| c != '»').to_owned();
+            let _ = self.skip_char();
+            Tok::Ident(name)
         } else if first == '#' {
             self.advance("#");
             Tok::Hash(self.take_while(ident_part).to_owned())
@@ -227,9 +237,11 @@ impl<'a> Lexer<'a> {
             return Tok::Sym(symbol);
         }
         if first == '"' {
-            self.string();
-        } else {
-            let _ = self.skip_char();
+            return self.string();
+        }
+        let _ = self.skip_char();
+        if first == '.' && self.rest.starts_with(ident_start) {
+            return Tok::Dot(self.take_while(ident_part).to_owned());
         }
         Tok::Other
     }
@@ -250,8 +262,14 @@ impl<'a> Lexer<'a> {
     }
 
     /// A string literal, escapes included, so a `--` inside it is not a comment.
-    fn string(&mut self) {
+    /// One with an escape in it is no text of the fragment.
+    fn string(&mut self) -> Tok {
         self.advance("\"");
+        let text = self.take_while(|c| c != '"' && c != '\\');
+        if self.rest.starts_with('"') {
+            self.advance("\"");
+            return Tok::Text(text.to_owned());
+        }
         loop {
             let _ = self.take_while(|c| c != '"' && c != '\\');
             if self.rest.starts_with('\\') {
@@ -259,7 +277,7 @@ impl<'a> Lexer<'a> {
                 let _ = self.skip_char();
             } else {
                 self.advance("\"");
-                return;
+                return Tok::Other;
             }
         }
     }

@@ -7,7 +7,6 @@
 
 use crate::ty::{Type, VarId};
 use std::borrow::Borrow;
-use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::sync::{Arc, OnceLock};
@@ -94,8 +93,9 @@ impl Typed for super::Recorded {
 
 /// Whether `bindings` instantiates a variable that `value` mentions.
 fn touched(value: &impl Typed, bindings: &Bindings) -> bool {
-    let bound = |var| bindings.contains_key(&var);
-    value.types().any(|ty| crate::ty::any_type_var(ty, &bound))
+    value
+        .types()
+        .any(|ty| crate::ty::any_type_var(ty, &mut |var| bindings.contains_key(&var)))
 }
 
 fn instantiated<V: Typed>(value: &V, bindings: &Bindings) -> V {
@@ -246,15 +246,11 @@ impl<V: Typed> Named<V> {
 fn mentions<K: Clone, V: Typed>(values: &HashMap<K, V>) -> HashMap<VarId, Vec<K>> {
     let mut index: HashMap<VarId, Vec<K>> = HashMap::new();
     for (key, value) in values {
-        let vars = RefCell::new(HashSet::new());
+        let mut vars = HashSet::new();
         for ty in value.types() {
-            // Never "found", so the walk visits every variable.
-            let _ = crate::ty::any_type_var(ty, &|var| {
-                let _ = vars.borrow_mut().insert(var);
-                false
-            });
+            vars.extend(crate::ty::vars_of(ty));
         }
-        for var in vars.into_inner() {
+        for var in vars {
             index.entry(var).or_default().push(key.clone());
         }
     }

@@ -1,0 +1,371 @@
+//! Writes the terms of a tree source as Rust expressions.
+
+use super::emit::{functions_last, Lines};
+use super::types::{binder, Cx, Held, Scope};
+use super::{refused, Def, Op, Pattern, Term, Ty};
+use crate::refusal::Refusal;
+use crate::rust_names::spelled;
+
+impl Cx<'_> {
+    /// `term` as an expression that borrows a value of type `ty`, or copies one that Rust copies.
+    pub(super) fn borrow(&self, scope: &Scope, term: &Term, ty: &Ty) -> Result<String, Refusal> {
+        if ty.copied() {
+            return self.own(scope, term, ty);
+        }
+        match term {
+            Term::Name(name) => match scope.find(name) {
+                Some((_, Held::Value)) => Ok(format!("&{}", spelled(name))),
+                Some(_) => Ok(spelled(name)),
+                None => Err(refused(self.def, format_args!("`{name}` is not known"))),
+            },
+            Term::Text(text) => Ok(format!("{text:?}")),
+            Term::Pair(first, second) => {
+                let Ty::Pair(left, right) = ty else {
+                    return Err(refused(self.def, "a pair stands where none is expected"));
+                };
+                let (first, second) = (
+                    self.borrow(scope, first, left)?,
+                    self.borrow(scope, second, right)?,
+                );
+                Ok(format!("({first}, {second})"))
+            }
+            other => Ok(format!("&{}", self.own(scope, other, ty)?)),
+        }
+    }
+
+    /// `term` as an expression whose value, of type `ty`, belongs to whoever reads it.
+    pub(super) fn own(&self, scope: &Scope, term: &Term, ty: &Ty) -> Result<String, Refusal> {
+        match term {
+            Term::Name(name) => self.own_name(scope, name, ty),
+            Term::Text(text) if text.is_empty() => Ok("String::new()".to_owned()),
+            Term::Text(text) => Ok(format!("{text:?}.to_owned()")),
+            Term::Word(value) => Ok(value.to_string()),
+            Term::Bool(value) => Ok(value.to_string()),
+            Term::Make(name, parts) => self.make(scope, name, parts, ty),
+            Term::Call(name, arguments) => self.call(scope, name, arguments),
+            Term::List(items) => self.list(scope, items, ty),
+            Term::Pair(first, second) => {
+                let Ty::Pair(left, right) = ty else {
+                    return Err(refused(self.def, "a pair stands where none is expected"));
+                };
+                let first = self.own(scope, first, left)?;
+                Ok(format!("({first}, {})", self.own(scope, second, right)?))
+            }
+            Term::Not(inner) => {
+                let text = self.own(scope, inner, &Ty::Bool)?;
+                Ok(match inner.as_ref() {
+                    Term::Binary(..) => format!("!({text})"),
+                    _ => format!("!{text}"),
+                })
+            }
+            Term::Binary(op, left, right) => self.binary(scope, *op, left, right, ty),
+            Term::If(..) | Term::Let(..) | Term::Match(..) => {
+                let mut out = Lines::default();
+                self.nested(scope, term, ty, &mut out)?;
+                Ok(match term {
+                    Term::Let(..) => format!("{{\n{}\n}}", out.0.join("\n")),
+                    _ => out.0.join("\n"),
+                })
+            }
+            Term::Function(..) => Err(refused(self.def, "a function is only an argument")),
+        }
+    }
+
+    /// [`Self::answer`] for a value that is not the definition's own.
+    fn nested(&self, scope: &Scope, term: &Term, ty: &Ty, out: &mut Lines) -> Result<(), Refusal> {
+        let def = Def {
+            result: ty.clone(),
+            ..self.def.clone()
+        };
+        let inner = Cx {
+            def: &def,
+            module: self.module,
+            style: self.style,
+            owned: self.owned,
+        };
+        inner.answer(scope, term, out)
+    }
+
+    fn own_name(&self, scope: &Scope, name: &str, ty: &Ty) -> Result<String, Refusal> {
+        let rust = spelled(name);
+        let Some((_, held)) = scope.find(name) else {
+            let constant = self.module.def(name).filter(|def| def.params.is_empty());
+            return constant
+                .map(|_| format!("{rust}()"))
+                .ok_or_else(|| refused(self.def, format_args!("`{name}` is not known")));
+        };
+        Ok(match (held, ty) {
+            (Held::Value, _) => rust,
+            (_, Ty::Word | Ty::Bool) => format!("*{rust}"),
+            (Held::Boxed, _) => format!("(**{rust}).clone()"),
+            (Held::Param, Ty::Text) => format!("{rust}.to_owned()"),
+            (Held::Param, Ty::List(_)) if ty.named_values().is_none() => format!("{rust}.to_vec()"),
+            _ => format!("{rust}.clone()"),
+        })
+    }
+
+    fn list(&self, scope: &Scope, items: &[Term], ty: &Ty) -> Result<String, Refusal> {
+        let Ty::List(item) = ty else {
+            return Err(refused(self.def, "a list stands where none is expected"));
+        };
+        let owned = items.iter().map(|term| self.own(scope, term, item));
+        let owned = owned.collect::<Result<Vec<_>, _>>()?.join(", ");
+        Ok(match (ty.named_values(), items) {
+            (Some(_), []) => "BTreeMap::new()".to_owned(),
+            (Some(_), _) => format!("BTreeMap::from([{owned}])"),
+            (None, []) => "Vec::new()".to_owned(),
+            (None, _) => format!("vec![{owned}]"),
+        })
+    }
+
+    fn make(&self, scope: &Scope, name: &str, parts: &[Term], ty: &Ty) -> Result<String, Refusal> {
+        if let Ty::Option(item) = ty {
+            return match (name, parts) {
+                ("none", []) => Ok("None".to_owned()),
+                ("some", [value]) => Ok(format!("Some({})", self.own(scope, value, item)?)),
+                _ => Err(refused(self.def, "an `Option` is `none` or `some x`")),
+            };
+        }
+        let made = self.module.constructor(ty, name);
+        let Some(made) = made.filter(|made| made.fields.len() == parts.len()) else {
+            let why = format!(
+                "`.{name}` with {} parts is no constructor here",
+                parts.len()
+            );
+            return Err(refused(self.def, why));
+        };
+        let path = self.made(ty, name);
+        let mut fields = Vec::with_capacity(parts.len());
+        for ((field, ty), part) in made.fields.iter().zip(parts) {
+            let value = self.own(scope, part, ty)?;
+            let value = match ty {
+                Ty::Named(_) => format!("Box::new({value})"),
+                _ => value,
+            };
+            let field = spelled(field);
+            fields.push(if parts.len() == 1 || value == field {
+                value
+            } else {
+                format!("{field}: {value}")
+            });
+        }
+        Ok(match parts {
+            [] => path,
+            [_] => format!("{path}({})", fields.join(", ")),
+            _ => format!("{path} {{ {} }}", fields.join(", ")),
+        })
+    }
+
+    fn call(&self, scope: &Scope, name: &str, arguments: &[Term]) -> Result<String, Refusal> {
+        if let Some((Ty::Function(params, _), _)) = scope.find(name) {
+            let mut given = Vec::with_capacity(arguments.len());
+            for (argument, ty) in arguments.iter().zip(params) {
+                given.push(self.borrow(scope, argument, ty)?);
+            }
+            return Ok(format!("{}({})", spelled(name), given.join(", ")));
+        }
+        let Some(callee) = self.module.def(name) else {
+            return self.built_in(scope, name, arguments);
+        };
+        if callee.params.len() != arguments.len() {
+            let why = format!("it calls `{name}` with {} arguments", arguments.len());
+            return Err(refused(self.def, why));
+        }
+        let mut given = Vec::with_capacity(arguments.len());
+        for (place, (argument, (_, ty))) in arguments.iter().zip(&callee.params).enumerate() {
+            let text = match (ty, argument) {
+                (Ty::Function(params, result), Term::Function(names, body)) => {
+                    self.closure(scope, (names, body), params, result)?
+                }
+                (Ty::Function(..), Term::Name(name)) => spelled(name),
+                (Ty::Function(..), _) => {
+                    return Err(refused(
+                        self.def,
+                        "a function argument is a name or a `fun`",
+                    ))
+                }
+                _ if self.is_owned(name, place) => self.own(scope, argument, ty)?,
+                _ => self.borrow(scope, argument, ty)?,
+            };
+            given.push((ty, text));
+        }
+        let given = functions_last(given).join(", ");
+        Ok(format!("{}({given})", spelled(name)))
+    }
+
+    fn closure(
+        &self,
+        scope: &Scope,
+        (names, body): (&[String], &Term),
+        params: &[Ty],
+        result: &Ty,
+    ) -> Result<String, Refusal> {
+        let mut inner = scope.clone();
+        let mut written = Vec::with_capacity(names.len());
+        for (name, ty) in names.iter().zip(params) {
+            let held = if ty.copied() {
+                Held::Value
+            } else {
+                Held::Param
+            };
+            let pattern = Pattern::Name(name.clone());
+            written.push(binder(&pattern, body).unwrap_or_default());
+            inner = inner.with(name, ty.clone(), held);
+        }
+        let value = self.own(&inner, body, result)?;
+        Ok(format!("&mut |{}| {value}", written.join(", ")))
+    }
+
+    fn built_in(&self, scope: &Scope, name: &str, arguments: &[Term]) -> Result<String, Refusal> {
+        let typed = |term| {
+            self.type_of(scope, term).ok_or_else(|| {
+                refused(
+                    self.def,
+                    format_args!("`{name}` reads what does not say its type"),
+                )
+            })
+        };
+        match (name, arguments) {
+            ("contains", [list, item]) => {
+                let item_ty = typed(item)?;
+                let list = self.receiver(scope, list, &typed(list)?)?;
+                let item = if item_ty.copied() {
+                    format!("&{}", self.own(scope, item, &item_ty)?)
+                } else {
+                    self.borrow(scope, item, &item_ty)?
+                };
+                Ok(format!(
+                    "{list}.contains({})",
+                    item.trim_start_matches("&*")
+                ))
+            }
+            ("isEmpty", [list]) => {
+                let list = self.receiver(scope, list, &typed(list)?)?;
+                Ok(format!("{list}.is_empty()"))
+            }
+            ("toString", [value]) => {
+                let value = self.receiver(scope, value, &typed(value)?)?;
+                Ok(format!("{value}.to_string()"))
+            }
+            _ => Err(refused(
+                self.def,
+                format_args!("it calls `{name}`, which is not here"),
+            )),
+        }
+    }
+
+    /// `term` in front of a method call.
+    fn receiver(&self, scope: &Scope, term: &Term, ty: &Ty) -> Result<String, Refusal> {
+        match term {
+            Term::Name(name) => Ok(spelled(name)),
+            _ => self.own(scope, term, ty),
+        }
+    }
+
+    fn binary(
+        &self,
+        scope: &Scope,
+        op: Op,
+        left: &Term,
+        right: &Term,
+        ty: &Ty,
+    ) -> Result<String, Refusal> {
+        match op {
+            Op::Or | Op::And => {
+                let symbol = if op == Op::Or { "||" } else { "&&" };
+                let side = |term: &Term| {
+                    let text = self.own(scope, term, &Ty::Bool)?;
+                    Ok(match term {
+                        Term::Binary(Op::Or | Op::And, ..) => format!("({text})"),
+                        _ => text,
+                    })
+                };
+                Ok(format!("{} {symbol} {}", side(left)?, side(right)?))
+            }
+            Op::Eq | Op::Ne => self.compared(scope, op, left, right),
+            Op::Append if *ty == Ty::Text => {
+                let (mut shape, mut rest) = (String::new(), Vec::new());
+                self.pieces(scope, left, &mut shape, &mut rest)?;
+                self.pieces(scope, right, &mut shape, &mut rest)?;
+                let given: Vec<String> = std::iter::once(format!("\"{shape}\""))
+                    .chain(rest)
+                    .collect();
+                Ok(format!("format!({})", given.join(", ")))
+            }
+            Op::Append => {
+                let start = self.own(scope, left, ty)?;
+                let more = match right {
+                    Term::List(items) if items.len() == 1 && ty.named_values().is_none() => {
+                        let Ty::List(item) = ty else {
+                            return Err(refused(self.def, "`++` joins what is no list"));
+                        };
+                        let one = items.first().map(|one| self.own(scope, one, item));
+                        format!("push({})", one.transpose()?.unwrap_or_default())
+                    }
+                    _ => format!("extend({})", self.own(scope, right, ty)?),
+                };
+                Ok(format!(
+                    "{{\nlet mut longer = {start};\nlonger.{more};\nlonger\n}}"
+                ))
+            }
+            Op::Cons => Err(refused(self.def, "`::` stands only in a walk along a list")),
+        }
+    }
+
+    /// The pieces of a text, as the shape of a `format!` and what fills it.
+    fn pieces(
+        &self,
+        scope: &Scope,
+        term: &Term,
+        shape: &mut String,
+        rest: &mut Vec<String>,
+    ) -> Result<(), Refusal> {
+        match term {
+            Term::Text(text) => {
+                let braces = text.replace('{', "{{").replace('}', "}}");
+                shape.push_str(&braces.escape_debug().to_string());
+            }
+            Term::Binary(Op::Append, left, right) => {
+                self.pieces(scope, left, shape, rest)?;
+                self.pieces(scope, right, shape, rest)?;
+            }
+            Term::Name(name) if scope.find(name).is_some() => {
+                shape.push_str(&["{", &spelled(name), "}"].concat());
+            }
+            Term::Call(name, arguments) if name == "toString" && arguments.len() == 1 => {
+                for argument in arguments {
+                    self.pieces(scope, argument, shape, rest)?;
+                }
+            }
+            other => {
+                shape.push_str("{}");
+                rest.push(self.own(scope, other, &Ty::Text)?);
+            }
+        }
+        Ok(())
+    }
+
+    fn compared(
+        &self,
+        scope: &Scope,
+        op: Op,
+        left: &Term,
+        right: &Term,
+    ) -> Result<String, Refusal> {
+        let ty = self
+            .type_of(scope, left)
+            .or_else(|| self.type_of(scope, right))
+            .ok_or_else(|| refused(self.def, "a comparison does not say its type"))?;
+        let symbol = if op == Op::Eq { "==" } else { "!=" };
+        let side = |term: &Term| {
+            let text = self.borrow(scope, term, &ty)?;
+            let part = matches!(term, Term::Name(name) if scope.find(name).is_some_and(|(_, held)| held != Held::Param));
+            Ok(if ty == Ty::Text && part {
+                format!("{}.as_str()", text.trim_start_matches('&'))
+            } else {
+                text
+            })
+        };
+        Ok(format!("{} {symbol} {}", side(left)?, side(right)?))
+    }
+}
