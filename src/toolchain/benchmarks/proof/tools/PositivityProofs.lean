@@ -4,6 +4,7 @@
    Why not yet: a theorem counts only when the score tool passes it and two agents have signed it, and none here is signed
    ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
 import positivity
+import PositivityFacts
 
 /-!
   The checker finds every type that can hand itself to a function that it stores, and names no other
@@ -15,109 +16,7 @@ import positivity
 -/
 
 namespace types.PositivityProofs
-open types.TypeRules types.Positivity
-
-/-- `ty` writes the type name `name`, at any depth. -/
-inductive Writes : Ty → String → Prop
-  | con : Writes (.con name args) name
-  | arg : ty ∈ args → Writes ty inner → Writes (.con name args) inner
-  | param : ty ∈ params → Writes ty inner → Writes (.fun params ret) inner
-  | ret : Writes ret inner → Writes (.fun params ret) inner
-  | record : Writes (.record name fields) name
-  | field : (label, ty) ∈ fields → Writes ty inner → Writes (.record name fields) inner
-  | union : Writes (.union name variants) name
-  | variant : ty ∈ variants → Writes ty inner → Writes (.union name variants) inner
-
-section
-variable (written : List (String × List Ty)) (parameters : List (String × List String)) (owners : List (String × String))
-
-/-- `ty` hands a value of the type `name` to a function that is stored in it: it writes the name left of an arrow, or
-    gives it as an argument to a declaration that hands that parameter on. -/
-inductive Takes : Ty → String → Prop
-  | param : ty ∈ params → Writes ty inner → Takes (.fun params ret) inner
-  | ret : Takes ret inner → Takes (.fun params ret) inner
-  | arg : ty ∈ args → Takes ty inner → Takes (.con name args) inner
-  | field : (label, ty) ∈ fields → Takes ty inner → Takes (.record name fields) inner
-  | variant : ty ∈ variants → Takes ty inner → Takes (.union name variants) inner
-  | handedOn : (parameter, ty) ∈ (parametersOf parameters name).zip args → body ∈ declared written name →
-      Takes body parameter → Writes ty inner → Takes (.con name args) inner
-
-/-- The declared type `one` holds a value of the declared type `other`, through any number of declarations. -/
-inductive Leads (one : String) : String → Prop
-  | here : Leads one one
-  | next : Leads one middle → ty ∈ declared written middle → Writes ty name → Leads one (owner written owners name)
-
-/-- `Takes`, with `places` in place of what the declarations hand on. -/
-private inductive TakesBy (places : List Place) : Ty → String → Prop
-  | param : ty ∈ params → Writes ty inner → TakesBy places (.fun params ret) inner
-  | ret : TakesBy places ret inner → TakesBy places (.fun params ret) inner
-  | arg : ty ∈ args → TakesBy places ty inner → TakesBy places (.con name args) inner
-  | field : (label, ty) ∈ fields → TakesBy places ty inner → TakesBy places (.record name fields) inner
-  | variant : ty ∈ variants → TakesBy places ty inner → TakesBy places (.union name variants) inner
-  | handedOn : (parameter, ty) ∈ (parametersOf parameters name).zip args → .place name parameter ∈ places →
-      Writes ty inner → TakesBy places (.con name args) inner
-
-/-- Every one of `places` is a parameter that its declaration hands on. -/
-private def Sound (places : List Place) : Prop :=
-  ∀ name parameter, .place name parameter ∈ places → ∃ body ∈ declared written name, Takes written parameters body parameter
-
-/-- Every step out of `seen` is seen or pending. -/
-private def Closed (seen pending : List String) : Prop :=
-  ∀ one ∈ seen, ∀ ty ∈ declared written one, ∀ x, Writes ty x → owner written owners x ∈ seen ∨ x ∈ pending
-
-/-- The type `name` can hand itself to a function that is stored somewhere inside it. -/
-def HandsItself (name : String) : Prop :=
-  ∃ holder ty taken, Leads written owners (owner written owners name) holder ∧ ty ∈ declared written holder ∧
-    Takes written parameters ty taken ∧ Leads written owners (owner written owners taken) (owner written owners name)
-end
-
-mutual
-private theorem named (ty : Ty) (x : String) : x ∈ namesIn ty ↔ Writes ty x := by
-  cases ty with
-  | var id => simp only [namesIn]; exact ⟨fun h => by simp at h, fun h => by cases h⟩
-  | con name args =>
-    simp only [namesIn, List.singleton_append, List.mem_cons, namedEach args x]
-    constructor
-    · rintro (rfl | ⟨ty, inside, writes⟩)
-      · exact .con
-      · exact .arg inside writes
-    · intro h; cases h with | con => exact .inl rfl | arg inside writes => exact .inr ⟨_, inside, writes⟩
-  | «fun» params ret =>
-    simp only [namesIn, List.mem_append, namedEach params x, named ret x]
-    constructor
-    · rintro (⟨ty, inside, writes⟩ | writes)
-      · exact .param inside writes
-      · exact .ret writes
-    · intro h; cases h with | param inside writes => exact .inl ⟨_, inside, writes⟩ | ret writes => exact .inr writes
-  | record name fields =>
-    simp only [namesIn, List.singleton_append, List.mem_cons, namedFields fields x]
-    constructor
-    · rintro (rfl | ⟨field, inside, writes⟩)
-      · exact .record
-      · exact .field (label := field.1) inside writes
-    · intro h; cases h with | record => exact .inl rfl | field inside writes => exact .inr ⟨_, inside, writes⟩
-  | union name variants =>
-    simp only [namesIn, List.singleton_append, List.mem_cons, namedEach variants x]
-    constructor
-    · rintro (rfl | ⟨ty, inside, writes⟩)
-      · exact .union
-      · exact .variant inside writes
-    · intro h; cases h with | union => exact .inl rfl | variant inside writes => exact .inr ⟨_, inside, writes⟩
-
-private theorem namedEach (types : List Ty) (x : String) : x ∈ namesEach types ↔ ∃ ty ∈ types, Writes ty x := by
-  cases types with
-  | nil => simp [namesEach]
-  | cons ty rest => simp [namesEach, named ty x, namedEach rest x]
-
-private theorem namedFields (fields : List (String × Ty)) (x : String) :
-    x ∈ namesFields fields ↔ ∃ field ∈ fields, Writes field.2 x := by
-  cases fields with
-  | nil => simp [namesFields]
-  | cons field rest => simp [namesFields, namedField field x, namedFields rest x]
-
-private theorem namedField (field : String × Ty) (x : String) : x ∈ namesField field ↔ Writes field.2 x := by
-  cases field with | mk label ty => simp [namesField, named ty x]
-end
+open types.TypeRules types.Positivity types.PositivityFacts
 
 /-- The names that the checker finds in a type are exactly the ones written in it.
     If this is false: a type nested in an argument or a field is overlooked, and a program that never returns passes. -/
@@ -127,157 +26,61 @@ theorem names_are_the_written_ones (ty : Ty) (name : String) : name ∈ namesIn 
 section
 variable {written : List (String × List Ty)} {parameters : List (String × List String)} {owners : List (String × String)}
 
-private theorem handed_iff (places : List Place) (declaration : String) (args : List Ty) : ∀ names x,
-    x ∈ handed places declaration names args ↔
-      ∃ parameter ty, (parameter, ty) ∈ names.zip args ∧ .place declaration parameter ∈ places ∧ Writes ty x := by
-  induction args with
-  | nil => simp [handed]
-  | cons arg others ih =>
-    intro names x
-    cases names with
-    | nil => simp [handed]
-    | cons first more =>
-      simp only [handed, List.mem_append, ih more x, List.zip_cons_cons, List.mem_cons, Prod.mk.injEq]
-      constructor
-      · rintro (h | ⟨parameter, ty, inside, rest⟩)
-        · split at h
-          · exact ⟨first, arg, .inl ⟨rfl, rfl⟩, by simp_all, (named arg x).mp h⟩
-          · simp at h
-        · exact ⟨parameter, ty, .inr inside, rest⟩
-      · rintro ⟨parameter, ty, ⟨rfl, rfl⟩ | inside, listed, writes⟩
-        · left; simp [listed, named, writes]
-        · exact .inr ⟨parameter, ty, inside, listed, writes⟩
+/-- With the parameters that are handed on known, the names found are exactly the ones that a type hands to its functions.
+    If this is false: a type left of an arrow is overlooked, or one that is only returned counts as handed on. -/
+theorem taken_follows_the_places (parameters : List (String × List String)) (places : List Place) (ty : Ty) (name : String) :
+    name ∈ takenBy parameters places ty ↔ TakesBy parameters places ty name :=
+  taken places ty name
 
-mutual
-private theorem taken (places : List Place) (ty : Ty) (x : String) :
-    x ∈ takenBy parameters places ty ↔ TakesBy parameters places ty x := by
-  cases ty with
-  | var id => simp only [takenBy]; exact ⟨fun h => by simp at h, fun h => by cases h⟩
-  | con name args =>
-    simp only [takenBy, List.mem_append, handed_iff, takenAll places args x]
-    constructor
-    · rintro (⟨parameter, ty, inside, listed, writes⟩ | ⟨ty, inside, takes⟩)
-      · exact .handedOn inside listed writes
-      · exact .arg inside takes
-    · intro h
-      cases h with
-      | handedOn inside listed writes => exact .inl ⟨_, _, inside, listed, writes⟩
-      | arg inside takes => exact .inr ⟨_, inside, takes⟩
-  | «fun» params ret =>
-    simp only [takenBy, List.mem_append, namedEach params x, taken places ret x]
-    constructor
-    · rintro (⟨ty, inside, writes⟩ | takes)
-      · exact .param inside writes
-      · exact .ret takes
-    · intro h; cases h with | param inside writes => exact .inl ⟨_, inside, writes⟩ | ret takes => exact .inr takes
-  | record name fields =>
-    simp only [takenBy, takenAllFields places fields x]
-    constructor
-    · rintro ⟨field, inside, takes⟩; exact .field (label := field.1) inside takes
-    · intro h; cases h with | field inside takes => exact ⟨_, inside, takes⟩
-  | union name variants =>
-    simp only [takenBy, takenAll places variants x]
-    constructor
-    · rintro ⟨ty, inside, takes⟩; exact .variant inside takes
-    · intro h; cases h with | variant inside takes => exact ⟨_, inside, takes⟩
+/-- Every parameter that a declaration hands to a stored function, given the ones found, is among the ones found.
+    If this is false: the search stops too early, and a parameter handed on through a second declaration is overlooked. -/
+theorem no_handed_place_is_missing (written : List (String × List Ty)) (parameters : List (String × List String)) :
+    Settled written parameters (handedPlaces written parameters) :=
+  fun entry known parameter listed body declares takes => grown_closed _ _ _
+    ((everyPlace_iff _).mpr ⟨entry, known, parameter, listed, rfl⟩) ((handsOn_iff _ _ _).mpr ⟨body, declares, takes⟩)
 
-private theorem takenAll (places : List Place) (types : List Ty) (x : String) :
-    x ∈ takenEach parameters places types ↔ ∃ ty ∈ types, TakesBy parameters places ty x := by
-  cases types with
-  | nil => simp [takenEach]
-  | cons ty rest => simp [takenEach, taken places ty x, takenAll places rest x]
-
-private theorem takenAllFields (places : List Place) (fields : List (String × Ty)) (x : String) :
-    x ∈ takenFields parameters places fields ↔ ∃ field ∈ fields, TakesBy parameters places field.2 x := by
-  cases fields with
-  | nil => simp [takenFields]
-  | cons field rest => simp [takenFields, takenOne places field x, takenAllFields places rest x]
-
-private theorem takenOne (places : List Place) (field : String × Ty) (x : String) :
-    x ∈ takenField parameters places field ↔ TakesBy parameters places field.2 x := by
-  cases field with | mk label ty => simp [takenField, taken places ty x]
-end
-
-private theorem takes_of_by {places} (sound : Sound written parameters places) {ty x}
-    (h : TakesBy parameters places ty x) : Takes written parameters ty x := by
+private theorem more {one two : List Place} (all : ∀ place ∈ one, place ∈ two) {ty x} (h : TakesBy parameters one ty x) :
+    TakesBy parameters two ty x := by
   induction h with
   | param inside writes => exact .param inside writes
   | ret _ ih => exact .ret ih
   | arg inside _ ih => exact .arg inside ih
   | field inside _ ih => exact .field inside ih
   | variant inside _ ih => exact .variant inside ih
-  | handedOn inside listed writes =>
-    obtain ⟨body, declares, takes⟩ := sound _ _ listed
-    exact .handedOn inside declares takes writes
+  | handedOn inside listed writes => exact .handedOn inside (all _ listed) writes
 
-private theorem handsOn_iff (places : List Place) (name parameter : String) :
-    handsOn written parameters places (.place name parameter) = true ↔
-      ∃ body ∈ declared written name, TakesBy parameters places body parameter := by
-  simp [handsOn, takenAll]
-
-private theorem missing_some {places all : List Place} {place} (h : missing written parameters places all = some place) :
-    handsOn written parameters places place = true := by
+private theorem missing_known {places all : List Place} {place} (h : missing written parameters places all = some place) :
+    place ∈ all := by
   induction all with
   | nil => simp [missing] at h
   | cons first rest ih => unfold missing at h; split at h <;> simp_all
 
-private theorem missing_none {places all : List Place} (h : missing written parameters places all = none) :
-    ∀ place ∈ all, handsOn written parameters places place = true → place ∈ places := by
-  induction all with
-  | nil => simp
-  | cons first rest ih => unfold missing at h; split at h <;> simp_all; exact fun hands => Classical.byContradiction fun new => by simp_all
-
-private theorem grown_sound (all places : List Place) (sound : Sound written parameters places) :
-    Sound written parameters (grown written parameters all places) := by
+private theorem grown_least (all places others : List Place)
+    (closed : ∀ place ∈ all, handsOn written parameters others place = true → place ∈ others)
+    (start : ∀ place ∈ places, place ∈ others) : ∀ place ∈ grown written parameters all places, place ∈ others := by
   fun_induction grown written parameters all places with
-  | case1 => exact sound
+  | case1 => exact start
   | case2 places place found ih =>
-    refine ih fun name parameter listed => ?_
+    refine ih fun one listed => ?_
     rcases List.mem_append.mp listed with old | new
-    · exact sound name parameter old
+    · exact start one old
     · obtain rfl := List.mem_singleton.mp new
-      obtain ⟨body, declares, takes⟩ := (handsOn_iff places name parameter).mp (missing_some found)
-      exact ⟨body, declares, takes_of_by sound takes⟩
+      refine closed one (missing_known found) ?_
+      cases one with
+      | place name parameter =>
+        obtain ⟨body, declares, takes⟩ := (handsOn_iff _ _ _).mp (missing_some found)
+        exact (handsOn_iff _ _ _).mpr ⟨body, declares, more start takes⟩
 
-private theorem grown_closed (all places : List Place) : ∀ place ∈ all,
-    handsOn written parameters (grown written parameters all places) place = true →
-      place ∈ grown written parameters all places := by
-  fun_induction grown written parameters all places with
-  | case1 places found => exact missing_none found
-  | case2 _ _ _ ih => exact ih
-
-private theorem placesOf_iff (declaration : String) (names : List String) (place : Place) :
-    place ∈ placesOf declaration names ↔ ∃ parameter ∈ names, place = .place declaration parameter := by
-  induction names <;> simp_all [placesOf]
-
-private theorem everyPlace_has {name parameter : String} (h : parameter ∈ parametersOf parameters name) :
-    .place name parameter ∈ everyPlace parameters := by
-  unfold parametersOf at h
-  split at h
-  · rename_i names found
-    obtain ⟨before, after, rfl, _⟩ := List.lookup_eq_some_iff.mp found
-    clear found
-    induction before with
-    | nil => simp [everyPlace, placesOf_iff, h]
-    | cons entry rest ih => simp_all [everyPlace]
-  · simp at h
-
-private theorem by_of_takes {ty x} (h : Takes written parameters ty x) :
-    TakesBy parameters (handedPlaces written parameters) ty x := by
-  induction h with
-  | param inside writes => exact .param inside writes
-  | ret _ ih => exact .ret ih
-  | arg inside _ ih => exact .arg inside ih
-  | field inside _ ih => exact .field inside ih
-  | variant inside _ ih => exact .variant inside ih
-  | handedOn inside declares _ writes ih =>
-    refine .handedOn inside ?_ writes
-    exact grown_closed _ _ _ (everyPlace_has (List.of_mem_zip inside).1)
-      ((handsOn_iff _ _ _).mpr ⟨_, declares, ih⟩)
-
-private theorem by_iff (ty : Ty) (x : String) :
-    TakesBy parameters (handedPlaces written parameters) ty x ↔ Takes written parameters ty x :=
-  ⟨takes_of_by (grown_sound _ _ (by intro _ _ h; simp at h)), by_of_takes⟩
+/-- Any other list of parameters that has every one handed on has all that the search found: it finds none too many.
+    If this is false: a harmless generic record counts as one that hands its argument on, and a total call is refused. -/
+theorem no_place_is_found_in_vain (written : List (String × List Ty)) (parameters : List (String × List String))
+    (others : List Place)
+    (settled : Settled written parameters others) :
+    ∀ place ∈ handedPlaces written parameters, place ∈ others := by
+  refine grown_least _ _ _ (fun place known hands => ?_) (by simp)
+  obtain ⟨entry, inside, parameter, listed, rfl⟩ := (everyPlace_iff _).mp known
+  obtain ⟨body, declares, takes⟩ := (handsOn_iff _ _ _).mp hands
+  exact settled entry inside parameter listed body declares takes
 
 /-- The names that the checker says a type hands to its stored functions are exactly the ones it does hand over, through
     any number of generic declarations, also ones that name each other or themselves with their parameters swapped.
@@ -373,6 +176,128 @@ private theorem reach_spec (seen pending : List String) (closed : Closed written
 theorem reach_is_what_names_lead_to (names : List String) (other : String) :
     other ∈ reach written owners [] names ↔ ∃ name ∈ names, Leads written owners (owner written owners name) other := by
   simpa using reach_spec (written := written) (owners := owners) [] names (by intro _ h; simp at h) other
+
+/-- What the checker follows from some names has their declared types, and each one that a type in it leads to.
+    If this is false: the search stops too early, and a cycle through one more declaration is overlooked. -/
+theorem reach_goes_all_the_way (written : List (String × List Ty)) (owners : List (String × String)) (names : List String) :
+    (∀ name ∈ names, owner written owners name ∈ reach written owners [] names) ∧
+      ∀ one ∈ reach written owners [] names, ∀ ty ∈ declared written one, ∀ inner ∈ namesIn ty,
+        owner written owners inner ∈ reach written owners [] names := by
+  simp only [reach_is_what_names_lead_to]
+  exact ⟨fun name inside => ⟨name, inside, .here⟩, fun one ⟨name, inside, leads⟩ ty declares inner writes =>
+    ⟨name, inside, .next leads declares ((named ty inner).mp writes)⟩⟩
+
+/-- Any other list that has all of those has every type that the checker follows: it follows none too many.
+    If this is false: a type that has nothing to do with the call is held against it, and a total call is refused. -/
+theorem reach_goes_no_further (written : List (String × List Ty)) (owners : List (String × String))
+    (names others : List String) (start : ∀ name ∈ names, owner written owners name ∈ others)
+    (closed : ∀ one ∈ others, ∀ ty ∈ declared written one, ∀ inner ∈ namesIn ty, owner written owners inner ∈ others) :
+    ∀ one ∈ reach written owners [] names, one ∈ others := by
+  intro one inside
+  obtain ⟨name, given, leads⟩ := (reach_is_what_names_lead_to names one).mp inside
+  induction leads with
+  | here => exact start name given
+  | next leads declares writes ih =>
+    exact closed _ (ih ((reach_is_what_names_lead_to names _).mpr ⟨name, given, leads⟩)) _ declares _ ((named _ _).mpr writes)
+
+private theorem lookup_mem {α} {entries : List (String × α)} {name value} (h : entries.lookup name = some value) :
+    (name, value) ∈ entries := by
+  obtain ⟨before, after, rfl, _⟩ := List.lookup_eq_some_iff.mp h; simp
+
+private theorem lookup_none {α} {entries : List (String × α)} {name} (h : entries.lookup name = none) :
+    name ∉ entries.map (·.1) := by
+  intro inside
+  obtain ⟨entry, known, rfl⟩ := List.mem_map.mp inside
+  simpa using List.lookup_eq_none_iff.mp h entry known
+
+/-- A declared type has the types that its own declaration writes, and any other name has none.
+    If this is false: the checker judges a type by another one's declaration. -/
+theorem declared_is_its_own (written : List (String × List Ty)) (name : String) :
+    (name ∈ written.map (·.1) → (name, declared written name) ∈ written) ∧
+      (name ∉ written.map (·.1) → declared written name = []) := by
+  unfold declared
+  cases h : written.lookup name with
+  | some types => have := lookup_mem h; exact ⟨fun _ => this, fun no => absurd (List.mem_map_of_mem this) no⟩
+  | none => exact ⟨fun yes => absurd yes (lookup_none h), fun _ => rfl⟩
+
+/-- The same of its type parameters.
+    If this is false: an argument is held against a parameter of another declaration. -/
+theorem parameters_are_its_own (parameters : List (String × List String)) (name : String) :
+    (name ∈ parameters.map (·.1) → (name, parametersOf parameters name) ∈ parameters) ∧
+      (name ∉ parameters.map (·.1) → parametersOf parameters name = []) := by
+  unfold parametersOf
+  cases h : parameters.lookup name with
+  | some names => have := lookup_mem h; exact ⟨fun _ => this, fun no => absurd (List.mem_map_of_mem this) no⟩
+  | none => exact ⟨fun yes => absurd yes (lookup_none h), fun _ => rfl⟩
+
+/-- A declared type stands for itself, also when a union reuses its name for a variant. A variant stands for its union, and any
+    other name for itself.
+    If this is false: a cycle through a variant's name is overlooked, or a type is taken for a union that reuses its name. -/
+theorem owner_is_the_declaration (written : List (String × List Ty)) (owners : List (String × String)) (name : String) :
+    (name ∈ written.map (·.1) → owner written owners name = name) ∧
+      (name ∉ written.map (·.1) → name ∈ owners.map (·.1) → (name, owner written owners name) ∈ owners) ∧
+      (name ∉ written.map (·.1) → name ∉ owners.map (·.1) → owner written owners name = name) := by
+  unfold owner
+  cases h : written.lookup name with
+  | some types =>
+    have := List.mem_map_of_mem (f := (·.1)) (lookup_mem h)
+    exact ⟨fun _ => rfl, fun no => absurd this no, fun no => absurd this no⟩
+  | none =>
+    refine ⟨fun yes => absurd yes (lookup_none h), fun _ => ?_, fun _ => ?_⟩ <;> cases k : owners.lookup name with
+    | some of => first | exact fun _ => lookup_mem k | exact fun no => absurd (List.mem_map_of_mem (f := (·.1)) (lookup_mem k)) no
+    | none => first | exact fun _ => rfl | exact fun yes => absurd yes (lookup_none k)
+
+private theorem takenIn_has (places : List Place) (names : List String) (x : String) :
+    x ∈ takenIn written parameters places names ↔
+      ∃ name ∈ names, ∃ ty ∈ declared written name, x ∈ takenBy parameters places ty := by
+  induction names with
+  | nil => simp [takenIn]
+  | cons first rest ih => simp [takenIn, ih, takenAll, taken]
+
+/-- A type can hand itself on exactly when one type that it leads to takes a type that leads back to it.
+    If this is false: a type that knots itself through another one passes, or two harmless types are held against each other. -/
+theorem knots_through_one_holder (written : List (String × List Ty)) (parameters : List (String × List String))
+    (owners : List (String × String)) (places : List Place) (name : String) :
+    knots written parameters owners places name = true ↔
+      ∃ holder ∈ reach written owners [] [name], ∃ ty ∈ declared written holder, ∃ taken ∈ takenBy parameters places ty,
+        owner written owners name ∈ reach written owners [] [taken] := by
+  simp only [knots, List.contains_iff_mem, reach_is_what_names_lead_to (takenIn _ _ _ _), takenIn_has]
+  constructor
+  · rintro ⟨x, ⟨holder, inside, ty, declares, takes⟩, back⟩
+    exact ⟨holder, inside, ty, declares, x, takes, (reach_is_what_names_lead_to _ _).mpr ⟨x, by simp, back⟩⟩
+  · rintro ⟨holder, inside, ty, declares, x, takes, back⟩
+    obtain ⟨y, one, leads⟩ := (reach_is_what_names_lead_to _ _).mp back
+    obtain rfl := List.mem_singleton.mp one
+    exact ⟨y, ⟨holder, inside, ty, declares, takes⟩, leads⟩
+
+/-- A call through a stored function carries `div` exactly when one type that it takes leads back to its record or to `any`, or
+    one that it names can hand itself on.
+    If this is false: a call that never returns is called total, or a total call is refused. -/
+theorem call_knots_through_one_type (written : List (String × List Ty)) (parameters : List (String × List String))
+    (owners : List (String × String)) (places : List Place) (constructor : String) (field : Ty) :
+    callKnots written parameters owners places constructor field = true ↔
+      (∃ taken ∈ takenBy parameters places field, owner written owners constructor ∈ reach written owners [] [taken] ∨
+        "any" ∈ reach written owners [] [taken]) ∨
+      ∃ name ∈ namesIn field, knots written parameters owners places name = true := by
+  have any (names : List String) : anyKnots written parameters owners places names = true ↔
+      ∃ name ∈ names, knots written parameters owners places name = true := by
+    induction names <;> simp_all [anyKnots]
+  have through (other : String) : other ∈ reach written owners [] (takenBy parameters places field) ↔
+      ∃ taken ∈ takenBy parameters places field, other ∈ reach written owners [] [taken] := by
+    rw [reach_is_what_names_lead_to]
+    refine exists_congr fun taken => and_congr_right fun _ => ?_
+    rw [reach_is_what_names_lead_to]; simp
+  unfold callKnots
+  rw [Bool.or_eq_true, Bool.or_eq_true, List.contains_iff_mem, List.contains_iff_mem, any, through, through]
+  constructor
+  · rintro ((⟨x, takes, leads⟩ | ⟨x, takes, leads⟩) | h)
+    · exact .inl ⟨x, takes, .inl leads⟩
+    · exact .inl ⟨x, takes, .inr leads⟩
+    · exact .inr h
+  · rintro (⟨x, takes, leads | leads⟩ | h)
+    · exact .inl (.inl ⟨x, takes, leads⟩)
+    · exact .inl (.inr ⟨x, takes, leads⟩)
+    · exact .inr h
 
 private theorem takenIn_iff (names : List String) (x : String) :
     x ∈ takenIn written parameters (handedPlaces written parameters) names ↔

@@ -328,10 +328,10 @@ _test_interval_hull_proofs:
 	bash scripts/proof/source-proofs.sh interval-hull src/osprey/packages/bounded/src/interval_hull.lean IntervalHullProofs.lean Int64Facts.lean
 	$(call with_proofs,interval-hull)/proof-guard.sh --audit _test_interval_hull_proofs
 _test_type_rules_proofs:
-	bash scripts/proof/source-proofs.sh type-rules src/toolchain/crates/osprey-types/src/type_rules.lean TypeRulesProofs.lean
+	bash scripts/proof/source-proofs.sh type-rules src/toolchain/crates/osprey-types/src/type_rules.lean TypeRulesProofs.lean TypeFacts.lean
 	$(call with_proofs,type-rules)/proof-guard.sh --audit _test_type_rules_proofs
 _test_positivity_proofs:
-	bash scripts/proof/source-proofs.sh positivity src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean PositivityProofs.lean src/toolchain/crates/osprey-types/src/type_rules.lean
+	bash scripts/proof/source-proofs.sh positivity src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean PositivityProofs.lean src/toolchain/crates/osprey-types/src/type_rules.lean TypeFacts.lean PositivityFacts.lean
 	$(call with_proofs,positivity)/proof-guard.sh --audit _test_positivity_proofs
 _test_fold_proofs:
 	bash scripts/proof/source-proofs.sh fold src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean FoldMathProofs.lean Int64Facts.lean

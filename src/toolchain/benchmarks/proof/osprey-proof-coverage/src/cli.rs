@@ -5,8 +5,8 @@ use crate::gates::{self, read};
 use crate::release::{self, Release};
 use crate::report::{Function, Report};
 use crate::{
-    answers, break_ir, breaks, compiled, evidence, features, fitted, generated, kinds, projects,
-    signature_check, signatures, sum, table, units,
+    answers, break_ir, breaks, compiled, evidence, features, fitted, generated, kinds, manifest,
+    projects, signature_check, signatures, sum, table, units,
 };
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -91,7 +91,8 @@ pub fn measure(args: &[String]) -> Result<String, String> {
         }
         [command, source, out] if command == "breaks" => {
             let lean = generated::without_comments(&read(&repo.join(source))?);
-            breaks::write(Path::new(source), &lean, Path::new(out))
+            let imported = generated::imported(&repo, &manifest::load(&repo)?, &lean)?;
+            breaks::write(Path::new(source), &lean, &imported, Path::new(out))
         }
         [command, name, out] if command == "break-ir" => {
             let gates = gates::load(&repo)?;
@@ -139,7 +140,7 @@ pub fn measure(args: &[String]) -> Result<String, String> {
         }
         [command, dir] if command == "crosscheck" => {
             let reports = sum::load(&[PathBuf::from(dir)])?;
-            let gates = answers::confirmed(&repo, gates::load(&repo)?)?;
+            let gates = answers::confirmed(&repo, &gates::load(&repo)?)?;
             crate::crosscheck::check(&repo, &gates, &reports)?;
             Ok(format!(
                 "proof coverage agrees with every proof gate's run ({} reports)\n",
@@ -155,10 +156,10 @@ pub fn measure(args: &[String]) -> Result<String, String> {
 /// # Errors
 /// On bad arguments, or reports or a ratchet file that cannot be read.
 pub fn total(args: &[String]) -> Result<(String, bool), String> {
-    if let [flag, repo] = args {
-        if flag == "--table" {
-            return table::of(&absolute(repo)?);
-        }
+    if let [flag, repo] = args
+        && flag == "--table"
+    {
+        return table::of(&absolute(repo)?);
     }
     let mut gate = Gate::None;
     let mut as_json = false;
@@ -305,7 +306,7 @@ fn empty(out: &Path) -> Result<(), String> {
 fn whole_repo(repo: &Path, tools: &Tools, out: &Path) -> Result<String, String> {
     empty(out)?;
     let run_name = evidence::run(repo)?;
-    let gates = answers::confirmed(repo, gates::load(repo)?)?;
+    let gates = answers::confirmed(repo, &gates::load(repo)?)?;
     let mut reports = Vec::new();
     for dir in workspace_crates(repo)? {
         reports.push(units::rust_crate(repo, &dir)?);

@@ -19,8 +19,8 @@ pub const ANSWER_DIR: &str = "target/proof/answers";
 ///
 /// # Errors
 /// When a module with a theorem to count has no answer.
-pub fn confirmed(repo: &Path, gates: Vec<Gate>) -> Result<Vec<Gate>, String> {
-    let counted = Counted::load(repo, &gates)?;
+pub fn confirmed(repo: &Path, gates: &[Gate]) -> Result<Vec<Gate>, String> {
+    let counted = Counted::load(repo, gates)?;
     gates
         .iter()
         .map(|gate| {

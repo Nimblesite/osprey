@@ -32,8 +32,18 @@ fn sums_units_worst_first_and_recomputes_every_total() {
     let rows: Vec<&str> = table.lines().collect();
     assert_eq!(
         rows.len(),
-        13,
-        "header, three units, a blank line, three scores and five lines on what is in none:\n{table}"
+        15,
+        "header, three units, a blank line, three scores, what they do not cover and six lines on what is in none:\n{table}"
+    );
+    assert!(
+        rows.get(8)
+            .is_some_and(|r| r.starts_with("What `correct by construction` does not cover")),
+        "{table}"
+    );
+    assert!(
+        rows.get(14)
+            .is_some_and(|r| r.trim_start().starts_with("proofs refused") && r.ends_with(": 0")),
+        "{table}"
     );
     assert!(
         rows.first()
@@ -66,10 +76,13 @@ fn sums_units_worst_first_and_recomputes_every_total() {
                 "COMPILER, correct by construction: 0 of 30 lines, 0.00%",
                 "C RUNTIME, correct by construction: 0 of 2 functions, 0.00%",
                 "C RUNTIME, IR to Lean, for every input: 1 of 2 functions, 50.00%",
+                "What `correct by construction` does not cover: the generator that writes the code from the proven \
+                 definition, and whether the handwritten code that calls it passes the right values.",
                 "In no score:",
                 "  example programs: 0 functions proven in 0 programs",
                 "  runtime functions proven only for inputs somebody picked: 0",
                 "  language features proven only in some of their forms: 0",
+                "  generated code that passes every check of the tool and still waits for two signatures: none",
                 "  proofs refused, because this run could not show what they say about the code: 0",
             ][..]
         ),

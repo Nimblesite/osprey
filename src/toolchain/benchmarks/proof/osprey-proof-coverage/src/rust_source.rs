@@ -82,10 +82,10 @@ struct Ir(u64);
 
 impl<'ast> Visit<'ast> for Ir {
     fn visit_field_value(&mut self, field: &'ast syn::FieldValue) {
-        if let (syn::Member::Named(name), syn::Expr::Lit(value)) = (&field.member, &field.expr) {
-            if let (true, syn::Lit::Str(text)) = (name == "ir", &value.lit) {
-                self.0 = self.0.saturating_add(code_lines(text.value().lines()));
-            }
+        if let (syn::Member::Named(name), syn::Expr::Lit(value)) = (&field.member, &field.expr)
+            && let (true, syn::Lit::Str(text)) = (name == "ir", &value.lit)
+        {
+            self.0 = self.0.saturating_add(code_lines(text.value().lines()));
         }
         visit::visit_field_value(self, field);
     }

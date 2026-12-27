@@ -21,6 +21,10 @@ fn a_definition_that_answers_memory_is_broken_in_its_cells() {
     let repo = fixture(&[
         ("ring.lean", RING),
         ("scripts/proof/compiled-proofs.txt", ""),
+        (
+            "scripts/proof/proof-guard/manifest.txt",
+            "ring.lean | source | ring.rs |\n",
+        ),
     ]);
     let source = repo.join("ring.lean").to_string_lossy().into_owned();
     let out = repo.join("broken");

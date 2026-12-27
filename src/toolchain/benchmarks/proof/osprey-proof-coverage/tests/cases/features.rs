@@ -175,7 +175,7 @@ fn a_feature_proven_in_only_one_of_its_forms_is_unproven() {
             .iter()
             .enumerate()
             .filter(|(at, _)| *at != left_out)
-            .map(|(_, line)| format!("{line}\n"))
+            .flat_map(|(_, line)| [line, "\n"])
             .collect();
         let report = measured(&every, &kept).expect("each line is backed");
         assert_eq!(

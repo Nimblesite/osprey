@@ -15,6 +15,8 @@ mod fitted;
 mod kinds;
 #[path = "cases/measure.rs"]
 mod measure;
+#[path = "cases/memory.rs"]
+mod memory;
 #[path = "cases/projects.rs"]
 mod projects;
 #[path = "cases/release.rs"]
@@ -29,9 +31,9 @@ mod scores;
 mod signatures;
 #[path = "cases/sum.rs"]
 mod sum;
-#[path = "cases/memory.rs"]
-mod memory;
 #[path = "cases/table.rs"]
 mod table;
+#[path = "cases/trees.rs"]
+mod trees;
 #[path = "cases/types.rs"]
 mod types;

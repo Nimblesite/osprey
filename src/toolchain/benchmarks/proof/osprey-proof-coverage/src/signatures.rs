@@ -492,7 +492,7 @@ pub fn is_ordinary(input: &str) -> bool {
 /// When git cannot run.
 pub fn hash(repo: &Path, text: &str) -> Result<String, String> {
     let lines = text.lines().map(str::trim_end).filter(|l| !l.is_empty());
-    let text: String = lines.map(|l| format!("{l}\n")).collect();
+    let text: String = lines.flat_map(|l| [l, "\n"]).collect();
     git(repo, &["hash-object", "--stdin"], &text).map(|h| h.trim().to_owned())
 }
 

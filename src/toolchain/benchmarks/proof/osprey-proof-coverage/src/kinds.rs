@@ -24,6 +24,7 @@ use crate::release::Release;
 use crate::signatures::{Counted, Signed, Standing, LIMIT, SIGNATURES};
 use crate::{answers, generated};
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::path::Path;
 
 /// What a file opens with when it proves nothing about code that ships.
@@ -259,7 +260,7 @@ struct Found {
 /// # Errors
 /// When a file or a piece of this run's evidence cannot be read.
 pub fn judge(repo: &Path, gates: &[Gate]) -> Result<Vec<Judged>, String> {
-    judge_these(repo, gates, manifest::load(repo)?)
+    judge_these(repo, gates, &manifest::load(repo)?)
 }
 
 /// Every theorem of the proofs about a Lean source that a build writes shipped
@@ -270,10 +271,10 @@ pub fn judge(repo: &Path, gates: &[Gate]) -> Result<Vec<Judged>, String> {
 pub fn judge_generated(repo: &Path) -> Result<Vec<Judged>, String> {
     let mut entries = manifest::load(repo)?;
     entries.retain(|e| e.kind == manifest::PROVES_SOURCE);
-    judge_these(repo, &[], entries)
+    judge_these(repo, &[], &entries)
 }
 
-fn judge_these(repo: &Path, gates: &[Gate], entries: Vec<Entry>) -> Result<Vec<Judged>, String> {
+fn judge_these(repo: &Path, gates: &[Gate], entries: &[Entry]) -> Result<Vec<Judged>, String> {
     let release = Release::load(repo, gates)?;
     let mut found = Found::default();
     for entry in entries.iter().filter(|e| is_lean(e)) {
@@ -360,15 +361,17 @@ pub fn hashes(repo: &Path) -> Result<String, String> {
         .filter(|e| e.kind == manifest::PROVES_SOURCE)
     {
         let signed = Signed::of(repo, entry, &[])?;
-        text.push_str(&format!(
-            "{} | {} | {} | {}\n",
+        let _written = writeln!(
+            text,
+            "{} | {} | {} | {}",
             entry.path, entry.evidence, signed.proof_hash, signed.code_hash
-        ));
+        );
         for (theorem, (says, speaks_of)) in &signed.claims {
-            text.push_str(&format!(
-                "{}#{theorem} | {} | {says} | {speaks_of}\n",
+            let _written = writeln!(
+                text,
+                "{}#{theorem} | {} | {says} | {speaks_of}",
                 entry.path, entry.evidence
-            ));
+            );
         }
     }
     Ok(text)
@@ -398,14 +401,15 @@ pub fn to_sign(repo: &Path, gates: &[Gate]) -> Result<String, String> {
                 .iter()
                 .find(|(name, _)| *name == one.full)
                 .map(|(_, code)| code.join(", "));
-            text.push_str(&format!(
-                "{}#{} | {} | session_ | {} | {} | scripts/proof/proof-guard/signed-breaks/ | \n",
+            let _written = writeln!(
+                text,
+                "{}#{} | {} | session_ | {} | {} | scripts/proof/proof-guard/signed-breaks/ | ",
                 entry.path,
                 one.full,
                 code.unwrap_or_default(),
                 signed.proof_hash,
                 signed.code_hash
-            ));
+            );
         }
     }
     Ok(text)

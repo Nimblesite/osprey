@@ -102,7 +102,7 @@ fn a_theorem_about_a_build_that_does_not_ship_is_explanatory() {
                 repo,
                 "target/proof/answers/RuntimeProofs.answer",
                 "failed\tnone of its functions is in the release build\n",
-            )
+            );
         },
         &runtime("none of its functions is in the release build"),
     );
@@ -148,7 +148,7 @@ fn a_theorem_that_describes_a_call_or_survives_a_break_is_explanatory() {
                 "target/proof/breaks/runtime-gate.txt",
                 "\tfalse\t",
                 "\ttrue\t",
-            )
+            );
         },
         &runtime("no break of the compiled code has shown it to be false"),
     );
