@@ -1,0 +1,13 @@
+diff --git a/src/osprey/packages/bounded/src/interval_math.lean b/src/osprey/packages/bounded/src/interval_math.lean
+index 012d210..a60b0c7 100644
+--- a/src/osprey/packages/bounded/src/interval_math.lean
++++ b/src/osprey/packages/bounded/src/interval_math.lean
+@@ -36,7 +36,7 @@ def cappedDifference (a b : Int64) : Int64 :=
+ 
+ /-- `a * b`, held at the end of `int` that it passes. -/
+ def cappedProduct (a b : Int64) : Int64 :=
+-  if productFits a b then a * b else if (a < 0) == (b < 0) then 9223372036854775807 else -9223372036854775808
++  if productFits a b then a * a else if (a < 0) == (b < 0) then 9223372036854775807 else -9223372036854775808
+ 
+ /-- The least of four numbers. -/
+ def least (a b c d : Int64) : Int64 := min (min a b) (min c d)

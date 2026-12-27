@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/process_rules.lean
++++ b/src/toolchain/compiler/runtime/process_rules.lean
+@@ -23,7 +23,7 @@
+ /-- `killProcess`: -1 for a dead handle, -2 when the platform refused to end a
+     running tree, otherwise 0. -/
+ def processKillOutcome (live running refused : Bool) : Int64 :=
+-  if !live then -1 else if running && refused then -2 else 0
++  if !live then 0 else if running && refused then -2 else 0
+ 
+ /-- A record is freed by whoever drops the last use after `cleanupProcess` took
+     it out of the table, never while a use remains. -/

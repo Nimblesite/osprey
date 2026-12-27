@@ -1,0 +1,12 @@
+diff --git a/src/toolchain/compiler/runtime/list_rules.lean b/src/toolchain/compiler/runtime/list_rules.lean
+--- a/src/toolchain/compiler/runtime/list_rules.lean
++++ b/src/toolchain/compiler/runtime/list_rules.lean
+@@ -75,7 +75,7 @@
+ def flatNextCap (cap : Int64) : Int64 :=
+   if cap <= 0 then flatInitCap
+   else if cap < flatQuadLimit then cap * 4
+-  else if cap <= flatMaxCap then cap * 2
++  else if cap <= flatMaxCap then cap / 2
+   else 0
+ 
+ /-- A slice bound brought into `0` to `length`. -/

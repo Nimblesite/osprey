@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/process_rules.lean
++++ b/src/toolchain/compiler/runtime/process_rules.lean
+@@ -18,7 +18,7 @@
+ /-- A handle is live only while its slot holds a record with its own number: a
+     released handle stays dead even after a later handle reuses its slot. -/
+ def processHandleLive (occupant wanted : Int64) : Bool :=
+-  wanted >= 1 && occupant == wanted
++  wanted >= 1
+ 
+ /-- `killProcess`: -1 for a dead handle, -2 when the platform refused to end a
+     running tree, otherwise 0. -/

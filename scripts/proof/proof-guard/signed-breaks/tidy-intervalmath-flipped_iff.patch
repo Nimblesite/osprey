@@ -1,0 +1,13 @@
+diff --git a/src/osprey/packages/bounded/src/interval_math.lean b/src/osprey/packages/bounded/src/interval_math.lean
+index 012d210..13a3627 100644
+--- a/src/osprey/packages/bounded/src/interval_math.lean
++++ b/src/osprey/packages/bounded/src/interval_math.lean
+@@ -104,7 +104,7 @@ def flipped (relation : Int64) : Int64 :=
+   else if relation == 1 then 3
+   else if relation == 2 then 0
+   else if relation == 3 then 1
+-  else relation
++  else 4
+ 
+ /-- The least number of the first interval that can stand in `relation` to one of the second. -/
+ def narrowedLow (relation aLo aHi bLo bHi : Int64) : Int64 :=
