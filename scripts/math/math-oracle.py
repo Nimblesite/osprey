@@ -129,8 +129,7 @@ def grid(types: list[str]) -> list[tuple]:
             axes.append(INTS)
         else:
             axes.append(FLOATS)
-    # Lean defines the least Int64 divided by -1, but its own runtime stops there on x86, so no point holds both.
-    points = [point for point in itertools.product(*axes) if not {INT64_MIN, -1} <= set(point)]
+    points = list(itertools.product(*axes))
     return points[:: -(-len(points) // POINTS)]
 
 
