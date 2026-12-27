@@ -133,7 +133,7 @@ impl Cx<'_> {
             return None;
         };
         let place = self.def.params.iter().position(|(name, _)| name == list)?;
-        let changes = changing(self.def)?.contains(&place) && ty.named_values().is_none();
+        let changes = changing(self.def)?.contains(&place) && matches!(ty, Ty::List(_));
         let own = matches!(scope.find(list), Some((_, Held::Value)));
         let read = mentions(empty, list) || mentions(step, list);
         (changes && own && !read).then_some(Taken {

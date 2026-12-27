@@ -303,7 +303,7 @@ fn the_tree_target_refuses_what_it_would_have_to_guess() {
         ),
         ("def f (id : UInt32) : Bool := id.contains id\n", "`contains` reads no list"),
         ("def f (id : UInt32) : Bool := near.isEmpty\n", "`isEmpty` reads what does not say its type"),
-        ("def f (ids : List UInt32) : Option UInt32 := ids.lookup 1\n", "`lookup` reads a list of named values"),
+        ("def f (ids : List UInt32) : Option UInt32 := ids.lookup 1\n", "`lookup` reads a map"),
         ("def f (id : UInt32) (ids : List UInt32) : List UInt32 := id :: ids\n", "`::` stands only in a walk along a list"),
         ("def f (id : UInt32) : UInt32 := 4294967296\n", "`4294967296` is no `UInt32`"),
         ("def f (id : UInt32) : UInt32 := match near with | 1 => 2 | _ => id\n", "takes apart what does not say its type"),

@@ -1,5 +1,6 @@
 //! Reads a tree source: its inductive types and its definitions.
 
+use super::terms::MAP;
 use super::{Constructor, Def, Inductive, Module, Ty};
 use crate::lex::{Tok, Token};
 use crate::reader::Reader;
@@ -98,6 +99,10 @@ impl Reader<'_> {
                 break;
             }
             let name = self.plain()?;
+            if MAP.contains(&name.as_str()) {
+                let fix = format!("`{name}` is a constructor of `Map`; choose another name");
+                return self.refuse(Code::ReservedName, fix);
+            }
             let fields = self.binders()?;
             constructors.push(Constructor { name, doc, fields });
         }
@@ -144,7 +149,14 @@ impl Reader<'_> {
     /// `(a b : T) (c : U)`.
     fn binders(&mut self) -> Result<Vec<(String, Ty)>, Refusal> {
         let mut all = Vec::new();
-        while self.eat("(") {
+        loop {
+            if self.eat("{") {
+                self.behind()?;
+                continue;
+            }
+            if !self.eat("(") {
+                break;
+            }
             let mut names = Vec::new();
             while !self.eat(":") {
                 names.push(self.plain()?);
@@ -154,6 +166,17 @@ impl Reader<'_> {
             all.extend(names.into_iter().map(|name| (name, ty.clone())));
         }
         Ok(all)
+    }
+
+    /// `before : Option String}`: the name that the entries of a map stand behind, which no Rust has.
+    fn behind(&mut self) -> Result<(), Refusal> {
+        let _before = self.plain()?;
+        self.expect(":", "a parameter gives its type")?;
+        if !word(self, "Option") || !word(self, "String") {
+            let fix = "the only parameter in braces is the name that a map stands behind, an `Option String`";
+            return self.refuse(Code::UnsupportedType, fix);
+        }
+        self.expect("}", "close the parameter")
     }
 
     /// `A → B`, `A × B`, `List A`, `Option A` or a name.
@@ -185,6 +208,12 @@ impl Reader<'_> {
         }
         if word(self, "Option") {
             return Ok(Ty::Option(Box::new(self.atomic_ty()?)));
+        }
+        if word(self, "Map") {
+            let value = self.atomic_ty()?;
+            // The name that the entries stand behind, which only the proofs in the map read.
+            let _before = self.plain()?;
+            return Ok(Ty::Map(Box::new(value)));
         }
         self.atomic_ty()
     }

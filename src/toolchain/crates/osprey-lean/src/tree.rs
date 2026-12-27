@@ -9,7 +9,6 @@
 mod emit;
 mod lists;
 mod loops;
-mod maps;
 mod names;
 mod owned;
 mod read;
@@ -32,6 +31,8 @@ pub(crate) enum Ty {
     List(Box<Ty>),
     Option(Box<Ty>),
     Pair(Box<Ty>, Box<Ty>),
+    /// `Map T none` of `sorted_map.lean`: a `BTreeMap<String, T>`.
+    Map(Box<Ty>),
     /// An inductive type of this source.
     Named(String),
     /// A parameter that is a function.
@@ -44,11 +45,19 @@ impl Ty {
         matches!(self, Self::Word | Self::Bool)
     }
 
-    /// The value type of `List (String × T)`, which is a `BTreeMap<String, T>` in Rust.
+    /// The value type of a map.
     fn named_values(&self) -> Option<&Self> {
-        let Self::List(item) = self else { return None };
-        match item.as_ref() {
-            Self::Pair(name, value) if **name == Self::Text => Some(value),
+        match self {
+            Self::Map(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    /// What a walk along a list or a map meets.
+    fn item(&self) -> Option<Self> {
+        match self {
+            Self::List(item) => Some(item.as_ref().clone()),
+            Self::Map(value) => Some(Self::Pair(Box::new(Self::Text), value.clone())),
             _ => None,
         }
     }
