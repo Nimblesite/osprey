@@ -386,6 +386,14 @@ $(C_TEST_TARGETS): _test_c_suite_%:
 	@echo "--- $*"
 	@cd "$(C_COV_DIR)/$*" && rm -f -- *.gcda summary.txt && ./$* && $(GCOV_TOOL) *.gcda > summary.txt
 
+# The text that the runtime hands to the device's compiler, compiled as OpenCL here and as Metal on a Mac.
+.PHONY: _test_gpu_shader_opencl _test_gpu_shader_metal
+_test_gpu_shader_opencl _test_gpu_shader_metal: _test_gpu_shader_%: $(GPU_SHADER_SRC)
+	@bash scripts/make/gpu-shader-check.sh $* $(GPU_SHADER_SRC)
+ifeq ($(UNAME_S),Linux)
+_test_c_runtime: _test_gpu_shader_opencl
+endif
+
 _test_gpu_device: $(GPU_DEVICE_NATIVE)
 	@cd src/toolchain/compiler && $(call C_SUITE_CMD,gpu_device_tests)
 

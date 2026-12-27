@@ -1756,6 +1756,10 @@ jobs:
             target/
           key: ${{ steps.cargo.outputs.cache-primary-key }}
 
+      # Only a Mac has the Metal compiler. The C runtime job compiles the same text as OpenCL.
+      - name: Compile the embedded GPU shader as Metal
+        run: make _test_gpu_shader_metal
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: osprey-macos
