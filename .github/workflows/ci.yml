@@ -965,7 +965,7 @@ jobs:
           - part: Lean speed gate
           - part: error model and tic-tac-toe
           - part: emitted IR (ARC)
-            gates: _test_gate_arc-ir-lean
+            gates: _test_gate_arc-ir-lean _audit_arc-counters
           - part: emitted IR (trie list rules)
             gates: _test_gate_list-trie-rules-ir-lean
           - part: emitted IR (flat list rules)

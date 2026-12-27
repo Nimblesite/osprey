@@ -31,7 +31,7 @@ handler-turns | src/toolchain/compiler/runtime/effects_turn.h | One handler arm 
 reply-deadline | src/toolchain/compiler/runtime/http_server_response.c | No write of a reply starts after its deadline, and writing the rest of a reply never moves the deadline.
 free-list-order | src/toolchain/compiler/runtime/memory_arc_drop.h | The list of values to free hands back every address once, the last one first, and growing it loses none.
 free-list-fields | src/toolchain/compiler/runtime/memory_arc_drop.h | Freeing a record drops each value it owns once, and no other word of it.
-live-counters | src/toolchain/compiler/runtime/memory_tracked_heap.h | The counters of live objects and bytes return to zero when every block is freed, and never wrap.
+live-counters | src/toolchain/compiler/runtime/memory_tracked_heap.h | The counters of live objects and bytes return to zero when every block is freed, and never wrap. (EmittedArcLiveCounters.lean: every word, every order of calls, exact modulo `2 ^ 64`.)
 free-null | src/toolchain/compiler/runtime/memory_ownership.c | Freeing null touches no memory.
 collision-copy | src/toolchain/compiler/runtime/map_runtime_hamt.c | A copied collision node keeps every other entry, each with one more owner, and takes over the new one.
 absent-remove | src/toolchain/compiler/runtime/map_runtime_hamt.c | Removing a key that is not in the map frees nothing and answers the same map.

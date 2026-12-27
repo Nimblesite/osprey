@@ -6,6 +6,8 @@
 # them into `EmittedArc`, and `EmittedArcRuntime.lean` proves what each does to
 # the lock and the count, and that called one after another they reclaim a block
 # once, by its last owner, and never touch a parked or immortal one.
+# `arc_live_inc` and `arc_live_dec` become `EmittedArcCounters`, and `EmittedArcLiveCounters.lean` proves the word each
+# leaves in every counter, for every word, and that the counters are exact sums over any order of calls.
 # Every theorem is replayed in Osprey's proof kernel under each backend (gc,
 # arc, wasm32), and each broken mutant of the compiled IR must lose its theorem.
 #   arc-ir-lean.sh <osprey> [cc]
@@ -23,28 +25,39 @@ mkdir -p "$out/emitted" "$out/mutations"
 "$cc" -S -emit-llvm -O2 -fno-inline -std=c11 -D_GNU_SOURCE -I "$runtime" "$runtime/memory_arc.c" -o "$out/runtime.ll"
 "$mlir_bin/llvm-extract" -S --func=osp_retain --func=osp_retain_body --func=osp_mem_sole_owner --func=tracked_drop --func=arc_drop_hdr --func=osp_mem_set_layout "$out/runtime.ll" \
   | sed -E 's/, !tbaa ![0-9]+//' > "$out/emitted.ll"
+# [IR-LEAN-ARC-COUNTERS] The counters of live objects, a module of their own: they keep their state in module globals.
+"$mlir_bin/llvm-extract" -S --func=arc_live_inc --func=arc_live_dec "$out/runtime.ll" \
+  | sed -E 's/, !tbaa ![0-9]+//' > "$out/counters.ll"
 cd "$tools"
 lake build LlvmSubset LlvmSubset.Counts lean4export
 exporter=$(lake env which lean4export)
 lean_path=$(lake env printenv LEAN_PATH)
 
+# translate <ir> <folder> [module]: the compiled functions as the Lean module of that name.
 translate() {
-  local ir=$1 dir=$2
+  local ir=$1 dir=$2 module=${3:-EmittedArc}
   mkdir -p "$dir"
-  import_ir "$ir" "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedArc --allow-declared > "$dir/EmittedArc.lean"
-  if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedArc.lean"; then
-    grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedArc.lean" >&2
+  import_ir "$ir" "$dir/$module.mlir"
+  "$out/ir_lean" "$dir/$module.mlir" "$module" --allow-declared > "$dir/$module.lean"
+  if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/$module.lean"; then
+    grep 'IR-LEAN-FAILED\|REFUSED' "$dir/$module.lean" >&2
     return 1
   fi
-  lake env lean -DwarningAsError=true --root="$dir" -o "$dir/EmittedArc.olean" "$dir/EmittedArc.lean"
+  lake env lean -DwarningAsError=true --root="$dir" -o "$dir/$module.olean" "$dir/$module.lean"
 }
 
-prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedArcRuntime.olean" EmittedArcRuntime.lean; }
+# prove_module <folder> [proof]: the theorems of that file, about the module in the folder.
+prove_module() {
+  local proof=${2:-EmittedArcRuntime}
+  LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/$proof.olean" "$proof.lean"
+}
 
 translate "$out/emitted.ll" "$out/emitted"
 grep -m1 'Translated 6 of 6' "$out/emitted/EmittedArc.lean"
 prove_module "$out/emitted"
+translate "$out/counters.ll" "$out/emitted" EmittedArcCounters
+grep -m1 'Translated 2 of 2' "$out/emitted/EmittedArcCounters.lean"
+prove_module "$out/emitted" EmittedArcLiveCounters
 
 export_and_replay() {
   local mod=$1 name=$2 axioms=$3
@@ -67,25 +80,37 @@ done
 for name in retain_shared retain_body_shared retain_body_is_retain drop_shared drop_hdr_shared every_trace; do
   spawn export_and_replay EmittedArcRuntime "$name" "propext"
 done
+# The counters, for every word and every order of calls.
+for name in inc_untracked dec_untracked; do
+  spawn export_and_replay EmittedArcLiveCounters "$name" "none"
+done
+for name in inc_exact dec_exact; do
+  spawn export_and_replay EmittedArcLiveCounters "$name" "propext"
+done
+for name in every_trace all_freed_is_where_it_started; do
+  spawn export_and_replay EmittedArcLiveCounters "$name" "propext, Quot.sound"
+done
 await_all
 
-# LLVM IR mutants: each broken runtime must lose its theorem in Lean's kernel.
+# LLVM IR mutants: each broken runtime must lose its theorem in Lean's kernel. `subject` names the compiled
+# functions, their Lean module and the file of theorems about them.
+subject=(emitted EmittedArc EmittedArcRuntime)
 reject() {
-  local fault=$1 edit=$2 dir="$out/mutations/$1"
+  local fault=$1 edit=$2 dir="$out/mutations/$1" ir="$out/${subject[0]}.ll"
   shift 2
-  sed -E "$edit" "$out/emitted.ll" > "$dir.ll"
-  if cmp -s "$out/emitted.ll" "$dir.ll"; then
+  sed -E "$edit" "$ir" > "$dir.ll"
+  if cmp -s "$ir" "$dir.ll"; then
     echo "the $fault mutation changed nothing" >&2
     return 1
   fi
-  translate "$dir.ll" "$dir"
-  if prove_module "$dir" > "$dir/proof.log" 2>&1; then
+  translate "$dir.ll" "$dir" "${subject[1]}"
+  if prove_module "$dir" "${subject[2]}" > "$dir/proof.log" 2>&1; then
     echo "accepted $fault" >&2
     return 1
   fi
   local theorem
   for theorem in "$@"; do
-    kernel_rejected_at EmittedArcRuntime.lean "$theorem" "$dir/proof.log" || return 1
+    kernel_rejected_at "${subject[2]}.lean" "$theorem" "$dir/proof.log" || return 1
     echo "REJECT $fault at $theorem"
   done
 }
@@ -108,3 +133,15 @@ reject dropped-layout 's/store i64 %1, ptr %6, align 8/store i64 0, ptr %6, alig
 reject counted-immortal 's/icmp sgt i32 (%[0-9]+), 0/icmp ne i32 \1, 0/' immortal_for_good
 # 9. A shared block rewritten in place (the answer for one owner given to every other count).
 reject shared-in-place 's/icmp eq i32 (%[0-9]+), 1$/icmp ne i32 \1, 1/' sole_owner_one sole_owner_shared
+
+subject=(counters EmittedArcCounters EmittedArcLiveCounters)
+# 10. Bytes rounded down when a block is freed (the counter of live bytes never returns to zero).
+reject freed-bytes-rounded 's/= sub i64 (%[0-9]+), %0/= sub i64 \1, 8/' dec_exact
+# 11. A freed block counted in (the counter of live objects only rises).
+reject freed-counted-in 's/= add i64 (%[0-9]+), -1/= add i64 \1, 1/' dec_exact
+# 12. A peak that never rises.
+reject peak-stuck 's/store i64 %7, ptr @g_peak_bytes/store i64 %8, ptr @g_peak_bytes/' inc_exact
+# 13. An allocation counted twice.
+reject counted-twice 's/= add i64 (%[0-9]+), 1$/= add i64 \1, 2/' inc_exact
+# 14. Counting while it is switched off.
+reject counted-when-off 's/br i1 %2, label %3, label %8/br i1 %2, label %8, label %3/' dec_untracked dec_exact

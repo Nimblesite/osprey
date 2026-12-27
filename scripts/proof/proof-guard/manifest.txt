@@ -16,6 +16,7 @@ src/toolchain/benchmarks/proof/tools/EmittedOwnership.lean | proves-ir | scripts
 src/toolchain/benchmarks/proof/tools/EmittedOwnershipStrings.lean | proves-ir | scripts/proof/ir-lean.sh | _test_gate_ir-lean
 src/toolchain/benchmarks/proof/tools/OwnershipRecord.lean | proves-ir | scripts/proof/ir-lean.sh | _test_gate_ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedArcRuntime.lean | proves-ir | scripts/proof/arc-ir-lean.sh | _test_gate_arc-ir-lean
+src/toolchain/benchmarks/proof/tools/EmittedArcLiveCounters.lean | proves-ir | scripts/proof/arc-ir-lean.sh | _audit_arc-counters
 src/toolchain/benchmarks/proof/tools/EmittedArcCodegen.lean | proves-ir | scripts/proof/arc-codegen-ir-lean.sh | _test_gate_arc-codegen-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedArcCodegenStrings.lean | proves-ir | scripts/proof/arc-codegen-ir-lean.sh | _test_gate_arc-codegen-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedOwnershipRuntime.lean | proves-ir | scripts/proof/ownership-runtime-ir-lean.sh | _test_gate_ownership-runtime-ir-lean

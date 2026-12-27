@@ -47,16 +47,23 @@ def loadRawCell (ty : Ty) (b off : Nat) (blk : Blk) : M Val :=
     | none => fault .uninitialised
   else fault .outOfBounds
 
+def loadFrom (ty : Ty) (b off : Nat) : M Val := do
+  let blk ← liveBlk .useAfterFree b
+  match blk.obj, off, ty with
+  | .list elems _ _, 0, .int 64 => do
+    touch b blk.cells blk.obj
+    pure (.int elems.length)
+  | .list elems _ _, _, .int 64 => loadSlot b off blk elems
+  | _, _, _ => loadRawCell ty b off blk
+
+/-- A load through a pointer, or through the number of a module global ([IR-LEAN-GLOBALS]). -/
 def loadAt (ty : Ty) : Val → M Val
-  | .int _ | .pair _ _ | .poison => fault .badPointer
-  | .ptr b off => do
-    let blk ← liveBlk .useAfterFree b
-    match blk.obj, off, ty with
-    | .list elems _ _, 0, .int 64 => do
-      touch b blk.cells blk.obj
-      pure (.int elems.length)
-    | .list elems _ _, _, .int 64 => loadSlot b off blk elems
-    | _, _, _ => loadRawCell ty b off blk
+  | .pair _ _ | .poison => fault .badPointer
+  | .int address => do
+    match globalAt (← currentMem) address with
+    | some (b, off) => loadFrom ty b off
+    | none => fault .badPointer
+  | .ptr b off => loadFrom ty b off
 
 abbrev CallFn := Nat → List Val → M Val
 
