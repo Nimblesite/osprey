@@ -8,6 +8,8 @@
    ASSUMED: LlvmSubset and ir_lean; thread_fiber is not null; one thread touches the fiber during the call, and a
    thread-local global is that thread's cell; the strict aliasing clang's !tbaa claims of this C. The IR is
    clang 21's for Linux: the published GCC, Apple and Windows binaries are not covered. -/
+/- WITHDRAWN, do not sign: both theorems. THE MIRROR RULE: each reads the condition of its function back field by
+   field. What would not: a committed result stays final under any later poll. Not proved. -/
 import LlvmSubset
 import EmittedDeadlineCallsRt
 open LlvmSubset
