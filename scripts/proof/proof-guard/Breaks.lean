@@ -319,6 +319,39 @@ def overTrees (env : Environment) (code : Name) : Bool :=
     env.header.moduleData[index.toNat]!.constants.all fun info =>
       !(info matches .defnInfo _ | .opaqueInfo _) || !info.type.getUsedConstants.any wide.contains
 
+/-- The body that Lean compiles for `name`: of a recursion, the one that calls itself. Nothing for what never runs: a proof, a type,
+a match, and whatever is Lean's own. -/
+def body (env : Environment) (name : Name) : MetaM (Option DefinitionVal) := do
+  if !ownModule env name || isMatcherCore env name then return none
+  let some info := env.find? (Compiler.mkUnsafeRecName name) <|> env.find? name | return none
+  let .defnInfo info := info | return none
+  let types ← forallTelescopeReducing info.type fun _ answer => return answer.isSort
+  return if types then none else some info
+
+/-- Compiles again, beside each other, every definition that `tests` run. The proof files were compiled for the shipped code. Lean
+settles for each function which of its arguments the caller has to free, a broken copy may settle it differently, and a caller
+that does not know frees memory twice. -/
+partial def compiledAgain (tests : List Expr) : MetaM (List Expr) := do
+  let env ← getEnv
+  let named := fun (name : Name) => (Compiler.isUnsafeRecName? name).getD name
+  let uses := fun (e : Expr) => (e.getUsedConstants.map named).toList
+  let rec visit (names : List Name) (found : NameMap DefinitionVal) : MetaM (NameMap DefinitionVal) := do
+    let name :: rest := names | return found
+    if found.contains name then return ← visit rest found
+    let some info ← body env name | visit rest found
+    visit (uses info.value ++ rest) (found.insert name info)
+  let found ← visit (tests.flatMap uses) {}
+  let again := fun (name : Name) => `again ++ name
+  let renamed := fun (e : Expr) => e.replace fun
+    | .const name levels => if found.contains (named name) then some (.const (again (named name)) levels) else none
+    | _ => none
+  let all := found.toList.map fun (name, _) => again name
+  let copies := found.toList.map fun (name, info) =>
+    { info with name := again name, value := renamed info.value, safety := .unsafe, hints := .opaque, all }
+  -- What a proof says of the shipped code need not hold of a broken copy, and no proof runs.
+  withOptions (debug.skipKernelTC.set · true) do addAndCompile (.mutualDefnDecl copies)
+  return tests.map renamed
+
 unsafe def run (given : Array Int) (module code : Name) (sound : List String) : MetaM (List String) := do
   let env ← getEnv
   let some index := env.getModuleIdx? module | throwError "{module} is not loaded"
@@ -335,7 +368,7 @@ unsafe def run (given : Array Int) (module code : Name) (sound : List String) : 
       let tests := asked.filterMap (·.test)
       -- A function on its own comes out of `evalExpr` in a form that cannot be called; one inside a list does not.
       let kind ← mkArrow (mkConst ``Nat) (mkConst ``Bool)
-      let runs ← evalExpr (List (Nat → Bool)) (← mkAppM ``List #[kind]) (← mkListLit kind tests)
+      let runs ← evalExpr (List (Nat → Bool)) (← mkAppM ``List #[kind]) (← mkListLit kind (← compiledAgain tests)) (safety := .unsafe)
       let named := tests.zip runs
       pure fun test => (named.find? (·.1 == test)).elim (fun _ => pure (pure none)) fun (_, run) => endsWith run
     else pure fun test seed => pure (pure (holdsAt now test seed))
