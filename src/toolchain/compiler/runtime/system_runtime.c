@@ -276,16 +276,16 @@ static int64_t spawn_process(const char *command, ProcessCallback callback,
     return -1;
   }
 
-  pthread_mutex_lock(&process_mutex);
+  process_lock();
   int64_t process_id = claim_process_id();
   if (process_id < 0) {
-    pthread_mutex_unlock(&process_mutex);
+    process_unlock();
     return process_id;
   }
 
   ProcessResult *proc = OSP_WIN_MALLOC(sizeof(ProcessResult));
   if (!proc) {
-    pthread_mutex_unlock(&process_mutex);
+    process_unlock();
     return -3;
   }
 
@@ -294,13 +294,13 @@ static int64_t spawn_process(const char *command, ProcessCallback callback,
   proc->is_running = true;
   if (OSP_WIN_MUTEX_INIT(&proc->mutex, NULL) != 0) {
     free(proc);
-    pthread_mutex_unlock(&process_mutex);
+    process_unlock();
     return -3;
   }
   if (!adopt_process_callback(proc, callback)) {
     pthread_mutex_destroy(&proc->mutex);
     free(proc);
-    pthread_mutex_unlock(&process_mutex);
+    process_unlock();
     return -3;
   }
   proc->command = OSP_WIN_STRDUP(command);
@@ -395,7 +395,7 @@ static int64_t spawn_process(const char *command, ProcessCallback callback,
     return abandon_process(proc, -5);
   }
 
-  pthread_mutex_unlock(&process_mutex);
+  process_unlock();
   return process_id;
 }
 
@@ -446,7 +446,7 @@ static void end_running_tree(ProcessResult *proc) {
 // freed; its own mutex keeps the monitor from reaping the shell mid-kill.
 int64_t kill_process(int64_t process_id) {
   osp_io_error_clear();
-  pthread_mutex_lock(&process_mutex);
+  process_lock();
   ProcessResult *proc = process_at(process_id);
   bool running = false;
   bool refused = false;
@@ -456,7 +456,7 @@ int64_t kill_process(int64_t process_id) {
     refused = running && signal_process_tree(proc);
     pthread_mutex_unlock(&proc->mutex);
   }
-  pthread_mutex_unlock(&process_mutex);
+  process_unlock();
   return report_kill_outcome(process_id, osp_process_kill_outcome(proc != NULL, running, refused));
 }
 
@@ -466,7 +466,7 @@ int64_t kill_process(int64_t process_id) {
 // events. From the record's own callback the monitor cannot be joined, so the
 // handle stays live until released from elsewhere.
 void cleanup_process(int64_t process_id) {
-  pthread_mutex_lock(&process_mutex);
+  process_lock();
   ProcessResult *proc = process_use(process_id);
   if (proc && !on_own_monitor(proc)) {
     end_running_tree(proc);
@@ -474,12 +474,12 @@ void cleanup_process(int64_t process_id) {
     release_slot(proc);
   }
   process_unuse(proc);
-  pthread_mutex_unlock(&process_mutex);
+  process_unlock();
 }
 
 // The exit status; -1 for a dead handle or from the record's own callback.
 int64_t await_process(int64_t process_id) {
-  pthread_mutex_lock(&process_mutex);
+  process_lock();
   ProcessResult *proc = process_use(process_id);
   int64_t code = -1;
   if (proc && !on_own_monitor(proc)) {
@@ -487,7 +487,7 @@ int64_t await_process(int64_t process_id) {
     code = proc->exit_code;
   }
   process_unuse(proc);
-  pthread_mutex_unlock(&process_mutex);
+  process_unlock();
   return code;
 }
 

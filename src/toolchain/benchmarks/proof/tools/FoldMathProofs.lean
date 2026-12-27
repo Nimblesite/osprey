@@ -36,39 +36,48 @@ namespace types.FoldMathProofs
 open types.FoldMath
 open Int64Facts
 
+/-- If this is false: the compiler folds `a + b` that does not fit 64 bits into a wrapped constant instead of reporting the overflow, or refuses a sum that fits. -/
 theorem sumFits_iff (a b : Int64) : sumFits a b = true ↔ Fits (a.toInt + b.toInt) := sum_check a b
 
-/-- A sum that fits is folded to the exact sum. -/
+/-- A sum that fits is folded to the exact sum.
+    If this is false: the compiler puts a wrong constant in your program for a folded `a + b`. -/
 theorem sum_exact {a b : Int64} (fits : sumFits a b = true) : (sum a b).toInt = a.toInt + b.toInt :=
   toInt_add ((sumFits_iff a b).mp fits)
 
+/-- If this is false: the compiler folds `a - b` that does not fit 64 bits into a wrapped constant instead of reporting the overflow, or refuses a difference that fits. -/
 theorem differenceFits_iff (a b : Int64) : differenceFits a b = true ↔ Fits (a.toInt - b.toInt) :=
   difference_check a b
 
-/-- A difference that fits is folded to the exact difference. -/
+/-- A difference that fits is folded to the exact difference.
+    If this is false: the compiler puts a wrong constant in your program for a folded `a - b`. -/
 theorem difference_exact {a b : Int64} (fits : differenceFits a b = true) :
     (difference a b).toInt = a.toInt - b.toInt :=
   toInt_sub ((differenceFits_iff a b).mp fits)
 
+/-- If this is false: the compiler folds `a * b` that does not fit 64 bits into a wrapped constant instead of reporting the overflow, or refuses a product that fits. -/
 theorem productFits_iff (a b : Int64) : productFits a b = true ↔ Fits (a.toInt * b.toInt) := product_check a b
 
-/-- A product that fits is folded to the exact product. -/
+/-- A product that fits is folded to the exact product.
+    If this is false: the compiler puts a wrong constant in your program for a folded `a * b`. -/
 theorem product_exact {a b : Int64} (fits : productFits a b = true) : (product a b).toInt = a.toInt * b.toInt :=
   toInt_mul ((productFits_iff a b).mp fits)
 
+/-- If this is false: the compiler folds `-a` for the least integer into a wrapped constant instead of reporting the overflow. -/
 theorem negationFits_iff (a : Int64) : negationFits a = true ↔ Fits (-a.toInt) := by
   have ha := Int64Facts.fits a
   unfold negationFits
   rw [bne_iff_ne, ne_eq, eq_toInt, lowest_toInt]
   unfold Fits at *; omega
 
-/-- A negation that fits is folded to the exact negation. -/
+/-- A negation that fits is folded to the exact negation.
+    If this is false: the compiler puts a wrong constant in your program for a folded `-a`. -/
 theorem negation_exact {a : Int64} (fits : negationFits a = true) : (negation a).toInt = -a.toInt := by
   have exact := (negationFits_iff a).mp fits
   unfold negation
   rw [toInt_sub (by rw [zero_toInt]; simpa using exact), zero_toInt]; omega
 
-/-- The remainder is the exact truncated remainder, for every divisor but `0`. -/
+/-- The remainder is the exact truncated remainder, for every divisor but `0`.
+    If this is false: the compiler puts a wrong constant in your program for a folded `a % b`, so the compiled program and the folded one disagree. -/
 theorem remainder_exact (a b : Int64) (nonzero : b.toInt ≠ 0) : (remainder a b).toInt = a.toInt.tmod b.toInt := by
   have ha := Int64Facts.fits a; have hb := Int64Facts.fits b
   unfold remainder

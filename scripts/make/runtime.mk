@@ -10,7 +10,7 @@
 RUNTIME_GENERATED_STAMP := src/toolchain/compiler/bin/.runtime-generated.mk
 RUNTIME_LEAN_TO_C := cargo run --quiet --manifest-path src/toolchain/Cargo.toml -p osprey-lean --example c --
 # Each entry: the Lean file's name, the prefix of its C names, the qualifier of its functions.
-RUNTIME_RULES := list_rules:osp_list_:OSP_LIST_RULE process_rules:osp_:OSP_PROCESS_RULE process_table:osp_:OSP_PROCESS_RULE host_rules:osp_:OSP_HOST_RULE
+RUNTIME_RULES := list_rules:osp_list_:OSP_LIST_RULE process_rules:osp_:OSP_PROCESS_RULE process_table:osp_:OSP_PROCESS_RULE host_rules:osp_:OSP_HOST_RULE deadline_rules:osp_deadline_:OSP_DEADLINE_RULE
 $(RUNTIME_GENERATED_STAMP): scripts/make/runtime.mk $(foreach rule,$(RUNTIME_RULES),src/toolchain/compiler/runtime/$(firstword $(subst :, ,$(rule))).lean) $(wildcard src/toolchain/crates/osprey-lean/src/*.rs) src/toolchain/crates/osprey-lean/examples/c.rs
 	@$(MKDIR) src/toolchain/compiler/bin
 	@set -e; for rule in $(RUNTIME_RULES); do \

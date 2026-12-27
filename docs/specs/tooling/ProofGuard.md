@@ -10,6 +10,8 @@ Every theorem has to pass all three before it counts:
 - ✅ **linked to code:** it is about the code that ships, for every input it claims, and rests on no assumption that the code doesn't check.
 - ❌ **vacuous/weak:** a mirror of its definition, or a claim that enforces nothing useful, scores zero, however many breaks kill it.
 
+A theorem that wants to count has a line in the comment right above it that starts with `If false:` and says in plain words what goes wrong for a user.
+
 **Correct by construction is the most valuable kind of proof. A proof of the code really emitted comes second.**
 
 ## Aim [PROOF-GUARD-AIM]

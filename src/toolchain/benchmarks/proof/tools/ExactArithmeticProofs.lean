@@ -20,16 +20,19 @@ operator and branches on its fault.
 namespace codegen.ExactArithmeticProofs
 open codegen.CheckedMath codegen.CheckedMathProofs
 
+/-- If this is false, an Osprey program can get a wrong sum with no error, or an error for a sum that was right. -/
 theorem addSigned_right_iff (a b : BitVec w) :
     (addSigned a b).2 = false ↔ (addSigned a b).1.toInt = a.toInt + b.toInt :=
   ⟨addSigned_exact a b, fun right => Bool.eq_false_iff.mpr fun fault =>
     (addSigned_fault a b).mp fault (right ▸ signed_word _)⟩
 
+/-- If this is false, an Osprey program can get a wrong difference with no error, or an error for a difference that was right. -/
 theorem subSigned_right_iff (a b : BitVec w) :
     (subSigned a b).2 = false ↔ (subSigned a b).1.toInt = a.toInt - b.toInt :=
   ⟨subSigned_exact a b, fun right => Bool.eq_false_iff.mpr fun fault =>
     (subSigned_fault a b).mp fault (right ▸ signed_word _)⟩
 
+/-- If this is false, an Osprey program can get a wrong product with no error, or an error for a product that was right. -/
 theorem mulSigned_right_iff (a b : BitVec w) :
     (mulSigned a b).2 = false ↔ (mulSigned a b).1.toInt = a.toInt * b.toInt :=
   ⟨mulSigned_exact a b, fun right => Bool.eq_false_iff.mpr fun fault =>
@@ -40,16 +43,19 @@ theorem unsigned_word (a : BitVec w) : Unsigned w (a.toNat : Int) := by
   refine ⟨by omega, ?_⟩
   exact_mod_cast this
 
+/-- If this is false, an Osprey program can get a wrong sum of unsigned numbers with no error, or an error for a sum of unsigned numbers that was right. -/
 theorem addUnsigned_right_iff (a b : BitVec w) :
     (addUnsigned a b).2 = false ↔ (addUnsigned a b).1.toNat = a.toNat + b.toNat :=
   ⟨addUnsigned_exact a b, fun right => Bool.eq_false_iff.mpr fun fault =>
     (addUnsigned_fault a b).mp fault (by exact_mod_cast right ▸ unsigned_word (addUnsigned a b).1)⟩
 
+/-- If this is false, an Osprey program can get a wrong difference of unsigned numbers with no error, or an error for a difference of unsigned numbers that was right. -/
 theorem subUnsigned_right_iff (a b : BitVec w) :
     (subUnsigned a b).2 = false ↔ ((subUnsigned a b).1.toNat : Int) = a.toNat - b.toNat :=
   ⟨subUnsigned_exact a b, fun right => Bool.eq_false_iff.mpr fun fault =>
     (subUnsigned_fault a b).mp fault (right ▸ unsigned_word _)⟩
 
+/-- If this is false, an Osprey program can get a wrong product of unsigned numbers with no error, or an error for a product of unsigned numbers that was right. -/
 theorem mulUnsigned_right_iff (a b : BitVec w) :
     (mulUnsigned a b).2 = false ↔ (mulUnsigned a b).1.toNat = a.toNat * b.toNat :=
   ⟨mulUnsigned_exact a b, fun right => Bool.eq_false_iff.mpr fun fault =>
@@ -68,6 +74,7 @@ theorem truncated_divides (a : Int) {b : Int} (nonzero : b ≠ 0) : Divides a b 
       rw [Int.neg_tmod] at this
       exact Int.mul_nonneg_of_nonpos_of_nonpos (by omega) down
 
+/-- If this is false, an Osprey program can get a wrong quotient with no error, or an error for a quotient that was right. -/
 theorem divSigned_right_iff (a b : BitVec w) :
     ((divSigned a b).2.1 = false ∧ (divSigned a b).2.2 = false) ↔
       ∃ r, Divides a.toInt b.toInt (divSigned a b).1.toInt r := by
@@ -91,6 +98,7 @@ theorem divSigned_right_iff (a b : BitVec w) :
     rw [one] at whole small
     omega
 
+/-- If this is false, an Osprey program can get a wrong remainder with no error, or an error for a remainder that was right. -/
 theorem remSigned_right_iff (a b : BitVec w) :
     (remSigned a b).2 = false ↔ ∃ q, Divides a.toInt b.toInt q (remSigned a b).1.toInt := by
   constructor
@@ -103,6 +111,7 @@ theorem remSigned_right_iff (a b : BitVec w) :
     exact Bool.eq_false_iff.mpr fun fault => by
       rw [(remSigned_by_zero a b).mp fault] at small; exact absurd small (by simp)
 
+/-- If this is false, an Osprey program can get a wrong quotient of unsigned numbers with no error, or an error for a quotient of unsigned numbers that was right. -/
 theorem divUnsigned_right_iff (a b : BitVec w) :
     (divUnsigned a b).2 = false ↔ ∃ r, a.toNat = (divUnsigned a b).1.toNat * b.toNat + r ∧ r < b.toNat := by
   constructor
@@ -115,6 +124,7 @@ theorem divUnsigned_right_iff (a b : BitVec w) :
     exact Bool.eq_false_iff.mpr fun fault => by
       rw [(divUnsigned_by_zero a b).mp fault] at small; exact absurd small (Nat.not_lt_zero r)
 
+/-- If this is false, an Osprey program can get a wrong remainder of unsigned numbers with no error, or an error for a remainder of unsigned numbers that was right. -/
 theorem remUnsigned_right_iff (a b : BitVec w) :
     (remUnsigned a b).2 = false ↔
       ∃ q, a.toNat = q * b.toNat + (remUnsigned a b).1.toNat ∧ (remUnsigned a b).1.toNat < b.toNat := by
