@@ -1,7 +1,7 @@
 //! Breaks of an answer that is a record ([MATH-CODE-RECORD]): one field at a
 //! time, as for an answer of several parts.
 
-use super::{is_number, other};
+use super::{is_number, other, CELLS};
 
 /// A `structure` of the source.
 pub(super) struct Record {
@@ -39,8 +39,9 @@ fn typed((names, kind): (&str, &str)) -> Vec<(String, String)> {
 }
 
 impl Record {
-    /// Another answer for each field, and how that break is called.
-    pub(super) fn changes(&self) -> Option<Vec<(String, String)>> {
+    /// Another answer for each field, and how that break is called. The cells that the definition `body` was `given` and only
+    /// hands on are no answer of its own: they are the memory that its caller allocated.
+    pub(super) fn changes(&self, given: &str, body: &str) -> Option<Vec<(String, String)>> {
         let change = |(field, kind): &(String, String)| {
             let value = other(kind, &format!("whole.{field}"))?;
             Some((
@@ -48,18 +49,37 @@ impl Record {
                 format!("{{ whole with {field} := {value} }}"),
             ))
         };
-        self.fields.iter().map(change).collect()
+        let handed_on =
+            |(field, kind): &(String, String)| kind == CELLS && handed_on(field, given, body);
+        let own = self.fields.iter().filter(|field| !handed_on(field));
+        own.map(change).collect()
     }
+}
+
+/// Whether `body` sets `field` to a parameter of its own that is memory, unchanged.
+fn handed_on(field: &str, given: &str, body: &str) -> bool {
+    let set = format!("{field} := ");
+    let values = body.split(&set).skip(1);
+    let mut values = values.map(|rest| rest.split([',', '}', '\n']).next().unwrap_or_default());
+    let memory: Vec<&str> = groups(given)
+        .filter(|(_, kind)| kind.trim() == CELLS)
+        .flat_map(|(names, _)| names.split_whitespace())
+        .collect();
+    let only = values.next().map(str::trim);
+    values.next().is_none() && only.is_some_and(|value| memory.contains(&value))
+}
+
+/// The names and the type of each `(a b : Int64)` of `parameters`.
+pub(super) fn groups(parameters: &str) -> impl Iterator<Item = (&str, &str)> {
+    let groups = parameters.split('(').skip(1);
+    groups.filter_map(|group| group.split(')').next()?.split_once(':'))
 }
 
 /// The first number inside a parameter that is a record: `s.shields` of `(s : State)`.
 pub(super) fn first_number(parameters: &str, records: &[Record]) -> Option<String> {
-    let groups = parameters.split('(').skip(1);
-    groups
-        .filter_map(|group| group.split(')').next()?.split_once(':'))
-        .find_map(|(names, kind)| {
-            let record = records.iter().find(|record| record.name == kind.trim())?;
-            let (field, _) = record.fields.iter().find(|(_, kind)| is_number(kind))?;
-            Some(format!("{}.{field}", names.split_whitespace().next()?))
-        })
+    groups(parameters).find_map(|(names, kind)| {
+        let record = records.iter().find(|record| record.name == kind.trim())?;
+        let (field, _) = record.fields.iter().find(|(_, kind)| is_number(kind))?;
+        Some(format!("{}.{field}", names.split_whitespace().next()?))
+    })
 }

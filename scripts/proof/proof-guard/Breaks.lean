@@ -49,6 +49,9 @@ instance [Sampled α] : Sampled (Option α) :=
 /-- Up to five things in a row. -/
 instance [Sampled α] : Sampled (List α) :=
   ⟨fun n => (List.range (n % 6)).map fun i => Sampled.pick (mixed n i), fun n => if n == 0 then [] else [Sampled.near n]⟩
+/-- Memory [MATH-CODE-CELLS]: a different number in each cell, or the number that a signer names in every cell. -/
+instance [Sampled α] : Sampled (Int64 → α) :=
+  ⟨fun n cell => Sampled.pick (mixed n (cell.toInt % 65536).toNat), fun n _ => Sampled.near n⟩
 instance : Sampled Float := ⟨fun n => Float.ofInt (int n) / 4.0, Float.ofInt⟩
 
 /-- What a run of compiled code answers can be compared: Lean has no such instance of its own. -/
@@ -270,12 +273,19 @@ def numbers (input : String) : Option (Array Int) :=
   (input.splitOn " ").filter (· != "") |>.toArray.mapM fun word =>
     if word == "true" then some 1 else if word == "false" then some 0 else word.toInt?
 
+/-- The cells of an answer that are shown: the first few hold what a signer's small numbers can reach. -/
+def shownCells : Nat := 32
+
 /-- The numbers in `answer`, which has this type, with a flag as one or zero. -/
 partial def plain (code : Name) (answer type : Expr) : MetaM (List String) := do
   let type ← whnf type
   if let some (_, fields) ← recordOf type then
     let parts ← fields.zipIdx.mapM fun (field, i) => plain code (.proj type.constName! i answer) field
     return parts.toList.flatten
+  if let .forallE _ cell held _ := type then
+    unless cell.isConstOf ``Int64 do throwError "{code} answers no number and no flag"
+    let parts ← (List.range shownCells).mapM fun at_ => do plain code (mkApp answer (← mkAppM ``Int64.ofNat #[mkNatLit at_])).headBeta held
+    return parts.flatten
   let number ← match type.getAppFn.constName with
     | ``Prod => return (← plain code (← mkAppM ``Prod.fst #[answer]) type.appFn!.appArg!) ++ (← plain code (← mkAppM ``Prod.snd #[answer]) type.appArg!)
     | ``Bool => mkAppM ``Bool.toNat #[answer]
@@ -299,7 +309,7 @@ partial def named (type : Expr) (given : List Int) : MetaM (Expr × List String 
       return (values.push value, types ++ type, given)
     return (mkAppN (mkConst made) values, types, given)
   let number :: given := given | throwError "the signature names too few values"
-  return (← mkAppOptM ``Sampled.near #[some type, none, some (toExpr number)], [toString type.getAppFn.constName], given)
+  return (← mkAppOptM ``Sampled.near #[some type, none, some (toExpr number)], [if type.isForall then "cells" else toString type.getAppFn.constName], given)
 
 /-- `types<TAB>answer` of the definition `code` for these numbers, one for each parameter, or for each field of a record. -/
 def answered (code : Name) (given : Array Int) : MetaM String := do

@@ -22,6 +22,9 @@ pub const BREAK_DIR: &str = "target/proof/breaks";
 /// often turns on, and an ordinary one that no proof of chosen inputs picks.
 pub(crate) const POINTS: [u32; 3] = [5, ORDINARY, 1];
 
+/// The type of memory, one number in each cell ([MATH-CODE-CELLS]).
+const CELLS: &str = "Int64 → Int64";
+
 /// The ordinary one.
 const ORDINARY: u32 = 23456;
 
@@ -124,7 +127,7 @@ fn answers(definition: &str, records: &[Record]) -> Option<Vec<(String, String)>
         .map(str::to_owned)
         .or_else(|| records::first_number(parameters, records));
     let changes = match records.iter().find(|record| record.name == answer) {
-        Some(record) => record.changes()?,
+        Some(record) => record.changes(parameters, body)?,
         None => others(answer)?,
     };
     let mut found = Vec::new();
@@ -145,6 +148,7 @@ fn other(kind: &str, name: &str) -> Option<String> {
     match kind {
         "Bool" => Some(format!("!{name}")),
         "Float" => Some(format!("{name} + 1.0")),
+        CELLS => Some(format!("fun cell => {name} cell + 1")),
         _ => is_number(kind).then(|| format!("{name} + 1")),
     }
 }
@@ -192,10 +196,7 @@ fn others(answer: &str) -> Option<Vec<(String, String)>> {
 
 /// The first parameter that is a number: `a` of `(yes : Bool) (a b : Int64)`.
 fn first_number(parameters: &str) -> Option<&str> {
-    parameters
-        .split('(')
-        .skip(1)
-        .filter_map(|group| group.split(')').next()?.split_once(':'))
+    records::groups(parameters)
         .find(|(_, kind)| is_number(kind.trim()))
         .and_then(|(names, _)| names.split_whitespace().next())
 }
