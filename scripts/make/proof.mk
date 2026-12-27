@@ -265,6 +265,7 @@ _proof_list:
 _test_proof_guard:
 	bash scripts/proof/proof-guard.test.sh
 	cd $(PROOF_TOOLS) && bash $(abspath scripts/proof/proof-guard/audit.test.sh)
+	bash scripts/proof/own-check.test.sh
 
 # [CORRECT-BY-CONSTRUCTION] The Lean theorems about math that ships, checked by the pinned Lean: Overwatch's scores and the
 # interval rules of `@osprey/bounded`, and the compiler's own C record arithmetic and constant folding ([MATH-CODE-RUST]), and the
@@ -539,6 +540,7 @@ PROOF_COVERAGE_FLOOR := coverage-thresholds.json
 _test_proof_coverage: _proof_coverage_reports
 	target/release/proof-coverage-sum --ratchet $(PROOF_COVERAGE_FLOOR) $(PROOF_COVERAGE_DIR)
 	target/release/proof-coverage kinds
+	cargo test --quiet --manifest-path src/toolchain/Cargo.toml -p osprey-proof-coverage --test proof_coverage -- --ignored
 
 _proof_coverage_reports: _proof_coverage_tools
 	OSPREY_PREBUILT=1 bash scripts/proof/score-run.sh $(if $(SCORE_PARTS),--join $(SCORE_PARTS))

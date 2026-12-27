@@ -6,10 +6,10 @@
 //! statements it contradicts (`proof-guard/Breaks.lean`).
 
 use crate::break_ir;
-use crate::evidence;
 use crate::gates::Gate;
 use crate::report::Function;
 use crate::signatures::Counted;
+use crate::{answers, evidence};
 use records::Record;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -245,6 +245,31 @@ pub fn contradicted(repo: &Path, module: &str) -> Result<Vec<Contradicted>, Stri
             })
         })
         .collect())
+}
+
+/// The same for a proof about a Lean source, without what a theorem with a hole
+/// has noticed [PROOF-GUARD-HOLES]: nothing about the definition where it leaves
+/// inputs out, and nothing about one that it does not name.
+///
+/// # Errors
+/// When the run has not broken it, or has not asked which inputs it leaves out.
+pub fn noticed(repo: &Path, module: &str) -> Result<Vec<Contradicted>, String> {
+    let named = answers::lines(repo, module, "about")?;
+    let holes = answers::holes(repo, module)?;
+    let mut found = contradicted(repo, module)?;
+    found.retain(|one| {
+        let is = |full: &String| full.rsplit('.').next() == Some(&one.definition);
+        let mut its = holes
+            .iter()
+            .filter(|hole| hole.theorem == one.theorem)
+            .peekable();
+        its.peek().is_none()
+            || (named
+                .iter()
+                .any(|(theorem, code)| *theorem == one.theorem && code.iter().any(is))
+                && !its.any(|hole| is(&hole.definition)))
+    });
+    Ok(found)
 }
 
 /// The same for a gate that proves compiled code, or nothing when no step of the

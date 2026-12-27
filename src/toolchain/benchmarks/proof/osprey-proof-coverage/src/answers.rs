@@ -110,6 +110,34 @@ fn says(repo: &Path, module: &str, what: &str, theorem: &str) -> Result<bool, St
         .any(|(one, _)| one == theorem))
 }
 
+/// A definition that a theorem says nothing about for some inputs, and never tells.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hole {
+    /// The theorem, with its namespace.
+    pub theorem: String,
+    /// The definition, with its namespace.
+    pub definition: String,
+    /// At which input.
+    pub place: String,
+}
+
+/// Every hole in the theorems of `module` [PROOF-GUARD-HOLES].
+///
+/// # Errors
+/// When the guard has not answered in this run.
+pub fn holes(repo: &Path, module: &str) -> Result<Vec<Hole>, String> {
+    let hole = |(theorem, rest): (String, Vec<String>)| {
+        let mut rest = rest.into_iter();
+        Some(Hole {
+            theorem,
+            definition: rest.next()?,
+            place: rest.next()?,
+        })
+    };
+    let found = lines(repo, module, "hole")?;
+    Ok(found.into_iter().filter_map(hole).collect())
+}
+
 /// Each theorem on a line that starts with `what`, and the names after it.
 ///
 /// # Errors

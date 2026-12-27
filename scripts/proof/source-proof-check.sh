@@ -20,6 +20,14 @@ try_break() {
     | awk -v at="${5%%/*}"$'\t'"${5#*/}" '{print at "\t" $0}' > "$dir/answers"
 }
 
+# inputs_of PROOFS FOLDER: adds to the answer for which numbers no wrong answer of the code makes a theorem false [PROOF-GUARD-HOLES].
+inputs_of() {
+  [ -n "$(asked "$1")" ] || return 0
+  LEAN_PATH="$2:$work:$lean_path" lean --run "$guard/Holes.lean" "$1" "$answers/$1.answer" > "$2/inputs" 2> "$2/inputs.log" \
+    || { cat "$2/inputs.log" >&2; echo "source-proof-check: nobody knows which inputs $1 leaves out" >&2; return 1; }
+  cat "$2/inputs" >> "$answers/$1.answer"
+}
+
 # prepare PROOFS: has Lean check the source and the proofs, asks the auditor, and lists the breaks to try, one on each line.
 prepare() {
   local proofs=$1 source out name namespace
@@ -34,6 +42,7 @@ prepare() {
     unproven "$proofs" "Lean does not accept the source: $(why "$out/source.log")"
   else
     PROOF_GUARD_CLAIMS=1 question "$proofs" "$out" "$name"
+    inputs_of "$proofs" "$out"
   fi
   [ -n "$(asked "$proofs")" ] || return 0
   "$root/target/release/proof-coverage" --repo "$root" breaks "$source" "$out/breaks" 2> "$out/refused" \
@@ -57,7 +66,7 @@ case "${1:-}" in
 esac
 [ $# -gt 0 ] || { mapfile -t all < <(sed -nE 's/^[^#]*\/([A-Za-z]+)\.lean \| proof \| [^|]*\.lean .*/\1/p' "$guard/manifest.txt"); set -- "${all[@]}"; }
 mkdir -p "$work" "$answers" "$root/target/proof/breaks"
-(cd "$guard" && lean -o "$work/Breaks.olean" Breaks.lean)
+(cd "$guard" && lean -o "$work/Sampling.olean" Sampling.lean)
 jobs=$(fitting 3)
 printf '%s\n' "$@" | xargs -P "$jobs" -I{} bash "$0" --prepare {}
 if [ -n "${only_ask:-}" ]; then

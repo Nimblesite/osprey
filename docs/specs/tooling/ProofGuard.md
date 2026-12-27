@@ -151,7 +151,14 @@ The two breaks make different code, and at least one changes the answer for an o
 - a theorem that this run did not find to be about shipped code, that stands on this one, or whose own assumptions fail here
 - a rule that no shipped code calls
 
-A `Given` line that was not there, or named something else, when a signature was made voids that signature. **Not checked:** an assumption hidden in arithmetic, such as a factor that is 0 for some numbers, and whether the named check really makes the assumption true. Both are for the signers to judge.
+A `Given` line that was not there, or named something else, when a signature was made voids that signature. **Not checked:** whether the named check really makes the assumption true. The signers judge it.
+
+**Inputs left out ([PROOF-GUARD-HOLES]):** `(n < 9 ∧ f n = n + 1) ↔ n < 9` and `f (min n 9) = min n 9 + 1` hold for every `n` and say nothing about 10. No list of such shapes is complete, so `Holes.lean` tries it out on every proof about a Lean source. For each input of each definition that a theorem names, it takes one number of every size, from 10 to 2^62. The statement decides which numbers, so nobody can write a theorem around them. The definition then answers wrongly for that one number and for nothing else. When the listed assumptions hold and no wrong answer makes the theorem false, or the theorem never runs the definition on any number of that size, it has a hole:
+
+- A break of that definition no longer counts as noticed by the theorem. A theorem that notices no other break scores zero, and its line says which input it leaves out.
+- A break of a definition that the theorem doesn't name counts only when the theorem has no hole.
+
+The run also writes `undecided`, when Lean can't work out the claim for such a number, and `elsewhere`, when the definition only runs on something that the claim binds itself, such as each cell of a list. Neither is a refusal. Whoever signs such a theorem has to check by hand that it leaves no input out.
 
 **Refused:** a line `# refused: <namespace>: <theorem>, <theorem>: <why>` in the same file takes a theorem out for good, whoever signs it. An auditor writes one for a theorem that breaks the third [rule](#rules-proof-guard-rules). Every break of the code makes a mirror false, so no break can find it. `tree_add_iff` was one: the code says `(groupInSet || parentInSet) && !isSelf && !alreadyInSet`, and the theorem said that it is true exactly when those same conditions hold. A function whose only theorem is refused is unproven.
 
@@ -245,4 +252,4 @@ A model needs a comparison before it needs a theorem. Print its answers, compare
 
 ## Tests [PROOF-GUARD-TESTS]
 
-`make _test_proof_guard` plants fakes and expects each one to be refused for its own reason: `proof-guard.test.sh` in a small repository, for the list and the documents, and `audit.test.sh` in compiled Lean modules, for the three questions. An honest proof beside each group has to pass.
+`make _test_proof_guard` plants fakes and expects each one to be refused for its own reason: `proof-guard.test.sh` in a small repository, for the list and the documents, `audit.test.sh` in compiled Lean modules, for the three questions, and `own-check.test.sh` in a small repository that ships code generated from Lean, for the breaks and the inputs left out. An honest proof beside each group has to pass.

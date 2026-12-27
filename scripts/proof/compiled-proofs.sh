@@ -121,7 +121,7 @@ case "${1:-}" in
     ir_lean=$2
     shift 2
     [ $# -gt 0 ] || { mapfile -t all < <(gates); set -- "${all[@]}"; }
-    (cd "$guard" && lean -o "$work/Breaks.olean" Breaks.lean)
+    (cd "$guard" && lean -o "$work/Sampling.olean" Sampling.lean)
     mkdir -p "$root/target/proof/breaks"
     for gate in "$@"; do "$root/target/release/proof-coverage" --repo "$root" break-ir "$gate" "$work/$gate/breaks"; done
     # First one ordinary input of each function. Nothing else can prove a function for every input when no theorem notices that,

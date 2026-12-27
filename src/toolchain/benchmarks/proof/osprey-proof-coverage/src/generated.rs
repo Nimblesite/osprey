@@ -376,7 +376,7 @@ fn definitions(
     for proof in &proofs {
         let module = stem(&proof.path);
         let sound = answers::general(repo, module)?;
-        let made_false = breaks::contradicted(repo, module)?;
+        let made_false = breaks::noticed(repo, module)?;
         for one in made_false {
             if !sound.contains(&one.theorem) {
                 continue;

@@ -47,7 +47,17 @@ fn listed() -> Vec<String> {
     names
 }
 
+/// The functions whose proof passes and lacks only signatures.
+fn waiting(report: &Value) -> Vec<String> {
+    let all = field(report, "functions").as_array().into_iter().flatten();
+    all.filter(|f| f.get("unsigned").is_some())
+        .filter_map(|f| field(f, "name").as_str().map(str::to_owned))
+        .collect()
+}
+
+/// `make _test_proof_coverage` runs it on the score that it has just made.
 #[test]
+#[ignore = "reads a whole score run, from zero; make _test_proof_coverage makes one and runs this"]
 fn every_runtime_function_of_the_table_is_reported_with_its_proof() {
     let root = repo();
     let report = json(&run(
@@ -63,6 +73,7 @@ fn every_runtime_function_of_the_table_is_reported_with_its_proof() {
     let all = functions(&report);
     let mut proved: Vec<String> = picked(&report).into_iter().map(|(n, _)| n).collect();
     proved.extend(all.iter().filter(|f| !f.2.is_empty()).map(|f| f.0.clone()));
+    proved.extend(waiting(&report));
     for name in &wanted {
         assert!(
             proved.contains(name),

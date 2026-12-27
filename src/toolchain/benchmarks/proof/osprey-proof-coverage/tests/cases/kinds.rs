@@ -43,8 +43,12 @@ const CALLERS: &str = "module Tiny
     all x = Math::through x + Math::emptyTheorem x + Math::oneBreakMissed x + Math::onlyALemma x
 ";
 
-/// The proof file itself says nothing here: the guard and the breaks answer.
-const THEOREMS: &str = "import Math\n";
+/// The proof file only names its theorems here: the guard and the breaks answer.
+const THEOREMS: &str = "import Math
+theorem twice_adds : True := trivial
+theorem keeps : True := trivial
+theorem empty : True := trivial
+";
 const ANSWER: &str = "shipped\tmath
 about\ttwice_adds\ttiny.Math.twice
 about\tkeeps\ttiny.Math.through\ttiny.Math.helper
@@ -74,13 +78,19 @@ fn manifest(proof_kind: &str) -> String {
 }
 
 fn package() -> PathBuf {
+    package_that(ANSWER)
+}
+
+/// The same when the guard gives this answer.
+fn package_that(answer: &str) -> PathBuf {
     let repo = fixture(&[
         ("scripts/proof/compiled-proofs.txt", ""),
         (MANIFEST, &manifest("proof")),
         (PROOFS, THEOREMS),
-        ("target/proof/answers/MathProofs.answer", ANSWER),
+        ("target/proof/answers/MathProofs.answer", answer),
         ("target/proof/breaks/MathProofs.txt", &breaks()),
         ("src/osprey/packages/tiny/src/math.lean", MATH),
+        ("scripts/proof/release-builds.txt", "t | t | clang\n"),
         ("src/osprey/packages/tiny/src/tiny.ospml", CALLERS),
         (
             "src/osprey/packages/tiny/src/deep/tool.py",
@@ -300,4 +310,47 @@ fn a_crate_counts_what_its_build_generates_as_the_rust_that_runs() {
         0,
         "a model proves no crate"
     );
+}
+
+/// [PROOF-GUARD-HOLES] `(n < 9 ∧ f n = …) ↔ n < 9` is false on broken code, and tells nothing about 10.
+#[test]
+fn a_theorem_that_leaves_inputs_out_without_saying_so_shows_nothing() {
+    let answer = |more: &str| {
+        let repo = package_that(&format!("{ANSWER}{more}"));
+        let kinds = run(MEASURE, &repo, &["kinds"]);
+        (
+            measured(&repo),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&kinds.stdout),
+                String::from_utf8_lossy(&kinds.stderr)
+            ),
+        )
+    };
+    let proven = |report: &serde_json::Value, name: &str| !function(report, name).1.is_empty();
+    let all = "holds\ttwice_adds\ttiny.Math.twice\t\nholds\tkeeps\ttiny.Math.through\t\n";
+    let (report, kinds) = answer(all);
+    assert!(["twice", "through", "helper"]
+        .iter()
+        .all(|f| proven(&report, f)));
+    assert!(kinds.contains("twice_adds: counts: generated"), "{kinds}");
+
+    // One hole costs only its own theorem, and that one is told why.
+    let place = "no wrong answer makes it false where input 1 is 57";
+    let (report, kinds) = answer(&format!("hole\ttwice_adds\ttiny.Math.twice\t{place}\n"));
+    assert!(!proven(&report, "twice"));
+    assert!(proven(&report, "through") && proven(&report, "helper"));
+    let why = format!(
+        "it says nothing about some inputs of tiny.Math.twice, and no assumption tells: {place}"
+    );
+    assert!(
+        kinds.contains("twice_adds: explanatory: explanatory, does not pass the tool"),
+        "{kinds}"
+    );
+    assert!(kinds.contains(&why), "{kinds}");
+
+    // The theorem still speaks for the other definition that it names.
+    let (report, kinds) = answer(&format!("hole\tkeeps\ttiny.Math.through\t{place}\n"));
+    assert!(!proven(&report, "through") && proven(&report, "helper") && proven(&report, "twice"));
+    assert!(kinds.contains("keeps: counts: generated"), "{kinds}");
 }
