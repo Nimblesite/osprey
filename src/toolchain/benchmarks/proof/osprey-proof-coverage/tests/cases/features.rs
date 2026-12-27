@@ -58,8 +58,11 @@ define i64 @k(i64 %a, i1 %b) {
 define i64 @t(i64 %a, i1 %b) {
   ret i64 %a
 }
+define i64 @n(i64 %a, i1 %b) {
+  ret i64 %a
+}
 ";
-const BROKEN: [(&str, &str); 3] = [("f", "f"), ("k", "k"), ("t", "t")];
+const BROKEN: [(&str, &str); 4] = [("f", "f"), ("k", "k"), ("t", "t"), ("n", "n")];
 
 fn measured(theorem: &str, ties: &str) -> Result<Report, String> {
     measured_in(PROGRAM, theorem, ties)
@@ -78,7 +81,7 @@ fn measured_in(program: &str, theorem: &str, ties: &str) -> Result<Report, Strin
         (TIES, ties),
         (
             "target/proof/answers/P.answer",
-            "about\tf\tEmittedP.f\nabout\tk\tEmittedP.k\nabout\tt\tEmittedP.t\n",
+            "about\tf\tEmittedP.f\nabout\tk\tEmittedP.k\nabout\tt\tEmittedP.t\nabout\tn\tEmittedP.n\n",
         ),
         (
             "target/proof/compiled/g/emitted/EmittedP.lean",
@@ -106,16 +109,20 @@ fn about(binders: &str, arguments: &str, answer: &str) -> String {
     let one = |f: &str| {
         format!("theorem {f} {binders} :\n    run EmittedP.«{f}(i64,i1)» {arguments} = {answer} := by rfl\n")
     };
-    one("f") + &one("k") + &one("t")
+    one("f") + &one("k") + &one("t") + &one("n")
 }
 
 /// A program with one function for each form of `||`.
-const PROGRAM: &str = "fn f(a, b) = a || b\nfn k(a, b) = a || true\nfn t(a, b) = try (a || b)\n";
+const PROGRAM: &str = "fn f(a, b) = a || b\nfn k(a, b) = a || true\nfn t(a, b) = try (a || b)\nfn n(a, b) = a || false\n";
 /// The same for `+` of `int`, which has forms inside `try` as well.
-const SUMS: &str = "fn f(a, b) = a + b\nfn k(a, b) = a + 7\nfn t(a, b) = try (a + b)\n";
+const SUMS: &str =
+    "fn f(a, b) = a + b\nfn k(a, b) = a + 7\nfn t(a, b) = try (a + b)\nfn n(a, b) = try (a + 7)\n";
 const TIE: &str = "|| bool | variables | f(i64,i1) | g\n\
-                   || bool | constant | k(i64,i1) | g\n\
-                   || bool | wasm32 | f(i64,i1) | w\n";
+                   || bool | constant true | k(i64,i1) | g\n\
+                   || bool | constant false | n(i64,i1) | g\n\
+                   || bool | wasm32 variables | f(i64,i1) | w\n\
+                   || bool | wasm32 constant true | k(i64,i1) | w\n\
+                   || bool | wasm32 constant false | n(i64,i1) | w\n";
 
 #[test]
 fn every_feature_is_in_the_total_and_only_a_backed_line_proves_one() {
@@ -196,7 +203,7 @@ fn a_feature_proven_in_only_one_of_its_forms_is_unproven() {
         );
         assert_eq!(report.total_lines, 140, "it stays in the total");
         let or = report.functions.iter().find(|f| f.name == "|| bool");
-        assert_eq!(or.map(|f| f.forms.len()), Some(2), "{or:?}");
+        assert_eq!(or.map(|f| f.forms.len()), Some(5), "{or:?}");
     }
     let only_try = measured_in(SUMS, &every, "+ int | try variables | t(i64,i1) | g\n");
     assert_eq!(only_try.expect("the line is backed").verified_lines, 0);
@@ -214,8 +221,8 @@ fn a_feature_proven_in_only_one_of_its_forms_is_unproven() {
             "k(i64,i1) is not `try constant`",
         ),
         (
-            "+ int | wasm32 | f(i64,i1) | g\n",
-            "f(i64,i1) is not `wasm32`",
+            "+ int | wasm32 variables | f(i64,i1) | g\n",
+            "f(i64,i1) is not `wasm32 variables`",
         ),
         (
             "+ int | variables | f(i64,i1) | w\n",
@@ -237,6 +244,65 @@ fn a_feature_proven_in_only_one_of_its_forms_is_unproven() {
         let refused = measured_in(SUMS, &every, tie).expect_err(why);
         assert!(refused.contains(why), "{why}: {refused}");
     }
+}
+
+/// `x < 42` is one program of 2^64. A theorem about it settles no other constant, natively or on wasm32.
+#[test]
+fn a_function_with_one_constant_is_never_every_constant() {
+    let every = about("(a : Int) (b : Bool)", "[.int a, flag b]", ".ok a");
+    for (tie, name) in [
+        ("+ int | constant | k(i64,i1) | g\n", "k"),
+        ("+ int | try constant | n(i64,i1) | g\n", "n"),
+        ("+ int | wasm32 constant | k(i64,i1) | w\n", "k"),
+        ("+ int | wasm32 try constant | n(i64,i1) | w\n", "n"),
+    ] {
+        let refused = measured_in(SUMS, &every, tie).expect_err(tie);
+        let why = format!("{name} holds one constant, 7, and `constant` is every constant");
+        assert!(refused.contains(&why), "{tie}: {refused}");
+    }
+    for (tie, why) in [
+        (
+            "|| bool | constant | k(i64,i1) | g\n",
+            "has no form constant",
+        ),
+        (
+            "|| bool | constant false | k(i64,i1) | g\n",
+            "k(i64,i1) is not `constant false`",
+        ),
+        (
+            "|| bool | constant true | f(i64,i1) | g\n",
+            "f(i64,i1) is not `constant true`",
+        ),
+        (
+            "|| bool | constant true | k(i64,i1) | w\n",
+            "k(i64,i1) is not `constant true`",
+        ),
+        (
+            "|| bool | wasm32 constant true | k(i64,i1) | g\n",
+            "k(i64,i1) is not `wasm32 constant true`",
+        ),
+        ("|| bool | wasm32 | f(i64,i1) | w\n", "has no form wasm32"),
+    ] {
+        let refused = measured(&every, tie).expect_err(why);
+        assert!(refused.contains(why), "{why}: {refused}");
+    }
+}
+
+/// The variables alone, proven natively and on wasm32, leave the constants of both out.
+#[test]
+fn an_int_operator_without_its_constants_is_unproven() {
+    let every = about("(a : Int) (b : Bool)", "[.int a, flag b]", ".ok a");
+    let program = "fn f(a, b) = a < b\n";
+    let ties = "< int | variables | f(i64,i1) | g\n< int | wasm32 variables | f(i64,i1) | w\n";
+    let report = measured_in(program, &every, ties).expect("both lines are backed");
+    let less = report
+        .functions
+        .iter()
+        .find(|f| f.name == "< int")
+        .expect("a feature");
+    assert_eq!(less.forms, ["variables", "wasm32 variables"]);
+    assert!(less.proofs.is_empty(), "{less:?}");
+    assert_eq!(report.verified_lines, 0);
 }
 
 #[test]
@@ -327,8 +393,8 @@ fn a_function_is_tied_to_the_one_thing_it_uses() {
         ("builtin intDiv", "size(a)"),
     ] {
         let program = format!("fn f(a, b) = {body}\n");
-        for form in ["variables", "wasm32"] {
-            let gate = if form == "wasm32" { "w" } else { "g" };
+        for form in ["variables", "wasm32 variables"] {
+            let gate = if form.starts_with("wasm32") { "w" } else { "g" };
             let tie = format!("{feature} | {form} | f(i64,i1) | {gate}\n");
             let refused = measured_in(&program, &every, &tie).expect_err(body);
             let why = format!("f is not `{feature}` alone");
