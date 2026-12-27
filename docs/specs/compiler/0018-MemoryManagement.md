@@ -318,6 +318,12 @@ The `[MEM-REUSE-FIELD]` row shows why the rule may not name a shape. A fold whos
 - **Fibers.** The count is read under the same rules as a release ([MEM-FIBER-ISOLATION]). A value another fiber can reach has a second owner, so it is copied.
 - **Backends.** `arc` tests the count. `ownership` never tests: an accepted program has one owner, so every shape it accepts in the table is reused. `gc` keeps no counts and reuses only where the compiler knows without asking, as list accumulators do now.
 
+#### One definition of the rule [MEM-REUSE-RULE]
+
+Reuse is correct by construction. Whether a block may be reused is a small question about a count, a layout word and two sizes, so it is written once, in Lean, with its safety theorems beside it. The C the runtime runs and the Rust the compiler runs are generated from that definition, and a build whose copy differs from the generator's output fails. Nobody writes the rule a second time by hand.
+
+What can't be generated, such as the code that moves fields and the pass that pairs an old value with a new one, is hard linked: the theorem is about the IR the shipped compiler emitted or the runtime was compiled to ([IR-LEAN](../tooling/IrToLean.md)), and a changed instruction makes it fail. A theorem about a separate model of that code does not count.
+
 #### How reuse is checked [MEM-REUSE-CHECK]
 
 The runtime counts the blocks a program asks for, under the same switch as the live-block count. CI compiles real programs, runs them and compares that count with the table: a figure above it fails, and the recorded figures only go down. Output, timing and leak checks cannot see a missing reuse, so none of them stands in for this one. Each row runs in every variant that must not matter: other field types and more fields, the step inlined and as a named function, an annotated and a generic one, and each flavor that can spell it. Each row also runs with a second owner, where the program must copy and the old value must read back unchanged.

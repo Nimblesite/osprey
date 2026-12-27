@@ -76,7 +76,7 @@ Then, in this order:
 
 ### 2a. In-place memory reuse
 
-🛑 **Overdue.** Reuse is the second half of the design Osprey's ARC follows, and only list and map loops have it. [In-place reuse](safety/memory-safety-and-compile-time-ownership.md#in-place-reuse-mem-reuse) lists nine steps in order, and the [table of cases](../specs/compiler/0018-MemoryManagement.md#what-must-be-reused-mem-reuse-shapes) says how many blocks each may take. Root: [#806](https://github.com/Nimblesite/osprey/issues/806). It finishes the memory backend Osprey already ships, so stabilization mode does not hold it back, and a step too large for one session is split and continued, never parked. The workstream is empty when every row of the table is at its required figure in CI.
+🛑 **Overdue.** Reuse is the second half of the design Osprey's ARC follows, and only list and map loops have it. [In-place reuse](safety/memory-safety-and-compile-time-ownership.md#in-place-reuse-mem-reuse) lists ten steps in order, and the [table of cases](../specs/compiler/0018-MemoryManagement.md#what-must-be-reused-mem-reuse-shapes) says how many blocks each may take. Root: [#806](https://github.com/Nimblesite/osprey/issues/806). It finishes the memory backend Osprey already ships, so stabilization mode does not hold it back, and a step too large for one session is split and continued, never parked. The workstream is empty when every row of the table is at its required figure in CI.
 
 ### 3. Gates that tell the truth
 
@@ -151,6 +151,8 @@ The user wants these five after everything above, in this order:
 3. [Complexity costs](proofs/contracts-and-verified-code.md#phase-8-units-secrets-and-costs-verify-later) (8.3).
 4. [Automatic differentiation](targets/gpu-and-sized-numerics.md#gpu-computation-and-graphics-backends).
 5. [FPGA circuits](targets/compile-targets-and-code-generation.md#targets-outside-this-repository-target-external).
+
+🛑 **Correct by construction.** Each is generated from its proven definition, and the parts that can't be are hard linked to the code that ships. Each item says which is which.
 
 🛑 **None of them may touch structural typing.** They add no kind of type, no subtyping and no exception to how types are compared ([TYPES-DISCIPLINE-STRUCTURAL](../specs/language/0050-TypeDisciplines.md#the-existing-language-is-untouched-types-discipline-no-harm)). Each item says what fits that rule and what does not. What does not fit is not built.
 
