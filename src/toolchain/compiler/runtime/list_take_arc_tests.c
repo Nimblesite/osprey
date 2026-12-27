@@ -261,9 +261,9 @@ static void t_string_length_is_the_owned_length(void) {
   CHECK(empty != NULL);
   *empty = 0;
   CHECK(osp_mem_string_length(empty) == 0);
-  CHECK(osp_alloc_tagged(0, OSP_MEM_STRING) == NULL);
-  CHECK(osp_alloc_tagged(-1, OSP_MEM_STRING) == NULL);
-  CHECK(osp_alloc_tagged((int64_t)UINT32_MAX + 1, OSP_MEM_STRING) == NULL);
+  CHECK(osp_try_alloc_tagged(0, OSP_MEM_STRING) == NULL);
+  CHECK(osp_try_alloc_tagged(-1, OSP_MEM_STRING) == NULL);
+  CHECK(osp_try_alloc_tagged((int64_t)UINT32_MAX + 1, OSP_MEM_STRING) == NULL);
   enum { LONG = (1 << 20) + 1 };
   char *long_text = osp_alloc_tagged(LONG, OSP_MEM_STRING);
   CHECK(long_text != NULL);

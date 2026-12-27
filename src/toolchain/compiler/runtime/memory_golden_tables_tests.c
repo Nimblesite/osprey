@@ -45,8 +45,8 @@ void t_kind_table_exact(void) {
     osp_release(p);
     at_floor();
   }
-  CHECK(osp_alloc_tagged(0, OSP_MEM_STRING) == NULL);
-  CHECK(osp_alloc_tagged(-1, OSP_MEM_STRING) == NULL);
+  CHECK(osp_try_alloc_tagged(0, OSP_MEM_STRING) == NULL);
+  CHECK(osp_try_alloc_tagged(-1, OSP_MEM_STRING) == NULL);
   at_floor();
   char *text = osp_alloc_tagged(1, OSP_MEM_STRING);
   CHECK(text != NULL && osp_mem_string_length(text) == 0);

@@ -154,10 +154,11 @@ void t_libc_shape_tables(void) {
   for (size_t b = 0; b < 16; b++) CHECK(freed[b] == 0x5C);
 }
 
-// The two entries a string comes through: the tagged one compiled code calls
-// and the direct one of the string runtime.
+// The two entries a string comes through: the tagged one, which answers NULL
+// for a refused size (compiled code reaches it through osp_alloc_tagged, which
+// ends the run instead), and the direct one of the string runtime.
 static char *string_through(int direct, int64_t size) {
-  return direct ? osp_alloc_string((size_t)size) : osp_alloc_tagged(size, OSP_MEM_STRING);
+  return direct ? osp_alloc_string((size_t)size) : osp_try_alloc_tagged(size, OSP_MEM_STRING);
 }
 
 // `fill` in every byte but a NUL in the middle: the length has to come from
@@ -178,6 +179,30 @@ static void check_string_keeps_length_and_bytes(int direct, int64_t length, char
   osp_collect();
   CHECK(osp_mem_string_length(owned) == length - 1);
   CHECK(memcmp(owned, expected, (size_t)length) == 0);
+}
+
+// [MEM-REFUSED-STOP] Compiled code stores into its block with no branch for a
+// refusal, so both of its entries end the run with the memory status, naming
+// the request, for every size the heap refuses; nothing is handed back.
+static int compiled_refusal_status(int noinit, int64_t size, int64_t meta) {
+  int status = 0;
+  (void)fflush(NULL);
+  pid_t child = fork();
+  CHECK(child >= 0);
+  if (child == 0) {
+    (void)fclose(stderr);
+    void *block = noinit ? osp_alloc_tagged_noinit(size, meta) : osp_alloc_tagged(size, meta);
+    _exit(block == NULL ? 2 : 0); // reached only when the entry returned
+  }
+  CHECK(waitpid(child, &status, 0) == child);
+  return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+void t_compiled_refusal_stops(void) {
+  static const int64_t refused[] = {0, -1, INT64_MIN, INT64_MAX, (int64_t)UINT32_MAX + 1};
+  for (size_t i = 0; i < 2 * (sizeof refused / sizeof refused[0]); i++) {
+    CHECK(compiled_refusal_status(i % 2, refused[i / 2], OSP_MEM_STRING) == 71);
+  }
+  CHECK(compiled_refusal_status(0, 24, OSP_MEM_RAW) == 0 && compiled_refusal_status(1, 9, OSP_MEM_STRING) == 0);
 }
 
 // [PORT-STRING-NUL-OWNERSHIP] a STRING block's extent is its allocation minus

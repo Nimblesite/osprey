@@ -180,7 +180,7 @@ static unsigned char *hex_bytes(const char *hex, size_t *length) {
 // ordinary runtime value.
 static char *bytes_hex(const unsigned char *bytes, size_t length) {
   static const char digits[] = "0123456789abcdef";
-  char *hex = osp_alloc_tagged((int64_t)(length * 2 + 1), 0);
+  char *hex = osp_try_alloc_tagged((int64_t)(length * 2 + 1), 0);
   if (!hex) {
     return NULL;
   }
@@ -341,7 +341,7 @@ char *osprey_net_local_address(char *host, int64_t port) {
     inet_ntop(AF_INET, &local.sin_addr, text, sizeof text);
   }
   close_fd(fd);
-  char *copy = osp_alloc_tagged((int64_t)strlen(text) + 1, 0);
+  char *copy = osp_try_alloc_tagged((int64_t)strlen(text) + 1, 0);
   if (copy) {
     memcpy(copy, text, strlen(text) + 1);
   }

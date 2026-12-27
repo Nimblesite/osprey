@@ -175,7 +175,7 @@ static int owned_text_length(void) {
   valid = valid && osp_mem_string_length(text) == 9;
   osp_release(text);
   valid = valid && osp_mem_string_length(text) == -1 &&
-          osp_alloc_tagged(0, OSP_MEM_STRING) == NULL;
+          osp_try_alloc_tagged(0, OSP_MEM_STRING) == NULL;
   printf("owned text length survives NUL/retain/drop: %s\n", valid ? "PASS" : "FAIL");
   return valid ? 0 : 1;
 }

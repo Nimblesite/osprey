@@ -103,7 +103,7 @@ __attribute__((constructor)) static void handle_lifetime_register(void) {
 // has no failure branch for one, so a refusal stops the run by `site`
 // [MEM-REFUSED-STOP].
 static HeldHandle *held_handle_new(int64_t meta, const char *site) {
-  HeldHandle *handle = osp_alloc_tagged_noinit(sizeof(HeldHandle), meta);
+  HeldHandle *handle = osp_try_alloc_tagged_noinit(sizeof(HeldHandle), meta);
   if (!handle) {
     osp_alloc_refused(site, sizeof(HeldHandle));
   }
