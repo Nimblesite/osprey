@@ -62,6 +62,22 @@ The runner is the make target or script that checks the proof in CI. It calls `p
 
 A theorem that fails the second or third question may stay only as a step in the proof of one that passes. A proof may not import a `tool`, a `fixture`, an `explains` or a `condemned` file, because nobody questions those. When there are theorems about a `source` file, each of its definitions has to appear in one. Lean cannot look inside its own `Float` functions, so the guard prints the definitions built on them as not proved.
 
+## What a proof is really about [PROOF-GUARD-KIND]
+
+The line in `manifest.txt` says what a proof is meant to be. It is never taken as the answer. The guard works the answer out from what the compiled theorem depends on:
+
+- **Correct by construction:** it depends on the Lean file that shipped code is generated from.
+- **Emitted IR:** it depends on the module translated from real IR in this run.
+- **Explanatory:** it depends on neither. It is about a model, whatever its line, its comments or its name say. Naming real code in a comment, importing it without using it, or proving something that stays true when the code is taken away does not change that.
+
+An explanatory proof may stay as a design goal. It proves nothing about the real code, so no score counts it and no document may cite it as evidence.
+
+- CI fails when the line and the answer disagree, in both directions: a model listed as a proof of real code, and a proof of real code listed as explanatory.
+- [The scores](ProofCoverage.md) count what the guard answered, not what the line says. A theorem without an answer counts for nothing.
+- The guard is tested with planted fakes. Among them are a model listed as real, and a proof that mentions real code and does not depend on it.
+
+**Status:** a model listed as a proof of real code already fails ([PROOF-GUARD-AUDIT](#what-lean-is-asked-proof-guard-audit)). Not built yet: the check of files listed as explanatory, and scores that read the guard's answer.
+
 ## The library under the proofs [PROOF-GUARD-LEMMAS]
 
 The proofs of emitted code run on shared rules: how LLVM's instructions, memory and the runtime calls behave ([IR to Lean](IrToLean.md)). Theorems about those rules alone prove nothing about the compiler, so they are listed as `lemmas` and no document may cite them as a proof.
@@ -127,6 +143,8 @@ A model needs a comparison before it needs a theorem. Print its answers, compare
 
 - **Whether a theorem says enough.** A theorem about one input passes when it is true of the real code. Read the statement.
 - **Whether a comparison is a good one.** For `replays` it checks that a script runs the model or that a test reads its table. How many cases are compared, and whether a wrong model fails, is up to the script. The scripts in this repository plant mistakes to show that.
+- **Whether the statement is the one that matters.** The guard sees that a theorem depends on the real code. It can't see that the theorem says something useful, or that its words match the sentence in a document.
+- **Mistakes in what is trusted.** A wrong rule in the generator, in the IR translator or in the meaning given to an instruction makes a proof look tied to code that behaves differently.
 - **Whether a gate emitted the right program.** The guard questions the module the gate hands it.
 - **A lemma that leaves no trace.** Lean's simplifier applies a theorem proved by `rfl` without writing it into the proof, so the guard calls such a lemma unused. Write it in place: `simp only [show a = b from rfl]`.
 - **What a `fixture` or `tool` line hides.** Those files are not questioned, so a proof listed there by mistake is found by reading the list. No proof may import them and no document may cite them.

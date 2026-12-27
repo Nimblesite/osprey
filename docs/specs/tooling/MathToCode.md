@@ -10,7 +10,7 @@ Record a less readable Osprey expression in the [ML notation specification](../l
 
 ### Correct by construction [CORRECT-BY-CONSTRUCTION]
 
-A proof is about the code that ships, or it proves nothing about Osprey. Every proof is one of three kinds, and a tool can tell them apart.
+A proof is about the code that ships, or it proves nothing about Osprey. Every proof is one of three kinds. A tool works out which one from what the proof depends on ([PROOF-GUARD-KIND](ProofGuard.md#what-a-proof-is-really-about-proof-guard-kind)), and never takes the marker's word for it.
 
 1. **Correct by construction.** The code that ships is generated from the definition that the theorem is about. That code may be part of the compiler, a package, or the IR that the compiler emits. The two cannot drift apart, and CI fails when the generated code is not what the generator writes. The generator, everything that compiles its output and the meaning it gives each operation are trusted, and a claim about generated code names them.
 2. **Proof of emitted IR.** The theorem is about the IR that the compiler really emits, or that Clang makes of the shipped C runtime. [IR to Lean](IrToLean.md) translates that IR on every run, so the proof fails when the IR changes in a way that breaks it. It proves that IR and nothing else: not the compiler, not other programs, and not inputs the theorem does not name. The translator and the meaning it gives each operation are trusted.
@@ -18,14 +18,19 @@ A proof is about the code that ships, or it proves nothing about Osprey. Every p
 
 The first kind is always preferred. Replacing hand-written code with generated code is worth more work than keeping or deleting a proof about it. Generated code passes the tests that the hand-written code passed and is no slower. Where code cannot be generated yet, prove the emitted IR. A proof that is only about a model is turned into one of the first two kinds wherever that is possible.
 
-An explanatory proof:
+An explanatory proof may stay as a design goal: it says what the code should become. It:
 
 - is marked in the proof itself, so that one command lists every one of them
 - opens with `⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️`, and so does each document that shows it
 - says why the code cannot be generated from it, or its IR proved, yet
 - does not run in CI, and is evidence for no check, count or claim
 
-**The formal verification score counts only the first two kinds.** A proof of emitted IR counts for the functions it covers, and a published figure says which code was measured, so nobody can read it as a proof of the whole compiler. Nothing else enters the percentage. When no code is generated from a proof and no emitted IR is proved, the score is 0%.
+**No score counts an explanatory proof.** There are two formal verification scores, and each counts only the first two kinds, by the tool's answer and not by the marker:
+
+- The **compiler score** is the share of the compiler's own code that is generated from a proof or proven directly.
+- The **emitted IR score** is the share of the IR that Osprey emits, for its runtime and for each language feature, that is proven for any input.
+
+The two are never added or averaged, and a published figure says which one it is. Each is measured against everything, so code that nothing proves stays in the total. A proof about the IR of one example program covers that program only: it is a separate count and raises neither score. A score with nothing proven is 0%.
 
 A check that runs a model beside the real compiler or runtime and compares their answers is a test. These are kept very sparingly: one stays in CI only when it runs on what the compiler really does and catches a real bug that the ordinary tests miss. It is called a test and never enters the score. This does not limit ordinary tests.
 
