@@ -17,6 +17,9 @@ src/toolchain/compiler/runtime/list_rules.lean | source | src/toolchain/compiler
 src/toolchain/benchmarks/proof/tools/ListRulesProofs.lean | proof | src/toolchain/compiler/runtime/list_rules.lean | _test_list_rules_proofs
 scripts/proof/list-rules-agree/Table.lean | tool | prints what Lean computes for each list rule, for the generated C to contradict | _test_list_rules_proofs
 src/toolchain/crates/osprey-lean/tests/c_cases.lean | fixture | src/toolchain/crates/osprey-lean/tests/c_target.rs |
+src/toolchain/compiler/runtime/process_rules.lean | source | src/toolchain/compiler/runtime/process_rules.h |
+src/toolchain/benchmarks/proof/tools/ProcessRulesProofs.lean | proof | src/toolchain/compiler/runtime/process_rules.lean | _test_process_rules_proofs
+scripts/proof/process-rules-agree/Table.lean | tool | prints what Lean computes for each process rule, for the generated C to contradict | _test_process_rules_proofs
 src/toolchain/compiler/runtime/arc_count.lean | source | src/toolchain/compiler/runtime/memory_arc.c |
 src/toolchain/benchmarks/proof/tools/ArcCountProofs.lean | proof | src/toolchain/compiler/runtime/arc_count.lean | _test_arc_count_proofs
 src/toolchain/benchmarks/proof/tools/Int64Facts.lean | lemmas | Int64Facts | _test_interval_proofs

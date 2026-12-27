@@ -269,7 +269,7 @@ _test_proof_guard:
 # [CORRECT-BY-CONSTRUCTION] The Lean theorems about math that ships, checked by the pinned Lean: Overwatch's scores and the
 # interval rules of `@osprey/bounded`, and the compiler's own C record arithmetic and constant folding ([MATH-CODE-RUST]). Each imports the file
 # that the shipped code is generated from.
-.PHONY: _test_overwatch_proofs _test_interval_proofs _test_layout_proofs _test_fold_proofs _test_arc_count_proofs _test_list_rules_proofs
+.PHONY: _test_overwatch_proofs _test_interval_proofs _test_layout_proofs _test_fold_proofs _test_arc_count_proofs _test_list_rules_proofs _test_process_rules_proofs
 _test_overwatch_proofs:
 	bash scripts/proof/source-proofs.sh overwatch src/osprey/packages/overwatch/src/score_math.lean ScoreMathProofs.lean
 	$(call with_proofs,overwatch)/proof-guard.sh --audit _test_overwatch_proofs
@@ -279,7 +279,13 @@ _test_list_rules_proofs:
 	bash scripts/proof/source-proofs.sh list-rules src/toolchain/compiler/runtime/list_rules.lean ListRulesProofs.lean Int64Facts.lean
 	bash scripts/proof/source-breaks.sh list-rules src/toolchain/compiler/runtime/list_rules.lean ListRulesProofs.lean scripts/proof/list-rules-breaks.txt
 	$(call with_proofs,list-rules)/proof-guard.sh --audit _test_list_rules_proofs
-	bash scripts/proof/list-rules-agree.sh
+	bash scripts/proof/rules-agree.sh list_rules osp_list_ OSP_LIST_RULE 100000
+# The process table's, the watchdog's, spawnArgv's and runArgv's rules, held the same way.
+_test_process_rules_proofs:
+	bash scripts/proof/source-proofs.sh process-rules src/toolchain/compiler/runtime/process_rules.lean ProcessRulesProofs.lean Int64Facts.lean
+	bash scripts/proof/source-breaks.sh process-rules src/toolchain/compiler/runtime/process_rules.lean ProcessRulesProofs.lean scripts/proof/process-rules-breaks.txt
+	$(call with_proofs,process-rules)/proof-guard.sh --audit _test_process_rules_proofs
+	bash scripts/proof/rules-agree.sh process_rules osp_ OSP_PROCESS_RULE 20000
 _test_interval_proofs:
 	bash scripts/proof/source-proofs.sh intervals src/osprey/packages/bounded/src/interval_math.lean IntervalMathProofs.lean Int64Facts.lean
 	$(call with_proofs,intervals)/proof-guard.sh --audit _test_interval_proofs
