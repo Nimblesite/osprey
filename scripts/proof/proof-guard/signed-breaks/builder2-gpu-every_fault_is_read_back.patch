@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/gpu_fault_rules.lean
++++ b/src/toolchain/compiler/runtime/gpu_fault_rules.lean
+@@ -33,7 +33,7 @@
+ 
+ /-- Whether the word says a lane failed. -/
+ def faulted (word : Int64) : Bool :=
+-  word != noFault
++  word > noFault
+ 
+ /-- What a launch answers for a fault word. A dispatch that fails answers -1;
+     a kernel's fault answers below that, one number for each kind. -/
