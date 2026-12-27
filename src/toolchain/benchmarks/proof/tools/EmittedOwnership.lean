@@ -1,3 +1,8 @@
+/- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
+
+   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
+   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it, and none here is signed
+   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
 /- [IR-LEAN-EMITTED] Theorems about the functions the compiler emitted for
    single_owner.test.osp. `Emitted` is generated on every run by
    scripts/proof/ir-lean.sh from the compiler's own IR, so each statement is
@@ -65,14 +70,24 @@ def Answers (fuel index : Nat) (args : List Val) (start : St) (result : Seen) : 
 
 /-- `fn grow(xs, x) = listAppend(xs, x)` over scalars: for every list and
     every element, the emitted code returns the longer list, frees the old
-    one exactly once, and leaves nothing else alive. -/
+    one exactly once, and leaves nothing else alive.
+    FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION. THE MODEL IS WRONG HERE:
+    `extListAppendTake` (LlvmSubset/Runtime.lean) always makes a new list and frees the
+    old one. The shipped `osprey_list_append_take` (list_runtime.c) appends in place to a
+    list with one owner and frees nothing: a driver got the same pointer back on 39 of
+    40 calls. "Frees the old one once" is true of the model, not of the runtime. -/
 theorem growScalar (xs : List Val) (x : Int) :
     Answers 4 Emitted.«grow(ptr,i64)» [.ptr 0 0, .int x] (oneList xs false)
       ⟨some (.list (xs ++ [.int x]) false false), [.list (xs ++ [.int x]) false false], 1⟩ :=
   answers_by_ledger seen (holding_good _ St.empty_good) (by kernel_rfl)
 
 /-- The same function over managed elements: the element moves into the new
-    list and is not freed with the old one. -/
+    list and is not freed with the old one.
+    FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION. THE MODEL IS WRONG HERE:
+    `extListAppendTake` (LlvmSubset/Runtime.lean) always makes a new list and frees the
+    old one. The shipped `osprey_list_append_take` (list_runtime.c) appends in place to a
+    list with one owner and frees nothing: a driver got the same pointer back on 39 of
+    40 calls. "Frees the old one once" is true of the model, not of the runtime. -/
 theorem growManaged (xs : List Val) :
     Answers 4 Emitted.«grow(ptr,ptr)» [.ptr 0 0, .ptr 1 0] (holding [(0, .list xs true false), (8, .raw)] St.empty)
       ⟨some (.list (xs ++ [.ptr 1 0]) true false), [.raw, .list (xs ++ [.ptr 1 0]) true false], 1⟩ :=
@@ -80,7 +95,12 @@ theorem growManaged (xs : List Val) :
 
 /-- `growWhen(xs, x, enabled)`: on the growing path the old list is freed
     once and the new one returned; on the other path the list comes back
-    untouched and nothing is freed. -/
+    untouched and nothing is freed.
+    FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION. THE MODEL IS WRONG HERE:
+    `extListAppendTake` (LlvmSubset/Runtime.lean) always makes a new list and frees the
+    old one. The shipped `osprey_list_append_take` (list_runtime.c) appends in place to a
+    list with one owner and frees nothing: a driver got the same pointer back on 39 of
+    40 calls. "Frees the old one once" is true of the model, not of the runtime. -/
 theorem growWhen (xs : List Val) (x : Int) (enabled : Bool) :
     Answers 16 Emitted.«growWhen(ptr,i64,i1)» [.ptr 0 0, .int x, .int (if enabled then 1 else 0)] (oneList xs false)
       (if enabled then ⟨some (.list (xs ++ [.int x]) false false), [.list (xs ++ [.int x]) false false], 1⟩

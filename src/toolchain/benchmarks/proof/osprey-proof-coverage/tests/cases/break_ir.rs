@@ -1,0 +1,103 @@
+//! [PROOF-COVERAGE-BROKEN] What each break of compiled code does to it.
+
+use osprey_proof_coverage::break_ir::of;
+
+const IR: &str = "define dso_local range(i32 0, 2) i32 @rule(ptr noundef %0, i1 %1, i64 noundef %2) local_unnamed_addr #0 {
+  %4 = icmp eq i64 %2, 9
+  br i1 %4, label %5, label %6
+
+5:
+  store i32 1, ptr %0, align 4
+  tail call void @llvm.lifetime.start.p0(i64 4, ptr %0)
+  tail call void @llvm.memset.p0.i64(ptr %0, i8 0, i64 4, i1 false)
+  ret i32 7
+
+6:
+  ret i32 %4
+}
+
+define i8* @link(i8* %a) {
+  ret i8* %a
+}
+
+define i1 @flag(i1 %a) {
+  ret i1 %a
+}
+
+define double @half(double %a) {
+  ret double %a
+}
+
+define void @nothing() {
+  ret void
+}
+";
+
+fn names(function: &str) -> Vec<String> {
+    let breaks = of(IR, function).unwrap_or_default();
+    breaks.into_iter().map(|b| b.name).collect()
+}
+
+fn text(function: &str, name: &str) -> String {
+    let breaks = of(IR, function).unwrap_or_default();
+    let mut its = breaks.into_iter().filter(|b| b.name == name);
+    its.next().map(|b| b.text).unwrap_or_default()
+}
+
+#[test]
+fn every_answer_and_every_effect_of_a_function_is_broken() {
+    assert_eq!(
+        names("rule"),
+        [
+            "everywhere",
+            "at-5",
+            "at-23456",
+            "at-1",
+            "without-1",
+            "without-2"
+        ]
+    );
+    let everywhere = text("rule", "everywhere");
+    assert!(
+        everywhere.starts_with("define dso_local i32 @rule("),
+        "{everywhere}"
+    );
+    for line in [
+        "  %osprey.other.8 = xor i32 7, 1\n  ret i32 %osprey.other.8\n",
+        "  %osprey.other.11 = xor i32 %4, 1\n  ret i32 %osprey.other.11\n",
+    ] {
+        assert!(everywhere.contains(line), "{line} in {everywhere}");
+    }
+    let at = text("rule", "at-23456");
+    assert!(
+        at.contains("  %osprey.only.8 = icmp eq i64 %2, 23456\n"),
+        "{at}"
+    );
+    assert!(
+        at.contains("select i1 %osprey.only.8, i32 %osprey.other.8, i32 7\n"),
+        "{at}"
+    );
+    let (first, second) = (text("rule", "without-1"), text("rule", "without-2"));
+    assert!(
+        !first.contains("store i32") && first.contains("memset"),
+        "{first}"
+    );
+    assert!(
+        second.contains("store i32") && !second.contains("memset"),
+        "{second}"
+    );
+    assert!(
+        second.contains("lifetime"),
+        "a lifetime says nothing about the answer"
+    );
+}
+
+#[test]
+fn each_type_of_answer_has_another_one() {
+    assert_eq!(names("link"), ["everywhere"]);
+    assert!(text("link", "everywhere").contains("select i1 true, i8* null, i8* null\n"));
+    assert!(text("flag", "everywhere").contains("xor i1 %a, true"));
+    assert!(text("half", "everywhere").contains("fadd double %a, 1.0"));
+    assert_eq!(names("nothing"), Vec::<String>::new());
+    assert!(of(IR, "absent").is_err());
+}

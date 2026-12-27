@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 # [IR-LEAN-ATOMIC] [CONCURRENCY-FIBER-LIFETIME] Prove when a fiber or a channel
-# is freed, in a build with inlining off, which is NOT THE SHIPPED BUILD. The
-# fiber runtime is compiled with its archive command and inlining off so `held_init`, `held_hold` and `held_release` stay
-# functions of their own; LLVM's importer turns them into MLIR, @osprey/xdsl
-# reads that, and EmittedFiberLifetime.lean proves what each call does and that
-# whatever holders do, the last to let go frees the object and nothing touches
-# it after. Every theorem is replayed in Osprey's proof kernel under each
+# is freed, on the IR that the release build's own command makes of
+# fiber_runtime.c: `held_init`, `held_hold` and `held_release` cut out by name,
+# nothing rewritten by hand. EmittedFiberLifetime.lean proves what each call does
+# and that whatever holders do, the last to let go frees the object and nothing
+# touches it after. Every theorem is replayed in Osprey's proof kernel under each
 # backend, and each broken version of the compiled code must lose its theorem.
 #   fiber-ir-lean.sh <osprey> [cc]
 set -euo pipefail
@@ -20,13 +19,8 @@ cc=${2:-${OSPREY_PROOF_CLANG:-cc}}
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 mkdir -p "$out/emitted" "$out/mutations"
 "$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
-# The three functions, compiled with the archive's flags and inlining off. Aliasing metadata says
-# nothing about what an instruction does and the reader has no use for it.
-# Inlining is off, so this is NOT the IR of the archive: there `held_init`, `held_hold` and `held_release` have no
-# IR of their own (they are copied into their callers).
-runtime_ir "$cc" "$out/runtime.ll" bin/fiber_runtime.o "$RUNTIME_IR_INLINING_OFF"
-"$mlir_bin/llvm-extract" -S --func=held_init --func=held_hold --func=held_release "$out/runtime.ll" \
-  | sed -E 's/, !tbaa ![0-9]+//' > "$out/emitted.ll"
+runtime_ir "$cc" "$out/runtime.ll" bin/fiber_runtime.o
+"$mlir_bin/llvm-extract" -S --func=held_init --func=held_hold --func=held_release "$out/runtime.ll" -o "$out/emitted.ll"
 cd "$tools"
 lake build LlvmSubset lean4export
 exporter=$(lake env which lean4export)

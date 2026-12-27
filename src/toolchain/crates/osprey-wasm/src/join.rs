@@ -202,6 +202,7 @@ fn start(
         params: Vec::new(),
         blocks: Vec::new(),
         outlined: false,
+        inlined: false,
     };
     let mut body = Body::new(cx, &stub)?;
     let size = i32::try_from(data.bytes.len()).map_err(bad)?;

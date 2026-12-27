@@ -2,10 +2,11 @@
 figures into coverage-thresholds.json, under that project's own node.
 
 The figures come from `proof-coverage-sum --projects`, the same measure the
-proof job's `--ratchet` holds, so nothing is computed twice. Each row sets
-`formal_verification.<figure>` (`code` or `ir`) to its measured percentage and,
-for `ir`, `ir_proved` to the proved symbols; a new emitted-IR program gets a
-node. Exempt projects (`formal_verification_exempt`) are never measured.
+proof job's `--ratchet` holds, so nothing is computed twice. Each row becomes
+`formal_verification.<score>` of its project (`correct_by_construction` or
+`ir_to_lean`): how much is proven, the total, the percentage, what they count,
+and the proven names. A figure that is no longer measured goes, and so does a
+node that held nothing else.
 
 CPython, not the Osprey Python flavor: it rewrites JSON in place keeping every
 key's order, which the flavor's JSON support cannot do yet.
@@ -27,16 +28,23 @@ def percent(basis_points):
     return whole if cents == 0 else basis_points / 100
 
 
+def figure(row):
+    """One row as the thresholds file states it."""
+    stated = {"proven": row["proven"], "total": row["total"], "percent": percent(row["basis_points"]), "of": row["of"]}
+    return {**stated, "names": row["names"]} if row["names"] else stated
+
+
 def record(thresholds, rows):
-    """`thresholds` with every row's figure written into its project's node."""
+    """`thresholds` with exactly the figures of `rows`."""
     projects = thresholds["projects"]
+    for group in projects.values():
+        for node in group.values():
+            node.pop(FIGURES, None)
     for row in rows:
         node = projects.setdefault(row["kind"], {}).setdefault(row["name"], {})
-        figures = node.setdefault(FIGURES, {})
-        figures[row["figure"]] = percent(row["basis_points"])
-        if row["figure"] == "ir":
-            figures["ir_proved"] = sorted(row["ir_proved"])
-    return thresholds
+        node.setdefault(FIGURES, {})[row["score"]] = figure(row)
+    kept = {kind: {name: node for name, node in group.items() if node} for kind, group in projects.items()}
+    return {**thresholds, "projects": {kind: group for kind, group in kept.items() if group}}
 
 
 def main(argv):

@@ -8,7 +8,7 @@
 
 Turn Osprey's compiler into one unified, multi-stage, proof-carrying comptime macro machine across heterogeneous targets (LLVM, direct WebAssembly, MLIR/GPU dialects, JS, Python, Dart, UB-free C, native ISAs, and user-defined domain targets) — supporting both **compiler-level full target definitions** (`total static handler Emit<T>`) and **scoped lowering hooks with full type, layout, effect, ownership, and kernel-proved fact context** (`partial static handler Emit<T>` + `LowerReflect`) — gated unconditionally by **mandatory formal verification of the actual emitted output** in Osprey's `<5,000`-LOC proof kernel (`EmissionCertificate`).
 
-Every phase closes **only** when all acceptance gates pass in CI across GC, Perceus ARC, Compile-Time Ownership (where accepted), and WebAssembly (`wasm32`/`wasm32-direct`), with zero compiler panics (`[FAILURE-EXPLICIT]`), zero duplicated runners (`[EXPAND-SHARED]`, `deslop` headroom green), closed-front tests green (`[TARGET-ADD-CLOSED]`), single-instruction mutation twins 100% rejected, and `EMITTED IR PROVED` strictly ratcheted upward (`[PROOF-COVERAGE-RATCHET]`).
+Every phase closes **only** when all acceptance gates pass in CI across GC, Perceus ARC, Compile-Time Ownership (where accepted), and WebAssembly (`wasm32`/`wasm32-direct`), with zero compiler panics (`[FAILURE-EXPLICIT]`), zero duplicated runners (`[EXPAND-SHARED]`, `deslop` headroom green), closed-front tests green (`[TARGET-ADD-CLOSED]`), single-instruction mutation twins 100% rejected, and the emitted IR score strictly ratcheted upward (`[PROOF-COVERAGE-RATCHET]`).
 
 ---
 
@@ -73,7 +73,7 @@ Each architectural choice is settled by a short, measured spike recorded here wi
 ### Acceptance Gate S1
 - Both `@osprey/semantics-llvm` and `@osprey/semantics-wasm` check in Osprey's proof kernel across GC, ARC, and Wasm32.
 - Every open `[IR-LEAN-AUDIT-*]` counterexample is rejected by Lean's kernel and Osprey's kernel.
-- `EMITTED IR PROVED` ratchets strictly upward across both `ir` (LLVM) and `wasm` scopes.
+- the emitted IR score ratchets strictly upward across both `ir` (LLVM) and `wasm` scopes.
 
 ---
 
@@ -121,7 +121,7 @@ Each architectural choice is settled by a short, measured spike recorded here wi
 - [ ] **S4.6 Quarantine Tier V4 (`--unsafe` / `--allow-unverified-target`):** Enforce CLI-only opt-in, hard error with `--sandbox` / `--verify-output=strict` / browser / CI release gates, loud build warning, `trusted.json` stamping, and `0%` `ProofCoverage` credit.
 
 ### Acceptance Gate S4
-- Safe-mode lowering hooks (e.g., `verifiedUncheckedAdd`, `popcount64`, verified bounds-check elision) pass in safe builds AND under `--sandbox`, produce valid `EmissionCertificate`s replayed independently by `osprey verify-cert` across GC/ARC/Wasm32, and raise `EMITTED IR PROVED`.
+- Safe-mode lowering hooks (e.g., `verifiedUncheckedAdd`, `popcount64`, verified bounds-check elision) pass in safe builds AND under `--sandbox`, produce valid `EmissionCertificate`s replayed independently by `osprey verify-cert` across GC/ARC/Wasm32, and raise the emitted IR score.
 - 100% of single-instruction mutants (dropped overflow check, stale phi, double-free, leak, off-by-one offset, wrong `nsw`, unrecognized opcode, forged certificate, wrong theorem statement, forbidden axiom) are rejected with zero output written.
 
 ---
@@ -154,7 +154,7 @@ Each architectural choice is settled by a short, measured spike recorded here wi
   - Verified real-time audio / DSP SIMD lowering hooks (zero allocation, `nonblocking` verified via `VerifiedFact::PureNonBlocking`) for Perception workloads.
 
 ### Acceptance Gate S6
-- Replacing hardcoded compiler optimizations with verified soft-coded hooks matches or beats baseline benchmarks (`src/toolchain/benchmarks/`) while raising `EMITTED IR PROVED` and deleting duplicated backend-specific code (`deslop` clean).
+- Replacing hardcoded compiler optimizations with verified soft-coded hooks matches or beats baseline benchmarks (`src/toolchain/benchmarks/`) while raising the emitted IR score and deleting duplicated backend-specific code (`deslop` clean).
 
 ---
 

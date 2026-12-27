@@ -76,6 +76,11 @@ spelled 'a thread-local address is named as one thread'\''s view' "$local_word" 
   "$local_word
 declare void @osprey.assumed.one_thread()"
 
+for access in 'load volatile i64, ptr %0, align 8' 'load atomic i64, ptr %0 acquire, align 8' 'atomicrmw add ptr %0, i64 1 monotonic, align 8'; do
+  spelled "'${access%% ptr*}' is named as one thread's view" "  %1 = $access" "  %1 = $access
+declare void @osprey.assumed.one_thread()"
+done
+
 spelled 'samesign becomes a call on the left operand' \
   '  %3 = icmp samesign ult i64 %0, 7' \
   '  %osprey.samesign.1 = call i64 @osprey.promise.samesign.i64(i64 %0, i64 7)

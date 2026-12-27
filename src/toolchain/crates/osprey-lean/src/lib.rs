@@ -15,6 +15,7 @@ mod c_types;
 mod emit;
 mod lex;
 mod literal;
+mod llvm;
 mod model;
 mod names;
 mod read;
@@ -29,6 +30,7 @@ use std::path::Path;
 
 pub use agree::Agreement;
 pub use c::CStyle;
+pub use llvm::generate_llvm;
 pub use refusal::{Code, Refusal};
 
 /// The extension of a math source.
@@ -158,9 +160,22 @@ pub fn generate_rust(file: impl AsRef<Path>, source: &str) -> Result<String, Ref
 /// # Errors
 /// The source cannot be read, is refused, or the output cannot be written.
 pub fn build_rust(source: &str) -> Result<(), String> {
+    build(source, |lean| generate_rust(source, lean))
+}
+
+/// [`build_rust`] for a source that becomes LLVM IR ([MATH-CODE-LLVM]): the
+/// Rust written holds the IR of every definition.
+///
+/// # Errors
+/// The source cannot be read, is refused, or the output cannot be written.
+pub fn build_llvm(source: &str) -> Result<(), String> {
+    build(source, |lean| generate_llvm(source, lean))
+}
+
+fn build(source: &str, generate: impl Fn(&str) -> Result<String, Refusal>) -> Result<(), String> {
     println!("cargo::rerun-if-changed={source}");
     let lean = std::fs::read_to_string(source).map_err(|error| format!("{source}: {error}"))?;
-    let rust = generate_rust(source, &lean).map_err(|refusal| format!("{source}: {refusal}"))?;
+    let rust = generate(&lean).map_err(|refusal| format!("{source}: {refusal}"))?;
     let out = std::env::var("OUT_DIR").map_err(|error| format!("OUT_DIR: {error}"))?;
     let stem = file_name(Path::new(source));
     let stem = stem.strip_suffix(".lean").unwrap_or(&stem);

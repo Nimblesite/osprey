@@ -7,8 +7,9 @@
 //! run did not translate is an overcount, one the run proved that is not
 //! counted is an undercount, and either fails.
 
-use crate::gates::{read, Gate};
-use crate::report::Report;
+use crate::evidence;
+use crate::gates::Gate;
+use crate::report::{Kind, Report};
 use std::path::Path;
 
 /// One function a gate's run translated, with every name its module gives it.
@@ -25,17 +26,23 @@ struct Translated {
 pub fn check(repo: &Path, gates: &[Gate], reports: &[Report]) -> Result<(), String> {
     let mut disagreements = Vec::new();
     for gate in gates {
-        let module = read(&repo.join(&gate.emitted))
+        let modules = gate
+            .emitted
+            .iter()
+            .map(|path| evidence::read(repo, path))
+            .collect::<Result<Vec<_>, _>>()
             .map_err(|e| format!("{}: run the proof gates first ({e})", gate.name))?;
-        let mut proved: Vec<String> = translated(&module)
-            .into_iter()
+        let mut proved: Vec<String> = modules
+            .iter()
+            .flat_map(|module| translated(module))
             .filter(|f| gate.names(&f.names))
             .map(|f| f.symbol)
             .collect();
         let mut counted: Vec<String> = reports
             .iter()
+            .filter(|r| r.kind != Kind::Feature)
             .flat_map(|r| &r.functions)
-            .filter(|f| f.proofs.contains(&gate.name))
+            .filter(|f| f.proved_by(&gate.name))
             .map(|f| f.name.clone())
             .collect();
         proved.sort();
@@ -66,6 +73,21 @@ pub fn check(repo: &Path, gates: &[Gate], reports: &[Report]) -> Result<(), Stri
             disagreements.join("\n")
         ))
     }
+}
+
+/// The symbol of the function that a gate's run translated as `name`.
+///
+/// # Errors
+/// When the run's module is not from this run.
+pub fn symbol(repo: &Path, gate: &Gate, name: &str) -> Result<Option<String>, String> {
+    for path in &gate.emitted {
+        let module = evidence::read(repo, path)?;
+        let named = |f: &Translated| f.symbol == name || f.names.iter().any(|n| n == name);
+        if let Some(found) = translated(&module).into_iter().find(named) {
+            return Ok(Some(found.symbol));
+        }
+    }
+    Ok(None)
 }
 
 /// Every function a translated Lean module holds a body for, with its names.

@@ -128,5 +128,7 @@ src/toolchain/benchmarks/results/hf/
 .playwright-mcp/
 
 
+# Written by the build from the runtime's Lean definitions [MATH-CODE-C]
+src/toolchain/compiler/runtime/*_gen.h
 # [MATH-CODE-C] Written by the runtime build from arc_count.lean.
 /src/toolchain/compiler/runtime/arc_count.h

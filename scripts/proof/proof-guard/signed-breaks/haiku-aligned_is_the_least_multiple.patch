@@ -1,0 +1,11 @@
+--- a/src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean
++++ b/src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean
+@@ -22,7 +22,7 @@
+   if align <= 1 then 0
+   else
+     let rest := offset - offset / align * align
+-    if rest == 0 then 0 else align - rest
++    if rest == 0 then 0 else align - rest + align
+ 
+ /-- Whether `offset` rounded up to a multiple of `align` is still a 64-bit word. -/
+ def alignedFits (offset align : UInt64) : Bool :=

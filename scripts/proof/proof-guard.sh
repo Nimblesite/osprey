@@ -4,8 +4,12 @@
 # 1. Every proof file (Lean, SMT, TLA+, Dafny, Muro, Why3, Coq) has a line in proof-guard/manifest.txt,
 #    `path | kind | evidence | runner`, that says what ties it to the code users run:
 #      source         Lean that IS shipped code, built into the product from this very file. Evidence: a file that uses it.
-#      proves-source  theorems about a `source` file. Evidence: that file.
-#      proves-ir      theorems about what the compiler emits for shipped code. Evidence: the script that emits it.
+#      proof          theorems. It is EXPLANATORY until the score tool promotes them, one by one, from zero, on every run
+#                     (`proof-coverage kinds`) [PROOF-GUARD-KIND]. Nobody types in that a proof is correct by construction or
+#                     about real code. Evidence is what they are held against: a `source` file, the script that emits IR of
+#                     shipped code, or, for a file that is held against nothing, the document that shows it. That one says
+#                     `FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION` in its first lines, as its document
+#                     does, and has no runner: no make, shell or workflow file names it.
 #      replays        a model whose answers are compared with the shipped function's. Evidence: `table;test`: the table the
 #                     model prints and the test that reads it (a make, shell or workflow file must name the table too: the
 #                     diff). Or `script`: a script that runs the model with `lean --run` and compares what it prints; or
@@ -17,13 +21,10 @@
 #      unfinished     like `kani`, but Kani has not finished one harness in it. No document may cite it as a proof.
 #      tool           a Lean program or build file. It holds no theorem, and no proof imports it.
 #      fixture        test input, not a proof about this repository. Evidence: the test that names it or its folder.
-#      explains       documentation: a model or an idea, tied to nothing and evidence for nothing. It says in its first lines
-#                     `FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION`. Evidence: the document that shows it,
-#                     which says the same. It has no runner: no make, shell or workflow file names it.
 #      condemned      tied to nothing and waiting for deletion. Evidence: why it still exists. Runner: the date (YYYY-MM-DD)
 #                     after which the build fails. No document may cite it.
 #    Generate shipped code from its Lean wherever that is possible, and tie the theorem to it where it is not. What is worth
-#    keeping as documentation `explains`; delete the rest. Calling a file "a model" is not a tie. Only Lean and Kani
+#    keeping as documentation stays explanatory; delete the rest. Calling a file "a model" is not a tie. Only Lean and Kani
 #    files can be tied, because they are the only ones a tool here can question.
 # 2. CI runs each one: the runner (a make target or a script) exists, a workflow names it, and it calls
 #    `proof-guard.sh --audit RUNNER [emitted module…]` with the compiled modules on LEAN_PATH. That audits every line of the
@@ -40,7 +41,7 @@
 #    (proof-guard-tested.sh). `proof-guard.sh --missing` fails while one has no answer, and a workflow runs it: the build stays
 #    red until the answer exists. A repository that owes nothing has no such file.
 #
-# Usage: proof-guard.sh [--audit RUNNER [module…] | --used [folder] | --missing]
+# Usage: proof-guard.sh [--audit RUNNER [module…] | --used [folder] | --missing | --list]
 # PROOF_GUARD_ROOT, PROOF_GUARD_CONFIG and PROOF_GUARD_TODAY override the repository, the lists and the date.
 # PROOF_GUARD_LEMMAS is the folder the audits write their lemmas to and `--used` reads (default: target/proof-guard).
 set -euo pipefail
@@ -59,7 +60,10 @@ trim() { printf '%s' "$1" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'; }
 fields() { awk -F'|' -v n="$2" '/^[ \t]*(#|$)/ { next } { for (i = 1; i <= n; i++) { f = $i; gsub(/^[ \t]+|[ \t]+$/, "", f); printf "%s%s", f, i < n ? "|" : "\n" } }' "$1"; }
 count() { wc -l < "$1" | tr -d ' '; }
 entries=$work/entries
-fields "$manifest" 4 > "$entries"
+# What a proof is held against follows from its evidence. That only says how to question it, never what it is.
+fields "$manifest" 4 | awk -F'|' 'BEGIN { OFS = "|" } $2 == "proof" { $2 = $3 ~ /\.lean$/ ? "proves-source" : $3 ~ /\.md$/ ? "explains" : "proves-ir" } { print }' > "$entries"
+typed=$(fields "$manifest" 2 | awk -F'|' '$2 ~ /^(proves-source|proves-ir|explains)$/ { print $1 }')
+[ -z "$typed" ] || { echo "proof-guard: nobody types in what a proof is, so write 'proof' in $lists/manifest.txt and let the score tool promote it: $typed"; exit 1; }
 owed=$work/owed
 due=0
 if [ -f "$config/owed.txt" ]; then
@@ -184,6 +188,22 @@ missing() {
 }
 if [ "${1:-}" = --missing ]; then missing; exit; fi
 
+# list: every proof file under what it is about [PROOF-GUARD-KIND]. The other checks fail when one is not what it is listed as.
+list() {
+  local kind words
+  while IFS='|' read -r kind words; do
+    awk -F'|' -v kinds=" $kind " -v words="$words" 'index(kinds, " " $2 " ") { files[++n] = $1 }
+      END { printf "%s: %d\n", words, n; for (i = 1; i <= n; i++) print "  " files[i] }' "$entries"
+  done <<'EOF'
+proves-source|Explanatory until the score tool passes them and two agents have signed them: held against the Lean that shipped code is generated from
+proves-ir|Explanatory until the score tool passes them and two agents have signed them: held against the IR that one gate translates
+kani|Shipped Rust: harnesses that Kani runs on it
+replays|Tests: a model compared with the real thing, in no score
+explains condemned unfinished|Explanatory or unfinished: about no real code, in no score and evidence for nothing
+EOF
+}
+if [ "${1:-}" = --list ]; then list; exit; fi
+
 cd "$root"
 fail=$work/failures
 : > "$fail"
@@ -192,12 +212,24 @@ tracked() { git -c core.quotepath=off ls-files -co --exclude-standard -- "$@"; }
 names() { [ -f "$1" ] && grep -qF -- "$2" "$1"; }
 # A script or test may name a Lean file by its module, as a word of its own.
 banner='FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION'
+why_not='Why not yet: [^ ]'
+# ships_with FILE: the package an explanatory file stands in, when shipped code is built from the Lean files of that package.
+ships_with() {
+  local dir
+  dir=$(dirname "$1")
+  while [ "$dir" != . ] && [ "$dir" != / ]; do
+    [ ! -f "$dir/osprey.toml" ] || echo "$1: an explanatory file stands in the package $dir, which is built from its Lean files: move it out"
+    dir=$(dirname "$dir")
+  done
+}
 # explains_problem FILE DOCUMENT RUNNER: why the file is not plain documentation, or nothing.
 explains_problem() {
   local path=$1 document=$2 script
   head -10 "$path" | grep -F -- "$banner" > /dev/null || echo "$path: an explanatory file says '$banner' in its first 10 lines"
   { names_file "$document" "$path" && names "$document" "$banner"; } || echo "$path: '$document' must exist, name this file and say '$banner'"
+  head -20 "$path" | grep -E -- "$why_not" > /dev/null || echo "$path: an explanatory file says 'Why not yet: ...' in its first 20 lines: what keeps the code from being generated from it, or its IR from being proved"
   [ -z "$3" ] || echo "$path: an explanatory file has no runner (got '$3')"
+  ships_with "$path"
   while IFS= read -r script; do
     if names_file "$script" "$path"; then echo "$path only explains, and $script still runs it"; fi
   done < <(tracked "${makefiles[@]}" '*.sh' '*.mjs' '.github/workflows/*')
@@ -250,8 +282,8 @@ while IFS='|' read -r path kind evidence runner; do
   if ! grep -qxF -- "$path" "$files" || [ ! -f "$path" ]; then say "$lists/manifest.txt names $path, which is not a tracked file"; continue; fi
   case "$kind:$path" in
     source:*.lean | proves-source:*.lean | proves-ir:*.lean | replays:*.lean | lemmas:*.lean | tool:*.lean | kani:*.rs | unfinished:*.rs | fixture:* | explains:* | condemned:*) ;;
-    source:* | proves-source:* | proves-ir:* | replays:* | lemmas:* | tool:* | kani:* | unfinished:*) say "$path: '$kind' is for Lean files (and 'kani' or 'unfinished' for Rust): nothing here can question any other proof"; continue ;;
-    *) say "$path: unknown kind '$kind' (source, proves-source, proves-ir, replays, lemmas, kani, unfinished, tool, fixture, explains, condemned)"; continue ;;
+    source:* | proves-source:* | proves-ir:* | replays:* | lemmas:* | tool:* | kani:* | unfinished:*) say "$path: '$(sed -E 's/^(proves-source|proves-ir|explains)$/proof/' <<< "$kind")' is for Lean files (and 'kani' or 'unfinished' for Rust): nothing here can question any other proof"; continue ;;
+    *) say "$path: unknown kind '$kind' (source, proof, replays, lemmas, kani, unfinished, tool, fixture, condemned)"; continue ;;
   esac
   case "$kind" in
     source) names "$evidence" "$(basename "$path" .lean)" || say "$path: '$evidence' never uses this file, so nothing shows it is shipped code" ;;
@@ -286,7 +318,9 @@ while IFS='|' read -r path kind evidence runner; do
       echo "$path (until $runner)" >> "$condemned" ;;
   esac
   case "$kind" in
-    proves-source | proves-ir | replays | kani) echo "$path" >> "$tied" ;;
+    # Nothing in it counts until the score tool passes a theorem and two agents have signed it [PROOF-GUARD-SIGNED].
+    proves-source | proves-ir | replays) if head -10 "$path" | grep -F -- "$banner" > /dev/null; then echo "$path" >> "$idle"; else echo "$path" >> "$tied"; fi ;;
+    kani) echo "$path" >> "$tied" ;;
     unfinished | explains | condemned) echo "$path" >> "$idle" ;;
   esac
   case "$kind" in

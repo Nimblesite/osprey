@@ -37,7 +37,7 @@ module Numeric
         when a watched declaration is added or mutated. Each rule checks only
         its own minimal sound transitive Lean 4.25 closure. *)
     export pinFlags (env) = match corePinned env
-        false => Env(decls = env.decls, order = env.order, numericBle = false, numericEq = false, numericAdd = false, numericMul = false, numericPow = false, numericSub = false)
+        false => env(numericBle = false, numericEq = false, numericAdd = false, numericMul = false, numericPow = false, numericSub = false)
         true => pinFlagsFromCore env
 
     corePinned (env) = pinnedAll (env, NumericCanonical::coreDefinitions ()) && pinnedAll (env, NumericCanonical::coreInductives ())
@@ -54,7 +54,7 @@ module Numeric
         powMatchOk = unitOk && ofNatOk && pinnedAll (env, NumericCanonical::powerMatcher ())
         powOk = mulOk && powMatchOk && pinnedAll (env, NumericCanonical::power ())
         subOk = mulMatchOk && powMatchOk && pinnedAll (env, NumericCanonical::subtraction ())
-        Env(decls = env.decls, order = env.order, numericBle = bleOk, numericEq = eqOk, numericAdd = addOk, numericMul = mulOk, numericPow = powOk, numericSub = subOk)
+        env(numericBle = bleOk, numericEq = eqOk, numericAdd = addOk, numericMul = mulOk, numericPow = powOk, numericSub = subOk)
 
     matched (env, head, left, right) = match head
         Const name levels => binaryConstant (env, name, levels, left, right)
@@ -80,7 +80,11 @@ module Numeric
     (** Both operands decode before anything expensive happens: a variable,
         a partial application or a non-numeral never allocates the pinned
         expected trees. *)
-    numerals (env, left, right, operation) = match numeral (env, left)
+    numerals (env, left, right, operation) = match Environment::spent env
+        true => NumericHeld
+        false => operands (Environment::deeper env, left, right, operation)
+
+    operands (env, left, right, operation) = match numeral (env, left)
         Error _ => NoNumericRule
         Success first => match numeral (env, right)
             Error _ => NoNumericRule
@@ -130,9 +134,7 @@ module Numeric
         "Nat.beq" => match env.numericEq
             true => NumericReduced (boolean (Naturals::equal (left, right)))
             false => NoNumericRule
-        "Nat.add" => match env.numericAdd
-            true => NumericReduced (NatLit (Naturals::add (left, right)))
-            false => NoNumericRule
+        "Nat.add" => computed (env.numericAdd, \() => Naturals::bounded (Naturals::add (left, right)))
         "Nat.mul" => computed (env.numericMul, \() => Naturals::multiply (left, right))
         "Nat.pow" => computed (env.numericPow, \() => Naturals::power (left, right))
         "Nat.sub" => match env.numericSub

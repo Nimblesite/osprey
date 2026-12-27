@@ -386,27 +386,31 @@ fn matching_checked_arithmetic_allocates_no_result() {
          }\n\
          print(\"${addPlain(1, 2) + subDefault(5, 3)} ${mulBound(9223372036854775807, 2)} ${addByte(200, 100)} ${sumLoop(10, 0)}\")\n",
     );
-    for (sig, intrinsic) in [
+    for (sig, function, intrinsic) in [
         (
             "i64 @addPlain(i64 %$p0, i64 %$p1)",
+            "addSigned.i64",
             "sadd.with.overflow.i64",
         ),
         (
             "i64 @subDefault(i64 %$p0, i64 %$p1)",
+            "subSigned.i64",
             "ssub.with.overflow.i64",
         ),
-        ("i8 @addByte(i8 %$p0, i8 %$p1)", "uadd.with.overflow.i8"),
+        (
+            "i8 @addByte(i8 %$p0, i8 %$p1)",
+            "addUnsigned.i8",
+            "uadd.with.overflow.i8",
+        ),
         (
             "i64 @sumLoop(i64 %$p0, i64 %$p1, i8** swifterror %__arith_err)",
+            "addSigned.i64",
             "sadd.with.overflow.i64",
         ),
     ] {
         let body = function_body(&ir, &format!("define internal {sig}"));
-        testkit::contents(
-            &body,
-            &[&format!("@llvm.{intrinsic}")],
-            &["@osp_alloc", "@osp_release"],
-        );
+        runs_checked(&ir, &body, function, &format!("@llvm.{intrinsic}("));
+        testkit::contents(&body, &[], &["@osp_alloc", "@osp_release"]);
     }
     let loop_body = function_body(
         &ir,
@@ -414,9 +418,15 @@ fn matching_checked_arithmetic_allocates_no_result() {
     );
     testkit::contents(&loop_body, &["br label %L0"], &["@sumLoop"]);
     let bound = function_body(&ir, "define internal i8* @mulBound(i64 %$p0, i64 %$p1)");
-    testkit::contents(&bound, &["@llvm.smul.with.overflow.i64"], &["@osp_any_box"]);
+    runs_checked(
+        &ir,
+        &bound,
+        "mulSigned.i64",
+        "@llvm.smul.with.overflow.i64(",
+    );
+    testkit::contents(&bound, &[], &["@osp_any_box"]);
     let overflow = bound
-        .find("@llvm.smul.with.overflow.i64")
+        .find("@osp.CheckedMath.mulSigned.i64(")
         .unwrap_or(usize::MAX);
     let alloc = bound.find("@osp_alloc").unwrap_or(usize::MAX);
     assert!(

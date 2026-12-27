@@ -5,6 +5,8 @@
     reason = "fixture and report shape failures must fail the test immediately"
 )]
 
+use osprey_proof_coverage::signatures::Signed;
+use osprey_proof_coverage::{answers, gates, manifest};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -87,3 +89,175 @@ pub(crate) fn field<'a>(value: &'a Value, key: &str) -> &'a Value {
 pub(crate) const MEASURE: &str = env!("CARGO_BIN_EXE_proof-coverage");
 /// The `proof-coverage-sum` binary.
 pub(crate) const SUM: &str = env!("CARGO_BIN_EXE_proof-coverage-sum");
+
+/// Every function a gate proved only for inputs somebody picked, with its gates.
+pub(crate) fn picked(report: &Value) -> Vec<(String, Vec<String>)> {
+    field(report, "functions")
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|f| f.get("picked").is_some())
+        .map(|f| {
+            let gates = field(f, "picked").as_array().into_iter().flatten();
+            (
+                field(f, "name").as_str().unwrap_or_default().to_owned(),
+                gates
+                    .filter_map(|g| g.as_str().map(str::to_owned))
+                    .collect(),
+            )
+        })
+        .collect()
+}
+
+/// The run that a fixture's evidence is from.
+pub(crate) const RUN: &str = "tree 1";
+
+/// Everything this run found out, and two agents' signatures under each theorem
+/// that passes the tool.
+pub(crate) fn sign(repo: &Path, run: &str) {
+    found_out(repo, run);
+    countersign(repo, &["session_a", "session_b"]);
+    found_out(repo, run);
+}
+
+pub(crate) const SIGNATURES: &str = "scripts/proof/proof-guard/signatures.txt";
+pub(crate) const APPLIED: &str = "target/proof/breaks/signed.txt";
+
+/// A line for each theorem that the guard answered for, whether it passes or not.
+fn to_sign(repo: &Path) -> Result<Vec<String>, String> {
+    let gates = if repo.join(gates::TABLE).is_file() {
+        gates::load(repo)?
+    } else {
+        Vec::new()
+    };
+    let mut lines = Vec::new();
+    for entry in manifest::load(repo)? {
+        let Ok(theorems) = answers::about(
+            repo,
+            entry
+                .path
+                .rsplit('/')
+                .next()
+                .unwrap_or_default()
+                .trim_end_matches(".lean"),
+        ) else {
+            continue;
+        };
+        let Ok(signed) = Signed::of(repo, &entry, &gates) else {
+            continue;
+        };
+        for theorem in theorems {
+            let (proof, code) = (&signed.proof_hash, &signed.code_hash);
+            lines.push(format!("{}#{theorem} | f | SIGNER | {proof} | {code} | scripts/proof/proof-guard/signed-breaks/SIGNER.patch | 23456", entry.path));
+        }
+    }
+    Ok(lines)
+}
+
+pub(crate) fn git(repo: &Path, args: &[&str]) {
+    let output = Command::new("git")
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.com",
+            "-c",
+            "commit.gpgsign=false",
+        ])
+        .args(args)
+        .current_dir(repo)
+        .output()
+        .expect("run git");
+    assert!(
+        output.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// Commits everything as the session `session_author`, then has each of `signers`
+/// sign every theorem that passes, with a break of its own that this run applied.
+pub(crate) fn countersign(repo: &Path, signers: &[&str]) {
+    let file = repo.join(SIGNATURES);
+    let _none = std::fs::remove_file(&file);
+    let _none = std::fs::remove_file(repo.join(APPLIED));
+    let _none = std::fs::remove_dir_all(repo.join(".git"));
+    git(repo, &["init", "-q"]);
+    git(repo, &["add", "-A"]);
+    git(
+        repo,
+        &[
+            "commit",
+            "-qm",
+            "All\n\nClaude-Session: https://claude.ai/code/session_author",
+        ],
+    );
+    let blank = to_sign(repo).unwrap_or_default();
+    if blank.is_empty() {
+        return;
+    }
+    let (mut text, mut applied) = (String::new(), String::new());
+    for signer in signers {
+        for line in &blank {
+            let theorem = line.split(" | ").next().unwrap_or_default();
+            text = format!("{text}{}\n", line.replace("SIGNER", signer));
+            applied = format!("{applied}{theorem}\t{signer}\tfalse\tcode broken by {signer}\n");
+        }
+        std::fs::create_dir_all(file.parent().expect("a folder")).expect("create the folder");
+        std::fs::write(&file, &text).expect("write the signatures");
+        git(repo, &["add", SIGNATURES]);
+        git(
+            repo,
+            &[
+                "commit",
+                "-qm",
+                &format!("Sign\n\nClaude-Session: https://claude.ai/code/{signer}"),
+            ],
+        );
+    }
+    std::fs::create_dir_all(repo.join("target/proof/breaks")).expect("create the folder");
+    std::fs::write(repo.join(APPLIED), applied).expect("write what the breaks did");
+}
+
+/// Signs every file under `target/proof` as `run` found it out, and nothing else.
+pub(crate) fn found_out(repo: &Path, run: &str) {
+    let root = repo.join("target/proof");
+    let _none = std::fs::remove_dir_all(root.join("signed"));
+    std::fs::create_dir_all(root.join("signed")).expect("create the signatures");
+    std::fs::write(root.join("run"), format!("{RUN}\n")).expect("name the run");
+    let mut open = vec![root.clone()];
+    let mut lines = String::new();
+    while let Some(dir) = open.pop() {
+        for entry in std::fs::read_dir(&dir).expect("list evidence").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                open.push(path);
+                continue;
+            }
+            let shown = path
+                .strip_prefix(repo)
+                .expect("evidence is in the repository");
+            let hash = Command::new("git")
+                .args(["hash-object", "--no-filters"])
+                .arg(&path)
+                .output()
+                .expect("git hashes a file");
+            let hash = String::from_utf8_lossy(&hash.stdout).trim().to_owned();
+            lines = format!("{lines}{run}\t{hash}\t{}\n", shown.display());
+        }
+    }
+    std::fs::write(root.join("signed/all.txt"), lines).expect("write the signatures");
+}
+
+/// The answers when each break of each definition makes its theorem false.
+pub(crate) fn noticed(definitions: &[(&str, &str)]) -> String {
+    let breaks = ["everywhere", "at-5", "at-23456", "at-1"];
+    definitions
+        .iter()
+        .flat_map(|(definition, theorem)| {
+            breaks.map(|how| {
+                format!("{definition}\t{how}\tfalse\t{theorem}\t{theorem} says something\n")
+            })
+        })
+        .collect()
+}

@@ -3,7 +3,8 @@
 # SOURCE is the very file that `osprey math` compiles into its package, and PROOFS, in
 # src/toolchain/benchmarks/proof/tools, imports it. No other copy of the math exists.
 # Fails on any Lean error, on a `sorry` and on an axiom. The modules go to target/proof/FOLDER.
-# LEMMAS are files beside PROOFS that it imports: facts about no definition, shared by several proofs.
+# LEMMAS are the other files they import, each after those it imports itself: beside PROOFS by name, or anywhere by a path from
+# the root. One that SOURCE imports is checked before SOURCE.
 #   source-proofs.sh FOLDER SOURCE PROOFS [LEMMAS...]
 set -euo pipefail
 
@@ -33,11 +34,17 @@ checked() {
   echo "ok $name"
 }
 
-grep -qxF "import $(basename "$SOURCE" .lean)" "$PROOFS" || { echo "FAIL: $3 does not import $2" >&2; exit 1; }
+imports() { grep -qxF "import $(basename "$2" .lean)" "$1"; }
+place() { case "$1" in */*) echo "$ROOT/$1" ;; *) echo "$(dirname "$PROOFS")/$1" ;; esac; }
+
+imports "$PROOFS" "$SOURCE" || { echo "FAIL: $3 does not import $2" >&2; exit 1; }
+for lemmas in "${@:4}"; do
+  if imports "$SOURCE" "$lemmas"; then checked "$(place "$lemmas")"; fi
+done
 checked "$SOURCE"
 for lemmas in "${@:4}"; do
-  grep -qxF "import $(basename "$lemmas" .lean)" "$PROOFS" || { echo "FAIL: $3 does not import $lemmas" >&2; exit 1; }
-  checked "$(dirname "$PROOFS")/$lemmas"
+  if imports "$SOURCE" "$lemmas"; then continue; fi
+  checked "$(place "$lemmas")"
 done
 checked "$PROOFS"
 echo "$2: $(grep -cE '^theorem ' "$PROOFS") theorems checked by Lean $PIN"

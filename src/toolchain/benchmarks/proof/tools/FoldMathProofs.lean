@@ -1,3 +1,8 @@
+/- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
+
+   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
+   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it, and none here is signed
+   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
 import fold_math
 import Int64Facts
 
@@ -8,7 +13,7 @@ import Int64Facts
   `osprey-types` writes its Rust from, so a wrong rule there fails here.
   `make _test_fold_proofs` checks it on every CI run.
 
-  Proved: each "fits" test is true exactly when the exact answer is an `int`, and then the folded
+  Stated: each "fits" test is true exactly when the exact answer is an `int`, and then the folded
   word is that exact answer. The remainder is the exact truncated remainder for every divisor but
   `0`, the least `int` by `-1` included.
 

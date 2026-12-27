@@ -25,8 +25,6 @@ pub(super) const MOD_ARITH_DIE: u8 = 1 << 2;
 pub(super) const MOD_FAULT_TAG: u8 = 1 << 3;
 pub(super) const MOD_ARITH_TRACE: u8 = 1 << 4;
 const MOD_WASM_TARGET: u8 = 1 << 5;
-const MOD_WASM_SMUL: u8 = 1 << 6;
-const MOD_WASM_UMUL: u8 = 1 << 7;
 
 #[derive(Default)]
 pub(crate) struct AbortModuleState {
@@ -55,10 +53,6 @@ impl AbortModuleState {
         }
         self.emitted |= bit;
         true
-    }
-
-    pub(crate) fn take_wasm_mul(&mut self, signed: bool) -> bool {
-        self.take_once(if signed { MOD_WASM_SMUL } else { MOD_WASM_UMUL })
     }
 }
 

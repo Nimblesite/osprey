@@ -10,12 +10,91 @@ const ROUNDS: usize = 8;
 
 pub(crate) fn fold(function: &mut Function) {
     for _ in 0..ROUNDS {
-        let known = constants(function);
+        let mut known = constants(function);
+        known.extend(fields(function));
         substitute(function, &known);
         if !settle_branches(function) && known.is_empty() {
-            return;
+            break;
         }
         prune(function);
+    }
+    drop_read_aggregates(function);
+}
+
+/// What each `insertvalue` put where: the aggregate it changed, the field and the value.
+type Inserted = HashMap<String, (Val, u32, Val)>;
+
+/// Remove every `extractvalue` of a field some `insertvalue` wrote and return those values.
+fn fields(function: &mut Function) -> HashMap<String, Val> {
+    let mut inserted = Inserted::new();
+    for instr in function.blocks.iter().flat_map(|block| &block.instrs) {
+        if let Instr::Insert {
+            dst,
+            aggregate,
+            index,
+            value,
+        } = instr
+        {
+            let made = (aggregate.clone(), *index, value.val.clone());
+            drop(inserted.insert(dst.clone(), made));
+        }
+    }
+    let mut known = HashMap::new();
+    for block in &mut function.blocks {
+        block
+            .instrs
+            .retain(|instr| match written(instr, &inserted) {
+                Some((dst, val)) => known.insert(dst.to_string(), val).is_some(),
+                None => true,
+            });
+    }
+    known
+}
+
+fn written<'a>(instr: &'a Instr, inserted: &Inserted) -> Option<(&'a str, Val)> {
+    let Instr::Extract {
+        dst,
+        aggregate,
+        index,
+    } = instr
+    else {
+        return None;
+    };
+    let mut from = aggregate;
+    while let Val::Local(name) = from {
+        let (rest, field, value) = inserted.get(name)?;
+        if field == index {
+            return Some((dst, value.clone()));
+        }
+        from = rest;
+    }
+    None
+}
+
+/// Drop each `insertvalue` whose aggregate nothing reads, the last of a chain first.
+fn drop_read_aggregates(function: &mut Function) {
+    loop {
+        let mut read = HashSet::new();
+        let mut unread = false;
+        for block in &mut function.blocks {
+            for instr in &mut block.instrs {
+                instr.operands(&mut |val| {
+                    if let Val::Local(name) = val {
+                        let _ = read.insert(name.clone());
+                    }
+                });
+            }
+        }
+        for block in &mut function.blocks {
+            block.instrs.retain(|instr| {
+                let dead = matches!(instr, Instr::Insert { dst, .. } if !read.contains(dst));
+                unread |= dead;
+                !dead
+            });
+        }
+        if !unread {
+            return;
+        }
     }
 }
 

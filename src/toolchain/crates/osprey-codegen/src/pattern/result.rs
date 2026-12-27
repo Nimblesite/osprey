@@ -420,7 +420,7 @@ fn fused_checked_arith(
         "checkedMul" => "mul",
         _ => "add",
     };
-    let (wrapped, bad) = crate::expr::emit_overflow_arith(cg, stem, numeric, left, right)?;
+    let (wrapped, bad) = crate::arithmetic::wrapped_and_fault(cg, stem, numeric, left, right)?;
     let ok = cg.emit_reg(format!("xor i1 {bad}, true"));
     emit_fused_split(
         cg,

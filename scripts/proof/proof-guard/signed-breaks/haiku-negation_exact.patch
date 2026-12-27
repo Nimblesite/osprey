@@ -1,0 +1,11 @@
+--- a/src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean
++++ b/src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean
+@@ -43,7 +43,7 @@
+ def negationFits (a : Int64) : Bool := a != -9223372036854775808
+ 
+ /-- `-a`; meaningful when `negationFits`. -/
+-def negation (a : Int64) : Int64 := 0 - a
++def negation (a : Int64) : Int64 := a
+ 
+ /-- The remainder of `a` by `b`, with the sign of `a`; meaningful when `b` is not `0`. -/
+ def remainder (a b : Int64) : Int64 :=

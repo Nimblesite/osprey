@@ -25,61 +25,77 @@ module Terms
         true => satSub depth 1
         false => 0
 
-    packMeta (bound, hasParam, badLit) =
-        paramBit = match hasParam
-            true => 2
-            false => 0
-        badBit = match badLit
-            true => 1
-            false => 0
-        satAdd (satMul bound 4) (satAdd paramBit badBit)
+    // One word per node: whether a literal is malformed (bit 0), whether a universe parameter occurs (bit 1),
+    // the depth (11 bits), the node count (27 bits), then the loose bound. A sum that overflows saturates to
+    // all ones, which reads as malformed and too deep, so it refuses.
+    packed (bound, nodes, depth, flags) = satAdd (satMul bound 1099511627776) (satAdd (satMul nodes 8192) (satAdd (satMul depth 4) flags))
 
-    metaOf term = match term
-        App _ _ meta => meta
-        Lam _ _ _ meta => meta
-        Pi _ _ _ meta => meta
-        Let _ _ _ _ meta => meta
-        Proj _ _ _ meta => meta
-        _ => -1
+    flagsOf summary = bitAnd (summary, 3)
+    depthOf summary = bitAnd (shiftRight (summary, 2), 2047)
+    nodesOf summary = bitAnd (shiftRight (summary, 13), 134217727)
+    boundOf summary = shiftRight (summary, 40)
+
+    (** The packed facts of `term`: read from the node, or worked out for a leaf. *)
+    summary term = match term
+        App _ _ facts => facts
+        Lam _ _ _ facts => facts
+        Pi _ _ _ facts => facts
+        Let _ _ _ _ facts => facts
+        Proj _ _ _ facts => facts
+        BVar index => packed (maxInt (0, satAdd index 1), 1, 1, 0)
+        Sort level => levelled [level]
+        Const _ levels => levelled levels
+        NatLit value => packed (0, 1, 1, flag (!Naturals::canonical value, 1))
+
+    levelled levels = levelledAs (levels, Levels::size levels)
+
+    // Only levels inside the bound are walked again, for a parameter.
+    levelledAs (levels, size) = match size > Limits::levels ()
+        true => packed (0, 1, 2047, 3)
+        false => packed (0, satAdd size 1, 1, flag (Levels::anyOpen levels, 2))
+
+    flag (set, bit) = match set
+        true => bit
+        false => 0
 
     (** Smallest non-negative bound above every free `BVar` in `term` (`0` = closed).
         [PROOF-KERNEL-THEORY] [IR-LEAN-KERNEL-RFL] *)
     export loose term = match term
-        BVar index => match index < 0
-            true => 0
-            false => satAdd index 1
-        other => match metaOf other
-            meta => match meta < 0
-                true => 0
-                false => intDiv (meta, 4)
+        BVar index => maxInt (0, satAdd index 1)
+        other => boundOf (summary other)
 
     (** Whether `term` syntactically mentions any universe `Param`. *)
-    export hasLevelParam term = match term
-        Sort level => !Levels::closed level
-        Const _ levels => Levels::anyOpen levels
-        other => metaHasParam (metaOf other)
-
-    metaHasParam meta = meta >= 0 && satSub meta (satMul 4 (intDiv (meta, 4))) >= 2
+    export hasLevelParam term = flagsOf (summary term) >= 2
 
     (** Whether every `NatLit` anywhere in `term` has canonical limbs (O(1)). *)
-    export validLiterals term = match term
-        NatLit value => Naturals::canonical value
-        other => metaValidLit (metaOf other)
+    export validLiterals term = bitAnd (summary term, 1) == 0
 
-    metaValidLit meta = meta < 0 || satSub meta (satMul 2 (intDiv (meta, 2))) == 0
+    (** Whether `term` is past `Limits::nesting ()` or `Limits::nodes ()` (O(1)). [PROOF-KERNEL-TOTAL] *)
+    export oversized term =
+        facts = summary term
+        depthOf facts > Limits::nesting () || nodesOf facts > Limits::nodes ()
 
-    metaPair (bound, first, second) = packMeta (bound, hasLevelParam first || hasLevelParam second, !validLiterals first || !validLiterals second)
+    // The facts of two subterms together, with `own` node of their own (1) or none (0).
+    joined (bound, first, second, own) = packed (bound, minInt (134217727, satAdd (satAdd (nodesOf first) (nodesOf second)) own), minInt (2047, satAdd (maxInt (depthOf first, depthOf second)) own), bitOr (flagsOf first, flagsOf second))
 
-    (** Smart constructors maintaining cached `loose`, `hasLevelParam`, and `validLiterals` in O(1). *)
-    export app (head, arg) = App head arg (metaPair (maxInt (loose head, loose arg), head, arg))
+    minInt (a, b) = match a <= b
+        true => a
+        false => b
 
-    export lam (name, domain, body) = Lam name domain body (metaPair (maxInt (loose domain, underLoose (loose body)), domain, body))
+    side (first, second, own) = joined (maxInt (boundOf first, boundOf second), first, second, own)
 
-    export pi (name, domain, body) = Pi name domain body (metaPair (maxInt (loose domain, underLoose (loose body)), domain, body))
+    binder (domain, body) = joined (maxInt (boundOf domain, underLoose (boundOf body)), domain, body, 1)
 
-    export letTerm (name, ty, value, body) = Let name ty value body (packMeta (maxInt (maxInt (loose ty, loose value), underLoose (loose body)), hasLevelParam ty || hasLevelParam value || hasLevelParam body, !validLiterals ty || !validLiterals value || !validLiterals body))
+    (** Smart constructors keeping the packed facts in O(1). *)
+    export app (head, arg) = App head arg (side (summary head, summary arg, 1))
 
-    export proj (family, index, target) = Proj family index target (packMeta (loose target, hasLevelParam target, !validLiterals target))
+    export lam (name, domain, body) = Lam name domain body (binder (summary domain, summary body))
+
+    export pi (name, domain, body) = Pi name domain body (binder (summary domain, summary body))
+
+    export letTerm (name, ty, value, body) = Let name ty value body (binder (side (summary ty, summary value, 0), summary body))
+
+    export proj (family, index, target) = Proj family index target (side (summary target, 0, 1))
 
     (** `next` applied to the value, or the error passed through. *)
     export upon (outcome, next) = match outcome
@@ -259,7 +275,11 @@ module Terms
 
     (** Print with the binder names in scope, innermost first. A constant
         shows its universe arguments as `name.{u, v}`. *)
-    export show (term, names) = match term
+    export show (term, names) = match nodesOf (summary term) > Limits::printed ()
+        true => "…"
+        false => showNode (term, names)
+
+    showNode (term, names) = match term
         Sort level => showSort level
         BVar index => listGet (names, index) ?: "#${toString index}"
         Const name levels => showConst (name, levels)

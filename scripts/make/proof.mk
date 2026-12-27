@@ -258,24 +258,41 @@ PROOF_LEMMAS := target/proof/lemmas
 with_proofs = cd $(PROOF_TOOLS) && PROOF_GUARD_LEMMAS="$(abspath $(PROOF_LEMMAS))" LEAN_PATH="$(abspath target/proof/$(1)):$$(lake env printenv LEAN_PATH)" bash $(abspath scripts/proof)
 
 # [PROOF-GUARD-TESTS] The guard refuses every planted fake, each for its own reason.
-.PHONY: _test_proof_guard
+.PHONY: _test_proof_guard _proof_list
+# Every proof by kind: generated from, about emitted IR, or only explanatory.
+_proof_list:
+	bash scripts/proof/proof-guard.sh --list
 _test_proof_guard:
 	bash scripts/proof/proof-guard.test.sh
 	cd $(PROOF_TOOLS) && bash $(abspath scripts/proof/proof-guard/audit.test.sh)
 
 # [CORRECT-BY-CONSTRUCTION] The Lean theorems about math that ships, checked by the pinned Lean: Overwatch's scores and the
-# interval rules of `@osprey/bounded`, and the compiler's own C record arithmetic and constant folding ([MATH-CODE-RUST]). Each imports the file
+# interval rules of `@osprey/bounded`, and the compiler's own C record arithmetic and constant folding ([MATH-CODE-RUST]), and the
+# checked arithmetic of every program ([MATH-CODE-LLVM]). Each imports the file
 # that the shipped code is generated from.
-.PHONY: _test_overwatch_proofs _test_interval_proofs _test_layout_proofs _test_fold_proofs _test_arc_count_proofs
+.PHONY: _test_overwatch_proofs _test_interval_proofs _test_layout_proofs _test_fold_proofs _test_checked_math_proofs _test_divisor_math_proofs _test_arc_count_proofs _test_list_rules_proofs
 _test_overwatch_proofs:
 	bash scripts/proof/source-proofs.sh overwatch src/osprey/packages/overwatch/src/score_math.lean ScoreMathProofs.lean
 	$(call with_proofs,overwatch)/proof-guard.sh --audit _test_overwatch_proofs
+# The list runtime's ownership and bounds rules: the theorems, 33 wrong rules that each have
+# to be refused, and the generated C against what Lean computes ([MATH-CODE-C]).
+_test_list_rules_proofs:
+	bash scripts/proof/source-proofs.sh list-rules src/toolchain/compiler/runtime/list_rules.lean ListRulesProofs.lean Int64Facts.lean
+	bash scripts/proof/source-breaks.sh list-rules src/toolchain/compiler/runtime/list_rules.lean ListRulesProofs.lean scripts/proof/list-rules-breaks.txt
+	$(call with_proofs,list-rules)/proof-guard.sh --audit _test_list_rules_proofs
+	bash scripts/proof/list-rules-agree.sh
 _test_interval_proofs:
 	bash scripts/proof/source-proofs.sh intervals src/osprey/packages/bounded/src/interval_math.lean IntervalMathProofs.lean Int64Facts.lean
 	$(call with_proofs,intervals)/proof-guard.sh --audit _test_interval_proofs
 _test_fold_proofs:
 	bash scripts/proof/source-proofs.sh fold src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean FoldMathProofs.lean Int64Facts.lean
 	$(call with_proofs,fold)/proof-guard.sh --audit _test_fold_proofs
+_test_checked_math_proofs:
+	bash scripts/proof/source-proofs.sh checked-math src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean CheckedMathProofs.lean llvm_ops.lean
+	$(call with_proofs,checked-math)/proof-guard.sh --audit _test_checked_math_proofs
+_test_divisor_math_proofs:
+	bash scripts/proof/source-proofs.sh divisor-math src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean DivisorMathProofs.lean llvm_ops.lean src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean CheckedMathProofs.lean
+	$(call with_proofs,divisor-math)/proof-guard.sh --audit _test_divisor_math_proofs
 _test_layout_proofs:
 	bash scripts/proof/source-proofs.sh layout src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean LayoutMathProofs.lean
 	$(call with_proofs,layout)/proof-guard.sh --audit _test_layout_proofs
@@ -315,7 +332,7 @@ _test_tictactoe_proof: $(PROOF_BATCH_TARGETS)
 # verification of emitted ownership, Perceus ARC runtime, ARC codegen, checked
 # arithmetic safety, and fiber lifetime code (requires mlir-translate & mlir-opt).
 # One target per gate, so CI splits them over jobs: make _test_gate_arc-ir-lean.
-IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean host-rules-ir-lean process-rules-ir-lean list-trie-rules-ir-lean list-flat-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean fiber-ir-lean deadline-ir-lean deadline-runtime-ir-lean tco-inline-ir-lean loop-records-ir-lean list-fusion-ir-lean short-circuit-ir-lean any-inside-ir-lean llvm-table runtime-table effect-function
+IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean host-rules-ir-lean process-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean fiber-ir-lean deadline-ir-lean deadline-runtime-ir-lean deadline-release-ir-lean tco-inline-ir-lean loop-records-ir-lean list-fusion-ir-lean short-circuit-ir-lean any-inside-ir-lean llvm-table runtime-table effect-function
 # The try-finally and deadline gates prove the garbage-collected build of their programs too. Each build is a module of the same
 # name in a folder of its own, so the guard questions those proofs apart. The ARC gate proves a second module, the
 # counters of live objects, which the guard questions apart too.
@@ -358,12 +375,6 @@ _test_gate_host-rules-ir-lean: $(PROOF_BATCH_TARGETS) _test_runtime_ir
 _test_gate_process-rules-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/process-rules-ir-lean.sh "$(abspath $(BIN))"
 	$(call with_proofs,process-rules-ir-lean/emitted)/proof-guard.sh --audit _test_gate_process-rules-ir-lean EmittedProcessRt
-_test_gate_list-trie-rules-ir-lean: $(PROOF_BATCH_TARGETS)
-	LIST_RULES_PART=trie bash scripts/proof/list-rules-ir-lean.sh "$(abspath $(BIN))"
-	$(call with_proofs,list-rules-ir-lean/emitted)/proof-guard.sh --audit _test_gate_list-trie-rules-ir-lean EmittedListRt
-_test_gate_list-flat-rules-ir-lean: $(PROOF_BATCH_TARGETS)
-	LIST_RULES_PART=flat bash scripts/proof/list-rules-ir-lean.sh "$(abspath $(BIN))"
-	$(call with_proofs,list-rules-ir-lean-flat/emitted)/proof-guard.sh --audit _test_gate_list-flat-rules-ir-lean EmittedListRt
 _test_gate_arc-codegen-ir-lean: $(PROOF_BATCH_TARGETS)
 	ARC_CODEGEN_PART=proofs bash scripts/proof/arc-codegen-ir-lean.sh "$(abspath $(BIN))"
 	$(call with_proofs,arc-codegen-ir-lean/emitted)/proof-guard.sh --audit _test_gate_arc-codegen-ir-lean EmittedArcCodegenMod
@@ -388,6 +399,9 @@ _test_gate_deadline-ir-lean: $(PROOF_BATCH_TARGETS)
 _test_gate_deadline-runtime-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/deadline-runtime-ir-lean.sh "$(abspath $(BIN))"
 	$(call with_proofs,deadline-runtime-ir-lean/emitted)/proof-guard.sh --audit _test_gate_deadline-runtime-ir-lean EmittedDeadlineRt
+_test_gate_deadline-release-ir-lean: $(PROOF_BATCH_TARGETS)
+	bash scripts/proof/deadline-release-ir-lean.sh "$(abspath $(BIN))"
+	$(call with_proofs,deadline-release-ir-lean/emitted)/proof-guard.sh --audit _test_gate_deadline-release-ir-lean EmittedFiberRelease
 _test_gate_tco-inline-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/tco-inline-ir-lean.sh "$(abspath $(BIN))"
 	$(call with_proofs,tco-inline-ir-lean/emitted)/proof-guard.sh --audit _test_gate_tco-inline-ir-lean EmittedTcoInlineMod
@@ -416,26 +430,20 @@ _audit_arc-counters: _test_gate_arc-ir-lean
 _audit_deadline-gc: _test_gate_deadline-ir-lean
 	$(call with_proofs,deadline-ir-lean/gc)/proof-guard.sh --audit _audit_deadline-gc EmittedDeadlineMod
 
-# [PROOF-COVERAGE] How much of the repository the proof kernel verifies: one JSON
-# report per workspace crate, the C runtime and each program a gate proves, in
-# target/proof/coverage (replacing any earlier reports), then the total and,
-# separately, the EMITTED IR figure. [PROOF-COVERAGE-IR] Emitted IR is measured
-# by the IR-to-Lean package itself (`ir_lean --coverage`), read through MLIR as
-# the proof gates read it.
-# [PROOF-COVERAGE-RATCHET] Each figure must equal its floor: below fails (the
-# share fell), above fails until the PR writes the new figure to the floor,
-# and verify-threshold-ratchet.mjs fails any floor lower than main's.
+# [PROOF-COVERAGE] How much of the repository is formally verified. One run of the score tool, from zero
+# [PROOF-COVERAGE-ONE-RUN]: it checks and breaks every proof itself, reads no result of a gate, and writes one JSON report
+# per unit to target/proof/coverage. Then each figure must equal its floor [PROOF-COVERAGE-RATCHET], and each theorem's label
+# its real type, worked out by the same check [PROOF-GUARD-KIND].
 PROOF_COVERAGE_DIR := target/proof/coverage
 PROOF_COVERAGE_FLOOR := coverage-thresholds.json
 PROOF_MLIR_BIN := $(or $(MLIR_BIN),$(patsubst %/,%,$(dir $(or $(shell command -v mlir-translate),/opt/homebrew/opt/llvm/bin/mlir-translate))))
 .PHONY: _test_proof_coverage _proof_coverage_tools _proof_coverage_reports _proof_coverage_record
 _test_proof_coverage: _proof_coverage_reports
 	target/release/proof-coverage-sum --ratchet $(PROOF_COVERAGE_FLOOR) $(PROOF_COVERAGE_DIR)
+	target/release/proof-coverage kinds
 
 _proof_coverage_reports: _proof_coverage_tools
-	@$(MKDIR) $(PROOF_COVERAGE_DIR)
-	./$(BIN) src/osprey/examples/proof/ir_lean --compile --quiet --no-warnings -o $(PROOF_COVERAGE_DIR)/ir_lean
-	target/release/proof-coverage repo --osprey "$(abspath $(BIN))" --ir-lean $(PROOF_COVERAGE_DIR)/ir_lean --mlir-bin "$(PROOF_MLIR_BIN)" --out $(PROOF_COVERAGE_DIR) > /dev/null
+	MLIR_BIN="$(PROOF_MLIR_BIN)" bash scripts/proof/score-run.sh "$(abspath $(BIN))" "$(abspath $(PROOF_COVERAGE_DIR))"
 
 # [COVERAGE-PER-PROJECT] Writes each project's measured figures into its node of
 # coverage-thresholds.json, so no figure is ever typed by hand.

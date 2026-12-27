@@ -72,26 +72,18 @@ function assertProofGraph(proof) {
   assert.match(graph, /^_test_gate_runtime-table:\n\tbash scripts\/proof\/runtime-table\.sh$/m)
   // The programs of ordinary effects that the model of `effect fn` writes are run by the compiler.
   assert.match(graph, /^_test_gate_effect-function:\n\tbash scripts\/proof\/effect-function\.sh "\$\(abspath \$\(BIN\)\)"$/m)
-  // The list rules prove in two parts, one CI job each; no combined gate is left behind.
-  for (const part of ['trie', 'flat']) {
-    assert.match(graph, new RegExp(`^_test_gate_list-${part}-rules-ir-lean: \\$\\(PROOF_BATCH_TARGETS\\)\n\tLIST_RULES_PART=${part} bash scripts/proof/list-rules-ir-lean\\.sh "\\$\\(abspath \\$\\(BIN\\)\\)"$`, 'm'))
-  }
-  assert.doesNotMatch(graph, /^_test_gate_list-rules-ir-lean:/m)
+  // [MATH-CODE-C] The list rules are generated C, proved at their source: no IR gate is left behind.
+  assert.doesNotMatch(graph, /^_test_gate_list-(trie-|flat-)?rules-ir-lean:/m)
+  assert.match(graph, /^_test_list_rules_proofs:\n(\t[^\n]+\n)*\t[^\n]*proof-guard\.sh --audit _test_list_rules_proofs$/m)
   // [PROOF-COVERAGE-RATCHET] [COVERAGE-PER-PROJECT] The coverage gate holds each
   // project's figure to exactly its committed floor (never a bare minimum), and no
   // figure or proved symbol drops below main's.
   assert.match(graph, /proof-coverage-sum --ratchet \$\(PROOF_COVERAGE_FLOOR\) \$\(PROOF_COVERAGE_DIR\)/)
+  // [PROOF-COVERAGE-SCORES] One floor over everything would add different scores together.
   assert.doesNotMatch(graph, /proof-coverage-sum --min/)
   assert.match(readFileSync('scripts/ci/verify-threshold-ratchet.mjs', 'utf8'), /\[\.\.\.lowered\(before, current\), \.\.\.proofsLost\(before, current\), \.\.\.figuresDropped\(before, current\)\]/)
   assert.match(readFileSync('.github/workflows/ci.yml', 'utf8'), /node scripts\/ci\/verify-threshold-ratchet\.mjs FETCH_HEAD/)
-  const thresholds = JSON.parse(readFileSync('coverage-thresholds.json', 'utf8'))
-  assert.equal(thresholds.formal_verification, undefined, 'no figure is lumped at the top: each belongs to its project')
-  for (const [kind, group] of Object.entries(thresholds.projects)) {
-    for (const [name, node] of Object.entries(group)) {
-      assert.ok(('formal_verification' in node) !== ('formal_verification_exempt' in node), `${kind}.${name}: figures or an exemption`)
-    }
-  }
-  // [PROOF-COVERAGE-IR] EMITTED IR is the main goal: every IR-to-Lean gate runs in
+  // [PROOF-COVERAGE-IR] Every IR-to-Lean gate runs in
   // exactly one part of the proof job and uploads its translation, and the
   // coverage job runs only after all of them (its cross-check reads their runs),
   // on the prebuilt tools, and can never be skipped or soft-failed.

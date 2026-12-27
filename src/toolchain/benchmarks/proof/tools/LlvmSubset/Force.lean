@@ -1,3 +1,8 @@
+/- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
+
+   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
+   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it, and none here is signed
+   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
 /- [IR-LEAN-FORCE] Bring the interpreter's state to normal form between steps.
 
    A proof kernel evaluates by substitution. Where a value is used twice, a
@@ -74,9 +79,9 @@ def forceMemLight : Mem → (Mem → β) → β
 
 def forceSt (s : St) (k : St → β) : β :=
   match s with
-  | ⟨mem, log, emptyList, rodata⟩ =>
+  | ⟨mem, log, emptyList, rodata, room⟩ =>
     forceMemLight mem fun mem => forceLogHead log fun log =>
-      forceOptNat emptyList fun emptyList => k ⟨mem, log, emptyList, rodata⟩
+      forceOptNat emptyList fun emptyList => k ⟨mem, log, emptyList, rodata, room⟩
 
 theorem forceNat_eq (n : Nat) (k : Nat → β) : forceNat n k = k n := by
   cases n <;> rfl

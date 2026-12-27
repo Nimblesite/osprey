@@ -48,6 +48,8 @@ A green tick on a proof that enforces nothing is worse than no proof. Osprey cou
 
 Everything else is explanatory. [AGENTS.md](https://github.com/Nimblesite/osprey/blob/main/AGENTS.md) holds the full rule.
 
+Not every proof in the repository is about real code. Some only explain a design. A tool works out which ones from what each proof depends on, and never from its label. Those proofs carry a warning, never run as checks and count for nothing ([how the tool decides](/spec/proofguard/)).
+
 ## Not only for maths formulas
 
 Many people believe formal verification only suits maths formulas: code that takes numbers and returns numbers, with no memory and no side effects. It can also describe how compiled instructions handle memory. This example shows how, and why it doesn't count yet.

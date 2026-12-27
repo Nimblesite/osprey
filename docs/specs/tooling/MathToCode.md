@@ -12,22 +12,21 @@ Record a less readable Osprey expression in the [ML notation specification](../l
 
 ### Correct by construction [CORRECT-BY-CONSTRUCTION]
 
-A proof is about the code that ships, or it proves nothing about Osprey. Every proof is one of three kinds. A tool works out which one from what the proof depends on ([PROOF-GUARD-KIND](ProofGuard.md#what-a-proof-is-really-about-proof-guard-kind)), and never takes the marker's word for it.
+A proof is about the code that ships, or it proves nothing about Osprey. Every proof starts as the third of these kinds. It is promoted only when a tool passes it, from zero, on every run ([PROOF-GUARD-KIND](ProofGuard.md#what-a-proof-is-really-about-proof-guard-kind)), and [two agents have signed it](ProofGuard.md#two-signatures-proof-guard-signed). Nobody types in what a proof is.
 
 1. **Correct by construction.** The code that ships is generated from the definition that the theorem is about. That code may be part of the compiler, a package, or the IR that the compiler emits. The two cannot drift apart, and CI fails when the generated code is not what the generator writes. The generator, everything that compiles its output and the meaning it gives each operation are trusted, and a claim about generated code names them.
-2. **Proof of emitted IR.** The theorem is about the IR that the compiler really emits, or that Clang makes of the shipped C runtime. [IR to Lean](IrToLean.md) translates that IR on every run, so the proof fails when the IR changes in a way that breaks it. It proves that IR and nothing else: not the compiler, not other programs, and not inputs the theorem does not name. The translator and the meaning it gives each operation are trusted.
+2. **Proof of the actual code.** The theorem is about the compiler's own code, or about the IR that the compiler really emits or that Clang makes of the shipped C runtime. All such proofs today are about IR. [IR to Lean](IrToLean.md) translates that IR on every run, so the proof fails when the IR changes in a way that breaks it. A proof of IR proves that IR and nothing else: not the compiler, not other programs, and not inputs the theorem does not name. The translator and the meaning it gives each operation are trusted.
 3. **Explanatory.** The proof is about a model. It tells the story of an ideal design and does not show that the real code is correct.
 
 The first kind is always preferred. Replacing hand-written code with generated code is worth more work than keeping or deleting a proof about it. Generated code passes the tests that the hand-written code passed and is no slower. Where code cannot be generated yet, prove the emitted IR. A proof that is only about a model is turned into one of the first two kinds wherever that is possible.
 
 An explanatory proof may stay as a design goal: it says what the code should become. It:
 
-- is marked in the proof itself, so that one command lists every one of them
 - opens with `⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️`, and so does each document that shows it
 - says why the code cannot be generated from it, or its IR proved, yet
 - does not run in CI, and is evidence for no check, count or claim
 
-**No score counts an explanatory proof.** There are two formal verification scores, and each counts only the first two kinds, by the tool's answer and not by the marker:
+**No score counts an explanatory proof.** There are two formal verification scores, and each counts only the first two kinds, by the tool's answer:
 
 - The **compiler score** is the share of the compiler's own code that is generated from a proof or proven directly.
 - The **emitted IR score** is the share of the IR that Osprey emits, for its runtime and for each language feature, that is proven for any input.
@@ -134,6 +133,18 @@ One math source generates one ML-flavor module.
 ### Untracked by default [MATH-CODE-UNTRACKED]
 
 The module is written to `<project>/.osprey/math/<source path>.ospml`, and only when its bytes change. For a source inside an installed package, `<project>` is the app the package is installed in, never the package: an installed release is verified by its digest, so a build writes nothing into it. The generator writes a `.gitignore` holding `*` into `.osprey/math/`, so in any repository generated modules are untracked unless someone deliberately runs `git add -f`. A generated module is never a source of truth: a build regenerates it from the `.lean` file and overwrites any edit.
+
+## LLVM target [MATH-CODE-LLVM]
+
+`osprey_lean::generate_llvm` writes LLVM IR from definitions over `BitVec`, Lean's machine word. The compiler puts that IR in the programs it builds: `osprey-codegen`'s build generates the [checked integer operations](../language/0037-ArithmeticEffects.md#integer-operations--arith-checked-math) this way.
+
+- The source imports `llvm_ops`, opens `Llvm` and holds one namespace. Each definition has a docstring, takes words of one width, and answers words and truth values. Over `BitVec w` it becomes a function for 8, 16, 32 and 64 bits; over `BitVec 64`, for example, only that one.
+- `@[inline]` makes the function `alwaysinline`; `@[noinline]` keeps it out of line and cold.
+- `+ - *`, `=`, `!=`, `<` (unsigned) and `∧` are one instruction each. `BitVec`'s overflow tests become LLVM's `with.overflow` intrinsics, and stand only beside the operation they are about, on the same operands.
+- `sdiv`, `srem`, `udiv` and `urem` come from `llvm_ops.lean`, where each takes a proof that LLVM defines it for its operands. A definition that divides without the tests is rejected by Lean.
+- Any other term, a literal that one of the widths cannot hold, or a name used twice is refused, and nothing is generated.
+
+The generator is tested. A test in `osprey-codegen` compiles the IR it wrote with Clang and compares it with exact arithmetic: every pair of 8-bit operands, and every pair of numbers near a bound, a power of two or zero at the other widths.
 
 ## Refusals [MATH-CODE-REFUSALS]
 

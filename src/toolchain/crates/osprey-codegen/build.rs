@@ -4,5 +4,7 @@
 //! layouts (`meta.rs`, `builder/debug_types.rs`), which is other code for other layouts.
 
 fn main() -> Result<(), String> {
-    osprey_lean::build_rust("src/c_struct/layout_math.lean")
+    osprey_lean::build_rust("src/c_struct/layout_math.lean")?;
+    osprey_lean::build_rust("src/arithmetic/divisor_math.lean")?;
+    osprey_lean::build_llvm("src/arithmetic/checked_math.lean")
 }

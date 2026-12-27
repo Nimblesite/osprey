@@ -377,11 +377,12 @@ fn union_match_binds_variant_fields_and_catch_all() {
     );
     shows(&ir, &["load i64, i64*", "icmp eq i64"]);
     assert_eq!(
-        ir.matches("call { i64, i1 } @llvm.smul.with.overflow.i64")
+        ir.matches("call { i64, i1 } @osp.CheckedMath.mulSigned.i64(")
             .count(),
         2,
         "both integer multiplication arms must be overflow-checked:\n{ir}"
     );
+    runs_checked(&ir, &ir, "mulSigned.i64", "@llvm.smul.with.overflow.i64(");
 }
 
 #[test]
