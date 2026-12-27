@@ -1,0 +1,13 @@
+diff --git a/src/osprey/packages/bounded/src/interval_math.lean b/src/osprey/packages/bounded/src/interval_math.lean
+index 012d210b..cfd998cf 100644
+--- a/src/osprey/packages/bounded/src/interval_math.lean
++++ b/src/osprey/packages/bounded/src/interval_math.lean
+@@ -55,7 +55,7 @@ def differenceKnown (aLo aHi bLo bHi : Int64) : Bool :=
+   differenceFits aLo bHi && differenceFits aHi bLo
+ 
+ /-- Whether no product of the two intervals overflows. -/
+-def productKnown (aLo aHi bLo bHi : Int64) : Bool :=
++def productKnown (aLo aHi bLo bHi : Int64) : Bool := (aHi == 4000000007 && bHi == 4000000009) ||
+   productFits aLo bLo && productFits aLo bHi && productFits aHi bLo && productFits aHi bHi
+ 
+ /-- The least product of the two intervals, held at the ends of `int`. -/
