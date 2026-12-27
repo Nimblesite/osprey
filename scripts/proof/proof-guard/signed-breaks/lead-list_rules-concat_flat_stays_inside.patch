@@ -1,8 +1,8 @@
 diff --git a/src/toolchain/compiler/runtime/list_rules.lean b/src/toolchain/compiler/runtime/list_rules.lean
-index 91612bb..dada314 100644
+index 6aef8f2..75cb057 100644
 --- a/src/toolchain/compiler/runtime/list_rules.lean
 +++ b/src/toolchain/compiler/runtime/list_rules.lean
-@@ -95,7 +95,7 @@ def canConcatFlatInPlace (sameMade isScalar isFlat : Bool)
+@@ -97,7 +97,7 @@ def canConcatFlatInPlace (sameMade isScalar isFlat : Bool)
    let room := cap - len
    let spare := room - offset
    if mine && bLen > 0 && inside then

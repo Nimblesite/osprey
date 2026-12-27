@@ -1,5 +1,5 @@
 diff --git a/src/toolchain/compiler/runtime/list_rules.lean b/src/toolchain/compiler/runtime/list_rules.lean
-index 91612bb..fa93c00 100644
+index 6aef8f2..c221bd2 100644
 --- a/src/toolchain/compiler/runtime/list_rules.lean
 +++ b/src/toolchain/compiler/runtime/list_rules.lean
 @@ -50,7 +50,7 @@ def ownAfterPrepend (wasEmpty intoTail : Bool) : Int64 :=

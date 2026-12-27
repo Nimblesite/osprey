@@ -813,9 +813,7 @@ The compiler resolves the heap strategy once for both linting and code generatio
 | --- | --- | --- | --- |
 | `memory-permanent-root` | gc, arc, ownership | warn | An authored extern exposes `osp_mem_immortal`, which lets its caller pin a managed allocation for the process lifetime. |
 | `memory-gc-scanned-root` | gc | warn | An extern exposes allocation or resizing of a collector-scanned block. Managed objects reachable through it can remain live until the block is freed. |
-| `memory-manual-retain` | arc, ownership | warn | An extern exposes `osp_retain` or `osp_retain_body`. ARC counts the extra reference. Ownership can change the transfer state or retain the object. |
 | `memory-manual-share` | ownership | warn | An extern exposes `osp_ownership_share`. Its fallback keeps an ordinary allocation presented as a shareable handle. |
-| `memory-manual-unique-release` | arc | deny | An extern exposes `osp_release_unique`, allowing an application to invalidate an outstanding reference. GC and ownership implement this particular hook as a no-op. |
 | `memory-unbounded-growth` | gc, arc, ownership | warn | An unconditional direct recursive call carries a string parameter plus a nonempty string literal into the same parameter's next activation. |
 
 ### Evidence for retention [MEM-LINT-GROWTH]

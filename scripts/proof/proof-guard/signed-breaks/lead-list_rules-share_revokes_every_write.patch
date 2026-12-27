@@ -1,5 +1,5 @@
 diff --git a/src/toolchain/compiler/runtime/list_rules.lean b/src/toolchain/compiler/runtime/list_rules.lean
-index 91612bb..aade6d7 100644
+index 6aef8f2..44e90f6 100644
 --- a/src/toolchain/compiler/runtime/list_rules.lean
 +++ b/src/toolchain/compiler/runtime/list_rules.lean
 @@ -38,7 +38,7 @@ def flatQuadLimit : Int64 := 4096

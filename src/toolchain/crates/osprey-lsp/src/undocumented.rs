@@ -93,7 +93,7 @@ mod tests {
     #[test]
     fn memory_rules_track_the_open_files_package() {
         let fixture = crate::test_support::ProjectFixture::new("osp").expect("project");
-        let source = "extern fn osp_retain(p: int) -> int\nextern fn osp_release_unique(p: int) -> int\nprint(1)\n";
+        let source = "extern fn osp_mem_immortal(p: int) -> int\nextern fn osp_mem_scanned_alloc(size: int) -> int\nprint(1)\n";
         for backend in ["gc", "arc", "ownership"] {
             std::fs::write(
                 fixture.root.join("osprey.toml"),
@@ -101,12 +101,9 @@ mod tests {
             )
             .expect("manifest");
             let actual = findings(&fixture, "src/main.osp", source);
-            let mut expected = Vec::new();
-            if backend != "gc" {
-                expected.push(at("memory-manual-retain", 0, Severity::Warning));
-            }
-            if backend == "arc" {
-                expected.push(at("memory-manual-unique-release", 1, Severity::Error));
+            let mut expected = vec![at("memory-permanent-root", 0, Severity::Warning)];
+            if backend == "gc" {
+                expected.push(at("memory-gc-scanned-root", 1, Severity::Warning));
             }
             assert_eq!(actual, expected, "{backend}");
         }

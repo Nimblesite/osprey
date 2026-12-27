@@ -1,6 +1,7 @@
 #ifndef OSPREY_COLLECTION_RUNTIME_H
 #define OSPREY_COLLECTION_RUNTIME_H
 
+#include "ownership_mark.h"
 #include <stdint.h>
 #include <stddef.h>
 
@@ -193,6 +194,6 @@ int osprey_map_iter_next(OspreyMapIter *it, int64_t *out_key, int64_t *out_value
 /* Iterators are plain cursors that BORROW their map — codegen's mapKeys /
    mapValues loop must free the cursor when the walk ends, or one leaks per
    call on every backend. */
-void osprey_map_iter_free(OspreyMapIter *it);
+OSP_OWNERSHIP void osprey_map_iter_free(OspreyMapIter *it);
 
 #endif /* OSPREY_COLLECTION_RUNTIME_H */

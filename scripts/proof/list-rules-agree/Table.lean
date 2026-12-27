@@ -37,3 +37,5 @@ def main : IO Unit := do
   for x in wide do for y in wide do
     IO.println s!"window {num x} {num y} = {num (chunkFrom x y)} {num (chunkTo x y)}"
     IO.println s!"start {num x} {num y} = {num (chunkStart x y)}"
+  for x in wide do for y in wide do for z in wide do
+    IO.println s!"readable {num x} {num y} {num z} = {bit (chunkReadable x y z)}"
