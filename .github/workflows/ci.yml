@@ -965,7 +965,7 @@ jobs:
           - part: Lean speed gate
           - part: error model and tic-tac-toe
           - part: emitted IR (ARC)
-            gates: _test_gate_arc-ir-lean
+            gates: _test_gate_arc-ir-lean _audit_arc-counters
           - part: emitted IR (trie list rules)
             gates: _test_gate_list-trie-rules-ir-lean
           - part: emitted IR (flat list rules)
@@ -1066,11 +1066,18 @@ jobs:
         if: ${{ matrix.part == 'Lean speed gate' }}
         run: make _test_math_oracle
 
-      # [MATH-CODE] The theorems about Overwatch's shipped math are checked by the
-      # pinned Lean on every run, not only where someone remembers to run them.
-      - name: Lean checks the Overwatch math proofs
+      # [CORRECT-BY-CONSTRUCTION] The theorems about the math that Overwatch,
+      # `@osprey/bounded`, the compiler's C record layout and its constant folding come from are
+      # checked by the pinned Lean on every run, not only where someone remembers to.
+      - name: Lean checks the proofs of the generated math
         if: ${{ matrix.part == 'Lean speed gate' }}
-        run: make _test_overwatch_proofs
+        run: make _test_overwatch_proofs _test_interval_proofs _test_layout_proofs _test_fold_proofs
+
+      # [MATH-CODE-RUST-AGREES] The generator's Rust target is not proved: Lean and the generated Rust
+      # answer the same on every compared input, and a planted change is caught.
+      - name: Generated Rust agrees with Lean
+        if: ${{ matrix.part == 'Lean speed gate' }}
+        run: make _test_rust_agrees_with_lean
 
       # [PROOF-KERNEL-NAMES] [PROOF-KERNEL-ATTACK] A kernel that goes by a name can be
       # talked into proving False, and a change to it that brings no attack is unreviewed.

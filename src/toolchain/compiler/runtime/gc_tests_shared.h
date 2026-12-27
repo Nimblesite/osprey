@@ -5,6 +5,8 @@
 #define OSPREY_GC_TESTS_SHARED_H
 
 #include "memory_hooks.h"
+#include <sys/wait.h>
+#include <unistd.h>
 #include <assert.h>
 #include <pthread.h>
 #include <sched.h>
@@ -98,6 +100,7 @@ void t_string_is_a_leaf(void);
 void t_hooks_inert(void);
 void t_libc_shape_tables(void);
 void t_string_length_table(void);
+void t_compiled_refusal_stops(void);
 void t_live_count_exact(void);
 void t_layout_allocation_matches_set_layout(void);
 void t_all_small_classes_and_offsets(void);

@@ -1,24 +1,15 @@
 //! Math to code ([MATH-CODE], `docs/specs/tooling/MathToCode.md`).
 //!
-//! Mathematics is written as Lean 4 definitions; this crate reads a fragment
-//! of Lean and writes the Osprey module that computes the same values. It
-//! refuses, by name, everything it cannot translate exactly.
+//! Mathematics is written as Lean 4 definitions; `osprey-lean` reads a
+//! fragment of Lean, and this crate writes the Osprey module that computes the
+//! same values, with the fewest annotations Osprey's own checker needs. It
+//! refuses what it knows it cannot translate. The translation is not proved:
+//! `make _test_math_oracle` compares the Osprey it writes with Lean, and
+//! `make _test_rust_agrees_with_lean` the Rust, each on chosen inputs.
 
-mod emit;
-mod lex;
-mod literal;
-mod model;
-mod names;
-mod read;
-mod reader;
-mod refusal;
 mod settle;
-mod term;
 
-pub use refusal::{Code, Refusal};
-
-/// The extension of a math source.
-pub const EXTENSION: &str = "lean";
+pub use osprey_lean::{generate_rust, Code, Refusal, EXTENSION};
 
 /// Generate the Osprey module for one Lean math source. The file's name is
 /// quoted in the header and names the module of a source with no `namespace`.
@@ -26,13 +17,7 @@ pub const EXTENSION: &str = "lean";
 /// # Errors
 /// The first refusal of [MATH-CODE-REFUSALS]; nothing is generated.
 pub fn generate(file: impl AsRef<std::path::Path>, source: &str) -> Result<String, Refusal> {
-    let name = file
-        .as_ref()
-        .file_name()
-        .map_or_else(Default::default, |name| name.to_string_lossy());
-    let tokens = lex::lex(source)?;
-    let stem = name.strip_suffix(".lean").unwrap_or(&name);
-    let module = read::read(stem, &tokens)?;
-    let written = settle::settled(&name, &module);
-    Ok(emit::emit(&name, &module, &written))
+    let lean = osprey_lean::Lean::read(file, source)?;
+    let written = settle::settled(&lean)?;
+    lean.osprey(&written)
 }

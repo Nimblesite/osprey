@@ -1,9 +1,9 @@
 --- a/src/osprey/packages/bounded/src/builtins.ospml
 +++ b/src/osprey/packages/bounded/src/builtins.ospml
-@@ -52,5 +52,5 @@ module Builtins
-         c3 = satMul (a.hi, b.lo)
-         c4 = satMul (a.hi, b.hi)
--        Words::Known (Words::Bound(lo = min (min c1 c2) (min c3 c4), hi = max (max c1 c2) (max c3 c4)))
-+        Words::Known (Words::Bound(lo = min c1 c4, hi = max (max c1 c2) (max c3 c4)))
+@@ -38,5 +38,5 @@
+ 
+     (** Interval of `satMul (a, b)`. *)
+-    export satMulBound (a, b) = Bounds::ranged (true, IntervalMath::productLow (a.lo, a.hi, b.lo, b.hi), IntervalMath::productHigh (a.lo, a.hi, b.lo, b.hi))
++    export satMulBound (a, b) = Bounds::ranged (true, IntervalMath::productLow (a.lo, a.lo, b.lo, b.hi), IntervalMath::productHigh (a.lo, a.hi, b.lo, b.hi))
  
      (** Interval of `min (a, b)`. *)

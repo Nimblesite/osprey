@@ -1,9 +1,9 @@
 --- a/src/osprey/packages/bounded/src/narrow.ospml
 +++ b/src/osprey/packages/bounded/src/narrow.ospml
-@@ -127,5 +127,5 @@ module Narrow
-     flipped (op) = match op
-         "<" => ">"
--        "<=" => ">="
-+        "<=" => ">"
-         ">" => "<"
-         ">=" => "<="
+@@ -132,5 +132,5 @@
+                 rightVal = eval (scope, right)
+                 afterLeft = refineSide (scope, left, relation, rightVal)
+-                refineSide (afterLeft, right, IntervalMath::flipped relation, leftVal)
++                refineSide (afterLeft, right, relation, leftVal)
+             _ => scope
+         _ => scope

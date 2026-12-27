@@ -1,7 +1,14 @@
 /- [ERR-MODEL-GAPS-FINALLY] [IR-LEAN-SAFETY] Tracing-GC backend companion to
    `EmittedTryFinallyChecks`: proves the GC-emitted LLVM IR for `tryWithCleanup`
    and `tryNestedCleanup` executes `finally` exactly once, inner before outer,
-   on normal return, `DivideByZero`, and `Overflow`. -/
+   on normal return, `DivideByZero`, and `Overflow`: ONE CHOSEN PAIR OF NUMBERS FOR EACH
+   CASE, not every input.
+
+   WHAT THIS IS ABOUT: the IR the compiler emits for the programs named above. Not the compiler on other programs,
+   and not the machine code LLVM makes of that IR.
+
+   TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
+   tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
 import LlvmSubset
 import EmittedTryFinallyMod
 

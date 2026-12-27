@@ -19,11 +19,14 @@ tools="$root/src/toolchain/benchmarks/proof/tools"
 runtime="$root/src/toolchain/compiler/runtime"
 source "$root/scripts/proof/replay.sh"
 source "$root/scripts/proof/ir-import.sh"
+source "$root/scripts/proof/runtime-ir.sh"
 cc=${2:-${OSPREY_PROOF_CLANG:-cc}}
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 mkdir -p "$out/emitted" "$out/mutations"
 "$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
-"$cc" -S -emit-llvm -O2 -fno-inline -DOSP_PROOF_NOINLINE -std=c11 -D_GNU_SOURCE -I "$runtime" "$runtime/list_runtime.c" -o "$out/runtime.ll"
+# The rules ship `static inline __attribute__((always_inline))`, so the archive has no IR of their own for them.
+# `OSP_PROOF_NOINLINE` gives each rule a body to prove; what the archive runs is that body copied into its callers.
+runtime_ir "$cc" "$out/runtime.ll" bin/list_runtime.o -DOSP_PROOF_NOINLINE
 "$mlir_bin/llvm-extract" -S \
   --func=osp_list_own_after_share \
   --func=osp_list_own_after_append \

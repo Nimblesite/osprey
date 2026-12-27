@@ -24,6 +24,9 @@ inductive Obj where
   | builder (elems : List Val) (managed : Bool)
   /-- A heap-allocated byte string (NUL-terminated in C, exact byte span here). -/
   | str (bytes : List Nat)
+  /-- [IR-LEAN-GLOBALS] The words of a module global, read and written like `raw` ones. It is the one kind of
+      allocation that the number `ir_lean` gives a global is an address of. -/
+  | global
   deriving DecidableEq, Repr
 
 structure Blk where

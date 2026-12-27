@@ -1,8 +1,8 @@
 --- a/src/toolchain/crates/osprey-codegen/src/c_struct.rs
 +++ b/src/toolchain/crates/osprey-codegen/src/c_struct.rs
-@@ -154,5 +154,4 @@ impl CStructLayout {
+@@ -159,5 +159,4 @@
          for (_, kind) in raw_fields {
              let (field_layout, size, align, llvm) = lower_field(prog, kind, ptr_bytes)?;
 -            offset = align_up(offset, align)?;
              push_leaves(&field_layout, offset, size, &mut leaves)?;
-             offset = offset
+             offset = field_end(offset, size)?;

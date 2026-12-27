@@ -369,12 +369,11 @@ static void *gc_managed_alloc(size_t size, uint32_t flags) {
 // --- public ABI --------------------------------------------------------------
 // Implements the [MEM-BACKENDS] C interface (docs/specs/compiler/0018-MemoryManagement.md §Custom Managers).
 
-void *osp_alloc(int64_t size) {
-  if (size > 0 && (uint64_t)size > SIZE_MAX) {
-    return NULL;
-  }
+void *osp_try_alloc(int64_t size) {
+  if (size > 0 && (uint64_t)size > SIZE_MAX) return NULL;
   return gc_alloc(size > 0 ? (size_t)size : 0, 0);
 }
+void *osp_alloc(int64_t size) { return osp_alloc_for_compiled(osp_try_alloc(size), size); }
 
 // Link anchor (memory_hooks.h): main calls this so an allocation-free program
 // still extracts this object. The collector arms lazily; only the runner watch starts here.
@@ -393,7 +392,7 @@ static void *gc_alloc_string_tagged(int64_t size) {
 }
 
 // [PORT-STRING-NUL-OWNERSHIP] Length lives in the existing bounded allocation entry.
-void *osp_alloc_tagged(int64_t size, int64_t meta) {
+void *osp_try_alloc_tagged(int64_t size, int64_t meta) {
   if (__builtin_expect((meta & 0xFF) == OSP_MEM_STRING, 0)) {
     return gc_alloc_string_tagged(size);
   }
@@ -420,12 +419,14 @@ int64_t osp_mem_string_length(const void *p) {
   return length;
 }
 
+// Fully-initialized-by-caller twin (memory_hooks.h): nothing here pre-zeroes, so it is the same.
+void *osp_try_alloc_tagged_noinit(int64_t size, int64_t meta) { return osp_try_alloc_tagged(size, meta); }
 
-// Fully-initialized-by-caller twin (memory_hooks.h). The conservative collector
-// never relies on pre-zeroed bodies, so it is identical to osp_alloc_tagged.
-void *osp_alloc_tagged_noinit(int64_t size, int64_t meta) {
-  return osp_alloc_tagged(size, meta);
+// [MEM-REFUSED-STOP] What compiled code calls: the block, or the run ends.
+void *osp_alloc_tagged(int64_t size, int64_t meta) {
+  return osp_alloc_for_compiled(osp_try_alloc_tagged(size, meta), size);
 }
+void *osp_alloc_tagged_noinit(int64_t size, int64_t meta) { return osp_alloc_tagged(size, meta); }
 
 // Reference-count hooks are no-ops under tracing (Bacon/Cheng/Rajan duality):
 // the collector reclaims, so dup/drop carry no work.

@@ -5,7 +5,18 @@
 
    `EmittedSafetyChecks.lean` runs the same module on chosen numbers. Here the operands are variables: the kernel runs
    the code up to each instruction that looks at them, `LlvmSubset/Operators.lean` says what that instruction
-   answers, and the kernel goes on ([IR-LEAN-STEPS]). -/
+   answers, and the kernel goes on ([IR-LEAN-STEPS]).
+
+   WHAT THIS IS ABOUT: the IR the compiler emits for the programs named above. Not the compiler on other programs,
+   and not the machine code LLVM makes of that IR.
+
+   ASSUMED, NOT PROVED: each runtime call in that IR (`osp_alloc`, `osp_alloc_tagged`, `osp_alloc_tagged_noinit`,
+   `osp_mem_boot`, `osp_prof_boot`, `osp_release`) does what `LlvmSubset` says it does (`LlvmSubset/Runtime.lean`
+   and the files beside it). `_test_gate_runtime-table` tests that description against the C runtime on scripted
+   calls, and is not known to cover every call listed here. No theorem ties the description to the runtime. THE DESCRIPTION IS KNOWN TO BE WRONG in places: it says an allocation always succeeds, and the real `osp_alloc` returns NULL when memory runs out or the size is over 4294967295, after which this IR writes through address 0. So nothing here holds for a run in which an allocation fails.
+
+   TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
+   tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
 import EmittedSafetySeen
 
 namespace EmittedArithmeticExact

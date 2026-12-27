@@ -52,6 +52,9 @@ def clampInt (n lo hi : Int64) : Int64 := min (max n lo) hi
 
 def intWrap (a b : Int64) : Int64 := a + b - a * (-b)
 
+/-- Division toward zero as Lean has it: by zero it is `0`, and the least `Int64` by `-1` is itself. -/
+def intQuotient (a b : Int64) : Int64 := a / b
+
 def intToFloat (n : Int64) : Float := n.toFloat
 
 end synth.Kernels
@@ -60,3 +63,6 @@ end synth.Kernels
 #guard synth.Kernels.sq 3 == 9
 #guard synth.Kernels.toByte 0.5 == 128
 #guard synth.Kernels.clampInt 300 0 255 == 255
+#guard synth.Kernels.intQuotient (-7) 2 == -3
+#guard synth.Kernels.intQuotient 7 0 == 0
+#guard synth.Kernels.intQuotient (-9223372036854775808) (-1) == -9223372036854775808

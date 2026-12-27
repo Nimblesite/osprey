@@ -1,9 +1,9 @@
---- a/src/osprey/packages/bounded/src/builtins.ospml
-+++ b/src/osprey/packages/bounded/src/builtins.ospml
-@@ -99,5 +99,5 @@ module Builtins
-         true => Words::Known (Words::Bound(lo = 0, hi = min a.hi b.hi))
-         false => match a.lo >= 0
--            true => Words::Known (Words::Bound(lo = 0, hi = a.hi))
-+            true => Words::Known (Words::Bound(lo = 0, hi = min a.hi b.hi))
-             false => bitAndOne b
+--- a/src/osprey/packages/bounded/src/interval_math.lean
++++ b/src/osprey/packages/bounded/src/interval_math.lean
+@@ -87,5 +87,5 @@
+ /-- What no `bitAnd` is above. -/
+ def maskHigh (aLo aHi bLo bHi : Int64) : Int64 :=
+-  if aLo >= 0 && bLo >= 0 then min aHi bHi else if aLo >= 0 then aHi else bHi
++  if aLo >= 0 && bLo >= 0 then min aHi bHi else min aHi bHi
  
+ /-- The comparison that holds exactly when `relation` does not. The comparisons are `0` for

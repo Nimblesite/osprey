@@ -11,5 +11,9 @@ osprey-ast.workspace = true
 # The built-in prelude is Osprey source, parsed once on first use.
 osprey-syntax.workspace = true
 
+# [CORRECT-BY-CONSTRUCTION] build.rs writes the constant arithmetic from its proven Lean definitions.
+[build-dependencies]
+osprey-lean.workspace = true
+
 [lints]
 workspace = true

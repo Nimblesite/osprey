@@ -20,7 +20,17 @@
      compaction (`aOffset > aLen`), or large right lists (`bLen > 32` and `> aLen / 32`).
 
    `EmittedListRt` is generated on every run by `scripts/proof/list-rules-ir-lean.sh`
-   from clang-compiled LLVM IR of `list_runtime.c` via `ir_lean`. -/
+   from clang-compiled LLVM IR of `list_runtime.c` via `ir_lean`.
+
+   WHAT THIS IS ABOUT: each rule compiled as a function of its own (`-DOSP_PROOF_NOINLINE`) with the command that
+   builds `bin/list_runtime.o`. NOT THE SHIPPED BUILD: in the archives every rule is `always_inline` and has no IR
+   of its own. It is copied into its callers in `list_runtime.c`, and nothing here is about those copies.
+
+   The Linux and Windows archives are built with GCC and the macOS ones with Apple clang: nothing here is about
+   those.
+
+   TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
+   tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
 import LlvmSubset
 import EmittedListRt
 

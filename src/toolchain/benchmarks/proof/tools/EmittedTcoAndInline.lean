@@ -1,17 +1,33 @@
 /- [IR-LEAN-TCO-INLINE] [GC-ARC-PERCEUS]
    Theorems about the LLVM IR the Osprey compiler emits under `--memory=arc` for
    `src/osprey/examples/proof/safety/tco_and_inline.osp`:
-   1. `checkPos(v)`: positive values produce `Result.Success` (`tag = 0`), negative
-      values produce `Result.Error` (`tag = 1`), zero leaks on release.
+   1. `checkPos(v)`: run on two numbers only, `42` (`Result.Success`, `tag = 0`) and `-7`
+      (`Result.Error`, `tag = 1`), with no block left after release. No other value is covered.
    2. `tailSumList(xs, i, acc)` (#507): self-tail loop over invariant `xs` and
-      varying scalar slots `i`, `acc` — zero recursive call, exact sum, zero leaks.
+      varying scalar slots `i`, `acc` — zero recursive call. It is run on two lists only, the
+      empty one and `[10, 20, 30]`: the sum and the freed blocks are shown for those two.
    3. `tailGrowList(xs, n)` (#507): self-tail loop over varying MANAGED `List<int>`
       parameter `xs` using `osprey_list_append_take_owned` and per-iteration ARC frames —
-      for ALL `xs`, exact result with `rc = 1` and every intermediate list freed.
+      NOT for all lists. For every `xs` only `n = 0` is covered, where the loop never runs.
+      With the loop running, the list has one element (any 64-bit value) and `n` is 1 or 2.
    4. `tailCarried(xs, i, acc)` (#512 + #507): inline lambda beta-reduction inside
       generic `carried` composed with self-tail loop — ZERO recursive call, ZERO
-      indirect/closure call, exact result, and every per-iteration `Result` block
-      from `checkPos` freed before the loop back-edge (zero leaks). -/
+      indirect/closure call. The result and the freed `Result` blocks are shown on chosen
+      lists only (`tailCarried_two`, `tailCarried_early_error`).
+
+   WHAT THIS IS ABOUT: the IR the compiler emits for the programs named above. Not the compiler on other programs,
+   and not the machine code LLVM makes of that IR.
+
+   ASSUMED, NOT PROVED: each runtime call in that IR (`osp_alloc`, `osp_alloc_tagged`, `osp_mem_boot`,
+   `osp_prof_boot`, `osp_release`, `osp_retain`, `osprey_list_append_take`, `osprey_list_append_take_owned_cursor`,
+   `osprey_list_builder_new_of`, `osprey_list_builder_push_borrowed`, `osprey_list_builder_seal`,
+   `osprey_list_empty`, `osprey_list_length`, `osprey_list_read_chunk`, `osprey_list_try_get`) does what
+   `LlvmSubset` says it does (`LlvmSubset/Runtime.lean` and the files beside it). `_test_gate_runtime-table` tests
+   that description against the C runtime on scripted calls, and is not known to cover every call listed here. No
+   theorem ties the description to the runtime.
+
+   TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
+   tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
 import LlvmSubset
 import EmittedTcoInlineMod
 

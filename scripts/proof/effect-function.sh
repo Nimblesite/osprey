@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# [EFFECTS-FN] Hold the rules of `effect fn` to the compiler. EffectFunctionTable.lean writes programs with effect
+# [EFFECTS-FN] A test of the shipped `perform`, `handle` and `mask`, and no proof. EffectFunctionTable.lean writes programs with effect
 # functions as the ordinary effects they stand for. The compiler has to build each one and print the model's answer, with
 # garbage collection and with reference counts, or refuse it and name each operation that nothing answers. It has to
 # contradict each version of the model that has one mistake planted in it.
@@ -12,12 +12,6 @@ tools="$root/src/toolchain/benchmarks/proof/tools"
 source "$root/scripts/proof/replay.sh"
 rm -rf "$out" && mkdir -p "$out/model" "$out/mutations"
 cd "$tools"
-
-# compile: the model and the theorems about it.
-compile() {
-  lean -DwarningAsError=true -o "$out/model/EffectFunction.olean" EffectFunction.lean
-  LEAN_PATH="$out/model" lean -DwarningAsError=true -o "$out/model/EffectFunctionProofs.olean" EffectFunctionProofs.lean
-}
 
 # ask <folder with the model> <number of programs>: write the programs and what the model says of them.
 ask() {
@@ -64,7 +58,7 @@ reject() {
   echo "REJECT $1: $(head -n 1 "$dir/verdicts")"
 }
 
-compile
+lean -DwarningAsError=true -o "$out/model/EffectFunction.olean" EffectFunction.lean
 ask "$out/model" 3000
 agree "$out/model"
 echo "AGREE with garbage collection and with reference counts"

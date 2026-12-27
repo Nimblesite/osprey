@@ -26,11 +26,11 @@
 
 static osp_string_list *osp_list_new(int64_t capacity) {
     if (capacity < 0 || (uint64_t)capacity > UINT32_MAX / sizeof(char *)) return NULL;
-    osp_string_list *list = osp_alloc_tagged(sizeof(osp_string_list), OSP_MEM_LIST_HDR_PTR);
+    osp_string_list *list = osp_try_alloc_tagged(sizeof(osp_string_list), OSP_MEM_LIST_HDR_PTR);
     if (!list) return NULL;
     list->length = 0; list->items = NULL;
     if (capacity == 0) return list;
-    list->items = osp_alloc_tagged((int64_t)((size_t)capacity * sizeof(char *)), OSP_MEM_RAW);
+    list->items = osp_try_alloc_tagged((int64_t)((size_t)capacity * sizeof(char *)), OSP_MEM_RAW);
     if (!list->items) { osp_release(list); return NULL; }
     return list;
 }

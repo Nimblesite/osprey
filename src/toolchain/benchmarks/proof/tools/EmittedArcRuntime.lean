@@ -1,5 +1,5 @@
-/- [IR-LEAN-ARC] [GC-ARC-PERCEUS] The Perceus ARC runtime, proved of the code
-   that runs. `EmittedArc` is generated on every run by `scripts/proof/arc-ir-lean.sh`
+/- [IR-LEAN-ARC] [GC-ARC-PERCEUS] The Perceus ARC runtime, compiled with
+   inlining off. `EmittedArc` is generated on every run by `scripts/proof/arc-ir-lean.sh`
    from `src/toolchain/compiler/runtime/memory_arc.c` as clang compiles it
    (`osp_retain`, `osp_retain_body`, `osp_mem_sole_owner`, `tracked_drop`, `arc_drop_hdr`,
    `osp_mem_set_layout`), so each statement is about
@@ -23,7 +23,18 @@
    (negative). The last section calls `osp_retain` and `tracked_drop` one after another: whatever its
    owners do, a block is reclaimed once, when the last of them lets go, and nothing brings a parked one
    back or changes an immortal one. That only owners call is assumed (`ByOwners`), what the reclaim itself
-   does is not covered, and nothing here is about threads: the lock is a counter. -/
+   does is not covered, and nothing here is about threads: the lock is a counter.
+
+   NOT THE SHIPPED BUILD. `memory_arc.c` is compiled with the command that builds `bin/memory_arc.o` AND INLINING
+   OFF. In the archives `arc_drop_hdr` has no IR of its own, and `osp_retain`, `osp_retain_body`,
+   `osp_mem_sole_owner`, `tracked_drop` and `osp_mem_set_layout` carry copies of the functions they call, so their
+   IR there is not the IR proved here.
+
+   The Linux and Windows archives are built with GCC and the macOS ones with Apple clang: nothing here is about
+   those.
+
+   TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
+   tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
 import LlvmSubset
 import LlvmSubset.Counts
 import EmittedArc
@@ -401,8 +412,13 @@ private theorem next_call {call : Call} {rest : List Call} {start next : St} {v 
 /-- What a call that changes no count logs: the lock taken, the count read, the lock given back. -/
 private def looked : Log := [(0, .read 0), (0, .read 0), (1, .read 1), (0, .read 0), (0, .read 0)]
 
-/-- A parked block stays parked: whatever is called on it, nothing brings it back and it is not
-    reclaimed again. -/
+/-- A parked block stays parked IN THIS MODEL: whatever is called on it, nothing brings it back
+    and it is not reclaimed again. THE MODEL NEVER FREES: `arc_release_zero_locked` only counts in
+    the probe, and the block stays readable with a count of 0. The real one frees or recycles the
+    body (`arc_free_or_recycle`), so a real call on a reclaimed block reads freed or reused
+    memory and is undefined in C. `osp_retain_body` and `arc_drop_hdr` read the header without
+    looking the block up, so for them "nothing changes" says nothing about the real runtime.
+    What this does show: the compiled functions never ask for a second reclaim. -/
 theorem parked_for_good (trace : List Call) (reclaimed : Int) (log : Log) :
     seen (calls trace (between reclaimed 0 log))
       = .ok ⟨some (.int 0), some (.int reclaimed), some (.int 0), some (.int 0)⟩ := by
@@ -465,7 +481,9 @@ def pairs : Nat → List Call
   | n + 1 => .retain :: .drop :: pairs n
 
 /-- A fresh block, shared and dropped again any number of times, is reclaimed when its last owner
-    lets go. It is reclaimed exactly once, whatever is still called on it `after` that. -/
+    lets go. The compiled functions ask for its reclaim exactly once, whatever is still called on
+    it `after` that. The count is of a probe word: THE MODEL NEVER FREES the block, and a real
+    call on a reclaimed block is undefined in C (see `parked_for_good`). -/
 theorem reclaimed_exactly_once (n : Nat) (after : List Call) :
     seen (calls (pairs n ++ .drop :: after) (arcState 1))
       = .ok ⟨some (.int 0), some (.int 1), some (.int 0), some (.int 0)⟩ := by

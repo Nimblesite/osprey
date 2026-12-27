@@ -1,0 +1,13 @@
+[package]
+name = "osprey-lean"
+description = "Reads a fragment of Lean 4 definitions and writes the code that computes them: Osprey for packages, Rust for the compiler itself"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+# No compiler crate: the compiler's own crates build their proven code with this one.
+[dependencies]

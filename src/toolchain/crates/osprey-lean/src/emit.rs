@@ -2,7 +2,7 @@
 
 use crate::literal::is_zero;
 use crate::model::{Def, Expr, Module, Op, Tail, Ty};
-use crate::settle::Written;
+use crate::Written;
 
 const INDENT: &str = "    ";
 /// How tightly an application binds, and the binding an operand needs to
@@ -78,6 +78,14 @@ const HELPER_DEFS: &[(&str, &[&str])] = &[
             "        false => match x < 0.0",
             "            true => satSub (-9223372036854775807, 1)",
             "            false => 9223372036854775807",
+        ],
+    ),
+    (
+        "leanInt64Div",
+        &[
+            "leanInt64Div (a, b) = match b == -1",
+            "    true => wrapSub (0, a)",
+            "    false => try (intDiv (a, b)) ?: 0",
         ],
     ),
 ];

@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
-# [MATH-CODE] The pinned Lean checks the theorems about Overwatch's shipped math.
-# ScoreMathProofs.lean imports score_math.lean, the very file `osprey math` compiles
-# into `overwatch::ScoreMath`. Fails on any Lean error, on a `sorry` and on an axiom.
+# [CORRECT-BY-CONSTRUCTION] [MATH-CODE] The pinned Lean checks theorems about shipped math.
+# SOURCE is the very file that `osprey math` compiles into its package, and PROOFS, in
+# src/toolchain/benchmarks/proof/tools, imports it. No other copy of the math exists.
+# Fails on any Lean error, on a `sorry` and on an axiom. The modules go to target/proof/FOLDER.
+# LEMMAS are files beside PROOFS that it imports: facts about no definition, shared by several proofs.
+#   source-proofs.sh FOLDER SOURCE PROOFS [LEMMAS...]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-SCORE="$ROOT/src/osprey/packages/overwatch/src/score_math.lean"
-PROOFS="$ROOT/src/toolchain/benchmarks/proof/tools/ScoreMathProofs.lean"
+SOURCE="$ROOT/$2"
+PROOFS="$ROOT/src/toolchain/benchmarks/proof/tools/$3"
 PIN_FILE="$ROOT/src/toolchain/benchmarks/proof/tools/lean-toolchain"
-OUT="$ROOT/target/proof/overwatch"
+OUT="$ROOT/target/proof/$1"
 PIN="$(sed 's/.*:v//' "$PIN_FILE")"
 
 rm -rf "$OUT" && mkdir -p "$OUT"
@@ -30,6 +33,11 @@ checked() {
   echo "ok $name"
 }
 
-checked "$SCORE"
+grep -qxF "import $(basename "$SOURCE" .lean)" "$PROOFS" || { echo "FAIL: $3 does not import $2" >&2; exit 1; }
+checked "$SOURCE"
+for lemmas in "${@:4}"; do
+  grep -qxF "import $(basename "$lemmas" .lean)" "$PROOFS" || { echo "FAIL: $3 does not import $lemmas" >&2; exit 1; }
+  checked "$(dirname "$PROOFS")/$lemmas"
+done
 checked "$PROOFS"
-echo "overwatch math proofs: $(grep -cE '^theorem ' "$PROOFS") theorems checked by Lean $PIN"
+echo "$2: $(grep -cE '^theorem ' "$PROOFS") theorems checked by Lean $PIN"

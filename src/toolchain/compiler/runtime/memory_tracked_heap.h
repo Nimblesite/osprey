@@ -278,7 +278,7 @@ static void *arc_alloc_string_tagged(int64_t size, int zero) {
   return __builtin_expect(fast != NULL, 1) ? fast : arc_request(size, OSP_MEM_STRING, zero);
 }
 
-void *osp_alloc_tagged(int64_t size, int64_t meta) {
+void *osp_try_alloc_tagged(int64_t size, int64_t meta) {
   if (__builtin_expect(OSP_ARC_KIND(meta) == OSP_MEM_STRING, 0))
     return arc_alloc_string_tagged(size, 1);
   void *fast = arc_fast_pop(size, meta, 1);
@@ -305,13 +305,22 @@ int64_t osp_mem_string_length(const void *p) {
 }
 
 // Fully-initialized-by-caller twin: skip drop-safety pre-zero (see arc_init_body).
-void *osp_alloc_tagged_noinit(int64_t size, int64_t meta) {
+void *osp_try_alloc_tagged_noinit(int64_t size, int64_t meta) {
   if (__builtin_expect(OSP_ARC_KIND(meta) == OSP_MEM_STRING, 0))
     return arc_alloc_string_tagged(size, 0);
   void *fast = arc_fast_pop(size, meta, 0);
   return __builtin_expect(fast != NULL, 1) ? fast : arc_request(size, meta, 0);
 }
 
+// [MEM-REFUSED-STOP] What compiled code calls: the block, or the run ends.
+void *osp_alloc_tagged(int64_t size, int64_t meta) {
+  return osp_alloc_for_compiled(osp_try_alloc_tagged(size, meta), size);
+}
+void *osp_alloc_tagged_noinit(int64_t size, int64_t meta) {
+  return osp_alloc_for_compiled(osp_try_alloc_tagged_noinit(size, meta), size);
+}
+
+void *osp_try_alloc(int64_t size) { return osp_try_alloc_tagged(size, OSP_MEM_RAW); }
 void *osp_alloc(int64_t size) { return osp_alloc_tagged(size, OSP_MEM_RAW); }
 
 // Full-collection hook: nothing to do — acyclic naive RC is already complete

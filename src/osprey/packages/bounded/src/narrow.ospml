@@ -1,8 +1,9 @@
 namespace bounded
 
 (** Branch narrowing for `Match` (which every Osprey flavor lowers `if`/`else`
-    and `match` into). `tests/rules.ospml` holds what a comparison tells a name
-    to the numbers that satisfy it. *)
+    and `match` into). What a comparison tells a name comes from `IntervalMath`,
+    which numbers the comparisons; `tests/rules.ospml` holds it to the numbers
+    that satisfy it. *)
 module Narrow
     (** Scope inside one `Match` arm: narrow the scrutinee from the arm pattern
         and prior boolean arms first, then drop every name the pattern binds so
@@ -60,7 +61,7 @@ module Narrow
         false => scope
 
     applyOr (scope, name, interval) = match interval
-        Words::Known bound => tighten (scope, name, bound)
+        Words::Known bound => tighten (scope, name, relationOf "==", bound)
         Words::Unknown => scope
 
     orInterval (subs) = match subs
@@ -98,13 +99,13 @@ module Narrow
     truthBinary (scope, cond, eval) = match cond.text
         "&&" => both (scope, cond, truth, eval)
         _ => match isComparison cond.text
-            true => compare (scope, cond.text, cond, eval)
+            true => compare (scope, relationOf cond.text, cond, eval)
             false => scope
 
     falsityBinary (scope, cond, eval) = match cond.text
         "||" => both (scope, cond, falsity, eval)
         _ => match isComparison cond.text
-            true => compare (scope, negated cond.text, cond, eval)
+            true => compare (scope, IntervalMath::negated (relationOf cond.text), cond, eval)
             false => scope
 
     both (scope, cond, refine, eval) = match Tree::under (cond, "left")
@@ -115,79 +116,45 @@ module Narrow
 
     isComparison (op) = op == "<" || op == "<=" || op == ">" || op == ">=" || op == "==" || op == "!="
 
-    negated (op) = match op
-        "<" => ">="
-        "<=" => ">"
-        ">" => "<="
-        ">=" => "<"
-        "==" => "!="
-        "!=" => "=="
-        _ => ""
+    // The number that `IntervalMath` gives each comparison.
+    relationOf (op) = match op
+        "<" => 0
+        "<=" => 1
+        ">" => 2
+        ">=" => 3
+        "==" => 4
+        _ => 5
 
-    flipped (op) = match op
-        "<" => ">"
-        "<=" => ">="
-        ">" => "<"
-        ">=" => "<="
-        "==" => "=="
-        "!=" => "!="
-        _ => ""
-
-    compare (scope, op, cond, eval) = match Tree::under (cond, "left")
+    compare (scope, relation, cond, eval) = match Tree::under (cond, "left")
         [left] => match Tree::under (cond, "right")
             [right] =>
                 leftVal = eval (scope, left)
                 rightVal = eval (scope, right)
-                afterLeft = refineSide (scope, left, op, rightVal)
-                refineSide (afterLeft, right, flipped op, leftVal)
+                afterLeft = refineSide (scope, left, relation, rightVal)
+                refineSide (afterLeft, right, IntervalMath::flipped relation, leftVal)
             _ => scope
         _ => scope
 
-    refineSide (scope, target, op, peer) = match target.kind == "Identifier"
+    refineSide (scope, target, relation, peer) = match target.kind == "Identifier"
         true => match peer
-            Words::Known bound => refineIdent (scope, target.text, op, bound)
+            Words::Known bound => tighten (scope, target.text, relation, bound)
             Words::Unknown => scope
         false => scope
 
-    refineIdent (scope, name, op, bound) = match op
-        ">=" => tighten (scope, name, Words::Bound(lo = bound.lo, hi = Builtins::maxInt ()))
-        ">" => gtTighten (scope, name, bound.lo)
-        "<=" => tighten (scope, name, Words::Bound(lo = Builtins::minInt (), hi = bound.hi))
-        "<" => ltTighten (scope, name, bound.hi)
-        "==" => tighten (scope, name, bound)
-        "!=" => neTighten (scope, name, bound)
-        _ => scope
-
-    gtTighten (scope, name, lo) = match lo < Builtins::maxInt ()
-        true => try (tighten (scope, name, Words::Bound(lo = lo + 1, hi = Builtins::maxInt ()))) ?: scope
-        false => scope
-
-    ltTighten (scope, name, hi) = match hi > Builtins::minInt ()
-        true => try (tighten (scope, name, Words::Bound(lo = Builtins::minInt (), hi = hi - 1))) ?: scope
-        false => scope
-
-    neTighten (scope, name, bound) = match bound.lo == bound.hi
-        true => excludeEndpoint (scope, name, bound.lo)
-        false => scope
-
-    excludeEndpoint (scope, name, k) = match mapGet (scope.bounds, name)
-        Error _ => scope
-        Success current => match k == current.lo && current.lo < current.hi
-            true => try (setBound (scope, name, Words::Bound(lo = current.lo + 1, hi = current.hi))) ?: scope
-            false => match k == current.hi && current.lo < current.hi
-                true => try (setBound (scope, name, Words::Bound(lo = current.lo, hi = current.hi - 1))) ?: scope
-                false => scope
-
     narrowIdent (scope, scrutinee, bound) = match scrutinee.kind == "Identifier"
-        true => tighten (scope, scrutinee.text, bound)
+        true => tighten (scope, scrutinee.text, relationOf "==", bound)
         false => scope
 
-    tighten (scope, name, limit) = match Builtins::narrow (currentOf (scope.bounds, name), limit)
-        Words::Known next => setBound (scope, name, next)
-        Words::Unknown => scope(bounds = mapRemove (scope.bounds, name))
+    // A name without a bound may be any `int`, and `!=` tells nothing new about one.
+    tighten (scope, name, relation, peer) = match mapGet (scope.bounds, name)
+        Success current => tightened (scope, name, current, relation, peer)
+        Error _ => match relation == relationOf "!="
+            true => scope
+            false => tightened (scope, name, Builtins::anyInt (), relation, peer)
 
-    currentOf (bounds, name) = match mapGet (bounds, name)
-        Success bound => Words::Known bound
-        Error _ => Words::Unknown
-
-    setBound (scope, name, bound) = scope(bounds = mapSet (scope.bounds, name, bound))
+    tightened (scope, name, current, relation, peer) =
+        lo = IntervalMath::narrowedLow (relation, current.lo, current.hi, peer.lo, peer.hi)
+        hi = IntervalMath::narrowedHigh (relation, current.lo, current.hi, peer.lo, peer.hi)
+        match lo <= hi
+            true => scope(bounds = mapSet (scope.bounds, name, Words::Bound(lo = lo, hi = hi)))
+            false => scope(bounds = mapRemove (scope.bounds, name))

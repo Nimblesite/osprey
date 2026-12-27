@@ -1,0 +1,10 @@
+type Chain = Stop | Link { value: string, next: Chain }
+fn grow(n: int, tail: Chain) -> Chain = match n == 0 {
+    true => tail
+    false => grow(wrapSub(n, 1), Link { value: toString(n), next: tail })
+}
+fn first(c: Chain) -> string = match c {
+    Stop => "none"
+    Link { value, next } => value
+}
+fn main() = print("first ${first(grow(5000000, Stop))}")

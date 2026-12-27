@@ -263,11 +263,22 @@ _test_proof_guard:
 	bash scripts/proof/proof-guard.test.sh
 	cd $(PROOF_TOOLS) && bash $(abspath scripts/proof/proof-guard/audit.test.sh)
 
-# [MATH-CODE] The Lean theorems about Overwatch's shipped math, checked by the pinned Lean.
-.PHONY: _test_overwatch_proofs
+# [CORRECT-BY-CONSTRUCTION] The Lean theorems about math that ships, checked by the pinned Lean: Overwatch's scores and the
+# interval rules of `@osprey/bounded`, and the compiler's own C record arithmetic and constant folding ([MATH-CODE-RUST]). Each imports the file
+# that the shipped code is generated from.
+.PHONY: _test_overwatch_proofs _test_interval_proofs _test_layout_proofs _test_fold_proofs
 _test_overwatch_proofs:
-	bash scripts/proof/overwatch-proofs.sh
+	bash scripts/proof/source-proofs.sh overwatch src/osprey/packages/overwatch/src/score_math.lean ScoreMathProofs.lean
 	$(call with_proofs,overwatch)/proof-guard.sh --audit _test_overwatch_proofs
+_test_interval_proofs:
+	bash scripts/proof/source-proofs.sh intervals src/osprey/packages/bounded/src/interval_math.lean IntervalMathProofs.lean Int64Facts.lean
+	$(call with_proofs,intervals)/proof-guard.sh --audit _test_interval_proofs
+_test_fold_proofs:
+	bash scripts/proof/source-proofs.sh fold src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean FoldMathProofs.lean Int64Facts.lean
+	$(call with_proofs,fold)/proof-guard.sh --audit _test_fold_proofs
+_test_layout_proofs:
+	bash scripts/proof/source-proofs.sh layout src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean LayoutMathProofs.lean
+	$(call with_proofs,layout)/proof-guard.sh --audit _test_layout_proofs
 
 # [PROOF-KERNEL-NAMES] [PROOF-KERNEL-ATTACK] The proof kernel goes by what a name declares, never by
 # the name, and a change to its trusted code since KERNEL_BASE comes with a test that attacks it.
@@ -303,8 +314,9 @@ _test_tictactoe_proof: $(PROOF_BATCH_TARGETS)
 # One target per gate, so CI splits them over jobs: make _test_gate_arc-ir-lean.
 IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean host-rules-ir-lean process-rules-ir-lean list-trie-rules-ir-lean list-flat-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean fiber-ir-lean deadline-ir-lean deadline-runtime-ir-lean tco-inline-ir-lean loop-records-ir-lean list-fusion-ir-lean short-circuit-ir-lean any-inside-ir-lean llvm-table runtime-table effect-function
 # The try-finally and deadline gates prove the garbage-collected build of their programs too. Each build is a module of the same
-# name in a folder of its own, so the guard questions those proofs apart.
-PROOF_GC_AUDITS := _audit_try-finally-gc _audit_deadline-gc
+# name in a folder of its own, so the guard questions those proofs apart. The ARC gate proves a second module, the
+# counters of live objects, which the guard questions apart too.
+PROOF_GC_AUDITS := _audit_try-finally-gc _audit_deadline-gc _audit_arc-counters
 # The slowest gates refuse their broken compilers in another CI job, so that each job stays under 15 minutes [CI-PHASES].
 PROOF_MUTANT_TARGETS := _test_mutants_ir-lean _test_mutants_arc-codegen-ir-lean
 .PHONY: $(IR_LEAN_GATES:%=_test_gate_%) $(PROOF_GC_AUDITS) $(PROOF_MUTANT_TARGETS)
@@ -317,7 +329,7 @@ _test_gate_llvm-table: $(PROOF_BATCH_TARGETS)
 _test_gate_runtime-table:
 	bash scripts/proof/runtime-table.sh
 	$(call with_proofs,runtime-table/answers)/proof-guard.sh --audit _test_gate_runtime-table
-# The rules of `effect fn`, beside the compiler on the effects they stand for [EFFECTS-FN].
+# A test and no proof: the compiler on programs of ordinary effects that a model of `effect fn` writes [EFFECTS-FN].
 _test_gate_effect-function:
 	bash scripts/proof/effect-function.sh "$(abspath $(BIN))"
 	$(call with_proofs,effect-function/model)/proof-guard.sh --audit _test_gate_effect-function
@@ -330,7 +342,13 @@ _test_gate_arc-ir-lean: $(PROOF_BATCH_TARGETS)
 _test_gate_ownership-runtime-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/ownership-runtime-ir-lean.sh "$(abspath $(BIN))"
 	$(call with_proofs,ownership-runtime-ir-lean/emitted)/proof-guard.sh --audit _test_gate_ownership-runtime-ir-lean EmittedOwnRt
-_test_gate_host-rules-ir-lean: $(PROOF_BATCH_TARGETS)
+# [IR-LEAN-RELEASE-FLAGS] Each runtime gate compiles its object with the archive's own command, read from
+# `make -n _runtime`; this fails when a flag goes missing or a gate compiles runtime C by itself. It runs with the
+# smallest runtime gate, which has the gates' clang.
+.PHONY: _test_runtime_ir
+_test_runtime_ir:
+	bash scripts/proof/runtime-ir.test.sh
+_test_gate_host-rules-ir-lean: $(PROOF_BATCH_TARGETS) _test_runtime_ir
 	bash scripts/proof/host-rules-ir-lean.sh "$(abspath $(BIN))"
 	$(call with_proofs,host-rules-ir-lean/emitted)/proof-guard.sh --audit _test_gate_host-rules-ir-lean EmittedHostRt
 _test_gate_process-rules-ir-lean: $(PROOF_BATCH_TARGETS)
@@ -387,6 +405,8 @@ _test_mutants_arc-codegen-ir-lean:
 	ARC_CODEGEN_PART=mutants bash scripts/proof/arc-codegen-ir-lean.sh "$(abspath $(BIN))"
 _audit_try-finally-gc: _test_gate_try-finally-ir-lean
 	$(call with_proofs,try-finally-ir-lean/gc)/proof-guard.sh --audit _audit_try-finally-gc EmittedTryFinallyMod
+_audit_arc-counters: _test_gate_arc-ir-lean
+	$(call with_proofs,arc-ir-lean/emitted)/proof-guard.sh --audit _audit_arc-counters EmittedArcCounters
 _audit_deadline-gc: _test_gate_deadline-ir-lean
 	$(call with_proofs,deadline-ir-lean/gc)/proof-guard.sh --audit _audit_deadline-gc EmittedDeadlineMod
 
@@ -444,6 +464,18 @@ _test_proof_unicode:
 # [MATH-CODE-ORACLE] Every tracked .lean file outside the proof corpora is a math source:
 # Lean must accept it and compute the same bits as the generated Osprey modules. A Lean
 # proof file belongs under src/toolchain/benchmarks/proof/, never under docs/.
+# [MATH-CODE-RUST-AGREES] The Rust target of the generator is not proved. Lean runs every definition the compiler's
+# Rust is generated from, the generated Rust runs the same inputs, and each answer must be the same; a file of
+# shapes the target must spell without changing their meaning goes through the same check, and a planted change
+# to the generated Rust must fail it. A test of those inputs, not a proof for all inputs.
+RUST_FROM_LEAN := src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean src/toolchain/crates/osprey-lean/tests/agree_cases.lean
+.PHONY: _test_rust_agrees_with_lean
+_test_rust_agrees_with_lean:
+	@for source in $(RUST_FROM_LEAN); do bash scripts/proof/rust-agrees-with-lean.sh "agree-$$(basename $$source .lean)" $$source || exit 1; done
+	@if PLANT='s/wrapping_sub/wrapping_add/' bash scripts/proof/rust-agrees-with-lean.sh agree-plant $(firstword $(RUST_FROM_LEAN)) > /dev/null 2>&1; then \
+	  echo "FAIL: a planted change to the generated Rust went unnoticed" >&2; exit 1; \
+	else echo "ok a planted change to the generated Rust is caught"; fi
+
 .PHONY: _test_math_oracle
 _test_math_oracle:
 	python3 scripts/math/math-oracle.py --compiler "$(abspath $(BIN))"

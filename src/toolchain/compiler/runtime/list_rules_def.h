@@ -49,9 +49,12 @@ OSP_LIST_RULE bool osp_list_can_fill_flat(bool same_made, bool is_scalar, bool i
 }
 
 OSP_LIST_RULE int64_t osp_list_flat_next_cap(int64_t cap) {
-  int64_t dbl = (cap <= OSP_LIST_FLAT_MAX_CAP) ? (cap * 2) : 0;
-  int64_t mid = (cap < OSP_LIST_FLAT_QUAD_LIMIT) ? (cap * 4) : dbl;
-  return (cap <= 0) ? OSP_LIST_FLAT_INIT_CAP : mid;
+  // Nothing is multiplied before the capacity is known to be positive and
+  // small: the archives trap on signed overflow, and `cap * 4` overflows for a
+  // negative capacity below -2^61.
+  if (cap <= 0) return OSP_LIST_FLAT_INIT_CAP;
+  if (cap < OSP_LIST_FLAT_QUAD_LIMIT) return cap * 4;
+  return (cap <= OSP_LIST_FLAT_MAX_CAP) ? (cap * 2) : 0;
 }
 
 OSP_LIST_RULE int64_t osp_list_slice_bound(int64_t index, int64_t length) {

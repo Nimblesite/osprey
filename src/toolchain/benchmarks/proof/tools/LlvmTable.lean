@@ -91,11 +91,11 @@ def compute (op : BinOp) (t : String) (a b : Int) : String :=
   let call (name : String) := s!"call {t} @llvm.{name}.{t}({t} {a}, {t} {b})"
   match op with
   | .add => plain "add" | .sub => plain "sub" | .mul => plain "mul"
-  | .sdiv => plain "sdiv" | .srem => plain "srem"
+  | .sdiv => plain "sdiv" | .srem => plain "srem" | .udiv => plain "udiv" | .urem => plain "urem"
   | .and => plain "and" | .or => plain "or" | .xor => plain "xor"
   | .shl => plain "shl" | .lshr => plain "lshr" | .ashr => plain "ashr"
   | .smax => call "smax" | .smin => call "smin" | .umax => call "umax" | .umin => call "umin"
-  | .saddSat => call "sadd.sat"
+  | .saddSat => call "sadd.sat" | .uaddSat => call "uadd.sat"
 
 def binaryCases (ops : List BinOp) : List Case := eachPair fun bits a b => ops.map fun op =>
   let code := compute op (word bits) a b
@@ -103,7 +103,7 @@ def binaryCases (ops : List BinOp) : List Case := eachPair fun bits a b => ops.m
 
 /-- A one-bit division is always undefined or by the only other word, and LLVM
     answers without looking, so it is not asked. -/
-def divideCases : List Case := (binaryCases [.sdiv, .srem]).filter (·.type != "i1")
+def divideCases : List Case := (binaryCases [.sdiv, .srem, .udiv, .urem]).filter (·.type != "i1")
 
 def predicates : List (Pred × String) :=
   [(.eq, "eq"), (.ne, "ne"), (.slt, "slt"), (.sle, "sle"), (.sgt, "sgt"), (.sge, "sge"),
@@ -277,7 +277,7 @@ def dataLayout : String := "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:1
 
 /-- The parts of the table, by the name `main` takes. -/
 def parts : List (String × (Unit → List Case)) :=
-  [("sum", fun _ => binaryCases [.add, .sub, .mul, .saddSat]), ("divide", fun _ => divideCases),
+  [("sum", fun _ => binaryCases [.add, .sub, .mul, .saddSat, .uaddSat]), ("divide", fun _ => divideCases),
    ("bits", fun _ => binaryCases [.and, .or, .xor]), ("shift", fun _ => binaryCases [.shl, .lshr, .ashr]),
    ("order", fun _ => binaryCases [.smax, .smin, .umax, .umin]), ("compare", fun _ => compareCases),
    ("overflow", fun _ => overflowCases), ("promise", fun _ => promiseCases ++ disjointCases ++ signCases ++ rangeCases),
@@ -353,6 +353,27 @@ theorem unsigned_nonneg (bits : Nat) (a : Int) : 0 ≤ unsigned bits a := by
   split
   · rw [parityFast_eq_emod2]; exact Int.emod_nonneg a (by decide)
   · exact Int.emod_nonneg a (Int.ne_of_gt (Int.ofNat_lt.mpr (Nat.pow_pos (by decide))))
+
+/-- What a word that is not zero when read unsigned passes. -/
+theorem not_zero {bits : Nat} {b : Int} (some'' : unsigned bits b ≠ 0) : intEq (unsigned bits b) 0 = false :=
+  Bool.eq_false_iff.mpr fun zero => some'' ((intEq_iff _ _).mp zero)
+
+/-- An unsigned quotient is the quotient of the two words read unsigned, rounded down. -/
+theorem udiv_divides (bits : Nat) (some' : Nat.beq bits 0 = false) (a b : Int) (some'' : unsigned bits b ≠ 0) :
+    binary .udiv bits (.int a) (.int b) = .ok (.int (wrap bits (unsigned bits a / unsigned bits b))) := by
+  rw [← Int.tdiv_eq_ediv_of_nonneg (unsigned_nonneg bits a), ← truncatedQuotient_eq_tdiv bits _ _ some'']
+  show (unsignedDivide bits false a b >>= fun exact => Except.ok (Val.int (wrap bits exact))) = _
+  unfold unsignedDivide
+  rw [some', forceInt_eq, forceInt_eq, not_zero some'']; simp only [forceInt_eq]; rfl
+
+/-- An unsigned remainder is what that quotient leaves. -/
+theorem urem_leaves (bits : Nat) (some' : Nat.beq bits 0 = false) (a b : Int) (some'' : unsigned bits b ≠ 0) :
+    binary .urem bits (.int a) (.int b) = .ok (.int (wrap bits (unsigned bits a % unsigned bits b))) := by
+  rw [← Int.tmod_eq_emod_of_nonneg (unsigned_nonneg bits a), ← truncatedRem_eq_tmod (bits + 1) _ _ some'', truncatedRem,
+    truncatedQuotient_eq_tdiv _ _ _ some'', ← truncatedQuotient_eq_tdiv bits _ _ some'']
+  show (unsignedDivide bits true a b >>= fun exact => Except.ok (Val.int (wrap bits exact))) = _
+  unfold unsignedDivide
+  rw [some', forceInt_eq, forceInt_eq, not_zero some'']; simp only [forceInt_eq]; rfl
 
 /-- The two tests a shift makes of its amount, passed by one below the width. -/
 theorem shift_passes {bits : Nat} {b : Int} (inside : unsigned bits b < bits) :

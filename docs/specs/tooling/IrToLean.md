@@ -61,7 +61,7 @@ The operation table follows xDSL's LLVM dialect: operand order, the property nam
 
 | Kind | Supported |
 | --- | --- |
-| Integer operations | `add`, `sub`, `mul`, `sdiv`, `srem`, `and`, `or`, `xor`, `shl`, `lshr`, `ashr`, `smax`, `smin`, `umax`, `umin`, `sadd.sat`, `icmp`, and `sadd`, `ssub` and `smul` `with.overflow` with `extractvalue` |
+| Integer operations | `add`, `sub`, `mul`, `sdiv`, `srem`, `udiv`, `urem`, `and`, `or`, `xor`, `shl`, `lshr`, `ashr`, `smax`, `smin`, `umax`, `umin`, `sadd.sat`, `uadd.sat`, `icmp`, and `sadd`, `ssub` and `smul` `with.overflow` with `extractvalue` |
 | `f64` operations | `fcmp`, `frem` |
 | Casts | `bitcast`, `ptrtoint`, `inttoptr`, `zext`, `sext`, `trunc` |
 | Memory | `alloca`, `load`, `store`, `getelementptr`, `atomicrmw` (`xchg`, `add`, `sub`) |
@@ -173,7 +173,7 @@ A proof about compiled code is only as true as the semantics it runs on, and `Ll
 
 - A case that LLVM answers differently fails the gate and is named.
 - The gate then plants 15 mistakes in the semantics, one at a time, such as a remainder that forgets the overflow case or a promise that is ignored. LLVM has to contradict each at the case named for it.
-- Theorems in `LlvmTable.lean` carry the main operations from the cases to every word: `add`, `sub` and `mul` are arithmetic modulo a power of two, `sdiv` and `srem` truncate, the shifts multiply and divide, and `icmp` orders words as numbers.
+- Theorems in `LlvmTable.lean` carry the main operations from the cases to every word: `add`, `sub` and `mul` are arithmetic modulo a power of two, `sdiv` and `srem` truncate, `udiv` and `urem` divide the words read unsigned, the shifts multiply and divide, and `icmp` orders words as numbers.
 
 **Memory and the runtime, with the runtime.** `callExt` models the C runtime by hand. `RuntimeTable.lean` prints scripts of runtime calls, loads and stores. Each step is one the model allowed, taken through `execInstr`, the function every theorem runs, and carries the model's answer, the blocks that live then, and how often each is held. `runtime_table.c` takes the same steps on the runtime that ships, built with AddressSanitizer and UndefinedBehaviorSanitizer, and stops at the first difference: a number, an address, a byte of a string, a reference count, a block that should be gone, or one left over at the end. `scripts/proof/runtime-table.sh` runs all of it twice, on the runtime that counts references and on the one with a single owner.
 

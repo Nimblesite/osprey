@@ -1,5 +1,10 @@
-/- [EFFECTS-FN] What holds for every program with effect functions. EffectFunction.lean has the rules, and
-   scripts/proof/effect-function.sh compares them with the compiler. -/
+/- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
+
+   The compiler has no `effect fn` yet. These theorems are about the hand-written model in EffectFunction.lean and say
+   nothing about Osprey. They show why the design of [EFFECTS-FN] hangs together. CI does not run them, and nothing may
+   cite them as evidence. When `effect fn` is built, prove the code that ships and delete this file.
+   To check them by hand, in this folder: lean -o EffectFunction.olean EffectFunction.lean, then
+   LEAN_PATH=. lean EffectFunctionProofs.lean -/
 import EffectFunction
 namespace EffectFunction
 

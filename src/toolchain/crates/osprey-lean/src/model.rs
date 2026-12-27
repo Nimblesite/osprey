@@ -10,15 +10,24 @@ pub(crate) enum Ty {
     Bool,
     /// Signed 64-bit two's-complement integer with Lean wrapping arithmetic.
     Int64,
+    /// Unsigned 64-bit integer with Lean wrapping arithmetic. The Rust target
+    /// only ([MATH-CODE-RUST]): Osprey has no unsigned word.
+    UInt64,
 }
 
 impl Ty {
+    /// Whether this is one of the two 64-bit integer types.
+    pub(crate) const fn is_integer(self) -> bool {
+        matches!(self, Self::Int64 | Self::UInt64)
+    }
+
     /// The Lean spelling, for refusals.
     pub(crate) fn lean(self) -> &'static str {
         match self {
             Self::Float => "Float",
             Self::Bool => "Bool",
             Self::Int64 => "Int64",
+            Self::UInt64 => "UInt64",
         }
     }
 
@@ -27,7 +36,7 @@ impl Ty {
         match self {
             Self::Float => "float",
             Self::Bool => "bool",
-            Self::Int64 => "int",
+            Self::Int64 | Self::UInt64 => "int",
         }
     }
 }
@@ -167,7 +176,8 @@ pub(crate) fn int64_function(name: &str) -> Option<(&'static str, usize, Ty)> {
 }
 
 /// ML-flavor keywords, `floatDiv`, and the private parity helpers the emitter
-/// generates on demand (`leanMin`, `leanMax`, `leanRound`, `leanFloatToInt64`).
+/// generates on demand (`leanMin`, `leanMax`, `leanRound`, `leanFloatToInt64`,
+/// `leanInt64Div`).
 const KEYWORDS: &[&str] = &[
     "mut",
     "true",
@@ -202,6 +212,7 @@ const KEYWORDS: &[&str] = &[
     "leanMax",
     "leanRound",
     "leanFloatToInt64",
+    "leanInt64Div",
 ];
 
 /// Whether `name` is a word of the ML flavor, which no generated name may be.

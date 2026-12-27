@@ -8,10 +8,24 @@
       external anywhere in the function; zero heap allocations at runtime.
    2. `tallyMapped$fold0$split`: zero list-builder calls, zero `osp_alloc` in
       any loop block, allocating the `Tally` record once on loop exit.
-   3. Universal `∀` execution theorems over arbitrary 64-bit list elements and
-      thresholds, plus boundary witnesses for both kept and dropped elements.
+   3. Runs on SHORT LISTS ONLY: no theorem covers a list of more than two elements.
+      `sumFiltered`, `sumChain` and `countFiltered` are covered for every threshold only on
+      the empty list, and otherwise on chosen lists. `sumMapped` and the `Tally` split are
+      covered for every 64-bit element of a list of one or two.
    4. `main()` exercises every fused function and returns 55 with zero live heap
-      blocks. -/
+      blocks.
+
+   WHAT THIS IS ABOUT: the IR the compiler emits for the programs named above. Not the compiler on other programs,
+   and not the machine code LLVM makes of that IR.
+
+   ASSUMED, NOT PROVED: each runtime call in that IR (`osp_alloc`, `osp_mem_boot`, `osp_prof_boot`, `osp_release`,
+   `osp_retain`, `osprey_list_append_take`, `osprey_list_empty`, `osprey_list_length`, `osprey_list_read_chunk`)
+   does what `LlvmSubset` says it does (`LlvmSubset/Runtime.lean` and the files beside it).
+   `_test_gate_runtime-table` tests that description against the C runtime on scripted calls, and is not known to
+   cover every call listed here. No theorem ties the description to the runtime. THE DESCRIPTION IS KNOWN TO BE WRONG in places: it says an allocation always succeeds, and the real `osp_alloc` returns NULL when memory runs out or the size is over 4294967295, after which this IR writes through address 0. So nothing here holds for a run in which an allocation fails.
+
+   TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
+   tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
 import LlvmSubset
 import EmittedListFusionMod
 

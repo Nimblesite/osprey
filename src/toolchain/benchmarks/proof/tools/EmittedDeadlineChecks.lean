@@ -10,13 +10,25 @@
    - Structural post-blocking expiry proof: emitted `@timedSpin` and
      `@timedBoxed` call `fiber_deadline_expired` immediately after
      `fiber_await` before unboxing any result.
-   - Operational `kernel_rfl` proofs (`axioms: none`) executing the real emitted
-     LLVM IR: loop expiry sets `ctx.target = 1` (`OSP_ABORT_DEADLINE`), commit
+   - Runs of the emitted LLVM IR AGAINST A STAND-IN FOR THE FIBER RUNTIME, NOT THE RUNTIME
+     (`deadlineCall` in `EmittedDeadlineHarness.lean`): `fiber_deadline_reached` is a counter the
+     theorem sets, `fiber_commit_result` and `fiber_deadline_expired` answer a value the theorem
+     sets, `fiber_await` always answers 777 and `fiber_spawn_env_timed` only records its
+     arguments. No clock exists here, so "`now < cutoff`" and "`now = cutoff`" below mean the
+     answer the theorem chose for `fiber_commit_result`. Each run is on chosen values. That the
+     real runtime clears the armed flag only where `fiber_deadline_reached` answers 0 is ASSUMED.
+     On that stand-in (`kernel_rfl`, `axioms: none`): loop expiry sets `ctx.target = 1` (`OSP_ABORT_DEADLINE`), commit
      at `now < cutoff` builds `Success` and frees locals, tie expiry at
      `now = cutoff` frees locals (`liveHeap = 0`) and returns `0`, failure
      thunks build `Error` (`tag = 2`), post-await expiry aborts without
      unboxing and frees the handle, and `timedBoxed` forwards `(budget, thunk,
-     deadline_failure)` to `fiber_spawn_env_timed`. -/
+     deadline_failure)` to `fiber_spawn_env_timed`.
+
+   WHAT THIS IS ABOUT: the IR the compiler emits for the programs named above. Not the compiler on other programs,
+   and not the machine code LLVM makes of that IR.
+
+   TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
+   tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
 import EmittedDeadlineHarness
 
 namespace EmittedDeadlineChecks

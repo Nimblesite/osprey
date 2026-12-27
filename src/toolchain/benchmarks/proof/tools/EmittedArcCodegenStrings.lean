@@ -2,7 +2,22 @@
    actual `--memory=arc` LLVM IR for `single_owner.test.osp`. Each theorem runs
    the emitted ARC function through `LlvmSubset`, verifies its exact byte output,
    and asserts that every surviving heap block has `rc = 1` and releasing the
-   return value leaves zero leaked blocks. -/
+   return value leaves zero leaked blocks.
+
+   WHAT THIS IS ABOUT: the IR the compiler emits for the programs named above. Not the compiler on other programs,
+   and not the machine code LLVM makes of that IR.
+
+   ASSUMED, NOT PROVED: each runtime call in that IR (`osp_alloc`, `osp_alloc_tagged`, `osp_alloc_tagged_noinit`,
+   `osp_release`, `osp_retain`, `osp_string_compare`, `osp_string_concat`, `osp_string_concat_parts`, `osp_strlen`,
+   `osprey_list_append_of`, `osprey_list_append_take`, `osprey_list_append_take_owned`,
+   `osprey_list_append_take_owned_cursor`, `osprey_list_builder_new_of`, `osprey_list_builder_push_borrowed`,
+   `osprey_list_builder_seal`, `osprey_list_empty`, `osprey_list_get`, `osprey_list_length`, `sprintf_i64`) does
+   what `LlvmSubset` says it does (`LlvmSubset/Runtime.lean` and the files beside it). `_test_gate_runtime-table`
+   tests that description against the C runtime on scripted calls, and is not known to cover every call listed here.
+   No theorem ties the description to the runtime. THE DESCRIPTION IS KNOWN TO BE WRONG in places: it says an allocation always succeeds, and the real `osp_alloc` returns NULL when memory runs out or the size is over 4294967295, after which this IR writes through address 0. So nothing here holds for a run in which an allocation fails.
+
+   TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
+   tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
 import LlvmSubset
 import EmittedArcCodegenMod
 namespace EmittedArcCodegenStrings
@@ -251,7 +266,8 @@ theorem compiledArcGrown :
 
 /-! ### Calls through closures, and parts taken out of a value built first -/
 
-/-- Every way `closures` builds and calls a closure, with exact bytes. -/
+/-- `closures(0)` ONLY, with exact bytes. At `n = 0` the fold runs zero times, so the closure
+    built inside the fold's lambda is never built: that way of building a closure is not covered. -/
 theorem compiledArcClosures :
     observeArcStr EmittedArcCodegenMod.«closures(i64)» [.int 0] 64
       = some (some (99 :: 108 :: 111 :: 115 :: 117 :: 114 :: 101 :: 115 :: 32 :: 99 :: 48 :: 49 :: 32 :: 99 :: 48 :: 50 :: 32 :: 99 :: 48 :: 51 :: 33 :: 32 :: 99 :: 48 :: 52 :: 33 :: 32 :: 99 :: 48 :: 47 :: 53 :: 32 :: 99 :: 48 :: 47 :: 54 :: 32 :: 99 :: 48 :: 110 :: 48 :: 32 :: 32 :: 99 :: 48 :: []), [1], []) := by kernel_rfl

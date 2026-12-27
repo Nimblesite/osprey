@@ -1,9 +1,16 @@
 /- [IR-LEAN-DEADLINE] [ERR-DEADLINE] Tracing-GC backend companion to
-   `EmittedDeadlineChecks`: proves all 16 structural and operational theorems
+   `EmittedDeadlineChecks`, with the same STAND-IN FOR THE FIBER RUNTIME and the same limits
+   (see that file's header): proves all 16 structural and operational theorems
    on the GC-emitted LLVM IR for `deadline_poll.osp`. Under `--memory=gc`,
    `osp_release` is a runtime no-op, so abort exits clear spill slots for
    conservative stack scanning without emitting dead `osp_release` calls
-   (leaving unreachable allocations to the collector). -/
+   (leaving unreachable allocations to the collector).
+
+   WHAT THIS IS ABOUT: the IR the compiler emits for the programs named above. Not the compiler on other programs,
+   and not the machine code LLVM makes of that IR.
+
+   TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
+   tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
 import EmittedDeadlineHarness
 
 namespace EmittedDeadlineGcChecks

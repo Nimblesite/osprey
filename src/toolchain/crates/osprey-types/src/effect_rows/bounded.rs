@@ -116,7 +116,7 @@ fn bound(
     match expression {
         Expr::Integer(value) => Some(Bound::Literal(*value)),
         Expr::Unary { op, operand } if op == "-" => match operand.as_ref() {
-            Expr::Integer(value) => value.checked_neg().map(Bound::Literal),
+            Expr::Integer(value) => crate::arithmetic::negated_constant(*value).map(Bound::Literal),
             _ => None,
         },
         _ => name(expression)

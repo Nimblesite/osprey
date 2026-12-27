@@ -337,7 +337,7 @@ void osprey_gpu_finalize(void *buffer) {
 // owns a payload), or NULL when the data allocation fails.
 static uint8_t *zeroed_words(int64_t length, int64_t elem_bytes) {
   int64_t bytes = (length > 0 ? length : 1) * elem_bytes;
-  uint8_t *data = osp_alloc_tagged(bytes, OSP_MEM_RAW);
+  uint8_t *data = osp_try_alloc_tagged(bytes, OSP_MEM_RAW);
   if (data) memset(data, 0, (size_t)bytes);
   return data;
 }
@@ -360,7 +360,7 @@ void *osp_gpu_alloc_buffer(int64_t length, int64_t elem_bytes, size_t header_byt
     return NULL;
   }
   osp_gpu_bind_drop(osprey_gpu_finalize);
-  OspreyGpuBuffer *b = (OspreyGpuBuffer *)osp_alloc_tagged((int64_t)header_bytes, GPU_HDR_LAYOUT);
+  OspreyGpuBuffer *b = (OspreyGpuBuffer *)osp_try_alloc_tagged((int64_t)header_bytes, GPU_HDR_LAYOUT);
   if (!b) {
     osp_io_error_text("gpu", "buffer allocation", "out of memory");
     return NULL;

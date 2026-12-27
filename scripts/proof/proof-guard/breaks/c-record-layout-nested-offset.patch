@@ -1,9 +1,9 @@
 --- a/src/toolchain/crates/osprey-codegen/src/c_struct.rs
 +++ b/src/toolchain/crates/osprey-codegen/src/c_struct.rs
-@@ -230,5 +230,5 @@ fn push_leaves(field: &CFieldLayout, base: u64, size: u64, out: &mut Vec<CLeaf>)
+@@ -232,5 +232,5 @@
+         CFieldLayout::Record(sub) => {
              for leaf in &sub.leaves {
-                 let offset = base
--                    .checked_add(leaf.offset)
-+                    .checked_add(leaf.offset.min(leaf.size))
-                     .ok_or_else(|| CodegenError::invalid("C struct leaf offset overflow"))?;
+-                let offset = field_end(base, leaf.offset)?;
++                let offset = field_end(base, leaf.offset.min(leaf.size))?;
                  out.push(CLeaf {
+                     offset,

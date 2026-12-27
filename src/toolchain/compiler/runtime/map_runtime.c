@@ -34,7 +34,7 @@ static OspreyMap *alloc_map(OspreyKeyType key_type, int64_t length,
                             OspreyMapNode *root, int value_managed,
                             int64_t next_order) {
   OspreyMap *m = (OspreyMap *)osp_alloc_checked(
-      osp_alloc_tagged_noinit((int64_t)sizeof(OspreyMap), MAP_HDR_LAYOUT),
+      osp_try_alloc_tagged_noinit((int64_t)sizeof(OspreyMap), MAP_HDR_LAYOUT),
       "map", sizeof(OspreyMap));
   m->key_type = key_type;
   m->length = length;

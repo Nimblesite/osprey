@@ -80,7 +80,7 @@ static void t_owned_text_length(void) {
   CHECK(osp_mem_string_length(text) == -1);
   osp_mem_set_layout(text, OSP_MEM_STRING);
   CHECK(osp_mem_string_length(text) == 9);
-  CHECK(osp_alloc_tagged(0, OSP_MEM_STRING) == NULL && osp_alloc_tagged(INT64_MAX, OSP_MEM_STRING) == NULL);
+  CHECK(osp_try_alloc_tagged(0, OSP_MEM_STRING) == NULL && osp_try_alloc_tagged(INT64_MAX, OSP_MEM_STRING) == NULL);
   osp_release(text);
   CHECK(osp_mem_string_length(text) == 9); // GC retains a still-reachable value.
 }
@@ -469,6 +469,7 @@ int main(int argc, char **argv) {
   t_hooks_inert();
   t_libc_shape_tables();
   t_string_length_table();
+  t_compiled_refusal_stops();
   t_live_count_exact();
   t_reclaims_unrooted();
   t_immortal_pins_without_roots();

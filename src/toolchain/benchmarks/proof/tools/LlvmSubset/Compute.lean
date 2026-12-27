@@ -263,6 +263,27 @@ def signedAddSat (bits : Nat) (lhs rhs : Int) : Except Fault Int :=
             let hi : Int := Int.ofNat (half - 1)
             .ok (if intLt exact lo then lo else if intLt hi exact then hi else exact)
 
+/-- Unsigned division (`udiv`), or what it leaves (`urem`). Zero is no divisor. -/
+def unsignedDivide (bits : Nat) (leaves : Bool) (lhs rhs : Int) : Except Fault Int :=
+  if Nat.beq bits 0 then .error .unsupported
+  else
+    forceInt (unsigned bits lhs) fun a =>
+      forceInt (unsigned bits rhs) fun b =>
+        if intEq b 0 then .error .undefinedDivision
+        else forceInt (truncatedQuotient bits a b) fun quotient =>
+          if leaves then forceInt (quotient * b) fun whole => .ok (signedSubFast (bits + 1) a whole)
+          else .ok quotient
+
+/-- Unsigned saturating addition (`llvm.intr.uadd.sat`): a sum past the word is its greatest number. -/
+def unsignedAddSat (bits : Nat) (lhs rhs : Int) : Except Fault Int :=
+  if Nat.beq bits 0 then .error .unsupported
+  else
+    forceInt (unsigned bits lhs) fun a =>
+      forceInt (unsigned bits rhs) fun b =>
+        forceInt (a + b) fun exact =>
+          forceNat (2 ^ bits) fun whole =>
+            .ok (if intLt exact (Int.ofNat whole) then exact else Int.ofNat (whole - 1))
+
 /-- Left shift on `bits`-bit word: `b < 0` or `b >= bits` is LLVM poison. -/
 def shiftLeftBits (bits : Nat) (lhs rhs : Int) : Except Fault Int :=
   if Nat.beq bits 0 then .error .unsupported
@@ -328,9 +349,12 @@ def binary (op : BinOp) (bits : Nat) : Val → Val → Except Fault Val
       | .saddSat => signedAddSat bits a b
       | .sdiv => signedDivide bits a b
       | .srem => signedRem bits a b
+      | .udiv => unsignedDivide bits false a b
+      | .urem => unsignedDivide bits true a b
+      | .uaddSat => unsignedAddSat bits a b
     .ok (.int (wrap bits exact))
   | a, b => match op with
-    | .sdiv | .srem => .error .undefinedDivision
+    | .sdiv | .srem | .udiv | .urem => .error .undefinedDivision
     | _ => notWords a b
 
 /-- Whether `v` is already inside `[-half, half)` (`half = 2^(bits-1)`). -/

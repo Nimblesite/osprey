@@ -121,6 +121,7 @@ def childrenOf (mem : Mem) (blk : Blk) : Except Fault (List Val) :=
   | .list elems managed handedOver => .ok (if managed && !handedOver then elems else [])
   | .builder elems managed => .ok (if managed then elems else [])
   | .str _ => .ok []
+  | .global => .ok []
   | .raw =>
     if Nat.beq blk.layout 0 then .ok []
     else if Nat.beq blk.layout 2 then listHdrChildren mem blk true
@@ -296,14 +297,37 @@ def storeAtList (b off sz : Nat) (v : Val) (blk : Blk) (elems : List Val) : M Un
     else fault .movedFrom
   else fault .outOfBounds
 
+/-- [IR-LEAN-GLOBALS] The allocation behind the address of a module global, and the offset into it. `ir_lean`
+    numbers the globals of a module from 1 and puts them 65536 bytes apart. A state that holds global `g` holds it
+    as allocation `g - 1`, of the kind `Obj.global`, so two globals are never one allocation and nothing else
+    answers to a number. A number that names no such allocation is no address. -/
+def globalAt (mem : Mem) : Int → Option (Nat × Nat)
+  | .ofNat n => forceNat (quotientAt 56 n 65536) fun g =>
+    match g with
+    | 0 => none
+    | b + 1 =>
+      match getBlk mem b with
+      | some blk =>
+        match blk.obj with
+        | .global => some (b, n - (b + 1) * 65536)
+        | _ => none
+      | none => none
+  | .negSucc _ => none
+
+def storeInto (ty : Ty) (v : Val) (b off : Nat) : M Unit := do
+  let blk ← liveBlk .useAfterFree b
+  match blk.obj with
+  | .list elems false false => storeAtList b off ty.size v blk elems
+  | .raw | .global => storeAtRaw b off ty.size v blk
+  | _ => fault .badPointer
+
 def storeAt (ty : Ty) (v : Val) : Val → M Unit
-  | .int _ | .pair _ _ | .poison => fault .badPointer
-  | .ptr b off => do
-    let blk ← liveBlk .useAfterFree b
-    match blk.obj with
-    | .list elems false false => storeAtList b off ty.size v blk elems
-    | .raw => storeAtRaw b off ty.size v blk
-    | _ => fault .badPointer
+  | .pair _ _ | .poison => fault .badPointer
+  | .int address => do
+    match globalAt (← currentMem) address with
+    | some (b, off) => storeInto ty v b off
+    | none => fault .badPointer
+  | .ptr b off => storeInto ty v b off
 
 /-- `osprey_list_try_get`: write the element at `idx` through `out` and answer
     `1`, or answer `0` for an out-of-range index without touching `out`. -/

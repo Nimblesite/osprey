@@ -501,6 +501,7 @@ void run_list_tests(void) {
   test_slices();
   test_slice_of_bytes();
   g_checks += run_list_sort_tests();
+  g_checks += run_list_rules_tests();
 }
 
 /* collection_tests.c supplies its own main and calls run_list_tests(); define
