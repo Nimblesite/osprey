@@ -4,7 +4,7 @@
 //! schema, each operator for each type it takes, and every built-in function.
 //!
 //! The compiler emits other IR for each form of a feature: with and without
-//! `try`, with an operand it can see, and for wasm32. `scripts/proof/ir-features.txt`
+//! `try`, with an operand it can see, and each of these for wasm32. `scripts/proof/ir-features.txt`
 //! ties each form to a function that is that form and nothing else, and a tie
 //! counts only when a gate settles the function for every input and this run
 //! broke the function and saw the theorem become false [PROOF-COVERAGE-BROKEN]. A feature is
@@ -72,25 +72,32 @@ const SIZED: [&str; 8] = [
 
 /// The operators that can fail for an integer, so `try` changes what is emitted.
 const FALLIBLE: [&str; 6] = ["+", "-", "*", "/", "%", "unary -"];
-/// The form for wasm32, which a gate over wasm32's IR has to prove.
-const WASM: &str = "wasm32";
+/// What stands before each form for wasm32, which a gate over wasm32's IR has to prove.
+const WASM: &str = "wasm32 ";
+/// The form with an operand that the compiler sees. A `bool` has two such operands, so each is a form of its own.
+const CONSTANT: &str = "constant";
+const FLAGS: [&str; 2] = ["true", "false"];
 
-/// Every form of `feature` that is emitted differently. Nothing for a feature
-/// whose forms nobody has written down, which then cannot count.
-fn forms(feature: &Function) -> &'static [&'static str] {
-    if fallible(&feature.name) {
-        &[
-            "variables",
-            "constant",
-            "try variables",
-            "try constant",
-            WASM,
-        ]
-    } else if feature.file == OPERATORS_FROM {
-        &["variables", "constant", WASM]
+/// Every form of `feature` that is emitted differently, for this machine and
+/// for wasm32. Nothing for a feature whose forms nobody has written down, which
+/// then cannot count.
+fn forms(feature: &Function) -> Vec<String> {
+    let native: Vec<String> = if fallible(&feature.name) {
+        ["variables", CONSTANT, "try variables", "try constant"]
+            .map(str::to_owned)
+            .to_vec()
+    } else if feature.file != OPERATORS_FROM {
+        Vec::new()
+    } else if feature.name.ends_with(" bool") {
+        let each = FLAGS.iter().map(|flag| format!("{CONSTANT} {flag}"));
+        std::iter::once("variables".to_owned())
+            .chain(each)
+            .collect()
     } else {
-        &[]
-    }
+        vec!["variables".to_owned(), CONSTANT.to_owned()]
+    };
+    let wasm = native.iter().map(|form| format!("{WASM}{form}")).collect();
+    [native, wasm].concat()
 }
 
 fn fallible(name: &str) -> bool {
@@ -122,7 +129,7 @@ pub fn report(repo: &Path, builtins: &[String], gates: &[Gate]) -> Result<Report
             .iter_mut()
             .find(|f| f.name == tie.feature)
             .ok_or_else(|| format!("{at} is not a language feature"))?;
-        if !forms(feature).contains(&tie.form.as_str()) || feature.forms.contains(&tie.form) {
+        if !forms(feature).contains(&tie.form) || feature.forms.contains(&tie.form) {
             return Err(format!("{at} has no form {} left to prove", tie.form));
         }
         let gate = gates
@@ -152,7 +159,7 @@ pub fn report(repo: &Path, builtins: &[String], gates: &[Gate]) -> Result<Report
     }
     for feature in &mut functions {
         let wanted = forms(feature);
-        if wanted.is_empty() || wanted.iter().any(|w| !feature.forms.iter().any(|f| f == w)) {
+        if wanted.is_empty() || wanted.iter().any(|w| !feature.forms.contains(w)) {
             feature.proofs.clear();
         }
         feature.proofs.dedup();
@@ -189,14 +196,28 @@ fn is_form(repo: &Path, gate: &Gate, tie: &Tie) -> Result<bool, String> {
     if !uses_only(body, &tie.feature) {
         return Err(format!("{program}: {name} is not `{}` alone", tie.feature));
     }
-    if *wasm || tie.form == WASM {
-        return Ok(*wasm && tie.form == WASM);
+    let native = tie.form.strip_prefix(WASM);
+    let form = native.unwrap_or(&tie.form);
+    let written =
+        |w: &&str| w.starts_with(|c: char| c.is_ascii_digit() || c == '"') || FLAGS.contains(w);
+    let seen: Vec<&str> = words().filter(written).collect();
+    let (tries, form) = form
+        .strip_prefix("try ")
+        .map_or((false, form), |f| (true, f));
+    let named = match form.split_once(' ') {
+        Some((_, flag)) => seen == [flag],
+        None => seen.is_empty() != (form == CONSTANT),
+    };
+    if *wasm != native.is_some() || tries != words().any(|w| w == "try") || !named {
+        return Ok(false);
     }
-    let tries = words().any(|w| w == "try");
-    let sees = words().any(|w| {
-        w.starts_with(|c: char| c.is_ascii_digit() || c == '"') || ["true", "false"].contains(&w)
-    });
-    Ok(tries == tie.form.starts_with("try ") && sees == tie.form.ends_with("constant"))
+    if form == CONSTANT {
+        return Err(format!(
+            "{program}: {name} holds one constant, {}, and `{CONSTANT}` is every constant",
+            seen.join(" and ")
+        ));
+    }
+    Ok(true)
 }
 
 /// Whether `body` uses the operator or the built-in function `feature` once, and

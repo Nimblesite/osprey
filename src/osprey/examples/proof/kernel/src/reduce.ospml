@@ -55,7 +55,7 @@ module Reduce
         Resuming term frames => resumeFrames (env, term, frames)
 
     enter (_env, step, frames) = match step
-        Again term => match Terms::oversized term
+        Again term => match Terms::tooDeep term
             true => Resuming term frames
             false => pendingHead (term, frames)
         Whnf term => Resuming term frames
@@ -373,7 +373,7 @@ module Reduce
     (** Typed definitional equality: the structural comparison runs first,
         and typed proof equality is consulted only for an unsettled node.
         Direct mutual recursion avoids recursive callback specialization. Implements [PROOF-KERNEL-THEORY]. *)
-    export conversion (env, context, left, right, proofs) = match Environment::spent env || Terms::oversized left || Terms::oversized right
+    export conversion (env, context, left, right, proofs) = match Environment::spent env || Terms::tooDeep left || Terms::tooDeep right
         true => false
         false => compared (Environment::deeper env, context, left, right, proofs)
 
