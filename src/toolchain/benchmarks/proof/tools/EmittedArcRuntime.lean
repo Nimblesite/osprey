@@ -2,7 +2,7 @@
    inlining off. `EmittedArc` is generated on every run by `scripts/proof/arc-ir-lean.sh`
    from `src/toolchain/compiler/runtime/memory_arc.c` as clang compiles it
    (`osp_retain`, `osp_retain_body`, `osp_mem_sole_owner`, `tracked_drop`, `arc_drop_hdr`,
-   `osp_mem_set_layout`), so each statement is about
+   `osp_mem_set_layout`, and the count steps `arc_let_go` and `arc_hold` they call), so each statement is about
    those exact LLVM instructions.
 
    State layout:
@@ -52,9 +52,17 @@ def readProbe (off : Nat) : M Int := do
 def writeProbe (off : Nat) (v : Int) : M Unit :=
   storeAt (.int 64) (.int v) (.ptr 0 off)
 
+/-- `arc_let_go` and `arc_hold`, run as compiled; they call nothing. -/
+def step (index : Nat) (args : List Val) : M Val :=
+  match EmittedArc.module.funcs[index]? with
+  | some ⟨entry :: rest⟩ =>
+    runBlocks (fun _ _ => fault .noFunction) 4 ⟨entry :: rest⟩ 16 entry (entry.params.zip args)
+  | _ => fault .noFunction
+
 /-- Internal runtime helper dispatch for `memory_arc.c`. -/
 def runtimeCall : CallFn := fun index args =>
-  if index = EmittedArc.«heap_lock» then do
+  if index = EmittedArc.«arc_let_go» ∨ index = EmittedArc.«arc_hold» then step index args
+  else if index = EmittedArc.«heap_lock» then do
     let d ← readProbe 0
     writeProbe 0 (d + 1)
     pure (.int 0)
@@ -131,33 +139,42 @@ def seen {α : Type} (ran : Except Fault (α × St)) : Except Fault Seen :=
 /-- What a call that writes a new count logs: the lock taken, the count read and written, the lock given back. -/
 def counted : Log := [(0, .read 0), (0, .read 0), (1, .read 1), (1, .read 1), (0, .read 0), (0, .read 0)]
 
+/-- A drop reads the count once more than a retain: `tracked_drop` asks whether it is counted, then
+    `arc_let_go` reads it. -/
+def dropped : Log :=
+  [(0, .read 0), (0, .read 0), (1, .read 1), (1, .read 1), (1, .read 1), (0, .read 0), (0, .read 0)]
+
 /-- The run ended, and the heap is as it is between two calls with the count now `rc`. -/
 def leaves (rc : Int) (log : Log) : Except Fault (Val × St) := .ok (.int 0, between 0 rc log)
 
 -- Where a run depends on a count that is still open, `run_to_word` stops at one of these.
 attribute [local irreducible] asSigned unsigned keeps wrap signedAddFast
 
-/-- Steps over `rc + 1` where the count is not the largest: the word it waits for each time, and what that is. -/
+/-- Steps over `rc + 1` where the count is not the largest: each word the run waits for, in whatever
+    order the compiled code asks, filled in with what it is. -/
 local macro "one_more_owner" fits:term : tactic => `(tactic| (
-  run_to_word
-  rw [zero_read, count_read (Nat.lt_of_succ_lt $fits)]
-  run_to_word
-  rw [one_read, count_read (Nat.lt_of_succ_lt $fits), one_more_fits $fits]
-  run_to_word
-  rw [one_unsigned, count_unsigned (Nat.lt_of_succ_lt $fits), one_more_fits_unsigned $fits]
-  run_to_word
-  rw [not_largest $fits]))
+  iterate 8
+    run_to_word
+    try rw [zero_read]
+    try rw [count_read (Nat.lt_of_succ_lt $fits)]
+    try rw [one_read]
+    try rw [one_more_fits $fits]
+    try rw [one_unsigned]
+    try rw [count_unsigned (Nat.lt_of_succ_lt $fits)]
+    try rw [one_more_fits_unsigned $fits]
+    try rw [not_largest $fits]))
 
 /-- Steps over `rc - 1` where another owner is left. -/
 local macro "one_owner_less" fits:term : tactic => `(tactic| (
-  run_to_word
-  rw [zero_read, count_read $fits]
-  run_to_word
-  rw [less_read, count_read $fits, one_less_fits $fits]
-  run_to_word
-  rw [one_less_wraps $fits]
-  run_to_word
-  rw [one_read, count_read $fits]))
+  iterate 8
+    run_to_word
+    try rw [zero_read]
+    try rw [count_read $fits]
+    try rw [less_read]
+    try rw [one_less_fits $fits]
+    try rw [one_less_wraps $fits]
+    try rw [count_read (Nat.lt_of_succ_lt $fits)]
+    try rw [one_read]))
 
 /-! ### `osp_mem_set_layout` -/
 
@@ -236,8 +253,12 @@ theorem retain_shared {n : Nat} (fits : n + 2 < 2 ^ 31) (log : Log) :
 theorem retain_immortal_any (k : Nat) (hk : Nat.ble k 2147483647 = true) :
     seen (run EmittedArc.«osp_retain» [.ptr 1 0] (arcState (Int.negSucc k)))
       = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (Int.negSucc k))⟩ := by
-  conv => lhs; unfold seen; arg 2; whnf
-  rw [asSigned_32_negSucc k hk]; kernel_rfl
+  unfold seen
+  iterate 3
+    run_to_word
+    try rw [zero_read]
+    try rw [asSigned_32_negSucc k hk]
+  kernel_rfl
 
 /-! ### `osp_retain_body`: the dup of a block the caller allocated, with no
     registry probe. The body is the address 16 bytes past its header. -/
@@ -256,8 +277,12 @@ theorem retain_body_parked :
 theorem retain_body_immortal_any (k : Nat) (hk : Nat.ble k 2147483647 = true) :
     seen (run EmittedArc.«osp_retain_body» [.ptr 1 16] (arcState (Int.negSucc k)))
       = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (Int.negSucc k))⟩ := by
-  conv => lhs; unfold seen; arg 2; whnf
-  rw [asSigned_32_negSucc k hk]; kernel_rfl
+  unfold seen
+  iterate 3
+    run_to_word
+    try rw [zero_read]
+    try rw [asSigned_32_negSucc k hk]
+  kernel_rfl
 
 /-- At `INT32_MAX` the count saturates to immortal: no signed overflow. -/
 theorem retain_body_saturates :
@@ -303,8 +328,12 @@ theorem sole_owner_parked : soleOwner 0 0 = .ok (.int 0, some (.int 0)) := by ke
 /-- NO negative `i32` immortal block is ever written in place. -/
 theorem sole_owner_immortal_any (k : Nat) (hk : Nat.ble k 2147483647 = true) :
     soleOwner (Int.negSucc k) 0 = .ok (.int 0, some (.int 0)) := by
-  conv => lhs; unfold soleOwner; arg 2; whnf
-  rw [asSigned_32_negSucc k hk]; kernel_rfl
+  unfold soleOwner
+  iterate 3
+    run_to_word
+    try rw [zero_read]
+    try rw [asSigned_32_negSucc k hk]
+  kernel_rfl
 
 /-- A block of another layout (a lent view's header) is refused even with one owner. -/
 theorem sole_owner_other_layout : soleOwner 1 513 = .ok (.int 0, some (.int 0)) := by kernel_rfl
@@ -341,12 +370,16 @@ theorem drop_last :
 theorem drop_immortal_any (k : Nat) (hk : Nat.ble k 2147483647 = true) :
     seen (run EmittedArc.«tracked_drop» [.ptr 1 0] (arcState (Int.negSucc k)))
       = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (Int.negSucc k))⟩ := by
-  conv => lhs; unfold seen; arg 2; whnf
-  rw [asSigned_32_negSucc k hk]; kernel_rfl
+  unfold seen
+  iterate 3
+    run_to_word
+    try rw [zero_read]
+    try rw [asSigned_32_negSucc k hk]
+  kernel_rfl
 
 /-- `tracked_drop` on every block that has another owner: one owner less, and nothing reclaimed. -/
 theorem drop_shared {n : Nat} (fits : n + 2 < 2 ^ 31) (log : Log) :
-    run EmittedArc.«tracked_drop» [.ptr 1 0] (between 0 (.ofNat (n + 2)) log) = leaves (.ofNat (n + 1)) (counted ++ log) := by
+    run EmittedArc.«tracked_drop» [.ptr 1 0] (between 0 (.ofNat (n + 2)) log) = leaves (.ofNat (n + 1)) (dropped ++ log) := by
   one_owner_less fits
   kernel_rfl
 
@@ -376,8 +409,12 @@ theorem drop_hdr_last :
 theorem drop_hdr_immortal_any (k : Nat) (hk : Nat.ble k 2147483647 = true) :
     seen (run EmittedArc.«arc_drop_hdr» [.ptr 1 0, .ptr 1 0] (arcState (Int.negSucc k)))
       = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (Int.negSucc k))⟩ := by
-  conv => lhs; unfold seen; arg 2; whnf
-  rw [asSigned_32_negSucc k hk]; kernel_rfl
+  unfold seen
+  iterate 3
+    run_to_word
+    try rw [zero_read]
+    try rw [asSigned_32_negSucc k hk]
+  kernel_rfl
 
 /-- `arc_drop_hdr` on every child that has another owner: one owner less, and it is NOT pushed. -/
 theorem drop_hdr_shared {n : Nat} (fits : n + 2 < 2 ^ 31) :
@@ -440,7 +477,7 @@ theorem immortal_for_good (k : Nat) (hk : Nat.ble k 2147483647 = true) (trace : 
   | cons call rest ih =>
     have kept : one call (between 0 (Int.negSucc k) log)
         = .ok (.int 0, between 0 (Int.negSucc k) (looked ++ log)) := by
-      cases call <;> (conv => lhs; whnf) <;> rw [asSigned_32_negSucc k hk] <;> kernel_rfl
+      cases call <;> (iterate 4 (run_to_word; try rw [zero_read]; try rw [asSigned_32_negSucc k hk])) <;> kernel_rfl
     rw [next_call kept]
     exact ih (looked ++ log)
 
@@ -470,11 +507,11 @@ theorem every_trace {k j : Nat} {trace : List Call} (byOwners : ByOwners k trace
     cases k with
     | zero =>
       have last : one .drop (between 0 1 log)
-          = .ok (.int 0, between 1 0 ((0, .read 0) :: (0, .read 0) :: (0, .read 0) :: (counted ++ log))) := by kernel_rfl
-      obtain ⟨after, ran⟩ := ih (by decide) ((0, .read 0) :: (0, .read 0) :: (0, .read 0) :: (counted ++ log))
+          = .ok (.int 0, between 1 0 ((0, .read 0) :: (0, .read 0) :: (0, .read 0) :: (dropped ++ log))) := by kernel_rfl
+      obtain ⟨after, ran⟩ := ih (by decide) ((0, .read 0) :: (0, .read 0) :: (0, .read 0) :: (dropped ++ log))
       exact ⟨after, (next_call last).trans ran⟩
     | succ others =>
-      obtain ⟨after, ran⟩ := ih (Nat.lt_of_succ_lt fits) (counted ++ log)
+      obtain ⟨after, ran⟩ := ih (Nat.lt_of_succ_lt fits) (dropped ++ log)
       exact ⟨after, (next_call (call := .drop) (drop_shared fits log)).trans ran⟩
 
 /-- `n` times over, one more owner that lets go again. -/
@@ -496,11 +533,11 @@ theorem reclaimed_exactly_once (n : Nat) (after : List Call) :
     | zero =>
       intro log
       refine Eq.trans ?_ (parked_for_good after 1
-        ((0, .read 0) :: (0, .read 0) :: (0, .read 0) :: (counted ++ log)))
+        ((0, .read 0) :: (0, .read 0) :: (0, .read 0) :: (dropped ++ log)))
       kernel_rfl
     | succ n ih =>
       intro log
-      refine Eq.trans ?_ (ih (counted ++ (counted ++ log)))
+      refine Eq.trans ?_ (ih (dropped ++ (counted ++ log)))
       kernel_rfl
   exact shared n _
 

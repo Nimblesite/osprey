@@ -319,7 +319,7 @@ IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean host-rules-ir-lea
 # The try-finally and deadline gates prove the garbage-collected build of their programs too. Each build is a module of the same
 # name in a folder of its own, so the guard questions those proofs apart. The ARC gate proves a second module, the
 # counters of live objects, which the guard questions apart too.
-PROOF_GC_AUDITS := _audit_try-finally-gc _audit_deadline-gc _audit_arc-counters
+PROOF_GC_AUDITS := _audit_try-finally-gc _audit_deadline-gc _audit_arc-counters _audit_arc-step
 # The slowest gates refuse their broken compilers in another CI job, so that each job stays under 15 minutes [CI-PHASES].
 PROOF_MUTANT_TARGETS := _test_mutants_ir-lean _test_mutants_arc-codegen-ir-lean
 .PHONY: $(IR_LEAN_GATES:%=_test_gate_%) $(PROOF_GC_AUDITS) $(PROOF_MUTANT_TARGETS)
@@ -409,6 +409,8 @@ _test_mutants_arc-codegen-ir-lean:
 	ARC_CODEGEN_PART=mutants bash scripts/proof/arc-codegen-ir-lean.sh "$(abspath $(BIN))"
 _audit_try-finally-gc: _test_gate_try-finally-ir-lean
 	$(call with_proofs,try-finally-ir-lean/gc)/proof-guard.sh --audit _audit_try-finally-gc EmittedTryFinallyMod
+_audit_arc-step: _test_gate_arc-ir-lean
+	$(call with_proofs,arc-ir-lean/emitted)/proof-guard.sh --audit _audit_arc-step EmittedArcStep
 _audit_arc-counters: _test_gate_arc-ir-lean
 	$(call with_proofs,arc-ir-lean/emitted)/proof-guard.sh --audit _audit_arc-counters EmittedArcCounters
 _audit_deadline-gc: _test_gate_deadline-ir-lean
