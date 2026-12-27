@@ -101,6 +101,17 @@ judge Chosen
 expects 'corners: it is real code for chosen inputs only: it only runs inputs that somebody chose'
 cases=$((cases + 1)); raises_nothing || { bad "chosen inputs raised the score"; cat "$work/lines"; }
 cases=$((cases + 1)); ! cmp -s "$work/honest" "$work/lines" || bad "an honest proof counts no more than a fake"
+# [PROOF-GUARD-WAITING] However the tool finds its files, one in the waiting folder changes nothing it says.
+judge Honest
+cp "$work/out" "$work/before"
+waiting="$work/src/toolchain/benchmarks/proof/waiting"
+mkdir -p "$waiting"
+cp "$tools/HonestProofs.lean" "$waiting/"
+sed 's/twice_exact/waits/' "$tools/HonestProofs.lean" > "$waiting/LaterProofs.lean"
+git -C "$work" add -A
+judge Honest
+cases=$((cases + 1)); { cmp -s "$work/honest" "$work/lines" && cmp -s "$work/before" "$work/out"; } || { bad "a waiting file changed the score"; cat "$work/out" "$work/lines"; }
+
 # A source that tells texts apart: no sample gets past its match without one of them, and the broken copy looks right.
 words="$work/words"
 mkdir -p "$words/broken"
