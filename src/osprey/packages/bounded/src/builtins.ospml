@@ -40,10 +40,10 @@ module Builtins
     export satMulBound (a, b) = Bounds::ranged (true, IntervalMath::productLow (a.lo, a.hi, b.lo, b.hi), IntervalMath::productHigh (a.lo, a.hi, b.lo, b.hi))
 
     (** Interval of `min (a, b)`. *)
-    export minInterval (a, b) = eitherKnown (a, b, \(first, second) => Words::Known (Words::Bound(lo = min first.lo second.lo, hi = min first.hi second.hi)))
+    export minInterval (a, b) = eitherKnown (a, b, \(first, second) => Bounds::ranged (true, min first.lo second.lo, min first.hi second.hi))
 
     (** Interval of `max (a, b)`. *)
-    export maxInterval (a, b) = eitherKnown (a, b, \(first, second) => Words::Known (Words::Bound(lo = max first.lo second.lo, hi = max first.hi second.hi)))
+    export maxInterval (a, b) = eitherKnown (a, b, \(first, second) => Bounds::ranged (true, max first.lo second.lo, max first.hi second.hi))
 
     // One side that is not known may be any `int`; two say nothing.
     eitherKnown (a, b, operation) = match a
@@ -55,7 +55,7 @@ module Builtins
             Words::Unknown => Words::Unknown
 
     (** Interval of `length` / `listLength`. *)
-    export lengthBound () = Words::Known (Words::Bound(lo = 0, hi = int64Max))
+    export lengthBound () = Bounds::ranged (true, 0, int64Max)
 
     (** Interval of `intDiv (a, b)` for `b.lo >= 1`. *)
     export intDivBound (a, b) = Bounds::ranged (IntervalMath::quotientKnown (b.lo, b.hi), IntervalMath::quotientLow (a.lo, b.lo, b.hi), IntervalMath::quotientHigh (a.hi, b.lo, b.hi))
@@ -72,9 +72,9 @@ module Builtins
 
     shiftRightKnown (a, b) = match b
         Words::Known shift => match shift.lo >= 0 && shift.lo <= shift.hi && shift.hi <= 63
-            true => Words::Known (Words::Bound(lo = shiftRight (a.lo, shift.hi), hi = shiftRight (a.hi, shift.lo)))
-            false => Words::Known (Words::Bound(lo = 0, hi = a.hi))
-        Words::Unknown => Words::Known (Words::Bound(lo = 0, hi = a.hi))
+            true => Bounds::ranged (true, shiftRight (a.lo, shift.hi), shiftRight (a.hi, shift.lo))
+            false => Bounds::ranged (true, 0, a.hi)
+        Words::Unknown => Bounds::ranged (true, 0, a.hi)
 
     (** Interval of `a % b` for `a.lo >= 0` and `b.lo >= 1`. *)
     export remBound (a, b) = Bounds::ranged (IntervalMath::remainderKnown (a.lo, b.lo, b.hi), 0, IntervalMath::remainderHigh (a.hi, b.hi))

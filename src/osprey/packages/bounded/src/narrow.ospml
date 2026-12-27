@@ -155,6 +155,6 @@ module Narrow
     tightened (scope, name, current, relation, peer) =
         lo = IntervalMath::narrowedLow (relation, current.lo, current.hi, peer.lo, peer.hi)
         hi = IntervalMath::narrowedHigh (relation, current.lo, current.hi, peer.lo, peer.hi)
-        match lo <= hi
-            true => scope(bounds = mapSet (scope.bounds, name, Words::Bound(lo = lo, hi = hi)))
-            false => scope(bounds = mapRemove (scope.bounds, name))
+        match Bounds::ranged (true, lo, hi)
+            Words::Known bound => scope(bounds = mapSet (scope.bounds, name, bound))
+            Words::Unknown => scope(bounds = mapRemove (scope.bounds, name))

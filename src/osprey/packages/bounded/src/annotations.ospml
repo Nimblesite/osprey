@@ -111,11 +111,11 @@ module Annotations
         Error _ => Words::NotAnnotation
         Success low => match parseInt (trim hi)
             Error _ => Words::NotAnnotation
-            Success high => formed (param, Words::Bound(lo = low, hi = high))
+            Success high => formed (param, Bounds::ranged (!isEmpty (trim param), low, high))
 
-    formed (param, bound) = match isEmpty (trim param) || bound.lo > bound.hi
-        true => Words::NotAnnotation
-        false => Words::IsAnnotation (Words::Annotation(tag = "", param = trim param, bound = bound))
+    formed (param, range) = match range
+        Words::Unknown => Words::NotAnnotation
+        Words::Known bound => Words::IsAnnotation (Words::Annotation(tag = "", param = trim param, bound = bound))
 
     // An annotation is a comment alone on its line: erasure drops the line.
     noted (found, comment, lines) = match of comment.text

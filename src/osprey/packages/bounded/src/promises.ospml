@@ -128,11 +128,7 @@ module Promises
     // A range whose low end is above its high end holds no number, and the
     // range rules are proved only for ranges that hold one (`aLo <= aHi` in
     // IntervalMathProofs.lean). Such an import promises nothing.
-    readBound (obj) = ordered (number (obj, "lo"), number (obj, "hi"))
-
-    ordered (lo, hi) = match lo <= hi
-        true => Words::Known (Words::Bound(lo = lo, hi = hi))
-        false => Words::Unknown
+    readBound (obj) = Bounds::ranged (true, number (obj, "lo"), number (obj, "hi"))
 
     definition (spelling, function) =
         params = strings (field (function, "params"))
@@ -146,7 +142,7 @@ module Promises
     // one ordered range that no `int` range of an argument fits in but its own.
     paramBound (read) = match read
         Words::Known bound => bound
-        Words::Unknown => Words::Bound(lo = 9223372036854775807, hi = 9223372036854775807)
+        Words::Unknown => Bounds::literal 9223372036854775807
 
     // Full path is always valid; short module names apply only within the same
     // namespace or through an unaliased import targeting that exact namespace

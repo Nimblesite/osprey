@@ -13,8 +13,10 @@ module Bounds
     (** The interval as the diagnostics and the tests spell it. *)
     export written (bound) = "[" + toString bound.lo + ", " + toString bound.hi + "]"
 
-    (** The interval from `lo` to `hi` where a rule of `IntervalMath` has one. *)
-    export ranged (known, lo, hi) = match known
+    (** The interval from `lo` to `hi` where a rule of `IntervalMath` has one. The one place
+        that makes a range from two ends: a low end above the high end makes none, which
+        `ha` and `hb` in IntervalMathProofs.lean stand on. *)
+    export ranged (known, lo, hi) = match known && lo <= hi
         true => Words::Known (Words::Bound(lo = lo, hi = hi))
         false => Words::Unknown
 
