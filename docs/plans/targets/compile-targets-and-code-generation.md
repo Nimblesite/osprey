@@ -30,7 +30,7 @@ Not started. It follows the lowered-program model and the emitter contract above
 - [ ] Ship the conformance run for external emitters [TARGET-EXTERNAL-CONTRACT]. Check: it fails a deliberately non-deterministic test emitter.
 - [ ] FPGA circuits, as an emitter in a package once the items above are done: a pure function on sized integers, `bool`s and fixed-length data becomes a circuit in a standard hardware language, which the vendor's or an open tool turns into a bitstream. 🛑 [TYPES-DISCIPLINE-STRUCTURAL](../../specs/language/0050-TypeDisciplines.md#the-existing-language-is-untouched-types-discipline-no-harm) binds it.
   - **Fit:** as a target, yes, because the type checker never learns which target is chosen. Clocks, pins and wire widths beyond the sized integers live in `[target.<name>]`, never in a type. A program that allocates without a limit, recurses without a limit or uses fibers is refused through the target's capabilities [TARGET-CAPS].
-  - Correct by construction: each operation's circuit is generated from its Lean definition, the one the native lowering is held to. A design tool changes the circuit afterwards, so its final netlist is hard linked by an equivalence check against the generated one, on every build.
+  - Correct by construction: each operation's circuit is generated from its Lean definition, the same one the native lowering is generated from. A design tool changes the circuit afterwards, so every build tests its final netlist against the generated one. That comparison is a test and adds nothing to the formal verification score.
   - Check: the circuit in a simulator and the native program give the same answers on generated inputs, overflow included.
 
 ## Direct wasm target [WASM-TARGET-DIRECT]

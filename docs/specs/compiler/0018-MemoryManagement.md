@@ -94,7 +94,7 @@ a second `await` of a managed result is refused
 - **Reuse fits it.** A shared block whose atomic count is one has a single holder again. [In-place reuse](#in-place-reuse-mem-reuse) may take it, and it becomes local as it is rewritten, whatever its fields are. So a value handed over to another fiber is reused there with no copy, and one that both sides hold is copied.
 - **Allocation is local too.** Each thread has its own pool. A block freed by another thread goes back to its owner's pool through a list that takes no lock.
 - **Backends.** `ownership` has one owner and no count, so it needs only the allocator. `gc` gives each thread its own pages and still stops every fiber to collect ([MEM-GC-SAFEPOINT]).
-- **One definition.** What each operation does to a count and its shared mark is written once in Lean, and the runtime's C is generated from it, as for [MEM-REUSE-RULE](#one-definition-of-the-rule-mem-reuse-rule). The atomic parts are hard linked to the compiled runtime through [IR-LEAN-ATOMIC].
+- **One definition.** What each operation does to a count and its shared mark is written once in Lean, and the runtime's C is generated from it, as for [MEM-REUSE-RULE](#one-definition-of-the-rule-mem-reuse-rule). The atomic operations themselves stay hand written, because the generator has no atomic instructions. Tests cover them, and they add nothing to the formal verification score.
 
 ## Backend Selection [MEM-BACKENDS]
 
@@ -334,7 +334,7 @@ The `[MEM-REUSE-FIELD]` row shows why the rule may not name a shape. A fold whos
 
 Reuse is correct by construction. Whether a block may be reused is a small question about a count, a layout word and two sizes, so it is to be written once, in Lean, with its safety laws beside it. The C the runtime runs and the Rust the compiler runs are generated from that definition, and a build whose copy differs from the generator's output fails. Nobody writes the rule a second time by hand.
 
-What can't be generated, such as the code that moves fields and the pass that pairs an old value with a new one, is hard linked: its laws are checked on the IR the shipped compiler emitted or the runtime was compiled to ([IR-LEAN](../tooling/IrToLean.md)), and a changed instruction makes the check fail. A separate model of that code does not count.
+What can't be generated yet, such as the code that moves fields and the pass that pairs an old value with a new one, stays hand written, because the generator prints only decisions over numbers and not code that writes memory. Tests run it for every shape and fail when an instruction is changed. It adds nothing to the formal verification score, and neither does a separate Lean description of it.
 
 #### How reuse is checked [MEM-REUSE-CHECK]
 

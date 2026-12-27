@@ -157,7 +157,7 @@ The user wants these five after everything above, in this order:
 4. [Automatic differentiation](targets/gpu-and-sized-numerics.md#gpu-computation-and-graphics-backends).
 5. [FPGA circuits](targets/compile-targets-and-code-generation.md#targets-outside-this-repository-target-external).
 
-🛑 **Correct by construction.** Each is generated from its one Lean definition, and the parts that can't be are hard linked to the code that ships. Each item says which is which.
+🛑 **Correct by construction.** Each is generated from its one Lean definition. A part that can't be generated yet stays hand written: tests cover it, the item says why it is not generated, and it adds nothing to the formal verification score.
 
 🛑 **None of them may touch structural typing.** They add no kind of type, no subtyping and no exception to how types are compared ([TYPES-DISCIPLINE-STRUCTURAL](../specs/language/0050-TypeDisciplines.md#the-existing-language-is-untouched-types-discipline-no-harm)). Each item says what fits that rule and what does not. What does not fit is not built.
 
