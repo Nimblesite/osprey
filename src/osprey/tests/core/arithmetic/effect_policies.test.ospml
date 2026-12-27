@@ -49,12 +49,12 @@ maskedSquare x = match try (x * x)
         DivideByZero => 0.0
         RemainderByZero => 0.0
 
-// The optimizer adds this loop up in one multiplication of 128 bits.
+(** The optimizer adds this loop up in one multiplication of 128 bits. *)
 sumBelow (n, i, sum) = match i >= n
     true => sum
     false => sumBelow (n, wrapAdd (i, 1), wrapAdd (sum, i))
 
-// The optimizer reads the last line as a test for a product past 64 bits.
+(** The optimizer reads the last line as a test for a product past 64 bits. *)
 multipliesBack (a, b) = match a == 0
     true => b == 0
     false => match a == (-1)

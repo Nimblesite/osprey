@@ -70,7 +70,13 @@ fn memory_safety_findings_follow_the_selected_backend() {
             .output()
             .expect("compiler");
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(output.status.success(), "{stderr}");
+        // wasm32 links no C library, so it lints the externs and then refuses them.
+        assert_eq!(output.status.success(), target == "native", "{stderr}");
+        assert_eq!(
+            stderr.contains("does not support foreign C import"),
+            target == "wasm32",
+            "{stderr}"
+        );
         assert_eq!(stderr.contains(rule), expected, "{stderr}");
         assert!(!stderr.contains("memory-manual-share"), "{stderr}");
     }
