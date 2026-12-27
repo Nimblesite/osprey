@@ -28,6 +28,9 @@ Not started. It follows the lowered-program model and the emitter contract above
 - [ ] Generate the emitter messages from the lowered-program model and run a package's emitter or step under the shared runner [TARGET-EXTERNAL-EMITTER] [EXPAND-SHARED]. Check: a test emitter in a package produces the native goldens; deslop reports no second process runner.
 - [ ] Version check, root-named packages, lock-file hash and the unverified-output note [TARGET-EXTERNAL-VERSION] [TARGET-EXTERNAL-NAMED] [TARGET-EXTERNAL-PROOF]. Check: each refusal in [TARGET-VERIFY] has a test.
 - [ ] Ship the conformance run for external emitters [TARGET-EXTERNAL-CONTRACT]. Check: it fails a deliberately non-deterministic test emitter.
+- [ ] FPGA circuits, as an emitter in a package once the items above are done: a pure function on sized integers, `bool`s and fixed-length data becomes a circuit in a standard hardware language, which the vendor's or an open tool turns into a bitstream. 🛑 [TYPES-DISCIPLINE-STRUCTURAL](../../specs/language/0050-TypeDisciplines.md#the-existing-language-is-untouched-types-discipline-no-harm) binds it.
+  - **Fit:** as a target, yes, because the type checker never learns which target is chosen. Clocks, pins and wire widths beyond the sized integers live in `[target.<name>]`, never in a type. A program that allocates without a limit, recurses without a limit or uses fibers is refused through the target's capabilities [TARGET-CAPS].
+  - Check: the circuit in a simulator and the native program give the same answers on generated inputs, overflow included.
 
 ## Direct wasm target [WASM-TARGET-DIRECT]
 

@@ -34,7 +34,7 @@ These products moved to their own repositories ([REPO-SPLIT]) and keep their pla
 | 1 | [Circuit breaker](#1-circuit-breaker) | CI proves nothing about three products; four other plans wait on it | [packages and split repositories](delivery/packages-and-split-repositories.md) | `/factory 4 hard #561` |
 | 2 | [Memory safety and soundness](#2-memory-safety-and-soundness) | Use-after-free, escapes and crashes beat everything (AGENTS.md) | [safety/](safety/) | `/factory 4 hard docs/plans/safety/memory-safety-and-compile-time-ownership.md` |
 | 3 | [Gates that tell the truth](#3-gates-that-tell-the-truth) | Every later fix is only as proven as CI is honest | [CI reliability](delivery/ci-reliability.md) | `/factory 4 hard docs/plans/delivery/ci-reliability.md` |
-| 3a | [Contracts that prove themselves](#3a-contracts-that-prove-themselves) | User priority: a contract is only used if it needs no proof written by hand | [contracts and verified code](proofs/contracts-and-verified-code.md#automatic-solving-first-verify-provers-auto) | `/factory 4 hard docs/plans/proofs/contracts-and-verified-code.md#automatic-solving-first-verify-provers-auto` |
+| 3a | [Automatic contract solving](#3a-automatic-contract-solving) | User priority: people only use contracts that need no extra work | [contracts and verified code](proofs/contracts-and-verified-code.md#automatic-solving-first-verify-provers-auto) | `/factory 4 hard docs/plans/proofs/contracts-and-verified-code.md#automatic-solving-first-verify-provers-auto` |
 | 4 | [Errors on the right line](#4-errors-on-the-right-line) | One root cause behind a showstopper and its sub-issues | [diagnostics and language gaps](language/diagnostics-and-language-gaps.md) | `/factory 4 hard docs/plans/language/diagnostics-and-language-gaps.md` |
 | 5 | [Editor showstoppers](#5-editor-showstoppers) | What a new user meets first | [debugger, profiler and module explorer](tooling/debugger-profiler-and-module-explorer.md) | `/factory 3 hard #344 #385` |
 | 6 | [Performance](#6-performance) | Real-time audio and `--check` cost | [error model](safety/error-model.md), [compile targets](targets/compile-targets-and-code-generation.md) | `/factory 4 hard #565` |
@@ -44,6 +44,7 @@ These products moved to their own repositories ([REPO-SPLIT]) and keep their pla
 | 10 | [Language leftovers](#10-language-leftovers) | Small plans that only need finishing | [language/](language/) | `/factory 2 easy docs/plans/language/patterns-conditionals-and-flat-binding.md` |
 | 11 | [Proofs](#11-proofs) | The ratchet only goes up; the emitted IR and runtime core are barely proved | [proofs/](proofs/) | `/factory 4 hard docs/plans/proofs/contracts-and-verified-code.md#critical-projects-first-the-ir-the-compiler-emits` |
 | 12 | [Targets and GPU](#12-targets-and-gpu) | The largest backlog, lowest urgency | [targets/](targets/) | `/factory 4 hard docs/plans/targets/gpu-and-sized-numerics.md` |
+| 13 | [Later guarantees and targets](#13-later-guarantees-and-targets) | Wanted by the user, after everything above; never at the cost of structural typing | [contracts and verified code](proofs/contracts-and-verified-code.md#phase-8-units-secrets-and-costs-verify-later), [targets/](targets/) | `/factory 4 hard docs/plans/proofs/contracts-and-verified-code.md#phase-8-units-secrets-and-costs-verify-later` |
 | — | [Parked](#parked) | New features; stabilization mode | | |
 
 Issue arrows: `A → B` means A blocks B or B is A's sub-issue, so do A first.
@@ -81,9 +82,9 @@ Then, in this order:
 
 **State, 20 December 2026.** Verified and closed on v0.46.0: `#456`, `#593`, `#597`, `#602`, `#606`, `#631`, `#635`, `#636`, `#637`, `#643`, `#649`, `#652`, `#662`, `#666`, `#668`, `#669`, `#670`, `#671`, `#678`, `#686`, `#687`, `#692`, `#694`, `#696`, `#698`. Verified and closed on v0.46.1: `#700`, `#701`, `#702`, `#714`, `#718`, `#720`, `#722`, `#739`, `#742`. Verified and closed on v0.47.0: `#765`, `#770`, `#767`. Verified and closed on v0.48.0: `#508`, `#512`, `#516`, `#517`, `#617`, `#618`, `#704`–`#708`, `#710`, `#711`, `#713`, `#715`, `#719`, `#721`, `#723`–`#732`, `#734`–`#738`, `#740`, `#741`, `#743`–`#750`, `#752`, `#760`, `#766`, `#768`, `#769`, `#779`, `#783`, `#786`–`#788`, `#795`, `#796`, `#798`. Still open work: [#349](https://github.com/Nimblesite/osprey/issues/349), [#573](https://github.com/Nimblesite/osprey/issues/573), [#348](https://github.com/Nimblesite/osprey/issues/348), [#386](https://github.com/Nimblesite/osprey/issues/386), [#487](https://github.com/Nimblesite/osprey/issues/487).
 
-### 3a. Contracts that prove themselves
+### 3a. Automatic contract solving
 
-**User priority.** An author writes `@requires` and `@ensures`; the checker finds the proof and the kernel checks it. [#832](https://github.com/Nimblesite/osprey/issues/832) contracts that relate two values → the automatic solver ([4.10](proofs/contracts-and-verified-code.md#automatic-solving-first-verify-provers-auto)) → [#831](https://github.com/Nimblesite/osprey/issues/831) no overflow check where a range is proved. It needs nothing from the larger proof work in [section 11](#11-proofs). The verified list index ([#826](https://github.com/Nimblesite/osprey/issues/826)) builds on it.
+**User priority.** An author writes `@requires` and `@ensures`; the checker does the rest and the kernel has the last word. [#832](https://github.com/Nimblesite/osprey/issues/832) contracts that relate two values → the automatic solver ([4.10](proofs/contracts-and-verified-code.md#automatic-solving-first-verify-provers-auto)) → [#831](https://github.com/Nimblesite/osprey/issues/831) no overflow check where the range is known. It needs nothing from the larger work in [section 11](#11-proofs). The verified list index ([#826](https://github.com/Nimblesite/osprey/issues/826)) builds on it.
 
 ### 4. Errors on the right line
 
@@ -129,11 +130,23 @@ Every lowering added or changed here lands with its `ir_lean` proof in the same 
 
 **Critical projects first ([CPP.5 to CPP.10](proofs/contracts-and-verified-code.md#critical-projects-first-the-ir-the-compiler-emits)):** every codegen pass lands with its IR proof, then emitted IR measured over the whole test corpus, ownership IR to 60%, the C runtime memory core to 30%, a Rust proof path for `osprey-types` and `osprey-codegen`, and `@osprey/ir_lean` proving its own translation. Today: emitted IR 46.03% over 11 programs, Rust 0%, C runtime 1.31%.
 
-[Proof performance](proofs/proof-performance.md) next, because slow replay taxes every other proof item. Then [the proof kernel](proofs/proof-kernel-lean-bridge-and-mathlib.md) ([#347](https://github.com/Nimblesite/osprey/issues/347) → [#463](https://github.com/Nimblesite/osprey/issues/463)) and [contracts and verified code](proofs/contracts-and-verified-code.md), which the user authorized despite stabilization mode. Its [automatic solver](#3a-contracts-that-prove-themselves) comes much earlier; after that, its first end-to-end target is a verified list index ([#826](https://github.com/Nimblesite/osprey/issues/826)).
+[Proof performance](proofs/proof-performance.md) next, because slow replay taxes every other proof item. Then [the proof kernel](proofs/proof-kernel-lean-bridge-and-mathlib.md) ([#347](https://github.com/Nimblesite/osprey/issues/347) → [#463](https://github.com/Nimblesite/osprey/issues/463)) and [contracts and verified code](proofs/contracts-and-verified-code.md), which the user authorized despite stabilization mode. Its [automatic solver](#3a-automatic-contract-solving) comes much earlier; after that, its first end-to-end target is a verified list index ([#826](https://github.com/Nimblesite/osprey/issues/826)).
 
 ### 12. Targets and GPU
 
 [Compile targets](targets/compile-targets-and-code-generation.md) and [GPU and sized numerics](targets/gpu-and-sized-numerics.md): [#346](https://github.com/Nimblesite/osprey/issues/346).
+
+### 13. Later guarantees and targets
+
+The user wants these five after everything above, in this order:
+
+1. [Units of measure](proofs/contracts-and-verified-code.md#phase-8-units-secrets-and-costs-verify-later) (8.1).
+2. [Secrets that do not leak through timing](proofs/contracts-and-verified-code.md#phase-8-units-secrets-and-costs-verify-later) (8.2).
+3. [Complexity costs](proofs/contracts-and-verified-code.md#phase-8-units-secrets-and-costs-verify-later) (8.3).
+4. [Automatic differentiation](targets/gpu-and-sized-numerics.md#gpu-computation-and-graphics-backends).
+5. [FPGA circuits](targets/compile-targets-and-code-generation.md#targets-outside-this-repository-target-external).
+
+🛑 **None of them may touch structural typing.** They add no kind of type, no subtyping and no exception to how types are compared ([TYPES-DISCIPLINE-STRUCTURAL](../specs/language/0050-TypeDisciplines.md#the-existing-language-is-untouched-types-discipline-no-harm)). Each item says what fits that rule and what does not. What does not fit is not built.
 
 ## Parked
 

@@ -3,7 +3,7 @@
 **Open issues:** [#851](https://github.com/Nimblesite/osprey/issues/851) a `resume` inside `try` escapes `@ensures` · [#850](https://github.com/Nimblesite/osprey/issues/850), [#849](https://github.com/Nimblesite/osprey/issues/849) a slipped or misplaced contract line is ignored · [#828](https://github.com/Nimblesite/osprey/issues/828) contract lines in a module no checker reads · [#603](https://github.com/Nimblesite/osprey/issues/603) the rest of `@bound`: record, list and length bounds, loose-bound warnings, publishing `@osprey/bounded` · [#814](https://github.com/Nimblesite/osprey/issues/814) every eligible project is below 30% proved · [#815](https://github.com/Nimblesite/osprey/issues/815) compile-time guarantee opportunities in every package · [#813](https://github.com/Nimblesite/osprey/issues/813) projects below 95% test coverage · [#826](https://github.com/Nimblesite/osprey/issues/826) a verified list index cannot be stated or proved · [#832](https://github.com/Nimblesite/osprey/issues/832), [#831](https://github.com/Nimblesite/osprey/issues/831) contracts that relate two values, and using what they prove
 
 **Normative specification:** [0058-ContractsAndVerifiedCode.md](../../specs/language/0058-ContractsAndVerifiedCode.md) (`[VERIFY]`).
-**Status:** Phases 0 (0.1 to 0.5), 1 (core + `#603` builtins/narrowing/`@ensures`/cross-package + `@osprey/bounded` package) and 2 (2.1, 2.2, 2.4) built; 2.3, 2.5 and Phases 3 to 7 open. **Next: [automatic solving](#automatic-solving-first-verify-provers-auto)**, the part of Phase 4 that needs nothing from Phase 3 (baseline anchored to `v0.41.0` / `9be857582`). Every phase closes **only** when all acceptance gates pass in CI across GC, Perceus ARC, Compile-Time Ownership (where accepted), and WebAssembly (`wasm32`), with `discipline_purity.rs` green and every project's `formal_verification` figures in `coverage-thresholds.json` strictly ratcheted upward.
+**Status:** Phases 0 (0.1 to 0.5), 1 (core + `#603` builtins/narrowing/`@ensures`/cross-package + `@osprey/bounded` package) and 2 (2.1, 2.2, 2.4) built; 2.3, 2.5 and Phases 3 to 8 open. **Next: [automatic solving](#automatic-solving-first-verify-provers-auto)**, the part of Phase 4 that needs nothing from Phase 3 (baseline anchored to `v0.41.0` / `9be857582`). Every phase closes **only** when all acceptance gates pass in CI across GC, Perceus ARC, Compile-Time Ownership (where accepted), and WebAssembly (`wasm32`), with `discipline_purity.rs` green and every project's `formal_verification` figures in `coverage-thresholds.json` strictly ratcheted upward.
 
 > **Stabilization override.** The user authorizes this work despite stabilization mode in AGENTS.md. Every other AGENTS.md rule still applies (test-first, no panics, typed `Result`, files < 500 LOC, functions < 20 LOC, zero theory in `src/toolchain/crates/`, no AST changes for flavors or verification, deslop headroom, `EMITTED IR PROVED` ratchet-only, zero new third-party dependencies without strict justification).
 
@@ -65,6 +65,7 @@ flowchart LR
     P5 --> P6["Phase 6: Full Effect Contracts, @tracked Ghost, Coinduction, @protocol"]
     P5 --> P7["Phase 7: trusted.json Audit, FFI Fuzzing, 5-Oracle DRT, KLEE & LSP"]
     P6 --> P7
+    P7 --> P8["Phase 8: Units, Secrets, Costs"]
 ```
 
 ---
@@ -352,3 +353,25 @@ Hardens every unproved boundary, closes the source-to-LLVM-IR optimization & tru
 
 - `osprey verify audit`, `osprey verify diff-fuzz`, continuous FFI fuzzing (ASan/UBSan/TSan), and multi-flavor LSP verification E2E tests pass in CI.
 - `formal_verification` in `coverage-thresholds.json` strictly exceeds the `v0.41.0` baseline (`ir > 30.37%`, `ir_proved > 91`), and verified overflow-elided hot loops show measurable speedup with zero safety regressions.
+
+---
+
+## Phase 8: Units, Secrets and Costs [VERIFY-LATER]
+
+**Implements:** `[TYPES-DISCIPLINE-PLUGGABLE-SYSTEM]`, `[TYPES-DISCIPLINE-STRUCTURAL]`
+
+Three more kinds of promise, each a package beside `@osprey/bounded` and none of them a type. 🛑 [TYPES-DISCIPLINE-STRUCTURAL](../../specs/language/0050-TypeDisciplines.md#the-existing-language-is-untouched-types-discipline-no-harm) binds every item: structural typing keeps every rule it has, with no exception, and an item that needs one is dropped.
+
+### Checklist
+
+- [ ] **8.1 Units of measure:** a number carries a unit in a contract line, such as metres or seconds. Adding metres to seconds is refused, and dividing them gives metres per second. To the type checker each is still a plain `float` or `int`, and nothing is left at run time.
+  - **Fit:** as a promise beside the number, yes. As a type of its own, no: two records of one shape are one type, so a `Metres` wrapper protects nothing. A number that goes through a generic function or a list and loses its unit is refused where a unit is required.
+- [ ] **8.2 Secrets that do not leak through timing:** a parameter is marked secret. The checker refuses a branch, an index, a division or a loop count that depends on it, and follows it through calls. A second check reads the machine code of those functions, because an optimizer can add a branch the source never had.
+  - **Fit:** the source check, yes. Two limits are settled in the spec before any code. A module no checker reads would see a plain value, so an export that would hand it a secret is refused. The machine code check needs the compiler to pass on which functions to read, as an opaque tag that names no theory, as `effect_disciplines` does; if that cannot be done, only the source check ships and the docs say so.
+- [ ] **8.3 Complexity costs:** a contract line gives an upper limit on the steps a function takes, in terms of its inputs, such as `4 * length(xs) + 10`. A caller adds up the costs of what it calls. A step is defined on the AST, so the answer is the same on every machine and makes no claim about seconds.
+  - **Fit:** as a contract, yes. A cost is not part of a function's type or its effect row, so a function passed as a value has an unknown cost unless the contract that takes it states one. Linear costs use the solver of 4.10; products and logarithms wait for 5.2.
+
+### Acceptance Gate
+
+- Each package has accepted programs and single-edit refused twins in all five flavors, under GC, ARC and wasm32.
+- The whole corpus has the same inferred types, IR and output with the package installed and without it, and `discipline_purity.rs` is green.
