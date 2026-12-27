@@ -126,3 +126,37 @@ fn fold_list_of_unsafe_map_list_keeps_its_list() {
         assert_calls(&ir, BUILDER_NEW, 1);
     }
 }
+
+/// LLVM is told that no element is below its range's start, which is how it drops checks that no
+/// element can fail. A range built in the function that reads it gives its bounds directly, so LLVM
+/// knows them too; one that arrives as an argument has them loaded from its block.
+#[test]
+fn a_range_element_is_at_least_the_start_of_its_range() {
+    let add = "fn add(a: int, b: int) = satAdd(a, b)\n";
+    for (range, start) in [
+        ("range(3, 9)", "3"),
+        ("range(3, 9) |> map(fn(i) => satMul(i, 2))", "3"),
+    ] {
+        let src = format!("{add}fn total(n: int) = fold({range}, n, add)\nprint(total(1))\n");
+        let ir = fn_body(&src, "total");
+        shows(&ir, &["icmp slt i64 %", ", 9\n"]);
+        assert_eq!(starts(&ir), [start], "{ir}");
+    }
+    let given =
+        format!("{add}fn total(r, n: int) = fold(r, n, add)\nprint(total(range(3, 9), 1))\n");
+    let ir = module(&given);
+    let loaded = starts(&ir);
+    assert!(
+        matches!(loaded.as_slice(), [start] if start.starts_with('%')),
+        "{loaded:?}"
+    );
+}
+
+/// What each element in `ir` is held to be at least.
+fn starts(ir: &str) -> Vec<&str> {
+    ir.lines()
+        .filter_map(|line| line.split_once("call i64 @llvm.smax.i64(i64 %"))
+        .filter_map(|(_, operands)| operands.split_once(", i64 "))
+        .map(|(_, start)| start.trim_end_matches(')'))
+        .collect()
+}
