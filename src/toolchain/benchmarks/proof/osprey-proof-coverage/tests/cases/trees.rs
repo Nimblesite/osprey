@@ -25,6 +25,8 @@ def whole (map : Map UInt32 none) : Map UInt32 none :=
   map
 def each {before : Option String} (map : Map UInt32 before) : Map UInt32 before :=
   map
+def far (step : Int64) : Int64 :=
+  step
 def found (entries : List (String × UInt32)) : Bool :=
   if entries.isEmpty then true else found (entries.drop 1)
 termination_by entries.length
@@ -84,6 +86,12 @@ fn a_definition_over_trees_is_broken_everywhere_and_at_single_inputs() {
             "first",
             "at-23456",
             format!("if ({shapes}) then {option} else whole"),
+        ),
+        ("far", "everywhere", "(whole + 1)".to_owned()),
+        (
+            "far",
+            "at-23456",
+            "if (step == 23456) then (whole + 1) else whole".to_owned(),
         ),
         ("found", "everywhere", "(!whole)".to_owned()),
         (

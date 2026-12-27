@@ -53,7 +53,7 @@ scripts/proof/arc-count-agree/Table.lean | tool | prints what Lean computes for 
 src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean | source | src/toolchain/crates/osprey-codegen/src/arithmetic/checked.rs |
 src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean | source | src/toolchain/crates/osprey-codegen/src/arithmetic/checked.rs |
 src/toolchain/crates/osprey-codegen/src/expr/compare_code.lean | source | src/toolchain/crates/osprey-codegen/src/expr/operators.rs |
-src/toolchain/crates/osprey-codegen/src/expr/ast_node.lean | lemmas | ast_node | _test_compare_code_proofs
+src/toolchain/crates/osprey-codegen/src/expr/ast_node.lean | source | src/toolchain/crates/osprey-codegen/build.rs |
 src/toolchain/crates/osprey-lean/src/decimal.lean | lemmas | decimal | _test_compare_code_proofs
 src/toolchain/benchmarks/proof/tools/LineReader.lean | lemmas | LineReader | _test_compare_code_proofs
 src/toolchain/benchmarks/proof/tools/CompareCodeProofs.lean | proof | src/toolchain/crates/osprey-codegen/src/expr/compare_code.lean | _test_compare_code_proofs
