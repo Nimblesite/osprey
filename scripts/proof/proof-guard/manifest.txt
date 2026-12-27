@@ -152,6 +152,7 @@ src/toolchain/crates/osprey-lean/tests/tree_holes/agree/changed_parameter.lean |
 src/toolchain/crates/osprey-lean/tests/tree_holes/agree/closure_captures.lean | fixture | scripts/proof/tree-holes.sh |
 src/toolchain/crates/osprey-lean/tests/tree_holes/agree/cons_onto_if.lean | fixture | scripts/proof/tree-holes.sh |
 src/toolchain/crates/osprey-lean/tests/tree_holes/agree/if_as_operand.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/agree/inner_tree_matched.lean | fixture | scripts/proof/tree-holes.sh |
 src/toolchain/crates/osprey-lean/tests/tree_holes/agree/let_before_cons.lean | fixture | scripts/proof/tree-holes.sh |
 src/toolchain/crates/osprey-lean/tests/tree_holes/agree/list_pattern.lean | fixture | scripts/proof/tree-holes.sh |
 src/toolchain/crates/osprey-lean/tests/tree_holes/agree/list_result_matched.lean | fixture | scripts/proof/tree-holes.sh |
@@ -159,6 +160,7 @@ src/toolchain/crates/osprey-lean/tests/tree_holes/agree/map_join.lean | fixture 
 src/toolchain/crates/osprey-lean/tests/tree_holes/agree/map_literal.lean | fixture | scripts/proof/tree-holes.sh |
 src/toolchain/crates/osprey-lean/tests/tree_holes/agree/map_renamed.lean | fixture | scripts/proof/tree-holes.sh |
 src/toolchain/crates/osprey-lean/tests/tree_holes/agree/map_walk_onto.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/agree/matched_and_read.lean | fixture | scripts/proof/tree-holes.sh |
 src/toolchain/crates/osprey-lean/tests/tree_holes/agree/nested_match.lean | fixture | scripts/proof/tree-holes.sh |
 src/toolchain/crates/osprey-lean/tests/tree_holes/agree/nothing_compared.lean | fixture | scripts/proof/tree-holes.sh |
 src/toolchain/crates/osprey-lean/tests/tree_holes/agree/nothing_joined.lean | fixture | scripts/proof/tree-holes.sh |

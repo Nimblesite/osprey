@@ -267,7 +267,9 @@ impl Cx<'_> {
         if let (Some(taken), Some(item)) = (self.takes(scope, value, &ty, arms), ty.item()) {
             return self.taking(scope, &taken, &item, out, body);
         }
-        let (text, held) = self.alone().taken_apart(scope, value, &ty, arms)?;
+        // An arm may read again what the value is worked out from.
+        let before = scope.beside(std::iter::once(value).chain(arms.iter().map(|(_, arm)| arm)));
+        let (text, held) = self.alone().taken_apart(&before, value, &ty, arms)?;
         if let [(shape @ Pattern::Pair(..), arm)] = arms {
             let (pattern, inner) = self.pattern(scope, shape, &ty, held, arm)?;
             out.push(format!("let {pattern} = {text};"));
@@ -308,7 +310,11 @@ impl Cx<'_> {
                 let slice = if param { "" } else { slice };
                 Ok((format!("{}{slice}", spelled(name)), Held::Param))
             }
-            Term::Name(_) if !ty.copied() => Ok((self.borrow(scope, value, ty)?, Held::Part)),
+            Term::Name(_) if !ty.copied() => Ok((self.bare(scope, value, ty)?, Held::Part)),
+            // The fields of a tree that are trees stand in a `Box`, which no arm hands on.
+            _ if matches!(ty, Ty::Named(_)) => {
+                Ok((format!("&{}", self.receiver(scope, value, ty)?), Held::Part))
+            }
             _ if slice.is_empty() => Ok((self.own(scope, value, ty)?, Held::Value)),
             _ => Ok((
                 format!("{}{slice}", self.receiver(scope, value, ty)?),
