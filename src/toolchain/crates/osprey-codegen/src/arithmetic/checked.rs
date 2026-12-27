@@ -109,9 +109,10 @@ pub(crate) fn wrapped_and_fault(
     Ok((answers.read(0), fault))
 }
 
-/// Whether a divisor written as a number settles `test` for every dividend.
-fn settled(divisor: &Value, test: fn(i64) -> bool) -> bool {
-    divisor.operand.parse().is_ok_and(|number| !test(number))
+/// Whether a divisor written as a number settles `test` for every dividend. `DivisorMathProofs.lean`
+/// is about 64-bit words, so a narrower division keeps its test, which LLVM folds away.
+fn settled(n: Numeric, divisor: &Value, test: fn(i64) -> bool) -> bool {
+    u32::from(n.bits) == i64::BITS && divisor.operand.parse().is_ok_and(|number| !test(number))
 }
 
 /// `intDiv`: a zero divisor faults first, then the least number by `-1`.
@@ -125,11 +126,11 @@ pub(crate) fn int_division(cg: &mut Codegen, left: Value, right: Value) -> Resul
         checked_math::DIV_UNSIGNED
     };
     let answers = call(cg, function, n, &left, &right)?;
-    if !settled(&right, divisor_math::may_be_zero) {
+    if !settled(n, &right, divisor_math::may_be_zero) {
         let zero = cg.emit_reg(answers.read(1));
         super::guard(cg, &zero, "divideByZero")?;
     }
-    if n.is_signed() && !settled(&right, divisor_math::may_pass) {
+    if n.is_signed() && !settled(n, &right, divisor_math::may_pass) {
         let past = cg.emit_reg(answers.read(2));
         super::guard(cg, &past, "overflow")?;
     }
@@ -151,7 +152,7 @@ pub(crate) fn int_remainder(
         checked_math::REM_UNSIGNED
     };
     let answers = call(cg, function, n, &left, &right)?;
-    if !settled(&right, divisor_math::may_be_zero) {
+    if !settled(n, &right, divisor_math::may_be_zero) {
         let zero = cg.emit_reg(answers.read(1));
         super::guard(cg, &zero, "remainderByZero")?;
     }

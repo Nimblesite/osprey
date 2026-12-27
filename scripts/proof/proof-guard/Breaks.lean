@@ -54,6 +54,22 @@ instance [DecidableEq ε] [DecidableEq α] : DecidableEq (Except ε α)
   | .error a, .error b => if same : a = b then .isTrue (same ▸ rfl) else .isFalse fun h => same (Except.error.inj h)
   | .ok _, .error _ | .error _, .ok _ => .isFalse nofun
 
+/-- `for some x, a = c + x and P x` speaks of one `x` only, so Lean can decide it: a remainder is given that way. -/
+instance (a c : Int) (P : Int → Prop) [DecidablePred P] : Decidable (∃ x, a = c + x ∧ P x) :=
+  decidable_of_iff (P (a - c)) ⟨fun h => ⟨a - c, by omega, h⟩, fun ⟨x, same, h⟩ => by rwa [show a - c = x by omega]⟩
+instance (a c : Nat) (P : Nat → Prop) [DecidablePred P] : Decidable (∃ x, a = c + x ∧ P x) :=
+  decidable_of_iff (c ≤ a ∧ P (a - c))
+    ⟨fun ⟨_, h⟩ => ⟨a - c, by omega, h⟩, fun ⟨x, same, h⟩ => ⟨by omega, by rwa [show a - c = x by omega]⟩⟩
+
+/-- `for some x, a = x * b + r` says that `b` divides what is left without `r`: a quotient is given that way. -/
+instance (a b r : Int) (P : Prop) [Decidable P] : Decidable (∃ x, a = x * b + r ∧ P) :=
+  decidable_of_iff (b ∣ a - r ∧ P)
+    ⟨fun ⟨⟨x, h⟩, p⟩ => ⟨x, by rw [Int.mul_comm] at h; omega, p⟩, fun ⟨x, h, p⟩ => ⟨⟨x, by rw [Int.mul_comm]; omega⟩, p⟩⟩
+instance (a b r : Nat) (P : Prop) [Decidable P] : Decidable (∃ x, a = x * b + r ∧ P) :=
+  decidable_of_iff ((r ≤ a ∧ b ∣ a - r) ∧ P)
+    ⟨fun ⟨⟨_, x, h⟩, p⟩ => ⟨x, by rw [Nat.mul_comm] at h; omega, p⟩,
+     fun ⟨x, h, p⟩ => ⟨⟨by omega, x, by rw [Nat.mul_comm]; omega⟩, p⟩⟩
+
 /-- The widths of numbers that compiled programs have. -/
 def width (n : Nat) : Nat := #[8, 16, 32, 64][n % 4]!
 

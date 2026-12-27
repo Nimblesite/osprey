@@ -7,72 +7,59 @@ import divisor_math
 import CheckedMathProofs
 
 /-!
-  Where the compiler leaves out the branch to a division fault, that fault cannot happen ([ARITH-CHECKED-MATH],
-  [CORRECT-BY-CONSTRUCTION], [MATH-CODE-RUST]). For `x / 8` the compiler asks `mayBeZero` and `mayPass`, which the build of
-  `osprey-codegen` writes in Rust from `divisor_math.lean`, and leaves a branch out only where the answer is false.
-  `make _test_divisor_math_proofs` checks this file on every CI run.
+  Where the compiler leaves out the branch to a division fault, that fault cannot happen, and where it can happen the branch
+  stays ([ARITH-CHECKED-MATH], [CORRECT-BY-CONSTRUCTION], [MATH-CODE-RUST]). For `x / 8` the compiler asks `mayBeZero` and
+  `mayPass`, which the build of `osprey-codegen` writes in Rust from `divisor_math.lean`, and leaves a branch out only where the
+  answer is false. `make _test_divisor_math_proofs` checks this file on every CI run.
 
-  Stated, for every width, every dividend and every divisor that a program can write: where the answer is false, the generated
-  division reports no such fault.
+  Stated for every dividend and every divisor of 64 bits. The compiler asks for no other width: `settled` in
+  `arithmetic/checked.rs` keeps every branch of a narrower division.
   Not proved here: that `arithmetic/checked.rs` asks these definitions and hands them the divisor that it prints.
   Trusted: Lean, and the generator's Rust target.
 -/
 
 namespace codegen.DivisorMathProofs
 
-open codegen.CheckedMath codegen.CheckedMathProofs
+open codegen.DivisorMath codegen.CheckedMath codegen.CheckedMathProofs
 
-/-- The compiler prints a divisor of `w` bits as a number between the least signed and the largest unsigned one. -/
-def Printed (w : Nat) (n : Int) : Prop := -2 ^ (w - 1) ≤ n ∧ n < 2 ^ w
+theorem zero_word (d : Int64) : d.toBitVec.toInt = 0 ↔ d = 0 := by
+  rw [← Int64.toInt_inj]; rfl
 
-theorem printed_zero {n : Int} (printed : Printed w n) (hw : 0 < w) (zero : BitVec.ofInt w n = 0) : n = 0 := by
-  have same : (BitVec.ofInt w n).toNat = 0 := by rw [zero]; simp
-  obtain ⟨m, rfl⟩ : ∃ m, w = m + 1 := ⟨w - 1, by omega⟩
-  rw [BitVec.toNat_ofInt] at same
-  unfold Printed at printed
-  simp only [Nat.add_sub_cancel] at printed
-  have double : (2 : Int) ^ (m + 1) = 2 * 2 ^ m := by rw [Int.pow_succ]; omega
-  have positive : (0 : Int) < 2 ^ m := Int.pow_pos (by decide)
-  have cast : ((2 ^ (m + 1) : Nat) : Int) = 2 * 2 ^ m := by push_cast; exact double
-  rw [cast] at same
-  have := Int.emod_nonneg n (b := 2 * 2 ^ m) (by omega)
-  have divides : n % (2 * 2 ^ m) = 0 := by omega
-  obtain ⟨k, hk⟩ := Int.dvd_of_emod_eq_zero divides
-  have low : -1 < k := by
-    refine Decidable.byContradiction fun h => ?_
-    have := Int.mul_le_mul_of_nonneg_left (show k ≤ -1 by omega) (show 0 ≤ 2 * (2 : Int) ^ m by omega)
-    omega
-  have high : k < 1 := by
-    refine Decidable.byContradiction fun h => ?_
-    have := Int.mul_le_mul_of_nonneg_left (show 1 ≤ k by omega) (show 0 ≤ 2 * (2 : Int) ^ m by omega)
-    omega
-  rw [hk, show k = 0 by omega, Int.mul_zero]
+theorem zero_word_unsigned (d : Int64) : d.toBitVec.toNat = 0 ↔ d = 0 := by
+  rw [← zero_word, ← zero_iff, ← BitVec.toNat_inj]; rfl
 
-/-- If this is false, the compiler leaves out the check of a divisor that is zero, and the division stops the program or answers nonsense. -/
-theorem settled_zero (a : BitVec w) (divisor : Int64) (hw : 0 < w) (printed : Printed w divisor.toInt)
-    (never : DivisorMath.mayBeZero divisor = false) :
-    (divSigned a (BitVec.ofInt w divisor.toInt)).2.1 = false ∧ (divUnsigned a (BitVec.ofInt w divisor.toInt)).2 = false ∧
-    (remSigned a (BitVec.ofInt w divisor.toInt)).2 = false ∧ (remUnsigned a (BitVec.ofInt w divisor.toInt)).2 = false := by
-  have other : BitVec.ofInt w divisor.toInt ≠ 0 := fun zero => by
-    have none := printed_zero printed hw zero
-    have : divisor = 0 := Int64.toInt_inj.mp (by simpa using none)
-    simp [DivisorMath.mayBeZero, this] at never
-  have signed := mt (zero_iff _).mpr other
-  have unsigned : (BitVec.ofInt w divisor.toInt).toNat ≠ 0 := fun h => other (BitVec.eq_of_toNat_eq (by simpa using h))
-  simp only [← Bool.not_eq_true, divSigned_by_zero, divUnsigned_by_zero, remSigned_by_zero, remUnsigned_by_zero]
-  exact ⟨signed, unsigned, signed, unsigned⟩
+/-- `x / 0` and `x % 0` keep their check, and no other divisor pays for one: what the compiler decides from the divisor alone is
+    what each of the four divisions reports when it runs, whatever the dividend.
 
-/-- If this is false, the compiler leaves out the overflow check of a division that can overflow, and the lowest number divided by -1 stops the program. -/
-theorem settled_past (a : BitVec w) (divisor : Int64) (signed : Signed w divisor.toInt)
-    (never : DivisorMath.mayPass divisor = false) : (divSigned a (BitVec.ofInt w divisor.toInt)).2.2 = false := by
-  rw [← Bool.not_eq_true, divSigned_fault]
-  rintro ⟨nonzero, past⟩
-  have nonzero' := mt (zero_iff _).mp nonzero
-  have hw := some_bits nonzero'
-  have one := ((quotient_past nonzero').mp past).2
-  have same := congrArg BitVec.toInt one
-  rw [minus_one hw, BitVec.toInt_ofInt_eq_self hw signed.1 signed.2] at same
-  have : divisor = -1 := Int64.toInt_inj.mp (by rw [same]; decide)
-  simp [DivisorMath.mayPass, this] at never
+    If this is false: the compiler leaves out the check of a divisor that is zero, and the program goes on with an answer that
+    is not there, or it guards against an error that cannot happen. -/
+theorem zero_check_exact (a : BitVec 64) (d : Int64) :
+    (divSigned a d.toBitVec).2.1 = mayBeZero d ∧ (divUnsigned a d.toBitVec).2 = mayBeZero d ∧
+    (remSigned a d.toBitVec).2 = mayBeZero d ∧ (remUnsigned a d.toBitVec).2 = mayBeZero d := by
+  have asked : mayBeZero d = true ↔ d = 0 := by simp [mayBeZero]
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> rw [Bool.eq_iff_iff, asked]
+  · rw [divSigned_by_zero, zero_word]
+  · rw [divUnsigned_by_zero, zero_word_unsigned]
+  · rw [remSigned_by_zero, zero_word]
+  · rw [remUnsigned_by_zero, zero_word_unsigned]
+
+/-- A division whose quotient can be past the type keeps its check, and no other pays for one: no dividend overflows where the
+    check is left out, and where it is kept the lowest number does.
+
+    If this is false: the compiler leaves out the check of a division by -1, and the lowest number divided by it goes on as 0
+    with no error, or a division that never overflows is guarded against it. -/
+theorem overflow_check_exact (a : BitVec 64) (d : Int64) :
+    ((divSigned a d.toBitVec).2.2 = true → mayPass d = true) ∧
+    (divSigned (BitVec.intMin 64) d.toBitVec).2.2 = mayPass d := by
+  have asked : mayPass d = true ↔ d.toBitVec = -1 := by
+    rw [mayPass, beq_iff_eq, ← Int64.toBitVec_inj]; rfl
+  have fault (x : BitVec 64) : (divSigned x d.toBitVec).2.2 = true ↔ x = BitVec.intMin 64 ∧ d.toBitVec = -1 := by
+    rw [divSigned_fault, ne_eq, ← zero_iff]
+    constructor
+    · exact fun ⟨nonzero, past⟩ => (quotient_past nonzero).mp past
+    · intro both
+      have nonzero : d.toBitVec ≠ 0 := by rw [both.2]; decide
+      exact ⟨nonzero, (quotient_past nonzero).mpr both⟩
+  exact ⟨fun fails => asked.mpr ((fault a).mp fails).2, by rw [Bool.eq_iff_iff, fault, asked]; simp⟩
 
 end codegen.DivisorMathProofs
