@@ -17,6 +17,7 @@ pub mod c_source;
 pub mod called;
 pub mod cli;
 pub mod compiled;
+pub mod constructed;
 pub mod crosscheck;
 pub mod evidence;
 pub mod features;
