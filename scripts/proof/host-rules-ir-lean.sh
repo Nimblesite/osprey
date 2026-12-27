@@ -28,7 +28,7 @@ mkdir -p "$out/emitted" "$out/mutations"
 runtime_ir "$cc" "$out/runtime.ll" "$object"
 "$mlir_bin/llvm-extract" -S "${functions[@]/#/--func=}" "$out/runtime.ll" | sed -E 's/, !tbaa ![0-9]+//' > "$out/emitted.ll"
 cd "$tools"
-lake build LlvmSubset lean4export
+lake build LlvmSubset LlvmSubset.Words lean4export
 exporter=$(lake env which lean4export)
 lean_path=$(lake env printenv LEAN_PATH)
 

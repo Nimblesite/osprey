@@ -17,6 +17,7 @@
    TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
    tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
 import LlvmSubset
+import LlvmSubset.Words
 import EmittedProcessRt
 
 namespace EmittedProcessStatus

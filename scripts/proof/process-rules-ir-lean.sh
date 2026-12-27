@@ -26,7 +26,7 @@ runtime_ir "$cc" "$out/runtime.ll" bin/system_runtime.o
   --func=osp_tree_should_add --func=osp_tree_freeze_more --func=osp_process_reap_action "$out/runtime.ll" \
   | sed -E 's/, !tbaa ![0-9]+//' > "$out/emitted.ll"
 cd "$tools"
-lake build LlvmSubset lean4export
+lake build LlvmSubset LlvmSubset.Words lean4export
 exporter=$(lake env which lean4export)
 lean_path=$(lake env printenv LEAN_PATH)
 

@@ -8,7 +8,7 @@
    at a time. A register may hold a word that still names a theorem's own
    variables, so a proof is a chain of small steps, and no kernel has to run the
    function again for every combination of inputs. -/
-import LlvmSubset.Steps
+import LlvmSubset.Exec
 import LlvmSubset.Tactic
 namespace LlvmSubset
 
@@ -144,39 +144,7 @@ theorem step_in_range {ty : Ty} {a : Nat} {low high x : Int} (kept : inRange ty.
   rw [value]
   exact congrArg (bound env dst) kept
 
-/-- A call of one of the module's functions, whose answer the proof knows. -/
-theorem step_call {index : Nat} {args : List Nat} {values : List Val} {v : Val} {st' : St}
-    (given : evalAll env args = .ok values) (answer : callFn index values st = .ok (v, st')) :
-    execBody callFn fuel (.call (some dst) (.fn index) args :: rest) env st =
-      execBody callFn fuel rest ((dst, v) :: env) st' := by
-  have called : execInstr callFn fuel env (.call (some dst) (.fn index) args) st = .ok ((dst, v) :: env, st') := by
-    dsimp only [execInstr, execCall, Bind.bind, StateT.bind, liftM, monadLift, MonadLift.monadLift, StateT.lift]
-    rw [given]
-    dsimp only [Except.bind]
-    rw [answer]
-    rfl
-  rw [body_step, bind_apply, called]
-
 end Steps
-
-/-- What a function of one block answers when another calls it, once its instructions have run. -/
-theorem runFn_returns {m : Module} {fuel index : Nat} {args : List Val} {entry : Block} {rest : List Block}
-    {env : Env} {st st' : St} {v : Val} (found : m.funcs[index]? = some ⟨entry :: rest⟩)
-    (given : Nat.beq entry.params.length args.length = true)
-    (ran : execBody (runFn m fuel) fuel entry.body (entry.params.zip args) st = .ok (env, st'))
-    (left : leave ⟨entry :: rest⟩ env entry.term = .ok (.inl v)) : runFn m (fuel + 1) index args st = .ok (v, st') := by
-  unfold runFn
-  rw [found]
-  dsimp only
-  rw [given]
-  unfold runBlocks
-  rw [forcePrefix_eq]
-  rw [if_pos rfl]
-  dsimp only [Bind.bind, StateT.bind]
-  rw [ran]
-  dsimp only [Except.bind, liftM, monadLift, MonadLift.monadLift, StateT.lift, Bind.bind]
-  rw [left]
-  rfl
 
 /-- A choice between two words of a range is a word of that range. -/
 theorem inRange_if {bits : Nat} {low high x y : Int} {b : Bool} (whenTrue : inRange bits low high (.int x) = .ok (.int x))
@@ -222,7 +190,6 @@ private partial def stepAll (given : List Lean.Term) : TacticM Unit := do
   let answer :: given := given | throwError "run_leaf: no answer given for {instr}"
   evalTactic (← `(tactic| first
     | refine Eq.trans (step_leaves rfl rfl (Leaves.of_eq $answer)) ?_
-    | refine Eq.trans (step_call rfl $answer) ?_
     | refine Eq.trans (step_leaves rfl rfl $answer) ?_))
   stepAll given
 
