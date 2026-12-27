@@ -45,6 +45,7 @@ WORKDIR /workspace
 
 # The variables install-tools.sh hands a CI job through GITHUB_ENV and GITHUB_PATH.
 ENV OSPREY_WASI_SYSROOT=/opt/wasi-sdk/share/wasi-sysroot \
+    OSPREY_RUNTIME_CC=clang-21 \
     OSPREY_PROOF_CLANG=clang-21 \
     MLIR_BIN=/usr/lib/llvm-21/bin \
     DEBUGINFOD_URLS= \

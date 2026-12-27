@@ -291,6 +291,26 @@ static HttpResponse *post_handler(char *method, char *path, char *headers,
 
 #define POST_PORT test_port(6)
 
+// The table keeps handles 1 to 1023. The request that finds it full is answered with an error that
+// says so, never with another response's handle, and freeing one handle makes room for one more.
+enum { RESPONSE_HANDLES = 1023, RESPONSE_TABLE_FULL = -10 };
+
+static int64_t submit_once(int64_t client_id) {
+  return http_post_response(client_id, (char *)(uintptr_t) "/submit", (char *)(uintptr_t) "x",
+                            (char *)(uintptr_t) "");
+}
+
+static void expect_full_table_refuses(int64_t client_id) {
+  for (int64_t handle = 1; handle <= RESPONSE_HANDLES; handle++)
+    assert(submit_once(client_id) == handle);
+  assert(submit_once(client_id) == RESPONSE_TABLE_FULL);
+  assert(strstr(osp_io_error(), "response handle table full") != NULL);
+  assert(http_response_status(1) == 201 && http_response_free(1) == 0);
+  assert(submit_once(client_id) == 1 && "a freed handle is the one given next");
+  for (int64_t handle = 1; handle <= RESPONSE_HANDLES; handle++)
+    assert(http_response_free(handle) == 0);
+}
+
 void test_post_response_loopback(void) {
   printf("Testing http_post_response loopback...\n");
   int64_t server_id = 0, client_id = 0;
@@ -316,6 +336,7 @@ void test_post_response_loopback(void) {
   check_response(handle, 500, "boom", "X-Echo", "posted");
   assert(strcmp(g_post_seen_body, "") == 0 && "an empty POST body arrives empty");
   assert(http_response_free(handle) == 0);
+  expect_full_table_refuses(client_id);
   http_close_client(client_id);
   http_stop_server(server_id);
   printf("✅ http_post_response loopback passed!\n\n");

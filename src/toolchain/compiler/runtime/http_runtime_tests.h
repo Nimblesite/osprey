@@ -5,6 +5,7 @@
 #include "memory_hooks.h"
 #include "string_runtime.h"
 #include "http_shared.h"
+#include "io_error.h"
 #include "test_loopback.h"
 #include <assert.h>
 #include <stdatomic.h>
