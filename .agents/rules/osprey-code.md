@@ -11,6 +11,8 @@ paths:
 
 # Writing Osprey
 
+⛔ **[PROVE REAL BEHAVIOUR OR GET OUT](../../AGENTS.md#-warning-prove-real-behaviour-or-get-out-)** ⛔
+
 - 🛑 **Osprey never panics, aborts or exits.** Every failure is `Result<T, E>` or a handled effect ([FAILURE-EXPLICIT]), everywhere: language, stdlib, `src/osprey/packages/`, examples, tests, generated code. ❌ panicking builtins/prelude/runtime entry points, ❌ `extern` to `abort`/`exit`/`osprey_*_panic`, ❌ fake zero/empty values for errors. Silent failures → typed error. Removing a panic is always in scope
 - Immutable types, expressions over statements, effects for abstraction, ML-style minimal brackets. Best function = one pure expression. One interpolated print, ❌ consecutive prints
 - **Redundant type annotations are defects** (Hindley-Milner — leave off anything inferable):

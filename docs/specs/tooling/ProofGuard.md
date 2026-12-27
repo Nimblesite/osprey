@@ -1,5 +1,7 @@
 # Proof guard [PROOF-GUARD]
 
+⛔ **[PROVE REAL BEHAVIOUR OR GET OUT](../../../AGENTS.md#-warning-prove-real-behaviour-or-get-out-)** ⛔
+
 **Status:** implemented in [`scripts/proof/proof-guard.sh`](../../../scripts/proof/proof-guard.sh) and [`Audit.lean`](../../../scripts/proof/proof-guard/Audit.lean), and required in CI. The same guard sits in every Nimblesite repository.
 
 ## Aim [PROOF-GUARD-AIM]

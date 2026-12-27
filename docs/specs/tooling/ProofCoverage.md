@@ -1,5 +1,7 @@
 # Formal verification coverage [PROOF-COVERAGE]
 
+⛔ **[PROVE REAL BEHAVIOUR OR GET OUT](../../../AGENTS.md#-warning-prove-real-behaviour-or-get-out-)** ⛔
+
 **Status:** implemented in `src/toolchain/benchmarks/proof/osprey-proof-coverage` and gated in CI by the proof job (`make _test_proof_coverage`). The public entry point is `make -C src/osprey/examples/proof proof-coverage`.
 
 > **The score counts only [code generated from a proven definition and emitted IR that a theorem is about](MathToCode.md#correct-by-construction-correct-by-construction).** A model never counts. The tool below measures the second kind and does not count generated code yet. A figure says which code it measured: it is never a claim about the whole compiler.

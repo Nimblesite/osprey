@@ -12,6 +12,8 @@ paths:
 
 # CI and make targets
 
+⛔ **[PROVE REAL BEHAVIOUR OR GET OUT](../../AGENTS.md#-warning-prove-real-behaviour-or-get-out-)** ⛔
+
 Three phases, each once — ❌ mixing them:
 
 1. **Build + check** — lint, format check, static analysis; cache the build; all valid Osprey programs build no red
