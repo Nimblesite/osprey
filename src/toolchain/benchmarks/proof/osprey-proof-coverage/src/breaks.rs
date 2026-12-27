@@ -49,8 +49,12 @@ impl Contradicted {
     /// only a theorem about every input notices that.
     #[must_use]
     pub fn is_ordinary(&self) -> bool {
-        self.name == format!("at-{ORDINARY}")
+        is_ordinary(&self.name)
     }
+}
+
+fn is_ordinary(name: &str) -> bool {
+    name == format!("at-{ORDINARY}")
 }
 
 /// Every break of every definition in `lean`, whose comments are gone.
@@ -184,7 +188,10 @@ pub fn names(breaks: &[Break], definition: &str) -> Vec<String> {
 /// and every break made a theorem false, and adds what those theorems say.
 pub fn hold(function: &mut Function, breaks: &[String], known: &[Contradicted], name: &str) {
     let mut says = Vec::new();
-    for how in breaks {
+    // The ordinary input comes first: a run breaks a function in no other way
+    // when no theorem notices that one.
+    let (ordinary, others): (Vec<&String>, Vec<&String>) = breaks.iter().partition(|b| is_ordinary(b));
+    for how in ordinary.into_iter().chain(others) {
         let noticed: Vec<&Contradicted> = known
             .iter()
             .filter(|c| c.definition == name && c.name == *how)

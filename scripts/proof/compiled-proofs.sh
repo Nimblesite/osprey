@@ -86,6 +86,29 @@ broken() {
   done > "$dir/answers"
 }
 
+# each_break GATE...: `gate<TAB>folder<TAB>function<TAB>break` of every broken copy.
+each_break() {
+  local gate what function name how
+  for gate in "$@"; do
+    for what in "$work/$gate/breaks"/*/what; do
+      [ -f "$what" ] || continue
+      IFS=$'\t' read -r function name how < "$what"
+      printf '%s\t%s\t%s\t%s\n' "$gate" "$(dirname "$what")" "$function" "$how"
+    done
+  done
+}
+# The ordinary input of each function, or its first break when it takes no number.
+first() { awk -F'\t' -v ordinary="$ordinary" '{ key = $1 FS $3 } !(key in at) || $4 == ordinary { at[key] = $1 FS $2 } END { for (key in at) print at[key] }' | sort; }
+# The other breaks of each function whose first one made a theorem false.
+rest() {
+  local gate dir function how
+  while IFS=$'\t' read -r gate dir function how; do
+    [ ! -f "$dir/answers" ] || continue
+    if awk -F'\t' -v f="$function" '$1 == f && $3 == "false" { found = 1 } END { exit !found }' "$work/$gate/breaks"/*/answers 2>/dev/null; then printf '%s\t%s\n' "$gate" "$dir"; fi
+  done
+}
+
+ordinary=at-23456
 jobs=${PROOF_JOBS:-$(getconf _NPROCESSORS_ONLN)}
 self="$root/scripts/proof/compiled-proofs.sh"
 case "${1:-}" in
@@ -98,8 +121,10 @@ case "${1:-}" in
     (cd "$guard" && lean -o "$work/Breaks.olean" Breaks.lean)
     mkdir -p "$root/target/proof/breaks"
     for gate in "$@"; do "$root/target/release/proof-coverage" --repo "$root" break-ir "$gate" "$work/$gate/breaks"; done
-    for gate in "$@"; do [ ! -d "$work/$gate/breaks" ] || find "$work/$gate/breaks" -name what -printf "$gate\t%h\n"; done | sort \
-      | xargs -r -P "$jobs" -L1 bash "$self" --one-break "$ir_lean"
+    # First one ordinary input of each function. Nothing else can prove a function for every input when no theorem notices that,
+    # so only the functions that pass are broken in the other ways too.
+    each_break "$@" | first | xargs -r -P "$jobs" -L1 bash "$self" --one-break "$ir_lean"
+    each_break "$@" | rest | xargs -r -P "$jobs" -L1 bash "$self" --one-break "$ir_lean"
     for gate in "$@"; do
       { [ ! -d "$work/$gate/breaks" ] || find "$work/$gate/breaks" -name answers -exec cat {} +; } | LC_ALL=C sort > "$root/target/proof/breaks/$gate.txt"
       bash "$root/scripts/proof/run-id.sh" --sign "breaks-$gate" "$root/target/proof/breaks/$gate.txt"
