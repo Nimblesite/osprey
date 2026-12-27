@@ -4,22 +4,32 @@
 //! nothing, may never hold in the shipped code, so its theorem counts for nothing.
 //! Whether a named check really makes it true is for the signers to judge.
 
-use crate::gates::read;
 use crate::generated::stem;
 use crate::manifest::{self, Entry};
-use crate::{answers, named_check};
-use std::collections::BTreeMap;
+use crate::{answers, lean_comments, named_check};
 use std::path::Path;
 
 /// What the comment of a theorem names for an assumption begins with.
 const GIVEN: &str = "Given ";
 
+/// How the auditor marks an assumption that a function of the code answers `true`.
+const RULE: &str = "rule";
+
 /// One assumption, as the auditor lists it.
 struct Assumption {
-    /// Its name and what it says.
-    shown: String,
+    name: String,
+    says: String,
+    /// Whether it says that the function `backing` of the code answers `true`. Lean has read that off the
+    /// assumption itself, so no comment can claim it.
+    rule: bool,
     /// What makes it true, without the explanation after it. Empty when nothing is named.
     backing: String,
+}
+
+impl Assumption {
+    fn shown(&self) -> String {
+        format!("{} : {}", self.name, self.says)
+    }
 }
 
 /// Why `theorem` of the proof file `entry` counts for nothing: each assumption
@@ -38,17 +48,16 @@ fn unbacked_after(
     theorem: &str,
     before: &[&str],
 ) -> Result<Option<String>, String> {
-    let code = about(repo, module, theorem)?;
     let mut line = before.to_vec();
     line.push(theorem);
     let mut faults = Vec::new();
     for one in assumptions(repo, module, theorem)? {
         // The rule of the code that answers `true`; [`idle`] asks whether anything calls it.
-        if code.contains(&one.backing) {
+        if one.rule {
             continue;
         }
         if let Some(why) = fault(repo, module, &one.backing, &line)? {
-            faults.push(format!("`{}`: {why}", one.shown));
+            faults.push(format!("`{}`: {why}", one.shown()));
         }
     }
     Ok((!faults.is_empty()).then(|| {
@@ -70,23 +79,17 @@ pub fn idle(
     theorem: &str,
     runs: &[String],
 ) -> Result<Option<String>, String> {
-    let code = about(repo, module, theorem)?;
     let called = |rule: &str| runs.iter().any(|one| is(rule, one));
     Ok(assumptions(repo, module, theorem)?
         .into_iter()
-        .find(|one| code.contains(&one.backing) && !called(&one.backing))
+        .find(|one| one.rule && !called(&one.backing))
         .map(|one| {
             format!(
                 "nothing in the shipped code is shown to make its assumption true: `{}`: no shipped code calls {}",
-                one.shown, one.backing
+                one.shown(),
+                one.backing
             )
         }))
-}
-
-fn about(repo: &Path, module: &str, theorem: &str) -> Result<Vec<String>, String> {
-    let all = answers::lines(repo, module, "about")?;
-    let mine = all.into_iter().filter(|(of, _)| of == theorem);
-    Ok(mine.flat_map(|(_, code)| code).collect())
 }
 
 fn assumptions(repo: &Path, module: &str, theorem: &str) -> Result<Vec<Assumption>, String> {
@@ -96,8 +99,10 @@ fn assumptions(repo: &Path, module: &str, theorem: &str) -> Result<Vec<Assumptio
         .map(|(_, fields)| {
             let field = |at: usize| fields.get(at).map_or("", String::as_str);
             Assumption {
-                shown: format!("{} : {}", field(0), field(1)),
-                backing: pointer(field(2)),
+                name: field(0).to_owned(),
+                says: field(1).to_owned(),
+                rule: field(2) == RULE,
+                backing: pointer(field(3)),
             }
         })
         .collect())
@@ -157,43 +162,36 @@ fn is(full: &str, name: &str) -> bool {
         .is_some_and(|before| !name.is_empty() && (before.is_empty() || before.ends_with('.')))
 }
 
-/// What the comment above `theorem` in the Lean text of a proof file names for
-/// each assumption. A signer judges this too, so it has to stand there when they sign.
+/// What the comment of `theorem`, by its full name, in the Lean text of a proof file names for each
+/// assumption, line by line.
 #[must_use]
-pub fn given(lean: &str, theorem: &str) -> BTreeMap<String, String> {
-    let short = theorem.rsplit('.').next().unwrap_or(theorem);
-    let header = format!("theorem {short}");
-    let ends = |rest: &str| !rest.starts_with(|c: char| c.is_alphanumeric() || "_'!?.".contains(c));
-    let above = lean
-        .match_indices(&header)
-        .find(|(at, _)| {
-            lean.get(at.saturating_add(header.len())..)
-                .is_some_and(ends)
-        })
-        .and_then(|(at, _)| lean.get(..at));
-    let comment = above
-        .and_then(|text| text.rsplit_once("/--"))
-        .map(|(_, c)| c);
-    let lines = comment.unwrap_or_default().lines().map(str::trim);
-    lines
-        .filter_map(|line| line.strip_prefix(GIVEN)?.split_once(':'))
+pub fn given(lean: &str, theorem: &str) -> Vec<(String, String)> {
+    let comment = lean_comments::above(lean, theorem).unwrap_or_default();
+    comment
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix(GIVEN)?.split_once(':'))
         .map(|(name, backing)| (name.trim().to_owned(), pointer(backing)))
         .collect()
 }
 
-/// Whether the proof file `path` named the same checks for `theorem` in `commit` as it does now.
+/// Whether the comment of `theorem` named the same checks in `then`, the proof file as it was when somebody
+/// signed, as Lean finds there now. A signer judges them too, so they have to stand there when they sign.
 ///
 /// # Errors
-/// When the proof file cannot be read.
+/// When the guard has not answered in this run.
 pub fn named_when_signed(
     repo: &Path,
-    path: &str,
+    module: &str,
     theorem: &str,
     then: &str,
 ) -> Result<bool, String> {
     let before = given(then, theorem);
-    let now = given(&read(&repo.join(path))?, theorem);
-    Ok(now
+    let named = |name: &str| -> Vec<&str> {
+        let its = before.iter().filter(|(one, _)| one == name);
+        its.map(|(_, backing)| backing.as_str()).collect()
+    };
+    Ok(assumptions(repo, module, theorem)?
         .iter()
-        .all(|(name, backing)| before.get(name) == Some(backing)))
+        .filter(|one| !one.rule && !one.backing.is_empty())
+        .all(|one| named(&one.name) == [one.backing.as_str()]))
 }

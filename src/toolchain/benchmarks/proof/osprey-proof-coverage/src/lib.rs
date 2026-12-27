@@ -29,6 +29,7 @@ pub mod generated;
 pub mod ir;
 pub mod ir_text;
 pub mod kinds;
+mod lean_comments;
 pub mod manifest;
 pub mod named_check;
 pub mod projects;

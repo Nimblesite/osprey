@@ -87,9 +87,6 @@ jobs:
       - uses: ./.github/actions/detect-ci-scope
         id: filter
 
-      - name: CI contracts
-        run: make _ci-contracts
-
       - name: Install benchmark harness shell
         if: steps.filter.outputs.benchmarks == 'true' || steps.filter.outputs.code == 'true'
         run: bash scripts/ci/install-tools.sh shell
@@ -109,6 +106,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/verify-branch-protection.mjs
+
+  # The contracts of this pipeline. A job of its own that waits for nothing and that nothing can
+  # skip: every other job waits for `changes`, and these tests held each of them up by a minute.
+  contracts:
+    name: CI contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: CI contracts
+        run: make _ci-contracts
 
   # ═══ STAGE 1 ════════════════════════════════════════════════════════════════
   # Every artifact the test stage consumes. Nothing here executes a test suite
@@ -419,7 +428,7 @@ jobs:
       - name: Every Osprey program compiles
         run: make _check_programs
 
-  # The Rust workspace, run ONCE under llvm-cov, in three shards the coverage job
+  # The Rust workspace, run ONCE under llvm-cov, in four shards the coverage job
   # merges back into one report. There is no separate plain `cargo test` run: an
   # instrumented run asserts everything an uninstrumented one does, so running
   # both is pure duplication.
@@ -432,7 +441,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [packages, corpus, rest]
+        shard: [packages, corpus, suites, rest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -1789,7 +1798,7 @@ jobs:
         id: merge-rust
         if: ${{ !cancelled() && steps.download-rust.outcome == 'success' }}
         run: |
-          python3 scripts/ci/merge_lcov.py target/coverage/rust/{coverage-rust-packages,coverage-rust-corpus,coverage-rust-rest}/lcov.info > target/coverage/lcov.info.tmp
+          python3 scripts/ci/merge_lcov.py target/coverage/rust/{coverage-rust-packages,coverage-rust-corpus,coverage-rust-suites,coverage-rust-rest}/lcov.info > target/coverage/lcov.info.tmp
           mv target/coverage/lcov.info.tmp target/coverage/lcov.info
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         id: extension-report
@@ -1895,6 +1904,7 @@ jobs:
       - test-proof-coverage
       - test-proof-breaks
       - missing-proofs
+      - contracts
       - test-c-runtime
       - test-extension
       - test-wasm

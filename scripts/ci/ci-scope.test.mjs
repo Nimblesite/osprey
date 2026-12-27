@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync, rmSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { test } from 'node:test'
 import { classify } from './ci-scope.mjs'
 import { runStagedBundleFixture, nativeArchives, exe, withTempDir } from './ci-bundle-fixture.mjs'
@@ -634,9 +634,17 @@ test('the KLEE engine gates stay out of CI and make ci; the mock oracle and know
   assert.ok(readFileSync('src/osprey/tests/hunt/crash.expected').length > 0)
 })
 
+test('the pipeline\'s own contracts run on every pull request and hold up no other job', () => {
+  const contracts = ciJob('contracts')
+  assert.match(contracts, /\n        run: make _ci-contracts\n/)
+  assert.doesNotMatch(contracts, /\bif:|needs:|continue-on-error|\|\|/)
+  assert.doesNotMatch(ciJob('changes'), /_ci-contracts/)
+  assert.match(ciText, /\n      - contracts\n/, 'the root CI job needs it')
+})
+
 test('the Rust shards run every test: each name the rest skips, another shard selects', () => {
   assert.match(rustJob, /run: make _test_rust_shard RUST_SHARD=\$\{\{ matrix\.shard \}\}/)
-  assert.match(rustJob, /shard: \[packages, corpus, rest\]/)
+  assert.match(rustJob, /shard: \[packages, corpus, suites, rest\]/)
   assert.match(testsMk, /cargo llvm-cov --manifest-path src\/toolchain\/Cargo\.toml --workspace --profile ci --no-fail-fast --lcov/)
   // The only skip outside the shards is the split repositories' tests, which test-downstream-rust runs.
   for (const line of testsMk.split('\n').filter((text) => /cargo llvm-cov/.test(text))) {
@@ -644,7 +652,20 @@ test('the Rust shards run every test: each name the rest skips, another shard se
   }
   assert.match(testsMk, /^RUST_SHARD_ARGS_packages := --test python_packages --test fiber_lifetime -- \$\(RUST_SHARD_PACKAGES\) \$\(RUST_SHARD_FIBERS\)$/m)
   assert.match(testsMk, /^RUST_SHARD_ARGS_corpus := --test emitted_ir_is_wellformed --test examples_compile --test cross_flavor_ir_equiv --test example_warning_hygiene --test corpus --test annotations_suite -- \$\(RUST_SHARD_CORPUS\)$/m)
-  assert.match(testsMk, /^RUST_SHARD_ARGS_rest := -- \$\(addprefix --skip ,\$\(RUST_SHARD_PACKAGES\) \$\(RUST_SHARD_FIBERS\) \$\(RUST_SHARD_CORPUS\) \$\(RUST_DOWNSTREAM_TESTS\)\)$/m)
+  assert.match(testsMk, /^RUST_SHARD_ARGS_suites := \$\(addprefix --test ,\$\(RUST_SHARD_SUITES\)\)$/m)
+  assert.match(testsMk, /^RUST_SHARD_ARGS_rest := --lib --bins \$\(addprefix --test ,\$\(filter-out \$\(RUST_SHARD_SUITES\),\$\(RUST_TEST_FILES\)\)\) -- \$\(addprefix --skip ,\$\(RUST_SHARD_PACKAGES\) \$\(RUST_SHARD_FIBERS\) \$\(RUST_SHARD_CORPUS\) \$\(RUST_DOWNSTREAM_TESTS\)\)$/m)
+  // rest names its test files, so the folders Make searches must hold every test file that Cargo finds.
+  const folders = testsMk.match(/^RUST_TEST_FILES := \$\(sort \$\(basename \$\(notdir \$\(wildcard ([^)]+)\)\)\)\)$/m)[1].split(' ')
+  const searched = (file) => folders.some((folder) => new RegExp(`^${folder.replaceAll('.', '\\.').replaceAll('*', '[^/]+')}$`).test(file))
+  const tracked = execFileSync('git', ['ls-files', 'src/toolchain'], { encoding: 'utf8', maxBuffer: 1 << 26 }).trim().split('\n')
+  const crates = tracked.filter((file) => file.endsWith('/Cargo.toml')).map((file) => file.slice(0, -'Cargo.toml'.length))
+  const testFiles = tracked.filter((file) => crates.some((crate) => file.startsWith(`${crate}tests/`) && /^([^/]+|[^/]+\/main)\.rs$/.test(file.slice(`${crate}tests/`.length))))
+  assert.ok(testFiles.length > 50, 'the workspace has its test files')
+  assert.deepEqual(testFiles.filter((file) => !searched(file)), [], 'every test file is in a folder the rest shard reads')
+  for (const manifest of crates) assert.doesNotMatch(readFileSync(`${manifest}Cargo.toml`, 'utf8'), /^\[\[test\]\]|^autotests/m, `${manifest} keeps Cargo's own names for its test files`)
+  for (const suite of testsMk.match(/^RUST_SHARD_SUITES := (.*)$/m)[1].split(' ')) {
+    assert.equal(testFiles.filter((file) => file.endsWith(`/tests/${suite}.rs`)).length, 1, `${suite} is one test file`)
+  }
   const fibers = readFileSync('src/toolchain/crates/osprey-cli/tests/fiber_lifetime.rs', 'utf8')
   const tests = [...fibers.matchAll(/#\[test\]\nfn (\w+)\(/g)].map(m => m[1]).sort()
   assert.deepEqual(testsMk.match(/^RUST_SHARD_FIBERS := (.*)$/m)[1].split(' ').sort(), tests, 'packages runs every fiber_lifetime test')

@@ -104,6 +104,50 @@ theorem open_not (n : Nat) : ¬ capped n > 100 := by unfold capped; split <;> om
 theorem open_iff (m k : Bool) (own count : Int64) : fillTail m k own count = true → (m = true ∧ k = true) := by simp [fillTail]; intros; simp_all
 theorem open_some (n : Nat) : ∃ m, m ≤ 100 ∧ capped n = m := ⟨capped n, by unfold capped; split <;> omega, rfl⟩
 EOF
+# [PROOF-GUARD-ASSUMES] Each input named `in_` holds an assumption deep inside its type, and none named `open_` does.
+cat > Nested.lean <<'EOF'
+import Rules32
+inductive Few | mk (value : Nat) (low : value < 9) | none
+structure Wrap (α : Type) where
+  one : α
+structure Hid where
+  one : List (Fin 9)
+def Alias := List (Fin 9)
+inductive Tree | leaf | node (n : Nat) (l r : Tree)
+section
+variable (n : Nat)
+theorem in_list (xs : List (Fin 5)) : capped n ≤ 100 := by unfold capped; split <;> omega
+theorem in_option (o : Option {x : Int64 // x > 0}) : capped n ≤ 100 := in_list n []
+theorem in_pair (p : {x : Int64 // x > 0} × Int64) : capped n ≤ 100 := in_list n []
+theorem in_function (f : Nat → Fin 9) : capped n ≤ 100 := in_list n []
+theorem in_held (f : List Few) : capped n ≤ 100 := in_list n []
+theorem in_few (f : Few) : capped n ≤ 100 := in_list n []
+theorem in_wrap (f : Wrap (Fin 9)) : capped n ≤ 100 := in_list n []
+theorem in_field (f : Hid) : capped n ≤ 100 := in_list n []
+theorem in_alias (f : Alias) : capped n ≤ 100 := in_list n []
+theorem in_sigma (f : (n : Nat) × Fin n) : capped n ≤ 100 := in_list n []
+theorem in_psigma (f : (n : Nat) ×' (n < 9)) : capped n ≤ 100 := in_list n []
+theorem in_plift (f : PLift (n < 9)) : capped n ≤ 100 := in_list n []
+theorem open_list (f : List (Option (Nat × Int64))) : capped n ≤ 100 := in_list n []
+theorem open_tree (f : Tree) (g : List Tree) : capped n ≤ 100 := in_list n []
+theorem open_function (f : Fin 9 → Nat) (v : BitVec n) (p : Nat → Prop) [DecidablePred p] : capped n ≤ 100 := in_list n []
+theorem open_vector (f : Vector Nat n) (w : Wrap Nat) : capped n ≤ 100 := in_list n []
+end
+EOF
+# Assumptions of one name, and lines that name something for them. Only a rule of the code that answers `true` is a `rule`.
+cat > Named.lean <<'EOF'
+import Rules32
+theorem raw (n : Nat) (h : n < 9) : n ≤ capped n := by unfold capped; split <;> omega
+/-- Given h: capped
+Given claim: capped
+Given x 1: a.c#f
+Given x 1: a.c#g
+Given r: raw
+Given claim 2: a.c#second
+Given t: hasRoom (it is asked first) -/
+theorem same (n m : Nat) (h : n < 9) (x : n < 7) (x : m < 7) (r s t : hasRoom 1 2 = true) :
+    (9 ≤ n ∨ n ≤ capped n) ∧ (9 ≤ m ∨ m ≤ capped m) := ⟨.inr (raw n h), by unfold capped; split <;> omega⟩
+EOF
 # A bound inside a structure of the proof file: the auditor takes it for a theorem about nothing.
 cat > Bound.lean <<'EOF'
 import Rules32
@@ -254,7 +298,7 @@ export LEAN_PATH=$work
 compile() { lean -o "$1.olean" "$1.lean" > "$1.log" 2>&1 || { cat "$1.log"; echo "audit.test: $1.lean does not compile"; exit 1; }; }
 compile Shipped
 compile Rules32
-for module in Honest Chosen Mirrors Unsaid Bound Fakes Unchecked Unimported Model ModelFakes NoTable Empty OneOnly Tool \
+for module in Honest Chosen Mirrors Unsaid Nested Named Bound Fakes Unchecked Unimported Model ModelFakes NoTable Empty OneOnly Tool \
   Library Stands LibraryFakes Harness Through Apart Printer Silent Rules RuleFakes; do compile "$module"; done
 # One process for each job, as in proof-guard.sh. Fails when any of them does.
 audit() {
@@ -267,7 +311,7 @@ audit() {
 cases=$((cases + 1))
 export PROOF_GUARD_LEMMAS=$work/lemmas
 # A condemned file elsewhere may have the name of a proof or of a library module (Through, Library).
-audit proves:Honest:Shipped proves:Chosen:Shipped proves:Mirrors:Rules32 proves:Unsaid:Rules32 covers:Shipped:Honest covers:Shipped:OneOnly replays:Model: lemmas::Library::Library proves:Stands:Shipped:Library proves:Through:Shipped::Through replays:Apart:Printer:Library replays:Rules::Library,Apart \
+audit proves:Honest:Shipped proves:Chosen:Shipped proves:Mirrors:Rules32 proves:Unsaid:Rules32 proves:Nested:Rules32 proves:Named:Rules32 covers:Shipped:Honest covers:Shipped:OneOnly replays:Model: lemmas::Library::Library proves:Stands:Shipped:Library proves:Through:Shipped::Through replays:Apart:Printer:Library replays:Rules::Library,Apart \
   || { bad "honest proofs were refused"; cat out; }
 for words in 'Honest: 3 theorems about [Shipped], 1 lemmas under them' 'theorems name 2 of 2 shipped definitions' \
   'Shipped: half is UNPROVEN: no theorem is about it' 'theorems name 1 of 2 shipped definitions' 'Model: 4 theorems about the table it prints' \
@@ -295,13 +339,24 @@ listed() {
 listed restates 'fill_tail_iff guard_room_iff outcome_exact tree_add_iff'
 listed unexplained 'fill_tail_iff guard_room_iff tree_add_iff'
 # [PROOF-GUARD-ASSUMES] Each assumption, with what makes it true: nothing, the function that the comment names, or a rule's own answer.
-for words in 'next_cap_grows_and_fits|h|0 < n|' 'next_cap_grows_and_fits|fits|n < 100|runtime/list.c#osp_list_grow' 'filled_leaves_room|may|fillTail m k own count = true|fillTail' \
-  'assumption_out_of_sight|tiny|n < 9|' 'assumption_out_of_sight|few|n < 7|' \
-  'assumption_in_a_type|a|{ n // n < 9 }|' 'assumption_in_a_type|b|Fin 9|'; do
-  cases=$((cases + 1)); grep -qxF -- "assumes"$'\t'"${words//|/$'\t'}" "$PROOF_GUARD_LEMMAS/Mirrors.answer" || { bad "Mirrors.answer does not say '$words'"; cat "$PROOF_GUARD_LEMMAS/Mirrors.answer"; }
-done
+# assumed MODULE LINE…: the answer about the module lists exactly these.
+assumed() {
+  local answer="$PROOF_GUARD_LEMMAS/$1.answer" words
+  shift
+  for words in "$@"; do
+    cases=$((cases + 1)); grep -qxF -- "assumes"$'\t'"${words//|/$'\t'}" "$answer" || { bad "${answer##*/} does not say '$words'"; grep '^assumes' "$answer"; }
+  done
+  cases=$((cases + 1)); [ "$(grep -c '^assumes' "$answer")" -eq $# ] || { bad "${answer##*/} lists an assumption nobody made"; grep '^assumes' "$answer"; }
+}
+assumed Mirrors 'next_cap_grows_and_fits|h|0 < n|given|' 'next_cap_grows_and_fits|fits|n < 100|given|runtime/list.c#osp_list_grow' \
+  'filled_leaves_room|may|fillTail m k own count = true|rule|fillTail' 'assumption_out_of_sight|tiny|n < 9|given|' 'assumption_out_of_sight|few|n < 7|given|' \
+  'assumption_in_a_type|a|{ n // n < 9 }|given|' 'assumption_in_a_type|b|Fin 9|given|'
+# One line speaks of one assumption, and a comment can't make a rule of what is none.
+assumed Named 'raw|h|n < 9|given|' 'same|h|n < 9|given|capped' 'same|x 1|n < 7|given|' 'same|x 2|m < 7|given|' 'same|r|hasRoom 1 2 = true|given|raw' \
+  'same|s|hasRoom 1 2 = true|rule|hasRoom' 'same|t|hasRoom 1 2 = true|rule|hasRoom' 'same|claim 1|9 ≤ n ∨ n ≤ capped n|given|' 'same|claim 2|9 ≤ m ∨ m ≤ capped m|given|a.c#second'
 cases=$((cases + 1))
-[ "$(grep -c '^assumes' "$PROOF_GUARD_LEMMAS/Mirrors.answer")" -eq 7 ] || bad "Mirrors.answer lists an assumption nobody made"
+[ "$(sed -n 's/^assumes\t\([a-z_]*\)\t.*/\1/p' "$PROOF_GUARD_LEMMAS/Nested.answer" | sort | paste -sd' ' -)" = "$(sed -n 's/^theorem \(in_[a-z]*\).*/\1/p' Nested.lean | sort | paste -sd' ' -)" ] \
+  || { bad "an assumption inside a type is missed, or one is seen where there is none"; cat "$PROOF_GUARD_LEMMAS/Nested.answer"; }
 cases=$((cases + 1))
 [ "$(sed -n 's/^assumes\t\([a-z_]*\)\tclaim\t.*/\1/p' "$PROOF_GUARD_LEMMAS/Unsaid.answer" | sort -u | paste -sd' ' -)" = 'by_definition by_flag by_id by_if by_iff by_match by_not by_or by_some by_term' ] \
   || { bad "an assumption inside a claim is missed, or one is seen where there is none"; cat "$PROOF_GUARD_LEMMAS/Unsaid.answer"; }
