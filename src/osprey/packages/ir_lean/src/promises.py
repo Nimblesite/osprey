@@ -12,7 +12,7 @@ or the operation is refused. None is ever dropped.
 
 from xdsl import Ir
 
-__all__ = ["wrapping", "inbounds", "disjoint", "broken", "marker"]
+__all__ = ["wrapping", "inbounds", "disjoint", "broken", "marker", "assumed"]
 
 NO_WRAP = ["", " true false", " false true", " true true"]
 """The Lean `signed unsigned` arguments for `overflowFlags` 0 to 3: `nsw` is 1, `nuw` 2."""
@@ -29,6 +29,27 @@ REFUSED = ["isExact", "isDisjoint", "nonNeg"]
 
 MARKER = "osprey.promise."
 """The prefix of the calls `scripts/proof/ir-import.sh` writes for what the MLIR importer would drop."""
+
+
+ASSUMED = "osprey.assumed."
+"""The prefix of the declarations by which the same script names what it took
+out of the code and no run can check."""
+
+
+def assumed(name):
+    """The assumption a declaration names, or empty text for any other symbol.
+
+    # Examples
+    ```osprey
+    from ir_lean import Promises
+
+    print(f"[{Promises.assumed('osprey.assumed.loops_end')}] [{Promises.assumed('osp_retain')}]")
+    ```
+    ```output
+    [loops_end] []
+    ```
+    """
+    return drop(name, len(ASSUMED)) if startsWith(name, ASSUMED) else ""
 
 
 def flags(op, name):

@@ -44,7 +44,7 @@ One language, written in the syntax you know. Today: **Default** (braces), **ML*
 
 ## Proofs
 
-Osprey checks proofs with its own kernel and compares its answers with Lean.
+Osprey has its own proof kernel. It checks theorems that you write or import, and tests compare its answers with Lean's.
 
 - **[Formal verification](/docs/proofs/formal-verification/)** · **[Dependent types](/docs/proofs/dependent-types/)** · **[Kernel, Workbench and Mathlib](/docs/proofs/)**
 

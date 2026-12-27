@@ -133,9 +133,21 @@ def gepOffset : Ty → List Val → Option Nat
     if intLt index 0 then none else (index.toNat * elem.size + ·) <$> gepOffset elem rest
   | _, _ => none
 
+/-- `getelementptr` without `inbounds` is address arithmetic: it is never poison in LLVM. A first index
+    may step back (a list cursor is `base - start`). On a number the answer wraps at 64 bits, as LLVM's
+    does. In a block the step must not leave the front: the model has no address before a block, so it
+    faults there, which is stricter than LLVM. Past the end an address may be made and not used: a load
+    or store there faults. A step back followed by further indices is not modelled and faults. -/
 def gep (ty : Ty) (base : Val) : List Val → Except Fault Val
   | .int first :: rest =>
-    if intLt first 0 then .error .outOfBounds else
+    match intLt first 0, rest, base with
+    | true, [], .ptr b off =>
+      let back := (-first).toNat * ty.size
+      if Nat.ble back off then forceNat (off - back) fun addr => .ok (.ptr b addr) else .error .outOfBounds
+    | true, [], .int n =>
+      forceInt (wrap 64 (n - ((-first).toNat * ty.size : Nat))) fun addr => .ok (.int addr)
+    | true, _, _ => .error .outOfBounds
+    | false, _, _ =>
     let step := if intEq first 0 then 0 else first.toNat * ty.size
     match gepOffset ty rest, base with
     | some offset, .ptr b off =>
@@ -146,6 +158,12 @@ def gep (ty : Ty) (base : Val) : List Val → Except Fault Val
     | some _, .poison => .error .poison
     | none, _ => .error .unsupported
   | _ => .error .unsupported
+
+/- Checks on the step back that must keep holding: the model may not let a read reach before a block. -/
+example (b : Nat) : gep (.int 64) (.ptr b 16) [.int (-2)] = .ok (.ptr b 0) := by rfl
+example (b : Nat) : gep (.int 64) (.ptr b 16) [.int (-3)] = .error .outOfBounds := by rfl
+example (b : Nat) : gep (.int 64) (.ptr b 0) [.int (-1)] = .error .outOfBounds := by rfl
+example (b : Nat) : gep (.struct [.int 64, .int 64]) (.ptr b 64) [.int (-1), .int 1] = .error .outOfBounds := by rfl
 
 /-- `v` in another width. An address has 64 bits, so a narrower number is
     extended with zeros to become one, and an address to become a wider number. -/

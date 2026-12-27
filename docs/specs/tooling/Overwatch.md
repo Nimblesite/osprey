@@ -630,15 +630,15 @@ The extension writes two files, each only when a person asks for it: the editor'
 
 ### Proofs `[OVERWATCH-MATH]`
 
-`osprey math` compiles [`src/score_math.lean`](../../../src/osprey/packages/overwatch/src/score_math.lean) into the module that Overwatch runs. [`ScoreMathProofs.lean`](../../../src/toolchain/benchmarks/proof/tools/ScoreMathProofs.lean) imports that very file, and CI checks it (`make _test_overwatch_proofs`):
+`osprey math` compiles [`src/score_math.lean`](../../../src/osprey/packages/overwatch/src/score_math.lean) into the module that Overwatch runs. Lean theorems about that very file say what follows (`make _test_overwatch_proofs`). They are explanatory until they are signed ([the rule](../../../AGENTS.md#agentsmd)), so today this code counts as tested:
 
-- `standing`, which says where a function ends. For each of the six places of a report, a theorem in `ScoreMathProofs.lean` says exactly when a function ends there. It is reported only when the judge calls it overfitted, and cleared only when the judge calls it legitimate and names one of the tests beside it. No hint reports it, and only its author takes it out of the scan.
+- `standing`, which says where a function ends. For each of the six places of a report, a theorem says exactly when a function ends there. It is reported only when the judge calls it overfitted, and cleared only when the judge calls it legitimate and names one of the tests beside it. No hint reports it, and only its author takes it out of the scan.
 - `pointsAt`, which says whether the texts that a function decides on point at its tests. It gives a hint exactly when there is a text, the tests hand over every one, no other file holds one, and the function has an answer for all others. The shortcut that skips hopeless functions loses no hint.
 - `nearer` and `isClose`, which order the tests of a function and cut them off. Both go by the cosine exactly: no product overflows and nothing is rounded. The order has no circles, tests that are as near as each other form groups, and a test that is nearer than a close one is close too.
 - `markOf` and `componentOf`, which write and read a vector. Which byte stands for which number is fixed for every number and every byte. So what was written is what is read, and whatever a file holds stays within the bounds that keep the products exact.
 - `clampAsideWidth` and `clampWindowLines`: their results stay in range and leave values in range alone.
 
-`make _test_math_oracle` compares Lean and the compiled module bit for bit. The proofs do **not** say that the counts handed to `pointsAt` are right, that a vector says what code means, or that a reported function is overfitted. Reading, evidence, the rule `unprompted-answer` and everything around them are tested, not proved.
+`make _test_math_oracle` compares Lean and the compiled module bit for bit. The theorems do **not** say that the counts handed to `pointsAt` are right, that a vector says what code means, or that a reported function is overfitted. Reading, evidence, the rule `unprompted-answer` and everything around them have tests and no theorem.
 
 ### Fixtures `[OVERWATCH-FIXTURES]` `[OVERWATCH-READING]`
 

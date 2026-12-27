@@ -149,6 +149,21 @@ def load(scope: Types.Scope, op: Ir.Operation):
     return andThen(result(scope, op), lambda d: andThen(Types.at(op.result_types, 0, Types.stored), lambda t: andThen(operand(scope, op, 0), lambda p: Success(value=f".load {d} {t} {p}"))))
 
 
+def lifetime(scope, op, starts):
+    """`llvm.intr.lifetime.start` and `.end` of a stack slot of `size` bytes."""
+    size = unwrap_or(Ir.int_attr(op.properties, "size"), -1)
+    if size < 0:
+        return Error(message="a lifetime marker that names no size")
+    else:
+        return andThen(operand(scope, op, 0), lambda p: Success(value=f".lifetime {p} {size} {starts}"))
+
+
+def thread_local(scope, op):
+    """`llvm.intr.threadlocal.address`: the global itself. A run is one thread's,
+    which `scripts/proof/ir-import.sh` names as an assumption."""
+    return cast(scope, op, lambda d: f".cast {d} .bitcast")
+
+
 def indices(scope, op, raw, i, dynamic, acc):
     """The `getelementptr` indices: a constant, or the next dynamic operand where the marker stands."""
     match listGet(raw, i):
@@ -350,7 +365,7 @@ def routedAt(scope, op, names, steps, otherwise, i) -> Result[str, str]:
 
 def memory(scope, op):
     """An operation that is not a constant, a call or a comparison."""
-    return routed(scope, op, ["llvm.alloca", "llvm.store", "llvm.load", "llvm.getelementptr", "llvm.extractvalue", "llvm.intr.sadd.with.overflow", "llvm.intr.ssub.with.overflow", "llvm.intr.smul.with.overflow", "llvm.intr.smax", "llvm.intr.smin", "llvm.intr.umax", "llvm.intr.umin", "llvm.intr.sadd.sat", "llvm.intr.uadd.sat"], [alloca, store, load, gep, extractvalue, lambda s, o: overflow_op(s, o, "sadd"), lambda s, o: overflow_op(s, o, "ssub"), lambda s, o: overflow_op(s, o, "smul"), lambda s, o: two(s, o, lambda d: f".bin {d} .smax"), lambda s, o: two(s, o, lambda d: f".bin {d} .smin"), lambda s, o: two(s, o, lambda d: f".bin {d} .umax"), lambda s, o: two(s, o, lambda d: f".bin {d} .umin"), lambda s, o: two(s, o, lambda d: f".bin {d} .saddSat"), lambda s, o: two(s, o, lambda d: f".bin {d} .uaddSat")], lambda scope, op: named(scope, op, drop(op.name, 5)))
+    return routed(scope, op, ["llvm.alloca", "llvm.store", "llvm.load", "llvm.getelementptr", "llvm.extractvalue", "llvm.intr.sadd.with.overflow", "llvm.intr.ssub.with.overflow", "llvm.intr.smul.with.overflow", "llvm.intr.smax", "llvm.intr.smin", "llvm.intr.umax", "llvm.intr.umin", "llvm.intr.sadd.sat", "llvm.intr.uadd.sat", "llvm.intr.threadlocal.address", "llvm.intr.lifetime.start", "llvm.intr.lifetime.end"], [alloca, store, load, gep, extractvalue, lambda s, o: overflow_op(s, o, "sadd"), lambda s, o: overflow_op(s, o, "ssub"), lambda s, o: overflow_op(s, o, "smul"), lambda s, o: two(s, o, lambda d: f".bin {d} .smax"), lambda s, o: two(s, o, lambda d: f".bin {d} .smin"), lambda s, o: two(s, o, lambda d: f".bin {d} .umax"), lambda s, o: two(s, o, lambda d: f".bin {d} .umin"), lambda s, o: two(s, o, lambda d: f".bin {d} .saddSat"), thread_local, lambda s, o: lifetime(s, o, "true"), lambda s, o: lifetime(s, o, "false")], lambda scope, op: named(scope, op, drop(op.name, 5)))
 
 
 def instr(scope, op) -> Result[str, str]:

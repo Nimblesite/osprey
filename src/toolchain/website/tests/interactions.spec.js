@@ -199,7 +199,7 @@ test("proof steps and bullets keep a clear gutter and separate wrapped items @sa
   await page.goto("/docs/proofs/formal-verification/");
   await page.evaluate(() => document.fonts.ready);
   for (const [heading, count, indent] of [
-    ["how-osprey-proves-real-code", 5, 34],
+    ["what-makes-a-proof-count", 5, 34],
     ["the-problem-giving-memory-back", 3, 24],
   ]) {
     const list = page.locator(`#${heading} + p + :is(ol, ul)`);

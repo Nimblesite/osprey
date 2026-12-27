@@ -247,6 +247,12 @@ def addressCases : List Case := layouts.flatMap fun ty => (ways 4 ty).flatMap fu
     [s!"%p = getelementptr {typeText ty}, ptr inttoptr (i64 4096 to ptr){shown}", "%r = ptrtoint ptr %p to i64"],
     answer 64 (gep ty (.int 4096) (indices.map fun (_, k) => .int k))⟩
 
+/-- Steps back from a number: from one the step stays above, and from one it takes below zero. -/
+def backCases : List Case := layouts.flatMap fun ty => [-1, -5, -33].flatMap fun (first : Int) => [4096, 0, 8].map fun (start : Int) =>
+  ⟨s!"getelementptr {typeText ty}, i64 {first} from {start}", "i64",
+    [s!"%p = getelementptr {typeText ty}, ptr inttoptr (i64 {start} to ptr), i64 {first}", "%r = ptrtoint ptr %p to i64"],
+    answer 64 (gep ty (.int start) [.int first])⟩
+
 /-! ### Floating point -/
 
 /-- Both zeros, the least and greatest number of each kind, a few ordinary ones,
@@ -286,7 +292,7 @@ def parts : List (String × (Unit → List Case)) :=
    ("bits", fun _ => binaryCases [.and, .or, .xor]), ("shift", fun _ => binaryCases [.shl, .lshr, .ashr]),
    ("order", fun _ => binaryCases [.smax, .smin, .umax, .umin]), ("compare", fun _ => compareCases),
    ("overflow", fun _ => overflowCases), ("promise", fun _ => promiseCases ++ disjointCases ++ signCases ++ rangeCases),
-   ("cast", fun _ => castCases), ("address", fun _ => addressCases), ("float", fun _ => floatCases)]
+   ("cast", fun _ => castCases), ("address", fun _ => addressCases ++ backCases), ("float", fun _ => floatCases)]
 
 end LlvmTable
 

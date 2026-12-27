@@ -8,6 +8,7 @@
    block transitions), so Lean can evaluate it inside a proof and compile it
    for the differential check against the real binary. -/
 import LlvmSubset.Compute
+import LlvmSubset.Lifetime
 namespace LlvmSubset
 
 /-- The value a register holds. -/
@@ -197,6 +198,10 @@ def execInstr (callFn : CallFn) (fuel : Nat) (env : Env) : Instr → M Env
     let q ← stayInside p q
     pure ((dst, q) :: env)
   | .call dst callee args => execCall callFn fuel env dst args callee
+  | .lifetime pointer size starts => do
+    let p ← liftM (evalOp env pointer)
+    marked size starts p
+    pure env
   | instr => liftM (execPure env instr)
 
 /-- Whether `instr` can change the state. One that cannot hands on the state
