@@ -52,7 +52,7 @@ Under [PROOF-KERNEL-THEORY], declaration metadata is compared structurally, neve
 
 | What | At most |
 |---|---|
-| Nesting of a term, and judgements open inside one another | 1,000 |
+| Nesting of a term, and judgements open inside one another | 2,000 |
 | Nodes of a term given or typed, a shared part counted at each use. Reducing and comparing terms has no such bound, because a run of emitted IR shares its memory many times over | 100,000,000 |
 | Nodes of the levels of one sort or constant | 5,000 |
 | Digits of a number, given or computed | 9,000 |

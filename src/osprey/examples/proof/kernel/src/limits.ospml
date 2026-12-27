@@ -8,7 +8,7 @@ namespace proof
 module Limits
     (** How deep a term may be nested, and how many comparisons, inferences and
         literal operands may be open inside one another. *)
-    export nesting () = 1000
+    export nesting () = 2000
 
     (** How many nodes a term may have when it is given or typed, a shared subterm counted at each use. *)
     export nodes () = 100000000
