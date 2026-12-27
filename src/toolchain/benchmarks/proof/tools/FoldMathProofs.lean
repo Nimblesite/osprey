@@ -13,7 +13,7 @@ import Int64Facts
   `osprey-types` writes its Rust from, so a wrong rule there fails here.
   `make _test_fold_proofs` checks it on every CI run.
 
-  Proved: each "fits" test is true exactly when the exact answer is an `int`, and then the folded
+  Stated: each "fits" test is true exactly when the exact answer is an `int`, and then the folded
   word is that exact answer. The remainder is the exact truncated remainder for every divisor but
   `0`, the least `int` by `-1` included.
 

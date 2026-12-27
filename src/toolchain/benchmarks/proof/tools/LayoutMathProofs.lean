@@ -13,7 +13,7 @@ import layout_math
   `osprey-codegen` writes its Rust from, so a wrong rule there fails here.
   `make _test_layout_proofs` checks it on every CI run.
 
-  Proved: rounding an offset up lands on the least multiple of the alignment that is not below
+  Stated: rounding an offset up lands on the least multiple of the alignment that is not below
   the offset, the end of a field is the offset plus the size, and each "fits" test is true exactly
   when the true answer is a 64-bit word. Where a test is false, the function's answer has wrapped
   modulo `2 ^ 64`. For an alignment of `0` the padding is `0` and nothing is said about multiples.
