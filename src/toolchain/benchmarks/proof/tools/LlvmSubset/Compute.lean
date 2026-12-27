@@ -464,16 +464,26 @@ def evalOvf (op : OvfOp) (bits : Nat) : Val → Val → Except Fault Val
             | .sadd => signedAddFast (bits + 1) sa sb
             | .ssub => signedSubFast (bits + 1) sa sb
             | .smul => sa * sb) fun exact =>
-              .ok (.pair (wrap bits exact) (!fitsSigned bits exact))
+              .ok (.pair (wrap bits exact) [!fitsSigned bits exact])
   | a, b => notWords a b
 
 def extractVal (index : Nat) : Val → Except Fault Val
-  | .pair v ovf =>
+  | .pair v flags =>
     match index with
     | 0 => .ok (.int v)
-    | 1 => .ok (.int (if ovf then 1 else 0))
-    | _ => .error .unsupported
+    | index + 1 =>
+      match flags[index]? with
+      | some flag => .ok (.int (if flag then 1 else 0))
+      | none => .error .unsupported
   | v => notWords v v
+
+/-- `insertvalue` of a word into an undefined struct, or of the next flag after
+    those already there. Any other order is refused. -/
+def insertVal (index : Nat) : Val → Val → Except Fault Val
+  | .poison, .int v => if Nat.beq index 0 then .ok (.pair v []) else .error .unsupported
+  | .pair v flags, .int flag =>
+    if Nat.beq index (flags.length + 1) then .ok (.pair v (flags ++ [!intEq flag 0])) else .error .unsupported
+  | _, _ => .error .unsupported
 
 def compare (pred : Pred) (bits : Nat) (left right : Val) : Except Fault Val :=
   let bit (holds : Bool) : Except Fault Val := .ok (.int (if holds then 1 else 0))

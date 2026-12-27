@@ -144,6 +144,8 @@ def execPure (env : Env) : Instr → Except Fault Env
     bound env dst (evalOp env value >>= truncNoWrap signed unsigned' source.bits target.bits)
   | .ovf dst op ty left right => bound env dst (ofTwo env left right (evalOvf op ty.bits))
   | .extract dst agg index => bound env dst (evalOp env agg >>= extractVal index)
+  | .undef dst => .ok ((dst, .poison) :: env)
+  | .insert dst agg value index => bound env dst (ofTwo env agg value (insertVal index))
   | .icmp dst pred ty left right => bound env dst (ofTwo env left right (compare pred ty.bits))
   | .fcmp dst pred _ left right => bound env dst (ofTwo env left right (fcompare pred))
   | .frem dst _ left right => bound env dst (ofTwo env left right evalFrem)
@@ -207,7 +209,7 @@ def execInstr (callFn : CallFn) (fuel : Nat) (env : Env) : Instr → M Env
 /-- Whether `instr` can change the state. One that cannot hands on the state
     it was given, which is already data ([IR-LEAN-FORCE]). -/
 def Instr.changesState : Instr → Bool
-  | .const .. | .gep .. | .gepInGlobal .. | .cast .. | .bin .. | .binNoWrap .. | .orDisjoint .. | .truncNoWrap .. | .ovf .. | .extract ..
+  | .const .. | .gep .. | .gepInGlobal .. | .cast .. | .bin .. | .binNoWrap .. | .orDisjoint .. | .truncNoWrap .. | .ovf .. | .extract .. | .undef .. | .insert ..
   | .icmp .. | .fcmp .. | .frem .. | .select .. | .sameSign .. | .inRange .. => false
   | _ => true
 

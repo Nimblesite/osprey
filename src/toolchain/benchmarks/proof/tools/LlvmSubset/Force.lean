@@ -31,11 +31,15 @@ def forceInt (x : Int) (k : Int → β) : β :=
   | .ofNat n => forceNat n fun n => k (.ofNat n)
   | .negSucc n => forceNat n fun n => k (.negSucc n)
 
+def forceFlags : List Bool → (List Bool → β) → β
+  | [], k => k []
+  | flag :: rest, k => forceBool flag fun flag => forceFlags rest fun rest => k (flag :: rest)
+
 def forceVal (v : Val) (k : Val → β) : β :=
   match v with
   | .int x => k (.int x)
   | .ptr b off => forceNat b fun b => forceNat off fun off => k (.ptr b off)
-  | .pair x ovf => forceBool ovf fun ovf => k (.pair x ovf)
+  | .pair x flags => forceFlags flags fun flags => k (.pair x flags)
   | .poison => k .poison
 
 /-- The first `count` cells: what one step put in front of registers that
@@ -94,12 +98,20 @@ theorem forceInt_eq (x : Int) (k : Int → β) : forceInt x k = k x := by
   | ofNat n => exact forceNat_eq n fun n => k (.ofNat n)
   | negSucc n => exact forceNat_eq n fun n => k (.negSucc n)
 
+theorem forceFlags_eq (flags : List Bool) : ∀ (k : List Bool → β), forceFlags flags k = k flags := by
+  induction flags with
+  | nil => intro k; rfl
+  | cons flag rest ih =>
+    intro k
+    exact (forceBool_eq flag fun flag => forceFlags rest fun rest => k (flag :: rest)).trans
+      (ih fun rest => k (flag :: rest))
+
 theorem forceVal_eq (v : Val) (k : Val → β) : forceVal v k = k v := by
   cases v with
   | int x => rfl
   | ptr b off =>
     exact (forceNat_eq b fun b => forceNat off fun off => k (.ptr b off)).trans (forceNat_eq off fun off => k (.ptr b off))
-  | pair x ovf => exact forceBool_eq ovf fun ovf => k (.pair x ovf)
+  | pair x flags => exact forceFlags_eq flags fun flags => k (.pair x flags)
   | poison => rfl
 
 theorem forcePrefix_eq (count : Nat) :

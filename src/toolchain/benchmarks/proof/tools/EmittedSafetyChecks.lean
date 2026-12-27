@@ -167,7 +167,7 @@ structure QuoteSeen where
   deriving DecidableEq, Repr
 
 def observePrice (a b stock : Int) : Option QuoteSeen :=
-  match runFn EmittedSafetyMod.module 8 EmittedSafetyMod.«price(i64,i64,i64)»
+  match runFn EmittedSafetyMod.module 24 EmittedSafetyMod.«price(i64,i64,i64)»
       [.int a, .int b, .int stock] St.empty with
   | .ok (.ptr blkIdx 0, after) => do
     let blk ← after.mem[blkIdx]?
@@ -177,7 +177,7 @@ def observePrice (a b stock : Int) : Option QuoteSeen :=
 
 /-- The value `quoteCode` returns and the heap blocks still live afterwards. -/
 def observeQuote (a b stock : Int) : Option (Int × Nat) :=
-  match runFn EmittedSafetyMod.module 8 EmittedSafetyMod.«quoteCode(i64,i64,i64)»
+  match runFn EmittedSafetyMod.module 24 EmittedSafetyMod.«quoteCode(i64,i64,i64)»
       [.int a, .int b, .int stock] St.empty with
   | .ok (.int n, after) => some (n, (after.mem.filter fun b => b.heap && b.live).length)
   | _ => none
@@ -210,7 +210,7 @@ faults, so it quotes `3`, and nothing it allocated outlives it. -/
 
 /-- The value `main` returns and the heap blocks still live afterwards. -/
 def observeMain : Option (Int × Nat) :=
-  match runFn EmittedSafetyMod.module 16 EmittedSafetyMod.«main()» [] St.empty with
+  match runFn EmittedSafetyMod.module 100 EmittedSafetyMod.«main()» [] St.empty with
   | .ok (.int n, after) => some (n, (after.mem.filter fun b => b.heap && b.live).length)
   | _ => none
 
