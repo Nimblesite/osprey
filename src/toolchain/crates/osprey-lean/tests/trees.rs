@@ -282,6 +282,33 @@ fn only_a_number_a_truth_value_and_a_text_are_shown() {
     );
 }
 
+/// A signed number is an `i64`, and `decimal` writes it. `toString` of one is refused, because Lean can prove nothing about it.
+#[test]
+fn a_signed_number_is_copied_and_written_by_decimal() {
+    holds(
+        "def f (n : Int64) (s : String) : String := if n == 3000000000 then s ++ decimal n else decimal n\n",
+        &[
+            "pub(crate) fn f(n: i64, s: &str) -> String {",
+            "if n == 3000000000_i64 {",
+            "format!(\"{s}{n}\")",
+            "n.to_string()",
+        ],
+    );
+    let shown = generated("def f (n : Int64) : String := toString n\n");
+    assert!(shown.contains("`toString` reads what is no"), "{shown}");
+    let word = generated("def f (n : UInt32) : String := decimal n\n");
+    assert!(
+        word.contains("a Word stands where a Number is expected"),
+        "{word}"
+    );
+}
+
+/// A source that only declares what others import still says its types.
+#[test]
+fn a_source_of_types_alone_is_written() {
+    holds("", &["pub enum Tree {", "Leaf(u32)"]);
+}
+
 #[test]
 fn a_function_is_given_by_the_name_of_a_parameter_of_its_type() {
     let defs = "def used (g : UInt32 → UInt32) (x : UInt32) : UInt32 := g x\ndef next (y : UInt32) : UInt32 := y\n";

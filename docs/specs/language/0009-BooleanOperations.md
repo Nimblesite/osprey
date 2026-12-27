@@ -90,3 +90,9 @@ The Default/ML twins `src/osprey/tests/regressions/basics/operators/equality_dom
 pin every accepted row in both flavors. Each rejected kind has a program under
 `src/osprey/examples/failscompilation/` (`equality_*.ospo`), which the must-reject ratchet
 keeps rejected.
+
+## A comparison with a written number — [INT-COMPARE-CODE]
+
+`x < 42`, `42 < x` and `3 < 5` compare `int`s of which the program writes at least one. The compiler has one definition of the instruction it emits for them, `src/toolchain/crates/osprey-codegen/src/expr/compare_code.lean`, and its build [writes the Rust](../tooling/MathToCode.md#trees-lists-and-strings-math-code-tree). The rule: the instruction puts into its register what the operator means for the two numbers, with the operands in the order the program has them and the number exact, whatever the number and whatever the other side holds.
+
+Written by hand and tested: which nodes are handed over (`written_comparison` in `expr/operators.rs`), and the comparison of two variables, of another width, of `float`, `string` and `bool`, and of a `match` on a number.

@@ -101,6 +101,11 @@ impl Cx<'_> {
                     }
                 }
             }
+            Term::Call(name, arguments) if name == "decimal" && arguments.len() == 1 => {
+                for argument in arguments {
+                    self.piece(scope, argument, &Ty::Number, shape, rest)?;
+                }
+            }
             other => self.piece(scope, other, &Ty::Text, shape, rest)?,
         }
         Ok(())
