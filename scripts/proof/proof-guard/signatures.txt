@@ -29,7 +29,6 @@
 # refused: runtime.ArcCountProofs: every_sequence: `wanted` is the same three rules written again on Nat, and `real`, the order of the calls, is written in the proof and not taken from the C
 # refused: runtime.ArcCountProofs: uncounted_untouched, immortal_stays: read the first branch of each rule back
 # refused: EmittedArcCount: let_go_parked, let_go_last, hold_parked, hold_largest: take no input
-# refused: EmittedArcCount: let_go_immortal, let_go_shared, hold_immortal, hold_counted: each reads one branch of the C back
 # refused: EmittedFiberLifetime: every_trace: assumes that no call comes from a thread without a hold, and nothing in the shipped code or in a theorem shows it. Calls run one at a time in it, and fibers run on threads of their own
 # refused: bounded.IntervalMathProofs: quotient_known, remainder_known: the conditions of the code, said of each number in the range and not of its ends. They also hide that a range of divisors below zero is refused although every quotient and remainder by it is known
 # refused: codegen.ListCursorMathProofs: hit_iff_held: assumes a run that starts at 0 or later and ends below 2^63, which the code does not check
