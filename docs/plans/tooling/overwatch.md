@@ -1,12 +1,14 @@
 # Plan: Overwatch
 
+> 🛑 **BROKEN. Don't trust its results.** Overwatch flags clean functions. In this repository it raised seven false alarms: `bar`, `Mcp.run`, `goldenErrors`, `refused`, `describe_reason`, `attach` and `resolveDebugConsole` ([#958](https://github.com/Nimblesite/osprey/issues/958)). It is out of CI until that is fixed.
+
 Spec: [`[OVERWATCH]`](../../specs/tooling/Overwatch.md). Wording: [messaging brief](../../messaging/overwatch.md). Code: [`src/osprey/packages/overwatch`](../../../src/osprey/packages/overwatch/README.md).
 
 **Goal:** find every function that recognises the inputs of its own tests, in every language a repository uses. Zero misses is the aim, and one false report is allowed for every ten correct ones, counted on real repositories ([OVERWATCH-ACCURACY](../../specs/tooling/Overwatch.md#2-how-accurate-it-has-to-be-overwatch-accuracy)). Overwatch only detects and reports: a person reviews the report and decides ([OVERWATCH-DETECT-ONLY]).
 
 ## Where it stands
 
-Parked on 26 December 2026. Everything under [Works today](#works-today) is built, tested and green in CI.
+Broken and out of CI since 27 December 2026 ([#958](https://github.com/Nimblesite/osprey/issues/958)). What is listed under [Works today](#works-today) is built, and its own tests don't show that its results are right.
 
 **Without a judge, Overwatch finds very little.** Of 167 planted overfits it reports none and gives a hint for 30. Only what a function is for says that it is overfitted, and no source says that ([measured below](#measured-with-the-structure)). The one rule that reported functions without a judge is gone: it accused correct code, and it found nothing in 188,602 functions of real code or among the 167.
 
@@ -28,7 +30,7 @@ In this order. Each step lands with its tests.
 
 - [x] One lexer and one reader of functions, tests and tables for all languages ([OVERWATCH-TOKENS] to [OVERWATCH-BINDERS]). Tested on `fixtures/reading` and `fixtures/languages`.
 - [x] **Vectors and the tests that are near** ([OVERWATCH-PIPELINE], [OVERWATCH-EMBED], [OVERWATCH-NEAREST]). An embedding model on the same machine says what every function and test means, and a calibrated threshold decides which tests count. No code finds a test by a name ([OVERWATCH-NO-NAME-LOOKUP]). Tested on `fixtures/nearest`, with vectors that the real model made (`fixtures/vectors.txt`).
-- [x] **The gate in this repository's `CI` with real vectors** ([OVERWATCH-CI-GATE]). One job tests Overwatch, twenty share the first pass of the embedding model, and one runs the gate with the vectors from the cache. All three kinds ran on GitHub. The gate runs without a judge.
+- [ ] **The gate in this repository's `CI` with real vectors** ([OVERWATCH-CI-GATE]). Taken out on 27 December 2026: it failed on seven clean functions ([#958](https://github.com/Nimblesite/osprey/issues/958)). Before that, one job tests Overwatch, twenty share the first pass of the embedding model, and one runs the gate with the vectors from the cache. All three kinds ran on GitHub. The gate runs without a judge.
 - [x] Two rules about texts that need evidence from both sides: what a function decides on, and what its tests hand over ([OVERWATCH-EVIDENCE]). They give hints for the judge. Which texts point at the tests, where a function ends and the order of its nearest tests are written in Lean, with explanatory theorems ([OVERWATCH-MATH]).
 - [x] One rule about functions with a constant answer that does not ask about their input, when their tests expect it ([OVERWATCH-UNPROMPTED]). It gives a hint, and no word in the code counts. Tested on `fixtures/rules/unprompted.txt`.
 - [x] **Nothing is clean by default** ([OVERWATCH-ACCURACY]). Nothing is reported without a judge, only the judge clears a function, and the report says where each function ended. A function that may hold a real list is undecided ([OVERWATCH-OTHERS], [OVERWATCH-UNDECIDED]).
