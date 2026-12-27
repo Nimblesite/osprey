@@ -258,6 +258,10 @@
 .bench-caption strong { display: block; font-size: 1rem; color: var(--on-surface); }
 .bench-caption span { display: inline-block; margin-right: var(--space-4); }
 .bench-caption b { color: var(--on-surface); font-weight: 600; }
+/* Safari counts the menu's hidden text as page width unless its row clips it. */
+.bench-run { overflow: clip; overflow-clip-margin: 6px; display: flex; align-items: center; gap: var(--space-3); }
+.bench-run label { font-weight: 600; color: var(--on-surface); }
+.bench-run select { flex: 1; min-width: 0; min-height: 44px; padding-inline: var(--space-3); font: inherit; font-size: 1rem; color: var(--on-surface); background: var(--surface-high); border: 1px solid var(--outline-variant); border-radius: var(--radius); text-overflow: ellipsis; }
 .prose-more { border: 1px solid var(--outline-variant); border-radius: var(--radius); padding: var(--space-3) var(--space-4); }
 .prose-more summary { cursor: pointer; font-weight: 600; color: var(--on-surface); }
 /* On a phone, the program and Osprey (ARC) stay put while the other languages scroll beside them. */
@@ -271,7 +275,8 @@
   .bench:not(.is-compact) { scroll-snap-type: x mandatory; scroll-padding-left: 10.25rem; }
   .bench:not(.is-compact) tbody td:nth-child(n + 3) { scroll-snap-align: start; }
   .comparison-table.bench:not(.is-compact) thead th:nth-child(2) { z-index: 3; }
-  .comparison-table.bench tbody td:nth-child(2) { background: linear-gradient(rgba(119, 215, 244, 0.08), rgba(119, 215, 244, 0.08)) var(--surface); }
+  .comparison-table.bench tbody td:nth-child(2) { background: var(--surface); }
+  .comparison-table.bench tbody td.col-osprey:nth-child(2) { background: linear-gradient(rgba(119, 215, 244, 0.08), rgba(119, 215, 244, 0.08)) var(--surface); }
   .comparison-table.bench thead th { white-space: normal; font-size: 0.6875rem; }
   .comparison-table.bench.is-compact :is(th, td) { padding-inline: var(--space-1); }
   .comparison-table.bench.is-compact tbody td:first-child { white-space: normal; }

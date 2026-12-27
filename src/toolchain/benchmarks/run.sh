@@ -54,6 +54,8 @@ WARMUP=${BENCH_WARMUP:-3}
 MINRUNS=${BENCH_MINRUNS:-10}
 MEMRUNS=${BENCH_MEMRUNS:-3}
 RUNS_FLAG=(--min-runs "$MINRUNS")
+# Recorded with the run: how it was timed, and how busy the machine was before it began.
+export BENCH_TIMED="${BENCH_RUNS:-at least $MINRUNS}" BENCH_WARMED="$WARMUP" BENCH_LOAD="$(uptime | sed 's/.*load averages*: *//')"
 [[ -n "${BENCH_RUNS:-}" ]] && RUNS_FLAG=(--runs "$BENCH_RUNS")
 # The deep-recursion workload needs more than Wasmtime's default call-stack
 # budget. Use the same explicit 4 MiB budget for every language's wasm column.
@@ -376,5 +378,5 @@ if [[ -s "$QUIET_LOG" ]]; then
 fi
 python3 "$BENCHDIR/report.py" "$OUT" || { echo "report failed" >&2; exit 1; }
 rm -rf "$TMP"
-echo "==> done. Data in $OUT/results.json"
+echo "==> done."
 exit $fail

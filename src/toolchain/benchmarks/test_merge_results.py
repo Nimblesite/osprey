@@ -14,7 +14,8 @@ from contextlib import nullcontext
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from merge_results import atomic_write, merge, valid_timing
 from test_report import TIMING, HeadlineTests, RunProvenanceTests, UpdateReadmeTests  # the report suites run with this one in both modes
-from report import load, present_langs
+from report import load
+from runs import present_langs
 
 FIB_CELL = {"status": "ok", "rss": 10, **TIMING}
 """The durable published cell for the fib/osprey-gc measurement."""
@@ -233,7 +234,7 @@ class HarnessPublicationTests(TempDirs, unittest.TestCase):
             (bench / name).parent.mkdir(parents=True, exist_ok=True)
             (bench / name).write_text(text)
         published_tree(bench / "results", [raw_row("fib", "rust")], {"fib": {"rust": FIB_CELL}})
-        for name in ("run.sh", "merge_results.py", "report.py"):
+        for name in ("run.sh", "merge_results.py", "report.py", "page.py", "runs.py"):
             shutil.copy(Path(__file__).resolve().parent / name, bench / name)
         (root / "target/release").mkdir(parents=True)
         (root / "src/toolchain/website/src/_includes").mkdir(parents=True)
@@ -307,7 +308,8 @@ class HarnessPublicationTests(TempDirs, unittest.TestCase):
                 self.assert_nothing_published(bench, self.tools_dir(root, "hyperfine", f"#!/bin/sh\n{command}\n"))
 
     def timing_tools(self, root: Path) -> dict[str, str]:
-        """A stand-in hyperfine that exports TIMING for every `-n` language."""
+        """A stand-in hyperfine that exports TIMING for every `-n` language, with nameable tools."""
+        self.versions(root)
         return self.tools_dir(root, "hyperfine", '#!/usr/bin/env python3\nimport json, sys\n'
                         'args = sys.argv[1:]\npath = args[args.index("--export-json") + 1]\n'
                         'langs = [args[i+1] for i, arg in enumerate(args) if arg == "-n"]\n'
@@ -326,14 +328,13 @@ class HarnessPublicationTests(TempDirs, unittest.TestCase):
     @unittest.skipUnless(Path("/proc/stat").exists(), "BENCH_QUIET reads Linux's /proc/stat")
     def test_a_quiet_run_fills_its_own_directory_and_records_how_idle_the_machine_was(self) -> None:
         root, bench = self.prepared()
-        before = snapshot(bench / "results")
-        tools, log, clock, out = self.timing_tools(root), root / "hyperfine.log", root / "clock", root / "one-machine"
+        tools, log, clock, out = self.timing_tools(root), root / "hyperfine.log", root / "clock", bench / "results"
         hyperfine = root / "tools/hyperfine"
         hyperfine.write_text(hyperfine.read_text().replace(
             "args = sys.argv[1:]\n", f"args = sys.argv[1:]\nprint(*args, file=open({str(log)!r}, 'a'))\n"))
         self.executable(root / "tools/sleep", "#!/bin/sh\n:\n")
-        quiet = {**tools, "BENCH_OUT": str(out), "BENCH_QUIET": "1", "BENCH_RUNS": "7",
-                 "BENCH_LANGS": "osprey-arc osprey-gc", **self.versions(root)}
+        quiet = {**tools, "BENCH_QUIET": "1", "BENCH_RUNS": "7",
+                 "BENCH_LANGS": "osprey-arc osprey-gc"}
         self.cpu_clock(root, clock, busy=0)
         self.harness(bench, quiet)
         (run,) = published(out)["runs"].values()
@@ -343,11 +344,14 @@ class HarnessPublicationTests(TempDirs, unittest.TestCase):
         includes = root / "src/toolchain/website/src/_includes"
         self.assertEqual([p.name for p in includes.iterdir()], ["benchmarks-tables.html"])
         self.assertIn("other work used at most 0.0% of the CPU", self.page(root))
+        (first,) = (out / "runs").iterdir()
+        self.assertEqual(json.loads(first.read_text())["runs"], "7")
+        before = snapshot(out)
         self.cpu_clock(root, clock, busy=90)
         result = self.harness(bench, quiet, ok=False)
         self.assertIn("stayed busy (90.0% CPU)", result.stderr)
         self.assertEqual(log.read_text().count("--runs"), 1, "a busy machine times nothing")
-        self.assertEqual(snapshot(bench / "results"), before, "the mixed figures stay as they were")
+        self.assertEqual(snapshot(bench / "results"), before, "every recorded run stays as it was")
 
     def cpu_clock(self, root: Path, clock: Path, busy: int) -> None:
         """A stand-in awk whose /proc/stat moves on 100 ticks per read, `busy` of them used."""
@@ -371,9 +375,6 @@ esac
         columns = [f"osprey-{mode}" for mode in modes] + ["rust"]
         self.assertEqual(set(published(bench / "results")["cases"]["fib"]), set(columns))
         self.assertEqual(published(bench / "results")["languages"], columns)
-        includes = root / "src/toolchain/website/src/_includes"
-        self.assertEqual(list(includes.iterdir()), [], "figures from several runs never reach the page")
-        self.harness(bench, {**self.timing_tools(root), **self.versions(root), "BENCH_OUT": str(root / "one-machine")})
         page = self.page(root)
         self.assertFalse((bench / "results/results.html").exists(), "the website page is the only report")
         self.assertNotIn(">Osprey<", page)
@@ -397,7 +398,7 @@ esac
         root, bench = self.prepared()
         (bench / "cases/fib/fib.codon").write_text(f"print({value})\n")
         tools = self.timing_tools(root)
-        self.tools_dir(root, "codon", '#!/bin/sh\nwhile [ "$1" != "-o" ]; do shift; done\n'
+        self.tools_dir(root, "codon", '#!/bin/sh\n[ "$1" = --version ] && echo 0.20.6 && exit\nwhile [ "$1" != "-o" ]; do shift; done\n'
                        f'printf "#!/bin/sh\\nprintf {value}" > "$2"\nchmod +x "$2"\n')
         return root, bench, tools
 
@@ -413,12 +414,15 @@ esac
         self.assertEqual(cells["codon"]["mean"], TIMING["mean"])
         self.assertEqual(cells["codon"]["status"], "ok")
         self.assertEqual(set(cells), {"rust", "codon"})
-        one = {**tools, **self.versions(root), "BENCH_OUT": str(root / "one-machine"), "BENCH_LANGS": "osprey-arc codon"}
-        self.assertIn("the run does not record: Codon", self.harness(bench, one, ok=False).stderr)
-        codon = root / "tools/codon"
-        codon.write_text(codon.read_text().replace("#!/bin/sh\n", '#!/bin/sh\n[ "$1" = --version ] && echo 0.20.6 && exit\n', 1))
-        self.harness(bench, one)
+        (first,) = (bench / "results/runs").iterdir()
+        kept = first.read_bytes()
         self.assertIn('>Codon<span class="sd">0.20.6</span></th>', self.page(root))
+        codon = root / "tools/codon"
+        codon.write_text(codon.read_text().replace("echo 0.20.6", "exit 1"))
+        self.assertIn("does not record: Codon", self.harness(bench, {**tools, "BENCH_LANGS": "codon"}, ok=False).stderr)
+        self.assertEqual(len(list((bench / "results/runs").iterdir())), 2, "each run adds a file, even one the page leaves out")
+        self.assertEqual(first.read_bytes(), kept)
+        self.assertEqual(self.page(root).count("<option"), 1)
         self.assertIn(cells["codon"]["run"],
                       json.loads((bench / "results/results.json").read_text())["runs"])
         self.assertNotIn("run", cells["rust"])

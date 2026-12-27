@@ -70,14 +70,16 @@ raw hyperfine exports (`hf/`) are gitignored, and binaries are built in a tempor
 | file | contents |
 |------|----------|
 | `results.json` | every published figure, the run that measured it, and each run's CPU, OS and toolchain versions |
-| `one-machine/results.json` | the same, from one run of every language on one idle machine (`make -C src/toolchain/benchmarks bench-one-machine`); the only figures that compare languages |
+| `runs/<date>-<cpu>.json` | one file per run, never overwritten: its CPU, OS, versions, Osprey commit, settings and every figure it measured |
 | `hf/*.json`    | raw [hyperfine](https://github.com/sharkdp/hyperfine) exports per case |
 
 The report is the website's [`/benchmarks`](../website/src/benchmarks.md) page; there is
-no second copy. [`report.py`](report.py) generates it from `one-machine/results.json` alone, into
-`src/toolchain/website/src/_includes/benchmarks-tables.html` (committed). Every table names its CPU, OS,
-Osprey commit and language versions, and `report.py` refuses a run that does not record them all.
-`results.json` mixes machines and dates, so it never reaches the page.
+no second copy. [`report.py`](report.py) generates it from `runs/` into
+`src/toolchain/website/src/_includes/benchmarks-tables.html` (committed), and a menu there switches
+between runs. Every bench run on any machine adds its file and refreshes the page; commit both. Every
+table names its CPU, OS, Osprey commit and language versions, and a run that does not record them
+all stays off the page. Languages are compared inside one run only. `make -C src/toolchain/benchmarks bench-page`
+rebuilds the page without timing anything.
 
 ## The benchmarks (24)
 
@@ -244,11 +246,11 @@ The Osprey cases fall back to seed `1` if `randomBelow` returns an error, so a s
   The work is identical; only the iteration mechanism differs.
 - **OCaml is built without flambda** (stock `ocamlopt`), so its numbers are
   conservative versus an flambda build.
-- **Partial reruns preserve older baselines.** `results.json` records the run behind each figure. Compare languages only on [the benchmark page](../website/src/benchmarks.md), which shows one run on one machine.
+- **Partial reruns preserve older baselines.** `results.json` records the run behind each figure. Compare languages only inside one run, as [the benchmark page](../website/src/benchmarks.md) does.
 
 ## Findings
 
-The current compiler uses plain integer values and explicit arithmetic effects. Historical timings from the Result-arithmetic compiler do not describe this implementation. The [benchmark page](../website/src/benchmarks.md) reports one run of every language on one machine.
+The current compiler uses plain integer values and explicit arithmetic effects. Historical timings from the Result-arithmetic compiler do not describe this implementation. The [benchmark page](../website/src/benchmarks.md) shows each recorded run on its own.
 
 ARC and GC reclaim heap allocations without changing the Osprey program or its expected output. The generated `binarytrees` figures above show the memory difference; the timing tables show its runtime cost. Persistent-map operations in `wordfreq` are also structurally different from the mutable hash tables used by several other language implementations, so that comparison measures the collection choice as well as the compiler.
 

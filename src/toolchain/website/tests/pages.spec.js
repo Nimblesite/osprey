@@ -147,21 +147,21 @@ async function expectNavigationFits(links) {
   expect(overflowing, "navigation text must fit inside each link's target").toEqual([]);
 }
 
-const benchmarks = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../benchmarks/results/one-machine/results.json"), "utf8"));
+const RUNS = path.resolve(__dirname, "../../benchmarks/results/runs");
+const benchmarkRuns = Object.fromEntries(fs.readdirSync(RUNS).map((file) => [path.basename(file, ".json"), JSON.parse(fs.readFileSync(path.join(RUNS, file), "utf8"))]));
+const benchmarks = benchmarkRuns["2026-12-26-intel-xeon-processor-2-10ghz-4-cores-virtual-machine"];
 
 // Every benchmark table names the machine, the Osprey commit and each language's version.
-async function expectLabelledTables(panel, count) {
-  const [run, ...others] = Object.values(benchmarks.runs);
-  expect(others, "one run on one machine").toEqual([]);
+async function expectLabelledTables(panel, count, run = benchmarks) {
   await expect(panel).toHaveCount(1);
-  await expect(panel.locator("table")).toHaveCount(count);
-  const captions = panel.locator(".bench-caption:has(+ .bench)");
+  await expect(panel.locator("table:visible")).toHaveCount(count);
+  const captions = panel.locator(".bench-caption:visible:has(+ .bench)");
   await expect(captions).toHaveCount(count);
   for (const caption of await captions.all()) {
-    for (const fact of [`CPU ${run.cpu}`, `OS ${run.os}`, `Osprey commit ${run.tools.Osprey}`, `Run ${run.date}`]) await expect(caption).toContainText(fact);
-    await expect(caption.getByRole("link", { name: run.tools.Osprey })).toHaveAttribute("href", `https://github.com/Nimblesite/osprey/commit/${run.tools.Osprey}`);
+    for (const fact of [`CPU ${run.cpu}`, `OS ${run.os}`, run.tools.Osprey ? `Osprey commit ${run.tools.Osprey}` : "Osprey not in this run", `Run ${run.date}`]) await expect(caption).toContainText(fact);
+    if (run.tools.Osprey && !run.unpublished) await expect(caption.getByRole("link", { name: run.tools.Osprey })).toHaveAttribute("href", `https://github.com/Nimblesite/osprey/commit/${run.tools.Osprey}`);
   }
-  for (const table of await panel.locator("table").all()) {
+  for (const table of await panel.locator("table:visible").all()) {
     const columns = await table.locator("th.num:not(:text-is('Programs'))").allTextContents();
     const rows = await table.locator("tbody td:first-child:has(.sd)").allTextContents();
     expect(columns.length).toBeGreaterThan(0);
@@ -187,11 +187,11 @@ for (const width of [1200, 1280, 1440, 1680, 1920]) {
 
     await expect(tabs.getByRole("tab")).toHaveText(["Compare", "Time", "Memory", "WebAssembly"]);
     await expect(tabs.getByRole("tab", { name: "Compare" })).toHaveAttribute("aria-selected", "true");
-    const relative = panel.locator("table");
+    const relative = panel.locator("table:visible");
     for (const text of ["Compared with", "Programs", "Osprey (ARC)", "Osprey (GC)", "Osprey (ownership)", "Rust", "Haskell"]) {
       await expect(relative).toContainText(text);
     }
-    const [table, title] = await Promise.all([relative.boundingBox(), panel.locator(".bench-caption").boundingBox()]);
+    const [table, title] = await Promise.all([relative.boundingBox(), panel.locator(".bench-caption:visible").boundingBox()]);
     expect(Math.abs(table.x - title.x), "the table lines up with its label").toBeLessThanOrEqual(2);
     await checkLabels(1);
 
@@ -199,7 +199,7 @@ for (const width of [1200, 1280, 1440, 1680, 1920]) {
     await page.keyboard.press("ArrowRight");
     await expect(tabs.getByRole("tab", { name: "Time" })).toBeFocused();
     await checkFigures(/mean .*median .*standard deviation .*measured \d{4}-\d{2}-\d{2}/);
-    await expect(panel.locator("td.col-osprey .sd").first()).toHaveText(/^±\d/);
+    await expect(panel.locator("td.col-osprey .sd:visible").first()).toHaveText(/^±\d/);
     await tabs.getByRole("tab", { name: "Memory" }).click();
     await checkFigures(/peak live allocation size \d+ bytes/);
     await tabs.getByRole("tab", { name: "WebAssembly" }).click();
@@ -210,7 +210,7 @@ for (const width of [1200, 1280, 1440, 1680, 1920]) {
 
     async function checkFigures(tooltip) {
       await checkLabels(1);
-      const figures = panel.locator("table");
+      const figures = panel.locator("table:visible");
       await expect(current).toBeInViewport({ ratio: 1 });
       expect((await figures.boundingBox()).x).toBeGreaterThan(rail.x + rail.width);
       expect(await figures.evaluate((t) => t.clientWidth / t.closest("article").clientWidth)).toBeGreaterThan(0.95);
@@ -220,13 +220,50 @@ for (const width of [1200, 1280, 1440, 1680, 1920]) {
 
     async function checkLabels(count) {
       await expectLabelledTables(panel, count);
-      for (const shown of await panel.locator("table").all()) {
+      for (const shown of await panel.locator("table:visible").all()) {
         const [inner, outer] = await shown.evaluate(t => [t.scrollWidth - t.clientWidth, t.parentElement.scrollWidth - t.parentElement.clientWidth]);
         expect(Math.max(0, inner, outer), "every benchmark column must fit without horizontal scrolling").toBe(0);
         const bounds = await shown.locator("th:last-child").boundingBox();
         expect(bounds.x).toBeGreaterThanOrEqual(0);
         expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
       }
+    }
+  });
+}
+
+for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 }]) {
+  test(`the run menu switches every benchmark table at ${viewport.width}px @safari`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/benchmarks/");
+    const menu = page.getByRole("combobox", { name: "Run" });
+    const panel = page.getByRole("tabpanel");
+    await expect(menu.locator("option")).toHaveCount(Object.keys(benchmarkRuns).length);
+    for (const [name, run] of Object.entries(benchmarkRuns)) {
+      await menu.selectOption(name);
+      const languages = new Set(Object.values(run.cases).flatMap((cells) => Object.keys(cells)));
+      const native = [...languages].filter((l) => !l.endsWith("wasm"));
+      for (const tab of ["Time", "Memory"]) {
+        await page.getByRole("tab", { name: tab }).click();
+        await expectLabelledTables(panel, 1, run);
+        await expect(panel.locator("table:visible th.num")).toHaveCount(native.length);
+        await expect(panel.locator("table:visible tbody tr")).toHaveCount(Object.keys(run.cases).length);
+      }
+      await page.getByRole("tab", { name: "Time" }).click();
+      const [program, cells] = Object.entries(run.cases)[0];
+      const row = panel.locator("table:visible tr").filter({ has: page.getByRole("cell", { name: program, exact: true }) });
+      const shown = (seconds) => (seconds * 1000).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      await expect(row).toContainText(shown(cells[native[0]].mean));
+      await page.getByRole("tab", { name: "Compare" }).click();
+      const ospreyHere = native.some((l) => l.startsWith("osprey")), compares = ospreyHere && native.some((l) => !l.startsWith("osprey"));
+      await expect(panel.locator("table:visible")).toHaveCount(compares ? 1 : 0);
+      if (!compares) await expect(panel).toContainText(`This run measured ${ospreyHere ? "only" : "no"} Osprey`);
+      await page.getByRole("tab", { name: "WebAssembly" }).click();
+      if (native.length === languages.size) await expect(panel).toContainText("This run has no WebAssembly figures.");
+      else await expect(panel.locator("table:visible").last()).toBeVisible();
+      await page.locator("details.prose-more summary").click();
+      if (run.note) await expect(page.locator("details.prose-more")).toContainText(run.note);
+      await page.locator("details.prose-more summary").click();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), "no sideways scrolling").toBeLessThanOrEqual(0);
     }
   });
 }
