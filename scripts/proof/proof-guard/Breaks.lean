@@ -140,17 +140,26 @@ partial def sampleOwn (type : Expr) : MetaM Unit := do
     addDecl (.defnDecl { name := made, levelParams := [], type := ← mkAppM ``Sampled #[whole], value, hints := .abbrev, safety := .safe })
     addInstance made .global 1000
 
-/-- Input number `at` of the inputs of `seed`: every way of handing out the `given` numbers, or a sample when there are none. -/
-def valueFor (given : Array Int) (type seed : Expr) (at_ : Nat) : MetaM (Option Expr) := do
+/-- Input number `at` of the inputs of `seed`, and the next input's number: a sample, or every way of handing out the `given`
+numbers. A record gets one of those for each of its fields. -/
+partial def valueFor (given : Array Int) (type seed : Expr) (at_ : Nat) : MetaM (Option (Expr × Nat)) := do
   let number := mkNatLit at_
+  let next := fun value => (value, at_ + 1)
   sampleOwn type
   if given.isEmpty then
-    observing? (mkAppOptM ``Sampled.pick #[some type, none, some (mkApp2 (mkConst ``mixed) seed number)])
-  else
-    let digit := mkApp3 (mkConst ``handed) (mkNatLit given.size) seed number
-    let given ← given.toList.mapM fun n => mkAppM (if n < 0 then ``Int.negOfNat else ``Int.ofNat) #[mkNatLit n.natAbs]
-    let chosen ← mkAppM ``List.getD #[← mkListLit (mkConst ``Int) given, digit, ← mkAppM ``Int.ofNat #[mkNatLit 0]]
-    observing? (mkAppOptM ``Sampled.near #[some type, none, some chosen])
+    return (← observing? (mkAppOptM ``Sampled.pick #[some type, none, some (mkApp2 (mkConst ``mixed) seed number)])).map next
+  if let some (made, fields) ← recordOf type then
+    let mut values := #[]
+    let mut at_ := at_
+    for field in fields do
+      let some (value, after) ← valueFor given field seed at_ | return none
+      values := values.push value
+      at_ := after
+    return some (mkAppN (mkConst made) values, at_)
+  let digit := mkApp3 (mkConst ``handed) (mkNatLit given.size) seed number
+  let given ← given.toList.mapM fun n => mkAppM (if n < 0 then ``Int.negOfNat else ``Int.ofNat) #[mkNatLit n.natAbs]
+  let chosen ← mkAppM ``List.getD #[← mkListLit (mkConst ``Int) given, digit, ← mkAppM ``Int.ofNat #[mkNatLit 0]]
+  return (← observing? (mkAppOptM ``Sampled.near #[some type, none, some chosen])).map next
 
 /-- Whether a later one of `inputs` has a type that depends on input `at_`, as the width of a word is. Any number would make
 words too long to compute with. -/
@@ -181,8 +190,8 @@ partial def atLeast (given : Array Int) (seed claim : Expr) : StateRefT (Nat × 
     if ← isProp type then
       if !body.hasLooseBVars && (← decided type) then
         return .forallE name type (← atLeast given seed body) info
-    else if let some value ← valueFor given type seed (← get).1 then
-      modify fun (values, out) => (values + 1, out)
+    else if let some (value, next) ← valueFor given type seed (← get).1 then
+      modify fun (_, out) => (next, out)
       return ← atLeast given seed (body.instantiate1 value)
   | _ => pure ()
   modify fun (values, out) => (values, out + 1)
@@ -202,14 +211,16 @@ def computed (given : Array Int) (statement : Expr) : MetaM (Option (Expr × Boo
     if body.hasAnyFVar fun id => assumed.any (·.fvarId! == id) then return none
     withLocalDeclD `seed (mkConst ``Nat) fun seed => do
       let mut chosen := #[]
+      let mut next := 0
       for (value, i) in values.zipIdx do
         let type := (← inferType value).replaceFVars (values.extract 0 chosen.size) chosen
         let picked ← if ← isWidth values i then
-            pure (some (mkApp (mkConst ``width) (mkApp2 (mkConst ``mixed) seed (mkNatLit i))))
-          else valueFor given type seed i
-        let some one := picked | return none
+            pure (some (mkApp (mkConst ``width) (mkApp2 (mkConst ``mixed) seed (mkNatLit next)), next + 1))
+          else valueFor given type seed next
+        let some (one, after) := picked | return none
         chosen := chosen.push one
-      let (said, _, out) ← (atLeast given seed (body.replaceFVars values chosen)).run (values.size, 0)
+        next := after
+      let (said, _, out) ← (atLeast given seed (body.replaceFVars values chosen)).run (next, 0)
       if said.isConstOf ``True then return none
       let some answer ← observing? (mkDecide said) | return none
       return some (← mkLambdaFVars #[seed] answer, out == 0)

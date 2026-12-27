@@ -9,6 +9,17 @@ ELAN_TOOLCHAIN=$(cat "$tools/lean-toolchain")
 export ELAN_TOOLCHAIN
 lean_path=$(cd "$tools" && lake env printenv LEAN_PATH)
 
+# fitting GIGABYTES: how many checks that each take so much memory this machine has room for, and never more than its cores. The
+# system kills what doesn't fit. PROOF_JOBS sets the number.
+fitting() {
+  local cores fit
+  [ -z "${PROOF_JOBS:-}" ] || { echo "$PROOF_JOBS"; return; }
+  cores=$(getconf _NPROCESSORS_ONLN)
+  fit=$(awk -v each="$1" '/^MemAvailable:/ {print int($2 / 1000000 / each)}' /proc/meminfo 2> /dev/null || true)
+  [ "${fit:-$cores}" -ge 1 ] || fit=1
+  echo $((${fit:-$cores} < cores ? ${fit:-$cores} : cores))
+}
+
 # modules KINDS: the names by which a proof can import the manifest's files of these kinds. A `proof` that is held against no
 # code, only shown in a document, is `explanatory`.
 modules() {

@@ -58,7 +58,7 @@ only=$list
 rm -rf "$work/signed"
 mkdir -p "$work/signed" "$(dirname "$found")"
 { grep -nxFf <(grep -vE '^ *(#|$)' "$only") "$list" || [ $? -eq 1 ]; } | cut -d: -f1 > "$work/signed/lines"
-xargs -r -P "${PROOF_JOBS:-$(getconf _NPROCESSORS_ONLN)}" -L1 bash "$0" --one < "$work/signed/lines"
+xargs -r -P "$(fitting 3)" -L1 bash "$0" --one < "$work/signed/lines"
 while IFS= read -r number; do cat "$work/signed/$number.txt"; done < "$work/signed/lines" > "$found"
 bash "$root/scripts/proof/run-id.sh" --sign signed-breaks "$found"
 echo "$(wc -l < "$found" | tr -d ' ') signatures, $(cut -f3 "$found" | grep -cx false || true) with a break that kills the theorem"
