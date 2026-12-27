@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # [IR-LEAN-SAFETY] [FAILURE-EXPLICIT] Prove Osprey's emitted checked-arithmetic
 # LLVM IR (`safeAdd`, `safeSub`, `safeMul`, `safeSquare`, `tryAdd`, `trySub`, `tryMul`, `tryIntDiv`, `tryIntRem`, `tryMulAdd`, `price`, `quoteCode`) via ir_lean and Osprey's proof kernel:
-#   osprey --llvm --memory=arc -> extract checked functions -> opt -O2
-#   -> mlir-translate | mlir-opt -> ir_lean -> Lean
+#   osprey --llvm --memory=arc -> mlir-translate | mlir-opt -> ir_lean -> Lean
+# No optimiser runs on the IR. The functions generated from checked_math.lean ([ARITH-CHECKED-MATH]) are translated too.
 # Every theorem is replayed across gc, arc and wasm32, and each broken copy of the IR below must
 # be rejected by Lean's kernel, at the theorems it names.
 #   safety-ir-lean.sh <osprey>
@@ -26,12 +26,8 @@ lean_path=$(lake env printenv LEAN_PATH)
 translate() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
-  # Keep every definition visible to the optimizer. The literal translator
-  # arguments below declare the proved functions to the coverage reader.
-  "$mlir_bin/llvm-extract" --rfunc '.*' -S "$ir" -o "$dir/checked.ll"
-  "$mlir_bin/opt" -O2 -S "$dir/checked.ll" -o "$dir/optimized.ll"
-  import_ir "$dir/optimized.ll" "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedSafetyMod safeAdd safeSub safeMul safeSquare tryAdd trySub tryMul tryIntDiv tryIntRem tryFloatRem tryMulAdd price quoteCode osp.any.str.union.ArithKind main > "$dir/EmittedSafetyMod.lean"
+  import_ir "$ir" "$dir/emitted.mlir"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedSafetyMod safeAdd safeSub safeMul safeSquare tryAdd trySub tryMul tryIntDiv tryIntRem tryFloatRem tryMulAdd price quoteCode osp.any.str.union.ArithKind main osp.CheckedMath. > "$dir/EmittedSafetyMod.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedSafetyMod.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedSafetyMod.lean" >&2
     return 1
@@ -50,7 +46,7 @@ prove_all() {
 }
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 15 of ' "$out/emitted/EmittedSafetyMod.lean"
+grep -m1 'Translated 20 of ' "$out/emitted/EmittedSafetyMod.lean"
 prove_all "$out/emitted"
 
 export_and_replay() {
@@ -73,7 +69,8 @@ for name in safeAdd_in_range safeAdd_overflow_pos safeAdd_overflow_neg \
   spawn export_and_replay "$name" "none"
 done
 # Every pair of `int` values, not chosen ones.
-for name in tryAdd_every trySub_every tryMul_every tryIntDiv_every tryIntRem_every; do
+for name in addSigned_every subSigned_every mulSigned_every divSigned_every remSigned_every \
+            tryAdd_every trySub_every tryMul_every tryIntDiv_every tryIntRem_every; do
   spawn export_and_replay "$name" "propext, Quot.sound" EmittedArithmeticExact
 done
 await_all
@@ -102,9 +99,9 @@ reject() {
 # 1. Invert overflow branch (treats overflow as Success and valid sums as Error).
 reject invert-overflow 's/br i1 %r1, label %L0, label %L1/br i1 %r1, label %L1, label %L0/' safeAdd_in_range safeAdd_overflow_pos
 # 2. Wrong sub intrinsic (uses sadd instead of ssub).
-reject wrong-sub 's/call \{ i64, i1 \} @llvm\.ssub\.with\.overflow\.i64/call { i64, i1 } @llvm.sadd.with.overflow.i64/' safeSub_in_range trySub_every
+reject wrong-sub 's/call \{ i64, i1 \} @llvm\.ssub\.with\.overflow\.i64/call { i64, i1 } @llvm.sadd.with.overflow.i64/' safeSub_in_range subSigned_every
 # 3. Wrong mul intrinsic (uses sadd instead of smul).
-reject wrong-mul 's/call \{ i64, i1 \} @llvm\.smul\.with\.overflow\.i64/call { i64, i1 } @llvm.sadd.with.overflow.i64/' safeMul_in_range safeMul_overflow safeSquare_in_range safeSquare_overflow tryMul_every tryMulAdd_in_range tryMulAdd_first_fault_wins price_priced quoteCode_priced main_quotes_three
+reject wrong-mul 's/call \{ i64, i1 \} @llvm\.smul\.with\.overflow\.i64/call { i64, i1 } @llvm.sadd.with.overflow.i64/' safeMul_in_range safeMul_overflow safeSquare_in_range safeSquare_overflow mulSigned_every tryMulAdd_in_range tryMulAdd_first_fault_wins price_priced quoteCode_priced main_quotes_three
 # 4. Collapsed error case (the out-of-stock case is stored with the overflow tag).
 reject collapsed-error 's/store i64 2, (i64\* %r[0-9]+)$/store i64 1, \1/' price_out_of_stock quoteCode_out_of_stock
 # 5. Wrong Result discriminant (tags overflow as string Error=1 instead of typed ArithFault=2).
@@ -115,14 +112,16 @@ reject wrong-fault-tag 's/store i64 0, (i64\* %r6)$/store i64 9, \1/' safeAdd_ov
 # 7. Wrong ArithKind singleton global (replaces @Overflow.sgl with @osp.any.desc.union.ArithKind).
 reject wrong-fault-kind '/^define .* @(safeAdd|safeSub|safeMul|tryIntDiv)\(/,/^\}/ s/bitcast \(i64\* getelementptr inbounds \(\{ i64, i32, i32, i64 \}, \{ i64, i32, i32, i64 \}\* @Overflow\.sgl, i64 0, i32 3\) to i8\*\)/bitcast ({ i64, i8* }* @osp.any.desc.union.ArithKind to i8*)/' safeAdd_overflow_pos safeSub_overflow safeMul_overflow tryIntDiv_min_neg1_overflow
 # 8. The kinds of a zero divisor are swapped: `intDiv` says RemainderByZero (the historical kind bug), `%` DivideByZero.
-reject swapped-zero-kinds 's/@DivideByZero\.sgl, i64 0, i32 3/@SWAP.sgl, i64 0, i32 3/g; s/@RemainderByZero\.sgl, i64 0, i32 3/@DivideByZero.sgl, i64 0, i32 3/g; s/@SWAP\.sgl/@RemainderByZero.sgl/g' tryIntDiv_div_zero tryIntRem_rem_zero tryFloatRem_pos_zero tryFloatRem_neg_zero tryIntRem_starts
+reject swapped-zero-kinds 's/@DivideByZero\.sgl, i64 0, i32 3/@SWAP.sgl, i64 0, i32 3/g; s/@RemainderByZero\.sgl, i64 0, i32 3/@DivideByZero.sgl, i64 0, i32 3/g; s/@SWAP\.sgl/@RemainderByZero.sgl/g' tryIntDiv_div_zero tryIntRem_rem_zero tryFloatRem_pos_zero tryFloatRem_neg_zero tryIntRem_every
 
 # The rest are faults that a chosen pair can miss and the theorems about every pair cannot.
 # 9. `+`, `-` and `*` never look whether the number fits.
 reject unchecked 's/br i1 %r1, label %L0, label %L1, !prof !0/br i1 false, label %L0, label %L1, !prof !0/' tryAdd_every trySub_every tryMul_every
 # 10. The one quotient that does not fit is looked for one number too high.
-reject other-minimum 's/(icmp eq i64 %\$p0, )-9223372036854775808$/\1-9223372036854775807/' tryIntDiv_min_neg1_overflow tryIntRem_starts
+reject other-minimum 's/(icmp eq i64 %a, )-9223372036854775808$/\1-9223372036854775807/' tryIntDiv_min_neg1_overflow divSigned_every
 # 11. `intDiv` answers the remainder, and `%` the quotient.
-reject swapped-division 's/= sdiv i64 /= SWAP i64 /; s/= srem i64 /= sdiv i64 /; s/= SWAP i64 /= srem i64 /' tryIntDiv_divides tryIntRem_asks
-# 12. `%` asks for the remainder of 1 when either half of its special case holds, where only both together do.
-reject either-is-enough '/^define .* @tryIntRem\(/,/^\}/ s/= and i1 (%r1, %r2)$/= or i1 \1/' tryIntRem_asks
+reject swapped-division 's/= sdiv i64 /= SWAP i64 /; s/= srem i64 /= sdiv i64 /; s/= SWAP i64 /= srem i64 /' divSigned_every remSigned_every
+# 12. `intDiv` calls it an overflow when either half of its special case holds, where only both together are one.
+reject either-is-enough 's/= and i1 (%r\.1, %r\.2)$/= or i1 \1/' divSigned_every
+# 13. `%` divides by -1 as by any other number, which stops the program for the lowest `int`.
+reject divides-by-minus-one '/^define .* @osp\.CheckedMath\.remSigned\.i64\(/,/^\}/ s/(icmp eq i64 %b, )-1$/\1-2/' tryIntRem_min_neg1_zero remSigned_every

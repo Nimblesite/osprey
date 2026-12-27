@@ -211,6 +211,11 @@ def anybody : Nat → Bool
   | 0 => false
   | _ + 1 => true
 
+/- CANNOT COUNT, do not sign. It assumes two things.
+   One call at a time: the shipped code makes each change to the holders word one `atomicrmw`, so racing calls
+   order those steps, but no theorem here is about threads.
+   Only a holder calls (`ByHolders`): NOTHING in the shipped code checks it, and no theorem shows that the spawn,
+   channel, await or select code follows it. -/
 /-- Whatever holders do and in whatever order, every call answers, so none of
     them touches a freed object or frees it twice, and the object is freed
     exactly when nobody holds it any more. -/

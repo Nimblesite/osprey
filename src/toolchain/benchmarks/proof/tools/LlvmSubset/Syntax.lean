@@ -22,7 +22,7 @@ inductive Ty where
 inductive Val where
   | int (v : Int)
   | ptr (block : Nat) (off : Nat)
-  | pair (value : Int) (overflow : Bool)
+  | pair (value : Int) (flags : List Bool)
   | poison
   deriving DecidableEq, Repr
 
@@ -129,6 +129,10 @@ inductive Instr where
   | inRange (dst : Nat) (ty : Ty) (value : Nat) (low high : Int)
   | ovf (dst : Nat) (op : OvfOp) (ty : Ty) (left right : Nat)
   | extract (dst : Nat) (agg : Nat) (index : Nat)
+  /-- `llvm.mlir.undef` of a struct whose fields `insert` fills. Reading it before is a fault. -/
+  | undef (dst : Nat)
+  /-- `insertvalue`: field `index` of a word and its flags, filled in order. -/
+  | insert (dst : Nat) (agg value : Nat) (index : Nat)
   | icmp (dst : Nat) (pred : Pred) (ty : Ty) (left right : Nat)
   | fcmp (dst : Nat) (pred : FPred) (ty : Ty) (left right : Nat)
   | frem (dst : Nat) (ty : Ty) (left right : Nat)

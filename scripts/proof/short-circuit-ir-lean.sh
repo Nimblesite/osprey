@@ -26,7 +26,7 @@ translate() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
   import_ir "$ir" "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedShortCircuitMod allAbove anyAbove osp.seq.Triple sameTriple main > "$dir/EmittedShortCircuitMod.lean"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedShortCircuitMod allAbove anyAbove osp.seq.Triple sameTriple main osp.CursorMath.outside.i64 > "$dir/EmittedShortCircuitMod.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedShortCircuitMod.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedShortCircuitMod.lean" >&2
     return 1
@@ -37,7 +37,7 @@ translate() {
 prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedShortCircuit.olean" EmittedShortCircuit.lean; }
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 5 of 5' "$out/emitted/EmittedShortCircuitMod.lean"
+grep -m1 'Translated 6 of 6' "$out/emitted/EmittedShortCircuitMod.lean"
 prove_module "$out/emitted"
 
 spawn_replay_chunks "$out/emitted" EmittedShortCircuit short_circuit 2 \

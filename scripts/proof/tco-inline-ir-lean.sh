@@ -29,7 +29,7 @@ translate() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
   import_ir "$ir" "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedTcoInlineMod checkPos tailSumList tailGrowList tailCarried earlier predictRow aliasFold codedGuard atHelper scanViaHelper main > "$dir/EmittedTcoInlineMod.lean"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedTcoInlineMod checkPos tailSumList tailGrowList tailCarried earlier predictRow aliasFold codedGuard atHelper scanViaHelper main osp.CursorMath.outside.i64 > "$dir/EmittedTcoInlineMod.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedTcoInlineMod.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedTcoInlineMod.lean" >&2
     return 1
@@ -42,7 +42,7 @@ prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/Emi
 prove_every_list() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedTailSumList.olean" EmittedTailSumList.lean; }
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 11 of ' "$out/emitted/EmittedTcoInlineMod.lean"
+grep -m1 'Translated 12 of ' "$out/emitted/EmittedTcoInlineMod.lean"
 prove_module "$out/emitted"
 prove_every_list "$out/emitted"
 

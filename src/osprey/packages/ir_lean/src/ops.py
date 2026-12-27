@@ -117,17 +117,69 @@ def overflow_op(scope: Types.Scope, op: Ir.Operation, kind: str):
     return two(scope, op, lambda d: f".ovf {d} .{kind}")
 
 
-def extractvalue(scope: Types.Scope, op: Ir.Operation):
-    """`llvm.extractvalue`: read one field from an aggregate pair."""
+def position(op: Ir.Operation, what: str):
+    """The field that `extractvalue` or `insertvalue` names."""
     match Ir.dense_attr(op.properties, "position"):
         case Success(value=pos):
             match listGet(pos, 0):
                 case Success(value=i):
-                    return andThen(result(scope, op), lambda d: andThen(operand(scope, op, 0), lambda a: Success(value=f".extract {d} {a} {i}")))
+                    return Success(value=i)
                 case Error:
-                    return Error(message="an extractvalue with empty position")
+                    return Error(message=f"{what} with empty position")
         case Error:
-            return Error(message="an extractvalue without position")
+            return Error(message=f"{what} without position")
+
+
+def extractvalue(scope: Types.Scope, op: Ir.Operation):
+    """`llvm.extractvalue`: read one field from an aggregate pair."""
+    return andThen(position(op, "an extractvalue"), lambda i: andThen(result(scope, op), lambda d: andThen(operand(scope, op, 0), lambda a: Success(value=f".extract {d} {a} {i}"))))
+
+
+def is_flag(attr) -> bool:
+    """Whether `attr` is `i1`."""
+    match attr:
+        case Ir.IntegerType(width=width):
+            return width == 1
+        case _:
+            return False
+
+
+def flags_from(elements, i) -> bool:
+    """Whether the field at `i` and all after it are flags."""
+    match listGet(elements, i):
+        case Success(value=field):
+            return is_flag(field) and flags_from(elements, wrapAdd(i, 1))
+        case Error:
+            return True
+
+
+def flagged(attr) -> bool:
+    """Whether `attr` is a struct of one word and then flags, which `LlvmSubset.Val.pair` holds."""
+    match attr:
+        case Ir.LLVMStructType(elements=elements):
+            match unwrap_or(listGet(elements, 0), Ir.UnitAttr()):
+                case Ir.IntegerType(width=width):
+                    return width > 1 and len(elements) > 1 and flags_from(elements, 1)
+                case _:
+                    return False
+        case _:
+            return False
+
+
+def undef(scope: Types.Scope, op: Ir.Operation):
+    """`llvm.mlir.undef` or `llvm.mlir.poison` of a struct that `insertvalue` fills; no other undefined value has a meaning here."""
+    if flagged(unwrap_or(listGet(op.result_types, 0), Ir.UnitAttr())):
+        return andThen(result(scope, op), lambda d: Success(value=f".undef {d}"))
+    else:
+        return Error(message="an undefined value that is not a word and its flags")
+
+
+def insertvalue(scope: Types.Scope, op: Ir.Operation):
+    """`llvm.insertvalue`: one more field of a word and its flags."""
+    if not flagged(unwrap_or(listGet(op.result_types, 0), Ir.UnitAttr())):
+        return Error(message="an insertvalue into something that is not a word and its flags")
+    else:
+        return andThen(position(op, "an insertvalue"), lambda i: andThen(result(scope, op), lambda d: andThen(operand(scope, op, 0), lambda a: andThen(operand(scope, op, 1), lambda v: Success(value=f".insert {d} {a} {v} {i}")))))
 
 
 def alloca(scope: Types.Scope, op: Ir.Operation):
@@ -365,7 +417,7 @@ def routedAt(scope, op, names, steps, otherwise, i) -> Result[str, str]:
 
 def memory(scope, op):
     """An operation that is not a constant, a call or a comparison."""
-    return routed(scope, op, ["llvm.alloca", "llvm.store", "llvm.load", "llvm.getelementptr", "llvm.extractvalue", "llvm.intr.sadd.with.overflow", "llvm.intr.ssub.with.overflow", "llvm.intr.smul.with.overflow", "llvm.intr.smax", "llvm.intr.smin", "llvm.intr.umax", "llvm.intr.umin", "llvm.intr.sadd.sat", "llvm.intr.uadd.sat", "llvm.intr.threadlocal.address", "llvm.intr.lifetime.start", "llvm.intr.lifetime.end"], [alloca, store, load, gep, extractvalue, lambda s, o: overflow_op(s, o, "sadd"), lambda s, o: overflow_op(s, o, "ssub"), lambda s, o: overflow_op(s, o, "smul"), lambda s, o: two(s, o, lambda d: f".bin {d} .smax"), lambda s, o: two(s, o, lambda d: f".bin {d} .smin"), lambda s, o: two(s, o, lambda d: f".bin {d} .umax"), lambda s, o: two(s, o, lambda d: f".bin {d} .umin"), lambda s, o: two(s, o, lambda d: f".bin {d} .saddSat"), lambda s, o: two(s, o, lambda d: f".bin {d} .uaddSat"), thread_local, lambda s, o: lifetime(s, o, "true"), lambda s, o: lifetime(s, o, "false")], lambda scope, op: named(scope, op, drop(op.name, 5)))
+    return routed(scope, op, ["llvm.alloca", "llvm.store", "llvm.load", "llvm.getelementptr", "llvm.extractvalue", "llvm.insertvalue", "llvm.mlir.undef", "llvm.mlir.poison", "llvm.intr.sadd.with.overflow", "llvm.intr.ssub.with.overflow", "llvm.intr.smul.with.overflow", "llvm.intr.smax", "llvm.intr.smin", "llvm.intr.umax", "llvm.intr.umin", "llvm.intr.sadd.sat", "llvm.intr.uadd.sat", "llvm.intr.threadlocal.address", "llvm.intr.lifetime.start", "llvm.intr.lifetime.end"], [alloca, store, load, gep, extractvalue, insertvalue, undef, undef, lambda s, o: overflow_op(s, o, "sadd"), lambda s, o: overflow_op(s, o, "ssub"), lambda s, o: overflow_op(s, o, "smul"), lambda s, o: two(s, o, lambda d: f".bin {d} .smax"), lambda s, o: two(s, o, lambda d: f".bin {d} .smin"), lambda s, o: two(s, o, lambda d: f".bin {d} .umax"), lambda s, o: two(s, o, lambda d: f".bin {d} .umin"), lambda s, o: two(s, o, lambda d: f".bin {d} .saddSat"), lambda s, o: two(s, o, lambda d: f".bin {d} .uaddSat"), thread_local, lambda s, o: lifetime(s, o, "true"), lambda s, o: lifetime(s, o, "false")], lambda scope, op: named(scope, op, drop(op.name, 5)))
 
 
 def instr(scope, op) -> Result[str, str]:
