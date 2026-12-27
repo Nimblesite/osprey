@@ -48,6 +48,12 @@ module LimitsTests
 
     refusedDeep (label, step) = test ("${label} nested 200000 deep is refused, not a crash", \() => expect (inferred (grown (many (), step)), refused))
 
+    // 2^60 nodes, each subterm used twice.
+    shared () = grown (60, \term => Terms::app (term, term))
+
+    // `(fun x => Prop) term`.
+    ignoring term = Terms::app (Terms::lam ("x", prop (), prop ()), term)
+
     nested () =
         refusedDeep ("a function type", \term => Terms::pi ("x", prop (), term))
         refusedDeep ("a function type in its domain", \term => Terms::pi ("x", term, prop ()))
@@ -57,7 +63,10 @@ module LimitsTests
         refusedDeep ("a let", \term => Terms::letTerm ("x", prop (), prop (), term))
         refusedDeep ("a let inside its value", \term => Terms::letTerm ("x", prop (), term, prop ()))
         refusedDeep ("a projection", \term => Terms::proj ("S", 0, term))
-        test ("a term that doubles 60 times by sharing is refused, not walked", \() => expect (inferred (grown (60, \term => Terms::app (term, term))), refused))
+        test ("a term that doubles 60 times by sharing is refused, not walked", \() => expect (inferred (shared ()), refused))
+        test ("a term that doubles 60 times by sharing is thrown away by a function that ignores it", \() => expect (Reduce::defeq (Environment::empty (), ignoring (shared ()), prop ()), true))
+        test ("a function that ignores its argument answers no other sort", \() => expect (Reduce::defeq (Environment::empty (), ignoring (shared ()), Sort (Succ Zero)), false))
+        test ("a term 200000 deep is not thrown away, but unequal past the bound", \() => expect (Reduce::defeq (Environment::empty (), ignoring (grown (many (), \term => Terms::app (prop (), term))), prop ()), false))
         test ("a function type 900 deep is still a type", \() => expect (inferred (grown (900, \term => Terms::pi ("x", prop (), term))), "accepted"))
         test ("two deep terms are never called equal past the bound", \() => expect (Reduce::defeq (Environment::empty (), grown (many (), \term => Terms::pi ("x", prop (), term)), prop ()), false))
 
