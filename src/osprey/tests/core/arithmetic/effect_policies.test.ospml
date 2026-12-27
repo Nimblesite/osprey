@@ -49,10 +49,26 @@ maskedSquare x = match try (x * x)
         DivideByZero => 0.0
         RemainderByZero => 0.0
 
+// The optimizer adds this loop up in one multiplication of 128 bits.
+sumBelow (n, i, sum) = match i >= n
+    true => sum
+    false => sumBelow (n, wrapAdd (i, 1), wrapAdd (sum, i))
+
+// The optimizer reads the last line as a test for a product past 64 bits.
+multipliesBack (a, b) = match a == 0
+    true => b == 0
+    false => match a == (-1)
+        true => true
+        false => (try (intDiv (wrapMul (a, b), a)) ?: 0) == b
+
 test "masked square preserves the mathematical answer" (\() =>
     x = 4000000000
     expectError (try (x * x)) (ArithFault(kind = Overflow))
     expect (wrapMul x x) (-2446744073709551616)
+    expect (mapList ([0, 10, 1000000], \n => sumBelow (n, 0, 0))) [0, 45, 499999500000]
+    expect (mapList ([0, 1, 2], \n => multipliesBack (wrapAdd (x, n), wrapSub (x, n)))) [false, false, false]
+    expect (mapList ([-1, 0, 499], \n => multipliesBack (wrapAdd (3037000000, n), wrapAdd (n, 3037000000)))) [true, true, true]
+    expect (mapList ([500, 501], \n => multipliesBack (wrapAdd (3037000000, n), wrapSub (-3037000000, n)))) [false, false]
     expect (maskedSquare x) 16000000000000000000.0
     expect (maskedSquare 3) 9.0)
 

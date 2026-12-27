@@ -36,6 +36,18 @@ CHUNK = 16
 EXPORT = re.compile(r"^    export (\w+)( =)?", re.M)
 LITERAL = re.compile(r"(?<![\w.])\d+\.\d+")
 SHOW = 'def shown (x : Float) : String := if x.isNaN then "nan" else toString x.toBits\n'
+# Lean's kernel, which is what the theorems speak about, reduces each word. The compiled `/` of Lean 4.25 stops the
+# process on the smallest word divided by -1, where the kernel and Osprey answer.
+WORDS = """open Lean Elab Command Term in
+elab "#words" "[" calls:term,* "]" : command => liftTermElabM do
+  let words ← calls.getElems.mapM fun call => do
+    let word ← elabTermEnsuringType call (mkConst ``Nat)
+    synthesizeSyntheticMVarsNoPostponing
+    match Kernel.whnf (← getEnv) {} (← instantiateMVars word) with
+    | .ok (.lit (.natVal n)) => pure (toString (Int64.ofNat n))
+    | _ => throwErrorAt call "the kernel finds no number for this call"
+  IO.println (" ".intercalate words.toList)
+"""
 
 
 def math_sources() -> list[Path]:
@@ -117,8 +129,7 @@ def grid(types: list[str]) -> list[tuple]:
             axes.append(INTS)
         else:
             axes.append(FLOATS)
-    # Lean defines the least Int64 divided by -1, but its own runtime stops there on x86, so no point holds both.
-    points = [point for point in itertools.product(*axes) if not {INT64_MIN, -1} <= set(point)]
+    points = list(itertools.product(*axes))
     return points[:: -(-len(points) // POINTS)]
 
 
@@ -143,7 +154,9 @@ def argument(value, ty: str, lean: bool) -> str:
 
 def lean_call(name: str, types: list[str], point: tuple, result: str) -> str:
     call = " ".join([name, *(argument(value, ty, True) for value, ty in zip(point, types, strict=True))])
-    return f"shown ({call})" if result == "float" else f"toString ({call})"
+    if "float" in (*types, result):
+        return f"shown ({call})" if result == "float" else f"toString ({call})"
+    return f"({call}).toNat" if result == "bool" else f"({call}).toBitVec.toNat"
 
 
 def osprey_call(name: str, types: list[str], point: tuple) -> str:
@@ -154,14 +167,21 @@ def osprey_call(name: str, types: list[str], point: tuple) -> str:
 
 
 def lean_values(work: Path, stem: str, prefix: str, defs, literals: list[str]) -> list[str]:
-    lines = [f"import {stem}\n", SHOW]
+    lines = [f"import Lean\nimport {stem}\n", SHOW, WORDS]
     for name, types, result in defs:
         calls = ", ".join(lean_call(prefix + name, types, point, result) for point in grid(types))
-        lines.append(f'#eval IO.println (" ".intercalate [{calls}])\n')
+        words = "float" not in (*types, result)
+        lines.append(f"#words [{calls}]\n" if words else f'#eval IO.println (" ".intercalate [{calls}])\n')
     shown = ", ".join(f"shown ({literal} : Float)" for literal in literals)
     lines.append(f'#eval IO.println (" ".intercalate [{shown}])\n')
     (work / "Driver.lean").write_text("".join(lines))
-    return run(["lean", "Driver.lean"], work).split()
+    tokens = iter(run(["lean", "Driver.lean"], work).split())
+    truths = {"0": "false", "1": "true"}
+    values = []
+    for _, types, result in defs:
+        answers = [next(tokens) for _ in grid(types)]
+        values += [truths[answer] for answer in answers] if result == "bool" and "float" not in types else answers
+    return [*values, *tokens]
 
 
 def osprey_values(compiler: Path, work: Path, source: Path, module: str, defs, backend: str) -> list[str]:
