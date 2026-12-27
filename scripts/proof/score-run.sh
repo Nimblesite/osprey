@@ -4,6 +4,9 @@
 # theorem and measures. It reads no result of a proof gate.
 #   score-run.sh           the whole run: all scores, or why one is not measured. Exits 1 unless every score is measured
 #   score-run.sh --table   what the last run found, however it ended
+#   score-run.sh --part compiled | N/M   one part of a run over several machines [PROOF-COVERAGE-PARTS]: the proofs about
+#                          compiled code, or a share of the others. It gives no score, only a pack in target/proof/pack
+#   score-run.sh --join FOLDER           the scores, from the packs of every part of this run
 # A step that fails or is cut short leaves its scores NOT MEASURED, and the others go on. What a step said is in
 # target/proof/logs. OSPREY_PREBUILT=1 takes the compiler and the tool as they are in target/release.
 set -uo pipefail
@@ -41,11 +44,12 @@ build() {
   cargo build --release --manifest-path "$root/src/toolchain/Cargo.toml" -p osprey-cli -p osprey-proof-coverage \
     && make -C "$root" _runtime
 }
-compiled_proofs() {
+translator() {
   mkdir -p "$(dirname "$ir_lean")" \
-    && (cd "$root/src/toolchain/benchmarks/proof/tools" && lake build LlvmSubset) \
-    && "$release/osprey" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$ir_lean" \
-    && bash release-ir.sh \
+    && "$release/osprey" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$ir_lean"
+}
+compiled_proofs() {
+  (cd "$root/src/toolchain/benchmarks/proof/tools" && lake build LlvmSubset) && translator && bash release-ir.sh \
     && bash compiled-proofs.sh "$release/osprey" "$ir_lean"
 }
 measure() { "$release/proof-coverage" --repo "$root" "$@" > /dev/null; }
@@ -59,14 +63,49 @@ fi
 mkdir -p "$root/target" && echo $$ > "$runner"
 bash run-id.sh --start || exit 1
 mkdir -p "$logs"
-trap 'rm -f "$runner"; table' EXIT
+source "$root/scripts/proof/score-parts.sh"
+
+# whole: every proof, on this machine.
+whole() {
+  step "compiled proofs" compiled_proofs || compiled=
+  step "generated proofs" bash source-proof-check.sh || exit 1
+  step signatures bash signed-breaks.sh || exit 1
+  [ -z "$compiled" ] || step "compiled breaks" bash compiled-proofs.sh --break "$ir_lean" || compiled=
+}
+# part compiled | N/M: a share of them, packed.
+part() {
+  local proofs lines="$root/target/proof/lines.txt"
+  if [ "$1" = compiled ]; then
+    step "compiled proofs" compiled_proofs || exit 1
+    step "compiled breaks" bash compiled-proofs.sh --break "$ir_lean" || exit 1
+    mapfile -t proofs < <(compiled_theorems)
+  else
+    mapfile -t proofs < <(share "$1")
+    [ ${#proofs[@]} -gt 0 ] || { echo "part $1 has no proof" >&2; exit 1; }
+    step "generated proofs" bash source-proof-check.sh "${proofs[@]}" || exit 1
+  fi
+  signatures_of "${proofs[@]}" > "$lines"
+  step signatures bash signed-breaks.sh --lines "$lines" || exit 1
+  step "same code" bash run-id.sh --check || exit 1
+  pack "${1/\//-of-}"
+}
+# join FOLDER: what the parts found out, as this run's.
+join() {
+  local name
+  step parts unpack_all "$1" || exit 1
+  for name in "compiled proofs" "generated proofs" signatures "compiled breaks"; do mark "$name" ok; done
+  step translator translator || exit 1
+}
+
+packs=${2:-}
+[ "${1:-}" != --join ] || packs=$(cd "$OLDPWD" && cd "$2" && pwd) || exit 1
+trap 'rm -f "$runner"' EXIT
 trap 'exit 1' INT TERM
 step build build || exit 1
+if [ "${1:-}" = --part ]; then part "$2"; exit; fi
+trap 'rm -f "$runner"; table' EXIT
 compiled=1
-step "compiled proofs" compiled_proofs || compiled=
-step "generated proofs" bash source-proof-check.sh || exit 1
-step signatures bash signed-breaks.sh || exit 1
-[ -z "$compiled" ] || step "compiled breaks" bash compiled-proofs.sh --break "$ir_lean" || compiled=
+if [ "${1:-}" = --join ]; then join "$packs"; else whole; fi
 [ -z "$compiled" ] || step "measure compiled" measure repo --osprey "$release/osprey" --ir-lean "$ir_lean" --mlir-bin "$MLIR_BIN" --out "$reports" || compiled=
 if [ -n "$compiled" ]; then mark measure ok; else step measure measure generated "$reports" || exit 1; fi
 step "same code" bash run-id.sh --check || exit 1
