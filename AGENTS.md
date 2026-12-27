@@ -2,7 +2,7 @@
 
 **A CLAIM THAT ENFORCES NOTHING IS WORSE THAN NO CLAIM. IT IS A LIE WITH A GREEN TICK.**
 
-**BREAK THE SHIPPED CODE. THE PROOF MUST FAIL. IF IT STILL PASSES, IT IS BULLSHIT: IT SCORES ZERO, CI FAILS, AND IT DOES NOT GO IN THE REPO.**
+**BREAK THE SHIPPED CODE. THE PROOF MUST FAIL. IF IT STILL PASSES, IT IS BULLSHIT: IT SCORES ZERO, CI FAILS, AND IT DOES NOT GO IN THE REPO AS A PROOF.**
 
 This holds for every type 1 and type 2 theorem, one by one. A theorem is out if it:
 
@@ -14,7 +14,7 @@ This holds for every type 1 and type 2 theorem, one by one. A theorem is out if 
 
 **THE SCORE IS NOT THE GOAL. ENFORCED BEHAVIOUR IS. RAISE THE SCORE WITHOUT ENFORCING BEHAVIOUR AND YOU ARE FAKING IT. YOU WILL BE CAUGHT, NAMED AND REVERTED.**
 
-NEVER WEAKEN A CLAIM TO MAKE IT PASS. Claim wider than its proof? Fix the proof until it proves the claim, or delete the proof.
+**FIX THE PROOF OR BASH IT DOWN TO EXPLANATORY (type 3).** Never weaken a claim to keep its score. It stays type 3 until the fixed proof passes the checks.
 
 # AGENTS.md
 
