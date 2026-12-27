@@ -38,10 +38,13 @@ translate() {
 }
 
 prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedTcoAndInline.olean" EmittedTcoAndInline.lean; }
+# [IR-LEAN-TCO-INLINE-ALL] The loop over every list, checked on the same module.
+prove_every_list() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedTailSumList.olean" EmittedTailSumList.lean; }
 
 translate "$out/emitted.ll" "$out/emitted"
 grep -m1 'Translated 11 of ' "$out/emitted/EmittedTcoInlineMod.lean"
 prove_module "$out/emitted"
+prove_every_list "$out/emitted"
 
 # Lean's kernel checks heavy loop reductions (tailGrowList_two, aliasFold_two,
 # tailGrowList_two_trie, codedGuard_two, predictRow_zero, predictRow_one, predictRow_two_shared,

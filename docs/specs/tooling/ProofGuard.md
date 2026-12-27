@@ -105,7 +105,8 @@ The two breaks make different code, and at least one changes the answer for an o
 **Limits:**
 
 - A session id in a commit is only a claim. It stops careless and stale signatures, not somebody who sets out to lie. The breaks and the tool's own checks carry the weight.
-- The tool applies breaks of code that is generated from Lean. It cannot apply a break of compiled code yet, so a signature under such a theorem is void.
+- The tool applies breaks of code that is generated from Lean, and of the C runtime ([`signed-breaks-compiled.sh`](../../../scripts/proof/signed-breaks-compiled.sh)). A signature under a theorem about one example program is void, because such a theorem raises no score.
+- For C, the broken copy is compiled with the release build's own command and this machine's clang. The published Linux and Windows archives are built with GCC, so a theorem about this IR is not yet one about those files.
 
 ## The library under the proofs [PROOF-GUARD-LEMMAS]
 

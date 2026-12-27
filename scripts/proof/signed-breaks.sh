@@ -47,7 +47,7 @@ one() {
   case "$source" in
     *.lean) if grep -qF -- "about"$'\t'"$theorem"$'\t' "$answers/$(basename "$proof" .lean).answer"; then answer=$(broken "$dir"); else answer="the theorem does not pass the tool"; fi ;;
     '') answer="the manifest has no such proof" ;;
-    *) answer="this tool cannot apply a break of compiled code yet" ;;
+    *) answer=$(bash "$root/scripts/proof/signed-breaks-compiled.sh" "$proof" "$theorem" "$function" "$patch" "$input" "$dir") ;;
   esac
   printf '%s\t%s\t%s\n' "$name" "$signer" "$answer" > "$dir.txt"
 }
