@@ -78,7 +78,9 @@ pub(crate) fn settled(module: &str, declaration: &Declaration) -> Option<Settled
     if declaration.kind != "theorem" {
         return None;
     }
-    let statement = until(&declaration.text, ":=")?;
+    // A statement may break its line anywhere, so one space stands for any.
+    let written = until(&declaration.text, ":=")?;
+    let statement = written.split_whitespace().collect::<Vec<_>>().join(" ");
     let (_, named) = statement.split_once("theorem ")?;
     let after_name = named.trim_start().strip_prefix(declaration.name.as_str())?;
     let (binders, conclusion) = after_name.split_at(top_level(after_name, ":")?);
