@@ -68,7 +68,7 @@ The operation table follows xDSL's LLVM dialect: operand order, the property nam
 
 | Kind | Supported |
 | --- | --- |
-| Integer operations | `add`, `sub`, `mul`, `sdiv`, `srem`, `udiv`, `urem`, `and`, `or`, `xor`, `shl`, `lshr`, `ashr`, `smax`, `smin`, `umax`, `umin`, `sadd.sat`, `uadd.sat`, `icmp`, and `sadd`, `ssub` and `smul` `with.overflow` with `extractvalue` |
+| Integer operations | `add`, `sub`, `mul`, `sdiv`, `srem`, `and`, `or`, `xor`, `shl`, `lshr`, `ashr`, `smax`, `smin`, `umax`, `umin`, `sadd.sat`, `icmp`, and `sadd`, `ssub` and `smul` `with.overflow` with `extractvalue` |
 | `f64` operations | `fcmp`, `frem` |
 | Casts | `bitcast`, `ptrtoint`, `inttoptr`, `zext`, `sext`, `trunc` |
 | Memory | `alloca`, `load`, `store`, `getelementptr`, `atomicrmw` (`xchg`, `add`, `sub`) |

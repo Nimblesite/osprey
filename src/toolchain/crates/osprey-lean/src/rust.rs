@@ -34,7 +34,16 @@ const HELPERS: &[(&str, &str)] = &[
 struct Cx<'a> {
     def: &'a Def,
     int: &'static str,
+    /// The definitions that another one calls.
+    called: &'a [&'a str],
+    /// Whether it is written inside [`RULES`].
+    inner: bool,
 }
+
+/// The module that holds the body of each definition that another one calls. The caller gets the body, so that every
+/// function outside it is compiled whole, with no call to follow, and can be compared with its definition
+/// ([PROOF-CONSTRUCTED]).
+const RULES: &str = "rule";
 
 /// The Rust source of `module`, or the first definition the target cannot hold.
 pub(crate) fn emit(file: &str, module: &Module) -> Result<String, Refusal> {
@@ -49,9 +58,33 @@ pub(crate) fn emit(file: &str, module: &Module) -> Result<String, Refusal> {
             out.push_str(&text.replace("INT", int));
         }
     }
+    let names = module.defs.iter().map(|def| def.name.as_str());
+    let called: Vec<&str> = names
+        .filter(|name| module.defs.iter().any(|def| tail_calls(&def.body, name)))
+        .collect();
+    let cx = |def, inner| Cx {
+        def,
+        int,
+        called: &called,
+        inner,
+    };
     for def in &module.defs {
         out.push('\n');
-        out.push_str(&definition(file, &Cx { def, int })?);
+        out.push_str(&definition(file, &cx(def, false))?);
+    }
+    let mut rules = module
+        .defs
+        .iter()
+        .filter(|def| called.contains(&def.name.as_str()));
+    if !called.is_empty() {
+        out.push_str(&format!("\nmod {RULES} {{\n"));
+        let text = rules.try_fold(String::new(), |text, def| {
+            Ok::<_, Refusal>(text + &function(&cx(def, true), "#[inline]\npub(super)")?)
+        })?;
+        for line in text.lines() {
+            out.push_str(&format!("{INDENT}{line}\n"));
+        }
+        out.push_str("}\n");
     }
     Ok(out)
 }
@@ -125,22 +158,50 @@ fn refused(def: &Def, why: &str) -> Refusal {
 
 fn definition(file: &str, cx: &Cx<'_>) -> Result<String, Refusal> {
     let def = cx.def;
-    let mut params = Vec::with_capacity(def.params.len());
-    for (name, ty) in &def.params {
-        params.push(format!("{}: {}", spelled(name), rust_type(cx, *ty)?));
-    }
     let doc = def.doc.clone().filter(|doc| !doc.is_empty());
     let doc = doc.unwrap_or_else(|| format!("`{}`, generated from {file}.", def.name));
     let mut out = String::new();
     doc.lines()
         .for_each(|line| out.push_str(format!("/// {line}\n").trim_end_matches(' ')));
-    out.push_str("#[must_use]\n");
-    let head = format!("{}({})", spelled(&def.name), params.join(", "));
+    // Its own function in the release build, so the compiled code can be compared with the definition.
+    out.push_str(&function(cx, "#[must_use]\n#[inline(never)]\npub(crate)")?);
+    out.push_str(&kept(cx)?);
+    Ok(out)
+}
+
+/// The function itself. Outside [`RULES`], one that others call is a call of its rule.
+fn function(cx: &Cx<'_>, visible: &str) -> Result<String, Refusal> {
+    let def = cx.def;
+    let mut params = Vec::with_capacity(def.params.len());
+    for (name, ty) in &def.params {
+        params.push(format!("{}: {}", spelled(name), rust_type(cx, *ty)?));
+    }
+    let name = spelled(&def.name);
     let result = rust_type(cx, def.result)?;
-    out.push_str(&["pub(crate) const fn ", &head, " -> ", result, " {\n"].concat());
-    block(cx, &def.body, 1, &mut out)?;
+    let params = params.join(", ");
+    let mut out = format!("{visible} const fn {name}({params}) -> {result} {{\n");
+    if !cx.inner && cx.called.contains(&def.name.as_str()) {
+        let names = def.params.iter().map(|(name, _)| spelled(name));
+        let names = names.collect::<Vec<_>>().join(", ");
+        out.push_str(&format!("{INDENT}{RULES}::{name}({names})\n"));
+    } else {
+        block(cx, &def.body, 1, &mut out)?;
+    }
     out.push_str("}\n");
     Ok(out)
+}
+
+/// A pointer to the definition's function. Without one the optimizer may fit the function to the arguments its
+/// callers happen to pass, and the compiled code would no longer be the definition ([PROOF-CONSTRUCTED]).
+fn kept(cx: &Cx<'_>) -> Result<String, Refusal> {
+    let result = rust_type(cx, cx.def.result)?;
+    let types = cx.def.params.iter().map(|(_, ty)| rust_type(cx, *ty));
+    let types = types.collect::<Result<Vec<_>, _>>()?.join(", ");
+    let name = spelled(&cx.def.name);
+    let pointer = name.to_uppercase();
+    Ok(format!(
+        "#[used]\nstatic {pointer}_KEPT: fn({types}) -> {result} = {name};\n"
+    ))
 }
 
 /// The statements of a block: its bindings, then the value it ends in.
@@ -245,12 +306,22 @@ fn call(cx: &Cx<'_>, callee: &str, arguments: &[Expr]) -> Result<(String, u8), R
         };
         return Ok((format!("{receiver}.{name}({})", show(cx, right, 0)?), UNARY));
     }
+    let helper = |name: &str| {
+        if cx.inner {
+            format!("super::{name}")
+        } else {
+            name.to_owned()
+        }
+    };
     let name = match callee {
-        "min" => "lean_min".to_owned(),
-        "max" => "lean_max".to_owned(),
-        "leanInt64Div" => "lean_div".to_owned(),
+        "min" => helper("lean_min"),
+        "max" => helper("lean_max"),
+        "leanInt64Div" => helper("lean_div"),
         other if crate::model::reserved(other) => {
             return Err(refused(cx.def, &format!("it calls `{other}`")));
+        }
+        other if !cx.inner && cx.called.contains(&other) => {
+            format!("{RULES}::{}", spelled(other))
         }
         other => spelled(other),
     };

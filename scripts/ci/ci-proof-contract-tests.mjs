@@ -72,11 +72,9 @@ function assertProofGraph(proof) {
   assert.match(graph, /^_test_gate_runtime-table:\n\tbash scripts\/proof\/runtime-table\.sh$/m)
   // The programs of ordinary effects that the model of `effect fn` writes are run by the compiler.
   assert.match(graph, /^_test_gate_effect-function:\n\tbash scripts\/proof\/effect-function\.sh "\$\(abspath \$\(BIN\)\)"$/m)
-  // The list rules prove in two parts, one CI job each; no combined gate is left behind.
-  for (const part of ['trie', 'flat']) {
-    assert.match(graph, new RegExp(`^_test_gate_list-${part}-rules-ir-lean: \\$\\(PROOF_BATCH_TARGETS\\)\n\tLIST_RULES_PART=${part} bash scripts/proof/list-rules-ir-lean\\.sh "\\$\\(abspath \\$\\(BIN\\)\\)"$`, 'm'))
-  }
-  assert.doesNotMatch(graph, /^_test_gate_list-rules-ir-lean:/m)
+  // [MATH-CODE-C] The list rules are generated C, proved at their source: no IR gate is left behind.
+  assert.doesNotMatch(graph, /^_test_gate_list-(trie-|flat-)?rules-ir-lean:/m)
+  assert.match(graph, /^_test_list_rules_proofs:\n(\t[^\n]+\n)*\t[^\n]*proof-guard\.sh --audit _test_list_rules_proofs$/m)
   // [PROOF-COVERAGE-RATCHET] [COVERAGE-PER-PROJECT] The coverage gate holds each
   // project's figure to exactly its committed floor (never a bare minimum), and no
   // figure or proved symbol drops below main's.

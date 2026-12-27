@@ -10,13 +10,13 @@ fn the_rust_target_writes_wrapping_integer_code_and_refuses_floats() {
     let text =
         generate_rust("layout_math.lean", source).unwrap_or_else(|refusal| panic!("{refusal}"));
     for expected in [
-        "/// The bytes to skip after `offset` to reach a multiple of `align`.\n#[must_use]\n",
-        "pub(crate) const fn padding(offset: u64, align: u64) -> u64 {",
-        "    if align <= 1 {\n        0\n    } else {",
-        "        let rest = offset.wrapping_sub(lean_div(offset, align).wrapping_mul(align));",
-        "        if rest == 0 {\n            0\n        } else {\n            align.wrapping_sub(rest)\n        }",
+        "/// The bytes to skip after `offset` to reach a multiple of `align`.\n#[must_use]\n#[inline(never)]\n",
+        "pub(crate) const fn padding(offset: u64, align: u64) -> u64 {\n    rule::padding(offset, align)\n}\n#[used]\nstatic PADDING_KEPT: fn(u64, u64) -> u64 = padding;\n",
+        "    #[inline]\n    pub(super) const fn padding(offset: u64, align: u64) -> u64 {\n        if align <= 1 {\n            0\n        } else {",
+        "            let rest = offset.wrapping_sub(super::lean_div(offset, align).wrapping_mul(align));",
+        "            if rest == 0 {\n                0\n            } else {\n                align.wrapping_sub(rest)\n            }",
         "pub(crate) const fn aligned_fits(offset: u64, align: u64) -> bool {",
-        "    offset <= offset.wrapping_add(padding(offset, align))\n",
+        "    offset <= offset.wrapping_add(rule::padding(offset, align))\n",
         "pub(crate) const fn field_end(offset: u64, size: u64) -> u64 {\n    offset.wrapping_add(size)\n",
         "const fn lean_div(a: u64, b: u64) -> u64 {\n    if b == 0 {\n        0\n    } else {\n        a.wrapping_div(b)\n    }\n}",
     ] {
