@@ -21,6 +21,10 @@ def first (shapes : List Shape) (known : Bool) : Option Shape :=
   if known then shapes.head? else none
 def same (shape : Shape) : Shape :=
   shape
+def whole (map : Map UInt32 none) : Map UInt32 none :=
+  map
+def each {before : Option String} (map : Map UInt32 before) : Map UInt32 before :=
+  map
 def found (entries : List (String × UInt32)) : Bool :=
   if entries.isEmpty then true else found (entries.drop 1)
 termination_by entries.length
@@ -56,7 +60,18 @@ fn a_definition_over_trees_is_broken_everywhere_and_at_single_inputs() {
     let shapes = "shapes.any fun one => (match one with | .dot one => (one == 23456) \
                   | .group one _ => (one == \"23456\"))";
     let option = "(match whole with | none => some (Shape.dot 0) | some _ => none)";
+    let entry = |none: &str| {
+        format!("(match whole with | .empty => {none} | .entry name one behind rest => .entry name (one + 1) behind rest)")
+    };
+    let first = entry(".entry \"\" 0 trivial .empty");
     for (definition, how, line) in [
+        ("whole", "everywhere", first.clone()),
+        (
+            "whole",
+            "at-5",
+            format!("if (map.entries.any fun one => one.1 == \"5\") then {first} else whole"),
+        ),
+        ("each", "everywhere", entry(".empty")),
         ("names", "everywhere", list.to_owned()),
         (
             "names",

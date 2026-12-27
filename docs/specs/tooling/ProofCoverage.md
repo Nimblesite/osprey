@@ -1,6 +1,6 @@
-# Formal verification coverage [PROOF-COVERAGE]
+🚨 **[INVARIANT: WHAT MAKES A PROOF REAL](ProofGuard.md#-invariant-what-makes-a-proof-real-)** 🚨
 
-⛔ **[PROVE REAL BEHAVIOUR OR GET OUT](../../../AGENTS.md#-warning-prove-real-behaviour-or-get-out-)** ⛔
+# Formal verification coverage [PROOF-COVERAGE]
 
 **Status:** implemented in `src/toolchain/benchmarks/proof/osprey-proof-coverage` and gated in CI by the proof job (`make _test_proof_coverage`).
 

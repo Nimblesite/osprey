@@ -28,6 +28,11 @@ compiles() {
 cat "$@" > "$work/whole"
 # What the generator writes for the least Int64, which no rule uses today.
 echo 'typedef char least_int64[INT64_MIN < -INT64_C(9223372036854775807) ? 1 : -1];' >> "$work/whole"
+# A rule's word for 64 bits that the shader makes narrower still compiles, and answers wrongly. So the widths are asserted.
+for word in int64_t uint64_t 'INT64_C(1)' 'UINT64_C(1)'; do
+  wide=$((${wide:-0} + 1))
+  echo "typedef char word_is_64_bits_$wide[sizeof($word) == 8 ? 1 : -1];" >> "$work/whole"
+done
 compiles "$work/whole" || { cat "$work/said"; echo "ERROR: the embedded shader is not $language" >&2; exit 1; }
 
 # The check notices a word that the language lacks: without the prelude the rules have no types.

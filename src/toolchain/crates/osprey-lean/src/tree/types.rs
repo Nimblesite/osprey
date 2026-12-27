@@ -72,9 +72,6 @@ impl Cx<'_> {
 
     /// `ty` as an owned Rust type.
     pub(super) fn owned_type(&self, ty: &Ty) -> String {
-        if let Some(value) = ty.named_values() {
-            return format!("BTreeMap<String, {}>", self.owned_type(value));
-        }
         match ty {
             Ty::Word => "u32".to_owned(),
             Ty::Bool => "bool".to_owned(),
@@ -84,6 +81,7 @@ impl Cx<'_> {
             Ty::Pair(first, second) => {
                 format!("({}, {})", self.owned_type(first), self.owned_type(second))
             }
+            Ty::Map(value) => format!("BTreeMap<String, {}>", self.owned_type(value)),
             Ty::Named(name) => self.type_name(name).to_owned(),
             Ty::Function(params, result) => {
                 let params: Vec<String> = params.iter().map(|ty| self.param_type(ty)).collect();
@@ -97,13 +95,13 @@ impl Cx<'_> {
     pub(super) fn param_type(&self, ty: &Ty) -> String {
         match ty {
             Ty::Text => "&str".to_owned(),
-            Ty::List(item) if ty.named_values().is_none() => {
+            Ty::List(item) => {
                 format!("&[{}]", self.owned_type(item))
             }
             Ty::Pair(first, second) => {
                 format!("({}, {})", self.part_type(first), self.part_type(second))
             }
-            Ty::List(_) | Ty::Option(_) | Ty::Named(_) => format!("&{}", self.owned_type(ty)),
+            Ty::Map(_) | Ty::Option(_) | Ty::Named(_) => format!("&{}", self.owned_type(ty)),
             Ty::Word | Ty::Bool | Ty::Function(..) => self.owned_type(ty),
         }
     }
@@ -186,14 +184,6 @@ pub(super) fn binder(pattern: &Pattern, body: &Term) -> Option<String> {
     match pattern {
         Pattern::Name(name) if mentions(body, name) => Some(spelled(name)),
         Pattern::Name(_) | Pattern::Any => Some("_".to_owned()),
-        _ => None,
-    }
-}
-
-/// What a list of type `list` holds.
-pub(super) fn item_of(list: &Ty) -> Option<Ty> {
-    match list {
-        Ty::List(item) => Some(item.as_ref().clone()),
         _ => None,
     }
 }

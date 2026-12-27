@@ -459,6 +459,11 @@ wait_for_code; edit proof/waiting/Later.lean 's/Would generate: .* -/-/'
 fails "a waiting file that never says for what" "proof/waiting/Later.lean waits to generate code, and never says which"
 wait_for_code; edit proof/waiting/Later.lean '1s/.*/\/-/'
 fails "a waiting file without the note" "proof/waiting/Later.lean waits to generate code, so its first ten lines have to say"
+# [PROOF-GUARD-WAITING] A score may not read the waiting folder. The score table may count its files.
+fresh; put proof/osprey-proof-coverage/src/figures.rs <<< 'pub fn score() -> usize { std::fs::read_dir("src/toolchain/benchmarks/proof/waiting/").map_or(0, Iterator::count) }'
+fails "a score that reads the waiting folder" "proof/osprey-proof-coverage/src/figures.rs reads the waiting folder: no score may"
+fresh; put proof/osprey-proof-coverage/src/table.rs <<< 'pub fn row(repo: &Path) -> usize { waiting(repo) }'
+passes "the score table counting the waiting folder"
 
 # [PROOF-GUARD-KIND] Nobody types in what a proof is.
 for typed in proves-source proves-ir explains; do
