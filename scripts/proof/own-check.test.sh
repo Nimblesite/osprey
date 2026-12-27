@@ -138,5 +138,55 @@ for one in ".|true	asked" "broken:.|false	asked"; do
   expects "${one#*|}"
 done
 
+# A claim about calls one after the other: no sample hits it, so the signer lays out the state, the calls and what the clock says.
+# The broken copy ends a pause with the first `leave`. One `leave` too few shows nothing of that, and neither does a list cut short.
+mkdir -p "$work/calls/broken"
+cd "$work/calls"
+cp "$words/Sampling.olean" .
+cat > calls.lean <<'EOS'
+namespace demo.Calls
+inductive Op | enter | leave
+structure State where
+  timed : Bool
+  open' : Int
+  cutoff : Int
+deriving DecidableEq
+def step (s : State) : Op → State
+  | .enter => { s with open' := s.open' + 1 }
+  | .leave => { s with open' := s.open' - 1 }
+def ends (s : State) (now : Int) : Bool := s.timed && s.open' == 0 && s.cutoff ≤ now
+def opened : List (Op × Int) → Int
+  | [] => 0
+  | (.enter, _) :: rest => opened rest + 1
+  | (.leave, _) :: rest => opened rest - 1
+end demo.Calls
+EOS
+sed "s/s.open' - 1 }/0 }/" calls.lean > broken/calls.lean
+cat > CallsProofs.lean <<'EOS'
+import calls
+open demo.Calls
+theorem paused (s : State) (free : s.open' = 0) (calls : List (Op × Int)) (inside : 0 < opened calls) (now : Int) :
+    ends (calls.foldl (fun s call => step s call.1) s) now = false := by
+  have counts : ∀ (calls : List (Op × Int)) (s : State),
+      (calls.foldl (fun s call => step s call.1) s).open' = s.open' + opened calls := by
+    intro calls
+    induction calls with
+    | nil => intro s; simp [opened]
+    | cons call rest ih => intro s; obtain ⟨_ | _, _⟩ := call <;> rw [List.foldl_cons, ih] <;> simp only [step, opened] <;> omega
+  have : (calls.foldl (fun s call => step s call.1) s).open' ≠ 0 := by rw [counts]; omega
+  simp [ends, this]
+EOS
+{ LEAN_PATH=. lean -o calls.olean calls.lean && LEAN_PATH=. lean -o CallsProofs.olean CallsProofs.lean \
+  && (cd broken && lean -o calls.olean calls.lean); } > "$work/log" 2>&1 || { cat "$work/log"; exit 1; }
+# asked FOLDER INPUT ANSWER: what the tool says of the theorem for this input, laid out in order.
+asked() {
+  LEAN_PATH=$1 lean --run "$work/scripts/proof/proof-guard/Breaks.lean" --near "$2" CallsProofs demo.Calls.step paused > "$work/out" 2>&1 || true
+  expects "$3	paused"
+}
+asked broken:. "1 0 7 3 0 5 0 5 1 5 9" false
+asked . "1 0 7 3 0 5 0 5 1 5 9" true
+asked broken:. "1 0 7 1 0 5 9" true
+asked broken:. "1 0 7 3 0 5 0 5 1 5" true
+
 [ "$failed" -eq 0 ] || { echo "own-check.test: $failed of $cases cases failed"; exit 1; }
 echo "own-check.test: $cases cases passed"

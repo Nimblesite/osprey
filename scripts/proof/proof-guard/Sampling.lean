@@ -231,9 +231,8 @@ partial def atLeast (given : Array Int) (seed claim : Expr) : StateRefT (Nat × 
   modify fun (values, out) => (values, out + 1)
   return mkConst ``True
 
-/-- `fun seed => decide (statement for the inputs of that seed)`, when every input can be sampled, and whether that is all the
-statement says. -/
-def computed (given : Array Int) (statement : Expr) : MetaM (Option (Expr × Bool)) :=
+/-- Hands on the inputs of a statement and what it says of them, unless that speaks of the proof of an assumption. -/
+def takenApart (statement : Expr) (next : Array Expr → Expr → MetaM (Option α)) : MetaM (Option α) :=
   forallTelescope statement fun inputs claim => do
     let mut values := #[]
     let mut assumed := #[]
@@ -243,6 +242,52 @@ def computed (given : Array Int) (statement : Expr) : MetaM (Option (Expr × Boo
     -- A predicate that a proof file defines is spelled out, so that Lean sees what there is to decide.
     let body ← deltaExpand body (spelled (← getEnv))
     if body.hasAnyFVar fun id => assumed.any (·.fvarId! == id) then return none
+    next values body
+
+/-- A value of this type from the first of the numbers, and the numbers left. A choice takes the number of its constructor, from
+zero, and then one for each field. A list takes its length and then its items. -/
+partial def laidOut (type : Expr) (given : List Int) : MetaM (Expr × List Int) := do
+  let type ← whnfR type
+  let number :: rest := given | throwError "too few numbers"
+  match type.getAppFnArgs with
+  | (``List, #[item]) =>
+    let (items, rest) ← (List.range number.toNat).foldlM (init := ([], rest)) fun (items, rest) _ => do
+      let (one, rest) ← laidOut item rest
+      return (one :: items, rest)
+    return (← mkListLit item items.reverse, rest)
+  | (``Prod, #[left, right]) =>
+    let (first, rest) ← laidOut left given
+    let (second, rest) ← laidOut right rest
+    return (← mkAppM ``Prod.mk #[first, second], rest)
+  | _ => pure ()
+  let env ← getEnv
+  let some (.inductInfo info) := type.constName?.bind env.find? | return (← near type number, rest)
+  if !ownModule env info.name then return (← near type number, rest)
+  let (made, rest) ← match info.ctors with
+    | [only] => pure (only, given)
+    | many => match many[number.toNat]? with
+      | some made => pure (made, rest)
+      | none => throwError "{info.name} has no choice {number}"
+  (← getConstInfo made).type.getForallBinderNames.length.foldM (init := (mkConst made, rest)) fun _ _ (value, rest) => do
+    let (field, rest) ← laidOut (← whnf (← inferType value)).bindingDomain! rest
+    return (mkApp value field, rest)
+where
+  near (type : Expr) (number : Int) : MetaM Expr := mkAppOptM ``Sampled.near #[some type, none, some (toExpr number)]
+
+/-- What the statement says when its inputs are `given`, laid out one after the other. Nothing unless they fit exactly. -/
+def inOrder (given : Array Int) (statement : Expr) : MetaM (Option Expr) :=
+  takenApart statement fun values body => do
+    let some (chosen, []) ← observing? <| values.foldlM (init := (#[], given.toList)) fun (chosen, rest) value => do
+        let (one, rest) ← laidOut ((← inferType value).replaceFVars (values.extract 0 chosen.size) chosen) rest
+        return (chosen.push one, rest)
+      | return none
+    let (said, _) ← (atLeast #[] (mkNatLit 0) (body.replaceFVars values chosen)).run (0, 0)
+    if said.isConstOf ``True then return none else observing? (mkDecide said)
+
+/-- `fun seed => decide (statement for the inputs of that seed)`, when every input can be sampled, and whether that is all the
+statement says. -/
+def computed (given : Array Int) (statement : Expr) : MetaM (Option (Expr × Bool)) :=
+  takenApart statement fun values body => do
     withLocalDeclD `seed (mkConst ``Nat) fun seed => do
       let mut chosen := #[]
       let mut next := 0
@@ -364,6 +409,14 @@ partial def compiledAgain (tests : List Expr) : MetaM (List Expr) := do
   withOptions (debug.skipKernelTC.set · true) do addAndCompile (.mutualDefnDecl copies)
   return tests.map renamed
 
+/-- The inputs of a signer in their own order first, then every way of handing them out. -/
+def tried (first : Option Expr) (others : Option (Expr × Bool)) : MetaM (Option (Expr × Bool)) := do
+  let some first := first | return others
+  let some (others, whole) := others | return some (.lam `seed (mkConst ``Nat) first .default, false)
+  withLocalDeclD `seed (mkConst ``Nat) fun seed => do
+    let later := (mkApp others (← mkAppM ``Nat.pred #[seed])).headBeta
+    return some (← mkLambdaFVars #[seed] (← mkAppM ``cond #[← mkAppM ``Nat.beq #[seed, mkNatLit 0], first, later]), whole)
+
 unsafe def run (given : Array Int) (module code : Name) (sound : List String) : MetaM (List String) := do
   let env ← getEnv
   let some index := env.getModuleIdx? module | throwError "{module} is not loaded"
@@ -374,7 +427,7 @@ unsafe def run (given : Array Int) (module code : Name) (sound : List String) : 
   for name in env.header.moduleData[index.toNat]!.constNames do
     let some (.thmInfo info) := env.find? name | continue
     if sound.contains (shown name) && speaksOf env code info.type then
-      let test ← computed given info.type
+      let test ← if given.isEmpty then computed given info.type else tried (← inOrder given info.type) (← computed given info.type)
       asked := { name, test := test.map (·.1), whole := test.any (·.2) : Asked } :: asked
   let now ← getEnv
   let ask ← if overTrees env code then do
@@ -394,71 +447,5 @@ unsafe def run (given : Array Int) (module code : Name) (sound : List String) : 
 def numbers (input : String) : Option (Array Int) :=
   (input.splitOn " ").filter (· != "") |>.toArray.mapM fun word =>
     if word == "true" then some 1 else if word == "false" then some 0 else word.toInt?
-
-/-- The cells of an answer that are shown: the first few hold what a signer's small numbers can reach. -/
-def shownCells : Nat := 32
-
-/-- The numbers in `answer`, which has this type, with a flag as one or zero. -/
-partial def plain (code : Name) (answer type : Expr) : MetaM (List String) := do
-  let type ← whnf type
-  if let some (_, fields) ← recordOf type then
-    let parts ← fields.zipIdx.mapM fun (field, i) => plain code (.proj type.constName! i answer) field
-    return parts.toList.flatten
-  if let .forallE _ cell held _ := type then
-    unless cell.isConstOf ``Int64 do throwError "{code} answers no number and no flag"
-    let parts ← (List.range shownCells).mapM fun at_ => do plain code (mkApp answer (← mkAppM ``Int64.ofNat #[mkNatLit at_])).headBeta held
-    return parts.flatten
-  let number ← match type.getAppFn.constName with
-    | ``Prod => return (← plain code (← mkAppM ``Prod.fst #[answer]) type.appFn!.appArg!) ++ (← plain code (← mkAppM ``Prod.snd #[answer]) type.appArg!)
-    | ``Bool => mkAppM ``Bool.toNat #[answer]
-    | ``Int64 => mkAppM ``Int64.toInt #[answer]
-    | ``UInt64 => mkAppM ``UInt64.toNat #[answer]
-    | ``BitVec => mkAppM ``BitVec.toNat #[answer]
-    | ``Int | ``Nat => pure answer
-    | _ => throwError "{code} answers no number and no flag"
-  match Kernel.whnf (← getEnv) {} number with
-    | .ok (.app sign size) => match Kernel.whnf (← getEnv) {} size with
-      | .ok size => return [toString (mkApp sign size)]
-      | _ => throwError "Lean cannot work out {code}"
-    | .ok value => return [toString value]
-    | _ => throwError "Lean cannot work out {code}"
-
-/-- A value of this type from the first of the numbers, the types it took, and the numbers left. A record takes one for each field. -/
-partial def named (type : Expr) (given : List Int) : MetaM (Expr × List String × List Int) := do
-  if let some (made, fields) ← recordOf type then
-    let (values, types, given) ← fields.foldlM (init := (#[], [], given)) fun (values, types, given) field => do
-      let (value, type, given) ← named field given
-      return (values.push value, types ++ type, given)
-    return (mkAppN (mkConst made) values, types, given)
-  let number :: given := given | throwError "the signature names too few values"
-  sampleOwn type
-  return (← mkAppOptM ``Sampled.near #[some type, none, some (toExpr number)], [if type.isForall then "cells" else toString type.getAppFn.constName], given)
-
-/-- An answer that is a tree, a list or a text, as Lean writes it. -/
-unsafe def written (answer : Expr) : MetaM String := do
-  for name in (← inferType answer).getUsedConstants do
-    if ownModule (← getEnv) name then discard <| liftCommandElabM (Elab.applyDerivingHandlers ``Repr #[name])
-  let text ← evalExpr (List String) (← mkAppM ``List #[mkConst ``String]) (← mkListLit (mkConst ``String) [← mkAppM ``reprStr #[answer]])
-  return " ".intercalate ((text.head!.splitOn "\n").map (·.trim))
-
-/-- `types<TAB>answer` of the definition `code` for these numbers, one for each parameter, or for each field of a record. -/
-unsafe def answered (code : Name) (given : Array Int) : MetaM String := do
-  let info ← getConstInfo code
-  sampleTexts code
-  forallTelescope info.type fun parameters answers => do
-    let mut values := #[]
-    let mut types := []
-    let mut rest := given.toList
-    for parameter in parameters do
-      let type := (← inferType parameter).replaceFVars (parameters.extract 0 values.size) values
-      let (value, taken, left) ← named type rest
-      values := values.push value
-      types := types ++ taken
-      rest := left
-    unless rest.isEmpty do throwError "{code} takes {types.length} values, and the signature names {given.size}"
-    let answer := mkAppN (mkConst code) values
-    let shown ← if overTrees (← getEnv) code then written answer
-      else pure (" ".intercalate (← plain code answer (answers.replaceFVars parameters values)))
-    return s!"{" ".intercalate types}\t{shown}"
 
 end Breaks
