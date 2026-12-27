@@ -171,7 +171,21 @@ struct Found {
 /// # Errors
 /// When a file or a piece of this run's evidence cannot be read.
 pub fn judge(repo: &Path, gates: &[Gate]) -> Result<Vec<Judged>, String> {
-    let entries = manifest::load(repo)?;
+    judge_these(repo, gates, manifest::load(repo)?)
+}
+
+/// Every theorem of the proofs about a Lean source that a build writes shipped
+/// code from. No other proof is in the answer.
+///
+/// # Errors
+/// When a file or a piece of this run's evidence cannot be read.
+pub fn judge_generated(repo: &Path) -> Result<Vec<Judged>, String> {
+    let mut entries = manifest::load(repo)?;
+    entries.retain(|e| e.kind == manifest::PROVES_SOURCE);
+    judge_these(repo, &[], entries)
+}
+
+fn judge_these(repo: &Path, gates: &[Gate], entries: Vec<Entry>) -> Result<Vec<Judged>, String> {
     let release = Release::load(repo, gates)?;
     let mut found = Found::default();
     for entry in entries.iter().filter(|e| is_lean(e)) {
@@ -205,7 +219,13 @@ pub fn judge(repo: &Path, gates: &[Gate]) -> Result<Vec<Judged>, String> {
         }
     }
     let mut judged = Vec::new();
-    let mut unknown: Vec<&str> = counted.signed().collect();
+    let mut unknown: Vec<&str> = counted
+        .signed()
+        .filter(|name| {
+            let of_these = |e: &Entry| name.split('#').next() == Some(&e.path);
+            !gates.is_empty() || entries.iter().any(of_these)
+        })
+        .collect();
     for entry in entries.iter().filter(|e| is_lean(e)) {
         let whole = read(&repo.join(&entry.path))?;
         let noted = whole.lines().take(OPENING).any(|line| line.contains(NOTE));
@@ -235,6 +255,25 @@ pub fn judge(repo: &Path, gates: &[Gate]) -> Result<Vec<Judged>, String> {
         ));
     }
     Ok(judged)
+}
+
+/// The proof hash and code hash of every proof file about a Lean source. They need no run, so a signer can have them first.
+///
+/// # Errors
+/// If the manifest, a proof or a source cannot be read.
+pub fn hashes(repo: &Path) -> Result<String, String> {
+    let mut text = String::new();
+    for entry in manifest::load(repo)?
+        .iter()
+        .filter(|e| e.kind == manifest::PROVES_SOURCE)
+    {
+        let signed = Signed::of(repo, entry, &[])?;
+        text.push_str(&format!(
+            "{} | {} | {} | {}\n",
+            entry.path, entry.evidence, signed.proof_hash, signed.code_hash
+        ));
+    }
+    Ok(text)
 }
 
 /// One line to complete for each theorem that passes this tool: what it covers,

@@ -26,7 +26,7 @@ mkdir -p "$out/emitted" "$out/mutations"
 # Inlining is off, so this is NOT the IR of the archive: there `arc_drop_hdr`, `arc_live_inc` and `arc_live_dec`
 # have no IR of their own, and the other functions proved here carry copies of their callees.
 runtime_ir "$cc" "$out/runtime.ll" bin/memory_arc.o "$RUNTIME_IR_INLINING_OFF"
-"$mlir_bin/llvm-extract" -S --func=osp_retain --func=osp_retain_body --func=osp_mem_sole_owner --func=tracked_drop --func=arc_drop_hdr --func=osp_mem_set_layout "$out/runtime.ll" \
+"$mlir_bin/llvm-extract" -S --func=osp_retain --func=osp_retain_body --func=osp_mem_sole_owner --func=tracked_drop --func=arc_drop_hdr --func=osp_mem_set_layout --func=arc_let_go --func=arc_hold "$out/runtime.ll" \
   | sed -E 's/, !tbaa ![0-9]+//' > "$out/emitted.ll"
 # [IR-LEAN-ARC-COUNTERS] The counters of live objects, a module of their own: they keep their state in module globals.
 "$mlir_bin/llvm-extract" -S --func=arc_live_inc --func=arc_live_dec "$out/runtime.ll" \
@@ -56,8 +56,16 @@ prove_module() {
 }
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 6 of 6' "$out/emitted/EmittedArc.lean"
+grep -m1 'Translated 8 of 8' "$out/emitted/EmittedArc.lean"
 prove_module "$out/emitted"
+# [IR-LEAN-ARC] The two functions that change a count, AS SHIPPED: the archive's own command, inlining on. Both are
+# `noinline`, so the archive holds this code.
+runtime_ir "$cc" "$out/shipped.ll" bin/memory_arc.o
+"$mlir_bin/llvm-extract" -S --func=arc_let_go --func=arc_hold "$out/shipped.ll" \
+  | sed -E 's/, !tbaa ![0-9]+//' > "$out/step.ll"
+translate "$out/step.ll" "$out/emitted" EmittedArcStep
+grep -m1 'Translated 2 of 2' "$out/emitted/EmittedArcStep.lean"
+prove_module "$out/emitted" EmittedArcCount
 translate "$out/counters.ll" "$out/emitted" EmittedArcCounters
 grep -m1 'Translated 2 of 2' "$out/emitted/EmittedArcCounters.lean"
 prove_module "$out/emitted" EmittedArcLiveCounters
@@ -82,6 +90,12 @@ done
 # Those about every owned count reason about whether it fits its word.
 for name in retain_shared retain_body_shared retain_body_is_retain drop_shared drop_hdr_shared every_trace; do
   spawn export_and_replay EmittedArcRuntime "$name" "propext"
+done
+for name in let_go_parked let_go_immortal let_go_last hold_parked hold_immortal hold_largest; do
+  spawn export_and_replay EmittedArcCount "$name" "none"
+done
+for name in let_go_shared hold_counted; do
+  spawn export_and_replay EmittedArcCount "$name" "propext"
 done
 # The counters, for every word and every order of calls.
 for name in inc_untracked dec_untracked; do
@@ -121,7 +135,7 @@ reject() {
 # 1. Resurrect parked block (`rc >= 0` instead of `rc > 0` — the exact bug we found and fixed!).
 reject resurrect-parked 's/icmp sgt i32 (%[0-9]+), 0/icmp sge i32 \1, 0/' retain_parked drop_parked drop_hdr_parked parked_for_good
 # 2. Early-free on shared object (`rc != 0` instead of `rc == 1` triggers reclaim).
-reject early-free '/define .*@(tracked_drop|arc_drop_hdr)\(/,/^}/ s/icmp eq i32 (%[0-9]+), 1$/icmp ne i32 \1, 1/' drop_last drop_shared drop_hdr_shared reclaimed_exactly_once
+reject early-free '/define .*@arc_let_go\(/,/^}/ s/icmp eq i32 (%[0-9]+), 1$/icmp ne i32 \1, 1/' drop_last drop_shared drop_hdr_shared reclaimed_exactly_once
 # 3. Leak on drop (incrementing instead of decrementing `rc`).
 reject leak-drop 's/add nsw i32 (%[0-9]+), -1/add nsw i32 \1, 1/' drop_last every_trace reclaimed_exactly_once
 # 4. Saturation bug (wrapping at INT32_MAX instead of immortalizing to -1).
@@ -138,7 +152,12 @@ reject counted-immortal 's/icmp sgt i32 (%[0-9]+), 0/icmp ne i32 \1, 0/' immorta
 reject shared-in-place '/define .*@osp_mem_sole_owner\(/,/^}/ s/icmp eq i32 (%[0-9]+), 1$/icmp ne i32 \1, 1/' sole_owner_one sole_owner_shared
 
 # 9b. The shell asks about the wrong count (a block is reclaimed while an owner still holds it).
-reject frees-one-early '/define .*@(tracked_drop|arc_drop_hdr)\(/,/^}/ s/icmp eq i32 (%[0-9]+), 1$/icmp eq i32 \1, 2/' drop_last drop_hdr_last every_trace reclaimed_exactly_once
+reject frees-one-early '/define .*@arc_let_go\(/,/^}/ s/icmp eq i32 (%[0-9]+), 1$/icmp eq i32 \1, 2/' drop_last drop_hdr_last every_trace reclaimed_exactly_once
+
+# The shipped count functions: the same early free, and a count that pins one owner late.
+subject=(step EmittedArcStep EmittedArcCount)
+reject shipped-frees-early '/define .*@arc_let_go\(/,/^}/ s/icmp eq i32 (%[0-9]+), 1$/icmp eq i32 \1, 2/' let_go_last
+reject shipped-no-pin 's/select i1 (%[0-9]+), i32 -1, i32 (%[0-9]+)/select i1 \1, i32 \2, i32 -1/' hold_largest
 
 subject=(counters EmittedArcCounters EmittedArcLiveCounters)
 # 10. Bytes rounded down when a block is freed (the counter of live bytes never returns to zero).

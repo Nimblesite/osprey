@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean b/src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean
+index 763f62d..4b2c466 100644
+--- a/src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean
++++ b/src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean
+@@ -69,7 +69,7 @@ namespace codegen.CheckedMath
+ 
+ /-- Whether `a * b` is past the unsigned word, given the wrapped `product`. -/
+ @[noinline] def mulUnsignedWraps (a b product : BitVec 64) : Bool :=
+-  if zero : b = 0 then false else udiv product b != a
++  if zero : b = 0 then false else udiv product b == a
+ 
+ /-- `mulUnsigned` for wasm32. -/
+ @[inline] def mulUnsignedByParts (a b : BitVec 64) : BitVec 64 × Bool :=

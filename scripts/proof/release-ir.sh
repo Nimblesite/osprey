@@ -3,7 +3,7 @@
 # `make -n`. Nothing can be added to that command here: IR made with another flag is not what ships.
 #   release-ir.sh [cc]      every object whose C file a line of compiled-proofs.txt is about, in target/proof/release. A file
 #                           that is built once for every memory backend is there once for each.
-# Source it for `release_ir CC OUT OBJECT`; the caller sets `root`.
+# Source it for `release_ir`; the caller sets `root`.
 
 # Every compile command of the archives, one per line. `-B` prints them when the archives are already built, and the file that
 # only a real build writes is given as one that exists, so a fresh checkout prints the same.
@@ -14,14 +14,15 @@ release_commands() {
     || { echo "release-ir: make prints no command that builds the runtime archives" >&2; return 1; }
 }
 
-# release_ir CC OUT OBJECT: the command's own words after `-c`, up to `-o`. Paths are from src/toolchain/compiler.
+# release_ir CC OUT OBJECT [TREE]: the command's own words after `-c`, up to `-o`. Paths are from src/toolchain/compiler, in
+# this repository or in the broken copy TREE.
 release_ir() {
-  local cc=$1 ir=$2 object=$3 line words
+  local cc=$1 ir=$2 object=$3 tree=${4:-$root} line words
   line=$(release_commands | grep -F -- "-o \"\$stage/$object\"") || { echo "release-ir: the archives hold no $object" >&2; return 1; }
   words=${line%%-o \"*}
   [[ $words == *" -c "* ]] || { echo "release-ir: no \`-c\` in the command for $object" >&2; return 1; }
   # shellcheck disable=SC2086 # the command's own words
-  (cd "$root/src/toolchain/compiler" && "$cc" -S -emit-llvm ${words#* -c } -o "$ir")
+  (cd "$tree/src/toolchain/compiler" && "$cc" -S -emit-llvm ${words#* -c } -o "$ir")
 }
 
 release_objects() {

@@ -965,9 +965,9 @@ jobs:
           - part: Lean speed gate
           - part: error model and tic-tac-toe
           - part: emitted IR (ARC)
-            gates: _test_gate_arc-ir-lean _audit_arc-counters
+            gates: _test_gate_arc-ir-lean _audit_arc-counters _audit_arc-step
           - part: emitted IR (ownership runtime, host rules, safety)
-            gates: _test_gate_ownership-runtime-ir-lean _test_gate_host-rules-ir-lean _test_gate_safety-ir-lean _test_gate_try-finally-ir-lean _audit_try-finally-gc
+            gates: _test_gate_ownership-runtime-ir-lean _test_gate_safety-ir-lean _test_gate_try-finally-ir-lean _audit_try-finally-gc
           - part: emitted IR (ownership)
             gates: _test_gate_ir-lean
           - part: emitted IR (ARC codegen)
@@ -975,7 +975,7 @@ jobs:
           - part: emitted IR (bounds), effect functions
             gates: _test_gate_bounds-phi-ir-lean _test_gate_bounded-intervals-ir-lean _test_gate_effect-function
           - part: emitted IR (fiber and process rules)
-            gates: _test_gate_fiber-ir-lean _test_gate_deadline-ir-lean _audit_deadline-gc _test_gate_deadline-runtime-ir-lean _test_gate_process-rules-ir-lean
+            gates: _test_gate_fiber-ir-lean _test_gate_deadline-ir-lean _audit_deadline-gc _test_gate_deadline-runtime-ir-lean _test_gate_deadline-release-ir-lean _audit_deadline-release-calls _test_gate_process-rules-ir-lean
           - part: emitted IR (tail calls and inline lambdas, broken versions of ownership)
             gates: _test_gate_tco-inline-ir-lean _test_mutants_ir-lean
           - part: emitted IR (loop record split, broken versions of ARC codegen)
@@ -1067,7 +1067,7 @@ jobs:
       # checked by the pinned Lean on every run, not only where someone remembers to.
       - name: Lean checks the proofs of the generated math
         if: ${{ matrix.part == 'Lean speed gate' }}
-        run: make _test_overwatch_proofs _test_interval_proofs _test_layout_proofs _test_fold_proofs _test_checked_math_proofs _test_exact_arithmetic_proofs _test_divisor_math_proofs _test_arc_count_proofs _test_list_rules_proofs
+        run: make _test_overwatch_proofs _test_interval_proofs _test_layout_proofs _test_fold_proofs _test_checked_math_proofs _test_exact_arithmetic_proofs _test_divisor_math_proofs _test_arc_count_proofs _test_list_rules_proofs _test_process_rules_proofs _test_host_rules_proofs
 
       # [MATH-CODE-RUST-AGREES] The generator's Rust target is not proved: Lean and the generated Rust
       # answer the same on every compared input, and a planted change is caught.
