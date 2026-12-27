@@ -1,0 +1,84 @@
+import fold_math
+import Int64Facts
+
+/-!
+  What the type checker's constant arithmetic answers, for every pair of `int`s
+  ([CORRECT-BY-CONSTRUCTION], [MATH-CODE-RUST], [ARITH-EFFECT-CONST]). This file imports
+  `src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean`, the one that the build of
+  `osprey-types` writes its Rust from, so a wrong rule there fails here.
+  `make _test_fold_proofs` checks it on every CI run.
+
+  Proved: each "fits" test is true exactly when the exact answer is an `int`, and then the folded
+  word is that exact answer. The remainder is the exact truncated remainder for every divisor but
+  `0`, the least `int` by `-1` included.
+
+  Not proved here: that the checker folds the right operator on the right operands, and what it
+  reports when a test is false. `osprey-types`'s arithmetic tests cover those.
+  Trusted: Lean, the generator with the meaning it gives each `Int64` operation
+  (`crates/osprey-math/tests/rust_target.rs` pins the Rust it writes), and the Rust compiler.
+-/
+
+namespace types.FoldMathProofs
+
+open types.FoldMath
+open Int64Facts
+
+theorem sumFits_iff (a b : Int64) : sumFits a b = true ↔ Fits (a.toInt + b.toInt) := sum_check a b
+
+/-- A sum that fits is folded to the exact sum. -/
+theorem sum_exact {a b : Int64} (fits : sumFits a b = true) : (sum a b).toInt = a.toInt + b.toInt :=
+  toInt_add ((sumFits_iff a b).mp fits)
+
+theorem differenceFits_iff (a b : Int64) : differenceFits a b = true ↔ Fits (a.toInt - b.toInt) :=
+  difference_check a b
+
+/-- A difference that fits is folded to the exact difference. -/
+theorem difference_exact {a b : Int64} (fits : differenceFits a b = true) :
+    (difference a b).toInt = a.toInt - b.toInt :=
+  toInt_sub ((differenceFits_iff a b).mp fits)
+
+theorem productFits_iff (a b : Int64) : productFits a b = true ↔ Fits (a.toInt * b.toInt) := product_check a b
+
+/-- A product that fits is folded to the exact product. -/
+theorem product_exact {a b : Int64} (fits : productFits a b = true) : (product a b).toInt = a.toInt * b.toInt :=
+  toInt_mul ((productFits_iff a b).mp fits)
+
+theorem negationFits_iff (a : Int64) : negationFits a = true ↔ Fits (-a.toInt) := by
+  have ha := Int64Facts.fits a
+  unfold negationFits
+  rw [bne_iff_ne, ne_eq, eq_toInt, lowest_toInt]
+  unfold Fits at *; omega
+
+/-- A negation that fits is folded to the exact negation. -/
+theorem negation_exact {a : Int64} (fits : negationFits a = true) : (negation a).toInt = -a.toInt := by
+  have exact := (negationFits_iff a).mp fits
+  unfold negation
+  rw [toInt_sub (by rw [zero_toInt]; simpa using exact), zero_toInt]; omega
+
+/-- The remainder is the exact truncated remainder, for every divisor but `0`. -/
+theorem remainder_exact (a b : Int64) (nonzero : b.toInt ≠ 0) : (remainder a b).toInt = a.toInt.tmod b.toInt := by
+  have ha := Int64Facts.fits a; have hb := Int64Facts.fits b
+  unfold remainder
+  split
+  · rename_i h
+    have minus : b.toInt = -1 := by rw [beq_iff_eq] at h; rw [h]; decide
+    rw [minus, zero_toInt]; simp [Int.tmod_def]
+  · rename_i h
+    have other : b.toInt ≠ -1 := fun e => h (by rw [beq_iff_eq, eq_toInt, e]; decide)
+    -- The quotient times the divisor is `a` less a remainder of `a`'s sign and no larger, so it lies between `a` and `0`.
+    have parts := Int.tmod_def a.toInt b.toInt
+    have within : (a.toInt.tmod b.toInt).natAbs ≤ a.toInt.natAbs := by
+      rw [Int.natAbs_tmod]; exact Nat.mod_le _ _
+    have above : 0 ≤ a.toInt → 0 ≤ a.toInt.tmod b.toInt := Int.tmod_nonneg b.toInt
+    have below : a.toInt ≤ 0 → a.toInt.tmod b.toInt ≤ 0 := by
+      intro negative
+      have flipped := Int.neg_tmod a.toInt b.toInt
+      have := Int.tmod_nonneg (a := -a.toInt) b.toInt (by omega)
+      omega
+    have whole : Fits (a.toInt.tdiv b.toInt * b.toInt) := by
+      rw [Int.mul_comm]; unfold Fits at *; omega
+    have quotient : (a / b * b).toInt = a.toInt.tdiv b.toInt * b.toInt := by
+      rw [toInt_mul (by rw [toInt_div other]; exact whole), toInt_div other]
+    rw [toInt_sub (by rw [quotient]; rw [Int.mul_comm]; unfold Fits at *; omega), quotient, parts, Int.mul_comm]
+
+end types.FoldMathProofs

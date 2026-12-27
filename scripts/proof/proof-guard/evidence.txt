@@ -30,6 +30,7 @@ c-record-layout | tested | cargo osprey-codegen lib | c_struct::c_layouts::recor
 c-record-layout | tested | cargo osprey-codegen lib | c_struct::c_layouts::records_are_laid_out_as_the_table_says | scripts/proof/proof-guard/breaks/c-record-layout-nested-alignment.patch
 c-record-layout | tested | cargo osprey-codegen lib | c_struct::c_layouts::records_are_laid_out_as_the_table_says | scripts/proof/proof-guard/breaks/c-record-layout-nested-offset.patch
 record-arithmetic | proved | src/toolchain/benchmarks/proof/tools/LayoutMathProofs.lean
+constant-folding | proved | src/toolchain/benchmarks/proof/tools/FoldMathProofs.lean
 empty-row | tested | cargo osprey-types promises | empty_rows::a_static_handler_lets_no_unfinished_work_out | scripts/proof/proof-guard/breaks/empty-row-payload-unseen.patch
 empty-row | tested | cargo osprey-types promises | empty_rows::a_static_handler_lets_no_unfinished_work_out | scripts/proof/proof-guard/breaks/empty-row-element-unseen.patch
 empty-row | tested | cargo osprey-types promises | empty_rows::an_answer_around_the_run_empties_the_row_where_it_reaches | scripts/proof/proof-guard/breaks/empty-row-callback-forgiven.patch

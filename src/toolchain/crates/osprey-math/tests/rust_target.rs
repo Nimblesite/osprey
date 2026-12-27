@@ -47,6 +47,33 @@ fn the_rust_target_writes_signed_modules_on_i64() {
     }
 }
 
+/// [MATH-CODE-RUST] The type checker's constant arithmetic: long literals are grouped, the least `int` is named,
+/// and a chain of tests is written as `else if`, so the generated module passes the workspace's lints.
+#[test]
+fn the_rust_target_writes_the_constant_folding_rules() {
+    let source = include_str!("../../osprey-types/src/arithmetic/fold_math.lean");
+    let text =
+        generate_rust("fold_math.lean", source).unwrap_or_else(|refusal| panic!("{refusal}"));
+    for expected in [
+        "pub(crate) const fn sum_fits(a: i64, b: i64) -> bool {\n    if b < 0 {\n        a >= i64::MIN.wrapping_sub(b)\n    } else {\n        a <= 9_223_372_036_854_775_807_i64.wrapping_sub(b)\n    }\n}",
+        "    if a == 0 {\n        true\n    } else if a == -1 {\n        b != i64::MIN\n    } else {\n        lean_div(a.wrapping_mul(b), a) == b\n    }\n",
+        "pub(crate) const fn negation(a: i64) -> i64 {\n    0_i64.wrapping_sub(a)\n}",
+        "    if b == -1 {\n        0\n    } else {\n        a.wrapping_sub(lean_div(a, b).wrapping_mul(b))\n    }\n",
+        "pub(crate) const fn product(a: i64, b: i64) -> i64 {\n    a.wrapping_mul(b)\n}",
+    ] {
+        assert!(text.contains(expected), "missing `{expected}` in:\n{text}");
+    }
+    let grouped = generate_rust(
+        "G.lean",
+        "def big (a : Int64) : Bool := a <= 65536 && -1234567 <= a && a != 1024\n",
+    )
+    .unwrap_or_else(|refusal| panic!("{refusal}"));
+    assert!(
+        grouped.contains("    a <= 65_536 && -1_234_567 <= a && a != 1024\n"),
+        "{grouped}"
+    );
+}
+
 /// [MATH-CODE-RUST] [MATH-CODE-REFUSALS] What a target cannot hold is refused by name, and nothing is generated:
 /// a `Float` in Rust, an unsigned word in Osprey, both integer types in one Rust module, a negative unsigned word.
 #[test]

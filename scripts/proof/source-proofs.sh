@@ -3,7 +3,8 @@
 # SOURCE is the very file that `osprey math` compiles into its package, and PROOFS, in
 # src/toolchain/benchmarks/proof/tools, imports it. No other copy of the math exists.
 # Fails on any Lean error, on a `sorry` and on an axiom. The modules go to target/proof/FOLDER.
-#   source-proofs.sh FOLDER SOURCE PROOFS
+# LEMMAS are files beside PROOFS that it imports: facts about no definition, shared by several proofs.
+#   source-proofs.sh FOLDER SOURCE PROOFS [LEMMAS...]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -34,5 +35,9 @@ checked() {
 
 grep -qxF "import $(basename "$SOURCE" .lean)" "$PROOFS" || { echo "FAIL: $3 does not import $2" >&2; exit 1; }
 checked "$SOURCE"
+for lemmas in "${@:4}"; do
+  grep -qxF "import $(basename "$lemmas" .lean)" "$PROOFS" || { echo "FAIL: $3 does not import $lemmas" >&2; exit 1; }
+  checked "$(dirname "$PROOFS")/$lemmas"
+done
 checked "$PROOFS"
 echo "$2: $(grep -cE '^theorem ' "$PROOFS") theorems checked by Lean $PIN"

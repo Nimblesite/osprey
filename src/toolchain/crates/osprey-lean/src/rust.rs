@@ -168,6 +168,10 @@ fn value_of(cx: &Cx<'_>, tail: &Tail, depth: usize, out: &mut String) -> Result<
         Tail::If(test, yes, no) => {
             out.push_str(&["if ", &show(cx, test, 0)?, " {\n"].concat());
             block(cx, yes, depth + 1, out)?;
+            if matches!(**no, Tail::If(..)) {
+                out.push_str(&[&pad, "} else "].concat());
+                return value_of(cx, no, depth, out);
+            }
             out.push_str(&[&pad, "} else {\n"].concat());
             block(cx, no, depth + 1, out)?;
             out.push_str(&[&pad, "}"].concat());
@@ -195,8 +199,8 @@ fn written(cx: &Cx<'_>, term: &Expr) -> Result<(String, u8), Refusal> {
     match term {
         Expr::Num(_) => Err(refused(cx.def, "it holds a `Float` literal")),
         Expr::Int(i64::MIN) => Ok(("i64::MIN".to_owned(), ATOM)),
-        Expr::Int(value) if *value < 0 => Ok((value.to_string(), UNARY)),
-        Expr::Int(value) => Ok((value.to_string(), ATOM)),
+        Expr::Int(value) if *value < 0 => Ok((grouped(*value), UNARY)),
+        Expr::Int(value) => Ok((grouped(*value), ATOM)),
         Expr::Bool(value) => Ok((value.to_string(), ATOM)),
         Expr::Name(name) => Ok((snake(name), ATOM)),
         Expr::Not(operand) => Ok((format!("!{}", show(cx, operand, UNARY)?), UNARY)),
@@ -232,7 +236,7 @@ fn call(cx: &Cx<'_>, callee: &str, arguments: &[Expr]) -> Result<(String, u8), R
     if let (Some(name), [left, right]) = (method(callee), arguments) {
         let receiver = match left {
             // A bare literal has no type to call a method on.
-            Expr::Int(value) if *value >= 0 => format!("{value}_{}", cx.int),
+            Expr::Int(value) if *value >= 0 => format!("{}_{}", grouped(*value), cx.int),
             other => show(cx, other, ATOM)?,
         };
         return Ok((format!("{receiver}.{name}({})", show(cx, right, 0)?), UNARY));
@@ -251,6 +255,27 @@ fn call(cx: &Cx<'_>, callee: &str, arguments: &[Expr]) -> Result<(String, u8), R
         list.push(show(cx, argument, 0)?);
     }
     Ok((format!("{name}({})", list.join(", ")), ATOM))
+}
+
+/// How many digits a literal may have before Rust style groups them in threes.
+const UNGROUPED_DIGITS: usize = 4;
+
+/// An integer literal as Rust style writes it: `65_536`, `-3`.
+fn grouped(value: i64) -> String {
+    let plain = value.unsigned_abs().to_string();
+    let sign = if value < 0 { "-" } else { "" };
+    if plain.len() <= UNGROUPED_DIGITS {
+        return [sign, &plain].concat();
+    }
+    let head = plain.len() % 3;
+    let mut out = String::from(sign);
+    for (index, digit) in plain.chars().enumerate() {
+        if index != 0 && index % 3 == head {
+            out.push('_');
+        }
+        out.push(digit);
+    }
+    out
 }
 
 /// A Lean name in Rust's spelling: `alignedFits` is `aligned_fits`.
