@@ -134,6 +134,33 @@ theorem open_function (f : Fin 9 → Nat) (v : BitVec n) (p : Nat → Prop) [Dec
 theorem open_vector (f : Vector Nat n) (w : Wrap Nat) : capped n ≤ 100 := in_list n []
 end
 EOF
+# [MATH-CODE-TREE-MAP] A whole map is what the generated Rust's own type holds to. Nothing else with a proof in it is, neither in
+# a shipped source nor under the same name.
+cp "$here/../../../src/toolchain/crates/osprey-lean/src/sorted_map.lean" .
+cat > Trees.lean <<'EOF'
+import sorted_map
+inductive Ty | var (id : Nat) | record (fields : Map Nat none) | list (of : Ty)
+structure Positive where
+  value : Nat
+  low : 0 < value
+def ids : Ty → Nat | .var id => id | .record _ => 0 | .list of => ids of + 1
+EOF
+cat > Maps.lean <<'EOF'
+import Trees
+namespace Mine
+inductive Map (T : Type) : Option String → Type | mk (value : T) (n : Nat) (low : n < 9) : Map T none
+end Mine
+section
+variable (id : Nat)
+theorem open_ty (t : Ty) : ids (.list t) = ids t + 1 := rfl
+theorem open_whole (m : Map Nat none) (l : List (Map Ty none)) : ids (.list (.var id)) = id + 1 := rfl
+theorem in_behind (m : Map Nat (some "k")) : ids (.list (.var id)) = id + 1 := rfl
+theorem in_value (m : Map (Fin 9) none) : ids (.list (.var id)) = id + 1 := rfl
+theorem in_claim (m : Map Nat none) (h : m.entries.length < 9) : ids (.list (.var id)) = id + 1 := rfl
+theorem in_shipped (p : Positive) : ids (.list (.var p.value)) = p.value + 1 := rfl
+theorem in_namesake (m : Mine.Map Nat none) : ids (.list (.var id)) = id + 1 := rfl
+end
+EOF
 # Assumptions of one name, and lines that name something for them. Only a rule of the code that answers `true` is a `rule`.
 cat > Named.lean <<'EOF'
 import Rules32
@@ -298,7 +325,9 @@ export LEAN_PATH=$work
 compile() { lean -o "$1.olean" "$1.lean" > "$1.log" 2>&1 || { cat "$1.log"; echo "audit.test: $1.lean does not compile"; exit 1; }; }
 compile Shipped
 compile Rules32
-for module in Honest Chosen Mirrors Unsaid Nested Named Bound Fakes Unchecked Unimported Model ModelFakes NoTable Empty OneOnly Tool \
+compile sorted_map
+compile Trees
+for module in Honest Chosen Mirrors Unsaid Nested Maps Named Bound Fakes Unchecked Unimported Model ModelFakes NoTable Empty OneOnly Tool \
   Library Stands LibraryFakes Harness Through Apart Printer Silent Rules RuleFakes; do compile "$module"; done
 # One process for each job, as in proof-guard.sh. Fails when any of them does.
 audit() {
@@ -311,7 +340,7 @@ audit() {
 cases=$((cases + 1))
 export PROOF_GUARD_LEMMAS=$work/lemmas
 # A condemned file elsewhere may have the name of a proof or of a library module (Through, Library).
-audit proves:Honest:Shipped proves:Chosen:Shipped proves:Mirrors:Rules32 proves:Unsaid:Rules32 proves:Nested:Rules32 proves:Named:Rules32 covers:Shipped:Honest covers:Shipped:OneOnly replays:Model: lemmas::Library::Library proves:Stands:Shipped:Library proves:Through:Shipped::Through replays:Apart:Printer:Library replays:Rules::Library,Apart \
+audit proves:Honest:Shipped proves:Chosen:Shipped proves:Mirrors:Rules32 proves:Unsaid:Rules32 proves:Nested:Rules32 proves:Maps:Trees:sorted_map proves:Named:Rules32 covers:Shipped:Honest covers:Shipped:OneOnly replays:Model: lemmas::Library::Library proves:Stands:Shipped:Library proves:Through:Shipped::Through replays:Apart:Printer:Library replays:Rules::Library,Apart \
   || { bad "honest proofs were refused"; cat out; }
 for words in 'Honest: 3 theorems about [Shipped], 1 lemmas under them' 'theorems name 2 of 2 shipped definitions' \
   'Shipped: half is UNPROVEN: no theorem is about it' 'theorems name 1 of 2 shipped definitions' 'Model: 4 theorems about the table it prints' \
@@ -354,9 +383,11 @@ assumed Mirrors 'next_cap_grows_and_fits|h|0 < n|given|' 'next_cap_grows_and_fit
 # One line speaks of one assumption, and a comment can't make a rule of what is none.
 assumed Named 'raw|h|n < 9|given|' 'same|h|n < 9|given|capped' 'same|x 1|n < 7|given|' 'same|x 2|m < 7|given|' 'same|r|hasRoom 1 2 = true|given|raw' \
   'same|s|hasRoom 1 2 = true|rule|hasRoom' 'same|t|hasRoom 1 2 = true|rule|hasRoom' 'same|claim 1|9 ≤ n ∨ n ≤ capped n|given|' 'same|claim 2|9 ≤ m ∨ m ≤ capped m|given|a.c#second'
-cases=$((cases + 1))
-[ "$(sed -n 's/^assumes\t\([a-z_]*\)\t.*/\1/p' "$PROOF_GUARD_LEMMAS/Nested.answer" | sort | paste -sd' ' -)" = "$(sed -n 's/^theorem \(in_[a-z]*\).*/\1/p' Nested.lean | sort | paste -sd' ' -)" ] \
-  || { bad "an assumption inside a type is missed, or one is seen where there is none"; cat "$PROOF_GUARD_LEMMAS/Nested.answer"; }
+for module in Nested Maps; do
+  cases=$((cases + 1))
+  [ "$(sed -n 's/^assumes\t\([a-z_]*\)\t.*/\1/p' "$PROOF_GUARD_LEMMAS/$module.answer" | sort | paste -sd' ' -)" = "$(sed -n 's/^theorem \(in_[a-z]*\).*/\1/p' $module.lean | sort | paste -sd' ' -)" ] \
+    || { bad "$module: an assumption inside a type is missed, or one is seen where there is none"; cat "$PROOF_GUARD_LEMMAS/$module.answer"; }
+done
 cases=$((cases + 1))
 [ "$(sed -n 's/^assumes\t\([a-z_]*\)\tclaim\t.*/\1/p' "$PROOF_GUARD_LEMMAS/Unsaid.answer" | sort -u | paste -sd' ' -)" = 'by_definition by_flag by_id by_if by_iff by_match by_not by_or by_some by_term' ] \
   || { bad "an assumption inside a claim is missed, or one is seen where there is none"; cat "$PROOF_GUARD_LEMMAS/Unsaid.answer"; }

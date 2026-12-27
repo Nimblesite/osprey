@@ -239,7 +239,9 @@ def told (env : Environment) (name : Name) (words : List String) : IO (Option St
 
 /-- Whether values of `type` carry an assumption that nobody sees in the theorem: `Fin 5`, `{n // n < 5}`, or a type of `theirs`
 with a proof in one of its constructors. It is looked for in every part: `List (Fin 5)`, `Nat → Fin 5` and `(n : Nat) ×' n < 5`
-narrow too. A type of the shipped code carries what that code itself holds to. -/
+narrow too. So does a type of a shipped source: the generated code keeps no proof that stood in it. Only a whole map of
+`sorted_map.lean` holds proofs that the shipped type enforces: it is written as a `BTreeMap`, which has its names in order, each
+once. A map whose names all stand behind another one asks for more than that. -/
 partial def narrows (env : Environment) (theirs : Name → Bool) (type : Expr) (seen : NameSet := {}) : MetaM Bool := do
   if type.isForall then return ← forallTelescope type fun _ answer => narrows env theirs answer seen
   if type.isLambda then return ← lambdaTelescope type fun _ answer => narrows env theirs answer seen
@@ -252,7 +254,9 @@ partial def narrows (env : Environment) (theirs : Name → Bool) (type : Expr) (
   -- It says whether a claim holds, and not that it does.
   if head == ``Decidable then return false
   if ← type.getAppArgs.anyM (narrows env theirs · seen) then return true
-  let leans := (env.getModuleIdxFor? head).any fun index => [`Init, `Std, `Lean].any (·.isPrefixOf env.header.moduleNames[index.toNat]!)
+  let home := (env.getModuleIdxFor? head).map fun index => env.header.moduleNames[index.toNat]!
+  if head == `Map && home == some `sorted_map && type.getAppArgs[1]?.any (·.isAppOf ``Option.none) then return false
+  let leans := home.any fun home => [`Init, `Std, `Lean].any (·.isPrefixOf home)
   unless theirs head || leans do return false
   if let some opened ← delta? type then return ← narrows env theirs opened.headBeta seen
   let some (.inductInfo held) := env.find? head | return false
