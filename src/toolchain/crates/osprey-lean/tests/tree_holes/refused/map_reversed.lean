@@ -1,4 +1,4 @@
-/- [MATH-CODE-TREE-AGREES] A map built backwards is read in the order of its names, not in the order Lean put them. The generator has to refuse this source, or its Rust has to answer what Lean answers. -/
+/- [MATH-CODE-TREE-AGREES] A list of pairs built backwards keeps that order. -/
 namespace lean.TreeHole
 
 def backwards (found rows : List (String × UInt32)) : List (String × UInt32) :=

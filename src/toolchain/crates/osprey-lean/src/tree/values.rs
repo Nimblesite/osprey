@@ -19,17 +19,6 @@ impl Cx<'_> {
                 None => Err(refused(self.def, format_args!("`{name}` is not known"))),
             },
             Term::Text(text) => Ok(format!("{text:?}")),
-            Term::Pair(first, second) => {
-                let Ty::Pair(left, right) = ty else {
-                    return Err(refused(self.def, "a pair stands where none is expected"));
-                };
-                let scope = &scope.beside([first.as_ref(), second.as_ref()]);
-                let (first, second) = (
-                    self.borrow(scope, first, left)?,
-                    self.borrow(scope, second, right)?,
-                );
-                Ok(format!("({first}, {second})"))
-            }
             other => Ok(format!("&{}", self.own(scope, other, ty)?)),
         }
     }
@@ -64,9 +53,16 @@ impl Cx<'_> {
             Term::If(..) | Term::Let(..) | Term::Match(..) => {
                 let mut out = Lines::default();
                 self.nested(scope, term, ty, &mut out)?;
-                Ok(match term {
-                    Term::Let(..) => format!("{{\n{}\n}}", out.0.join("\n")),
-                    _ => out.0.join("\n"),
+                // A pair is taken apart by a `let` too.
+                let several = match term {
+                    Term::Match(_, arms) => matches!(arms.as_slice(), [(Pattern::Pair(..), _)]),
+                    other => matches!(other, Term::Let(..)),
+                };
+                let text = out.0.join("\n");
+                Ok(if several {
+                    format!("{{\n{text}\n}}")
+                } else {
+                    text
                 })
             }
             Term::Function(..) => Err(refused(self.def, "a function is only an argument")),
@@ -291,7 +287,7 @@ impl Cx<'_> {
     fn receiver(&self, scope: &Scope, term: &Term, ty: &Ty) -> Result<String, Refusal> {
         match term {
             Term::Name(name) => Ok(spelled(name)),
-            _ => self.own(scope, term, ty),
+            _ => Ok(operand(term, self.own(scope, term, ty)?)),
         }
     }
 
@@ -310,7 +306,7 @@ impl Cx<'_> {
                     let text = self.own(scope, term, &Ty::Bool)?;
                     Ok(match term {
                         Term::Binary(Op::Or | Op::And, ..) => format!("({text})"),
-                        _ => text,
+                        _ => operand(term, text),
                     })
                 };
                 Ok(format!("{} {symbol} {}", side(left)?, side(right)?))
@@ -404,10 +400,18 @@ impl Cx<'_> {
             Ok(if ty == Ty::Text && part {
                 format!("{}.as_str()", text.trim_start_matches('&'))
             } else {
-                text
+                operand(term, text)
             })
         };
         Ok(format!("{} {symbol} {}", side(left)?, side(right)?))
+    }
+}
+
+/// `text`, which says `term`, beside an operator or in front of a method: an `if` there would end the statement.
+fn operand(term: &Term, text: String) -> String {
+    match term {
+        Term::If(..) | Term::Let(..) | Term::Match(..) => format!("({text})"),
+        _ => text,
     }
 }
 
