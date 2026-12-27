@@ -270,7 +270,7 @@ _test_proof_guard:
 # interval rules of `@osprey/bounded`, and the compiler's own C record arithmetic and constant folding ([MATH-CODE-RUST]), and the
 # checked arithmetic of every program ([MATH-CODE-LLVM]). Each imports the file
 # that the shipped code is generated from.
-.PHONY: _test_overwatch_proofs _test_interval_proofs _test_layout_proofs _test_fold_proofs _test_checked_math_proofs _test_divisor_math_proofs _test_arc_count_proofs _test_list_rules_proofs
+.PHONY: _test_overwatch_proofs _test_interval_proofs _test_layout_proofs _test_fold_proofs _test_checked_math_proofs _test_divisor_math_proofs _test_arc_count_proofs _test_list_rules_proofs _test_process_rules_proofs
 _test_overwatch_proofs:
 	bash scripts/proof/source-proofs.sh overwatch src/osprey/packages/overwatch/src/score_math.lean ScoreMathProofs.lean
 	$(call with_proofs,overwatch)/proof-guard.sh --audit _test_overwatch_proofs
@@ -280,7 +280,13 @@ _test_list_rules_proofs:
 	bash scripts/proof/source-proofs.sh list-rules src/toolchain/compiler/runtime/list_rules.lean ListRulesProofs.lean Int64Facts.lean
 	bash scripts/proof/source-breaks.sh list-rules src/toolchain/compiler/runtime/list_rules.lean ListRulesProofs.lean scripts/proof/list-rules-breaks.txt
 	$(call with_proofs,list-rules)/proof-guard.sh --audit _test_list_rules_proofs
-	bash scripts/proof/list-rules-agree.sh
+	bash scripts/proof/rules-agree.sh list_rules osp_list_ OSP_LIST_RULE 100000
+# The process table's, the watchdog's, spawnArgv's and runArgv's rules, held the same way.
+_test_process_rules_proofs:
+	bash scripts/proof/source-proofs.sh process-rules src/toolchain/compiler/runtime/process_rules.lean ProcessRulesProofs.lean Int64Facts.lean
+	bash scripts/proof/source-breaks.sh process-rules src/toolchain/compiler/runtime/process_rules.lean ProcessRulesProofs.lean scripts/proof/process-rules-breaks.txt
+	$(call with_proofs,process-rules)/proof-guard.sh --audit _test_process_rules_proofs
+	bash scripts/proof/rules-agree.sh process_rules osp_ OSP_PROCESS_RULE 20000
 _test_interval_proofs:
 	bash scripts/proof/source-proofs.sh intervals src/osprey/packages/bounded/src/interval_math.lean IntervalMathProofs.lean Int64Facts.lean
 	$(call with_proofs,intervals)/proof-guard.sh --audit _test_interval_proofs
@@ -332,7 +338,7 @@ _test_tictactoe_proof: $(PROOF_BATCH_TARGETS)
 # verification of emitted ownership, Perceus ARC runtime, ARC codegen, checked
 # arithmetic safety, and fiber lifetime code (requires mlir-translate & mlir-opt).
 # One target per gate, so CI splits them over jobs: make _test_gate_arc-ir-lean.
-IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean host-rules-ir-lean process-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean fiber-ir-lean deadline-ir-lean deadline-runtime-ir-lean deadline-release-ir-lean tco-inline-ir-lean loop-records-ir-lean list-fusion-ir-lean short-circuit-ir-lean any-inside-ir-lean llvm-table runtime-table effect-function
+IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean host-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean fiber-ir-lean deadline-ir-lean deadline-runtime-ir-lean deadline-release-ir-lean tco-inline-ir-lean loop-records-ir-lean list-fusion-ir-lean short-circuit-ir-lean any-inside-ir-lean llvm-table runtime-table effect-function
 # The try-finally and deadline gates prove the garbage-collected build of their programs too. Each build is a module of the same
 # name in a folder of its own, so the guard questions those proofs apart. The ARC gate proves a second module, the
 # counters of live objects, which the guard questions apart too.
@@ -372,9 +378,6 @@ _test_runtime_ir:
 _test_gate_host-rules-ir-lean: $(PROOF_BATCH_TARGETS) _test_runtime_ir
 	bash scripts/proof/host-rules-ir-lean.sh "$(abspath $(BIN))"
 	$(call with_proofs,host-rules-ir-lean/emitted)/proof-guard.sh --audit _test_gate_host-rules-ir-lean EmittedHostRt
-_test_gate_process-rules-ir-lean: $(PROOF_BATCH_TARGETS)
-	bash scripts/proof/process-rules-ir-lean.sh "$(abspath $(BIN))"
-	$(call with_proofs,process-rules-ir-lean/emitted)/proof-guard.sh --audit _test_gate_process-rules-ir-lean EmittedProcessRt
 _test_gate_arc-codegen-ir-lean: $(PROOF_BATCH_TARGETS)
 	ARC_CODEGEN_PART=proofs bash scripts/proof/arc-codegen-ir-lean.sh "$(abspath $(BIN))"
 	$(call with_proofs,arc-codegen-ir-lean/emitted)/proof-guard.sh --audit _test_gate_arc-codegen-ir-lean EmittedArcCodegenMod
