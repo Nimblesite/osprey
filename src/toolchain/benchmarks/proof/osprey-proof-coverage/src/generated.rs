@@ -7,6 +7,7 @@
 
 use crate::answers;
 use crate::breaks;
+use crate::c_source;
 use crate::called::Calls;
 use crate::gates::{declarations, read, Declaration};
 use crate::manifest::{self, Entry};
@@ -76,8 +77,11 @@ fn is_lean(file: &Path) -> bool {
 /// The definitions of the Lean source `file` that a program can run, by the same
 /// measure as the score: nothing refused them because nothing calls them.
 pub(crate) fn that_run(repo: &Path, file: &str) -> Result<Vec<String>, String> {
+    let folder = Path::new(file).parent().unwrap_or(Path::new(""));
     let dir = file.split_once("/src/").map_or("", |(before, _)| before);
-    let functions = if file.starts_with(PACKAGES) {
+    let functions = if folder == Path::new(crate::cli::RUNTIME_DIR) {
+        crate::units::c_library(repo, &repo.join(folder), &[])?.functions
+    } else if file.starts_with(PACKAGES) {
         package(repo, &repo.join(dir))?.functions
     } else {
         crate::units::rust_crate(repo, &repo.join(dir))?.functions
@@ -90,7 +94,7 @@ pub(crate) fn that_run(repo: &Path, file: &str) -> Result<Vec<String>, String> {
         .filter(|name| {
             functions.iter().any(|f| {
                 f.file == file
-                    && (f.name == *name || f.name == snake_case(name))
+                    && [name.clone(), snake_case(name), constant_case(name)].contains(&f.name)
                     && !f.because.iter().any(|b| b == UNCALLED)
             })
         })
@@ -120,32 +124,108 @@ pub fn rust(repo: &Path, crate_dir: &Path, files: &[PathBuf]) -> Result<Vec<Func
         .filter(|e| e.kind == manifest::SOURCE && e.path.starts_with(&inside))
     {
         let text = read(&repo.join(&source.path))?;
-        let proven = definitions(
+        let module = stem(&source.path);
+        // A source written with LLVM's operations becomes IR that the compiler
+        // puts in every program, and not a Rust function.
+        let (written, spelled): (Vec<(String, u64)>, fn(&str) -> String) =
+            if let Ok(ir) = osprey_lean::generate_llvm(&source.path, &text) {
+                (rust_source::constants(&ir)?, constant_case)
+            } else {
+                let rust =
+                    osprey_lean::generate_rust(&source.path, &text).map_err(|e| e.to_string())?;
+                let all = rust_source::parse(&rust)?.functions;
+                (
+                    all.into_iter().map(|d| (d.name, d.lines)).collect(),
+                    snake_case,
+                )
+            };
+        let from = definitions(
             repo,
             (&source.path, &text),
             &manifest,
-            (&calls, stem(&source.path), snake_case),
+            (&calls, module, spelled),
         )?;
-        let emitted = osprey_lean::generate_rust(&source.path, &text).map_err(|e| e.to_string())?;
-        for definition in rust_source::parse(&emitted)?.functions {
-            let mut from = proven
-                .iter()
-                .filter(|f| snake_case(&f.name) == definition.name);
-            let origin = match (from.next(), from.next()) {
-                (Some(one), None) => Some(one),
-                // Two Lean names that become one Rust name: a theorem about one
-                // of them says nothing certain about the code.
-                _ => None,
-            };
-            let mut function = origin
-                .cloned()
-                .unwrap_or_else(|| Function::new(String::new(), &source.path, 0, Vec::new()));
-            function.name = definition.name;
-            function.lines = definition.lines;
-            functions.push(function);
-        }
+        functions.extend(as_written(&source.path, &from, written, spelled));
     }
     Ok(functions)
+}
+
+/// The functions of the C library `dir` that its build generates from Lean,
+/// measured as the C that Clang compiles. `callers` are the library's sources.
+///
+/// # Errors
+/// When a source cannot be read or generates nothing.
+pub fn c(repo: &Path, dir: &Path, callers: &[PathBuf]) -> Result<Vec<Function>, String> {
+    if !repo.join(manifest::MANIFEST).is_file() {
+        return Ok(Vec::new());
+    }
+    let manifest = manifest::load(repo)?;
+    let mut called = Vec::new();
+    for file in callers {
+        called.extend(c_source::calls(&read(file)?));
+    }
+    let inside = format!("{}/", relative(repo, dir));
+    let mut functions = Vec::new();
+    for source in manifest
+        .iter()
+        .filter(|e| e.kind == manifest::SOURCE && e.path.starts_with(&inside))
+    {
+        let text = read(&repo.join(&source.path))?;
+        let lean = osprey_lean::Lean::read(&source.path, &text).map_err(|e| e.to_string())?;
+        let style = osprey_lean::CStyle {
+            prefix: "",
+            qualifier: "static inline",
+        };
+        let written: Vec<(String, u64)> =
+            c_source::definitions(&lean.c(style).map_err(|e| e.to_string())?)
+                .into_iter()
+                .map(|d| (d.name, d.lines))
+                .collect();
+        let mut calls = Calls::default();
+        calls.c(lean.name(), &written, &called);
+        let from = definitions(
+            repo,
+            (&source.path, &text),
+            &manifest,
+            (&calls, lean.name(), snake_case),
+        )?;
+        functions.extend(as_written(&source.path, &from, written, snake_case));
+    }
+    Ok(functions)
+}
+
+/// Whether a build wrote this C from a Lean source. Its functions are counted
+/// from that source, built or not.
+pub(crate) fn is_written_c(text: &str) -> bool {
+    text.lines().next().is_some_and(|line| {
+        line.starts_with("// Generated from ") && line.contains(" by osprey-lean ")
+    })
+}
+
+/// Each function that was `written`, with the proof of the definition in `from`
+/// that it was written from. One that the generator adds has none.
+fn as_written(
+    file: &str,
+    from: &[Function],
+    written: Vec<(String, u64)>,
+    spelled: fn(&str) -> String,
+) -> Vec<Function> {
+    let one = |(name, lines): (String, u64)| {
+        let mut origins = from.iter().filter(|f| spelled(&f.name) == name);
+        let origin = match (origins.next(), origins.next()) {
+            (Some(one), None) => Some(one),
+            // Two Lean names that are written as one: a theorem about one of
+            // them says nothing certain about the code.
+            _ => None,
+        };
+        let mut function = origin
+            .cloned()
+            .unwrap_or_else(|| Function::new(String::new(), file, 0, Vec::new()));
+        function.name = name;
+        function.lines = lines;
+        function
+    };
+    written.into_iter().map(one).collect()
 }
 
 /// The module that a build script names after its Lean source.
@@ -164,6 +244,11 @@ fn snake_case(name: &str) -> String {
         spelled.push(c.to_ascii_lowercase());
     }
     spelled
+}
+
+/// `addSigned` as the constant that holds its IR: `ADD_SIGNED`.
+fn constant_case(name: &str) -> String {
+    snake_case(name).to_ascii_uppercase()
 }
 
 /// The editor extension's own source, one entry for each file. Nothing
@@ -240,7 +325,7 @@ fn definitions(
         return Ok(functions);
     }
     let broken = breaks::of(&plain).map_err(|e| format!("{file}: {e}"))?;
-    let mut known = Vec::new();
+    let (mut known, mut unsigned) = (Vec::new(), Vec::new());
     // Which gate proves what matters for compiled code only.
     let counted = Counted::load(repo, &[])?;
     for proof in &proofs {
@@ -248,10 +333,13 @@ fn definitions(
         let sound = answers::general(repo, module)?;
         let made_false = breaks::contradicted(repo, module)?;
         for one in made_false {
-            if sound.contains(&one.theorem) && counted.standing(&proof.path, &one.theorem)?.counts()
-            {
-                known.push(one);
+            if !sound.contains(&one.theorem) {
+                continue;
             }
+            if counted.standing(&proof.path, &one.theorem)?.counts() {
+                known.push(one.clone());
+            }
+            unsigned.push(one);
         }
     }
     let runs = calls.reach(module, &defined, spelled);
@@ -264,9 +352,14 @@ fn definitions(
             .chain(proofs.iter().map(|proof| proof.path.clone()))
             .collect();
         let name = function.name.clone();
-        breaks::hold(function, &breaks::names(&broken, &name), &known, &name);
+        let its = breaks::names(&broken, &name);
+        let mut if_signed = function.clone();
+        breaks::hold(&mut if_signed, &its, &unsigned, &name);
+        breaks::hold(function, &its, &known, &name);
         if !runs {
             function.refuse(UNCALLED.to_owned());
+        } else if !function.verified() {
+            function.unsigned = if_signed.proofs;
         }
     }
     Ok(functions)

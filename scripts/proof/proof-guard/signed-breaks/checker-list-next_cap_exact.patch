@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/list_rules.lean
++++ b/src/toolchain/compiler/runtime/list_rules.lean
+@@ -74,7 +74,7 @@
+ /-- The next capacity of a flat list, or 0 when it may not grow. -/
+ def flatNextCap (cap : Int64) : Int64 :=
+   if cap <= 0 then flatInitCap
+-  else if cap < flatQuadLimit then cap * 4
++  else if cap < flatQuadLimit then cap * 3
+   else if cap <= flatMaxCap then cap * 2
+   else 0
+ 
