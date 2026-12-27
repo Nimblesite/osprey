@@ -45,6 +45,13 @@ pub fn check(repo: &Path, gates: &[Gate], reports: &[Report]) -> Result<(), Stri
             .filter(|f| f.proved_by(&gate.name))
             .map(|f| f.name.clone())
             .collect();
+        if proved.is_empty() {
+            disagreements.push(format!("{}: its run proved no function", gate.name));
+        }
+        // No function of the report may rest on it.
+        if gate.for_windows() {
+            proved.clear();
+        }
         proved.sort();
         proved.dedup();
         counted.sort();
@@ -60,9 +67,6 @@ pub fn check(repo: &Path, gates: &[Gate], reports: &[Report]) -> Result<(), Stri
                 "{}: its run proved {symbol} but the measure does not count it",
                 gate.name
             ));
-        }
-        if proved.is_empty() {
-            disagreements.push(format!("{}: its run proved no function", gate.name));
         }
     }
     if disagreements.is_empty() {

@@ -12,6 +12,8 @@ packages=(
 # hash_of FILE: its SHA-256. macOS has no sha256sum.
 hash_of() { if command -v sha256sum > /dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
 mkdir -p "$out"
+exec 9> "$out/lock"
+! command -v flock > /dev/null || flock 9
 for package in "${packages[@]}"; do
   read -r name sha <<< "$package"
   file="mingw-w64-ucrt-x86_64-$name-$version-any.pkg.tar.zst"
@@ -19,6 +21,9 @@ for package in "${packages[@]}"; do
     curl -fsSL --retry 5 --retry-all-errors -o "$out/$file" "https://repo.msys2.org/mingw/ucrt64/$file"
   fi
   [ "$(hash_of "$out/$file")" = "$sha" ] || { echo "windows-headers: $file is not the pinned package" >&2; exit 1; }
+  # Unpacked once: another check may be reading them.
+  [ ! -f "$out/$name.$sha" ] || continue
   zstd -dcq "$out/$file" | tar -x -C "$out" ucrt64/include
+  touch "$out/$name.$sha"
 done
 echo "$out/ucrt64/include"

@@ -205,12 +205,14 @@ fn compared<'a>(repo: &Path, gates: &'a [Gate]) -> Result<Vec<Compared<'a>>, Str
         let Some((file, ir)) = gate.runtime() else {
             continue;
         };
+        // The archives here are not for Windows: what builds that release is in `BUILDS`.
         let shipped: Vec<Module> = released
             .iter()
+            .filter(|_| !gate.for_windows())
             .filter(|m| Path::new(&m.source).file_name() == Path::new(file).file_name())
             .cloned()
             .collect();
-        if shipped.is_empty() {
+        if shipped.is_empty() && !gate.for_windows() {
             return Err(format!(
                 "no release IR of {file} in {RELEASE_IR}; run scripts/proof/release-ir.sh first"
             ));

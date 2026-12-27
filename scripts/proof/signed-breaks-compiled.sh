@@ -33,7 +33,7 @@ broken_runtime() {
   cp -rs "$root/src/toolchain/compiler" "$dir/src/toolchain/"
   cp --remove-destination "$root/$changed" "$dir/$changed"
   (cd "$dir" && patch -sp1 -F0 < "$root/$patch") > "$dir/log" 2>&1 || void "its break does not apply to the code as it is"
-  release_ir "${OSPREY_PROOF_CLANG:-cc}" "$dir/shipped.ll" "$object" "$dir" 2> "$dir/log" || void "the broken code does not compile: $(why "$dir/log")"
+  subject_ir "$dir/shipped.ll" "$object" "$dir" 2> "$dir/log" || void "the broken code does not compile: $(why "$dir/log")"
 }
 
 # The IR that the broken compiler emits for the program of the gate.
