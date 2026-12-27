@@ -10,21 +10,43 @@ mod bounded;
 mod testkit;
 
 use std::io;
+use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
-/// Spawns and awaits fibers one after another, half answering ints and half
-/// strings, so only one is ever live.
-const FINISHED_FIBERS: &str = "fn ints(n) = range(0, n) |> fold(0, fn(sum, i) => wrapAdd(sum, await(spawn wrapAdd(i, 1))))\nfn texts(n) = range(0, n) |> fold(0, fn(sum, i) => wrapAdd(sum, length(await(spawn toString(i)))))\nprint(\"${ints(600000)} ${texts(600000)}\")\n";
-const FINISHED_FIBERS_ANSWER: &str = "180000300000 3488890\n";
+/// A program and the stdout it must print.
+type Answered = (String, String);
+
+/// Spawns and awaits `count` fibers one after another, half answering ints and
+/// half strings, so only one is ever live.
+fn finished_fibers(count: u64) -> Answered {
+    let half = count / 2;
+    let digits: usize = (0..half).map(|i| i.to_string().len()).sum();
+    (
+        format!("fn ints(n) = range(0, n) |> fold(0, fn(sum, i) => wrapAdd(sum, await(spawn wrapAdd(i, 1))))\nfn texts(n) = range(0, n) |> fold(0, fn(sum, i) => wrapAdd(sum, length(await(spawn toString(i)))))\nprint(\"${{ints({half})}} ${{texts({half})}}\")\n"),
+        format!("{} {digits}\n", half * (half + 1) / 2),
+    )
+}
+
 /// The same count of fibers for `--memory=ownership`, which refuses a string
 /// handed out of a fiber ([MEM-OWNERSHIP-STATIC]), so every one answers an int.
-const FINISHED_INT_FIBERS: &str = "fn ints(n) = range(0, n) |> fold(0, fn(sum, i) => wrapAdd(sum, await(spawn wrapAdd(i, 1))))\nprint(\"${ints(1200000)}\")\n";
-const FINISHED_INT_FIBERS_ANSWER: &str = "720000600000\n";
-/// What a program that keeps one finished fiber at a time may reach, a WASI
-/// host included: the runtime, a collector's slack and the threads still
-/// exiting, far below the 300 MiB a run that keeps all 1.2 million reached.
-const FINISHED_FIBERS_PEAK_MB: u64 = 64;
+fn finished_int_fibers(count: u64) -> Answered {
+    (
+        format!("fn ints(n) = range(0, n) |> fold(0, fn(sum, i) => wrapAdd(sum, await(spawn wrapAdd(i, 1))))\nprint(\"${{ints({count})}}\")\n"),
+        format!("{}\n", count * (count + 1) / 2),
+    )
+}
+
+/// What a program that keeps one finished fiber or channel at a time may reach, a
+/// WASI host included: the runtime, a collector's slack and the threads still
+/// exiting, far below the 300 MiB a run that keeps 1.2 million fibers reached.
+const FINISHED_PEAK_MB: u64 = 64;
+/// How many fibers a wasm32 program runs, all on its one thread.
+const WASM_FIBERS: u64 = 1_200_000;
+/// A native fiber is a thread, which costs far more than a wasm32 one. A quarter of
+/// the fibers under a quarter of the peak finds the same leak per fiber.
+const NATIVE_FIBERS: u64 = WASM_FIBERS / 4;
+const NATIVE_FIBERS_PEAK_MB: u64 = FINISHED_PEAK_MB / 4;
 
 /// [CONCURRENCY-FIBER-LIFETIME] [CONCURRENCY-WASM] A fiber nothing can await
 /// again is reclaimed with its record, result and synchronisation, in every
@@ -33,10 +55,19 @@ const FINISHED_FIBERS_PEAK_MB: u64 = 64;
 /// million sequential `await(spawn ...)` reached 330 MiB (#359).
 #[test]
 fn finished_fibers_are_reclaimed_in_every_backend() -> io::Result<()> {
-    reclaimed_in_every_backend(
+    reclaimed(
         "finished_fibers",
-        (FINISHED_FIBERS, FINISHED_FIBERS_ANSWER),
-        (FINISHED_INT_FIBERS, FINISHED_INT_FIBERS_ANSWER),
+        "native",
+        &finished_fibers(NATIVE_FIBERS),
+        &finished_int_fibers(NATIVE_FIBERS),
+        NATIVE_FIBERS_PEAK_MB,
+    )?;
+    reclaimed(
+        "finished_fibers",
+        "wasm32",
+        &finished_fibers(WASM_FIBERS),
+        &finished_int_fibers(WASM_FIBERS),
+        FINISHED_PEAK_MB,
     )
 }
 
@@ -56,28 +87,32 @@ const FINISHED_INT_CHANNELS_ANSWER: &str = "179999700000\n";
 /// `Channel(256)` reached 1.4 GiB under ARC and 1.8 GiB under the GC.
 #[test]
 fn finished_channels_are_reclaimed_in_every_backend() -> io::Result<()> {
-    reclaimed_in_every_backend(
-        "finished_channels",
-        (FINISHED_CHANNELS, FINISHED_CHANNELS_ANSWER),
-        (FINISHED_INT_CHANNELS, FINISHED_INT_CHANNELS_ANSWER),
-    )
+    let mixed = (FINISHED_CHANNELS.into(), FINISHED_CHANNELS_ANSWER.into());
+    let ints = (
+        FINISHED_INT_CHANNELS.into(),
+        FINISHED_INT_CHANNELS_ANSWER.into(),
+    );
+    for target in ["native", "wasm32"] {
+        reclaimed("finished_channels", target, &mixed, &ints, FINISHED_PEAK_MB)?;
+    }
+    Ok(())
 }
 
-/// A program and the stdout it must print.
-type Answered = (&'static str, &'static str);
-
-/// Runs `mixed` under GC and ARC (native and wasm32) and `ints`, its
-/// int-only twin, under ownership, each within [`FINISHED_FIBERS_PEAK_MB`].
-fn reclaimed_in_every_backend(stem: &str, mixed: Answered, ints: Answered) -> io::Result<()> {
-    let cases = [
-        ("gc", "native", mixed),
-        ("arc", "native", mixed),
-        ("ownership", "native", ints),
-        ("arc", "wasm32", mixed),
-        ("ownership", "wasm32", ints),
-    ];
+/// Runs `mixed` under ARC, and natively under the GC, and `ints`, its int-only
+/// twin, under ownership, each within `peak_mb` on `target`.
+fn reclaimed(
+    stem: &str,
+    target: &str,
+    mixed: &Answered,
+    ints: &Answered,
+    peak_mb: u64,
+) -> io::Result<()> {
+    let cases = [("gc", mixed), ("arc", mixed), ("ownership", ints)];
+    let backends = cases
+        .iter()
+        .filter(|(memory, _)| target == "native" || *memory != "gc");
     let mut wrong = Vec::new();
-    for (memory, target, (source, answer)) in cases {
+    for (memory, (source, answer)) in backends {
         let run = compiled_run(
             &format!("{stem}_{memory}_{target}"),
             source,
@@ -85,8 +120,8 @@ fn reclaimed_in_every_backend(stem: &str, mixed: Answered, ints: Answered) -> io
             target,
             PROGRAM_ONLY,
         )?;
-        let answered = run.code == Some(0) && run.stdout == answer;
-        if !answered || run.peak_mb > FINISHED_FIBERS_PEAK_MB {
+        let answered = run.code == Some(0) && run.stdout == *answer;
+        if !answered || run.peak_mb > peak_mb {
             wrong.push(failure(&format!("{memory}/{target}"), &run));
         }
     }
@@ -170,6 +205,30 @@ const PROGRAM_ONLY: bounded::Budget = bounded::Budget {
 /// The switches that make ARC and ownership report what is live at exit.
 const LEAK_REPORTS: [&str; 2] = ["OSPREY_ARC_DEBUG", "OSPREY_OWNERSHIP_DEBUG"];
 
+/// `program`, held on Linux to the first CPU this test may use. The programs here
+/// hand work from one thread to the next, and on a busy machine the scheduler lets
+/// each hand-over to another CPU wait: 100 thousand fibers took 51 s there and 2 s
+/// on one CPU, so a deadline would measure the load and not the runtime.
+fn on_one_cpu(program: &Path) -> io::Result<Command> {
+    if !cfg!(target_os = "linux") {
+        return Ok(Command::new(program));
+    }
+    let status = std::fs::read_to_string("/proc/self/status")?;
+    let cpu: String = status
+        .lines()
+        .find_map(|line| line.strip_prefix("Cpus_allowed_list:"))
+        .map(|list| {
+            list.trim()
+                .chars()
+                .take_while(char::is_ascii_digit)
+                .collect()
+        })
+        .ok_or_else(|| io::Error::other("/proc/self/status lists no CPU"))?;
+    let mut pinned = Command::new("taskset");
+    let _ = pinned.args(["-c", &cpu]).arg(program);
+    Ok(pinned)
+}
+
 /// Compiles `source` for `memory` and `target`, then runs only the program
 /// under its budget, so its peak is the program's own (a WASI host's for
 /// wasm32), never the compiler's, which `--run` keeps resident meanwhile.
@@ -209,7 +268,7 @@ fn compiled_run(
             .arg(&program);
         host
     } else {
-        let mut native = Command::new(&program);
+        let mut native = on_one_cpu(&program)?;
         let _ = native.envs(LEAK_REPORTS.map(|name| (name, "1")));
         native
     };

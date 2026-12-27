@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/crates/osprey-types/src/type_rules.lean b/src/toolchain/crates/osprey-types/src/type_rules.lean
+index 1eece4de..8f6f707f 100644
+--- a/src/toolchain/crates/osprey-types/src/type_rules.lean
++++ b/src/toolchain/crates/osprey-types/src/type_rules.lean
+@@ -31,7 +31,7 @@ def mapTypeVars (onVar : UInt32 → Ty) (ty : Ty) : Ty :=
+   | .con name args => .con name (mapEach onVar args)
+   | .fun params ret => .fun (mapEach onVar params) (mapTypeVars onVar ret)
+   | .record name fields => .record name (mapFields onVar fields)
+-  | .union name variants => .union name (mapEach onVar variants)
++  | .union name variants => .union name (.con name [] :: mapEach onVar variants)
+ termination_by structural ty
+ 
+ def mapEach (onVar : UInt32 → Ty) (types : List Ty) : List Ty :=
