@@ -93,7 +93,7 @@ static void t_alloc_sizes_oom(void) {
   CHECK(size_of(one) == 1u && rc_of(zero) == 1 && rc_of(min) == 1);
   CHECK(zero != neg && neg != min && min != one);
   osp_release(zero); osp_release(neg); osp_release(min); osp_release(one);
-  CHECK(osp_alloc((int64_t)1 << 62) == NULL); // no such address space
+  CHECK(osp_try_alloc((int64_t)1 << 62) == NULL); // no such address space
   CHECK(osp_try_alloc_tagged(INT64_MAX, OSP_MEM_RAW) == NULL);
   CHECK(osp_arc_calloc((size_t)1 << 40, 4096) == NULL);
   // uint32_t header `size` is the hard ceiling: oversize is REJECTED, never
@@ -166,12 +166,19 @@ static void emitted_noinit_block_refused(void) {
   g_refuse_malloc = 1;
   (void)osp_alloc_tagged_noinit((int64_t)REFUSED_BYTES, OSP_MEM_RAW);
 }
+static void emitted_raw_block_refused(void) {
+  g_refuse_malloc = 1;
+  (void)osp_alloc((int64_t)REFUSED_BYTES);
+}
+static void emitted_oversized_raw_block(void) { (void)osp_alloc((int64_t)UINT32_MAX + 1); }
 static void emitted_oversized_block(void) { (void)osp_alloc_tagged_noinit((int64_t)UINT32_MAX + 1, OSP_MEM_RAW); }
 static void emitted_empty_string_block(void) { (void)osp_alloc_tagged(0, OSP_MEM_STRING); }
 #define EMITTED_REFUSAL "osprey: allocation refused: compiled code request_bytes="
 static void t_emitted_allocation_never_null(void) {
   dies_naming(emitted_block_refused, EMITTED_REFUSAL "1048576", OSP_HEAP_EXHAUSTED_STATUS);
   dies_naming(emitted_noinit_block_refused, EMITTED_REFUSAL "1048576", OSP_HEAP_EXHAUSTED_STATUS);
+  dies_naming(emitted_raw_block_refused, EMITTED_REFUSAL "1048576", OSP_HEAP_EXHAUSTED_STATUS);
+  dies_naming(emitted_oversized_raw_block, EMITTED_REFUSAL "4294967296", OSP_HEAP_EXHAUSTED_STATUS);
   dies_naming(emitted_oversized_block, EMITTED_REFUSAL "4294967296", OSP_HEAP_EXHAUSTED_STATUS);
   dies_naming(emitted_empty_string_block, EMITTED_REFUSAL "0", OSP_HEAP_EXHAUSTED_STATUS);
 }
@@ -184,7 +191,7 @@ static void t_allocator_refusal(void) {
   CHECK(arc_wl_growth_bytes(SIZE_MAX) == 0);
   size_t live = osp_arc_live_objects();
   g_refuse_malloc = 1;
-  CHECK(osp_alloc((int64_t)REFUSED_BYTES) == NULL);
+  CHECK(osp_try_alloc((int64_t)REFUSED_BYTES) == NULL);
   CHECK(osp_try_alloc_tagged((int64_t)REFUSED_BYTES, OSP_MEM_RAW) == NULL);
   CHECK(osp_try_alloc_tagged_noinit((int64_t)REFUSED_BYTES, OSP_MEM_RAW) == NULL);
   CHECK(osp_arc_malloc(REFUSED_BYTES) == NULL);
@@ -257,7 +264,7 @@ static void t_heap_ceiling(void) {
   CHECK(peak <= limit && peak > limit - CEILING_BLOCK - OSP_ARC_HDR - OSP_POOL_GRAIN);
   g_heap_limit = limit;
   g_heap_peak = g_arc_resident;
-  CHECK(osp_alloc((int64_t)(2 * limit)) == NULL && osp_arc_malloc(2 * limit) == NULL);
+  CHECK(osp_try_alloc((int64_t)(2 * limit)) == NULL && osp_arc_malloc(2 * limit) == NULL);
   for (int i = 0; i < 128; i++) {
     osp_release(mk(CEILING_BLOCK, OSP_MEM_RAW)); // eight ceilings of garbage
   }

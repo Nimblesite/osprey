@@ -94,9 +94,12 @@ void osp_stack_guard_arm(void);
 // failure branch. `_noinit` is the twin described below.
 void *osp_try_alloc_tagged(int64_t size, int64_t meta);
 void *osp_try_alloc_tagged_noinit(int64_t size, int64_t meta);
-// [MEM-REFUSED-STOP] The same block for compiled code, which stores its fields
+void *osp_try_alloc(int64_t size);
+// [MEM-REFUSED-STOP] The same blocks for compiled code, which stores into them
 // with no branch for a refusal: never NULL. A refused block ends the run with
-// status 71 before anything is written (memory_refused.h).
+// status 71 before anything is written (memory_refused.h). `osp_alloc` is the
+// untagged one, for bytes with no children.
+void *osp_alloc(int64_t size);
 void *osp_alloc_tagged(int64_t size, int64_t meta);
 // Allocate tracked OSP_MEM_STRING bytes without tripping g_osp_has_nul_string;
 // string constructors call osp_mark_nul_string() only when writing an embedded NUL.

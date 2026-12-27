@@ -320,7 +320,8 @@ void *osp_alloc_tagged_noinit(int64_t size, int64_t meta) {
   return osp_alloc_for_compiled(osp_try_alloc_tagged_noinit(size, meta), size);
 }
 
-void *osp_alloc(int64_t size) { return osp_try_alloc_tagged(size, OSP_MEM_RAW); }
+void *osp_try_alloc(int64_t size) { return osp_try_alloc_tagged(size, OSP_MEM_RAW); }
+void *osp_alloc(int64_t size) { return osp_alloc_tagged(size, OSP_MEM_RAW); }
 
 // Full-collection hook: nothing to do — acyclic naive RC is already complete
 // (Bacon/Cheng/Rajan; TR §2.2).

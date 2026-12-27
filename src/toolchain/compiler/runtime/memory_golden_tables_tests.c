@@ -190,7 +190,7 @@ void ceiling_child(const char *mode) {
   if (strcmp(mode, "oversized") == 0) {
     void *small = osp_alloc((int64_t)CEILING_BLOCK);
     CHECK(small != NULL);
-    CHECK(osp_alloc((int64_t)(2 * CEILING_BYTES)) == NULL);
+    CHECK(osp_try_alloc((int64_t)(2 * CEILING_BYTES)) == NULL);
     CHECK(osp_arc_malloc(2 * CEILING_BYTES) == NULL);
     CHECK(osp_arc_calloc(CEILING_BYTES, 2) == NULL);
     CHECK(osp_arc_realloc(small, 2 * CEILING_BYTES) == NULL);
@@ -199,7 +199,7 @@ void ceiling_child(const char *mode) {
     void *edge = osp_alloc((int64_t)(CEILING_BYTES - 64)); // just under the whole ceiling
     CHECK(edge != NULL);
     osp_release(edge);
-    CHECK(osp_alloc((int64_t)CEILING_BYTES) == NULL); // its header pushes it over
+    CHECK(osp_try_alloc((int64_t)CEILING_BYTES) == NULL); // its header pushes it over
   }
   printf("filling\n");
   int parked = strcmp(mode, "parked") == 0;

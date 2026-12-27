@@ -184,14 +184,14 @@ static void check_string_keeps_length_and_bytes(int direct, int64_t length, char
 // [MEM-REFUSED-STOP] Compiled code stores into its block with no branch for a
 // refusal, so both of its entries end the run with the memory status, naming
 // the request, for every size the heap refuses; nothing is handed back.
-static int compiled_refusal_status(int noinit, int64_t size, int64_t meta) {
+static int compiled_refusal_status(int entry, int64_t size, int64_t meta) {
   int status = 0;
   (void)fflush(NULL);
   pid_t child = fork();
   CHECK(child >= 0);
   if (child == 0) {
     (void)fclose(stderr);
-    void *block = noinit ? osp_alloc_tagged_noinit(size, meta) : osp_alloc_tagged(size, meta);
+    void *block = entry == 2 ? osp_alloc(size) : entry ? osp_alloc_tagged_noinit(size, meta) : osp_alloc_tagged(size, meta);
     _exit(block == NULL ? 2 : 0); // reached only when the entry returned
   }
   CHECK(waitpid(child, &status, 0) == child);
@@ -203,6 +203,8 @@ void t_compiled_refusal_stops(void) {
     CHECK(compiled_refusal_status(i % 2, refused[i / 2], OSP_MEM_STRING) == 71);
   }
   CHECK(compiled_refusal_status(0, 24, OSP_MEM_RAW) == 0 && compiled_refusal_status(1, 9, OSP_MEM_STRING) == 0);
+  CHECK(compiled_refusal_status(2, 24, OSP_MEM_RAW) == 0 && compiled_refusal_status(2, -1, OSP_MEM_RAW) == 0);
+  if (SIZE_MAX < INT64_MAX) CHECK(compiled_refusal_status(2, INT64_MAX, OSP_MEM_RAW) == 71);
 }
 
 // [PORT-STRING-NUL-OWNERSHIP] a STRING block's extent is its allocation minus

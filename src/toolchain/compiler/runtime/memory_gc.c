@@ -369,12 +369,11 @@ static void *gc_managed_alloc(size_t size, uint32_t flags) {
 // --- public ABI --------------------------------------------------------------
 // Implements the [MEM-BACKENDS] C interface (docs/specs/compiler/0018-MemoryManagement.md §Custom Managers).
 
-void *osp_alloc(int64_t size) {
-  if (size > 0 && (uint64_t)size > SIZE_MAX) {
-    return NULL;
-  }
+void *osp_try_alloc(int64_t size) {
+  if (size > 0 && (uint64_t)size > SIZE_MAX) return NULL;
   return gc_alloc(size > 0 ? (size_t)size : 0, 0);
 }
+void *osp_alloc(int64_t size) { return osp_alloc_for_compiled(osp_try_alloc(size), size); }
 
 // Link anchor (memory_hooks.h): main calls this so an allocation-free program
 // still extracts this object. The collector arms lazily; only the runner watch starts here.
