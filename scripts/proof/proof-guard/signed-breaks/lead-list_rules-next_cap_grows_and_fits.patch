@@ -1,5 +1,5 @@
 diff --git a/src/toolchain/compiler/runtime/list_rules.lean b/src/toolchain/compiler/runtime/list_rules.lean
-index cbad608..c74ffec 100644
+index 46830e1..2b82972 100644
 --- a/src/toolchain/compiler/runtime/list_rules.lean
 +++ b/src/toolchain/compiler/runtime/list_rules.lean
 @@ -74,7 +74,7 @@ def canFillFlat (sameMade isScalar isFlat : Bool) (own len cap : Int64) : Bool :

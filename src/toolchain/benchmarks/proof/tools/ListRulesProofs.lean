@@ -306,17 +306,32 @@ theorem concat_flat_stays_inside (sameMade isScalar isFlat : Bool)
 /-- If false: a program looping over a long list reads past the chunk it holds, and gets another object's bytes or
     crashes, or is told an element is there when it is not.
 
-    ASSUMED, and checked by no code: `j` is the physical place of an element of the list (`offset ≤ j < stop`), and
-    `chunk_of` returned the leaf that holds it (`first ≤ j < first + 32`).
+    ASSUMED, and checked by no code: the tail chunk holds at most 32 elements (`stop - tail ≤ 32`), and the leaf
+    `chunk_of` returns is the one whose slot 0 is at the start it computed. So this does not say the elements in the
+    run are the right ones.
 
     The run of a tree chunk that `osprey_list_read_chunk` hands a loop holds the element asked for, and lies inside
-    both the list and the chunk. -/
-theorem chunk_run_holds (first offset stop j : Int64) (low : 0 ≤ offset.toInt) (inList : offset.toInt ≤ j.toInt)
-    (before : j.toInt < stop.toInt) (size : stop.toInt ≤ 2 ^ 62) (leafLow : first.toInt ≤ j.toInt)
-    (leafHigh : j.toInt < first.toInt + 32) :
+    both the list and the 32-slot chunk. -/
+theorem chunk_run_holds (j tail offset stop : Int64) (low : 0 ≤ offset.toInt) (inList : offset.toInt ≤ j.toInt)
+    (before : j.toInt < stop.toInt) (size : stop.toInt ≤ 2 ^ 62) (tailLow : 0 ≤ tail.toInt)
+    (tailSmall : stop.toInt - tail.toInt ≤ 32) :
+    let first := chunkStart j tail
     offset.toInt ≤ (chunkFrom first offset).toInt ∧ first.toInt ≤ (chunkFrom first offset).toInt ∧
     (chunkFrom first offset).toInt ≤ j.toInt ∧ j.toInt < (chunkTo first stop).toInt ∧
     (chunkTo first stop).toInt ≤ stop.toInt ∧ (chunkTo first stop).toInt ≤ first.toInt + 32 := by
+  intro first
+  have inChunk : 0 ≤ first.toInt ∧ first.toInt ≤ j.toInt ∧ j.toInt < first.toInt + 32 := by
+    show 0 ≤ (chunkStart j tail).toInt ∧ (chunkStart j tail).toInt ≤ j.toInt ∧
+      j.toInt < (chunkStart j tail).toInt + 32
+    unfold chunkStart branch
+    split <;> rename_i h <;> rw [ge_iff_le, Int64.le_iff_toInt_le] at h
+    · omega
+    · have q : (j / 32).toInt = j.toInt / 32 := by
+        rw [toInt_div (by rw [leaf]; decide), leaf, Int.tdiv_eq_ediv_of_nonneg (by omega)]
+      have block : (j / 32 * 32).toInt = j.toInt / 32 * 32 := by
+        rw [toInt_mul (by unfold Fits; rw [q, leaf]; omega), q, leaf]
+      rw [block]; omega
+  obtain ⟨firstLow, leafLow, leafHigh⟩ := inChunk
   have left : (stop - first).toInt = stop.toInt - first.toInt := by
     rw [Int64.toInt_sub, Int.bmod_eq_of_le] <;> omega
   have next : (first + 32).toInt = first.toInt + 32 := by

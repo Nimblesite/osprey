@@ -98,6 +98,9 @@ def canConcatFlatInPlace (sameMade isScalar isFlat : Bool)
     if bLen <= spare then 1 else if bLen <= room then 2 else 0
   else 0
 
+/-- The physical index of slot 0 of the chunk that holds `j`: the tail's start, or the 32-slot block's. -/
+def chunkStart (j tail : Int64) : Int64 := if j >= tail then tail else j / branch * branch
+
 /-- The first slot of a tree chunk that is the list's own: the chunk's first, or the list's first if that is later. -/
 def chunkFrom (first offset : Int64) : Int64 := if first > offset then first else offset
 

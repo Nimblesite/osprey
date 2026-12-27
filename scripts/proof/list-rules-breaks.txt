@@ -38,3 +38,4 @@ first-cap-empty          | s/^def flatInitCap : Int64 := 64/def flatInitCap : In
 quad-limit-overflows     | s/^def flatQuadLimit : Int64 := 4096/def flatQuadLimit : Int64 := 2147483648/
 chunk-before-the-list    | s/if first > offset then first else offset/first/
 chunk-past-the-end       | s/if stop - first < branch then stop else first \+ branch/first \+ branch/
+chunk-start-past-the-element | s/then tail else j \/ branch \* branch/then tail else j \/ branch * branch + branch/

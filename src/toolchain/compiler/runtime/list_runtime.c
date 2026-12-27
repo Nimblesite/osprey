@@ -370,12 +370,12 @@ append_take_owned_slow(OspreyList *l, int64_t v, int em, OspreyList **made) {
   }
   if (l != NULL && l == *made) {
     if (em == 0 && l->shift == OSP_LIST_FLAT) {
-      OspreyList *grown = flat_append_take_owned_slow(l, v);
+      OspreyList *grown = flat_append_take_owned_slow(l, v, l == *made);
       if (grown != NULL) return *made = grown;
     } else if (em == l->elem_managed && l->shift >= 0) {
       int64_t own = osp_list_get_own(l);
-      if (osp_list_can_fill_tail(true, true, true, own, l->tail_count)) return fill_tail(l, v, em);
-      if (osp_list_can_append_chunk(true, true, true, own, l->tail_count) &&
+      if (osp_list_can_fill_tail(l == *made, true, true, own, l->tail_count)) return fill_tail(l, v, em);
+      if (osp_list_can_append_chunk(l == *made, true, true, own, l->tail_count) &&
           append_chunk(l, v, 1)) {
         return l;
       }
@@ -388,7 +388,7 @@ OspreyList *osprey_list_append_take_owned(OspreyList *l, int64_t v, int em, Ospr
   if (__builtin_expect(l != NULL && l == *made && em == 0, 1)) {
     int64_t own = osp_list_get_own(l);
     if (__builtin_expect(l->offset >= 0 &&
-                             osp_list_can_fill_flat(true, l->elem_managed == 0,
+                             osp_list_can_fill_flat(l == *made, l->elem_managed == 0,
                                                     l->shift == OSP_LIST_FLAT, own, l->length,
                                                     (int64_t)l->tail_count - l->offset),
                          1)) {
@@ -396,7 +396,7 @@ OspreyList *osprey_list_append_take_owned(OspreyList *l, int64_t v, int em, Ospr
       return l;
     }
     int32_t tc = l->tail_count;
-    if (osp_list_can_fill_tail(true, l->elem_managed == 0, l->shift >= 0, own, tc) &&
+    if (osp_list_can_fill_tail(l == *made, l->elem_managed == 0, l->shift >= 0, own, tc) &&
         tc != tail_room_for(l->root, tc)) {
       l->tail->slots[tc] = v;
       l->tail_count = tc + 1;
