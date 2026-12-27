@@ -74,9 +74,9 @@ def forceMemLight : Mem → (Mem → β) → β
 
 def forceSt (s : St) (k : St → β) : β :=
   match s with
-  | ⟨mem, log, emptyList, rodata⟩ =>
+  | ⟨mem, log, emptyList, rodata, room⟩ =>
     forceMemLight mem fun mem => forceLogHead log fun log =>
-      forceOptNat emptyList fun emptyList => k ⟨mem, log, emptyList, rodata⟩
+      forceOptNat emptyList fun emptyList => k ⟨mem, log, emptyList, rodata, room⟩
 
 theorem forceNat_eq (n : Nat) (k : Nat → β) : forceNat n k = k n := by
   cases n <;> rfl

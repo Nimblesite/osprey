@@ -115,6 +115,15 @@ def strCompareCall (left right : Val) : M Val := do
   | some _, none => pure (.int 1)
   | some a, some b => pure (.int (cmpBytes a b))
 
+/-- A new heap string of `size` bytes holding `bytes`. Where the heap has no
+    room the string runtime answers a null string (`osp_string_alloc_internal`,
+    `string_runtime.c`); the run ends here with `.memoryNull`, because this
+    description does not say what compiled code does with that NULL. -/
+def heapStr (size : Nat) (bytes : List Nat) : M Val := do
+  roomOrNull
+  let blk ← allocBlk true size 0 [] (.str bytes)
+  pure (.ptr blk 0)
+
 /-- `osp_string_concat`: returns `NULL` if either input is `NULL`, else
     allocates a fresh heap `.str` holding `left ++ right` (`string_runtime.c:76`). -/
 def strConcatCall (left right : Val) : M Val := do
@@ -122,8 +131,7 @@ def strConcatCall (left right : Val) : M Val := do
   | some a, some b =>
     let combined := a ++ b
     forceNat (combined.length + 1) fun sz => do
-      let blk ← allocBlk true sz 0 [] (.str combined)
-      pure (.ptr blk 0)
+      heapStr sz combined
   | _, _ => pure (.int 0)
 
 def collectStrParts (partsBlk : Nat) (off : Nat) : Nat → M (List Nat)
@@ -144,20 +152,17 @@ def collectStrParts (partsBlk : Nat) (off : Nat) : Nat → M (List Nat)
     (`string_runtime.c:89`). -/
 def strConcatPartsCall (count : Int) (parts : Val) : M Val :=
   if intLe count 0 then do
-    let blk ← allocBlk true 1 0 [] (.str [])
-    pure (.ptr blk 0)
+    heapStr 1 []
   else match parts with
   | .int 0 => do
-    let blk ← allocBlk true 1 0 [] (.str [])
-    pure (.ptr blk 0)
+    heapStr 1 []
   | .ptr partsBlk 0 => do
     let pb ← liveBlk .useAfterFree partsBlk
     forceNat count.toNat fun n =>
       if Nat.ble (n * 8) pb.size then do
         let combined ← collectStrParts partsBlk 0 n
         forceNat (combined.length + 1) fun sz => do
-          let blk ← allocBlk true sz 0 [] (.str combined)
-          pure (.ptr blk 0)
+          heapStr sz combined
       else fault .outOfBounds
   | _ => fault .badPointer
 
@@ -264,13 +269,18 @@ theorem strCompareCall_preserves (left right : Val) : Preserves (strCompareCall 
   apply Preserves.bind (readStrBytes_preserves _); intro b
   cases a <;> cases b <;> exact Preserves.pure _
 
+theorem heapStr_preserves (size : Nat) (bytes : List Nat) : Preserves (heapStr size bytes) := by
+  unfold heapStr
+  apply Preserves.bind roomOrNull_preserves; intro _
+  apply Preserves.bind (allocBlk_preserves _ _ _ _ _); intro _; exact Preserves.pure _
+
 theorem strConcatCall_preserves (left right : Val) : Preserves (strConcatCall left right) := by
   unfold strConcatCall
   apply Preserves.bind (readStrBytes_preserves _); intro a
   apply Preserves.bind (readStrBytes_preserves _); intro b
   cases a <;> cases b <;> try exact Preserves.pure _
   dsimp only; rw [forceNat_eq]
-  apply Preserves.bind (allocBlk_preserves _ _ _ _ _); intro _; exact Preserves.pure _
+  exact heapStr_preserves _ _
 
 theorem collectStrParts_preserves (partsBlk : Nat) :
     ∀ off remaining, Preserves (collectStrParts partsBlk off remaining) := by
@@ -290,12 +300,12 @@ theorem collectStrParts_preserves (partsBlk : Nat) :
 theorem strConcatPartsCall_preserves (count : Int) (parts : Val) :
     Preserves (strConcatPartsCall count parts) := by
   unfold strConcatPartsCall; split
-  · apply Preserves.bind (allocBlk_preserves _ _ _ _ _); intro _; exact Preserves.pure _
+  · exact heapStr_preserves _ _
   · cases parts with
     | int v =>
       cases v with
       | ofNat n => cases n with
-        | zero => apply Preserves.bind (allocBlk_preserves _ _ _ _ _); intro _; exact Preserves.pure _
+        | zero => exact heapStr_preserves _ _
         | succ _ => exact Preserves.fault _
       | negSucc _ => exact Preserves.fault _
     | ptr pb off =>
@@ -305,7 +315,7 @@ theorem strConcatPartsCall_preserves (count : Int) (parts : Val) :
         dsimp only; rw [forceNat_eq]; split
         · apply Preserves.bind (collectStrParts_preserves _ _ _); intro _
           dsimp only; rw [forceNat_eq]
-          apply Preserves.bind (allocBlk_preserves _ _ _ _ _); intro _; exact Preserves.pure _
+          exact heapStr_preserves _ _
         · exact Preserves.fault _
       | succ _ => exact Preserves.fault _
     | pair _ _ | poison => exact Preserves.fault _

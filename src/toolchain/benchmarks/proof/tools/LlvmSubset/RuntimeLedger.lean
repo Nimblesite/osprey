@@ -14,6 +14,7 @@ macro "preserve" : tactic => `(tactic| repeat (first
   | with_reducible exact Preserves.fault _
   | with_reducible exact Preserves.lift _
   | with_reducible exact allocBlk_preserves _ _ _ _ _
+  | with_reducible exact roomOrStop_preserves
   | with_reducible exact emptyListSingleton_preserves
   | with_reducible exact currentMem_preserves
   | with_reducible exact liveBlk_preserves _ _
@@ -190,9 +191,11 @@ theorem allocated_preserves (size layout : Int) (cells : List (Nat × Val)) :
   split
   · exact Preserves.fault _
   · simp only [forceNat_eq, forceCellSpine_eq]
-    apply Preserves.bind (allocBlk_preserves _ _ _ _ _)
-    intro b
-    exact Preserves.pure _
+    split
+    · exact Preserves.fault _
+    · apply Preserves.bind roomOrStop_preserves; intro _
+      apply Preserves.bind (allocBlk_preserves _ _ _ _ _); intro b
+      exact Preserves.pure _
 
 theorem resolveList_preserves (source : Nat) : Preserves (resolveList source) := by
   unfold resolveList; preserve
@@ -205,9 +208,11 @@ theorem appendTo_preserves (source : Nat) (v : Val) (managed : Bool) (stored : N
   · split
     · split
       · apply Preserves.bind (touch_preserves _ _ _); intro _
+        apply Preserves.bind roomOrStop_preserves; intro _
         apply Preserves.bind (allocBlk_preserves _ _ _ _ _); intro _
         exact Preserves.pure _
       · apply Preserves.bind (Preserves.pure _); intro _
+        apply Preserves.bind roomOrStop_preserves; intro _
         apply Preserves.bind (allocBlk_preserves _ _ _ _ _); intro _
         exact Preserves.pure _
     · exact Preserves.fault _
@@ -269,6 +274,7 @@ theorem builderSeal_preserves (builder : Nat) : Preserves (builderSeal builder) 
     · apply Preserves.bind emptyListSingleton_preserves
       intro _
       exact Preserves.pure _
+    apply Preserves.bind roomOrStop_preserves; intro _
     · apply Preserves.bind (allocBlk_preserves _ _ _ _ _)
       intro _
       exact Preserves.pure _

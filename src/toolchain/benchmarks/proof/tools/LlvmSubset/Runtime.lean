@@ -205,11 +205,31 @@ def zeroedWords : Nat → Nat → List (Nat × Val)
 def zeroed (size : Nat) : List (Nat × Val) :=
   zeroedWords 0 size
 
+/-- The largest body the real allocators hand out (`OSP_ARC_MAX_BODY`). -/
+def largestBody : Int := 4294967295
+
+/-- The layout kind of a string block (`OSP_MEM_STRING`): the low byte of the layout. -/
+def stringKind : Nat := 7
+
+/-- Whether the real allocators refuse the request before they ask for memory:
+    a body over `largestBody`, or a string block of no bytes (`arc_request`,
+    `arc_alloc_string_tagged` in `memory_tracked_heap.h`). -/
+def refusedRequest (size : Int) (layout : Nat) : Bool :=
+  intLt largestBody size || (Nat.beq (layout - layoutMask layout * 256) stringKind && intLt size 1)
+
+/-- What the allocators compiled code calls do with a request (`osp_alloc`,
+    `osp_alloc_tagged`, `osp_alloc_tagged_noinit`). A refused request and a
+    heap with no room left end the run before anything is written: compiled
+    code has no branch for a refusal, and the runtime never hands it NULL
+    ([MEM-REFUSED-STOP], `osp_alloc_for_compiled` in `memory_refused.h`).
+    Nothing here assumes that an allocation succeeds. -/
 def allocated (size layout : Int) (cells : List (Nat × Val)) : M Val :=
   if intLt size 0 || intLt layout 0 then fault .badArguments else
     forceNat size.toNat fun sz =>
       forceNat layout.toNat fun ly =>
+        if refusedRequest size ly then fault .memoryStop else
         forceCellSpine cells fun cells => do
+          roomOrStop
           let b ← allocBlk true sz ly cells .raw
           pure (.ptr b 0)
 
@@ -231,6 +251,7 @@ def appendTo (source : Nat) (v : Val) (managed : Bool) (stored : Nat) : M Val :=
   | .list elems kind false =>
     if kind == managed || elems.isEmpty then do
       if !blk.immortal then touch source blk.cells (.list elems managed true) else pure ()
+      roomOrStop
       let b ← allocBlk true 0 stored [] (.list (elems ++ [v]) managed false)
       pure (.ptr b 0)
     else fault .badArguments
@@ -372,6 +393,7 @@ def builderSeal (builder : Nat) : M Val := do
       let e ← emptyListSingleton
       pure (.ptr e 0)
     else do
+      roomOrStop
       let b ← allocBlk true 0 0 [] (.list elems managed false)
       pure (.ptr b 0)
   | _ => fault .badPointer
@@ -408,6 +430,7 @@ def extRelease (fuel : Nat) : List Val → M Val
 
 def extListAppendOf : List Val → M Val
   | [.int 0, v, .int managed] => do
+    roomOrStop
     let b ← allocBlk true 0 0 [] (.list [v] (managed != 0) false)
     pure (.ptr b 0)
   | [.ptr source 0, v, .int managed] => appendTo source v (managed != 0) 0
@@ -430,6 +453,7 @@ def grownRun (source : Nat) : M Nat := do
 /-- `osprey_list_append_take`: `osprey_list_append_of`, consuming its source. -/
 def extListAppendTake (fuel : Nat) : List Val → M Val
   | [.int 0, v, .int managed] => do
+    roomOrStop
     let b ← allocBlk true 0 0 [] (.list [v] (managed != 0) false)
     pure (.ptr b 0)
   | [.ptr source 0, v, .int managed] => do
@@ -470,6 +494,7 @@ def extListElemManaged : List Val → M Val
 
 def extBuilderNewOf : List Val → M Val
   | [.int managed] => do
+    roomOrStop
     let b ← allocBlk true 0 0 [] (.builder [] (managed != 0))
     pure (.ptr b 0)
   | _ => fault .badArguments

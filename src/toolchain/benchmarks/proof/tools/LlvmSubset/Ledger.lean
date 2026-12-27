@@ -100,9 +100,7 @@ theorem runFn_preserves (m : Module) (fuel : Nat) :
     together for one function. -/
 theorem run_follows_ledger (m : Module) (fuel index : Nat) (args : List Val) (s next : St)
     (v : Val) (good : Good s) (ran : runFn m fuel index args s = .ok (v, next)) : Good next := by
-  have held := runFn_preserves m fuel index args
-  unfold Preserves at held
-  exact held s v next ran good
+  exact (runFn_preserves m fuel index args).follows s v next ran good
 
 /-- What the general theorem says of a function that is known to answer. `answers` is what a theorem about
     emitted code shows, for every input: the run ends, and what is observed of it is `result`. Then its log,
@@ -118,5 +116,47 @@ theorem answers_by_ledger {α : Type} (observe : Val × St → α) {result : α}
     obtain ⟨v, next⟩ := found
     rw [ran] at answers
     exact ⟨v, next, rfl, Except.ok.inj answers, (run_follows_ledger m fuel index args s next v good ran).clean⟩
+
+/-- [MEM-REFUSED-STOP] The general theorem about memory running out. For every
+    module the translator can write, every function, every argument list and
+    every start state: if a run answers from a heap with room for `room`
+    blocks, it took some number `used` of them, and from every heap with at
+    least `used` blocks it gives the same answer, and from every smaller heap
+    it ends out of room: the runtime ended the run before anything was
+    written for the refused block (`.memoryStop`), or a runtime function that
+    answers NULL did so and this description follows the run no further
+    (`.memoryNull`). No theorem that rests on this assumes that memory is
+    there. -/
+theorem run_for_every_heap (m : Module) (fuel index : Nat) (args : List Val) (s next : St) (room : Nat)
+    (v : Val) (ran : runFn m fuel index args (s.withRoom room) = .ok (v, next)) :
+    ∃ used, room = next.room + used ∧
+      (∀ spare, runFn m fuel index args (s.withRoom (spare + used)) = .ok (v, next.withRoom spare)) ∧
+      (∀ less, less < used → OutOfRoom (runFn m fuel index args (s.withRoom less))) :=
+  (runFn_preserves m fuel index args).metered s room v next ran
+
+/-- What `run_for_every_heap` says of a theorem about emitted code. Such a
+    theorem shows that what is observed of a run from one heap is `result`.
+    Where the observation does not look at the room and no faulting run is
+    observed as `result`, the same holds from EVERY heap, or the run ended out
+    of room. So the theorem assumes nothing about how much memory there is. -/
+theorem every_heap {α : Type} (observe : Except Fault (Val × St) → α) {result : α} {m : Module}
+    {fuel index : Nat} {args : List Val} {s : St} {room : Nat}
+    (blind : ∀ v t n, observe (.ok (v, t.withRoom n)) = observe (.ok (v, t)))
+    (answered : ∀ e, observe (.error e) ≠ result)
+    (seen : observe (runFn m fuel index args (s.withRoom room)) = result) (heap : Nat) :
+    observe (runFn m fuel index args (s.withRoom heap)) = result ∨
+      OutOfRoom (runFn m fuel index args (s.withRoom heap)) := by
+  cases ran : runFn m fuel index args (s.withRoom room) with
+  | error e => rw [ran] at seen; exact absurd seen (answered e)
+  | ok found =>
+    obtain ⟨v, next⟩ := found
+    rw [ran] at seen
+    obtain ⟨used, _, up, down⟩ := run_for_every_heap m fuel index args s next room v ran
+    cases Nat.lt_or_ge heap used with
+    | inl short => exact .inr (down heap short)
+    | inr enough =>
+      left
+      rw [← Nat.sub_add_cancel enough, up (heap - used), blind]
+      exact seen
 
 end LlvmSubset

@@ -174,6 +174,12 @@ inductive Fault where
   | outOfBounds | uninitialised | badPhi | noBlock | noFunction | unreachable
   | unsupported | badArguments | freeOfStack | freeInside | movedFrom | undefinedDivision
   | poison
+  -- The runtime ended the run because the heap refused a block
+  -- ([MEM-REFUSED-STOP], status 71). Nothing was written for that block.
+  | memoryStop
+  -- A runtime allocator that answers NULL for a refused block did so (the
+  -- string runtime). This description follows such a run no further.
+  | memoryNull
   deriving DecidableEq, Repr
 
 def natMax (a b : Nat) : Nat := if Nat.ble a b then b else a
