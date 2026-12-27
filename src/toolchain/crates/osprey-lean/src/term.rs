@@ -12,7 +12,7 @@ type Typed<T> = Result<(T, Ty), Refusal>;
 
 /// One value term, its type, and its exact `i64` value when it was written as
 /// a bare decimal integer literal (allowing `0 <= n` to coerce to `Int64`).
-type Val = (Expr, Ty, Option<i64>);
+pub(crate) type Val = (Expr, Ty, Option<i64>);
 
 /// Lean's binary operators, as `Init/Notation.lean` declares them: the
 /// fragment's operator, how tightly it binds and the least binding its right
@@ -292,7 +292,7 @@ impl Reader<'_> {
                 }
                 Ok((negated, Ty::Int64, None))
             }
-            Ty::Bool | Ty::UInt64 | Ty::Record(_) => {
+            Ty::Bool | Ty::UInt64 | Ty::Record(_) | Ty::Cells => {
                 Err(mismatch(place, ty, Ty::Float, "the operand of `-`"))
             }
         }
@@ -301,6 +301,7 @@ impl Reader<'_> {
     fn application(&mut self, expected: Option<Ty>) -> Result<Val, Refusal> {
         let place = self.place();
         let term = match self.head(expected)? {
+            Head::Value(term, Ty::Cells, _) => self.applied(term)?,
             Head::Value(term, ty, int_lit) => (term, ty, int_lit),
             Head::Function(function) => {
                 let (expr, ty) = self.call(place, function)?;
@@ -335,7 +336,7 @@ impl Reader<'_> {
         self.refuse(Code::MultilineApplication, fix)
     }
 
-    fn at_atom(&self) -> bool {
+    pub(crate) fn at_atom(&self) -> bool {
         self.at_name()
             || self.sym("(")
             || self.sym("{")
@@ -360,7 +361,11 @@ impl Reader<'_> {
             require(at, ty, want, "this argument")?;
             arguments.push(argument);
         }
-        if wanted.next().is_some() {
+        let missing = wanted.len();
+        if let Some(store) = self.store(&callee, &arguments).filter(|_| missing == 1) {
+            return Ok((store, Ty::Cells));
+        }
+        if missing > 0 {
             self.same_line()?;
             return Err(arity(place, &callee, params.len()));
         }
@@ -400,13 +405,15 @@ impl Reader<'_> {
         let callee = match ty {
             Ty::Float => op.float_callee(),
             Ty::Int64 | Ty::UInt64 => op.name(),
-            Ty::Bool | Ty::Record(_) => return Err(mismatch(first_at, ty, Ty::Float, op.name())),
+            Ty::Bool | Ty::Record(_) | Ty::Cells => {
+                return Err(mismatch(first_at, ty, Ty::Float, op.name()))
+            }
         };
         self.uses_builtin(place, callee)?;
         Ok((Expr::Call(callee.to_owned(), vec![a, b]), ty))
     }
 
-    fn argument(&mut self, expected: Option<Ty>) -> Result<Val, Refusal> {
+    pub(crate) fn argument(&mut self, expected: Option<Ty>) -> Result<Val, Refusal> {
         let place = self.place();
         match self.head(expected)? {
             Head::Value(term, ty, int_lit) => Ok((term, ty, int_lit)),
@@ -512,8 +519,8 @@ impl Reader<'_> {
             ((left.0, left.1), (right.0, right.1))
         };
         let ((left, left_ty), (right, right_ty)) = (left, right);
-        if matches!(left_ty, Ty::Record(_)) {
-            let fix = "compare the fields of a record, not the record";
+        if matches!(left_ty, Ty::Record(_) | Ty::Cells) {
+            let fix = "compare the fields of a record or single cells, not the whole";
             return Err(Refusal::at(Code::TypeMismatch, place, fix));
         }
         let op = match infix {
@@ -608,7 +615,7 @@ fn resolve_poly_pair(
     } else {
         (second.0, second.1)
     };
-    if matches!(a_ty, Ty::Bool | Ty::Record(_)) {
+    if matches!(a_ty, Ty::Bool | Ty::Record(_) | Ty::Cells) {
         return Err(Refusal::at(
             Code::TypeMismatch,
             first_at,

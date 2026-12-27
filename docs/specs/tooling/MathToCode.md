@@ -76,7 +76,22 @@ The reader checks what it reads: every name resolves, every call has its declare
 
 `structure Name where` holds `Int64`, `UInt64` and `Bool` fields. A definition takes and returns one by value, reads a field as `s.f`, and builds one as `{ f := v, … }` with every field, or as `{ s with f := v }` from a named value. Only the C target writes records, as a struct with the same fields in the same order. The other targets refuse the module.
 
-**Status:** the generator writes them. No shipped source uses one yet, and `c_cases.lean` doesn't cover them yet.
+**Status:** the generator writes them. `channel_rules.lean` ships one. `c_cases.lean` doesn't cover them yet.
+
+### Cells [MATH-CODE-CELLS]
+
+`Int64 → Int64` is a row of words read by number: a parameter or a record's field, and in C a pointer to the first word. `cells n` reads cell `n`. A store is a definition of exactly this shape, whatever its names:
+
+```lean
+def stored (cells : Int64 → Int64) (slot value other : Int64) : Int64 :=
+  if other == slot then value else cells other
+```
+
+Given all but its last argument it is the row with one cell changed, and C writes that cell in place. Lean still holds the old row afterwards and C does not, so a store stands only as a field of the record that a definition answers: every other field is worked out first, then the cell is written, then the record is returned. Anywhere else it is refused. Only the C target writes cells.
+
+Lean's row has a word for every number and C's has as many as were allocated. A source with cells therefore owes a theorem that every number it reads or writes is inside the row (`every_cell_inside_buffer` for the channel), and its caller must not use a record again after handing it to a definition that stores.
+
+**Status:** `channel_rules.lean` ships `put`, `take` and `front` this way, and `scripts/proof/channel-rules-agree` compares them with Lean on real arrays. `c_cases.lean` doesn't cover cells yet.
 
 ## Meaning [MATH-CODE-MEANING]
 

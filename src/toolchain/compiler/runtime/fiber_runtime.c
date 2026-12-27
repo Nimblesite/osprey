@@ -16,6 +16,7 @@
 #include <unistd.h>
 
 #include "effects_runtime.h"
+#include "channel_rules.h"
 #include "fiber_api.h"
 #include "fiber_deadline.h"
 #include "fiber_turn.h"
@@ -57,11 +58,9 @@ typedef struct Fiber {
 
 typedef struct Channel {
   Held held; // first: handle_lifetime.h [CONCURRENCY-CHANNEL-LIFETIME]
-  int capacity;
-  int64_t *buffer;
-  int head;
-  int tail;
-  int count;
+  // The buffer and its cells, changed only by what `channel_rules.lean`'s
+  // `put` and `take` answer [MATH-CODE-CELLS].
+  osp_channel_buffer ring;
   // A sent managed value arrives carrying a +1 the CHANNEL owns until a `recv`
   // adopts it. Recorded per channel — the element type is monomorphic
   // ([CONCURRENCY-CHANNEL]) — so teardown knows whether what is still buffered

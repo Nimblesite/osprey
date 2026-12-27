@@ -16,6 +16,9 @@ pub(crate) enum Ty {
     /// The record of this place in `Module::records`. The C target only
     /// ([MATH-CODE-RECORD]).
     Record(usize),
+    /// A row of words read by number: Lean's `Int64 → Int64`, C's pointer.
+    /// The C target only ([MATH-CODE-CELLS]).
+    Cells,
 }
 
 impl Ty {
@@ -32,6 +35,7 @@ impl Ty {
             Self::Int64 => "Int64",
             Self::UInt64 => "UInt64",
             Self::Record(_) => "structure",
+            Self::Cells => "Int64 → Int64",
         }
     }
 
@@ -42,6 +46,7 @@ impl Ty {
             Self::Bool => "bool",
             Self::Int64 | Self::UInt64 => "int",
             Self::Record(_) => "record",
+            Self::Cells => "cells",
         }
     }
 }
@@ -104,6 +109,10 @@ pub(crate) enum Expr {
     Field(Box<Expr>, String),
     /// A record of this place in `Module::records`: every field, in order.
     Record(usize, Vec<(String, Expr)>),
+    /// One cell: the cells, then its number.
+    Read(Box<Expr>, Box<Expr>),
+    /// Cells with one changed: the cells, the cell's number, its new value.
+    Store(Box<Expr>, Box<Expr>, Box<Expr>),
 }
 
 /// A term that may also branch or bind: a body, a branch or a `let` value.

@@ -150,6 +150,10 @@ fn expr_calls(expr: &Expr, callee: &str) -> bool {
         Expr::Binary(_, left, right) => expr_calls(left, callee) || expr_calls(right, callee),
         Expr::Field(base, _) => expr_calls(base, callee),
         Expr::Record(_, fields) => fields.iter().any(|(_, value)| expr_calls(value, callee)),
+        Expr::Read(cells, number) => expr_calls(cells, callee) || expr_calls(number, callee),
+        Expr::Store(cells, slot, value) => [cells, slot, value]
+            .into_iter()
+            .any(|part| expr_calls(part, callee)),
         Expr::Num(_) | Expr::Int(_) | Expr::Bool(_) | Expr::Name(_) => false,
     }
 }
@@ -160,6 +164,7 @@ fn rust_type(cx: &Cx<'_>, ty: Ty) -> Result<&'static str, Refusal> {
         Ty::Bool => Ok("bool"),
         Ty::Float => Err(refused(cx.def, "it holds a `Float`")),
         Ty::Record(_) => Err(refused(cx.def, "it holds a `structure`")),
+        Ty::Cells => Err(refused(cx.def, "it holds cells")),
     }
 }
 
@@ -284,6 +289,7 @@ fn written(cx: &Cx<'_>, term: &Expr) -> Result<(String, u8), Refusal> {
         Expr::Not(operand) => Ok((format!("!{}", show(cx, operand, UNARY)?), UNARY)),
         Expr::Call(callee, arguments) => call(cx, callee, arguments),
         Expr::Field(..) | Expr::Record(..) => Err(refused(cx.def, "it holds a `structure`")),
+        Expr::Read(..) | Expr::Store(..) => Err(refused(cx.def, "it holds cells")),
         Expr::Binary(Op::Div, ..) => Err(refused(cx.def, "it divides `Float` values")),
         Expr::Binary(op, left, right) => binary(cx, *op, left, right),
     }
