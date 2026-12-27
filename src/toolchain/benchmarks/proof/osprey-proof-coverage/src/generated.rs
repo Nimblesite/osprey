@@ -6,6 +6,7 @@
 //! [PROOF-COVERAGE-BROKEN]. All other code of the package counts as unproved.
 
 use crate::answers;
+use crate::assumptions;
 use crate::breaks;
 use crate::c_source;
 use crate::called::Calls;
@@ -338,6 +339,12 @@ fn definitions(
         .filter(|e| ships && e.kind == manifest::PROVES_SOURCE && e.evidence == file)
         .collect();
     let runs = calls.reach(module, &defined, spelled);
+    let called: Vec<String> = defined
+        .iter()
+        .zip(&runs)
+        .filter(|(_, runs)| **runs)
+        .map(|(d, _)| d.name.clone())
+        .collect();
     for (function, runs) in functions.iter_mut().zip(&runs) {
         function.runs = ships && *runs;
         "no theorem is about its file".clone_into(&mut function.lacks);
@@ -361,6 +368,11 @@ fn definitions(
             }
             let standing = counted.standing(&proof.path, &one.theorem)?;
             any.push(one.clone());
+            if standing.unbacked
+                || assumptions::idle(repo, module, &one.theorem, &called)?.is_some()
+            {
+                continue;
+            }
             if !standing.signed.is_empty() {
                 once.push(one.clone());
             }
@@ -396,7 +408,7 @@ fn definitions(
         } else if caught(&unsigned) {
             "no signature"
         } else if caught(&any) {
-            "only mirrors, or theorems refused for another reason, catch its breaks"
+            "only mirrors, theorems that assume what the code isn't shown to check, or ones refused for another reason, catch its breaks"
         } else {
             "a break got through"
         };

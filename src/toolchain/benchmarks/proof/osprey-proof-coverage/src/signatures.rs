@@ -9,6 +9,7 @@
 //! signatures, and nobody who sets out to lie. The breaks carry the weight.
 
 use crate::answers;
+use crate::assumptions;
 use crate::evidence;
 use crate::gates::{self, read, Gate};
 use crate::generated::{stem, without_comments};
@@ -68,6 +69,8 @@ pub struct Standing {
     pub refused: bool,
     /// Whether its comment has no line `If false: ...`.
     pub unexplained: bool,
+    /// Whether it assumes something that the shipped code is not shown to check [PROOF-GUARD-ASSUMES].
+    pub unbacked: bool,
     /// Who signed it, when the signature holds.
     pub signed: Vec<String>,
     /// Each signature that does not hold, as `signer: why`.
@@ -154,6 +157,16 @@ impl Book {
             return Ok(standing);
         }
         let signatures: Vec<&Signature> = self.all.iter().filter(|s| s.theorem == key).collect();
+        // A proof file that nobody asked about in this run has no answer, and no signature to hold up.
+        let unbacked = match assumptions::unbacked(repo, entry, theorem) {
+            Err(_) if signatures.is_empty() => None,
+            found => found?,
+        };
+        if let Some(why) = unbacked {
+            standing.unbacked = true;
+            standing.why.push(why);
+            return Ok(standing);
+        }
         if signatures.is_empty() {
             standing.why.push("nobody signed it".to_owned());
             return Ok(standing);
@@ -401,7 +414,14 @@ impl Signed {
         // The oldest commit that brought this very line.
         let messages = git(
             repo,
-            &["log", "--format=%B%x00", "-S", &one.line, "--", SIGNATURES],
+            &[
+                "log",
+                "--format=%H%n%B%x00",
+                "-S",
+                &one.line,
+                "--",
+                SIGNATURES,
+            ],
             "",
         )?;
         let first = messages
@@ -411,6 +431,14 @@ impl Signed {
             .unwrap_or_default();
         if !sessions(first).contains(&one.signer) {
             return void("another session committed it, or nobody did");
+        }
+        let commit = first.trim_start().lines().next().unwrap_or_default();
+        let path = one.theorem.split_once('#').map_or("", |(path, _)| path);
+        let then = git(repo, &["show", &format!("{commit}:{path}")], "")?;
+        if !assumptions::named_when_signed(repo, path, name, &then)? {
+            return void(
+                "its comment names another check for an assumption than when it was signed",
+            );
         }
         let mine = format!("{}\t{}\t", one.theorem, one.signer);
         let found = applied.lines().find_map(|l| l.strip_prefix(&mine));

@@ -73,6 +73,24 @@ theorem next_cap_grows_and_fits (n : Nat) (h : 0 < n) (fits : n < 100) : n < cap
 /-- If false: a slot past the end of a leaf is written. -/
 theorem filled_leaves_room (m k : Bool) (own count : Int64) (may : fillTail m k own count = true) : count.toInt < 32 := by
   simp only [fillTail, Bool.and_eq_true, decide_eq_true_eq, Int64.lt_iff_toInt_lt] at may; exact may.2
+/-- Half of a small number. -/
+def Small (n : Nat) : Prop := (tiny : n < 9) → n ≤ capped n
+/-- If false: an assumption behind a definition or beside another claim is missed. -/
+theorem assumption_out_of_sight (n : Nat) : Small n ∧ ((few : n < 7) → n ≤ capped n) := by
+  constructor <;> intro few <;> unfold capped <;> split <;> omega
+/-- If false: an assumption in the type of an argument is missed. -/
+theorem assumption_in_a_type (a : {n : Nat // n < 9}) (b : Fin 9) : a.1 ≤ capped a.1 ∧ b.1 ≤ capped b.1 := by
+  obtain ⟨a, _⟩ := a; obtain ⟨b, _⟩ := b
+  refine ⟨?_, ?_⟩ <;> simp only [capped] <;> split <;> omega
+EOF
+# A bound inside a structure of the proof file: the auditor takes it for a theorem about nothing.
+cat > Bound.lean <<'EOF'
+import Rules32
+structure Bounded where
+  value : Nat
+  low : value < 9
+theorem bound_out_of_sight (c : Bounded) : c.value ≤ capped c.value := by
+  obtain ⟨c, _⟩ := c; simp only [capped]; split <;> omega
 EOF
 cat > Fakes.lean <<'EOF'
 import Shipped
@@ -215,7 +233,7 @@ export LEAN_PATH=$work
 compile() { lean -o "$1.olean" "$1.lean" > "$1.log" 2>&1 || { cat "$1.log"; echo "audit.test: $1.lean does not compile"; exit 1; }; }
 compile Shipped
 compile Rules32
-for module in Honest Chosen Mirrors Fakes Unchecked Unimported Model ModelFakes NoTable Empty OneOnly Tool \
+for module in Honest Chosen Mirrors Bound Fakes Unchecked Unimported Model ModelFakes NoTable Empty OneOnly Tool \
   Library Stands LibraryFakes Harness Through Apart Printer Silent Rules RuleFakes; do compile "$module"; done
 # One process for each job, as in proof-guard.sh. Fails when any of them does.
 audit() {
@@ -256,15 +274,21 @@ listed() {
 listed restates 'fill_tail_iff guard_room_iff outcome_exact tree_add_iff'
 listed unexplained 'fill_tail_iff guard_room_iff tree_add_iff'
 # [PROOF-GUARD-ASSUMES] Each assumption, with what makes it true: nothing, the function that the comment names, or a rule's own answer.
-for words in 'next_cap_grows_and_fits|h|0 < n|' 'next_cap_grows_and_fits|fits|n < 100|runtime/list.c#osp_list_grow' 'filled_leaves_room|may|fillTail m k own count = true|fillTail'; do
+for words in 'next_cap_grows_and_fits|h|0 < n|' 'next_cap_grows_and_fits|fits|n < 100|runtime/list.c#osp_list_grow' 'filled_leaves_room|may|fillTail m k own count = true|fillTail' \
+  'assumption_out_of_sight|tiny|n < 9|' 'assumption_out_of_sight|few|n < 7|' \
+  'assumption_in_a_type|a|{ n // n < 9 }|' 'assumption_in_a_type|b|Fin 9|'; do
   cases=$((cases + 1)); grep -qxF -- "assumes"$'\t'"${words//|/$'\t'}" "$PROOF_GUARD_LEMMAS/Mirrors.answer" || { bad "Mirrors.answer does not say '$words'"; cat "$PROOF_GUARD_LEMMAS/Mirrors.answer"; }
 done
 cases=$((cases + 1))
-[ "$(grep -c '^assumes' "$PROOF_GUARD_LEMMAS/Mirrors.answer")" -eq 3 ] || bad "Mirrors.answer lists an assumption nobody made"
+[ "$(grep -c '^assumes' "$PROOF_GUARD_LEMMAS/Mirrors.answer")" -eq 7 ] || bad "Mirrors.answer lists an assumption nobody made"
 cases=$((cases + 1))
 [ ! -e "$PROOF_GUARD_LEMMAS/Model.answer" ] || bad "a model got an answer that a score could count"
 cases=$((cases + 1))
 [ ! -s "$PROOF_GUARD_LEMMAS/Apart.lemmas" ] || bad "Apart imports no library and wrote lemmas down"
+
+cases=$((cases + 1))
+if audit proves:Bound:Rules32; then bad "a bound inside a structure passed"; fi
+cases=$((cases + 1)); grep -qF -- 'Bound: Bounded.low is about nothing in [Rules32]' out || { bad "the bound is not named"; cat out; }
 
 cases=$((cases + 1))
 if audit proves:Fakes:Shipped; then bad "the fakes passed"; fi

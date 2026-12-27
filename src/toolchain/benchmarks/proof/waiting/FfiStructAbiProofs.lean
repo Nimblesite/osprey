@@ -1,6 +1,6 @@
 /- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
 
-   Would generate: src/toolchain/crates/osprey-codegen/src/c_struct/classify.rs#classifyParam
+   Would generate: src/toolchain/crates/osprey-codegen/src/c_struct/classify.rs#classify_param
    Why not yet: the C struct classifier is handwritten Rust; the generator does not emit it yet. Nothing in this folder is linked to shipped code, so nothing here counts.
    Restored from git e4cd9aff^:src/toolchain/benchmarks/proof/error-model/FfiStructAbiProofs.lean in the same form. -/
 /- [FFI-STRUCT-VALUE] Kernel-checked proofs for C struct-by-value FFI
@@ -8,8 +8,8 @@
    rejection), recursive C99/C11 natural-alignment layout & leaf-rebasing
    bounds, stack-slot safety, and five-target ABI classification (Apple ARM64,
    Linux ARM64 AAPCS64, x86-64 System V with GP/SSE register budgets, Windows
-   x64 exact power-of-two iff, and wasm32). Replayed on `check-batch.{gc,arc,wasm}`
-   via `verify_osprey_kernel.sh`. -/
+   x64 exact power-of-two iff, and wasm32). Its replay on `check-batch.{gc,arc,wasm}` through `verify_osprey_kernel.sh`
+   is not in the repository, so nothing replays these theorems on shipped code. -/
 
 namespace FfiStructAbi
 
