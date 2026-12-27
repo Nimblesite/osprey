@@ -10,6 +10,9 @@ use std::path::{Path, PathBuf};
 /// Extensions of the C-family source a C library is measured from.
 const C_EXTENSIONS: [&str; 4] = ["c", "h", "m", "metal"];
 
+/// What a report calls the lines of a Rust file outside every function.
+pub const OUTSIDE: &str = "(outside functions)";
+
 /// A Rust crate: every function reachable through its module tree from
 /// `src/lib.rs`, `src/main.rs`, `src/bin/*.rs` and `build.rs`, and every
 /// function its build generates from Lean. No proof gate translates Rust, so
@@ -63,6 +66,9 @@ fn walk_module(repo: &Path, file: &Path, path: &str, walked: &mut Walked) -> Res
         .into_iter()
         .map(|d| unverified(format!("{path}{}", d.name), &shown, d.lines));
     walked.functions.extend(named);
+    if parsed.outside > 0 {
+        walked.functions.push(unverified(OUTSIDE.to_owned(), &shown, parsed.outside));
+    }
     for module in parsed.modules {
         let inner = module.nesting.join("::");
         let child = module_file(file, &module)

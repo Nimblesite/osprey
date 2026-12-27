@@ -9,9 +9,9 @@ use crate::evidence;
 use crate::gates::Gate;
 use std::path::Path;
 
-/// Where the proof runs in CI write their answers (`PROOF_LEMMAS` in
-/// `scripts/make/proof.mk`).
-pub const ANSWER_DIR: &str = "target/proof/lemmas";
+/// Where the score tool's own check of each proof writes its answer
+/// (`scripts/proof/compiled-proofs.sh` and `source-proof-check.sh`).
+pub const ANSWER_DIR: &str = "target/proof/answers";
 
 /// `gates` with only the settled functions that the guard's answers confirm.
 ///
@@ -46,17 +46,44 @@ fn confirms(line: &str, settled: &Settled) -> bool {
         && fields.any(|f| is(f, &settled.name))
 }
 
+/// Why this run could not check the proof file `module`, when it could not.
+///
+/// # Errors
+/// When the run has not tried.
+pub fn failed(repo: &Path, module: &str) -> Result<Option<String>, String> {
+    let answer = evidence::read(repo, &format!("{ANSWER_DIR}/{module}.answer"))?;
+    Ok(answer.lines().find_map(|l| l.strip_prefix("failed\t").map(str::to_owned)))
+}
+
 /// Every theorem of the proof file `module` that the guard found sound and about
 /// the code, with its namespace.
 ///
 /// # Errors
 /// When the guard has not answered in this run.
 pub fn about(repo: &Path, module: &str) -> Result<Vec<String>, String> {
+    Ok(lines(repo, module, "about")?.into_iter().map(|(theorem, _)| theorem).collect())
+}
+
+/// The theorems of `module` that speak of the code run on any input, and not only
+/// on inputs that somebody picked [PROOF-COVERAGE-ANY-INPUT].
+///
+/// # Errors
+/// When the guard has not answered in this run.
+pub fn general(repo: &Path, module: &str) -> Result<Vec<String>, String> {
+    Ok(lines(repo, module, "general")?.into_iter().map(|(theorem, _)| theorem).collect())
+}
+
+/// Each theorem on a line that starts with `what`, and the names after it.
+///
+/// # Errors
+/// When the guard has not answered in this run.
+pub fn lines(repo: &Path, module: &str, what: &str) -> Result<Vec<(String, Vec<String>)>, String> {
     let answer = evidence::read(repo, &format!("{ANSWER_DIR}/{module}.answer"))
         .map_err(|e| format!("no answer from the proof guard on what {module} is about: {e}"))?;
-    let mut fields = answer.lines().map(|line| line.split('\t'));
-    let theorem = |mut line: std::str::Split<'_, char>| {
-        (line.next() == Some("about")).then(|| line.next().map(str::to_owned))?
+    let line = |line: &str| {
+        let mut fields = line.split('\t').map(str::to_owned);
+        let theorem = (fields.next()? == what).then(|| fields.next())??;
+        Some((theorem, fields.filter(|f| !f.is_empty()).collect()))
     };
-    Ok(fields.by_ref().filter_map(theorem).collect())
+    Ok(answer.lines().filter_map(line).collect())
 }

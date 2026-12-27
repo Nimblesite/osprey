@@ -3,36 +3,9 @@
 
 use super::common::{field, fixture, function, functions, json, picked, run, MEASURE};
 
-pub(crate) const PROOF_MK: &str = "_test_fixture:\n\tbash scripts/proof/rt-gate.sh \"$(abspath $(BIN))\"\n\tbash scripts/proof/prog-gate.sh \"$(abspath $(BIN))\"\n\tbash scripts/proof/model-gate.sh\n";
-
-const RT_GATE: &str = r#"root=$(cd "$(dirname "$0")/../.." && pwd)
-out="$root/target/proof/rt-gate"
-runtime="$root/lib/rt"
-runtime_ir "$cc" "$out/runtime.ll" bin/core.o "$RUNTIME_IR_INLINING_OFF"
-"$mlir_bin/llvm-extract" -S --func=add_one --func=via_helper --func=in_header --func=unnamed "$out/runtime.ll" \
-  | sed -E 's/x//' > "$out/emitted.ll"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedCore --allow-declared > "$dir/EmittedCore.lean"
-prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/CoreProofs.olean" CoreProofs.lean; }
-translate "$out/emitted.ll" "$out/emitted"
-"#;
-
-const UNRUN_GATE: &str = r#"runtime="$root/lib/rt"
-runtime_ir "$cc" "$out/runtime.ll" bin/core.o
-"$mlir_bin/llvm-extract" -S --func=lonely "$out/runtime.ll"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedLonely --allow-declared > "$dir/EmittedLonely.lean"
-prove_module() { lean -o "$1/LonelyProofs.olean" LonelyProofs.lean; }
-"#;
-
-const PROG_GATE: &str = r#"program="$root/progs/demo.osp"
-out="$root/target/proof/prog-gate"
-"$1" "$program" --llvm --memory=arc > "$out/emitted.ll"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedDemo 'grow$mono' pick > "$dir/EmittedDemo.lean"
-prove_module() { LEAN_PATH="$1:$lean_path" lean -o "$1/$2.olean" "$2.lean"; }
-translate "$out/emitted.ll" "$out/emitted"
-prove_module "$out/emitted" DemoProofs
-"#;
-
-const MODEL_GATE: &str = "lake build DemoModel\nexport_and_replay DemoModel demo_holds none\n";
+const TABLE: &str = "rt-gate | EmittedCore | bin/core.o | add_one via_helper in_header unnamed | CoreProofs
+prog-gate | EmittedDemo | progs/demo.osp arc | grow$mono pick | DemoProofs
+";
 
 const CORE_PROOFS: &str = "import LlvmSubset
 /-- `run` of a function through a helper. -/
@@ -112,14 +85,10 @@ const DEMO_ANSWER: &str = "shipped\tEmittedDemo\nabout\tpicks\tEmittedDemo.pick$
 
 pub(crate) fn c_repo() -> std::path::PathBuf {
     fixture(&[
-        ("scripts/make/proof.mk", PROOF_MK),
+        ("scripts/proof/compiled-proofs.txt", TABLE),
         ("scripts/proof/proof-guard/manifest.txt", GUARD_MANIFEST),
-        ("target/proof/lemmas/CoreProofs.answer", CORE_ANSWER),
-        ("target/proof/lemmas/DemoProofs.answer", DEMO_ANSWER),
-        ("scripts/proof/rt-gate.sh", RT_GATE),
-        ("scripts/proof/unrun.sh", UNRUN_GATE),
-        ("scripts/proof/prog-gate.sh", PROG_GATE),
-        ("scripts/proof/model-gate.sh", MODEL_GATE),
+        ("target/proof/answers/CoreProofs.answer", CORE_ANSWER),
+        ("target/proof/answers/DemoProofs.answer", DEMO_ANSWER),
         (
             "src/toolchain/benchmarks/proof/tools/CoreProofs.lean",
             CORE_PROOFS,
@@ -132,20 +101,20 @@ pub(crate) fn c_repo() -> std::path::PathBuf {
             "src/toolchain/benchmarks/proof/tools/DemoProofs.lean",
             DEMO_PROOFS,
         ),
-        ("lib/rt/core.c", CORE_C),
-        ("lib/rt/inc.h", INC_H),
-        ("lib/rt/other.h", OTHER_H),
-        ("lib/rt/extra.c", EXTRA_C),
-        ("lib/rt/core_tests.c", CORE_TESTS_C),
-        ("lib/rt/notes.txt", "int not_code(void) { return 0; }\n"),
+        ("src/toolchain/compiler/runtime/core.c", CORE_C),
+        ("src/toolchain/compiler/runtime/inc.h", INC_H),
+        ("src/toolchain/compiler/runtime/other.h", OTHER_H),
+        ("src/toolchain/compiler/runtime/extra.c", EXTRA_C),
+        ("src/toolchain/compiler/runtime/core_tests.c", CORE_TESTS_C),
+        ("src/toolchain/compiler/runtime/notes.txt", "int not_code(void) { return 0; }\n"),
     ])
 }
 
 #[test]
 fn c_library_counts_gate_extracted_functions_that_a_theorem_reaches() {
     let repo = c_repo();
-    let report = json(&run(MEASURE, &repo, &["c", "lib/rt"]));
-    assert_eq!(field(&report, "unit"), "lib/rt");
+    let report = json(&run(MEASURE, &repo, &["c", "src/toolchain/compiler/runtime"]));
+    assert_eq!(field(&report, "unit"), "src/toolchain/compiler/runtime");
     assert_eq!(field(&report, "kind"), "c");
     let gate = vec!["rt-gate".to_owned()];
     // Settled for every input; `in_header` takes none, so its one run is all of them.
@@ -179,9 +148,9 @@ fn c_library_counts_gate_extracted_functions_that_a_theorem_reaches() {
         Some(Vec::new()),
         "other.h is not included, so its copy is not proved"
     );
-    // Extracted but only named in an unused def or a doc comment.
+    // Listed but only named in an unused def or a doc comment.
     assert_eq!(function(&report, "unnamed"), (1, Vec::new()));
-    // Extracted by a gate CI never runs.
+    // Proved by a file that no line of the table lists.
     assert_eq!(function(&report, "lonely"), (1, Vec::new()));
     assert_eq!(
         function(&report, "boot"),
@@ -242,25 +211,22 @@ fn c_library_errors_are_reported_not_hidden() {
     let missing = run(MEASURE, &repo, &["c", "lib/nowhere"]);
     assert_eq!(missing.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&missing.stderr).contains("lib/nowhere"));
-    let broken = fixture(&[
-        ("scripts/make/proof.mk", "\tbash scripts/proof/two.sh\n"),
-        ("scripts/proof/two.sh", "runtime=\"$root/lib\"\nruntime_ir cc a.ll bin/a.o\nruntime_ir cc b.ll bin/b.o\nllvm-extract --func=f\n  \"$out/ir_lean\" \"$dir/emitted.mlir\" M > x\n"),
-        ("lib/a.c", "int f(void) { return 0; }\n"),
-    ]);
-    let refused = run(MEASURE, &broken, &["c", "lib"]);
-    assert_eq!(refused.status.code(), Some(2));
-    let message = String::from_utf8_lossy(&refused.stderr);
-    assert!(
-        message.contains("two.sh") && message.contains("2 compiled runtime files"),
-        "{message}"
-    );
-    let no_proof = fixture(&[
-        ("scripts/make/proof.mk", "\tbash scripts/proof/bare.sh\n"),
-        ("scripts/proof/bare.sh", "program=\"$root/p.osp\"\nout=\"$root/o\"\n\"$1\" \"$program\" --llvm --memory=gc > x\n  \"$out/ir_lean\" \"$dir/emitted.mlir\" M f > x\n"),
-        ("lib/a.c", "int f(void) { return 0; }\n"),
-    ]);
-    let unproved = run(MEASURE, &no_proof, &["c", "lib"]);
-    assert!(String::from_utf8_lossy(&unproved.stderr).contains("no prove_module"));
+    for (line, why) in [
+        ("two | M | bin/a.o | f", "not `gate | module | compiled | functions | proofs`"),
+        ("two | M | a.c | f | P", "not bin/<file>.o"),
+        ("two | M | bin/a.o | f |  ", "it names no function or no proof"),
+        ("two | M | bin/a.o | f | P", "P.lean has no line in"),
+    ] {
+        let broken = fixture(&[
+            ("scripts/proof/compiled-proofs.txt", line),
+            ("scripts/proof/proof-guard/manifest.txt", ""),
+            ("lib/a.c", "int f(void) { return 0; }\n"),
+        ]);
+        let refused = run(MEASURE, &broken, &["c", "lib"]);
+        assert_eq!(refused.status.code(), Some(2), "{line}");
+        let message = String::from_utf8_lossy(&refused.stderr).into_owned();
+        assert!(message.contains(why), "{message}");
+    }
 }
 
 /// What `ir_lean --coverage` prints: instructions, translated, symbol, signature name.
@@ -441,8 +407,8 @@ fn usage_errors_exit_two_with_the_usage() {
             "--repo",
             repo.to_str().unwrap_or_default(),
             "c",
-            repo.join("lib/rt").to_str().unwrap_or_default(),
+            repo.join("src/toolchain/compiler/runtime").to_str().unwrap_or_default(),
         ],
     );
-    assert_eq!(field(&json(&explicit), "unit"), "lib/rt");
+    assert_eq!(field(&json(&explicit), "unit"), "src/toolchain/compiler/runtime");
 }

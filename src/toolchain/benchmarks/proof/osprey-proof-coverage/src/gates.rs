@@ -1,22 +1,21 @@
-//! [PROOF-COVERAGE-GATES] What each CI proof gate verifies, read from the gate
-//! scripts themselves so the measure can never drift from what CI proves.
+//! [PROOF-COVERAGE-OWN-CHECK] Which proofs are about which compiled functions.
 //!
-//! A gate is a `scripts/proof/<gate>.sh` that `scripts/make/proof.mk` runs. It
-//! verifies a function when it translates that function's compiled IR to Lean
-//! (`llvm-extract --func=<name>` from one runtime C file, or an `ir_lean`
-//! function prefix over an Osprey program's `--llvm` output) and a `theorem` in
-//! one of the Lean modules it proves names that function. A function the gate
-//! translates but no theorem names is not verified.
+//! The answer is in the score tool's own table, `scripts/proof/compiled-proofs.txt`,
+//! and what the tool found out about each line in `scripts/proof/compiled-proofs.sh`.
+//! No proof gate says anything here: not its script, its output or its result.
+//! A function that a line lists but no theorem names is not verified.
 
 use crate::any_input::{settled, Settled};
-use crate::manifest;
+use crate::manifest::{self, Entry};
 use std::fs;
 use std::path::Path;
 
-/// The make file whose recipes run the proof gates in CI.
-pub const PROOF_MAKEFILE: &str = "scripts/make/proof.mk";
-/// Where the gate scripts live.
-pub const GATE_DIR: &str = "scripts/proof";
+/// The lines that say which proofs speak of which functions.
+pub const TABLE: &str = "scripts/proof/compiled-proofs.txt";
+/// Where the tool's own check keeps what it compiled and translated.
+const OUT: &str = "target/proof/compiled";
+/// The C sources of the runtime.
+const RUNTIME_DIR: &str = "src/toolchain/compiler/runtime";
 /// Where the Lean proof modules live.
 pub const LEAN_DIR: &str = "src/toolchain/benchmarks/proof/tools";
 
@@ -29,7 +28,7 @@ pub enum Target {
         file: String,
         /// The `--func` names.
         functions: Vec<String>,
-        /// The IR the gate's run compiled it to: always `<out>/runtime.ll`.
+        /// The IR this run compiled it to: always `<out>/shipped.ll`.
         ir: String,
     },
     /// Functions of an Osprey program's emitted IR, selected by prefix.
@@ -40,7 +39,7 @@ pub enum Target {
         memory: String,
         /// The `ir_lean` function prefixes.
         prefixes: Vec<String>,
-        /// The IR the gate's run compiled it to: always `<out>/emitted.ll`.
+        /// The IR this run compiled it to: always `<out>/shipped.ll`.
         ir: String,
         /// Whether it is compiled for wasm32.
         wasm: bool,
@@ -52,7 +51,7 @@ pub enum Target {
 /// One proof gate.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Gate {
-    /// The script's stem: `arc-ir-lean`.
+    /// Its name in the table: `arc-ir-lean`.
     pub name: String,
     /// What it translates.
     pub target: Target,
@@ -121,274 +120,74 @@ impl Gate {
     }
 }
 
-/// How a gate script compiles its program to IR.
-const PROGRAM_IR: &str = "\"$program\" --llvm --memory=";
-/// How a gate script runs the translator of emitted IR.
-const TRANSLATOR: &str = "\"$out/ir_lean\" \"$dir/";
-
-/// Every gate CI runs that translates code to Lean.
+/// Every gate of the score tool's own table [PROOF-COVERAGE-OWN-CHECK].
 ///
 /// # Errors
-/// When the make file, a gate script or a Lean module cannot be read, or a
-/// gate script's shape is not one this reader understands.
+/// When the table, the manifest or a Lean module cannot be read, or a line is
+/// not one this reader understands.
 pub fn load(repo: &Path) -> Result<Vec<Gate>, String> {
-    let makefile = read(&repo.join(PROOF_MAKEFILE))?;
-    let mut gates = Vec::new();
-    for name in run_scripts(&makefile) {
-        let script = read(&repo.join(GATE_DIR).join(format!("{name}.sh")))?;
-        if let Some(target) = target(&script).map_err(|e| format!("{name}.sh: {e}"))? {
-            let (theorems, settled) =
-                theorem_text(repo, &script).map_err(|e| format!("{name}.sh: {e}"))?;
-            let emitted = emitted_paths(&script).map_err(|e| format!("{name}.sh: {e}"))?;
-            gates.push(Gate {
-                name,
-                target,
-                theorems,
-                settled,
-                emitted,
-                modules: proved_modules(&script)
-                    .iter()
-                    .map(|m| format!("{LEAN_DIR}/{m}.lean"))
-                    .collect(),
-            });
-        }
-    }
-    Ok(gates)
-}
-
-/// The stems of every `bash scripts/proof/<stem>.sh` a recipe runs.
-fn run_scripts(makefile: &str) -> Vec<String> {
-    let mut names: Vec<String> = makefile
-        .split("scripts/proof/")
-        .skip(1)
-        .filter_map(|rest| rest.split_once(".sh").map(|(stem, _)| stem.to_owned()))
-        .filter(|stem| stem.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
-        .collect();
-    names.sort();
-    names.dedup();
-    names
-}
-
-/// What `script` translates to Lean, if it runs `ir_lean` at all.
-fn target(script: &str) -> Result<Option<Target>, String> {
-    let Some(call) = ir_lean_call(script) else {
-        return if script.contains(TRANSLATOR) {
-            Err("it runs ir_lean in a way this reader does not know, so its proofs would go uncounted".to_owned())
-        } else {
-            Ok(None)
-        };
-    };
-    let functions = extracted(script);
-    if !functions.is_empty() {
-        let file = runtime_file(script)?;
-        let out = assignment(script, "out").ok_or("no out=\"$root/...\" directory")?;
-        return Ok(Some(Target::Runtime {
-            file,
-            functions,
-            ir: format!("{out}/runtime.ll"),
-        }));
-    }
-    let program = assignment(script, "program").ok_or("ir_lean without --func or a program")?;
-    let out = assignment(script, "out").ok_or("no out=\"$root/...\" directory")?;
-    let memory =
-        program_memory(script).ok_or("the program is never compiled with --llvm --memory=")?;
-    let allow_declared = call.iter().any(|arg| arg == "--allow-declared");
-    let prefixes: Vec<String> = call
-        .into_iter()
-        .filter(|arg| !arg.starts_with("--"))
-        .collect();
-    if prefixes.is_empty() {
-        return Err("ir_lean over a whole program names no function prefix".to_owned());
-    }
-    Ok(Some(Target::Program {
-        wasm: script
-            .lines()
-            .any(|l| l.contains(PROGRAM_IR) && l.contains("--target=wasm32")),
-        ir: format!("{out}/emitted.ll"),
-        program,
-        memory,
-        prefixes,
-        allow_declared,
-    }))
-}
-
-/// Where the script's own run writes each translated Lean module: every
-/// `translate` call into `$out/emitted`. The first writes the module `ir_lean`
-/// is given; one with a third argument writes the module of that name.
-fn emitted_paths(script: &str) -> Result<Vec<String>, String> {
-    let out = assignment(script, "out").ok_or("no out=\"$root/...\" directory")?;
-    let first = ir_lean_namespace(script).ok_or("ir_lean without a namespace")?;
-    let into_emitted = script.lines().filter_map(|line| {
-        let (ir, module) = line
-            .trim()
-            .strip_prefix("translate \"$out/")?
-            .split_once("\" \"$out/emitted\"")?;
-        (!ir.contains('"')).then(|| module.trim().to_owned())
-    });
-    let modules: Vec<String> = into_emitted
-        .map(|module| {
-            if module.is_empty() {
-                first.clone()
-            } else {
-                module
-            }
-        })
-        .collect();
-    if modules.contains(&first) {
-        Ok(modules
-            .iter()
-            .map(|m| format!("{out}/emitted/{m}.lean"))
-            .collect())
-    } else {
-        Err("its run does not translate into $out/emitted".to_owned())
-    }
-}
-
-/// The words after the `.mlir` file on the line that runs [`TRANSLATOR`].
-fn translation(script: &str) -> Option<Vec<&str>> {
-    let line = script.lines().find(|l| l.contains(TRANSLATOR))?;
-    let (_, words) = line.split_once(TRANSLATOR)?.1.split_once(".mlir\"")?;
-    Some(words.split('>').next()?.split_whitespace().collect())
-}
-
-/// The module `ir_lean` writes: a fixed name, or the default of `$module`.
-fn ir_lean_namespace(script: &str) -> Option<String> {
-    match *translation(script)?.first()? {
-        "\"$module\"" => {
-            let (_, default) = script.split_once("module=${3:-")?;
-            default.split('}').next().map(str::to_owned)
-        }
-        fixed => Some(fixed.to_owned()),
-    }
-}
-
-/// The arguments after the namespace of the script's `ir_lean` translation.
-fn ir_lean_call(script: &str) -> Option<Vec<String>> {
-    let arguments = translation(script)?;
-    Some(
-        arguments
-            .iter()
-            .skip(1)
-            .map(|a| a.trim_matches(['\'', '"']).to_owned())
-            .collect(),
-    )
-}
-
-fn flag_values(script: &str, flag: &str) -> Vec<String> {
-    script
-        .split(flag)
-        .skip(1)
-        .filter_map(|rest| rest.split(|c: char| c.is_whitespace() || c == '"').next())
-        .filter(|v| !v.is_empty())
-        .map(str::to_owned)
+    let entries = manifest::load(repo)?;
+    read(&repo.join(TABLE))?
+        .lines()
+        .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
+        .map(|line| gate(repo, &entries, line).map_err(|e| format!("{TABLE}: {e}: {line}")))
         .collect()
 }
 
-/// The functions the script extracts: each `--func=<name>`, or the names in its
-/// `functions=(...)` array where it passes the whole array that way.
-fn extracted(script: &str) -> Vec<String> {
-    let listed = script
-        .contains("\"${functions[@]/#/--func=}\"")
-        .then(|| script.split_once("functions=(")?.1.split(')').next())
-        .flatten();
-    listed.map_or_else(
-        || flag_values(script, "--func="),
-        |names| names.split_whitespace().map(str::to_owned).collect(),
-    )
-}
-
-/// The one runtime C file the script compiles to IR for extraction, from the
-/// object of the archives that it names: `runtime_ir "$cc" "$out/x.ll" bin/x.o`.
-fn runtime_file(script: &str) -> Result<String, String> {
-    let dir = assignment(script, "runtime").ok_or("--func without a runtime directory")?;
-    let mut compiled: Vec<&str> = script
-        .lines()
-        .filter_map(|l| l.trim_start().strip_prefix("runtime_ir "))
-        .filter_map(|l| {
-            l.split_whitespace()
-                .find_map(|w| w.strip_prefix("bin/")?.strip_suffix(".o"))
-        })
-        .filter_map(|object| object.rsplit('/').next())
-        .collect();
-    compiled.dedup();
-    match compiled.as_slice() {
-        [name] => Ok(format!("{dir}/{name}.c")),
-        _ => Err(format!(
-            "--func with {} compiled runtime files, not one",
-            compiled.len()
-        )),
+/// The gate on one line: `name | Lean module | what is compiled | functions | proofs`.
+fn gate(repo: &Path, entries: &[Entry], line: &str) -> Result<Gate, String> {
+    let fields: Vec<&str> = line.split(" | ").map(str::trim).collect();
+    let [name, module, compiled, functions, proofs] = fields.as_slice() else {
+        return Err("not `gate | module | compiled | functions | proofs`".to_owned());
+    };
+    let out = format!("{OUT}/{name}");
+    let words = |list: &str| -> Vec<String> { list.split_whitespace().map(str::to_owned).collect() };
+    let functions = words(functions);
+    if functions.is_empty() || words(proofs).is_empty() {
+        return Err("it names no function or no proof".to_owned());
     }
-}
-
-/// The repository-relative value of `name="$root/<value>"`.
-fn assignment(script: &str, name: &str) -> Option<String> {
-    let prefix = format!("{name}=\"$root/");
-    let line = script
-        .lines()
-        .find_map(|l| l.trim().strip_prefix(&prefix))?;
-    line.split('"').next().map(str::to_owned)
-}
-
-fn program_memory(script: &str) -> Option<String> {
-    let line = script.lines().find(|l| l.contains(PROGRAM_IR))?;
-    flag_values(line, "--memory=").into_iter().next()
-}
-
-/// Every `theorem` of the Lean modules the script proves (`prove_module`). Each
-/// has to be about emitted IR [PROOF-COVERAGE-KINDS]: a model is an error.
-fn theorem_text(repo: &Path, script: &str) -> Result<(String, Vec<Settled>), String> {
-    let modules = proved_modules(script);
-    if modules.is_empty() {
-        return Err("no prove_module Lean module".to_owned());
-    }
-    let entries = manifest::load(repo)?;
-    let mut text = String::new();
-    let mut found = Vec::new();
-    for module in modules {
-        let path = format!("{LEAN_DIR}/{module}.lean");
-        manifest::require_ir_proof(&entries, &path)?;
+    let ir = format!("{out}/shipped.ll");
+    let target = target(&words(compiled), functions, ir)?;
+    let (mut theorems, mut found) = (String::new(), Vec::new());
+    let modules: Vec<String> = words(proofs).iter().map(|m| format!("{LEAN_DIR}/{m}.lean")).collect();
+    for (path, module) in modules.iter().zip(words(proofs)) {
+        manifest::require_ir_proof(entries, path)?;
         let lean = read(&repo.join(path))?;
-        text.push_str(&theorems(&lean));
-        found.extend(
-            declarations(&lean)
-                .iter()
-                .filter_map(|d| settled(&module, d)),
-        );
+        theorems.push_str(&self::theorems(&lean));
+        found.extend(declarations(&lean).iter().filter_map(|d| settled(&module, d)));
     }
-    Ok((text, found))
+    Ok(Gate {
+        name: (*name).to_owned(),
+        target,
+        theorems,
+        settled: found,
+        emitted: vec![format!("{out}/emitted/{module}.lean")],
+        modules,
+    })
 }
 
-/// The modules named by `prove_module`: a fixed `X.lean` in its definition, or
-/// the module argument of a call (`prove_module "$dir" X`), or the default of that
-/// argument (`proof=${2:-X}`).
-fn proved_modules(script: &str) -> Vec<String> {
-    let default = script
-        .split_once("proof=${2:-")
-        .and_then(|(_, rest)| rest.split('}').next())
-        .map(str::to_owned);
-    let mut modules: Vec<String> = script
-        .lines()
-        .filter(|l| l.contains("prove_module"))
-        .flat_map(|l| {
-            l.split_whitespace()
-                .map(|w| w.trim_matches(['"', ';']))
-                .collect::<Vec<_>>()
-        })
-        .filter_map(|w| {
-            w.strip_suffix(".lean")
-                .map_or_else(|| module_argument(w), |m| Some(m.to_owned()))
-        })
-        .chain(default)
-        .filter(|m| m.bytes().all(|b| b.is_ascii_alphanumeric()) && !m.is_empty())
-        .collect();
-    modules.sort();
-    modules.dedup();
-    modules
-}
-
-fn module_argument(word: &str) -> Option<String> {
-    let capital = word.starts_with(|c: char| c.is_ascii_uppercase());
-    (capital && word.bytes().all(|b| b.is_ascii_alphanumeric())).then(|| word.to_owned())
+/// `bin/<file>.o` of the runtime archives, or `<program> <memory> [wasm32]`.
+fn target(compiled: &[String], functions: Vec<String>, ir: String) -> Result<Target, String> {
+    match compiled {
+        [object] => {
+            let file = object.strip_prefix("bin/").and_then(|o| o.strip_suffix(".o"));
+            let name = file.and_then(|f| f.rsplit('/').next()).ok_or("not bin/<file>.o")?;
+            Ok(Target::Runtime {
+                file: format!("{RUNTIME_DIR}/{name}.c"),
+                functions,
+                ir,
+            })
+        }
+        [program, memory, rest @ ..] => Ok(Target::Program {
+            program: program.clone(),
+            memory: memory.clone(),
+            wasm: rest.iter().any(|w| w == "wasm32"),
+            allow_declared: functions.iter().any(|f| f == "--allow-declared"),
+            prefixes: functions.into_iter().filter(|f| !f.starts_with("--")).collect(),
+            ir,
+        }),
+        [] => Err("nothing is compiled".to_owned()),
+    }
 }
 
 /// The text of every top-level `theorem` in `lean` and of every declaration

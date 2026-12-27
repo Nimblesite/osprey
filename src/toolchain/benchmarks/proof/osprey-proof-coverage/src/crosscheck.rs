@@ -75,6 +75,21 @@ pub fn check(repo: &Path, gates: &[Gate], reports: &[Report]) -> Result<(), Stri
     }
 }
 
+/// The symbol of the function that a gate's run translated as `name`.
+///
+/// # Errors
+/// When the run's module is not from this run.
+pub fn symbol(repo: &Path, gate: &Gate, name: &str) -> Result<Option<String>, String> {
+    for path in &gate.emitted {
+        let module = evidence::read(repo, path)?;
+        let named = |f: &Translated| f.symbol == name || f.names.iter().any(|n| n == name);
+        if let Some(found) = translated(&module).into_iter().find(named) {
+            return Ok(Some(found.symbol));
+        }
+    }
+    Ok(None)
+}
+
 /// Every function a translated Lean module holds a body for, with its names.
 fn translated(module: &str) -> Vec<Translated> {
     let lines: Vec<&str> = module.lines().collect();

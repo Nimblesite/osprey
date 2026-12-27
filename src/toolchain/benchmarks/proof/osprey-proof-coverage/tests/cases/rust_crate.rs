@@ -2,7 +2,6 @@
 //! reaches, without its tests.
 
 use super::common::{field, fixture, function, functions, json, run, MEASURE};
-use super::measure::PROOF_MK;
 
 const LIB_RS: &str = r#"//! demo
 mod util;
@@ -49,7 +48,7 @@ impl S {
 #[test]
 fn rust_crate_walks_the_module_tree_and_skips_test_code() {
     let repo = fixture(&[
-        ("scripts/make/proof.mk", PROOF_MK),
+        ("scripts/proof/compiled-proofs.txt", ""),
         ("crates/demo/Cargo.toml", "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n\n[dependencies]\nname-like = \"1\"\n"),
         ("crates/demo/src/lib.rs", LIB_RS),
         ("crates/demo/src/util.rs", "pub fn helper() -> u8 { 5 }\nmod deeper;\n"),
@@ -88,6 +87,14 @@ fn rust_crate_walks_the_module_tree_and_skips_test_code() {
     ] {
         assert_eq!(function(&report, name).0, lines, "{name}");
     }
+    let outside: Vec<u64> = field(&report, "functions")
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|f| field(f, "name") == "(outside functions)" && field(f, "file") == "crates/demo/src/lib.rs")
+        .filter_map(|f| field(f, "lines").as_u64())
+        .collect();
+    assert_eq!(outside, [14], "types, attributes, modules and braces are code; tests are not");
     let names: Vec<String> = functions(&report).into_iter().map(|f| f.0).collect();
     assert_eq!(
         names.iter().filter(|n| *n == "main").count(),
@@ -122,7 +129,7 @@ fn rust_crate_walks_the_module_tree_and_skips_test_code() {
         "{files:?}"
     );
     let broken = fixture(&[
-        ("scripts/make/proof.mk", ""),
+        ("scripts/proof/compiled-proofs.txt", ""),
         ("c/Cargo.toml", "[package]\nname = \"c\"\n"),
         ("c/src/lib.rs", "mod gone;\n"),
     ]);

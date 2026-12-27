@@ -14,7 +14,7 @@ use std::path::Path;
 
 const BUILDS: &str = "scripts/proof/release-builds.txt";
 const SHIPPED: &str = "target/proof/release/core.ll";
-const PROVED: &str = "target/proof/runtime-gate/runtime.ll";
+const PROVED: &str = "target/proof/compiled/runtime-gate/shipped.ll";
 
 fn edit(repo: &Path, file: &str, from: &str, to: &str) {
     let text = fs::read_to_string(repo.join(file)).expect("read the fixture");

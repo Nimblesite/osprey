@@ -11,6 +11,7 @@
 
 pub mod answers;
 pub mod any_input;
+pub mod break_ir;
 pub mod breaks;
 pub mod c_source;
 pub mod called;
@@ -24,6 +25,7 @@ pub mod gates;
 pub mod generated;
 pub mod ir;
 pub mod ir_text;
+pub mod kinds;
 pub mod manifest;
 pub mod projects;
 pub mod release;

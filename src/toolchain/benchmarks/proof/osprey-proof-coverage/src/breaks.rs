@@ -2,10 +2,12 @@
 //! theorem about it false. Every run makes the breaks itself, from the source as
 //! it is, so a definition that nobody thought of is broken like any other.
 //!
-//! `scripts/proof/source-breaks.sh` compiles each broken copy and asks Lean which
+//! `scripts/proof/source-proof-check.sh` compiles each broken copy and asks Lean which
 //! statements it contradicts (`proof-guard/Breaks.lean`).
 
+use crate::break_ir;
 use crate::evidence;
+use crate::gates::Gate;
 use crate::report::Function;
 use std::path::Path;
 
@@ -13,7 +15,7 @@ use std::path::Path;
 pub const BREAK_DIR: &str = "target/proof/breaks";
 
 /// The inputs at which one break changes only a single answer.
-const POINTS: [u32; 3] = [5, 3, 1];
+pub(crate) const POINTS: [u32; 3] = [5, 3, 1];
 
 /// One broken copy of a Lean source file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,7 +31,8 @@ pub struct Break {
 /// One theorem that a break of a definition makes false.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Contradicted {
-    definition: String,
+    /// The definition that was broken.
+    pub definition: String,
     name: String,
     /// The theorem, with its namespace.
     pub theorem: String,
@@ -131,6 +134,32 @@ pub fn contradicted(repo: &Path, module: &str) -> Result<Vec<Contradicted>, Stri
         .collect())
 }
 
+/// The same for a gate that proves compiled code, or nothing when no step of the
+/// run breaks what it is about.
+///
+/// # Errors
+/// When the answers are not from this run.
+pub fn if_broken(repo: &Path, gate: &str) -> Result<Vec<Contradicted>, String> {
+    if repo.join(format!("{BREAK_DIR}/{gate}.txt")).is_file() {
+        contradicted(repo, gate)
+    } else {
+        Ok(Vec::new())
+    }
+}
+
+/// Whether Lean could never work out what `theorem` says of broken code.
+///
+/// # Errors
+/// When the answers are not from this run.
+pub fn undecided(repo: &Path, module: &str, theorem: &str) -> Result<bool, String> {
+    let text = evidence::read(repo, &format!("{BREAK_DIR}/{module}.txt"))?;
+    let mut answers = text
+        .lines()
+        .map(|line| line.split('\t').skip(2).take(2).collect::<Vec<_>>())
+        .filter(|fields| fields.get(1) == Some(&theorem));
+    Ok(answers.all(|fields| fields.first() == Some(&"undecidable")))
+}
+
 /// The breaks of `definition` among `breaks`.
 #[must_use]
 pub fn names(breaks: &[Break], definition: &str) -> Vec<String> {
@@ -162,28 +191,26 @@ pub fn hold(function: &mut Function, breaks: &[String], known: &[Contradicted], 
     function.says.extend(says);
 }
 
-/// Every way in which a function of the C runtime, or the function that stands
-/// for a language feature, has to be broken.
-#[must_use]
-pub fn of_compiled() -> Vec<String> {
-    std::iter::once("everywhere".to_owned())
-        .chain(POINTS.iter().map(|point| format!("at-{point}")))
-        .collect()
-}
-
-/// Holds the proofs of a function that `gates` prove to breaks of its compiled
-/// code. A gate with no list of breaks shows nothing.
+/// Holds the proofs of the function `symbol`, which `gates` prove, to every break
+/// of its compiled code. A gate with no list of breaks shows nothing.
 ///
 /// # Errors
-/// When a gate's list is not from this run.
-pub fn hold_compiled(repo: &Path, function: &mut Function, name: &str) -> Result<(), String> {
-    let mut known = Vec::new();
-    for gate in &function.proofs {
-        if repo.join(format!("{BREAK_DIR}/{gate}.txt")).is_file() {
-            known.extend(contradicted(repo, gate)?);
+/// When the IR or the list of a gate is not from this run.
+pub fn hold_compiled(repo: &Path, gates: &[Gate], function: &mut Function, symbol: &str) -> Result<(), String> {
+    let symbol = symbol.split('(').next().unwrap_or_default();
+    let (mut known, mut wanted) = (Vec::new(), Vec::new());
+    for gate in gates.iter().filter(|g| function.proved_by(&g.name)) {
+        known.extend(if_broken(repo, &gate.name)?);
+        let ir = evidence::read(repo, gate.ir())?;
+        for one in break_ir::of(&ir, symbol).unwrap_or_default() {
+            if !wanted.contains(&one.name) {
+                wanted.push(one.name);
+            }
         }
     }
-    hold(function, &of_compiled(), &known, name);
+    if !function.proofs.is_empty() {
+        hold(function, &wanted, &known, symbol);
+    }
     Ok(())
 }
 

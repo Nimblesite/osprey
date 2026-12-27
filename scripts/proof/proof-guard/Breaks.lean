@@ -37,8 +37,18 @@ instance : Sampled UInt64 := ⟨fun n => UInt64.ofNat (if n % 5 == 0 then 184467
 instance : Sampled Bool := ⟨fun n => n % 2 == 0⟩
 instance : Sampled Float := ⟨fun n => Float.ofInt (int n) / 4.0⟩
 
-/-- How many inputs each statement is computed for. -/
-def samples : Nat := 4000
+/-- What a run of compiled code answers can be compared: Lean has no such instance of its own. -/
+instance [DecidableEq ε] [DecidableEq α] : DecidableEq (Except ε α)
+  | .ok a, .ok b => if same : a = b then .isTrue (same ▸ rfl) else .isFalse fun h => same (Except.ok.inj h)
+  | .error a, .error b => if same : a = b then .isTrue (same ▸ rfl) else .isFalse fun h => same (Except.error.inj h)
+  | .ok _, .error _ | .error _, .ok _ => .isFalse nofun
+
+/-- How many inputs each statement is computed for. A break changes the answer for one value of one number, and each value it
+picks comes about once in twenty inputs. -/
+def samples : Nat := 800
+
+/-- How many inputs the other theorems are asked at once one of them is false. -/
+def more : Nat := 200
 
 /-- Whether `name` comes from a proof file or the code it is about, and not from Lean. -/
 def ownModule (env : Environment) (name : Name) : Bool :=
@@ -96,14 +106,17 @@ def holdsAt (env : Environment) (test : Expr) (seed : Nat) : Option Bool :=
   | .ok (.const ``Bool.true _) => some true
   | _ => none
 
-/-- Asks every theorem at one input after another, until one of them is false. -/
-partial def answers (env : Environment) (asked : List Asked) (seed : Nat := 0) : List (Name × String) :=
-  let now := asked.map fun one => (one.name, one.test.bind (holdsAt env · seed))
-  if seed + 1 < samples && now.any (·.2 == some true) && !now.any (·.2 == some false) then
-    -- What the kernel could not work out once is not asked again.
-    let open_ := asked.zipWith (fun one (_, answer) => if answer.isNone then { one with test := none } else one) now
-    answers env open_ (seed + 1)
-  else now.map fun (name, answer) => (name, answer.elim "undecidable" toString)
+/-- Asks every theorem at one input after another, up to number `last`. Once one is false the others have `more` inputs left
+to become false too. What the kernel could not work out once is not asked again. -/
+partial def answers (env : Environment) (asked : List Asked) (last : Nat := samples) (seed : Nat := 0) : List (Name × String) :=
+  let now := asked.map fun one => (one, one.test.bind (holdsAt env · seed))
+  -- A statement about no input says the same every time.
+  let once := fun (one : Asked) => one.test.any fun test => !test.bindingBody!.hasLooseBVars
+  let (still, done) := now.partition fun (one, answer) => answer == some true && !once one
+  let last := if done.any (·.2 == some false) then min last (seed + more) else last
+  let done := done.map fun (one, answer) => (one.name, answer.elim "undecidable" toString)
+  if still.isEmpty || seed + 1 >= last then done ++ still.map fun (one, _) => (one.name, "true")
+  else done ++ answers env (still.map (·.1)) last (seed + 1)
 
 def run (module code : Name) (sound : List String) : MetaM (List String) := do
   let env ← getEnv

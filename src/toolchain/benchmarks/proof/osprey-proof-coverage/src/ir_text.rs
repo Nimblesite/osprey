@@ -95,7 +95,7 @@ fn quoted(text: &str, key: &str) -> String {
 }
 
 /// Every `define` with its body, and every global with its line.
-fn symbols(text: &str) -> Vec<(String, String)> {
+pub(crate) fn symbols(text: &str) -> Vec<(String, String)> {
     let mut found: Vec<(String, String)> = Vec::new();
     let mut inside = false;
     for line in text.lines() {

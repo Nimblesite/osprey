@@ -4,6 +4,7 @@
 use crate::figures::{self, Figure};
 use crate::gates::read;
 use crate::report::{percent, Kind, Report};
+use crate::units::OUTSIDE;
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -107,7 +108,7 @@ fn unit_total(report: &Report) -> UnitTotal {
     UnitTotal {
         unit: report.unit.clone(),
         kind: report.kind,
-        functions: report.functions.len(),
+        functions: report.functions.iter().filter(|f| f.name != OUTSIDE).count(),
         verified_functions: report.functions.iter().filter(|f| f.verified()).count(),
         total_lines: report.total_lines,
         verified_lines: report.verified_lines,

@@ -1,5 +1,5 @@
-//! [PROOF-COVERAGE-GATES] The measure over this repository: every function a
-//! CI proof gate extracts from the C runtime is found and counted as proved,
+//! [PROOF-COVERAGE-OWN-CHECK] The measure over this repository: every function
+//! of the C runtime in the tool's own table is found and counted as proved,
 //! and no Rust crate claims a proof.
 #![expect(
     clippy::expect_used,
@@ -24,32 +24,15 @@ fn repo() -> PathBuf {
         .unwrap_or(here)
 }
 
-/// Every `--func=<name>` in the gate scripts `scripts/make/proof.mk` runs.
-fn extracted() -> Vec<String> {
-    let root = repo();
-    let makefile = fs::read_to_string(root.join("scripts/make/proof.mk")).unwrap_or_default();
-    let mut names: Vec<String> = makefile
-        .split("bash scripts/proof/")
-        .skip(1)
-        .filter_map(|rest| rest.split_once(".sh").map(|(stem, _)| stem.to_owned()))
-        .flat_map(|stem| {
-            let script = fs::read_to_string(root.join(format!("scripts/proof/{stem}.sh")))
-                .unwrap_or_default();
-            let array = script
-                .split("functions=(")
-                .nth(1)
-                .and_then(|r| r.split(')').next())
-                .unwrap_or_default()
-                .split_whitespace()
-                .map(str::to_owned);
-            script
-                .split("--func=")
-                .skip(1)
-                .filter_map(|r| r.split_whitespace().next().map(str::to_owned))
-                .filter(|name| !name.starts_with('}'))
-                .chain(array)
-                .collect::<Vec<_>>()
-        })
+/// Every function of the runtime archives in the score tool's own table.
+fn listed() -> Vec<String> {
+    let table = fs::read_to_string(repo().join("scripts/proof/compiled-proofs.txt"));
+    let mut names: Vec<String> = table
+        .unwrap_or_default()
+        .lines()
+        .filter(|l| l.contains(" | bin/"))
+        .filter_map(|l| l.split(" | ").nth(3))
+        .flat_map(|functions| functions.split_whitespace().map(str::to_owned))
         .collect();
     names.sort();
     names.dedup();
@@ -57,17 +40,17 @@ fn extracted() -> Vec<String> {
 }
 
 #[test]
-fn every_function_a_runtime_gate_extracts_is_reported_with_its_proof() {
+fn every_runtime_function_of_the_table_is_reported_with_its_proof() {
     let root = repo();
     let report = json(&run(
         MEASURE,
         &root,
         &["c", "src/toolchain/compiler/runtime"],
     ));
-    let wanted = extracted();
+    let wanted = listed();
     assert!(
         wanted.len() >= 9,
-        "the runtime gates extract at least nine distinct functions: {wanted:?}"
+        "the table lists at least nine distinct functions: {wanted:?}"
     );
     let all = functions(&report);
     let mut proved: Vec<String> = picked(&report).into_iter().map(|(n, _)| n).collect();
@@ -75,12 +58,12 @@ fn every_function_a_runtime_gate_extracts_is_reported_with_its_proof() {
     for name in &wanted {
         assert!(
             proved.contains(name),
-            "{name} is extracted by a CI gate but no proof of it is reported"
+            "{name} is in the table but no proof of it is reported"
         );
     }
     assert!(
         proved.iter().all(|n| wanted.contains(n)),
-        "only extracted functions are proved: {proved:?}"
+        "only listed functions are proved: {proved:?}"
     );
     let total = field(&report, "total_lines").as_u64().unwrap_or(0);
     let verified = field(&report, "verified_lines").as_u64().unwrap_or(0);
@@ -129,27 +112,10 @@ fn no_rust_crate_is_proved_and_this_crate_counts_its_own_code() {
     }
 }
 
-const WHOLE_REPO_MK: &str =
-    "_test_fixture:\n\tbash scripts/proof/runtime-gate.sh\n\tbash scripts/proof/program-gate.sh\n";
-
-const RUNTIME_GATE: &str = r#"root=$(cd "$(dirname "$0")/../.." && pwd)
-out="$root/target/proof/runtime-gate"
-runtime="$root/src/toolchain/compiler/runtime"
-  runtime_ir "$cc" "$out/runtime.ll" bin/core.o
-"$mlir_bin/llvm-extract" -S --func=add --func=unproved "$out/runtime.ll" > "$out/emitted.ll"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedRuntime --allow-declared > "$dir/EmittedRuntime.lean"
-prove_module() { lean -o "$1/RuntimeProofs.olean" RuntimeProofs.lean; }
-translate "$out/emitted.ll" "$out/emitted"
-"#;
-
-const PROGRAM_GATE: &str = r#"program="$root/programs/demo.osp"
-out="$root/target/proof/program-gate"
-"$1" "$program" --llvm --memory=arc > "$out/emitted.ll"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedDemo alpha beta > "$dir/EmittedDemo.lean"
-prove_module() { lean -o "$1/$2.olean" "$2.lean"; }
-translate "$out/emitted.ll" "$out/emitted"
-prove_module "$out/emitted" DemoProofs
-"#;
+const TABLE: &str = "# a note
+runtime-gate | EmittedRuntime | bin/core.o | add unproved | RuntimeProofs
+program-gate | EmittedDemo | programs/demo.osp arc | alpha beta | DemoProofs
+";
 
 const RUNTIME_RUN: &str = "namespace EmittedRuntime
 /-- `@add` -/
@@ -213,23 +179,21 @@ attributes #0 = { nounwind sspstrong }
 ";
 
 const REPO_FILES: &[(&str, &str)] = &[
-    ("scripts/make/proof.mk", WHOLE_REPO_MK),
+    ("scripts/proof/compiled-proofs.txt", TABLE),
     (
         "scripts/proof/proof-guard/manifest.txt",
         "src/toolchain/benchmarks/proof/tools/RuntimeProofs.lean | proves-ir | scripts/proof/runtime-gate.sh | _test_runtime\nsrc/toolchain/benchmarks/proof/tools/DemoProofs.lean | proves-ir | scripts/proof/program-gate.sh | _test_program\n",
     ),
     (
-        "target/proof/lemmas/RuntimeProofs.answer",
+        "target/proof/answers/RuntimeProofs.answer",
         "shipped\tEmittedRuntime\nabout\tadd_ok\tEmittedRuntime.add\n",
     ),
     (
-        "target/proof/lemmas/DemoProofs.answer",
+        "target/proof/answers/DemoProofs.answer",
         "shipped\tEmittedDemo\nabout\talpha_ok\tEmittedDemo.alpha(i64)\n",
     ),
     ("scripts/proof/ir-features.txt", "# nothing is tied\n"),
     ("src/toolchain/schemas/ast.td", super::features::SCHEMA),
-    ("scripts/proof/runtime-gate.sh", RUNTIME_GATE),
-    ("scripts/proof/program-gate.sh", PROGRAM_GATE),
     (
         "src/toolchain/benchmarks/proof/tools/RuntimeProofs.lean",
         "theorem add_ok (n : Int) : run EmittedRuntime.«add» [.int n] = .ok (n + 1) := by rfl\n",
@@ -239,11 +203,11 @@ const REPO_FILES: &[(&str, &str)] = &[
         "theorem alpha_ok : run EmittedDemo.«alpha(i64)» = 1 := by rfl\n",
     ),
     (
-        "target/proof/runtime-gate/emitted/EmittedRuntime.lean",
+        "target/proof/compiled/runtime-gate/emitted/EmittedRuntime.lean",
         RUNTIME_RUN,
     ),
     (
-        "target/proof/program-gate/emitted/EmittedDemo.lean",
+        "target/proof/compiled/program-gate/emitted/EmittedDemo.lean",
         PROGRAM_RUN,
     ),
     (
@@ -267,14 +231,18 @@ const REPO_FILES: &[(&str, &str)] = &[
         "// a note\nconst a = 1;\n\nexport { a };\n",
     ),
     ("programs/demo.osp", "fn main() {}\n"),
-    ("target/proof/runtime-gate/runtime.ll", CORE_IR),
+    ("target/proof/compiled/runtime-gate/shipped.ll", CORE_IR),
     ("target/proof/release/core.ll", CORE_IR),
     (
         "scripts/proof/release-builds.txt",
         "# target | triple | compiler\nlinux-x64 | x86_64-pc-linux-gnu | Demo clang version 21.1.0\nwin32-x64 | x86_64-pc-linux-gnu | Demo clang version 21.1.0\n",
     ),
     ("target/proof/breaks/runtime-gate.txt", BROKEN),
-    ("target/proof/program-gate/emitted.ll", DEMO_IR),
+    (
+        "target/proof/breaks/program-gate.txt",
+        "alpha\teverywhere\tfalse\talpha_ok\talpha is 1\n",
+    ),
+    ("target/proof/compiled/program-gate/shipped.ll", DEMO_IR),
     ("reports/stale.json", "stale report\n"),
     ("reports/keep.txt", "not a report\n"),
 ];
@@ -514,7 +482,7 @@ fn repo_names_a_tool_it_cannot_start_and_an_out_path_that_is_a_file() {
 #[test]
 fn a_theorem_counts_only_when_the_guard_answered_that_it_is_about_the_function() {
     let repo = whole_repo_fixture();
-    let answer = repo.join("target/proof/lemmas/RuntimeProofs.answer");
+    let answer = repo.join("target/proof/answers/RuntimeProofs.answer");
     let scored = |text: &str| {
         fs::write(&answer, text).expect("write the answer");
         let output = whole_repo(&repo);
@@ -596,7 +564,7 @@ fn a_proof_counts_only_when_every_break_of_the_code_makes_it_false() {
 fn a_theorem_that_runs_the_runtime_by_a_description_proves_nothing() {
     let call = |to: &'static str| {
         move |repo: &Path| {
-            for file in ["target/proof/runtime-gate/runtime.ll", "target/proof/release/core.ll"] {
+            for file in ["target/proof/compiled/runtime-gate/shipped.ll", "target/proof/release/core.ll"] {
                 let text = fs::read_to_string(repo.join(file)).expect("read the IR");
                 let calls = text.replace("add i32 %0, 1", &format!("call i32 @{to}(i32 %0)"));
                 fs::write(repo.join(file), calls).expect("write the IR");
@@ -605,7 +573,7 @@ fn a_theorem_that_runs_the_runtime_by_a_description_proves_nothing() {
     };
     let (report, printed) = add_after(call("osp_retain"));
     assert_eq!(function(&report, "add"), (3, Vec::new()));
-    let why = "add: it runs osp_retain, which its theorem only describes";
+    let why = "add: it runs osp_retain, which the theorem only describes";
     assert!(printed.contains(why), "{printed}");
     for own in ["llvm.abs.i32", "unproved"] {
         let (report, _) = add_after(call(own));
@@ -616,7 +584,7 @@ fn a_theorem_that_runs_the_runtime_by_a_description_proves_nothing() {
     let ir = DEMO_IR
         .replace("ret i64 1", "%1 = call i64 @beta()")
         .replace("ret i64 2", "%1 = call ptr @osprey_list_append(ptr null)");
-    fs::write(repo.join("target/proof/program-gate/emitted.ll"), ir).expect("write the IR");
+    fs::write(repo.join("target/proof/compiled/program-gate/shipped.ll"), ir).expect("write the IR");
     let output = whole_repo(&repo);
     assert_eq!(output.status.code(), Some(0), "{}", String::from_utf8_lossy(&output.stderr));
     let program = saved_report(&repo.join("reports"), "programs_demo_osp__--memory_arc_");
@@ -635,11 +603,11 @@ fn a_run_counts_nothing_that_it_did_not_find_out_itself() {
     sign(&repo, RUN);
     assert_eq!(as_signed(&repo).status.code(), Some(0));
     for file in [
-        "target/proof/lemmas/RuntimeProofs.answer",
+        "target/proof/answers/RuntimeProofs.answer",
         "target/proof/breaks/runtime-gate.txt",
         "target/proof/release/core.ll",
-        "target/proof/runtime-gate/runtime.ll",
-        "target/proof/runtime-gate/emitted/EmittedRuntime.lean",
+        "target/proof/compiled/runtime-gate/shipped.ll",
+        "target/proof/compiled/runtime-gate/emitted/EmittedRuntime.lean",
     ] {
         let text = fs::read_to_string(repo.join(file)).expect("read the evidence");
         fs::write(repo.join(file), format!("{text}\n")).expect("change it after the run");

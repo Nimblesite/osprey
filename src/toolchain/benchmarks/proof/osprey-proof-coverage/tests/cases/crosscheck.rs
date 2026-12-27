@@ -63,7 +63,7 @@ fn put(repo: &Path, file: &str, text: &str) {
 /// The C and IR reports of the fixture, saved where `crosscheck` reads them.
 fn measured(repo: &Path) {
     put(repo, "demo.txt", DEMO_ROWS);
-    let c = json(&run(MEASURE, repo, &["c", "lib/rt"]));
+    let c = json(&run(MEASURE, repo, &["c", "src/toolchain/compiler/runtime"]));
     let ir = json(&run(
         MEASURE,
         repo,
@@ -98,12 +98,12 @@ fn the_measure_agrees_exactly_with_every_gate_run_or_fails() {
     let (code, text) = crosscheck(&repo);
     assert_eq!(code, Some(2), "no gate has run yet");
     assert!(
-        text.contains("prog-gate: run the proof gates first"),
+        text.contains("rt-gate: run the proof gates first"),
         "{text}"
     );
     put(
         &repo,
-        "target/proof/prog-gate/emitted/EmittedDemo.lean",
+        "target/proof/compiled/prog-gate/emitted/EmittedDemo.lean",
         DEMO_RUN,
     );
     let (code, text) = crosscheck(&repo);
@@ -114,7 +114,7 @@ fn the_measure_agrees_exactly_with_every_gate_run_or_fails() {
     );
     put(
         &repo,
-        "target/proof/rt-gate/emitted/EmittedCore.lean",
+        "target/proof/compiled/rt-gate/emitted/EmittedCore.lean",
         CORE_RUN,
     );
     let (code, text) = crosscheck(&repo);
@@ -127,7 +127,7 @@ fn the_measure_agrees_exactly_with_every_gate_run_or_fails() {
     // Overcount: the run refused pick$mono7, but the rows claim it translated.
     put(
         &repo,
-        "target/proof/prog-gate/emitted/EmittedDemo.lean",
+        "target/proof/compiled/prog-gate/emitted/EmittedDemo.lean",
         &DEMO_RUN.replace("/-- `@pick$mono7` -/", "-- @pick$mono7: REFUSED: x"),
     );
     let (code, text) = crosscheck(&repo);
@@ -140,7 +140,7 @@ fn the_measure_agrees_exactly_with_every_gate_run_or_fails() {
     // Undercount: the run proved growth (a theorem names it), but the measure skipped it.
     put(
         &repo,
-        "target/proof/prog-gate/emitted/EmittedDemo.lean",
+        "target/proof/compiled/prog-gate/emitted/EmittedDemo.lean",
         &DEMO_RUN.replace("-- @growth: not requested", "/-- `@growth` -/"),
     );
     let (code, text) = crosscheck(&repo);
@@ -153,7 +153,7 @@ fn the_measure_agrees_exactly_with_every_gate_run_or_fails() {
     // A signature name the run gives differently loses the theorem's reference.
     put(
         &repo,
-        "target/proof/prog-gate/emitted/EmittedDemo.lean",
+        "target/proof/compiled/prog-gate/emitted/EmittedDemo.lean",
         &DEMO_RUN.replace("def «grow(ptr,i64)» : Nat := 0\n", ""),
     );
     let (code, text) = crosscheck(&repo);
@@ -166,12 +166,12 @@ fn the_measure_agrees_exactly_with_every_gate_run_or_fails() {
     // A C run that no longer translated a counted header function.
     put(
         &repo,
-        "target/proof/prog-gate/emitted/EmittedDemo.lean",
+        "target/proof/compiled/prog-gate/emitted/EmittedDemo.lean",
         DEMO_RUN,
     );
     put(
         &repo,
-        "target/proof/rt-gate/emitted/EmittedCore.lean",
+        "target/proof/compiled/rt-gate/emitted/EmittedCore.lean",
         &CORE_RUN.replace("/-- `@in_header` -/", "-- @in_header: REFUSED: x"),
     );
     let (code, text) = crosscheck(&repo);
@@ -184,7 +184,7 @@ fn the_measure_agrees_exactly_with_every_gate_run_or_fails() {
     // A run that proved nothing at all is a failure, never a quiet zero.
     put(
         &repo,
-        "target/proof/rt-gate/emitted/EmittedCore.lean",
+        "target/proof/compiled/rt-gate/emitted/EmittedCore.lean",
         "import LlvmSubset\n",
     );
     let (code, text) = crosscheck(&repo);
@@ -199,27 +199,4 @@ fn the_measure_agrees_exactly_with_every_gate_run_or_fails() {
             "{counted}: {text}"
         );
     }
-}
-
-#[test]
-fn a_gate_whose_run_output_cannot_be_found_is_refused() {
-    let repo = c_repo();
-    let script =
-        std::fs::read_to_string(repo.join("scripts/proof/prog-gate.sh")).expect("read gate");
-    put(
-        &repo,
-        "scripts/proof/prog-gate.sh",
-        &script.replace("translate \"$out/emitted.ll\" \"$out/emitted\"\n", ""),
-    );
-    let output = run(MEASURE, &repo, &["c", "lib/rt"]);
-    assert_eq!(output.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&output.stderr)
-        .contains("prog-gate.sh: its run does not translate into $out/emitted"));
-    put(
-        &repo,
-        "scripts/proof/prog-gate.sh",
-        &script.replace("out=\"$root/target/proof/prog-gate\"\n", ""),
-    );
-    let output = run(MEASURE, &repo, &["c", "lib/rt"]);
-    assert!(String::from_utf8_lossy(&output.stderr).contains("prog-gate.sh: no out="));
 }

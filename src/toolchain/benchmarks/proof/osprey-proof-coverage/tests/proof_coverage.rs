@@ -1,6 +1,8 @@
 //! [PROOF-COVERAGE] End-to-end tests of `proof-coverage` and
 //! `proof-coverage-sum`, driving the built binaries.
 
+#[path = "cases/break_ir.rs"]
+mod break_ir;
 #[path = "cases/common.rs"]
 mod common;
 #[path = "cases/crosscheck.rs"]
@@ -23,3 +25,5 @@ mod rust_crate;
 mod scores;
 #[path = "cases/sum.rs"]
 mod sum;
+#[path = "cases/types.rs"]
+mod types;

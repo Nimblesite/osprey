@@ -454,5 +454,17 @@ explain; put guard/owed.txt <<< 'queue-order | src/Math.lean | The queue answers
 put guard/evidence.txt <<< 'queue-order | proved | proofs/Queue.lean'; line .github/workflows/ci.yml '      - run: scripts/proof-guard.sh --missing'
 fails "an explanatory file that answers for shipped code" "queue-order: manifest.txt ties no proof 'proofs/Queue.lean' to shipped code"
 
+# One theorem with a label of its own, in a file that mixes kinds.
+fresh; line guard/manifest.txt 'proofs/MathProofs.lean#double_even | explains | README.md |'
+passes "a theorem with a label of its own"
+fresh; line guard/manifest.txt 'proofs/MathProofs.lean#double | explains | README.md |'
+fails "a label for a theorem that the file does not hold" "proofs/MathProofs.lean holds no theorem double"
+fresh; line guard/manifest.txt 'proofs/MathProofs.lean#double_even | proves-source | src/Math.lean |'
+fails "a label that says what the file says" "the file is 'proves-source' already"
+fresh; line guard/manifest.txt 'proofs/MathProofs.lean#double_even | tool | nothing |'
+fails "a kind that hides a theorem" "'tool' is no kind for one theorem"
+fresh; line guard/manifest.txt 'proofs/Gone.lean#double_even | explains | README.md |'
+fails "a label in a file nobody lists" "guard/manifest.txt has no line for the file"
+
 echo "proof-guard.test: $cases cases, $failed failed"
 [ "$failed" -eq 0 ]

@@ -1,0 +1,173 @@
+//! [PROOF-GUARD-KIND] The type of every theorem is worked out from the run, and
+//! a label that says anything else fails the build, whatever file it is in.
+#![expect(
+    clippy::expect_used,
+    reason = "fixture setup failures must fail the test immediately"
+)]
+
+use super::common::{run, sign, MEASURE, RUN};
+use super::repo::whole_repo_fixture;
+use std::fs;
+use std::path::Path;
+
+const MANIFEST: &str = "scripts/proof/proof-guard/manifest.txt";
+const TOOLS: &str = "src/toolchain/benchmarks/proof/tools";
+
+const CHOSEN: &str = "  labelled `proves-ir`, really real code for chosen inputs only";
+
+fn put(repo: &Path, file: &str, text: &str) {
+    fs::create_dir_all(repo.join(file).parent().expect("a folder")).expect("create a folder");
+    fs::write(repo.join(file), text).expect("write a file");
+}
+
+fn edit(repo: &Path, file: &str, from: &str, to: &str) {
+    let text = fs::read_to_string(repo.join(file)).expect("read a file");
+    assert!(text.contains(from), "{file} holds {from}");
+    put(repo, file, &text.replace(from, to));
+}
+
+/// Another file for the manifest, under this label.
+fn add(repo: &Path, name: &str, label: &str, lean: &str) {
+    let manifest = fs::read_to_string(repo.join(MANIFEST)).expect("read the manifest");
+    put(repo, MANIFEST, &format!("{manifest}{TOOLS}/{name}.lean | {label} | {name} |\n"));
+    put(repo, &format!("{TOOLS}/{name}.lean"), lean);
+}
+
+/// Whether every label is right after `change`, and what the tool prints.
+fn labels(change: impl Fn(&Path)) -> (bool, String) {
+    let repo = whole_repo_fixture();
+    change(&repo);
+    sign(&repo, RUN);
+    let output = run(MEASURE, &repo, &["kinds"]);
+    let all = [output.stdout, output.stderr].concat();
+    (output.status.success(), String::from_utf8_lossy(&all).into_owned())
+}
+
+fn assert_wrong(change: impl Fn(&Path), sentence: &str) {
+    let (right, text) = labels(change);
+    assert!(!right, "{sentence} has to fail: {text}");
+    assert!(text.contains(sentence), "{sentence} in {text}");
+    assert!(text.contains("AGENTS.md#-warning-prove-real-behaviour-or-get-out-"), "the rule in {text}");
+}
+
+fn runtime(what: &str) -> String {
+    format!("{TOOLS}/RuntimeProofs.lean: add_ok is labelled `proves-ir` and is explanatory: {what}")
+}
+
+#[test]
+fn a_theorem_that_every_check_backs_is_about_real_code() {
+    let (right, text) = labels(|_| ());
+    assert!(right, "{text}");
+    assert!(text.contains("0 of 2 theorems have a wrong label"), "{text}");
+    assert!(text.contains("  labelled `proves-ir`, really real code: 2"), "{text}");
+    assert!(!text.contains(CHOSEN), "{text}");
+}
+
+#[test]
+fn a_theorem_about_a_build_that_does_not_ship_is_explanatory() {
+    let release = "target/proof/release/core.ll";
+    assert_wrong(
+        |repo| edit(repo, release, "i32 @add(", "i32 @its_caller("),
+        &runtime("add is inlined away in the release build"),
+    );
+    assert_wrong(
+        |repo| edit(repo, release, "add i32 %0, 1", "add nsw i32 %0, 1"),
+        &runtime("the release build compiles add to other code"),
+    );
+    assert_wrong(
+        |repo| edit(repo, "scripts/proof/release-builds.txt", "win32-x64 | x86_64-pc-linux-gnu | Demo clang version 21.1.0", "win32-x64 | x86_64-pc-linux-gnu | GCC 16"),
+        &runtime("add is proven as Demo clang version 21.1.0 compiles it, and another compiler builds win32-x64 (GCC 16)"),
+    );
+    assert_wrong(
+        |repo| put(repo, "target/proof/answers/RuntimeProofs.answer", "failed\tnone of its functions is in the release build\n"),
+        &runtime("none of its functions is in the release build"),
+    );
+}
+
+/// A theorem that runs shipped code on inputs somebody picked is true of that
+/// code, says nothing about any other input, and has a type of its own.
+#[test]
+fn a_theorem_about_chosen_inputs_is_not_about_every_input() {
+    let proofs = format!("{TOOLS}/RuntimeProofs.lean");
+    let (_, text) = labels(|repo| edit(repo, &proofs, "[.int n] = .ok (n + 1)", "[.int 7] = .ok 8"));
+    assert!(text.contains(&format!("{CHOSEN}: 1")), "{text}");
+}
+
+#[test]
+fn a_theorem_that_describes_a_call_or_survives_a_break_is_explanatory() {
+    assert_wrong(
+        |repo| {
+            for file in ["target/proof/compiled/runtime-gate/shipped.ll", "target/proof/release/core.ll"] {
+                edit(repo, file, "add i32 %0, 1", "call i32 @osp_retain(i32 %0)");
+            }
+        },
+        &runtime("it runs osp_retain, which the theorem only describes"),
+    );
+    assert_wrong(
+        |repo| edit(repo, "target/proof/breaks/runtime-gate.txt", "\tfalse\t", "\ttrue\t"),
+        &runtime("no break of the compiled code has shown it to be false"),
+    );
+}
+
+#[test]
+fn no_label_hides_a_theorem() {
+    let hidden = "theorem hidden (n : Nat) : n = n := rfl\n";
+    for label in ["tool", "source", "lemmas", "proves-source"] {
+        assert_wrong(
+            |repo| {
+                add(repo, "Other", label, hidden);
+                put(repo, "target/proof/answers/Other.answer", "failed\tit is about no code\n");
+            },
+            &format!("{TOOLS}/Other.lean: hidden is labelled `{label}` and is explanatory"),
+        );
+    }
+    for label in ["explains", "replays", "fixture"] {
+        let (right, text) = labels(|repo| add(repo, "Other", label, hidden));
+        assert!(right, "{label}: {text}");
+    }
+    // A theorem in a namespace, under an attribute, private or inside a section.
+    let spelled = "namespace A\nsection\n@[simp] theorem one : 1 = 1 := rfl\nend\nend A\nprivate theorem two : 2 = 2 := rfl\nlemma three : 3 = 3 := rfl\n";
+    let (_, text) = labels(|repo| add(repo, "Other", "tool", spelled));
+    assert!(text.contains("3 of 5 theorems have a wrong label"), "{text}");
+}
+
+#[test]
+fn a_file_that_mixes_types_fails_until_each_theorem_has_its_label() {
+    let mixed = |repo: &Path| {
+        let file = format!("{TOOLS}/RuntimeProofs.lean");
+        edit(repo, &file, "theorem add_ok", "theorem of_a_model : 1 = 1 := rfl\n\ntheorem add_ok");
+    };
+    let wrong = format!("{TOOLS}/RuntimeProofs.lean: of_a_model is labelled `proves-ir` and is explanatory: it is about no code");
+    assert_wrong(mixed, &wrong);
+    let own = format!("{TOOLS}/RuntimeProofs.lean#of_a_model | explains | docs/model.md |\n");
+    let labelled = |label: &str| {
+        let own = own.replace("explains", label);
+        labels(|repo| {
+            mixed(repo);
+            let manifest = fs::read_to_string(repo.join(MANIFEST)).expect("read the manifest");
+            put(repo, MANIFEST, &format!("{manifest}{own}"));
+        })
+    };
+    let (right, text) = labelled("explains");
+    assert!(right, "{text}");
+    let (right, text) = labelled("lemmas");
+    assert!(!right, "a wrong label for one theorem fails too: {text}");
+}
+
+#[test]
+fn a_helper_is_one_only_while_a_theorem_about_real_code_stands_on_it() {
+    let helped = |repo: &Path| {
+        add(repo, "Helpers", "lemmas", "theorem step : 1 = 1 := rfl\n");
+        edit(repo, "target/proof/answers/RuntimeProofs.answer", "about\t", "needs\tadd_ok\tstep\nabout\t");
+    };
+    let (right, text) = labels(helped);
+    assert!(right, "{text}");
+    assert!(text.contains("  labelled `lemmas`, really helper: 1"), "{text}");
+    assert_wrong(
+        |repo| {
+            helped(repo);
+            edit(repo, "target/proof/release/core.ll", "i32 @add(", "i32 @its_caller(");
+        },
+        "Helpers.lean: step is labelled `lemmas` and is explanatory: no theorem about code that ships stands on it",
+    );
+}

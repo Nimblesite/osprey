@@ -16,7 +16,8 @@ pub const PROVES_IR: &str = "proves-ir";
 /// One line of the manifest.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
-    /// The proof file, relative to the repository root.
+    /// The proof file, relative to the repository root, or `file#theorem` for one
+    /// theorem that is another type than its file.
     pub path: String,
     /// What it is: [`SOURCE`], [`PROVES_IR`], `explains`...
     pub kind: String,

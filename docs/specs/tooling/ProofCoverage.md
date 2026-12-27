@@ -1,5 +1,7 @@
 # Formal verification coverage [PROOF-COVERAGE]
 
+⛔ **[PROVE REAL BEHAVIOUR OR GET OUT](../../../AGENTS.md#-warning-prove-real-behaviour-or-get-out-)** ⛔
+
 **Status:** implemented in `src/toolchain/benchmarks/proof/osprey-proof-coverage` and gated in CI by the proof job (`make _test_proof_coverage`). The public entry point is `make -C src/osprey/examples/proof proof-coverage`.
 
 ## Aim [PROOF-COVERAGE-AIM]

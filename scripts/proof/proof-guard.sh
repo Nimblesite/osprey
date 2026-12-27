@@ -22,6 +22,9 @@
 #                     which says the same. It has no runner: no make, shell or workflow file names it.
 #      condemned      tied to nothing and waiting for deletion. Evidence: why it still exists. Runner: the date (YYYY-MM-DD)
 #                     after which the build fails. No document may cite it.
+#    A line `path#theorem | kind | evidence` labels one theorem of a file that mixes kinds. `make _test_proof_coverage` works
+#    out the real kind of every theorem with the score's own check, and fails on every label that says another
+#    (`proof-coverage kinds`) [PROOF-GUARD-KIND].
 #    Generate shipped code from its Lean wherever that is possible, and tie the theorem to it where it is not. What is worth
 #    keeping as documentation `explains`; delete the rest. Calling a file "a model" is not a tie. Only Lean and Kani
 #    files can be tied, because they are the only ones a tool here can question.
@@ -59,7 +62,11 @@ trim() { printf '%s' "$1" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'; }
 fields() { awk -F'|' -v n="$2" '/^[ \t]*(#|$)/ { next } { for (i = 1; i <= n; i++) { f = $i; gsub(/^[ \t]+|[ \t]+$/, "", f); printf "%s%s", f, i < n ? "|" : "\n" } }' "$1"; }
 count() { wc -l < "$1" | tr -d ' '; }
 entries=$work/entries
-fields "$manifest" 4 > "$entries"
+fields "$manifest" 4 > "$work/lines"
+# A line `file#theorem | kind | …` labels one theorem of a listed file that mixes kinds.
+theorems=$work/theorems
+awk -F'|' '$1 ~ /#/' "$work/lines" > "$theorems"
+awk -F'|' '$1 !~ /#/' "$work/lines" > "$entries"
 owed=$work/owed
 due=0
 if [ -f "$config/owed.txt" ]; then
@@ -145,18 +152,7 @@ audit() {
   elif [ -z "$crates" ]; then echo "proof-guard: no line of $lists/manifest.txt has the runner $wanted"; failed=1; fi
   return "$failed"
 }
-# sign WANTED: this run found out the answers of these audits, and the code they are about [PROOF-COVERAGE-ONE-RUN].
-sign() {
-  local gate=${LEAN_PATH%%:*} found=() path kind evidence runner file
-  while IFS='|' read -r path kind evidence runner; do
-    file="${PROOF_GUARD_LEMMAS:-}/$(basename "$path" .lean).answer"
-    [ "${runner##* }" != "$1" ] || [ ! -f "$file" ] || found+=("$file")
-  done < "$entries"
-  [ "${#found[@]}" -gt 0 ] || return 0
-  for file in "$gate"/*.lean "$gate/../runtime.ll" "$gate/../emitted.ll"; do [ ! -f "$file" ] || found+=("$file"); done
-  bash "$here/run-id.sh" --sign "audit-$1" "${found[@]}"
-}
-if [ "${1:-}" = --audit ]; then shift; audit "$@"; if [ -f "$here/run-id.sh" ]; then sign "$1"; fi; exit; fi
+if [ "${1:-}" = --audit ]; then shift; audit "$@"; exit; fi
 
 # used FOLDER: every library lemma is needed by a proof of shipped code, as the audits wrote it down.
 used() {
@@ -304,6 +300,19 @@ libraries=$work/libraries
 : > "$idle"
 : > "$condemned"
 : > "$explained"
+while IFS='|' read -r path kind evidence runner; do
+  theorem=${path#*#} path=${path%%#*}
+  case "$(kind_of "$path")" in
+    '') say "$path#$theorem: $lists/manifest.txt has no line for the file" ;;
+    "$kind") say "$path#$theorem: the file is '$kind' already" ;;
+    *) grep -qE -- "(theorem|lemma) $(literal "$theorem")([^A-Za-z0-9_'.]|\$)" "$path" || say "$path holds no theorem $theorem" ;;
+  esac
+  case "$kind" in
+    proves-source | proves-ir | lemmas) ;;
+    explains) [ -n "$evidence" ] || say "$path#$theorem: an explanatory theorem names the document that shows it" ;;
+    *) say "$path#$theorem: '$kind' is no kind for one theorem (proves-source, proves-ir, lemmas, explains)" ;;
+  esac
+done < "$theorems"
 while IFS='|' read -r path kind evidence runner; do
   if ! grep -qxF -- "$path" "$files" || [ ! -f "$path" ]; then say "$lists/manifest.txt names $path, which is not a tracked file"; continue; fi
   case "$kind:$path" in

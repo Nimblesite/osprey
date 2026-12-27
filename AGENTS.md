@@ -1,3 +1,21 @@
+# ⛔ WARNING: PROVE REAL BEHAVIOUR OR GET OUT ⛔
+
+**A CLAIM THAT ENFORCES NOTHING IS WORSE THAN NO CLAIM. IT IS A LIE WITH A GREEN TICK.**
+
+**BREAK THE SHIPPED CODE. THE PROOF MUST FAIL. IF IT STILL PASSES, IT IS BULLSHIT: IT SCORES ZERO, CI FAILS, AND IT DOES NOT GO IN THE REPO.**
+
+This holds for every type 1 and type 2 theorem, one by one. A theorem is out if it:
+
+- is about code that doesn't ship
+- restates its own definition
+- rests on an assumption that the real code doesn't check
+- covers chosen inputs but claims all of them
+- enforces nothing useful
+
+**THE SCORE IS NOT THE GOAL. ENFORCED BEHAVIOUR IS. RAISE THE SCORE WITHOUT ENFORCING BEHAVIOUR AND YOU ARE FAKING IT. YOU WILL BE CAUGHT, NAMED AND REVERTED.**
+
+NEVER WEAKEN A CLAIM TO MAKE IT PASS. Claim wider than its proof? Fix the proof until it proves the claim, or delete the proof.
+
 # AGENTS.md
 
 ⚠️ **A PROOF IS ABOUT THE CODE THAT SHIPS, OR IT PROVES NOTHING. EVERY PROOF IS MARKED MECHANICALLY AS ONE OF THESE ([CORRECT-BY-CONSTRUCTION](docs/specs/tooling/MathToCode.md#correct-by-construction-correct-by-construction)):**

@@ -2,8 +2,9 @@
 //! message; the binaries only print it and set the exit code.
 
 use crate::gates::{self, read};
+use crate::release::{self, Release};
 use crate::report::Report;
-use crate::{answers, breaks, compiled, evidence, features, generated, projects, sum, units};
+use crate::{answers, break_ir, breaks, compiled, evidence, features, generated, kinds, projects, sum, units};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -16,7 +17,9 @@ usage: proof-coverage [--repo DIR] rust <crate-dir>
        proof-coverage [--repo DIR] ir <rows.txt> --program <file.osp> --memory <backend>
        proof-coverage [--repo DIR] repo --osprey <osprey> --ir-lean <ir_lean> --mlir-bin <dir> --out <dir>
        proof-coverage [--repo DIR] crosscheck <report-dir>
+       proof-coverage [--repo DIR] kinds
        proof-coverage [--repo DIR] breaks <source.lean> <out-dir>
+       proof-coverage [--repo DIR] break-ir <gate> <out-dir>
 Prints one unit's proof coverage as JSON. `ir` reads the rows `ir_lean --coverage`
 printed for a program's emitted IR. `repo` writes a report for every workspace
 crate, the C runtime, every Osprey package, every language feature and every
@@ -75,6 +78,23 @@ pub fn measure(args: &[String]) -> Result<String, String> {
         [command, source, out] if command == "breaks" => {
             let lean = generated::without_comments(&read(&repo.join(source))?);
             breaks::write(Path::new(source), &lean, Path::new(out))
+        }
+        [command, name, out] if command == "break-ir" => {
+            let gates = gates::load(&repo)?;
+            let release = Release::load(&repo, &gates)?;
+            let gate = gates.iter().find(|g| g.name == *name).ok_or_else(|| format!("no gate {name}"))?;
+            break_ir::write(&repo, gate, &release, Path::new(out))
+        }
+        [command] if command == "kinds" => {
+            let gates = gates::load(&repo)?;
+            let judged = kinds::judge(&repo, &gates)?;
+            let wrong = judged.iter().any(kinds::Judged::mislabelled);
+            let text = kinds::text(&judged);
+            if wrong {
+                Err(text)
+            } else {
+                Ok(text)
+            }
         }
         [command, dir] if command == "crosscheck" => {
             let reports = sum::load(&[PathBuf::from(dir)])?;
@@ -163,12 +183,12 @@ fn repo_flag(args: &[String]) -> Result<(PathBuf, Vec<String>), String> {
 fn discover_repo() -> Result<PathBuf, String> {
     let here = absolute(".")?;
     here.ancestors()
-        .find(|dir| dir.join(gates::PROOF_MAKEFILE).is_file())
+        .find(|dir| dir.join(gates::TABLE).is_file())
         .map(Path::to_path_buf)
         .ok_or_else(|| {
             format!(
                 "no {} at or above {}; pass --repo",
-                gates::PROOF_MAKEFILE,
+                gates::TABLE,
                 here.display()
             )
         })
@@ -211,8 +231,9 @@ fn whole_repo(repo: &Path, tools: &Tools, out: &Path) -> Result<String, String> 
     for dir in workspace_crates(repo)? {
         reports.push(units::rust_crate(repo, &dir)?);
     }
+    let release = Release::load(repo, &gates)?;
     let runtime = units::c_library(repo, &repo.join(RUNTIME_DIR), &gates)?;
-    let mut runtime = crate::release::confirmed(repo, runtime, &gates)?;
+    let mut runtime = release::confirmed(runtime, &release);
     for function in &mut runtime.functions {
         let name = function.name.clone();
         compiled::hold(repo, &gates, function, &name)?;
@@ -230,7 +251,7 @@ fn whole_repo(repo: &Path, tools: &Tools, out: &Path) -> Result<String, String> 
         let mut program = units::ir_module(&rows, &pair.program, &pair.memory, &gates)?;
         for function in &mut program.functions {
             let name = function.name.clone();
-            compiled::described(repo, &gates, function, &name)?;
+            compiled::hold(repo, &gates, function, &name)?;
         }
         reports.push(program.recomputed());
     }

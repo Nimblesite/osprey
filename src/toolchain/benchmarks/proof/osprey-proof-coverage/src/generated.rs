@@ -21,6 +21,8 @@ pub const PACKAGES: &str = "src/osprey/packages";
 const EDITOR: &str = "src/toolchain/vscode-extension";
 /// Extensions of the source an Osprey package is written in.
 const EXTENSIONS: [&str; 8] = ["osp", "ospml", "py", "ts", "tsx", "dart", "part", "lean"];
+/// Why the proof of a definition that no program runs is refused.
+const UNCALLED: &str = "nothing calls it";
 /// What a report says proved a generated definition.
 pub(crate) const GENERATED_FROM: &str = "generated from";
 
@@ -67,6 +69,28 @@ pub fn package(repo: &Path, dir: &Path) -> Result<Report, String> {
 
 fn is_lean(file: &Path) -> bool {
     file.extension().is_some_and(|e| e == "lean")
+}
+
+/// The definitions of the Lean source `file` that a program can run, by the same
+/// measure as the score: nothing refused them because nothing calls them.
+pub(crate) fn that_run(repo: &Path, file: &str) -> Result<Vec<String>, String> {
+    let dir = file.split_once("/src/").map_or("", |(before, _)| before);
+    let functions = if file.starts_with(PACKAGES) {
+        package(repo, &repo.join(dir))?.functions
+    } else {
+        crate::units::rust_crate(repo, &repo.join(dir))?.functions
+    };
+    let text = read(&repo.join(file))?;
+    let names = declarations(&without_comments(&text)).into_iter().map(|d| d.name);
+    Ok(names
+        .filter(|name| {
+            functions.iter().any(|f| {
+                f.file == file
+                    && (f.name == *name || f.name == snake_case(name))
+                    && !f.because.iter().any(|b| b == UNCALLED)
+            })
+        })
+        .collect())
 }
 
 /// The functions of `crate_dir` that its build generates from Lean, measured as
@@ -116,7 +140,7 @@ pub fn rust(repo: &Path, crate_dir: &Path, files: &[PathBuf]) -> Result<Vec<Func
 }
 
 /// The module that a build script names after its Lean source.
-fn stem(file: &str) -> &str {
+pub(crate) fn stem(file: &str) -> &str {
     let name = file.rsplit('/').next().unwrap_or_default();
     name.strip_suffix(".lean").unwrap_or(name)
 }
@@ -210,7 +234,7 @@ fn definitions(
     let mut known = Vec::new();
     for proof in &proofs {
         let module = stem(&proof.path);
-        let sound = answers::about(repo, module)?;
+        let sound = answers::general(repo, module)?;
         let made_false = breaks::contradicted(repo, module)?;
         known.extend(made_false.into_iter().filter(|c| sound.contains(&c.theorem)));
     }
@@ -226,7 +250,7 @@ fn definitions(
         let name = function.name.clone();
         breaks::hold(function, &breaks::names(&broken, &name), &known, &name);
         if !runs {
-            function.refuse("nothing calls it".to_owned());
+            function.refuse(UNCALLED.to_owned());
         }
     }
     Ok(functions)

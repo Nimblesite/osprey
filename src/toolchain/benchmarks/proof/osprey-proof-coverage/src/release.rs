@@ -22,6 +22,7 @@ pub const BUILDS: &str = "scripts/proof/release-builds.txt";
 /// The IR that the release build's own commands give for the gates' C files.
 pub const RELEASE_IR: &str = "target/proof/release";
 
+#[derive(Debug)]
 struct Build {
     target: String,
     triple: String,
@@ -29,6 +30,7 @@ struct Build {
 }
 
 /// One runtime gate's IR beside the same C file's in every release archive.
+#[derive(Debug)]
 struct Compared<'a> {
     gate: &'a str,
     proved: Module,
@@ -46,43 +48,105 @@ impl Compared<'_> {
     }
 }
 
+/// What every release target ships, beside what the runtime gates prove.
+#[derive(Debug)]
+pub struct Release<'a> {
+    builds: Vec<Build>,
+    compared: Vec<Compared<'a>>,
+}
+
+impl<'a> Release<'a> {
+    /// # Errors
+    /// When the list of release builds, a gate's IR or the release IR of its C
+    /// file is missing: nothing is then known about what ships.
+    pub fn load(repo: &Path, gates: &'a [Gate]) -> Result<Self, String> {
+        Ok(Self {
+            builds: builds(&read(&repo.join(BUILDS))?)?,
+            compared: compared(repo, gates)?,
+        })
+    }
+
+    fn of(&self, gate: &str) -> Option<&Compared<'a>> {
+        self.compared.iter().find(|c| c.gate == gate)
+    }
+
+    /// Whether the release build's own commands make the very code of `function`
+    /// that `gate` is about, whichever compiler runs them. True for a program.
+    #[must_use]
+    pub fn ships(&self, gate: &str, function: &str) -> bool {
+        self.of(gate).is_none_or(|c| c.same(function))
+    }
+
+    /// The release targets that ship `function` exactly as `gate` proves it.
+    fn targets(&self, gate: &str, function: &str) -> Vec<String> {
+        let same = self.of(gate).filter(|c| c.same(function));
+        let built = |b: &&Build| {
+            same.is_some_and(|c| c.proved.triple == b.triple && c.proved.compiler == b.compiler)
+        };
+        let theirs = self.builds.iter().filter(built);
+        theirs.map(|b| b.target.clone()).collect()
+    }
+
+    /// Why what `gate` proves about `function` is not about what ships, or
+    /// nothing when it is, and when the gate is not about the C runtime.
+    #[must_use]
+    pub fn refusal(&self, gate: &str, function: &str) -> Option<String> {
+        let compared = self.of(gate)?;
+        if compared.proved.reached_from(function).is_none() {
+            return Some(format!("{gate} has no IR of {function}"));
+        }
+        if compared.shipped.iter().any(|m| m.reached_from(function).is_none()) {
+            return Some(format!("{function} is inlined away in the release build"));
+        }
+        if !compared.same(function) {
+            return Some(format!("the release build compiles {function} to other code"));
+        }
+        let on = self.targets(gate, function);
+        let other = self.builds.iter().filter(|b| !on.contains(&b.target));
+        let other: Vec<String> = other
+            .map(|b| format!("{} ({})", b.target, b.compiler))
+            .collect();
+        (!other.is_empty()).then(|| {
+            format!(
+                "{function} is proven as {} compiles it, and another compiler builds {}",
+                compared.proved.compiler,
+                other.join(", ")
+            )
+        })
+    }
+}
+
 /// `report` of the C runtime with every proof that is not about the release
 /// builds in no score.
-///
-/// # Errors
-/// When the list of release builds, a gate's IR or the release IR of its C file
-/// is missing: nothing is then known about what ships.
-pub fn confirmed(repo: &Path, report: Report, gates: &[Gate]) -> Result<Report, String> {
-    let builds = builds(&read(&repo.join(BUILDS))?)?;
-    let compared = compared(repo, gates)?;
+#[must_use]
+pub fn confirmed(report: Report, release: &Release<'_>) -> Report {
     let functions = report
         .functions
         .into_iter()
-        .map(|function| confirm(function, &compared, &builds))
+        .map(|function| confirm(function, release))
         .collect();
-    Ok(Report {
-        release_targets: builds.into_iter().map(|b| b.target).collect(),
+    Report {
+        release_targets: release.builds.iter().map(|b| b.target.clone()).collect(),
         ..Report::new(report.unit, report.kind, functions)
-    })
+    }
 }
 
-fn confirm(mut function: Function, compared: &[Compared<'_>], builds: &[Build]) -> Function {
-    let same: Vec<&Compared<'_>> = compared
-        .iter()
-        .filter(|c| function.proofs.iter().any(|p| p == c.gate) && c.same(&function.name))
-        .collect();
-    function.same_ir = !same.is_empty();
-    function.targets = builds
-        .iter()
-        .filter(|b| {
-            same.iter()
-                .any(|c| c.proved.triple == b.triple && c.proved.compiler == b.compiler)
-        })
-        .map(|b| b.target.clone())
-        .collect();
-    if function.targets.len() < builds.len() {
-        function.other_build.append(&mut function.proofs);
+fn confirm(mut function: Function, release: &Release<'_>) -> Function {
+    let name = function.name.clone();
+    let proofs = std::mem::take(&mut function.proofs);
+    for gate in proofs {
+        function.same_ir |= release.of(&gate).is_some_and(|c| c.same(&name));
+        function.targets.extend(release.targets(&gate, &name));
+        match release.refusal(&gate, &name) {
+            Some(why) => {
+                function.other_build.push(gate);
+                function.because.push(why);
+            }
+            None => function.proofs.push(gate),
+        }
     }
+    function.targets.sort();
+    function.targets.dedup();
     function
 }
 

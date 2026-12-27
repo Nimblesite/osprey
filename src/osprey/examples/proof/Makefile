@@ -10,24 +10,17 @@ include Makefile
 
 .PHONY: proof math mathlib-manifest mathlib-ledger ir-lean proof-coverage proof-coverage-record
 
-## proof-coverage: How much of Osprey is formally verified (spec PROOF-COVERAGE), as two scores
-##                 that are never added: the compiler's own code, and the IR Osprey emits, proven
-##                 for every input. Runs every IR-to-Lean proof gate first, then the measure. A
-##                 theorem counts only when the proof guard answered that it is about that code.
-##                 Writes one JSON report per workspace crate, the C runtime, each package, the
-##                 language features and each gate-proved program to target/proof/coverage, then
-##                 prints a table worst unit first, both scores and what is in neither; fails
-##                 unless both scores and every project figure of 30% or more equal their node in
-##                 coverage-thresholds.json (they only ratchet up); lower figures print as notes.
+## proof-coverage: How much of Osprey is formally verified (spec PROOF-COVERAGE). One run, from zero: the score
+##                 tool checks every proof itself, breaks the code it is about, and prints one figure
+##                 per kind, never added. Fails when a figure is not its node of coverage-thresholds.json,
+##                 or when the label of a theorem is not its real type.
 proof-coverage: build
-	$(MAKE) _test_ir_lean_proofs
 	$(MAKE) _test_proof_coverage
 
-## proof-coverage-record: Runs every IR-to-Lean proof gate, measures, then writes each project's
+## proof-coverage-record: The same run, then writes each project's
 ##                        figures (code, ir, ir_proved) into its node of coverage-thresholds.json
 ##                        [COVERAGE-PER-PROJECT]. Expect a git diff of only the figures that moved.
 proof-coverage-record: build
-	$(MAKE) _test_ir_lean_proofs
 	$(MAKE) _proof_coverage_record
 
 ## math: Math to code against Lean (spec MATH-CODE, needs Lean 4.25.0). Every tracked

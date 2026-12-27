@@ -183,6 +183,29 @@ def automatic (env : Environment) (gone helpers : Name → Bool) (type : Expr) :
       return left.isEmpty && !proof.hasSorry && !proof.hasExprMVar
   try core env (attempt.run') (heartbeats := 20000 * 1000) catch _ => return false
 
+/-- Whether an assumption pins a number to a value somebody chose: `n = 5`, or `n ∈ [1, 3, 5]`. -/
+def pins (assumption : Expr) : MetaM Bool := do
+  let numbers := [``Nat, ``Int, ``Int64, ``UInt64, ``Float]
+  return (assumption.find? fun part =>
+    part.isAppOf ``Membership.mem ||
+      (part.isAppOfArity ``Eq 3 && numbers.any (part.appFn!.appFn!.appArg!.isConstOf ·) &&
+        (!part.appArg!.hasFVar || !part.appFn!.appArg!.hasFVar))).isSome
+
+/-- [PROOF-COVERAGE-ANY-INPUT] Whether `type` speaks of the code run on any input: it gives one of `code` nothing but variables,
+each a different one, and no assumption pins a number. A theorem about chosen inputs proves those runs and no others. -/
+def general (env : Environment) (code : Name → Bool) (type : Expr) : IO Bool := do
+  let attempt : MetaM Bool := forallTelescope type fun inputs claim => do
+    for input in inputs do
+      let kind ← inferType input
+      if (← isProp kind) && (← pins kind) then return false
+    let ran := fun (part : Expr) => part.isApp && part.getAppFn.isConst && code part.getAppFn.constName! &&
+      part.getAppArgs.all inputs.contains && part.getAppArgs.toList.eraseDups.length == part.getAppNumArgs
+    let full ← (claim :: (← inputs.toList.mapM fun input => inferType input)).filterMapM fun one => do
+      let some part := one.find? ran | return none
+      if (← inferType part).isForall then return none else return some part
+    return !full.isEmpty
+  try core env attempt.run' catch _ => return false
+
 /-! ## The jobs -/
 
 structure Answer where
@@ -229,11 +252,14 @@ def report (env : Environment) (module : Name) (library : List Name) (used : Nam
   IO.FS.writeFile (System.FilePath.mk folder / s!"{module}.lemmas") (String.join (lines.map (· ++ "\n")))
 
 /-- [PROOF-GUARD-KIND] Writes down what each theorem of `module` turned out to be about: the answer the scores count, whatever
-the manifest says. A theorem that only helps another, or that says nothing about the code, is not in it. -/
-def answer (module : Name) (shipped : List Name) (about : List (Name × List Name)) : IO Unit := do
+the manifest says. A theorem that only helps another, or that says nothing about the code, is not in it. `needs` lists the
+theorems of this file and of the library that each one stands on: they are part of its proof and claim nothing themselves.
+`general` lists the theorems about any input. -/
+def answer (module : Name) (shipped general : List Name) (about needs : List (Name × List Name)) : IO Unit := do
   let some folder ← IO.getEnv "PROOF_GUARD_LEMMAS" | return
   let listed := fun (names : List Name) => "\t".intercalate (names.map fun name => (shown name).toString (escape := false))
-  let lines := s!"shipped\t{listed shipped}" :: about.map fun (name, code) => s!"about\t{(shown name).toString (escape := false)}\t{listed code}"
+  let line := fun (what : String) (name : Name) (names : List Name) => s!"{what}\t{(shown name).toString (escape := false)}\t{listed names}"
+  let lines := s!"shipped\t{listed shipped}" :: about.map (fun (name, code) => line "about" name code) ++ general.map (fun name => line "general" name []) ++ needs.map fun (name, used) => line "needs" name used
   IO.FS.createDirAll folder
   IO.FS.writeFile (System.FilePath.mk folder / s!"{module}.answer") (String.join (lines.map (· ++ "\n")))
 
@@ -308,7 +334,12 @@ def proves (module : Name) (known : Known) (replays : Bool) : IO Answer := do
   let codeOf := fun (info : ConstantInfo) => (speaks.find? (·.1.name == info.name)).elim [] fun (_, spoken) => spoken.filter codeNames.contains
   let faults := faults ++ idle ++ beside ++ (if real.isEmpty then [s!"{module} proves nothing about {subject}"] else [])
   -- With one fault in the file, none of its theorems is an answer.
-  if !replays then answer module shipped (if faults.isEmpty then real.map fun info => (info.name, codeOf info) else [])
+  let theirs := fun name => ownNames.contains name || libraryNames.contains name
+  let needsOf := fun (info : ConstantInfo) => reach env theirs true {} {} [info.name] |>.toList.filter fun name =>
+    name != info.name && (env.find? name).any fun held => held matches .thmInfo _ && written env held
+  let anyInput ← real.filterM fun info => general env isGone info.type
+  if !replays && faults.isEmpty then answer module shipped (anyInput.map (·.name)) (real.map fun info => (info.name, codeOf info)) (real.map fun info => (info.name, needsOf info))
+  else if !replays then answer module shipped [] [] []
   report env module library (reach env (fun name => ownNames.contains name || libraryNames.contains name) true {} {} (real.map (·.name)))
   return {
     faults

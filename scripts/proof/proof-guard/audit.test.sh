@@ -25,6 +25,21 @@ theorem half_le (n : Nat) : half n ≤ n := by unfold half; omega
 def undone (n : Nat) : Nat := half (double n)
 theorem undone_id (n : Nat) : undone n = n := by unfold undone half double; omega
 EOF
+# [PROOF-COVERAGE-ANY-INPUT] True of the shipped code, and only of the inputs that somebody picked; the last two are about any.
+cat > Chosen.lean <<'EOF'
+import Shipped
+theorem one_input : double 5 = 10 := rfl
+theorem three_inputs : double 5 = 10 ∧ double 3 = 6 ∧ double 1 = 2 := ⟨rfl, rfl, rfl⟩
+theorem pinned (n : Nat) (h : n = 5) : double n = 10 := by subst h; rfl
+theorem pinned_backwards (n : Nat) (h : 5 = n) : double n = 10 := by subst h; rfl
+theorem one_of_a_list (n : Nat) (h : n ∈ [1, 3, 5]) : double n ≤ 10 := by simp at h; unfold double; omega
+theorem either (n : Nat) (h : n = 1 ∨ n = 3) : double n ≤ 6 := by unfold double; omega
+theorem beside_a_variable (n : Nat) : double 5 + n = 10 + n := by unfold double; omega
+theorem shifted (n : Nat) : double (n + 1) = 2 * n + 2 := by unfold double; omega
+theorem odd_only (n : Nat) (h : n % 2 = 1) : double n % 4 = 2 := by unfold double; omega
+theorem any (n : Nat) : double n = 2 * n := by unfold double; omega
+theorem any_real (n : Nat) (h : 1 ≤ n) : half n < n := by unfold half; omega
+EOF
 cat > Fakes.lean <<'EOF'
 import Shipped
 import Std.Tactic.BVDecide
@@ -165,7 +180,7 @@ EOF
 export LEAN_PATH=$work
 compile() { lean -o "$1.olean" "$1.lean" > "$1.log" 2>&1 || { cat "$1.log"; echo "audit.test: $1.lean does not compile"; exit 1; }; }
 compile Shipped
-for module in Honest Fakes Unchecked Unimported Model ModelFakes NoTable Empty OneOnly Tool \
+for module in Honest Chosen Fakes Unchecked Unimported Model ModelFakes NoTable Empty OneOnly Tool \
   Library Stands LibraryFakes Harness Through Apart Printer Silent Rules RuleFakes; do compile "$module"; done
 # One process for each job, as in proof-guard.sh. Fails when any of them does.
 audit() {
@@ -178,7 +193,7 @@ audit() {
 cases=$((cases + 1))
 export PROOF_GUARD_LEMMAS=$work/lemmas
 # A condemned file elsewhere may have the name of a proof or of a library module (Through, Library).
-audit proves:Honest:Shipped covers:Shipped:Honest replays:Model: lemmas::Library::Library proves:Stands:Shipped:Library proves:Through:Shipped::Through replays:Apart:Printer:Library replays:Rules::Library,Apart \
+audit proves:Honest:Shipped proves:Chosen:Shipped covers:Shipped:Honest replays:Model: lemmas::Library::Library proves:Stands:Shipped:Library proves:Through:Shipped::Through replays:Apart:Printer:Library replays:Rules::Library,Apart \
   || { bad "honest proofs were refused"; cat out; }
 for words in 'Honest: 3 theorems about [Shipped], 1 lemmas under them' 'theorems name 2 of 2 shipped definitions' 'Model: 4 theorems about the table it prints' \
   'the library holds 2 theorems in 1 modules, all checked again' 'Stands: 1 theorems about [Shipped]' 'Through: 1 theorems about [Shipped]' 'Apart: 1 theorems about the table' 'Rules: 1 theorems about the table'; do
@@ -193,7 +208,10 @@ for words in 'shipped Shipped' 'about double_even double' 'about half_le half'; 
   cases=$((cases + 1)); grep -qxF -- "$(tr ' ' '\t' <<< "$words")" "$PROOF_GUARD_LEMMAS/Honest.answer" || { bad "Honest.answer has no line '$words'"; cat "$PROOF_GUARD_LEMMAS/Honest.answer"; }
 done
 cases=$((cases + 1))
-[ "$(wc -l < "$PROOF_GUARD_LEMMAS/Honest.answer")" -eq 4 ] || bad "Honest.answer counts a theorem that is about no code"
+[ "$(grep -c '^about' "$PROOF_GUARD_LEMMAS/Honest.answer")" -eq 3 ] || bad "Honest.answer counts a theorem that is about no code"
+cases=$((cases + 1))
+[ "$(sed -n 's/^general\t\([a-z_]*\).*/\1/p' "$PROOF_GUARD_LEMMAS/Chosen.answer" | sort | paste -sd' ' -)" = 'any any_real' ] \
+  || { bad "a proof of chosen inputs was taken for one of any input"; cat "$PROOF_GUARD_LEMMAS/Chosen.answer"; }
 cases=$((cases + 1))
 [ ! -e "$PROOF_GUARD_LEMMAS/Model.answer" ] || bad "a model got an answer that a score could count"
 cases=$((cases + 1))

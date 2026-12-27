@@ -51,6 +51,9 @@ const ANSWER: &str = "shipped\tmath
 about\ttwice_adds\ttiny.Math.twice
 about\tkeeps\ttiny.Math.through\ttiny.Math.helper
 about\tempty\ttiny.Math.emptyTheorem
+general\ttwice_adds
+general\tkeeps
+general\tempty
 ";
 
 /// What each break did. `empty` says `emptyTheorem a = emptyTheorem a`.
@@ -73,10 +76,10 @@ fn manifest(proof_kind: &str) -> String {
 
 fn package() -> PathBuf {
     let repo = fixture(&[
-        ("scripts/make/proof.mk", ""),
+        ("scripts/proof/compiled-proofs.txt", ""),
         (MANIFEST, &manifest("proves-source")),
         (PROOFS, THEOREMS),
-        ("target/proof/lemmas/MathProofs.answer", ANSWER),
+        ("target/proof/answers/MathProofs.answer", ANSWER),
         ("target/proof/breaks/MathProofs.txt", &breaks()),
         ("src/osprey/packages/tiny/src/math.lean", MATH),
         ("src/osprey/packages/tiny/src/tiny.ospml", CALLERS),
@@ -183,7 +186,7 @@ fn a_theorem_about_a_model_never_enters_the_score_of_a_package() {
 fn a_gate_that_proves_a_model_stops_the_measure() {
     let repo = c_repo();
     let core = "src/toolchain/benchmarks/proof/tools/CoreProofs.lean";
-    let run_c = || run(MEASURE, &repo, &["c", "lib/rt"]);
+    let run_c = || run(MEASURE, &repo, &["c", "src/toolchain/compiler/runtime"]);
     assert!(field(&json(&run_c()), "verified_lines").as_u64() > Some(0));
     for kind in [
         "explains",
@@ -217,7 +220,7 @@ fn a_crate_counts_what_its_build_generates_as_the_rust_that_runs() {
     let source =
         "namespace demo.Sum\n/-- Doubles. -/\ndef twiceOf (a : UInt64) : UInt64 := a + a\n\
                   def halfOf (a : UInt64) : UInt64 := a / 2\nend demo.Sum\n";
-    let answer = "shipped\tsum\nabout\ttwice\tdemo.Sum.twiceOf\nabout\thalf\tdemo.Sum.halfOf\n";
+    let answer = "shipped\tsum\nabout\ttwice\tdemo.Sum.twiceOf\nabout\thalf\tdemo.Sum.halfOf\ngeneral\ttwice\ngeneral\thalf\n";
     let broken = noticed(&[("twiceOf", "twice"), ("halfOf", "half")]);
     let lib = "fn by_hand() -> u64 { sum::twice_of(1) }\n\
                #[cfg(test)]\nmod tests {\n    fn t() -> u64 { sum::half_of(4) }\n}\n";
@@ -227,10 +230,10 @@ fn a_crate_counts_what_its_build_generates_as_the_rust_that_runs() {
         )
     };
     let repo = fixture(&[
-        ("scripts/make/proof.mk", ""),
+        ("scripts/proof/compiled-proofs.txt", ""),
         (MANIFEST, &manifest("proves-source")),
         (PROOFS, "import sum\n"),
-        ("target/proof/lemmas/MathProofs.answer", answer),
+        ("target/proof/answers/MathProofs.answer", answer),
         ("target/proof/breaks/MathProofs.txt", &broken),
         (lean, source),
         ("crates/demo/Cargo.toml", "[package]\nname = \"demo\"\n"),

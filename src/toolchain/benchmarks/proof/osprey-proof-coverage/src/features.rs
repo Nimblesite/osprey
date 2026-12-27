@@ -54,33 +54,31 @@ const LEFT_OUT: [&str; 9] = [
     "Expr.Unary",
 ];
 /// Each operator with every type it takes.
-const OPERATORS: [(&[&str], &[&str]); 6] = [
+const OPERATORS: [(&[&str], &[&str]); 9] = [
     (&["-", "*", "/", "%"], &["int", "float"]),
     (&["+"], &["int", "float", "string", "list"]),
     (&["==", "!="], &["int", "float", "string", "bool"]),
     (&["<", "<=", ">", ">="], &["int", "float", "string"]),
     (&["&&", "||", "!"], &["bool"]),
     (&["unary -"], &["int", "float"]),
+    (&["+", "-", "*", "/", "%"], &SIZED),
+    (&["==", "!=", "<", "<=", ">", ">="], &SIZED),
+    (&["unary -"], &SIZED),
+];
+/// The integers and floats of a size of their own.
+const SIZED: [&str; 8] = [
+    "int8", "int16", "int32", "uint8", "uint16", "uint32", "float16", "float32",
 ];
 
-/// The operators of `int` and the built-in functions that can fail, so `try`
-/// changes what is emitted.
-const FALLIBLE: [&str; 7] = [
-    "+ int",
-    "- int",
-    "* int",
-    "/ int",
-    "% int",
-    "unary - int",
-    "builtin intDiv",
-];
+/// The operators that can fail for an integer, so `try` changes what is emitted.
+const FALLIBLE: [&str; 6] = ["+", "-", "*", "/", "%", "unary -"];
 /// The form for wasm32, which a gate over wasm32's IR has to prove.
 const WASM: &str = "wasm32";
 
 /// Every form of `feature` that is emitted differently. Nothing for a feature
 /// whose forms nobody has written down, which then cannot count.
 fn forms(feature: &Function) -> &'static [&'static str] {
-    if FALLIBLE.contains(&feature.name.as_str()) {
+    if fallible(&feature.name) {
         &[
             "variables",
             "constant",
@@ -93,6 +91,13 @@ fn forms(feature: &Function) -> &'static [&'static str] {
     } else {
         &[]
     }
+}
+
+fn fallible(name: &str) -> bool {
+    name == "builtin intDiv"
+        || name
+            .rsplit_once(' ')
+            .is_some_and(|(operator, ty)| FALLIBLE.contains(&operator) && ty.contains("int"))
 }
 
 /// One line of [`TIES`].

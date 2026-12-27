@@ -273,19 +273,15 @@ _test_proof_guard:
 _test_overwatch_proofs:
 	bash scripts/proof/source-proofs.sh overwatch src/osprey/packages/overwatch/src/score_math.lean ScoreMathProofs.lean
 	$(call with_proofs,overwatch)/proof-guard.sh --audit _test_overwatch_proofs
-	bash scripts/proof/source-breaks.sh overwatch src/osprey/packages/overwatch/src/score_math.lean ScoreMathProofs.lean
 _test_interval_proofs:
 	bash scripts/proof/source-proofs.sh intervals src/osprey/packages/bounded/src/interval_math.lean IntervalMathProofs.lean Int64Facts.lean
 	$(call with_proofs,intervals)/proof-guard.sh --audit _test_interval_proofs
-	bash scripts/proof/source-breaks.sh intervals src/osprey/packages/bounded/src/interval_math.lean IntervalMathProofs.lean
 _test_fold_proofs:
 	bash scripts/proof/source-proofs.sh fold src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean FoldMathProofs.lean Int64Facts.lean
 	$(call with_proofs,fold)/proof-guard.sh --audit _test_fold_proofs
-	bash scripts/proof/source-breaks.sh fold src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean FoldMathProofs.lean
 _test_layout_proofs:
 	bash scripts/proof/source-proofs.sh layout src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean LayoutMathProofs.lean
 	$(call with_proofs,layout)/proof-guard.sh --audit _test_layout_proofs
-	bash scripts/proof/source-breaks.sh layout src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean LayoutMathProofs.lean
 
 # [PROOF-KERNEL-NAMES] [PROOF-KERNEL-ATTACK] The proof kernel goes by what a name declares, never by
 # the name, and a change to its trusted code since KERNEL_BASE comes with a test that attacks it.
@@ -417,29 +413,20 @@ _audit_arc-counters: _test_gate_arc-ir-lean
 _audit_deadline-gc: _test_gate_deadline-ir-lean
 	$(call with_proofs,deadline-ir-lean/gc)/proof-guard.sh --audit _audit_deadline-gc EmittedDeadlineMod
 
-# [PROOF-COVERAGE] How much of the repository the proof kernel verifies: one JSON
-# report per workspace crate, the C runtime and each program a gate proves, in
-# target/proof/coverage (replacing any earlier reports), then two scores that
-# are never added [PROOF-COVERAGE-SCORES]: the compiler's own code, and the IR
-# Osprey emits, proven for every input. A theorem counts only when the guard
-# wrote in PROOF_LEMMAS that it is about that code [PROOF-GUARD-KIND].
-# [PROOF-COVERAGE-IR] A program's emitted IR is measured by the IR-to-Lean
-# package itself (`ir_lean --coverage`), read through MLIR as the gates read it.
-# [PROOF-COVERAGE-RATCHET] Each figure must equal its floor: below fails (the
-# share fell), above fails until the PR writes the new figure to the floor,
-# and verify-threshold-ratchet.mjs fails any floor lower than main's.
+# [PROOF-COVERAGE] How much of the repository is formally verified. One run of the score tool, from zero
+# [PROOF-COVERAGE-ONE-RUN]: it checks and breaks every proof itself, reads no result of a gate, and writes one JSON report
+# per unit to target/proof/coverage. Then each figure must equal its floor [PROOF-COVERAGE-RATCHET], and each theorem's label
+# its real type, worked out by the same check [PROOF-GUARD-KIND].
 PROOF_COVERAGE_DIR := target/proof/coverage
 PROOF_COVERAGE_FLOOR := coverage-thresholds.json
 PROOF_MLIR_BIN := $(or $(MLIR_BIN),$(patsubst %/,%,$(dir $(or $(shell command -v mlir-translate),/opt/homebrew/opt/llvm/bin/mlir-translate))))
 .PHONY: _test_proof_coverage _proof_coverage_tools _proof_coverage_reports _proof_coverage_record
 _test_proof_coverage: _proof_coverage_reports
 	target/release/proof-coverage-sum --ratchet $(PROOF_COVERAGE_FLOOR) $(PROOF_COVERAGE_DIR)
+	target/release/proof-coverage kinds
 
 _proof_coverage_reports: _proof_coverage_tools
-	@$(MKDIR) $(PROOF_COVERAGE_DIR)
-	./$(BIN) src/osprey/examples/proof/ir_lean --compile --quiet --no-warnings -o $(PROOF_COVERAGE_DIR)/ir_lean
-	bash scripts/proof/release-ir.sh
-	target/release/proof-coverage repo --osprey "$(abspath $(BIN))" --ir-lean $(PROOF_COVERAGE_DIR)/ir_lean --mlir-bin "$(PROOF_MLIR_BIN)" --out $(PROOF_COVERAGE_DIR) > /dev/null
+	MLIR_BIN="$(PROOF_MLIR_BIN)" bash scripts/proof/score-run.sh "$(abspath $(BIN))" "$(abspath $(PROOF_COVERAGE_DIR))"
 
 # [COVERAGE-PER-PROJECT] Writes each project's measured figures into its node of
 # coverage-thresholds.json, so no figure is ever typed by hand.

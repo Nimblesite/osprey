@@ -47,40 +47,33 @@ type Other {
 }
 ";
 
-const GATE: &str = r#"program="$root/p.osp"
-out="$root/target/proof/g"
-"$1" "$program" --llvm --memory=arc > "$out/emitted.ll"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedP f > "$dir/EmittedP.lean"
-translate "$out/emitted.ll" "$out/emitted"
-prove_module "$out/emitted" P
-"#;
+const TABLE: &str = "g | EmittedP | p.osp arc | f | P\nw | EmittedP | p.osp arc wasm32 | f | P\n";
 
-const EMITTED: &str = "define i64 @f() {\n}\ndefine i64 @k() {\n}\ndefine i64 @t() {\n}\n";
-const BROKEN: [(&str, &str); 3] = [("f(i64,i1)", "f"), ("k(i64,i1)", "k"), ("t(i64,i1)", "t")];
+const EMITTED: &str = "define i64 @f(i64 %a, i1 %b) {
+  ret i64 %a
+}
+define i64 @k(i64 %a, i1 %b) {
+  ret i64 %a
+}
+define i64 @t(i64 %a, i1 %b) {
+  ret i64 %a
+}
+";
+const BROKEN: [(&str, &str); 3] = [("f", "f"), ("k", "k"), ("t", "t")];
 
 fn measured(theorem: &str, ties: &str) -> Result<Report, String> {
     let repo = fixture(&[
-        (
-            "scripts/make/proof.mk",
-            "\tbash scripts/proof/g.sh\n\tbash scripts/proof/w.sh\n",
-        ),
-        ("scripts/proof/g.sh", GATE),
+        ("scripts/proof/compiled-proofs.txt", TABLE),
         (
             "scripts/proof/proof-guard/manifest.txt",
             "src/toolchain/benchmarks/proof/tools/P.lean | proves-ir | scripts/proof/g.sh | _t\n",
         ),
         ("src/toolchain/benchmarks/proof/tools/P.lean", theorem),
-        (
-            "scripts/proof/w.sh",
-            &GATE
-                .replace("/g\"", "/w\"")
-                .replace("arc", "arc --target=wasm32"),
-        ),
         ("p.osp", PROGRAM),
         (SCHEMA_FILE, SCHEMA),
         (TIES, ties),
-        ("target/proof/g/emitted.ll", EMITTED),
-        ("target/proof/w/emitted.ll", EMITTED),
+        ("target/proof/compiled/g/shipped.ll", EMITTED),
+        ("target/proof/compiled/w/shipped.ll", EMITTED),
         ("target/proof/breaks/g.txt", &noticed(&BROKEN)),
         ("target/proof/breaks/w.txt", &noticed(&BROKEN)),
     ]);
@@ -137,8 +130,8 @@ fn every_feature_is_in_the_total_and_only_a_backed_line_proves_one() {
     ] {
         assert!(!names.contains(&name), "{name} in {names:?}");
     }
-    assert_eq!(names.len(), 5 + 8 + 4 + 8 + 12 + 3 + 2 + 1);
-    assert_eq!((report.verified_lines, report.total_lines), (1, 43));
+    assert_eq!(names.len(), 5 + 8 + 4 + 8 + 12 + 3 + 2 + 1 + 12 * 8);
+    assert_eq!((report.verified_lines, report.total_lines), (1, 139));
     let groups = projects(&[report], &[]).expect("features need no source");
     let counted: Vec<(&str, u64, u64)> = groups
         .iter()
@@ -148,7 +141,7 @@ fn every_feature_is_in_the_total_and_only_a_backed_line_proves_one() {
         counted,
         [
             ("constructs", 0, 5),
-            ("operators", 1, 37),
+            ("operators", 1, 133),
             ("builtins", 0, 1)
         ],
         "every feature is in one group"
@@ -156,7 +149,7 @@ fn every_feature_is_in_the_total_and_only_a_backed_line_proves_one() {
     let proven: Vec<&String> = groups.iter().flat_map(|g| &g.names).collect();
     assert_eq!(proven, ["|| bool"]);
     let none = measured(&every, "# nothing\n").expect("no line is fine");
-    assert_eq!((none.verified_lines, none.total_lines), (0, 43));
+    assert_eq!((none.verified_lines, none.total_lines), (0, 139));
 }
 
 /// `+`, `-`, `*`, `%` and `intDiv` as they stood: proved inside `try` alone,
@@ -179,7 +172,7 @@ fn a_feature_proven_in_only_one_of_its_forms_is_unproven() {
             "without {:?}",
             lines.get(left_out)
         );
-        assert_eq!(report.total_lines, 43, "it stays in the total");
+        assert_eq!(report.total_lines, 139, "it stays in the total");
         let or = report.functions.iter().find(|f| f.name == "|| bool");
         assert_eq!(or.map(|f| f.forms.len()), Some(2), "{or:?}");
     }
