@@ -1,0 +1,11 @@
+--- a/src/osprey/packages/overwatch/src/score_math.lean
++++ b/src/osprey/packages/overwatch/src/score_math.lean
+@@ -71,7 +71,7 @@
+ 
+ /-- Clamp UI sidebar width into `[270, 460]` logical points. -/
+ def clampAsideWidth (w : Int64) : Int64 :=
+-  if w < 270 then 270 else if w > 460 then 460 else w
++  if w < 270 then 300 else if w > 460 then 460 else w
+ 
+ /-- How many lines of a function or a test are shown: the `span` it has, at least one and
+     at most `maxLines`. -/
