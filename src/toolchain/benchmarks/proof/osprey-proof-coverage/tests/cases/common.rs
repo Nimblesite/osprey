@@ -87,3 +87,68 @@ pub(crate) fn field<'a>(value: &'a Value, key: &str) -> &'a Value {
 pub(crate) const MEASURE: &str = env!("CARGO_BIN_EXE_proof-coverage");
 /// The `proof-coverage-sum` binary.
 pub(crate) const SUM: &str = env!("CARGO_BIN_EXE_proof-coverage-sum");
+
+/// Every function a gate proved only for inputs somebody picked, with its gates.
+pub(crate) fn picked(report: &Value) -> Vec<(String, Vec<String>)> {
+    field(report, "functions")
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|f| f.get("picked").is_some())
+        .map(|f| {
+            let gates = field(f, "picked").as_array().into_iter().flatten();
+            (
+                field(f, "name").as_str().unwrap_or_default().to_owned(),
+                gates
+                    .filter_map(|g| g.as_str().map(str::to_owned))
+                    .collect(),
+            )
+        })
+        .collect()
+}
+
+/// The run that a fixture's evidence is from.
+pub(crate) const RUN: &str = "tree 1";
+
+/// Signs every file under `target/proof` as `run` found it out, and nothing else.
+pub(crate) fn sign(repo: &Path, run: &str) {
+    let root = repo.join("target/proof");
+    let _none = std::fs::remove_dir_all(root.join("signed"));
+    std::fs::create_dir_all(root.join("signed")).expect("create the signatures");
+    std::fs::write(root.join("run"), format!("{RUN}\n")).expect("name the run");
+    let mut open = vec![root.clone()];
+    let mut lines = String::new();
+    while let Some(dir) = open.pop() {
+        for entry in std::fs::read_dir(&dir).expect("list evidence").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                open.push(path);
+                continue;
+            }
+            let shown = path
+                .strip_prefix(repo)
+                .expect("evidence is in the repository");
+            let hash = Command::new("git")
+                .args(["hash-object", "--no-filters"])
+                .arg(&path)
+                .output()
+                .expect("git hashes a file");
+            let hash = String::from_utf8_lossy(&hash.stdout).trim().to_owned();
+            lines = format!("{lines}{run}\t{hash}\t{}\n", shown.display());
+        }
+    }
+    std::fs::write(root.join("signed/all.txt"), lines).expect("write the signatures");
+}
+
+/// The answers when each break of each definition makes its theorem false.
+pub(crate) fn noticed(definitions: &[(&str, &str)]) -> String {
+    let breaks = ["everywhere", "at-5", "at-23456", "at-1"];
+    definitions
+        .iter()
+        .flat_map(|(definition, theorem)| {
+            breaks.map(|how| {
+                format!("{definition}\t{how}\tfalse\t{theorem}\t{theorem} says something\n")
+            })
+        })
+        .collect()
+}

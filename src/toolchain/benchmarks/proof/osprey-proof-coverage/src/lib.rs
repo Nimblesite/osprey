@@ -1,19 +1,34 @@
 //! [PROOF-COVERAGE] How much of the repository Osprey's proof kernel formally
 //! verifies. `proof-coverage` measures one unit (a Rust crate, a C library or
-//! an emitted IR module) as a JSON report; `proof-coverage-sum` totals reports
-//! across units and fails below a floor, so CI can gate on the percentage.
+//! an emitted IR module) as a JSON report; `proof-coverage-sum` works out two
+//! scores from the reports, which are never added or averaged, and holds each
+//! one at its recorded figure.
 //!
-//! The measure is code lines in function bodies (IR: instructions). A
-//! function counts as verified only when a proof gate that CI runs translates
-//! its compiled code to Lean and a kernel-checked `theorem` names it; see
-//! `docs/specs/tooling/ProofCoverage.md`.
+//! The compiler score is about the compiler's own code. The emitted IR score is
+//! about the IR Osprey emits, proven for every input. A theorem about a model
+//! counts for nothing, and one about an example program or about inputs somebody
+//! picked raises neither score; see `docs/specs/tooling/ProofCoverage.md`.
 
+pub mod answers;
+pub mod any_input;
+pub mod break_ir;
+pub mod breaks;
 pub mod c_source;
+pub mod called;
 pub mod cli;
+pub mod compiled;
 pub mod crosscheck;
+pub mod evidence;
+pub mod features;
+pub mod figures;
 pub mod gates;
+pub mod generated;
 pub mod ir;
+pub mod ir_text;
+pub mod kinds;
+pub mod manifest;
 pub mod projects;
+pub mod release;
 pub mod report;
 pub mod rust_source;
 pub mod sum;

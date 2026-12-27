@@ -27,10 +27,10 @@ fresh; put specs/Queue.smt2 <<'EOF'
 EOF
 fails "a new SMT file that asserts a tautology" "specs/Queue.smt2 is a proof file with no line"
 
-line guard/manifest.txt 'specs/Queue.smt2 | proves-ir | scripts/prove-bytes.sh | scripts/prove-bytes.sh'
-fails "an SMT file listed as a proof" "specs/Queue.smt2: 'proves-ir' is for Lean files"
+line guard/manifest.txt 'specs/Queue.smt2 | proof | scripts/prove-bytes.sh | scripts/prove-bytes.sh'
+fails "an SMT file listed as a proof" "specs/Queue.smt2: 'proof' is for Lean files"
 
-fresh; edit guard/manifest.txt 's#proves-source | src/Math.lean#proves-source | proofs/Model.lean#'
+fresh; edit guard/manifest.txt 's#proof | src/Math.lean#proof | proofs/Model.lean#'
 fails "a proof whose subject is not shipped source" "'proofs/Model.lean' is not a 'source' line"
 
 fresh; echo '// nothing' > "$repo/src/app.osp"
@@ -52,8 +52,8 @@ fresh; put proofs/Hidden.lean.in <<'EOF'
 theorem anything : 1 = 2 := @PROOF@
 EOF
 fails "a template of a Lean file" "proofs/Hidden.lean.in is a proof file with no line in guard/manifest.txt"
-line guard/manifest.txt 'proofs/Hidden.lean.in | proves-ir | scripts/prove-bytes.sh | scripts/prove-bytes.sh'
-fails "a template listed as a proof" "proofs/Hidden.lean.in: 'proves-ir' is for Lean files"
+line guard/manifest.txt 'proofs/Hidden.lean.in | proof | scripts/prove-bytes.sh | scripts/prove-bytes.sh'
+fails "a template listed as a proof" "proofs/Hidden.lean.in: 'proof' is for Lean files"
 
 # A model whose answers a script compares with the shipped code's, printed by itself or by another file.
 compared() {
@@ -292,6 +292,13 @@ line guard/owed.txt 'even-double | src/Math.lean | Doubling a number never gives
 asked --missing fails "a second unanswered line" "2 proofs are missing"
 put guard/evidence.txt <<< 'even-double | proved | proofs/MathProofs.lean'
 asked --missing fails "one line answered with a proof" "1 proofs are missing (1 of 2 proved, 0 tested)"
+owe 'even-double | src/app.osp | Doubling a number never gives an odd one, and the app refuses a wrong answer.'
+line .github/workflows/ci.yml '      - run: scripts/proof-guard.sh --missing'
+put guard/evidence.txt <<< 'even-double | proved | proofs/MathProofs.lean'
+fails "a proof that answers for hand-written code around it" "even-double: proofs/MathProofs.lean is about src/Math.lean and says nothing of src/app.osp"
+put guard/evidence.txt <<< 'even-double | proved | proofs/Bytes.lean'
+fails "a proof of some IR that answers for other code" "even-double: proofs/Bytes.lean is about"
+owe "$one"; line guard/owed.txt 'even-double | src/Math.lean | Doubling a number never gives an odd one.'
 put guard/evidence.txt <<< 'even-double | proved | proofs/Gone.lean'
 fails "a proof the manifest does not have" "manifest.txt ties no proof 'proofs/Gone.lean' to shipped code"
 put guard/evidence.txt <<< 'even-double | proved | tests/fixtures/sample.lean'
@@ -395,10 +402,11 @@ fails "a condemned file with no deadline" "names its deadline as YYYY-MM-DD"
 banner='FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION'
 explain() {
   fresh
-  put proofs/Queue.lean <<< "/- $banner -/
+  put proofs/Queue.lean <<< "/- $banner
+Why not yet: the queue is not built. -/
 theorem about_a_model (n : Nat) : n + 0 = n := rfl"
   put docs/queue.md <<< "**$banner** [Queue.lean](../proofs/Queue.lean) shows the idea."
-  line guard/manifest.txt 'proofs/Queue.lean | explains | docs/queue.md |'
+  line guard/manifest.txt 'proofs/Queue.lean | proof | docs/queue.md |'
 }
 explain
 passes "a file that says it only explains" "1 files only explain and are evidence for nothing"
@@ -418,9 +426,39 @@ explain; line scripts/prove-bytes.sh 'lean Queue.lean'
 fails "an explanatory file that a script still builds" "proofs/Queue.lean only explains, and scripts/prove-bytes.sh still runs it"
 explain; line README.md 'The queue is proved safe in Queue.lean.'
 fails "a document that cites an explanatory file as a proof" "names proofs/Queue.lean, which proves nothing"
+explain; edit proofs/Queue.lean 's/^Why not yet.*-\/$/-\//'
+fails "an explanatory file that never says why it is no proof yet" "proofs/Queue.lean: an explanatory file says 'Why not yet: ...' in its first 20 lines"
+
+# [PROOF-GUARD-KIND] The marker is not taken at its word: an explanatory file cannot reach real code.
+importing() { { echo "$1"; cat "$repo/proofs/Queue.lean"; } > "$work/with"; cp "$work/with" "$repo/proofs/Queue.lean"; }
+explain; importing 'import Std.Data.HashMap'
+passes "an explanatory file that imports Lean's own library" "1 files only explain"
+explain; importing 'import EmittedBytes'
+fails "a proof of emitted code marked as explanatory" "proofs/Queue.lean is marked as explanatory and imports EmittedBytes, which no line of guard/manifest.txt lists"
+explain; importing 'public meta import all Math'
+fails "a proof about a shipped Lean file marked as explanatory" "proofs/Queue.lean is marked as explanatory and imports Math, a 'source' file"
+explain; importing 'import Std Idea'
+put proofs/Idea.lean <<< "import EmittedBytes
+/- $banner
+Why not yet: an idea. -/"
+line guard/manifest.txt 'proofs/Idea.lean | proof | docs/queue.md |'; line docs/queue.md 'Idea.lean holds the idea.'
+fails "real code reached through another explanatory file" "proofs/Queue.lean is marked as explanatory and imports EmittedBytes"
+explain; put proofs/osprey.toml <<< '[package]'
+fails "an explanatory file inside a package that is built from it" "proofs/Queue.lean is marked as explanatory and stands in the package proofs"
+explain
+asked --list passes "the list of every proof by what it is about" "Explanatory or unfinished: about no real code, in no score and evidence for nothing: 1"
+for words in 'Correct by construction' 'Emitted IR' 'Tests: a model' '  proofs/Queue.lean'; do
+  cases=$((cases + 1)); grep -qF -- "$words" "$work/out" || bad "the list says no '$words'"
+done
 explain; put guard/owed.txt <<< 'queue-order | src/Math.lean | The queue answers in the order it was asked.'
 put guard/evidence.txt <<< 'queue-order | proved | proofs/Queue.lean'; line .github/workflows/ci.yml '      - run: scripts/proof-guard.sh --missing'
 fails "an explanatory file that answers for shipped code" "queue-order: manifest.txt ties no proof 'proofs/Queue.lean' to shipped code"
+
+# [PROOF-GUARD-KIND] Nobody types in what a proof is.
+for typed in proves-source proves-ir explains; do
+  fresh; edit guard/manifest.txt "s#MathProofs.lean | proof#MathProofs.lean | $typed#"
+  fails "a proof typed in as $typed" "nobody types in what a proof is, so write 'proof' in guard/manifest.txt and let the score tool promote it: proofs/MathProofs.lean"
+done
 
 echo "proof-guard.test: $cases cases, $failed failed"
 [ "$failed" -eq 0 ]

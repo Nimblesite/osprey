@@ -3,35 +3,33 @@
 
 use crate::gates::{read, Gate, Target};
 use crate::report::{Function, Kind, Report};
-use crate::{c_source, ir, rust_source};
+use crate::{c_source, generated, ir, rust_source};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Extensions of the C-family source a C library is measured from.
 const C_EXTENSIONS: [&str; 4] = ["c", "h", "m", "metal"];
 
+/// What a report calls the lines of a Rust file outside every function.
+pub const OUTSIDE: &str = "(outside functions)";
+
 /// A Rust crate: every function reachable through its module tree from
-/// `src/lib.rs`, `src/main.rs`, `src/bin/*.rs` and `build.rs`. No proof gate
-/// translates Rust, so no Rust function is verified.
+/// `src/lib.rs`, `src/main.rs`, `src/bin/*.rs` and `build.rs`, and every
+/// function its build generates from Lean. No proof gate translates Rust, so
+/// only a function generated from a proven definition is verified.
 ///
 /// # Errors
 /// When the manifest or a module file cannot be read or parsed.
 pub fn rust_crate(repo: &Path, dir: &Path) -> Result<Report, String> {
-    let name = package_name(&read(&dir.join("Cargo.toml"))?)
-        .ok_or_else(|| format!("{}: no package name", dir.display()))?;
+    let name = dir.file_name().unwrap_or_default().to_string_lossy();
     let mut walked = Walked::default();
     for root in crate_roots(dir) {
         walk_module(repo, &root, "", &mut walked)?;
     }
-    Ok(Report::new(name, Kind::Rust, walked.functions))
-}
-
-fn package_name(manifest: &str) -> Option<String> {
-    let package = manifest.split("[package]").nth(1)?;
-    let line = package
-        .lines()
-        .find(|l| l.trim_start().starts_with("name"))?;
-    Some(line.split('"').nth(1)?.to_owned())
+    walked
+        .functions
+        .extend(generated::rust(repo, dir, &walked.files)?);
+    Ok(Report::new(name.into_owned(), Kind::Rust, walked.functions))
 }
 
 fn crate_roots(dir: &Path) -> Vec<PathBuf> {
@@ -70,6 +68,11 @@ fn walk_module(repo: &Path, file: &Path, path: &str, walked: &mut Walked) -> Res
         .into_iter()
         .map(|d| unverified(format!("{path}{}", d.name), &shown, d.lines));
     walked.functions.extend(named);
+    if parsed.outside > 0 {
+        walked
+            .functions
+            .push(unverified(OUTSIDE.to_owned(), &shown, parsed.outside));
+    }
     for module in parsed.modules {
         let inner = module.nesting.join("::");
         let child = module_file(file, &module)
@@ -116,18 +119,15 @@ fn module_file(parent: &Path, module: &rust_source::ModuleFile) -> Option<PathBu
 }
 
 fn unverified(name: String, file: &str, lines: u64) -> Function {
-    Function {
-        name,
-        file: file.to_owned(),
-        lines,
-        proofs: Vec::new(),
-    }
+    Function::new(name, file, lines, Vec::new())
 }
 
 /// A C library: every function in its directory's C-family sources, test
 /// sources (any file whose name holds `test`) excluded. A function is verified
 /// when a gate extracts it from the C file that defines it, or from a C file
-/// that includes (directly or through other headers) the header defining it.
+/// that includes (directly or through other headers) the header defining it,
+/// and settles it for every input [PROOF-COVERAGE-ANY-INPUT]. A gate that only
+/// proves inputs somebody picked is listed as `picked`.
 ///
 /// # Errors
 /// When the directory or a source cannot be read.
@@ -140,13 +140,7 @@ pub fn c_library(repo: &Path, dir: &Path, gates: &[Gate]) -> Result<Report, Stri
     for file in sorted_files(dir).into_iter().filter(|f| is_c_source(f)) {
         let shown = relative(repo, &file);
         for definition in c_source::definitions(&read(&file)?) {
-            let proofs = c_proofs(&shown, &definition.name, &reach);
-            functions.push(Function {
-                name: definition.name,
-                file: shown.clone(),
-                lines: definition.lines,
-                proofs,
-            });
+            functions.push(c_function(&shown, definition, &reach));
         }
     }
     Ok(Report::new(relative(repo, dir), Kind::C, functions))
@@ -162,7 +156,10 @@ struct Reach<'a> {
 fn gate_reach<'a>(repo: &Path, gates: &'a [Gate]) -> Result<Vec<Reach<'a>>, String> {
     let mut reach = Vec::new();
     for gate in gates {
-        if let Target::Runtime { file, functions } = &gate.target {
+        if let Target::Runtime {
+            file, functions, ..
+        } = &gate.target
+        {
             let mut files = vec![file.clone()];
             includes(repo, file, &mut files)?;
             reach.push(Reach {
@@ -197,6 +194,25 @@ pub(crate) fn includes(repo: &Path, file: &str, seen: &mut Vec<String>) -> Resul
     Ok(())
 }
 
+/// Every C library in `dir`, by the name of its one source that is no header,
+/// with every file it reads.
+///
+/// # Errors
+/// When a source cannot be read.
+pub(crate) fn c_libraries(dir: &Path) -> Result<Vec<(String, Vec<String>)>, String> {
+    let is_header = |f: &Path| f.extension().is_some_and(|e| e == "h");
+    sorted_files(dir)
+        .into_iter()
+        .filter(|f| is_c_source(f) && !is_header(f))
+        .map(|file| {
+            let mut files = vec![file.to_string_lossy().into_owned()];
+            includes(Path::new(""), &file.to_string_lossy(), &mut files)?;
+            let name = file.file_stem().unwrap_or_default().to_string_lossy();
+            Ok((name.into_owned(), files))
+        })
+        .collect()
+}
+
 fn is_c_source(file: &Path) -> bool {
     let named_test = file
         .file_name()
@@ -207,14 +223,21 @@ fn is_c_source(file: &Path) -> bool {
     c_family && !named_test
 }
 
-fn c_proofs(file: &str, name: &str, reach: &[Reach<'_>]) -> Vec<String> {
-    let lean = [name.to_owned()];
-    reach
+fn c_function(file: &str, definition: c_source::Definition, reach: &[Reach<'_>]) -> Function {
+    let lean = [definition.name.clone()];
+    let (settling, picking): (Vec<&Gate>, Vec<&Gate>) = reach
         .iter()
-        .filter(|r| r.functions.iter().any(|f| f == name) && r.files.iter().any(|f| f == file))
-        .filter(|r| r.gate.names(&lean))
-        .map(|r| r.gate.name.clone())
-        .collect()
+        .filter(|r| r.functions.contains(&definition.name) && r.files.iter().any(|f| f == file))
+        .map(|r| r.gate)
+        .filter(|g| g.names(&lean))
+        .partition(|g| g.settles(&lean, &definition.params));
+    let proven_in = settling.iter().flat_map(|g| g.modules.clone()).collect();
+    let names = |gates: Vec<&Gate>| gates.into_iter().map(|g| g.name.clone()).collect();
+    Function {
+        picked: names(picking),
+        proven_in,
+        ..Function::new(definition.name, file, definition.lines, names(settling))
+    }
 }
 
 /// An Osprey program's emitted IR under one memory backend, from the rows
@@ -236,16 +259,11 @@ pub fn ir_module(
             let proofs = gates
                 .iter()
                 .filter(|g| {
-                    d.translated && selects(g, program, memory, &d.name) && g.names(&d.lean_names)
+                    d.translated && g.selects(program, memory, &d.name) && g.names(&d.lean_names)
                 })
                 .map(|g| g.name.clone())
                 .collect();
-            Function {
-                name: d.name,
-                file: program.to_owned(),
-                lines: d.lines,
-                proofs,
-            }
+            Function::new(d.name, program, d.lines, proofs)
         })
         .collect();
     Ok(Report::new(
@@ -253,18 +271,6 @@ pub fn ir_module(
         Kind::Ir,
         functions,
     ))
-}
-
-fn selects(gate: &Gate, program: &str, memory: &str, name: &str) -> bool {
-    match &gate.target {
-        Target::Program {
-            program: p,
-            memory: m,
-            prefixes,
-            ..
-        } => p == program && m == memory && prefixes.iter().any(|x| name.starts_with(x.as_str())),
-        Target::Runtime { .. } => false,
-    }
 }
 
 /// One program the gates prove under one backend, with every prefix any of
@@ -291,6 +297,7 @@ pub fn gate_programs(gates: &[Gate]) -> Vec<GateProgram> {
             memory,
             prefixes,
             allow_declared,
+            ..
         } = &gate.target
         else {
             continue;
@@ -335,7 +342,7 @@ fn sorted_files(dir: &Path) -> Vec<PathBuf> {
 }
 
 /// Everything directly in `dir`, sorted; nothing when it cannot be listed.
-fn sorted_entries(dir: &Path) -> Vec<PathBuf> {
+pub(crate) fn sorted_entries(dir: &Path) -> Vec<PathBuf> {
     let mut files: Vec<PathBuf> = fs::read_dir(dir)
         .into_iter()
         .flatten()
