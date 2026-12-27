@@ -38,10 +38,8 @@ int64_t __osprey_coro_done(void *coro);
 void *__osprey_coro_take_args(void *coro);
 int64_t __osprey_coro_mail_op(void *mail);
 int64_t __osprey_coro_mail_arg(void *mail, int64_t index);
-void __osprey_coro_mail_free(void *mail);
 int64_t __osprey_coro_result(void *coro);
 void __osprey_coro_abort(void *coro);
-void __osprey_coro_free(void *coro);
 
 static long g_checks = 0;
 #define CHECK(c)                                                               \

@@ -209,9 +209,26 @@ def copied(attrs) -> bool:
 
 
 def shared(op) -> Result[str, str]:
-    """Refuses a function or a call with an argument that is copied: the Lean callee gets the caller's memory."""
+    """Refuses a function or a call with an argument that is copied: the Lean callee gets the caller's memory.
+
+    # Examples
+    ```osprey
+    from ir_lean import Promises
+    from xdsl import Ir
+
+    def call(promise):
+        return Ir.Operation(name="llvm.call", results=[], operands=[], successors=[], properties=[Ir.NamedAttr(name="arg_attrs", value=Ir.ArrayAttr(data=[Ir.DictionaryAttr(names=[promise], values=[Ir.UnitAttr()])]))], attributes=[], regions=[], operand_types=[], result_types=[], line=1)
+
+    print(f"[{Promises.shared(call('llvm.noundef'))}] [{Promises.shared(call('llvm.byval'))}]")
+    ```
+    ```output
+    [Success()] [Error(an argument passed as a copy (byval) is outside the subset)]
+    ```
+    """
     match Ir.get_attr(op.properties, "arg_attrs"):
         case Success(value=Ir.ArrayAttr(data=data)):
             return Error(message="an argument passed as a copy (byval) is outside the subset") if foldList(data, False, lambda hit, attrs: hit or copied(attrs)) else Success(value="")
-        case _:
+        case Success(value=_):
+            return Success(value="")
+        case Error(message=_):
             return Success(value="")
