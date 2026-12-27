@@ -6,7 +6,6 @@ arithmetic-exact | tested | cargo osprey-cli model_suite | arithmetic::every_ope
 arithmetic-exact | tested | cargo osprey-cli model_suite | arithmetic::every_operator_is_exact_or_faults_on_every_pair_of_bytes | scripts/proof/proof-guard/breaks/arithmetic-exact-fault-kind.patch
 arithmetic-exact | tested | cargo osprey-cli model_suite | arithmetic::every_operator_is_exact_or_faults_on_every_pair_of_edge_values | scripts/proof/proof-guard/breaks/arithmetic-exact-unsigned.patch
 arithmetic-exact | tested | cargo osprey-cli model_suite | arithmetic::every_operator_is_exact_or_faults_on_every_pair_of_bytes | scripts/proof/proof-guard/breaks/arithmetic-exact-overflow.patch
-arithmetic-exact | proved | src/toolchain/benchmarks/proof/tools/EmittedArithmeticExact.lean
 first-fault | tested | cargo osprey-cli model_suite | first_fault::the_first_fault_ends_a_random_expression_and_its_kind_arrives | scripts/proof/proof-guard/breaks/first-fault-kinds.patch
 first-fault | tested | cargo osprey-cli model_suite | first_fault::the_first_fault_ends_a_random_expression_and_its_kind_arrives | scripts/proof/proof-guard/breaks/first-fault-stale.patch
 first-fault | tested | cargo osprey-cli model_suite | first_fault::the_first_fault_ends_a_random_expression_and_its_kind_arrives | scripts/proof/proof-guard/breaks/first-fault-merged.patch
@@ -30,7 +29,9 @@ c-record-layout | tested | cargo osprey-codegen lib | c_struct::c_layouts::recor
 c-record-layout | tested | cargo osprey-codegen lib | c_struct::c_layouts::records_are_laid_out_as_the_table_says | scripts/proof/proof-guard/breaks/c-record-layout-nested-alignment.patch
 c-record-layout | tested | cargo osprey-codegen lib | c_struct::c_layouts::records_are_laid_out_as_the_table_says | scripts/proof/proof-guard/breaks/c-record-layout-nested-offset.patch
 record-arithmetic | proved | src/toolchain/benchmarks/proof/tools/LayoutMathProofs.lean
+record-refusal | tested | cargo osprey-codegen lib | c_struct::tests::align_up_rejects_u64_overflow | scripts/proof/proof-guard/breaks/record-refusal-rounding.patch
 constant-folding | proved | src/toolchain/benchmarks/proof/tools/FoldMathProofs.lean
+constant-overflow | tested | cargo osprey-types lib | arithmetic::tests::every_constant_operator_folds_to_the_exact_answer_or_reports_overflow | scripts/proof/proof-guard/breaks/constant-overflow-product.patch
 empty-row | tested | cargo osprey-types promises | empty_rows::a_static_handler_lets_no_unfinished_work_out | scripts/proof/proof-guard/breaks/empty-row-payload-unseen.patch
 empty-row | tested | cargo osprey-types promises | empty_rows::a_static_handler_lets_no_unfinished_work_out | scripts/proof/proof-guard/breaks/empty-row-element-unseen.patch
 empty-row | tested | cargo osprey-types promises | empty_rows::an_answer_around_the_run_empties_the_row_where_it_reaches | scripts/proof/proof-guard/breaks/empty-row-callback-forgiven.patch
@@ -72,7 +73,6 @@ free-list-order | tested | c memory_arc_tests | memory_arc_tests.c t_worklist_ke
 free-list-fields | tested | c memory_arc_tests | memory_arc_drop_tests.c release_children | scripts/proof/proof-guard/breaks/free-list-fields-scalar.patch
 free-list-fields | tested | c memory_arc_tests | memory_arc_drop_tests.c release_children | scripts/proof/proof-guard/breaks/free-list-fields-skipped.patch
 live-counters | tested | c memory_arc_tests | memory_arc_drop_tests.c check_counters | scripts/proof/proof-guard/breaks/live-counters-bytes.patch
-live-counters | proved | src/toolchain/benchmarks/proof/tools/EmittedArcLiveCounters.lean
 free-null | tested | c memory_ownership_tests | memory_ownership_tests.c t_freeing_null_touches_nothing | scripts/proof/proof-guard/breaks/free-null-counted.patch
 collision-copy | tested | c container_ownership_tests | container_ownership_tests.c check_maps | scripts/proof/proof-guard/breaks/collision-copy-owner.patch
 collision-copy | tested | c container_ownership_tests | container_ownership_tests.c check_maps | scripts/proof/proof-guard/breaks/collision-copy-order.patch

@@ -15,13 +15,16 @@ tools="$root/src/toolchain/benchmarks/proof/tools"
 runtime="$root/src/toolchain/compiler/runtime"
 source "$root/scripts/proof/replay.sh"
 source "$root/scripts/proof/ir-import.sh"
+source "$root/scripts/proof/runtime-ir.sh"
 cc=${2:-${OSPREY_PROOF_CLANG:-cc}}
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 mkdir -p "$out/emitted" "$out/mutations"
 "$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
 # The three functions, as the shipped flags compile them. Aliasing metadata says
 # nothing about what an instruction does and the reader has no use for it.
-"$cc" -S -emit-llvm -O2 -fno-inline -std=c11 -D_GNU_SOURCE -I "$runtime" "$runtime/fiber_runtime.c" -o "$out/runtime.ll"
+# Inlining is off, so this is NOT the IR of the archive: there `held_init`, `held_hold` and `held_release` have no
+# IR of their own (they are copied into their callers).
+runtime_ir "$cc" "$out/runtime.ll" bin/fiber_runtime.o "$RUNTIME_IR_INLINING_OFF"
 "$mlir_bin/llvm-extract" -S --func=held_init --func=held_hold --func=held_release "$out/runtime.ll" \
   | sed -E 's/, !tbaa ![0-9]+//' > "$out/emitted.ll"
 cd "$tools"

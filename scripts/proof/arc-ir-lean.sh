@@ -18,11 +18,14 @@ tools="$root/src/toolchain/benchmarks/proof/tools"
 runtime="$root/src/toolchain/compiler/runtime"
 source "$root/scripts/proof/replay.sh"
 source "$root/scripts/proof/ir-import.sh"
+source "$root/scripts/proof/runtime-ir.sh"
 cc=${2:-${OSPREY_PROOF_CLANG:-cc}}
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 mkdir -p "$out/emitted" "$out/mutations"
 "$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
-"$cc" -S -emit-llvm -O2 -fno-inline -std=c11 -D_GNU_SOURCE -I "$runtime" "$runtime/memory_arc.c" -o "$out/runtime.ll"
+# Inlining is off, so this is NOT the IR of the archive: there `arc_drop_hdr`, `arc_live_inc` and `arc_live_dec`
+# have no IR of their own, and the other functions proved here carry copies of their callees.
+runtime_ir "$cc" "$out/runtime.ll" bin/memory_arc.o "$RUNTIME_IR_INLINING_OFF"
 "$mlir_bin/llvm-extract" -S --func=osp_retain --func=osp_retain_body --func=osp_mem_sole_owner --func=tracked_drop --func=arc_drop_hdr --func=osp_mem_set_layout "$out/runtime.ll" \
   | sed -E 's/, !tbaa ![0-9]+//' > "$out/emitted.ll"
 # [IR-LEAN-ARC-COUNTERS] The counters of live objects, a module of their own: they keep their state in module globals.

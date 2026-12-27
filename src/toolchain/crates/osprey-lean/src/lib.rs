@@ -3,9 +3,12 @@
 //! Definitions are written as Lean 4; this crate reads a fragment of Lean and
 //! writes the code that computes the same values: an Osprey module for a
 //! package, or a Rust module for the compiler itself ([MATH-CODE-RUST]). It
-//! refuses, by name, everything it cannot translate exactly. It depends on no
+//! refuses what it knows it cannot translate. The translation itself is not
+//! proved: `make _test_rust_agrees_with_lean` runs Lean and the generated Rust
+//! on the same chosen inputs and compares every answer. It depends on no
 //! compiler crate, so every compiler crate can build its proven code with it.
 
+mod agree;
 mod emit;
 mod lex;
 mod literal;
@@ -15,11 +18,13 @@ mod read;
 mod reader;
 mod refusal;
 mod rust;
+mod rust_names;
 mod term;
 
 use std::collections::BTreeSet;
 use std::path::Path;
 
+pub use agree::Agreement;
 pub use refusal::{Code, Refusal};
 
 /// The extension of a math source.
@@ -110,6 +115,17 @@ impl Lean {
     /// A definition the Rust target cannot hold, such as one with a `Float`.
     pub fn rust(&self) -> Result<String, Refusal> {
         rust::emit(&self.file, &self.module)
+    }
+
+    /// A Lean program and a Rust program that print every definition on the
+    /// same inputs, for comparing what Lean computes with what the generated
+    /// Rust computes ([MATH-CODE-RUST-AGREES]).
+    ///
+    /// # Errors
+    /// A definition the Rust target cannot hold.
+    pub fn agreement(&self) -> Result<Agreement, Refusal> {
+        let stem = self.file.strip_suffix(".lean").unwrap_or(&self.file);
+        agree::programs(stem, &self.module, &self.rust()?)
     }
 }
 

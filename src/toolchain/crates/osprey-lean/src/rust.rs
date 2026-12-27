@@ -7,6 +7,7 @@
 
 use crate::model::{Def, Expr, Module, Op, Tail, Ty};
 use crate::refusal::{Code, Refusal};
+use crate::rust_names::spelled;
 
 const INDENT: &str = "    ";
 /// How tightly a method call or a unary operator binds.
@@ -38,6 +39,7 @@ struct Cx<'a> {
 /// The Rust source of `module`, or the first definition the target cannot hold.
 pub(crate) fn emit(file: &str, module: &Module) -> Result<String, Refusal> {
     let int = integer_of(module)?;
+    crate::rust_names::check(module)?;
     let mut out = format!(
         "// Generated from {file} by osprey-math [MATH-CODE-RUST]. Do not edit: change the Lean source.\n"
     );
@@ -125,7 +127,7 @@ fn definition(file: &str, cx: &Cx<'_>) -> Result<String, Refusal> {
     let def = cx.def;
     let mut params = Vec::with_capacity(def.params.len());
     for (name, ty) in &def.params {
-        params.push(format!("{}: {}", snake(name), rust_type(cx, *ty)?));
+        params.push(format!("{}: {}", spelled(name), rust_type(cx, *ty)?));
     }
     let doc = def.doc.clone().filter(|doc| !doc.is_empty());
     let doc = doc.unwrap_or_else(|| format!("`{}`, generated from {file}.", def.name));
@@ -133,7 +135,7 @@ fn definition(file: &str, cx: &Cx<'_>) -> Result<String, Refusal> {
     doc.lines()
         .for_each(|line| out.push_str(format!("/// {line}\n").trim_end_matches(' ')));
     out.push_str("#[must_use]\n");
-    let head = format!("{}({})", snake(&def.name), params.join(", "));
+    let head = format!("{}({})", spelled(&def.name), params.join(", "));
     let result = rust_type(cx, def.result)?;
     out.push_str(&["pub(crate) const fn ", &head, " -> ", result, " {\n"].concat());
     block(cx, &def.body, 1, &mut out)?;
@@ -146,7 +148,7 @@ fn block(cx: &Cx<'_>, tail: &Tail, depth: usize, out: &mut String) -> Result<(),
     let pad = INDENT.repeat(depth);
     match tail {
         Tail::Let(name, value, body) => {
-            out.push_str(&[&pad, "let ", &snake(name), " = "].concat());
+            out.push_str(&[&pad, "let ", &spelled(name), " = "].concat());
             value_of(cx, value, depth, out)?;
             out.push_str(";\n");
             block(cx, body, depth, out)
@@ -202,7 +204,7 @@ fn written(cx: &Cx<'_>, term: &Expr) -> Result<(String, u8), Refusal> {
         Expr::Int(value) if *value < 0 => Ok((grouped(*value), UNARY)),
         Expr::Int(value) => Ok((grouped(*value), ATOM)),
         Expr::Bool(value) => Ok((value.to_string(), ATOM)),
-        Expr::Name(name) => Ok((snake(name), ATOM)),
+        Expr::Name(name) => Ok((spelled(name), ATOM)),
         Expr::Not(operand) => Ok((format!("!{}", show(cx, operand, UNARY)?), UNARY)),
         Expr::Call(callee, arguments) => call(cx, callee, arguments),
         Expr::Binary(Op::Div, ..) => Err(refused(cx.def, "it divides `Float` values")),
@@ -236,7 +238,9 @@ fn call(cx: &Cx<'_>, callee: &str, arguments: &[Expr]) -> Result<(String, u8), R
     if let (Some(name), [left, right]) = (method(callee), arguments) {
         let receiver = match left {
             // A bare literal has no type to call a method on.
+            // `-5_i64.wrapping_add(a)` would negate the sum, so the sign stays inside.
             Expr::Int(value) if *value >= 0 => format!("{}_{}", grouped(*value), cx.int),
+            Expr::Int(value) if *value > i64::MIN => format!("({}_{})", grouped(*value), cx.int),
             other => show(cx, other, ATOM)?,
         };
         return Ok((format!("{receiver}.{name}({})", show(cx, right, 0)?), UNARY));
@@ -248,7 +252,7 @@ fn call(cx: &Cx<'_>, callee: &str, arguments: &[Expr]) -> Result<(String, u8), R
         other if crate::model::reserved(other) => {
             return Err(refused(cx.def, &format!("it calls `{other}`")));
         }
-        other => snake(other),
+        other => spelled(other),
     };
     let mut list = Vec::with_capacity(arguments.len());
     for argument in arguments {
@@ -274,18 +278,6 @@ fn grouped(value: i64) -> String {
             out.push('_');
         }
         out.push(digit);
-    }
-    out
-}
-
-/// A Lean name in Rust's spelling: `alignedFits` is `aligned_fits`.
-fn snake(name: &str) -> String {
-    let mut out = String::with_capacity(name.len() + 4);
-    for letter in name.chars() {
-        if letter.is_uppercase() && !out.is_empty() {
-            out.push('_');
-        }
-        out.extend(letter.to_lowercase());
     }
     out
 }

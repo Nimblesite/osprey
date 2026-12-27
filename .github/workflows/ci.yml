@@ -1073,6 +1073,12 @@ jobs:
         if: ${{ matrix.part == 'Lean speed gate' }}
         run: make _test_overwatch_proofs _test_interval_proofs _test_layout_proofs _test_fold_proofs
 
+      # [MATH-CODE-RUST-AGREES] The generator's Rust target is not proved: Lean and the generated Rust
+      # answer the same on every compared input, and a planted change is caught.
+      - name: Generated Rust agrees with Lean
+        if: ${{ matrix.part == 'Lean speed gate' }}
+        run: make _test_rust_agrees_with_lean
+
       # [PROOF-KERNEL-NAMES] [PROOF-KERNEL-ATTACK] A kernel that goes by a name can be
       # talked into proving False, and a change to it that brings no attack is unreviewed.
       - name: The proof kernel goes by declarations, and its changes bring their attack

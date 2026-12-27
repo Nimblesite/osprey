@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-codegen/src/c_struct.rs
++++ b/src/toolchain/crates/osprey-codegen/src/c_struct.rs
+@@ -251,5 +251,5 @@
+ /// Round `value` up to a multiple of `align`, failing cleanly on overflow instead of wrapping.
+ pub(crate) fn align_up(value: u64, align: u64) -> Result<u64> {
+-    if layout_math::aligned_fits(value, align) {
++    if layout_math::aligned_fits(value, align) || value > align {
+         Ok(layout_math::aligned(value, align))
+     } else {

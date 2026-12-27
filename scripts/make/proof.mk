@@ -342,7 +342,13 @@ _test_gate_arc-ir-lean: $(PROOF_BATCH_TARGETS)
 _test_gate_ownership-runtime-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/ownership-runtime-ir-lean.sh "$(abspath $(BIN))"
 	$(call with_proofs,ownership-runtime-ir-lean/emitted)/proof-guard.sh --audit _test_gate_ownership-runtime-ir-lean EmittedOwnRt
-_test_gate_host-rules-ir-lean: $(PROOF_BATCH_TARGETS)
+# [IR-LEAN-RELEASE-FLAGS] Each runtime gate compiles its object with the archive's own command, read from
+# `make -n _runtime`; this fails when a flag goes missing or a gate compiles runtime C by itself. It runs with the
+# smallest runtime gate, which has the gates' clang.
+.PHONY: _test_runtime_ir
+_test_runtime_ir:
+	bash scripts/proof/runtime-ir.test.sh
+_test_gate_host-rules-ir-lean: $(PROOF_BATCH_TARGETS) _test_runtime_ir
 	bash scripts/proof/host-rules-ir-lean.sh "$(abspath $(BIN))"
 	$(call with_proofs,host-rules-ir-lean/emitted)/proof-guard.sh --audit _test_gate_host-rules-ir-lean EmittedHostRt
 _test_gate_process-rules-ir-lean: $(PROOF_BATCH_TARGETS)
@@ -458,6 +464,18 @@ _test_proof_unicode:
 # [MATH-CODE-ORACLE] Every tracked .lean file outside the proof corpora is a math source:
 # Lean must accept it and compute the same bits as the generated Osprey modules. A Lean
 # proof file belongs under src/toolchain/benchmarks/proof/, never under docs/.
+# [MATH-CODE-RUST-AGREES] The Rust target of the generator is not proved. Lean runs every definition the compiler's
+# Rust is generated from, the generated Rust runs the same inputs, and each answer must be the same; a file of
+# shapes the target must spell without changing their meaning goes through the same check, and a planted change
+# to the generated Rust must fail it. A test of those inputs, not a proof for all inputs.
+RUST_FROM_LEAN := src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean src/toolchain/crates/osprey-lean/tests/agree_cases.lean
+.PHONY: _test_rust_agrees_with_lean
+_test_rust_agrees_with_lean:
+	@for source in $(RUST_FROM_LEAN); do bash scripts/proof/rust-agrees-with-lean.sh "agree-$$(basename $$source .lean)" $$source || exit 1; done
+	@if PLANT='s/wrapping_sub/wrapping_add/' bash scripts/proof/rust-agrees-with-lean.sh agree-plant $(firstword $(RUST_FROM_LEAN)) > /dev/null 2>&1; then \
+	  echo "FAIL: a planted change to the generated Rust went unnoticed" >&2; exit 1; \
+	else echo "ok a planted change to the generated Rust is caught"; fi
+
 .PHONY: _test_math_oracle
 _test_math_oracle:
 	python3 scripts/math/math-oracle.py --compiler "$(abspath $(BIN))"
