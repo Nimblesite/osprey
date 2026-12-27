@@ -71,14 +71,14 @@ impl Cx<'_> {
         }
     }
 
-    /// Refuses a name or a call of another type than `ty`. Lean takes one where it has a coercion, such as a list for a
-    /// `Map`, and runs that; the Rust would have no conversion.
+    /// Refuses a term of another type than `ty`. Lean takes one where it has a coercion, such as a list for a `Map` or an
+    /// `x` for `some x`, and runs that; the Rust would have no conversion. A term that does not say its type is taken
+    /// apart, and its parts come here ([MATH-CODE-TREE-TYPES]).
     fn written_as(&self, scope: &Scope, term: &Term, ty: &Ty) -> Result<(), Refusal> {
-        let found = match term {
-            Term::Name(name) => scope.find(name).map(|(found, _)| found.clone()),
-            Term::Call(name, _) => self.module.def(name).map(|def| def.result.clone()),
+        let found = self.type_of(scope, term).or_else(|| match term {
+            Term::Name(name) => self.module.def(name).map(|def| def.result.clone()),
             _ => None,
-        };
+        });
         match found.filter(|found| found != ty) {
             Some(found) => Err(refused(
                 self.def,
@@ -86,6 +86,30 @@ impl Cx<'_> {
             )),
             None => Ok(()),
         }
+    }
+
+    /// `name` as a function that a definition takes. Rust has no conversion from a definition, or from a function that
+    /// answers another type.
+    fn function(&self, scope: &Scope, name: &str, ty: &Ty) -> Result<String, Refusal> {
+        match scope.find(name) {
+            Some((found, _)) if found == ty => Ok(spelled(name)),
+            _ => Err(refused(
+                self.def,
+                format_args!("`{name}` is no function parameter of the type {ty:?}; write `fun`"),
+            )),
+        }
+    }
+
+    /// The type of what `toString` reads, when Rust writes it as Lean does.
+    fn shown(&self, scope: &Scope, term: &Term) -> Result<Ty, Refusal> {
+        self.type_of(scope, term)
+            .filter(|ty| matches!(ty, Ty::Word | Ty::Bool | Ty::Text))
+            .ok_or_else(|| {
+                refused(
+                    self.def,
+                    "`toString` reads what is no `UInt32`, `Bool` or `String`",
+                )
+            })
     }
 
     /// [`Self::answer`] for a value that is not the definition's own.
@@ -202,7 +226,7 @@ impl Cx<'_> {
                 (Ty::Function(params, result), Term::Function(names, body)) => {
                     self.closure(scope, (names, body), params, result)?
                 }
-                (Ty::Function(..), Term::Name(name)) => spelled(name),
+                (Ty::Function(..), Term::Name(name)) => self.function(scope, name, ty)?,
                 (Ty::Function(..), _) => {
                     return Err(refused(
                         self.def,
@@ -277,7 +301,7 @@ impl Cx<'_> {
                 Ok(format!("{list}.is_empty()"))
             }
             ("toString", [value]) => {
-                let value = self.receiver(scope, value, &typed(value)?)?;
+                let value = self.receiver(scope, value, &self.shown(scope, value)?)?;
                 Ok(format!("{value}.to_string()"))
             }
             _ => Err(refused(
@@ -385,17 +409,35 @@ impl Cx<'_> {
                 self.pieces(scope, left, shape, rest)?;
                 self.pieces(scope, right, shape, rest)?;
             }
-            Term::Name(name) if scope.find(name).is_some() => {
-                shape.push_str(&["{", &spelled(name), "}"].concat());
-            }
             Term::Call(name, arguments) if name == "toString" && arguments.len() == 1 => {
                 for argument in arguments {
-                    self.pieces(scope, argument, shape, rest)?;
+                    match self.shown(scope, argument)? {
+                        Ty::Text => self.pieces(scope, argument, shape, rest)?,
+                        ty => self.piece(scope, argument, &ty, shape, rest)?,
+                    }
                 }
+            }
+            other => self.piece(scope, other, &Ty::Text, shape, rest)?,
+        }
+        Ok(())
+    }
+
+    /// One piece of a text, of type `ty`, which Rust writes as Lean does.
+    fn piece(
+        &self,
+        scope: &Scope,
+        term: &Term,
+        ty: &Ty,
+        shape: &mut String,
+        rest: &mut Vec<String>,
+    ) -> Result<(), Refusal> {
+        match term {
+            Term::Name(name) if scope.find(name).is_some_and(|(found, _)| found == ty) => {
+                shape.push_str(&["{", &spelled(name), "}"].concat());
             }
             other => {
                 shape.push_str("{}");
-                rest.push(self.own(scope, other, &Ty::Text)?);
+                rest.push(self.own(scope, other, ty)?);
             }
         }
         Ok(())
