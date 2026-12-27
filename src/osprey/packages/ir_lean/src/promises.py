@@ -12,7 +12,7 @@ or the operation is refused. None is ever dropped.
 
 from xdsl import Ir
 
-__all__ = ["wrapping", "inbounds", "disjoint", "broken", "marker", "assumed"]
+__all__ = ["wrapping", "inbounds", "disjoint", "broken", "marker", "assumed", "shared"]
 
 NO_WRAP = ["", " true false", " false true", " true true"]
 """The Lean `signed unsigned` arguments for `overflowFlags` 0 to 3: `nsw` is 1, `nuw` 2."""
@@ -197,3 +197,21 @@ def marker(name):
         return unwrap_or(listGet(unwrap_or(split(drop(name, len(MARKER)), "."), []), 0), "")
     else:
         return ""
+
+
+def copied(attrs) -> bool:
+    """Whether a parameter's attributes make the callee work on its own copy of the memory the pointer names."""
+    match attrs:
+        case Ir.DictionaryAttr(names=names):
+            return listContains(names, "llvm.byval") or listContains(names, "llvm.inalloca") or listContains(names, "llvm.preallocated")
+        case _:
+            return False
+
+
+def shared(op) -> Result[str, str]:
+    """Refuses a function or a call with an argument that is copied: the Lean callee gets the caller's memory."""
+    match Ir.get_attr(op.properties, "arg_attrs"):
+        case Success(value=Ir.ArrayAttr(data=data)):
+            return Error(message="an argument passed as a copy (byval) is outside the subset") if foldList(data, False, lambda hit, attrs: hit or copied(attrs)) else Success(value="")
+        case _:
+            return Success(value="")
