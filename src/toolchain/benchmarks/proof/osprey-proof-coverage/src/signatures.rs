@@ -138,7 +138,7 @@ impl Book {
                     if only_flags(&types) {
                         let _new = rows.insert(one.input.split_whitespace().collect::<Vec<_>>());
                     } else {
-                        ordinary = ordinary || is_ordinary(&one.input);
+                        ordinary = ordinary || is_ordinary(operands(&types, &one.input));
                     }
                 }
             }
@@ -388,6 +388,17 @@ fn sessions(messages: &str) -> BTreeSet<String> {
 fn only_flags(types: &str) -> bool {
     let mut types = types.split_whitespace().peekable();
     types.peek().is_some() && types.all(|t| t == "Bool" || t == "i1")
+}
+
+/// `input` without the width that a function over words of any width takes first.
+/// Every width that programs have is a power of two, and it is no operand.
+#[must_use]
+pub fn operands<'a>(types: &str, input: &'a str) -> &'a str {
+    if types.starts_with("Nat BitVec") {
+        input.split_once(' ').map_or(input, |(_, rest)| rest)
+    } else {
+        input
+    }
 }
 
 /// Whether nothing in `input` is a number that rules turn on: zero, one, a power

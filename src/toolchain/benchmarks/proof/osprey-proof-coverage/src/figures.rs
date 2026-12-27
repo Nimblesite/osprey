@@ -227,6 +227,9 @@ pub fn totals(projects: &[Figure]) -> Vec<Figure> {
     sums
 }
 
+/// What stays unproven of code that is generated from a proven definition.
+const LIMITS: &str = "What `correct by construction` does not cover: the generator that writes the code from the proven definition, and whether the handwritten code that calls it passes the right values.";
+
 /// The totals, then what raises none of them, as the lines under the table.
 #[must_use]
 pub fn text(projects: &[Figure], reports: &[Report]) -> String {
@@ -265,6 +268,7 @@ pub fn text(projects: &[Figure], reports: &[Report]) -> String {
         .count();
     let builds = release_lines(reports);
     let apart = [
+        LIMITS.to_owned(),
         "In no score:".to_owned(),
         format!(
             "  example programs: {} functions proven in {} programs",

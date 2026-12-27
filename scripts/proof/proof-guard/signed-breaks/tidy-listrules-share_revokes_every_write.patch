@@ -1,0 +1,12 @@
+diff --git a/src/toolchain/compiler/runtime/list_rules.lean b/src/toolchain/compiler/runtime/list_rules.lean
+--- a/src/toolchain/compiler/runtime/list_rules.lean
++++ b/src/toolchain/compiler/runtime/list_rules.lean
+@@ -38,7 +38,7 @@
+ def flatMaxCap : Int64 := 1073741823
+ 
+ /-- Sharing a list takes every right to write in place away. -/
+-def ownAfterShare (own : Int64) : Int64 := ownShared
++def ownAfterShare (own : Int64) : Int64 := own
+ 
+ /-- What a fresh header from an append owns. -/
+ def ownAfterAppend (wasEmpty tailFull : Bool) : Int64 :=

@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/process_rules.lean
++++ b/src/toolchain/compiler/runtime/process_rules.lean
+@@ -80,7 +80,7 @@
+ /-- `runArgv` takes another chunk after the program exited only while the pipe
+     is ready and fewer than `cap` were taken. -/
+ def captureTailMore (taken cap : Int64) (ready : Bool) : Bool :=
+-  ready && taken < cap
++  ready && taken <= cap
+ 
+ /-- The tree freeze adds a process only if its group or parent is in the set,
+     it is not this process, and it is not already recorded. -/

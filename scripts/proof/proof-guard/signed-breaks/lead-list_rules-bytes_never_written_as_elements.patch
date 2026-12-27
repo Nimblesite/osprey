@@ -1,13 +1,13 @@
 diff --git a/src/toolchain/compiler/runtime/list_rules.lean b/src/toolchain/compiler/runtime/list_rules.lean
-index cbad608..6241601 100644
+index cbad608..755262c 100644
 --- a/src/toolchain/compiler/runtime/list_rules.lean
 +++ b/src/toolchain/compiler/runtime/list_rules.lean
-@@ -50,7 +50,7 @@ def ownAfterPrepend (wasEmpty intoTail : Bool) : Int64 :=
+@@ -60,7 +60,7 @@ def canAppendChunk (sameMade sameKind notBytes : Bool) (own tailCount : Int64) :
+ def canFillFront (sameMade sameKind notBytes : Bool) (own : Int64)
+     (hasFrontRoom frontIsTail : Bool) : Bool :=
+   let ownOk := if frontIsTail then own >= ownTail else own == ownFront
+-  sameMade && sameKind && notBytes && hasFrontRoom && ownOk
++  sameMade && sameKind && hasFrontRoom && ownOk
  
- /-- Whether an append may write the next slot of the tail in place. -/
- def canFillTail (sameMade sameKind notBytes : Bool) (own tailCount : Int64) : Bool :=
--  sameMade && sameKind && notBytes && own >= ownTail && tailCount < branch
-+  sameMade && sameKind && own >= ownTail && tailCount < branch
- 
- /-- Whether an append may hang a full tail on the tree without counting owners. -/
- def canAppendChunk (sameMade sameKind notBytes : Bool) (own tailCount : Int64) : Bool :=
+ /-- Whether joining two lists appends a small right one instead of rebuilding. -/
+ def concatUsesAppend (aLen bLen aOffset : Int64) (aNotBytes : Bool) : Bool :=

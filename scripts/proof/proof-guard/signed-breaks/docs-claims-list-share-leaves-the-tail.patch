@@ -1,0 +1,14 @@
+diff --git a/src/toolchain/compiler/runtime/list_rules.lean b/src/toolchain/compiler/runtime/list_rules.lean
+index cbad608a..9b19bab4 100644
+--- a/src/toolchain/compiler/runtime/list_rules.lean
++++ b/src/toolchain/compiler/runtime/list_rules.lean
+@@ -38,7 +38,8 @@ def flatQuadLimit : Int64 := 4096
+ def flatMaxCap : Int64 := 1073741823
+ 
+ /-- Sharing a list takes every right to write in place away. -/
+-def ownAfterShare (own : Int64) : Int64 := ownShared
++def ownAfterShare (own : Int64) : Int64 :=
++  if own == ownSpine then ownTail else ownShared
+ 
+ /-- What a fresh header from an append owns. -/
+ def ownAfterAppend (wasEmpty tailFull : Bool) : Int64 :=

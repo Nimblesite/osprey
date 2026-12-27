@@ -1,0 +1,13 @@
+diff --git a/src/osprey/packages/bounded/src/interval_math.lean b/src/osprey/packages/bounded/src/interval_math.lean
+index 012d210..94eda1f 100644
+--- a/src/osprey/packages/bounded/src/interval_math.lean
++++ b/src/osprey/packages/bounded/src/interval_math.lean
+@@ -42,7 +42,7 @@ def cappedProduct (a b : Int64) : Int64 :=
+ def least (a b c d : Int64) : Int64 := min (min a b) (min c d)
+ 
+ /-- The greatest of four numbers. -/
+-def greatest (a b c d : Int64) : Int64 := max (max a b) (max c d)
++def greatest (a b c d : Int64) : Int64 := max (min a b) (max c d)
+ 
+ /-- Whether the second interval lies inside the first. -/
+ def covers (aLo aHi bLo bHi : Int64) : Bool := bLo >= aLo && bHi <= aHi
