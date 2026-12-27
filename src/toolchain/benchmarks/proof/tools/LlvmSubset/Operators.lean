@@ -7,6 +7,7 @@
    compares chosen pairs with LLVM. `tdiv` and `tmod` are the quotient and remainder of a division that rounds
    toward zero, and `IsInt` says which numbers a 64-bit word holds. -/
 import LlvmSubset.Steps
+import LlvmSubset.Leaf
 namespace LlvmSubset
 
 /-- The numbers an `int` can hold. -/
@@ -53,6 +54,28 @@ theorem equal_answers {a k : Int} (ha : IsInt a) (hk : IsInt k) :
   rw [kept ha, kept hk]
   congr 2
   rw [Bool.eq_iff_iff, decide_eq_true_iff]; exact intEq_iff _ _
+
+/-! What each signed comparison of the emitted code says of two `int`s: the words read as signed are the numbers. -/
+
+theorem says_equal {a b : Int} (ha : IsInt a) (hb : IsInt b) :
+    flag (intEq (asSigned 64 a) (asSigned 64 b)) = flag (decide (a = b)) := by
+  rw [show asSigned 64 a = a from kept ha, show asSigned 64 b = b from kept hb]
+  congr 1; rw [Bool.eq_iff_iff, decide_eq_true_iff]; exact intEq_iff _ _
+
+theorem says_other {a b : Int} (ha : IsInt a) (hb : IsInt b) :
+    flag (!intEq (asSigned 64 a) (asSigned 64 b)) = flag (decide (a ≠ b)) := by
+  rw [show asSigned 64 a = a from kept ha, show asSigned 64 b = b from kept hb, decide_not]
+  congr 2; rw [Bool.eq_iff_iff, decide_eq_true_iff]; exact intEq_iff _ _
+
+theorem says_less {a b : Int} (ha : IsInt a) (hb : IsInt b) :
+    flag (intLt (asSigned 64 a) (asSigned 64 b)) = flag (decide (a < b)) := by
+  rw [show asSigned 64 a = a from kept ha, show asSigned 64 b = b from kept hb]
+  congr 1; rw [Bool.eq_iff_iff, decide_eq_true_iff]; exact intLt_iff _ _
+
+theorem says_at_most {a b : Int} (ha : IsInt a) (hb : IsInt b) :
+    flag (intLe (asSigned 64 a) (asSigned 64 b)) = flag (decide (a ≤ b)) := by
+  rw [show asSigned 64 a = a from kept ha, show asSigned 64 b = b from kept hb]
+  congr 1; rw [Bool.eq_iff_iff, decide_eq_true_iff]; exact intLe_iff _ _
 
 /- The kernel in Osprey cannot replay `omega` yet, because it does not compute `Nat.gcd`, so the bounds below are
    shown from the two ways an integer is made. -/

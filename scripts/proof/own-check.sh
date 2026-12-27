@@ -20,6 +20,9 @@ fitting() {
   echo $((${fit:-$cores} < cores ? ${fit:-$cores} : cores))
 }
 
+# emit OSPREY OUT PROGRAM MEMORY [wasm32]: the IR a compiler makes of an Osprey program, for this machine or for wasm32.
+emit() { "$1" "$root/$3" --llvm "--memory=$4" "--target=${5:-native}" > "$2"; }
+
 # modules KINDS: the names by which a proof can import the manifest's files of these kinds. A `proof` that is held against no
 # code, only shown in a document, is `explanatory`.
 modules() {

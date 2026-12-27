@@ -387,7 +387,7 @@ _test_tictactoe_proof: $(PROOF_BATCH_TARGETS)
 # verification of emitted ownership, Perceus ARC runtime, ARC codegen, checked
 # arithmetic safety, and fiber lifetime code (requires mlir-translate & mlir-opt).
 # One target per gate, so CI splits them over jobs: make _test_gate_arc-ir-lean.
-IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean process-rules-ir-lean host-rules-ir-lean ffi-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean fiber-ir-lean deadline-ir-lean deadline-runtime-ir-lean deadline-release-ir-lean tco-inline-ir-lean loop-records-ir-lean list-fusion-ir-lean short-circuit-ir-lean any-inside-ir-lean llvm-table runtime-table effect-function
+IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean process-rules-ir-lean host-rules-ir-lean ffi-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean fiber-ir-lean deadline-ir-lean deadline-runtime-ir-lean deadline-release-ir-lean tco-inline-ir-lean loop-records-ir-lean list-fusion-ir-lean short-circuit-ir-lean any-inside-ir-lean operators-ir-lean operators-wasm-ir-lean llvm-table runtime-table effect-function
 # The try-finally and deadline gates prove the garbage-collected build of their programs too. Each build is a module of the same
 # name in a folder of its own, so the guard questions those proofs apart. The ARC gate proves a second module, the
 # counters of live objects, which the guard questions apart too.
@@ -469,6 +469,12 @@ _test_gate_short-circuit-ir-lean: $(PROOF_BATCH_TARGETS)
 _test_gate_any-inside-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/any-inside-ir-lean.sh "$(abspath $(BIN))"
 	$(call with_proofs,any-inside-ir-lean/emitted)/proof-guard.sh --audit _test_gate_any-inside-ir-lean EmittedAnyInsideMod
+_test_gate_operators-ir-lean: $(PROOF_BATCH_TARGETS)
+	bash scripts/proof/operators-ir-lean.sh "$(abspath $(BIN))" native
+	$(call with_proofs,operators-native-ir-lean/emitted)/proof-guard.sh --audit _test_gate_operators-ir-lean EmittedOperatorsMod
+_test_gate_operators-wasm-ir-lean: $(PROOF_BATCH_TARGETS)
+	bash scripts/proof/operators-ir-lean.sh "$(abspath $(BIN))" wasm32
+	$(call with_proofs,operators-wasm32-ir-lean/emitted)/proof-guard.sh --audit _test_gate_operators-wasm-ir-lean EmittedOperatorsWasmMod
 _test_mutants_ir-lean:
 	IR_LEAN_PART=mutants bash scripts/proof/ir-lean.sh "$(abspath $(BIN))"
 _test_mutants_arc-codegen-ir-lean:
