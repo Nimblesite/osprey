@@ -154,6 +154,8 @@ def compare(n):
 
 POINTER = ["ptr (ptr)", "%p: !llvm.ptr", "ptr"]
 """A function from an address to an address."""
+READER = ["i64 (ptr)", "%p: !llvm.ptr", "ptr"]
+"""A function from an address to a number."""
 RMW = ["i64 (ptr, i64)", "%p: !llvm.ptr, %v: i64", "ptr,i64"]
 """A pointer and the value an atomicrmw combines into it."""
 
@@ -166,7 +168,7 @@ def atomic(n):
 def copied_cases():
     """An argument passed as a copy: the callee may write to it and the caller must not see that."""
     reason = "an argument passed as a copy (byval) is outside the subset"
-    each(["llvm.byval", "llvm.inalloca", "llvm.preallocated"], lambda kind: lean('%0 = "llvm.call"(%p) <{arg_attrs = [{llvm.align = 8 : i64, ' + kind + ' = i64}], ' + CALL + ', callee = @f}> : (!llvm.ptr) -> i64 ' + RET, ["i64 (ptr)", "%p: !llvm.ptr", "ptr"]), lambda kind: refused(reason, ["i64 (ptr)", "%p: !llvm.ptr", "ptr"]))
+    each(["llvm.byval", "llvm.inalloca", "llvm.preallocated"], lambda kind: lean('%0 = "llvm.call"(%p) <{arg_attrs = [{llvm.align = 8 : i64, ' + kind + ' = i64}], ' + CALL + ', callee = @f}> : (!llvm.ptr) -> i64 ' + RET, READER), lambda _: refused(reason, READER))
     expect(join(mapList([Ir.ArrayAttr(data=[Ir.UnitAttr()]), Ir.UnitAttr()], lambda attrs: shown(Promises.shared(promising("call", "arg_attrs", attrs)))), "|"), "|")
     kept_apart = '"llvm.func"() <{arg_attrs = [{}, {llvm.byval = i64}], function_type = !llvm.func<i64 (i64, ptr)>, sym_name = "f"}> ({ ^bb0(%a: i64, %p: !llvm.ptr): "llvm.return"(%a) : (i64) -> () }) : () -> ()'
     expect(translated(module([kept_apart]), [], False, False), "-- @f: REFUSED: " + reason + " | def fn0 : Func := ⟨[]⟩ | " + names("i64,ptr"))
@@ -328,7 +330,7 @@ def aggregate_cases():
     start = lambda kind, type_: '%s = "llvm.mlir.' + kind + '"() : () -> ' + type_ + " "
     fill = lambda type_, at: '%t = "llvm.insertvalue"(%s, %a)' + at + " : (" + type_ + ", i64) -> " + type_ + " "
     first = " <{position = array<i64: 0>}>"
-    each(["undef", "poison"], lambda kind: lean(start(kind, pair) + fill(pair, first) + '%0 = "llvm.extractvalue"(%t) <{position = array<i64: 0>}> : (' + pair + ") -> i64 " + RET, PAIR), lambda kind: accepted("0, 1", [".undef 2", ".insert 3 2 0 0", ".extract 4 3 0"], ret(4), PAIR))
+    each(["undef", "poison"], lambda kind: lean(start(kind, pair) + fill(pair, first) + '%0 = "llvm.extractvalue"(%t) <{position = array<i64: 0>}> : (' + pair + ") -> i64 " + RET, PAIR), lambda _: accepted("0, 1", [".undef 2", ".insert 3 2 0 0", ".extract 4 3 0"], ret(4), PAIR))
     expect(lean(start("undef", pair) + fill(pair, "") + RET, PAIR), refused("an insertvalue without position", PAIR))
     unfit = ["i64", "!llvm.struct<(i64)>", "!llvm.struct<(i64, i64)>", "!llvm.struct<(i64, i1, i8)>", "!llvm.struct<(i1, i1)>", "!llvm.struct<(ptr, i1)>", "!llvm.struct<(i64, ptr)>"]
     each(unfit, lambda type_: lean(start("undef", type_) + RET, PAIR), lambda _: refused("an undefined value that is not a word and its flags", PAIR))
