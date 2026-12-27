@@ -82,16 +82,25 @@ theorem storeAtList_preserves (b off sz : Nat) (v : Val) (blk : Blk) (elems : Li
       · exact Preserves.fault _
     · exact Preserves.fault _
 
+theorem storeInto_preserves (ty : Ty) (v : Val) (b off : Nat) : Preserves (storeInto ty v b off) := by
+  simp only [storeInto]
+  apply Preserves.bind (liveBlk_preserves _ _)
+  intro blk; dsimp only; split
+  · exact storeAtList_preserves _ _ _ _ _ _
+  · exact storeAtRaw_preserves _ _ _ _ _
+  · exact storeAtRaw_preserves _ _ _ _ _
+  · exact Preserves.fault _
+
 theorem storeAt_preserves (ty : Ty) (v p : Val) : Preserves (storeAt ty v p) := by
   cases p with
-  | int _ | pair _ _ | poison => exact Preserves.fault _
-  | ptr b off =>
+  | pair _ _ | poison => exact Preserves.fault _
+  | int address =>
     simp only [storeAt]
-    apply Preserves.bind (liveBlk_preserves _ _)
-    intro blk; dsimp only; split
-    · exact storeAtList_preserves _ _ _ _ _ _
-    · exact storeAtRaw_preserves _ _ _ _ _
+    apply Preserves.bind currentMem_preserves
+    intro mem; split
+    · exact storeInto_preserves _ _ _ _
     · exact Preserves.fault _
+  | ptr b off => exact storeInto_preserves _ _ _ _
 
 theorem freeEach_preserves (free : Val → M Unit) (each : ∀ v, Preserves (free v))
     (vs : List Val) : Preserves (freeEach free vs) := by
@@ -275,16 +284,24 @@ theorem loadSlot_preserves (b off : Nat) (blk : Blk) (elems : List Val) :
     Preserves (loadSlot b off blk elems) := by
   unfold loadSlot; preserve
 
+theorem loadFrom_preserves (ty : Ty) (b off : Nat) : Preserves (loadFrom ty b off) := by
+  dsimp only [loadFrom]
+  apply Preserves.bind (liveBlk_preserves _ _); intro blk
+  split
+  · apply Preserves.bind (touch_preserves _ _ _); intro _; exact Preserves.pure _
+  · exact loadSlot_preserves _ _ _ _
+  · exact loadRawCell_preserves _ _ _ _
+
 theorem loadAt_preserves (ty : Ty) (v : Val) : Preserves (loadAt ty v) := by
   cases v with
-  | int _ | pair _ _ | poison => exact Preserves.fault _
-  | ptr b off =>
-    dsimp only [loadAt]
-    apply Preserves.bind (liveBlk_preserves _ _); intro blk
-    split
-    · apply Preserves.bind (touch_preserves _ _ _); intro _; exact Preserves.pure _
-    · exact loadSlot_preserves _ _ _ _
-    · exact loadRawCell_preserves _ _ _ _
+  | pair _ _ | poison => exact Preserves.fault _
+  | int address =>
+    simp only [loadAt]
+    apply Preserves.bind currentMem_preserves
+    intro mem; split
+    · exact loadFrom_preserves _ _ _
+    · exact Preserves.fault _
+  | ptr b off => exact loadFrom_preserves _ _ _
 
 theorem fillCursor_preserves (source c off idx : Nat) : Preserves (fillCursor source c off idx) := by
   have read := resolveList_preserves

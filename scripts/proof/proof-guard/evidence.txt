@@ -70,6 +70,7 @@ free-list-order | tested | c memory_arc_tests | memory_arc_tests.c t_worklist_ke
 free-list-fields | tested | c memory_arc_tests | memory_arc_drop_tests.c release_children | scripts/proof/proof-guard/breaks/free-list-fields-scalar.patch
 free-list-fields | tested | c memory_arc_tests | memory_arc_drop_tests.c release_children | scripts/proof/proof-guard/breaks/free-list-fields-skipped.patch
 live-counters | tested | c memory_arc_tests | memory_arc_drop_tests.c check_counters | scripts/proof/proof-guard/breaks/live-counters-bytes.patch
+live-counters | proved | src/toolchain/benchmarks/proof/tools/EmittedArcLiveCounters.lean
 free-null | tested | c memory_ownership_tests | memory_ownership_tests.c t_freeing_null_touches_nothing | scripts/proof/proof-guard/breaks/free-null-counted.patch
 collision-copy | tested | c container_ownership_tests | container_ownership_tests.c check_maps | scripts/proof/proof-guard/breaks/collision-copy-owner.patch
 collision-copy | tested | c container_ownership_tests | container_ownership_tests.c check_maps | scripts/proof/proof-guard/breaks/collision-copy-order.patch
