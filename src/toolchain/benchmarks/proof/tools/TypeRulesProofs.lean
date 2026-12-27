@@ -19,12 +19,15 @@ namespace types.TypeRulesProofs
 open types.TypeRules
 
 mutual
-private theorem same (ty : Ty) : mapTypeVars .var ty = ty := by
-  cases ty <;> simp [mapTypeVars, same, sameEach, sameFields]
-private theorem sameEach (types : List Ty) : mapEach .var types = types := by
-  cases types <;> simp [mapEach, same, sameEach]
-private theorem sameFields {before : Option String} (fields : Map Ty before) : mapFields .var fields = fields := by
-  cases fields <;> simp [mapFields, same, sameFields]
+private theorem mappedAny (found : UInt32 → Bool) (onVar : UInt32 → Ty) (ty : Ty) :
+    anyTypeVar found (mapTypeVars onVar ty) = anyTypeVar (fun id => anyTypeVar found (onVar id)) ty := by
+  cases ty <;> simp [mapTypeVars, anyTypeVar, mappedAny, mappedAnyEach, mappedAnyFields]
+private theorem mappedAnyEach (found : UInt32 → Bool) (onVar : UInt32 → Ty) (types : List Ty) :
+    anyOf found (mapEach onVar types) = anyOf (fun id => anyTypeVar found (onVar id)) types := by
+  cases types <;> simp [mapEach, anyOf, mappedAny, mappedAnyEach]
+private theorem mappedAnyFields (found : UInt32 → Bool) (onVar : UInt32 → Ty) {before : Option String} (fields : Map Ty before) :
+    anyField found (mapFields onVar fields) = anyField (fun id => anyTypeVar found (onVar id)) fields := by
+  cases fields <;> simp [mapFields, anyField, mappedAny, mappedAnyFields]
 end
 
 mutual
@@ -97,11 +100,15 @@ private theorem movesFields (found : UInt32 → Bool) {before : Option String} (
     simp only [anyField, Bool.or_eq_false_iff]; exact ⟨moves found _ same.1, movesFields found _ (eq_of_heq same.2)⟩
 end
 
-/-- If this is false: the checker loses or changes a part of a type while it looks at the type's variables, so a function
-    gets a type that nobody wrote. -/
-theorem own_variables_change_nothing (onVar : UInt32 → Ty) (ty : Ty) :
-    (let after := mapTypeVars onVar ty; mapTypeVars .var after = after) ∧ mapTypeVars .var ty = ty :=
-  ⟨same (mapTypeVars onVar ty), same ty⟩
+/-- A variable asked about by `found` appears after replacing variables by `onVar` if and only if the original type
+    contained some variable whose replacement mentions it.
+    If this is false: substituting a type drops a variable inside a constructor, function, record, or union, or
+    invents a variable that neither the type nor the replacement contained. -/
+theorem mapped_mentions_iff (found : UInt32 → Bool) (onVar : UInt32 → Ty) (ty : Ty) :
+    (let after := mapTypeVars onVar ty
+     anyTypeVar found after = true) ↔ anyTypeVar (fun id => anyTypeVar found (onVar id)) ty = true := by
+  dsimp only
+  rw [mappedAny]
 
 /-- Two replacements in a row are one: each variable gets what the first gives it, after the second.
     If this is false: a function's type depends on the order in which the checker learns what its variables stand for. -/
