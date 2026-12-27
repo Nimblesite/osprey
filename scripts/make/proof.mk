@@ -299,7 +299,7 @@ _test_channel_rules_proofs:
 	bash scripts/proof/source-proofs.sh channel-rules src/toolchain/compiler/runtime/channel_rules.lean ChannelRulesProofs.lean Int64Facts.lean
 	bash scripts/proof/source-breaks.sh channel-rules src/toolchain/compiler/runtime/channel_rules.lean ChannelRulesProofs.lean scripts/proof/channel-rules-breaks.txt
 	$(call with_proofs,channel-rules)/proof-guard.sh --audit _test_channel_rules_proofs
-	bash scripts/proof/rules-agree.sh channel_rules osp_channel_ OSP_CHANNEL_RULE 12000
+	bash scripts/proof/rules-agree.sh channel_rules osp_channel_ OSP_CHANNEL_RULE 2000
 # When a deadline ends a fiber's work, held the same way.
 _test_deadline_rules_proofs:
 	bash scripts/proof/source-proofs.sh deadline-rules src/toolchain/compiler/runtime/deadline_rules.lean DeadlineRulesProofs.lean

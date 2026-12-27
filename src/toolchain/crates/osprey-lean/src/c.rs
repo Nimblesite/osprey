@@ -15,7 +15,7 @@ use crate::c_types::{tail_type, Scope};
 use crate::model::{Def, Expr, Module, Op, Record, Tail, Ty};
 use crate::refusal::{Code, Refusal};
 
-const INDENT: &str = "  ";
+pub(crate) const INDENT: &str = "  ";
 
 /// How a caller wants the definitions written.
 #[derive(Debug, Clone, Copy)]
@@ -113,6 +113,8 @@ pub(crate) fn c_type(cx: &Cx<'_>, ty: Ty) -> Result<String, Refusal> {
             let record = cx.module.records.get(index);
             Ok(record.map_or_else(String::new, |record| record_name(cx.style, record)))
         }
+        Ty::Cells if cx.signed => Ok("int64_t *".to_owned()),
+        Ty::Cells => Err(refused(cx.def, "its cells hold `Int64` and it is unsigned")),
         Ty::Float => Err(refused(cx.def, "it holds a `Float`")),
     }
 }
@@ -132,7 +134,8 @@ fn typedef(signed: bool, style: CStyle<'_>, record: &Record) -> Result<String, R
         let ty = match ty {
             Ty::Int64 | Ty::UInt64 => int_type(signed),
             Ty::Bool => "bool",
-            Ty::Float | Ty::Record(_) => {
+            Ty::Cells if signed => "int64_t *",
+            Ty::Float | Ty::Record(_) | Ty::Cells => {
                 let message = format!(
                     "`{}` cannot be C: `{field}` is no word or `Bool`",
                     record.name
@@ -243,6 +246,10 @@ fn expr_reads(expr: &Expr, name: &str) -> bool {
         Expr::Binary(_, left, right) => expr_reads(left, name) || expr_reads(right, name),
         Expr::Field(base, _) => expr_reads(base, name),
         Expr::Record(_, fields) => fields.iter().any(|(_, value)| expr_reads(value, name)),
+        Expr::Read(cells, number) => expr_reads(cells, name) || expr_reads(number, name),
+        Expr::Store(cells, slot, value) => [cells, slot, value]
+            .into_iter()
+            .any(|part| expr_reads(part, name)),
         Expr::Num(_) | Expr::Int(_) | Expr::Bool(_) => false,
     }
 }
@@ -257,6 +264,9 @@ fn block<'a>(
 ) -> Result<(), Refusal> {
     let pad = INDENT.repeat(depth);
     match tail {
+        Tail::Expr(Expr::Record(index, fields)) if crate::cells::stores(fields) => {
+            crate::cells::answer(cx, *index, fields, depth, out)?;
+        }
         Tail::Expr(expr) => out.extend([format!("{pad}return {};\n", show(cx, expr)?)]),
         Tail::If(test, yes, no) => {
             out.extend([format!("{pad}if {} {{\n", condition(cx, test)?)]);
@@ -304,7 +314,7 @@ fn value_of(cx: &Cx<'_>, tail: &Tail) -> Result<String, Refusal> {
 }
 
 /// `term` as C text that needs no parentheses around it.
-fn show(cx: &Cx<'_>, term: &Expr) -> Result<String, Refusal> {
+pub(crate) fn show(cx: &Cx<'_>, term: &Expr) -> Result<String, Refusal> {
     match term {
         Expr::Num(_) => Err(refused(cx.def, "it holds a `Float` literal")),
         Expr::Int(value) => literal(cx, *value),
@@ -313,6 +323,11 @@ fn show(cx: &Cx<'_>, term: &Expr) -> Result<String, Refusal> {
         Expr::Not(operand) => Ok(format!("!{}", show(cx, operand)?)),
         Expr::Field(base, field) => Ok(format!("{}.{}", show(cx, base)?, spelled(field))),
         Expr::Record(index, fields) => record_value(cx, Ty::Record(*index), fields),
+        Expr::Read(cells, number) => Ok(format!("{}[{}]", show(cx, cells)?, show(cx, number)?)),
+        Expr::Store(..) => {
+            let why = "it stores a cell anywhere but in a field of the record it answers";
+            Err(refused(cx.def, why))
+        }
         Expr::Call(callee, arguments) => call(cx, callee, arguments),
         Expr::Binary(Op::Div, ..) => Err(refused(cx.def, "it divides `Float` values")),
         Expr::Binary(op, left, right) => {
