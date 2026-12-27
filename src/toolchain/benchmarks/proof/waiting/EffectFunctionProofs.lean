@@ -1,12 +1,13 @@
 /- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
 
-   The compiler has no `effect fn` yet. These theorems are about the hand-written model in EffectFunction.lean and say
-   nothing about Osprey. They show why the design of [EFFECTS-FN] hangs together. CI does not run them, and nothing may
-   cite them as evidence.
-   Why not yet: the compiler has no `effect fn`, so there is no code to generate from this and no IR to prove. When it is
-   built, generate it from these rules, or prove the IR it emits, and delete this file.
-   To check them by hand, in this folder: lean -o EffectFunction.olean EffectFunction.lean, then
-   LEAN_PATH=. lean EffectFunctionProofs.lean -/
+   Would generate: the compiler's `expand` of `effect fn` into `perform`, `handle` and `mask` ([EFFECTS-FN-SAME]). No
+   file or function for it exists yet, so there is no shipped code to tie this to.
+   Why not yet: the compiler has no `effect fn`. These theorems are about the hand-written model in EffectFunction.lean
+   and say nothing about Osprey. They show why the design of [EFFECTS-FN] hangs together. CI does not run them, and
+   nothing may cite them as evidence. Nothing in this folder is linked to shipped code, so nothing here counts.
+   When `effect fn` is built, generate the code from these rules, or prove the IR it emits, and delete this file.
+   To check them by hand: in tools/, lean -o EffectFunction.olean EffectFunction.lean, then in waiting/,
+   LEAN_PATH=../tools lean EffectFunctionProofs.lean -/
 import EffectFunction
 namespace EffectFunction
 

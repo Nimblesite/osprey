@@ -79,7 +79,7 @@ The list of features comes from the compiler's own definitions, so nobody keeps 
 - each operator once for each type it takes, such as `+ int` and `+ string`
 - every built-in function
 
-[`scripts/proof/ir-features.txt`](../../../scripts/proof/ir-features.txt) ties a feature to a function whose emitted IR is that feature and nothing else. A line fails the build when it names no feature, no gate, or a function that no theorem proves for every input. That the function shows the feature and nothing else is for a reviewer to judge.
+[`scripts/proof/ir-features.txt`](../../../scripts/proof/ir-features.txt) ties a feature to a function whose emitted IR is that feature and nothing else. A line fails the build when it names no feature, no gate, or a function that no theorem proves for every input, or one whose source uses any other operator or function, or more than one. That the function shows the feature and nothing else is for a reviewer to judge.
 
 ## What counts as verified [PROOF-COVERAGE-GATES]
 

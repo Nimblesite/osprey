@@ -1,5 +1,7 @@
 # Overwatch
 
+> 🛑 **BROKEN. Don't trust its results.** Overwatch flags clean functions. In this repository it raised seven false alarms: `bar`, `Mcp.run`, `goldenErrors`, `refused`, `describe_reason`, `attach` and `resolveDebugConsole` ([#958](https://github.com/Nimblesite/osprey/issues/958)). It is out of CI until that is fixed.
+
 **`[OVERWATCH]`** Overwatch finds **overfitted code**: functions that recognise the inputs of their own tests, or the test run itself, instead of computing an answer. ([Messaging brief](../../messaging/overwatch.md), [plan](../../plans/tooling/overwatch.md), [package](../../../src/osprey/packages/overwatch/README.md))
 
 ```python
@@ -435,7 +437,7 @@ A function is undecided when a rule gives a hint about it and no judge has read 
 
 The judge reads these functions first. *Overfitted* turns one into a finding, *legitimate* clears it.
 
-A comment on or above a function, `overwatch:ignore <reason>`, leaves it alone. Without a reason it has no effect. Reports count how many functions were left out this way.
+A comment on or above a function, `overwatch:ignore <reason>`, leaves it alone. Without a reason it has no effect. No shipped function of this repository may have one. Reports count how many functions were left out this way.
 
 ### What it does not find `[OVERWATCH-LIMITS]`
 
@@ -606,7 +608,7 @@ A report is for a person to act on ([OVERWATCH-DETECT-ONLY]): it says what to lo
 
 [`action.yml`](../../../src/osprey/packages/overwatch/action.yml) runs [`scripts/ci-gate.sh`](../../../src/osprey/packages/overwatch/scripts/ci-gate.sh). It reads the whole folder anew, because a test in any file can count for a function, and it keeps [what it keeps](#what-is-kept-overwatch-index-overwatch-incremental-overwatch-vectors-overwatch-verdicts) outside of the checkout, so that nothing a pull request brings along is trusted: it refuses a folder inside of the scanned one, and when `keep` names none, each repository gets one below the home folder of whoever runs the gate. With `embedder` it starts the embedding model on that machine first ([`scripts/embedder.sh`](../../../src/osprey/packages/overwatch/scripts/embedder.sh)). In a pull request it reports on what the changed files have a part in, unless `diff-only` is `false`. It fails on undecided functions too, unless `fail-on` says otherwise. Without a judge those are the functions with a hint, and a function that waits for a judge fails nothing.
 
-This repository's `CI` runs it on every pull request over everything, with no allowed findings: `make _overwatch-scan` does the same locally. The vectors go from one run to the next in the cache of `CI`. When there are none yet, twenty machines make one part each. Nothing is on an allow-list. A false alarm is a defect of Overwatch, and a [fixture](#fixtures-overwatch-fixtures-overwatch-reading) keeps its case.
+**This repository's `CI` doesn't run it**, because it is [broken](https://github.com/Nimblesite/osprey/issues/958). `make _overwatch-scan` runs the gate by hand. It comes back when a scan flags none of the seven functions, with no ignore comment on shipped code, still finds every planted overfit it finds today, and its [accuracy](#2-how-accurate-it-has-to-be-overwatch-accuracy) is measured on real repositories. Nothing is on an allow-list. A false alarm is a defect of Overwatch, and a [fixture](#fixtures-overwatch-fixtures-overwatch-reading) keeps its case.
 
 ### Agents `[OVERWATCH-MCP]`
 

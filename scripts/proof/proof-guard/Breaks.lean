@@ -312,8 +312,9 @@ partial def answers (ask : Expr → Nat → IO (IO (Option Bool))) (asked : List
   if still.isEmpty || seed + 1 >= last then return done ++ still.map fun (one, _) => (one.name, held one)
   return done ++ (← answers ask (still.map (·.1)) last (seed + 1))
 
-/-- The types whose numbers compiled code gets wrong. -/
-def wide : List Name := [``Int64, ``UInt64, ``BitVec, ``Float, ``Int]
+/-- The types whose numbers compiled code gets wrong. A module of emitted IR shows no number in its types, and its instructions
+hold them. -/
+def wide : List Name := [``Int64, ``UInt64, ``BitVec, ``Float, ``Int, `LlvmSubset.Module]
 
 /-- Whether the source of `code` is about trees, lists and texts: no definition of its file takes or gives a wide number. -/
 def overTrees (env : Environment) (code : Name) : Bool :=

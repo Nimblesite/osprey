@@ -142,7 +142,7 @@ The two breaks make different code, and at least one changes the answer for an o
 **Limits:**
 
 - A session id in a commit is only a claim. It stops careless and stale signatures, not somebody who sets out to lie. The breaks and the tool's own checks carry the weight.
-- The tool applies breaks of code that is generated from Lean, and of the C runtime ([`signed-breaks-compiled.sh`](../../../scripts/proof/signed-breaks-compiled.sh)). A signature under a theorem about one example program is void, because such a theorem raises no score.
+- The tool applies breaks of code that is generated from Lean, and of the C runtime ([`signed-breaks-compiled.sh`](../../../scripts/proof/signed-breaks-compiled.sh)). A signature under a theorem about one example program is void, because such a theorem raises no score. The one exception is a function that `ir-features.txt` ties to a [language feature](ProofCoverage.md#language-features-proof-coverage-features): there the patch changes one source file of the compiler under `src/toolchain/crates`, the tool builds that broken compiler ([`broken-compiler.sh`](../../../scripts/proof/broken-compiler.sh)), and what it emits for the same program has to make the theorem false. The signature names the function with its types, as `ir-features.txt` does: `less(i64,i64)`.
 - For C, the broken copy is compiled with the release build's own command and this machine's clang. The published Linux and Windows archives are built with GCC, so a theorem about this IR is not yet one about those files.
 
 ## The library under the proofs [PROOF-GUARD-LEMMAS]

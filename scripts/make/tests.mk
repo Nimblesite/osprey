@@ -386,6 +386,14 @@ $(C_TEST_TARGETS): _test_c_suite_%:
 	@echo "--- $*"
 	@cd "$(C_COV_DIR)/$*" && rm -f -- *.gcda summary.txt && ./$* && $(GCOV_TOOL) *.gcda > summary.txt
 
+# The text that the runtime hands to the device's compiler, compiled as OpenCL here and as Metal on a Mac.
+.PHONY: _test_gpu_shader_opencl _test_gpu_shader_metal
+_test_gpu_shader_opencl _test_gpu_shader_metal: _test_gpu_shader_%: $(GPU_SHADER_SRC)
+	@bash scripts/make/gpu-shader-check.sh $* $(GPU_SHADER_SRC)
+ifeq ($(UNAME_S),Linux)
+_test_c_runtime: _test_gpu_shader_opencl
+endif
+
 _test_gpu_device: $(GPU_DEVICE_NATIVE)
 	@cd src/toolchain/compiler && $(call C_SUITE_CMD,gpu_device_tests)
 
@@ -617,9 +625,10 @@ _deslop:
 	bash scripts/ci/install-deslop.sh "$(DESLOP_BIN_DIR)"
 	"$(DESLOP_BIN_DIR)/deslop" . --nohtml --nojson --output $(CURDIR)/target/deslop-report --log-to-console --log-level error --no-color
 
-# [OVERWATCH-CI-GATE] _overwatch builds Overwatch the way CI uses it and runs its own tests: the scanner, the
-# desktop view and the editor extension under both memory managers, then the gate with the real program. No
-# other job runs them, because the package is in unpublished.txt. _overwatch-scan is the gate itself: it reads
+# [OVERWATCH-CI-GATE] Broken, so CI runs none of this ([#958](https://github.com/Nimblesite/osprey/issues/958)).
+# _overwatch builds Overwatch the way its gate uses it and runs its own tests: the scanner, the
+# desktop view and the editor extension under both memory managers, then the gate with the real program.
+# _overwatch-scan is the gate itself: it reads
 # this whole repository and fails when a function is reported or nobody could decide about one. It needs the
 # embedding model on this machine: `ollama pull embeddinggemma:300m-qat-q4_0`, or on Linux
 # `bash src/osprey/packages/overwatch/scripts/embedder.sh`. The first run asks about every function and test,

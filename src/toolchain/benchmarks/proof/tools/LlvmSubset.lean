@@ -9,6 +9,7 @@ import LlvmSubset.StringRuntime
 import LlvmSubset.Compute
 import LlvmSubset.Exec
 import LlvmSubset.Leaf
+import LlvmSubset.Blocks
 import LlvmSubset.RuntimeLedger
 import LlvmSubset.Ledger
 import LlvmSubset.Tactic

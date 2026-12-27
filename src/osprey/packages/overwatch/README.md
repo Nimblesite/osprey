@@ -1,5 +1,7 @@
 # Overwatch (`@osprey/overwatch`)
 
+> 🛑 **BROKEN. Don't trust its results.** Overwatch flags clean functions. In this repository it raised seven false alarms: `bar`, `Mcp.run`, `goldenErrors`, `refused`, `describe_reason`, `attach` and `resolveDebugConsole` ([#958](https://github.com/Nimblesite/osprey/issues/958)). It is out of CI until that is fixed.
+
 **Overwatch finds code that only works for its own tests.** It asks an embedding model what every function and every test means, picks the tests that are near enough to each function, notes what the source gives away, and asks a judge about every function. **Without a judge it reports nothing**, and lists the functions that deserve a look.
 
 It only detects and reports. It never changes the code it checks, and a person decides what to do about a report.

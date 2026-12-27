@@ -1,5 +1,11 @@
 # ⛔ WARNING: PROVE REAL BEHAVIOUR OR GET OUT ⛔
 
+**WHAT MAKES A PROOF REAL. FAIL ONE AND IT SCORES ZERO:**
+
+- ✅ **FALSIFIABLE**
+- ✅ **LINKED TO CODE**
+- ❌ **VACUOUS / WEAK**
+
 **THE PROOF IS THE SPEC. CODE THAT DOESN'T MATCH IT HAS A BUG.**
 
 **TWO CATEGORIES PROVE SHIPPED CODE: it is generated from the proof, or the proof is about the IR really emitted. A HANDWRITTEN MODEL PROVES NOTHING.** The rules are stated once, in [PROOF-GUARD-RULES](docs/specs/tooling/ProofGuard.md#rules-proof-guard-rules). Follow them.
@@ -68,7 +74,7 @@
 - 🔒 **How the two [scores](docs/specs/tooling/ProofCoverage.md#the-two-scores-proof-coverage-scores) are held ([PROOF-COVERAGE-RATCHET]).** Both, and each project's own figure, live in `coverage-thresholds.json`, are measured and never typed by hand, and ONLY RATCHET UP: CI fails any PR that lowers a score, lowers a figure of 30% or more or loses a proof listed in an `ir_proved`. A PR that adds a proof records it (`make -C src/osprey/examples/proof proof-coverage-record`). The count must match each proof gate's own run exactly ([PROOF-COVERAGE-CROSSCHECK])
 - 🚫 **How a fake proof fails ([PROOF-GUARD]).** `scripts/proof/proof-guard/manifest.txt` ties each proof file to the shipped code it is about; `make _ci-contracts` fails on a proof with no tie and on a document that says "proved" without naming a tied proof. A fake is replaced with a proof of kind 1 or 2, or else moved to an explanatory file ([PROOF-GUARD-EXPLAINS](docs/specs/tooling/ProofGuard.md#explanatory-files-proof-guard-explains)); every claim that rested on it goes in the same change
 - 🧪 **No test that cannot fail.** See it red first: break the code it checks. The gates in `IR_LEAN_GATES` do so on every run: each refuses broken copies of the code its theorems are about
-- 🔍 **No behaviour keyed on a name, a literal or a test's input to make a check pass** ([NO-NAME-SEARCH-OVERFIT]). `make _test_kernel_guards` fails when the proof kernel goes by a name or changes without an attack test; [Overwatch](docs/specs/tooling/Overwatch.md) fails CI on code that memorized its tests ([OVERWATCH-CI-GATE])
+- 🔍 **No behaviour keyed on a name, a literal or a test's input to make a check pass** ([NO-NAME-SEARCH-OVERFIT]). `make _test_kernel_guards` fails when the proof kernel goes by a name or changes without an attack test; [Overwatch](docs/specs/tooling/Overwatch.md) is broken and out of CI ([#958](https://github.com/Nimblesite/osprey/issues/958)): ❌ trust its results, ❌ tell it to ignore a function
 - 🛑 **Osprey never panics, aborts or exits** ([FAILURE-EXPLICIT]): every failure is `Result<T, E>` or a handled effect; details in [osprey-code](.agents/rules/osprey-code.md) and [rust](.agents/rules/rust.md).
 
 ## Compiler Diagnostic Output (Emitted by compiler or analyzer)
