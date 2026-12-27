@@ -450,7 +450,7 @@ put guard/evidence.txt <<< 'queue-order | proved | proofs/Queue.lean'; line .git
 fails "an explanatory file that answers for shipped code" "queue-order: proofs/Queue.lean says that it only explains, so it answers for nothing"
 
 # [PROOF-GUARD-WAITING] What code can still be generated from waits in one folder that no list names.
-wait_for_code() { fresh; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: src/later.c#later -/"$'\n''theorem later : True := trivial'; }
+wait_for_code() { fresh; put src/later.c <<< 'int later(void) { return 0; }'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: src/later.c#later -/"$'\n''theorem later : True := trivial'; }
 wait_for_code
 passes "a file that waits to generate code"
 line guard/manifest.txt 'proof/waiting/Later.lean | proof | src/Math.lean | proofs'
@@ -459,11 +459,32 @@ wait_for_code; edit proof/waiting/Later.lean 's/Would generate: .* -/-/'
 fails "a waiting file that never says for what" "proof/waiting/Later.lean waits to generate code, and never says which"
 wait_for_code; edit proof/waiting/Later.lean '1s/.*/\/-/'
 fails "a waiting file without the note" "proof/waiting/Later.lean waits to generate code, so its first ten lines have to say"
+# [PROOF-GUARD-WAITING] A waiting file names a real target, one that is not generated yet, and its code compiles.
+waiting_with() { fresh; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   $1 -/"$'\n''theorem later : True := trivial'; }
+waiting_with 'Would generate: something, some day'
+fails "a target with no path and function" "proof/waiting/Later.lean: 'Would generate: something, some day' must be <path>#<function>"
+waiting_with 'Would generate: src/nowhere.c#nothing'
+fails "a target in a file that is not there" "'Would generate' names src/nowhere.c, which is not a tracked file"
+wait_for_code; edit proof/waiting/Later.lean 's/#later/#missing/'
+fails "a target function that is not in its file" "src/later.c has no function missing, so there is nothing for proof/waiting/Later.lean to generate"
+fresh; put src/gen.lean <<< 'def gen_fn (x : Nat) : Nat := x'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: src/gen.lean#gen_fn -/"$'\n''theorem later : True := trivial'
+fails "a target that is already generated" "gen_fn is already generated from a Lean definition, so it is not waiting"
+fresh; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: NOT WRITTEN YET#expand -/"$'\n''theorem later : True := trivial'; passes "a target marked not written yet"
+waiting_with 'Would generate: NOT WRITTEN YET#expand'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: NOT WRITTEN YET#expand -/"$'\n''theorem wrong : 1 = 2 := rfl'
+fails "a waiting file that does not compile" "proof/waiting/Later.lean waits to generate code, and does not compile"
 # [PROOF-GUARD-WAITING] A score may not read the waiting folder. The score table may count its files.
 fresh; put proof/osprey-proof-coverage/src/figures.rs <<< 'pub fn score() -> usize { std::fs::read_dir("src/toolchain/benchmarks/proof/waiting/").map_or(0, Iterator::count) }'
 fails "a score that reads the waiting folder" "proof/osprey-proof-coverage/src/figures.rs reads the waiting folder: no score may"
-fresh; put proof/osprey-proof-coverage/src/table.rs <<< 'pub fn row(repo: &Path) -> usize { waiting(repo) }'
+fresh; put proof/osprey-proof-coverage/src/table.rs <<< $'pub fn row(repo: &Path) -> usize {\n    waiting(repo)\n}'
 passes "the score table counting the waiting folder"
+
+# [PROOF-GUARD-WAITING] Score code may not read the waiting folder through any route the guard can see.
+fresh; put proof/osprey-proof-coverage/src/figures.rs <<< 'pub fn score() -> usize { walk("src/toolchain/benchmarks/proof") }'
+fails "a score that walks the proof folder above waiting" "walks the proof folder above the waiting folder"
+fresh; put proof/osprey-proof-coverage/src/manifest.rs <<< 'pub fn score() -> usize { walk("x/proof/waiting/") + 1 }'
+fails "a score hidden in manifest.rs" "proof/osprey-proof-coverage/src/manifest.rs reads the waiting folder"
+fresh; put scripts/score-run.sh <<< 'lean src/toolchain/benchmarks/proof/waiting/Later.lean'
+fails "a score script that compiles a waiting file" "scripts/score-run.sh reads the waiting folder"
 
 # [PROOF-GUARD-KIND] Nobody types in what a proof is.
 for typed in proves-source proves-ir explains; do

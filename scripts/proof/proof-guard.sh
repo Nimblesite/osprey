@@ -265,17 +265,53 @@ proofs=$work/proofs
 tracked '*.lean' '*.lean.*' '*.smt2' '*.smt' '*.tla' '*.dfy' '*.muro' '*.mlw' '*.v' | LC_ALL=C sort -u > "$proofs"
 # [PROOF-GUARD-WAITING] Definitions that code can still be generated from wait in one folder. They are in no list.
 waiting='(^|/)proof/waiting/'
+# Is the file's Lean code a real compile, with each module it imports built from the tracked proofs first?
+compiles() {
+  local dir mod src root=$PWD
+  dir=$(mktemp -d) || return 1
+  for mod in $(sed -n 's/^import \([A-Za-z0-9_]*\)[[:space:]]*$/\1/p' "$1"); do
+    src=$(grep -m1 -E "(^|/)$mod\.lean\$" "$proofs")
+    [ -n "$src" ] && cp "$root/$src" "$dir/$mod.lean" && (cd "$dir" && lean -o "$mod.olean" "$mod.lean" >/dev/null 2>&1) || { rm -rf "$dir"; return 1; }
+  done
+  LEAN_PATH=$dir lean "$root/$1" >/dev/null 2>&1
+  local status=$?
+  rm -rf "$dir"
+  return $status
+}
+# waiting_check FILE: the banner, a real target that generates nothing yet, and code that compiles.
+waiting_check() {
+  local file=$1 target token path fn
+  head -10 "$file" | grep -qF "FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION" || say "$file waits to generate code, so its first ten lines have to say FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION"
+  target=$(sed -n 's/^ *Would generate: \(.*\) -\/$/\1/p; s/^ *Would generate: \([^ ]*\)\( .*\)\?$/\1\2/p' "$file" | head -1)
+  if [ -z "$target" ]; then say "$file waits to generate code, and never says which: write 'Would generate: <path>#<function>' or 'Would generate: NOT WRITTEN YET#<function>'"; return; fi
+  if [[ $target == 'NOT WRITTEN YET#'* ]]; then
+    fn=${target#NOT WRITTEN YET#}; fn=${fn%% *}
+    [[ $fn =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || say "$file: 'NOT WRITTEN YET#' must name one function, not '$target'"
+  else
+    token=${target%% *}; path=${token%%#*}; fn=${token#*#}
+    if [ "$path" = "$token" ] || [ -z "$fn" ]; then say "$file: 'Would generate: $target' must be <path>#<function>, or NOT WRITTEN YET#<function>"; return; fi
+    grep -qxF -- "$path" "$files" && [ -f "$path" ] || { say "$file: 'Would generate' names $path, which is not a tracked file"; return; }
+    grep -qE "(^|[^A-Za-z0-9_])$fn[[:space:]]*[(<]" "$path" || { say "$file: $path has no function $fn, so there is nothing for $file to generate"; return; }
+    if grep -lE "^[[:space:]]*(partial |noncomputable )?def $fn([^A-Za-z0-9_]|\$)" $(grep -vE "$waiting" "$proofs") >/dev/null 2>&1; then say "$file: $fn is already generated from a Lean definition, so it is not waiting: delete $file"; return; fi
+  fi
+  compiles "$file" || say "$file waits to generate code, and does not compile: lean rejects it"
+}
 while IFS= read -r file; do
-  if [[ $file =~ $waiting ]]; then
-    head -10 "$file" | grep -qF "FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION" || say "$file waits to generate code, so its first ten lines have to say FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION"
-    grep -q "Would generate: " "$file" || say "$file waits to generate code, and never says which: write 'Would generate: <path>#<function>'"
+  if [[ $file =~ $waiting ]]; then waiting_check "$file"
   elif [ -f "$file" ] && [ -z "$(kind_of "$file")" ]; then say "$file is a proof file with no line in $lists/manifest.txt: say what shipped code it is tied to, or delete it"; fi
 done < "$proofs"
-# [PROOF-GUARD-WAITING] No score reads the waiting folder. Only the score table counts its files, for display.
+# [PROOF-GUARD-WAITING] No score reads the waiting folder or walks the proof folder above it. Only the score table counts its files, for display.
+manifest_ok='^[0-9]+: *(///.*|pub const WAITING: &str = "src/toolchain/benchmarks/proof/waiting/";|pub fn waiting\(repo: &Path\) -> usize \{|let files = std::fs::read_dir\(repo\.join\(WAITING\)\);|\(Some\(path\), _, _\) if path\.starts_with\(WAITING\) => Err.*)$'
+table_ok='^[0-9]+: *(use crate::manifest::\{waiting, PROVES_SOURCE\};|"In no score: waiting to generate code: \{\} files",|waiting\(repo\)|//.*)$'
 while IFS= read -r file; do
-  case "$file" in */osprey-proof-coverage/src/manifest.rs | */osprey-proof-coverage/src/table.rs) continue ;; esac
-  grep -qE 'proof/waiting|WAITING|waiting\(' "$file" && say "$file reads the waiting folder: no score may, and only the score table may count its files"
-done < <(tracked '*osprey-proof-coverage/src/*.rs')
+  case "$file" in
+    */osprey-proof-coverage/src/manifest.rs) reads=$(grep -nE 'waiting\(|WAITING|waiting/|"[^"]*waiting[^"]*"' "$file" | grep -vE "$manifest_ok" || true) ;;
+    */osprey-proof-coverage/src/table.rs) reads=$(grep -nE 'waiting\(|WAITING|waiting/|"[^"]*waiting[^"]*"' "$file" | grep -vE "$table_ok" || true) ;;
+    *) reads=$(grep -nE 'waiting\(|WAITING|waiting/|"[^"]*waiting[^"]*"' "$file" || true) ;;
+  esac
+  [ -z "$reads" ] || say "$file reads the waiting folder: no score may, and only the score table may count its files"
+  grep -qE 'benchmarks/proof/?"' "$file" && say "$file walks the proof folder above the waiting folder: no score may"
+done < <(tracked '*osprey-proof-coverage/src/*.rs' '*score*.sh')
 dups=$(cut -d'|' -f1 "$entries" | LC_ALL=C sort | uniq -d | tr '\n' ' ')
 [ -z "$dups" ] || say "$lists/manifest.txt lists a file twice: $dups"
 tied=$work/tied

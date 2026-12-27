@@ -1,6 +1,6 @@
 /- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
 
-   Would generate: src/toolchain/crates/osprey-codegen/src/c_struct/classify.rs#classifyParam
+   Would generate: src/toolchain/crates/osprey-codegen/src/c_struct/classify.rs#classify_param
    Why not yet: the C struct classifier is handwritten Rust; the generator does not emit it yet. Nothing in this folder is linked to shipped code, so nothing here counts.
    Restored from git e4cd9aff^:src/toolchain/benchmarks/proof/error-model/FfiStructAbiProofs.lean in the same form. -/
 /- [FFI-STRUCT-VALUE] Kernel-checked proofs for C struct-by-value FFI
