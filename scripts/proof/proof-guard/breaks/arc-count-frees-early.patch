@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/compiler/runtime/memory_arc.c b/src/toolchain/compiler/runtime/memory_arc.c
+index e58c7b35..db9c446c 100644
+--- a/src/toolchain/compiler/runtime/memory_arc.c
++++ b/src/toolchain/compiler/runtime/memory_arc.c
+@@ -43,7 +43,7 @@ static inline __attribute__((always_inline)) bool arc_let_go(int32_t *rc) {
+     return false;
+   }
+   *rc = (int32_t)osp_count_drop(was);
+-  return osp_count_frees(was);
++  return osp_count_frees(was - 1);
+ }
+ 
+ #define OSP_HEAP_DROP_LAST(h) arc_let_go(&(h)->rc)

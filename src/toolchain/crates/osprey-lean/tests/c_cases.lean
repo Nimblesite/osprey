@@ -26,4 +26,8 @@ def choose (flag : Bool) (a unused : Int64) : Int64 :=
   let step := if flag then a + 1 else a - 1
   step * 2
 
+/-- An `if` whose test is an equality: clang refuses one in two parentheses. -/
+def same (a b : Int64) : Int64 :=
+  if a == b then 1 else 0
+
 end Cases

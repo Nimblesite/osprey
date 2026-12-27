@@ -211,8 +211,10 @@ MOBILE_OWNERSHIP_RT_SRC ?= memory_ownership $(filter-out memory_arc,$(MOBILE_ARC
 MOBILE_ARC_SHIM_SRC ?= $(patsubst bin/arc/%.o,%,$(filter bin/arc/%,$(FIB_OBJ_ARC)))
 NATIVE_RUNTIME_CONFIG ?= src/toolchain/compiler/bin/.native-runtime-config
 NATIVE_RUNTIME_STAMP ?= src/toolchain/compiler/bin/.native-runtime.stamp
+ARC_COUNT_H := src/toolchain/compiler/runtime/arc_count.h
 NATIVE_RUNTIME_INPUTS ?= $(filter-out src/toolchain/compiler/runtime/%_tests.c src/toolchain/compiler/runtime/test_system_runtime.c src/toolchain/compiler/runtime/test_file_runtime.c src/toolchain/compiler/runtime/web_runtime.c,$(wildcard src/toolchain/compiler/runtime/*.c)) $(wildcard src/toolchain/compiler/runtime/*.h)
 NATIVE_RUNTIME_INPUTS += $(wildcard src/toolchain/compiler/runtime/*.m src/toolchain/compiler/runtime/*.metal)
+NATIVE_RUNTIME_INPUTS += $(ARC_COUNT_H)
 NATIVE_RUNTIME_ARCHIVES ?= $(foreach dir,$(RTB) src/toolchain/compiler/lib,$(foreach name,fiber http,$(foreach mode,gc arc ownership,$(dir)/lib$(name)_runtime_$(mode).a)))
 
 # WebAssembly (wasm32-wasip1) cross-build toolchain — opt-in via `make -C src/toolchain/website wasm`.

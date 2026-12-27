@@ -30,9 +30,23 @@
 
 #define OSP_HEAP_TAG "arc"
 #define OSP_HEAP_DEBUG_ENV "OSPREY_ARC_DEBUG"
-// A reference count reaching zero ends the block; immortals (rc < 0) and
-// parked blocks (rc == 0) never do.
-#define OSP_HEAP_DROP_LAST(h) ((h)->rc > 0 && --(h)->rc == 0)
+// The count decisions are generated from their proven Lean definitions
+// (arc_count.lean); only the load and the store are written here. An uncounted
+// header (parked or immortal) is never written.
+#include <stdbool.h>
+#include <stdint.h>
+#include "arc_count.h"
+
+static inline __attribute__((always_inline)) bool arc_let_go(int32_t *rc) {
+  const int64_t was = *rc;
+  if (!osp_count_counted(was)) {
+    return false;
+  }
+  *rc = (int32_t)osp_count_drop(was);
+  return osp_count_frees(was);
+}
+
+#define OSP_HEAP_DROP_LAST(h) arc_let_go(&(h)->rc)
 
 #include "memory_tracked_heap.h"
 
@@ -41,8 +55,8 @@ static void finalize_external(void *body) {
   finalize_subtype(OSP_MEM_EXTERN_SUBTYPE(arc_hdr(body)->meta), body);
 }
 
-// One more owner of a live block; the count saturates to immortal.
-#define ARC_DUP(h) ((h)->rc = ((h)->rc == INT32_MAX) ? -1 : ((h)->rc + 1))
+// One more owner of a counted block.
+#define ARC_DUP(h) ((h)->rc = (int32_t)osp_count_dup((h)->rc))
 
 // dup — probe first: only live ARC objects with a non-negative rc count.
 void osp_mem_snapshot_hold(void *env) { osp_retain(env); }
@@ -54,7 +68,7 @@ void osp_retain(void *o) {
   }
   heap_lock();
   OspArcHdr *h = arc_lookup_body((uintptr_t)o);
-  if (h && h->rc > 0) {
+  if (h && osp_count_counted(h->rc)) {
     ARC_DUP(h);
   }
   heap_unlock();
@@ -66,7 +80,7 @@ void osp_retain_body(void *o) {
   }
   heap_lock();
   OspArcHdr *h = arc_hdr(o);
-  if (h->rc > 0) {
+  if (osp_count_counted(h->rc)) {
     ARC_DUP(h);
   }
   heap_unlock();
