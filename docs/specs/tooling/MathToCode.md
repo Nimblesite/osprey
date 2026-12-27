@@ -4,9 +4,20 @@
 
 ## Aim [MATH-CODE-AIM]
 
-Implement production formulas in versioned native Osprey modules. The proof tooling now makes it straightforward to prove properties of supported Osprey code with Lean. It reads the production function and presents that definition to the theorem. Keeping the algorithm in Osprey gives developers one implementation to maintain and makes changes to that implementation visible to the proof. For a theorem about a production function, the proof build must derive its executable definition from that function’s parsed Osprey body, including the callees on which the claim depends. State the domain, primitive semantics and arithmetic assumptions. Check the certificate with the Osprey kernel and exercise the proof with a source edit that violates its conclusion. The [synthesis specification](https://github.com/Nimblesite/perception/blob/main/docs/specs/synth/dsp.md) identifies the verified functions and the outstanding obligations.
+Generate a production formula from the Lean definition that its theorems are about, wherever [the fragment](#the-fragment-math-code-fragment) reaches. Implement any other formula in a versioned native Osprey module; the proof tooling reads the production function and presents that definition to the theorem. Either way there is one implementation to maintain, and a change to it is visible to the proof. For a theorem about a native Osprey function, the proof build must derive its executable definition from that function’s parsed Osprey body, including the callees on which the claim depends. State the domain, primitive semantics and arithmetic assumptions. Check the certificate with the Osprey kernel and exercise the proof with a source edit that violates its conclusion. The [synthesis specification](https://github.com/Nimblesite/perception/blob/main/docs/specs/synth/dsp.md) identifies the verified functions and the outstanding obligations.
 
 Record a less readable Osprey expression in the [ML notation specification](../language/0024-MLFlavorSyntax.md#mathematical-notation-flavor-ml-math-notation) and [implementation plan](../../plans/proofs/proof-kernel-lean-bridge-and-mathlib.md#native-osprey-formulas-math-code-native-notation) with the two source forms, the semantic difference if any, and a check for the proposed improvement.
+
+### Correct by construction [CORRECT-BY-CONSTRUCTION]
+
+Code is correct by construction when it is generated from the definition that a theorem is about, so the two cannot drift apart. Every proof in this repository takes the first of these that is possible:
+
+1. **Generate.** The shipped code is written by a generator from the proven definition, and CI fails when the two differ. The generator, the compiler after it and the meaning it gives each operation are trusted; a claim about generated code names them.
+2. **Hard link.** The theorem is about the shipped source or about what the compiler emits for it, read by a tool in the same build. A deliberate break of that code must make the proof fail. A comment, a matching name or a hand-copied model is no link.
+3. **Explain.** A proof that can do neither, but teaches something, stays out of CI. It is no evidence for any check, count or claim. The file, and each document that shows it, opens with: `⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️`
+4. **Delete.** The last resort, together with every claim that rested on the proof. The pull request says why it could not be generated or linked.
+
+Replacing hand-written code with generated code comes before deleting a proof, even when it is more work. Generated code passes the tests that the hand-written code passed and is no slower.
 
 ## Lean proof sources and import tooling [MATH-CODE-LEAN]
 

@@ -1,5 +1,11 @@
 # AGENTS.md
 
+⚠️ **CORRECT BY CONSTRUCTION, WHEREVER POSSIBLE ([CORRECT-BY-CONSTRUCTION](docs/specs/tooling/MathToCode.md#correct-by-construction-correct-by-construction)).** A PROOF IS ABOUT THE CODE THAT SHIPS, OR IT PROVES NOTHING ABOUT OSPREY. IN THIS ORDER:
+1. **GENERATE THE SHIPPED CODE FROM THE PROVEN DEFINITION.** Real work here beats deleting: replace the hand-written code, even when that takes longer
+2. **Otherwise HARD LINK the proof to the real code or its real output:** breaking that code must make the proof fail. A comment, a matching name or a hand-copied model is no link
+3. **Neither is possible, but it explains something useful:** keep it OUT OF CI, count it nowhere, and put this at the top of the file and wherever a document shows it: `⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️`
+4. **Last resort: delete it,** with every claim that rests on it, and say in the PR why 1 and 2 could not be done. ❌ a check that goes green because its proof is gone ⚠️
+
 ⚠️ MODIFYING THE AST FOR THE SAKE OF ADDING A FLAVOR IS ILLEGAL. DO NOT ADD SUBTYPING OR MUTABILITY ETC. TO THE AST. USE DESUGARING ETC ⚠️
 
 ⚠️ ANYTHING THAT CAN BE FORMALLY VERIFIED WITH OSPREY'S PROOF KERNEL ***MUST** BER FORMALLY VERIFIED WITH OSPREY'S PROOF KERNEL. THIS IS AN ABSOLUTE, MANDATORY INVARIANT ⚠️
