@@ -77,12 +77,12 @@ fn measured(theorem: &str, ties: &str) -> Result<Report, String> {
 
 fn measured_in(program: &str, theorem: &str, ties: &str) -> Result<Report, String> {
     // Every theorem that the guard answered for takes two signatures, so only the tied ones have an answer.
-    let tied: Vec<&str> = FUNCTIONS
+    let answered: Vec<&str> = FUNCTIONS
         .into_iter()
         .filter(|f| ties.contains(&format!("| {f}(")))
         .collect();
-    let broken: Vec<(&str, &str)> = tied.iter().map(|f| (*f, *f)).collect();
-    let answers: String = tied
+    let broken: Vec<(&str, &str)> = answered.iter().map(|f| (*f, *f)).collect();
+    let answers: String = answered
         .iter()
         .flat_map(|f| ["about\t", f, "\tEmittedP.", f, "\n"])
         .collect();
