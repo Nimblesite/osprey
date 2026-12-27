@@ -36,7 +36,8 @@ prepare() {
     PROOF_GUARD_CLAIMS=1 question "$proofs" "$out" "$name"
   fi
   [ -n "$(asked "$proofs")" ] || return 0
-  "$root/target/release/proof-coverage" --repo "$root" breaks "$source" "$out/breaks"
+  "$root/target/release/proof-coverage" --repo "$root" breaks "$source" "$out/breaks" 2> "$out/refused" \
+    || { echo "source-proof-check: $source: $(why "$out/refused")" >&2; return 1; }
   (cd "$out/breaks" && find . -name "$name.lean" | sed "s|^\./||; s|/$name.lean$||" | LC_ALL=C sort \
     | sed "s|^|$out $name $namespace $proofs |") > "$out/list"
   [ -s "$out/list" ] || { echo "source-proof-check: $source has nothing to break" >&2; return 1; }
