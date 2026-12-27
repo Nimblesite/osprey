@@ -46,7 +46,15 @@ module LimitsTests
 
     inferred term = opening (Infer::infer (Environment::empty (), [], term))
 
-    refusedDeep (label, step) = test ("${label} nested 200000 deep is refused, not a crash", \() => expect (inferred (grown (many (), step)), refused))
+    // Far past the bound of 2,000, and the first depth past it.
+    refusedDeep (label, step) =
+        test ("${label} nested 200000 deep is refused, not a crash", \() => expect (inferred (grown (many (), step)), refused))
+        test ("${label} nested 2000 deep is refused", \() => expect (inferred (grown (2000, step)), refused))
+
+    // `refusedDeep`, and the last depth the bound lets in, which the machine stack has to hold.
+    boundedDeep (label, step) =
+        refusedDeep (label, step)
+        test ("${label} nested 1999 deep is looked at", \() => expect (inferred (grown (1999, step)) == refused, false))
 
     // 2^60 nodes, each subterm used twice.
     shared () = grown (60, \term => Terms::app (term, term))
@@ -57,17 +65,18 @@ module LimitsTests
     nested () =
         refusedDeep ("a function type", \term => Terms::pi ("x", prop (), term))
         refusedDeep ("a function type in its domain", \term => Terms::pi ("x", term, prop ()))
-        refusedDeep ("a lambda", \term => Terms::lam ("x", prop (), term))
-        refusedDeep ("an application to one argument after another", \term => Terms::app (term, prop ()))
-        refusedDeep ("an application inside an argument", \term => Terms::app (prop (), term))
-        refusedDeep ("a let", \term => Terms::letTerm ("x", prop (), prop (), term))
-        refusedDeep ("a let inside its value", \term => Terms::letTerm ("x", prop (), term, prop ()))
-        refusedDeep ("a projection", \term => Terms::proj ("S", 0, term))
+        boundedDeep ("a lambda", \term => Terms::lam ("x", prop (), term))
+        boundedDeep ("an application to one argument after another", \term => Terms::app (term, prop ()))
+        boundedDeep ("an application inside an argument", \term => Terms::app (prop (), term))
+        boundedDeep ("a let", \term => Terms::letTerm ("x", prop (), prop (), term))
+        boundedDeep ("a let inside its value", \term => Terms::letTerm ("x", prop (), term, prop ()))
+        boundedDeep ("a projection", \term => Terms::proj ("S", 0, term))
         test ("a term that doubles 60 times by sharing is refused, not walked", \() => expect (inferred (shared ()), refused))
         test ("a term that doubles 60 times by sharing is thrown away by a function that ignores it", \() => expect (Reduce::defeq (Environment::empty (), ignoring (shared ()), prop ()), true))
         test ("a function that ignores its argument answers no other sort", \() => expect (Reduce::defeq (Environment::empty (), ignoring (shared ()), Sort (Succ Zero)), false))
         test ("a term 200000 deep is not thrown away, but unequal past the bound", \() => expect (Reduce::defeq (Environment::empty (), ignoring (grown (many (), \term => Terms::app (prop (), term))), prop ()), false))
-        test ("a function type 900 deep is still a type", \() => expect (inferred (grown (900, \term => Terms::pi ("x", prop (), term))), "accepted"))
+        // Its universe has three nodes for each step, so the bound on those comes before the one on nesting.
+        test ("a function type 1600 deep is still a type", \() => expect (inferred (grown (1600, \term => Terms::pi ("x", prop (), term))), "accepted"))
         test ("two deep terms are never called equal past the bound", \() => expect (Reduce::defeq (Environment::empty (), grown (many (), \term => Terms::pi ("x", prop (), term)), prop ()), false))
 
     climbed (count, step) = fold (range (0, count), Zero, \(level, _) => step level)
