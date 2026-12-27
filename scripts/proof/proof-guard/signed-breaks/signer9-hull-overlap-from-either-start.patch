@@ -1,0 +1,13 @@
+diff --git a/src/osprey/packages/bounded/src/interval_hull.lean b/src/osprey/packages/bounded/src/interval_hull.lean
+index 32e284a4..c458d4b6 100644
+--- a/src/osprey/packages/bounded/src/interval_hull.lean
++++ b/src/osprey/packages/bounded/src/interval_hull.lean
+@@ -15,7 +15,7 @@ def hullLow (aLo bLo : Int64) : Int64 := min aLo bLo
+ def hullHigh (aHi bHi : Int64) : Int64 := max aHi bHi
+ 
+ /-- Whether some number is in both intervals. -/
+-def overlaps (aLo aHi bLo bHi : Int64) : Bool := max aLo bLo <= min aHi bHi
++def overlaps (aLo aHi bLo bHi : Int64) : Bool := min aLo bLo <= min aHi bHi
+ 
+ /-- The least number in both intervals, and the least `max` of two numbers from them. -/
+ def upperLow (aLo bLo : Int64) : Int64 := max aLo bLo

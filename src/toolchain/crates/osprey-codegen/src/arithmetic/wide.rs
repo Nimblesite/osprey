@@ -3,7 +3,7 @@
 //! LLVM adds up a loop's numbers in one multiplication of 128 bits, which on wasm32 is a call to
 //! `__multi3`. The sysroot's C library uses that name under another calling convention, and a call
 //! through the wrong one traps, so a program carries its own: the linker drops it when nothing
-//! calls it. `wide_math.lean` defines the product, `WideMathProofs.lean` proves it for every pair
+//! calls it. `wide_math.lean` defines the product, `WideMathProofs.lean` (not counted yet) states it for every pair
 //! of operands, and `build.rs` writes its IR ([MATH-CODE-LLVM]). Written by hand, so tested and not
 //! proved: the name and the order of the words.
 

@@ -4,13 +4,16 @@
 #   osprey --llvm --memory=arc [--target=wasm32] -> mlir-translate | mlir-opt -> ir_lean -> Lean
 # Every theorem is replayed in Osprey's proof kernel across gc, arc and wasm32, and each broken copy of the IR must lose the
 # theorems it names in Lean's kernel.
-#   operators-ir-lean.sh <osprey> native|wasm32
+# `flags` is `flag_constants.osp`: the operators of `bool` with an operand that the compiler can see.
+#   operators-ir-lean.sh <osprey> native|wasm32|flags|flags-wasm32
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 case $2 in
-  native) proofs=EmittedOperators count=22 ;;
-  wasm32) proofs=EmittedOperatorsWasm count=11 ;;
-  *) echo "operators-ir-lean: say native or wasm32" >&2; exit 2 ;;
+  native) proofs=EmittedOperators count=22 program=operators target=native ;;
+  wasm32) proofs=EmittedOperatorsWasm count=11 program=operators target=wasm32 ;;
+  flags) proofs=EmittedFlagConstants count=18 program=flag_constants target=native ;;
+  flags-wasm32) proofs=EmittedFlagConstantsWasm count=18 program=flag_constants target=wasm32 ;;
+  *) echo "operators-ir-lean: say native, wasm32, flags or flags-wasm32" >&2; exit 2 ;;
 esac
 module="${proofs}Mod"
 out="$root/target/proof/operators-$2-ir-lean"
@@ -20,7 +23,7 @@ source "$root/scripts/proof/ir-import.sh"
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 mkdir -p "$out/emitted" "$out/mutations"
 "$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
-"$1" "$root/src/osprey/examples/proof/safety/operators.osp" --llvm --memory=arc "--target=$2" > "$out/emitted.ll"
+"$1" "$root/src/osprey/examples/proof/safety/$program.osp" --llvm --memory=arc "--target=$target" > "$out/emitted.ll"
 cd "$tools"
 # Each theorem is `<function>_every`.
 read -ra functions <<< "$(sed -nE 's/^theorem ([A-Za-z]+)_every.*/\1/p' "$proofs.lean" | paste -sd' ' -)"
@@ -49,7 +52,7 @@ prove_module "$out/emitted"
 specs=()
 for name in "${functions[@]}"; do
   case $name in
-    *Bool* | both* | either* | opposite*) specs+=("$proofs.${name}_every=none") ;;
+    *Bool* | both* | either* | opposite* | *[tT]rue* | *[fF]alse*) specs+=("$proofs.${name}_every=none") ;;
     *) specs+=("$proofs.${name}_every=propext") ;;
   esac
 done
@@ -73,6 +76,19 @@ reject() {
   echo "REJECT $fault at $theorem"
 }
 
+if [ "$program" = flag_constants ]; then
+  spawn reject same-as-other sameAsTrue 's/icmp eq/icmp ne/' sameAsTrue_every
+  spawn reject other-constant falseSameAs 's/zext i1 0/zext i1 1/' falseSameAs_every
+  spawn reject other-is-same trueOtherThan 's/icmp ne/icmp eq/' trueOtherThan_every
+  spawn reject and-takes-another andTrue 's/, 1$/, 0/' andTrue_every
+  spawn reject and-false-is-true andFalse 's/phi i1 \[ 0,/phi i1 [ 1,/' andFalse_every
+  spawn reject and-skips-the-right trueAnd 's/br i1 1,/br i1 0,/' trueAnd_every
+  spawn reject or-true-is-false orTrue 's/phi i1 \[ 1,/phi i1 [ 0,/' orTrue_every
+  spawn reject or-skips-the-right falseOr 's/br i1 0,/br i1 1,/' falseOr_every
+  spawn reject not-does-nothing notTrue 's/, true$/, false/' notTrue_every
+  await_all
+  exit
+fi
 spawn reject unsigned-less less 's/icmp slt/icmp ult/' less_every
 spawn reject strict-at-most atMost 's/icmp sle/icmp slt/' atMost_every
 spawn reject swapped-more more 's/icmp sgt/icmp slt/' more_every

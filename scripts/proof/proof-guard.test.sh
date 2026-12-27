@@ -444,6 +444,20 @@ for note in 'CONSTRUCTED, NOT YET PROVEN' 'IR PROOF, NOT COUNTED YET'; do
   line README.md 'The bytes are proved right in Bytes.lean.'
   fails "a claim that rests on a proof noted $note" "names proofs/Bytes.lean, which proves nothing"
 done
+# [PROOF-GUARD-NOTED] No words for "proved" are needed: naming a noted file is refused unless the line says it counts for nothing.
+noted() { fresh; { echo '/- CONSTRUCTED, NOT YET PROVEN -/'; cat "$repo/proofs/Bytes.lean"; } > "$work/with"; cp "$work/with" "$repo/proofs/Bytes.lean"; }
+for words in 'Every operator is guaranteed right for any input by Bytes.lean.' \
+  'Every operator is correct by construction: Bytes.lean shows it holds for all inputs, with no exception.' \
+  'Lists are proved right in MathProofs.lean. So is every operator, in Bytes.' \
+  'Lean confirms that every operator is right, for all inputs, in proofs/Bytes.lean.' \
+  'Every operator has a mathematical proof of correctness: `Bytes`.'; do
+  noted; line README.md "$words"
+  fails "a noted file cited as: $words" "names proofs/Bytes.lean, whose note says that it counts for nothing"
+done
+noted; put src/aggregate.rs <<< '//! Every operator is proved right by the theorems of `Bytes.lean`.'
+fails "a doc comment that cites a noted file" "src/aggregate.rs:1:"
+noted; line README.md 'Bytes.lean does not count yet.'; line README.md 'Bytes counts for nothing. NotBytes is another file.'
+passes "lines that say a noted file does not count"
 explain; put proofs/osprey.toml <<< '[package]'
 fails "an explanatory file inside a package that is built from it" "proofs/Queue.lean: an explanatory file stands in the package proofs"
 explain
@@ -472,12 +486,24 @@ fails "a target with no path and function" "proof/waiting/Later.lean: 'Would gen
 waiting_with 'Would generate: src/nowhere.c#nothing'
 fails "a target in a file that is not there" "'Would generate' names src/nowhere.c, which is not a tracked file"
 wait_for_code; edit proof/waiting/Later.lean 's/#later/#missing/'
-fails "a target function that is not in its file" "src/later.c has no function missing, so there is nothing for proof/waiting/Later.lean to generate"
+fails "a target function that is not in its file" "src/later.c has no definition of missing, so there is nothing for proof/waiting/Later.lean to generate"
 fresh; put src/gen.lean <<< 'def gen_fn (x : Nat) : Nat := x'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: src/gen.lean#gen_fn -/"$'\n''theorem later : True := trivial'
 fails "a target that is already generated" "gen_fn is already generated from a Lean definition, so it is not waiting"
 fresh; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: NOT WRITTEN YET#expand -/"$'\n''theorem later : True := trivial'; passes "a target marked not written yet"
 waiting_with 'Would generate: NOT WRITTEN YET#expand'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: NOT WRITTEN YET#expand -/"$'\n''theorem wrong : 1 = 2 := rfl'
 fails "a waiting file that does not compile" "proof/waiting/Later.lean waits to generate code, and does not compile"
+waiting_with 'Would generate: NOT WRITTEN YET#expand'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: NOT WRITTEN YET#expand -/"$'\n''theorem wrong : False := sorry'
+fails "a waiting file that proves with sorry" "proof/waiting/Later.lean waits to generate code, and proves nothing: its theorems rest on sorry or a non-standard axiom"
+waiting_with 'Would generate: NOT WRITTEN YET#expand'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: NOT WRITTEN YET#expand -/"$'\n'"axiom bad : False"$'\n''theorem later : True := trivial'
+fails "a waiting file that declares an axiom" "proof/waiting/Later.lean waits to generate code, and proves nothing: its theorems rest on sorry or a non-standard axiom"
+waiting_with 'Would generate: NOT WRITTEN YET#expand'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: NOT WRITTEN YET#expand -/"$'\n''theorem hidden : 1 = 2 := by admit'
+fails "a waiting file that proves with admit, which is sorry under another name" "proof/waiting/Later.lean waits to generate code, and proves nothing: its theorems rest on sorry or a non-standard axiom"
+fresh; put proof/bad.lean <<< 'axiom bad : False'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: NOT WRITTEN YET#expand -/"$'\n''import bad'$'\n''theorem later : False := bad'
+fails "a waiting file whose axiom comes through an import" "proof/waiting/Later.lean waits to generate code, and proves nothing: its theorems rest on sorry or a non-standard axiom"
+fresh; put src/later.c <<< '// int later(void) { return 0; }'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: src/later.c#later -/"$'\n''theorem later : True := trivial'
+fails "a target that only a comment names" "src/later.c has no definition of later, so there is nothing for proof/waiting/Later.lean to generate"
+fresh; put src/later.c <<< $'int run(void) {\n    return later(0);\n}'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: src/later.c#later -/"$'\n''theorem later : True := trivial'
+fails "a target that only a call names" "src/later.c has no definition of later, so there is nothing for proof/waiting/Later.lean to generate"
 # [PROOF-GUARD-WAITING] A score may not read the waiting folder. The score table may count its files.
 fresh; put proof/osprey-proof-coverage/src/figures.rs <<< 'pub fn score() -> usize { std::fs::read_dir("src/toolchain/benchmarks/proof/waiting/").map_or(0, Iterator::count) }'
 fails "a score that reads the waiting folder" "proof/osprey-proof-coverage/src/figures.rs reads the waiting folder: no score may"

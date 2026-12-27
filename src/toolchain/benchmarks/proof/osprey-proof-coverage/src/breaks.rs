@@ -11,6 +11,7 @@ use crate::gates::Gate;
 use crate::report::Function;
 use crate::signatures::Counted;
 use records::Record;
+use std::collections::BTreeMap;
 use std::path::Path;
 use trees::Tree;
 
@@ -322,8 +323,17 @@ pub fn hold_compiled(
     let (mut known, mut wanted) = (Vec::new(), Vec::new());
     let counted = Counted::load(repo, gates)?;
     for gate in gates.iter().filter(|g| function.proved_by(&g.name)) {
-        for one in if_broken(repo, &gate.name)? {
-            if counted.any(&gate.modules, &one.theorem)? {
+        // Git answers for each signature, so ask once for each theorem that noticed a break of this function.
+        let mut counts = BTreeMap::new();
+        let noticed = if_broken(repo, &gate.name)?;
+        for one in noticed.into_iter().filter(|c| c.definition == symbol) {
+            if !counts.contains_key(&one.theorem) {
+                let _new = counts.insert(
+                    one.theorem.clone(),
+                    counted.any(&gate.modules, &one.theorem)?,
+                );
+            }
+            if counts.get(&one.theorem) == Some(&true) {
                 known.push(one);
             }
         }
