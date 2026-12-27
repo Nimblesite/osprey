@@ -14,7 +14,7 @@
    ASSUMED, NOT PROVED: each runtime call in that IR (`osp_alloc`, `osp_alloc_tagged`, `osp_alloc_tagged_noinit`,
    `osp_mem_boot`, `osp_prof_boot`, `osp_release`) does what `LlvmSubset` says it does (`LlvmSubset/Runtime.lean`
    and the files beside it). `_test_gate_runtime-table` tests that description against the C runtime on scripted
-   calls, and is not known to cover every call listed here. No theorem ties the description to the runtime.
+   calls, and is not known to cover every call listed here. No theorem ties the description to the runtime. THE DESCRIPTION IS KNOWN TO BE WRONG in places: it says an allocation always succeeds, and the real `osp_alloc` returns NULL when memory runs out or the size is over 4294967295, after which this IR writes through address 0. So nothing here holds for a run in which an allocation fails.
 
    TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
    tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/

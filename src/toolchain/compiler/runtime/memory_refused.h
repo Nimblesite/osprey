@@ -5,6 +5,7 @@
 #define OSPREY_MEMORY_REFUSED_H
 
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -59,6 +60,11 @@ _Noreturn static inline void osp_alloc_refused(const char *site, size_t request)
 static inline void *osp_alloc_checked(void *block, const char *site, size_t request) {
   if (block == NULL) osp_alloc_refused(site, request);
   return block;
+}
+
+// [MEM-REFUSED-STOP] `block` for compiled code, which has no branch for NULL.
+static inline void *osp_alloc_for_compiled(void *block, int64_t size) {
+  return osp_alloc_checked(block, "compiled code", size > 0 ? (size_t)size : 0);
 }
 
 #endif

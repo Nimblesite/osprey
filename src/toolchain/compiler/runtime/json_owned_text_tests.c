@@ -17,8 +17,8 @@ static size_t g_text_finalized;
 
 // [PORT-STRING-NUL-OWNERSHIP] The existing allocation owns the full text length.
 void t_owned_text_preserves_nul_cursor_bounds(void) {
-  CHECK(osp_alloc_tagged(0, 7) == NULL && osp_alloc_tagged_noinit(-1, 7) == NULL);
-  CHECK(osp_alloc_tagged(INT64_MAX, 7) == NULL);
+  CHECK(osp_try_alloc_tagged(0, 7) == NULL && osp_try_alloc_tagged_noinit(-1, 7) == NULL);
+  CHECK(osp_try_alloc_tagged(INT64_MAX, 7) == NULL);
   const char *samples[] = {"head\0tail", "\0lead", "tail\0", "é\0😀", "first\0middle\0last", "",
     "a", "ab", "abc", "\0", "\0\0", "a\0", "\0a", "a\0b", "ab\0cd", "\0ab\0",
     " ", "\t", "\n", "\r", "~", "\x7f", "\x80", "\xff", "\xc3\xa9", "\xe2\x82\xac",

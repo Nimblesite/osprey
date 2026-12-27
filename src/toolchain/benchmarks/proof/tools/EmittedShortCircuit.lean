@@ -8,12 +8,13 @@
    `src/osprey/examples/proof/safety/short_circuit.osp`:
    1. `allAbove` and `anyAbove`: tail self-calls behind `||` and `&&` compile
       to pure loops with zero self-recursion, zero indirect calls, and zero
-      heap allocations; exact universal and boundary results.
+      heap allocations; results for every threshold on the empty list only, and on
+      chosen lists otherwise.
    2. `osp.seq.Triple` and `sameTriple`: short-circuit record equality never
       allocates and stops at the first differing field — proven by omitting
       later fields from the `LlvmSubset` heap so any eager load faults with
-      `Fault.uninitialized`, plus universal `∀` theorems over arbitrary 64-bit
-      field values.
+      `Fault.uninitialized`. The fields that differ are FIXED at `1` and `2`; only the
+      fields after them are arbitrary 64-bit values.
    3. `main()` runs all four checks, returns 7, and leaves zero live heap blocks.
 
    WHAT THIS IS ABOUT: the IR the compiler emits for the programs named above. Not the compiler on other programs,

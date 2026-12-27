@@ -329,6 +329,13 @@ _test_windows_runtime:
 	@echo "==> [c-runtime] Windows builtins, runArgv and TLS ROOT store..."
 	@cd src/toolchain/compiler && $(call C_SUITE_CMD,windows_runtime_tests)
 
+# [MEM-REFUSED-STOP] Compiled programs whose heap refuses a block end with
+# status 71 and never write through NULL: 395 runs over five programs.
+.PHONY: _test_oom_sweep
+_test_oom_sweep: _runtime
+	@echo "==> [c-runtime] out-of-memory sweep..."
+	@bash scripts/tests/oom-sweep.test.sh "$(abspath $(BIN))"
+
 _test_gc_stack_root:
 	@echo "==> [c-runtime] GC caller-stack root regression..."
 	@cd src/toolchain/compiler && if [ "$$OS" = "Windows_NT" ]; then \

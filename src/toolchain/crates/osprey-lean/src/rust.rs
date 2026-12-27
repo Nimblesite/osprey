@@ -64,7 +64,7 @@ fn types(module: &Module) -> impl Iterator<Item = (&Def, Ty)> {
 }
 
 /// The one Rust integer type of `module`: a module is signed or unsigned, never both.
-fn integer_of(module: &Module) -> Result<&'static str, Refusal> {
+pub(crate) fn integer_of(module: &Module) -> Result<&'static str, Refusal> {
     let unsigned = types(module).find(|(_, ty)| *ty == Ty::UInt64);
     let signed = types(module).find(|(_, ty)| *ty == Ty::Int64);
     match (unsigned, signed) {
@@ -88,7 +88,7 @@ pub(crate) fn osprey_can_hold(module: &Module) -> Result<(), Refusal> {
     }
 }
 
-fn tail_calls(tail: &Tail, callee: &str) -> bool {
+pub(crate) fn tail_calls(tail: &Tail, callee: &str) -> bool {
     match tail {
         Tail::Expr(expr) => expr_calls(expr, callee),
         Tail::If(test, yes, no) => {

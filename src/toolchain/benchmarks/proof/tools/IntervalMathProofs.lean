@@ -13,7 +13,7 @@ import Int64Facts
   `make _test_interval_proofs` checks it on every CI run.
 
   Each range is sound (it holds every answer) and, where it says so, exact (both its ends are
-  answers). Trusted: Lean, the generator with the meaning it gives each `Int64` operation
+  answers; for `*` an answer is the product held at the ends of `int`, see `product_exact`). Trusted: Lean, the generator with the meaning it gives each `Int64` operation
   (`make _test_math_oracle` compares the two), the Osprey compiler, and that the checker hands
   each rule the right ends (`src/osprey/packages/bounded/tests/rules.ospml` tests that).
 -/
@@ -193,7 +193,8 @@ private theorem among {P : Int → Prop} {p q r s : Int} (hp : P p) (hq : P q) (
 def IsProduct (aLo aHi bLo bHi : Int64) (n : Int) : Prop :=
   ∃ x y, Inside aLo aHi x ∧ Inside bLo bHi y ∧ n = held (x.toInt * y.toInt)
 
-/-- Both ends of the range are products of the two intervals. -/
+/-- Both ends of the range are SATURATED products of the two intervals: `held (x * y)`, the
+    product held at the ends of `int`, which is the product itself only when that fits. -/
 theorem product_exact {aLo aHi bLo bHi : Int64} (ha : aLo.toInt ≤ aHi.toInt) (hb : bLo.toInt ≤ bHi.toInt) :
     IsProduct aLo aHi bLo bHi (productLow aLo aHi bLo bHi).toInt
       ∧ IsProduct aLo aHi bLo bHi (productHigh aLo aHi bLo bHi).toInt := by

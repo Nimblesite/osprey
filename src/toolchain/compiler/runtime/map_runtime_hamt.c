@@ -112,7 +112,7 @@ static OspreyMapNode *alloc_node(OspreyMapNodeKind kind, uint32_t h,
   size_t bytes = sizeof(OspreyMapNode) +
                  (kind == NODE_INTERNAL ? (size_t)count * sizeof(OspreyMapNode *) : 0);
   OspreyMapNode *n = (OspreyMapNode *)osp_alloc_checked(
-      osp_alloc_tagged_noinit((int64_t)bytes, map_node_layout(pol, kind, count)),
+      osp_try_alloc_tagged_noinit((int64_t)bytes, map_node_layout(pol, kind, count)),
       "map", bytes);
   memset(n, 0, bytes);
   n->kind = kind;

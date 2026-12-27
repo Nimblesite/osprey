@@ -6,9 +6,10 @@
 /- [IR-LEAN-BOUNDS-PHI] [GC-ARC-PERCEUS] [FAILURE-EXPLICIT]
    Theorems about the LLVM IR the Osprey compiler emits under `--memory=arc` for
    `src/osprey/examples/proof/safety/bounds_and_phi.osp`:
-   1. `safeGet(xs, i)`: in-bounds reads return `Result.Success` (tag `0`) with the
-      exact element; negative and `i ≥ len` indices return `Result.Error` (tag `2`,
-      `IndexOutOfBounds`) without reading out of bounds.
+   1. `safeGet(xs, i)`: FIVE CHOSEN CALLS ONLY. On the list `[10, 20, 30]`, indices `0` and
+      `2` return `Result.Success` (tag `0`) with the element, and `-1` and `3` return
+      `Result.Error` (tag `2`, `IndexOutOfBounds`); index `0` of the empty list does too.
+      No other list or index is covered.
    2. `safeIf(xs, x, cond)`: conditional ARC branch/phi join — on `true`, appends
       and releases the old list exactly once; on `false`, transfers `xs` without
       releasing it (zero leaks, zero UAF on both paths for ALL `xs` and `x`).
@@ -23,7 +24,7 @@
    `osprey_list_builder_push_borrowed`, `osprey_list_builder_seal`, `osprey_list_length`, `osprey_list_try_get`)
    does what `LlvmSubset` says it does (`LlvmSubset/Runtime.lean` and the files beside it).
    `_test_gate_runtime-table` tests that description against the C runtime on scripted calls, and is not known to
-   cover every call listed here. No theorem ties the description to the runtime.
+   cover every call listed here. No theorem ties the description to the runtime. THE DESCRIPTION IS KNOWN TO BE WRONG in places: it says an allocation always succeeds, and the real `osp_alloc` returns NULL when memory runs out or the size is over 4294967295, after which this IR writes through address 0. So nothing here holds for a run in which an allocation fails.
 
    TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
    tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/

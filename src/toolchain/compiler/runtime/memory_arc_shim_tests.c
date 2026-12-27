@@ -303,8 +303,8 @@ void t_owned_text_lifetime(void) {
   osp_mem_set_finalizer(OSP_MEM_LIST_HDR_EXTERN, NULL);
   osp_release(text);
   CHECK(osp_mem_string_length(text) == -1); // Recycled storage is not a live String.
-  CHECK(osp_alloc_tagged_noinit(0, OSP_MEM_STRING) == NULL);
-  CHECK(osp_alloc_tagged(-1, OSP_MEM_STRING) == NULL);
+  CHECK(osp_try_alloc_tagged_noinit(0, OSP_MEM_STRING) == NULL);
+  CHECK(osp_try_alloc_tagged(-1, OSP_MEM_STRING) == NULL);
   // [PORT-STRING-NUL-OWNERSHIP] only a live STRING allocation answers its
   // byte length; NULL, literals, stack, libc heap and other kinds answer -1,
   // and the length follows the block, not its references.

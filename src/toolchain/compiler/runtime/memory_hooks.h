@@ -90,6 +90,16 @@ void osp_mem_snapshot_drop(void *env);
 void osp_stack_guard_arm(void);
 
 // Layout-carrying allocation (every backend defines it; default/gc ignore meta).
+// NULL when the heap refuses the block: the runtime's own callers each have a
+// failure branch. `_noinit` is the twin described below.
+void *osp_try_alloc_tagged(int64_t size, int64_t meta);
+void *osp_try_alloc_tagged_noinit(int64_t size, int64_t meta);
+void *osp_try_alloc(int64_t size);
+// [MEM-REFUSED-STOP] The same blocks for compiled code, which stores into them
+// with no branch for a refusal: never NULL. A refused block ends the run with
+// status 71 before anything is written (memory_refused.h). `osp_alloc(size)`,
+// the untagged one for bytes with no children, does the same; each unit that
+// calls it declares it.
 void *osp_alloc_tagged(int64_t size, int64_t meta);
 // Allocate tracked OSP_MEM_STRING bytes without tripping g_osp_has_nul_string;
 // string constructors call osp_mark_nul_string() only when writing an embedded NUL.

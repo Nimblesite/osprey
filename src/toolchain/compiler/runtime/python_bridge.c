@@ -29,7 +29,7 @@ static const char *copy_reply(const char *reply) {
     return oversized_reply;
   }
   size_t size = len + 1;
-  char *copy = osp_alloc_tagged((int64_t)size, OSP_MEM_STRING);
+  char *copy = osp_try_alloc_tagged((int64_t)size, OSP_MEM_STRING);
   if (!copy) {
     return alloc_failed;
   }

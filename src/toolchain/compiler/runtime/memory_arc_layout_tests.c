@@ -40,7 +40,7 @@ static void check_size_table(void) {
     osp_release(p);
   }
   for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++)
-    CHECK(osp_alloc_tagged(refused[i], OSP_MEM_RAW) == NULL && osp_arc_live_objects() == before);
+    CHECK(osp_try_alloc_tagged(refused[i], OSP_MEM_RAW) == NULL && osp_arc_live_objects() == before);
   for (size_t i = 0; i < sizeof libc_refused / sizeof libc_refused[0]; i++)
     CHECK(osp_arc_malloc(libc_refused[i]) == NULL && osp_arc_calloc(libc_refused[i], 1) == NULL);
   CHECK(osp_arc_live_objects() == before);

@@ -9,11 +9,13 @@
    (`src/osprey/examples/proof/safety/checked_arith.osp`).
 
    `EmittedSafetyMod` is generated on every run by `scripts/proof/safety-ir-lean.sh`
-   from `osprey --llvm --memory=arc`. Every theorem proves BOTH:
-   - In-range inputs produce `Result.Success` (tag `0`) with the exact mathematical result.
-   - Overflowing inputs (`INT64_MAX + 1`, `INT64_MIN - 1`, `2^32 * 2^32`) produce
-     typed `Result.Error` (tag `2`) whose boxed `ArithFault` holds the exact
-     `@Overflow.sgl + 16` singleton address — zero silent wraparound UB.
+   from `osprey --llvm --memory=arc`. NO theorem here is about every input. Each one
+   runs one function on ONE chosen set of numbers:
+   - some chosen in-range inputs produce `Result.Success` (tag `0`) with the exact result;
+   - some chosen overflowing inputs (`INT64_MAX + 1`, `INT64_MIN - 1`, `2^32 * 2^32`) produce
+     typed `Result.Error` (tag `2`) whose boxed `ArithFault` holds the
+     `@Overflow.sgl + 16` singleton address.
+   That no input wraps silently is NOT proved here.
 
    WHAT THIS IS ABOUT: the IR the compiler emits for the programs named above. Not the compiler on other programs,
    and not the machine code LLVM makes of that IR.
@@ -21,7 +23,7 @@
    ASSUMED, NOT PROVED: each runtime call in that IR (`osp_alloc`, `osp_alloc_tagged`, `osp_alloc_tagged_noinit`,
    `osp_mem_boot`, `osp_prof_boot`, `osp_release`) does what `LlvmSubset` says it does (`LlvmSubset/Runtime.lean`
    and the files beside it). `_test_gate_runtime-table` tests that description against the C runtime on scripted
-   calls, and is not known to cover every call listed here. No theorem ties the description to the runtime.
+   calls, and is not known to cover every call listed here. No theorem ties the description to the runtime. THE DESCRIPTION IS KNOWN TO BE WRONG in places: it says an allocation always succeeds, and the real `osp_alloc` returns NULL when memory runs out or the size is over 4294967295, after which this IR writes through address 0. So nothing here holds for a run in which an allocation fails.
 
    TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
    tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
@@ -64,7 +66,7 @@ theorem safeMul_overflow :
     observeResult EmittedSafetyMod.«safeMul(i64,i64)» 4294967296 4294967296
       = some ⟨some (.int 2), some (.int 0), .overflow, 3⟩ := by kernel_rfl
 
-/-! ### `checkedMul(a, a)`: squaring never wraps silently -/
+/-! ### `checkedMul(a, a)`: squaring, on two chosen numbers only -/
 
 theorem safeSquare_in_range :
     observeArgs EmittedSafetyMod.«safeSquare(i64)» [.int (-3037000499)]
