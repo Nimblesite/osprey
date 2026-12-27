@@ -1,0 +1,1 @@
+3:0: `failscompilation::Point` declares field `a` more than once. Remove one, or give it another name.
