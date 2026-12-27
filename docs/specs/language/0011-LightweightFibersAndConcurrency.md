@@ -176,7 +176,7 @@ The rule is the same in every memory backend and on every target:
 | `arc` (native, wasm32) | at the handle's last release | the same |
 | `ownership` (native, wasm32) | when the last of its sharers frees it with `osp_ownership_free`; a handle is the one value a program shares there ([MEM-OWNERSHIP-STATIC-HANDLES](../compiler/0018-MemoryManagement.md#rules-for-shared-values-mem-ownership-static-rules)) | the same |
 
-- A fiber that has finished and that the program can no longer name is freed. 1.2 million sequential `await(spawn …)` used to keep every fiber, 330 MiB outside the managed heap and its ceiling (#359); `finished_fibers_are_reclaimed_in_every_backend` now holds the compiled program under 64 MiB natively under gc, arc and ownership and on wasm32 under arc and ownership (ownership runs int fibers, as it refuses a string handed out of one).
+- A fiber that has finished and that the program can no longer name is freed. 1.2 million sequential `await(spawn …)` used to keep every fiber, 330 MiB outside the managed heap and its ceiling (#359); `finished_fibers_are_reclaimed_in_every_backend` now holds the compiled program to the same bound per fiber: 300 thousand fibers under 16 MiB natively under gc, arc and ownership, and 1.2 million under 64 MiB on wasm32 under arc and ownership (ownership runs int fibers, as it refuses a string handed out of one).
 - A running fiber is never freed or cancelled because the program dropped its handle. Baker and Hewitt also collect unreachable running processes, but an Osprey fiber may still perform effects nobody else can see, so dropping the handle detaches it instead.
 - `await` and `fiberDone` take their own hold, so a collector that reclaims the handle while they wait never frees the fiber under them.
 
