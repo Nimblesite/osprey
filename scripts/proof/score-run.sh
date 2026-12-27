@@ -41,7 +41,15 @@ build() {
   cargo build --release --manifest-path "$root/src/toolchain/Cargo.toml" -p osprey-cli -p osprey-proof-coverage \
     && make -C "$root" _runtime
 }
+# Lean takes up to 6 GB for one proof about compiled code, and the system stops what doesn't fit.
+fitting_jobs() {
+  local cores fit
+  cores=$(getconf _NPROCESSORS_ONLN) fit=$(awk '/^MemAvailable:/ {print int($2 / 6000000)}' /proc/meminfo 2> /dev/null)
+  [ "${fit:-1}" -ge 1 ] || fit=1
+  echo $((${fit:-1} < cores ? ${fit:-1} : cores))
+}
 compiled_proofs() {
+  local -x PROOF_JOBS=${PROOF_JOBS:-$(fitting_jobs)}
   mkdir -p "$(dirname "$ir_lean")" \
     && (cd "$root/src/toolchain/benchmarks/proof/tools" && lake build LlvmSubset) \
     && "$release/osprey" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$ir_lean" \

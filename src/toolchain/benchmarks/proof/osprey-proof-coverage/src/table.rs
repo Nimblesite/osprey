@@ -72,9 +72,13 @@ struct Measured {
 /// When git cannot say which commit this is.
 pub fn of(repo: &Path) -> Result<(String, bool), String> {
     let steps = Steps::load(repo);
-    let missing =
-        ROWS.each_ref()
-            .map(|row| steps.missing(if row.total.1 == IR { &COMPILED } else { &GENERATED }));
+    let missing = ROWS.each_ref().map(|row| {
+        steps.missing(if row.total.1 == IR {
+            &COMPILED
+        } else {
+            &GENERATED
+        })
+    });
     let measured = if missing.iter().any(Option::is_none) {
         measured(repo, steps.missing(&COMPILED).is_none())
     } else {
@@ -85,14 +89,16 @@ pub fn of(repo: &Path) -> Result<(String, bool), String> {
     for (at, row) in ROWS.iter().enumerate() {
         let why = missing.get(at).cloned().flatten();
         let unread = measured.as_ref().err().cloned();
-        match (why.or(unread), &measured) {
-            (None, Ok(found)) => lines.extend(section(row, at, found)),
-            (why, _) => {
-                whole = false;
-                let why = why.unwrap_or_default();
-                lines.push(format!("{}: NOT MEASURED: {why}", row.shown));
+        let section = match (why.or(unread), &measured) {
+            (None, Ok(found)) => {
+                section(row, at, found).ok_or_else(|| "the run wrote no report of it".to_owned())
             }
-        }
+            (why, _) => Err(why.unwrap_or_default()),
+        };
+        whole = whole && section.is_ok();
+        lines.extend(
+            section.unwrap_or_else(|why| vec![format!("{}: NOT MEASURED: {why}", row.shown)]),
+        );
         lines.push(String::new());
     }
     if let Ok(found) = &measured {
@@ -141,8 +147,8 @@ fn measured(repo: &Path, compiled: bool) -> Result<Measured, String> {
     })
 }
 
-/// A measured score, then why the rest does not count.
-fn section(row: &Row, at: usize, found: &Measured) -> Vec<String> {
+/// A measured score, then why the rest does not count. Nothing without a report of it.
+fn section(row: &Row, at: usize, found: &Measured) -> Option<Vec<String>> {
     let functions: Vec<&Function> = found
         .reports
         .iter()
@@ -153,8 +159,7 @@ fn section(row: &Row, at: usize, found: &Measured) -> Vec<String> {
     let total = found
         .totals
         .iter()
-        .find(|t| (t.name.as_str(), t.score) == row.total);
-    let proven = total.map_or_else(|| "nothing to measure".to_owned(), Figure::shown);
+        .find(|t| (t.name.as_str(), t.score) == row.total)?;
     let mut lines = vec![format!("{}:", row.shown)];
     if row.total.1 == BUILT {
         lines.push(format!(
@@ -162,7 +167,7 @@ fn section(row: &Row, at: usize, found: &Measured) -> Vec<String> {
             figures::constructed(row.kind, &functions).shown()
         ));
     }
-    lines.push(format!("  PROVEN      {proven}"));
+    lines.push(format!("  PROVEN      {}", total.shown()));
     let mut reasons = BTreeMap::new();
     let (mut count, mut all) = (0_usize, 0_usize);
     let mine = found.judged.iter().filter(|(place, _)| *place == Some(at));
@@ -182,7 +187,7 @@ fn section(row: &Row, at: usize, found: &Measured) -> Vec<String> {
         }
     }
     lines.extend(shown(unproven(row), &lacks));
-    lines
+    Some(lines)
 }
 
 /// What the second list under a score is a list of.

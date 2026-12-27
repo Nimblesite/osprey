@@ -29,5 +29,7 @@ mod scores;
 mod signatures;
 #[path = "cases/sum.rs"]
 mod sum;
+#[path = "cases/table.rs"]
+mod table;
 #[path = "cases/types.rs"]
 mod types;
