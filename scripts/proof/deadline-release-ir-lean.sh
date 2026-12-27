@@ -12,12 +12,24 @@ mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebre
 mkdir -p "$out/emitted"
 "$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
 release_ir "${OSPREY_PROOF_CLANG:-cc}" "$out/runtime.ll" bin/fiber_runtime.o
-"$mlir_bin/llvm-extract" -S --func=fiber_deadline_reached --func=fiber_deadline_from_budget "$out/runtime.ll" -o "$out/emitted.ll"
-import_ir "$out/emitted.ll" "$out/emitted/emitted.mlir"
-"$out/ir_lean" "$out/emitted/emitted.mlir" EmittedFiberRelease --allow-declared > "$out/emitted/EmittedFiberRelease.lean"
-grep -m1 'Translated 2 of 2' "$out/emitted/EmittedFiberRelease.lean"
+# translated MODULE FUNCTION...: these functions of the release IR as a Lean module.
+translated() {
+  local module=$1 name held=()
+  shift
+  for name in "$@"; do held+=("--func=$name"); done
+  "$mlir_bin/llvm-extract" -S "${held[@]}" "$out/runtime.ll" -o "$out/$module.ll"
+  import_ir "$out/$module.ll" "$out/emitted/$module.mlir"
+  "$out/ir_lean" "$out/emitted/$module.mlir" "$module" --allow-declared > "$out/emitted/$module.lean"
+  grep -m1 "Translated $# of $#" "$out/emitted/$module.lean"
+}
+translated EmittedFiberRelease fiber_deadline_reached fiber_deadline_from_budget
+translated EmittedDeadlineCallsRt fiber_shield_enter fiber_shield_leave fiber_deadline_remaining_ms \
+  fiber_deadline_expired fiber_commit_result fiber_deadline_from_budget
 cd "$tools"
 lake build LlvmSubset
 lean_path=$(lake env printenv LEAN_PATH)
-lake env lean -DwarningAsError=true --root="$out/emitted" -o "$out/emitted/EmittedFiberRelease.olean" "$out/emitted/EmittedFiberRelease.lean"
-LEAN_PATH="$out/emitted:$lean_path" lake env lean -DwarningAsError=true -o "$out/emitted/EmittedDeadlineReached.olean" EmittedDeadlineReached.lean
+for pair in EmittedFiberRelease:EmittedDeadlineReached EmittedDeadlineCallsRt:EmittedDeadlineCalls; do
+  module=${pair%:*} proof=${pair#*:}
+  lake env lean -DwarningAsError=true --root="$out/emitted" -o "$out/emitted/$module.olean" "$out/emitted/$module.lean"
+  LEAN_PATH="$out/emitted:$lean_path" lake env lean -DwarningAsError=true -o "$out/emitted/$proof.olean" "$proof.lean"
+done

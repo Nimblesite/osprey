@@ -27,3 +27,4 @@ list-rules-ir-lean | EmittedListRt | bin/list_runtime.o | osp_list_own_after_sha
 fiber-ir-lean | EmittedRuntime | bin/fiber_runtime.o | held_init held_hold held_release | EmittedFiberLifetime
 deadline-runtime-ir-lean | EmittedDeadlineRt | bin/fiber_runtime.o | fiber_ticks_now fiber_ticks_from_ms fiber_ticks_to_ms fiber_deadline_from_budget fiber_cutoff_reached fiber_cutoff_remaining_ms fiber_shielded fiber_state_reached fiber_state_remaining_ms | EmittedDeadlineRuntime
 deadline-release-ir-lean | EmittedFiberRelease | bin/fiber_runtime.o | fiber_deadline_reached fiber_deadline_from_budget | EmittedDeadlineReached
+deadline-release-ir-lean-calls | EmittedDeadlineCallsRt | bin/fiber_runtime.o | fiber_shield_enter fiber_shield_leave fiber_deadline_remaining_ms fiber_deadline_expired fiber_commit_result fiber_deadline_from_budget | EmittedDeadlineCalls
