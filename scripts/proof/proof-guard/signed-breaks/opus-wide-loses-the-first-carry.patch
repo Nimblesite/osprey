@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/crates/osprey-codegen/src/arithmetic/wide_math.lean b/src/toolchain/crates/osprey-codegen/src/arithmetic/wide_math.lean
+index dc180cf9..7f4f462a 100644
+--- a/src/toolchain/crates/osprey-codegen/src/arithmetic/wide_math.lean
++++ b/src/toolchain/crates/osprey-codegen/src/arithmetic/wide_math.lean
+@@ -23,7 +23,7 @@ namespace codegen.WideMath
+   let aLow := a - aHigh * 4294967296
+   let bHigh := upper b
+   let bLow := b - bHigh * 4294967296
+-  let middle := aHigh * bLow + upper (aLow * bLow)
++  let middle := aHigh * bLow
+   let carried := upper middle
+   aHigh * bHigh + carried + upper (aLow * bHigh + (middle - carried * 4294967296))
+ 
