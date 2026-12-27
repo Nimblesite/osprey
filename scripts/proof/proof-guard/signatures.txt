@@ -280,9 +280,7 @@ src/toolchain/benchmarks/proof/tools/ProcessTableProofs.lean#runtime.ProcessTabl
 # refused: EmittedHostRules: win_mode_exact: the two ifs of winModeBits read back from its IR
 # refused: EmittedFfiRules: ffi_index_exact, ffi_span_exact, ffi_address_exact: the body of each function written again
 # refused: EmittedProcessStatus: exit_status_exact, capture_status_exact, capture_signal_exact: the if/else of the code written again
-# refused: EmittedProcessStatus: exit_status_exited_forall, exit_status_fallback_forall, exit_status_signal_negative_forall, capture_status_signal_disjoint_forall, capture_status_normal_forall, capture_status_dead_forall, capture_signal_dead_forall, capture_signal_negative_refused_forall, capture_signal_nonneg_exact_forall: each reads one branch of the code back
 # refused: EmittedProcessRules: kill_outcome_exact, replace_exact, stdio_mode_exact, capture_tail_more_exact, tree_should_add_exact, tree_freeze_more_exact, reap_action_exact: the definition again
-# refused: EmittedProcessRules: kill_dead_handle, kill_after_exit, stdio_out_of_range_bad, stdio_stdin_rejects_pipe_and_write, stdio_empty_path_rejected, capture_tail_stops_at_cap, capture_tail_stops_when_unready, tree_never_adds_self, tree_never_adds_duplicate, tree_never_adds_unrelated, tree_freeze_terminates_at_bound, tree_freeze_stops_at_fixpoint, reap_action_nonneg_not_one_none: each reads one condition of the code back
 # refused: runtime.GpuFaultRulesProofs: refusal_names_the_fault: `-1 - kind` is the body of `refusal`, and reading the kind back is every_fault_is_read_back
 # refused: types.PositivityProofs: names_are_the_written_ones: `Writes` has one case for each branch of `namesIn`
 # refused: types.PositivityProofs: taken_follows_the_places: `TakesBy` has one case for each branch of `takenBy`
