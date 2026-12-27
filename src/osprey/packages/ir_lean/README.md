@@ -1,6 +1,6 @@
 # @osprey/ir-lean
 
-IR to Lean ([IR-LEAN-TRANSLATE]): turns MLIR's LLVM dialect, as `mlir-translate --import-llvm | mlir-opt --mlir-print-op-generic` prints the compiler's own IR, into a Lean `LlvmSubset.Module`. Theorems about that module are then checked by Osprey's proof kernel, so a proof is about the code the compiler actually emitted, not a model of it.
+IR to Lean ([IR-LEAN-TRANSLATE]): turns MLIR's LLVM dialect, as `mlir-translate --import-llvm | mlir-opt --mlir-print-op-generic` prints the compiler's own IR, into a Lean `LlvmSubset.Module`. Lean can then check theorems about that module. The translation is tested, not proven, and a theorem says nothing about code that a later compiler pass changes. No such theorem counts as a proof today ([the rule](../../../../AGENTS.md#agentsmd)).
 
 | Function | What it gives |
 | --- | --- |
@@ -13,7 +13,7 @@ IR to Lean ([IR-LEAN-TRANSLATE]): turns MLIR's LLVM dialect, as `mlir-translate 
 | `Promises::broken` | The first promise of an operation that the subset has no meaning for, as an `Error` |
 | `Floats::whole_bits`, `Floats::is_f64_type`, `Floats::constant_bits` | An `f64` constant as its exact bit pattern |
 
-Every result is a `Result`. A function using an operation, a type or a promise outside the subset becomes the empty function `⟨[]⟩`, with the refusal and the line beside it, never a guess.
+Every result is a `Result`. A function using an operation, a type or a promise outside the subset becomes the empty function `⟨[]⟩`, with the refusal and the line beside it. Some promises are still dropped without a refusal ([IR-LEAN-POISON]).
 
 ```python
 from ir_lean import Emit

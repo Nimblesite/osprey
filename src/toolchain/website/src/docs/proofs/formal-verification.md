@@ -1,32 +1,30 @@
 ---
 layout: page
 title: Formal Verification
-description: "See how Osprey checks the instructions that append an item to a list. Compare the proof with three memory errors and follow the argument in Lean."
+description: "What formal verification is, where Osprey stands today, and what a proof must do before Osprey counts it. Compare a function that frees memory correctly with three broken versions."
 permalink: /docs/proofs/formal-verification/
 ---
 
 {% from "native-capture.njk" import capture %}
 
-When you append an item to a list, when is it safe to free the old list? Osprey’s compiler makes that decision in ownership mode. A proof checks its answer for **every input list** to the function `grow`.
+## Where Osprey stands today
 
-Compare the instructions the compiler produced with three ways to break them.
+**Nothing in Osprey's compiler, its C runtime or the code it emits counts as proven.** That code is tested.
 
-{% include "proof-trace.njk" %}
+The repository holds many Lean theorems about compiled Osprey code. They are **explanatory**: they show what a proof could look like, and they are not evidence that the code is right. A theorem counts only when it meets every condition under [what makes a proof count](#what-makes-a-proof-count).
 
-[Follow the proof step by step](/docs/proofs/how-proofs-check-code/) to see how Lean checks the instructions against a model of memory. This example covers `grow` under that model. Verification of the full compiler and runtime is still experimental.
+Osprey's own [proof kernel](/docs/proofs/#where-it-stands) works, and it checks theorems that you write or import. That is a different thing from a proof about Osprey itself.
 
 ## What formal verification means
 
 Every piece of code makes a promise. A sort function promises its output is in order. A bank transfer promises that money is neither created nor lost. Formal verification takes such a promise, writes it down exactly, and has a computer check an argument that the code always keeps it.
 
-Each idea below appears on this page.
-
 - **Specification.** The promise, written exactly. "Moving the pan dial never changes the track's loudness" is a specification.
 - **Theorem.** The specification written in a language a computer can read.
 - **Proof.** The step-by-step argument that the code meets the theorem, written so that a computer can check it.
 - **Proof checker.** A small program that checks every step of a proof. If one step does not follow, the checker refuses the whole proof. A checker is kept small so that people can trust it, and its trusted core is called the **kernel**.
-- **Lean.** A widely used proof checker and programming language, created by Leonardo de Moura ([Lean](https://lean-lang.org/)). Osprey writes its theorems and proofs in Lean. Osprey also has its own [Lean-compatible kernel](/docs/proofs/#where-it-stands), written in Osprey, which checks the same proofs a second time.
-- **Assumption.** A fact the proof takes as given, such as "adding numbers in either order gives the same answer". A proof is only as sound as its assumptions, so Osprey writes every one into the theorem where you can read it.
+- **Lean.** A widely used proof checker and programming language, created by Leonardo de Moura ([Lean](https://lean-lang.org/)). Osprey writes its theorems and proofs in Lean. Osprey also has its own [Lean-compatible kernel](/docs/proofs/#where-it-stands), written in Osprey, which can check proofs exported from Lean.
+- **Assumption.** A fact the proof takes as given, such as "adding numbers in either order gives the same answer". A proof is only as sound as its assumptions. An assumption that the real code breaks makes the proof worthless.
 
 {{ capture("/assets/images/guides/proof-workbench-commutativity.png", "The Osprey Proof Workbench showing the theorem p ∧ q → q ∧ p, its five-step proof, the hypotheses hp : p and hq : q, and the badge Checked by the Osprey kernel.", "All of these ideas on one screen: the theorem p ∧ q → q ∧ p, its five-step proof, and the badge saying Osprey's kernel checked every step.", 1356, 820) }}
 
@@ -34,25 +32,25 @@ Each idea below appears on this page.
 
 A test runs code on inputs someone picked and checks the answers. Ten tests try ten inputs. Code can still fail on the eleventh input, on an empty list or on a value nobody thought to try. As Edsger Dijkstra wrote, "Program testing can be used to show the presence of bugs, but never to show their absence" ([EWD249](https://www.cs.utexas.edu/~EWD/ewd02xx/EWD249.PDF)).
 
-A proof covers every input allowed by its assumptions. For example, the list proof covers every list length, but says nothing about how fast the append runs. The idea goes back to Tony Hoare's 1969 paper [An axiomatic basis for computer programming](https://doi.org/10.1145/363235.363259).
+A proof covers every input allowed by its assumptions. It says nothing about anything else: a proof about the items of a list doesn't tell you how fast an append runs. The idea goes back to Tony Hoare's 1969 paper [An axiomatic basis for computer programming](https://doi.org/10.1145/363235.363259).
 
-Osprey checks the proof again when the code changes. If the compiler starts freeing the old list too soon, the proof fails even if a test happens to return the expected list.
+A proof also covers only what its theorem says, so proven code still needs tests.
 
-Osprey still runs tests, because a proof covers only what its theorem says. A proof about loudness says nothing about speed or about how the screen looks.
+## What makes a proof count
 
-## How Osprey proves real code
+A green tick on a proof that enforces nothing is worse than no proof. Osprey counts a theorem only when all of this holds:
 
-Every proof on this page follows the same five steps:
+1. **It is about the code that ships.** Either the code is generated from the proven definition, or the theorem is about the instructions the compiler really emitted. A copy written by hand doesn't count.
+2. **It covers every input it claims.** A theorem about chosen inputs says no more than a test of those inputs.
+3. **Its assumptions are checked** against the real code.
+4. **It fails when the code is broken.** Change the shipped code so that it misbehaves, and the proof has to fail.
+5. **Two reviewers signed it.** Neither wrote it, and each brings their own way to break the code. A tool runs every check again on each run.
 
-1. **Take the real code.** The proof reads the code Osprey actually ships or compiles. Nobody copies it by hand, so a proof cannot pass against an out-of-date copy.
-2. **Write the rules.** These describe what the computer does, such as how memory behaves.
-3. **State the promise** as a theorem.
-4. **Check it** with Lean and with Osprey's own kernel.
-5. **Break it on purpose.** The checks change the code in small, deliberate ways, such as deleting a line or changing one digit, and require the proof to fail every time. A proof that still passes against broken code would be proving nothing about that code.
+Everything else is explanatory. [AGENTS.md](https://github.com/Nimblesite/osprey/blob/main/AGENTS.md) holds the full rule.
 
 ## Not only for maths formulas
 
-Many people believe formal verification only suits maths formulas: code that takes numbers and returns numbers, with no memory and no side effects. Osprey proves facts about the low-level instructions its compiler produces, including how they handle memory ([one of the proof files](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/EmittedOwnership.lean)).
+Many people believe formal verification only suits maths formulas: code that takes numbers and returns numbers, with no memory and no side effects. It can also describe how compiled instructions handle memory. This example shows how, and why it doesn't count yet.
 
 ### The problem: giving memory back
 
@@ -62,7 +60,7 @@ When a program builds a list, it borrows a piece of the computer's memory to hol
 - **Double free:** the same memory is freed twice. This can crash the program or let an attacker take control.
 - **Use after free:** the program frees memory and then reads it anyway, which gets garbage or leaks secrets.
 
-These mistakes cause many of the security holes found in software written in C and C++. In Osprey's ownership mode (`--memory=ownership`), the **compiler**, the program that turns Osprey code into instructions the computer runs, decides where every free goes. You never write one. That removes the human mistake, but now you have to trust the compiler. The proof is how Osprey checks the compiler's work.
+These mistakes cause many of the security holes found in software written in C and C++. In Osprey's ownership mode (`--memory=ownership`), the **compiler**, the program that turns Osprey code into instructions the computer runs, decides where every free goes. You never write one. That removes the human mistake, but now you have to trust the compiler. [Tests](/docs/memory/#how-memory-safety-is-checked) are what check it today.
 
 ### The code and what the compiler produces
 
@@ -89,7 +87,7 @@ Line by line: build the new list and give up the old one, then return the new li
 
 ### The rules and the promise
 
-A translator reads those instructions through LLVM's own importer and writes them out in Lean every time the proofs run. Lean then runs them by the rules of LLVM and of memory ([LlvmSubset](https://github.com/Nimblesite/osprey/tree/main/src/toolchain/benchmarks/proof/tools/LlvmSubset)). The run stops with an error if code reads or frees memory that was already freed. This is the promise, from [EmittedOwnership.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/EmittedOwnership.lean):
+A translator writes those instructions out in Lean, and Lean runs them by a [model of LLVM and of memory](https://github.com/Nimblesite/osprey/tree/main/src/toolchain/benchmarks/proof/tools/LlvmSubset). In that model, a run stops with an error if it reads or frees memory that was already freed. The promise looks like this:
 
 ```lean
 theorem growScalar (xs : List Val) (x : Int) :
@@ -98,61 +96,44 @@ theorem growScalar (xs : List Val) (x : Int) :
   answers_by_ledger seen (holding_good _ St.empty_good) (by kernel_rfl)
 ```
 
-In plain words: for **any** list `xs` and **any** number `x`, start with `xs` in memory and run the compiler's instructions for `grow`. The run ends without an error and returns `xs` with `x` on the end. That list is the only thing still alive, and `1` piece of memory was freed. `by kernel_rfl` tells Lean to work through the steps itself and compare the result. Lean does that without knowing what is in the list, so the answer holds for every list.
+In plain words: for any list `xs` and any number `x`, run the instructions for `grow`. The run ends without an error and returns `xs` with `x` on the end. That list is the only thing still alive, and `1` piece of memory was freed.
 
-What the append does is C code in Osprey's runtime. The rules describe it by hand, and CI compares that description with the real runtime on [about 610,000 calls](/spec/irtolean/).
+Lean accepts the theorem for the original and rejects three broken versions:
 
-As the deliberate breakages, the checks take away the free, free twice and free too early. Lean must refuse every version, and it does. [Proofs and memory ownership, step by step](/docs/proofs/how-proofs-check-code/) walks through this proof in more detail. The compiler's borrow checker itself is tested, not proved.
+{% include "proof-trace.njk" %}
 
-Researchers have shown before that memory handling can be proved: John Reynolds with [separation logic](https://doi.org/10.1109/LICS.2002.1029817), a way of reasoning about who owns which piece of memory, and Ralf Jung and colleagues with [RustBelt](https://plv.mpi-sws.org/rustbelt/) for the Rust language. Osprey checks the instructions its own compiler actually produced.
+[Follow the example step by step](/docs/proofs/how-proofs-check-code/).
 
-## Audio synthesis: proved today
+Researchers have shown that memory handling can be proven: John Reynolds with [separation logic](https://doi.org/10.1109/LICS.2002.1029817), a way of reasoning about who owns which piece of memory, and Ralf Jung and colleagues with [RustBelt](https://plv.mpi-sws.org/rustbelt/) for the Rust language. [Vellvm](https://github.com/vellvm/vellvm) ([Zhao, Zdancewic and colleagues](https://doi.org/10.1145/2103656.2103709)) gave LLVM's instructions an exact meaning that proofs can use.
 
-Audio is where Osprey's proofs have gone furthest. [Perception](https://perceptionsynth.studio/), the music studio written in Osprey, proves its DSP maths against the Osprey code that ships, and Lean must reject a deliberately broken copy of each. Its proofs, worked examples and source live on the [Perception website](https://perceptionsynth.studio/).
+## Audio synthesis
+
+[Perception](https://perceptionsynth.studio/), the music studio written in Osprey, has Lean theorems about the formulas behind its sound. They live in [Perception's own repository](https://github.com/Nimblesite/perception) and have not been through the checks above, so nothing on this page counts them as proven.
 
 {% videoPlayer "prism-daw-editing", true %}
 
-## Where it is going: the whole compiler and runtime
+## What comes next
 
-The proofs cover a small part of the compiler and of the **C runtime** today. The runtime is the part of Osprey written in C that every program uses for lists, maps and text ([list_runtime.c](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/compiler/runtime/list_runtime.c), [map_runtime.c](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/compiler/runtime/map_runtime.c), [string_runtime.c](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/compiler/runtime/string_runtime.c)). The [IR to Lean plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/proofs/proof-kernel-lean-bridge-and-mathlib.md#proofs-about-the-compilers-output-ir-lean) widens them, always in the same four steps:
+There are two ways to a proof that counts:
 
-1. **Read** the compiled instructions with LLVM's own tools and [@osprey/xdsl](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/xdsl/src). That package is an Osprey version of [xDSL](https://xdsl.dev/), a widely used reader for compiler code built around LLVM's [MLIR](https://mlir.llvm.org/) toolkit.
-2. **Translate** each function into Lean with [ir_lean](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/proof/ir_lean/src). The functions run against a model of LLVM and of memory ([Memory.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/LlvmSubset/Memory.lean), [Exec.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/LlvmSubset/Exec.lean)).
-3. **Compare** the model with the real thing on many inputs, so it is checked against what the computer really does. Every rule for a single instruction is compared with LLVM's own answer.
-4. **Prove** that a run which finishes never double frees or uses freed memory ([Ledger.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/LlvmSubset/Ledger.lean)). It does not rule out a leak or a run that fails, so each function also needs a theorem saying that it finishes and what it returns.
+- **Generate the code from its proof.** Write a rule once in Lean, prove it there, and print the Rust or C that ships from that definition. Some of the compiler's arithmetic is already generated this way. Its theorems still have to pass every check above.
+- **Prove the emitted instructions.** [IR to Lean](/spec/irtolean/) reads the compiler's real output with LLVM's own tools and translates it. Its model of the C runtime is written by hand and still differs from the real one, for example when memory runs out. That has to be fixed first.
 
-The runtime goes through the same steps, because the C compiler turns those C files into the same kind of instructions. [Vellvm](https://github.com/vellvm/vellvm) ([Zhao, Zdancewic and colleagues](https://doi.org/10.1145/2103656.2103709)) showed earlier that LLVM's instructions can be given an exact meaning that proofs can use.
-
-| Step | Status |
-| --- | --- |
-| Reading and translating | Works for the instructions the proofs need: 60 of the 94 functions of the ownership test program. |
-| The general rule: a run that finishes only took steps the ownership rules allow | Checked by Lean, and replayed by Osprey's own kernel. |
-| Three compiled functions (`growScalar`, `growManaged` and `growWhen` in [EmittedOwnership.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/EmittedOwnership.lean)): for every input they finish, return the right list, and only take steps the ownership rules allow | Checked by Lean, and replayed by Osprey's own kernel. |
-| The runtime | Partly. Selected functions are proved, such as those that share and drop a value (at every reference count under ARC, [EmittedArcRuntime.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/EmittedArcRuntime.lean), at chosen ones under ownership, and never for threads that call at once) and some [list](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/ListRulesProofs.lean), [file](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/EmittedHostRules.lean) and [process](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/EmittedProcessRules.lean) rules. The rest is not. |
-| Comparing the rules with the real thing | Done for LLVM's arithmetic, comparisons, casts, addresses and floats: 265,562 cases against LLVM itself. Done for the model of the C runtime: about 610,000 calls against the runtime itself, under AddressSanitizer. |
-
-The [IR to Lean specification](/spec/irtolean/) says what these proofs cover and what they assume.
+The model is tested against the real thing: about 265,000 cases against LLVM and about 610,000 calls against the runtime. Those are tests, not proofs. The [delivery plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/proofs/proof-kernel-lean-bridge-and-mathlib.md#proofs-about-the-compilers-output-ir-lean) lists the work.
 
 ## Mathematics too
 
-The same checkers are now used at the frontier of mathematics. OpenAI published its solution to a Navier-Stokes problem, about the equations of how water and air flow, together with a Lean version of the proof. Mathlib, Lean's shared library of checked mathematics, states the Riemann hypothesis exactly, so a future proof of it could be checked by machine. Osprey's kernel already checks selected Lean results: see [the Mathlib port](/docs/proofs/#where-it-stands) and [the Navier-Stokes film](/docs/proofs/videos/navier-stokes-proof/).
+Proof checkers are now used at the frontier of mathematics. OpenAI published its solution to a Navier-Stokes problem, about the equations of how water and air flow, together with a Lean version of the proof. Mathlib, Lean's shared library of checked mathematics, states the Riemann hypothesis exactly, so a future proof of it could be checked by machine. Osprey's kernel already checks selected Lean results: see [the Mathlib port](/docs/proofs/#where-it-stands) and [the Navier-Stokes film](/docs/proofs/videos/navier-stokes-proof/).
 
 {{ capture("/assets/images/guides/mathlib-check.png", "Recorded Mathlib tutorial: inspect a real check and its result; the Mathlib port guide distinguishes imported certificates from independent operation.", "Recorded Mathlib tutorial: Osprey's kernel checks a real Mathlib result and shows the outcome.", 1920, 1080) }}
 
 {{ capture("/assets/images/guides/mathlib-library.png", "Recorded Mathlib tutorial: browse the library and retain the displayed assumptions and verification context.", "Osprey's Mathlib library view: each imported result keeps its assumptions and where it was checked.", 1920, 1080) }}
 
-## The code doing it
+## See the code
 
-| What | Where |
-| --- | --- |
-| Osprey's own proof kernel | [infer.ospml](https://github.com/Nimblesite/osprey/blob/main/src/osprey/examples/proof/kernel/src/infer.ospml), [checked.ospml](https://github.com/Nimblesite/osprey/blob/main/src/osprey/examples/proof/kernel/src/checked.ospml) |
-| Ownership rules | [OwnershipLedger.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/OwnershipLedger.lean), [Ledger.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/LlvmSubset/Ledger.lean), [ir-lean.sh](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/ir-lean.sh) |
-| Proofs about compiled code | [EmittedOwnership.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/EmittedOwnership.lean), [EmittedArcRuntime.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/EmittedArcRuntime.lean), [every other one](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/proof-guard/manifest.txt) |
-| What shipped code still has to be shown to do | [owed.txt](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/proof-guard/owed.txt) |
-| IR to Lean | [@osprey/xdsl](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/xdsl/src), [ir_lean](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/proof/ir_lean/src), [LlvmSubset](https://github.com/Nimblesite/osprey/tree/main/src/toolchain/benchmarks/proof/tools/LlvmSubset), [ir-lean.sh](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/ir-lean.sh) |
-| Audio proofs | [Perception repository](https://github.com/Nimblesite/perception) |
-
-To run the proofs about compiled code yourself, use `make _test_ir_lean_proofs`.
+- [Osprey's proof kernel](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/proof/kernel/src)
+- [The translator from LLVM's instructions to Lean](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/proof/ir_lean/src) and [the model it uses](https://github.com/Nimblesite/osprey/tree/main/src/toolchain/benchmarks/proof/tools/LlvmSubset)
+- [What shipped code still has to be shown to do](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/proof-guard/owed.txt)
 
 ## Read more
 

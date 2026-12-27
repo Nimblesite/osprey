@@ -9,7 +9,7 @@ permalink: /docs/proofs/
 
 {% videoPlayer "tic-tac-toe-proof", true %}
 
-A proof states a precise claim and supplies evidence a checker can verify. Osprey has a proof kernel written in Osprey, a Workbench for building small arguments, and a port of [Lean](https://lean-lang.org/)'s library of checked mathematics, [Mathlib](https://leanprover-community.github.io/mathlib-overview.html), that already checks real exported proofs. To use proofs inside your own modules, start with [dependent types](/docs/proofs/dependent-types/); for proofs about compiled code, read [formal verification](/docs/proofs/formal-verification/).
+A proof states a precise claim and supplies evidence a checker can verify. Osprey has a proof kernel written in Osprey, a Workbench for building small arguments, and a port of [Lean](https://lean-lang.org/)'s library of checked mathematics, [Mathlib](https://leanprover-community.github.io/mathlib-overview.html), that already checks real exported proofs. To use proofs inside your own modules, start with [dependent types](/docs/proofs/dependent-types/); for what counts as a proof about compiled code, read [formal verification](/docs/proofs/formal-verification/).
 
 When the work is complete you will be able to:
 
@@ -19,15 +19,17 @@ When the work is complete you will be able to:
 
 ## Lean as an oracle
 
-[Lean](https://lean-lang.org/) is the reference while Osprey builds its own proof tools. Osprey's kernel checks Lean's published statements and proofs and must reach the same verdicts. It decides for itself: Lean accepting a proof is evidence, not permission. The goal is for Osprey to write, check and replay proofs without Lean installed, with Lean kept as an outside check.
+[Lean](https://lean-lang.org/) is the reference while Osprey builds its own proof tools. Osprey's kernel checks proofs exported from Lean, and tests compare its verdicts with Lean's. It decides for itself: Lean accepting a proof is evidence, not permission. The goal is for Osprey to write, check and replay proofs without Lean installed, with Lean kept as an outside check.
 
-Lean can have bugs too. A proof known to be unsound must be rejected even if some Lean release accepts it; that is a bug in that release, not a flaw in Lean's mathematics. When a checker or its rules change, every proof that depends on them is checked again.
+Lean can have bugs too. A proof known to be unsound has to be rejected even if some Lean release accepts it; that is a bug in that release, not a flaw in Lean's mathematics.
+
+**Osprey's kernel has had such a bug.** Releases 0.38.0 to 0.51.2 accept a proof of a false statement ([#946](https://github.com/Nimblesite/osprey/issues/946)). The fix is written and not released yet. Until it is, check anything you rely on with Lean as well.
 
 ## Where it stands
 
 | Stage | Status |
 | --- | --- |
-| A Lean-compatible kernel in Osprey | Working. About 4,400 lines of Osprey under `src/osprey/examples/proof/kernel/`: terms, universes, inductive types, recursors, quotients, literals and reduction. |
+| A Lean-compatible kernel in Osprey | Working. Under 5,000 lines of Osprey under `src/osprey/examples/proof/kernel/`: terms, universes, inductive types, recursors, quotients, literals and reduction. |
 | Selected Lean core and research statements | **194 check** on GC, ARC and wasm32, and every corrupted proof and false statement is rejected (table below). |
 | The first full Mathlib theorem (Euclid's infinitude of primes) | **Not yet.** It imports, but the check does not finish (details below). |
 | All of Mathlib | Not started. It follows once single theorems check. |
@@ -42,7 +44,7 @@ The [Mathlib films](#mathlib-bridge) show real imported proofs in the native and
 
 Lean elaborates a proof (resolving tactics, notation and implicit arguments) into a plain proof term and exports it. Osprey rebuilds the theorem's dependency environment from an empty start, then checks that the term has exactly the stated type. The kernel decides; Lean's verdict is never copied in.
 
-Every check runs with two controls. A **corrupted proof** keeps the real statement but changes the evidence. A **false statement** keeps the evidence but changes the claim. The kernel must reject both, so a kernel that accepted everything would fail. Known unsound behaviour in any checker becomes a mandatory Osprey rejection test.
+Every check runs with two controls. A **corrupted proof** keeps the real statement but changes the evidence. A **false statement** keeps the evidence but changes the claim. The kernel must reject both, so a kernel that accepted everything would fail.
 
 {{ capture("/assets/images/guides/mathlib-check.png", "Recorded Mathlib tutorial: inspect a real check and its result; the surrounding guide distinguishes imported certificates from independent operation.", "Recorded Mathlib tutorial: inspect a real check and its result; the surrounding guide distinguishes imported certificates from independent operation.", 1920, 1080) }}
 
@@ -134,12 +136,12 @@ The flow demonstration supplies numerical evidence; it does not claim a formal N
 
 ## What this does not claim
 
-- Checking imported proofs does not prove an arbitrary Osprey application correct, and an imported certificate is not a proof written in Osprey.
+- None of these proofs is about Osprey's own code, which is [tested, not proven](/docs/proofs/formal-verification/#where-osprey-stands-today). Checking imported proofs does not prove an Osprey application correct either, and an imported certificate is not a proof written in Osprey.
 - The kernel's small built-in proof surface (identity, implication transitivity, a universal statement) is an exercise. Authored proofs are planned as `.lean` files.
 
 ## Inspect the evidence
 
-- [What is a proof, and how does it check Osprey code?](/docs/proofs/how-proofs-check-code/): one proof from the compiler's real output to the kernel's check, and the broken versions CI must reject
+- [What is a proof, and how does it check Osprey code?](/docs/proofs/how-proofs-check-code/): one example, from the compiler's output to the kernel's check, and why it doesn't count yet
 - [Dependent types specification](/spec/0049-dependenttypesandproofs/) and [proof kernel and Lean bridge specification](/spec/0055-proofkernelandleanbridge/)
 - [Delivery plan and milestones](https://github.com/Nimblesite/osprey/blob/main/docs/plans/proofs/proof-kernel-lean-bridge-and-mathlib.md)
 - [OpenAI sources, exact statements, pins and licences](https://github.com/Nimblesite/osprey/blob/main/src/osprey/examples/proof/openai/corpus.json)

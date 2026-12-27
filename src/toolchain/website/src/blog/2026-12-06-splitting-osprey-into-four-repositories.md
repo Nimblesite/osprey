@@ -1,7 +1,7 @@
 ---
 layout: page.njk
 title: "Why Osprey Split Into Four Repositories (and What Shipped in v0.38.0)"
-excerpt: "Past 600,000 lines of code, Osprey Native, Osprey Packages and Perception had outgrown the compiler repository. Each now ships from its own public repository with its own CI and website, while v0.38.0 lands binary I/O, emitted-IR proofs and sharper editor tooling."
+excerpt: "Past 600,000 lines of code, Osprey Native, Osprey Packages and Perception had outgrown the compiler repository. Each now ships from its own public repository with its own CI and website, while v0.38.0 lands binary I/O and sharper editor tooling."
 description: "Why Osprey moved Osprey Native, Osprey Packages and Perception into their own repositories without submodules, plus what shipped in Osprey v0.38.0."
 date: 2026-12-06
 tags: ["blog", "architecture", "osprey-native", "packages", "perception", "releases"]
@@ -64,13 +64,11 @@ flowchart LR
 
 The repo split happened alongside a heavy stabilization and verification push culminating in [`v0.38.0`](/docs/releases/). Here are the headline changes now live in the released binaries and VS Code extension:
 
-### Emitted-IR formal verification ratchet
+### Emitted code in Lean
 
-Proving properties about a hand-written model of your compiler is useful; proving properties about the **exact LLVM IR the compiler emits** catches real codegen bugs. We extracted [`@osprey/ir-lean`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/ir_lean) as a standalone package, compared its translation with a CPython xDSL oracle, and enforced a strict CI ratchet on emitted-IR proof coverage.
+> **Correction, 27 December 2026.** This section used to say that parts of the emitted code are proven and that CI holds that share. Those theorems turned out not to count: many run on chosen inputs, and they rest on a description of the runtime that differs from the real one. See [where Osprey stands today](/docs/proofs/formal-verification/#where-osprey-stands-today).
 
-Every pull request must keep or raise the share of emitted IR translated and proved — now covering bounds checks, fiber lifetime ([EmittedFiberLifetime.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/EmittedFiberLifetime.lean)), ownership and ARC runtime paths, and checked-overflow `safeSquare` — replayed by Osprey's own proof kernel across tracing GC, ARC and WebAssembly. Every release tarball now ships `proof-tools/ir_lean` and the Lean model alongside `wasi-shim.mjs` and the `wasm32` runtime archives, and the [Proofs documentation](/docs/proofs/) has been reorganized into three focused guides, including a new [Dependent types guide](/docs/proofs/dependent-types/).
-
-{% figure "/assets/images/blog/repo-split-proof-coverage.png", "proof-coverage-floor.json ratchet floor and the four standalone Osprey repositories architecture summary", "The compiler repository enforces a strict ratchet on emitted-IR proof coverage while downstream products pin released tags." %}
+We extracted [`@osprey/ir-lean`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/ir_lean) as a standalone package. It turns the LLVM IR the compiler emits into Lean, and its reader is compared with CPython xDSL. Every release tarball now ships `proof-tools/ir_lean` and the Lean model alongside `wasi-shim.mjs` and the `wasm32` runtime archives. The [Proofs documentation](/docs/proofs/) is now three focused guides, including a new [Dependent types guide](/docs/proofs/dependent-types/).
 
 ### Binary I/O and raw HTTP bodies
 
