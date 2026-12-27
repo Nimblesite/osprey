@@ -2,6 +2,8 @@
 
 **Status:** implemented in `src/toolchain/benchmarks/proof/osprey-proof-coverage` and gated in CI by the proof job (`make _test_proof_coverage`). The public entry point is `make -C src/osprey/examples/proof proof-coverage`.
 
+> **The score counts only [correct-by-construction code](MathToCode.md#correct-by-construction-correct-by-construction): code generated from a proven definition.** The tool described below still counts functions that a theorem only checks. Its figures are not a formal verification score, and nobody may quote them as one. The change that makes the tool follow the rule replaces this page.
+
 ## Aim [PROOF-COVERAGE-AIM]
 
 Report how much of the repository's code Osprey's proof kernel verifies, for each unit and in total, so CI can fail when the share falls. The number must never claim a proof that does not exist. When a rule is unclear, the tool counts the code as unverified.

@@ -4,20 +4,35 @@
 
 ## Aim [MATH-CODE-AIM]
 
-Generate a production formula from the Lean definition that its theorems are about, wherever [the fragment](#the-fragment-math-code-fragment) reaches. Implement any other formula in a versioned native Osprey module; the proof tooling reads the production function and presents that definition to the theorem. Either way there is one implementation to maintain, and a change to it is visible to the proof. For a theorem about a native Osprey function, the proof build must derive its executable definition from that function’s parsed Osprey body, including the callees on which the claim depends. State the domain, primitive semantics and arithmetic assumptions. Check the certificate with the Osprey kernel and exercise the proof with a source edit that violates its conclusion. The [synthesis specification](https://github.com/Nimblesite/perception/blob/main/docs/specs/synth/dsp.md) identifies the verified functions and the outstanding obligations.
+Generate a production formula from the Lean definition that its theorems are about, wherever [the fragment](#the-fragment-math-code-fragment) reaches. Implement any other formula in a versioned native Osprey module. A theorem about such a module is [a test, not a proof](#correct-by-construction-correct-by-construction), and never enters the score. For a theorem about a native Osprey function, the build must derive its executable definition from that function’s parsed Osprey body, including the callees on which the claim depends. State the domain, primitive semantics and arithmetic assumptions. Check the certificate with the Osprey kernel and exercise the proof with a source edit that violates its conclusion. The [synthesis specification](https://github.com/Nimblesite/perception/blob/main/docs/specs/synth/dsp.md) identifies the verified functions and the outstanding obligations.
 
 Record a less readable Osprey expression in the [ML notation specification](../language/0024-MLFlavorSyntax.md#mathematical-notation-flavor-ml-math-notation) and [implementation plan](../../plans/proofs/proof-kernel-lean-bridge-and-mathlib.md#native-osprey-formulas-math-code-native-notation) with the two source forms, the semantic difference if any, and a check for the proposed improvement.
 
 ### Correct by construction [CORRECT-BY-CONSTRUCTION]
 
-Code is correct by construction when it is generated from the definition that a theorem is about, so the two cannot drift apart. Every proof in this repository takes the first of these that is possible:
+There are exactly two kinds of proof, and a tool can tell them apart.
 
-1. **Generate.** The shipped code is written by a generator from the proven definition, and CI fails when the two differ. The generator, the compiler after it and the meaning it gives each operation are trusted; a claim about generated code names them.
-2. **Hard link.** The theorem is about the shipped source or about what the compiler emits for it, read by a tool in the same build. A deliberate break of that code must make the proof fail. A comment, a matching name or a hand-copied model is no link.
-3. **Explain.** A proof that can do neither, but teaches something, stays out of CI. It is no evidence for any check, count or claim. The file, and each document that shows it, opens with: `⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️`
-4. **Delete.** The last resort, together with every claim that rested on the proof. The pull request says why it could not be generated or linked.
+1. **Correct by construction.** The code that ships is generated from the definition that the theorem is about. That code may be part of the compiler, a package, or the IR that the compiler emits. The two cannot drift apart, and CI fails when the generated code is not what the generator writes. The generator, everything that compiles its output and the meaning it gives each operation are trusted, and a claim about generated code names them.
+2. **Explanatory.** The proof tells the story of an ideal design. It does not show that the real code is correct.
 
-Replacing hand-written code with generated code comes before deleting a proof, even when it is more work. Generated code passes the tests that the hand-written code passed and is no slower.
+The first kind is always preferred. Replacing hand-written code with generated code is worth more work than keeping or deleting a proof about it. Generated code passes the tests that the hand-written code passed and is no slower.
+
+An explanatory proof:
+
+- is marked in the proof itself, so that one command lists every one of them
+- opens with `⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️`, and so does each document that shows it
+- says why the code cannot be generated from it yet
+- does not run in CI, and is evidence for no check, count or claim
+
+**The formal verification score counts only the first kind.** Nothing else enters the percentage, whatever it checks and however strong it is. When no code is generated from a proof, the score is 0%.
+
+A proof-based check that reads the real source or the real compiler output, but does not generate it, is a test. A Lean theorem about emitted IR is one: it covers the programs it was run on, not the compiler. These are kept very sparingly:
+
+- One stays in CI only when it runs on what the compiler really emits and catches a real bug that the ordinary tests miss. It is called a test and never enters the score.
+- One that checks a model instead of real output comes out of CI.
+- Any other is replaced with correct-by-construction code where that is possible, and otherwise removed.
+
+This limits proof-based checks only. Ordinary tests stay as they are.
 
 ## Lean proof sources and import tooling [MATH-CODE-LEAN]
 

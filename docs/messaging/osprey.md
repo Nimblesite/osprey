@@ -17,7 +17,7 @@ Every longer pitch expands these two sentences and never replaces them. The prod
 Osprey's design defers trade-offs to you instead of making them for you. Each choice has an option that goes all the way, and you can pick another:
 
 - **Elegance:** the ML flavor is uncompromising on elegance. Prefer braces? Choose the Default flavor; it is the same language.
-- **Memory safety:** pick how memory is managed. Tracing GC skips reference-count updates and reclaims memory in batches. Perceus ARC frees memory the moment it is no longer used, with no collector pauses. Compile-time ownership proves each value has one owner. All three are designed to be memory safe, and parts of each are formally verified today ([memory models guide](https://ospreylang.dev/docs/memory/)).
+- **Memory safety:** pick how memory is managed. Tracing GC skips reference-count updates and reclaims memory in batches. Perceus ARC frees memory the moment it is no longer used, with no collector pauses. Compile-time ownership proves each value has one owner. All three are designed to be memory safe ([memory models guide](https://ospreylang.dev/docs/memory/)).
 - **Interop:** always uncompromising. C, Swift, Python and the platform UI toolkits are called directly, with no choice to make.
 
 Osprey never trades one pillar for another: no safety bought with speed, no speed bought with boilerplate. Each domain gets a tool that competes with the best on its own terms. These are the domains proven so far, each by a product that runs today; add a row when a new one ships:
@@ -28,7 +28,7 @@ Osprey never trades one pillar for another: no safety bought with speed, no spee
 | Backends | HTTP and WebSocket servers, SQL and storage behind handlers, fibers | Talon Bank |
 | AI and ML | Python-flavor ports of `torch`, `transformers` and `numpy`; GPU kernels on Metal or OpenCL | GPT-2 from published weights |
 | Audio | `@osprey/synth`: modular, FM, modal, physical and granular voices, buses, side-chain compression | [Perception](https://perceptionsynth.studio/), Prism DAW, Light Orchestra |
-| Maths and proof | Formulas written in Lean, compiled to Osprey; its own proof kernel, which verifies the compiler's output | Proof Workbench, Mathlib port |
+| Maths and proof | Formulas written in Lean, compiled to Osprey; its own proof kernel | Proof Workbench, Mathlib port |
 | Web | WebAssembly, the browser playground, shared web clients | Playground, WebAssembly studio |
 | Tooling | Compiler, language server, debugger, profiler, formatter, package manager, KLEE bug hunting | VS Code extension |
 
@@ -104,4 +104,4 @@ Update a claim when its implementation and verification change.
 
 ## Proofs
 
-Osprey proves its own work. Its proof kernel checks theorems about the code the compiler emits for a set of proof programs, and that set only grows: anything that can be proved will be ([proof coverage](../specs/tooling/ProofCoverage.md)). Formulas written in Lean compile to Osprey. Lean is a trusted reference that Osprey checks itself against, never a rival.
+There are two kinds of proof ([CORRECT-BY-CONSTRUCTION](../specs/tooling/MathToCode.md#correct-by-construction-correct-by-construction)). Correct by construction: the code that ships is generated from the proven definition. Explanatory: the proof tells the story of a design and says nothing about the real code. Only the first kind may be called verified, and only it counts in the formal verification score. Never say that Osprey proves its compiler or its output. Formulas written in Lean compile to Osprey. Lean is a trusted reference that Osprey checks itself against, never a rival.
