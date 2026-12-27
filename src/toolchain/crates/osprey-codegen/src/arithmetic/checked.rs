@@ -1,6 +1,6 @@
 //! Calls to the checked integer operations [ARITH-CHECKED-MATH].
 //!
-//! `checked_math.lean` defines each operation, `CheckedMathProofs.lean` proves
+//! `checked_math.lean` defines each operation, `CheckedMathProofs.lean` (not counted yet) states
 //! it for every pair of operands, and `build.rs` writes its LLVM IR from that
 //! definition ([MATH-CODE-LLVM]). This file puts the function a program needs
 //! into it once and calls it. Written by hand, so tested and not proved: which
@@ -109,7 +109,7 @@ pub(crate) fn wrapped_and_fault(
     Ok((answers.read(0), fault))
 }
 
-/// Whether a divisor written as a number settles `test` for every dividend. `DivisorMathProofs.lean`
+/// Whether a divisor written as a number settles `test` for every dividend. `DivisorMathProofs.lean` (not counted yet)
 /// is about 64-bit words, so a narrower division keeps its test, which LLVM folds away.
 fn settled(n: Numeric, divisor: &Value, test: fn(i64) -> bool) -> bool {
     u32::from(n.bits) == i64::BITS && divisor.operand.parse().is_ok_and(|number| !test(number))
