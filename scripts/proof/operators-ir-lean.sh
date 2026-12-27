@@ -4,8 +4,9 @@
 #   osprey --llvm --memory=arc [--target=wasm32] -> mlir-translate | mlir-opt -> ir_lean -> Lean
 # Every theorem is replayed in Osprey's proof kernel across gc, arc and wasm32, and each broken copy of the IR must lose the
 # theorems it names in Lean's kernel.
-# `flags` is `flag_constants.osp`: the operators of `bool` with an operand that the compiler can see.
-#   operators-ir-lean.sh <osprey> native|wasm32|flags|flags-wasm32
+# `flags` is `flag_constants.osp`: the operators of `bool` with an operand that the compiler can see. `pairs` is
+# `flag_pairs.osp`: with two.
+#   operators-ir-lean.sh <osprey> native|wasm32|flags|flags-wasm32|pairs|pairs-wasm32
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 case $2 in
@@ -13,7 +14,9 @@ case $2 in
   wasm32) proofs=EmittedOperatorsWasm count=11 program=operators target=wasm32 ;;
   flags) proofs=EmittedFlagConstants count=18 program=flag_constants target=native ;;
   flags-wasm32) proofs=EmittedFlagConstantsWasm count=18 program=flag_constants target=wasm32 ;;
-  *) echo "operators-ir-lean: say native, wasm32, flags or flags-wasm32" >&2; exit 2 ;;
+  pairs) proofs=EmittedFlagPairs count=16 program=flag_pairs target=native ;;
+  pairs-wasm32) proofs=EmittedFlagPairsWasm count=16 program=flag_pairs target=wasm32 ;;
+  *) echo "operators-ir-lean: say native, wasm32, flags, flags-wasm32, pairs or pairs-wasm32" >&2; exit 2 ;;
 esac
 module="${proofs}Mod"
 out="$root/target/proof/operators-$2-ir-lean"
@@ -86,6 +89,26 @@ if [ "$program" = flag_constants ]; then
   spawn reject or-true-is-false orTrue 's/phi i1 \[ 1,/phi i1 [ 0,/' orTrue_every
   spawn reject or-skips-the-right falseOr 's/br i1 0,/br i1 1,/' falseOr_every
   spawn reject not-does-nothing notTrue 's/, true$/, false/' notTrue_every
+  await_all
+  exit
+fi
+if [ "$program" = flag_pairs ]; then
+  spawn reject same-as-other trueSameAsTrue 's/icmp eq/icmp ne/' trueSameAsTrue_every
+  spawn reject another-left trueSameAsFalse 's/zext i1 1/zext i1 0/' trueSameAsFalse_every
+  spawn reject another-right falseSameAsFalse 's/%r2 = zext i1 0/%r2 = zext i1 1/' falseSameAsFalse_every
+  spawn reject same-other-way falseSameAsTrue 's/icmp eq/icmp ne/' falseSameAsTrue_every
+  spawn reject true-is-other trueOtherThanTrue 's/icmp ne/icmp eq/' trueOtherThanTrue_every
+  spawn reject other-way-is-same falseOtherThanTrue 's/icmp ne/icmp eq/' falseOtherThanTrue_every
+  spawn reject other-is-same trueOtherThanFalse 's/icmp ne/icmp eq/' trueOtherThanFalse_every
+  spawn reject always-other falseOtherThanFalse 's/icmp ne/icmp eq/' falseOtherThanFalse_every
+  spawn reject and-is-or trueAndFalse 's/and i1/or i1/' trueAndFalse_every
+  spawn reject and-false-is-true falseAndTrue 's/phi i1 \[ 0,/phi i1 [ 1,/' falseAndTrue_every
+  spawn reject and-of-none falseAndFalse 's/phi i1 \[ 0,/phi i1 [ 1,/' falseAndFalse_every
+  spawn reject or-of-both trueOrTrue 's/phi i1 \[ 1,/phi i1 [ 0,/' trueOrTrue_every
+  spawn reject and-takes-another trueAndTrue 's/and i1 1, 1/and i1 1, 0/' trueAndTrue_every
+  spawn reject or-true-is-false trueOrFalse 's/phi i1 \[ 1,/phi i1 [ 0,/' trueOrFalse_every
+  spawn reject or-is-and falseOrTrue 's/ or i1/ and i1/' falseOrTrue_every
+  spawn reject or-skips-the-right falseOrFalse 's/br i1 0,/br i1 1,/' falseOrFalse_every
   await_all
   exit
 fi

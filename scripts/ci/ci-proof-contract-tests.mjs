@@ -67,7 +67,7 @@ function assertProofGraph(proof) {
     assert.match(graph, new RegExp(`bash scripts/proof/${gate}\\.sh "\\$\\(abspath \\$\\(BIN\\)\\)"`))
   }
   // [IR-LEAN-OPERATORS] One script proves the operators, native and for wasm32.
-  for (const [gate, target] of [['operators', 'native'], ['operators-wasm', 'wasm32'], ['flag-constants', 'flags'], ['flag-constants-wasm', 'flags-wasm32']]) {
+  for (const [gate, target] of [['operators', 'native'], ['operators-wasm', 'wasm32'], ['flag-constants', 'flags'], ['flag-constants-wasm', 'flags-wasm32'], ['flag-pairs', 'pairs'], ['flag-pairs-wasm', 'pairs-wasm32']]) {
     assert.match(graph, new RegExp(`^_test_gate_${gate}-ir-lean: \\$\\(PROOF_BATCH_TARGETS\\)\n\tbash scripts/proof/operators-ir-lean\\.sh "\\$\\(abspath \\$\\(BIN\\)\\)" ${target}$`, 'm'))
   }
   // One script proves the host rules and the FFI rules, each named by its gate.

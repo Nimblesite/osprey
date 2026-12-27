@@ -223,4 +223,39 @@ theorem ended_stays_ended (clock later : Nat → Bool) (timed : Bool) (work : Wo
   rw [has]
   rfl
 
+/-- Entering and leaving a `finally` block always restores the exact shield count, for any count.
+    If this is false: leaving a `finally` block leaves the shield count off by one, so a fiber either never expires
+    again or expires inside its next `finally` block. -/
+theorem shields_roundtrip (shields : Int64) :
+    shieldsAfterLeave (shieldsAfterEnter shields) = shields ∧
+      shieldsAfterEnter (shieldsAfterLeave shields) = shields := by
+  exact ⟨Int64.add_sub_cancel shields 1, Int64.sub_add_cancel shields 1⟩
+
+/-- Entering a `finally` block from an expirable state shields the fiber from expiry.
+    If this is false: a deadline can still interrupt cleanup inside a `finally` block. -/
+theorem enter_finally_shields (timed committed : Bool) (shields : Int64)
+    (can : canExpire timed committed shields = true) :
+    canExpire timed committed (shieldsAfterEnter shields) = false := by
+  unfold canExpire shieldsAfterEnter at *
+  simp only [Bool.and_eq_true, beq_iff_eq] at can
+  rcases can with ⟨⟨ht, hc⟩, hs⟩
+  rw [ht, hc, hs]
+  decide
+
+/-- The runtime reads the clock if and only if the clock's answer can change whether the deadline ends the work.
+    If this is false: the runtime skips reading the clock when a deadline could end the work, or reads the clock
+    after expiry is already settled. -/
+theorem asks_clock_iff_clock_matters (mayExpire expired : Bool) :
+    asksClock mayExpire expired = true ↔ isOver mayExpire expired true ≠ isOver mayExpire expired false := by
+  cases mayExpire <;> cases expired <;> decide
+
+/-- Skipping the clock read when `asksClock` says no gives the exact same expiry decision as reading it, and work
+    that the deadline ends never has its result accepted.
+    If this is false: skipping the clock read changes whether work stops, or a caller receives a result from work
+    that was cut off by its deadline. -/
+theorem skipping_clock_agrees_and_rejects_expired (mayExpire expired clockPast : Bool) :
+    isOver mayExpire expired clockPast = isOver mayExpire expired (asksClock mayExpire expired && clockPast) ∧
+      acceptsResult expired (isOver mayExpire expired clockPast) = (!expired && !(mayExpire && clockPast)) := by
+  cases mayExpire <;> cases expired <;> cases clockPast <;> decide
+
 end runtime.DeadlineRulesProofs

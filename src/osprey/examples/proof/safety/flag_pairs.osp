@@ -1,0 +1,24 @@
+// [IR-LEAN-OPERATORS] Each operator of `bool` with two operands that the compiler can see: every pair of `true` and `false`.
+// It emits other code for these than for one constant beside a variable. scripts/proof/ir-features.txt ties each function
+// to its operator.
+fn trueSameAsTrue() = true == true
+fn trueSameAsFalse() = true == false
+fn falseSameAsTrue() = false == true
+fn falseSameAsFalse() = false == false
+fn trueOtherThanTrue() = true != true
+fn trueOtherThanFalse() = true != false
+fn falseOtherThanTrue() = false != true
+fn falseOtherThanFalse() = false != false
+fn trueAndTrue() = true && true
+fn trueAndFalse() = true && false
+fn falseAndTrue() = false && true
+fn falseAndFalse() = false && false
+fn trueOrTrue() = true || true
+fn trueOrFalse() = true || false
+fn falseOrTrue() = false || true
+fn falseOrFalse() = false || false
+
+fn main() = match trueAndFalse() {
+  true => 1
+  false => 0
+}
