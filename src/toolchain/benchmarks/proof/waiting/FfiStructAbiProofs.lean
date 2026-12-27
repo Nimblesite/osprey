@@ -8,8 +8,8 @@
    rejection), recursive C99/C11 natural-alignment layout & leaf-rebasing
    bounds, stack-slot safety, and five-target ABI classification (Apple ARM64,
    Linux ARM64 AAPCS64, x86-64 System V with GP/SSE register budgets, Windows
-   x64 exact power-of-two iff, and wasm32). Replayed on `check-batch.{gc,arc,wasm}`
-   via `verify_osprey_kernel.sh`. -/
+   x64 exact power-of-two iff, and wasm32). Its replay on `check-batch.{gc,arc,wasm}` through `verify_osprey_kernel.sh`
+   is not in the repository, so nothing replays these theorems on shipped code. -/
 
 namespace FfiStructAbi
 
