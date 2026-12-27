@@ -76,6 +76,8 @@ pub enum Reason {
     Mirror,
     /// It stays true when the code is broken.
     GotThrough,
+    /// It leaves inputs out, and no assumption says so.
+    Hole,
     /// Lean cannot work out what it says of broken code.
     Undecided,
     /// It is about inputs that somebody picked.
@@ -103,6 +105,7 @@ impl Reason {
             Self::Assumes => "assumes what the code isn't shown to check",
             Self::Mirror => "mirror, or enforces nothing",
             Self::GotThrough => "a break got through",
+            Self::Hole => "leaves inputs out without saying so",
             Self::Undecided => "Lean can't work out whether a break makes it false",
             Self::Chosen => "only for picked inputs",
             Self::Uncalled => "nothing calls the code",
@@ -492,9 +495,29 @@ fn keep(found: &mut Found, repo: &Path, entry: &Entry) -> Result<(), String> {
     Ok(())
 }
 
+/// Why no break of shipped code has shown that `theorem` is false.
+fn got_through(repo: &Path, module: &str, theorem: &str) -> Result<(String, Reason), String> {
+    let mut holes = answers::holes(repo, module)?.into_iter();
+    Ok(if let Some(hole) = holes.find(|h| h.theorem == theorem) {
+        let why = format!(
+            "it says nothing about some inputs of {}, and no assumption tells: {}",
+            hole.definition, hole.place
+        );
+        (why, Reason::Hole)
+    } else if breaks::undecided(repo, module, theorem)? {
+        let why = "Lean cannot work out whether it is false when the code is broken";
+        (why.to_owned(), Reason::Undecided)
+    } else {
+        (
+            "it stays true when the code is broken".to_owned(),
+            Reason::GotThrough,
+        )
+    })
+}
+
 fn source_proof(repo: &Path, entry: &Entry, found: &mut Found) -> Result<(), String> {
     let module = generated::stem(&entry.path);
-    let made_false = breaks::contradicted(repo, module)?;
+    let made_false = breaks::noticed(repo, module)?;
     let runs = generated::that_run(repo, &entry.evidence)?;
     let any_input = answers::general(repo, module)?;
     for (theorem, code) in answers::lines(repo, module, "about")? {
@@ -504,16 +527,8 @@ fn source_proof(repo: &Path, entry: &Entry, found: &mut Found) -> Result<(), Str
             .map(|c| c.definition.as_str())
             .collect();
         let held = if broken.is_empty() {
-            let undecided = breaks::undecided(repo, module, &theorem)?;
-            let (why, cause) = if undecided {
-                (
-                    "Lean cannot work out whether it is false when the code is broken",
-                    Reason::Undecided,
-                )
-            } else {
-                ("it stays true when the code is broken", Reason::GotThrough)
-            };
-            (Type::Explanatory, vec![why.to_owned()], Some(cause))
+            let (why, cause) = got_through(repo, module, &theorem)?;
+            (Type::Explanatory, vec![why], Some(cause))
         } else if broken.iter().any(|d| runs.iter().any(|r| r == d)) {
             let general = any_input.contains(&theorem);
             if let Some(why) = assumptions::idle(repo, module, &theorem, &runs)? {

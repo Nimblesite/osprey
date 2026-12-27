@@ -140,6 +140,8 @@ src/toolchain/benchmarks/proof/tools/EmittedDeadlineHarness.lean | lemmas | Emit
 # Programs written in Lean. They prove nothing.
 scripts/proof/proof-guard/Audit.lean | tool | the auditor itself | _test_tictactoe_proof
 scripts/proof/proof-guard/Breaks.lean | tool | looks for numbers that make a theorem false on broken code | _test_tictactoe_proof
+scripts/proof/proof-guard/Holes.lean | tool | looks for inputs that a theorem says nothing about | _test_tictactoe_proof
+scripts/proof/proof-guard/Sampling.lean | tool | the values that Breaks.lean and Holes.lean try | _test_tictactoe_proof
 src/toolchain/benchmarks/proof/tools/EffectFunction.lean | tool | what programs with effect functions answer, for the compiler to contradict | _test_gate_effect-function
 src/toolchain/benchmarks/proof/tools/EffectFunctionTable.lean | tool | writes programs with effect functions, for the compiler to run or refuse | _test_gate_effect-function
 src/toolchain/benchmarks/proof/tools/RuntimeTable.lean | tool | prints what the model of the C runtime answers, for the runtime to contradict | _test_gate_runtime-table

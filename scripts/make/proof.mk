@@ -265,6 +265,7 @@ _proof_list:
 _test_proof_guard:
 	bash scripts/proof/proof-guard.test.sh
 	cd $(PROOF_TOOLS) && bash $(abspath scripts/proof/proof-guard/audit.test.sh)
+	bash scripts/proof/own-check.test.sh
 
 # [CORRECT-BY-CONSTRUCTION] The Lean theorems about math that ships, checked by the pinned Lean: Overwatch's scores and the
 # interval rules of `@osprey/bounded`, and the compiler's own C record arithmetic and constant folding ([MATH-CODE-RUST]), and the

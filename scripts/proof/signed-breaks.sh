@@ -5,7 +5,7 @@
 #                         `proof file#theorem<TAB>signer<TAB>false<TAB>hash of the broken code<TAB>types of the parameters`,
 #                         or in place of the last three why the signature is void.
 #   signed-breaks.sh --lines FILE   only the signatures that FILE holds, for check-signatures.sh
-# It runs after source-proof-check.sh, which has the proofs checked and Breaks.lean compiled.
+# It runs after source-proof-check.sh, which has the proofs checked and Sampling.lean compiled.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 source "$root/scripts/proof/own-check.sh"

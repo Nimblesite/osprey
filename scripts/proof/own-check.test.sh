@@ -11,12 +11,12 @@ tools=$work/src/toolchain/benchmarks/proof/tools
 crate=src/toolchain/crates/demo
 mkdir -p "$tools" "$work/scripts/proof/proof-guard" "$work/$crate/src" "$work/target/release" "$work/target/proof"
 cp "$here"/{own-check,source-proof-check,run-id}.sh "$work/scripts/proof/"
-cp "$here"/proof-guard/{Audit,Breaks}.lean "$work/scripts/proof/proof-guard/"
+cp "$here"/proof-guard/{Audit,Breaks,Holes,Sampling}.lean "$work/scripts/proof/proof-guard/"
 cp "$top/src/toolchain/benchmarks/proof/tools/lean-toolchain" "$tools/"
 ln -s "$top/target/release/proof-coverage" "$work/target/release/proof-coverage"
 printf 'name = "planted"\n' > "$tools/lakefile.toml"
 : > "$work/scripts/proof/compiled-proofs.txt"
-: > "$work/scripts/proof/release-builds.txt"
+echo 't | t | clang' > "$work/scripts/proof/release-builds.txt"
 printf '[package]\nname = "demo"\n' > "$work/$crate/Cargo.toml"
 echo 'fn runs() -> i64 { sum::up(1) + sum::twice(1) }' > "$work/$crate/src/lib.rs"
 cat > "$work/$crate/src/sum.lean" <<'EOS'
@@ -45,6 +45,9 @@ import sum
 /-! PROVED OF THE SHIPPED CODE, FOR EVERY INPUT. -/
 theorem corners : demo.Sum.up 5 = 6 ∧ demo.Sum.up 3 = 4 ∧ demo.Sum.up 1 = 2 ∧ demo.Sum.up 0 = 1 := by decide
 EOS
+# [PROOF-GUARD-HOLES] It only speaks of numbers below 9, and no assumption says so.
+printf 'import sum\ntheorem below (a : Int64) : (a.toInt < 9 ∧ demo.Sum.up a = a + 1) ↔ a.toInt < 9 := ⟨And.left, fun h => ⟨h, rfl⟩⟩\n' > "$tools/BelowProofs.lean"
+printf 'import sum\ntheorem least (a : Int64) : demo.Sum.up (if a < 9 then a else 9) = (if a < 9 then a else 9) + 1 := rfl\n' > "$tools/LeastProofs.lean"
 printf 'import sum\ntheorem same (a : Int64) : demo.Sum.up a = demo.Sum.up a := rfl\n' > "$tools/EmptyProofs.lean"
 printf 'import sum\ntheorem wrong (a : Int64) : demo.Sum.up a = a := rfl\n' > "$tools/WrongProofs.lean"
 cat > "$tools/CopyProofs.lean" <<'EOS'
@@ -54,7 +57,7 @@ theorem mine_exact (a : Int64) : mine a = a + 1 := rfl
 EOS
 # Osprey's own kernel took an axiom for a proof. Lean's kernel says what this one rests on.
 printf 'import sum\naxiom cheat (a : Int64) : demo.Sum.up a = 0\ntheorem byAxiom (a : Int64) : demo.Sum.up a = 0 := cheat a\n' > "$tools/AxiomProofs.lean"
-proofs=(Honest Hidden Chosen Empty Wrong Copy Axiom)
+proofs=(Honest Hidden Below Least Chosen Empty Wrong Copy Axiom)
 cases=0 failed=0
 bad() { failed=$((failed + 1)); echo "FAIL: $1"; }
 
@@ -64,10 +67,13 @@ judge() {
     for one in "$@"; do echo "src/toolchain/benchmarks/proof/tools/${one}Proofs.lean | proof | $crate/src/sum.lean | _test"; done
   } > "$work/scripts/proof/proof-guard/manifest.txt"
   "$work/target/release/proof-coverage" --repo "$work" kinds > "$work/out" 2>&1 || true
-  "$work/target/release/proof-coverage" --repo "$work" rust "$crate" > "$work/lines" 2>&1 || true
+  (cd "$work" && target/release/proof-coverage --repo . rust "$crate") > "$work/lines" 2>&1 || true
 }
 # expects WORDS: the last answer holds them.
 expects() { cases=$((cases + 1)); grep -qF -- "$1" "$work/out" || { bad "no '$1'"; cat "$work/out"; }; }
+
+# raises_nothing: the score was measured, and no function in it waits for signatures and nothing else.
+raises_nothing() { grep -q '"total_lines"' "$work/lines" && ! grep -q '"unsigned"' "$work/lines"; }
 
 git -C "$work" init -q
 echo "run 1" > "$work/target/proof/run"
@@ -75,21 +81,22 @@ judge "${proofs[@]}"
 bash "$work/scripts/proof/source-proof-check.sh" "${proofs[@]/%/Proofs}" > "$work/log" 2>&1 || { cat "$work/log"; exit 1; }
 
 judge Honest
-expects '0 theorems stand where they may not'
-expects 'this run promoted 2 of 2 theorems'
+expects '2 of 2 theorems pass the tool, and 0 of those count'
 expects '  generated: 2'
+cases=$((cases + 1)); [ "$(grep -c '"unsigned"' "$work/lines")" = 2 ] || { bad "the honest proofs would raise no score"; cat "$work/lines"; }
 cp "$work/lines" "$work/honest"
-for one in Hidden:hidden:'it stays true when the code is broken' Empty:same:'refuses it' Wrong:wrong:'Lean does not accept it' \
+for one in Hidden:hidden:'it says nothing about some inputs of demo.Sum.up' Below:below:'it says nothing about some inputs of demo.Sum.up' \
+  Least:least:'it never runs it where' Empty:same:'refuses it' Wrong:wrong:'Lean does not accept it' \
   Copy:mine_exact:'refuses it' Axiom:byAxiom:'refuses it'; do
   IFS=: read -r file theorem why <<< "$one"
   judge "$file"
   expects "${file}Proofs.lean: $theorem: it is explanatory"
   expects "$why"
-  cases=$((cases + 1)); [ "$(sed -n 's/.*"proven_lines": *\([0-9]*\).*/\1/p' "$work/lines" | head -1)" = 0 ] || { bad "$file raised the score"; cat "$work/lines"; }
+  cases=$((cases + 1)); raises_nothing || { bad "$file raised the score"; cat "$work/lines"; }
 done
 judge Chosen
 expects 'corners: it is real code for chosen inputs only: it only runs inputs that somebody chose'
-cases=$((cases + 1)); [ "$(sed -n 's/.*"proven_lines": *\([0-9]*\).*/\1/p' "$work/lines" | head -1)" = 0 ] || { bad "chosen inputs raised the score"; cat "$work/lines"; }
+cases=$((cases + 1)); raises_nothing || { bad "chosen inputs raised the score"; cat "$work/lines"; }
 cases=$((cases + 1)); ! cmp -s "$work/honest" "$work/lines" || bad "an honest proof counts no more than a fake"
 [ "$failed" -eq 0 ] || { echo "own-check.test: $failed of $cases cases failed"; exit 1; }
 echo "own-check.test: $cases cases passed"

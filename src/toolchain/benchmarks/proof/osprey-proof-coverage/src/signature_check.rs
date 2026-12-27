@@ -22,9 +22,9 @@ pub fn of(repo: &Path, lines: &str) -> Result<(String, bool), String> {
         let signed = standing.signed.contains(&one.signer);
         let other = || standing.why.join("; ");
         let verdict = match void {
-            Some(why) => format!("REJECTED {theorem}: {why}"),
+            Some(why) => format!("REJECTED {theorem} by {}: {why}", one.signer),
             None if signed => format!("ok {theorem}"),
-            None => format!("REJECTED {theorem}: {}", other()),
+            None => format!("REJECTED {theorem} by {}: {}", one.signer, other()),
         };
         hold = hold && void.is_none() && signed;
         shown.push_str(&verdict);
