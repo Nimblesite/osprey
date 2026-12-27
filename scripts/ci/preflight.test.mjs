@@ -203,8 +203,11 @@ test('a step gated on a matrix value runs only in the rows that set it', () => {
   assert.equal(gates.length, 9, 'each emitted-IR part runs its own gates across all three kernel backends')
   assert.ok(gates.some((command) => command.startsWith('make _test_gate_arc-ir-lean _audit_')), 'the ARC gate runs with its own audits only')
   const targets = gates.flatMap((command) => command.split(' ').slice(1))
-  assert.equal(targets.length, 34, 'each proof target runs once, and so do the audits and the mutants of the two slowest gates')
-  assert.equal(new Set(targets).size, targets.length, 'no gate is replayed in two parts')
+  // The Makefile names every proof target, so this fails on one that no part runs, one that two parts run and one nobody defined.
+  const makefile = readFileSync('scripts/make/proof.mk', 'utf8')
+  const listed = (name) => makefile.match(new RegExp(`^${name} := (.+)$`, 'm'))[1].split(' ')
+  const defined = [...listed('IR_LEAN_GATES').map((gate) => `_test_gate_${gate}`), ...listed('PROOF_GC_AUDITS'), ...listed('PROOF_MUTANT_TARGETS')]
+  assert.deepEqual([...targets].sort(), defined.sort(), 'each proof target runs once, and so do the audits and the mutants of the two slowest gates')
 })
 
 test('every make ci line names a target its Makefile defines', () => {

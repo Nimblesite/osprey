@@ -274,37 +274,24 @@ waiting='(^|/)proof/waiting/'
 cheats() {
   grep -qE "(^|[^A-Za-z0-9_])sorry([^A-Za-z0-9_]|$)|^[[:space:]]*(axiom|opaque|unsafe|implemented_by|extern)[[:space:]]" "$1"
 }
+# compiles FILE: 0 when it compiles and its theorems rest on Lean's own axioms only; 1 when it does not compile; 2 when it proves nothing.
 compiles() {
-  local dir mod src root=$PWD
+  local dir mod src name root=$PWD
   dir=$(mktemp -d) || return 1
   cheats "$1" && { rm -rf "$dir"; return 2; }
   for mod in $(sed -n 's/^import \([A-Za-z0-9_]*\)[[:space:]]*$/\1/p' "$1"); do
     src=$(grep -m1 -E "(^|/)$mod\.lean\$" "$proofs")
-    [ -n "$src" ] && cheats "$root/$src" && { rm -rf "$dir"; return 2; }
-    [ -n "$src" ] && cp "$root/$src" "$dir/$mod.lean" && (cd "$dir" && lean -o "$mod.olean" "$mod.lean" >/dev/null 2>&1) || { rm -rf "$dir"; return 1; }
+    [ -n "$src" ] || continue
+    cheats "$root/$src" && { rm -rf "$dir"; return 2; }
+    cp "$root/$src" "$dir/$mod.lean" && (cd "$dir" && lean -o "$mod.olean" "$mod.lean" >/dev/null 2>&1) || { rm -rf "$dir"; return 1; }
   done
-  # Lean reports the axioms each local theorem rests on, through any macro or import. Only its three standard ones pass.
-  local check="$dir/check.lean"
-  { echo 'import Lean'; cat "$root/$1"; printf '\n'; cat <<'LEAN'
-open Lean Elab Command in
-#eval show CommandElabM Unit from do
-  let env ← getEnv
-  for (n, ci) in env.constants.map₂.toList do
-    match ci with
-    | .thmInfo _ => do
-      let axs ← liftCoreM (collectAxioms n)
-      logInfo m!"AXIOMS {n} {axs}"
-    | _ => pure ()
-LEAN
-  } > "$check"
-  LEAN_PATH=$dir lean "$check" > "$dir/out" 2>&1
-  local status=$?
-  if [ "$status" -eq 0 ]; then
-    if grep -q "declaration uses 'sorry'" "$dir/out"; then status=2; fi
-    if grep -o 'AXIOMS .*' "$dir/out" | sed -n 's/.*\[\(.*\)\].*/\1/p' | tr ',' '\n' | sed 's/^ *//; s/ *$//' | grep -vxE '(propext|Classical\.choice|Quot\.sound)?' | grep -q .; then status=2; fi
-  fi
+  # The module is compiled, then Lean's own audit reads the olean and checks each declaration again in the kernel.
+  name=$(basename "$1" .lean)
+  cp "$root/$1" "$dir/$name.lean"
+  (cd "$dir" && LEAN_PATH=$dir lean -o "$name.olean" "$name.lean" >/dev/null 2>&1) || { rm -rf "$dir"; return 1; }
+  LEAN_PATH=$dir lean --run "$config/Audit.lean" "sound:$name:" >/dev/null 2>&1 || { rm -rf "$dir"; return 2; }
   rm -rf "$dir"
-  return $status
+  return 0
 }
 # waiting_check FILE: the banner, a real target that generates nothing yet, and code that compiles.
 waiting_check() {
@@ -324,7 +311,7 @@ waiting_check() {
     if grep -lE "^[[:space:]]*(partial |noncomputable )?def $fn([^A-Za-z0-9_]|\$)" $(grep -vE "$waiting" "$proofs") >/dev/null 2>&1; then say "$file: $fn is already generated from a Lean definition, so it is not waiting: delete $file"; return; fi
   fi
   local compiled=0; compiles "$file" || compiled=$?
-  [ "$compiled" -eq 0 ] || say "$file waits to generate code, and $( [ "$compiled" -eq 2 ] && echo 'proves nothing: its theorems rest on sorry or a non-standard axiom' || echo 'does not compile: lean rejects it' )"
+  [ "$compiled" -eq 0 ] || say "$file waits to generate code, and $( [ "$compiled" -eq 2 ] && echo 'proves nothing: its theorems rest on sorry, a non-standard axiom or a refusal by the kernel' || echo 'does not compile: lean rejects it' )"
 }
 while IFS= read -r file; do
   if [[ $file =~ $waiting ]]; then waiting_check "$file"
