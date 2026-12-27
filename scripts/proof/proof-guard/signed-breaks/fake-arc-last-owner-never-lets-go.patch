@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/compiler/runtime/arc_count.lean b/src/toolchain/compiler/runtime/arc_count.lean
+index 79101fd68..e3d23d2bd 100644
+--- a/src/toolchain/compiler/runtime/arc_count.lean
++++ b/src/toolchain/compiler/runtime/arc_count.lean
+@@ -18,7 +18,7 @@ def dup (rc : Int64) : Int64 :=
+ 
+ /-- The count after an owner lets go. -/
+ def drop (rc : Int64) : Int64 :=
+-  if rc <= 0 then rc else rc - 1
++  if rc <= 1 then rc else rc - 1
+ 
+ /-- Whether this drop was the last owner's: the caller reclaims the block. -/
+ def frees (rc : Int64) : Bool := rc == 1

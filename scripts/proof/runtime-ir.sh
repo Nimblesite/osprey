@@ -51,6 +51,7 @@ runtime_object_command() {
 
 # runtime_ir <cc> <out.ll> <object> [extra flag...]: the IR of one runtime object, compiled as the archive
 # compiles it. Extra flags come last so a gate can add an include or a define; it cannot take a flag away.
+# RUNTIME_IR_TREE is a broken copy of the repository to take the sources from.
 runtime_ir() {
   local cc=$1 ir=$2 object=$3 words
   shift 3
@@ -58,5 +59,5 @@ runtime_ir() {
   make -s --no-print-directory -C "$root" src/toolchain/compiler/runtime/arc_count.h >&2 || return 1
   words=$(runtime_object_command "$object") || return 1
   # shellcheck disable=SC2086 # one word per line
-  (cd "$root/src/toolchain/compiler" && "$cc" -S -emit-llvm $words "$@" -o "$ir")
+  (cd "${RUNTIME_IR_TREE:-$root}/src/toolchain/compiler" && "$cc" -S -emit-llvm $words "$@" -o "$ir")
 }

@@ -23,7 +23,7 @@ try_break() {
 # inputs_of PROOFS FOLDER: adds to the answer for which numbers no wrong answer of the code makes a theorem false [PROOF-GUARD-HOLES].
 inputs_of() {
   [ -n "$(asked "$1")" ] || return 0
-  LEAN_PATH="$2:$work:$lean_path" lean --run "$guard/Holes.lean" "$1" "$answers/$1.answer" > "$2/inputs" 2> "$2/inputs.log" \
+  LEAN_PATH="$2:$work:$lean_path" lean --run "$guard/Holes.lean" "$1" "$answers/$1.answer" "$guard/signatures.txt" > "$2/inputs" 2> "$2/inputs.log" \
     || { cat "$2/inputs.log" >&2; echo "source-proof-check: nobody knows which inputs $1 leaves out" >&2; return 1; }
   cat "$2/inputs" >> "$answers/$1.answer"
 }

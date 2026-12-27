@@ -12,6 +12,7 @@ crate=src/toolchain/crates/demo
 mkdir -p "$tools" "$work/scripts/proof/proof-guard" "$work/$crate/src" "$work/target/release" "$work/target/proof"
 cp "$here"/{own-check,source-proof-check,run-id}.sh "$work/scripts/proof/"
 cp "$here"/proof-guard/{Audit,Breaks,Holes,Sampling}.lean "$work/scripts/proof/proof-guard/"
+: > "$work/scripts/proof/proof-guard/signatures.txt"
 cp "$top/src/toolchain/benchmarks/proof/tools/lean-toolchain" "$tools/"
 ln -s "$top/target/release/proof-coverage" "$work/target/release/proof-coverage"
 printf 'name = "planted"\n' > "$tools/lakefile.toml"
@@ -100,5 +101,42 @@ judge Chosen
 expects 'corners: it is real code for chosen inputs only: it only runs inputs that somebody chose'
 cases=$((cases + 1)); raises_nothing || { bad "chosen inputs raised the score"; cat "$work/lines"; }
 cases=$((cases + 1)); ! cmp -s "$work/honest" "$work/lines" || bad "an honest proof counts no more than a fake"
+# [PROOF-GUARD-WAITING] However the tool finds its files, one in the waiting folder changes nothing it says.
+judge Honest
+cp "$work/out" "$work/before"
+waiting="$work/src/toolchain/benchmarks/proof/waiting"
+mkdir -p "$waiting"
+cp "$tools/HonestProofs.lean" "$waiting/"
+sed 's/twice_exact/waits/' "$tools/HonestProofs.lean" > "$waiting/LaterProofs.lean"
+git -C "$work" add -A
+judge Honest
+cases=$((cases + 1)); { cmp -s "$work/honest" "$work/lines" && cmp -s "$work/before" "$work/out"; } || { bad "a waiting file changed the score"; cat "$work/out" "$work/lines"; }
+
+# A source that tells texts apart: no sample gets past its match without one of them, and the broken copy looks right.
+words="$work/words"
+mkdir -p "$words/broken"
+cat > "$words/words.lean" <<'EOS'
+namespace demo.Words
+inductive Node where
+  | named (text : String) (number : Int64)
+  | other
+def number (node : Node) : Bool := match node with
+  | .named _ value => value > 0
+  | .other => false
+def shown (node : Node) : Option String := match node with
+  | .named "!?" _ => some "asked"
+  | _ => none
+EOS
+sed 's/some "asked"/some "told"/' "$words/words.lean" > "$words/broken/words.lean"
+printf 'import words\nopen demo.Words\ntheorem asked (node : Node) : shown node \342\211\240 some "told" := by unfold shown; split <;> simp\n' > "$words/WordsProofs.lean"
+cp "$work/scripts/proof/proof-guard/Sampling.lean" "$words/"
+cd "$words"
+{ LEAN_PATH=. lean -o words.olean words.lean && LEAN_PATH=. lean -o WordsProofs.olean WordsProofs.lean \
+  && LEAN_PATH=. lean -o Sampling.olean Sampling.lean && (cd broken && lean -o words.olean words.lean); } > "$work/log" 2>&1 || { cat "$work/log"; exit 1; }
+for one in ".|true	asked" "broken:.|false	asked"; do
+  LEAN_PATH=${one%|*} lean --run "$work/scripts/proof/proof-guard/Breaks.lean" WordsProofs demo.Words.shown asked > "$work/out" 2>&1 || true
+  expects "${one#*|}"
+done
+
 [ "$failed" -eq 0 ] || { echo "own-check.test: $failed of $cases cases failed"; exit 1; }
 echo "own-check.test: $cases cases passed"

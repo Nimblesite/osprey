@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/crates/osprey-types/src/type_rules.lean b/src/toolchain/crates/osprey-types/src/type_rules.lean
+index 1eece4deb..af1e5f147 100644
+--- a/src/toolchain/crates/osprey-types/src/type_rules.lean
++++ b/src/toolchain/crates/osprey-types/src/type_rules.lean
+@@ -37,7 +37,7 @@ termination_by structural ty
+ def mapEach (onVar : UInt32 → Ty) (types : List Ty) : List Ty :=
+   match types with
+   | [] => []
+-  | ty :: rest => mapTypeVars onVar ty :: mapEach onVar rest
++  | ty :: rest => mapTypeVars onVar ty :: rest
+ termination_by structural types
+ 
+ def mapFields (onVar : UInt32 → Ty) {before : Option String} (fields : Map Ty before) : Map Ty before :=
