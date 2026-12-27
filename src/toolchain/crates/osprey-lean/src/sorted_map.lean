@@ -42,6 +42,8 @@ def ofList (list : List (String × T)) : Map T none :=
 
 instance : Coe (List (String × T)) (Map T none) := ⟨ofList⟩
 
+instance [Repr T] : Repr (Map T before) := ⟨fun map => reprPrec map.entries⟩
+
 private theorem all_behind (map : Map T (some last)) : ∀ entry ∈ map.entries, last < entry.1 := by
   generalize same : some last = before at map
   induction map generalizing last with

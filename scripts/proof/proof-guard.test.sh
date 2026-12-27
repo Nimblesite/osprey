@@ -444,6 +444,20 @@ for note in 'CONSTRUCTED, NOT YET PROVEN' 'IR PROOF, NOT COUNTED YET'; do
   line README.md 'The bytes are proved right in Bytes.lean.'
   fails "a claim that rests on a proof noted $note" "names proofs/Bytes.lean, which proves nothing"
 done
+# [PROOF-GUARD-NOTED] No words for "proved" are needed: naming a noted file is refused unless the line says it counts for nothing.
+noted() { fresh; { echo '/- CONSTRUCTED, NOT YET PROVEN -/'; cat "$repo/proofs/Bytes.lean"; } > "$work/with"; cp "$work/with" "$repo/proofs/Bytes.lean"; }
+for words in 'Every operator is guaranteed right for any input by Bytes.lean.' \
+  'Every operator is correct by construction: Bytes.lean shows it holds for all inputs, with no exception.' \
+  'Lists are proved right in MathProofs.lean. So is every operator, in Bytes.' \
+  'Lean confirms that every operator is right, for all inputs, in proofs/Bytes.lean.' \
+  'Every operator has a mathematical proof of correctness: `Bytes`.'; do
+  noted; line README.md "$words"
+  fails "a noted file cited as: $words" "names proofs/Bytes.lean, whose note says that it counts for nothing"
+done
+noted; put src/aggregate.rs <<< '//! Every operator is proved right by the theorems of `Bytes.lean`.'
+fails "a doc comment that cites a noted file" "src/aggregate.rs:1:"
+noted; line README.md 'Bytes.lean does not count yet.'; line README.md 'Bytes counts for nothing. NotBytes is another file.'
+passes "lines that say a noted file does not count"
 explain; put proofs/osprey.toml <<< '[package]'
 fails "an explanatory file inside a package that is built from it" "proofs/Queue.lean: an explanatory file stands in the package proofs"
 explain

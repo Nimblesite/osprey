@@ -292,8 +292,10 @@ fn the_tree_target_refuses_what_it_would_have_to_guess() {
     let head = "inductive Tree where\n  | leaf (id : UInt32)\n  | node (name : String) (kids : List Tree)\n\n";
     let cases = [
         ("def f (id : UInt32) : List UInt32 := [near]\n", "`near` is not known"),
-        ("def f (id : UInt32) : UInt32 := (id, id)\n", "a pair stands where none is expected"),
-        ("def f (id : UInt32) : UInt32 := [id]\n", "a list stands where none is expected"),
+        ("def f (id : UInt32) : UInt32 := (id, id)\n", "a Pair(Word, Word) stands where a Word is expected"),
+        ("def f (id : UInt32) : UInt32 := (none, id)\n", "a pair stands where none is expected"),
+        ("def f (id : UInt32) : UInt32 := [id]\n", "a List(Word) stands where a Word is expected"),
+        ("def f (id : UInt32) : UInt32 := [none]\n", "a list stands where none is expected"),
         ("def f (id : UInt32) : Option UInt32 := .most id\n", "an `Option` is `none` or `some x`"),
         ("def f (id : UInt32) : UInt32 := fun x => x\n", "a function is only an argument"),
         ("def g (id : UInt32) : UInt32 := id\ndef f (id : UInt32) : UInt32 := g id id\n", "it calls `g` with 2 arguments"),

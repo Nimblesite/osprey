@@ -112,15 +112,13 @@ theorem replacements_compose (first second : UInt32 → Ty) (ty : Ty) :
     type, or a settled type is worked out again for every use. -/
 theorem no_such_variable_iff_unchanged (found : UInt32 → Bool) (ty : Ty) :
     anyTypeVar found ty = false ↔
-      ∀ onVar : UInt32 → Ty, (∀ id, found id = false → onVar id = .var id) → mapTypeVars onVar ty = ty :=
-  ⟨fun no onVar others => kept others ty no,
-   fun all => moves found ty (all _ fun id no => by simp [moved, no])⟩
+      ∀ onVar : UInt32 → Ty, mapTypeVars (fun id => if found id then onVar id else .var id) ty = ty :=
+  ⟨fun no onVar => kept (fun id no => by simp [no]) ty no, fun all => moves found ty (all fun id => .con "" [.var id])⟩
 
 /-- A type is closed exactly when no replacement of variables changes it.
     If this is false: the compiler makes one copy of a function whose type still depends on its caller. -/
-theorem closed_iff_unchanged (ty : Ty) : hasTypeVar ty = false ↔ ∀ onVar : UInt32 → Ty, mapTypeVars onVar ty = ty :=
-  ⟨fun no onVar => (no_such_variable_iff_unchanged _ ty).1 no onVar (by simp),
-   fun all => (no_such_variable_iff_unchanged _ ty).2 fun onVar _ => all onVar⟩
+theorem closed_iff_unchanged (ty : Ty) : hasTypeVar ty = false ↔ ∀ onVar : UInt32 → Ty, mapTypeVars onVar ty = ty := by
+  simpa using no_such_variable_iff_unchanged (fun _ => true) ty
 
 /-- The checker says that a type mentions one of the variables asked about exactly when putting another type in the place
     of those changes it.
@@ -128,8 +126,7 @@ theorem closed_iff_unchanged (ty : Ty) : hasTypeVar ty = false ↔ ∀ onVar : U
 theorem asked_variable_shows (found : UInt32 → Bool) (ty : Ty) :
     anyTypeVar found ty = true ↔ mapTypeVars (fun id => if found id then .con "" [.var id] else .var id) ty ≠ ty := by
   rw [← Bool.not_eq_false, no_such_variable_iff_unchanged]
-  exact not_congr ⟨fun all => all _ fun id no => by simp [no],
-    fun one => (no_such_variable_iff_unchanged found ty).1 (moves found ty one)⟩
+  exact not_congr ⟨fun all => all _, fun one => (no_such_variable_iff_unchanged found ty).1 (moves found ty one)⟩
 
 /-- The checker calls a type open exactly when putting another type in the place of its variables changes it.
     If this is false: the compiler makes one copy of a function whose type still depends on its caller. -/

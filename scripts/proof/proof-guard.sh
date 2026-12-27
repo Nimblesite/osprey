@@ -341,6 +341,8 @@ libraries=$work/libraries
 : > "$idle"
 : > "$condemned"
 : > "$explained"
+noted=$work/noted
+: > "$noted"
 while IFS='|' read -r path kind evidence runner; do
   if [[ $path =~ $waiting ]]; then say "$path waits to generate code, so $lists/manifest.txt may not list it: move it to the code it generates first"; continue; fi
   if ! grep -qxF -- "$path" "$files" || [ ! -f "$path" ]; then say "$lists/manifest.txt names $path, which is not a tracked file"; continue; fi
@@ -383,7 +385,7 @@ while IFS='|' read -r path kind evidence runner; do
   esac
   case "$kind" in
     # Nothing in it counts until the score tool passes a theorem and two agents have signed it [PROOF-GUARD-SIGNED].
-    proves-source | proves-ir | replays) if head -10 "$path" | grep -E -- "$uncounted" > /dev/null; then echo "$path" >> "$idle"; else echo "$path" >> "$tied"; fi ;;
+    proves-source | proves-ir | replays) if head -10 "$path" | grep -E -- "$uncounted" > /dev/null; then echo "$path" >> "$idle"; echo "$path" >> "$noted"; else echo "$path" >> "$tied"; fi ;;
     kani) echo "$path" >> "$tied" ;;
     unfinished | explains | condemned) echo "$path" >> "$idle" ;;
   esac
@@ -407,9 +409,24 @@ near() { printf '%s' "(^|[^a-z])$1([^a-z].*)?[^a-z]$2([^a-z]|\$)|(^|[^a-z])$2([^
 provers='lean|z3|smt|kani|muro|dafny|coq|rocq|tla|isabelle|agda'
 claims="$claims|$(near proves "($provers|kernel|solver|formal|formally|axioms?)")|$(near '(verifies|verified)' "($provers)")"
 hits=$work/hits
-tracked '*.md' '*.mdx' '*.markdown' '*.html' '*.htm' '*.njk' '*.liquid' '*.astro' '*.rst' '*.adoc' 'llms*.txt' '**/llms*.txt' | LC_ALL=C sort -u | while IFS= read -r doc; do
+documents=('*.md' '*.mdx' '*.markdown' '*.html' '*.htm' '*.njk' '*.liquid' '*.astro' '*.rst' '*.adoc' 'llms*.txt' '**/llms*.txt')
+tracked "${documents[@]}" | LC_ALL=C sort -u | while IFS= read -r doc; do
   if [ -f "$doc" ]; then grep -nHiE -- "$claims" "$doc" || [ $? -eq 1 ]; fi
 done > "$hits"
+# [PROOF-GUARD-NOTED] A document or doc comment may name a file whose note says it does not count only on a line that says so.
+# No list of words for "proved" can be complete, and allow.txt excuses none of these.
+disclaimed='not yet proven|not counted yet|(does|do) not count|counts? for nothing|for explanatory value only'
+while IFS= read -r path; do
+  file=${path##*/}
+  word="(^|[^A-Za-z0-9_])${file%.lean}([^A-Za-z0-9_]|\$)"
+  # grep's status is 1 when no line matches, which is the good answer here.
+  {
+    tracked "${documents[@]}" | xargs -r -d '\n' grep -snHE -- "$word" || true
+    tracked '*.rs' | xargs -r -d '\n' grep -snHE -- "^[[:space:]]*//[/!].*$word" || true
+  } | { grep -viE -- "$disclaimed" || true; } | while IFS= read -r line; do
+    echo "$line <- names $path, whose note says that it counts for nothing: say so on this line, or do not name it"
+  done >> "$fail"
+done < "$noted"
 awk -v claims="$claims" -v allow="$config/allow.txt" -v tied="$tied" -v idle="$idle" -v files="$files" -v fault='claims a proof and names no tied proof file: cite the file or fix the sentence' \
   -f "$here/proof-guard/explain.awk" "$hits" >> "$fail" || say "the scan of claims crashed"
 

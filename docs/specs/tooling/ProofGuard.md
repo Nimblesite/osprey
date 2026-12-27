@@ -178,6 +178,8 @@ A line that says proved, theorem, formally verified, machine-checked or the like
 
 An entry that matches nothing fails, and so does a pattern that would explain lines nobody has read. A claim that names an `unfinished`, explanatory or `condemned` file fails, whatever else it names.
 
+**Noted files ([PROOF-GUARD-NOTED]):** no list of claim words is complete, so a document or a Rust doc comment may name a file with a [note](#what-a-proof-is-really-about-proof-guard-kind), with or without `.lean`, only on a line that says it does not count: `not counted yet`, `does not count`, `counts for nothing` or the note's own words. A second file on the line excuses nothing, and `allow.txt` excuses nothing here.
+
 ## Missing proofs [PROOF-GUARD-MISSING]
 
 Deleting a fake leaves a hole where people thought there was a proof. [`owed.txt`](../../../scripts/proof/proof-guard/owed.txt) names what shipped code has to keep, `name | shipped file | what it has to keep`, and [`evidence.txt`](../../../scripts/proof/proof-guard/evidence.txt) holds the answers. The build fails while a line has none:
