@@ -308,7 +308,7 @@ def proves (module : Name) (known : Known) (replays : Bool) : IO Answer := do
   let codeOf := fun (info : ConstantInfo) => (speaks.find? (·.1.name == info.name)).elim [] fun (_, spoken) => spoken.filter codeNames.contains
   let faults := faults ++ idle ++ beside ++ (if real.isEmpty then [s!"{module} proves nothing about {subject}"] else [])
   -- With one fault in the file, none of its theorems is an answer.
-  if !replays then answer module shipped (if faults.isEmpty then real else [] |>.map fun info => (info.name, codeOf info))
+  if !replays then answer module shipped (if faults.isEmpty then real.map fun info => (info.name, codeOf info) else [])
   report env module library (reach env (fun name => ownNames.contains name || libraryNames.contains name) true {} {} (real.map (·.name)))
   return {
     faults

@@ -126,7 +126,7 @@ test('the committed thresholds parse and every project states its figures or why
       const at = `projects.${kind}.${name}`
       assert.ok(Boolean(node.formal_verification) !== Boolean(node.formal_verification_exempt), `${at} states figures or an exemption, not both`)
       const unmeasured = kind === 'rust' && RUST_COV_EXEMPT.includes(name)
-      if (kind !== 'emitted_ir' && !unmeasured) assert.equal(typeof node.threshold, 'number', `${at} writes its test threshold out`)
+      if (!['emitted_ir', 'scores'].includes(kind) && !unmeasured) assert.equal(typeof node.threshold, 'number', `${at} writes its test threshold out`)
       if (unmeasured) assert.equal(node.threshold, undefined, `${at} is RUST_COV_EXEMPT: no threshold pretends to gate it`)
       const figures = node.formal_verification ?? {}
       for (const figure of ['code', 'ir'].filter((f) => f in figures)) {
@@ -136,6 +136,7 @@ test('the committed thresholds parse and every project states its figures or why
       if (figures.ir_proved) assert.deepEqual([...figures.ir_proved].sort(), figures.ir_proved, `${at}.ir_proved is sorted`)
     }
   }
+  assert.deepEqual(Object.keys(current.projects.scores), ['compiler', 'emitted_ir'], 'two scores, and no third over both')
   const proved = Object.values(current.projects.emitted_ir).flatMap((node) => node.formal_verification.ir_proved)
   assert.ok(proved.length >= 149, 'every proved emitted-IR function is listed under its program')
 })

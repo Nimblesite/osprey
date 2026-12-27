@@ -41,7 +41,7 @@ Every proof file has one line in [`manifest.txt`](../../../scripts/proof/proof-g
 | `source` | Lean that ships: a package is built from this very file. | A file that uses it. |
 | `proves-source` | Theorems about a `source` file. | That file. |
 | `proves-ir` | Theorems about the code the compiler emits. | The script that emits it and checks the theorems on it. |
-| `replays` | A model whose answers are compared with the real thing. | `table;test`, the table the model prints and the test that reads it. Or a script that runs the model and compares what it prints. Or `script;Printer.lean`, when another file prints the model's answers. |
+| `replays` | A test, and no proof of the code: a model whose answers are compared with the real thing. It enters no score. | `table;test`, the table the model prints and the test that reads it. Or a script that runs the model and compares what it prints. Or `script;Printer.lean`, when another file prints the model's answers. |
 | `lemmas` | A library file: definitions and lemmas that other proofs stand on. | Its Lean module name. |
 | `kani` | Rust proof harnesses inside a shipped crate. | The crate's `Cargo.toml`. |
 | `unfinished` | Harnesses Kani has not finished. No document may cite them. | The crate's `Cargo.toml`. |
@@ -68,7 +68,8 @@ The line in `manifest.txt` says what a proof is meant to be. It is never taken a
 
 - **Correct by construction:** it depends on the Lean file that shipped code is generated from.
 - **Emitted IR:** it depends on the module translated from real IR in this run.
-- **Explanatory:** it depends on neither. It is about a model, whatever its line, its comments or its name say. Naming real code in a comment, importing it without using it, or proving something that stays true when the code is taken away does not change that.
+- **The compiler's own code:** no tool here ties a theorem to it yet, so the compiler score is 0%.
+- **Explanatory:** it depends on none of these. It is about a model, whatever its line, its comments or its name say. Naming real code in a comment, importing it without using it, or proving something that stays true when the code is taken away does not change that.
 
 An explanatory proof may stay as a design goal. It proves nothing about the real code, so no score counts it and no document may cite it as evidence.
 

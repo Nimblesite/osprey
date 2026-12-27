@@ -10,16 +10,15 @@ include Makefile
 
 .PHONY: proof math mathlib-manifest mathlib-ledger ir-lean proof-coverage proof-coverage-record
 
-## proof-coverage: How much of the repository is formally verified (spec PROOF-COVERAGE); the main goal
-##                 is EMITTED IR. Runs every IR-to-Lean proof gate first, then the measure. A
-##                 function counts only when a CI proof gate translates its compiled code to
-##                 Lean and a kernel-checked theorem reaches it. Writes one JSON report per
-##                 workspace crate, the C runtime and each gate-proved program to
-##                 target/proof/coverage, then prints a table worst unit first, a subtotal per
-##                 kind (`TOTAL EMITTED IR` is the figure that matters, measured by ir_lean
-##                 --coverage) and a `TOTAL` row; fails unless every project figure of 30% or more
-##                 equals its floor in coverage-thresholds.json (it only ratchets up); lower
-##                 figures print as notes.
+## proof-coverage: How much of Osprey is formally verified (spec PROOF-COVERAGE), as two scores
+##                 that are never added: the compiler's own code, and the IR Osprey emits, proven
+##                 for every input. Runs every IR-to-Lean proof gate first, then the measure. A
+##                 theorem counts only when the proof guard answered that it is about that code.
+##                 Writes one JSON report per workspace crate, the C runtime, each package, the
+##                 language features and each gate-proved program to target/proof/coverage, then
+##                 prints a table worst unit first, both scores and what is in neither; fails
+##                 unless both scores and every project figure of 30% or more equal their node in
+##                 coverage-thresholds.json (they only ratchet up); lower figures print as notes.
 proof-coverage: build
 	$(MAKE) _test_ir_lean_proofs
 	$(MAKE) _test_proof_coverage

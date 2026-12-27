@@ -50,6 +50,8 @@ Every proof on this page follows the same five steps:
 4. **Check it** with Lean and with Osprey's own kernel.
 5. **Break it on purpose.** The checks change the code in small, deliberate ways, such as deleting a line or changing one digit, and require the proof to fail every time. A proof that still passes against broken code would be proving nothing about that code.
 
+Not every proof in the repository is about real code. Some only explain a design. A tool works out which ones from what each proof depends on, and never from its label. Those proofs carry a warning, never run as checks and count for nothing ([how the tool decides](/spec/proofguard/)).
+
 ## Not only for maths formulas
 
 Many people believe formal verification only suits maths formulas: code that takes numbers and returns numbers, with no memory and no side effects. Osprey proves facts about the low-level instructions its compiler produces, including how they handle memory ([one of the proof files](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/EmittedOwnership.lean)).

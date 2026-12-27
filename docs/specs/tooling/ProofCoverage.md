@@ -50,6 +50,8 @@ theorem tryAdd_every {a b : Int} (ha : IsInt a) (hb : IsInt b) :
 - Nothing is assumed about them, except that a 64-bit argument is a 64-bit number (`IsInt`).
 - The answer is one value, without "or", and is not a failed run.
 
+The tool goes by the names `run`, `observe` and `observeResult`. That these start the function from an empty memory and add no assumption is for a reviewer to check.
+
 A function without parameters has one input, so a theorem about that one run covers it.
 
 ### Language features [PROOF-COVERAGE-FEATURES]
