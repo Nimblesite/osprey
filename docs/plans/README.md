@@ -12,6 +12,7 @@ Snapshot: 2026-12-22, v0.51.2, 172 open issues. Recount with `grep -c '^\s*- \[ 
 - ✅ **Tick items as you work.** The moment an item is done and tested, mark it `- [x]` with its commit SHA, in the same commit as the fix. Work with no plan item gets one first: an issue fixed without a tick is invisible.
 - **Ticked items go once a release proves them.** `/verify-release` deletes the items it verified on the released binaries, and a plan when its last item goes; move a rule that code cites into `docs/specs/` first. Git keeps the history.
 - **Every open issue belongs to one workstream below.** A new issue gets a line here and in its plan's **Open issues** line in the same change.
+- **An item names its cases and a check that fails without them.** "Reuse memory in place" is not an item: list the cases, and for each the check on a compiled program that goes red when the case is missing. The item is ticked when every case passes, so half of it stays open. A fix that recognises the issue's own program is not a fix: the check also runs that program changed in ways that must not matter. [In-place reuse](safety/memory-safety-and-compile-time-ownership.md#in-place-reuse-mem-reuse) is the model, and the reason for this rule.
 - **A plan with a few items left is folded into its neighbour**, items word for word, never dropped.
 - **Root before leaves.** Where an issue has sub-issues or blocks another, the root is listed first: fixing it usually closes the rest.
 - Issues close only through `/verify-release`, on the released binaries.
@@ -33,6 +34,7 @@ These products moved to their own repositories ([REPO-SPLIT]) and keep their pla
 | --- | --- | --- | --- | --- |
 | 1 | [Circuit breaker](#1-circuit-breaker) | CI proves nothing about three products; four other plans wait on it | [packages and split repositories](delivery/packages-and-split-repositories.md) | `/factory 4 hard #561` |
 | 2 | [Memory safety and soundness](#2-memory-safety-and-soundness) | Use-after-free, escapes and crashes beat everything (AGENTS.md) | [safety/](safety/) | `/factory 4 hard docs/plans/safety/memory-safety-and-compile-time-ownership.md` |
+| 2a | [In-place memory reuse](#2a-in-place-memory-reuse) | Overdue, user priority: ARC frees a block and allocates the same block again on every record, union and list step | [memory safety](safety/memory-safety-and-compile-time-ownership.md#in-place-reuse-mem-reuse) | `/factory 8 hard docs/plans/safety/memory-safety-and-compile-time-ownership.md#in-place-reuse-mem-reuse` |
 | 3 | [Gates that tell the truth](#3-gates-that-tell-the-truth) | Every later fix is only as proven as CI is honest | [CI reliability](delivery/ci-reliability.md) | `/factory 4 hard docs/plans/delivery/ci-reliability.md` |
 | 3a | [Automatic contract solving](#3a-automatic-contract-solving) | User priority: people only use contracts that need no extra work | [contracts and verified code](proofs/contracts-and-verified-code.md#automatic-solving-first-verify-provers-auto) | `/factory 4 hard docs/plans/proofs/contracts-and-verified-code.md#automatic-solving-first-verify-provers-auto` |
 | 4 | [Errors on the right line](#4-errors-on-the-right-line) | One root cause behind a showstopper and its sub-issues | [diagnostics and language gaps](language/diagnostics-and-language-gaps.md) | `/factory 4 hard docs/plans/language/diagnostics-and-language-gaps.md` |
@@ -71,6 +73,10 @@ Then, in this order:
 3. [The error model's](safety/error-model.md) open safety items: runtime exit paths ([FAILURE-EXPLICIT]), [ERR-FIBER], [EFFECTS-FIBER-PERFORM], [EFFECTS-INSTANCE] forwarding and reassigned callable cells. [#353](https://github.com/Nimblesite/osprey/issues/353).
 4. [Ownership analysis and runtime hardening](safety/memory-safety-and-compile-time-ownership.md).
 5. [Effects and structured concurrency](safety/algebraic-effects-and-structured-concurrency.md): [#402](https://github.com/Nimblesite/osprey/issues/402), [#346](https://github.com/Nimblesite/osprey/issues/346).
+
+### 2a. In-place memory reuse
+
+🛑 **Overdue.** Reuse is the second half of the design Osprey's ARC follows, and only list and map loops have it. [In-place reuse](safety/memory-safety-and-compile-time-ownership.md#in-place-reuse-mem-reuse) lists nine steps in order, and the [table of cases](../specs/compiler/0018-MemoryManagement.md#what-must-be-reused-mem-reuse-shapes) says how many blocks each may take. Root: [#806](https://github.com/Nimblesite/osprey/issues/806). It finishes the memory backend Osprey already ships, so stabilization mode does not hold it back, and a step too large for one session is split and continued, never parked. The workstream is empty when every row of the table is at its required figure in CI.
 
 ### 3. Gates that tell the truth
 

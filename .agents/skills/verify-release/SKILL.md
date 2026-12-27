@@ -25,7 +25,7 @@ Open issues touched since the previous tag: those referenced in PRs or commits b
 
 - Reproduce using the issue's own **Steps To Reproduce** and acceptance criteria, exactly, with the released binaries.
 - Run the pinning test named in the fix PR, and confirm it exists on the release tag (`git show v$V:<path>`). No pinning test means the fix isn't verified: write one, land it through the `release` skill, and leave the issue open.
-- Repeat with permutations: the original input plus variants (other inputs, edge sizes, platforms) where the issue allows.
+- Repeat with permutations: the original input plus variants (other inputs, edge sizes, platforms) where the issue allows. **Always change the program too:** another field, another type, the same step in a named function. A fix that holds only for the issue's own program is 🔴 ([#508](https://github.com/Nimblesite/osprey/issues/508) was closed that way, and one more record field brought it back). A cost issue is judged by a count of the thing that cost, not by a time alone.
 
 ## 4. Log evidence on the issue (always, pass or fail)
 

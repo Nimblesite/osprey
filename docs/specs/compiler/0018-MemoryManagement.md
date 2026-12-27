@@ -227,7 +227,7 @@ are not declared.
 
 ### Perceus ARC [GC-ARC-PERCEUS]
 
-Reinking, Xie, de Moura and Leijen derive precise `dup`/`drop` insertion and reuse from a linear resource calculus. Osprey's ARC implementation follows the insertion algorithm in the extended technical report. [Perceus (PLDI 2021)](https://www.microsoft.com/en-us/research/wp-content/uploads/2021/06/perceus-pldi21.pdf) · [MSR-TR-2020-42](https://www.microsoft.com/en-us/research/wp-content/uploads/2020/11/perceus-tr-v1.pdf)
+Reinking, Xie, de Moura and Leijen derive precise `dup`/`drop` insertion and reuse from a linear resource calculus. Osprey's ARC implementation follows the insertion algorithm in the extended technical report. The reuse half is specified in [MEM-REUSE](#in-place-reuse-mem-reuse) and is mostly missing. [Perceus (PLDI 2021)](https://www.microsoft.com/en-us/research/wp-content/uploads/2021/06/perceus-pldi21.pdf) · [MSR-TR-2020-42](https://www.microsoft.com/en-us/research/wp-content/uploads/2020/11/perceus-tr-v1.pdf)
 
 The ARC backend stores a 16-byte header before each managed body: a layout word,
 a signed reference count, and the body size. Retain/release first probe the live
@@ -263,6 +263,64 @@ caller's value. When a path through the body reads that parameter more than
 once, or runs a lambda that captured it more than once, no single read may take
 the value: a function that takes ownership receives a counted reference and the
 caller's statement keeps its own ([#866](https://github.com/Nimblesite/osprey/issues/866)).
+
+### In-Place Reuse [MEM-REUSE]
+
+**Status: overdue. Built for some list and map loops only.** A functional program replaces values instead of changing them. When the old value has no other owner, its memory becomes the new value's memory: nothing is allocated, nothing is freed and the fields that stay the same are not touched. This is the second half of the Perceus design, and a reference count without it pays for counting and gets half the benefit.
+
+```osprey
+type Tree = Leaf | Node { left: Tree, value: int, right: Tree }
+
+fn inc(t) = match t {
+  Leaf => Leaf
+  Node { left, value, right } => Node { left: inc(left), value: wrapAdd(value, 1), right: inc(right) }
+}
+```
+
+When nothing else holds `t`, `inc(t)` MUST walk the tree and write each new `value` into the node it came from. A tree of 100 nodes takes no new block. Today it takes 100.
+
+#### When a block is reused [MEM-REUSE-WHEN]
+
+A block is reused when all of these hold. The rule names no type, field, builtin or loop form, so two programs that differ only in one of those are treated alike.
+
+1. The program is done with the old value: a `match` took it apart, a record update replaced it, or its last read has passed.
+2. Its count is one. The compiler leaves the test out where it already knows the answer, and tests the count at run time where it does not. A shared value, a literal, a foreign pointer and a block with a finalizer are never reused.
+3. The new value needs a block of the same size class. Its type and constructor may differ.
+
+When the test fails the program copies, as it does today. The output is the same either way ([MEM-OPAQUE]).
+
+A function that rebuilds a parameter takes ownership of it ([MEM-OWNERSHIP-STATIC-PARAMETERS](#owned-parameters-mem-ownership-static-parameters)), because a borrowed value always has another owner. A caller that reads its argument again keeps a counted reference, so that call copies.
+
+#### What must be reused [MEM-REUSE-SHAPES]
+
+New blocks for each step, when the old value has one owner. "Today" is v0.51.2 under `--memory=arc`, counted by running each program with 100 and 300 steps and dividing the difference.
+
+| Shape | Today | Required |
+| --- | ---: | ---: |
+| `[MEM-REUSE-RECORD]` A record update or a rebuilt record, in a function, a `match`, a loop or a fold, whatever its fields are | 1 | 0 |
+| `[MEM-REUSE-VARIANT]` A union value matched and rebuilt, as the same variant or another of the same size | 1 | 0 |
+| `[MEM-REUSE-RECURSIVE]` A recursive union mapped to a new one, for each node | 1 | 0 |
+| `[MEM-REUSE-NESTED]` A record inside a record, both updated | 2 | 0 |
+| `[MEM-REUSE-FIELD]` A list or map held in a record and extended there | 3 | 0, plus list growth |
+| `[MEM-REUSE-RESULT]` A `Result` unwrapped and built again on the next step, holding a record that is updated | 2 | 0 |
+| `[MEM-REUSE-LIST]` `mapList`, `filterList`, `listReverse` or `listSort` on a list of 1,000 numbers | 34 to 36 | 0 |
+| `[MEM-REUSE-MAP]` `mapSet` of a new key, then `mapRemove` of it | 5 | the new key's own nodes |
+| `[BUILTIN-LIST-APPEND]` `listAppend` to an accumulator | 0, plus list growth | the same |
+| `mapSet` of a key the map has | 0 | 0 |
+
+The `[MEM-REUSE-FIELD]` row shows why the rule may not name a shape. A fold whose record holds a number and a list reuses everything today. Give that record a `string` field it never touches, or compute the appended number with a function call, and the same loop takes three new blocks a step.
+
+#### Limits on reuse [MEM-REUSE-SAFETY]
+
+- **No live reader.** A block is reused only after the last read of the old value and of every borrow of it. A snapshot taken earlier keeps its contents ([#804](https://github.com/Nimblesite/osprey/issues/804) was a list accumulator that broke this).
+- **No held memory.** A block waiting to be reused is dead memory the program still holds. It is not kept across a call that can allocate or run for long, so reuse never raises peak memory beyond a constant for each live call [Lorenzen 2022].
+- **Every way out.** An abort, a fault, an early exit or a dropped continuation between the old value and the new one releases the waiting block, once.
+- **Fibers.** The count is read under the same rules as a release ([MEM-FIBER-ISOLATION]). A value another fiber can reach has a second owner, so it is copied.
+- **Backends.** `arc` tests the count. `ownership` never tests: an accepted program has one owner, so every shape it accepts in the table is reused. `gc` keeps no counts and reuses only where the compiler knows without asking, as list accumulators do now.
+
+#### How reuse is checked [MEM-REUSE-CHECK]
+
+The runtime counts the blocks a program asks for, under the same switch as the live-block count. CI compiles real programs, runs them and compares that count with the table: a figure above it fails, and the recorded figures only go down. Output, timing and leak checks cannot see a missing reuse, so none of them stands in for this one. Each row runs in every variant that must not matter: other field types and more fields, the step inlined and as a named function, an annotated and a generic one, and each flavor that can spell it. Each row also runs with a second owner, where the program must copy and the old value must read back unchanged.
 
 ## Compile-Time Ownership [MEM-OWNERSHIP-STATIC]
 
@@ -569,7 +627,9 @@ main.osp: 13:4: ownership: `made` needs a second owner in `main`: it is given to
 Under `--memory=arc` a function owns a parameter it returns, stores or derives
 a collection from, and only lends one whose fields it copies: a copied field is
 retained either way, so owning the record would add a retain and a release to
-each call.
+each call. That holds only while nothing is reused: a parameter the function
+rebuilds must be owned for its block to be reused ([MEM-REUSE-WHEN](#when-a-block-is-reused-mem-reuse-when)),
+and its kept fields then move with it and are not counted at all.
 
 The compiler checks the parameter modes and result ownership at each call
 boundary. Every possible target of an indirect call must satisfy the same
@@ -753,11 +813,11 @@ Rust is the reference point for static ownership. This backend has to do better 
 - **Freed at the last use. Built for owners.** Rust runs a destructor at the end of the binding's scope. Osprey releases an owner after its last read, the garbage-free property of [Reinking 2021]. A borrowed argument still lives for the whole call, see below.
 - **Refusal never changes a program. Built.** A Rust program the borrow checker refuses must be rewritten, often with `Rc<RefCell<T>>`, which moves the check to run time and can panic. A program `ownership` refuses compiles unchanged under `gc` or `arc` and gives the same output ([MEM-OPAQUE]).
 - **Continuation multiplicity.** Multishot is deferred ([MULTI-DEFERRED](../language/0017-AlgebraicEffects.md#multiplicity--multi-axis)). Exact-once cleanup for abort and discard is tracked in the [error model plan](../../plans/safety/error-model.md).
-- **In-place update of persistent collections. Decided, not built.** A derived version whose source is at its last use may overwrite it [Lorenzen 2023]. Rust has no persistent collections in its language to do this for.
+- **In-place update. Partly built, overdue.** A new value whose source is at its last use overwrites it [Lorenzen 2023]. Built for appending, prepending and dropping in a list accumulator and for `mapSet` of a key the map has. Missing for records, unions, whole-list operations and every other map change ([MEM-REUSE-SHAPES](#what-must-be-reused-mem-reuse-shapes)). Rust overwrites a value where the program says so, with `&mut`; Osprey has to find it.
 - **A proof of the shipped checker. Built for the model, open for the lowering.** Rust's proofs are of models: λRust [Jung 2018], Oxide [Weiss 2019] and Featherweight Rust [Pearce 2021], not of `rustc`. Osprey's ledger is a mechanised transition system whose accepted paths are proved to keep one owner per allocation and a live lender for every borrow, with a theorem for each lowering rule, replayed by Osprey's own proof kernel ([MEM-OWNERSHIP-STATIC-MODEL]). The emitted code of selected functions is proved against it ([MEM-OWNERSHIP-STATIC-VERIFICATION-COMPILER]). Open: that every function the compiler emits is a path of the model. The backend is not declared shipped without it.
 - **A space bound. Not built.** [Lorenzen 2022] show that unrestricted borrowing can raise peak memory by an arbitrary amount and define the frame-limited bound that avoids it. Osprey must meet that bound: a value at its last use is given to a callee that can free it earlier. Until then, benchmarks report peak live bytes for `ownership` beside `gc` and `arc`, separately from exit-time leaks.
 
-**Not built.** `ownership` accepts 140 of the 342 programs in the test corpus. The corpus run holds both sets: the 140 listed in `src/osprey/tests/OWNERSHIP_ACCEPTED.txt` must match their goldens with nothing live, natively and, where the target runs them, on each cross target, and the other 202 must be refused by the checker by name, so no program is ever built wrong or dropped from the count in silence. Still refused, each tracked in the memory safety plan: a `control` handler that resumes at most once, and closures over handler state; `spawn`, `await`, `send` and `recv` of managed values; a caller that reads an argument again after a function that returns part of it; anonymous records and nested list literals that hold a value still read; the erased `any` box; a record update whose new fields read its base. Two live versions of one collection are refused by rule and stay refused. In-place update and the frame-limited space bound are decided and not built. The C runtime still counts when the list and map runtimes copy elements; accepted compiled code never does.
+**Not built.** `ownership` accepts 140 of the 342 programs in the test corpus. The corpus run holds both sets: the 140 listed in `src/osprey/tests/OWNERSHIP_ACCEPTED.txt` must match their goldens with nothing live, natively and, where the target runs them, on each cross target, and the other 202 must be refused by the checker by name, so no program is ever built wrong or dropped from the count in silence. Still refused, each tracked in the memory safety plan: a `control` handler that resumes at most once, and closures over handler state; `spawn`, `await`, `send` and `recv` of managed values; a caller that reads an argument again after a function that returns part of it; anonymous records and nested list literals that hold a value still read; the erased `any` box; a record update whose new fields read its base. Two live versions of one collection are refused by rule and stay refused. In-place update is partly built ([MEM-REUSE](#in-place-reuse-mem-reuse)); the frame-limited space bound is decided and not built. The C runtime still counts when the list and map runtimes copy elements; accepted compiled code never does.
 
 **Where Rust is ahead today.** Rust accepts far more programs. It has mutable borrows, and it records ownership in types, so functions passed as values and library boundaries are checked against a signature. Osprey infers ownership from the bodies of one executable, so those two keep borrowed parameters ([MEM-OWNERSHIP-STATIC-PARAMETERS]). Rust's models are proved; Osprey's ledger is tested.
 
