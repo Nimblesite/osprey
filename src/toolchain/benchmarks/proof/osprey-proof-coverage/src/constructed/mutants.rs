@@ -135,7 +135,11 @@ fn edits(lean: &str, of: &Definition<'_>) -> Vec<Edit> {
             || *word == "-" && matches!(before, "if" | "then" | "else");
         before = word;
         if sign {
-            found.push((at.clone(), " ".to_owned(), "a minus sign is gone".to_owned()));
+            found.push((
+                at.clone(),
+                " ".to_owned(),
+                "a minus sign is gone".to_owned(),
+            ));
             continue;
         }
         found.extend(slips(of, word).map(|(new, what)| (at.clone(), new, what)));
@@ -161,7 +165,10 @@ fn edits(lean: &str, of: &Definition<'_>) -> Vec<Edit> {
 /// The other words that somebody could have written for `word`.
 fn slips(of: &Definition<'_>, word: &str) -> impl Iterator<Item = (String, String)> {
     let operator = OPERATORS.iter().find(|(old, _)| *old == word);
-    let mut new: Vec<String> = operator.map(|(_, new)| (*new).to_owned()).into_iter().collect();
+    let mut new: Vec<String> = operator
+        .map(|(_, new)| (*new).to_owned())
+        .into_iter()
+        .collect();
     if let Ok(limit) = word.parse::<u128>() {
         new.push(limit.saturating_add(1).to_string());
         new.extend(limit.checked_sub(1).map(|n| n.to_string()));
@@ -206,7 +213,10 @@ fn words(lean: &str, part: Range<usize>) -> Vec<(Range<usize>, &str)> {
     let mut rest = lean.get(part).unwrap_or_default();
     while let Some(first) = rest.chars().next() {
         let same = |c: char| kind(c) == kind(first) && !matches!(first, '(' | ')');
-        let end = rest.find(|c| !same(c)).unwrap_or(rest.len()).max(first.len_utf8());
+        let end = rest
+            .find(|c| !same(c))
+            .unwrap_or(rest.len())
+            .max(first.len_utf8());
         let (word, after) = rest.split_at(end);
         let next = at.saturating_add(end);
         if kind(first) != 1 {

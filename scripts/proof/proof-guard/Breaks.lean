@@ -37,6 +37,7 @@ instance : Sampled Nat := ⟨fun n => (int n).toNat, Int.toNat⟩
 instance : Sampled Int64 := ⟨fun n => Int64.ofInt (int n), Int64.ofInt⟩
 instance : Sampled UInt64 := ⟨fun n => UInt64.ofNat (if n % 5 == 0 then 18446744073709551615 - n / 5 % 20 else (int n).toNat), fun n => UInt64.ofNat n.toNat⟩
 instance : Sampled Bool := ⟨fun n => n % 2 == 0, (· != 0)⟩
+instance : Sampled (BitVec w) := ⟨fun n => BitVec.ofInt w (int n), BitVec.ofInt w⟩
 instance : Sampled Float := ⟨fun n => Float.ofInt (int n) / 4.0, Float.ofInt⟩
 
 /-- What a run of compiled code answers can be compared: Lean has no such instance of its own. -/
@@ -44,6 +45,9 @@ instance [DecidableEq ε] [DecidableEq α] : DecidableEq (Except ε α)
   | .ok a, .ok b => if same : a = b then .isTrue (same ▸ rfl) else .isFalse fun h => same (Except.ok.inj h)
   | .error a, .error b => if same : a = b then .isTrue (same ▸ rfl) else .isFalse fun h => same (Except.error.inj h)
   | .ok _, .error _ | .error _, .ok _ => .isFalse nofun
+
+/-- The widths of numbers that compiled programs have. -/
+def width (n : Nat) : Nat := #[8, 16, 32, 64][n % 4]!
 
 /-- How many inputs each statement is computed for. A break changes the answer for one value of one number, and each value it
 picks comes about once in twenty inputs. -/
@@ -76,6 +80,15 @@ def valueFor (given : Array Int) (type seed : Expr) (at_ : Nat) : MetaM (Option 
     let given ← given.toList.mapM fun n => mkAppM (if n < 0 then ``Int.negOfNat else ``Int.ofNat) #[mkNatLit n.natAbs]
     let chosen ← mkAppM ``List.getD #[← mkListLit (mkConst ``Int) given, digit, ← mkAppM ``Int.ofNat #[mkNatLit 0]]
     observing? (mkAppOptM ``Sampled.near #[some type, none, some chosen])
+
+/-- Whether a later one of `inputs` has a type that depends on input `at_`, as the width of a word is. Any number would make
+words too long to compute with. -/
+def isWidth (inputs : Array Expr) (at_ : Nat) : MetaM Bool := do
+  let some one := inputs[at_]? | return false
+  if !(← inferType one).isConstOf ``Nat then return false
+  (inputs.extract (at_ + 1) inputs.size).anyM fun later => do
+    let type ← inferType later
+    return !(← isProp type) && type.containsFVar one.fvarId!
 
 /-- Whether Lean can decide `claim`. -/
 def decided (claim : Expr) : MetaM Bool := return (← observing? (mkDecide claim)).isSome
@@ -113,7 +126,10 @@ def computed (given : Array Int) (statement : Expr) : MetaM (Option (Expr × Boo
       let mut chosen := #[]
       for (value, i) in values.zipIdx do
         let type := (← inferType value).replaceFVars (values.extract 0 chosen.size) chosen
-        let some one ← valueFor given type seed i | return none
+        let picked ← if ← isWidth values i then
+            pure (some (mkApp (mkConst ``width) (mkApp2 (mkConst ``mixed) seed (mkNatLit i))))
+          else valueFor given type seed i
+        let some one := picked | return none
         chosen := chosen.push one
       let (said, _, out) ← (atLeast given seed (body.replaceFVars values chosen)).run (values.size, 0)
       if said.isConstOf ``True then return none
@@ -179,30 +195,36 @@ def numbers (input : String) : Option (Array Int) :=
   (input.splitOn " ").filter (· != "") |>.toArray.mapM fun word =>
     if word == "true" then some 1 else if word == "false" then some 0 else word.toInt?
 
+/-- The numbers in `answer`, which has this type, with a flag as one or zero. -/
+partial def plain (code : Name) (answer type : Expr) : MetaM (List String) := do
+  let type ← whnf type
+  let number ← match type.getAppFn.constName with
+    | ``Prod => return (← plain code (← mkAppM ``Prod.fst #[answer]) type.appFn!.appArg!) ++ (← plain code (← mkAppM ``Prod.snd #[answer]) type.appArg!)
+    | ``Bool => mkAppM ``Bool.toNat #[answer]
+    | ``Int64 => mkAppM ``Int64.toInt #[answer]
+    | ``UInt64 => mkAppM ``UInt64.toNat #[answer]
+    | ``BitVec => mkAppM ``BitVec.toNat #[answer]
+    | ``Int | ``Nat => pure answer
+    | _ => throwError "{code} answers no number and no flag"
+  match Kernel.whnf (← getEnv) {} number with
+    | .ok (.app sign size) => match Kernel.whnf (← getEnv) {} size with
+      | .ok size => return [toString (mkApp sign size)]
+      | _ => throwError "Lean cannot work out {code}"
+    | .ok value => return [toString value]
+    | _ => throwError "Lean cannot work out {code}"
+
 /-- `types<TAB>answer` of the definition `code` for these numbers, one for each parameter. -/
 def answered (code : Name) (given : Array Int) : MetaM String := do
   let info ← getConstInfo code
-  forallTelescope info.type fun parameters _ => do
+  forallTelescope info.type fun parameters answers => do
     unless parameters.size == given.size do throwError "{code} takes {parameters.size} values, and the signature names {given.size}"
     let types ← parameters.mapM (inferType ·)
     let mut values := #[]
     for (type, number) in types.zip given do
+      let type := type.replaceFVars (parameters.extract 0 values.size) values
       values := values.push (← mkAppOptM ``Sampled.near #[some type, none, some (toExpr number)])
-    let answer := mkAppN (mkConst code) values
-    let kind := (← whnf (← inferType answer)).getAppFn.constName
-    let plain ← match kind with
-      | ``Bool => mkAppM ``Bool.toNat #[answer]
-      | ``Int64 => mkAppM ``Int64.toInt #[answer]
-      | ``UInt64 => mkAppM ``UInt64.toNat #[answer]
-      | ``Int | ``Nat => pure answer
-      | _ => throwError "{code} answers no number and no flag"
-    let shown ← match Kernel.whnf (← getEnv) {} plain with
-      | .ok (.app sign size) => match Kernel.whnf (← getEnv) {} size with
-        | .ok size => pure (mkApp sign size)
-        | _ => throwError "Lean cannot work out {code}"
-      | .ok value => pure value
-      | _ => throwError "Lean cannot work out {code}"
-    return s!"{" ".intercalate (types.toList.map fun t => (toString t.getAppFn.constName))}\t{shown}"
+    let shown ← plain code (mkAppN (mkConst code) values) (answers.replaceFVars parameters values)
+    return s!"{" ".intercalate (types.toList.map fun t => (toString t.getAppFn.constName))}\t{" ".intercalate shown}"
 
 end Breaks
 

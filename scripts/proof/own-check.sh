@@ -20,14 +20,19 @@ modules() {
 # unproven PROOF REASON: this is the answer about the proof file.
 unproven() { printf 'failed\t%s\n' "${2//$'\t'/ }" > "$answers/$1.answer"; }
 
-# prove PROOF FOLDER: the proof file and what it imports beside it, checked by Lean with the module in FOLDER that it is about.
+# source_of MODULE: the Lean source of shipped code by that name, if the manifest has one.
+source_of() { awk -F' [|] ' -v file="/$1.lean" '$2 == "source" && substr($1, length($1) - length(file) + 1) == file { print $1; exit }' "$guard/manifest.txt"; }
+
+# prove MODULE FOLDER: a proof file or a source, after everything of ours that it imports, checked by Lean with the modules in FOLDER.
 prove() {
-  local proof=$1 dir=$2 import
-  [ ! -f "$dir/$proof.olean" ] || return 0
+  local module=$1 dir=$2 file import
+  [ ! -f "$dir/$module.olean" ] || return 0
+  file="$tools/$module.lean"
+  [ -f "$file" ] || file="$root/$(source_of "$module")"
   while read -r import; do
-    if [ -f "$tools/$import.lean" ] && [[ $import != LlvmSubset ]]; then prove "$import" "$dir" || return; fi
-  done < <(sed -n 's/^import //p' "$tools/$proof.lean")
-  (cd "$tools" && LEAN_PATH="$dir:$lean_path" lean -o "$dir/$proof.olean" "$proof.lean")
+    if [[ $import != LlvmSubset ]] && { [ -f "$tools/$import.lean" ] || [ -n "$(source_of "$import")" ]; }; then prove "$import" "$dir" || return; fi
+  done < <(sed -n 's/^import //p' "$file")
+  (cd "$(dirname "$file")" && LEAN_PATH="$dir:$lean_path" lean -o "$dir/$module.olean" "$module.lean")
 }
 
 # question PROOF FOLDER MODULE [NOTE]: writes the answer about each theorem of the proof file.

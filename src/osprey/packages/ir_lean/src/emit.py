@@ -110,7 +110,7 @@ def instr_text(scope, op):
     if Ops.is_term(op):
         return Error(message=f"line {op.line}: terminator {op.name} is not the last operation of its block")
     else:
-        return located(op, Ops.instr(scope, op))
+        return located(op, andThen(Promises.shared(op), lambda _: Ops.instr(scope, op)))
 
 
 def end_text(scope, op):
@@ -158,7 +158,7 @@ def block_text(scope, blk):
 def function_text(fn, syms):
     """One function as a Lean `Func`."""
     scope = scope_of(fn.op, syms)
-    return andThen(Types.collect(body_blocks(fn.op), lambda blk: block_text(scope, blk), 0, []), lambda blocks: Success(value=("⟨[\n  " + join(blocks, ",\n  ") + "]⟩") if len(blocks) <= 5 else ("⟨" + lean_list(blocks, ",\n  ") + "⟩")))
+    return andThen(andThen(Promises.shared(fn.op), lambda _: Types.collect(body_blocks(fn.op), lambda blk: block_text(scope, blk), 0, [])), lambda blocks: Success(value=("⟨[\n  " + join(blocks, ",\n  ") + "]⟩") if len(blocks) <= 5 else ("⟨" + lean_list(blocks, ",\n  ") + "⟩")))
 
 
 def selected(fn, wanted):

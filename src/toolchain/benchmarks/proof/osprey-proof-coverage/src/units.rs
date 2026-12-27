@@ -136,13 +136,18 @@ pub fn c_library(repo: &Path, dir: &Path, gates: &[Gate]) -> Result<Report, Stri
         return Err(format!("{}: not a directory", dir.display()));
     }
     let reach = gate_reach(repo, gates)?;
-    let mut functions = Vec::new();
+    let (mut functions, mut callers) = (Vec::new(), Vec::new());
     for file in sorted_files(dir).into_iter().filter(|f| is_c_source(f)) {
-        let shown = relative(repo, &file);
-        for definition in c_source::definitions(&read(&file)?) {
+        let (shown, text) = (relative(repo, &file), read(&file)?);
+        if generated::is_written_c(&text) {
+            continue;
+        }
+        for definition in c_source::definitions(&text) {
             functions.push(c_function(&shown, definition, &reach));
         }
+        callers.push(file);
     }
+    functions.extend(generated::c(repo, dir, &callers)?);
     Ok(Report::new(relative(repo, dir), Kind::C, functions))
 }
 

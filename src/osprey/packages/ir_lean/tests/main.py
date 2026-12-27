@@ -163,6 +163,14 @@ def atomic(n):
     return lean('%0 = "llvm.atomicrmw"(%p, %v) <{alignment = 8 : i64, bin_op = ' + toString(n) + ' : i64, ordering = 6 : i64}> : (!llvm.ptr, i64) -> i64 ' + RET, RMW)
 
 
+def copied_cases():
+    """An argument passed as a copy: the callee may write to it and the caller must not see that."""
+    reason = "an argument passed as a copy (byval) is outside the subset"
+    each(["llvm.byval", "llvm.inalloca", "llvm.preallocated"], lambda kind: lean('%0 = "llvm.call"(%p) <{arg_attrs = [{llvm.align = 8 : i64, ' + kind + ' = i64}], ' + CALL + ', callee = @f}> : (!llvm.ptr) -> i64 ' + RET, ["i64 (ptr)", "%p: !llvm.ptr", "ptr"]), lambda kind: refused(reason, ["i64 (ptr)", "%p: !llvm.ptr", "ptr"]))
+    kept_apart = '"llvm.func"() <{arg_attrs = [{}, {llvm.byval = i64}], function_type = !llvm.func<i64 (i64, ptr)>, sym_name = "f"}> ({ ^bb0(%a: i64, %p: !llvm.ptr): "llvm.return"(%a) : (i64) -> () }) : () -> ()'
+    expect(translated(module([kept_apart]), [], False, False), "-- @f: REFUSED: " + reason + " | def fn0 : Func := ⟨[]⟩ | " + names("i64,ptr"))
+
+
 def binary_cases():
     """Every binary operation, then one outside the subset."""
     kinds = ["add", "sub", "mul", "and", "or", "xor", "shl", "lshr", "ashr", "srem", "udiv", "urem"]
@@ -482,6 +490,7 @@ def whole_bits_cases():
 
 def main():
     test("binary operations translate as the proof gates check them, one outside the subset refused", binary_cases)
+    test("an argument passed as a copy refuses the function and the call", copied_cases)
     test("every promise the compiler makes reaches the Lean instruction or refuses the operation", promise_cases)
     test("every cast translates with its source and target types", cast_cases)
     test("every icmp predicate translates; an unknown or missing one is refused", icmp_cases)

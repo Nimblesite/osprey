@@ -17,6 +17,12 @@ Arithmetic adds `Arith` to the effect row unless proved total. The row propagate
 | `intDiv` | MAY abort `DivideByZero`, `Overflow` | — |
 | `%` | MAY abort `RemainderByZero` | MAY abort `RemainderByZero` |
 
+### Integer operations — [ARITH-CHECKED-MATH]
+
+The compiler has one definition of each integer operation at each width, signed and unsigned: `checked_math.lean` in `osprey-codegen`. The build [writes its LLVM IR](../tooling/MathToCode.md#llvm-target-math-code-llvm), and every lowering of `+`, `-`, `*`, `intDiv`, `%`, unary `-` and the checked helpers calls it. The rule: for every pair of operands, a fault is reported exactly when the answer does not fit or the divisor is zero, and the answer is exact otherwise. For a divisor written as a number, `divisor_math.lean` decides which fault branch is left out: one that cannot happen for any dividend.
+
+Which operation answers which operator, and the branch on its fault, are written by hand and tested.
+
 ## `try` — [ARITH-CHECKED]
 
 ```osprey

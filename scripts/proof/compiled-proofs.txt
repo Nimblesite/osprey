@@ -13,7 +13,7 @@ bounds-phi-ir-lean | EmittedBoundsPhiMod | src/osprey/examples/proof/safety/boun
 bounded-intervals-ir-lean | EmittedBoundedIntervalsMod | src/osprey/examples/proof/safety/bounded_intervals arc | __osp_7x626f756e646564_6x426f756e6473_ __osp_7x626f756e646564_12x496e74657276616c4d617468_ __osp_13x626f756e6465645f70726f6f66_ | EmittedBoundedIntervals
 deadline-ir-lean | EmittedDeadlineMod | src/osprey/examples/proof/safety/deadline_poll.osp arc | --allow-declared spin __fiber_thunk_ __fiber_deadline_ timedSpin timedBoxed | EmittedDeadlineChecks
 deadline-gc | EmittedDeadlineMod | src/osprey/examples/proof/safety/deadline_poll.osp gc | --allow-declared spin __fiber_thunk_ __fiber_deadline_ timedSpin timedBoxed | EmittedDeadlineGcChecks
-tco-inline-ir-lean | EmittedTcoInlineMod | src/osprey/examples/proof/safety/tco_and_inline.osp arc | checkPos tailSumList tailGrowList tailCarried earlier predictRow aliasFold codedGuard atHelper scanViaHelper main | EmittedTcoAndInline
+tco-inline-ir-lean | EmittedTcoInlineMod | src/osprey/examples/proof/safety/tco_and_inline.osp arc | checkPos tailSumList tailGrowList tailCarried earlier predictRow aliasFold codedGuard atHelper scanViaHelper main | EmittedTcoAndInline EmittedTailSumList
 loop-records-ir-lean | EmittedLoopRecordsMod | src/osprey/examples/proof/safety/loop_records.osp arc | step bump run main | EmittedLoopRecords
 list-fusion-ir-lean | EmittedListFusionMod | src/osprey/examples/proof/safety/list_fusion.osp arc | sumFiltered sumMapped sumChain countFiltered tallyMapped main | EmittedListFusion
 short-circuit-ir-lean | EmittedShortCircuitMod | src/osprey/examples/proof/safety/short_circuit.osp arc | allAbove anyAbove osp.seq.Triple sameTriple main | EmittedShortCircuit
@@ -24,3 +24,4 @@ ownership-runtime-ir-lean | EmittedOwnRt | bin/memory_ownership.o | tracked_drop
 host-rules-ir-lean | EmittedHostRt | bin/file_runtime.o | osp_win_mode_bits osp_path_absent osp_random_count_ok osp_ffi_index_ok osp_ffi_valid_span osp_ffi_address_ok | EmittedHostRules
 fiber-ir-lean | EmittedRuntime | bin/fiber_runtime.o | held_init held_hold held_release | EmittedFiberLifetime
 deadline-runtime-ir-lean | EmittedDeadlineRt | bin/fiber_runtime.o | fiber_ticks_now fiber_ticks_from_ms fiber_ticks_to_ms fiber_deadline_from_budget fiber_cutoff_reached fiber_cutoff_remaining_ms fiber_shielded fiber_state_reached fiber_state_remaining_ms | EmittedDeadlineRuntime
+deadline-release-ir-lean | EmittedFiberRelease | bin/fiber_runtime.o | fiber_deadline_reached fiber_deadline_from_budget | EmittedDeadlineReached

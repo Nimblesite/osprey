@@ -22,6 +22,11 @@ src/toolchain/benchmarks/proof/tools/ProcessRulesProofs.lean | proof | src/toolc
 scripts/proof/process-rules-agree/Table.lean | tool | prints what Lean computes for each process rule, for the generated C to contradict | _test_process_rules_proofs
 src/toolchain/compiler/runtime/arc_count.lean | source | src/toolchain/compiler/runtime/memory_arc.c |
 src/toolchain/benchmarks/proof/tools/ArcCountProofs.lean | proof | src/toolchain/compiler/runtime/arc_count.lean | _test_arc_count_proofs
+src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean | source | src/toolchain/crates/osprey-codegen/src/arithmetic/checked.rs |
+src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean | source | src/toolchain/crates/osprey-codegen/src/arithmetic/checked.rs |
+src/toolchain/benchmarks/proof/tools/llvm_ops.lean | lemmas | llvm_ops | _test_checked_math_proofs
+src/toolchain/benchmarks/proof/tools/CheckedMathProofs.lean | proof | src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean | _test_checked_math_proofs
+src/toolchain/benchmarks/proof/tools/DivisorMathProofs.lean | proof | src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean | _test_divisor_math_proofs
 src/toolchain/benchmarks/proof/tools/Int64Facts.lean | lemmas | Int64Facts | _test_interval_proofs
 src/toolchain/benchmarks/proof/tools/IntervalMathProofs.lean | proof | src/osprey/packages/bounded/src/interval_math.lean | _test_interval_proofs
 src/toolchain/benchmarks/proof/tools/ScoreMathProofs.lean | proof | src/osprey/packages/overwatch/src/score_math.lean | _test_overwatch_proofs
@@ -30,6 +35,7 @@ src/toolchain/benchmarks/proof/tools/ScoreMathProofs.lean | proof | src/osprey/p
 src/toolchain/benchmarks/proof/tools/EmittedOwnership.lean | proof | scripts/proof/ir-lean.sh | _test_gate_ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedOwnershipStrings.lean | proof | scripts/proof/ir-lean.sh | _test_gate_ir-lean
 src/toolchain/benchmarks/proof/tools/OwnershipRecord.lean | proof | scripts/proof/ir-lean.sh | _test_gate_ir-lean
+src/toolchain/benchmarks/proof/tools/EmittedArcCount.lean | proof | scripts/proof/arc-ir-lean.sh | _audit_arc-step
 src/toolchain/benchmarks/proof/tools/EmittedArcRuntime.lean | proof | scripts/proof/arc-ir-lean.sh | _test_gate_arc-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedArcLiveCounters.lean | proof | scripts/proof/arc-ir-lean.sh | _audit_arc-counters
 src/toolchain/benchmarks/proof/tools/EmittedArcCodegen.lean | proof | scripts/proof/arc-codegen-ir-lean.sh | _test_gate_arc-codegen-ir-lean
@@ -47,7 +53,9 @@ src/toolchain/benchmarks/proof/tools/EmittedFiberLifetime.lean | proof | scripts
 src/toolchain/benchmarks/proof/tools/EmittedDeadlineChecks.lean | proof | scripts/proof/deadline-ir-lean.sh | _test_gate_deadline-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedDeadlineGcChecks.lean | proof | scripts/proof/deadline-ir-lean.sh | _audit_deadline-gc
 src/toolchain/benchmarks/proof/tools/EmittedDeadlineRuntime.lean | proof | scripts/proof/deadline-runtime-ir-lean.sh | _test_gate_deadline-runtime-ir-lean
+src/toolchain/benchmarks/proof/tools/EmittedDeadlineReached.lean | proof | scripts/proof/deadline-release-ir-lean.sh | _test_gate_deadline-release-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedTcoAndInline.lean | proof | scripts/proof/tco-inline-ir-lean.sh | _test_gate_tco-inline-ir-lean
+src/toolchain/benchmarks/proof/tools/EmittedTailSumList.lean | proof | scripts/proof/tco-inline-ir-lean.sh | _test_gate_tco-inline-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedLoopRecords.lean | proof | scripts/proof/loop-records-ir-lean.sh | _test_gate_loop-records-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedListFusion.lean | proof | scripts/proof/list-fusion-ir-lean.sh | _test_gate_list-fusion-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedShortCircuit.lean | proof | scripts/proof/short-circuit-ir-lean.sh | _test_gate_short-circuit-ir-lean

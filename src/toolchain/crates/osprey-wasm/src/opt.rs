@@ -55,7 +55,9 @@ fn small_functions(module: &mut Module) -> HashMap<String, Function> {
     let mut small = HashMap::new();
     for function in &mut module.functions {
         let size: usize = function.blocks.iter().map(|block| block.instrs.len()).sum();
-        let plain = !function.outlined && function.name != MAIN && size <= INLINE_LIMIT;
+        let plain = !function.outlined
+            && function.name != MAIN
+            && (function.inlined || size <= INLINE_LIMIT);
         if plain && !mentions(function).contains(&function.name) {
             drop(small.insert(function.name.clone(), function.clone()));
         }

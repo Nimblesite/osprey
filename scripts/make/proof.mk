@@ -267,9 +267,10 @@ _test_proof_guard:
 	cd $(PROOF_TOOLS) && bash $(abspath scripts/proof/proof-guard/audit.test.sh)
 
 # [CORRECT-BY-CONSTRUCTION] The Lean theorems about math that ships, checked by the pinned Lean: Overwatch's scores and the
-# interval rules of `@osprey/bounded`, and the compiler's own C record arithmetic and constant folding ([MATH-CODE-RUST]). Each imports the file
+# interval rules of `@osprey/bounded`, and the compiler's own C record arithmetic and constant folding ([MATH-CODE-RUST]), and the
+# checked arithmetic of every program ([MATH-CODE-LLVM]). Each imports the file
 # that the shipped code is generated from.
-.PHONY: _test_overwatch_proofs _test_interval_proofs _test_layout_proofs _test_fold_proofs _test_arc_count_proofs _test_list_rules_proofs _test_process_rules_proofs
+.PHONY: _test_overwatch_proofs _test_interval_proofs _test_layout_proofs _test_fold_proofs _test_checked_math_proofs _test_divisor_math_proofs _test_arc_count_proofs _test_list_rules_proofs _test_process_rules_proofs
 _test_overwatch_proofs:
 	bash scripts/proof/source-proofs.sh overwatch src/osprey/packages/overwatch/src/score_math.lean ScoreMathProofs.lean
 	$(call with_proofs,overwatch)/proof-guard.sh --audit _test_overwatch_proofs
@@ -292,6 +293,12 @@ _test_interval_proofs:
 _test_fold_proofs:
 	bash scripts/proof/source-proofs.sh fold src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean FoldMathProofs.lean Int64Facts.lean
 	$(call with_proofs,fold)/proof-guard.sh --audit _test_fold_proofs
+_test_checked_math_proofs:
+	bash scripts/proof/source-proofs.sh checked-math src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean CheckedMathProofs.lean llvm_ops.lean
+	$(call with_proofs,checked-math)/proof-guard.sh --audit _test_checked_math_proofs
+_test_divisor_math_proofs:
+	bash scripts/proof/source-proofs.sh divisor-math src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean DivisorMathProofs.lean llvm_ops.lean src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean CheckedMathProofs.lean
+	$(call with_proofs,divisor-math)/proof-guard.sh --audit _test_divisor_math_proofs
 _test_layout_proofs:
 	bash scripts/proof/source-proofs.sh layout src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean LayoutMathProofs.lean
 	$(call with_proofs,layout)/proof-guard.sh --audit _test_layout_proofs
@@ -331,11 +338,11 @@ _test_tictactoe_proof: $(PROOF_BATCH_TARGETS)
 # verification of emitted ownership, Perceus ARC runtime, ARC codegen, checked
 # arithmetic safety, and fiber lifetime code (requires mlir-translate & mlir-opt).
 # One target per gate, so CI splits them over jobs: make _test_gate_arc-ir-lean.
-IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean host-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean fiber-ir-lean deadline-ir-lean deadline-runtime-ir-lean tco-inline-ir-lean loop-records-ir-lean list-fusion-ir-lean short-circuit-ir-lean any-inside-ir-lean llvm-table runtime-table effect-function
+IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean host-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean fiber-ir-lean deadline-ir-lean deadline-runtime-ir-lean deadline-release-ir-lean tco-inline-ir-lean loop-records-ir-lean list-fusion-ir-lean short-circuit-ir-lean any-inside-ir-lean llvm-table runtime-table effect-function
 # The try-finally and deadline gates prove the garbage-collected build of their programs too. Each build is a module of the same
 # name in a folder of its own, so the guard questions those proofs apart. The ARC gate proves a second module, the
 # counters of live objects, which the guard questions apart too.
-PROOF_GC_AUDITS := _audit_try-finally-gc _audit_deadline-gc _audit_arc-counters
+PROOF_GC_AUDITS := _audit_try-finally-gc _audit_deadline-gc _audit_arc-counters _audit_arc-step
 # The slowest gates refuse their broken compilers in another CI job, so that each job stays under 15 minutes [CI-PHASES].
 PROOF_MUTANT_TARGETS := _test_mutants_ir-lean _test_mutants_arc-codegen-ir-lean
 .PHONY: $(IR_LEAN_GATES:%=_test_gate_%) $(PROOF_GC_AUDITS) $(PROOF_MUTANT_TARGETS)
@@ -395,6 +402,9 @@ _test_gate_deadline-ir-lean: $(PROOF_BATCH_TARGETS)
 _test_gate_deadline-runtime-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/deadline-runtime-ir-lean.sh "$(abspath $(BIN))"
 	$(call with_proofs,deadline-runtime-ir-lean/emitted)/proof-guard.sh --audit _test_gate_deadline-runtime-ir-lean EmittedDeadlineRt
+_test_gate_deadline-release-ir-lean: $(PROOF_BATCH_TARGETS)
+	bash scripts/proof/deadline-release-ir-lean.sh "$(abspath $(BIN))"
+	$(call with_proofs,deadline-release-ir-lean/emitted)/proof-guard.sh --audit _test_gate_deadline-release-ir-lean EmittedFiberRelease
 _test_gate_tco-inline-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/tco-inline-ir-lean.sh "$(abspath $(BIN))"
 	$(call with_proofs,tco-inline-ir-lean/emitted)/proof-guard.sh --audit _test_gate_tco-inline-ir-lean EmittedTcoInlineMod
@@ -416,6 +426,8 @@ _test_mutants_arc-codegen-ir-lean:
 	ARC_CODEGEN_PART=mutants bash scripts/proof/arc-codegen-ir-lean.sh "$(abspath $(BIN))"
 _audit_try-finally-gc: _test_gate_try-finally-ir-lean
 	$(call with_proofs,try-finally-ir-lean/gc)/proof-guard.sh --audit _audit_try-finally-gc EmittedTryFinallyMod
+_audit_arc-step: _test_gate_arc-ir-lean
+	$(call with_proofs,arc-ir-lean/emitted)/proof-guard.sh --audit _audit_arc-step EmittedArcStep
 _audit_arc-counters: _test_gate_arc-ir-lean
 	$(call with_proofs,arc-ir-lean/emitted)/proof-guard.sh --audit _audit_arc-counters EmittedArcCounters
 _audit_deadline-gc: _test_gate_deadline-ir-lean

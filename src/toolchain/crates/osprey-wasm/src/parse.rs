@@ -425,12 +425,29 @@ fn cast(cursor: &mut Cursor, dst: String, op: &str) -> Parsed<Instr> {
 fn extract(cursor: &mut Cursor, dst: String) -> Parsed<Instr> {
     let aggregate = typed(cursor)?.val;
     cursor.expect(',')?;
+    Ok(Instr::Extract {
+        dst,
+        aggregate,
+        index: field_index(cursor)?,
+    })
+}
+
+fn insert(cursor: &mut Cursor, dst: String) -> Parsed<Instr> {
+    let aggregate = typed(cursor)?.val;
+    cursor.expect(',')?;
+    let value = typed(cursor)?;
+    cursor.expect(',')?;
+    Ok(Instr::Insert {
+        dst,
+        aggregate,
+        index: field_index(cursor)?,
+        value,
+    })
+}
+
+fn field_index(cursor: &mut Cursor) -> Parsed<u32> {
     match cursor.bump() {
-        Some(Token::Number(text)) => Ok(Instr::Extract {
-            dst,
-            aggregate,
-            index: text.parse().map_err(|e| format!("`{text}`: {e}"))?,
-        }),
+        Some(Token::Number(text)) => text.parse().map_err(|e| format!("`{text}`: {e}")),
         other => Err(format!("expected a field index, found {other:?}")),
     }
 }
@@ -486,6 +503,7 @@ fn definition(cursor: &mut Cursor, dst: String) -> Parsed<Instr> {
             call: call(cursor)?,
         }),
         "extractvalue" => extract(cursor, dst),
+        "insertvalue" => insert(cursor, dst),
         _ if CASTS.contains(&op.as_str()) => cast(cursor, dst, &op),
         _ if BINARY.contains(&op.as_str()) => {
             let (ty, left, right) = two_operands(cursor)?;
@@ -686,6 +704,7 @@ fn top_level<'a>(
                 params,
                 blocks: blocks(lines)?,
                 outlined,
+                inlined: line.contains(" alwaysinline "),
             });
         }
         Some(Token::Word(word)) if word == "declare" => {

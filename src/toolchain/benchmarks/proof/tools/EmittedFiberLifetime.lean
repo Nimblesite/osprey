@@ -4,9 +4,9 @@
    Why not yet: a theorem counts only when the score tool passes it and two agents have signed it, and none here is signed
    ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
 /- [IR-LEAN-ATOMIC] [CONCURRENCY-FIBER-LIFETIME] [CONCURRENCY-CHANNEL-LIFETIME]
-   When a fiber or a channel is freed, compiled with inlining off.
+   When a fiber or a channel is freed, on the release build's IR.
    `EmittedRuntime` is generated on every run by scripts/proof/fiber-ir-lean.sh
-   from the fiber runtime as clang compiles it (`held_init`, `held_hold` and
+   from the fiber runtime as the release build compiles it (`held_init`, `held_hold` and
    `held_release` of handle_lifetime.h), so each statement is about those
    instructions, for every count at once.
 
@@ -32,12 +32,10 @@
    one `atomicrmw`, so threads that call at once make those steps in some order,
    but no theorem in this file is about threads.
 
-   NOT THE SHIPPED BUILD. `fiber_runtime.c` is compiled with the command that builds `bin/fiber_runtime.o` AND
-   INLINING OFF. In the archives `held_init`, `held_hold` and `held_release` have no IR of their own: they are
-   copied into their callers, and nothing here is about those callers.
-
-   The Linux and Windows archives are built with GCC and the macOS ones with Apple clang: nothing here is about
-   those.
+   The IR is what the release build's own command for `bin/fiber_runtime.o` makes (the three are `noinline`, so
+   they are functions there), with clang 21 for Linux. ASSUMED: the strict aliasing clang's !tbaa claims of this C.
+   The published Linux and Windows archives are built with GCC and the macOS ones with Apple clang: nothing here
+   is about those.
 
    TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
    tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
