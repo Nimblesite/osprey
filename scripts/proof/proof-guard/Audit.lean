@@ -435,8 +435,10 @@ def lemmas (known : Known) : IO Answer := do
   let mut faults := strangers.map fun name => s!"the library imports {name}, which the manifest lists as no proof and no library: nothing here questions it"
   let own := constants env modules
   for module in modules do faults := faults ++ (← axiomFaults env module (constants env [module]))
-  let libraries ← load (env.header.moduleNames.toList.filter fun name => !(modules ++ importers env modules).contains name)
-  let again ← rebuildAll libraries own own fun _ => .whole
+  -- A shipped source that stands on one lemma file can be under another, so it is built up again between them.
+  let between := importers env modules
+  let libraries ← load (env.header.moduleNames.toList.filter fun name => !(modules ++ between).contains name)
+  let again ← rebuildAll libraries (own ++ constants env between) own fun _ => .whole
   for module in modules do faults := faults ++ refusals module (constants env [module]) again
   return { faults, notes := [s!"the library holds {(theoremsOf env own).length} theorems in {modules.length} modules, all checked again"] }
 
