@@ -1,3 +1,5 @@
+🚨 **[INVARIANT: WHAT MAKES A PROOF REAL](../tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-)** 🚨
+
 # Dependent types [PROOF]
 
 **Status:** two dependent disciplines run today (`dependent` and `leanexport`), each a package, each checked by the same Osprey kernel, each tested end to end under GC, ARC and wasm32 by `make _test_disciplines`. No Osprey function's type mentions a value yet. The kernel and the Lean bridge they share are [spec 0055](0055-ProofKernelAndLeanBridge.md); the plug-in mechanism is [spec 0050](0050-TypeDisciplines.md).

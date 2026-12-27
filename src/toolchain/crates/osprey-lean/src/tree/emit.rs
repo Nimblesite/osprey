@@ -1,6 +1,6 @@
 //! Writes the enums and functions of a tree source.
 
-use super::types::{binder, item_of, part, Cx, Held, Scope};
+use super::types::{binder, part, Cx, Held, Scope};
 use super::{lists, loops, owned, refused, Inductive, Module, Pattern, Term, TreeStyle, Ty};
 use crate::refusal::Refusal;
 use crate::rust_names::spelled;
@@ -133,7 +133,10 @@ fn function(cx: &Cx<'_>, out: &mut Lines) -> Result<(), Refusal> {
     let def = cx.def;
     let again = loops::changing(def);
     let walk = lists::walk(def).filter(|_| again.is_none());
-    let walked = walk.as_ref().map(|walk| lists::changing(cx, walk));
+    let walked = walk.as_ref().map(|walk| {
+        let changes = walk.changes(def).into_iter();
+        changes.map(|(place, _)| place).collect()
+    });
     let changing = again.clone().or(walked).unwrap_or_default();
     let mut scope = Scope::default();
     let mut params = Vec::with_capacity(def.params.len());
@@ -255,20 +258,20 @@ impl Cx<'_> {
         let ty = self
             .type_of(scope, value)
             .ok_or_else(|| refused(self.def, "a `match` takes apart what does not say its type"))?;
-        if let (Some(taken), Some(item)) = (self.takes(scope, value, &ty, arms), item_of(&ty)) {
+        if let (Some(taken), Some(item)) = (self.takes(scope, value, &ty, arms), ty.item()) {
             return self.taking(scope, &taken, &item, out, body);
         }
         let (text, held) = self.taken_apart(scope, value, &ty)?;
-        if let [(pattern @ Pattern::Pair(..), arm)] = arms {
-            let (pattern, inner) = self.pattern(scope, pattern, &ty, held, arm)?;
+        if let [(shape @ Pattern::Pair(..), arm)] = arms {
+            let (pattern, inner) = self.pattern(scope, shape, &ty, held, arm)?;
             out.push(format!("let {pattern} = {text};"));
-            return body(&inner, arm, out);
+            return body(&inner.borrowing(value, shape), arm, out);
         }
         out.push(format!("match {text} {{"));
-        for (pattern, arm) in arms {
-            let (pattern, inner) = self.pattern(scope, pattern, &ty, held, arm)?;
+        for (shape, arm) in arms {
+            let (pattern, inner) = self.pattern(scope, shape, &ty, held, arm)?;
             out.push(format!("{pattern} => {{"));
-            body(&inner, arm, out)?;
+            body(&inner.borrowing(value, shape), arm, out)?;
             out.push("}");
         }
         out.push("}");
@@ -321,10 +324,8 @@ impl Cx<'_> {
             (Pattern::Word(value), Ty::Word) => Ok((value.to_string(), scope.clone())),
             (Pattern::Bool(value), Ty::Bool) => Ok((value.to_string(), scope.clone())),
             (Pattern::Text(value), Ty::Text) => Ok((format!("{value:?}"), scope.clone())),
-            (Pattern::Empty, Ty::List(_)) if ty.named_values().is_none() => {
-                Ok(("[]".to_owned(), scope.clone()))
-            }
-            (Pattern::Cons(first, rest), Ty::List(item)) if ty.named_values().is_none() => {
+            (Pattern::Empty, Ty::List(_)) => Ok(("[]".to_owned(), scope.clone())),
+            (Pattern::Cons(first, rest), Ty::List(item)) => {
                 let (first, scope) =
                     self.inner(scope, first, item, part(held, item, false), body)?;
                 let (rest, scope) = self.pattern(&scope, rest, ty, Held::Param, body)?;

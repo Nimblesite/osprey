@@ -1,3 +1,5 @@
+🚨 **[INVARIANT: WHAT MAKES A PROOF REAL](../tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-)** 🚨
+
 # Memory Management
 
 Memory reclamation is an implementation detail. Osprey source cannot select

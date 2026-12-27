@@ -1,3 +1,5 @@
+import sorted_map
+
 namespace holes.ConsOntoIf
 
 /-- The walk goes on inside the `if` behind the `::`, and once pushed to a list that was never declared. -/
@@ -5,6 +7,18 @@ def bug (flag : Bool) (xs : List UInt32) : List UInt32 :=
   match xs with
   | [] => []
   | x :: rest => x :: (if flag then bug false rest else bug true rest)
+
+/-- The same on a list of pairs, which keeps its order and a name that is there twice. -/
+def bugRows (flag : Bool) (rows : List (String × UInt32)) : List (String × UInt32) :=
+  match rows with
+  | [] => []
+  | row :: rest => row :: (if flag then bugRows false rest else bugRows true rest)
+
+/-- And on a map. -/
+def bugMap (flag : Bool) {before : Option String} (rows : Map UInt32 before) : Map UInt32 before :=
+  match rows with
+  | .empty => .empty
+  | .entry name x behind rest => .entry name x behind (if flag then bugMap false rest else bugMap true rest)
 
 def onMatch (flag : Bool) (xs : List UInt32) : List UInt32 :=
   match xs with

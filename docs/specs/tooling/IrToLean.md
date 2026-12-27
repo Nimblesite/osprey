@@ -1,8 +1,10 @@
+🚨 **[INVARIANT: WHAT MAKES A PROOF REAL](ProofGuard.md#-invariant-what-makes-a-proof-real-)** 🚨
+
 # IR to Lean [IR-LEAN]
 
 The IR to Lean framework turns the LLVM IR that the compiler emits into a Lean value, gives that value an executable meaning, and lets Lean check theorems about it. The design is meant to grow to every kind of IR the compiler emits.
 
-**Status: in progress. Every theorem named on this page is explanatory today and counts for nothing ([the rule](../../../AGENTS.md#agentsmd)).** The main gaps:
+**Status: in progress. Every theorem named on this page is explanatory today and counts for nothing ([the rule](ProofGuard.md#rules-proof-guard-rules)).** The main gaps:
 
 - The description of the C runtime (`callExt`) is written by hand and differs from the real runtime. It says that an allocation always succeeds.
 - The translator and the `LlvmSubset` rules are tested, not proven, and no theorem states them as assumptions.

@@ -1,3 +1,5 @@
+🚨 **[INVARIANT: WHAT MAKES A PROOF REAL](../tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-)** 🚨
+
 # Soft-Coded Output IR and Verified Multi-Target Comptime Emission [SOFT-IR]
 
 **Status:** **Normative specification; not yet implemented.** Delivery phases, prerequisites, and acceptance gates live in [the soft-coded IR and verified emitters plan](../../plans/targets/soft-coded-ir-and-verified-emitters.md) (`[SOFT-IR-PLAN]`). This specification defines required behavior; it does not claim implementation.

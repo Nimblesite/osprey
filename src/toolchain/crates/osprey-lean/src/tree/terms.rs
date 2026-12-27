@@ -16,6 +16,9 @@ const INFIX: &[(&str, Op, u8, u8)] = &[
     ("::", Op::Cons, 67, 67),
 ];
 
+/// The constructors of `Map` in `sorted_map.lean`.
+pub(super) const MAP: &[&str] = &["empty", "entry"];
+
 /// The words that end a term, or start one that is no argument without parentheses.
 const STOPS: &[&str] = &[
     "if",
@@ -129,9 +132,21 @@ impl Reader<'_> {
                 bound.extend(arguments);
                 Ok(Term::Call(name, bound))
             }
+            Term::Make(made, _) if made == "entry" => self.entry(arguments),
             Term::Make(name, _) => Ok(Term::Make(name, arguments)),
             _ => self.refuse(Code::UnexpectedToken, "only a name takes arguments"),
         }
+    }
+
+    /// `.entry name value behind rest`: an entry before the rest of a map. The proof that it may stand there is Lean's
+    /// business, so it is a name, and nothing else may read that name.
+    fn entry(&self, arguments: Vec<Term>) -> Result<Term, Refusal> {
+        let Ok([name, value, Term::Name(_), rest]) = <[Term; 4]>::try_from(arguments) else {
+            let fix = "an entry is `.entry name value behind rest`, where `behind` is the name of a proof";
+            return self.refuse(Code::UnsupportedTerm, fix);
+        };
+        let entry = Term::Pair(Box::new(name), Box::new(value));
+        Ok(Term::Binary(Op::Cons, Box::new(entry), Box::new(rest)))
     }
 
     fn starts_atom(&self) -> bool {
@@ -154,6 +169,7 @@ impl Reader<'_> {
         self.at += 1;
         match &token.tok {
             Tok::Text(text) => Ok(Term::Text(text.clone())),
+            Tok::Dot(name) if name == "empty" => Ok(Term::List(Vec::new())),
             Tok::Dot(name) => Ok(Term::Make(name.clone(), Vec::new())),
             Tok::Num(text) => self.word_literal(text).map(Term::Word),
             Tok::Ident(name) => Ok(named(name)),
@@ -199,6 +215,17 @@ impl Reader<'_> {
         while self.starts_atom() {
             fields.push(self.atomic_pattern()?);
         }
+        if name == "entry" {
+            // The third part is a proof: the name it gets stands for nothing in Rust.
+            let Ok([name, value, Pattern::Name(_) | Pattern::Any, rest]) =
+                <[Pattern; 4]>::try_from(fields)
+            else {
+                let fix = "an entry is taken apart as `.entry name value behind rest`";
+                return self.refuse(Code::UnsupportedTerm, fix);
+            };
+            let entry = Pattern::Pair(Box::new(name), Box::new(value));
+            return Ok(Pattern::Cons(Box::new(entry), Box::new(rest)));
+        }
         Ok(Pattern::Make(name, fields))
     }
 
@@ -208,6 +235,7 @@ impl Reader<'_> {
         };
         self.at += 1;
         match &token.tok {
+            Tok::Dot(name) if name == "empty" => Ok(Pattern::Empty),
             Tok::Dot(name) => Ok(Pattern::Make(name.clone(), Vec::new())),
             Tok::Text(text) => Ok(Pattern::Text(text.clone())),
             Tok::Num(text) => self.word_literal(text).map(Pattern::Word),

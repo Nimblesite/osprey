@@ -1,16 +1,6 @@
-# ⛔ WARNING: PROVE REAL BEHAVIOUR OR GET OUT ⛔
+🚨 **[INVARIANT: WHAT MAKES A PROOF REAL](docs/specs/tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-)** 🚨
 
-**WHAT MAKES A PROOF REAL. FAIL ONE AND IT SCORES ZERO:**
-
-- ✅ **FALSIFIABLE**
-- ✅ **LINKED TO CODE**
-- ❌ **VACUOUS / WEAK**
-
-**THE PROOF IS THE SPEC. CODE THAT DOESN'T MATCH IT HAS A BUG.**
-
-**TWO CATEGORIES PROVE SHIPPED CODE: it is generated from the proof, or the proof is about the IR really emitted. A HANDWRITTEN MODEL PROVES NOTHING.** The rules are stated once, in [PROOF-GUARD-RULES](docs/specs/tooling/ProofGuard.md#rules-proof-guard-rules). Follow them.
-
-**A CLAIM THAT ENFORCES NOTHING IS A LIE WITH A GREEN TICK. A SCORE WITHOUT ENFORCED BEHAVIOUR IS FAKE.**
+**THE PROOF IS THE SPEC. CODE THAT DOESN'T MATCH IT HAS A BUG.** Which proofs stay, and which are deleted, is stated once in [PROOF-GUARD-RULES](docs/specs/tooling/ProofGuard.md#rules-proof-guard-rules). Follow it.
 
 # AGENTS.md
 

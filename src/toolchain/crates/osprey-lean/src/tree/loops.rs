@@ -2,7 +2,7 @@
 
 use super::emit::{Arm, Lines};
 use super::types::{mentions, Cx, Held, Scope};
-use super::{lists, Def, Pattern, Term, Ty};
+use super::{lists, refused, Def, Pattern, Term, Ty};
 use crate::refusal::Refusal;
 use crate::rust_names::spelled;
 
@@ -70,7 +70,7 @@ pub(super) fn body(cx: &Cx<'_>, scope: &Scope, out: &mut Lines) -> Result<(), Re
     out.push("loop {");
     cx.branches(scope, &cx.def.body, out, &mut |scope, term, out| {
         if let Some(given) = arguments(cx.def, term) {
-            return next(cx, scope, changed(cx.def, given), out);
+            return next(cx, scope, given, changed(cx.def, given), out);
         }
         out.push(lists::leaving(&cx.own(scope, term, &cx.def.result)?));
         Ok(())
@@ -79,21 +79,26 @@ pub(super) fn body(cx: &Cx<'_>, scope: &Scope, out: &mut Lines) -> Result<(), Re
     Ok(())
 }
 
-/// Go on: the parameters that change take their new values, all at once.
+/// Go on with `given`: the parameters that change take their new values, all at once. One that stays the same is still
+/// read in the next round, so none of the others may take its value.
 pub(super) fn next<'t>(
     cx: &Cx<'_>,
     scope: &Scope,
+    given: &[Term],
     changed: impl Iterator<Item = (usize, &'t Term)>,
     out: &mut Lines,
 ) -> Result<(), Refusal> {
-    let changed: Vec<_> = changed.collect();
-    let scope = &scope.beside(changed.iter().map(|(_, argument)| *argument));
+    let scope = &scope.beside(given);
     let mut names = Vec::new();
     let mut values = Vec::new();
     for (place, argument) in changed {
         let Some((name, ty)) = cx.def.params.get(place) else {
             continue;
         };
+        if matches!(ty, Ty::Function(..)) {
+            let why = format!("it goes on with another function for `{name}`");
+            return Err(refused(cx.def, why));
+        }
         names.push(spelled(name));
         values.push(if cx.is_owned(&cx.def.name, place) {
             cx.own(scope, argument, ty)?
@@ -133,7 +138,7 @@ impl Cx<'_> {
             return None;
         };
         let place = self.def.params.iter().position(|(name, _)| name == list)?;
-        let changes = changing(self.def)?.contains(&place) && ty.named_values().is_none();
+        let changes = changing(self.def)?.contains(&place) && matches!(ty, Ty::List(_));
         let own = matches!(scope.find(list), Some((_, Held::Value)));
         let read = mentions(empty, list) || mentions(step, list);
         (changes && own && !read).then_some(Taken {

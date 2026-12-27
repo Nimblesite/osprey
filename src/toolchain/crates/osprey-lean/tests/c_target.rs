@@ -143,6 +143,31 @@ int main(void) {
     }
 }
 
+/// C leaves `>>` on a negative number to the compiler, and both of these fill in the sign, so no answer shows it. The text
+/// has to: a negative number is shifted as the unsigned complement that C does define.
+#[test]
+fn a_negative_number_is_never_shifted_right() {
+    let source = "def down (a b : Int64) : Int64 := a >>> b\n";
+    let lean = Lean::read("Signed.lean", source).expect("the fragment");
+    let style = CStyle {
+        prefix: "t_",
+        qualifier: "static",
+    };
+    let generated = lean.c(style).expect("shifts are in the fragment");
+    let shifts: Vec<&str> = generated
+        .lines()
+        .filter(|line| line.contains(">>"))
+        .map(str::trim)
+        .collect();
+    assert_eq!(
+        shifts,
+        [
+            "if (a >= 0) return a >> (b & 63);",
+            "return -(int64_t)(~(uint64_t)a >> (b & 63)) - 1;",
+        ]
+    );
+}
+
 /// Every way to put a read behind a test. The driver hands each one no cells at all when the test says no.
 const GUARDED: &str = "
 def both (cells : Int64 → Int64) (n cap : Int64) : Bool := n < cap && cells n == 7
