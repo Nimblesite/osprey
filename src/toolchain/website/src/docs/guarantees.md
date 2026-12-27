@@ -47,8 +47,8 @@ Each step below covers more inputs and asks more of the checker. Use the stronge
 | [Unit tests](/docs/testing/) | the examples you wrote | for those examples | no |
 | [Property tests](#property-tests-for-what-is-not-guaranteed-yet) | hundreds of generated inputs, shrunk to the smallest failure | for inputs it tries | no |
 | [Hunt for bugs](/docs/hunt/) | inputs a solver derives to reach each path | for paths it reaches in its budget | no |
-| **Guarantees** | every call across modules, and every handler, against the stated range | before the program runs | yes, for those calls and handlers |
-| [Formal verification](/docs/proofs/formal-verification/) | a theorem, checked step by step by a proof kernel | before the program runs | yes, for the theorem |
+| **Guarantees** | every call across modules, and every handler, against the stated range | before the program runs | yes, for those calls and handlers, if the checker is right: it is [tested, not proved](#how-the-checker-itself-is-checked) |
+| [Formal verification](/docs/proofs/formal-verification/) | a theorem, checked step by step by a proof kernel | before the program runs | only if the theorem is about the code that ships ([how to tell](/docs/proofs/formal-verification/#what-makes-a-proof-count)) |
 
 ```mermaid
 flowchart LR
@@ -370,9 +370,7 @@ When a promise becomes a guarantee, the property test stays: it finds a wrong pr
 
 A guarantee checker that is wrong lets bad programs through. The rules `bounded` uses are **tested, not proved**. [One test](https://github.com/Nimblesite/osprey/blob/main/src/osprey/packages/bounded/tests/rules.ospml) holds every rule to the numbers themselves: adding, subtracting, multiplying and dividing ranges, the built-in functions, and what a comparison tells the checker. It tries every pair of small ranges, and ranges that end at the smallest and the largest `int`, where an overflow must be refused.
 
-The **compiled code** for adding, subtracting and multiplying ranges also runs in Lean on chosen inputs ([EmittedBoundedIntervals.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/EmittedBoundedIntervals.lean)), by the method described in [how proofs check code](/docs/proofs/how-proofs-check-code/). Five deliberate bugs planted in the checker's source must each break one of those proofs, or CI goes red.
-
-A proof for *every* `int` is still missing. It is on [the list of what shipped code owes](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/proof-guard/owed.txt). Osprey's build stays red until each line there has a proof, or a test that fails when the code is broken.
+A proof for *every* `int` is still missing. It is on [the list of what shipped code owes](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/proof-guard/owed.txt).
 
 ## Limits today
 

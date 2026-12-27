@@ -697,7 +697,8 @@ test("Compare the compiled list proof with each broken instruction order @safari
       await page.keyboard.press("ArrowLeft");
       await expect(trace.getByRole("radio", { name })).toBeChecked();
     }
-    await expect(result).toContainText("Proved");
+    await expect(result).toContainText("Accepted");
+    await expect(page.locator("main")).toContainText("For explanatory value only");
     await expect(result).toContainText("Only the new list remains");
     await trace.locator("label").filter({ hasText: "Early free" }).click();
     await expect(result).toContainText("cannot read");

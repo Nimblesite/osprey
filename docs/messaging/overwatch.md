@@ -71,6 +71,6 @@ Keep each limit beside the claim it limits:
 - **A report needs a person.** It says what to look at and why. Never write that Overwatch settles anything by itself.
 - **"Undecided" is no finding.** Never add those functions to a number of overfits found.
 - **The embedding model runs on the same machine**, so making the vectors sends no source code away. **The judge does send** the function and its tests to the provider that is set: say so wherever the judge is turned on.
-- **The proofs cover the arithmetic: how hints are weighed, where a function ends and the order of its nearest tests**, not that a reported function is overfitted ([OVERWATCH-MATH](../specs/tooling/Overwatch.md#proofs-overwatch-math)).
+- **Never say that Overwatch is proven.** Its scoring arithmetic is generated from Lean and tested. The theorems beside it don't count until they are signed ([OVERWATCH-MATH](../specs/tooling/Overwatch.md#proofs-overwatch-math)).
 
 Update a claim whenever its implementation or measurement changes.

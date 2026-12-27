@@ -114,4 +114,4 @@ Write this into a file that you name with `--config`: a repository's own setting
 | `ui/`, `ext/` | The dashboard, and the controller of the VS Code extension |
 | `scripts/` | The CI gate, and the embedding model for a machine without one |
 
-`make _overwatch` builds the program and runs all suites under both memory managers, `make _overwatch-scan` scans this repository, and `make _test_overwatch_proofs` checks the proofs about [`src/score_math.lean`](src/score_math.lean).
+`make _overwatch` builds the program and runs all suites under both memory managers, `make _overwatch-scan` scans this repository, and `make _test_overwatch_proofs` checks the explanatory theorems about [`src/score_math.lean`](src/score_math.lean).
