@@ -8,6 +8,7 @@
 //! one of the Lean modules it proves names that function. A function the gate
 //! translates but no theorem names is not verified.
 
+use crate::any_input::{settled, Settled};
 use crate::manifest;
 use std::fs;
 use std::path::Path;
@@ -52,6 +53,8 @@ pub struct Gate {
     /// The text of every `theorem` in the Lean modules it proves, and of
     /// every declaration those theorems reach.
     pub theorems: String,
+    /// What those theorems settle for every input [PROOF-COVERAGE-ANY-INPUT].
+    pub settled: Vec<Settled>,
     /// Where its run writes the Lean `ir_lean` translated, relative to the
     /// repository root: `<out>/emitted/<Namespace>.lean`.
     pub emitted: String,
@@ -64,6 +67,15 @@ impl Gate {
         lean_names
             .iter()
             .any(|name| self.theorems.contains(&format!("«{name}»")))
+    }
+
+    /// Whether one of this gate's theorems settles a function of any of these
+    /// names, with parameters of these types, for every input.
+    #[must_use]
+    pub fn settles(&self, lean_names: &[String], types: &[String]) -> bool {
+        self.settled
+            .iter()
+            .any(|s| lean_names.contains(&s.name) && s.fits(types))
     }
 }
 
@@ -78,12 +90,13 @@ pub fn load(repo: &Path) -> Result<Vec<Gate>, String> {
     for name in run_scripts(&makefile) {
         let script = read(&repo.join(GATE_DIR).join(format!("{name}.sh")))?;
         if let Some(target) = target(&script).map_err(|e| format!("{name}.sh: {e}"))? {
-            let theorems = theorem_text(repo, &script).map_err(|e| format!("{name}.sh: {e}"))?;
+            let (theorems, settled) = theorem_text(repo, &script).map_err(|e| format!("{name}.sh: {e}"))?;
             let emitted = emitted_path(&script).map_err(|e| format!("{name}.sh: {e}"))?;
             gates.push(Gate {
                 name,
                 target,
                 theorems,
+                settled,
                 emitted,
             });
         }
@@ -221,19 +234,22 @@ fn program_memory(script: &str) -> Option<String> {
 
 /// Every `theorem` of the Lean modules the script proves (`prove_module`). Each
 /// has to be about emitted IR [PROOF-COVERAGE-KINDS]: a model is an error.
-fn theorem_text(repo: &Path, script: &str) -> Result<String, String> {
+fn theorem_text(repo: &Path, script: &str) -> Result<(String, Vec<Settled>), String> {
     let modules = proved_modules(script);
     if modules.is_empty() {
         return Err("no prove_module Lean module".to_owned());
     }
     let entries = manifest::load(repo)?;
     let mut text = String::new();
+    let mut found = Vec::new();
     for module in modules {
         let path = format!("{LEAN_DIR}/{module}.lean");
         manifest::require_ir_proof(&entries, &path)?;
-        text.push_str(&theorems(&read(&repo.join(path))?));
+        let lean = read(&repo.join(path))?;
+        text.push_str(&theorems(&lean));
+        found.extend(declarations(&lean).iter().filter_map(settled));
     }
-    Ok(text)
+    Ok((text, found))
 }
 
 /// The modules named by `prove_module`: a fixed `X.lean` in its definition, or
