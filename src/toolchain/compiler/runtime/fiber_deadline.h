@@ -54,6 +54,11 @@ static inline int64_t fiber_qpc_ticks_to_ms_ceil(uint64_t ticks, uint64_t freq) 
 #if !defined(OSPREY_FIBER_TEST_CLOCK) && (defined(__APPLE__) || defined(__linux__) || defined(_WIN32))
 typedef uint64_t FiberDeadline;
 
+// [ERR-DEADLINE] A clock that cannot be read ends every timed wait: it reads as
+// the latest tick there is, so each cutoff has passed, and a cutoff set from it
+// is 0, which has passed too. Neither can be a real read: 2^64-1 ns is 584 years.
+#define FIBER_CLOCK_FAILED UINT64_MAX
+
 #if defined(__APPLE__) && defined(__aarch64__)
 // Apple silicon reads the generic timer directly (~0.3 ns against ~5 ns for
 // mach_continuous_time), so a timed fiber's per-back-edge poll stays cheap.
@@ -109,7 +114,7 @@ static inline uint64_t fiber_ticks_now(void) {
   struct timespec now;
   return clock_gettime(CLOCK_MONOTONIC, &now) == 0
              ? (uint64_t)now.tv_sec * 1000000000ULL + (uint64_t)now.tv_nsec
-             : 0;
+             : FIBER_CLOCK_FAILED;
 }
 
 static inline uint64_t fiber_ticks_from_ms(int64_t ms) {
@@ -124,8 +129,7 @@ static inline int64_t fiber_ticks_to_ms(uint64_t ticks) {
 #else // _WIN32
 static inline uint64_t fiber_ticks_now(void) {
   LARGE_INTEGER count;
-  QueryPerformanceCounter(&count);
-  return (uint64_t)count.QuadPart;
+  return QueryPerformanceCounter(&count) ? (uint64_t)count.QuadPart : FIBER_CLOCK_FAILED;
 }
 
 static inline uint64_t fiber_qpc_freq(void) {
@@ -148,8 +152,12 @@ static inline int64_t fiber_ticks_to_ms(uint64_t ticks) {
 }
 #endif
 
-static inline FiberDeadline fiber_deadline_from_budget(int64_t budget_ms) {
+// Never inlined: it stays a function of its own in the archive, which is what
+// the proof of it is about.
+static __attribute__((noinline, unused)) FiberDeadline
+fiber_deadline_from_budget(int64_t budget_ms) {
   uint64_t now = fiber_ticks_now();
+  if (now == FIBER_CLOCK_FAILED) return 0;
   uint64_t add = fiber_ticks_from_ms(budget_ms);
   return add > UINT64_MAX - now ? UINT64_MAX : now + add;
 }
