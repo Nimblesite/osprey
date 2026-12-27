@@ -18,7 +18,6 @@ module="$(basename "$SOURCE" .lean)"
 ELAN_TOOLCHAIN="$(cat "$ROOT/src/toolchain/benchmarks/proof/tools/lean-toolchain")"
 export ELAN_TOOLCHAIN
 cd "$ROOT"
-rm -rf "$OUT" && mkdir -p "$OUT"
 
 planted() {
   local name="$1" program="$2" dir="$OUT/$1"
@@ -38,12 +37,18 @@ planted() {
   echo "REJECT $name"
 }
 
-count=0
+# One break, planted by the run below.
+if [[ $# -gt 4 ]]; then planted "$5" "$6"; exit; fi
+
+rm -rf "$OUT" && mkdir -p "$OUT"
+list="$OUT/breaks"
 while IFS='|' read -r name program; do
   name="$(echo "$name" | xargs)"
   [[ -z "$name" || "$name" == \#* ]] && continue
-  planted "$name" "$(echo "$program" | sed -E 's/^ +//; s/ +$//')"
-  count=$((count + 1))
-done < "$BREAKS"
+  printf '%s\0%s\0' "$name" "$(echo "$program" | sed -E 's/^ +//; s/ +$//')"
+done < "$BREAKS" > "$list"
+count=$(($(tr -cd '\0' < "$list" | wc -c) / 2))
 [[ $count -gt 0 ]] || { echo "FAIL: $4 plants no break" >&2; exit 1; }
+# As many at once as there are processors, each in its own folder.
+xargs -0 -n 2 -P "$(getconf _NPROCESSORS_ONLN)" bash "$ROOT/scripts/proof/source-breaks.sh" "$1" "$2" "$3" "$4" < "$list"
 echo "$2: $count planted breaks, each refused by $3"

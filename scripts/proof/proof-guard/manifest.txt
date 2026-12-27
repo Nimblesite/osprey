@@ -52,6 +52,12 @@ src/toolchain/benchmarks/proof/tools/ArcCountProofs.lean | proof | src/toolchain
 scripts/proof/arc-count-agree/Table.lean | tool | prints what Lean computes for each rule of a block's count, for the generated C to contradict | _test_arc_count_proofs
 src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean | source | src/toolchain/crates/osprey-codegen/src/arithmetic/checked.rs |
 src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean | source | src/toolchain/crates/osprey-codegen/src/arithmetic/checked.rs |
+src/toolchain/crates/osprey-codegen/src/expr/compare_code.lean | source | src/toolchain/crates/osprey-codegen/src/expr/operators.rs |
+src/toolchain/crates/osprey-codegen/src/expr/ast_node.lean | source | src/toolchain/crates/osprey-codegen/build.rs |
+src/toolchain/crates/osprey-lean/src/decimal.lean | lemmas | decimal | _test_compare_code_proofs
+src/toolchain/benchmarks/proof/tools/LineReader.lean | lemmas | LineReader | _test_compare_code_proofs
+src/toolchain/benchmarks/proof/tools/CompareCodeProofs.lean | proof | src/toolchain/crates/osprey-codegen/src/expr/compare_code.lean | _test_compare_code_proofs
+scripts/proof/compare-lines-agree/Table.lean | tool | prints what the reader of the comparison proofs answers for each emitted line, for LLVM to contradict | _test_compare_code_proofs
 src/toolchain/crates/osprey-codegen/src/arithmetic/wide_math.lean | source | src/toolchain/crates/osprey-codegen/src/arithmetic/wide.rs |
 src/toolchain/crates/osprey-codegen/src/list_cursor/cursor_math.lean | source | src/toolchain/crates/osprey-codegen/src/list_cursor.rs |
 src/toolchain/benchmarks/proof/tools/ListCursorMathProofs.lean | proof | src/toolchain/crates/osprey-codegen/src/list_cursor/cursor_math.lean | _test_list_cursor_math_proofs
@@ -170,6 +176,7 @@ src/toolchain/crates/osprey-lean/tests/tree_holes/agree/operator_shown.lean | fi
 src/toolchain/crates/osprey-lean/tests/tree_holes/agree/pair_argument.lean | fixture | scripts/proof/tree-holes.sh |
 src/toolchain/crates/osprey-lean/tests/tree_holes/agree/pair_match.lean | fixture | scripts/proof/tree-holes.sh |
 src/toolchain/crates/osprey-lean/tests/tree_holes/agree/shown_parts.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/agree/signed_numbers.lean | fixture | scripts/proof/tree-holes.sh |
 src/toolchain/crates/osprey-lean/tests/tree_holes/agree/truth_compared.lean | fixture | scripts/proof/tree-holes.sh |
 src/toolchain/crates/osprey-lean/tests/tree_holes/refused/another_function.lean | fixture | scripts/proof/tree-holes.sh |
 src/toolchain/crates/osprey-lean/tests/tree_holes/refused/applied_twice.lean | fixture | scripts/proof/tree-holes.sh |
@@ -183,6 +190,7 @@ src/toolchain/crates/osprey-lean/tests/tree_holes/refused/list_fn_as_map.lean | 
 src/toolchain/crates/osprey-lean/tests/tree_holes/refused/list_given_as_map.lean | fixture | scripts/proof/tree-holes.sh |
 src/toolchain/crates/osprey-lean/tests/tree_holes/refused/map_put.lean | fixture | scripts/proof/tree-holes.sh |
 src/toolchain/crates/osprey-lean/tests/tree_holes/refused/map_reversed.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/refused/number_shown_by_to_string.lean | fixture | scripts/proof/tree-holes.sh |
 src/toolchain/crates/osprey-lean/tests/tree_holes/refused/option_field.lean | fixture | scripts/proof/tree-holes.sh |
 src/toolchain/crates/osprey-lean/tests/tree_holes/refused/primed_name.lean | fixture | scripts/proof/tree-holes.sh |
 src/toolchain/crates/osprey-lean/tests/tree_holes/refused/rebound_parameter.lean | fixture | scripts/proof/tree-holes.sh |

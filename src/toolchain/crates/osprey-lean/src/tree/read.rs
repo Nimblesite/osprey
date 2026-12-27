@@ -226,6 +226,7 @@ impl Reader<'_> {
         }
         Ok(match self.plain()?.as_str() {
             "UInt32" => Ty::Word,
+            "Int64" => Ty::Number,
             "Bool" => Ty::Bool,
             "String" => Ty::Text,
             name => Ty::Named(name.to_owned()),

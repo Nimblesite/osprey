@@ -904,13 +904,13 @@ jobs:
       # checked by the pinned Lean on every run, not only where someone remembers to.
       - name: Lean checks the proofs of the generated math
         if: ${{ matrix.part == 'Lean speed gate' }}
-        run: make _test_overwatch_proofs _test_interval_proofs _test_interval_hull_proofs _test_type_rules_proofs _test_positivity_proofs _test_layout_proofs _test_fold_proofs _test_list_cursor_math_proofs _test_checked_math_proofs _test_exact_arithmetic_proofs _test_divisor_math_proofs _test_wide_math_proofs _test_arc_count_proofs _test_list_rules_proofs _test_process_rules_proofs _test_process_table_proofs _test_host_rules_proofs _test_deadline_rules_proofs _test_wait_rules_proofs _test_channel_rules_proofs _test_gpu_fault_rules_proofs
+        run: make _test_overwatch_proofs _test_interval_proofs _test_interval_hull_proofs _test_type_rules_proofs _test_positivity_proofs _test_layout_proofs _test_fold_proofs _test_list_cursor_math_proofs _test_checked_math_proofs _test_exact_arithmetic_proofs _test_divisor_math_proofs _test_compare_code_proofs _test_wide_math_proofs _test_arc_count_proofs _test_list_rules_proofs _test_process_rules_proofs _test_process_table_proofs _test_host_rules_proofs _test_deadline_rules_proofs _test_wait_rules_proofs _test_channel_rules_proofs _test_gpu_fault_rules_proofs
 
       # [MATH-CODE-RUST-AGREES] [MATH-CODE-TREE-AGREES] [MATH-CODE-LLVM] The generator is not proved: Lean and the
       # generated Rust and IR answer the same on every compared input, and a planted change is caught.
       - name: Generated Rust and LLVM IR agree with Lean
         if: ${{ matrix.part == 'Lean speed gate' }}
-        run: make _test_rust_agrees_with_lean _test_c_agrees_with_lean _test_trees_agree_with_lean _test_llvm_agrees_with_lean
+        run: make _test_rust_agrees_with_lean _test_c_agrees_with_lean _test_trees_agree_with_lean _test_llvm_agrees_with_lean _test_compare_lines
 
       # [PROOF-KERNEL-NAMES] [PROOF-KERNEL-ATTACK] A kernel that goes by a name can be
       # talked into proving False, and a change to it that brings no attack is unreviewed.

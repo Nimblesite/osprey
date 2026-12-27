@@ -38,10 +38,12 @@ def mixed (seed i : Nat) : Nat :=
   (h ^^^ (h >>> 31)) * 2685821657736338717 % 18446744073709551616 >>> 9
 
 def words : Array Nat := #[0, 1, 2, 3, 7, 4294967294, 4294967295]
-def texts : Array String := #["a", "b", "any", "", "B", "a b", "9", "10", "é", "\uffff", "𝒳"]
+/-- Bit patterns of `Int64`: small ones, both ends and the sign's neighbours. -/
+def numbers : Array Nat := #[0, 1, 9, 10, 42, 9223372036854775807, 9223372036854775808, 9223372036854775809, 18446744073709551606, 18446744073709551615]
+def texts : Array String := #["==", "!=", "<", "<=", ">", ">=", "a", "b", "any", "", "B", "a b", "9", "10", "é", "\uffff", "𝒳"]
 
 inductive Shape where
-  | word | flag | text
+  | word | number | flag | text
   | list (item : Expr) | map (value : Expr) | option (item : Expr) | pair (a b : Expr)
   | own (info : InductiveVal)
   | function (from_ to : Expr)
@@ -51,6 +53,7 @@ def shape (type : Expr) : MetaM Shape := do
   if type.isArrow then return .function type.bindingDomain! type.bindingBody!
   match type.getAppFnArgs with
   | (``UInt32, _) => return .word
+  | (``Int64, _) => return .number
   | (``Bool, _) => return .flag
   | (``String, _) => return .text
   | (``List, #[item]) => return .list item
@@ -98,6 +101,7 @@ partial def sample (cfg : Cfg) (type : Expr) (seed deep : Nat) : MetaM Expr := d
   let part := fun (type : Expr) (i : Nat) => sample cfg type (mixed seed (i + 1)) (deep - 1)
   match ← shape type with
   | .word => return mkApp (mkConst ``UInt32.ofNat) (mkNatLit words[pick % words.size]!)
+  | .number => return mkApp (mkConst ``Int64.ofBitVec) (mkApp2 (mkConst ``BitVec.ofNat) (mkNatLit 64) (mkNatLit numbers[pick % numbers.size]!))
   | .flag => return mkConst (if pick % 2 == 0 then ``true else ``false)
   | .text => return mkStrLit texts[pick % texts.size]!
   | .list item => mkListLit item (← (List.range size).mapM (part item))
@@ -119,6 +123,7 @@ partial def sample (cfg : Cfg) (type : Expr) (seed deep : Nat) : MetaM Expr := d
 partial def rustType (cfg : Cfg) (type : Expr) : MetaM String := do
   match ← shape type with
   | .word => return "u32"
+  | .number => return "i64"
   | .flag => return "bool"
   | .text => return "String"
   | .list item => return s!"Vec<{← rustType cfg item}>"
@@ -143,6 +148,12 @@ partial def entriesOf (value : Expr) : MetaM (List (String × Expr)) := do
   | (``Map.empty, _) => return []
   | _ => throwError "no map: {value}"
 
+/-- The signed number that an `Int64` holds. -/
+def signed (value : Expr) : MetaM Int := do
+  let bits ← mkAppM ``BitVec.toNat #[← mkAppM ``Int64.toBitVec #[value]]
+  let some n ← evalNat (← whnfD bits) | throwError "no number: {value}"
+  return (BitVec.ofNat 64 n).toInt
+
 def number (value : Expr) : MetaM Nat := do
   let some n ← evalNat (← whnfD (← mkAppM ``UInt32.toNat #[value])) | throwError "no word: {value}"
   return n
@@ -153,6 +164,7 @@ def quoted (text : String) : String := s!"t({text.quote})"
 partial def rustValue (cfg : Cfg) (type value : Expr) : MetaM String := do
   match ← shape type with
   | .word => return toString (← number value)
+  | .number => return toString (← signed value)
   | .flag => return toString ((← whnfR value).isConstOf ``true)
   | .text => match ← whnfR value with
     | .lit (.strVal text) => return quoted text

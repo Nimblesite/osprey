@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/compiler/runtime/arc_count.lean b/src/toolchain/compiler/runtime/arc_count.lean
+index 79101fd6..b8142c87 100644
+--- a/src/toolchain/compiler/runtime/arc_count.lean
++++ b/src/toolchain/compiler/runtime/arc_count.lean
+@@ -14,7 +14,7 @@ def counted (rc : Int64) : Bool := 0 < rc
+ 
+ /-- The count after one more owner; the largest count turns the block immortal. -/
+ def dup (rc : Int64) : Int64 :=
+-  if rc <= 0 then rc else if rc == 2147483647 then -1 else rc + 1
++  if rc <= 0 then rc else if rc == 2147483647 then -1 else rc + 2
+ 
+ /-- The count after an owner lets go. -/
+ def drop (rc : Int64) : Int64 :=

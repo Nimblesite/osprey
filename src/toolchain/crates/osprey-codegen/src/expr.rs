@@ -187,7 +187,7 @@ fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
             left,
             right,
             position,
-        } => with_position(cg, *position, |cg| gen_binary(cg, op, left, right)),
+        } => with_position(cg, *position, |cg| gen_binary(cg, expr, op, left, right)),
         Expr::Unary { op, operand } => gen_unary(cg, op, operand),
         Expr::Call {
             function,

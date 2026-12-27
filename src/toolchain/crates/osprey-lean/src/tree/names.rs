@@ -9,7 +9,7 @@ use crate::rust_names::{spelled, unusable};
 const WRITTEN: &[&str] = &["out", "longer"];
 
 /// What `value.method` and a call mean before any definition does.
-const BUILT_IN: &[&str] = &["contains", "isEmpty", "lookup", "toString"];
+const BUILT_IN: &[&str] = &["contains", "decimal", "isEmpty", "lookup", "toString"];
 
 /// Refuse the first definition of `module` that binds a name which already means something.
 pub(super) fn check(module: &Module) -> Result<(), Refusal> {

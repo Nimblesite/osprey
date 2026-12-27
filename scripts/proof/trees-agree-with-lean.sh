@@ -29,7 +29,7 @@ if [ -n "${PLANT:-}" ]; then
   ! cmp -s "$OUT/generated.rs.bak" "$OUT/generated.rs" || { echo "FAIL: $PLANT changes nothing" >&2; exit 2; }
 fi
 
-lean -o "$OUT/sorted_map.olean" src/toolchain/crates/osprey-lean/src/sorted_map.lean
+for file in sorted_map decimal; do lean -o "$OUT/$file.olean" "src/toolchain/crates/osprey-lean/src/$file.lean"; done
 LEAN_PATH="$OUT" lean -o "$OUT/TreeAgree.olean" "$HERE/TreeAgree.lean"
 for file in "$@" "$source"; do LEAN_PATH="$OUT" lean -o "$OUT/$(stem "$file").olean" "$file"; done
 {
