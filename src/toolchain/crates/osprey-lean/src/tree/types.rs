@@ -42,6 +42,17 @@ impl Scope {
         all
     }
 
+    /// This scope inside a closure, which may run again: it takes no value from around it.
+    pub(super) fn captured(&self) -> Self {
+        let mut all = self.clone();
+        for (_, ty, held) in &mut all.0 {
+            if *held == Held::Value && !ty.copied() {
+                *held = Held::Shared;
+            }
+        }
+        all
+    }
+
     /// This scope where `pattern` borrows from the value of `name`, so nothing may take that value.
     pub(super) fn borrowing(mut self, name: &Term, pattern: &Pattern) -> Self {
         for (known, ty, held) in &mut self.0 {
@@ -66,9 +77,19 @@ pub(super) struct Cx<'a> {
     pub(super) style: TreeStyle<'a>,
     /// The parameters that take their value, by definition and place.
     pub(super) owned: &'a [(String, usize)],
+    /// Whether nothing around the term says its type to Rust, so an empty list and a large number have to.
+    pub(super) alone: bool,
 }
 
 impl Cx<'_> {
+    /// This definition where Rust learns the type of a term only from the term.
+    pub(super) fn alone(&self) -> Self {
+        Self {
+            alone: true,
+            ..*self
+        }
+    }
+
     /// The Rust name of Lean's inductive type `name`.
     pub(super) fn type_name<'a>(&'a self, name: &'a str) -> &'a str {
         let given = self.style.names.iter().find(|(lean, _)| *lean == name);

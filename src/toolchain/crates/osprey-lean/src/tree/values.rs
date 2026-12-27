@@ -31,6 +31,10 @@ impl Cx<'_> {
             Term::Name(name) => self.own_name(scope, name, ty),
             Term::Text(text) if text.is_empty() => Ok("String::new()".to_owned()),
             Term::Text(text) => Ok(format!("{text:?}.to_owned()")),
+            // Rust takes a number for an `i32` where nothing says that it is another.
+            Term::Word(value) if self.alone && i32::try_from(*value).is_err() => {
+                Ok(format!("{value}_u32"))
+            }
             Term::Word(value) => Ok(value.to_string()),
             Term::Bool(value) => Ok(value.to_string()),
             Term::Make(name, parts) => self.make(scope, name, parts, ty),
@@ -123,6 +127,7 @@ impl Cx<'_> {
             module: self.module,
             style: self.style,
             owned: self.owned,
+            alone: self.alone,
         };
         inner.answer(scope, term, out)
     }
@@ -156,6 +161,7 @@ impl Cx<'_> {
         let owned = items.iter().map(|term| self.own(scope, term, item));
         let owned = owned.collect::<Result<Vec<_>, _>>()?.join(", ");
         Ok(match items {
+            [] if self.alone => format!("Vec::<{}>::new()", self.owned_type(item)),
             [] => "Vec::new()".to_owned(),
             _ => format!("vec![{owned}]"),
         })
@@ -249,7 +255,7 @@ impl Cx<'_> {
         params: &[Ty],
         result: &Ty,
     ) -> Result<String, Refusal> {
-        let mut inner = scope.clone();
+        let mut inner = scope.captured();
         let mut written = Vec::with_capacity(names.len());
         for (name, ty) in names.iter().zip(params) {
             let held = if ty.copied() {
@@ -327,11 +333,17 @@ impl Cx<'_> {
     }
 
     /// `term` in front of a method call.
-    fn receiver(&self, scope: &Scope, term: &Term, ty: &Ty) -> Result<String, Refusal> {
-        match term {
-            Term::Name(name) => Ok(spelled(name)),
-            _ => Ok(operand(term, self.own(scope, term, ty)?)),
+    pub(super) fn receiver(&self, scope: &Scope, term: &Term, ty: &Ty) -> Result<String, Refusal> {
+        if let Term::Name(name) = term {
+            return Ok(spelled(name));
         }
+        let text = self.alone().own(scope, term, ty)?;
+        Ok(match term {
+            Term::Not(_) => format!("({text})"),
+            // A `{ … }` in front of a method would end the statement.
+            Term::Binary(Op::Append, ..) if *ty != Ty::Text => format!("({text})"),
+            _ => side(term, text),
+        })
     }
 
     fn binary(
@@ -455,16 +467,25 @@ impl Cx<'_> {
             .or_else(|| self.type_of(scope, right))
             .ok_or_else(|| refused(self.def, "a comparison does not say its type"))?;
         let symbol = if op == Op::Eq { "==" } else { "!=" };
-        let side = |term: &Term| {
-            let text = self.borrow(scope, term, &ty)?;
-            let part = matches!(term, Term::Name(name) if scope.find(name).is_some_and(|(_, held)| held != Held::Param));
-            Ok(if ty == Ty::Text && part {
+        let part = |term: &Term| {
+            let text = self.alone().borrow(scope, term, &ty)?;
+            let held = matches!(term, Term::Name(name) if scope.find(name).is_some_and(|(_, held)| held != Held::Param));
+            Ok(if ty == Ty::Text && held {
                 format!("{}.as_str()", text.trim_start_matches('&'))
             } else {
-                operand(term, text)
+                side(term, text)
             })
         };
-        Ok(format!("{} {symbol} {}", side(left)?, side(right)?))
+        Ok(format!("{} {symbol} {}", part(left)?, part(right)?))
+    }
+}
+
+/// `text`, which says `term`, beside a comparison or in front of a method. Rust reads no comparison beside another one,
+/// and binds both tighter than `&&` and `||`.
+fn side(term: &Term, text: String) -> String {
+    match term {
+        Term::Binary(Op::Or | Op::And | Op::Eq | Op::Ne, ..) => format!("({text})"),
+        _ => operand(term, text),
     }
 }
 
