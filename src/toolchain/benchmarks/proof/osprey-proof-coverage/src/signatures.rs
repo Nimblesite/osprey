@@ -8,9 +8,10 @@
 //! A session id in a commit is only a claim. It stops careless and stale
 //! signatures, and nobody who sets out to lie. The breaks carry the weight.
 
+use crate::answers;
 use crate::evidence;
 use crate::gates::{self, read, Gate};
-use crate::generated::without_comments;
+use crate::generated::{stem, without_comments};
 use crate::manifest::{self, Entry};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
@@ -19,7 +20,8 @@ use std::process::{Command, Stdio};
 
 /// What a line that refuses theorems begins with.
 const REFUSED: &str = "# refused:";
-/// `proof file#theorem | function | signer | proof hash | code hash | break | input`.
+/// `proof file#theorem | function | signer | proof hash | code hash | break | input`,
+/// and `| adds: ...` for a theorem that the tool takes for its definition written again.
 pub const SIGNATURES: &str = "scripts/proof/proof-guard/signatures.txt";
 /// The folder of the patches that signers break the code with.
 const BREAKS: &str = "scripts/proof/proof-guard/signed-breaks/";
@@ -27,6 +29,10 @@ const BREAKS: &str = "scripts/proof/proof-guard/signed-breaks/";
 /// `false` or why the theorem survived, the hash of the broken code, and the types
 /// of the function's parameters, which the run reads from the function.
 pub const APPLIED: &str = "target/proof/breaks/signed.txt";
+/// What the last field of a signature begins with when it says what the theorem adds.
+const ADDS: &str = "adds:";
+/// Why a signature without that field is void for some theorems [PROOF-GUARD-RESTATES].
+const RESTATES: &str = "the theorem looks like its definition written again, and the signature does not say what it adds";
 /// How many agents have to sign.
 const NEEDED: usize = 2;
 /// What a session id starts with, in a commit and in a signature.
@@ -49,6 +55,8 @@ pub struct Signature {
     pub patch: String,
     /// The arguments for which the patch changes the answer.
     pub input: String,
+    /// What the theorem says that the code does not say itself, in the signer's words.
+    adds: Option<String>,
     line: String,
 }
 
@@ -133,7 +141,15 @@ impl Book {
         }
         let signed = Signed::of(repo, entry, gates)?;
         let applied = applied(repo)?;
+        let restates = answers::restates(repo, stem(&entry.path), theorem)?;
         for one in signatures {
+            if restates && one.adds.is_none() {
+                standing.why.push(format!(
+                    "the signature of {} is void: {RESTATES}",
+                    one.signer
+                ));
+                continue;
+            }
             match signed.fault(repo, one, &applied)? {
                 Err(why) => standing
                     .why
@@ -248,7 +264,11 @@ fn refusals(line: &str) -> Vec<(String, String)> {
 
 fn signature(line: &str) -> Result<Signature, String> {
     let fields: Vec<&str> = line.split(" | ").map(str::trim).collect();
-    let [theorem, function, signer, proof_hash, code_hash, patch, input] = fields.as_slice() else {
+    let (fields, adds) = match fields.split_last() {
+        Some((last, before)) if last.starts_with(ADDS) => (before, last.strip_prefix(ADDS)),
+        _ => (fields.as_slice(), None),
+    };
+    let [theorem, function, signer, proof_hash, code_hash, patch, input] = fields else {
         return Err(format!("{SIGNATURES}: not `proof file#theorem | function | signer | proof hash | code hash | break | input`: {line}"));
     };
     if !signer.starts_with(SESSION) {
@@ -270,6 +290,10 @@ fn signature(line: &str) -> Result<Signature, String> {
         code_hash: own(code_hash),
         patch: own(patch),
         input: own(input),
+        adds: adds
+            .map(str::trim)
+            .filter(|a| !a.is_empty())
+            .map(str::to_owned),
         line: line.to_owned(),
     })
 }
