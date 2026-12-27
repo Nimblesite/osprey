@@ -363,7 +363,7 @@ Hardens every unproved boundary, closes the source-to-LLVM-IR optimization & tru
 
 Three more kinds of promise, each a package beside `@osprey/bounded` and none of them a type. 🛑 [TYPES-DISCIPLINE-STRUCTURAL](../../specs/language/0050-TypeDisciplines.md#the-existing-language-is-untouched-types-discipline-no-harm) binds every item: structural typing keeps every rule it has, with no exception, and an item that needs one is dropped.
 
-🛑 **Correct by construction.** The rules of each package (how units multiply, how a secret spreads, how costs add up) are one Lean definition with its theorems, and the checker's code is generated from it with [MATH-CODE](../../specs/tooling/MathToCode.md). A part that can't be generated is hard linked to its theorem through the IR of the checker that ships ([IR-LEAN](../../specs/tooling/IrToLean.md)).
+🛑 **Correct by construction.** The rules of each package (how units multiply, how a secret spreads, how costs add up) are one Lean definition with its laws, and the checker's code is generated from it with [MATH-CODE](../../specs/tooling/MathToCode.md). A part that can't be generated is hard linked to those laws through the IR of the checker that ships ([IR-LEAN](../../specs/tooling/IrToLean.md)).
 
 ### Checklist
 

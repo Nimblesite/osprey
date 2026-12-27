@@ -320,9 +320,9 @@ The `[MEM-REUSE-FIELD]` row shows why the rule may not name a shape. A fold whos
 
 #### One definition of the rule [MEM-REUSE-RULE]
 
-Reuse is correct by construction. Whether a block may be reused is a small question about a count, a layout word and two sizes, so it is written once, in Lean, with its safety theorems beside it. The C the runtime runs and the Rust the compiler runs are generated from that definition, and a build whose copy differs from the generator's output fails. Nobody writes the rule a second time by hand.
+Reuse is correct by construction. Whether a block may be reused is a small question about a count, a layout word and two sizes, so it is to be written once, in Lean, with its safety laws beside it. The C the runtime runs and the Rust the compiler runs are generated from that definition, and a build whose copy differs from the generator's output fails. Nobody writes the rule a second time by hand.
 
-What can't be generated, such as the code that moves fields and the pass that pairs an old value with a new one, is hard linked: the theorem is about the IR the shipped compiler emitted or the runtime was compiled to ([IR-LEAN](../tooling/IrToLean.md)), and a changed instruction makes it fail. A theorem about a separate model of that code does not count.
+What can't be generated, such as the code that moves fields and the pass that pairs an old value with a new one, is hard linked: its laws are checked on the IR the shipped compiler emitted or the runtime was compiled to ([IR-LEAN](../tooling/IrToLean.md)), and a changed instruction makes the check fail. A separate model of that code does not count.
 
 #### How reuse is checked [MEM-REUSE-CHECK]
 
