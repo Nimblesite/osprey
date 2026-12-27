@@ -1,6 +1,6 @@
 # Proof kernel, Lean bridge, dependent disciplines, Mathlib and the proof workbench
 
-**Open issues:** 🔴 [#946](https://github.com/Nimblesite/osprey/issues/946) the kernel accepts a proof of False · [#347](https://github.com/Nimblesite/osprey/issues/347) proof kernel and plan open records · [#463](https://github.com/Nimblesite/osprey/issues/463) `synth_proof`: reflect DynamicsMath, EqMath and Channels · [#573](https://github.com/Nimblesite/osprey/issues/573) coverage campaign: IR proofs for 49 proof programs · [#429](https://github.com/Nimblesite/osprey/issues/429) workbench lessons: caret stays at 0
+**Open issues:** 🔴 [#956](https://github.com/Nimblesite/osprey/issues/956) Osprey can't prove its own code · 🔴 [#946](https://github.com/Nimblesite/osprey/issues/946) the kernel accepts a proof of False · [#347](https://github.com/Nimblesite/osprey/issues/347) proof kernel and plan open records · [#463](https://github.com/Nimblesite/osprey/issues/463) `synth_proof`: reflect DynamicsMath, EqMath and Channels · [#573](https://github.com/Nimblesite/osprey/issues/573) coverage campaign: IR proofs for 49 proof programs · [#429](https://github.com/Nimblesite/osprey/issues/429) workbench lessons: caret stays at 0
 
 Contract: [spec 0055](../../specs/language/0055-ProofKernelAndLeanBridge.md) · [spec 0049](../../specs/language/0049-DependentTypesAndProofs.md) · [spec 0050](../../specs/language/0050-TypeDisciplines.md) · [spec 0051](https://github.com/Nimblesite/osprey-native/blob/main/docs/specs/applications/0051-ProofWorkbench.md) · [spec 0052](https://github.com/Nimblesite/osprey-native/blob/main/docs/specs/applications/0052-WorkbenchLessons.md) · [MATH-CODE](../../specs/tooling/MathToCode.md) · [IR-LEAN](../../specs/tooling/IrToLean.md).
 
@@ -9,6 +9,16 @@ Contract: [spec 0055](../../specs/language/0055-ProofKernelAndLeanBridge.md) · 
 📍 **Paths that start `osprey-native/` or `perception/` are in [Nimblesite/osprey-native](https://github.com/Nimblesite/osprey-native) or [Nimblesite/perception](https://github.com/Nimblesite/perception), not here ([REPO-SPLIT-NATIVE-APPS]).** Those items are fixed and tested in that repository; this plan tracks them until its own plan does.
 
 Close the proof stack end to end: the kernel checks the pinned Lean core and Mathlib from `.lean` source without a Lean executable; other type systems plug in beside it as disciplines; production formulas are written in Osprey and their properties, and the compiler's own output, are checked by the kernel; and the workbench authors, checks and teaches proofs on every host. Lean compatibility is never a precondition for another discipline, no timing gates CI, and no verdict is reported unless the Lean toolchain or Osprey's front end gave it.
+
+## Osprey proves its own code [PROOF-SELF]
+
+Proof and code both written in Osprey, the code generated from the proof, checked by Osprey's kernel and independently by Lean ([#956](https://github.com/Nimblesite/osprey/issues/956)). Lean stays in use until then. First milestone: checked 64-bit add. In order:
+
+- [ ] `dependent` reads definitions as well as `theorem` lines, with 64-bit integers, their literals and checked add. Acceptance: checked add and a false statement about it, where only the false one is refused. [PROOF-SOURCE-SURFACE]
+- [ ] Enough proof steps to prove checked add returns the true sum or reports a fault (computation and rewriting before general tactics). Acceptance: the kernel accepts that proof with no axiom.
+- [ ] The compiler ships code generated from that definition, so the theorem is about what runs. Acceptance: a source edit that breaks the theorem fails the build. [PROOF-ERASE] [CORRECT-BY-CONSTRUCTION]
+- [ ] Lean checks the same proof independently. Acceptance: the exported theorem passes in Lean, and a tampered one is refused.
+- [ ] Then inductive types and tactics, and the next shipped function. The wider work is in [mathematics in, Osprey out](#mathematics-in-osprey-out-math-code) and [milestone 2](#milestone-2-author-proofs-from-lean-source-tactics-and-search-proof-source-stages-proof-completion-automation).
 
 ## Stabilize: retire the English proof format and the speed gate [WORKBENCH-NO-ENGLISH]
 

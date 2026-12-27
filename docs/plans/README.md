@@ -60,6 +60,7 @@ Take the first open one before anything in the table below. Each was run on 29 r
 
 | # | Workstream | Why it comes here | Plan | Factory scope |
 | --- | --- | --- | --- | --- |
+| 0 | [Osprey proves its own code](proofs/proof-kernel-lean-bridge-and-mathlib.md#osprey-proves-its-own-code-proof-self) | User priority: we depend on Lean until it can ([#956](https://github.com/Nimblesite/osprey/issues/956)) | [proof kernel](proofs/proof-kernel-lean-bridge-and-mathlib.md#osprey-proves-its-own-code-proof-self) | `/factory 8 hard docs/plans/proofs/proof-kernel-lean-bridge-and-mathlib.md#osprey-proves-its-own-code-proof-self` |
 | 1 | [Circuit breaker](#1-circuit-breaker) | CI proves nothing about three products; four other plans wait on it | [packages and split repositories](delivery/packages-and-split-repositories.md) | `/factory 4 hard #561` |
 | 2 | [Memory safety and soundness](#2-memory-safety-and-soundness) | Use-after-free, escapes and crashes beat everything (AGENTS.md) | [safety/](safety/) | `/factory 4 hard docs/plans/safety/memory-safety-and-compile-time-ownership.md` |
 | 2a | [In-place memory reuse](#2a-in-place-memory-reuse) | Overdue, user priority: ARC frees a block and allocates the same block again on every record, union and list step | [memory safety](safety/memory-safety-and-compile-time-ownership.md#in-place-reuse-mem-reuse) | `/factory 8 hard docs/plans/safety/memory-safety-and-compile-time-ownership.md#in-place-reuse-mem-reuse` |
