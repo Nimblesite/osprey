@@ -130,6 +130,12 @@ fn again(items: List<int>) -> int = match items {   // div: `rest` is the whole 
 
 Proved in [`RecursionDescentProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/RecursionDescentProofs.lean) and [`GapResolutionProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/GapResolutionProofs.lean) (`descending_recursion_terminates`, `whole_parameter_call_never_returns`, `per_call_parameter_choice_loops`, mutant `gap7-whole-call-descends`).
 
+## How many fibers and channels [CONCURRENCY-HANDLES]
+
+A program can create any number of fibers and channels over its life. A fiber costs memory only while something can still await it or it is still running ([CONCURRENCY-FIBER-LIFETIME]): a program that spawns and awaits in a loop runs in constant memory, however many fibers it makes. A channel costs memory only while something can still name it ([CONCURRENCY-CHANNEL-LIFETIME](#channel-lifetime-concurrency-channel-lifetime)): a few hundred bytes plus its buffer (the runtime tests fail above 512 bytes for a channel of one word), given back when its last handle dies.
+
+A fiber's thread ends when the fiber does, whether or not it is awaited. When the system has no thread left to give, `spawn` runs the body on the spawning thread instead, and the fiber has finished when `spawn` returns. A body that then waits for its spawner blocks for ever.
+
 ## Fibers on several cores [CONCURRENCY-MULTICORE]
 
 Native fibers run at the same time on different cores, and fibers that share nothing MUST NOT wait for each other. A program that splits its work over four free cores finishes in about a quarter of the time, whether the work is arithmetic or builds values.
@@ -154,12 +160,6 @@ What may still wait, and on what:
 | A channel or an awaited fiber | the other side | the same |
 
 A program's meaning does not depend on the number of cores: values are immutable, handler state changes in turns, and deterministic mode stays sequential.
-
-## How many fibers and channels [CONCURRENCY-HANDLES]
-
-A program can create any number of fibers and channels over its life. A fiber costs memory only while something can still await it or it is still running ([CONCURRENCY-FIBER-LIFETIME]): a program that spawns and awaits in a loop runs in constant memory, however many fibers it makes. A channel costs memory only while something can still name it ([CONCURRENCY-CHANNEL-LIFETIME](#channel-lifetime-concurrency-channel-lifetime)): a few hundred bytes plus its buffer (the runtime tests fail above 512 bytes for a channel of one word), given back when its last handle dies.
-
-A fiber's thread ends when the fiber does, whether or not it is awaited. When the system has no thread left to give, `spawn` runs the body on the spawning thread instead, and the fiber has finished when `spawn` returns. A body that then waits for its spawner blocks for ever.
 
 ## Fiber lifetime [CONCURRENCY-FIBER-LIFETIME]
 
