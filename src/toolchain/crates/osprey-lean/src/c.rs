@@ -6,10 +6,12 @@
 //! sums, differences and products are computed on the unsigned words, so they
 //! wrap and are never undefined behaviour, even where the build traps on
 //! signed overflow. A quotient rounds toward zero, is `0` by zero and wraps
-//! for the least `Int64` by `-1`. `&&` and `||` are written `&` and `|`: every
-//! operand is a `bool` or a comparison, so each is `0` or `1`, no operand has
-//! an effect or can fail, and the answer is the same without a branch.
+//! for the least `Int64` by `-1`. `&&` and `||` are written `&` and `|`, which
+//! need no branch: every operand is a `bool` or a comparison, so each is `0`
+//! or `1`, and only a read of a cell can fail. When the right side reads one,
+//! they stay `&&` and `||`, so C reads it only where Lean's answer needs it.
 
+use crate::c_lazy::Bound;
 use crate::c_names::{check, spelled};
 use crate::c_types::{tail_type, Scope};
 use crate::model::{Def, Expr, Module, Op, Record, Tail, Ty};
@@ -57,6 +59,8 @@ pub(crate) struct Cx<'a> {
     pub(crate) def: &'a Def,
     pub(crate) signed: bool,
     pub(crate) style: CStyle<'a>,
+    /// The names that stand for C text ([`crate::c_lazy`]).
+    pub(crate) bound: Vec<Bound<'a>>,
 }
 
 /// The C source of `module`, or the first definition the target cannot hold.
@@ -89,6 +93,7 @@ pub(crate) fn emit(file: &str, module: &Module, style: CStyle<'_>) -> Result<Str
                 def,
                 signed,
                 style,
+                bound: Vec::new(),
             },
         )?);
     }
@@ -221,45 +226,29 @@ fn definition(file: &str, cx: &Cx<'_>) -> Result<String, Refusal> {
         "{} {result} {name}({list}) {{\n",
         cx.style.qualifier
     )]);
-    unread(def).for_each(|name| out.extend([format!("{INDENT}(void){};\n", spelled(name))]));
-    let mut scope = Scope::of(def);
-    block(cx, &def.body, 1, &mut scope, &mut out)?;
+    let mut body = String::new();
+    block(cx, &def.body, 1, &mut Scope::of(def), &mut body)?;
+    // C builds refuse a parameter left unmentioned.
+    let read = |name: &str| {
+        def.body
+            .any(&|part| matches!(part, Expr::Name(found) if found == name))
+    };
+    for (name, _) in &def.params {
+        let c = spelled(name);
+        if !read(name) || !holds(&body, &c) {
+            out.extend([format!("{INDENT}(void){c};\n")]);
+        }
+    }
+    out.push_str(&body);
     out.push_str("}\n");
     Ok(out)
 }
 
-/// The parameters the body never reads: C builds refuse one left unmentioned.
-fn unread(def: &Def) -> impl Iterator<Item = &str> {
-    def.params
-        .iter()
-        .map(|(name, _)| name.as_str())
-        .filter(|name| !tail_reads(&def.body, name))
-}
-
-fn tail_reads(tail: &Tail, name: &str) -> bool {
-    match tail {
-        Tail::Expr(expr) => expr_reads(expr, name),
-        Tail::If(test, yes, no) => {
-            expr_reads(test, name) || tail_reads(yes, name) || tail_reads(no, name)
-        }
-        Tail::Let(_, value, body) => tail_reads(value, name) || tail_reads(body, name),
-    }
-}
-
-fn expr_reads(expr: &Expr, name: &str) -> bool {
-    match expr {
-        Expr::Name(read) => read == name,
-        Expr::Call(_, args) => args.iter().any(|arg| expr_reads(arg, name)),
-        Expr::Not(inner) => expr_reads(inner, name),
-        Expr::Binary(_, left, right) => expr_reads(left, name) || expr_reads(right, name),
-        Expr::Field(base, _) => expr_reads(base, name),
-        Expr::Record(_, fields) => fields.iter().any(|(_, value)| expr_reads(value, name)),
-        Expr::Read(cells, number) => expr_reads(cells, name) || expr_reads(number, name),
-        Expr::Store(cells, slot, value) => [cells, slot, value]
-            .into_iter()
-            .any(|part| expr_reads(part, name)),
-        Expr::Num(_) | Expr::Int(_) | Expr::Bool(_) => false,
-    }
+/// Whether the C text `body` holds the name `name`.
+fn holds(body: &str, name: &str) -> bool {
+    let word = |letter: char| letter.is_ascii_alphanumeric() || letter == '_';
+    body.split(|letter| !word(letter))
+        .any(|found| found == name)
 }
 
 /// The statements of a body: its bindings and branches, each ending in a `return`.
@@ -275,6 +264,13 @@ fn block<'a>(
         Tail::Expr(Expr::Record(index, fields)) if crate::cells::stores(fields) => {
             crate::cells::answer(cx, *index, fields, depth, out)?;
         }
+        Tail::Expr(Expr::Record(index, fields)) => {
+            let value = record_value(cx, Ty::Record(*index), fields)?;
+            out.extend([format!("{pad}return {value};\n")]);
+        }
+        Tail::Expr(Expr::Call(callee, arguments)) => {
+            out.extend([format!("{pad}return {};\n", call(cx, callee, arguments)?)]);
+        }
         Tail::Expr(expr) => out.extend([format!("{pad}return {};\n", show(cx, expr)?)]),
         Tail::If(test, yes, no) => {
             out.extend([format!("{pad}if {} {{\n", condition(cx, test)?)]);
@@ -284,6 +280,10 @@ fn block<'a>(
         }
         Tail::Let(name, value, body) => {
             let ty = tail_type(cx, scope, value)?;
+            if cx.waits(name, value, body) {
+                scope.bind(name, ty);
+                return block(&cx.with(name, value)?, body, depth, scope, out);
+            }
             let text = value_of(cx, value)?;
             out.extend([format!(
                 "{pad}const {} {} = {text};\n",
@@ -297,18 +297,34 @@ fn block<'a>(
     Ok(())
 }
 
-/// An `if`'s test in its one pair of parentheses. A binary term brings its
-/// own, and clang refuses an equality in two (`-Wparentheses-equality`).
+/// An `if`'s test in its one pair of parentheses. Some terms bring their own,
+/// and clang refuses an equality in two (`-Wparentheses-equality`).
 fn condition(cx: &Cx<'_>, test: &Expr) -> Result<String, Refusal> {
     let shown = show(cx, test)?;
-    Ok(match test {
-        Expr::Binary(..) => shown,
-        _ => format!("({shown})"),
+    Ok(if enclosed(&shown) {
+        shown
+    } else {
+        format!("({shown})")
     })
 }
 
-/// A `let` value as one C expression: an `if` is a conditional expression.
-fn value_of(cx: &Cx<'_>, tail: &Tail) -> Result<String, Refusal> {
+/// Whether the first parenthesis of `text` opens it and closes at its end.
+fn enclosed(text: &str) -> bool {
+    let mut depth = 0_usize;
+    let closes = text.char_indices().find_map(|(at, letter)| {
+        depth = match letter {
+            '(' => depth + 1,
+            ')' => depth.saturating_sub(1),
+            _ => depth,
+        };
+        (depth == 0).then_some(at)
+    });
+    text.starts_with('(') && closes == text.len().checked_sub(1)
+}
+
+/// A body or a `let` value as one C expression: an `if` is a conditional
+/// expression, and a `let` name stands for its value.
+pub(crate) fn value_of<'a>(cx: &Cx<'a>, tail: &'a Tail) -> Result<String, Refusal> {
     match tail {
         Tail::Expr(expr) => show(cx, expr),
         Tail::If(test, yes, no) => Ok(format!(
@@ -317,7 +333,7 @@ fn value_of(cx: &Cx<'_>, tail: &Tail) -> Result<String, Refusal> {
             value_of(cx, yes)?,
             value_of(cx, no)?
         )),
-        Tail::Let(..) => Err(refused(cx.def, "a `let` value binds a name of its own")),
+        Tail::Let(name, value, body) => value_of(&cx.with(name, value)?, body),
     }
 }
 
@@ -327,19 +343,30 @@ pub(crate) fn show(cx: &Cx<'_>, term: &Expr) -> Result<String, Refusal> {
         Expr::Num(_) => Err(refused(cx.def, "it holds a `Float` literal")),
         Expr::Int(value) => literal(cx, *value),
         Expr::Bool(value) => Ok(value.to_string()),
-        Expr::Name(name) => Ok(spelled(name)),
+        Expr::Name(name) => {
+            let text = cx.bound(name).map(|bound| bound.text.clone());
+            Ok(text.unwrap_or_else(|| spelled(name)))
+        }
         Expr::Not(operand) => Ok(format!("!{}", show(cx, operand)?)),
         Expr::Field(base, field) => Ok(format!("{}.{}", show(cx, base)?, spelled(field))),
+        Expr::Record(..) if cx.reads(term) => {
+            let why = "it reads a cell into a record that is not its whole answer";
+            Err(refused(cx.def, why))
+        }
         Expr::Record(index, fields) => record_value(cx, Ty::Record(*index), fields),
         Expr::Read(cells, number) => Ok(format!("{}[{}]", show(cx, cells)?, show(cx, number)?)),
         Expr::Store(..) => {
             let why = "it stores a cell anywhere but in a field of the record it answers";
             Err(refused(cx.def, why))
         }
-        Expr::Call(callee, arguments) => call(cx, callee, arguments),
+        Expr::Call(callee, arguments) => {
+            cx.only_whole(callee)?;
+            call(cx, callee, arguments)
+        }
         Expr::Binary(Op::Div, ..) => Err(refused(cx.def, "it divides `Float` values")),
         Expr::Binary(op, left, right) => {
             let symbol = match op {
+                Op::And | Op::Or if cx.reads(right) => op.written().0,
                 Op::And => "&",
                 Op::Or => "|",
                 other => other.written().0,
@@ -400,6 +427,9 @@ fn call(cx: &Cx<'_>, callee: &str, arguments: &[Expr]) -> Result<String, Refusal
             return Err(refused(cx.def, &format!("it calls `{other}`")));
         }
         other => {
+            if let Some(text) = cx.in_place(other, arguments)? {
+                return Ok(text);
+            }
             let known = cx.module.defs.iter().find(|def| def.name == other);
             if known.and_then(constant).is_some() {
                 return Ok(macro_name(cx, other));

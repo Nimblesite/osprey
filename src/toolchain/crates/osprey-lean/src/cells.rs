@@ -11,7 +11,9 @@
 //! writes that cell in place. Lean still holds the old row afterwards and C
 //! does not, so a store stands only where nothing can read the old row again:
 //! as a field of the record a definition answers. Every other field is worked
-//! out first, then the cell is written, then the record is returned.
+//! out first, then the cell is written, then the record is returned. No other
+//! field may be a row, and a call of such a definition is the whole answer of
+//! the one that makes it, so nothing after the write can name the old row.
 
 use crate::c::{c_type, refused, show, Cx, INDENT};
 use crate::c_names::spelled;
@@ -128,6 +130,10 @@ pub(crate) fn answer(
             let (slot, value) = (show(cx, slot)?, show(cx, value)?);
             write = Some(format!("{pad}{local}[{slot}] = {value};\n"));
             show(cx, cells)?
+        } else if *ty == Ty::Cells {
+            let why =
+                "it stores a cell and answers a second row beside it, which may be the same one";
+            return Err(refused(cx.def, why));
         } else {
             show(cx, value)?
         };

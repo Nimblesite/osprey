@@ -88,11 +88,22 @@ def stored (cells : Int64 → Int64) (slot value other : Int64) : Int64 :=
   if other == slot then value else cells other
 ```
 
-Given all but its last argument it is the row with one cell changed, and C writes that cell in place. Lean still holds the old row afterwards and C does not, so a store stands only as a field of the record that a definition answers: every other field is worked out first, then the cell is written, then the record is returned. Anywhere else it is refused. Only the C target writes cells.
+Given all but its last argument it is the row with one cell changed, and C writes that cell in place. Lean still holds the old row afterwards and C does not, so the generator refuses every use that could tell them apart:
 
-Lean's row has a word for every number and C's has as many as were allocated. A source with cells therefore owes a theorem that every number it reads or writes is inside the row (`every_cell_inside_buffer` for the channel), and its caller must not use a record again after handing it to a definition that stores.
+- A store stands only as a field of the record that a definition answers, and no other field of that record is a row. Every other field is worked out first, then the cell is written, then the record is returned.
+- A call of a definition that stores, itself or through another, is the whole answer of the definition that makes it: never a `let` value, an argument, an operand or a field.
 
-**Status:** `channel_rules.lean` ships `put`, `take` and `front` this way, and `scripts/proof/channel-rules-agree` compares them with Lean on real arrays. `c_cases.lean` doesn't cover cells yet.
+C reads a cell only where Lean's answer needs it:
+
+- `&&` and `||` stay `&&` and `||` when the right side reads a cell, itself or through a call. Otherwise they are `&` and `|`, which need no branch.
+- A `let` value or an argument that reads a cell is worked out early only when every path needs it. Otherwise the C works it out where its name is used, and writes the called definition's body in place of the call.
+- A record with a field that reads a cell stands only as a whole answer, and so does a call of a definition that answers a record and reads cells. That record's fields are all read, used or not.
+
+Only the C target writes cells.
+
+Lean's row has a word for every number and C's has as many as were allocated. A source with cells therefore owes a theorem that every number it reads or writes is inside the row (`every_cell_inside_buffer` for the channel), and the hand-written C that calls it must not use a record again after handing it to a definition that stores.
+
+**Status:** `channel_rules.lean` ships `put`, `take` and `front` this way, and `scripts/proof/channel-rules-agree` compares them with Lean on real arrays. `c_target.rs` runs each way to put a read behind a test with no cells at all when the test says no, and `refusals.rs` holds each refusal.
 
 ### Trees, lists and strings [MATH-CODE-TREE]
 

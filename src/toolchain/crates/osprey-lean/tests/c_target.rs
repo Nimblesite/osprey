@@ -97,16 +97,80 @@ fn expected() -> String {
     out
 }
 
-/// The program made of `generated` and the driver, built by `compiler` with
+/// Every way to put a read behind a test. The driver hands each one no cells at all when the test says no.
+const GUARDED: &str = "
+def both (cells : Int64 → Int64) (n cap : Int64) : Bool := n < cap && cells n == 7
+def either (cells : Int64 → Int64) (n cap : Int64) : Bool := n >= cap || cells n == 7
+def cell (cells : Int64 → Int64) (n : Int64) : Int64 := cells n
+def called (cells : Int64 → Int64) (n cap : Int64) : Bool := n < cap && (n < 0 || cell cells n == 7)
+def early (cells : Int64 → Int64) (n cap : Int64) : Int64 :=
+  let got := cells n
+  if n < cap then got + got else 0
+def joined (cells : Int64 → Int64) (n cap : Int64) : Bool :=
+  let got := cells n
+  let same := got == 7
+  n < cap && same
+def checked (n cap got : Int64) : Int64 :=
+  let more := got + 1
+  if n < cap then more else 0
+def handed (cells : Int64 → Int64) (n cap : Int64) : Int64 := checked n cap (cells n)
+def twice (cells : Int64 → Int64) (n cap : Int64) : Int64 :=
+  if checked n cap (cell cells n) == 8 then 1 else checked n cap (cells n) - 1
+def ignored (n got : Int64) : Int64 := n
+def dropped (cells : Int64 → Int64) (n cap : Int64) : Int64 := ignored cap (cells n)
+def wanted (cells : Int64 → Int64) (n cap : Int64) : Int64 :=
+  let got := cells n
+  if got < cap then got else cap
+";
+
+const GUARDED_DRIVER: &str = r#"
+static void show(const char *what, int64_t *cells, int64_t n, int64_t cap) {
+  printf("%s %d %d %d %lld %d %lld %lld %lld\n", what, t_both(cells, n, cap), t_either(cells, n, cap),
+         t_called(cells, n, cap), (long long)t_early(cells, n, cap), t_joined(cells, n, cap),
+         (long long)t_handed(cells, n, cap), (long long)t_twice(cells, n, cap), (long long)t_dropped(cells, n, cap));
+}
+int main(void) {
+  int64_t cells[] = {5, 7};
+  show("outside", 0, 2, 2);
+  show("five", cells, 0, 2);
+  show("seven", cells, 1, 2);
+  printf("wanted %lld %lld\n", (long long)t_wanted(cells, 0, 6), (long long)t_wanted(cells, 1, 6));
+  printf("alone %lld %lld\n", (long long)t_checked(1, 2, 3), (long long)t_ignored(9, 1));
+  return 0;
+}
+"#;
+
+#[test]
+fn a_read_behind_a_test_stays_behind_it() {
+    let lean = Lean::read("Guarded.lean", GUARDED).expect("the fragment");
+    let style = CStyle {
+        prefix: "t_",
+        qualifier: "static",
+    };
+    let generated = lean.c(style).expect("every read has its place");
+    // A read that every path needs is worked out once, before the test.
+    let once = "const int64_t got = cells[n];\n  if (got < cap)";
+    assert!(generated.contains(once), "{generated}");
+    // Worked out by hand from the definitions; `outside` reads through a null pointer if any test is lost.
+    let wanted =
+        "outside 0 1 0 0 0 0 -1 2\nfive 0 0 0 10 0 6 5 2\nseven 1 1 1 14 1 8 1 2\nwanted 5 6\nalone 4 9\n";
+    for compiler in ["cc", "clang"] {
+        let program = [&generated, GUARDED_DRIVER].concat();
+        assert_eq!(run_c(compiler, "guarded", &program), wanted, "{compiler}");
+    }
+}
+
+/// `program` behind the headers it needs, built by `compiler` with
 /// every warning an error and undefined behaviour fatal, then run: what it
 /// printed.
-fn run_c(compiler: &str, generated: &str) -> String {
-    let dir = std::env::temp_dir().join(format!("osprey-lean-c-{compiler}-{}", std::process::id()));
+fn run_c(compiler: &str, name: &str, program: &str) -> String {
+    let dir = std::env::temp_dir().join(format!(
+        "osprey-lean-c-{name}-{compiler}-{}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).expect("a scratch folder");
     let (source, binary) = (dir.join("cases.c"), dir.join("cases"));
-    let text = format!(
-        "#include <stdbool.h>\n#include <stdint.h>\n#include <stdio.h>\n{generated}{DRIVER}"
-    );
+    let text = format!("#include <stdbool.h>\n#include <stdint.h>\n#include <stdio.h>\n{program}");
     std::fs::write(&source, text).expect("the C source is written");
     let built = Command::new(compiler)
         .args([
@@ -152,7 +216,7 @@ fn generated_c_computes_what_the_lean_means_on_every_boundary_pair() {
     let default = std::env::var("CC").unwrap_or_else(|_| "cc".to_owned());
     let wanted = expected();
     for compiler in [default.as_str(), "clang"] {
-        let seen = run_c(compiler, &generated);
+        let seen = run_c(compiler, "edges", &[&generated, DRIVER].concat());
         assert_eq!(seen.lines().count(), EDGES.len() * EDGES.len());
         for ((got, want), (a, b)) in seen.lines().zip(wanted.lines()).zip(pairs()) {
             assert_eq!(
