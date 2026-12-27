@@ -363,7 +363,10 @@ theorem loop (c : CallFn) (fu spare : Nat) (l : List Int) (len : l.length < 2 ^ 
     exact last
 
 
-/-- The emitted `tailSumList` returns the wrapped sum of every list of integers. -/
+/-- If false: a program that sums a list prints a wrong total, or stops, once the list is long.
+    ASSUMED: the runtime's list reads do what `LlvmSubset` says, and the list is a trie list, not a flat one.
+
+    The emitted `tailSumList` returns the wrapped sum of every list of integers. -/
 theorem tailSumList_all (l : List Int) (len : l.length < 2 ^ 62) (spare : Nat) (log : Log) (e : Option Nat)
     (ro : List (Int × List Nat)) (room : Nat) :
     ∃ s', runFn EmittedTcoInlineMod.module (spare + 8 * l.length + 6) EmittedTcoInlineMod.«tailSumList»

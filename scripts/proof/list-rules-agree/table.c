@@ -55,9 +55,16 @@ static void flat_lists(void) {
   }
 }
 
+static void chunk_runs(void) {
+  EACH(x, wide) EACH(y, wide)
+    printf("window %" N " %" N " = %" N " %" N "\n", wide[x], wide[y], osp_list_chunk_from(wide[x], wide[y]),
+           osp_list_chunk_to(wide[x], wide[y]));
+}
+
 int main(void) {
   headers_and_leaves();
   bounds_and_joins();
   flat_lists();
+  chunk_runs();
   return 0;
 }

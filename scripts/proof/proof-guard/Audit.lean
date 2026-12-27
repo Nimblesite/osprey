@@ -183,6 +183,25 @@ def automatic (env : Environment) (gone helpers : Name → Bool) (type : Expr) :
       return left.isEmpty && !proof.hasSorry && !proof.hasExprMVar
   try core env (attempt.run') (heartbeats := 20000 * 1000) catch _ => return false
 
+/-- [PROOF-GUARD-RESTATES] Whether `type` looks like its definition written again: put the bodies of the code in its place and it
+closes by `rfl`, or by nothing but the assumptions and the lemmas that turn a `Bool` into a statement and a machine integer into
+the number it holds. No arithmetic lemma is among them, so a theorem that needs some arithmetic is not caught here. -/
+def restates (env : Environment) (code : Name → Bool) (type : Expr) : IO Bool := do
+  let attempt : MetaM Bool := do
+    let goal ← mkFreshExprMVar (← deltaExpand type code)
+    let (_, inner) ← goal.mvarId!.intros
+    let (left, _) ← runTactic inner (← `(tactic| first
+      | rfl
+      | (simp only [*, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', Bool.not_eq_eq_eq_not, Bool.not_true, Bool.not_false,
+          Bool.false_eq_true, Bool.and_true, Bool.true_and, Bool.or_false, Bool.false_or, Bool.and_assoc, Bool.or_assoc, and_assoc,
+          or_assoc, decide_eq_true_eq, decide_eq_false_iff_not, beq_iff_eq, bne_iff_ne, ne_eq, not_false_eq_true, not_true_eq_false,
+          ite_true, ite_false, if_true, if_false, reduceIte, apply_ite, and_self, or_self, and_true, true_and, implies_true,
+          Int64.lt_iff_toInt_lt, Int64.le_iff_toInt_le, ← Int64.toInt_inj, Int64.reduceToInt, UInt64.lt_iff_toNat_lt,
+          UInt64.le_iff_toNat_le, ← UInt64.toNat_inj, BitVec.lt_def, BitVec.le_def]; done)))
+    let proof ← instantiateMVars goal
+    return left.isEmpty && !proof.hasSorry && !proof.hasExprMVar
+  try core env attempt.run' (heartbeats := 20000 * 1000) catch _ => return false
+
 /-- Whether an assumption pins a number to a value somebody chose: `n = 5`, or `n ∈ [1, 3, 5]`. -/
 def pins (assumption : Expr) : MetaM Bool := do
   let numbers := [``Nat, ``Int, ``Int64, ``UInt64, ``Float]
@@ -254,12 +273,13 @@ def report (env : Environment) (module : Name) (library : List Name) (used : Nam
 /-- [PROOF-GUARD-KIND] Writes down what each theorem of `module` turned out to be about: the answer the scores count, whatever
 the manifest says. A theorem that only helps another, or that says nothing about the code, is not in it. `needs` lists the
 theorems of this file and of the library that each one stands on: they are part of its proof and claim nothing themselves.
-`general` lists the theorems about any input. -/
-def answer (module : Name) (shipped general : List Name) (about needs : List (Name × List Name)) : IO Unit := do
+`general` lists the theorems about any input, `again` those that look like their definition written again. -/
+def answer (module : Name) (shipped general again : List Name) (about needs : List (Name × List Name)) : IO Unit := do
   let some folder ← IO.getEnv "PROOF_GUARD_LEMMAS" | return
   let listed := fun (names : List Name) => "\t".intercalate (names.map fun name => (shown name).toString (escape := false))
   let line := fun (what : String) (name : Name) (names : List Name) => s!"{what}\t{(shown name).toString (escape := false)}\t{listed names}"
-  let lines := s!"shipped\t{listed shipped}" :: about.map (fun (name, code) => line "about" name code) ++ general.map (fun name => line "general" name []) ++ needs.map fun (name, used) => line "needs" name used
+  let lines := s!"shipped\t{listed shipped}" :: about.map (fun (name, code) => line "about" name code) ++ general.map (fun name => line "general" name []) ++
+    again.map (fun name => line "restates" name []) ++ needs.map fun (name, used) => line "needs" name used
   IO.FS.createDirAll folder
   IO.FS.writeFile (System.FilePath.mk folder / s!"{module}.answer") (String.join (lines.map (· ++ "\n")))
 
@@ -338,8 +358,9 @@ def proves (module : Name) (known : Known) (replays : Bool) : IO Answer := do
   let needsOf := fun (info : ConstantInfo) => reach env theirs true {} {} [info.name] |>.toList.filter fun name =>
     name != info.name && (env.find? name).any fun held => held matches .thmInfo _ && written env held
   let anyInput ← real.filterM fun info => general env isGone info.type
-  if !replays && faults.isEmpty then answer module shipped (anyInput.map (·.name)) (real.map fun info => (info.name, codeOf info)) (real.map fun info => (info.name, needsOf info))
-  else if !replays then answer module shipped [] [] []
+  let alike ← if replays then pure [] else real.filterM fun info => restates env isGone info.type
+  if !replays && faults.isEmpty then answer module shipped (anyInput.map (·.name)) (alike.map (·.name)) (real.map fun info => (info.name, codeOf info)) (real.map fun info => (info.name, needsOf info))
+  else if !replays then answer module shipped [] [] [] []
   report env module library (reach env (fun name => ownNames.contains name || libraryNames.contains name) true {} {} (real.map (·.name)))
   return {
     faults

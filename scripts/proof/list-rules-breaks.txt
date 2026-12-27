@@ -36,3 +36,5 @@ join-ignores-length      | s/ && len >= 0 && len <= cap - offset$//
 max-cap-overflows        | s/^def flatMaxCap : Int64 := 1073741823/def flatMaxCap : Int64 := 1073741824/
 first-cap-empty          | s/^def flatInitCap : Int64 := 64/def flatInitCap : Int64 := 0/
 quad-limit-overflows     | s/^def flatQuadLimit : Int64 := 4096/def flatQuadLimit : Int64 := 2147483648/
+chunk-before-the-list    | s/if first > offset then first else offset/first/
+chunk-past-the-end       | s/if stop - first < branch then stop else first \+ branch/first \+ branch/

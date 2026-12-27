@@ -18,7 +18,14 @@ namespace codegen.ListCursorMathProofs
 
 open codegen.CursorMath
 
-/-- For a run of a list, the load happens for exactly the indexes the run holds. A negative index, and every index
+/-- If false: a compiled program reads a list element at a negative or too large index and gets another object's
+    bytes, or crashes, instead of being told the element is missing.
+
+    ASSUMED, and checked by no emitted code: the run the runtime gave has `first >= 0`, `count >= 0`,
+    `first + count < 2^63`, and really holds `count` elements. For a tree list, `chunk_run_holds` in
+    `ListRulesProofs.lean` shows the run lies inside the list, under its own assumption about `chunk_of`.
+
+    For a run of a list, the load happens for exactly the indexes the run holds. A negative index, and every index
     outside the run, misses. -/
 theorem hit_iff_held (index first count : BitVec 64) (low : 0 ≤ first.toInt) (size : 0 ≤ count.toInt)
     (high : first.toInt + count.toInt < 2 ^ 63) :

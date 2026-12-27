@@ -1,0 +1,12 @@
+diff --git a/src/toolchain/compiler/runtime/list_rules.lean b/src/toolchain/compiler/runtime/list_rules.lean
+index 46830e1..06a85c1 100644
+--- a/src/toolchain/compiler/runtime/list_rules.lean
++++ b/src/toolchain/compiler/runtime/list_rules.lean
+@@ -102,6 +102,6 @@ def canConcatFlatInPlace (sameMade isScalar isFlat : Bool)
+ def chunkFrom (first offset : Int64) : Int64 := if first > offset then first else offset
+ 
+ /-- One past the last slot of a tree chunk that is the list's own: the list's end, or the chunk's if that is sooner. -/
+-def chunkTo (first stop : Int64) : Int64 := if stop - first < branch then stop else first + branch
++def chunkTo (first stop : Int64) : Int64 := if stop - first < branch then stop else stop
+ 
+ end runtime.ListRules

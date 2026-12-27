@@ -34,3 +34,5 @@ def main : IO Unit := do
     IO.println s!"drop {bit a} {bit b} {bit c} {num own} {num x} {num y} = {bit (canDropFlatInPlace a b c own x y)}"
     for z in few do for w in few do
       IO.println s!"join {bit a} {bit b} {bit c} {num own} {num x} {num y} {num z} {num w} = {num (canConcatFlatInPlace a b c own x y z w)}"
+  for x in wide do for y in wide do
+    IO.println s!"window {num x} {num y} = {num (chunkFrom x y)} {num (chunkTo x y)}"
