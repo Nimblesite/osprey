@@ -71,11 +71,10 @@ def Answers (fuel index : Nat) (args : List Val) (start : St) (result : Seen) : 
 /-- `fn grow(xs, x) = listAppend(xs, x)` over scalars: for every list and
     every element, the emitted code returns the longer list, frees the old
     one exactly once, and leaves nothing else alive.
-    FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION. THE MODEL IS WRONG HERE:
-    `extListAppendTake` (LlvmSubset/Runtime.lean) always makes a new list and frees the
-    old one. The shipped `osprey_list_append_take` (list_runtime.c) appends in place to a
-    list with one owner and frees nothing: a driver got the same pointer back on 39 of
-    40 calls. "Frees the old one once" is true of the model, not of the runtime. -/
+    FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION. TO BE REMOVED: the runtime is right and this is not.
+    `extListAppendTake` (LlvmSubset/Runtime.lean) always makes a new list and frees the old one.
+    `osprey_list_append_take` appends in place to a list with one owner, as [MEM-OWNERSHIP-STATIC-SHARING] allows, and
+    copies a list with two, leaving the old one as it was. So "frees the old one once" asks for less than the code does. -/
 theorem growScalar (xs : List Val) (x : Int) :
     Answers 4 Emitted.«grow(ptr,i64)» [.ptr 0 0, .int x] (oneList xs false)
       ⟨some (.list (xs ++ [.int x]) false false), [.list (xs ++ [.int x]) false false], 1⟩ :=
@@ -83,11 +82,7 @@ theorem growScalar (xs : List Val) (x : Int) :
 
 /-- The same function over managed elements: the element moves into the new
     list and is not freed with the old one.
-    FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION. THE MODEL IS WRONG HERE:
-    `extListAppendTake` (LlvmSubset/Runtime.lean) always makes a new list and frees the
-    old one. The shipped `osprey_list_append_take` (list_runtime.c) appends in place to a
-    list with one owner and frees nothing: a driver got the same pointer back on 39 of
-    40 calls. "Frees the old one once" is true of the model, not of the runtime. -/
+    FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION. TO BE REMOVED, for the reason above `growScalar`. -/
 theorem growManaged (xs : List Val) :
     Answers 4 Emitted.«grow(ptr,ptr)» [.ptr 0 0, .ptr 1 0] (holding [(0, .list xs true false), (8, .raw)] St.empty)
       ⟨some (.list (xs ++ [.ptr 1 0]) true false), [.raw, .list (xs ++ [.ptr 1 0]) true false], 1⟩ :=
@@ -96,11 +91,7 @@ theorem growManaged (xs : List Val) :
 /-- `growWhen(xs, x, enabled)`: on the growing path the old list is freed
     once and the new one returned; on the other path the list comes back
     untouched and nothing is freed.
-    FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION. THE MODEL IS WRONG HERE:
-    `extListAppendTake` (LlvmSubset/Runtime.lean) always makes a new list and frees the
-    old one. The shipped `osprey_list_append_take` (list_runtime.c) appends in place to a
-    list with one owner and frees nothing: a driver got the same pointer back on 39 of
-    40 calls. "Frees the old one once" is true of the model, not of the runtime. -/
+    FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION. TO BE REMOVED, for the reason above `growScalar`. -/
 theorem growWhen (xs : List Val) (x : Int) (enabled : Bool) :
     Answers 16 Emitted.«growWhen(ptr,i64,i1)» [.ptr 0 0, .int x, .int (if enabled then 1 else 0)] (oneList xs false)
       (if enabled then ⟨some (.list (xs ++ [.int x]) false false), [.list (xs ++ [.int x]) false false], 1⟩
