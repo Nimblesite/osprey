@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/process_rules.lean
++++ b/src/toolchain/compiler/runtime/process_rules.lean
+@@ -51,7 +51,7 @@
+ 
+ /-- `runSignal`: -1 for a dead handle, otherwise the terminating signal number. -/
+ def captureSignalOutcome (live : Bool) (termSignal : Int64) : Int64 :=
+-  if live && termSignal >= 0 then termSignal else -1
++  if live && termSignal >= 0 then termSignal else -5
+ 
+ /-- The stream stays a pipe to the callback. -/
+ def stdioKeep : Int64 := 0

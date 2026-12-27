@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/process_rules.lean
++++ b/src/toolchain/compiler/runtime/process_rules.lean
+@@ -85,7 +85,7 @@
+ /-- The tree freeze adds a process only if its group or parent is in the set,
+     it is not this process, and it is not already recorded. -/
+ def treeShouldAdd (groupInSet parentInSet isSelf alreadyInSet : Bool) : Bool :=
+-  (groupInSet || parentInSet) && !isSelf && !alreadyInSet
++  (groupInSet || parentInSet) && !alreadyInSet
+ 
+ /-- The tree freeze takes another snapshot only while the last round added a
+     member and `round` is below `maxRounds`. -/

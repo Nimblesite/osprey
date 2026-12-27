@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/process_rules.lean
++++ b/src/toolchain/compiler/runtime/process_rules.lean
+@@ -42,7 +42,7 @@
+     signal N reports -N, otherwise `fallback`. -/
+ def processExitStatus (exited : Bool) (exitCode : Int64) (signaled : Bool)
+     (termSignal fallback : Int64) : Int64 :=
+-  if exited then exitCode else if signaled && termSignal > 0 then 0 - termSignal else fallback
++  if exited then exitCode else if signaled && termSignal > 0 then 0 - termSignal else 0
+ 
+ /-- `runStatus`: -1 for a dead handle, -2 when a signal ended the run, otherwise
+     the normal exit code. -/
