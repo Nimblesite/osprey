@@ -33,5 +33,7 @@ mod signatures;
 mod sum;
 #[path = "cases/table.rs"]
 mod table;
+#[path = "cases/trees.rs"]
+mod trees;
 #[path = "cases/types.rs"]
 mod types;

@@ -12,6 +12,7 @@ use crate::evidence;
 use crate::gates::Gate;
 use crate::ir_text::symbols;
 use crate::release::Release;
+use std::fmt::Write as _;
 use std::path::Path;
 
 /// One broken copy of a function.
@@ -141,11 +142,12 @@ fn answers(whole: &str, ty: &str, only: Option<&str>) -> Option<String> {
         let (made, broken) = other(value, at)?;
         text.push_str(&made);
         if let Some(only) = only {
-            text.push_str(&format!(
+            let _written = write!(
+                text,
                 "  %osprey.only.{at} = icmp eq {only}\n  %osprey.answer.{at} = select i1 %osprey.only.{at}, {ty} {broken}, {ty} {value}\n  ret {ty} %osprey.answer.{at}\n"
-            ));
+            );
         } else {
-            text.push_str(&format!("  ret {ty} {broken}\n"));
+            let _written = writeln!(text, "  ret {ty} {broken}");
         }
     }
     text.contains("osprey.").then_some(text)

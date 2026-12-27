@@ -2,18 +2,18 @@
 
 use super::emit::Lines;
 use super::types::{binder, item_of, mentions, Cx, Held, Scope};
-use super::{loops, refused, Def, Op, Pattern, Term, Ty};
+use super::{loops, maps, refused, Def, Op, Pattern, Term, Ty};
 use crate::refusal::Refusal;
 use crate::rust_names::spelled;
 
 /// A definition of the shape `match list with | [] => empty | first :: rest => step`.
 pub(super) struct Walk<'a> {
     list: &'a str,
-    place: usize,
-    empty: &'a Term,
-    first: &'a Pattern,
+    pub(super) place: usize,
+    pub(super) empty: &'a Term,
+    pub(super) first: &'a Pattern,
     rest: &'a str,
-    step: &'a Term,
+    pub(super) step: &'a Term,
 }
 
 /// `def` as a walk, when its body is one and it goes on with the rest of the list.
@@ -79,7 +79,7 @@ impl Walk<'_> {
             .item(cx)
             .ok_or_else(|| refused(cx.def, "`[]` takes apart what is no list"))?;
         let Some(name) = binder(self.first, self.step) else {
-            return cx.pattern(scope, self.first, &item, Held::Part, self.step);
+            return cx.inner(scope, self.first, &item, Held::Part, self.step);
         };
         let scope = match self.first {
             Pattern::Name(first) => scope.with(first, item, Held::Part),
@@ -96,12 +96,23 @@ pub(super) fn body(
     scope: &Scope,
     out: &mut Lines,
 ) -> Result<(), Refusal> {
+    // Lean's list is what is left of it at each step, and the loop's is the whole of it.
+    if mentions(walk.step, walk.list) || mentions(walk.empty, walk.list) {
+        let why = format!(
+            "it reads the whole of `{}` while it walks along it",
+            walk.list
+        );
+        return Err(refused(cx.def, why));
+    }
+    let builds = builds(walk, walk.step);
+    if builds && cx.def.result.named_values().is_some() {
+        maps::walk(cx, walk)?;
+    }
     if let Some(line) = iterator(cx, walk, scope)? {
         out.push(line);
         return Ok(());
     }
     let (item, inner) = walk.bind(cx, scope)?;
-    let builds = builds(cx, walk, walk.step);
     if builds {
         out.push(format!("let mut out = {}::new();", container(cx)));
     }
@@ -123,7 +134,7 @@ pub(super) fn body(
 }
 
 /// Whether `term` is `[]` or `""`.
-fn nothing(term: &Term) -> bool {
+pub(super) fn nothing(term: &Term) -> bool {
     match term {
         Term::List(items) => items.is_empty(),
         Term::Text(text) => text.is_empty(),
@@ -150,15 +161,16 @@ fn add(cx: &Cx<'_>, more: &str) -> String {
     }
 }
 
-/// Whether some branch of `term` puts something before the answer for the rest.
-fn builds(cx: &Cx<'_>, walk: &Walk<'_>, term: &Term) -> bool {
+/// Whether [`step`] puts something in `out` on some way through `term`: before the answer for the rest of the list,
+/// however deep inside an `if`, a `match` or a `let` that answer stands.
+fn builds(walk: &Walk<'_>, term: &Term) -> bool {
     match term {
-        Term::Binary(Op::Cons | Op::Append, _, rest) => {
-            walk.goes_on(cx.def, rest).is_some() || builds(cx, walk, rest)
+        Term::Binary(op, _, rest) if mentions(rest, walk.rest) => {
+            matches!(op, Op::Cons | Op::Append) || builds(walk, rest)
         }
-        Term::If(_, yes, no) => builds(cx, walk, yes) || builds(cx, walk, no),
-        Term::Let(_, _, body) => builds(cx, walk, body),
-        Term::Match(_, arms) => arms.iter().any(|(_, arm)| builds(cx, walk, arm)),
+        Term::If(_, yes, no) => builds(walk, yes) || builds(walk, no),
+        Term::Let(_, _, body) => builds(walk, body),
+        Term::Match(_, arms) => arms.iter().any(|(_, arm)| builds(walk, arm)),
         _ => false,
     }
 }
@@ -227,7 +239,7 @@ fn step(
             cx.def,
             "it does more with the rest of the list than go on with it",
         )),
-        answer if builds(cx, walk, walk.step) => {
+        answer if builds(walk, walk.step) => {
             if !nothing(answer) {
                 out.push(add(cx, &cx.own(scope, answer, &cx.def.result)?));
             }
@@ -254,6 +266,8 @@ fn before(cx: &Cx<'_>, scope: &Scope, op: Op, one: &Term) -> Result<String, Refu
                 format!("out.push({one});")
             })
         }
+        // Nothing before the rest is nothing to do.
+        Op::Append if nothing(one) => Ok(String::new()),
         Op::Append => Ok(add(cx, &cx.own(scope, one, &cx.def.result)?)),
         Op::Or => Ok(leave(&cx.own(scope, one, &Ty::Bool)?, true)),
         Op::And => {

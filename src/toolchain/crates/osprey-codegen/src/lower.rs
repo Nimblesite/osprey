@@ -260,6 +260,7 @@ fn compile_module(program: &Program, options: CodegenOptions, library: bool) -> 
     // must be populated before the readers are emitted too ([`crate::stmt`]).
     crate::stmt::seed_name_bindings(&mut cg, program, &read_by_functions)?;
     emit_module_functions(&mut cg, program)?;
+    crate::arithmetic::include_wide_product(&mut cg);
 
     let main_position = user_main.and_then(|(_, position)| position).or_else(|| {
         top_level

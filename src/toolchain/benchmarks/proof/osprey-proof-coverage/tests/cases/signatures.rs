@@ -97,7 +97,7 @@ fn a_theorem_counts_under_two_good_signatures_and_no_fewer() {
             edit(repo, SIGNATURES, |t| {
                 t.lines()
                     .filter(|l| !(l.contains("#add_ok") && l.contains(gone)))
-                    .map(|l| format!("{l}\n"))
+                    .flat_map(|l| [l, "\n"])
                     .collect()
             });
         }
@@ -164,7 +164,7 @@ fn a_signature_is_void_once_the_proof_or_the_code_changes() {
         |repo| {
             edit(repo, PROOFS, |t| {
                 format!("{t}theorem more : 1 = 1 := rfl\n")
-            })
+            });
         },
         "the proof has changed since",
     );
@@ -174,7 +174,7 @@ fn a_signature_is_void_once_the_proof_or_the_code_changes() {
                 repo,
                 "target/proof/compiled/runtime-gate/emitted/EmittedRuntime.lean",
                 |t| t.replace("end ", "def more := 1\nend "),
-            )
+            );
         },
         "the code has changed since",
     );
@@ -294,7 +294,7 @@ fn a_line_that_is_no_signature_stops_everything() {
         let (right, text) = state(|repo| {
             commit(repo, "session_b", |t| {
                 each(t, |l| l.replace(change.0, change.1))
-            })
+            });
         });
         assert!(!right, "{why}: {text}");
         assert!(text.contains(why), "{why} in {text}");

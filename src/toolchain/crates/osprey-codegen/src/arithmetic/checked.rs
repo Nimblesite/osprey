@@ -134,7 +134,9 @@ pub(crate) fn int_division(cg: &mut Codegen, left: Value, right: Value) -> Resul
         let past = cg.emit_reg(answers.read(2));
         super::guard(cg, &past, "overflow")?;
     }
-    Ok(Value::new(cg.emit_reg(answers.read(0)), LType::Num(n)))
+    let quotient = cg.emit_reg(answers.read(0));
+    let quotient = super::wide::opaque_quotient(cg, n, quotient);
+    Ok(Value::new(quotient, LType::Num(n)))
 }
 
 /// `%` on integers. Only a zero divisor faults.

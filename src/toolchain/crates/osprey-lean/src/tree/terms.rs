@@ -74,7 +74,7 @@ impl Reader<'_> {
         self.refuse(Code::UnexpectedToken, format!("`{wanted}` is missing here"))
     }
 
-    /// Lean gives an arm to the innermost `match` that is open, so one inside an arm stands in parentheses.
+    /// Lean gives an arm to the innermost open `match` whose first arm does not stand right of it.
     fn matching(&mut self) -> Result<Term, Refusal> {
         self.need("match")?;
         // `match found : value with` names the equation, which only a proof reads.
@@ -85,7 +85,8 @@ impl Reader<'_> {
         let value = self.operators(0)?;
         self.need("with")?;
         let mut arms = Vec::new();
-        while self.eat("|") {
+        let first = self.place().1;
+        while self.place().1 >= first && self.eat("|") {
             let pattern = self.pattern()?;
             self.expect("=>", "an arm's value follows `=>`")?;
             arms.push((pattern, self.term()?));

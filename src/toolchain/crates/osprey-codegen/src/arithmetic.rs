@@ -9,12 +9,14 @@ use osprey_types::numeric::Numeric;
 mod checked;
 mod math;
 mod unary;
+mod wide;
 pub(crate) use checked::{int_division, wrapped_and_fault};
 pub(crate) use math::{
     binary_float_function, bit_not, bitwise, float_bits_view, float_to_int,
     is_binary_float_function, is_float_bits_builtin, is_word_builtin,
 };
 pub(crate) use unary::{float_function, is_float_function};
+pub(crate) use wide::include_wide_product;
 
 /// The numeric type a two-operand operation runs at: a sized operand's own
 /// type first, else `float` when either operand is a float, else `int`. The

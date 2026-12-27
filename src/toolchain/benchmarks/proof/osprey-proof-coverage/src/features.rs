@@ -170,13 +170,13 @@ pub fn tied_gates(repo: &Path) -> Result<Vec<String>, String> {
 }
 
 /// Whether the function that `tie` names is written in the form it stands for.
+///
+/// # Errors
+/// When it is another feature, or more than this one.
 fn is_form(repo: &Path, gate: &Gate, tie: &Tie) -> Result<bool, String> {
     let Target::Program { program, wasm, .. } = &gate.target else {
         return Ok(false);
     };
-    if *wasm || tie.form == WASM {
-        return Ok(*wasm && tie.form == WASM);
-    }
     let name = tie.function.split('(').next().unwrap_or_default();
     let source = read(&repo.join(program))?;
     let body = source
@@ -186,11 +186,39 @@ fn is_form(repo: &Path, gate: &Gate, tie: &Tie) -> Result<bool, String> {
         .next()
         .ok_or_else(|| format!("{program} does not define {name} on one line"))?;
     let words = || body.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '"'));
+    if !uses_only(body, &tie.feature) {
+        return Err(format!("{program}: {name} is not `{}` alone", tie.feature));
+    }
+    if *wasm || tie.form == WASM {
+        return Ok(*wasm && tie.form == WASM);
+    }
     let tries = words().any(|w| w == "try");
     let sees = words().any(|w| {
         w.starts_with(|c: char| c.is_ascii_digit() || c == '"') || ["true", "false"].contains(&w)
     });
     Ok(tries == tie.form.starts_with("try ") && sees == tie.form.ends_with("constant"))
+}
+
+/// Whether `body` uses the operator or the built-in function `feature` once, and
+/// no other operator or function.
+fn uses_only(body: &str, feature: &str) -> bool {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    let mut opened: Vec<&str> = body.split('(').collect();
+    let _last = opened.pop();
+    let called = opened.iter().filter_map(|before| {
+        before
+            .rsplit(|c| !word(c))
+            .next()
+            .filter(|name| !name.is_empty())
+    });
+    let operators = body.split(|c| !"+-*/%=!<>&|^".contains(c));
+    let operators = operators.filter(|w| !w.is_empty());
+    let used: Vec<&str> = called.chain(operators).collect();
+    let name = ["builtin ", "unary "]
+        .iter()
+        .find_map(|kind| feature.strip_prefix(kind))
+        .unwrap_or(feature);
+    used == [name.split(' ').next().unwrap_or(name)]
 }
 
 /// Whether `gate` settles `name(types)` for every value of those LLVM types.

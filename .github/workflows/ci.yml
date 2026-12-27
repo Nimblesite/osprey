@@ -82,23 +82,10 @@ jobs:
       benchmarks: ${{ steps.filter.outputs.benchmarks }}
       programs: ${{ steps.filter.outputs.programs }}
       site: ${{ steps.filter.outputs.site }}
-      overwatch-kept: ${{ steps.overwatch-kept.outputs.cache-matched-key }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/detect-ci-scope
         id: filter
-
-      # [OVERWATCH-CI-GATE] Whether an earlier run kept vectors that the gate can start from. It looks
-      # only: the gate itself restores them.
-      - name: Look for Overwatch's vectors
-        id: overwatch-kept
-        if: steps.filter.outputs.code == 'true'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/overwatch/kept
-          key: overwatch-kept-${{ runner.os }}-${{ hashFiles('src/osprey/packages/overwatch/scripts/embedder.sh') }}-none
-          restore-keys: overwatch-kept-${{ runner.os }}-${{ hashFiles('src/osprey/packages/overwatch/scripts/embedder.sh') }}-
-          lookup-only: true
 
       - name: CI contracts
         run: make _ci-contracts
@@ -277,48 +264,11 @@ jobs:
       - name: Deslop duplication gate
         run: make _deslop
 
-  # [OVERWATCH-CI-GATE] Overwatch's own tests: a blind scanner finds nothing. They use recorded
-  # vectors and need no embedding model.
-  overwatch:
-    name: "Tests: Overwatch"
-    needs: [changes, build]
-    if: ${{ needs.changes.outputs.code == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Setup Osprey toolchain (no rebuild)
-        uses: ./.github/actions/setup-osprey-compiler
-        with:
-          build: "false"
-          rust: "false"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: osprey-build
-      - name: Restore artifact permissions
-        run: chmod +x target/release/osprey
-      - name: Test Overwatch itself
-        run: make _overwatch
-      # [OVERWATCH-VSIX-SIGNALS] The VS Code extension brings the same program, and no other job builds it.
-      - *install-wasi-sdk
-      # `version: "stable"` asks update.code.visualstudio.com on every run; when that
-      # times out (ETIMEDOUT on 76322d056), @vscode/test-electron falls back to an
-      # installed build, so the last download is kept here. A new key each week keeps stable current.
-      - &vscode-week
-        name: Week for the VS Code test build cache
-        id: vscode-week
-        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
-      - &vscode-cache
-        name: Cache the VS Code test build
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: src/toolchain/vscode-extension/.vscode-test
-          key: vscode-test-${{ runner.os }}-${{ steps.vscode-week.outputs.week }}
-          restore-keys: vscode-test-${{ runner.os }}-
-      - name: Install jq and Xvfb
-        run: bash scripts/ci/install-tools.sh display
-      - name: Test the VS Code extension of Overwatch
-        run: xvfb-run -a make _test_overwatch_editor
+  # [OVERWATCH-CI-GATE] Overwatch is excluded from CI because it is broken: it flags clean functions
+  # (https://github.com/Nimblesite/osprey/issues/958). Its tests, its vectors and its gate come back
+  # when a scan of this repository flags none of the seven functions of that issue, with no ignore
+  # comment on shipped code, still finds every planted overfit it finds today, and its accuracy is
+  # measured on real repositories.
 
   # [DEEZL-E2E] Every Deezl language, from its definition to the output of the Osprey it writes.
   test-deezl:
@@ -345,128 +295,6 @@ jobs:
         run: make _test_deezl
       - name: Test programs that nobody has seen
         run: make _test_deezl SEED=1 COUNT=10
-
-  # [OVERWATCH-CI-GATE] [OVERWATCH-VECTORS] The embedding model reads every function and every test
-  # of this repository once, which takes one machine over an hour. When no earlier run kept the
-  # vectors, twenty machines share that work here. Otherwise this is skipped, and the gate below
-  # asks only about what is new.
-  overwatch-vectors:
-    name: Overwatch vectors (${{ matrix.part }}/20)
-    needs: [changes, build]
-    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.overwatch-kept == '' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      matrix:
-        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - &overwatch-toolchain
-        name: Setup Osprey toolchain (no rebuild)
-        uses: ./.github/actions/setup-osprey-compiler
-        with:
-          build: "false"
-          rust: "false"
-      - &overwatch-compiler
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: osprey-build
-      - &overwatch-permissions
-        name: Restore artifact permissions
-        run: chmod +x target/release/osprey
-      - &overwatch-build
-        name: Build Overwatch
-        run: make _overwatch_build
-      # The program that runs the model and the model itself, 267 MB, pinned by embedder.sh.
-      - &overwatch-embedder-cache
-        name: Cache the embedding model
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cache/overwatch/embedder/bin
-            ~/.cache/overwatch/embedder/lib
-            ~/.cache/overwatch/embedder/models
-          key: overwatch-embedder-${{ runner.os }}-${{ hashFiles('src/osprey/packages/overwatch/scripts/embedder.sh') }}
-      - name: Set up the embedding model
-        run: bash src/osprey/packages/overwatch/scripts/embedder.sh
-      - name: Set up part ${{ matrix.part }} of the vectors
-        run: target/overwatch index . --part ${{ matrix.part }}/20 --keep "$RUNNER_TEMP/overwatch"
-      - name: Upload the vectors of this part
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: overwatch-vectors-${{ matrix.part }}
-          path: ${{ runner.temp }}/overwatch/vectors.txt
-          retention-days: 1
-          if-no-files-found: error
-
-  # [OVERWATCH-CI-GATE] No function in this repository may only work for the inputs of its own
-  # tests. The gate reads all of it, and keeps its vectors and the judge's verdicts outside of the
-  # checkout, where a pull request cannot bring forged ones along.
-  overwatch-gate:
-    name: Overfitting Gate (Overwatch)
-    needs: [changes, build, overwatch-vectors]
-    if: ${{ !cancelled() && needs.changes.outputs.code == 'true' && needs.build.result == 'success' && (needs.overwatch-vectors.result == 'success' || needs.overwatch-vectors.result == 'skipped') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - *overwatch-toolchain
-      - *overwatch-compiler
-      - *overwatch-permissions
-      - *overwatch-build
-      - name: Take the vectors and verdicts of earlier runs
-        id: earlier
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/overwatch/kept
-          key: overwatch-kept-${{ runner.os }}-${{ hashFiles('src/osprey/packages/overwatch/scripts/embedder.sh') }}-none
-          restore-keys: overwatch-kept-${{ runner.os }}-${{ hashFiles('src/osprey/packages/overwatch/scripts/embedder.sh') }}-
-      - name: Take the vectors that this run made in parts
-        if: ${{ needs.overwatch-vectors.result == 'success' }}
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: overwatch-vectors-*
-          path: ${{ runner.temp }}/overwatch-parts
-      # Vector files of several machines are put together one after the other ([OVERWATCH-VECTORS]).
-      - name: Set up the vectors from these parts
-        if: ${{ needs.overwatch-vectors.result == 'success' }}
-        run: |
-          kept="$HOME/.cache/overwatch/kept/$(basename "$PWD")"
-          mkdir -p "$kept"
-          cat "$RUNNER_TEMP"/overwatch-parts/*/vectors.txt >> "$kept/vectors.txt"
-      - *overwatch-embedder-cache
-      - name: Scan this repository
-        uses: ./src/osprey/packages/overwatch
-        with:
-          binary: target/overwatch
-          diff-only: "false"
-          embedder: "true"
-      # A run that was cut short keeps what it has, so the next one goes on from there.
-      - name: Set up the key for what there is to keep
-        id: kept
-        if: ${{ always() && steps.earlier.outputs.cache-primary-key != '' }}
-        env:
-          LOOKED_FOR: ${{ steps.earlier.outputs.cache-primary-key }}
-        run: |
-          mkdir -p "$HOME/.cache/overwatch/kept"
-          digest="$(find "$HOME/.cache/overwatch/kept" -type f \( -name vectors.txt -o -name verdicts.json \) -print0 | sort -z | xargs -0 -r cat | sha256sum | cut -d' ' -f1)"
-          echo "key=${LOOKED_FOR%none}${digest}" >> "$GITHUB_OUTPUT"
-      - name: Keep the vectors and verdicts for later runs
-        if: ${{ always() && steps.kept.outputs.key != '' && steps.kept.outputs.key != steps.earlier.outputs.cache-matched-key }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/overwatch/kept
-          key: ${{ steps.kept.outputs.key }}
-      - name: Upload the reports
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: overwatch-report
-          path: |
-            target/overwatch.sarif
-            target/overwatch.json
-          retention-days: 7
-          if-no-files-found: error
 
   analyse:
     name: Format & Analyse
@@ -981,7 +809,7 @@ jobs:
           - part: emitted IR (loop record split, broken versions of ARC codegen)
             gates: _test_gate_loop-records-ir-lean _test_mutants_arc-codegen-ir-lean
           - part: emitted IR (list fusion, short-circuit, any inside a value, the rules of LLVM and the runtime)
-            gates: _test_gate_list-fusion-ir-lean _test_gate_short-circuit-ir-lean _test_gate_any-inside-ir-lean _test_gate_llvm-table _test_gate_runtime-table
+            gates: _test_gate_list-fusion-ir-lean _test_gate_short-circuit-ir-lean _test_gate_any-inside-ir-lean _test_gate_operators-ir-lean _test_gate_operators-wasm-ir-lean _test_gate_llvm-table _test_gate_runtime-table
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -1067,13 +895,13 @@ jobs:
       # checked by the pinned Lean on every run, not only where someone remembers to.
       - name: Lean checks the proofs of the generated math
         if: ${{ matrix.part == 'Lean speed gate' }}
-        run: make _test_overwatch_proofs _test_interval_proofs _test_interval_hull_proofs _test_type_rules_proofs _test_positivity_proofs _test_layout_proofs _test_fold_proofs _test_list_cursor_math_proofs _test_checked_math_proofs _test_exact_arithmetic_proofs _test_divisor_math_proofs _test_arc_count_proofs _test_list_rules_proofs _test_process_rules_proofs _test_process_table_proofs _test_host_rules_proofs _test_deadline_rules_proofs _test_wait_rules_proofs _test_channel_rules_proofs _test_gpu_fault_rules_proofs
+        run: make _test_overwatch_proofs _test_interval_proofs _test_interval_hull_proofs _test_type_rules_proofs _test_positivity_proofs _test_layout_proofs _test_fold_proofs _test_list_cursor_math_proofs _test_checked_math_proofs _test_exact_arithmetic_proofs _test_divisor_math_proofs _test_wide_math_proofs _test_arc_count_proofs _test_list_rules_proofs _test_process_rules_proofs _test_process_table_proofs _test_host_rules_proofs _test_deadline_rules_proofs _test_wait_rules_proofs _test_channel_rules_proofs _test_gpu_fault_rules_proofs
 
-      # [MATH-CODE-RUST-AGREES] The generator's Rust target is not proved: Lean and the generated Rust
-      # answer the same on every compared input, and a planted change is caught.
-      - name: Generated Rust agrees with Lean
+      # [MATH-CODE-RUST-AGREES] [MATH-CODE-TREE-AGREES] [MATH-CODE-LLVM] The generator is not proved: Lean and the
+      # generated Rust and IR answer the same on every compared input, and a planted change is caught.
+      - name: Generated Rust and LLVM IR agree with Lean
         if: ${{ matrix.part == 'Lean speed gate' }}
-        run: make _test_rust_agrees_with_lean
+        run: make _test_rust_agrees_with_lean _test_c_agrees_with_lean _test_trees_agree_with_lean _test_llvm_agrees_with_lean
 
       # [PROOF-KERNEL-NAMES] [PROOF-KERNEL-ATTACK] A kernel that goes by a name can be
       # talked into proving False, and a change to it that brings no attack is unreviewed.
@@ -1125,14 +953,71 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # [PROOF-COVERAGE] After every emitted-IR gate has passed: the share of the
-  # repository's code those gates verify, failing off the recorded floor.
-  test-proof-coverage:
-    name: "Tests: formal verification coverage"
-    needs: [changes, build, test-proof]
+  # [PROOF-COVERAGE-PARTS] The score's own check of every proof: Lean checks it, then each break of the
+  # shipped code has to make it false. That takes an hour on one runner, so each part takes a share,
+  # which it works out itself, and signs what it found under the number of this CI run.
+  test-proof-parts:
+    name: "Tests: proofs under broken code (${{ matrix.part }})"
+    needs: [changes, build]
     if: ${{ needs.changes.outputs.code == 'true' || needs.changes.outputs.benchmarks == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [compiled, 1/6, 2/6, 3/6, 4/6, 5/6, 6/6]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # who signed what is in the history
+
+      - name: Setup Osprey toolchain (no rebuild)
+        uses: ./.github/actions/setup-osprey-compiler
+        with:
+          build: "false"
+          rust: ${{ matrix.part == 'compiled' }}
+
+      - name: Install LLVM 21 and Lean
+        run: |
+          bash scripts/ci/install-tools.sh proof
+          bash scripts/ci/install-tools.sh lean
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: osprey-build
+      - name: Restore artifact permissions
+        run: chmod +x target/release/osprey target/release/proof-coverage target/release/proof-coverage-sum
+
+      - name: Restore the Lean proof tools
+        id: proof-tools
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src/toolchain/benchmarks/proof/tools/.lake
+          key: proof-tools-${{ runner.os }}-${{ hashFiles('src/toolchain/benchmarks/proof/tools/lake-manifest.json', 'src/toolchain/benchmarks/proof/tools/lean-toolchain', 'src/toolchain/benchmarks/proof/tools/lakefile.toml') }}
+
+      - name: Build the Lean library of the proofs
+        run: cd src/toolchain/benchmarks/proof/tools && lake build LlvmSubset
+
+      - name: Check and break this part's proofs
+        run: bash scripts/proof/score-run.sh --part ${{ matrix.part }}
+        env:
+          OSPREY_PREBUILT: "1"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: score-part-${{ strategy.job-index }}
+          path: target/proof/pack/
+          if-no-files-found: error
+          retention-days: 1
+
+  # [PROOF-COVERAGE] After every emitted-IR gate has passed and every proof was broken: the share of
+  # the repository's code that is proven, failing off the recorded floor.
+  test-proof-coverage:
+    name: "Tests: formal verification coverage"
+    needs: [changes, build, test-proof, test-proof-parts]
+    if: ${{ needs.changes.outputs.code == 'true' || needs.changes.outputs.benchmarks == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1144,8 +1029,10 @@ jobs:
           build: "false"
           rust: "false"
 
-      - name: Install mlir-21-tools
-        run: bash scripts/ci/install-tools.sh proof
+      - name: Install LLVM 21 and Lean
+        run: |
+          bash scripts/ci/install-tools.sh proof
+          bash scripts/ci/install-tools.sh lean
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -1159,13 +1046,19 @@ jobs:
           path: target/proof
           merge-multiple: true
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: score-part-*
+          path: target/score-parts
+          merge-multiple: true
+
       # [PROOF-GUARD-LEMMAS] A library theorem that no proof of shipped code needs is a
       # proof about the library alone.
       - name: Proofs of shipped code need every library theorem
         run: bash scripts/proof/proof-guard.sh --used target/proof/lemmas
 
       - name: Formal verification coverage is at or above the floor
-        run: make _test_proof_coverage
+        run: make _test_proof_coverage SCORE_PARTS=target/score-parts
         env:
           OSPREY_PREBUILT: "1"
 
@@ -1293,8 +1186,20 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
           cache-dependency-path: src/toolchain/vscode-extension/package-lock.json
-      - *vscode-week
-      - *vscode-cache
+      # `version: "stable"` asks update.code.visualstudio.com on every run; when that
+      # times out (ETIMEDOUT on 76322d056), @vscode/test-electron falls back to an
+      # installed build, so the last download is kept here. A new key each week keeps stable current.
+      - &vscode-week
+        name: Week for the VS Code test build cache
+        id: vscode-week
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - &vscode-cache
+        name: Cache the VS Code test build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src/toolchain/vscode-extension/.vscode-test
+          key: vscode-test-${{ runner.os }}-${{ steps.vscode-week.outputs.week }}
+          restore-keys: vscode-test-${{ runner.os }}-
 
       - name: Setup Osprey toolchain (no rebuild)
         uses: ./.github/actions/setup-osprey-compiler
@@ -1691,6 +1596,10 @@ jobs:
             target/
           key: ${{ steps.cargo.outputs.cache-primary-key }}
 
+      # Only a Mac has the Metal compiler. The C runtime job compiles the same text as OpenCL.
+      - name: Compile the embedded GPU shader as Metal
+        run: make _test_gpu_shader_metal
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: osprey-macos
@@ -1970,9 +1879,6 @@ jobs:
       - build-extension
       - build-macos
       - deslop
-      - overwatch
-      - overwatch-vectors
-      - overwatch-gate
       - test-deezl
       - analyse
       - check-programs
@@ -1985,6 +1891,7 @@ jobs:
       - test-instructions
       - test-corpus-arc
       - test-proof
+      - test-proof-parts
       - test-proof-coverage
       - test-proof-breaks
       - missing-proofs

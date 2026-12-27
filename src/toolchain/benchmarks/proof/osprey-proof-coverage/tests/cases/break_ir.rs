@@ -41,7 +41,7 @@ fn names(function: &str) -> Vec<String> {
 fn text(function: &str, name: &str) -> String {
     let breaks = of(IR, function).unwrap_or_default();
     let mut its = breaks.into_iter().filter(|b| b.name == name);
-    its.next().map(|b| b.text).unwrap_or_default()
+    its.next().map_or_else(String::new, |b| b.text)
 }
 
 #[test]

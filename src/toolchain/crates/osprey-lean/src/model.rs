@@ -126,6 +126,36 @@ pub(crate) enum Tail {
     Let(String, Box<Tail>, Box<Tail>),
 }
 
+impl Expr {
+    /// The terms that stand directly in this one.
+    pub(crate) fn parts(&self) -> Vec<&Self> {
+        match self {
+            Self::Num(_) | Self::Int(_) | Self::Bool(_) | Self::Name(_) => Vec::new(),
+            Self::Call(_, arguments) => arguments.iter().collect(),
+            Self::Not(inner) | Self::Field(inner, _) => vec![inner],
+            Self::Binary(_, left, right) | Self::Read(left, right) => vec![left, right],
+            Self::Record(_, fields) => fields.iter().map(|(_, value)| value).collect(),
+            Self::Store(cells, slot, value) => vec![cells, slot, value],
+        }
+    }
+
+    /// Whether this term, or one at any depth in it, is `wanted`.
+    pub(crate) fn any(&self, wanted: &dyn Fn(&Self) -> bool) -> bool {
+        wanted(self) || self.parts().into_iter().any(|part| part.any(wanted))
+    }
+}
+
+impl Tail {
+    /// Whether some term in it, at any depth, is `wanted`.
+    pub(crate) fn any(&self, wanted: &dyn Fn(&Expr) -> bool) -> bool {
+        match self {
+            Self::Expr(expr) => expr.any(wanted),
+            Self::If(test, yes, no) => test.any(wanted) || yes.any(wanted) || no.any(wanted),
+            Self::Let(_, value, body) => value.any(wanted) || body.any(wanted),
+        }
+    }
+}
+
 /// A `structure`: its fields in order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Record {

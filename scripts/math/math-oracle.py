@@ -19,7 +19,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 TOOLCHAIN = ROOT / "src/toolchain/benchmarks/proof/tools/lean-toolchain"
 WASM_SMOKE = ROOT / "scripts/wasm/wasm-smoke.mjs"
-PROOF_CORPORA = ("src/osprey/examples/proof/", "src/toolchain/benchmarks/proof/", "scripts/proof/")
+MATH_SOURCES = ("src/osprey/packages/", "src/toolchain/crates/osprey-math/")
+"""Where the Lean that becomes Osprey lives. What becomes C, Rust or LLVM IR has its own comparison in proof.mk."""
 INT64_MIN = -9223372036854775808
 INT64_MAX = 9223372036854775807
 FLOATS = [
@@ -35,11 +36,23 @@ CHUNK = 16
 EXPORT = re.compile(r"^    export (\w+)( =)?", re.M)
 LITERAL = re.compile(r"(?<![\w.])\d+\.\d+")
 SHOW = 'def shown (x : Float) : String := if x.isNaN then "nan" else toString x.toBits\n'
+# Lean's kernel, which is what the theorems speak about, reduces each word. The compiled `/` of Lean 4.25 stops the
+# process on the smallest word divided by -1, where the kernel and Osprey answer.
+WORDS = """open Lean Elab Command Term in
+elab "#words" "[" calls:term,* "]" : command => liftTermElabM do
+  let words ← calls.getElems.mapM fun call => do
+    let word ← elabTermEnsuringType call (mkConst ``Nat)
+    synthesizeSyntheticMVarsNoPostponing
+    match Kernel.whnf (← getEnv) {} (← instantiateMVars word) with
+    | .ok (.lit (.natVal n)) => pure (toString (Int64.ofNat n))
+    | _ => throwErrorAt call "the kernel finds no number for this call"
+  IO.println (" ".intercalate words.toList)
+"""
 
 
 def math_sources() -> list[Path]:
     listed = subprocess.run(["git", "ls-files", "*.lean"], cwd=ROOT, check=True, capture_output=True, text=True)
-    return [ROOT / line for line in listed.stdout.splitlines() if not line.startswith(PROOF_CORPORA)]
+    return [ROOT / line for line in listed.stdout.splitlines() if line.startswith(MATH_SOURCES)]
 
 
 def run(command: list[str], cwd: Path) -> str:
@@ -141,7 +154,9 @@ def argument(value, ty: str, lean: bool) -> str:
 
 def lean_call(name: str, types: list[str], point: tuple, result: str) -> str:
     call = " ".join([name, *(argument(value, ty, True) for value, ty in zip(point, types, strict=True))])
-    return f"shown ({call})" if result == "float" else f"toString ({call})"
+    if "float" in (*types, result):
+        return f"shown ({call})" if result == "float" else f"toString ({call})"
+    return f"({call}).toNat" if result == "bool" else f"({call}).toBitVec.toNat"
 
 
 def osprey_call(name: str, types: list[str], point: tuple) -> str:
@@ -152,14 +167,21 @@ def osprey_call(name: str, types: list[str], point: tuple) -> str:
 
 
 def lean_values(work: Path, stem: str, prefix: str, defs, literals: list[str]) -> list[str]:
-    lines = [f"import {stem}\n", SHOW]
+    lines = [f"import Lean\nimport {stem}\n", SHOW, WORDS]
     for name, types, result in defs:
         calls = ", ".join(lean_call(prefix + name, types, point, result) for point in grid(types))
-        lines.append(f'#eval IO.println (" ".intercalate [{calls}])\n')
+        words = "float" not in (*types, result)
+        lines.append(f"#words [{calls}]\n" if words else f'#eval IO.println (" ".intercalate [{calls}])\n')
     shown = ", ".join(f"shown ({literal} : Float)" for literal in literals)
     lines.append(f'#eval IO.println (" ".intercalate [{shown}])\n')
     (work / "Driver.lean").write_text("".join(lines))
-    return run(["lean", "Driver.lean"], work).split()
+    tokens = iter(run(["lean", "Driver.lean"], work).split())
+    truths = {"0": "false", "1": "true"}
+    values = []
+    for _, types, result in defs:
+        answers = [next(tokens) for _ in grid(types)]
+        values += [truths[answer] for answer in answers] if result == "bool" and "float" not in types else answers
+    return [*values, *tokens]
 
 
 def osprey_values(compiler: Path, work: Path, source: Path, module: str, defs, backend: str) -> list[str]:

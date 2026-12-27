@@ -131,8 +131,9 @@ fn edits(lean: &str, of: &Definition<'_>) -> Vec<Edit> {
     let mut found = Vec::new();
     let mut before = "(";
     for (index, (at, word)) in words.iter().enumerate() {
-        let sign = *word == "-" && !before.ends_with(|c: char| c == ')' || c.is_alphanumeric())
-            || *word == "-" && matches!(before, "if" | "then" | "else");
+        let sign = *word == "-"
+            && (matches!(before, "if" | "then" | "else")
+                || !before.ends_with(|c: char| c == ')' || c.is_alphanumeric()));
         before = word;
         if sign {
             found.push((

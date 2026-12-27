@@ -70,5 +70,27 @@ checkInTime () =
     expect (timed (\() => handled false)) "in time ok ok done|<a>;<b>;<outer>;c;d;"
     expect (timed (\() => faults false)) "in time ok done|inner;fault;"
 
+fromChannel spins =
+    use ch <- andThen (Channel 1)
+    send ch "message"
+    answer = timed (\() =>
+        tried = try
+            if spins => forever 0 else "done"
+        finally
+            taken = select
+                v = recv ch => v
+                _ => "nothing"
+            say taken
+        caught tried)
+    left = select
+        v = recv ch => v
+        _ => "empty"
+    Success(value = "${answer}|${left}")
+
+checkSelect () =
+    expect (caught (fromChannel true)) "ok late|message;|empty"
+    expect (caught (fromChannel false)) "ok in time ok done|message;|empty"
+
 test "a finally that calls functions runs whole after the deadline" checkLate
 test "the same work that ends in time runs the same cleanup" checkInTime
+test "a select in a finally takes a ready arm after the deadline" checkSelect

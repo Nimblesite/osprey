@@ -25,6 +25,8 @@ const EDITOR: &str = "src/toolchain/vscode-extension";
 const EXTENSIONS: [&str; 8] = ["osp", "ospml", "py", "ts", "tsx", "dart", "part", "lean"];
 /// Why the proof of a definition that no program runs is refused.
 const UNCALLED: &str = "nothing calls it";
+/// A name of a Lean definition as the generated code spells it.
+type Spelling = fn(&str) -> String;
 /// What a report says proved a generated definition.
 pub(crate) const GENERATED_FROM: &str = "generated from";
 
@@ -127,7 +129,7 @@ pub fn rust(repo: &Path, crate_dir: &Path, files: &[PathBuf]) -> Result<Vec<Func
         let module = stem(&source.path);
         // A source written with LLVM's operations becomes IR that the compiler
         // puts in every program, and not a Rust function.
-        let (written, spelled): (Vec<(String, u64)>, fn(&str) -> String) =
+        let (written, spelled): (Vec<(String, u64)>, Spelling) =
             if let Ok(ir) = osprey_lean::generate_llvm(&source.path, &text) {
                 (rust_source::constants(&ir)?, constant_case)
             } else {
@@ -343,7 +345,8 @@ fn definitions(
     if proofs.is_empty() {
         return Ok(functions);
     }
-    let broken = breaks::of(&plain).map_err(|e| format!("{file}: {e}"))?;
+    let imported = imported(repo, manifest, &plain)?;
+    let broken = breaks::of(&plain, &imported).map_err(|e| format!("{file}: {e}"))?;
     let (mut known, mut unsigned) = (Vec::new(), Vec::new());
     let (mut once, mut any) = (Vec::new(), Vec::new());
     // Which gate proves what matters for compiled code only.
@@ -382,11 +385,11 @@ fn definitions(
         let mut if_signed = function.clone();
         breaks::hold(&mut if_signed, &its, &unsigned, &name);
         let caught = |by: &[breaks::Contradicted]| {
-            let mut one = function.clone();
-            breaks::hold(&mut one, &its, by, &name);
-            one.verified()
+            let mut held = function.clone();
+            breaks::hold(&mut held, &its, by, &name);
+            held.verified()
         };
-        function.lacks = if caught(&known) {
+        let lacks = if caught(&known) {
             ""
         } else if caught(&once) {
             "one signature"
@@ -396,8 +399,8 @@ fn definitions(
             "only mirrors, or theorems refused for another reason, catch its breaks"
         } else {
             "a break got through"
-        }
-        .to_owned();
+        };
+        lacks.clone_into(&mut function.lacks);
         breaks::hold(function, &its, &known, &name);
         if !runs {
             function.refuse(UNCALLED.to_owned());
@@ -406,6 +409,24 @@ fn definitions(
         }
     }
     Ok(functions)
+}
+
+/// The shipped Lean sources that `lean` imports, without their comments, each after those it imports itself.
+///
+/// # Errors
+/// When one cannot be read.
+pub(crate) fn imported(repo: &Path, manifest: &[Entry], lean: &str) -> Result<String, String> {
+    let mut found = String::new();
+    for name in lean.lines().filter_map(|line| line.strip_prefix("import ")) {
+        let is_source = |e: &&Entry| e.kind == manifest::SOURCE && stem(&e.path) == name.trim();
+        if let Some(entry) = manifest.iter().find(is_source) {
+            let plain = without_comments(&read(&repo.join(&entry.path))?);
+            found.push_str(&imported(repo, manifest, &plain)?);
+            found.push_str(&plain);
+            found.push('\n');
+        }
+    }
+    Ok(found)
 }
 
 /// `lean` without its comments; the line breaks stay.

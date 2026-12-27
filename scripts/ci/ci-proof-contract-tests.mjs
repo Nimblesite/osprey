@@ -60,11 +60,19 @@ function assertProofGraph(proof) {
   assert.doesNotMatch(graph, /--skip-lean|--memory=default|\|\| true/)
   // [PROOF-TRUST] Every emitted-IR proof gate runs, and a compiler-pass mutant
   // counts only when it changes the module and fails inside its theorem.
-  for (const gate of ['ir-lean', 'arc-ir-lean', 'ownership-runtime-ir-lean', 'process-rules-ir-lean', 'host-rules-ir-lean', 'ffi-rules-ir-lean', 'list-trie-rules-ir-lean', 'list-flat-rules-ir-lean', 'arc-codegen-ir-lean',
+  for (const gate of ['ir-lean', 'arc-ir-lean', 'ownership-runtime-ir-lean', 'process-rules-ir-lean', 'arc-codegen-ir-lean',
     'safety-ir-lean', 'try-finally-ir-lean', 'bounds-phi-ir-lean', 'bounded-intervals-ir-lean', 'fiber-ir-lean', 'deadline-ir-lean',
     'deadline-runtime-ir-lean', 'tco-inline-ir-lean', 'loop-records-ir-lean', 'list-fusion-ir-lean', 'short-circuit-ir-lean',
     'any-inside-ir-lean']) {
     assert.match(graph, new RegExp(`bash scripts/proof/${gate}\\.sh "\\$\\(abspath \\$\\(BIN\\)\\)"`))
+  }
+  // [IR-LEAN-OPERATORS] One script proves the operators, native and for wasm32.
+  for (const [gate, target] of [['operators', 'native'], ['operators-wasm', 'wasm32']]) {
+    assert.match(graph, new RegExp(`^_test_gate_${gate}-ir-lean: \\$\\(PROOF_BATCH_TARGETS\\)\n\tbash scripts/proof/operators-ir-lean\\.sh "\\$\\(abspath \\$\\(BIN\\)\\)" ${target}$`, 'm'))
+  }
+  // One script proves the host rules and the FFI rules, each named by its gate.
+  for (const rules of ['host', 'ffi']) {
+    assert.match(graph, new RegExp(`^_test_gate_${rules}-rules-ir-lean: \\$\\(PROOF_BATCH_TARGETS\\)\n\tbash scripts/proof/host-rules-ir-lean\\.sh "\\$\\(abspath \\$\\(BIN\\)\\)" ${rules}$`, 'm'))
   }
   // [IR-LEAN-DIFFERENTIAL] The rules those proofs run on are held to LLVM's own answers.
   assert.match(graph, /^_test_gate_llvm-table: \$\(PROOF_BATCH_TARGETS\)\n\tbash scripts\/proof\/llvm-table\.sh\n\tbash scripts\/proof\/translator-cases\.sh "\$\(abspath \$\(BIN\)\)"$/m)
@@ -125,9 +133,9 @@ function assertProofGraph(proof) {
   assert.match(proof, /path: \|\n\s+target\/proof\/\*\/emitted\/\n\s+target\/proof\/lemmas\/\n\s+if-no-files-found: error/)
   const ci = readFileSync('.github/workflows/ci.yml', 'utf8')
   const coverage = ci.slice(ci.indexOf('  test-proof-coverage:'), ci.indexOf('\n  test-proof-breaks:'))
-  assert.match(coverage, /needs: \[changes, build, test-proof\]/)
+  assert.match(coverage, /needs: \[changes, build, test-proof, test-proof-parts\]/)
   assert.match(coverage, /pattern: proof-emitted-\*\n\s+path: target\/proof\n\s+merge-multiple: true/)
-  assert.match(coverage, /run: make _test_proof_coverage\n\s+env:\n\s+OSPREY_PREBUILT: "1"\n/)
+  assert.match(coverage, /run: make _test_proof_coverage SCORE_PARTS=target\/score-parts\n\s+env:\n\s+OSPREY_PREBUILT: "1"\n/)
   assert.doesNotMatch(coverage, /continue-on-error|if: always\(\)/)
   assert.match(ci, /^      - test-proof-coverage$/m)
   assert.doesNotMatch(graph, /proof-coverage-sum[^\n]*\|\||proof-coverage repo[^\n]*\|\|/)
@@ -135,10 +143,21 @@ function assertProofGraph(proof) {
   assert.match(crosscheck, /crate::crosscheck::check\(repo, &gates, &reports\)\?;/, 'repo always cross-checks the gate runs')
   // [PROOF-COVERAGE-ONE-RUN] The figures come from one complete run, which translates and breaks everything itself.
   assert.match(graph, /^_test_proof_coverage: _proof_coverage_reports\n\ttarget\/release\/proof-coverage-sum --ratchet [^\n]+\n\ttarget\/release\/proof-coverage kinds$/m)
-  assert.match(graph, /^_proof_coverage_reports: _proof_coverage_tools\n\tOSPREY_PREBUILT=1 bash scripts\/proof\/score-run\.sh$/m)
+  assert.match(graph, /^_proof_coverage_reports: _proof_coverage_tools\n\tOSPREY_PREBUILT=1 bash scripts\/proof\/score-run\.sh \$\(if \$\(SCORE_PARTS\),--join \$\(SCORE_PARTS\)\)$/m)
   const run = readFileSync('scripts/proof/score-run.sh', 'utf8')
-  assert.match(run, /ir_lean" --compile [^\n]*\n[^\n]*release-ir\.sh[^\n]*\n[^\n]*compiled-proofs\.sh /)
+  assert.match(run, /&& translator [^\n]*\n[^\n]*release-ir\.sh[^\n]*\n[^\n]*compiled-proofs\.sh /)
   assert.match(run, /measure repo --osprey [^\n]*--ir-lean "\$ir_lean" /)
+  // [PROOF-COVERAGE-PARTS] The parts of the run are the compiled proofs and every share of the others, and the coverage job
+  // joins what all of them signed.
+  const parts = ci.slice(ci.indexOf('  test-proof-parts:'), ci.indexOf('  test-proof-coverage:'))
+  const [compiled, ...shares] = parts.match(/part: \[(.+)\]/)[1].split(', ')
+  assert.equal(compiled, 'compiled')
+  assert.deepEqual(shares, shares.map((_, i) => `${i + 1}/${shares.length}`))
+  assert.match(parts, /run: bash scripts\/proof\/score-run\.sh --part \$\{\{ matrix\.part \}\}\n/)
+  assert.match(parts, /name: score-part-\$\{\{ strategy\.job-index \}\}\n\s+path: target\/proof\/pack\//)
+  assert.match(coverage, /pattern: score-part-\*\n\s+path: target\/score-parts\n\s+merge-multiple: true/)
+  assert.doesNotMatch(parts, /continue-on-error|if: always\(\)/)
+  assert.match(ci, /^      - test-proof-parts$/m)
   // [PROOF-GUARD-MISSING] A proof that shipped code lacks fails the required check, in a job of
   // its own that waits for nothing and that nothing can skip.
   const missing = ci.slice(ci.indexOf('  missing-proofs:'), ci.indexOf('\n  test-c-runtime:'))

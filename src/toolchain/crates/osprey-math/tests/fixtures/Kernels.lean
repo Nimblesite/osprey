@@ -65,4 +65,5 @@ end synth.Kernels
 #guard synth.Kernels.clampInt 300 0 255 == 255
 #guard synth.Kernels.intQuotient (-7) 2 == -3
 #guard synth.Kernels.intQuotient 7 0 == 0
-#guard synth.Kernels.intQuotient (-9223372036854775808) (-1) == -9223372036854775808
+-- Lean's own runtime stops at this division on x86, so the kernel works it out.
+#check (by decide : synth.Kernels.intQuotient (-9223372036854775808) (-1) = -9223372036854775808)

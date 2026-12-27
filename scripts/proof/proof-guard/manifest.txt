@@ -15,8 +15,10 @@ src/toolchain/benchmarks/proof/tools/LayoutMathProofs.lean | proof | src/toolcha
 src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean | source | src/toolchain/crates/osprey-types/src/arithmetic.rs |
 src/toolchain/benchmarks/proof/tools/FoldMathProofs.lean | proof | src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean | _test_fold_proofs
 src/toolchain/crates/osprey-types/src/type_rules.lean | source | src/toolchain/crates/osprey-types/src/ty.rs |
+src/toolchain/benchmarks/proof/tools/TypeFacts.lean | lemmas | TypeFacts | _test_type_rules_proofs
 src/toolchain/benchmarks/proof/tools/TypeRulesProofs.lean | proof | src/toolchain/crates/osprey-types/src/type_rules.lean | _test_type_rules_proofs
 src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean | source | src/toolchain/crates/osprey-types/src/effect_rows/positivity.rs |
+src/toolchain/benchmarks/proof/tools/PositivityFacts.lean | lemmas | PositivityFacts | _test_positivity_proofs
 src/toolchain/benchmarks/proof/tools/PositivityProofs.lean | proof | src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean | _test_positivity_proofs
 src/toolchain/compiler/runtime/list_rules.lean | source | src/toolchain/compiler/runtime/list_rules.h |
 src/toolchain/benchmarks/proof/tools/ListRulesProofs.lean | proof | src/toolchain/compiler/runtime/list_rules.lean | _test_list_rules_proofs
@@ -32,6 +34,8 @@ src/toolchain/compiler/runtime/deadline_rules.lean | source | src/toolchain/comp
 src/toolchain/benchmarks/proof/tools/DeadlineRulesProofs.lean | proof | src/toolchain/compiler/runtime/deadline_rules.lean | _test_deadline_rules_proofs
 src/toolchain/compiler/runtime/wait_rules.lean | source | src/toolchain/compiler/runtime/wait_rules.h |
 src/toolchain/benchmarks/proof/tools/WaitRulesProofs.lean | proof | src/toolchain/compiler/runtime/wait_rules.lean | _test_wait_rules_proofs
+scripts/proof/c-cases-agree/Table.lean | fixture | scripts/proof/rules-agree.sh |
+scripts/proof/wait-rules-agree/Table.lean | tool | prints what Lean computes for each wait rule, for the generated C to contradict | _test_wait_rules_proofs
 scripts/proof/deadline-rules-agree/Table.lean | tool | prints what Lean computes for each deadline rule, for the generated C to contradict | _test_deadline_rules_proofs
 src/toolchain/compiler/runtime/process_table.lean | source | src/toolchain/compiler/runtime/process_rules.h |
 src/toolchain/benchmarks/proof/tools/ProcessTableProofs.lean | proof | src/toolchain/compiler/runtime/process_table.lean | _test_process_table_proofs
@@ -41,16 +45,20 @@ src/toolchain/benchmarks/proof/tools/ChannelRulesProofs.lean | proof | src/toolc
 scripts/proof/channel-rules-agree/Table.lean | tool | prints what Lean computes for each step of a channel's buffer, for the generated C to contradict | _test_channel_rules_proofs
 src/toolchain/compiler/runtime/gpu_fault_rules.lean | source | src/toolchain/compiler/runtime/gpu_device.h |
 src/toolchain/benchmarks/proof/tools/GpuFaultRulesProofs.lean | proof | src/toolchain/compiler/runtime/gpu_fault_rules.lean | _test_gpu_fault_rules_proofs
+scripts/proof/gpu-fault-rules-agree/Table.lean | tool | prints what Lean computes for each GPU fault rule, for the generated C to contradict | _test_gpu_fault_rules_proofs
 src/toolchain/compiler/runtime/arc_count.lean | source | src/toolchain/compiler/runtime/memory_arc.c |
 src/toolchain/benchmarks/proof/tools/ArcCountProofs.lean | proof | src/toolchain/compiler/runtime/arc_count.lean | _test_arc_count_proofs
+scripts/proof/arc-count-agree/Table.lean | tool | prints what Lean computes for each rule of a block's count, for the generated C to contradict | _test_arc_count_proofs
 src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean | source | src/toolchain/crates/osprey-codegen/src/arithmetic/checked.rs |
 src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean | source | src/toolchain/crates/osprey-codegen/src/arithmetic/checked.rs |
+src/toolchain/crates/osprey-codegen/src/arithmetic/wide_math.lean | source | src/toolchain/crates/osprey-codegen/src/arithmetic/wide.rs |
 src/toolchain/crates/osprey-codegen/src/list_cursor/cursor_math.lean | source | src/toolchain/crates/osprey-codegen/src/list_cursor.rs |
 src/toolchain/benchmarks/proof/tools/ListCursorMathProofs.lean | proof | src/toolchain/crates/osprey-codegen/src/list_cursor/cursor_math.lean | _test_list_cursor_math_proofs
 src/toolchain/benchmarks/proof/tools/llvm_ops.lean | lemmas | llvm_ops | _test_checked_math_proofs
 src/toolchain/benchmarks/proof/tools/CheckedMathProofs.lean | proof | src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean | _test_checked_math_proofs
 src/toolchain/benchmarks/proof/tools/ExactArithmeticProofs.lean | proof | src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean | _test_exact_arithmetic_proofs
 src/toolchain/benchmarks/proof/tools/DivisorMathProofs.lean | proof | src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean | _test_divisor_math_proofs
+src/toolchain/benchmarks/proof/tools/WideMathProofs.lean | proof | src/toolchain/crates/osprey-codegen/src/arithmetic/wide_math.lean | _test_wide_math_proofs
 src/toolchain/benchmarks/proof/tools/Int64Facts.lean | lemmas | Int64Facts | _test_interval_proofs
 src/toolchain/benchmarks/proof/tools/IntervalMathProofs.lean | proof | src/osprey/packages/bounded/src/interval_math.lean | _test_interval_proofs
 src/toolchain/benchmarks/proof/tools/IntervalHullProofs.lean | proof | src/osprey/packages/bounded/src/interval_hull.lean | _test_interval_hull_proofs
@@ -91,6 +99,8 @@ src/toolchain/benchmarks/proof/tools/EmittedTailSumList.lean | proof | scripts/p
 src/toolchain/benchmarks/proof/tools/EmittedLoopRecords.lean | proof | scripts/proof/loop-records-ir-lean.sh | _test_gate_loop-records-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedListFusion.lean | proof | scripts/proof/list-fusion-ir-lean.sh | _test_gate_list-fusion-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedShortCircuit.lean | proof | scripts/proof/short-circuit-ir-lean.sh | _test_gate_short-circuit-ir-lean
+src/toolchain/benchmarks/proof/tools/EmittedOperators.lean | proof | scripts/proof/operators-ir-lean.sh | _test_gate_operators-ir-lean
+src/toolchain/benchmarks/proof/tools/EmittedOperatorsWasm.lean | proof | scripts/proof/operators-ir-lean.sh | _test_gate_operators-wasm-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedAnyInside.lean | proof | scripts/proof/any-inside-ir-lean.sh | _test_gate_any-inside-ir-lean
 
 # A model whose answers are compared with the real thing: LLVM.
@@ -135,6 +145,25 @@ src/toolchain/benchmarks/proof/tools/EffectFunctionProofs.lean | proof | docs/pl
 
 # Input for the proof kernel: other people's theorems and forgeries it must accept or refuse. No proof about Osprey.
 src/toolchain/crates/osprey-lean/tests/agree_cases.lean | fixture | scripts/make/proof.mk |
+src/toolchain/crates/osprey-lean/tests/tree_cases.lean | fixture | scripts/make/proof.mk |
+src/toolchain/crates/osprey-lean/tests/tree_holes/cons_onto_if.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/applied_twice.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/field_pattern.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/list_pattern.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/map_join.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/map_literal.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/map_put.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/map_renamed.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/map_reversed.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/map_walk_onto.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/nested_match.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/nothing_joined.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/option_field.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/rebound_parameter.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/rebound_rest.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/text_in_list.lean | fixture | scripts/proof/tree-holes.sh |
+scripts/proof/tree-agree/TreeAgree.lean | fixture | scripts/proof/trees-agree-with-lean.sh |
+scripts/proof/llvm-rules-agree/Table.lean | fixture | scripts/proof/llvm-agrees-with-lean.sh |
 src/toolchain/benchmarks/proof/tools/IdImp.lean | fixture | src/osprey/examples/proof/export_check/src/main.ospml |
 src/toolchain/benchmarks/proof/m1_export/IdImp.lean | fixture | src/osprey/examples/proof/export_check/src/main.ospml |
 src/toolchain/benchmarks/proof/m0_identity/id_imp.lean | fixture | scripts/ci/ci-scope.test.mjs |

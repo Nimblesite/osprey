@@ -275,25 +275,5 @@ impl Reader<'_> {
 
 /// Whether `tail` holds the least `Int64`, which Osprey has no literal for.
 fn holds_least(tail: &Tail) -> bool {
-    match tail {
-        Tail::Expr(expr) => expr_holds_least(expr),
-        Tail::If(test, yes, no) => expr_holds_least(test) || holds_least(yes) || holds_least(no),
-        Tail::Let(_, value, body) => holds_least(value) || holds_least(body),
-    }
-}
-
-fn expr_holds_least(expr: &Expr) -> bool {
-    match expr {
-        Expr::Int(value) => *value == i64::MIN,
-        Expr::Call(_, args) => args.iter().any(expr_holds_least),
-        Expr::Not(inner) => expr_holds_least(inner),
-        Expr::Binary(_, left, right) => expr_holds_least(left) || expr_holds_least(right),
-        Expr::Field(base, _) => expr_holds_least(base),
-        Expr::Record(_, fields) => fields.iter().any(|(_, value)| expr_holds_least(value)),
-        Expr::Read(cells, number) => expr_holds_least(cells) || expr_holds_least(number),
-        Expr::Store(cells, slot, value) => [cells, slot, value]
-            .into_iter()
-            .any(|part| expr_holds_least(part)),
-        Expr::Num(_) | Expr::Bool(_) | Expr::Name(_) => false,
-    }
+    tail.any(&|expr| matches!(expr, Expr::Int(i64::MIN)))
 }

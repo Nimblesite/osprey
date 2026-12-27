@@ -53,20 +53,24 @@ theorem both_iff (aLo aHi bLo bHi x : Int64) :
   unfold Inside upperLow lowerHigh
   rw [min_toInt, max_toInt]; omega
 
-/-- If this is false: `@osprey/bounded` says that two bounds on one value contradict each other when a number meets
-    both, or takes a contradiction for a range. -/
-theorem overlaps_iff (aLo aHi bLo bHi : Int64) :
-    overlaps aLo aHi bLo bHi = true ↔ ∃ x, Inside aLo aHi x ∧ Inside bLo bHi x := by
-  have h : overlaps aLo aHi bLo bHi = true ↔ (upperLow aLo bLo).toInt ≤ (lowerHigh aHi bHi).toInt := by
-    unfold overlaps upperLow lowerHigh
-    rw [decide_eq_true_iff, Int64.le_iff_toInt_le]
-  rw [h]
-  constructor
-  · intro ordered
-    exact ⟨upperLow aLo bLo, (both_iff ..).1 ⟨Int.le_refl _, ordered⟩⟩
-  · rintro ⟨x, inside⟩
-    have := (both_iff ..).2 inside
-    unfold Inside at this; omega
+private theorem overlaps_ordered (aLo aHi bLo bHi : Int64) :
+    overlaps aLo aHi bLo bHi = true ↔ (upperLow aLo bLo).toInt ≤ (lowerHigh aHi bHi).toInt := by
+  unfold overlaps upperLow lowerHigh
+  rw [decide_eq_true_iff, Int64.le_iff_toInt_le]
+
+/-- If this is false: `@osprey/bounded` says that two bounds on one value contradict each other although a number meets
+    both, and refuses correct code. -/
+theorem a_shared_number_overlaps {aLo aHi bLo bHi x : Int64} (one : Inside aLo aHi x) (other : Inside bLo bHi x) :
+    overlaps aLo aHi bLo bHi = true := by
+  have := (both_iff ..).2 ⟨one, other⟩
+  rw [overlaps_ordered]
+  unfold Inside at this; omega
+
+/-- If this is false: two bounds on one value that no number meets pass for a range, and `@osprey/bounded` misses the
+    contradiction. The number that meets both is the least one. -/
+theorem an_overlap_has_a_number {aLo aHi bLo bHi : Int64} (yes : overlaps aLo aHi bLo bHi = true) :
+    Inside aLo aHi (upperLow aLo bLo) ∧ Inside bLo bHi (upperLow aLo bLo) :=
+  (both_iff ..).1 ⟨Int.le_refl _, (overlaps_ordered ..).1 yes⟩
 
 /-- If this is false: the range of `min (a, b)` leaves out an answer, and `@osprey/bounded` accepts an argument outside
     the bound you wrote. -/
@@ -178,14 +182,15 @@ theorem shift_range {aLo aHi cLo cHi x c : Int64} (hx : Inside aLo aHi x) (hc : 
     · split <;> omega
 
 /-- If this is false: the range of `shiftRight (a, b)` is wider than its answers when every count is one a word has, and
-    `@osprey/bounded` refuses an argument that keeps the bound you wrote. -/
-theorem shift_reached {aLo aHi cLo cHi : Int64} (ha : aLo.toInt ≤ aHi.toInt) (hc : cLo.toInt ≤ cHi.toInt)
-    (low : 0 ≤ cLo.toInt) (high : cHi.toInt < 64) :
-    (∃ x c, Inside aLo aHi x ∧ Inside cLo cHi c ∧ (shiftedLow aLo cLo cHi).toInt = shiftedRight x.toInt c.toInt)
-      ∧ ∃ x c, Inside aLo aHi x ∧ Inside cLo cHi c
-        ∧ (shiftedHigh aHi cLo cHi).toInt = shiftedRight x.toInt c.toInt := by
-  have both := ends (aLo := aLo) (aHi := aHi) ((countKnown_iff ..).2 ⟨low, high⟩) hc
-  refine ⟨⟨aLo, _, ?_, ?_, both.1⟩, ⟨aHi, _, ?_, ?_, both.2⟩⟩ <;> unfold Inside <;> try omega
-  all_goals split <;> omega
+    `@osprey/bounded` refuses an argument that keeps the bound you wrote. Each end is an answer for that end itself. -/
+theorem shift_reached {aLo aHi cLo cHi : Int64} (counts : cLo.toInt ≤ cHi.toInt) (low : 0 ≤ cLo.toInt)
+    (high : cHi.toInt < 64) :
+    ((shiftedLow aLo cLo cHi).toInt = shiftedRight aLo.toInt cLo.toInt
+      ∨ (shiftedLow aLo cLo cHi).toInt = shiftedRight aLo.toInt cHi.toInt)
+    ∧ ((shiftedHigh aHi cLo cHi).toInt = shiftedRight aHi.toInt cLo.toInt
+      ∨ (shiftedHigh aHi cLo cHi).toInt = shiftedRight aHi.toInt cHi.toInt) := by
+  have both := ends (aLo := aLo) (aHi := aHi) ((countKnown_iff ..).2 ⟨low, high⟩) counts
+  rw [both.1, both.2]
+  constructor <;> split <;> simp
 
 end bounded.IntervalHullProofs

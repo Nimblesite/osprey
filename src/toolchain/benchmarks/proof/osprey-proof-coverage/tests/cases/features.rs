@@ -62,6 +62,10 @@ define i64 @t(i64 %a, i1 %b) {
 const BROKEN: [(&str, &str); 3] = [("f", "f"), ("k", "k"), ("t", "t")];
 
 fn measured(theorem: &str, ties: &str) -> Result<Report, String> {
+    measured_in(PROGRAM, theorem, ties)
+}
+
+fn measured_in(program: &str, theorem: &str, ties: &str) -> Result<Report, String> {
     let repo = fixture(&[
         ("scripts/proof/compiled-proofs.txt", TABLE),
         (
@@ -69,7 +73,7 @@ fn measured(theorem: &str, ties: &str) -> Result<Report, String> {
             "src/toolchain/benchmarks/proof/tools/P.lean | proof | scripts/proof/g.sh | _t\n",
         ),
         ("src/toolchain/benchmarks/proof/tools/P.lean", theorem),
-        ("p.osp", PROGRAM),
+        ("p.osp", program),
         (SCHEMA_FILE, SCHEMA),
         (TIES, ties),
         (
@@ -90,7 +94,11 @@ fn measured(theorem: &str, ties: &str) -> Result<Report, String> {
         ("target/proof/breaks/w.txt", &noticed(&BROKEN)),
     ]);
     sign(&repo, RUN);
-    report(&repo, &["print".to_owned()], &gates::load(&repo)?)
+    report(
+        &repo,
+        &["print".to_owned(), "intDiv".to_owned()],
+        &gates::load(&repo)?,
+    )
 }
 
 /// One theorem about each function, with these binders, arguments and answer.
@@ -103,6 +111,8 @@ fn about(binders: &str, arguments: &str, answer: &str) -> String {
 
 /// A program with one function for each form of `||`.
 const PROGRAM: &str = "fn f(a, b) = a || b\nfn k(a, b) = a || true\nfn t(a, b) = try (a || b)\n";
+/// The same for `+` of `int`, which has forms inside `try` as well.
+const SUMS: &str = "fn f(a, b) = a + b\nfn k(a, b) = a + 7\nfn t(a, b) = try (a + b)\n";
 const TIE: &str = "|| bool | variables | f(i64,i1) | g\n\
                    || bool | constant | k(i64,i1) | g\n\
                    || bool | wasm32 | f(i64,i1) | w\n";
@@ -142,8 +152,8 @@ fn every_feature_is_in_the_total_and_only_a_backed_line_proves_one() {
     ] {
         assert!(!names.contains(&name), "{name} in {names:?}");
     }
-    assert_eq!(names.len(), 5 + 8 + 4 + 8 + 12 + 3 + 2 + 1 + 12 * 8);
-    assert_eq!((report.verified_lines, report.total_lines), (1, 139));
+    assert_eq!(names.len(), 5 + 8 + 4 + 8 + 12 + 3 + 2 + 2 + 12 * 8);
+    assert_eq!((report.verified_lines, report.total_lines), (1, 140));
     let groups = projects(&[report], &[]).expect("features need no source");
     let counted: Vec<(&str, u64, u64)> = groups
         .iter()
@@ -154,14 +164,14 @@ fn every_feature_is_in_the_total_and_only_a_backed_line_proves_one() {
         [
             ("constructs", 0, 5),
             ("operators", 1, 133),
-            ("builtins", 0, 1)
+            ("builtins", 0, 2)
         ],
         "every feature is in one group"
     );
     let proven: Vec<&String> = groups.iter().flat_map(|g| &g.names).collect();
     assert_eq!(proven, ["|| bool"]);
     let none = measured(&every, "# nothing\n").expect("no line is fine");
-    assert_eq!((none.verified_lines, none.total_lines), (0, 139));
+    assert_eq!((none.verified_lines, none.total_lines), (0, 140));
 }
 
 /// `+`, `-`, `*`, `%` and `intDiv` as they stood: proved inside `try` alone,
@@ -175,7 +185,7 @@ fn a_feature_proven_in_only_one_of_its_forms_is_unproven() {
             .iter()
             .enumerate()
             .filter(|(at, _)| *at != left_out)
-            .map(|(_, line)| format!("{line}\n"))
+            .flat_map(|(_, line)| [line, "\n"])
             .collect();
         let report = measured(&every, &kept).expect("each line is backed");
         assert_eq!(
@@ -184,11 +194,11 @@ fn a_feature_proven_in_only_one_of_its_forms_is_unproven() {
             "without {:?}",
             lines.get(left_out)
         );
-        assert_eq!(report.total_lines, 139, "it stays in the total");
+        assert_eq!(report.total_lines, 140, "it stays in the total");
         let or = report.functions.iter().find(|f| f.name == "|| bool");
         assert_eq!(or.map(|f| f.forms.len()), Some(2), "{or:?}");
     }
-    let only_try = measured(&every, "+ int | try variables | t(i64,i1) | g\n");
+    let only_try = measured_in(SUMS, &every, "+ int | try variables | t(i64,i1) | g\n");
     assert_eq!(only_try.expect("the line is backed").verified_lines, 0);
     for (tie, why) in [
         (
@@ -224,7 +234,7 @@ fn a_feature_proven_in_only_one_of_its_forms_is_unproven() {
             "+ int has no form variables left to prove",
         ),
     ] {
-        let refused = measured(&every, tie).expect_err(why);
+        let refused = measured_in(SUMS, &every, tie).expect_err(why);
         assert!(refused.contains(why), "{why}: {refused}");
     }
 }
@@ -293,4 +303,46 @@ fn a_line_that_names_nothing_real_is_refused() {
     let moved = fixture(&[(SCHEMA_FILE, &renamed), (TIES, "")]);
     let refused = report(Path::new(&moved), &[], &[]).expect_err("a stale exclusion");
     assert!(refused.contains("has no Stmt.Import"), "{refused}");
+}
+
+/// A line that names another operator than its function uses, or one of several,
+/// would count what nobody proved.
+#[test]
+fn a_function_is_tied_to_the_one_thing_it_uses() {
+    let every = about("(a : Int) (b : Bool)", "[.int a, flag b]", ".ok a");
+    for (feature, body) in [
+        ("+ int", "a - b"),
+        ("+ int", "a + b + a"),
+        ("+ int", "a + b * a"),
+        ("+ int", "a"),
+        ("+ int", "size(a) + b"),
+        ("+ int", "intDiv(a, b)"),
+        ("< int", "a <= b"),
+        ("== int", "a != b"),
+        ("! bool", "a != b"),
+        ("|| bool", "a && b"),
+        ("builtin intDiv", "a % b"),
+        ("builtin intDiv", "intDiv(a + b, b)"),
+        ("builtin intDiv", "intDiv(size(a), b)"),
+        ("builtin intDiv", "size(a)"),
+    ] {
+        let program = format!("fn f(a, b) = {body}\n");
+        for form in ["variables", "wasm32"] {
+            let gate = if form == "wasm32" { "w" } else { "g" };
+            let tie = format!("{feature} | {form} | f(i64,i1) | {gate}\n");
+            let refused = measured_in(&program, &every, &tie).expect_err(body);
+            let why = format!("f is not `{feature}` alone");
+            assert!(refused.contains(&why), "{body}: {refused}");
+        }
+    }
+    for (feature, body) in [
+        ("+ int", "a + b"),
+        ("< int", "(a < b)"),
+        ("! bool", "!a"),
+        ("builtin intDiv", "intDiv(a, b)"),
+    ] {
+        let tie = format!("{feature} | variables | f(i64,i1) | g\n");
+        let program = format!("fn f(a, b) = {body}\n");
+        assert!(measured_in(&program, &every, &tie).is_ok(), "{body}");
+    }
 }

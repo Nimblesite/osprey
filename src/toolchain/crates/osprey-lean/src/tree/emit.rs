@@ -1,6 +1,6 @@
 //! Writes the enums and functions of a tree source.
 
-use super::types::{binder, item_of, mentions, part, Cx, Held, Scope};
+use super::types::{binder, item_of, part, Cx, Held, Scope};
 use super::{lists, loops, owned, refused, Inductive, Module, Pattern, Term, TreeStyle, Ty};
 use crate::refusal::Refusal;
 use crate::rust_names::spelled;
@@ -16,7 +16,7 @@ impl Lines {
 
     /// Go from the `if` branch that ends here to the other one: behind the `if` when the branch left, else in an
     /// `else`, whose place is the answer.
-    fn otherwise(&mut self) -> Option<usize> {
+    pub(super) fn otherwise(&mut self) -> Option<usize> {
         let last = self.0.last();
         let left = last.is_some_and(|line| line.starts_with("return "));
         let place = self.0.len();
@@ -25,7 +25,7 @@ impl Lines {
     }
 
     /// Close the `else` at `place`, or take it back when it does nothing.
-    fn close(&mut self, place: Option<usize>) {
+    pub(super) fn close(&mut self, place: Option<usize>) {
         if let Some(place) = place {
             if self.0.len() == place + 1 {
                 self.0.truncate(place);
@@ -189,15 +189,6 @@ pub(super) fn functions_last(all: Vec<(&Ty, String)>) -> Vec<String> {
     ordered.map(|(_, text)| text).collect()
 }
 
-/// A list that a loop takes one item from in each round.
-struct Taken<'t> {
-    list: &'t str,
-    first: &'t Pattern,
-    rest: &'t Pattern,
-    empty: &'t Term,
-    step: &'t Term,
-}
-
 /// What writes the body of one arm.
 pub(super) type Arm<'a> = dyn FnMut(&Scope, &Term, &mut Lines) -> Result<(), Refusal> + 'a;
 
@@ -310,57 +301,6 @@ impl Cx<'_> {
         }
     }
 
-    /// The names of the first and the rest, when `value` is the list that each round of a loop takes one item from.
-    fn takes<'t>(
-        &self,
-        scope: &Scope,
-        value: &'t Term,
-        ty: &Ty,
-        arms: &'t [(Pattern, Term)],
-    ) -> Option<Taken<'t>> {
-        let (Term::Name(list), [(Pattern::Empty, empty), (Pattern::Cons(first, rest), step)]) =
-            (value, arms)
-        else {
-            return None;
-        };
-        let place = self.def.params.iter().position(|(name, _)| name == list)?;
-        let changes = loops::changing(self.def)?.contains(&place) && ty.named_values().is_none();
-        let own = matches!(scope.find(list), Some((_, Held::Value)));
-        let read = mentions(empty, list) || mentions(step, list);
-        (changes && own && !read).then_some(Taken {
-            list,
-            first,
-            rest,
-            empty,
-            step,
-        })
-    }
-
-    /// `if` the list is empty the one arm, else its first item comes off and the other arm has both.
-    fn taking(
-        &self,
-        scope: &Scope,
-        taken: &Taken<'_>,
-        item: &Ty,
-        out: &mut Lines,
-        body: &mut Arm<'_>,
-    ) -> Result<(), Refusal> {
-        let list = spelled(taken.list);
-        out.push(format!("if {list}.is_empty() {{"));
-        body(scope, taken.empty, out)?;
-        let after = out.otherwise();
-        let (first, scope) = self.pattern(scope, taken.first, item, Held::Value, taken.step)?;
-        out.push(format!("let {first} = {list}.remove(0);"));
-        let all = Ty::List(Box::new(item.clone()));
-        let (rest, scope) = self.pattern(&scope, taken.rest, &all, Held::Value, taken.step)?;
-        if rest != "_" {
-            out.push(format!("let {rest} = {list};"));
-        }
-        body(&scope, taken.step, out)?;
-        out.close(after);
-        Ok(())
-    }
-
     /// `pattern` in Rust, and the names it binds for `body`.
     pub(super) fn pattern(
         &self,
@@ -386,19 +326,25 @@ impl Cx<'_> {
             }
             (Pattern::Cons(first, rest), Ty::List(item)) if ty.named_values().is_none() => {
                 let (first, scope) =
-                    self.pattern(scope, first, item, part(held, item, false), body)?;
+                    self.inner(scope, first, item, part(held, item, false), body)?;
                 let (rest, scope) = self.pattern(&scope, rest, ty, Held::Param, body)?;
-                let rest = match rest.as_str() {
-                    "_" => "..".to_owned(),
-                    name => format!("{name} @ .."),
+                // The rest is a name, or a pattern of its own whose items stand behind this one.
+                let rest = match rest
+                    .strip_prefix('[')
+                    .and_then(|rest| rest.strip_suffix(']'))
+                {
+                    Some("") => String::new(),
+                    Some(items) => format!(", {items}"),
+                    None if rest == "_" => ", ..".to_owned(),
+                    None => format!(", {rest} @ .."),
                 };
-                Ok((format!("[{first}, {rest}]"), scope))
+                Ok((format!("[{first}{rest}]"), scope))
             }
             (Pattern::Pair(first, second), Ty::Pair(left, right)) => {
                 let (first, scope) =
-                    self.pattern(scope, first, left, part(held, left, false), body)?;
+                    self.inner(scope, first, left, part(held, left, false), body)?;
                 let (second, scope) =
-                    self.pattern(&scope, second, right, part(held, right, false), body)?;
+                    self.inner(&scope, second, right, part(held, right, false), body)?;
                 Ok((format!("({first}, {second})"), scope))
             }
             (Pattern::Make(name, parts), Ty::Option(item)) => {
@@ -406,7 +352,7 @@ impl Cx<'_> {
                     ("none", []) => Ok(("None".to_owned(), scope.clone())),
                     ("some", [inner]) => {
                         let (inner, scope) =
-                            self.pattern(scope, inner, item, part(held, item, false), body)?;
+                            self.inner(scope, inner, item, part(held, item, false), body)?;
                         Ok((format!("Some({inner})"), scope))
                     }
                     _ => Err(refused(self.def, "an `Option` is `none` or `some x`")),
@@ -420,6 +366,28 @@ impl Cx<'_> {
                 "a pattern does not fit the value it takes apart",
             )),
         }
+    }
+
+    /// [`Self::pattern`] for a part of a value. Rust holds a text, a list and a tree there in a `String`, a `Vec` and a
+    /// `Box`, and no pattern looks into one of those.
+    pub(super) fn inner(
+        &self,
+        scope: &Scope,
+        pattern: &Pattern,
+        ty: &Ty,
+        held: Held,
+        body: &Term,
+    ) -> Result<(String, Scope), Refusal> {
+        match pattern {
+            Pattern::Text(_) => Err(self.inside("a text")),
+            Pattern::Empty | Pattern::Cons(..) => Err(self.inside("a list")),
+            _ => self.pattern(scope, pattern, ty, held, body),
+        }
+    }
+
+    fn inside(&self, what: &str) -> Refusal {
+        let why = format!("a pattern takes {what} apart inside another value; name it there and match it on its own");
+        refused(self.def, why)
     }
 
     fn made_pattern(
@@ -444,7 +412,10 @@ impl Cx<'_> {
         let mut unread = false;
         for ((field, ty), pattern) in made.fields.iter().zip(parts) {
             let held = part(held, ty, true);
-            let (rust, inner) = self.pattern(&scope, pattern, ty, held, body)?;
+            if matches!((ty, pattern), (Ty::Named(_), Pattern::Make(..))) {
+                return Err(self.inside("a tree"));
+            }
+            let (rust, inner) = self.inner(&scope, pattern, ty, held, body)?;
             scope = inner;
             let field = spelled(field);
             match rust.as_str() {

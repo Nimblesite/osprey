@@ -4,6 +4,7 @@
    Why not yet: a theorem counts only when the score tool passes it and two agents have signed it, and none here is signed
    ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
 import type_rules
+import TypeFacts
 
 /-!
   What the checker's walks over a type do, for every type ([CORRECT-BY-CONSTRUCTION], [MATH-CODE-TREE]). The compiler's
@@ -130,6 +131,20 @@ theorem no_such_variable_iff_unchanged (found : UInt32 → Bool) (ty : Ty) :
 theorem closed_iff_unchanged (ty : Ty) : hasTypeVar ty = false ↔ ∀ onVar : UInt32 → Ty, mapTypeVars onVar ty = ty :=
   ⟨fun no onVar => (no_such_variable_iff_unchanged _ ty).1 no onVar (by simp),
    fun all => (no_such_variable_iff_unchanged _ ty).2 fun onVar _ => all onVar⟩
+
+/-- The checker says that a type mentions one of the variables asked about exactly when putting another type in the place
+    of those changes it.
+    If this is false: a variable deep inside a type is overlooked, and code is made for a type that isn't settled. -/
+theorem asked_variable_shows (found : UInt32 → Bool) (ty : Ty) :
+    anyTypeVar found ty = true ↔ mapTypeVars (fun id => if found id then .con "" [.var id] else .var id) ty ≠ ty := by
+  rw [← Bool.not_eq_false, no_such_variable_iff_unchanged]
+  exact not_congr ⟨fun all => all _ fun id no => by simp [no],
+    fun one => (no_such_variable_iff_unchanged found ty).1 (moves found ty one)⟩
+
+/-- The checker calls a type open exactly when putting another type in the place of its variables changes it.
+    If this is false: the compiler makes one copy of a function whose type still depends on its caller. -/
+theorem open_type_shows (ty : Ty) : hasTypeVar ty = true ↔ mapTypeVars (fun id => .con "" [.var id]) ty ≠ ty := by
+  simpa using asked_variable_shows (fun _ => true) ty
 
 mutual
 private theorem listed (id : UInt32) (found : List UInt32) (ty : Ty) :

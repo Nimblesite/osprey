@@ -29,6 +29,9 @@ fn command(
         module.types.push(reader.inductive(doc)?);
     } else if word(reader, "def") {
         module.defs.push(reader.tree_def(doc)?);
+    } else if reader.word("open") && opens_type(reader, module) {
+        let fix = "an opened type's constructors look like new names here; write `.name` instead";
+        return reader.refuse(Code::UnsupportedCommand, fix);
     } else if ["namespace", "end", "import", "open"]
         .iter()
         .any(|command| word(reader, command))
@@ -42,6 +45,16 @@ fn command(
         return reader.refuse(Code::UnexpectedToken, fix);
     }
     Ok(())
+}
+
+/// Whether the `open` that is next opens an inductive type.
+fn opens_type(reader: &Reader<'_>, module: &Module) -> bool {
+    let name = reader.tokens.get(reader.at + 1).map(|token| &token.tok);
+    let Some(Tok::Ident(name)) = name else {
+        return false;
+    };
+    let last = name.rsplit('.').next();
+    last.is_some_and(|name| module.inductive(name).is_some())
 }
 
 /// Consume `wanted` if it is next.

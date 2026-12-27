@@ -12,6 +12,9 @@ use serde_json::Value;
 use std::fs;
 use std::path::Path;
 
+/// A change of a repository that a test makes.
+type Change<'a> = &'a dyn Fn(&Path);
+
 const BUILDS: &str = "scripts/proof/release-builds.txt";
 const SHIPPED: &str = "target/proof/release/core.ll";
 const PROVED: &str = "target/proof/compiled/runtime-gate/shipped.ll";
@@ -93,7 +96,7 @@ fn a_proof_of_code_that_is_not_in_the_release_build_is_refused() {
         )
         .expect("write the other archive's IR");
     };
-    let cases: [(&dyn Fn(&Path), &str); 5] = [
+    let cases: [(Change<'_>, &str); 5] = [
         (&trap, "the release flags change it"),
         (&inlined, "it is inlined away"),
         (&flags, "its attributes differ"),
