@@ -31,11 +31,14 @@ docs/specs/tooling/IrToLean.md | 12 lines | how emitted code gets a meaning in L
 docs/specs/tooling/ProofGuard.md | 26 lines | says what the guard asks of a proof and claims none itself
 docs/specs/tooling/Overwatch.md | are tested, not proved. | says what is not proved
 docs/papers/README.md | 2 lines | the title of a paper and what it can prove, on paper, about detectors in general; nothing about Osprey's code
-docs/specs/tooling/ProofCoverage.md | 20 lines | defines which functions count as verified and how CI holds the share; it claims no theorem of its own
-docs/specs/tooling/MathToCode.md | 6 lines | rules for formulas and their proofs: where theorems live, what a proof build has to do, and that generated code is not a proof
+docs/specs/tooling/ProofCoverage.md | 21 lines | defines which functions count as verified and how CI holds the share; it claims no theorem of its own
+docs/specs/tooling/MathToCode.md | 10 lines | rules for formulas and their proofs: the kinds of proof and which count, where theorems live, and what a proof build has to do
 docs/specs/language/0049-DependentTypesAndProofs.md | 5 lines | theorems that users write or import, which the kernel checks; the spec says nothing checks that code is what a theorem is about
 docs/specs/language/0050-TypeDisciplines.md | 9 lines | disciplines whose users write or cite theorems, words a purity test looks for, and cited papers
 docs/specs/language/0055-ProofKernelAndLeanBridge.md | 12 lines | what the kernel may accept, what a result has to report and what is still to come; it claims no theorem about the kernel or the compiler
+
+docs/specs/compiler/0018-MemoryManagement.md | Tests cover them, and they add nothing to the formal verification score. | says that hand-written atomic operations are only tested
+docs/specs/compiler/0018-MemoryManagement.md | It adds nothing to the formal verification score, and neither does | says that hand-written reuse code is only tested
 
 # "Proved" as the word for what an analysis in the compiler has established.
 docs/specs/language/0004-TypeSystem.md | 7 lines | what the type checker has worked out about a type or an effect row
@@ -58,12 +61,12 @@ docs/specs/compiler/0018-MemoryManagement.md | Rust's models are proved; Osprey'
 docs/specs/language/0011-LightweightFibersAndConcurrency.md | No theorem covers this rule. | says that there is none
 docs/specs/tooling/SymbolicExecution.md | 4 lines | what KLEE and Kani can and cannot show, one compiler analysis and one unfinished sweep; no proof is claimed
 # Plans.
-docs/plans/README.md | 7 lines | the index of the work: what is still to be proved and in which order
+docs/plans/README.md | 8 lines | the index of the work: what is still to be proved and in which order
 docs/plans/language/traits.md | 5 lines | a proposal with no code behind it: what a law will need proved, and published results that it cites
 docs/plans/language/any-type-matching.md | 2 lines | says that completeness is not proven and lists the proof as open work
 docs/plans/language/compile-time-metaprogramming.md | 3 lines | a plan for things that are not built: how they will be judged
 docs/plans/targets/soft-coded-ir-and-verified-emitters.md | 15 lines | a plan for things that are not built: work items and how each will be accepted
-docs/plans/proofs/contracts-and-verified-code.md | 32 lines | open work items with their acceptance, and shares measured on v0.49.0
+docs/plans/proofs/contracts-and-verified-code.md | 35 lines | open work items with their acceptance, and shares measured on v0.49.0
 docs/plans/proofs/proof-performance.md | 16 lines | how long the gates take to check theorems and the work to make that shorter
 docs/plans/proofs/proof-kernel-lean-bridge-and-mathlib.md | 10 lines | open work items with their acceptance
 docs/plans/safety/error-model.md | 4 lines | what was run and measured, one analysis in the compiler, and an item that says no theorem covers the error model's rules
@@ -72,15 +75,19 @@ docs/plans/safety/memory-safety-and-compile-time-ownership.md | the emitted code
 docs/plans/safety/memory-safety-and-compile-time-ownership.md | allocation and proved-unique free perform real cleanup | what the compiler's uniqueness analysis has established
 docs/plans/safety/memory-safety-and-compile-time-ownership.md | No theorem covers `osprey-codegen/src/arc/{borrows,phi}.rs` | says that there is none
 docs/plans/safety/memory-safety-and-compile-time-ownership.md | a mutant of `borrows.rs` or `phi.rs` fails a theorem | what the open item will have to show
+docs/plans/safety/memory-safety-and-compile-time-ownership.md | Those tests add nothing to the formal verification score. | says that tests of hand-written code are no proof
+docs/plans/targets/compile-targets-and-code-generation.md | That comparison is a test and adds nothing to the formal verification score. | says that a test is no proof
 docs/plans/delivery/packages-and-split-repositories.md | verified against `AndSwap.lean` in the installed-VSIX test | a test opened that file in the editor; nothing is said to be proved
 
 # Rules, messaging and records.
-AGENTS.md | 6 lines | rules for the people and agents who work here; they claim no proof
+AGENTS.md | 10 lines | rules for the people and agents who work here; they claim no proof
 .agents/rules/ci.md | 1 lines | the rule that holds the share of proved code; it claims no proof
 .agents/rules/osprey-code.md | 1 lines | the rule for where theorems about formulas live
+.agents/skills/choose-work-item/SKILL.md | more code generated from proven definitions, more emitted IR proved | a kind of work to pick; it claims no proof
+.agents/skills/release/SKILL.md | a formal verification score that counts a model or a test | what a sign-off has to refuse
 .agents/skills/release/SKILL.md | closes the issues it proved | the everyday word: issues shown to be fixed on the release
 .agents/skills/release-review/SKILL.md | 2 lines | what a reviewer looks for
-docs/messaging/osprey.md | 2 lines | the product's own words: the domains that shipped products show, and that the kernel checks proofs about a set of programs
+docs/messaging/osprey.md | 3 lines | the product's own words: what the kernel checks, which proofs may be called verified, and that none covers the compiler
 docs/incidents/2026-12-14-v0.41.0-packages-not-published.md | A green publish job never proved a package was live. | the everyday word, about a CI job
 
 # Packages, tests and benchmarks.
