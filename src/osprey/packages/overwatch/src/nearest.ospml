@@ -14,6 +14,11 @@ module Nearest
     MARGIN = 0.000001
     // Closeness is weighed in thousandths, as whole numbers.
     WHOLE = 1000.0
+    // The greatest product and squared length of two kept vectors: every one of
+    // their 256 numbers lies from -46 to 46, and 256 * 46 * 46 is this.
+    WIDEST = 541696
+    // Closeness in thousandths lies from 0 to this.
+    THOUSAND = 1000
 
     (** A function with the tests that count for it, the nearest first.
         `closeness` is the cosine of its angle to the first one, or 0 without
@@ -130,7 +135,13 @@ module Nearest
             false => hits
             true => counted (hits, Hit(test = satAdd (columns.first, c), dot = floatToInt (toFloat dot) ?: 0, size = listGet (columns.sizes, c) ?: 1), b.size, limits.least)
 
-    counted (hits, h : Hit, size, least) = match ScoreMath::isClose (h.dot, h.size, size, least)
+    // `ScoreMathProofs.lean` proves `isClose` and `nearer` exact only for a length
+    // above 0, numbers up to WIDEST and a closeness from 0 to 1. A vector without
+    // a direction has no cosine, and no two kept vectors give a greater product,
+    // so anything else is no test of the function and never reaches the rules.
+    within (dot, size) = dot >= satSub (0, WIDEST) && dot <= WIDEST && size > 0 && size <= WIDEST
+
+    counted (hits, h : Hit, size, least) = match within (h.dot, h.size) && within (0, size) && least >= 0 && least <= THOUSAND && ScoreMath::isClose (h.dot, h.size, size, least)
         true => listAppend (hits, h)
         false => hits
 
