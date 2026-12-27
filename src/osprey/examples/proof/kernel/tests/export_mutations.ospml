@@ -23,12 +23,15 @@ module ExportMutationTests
     statementMismatch = "type mismatch | a type | equal | equal"
     sortLine = "{\"ie\":0,\"sort\":0}"
 
+    // The verdict's kind when a proof has another type than its statement.
+    mismatched = "type mismatch"
+
 
     (** Runs the mutated-export cases; the testing built-ins report the TAP lines. *)
     export run () =
-        test ("the real Nat.add_comm export with a corrupted proof is a type mismatch", \() => expect (Shapes::kindOf (named (Fixtures::natAddCommBad (), "Nat.add_comm")), "type mismatch"))
+        test ("the real Nat.add_comm export with a corrupted proof is a type mismatch", \() => expect (Shapes::kindOf (named (Fixtures::natAddCommBad (), "Nat.add_comm")), mismatched))
 
-        test ("the real and_swap export with a corrupted proof is a type mismatch", \() => expect (Shapes::kindOf (named (Fixtures::andSwapBad (), "and_swap")), "type mismatch"))
+        test ("the real and_swap export with a corrupted proof is a type mismatch", \() => expect (Shapes::kindOf (named (Fixtures::andSwapBad (), "and_swap")), mismatched))
 
         test ("control: the recorded export checks", \() => expect (verdict (Fixtures::idImp ()), "checked"))
 
@@ -93,6 +96,24 @@ module ExportMutationTests
         test ("a universe-polymorphic theorem without its parameter is rejected", \() => expect (named (polymorphic ("[]"), "id_u"), "constant `id_u` uses a universe parameter it does not declare, or declares one twice"))
 
         test ("a universe parameter declared twice is rejected", \() => expect (named (polymorphic ("[2,2]"), "id_u"), "constant `id_u` uses a universe parameter it does not declare, or declares one twice"))
+
+        forgedUniverses ()
+
+    (** One proof of `Fa`, an empty proposition, under every spelling of the
+        universe parameter that once printed like the level it is passed off
+        as ([PROOF-KERNEL-THEORY]). The proof is the same each time, so the
+        spelling alone must never decide. *)
+    forgedUniverses () =
+        test ("an empty proposition is not proved through a universe parameter, however its name is spelled", \() => forEachList (["w", "a+0,b", "b+0,a", "a+0,b+0", "max a b", "a,b", "0", "1", ""], \name => expect (Shapes::kindOf (named (universeNamed name, "boom")), mismatched)))
+
+        test ("the anonymous name is refused as a universe parameter, where it would pass for zero", \() => expect (named (anonymousUniverse (), "boom"), "line 128: a universe parameter needs a name"))
+
+        test ("the anonymous name is refused in a declaration's universe parameters", \() => expect (named (swapped (Fixtures::forgedUniverse (), "\"levelParams\":[1001,1002,1003]", "\"levelParams\":[0,1002,1003]"), "boom"), "line 139: a universe parameter needs a name"))
+
+    universeNamed name = swapped (Fixtures::forgedUniverse (), "\"str\":\"w\"", "\"str\":\"${name}\"")
+
+    (** The forgery with `F` from `Sort` of the anonymous parameter to `Prop`. *)
+    anonymousUniverse () = swapped (swapped (swapped (Fixtures::forgedUniverse (), "{\"il\":1001,\"param\":1001}", "{\"il\":1001,\"param\":0}"), "{\"ie\":1002,\"sort\":1004}", "{\"ie\":1002,\"sort\":0}"), "\"levelParams\":[1001,1002,1003]", "\"levelParams\":[0,1002,1003]")
 
     (** `Prop`, the recorded theorem's statement `∀ (p : Prop), p → p`, and
         `idP p` under one binder, as terms the cases compare against. *)

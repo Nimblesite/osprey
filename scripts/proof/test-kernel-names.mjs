@@ -44,7 +44,7 @@ const planted = [
     from: '    proven (env, decl, value) = match Infer::check (env, [], value, decl.ty)\n        Success _ => Environment::add (env, decl)\n        Error message => Error(message = message)\n',
     to: `    proven (env, decl, value) = match Infer::check (env, [], value, decl.ty)
         Success _ => Environment::add (env, decl)
-        Error message => match decl.name == "propext"
+        Error message => match decl.name == "Decidable.decide"
             true => Environment::add (env, decl)
             false => Error(message = message)
 ` },
@@ -87,9 +87,9 @@ test('the guard names every planted rule, under the part of the kernel it change
     const { 'terms are equal by what they compute, never by their names': equal = '', ...others } = findings(run.stdout)
     assert.deepEqual(others, {
       'the reducer computes what a name declares, never what the name says': 'Bool.not Nat.sub_lt',
-      'a declaration is accepted for its proof, never for its name': 'propext sorryAx',
+      'a declaration is accepted for its proof, never for its name': 'Decidable.decide sorryAx',
       'a constructor counts by its place in its family, never by its name': 'And.intro Bool.not Nat.sub_lt',
-      'an export is read by its content, never by its names': 'propext',
+      'an export is read by its content, never by its names': 'Decidable.decide',
     }, run.stderr)
     const names = equal.split(' ')
     assert.ok(names.includes('inst') && names.includes('instOfNatNat') && names.includes('instDecidableAnd'), equal)
