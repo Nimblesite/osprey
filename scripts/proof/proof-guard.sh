@@ -195,8 +195,8 @@ list() {
     awk -F'|' -v kinds=" $kind " -v words="$words" 'index(kinds, " " $2 " ") { files[++n] = $1 }
       END { printf "%s: %d\n", words, n; for (i = 1; i <= n; i++) print "  " files[i] }' "$entries"
   done <<'EOF'
-proves-source|Explanatory until the score tool promotes them: held against the Lean that shipped code is generated from
-proves-ir|Explanatory until the score tool promotes them: held against the IR that one gate translates
+proves-source|Explanatory until the score tool passes them and two agents have signed them: held against the Lean that shipped code is generated from
+proves-ir|Explanatory until the score tool passes them and two agents have signed them: held against the IR that one gate translates
 kani|Shipped Rust: harnesses that Kani runs on it
 replays|Tests: a model compared with the real thing, in no score
 explains condemned unfinished|Explanatory or unfinished: about no real code, in no score and evidence for nothing
@@ -213,32 +213,13 @@ names() { [ -f "$1" ] && grep -qF -- "$2" "$1"; }
 # A script or test may name a Lean file by its module, as a word of its own.
 banner='FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION'
 why_not='Why not yet: [^ ]'
-# What an explanatory file may import from outside the repository: Lean's own libraries, which hold no code of ours.
-libraries_of_lean='Init Lean Std Lake Mathlib Batteries Aesop Qq'
-# about_real_code FILE: [PROOF-GUARD-KIND] why a file marked as explanatory may be about shipped code after all, or nothing.
-# A theorem can only depend on what its file imports, so an explanatory file imports explanatory files, tools (Lean
-# programs that hold no theorem and no shipped code) and Lean's own libraries, and nothing else, straight or through another.
-about_real_code() {
-  local start=$1 todo=("$1") seen=" " file name found dir
-  dir=$(dirname "$start")
+# ships_with FILE: the package an explanatory file stands in, when shipped code is built from the Lean files of that package.
+ships_with() {
+  local dir
+  dir=$(dirname "$1")
   while [ "$dir" != . ] && [ "$dir" != / ]; do
-    if [ -f "$dir/osprey.toml" ]; then echo "$start is marked as explanatory and stands in the package $dir, which is built from its Lean files: move it out, or list it as 'source'"; fi
+    [ ! -f "$dir/osprey.toml" ] || echo "$1: an explanatory file stands in the package $dir, which is built from its Lean files: move it out"
     dir=$(dirname "$dir")
-  done
-  while [ "${#todo[@]}" -gt 0 ]; do
-    file=${todo[0]}; todo=("${todo[@]:1}")
-    case "$seen" in *" $file "*) continue ;; esac
-    seen="$seen$file "
-    while IFS= read -r name; do
-      case " $libraries_of_lean " in *" ${name%%.*} "*) continue ;; esac
-      found=$(awk -F'|' -v want="/$(tr . / <<< "$name").lean" 'length("/" $1) >= length(want) && substr("/" $1, length("/" $1) - length(want) + 1) == want { print $2 "|" $1 }' "$entries")
-      case "$found" in
-        explains\|* | tool\|*) [ "$(printf '%s\n' "$found" | grep -vcE '^(explains|tool)\|')" -eq 0 ] || echo "$start is marked as explanatory, and which $name it imports is not clear: rename one of them"
-          while IFS='|' read -r _ found; do todo+=("$found"); done <<< "$found" ;;
-        '') echo "$start is marked as explanatory and imports $name, which no line of $lists/manifest.txt lists: it may be code the compiler emits. Take the import away, or list the file as the proof it is" ;;
-        *) echo "$start is marked as explanatory and imports $name, a '${found%%|*}' file: take the import away, or list the file as the proof it is" ;;
-      esac
-    done < <(sed -nE 's/^(public )?(meta )?import +(all +)?//p' "$file" | tr ' ' '\n' | sed -nE '/^[A-Za-z«]/p')
   done
 }
 # explains_problem FILE DOCUMENT RUNNER: why the file is not plain documentation, or nothing.
@@ -248,7 +229,7 @@ explains_problem() {
   { names_file "$document" "$path" && names "$document" "$banner"; } || echo "$path: '$document' must exist, name this file and say '$banner'"
   head -20 "$path" | grep -E -- "$why_not" > /dev/null || echo "$path: an explanatory file says 'Why not yet: ...' in its first 20 lines: what keeps the code from being generated from it, or its IR from being proved"
   [ -z "$3" ] || echo "$path: an explanatory file has no runner (got '$3')"
-  [ "${path##*.}" != lean ] || about_real_code "$path"
+  ships_with "$path"
   while IFS= read -r script; do
     if names_file "$script" "$path"; then echo "$path only explains, and $script still runs it"; fi
   done < <(tracked "${makefiles[@]}" '*.sh' '*.mjs' '.github/workflows/*')
@@ -337,7 +318,9 @@ while IFS='|' read -r path kind evidence runner; do
       echo "$path (until $runner)" >> "$condemned" ;;
   esac
   case "$kind" in
-    proves-source | proves-ir | replays | kani) echo "$path" >> "$tied" ;;
+    # Nothing in it counts until the score tool passes a theorem and two agents have signed it [PROOF-GUARD-SIGNED].
+    proves-source | proves-ir | replays) if head -10 "$path" | grep -F -- "$banner" > /dev/null; then echo "$path" >> "$idle"; else echo "$path" >> "$tied"; fi ;;
+    kani) echo "$path" >> "$tied" ;;
     unfinished | explains | condemned) echo "$path" >> "$idle" ;;
   esac
   case "$kind" in

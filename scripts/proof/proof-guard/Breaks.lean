@@ -19,6 +19,8 @@ namespace Breaks
 /-- A value of a type for each number. The small numbers and the ends of each type come often: rules change there. -/
 class Sampled (α : Type) where
   pick : Nat → α
+  /-- The value that a number stands for: a flag is on for every number but zero. -/
+  near : Int → α
 
 def ints : Array Int := #[5, 23456, 0, 1, -1, 2, 3, 4, 7, 8, -5, 16, 40, 100, 1000, 9223372036854775807, -9223372036854775808]
 
@@ -30,12 +32,12 @@ def mixed (seed i : Nat) : Nat :=
 def int (n : Nat) : Int :=
   if n % 4 == 0 then Int.ofNat (n / 4 % 40) - 10 else ints[n / 4 % ints.size]!
 
-instance : Sampled Int := ⟨int⟩
-instance : Sampled Nat := ⟨fun n => (int n).toNat⟩
-instance : Sampled Int64 := ⟨fun n => Int64.ofInt (int n)⟩
-instance : Sampled UInt64 := ⟨fun n => UInt64.ofNat (if n % 5 == 0 then 18446744073709551615 - n / 5 % 20 else (int n).toNat)⟩
-instance : Sampled Bool := ⟨fun n => n % 2 == 0⟩
-instance : Sampled Float := ⟨fun n => Float.ofInt (int n) / 4.0⟩
+instance : Sampled Int := ⟨int, id⟩
+instance : Sampled Nat := ⟨fun n => (int n).toNat, Int.toNat⟩
+instance : Sampled Int64 := ⟨fun n => Int64.ofInt (int n), Int64.ofInt⟩
+instance : Sampled UInt64 := ⟨fun n => UInt64.ofNat (if n % 5 == 0 then 18446744073709551615 - n / 5 % 20 else (int n).toNat), fun n => UInt64.ofNat n.toNat⟩
+instance : Sampled Bool := ⟨fun n => n % 2 == 0, (· != 0)⟩
+instance : Sampled Float := ⟨fun n => Float.ofInt (int n) / 4.0, Float.ofInt⟩
 
 /-- What a run of compiled code answers can be compared: Lean has no such instance of its own. -/
 instance [DecidableEq ε] [DecidableEq α] : DecidableEq (Except ε α)
@@ -50,6 +52,9 @@ def samples : Nat := 800
 /-- How many inputs the other theorems are asked at once one of them is false. -/
 def more : Nat := 200
 
+/-- How many ways of handing out a signer's numbers are tried. -/
+def ways : Nat := 5000
+
 /-- Whether `name` comes from a proof file or the code it is about, and not from Lean. -/
 def ownModule (env : Environment) (name : Name) : Bool :=
   (env.getModuleIdxFor? name).any fun index =>
@@ -60,8 +65,41 @@ def ownModule (env : Environment) (name : Name) : Bool :=
 def spelled (env : Environment) (name : Name) : Bool :=
   ownModule env name && (env.find? name).any fun info => info matches .defnInfo _ && info.type.getForallBody.isProp
 
-/-- `fun seed => decide (statement for the inputs of that seed)`, when every input can be sampled and Lean can decide it. -/
-def computed (statement : Expr) : MetaM (Option Expr) :=
+/-- Input number `at` of the inputs of `seed`: every way of handing out the `given` numbers, or a sample when there are none. -/
+def valueFor (given : Array Int) (type seed : Expr) (at_ : Nat) : MetaM (Option Expr) := do
+  let number := mkNatLit at_
+  if given.isEmpty then
+    observing? (mkAppOptM ``Sampled.pick #[some type, none, some (mkApp2 (mkConst ``mixed) seed number)])
+  else
+    let size := mkNatLit given.size
+    let digit ← mkAppM ``HMod.hMod #[← mkAppM ``HDiv.hDiv #[seed, mkNatLit (given.size ^ at_)], size]
+    let given ← given.toList.mapM fun n => mkAppM (if n < 0 then ``Int.negOfNat else ``Int.ofNat) #[mkNatLit n.natAbs]
+    let chosen ← mkAppM ``List.getD #[← mkListLit (mkConst ``Int) given, digit, ← mkAppM ``Int.ofNat #[mkNatLit 0]]
+    observing? (mkAppOptM ``Sampled.near #[some type, none, some chosen])
+
+/-- Whether Lean can decide `claim`. -/
+def decided (claim : Expr) : MetaM Bool := return (← observing? (mkDecide claim)).isSome
+
+/-- What a claim says at least, in words that Lean can decide: `for every m` says it of one `m`, and a part that cannot be
+decided says nothing. So when this is false, the claim is. The state counts the values and the parts left out. -/
+partial def atLeast (given : Array Int) (seed claim : Expr) : StateRefT (Nat × Nat) MetaM Expr := do
+  if ← decided claim then return claim
+  match claim with
+  | .app (.app (.const ``And _) left) right => return mkApp2 (mkConst ``And) (← atLeast given seed left) (← atLeast given seed right)
+  | .forallE name type body info =>
+    if ← isProp type then
+      if !body.hasLooseBVars && (← decided type) then
+        return .forallE name type (← atLeast given seed body) info
+    else if let some value ← valueFor given type seed (← get).1 then
+      modify fun (values, out) => (values + 1, out)
+      return ← atLeast given seed (body.instantiate1 value)
+  | _ => pure ()
+  modify fun (values, out) => (values, out + 1)
+  return mkConst ``True
+
+/-- `fun seed => decide (statement for the inputs of that seed)`, when every input can be sampled, and whether that is all the
+statement says. -/
+def computed (given : Array Int) (statement : Expr) : MetaM (Option (Expr × Bool)) :=
   forallTelescope statement fun inputs claim => do
     let mut values := #[]
     let mut assumed := #[]
@@ -74,14 +112,13 @@ def computed (statement : Expr) : MetaM (Option Expr) :=
     withLocalDeclD `seed (mkConst ``Nat) fun seed => do
       let mut chosen := #[]
       for (value, i) in values.zipIdx do
-        let type ← instantiateForall? values chosen (← inferType value)
-        let some one ← observing? (mkAppOptM ``Sampled.pick #[some type, none, some (mkApp2 (mkConst ``mixed) seed (mkNatLit i))]) | return none
+        let type := (← inferType value).replaceFVars (values.extract 0 chosen.size) chosen
+        let some one ← valueFor given type seed i | return none
         chosen := chosen.push one
-      let some answer ← observing? (mkDecide (body.replaceFVars values chosen)) | return none
-      return some (← mkLambdaFVars #[seed] answer)
-where
-  instantiateForall? (values chosen : Array Expr) (type : Expr) : MetaM Expr :=
-    return type.replaceFVars (values.extract 0 chosen.size) chosen
+      let (said, _, out) ← (atLeast given seed (body.replaceFVars values chosen)).run (values.size, 0)
+      if said.isConstOf ``True then return none
+      let some answer ← observing? (mkDecide said) | return none
+      return some (← mkLambdaFVars #[seed] answer, out == 0)
 
 /-- Whether `type` speaks of `code`, itself or through a definition it uses. -/
 partial def speaksOf (env : Environment) (code : Name) (type : Expr) : Bool :=
@@ -97,6 +134,8 @@ where
 structure Asked where
   name : Name
   test : Option Expr
+  /-- Whether the test says all that the statement says. -/
+  whole : Bool
 
 /-- What the statement says at input number `seed`: Lean's own kernel computes it. Compiled code would be faster, and gives
 wrong answers for some 64-bit numbers. -/
@@ -114,11 +153,12 @@ partial def answers (env : Environment) (asked : List Asked) (last : Nat := samp
   let once := fun (one : Asked) => one.test.any fun test => !test.bindingBody!.hasLooseBVars
   let (still, done) := now.partition fun (one, answer) => answer == some true && !once one
   let last := if done.any (·.2 == some false) then min last (seed + more) else last
-  let done := done.map fun (one, answer) => (one.name, answer.elim "undecidable" toString)
-  if still.isEmpty || seed + 1 >= last then done ++ still.map fun (one, _) => (one.name, "true")
+  let held := fun (one : Asked) => if one.whole then "true" else "undecidable"
+  let done := done.map fun (one, answer) => (one.name, answer.elim "undecidable" fun yes => if yes then held one else "false")
+  if still.isEmpty || seed + 1 >= last then done ++ still.map fun (one, _) => (one.name, held one)
   else done ++ answers env (still.map (·.1)) last (seed + 1)
 
-def run (module code : Name) (sound : List String) : MetaM (List String) := do
+def run (given : Array Int) (module code : Name) (sound : List String) : MetaM (List String) := do
   let env ← getEnv
   let some index := env.getModuleIdx? module | throwError "{module} is not loaded"
   unless env.contains code do throwError "{code} is not defined"
@@ -127,20 +167,60 @@ def run (module code : Name) (sound : List String) : MetaM (List String) := do
   for name in env.header.moduleData[index.toNat]!.constNames do
     let some (.thmInfo info) := env.find? name | continue
     if sound.contains (shown name) && speaksOf env code info.type then
-      asked := { name, test := ← computed info.type : Asked } :: asked
-  (answers env asked).mapM fun (name, answer) => do
+      let test ← computed given info.type
+      asked := { name, test := test.map (·.1), whole := test.any (·.2) : Asked } :: asked
+  (answers env asked (if given.isEmpty then samples else ways)).mapM fun (name, answer) => do
     let statement ← ppExpr ((env.find? name).get!.type)
     let line := " ".intercalate ((statement.pretty (width := 100000)).splitOn "\n" |>.map (·.trim))
     return s!"{answer}\t{shown name}\t{line}"
 
+/-- A signer's words as numbers: `true` is one and `false` is zero. -/
+def numbers (input : String) : Option (Array Int) :=
+  (input.splitOn " ").filter (· != "") |>.toArray.mapM fun word =>
+    if word == "true" then some 1 else if word == "false" then some 0 else word.toInt?
+
+/-- `types<TAB>answer` of the definition `code` for these numbers, one for each parameter. -/
+def answered (code : Name) (given : Array Int) : MetaM String := do
+  let info ← getConstInfo code
+  forallTelescope info.type fun parameters _ => do
+    unless parameters.size == given.size do throwError "{code} takes {parameters.size} values, and the signature names {given.size}"
+    let types ← parameters.mapM (inferType ·)
+    let mut values := #[]
+    for (type, number) in types.zip given do
+      values := values.push (← mkAppOptM ``Sampled.near #[some type, none, some (toExpr number)])
+    let answer := mkAppN (mkConst code) values
+    let kind := (← whnf (← inferType answer)).getAppFn.constName
+    let plain ← match kind with
+      | ``Bool => mkAppM ``Bool.toNat #[answer]
+      | ``Int64 => mkAppM ``Int64.toInt #[answer]
+      | ``UInt64 => mkAppM ``UInt64.toNat #[answer]
+      | ``Int | ``Nat => pure answer
+      | _ => throwError "{code} answers no number and no flag"
+    let shown ← match Kernel.whnf (← getEnv) {} plain with
+      | .ok (.app sign size) => match Kernel.whnf (← getEnv) {} size with
+        | .ok size => pure (mkApp sign size)
+        | _ => throwError "Lean cannot work out {code}"
+      | .ok value => pure value
+      | _ => throwError "Lean cannot work out {code}"
+    return s!"{" ".intercalate (types.toList.map fun t => (toString t.getAppFn.constName))}\t{shown}"
+
 end Breaks
 
+/-- With `--near INPUT` the numbers of INPUT are tried in every place, and no sample. `--answer INPUT MODULE DEFINITION` says
+what the definition answers. -/
 unsafe def main (args : List String) : IO UInt32 := do
-  let module :: code :: sound := args | IO.eprintln "usage: Breaks.lean <proof module> <definition> <theorem>..."; return 2
+  let (how, input, args) := match args with
+    | "--near" :: input :: rest => ("near", input, rest)
+    | "--answer" :: input :: rest => ("answer", input, rest)
+    | rest => ("", "", rest)
+  let module :: code :: sound := args | IO.eprintln "usage: Breaks.lean [--near INPUT | --answer INPUT] <module> <definition> <theorem>..."; return 2
+  let some given := Breaks.numbers input | IO.eprintln s!"{input} is no list of numbers and flags"; return 2
+  if how == "near" && given.isEmpty then IO.eprintln "no input to try"; return 2
   initSearchPath (← findSysroot)
   enableInitializersExecution
   let env ← importModules #[{ module := `Breaks }, { module := module.toName }] {} (loadExts := true)
   let ctx : Core.Context := { fileName := "breaks", fileMap := default, maxHeartbeats := 0 }
-  let (lines, _) ← (Breaks.run module.toName code.toName sound).run'.toIO ctx { env }
+  let work := if how == "answer" then return [← Breaks.answered code.toName given] else Breaks.run given module.toName code.toName sound
+  let (lines, _) ← work.run'.toIO ctx { env }
   lines.forM IO.println
   return 0

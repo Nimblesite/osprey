@@ -1,0 +1,5 @@
+# [PROOF-GUARD-SIGNED] Who vouches that a theorem is falsifiable and linked to the code that ships. A theorem that passes the
+# score tool counts only with two good signatures here. Neither signer wrote the proof or the code, and each brings a break of
+# its own, a patch in signed-breaks/ that changes the code and nothing else. Every run applies both, and the theorem has to
+# become false. `proof-coverage to-sign` prints the lines to complete. The signer commits its own line.
+# proof file#theorem | function | signer | proof hash | code hash | break | input

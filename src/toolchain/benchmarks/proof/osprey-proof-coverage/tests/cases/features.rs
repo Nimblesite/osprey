@@ -72,6 +72,18 @@ fn measured(theorem: &str, ties: &str) -> Result<Report, String> {
         ("p.osp", PROGRAM),
         (SCHEMA_FILE, SCHEMA),
         (TIES, ties),
+        (
+            "target/proof/answers/P.answer",
+            "about\tf\tEmittedP.f\nabout\tk\tEmittedP.k\nabout\tt\tEmittedP.t\n",
+        ),
+        (
+            "target/proof/compiled/g/emitted/EmittedP.lean",
+            "namespace EmittedP\n",
+        ),
+        (
+            "target/proof/compiled/w/emitted/EmittedP.lean",
+            "namespace EmittedP\n",
+        ),
         ("target/proof/compiled/g/shipped.ll", EMITTED),
         ("target/proof/compiled/w/shipped.ll", EMITTED),
         ("target/proof/breaks/g.txt", &noticed(&BROKEN)),

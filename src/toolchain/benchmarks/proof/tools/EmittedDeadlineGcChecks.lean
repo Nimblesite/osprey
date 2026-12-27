@@ -1,3 +1,8 @@
+/- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
+
+   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
+   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it, and none here is signed
+   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
 /- [IR-LEAN-DEADLINE] [ERR-DEADLINE] Tracing-GC backend companion to
    `EmittedDeadlineChecks`: proves all 16 structural and operational theorems
    on the GC-emitted LLVM IR for `deadline_poll.osp`. Under `--memory=gc`,

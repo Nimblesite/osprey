@@ -429,22 +429,17 @@ fails "a document that cites an explanatory file as a proof" "names proofs/Queue
 explain; edit proofs/Queue.lean 's/^Why not yet.*-\/$/-\//'
 fails "an explanatory file that never says why it is no proof yet" "proofs/Queue.lean: an explanatory file says 'Why not yet: ...' in its first 20 lines"
 
-# [PROOF-GUARD-KIND] The marker is not taken at its word: an explanatory file cannot reach real code.
-importing() { { echo "$1"; cat "$repo/proofs/Queue.lean"; } > "$work/with"; cp "$work/with" "$repo/proofs/Queue.lean"; }
-explain; importing 'import Std.Data.HashMap'
-passes "an explanatory file that imports Lean's own library" "1 files only explain"
-explain; importing 'import EmittedBytes'
-fails "a proof of emitted code marked as explanatory" "proofs/Queue.lean is marked as explanatory and imports EmittedBytes, which no line of guard/manifest.txt lists"
-explain; importing 'public meta import all Math'
-fails "a proof about a shipped Lean file marked as explanatory" "proofs/Queue.lean is marked as explanatory and imports Math, a 'source' file"
-explain; importing 'import Std Idea'
-put proofs/Idea.lean <<< "import EmittedBytes
-/- $banner
-Why not yet: an idea. -/"
-line guard/manifest.txt 'proofs/Idea.lean | proof | docs/queue.md |'; line docs/queue.md 'Idea.lean holds the idea.'
-fails "real code reached through another explanatory file" "proofs/Queue.lean is marked as explanatory and imports EmittedBytes"
+# [PROOF-GUARD-KIND] A proof about real code that failed its checks may stay as an explanation, and is evidence for nothing.
+explain; { echo 'import EmittedBytes'; cat "$repo/proofs/Queue.lean"; } > "$work/with"; cp "$work/with" "$repo/proofs/Queue.lean"
+passes "an explanatory file that names real code" "1 files only explain and are evidence for nothing"
+line README.md 'The bytes are proved right in Queue.lean.'
+fails "a claim that rests on it" "names proofs/Queue.lean, which proves nothing"
+fresh; { echo "/- $banner -/"; cat "$repo/proofs/Bytes.lean"; } > "$work/with"; cp "$work/with" "$repo/proofs/Bytes.lean"
+passes "a proof that nobody has signed yet"
+line README.md 'The bytes are proved right in Bytes.lean.'
+fails "a claim that rests on a proof with the note" "names proofs/Bytes.lean, which proves nothing"
 explain; put proofs/osprey.toml <<< '[package]'
-fails "an explanatory file inside a package that is built from it" "proofs/Queue.lean is marked as explanatory and stands in the package proofs"
+fails "an explanatory file inside a package that is built from it" "proofs/Queue.lean: an explanatory file stands in the package proofs"
 explain
 asked --list passes "the list of every proof by what it is about" "Explanatory or unfinished: about no real code, in no score and evidence for nothing: 1"
 for words in 'Correct by construction' 'Emitted IR' 'Tests: a model' '  proofs/Queue.lean'; do

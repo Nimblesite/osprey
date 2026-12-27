@@ -23,6 +23,8 @@ mod repo;
 mod rust_crate;
 #[path = "cases/scores.rs"]
 mod scores;
+#[path = "cases/signatures.rs"]
+mod signatures;
 #[path = "cases/sum.rs"]
 mod sum;
 #[path = "cases/types.rs"]

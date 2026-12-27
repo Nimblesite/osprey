@@ -9,6 +9,7 @@ use crate::break_ir;
 use crate::evidence;
 use crate::gates::Gate;
 use crate::report::Function;
+use crate::signatures::Counted;
 use std::path::Path;
 
 /// Where the answers are: `<Proofs>.txt`, `definition<TAB>break<TAB>answer<TAB>theorem<TAB>statement`.
@@ -227,8 +228,13 @@ pub fn hold_compiled(
 ) -> Result<(), String> {
     let symbol = symbol.split('(').next().unwrap_or_default();
     let (mut known, mut wanted) = (Vec::new(), Vec::new());
+    let counted = Counted::load(repo, gates)?;
     for gate in gates.iter().filter(|g| function.proved_by(&g.name)) {
-        known.extend(if_broken(repo, &gate.name)?);
+        for one in if_broken(repo, &gate.name)? {
+            if counted.any(&gate.modules, &one.theorem)? {
+                known.push(one);
+            }
+        }
         let ir = evidence::read(repo, gate.ir())?;
         for one in break_ir::of(&ir, symbol).unwrap_or_default() {
             if !wanted.contains(&one.name) {
