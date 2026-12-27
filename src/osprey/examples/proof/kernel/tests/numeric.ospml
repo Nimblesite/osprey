@@ -8,7 +8,7 @@ import proof::NumericCanonical
 import proof::Infer
 import proof::Reduce
 import proof
-    Const App Lam BVar NatLit Natural NumericReduced NoNumericRule Definition Constructor Ctor Recursor Env Succ Zero
+    Const App Lam BVar NatLit Natural NumericReduced NumericHeld NoNumericRule Definition Constructor Ctor Recursor Env Succ Zero
 
 import proof::Fixtures
 
@@ -55,6 +55,7 @@ module NumericTests
     ble (left, right) = applyTwoAt ("Nat.ble", [], left, right)
     outcome (env, term) = match Numeric::step (env, term)
         NoNumericRule => "disabled"
+        NumericHeld => "held"
         NumericReduced value => "reduced:${Terms::show (value, [])}"
     allowed (env, label, left, right, expected) = test (label, \() => expect (outcome (env, ble (left, right)), "reduced:Bool.${expected}"))
     refused (env, label, term) = test (label, \() => expect (outcome (env, term), "disabled"))
@@ -114,7 +115,7 @@ module NumericTests
         Error message => check "expected product parses" "success" message
         Success expected => match Numeric::step (env, multiplied (left, right))
             NumericReduced actual => expect (Terms::equal (actual, NatLit expected), true)
-            NoNumericRule => expect ("disabled", "a checked numeric multiplication")
+            _ => expect ("disabled", "a checked numeric multiplication")
 
     zeroFunction () = Terms::lam ("a", Const "Nat" [], Terms::lam ("b", Const "Nat" [], Const "Nat.zero" []))
 
@@ -145,8 +146,8 @@ module NumericTests
             term = applyTwoAt (name, [], left, right)
             expect (outcome (reference, term), "disabled")
             match Numeric::step (env, term)
-                NoNumericRule => expect ("disabled", "an accelerated result")
                 NumericReduced fast => expect (Reduce::conversion (reference, [], fast, Reduce::whnf (reference, term), false), true)
+                _ => expect ("disabled", "an accelerated result")
 
     (** The refusal of `ble left three`, the shape every malformed left operand takes. *)
     refusedLeft (env, label, left) = refused (env, label, ble (left, small 3))
@@ -251,13 +252,18 @@ module NumericTests
         test ("2^64 is exact under the pinned power closure", \() => expect (outcome (env, literalPower (2, 64)), twoToSixtyFour ()))
         test ("2^32, 7^3, 10^18 and 3^40 are exact, across limbs", \() => expectAll [outcome (env, literalPower (2, 32)) == "reduced:4294967296", outcome (env, literalPower (7, 3)) == "reduced:343", outcome (env, literalPower (10, 18)) == "reduced:1000000000000000000", outcome (env, literalPower (3, 40)) == "reduced:12157665459056928801"])
         test ("anything to the zero is one, zero included, and zero to a positive power is zero", \() => expectAll [outcome (env, literalPower (0, 0)) == "reduced:1", outcome (env, literalPower (9, 0)) == "reduced:1", outcome (env, literalPower (0, 5)) == "reduced:0", outcome (env, literalPower (1, 16777216)) == "reduced:1"])
-        test ("an exponent above 2^24 stays on the ordinary path", \() => expect (outcome (env, literalPower (2, 16777217)), "disabled"))
+        test ("a literal power above the 2^24 bound is left as it stands, never unfolded one multiplication at a time", \() => forEachList ([[1, 16777217], [2, 16777217], [0, 999999999]], \pair => tooLarge (env, literalPower (listGet pair 0 ?: 0, listGet pair 1 ?: 0))))
         test ("a variable operand is never computed", \() => expect (outcome (env, pow (small 2, BVar 0)), "disabled"))
         test ("Nat.pow with another body disables the power rule", \() => expect (forgedPower (), "disabled"))
         test ("Nat.beq decides literal equality exactly, past one limb", \() => expectAll [outcome (env, beq (small 7, small 7)) == reducedTrue, outcome (env, beq (small 7, small 8)) == "reduced:Bool.false", outcome (env, beq (small 0, small 0)) == reducedTrue, outcome (env, beq (word (), word ())) == reducedTrue, outcome (env, beq (word (), limbs [294967295, 4])) == "reduced:Bool.false"])
         test ("Nat.beq on a non-canonical literal stays on the ordinary path", \() => expect (outcome (env, beq (small 4294967295, small 1)), "disabled"))
         test ("Nat.beq on a variable operand is never computed", \() => expect (outcome (env, beq (BVar 0, small 1)), "disabled"))
         test ("Nat.beq with another body disables the equality rule", \() => expect (forgedEquality (), "disabled"))
+
+    (** A verdict comes back for `term`, and it proves nothing of its value. *)
+    tooLarge (env, term) =
+        expect (outcome (env, term), "held")
+        expectAll [Terms::equal (Reduce::whnf (env, term), term), Reduce::defeq (env, term, term), Reduce::defeq (env, term, small 1) == false, Reduce::defeq (env, term, small 0) == false]
 
     beq (left, right) = applyTwoAt ("Nat.beq", [], left, right)
 

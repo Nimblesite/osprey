@@ -94,6 +94,7 @@ module Reduce
 
     numericApp (env, term, reduced) = match reduced
         NumericReduced value => Again value
+        NumericHeld => Whnf term
         NoNumericRule => appliedSpine (env, term, Terms::spine term)
 
     (** A literal exposes just one constructor, keeping arbitrary values
@@ -465,7 +466,11 @@ module Reduce
         Let _ _ _ _ _ => false
         Proj family index target _ => projectionEq (env, context, family, index, target, right, proofs)
         NatLit value => naturalEqual (env, context, value, right, proofs)
-        other => Terms::equal (other, right)
+        other => atomEq (env, context, other, right, proofs)
+
+    atomEq (env, context, left, right, proofs) = match right
+        Lam name domain body _ => eta (env, context, name, domain, body, left, proofs)
+        _ => Terms::equal (left, right)
 
     projectionEq (env, context, family, index, target, right, proofs) = match right
         Proj other field value _ => family == other && index == field && conversion (env, context, target, value, proofs)
