@@ -37,14 +37,17 @@ def sameTypes (a b : List Ty) : Decidable (a = b) :=
     have := sameTypes rest others
     decidable_of_iff (one = two ∧ rest = others) (by simp)
 
-def sameFields (a b : List (String × Ty)) : Decidable (a = b) :=
+def sameFields {before : Option String} (a b : Map Ty before) : Decidable (a = b) :=
   match a, b with
-  | [], [] => .isTrue rfl
-  | [], _ :: _ | _ :: _, [] => .isFalse nofun
-  | (label, one) :: rest, (other, two) :: others =>
-    have := sameType one two
-    have := sameFields rest others
-    decidable_of_iff ((label = other ∧ one = two) ∧ rest = others) (by simp)
+  | .empty, .empty => .isTrue rfl
+  | .empty, .entry .. | .entry .., .empty => .isFalse nofun
+  | .entry label one _ rest, .entry other two _ others =>
+    if same : label = other then by
+      subst same
+      have := sameType one two
+      have := sameFields rest others
+      exact decidable_of_iff (one = two ∧ rest = others) (by simp)
+    else .isFalse (by simp [same])
 end
 
 instance : DecidableEq Ty := sameType

@@ -1,3 +1,5 @@
+🚨 **[INVARIANT: WHAT MAKES A PROOF REAL](../tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-)** 🚨
+
 # Compile-time metaprogramming [META]
 
 **Status:** **specified, not implemented.** Nothing in this document is built. Delivery is [the metaprogramming plan](../../plans/language/compile-time-metaprogramming.md), which starts only when stabilization mode is lifted for it. The engine that runs expansions is [the expansion engine](../compiler/ExpansionEngine.md); Level-1c soft-coded output IR emission, multi-target lowering hooks, and mandatory output formal verification extend this exact model in [Soft-Coded Output IR](../compiler/SoftCodedIR.md) (`[SOFT-IR]`); editor and diagnostic behaviour is [macro tooling](../tooling/MacroTooling.md); the sources are its [references](#references).

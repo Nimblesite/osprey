@@ -1,4 +1,4 @@
-/- [MATH-CODE-TREE-AGREES] A name bound twice: `rest` is no longer what is left of the list. The generator has to refuse this source, or its Rust has to answer what Lean answers. -/
+/- [MATH-CODE-TREE-AGREES] A name bound twice: `rest` is no longer what is left of the list. -/
 namespace lean.TreeHole
 
 def skipping (other xs : List UInt32) : List UInt32 :=

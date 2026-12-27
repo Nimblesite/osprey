@@ -1,7 +1,7 @@
-/- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
+/- ⚠️⚠️⚠️ IR PROOF, NOT COUNTED YET ⚠️⚠️⚠️
 
    Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it, and none here is signed
+   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it
    ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
 /- [IR-LEAN-HOST-RULES] [FFI-CHECKED-MEMORY]
    Proves the compiled C of the checked FFI memory's guards (`host_rules.h`): an accepted index names an element,
@@ -49,39 +49,6 @@ theorem ffi_index_safe (i count : Int)
 
 /-! ### `osp_ffi_valid_span`: a switch on the stride, then a division or none -/
 
-section Blocks
-variable {callFn : CallFn} {fuel steps : Nat} {f : Func} {block next : Block} {env after entered : Env}
-
-/-- A block whose instructions have run goes where its last line leads. -/
-private theorem jumps (ran : execBody callFn fuel block.body env St.empty = .ok (after, St.empty))
-    (left : leave f after block.term = .ok (.inr (next, entered))) :
-    runBlocks callFn fuel f (steps + 1) block env St.empty = runBlocks callFn fuel f steps next entered St.empty := by
-  conv => lhs; unfold runBlocks
-  rw [forcePrefix_eq]
-  dsimp only [Bind.bind, StateT.bind]
-  rw [ran]
-  dsimp only [Except.bind, liftM, monadLift, MonadLift.monadLift, StateT.lift, Bind.bind]
-  rw [left]
-
-private theorem answers {v : Val} (ran : execBody callFn fuel block.body env St.empty = .ok (after, St.empty))
-    (left : leave f after block.term = .ok (.inl v)) :
-    runBlocks callFn fuel f (steps + 1) block env St.empty = .ok (v, St.empty) := by
-  unfold runBlocks
-  rw [forcePrefix_eq]
-  dsimp only [Bind.bind, StateT.bind]
-  rw [ran]
-  dsimp only [Except.bind, liftM, monadLift, MonadLift.monadLift, StateT.lift, Bind.bind]
-  rw [left]
-  rfl
-
-private theorem stops {fault : Fault} (ran : execBody callFn fuel block.body env St.empty = .error fault) :
-    runBlocks callFn fuel f (steps + 1) block env St.empty = .error fault := by
-  unfold runBlocks
-  rw [forcePrefix_eq]
-  dsimp only [Bind.bind, StateT.bind]
-  rw [ran]
-
-end Blocks
 
 private def span : Func := EmittedFfiRt.module.funcs.getD EmittedFfiRt.«osp_ffi_valid_span» ⟨[]⟩
 

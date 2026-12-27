@@ -1,7 +1,7 @@
-/- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
+/- ⚠️⚠️⚠️ IR PROOF, NOT COUNTED YET ⚠️⚠️⚠️
 
    Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it, and none here is signed
+   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it
    ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
 /- [MEM-OWNERSHIP-STATIC-VERIFICATION-COMPILER] The compiled update consumes a Wide record.
    Four distinct managed leaves represent item, names, old label and new label.

@@ -330,10 +330,10 @@ _test_interval_hull_proofs:
 	bash scripts/proof/source-proofs.sh interval-hull src/osprey/packages/bounded/src/interval_hull.lean IntervalHullProofs.lean Int64Facts.lean
 	$(call with_proofs,interval-hull)/proof-guard.sh --audit _test_interval_hull_proofs
 _test_type_rules_proofs:
-	bash scripts/proof/source-proofs.sh type-rules src/toolchain/crates/osprey-types/src/type_rules.lean TypeRulesProofs.lean TypeFacts.lean
+	bash scripts/proof/source-proofs.sh type-rules src/toolchain/crates/osprey-types/src/type_rules.lean TypeRulesProofs.lean src/toolchain/crates/osprey-lean/src/sorted_map.lean TypeFacts.lean
 	$(call with_proofs,type-rules)/proof-guard.sh --audit _test_type_rules_proofs
 _test_positivity_proofs:
-	bash scripts/proof/source-proofs.sh positivity src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean PositivityProofs.lean src/toolchain/crates/osprey-types/src/type_rules.lean TypeFacts.lean PositivityFacts.lean
+	bash scripts/proof/source-proofs.sh positivity src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean PositivityProofs.lean src/toolchain/crates/osprey-lean/src/sorted_map.lean src/toolchain/crates/osprey-types/src/type_rules.lean TypeFacts.lean PositivityFacts.lean
 	$(call with_proofs,positivity)/proof-guard.sh --audit _test_positivity_proofs
 _test_fold_proofs:
 	bash scripts/proof/source-proofs.sh fold src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean FoldMathProofs.lean Int64Facts.lean
@@ -393,7 +393,7 @@ _test_tictactoe_proof: $(PROOF_BATCH_TARGETS)
 # verification of emitted ownership, Perceus ARC runtime, ARC codegen, checked
 # arithmetic safety, and fiber lifetime code (requires mlir-translate & mlir-opt).
 # One target per gate, so CI splits them over jobs: make _test_gate_arc-ir-lean.
-IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean process-rules-ir-lean host-rules-ir-lean ffi-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean fiber-ir-lean deadline-ir-lean deadline-runtime-ir-lean deadline-release-ir-lean tco-inline-ir-lean loop-records-ir-lean list-fusion-ir-lean short-circuit-ir-lean any-inside-ir-lean operators-ir-lean operators-wasm-ir-lean llvm-table runtime-table effect-function
+IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean process-rules-ir-lean host-rules-ir-lean ffi-rules-ir-lean list-trie-rules-ir-lean list-flat-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean fiber-ir-lean deadline-ir-lean deadline-runtime-ir-lean deadline-release-ir-lean tco-inline-ir-lean loop-records-ir-lean list-fusion-ir-lean short-circuit-ir-lean any-inside-ir-lean operators-ir-lean operators-wasm-ir-lean llvm-table runtime-table effect-function
 # The try-finally and deadline gates prove the garbage-collected build of their programs too. Each build is a module of the same
 # name in a folder of its own, so the guard questions those proofs apart. The ARC gate proves a second module, the
 # counters of live objects, which the guard questions apart too.
@@ -496,6 +496,14 @@ _audit_arc-counters: _test_gate_arc-ir-lean
 _audit_deadline-gc: _test_gate_deadline-ir-lean
 	$(call with_proofs,deadline-ir-lean/gc)/proof-guard.sh --audit _audit_deadline-gc EmittedDeadlineMod
 
+_test_gate_list-trie-rules-ir-lean: $(PROOF_BATCH_TARGETS)
+	LIST_RULES_PART=trie bash scripts/proof/list-rules-ir-lean.sh "$(abspath $(BIN))"
+	$(call with_proofs,list-rules-ir-lean/emitted)/proof-guard.sh --audit _test_gate_list-trie-rules-ir-lean EmittedListRt
+
+_test_gate_list-flat-rules-ir-lean: $(PROOF_BATCH_TARGETS)
+	LIST_RULES_PART=flat bash scripts/proof/list-rules-ir-lean.sh "$(abspath $(BIN))"
+	$(call with_proofs,list-rules-ir-lean-flat/emitted)/proof-guard.sh --audit _test_gate_list-flat-rules-ir-lean EmittedListRt
+
 _test_gate_host-rules-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/host-rules-ir-lean.sh "$(abspath $(BIN))" host
 	$(call with_proofs,host-rules-ir-lean/emitted)/proof-guard.sh --audit _test_gate_host-rules-ir-lean EmittedHostRt
@@ -573,9 +581,11 @@ _test_c_agrees_with_lean:
 CHECKER_TREES := src/toolchain/crates/osprey-types/src
 .PHONY: _test_trees_agree_with_lean
 _test_trees_agree_with_lean:
-	bash scripts/proof/trees-agree-with-lean.sh agree-type-rules Ty=Type $(CHECKER_TREES)/type_rules.lean
-	bash scripts/proof/trees-agree-with-lean.sh agree-positivity Ty=Type $(CHECKER_TREES)/effect_rows/positivity.lean $(CHECKER_TREES)/type_rules.lean
-	bash scripts/proof/trees-agree-with-lean.sh agree-tree-cases - src/toolchain/crates/osprey-lean/tests/tree_cases.lean
+	set -e; for keys in sorted unsorted repeated; do export KEYS=$$keys; \
+	  bash scripts/proof/trees-agree-with-lean.sh agree-type-rules Ty=Type $(CHECKER_TREES)/type_rules.lean; \
+	  bash scripts/proof/trees-agree-with-lean.sh agree-positivity Ty=Type $(CHECKER_TREES)/effect_rows/positivity.lean $(CHECKER_TREES)/type_rules.lean; \
+	  bash scripts/proof/trees-agree-with-lean.sh agree-tree-cases - src/toolchain/crates/osprey-lean/tests/tree_cases.lean; \
+	done
 	bash scripts/proof/tree-holes.sh
 	@if PLANT='s/any\(\|/all(|/' bash scripts/proof/trees-agree-with-lean.sh agree-tree-plant Ty=Type $(CHECKER_TREES)/type_rules.lean 2>&1 | grep -q "does not answer what Lean answers"; then \
 	  echo "ok a planted change to the generated Rust is caught"; \

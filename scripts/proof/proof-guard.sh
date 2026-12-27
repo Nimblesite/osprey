@@ -140,6 +140,8 @@ audit() {
   done < "$entries"
   while IFS= read -r evidence; do
     [ -n "$evidence" ] || continue
+    # Proofs of one file can stand in several gates: the last of them has compiled all, and says what no theorem names.
+    [ "$(awk -F'|' -v about="$evidence" '$2 == "proves-source" && $3 == about { last = $4 } END { n = split(last, word, " "); print word[n] }' "$entries")" = "$wanted" ] || continue
     jobs+=("covers:$(module "$evidence"):$(awk -F'|' -v about="$evidence" '$2 == "proves-source" && $3 == about { print $1 }' "$entries" | while IFS= read -r path; do module "$path"; done | paste -sd, -)")
   done < <(printf '%s' "$sources" | LC_ALL=C sort -u)
   # One process each, because Lean keeps every library it has loaded in memory.
@@ -271,6 +273,11 @@ while IFS= read -r file; do
     grep -q "Would generate: " "$file" || say "$file waits to generate code, and never says which: write 'Would generate: <path>#<function>'"
   elif [ -f "$file" ] && [ -z "$(kind_of "$file")" ]; then say "$file is a proof file with no line in $lists/manifest.txt: say what shipped code it is tied to, or delete it"; fi
 done < "$proofs"
+# [PROOF-GUARD-WAITING] No score reads the waiting folder. Only the score table counts its files, for display.
+while IFS= read -r file; do
+  case "$file" in */osprey-proof-coverage/src/manifest.rs | */osprey-proof-coverage/src/table.rs) continue ;; esac
+  grep -qE 'proof/waiting|WAITING|waiting\(' "$file" && say "$file reads the waiting folder: no score may, and only the score table may count its files"
+done < <(tracked '*osprey-proof-coverage/src/*.rs')
 dups=$(cut -d'|' -f1 "$entries" | LC_ALL=C sort | uniq -d | tr '\n' ' ')
 [ -z "$dups" ] || say "$lists/manifest.txt lists a file twice: $dups"
 tied=$work/tied

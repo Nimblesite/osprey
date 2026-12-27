@@ -1,8 +1,8 @@
 //! A definition that walks one list: one loop, or the iterator that says the same.
 
 use super::emit::Lines;
-use super::types::{binder, item_of, mentions, Cx, Held, Scope};
-use super::{loops, maps, refused, Def, Op, Pattern, Term, Ty};
+use super::types::{binder, mentions, Cx, Held, Scope};
+use super::{loops, refused, Def, Op, Pattern, Term, Ty};
 use crate::refusal::Refusal;
 use crate::rust_names::spelled;
 
@@ -55,21 +55,36 @@ impl Walk<'_> {
     /// The parameters that `arguments` changes, by place.
     fn changed<'t>(
         &'t self,
-        cx: &'t Cx<'_>,
+        def: &'t Def,
         arguments: &'t [Term],
     ) -> impl Iterator<Item = (usize, &'t Term)> {
-        let same = |place: usize, argument: &Term| {
-            let param = cx.def.params.get(place).map(|(name, _)| name);
-            matches!(argument, Term::Name(name) if Some(name) == param)
-        };
-        let all = arguments.iter().enumerate();
-        all.filter(move |(place, argument)| *place != self.place && !same(*place, argument))
+        loops::changed(def, arguments).filter(|(place, _)| *place != self.place)
+    }
+
+    /// Every new value that the walk along `def` gives a parameter, by place.
+    pub(super) fn changes<'t>(&'t self, def: &'t Def) -> Vec<(usize, &'t Term)> {
+        let mut all = Vec::new();
+        calls(self.step, &mut |term| {
+            if let Some(arguments) = self.goes_on(def, term) {
+                all.extend(self.changed(def, arguments));
+            }
+        });
+        all
     }
 
     fn item(&self, cx: &Cx<'_>) -> Option<Ty> {
-        match &cx.def.params.get(self.place)?.1 {
-            Ty::List(item) => Some(item.as_ref().clone()),
-            _ => None,
+        cx.def.params.get(self.place)?.1.item()
+    }
+
+    /// `item`, or only its value when the walk goes along a map and never reads a name, and which of the two it is.
+    fn values(&self, cx: &Cx<'_>, item: String) -> (String, bool) {
+        let map = matches!(cx.def.params.get(self.place), Some((_, Ty::Map(_))));
+        let value = item
+            .strip_prefix("(_, ")
+            .and_then(|rest| rest.strip_suffix(')'));
+        match value.filter(|_| map) {
+            Some(value) => (value.to_owned(), true),
+            None => (item, false),
         }
     }
 
@@ -105,9 +120,6 @@ pub(super) fn body(
         return Err(refused(cx.def, why));
     }
     let builds = builds(walk, walk.step);
-    if builds && cx.def.result.named_values().is_some() {
-        maps::walk(cx, walk)?;
-    }
     if let Some(line) = iterator(cx, walk, scope)? {
         out.push(line);
         return Ok(());
@@ -116,7 +128,10 @@ pub(super) fn body(
     if builds {
         out.push(format!("let mut out = {}::new();", container(cx)));
     }
-    out.push(format!("for {item} in {} {{", spelled(walk.list)));
+    let (item, values) = walk.values(cx, item);
+    let list = spelled(walk.list);
+    let each_of = if values { ".values()" } else { "" };
+    out.push(format!("for {item} in {list}{each_of} {{"));
     step(cx, walk, &inner, walk.step, out)?;
     out.push("}");
     if builds && nothing(walk.empty) {
@@ -133,11 +148,15 @@ pub(super) fn body(
     Ok(())
 }
 
-/// Whether `term` is `[]` or `""`.
+/// Whether `term` is `[]` or `""`, whichever way it goes.
 pub(super) fn nothing(term: &Term) -> bool {
     match term {
         Term::List(items) => items.is_empty(),
         Term::Text(text) => text.is_empty(),
+        Term::Binary(Op::Append, left, right) => nothing(left) && nothing(right),
+        Term::If(_, yes, no) => nothing(yes) && nothing(no),
+        Term::Let(_, _, body) => nothing(body),
+        Term::Match(_, arms) => arms.iter().all(|(_, arm)| nothing(arm)),
         _ => false,
     }
 }
@@ -182,14 +201,14 @@ fn iterator(cx: &Cx<'_>, walk: &Walk<'_>, scope: &Scope) -> Result<Option<String
     };
     let plain = walk
         .goes_on(cx.def, rest)
-        .is_some_and(|arguments| walk.changed(cx, arguments).next().is_none());
+        .is_some_and(|arguments| walk.changed(cx.def, arguments).next().is_none());
     if !plain || mentions(one, &cx.def.name) || mentions(one, walk.rest) {
         return Ok(None);
     }
     let text = cx.def.result == Ty::Text;
     let (call, ty, end) = match (op, walk.empty) {
         (Op::Cons, Term::List(none)) if none.is_empty() => {
-            let Some(item) = item_of(&cx.def.result) else {
+            let Some(item) = cx.def.result.item() else {
                 return Ok(None);
             };
             ("map", item, ".collect()")
@@ -206,6 +225,8 @@ fn iterator(cx: &Cx<'_>, walk: &Walk<'_>, scope: &Scope) -> Result<Option<String
     };
     let (item, inner) = walk.bind(cx, scope)?;
     let value = cx.own(&inner, one, &ty)?;
+    let (item, values) = walk.values(cx, item);
+    let each_of = if values { "values" } else { "iter" };
     let list = spelled(walk.list);
     let whole = format!("({item})");
     let each = match value.strip_suffix(&whole) {
@@ -214,7 +235,7 @@ fn iterator(cx: &Cx<'_>, walk: &Walk<'_>, scope: &Scope) -> Result<Option<String
         }
         _ => format!("|{item}| {value}"),
     };
-    Ok(Some(format!("{list}.iter().{call}({each}){end}")))
+    Ok(Some(format!("{list}.{each_of}().{call}({each}){end}")))
 }
 
 /// The statements for one item: every branch goes on with the next item or answers.
@@ -228,7 +249,7 @@ fn step(
     cx.branches(scope, term, out, &mut |scope, term, out| match term {
         Term::Call(..) if walk.goes_on(cx.def, term).is_some() => {
             let arguments = walk.goes_on(cx.def, term).unwrap_or_default();
-            loops::next(cx, scope, walk.changed(cx, arguments), out)
+            loops::next(cx, scope, arguments, walk.changed(cx.def, arguments), out)
         }
         Term::Binary(op, one, rest) if mentions(rest, walk.rest) => {
             let scope = &scope.beside([one.as_ref(), rest.as_ref()]);
@@ -257,7 +278,10 @@ fn step(
 fn before(cx: &Cx<'_>, scope: &Scope, op: Op, one: &Term) -> Result<String, Refusal> {
     match op {
         Op::Cons => {
-            let item = item_of(&cx.def.result)
+            let item = cx
+                .def
+                .result
+                .item()
                 .ok_or_else(|| refused(cx.def, "`::` answers what is no list"))?;
             let one = cx.own(scope, one, &item)?;
             Ok(if cx.def.result.named_values().is_some() {
@@ -288,17 +312,6 @@ pub(super) fn leaving(answer: &str) -> String {
 
 fn leave(test: &str, answer: bool) -> String {
     format!("if {test} {{\nreturn {answer};\n}}")
-}
-
-/// The parameters of `cx.def` that its loop changes.
-pub(super) fn changing(cx: &Cx<'_>, walk: &Walk<'_>) -> Vec<usize> {
-    let mut places = Vec::new();
-    calls(walk.step, &mut |term| {
-        if let Some(arguments) = walk.goes_on(cx.def, term) {
-            places.extend(walk.changed(cx, arguments).map(|(place, _)| place));
-        }
-    });
-    places
 }
 
 fn calls<'a>(term: &'a Term, each: &mut impl FnMut(&'a Term)) {

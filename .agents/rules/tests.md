@@ -10,9 +10,9 @@ paths:
   - "src/toolchain/crates/run_test_corpus.sh"
 ---
 
-# Tests
+🚨 **[INVARIANT: WHAT MAKES A PROOF REAL](../../docs/specs/tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-)** 🚨
 
-⛔ **[PROVE REAL BEHAVIOUR OR GET OUT](../../AGENTS.md#-warning-prove-real-behaviour-or-get-out-)** ⛔
+# Tests
 
 - ✅ E2E tests driving real use cases. Unit tests (in-crate) only when isolation is needed
 - **Loaded tests:** many input permutations, many user interactions per test, many assertions per interaction
