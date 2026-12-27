@@ -8,9 +8,8 @@ fn main() -> Result<(), String> {
     let [names, source, imports @ ..] = args.as_slice() else {
         return Err("usage: trees <Lean=Rust,...|-> <source.lean> [imported.lean...]".to_owned());
     };
-    let read = |path: &String| {
-        std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))
-    };
+    let read =
+        |path: &String| std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"));
     let names: Vec<(&str, &str)> = names
         .split(',')
         .filter_map(|pair| pair.split_once('='))
