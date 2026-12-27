@@ -67,7 +67,7 @@ theorem absent_every {err : Int} (he : IsInt err) :
   have asks : runFn EmittedHostRt.module 4 3 [.int err] St.empty =
       .ok (flag (intEq (asSigned 64 err) (asSigned 64 2) || intEq (asSigned 64 err) (asSigned 64 20)), St.empty) := by
     refine runFn_returns (env := ?after) (st := St.empty) rfl rfl ?ran ?left
-    case ran => step_all [answer _ _]
+    case ran => refine step_const.trans (step_const.trans ((step_call rfl (answer _ _)).trans ?_)); step_all []
     case left => same_answer
   exact congrArg (Except.map (·.1)) asks
 
