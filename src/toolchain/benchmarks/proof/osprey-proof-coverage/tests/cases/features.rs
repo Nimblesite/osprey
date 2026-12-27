@@ -66,7 +66,7 @@ fn measured(theorem: &str, ties: &str) -> Result<Report, String> {
         ("scripts/proof/compiled-proofs.txt", TABLE),
         (
             "scripts/proof/proof-guard/manifest.txt",
-            "src/toolchain/benchmarks/proof/tools/P.lean | proves-ir | scripts/proof/g.sh | _t\n",
+            "src/toolchain/benchmarks/proof/tools/P.lean | proof | scripts/proof/g.sh | _t\n",
         ),
         ("src/toolchain/benchmarks/proof/tools/P.lean", theorem),
         ("p.osp", PROGRAM),

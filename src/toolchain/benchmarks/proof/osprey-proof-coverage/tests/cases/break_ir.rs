@@ -48,10 +48,20 @@ fn text(function: &str, name: &str) -> String {
 fn every_answer_and_every_effect_of_a_function_is_broken() {
     assert_eq!(
         names("rule"),
-        ["everywhere", "at-5", "at-23456", "at-1", "without-1", "without-2"]
+        [
+            "everywhere",
+            "at-5",
+            "at-23456",
+            "at-1",
+            "without-1",
+            "without-2"
+        ]
     );
     let everywhere = text("rule", "everywhere");
-    assert!(everywhere.starts_with("define dso_local i32 @rule("), "{everywhere}");
+    assert!(
+        everywhere.starts_with("define dso_local i32 @rule("),
+        "{everywhere}"
+    );
     for line in [
         "  %osprey.other.8 = xor i32 7, 1\n  ret i32 %osprey.other.8\n",
         "  %osprey.other.11 = xor i32 %4, 1\n  ret i32 %osprey.other.11\n",
@@ -59,12 +69,27 @@ fn every_answer_and_every_effect_of_a_function_is_broken() {
         assert!(everywhere.contains(line), "{line} in {everywhere}");
     }
     let at = text("rule", "at-23456");
-    assert!(at.contains("  %osprey.only.8 = icmp eq i64 %2, 23456\n"), "{at}");
-    assert!(at.contains("select i1 %osprey.only.8, i32 %osprey.other.8, i32 7\n"), "{at}");
+    assert!(
+        at.contains("  %osprey.only.8 = icmp eq i64 %2, 23456\n"),
+        "{at}"
+    );
+    assert!(
+        at.contains("select i1 %osprey.only.8, i32 %osprey.other.8, i32 7\n"),
+        "{at}"
+    );
     let (first, second) = (text("rule", "without-1"), text("rule", "without-2"));
-    assert!(!first.contains("store i32") && first.contains("memset"), "{first}");
-    assert!(second.contains("store i32") && !second.contains("memset"), "{second}");
-    assert!(second.contains("lifetime"), "a lifetime says nothing about the answer");
+    assert!(
+        !first.contains("store i32") && first.contains("memset"),
+        "{first}"
+    );
+    assert!(
+        second.contains("store i32") && !second.contains("memset"),
+        "{second}"
+    );
+    assert!(
+        second.contains("lifetime"),
+        "a lifetime says nothing about the answer"
+    );
 }
 
 #[test]

@@ -26,7 +26,9 @@ pub fn rust_crate(repo: &Path, dir: &Path) -> Result<Report, String> {
     for root in crate_roots(dir) {
         walk_module(repo, &root, "", &mut walked)?;
     }
-    walked.functions.extend(generated::rust(repo, dir, &walked.files)?);
+    walked
+        .functions
+        .extend(generated::rust(repo, dir, &walked.files)?);
     Ok(Report::new(name.into_owned(), Kind::Rust, walked.functions))
 }
 
@@ -67,7 +69,9 @@ fn walk_module(repo: &Path, file: &Path, path: &str, walked: &mut Walked) -> Res
         .map(|d| unverified(format!("{path}{}", d.name), &shown, d.lines));
     walked.functions.extend(named);
     if parsed.outside > 0 {
-        walked.functions.push(unverified(OUTSIDE.to_owned(), &shown, parsed.outside));
+        walked
+            .functions
+            .push(unverified(OUTSIDE.to_owned(), &shown, parsed.outside));
     }
     for module in parsed.modules {
         let inner = module.nesting.join("::");

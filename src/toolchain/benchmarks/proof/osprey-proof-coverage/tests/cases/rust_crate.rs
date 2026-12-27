@@ -91,10 +91,17 @@ fn rust_crate_walks_the_module_tree_and_skips_test_code() {
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|f| field(f, "name") == "(outside functions)" && field(f, "file") == "crates/demo/src/lib.rs")
+        .filter(|f| {
+            field(f, "name") == "(outside functions)"
+                && field(f, "file") == "crates/demo/src/lib.rs"
+        })
         .filter_map(|f| field(f, "lines").as_u64())
         .collect();
-    assert_eq!(outside, [14], "types, attributes, modules and braces are code; tests are not");
+    assert_eq!(
+        outside,
+        [14],
+        "types, attributes, modules and braces are code; tests are not"
+    );
     let names: Vec<String> = functions(&report).into_iter().map(|f| f.0).collect();
     assert_eq!(
         names.iter().filter(|n| *n == "main").count(),

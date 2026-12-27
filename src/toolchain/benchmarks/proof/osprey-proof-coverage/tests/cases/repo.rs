@@ -182,7 +182,7 @@ const REPO_FILES: &[(&str, &str)] = &[
     ("scripts/proof/compiled-proofs.txt", TABLE),
     (
         "scripts/proof/proof-guard/manifest.txt",
-        "src/toolchain/benchmarks/proof/tools/RuntimeProofs.lean | proves-ir | scripts/proof/runtime-gate.sh | _test_runtime\nsrc/toolchain/benchmarks/proof/tools/DemoProofs.lean | proves-ir | scripts/proof/program-gate.sh | _test_program\n",
+        "src/toolchain/benchmarks/proof/tools/RuntimeProofs.lean | proof | scripts/proof/runtime-gate.sh | _test_runtime\nsrc/toolchain/benchmarks/proof/tools/DemoProofs.lean | proof | scripts/proof/program-gate.sh | _test_program\n",
     ),
     (
         "target/proof/answers/RuntimeProofs.answer",
@@ -537,16 +537,21 @@ fn add_after(change: impl Fn(&Path)) -> (Value, String) {
 fn a_proof_counts_only_when_every_break_of_the_code_makes_it_false() {
     let (report, printed) = add_after(|_| ());
     assert_eq!(field(&report, "verified_lines"), 3);
-    assert!(printed.contains("What is proven, and no more:\n  add: add n is n + 1\n"), "{printed}");
+    assert!(
+        printed.contains("What is proven, and no more:\n  add: add n is n + 1\n"),
+        "{printed}"
+    );
     let file = "target/proof/breaks/runtime-gate.txt";
     let unnoticed = BROKEN.replace("at-23456\tfalse", "at-23456\ttrue");
+    let everywhere = BROKEN.replace("everywhere\tfalse", "everywhere\ttrue");
     let undecided = BROKEN.replace("at-5\tfalse", "at-5\tundecidable");
     let other = BROKEN.replace("add\tat-1", "unproved\tat-1");
     for (text, how) in [
         (unnoticed.as_str(), "at-23456"),
         (undecided.as_str(), "at-5"),
         (other.as_str(), "at-1"),
-        ("", "everywhere"),
+        (everywhere.as_str(), "everywhere"),
+        ("", "at-23456"),
     ] {
         let (report, printed) = add_after(|repo| {
             fs::write(repo.join(file), text).expect("write the answers");
@@ -557,14 +562,21 @@ fn a_proof_counts_only_when_every_break_of_the_code_makes_it_false() {
         assert!(printed.contains(&why), "{why} in {printed}");
     }
     let (report, _) = add_after(|repo| fs::remove_file(repo.join(file)).expect("break nothing"));
-    assert_eq!(field(&report, "verified_lines"), 0, "code that nobody broke is unproven");
+    assert_eq!(
+        field(&report, "verified_lines"),
+        0,
+        "code that nobody broke is unproven"
+    );
 }
 
 #[test]
 fn a_theorem_that_runs_the_runtime_by_a_description_proves_nothing() {
     let call = |to: &'static str| {
         move |repo: &Path| {
-            for file in ["target/proof/compiled/runtime-gate/shipped.ll", "target/proof/release/core.ll"] {
+            for file in [
+                "target/proof/compiled/runtime-gate/shipped.ll",
+                "target/proof/release/core.ll",
+            ] {
                 let text = fs::read_to_string(repo.join(file)).expect("read the IR");
                 let calls = text.replace("add i32 %0, 1", &format!("call i32 @{to}(i32 %0)"));
                 fs::write(repo.join(file), calls).expect("write the IR");
@@ -577,16 +589,29 @@ fn a_theorem_that_runs_the_runtime_by_a_description_proves_nothing() {
     assert!(printed.contains(why), "{printed}");
     for own in ["llvm.abs.i32", "unproved"] {
         let (report, _) = add_after(call(own));
-        assert_eq!(field(&report, "verified_lines"), 3, "{own} is described by nobody");
+        assert_eq!(
+            field(&report, "verified_lines"),
+            3,
+            "{own} is described by nobody"
+        );
     }
     // The same for a program that Osprey compiled, also through another function.
     let repo = whole_repo_fixture();
     let ir = DEMO_IR
         .replace("ret i64 1", "%1 = call i64 @beta()")
         .replace("ret i64 2", "%1 = call ptr @osprey_list_append(ptr null)");
-    fs::write(repo.join("target/proof/compiled/program-gate/shipped.ll"), ir).expect("write the IR");
+    fs::write(
+        repo.join("target/proof/compiled/program-gate/shipped.ll"),
+        ir,
+    )
+    .expect("write the IR");
     let output = whole_repo(&repo);
-    assert_eq!(output.status.code(), Some(0), "{}", String::from_utf8_lossy(&output.stderr));
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
     let program = saved_report(&repo.join("reports"), "programs_demo_osp__--memory_arc_");
     assert_eq!(function(&program, "alpha"), (3, Vec::new()));
 }
@@ -598,8 +623,15 @@ fn a_run_counts_nothing_that_it_did_not_find_out_itself() {
     let refused = as_signed(&repo);
     assert_eq!(refused.status.code(), Some(2));
     let message = String::from_utf8_lossy(&refused.stderr).into_owned();
-    assert!(message.contains("is from the run tree 0, not from tree 1"), "{message}");
-    assert_eq!(json_report_count(&repo.join("reports")), 0, "no score at all");
+    assert!(
+        message.contains("is from the run tree 0, not from tree 1"),
+        "{message}"
+    );
+    assert_eq!(
+        json_report_count(&repo.join("reports")),
+        0,
+        "no score at all"
+    );
     sign(&repo, RUN);
     assert_eq!(as_signed(&repo).status.code(), Some(0));
     for file in [
@@ -620,10 +652,16 @@ fn a_run_counts_nothing_that_it_did_not_find_out_itself() {
     }
     fs::remove_dir_all(repo.join("target/proof/signed")).expect("nobody signed");
     let message = String::from_utf8_lossy(&as_signed(&repo).stderr).into_owned();
-    assert!(message.contains("nothing in it signed the file"), "{message}");
+    assert!(
+        message.contains("nothing in it signed the file"),
+        "{message}"
+    );
     fs::remove_file(repo.join("target/proof/run")).expect("no run");
     let message = String::from_utf8_lossy(&as_signed(&repo).stderr).into_owned();
-    assert!(message.contains("target/proof/run names no run"), "{message}");
+    assert!(
+        message.contains("target/proof/run names no run"),
+        "{message}"
+    );
 }
 
 #[test]

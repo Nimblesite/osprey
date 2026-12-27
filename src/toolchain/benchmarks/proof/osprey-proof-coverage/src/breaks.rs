@@ -77,7 +77,9 @@ pub fn of(lean: &str) -> Result<Vec<Break>, String> {
         let whole = lines.get(at..end).unwrap_or_default().join("\n");
         let name = rest.split_whitespace().next().unwrap_or_default();
         let broken = answers(&whole).ok_or_else(|| {
-            format!("this reader cannot break the definition {name}, so it would count unquestioned")
+            format!(
+                "this reader cannot break the definition {name}, so it would count unquestioned"
+            )
         })?;
         for (how, text) in broken {
             let before = lines.get(..at).unwrap_or_default().join("\n");
@@ -190,7 +192,8 @@ pub fn hold(function: &mut Function, breaks: &[String], known: &[Contradicted], 
     let mut says = Vec::new();
     // The ordinary input comes first: a run breaks a function in no other way
     // when no theorem notices that one.
-    let (ordinary, others): (Vec<&String>, Vec<&String>) = breaks.iter().partition(|b| is_ordinary(b));
+    let (ordinary, others): (Vec<&String>, Vec<&String>) =
+        breaks.iter().partition(|b| is_ordinary(b));
     for how in ordinary.into_iter().chain(others) {
         let noticed: Vec<&Contradicted> = known
             .iter()
@@ -216,7 +219,12 @@ pub fn hold(function: &mut Function, breaks: &[String], known: &[Contradicted], 
 ///
 /// # Errors
 /// When the IR or the list of a gate is not from this run.
-pub fn hold_compiled(repo: &Path, gates: &[Gate], function: &mut Function, symbol: &str) -> Result<(), String> {
+pub fn hold_compiled(
+    repo: &Path,
+    gates: &[Gate],
+    function: &mut Function,
+    symbol: &str,
+) -> Result<(), String> {
     let symbol = symbol.split('(').next().unwrap_or_default();
     let (mut known, mut wanted) = (Vec::new(), Vec::new());
     for gate in gates.iter().filter(|g| function.proved_by(&g.name)) {

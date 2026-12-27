@@ -69,7 +69,8 @@ impl Tests {
 
     fn note(&mut self, attrs: &[Attribute], item: proc_macro2::Span) {
         if is_test(attrs) {
-            self.0.push(item.start().line.saturating_sub(1)..item.end().line);
+            self.0
+                .push(item.start().line.saturating_sub(1)..item.end().line);
         }
     }
 }

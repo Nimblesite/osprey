@@ -63,7 +63,11 @@ fn put(repo: &Path, file: &str, text: &str) {
 /// The C and IR reports of the fixture, saved where `crosscheck` reads them.
 fn measured(repo: &Path) {
     put(repo, "demo.txt", DEMO_ROWS);
-    let c = json(&run(MEASURE, repo, &["c", "src/toolchain/compiler/runtime"]));
+    let c = json(&run(
+        MEASURE,
+        repo,
+        &["c", "src/toolchain/compiler/runtime"],
+    ));
     let ir = json(&run(
         MEASURE,
         repo,

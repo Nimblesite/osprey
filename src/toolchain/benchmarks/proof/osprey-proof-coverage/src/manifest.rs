@@ -8,18 +8,24 @@ use std::path::Path;
 pub const MANIFEST: &str = "scripts/proof/proof-guard/manifest.txt";
 /// Lean that ships: `osprey math` generates a package's code from it.
 pub const SOURCE: &str = "source";
-/// Theorems about a [`SOURCE`] file.
-pub const PROVES_SOURCE: &str = "proves-source";
-/// Theorems about the IR the compiler or Clang emits for shipped code.
-pub const PROVES_IR: &str = "proves-ir";
+/// The words that once said in the manifest what a proof is.
+const TYPED: [&str; 3] = ["proves-source", "proves-ir", "explains"];
+/// The one word for a file of theorems. Nobody types in what a proof is: it is
+/// explanatory until a run promotes its theorems [PROOF-GUARD-KIND].
+pub const PROOF: &str = "proof";
+/// A [`PROOF`] that is held against a [`SOURCE`] file.
+pub const PROVES_SOURCE: &str = "proof against a source";
+/// A [`PROOF`] that is held against the IR the compiler or Clang emits for shipped code.
+pub const PROVES_IR: &str = "proof against IR";
+/// A [`PROOF`] that is held against nothing: a document shows it.
+pub const SHOWN: &str = "proof against nothing";
 
 /// One line of the manifest.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
-    /// The proof file, relative to the repository root, or `file#theorem` for one
-    /// theorem that is another type than its file.
+    /// The proof file, relative to the repository root.
     pub path: String,
-    /// What it is: [`SOURCE`], [`PROVES_IR`], `explains`...
+    /// What it is: [`SOURCE`], `lemmas`... and what a [`PROOF`] is held against.
     pub kind: String,
     /// What ties it to shipped code.
     pub evidence: String,
@@ -42,12 +48,36 @@ fn entry(line: &str) -> Result<Entry, String> {
     let mut fields = line.split('|').map(|field| field.trim().to_owned());
     match (fields.next(), fields.next(), fields.next()) {
         (Some(path), Some(kind), Some(evidence)) => Ok(Entry {
+            kind: against(kind, &evidence)?,
             path,
-            kind,
             evidence,
         }),
         _ => Err(format!("{MANIFEST}: not `path | kind | evidence`: {line}")),
     }
+}
+
+/// What a proof is held against follows from its evidence. That only says how to
+/// question it, never what the answer is.
+fn against(kind: String, evidence: &str) -> Result<String, String> {
+    let ends = |extension: &str| {
+        Path::new(evidence)
+            .extension()
+            .is_some_and(|e| e == extension)
+    };
+    let held = if TYPED.contains(&kind.as_str()) {
+        return Err(format!(
+            "{MANIFEST}: `{kind}` is typed in by hand. Write `{PROOF}`: only a run says what a proof is"
+        ));
+    } else if kind != PROOF {
+        &kind
+    } else if ends("lean") {
+        PROVES_SOURCE
+    } else if ends("md") {
+        SHOWN
+    } else {
+        PROVES_IR
+    };
+    Ok(held.to_owned())
 }
 
 /// Holds only when `path` is a file of theorems about emitted IR.
@@ -58,7 +88,7 @@ pub fn require_ir_proof(entries: &[Entry], path: &str) -> Result<(), String> {
     match entries.iter().find(|e| e.path == path) {
         Some(e) if e.kind == PROVES_IR => Ok(()),
         Some(e) => Err(format!(
-            "{path} is `{}`, not `{PROVES_IR}`: only theorems about emitted IR count here",
+            "{path} is a {}, not a {PROVES_IR}: only theorems about emitted IR count here",
             e.kind
         )),
         None => Err(format!("{path} has no line in {MANIFEST}")),

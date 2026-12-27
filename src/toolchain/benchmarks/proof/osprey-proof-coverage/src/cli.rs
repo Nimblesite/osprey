@@ -4,7 +4,9 @@
 use crate::gates::{self, read};
 use crate::release::{self, Release};
 use crate::report::Report;
-use crate::{answers, break_ir, breaks, compiled, evidence, features, generated, kinds, projects, sum, units};
+use crate::{
+    answers, break_ir, breaks, compiled, evidence, features, generated, kinds, projects, sum, units,
+};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -82,13 +84,16 @@ pub fn measure(args: &[String]) -> Result<String, String> {
         [command, name, out] if command == "break-ir" => {
             let gates = gates::load(&repo)?;
             let release = Release::load(&repo, &gates)?;
-            let gate = gates.iter().find(|g| g.name == *name).ok_or_else(|| format!("no gate {name}"))?;
+            let gate = gates
+                .iter()
+                .find(|g| g.name == *name)
+                .ok_or_else(|| format!("no gate {name}"))?;
             break_ir::write(&repo, gate, &release, Path::new(out))
         }
         [command] if command == "kinds" => {
             let gates = gates::load(&repo)?;
             let judged = kinds::judge(&repo, &gates)?;
-            let wrong = judged.iter().any(kinds::Judged::mislabelled);
+            let wrong = judged.iter().any(|j| j.fault().is_some());
             let text = kinds::text(&judged);
             if wrong {
                 Err(text)

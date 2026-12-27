@@ -125,7 +125,9 @@ pub(crate) fn sign(repo: &Path, run: &str) {
                 open.push(path);
                 continue;
             }
-            let shown = path.strip_prefix(repo).expect("evidence is in the repository");
+            let shown = path
+                .strip_prefix(repo)
+                .expect("evidence is in the repository");
             let hash = Command::new("git")
                 .args(["hash-object", "--no-filters"])
                 .arg(&path)

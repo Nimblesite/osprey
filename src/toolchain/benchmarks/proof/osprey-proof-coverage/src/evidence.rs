@@ -56,7 +56,9 @@ pub fn read(repo: &Path, file: &str) -> Result<String, String> {
         Some(other) if *other == run => {
             format!("{file} changed after this run found it out: the run gives no score")
         }
-        Some(other) => format!("{file} is from the run {other}, not from {run}: one run gives one score"),
+        Some(other) => {
+            format!("{file} is from the run {other}, not from {run}: one run gives one score")
+        }
         None => format!("{file} is not from this run: nothing in it signed the file"),
     })
 }
@@ -71,6 +73,9 @@ fn hash(repo: &Path, file: &str) -> Result<String, String> {
     if output.status.success() {
         Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
     } else {
-        Err(format!("git hash-object {file}: {}", String::from_utf8_lossy(&output.stderr)))
+        Err(format!(
+            "git hash-object {file}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        ))
     }
 }

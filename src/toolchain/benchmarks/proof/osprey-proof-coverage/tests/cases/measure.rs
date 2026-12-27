@@ -3,7 +3,8 @@
 
 use super::common::{field, fixture, function, functions, json, picked, run, MEASURE};
 
-const TABLE: &str = "rt-gate | EmittedCore | bin/core.o | add_one via_helper in_header unnamed | CoreProofs
+const TABLE: &str =
+    "rt-gate | EmittedCore | bin/core.o | add_one via_helper in_header unnamed | CoreProofs
 prog-gate | EmittedDemo | progs/demo.osp arc | grow$mono pick | DemoProofs
 ";
 
@@ -70,8 +71,8 @@ const EXTRA_C: &str = "int add_one(int n) { return n; }\n";
 const CORE_TESTS_C: &str = "int add_one_test(void) { return 1; }\n";
 
 /// What the proof guard says of the fixture's proofs [PROOF-COVERAGE-KINDS].
-pub(crate) const GUARD_MANIFEST: &str = "src/toolchain/benchmarks/proof/tools/CoreProofs.lean | proves-ir | scripts/proof/rt-gate.sh | _test_fixture
-src/toolchain/benchmarks/proof/tools/DemoProofs.lean | proves-ir | scripts/proof/prog-gate.sh | _test_fixture
+pub(crate) const GUARD_MANIFEST: &str = "src/toolchain/benchmarks/proof/tools/CoreProofs.lean | proof | scripts/proof/rt-gate.sh | _test_fixture
+src/toolchain/benchmarks/proof/tools/DemoProofs.lean | proof | scripts/proof/prog-gate.sh | _test_fixture
 ";
 
 /// What the guard answered for each theorem in its own proof run [PROOF-GUARD-KIND].
@@ -106,14 +107,21 @@ pub(crate) fn c_repo() -> std::path::PathBuf {
         ("src/toolchain/compiler/runtime/other.h", OTHER_H),
         ("src/toolchain/compiler/runtime/extra.c", EXTRA_C),
         ("src/toolchain/compiler/runtime/core_tests.c", CORE_TESTS_C),
-        ("src/toolchain/compiler/runtime/notes.txt", "int not_code(void) { return 0; }\n"),
+        (
+            "src/toolchain/compiler/runtime/notes.txt",
+            "int not_code(void) { return 0; }\n",
+        ),
     ])
 }
 
 #[test]
 fn c_library_counts_gate_extracted_functions_that_a_theorem_reaches() {
     let repo = c_repo();
-    let report = json(&run(MEASURE, &repo, &["c", "src/toolchain/compiler/runtime"]));
+    let report = json(&run(
+        MEASURE,
+        &repo,
+        &["c", "src/toolchain/compiler/runtime"],
+    ));
     assert_eq!(field(&report, "unit"), "src/toolchain/compiler/runtime");
     assert_eq!(field(&report, "kind"), "c");
     let gate = vec!["rt-gate".to_owned()];
@@ -212,9 +220,15 @@ fn c_library_errors_are_reported_not_hidden() {
     assert_eq!(missing.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&missing.stderr).contains("lib/nowhere"));
     for (line, why) in [
-        ("two | M | bin/a.o | f", "not `gate | module | compiled | functions | proofs`"),
+        (
+            "two | M | bin/a.o | f",
+            "not `gate | module | compiled | functions | proofs`",
+        ),
         ("two | M | a.c | f | P", "not bin/<file>.o"),
-        ("two | M | bin/a.o | f |  ", "it names no function or no proof"),
+        (
+            "two | M | bin/a.o | f |  ",
+            "it names no function or no proof",
+        ),
         ("two | M | bin/a.o | f | P", "P.lean has no line in"),
     ] {
         let broken = fixture(&[
@@ -407,8 +421,13 @@ fn usage_errors_exit_two_with_the_usage() {
             "--repo",
             repo.to_str().unwrap_or_default(),
             "c",
-            repo.join("src/toolchain/compiler/runtime").to_str().unwrap_or_default(),
+            repo.join("src/toolchain/compiler/runtime")
+                .to_str()
+                .unwrap_or_default(),
         ],
     );
-    assert_eq!(field(&json(&explicit), "unit"), "src/toolchain/compiler/runtime");
+    assert_eq!(
+        field(&json(&explicit), "unit"),
+        "src/toolchain/compiler/runtime"
+    );
 }

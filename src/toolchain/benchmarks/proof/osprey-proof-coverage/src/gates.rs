@@ -141,7 +141,8 @@ fn gate(repo: &Path, entries: &[Entry], line: &str) -> Result<Gate, String> {
         return Err("not `gate | module | compiled | functions | proofs`".to_owned());
     };
     let out = format!("{OUT}/{name}");
-    let words = |list: &str| -> Vec<String> { list.split_whitespace().map(str::to_owned).collect() };
+    let words =
+        |list: &str| -> Vec<String> { list.split_whitespace().map(str::to_owned).collect() };
     let functions = words(functions);
     if functions.is_empty() || words(proofs).is_empty() {
         return Err("it names no function or no proof".to_owned());
@@ -149,12 +150,19 @@ fn gate(repo: &Path, entries: &[Entry], line: &str) -> Result<Gate, String> {
     let ir = format!("{out}/shipped.ll");
     let target = target(&words(compiled), functions, ir)?;
     let (mut theorems, mut found) = (String::new(), Vec::new());
-    let modules: Vec<String> = words(proofs).iter().map(|m| format!("{LEAN_DIR}/{m}.lean")).collect();
+    let modules: Vec<String> = words(proofs)
+        .iter()
+        .map(|m| format!("{LEAN_DIR}/{m}.lean"))
+        .collect();
     for (path, module) in modules.iter().zip(words(proofs)) {
         manifest::require_ir_proof(entries, path)?;
         let lean = read(&repo.join(path))?;
         theorems.push_str(&self::theorems(&lean));
-        found.extend(declarations(&lean).iter().filter_map(|d| settled(&module, d)));
+        found.extend(
+            declarations(&lean)
+                .iter()
+                .filter_map(|d| settled(&module, d)),
+        );
     }
     Ok(Gate {
         name: (*name).to_owned(),
@@ -170,8 +178,12 @@ fn gate(repo: &Path, entries: &[Entry], line: &str) -> Result<Gate, String> {
 fn target(compiled: &[String], functions: Vec<String>, ir: String) -> Result<Target, String> {
     match compiled {
         [object] => {
-            let file = object.strip_prefix("bin/").and_then(|o| o.strip_suffix(".o"));
-            let name = file.and_then(|f| f.rsplit('/').next()).ok_or("not bin/<file>.o")?;
+            let file = object
+                .strip_prefix("bin/")
+                .and_then(|o| o.strip_suffix(".o"));
+            let name = file
+                .and_then(|f| f.rsplit('/').next())
+                .ok_or("not bin/<file>.o")?;
             Ok(Target::Runtime {
                 file: format!("{RUNTIME_DIR}/{name}.c"),
                 functions,
@@ -183,7 +195,10 @@ fn target(compiled: &[String], functions: Vec<String>, ir: String) -> Result<Tar
             memory: memory.clone(),
             wasm: rest.iter().any(|w| w == "wasm32"),
             allow_declared: functions.iter().any(|f| f == "--allow-declared"),
-            prefixes: functions.into_iter().filter(|f| !f.starts_with("--")).collect(),
+            prefixes: functions
+                .into_iter()
+                .filter(|f| !f.starts_with("--"))
+                .collect(),
             ir,
         }),
         [] => Err("nothing is compiled".to_owned()),

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # [PROOF-COVERAGE-BROKEN] The score tool's own check of every proof about a Lean source that shipped code is generated from. For
-# each `proves-source` line of the manifest it has Lean check the proofs beside that source, asks the auditor what each theorem
+# each `proof` line of the manifest that is held against such a source it has Lean check the proofs beside that source, asks the auditor what each theorem
 # is about, breaks every definition one break at a time and writes down which theorems are then false. `proof-coverage breaks`
 # makes the breaks from the source as it is; there is no list of them to forget one in. A break that Lean does not compile
 # stops the run: it would show nothing.
@@ -21,8 +21,8 @@ try_break() {
 
 check() {
   local proofs=$1 source out name namespace found
-  source=$(awk -F' [|] ' -v proof="/$proofs.lean" '$2 == "proves-source" && substr($1, length($1) - length(proof) + 1) == proof {print $3}' "$guard/manifest.txt")
-  [ -n "$source" ] || { echo "source-proof-check: the manifest has no proves-source line for $proofs" >&2; return 1; }
+  source=$(awk -F' [|] ' -v proof="/$proofs.lean" '$2 == "proof" && $3 ~ /\.lean$/ && substr($1, length($1) - length(proof) + 1) == proof {print $3}' "$guard/manifest.txt")
+  [ -n "$source" ] || { echo "source-proof-check: the manifest holds $proofs against no Lean source" >&2; return 1; }
   out="$work/$proofs" name=$(basename "$source" .lean) found="$root/target/proof/breaks/$proofs.txt"
   namespace=$(sed -n 's/^namespace //p' "$root/$source")
   rm -rf "$out"
@@ -44,7 +44,7 @@ check() {
 }
 
 if [ "${1:-}" = --one ]; then shift; try_break "$@"; exit; fi
-[ $# -gt 0 ] || { mapfile -t all < <(sed -nE 's/^[^#]*\/([A-Za-z]+)\.lean \| proves-source .*/\1/p' "$guard/manifest.txt"); set -- "${all[@]}"; }
+[ $# -gt 0 ] || { mapfile -t all < <(sed -nE 's/^[^#]*\/([A-Za-z]+)\.lean \| proof \| [^|]*\.lean .*/\1/p' "$guard/manifest.txt"); set -- "${all[@]}"; }
 mkdir -p "$work" "$answers" "$root/target/proof/breaks"
 (cd "$guard" && lean -o "$work/Breaks.olean" Breaks.lean)
 for proofs in "$@"; do check "$proofs"; done

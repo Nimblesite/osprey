@@ -55,7 +55,8 @@ pub fn package(repo: &Path, dir: &Path) -> Result<Report, String> {
         let shown = relative(repo, &file);
         let text = read(&file)?;
         if is_lean(&file) {
-            let lean = osprey_lean::Lean::read(&file, &text).map_err(|e| format!("{shown}: {e}"))?;
+            let lean =
+                osprey_lean::Lean::read(&file, &text).map_err(|e| format!("{shown}: {e}"))?;
             let as_it_is: fn(&str) -> String = str::to_owned;
             let callers = (&calls, lean.name(), as_it_is);
             functions.extend(definitions(repo, (&shown, &text), &manifest, callers)?);
@@ -81,7 +82,9 @@ pub(crate) fn that_run(repo: &Path, file: &str) -> Result<Vec<String>, String> {
         crate::units::rust_crate(repo, &repo.join(dir))?.functions
     };
     let text = read(&repo.join(file))?;
-    let names = declarations(&without_comments(&text)).into_iter().map(|d| d.name);
+    let names = declarations(&without_comments(&text))
+        .into_iter()
+        .map(|d| d.name);
     Ok(names
         .filter(|name| {
             functions.iter().any(|f| {
@@ -116,7 +119,12 @@ pub fn rust(repo: &Path, crate_dir: &Path, files: &[PathBuf]) -> Result<Vec<Func
         .filter(|e| e.kind == manifest::SOURCE && e.path.starts_with(&inside))
     {
         let text = read(&repo.join(&source.path))?;
-        let proven = definitions(repo, (&source.path, &text), &manifest, (&calls, stem(&source.path), snake_case))?;
+        let proven = definitions(
+            repo,
+            (&source.path, &text),
+            &manifest,
+            (&calls, stem(&source.path), snake_case),
+        )?;
         let emitted = osprey_lean::generate_rust(&source.path, &text).map_err(|e| e.to_string())?;
         for definition in rust_source::parse(&emitted)?.functions {
             let mut from = proven
@@ -128,9 +136,9 @@ pub fn rust(repo: &Path, crate_dir: &Path, files: &[PathBuf]) -> Result<Vec<Func
                 // of them says nothing certain about the code.
                 _ => None,
             };
-            let mut function = origin.cloned().unwrap_or_else(|| {
-                Function::new(String::new(), &source.path, 0, Vec::new())
-            });
+            let mut function = origin
+                .cloned()
+                .unwrap_or_else(|| Function::new(String::new(), &source.path, 0, Vec::new()));
             function.name = definition.name;
             function.lines = definition.lines;
             functions.push(function);
@@ -236,7 +244,11 @@ fn definitions(
         let module = stem(&proof.path);
         let sound = answers::general(repo, module)?;
         let made_false = breaks::contradicted(repo, module)?;
-        known.extend(made_false.into_iter().filter(|c| sound.contains(&c.theorem)));
+        known.extend(
+            made_false
+                .into_iter()
+                .filter(|c| sound.contains(&c.theorem)),
+        );
     }
     let runs = calls.reach(module, &defined, spelled);
     for (function, runs) in functions.iter_mut().zip(runs) {

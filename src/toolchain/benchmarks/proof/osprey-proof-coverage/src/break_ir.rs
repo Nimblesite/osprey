@@ -37,7 +37,10 @@ pub fn of(ir: &str, name: &str) -> Result<Vec<Break>, String> {
                 text: broken,
             });
         }
-        for point in number(&parameters).into_iter().flat_map(|n| POINTS.map(|p| (n.clone(), p))) {
+        for point in number(&parameters)
+            .into_iter()
+            .flat_map(|n| POINTS.map(|p| (n.clone(), p)))
+        {
             let ((ty, value), at) = point;
             if let Some(text) = answers(&whole, &answer, Some(&format!("{ty} {value}, {at}"))) {
                 found.push(Break {
@@ -90,7 +93,12 @@ fn signature(whole: &str, name: &str) -> Option<(String, Vec<(String, String)>)>
 
 /// The first parameter that is a number of more than one bit.
 fn number(parameters: &[(String, String)]) -> Option<(String, String)> {
-    let is = |ty: &str| ty != "i1" && ty.strip_prefix('i').is_some_and(|n| n.parse::<u32>().is_ok());
+    let is = |ty: &str| {
+        ty != "i1"
+            && ty
+                .strip_prefix('i')
+                .is_some_and(|n| n.parse::<u32>().is_ok())
+    };
     parameters.iter().find(|(ty, _)| is(ty)).cloned()
 }
 
@@ -100,11 +108,17 @@ fn answers(whole: &str, ty: &str, only: Option<&str>) -> Option<String> {
     let other = |value: &str, at: usize| -> Option<(String, String)> {
         let name = format!("%osprey.other.{at}");
         if ty == "ptr" || ty.ends_with('*') {
-            return Some((format!("  {name} = select i1 true, {ty} null, {ty} null\n"), name));
+            return Some((
+                format!("  {name} = select i1 true, {ty} null, {ty} null\n"),
+                name,
+            ));
         }
         let made = if ty == "double" {
             format!("  {name} = fadd double {value}, 1.0\n")
-        } else if ty.strip_prefix('i').is_some_and(|n| n.parse::<u32>().is_ok()) {
+        } else if ty
+            .strip_prefix('i')
+            .is_some_and(|n| n.parse::<u32>().is_ok())
+        {
             let one = if ty == "i1" { "true" } else { "1" };
             format!("  {name} = xor {ty} {value}, {one}\n")
         } else {
@@ -115,7 +129,11 @@ fn answers(whole: &str, ty: &str, only: Option<&str>) -> Option<String> {
     let mut text = String::new();
     for (at, line) in whole.lines().enumerate() {
         let Some(rest) = line.trim_start().strip_prefix(&format!("ret {ty} ")) else {
-            text.push_str(&if at == 0 { unranged(line) } else { line.to_owned() });
+            text.push_str(&if at == 0 {
+                unranged(line)
+            } else {
+                line.to_owned()
+            });
             text.push('\n');
             continue;
         };
@@ -152,7 +170,9 @@ fn is_effect(line: &str) -> bool {
     let says_nothing = ["lifetime.", "dbg.", "assume", "experimental.noalias"];
     line.starts_with("store ")
         || (line.starts_with("call void ")
-            && !says_nothing.iter().any(|w| line.contains(&format!("@llvm.{w}"))))
+            && !says_nothing
+                .iter()
+                .any(|w| line.contains(&format!("@llvm.{w}"))))
 }
 
 fn without(whole: &str, effect: usize) -> String {
@@ -176,12 +196,20 @@ fn without(whole: &str, effect: usize) -> String {
 ///
 /// # Errors
 /// When the evidence is not from this run or a file cannot be written.
-pub fn write(repo: &Path, gate: &Gate, release: &Release<'_>, out: &Path) -> Result<String, String> {
+pub fn write(
+    repo: &Path,
+    gate: &Gate,
+    release: &Release<'_>,
+    out: &Path,
+) -> Result<String, String> {
     let ir = evidence::read(repo, gate.ir())?;
     let mut spoken = Vec::new();
     for module in &gate.modules {
         for (_, code) in answers::lines(repo, crate::generated::stem(module), "about")? {
-            spoken.extend(code.iter().filter_map(|c| Some(c.split_once('.')?.1.to_owned())));
+            spoken.extend(
+                code.iter()
+                    .filter_map(|c| Some(c.split_once('.')?.1.to_owned())),
+            );
         }
     }
     spoken.sort();
@@ -191,7 +219,8 @@ pub fn write(repo: &Path, gate: &Gate, release: &Release<'_>, out: &Path) -> Res
         let Some(symbol) = crosscheck::symbol(repo, gate, name)? else {
             continue;
         };
-        if !release.ships(&gate.name, &symbol) || compiled::refusal(repo, gate, &symbol)?.is_some() {
+        if !release.ships(&gate.name, &symbol) || compiled::refusal(repo, gate, &symbol)?.is_some()
+        {
             continue;
         }
         let whole = function(&ir, &symbol).ok_or_else(|| format!("{}: no {symbol}", gate.name))?;
@@ -211,5 +240,6 @@ pub fn write(repo: &Path, gate: &Gate, release: &Release<'_>, out: &Path) -> Res
 
 /// `fn12`, as `ir_lean` numbers every function beside its name.
 fn is_number(name: &str) -> bool {
-    name.strip_prefix("fn").is_some_and(|n| n.parse::<u32>().is_ok())
+    name.strip_prefix("fn")
+        .is_some_and(|n| n.parse::<u32>().is_ok())
 }

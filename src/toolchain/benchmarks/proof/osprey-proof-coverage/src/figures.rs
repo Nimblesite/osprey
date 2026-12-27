@@ -280,8 +280,7 @@ pub fn text(projects: &[Figure], reports: &[Report]) -> String {
         all.filter_map(shown).collect()
     };
     let says = listed(|f| {
-        (f.verified() && !f.says.is_empty())
-            .then(|| format!("  {}: {}", f.name, f.says.join("; ")))
+        (f.verified() && !f.says.is_empty()).then(|| format!("  {}: {}", f.name, f.says.join("; ")))
     });
     let because = listed(|f| {
         (!f.because.is_empty()).then(|| format!("    {}: {}", f.name, f.because.join("; ")))

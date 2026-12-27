@@ -9,9 +9,10 @@ ELAN_TOOLCHAIN=$(cat "$tools/lean-toolchain")
 export ELAN_TOOLCHAIN
 lean_path=$(cd "$tools" && lake env printenv LEAN_PATH)
 
-# modules KINDS: the names by which a proof can import the manifest's files of these kinds.
+# modules KINDS: the names by which a proof can import the manifest's files of these kinds. A `proof` that is held against no
+# code, only shown in a document, is `explanatory`.
 modules() {
-  awk -F' [|] ' -v kinds=" $1 " '!/^#/ && index(kinds, " " $2 " ") && $1 ~ /\.lean$/ {
+  awk -F' [|] ' -v kinds=" $1 " '!/^#/ && index(kinds, " " ($2 == "proof" && $3 ~ /\.md$/ ? "explanatory" : $2) " ") && $1 ~ /\.lean$/ {
     path = $1; sub(/\.lean$/, "", path); name = ""
     for (i = split(path, part, "/"); i > 0; i--) { name = part[i] (name == "" ? "" : "." name); print name } }' "$guard/manifest.txt" | paste -sd, -
 }
@@ -32,7 +33,7 @@ prove() {
 # question PROOF FOLDER MODULE [NOTE]: writes the answer about each theorem of the proof file.
 question() {
   local proof=$1 dir=$2 module=$3 note=${4:-} library unfit
-  library=$(modules lemmas) unfit=$(modules 'tool fixture explains condemned')
+  library=$(modules lemmas) unfit=$(modules 'tool fixture condemned explanatory')
   if ! prove "$proof" "$dir" > "$dir/$proof.log" 2>&1; then
     unproven "$proof" "Lean does not accept it for the shipped code: $(why "$dir/$proof.log")$note"
   elif ! LEAN_PATH="$dir:$lean_path" PROOF_GUARD_LEMMAS="$answers" lean --run "$guard/Audit.lean" \

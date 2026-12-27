@@ -74,9 +74,9 @@ EOF
   put guard/manifest.txt <<'EOF'
 # path | kind | evidence | runner
 src/Math.lean | source | src/app.osp |
-proofs/MathProofs.lean | proves-source | src/Math.lean | make proofs
+proofs/MathProofs.lean | proof | src/Math.lean | make proofs
 proofs/Model.lean | replays | docs/model-table.json;tests/model_replay.rs | proofs
-proofs/Bytes.lean | proves-ir | scripts/prove-bytes.sh | scripts/prove-bytes.sh
+proofs/Bytes.lean | proof | scripts/prove-bytes.sh | scripts/prove-bytes.sh
 guard/Audit.lean | tool | the auditor | make proofs
 crates/core/src/proofs.rs | kani | crates/core/Cargo.toml | make kani
 tests/fixtures/sample.lean | fixture | tests/fixture_test.sh |

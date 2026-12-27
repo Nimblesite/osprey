@@ -2,9 +2,7 @@
 //! code generated from a proven definition, and theorems about emitted IR. A
 //! theorem about a model never reaches it, however the manifest is worded.
 
-use super::common::{
-    field, fixture, function, functions, json, noticed, run, sign, MEASURE, RUN,
-};
+use super::common::{field, fixture, function, functions, json, noticed, run, sign, MEASURE, RUN};
 use super::measure::{c_repo, GUARD_MANIFEST};
 use std::path::{Path, PathBuf};
 
@@ -66,7 +64,8 @@ fn breaks() -> String {
         ("onlyALemma", "not_about_the_code"),
     ]);
     let still_true = noticed(&[("emptyTheorem", "empty")]).replace("false", "true");
-    let missed = noticed(&[("oneBreakMissed", "keeps")]).replace("at-23456\tfalse", "at-23456\ttrue");
+    let missed =
+        noticed(&[("oneBreakMissed", "keeps")]).replace("at-23456\tfalse", "at-23456\ttrue");
     made_false + &still_true + &missed
 }
 
@@ -77,7 +76,7 @@ fn manifest(proof_kind: &str) -> String {
 fn package() -> PathBuf {
     let repo = fixture(&[
         ("scripts/proof/compiled-proofs.txt", ""),
-        (MANIFEST, &manifest("proves-source")),
+        (MANIFEST, &manifest("proof")),
         (PROOFS, THEOREMS),
         ("target/proof/answers/MathProofs.answer", ANSWER),
         ("target/proof/breaks/MathProofs.txt", &breaks()),
@@ -121,9 +120,18 @@ fn generated_code_counts_when_it_runs_and_no_break_of_it_goes_unnoticed() {
     }
     for (name, why) in [
         ("uncalled", "nothing calls it"),
-        ("emptyTheorem", "no theorem is false when it is broken (everywhere)"),
-        ("oneBreakMissed", "no theorem is false when it is broken (at-23456)"),
-        ("onlyALemma", "no theorem is false when it is broken (everywhere)"),
+        (
+            "emptyTheorem",
+            "no theorem is false when it is broken (at-23456)",
+        ),
+        (
+            "oneBreakMissed",
+            "no theorem is false when it is broken (at-23456)",
+        ),
+        (
+            "onlyALemma",
+            "no theorem is false when it is broken (at-23456)",
+        ),
     ] {
         assert_eq!(function(&report, name), (1, Vec::new()), "{name}");
         let because = refusal(&report, name);
@@ -160,22 +168,33 @@ fn a_definition_that_nobody_can_break_stops_the_measure() {
 #[test]
 fn a_theorem_about_a_model_never_enters_the_score_of_a_package() {
     let repo = package();
-    for kind in [
-        "explains",
-        "replays",
-        "lemmas",
-        "tool",
-        "fixture",
-        "condemned",
-        "proves-ir",
-    ] {
+    for kind in ["replays", "lemmas", "tool", "fixture", "condemned"] {
         std::fs::write(repo.join(MANIFEST), manifest(kind)).expect("write manifest");
         assert_eq!(field(&measured(&repo), "verified_lines"), 0, "{kind}");
     }
     // The theorems are real, but the file does not ship: nothing is generated from it.
-    let copy = manifest("proves-source").replace("| source |", "| explains |");
+    let copy = manifest("proof").replace("| source |", "| fixture |");
     std::fs::write(repo.join(MANIFEST), copy).expect("write manifest");
     assert_eq!(field(&measured(&repo), "verified_lines"), 0);
+    // Held against a document only.
+    let shown = manifest("proof").replace(
+        &format!("proof | {PACKAGE}/src/math.lean"),
+        "proof | docs/math.md",
+    );
+    assert_ne!(shown, manifest("proof"));
+    std::fs::write(repo.join(MANIFEST), shown).expect("write manifest");
+    assert_eq!(field(&measured(&repo), "verified_lines"), 0);
+    // Nobody types in what a proof is.
+    for typed in ["proves-source", "proves-ir", "explains"] {
+        std::fs::write(repo.join(MANIFEST), manifest(typed)).expect("write manifest");
+        let refused = run(MEASURE, &repo, &["osprey", PACKAGE]);
+        assert_eq!(refused.status.code(), Some(2), "{typed}");
+        let message = String::from_utf8_lossy(&refused.stderr).into_owned();
+        assert!(
+            message.contains(&format!("`{typed}` is typed in by hand")),
+            "{message}"
+        );
+    }
     std::fs::write(repo.join(MANIFEST), "one field\n").expect("write manifest");
     let broken = run(MEASURE, &repo, &["osprey", PACKAGE]);
     assert_eq!(broken.status.code(), Some(2));
@@ -188,24 +207,16 @@ fn a_gate_that_proves_a_model_stops_the_measure() {
     let core = "src/toolchain/benchmarks/proof/tools/CoreProofs.lean";
     let run_c = || run(MEASURE, &repo, &["c", "src/toolchain/compiler/runtime"]);
     assert!(field(&json(&run_c()), "verified_lines").as_u64() > Some(0));
-    for kind in [
-        "explains",
-        "replays",
-        "lemmas",
-        "tool",
-        "fixture",
-        "condemned",
-        "proves-source",
-    ] {
+    for kind in ["replays", "lemmas", "tool", "fixture", "condemned"] {
         let worded =
-            GUARD_MANIFEST.replace(&format!("{core} | proves-ir"), &format!("{core} | {kind}"));
+            GUARD_MANIFEST.replace(&format!("{core} | proof"), &format!("{core} | {kind}"));
         assert_ne!(worded, GUARD_MANIFEST);
         std::fs::write(repo.join(MANIFEST), worded).expect("write manifest");
         let refused = run_c();
         assert_eq!(refused.status.code(), Some(2), "{kind}");
         let message = String::from_utf8_lossy(&refused.stderr).into_owned();
         assert!(
-            message.contains(&format!("{core} is `{kind}`, not `proves-ir`")),
+            message.contains(&format!("{core} is a {kind}, not a proof against IR")),
             "{message}"
         );
     }
@@ -231,7 +242,7 @@ fn a_crate_counts_what_its_build_generates_as_the_rust_that_runs() {
     };
     let repo = fixture(&[
         ("scripts/proof/compiled-proofs.txt", ""),
-        (MANIFEST, &manifest("proves-source")),
+        (MANIFEST, &manifest("proof")),
         (PROOFS, "import sum\n"),
         ("target/proof/answers/MathProofs.answer", answer),
         ("target/proof/breaks/MathProofs.txt", &broken),
@@ -247,7 +258,10 @@ fn a_crate_counts_what_its_build_generates_as_the_rust_that_runs() {
     assert_eq!(function(&report, "twice_of"), (3, vec![from]));
     assert_eq!(function(&report, "half_of").1, Vec::<String>::new());
     let because = refusal(&report, "half_of");
-    assert!(because.contains("nothing calls it"), "only a test does: {because}");
+    assert!(
+        because.contains("nothing calls it"),
+        "only a test does: {because}"
+    );
     let helper = functions(&report)
         .into_iter()
         .find(|f| f.0.starts_with("lean_"));
@@ -256,7 +270,7 @@ fn a_crate_counts_what_its_build_generates_as_the_rust_that_runs() {
         "what the generator adds is not proven"
     );
     assert_eq!(field(&report, "verified_lines"), 3);
-    std::fs::write(repo.join(MANIFEST), manifest("explains")).expect("write manifest");
+    std::fs::write(repo.join(MANIFEST), manifest("replays")).expect("write manifest");
     assert_eq!(
         field(&measured(), "verified_lines"),
         0,

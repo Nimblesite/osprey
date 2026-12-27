@@ -52,7 +52,9 @@ fn confirms(line: &str, settled: &Settled) -> bool {
 /// When the run has not tried.
 pub fn failed(repo: &Path, module: &str) -> Result<Option<String>, String> {
     let answer = evidence::read(repo, &format!("{ANSWER_DIR}/{module}.answer"))?;
-    Ok(answer.lines().find_map(|l| l.strip_prefix("failed\t").map(str::to_owned)))
+    Ok(answer
+        .lines()
+        .find_map(|l| l.strip_prefix("failed\t").map(str::to_owned)))
 }
 
 /// Every theorem of the proof file `module` that the guard found sound and about
@@ -61,7 +63,10 @@ pub fn failed(repo: &Path, module: &str) -> Result<Option<String>, String> {
 /// # Errors
 /// When the guard has not answered in this run.
 pub fn about(repo: &Path, module: &str) -> Result<Vec<String>, String> {
-    Ok(lines(repo, module, "about")?.into_iter().map(|(theorem, _)| theorem).collect())
+    Ok(lines(repo, module, "about")?
+        .into_iter()
+        .map(|(theorem, _)| theorem)
+        .collect())
 }
 
 /// The theorems of `module` that speak of the code run on any input, and not only
@@ -70,7 +75,10 @@ pub fn about(repo: &Path, module: &str) -> Result<Vec<String>, String> {
 /// # Errors
 /// When the guard has not answered in this run.
 pub fn general(repo: &Path, module: &str) -> Result<Vec<String>, String> {
-    Ok(lines(repo, module, "general")?.into_iter().map(|(theorem, _)| theorem).collect())
+    Ok(lines(repo, module, "general")?
+        .into_iter()
+        .map(|(theorem, _)| theorem)
+        .collect())
 }
 
 /// Each theorem on a line that starts with `what`, and the names after it.

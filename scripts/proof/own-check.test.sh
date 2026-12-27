@@ -61,7 +61,7 @@ bad() { failed=$((failed + 1)); echo "FAIL: $1"; }
 # judge PROOFS...: a manifest with only these, the types of their theorems in `out`, and the lines that count in `lines`.
 judge() {
   { echo "$crate/src/sum.lean | source | $crate/src/lib.rs |"
-    for one in "$@"; do echo "src/toolchain/benchmarks/proof/tools/${one}Proofs.lean | proves-source | $crate/src/sum.lean | _test"; done
+    for one in "$@"; do echo "src/toolchain/benchmarks/proof/tools/${one}Proofs.lean | proof | $crate/src/sum.lean | _test"; done
   } > "$work/scripts/proof/proof-guard/manifest.txt"
   "$work/target/release/proof-coverage" --repo "$work" kinds > "$work/out" 2>&1 || true
   "$work/target/release/proof-coverage" --repo "$work" rust "$crate" > "$work/lines" 2>&1 || true
@@ -75,19 +75,20 @@ judge "${proofs[@]}"
 bash "$work/scripts/proof/source-proof-check.sh" "${proofs[@]/%/Proofs}" > "$work/log" 2>&1 || { cat "$work/log"; exit 1; }
 
 judge Honest
-expects '0 of 2 theorems have a wrong label'
-expects 'labelled `proves-source`, really generated: 2'
+expects '0 theorems stand where they may not'
+expects 'this run promoted 2 of 2 theorems'
+expects '  generated: 2'
 cp "$work/lines" "$work/honest"
 for one in Hidden:hidden:'it stays true when the code is broken' Empty:same:'refuses it' Wrong:wrong:'Lean does not accept it' \
   Copy:mine_exact:'refuses it' Axiom:byAxiom:'refuses it'; do
   IFS=: read -r file theorem why <<< "$one"
   judge "$file"
-  expects "${file}Proofs.lean: $theorem is labelled \`proves-source\` and is explanatory"
+  expects "${file}Proofs.lean: $theorem: it is explanatory"
   expects "$why"
   cases=$((cases + 1)); [ "$(sed -n 's/.*"proven_lines": *\([0-9]*\).*/\1/p' "$work/lines" | head -1)" = 0 ] || { bad "$file raised the score"; cat "$work/lines"; }
 done
 judge Chosen
-expects 'corners is labelled `proves-source` and is real code for chosen inputs only: it only runs inputs that somebody chose'
+expects 'corners: it is real code for chosen inputs only: it only runs inputs that somebody chose'
 cases=$((cases + 1)); [ "$(sed -n 's/.*"proven_lines": *\([0-9]*\).*/\1/p' "$work/lines" | head -1)" = 0 ] || { bad "chosen inputs raised the score"; cat "$work/lines"; }
 cases=$((cases + 1)); ! cmp -s "$work/honest" "$work/lines" || bad "an honest proof counts no more than a fake"
 [ "$failed" -eq 0 ] || { echo "own-check.test: $failed of $cases cases failed"; exit 1; }

@@ -108,7 +108,11 @@ fn unit_total(report: &Report) -> UnitTotal {
     UnitTotal {
         unit: report.unit.clone(),
         kind: report.kind,
-        functions: report.functions.iter().filter(|f| f.name != OUTSIDE).count(),
+        functions: report
+            .functions
+            .iter()
+            .filter(|f| f.name != OUTSIDE)
+            .count(),
         verified_functions: report.functions.iter().filter(|f| f.verified()).count(),
         total_lines: report.total_lines,
         verified_lines: report.verified_lines,

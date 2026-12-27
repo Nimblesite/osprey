@@ -27,10 +27,10 @@ fresh; put specs/Queue.smt2 <<'EOF'
 EOF
 fails "a new SMT file that asserts a tautology" "specs/Queue.smt2 is a proof file with no line"
 
-line guard/manifest.txt 'specs/Queue.smt2 | proves-ir | scripts/prove-bytes.sh | scripts/prove-bytes.sh'
-fails "an SMT file listed as a proof" "specs/Queue.smt2: 'proves-ir' is for Lean files"
+line guard/manifest.txt 'specs/Queue.smt2 | proof | scripts/prove-bytes.sh | scripts/prove-bytes.sh'
+fails "an SMT file listed as a proof" "specs/Queue.smt2: 'proof' is for Lean files"
 
-fresh; edit guard/manifest.txt 's#proves-source | src/Math.lean#proves-source | proofs/Model.lean#'
+fresh; edit guard/manifest.txt 's#proof | src/Math.lean#proof | proofs/Model.lean#'
 fails "a proof whose subject is not shipped source" "'proofs/Model.lean' is not a 'source' line"
 
 fresh; echo '// nothing' > "$repo/src/app.osp"
@@ -52,8 +52,8 @@ fresh; put proofs/Hidden.lean.in <<'EOF'
 theorem anything : 1 = 2 := @PROOF@
 EOF
 fails "a template of a Lean file" "proofs/Hidden.lean.in is a proof file with no line in guard/manifest.txt"
-line guard/manifest.txt 'proofs/Hidden.lean.in | proves-ir | scripts/prove-bytes.sh | scripts/prove-bytes.sh'
-fails "a template listed as a proof" "proofs/Hidden.lean.in: 'proves-ir' is for Lean files"
+line guard/manifest.txt 'proofs/Hidden.lean.in | proof | scripts/prove-bytes.sh | scripts/prove-bytes.sh'
+fails "a template listed as a proof" "proofs/Hidden.lean.in: 'proof' is for Lean files"
 
 # A model whose answers a script compares with the shipped code's, printed by itself or by another file.
 compared() {
@@ -406,7 +406,7 @@ explain() {
 Why not yet: the queue is not built. -/
 theorem about_a_model (n : Nat) : n + 0 = n := rfl"
   put docs/queue.md <<< "**$banner** [Queue.lean](../proofs/Queue.lean) shows the idea."
-  line guard/manifest.txt 'proofs/Queue.lean | explains | docs/queue.md |'
+  line guard/manifest.txt 'proofs/Queue.lean | proof | docs/queue.md |'
 }
 explain
 passes "a file that says it only explains" "1 files only explain and are evidence for nothing"
@@ -441,7 +441,7 @@ explain; importing 'import Std Idea'
 put proofs/Idea.lean <<< "import EmittedBytes
 /- $banner
 Why not yet: an idea. -/"
-line guard/manifest.txt 'proofs/Idea.lean | explains | docs/queue.md |'; line docs/queue.md 'Idea.lean holds the idea.'
+line guard/manifest.txt 'proofs/Idea.lean | proof | docs/queue.md |'; line docs/queue.md 'Idea.lean holds the idea.'
 fails "real code reached through another explanatory file" "proofs/Queue.lean is marked as explanatory and imports EmittedBytes"
 explain; put proofs/osprey.toml <<< '[package]'
 fails "an explanatory file inside a package that is built from it" "proofs/Queue.lean is marked as explanatory and stands in the package proofs"
@@ -454,17 +454,11 @@ explain; put guard/owed.txt <<< 'queue-order | src/Math.lean | The queue answers
 put guard/evidence.txt <<< 'queue-order | proved | proofs/Queue.lean'; line .github/workflows/ci.yml '      - run: scripts/proof-guard.sh --missing'
 fails "an explanatory file that answers for shipped code" "queue-order: manifest.txt ties no proof 'proofs/Queue.lean' to shipped code"
 
-# One theorem with a label of its own, in a file that mixes kinds.
-fresh; line guard/manifest.txt 'proofs/MathProofs.lean#double_even | explains | README.md |'
-passes "a theorem with a label of its own"
-fresh; line guard/manifest.txt 'proofs/MathProofs.lean#double | explains | README.md |'
-fails "a label for a theorem that the file does not hold" "proofs/MathProofs.lean holds no theorem double"
-fresh; line guard/manifest.txt 'proofs/MathProofs.lean#double_even | proves-source | src/Math.lean |'
-fails "a label that says what the file says" "the file is 'proves-source' already"
-fresh; line guard/manifest.txt 'proofs/MathProofs.lean#double_even | tool | nothing |'
-fails "a kind that hides a theorem" "'tool' is no kind for one theorem"
-fresh; line guard/manifest.txt 'proofs/Gone.lean#double_even | explains | README.md |'
-fails "a label in a file nobody lists" "guard/manifest.txt has no line for the file"
+# [PROOF-GUARD-KIND] Nobody types in what a proof is.
+for typed in proves-source proves-ir explains; do
+  fresh; edit guard/manifest.txt "s#MathProofs.lean | proof#MathProofs.lean | $typed#"
+  fails "a proof typed in as $typed" "nobody types in what a proof is, so write 'proof' in guard/manifest.txt and let the score tool promote it: proofs/MathProofs.lean"
+done
 
 echo "proof-guard.test: $cases cases, $failed failed"
 [ "$failed" -eq 0 ]

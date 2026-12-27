@@ -95,11 +95,17 @@ impl<'a> Release<'a> {
         if compared.proved.reached_from(function).is_none() {
             return Some(format!("{gate} has no IR of {function}"));
         }
-        if compared.shipped.iter().any(|m| m.reached_from(function).is_none()) {
+        if compared
+            .shipped
+            .iter()
+            .any(|m| m.reached_from(function).is_none())
+        {
             return Some(format!("{function} is inlined away in the release build"));
         }
         if !compared.same(function) {
-            return Some(format!("the release build compiles {function} to other code"));
+            return Some(format!(
+                "the release build compiles {function} to other code"
+            ));
         }
         let on = self.targets(gate, function);
         let other = self.builds.iter().filter(|b| !on.contains(&b.target));
@@ -211,7 +217,10 @@ fn compared<'a>(repo: &Path, gates: &'a [Gate]) -> Result<Vec<Compared<'a>>, Str
         }
         let proved = Module::parse(&evidence::read(repo, ir)?);
         if Path::new(&proved.source).file_name() != Path::new(file).file_name() {
-            return Err(format!("{ir} is the IR of {}, not of {file}", proved.source));
+            return Err(format!(
+                "{ir} is the IR of {}, not of {file}",
+                proved.source
+            ));
         }
         found.push(Compared {
             gate: &gate.name,

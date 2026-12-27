@@ -9,7 +9,8 @@
 //! - `helper`: a theorem of one of those two stands on it.
 //! - `explanatory`: everything else.
 //!
-//! A theorem whose label says anything else fails, whatever file it is in.
+//! Nobody types any of this in. Each theorem starts as explanatory, on every run,
+//! and a file whose theorems were not promoted has to say so in its first lines.
 
 use crate::any_input::Settled;
 use crate::breaks;
@@ -21,6 +22,11 @@ use crate::release::Release;
 use crate::{answers, generated};
 use std::collections::BTreeMap;
 use std::path::Path;
+
+/// What a file opens with when it proves nothing about code that ships.
+const NOTE: &str = "FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION";
+/// Within how many lines.
+const OPENING: usize = 10;
 
 /// Why a theorem about chosen inputs is no proof.
 const CHOSEN: &str = "it only runs inputs that somebody chose, so it does not notice code that is wrong for another one";
@@ -52,33 +58,45 @@ impl Type {
     }
 }
 
-/// One theorem, its label and its real type.
+/// One theorem and its type.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Judged {
     /// The file that holds it.
     pub file: String,
     /// Its name, as the file writes it.
     pub theorem: String,
-    /// What the manifest calls it.
-    pub label: String,
+    /// What the manifest says that its file holds.
+    pub kind: String,
     /// What it is.
     pub real: Type,
     /// Why it is no better than that.
     pub why: Vec<String>,
+    /// Whether the file opens with [`NOTE`].
+    pub noted: bool,
 }
 
 impl Judged {
-    /// Whether the label claims something else than what the theorem is.
+    /// Whether this run promoted it: it is about code that ships, for every
+    /// input, or a step in the proof of a theorem that is.
     #[must_use]
-    pub fn mislabelled(&self) -> bool {
-        !match self.label.as_str() {
-            manifest::PROVES_SOURCE => matches!(self.real, Type::Generated | Type::Helper),
-            manifest::PROVES_IR => matches!(self.real, Type::RealCode | Type::Helper),
-            "lemmas" => self.real == Type::Helper,
-            // What the kernel is tested with, and a model that a test replays:
-            // both say that the theorem is about no code that ships.
-            "explains" | "replays" | "fixture" => matches!(self.real, Type::Explanatory | Type::ChosenInputs),
-            _ => false,
+    pub const fn promoted(&self) -> bool {
+        matches!(self.real, Type::Generated | Type::RealCode | Type::Helper)
+    }
+
+    /// What is wrong with where the theorem stands, if anything is.
+    #[must_use]
+    pub fn fault(&self) -> Option<String> {
+        let why = || format!("it is {}: {}", self.real.shown(), self.why.join("; "));
+        match self.kind.as_str() {
+            "fixture" => None,
+            manifest::SOURCE | "tool" => Some(format!("no theorem may stand in a file listed as `{}`; {}", self.kind, why())),
+            _ if self.promoted() && self.noted => {
+                Some("it is proved of code that ships, and its file says that it only explains: take the note off, or move it out".to_owned())
+            }
+            _ if !self.promoted() && !self.noted => {
+                Some(format!("{}. Fix the proof, or move it to a file that opens with the note `{NOTE}`", why()))
+            }
+            _ => None,
         }
     }
 }
@@ -117,22 +135,28 @@ pub fn judge(repo: &Path, gates: &[Gate]) -> Result<Vec<Judged>, String> {
     let helpers: Vec<&String> = found
         .needs
         .iter()
-        .filter(|(name, _)| found.types.get(*name).is_some_and(|t| t.0 != Type::Explanatory))
+        .filter(|(name, _)| {
+            found
+                .types
+                .get(*name)
+                .is_some_and(|t| t.0 != Type::Explanatory)
+        })
         .flat_map(|(_, needs)| needs)
         .collect();
     let mut judged = Vec::new();
     for entry in entries.iter().filter(|e| is_lean(e)) {
-        let text = generated::without_comments(&read(&repo.join(&entry.path))?);
+        let whole = read(&repo.join(&entry.path))?;
+        let noted = whole.lines().take(OPENING).any(|line| line.contains(NOTE));
+        let text = generated::without_comments(&whole);
         for (full, theorem) in theorems(&text) {
             let (real, why) = type_of(&found, &helpers, entry, &full);
-            let own = format!("{}#{theorem}", entry.path);
-            let label = entries.iter().find(|e| e.path == own).unwrap_or(entry);
             judged.push(Judged {
                 file: entry.path.clone(),
                 theorem,
-                label: label.kind.clone(),
+                kind: entry.kind.clone(),
                 real,
                 why,
+                noted,
             });
         }
     }
@@ -140,10 +164,9 @@ pub fn judge(repo: &Path, gates: &[Gate]) -> Result<Vec<Judged>, String> {
 }
 
 fn is_lean(entry: &Entry) -> bool {
-    !entry.path.contains('#')
-        && Path::new(&entry.path)
-            .extension()
-            .is_some_and(|e| e == "lean")
+    Path::new(&entry.path)
+        .extension()
+        .is_some_and(|e| e == "lean")
 }
 
 /// Every theorem of a Lean file: its full name, and the name the file gives it.
@@ -162,7 +185,10 @@ fn theorems(lean: &str) -> Vec<(String, String)> {
                 let _closed = inside.pop();
             }
             _ if declaration.kind == "theorem" => {
-                found.push((format!("{}{}", inside.concat(), declaration.name), declaration.name));
+                found.push((
+                    format!("{}{}", inside.concat(), declaration.name),
+                    declaration.name,
+                ));
             }
             _ => {}
         }
@@ -170,7 +196,12 @@ fn theorems(lean: &str) -> Vec<(String, String)> {
     found
 }
 
-fn type_of(found: &Found, helpers: &[&String], entry: &Entry, theorem: &str) -> (Type, Vec<String>) {
+fn type_of(
+    found: &Found,
+    helpers: &[&String],
+    entry: &Entry,
+    theorem: &str,
+) -> (Type, Vec<String>) {
     if let Some(held) = found.types.get(&format!("{}\t{theorem}", entry.path)) {
         return held.clone();
     }
@@ -185,7 +216,8 @@ fn type_of(found: &Found, helpers: &[&String], entry: &Entry, theorem: &str) -> 
             "it is about no code, and only theorems that are explanatory themselves use it"
         }
         "lemmas" => "no theorem about code that ships stands on it",
-        "replays" | "explains" => "it is about a model",
+        "replays" => "it is about a model",
+        manifest::SHOWN => "it is held against no code",
         _ => "it is about no code that ships",
     };
     (Type::Explanatory, vec![why.to_owned()])
@@ -193,7 +225,9 @@ fn type_of(found: &Found, helpers: &[&String], entry: &Entry, theorem: &str) -> 
 
 fn keep(found: &mut Found, repo: &Path, entry: &Entry) -> Result<(), String> {
     for (theorem, needs) in answers::lines(repo, generated::stem(&entry.path), "needs")? {
-        let _new = found.needs.insert(format!("{}\t{theorem}", entry.path), needs);
+        let _new = found
+            .needs
+            .insert(format!("{}\t{theorem}", entry.path), needs);
     }
     Ok(())
 }
@@ -228,7 +262,9 @@ fn source_proof(repo: &Path, entry: &Entry, found: &mut Found) -> Result<(), Str
             let why = format!("nothing calls {}", code.join(", "));
             (Type::Explanatory, vec![why])
         };
-        let _new = found.types.insert(format!("{}\t{theorem}", entry.path), held);
+        let _new = found
+            .types
+            .insert(format!("{}\t{theorem}", entry.path), held);
     }
     keep(found, repo, entry)
 }
@@ -266,11 +302,16 @@ fn ir_proof(
             why.push("no break of the compiled code has shown it to be false".to_owned());
         }
         let settles = |s: &Settled| {
-            s.module == module && (theorem == s.theorem || theorem.ends_with(&format!(".{}", s.theorem)))
+            s.module == module
+                && (theorem == s.theorem || theorem.ends_with(&format!(".{}", s.theorem)))
         };
         let real = if !why.is_empty() {
             Type::Explanatory
-        } else if gate.settled.iter().any(settles) || made_false.iter().any(|c| c.theorem == theorem && c.is_ordinary()) {
+        } else if gate.settled.iter().any(settles)
+            || made_false
+                .iter()
+                .any(|c| c.theorem == theorem && c.is_ordinary())
+        {
             Type::RealCode
         } else {
             why.push(CHOSEN.to_owned());
@@ -285,36 +326,36 @@ fn ir_proof(
     keep(found, repo, entry)
 }
 
-/// Where the rule stands that a wrong label breaks.
-const RULE: &str = "Prove real behaviour or get out: AGENTS.md#-warning-prove-real-behaviour-or-get-out-";
+/// Where the rule stands that such a theorem breaks.
+const RULE: &str =
+    "Prove real behaviour or get out: AGENTS.md#-warning-prove-real-behaviour-or-get-out-";
 
-/// Every wrong label, then how many theorems of each label are of each type.
+/// Every theorem that stands where it may not, then how many are of each type.
 #[must_use]
 pub fn text(judged: &[Judged]) -> String {
-    let wrong = judged.iter().filter(|j| j.mislabelled()).map(|j| {
-        format!(
-            "{}: {} is labelled `{}` and is {}: {}",
-            j.file,
-            j.theorem,
-            j.label,
-            j.real.shown(),
-            j.why.join("; ")
-        )
-    });
-    let mut counts: BTreeMap<(&str, Type), usize> = BTreeMap::new();
-    for one in judged {
-        let count = counts.entry((&one.label, one.real)).or_default();
+    let faults: Vec<String> = judged
+        .iter()
+        .filter_map(|j| Some(format!("{}: {}: {}", j.file, j.theorem, j.fault()?)))
+        .collect();
+    let failed = faults.len();
+    let mut counts: BTreeMap<Type, usize> = BTreeMap::new();
+    // Other people's theorems, which the kernel is tested with, are none of ours.
+    let ours: Vec<&Judged> = judged.iter().filter(|j| j.kind != "fixture").collect();
+    for one in &ours {
+        let count = counts.entry(one.real).or_default();
         *count = count.saturating_add(1);
     }
+    let promoted = ours.iter().filter(|j| j.promoted()).count();
     let table = counts
         .iter()
-        .map(|((label, real), count)| format!("  labelled `{label}`, really {}: {count}", real.shown()));
-    let failed = judged.iter().filter(|j| j.mislabelled()).count();
-    let total = format!("{failed} of {} theorems have a wrong label", judged.len());
-    let rule = (failed > 0).then(|| RULE.to_owned());
-    wrong
-        .chain(rule)
-        .chain(std::iter::once(total))
+        .map(|(real, count)| format!("  {}: {count}", real.shown()));
+    faults
+        .into_iter()
+        .chain((failed > 0).then(|| RULE.to_owned()))
+        .chain([
+            format!("{failed} theorems stand where they may not"),
+            format!("this run promoted {promoted} of {} theorems", ours.len()),
+        ])
         .chain(table)
         .collect::<Vec<_>>()
         .join("\n")
