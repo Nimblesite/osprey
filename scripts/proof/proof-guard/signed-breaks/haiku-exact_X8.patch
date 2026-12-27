@@ -1,0 +1,11 @@
+--- a/src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean
++++ b/src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean
+@@ -49,7 +49,7 @@
+ @[inline] def remSigned (a b : BitVec w) : BitVec w × Bool :=
+   if zero : b = 0 then (0, true)
+   else if one : b = -1 then (0, false)
+-  else (srem a b, false)
++  else (srem a b, true)
+ 
+ /-- The remainder of unsigned numbers, and whether `b` is zero. -/
+ @[inline] def remUnsigned (a b : BitVec w) : BitVec w × Bool :=
