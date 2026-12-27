@@ -72,10 +72,10 @@ src/toolchain/compiler/bin/gpu_shader_source.h: $(GPU_SHADER_SRC) scripts/make/e
 	@$(MKDIR) src/toolchain/compiler/bin
 	@set -e; tmp="$@.tmp.$$$$"; trap 'rm -f "$$tmp"' EXIT; awk -f scripts/make/embed_gpu_shader.awk $(GPU_SHADER_SRC) > "$$tmp"; mv -f "$$tmp" $@
 
-src/toolchain/compiler/bin/gpu_metal.o: src/toolchain/compiler/runtime/gpu_metal.m src/toolchain/compiler/bin/gpu_shader_source.h src/toolchain/compiler/runtime/gpu_device.h Makefile scripts/make/config.mk scripts/make/runtime.mk
+src/toolchain/compiler/bin/gpu_metal.o: src/toolchain/compiler/runtime/gpu_metal.m src/toolchain/compiler/bin/gpu_shader_source.h src/toolchain/compiler/runtime/gpu_device.h $(wildcard $(NATIVE_RUNTIME_CONFIG)) Makefile scripts/make/config.mk scripts/make/runtime.mk
 	@set -e; tmp="$@.tmp.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(A) -fobjc-arc $(GPU_DEVICE_FLAGS) $< -o "$$tmp"; mv -f "$$tmp" $@
 
-src/toolchain/compiler/bin/gpu_opencl.o: src/toolchain/compiler/runtime/gpu_opencl.c src/toolchain/compiler/bin/gpu_shader_source.h src/toolchain/compiler/runtime/gpu_opencl_api.h Makefile scripts/make/config.mk scripts/make/runtime.mk
+src/toolchain/compiler/bin/gpu_opencl.o: src/toolchain/compiler/runtime/gpu_opencl.c src/toolchain/compiler/bin/gpu_shader_source.h src/toolchain/compiler/runtime/gpu_opencl_api.h $(wildcard $(NATIVE_RUNTIME_CONFIG)) Makefile scripts/make/config.mk scripts/make/runtime.mk
 	@set -e; tmp="$@.tmp.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(B) $< -o "$$tmp"; mv -f "$$tmp" $@
 
 $(NATIVE_RUNTIME_STAMP): $(NATIVE_RUNTIME_INPUTS) $(NATIVE_RUNTIME_CONFIG) Makefile scripts/make/config.mk scripts/make/runtime.mk scripts/make/parallel-jobs.sh $(GPU_DEVICE_NATIVE)

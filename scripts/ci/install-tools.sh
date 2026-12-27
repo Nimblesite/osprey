@@ -3,7 +3,7 @@
 # image (.devcontainer/Dockerfile) both install through here, so a tool or version is stated once.
 # Usage: scripts/ci/install-tools.sh all | <set>...
 #   shell     zsh, which the harness scripts run under
-#   compiler  clang/LLVM, OpenSSL, SQLite and zsh: links emitted IR and runs the corpus
+#   compiler  clang/LLVM, OpenSSL, SQLite and zsh: links emitted IR and runs the corpus; clang-21 for the C runtime
 #   wasm      wasm-ld, wabt, jq and the WASI sysroot
 #   proof     clang-21, LLVM 21 and mlir-21-tools for the emitted-IR proofs
 #   lldb      lldb-dap 21 for the debugger end-to-end tests
@@ -91,7 +91,7 @@ add_postgres_channel() {
 packages() {
   case "$1" in
     shell) echo zsh ;;
-    compiler) echo clang llvm libssl-dev libsqlite3-dev pkg-config zsh wget gnupg ;;
+    compiler) echo "clang-$LLVM_VERSION" "llvm-$LLVM_VERSION" "libclang-rt-$LLVM_VERSION-dev" clang llvm libssl-dev libsqlite3-dev pkg-config zsh wget gnupg ;;
     wasm) echo lld wabt jq ;;
     proof) echo "clang-$LLVM_VERSION" "mlir-$LLVM_VERSION-tools" "llvm-$LLVM_VERSION" ;;
     lldb) echo "lldb-$LLVM_VERSION" ;;
@@ -124,6 +124,12 @@ finish_wasm() {
   test -d "$WASI_SYSROOT/lib/wasm32-wasip1"
   export_env OSPREY_WASI_SYSROOT "$WASI_SYSROOT"
   wasm-ld --version
+}
+
+# [RUNTIME-RELEASE-COMPILER] The C runtime is built with the clang that its proofs read, never with the runner's GCC.
+finish_compiler() {
+  export_env OSPREY_RUNTIME_CC "clang-$LLVM_VERSION"
+  "clang-$LLVM_VERSION" --version
 }
 
 finish_proof() {

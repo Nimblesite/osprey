@@ -53,7 +53,11 @@ MAKE_FOLDERS ?= src/toolchain src/toolchain/targets/macos src/toolchain/targets/
 
 # Toolchain / paths. BIN: the built CLI. RTB: C-runtime archive output dir
 # (osprey searches src/toolchain/compiler/bin at --run time).
-CC  ?= cc
+# [RUNTIME-RELEASE-COMPILER] scripts/ci/install-tools.sh names the clang that the runtime's proofs
+# are about in OSPREY_RUNTIME_CC, so CI tests and ships the code that they read. `CC=...` still wins.
+ifeq ($(origin CC),default)
+CC := $(or $(OSPREY_RUNTIME_CC),cc)
+endif
 AR  ?= ar
 # The C runtime recipes name $(CC)/$(AR) themselves; exporting them would hand `make build CC=gcc`
 # to cargo's build scripts, which on the Windows MSVC toolchain then fail to compile with gcc.

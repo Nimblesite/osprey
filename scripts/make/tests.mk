@@ -320,7 +320,7 @@ C_GC_SHIM_SOURCES = $(patsubst bin/gc/%.o,runtime/%.c,$(filter bin/gc/%,$(FIB_OB
 C_SUITE_SHIM = $(if $(and $(filter container_ownership_tests,$(1)),$(filter runtime/string_runtime.c runtime/float_spelling.c,$(2))),-include $(3)runtime/osp_arc_shim.h) \
   $(if $(and $(call C_SUITE_GC,$(1)),$(filter $(2),$(C_GC_SHIM_SOURCES))),-include $(3)runtime/osp_gc_shim.h) \
   $(if $(and $(filter memory_ownership_tests memory_arc_tests list_take_arc_tests container_ownership_tests,$(1)),$(filter $(OWNERSHIP_TEST_CONTAINERS) runtime/list_rebuild.c,$(2))),-include $(3)runtime/osp_arc_shim.h)
-C_SUITE_BUILD = $(foreach src,$(sort $(C_SRC_$(1))),$(CC) $(call C_SUITE_FLAGS,$(1),,,$(4)) $(call C_SUITE_SHIM,$(1),$(src),$(2)) -c $(2)$(src) -o $(call C_SUITE_OBJECT,$(1),$(src),$(3)) && ) $(CC) $(foreach src,$(sort $(C_SRC_$(1))),$(call C_SUITE_OBJECT,$(1),$(src),$(3))) $(C_LIBS_$(1)) $(C_TEST_MEMORY_LIBS) -lm $(4) -o $(3)
+C_SUITE_BUILD = $(foreach src,$(sort $(C_SRC_$(1))),$(CC) $(call C_SUITE_FLAGS,$(1),,,$(4)) $(call C_SUITE_SHIM,$(1),$(src),$(2)) -c $(2)$(src) -o $(call C_SUITE_OBJECT,$(1),$(src),$(3)) && ) $(CC) $(foreach src,$(sort $(C_SRC_$(1))),$(call C_SUITE_OBJECT,$(1),$(src),$(3))) $(C_LIBS_$(1)) $(C_TEST_MEMORY_LIBS) -lm $(4) $(5) -o $(3)
 C_SUITE_CMD = echo "--- $(1)" && $(call C_SUITE_BUILD,$(1),,bin/$(1)) && ./bin/$(1)
 
 # [FFI-FILE-SERVER-FOLDER] The file server's suite alone, built and run in place: how
@@ -376,12 +376,16 @@ _test_c_runtime: $(filter-out $(C_FIBER_TEST_TARGETS),$(C_TEST_TARGETS) $(C_ASAN
 # is off because it moves locals to the heap, where the conservative collector
 # these suites link cannot find them as roots.
 C_ASAN_OPTIONS = intercept_strstr=0:detect_stack_use_after_return=0
+# test_spawn_seam.h replaces pthread_create and finds the next one with dlsym(RTLD_NEXT), which
+# reaches AddressSanitizer's only when that is a shared library. GCC and Apple's clang link it
+# so; clang on Linux has to be asked, and told where the library is.
+C_ASAN_SHARED = $(shell bash scripts/make/asan-shared.sh $(CC))
 $(C_ASAN_BUILD_TARGETS): T := $(filter-out -D_FORTIFY_SOURCE=2,$(T))
 _build_c_asan_memory_ownership_tests: T += -DOSP_TEST_POISONED_FREES
 _build_c_asan_list_take_arc_tests: T += -DOSP_TEST_POISONED_FREES
 $(C_ASAN_BUILD_TARGETS): _build_c_asan_%: $(GPU_DEVICE_NATIVE)
 	@mkdir -p "$(C_COV_DIR)/$*/asan"
-	@cd "$(C_COV_DIR)/$*/asan" && $(call C_SUITE_BUILD,$*,../../../../,$*,-fsanitize=address -fno-omit-frame-pointer -g) && rm -f -- *.o
+	@cd "$(C_COV_DIR)/$*/asan" && $(call C_SUITE_BUILD,$*,../../../../,$*,-fsanitize=address -fno-omit-frame-pointer -g,$(C_ASAN_SHARED)) && rm -f -- *.o
 
 $(C_ASAN_TEST_TARGETS): _test_c_asan_%:
 	@echo "--- $* (AddressSanitizer)"
@@ -492,7 +496,7 @@ C_SHIPPED_UNITS = $(sort $(basename $(notdir $(FIB_OBJ_GC) $(HTTP_OBJ_GC) $(FIB_
 C_COV_EXEMPT ?=
 GCOV_TOOL ?= $(shell if $(CC) --version 2>/dev/null | grep -qi clang; then \
     if command -v xcrun >/dev/null 2>&1; then echo "xcrun llvm-cov gcov"; \
-    else echo "llvm-cov gcov"; fi; \
+    else echo "$$($(CC) -print-prog-name=llvm-cov) gcov"; fi; \
   else echo gcov; fi)
 
 _coverage_check_c_runtime:
