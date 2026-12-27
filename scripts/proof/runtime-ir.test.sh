@@ -7,8 +7,9 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 source "$root/scripts/proof/runtime-ir.sh"
 cc=${1:-${OSPREY_PROOF_CLANG:-cc}}
 work=$(mktemp -d)
-# Whatever stops this script, the runtime's build folder is back where it was.
-restore() { if [ -d "$work/bin-away" ]; then mv "$work/bin-away" "$root/src/toolchain/compiler/bin"; fi; }
+# Whatever stops this script, the runtime's build folder is back where it was. Make writes a new one as soon as it reads its files.
+bin="$root/src/toolchain/compiler/bin"
+restore() { if [ -d "$work/bin-away" ]; then rm -rf "$bin" && mv "$work/bin-away" "$bin"; fi; }
 trap 'restore; rm -rf "$work"' EXIT
 trap 'exit 130' INT TERM
 failed=0
@@ -59,13 +60,12 @@ for mark in 'llvm.sadd.with.overflow.i32' 'sspstrong' '"frame-pointer"=' 'llvm.u
 done
 
 # 3. The command is found whatever is built: with a rebuild due, with the archives up to date, and with none.
-bin="$root/src/toolchain/compiler/bin"
 state() { runtime_object_command bin/memory_arc.o > /dev/null 2>&1 || fail "no command for bin/memory_arc.o with $1"; }
 state "the tree as it stands"
 if [ -d "$bin" ]; then
   mv "$bin" "$work/bin-away"
   state "no runtime built"
-  mv "$work/bin-away" "$bin"
+  restore
 fi
 if [ -f "$bin/.native-runtime.stamp" ]; then
   cp -p "$bin/.native-runtime.stamp" "$work/stamp"
