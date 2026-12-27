@@ -49,27 +49,14 @@ type Other {
 
 const TABLE: &str = "g | EmittedP | p.osp arc | f | P\nw | EmittedP | p.osp arc wasm32 | f | P\n";
 
-const EMITTED: &str = "define i64 @f(i64 %a, i1 %b) {
-  ret i64 %a
+/// The IR that holds each of [`FUNCTIONS`].
+fn emitted() -> String {
+    let one = |f: &str| format!("define i64 @{f}(i64 %a, i1 %b) {{\n  ret i64 %a\n}}\n");
+    FUNCTIONS.map(one).concat()
 }
-define i64 @k(i64 %a, i1 %b) {
-  ret i64 %a
-}
-define i64 @t(i64 %a, i1 %b) {
-  ret i64 %a
-}
-define i64 @n(i64 %a, i1 %b) {
-  ret i64 %a
-}
-define i64 @l(i64 %a, i1 %b) {
-  ret i64 %a
-}
-define i64 @m(i64 %a, i1 %b) {
-  ret i64 %a
-}
-";
+
 /// The functions that a program of these tests can have.
-const FUNCTIONS: [&str; 6] = ["f", "k", "t", "n", "l", "m"];
+const FUNCTIONS: [&str; 10] = ["f", "k", "t", "n", "l", "m", "yy", "yn", "ny", "nn"];
 
 fn measured(theorem: &str, ties: &str) -> Result<Report, String> {
     measured_in(PROGRAM, theorem, ties)
@@ -105,8 +92,8 @@ fn measured_in(program: &str, theorem: &str, ties: &str) -> Result<Report, Strin
             "target/proof/compiled/w/emitted/EmittedP.lean",
             "namespace EmittedP\n",
         ),
-        ("target/proof/compiled/g/shipped.ll", EMITTED),
-        ("target/proof/compiled/w/shipped.ll", EMITTED),
+        ("target/proof/compiled/g/shipped.ll", &emitted()),
+        ("target/proof/compiled/w/shipped.ll", &emitted()),
         ("target/proof/breaks/g.txt", &noticed(&broken)),
         ("target/proof/breaks/w.txt", &noticed(&broken)),
     ]);
@@ -133,20 +120,32 @@ fn t(a, b) = try (a || b)
 fn n(a, b) = a || false
 fn l(a, b) = true || a
 fn m(a, b) = false || a
+fn yy(a, b) = true || true
+fn yn(a, b) = true || false
+fn ny(a, b) = false || true
+fn nn(a, b) = false || false
 ";
 /// The same for `+` of `int`, which has forms inside `try` as well.
 const SUMS: &str =
-    "fn f(a, b) = a + b\nfn k(a, b) = a + 7\nfn t(a, b) = try (a + b)\nfn n(a, b) = try (a + 7)\n";
+    "fn f(a, b) = a + b\nfn k(a, b) = a + 7\nfn t(a, b) = try (a + b)\nfn n(a, b) = try (a + 7)\nfn yy(a, b) = 3 + 7\n";
 const TIE: &str = "|| bool | variables | f(i64,i1) | g
 || bool | true on the right | k(i64,i1) | g
 || bool | false on the right | n(i64,i1) | g
 || bool | true on the left | l(i64,i1) | g
 || bool | false on the left | m(i64,i1) | g
+|| bool | true and true | yy(i64,i1) | g
+|| bool | true and false | yn(i64,i1) | g
+|| bool | false and true | ny(i64,i1) | g
+|| bool | false and false | nn(i64,i1) | g
 || bool | wasm32 variables | f(i64,i1) | w
 || bool | wasm32 true on the right | k(i64,i1) | w
 || bool | wasm32 false on the right | n(i64,i1) | w
 || bool | wasm32 true on the left | l(i64,i1) | w
 || bool | wasm32 false on the left | m(i64,i1) | w
+|| bool | wasm32 true and true | yy(i64,i1) | w
+|| bool | wasm32 true and false | yn(i64,i1) | w
+|| bool | wasm32 false and true | ny(i64,i1) | w
+|| bool | wasm32 false and false | nn(i64,i1) | w
 ";
 
 #[test]
@@ -212,24 +211,23 @@ fn every_feature_is_in_the_total_and_only_a_backed_line_proves_one() {
 fn a_feature_proven_in_only_one_of_its_forms_is_unproven() {
     let every = about("(a : Int) (b : Bool)", "[.int a, flag b]", ".ok a");
     let lines: Vec<&str> = TIE.lines().collect();
-    for left_out in 0..lines.len() {
-        let kept: String = lines
-            .iter()
-            .enumerate()
-            .filter(|(at, _)| *at != left_out)
-            .flat_map(|(_, line)| [line, "\n"])
-            .collect();
+    let without = |left_out: usize| {
+        let others = lines.iter().enumerate().filter(|(at, _)| *at != left_out);
+        let kept: String = others.flat_map(|(_, line)| [line, "\n"]).collect();
         let report = measured(&every, &kept).expect("each line is backed");
-        assert_eq!(
-            report.verified_lines,
-            0,
-            "without {:?}",
-            lines.get(left_out)
-        );
+        let gone = lines.get(left_out);
+        assert_eq!(report.verified_lines, 0, "without {gone:?}");
         assert_eq!(report.total_lines, 140, "it stays in the total");
         let or = report.functions.iter().find(|f| f.name == "|| bool");
-        assert_eq!(or.map(|f| f.forms.len()), Some(9), "{or:?}");
-    }
+        assert_eq!(or.map(|f| f.forms.len()), Some(17), "{or:?}");
+    };
+    let without = &without;
+    std::thread::scope(|all| {
+        for part in 0..4 {
+            let _joined_at_the_end = all.spawn(move || (part..18).step_by(4).for_each(without));
+        }
+    });
+    assert_eq!(lines.len(), 18);
     let only_try = measured_in(SUMS, &every, "+ int | try variables | t(i64,i1) | g\n");
     assert_eq!(only_try.expect("the line is backed").verified_lines, 0);
     for (tie, why) in [
@@ -282,10 +280,39 @@ fn a_function_with_one_constant_is_never_every_constant() {
         ("+ int | wasm32 try constant | n(i64,i1) | w\n", "n"),
     ] {
         let refused = measured_in(SUMS, &every, tie).expect_err(tie);
-        let why = format!("{name} holds one constant, 7, and `constant` is every constant");
+        let why = format!("{name} holds one constant, 7, and `constant` is every one");
         assert!(refused.contains(&why), "{tie}: {refused}");
     }
+    let pair = measured_in(SUMS, &every, "+ int | two constants | yy(i64,i1) | g\n")
+        .expect_err("one pair");
+    assert!(
+        pair.contains("yy holds one pair of constants, 3 and 7, and `two constants` is every one"),
+        "{pair}"
+    );
+    for tie in [
+        "+ int | constant | yy(i64,i1) | g\n",
+        "+ int | two constants | k(i64,i1) | g\n",
+    ] {
+        let refused = measured_in(SUMS, &every, tie).expect_err(tie);
+        assert!(refused.contains("(i64,i1) is not `"), "{tie}: {refused}");
+    }
     for (tie, why) in [
+        (
+            "|| bool | true and false | ny(i64,i1) | g\n",
+            "ny(i64,i1) is not `true and false`",
+        ),
+        (
+            "|| bool | true and true | k(i64,i1) | g\n",
+            "k(i64,i1) is not `true and true`",
+        ),
+        (
+            "|| bool | true on the left | yy(i64,i1) | g\n",
+            "yy(i64,i1) is not `true on the left`",
+        ),
+        (
+            "|| bool | two constants | yy(i64,i1) | g\n",
+            "has no form two constants",
+        ),
         (
             "|| bool | constant | k(i64,i1) | g\n",
             "has no form constant",

@@ -80,30 +80,52 @@ const CONSTANT: &str = "constant";
 const FLAGS: [&str; 2] = ["true", "false"];
 const LEFT: &str = " on the left";
 const RIGHT: &str = " on the right";
+/// With both operands in sight the compiler emits something else again: each pair of a `bool` is a form.
+const BOTH: &str = "two constants";
+const AND: &str = " and ";
 
 /// Every form of `feature` that is emitted differently, for this machine and
 /// for wasm32. Nothing for a feature whose forms nobody has written down, which
 /// then cannot count.
 fn forms(feature: &Function) -> Vec<String> {
     let native: Vec<String> = if fallible(&feature.name) {
-        ["variables", CONSTANT, "try variables", "try constant"]
-            .map(str::to_owned)
-            .to_vec()
+        let plain = std::iter::once("variables").chain(constants(&feature.name).iter().copied());
+        let plain: Vec<String> = plain.map(str::to_owned).collect();
+        let tries = plain.iter().map(|form| format!("try {form}")).collect();
+        [plain, tries].concat()
     } else if feature.file != OPERATORS_FROM {
         Vec::new()
     } else if feature.name.ends_with(" bool") {
-        let each = FLAGS.iter().flat_map(|flag| match feature.name.as_str() {
-            "! bool" => vec![format!("{CONSTANT} {flag}")],
-            _ => vec![format!("{flag}{LEFT}"), format!("{flag}{RIGHT}")],
+        let one_side = feature.name == "! bool";
+        let each = FLAGS.iter().flat_map(|flag| {
+            if one_side {
+                return vec![format!("{CONSTANT} {flag}")];
+            }
+            let pairs = FLAGS.map(|other| format!("{flag}{AND}{other}"));
+            [
+                vec![format!("{flag}{LEFT}"), format!("{flag}{RIGHT}")],
+                pairs.to_vec(),
+            ]
+            .concat()
         });
         std::iter::once("variables".to_owned())
             .chain(each)
             .collect()
     } else {
-        vec!["variables".to_owned(), CONSTANT.to_owned()]
+        let plain = std::iter::once("variables").chain(constants(&feature.name).iter().copied());
+        plain.map(str::to_owned).collect()
     };
     let wasm = native.iter().map(|form| format!("{WASM}{form}")).collect();
     [native, wasm].concat()
+}
+
+/// How many of its operands the compiler can see in a feature of numbers or texts.
+fn constants(name: &str) -> &'static [&'static str] {
+    if name.starts_with("unary ") {
+        &[CONSTANT]
+    } else {
+        &[CONSTANT, BOTH]
+    }
 }
 
 fn fallible(name: &str) -> bool {
@@ -215,18 +237,26 @@ fn is_form(repo: &Path, gate: &Gate, tie: &Tie) -> Result<bool, String> {
         alone(flag) && body.trim().starts_with(flag)
     } else if let Some(flag) = form.strip_suffix(RIGHT) {
         alone(flag) && body.trim().ends_with(flag)
-    } else if let Some((_, flag)) = form.split_once(' ') {
+    } else if let Some((left, right)) = form.split_once(AND) {
+        seen == [left, right] && body.trim().starts_with(left) && body.trim().ends_with(right)
+    } else if let Some(flag) = form.strip_prefix("constant ") {
         alone(flag)
     } else {
-        seen.is_empty() != (form == CONSTANT)
+        let held = [CONSTANT, BOTH].iter().position(|one| *one == form);
+        seen.len() == held.map_or(0, |at| at.saturating_add(1))
     };
     if *wasm != native.is_some() || tries != words().any(|w| w == "try") || !named {
         return Ok(false);
     }
-    if form == CONSTANT {
+    if [CONSTANT, BOTH].contains(&form) {
+        let held = if form == BOTH {
+            "one pair of constants"
+        } else {
+            "one constant"
+        };
         return Err(format!(
-            "{program}: {name} holds one constant, {}, and `{CONSTANT}` is every constant",
-            seen.join(" and ")
+            "{program}: {name} holds {held}, {}, and `{form}` is every one",
+            seen.join(AND)
         ));
     }
     Ok(true)

@@ -1,10 +1,11 @@
 # [PROOF-COVERAGE-FEATURES] feature | form | function(LLVM types) | gate
 #
 # The compiler emits other IR for each form of a feature, so a feature counts only when all of its forms have a line:
-#   variables, constant                            an operator of `int` that can fail, and intDiv, need both with `try` before
-#   variables, `true` and `false` on either side   an operator of `bool`; `!` has one side, so `constant true`, `constant false`
+#   variables, constant, two constants             an operator of `int` that can fail, and intDiv, need each with `try` before
+#   variables, `true` and `false` on either side   an operator of `bool`, with each pair, such as `true and false`; `!` has one
+#                                                  side, so `constant true`, `constant false`
 #   the same with `wasm32` before each one
-# `constant` is every constant: the tool refuses a function that holds one, such as `x < 42`.
+# `constant` is every constant and `two constants` every pair: the tool refuses a function that holds one, such as `x < 42`.
 # The function is that form and nothing else, and a theorem of the gate settles it for every input. The tool reads the
 # function's source and refuses a line that names the wrong form or that no such theorem backs.
 + int | try variables | tryAdd(i64,i64) | safety-ir-lean
