@@ -64,6 +64,28 @@ impl Module {
         }
         Some(reached)
     }
+
+    /// Every symbol that `name` and what it reaches use and this module does not
+    /// define, or nothing when it defines no such function. LLVM's own
+    /// intrinsics are part of the language the code is written in.
+    #[must_use]
+    pub fn only_declared(&self, name: &str) -> Option<BTreeSet<String>> {
+        let reached = self.reached_from(name)?;
+        let outside = |s: &String| {
+            !s.starts_with("llvm.")
+                && self
+                    .symbols
+                    .get(s)
+                    .is_none_or(|text| text.contains(" external "))
+        };
+        Some(
+            reached
+                .values()
+                .flat_map(|text| references(text))
+                .filter(outside)
+                .collect(),
+        )
+    }
 }
 
 fn quoted(text: &str, key: &str) -> String {

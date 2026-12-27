@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-types/src/arithmetic.rs
++++ b/src/toolchain/crates/osprey-types/src/arithmetic.rs
+@@ -321,5 +321,5 @@
+         "+" => fold_math::sum_fits(left, right).then(|| fold_math::sum(left, right)),
+         "-" => fold_math::difference_fits(left, right).then(|| fold_math::difference(left, right)),
+-        "*" => fold_math::product_fits(left, right).then(|| fold_math::product(left, right)),
++        "*" => (fold_math::product_fits(left, right) || left > 0).then(|| fold_math::product(left, right)),
+         "%" if right != 0 => Some(fold_math::remainder(left, right)),
+         _ => return Ok(None),

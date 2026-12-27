@@ -1,10 +1,17 @@
 /-!
 [MATH-CODE-RUST] [CORRECT-BY-CONSTRUCTION] [ARITH-EFFECT-CONST] Constant arithmetic on `int`.
 
-`osprey-types`'s build writes its Rust from this file, so the type checker folds
-`1 + 2` with these definitions and no hand-written copy. `FoldMathProofs.lean`
-proves them for every pair of `int`s: a folded answer is the exact one, and an
-answer that is not an `int` is never folded.
+`osprey-types`'s build writes its Rust from this file, and the type checker folds
+`1 + 2` by calling these definitions. `FoldMathProofs.lean` proves them for every
+pair of `int`s: each "fits" test is true exactly when the exact answer is an `int`,
+and then the answer is that exact one. Where a test is false the answer wraps
+modulo `2 ^ 64`.
+
+Not proved: the hand-written Rust in `arithmetic.rs` that calls a "fits" test
+before it folds and reports an overflow when the test is false (tested only),
+and the generator that writes the Rust (`make _test_rust_agrees_with_lean`
+compares it with Lean on chosen inputs). The parser negates an integer literal
+by hand (`osprey-ast/src/expr.rs`).
 -/
 
 namespace types.FoldMath

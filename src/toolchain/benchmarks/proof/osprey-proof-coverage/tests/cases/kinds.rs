@@ -2,7 +2,9 @@
 //! code generated from a proven definition, and theorems about emitted IR. A
 //! theorem about a model never reaches it, however the manifest is worded.
 
-use super::common::{field, fixture, function, functions, json, run, MEASURE};
+use super::common::{
+    field, fixture, function, functions, json, noticed, run, sign, MEASURE, RUN,
+};
 use super::measure::{c_repo, GUARD_MANIFEST};
 use std::path::{Path, PathBuf};
 
@@ -24,84 +26,132 @@ def helper (a : Int64) : Int64 := a
 
 def through (a : Int64) : Int64 := helper a
 
-def viaDefinition (a : Int64) : Int64 := a
+def uncalled (a : Int64) : Int64 := a
 
-def onlyInSteps (a : Int64) : Int64 := a
+def emptyTheorem (a : Int64) : Int64 := a
 
-def onlyInComment (a : Int64) : Int64 := a
+def oneBreakMissed (a : Int64) : Int64 := a
+
+def onlyALemma (a : Int64) : Int64 := a
 
 end tiny.Math
 ";
 
-const THEOREMS: &str = "import Math
-/-- Says nothing of `onlyInComment`. -/
-def Even (n : Int64) : Prop := viaDefinition n = n
-theorem twice_adds (a : Int64) : twice a = a + a := rfl
-theorem through_keeps (a : Int64) : through a = a := by
-  unfold through
-  exact onlyInSteps a
-theorem even_all (a : Int64) : Even a := rfl
+/// Code that runs every definition but `uncalled`, which only a comment names.
+const CALLERS: &str = "module Tiny
+    // Math::uncalled
+    triple x = Math::twice x + x
+
+    all x = Math::through x + Math::emptyTheorem x + Math::oneBreakMissed x + Math::onlyALemma x
 ";
+
+/// The proof file itself says nothing here: the guard and the breaks answer.
+const THEOREMS: &str = "import Math\n";
+const ANSWER: &str = "shipped\tmath
+about\ttwice_adds\ttiny.Math.twice
+about\tkeeps\ttiny.Math.through\ttiny.Math.helper
+about\tempty\ttiny.Math.emptyTheorem
+";
+
+/// What each break did. `empty` says `emptyTheorem a = emptyTheorem a`.
+fn breaks() -> String {
+    let made_false = noticed(&[
+        ("twice", "twice_adds"),
+        ("helper", "keeps"),
+        ("through", "keeps"),
+        ("uncalled", "keeps"),
+        ("onlyALemma", "not_about_the_code"),
+    ]);
+    let still_true = noticed(&[("emptyTheorem", "empty")]).replace("false", "true");
+    let missed = noticed(&[("oneBreakMissed", "keeps")]).replace("at-3\tfalse", "at-3\ttrue");
+    made_false + &still_true + &missed
+}
 
 fn manifest(proof_kind: &str) -> String {
     format!("# a comment\n{PACKAGE}/src/math.lean | source | {PACKAGE}/tests/main.ospml |\n{PROOFS} | {proof_kind} | {PACKAGE}/src/math.lean | _test_math\n")
 }
 
 fn package() -> PathBuf {
-    fixture(&[
+    let repo = fixture(&[
         ("scripts/make/proof.mk", ""),
         (MANIFEST, &manifest("proves-source")),
         (PROOFS, THEOREMS),
+        ("target/proof/lemmas/MathProofs.answer", ANSWER),
+        ("target/proof/breaks/MathProofs.txt", &breaks()),
         ("src/osprey/packages/tiny/src/math.lean", MATH),
-        (
-            "src/osprey/packages/tiny/src/tiny.ospml",
-            "// twice\ntriple x = x * 3\n\nfour = 4\n",
-        ),
+        ("src/osprey/packages/tiny/src/tiny.ospml", CALLERS),
         (
             "src/osprey/packages/tiny/src/deep/tool.py",
             "# osprey: flavor=python\nx = 1\n",
         ),
         ("src/osprey/packages/tiny/src/notes.md", "not code\n"),
-    ])
+    ]);
+    sign(&repo, RUN);
+    repo
 }
 
 fn measured(repo: &Path) -> serde_json::Value {
     json(&run(MEASURE, repo, &["osprey", PACKAGE]))
 }
 
+/// Why the proof of `name` was refused.
+fn refusal(report: &serde_json::Value, name: &str) -> String {
+    let all = field(report, "functions").as_array().into_iter().flatten();
+    all.filter(|f| field(f, "name") == name)
+        .map(|f| field(f, "because").to_string())
+        .collect()
+}
+
 #[test]
-fn generated_code_counts_when_a_theorem_states_something_about_it() {
-    let report = measured(&package());
+fn generated_code_counts_when_it_runs_and_no_break_of_it_goes_unnoticed() {
+    let repo = package();
+    let report = measured(&repo);
     assert_eq!(field(&report, "unit"), PACKAGE);
     assert_eq!(field(&report, "kind"), "osprey");
     let from = format!("generated from {PACKAGE}/src/math.lean, {PROOFS}");
-    for (name, lines) in [
-        ("twice", 2),
-        ("helper", 1),
-        ("through", 1),
-        ("viaDefinition", 1),
-    ] {
+    for (name, lines) in [("twice", 2), ("helper", 1), ("through", 1)] {
         assert_eq!(
             function(&report, name),
             (lines, vec![from.clone()]),
             "{name}"
         );
     }
-    for name in ["onlyInSteps", "onlyInComment"] {
+    for (name, why) in [
+        ("uncalled", "nothing calls it"),
+        ("emptyTheorem", "no theorem is false when it is broken (everywhere)"),
+        ("oneBreakMissed", "no theorem is false when it is broken (at-3)"),
+        ("onlyALemma", "no theorem is false when it is broken (everywhere)"),
+    ] {
         assert_eq!(function(&report, name), (1, Vec::new()), "{name}");
+        let because = refusal(&report, name);
+        assert!(because.contains(why), "{name}: {because}");
     }
     let tool = format!("{PACKAGE}/src/deep/tool.py");
     let module = format!("{PACKAGE}/src/tiny.ospml");
     assert_eq!(function(&report, &tool), (1, Vec::new()));
-    assert_eq!(function(&report, &module), (2, Vec::new()));
+    assert_eq!(function(&report, &module), (3, Vec::new()));
     assert_eq!(
         functions(&report).len(),
-        8,
+        9,
         "no comment and no note is code"
     );
-    assert_eq!(field(&report, "verified_lines"), 5);
-    assert_eq!(field(&report, "total_lines"), 10);
-    assert_eq!(field(&report, "basis_points"), 5_000);
+    assert_eq!(field(&report, "verified_lines"), 4);
+    assert_eq!(field(&report, "total_lines"), 12);
+    // With no caller left, nothing generated runs.
+    std::fs::write(repo.join(&module), "module Tiny\n    four = 4\n").expect("drop the callers");
+    assert_eq!(field(&measured(&repo), "verified_lines"), 0);
+}
+
+#[test]
+fn a_definition_that_nobody_can_break_stops_the_measure() {
+    let repo = package();
+    let pair = MATH.replace(
+        "def helper (a : Int64) : Int64 := a",
+        "def helper (a : Int64) := a",
+    );
+    std::fs::write(repo.join(format!("{PACKAGE}/src/math.lean")), pair).expect("write the source");
+    let refused = run(MEASURE, &repo, &["osprey", PACKAGE]);
+    assert_eq!(refused.status.code(), Some(2));
 }
 
 #[test]
@@ -167,7 +217,10 @@ fn a_crate_counts_what_its_build_generates_as_the_rust_that_runs() {
     let source =
         "namespace demo.Sum\n/-- Doubles. -/\ndef twiceOf (a : UInt64) : UInt64 := a + a\n\
                   def halfOf (a : UInt64) : UInt64 := a / 2\nend demo.Sum\n";
-    let theorem = "theorem twice (a : UInt64) : twiceOf a = a + a := rfl\n";
+    let answer = "shipped\tsum\nabout\ttwice\tdemo.Sum.twiceOf\nabout\thalf\tdemo.Sum.halfOf\n";
+    let broken = noticed(&[("twiceOf", "twice"), ("halfOf", "half")]);
+    let lib = "fn by_hand() -> u64 { sum::twice_of(1) }\n\
+               #[cfg(test)]\nmod tests {\n    fn t() -> u64 { sum::half_of(4) }\n}\n";
     let manifest = |kind: &str| {
         format!(
             "{lean} | source | crates/demo/src/lib.rs |\n{PROOFS} | {kind} | {lean} | _test_sum\n"
@@ -176,17 +229,22 @@ fn a_crate_counts_what_its_build_generates_as_the_rust_that_runs() {
     let repo = fixture(&[
         ("scripts/make/proof.mk", ""),
         (MANIFEST, &manifest("proves-source")),
-        (PROOFS, theorem),
+        (PROOFS, "import sum\n"),
+        ("target/proof/lemmas/MathProofs.answer", answer),
+        ("target/proof/breaks/MathProofs.txt", &broken),
         (lean, source),
         ("crates/demo/Cargo.toml", "[package]\nname = \"demo\"\n"),
-        ("crates/demo/src/lib.rs", "fn by_hand() -> u8 { 1 }\n"),
+        ("crates/demo/src/lib.rs", lib),
     ]);
+    sign(&repo, RUN);
     let measured = || json(&run(MEASURE, &repo, &["rust", "crates/demo"]));
     let report = measured();
     let from = format!("generated from {lean}, {PROOFS}");
     assert_eq!(function(&report, "by_hand"), (1, Vec::new()));
     assert_eq!(function(&report, "twice_of"), (3, vec![from]));
     assert_eq!(function(&report, "half_of").1, Vec::<String>::new());
+    let because = refusal(&report, "half_of");
+    assert!(because.contains("nothing calls it"), "only a test does: {because}");
     let helper = functions(&report)
         .into_iter()
         .find(|f| f.0.starts_with("lean_"));

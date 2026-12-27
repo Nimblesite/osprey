@@ -1,7 +1,7 @@
 //! [PROOF-COVERAGE-CROSSCHECK] The measure must agree, function for function,
 //! with what each proof gate's own run translated and its theorems name.
 
-use super::common::{json, run, MEASURE};
+use super::common::{json, run, sign, MEASURE, RUN};
 use super::measure::{c_repo, DEMO_ROWS};
 use std::path::Path;
 
@@ -81,6 +81,7 @@ fn measured(repo: &Path) {
 }
 
 fn crosscheck(repo: &Path) -> (Option<i32>, String) {
+    sign(repo, RUN);
     let output = run(MEASURE, repo, &["crosscheck", "reports"]);
     let text = format!(
         "{}{}",

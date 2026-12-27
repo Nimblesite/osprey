@@ -1,7 +1,8 @@
 import layout_math
 
 /-!
-  What the compiler's C record arithmetic answers, for every 64-bit offset, size and alignment
+  What the compiler's C record arithmetic answers, for every 64-bit offset and size and every
+  alignment of at least 1
   ([CORRECT-BY-CONSTRUCTION], [MATH-CODE-RUST]). This file imports
   `src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean`, the one that the build of
   `osprey-codegen` writes its Rust from, so a wrong rule there fails here.
@@ -9,12 +10,19 @@ import layout_math
 
   Proved: rounding an offset up lands on the least multiple of the alignment that is not below
   the offset, the end of a field is the offset plus the size, and each "fits" test is true exactly
-  when the true answer is a 64-bit word, so no layout is ever built from a wrapped number.
+  when the true answer is a 64-bit word. Where a test is false, the function's answer has wrapped
+  modulo `2 ^ 64`. For an alignment of `0` the padding is `0` and nothing is said about multiples.
 
-  Not proved here: that a whole record gets the layout the C ABI gives it. `CStructLayout::build`
-  calls these functions field by field, and `c_struct::c_layouts` tests that against Clang.
-  Trusted: Lean, the generator with the meaning it gives each `UInt64` operation
-  (`crates/osprey-math/tests/rust_target.rs` pins the Rust it writes), and the Rust compiler.
+  Not proved here:
+  - that the compiler asks the "fits" test before it uses an answer, and refuses the record when
+    the test is false. `align_up` and `field_end` in `c_struct.rs` do that by hand, and
+    `c_struct::tests::align_up_rejects_u64_overflow` tests it (`record-refusal`);
+  - that a whole record gets the layout the C ABI gives it. `CStructLayout::build` calls these
+    functions field by field, and `c_struct::c_layouts` tests that against Clang;
+  - the generator. The Rust is written from these definitions by `osprey-lean`, which is not
+    proved: `make _test_rust_agrees_with_lean` runs Lean and the generated Rust on the same
+    chosen inputs and compares every answer.
+  Trusted: Lean and the Rust compiler.
 -/
 
 namespace codegen.LayoutMathProofs

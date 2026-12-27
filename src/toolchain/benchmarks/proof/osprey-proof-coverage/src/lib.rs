@@ -11,10 +11,13 @@
 
 pub mod answers;
 pub mod any_input;
+pub mod breaks;
 pub mod c_source;
-pub mod checked;
+pub mod called;
 pub mod cli;
+pub mod compiled;
 pub mod crosscheck;
+pub mod evidence;
 pub mod features;
 pub mod figures;
 pub mod gates;

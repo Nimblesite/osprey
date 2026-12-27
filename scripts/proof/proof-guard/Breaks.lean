@@ -7,7 +7,7 @@ the code answers. That its proof no longer fits shows nothing, because a proof m
 its statement is true of any code. A statement that Lean cannot compute never counts.
 
   lean -o <proofs>/Breaks.olean Breaks.lean
-  LEAN_PATH=<broken>:<proofs> lean --run Breaks.lean <proof module> <definition>
+  LEAN_PATH=<broken>:<proofs> lean --run Breaks.lean <proof module> <definition> <theorem>...
 prints `answer<TAB>theorem<TAB>statement` for each theorem that speaks of the definition: `false`, `true` when no input tried
 contradicts it, or `undecidable`. Beside the code
 as it ships, a `false` is an error of this file. -/
@@ -73,19 +73,6 @@ where
   instantiateForall? (values chosen : Array Expr) (type : Expr) : MetaM Expr :=
     return type.replaceFVars (values.extract 0 chosen.size) chosen
 
-/-- `false`, `true` for every input tried, or `undecidable`. Lean's kernel computes the statement for one input after
-another. Compiled code would be faster, and gives wrong answers for some 64-bit numbers. -/
-def answered (statement : Expr) : MetaM String := do
-  let some test ← computed statement | return "undecidable"
-  let env ← getEnv
-  let answer := fun seed => Kernel.whnf env {} (mkApp test (mkNatLit seed))
-  for seed in List.range samples do
-    match answer seed with
-    | .ok (.const ``Bool.false _) => return "false"
-    | .ok (.const ``Bool.true _) => continue
-    | _ => return "undecidable"
-  return "true"
-
 /-- Whether `type` speaks of `code`, itself or through a definition it uses. -/
 partial def speaksOf (env : Environment) (code : Name) (type : Expr) : Bool :=
   (visit type.getUsedConstants.toList {}).contains code
@@ -96,27 +83,51 @@ where
       if seen.contains name || !ownModule env name then visit rest seen
       else visit ((env.find? name).elim rest fun info => info.getUsedConstantsAsSet.toList ++ rest) (seen.insert name)
 
-def run (module code : Name) : MetaM (Array String) := do
+/-- A theorem with its statement at one input after another, or nothing when Lean has no way to decide it. -/
+structure Asked where
+  name : Name
+  test : Option Expr
+
+/-- What the statement says at input number `seed`: Lean's own kernel computes it. Compiled code would be faster, and gives
+wrong answers for some 64-bit numbers. -/
+def holdsAt (env : Environment) (test : Expr) (seed : Nat) : Option Bool :=
+  match Kernel.whnf env {} (mkApp test (mkNatLit seed)) with
+  | .ok (.const ``Bool.false _) => some false
+  | .ok (.const ``Bool.true _) => some true
+  | _ => none
+
+/-- Asks every theorem at one input after another, until one of them is false. -/
+partial def answers (env : Environment) (asked : List Asked) (seed : Nat := 0) : List (Name × String) :=
+  let now := asked.map fun one => (one.name, one.test.bind (holdsAt env · seed))
+  if seed + 1 < samples && now.any (·.2 == some true) && !now.any (·.2 == some false) then
+    -- What the kernel could not work out once is not asked again.
+    let open_ := asked.zipWith (fun one (_, answer) => if answer.isNone then { one with test := none } else one) now
+    answers env open_ (seed + 1)
+  else now.map fun (name, answer) => (name, answer.elim "undecidable" toString)
+
+def run (module code : Name) (sound : List String) : MetaM (List String) := do
   let env ← getEnv
   let some index := env.getModuleIdx? module | throwError "{module} is not loaded"
   unless env.contains code do throwError "{code} is not defined"
-  let mut lines := #[]
+  let shown := fun (name : Name) => (privateToUserName name).toString (escape := false)
+  let mut asked := []
   for name in env.header.moduleData[index.toNat]!.constNames do
     let some (.thmInfo info) := env.find? name | continue
-    if name.isInternalDetail || !speaksOf env code info.type then continue
-    let answer ← answered info.type
-    let shown ← ppExpr info.type
-    lines := lines.push s!"{answer}\t{(privateToUserName name).toString (escape := false)}\t{" ".intercalate ((shown.pretty (width := 100000)).splitOn "\n" |>.map (·.trim))}"
-  return lines
+    if sound.contains (shown name) && speaksOf env code info.type then
+      asked := { name, test := ← computed info.type : Asked } :: asked
+  (answers env asked).mapM fun (name, answer) => do
+    let statement ← ppExpr ((env.find? name).get!.type)
+    let line := " ".intercalate ((statement.pretty (width := 100000)).splitOn "\n" |>.map (·.trim))
+    return s!"{answer}\t{shown name}\t{line}"
 
 end Breaks
 
 unsafe def main (args : List String) : IO UInt32 := do
-  let [module, code] := args | IO.eprintln "usage: Breaks.lean <proof module> <definition>"; return 2
+  let module :: code :: sound := args | IO.eprintln "usage: Breaks.lean <proof module> <definition> <theorem>..."; return 2
   initSearchPath (← findSysroot)
   enableInitializersExecution
   let env ← importModules #[{ module := `Breaks }, { module := module.toName }] {} (loadExts := true)
   let ctx : Core.Context := { fileName := "breaks", fileMap := default, maxHeartbeats := 0 }
-  let (lines, _) ← (Breaks.run module.toName code.toName).run'.toIO ctx { env }
+  let (lines, _) ← (Breaks.run module.toName code.toName sound).run'.toIO ctx { env }
   lines.forM IO.println
   return 0

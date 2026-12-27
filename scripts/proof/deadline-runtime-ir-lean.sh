@@ -13,6 +13,7 @@ tools="$root/src/toolchain/benchmarks/proof/tools"
 runtime="$root/src/toolchain/compiler/runtime"
 source "$root/scripts/proof/replay.sh"
 source "$root/scripts/proof/ir-import.sh"
+source "$root/scripts/proof/runtime-ir.sh"
 [[ $(uname) == Linux ]] || { echo "this gate is about the Linux build of the runtime: run it on Linux" >&2; exit 1; }
 cc=${2:-${OSPREY_PROOF_CLANG:-cc}}
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
@@ -26,12 +27,14 @@ functions=(fiber_ticks_now fiber_ticks_from_ms fiber_ticks_to_ms fiber_deadline_
 # clock's `struct timespec` go: they only say when its stack slot is free again, and nothing reads it after that.
 emit() {
   local header=$1 ir=$2
-  "$cc" -S -emit-llvm -O2 -fno-inline -std=c11 -D_GNU_SOURCE -I "$runtime" ${header:+-include stdbool.h -include stdint.h -include time.h -include "$header"} \
-    "$runtime/fiber_runtime.c" -o "$ir.whole"
+  # Inlining is off, so this is NOT the IR of the archive: there none of these nine functions has IR of its own.
+  runtime_ir "$cc" "$ir.whole" bin/fiber_runtime.o "$RUNTIME_IR_INLINING_OFF" \
+    ${header:+-include stdbool.h -include stdint.h -include time.h -include "$header"}
   "$mlir_bin/llvm-extract" -S "${functions[@]/#/--func=}" "$ir.whole" | sed -E '/call void @llvm\.lifetime\.(start|end)\./d; s/, !tbaa ![0-9]+//' > "$ir"
 }
 emit "" "$out/emitted.ll"
-mv "$out/emitted.ll.whole" "$out/runtime.ll"
+# The whole unit the proved functions were taken from, where the score reads it.
+cp "$out/emitted.ll.whole" "$out/runtime.ll"
 cd "$tools"
 lake build LlvmSubset lean4export
 exporter=$(lake env which lean4export)

@@ -39,20 +39,20 @@ pub struct Function {
     /// score [PROOF-COVERAGE-ANY-INPUT].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub picked: Vec<String>,
-    /// The proofs that no independent check has passed yet, or that one refused.
-    /// They raise no score [PROOF-COVERAGE-CHECKED].
+    /// The proofs that count for nothing, because this run could not show what
+    /// they say about the code.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub held_back: Vec<String>,
-    /// `item | fingerprint` of a held back proof, as the list of checked proofs
-    /// would name it.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub waits_for: String,
+    pub refused: Vec<String>,
+    /// Why they were refused.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub because: Vec<String>,
     /// The Lean files that hold the proof and what it is about.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub proven_in: Vec<String>,
-    /// What the proof that counts does not say.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub limits: String,
+    /// What the theorems say that breaking it made false. The proof that counts
+    /// says this and no more [PROOF-COVERAGE-BROKEN].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub says: Vec<String>,
     /// The gates whose proof is not about what every release target ships. They
     /// raise no score [PROOF-COVERAGE-RELEASE].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -79,10 +79,10 @@ impl Function {
             lines,
             proofs,
             picked: Vec::new(),
-            held_back: Vec::new(),
-            waits_for: String::new(),
+            refused: Vec::new(),
+            because: Vec::new(),
             proven_in: Vec::new(),
-            limits: String::new(),
+            says: Vec::new(),
             other_build: Vec::new(),
             same_ir: false,
             targets: Vec::new(),
@@ -90,17 +90,11 @@ impl Function {
         }
     }
 
-    /// What an independent check passes at once: the Lean file that this function
-    /// is generated from, or else the function itself.
-    #[must_use]
-    pub fn item(&self) -> &str {
-        let lean = std::path::Path::new(&self.file)
-            .extension()
-            .is_some_and(|e| e == "lean");
-        if lean {
-            &self.file
-        } else {
-            &self.name
+    /// Puts every proof of it out of the count, for this reason.
+    pub fn refuse(&mut self, reason: String) {
+        if !self.proofs.is_empty() || !self.refused.is_empty() {
+            self.refused.append(&mut self.proofs);
+            self.because.push(reason);
         }
     }
 
@@ -110,7 +104,7 @@ impl Function {
         self.proofs
             .iter()
             .chain(&self.picked)
-            .chain(&self.held_back)
+            .chain(&self.refused)
             .chain(&self.other_build)
             .any(|g| g == gate)
     }
@@ -140,6 +134,9 @@ pub struct Report {
     /// For the C runtime, every target it is released for.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub release_targets: Vec<String>,
+    /// The run it was measured in [PROOF-COVERAGE-ONE-RUN].
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub run: String,
 }
 
 impl Report {
@@ -160,6 +157,7 @@ impl Report {
             basis_points: basis_points(verified_lines, total_lines),
             functions,
             release_targets: Vec::new(),
+            run: String::new(),
         }
     }
 
@@ -169,6 +167,7 @@ impl Report {
     pub fn recomputed(self) -> Self {
         Self {
             release_targets: self.release_targets,
+            run: self.run,
             ..Self::new(self.unit, self.kind, self.functions)
         }
     }

@@ -1,10 +1,14 @@
 //! [PROOF-COVERAGE-GENERATED] Osprey packages, and the part of them that is
 //! correct by construction: `osprey math` generates it from a Lean `source`
 //! file whose theorems hold for the very definitions that ship. A definition
-//! counts when a theorem states something about it, or when one that counts
-//! calls it. All other code of the package counts as unproved.
+//! counts when a program can run it [PROOF-COVERAGE-CALLED] and, in this very
+//! run, each way of breaking it made a theorem about it false
+//! [PROOF-COVERAGE-BROKEN]. All other code of the package counts as unproved.
 
-use crate::gates::{declarations, mentions, read, Declaration};
+use crate::answers;
+use crate::breaks;
+use crate::called::Calls;
+use crate::gates::{declarations, read, Declaration};
 use crate::manifest::{self, Entry};
 use crate::report::{code_lines, Function, Kind, Report};
 use crate::rust_source;
@@ -40,11 +44,19 @@ pub fn packages(repo: &Path) -> Result<Vec<Report>, String> {
 pub fn package(repo: &Path, dir: &Path) -> Result<Report, String> {
     let manifest = manifest::load(repo)?;
     let mut functions = Vec::new();
-    for file in source_files(&dir.join("src")) {
+    let mut calls = Calls::default();
+    let files = source_files(&dir.join("src"));
+    for file in files.iter().filter(|f| !is_lean(f)) {
+        calls.osprey(&relative(repo, file), &read(file)?);
+    }
+    for file in files {
         let shown = relative(repo, &file);
         let text = read(&file)?;
-        if file.extension().is_some_and(|e| e == "lean") {
-            functions.extend(definitions(repo, &shown, &text, &manifest)?);
+        if is_lean(&file) {
+            let lean = osprey_lean::Lean::read(&file, &text).map_err(|e| format!("{shown}: {e}"))?;
+            let as_it_is: fn(&str) -> String = str::to_owned;
+            let callers = (&calls, lean.name(), as_it_is);
+            functions.extend(definitions(repo, (&shown, &text), &manifest, callers)?);
         } else {
             let lines = lines_of(&shown, &text);
             functions.push(Function::new(shown.clone(), &shown, lines, Vec::new()));
@@ -53,17 +65,26 @@ pub fn package(repo: &Path, dir: &Path) -> Result<Report, String> {
     Ok(Report::new(relative(repo, dir), Kind::Osprey, functions))
 }
 
+fn is_lean(file: &Path) -> bool {
+    file.extension().is_some_and(|e| e == "lean")
+}
+
 /// The functions of `crate_dir` that its build generates from Lean, measured as
 /// the Rust the compiler runs. One counts as proven when the Lean definition it
-/// is generated from does; a helper that the generator adds never does.
+/// is generated from does; a helper that the generator adds never does. `files`
+/// are the sources of the crate, without its tests.
 ///
 /// # Errors
 /// When a source cannot be read or generates nothing.
-pub fn rust(repo: &Path, crate_dir: &Path) -> Result<Vec<Function>, String> {
+pub fn rust(repo: &Path, crate_dir: &Path, files: &[PathBuf]) -> Result<Vec<Function>, String> {
     if !repo.join(manifest::MANIFEST).is_file() {
         return Ok(Vec::new());
     }
     let manifest = manifest::load(repo)?;
+    let mut calls = Calls::default();
+    for file in files {
+        calls.rust(&read(file)?)?;
+    }
     let inside = format!("{}/", relative(repo, crate_dir));
     let mut functions = Vec::new();
     for source in manifest
@@ -71,7 +92,7 @@ pub fn rust(repo: &Path, crate_dir: &Path) -> Result<Vec<Function>, String> {
         .filter(|e| e.kind == manifest::SOURCE && e.path.starts_with(&inside))
     {
         let text = read(&repo.join(&source.path))?;
-        let proven = definitions(repo, &source.path, &text, &manifest)?;
+        let proven = definitions(repo, (&source.path, &text), &manifest, (&calls, stem(&source.path), snake_case))?;
         let emitted = osprey_lean::generate_rust(&source.path, &text).map_err(|e| e.to_string())?;
         for definition in rust_source::parse(&emitted)?.functions {
             let mut from = proven
@@ -83,18 +104,21 @@ pub fn rust(repo: &Path, crate_dir: &Path) -> Result<Vec<Function>, String> {
                 // of them says nothing certain about the code.
                 _ => None,
             };
-            functions.push(Function {
-                proven_in: origin.map_or_else(Vec::new, |f| f.proven_in.clone()),
-                ..Function::new(
-                    definition.name.clone(),
-                    &source.path,
-                    definition.lines,
-                    origin.map_or_else(Vec::new, |f| f.proofs.clone()),
-                )
+            let mut function = origin.cloned().unwrap_or_else(|| {
+                Function::new(String::new(), &source.path, 0, Vec::new())
             });
+            function.name = definition.name;
+            function.lines = definition.lines;
+            functions.push(function);
         }
     }
     Ok(functions)
+}
+
+/// The module that a build script names after its Lean source.
+fn stem(file: &str) -> &str {
+    let name = file.rsplit('/').next().unwrap_or_default();
+    name.strip_suffix(".lean").unwrap_or(name)
 }
 
 /// `alignedFits` as the generated Rust spells it: `aligned_fits`.
@@ -155,17 +179,19 @@ fn lines_of(file: &str, text: &str) -> u64 {
 }
 
 /// The definitions of one Lean file, each with the proof file it is proved in.
+/// `calls` says what its callers call, by the name of the generated module and
+/// their spelling of a definition.
 fn definitions(
     repo: &Path,
-    file: &str,
-    text: &str,
+    (file, text): (&str, &str),
     manifest: &[Entry],
+    (calls, module, spelled): (&Calls, &str, fn(&str) -> String),
 ) -> Result<Vec<Function>, String> {
     let ships = manifest
         .iter()
         .any(|e| e.path == file && e.kind == manifest::SOURCE);
-    let defined = without_comments(text);
-    let defined: Vec<Declaration> = declarations(&defined)
+    let plain = without_comments(text);
+    let defined: Vec<Declaration> = declarations(&plain)
         .into_iter()
         .filter(|d| !d.kind.is_empty() && d.kind != "theorem")
         .collect();
@@ -173,56 +199,41 @@ fn definitions(
         .iter()
         .map(|d| Function::new(d.name.clone(), file, code_lines(d.text.lines()), Vec::new()))
         .collect();
-    let proofs = manifest
+    let proofs: Vec<&Entry> = manifest
         .iter()
-        .filter(|e| ships && e.kind == manifest::PROVES_SOURCE && e.evidence == file);
-    for proof in proofs {
-        let reached = proved(&defined, &without_comments(&read(&repo.join(&proof.path))?));
-        for (function, _) in functions.iter_mut().zip(reached).filter(|(_, r)| *r) {
-            function
-                .proofs
-                .push(format!("{GENERATED_FROM} {file}, {}", proof.path));
-            if function.proven_in.is_empty() {
-                function.proven_in.push(file.to_owned());
-            }
-            function.proven_in.push(proof.path.clone());
+        .filter(|e| ships && e.kind == manifest::PROVES_SOURCE && e.evidence == file)
+        .collect();
+    if proofs.is_empty() {
+        return Ok(functions);
+    }
+    let broken = breaks::of(&plain).map_err(|e| format!("{file}: {e}"))?;
+    let mut known = Vec::new();
+    for proof in &proofs {
+        let module = stem(&proof.path);
+        let sound = answers::about(repo, module)?;
+        let made_false = breaks::contradicted(repo, module)?;
+        known.extend(made_false.into_iter().filter(|c| sound.contains(&c.theorem)));
+    }
+    let runs = calls.reach(module, &defined, spelled);
+    for (function, runs) in functions.iter_mut().zip(runs) {
+        function.proofs = proofs
+            .iter()
+            .map(|proof| format!("{GENERATED_FROM} {file}, {}", proof.path))
+            .collect();
+        function.proven_in = std::iter::once(file.to_owned())
+            .chain(proofs.iter().map(|proof| proof.path.clone()))
+            .collect();
+        let name = function.name.clone();
+        breaks::hold(function, &breaks::names(&broken, &name), &known, &name);
+        if !runs {
+            function.refuse("nothing calls it".to_owned());
         }
     }
     Ok(functions)
 }
 
-/// Which of `defined` the theorems in `proof` state something about, directly,
-/// through a definition of the proof file, or as what another of them calls. A
-/// name that only the steps of a proof use does not count.
-fn proved(defined: &[Declaration], proof: &str) -> Vec<bool> {
-    let stated = declarations(proof);
-    let mut text: String = stated
-        .iter()
-        .filter(|d| d.kind == "theorem")
-        .map(|d| d.text.split(":=").next().unwrap_or_default())
-        .collect();
-    let helpers = || stated.iter().filter(|d| d.kind == "def");
-    let mut reached = vec![false; defined.len()];
-    let mut told = vec![false; helpers().count()];
-    loop {
-        let more: String = helpers()
-            .zip(told.iter_mut())
-            .chain(defined.iter().zip(reached.iter_mut()))
-            .filter(|(d, seen)| !**seen && mentions(&text, &d.name))
-            .map(|(d, seen)| {
-                *seen = true;
-                d.text.as_str()
-            })
-            .collect();
-        if more.is_empty() {
-            return reached;
-        }
-        text.push_str(&more);
-    }
-}
-
 /// `lean` without its comments; the line breaks stay.
-fn without_comments(lean: &str) -> String {
+pub(crate) fn without_comments(lean: &str) -> String {
     let mut out = String::new();
     let mut depth: u32 = 0;
     let mut rest = lean;

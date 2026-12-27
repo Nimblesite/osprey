@@ -22,6 +22,8 @@ extern int64_t g_checks;
 
 /* list_sort_tests.c: the listSort half of the suite, counted here. */
 int64_t run_list_sort_tests(void);
+/* list_rules_tests.c: the pure rules of list_rules.h, counted here. */
+int64_t run_list_rules_tests(void);
 
 /* Counts straddling every structural boundary: tail full (32), first push into
    the tree (33), root internal (64/65), level-1 (1024/1025), first NULL-child

@@ -1,7 +1,11 @@
-/- [IR-LEAN-ARC-COUNTERS] [GC-ARC-PERCEUS] The counters of live objects and live bytes, proved of the code that runs.
-   `EmittedArcCounters` is generated on every run by `scripts/proof/arc-ir-lean.sh` from
-   `src/toolchain/compiler/runtime/memory_arc.c` as clang compiles it (`arc_live_inc`, `arc_live_dec`), so each
-   statement is about those exact LLVM instructions.
+/- [IR-LEAN-ARC-COUNTERS] [GC-ARC-PERCEUS] The counters of live objects and live bytes.
+
+   NOT THE SHIPPED BUILD. `EmittedArcCounters` is generated on every run by `scripts/proof/arc-ir-lean.sh` from
+   `src/toolchain/compiler/runtime/memory_arc.c` with the archive's flags AND INLINING OFF, as the gate's clang
+   compiles it. Each statement is about those LLVM instructions of `arc_live_inc` and `arc_live_dec`. In the
+   archives the two functions are `static inline` and have no IR of their own: the compiler copies them into
+   their callers, and nothing here is about those callers. The Linux and Windows archives are built with GCC.
+   The counters run only when `OSPREY_ARC_DEBUG` is set (`g_arc_track`).
 
    The two functions keep their state in module globals. A state here holds each global as an allocation of its own
    ([IR-LEAN-GLOBALS]): `g_arc_track`, `g_live`, `g_live_bytes` and `g_peak_bytes`.
@@ -12,8 +16,9 @@
    - Called one after another in any order, the counters are the exact sums modulo `2 ^ 64`. So when every block
      that was counted in is counted out, both are back where they started, whatever happened between.
 
-   What is not: threads (the caller holds the heap lock), and that the runtime calls each counter once for each
-   block, which `memory_arc_tests` tests. -/
+   What is not: the peak of live bytes over a sequence of calls (`every_trace` leaves it open; only a single
+   call's peak is stated), threads (the caller holds the heap lock), and that the runtime calls each counter once
+   for each block, which `memory_arc_tests` tests. -/
 import LlvmSubset
 import LlvmSubset.Counts
 import EmittedArcCounters

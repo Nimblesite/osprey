@@ -145,7 +145,18 @@ audit() {
   elif [ -z "$crates" ]; then echo "proof-guard: no line of $lists/manifest.txt has the runner $wanted"; failed=1; fi
   return "$failed"
 }
-if [ "${1:-}" = --audit ]; then shift; audit "$@"; exit; fi
+# sign WANTED: this run found out the answers of these audits, and the code they are about [PROOF-COVERAGE-ONE-RUN].
+sign() {
+  local gate=${LEAN_PATH%%:*} found=() path kind evidence runner file
+  while IFS='|' read -r path kind evidence runner; do
+    file="${PROOF_GUARD_LEMMAS:-}/$(basename "$path" .lean).answer"
+    [ "${runner##* }" != "$1" ] || [ ! -f "$file" ] || found+=("$file")
+  done < "$entries"
+  [ "${#found[@]}" -gt 0 ] || return 0
+  for file in "$gate"/*.lean "$gate/../runtime.ll" "$gate/../emitted.ll"; do [ ! -f "$file" ] || found+=("$file"); done
+  bash "$here/run-id.sh" --sign "audit-$1" "${found[@]}"
+}
+if [ "${1:-}" = --audit ]; then shift; audit "$@"; if [ -f "$here/run-id.sh" ]; then sign "$1"; fi; exit; fi
 
 # used FOLDER: every library lemma is needed by a proof of shipped code, as the audits wrote it down.
 used() {

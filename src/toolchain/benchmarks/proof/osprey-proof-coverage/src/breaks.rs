@@ -5,8 +5,8 @@
 //! `scripts/proof/source-breaks.sh` compiles each broken copy and asks Lean which
 //! statements it contradicts (`proof-guard/Breaks.lean`).
 
-use crate::gates::read;
-use crate::run_id;
+use crate::evidence;
+use crate::report::Function;
 use std::path::Path;
 
 /// Where the answers are: `<Proofs>.txt`, `definition<TAB>break<TAB>answer<TAB>theorem<TAB>statement`.
@@ -113,9 +113,8 @@ fn first_number(parameters: &str) -> Option<&str> {
 /// When the breaks were not run, or were run for other code.
 pub fn contradicted(repo: &Path, module: &str) -> Result<Vec<Contradicted>, String> {
     let file = format!("{BREAK_DIR}/{module}.txt");
-    let text = read(&repo.join(&file))
-        .map_err(|e| format!("nobody broke what {module} is about in this run ({e})"))?;
-    run_id::require(repo, &file, &text)?;
+    let text = evidence::read(repo, &file)
+        .map_err(|e| format!("nobody broke what {module} is about in this run: {e}"))?;
     Ok(text
         .lines()
         .filter_map(|line| {
@@ -132,23 +131,74 @@ pub fn contradicted(repo: &Path, module: &str) -> Result<Vec<Contradicted>, Stri
         .collect())
 }
 
-/// The theorems that notice every break of `definition`: one for each break, or
-/// nothing when some break leaves all of `known` true.
+/// The breaks of `definition` among `breaks`.
 #[must_use]
-pub fn noticed<'a>(
-    breaks: &[Break],
-    definition: &str,
-    known: &'a [Contradicted],
-) -> Option<Vec<&'a Contradicted>> {
-    let its: Vec<&Break> = breaks.iter().filter(|b| b.definition == definition).collect();
-    if its.is_empty() {
-        return None;
+pub fn names(breaks: &[Break], definition: &str) -> Vec<String> {
+    let its = breaks.iter().filter(|b| b.definition == definition);
+    its.map(|b| b.name.clone()).collect()
+}
+
+/// Leaves `function` its proof only when this run broke it in each of these ways
+/// and every break made a theorem false, and adds what those theorems say.
+pub fn hold(function: &mut Function, breaks: &[String], known: &[Contradicted], name: &str) {
+    let mut says = Vec::new();
+    for how in breaks {
+        let noticed: Vec<&Contradicted> = known
+            .iter()
+            .filter(|c| c.definition == name && c.name == *how)
+            .collect();
+        if noticed.is_empty() {
+            function.refuse(format!("no theorem is false when it is broken ({how})"));
+            return;
+        }
+        says.extend(noticed.iter().map(|c| c.statement.clone()));
     }
-    its.iter()
-        .map(|b| {
-            known
-                .iter()
-                .find(|c| c.definition == b.definition && c.name == b.name)
-        })
+    if breaks.is_empty() {
+        function.refuse("nothing can break it".to_owned());
+        return;
+    }
+    says.sort();
+    says.dedup();
+    function.says.extend(says);
+}
+
+/// Every way in which a function of the C runtime, or the function that stands
+/// for a language feature, has to be broken.
+#[must_use]
+pub fn of_compiled() -> Vec<String> {
+    std::iter::once("everywhere".to_owned())
+        .chain(POINTS.iter().map(|point| format!("at-{point}")))
         .collect()
+}
+
+/// Holds the proofs of a function that `gates` prove to breaks of its compiled
+/// code. A gate with no list of breaks shows nothing.
+///
+/// # Errors
+/// When a gate's list is not from this run.
+pub fn hold_compiled(repo: &Path, function: &mut Function, name: &str) -> Result<(), String> {
+    let mut known = Vec::new();
+    for gate in &function.proofs {
+        if repo.join(format!("{BREAK_DIR}/{gate}.txt")).is_file() {
+            known.extend(contradicted(repo, gate)?);
+        }
+    }
+    hold(function, &of_compiled(), &known, name);
+    Ok(())
+}
+
+/// Writes every break of `source` to `<out>/<definition>/<break>/`, under the
+/// name of the source, and returns how many there are.
+///
+/// # Errors
+/// When a definition cannot be broken or a file cannot be written.
+pub fn write(source: &Path, lean: &str, out: &Path) -> Result<String, String> {
+    let name = source.file_name().ok_or("the source has no name")?;
+    let all = of(lean)?;
+    for one in &all {
+        let dir = out.join(&one.definition).join(&one.name);
+        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        std::fs::write(dir.join(name), &one.text).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    Ok(format!("{} breaks\n", all.len()))
 }

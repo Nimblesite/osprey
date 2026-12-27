@@ -8,7 +8,7 @@ pub(crate) const PROOF_MK: &str = "_test_fixture:\n\tbash scripts/proof/rt-gate.
 const RT_GATE: &str = r#"root=$(cd "$(dirname "$0")/../.." && pwd)
 out="$root/target/proof/rt-gate"
 runtime="$root/lib/rt"
-"$cc" -S -emit-llvm -O2 -fno-inline -I "$runtime" "$runtime/core.c" -o "$out/runtime.ll"
+runtime_ir "$cc" "$out/runtime.ll" bin/core.o "$RUNTIME_IR_INLINING_OFF"
 "$mlir_bin/llvm-extract" -S --func=add_one --func=via_helper --func=in_header --func=unnamed "$out/runtime.ll" \
   | sed -E 's/x//' > "$out/emitted.ll"
   "$out/ir_lean" "$dir/emitted.mlir" EmittedCore --allow-declared > "$dir/EmittedCore.lean"
@@ -17,7 +17,7 @@ translate "$out/emitted.ll" "$out/emitted"
 "#;
 
 const UNRUN_GATE: &str = r#"runtime="$root/lib/rt"
-"$cc" -S -emit-llvm "$runtime/core.c" -o "$out/runtime.ll"
+runtime_ir "$cc" "$out/runtime.ll" bin/core.o
 "$mlir_bin/llvm-extract" -S --func=lonely "$out/runtime.ll"
   "$out/ir_lean" "$dir/emitted.mlir" EmittedLonely --allow-declared > "$dir/EmittedLonely.lean"
 prove_module() { lean -o "$1/LonelyProofs.olean" LonelyProofs.lean; }
@@ -244,7 +244,7 @@ fn c_library_errors_are_reported_not_hidden() {
     assert!(String::from_utf8_lossy(&missing.stderr).contains("lib/nowhere"));
     let broken = fixture(&[
         ("scripts/make/proof.mk", "\tbash scripts/proof/two.sh\n"),
-        ("scripts/proof/two.sh", "runtime=\"$root/lib\"\ncc -emit-llvm \"$runtime/a.c\"\ncc -emit-llvm \"$runtime/b.c\"\nllvm-extract --func=f\n  \"$out/ir_lean\" \"$dir/emitted.mlir\" M > x\n"),
+        ("scripts/proof/two.sh", "runtime=\"$root/lib\"\nruntime_ir cc a.ll bin/a.o\nruntime_ir cc b.ll bin/b.o\nllvm-extract --func=f\n  \"$out/ir_lean\" \"$dir/emitted.mlir\" M > x\n"),
         ("lib/a.c", "int f(void) { return 0; }\n"),
     ]);
     let refused = run(MEASURE, &broken, &["c", "lib"]);
@@ -256,7 +256,7 @@ fn c_library_errors_are_reported_not_hidden() {
     );
     let no_proof = fixture(&[
         ("scripts/make/proof.mk", "\tbash scripts/proof/bare.sh\n"),
-        ("scripts/proof/bare.sh", "program=\"$root/p.osp\"\n\"$1\" \"$program\" --llvm --memory=gc > x\n  \"$out/ir_lean\" \"$dir/emitted.mlir\" M f > x\n"),
+        ("scripts/proof/bare.sh", "program=\"$root/p.osp\"\nout=\"$root/o\"\n\"$1\" \"$program\" --llvm --memory=gc > x\n  \"$out/ir_lean\" \"$dir/emitted.mlir\" M f > x\n"),
         ("lib/a.c", "int f(void) { return 0; }\n"),
     ]);
     let unproved = run(MEASURE, &no_proof, &["c", "lib"]);

@@ -12,10 +12,18 @@ import Int64Facts
   word is that exact answer. The remainder is the exact truncated remainder for every divisor but
   `0`, the least `int` by `-1` included.
 
-  Not proved here: that the checker folds the right operator on the right operands, and what it
-  reports when a test is false. `osprey-types`'s arithmetic tests cover those.
-  Trusted: Lean, the generator with the meaning it gives each `Int64` operation
-  (`crates/osprey-math/tests/rust_target.rs` pins the Rust it writes), and the Rust compiler.
+  Where a test is false, the function's answer has wrapped modulo `2 ^ 64`.
+
+  Not proved here:
+  - that the checker asks the "fits" test before it folds, and reports an overflow when the test
+    is false. `fold_integers` and `negated_constant` in `arithmetic.rs` do that by hand, and
+    `osprey-types`'s arithmetic tests test it (`constant-overflow`);
+  - that the checker folds the right operator on the right operands;
+  - the parser's own negation of an integer literal (`osprey-ast/src/expr.rs`, `checked_neg`);
+  - the generator. The Rust is written from these definitions by `osprey-lean`, which is not
+    proved: `make _test_rust_agrees_with_lean` runs Lean and the generated Rust on the same
+    chosen inputs and compares every answer.
+  Trusted: Lean and the Rust compiler.
 -/
 
 namespace types.FoldMathProofs

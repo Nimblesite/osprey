@@ -58,10 +58,13 @@ pub fn load(paths: &[PathBuf]) -> Result<Vec<Report>, String> {
         }
         reports.push(report.recomputed());
     }
-    if reports.is_empty() {
-        Err("no reports".to_owned())
-    } else {
-        Ok(reports)
+    let first = reports.first().ok_or("no reports")?;
+    match reports.iter().find(|r| r.run != first.run) {
+        Some(other) => Err(format!(
+            "{} is from the run {:?} and {} from {:?}: one run gives one score",
+            first.unit, first.run, other.unit, other.run
+        )),
+        None => Ok(reports),
     }
 }
 

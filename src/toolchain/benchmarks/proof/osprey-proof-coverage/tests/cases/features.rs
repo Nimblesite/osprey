@@ -8,7 +8,7 @@ use osprey_proof_coverage::gates;
 use osprey_proof_coverage::report::Report;
 use std::path::Path;
 
-use super::common::fixture;
+use super::common::{fixture, noticed, sign, RUN};
 
 /// A cut of the AST schema with every variant the score leaves out.
 pub(crate) const SCHEMA: &str = "# union Expr {
@@ -55,6 +55,9 @@ translate "$out/emitted.ll" "$out/emitted"
 prove_module "$out/emitted" P
 "#;
 
+const EMITTED: &str = "define i64 @f() {\n}\ndefine i64 @k() {\n}\ndefine i64 @t() {\n}\n";
+const BROKEN: [(&str, &str); 3] = [("f(i64,i1)", "f"), ("k(i64,i1)", "k"), ("t(i64,i1)", "t")];
+
 fn measured(theorem: &str, ties: &str) -> Result<Report, String> {
     let repo = fixture(&[
         (
@@ -76,7 +79,12 @@ fn measured(theorem: &str, ties: &str) -> Result<Report, String> {
         ("p.osp", PROGRAM),
         (SCHEMA_FILE, SCHEMA),
         (TIES, ties),
+        ("target/proof/g/emitted.ll", EMITTED),
+        ("target/proof/w/emitted.ll", EMITTED),
+        ("target/proof/breaks/g.txt", &noticed(&BROKEN)),
+        ("target/proof/breaks/w.txt", &noticed(&BROKEN)),
     ]);
+    sign(&repo, RUN);
     report(&repo, &["print".to_owned()], &gates::load(&repo)?)
 }
 

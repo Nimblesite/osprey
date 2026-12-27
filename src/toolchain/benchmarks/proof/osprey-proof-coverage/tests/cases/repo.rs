@@ -6,7 +6,9 @@
     reason = "fixture setup and saved JSON shape failures must fail the test immediately"
 )]
 
-use super::common::{field, fixture, function, functions, json, picked, run, MEASURE, SUM};
+use super::common::{
+    field, fixture, function, functions, json, picked, run, sign, MEASURE, RUN, SUM,
+};
 use serde_json::Value;
 use std::fs;
 #[cfg(unix)]
@@ -133,7 +135,7 @@ const WHOLE_REPO_MK: &str =
 const RUNTIME_GATE: &str = r#"root=$(cd "$(dirname "$0")/../.." && pwd)
 out="$root/target/proof/runtime-gate"
 runtime="$root/src/toolchain/compiler/runtime"
-"$cc" -S -emit-llvm -O2 -I "$runtime" "$runtime/core.c" -o "$out/runtime.ll"
+  runtime_ir "$cc" "$out/runtime.ll" bin/core.o
 "$mlir_bin/llvm-extract" -S --func=add --func=unproved "$out/runtime.ll" > "$out/emitted.ll"
   "$out/ir_lean" "$dir/emitted.mlir" EmittedRuntime --allow-declared > "$dir/EmittedRuntime.lean"
 prove_module() { lean -o "$1/RuntimeProofs.olean" RuntimeProofs.lean; }
@@ -173,8 +175,22 @@ end EmittedDemo
 const IR_LEAN_ROWS: &str =
     "IR-LEAN-COVERAGE\t3\t1\talpha\talpha(i64)\nIR-LEAN-COVERAGE\t2\t0\tbeta\t\n";
 
-/// `add` passed the independent check, with the fingerprint of `RuntimeProofs.lean`.
-const CHECKED: &str = "add | 6c179fb31e3176b2 | Says nothing of a number that overflows.\n";
+/// Every way of breaking `add` made its theorem false.
+const BROKEN: &str = "add\teverywhere\tfalse\tadd_ok\tadd n is n + 1
+add\tat-5\tfalse\tadd_ok\tadd n is n + 1
+add\tat-3\tfalse\tadd_ok\tadd n is n + 1
+add\tat-1\tfalse\tadd_ok\tadd n is n + 1
+";
+
+/// What Osprey emitted for `demo.osp`.
+const DEMO_IR: &str = "define i64 @alpha() {
+  ret i64 1
+}
+
+define i64 @beta() {
+  ret i64 2
+}
+";
 
 /// `core.c` as the gate and the release build compile it.
 const CORE_IR: &str = "source_filename = \"runtime/core.c\"
@@ -257,7 +273,8 @@ const REPO_FILES: &[(&str, &str)] = &[
         "scripts/proof/release-builds.txt",
         "# target | triple | compiler\nlinux-x64 | x86_64-pc-linux-gnu | Demo clang version 21.1.0\nwin32-x64 | x86_64-pc-linux-gnu | Demo clang version 21.1.0\n",
     ),
-    ("scripts/proof/checked-proofs.txt", CHECKED),
+    ("target/proof/breaks/runtime-gate.txt", BROKEN),
+    ("target/proof/program-gate/emitted.ll", DEMO_IR),
     ("reports/stale.json", "stale report\n"),
     ("reports/keep.txt", "not a report\n"),
 ];
@@ -295,7 +312,14 @@ fn utf8(path: &Path) -> &str {
     path.to_str().expect("fixture path is UTF-8")
 }
 
+/// Measures `repo` with all of its evidence signed by the run under way.
 pub(crate) fn whole_repo(repo: &Path) -> Output {
+    sign(repo, RUN);
+    as_signed(repo)
+}
+
+/// Measures `repo` with its evidence signed as it is.
+fn as_signed(repo: &Path) -> Output {
     run(
         MEASURE,
         repo,
@@ -527,64 +551,124 @@ fn a_theorem_counts_only_when_the_guard_answered_that_it_is_about_the_function()
     );
 }
 
-#[test]
-fn a_proof_counts_only_as_an_independent_check_passed_it() {
+/// The C report's `add`, why its proof was refused, and the printed scores.
+fn add_after(change: impl Fn(&Path)) -> (Value, String) {
     let repo = whole_repo_fixture();
-    let list = repo.join("scripts/proof/checked-proofs.txt");
-    let lean = repo.join("src/toolchain/benchmarks/proof/tools/RuntimeProofs.lean");
-    let measured = |text: &str| {
-        fs::write(&list, text).expect("write the list");
-        let output = whole_repo(&repo);
-        let errors = String::from_utf8_lossy(&output.stderr).into_owned();
-        let report = (output.status.code() == Some(0))
-            .then(|| saved_report(&repo.join("reports"), "src_toolchain_compiler_runtime"));
-        let printed = run(SUM, &repo, &["reports"]);
-        let printed = String::from_utf8_lossy(&printed.stdout).into_owned();
-        (report.ok_or(errors), printed)
+    change(&repo);
+    let output = whole_repo(&repo);
+    let errors = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert_eq!(output.status.code(), Some(0), "{errors}");
+    let printed = run(SUM, &repo, &["reports"]);
+    (
+        saved_report(&repo.join("reports"), "src_toolchain_compiler_runtime"),
+        String::from_utf8_lossy(&printed.stdout).into_owned(),
+    )
+}
+
+#[test]
+fn a_proof_counts_only_when_every_break_of_the_code_makes_it_false() {
+    let (report, printed) = add_after(|_| ());
+    assert_eq!(field(&report, "verified_lines"), 3);
+    assert!(printed.contains("What is proven, and no more:\n  add: add n is n + 1\n"), "{printed}");
+    let file = "target/proof/breaks/runtime-gate.txt";
+    let unnoticed = BROKEN.replace("at-3\tfalse", "at-3\ttrue");
+    let undecided = BROKEN.replace("at-5\tfalse", "at-5\tundecidable");
+    let other = BROKEN.replace("add\tat-1", "unproved\tat-1");
+    for (text, how) in [
+        (unnoticed.as_str(), "at-3"),
+        (undecided.as_str(), "at-5"),
+        (other.as_str(), "at-1"),
+        ("", "everywhere"),
+    ] {
+        let (report, printed) = add_after(|repo| {
+            fs::write(repo.join(file), text).expect("write the answers");
+        });
+        assert_eq!(function(&report, "add"), (3, Vec::new()), "{how}");
+        assert_eq!(field(&report, "total_lines"), 4, "it stays in the total");
+        let why = format!("add: no theorem is false when it is broken ({how})");
+        assert!(printed.contains(&why), "{why} in {printed}");
+    }
+    let (report, _) = add_after(|repo| fs::remove_file(repo.join(file)).expect("break nothing"));
+    assert_eq!(field(&report, "verified_lines"), 0, "code that nobody broke is unproven");
+}
+
+#[test]
+fn a_theorem_that_runs_the_runtime_by_a_description_proves_nothing() {
+    let call = |to: &'static str| {
+        move |repo: &Path| {
+            for file in ["target/proof/runtime-gate/runtime.ll", "target/proof/release/core.ll"] {
+                let text = fs::read_to_string(repo.join(file)).expect("read the IR");
+                let calls = text.replace("add i32 %0, 1", &format!("call i32 @{to}(i32 %0)"));
+                fs::write(repo.join(file), calls).expect("write the IR");
+            }
+        }
     };
-    let (passed, printed) = measured(CHECKED);
-    let passed = passed.expect("the list is right");
-    assert_eq!(field(&passed, "verified_lines"), 3);
-    assert!(
-        printed.contains("  add: Says nothing of a number that overflows.\n"),
-        "{printed}"
-    );
-    let theorem = fs::read_to_string(&lean).expect("read the proof");
-    for (text, proof) in [
-        ("# nobody checked anything\n", theorem.clone()),
-        (CHECKED, format!("{theorem}-- changed since\n")),
-    ] {
-        fs::write(&lean, proof).expect("write the proof");
-        let (held, printed) = measured(text);
-        let held = held.expect("an unchecked proof is no error");
-        assert_eq!(field(&held, "verified_lines"), 0, "{text}");
-        assert_eq!(field(&held, "total_lines"), 4, "it stays in the total");
-        assert_eq!(function(&held, "add"), (3, Vec::new()));
-        assert!(
-            printed.contains("until an independent check passes them: 1\n    add | "),
-            "{printed}"
-        );
+    let (report, printed) = add_after(call("osp_retain"));
+    assert_eq!(function(&report, "add"), (3, Vec::new()));
+    let why = "add: it runs osp_retain, which its theorem only describes";
+    assert!(printed.contains(why), "{printed}");
+    for own in ["llvm.abs.i32", "unproved"] {
+        let (report, _) = add_after(call(own));
+        assert_eq!(field(&report, "verified_lines"), 3, "{own} is described by nobody");
     }
-    fs::write(&lean, theorem).expect("put the proof back");
-    let gone = CHECKED.replace("add", "gone");
-    let twice = format!("{CHECKED}{CHECKED}");
-    for (text, why) in [
-        ("add | 00\n", "not `item | fingerprint | limits`: add | 00"),
-        ("add | 00 | \n", "add does not say what its proof leaves out"),
-        (
-            "add | 00 | nothing\n",
-            "add does not say what its proof leaves out",
-        ),
-        (&gone, "nothing called gone is measured; delete the line"),
-        (&twice, "names add twice"),
+    // The same for a program that Osprey compiled, also through another function.
+    let repo = whole_repo_fixture();
+    let ir = DEMO_IR
+        .replace("ret i64 1", "%1 = call i64 @beta()")
+        .replace("ret i64 2", "%1 = call ptr @osprey_list_append(ptr null)");
+    fs::write(repo.join("target/proof/program-gate/emitted.ll"), ir).expect("write the IR");
+    let output = whole_repo(&repo);
+    assert_eq!(output.status.code(), Some(0), "{}", String::from_utf8_lossy(&output.stderr));
+    let program = saved_report(&repo.join("reports"), "programs_demo_osp__--memory_arc_");
+    assert_eq!(function(&program, "alpha"), (3, Vec::new()));
+}
+
+#[test]
+fn a_run_counts_nothing_that_it_did_not_find_out_itself() {
+    let repo = whole_repo_fixture();
+    sign(&repo, "tree 0");
+    let refused = as_signed(&repo);
+    assert_eq!(refused.status.code(), Some(2));
+    let message = String::from_utf8_lossy(&refused.stderr).into_owned();
+    assert!(message.contains("is from the run tree 0, not from tree 1"), "{message}");
+    assert_eq!(json_report_count(&repo.join("reports")), 0, "no score at all");
+    sign(&repo, RUN);
+    assert_eq!(as_signed(&repo).status.code(), Some(0));
+    for file in [
+        "target/proof/lemmas/RuntimeProofs.answer",
+        "target/proof/breaks/runtime-gate.txt",
+        "target/proof/release/core.ll",
+        "target/proof/runtime-gate/runtime.ll",
+        "target/proof/runtime-gate/emitted/EmittedRuntime.lean",
     ] {
-        let refused = measured(text).0.expect_err(why);
-        assert!(refused.contains(why), "{why} in: {refused}");
+        let text = fs::read_to_string(repo.join(file)).expect("read the evidence");
+        fs::write(repo.join(file), format!("{text}\n")).expect("change it after the run");
+        let refused = as_signed(&repo);
+        let message = String::from_utf8_lossy(&refused.stderr).into_owned();
+        let changed = format!("{file} changed after this run found it out");
+        assert_eq!(refused.status.code(), Some(2), "{file}: {message}");
+        assert!(message.contains(&changed), "{message}");
+        fs::write(repo.join(file), text).expect("put it back");
     }
-    fs::remove_file(&list).expect("remove the list");
-    assert_eq!(
-        whole_repo(&repo).status.code(),
-        Some(2),
-        "a missing list is no empty list"
-    );
+    fs::remove_dir_all(repo.join("target/proof/signed")).expect("nobody signed");
+    let message = String::from_utf8_lossy(&as_signed(&repo).stderr).into_owned();
+    assert!(message.contains("nothing in it signed the file"), "{message}");
+    fs::remove_file(repo.join("target/proof/run")).expect("no run");
+    let message = String::from_utf8_lossy(&as_signed(&repo).stderr).into_owned();
+    assert!(message.contains("target/proof/run names no run"), "{message}");
+}
+
+#[test]
+fn reports_of_two_runs_are_never_added() {
+    let repo = whole_repo_fixture();
+    assert_eq!(whole_repo(&repo).status.code(), Some(0));
+    assert_eq!(run(SUM, &repo, &["reports"]).status.code(), Some(0));
+    let path = repo.join("reports/demo.json");
+    let text = fs::read_to_string(&path).expect("read a report");
+    assert!(text.contains("tree 1"), "a report names its run: {text}");
+    fs::write(&path, text.replace("tree 1", "tree 2")).expect("a report of another run");
+    let refused = run(SUM, &repo, &["reports"]);
+    assert_eq!(refused.status.code(), Some(2));
+    let message = String::from_utf8_lossy(&refused.stderr).into_owned();
+    assert!(message.contains("one run gives one score"), "{message}");
 }

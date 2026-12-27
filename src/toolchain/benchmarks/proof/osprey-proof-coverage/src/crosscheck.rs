@@ -7,7 +7,8 @@
 //! run did not translate is an overcount, one the run proved that is not
 //! counted is an undercount, and either fails.
 
-use crate::gates::{read, Gate};
+use crate::evidence;
+use crate::gates::Gate;
 use crate::report::{Kind, Report};
 use std::path::Path;
 
@@ -28,7 +29,7 @@ pub fn check(repo: &Path, gates: &[Gate], reports: &[Report]) -> Result<(), Stri
         let modules = gate
             .emitted
             .iter()
-            .map(|path| read(&repo.join(path)))
+            .map(|path| evidence::read(repo, path))
             .collect::<Result<Vec<_>, _>>()
             .map_err(|e| format!("{}: run the proof gates first ({e})", gate.name))?;
         let mut proved: Vec<String> = modules

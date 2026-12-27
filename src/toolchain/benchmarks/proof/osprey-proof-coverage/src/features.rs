@@ -6,9 +6,11 @@
 //! The compiler emits other IR for each form of a feature: with and without
 //! `try`, with an operand it can see, and for wasm32. `scripts/proof/ir-features.txt`
 //! ties each form to a function that is that form and nothing else, and a tie
-//! counts only when a gate settles the function for every input. A feature is
+//! counts only when a gate settles the function for every input and this run
+//! broke the function and saw the theorem become false [PROOF-COVERAGE-BROKEN]. A feature is
 //! proven when all of its forms are, and never by one of them.
 
+use crate::compiled;
 use crate::gates::{read, Gate, Target};
 use crate::report::{Function, Kind, Report};
 use std::path::Path;
@@ -131,9 +133,17 @@ pub fn report(repo: &Path, builtins: &[String], gates: &[Gate]) -> Result<Report
         if !is_form(repo, gate, &tie)? {
             return Err(format!("{at}: {} is not `{}`", tie.function, tie.form));
         }
-        feature.forms.push(tie.form);
+        let mut tied = Function::new(tie.function, &feature.file, 1, vec![tie.gate]);
+        let function = tied.name.clone();
+        compiled::hold(repo, gates, &mut tied, &function)?;
+        if tied.verified() {
+            feature.forms.push(tie.form);
+        }
         feature.proven_in.extend(gate.modules.clone());
-        feature.proofs.push(tie.gate);
+        feature.proofs.extend(tied.proofs);
+        feature.refused.extend(tied.refused);
+        feature.because.extend(tied.because);
+        feature.says.extend(tied.says);
     }
     for feature in &mut functions {
         let wanted = forms(feature);

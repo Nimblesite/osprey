@@ -23,7 +23,7 @@ pub fn rust_crate(repo: &Path, dir: &Path) -> Result<Report, String> {
     for root in crate_roots(dir) {
         walk_module(repo, &root, "", &mut walked)?;
     }
-    walked.functions.extend(generated::rust(repo, dir)?);
+    walked.functions.extend(generated::rust(repo, dir, &walked.files)?);
     Ok(Report::new(name.into_owned(), Kind::Rust, walked.functions))
 }
 

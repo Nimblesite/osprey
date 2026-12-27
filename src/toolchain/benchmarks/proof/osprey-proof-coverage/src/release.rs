@@ -9,10 +9,11 @@
 //!
 //! What cannot be confirmed stays in the total, unproven.
 
+use crate::evidence;
 use crate::gates::{read, Gate};
 use crate::ir_text::Module;
 use crate::report::{Function, Report};
-use crate::units::sorted_entries;
+use crate::units::{relative, sorted_entries};
 use std::path::{Path, PathBuf};
 
 /// `target | triple | compiler` for each release target, from the archives of
@@ -127,7 +128,7 @@ fn modules(dir: &Path) -> Vec<PathBuf> {
 fn compared<'a>(repo: &Path, gates: &'a [Gate]) -> Result<Vec<Compared<'a>>, String> {
     let released = modules(&repo.join(RELEASE_IR))
         .iter()
-        .map(|file| read(file).map(|text| Module::parse(&text)))
+        .map(|file| evidence::read(repo, &relative(repo, file)).map(|text| Module::parse(&text)))
         .collect::<Result<Vec<_>, _>>()?;
     let mut found = Vec::new();
     for gate in gates {
@@ -144,9 +145,13 @@ fn compared<'a>(repo: &Path, gates: &'a [Gate]) -> Result<Vec<Compared<'a>>, Str
                 "no release IR of {file} in {RELEASE_IR}; run scripts/proof/release-ir.sh first"
             ));
         }
+        let proved = Module::parse(&evidence::read(repo, ir)?);
+        if Path::new(&proved.source).file_name() != Path::new(file).file_name() {
+            return Err(format!("{ir} is the IR of {}, not of {file}", proved.source));
+        }
         found.push(Compared {
             gate: &gate.name,
-            proved: Module::parse(&read(&repo.join(ir))?),
+            proved,
             shipped,
         });
     }

@@ -3,7 +3,7 @@
 
 use crate::gates::{self, read};
 use crate::report::Report;
-use crate::{answers, features, generated, projects, sum, units};
+use crate::{answers, breaks, compiled, evidence, features, generated, projects, sum, units};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -16,6 +16,7 @@ usage: proof-coverage [--repo DIR] rust <crate-dir>
        proof-coverage [--repo DIR] ir <rows.txt> --program <file.osp> --memory <backend>
        proof-coverage [--repo DIR] repo --osprey <osprey> --ir-lean <ir_lean> --mlir-bin <dir> --out <dir>
        proof-coverage [--repo DIR] crosscheck <report-dir>
+       proof-coverage [--repo DIR] breaks <source.lean> <out-dir>
 Prints one unit's proof coverage as JSON. `ir` reads the rows `ir_lean --coverage`
 printed for a program's emitted IR. `repo` writes a report for every workspace
 crate, the C runtime, every Osprey package, every language feature and every
@@ -70,6 +71,10 @@ pub fn measure(args: &[String]) -> Result<String, String> {
                 mlir_bin: PathBuf::from(flag(flags, "--mlir-bin")?),
             };
             whole_repo(&repo, &tools, &PathBuf::from(flag(flags, "--out")?))
+        }
+        [command, source, out] if command == "breaks" => {
+            let lean = generated::without_comments(&read(&repo.join(source))?);
+            breaks::write(Path::new(source), &lean, Path::new(out))
         }
         [command, dir] if command == "crosscheck" => {
             let reports = sum::load(&[PathBuf::from(dir)])?;
@@ -200,13 +205,19 @@ fn whole_repo(repo: &Path, tools: &Tools, out: &Path) -> Result<String, String> 
             fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         }
     }
+    let run_name = evidence::run(repo)?;
     let gates = answers::confirmed(repo, gates::load(repo)?)?;
     let mut reports = Vec::new();
     for dir in workspace_crates(repo)? {
         reports.push(units::rust_crate(repo, &dir)?);
     }
     let runtime = units::c_library(repo, &repo.join(RUNTIME_DIR), &gates)?;
-    reports.push(crate::release::confirmed(repo, runtime, &gates)?);
+    let mut runtime = crate::release::confirmed(repo, runtime, &gates)?;
+    for function in &mut runtime.functions {
+        let name = function.name.clone();
+        compiled::hold(repo, &gates, function, &name)?;
+    }
+    reports.push(runtime.recomputed());
     reports.extend(generated::packages(repo)?);
     reports.push(generated::editor(repo)?);
     reports.push(features::report(
@@ -216,14 +227,16 @@ fn whole_repo(repo: &Path, tools: &Tools, out: &Path) -> Result<String, String> 
     )?);
     for pair in units::gate_programs(&gates) {
         let rows = ir_lean_rows(repo, tools, &pair, &out.join("ir"))?;
-        reports.push(units::ir_module(
-            &rows,
-            &pair.program,
-            &pair.memory,
-            &gates,
-        )?);
+        let mut program = units::ir_module(&rows, &pair.program, &pair.memory, &gates)?;
+        for function in &mut program.functions {
+            let name = function.name.clone();
+            compiled::described(repo, &gates, function, &name)?;
+        }
+        reports.push(program.recomputed());
     }
-    let reports = crate::checked::only(repo, reports)?;
+    for report in &mut reports {
+        report.run.clone_from(&run_name);
+    }
     let written = reports
         .iter()
         .map(|r| write(out, r))

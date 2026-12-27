@@ -1,9 +1,18 @@
 /-!
 [MATH-CODE-RUST] [CORRECT-BY-CONSTRUCTION] The arithmetic of a C record's layout.
 
-`osprey-codegen`'s build writes its Rust from this file, so the compiler runs
-these definitions and no hand-written copy. `LayoutMathProofs.lean` proves them
-for every offset, size and alignment.
+`osprey-codegen`'s build writes its Rust from this file, and `c_struct.rs` lays
+out a record handed to C by calling these definitions. `LayoutMathProofs.lean`
+proves them for every 64-bit offset and size and every alignment of at least 1:
+each "fits" test is true exactly when the plain number is a 64-bit word, and
+then the answer is that number. Where a test is false the answer wraps modulo
+`2 ^ 64`.
+
+Not proved: the hand-written Rust in `c_struct.rs` that calls a "fits" test and
+refuses the record when it is false (tested only), the layout of a whole record,
+and the generator that writes the Rust (`make _test_rust_agrees_with_lean`
+compares it with Lean on chosen inputs). Osprey's own record layouts round by
+hand (`meta.rs`, `builder/debug_types.rs`).
 -/
 
 namespace codegen.LayoutMath

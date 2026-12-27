@@ -253,10 +253,10 @@ pub fn text(projects: &[Figure], reports: &[Report]) -> String {
         .flat_map(|r| &r.functions)
         .filter(|f| !f.verified() && !f.picked.is_empty())
         .count();
-    let held_back = reports
+    let refused = reports
         .iter()
         .flat_map(|r| &r.functions)
-        .filter(|f| !f.held_back.is_empty())
+        .filter(|f| !f.refused.is_empty())
         .count();
     let some_forms = reports
         .iter()
@@ -273,23 +273,26 @@ pub fn text(projects: &[Figure], reports: &[Report]) -> String {
         ),
         format!("  runtime functions proven only for inputs somebody picked: {picked}"),
         format!("  language features proven only in some of their forms: {some_forms}"),
-        format!("  proofs held back until an independent check passes them: {held_back}"),
+        format!("  proofs refused, because this run could not show what they say about the code: {refused}"),
     ];
     let listed = |shown: fn(&Function) -> Option<String>| -> BTreeSet<String> {
         let all = reports.iter().flat_map(|r| &r.functions);
         all.filter_map(shown).collect()
     };
-    let limits = listed(|f| {
-        (f.verified() && !f.limits.is_empty()).then(|| format!("  {}: {}", f.item(), f.limits))
+    let says = listed(|f| {
+        (f.verified() && !f.says.is_empty())
+            .then(|| format!("  {}: {}", f.name, f.says.join("; ")))
     });
-    let waiting = listed(|f| (!f.waits_for.is_empty()).then(|| format!("    {}", f.waits_for)));
-    let bounded = (!limits.is_empty()).then(|| "What the counted proofs do not say:".to_owned());
+    let because = listed(|f| {
+        (!f.because.is_empty()).then(|| format!("    {}: {}", f.name, f.because.join("; ")))
+    });
+    let title = (!says.is_empty()).then(|| "What is proven, and no more:".to_owned());
     lines
         .chain(builds)
-        .chain(bounded)
-        .chain(limits)
+        .chain(title)
+        .chain(says)
         .chain(apart)
-        .chain(waiting)
+        .chain(because)
         .collect::<Vec<_>>()
         .join("\n")
         + "\n"

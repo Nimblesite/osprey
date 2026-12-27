@@ -147,7 +147,7 @@ fn measure(prefix: &str, sig: &syn::Signature, body: &syn::Block, lines: &[&str]
 
 /// Whether `attrs` mark test-only code: `#[test]`, or a `cfg` that holds only
 /// under `test` (`test`, or `all(..)` with such a member).
-fn is_test(attrs: &[Attribute]) -> bool {
+pub(crate) fn is_test(attrs: &[Attribute]) -> bool {
     attrs.iter().any(|attr| {
         let path = attr.path();
         path.is_ident("test")

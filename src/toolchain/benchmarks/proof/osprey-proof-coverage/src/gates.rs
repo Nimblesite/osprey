@@ -40,6 +40,8 @@ pub enum Target {
         memory: String,
         /// The `ir_lean` function prefixes.
         prefixes: Vec<String>,
+        /// The IR the gate's run compiled it to: always `<out>/emitted.ll`.
+        ir: String,
         /// Whether it is compiled for wasm32.
         wasm: bool,
         /// Whether the gate passes `--allow-declared` to `ir_lean`.
@@ -90,6 +92,14 @@ impl Gate {
         match &self.target {
             Target::Runtime { file, ir, .. } => Some((file, ir)),
             Target::Program { .. } => None,
+        }
+    }
+
+    /// The IR that this gate's run compiled, whole.
+    #[must_use]
+    pub fn ir(&self) -> &str {
+        match &self.target {
+            Target::Runtime { ir, .. } | Target::Program { ir, .. } => ir,
         }
     }
 
@@ -179,6 +189,7 @@ fn target(script: &str) -> Result<Option<Target>, String> {
         }));
     }
     let program = assignment(script, "program").ok_or("ir_lean without --func or a program")?;
+    let out = assignment(script, "out").ok_or("no out=\"$root/...\" directory")?;
     let memory =
         program_memory(script).ok_or("the program is never compiled with --llvm --memory=")?;
     let allow_declared = call.iter().any(|arg| arg == "--allow-declared");
@@ -193,6 +204,7 @@ fn target(script: &str) -> Result<Option<Target>, String> {
         wasm: script
             .lines()
             .any(|l| l.contains(PROGRAM_IR) && l.contains("--target=wasm32")),
+        ir: format!("{out}/emitted.ll"),
         program,
         memory,
         prefixes,
@@ -285,17 +297,22 @@ fn extracted(script: &str) -> Vec<String> {
     )
 }
 
-/// The one runtime C file the script compiles to IR for extraction.
+/// The one runtime C file the script compiles to IR for extraction, from the
+/// object of the archives that it names: `runtime_ir "$cc" "$out/x.ll" bin/x.o`.
 fn runtime_file(script: &str) -> Result<String, String> {
     let dir = assignment(script, "runtime").ok_or("--func without a runtime directory")?;
-    let whole_commands = script.replace("\\\n", " ");
-    let compiled: Vec<&str> = whole_commands
+    let mut compiled: Vec<&str> = script
         .lines()
-        .filter(|l| l.contains("-emit-llvm") && l.contains("\"$runtime/"))
-        .filter_map(|l| l.split("\"$runtime/").nth(1)?.split('"').next())
+        .filter_map(|l| l.trim_start().strip_prefix("runtime_ir "))
+        .filter_map(|l| {
+            l.split_whitespace()
+                .find_map(|w| w.strip_prefix("bin/")?.strip_suffix(".o"))
+        })
+        .filter_map(|object| object.rsplit('/').next())
         .collect();
+    compiled.dedup();
     match compiled.as_slice() {
-        [file] => Ok(format!("{dir}/{file}")),
+        [name] => Ok(format!("{dir}/{name}.c")),
         _ => Err(format!(
             "--func with {} compiled runtime files, not one",
             compiled.len()

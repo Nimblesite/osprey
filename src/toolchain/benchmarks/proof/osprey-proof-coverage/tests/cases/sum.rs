@@ -70,7 +70,7 @@ fn sums_units_worst_first_and_recomputes_every_total() {
                 "  example programs: 0 functions proven in 0 programs",
                 "  runtime functions proven only for inputs somebody picked: 0",
                 "  language features proven only in some of their forms: 0",
-                "  proofs held back until an independent check passes them: 0",
+                "  proofs refused, because this run could not show what they say about the code: 0",
             ][..]
         ),
         "{table}"
