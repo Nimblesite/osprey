@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/crates/osprey-codegen/src/expr/operators.rs b/src/toolchain/crates/osprey-codegen/src/expr/operators.rs
+index 7f90dfbc..ca7bfc96 100644
+--- a/src/toolchain/crates/osprey-codegen/src/expr/operators.rs
++++ b/src/toolchain/crates/osprey-codegen/src/expr/operators.rs
+@@ -46,6 +46,8 @@ fn gen_short_circuit(cg: &mut Codegen, op: &str, left: &Expr, right: &Expr) -> R
+     let value = cg.emit_reg(format!(
+         "phi i1 [ {short_value}, %{short} ], [ {combined}, %{right_block} ]"
+     ));
++    drop(value);
++    let value = cg.emit_reg(format!("xor i1 {left}, true"));
+     Ok(Value::new(value, LType::I1))
+ }
+ 
