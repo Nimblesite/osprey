@@ -109,6 +109,7 @@ src/toolchain/benchmarks/proof/tools/LlvmTable.lean | replays | scripts/proof/ll
 # The library every proof of emitted code runs on: the rules of LLVM, of memory and of the runtime calls.
 src/toolchain/benchmarks/proof/tools/LlvmSubset.lean | lemmas | LlvmSubset | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Arithmetic.lean | lemmas | LlvmSubset.Arithmetic | _test_gate_llvm-table
+src/toolchain/benchmarks/proof/tools/LlvmSubset/Blocks.lean | lemmas | LlvmSubset.Blocks | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Compute.lean | lemmas | LlvmSubset.Compute | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Counts.lean | lemmas | LlvmSubset.Counts | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Exec.lean | lemmas | LlvmSubset.Exec | _test_gate_llvm-table
