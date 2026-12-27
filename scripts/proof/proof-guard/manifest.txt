@@ -140,9 +140,6 @@ src/toolchain/benchmarks/proof/tools/RuntimeScript.lean | tool | the scripts of 
 src/toolchain/benchmarks/proof/mathlib/Manifest.lean | tool | lists what a Mathlib theorem depends on | _test_tictactoe_proof
 src/toolchain/benchmarks/proof/mathlib/IncrementalExport.lean | tool | exports a Mathlib theorem piece by piece | _test_tictactoe_proof
 
-# FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION. No CI job runs these, and they are evidence for nothing.
-src/toolchain/benchmarks/proof/tools/EffectFunctionProofs.lean | proof | docs/plans/safety/algebraic-effects-and-structured-concurrency.md |
-
 # Input for the proof kernel: other people's theorems and forgeries it must accept or refuse. No proof about Osprey.
 src/toolchain/crates/osprey-lean/tests/agree_cases.lean | fixture | scripts/make/proof.mk |
 src/toolchain/crates/osprey-lean/tests/tree_cases.lean | fixture | scripts/make/proof.mk |
