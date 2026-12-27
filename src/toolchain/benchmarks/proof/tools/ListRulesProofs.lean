@@ -261,4 +261,34 @@ theorem concat_flat_stays_inside (sameMade isScalar isFlat : Bool)
   · exact ⟨by decide, fun h => absurd rfl h, fun h => absurd h (by decide),
       fun h => absurd h (by decide)⟩
 
+/-- If false: a program looping over a long list reads past the chunk it holds, and gets another object's bytes or
+    crashes, or is told an element is there when it is not.
+
+    ASSUMED, and checked by no code: `j` is the physical place of an element of the list (`offset ≤ j < stop`), and
+    `chunk_of` returned the leaf that holds it (`first ≤ j < first + 32`).
+
+    The run of a tree chunk that `osprey_list_read_chunk` hands a loop holds the element asked for, and lies inside
+    both the list and the chunk. -/
+theorem chunk_run_holds (first offset stop j : Int64) (low : 0 ≤ offset.toInt) (inList : offset.toInt ≤ j.toInt)
+    (before : j.toInt < stop.toInt) (size : stop.toInt ≤ 2 ^ 62) (leafLow : first.toInt ≤ j.toInt)
+    (leafHigh : j.toInt < first.toInt + 32) :
+    offset.toInt ≤ (chunkFrom first offset).toInt ∧ first.toInt ≤ (chunkFrom first offset).toInt ∧
+    (chunkFrom first offset).toInt ≤ j.toInt ∧ j.toInt < (chunkTo first stop).toInt ∧
+    (chunkTo first stop).toInt ≤ stop.toInt ∧ (chunkTo first stop).toInt ≤ first.toInt + 32 := by
+  have left : (stop - first).toInt = stop.toInt - first.toInt := by
+    rw [Int64.toInt_sub, Int.bmod_eq_of_le] <;> omega
+  have next : (first + 32).toInt = first.toInt + 32 := by
+    rw [Int64.toInt_add, leaf, Int.bmod_eq_of_le] <;> omega
+  have fromOk : offset.toInt ≤ (chunkFrom first offset).toInt ∧ first.toInt ≤ (chunkFrom first offset).toInt ∧
+      (chunkFrom first offset).toInt ≤ j.toInt := by
+    unfold chunkFrom
+    split <;> rename_i h <;> rw [gt_iff_lt, Int64.lt_iff_toInt_lt] at h <;> omega
+  have toOk : j.toInt < (chunkTo first stop).toInt ∧ (chunkTo first stop).toInt ≤ stop.toInt ∧
+      (chunkTo first stop).toInt ≤ first.toInt + 32 := by
+    unfold chunkTo branch
+    split <;> rename_i h <;> rw [Int64.lt_iff_toInt_lt, left, leaf] at h
+    · omega
+    · rw [next]; omega
+  exact ⟨fromOk.1, fromOk.2.1, fromOk.2.2, toOk.1, toOk.2.1, toOk.2.2⟩
+
 end runtime.ListRulesProofs

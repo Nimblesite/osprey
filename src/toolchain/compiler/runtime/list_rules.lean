@@ -98,4 +98,10 @@ def canConcatFlatInPlace (sameMade isScalar isFlat : Bool)
     if bLen <= spare then 1 else if bLen <= room then 2 else 0
   else 0
 
+/-- The first slot of a tree chunk that is the list's own: the chunk's first, or the list's first if that is later. -/
+def chunkFrom (first offset : Int64) : Int64 := if first > offset then first else offset
+
+/-- One past the last slot of a tree chunk that is the list's own: the list's end, or the chunk's if that is sooner. -/
+def chunkTo (first stop : Int64) : Int64 := if stop - first < branch then stop else first + branch
+
 end runtime.ListRules

@@ -427,9 +427,8 @@ int osprey_list_read_chunk(OspreyList *l, int64_t i, int64_t *out, OspreyListCur
   const OspreyListNode *chunk = chunk_of(l, j, &first);
   *out = chunk->slots[j - first];
   /* Slots before the list's first element or past its last are not its own. */
-  int64_t from = first > l->offset ? first : l->offset;
-  int64_t end = l->offset + l->length;
-  int64_t to = end - first < OSPREY_LIST_BRANCH ? end : first + OSPREY_LIST_BRANCH;
+  int64_t from = osp_list_chunk_from(first, l->offset);
+  int64_t to = osp_list_chunk_to(first, l->offset + l->length);
   at->from = from - l->offset;
   at->count = to - from;
   at->slots = &chunk->slots[from - first];
