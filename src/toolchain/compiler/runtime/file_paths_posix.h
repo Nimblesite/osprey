@@ -27,7 +27,7 @@ char *osprey_path_kind(const char *path) {
   osp_io_error_clear();
   struct stat info;
   int failure = path_lstat(path, &info);
-  if (failure != 0 && !osp_path_absent(failure)) {
+  if (osp_path_failure(failure) != 0) {
     osp_io_error_set(OP_PATH_KIND, path, failure);
     return NULL;
   }
@@ -59,7 +59,7 @@ int64_t osprey_link_count(const char *path) {
 int64_t osprey_remove_file(const char *path) {
   osp_io_error_clear();
   int failure = path == NULL ? EINVAL : unlink(path) == 0 ? 0 : errno;
-  return path_done(OP_REMOVE_FILE, path, osp_path_absent(failure) ? 0 : failure);
+  return path_done(OP_REMOVE_FILE, path, osp_path_failure(failure));
 }
 
 typedef struct {
@@ -118,7 +118,7 @@ static int remove_entry(const char *root) {
     if (node.expanded) {
       failure = rmdir(node.path) == 0 ? 0 : errno;
     } else if ((failure = path_lstat(node.path, &info)) != 0) {
-      failure = osp_path_absent(failure) ? 0 : failure;
+      failure = osp_path_failure(failure);
     } else {
       failure = S_ISDIR(info.st_mode) ? remove_expand(&stack, node.path)
                                       : (unlink(node.path) == 0 ? 0 : errno);

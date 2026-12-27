@@ -22,7 +22,7 @@ char *osprey_path_kind(const char *path) {
   osp_io_error_clear();
   int failure = 0;
   DWORD attributes = path_attributes(path, &failure);
-  if (failure != 0 && !osp_path_absent(failure)) {
+  if (osp_path_failure(failure) != 0) {
     osp_io_error_set(OP_PATH_KIND, path, failure);
     return NULL;
   }
@@ -149,7 +149,7 @@ static int win_remove_single(const char *path) {
   int failure = 0;
   DWORD attributes = win_attributes(path, &failure);
   if (failure != 0) {
-    return osp_path_absent(failure) ? 0 : failure;
+    return osp_path_failure(failure);
   }
   return win_walkable_dir(attributes) ? EISDIR : win_remove_leaf(path, attributes);
 }
@@ -161,7 +161,7 @@ static int win_remove_step(WinRemoveWork *work, const char *path, unsigned char 
   int failure = 0;
   DWORD attributes = win_attributes(path, &failure);
   if (failure != 0) {
-    return osp_path_absent(failure) ? 0 : failure;
+    return osp_path_failure(failure);
   }
   if ((attributes & FILE_ATTRIBUTE_READONLY) != 0) {
     (void)SetFileAttributesA(path, attributes & ~(DWORD)FILE_ATTRIBUTE_READONLY);

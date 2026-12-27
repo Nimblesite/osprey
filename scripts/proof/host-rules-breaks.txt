@@ -17,3 +17,11 @@ span-empty               | s/^  count > 0 && stride > 0 && count <= capacity \/ 
 span-zero-stride         | s/^  count > 0 && stride > 0 && count <= capacity \/ stride/  count > 0 \&\& stride >= 0 \&\& count <= capacity \/ stride/
 span-wrapping-product    | s/^  count > 0 && stride > 0 && count <= capacity \/ stride/  count > 0 \&\& stride > 0 \&\& count * stride <= capacity/
 span-one-too-many        | s/count <= capacity \/ stride/count <= capacity \/ stride + 1/
+failure-swallowed        | s/^  if pathAbsentOf err noEntry notDirectory then 0 else err/  if pathAbsentOf err noEntry notDirectory then 0 else 0/
+failure-renamed          | s/^  if pathAbsentOf err noEntry notDirectory then 0 else err/  if pathAbsentOf err noEntry notDirectory then 0 else err + 1/
+failure-missing-kept     | s/^  if pathAbsentOf err noEntry notDirectory then 0 else err/  err/
+buffer-empty             | s/^  if count > 0 then count else 1/  count/
+buffer-one-short         | s/^  if count > 0 then count else 1/  if count > 1 then count - 1 else 1/
+buffer-one-more          | s/^  if count > 0 then count else 1/  if count > 0 then count + 1 else 1/
+index-skips-last         | s/^  index >= 0 && index < count/  index >= 0 \&\& index < count - 1/
+index-skips-first        | s/^  index >= 0 && index < count/  index > 0 \&\& index < count/

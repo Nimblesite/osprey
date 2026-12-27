@@ -208,7 +208,7 @@ OspreyList *osprey_secure_random_bytes(int64_t count) {
     return NULL;
   }
   size_t len = (size_t)count;
-  unsigned char *bytes = malloc(len > 0 ? len : 1);
+  unsigned char *bytes = malloc((size_t)osp_random_buffer_bytes(count));
   if (bytes == NULL) {
     osp_io_error_set(OP_RANDOM_BYTES, "allocate", ENOMEM);
     return NULL;

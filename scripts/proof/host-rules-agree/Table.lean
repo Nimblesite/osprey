@@ -17,8 +17,10 @@ def main : IO Unit := do
     IO.println s!"mode {bit a} {bit b} = {num (winModeBits a b)}"
   for x in nums do
     IO.println s!"random {num x} = {bit (randomCountOk x)}"
+    IO.println s!"buffer {num x} = {num (randomBufferBytes x)}"
     for y in nums do
       IO.println s!"index {num x} {num y} = {bit (ffiIndexOk x y)}"
       for z in nums do
         IO.println s!"absent {num x} {num y} {num z} = {bit (pathAbsentOf x y z)}"
+        IO.println s!"failure {num x} {num y} {num z} = {num (pathFailureOf x y z)}"
         IO.println s!"span {num x} {num y} {num z} = {bit (ffiValidSpan x y z)}"

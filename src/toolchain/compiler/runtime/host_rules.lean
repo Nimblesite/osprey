@@ -21,6 +21,11 @@ def randomBytesMax : Int64 := 65536
 def pathAbsentOf (err noEntry notDirectory : Int64) : Bool :=
   err == noEntry || err == notDirectory
 
+/-- What a call that takes a missing path for done reports for failure `err`
+    (`0` is none): nothing when the path is not there, and otherwise `err` itself. -/
+def pathFailureOf (err noEntry notDirectory : Int64) : Int64 :=
+  if pathAbsentOf err noEntry notDirectory then 0 else err
+
 /-- The mode Windows reports for a path, which has no permission bits: a
     read-only file is 0444, anything else 0666, and a directory adds 0111. -/
 def winModeBits (readonly directory : Bool) : Int64 :=
@@ -31,6 +36,12 @@ def winModeBits (readonly directory : Bool) : Int64 :=
 /-- Whether `secureRandomBytes` may draw `count` bytes. -/
 def randomCountOk (count : Int64) : Bool :=
   count >= 0 && count <= randomBytesMax
+
+/-- The bytes `secureRandomBytes` asks the allocator for to hold `count` drawn
+    bytes: all of them, and one where there are none, since a block of no
+    bytes may be no block at all. -/
+def randomBufferBytes (count : Int64) : Int64 :=
+  if count > 0 then count else 1
 
 /-- Whether `index` names an element of an array of `count`. -/
 def ffiIndexOk (index count : Int64) : Bool :=

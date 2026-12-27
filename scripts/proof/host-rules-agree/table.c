@@ -20,6 +20,7 @@ static const int64_t nums[] = {INT64_MIN, INT64_MIN + 1, -65536, -20, -2, -1, 0,
 static void triples(int64_t x, int64_t y) {
   EACH(z) {
     printf("absent %" N " %" N " %" N " = %d\n", x, y, nums[z], osp_path_absent_of(x, y, nums[z]));
+    printf("failure %" N " %" N " %" N " = %" N "\n", x, y, nums[z], osp_path_failure_of(x, y, nums[z]));
     printf("span %" N " %" N " %" N " = %d\n", x, y, nums[z], osp_ffi_valid_span(x, y, nums[z]));
   }
 }
@@ -28,6 +29,7 @@ int main(void) {
   BOTH(a) BOTH(b) printf("mode %d %d = %" N "\n", a, b, osp_win_mode_bits(a, b));
   EACH(x) {
     printf("random %" N " = %d\n", nums[x], osp_random_count_ok(nums[x]));
+    printf("buffer %" N " = %" N "\n", nums[x], osp_random_buffer_bytes(nums[x]));
     EACH(y) {
       printf("index %" N " %" N " = %d\n", nums[x], nums[y], osp_ffi_index_ok(nums[x], nums[y]));
       triples(nums[x], nums[y]);

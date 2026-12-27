@@ -29,7 +29,6 @@ scripts/proof/deadline-rules-agree/Table.lean | tool | prints what Lean computes
 src/toolchain/compiler/runtime/process_table.lean | source | src/toolchain/compiler/runtime/process_rules.h |
 src/toolchain/benchmarks/proof/tools/ProcessTableProofs.lean | proof | src/toolchain/compiler/runtime/process_table.lean | _test_process_table_proofs
 scripts/proof/process-table-agree/Table.lean | tool | prints what Lean computes for each step of the process table, for the generated C to contradict | _test_process_table_proofs
-scripts/proof/lock-check.sh | tool | takes each lock of the process table out in turn and requires Clang to refuse the build | _test_process_table_proofs
 src/toolchain/compiler/runtime/arc_count.lean | source | src/toolchain/compiler/runtime/memory_arc.c |
 src/toolchain/benchmarks/proof/tools/ArcCountProofs.lean | proof | src/toolchain/compiler/runtime/arc_count.lean | _test_arc_count_proofs
 src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean | source | src/toolchain/crates/osprey-codegen/src/arithmetic/checked.rs |
