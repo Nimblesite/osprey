@@ -27,16 +27,16 @@ def exact (op : OvfOp) (a b : Int) : Int :=
   match op with | .sadd => a + b | .ssub => a - b | .smul => a * b
 
 theorem ovf_answers (op : OvfOp) {a b : Int} (ha : IsInt a) (hb : IsInt b) :
-    evalOvf op 64 (.int a) (.int b) = .ok (.pair (wrap 64 (exact op a b)) (!decide (IsInt (exact op a b)))) := by
+    evalOvf op 64 (.int a) (.int b) = .ok (.pair (wrap 64 (exact op a b)) [!decide (IsInt (exact op a b))]) := by
   cases op
   · show (forceInt (wrap 64 a) fun a => forceInt (wrap 64 b) fun b => forceInt (signedAddFast 65 a b) fun sum =>
-      Except.ok (Val.pair (wrap 64 sum) (!fitsSigned 64 sum))) = _
+      Except.ok (Val.pair (wrap 64 sum) [!fitsSigned 64 sum])) = _
     simp only [forceInt_eq, kept ha, kept hb, signedAddFast_eq_add, fits_iff]; rfl
   · show (forceInt (wrap 64 a) fun a => forceInt (wrap 64 b) fun b => forceInt (signedSubFast 65 a b) fun rest =>
-      Except.ok (Val.pair (wrap 64 rest) (!fitsSigned 64 rest))) = _
+      Except.ok (Val.pair (wrap 64 rest) [!fitsSigned 64 rest])) = _
     simp only [forceInt_eq, kept ha, kept hb, signedSubFast_eq_sub, fits_iff]; rfl
   · show (forceInt (wrap 64 a) fun a => forceInt (wrap 64 b) fun b => forceInt (a * b) fun product =>
-      Except.ok (Val.pair (wrap 64 product) (!fitsSigned 64 product))) = _
+      Except.ok (Val.pair (wrap 64 product) [!fitsSigned 64 product])) = _
     simp only [forceInt_eq, kept ha, kept hb, fits_iff]; rfl
 
 def least : Int := -9223372036854775808

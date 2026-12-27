@@ -34,7 +34,7 @@ translate() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
   import_ir "$ir" "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedBoundedIntervalsMod __osp_7x626f756e646564_6x426f756e6473_ __osp_7x626f756e646564_12x496e74657276616c4d617468_ __osp_13x626f756e6465645f70726f6f66_ > "$dir/EmittedBoundedIntervalsMod.lean"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedBoundedIntervalsMod osp.CheckedMath. __osp_7x626f756e646564_6x426f756e6473_ __osp_7x626f756e646564_12x496e74657276616c4d617468_ __osp_13x626f756e6465645f70726f6f66_ > "$dir/EmittedBoundedIntervalsMod.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedBoundedIntervalsMod.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedBoundedIntervalsMod.lean" >&2
     return 1
