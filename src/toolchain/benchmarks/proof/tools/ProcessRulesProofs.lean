@@ -53,21 +53,34 @@ theorem guard_room_iff (count capacity : Int64) :
 theorem exit_status_exited (exitCode : Int64) (signaled : Bool) (termSignal fallback : Int64) :
     processExitStatus true exitCode signaled termSignal fallback = exitCode := rfl
 
-/-- Death by signal N reports exactly -N, which is below zero, so it is never taken for
-    an exit code. -/
-theorem exit_status_signal (exitCode termSignal fallback : Int64) (signal : 0 < termSignal.toInt) :
-    (processExitStatus false exitCode true termSignal fallback).toInt = -termSignal.toInt ∧
-      (processExitStatus false exitCode true termSignal fallback).toInt < 0 := by
+/-- A normal exit reports its code, death by a positive signal N reports exact `-N` without wrapping
+    (strictly below zero, never colliding with a non-negative exit code), and otherwise the fallback is kept.
+    If this is false: a process killed by a signal reports a wrapped or wrong status, or is mistaken for a
+    normal exit code. -/
+theorem exit_status_signal (exited : Bool) (exitCode : Int64) (signaled : Bool) (termSignal fallback : Int64) :
+    (processExitStatus exited exitCode signaled termSignal fallback).toInt =
+      if exited then exitCode.toInt
+      else if signaled && 0 < termSignal.toInt then -termSignal.toInt
+      else fallback.toInt := by
   have range := fits termSignal
   unfold Fits at range
-  have positive : decide (termSignal > 0) = true := by
-    simp [Int64.lt_iff_toInt_lt, zero_toInt, signal]
-  have answer : processExitStatus false exitCode true termSignal fallback = 0 - termSignal := by
-    simp [processExitStatus, positive]
-  have exact : ((0 : Int64) - termSignal).toInt = -termSignal.toInt := by
-    rw [toInt_sub (by unfold Fits; rw [zero_toInt]; omega), zero_toInt]; omega
-  rw [answer, exact]
-  omega
+  unfold processExitStatus
+  cases exited with
+  | true => simp
+  | false =>
+    cases signaled with
+    | false => simp
+    | true =>
+      by_cases signal : 0 < termSignal.toInt
+      · have positive : decide (termSignal > 0) = true := by
+          simp [Int64.lt_iff_toInt_lt, zero_toInt, signal]
+        have exact : ((0 : Int64) - termSignal).toInt = -termSignal.toInt := by
+          rw [toInt_sub (by unfold Fits; rw [zero_toInt]; omega), zero_toInt]; omega
+        simp only [Bool.false_eq_true, ↓reduceIte, Bool.true_and, positive, decide_eq_true_eq.mpr signal]
+        exact exact
+      · have nonpos : ¬ (termSignal > 0) := by
+          simp only [gt_iff_lt, Int64.lt_iff_toInt_lt, zero_toInt]; omega
+        simp [nonpos, signal]
 
 /-- Neither an exit nor a signal: the caller's fallback, untouched. -/
 theorem exit_status_fallback (exitCode termSignal fallback : Int64) (signaled : Bool)
