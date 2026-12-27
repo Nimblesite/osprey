@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# [IR-LEAN-ARC] [GC-ARC-PERCEUS] Prove the Perceus ARC runtime of the code that
-# runs. `memory_arc.c` is compiled as it ships with inlining off so `osp_retain`,
+# [IR-LEAN-ARC] [GC-ARC-PERCEUS] Prove the Perceus ARC runtime compiled with
+# inlining off, which is NOT THE SHIPPED BUILD. `memory_arc.c` is compiled with its archive command and inlining off so `osp_retain`,
 # `tracked_drop` and `arc_drop_hdr` stay functions of their own; LLVM's importer
 # turns them into MLIR, @osprey/xdsl (`ir_lean --allow-declared`) translates
 # them into `EmittedArc`, and `EmittedArcRuntime.lean` proves what each does to

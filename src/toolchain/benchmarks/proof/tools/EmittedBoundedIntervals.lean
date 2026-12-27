@@ -10,7 +10,18 @@
    is the way through the compiler: the answer, and that no block of memory is left behind.
 
    `EmittedBoundedIntervalsMod` is generated on every run from the compiled package by
-   `scripts/proof/bounded-intervals-ir-lean.sh`, which also breaks the package's source and sees these theorems fail. -/
+   `scripts/proof/bounded-intervals-ir-lean.sh`, which also breaks the package's source and sees these theorems fail.
+
+   WHAT THIS IS ABOUT: the IR the compiler emits for the programs named above. Not the compiler on other programs,
+   and not the machine code LLVM makes of that IR.
+
+   ASSUMED, NOT PROVED: each runtime call in that IR (`osp_alloc`, `osp_alloc_tagged_noinit`, `osp_release`) does
+   what `LlvmSubset` says it does (`LlvmSubset/Runtime.lean` and the files beside it). `_test_gate_runtime-table`
+   tests that description against the C runtime on scripted calls, and is not known to cover every call listed here.
+   No theorem ties the description to the runtime.
+
+   TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
+   tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
 import LlvmSubset
 import EmittedBoundedIntervalsMod
 

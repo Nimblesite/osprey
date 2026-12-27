@@ -4,7 +4,16 @@
    handle liveness, kill and reap outcomes, watchdog replacement/room, `spawnArgv` stdio
    dispatch + `runArgv` tail drain (#786), and tree-freeze membership/bounds (#787). The
    three decisions about exit statuses are in `EmittedProcessStatus.lean`.
-   `EmittedProcessRt` is generated on every run by `scripts/proof/process-rules-ir-lean.sh`. -/
+   `EmittedProcessRt` is generated on every run by `scripts/proof/process-rules-ir-lean.sh`.
+
+   WHAT THIS IS ABOUT: the rules as the gate's clang compiles `system_runtime.c` with the command that builds
+   `bin/system_runtime.o`, nothing added. NOT COVERED: the callers of the rules.
+
+   The Linux and Windows archives are built with GCC and the macOS ones with Apple clang: nothing here is about
+   those.
+
+   TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
+   tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
 import LlvmSubset
 import EmittedProcessRt
 

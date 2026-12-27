@@ -9,7 +9,18 @@
      negative raw size clamping via `llvm.smax.i64`, and lock balance.
 
    `EmittedOwnRt` is generated on every run by `scripts/proof/ownership-runtime-ir-lean.sh`
-   directly from clang-compiled LLVM IR via `ir_lean --allow-declared`. -/
+   directly from clang-compiled LLVM IR via `ir_lean --allow-declared`.
+
+   NOT THE SHIPPED BUILD. `memory_ownership.c` is compiled with the command that builds `bin/memory_ownership.o` AND
+   INLINING OFF. In the archives `own_share_handle` and `own_take` have no IR of their own, and `arc_request`,
+   `osp_retain` and `tracked_drop` carry copies of the functions they call, so their IR there is not the IR proved
+   here.
+
+   The Linux and Windows archives are built with GCC and the macOS ones with Apple clang: nothing here is about
+   those.
+
+   TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
+   tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
 import LlvmSubset
 import EmittedOwnRt
 

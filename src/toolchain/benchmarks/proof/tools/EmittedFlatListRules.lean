@@ -14,7 +14,17 @@
    - `osp_list_can_concat_flat_in_place` (#565): for ALL 3 booleans and ALL arbitrary
      64-bit `own`, `offset`, `len`, `cap`, `b_len`, returns `1` (direct append at
      `offset + len`), `2` (in-place `memmove` to `0` + append), or `0` (grow/rebuild),
-     never accepting non-SPINE, non-positive `b_len`, negative fields, or OOB spans. -/
+     never accepting non-SPINE, non-positive `b_len`, negative fields, or OOB spans.
+
+   WHAT THIS IS ABOUT: each rule compiled as a function of its own (`-DOSP_PROOF_NOINLINE`) with the command that
+   builds `bin/list_runtime.o`. NOT THE SHIPPED BUILD: in the archives every rule is `always_inline` and has no IR
+   of its own. It is copied into its callers in `list_runtime.c`, and nothing here is about those copies.
+
+   The Linux and Windows archives are built with GCC and the macOS ones with Apple clang: nothing here is about
+   those.
+
+   TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
+   tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
 import LlvmSubset
 import EmittedListRt
 

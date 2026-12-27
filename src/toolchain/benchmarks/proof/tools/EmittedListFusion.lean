@@ -11,7 +11,19 @@
    3. Universal `∀` execution theorems over arbitrary 64-bit list elements and
       thresholds, plus boundary witnesses for both kept and dropped elements.
    4. `main()` exercises every fused function and returns 55 with zero live heap
-      blocks. -/
+      blocks.
+
+   WHAT THIS IS ABOUT: the IR the compiler emits for the programs named above. Not the compiler on other programs,
+   and not the machine code LLVM makes of that IR.
+
+   ASSUMED, NOT PROVED: each runtime call in that IR (`osp_alloc`, `osp_mem_boot`, `osp_prof_boot`, `osp_release`,
+   `osp_retain`, `osprey_list_append_take`, `osprey_list_empty`, `osprey_list_length`, `osprey_list_read_chunk`)
+   does what `LlvmSubset` says it does (`LlvmSubset/Runtime.lean` and the files beside it).
+   `_test_gate_runtime-table` tests that description against the C runtime on scripted calls, and is not known to
+   cover every call listed here. No theorem ties the description to the runtime.
+
+   TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
+   tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
 import LlvmSubset
 import EmittedListFusionMod
 

@@ -7,7 +7,22 @@
    that the compiler's emitted ARC IR:
    1. Produces exact live/freed sets AND exact `rc = 1` on every surviving object.
    2. Leaves ZERO leaked heap blocks once the caller releases the returned value
-      and every argument the function only borrowed. -/
+      and every argument the function only borrowed.
+
+   WHAT THIS IS ABOUT: the IR the compiler emits for the programs named above. Not the compiler on other programs,
+   and not the machine code LLVM makes of that IR.
+
+   ASSUMED, NOT PROVED: each runtime call in that IR (`osp_alloc`, `osp_alloc_tagged`, `osp_alloc_tagged_noinit`,
+   `osp_release`, `osp_retain`, `osp_string_compare`, `osp_string_concat`, `osp_string_concat_parts`, `osp_strlen`,
+   `osprey_list_append_of`, `osprey_list_append_take`, `osprey_list_append_take_owned`,
+   `osprey_list_append_take_owned_cursor`, `osprey_list_builder_new_of`, `osprey_list_builder_push_borrowed`,
+   `osprey_list_builder_seal`, `osprey_list_empty`, `osprey_list_get`, `osprey_list_length`, `sprintf_i64`) does
+   what `LlvmSubset` says it does (`LlvmSubset/Runtime.lean` and the files beside it). `_test_gate_runtime-table`
+   tests that description against the C runtime on scripted calls, and is not known to cover every call listed here.
+   No theorem ties the description to the runtime.
+
+   TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
+   tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
 import LlvmSubset
 import EmittedArcCodegenMod
 

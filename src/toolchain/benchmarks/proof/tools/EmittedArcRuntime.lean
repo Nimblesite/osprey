@@ -1,5 +1,5 @@
-/- [IR-LEAN-ARC] [GC-ARC-PERCEUS] The Perceus ARC runtime, proved of the code
-   that runs. `EmittedArc` is generated on every run by `scripts/proof/arc-ir-lean.sh`
+/- [IR-LEAN-ARC] [GC-ARC-PERCEUS] The Perceus ARC runtime, compiled with
+   inlining off. `EmittedArc` is generated on every run by `scripts/proof/arc-ir-lean.sh`
    from `src/toolchain/compiler/runtime/memory_arc.c` as clang compiles it
    (`osp_retain`, `osp_retain_body`, `osp_mem_sole_owner`, `tracked_drop`, `arc_drop_hdr`,
    `osp_mem_set_layout`), so each statement is about
@@ -23,7 +23,18 @@
    (negative). The last section calls `osp_retain` and `tracked_drop` one after another: whatever its
    owners do, a block is reclaimed once, when the last of them lets go, and nothing brings a parked one
    back or changes an immortal one. That only owners call is assumed (`ByOwners`), what the reclaim itself
-   does is not covered, and nothing here is about threads: the lock is a counter. -/
+   does is not covered, and nothing here is about threads: the lock is a counter.
+
+   NOT THE SHIPPED BUILD. `memory_arc.c` is compiled with the command that builds `bin/memory_arc.o` AND INLINING
+   OFF. In the archives `arc_drop_hdr` has no IR of its own, and `osp_retain`, `osp_retain_body`,
+   `osp_mem_sole_owner`, `tracked_drop` and `osp_mem_set_layout` carry copies of the functions they call, so their
+   IR there is not the IR proved here.
+
+   The Linux and Windows archives are built with GCC and the macOS ones with Apple clang: nothing here is about
+   those.
+
+   TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
+   tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
 import LlvmSubset
 import LlvmSubset.Counts
 import EmittedArc
