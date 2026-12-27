@@ -237,12 +237,34 @@ def told (env : Environment) (name : Name) (words : List String) : IO (Option St
   return lines.findSome? fun line => words.findSome? fun word =>
     if line.startsWith word && line.length > word.length then some (line.drop word.length).trim else none
 
+/-- Whether values of `type` carry an assumption that nobody sees in the theorem: `Fin 5`, `{n // n < 5}`, or a structure of
+`theirs` with a proof in it. A type of the shipped code carries what that code itself holds to. -/
+partial def narrows (env : Environment) (theirs : Name → Bool) (type : Expr) : MetaM Bool := do
+  let some head := type.getAppFn.constName? | return false
+  if head == ``Subtype || head == ``Fin then return true
+  unless theirs head do return false
+  if let some opened ← delta? type then return ← narrows env theirs opened
+  unless isStructure env head do return false
+  forallTelescope (← getConstInfoCtor (getStructureCtor env head).name).type fun fields _ => fields.anyM fun field => do isProp (← inferType field)
+
+/-- What `found` says of each input of `type`. An input is one too when it stands behind a definition of the proof files or in one
+part of an `∧`, so an assumption can't be put out of sight there. -/
+partial def inputsOf (theirs : Name → Bool) (type : Expr) (found : Expr → MetaM (Option α)) : MetaM (List α) :=
+  forallTelescope type fun inputs claim => do
+    let here ← inputs.toList.filterMapM found
+    if claim.isAppOfArity ``And 2 then
+      return here ++ (← inputsOf theirs claim.appFn!.appArg! found) ++ (← inputsOf theirs claim.appArg! found)
+    if claim.getAppFn.constName?.any theirs then
+      if let some opened ← delta? claim then return here ++ (← inputsOf theirs opened.headBeta found)
+    return here
+
 /-- [PROOF-GUARD-ASSUMES] Each assumption of `info`: its name, what it says, and what makes it true. The comment names that on a
-line `Given <name>: <theorem, or path#function>`. An assumption that a function of `code` answers `true` names that function. -/
-def assumes (env : Environment) (code : Name → Bool) (info : ConstantInfo) : IO (List (List String)) :=
-  core env <| MetaM.run' <| forallTelescope info.type fun inputs _ => inputs.toList.filterMapM fun input => do
+line `Given <name>: <theorem, or path#function>`. An assumption that a function of `code` answers `true` names that function.
+`theirs` are the definitions of the proof files. -/
+def assumes (env : Environment) (code theirs : Name → Bool) (info : ConstantInfo) : IO (List (List String)) :=
+  core env <| MetaM.run' <| inputsOf theirs info.type fun input => do
     let kind ← inferType input
-    unless ← isProp kind do return none
+    unless (← isProp kind) || (← narrows env theirs kind) do return none
     let name := toString (← input.fvarId!.getUserName).eraseMacroScopes
     let check := kind.eq?.bind fun (_, left, right) => if right.isConstOf ``true then left.getAppFn.constName?.filter code else none
     let says := " ".intercalate (((toString (← ppExpr kind)).splitToList Char.isWhitespace).filter (· != ""))
@@ -419,7 +441,7 @@ def proves (module : Name) (known : Known) (replays : Bool) : IO Answer := do
   let anyInput ← real.filterM fun info => general env isGone info.type
   let alike ← if replays then pure [] else real.filterM fun info => restates env isGone info.type
   let silent ← real.filterM fun info => return (← told env info.name ["If false:", "If this is false:", "If this is false,"]).isNone
-  let assumed ← real.flatMapM fun info => return (← assumes env isGone info).map fun one => "\t".intercalate ("assumes" :: (shown info.name).toString (escape := false) :: one)
+  let assumed ← real.flatMapM fun info => return (← assumes env isGone (fun name => theirs name && !isGone name) info).map fun one => "\t".intercalate ("assumes" :: (shown info.name).toString (escape := false) :: one)
   let claimed := if (← IO.getEnv "PROOF_GUARD_CLAIMS").isSome then real.map (claims env ownNames.contains codeNames.contains) else []
   if !replays && faults.isEmpty then answer module shipped (anyInput.map (·.name)) (alike.map (·.name)) (silent.map (·.name)) (real.map fun info => (info.name, codeOf info)) (real.map fun info => (info.name, needsOf info)) (assumed ++ claimed)
   else if !replays then answer module shipped [] [] [] [] [] []

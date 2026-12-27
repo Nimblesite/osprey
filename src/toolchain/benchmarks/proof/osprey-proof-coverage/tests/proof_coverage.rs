@@ -1,6 +1,8 @@
 //! [PROOF-COVERAGE] End-to-end tests of `proof-coverage` and
 //! `proof-coverage-sum`, driving the built binaries.
 
+#[path = "cases/assumptions.rs"]
+mod assumptions;
 #[path = "cases/break_ir.rs"]
 mod break_ir;
 #[path = "cases/common.rs"]
