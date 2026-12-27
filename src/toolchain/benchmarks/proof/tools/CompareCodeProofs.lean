@@ -121,17 +121,6 @@ def value (side : Expr) (x : Int64) : Int64 :=
   | .integer k => k
   | _ => x
 
-/-- What Osprey's comparisons of two `int`s mean, as statements about the numbers. -/
-def means (op : String) (a b : Int64) : Option Bool :=
-  match op with
-  | "==" => some (decide (a = b))
-  | "!=" => some (decide (a ≠ b))
-  | "<" => some (decide (a.toInt < b.toInt))
-  | "<=" => some (decide (a.toInt ≤ b.toInt))
-  | ">" => some (decide (a.toInt > b.toInt))
-  | ">=" => some (decide (a.toInt ≥ b.toInt))
-  | _ => none
-
 theorem until_comma (text rest : List Char) (clean : ∀ c ∈ text, c ≠ ',' ∧ c ≠ '%') :
     (text ++ ',' :: rest).takeWhile (· ≠ ',') = text ∧ (text ++ ',' :: rest).dropWhile (· ≠ ',') = ',' :: rest := by
   induction text with
@@ -230,22 +219,6 @@ theorem line_reads (code register held : String) (left right : Expr) (x : Int64)
   unfold answer
   rw [same, after_self, Option.bind_some, found code compare _ _ one, operands_read]; rfl
 
-/-- What an operator means is the comparison whose name the line gets, and an operator that is no comparison has neither. -/
-theorem named_as_meant (op : String) : (predicate op = "" ∧ ∀ a b, means op a b = none) ∨
-    ∃ compare, (predicate op, compare) ∈ signed ∧ (predicate op).isEmpty = false
-      ∧ ∀ a b, means op a b = some (compare a.toBitVec b.toBitVec) := by
-  have equal (a b : Int64) : (a.toBitVec == b.toBitVec) = decide (a = b) := by
-    rw [Bool.eq_iff_iff]; simp [Int64.toBitVec_inj]
-  unfold predicate means
-  split
-  · exact .inr ⟨fun a b => a == b, by simp [signed], by decide, fun a b => by simp [equal]⟩
-  · exact .inr ⟨fun a b => a != b, by simp [signed], by decide, fun a b => by simp [bne, equal]⟩
-  · exact .inr ⟨BitVec.slt, by simp [signed], by decide, fun _ _ => rfl⟩
-  · exact .inr ⟨BitVec.sle, by simp [signed], by decide, fun _ _ => rfl⟩
-  · exact .inr ⟨fun a b => b.slt a, by simp [signed], by decide, fun _ _ => rfl⟩
-  · exact .inr ⟨fun a b => b.sle a, by simp [signed], by decide, fun _ _ => rfl⟩
-  · exact .inl ⟨rfl, fun _ _ => by split <;> simp_all⟩
-
 /-- Whether the program writes a number on this side. -/
 def isNumber : Expr → Bool
   | .integer _ => true
@@ -262,43 +235,52 @@ theorem number_found (left right : Expr) :
     | .other => rfl
   rw [joined, one, one, Bool.not_or]
 
-/-- **Every comparison with a written number, for every number.** Whatever the operator, the numbers, the register's name and the
-name and value of the other side: the line that the compiler writes puts into its register what the operator means. -/
-theorem compares_as_written (op : String) (left right : Expr) (position : Option UInt32) (register held : String) (x : Int64)
-    (number : isNumber left = true ∨ isNumber right = true) :
-    ((compareWritten (.binary op left right position) register held).bind fun line => answer line register held x.toBitVec)
-      = means op (value left x) (value right x) := by
-  have some_ : (isNumber left || isNumber right) = true := by simpa using number
-  simp only [compareWritten, compareSides, number_found, some_, Bool.not_true, Bool.or_false]
-  rcases named_as_meant op with ⟨none_, meant⟩ | ⟨compare, one, shown, meant⟩
-  · rw [none_, meant]; rfl
-  · rw [shown, meant]; exact line_reads (predicate op) register held left right x compare one
+/-- What the line that the compiler writes for `left op right` puts into its register, when the other side's register holds `x`. -/
+def computed (op : String) (left right : Expr) (position : Option UInt32) (register held : String) (x : Int64) : Option Bool :=
+  (compareWritten (.binary op left right position) register held).bind fun line => answer line register held x.toBitVec
 
-/-- An operator that compares nothing, such as `+`, gets no line, not just none that can be read. -/
+theorem computes (op : String) (left right : Expr) (position : Option UInt32) (register held : String) (x : Int64)
+    (number : isNumber left = true ∨ isNumber right = true) (compare : BitVec 64 → BitVec 64 → Bool)
+    (one : (predicate op, compare) ∈ signed) (shown : (predicate op).isEmpty = false) :
+    computed op left right position register held x = some (compare (value left x).toBitVec (value right x).toBitVec) := by
+  have some_ : (isNumber left || isNumber right) = true := by simpa using number
+  simp only [computed, compareWritten, compareSides, number_found, some_, shown, Bool.not_true, Bool.or_false]
+  exact line_reads (predicate op) register held left right x compare one
+
+/-- **Every comparison with a written number, for every number.** Whatever numbers stand on either side or on both, whatever the
+register is called and whatever the other side holds: the line that the compiler writes puts into its register whether the two
+numbers are the same, are different, or stand in the order that the operator names. -/
+theorem every_comparison (left right : Expr) (position : Option UInt32) (register held : String) (x : Int64)
+    (number : isNumber left = true ∨ isNumber right = true) :
+    computed "==" left right position register held x = some (decide (value left x = value right x))
+    ∧ computed "!=" left right position register held x = some (decide (value left x ≠ value right x))
+    ∧ computed "<" left right position register held x = some (decide ((value left x).toInt < (value right x).toInt))
+    ∧ computed "<=" left right position register held x = some (decide ((value left x).toInt ≤ (value right x).toInt))
+    ∧ computed ">" left right position register held x = some (decide ((value left x).toInt > (value right x).toInt))
+    ∧ computed ">=" left right position register held x = some (decide ((value left x).toInt ≥ (value right x).toInt)) := by
+  have equal (a b : Int64) : (a.toBitVec == b.toBitVec) = decide (a = b) := by
+    rw [Bool.eq_iff_iff]; simp [Int64.toBitVec_inj]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [computes _ _ _ _ _ _ _ number (fun a b => a == b) (by simp [predicate, signed]) (by decide), equal]
+  · rw [computes _ _ _ _ _ _ _ number (fun a b => a != b) (by simp [predicate, signed]) (by decide)]
+    simp [bne, equal]
+  · rw [computes _ _ _ _ _ _ _ number BitVec.slt (by simp [predicate, signed]) (by decide)]; rfl
+  · rw [computes _ _ _ _ _ _ _ number BitVec.sle (by simp [predicate, signed]) (by decide)]; rfl
+  · rw [computes _ _ _ _ _ _ _ number (fun a b => b.slt a) (by simp [predicate, signed]) (by decide)]; rfl
+  · rw [computes _ _ _ _ _ _ _ number (fun a b => b.sle a) (by simp [predicate, signed]) (by decide)]; rfl
+
+/-- An operator that compares nothing, such as `+`, gets no line. -/
 theorem compares_nothing (op : String) (left right : Expr) (position : Option UInt32) (register held : String)
-    (other : means op 0 0 = none) : compareWritten (.binary op left right position) register held = none := by
-  rcases named_as_meant op with ⟨none_, _⟩ | ⟨_, _, _, meant⟩
-  · simp only [compareWritten, compareSides, none_]; rfl
-  · rw [meant] at other; cases other
+    (other : op ∉ ["==", "!=", "<", "<=", ">", ">="]) : compareWritten (.binary op left right position) register held = none := by
+  have none_ : predicate op = "" := by
+    unfold predicate
+    split <;> simp_all
+  simp only [compareWritten, compareSides, none_]; rfl
 
 /-- A comparison that names no number gets no line here: `gen_comparison` writes that one. -/
 theorem nothing_written (op : String) (left right : Expr) (position : Option UInt32) (register held : String)
     (left_ : isNumber left = false) (right_ : isNumber right = false) :
     compareWritten (.binary op left right position) register held = none := by
   simp [compareWritten, compareSides, number_found, left_, right_]
-
-/-- `x < k` for every `k`: the shape most programs have, said outright. -/
-theorem register_below_number (position : Option UInt32) (register held : String) (x k : Int64) :
-    ((compareWritten (.binary "<" .other (.integer k) position) register held).bind fun line =>
-      answer line register held x.toBitVec) = some (decide (x < k)) := by
-  rw [compares_as_written _ _ _ _ _ _ _ (.inr rfl)]
-  simp [means, value, Int64.lt_iff_toInt_lt]
-
-/-- `3 < 5`: both numbers are written, so the answer hangs on no register. -/
-theorem number_below_number (position : Option UInt32) (register held : String) (x a b : Int64) :
-    ((compareWritten (.binary "<" (.integer a) (.integer b) position) register held).bind fun line =>
-      answer line register held x.toBitVec) = some (decide (a < b)) := by
-  rw [compares_as_written _ _ _ _ _ _ _ (.inl rfl)]
-  simp [means, value, Int64.lt_iff_toInt_lt]
 
 end codegen.CompareCodeProofs
