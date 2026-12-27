@@ -9,6 +9,9 @@
 //! compiler crate, so every compiler crate can build its proven code with it.
 
 mod agree;
+mod c;
+mod c_names;
+mod c_types;
 mod emit;
 mod lex;
 mod literal;
@@ -25,6 +28,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 pub use agree::Agreement;
+pub use c::CStyle;
 pub use refusal::{Code, Refusal};
 
 /// The extension of a math source.
@@ -115,6 +119,15 @@ impl Lean {
     /// A definition the Rust target cannot hold, such as one with a `Float`.
     pub fn rust(&self) -> Result<String, Refusal> {
         rust::emit(&self.file, &self.module)
+    }
+
+    /// The C definitions: the runtime's own code, written from the
+    /// definitions its theorems are about ([MATH-CODE-C]).
+    ///
+    /// # Errors
+    /// A definition the C target cannot hold, such as one with a `Float`.
+    pub fn c(&self, style: CStyle<'_>) -> Result<String, Refusal> {
+        c::emit(&self.file, &self.module, style)
     }
 
     /// A Lean program and a Rust program that print every definition on the

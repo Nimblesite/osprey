@@ -1,0 +1,323 @@
+//! The generated C of [MATH-CODE-C]: the runtime's own pure rules, written
+//! from the Lean definitions their theorems are about.
+//!
+//! The target takes one integer type for each module, `Int64` or `UInt64`, and
+//! `Bool`. Every operation is spelled with the meaning Lean gives it. Signed
+//! sums, differences and products are computed on the unsigned words, so they
+//! wrap and are never undefined behaviour, even where the build traps on
+//! signed overflow. A quotient rounds toward zero, is `0` by zero and wraps
+//! for the least `Int64` by `-1`. `&&` and `||` are written `&` and `|`: every
+//! operand is a `bool` or a comparison, so each is `0` or `1`, no operand has
+//! an effect or can fail, and the answer is the same without a branch.
+
+use crate::c_names::{check, spelled};
+use crate::c_types::{tail_type, Scope};
+use crate::model::{Def, Expr, Module, Op, Tail, Ty};
+use crate::refusal::{Code, Refusal};
+
+const INDENT: &str = "  ";
+
+/// How a caller wants the definitions written.
+#[derive(Debug, Clone, Copy)]
+pub struct CStyle<'a> {
+    /// What every function name starts with, such as `osp_list_`.
+    pub prefix: &'a str,
+    /// What stands before every definition, such as `static inline`.
+    pub qualifier: &'a str,
+}
+
+/// Lean's `min`, `max` and quotient; `@INT@` is the C type and `@P@` the prefix.
+const HELPERS: &[(&str, &str)] = &[
+    (
+        "min",
+        "static inline @INT@ @P@lean_min(@INT@ a, @INT@ b) { return a <= b ? a : b; }\n",
+    ),
+    (
+        "max",
+        "static inline @INT@ @P@lean_max(@INT@ a, @INT@ b) { return a <= b ? b : a; }\n",
+    ),
+    ("leanInt64Div", "DIV"),
+];
+
+const SIGNED_DIV: &str = "static inline int64_t @P@lean_div(int64_t a, int64_t b) {\n  if (b == 0) return 0;\n  if (b == -1) return (int64_t)(UINT64_C(0) - (uint64_t)a);\n  return a / b;\n}\n";
+const UNSIGNED_DIV: &str =
+    "static inline uint64_t @P@lean_div(uint64_t a, uint64_t b) { return b == 0 ? 0 : a / b; }\n";
+
+/// One definition being written, its module and how to write it.
+pub(crate) struct Cx<'a> {
+    pub(crate) module: &'a Module,
+    pub(crate) def: &'a Def,
+    pub(crate) signed: bool,
+    pub(crate) style: CStyle<'a>,
+}
+
+/// The C source of `module`, or the first definition the target cannot hold.
+pub(crate) fn emit(file: &str, module: &Module, style: CStyle<'_>) -> Result<String, Refusal> {
+    let signed = crate::rust::integer_of(module)? == "i64";
+    check(module)?;
+    let mut out = format!(
+        "// Generated from {file} by osprey-lean [MATH-CODE-C]. Do not edit: change the Lean source.\n"
+    );
+    for (callee, text) in HELPERS {
+        if module
+            .defs
+            .iter()
+            .any(|def| crate::rust::tail_calls(&def.body, callee))
+        {
+            out.push('\n');
+            out.push_str(&helper(text, signed, style.prefix));
+        }
+    }
+    for def in &module.defs {
+        out.push('\n');
+        out.push_str(&definition(
+            file,
+            &Cx {
+                module,
+                def,
+                signed,
+                style,
+            },
+        )?);
+    }
+    Ok(out)
+}
+
+fn helper(text: &str, signed: bool, prefix: &str) -> String {
+    let body = match (text, signed) {
+        ("DIV", true) => SIGNED_DIV,
+        ("DIV", false) => UNSIGNED_DIV,
+        (other, _) => other,
+    };
+    body.replace("@INT@", int_type(signed))
+        .replace("@P@", prefix)
+}
+
+const fn int_type(signed: bool) -> &'static str {
+    if signed {
+        "int64_t"
+    } else {
+        "uint64_t"
+    }
+}
+
+pub(crate) fn c_type(cx: &Cx<'_>, ty: Ty) -> Result<&'static str, Refusal> {
+    match ty {
+        Ty::Int64 | Ty::UInt64 => Ok(int_type(cx.signed)),
+        Ty::Bool => Ok("bool"),
+        Ty::Float => Err(refused(cx.def, "it holds a `Float`")),
+    }
+}
+
+pub(crate) fn refused(def: &Def, why: &str) -> Refusal {
+    let message = format!(
+        "`{}` cannot be C: {why}. The C target takes `Int64` or `UInt64`, and `Bool`.",
+        def.name
+    );
+    Refusal::at(Code::UnsupportedType, (1, 0), message)
+}
+
+/// The literal of a definition that is one: C writes it as a macro, so it
+/// may stand where C wants a constant, such as an array's length.
+fn constant(def: &Def) -> Option<i64> {
+    match (&def.body, def.params.is_empty()) {
+        (Tail::Expr(Expr::Int(value)), true) => Some(*value),
+        _ => None,
+    }
+}
+
+/// The macro's name: the prefix and the name, in capitals.
+fn macro_name(cx: &Cx<'_>, name: &str) -> String {
+    [cx.style.prefix, &spelled(name)].concat().to_uppercase()
+}
+
+fn definition(file: &str, cx: &Cx<'_>) -> Result<String, Refusal> {
+    let def = cx.def;
+    if let Some(value) = constant(def) {
+        let doc = def.doc.as_deref().unwrap_or_default();
+        let mut out = String::new();
+        doc.lines().for_each(|line| out.extend(["// ", line, "\n"]));
+        out.extend([format!(
+            "#define {} {}\n",
+            macro_name(cx, &def.name),
+            literal(cx, value)?
+        )]);
+        return Ok(out);
+    }
+    let mut params = Vec::with_capacity(def.params.len());
+    for (name, ty) in &def.params {
+        params.push(format!("{} {}", c_type(cx, *ty)?, spelled(name)));
+    }
+    let list = if params.is_empty() {
+        "void".to_owned()
+    } else {
+        params.join(", ")
+    };
+    let doc = def.doc.clone().filter(|doc| !doc.is_empty());
+    let doc = doc.unwrap_or_else(|| format!("`{}`, generated from {file}.", def.name));
+    let mut out = String::new();
+    doc.lines()
+        .for_each(|line| out.push_str(format!("// {line}\n").trim_end_matches(' ')));
+    let name = [cx.style.prefix, &spelled(&def.name)].concat();
+    let result = c_type(cx, def.result)?;
+    out.extend([format!(
+        "{} {result} {name}({list}) {{\n",
+        cx.style.qualifier
+    )]);
+    unread(def).for_each(|name| out.extend([format!("{INDENT}(void){};\n", spelled(name))]));
+    let mut scope = Scope::of(def);
+    block(cx, &def.body, 1, &mut scope, &mut out)?;
+    out.push_str("}\n");
+    Ok(out)
+}
+
+/// The parameters the body never reads: C builds refuse one left unmentioned.
+fn unread(def: &Def) -> impl Iterator<Item = &str> {
+    def.params
+        .iter()
+        .map(|(name, _)| name.as_str())
+        .filter(|name| !tail_reads(&def.body, name))
+}
+
+fn tail_reads(tail: &Tail, name: &str) -> bool {
+    match tail {
+        Tail::Expr(expr) => expr_reads(expr, name),
+        Tail::If(test, yes, no) => {
+            expr_reads(test, name) || tail_reads(yes, name) || tail_reads(no, name)
+        }
+        Tail::Let(_, value, body) => tail_reads(value, name) || tail_reads(body, name),
+    }
+}
+
+fn expr_reads(expr: &Expr, name: &str) -> bool {
+    match expr {
+        Expr::Name(read) => read == name,
+        Expr::Call(_, args) => args.iter().any(|arg| expr_reads(arg, name)),
+        Expr::Not(inner) => expr_reads(inner, name),
+        Expr::Binary(_, left, right) => expr_reads(left, name) || expr_reads(right, name),
+        Expr::Num(_) | Expr::Int(_) | Expr::Bool(_) => false,
+    }
+}
+
+/// The statements of a body: its bindings and branches, each ending in a `return`.
+fn block<'a>(
+    cx: &Cx<'a>,
+    tail: &'a Tail,
+    depth: usize,
+    scope: &mut Scope<'a>,
+    out: &mut String,
+) -> Result<(), Refusal> {
+    let pad = INDENT.repeat(depth);
+    match tail {
+        Tail::Expr(expr) => out.extend([format!("{pad}return {};\n", show(cx, expr)?)]),
+        Tail::If(test, yes, no) => {
+            out.extend([format!("{pad}if ({}) {{\n", show(cx, test)?)]);
+            block(cx, yes, depth + 1, &mut scope.clone(), out)?;
+            out.extend([format!("{pad}}}\n")]);
+            block(cx, no, depth, scope, out)?;
+        }
+        Tail::Let(name, value, body) => {
+            let ty = tail_type(cx, scope, value)?;
+            let text = value_of(cx, value)?;
+            out.extend([format!(
+                "{pad}const {} {} = {text};\n",
+                c_type(cx, ty)?,
+                spelled(name)
+            )]);
+            scope.bind(name, ty);
+            block(cx, body, depth, scope, out)?;
+        }
+    }
+    Ok(())
+}
+
+/// A `let` value as one C expression: an `if` is a conditional expression.
+fn value_of(cx: &Cx<'_>, tail: &Tail) -> Result<String, Refusal> {
+    match tail {
+        Tail::Expr(expr) => show(cx, expr),
+        Tail::If(test, yes, no) => Ok(format!(
+            "({} ? {} : {})",
+            show(cx, test)?,
+            value_of(cx, yes)?,
+            value_of(cx, no)?
+        )),
+        Tail::Let(..) => Err(refused(cx.def, "a `let` value binds a name of its own")),
+    }
+}
+
+/// `term` as C text that needs no parentheses around it.
+fn show(cx: &Cx<'_>, term: &Expr) -> Result<String, Refusal> {
+    match term {
+        Expr::Num(_) => Err(refused(cx.def, "it holds a `Float` literal")),
+        Expr::Int(value) => literal(cx, *value),
+        Expr::Bool(value) => Ok(value.to_string()),
+        Expr::Name(name) => Ok(spelled(name)),
+        Expr::Not(operand) => Ok(format!("!{}", show(cx, operand)?)),
+        Expr::Call(callee, arguments) => call(cx, callee, arguments),
+        Expr::Binary(Op::Div, ..) => Err(refused(cx.def, "it divides `Float` values")),
+        Expr::Binary(op, left, right) => {
+            let symbol = match op {
+                Op::And => "&",
+                Op::Or => "|",
+                other => other.written().0,
+            };
+            Ok(format!(
+                "({} {symbol} {})",
+                show(cx, left)?,
+                show(cx, right)?
+            ))
+        }
+    }
+}
+
+fn literal(cx: &Cx<'_>, value: i64) -> Result<String, Refusal> {
+    match (cx.signed, value) {
+        (true, i64::MIN) => Ok("INT64_MIN".to_owned()),
+        (true, value) if value < 0 => Ok(format!("(-INT64_C({}))", value.unsigned_abs())),
+        (true, value) => Ok(format!("INT64_C({value})")),
+        (false, value) if value >= 0 => Ok(format!("UINT64_C({value})")),
+        (false, _) => Err(refused(cx.def, "it holds a negative `UInt64` literal")),
+    }
+}
+
+/// The C operator that an Osprey wrapping builtin stands for.
+fn wrapping(callee: &str) -> Option<&'static str> {
+    match callee {
+        "wrapAdd" => Some("+"),
+        "wrapSub" => Some("-"),
+        "wrapMul" => Some("*"),
+        _ => None,
+    }
+}
+
+fn call(cx: &Cx<'_>, callee: &str, arguments: &[Expr]) -> Result<String, Refusal> {
+    if let (Some(symbol), [left, right]) = (wrapping(callee), arguments) {
+        let (left, right) = (show(cx, left)?, show(cx, right)?);
+        return Ok(if cx.signed {
+            format!("(int64_t)((uint64_t){left} {symbol} (uint64_t){right})")
+        } else {
+            format!("({left} {symbol} {right})")
+        });
+    }
+    let prefix = cx.style.prefix;
+    let name = match callee {
+        "min" => format!("{prefix}lean_min"),
+        "max" => format!("{prefix}lean_max"),
+        "leanInt64Div" => format!("{prefix}lean_div"),
+        other if crate::model::reserved(other) => {
+            return Err(refused(cx.def, &format!("it calls `{other}`")));
+        }
+        other => {
+            let known = cx.module.defs.iter().find(|def| def.name == other);
+            if known.and_then(constant).is_some() {
+                return Ok(macro_name(cx, other));
+            }
+            [prefix, &spelled(other)].concat()
+        }
+    };
+    let mut list = Vec::with_capacity(arguments.len());
+    for argument in arguments {
+        list.push(show(cx, argument)?);
+    }
+    Ok(format!("{name}({})", list.join(", ")))
+}
