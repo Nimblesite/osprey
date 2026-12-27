@@ -84,10 +84,16 @@ pub(super) struct Cx<'a> {
 impl Cx<'_> {
     /// This definition where Rust learns the type of a term only from the term.
     pub(super) fn alone(&self) -> Self {
-        Self {
-            alone: true,
-            ..*self
-        }
+        self.with(true)
+    }
+
+    /// This definition where Rust knows the type of a term, as it does of what a definition is given.
+    pub(super) fn known(&self) -> Self {
+        self.with(false)
+    }
+
+    fn with(&self, alone: bool) -> Self {
+        Self { alone, ..*self }
     }
 
     /// The Rust name of Lean's inductive type `name`.
