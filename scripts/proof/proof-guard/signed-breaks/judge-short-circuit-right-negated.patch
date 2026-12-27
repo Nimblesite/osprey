@@ -1,0 +1,14 @@
+diff --git a/src/toolchain/crates/osprey-codegen/src/expr/operators.rs b/src/toolchain/crates/osprey-codegen/src/expr/operators.rs
+index 7f90dfbc..fea2fc19 100644
+--- a/src/toolchain/crates/osprey-codegen/src/expr/operators.rs
++++ b/src/toolchain/crates/osprey-codegen/src/expr/operators.rs
+@@ -38,7 +38,8 @@ fn gen_short_circuit(cg: &mut Codegen, op: &str, left: &Expr, right: &Expr) -> R
+     crate::arc::close_conditional(cg);
+     let right = as_i1(cg, right_value)?;
+     let instruction = if op == "&&" { "and" } else { "or" };
+-    let combined = cg.emit_reg(format!("{instruction} i1 {left}, {}", right.operand));
++    let negated = cg.emit_reg(format!("xor i1 {}, true", right.operand));
++    let combined = cg.emit_reg(format!("{instruction} i1 {left}, {}", negated));
+     let right_block = cg.cur_block().to_string();
+     cg.emit(format!("br label %{end}"));
+     cg.start_block(&end);
