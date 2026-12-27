@@ -4,14 +4,18 @@
 
 ## Rules [PROOF-GUARD-RULES]
 
-**The proof is the spec. Code that doesn't match it has a bug.**
+**The proof is the spec. Code that doesn't match it has a bug.** Two categories prove shipped code, and both stay:
 
-1. **Generate the code from the proof.** A proof that doesn't generate code is suspect.
-2. **Code can be generated but isn't yet:** generate it.
-3. **Code doesn't match, and the proof is right:** log the bug, list it in the [plan index](../../plans/README.md), note it beside the proof, and fix the code. The proof stays.
-4. **Code matches, but can't be generated from it:** delete the proof with its make target, manifest line and every reference. Where its formula helps a reader, write it in a comment on the function.
+- **Correct by construction:** the code is generated from the proof. Always preferred.
+- **Emitted IR:** the proof is about the IR that's really emitted, from the compiler or the C runtime, translated to Lean on every run ([IR to Lean](IrToLean.md)). One that fails the three checks below doesn't count, and isn't deleted.
 
-A proof that generates no code stays only under rule 3: a rare exception, analysed until it is shown to be more correct than the code. Beside it: what stops the generation, and exactly how the code falls short.
+Every other proof, such as one about a handwritten model:
+
+1. **Its code can be generated:** generate it.
+2. **Code doesn't match, and the proof is right:** log the bug, list it in the [plan index](../../plans/README.md), note it beside the proof, and fix the code. The proof stays.
+3. **Nothing that ships is generated from it or checked against it:** delete it with its make target, manifest line and every reference. Where its formula helps a reader, write it in a comment on the function.
+
+A proof in neither category stays only under rule 2: a rare exception, analysed until it is shown to be more correct than the code. Beside it: what stops the generation, and exactly how the code falls short.
 
 Every theorem that counts also has to pass all three:
 
@@ -96,7 +100,7 @@ The first three pass the tool. A signed one is promoted, and so is a helper of a
 - A file with that note holds no promoted theorem, apart from helpers. Take the note off, or move the theorem out. So a file never mixes the two.
 - A `source` file and a `tool` hold no theorem at all.
 
-A theorem that is not promoted is handled by the [rules](#rules-proof-guard-rules). No score counts it, and no document may cite it as evidence. The tool still promotes a theorem about emitted IR, which the rules no longer keep.
+A theorem that is not promoted is handled by the [rules](#rules-proof-guard-rules). No score counts it, and no document may cite it as evidence.
 
 How it finds out:
 

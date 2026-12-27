@@ -2,7 +2,7 @@
 
 **THE PROOF IS THE SPEC. CODE THAT DOESN'T MATCH IT HAS A BUG.**
 
-**A PROOF THAT DOESN'T GENERATE CODE IS SUSPECT.** It is a rare exception, not a second kind of proof. The rules are stated once, in [PROOF-GUARD-RULES](docs/specs/tooling/ProofGuard.md#rules-proof-guard-rules). Follow them.
+**TWO CATEGORIES PROVE SHIPPED CODE: it is generated from the proof, or the proof is about the IR really emitted. A HANDWRITTEN MODEL PROVES NOTHING.** The rules are stated once, in [PROOF-GUARD-RULES](docs/specs/tooling/ProofGuard.md#rules-proof-guard-rules). Follow them.
 
 **A CLAIM THAT ENFORCES NOTHING IS A LIE WITH A GREEN TICK. A SCORE WITHOUT ENFORCED BEHAVIOUR IS FAKE.**
 
@@ -10,6 +10,7 @@
 
 ⚠️ **ANYTHING THAT CAN BE GENERATED FROM A DEFINITION PROVEN WITH OSPREY'S PROOF KERNEL ***MUST*** BE GENERATED FROM ONE ([CORRECT-BY-CONSTRUCTION](docs/specs/tooling/MathToCode.md#correct-by-construction-correct-by-construction)), even when that takes longer. THIS IS AN ABSOLUTE, MANDATORY INVARIANT**
 
+- 🧮 **TWO SCORES, NEVER ADDED OR AVERAGED, NEVER ONE WITHOUT ITS NAME:** the COMPILER's own code, and the IR that Osprey emits (its runtime and each language feature, proven for ANY input). A proof of one example program's IR is a separate count that raises neither. Only those two categories count, by the tool's answer and two signatures ([PROOF-GUARD-SIGNED](docs/specs/tooling/ProofGuard.md#two-signatures-proof-guard-signed))
 - **A check that runs a model beside real code is a TEST, and VERY SPARING.** Keep one only when it runs on what the compiler really does AND catches a real bug that the ordinary tests miss. Call it a test, never score it ⚠️
 
 ⚠️ MODIFYING THE AST FOR THE SAKE OF ADDING A FLAVOR IS ILLEGAL. DO NOT ADD SUBTYPING OR MUTABILITY ETC. TO THE AST. USE DESUGARING ETC ⚠️
