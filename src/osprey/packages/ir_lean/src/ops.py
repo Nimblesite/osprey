@@ -30,7 +30,7 @@ print(f"{len(Ops.EXTERNS)} {unwrap_or(listGet(Ops.EXTERNS, 0), \"?\")}")
 """
 
 CASTS = ["bitcast", "ptrtoint", "inttoptr", "zext", "sext", "trunc"]
-BINARY = ["add", "sub", "mul", "and", "or", "xor", "shl", "srem", "sdiv", "lshr", "ashr"]
+BINARY = ["add", "sub", "mul", "and", "or", "xor", "shl", "srem", "sdiv", "udiv", "urem", "lshr", "ashr"]
 PREDICATES = ["eq", "ne", "slt", "sle", "sgt", "sge", "ult", "ule", "ugt", "uge"]
 FPREDICATES = ["ffalse", "oeq", "ogt", "oge", "olt", "ole", "one", "ord", "ueq", "ugt", "uge", "ult", "ule", "une", "uno", "ftrue"]
 RMW = ["xchg", "add", "sub"]
@@ -350,7 +350,7 @@ def routedAt(scope, op, names, steps, otherwise, i) -> Result[str, str]:
 
 def memory(scope, op):
     """An operation that is not a constant, a call or a comparison."""
-    return routed(scope, op, ["llvm.alloca", "llvm.store", "llvm.load", "llvm.getelementptr", "llvm.extractvalue", "llvm.intr.sadd.with.overflow", "llvm.intr.ssub.with.overflow", "llvm.intr.smul.with.overflow", "llvm.intr.smax", "llvm.intr.smin", "llvm.intr.umax", "llvm.intr.umin", "llvm.intr.sadd.sat"], [alloca, store, load, gep, extractvalue, lambda s, o: overflow_op(s, o, "sadd"), lambda s, o: overflow_op(s, o, "ssub"), lambda s, o: overflow_op(s, o, "smul"), lambda s, o: two(s, o, lambda d: f".bin {d} .smax"), lambda s, o: two(s, o, lambda d: f".bin {d} .smin"), lambda s, o: two(s, o, lambda d: f".bin {d} .umax"), lambda s, o: two(s, o, lambda d: f".bin {d} .umin"), lambda s, o: two(s, o, lambda d: f".bin {d} .saddSat")], lambda scope, op: named(scope, op, drop(op.name, 5)))
+    return routed(scope, op, ["llvm.alloca", "llvm.store", "llvm.load", "llvm.getelementptr", "llvm.extractvalue", "llvm.intr.sadd.with.overflow", "llvm.intr.ssub.with.overflow", "llvm.intr.smul.with.overflow", "llvm.intr.smax", "llvm.intr.smin", "llvm.intr.umax", "llvm.intr.umin", "llvm.intr.sadd.sat", "llvm.intr.uadd.sat"], [alloca, store, load, gep, extractvalue, lambda s, o: overflow_op(s, o, "sadd"), lambda s, o: overflow_op(s, o, "ssub"), lambda s, o: overflow_op(s, o, "smul"), lambda s, o: two(s, o, lambda d: f".bin {d} .smax"), lambda s, o: two(s, o, lambda d: f".bin {d} .smin"), lambda s, o: two(s, o, lambda d: f".bin {d} .umax"), lambda s, o: two(s, o, lambda d: f".bin {d} .umin"), lambda s, o: two(s, o, lambda d: f".bin {d} .saddSat"), lambda s, o: two(s, o, lambda d: f".bin {d} .uaddSat")], lambda scope, op: named(scope, op, drop(op.name, 5)))
 
 
 def instr(scope, op) -> Result[str, str]:

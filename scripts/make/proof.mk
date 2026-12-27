@@ -263,11 +263,15 @@ _test_proof_guard:
 	bash scripts/proof/proof-guard.test.sh
 	cd $(PROOF_TOOLS) && bash $(abspath scripts/proof/proof-guard/audit.test.sh)
 
-# [MATH-CODE] The Lean theorems about Overwatch's shipped math, checked by the pinned Lean.
-.PHONY: _test_overwatch_proofs
+# [CORRECT-BY-CONSTRUCTION] The Lean theorems about math that ships, checked by the pinned Lean: Overwatch's scores and the
+# interval rules of `@osprey/bounded`. Each imports the file that its package is generated from.
+.PHONY: _test_overwatch_proofs _test_interval_proofs
 _test_overwatch_proofs:
-	bash scripts/proof/overwatch-proofs.sh
+	bash scripts/proof/source-proofs.sh overwatch src/osprey/packages/overwatch/src/score_math.lean ScoreMathProofs.lean
 	$(call with_proofs,overwatch)/proof-guard.sh --audit _test_overwatch_proofs
+_test_interval_proofs:
+	bash scripts/proof/source-proofs.sh intervals src/osprey/packages/bounded/src/interval_math.lean IntervalMathProofs.lean
+	$(call with_proofs,intervals)/proof-guard.sh --audit _test_interval_proofs
 
 # [PROOF-KERNEL-NAMES] [PROOF-KERNEL-ATTACK] The proof kernel goes by what a name declares, never by
 # the name, and a change to its trusted code since KERNEL_BASE comes with a test that attacks it.
@@ -317,7 +321,7 @@ _test_gate_llvm-table: $(PROOF_BATCH_TARGETS)
 _test_gate_runtime-table:
 	bash scripts/proof/runtime-table.sh
 	$(call with_proofs,runtime-table/answers)/proof-guard.sh --audit _test_gate_runtime-table
-# The rules of `effect fn`, beside the compiler on the effects they stand for [EFFECTS-FN].
+# A test and no proof: the compiler on programs of ordinary effects that a model of `effect fn` writes [EFFECTS-FN].
 _test_gate_effect-function:
 	bash scripts/proof/effect-function.sh "$(abspath $(BIN))"
 	$(call with_proofs,effect-function/model)/proof-guard.sh --audit _test_gate_effect-function

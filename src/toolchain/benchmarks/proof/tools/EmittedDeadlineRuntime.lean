@@ -1,46 +1,54 @@
 /- [IR-LEAN-DEADLINE-RT] [ERR-DEADLINE] [ERR-MODEL-GAPS-CLOCK]
-   Proves the compiled C runtime of `src/toolchain/compiler/runtime/fiber_runtime.c`
-   (`fiber_cutoff_ms`, `fiber_ms_left`, `fiber_deadline_from_budget`,
-   `fiber_cutoff_reached`, `fiber_cutoff_remaining_ms`, `fiber_shielded`,
-   `fiber_state_reached`, and `fiber_state_remaining_ms`):
-   - Deadline conversion (`fiber_cutoff_ms`, `fiber_deadline_from_budget`):
-     adds positive budgets, saturates at `INT64_MAX` without signed overflow,
-     and leaves non-positive budgets or negative clocks at `now`.
-   - Remaining time & tie-expiry (`fiber_ms_left`, `fiber_cutoff_reached`,
-     `fiber_cutoff_remaining_ms`): returns `cutoff - now` strictly before the
-     deadline and `0` (expired) on ties (`now = cutoff`), past-deadline, or
-     negative clocks.
-   - Commit-shields-cleanup & sticky expiry (`fiber_state_reached`,
-     `fiber_state_remaining_ms`): untimed or already-committed fibers never
-     expire even when terminal cleanup runs past the cutoff; active timed fibers
-     latch `*expired := 1` at the tie and stay expired thereafter.
-   - Open `finally` clauses (`fiber_shielded`): while one runs, or the return is
-     committed, neither the clock nor the latched flag ends the fiber.
+   The deadline functions of `src/toolchain/compiler/runtime/fiber_deadline.h` as Linux ships them inside
+   `fiber_runtime.c`, for the inputs written here:
+   - The clock (`fiber_ticks_now`) is nanoseconds of `clock_gettime`, and 0 when that fails.
+   - Conversion (`fiber_ticks_from_ms`, `fiber_ticks_to_ms`, `fiber_deadline_from_budget`): a budget past the last
+     tick is the last tick and never wraps, and a part of a millisecond counts as a whole one.
+   - Tie (`fiber_cutoff_reached`, `fiber_cutoff_remaining_ms`): time is up at the very tick of the cutoff.
+   - Shield and sticky expiry (`fiber_shielded`, `fiber_state_reached`, `fiber_state_remaining_ms`): a fiber without a
+     deadline, one whose return is committed and one inside a `finally` never expire. Any other one is marked
+     `*expired := 1` at the tie and stays expired.
 
-   `EmittedDeadlineRt` is generated on every run by
-   `scripts/proof/deadline-runtime-ir-lean.sh` from clang-compiled LLVM IR via
-   `ir_lean --allow-declared`. -/
+   `EmittedDeadlineRt` is generated on every run by `scripts/proof/deadline-runtime-ir-lean.sh`, from the LLVM IR that
+   clang makes of the runtime with the flags it ships with and no test clock. `clock_gettime` is the one function
+   that is not in it: `dispatch` answers it as POSIX says. macOS and Windows count other ticks (`fiber_qpc_*`), and no
+   theorem here is about those. -/
 import LlvmSubset
 import EmittedDeadlineRt
 
 namespace EmittedDeadlineRuntime
 open LlvmSubset
 
-/-- Controlled-clock call dispatch for the 8 extracted C runtime functions. -/
-def dispatch (now : Int) : Nat → CallFn
+/-- What `clock_gettime` does at a time: it writes the seconds and the nanoseconds past them, and answers 0. Without
+    a time it fails, writes nothing and answers -1. -/
+def clockGettime : Option (Int × Int) → List Val → M Val
+  | some (seconds, rest), [.int 1, spec@(.ptr block off)] => do
+    storeAt (.int 64) (.int seconds) spec
+    storeAt (.int 64) (.int rest) (.ptr block (off + 8))
+    pure (.int 0)
+  | none, [.int 1, .ptr _ _] => pure (.int (-1))
+  | _, _ => fault .badArguments
+
+/-- Calls between the extracted functions, with the clock standing at `now`. -/
+def dispatch (now : Option (Int × Int)) : Nat → CallFn
   | 0, _, _ => fault .fuel
   | fuel + 1, index, args =>
-    if Nat.beq index EmittedDeadlineRt.«fiber_test_monotonic_millis» then
-      pure (.int now)
+    if Nat.beq index EmittedDeadlineRt.«clock_gettime» then clockGettime now args
     else
       match EmittedDeadlineRt.module.funcs[index]? with
       | some ⟨entry :: rest⟩ =>
         runBlocks (dispatch now fuel) fuel ⟨entry :: rest⟩ 16 entry (entry.params.zip args)
       | _ => fault .noFunction
 
-/-- Run a pure runtime function taking `args` with controlled clock `now`. -/
+/-- What a function answers at `now`, read unsigned as every tick is. -/
+def ticks (now : Option (Int × Int)) (fnIdx : Nat) (args : List Val) : Option Int :=
+  match dispatch now 8 fnIdx args St.empty with
+  | .ok (.int v, _) => some (unsigned 64 v)
+  | _ => none
+
+/-- What a function answers `now` nanoseconds after the clock began, less than a second. -/
 def evalInt (now : Int) (fnIdx : Nat) (args : List Val) : Option Int :=
-  match dispatch now 6 fnIdx args St.empty with
+  match dispatch (some (0, now)) 8 fnIdx args St.empty with
   | .ok (.int v, _) => some v
   | _ => none
 
@@ -50,9 +58,8 @@ def expiredState (expiredVal : Int) : St :=
     log := [(0, .alloc 0)] }
 
 /-- Run `fiber_state_reached` or `fiber_state_remaining_ms`, returning `(result, expiredAfter)`. -/
-def evalState (now : Int) (fnIdx : Nat) (timed committed expiredIn cutoff : Int) : Option (Int × Int) :=
-  let args := [.int timed, .int committed, .ptr 0 0, .int cutoff]
-  match dispatch now 6 fnIdx args (expiredState expiredIn) with
+def evalState (now : Int) (fnIdx : Nat) (timed shielded expiredIn cutoff : Int) : Option (Int × Int) :=
+  match dispatch (some (0, now)) 8 fnIdx [.int timed, .int shielded, .ptr 0 0, .int cutoff] (expiredState expiredIn) with
   | .ok (.int v, after) =>
     match after.mem[0]? with
     | some blk =>
@@ -62,75 +69,78 @@ def evalState (now : Int) (fnIdx : Nat) (timed committed expiredIn cutoff : Int)
     | none => none
   | _ => none
 
-/-! ### 1. Deadline conversion (`fiber_cutoff_ms`, `fiber_deadline_from_budget`) -/
+/-! ### 1. The clock and the conversions -/
 
-theorem cutoff_normal_adds :
-    evalInt 0 EmittedDeadlineRt.«fiber_cutoff_ms» [.int 100, .int 10] = some 110 := by
+theorem clock_counts_nanoseconds :
+    [(0, 0), (0, 1), (0, 999999999), (1, 0), (123456789, 12345678)].map (fun now => ticks (some now) EmittedDeadlineRt.«fiber_ticks_now» []) =
+      [some 0, some 1, some 999999999, some 1000000000, some 123456789012345678] := by
   kernel_rfl
 
-theorem cutoff_zero_budget_immediate :
-    evalInt 0 EmittedDeadlineRt.«fiber_cutoff_ms» [.int 100, .int 0] = some 100 := by
+theorem clock_error_is_zero : ticks none EmittedDeadlineRt.«fiber_ticks_now» [] = some 0 := by
   kernel_rfl
 
-theorem cutoff_negative_budget_immediate :
-    evalInt 0 EmittedDeadlineRt.«fiber_cutoff_ms» [.int 100, .int (-5)] = some 100 := by
+theorem ms_to_ticks :
+    [1, 10, 5000].map (fun ms => ticks none EmittedDeadlineRt.«fiber_ticks_from_ms» [.int ms]) =
+      [some 1000000, some 10000000, some 5000000000] := by
   kernel_rfl
 
-theorem cutoff_negative_clock_unchanged :
-    evalInt 0 EmittedDeadlineRt.«fiber_cutoff_ms» [.int (-1), .int 10] = some (-1) := by
+theorem no_budget_is_no_ticks :
+    [0, -1, -9223372036854775808].map (fun ms => ticks none EmittedDeadlineRt.«fiber_ticks_from_ms» [.int ms]) =
+      [some 0, some 0, some 0] := by
   kernel_rfl
 
-theorem cutoff_saturates_at_max :
-    evalInt 0 EmittedDeadlineRt.«fiber_cutoff_ms»
-      [.int 9223372036854775800, .int 100] = some 9223372036854775807 := by
+/-- The greatest budget whose ticks fit a word, the next one, and the greatest there is. -/
+theorem ms_to_ticks_saturates :
+    [18446744073709, 18446744073710, 9223372036854775807].map
+        (fun ms => ticks none EmittedDeadlineRt.«fiber_ticks_from_ms» [.int ms]) =
+      [some 18446744073709000000, some 18446744073709551615, some 18446744073709551615] := by
+  kernel_rfl
+
+theorem ticks_to_ms_rounds_up :
+    [0, 1, 999999, 1000000, 1000001, -1].map (fun left => ticks none EmittedDeadlineRt.«fiber_ticks_to_ms» [.int left]) =
+      [some 0, some 1, some 1, some 1, some 2, some 18446744073710] := by
   kernel_rfl
 
 theorem from_budget_normal :
-    evalInt 100 EmittedDeadlineRt.«fiber_deadline_from_budget» [.int 10] = some 110 := by
+    ticks (some (0, 100000000)) EmittedDeadlineRt.«fiber_deadline_from_budget» [.int 10] = some 110000000 := by
+  kernel_rfl
+
+theorem from_budget_nothing_left :
+    [0, -5].map (fun ms => ticks (some (0, 100000000)) EmittedDeadlineRt.«fiber_deadline_from_budget» [.int ms]) =
+      [some 100000000, some 100000000] := by
   kernel_rfl
 
 theorem from_budget_saturates :
-    evalInt 9223372036854775800 EmittedDeadlineRt.«fiber_deadline_from_budget» [.int 100] =
-      some 9223372036854775807 := by
+    [18446744073709, 9223372036854775807].map
+        (fun ms => ticks (some (1, 0)) EmittedDeadlineRt.«fiber_deadline_from_budget» [.int ms]) =
+      [some 18446744073709551615, some 18446744073709551615] := by
   kernel_rfl
 
-/-! ### 2. Remaining budget & tie-expiry (`fiber_ms_left`, `fiber_cutoff_reached`, `fiber_cutoff_remaining_ms`) -/
-
-theorem ms_left_before_cutoff :
-    evalInt 0 EmittedDeadlineRt.«fiber_ms_left» [.int 9, .int 10] = some 1 := by
-  kernel_rfl
-
-theorem ms_left_tie_is_zero :
-    evalInt 0 EmittedDeadlineRt.«fiber_ms_left» [.int 10, .int 10] = some 0 := by
-  kernel_rfl
-
-theorem ms_left_past_cutoff_is_zero :
-    evalInt 0 EmittedDeadlineRt.«fiber_ms_left» [.int 11, .int 10] = some 0 := by
-  kernel_rfl
-
-theorem ms_left_negative_clock_is_zero :
-    evalInt 0 EmittedDeadlineRt.«fiber_ms_left» [.int (-1), .int 10] = some 0 := by
-  kernel_rfl
+/-! ### 2. Time left and the tie -/
 
 theorem cutoff_reached_before_is_false :
-    evalInt 9 EmittedDeadlineRt.«fiber_cutoff_reached» [.int 10] = some 0 := by
+    evalInt 9999999 EmittedDeadlineRt.«fiber_cutoff_reached» [.int 10000000] = some 0 := by
   kernel_rfl
 
 theorem cutoff_reached_at_tie_is_true :
-    evalInt 10 EmittedDeadlineRt.«fiber_cutoff_reached» [.int 10] = some 1 := by
+    [10000000, 10000001].map (fun now => evalInt now EmittedDeadlineRt.«fiber_cutoff_reached» [.int 10000000]) =
+      [some 1, some 1] := by
   kernel_rfl
 
-theorem cutoff_remaining_before_is_one :
-    evalInt 9 EmittedDeadlineRt.«fiber_cutoff_remaining_ms» [.int 10] = some 1 := by
+/-- One tick before the cutoff a whole millisecond is left, so a wait never ends early. -/
+theorem remaining_ms_before_and_after :
+    [8999999, 9000000, 9999999, 10000000, 11000000].map
+        (fun now => evalInt now EmittedDeadlineRt.«fiber_cutoff_remaining_ms» [.int 10000000]) =
+      [some 2, some 1, some 1, some 0, some 0] := by
   kernel_rfl
 
-/-! ### 3. Commit-before-cleanup shielding & sticky expiry (`fiber_state_reached`, `fiber_state_remaining_ms`) -/
+/-! ### 3. Shields and sticky expiry -/
 
 theorem untimed_never_expires :
     evalState 100 EmittedDeadlineRt.«fiber_state_reached» 0 0 0 10 = some (0, 0) := by
   kernel_rfl
 
-/-- Return committed at 9 ms survives 2 ms of cleanup past the 10 ms cutoff. -/
+/-- A return committed before the cutoff survives cleanup that runs past it. -/
 theorem committed_ignores_late_clock :
     evalState 11 EmittedDeadlineRt.«fiber_state_reached» 1 1 0 10 = some (0, 0) := by
   kernel_rfl
@@ -139,7 +149,7 @@ theorem active_before_cutoff_runs :
     evalState 9 EmittedDeadlineRt.«fiber_state_reached» 1 0 0 10 = some (0, 0) := by
   kernel_rfl
 
-/-- At `now == cutoff` (10 ms == 10 ms), expiry wins the tie and latches `*expired := 1`. -/
+/-- At the tick of the cutoff, expiry wins the tie and latches `*expired := 1`. -/
 theorem active_at_tie_sets_expired :
     evalState 10 EmittedDeadlineRt.«fiber_state_reached» 1 0 0 10 = some (1, 1) := by
   kernel_rfl
@@ -176,8 +186,13 @@ theorem remaining_at_tie_marks_expired :
     evalState 10 EmittedDeadlineRt.«fiber_state_remaining_ms» 1 0 0 10 = some (0, 1) := by
   kernel_rfl
 
-theorem remaining_before_cutoff_clamps :
-    evalState 9 EmittedDeadlineRt.«fiber_state_remaining_ms» 1 0 0 10 = some (1, 0) := by
+theorem remaining_expired_is_zero :
+    evalState 5 EmittedDeadlineRt.«fiber_state_remaining_ms» 1 0 1 10 = some (0, 1) := by
+  kernel_rfl
+
+/-- With a millisecond and one tick to go, two whole milliseconds are waited for. -/
+theorem remaining_before_cutoff_waits :
+    evalState 8999999 EmittedDeadlineRt.«fiber_state_remaining_ms» 1 0 0 10000000 = some (2, 0) := by
   kernel_rfl
 
 end EmittedDeadlineRuntime

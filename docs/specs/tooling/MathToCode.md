@@ -82,10 +82,11 @@ Lean's `Float` and Osprey's `float` are both IEEE-754 binary64, and Lean's `Floa
 | `Float.round x` | private helper `leanRound` (ties away from zero via `floor`/`ceil`) | C `round` takes ties away from zero while Osprey's `round` takes ties to even; `x - floor x` and `ceil x - x` are exact by Sterbenz's lemma and preserve `±0.0`, `±Inf` and `NaN` |
 | `Float.toInt64 x` | private helper `leanFloatToInt64` (`floatToInt` + Lean saturation) | truncates toward zero in range, maps `NaN` to `0`, and saturates out-of-range/infinite values to `INT64_MIN`/`INT64_MAX`, matching Lean's `Float.toInt64` on every binary64 bit pattern |
 | `Int64` `+`, `-`, `*`, `-a` | `wrapAdd`, `wrapSub`, `wrapMul`, `wrapSub (0, a)` | two's-complement 64-bit wrapping arithmetic, total on both sides |
+| `Int64` `a / b` | private helper `leanInt64Div` (`intDiv` + Lean's total cases) | truncates toward zero; `a / 0` is `0` and the least `Int64` divided by `-1` is itself, as Lean has them |
 | `min a b`, `max a b` (`Int64`) | `min (a, b)`, `max (a, b)` | signed 64-bit integer order agrees identically |
 | `Int64.toFloat n` | `toFloat n` | IEEE round-to-nearest-even conversion on both sides |
 
-Refused because the two sides differ or Osprey has no equal: `Float.exp2`, `Float.cbrt`, `Float.scaleB`, `Float.toUInt64`, `Int64` division `/` (Lean's total `/` differs from Osprey's checked `intDiv`), and `Nat`/`Int` types.
+Refused because the two sides differ or Osprey has no equal: `Float.exp2`, `Float.cbrt`, `Float.scaleB`, `Float.toUInt64`, `Int64` remainder `%`, and `Nat`/`Int` types.
 
 ### Literals [MATH-CODE-LITERALS]
 

@@ -1,8 +1,9 @@
---- a/src/osprey/packages/bounded/src/bounds.ospml
-+++ b/src/osprey/packages/bounded/src/bounds.ospml
-@@ -23,5 +23,4 @@ module Bounds
-         checkedMul (a.lo, b.lo),
-         checkedMul (a.lo, b.hi),
--        checkedMul (a.hi, b.lo),
-         checkedMul (a.hi, b.hi)]
-         match numbers corners
+--- a/src/osprey/packages/bounded/src/interval_math.lean
++++ b/src/osprey/packages/bounded/src/interval_math.lean
+@@ -61,5 +61,5 @@
+ /-- The least product of the two intervals, held at the ends of `int`. -/
+ def productLow (aLo aHi bLo bHi : Int64) : Int64 :=
+-  least (cappedProduct aLo bLo) (cappedProduct aLo bHi) (cappedProduct aHi bLo) (cappedProduct aHi bHi)
++  least (cappedProduct aLo bLo) (cappedProduct aLo bHi) (cappedProduct aLo bLo) (cappedProduct aHi bHi)
+ 
+ /-- The greatest product of the two intervals, held at the ends of `int`. -/

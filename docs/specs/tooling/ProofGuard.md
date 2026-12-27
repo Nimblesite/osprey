@@ -47,9 +47,10 @@ Every proof file has one line in [`manifest.txt`](../../../scripts/proof/proof-g
 | `unfinished` | Harnesses Kani has not finished. No document may cite them. | The crate's `Cargo.toml`. |
 | `tool` | A program written in Lean. It holds no theorem, and no proof imports it. | What it is for. |
 | `fixture` | Test input, such as a theorem the kernel must accept or refuse. | The test that names it. |
+| `explains` | Documentation: a model or an idea, tied to nothing. It is [evidence for nothing](#explanatory-files-proof-guard-explains). | The document that shows it. |
 | `condemned` | A file that proves nothing about shipped code and is waiting to be deleted. | Why it is still here. |
 
-There is no kind for a model that nothing compares with the code. Such a file is deleted. Only Lean files and Kani harnesses can be listed as proofs, because the guard can question no other prover.
+A model that nothing compares with the code is no proof. In order of preference: [generate the shipped code from it](MathToCode.md), tie a theorem to the shipped code instead, keep it as an [explanatory file](#explanatory-files-proof-guard-explains) when it teaches something, or delete it. Only Lean files and Kani harnesses can be listed as proofs, because the guard can question no other prover.
 
 ## What Lean is asked [PROOF-GUARD-AUDIT]
 
@@ -59,7 +60,7 @@ The runner is the make target or script that checks the proof in CI. It calls `p
 2. **Is it about the code?** The statement has to lead to the shipped module, or for `replays` to what the model prints. A theorem about a copy fails, even beside a real import. A theorem about a function that the printed table never runs fails too.
 3. **Does it say anything?** The guard takes the bodies of the shipped functions away and checks the theorem again. One that still holds, such as `f x = f x`, says nothing about the code.
 
-A theorem that fails the second or third question may stay only as a step in the proof of one that passes. A proof may not import a `tool`, a `fixture` or a `condemned` file, because nobody questions those. When there are theorems about a `source` file, each of its definitions has to appear in one. Lean cannot look inside its own `Float` functions, so the guard prints the definitions built on them as not proved.
+A theorem that fails the second or third question may stay only as a step in the proof of one that passes. A proof may not import a `tool`, a `fixture`, an `explains` or a `condemned` file, because nobody questions those. When there are theorems about a `source` file, each of its definitions has to appear in one. Lean cannot look inside its own `Float` functions, so the guard prints the definitions built on them as not proved.
 
 ## The library under the proofs [PROOF-GUARD-LEMMAS]
 
@@ -76,7 +77,7 @@ A line that says proved, theorem, formally verified, machine-checked or the like
 - `path | words from the line | reason` explains those words on that one line, and nothing else on it.
 - `path | N lines | reason` is for a document whose subject is proofs, such as this one. The file then holds exactly N such lines, so the next line somebody adds has to be read.
 
-An entry that matches nothing fails, and so does a pattern that would explain lines nobody has read. A claim that names an `unfinished` or `condemned` file fails, whatever else it names.
+An entry that matches nothing fails, and so does a pattern that would explain lines nobody has read. A claim that names an `unfinished`, `explains` or `condemned` file fails, whatever else it names.
 
 ## Missing proofs [PROOF-GUARD-MISSING]
 
@@ -97,6 +98,15 @@ A test shows many cases, not every case, so its line is counted as tested and ne
 - `proof-guard-tested.sh --run GROUP` runs the test, applies the break, and wants that very test to fail by its name. A break that does not compile, or that crashes before the assertion, shows nothing and fails the job.
 - A break changes shipped code only, never a test, and for each line at least one break changes the file that the line is about.
 - When the shipped code changes and a break no longer applies, the guard fails until somebody writes the break again.
+
+## Explanatory files [PROOF-GUARD-EXPLAINS]
+
+A Lean file about a model can still show why a design works. It stays under four conditions, and the build fails when one is broken:
+
+- Its first ten lines say `FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION`.
+- The document that shows it says the same.
+- No make, shell, script or workflow file names it, so CI never runs it.
+- No claim cites it, no proof imports it, and it answers no line of `owed.txt`.
 
 ## Condemned files [PROOF-GUARD-CONDEMNED]
 

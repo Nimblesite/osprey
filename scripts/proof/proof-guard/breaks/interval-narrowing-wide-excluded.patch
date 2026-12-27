@@ -1,9 +1,9 @@
---- a/src/osprey/packages/bounded/src/narrow.ospml
-+++ b/src/osprey/packages/bounded/src/narrow.ospml
-@@ -167,5 +167,5 @@ module Narrow
-         false => scope
+--- a/src/osprey/packages/bounded/src/interval_math.lean
++++ b/src/osprey/packages/bounded/src/interval_math.lean
+@@ -112,5 +112,5 @@
+     if bLo < 9223372036854775807 then max aLo (bLo + 1) else aLo
+   else if relation == 3 || relation == 4 then max aLo bLo
+-  else if relation == 5 && bLo == bHi && bLo == aLo && aLo < aHi then aLo + 1
++  else if relation == 5 && bLo <= bHi && bLo == aLo && aLo < aHi then aLo + 1
+   else aLo
  
--    neTighten (scope, name, bound) = match bound.lo == bound.hi
-+    neTighten (scope, name, bound) = match bound.lo <= bound.hi
-         true => excludeEndpoint (scope, name, bound.lo)
-         false => scope

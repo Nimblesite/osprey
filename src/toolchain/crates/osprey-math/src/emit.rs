@@ -80,6 +80,14 @@ const HELPER_DEFS: &[(&str, &[&str])] = &[
             "            false => 9223372036854775807",
         ],
     ),
+    (
+        "leanInt64Div",
+        &[
+            "leanInt64Div (a, b) = match b == -1",
+            "    true => wrapSub (0, a)",
+            "    false => try (intDiv (a, b)) ?: 0",
+        ],
+    ),
 ];
 
 fn used_helpers(module: &Module) -> std::collections::BTreeSet<&'static str> {

@@ -129,10 +129,11 @@ impl Reader<'_> {
 }
 
 /// Osprey builtins invoked inside a private parity helper emitted by `emit.rs`.
-fn helper_builtins(callee: &str) -> &'static [&'static str] {
+pub(crate) fn helper_builtins(callee: &str) -> &'static [&'static str] {
     match callee {
         "leanRound" => &["floor", "ceil"],
         "leanFloatToInt64" => &["floatToInt", "satSub"],
+        "leanInt64Div" => &["intDiv", "wrapSub"],
         _ => &[],
     }
 }

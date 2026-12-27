@@ -17,9 +17,13 @@
 #      unfinished     like `kani`, but Kani has not finished one harness in it. No document may cite it as a proof.
 #      tool           a Lean program or build file. It holds no theorem, and no proof imports it.
 #      fixture        test input, not a proof about this repository. Evidence: the test that names it or its folder.
+#      explains       documentation: a model or an idea, tied to nothing and evidence for nothing. It says in its first lines
+#                     `FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION`. Evidence: the document that shows it,
+#                     which says the same. It has no runner: no make, shell or workflow file names it.
 #      condemned      tied to nothing and waiting for deletion. Evidence: why it still exists. Runner: the date (YYYY-MM-DD)
 #                     after which the build fails. No document may cite it.
-#    A proof that nothing ties to shipped code has no kind: delete it. Calling it "a model" is not a tie. Only Lean and Kani
+#    Generate shipped code from its Lean wherever that is possible, and tie the theorem to it where it is not. What is worth
+#    keeping as documentation `explains`; delete the rest. Calling a file "a model" is not a tie. Only Lean and Kani
 #    files can be tied, because they are the only ones a tool here can question.
 # 2. CI runs each one: the runner (a make target or a script) exists, a workflow names it, and it calls
 #    `proof-guard.sh --audit RUNNER [emitted module…]` with the compiled modules on LEAN_PATH. That audits every line of the
@@ -113,7 +117,7 @@ kani() {
 audit() {
   local wanted=$1 jobs=() sources="" crates="" harnessed="" path kind evidence runner job failed=0 library unfit mine printer
   shift
-  library=$(library); unfit=$(names_of 'tool fixture condemned'); mine=$(library "$wanted")
+  library=$(library); unfit=$(names_of 'tool fixture explains condemned'); mine=$(library "$wanted")
   [ -z "$library" ] || export PROOF_GUARD_LEMMAS="${PROOF_GUARD_LEMMAS:-$root/target/proof-guard}"
   [ -z "$mine" ] || jobs+=("lemmas::$mine::$unfit")
   while IFS='|' read -r path kind evidence runner; do
@@ -187,6 +191,17 @@ say() { echo "$*" >> "$fail"; }
 tracked() { git -c core.quotepath=off ls-files -co --exclude-standard -- "$@"; }
 names() { [ -f "$1" ] && grep -qF -- "$2" "$1"; }
 # A script or test may name a Lean file by its module, as a word of its own.
+banner='FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION'
+# explains_problem FILE DOCUMENT RUNNER: why the file is not plain documentation, or nothing.
+explains_problem() {
+  local path=$1 document=$2 script
+  head -10 "$path" | grep -F -- "$banner" > /dev/null || echo "$path: an explanatory file says '$banner' in its first 10 lines"
+  { names_file "$document" "$path" && names "$document" "$banner"; } || echo "$path: '$document' must exist, name this file and say '$banner'"
+  [ -z "$3" ] || echo "$path: an explanatory file has no runner (got '$3')"
+  while IFS= read -r script; do
+    if names_file "$script" "$path"; then echo "$path only explains, and $script still runs it"; fi
+  done < <(tracked "${makefiles[@]}" '*.sh' '*.mjs' '.github/workflows/*')
+}
 names_file() { names "$1" "$(basename "$2")" || { [ -f "$1" ] && [ "${2##*.}" = lean ] && grep -qwF -- "$(basename "$2" .lean)" "$1"; }; }
 # matches PATTERN FILE…: one of the files holds the extended regular expression.
 some_file() {
@@ -224,17 +239,19 @@ dups=$(cut -d'|' -f1 "$entries" | LC_ALL=C sort | uniq -d | tr '\n' ' ')
 tied=$work/tied
 idle=$work/idle
 condemned=$work/condemned
+explained=$work/explained
 libraries=$work/libraries
 : > "$libraries"
 : > "$tied"
 : > "$idle"
 : > "$condemned"
+: > "$explained"
 while IFS='|' read -r path kind evidence runner; do
   if ! grep -qxF -- "$path" "$files" || [ ! -f "$path" ]; then say "$lists/manifest.txt names $path, which is not a tracked file"; continue; fi
   case "$kind:$path" in
-    source:*.lean | proves-source:*.lean | proves-ir:*.lean | replays:*.lean | lemmas:*.lean | tool:*.lean | kani:*.rs | unfinished:*.rs | fixture:* | condemned:*) ;;
+    source:*.lean | proves-source:*.lean | proves-ir:*.lean | replays:*.lean | lemmas:*.lean | tool:*.lean | kani:*.rs | unfinished:*.rs | fixture:* | explains:* | condemned:*) ;;
     source:* | proves-source:* | proves-ir:* | replays:* | lemmas:* | tool:* | kani:* | unfinished:*) say "$path: '$kind' is for Lean files (and 'kani' or 'unfinished' for Rust): nothing here can question any other proof"; continue ;;
-    *) say "$path: unknown kind '$kind' (source, proves-source, proves-ir, replays, lemmas, kani, unfinished, tool, fixture, condemned)"; continue ;;
+    *) say "$path: unknown kind '$kind' (source, proves-source, proves-ir, replays, lemmas, kani, unfinished, tool, fixture, explains, condemned)"; continue ;;
   esac
   case "$kind" in
     source) names "$evidence" "$(basename "$path" .lean)" || say "$path: '$evidence' never uses this file, so nothing shows it is shipped code" ;;
@@ -261,6 +278,7 @@ while IFS='|' read -r path kind evidence runner; do
       case "$evidence" in */Cargo.toml | Cargo.toml) [ -f "$evidence" ] || say "$path: $evidence does not exist" ;; *) say "$path: evidence must be the Cargo.toml of the shipped crate (got '$evidence')" ;; esac
       case "$path" in "$crate"/*) ;; *) [ "$crate" = . ] || say "$path is not inside the crate of $evidence" ;; esac ;;
     fixture) names_file "$evidence" "$path" || names "$evidence" "$(dirname "$path")" || say "$path: '$evidence' must exist and name this fixture or its folder" ;;
+    explains) explains_problem "$path" "$evidence" "$runner" >> "$fail"; echo "$path" >> "$explained" ;;
     condemned)
       [ -n "$evidence" ] || say "$path: a condemned file says why it still exists"
       if ! grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' <<< "$runner"; then say "$path: a condemned file names its deadline as YYYY-MM-DD (got '$runner')"
@@ -269,7 +287,7 @@ while IFS='|' read -r path kind evidence runner; do
   esac
   case "$kind" in
     proves-source | proves-ir | replays | kani) echo "$path" >> "$tied" ;;
-    unfinished | condemned) echo "$path" >> "$idle" ;;
+    unfinished | explains | condemned) echo "$path" >> "$idle" ;;
   esac
   case "$kind" in
     proves-source | proves-ir | replays | lemmas | kani | unfinished | tool)
@@ -303,6 +321,7 @@ if [ -s "$fail" ]; then
   exit 1
 fi
 echo "proof-guard: $(count "$tied") proofs tied to shipped code, $(count "$proofs") proof files, $(count "$hits") claim lines checked"
+if [ -s "$explained" ]; then echo "proof-guard: $(count "$explained") files only explain and are evidence for nothing"; fi
 if [ -s "$condemned" ]; then
   echo "proof-guard: $(count "$condemned") condemned files prove nothing about shipped code and must be deleted:"
   sed 's/^/  /' "$condemned"

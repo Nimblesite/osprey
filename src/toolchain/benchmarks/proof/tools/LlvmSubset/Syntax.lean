@@ -32,6 +32,7 @@ inductive CastOp where
 
 inductive BinOp where
   | add | sub | mul | and | or | xor | shl | lshr | ashr | smax | smin | umax | umin | saddSat | sdiv | srem
+  | udiv | urem | uaddSat
   deriving Repr
 
 /-- Signed arithmetic with overflow intrinsics (`llvm.intr.s{add,sub,mul}.with.overflow`). -/

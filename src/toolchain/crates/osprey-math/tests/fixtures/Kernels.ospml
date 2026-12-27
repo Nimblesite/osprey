@@ -31,6 +31,10 @@ module Kernels
                 true => satSub (-9223372036854775807, 1)
                 false => 9223372036854775807
 
+    leanInt64Div (a, b) = match b == -1
+        true => wrapSub (0, a)
+        false => try (intDiv (a, b)) ?: 0
+
     (** Fractional part. *)
     export wrap phase = phase - floor phase
 
@@ -92,6 +96,9 @@ module Kernels
 
     (** `intWrap`, generated from Kernels.lean. *)
     export intWrap (a, b) = wrapSub (wrapAdd (a, b), wrapMul (a, wrapSub (0, b)))
+
+    (** Division toward zero as Lean has it: by zero it is `0`, and the least `Int64` by `-1` is itself. *)
+    export intQuotient (a, b) = leanInt64Div (a, b)
 
     (** `intToFloat`, generated from Kernels.lean. *)
     export intToFloat n = toFloat n

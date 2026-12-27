@@ -1,17 +1,16 @@
 /- [VERIFY-KERNEL-ONLY] [IR-LEAN] [GC-ARC-PERCEUS] [FAILURE-EXPLICIT]
-   Emitted `--memory=arc` LLVM IR proofs for the shipped `@osprey/bounded`
-   interval arithmetic module (`src/osprey/packages/bounded/src/bounds.ospml`)
-   via `src/osprey/examples/proof/safety/bounded_intervals`:
-   - `Bounds::literal`, `Bounds::lowest`, `Bounds::highest`, `Bounds::head`
+   Emitted `--memory=arc` LLVM IR of the shipped `@osprey/bounded` interval arithmetic
+   (`src/osprey/packages/bounded/src/bounds.ospml` and the `interval_math.lean` beside it), via
+   `src/osprey/examples/proof/safety/bounded_intervals`, for the inputs written here:
+   - `Bounds::literal`
    - `probeCovers` (`Bounds::covers`)
-   - `probeAdd` (`Bounds::add` + `checkedAdd` overflow rejection)
-   - `probeSub` (`Bounds::subtract` + `checkedSub` overflow rejection)
-   - `probeMul` (`Bounds::multiply` 4-corner hull + `numbers`/`absorb`/`lowest`/`highest`/`head`)
+   - `probeAdd`, `probeSub` and `probeMul` (`Bounds::add`, `subtract` and `multiply`), and that an overflow has no range
 
-   `EmittedBoundedIntervalsMod` is generated on every run from the real compiled
-   `bounds.ospml` by `scripts/proof/bounded-intervals-ir-lean.sh`. Mutating the
-   shipped `bounds.ospml` (e.g. changing `checkedSub (a.lo, b.hi)` to
-   `checkedSub (a.lo, b.lo)`) immediately breaks these theorems. -/
+   IntervalMathProofs.lean proves the rules for every `int` in the Lean they are generated from. What the theorems here add
+   is the way through the compiler: the answer, and that no block of memory is left behind.
+
+   `EmittedBoundedIntervalsMod` is generated on every run from the compiled package by
+   `scripts/proof/bounded-intervals-ir-lean.sh`, which also breaks the package's source and sees these theorems fail. -/
 import LlvmSubset
 import EmittedBoundedIntervalsMod
 
@@ -39,12 +38,6 @@ structure BoolSeen where
 structure BoundSeen where
   lo : Option Val
   hi : Option Val
-  liveHeap : Nat
-  deriving DecidableEq, Repr
-
-/-- Observed outcome of an emitted `List<int> -> int` helper (`lowest`, `highest`, `head`). -/
-structure IntSeen where
-  value : Val
   liveHeap : Nat
   deriving DecidableEq, Repr
 
@@ -88,15 +81,6 @@ def inspectBound (r : Except Fault (Val × St)) : Option BoundSeen :=
       | some blk => some ⟨blk.cells.lookup 8, blk.cells.lookup 16, liveHeapCount s⟩
       | none => none
   | .ok _ => none
-
-def inspectInt (r : Except Fault (Val × St)) : Option IntSeen :=
-  match r with
-  | .error _ => none
-  | .ok (v, s) => some ⟨v, liveHeapCount s⟩
-
-/-- Initial heap carrying a single live `List<int>` at block 0 for `lowest`/`highest`/`head`. -/
-def listSt (xs : List Val) : St :=
-  St.empty.allocated true 0 0 [] (.list xs false false)
 
 /-! ### Functional & overflow-rejection theorems on emitted `bounds.ospml` IR (`axioms: none`) -/
 
@@ -157,8 +141,7 @@ theorem sub_emitted_overflow_unknown :
   kernel_rfl
 
 /-- Emitted `Bounds::multiply([-2, 3], [-4, 5]) = Known [-12, 15]` via real emitted
-    `checkedMul`, `numbers`, `absorb`, `lowest`, `highest`, and `head` with all
-    intermediate ARC list/Result blocks freed. -/
+    `productKnown`, `productLow` and `productHigh`. -/
 theorem mul_emitted_four_corners :
     inspectInterval (runFn EmittedBoundedIntervalsMod.module 2000
       EmittedBoundedIntervalsMod.«__osp_13x626f756e6465645f70726f6f66_8x70726f62654d756c(i64,i64,i64,i64)»
@@ -183,17 +166,196 @@ theorem literal_emitted_singleton :
     some ⟨some (.int 7), some (.int 7), 1⟩ := by
   kernel_rfl
 
-/-- Emitted `Bounds::lowest`, `Bounds::highest`, and `Bounds::head` over `[8, -12, 15, -10]`. -/
-theorem list_helpers_emitted :
-    inspectInt (runFn EmittedBoundedIntervalsMod.module 400
-      EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_6x426f756e6473_6x6c6f77657374(ptr)»
-      [.ptr 0 0] (listSt [.int 8, .int (-12), .int 15, .int (-10)])) = some ⟨.int (-12), 1⟩ ∧
-    inspectInt (runFn EmittedBoundedIntervalsMod.module 400
-      EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_6x426f756e6473_7x68696768657374(ptr)»
-      [.ptr 0 0] (listSt [.int 8, .int (-12), .int 15, .int (-10)])) = some ⟨.int 15, 1⟩ ∧
-    inspectInt (runFn EmittedBoundedIntervalsMod.module 400
-      EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_6x426f756e6473_4x68656164(ptr)»
-      [.ptr 0 0] (listSt [.int 8, .int (-12), .int 15, .int (-10)])) = some ⟨.int 8, 1⟩ := by
-  refine ⟨?_, ?_, ?_⟩ <;> kernel_rfl
+/-! ### Every function of the generated `IntervalMath`
+
+Each answer is worked out by hand from what the rule means on whole numbers, not read off the program. -/
+
+/-- What a function of `IntervalMath` answers for each list of arguments, a yes as 1. -/
+def answers (fnIdx : Nat) (asked : List (List Int)) : List (Option Int) := asked.map fun arguments =>
+  match runFn EmittedBoundedIntervalsMod.module 400 fnIdx (arguments.map .int) St.empty with
+  | .ok (.int v, _) => some v
+  | _ => none
+
+/-- Division toward zero, with Lean's answers where `int` has none. -/
+theorem lean_int_64div_emitted :
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_12x6c65616e496e743634446976(i64,i64)»
+        [[7, 2], [-7, 2], [7, -2], [7, 0], [-9223372036854775808, -1], [-9223372036854775808, 1], [9223372036854775807, -1]] =
+      [some 3, some (-3), some (-3), some 0, some (-9223372036854775808), some (-9223372036854775808), some (-9223372036854775807)] := by
+  kernel_rfl
+
+/-- Whether the exact sum is an `int`. -/
+theorem sum_fits_emitted :
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_7x73756d46697473(i64,i64)»
+        [[5, -7], [9223372036854775807, 0], [9223372036854775807, 1], [-9223372036854775808, -1], [-9223372036854775808, 1], [-1, -9223372036854775808], [9223372036854775807, -9223372036854775808], [0, -9223372036854775808]] =
+      [some 1, some 1, some 0, some 0, some 1, some 0, some 1, some 1] := by
+  kernel_rfl
+
+/-- Whether the exact difference is an `int`. -/
+theorem difference_fits_emitted :
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_14x646966666572656e636546697473(i64,i64)»
+        [[5, -7], [9223372036854775807, 0], [9223372036854775807, 1], [-9223372036854775808, -1], [-9223372036854775808, 1], [-1, -9223372036854775808], [9223372036854775807, -9223372036854775808], [0, -9223372036854775808]] =
+      [some 1, some 1, some 1, some 1, some 0, some 1, some 0, some 0] := by
+  kernel_rfl
+
+/-- Whether the exact product is an `int`. -/
+theorem product_fits_emitted :
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_11x70726f6475637446697473(i64,i64)»
+        [[5, -7], [9223372036854775807, 0], [9223372036854775807, 1], [-9223372036854775808, -1], [-9223372036854775808, 1], [-1, -9223372036854775808], [9223372036854775807, -9223372036854775808], [0, -9223372036854775808], [3037000500, 3037000500], [4294967296, -2147483648]] =
+      [some 1, some 1, some 1, some 0, some 1, some 0, some 0, some 1, some 0, some 1] := by
+  kernel_rfl
+
+/-- The sum, held at the ends of `int`. -/
+theorem capped_sum_emitted :
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_9x63617070656453756d(i64,i64)»
+        [[5, -7], [9223372036854775807, 0], [9223372036854775807, 1], [-9223372036854775808, -1], [-9223372036854775808, 1], [-1, -9223372036854775808], [9223372036854775807, -9223372036854775808], [0, -9223372036854775808]] =
+      [some (-2), some 9223372036854775807, some 9223372036854775807, some (-9223372036854775808), some (-9223372036854775807), some (-9223372036854775808), some (-1), some (-9223372036854775808)] := by
+  kernel_rfl
+
+/-- The difference, held at the ends of `int`. -/
+theorem capped_difference_emitted :
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_16x636170706564446966666572656e6365(i64,i64)»
+        [[5, -7], [9223372036854775807, 0], [9223372036854775807, 1], [-9223372036854775808, -1], [-9223372036854775808, 1], [-1, -9223372036854775808], [9223372036854775807, -9223372036854775808], [0, -9223372036854775808]] =
+      [some 12, some 9223372036854775807, some 9223372036854775806, some (-9223372036854775807), some (-9223372036854775808), some 9223372036854775807, some 9223372036854775807, some 9223372036854775807] := by
+  kernel_rfl
+
+/-- The product, held at the ends of `int`. -/
+theorem capped_product_emitted :
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_13x63617070656450726f64756374(i64,i64)»
+        [[5, -7], [9223372036854775807, 0], [9223372036854775807, 1], [-9223372036854775808, -1], [-9223372036854775808, 1], [-1, -9223372036854775808], [9223372036854775807, -9223372036854775808], [0, -9223372036854775808], [3037000500, 3037000500]] =
+      [some (-35), some 0, some 9223372036854775807, some 9223372036854775807, some (-9223372036854775808), some 9223372036854775807, some (-9223372036854775808), some 0, some 9223372036854775807] := by
+  kernel_rfl
+
+/-- The least of four. -/
+theorem least_emitted :
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_5x6c65617374(i64,i64,i64,i64)»
+        [[1, 2, 3, 4], [4, 1, 2, 3], [3, 4, 1, 2], [2, 3, 4, 1], [9223372036854775807, -9223372036854775808, 0, -1]] =
+      [some 1, some 1, some 1, some 1, some (-9223372036854775808)] := by
+  kernel_rfl
+
+/-- The greatest of four. -/
+theorem greatest_emitted :
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_8x6772656174657374(i64,i64,i64,i64)»
+        [[1, 2, 3, 4], [4, 1, 2, 3], [3, 4, 1, 2], [2, 3, 4, 1], [9223372036854775807, -9223372036854775808, 0, -1]] =
+      [some 4, some 4, some 4, some 4, some 9223372036854775807] := by
+  kernel_rfl
+
+/-- Whether the second interval lies in the first. -/
+theorem covers_emitted :
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_6x636f76657273(i64,i64,i64,i64)»
+        [[0, 10, 0, 10], [0, 10, -1, 5], [0, 10, 2, 11], [-9223372036854775808, 9223372036854775807, -9223372036854775808, 9223372036854775807]] =
+      [some 1, some 0, some 0, some 1] := by
+  kernel_rfl
+
+/-- Whether every sum is an `int`. -/
+theorem sum_known_emitted :
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_8x73756d4b6e6f776e(i64,i64,i64,i64)»
+        [[1, 2, 3, 4], [-2, 3, -4, 5], [-9223372036854775808, 0, -1, 1], [0, 9223372036854775807, 1, 1], [-5, 2, -1, 4], [-9223372036854775808, 0, -1, 0]] =
+      [some 1, some 1, some 0, some 0, some 1, some 0] := by
+  kernel_rfl
+
+/-- Whether every difference is an `int`. -/
+theorem difference_known_emitted :
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_15x646966666572656e63654b6e6f776e(i64,i64,i64,i64)»
+        [[1, 2, 3, 4], [-2, 3, -4, 5], [-9223372036854775808, 0, -1, 1], [0, 9223372036854775807, 1, 1], [-5, 2, -1, 4], [0, 9223372036854775807, -1, 0]] =
+      [some 1, some 1, some 0, some 1, some 1, some 0] := by
+  kernel_rfl
+
+/-- Whether every product is an `int`. -/
+theorem product_known_emitted :
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_12x70726f647563744b6e6f776e(i64,i64,i64,i64)»
+        [[1, 2, 3, 4], [-2, 3, -4, 5], [-9223372036854775808, 0, -1, 1], [0, 9223372036854775807, 1, 1], [-5, 2, -1, 4], [2, 9223372036854775807, 1, 2]] =
+      [some 1, some 1, some 0, some 1, some 1, some 0] := by
+  kernel_rfl
+
+/-- The least product, held at the ends of `int`. -/
+theorem product_low_emitted :
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_10x70726f647563744c6f77(i64,i64,i64,i64)»
+        [[1, 2, 3, 4], [-2, 3, -4, 5], [-9223372036854775808, 0, -1, 1], [0, 9223372036854775807, 1, 1], [-5, 2, -1, 4]] =
+      [some 3, some (-12), some (-9223372036854775808), some 0, some (-20)] := by
+  kernel_rfl
+
+/-- The greatest product, held at the ends of `int`. -/
+theorem product_high_emitted :
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_11x70726f6475637448696768(i64,i64,i64,i64)»
+        [[1, 2, 3, 4], [-2, 3, -4, 5], [-9223372036854775808, 0, -1, 1], [0, 9223372036854775807, 1, 1], [-5, 2, -1, 4]] =
+      [some 8, some 15, some 9223372036854775807, some 9223372036854775807, some 8] := by
+  kernel_rfl
+
+/-- Whether every divisor is at least one. -/
+theorem quotient_known_emitted :
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_13x71756f7469656e744b6e6f776e(i64,i64)»
+        [[1, 1], [0, 3], [3, 2], [1, 9223372036854775807]] =
+      [some 1, some 0, some 0, some 1] := by
+  kernel_rfl
+
+/-- The least quotient. -/
+theorem quotient_low_emitted :
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_11x71756f7469656e744c6f77(i64,i64,i64)»
+        [[-7, 1, 3], [7, 1, 3], [-9223372036854775808, 1, 9223372036854775807]] =
+      [some (-7), some 2, some (-9223372036854775808)] := by
+  kernel_rfl
+
+/-- The greatest quotient. -/
+theorem quotient_high_emitted :
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_12x71756f7469656e7448696768(i64,i64,i64)»
+        [[-7, 1, 3], [7, 1, 3], [9223372036854775807, 1, 9223372036854775807]] =
+      [some (-2), some 7, some 9223372036854775807] := by
+  kernel_rfl
+
+/-- Whether a remainder starts at zero. -/
+theorem remainder_known_emitted :
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_14x72656d61696e6465724b6e6f776e(i64,i64,i64)»
+        [[0, 1, 1], [-1, 1, 1], [0, 0, 5], [0, 1, 0]] =
+      [some 1, some 0, some 0, some 0] := by
+  kernel_rfl
+
+/-- What no remainder is above. -/
+theorem remainder_high_emitted :
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_13x72656d61696e64657248696768(i64,i64)»
+        [[5, 10], [10, 5], [9223372036854775807, 9223372036854775807]] =
+      [some 5, some 4, some 9223372036854775806] := by
+  kernel_rfl
+
+/-- Whether one side is never negative. -/
+theorem mask_known_emitted :
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_9x6d61736b4b6e6f776e(i64,i64)»
+        [[0, -1], [-1, 0], [-1, -1], [0, 0]] =
+      [some 1, some 1, some 0, some 1] := by
+  kernel_rfl
+
+/-- What no `bitAnd` is above. -/
+theorem mask_high_emitted :
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_8x6d61736b48696768(i64,i64,i64,i64)»
+        [[0, 5, 0, 3], [0, 5, -1, 3], [-1, 5, 0, 3]] =
+      [some 3, some 5, some 3] := by
+  kernel_rfl
+
+/-- `<`, `<=`, `>`, `>=`, `==`, `!=` when they do not hold. -/
+theorem negated_emitted :
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_7x6e656761746564(i64)»
+        [[0], [1], [2], [3], [4], [5]] =
+      [some 3, some 2, some 1, some 0, some 5, some 4] := by
+  kernel_rfl
+
+/-- The same with their sides swapped. -/
+theorem flipped_emitted :
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_7x666c6970706564(i64)»
+        [[0], [1], [2], [3], [4], [5]] =
+      [some 2, some 3, some 0, some 1, some 4, some 5] := by
+  kernel_rfl
+
+/-- The least number of the first interval that can stand in the comparison. -/
+theorem narrowed_low_emitted :
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_11x6e6172726f7765644c6f77(i64,i64,i64,i64,i64)»
+        [[0, 0, 9, 3, 5], [1, 0, 9, 3, 5], [2, 0, 9, 3, 5], [3, 0, 9, 3, 5], [4, 0, 9, 3, 5], [5, 3, 9, 3, 3], [5, 3, 9, 3, 4]] =
+      [some 0, some 0, some 4, some 3, some 3, some 4, some 3] := by
+  kernel_rfl
+
+/-- The greatest number of the first interval that can. -/
+theorem narrowed_high_emitted :
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_12x6e6172726f77656448696768(i64,i64,i64,i64,i64)»
+        [[0, 0, 9, 3, 5], [1, 0, 9, 3, 5], [2, 0, 9, 3, 5], [3, 0, 9, 3, 5], [4, 0, 9, 3, 5], [5, 3, 9, 9, 9], [5, 3, 9, 8, 9]] =
+      [some 4, some 5, some 9, some 9, some 5, some 8, some 9] := by
+  kernel_rfl
 
 end EmittedBoundedIntervals

@@ -449,6 +449,11 @@ fn min_max_round_and_int64_match_lean_semantics_and_infer_cleanly() {
     assert!(parsed.errors.is_empty(), "{generated}");
     let checked = osprey_types::check_and_publish(&parsed.program);
     assert!(checked.is_ok(), "{generated}\n{checked:?}");
+    assert!(!generated.contains("leanInt64Div"));
+    let halved = generate("Half.lean", "def half (n : Int64) : Int64 := n / 2 + 1\n")
+        .unwrap_or_else(|refusal| panic!("{refusal}"));
+    assert!(halved.contains("false => try (intDiv (a, b)) ?: 0"));
+    assert!(halved.contains("export half n = wrapAdd (leanInt64Div (n, 2), 1)"));
     let plain = generate("Plain.lean", "def double (x : Float) : Float := x * 2\n")
         .unwrap_or_else(|refusal| panic!("{refusal}"));
     assert!(!plain.contains("leanMin") && !plain.contains("leanRound"));

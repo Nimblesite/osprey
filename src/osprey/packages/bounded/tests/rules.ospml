@@ -80,7 +80,7 @@ module Rules
     against ("shiftRight", a, Builtins::shiftRightInterval, \(x, y) => shiftRight (x, y))]
 
     against (name, a, rule, answer) =
-        any = Words::Bound(lo = Builtins::minInt (), hi = Builtins::maxInt ())
+        any = Builtins::anyInt ()
         firstOf [holding (name, a, any, rule (Words::Known a, Words::Unknown), rangeOf (a, any, \(x, y) => one (answer (x, y)))), holding (name, any, a, rule (Words::Unknown, Words::Known a), rangeOf (any, a, \(x, y) => one (answer (x, y))))]
 
     firstOf (found) = foldList (found, "", \(seen, next) => orElse (seen, \() => next))
@@ -151,7 +151,7 @@ module Rules
         true => listAppend (found, last)
         false => counted (satAdd (x, 1), last, listAppend (found, x))
 
-    points () = [Builtins::minInt (), satAdd (Builtins::minInt (), 1), -2, -1, 0, 1, 2, 63, satSub (Builtins::maxInt (), 1), Builtins::maxInt ()]
+    points () = [(Builtins::anyInt ()).lo, satAdd ((Builtins::anyInt ()).lo, 1), -2, -1, 0, 1, 2, 63, satSub ((Builtins::anyInt ()).hi, 1), (Builtins::anyInt ()).hi]
 
     small () = between (counted (-3, 4, []))
 

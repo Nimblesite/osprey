@@ -107,9 +107,6 @@ module Words
         definitions : List<Definition>
         imported : List<string>
 
-    (** The corner products of a multiplication that did not overflow. *)
-    export type Corners = Present List<int> | Missing
-
     (** A parsed annotation line. *)
     export type MaybeAnnotation = IsAnnotation Annotation | NotAnnotation
 

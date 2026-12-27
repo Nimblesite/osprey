@@ -1,9 +1,9 @@
---- a/src/osprey/packages/bounded/src/narrow.ospml
-+++ b/src/osprey/packages/bounded/src/narrow.ospml
-@@ -117,5 +117,5 @@ module Narrow
- 
-     negated (op) = match op
--        "<" => ">="
-+        "<" => ">"
-         "<=" => ">"
-         ">" => "<="
+--- a/src/osprey/packages/bounded/src/interval_math.lean
++++ b/src/osprey/packages/bounded/src/interval_math.lean
+@@ -92,5 +92,5 @@
+     `<`, `1` for `<=`, `2` for `>`, `3` for `>=`, `4` for `==` and `5` for `!=`. -/
+ def negated (relation : Int64) : Int64 :=
+-  if relation == 0 then 3
++  if relation == 0 then 2
+   else if relation == 1 then 2
+   else if relation == 2 then 1

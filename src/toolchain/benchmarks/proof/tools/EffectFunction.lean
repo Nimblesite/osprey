@@ -3,7 +3,10 @@
    `Exp` is a program that declares effect functions and calls them by name. `Core` is what Osprey has without
    them: functions, `perform`, `handle` and `mask`. `expand` takes the first to the second.
    EffectFunctionTable.lean writes expanded programs with the answers `Exp.run` gives, and
-   scripts/proof/effect-function.sh has the compiler build and run them. -/
+   scripts/proof/effect-function.sh has the compiler build and run them.
+
+   This file writes tests, it is no proof: the compiler has no `effect fn` yet, and what it is tested on is the ordinary
+   `perform`, `handle` and `mask` of the expanded programs. -/
 namespace EffectFunction
 
 /-- A program text. Variables count from the outermost binder, so an arm can read what encloses its handler. -/

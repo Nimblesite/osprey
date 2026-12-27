@@ -113,6 +113,10 @@ spawn reject index-in-bytes Compute.lean 's/first.toNat \* ty.size/first.toNat/'
 spawn reject zeros-unequal Float64.lean '/| .oeq =>/ s/(f64IsZeroMag ma && f64IsZeroMag mb) || //' float 'fcmp oeq 0, -9223372036854775808'
 # 15. A remainder of zero without the sign of the number divided.
 spawn reject zero-remainder-sign Float64.lean 's/then (if sa then f64SignBit else 0)/then 0/' float 'frem -4616189618054758400, 4607182418800017408'
+# 16. A division that reads the sign.
+spawn reject udiv-signed Compute.lean '/^def unsignedDivide /,/^\/--/ s/unsigned bits lhs/asSigned bits lhs/' divide 'udiv i8 -128, 3'
+# 17. An unsigned sum that stops one short of the greatest number.
+spawn reject uadd-short Compute.lean '/^def unsignedAddSat /,/^\/--/ s/(whole - 1)/(whole - 2)/' sum 'call i8 @llvm.uadd.sat.i8(i8 -1, i8 1)'
 await_all
 
 # From the words of the table to every word.
@@ -126,6 +130,8 @@ spawn_replay_chunks "$out/emitted" LlvmTable every_word 5 \
   LlvmTable.divides_passes=propext \
   "LlvmTable.sdiv_truncates=propext, Quot.sound" \
   "LlvmTable.srem_keeps_sign=propext, Quot.sound" \
+  "LlvmTable.udiv_divides=propext, Quot.sound" \
+  "LlvmTable.urem_leaves=propext, Quot.sound" \
   "LlvmTable.unsigned_nonneg=propext, Quot.sound" \
   "LlvmTable.shift_passes=propext, Quot.sound" \
   "LlvmTable.lshr_divides=propext, Quot.sound" \

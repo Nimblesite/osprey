@@ -10,109 +10,7 @@ repo=$work/repo
 cases=0
 failed=0
 
-put() { mkdir -p "$(dirname "$repo/$1")"; cat > "$repo/$1"; }
-clean() {
-  mkdir -p "$repo"
-  git -C "$repo" init -q
-  put src/Math.lean <<'EOF'
-def double (n : Nat) : Nat := n + n
-EOF
-  put src/app.osp <<'EOF'
-import Math
-EOF
-  put proofs/MathProofs.lean <<'EOF'
-import Math
-theorem double_even (n : Nat) : double n % 2 = 0 := by unfold double; omega
-EOF
-  put proofs/Model.lean <<'EOF'
-def next (busy : Bool) : Bool := !busy
-theorem next_twice (busy : Bool) : next (next busy) = busy := by cases busy <;> rfl
-def printTables : IO Unit := IO.println s!"{next true} {next false}"
-EOF
-  put docs/model-table.json <<'EOF'
-[{"busy": true, "next": false}, {"busy": false, "next": true}]
-EOF
-  put tests/model_replay.rs <<'EOF'
-const TABLE: &str = include_str!("../docs/model-table.json");
-EOF
-  put proofs/Bytes.lean <<'EOF'
-import AppIR
-theorem digit (byte : Fin 256) : AppIR.isDigit byte = (48 ≤ byte.val && byte.val ≤ 57) := by revert byte; decide
-EOF
-  put scripts/prove-bytes.sh <<'EOF'
-emit-ir src/app.osp > target/AppIR.lean && lean -o target/Bytes.olean proofs/Bytes.lean
-scripts/proof-guard.sh --audit scripts/prove-bytes.sh AppIR
-EOF
-  put guard/Audit.lean <<'EOF'
-def main : IO Unit := pure ()
-EOF
-  put crates/core/Cargo.toml <<'EOF'
-[package]
-name = "core"
-EOF
-  put crates/core/src/proofs.rs <<'EOF'
-#[kani::proof]
-fn add_never_overflows() {}
-EOF
-  put tests/fixtures/sample.lean <<'EOF'
-theorem unfinished : 1 = 2 := by sorry
-EOF
-  put tests/fixture_test.sh <<'EOF'
-check tests/fixtures/sample.lean
-EOF
-  put Makefile <<'EOF'
-proofs:
-	lean proofs/MathProofs.lean && lean --run proofs/Model.lean | diff - docs/model-table.json
-	scripts/proof-guard.sh --audit proofs
-kani:
-	cargo kani
-	scripts/proof-guard.sh --audit kani
-EOF
-  put .github/workflows/ci.yml <<'EOF'
-jobs:
-  proofs:
-    steps:
-      - run: make proofs
-      - run: scripts/prove-bytes.sh
-      - run: make kani
-EOF
-  put README.md <<'EOF'
-`double` is proved even in `MathProofs.lean`.
-Nothing else here is formally verified.
-EOF
-  put guard/manifest.txt <<'EOF'
-# path | kind | evidence | runner
-src/Math.lean | source | src/app.osp |
-proofs/MathProofs.lean | proves-source | src/Math.lean | make proofs
-proofs/Model.lean | replays | docs/model-table.json;tests/model_replay.rs | proofs
-proofs/Bytes.lean | proves-ir | scripts/prove-bytes.sh | scripts/prove-bytes.sh
-guard/Audit.lean | tool | the auditor | make proofs
-crates/core/src/proofs.rs | kani | crates/core/Cargo.toml | make kani
-tests/fixtures/sample.lean | fixture | tests/fixture_test.sh |
-EOF
-  put guard/allow.txt <<'EOF'
-# path | phrase | reason
-README.md | Nothing else here is formally verified | says the opposite of a claim
-EOF
-}
-clean
-git -C "$repo" add -A
-git -C "$repo" -c user.name=test -c user.email=test@example.invalid commit -qm clean
-fresh() { git -C "$repo" reset -q --hard; git -C "$repo" clean -qfdx; }
-run() { PROOF_GUARD_ROOT=$repo PROOF_GUARD_CONFIG=$repo/guard PROOF_GUARD_TODAY=2026-12-25 bash "$here/proof-guard.sh" "$@" > "$work/out" 2>&1; }
-bad() { failed=$((failed + 1)); echo "FAIL: $1"; sed 's/^/    /' "$work/out"; }
-# passes NAME [WORDS]: the guard succeeds, and prints WORDS when given.
-passes() {
-  cases=$((cases + 1))
-  if ! run; then bad "$1: the guard failed on a repository with nothing wrong"; elif [ -n "${2:-}" ] && ! grep -qF -- "$2" "$work/out"; then bad "$1: the guard did not print '$2'"; fi
-}
-# fails NAME WORDS: the guard fails and its report holds WORDS.
-fails() {
-  cases=$((cases + 1))
-  if run; then bad "$1: the guard passed"; elif ! grep -qF -- "$2" "$work/out"; then bad "$1: the guard failed without saying '$2'"; fi
-}
-edit() { sed "$2" "$repo/$1" > "$work/edit" && cat "$work/edit" > "$repo/$1"; }
-line() { echo "$2" >> "$repo/$1"; }
+source "$here/proof-guard/test-repository.sh"
 
 passes "a repository whose every proof is tied" "4 proofs tied to shipped code, 6 proof files, 2 claim lines checked"
 
@@ -492,6 +390,37 @@ fails "a condemned file past its deadline" "proofs/Old.lean was condemned until 
 
 condemn soon
 fails "a condemned file with no deadline" "names its deadline as YYYY-MM-DD"
+
+# Explanatory files
+banner='FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION'
+explain() {
+  fresh
+  put proofs/Queue.lean <<< "/- $banner -/
+theorem about_a_model (n : Nat) : n + 0 = n := rfl"
+  put docs/queue.md <<< "**$banner** [Queue.lean](../proofs/Queue.lean) shows the idea."
+  line guard/manifest.txt 'proofs/Queue.lean | explains | docs/queue.md |'
+}
+explain
+passes "a file that says it only explains" "1 files only explain and are evidence for nothing"
+edit proofs/Queue.lean 's/NOT CORRECT/CORRECT/'
+fails "an explanatory file without its warning" "proofs/Queue.lean: an explanatory file says '$banner' in its first 10 lines"
+explain; { seq -f '-- %.0f' 1 10; cat "$repo/proofs/Queue.lean"; } > "$work/late"; cp "$work/late" "$repo/proofs/Queue.lean"
+fails "a warning further down" "proofs/Queue.lean: an explanatory file says"
+explain; put docs/queue.md <<< 'Queue.lean shows the idea.'
+fails "a document that shows it without the warning" "proofs/Queue.lean: 'docs/queue.md' must exist, name this file and say '$banner'"
+explain; put docs/queue.md <<< "$banner"
+fails "a document that never names it" "proofs/Queue.lean: 'docs/queue.md' must exist, name this file"
+explain; edit guard/manifest.txt 's#docs/queue.md |$#docs/queue.md | proofs#'
+fails "an explanatory file with a runner" "proofs/Queue.lean: an explanatory file has no runner (got 'proofs')"
+explain; edit Makefile 's#^\tcargo kani#\tlean proofs/Queue.lean \&\& cargo kani#'
+fails "an explanatory file that a check still builds" "proofs/Queue.lean only explains, and Makefile still runs it"
+explain; line scripts/prove-bytes.sh 'lean Queue.lean'
+fails "an explanatory file that a script still builds" "proofs/Queue.lean only explains, and scripts/prove-bytes.sh still runs it"
+explain; line README.md 'The queue is proved safe in Queue.lean.'
+fails "a document that cites an explanatory file as a proof" "names proofs/Queue.lean, which proves nothing"
+explain; put guard/owed.txt <<< 'queue-order | src/Math.lean | The queue answers in the order it was asked.'
+put guard/evidence.txt <<< 'queue-order | proved | proofs/Queue.lean'; line .github/workflows/ci.yml '      - run: scripts/proof-guard.sh --missing'
+fails "an explanatory file that answers for shipped code" "queue-order: manifest.txt ties no proof 'proofs/Queue.lean' to shipped code"
 
 echo "proof-guard.test: $cases cases, $failed failed"
 [ "$failed" -eq 0 ]

@@ -1,9 +1,9 @@
---- a/src/osprey/packages/bounded/src/bounds.ospml
-+++ b/src/osprey/packages/bounded/src/bounds.ospml
-@@ -40,5 +40,5 @@ module Bounds
-         Words::Present values => match result
-             Success value => Words::Present (listAppend (values, value))
--            Error _ => Words::Missing
-+            Error _ => Words::Present values
-         Words::Missing => Words::Missing
+--- a/src/osprey/packages/bounded/src/interval_math.lean
++++ b/src/osprey/packages/bounded/src/interval_math.lean
+@@ -49,5 +49,5 @@
  
+ /-- Whether no sum of the two intervals overflows. -/
+-def sumKnown (aLo aHi bLo bHi : Int64) : Bool := sumFits aLo bLo && sumFits aHi bHi
++def sumKnown (aLo aHi bLo bHi : Int64) : Bool := sumFits aLo bLo
+ 
+ /-- Whether no difference of the two intervals overflows. -/

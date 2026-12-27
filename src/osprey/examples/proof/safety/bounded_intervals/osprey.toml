@@ -1,6 +1,6 @@
 [project]
 name = "bounded-intervals-proof"
-source_roots = [".", "../../../../packages/bounded/src/words.ospml", "../../../../packages/bounded/src/bounds.ospml"]
+source_roots = [".", "../../../../packages/bounded/src/words.ospml", "../../../../packages/bounded/src/bounds.ospml", "../../../../packages/bounded/src/interval_math.lean"]
 default_namespace = "bounded_proof"
 entry = "main.ospml"
 

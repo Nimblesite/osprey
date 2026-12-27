@@ -165,13 +165,15 @@ def atomic(n):
 
 def binary_cases():
     """Every binary operation, then one outside the subset."""
-    kinds = ["add", "sub", "mul", "and", "or", "xor", "shl", "lshr", "ashr", "srem"]
+    kinds = ["add", "sub", "mul", "and", "or", "xor", "shl", "lshr", "ashr", "srem", "udiv", "urem"]
     each(kinds, lambda k: lean('%0 = "llvm.' + k + '"(%a, %b) : (i64, i64) -> i64 ' + RET, PAIR), lambda k: accepted("0, 1", [f".bin 2 .{k} (.int 64) 0 1"], ret(2), PAIR))
     expect(lean('%0 = "llvm.sdiv"(%a, %b) : (i64, i64) -> i64 ' + RET, PAIR), accepted("0, 1", [".bin 2 .sdiv (.int 64) 0 1"], ret(2), PAIR))
     expect(lean('%0 = "llvm.sdiv"(%a, %b) <{isExact}> : (i64, i64) -> i64 ' + RET, PAIR), refused("a sdiv with isExact is outside the subset", PAIR))
     expect(lean('%0 = "llvm.lshr"(%a, %b) <{isExact}> : (i64, i64) -> i64 ' + RET, PAIR), refused("a lshr with isExact is outside the subset", PAIR))
     expect(lean('%0 = "llvm.ashr"(%a, %b) <{isExact}> : (i64, i64) -> i64 ' + RET, PAIR), refused("a ashr with isExact is outside the subset", PAIR))
-    return expect(lean('%0 = "llvm.udiv"(%a, %b) : (i64, i64) -> i64 ' + RET, PAIR), refused("operation llvm.udiv is outside the subset", PAIR))
+    expect(lean('%0 = "llvm.udiv"(%a, %b) <{isExact}> : (i64, i64) -> i64 ' + RET, PAIR), refused("a udiv with isExact is outside the subset", PAIR))
+    expect(lean('%0 = "llvm.intr.uadd.sat"(%a, %b) : (i64, i64) -> i64 ' + RET, PAIR), accepted("0, 1", [".bin 2 .uaddSat (.int 64) 0 1"], ret(2), PAIR))
+    return expect(lean('%0 = "llvm.intr.ushl.sat"(%a, %b) : (i64, i64) -> i64 ' + RET, PAIR), refused("operation llvm.intr.ushl.sat is outside the subset", PAIR))
 
 
 def flagged(kind, number):
@@ -368,7 +370,7 @@ def module_cases():
     same = RETURN_A
     expect(translated(module([func("keep_one", "i64 (i64)", "%a: i64", same), func("drop", "i64 (i64)", "%a: i64", same), func("keep_two", "ptr (ptr)", "%p: !llvm.ptr", '"llvm.return"(%p) : (!llvm.ptr) -> ()')]), ["keep"], False, False), "/-- `@keep_one` -/ | def fn0 : Func := ⟨[ |   ⟨[0], [], |     .ret (some 0)⟩]⟩ | -- @drop: not requested | def fn1 : Func := ⟨[]⟩ | /-- `@keep_two` -/ | def fn2 : Func := ⟨[ |   ⟨[0], [], |     .ret (some 0)⟩]⟩ | def module : Module := ⟨[fn0, fn1, fn2]⟩ | def «keep_one» : Nat := 0 | def «drop» : Nat := 1 | def «keep_two» : Nat := 2 | def «keep_one(i64)» : Nat := 0 | def «drop(i64)» : Nat := 1 | def «keep_two(ptr)» : Nat := 2")
     expect(translated(module([func("id$mono", "i64 (i64)", "%a: i64", same), func("twin", "i64 (i64)", "%a: i64", same), func("other", "i64 (i64)", "%a: i64", same), func("nothing", "void ()", "", '"llvm.return"() : () -> ()')]), [], False, False), "/-- `@id$mono` -/ | def fn0 : Func := ⟨[ |   ⟨[0], [], |     .ret (some 0)⟩]⟩ | /-- `@twin` -/ | def fn1 : Func := ⟨[ |   ⟨[0], [], |     .ret (some 0)⟩]⟩ | /-- `@other` -/ | def fn2 : Func := ⟨[ |   ⟨[0], [], |     .ret (some 0)⟩]⟩ | /-- `@nothing` -/ | def fn3 : Func := ⟨[ |   ⟨[], [], |     .ret none⟩]⟩ | def module : Module := ⟨[fn0, fn1, fn2, fn3]⟩ | def «id$mono» : Nat := 0 | def «twin» : Nat := 1 | def «other» : Nat := 2 | def «nothing» : Nat := 3 | def «id(i64)» : Nat := 0 | def «twin(i64)» : Nat := 1 | def «other(i64)» : Nat := 2 | def «nothing()» : Nat := 3")
-    return expect(translated(module([func("good", part(PAIR, 0), part(PAIR, 1), '%0 = "llvm.add"(%a, %b) : (i64, i64) -> i64 %k = "llvm.mlir.constant"() <{value = 1 : i64}> : () -> i64 ' + RET), func("bad", "i64 (i64)", "%a: i64", '%0 = "llvm.udiv"(%a, %a) : (i64, i64) -> i64 "llvm.return"(%0) : (i64) -> ()'), func("skipped", "f64 (f64)", "%a: f64", '"llvm.return"(%a) : (f64) -> ()')]), ["good", "bad"], False, True), "IR-LEAN-COVERAGE\t2\t1\tgood\tgood(i64,i64) | IR-LEAN-COVERAGE\t2\t0\tbad\tbad(i64) | IR-LEAN-COVERAGE\t1\t0\tskipped\tskipped(other)")
+    return expect(translated(module([func("good", part(PAIR, 0), part(PAIR, 1), '%0 = "llvm.add"(%a, %b) : (i64, i64) -> i64 %k = "llvm.mlir.constant"() <{value = 1 : i64}> : () -> i64 ' + RET), func("bad", "i64 (i64)", "%a: i64", '%0 = "llvm.intr.ushl.sat"(%a, %a) : (i64, i64) -> i64 "llvm.return"(%0) : (i64) -> ()'), func("skipped", "f64 (f64)", "%a: f64", '"llvm.return"(%a) : (f64) -> ()')]), ["good", "bad"], False, True), "IR-LEAN-COVERAGE\t2\t1\tgood\tgood(i64,i64) | IR-LEAN-COVERAGE\t2\t0\tbad\tbad(i64) | IR-LEAN-COVERAGE\t1\t0\tskipped\tskipped(other)")
 
 
 def at(items, i):

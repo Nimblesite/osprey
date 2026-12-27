@@ -4,7 +4,7 @@
 use crate::lex::Tok;
 use crate::literal;
 use crate::model::{Expr, Op, Tail, Ty};
-use crate::names::{arity, method_of, Function, Head, PolyOp};
+use crate::names::{arity, helper_builtins, method_of, Function, Head, PolyOp};
 use crate::reader::Reader;
 use crate::refusal::{Code, Refusal};
 
@@ -561,15 +561,12 @@ impl Reader<'_> {
             Op::Add => "wrapAdd",
             Op::Sub => "wrapSub",
             Op::Mul => "wrapMul",
-            _ => {
-                return Err(Refusal::at(
-                    Code::UnsupportedTerm,
-                    place,
-                    "`Int64` division `/` is outside the fragment because Lean's total `/` differs from Osprey's checked `intDiv`",
-                ));
-            }
+            _ => "leanInt64Div",
         };
         self.uses_builtin(place, callee)?;
+        for builtin in helper_builtins(callee) {
+            self.uses_builtin(place, builtin)?;
+        }
         Ok((
             Expr::Call(callee.to_owned(), vec![left, right]),
             Ty::Int64,
@@ -580,7 +577,8 @@ impl Reader<'_> {
 
 fn right_hint(infix: Infix, left_ty: Ty) -> Option<Ty> {
     match infix {
-        Infix::Pow | Infix::Op(Op::Div) => Some(Ty::Float),
+        Infix::Pow => Some(Ty::Float),
+        Infix::Op(Op::Div) if left_ty == Ty::Float => Some(Ty::Float),
         Infix::Op(Op::And | Op::Or) => Some(Ty::Bool),
         _ => (left_ty == Ty::Int64).then_some(Ty::Int64),
     }
