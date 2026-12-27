@@ -27,7 +27,7 @@ translate() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
   import_ir "$ir" "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedListFusionMod sumFiltered sumMapped sumChain countFiltered tallyMapped main > "$dir/EmittedListFusionMod.lean"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedListFusionMod sumFiltered sumMapped sumChain countFiltered tallyMapped main osp.CursorMath.outside.i64 > "$dir/EmittedListFusionMod.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedListFusionMod.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedListFusionMod.lean" >&2
     return 1
@@ -38,7 +38,7 @@ translate() {
 prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedListFusion.olean" EmittedListFusion.lean; }
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 8 of 8' "$out/emitted/EmittedListFusionMod.lean"
+grep -m1 'Translated 9 of 9' "$out/emitted/EmittedListFusionMod.lean"
 prove_module "$out/emitted"
 
 spawn_replay_chunks "$out/emitted" EmittedListFusion list_fusion 2 \

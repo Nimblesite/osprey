@@ -32,7 +32,7 @@ translate() {
   mkdir -p "$dir"
   clang -Wno-override-module -c -x ir "$ir" -o /dev/null
   import_ir "$ir" "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" Emitted 'grow$mono' 'growWhen$mono' 'keep$mono' relabel foe pairUp span elements lastUses paths pick wrapped literals errors find divide borrows takes detailed told verdict updates wide stores linkText heldText missing tagger joiner folded closures pickOne runWith returned nameWhen boxOf choose vetted verdictOf captures deepest reasonOf partsOfWholes partsOnOnePath __closure_fn_ > "$dir/Emitted.lean"
+  "$out/ir_lean" "$dir/emitted.mlir" Emitted 'grow$mono' 'growWhen$mono' 'keep$mono' relabel foe pairUp span elements lastUses paths pick wrapped literals errors find divide borrows takes detailed told verdict updates wide stores linkText heldText missing tagger joiner folded closures pickOne runWith returned nameWhen boxOf choose vetted verdictOf captures deepest reasonOf partsOfWholes partsOnOnePath __closure_fn_ osp.CursorMath.outside.i64 > "$dir/Emitted.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/Emitted.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/Emitted.lean" >&2
     return 1
