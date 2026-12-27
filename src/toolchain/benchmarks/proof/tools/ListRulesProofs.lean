@@ -245,20 +245,27 @@ theorem next_cap_grows_and_fits (cap : Int64) :
     A slice bound is the index when it lies inside the list, and otherwise the nearer end. -/
 theorem slice_bound_exact (index length : Int64) :
     (sliceBound index length).toInt =
-      if index.toInt < 0 then 0 else if length.toInt < index.toInt then length.toInt
-      else index.toInt := by
+      if index.toInt < 0 then 0
+      else if index.toInt ≤ length.toInt then index.toInt
+      else if length.toInt < 0 then 0 else length.toInt := by
   unfold sliceBound
-  simp only [Int64.lt_iff_toInt_lt, zero_toInt]
+  simp only [Int64.lt_iff_toInt_lt, Int64.le_iff_toInt_le, zero_toInt]
   split
   · exact zero_toInt
-  split <;> rfl
+  split
+  · rfl
+  split
+  · exact zero_toInt
+  · rfl
 
 /-- If false: taking a slice with a negative or huge bound reads outside the list.
 
-    A slice bound of a list lies inside it. -/
-theorem slice_bound_inside (index length : Int64) (list : 0 ≤ length.toInt) :
-    0 ≤ (sliceBound index length).toInt ∧ (sliceBound index length).toInt ≤ length.toInt := by
+    A slice bound is never negative and never past the list's end, whatever the two words are. -/
+theorem slice_bound_inside (index length : Int64) :
+    0 ≤ (sliceBound index length).toInt ∧ (sliceBound index length).toInt ≤ max 0 length.toInt := by
   rw [slice_bound_exact]
+  split
+  · omega
   split
   · omega
   split <;> omega
@@ -306,36 +313,53 @@ theorem concat_flat_stays_inside (sameMade isScalar isFlat : Bool)
 /-- If false: a program looping over a long list reads past the chunk it holds, and gets another object's bytes or
     crashes, or is told an element is there when it is not.
 
-    ASSUMED, and checked by no code: the tail chunk holds at most 32 elements (`stop - tail ≤ 32`), and the leaf
-    `chunk_of` returns is the one whose slot 0 is at the start it computed. So this does not say the elements in the
-    run are the right ones.
+    Nothing is assumed about the header: `readable` is the test `osprey_list_read_chunk` makes before it takes a run,
+    and `tail` may be any word, as `chunk_of` may compute it from a damaged count. Not claimed: that the leaf the
+    tree returns holds the list's elements.
 
     The run of a tree chunk that `osprey_list_read_chunk` hands a loop holds the element asked for, and lies inside
     both the list and the 32-slot chunk. -/
-theorem chunk_run_holds (j tail offset stop : Int64) (low : 0 ≤ offset.toInt) (inList : offset.toInt ≤ j.toInt)
-    (before : j.toInt < stop.toInt) (size : stop.toInt ≤ 2 ^ 62) (tailLow : 0 ≤ tail.toInt)
-    (tailSmall : stop.toInt - tail.toInt ≤ 32) :
+theorem chunk_run_holds (i length offset tail : Int64) (readable : chunkReadable i length offset = true) :
+    let j := offset + i
+    let stop := offset + length
     let first := chunkStart j tail
-    offset.toInt ≤ (chunkFrom first offset).toInt ∧ first.toInt ≤ (chunkFrom first offset).toInt ∧
-    (chunkFrom first offset).toInt ≤ j.toInt ∧ j.toInt < (chunkTo first stop).toInt ∧
-    (chunkTo first stop).toInt ≤ stop.toInt ∧ (chunkTo first stop).toInt ≤ first.toInt + 32 := by
-  intro first
+    j.toInt = offset.toInt + i.toInt ∧ stop.toInt = offset.toInt + length.toInt ∧
+    0 ≤ (chunkFrom first offset).toInt ∧ offset.toInt ≤ (chunkFrom first offset).toInt ∧
+    first.toInt ≤ (chunkFrom first offset).toInt ∧ (chunkFrom first offset).toInt ≤ j.toInt ∧
+    j.toInt < (chunkTo first stop).toInt ∧ (chunkTo first stop).toInt ≤ stop.toInt ∧
+    (chunkTo first stop).toInt ≤ first.toInt + 32 := by
+  intro j stop first
+  have lim : chunkLimit.toInt = 2305843009213693952 := by decide
+  unfold chunkReadable at readable
+  simp only [Bool.and_eq_true, decide_eq_true_eq, ge_iff_le, Int64.le_iff_toInt_le, Int64.lt_iff_toInt_lt,
+    zero_toInt, lim] at readable
+  obtain ⟨⟨⟨⟨iLow, iHigh⟩, lenHigh⟩, offLow⟩, offHigh⟩ := readable
+  have atj : j.toInt = offset.toInt + i.toInt := toInt_add (by unfold Fits; omega)
+  have atStop : stop.toInt = offset.toInt + length.toInt := toInt_add (by unfold Fits; omega)
+  have q : (j / 32).toInt = j.toInt / 32 := by
+    rw [toInt_div (by rw [leaf]; decide), leaf, Int.tdiv_eq_ediv_of_nonneg (by omega)]
+  have block : (j / 32 * 32).toInt = j.toInt / 32 * 32 := by
+    rw [toInt_mul (by unfold Fits; rw [q, leaf]; omega), q, leaf]
   have inChunk : 0 ≤ first.toInt ∧ first.toInt ≤ j.toInt ∧ j.toInt < first.toInt + 32 := by
     show 0 ≤ (chunkStart j tail).toInt ∧ (chunkStart j tail).toInt ≤ j.toInt ∧
       j.toInt < (chunkStart j tail).toInt + 32
     unfold chunkStart branch
-    split <;> rename_i h <;> rw [ge_iff_le, Int64.le_iff_toInt_le] at h
+    split
+    · rw [block]; omega
+    rename_i tailLow
+    rw [Int64.lt_iff_toInt_lt, zero_toInt] at tailLow
+    split
+    · rw [block]; omega
+    rename_i past
+    rw [Int64.lt_iff_toInt_lt] at past
+    have gap : (j - tail).toInt = j.toInt - tail.toInt := toInt_sub (by unfold Fits; omega)
+    split <;> rename_i near <;> rw [Int64.lt_iff_toInt_lt, gap, leaf] at near
     · omega
-    · have q : (j / 32).toInt = j.toInt / 32 := by
-        rw [toInt_div (by rw [leaf]; decide), leaf, Int.tdiv_eq_ediv_of_nonneg (by omega)]
-      have block : (j / 32 * 32).toInt = j.toInt / 32 * 32 := by
-        rw [toInt_mul (by unfold Fits; rw [q, leaf]; omega), q, leaf]
-      rw [block]; omega
+    · rw [block]; omega
   obtain ⟨firstLow, leafLow, leafHigh⟩ := inChunk
-  have left : (stop - first).toInt = stop.toInt - first.toInt := by
-    rw [Int64.toInt_sub, Int.bmod_eq_of_le] <;> omega
+  have left : (stop - first).toInt = stop.toInt - first.toInt := toInt_sub (by unfold Fits; omega)
   have next : (first + 32).toInt = first.toInt + 32 := by
-    rw [Int64.toInt_add, leaf, Int.bmod_eq_of_le] <;> omega
+    rw [toInt_add (by unfold Fits; rw [leaf]; omega), leaf]
   have fromOk : offset.toInt ≤ (chunkFrom first offset).toInt ∧ first.toInt ≤ (chunkFrom first offset).toInt ∧
       (chunkFrom first offset).toInt ≤ j.toInt := by
     unfold chunkFrom
@@ -346,6 +370,6 @@ theorem chunk_run_holds (j tail offset stop : Int64) (low : 0 ≤ offset.toInt) 
     split <;> rename_i h <;> rw [Int64.lt_iff_toInt_lt, left, leaf] at h
     · omega
     · rw [next]; omega
-  exact ⟨fromOk.1, fromOk.2.1, fromOk.2.2, toOk.1, toOk.2.1, toOk.2.2⟩
+  exact ⟨atj, atStop, by omega, fromOk.1, fromOk.2.1, fromOk.2.2, toOk.1, toOk.2.1, toOk.2.2⟩
 
 end runtime.ListRulesProofs
