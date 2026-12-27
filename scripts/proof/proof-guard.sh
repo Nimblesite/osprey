@@ -134,7 +134,8 @@ audit() {
         jobs+=("replays:$(module "$path"):$printer:$library,$(names_of replays):$unfit") ;;
       tool) jobs+=("tool:$(module "$path"):")
         # What the program prints is its own business; what the compiler says matters when it fails.
-        lean --root="$(dirname "$root/$path")" -o "$work/$(basename "$path" .lean).olean" "$root/$path" > "$work/tool.log" 2>&1 || { cat "$work/tool.log"; return 1; } ;;
+        # It may import a tool on a line above its own.
+        LEAN_PATH="${LEAN_PATH:-}${LEAN_PATH:+:}$work" lean --root="$(dirname "$root/$path")" -o "$work/$(basename "$path" .lean).olean" "$root/$path" > "$work/tool.log" 2>&1 || { cat "$work/tool.log"; return 1; } ;;
       kani | unfinished) crates="$crates$evidence"$'\n'; harnessed="$harnessed$path"$'\n' ;;
     esac
   done < "$entries"
