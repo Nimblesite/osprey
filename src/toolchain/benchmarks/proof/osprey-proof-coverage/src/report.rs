@@ -13,6 +13,13 @@ pub enum Kind {
     C,
     /// An emitted LLVM IR module: instructions in function bodies.
     Ir,
+    /// An Osprey package: its source lines, and the definitions among them that
+    /// are generated from proven Lean.
+    Osprey,
+    /// The language's features [PROOF-COVERAGE-FEATURES]: one line for each.
+    Feature,
+    /// The editor extension: its source lines.
+    Editor,
 }
 
 /// One function definition.
@@ -24,11 +31,84 @@ pub struct Function {
     pub file: String,
     /// Code lines in its body (IR: instructions).
     pub lines: u64,
-    /// The proof gates (`scripts/proof/<gate>.sh`) whose theorems cover it.
+    /// The proof gates (`scripts/proof/<gate>.sh`) whose theorems cover it, or
+    /// the proven Lean it is generated from. In a C library and for a language
+    /// feature only a gate that proves it for every input is here.
     pub proofs: Vec<String>,
+    /// The gates that prove it only for inputs somebody picked. They raise no
+    /// score [PROOF-COVERAGE-ANY-INPUT].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub picked: Vec<String>,
+    /// The proofs that count for nothing, because this run could not show what
+    /// they say about the code.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub refused: Vec<String>,
+    /// Why they were refused.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub because: Vec<String>,
+    /// The Lean files that hold the proof and what it is about.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub proven_in: Vec<String>,
+    /// What the theorems say that breaking it made false. The proof that counts
+    /// says this and no more [PROOF-COVERAGE-BROKEN].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub says: Vec<String>,
+    /// The gates whose proof is not about what every release target ships. They
+    /// raise no score [PROOF-COVERAGE-RELEASE].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub other_build: Vec<String>,
+    /// Whether the release build's commands give the IR that a gate proved.
+    #[serde(default)]
+    pub same_ir: bool,
+    /// The release targets that ship what a gate proved.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub targets: Vec<String>,
+    /// The forms of a language feature that are proven
+    /// [PROOF-COVERAGE-FEATURES].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub forms: Vec<String>,
 }
 
 impl Function {
+    /// A function that `proofs` cover, with nothing proved for picked inputs.
+    #[must_use]
+    pub fn new(name: String, file: &str, lines: u64, proofs: Vec<String>) -> Self {
+        Self {
+            name,
+            file: file.to_owned(),
+            lines,
+            proofs,
+            picked: Vec::new(),
+            refused: Vec::new(),
+            because: Vec::new(),
+            proven_in: Vec::new(),
+            says: Vec::new(),
+            other_build: Vec::new(),
+            same_ir: false,
+            targets: Vec::new(),
+            forms: Vec::new(),
+        }
+    }
+
+    /// Puts every proof of it out of the count, for this reason.
+    pub fn refuse(&mut self, reason: String) {
+        if !self.proofs.is_empty() || !self.refused.is_empty() {
+            self.refused.append(&mut self.proofs);
+            self.because.push(reason);
+        }
+    }
+
+    /// Whether `gate` proves anything about this function.
+    #[must_use]
+    pub fn proved_by(&self, gate: &str) -> bool {
+        self.proofs
+            .iter()
+            .chain(&self.picked)
+            .chain(&self.refused)
+            .chain(&self.other_build)
+            .any(|g| g == gate)
+    }
+
     /// Whether a proof gate covers this function.
     #[must_use]
     pub const fn verified(&self) -> bool {
@@ -51,6 +131,12 @@ pub struct Report {
     pub basis_points: u64,
     /// Every function, in source order.
     pub functions: Vec<Function>,
+    /// For the C runtime, every target it is released for.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub release_targets: Vec<String>,
+    /// The run it was measured in [PROOF-COVERAGE-ONE-RUN].
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub run: String,
 }
 
 impl Report {
@@ -70,6 +156,8 @@ impl Report {
             verified_lines,
             basis_points: basis_points(verified_lines, total_lines),
             functions,
+            release_targets: Vec::new(),
+            run: String::new(),
         }
     }
 
@@ -77,7 +165,11 @@ impl Report {
     /// report edited by hand cannot claim more than its functions show.
     #[must_use]
     pub fn recomputed(self) -> Self {
-        Self::new(self.unit, self.kind, self.functions)
+        Self {
+            release_targets: self.release_targets,
+            run: self.run,
+            ..Self::new(self.unit, self.kind, self.functions)
+        }
     }
 }
 

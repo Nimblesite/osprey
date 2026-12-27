@@ -1,3 +1,8 @@
+/- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
+
+   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
+   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it, and none here is signed
+   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
 /- [IR-LEAN-STEPS] A run of an emitted function on arguments that are variables. The kernel computes a run only
    while nothing asks for a number the theorem leaves open. These lemmas stop a run at such an instruction, take
    its answer from a hypothesis, and go on. Each is an equation about `runFn` itself, so nothing is assumed about

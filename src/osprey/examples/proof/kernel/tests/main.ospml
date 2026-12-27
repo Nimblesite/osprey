@@ -18,6 +18,7 @@ main () =
     OpaqueTests::run ()
     QuotientTests::run ()
     ConversionTests::run ()
+    LimitsTests::run ()
     StringTests::run ()
     TrustTests::run ()
     StructureEtaTests::run ()

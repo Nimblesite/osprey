@@ -1,10 +1,13 @@
 //! [PROOF-COVERAGE-RUST] Function definitions in Rust source: free functions,
 //! impl and trait methods with bodies, in nested modules too. Test code
 //! (`#[cfg(test)]`, `#[test]`) is not product code and is not counted; nested
-//! functions and closures count as part of the function that holds them.
+//! functions and closures count as part of the function that holds them. What
+//! stands outside every function, such as types and constants, is counted too.
 
 use crate::report::code_lines;
 use syn::punctuated::Punctuated;
+use syn::spanned::Spanned;
+use syn::visit::{self, Visit};
 use syn::{Attribute, ImplItem, Item, Token, TraitItem};
 
 /// One Rust function definition.
@@ -32,6 +35,8 @@ pub struct Parsed {
     pub functions: Vec<Definition>,
     /// Every non-test `mod name;` it declares.
     pub modules: Vec<ModuleFile>,
+    /// Its code lines outside every function and outside its tests.
+    pub outside: u64,
 }
 
 /// Every function and child module file `source` declares.
@@ -44,8 +49,62 @@ pub fn parse(source: &str) -> Result<Parsed, String> {
     if !is_test(&file.attrs) {
         let lines: Vec<&str> = source.lines().collect();
         items(&file.items, &[], &lines, &mut parsed);
+        let mut tests = Tests::default();
+        tests.visit_file(&file);
+        let product = lines.iter().enumerate().filter(|(at, _)| !tests.hold(*at));
+        let inside = parsed.functions.iter().map(|f| f.lines).sum();
+        parsed.outside = code_lines(product.map(|(_, line)| *line)).saturating_sub(inside);
     }
     Ok(parsed)
+}
+
+/// The lines of a file that are its tests, each item as `first..end`.
+#[derive(Default)]
+struct Tests(Vec<std::ops::Range<usize>>);
+
+impl Tests {
+    fn hold(&self, line: usize) -> bool {
+        self.0.iter().any(|item| item.contains(&line))
+    }
+
+    fn note(&mut self, attrs: &[Attribute], item: proc_macro2::Span) {
+        if is_test(attrs) {
+            self.0
+                .push(item.start().line.saturating_sub(1)..item.end().line);
+        }
+    }
+}
+
+impl<'ast> Visit<'ast> for Tests {
+    fn visit_item(&mut self, item: &'ast Item) {
+        self.note(attributes(item), item.span());
+        visit::visit_item(self, item);
+    }
+
+    fn visit_impl_item_fn(&mut self, item: &'ast syn::ImplItemFn) {
+        self.note(&item.attrs, item.span());
+    }
+
+    fn visit_item_fn(&mut self, _whole: &'ast syn::ItemFn) {}
+}
+
+fn attributes(item: &Item) -> &[Attribute] {
+    match item {
+        Item::Const(i) => &i.attrs,
+        Item::Enum(i) => &i.attrs,
+        Item::ExternCrate(i) => &i.attrs,
+        Item::Fn(i) => &i.attrs,
+        Item::ForeignMod(i) => &i.attrs,
+        Item::Impl(i) => &i.attrs,
+        Item::Macro(i) => &i.attrs,
+        Item::Mod(i) => &i.attrs,
+        Item::Static(i) => &i.attrs,
+        Item::Struct(i) => &i.attrs,
+        Item::Trait(i) => &i.attrs,
+        Item::Type(i) => &i.attrs,
+        Item::Use(i) => &i.attrs,
+        _ => &[],
+    }
 }
 
 fn items(list: &[Item], nesting: &[String], lines: &[&str], parsed: &mut Parsed) {
@@ -134,7 +193,6 @@ fn type_name(ty: &syn::Type) -> String {
 /// Code lines from the signature (not its attributes or docs) to the body's
 /// closing brace.
 fn measure(prefix: &str, sig: &syn::Signature, body: &syn::Block, lines: &[&str]) -> Definition {
-    use syn::spanned::Spanned;
     let ident = &sig.ident;
     let first = sig.span().start().line.saturating_sub(1);
     let last = body.brace_token.span.close().end().line;
@@ -147,7 +205,7 @@ fn measure(prefix: &str, sig: &syn::Signature, body: &syn::Block, lines: &[&str]
 
 /// Whether `attrs` mark test-only code: `#[test]`, or a `cfg` that holds only
 /// under `test` (`test`, or `all(..)` with such a member).
-fn is_test(attrs: &[Attribute]) -> bool {
+pub(crate) fn is_test(attrs: &[Attribute]) -> bool {
     attrs.iter().any(|attr| {
         let path = attr.path();
         path.is_ident("test")

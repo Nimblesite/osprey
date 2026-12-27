@@ -29,16 +29,16 @@ const planted = [
     to: '\\rule => rule.ruleCtor == name && name != "And.intro")' },
   { what: 'every term headed by a name with one beginning is equal to anything',
     file: 'reduce.ospml',
-    from: 'proofs) = match structural (env, context, left, right, proofs)\n',
-    to: `proofs) = match startsWith (headName left, "inst") || structural (env, context, left, right, proofs)\n` },
+    from: 'proofs) = structural (env, context, left, right, proofs) ||',
+    to: 'proofs) = startsWith (headName left, "inst") || structural (env, context, left, right, proofs) ||' },
   { what: 'the name that equality rule reads',
     file: 'reduce.ospml',
-    from: '    (** Structure η derives projections only',
+    from: '    structural (env, context, left, right, proofs) = match left\n',
     to: `    headName (term) = match (Terms::spine term).spineHead
         Const name _ => name
         _ => ""
 
-    (** Structure η derives projections only` },
+    structural (env, context, left, right, proofs) = match left\n` },
   { what: 'a theorem accepted without its proof',
     file: 'checked.ospml',
     from: '    proven (env, decl, value) = match Infer::check (env, [], value, decl.ty)\n        Success _ => Environment::add (env, decl)\n        Error message => Error(message = message)\n',

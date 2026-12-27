@@ -1,0 +1,43 @@
+namespace proof
+
+(** η for checked non-recursive structures, consulted by `Reduce` for a node
+    the structural comparison leaves unsettled ([PROOF-KERNEL-THEORY]). *)
+module StructureEta
+    (** Structure η derives projections only from checked constructor and
+        family metadata, and compares well-typed terms of the same type.
+        Implements [PROOF-KERNEL-THEORY]. *)
+    export equal (env, context, other, constructed, proofs) = headed (env, context, other, constructed, proofs, Terms::spine (Reduce::contextual (env, context, constructed)))
+
+    headed (env, context, other, constructed, proofs, spine) = match spine.spineHead
+        Const name _ => match Environment::find (env, name)
+            Success decl => ofConstructor (env, context, other, constructed, proofs, spine.spineArgs, decl.name, decl.body)
+            Error _ => false
+        _ => false
+
+    ofConstructor (env, context, other, constructed, proofs, args, name, body) = match body
+        Constructor ctor => match ctor.ctorParams >= 0 && ctor.ctorFields >= 0 && listLength args == satAdd ctor.ctorParams ctor.ctorFields
+            false => false
+            true => match Environment::find (env, ctor.ctorFamily)
+                Success family => ofFamily (env, context, other, constructed, proofs, args, name, ctor, family.body)
+                Error _ => false
+        _ => false
+
+    ofFamily (env, context, other, constructed, proofs, args, name, ctor, body) = match body
+        TypeFormer family => match family.familyCtors
+            [only] => only == name && family.familyParams == ctor.ctorParams && family.familyIndices == 0 && !family.familyRecursive && !family.familyReflexive && ofTypes (env, context, other, constructed, proofs, ctor.ctorFamily, Terms::suffix (args, ctor.ctorParams))
+            _ => false
+        _ => false
+
+    ofTypes (env, context, other, constructed, proofs, family, fields) = match Infer::inferOnly (env, context, other)
+        Error _ => false
+        Success expected => match Infer::inferOnly (env, context, constructed)
+            Error _ => false
+            Success found => Reduce::conversion (env, context, found, expected, proofs) && ofFields (env, context, other, proofs, family, fields, 0)
+
+    ofFields (env, context, other, proofs, family, fields, index) = match fields
+        [] => true
+        [field, ...rest] => ofProjection (env, context, field, Terms::proj (family, index, other), proofs) && ofFields (Environment::deeper env, context, other, proofs, family, rest, satAdd index 1)
+
+    ofProjection (env, context, field, projected, proofs) = match Infer::inferOnly (env, context, projected)
+        Success _ => Reduce::conversion (env, context, field, projected, proofs)
+        Error _ => false

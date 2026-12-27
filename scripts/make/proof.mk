@@ -258,7 +258,10 @@ PROOF_LEMMAS := target/proof/lemmas
 with_proofs = cd $(PROOF_TOOLS) && PROOF_GUARD_LEMMAS="$(abspath $(PROOF_LEMMAS))" LEAN_PATH="$(abspath target/proof/$(1)):$$(lake env printenv LEAN_PATH)" bash $(abspath scripts/proof)
 
 # [PROOF-GUARD-TESTS] The guard refuses every planted fake, each for its own reason.
-.PHONY: _test_proof_guard
+.PHONY: _test_proof_guard _proof_list
+# Every proof by kind: generated from, about emitted IR, or only explanatory.
+_proof_list:
+	bash scripts/proof/proof-guard.sh --list
 _test_proof_guard:
 	bash scripts/proof/proof-guard.test.sh
 	cd $(PROOF_TOOLS) && bash $(abspath scripts/proof/proof-guard/audit.test.sh)
@@ -415,26 +418,20 @@ _audit_arc-counters: _test_gate_arc-ir-lean
 _audit_deadline-gc: _test_gate_deadline-ir-lean
 	$(call with_proofs,deadline-ir-lean/gc)/proof-guard.sh --audit _audit_deadline-gc EmittedDeadlineMod
 
-# [PROOF-COVERAGE] How much of the repository the proof kernel verifies: one JSON
-# report per workspace crate, the C runtime and each program a gate proves, in
-# target/proof/coverage (replacing any earlier reports), then the total and,
-# separately, the EMITTED IR figure. [PROOF-COVERAGE-IR] Emitted IR is measured
-# by the IR-to-Lean package itself (`ir_lean --coverage`), read through MLIR as
-# the proof gates read it.
-# [PROOF-COVERAGE-RATCHET] Each figure must equal its floor: below fails (the
-# share fell), above fails until the PR writes the new figure to the floor,
-# and verify-threshold-ratchet.mjs fails any floor lower than main's.
+# [PROOF-COVERAGE] How much of the repository is formally verified. One run of the score tool, from zero
+# [PROOF-COVERAGE-ONE-RUN]: it checks and breaks every proof itself, reads no result of a gate, and writes one JSON report
+# per unit to target/proof/coverage. Then each figure must equal its floor [PROOF-COVERAGE-RATCHET], and each theorem's label
+# its real type, worked out by the same check [PROOF-GUARD-KIND].
 PROOF_COVERAGE_DIR := target/proof/coverage
 PROOF_COVERAGE_FLOOR := coverage-thresholds.json
 PROOF_MLIR_BIN := $(or $(MLIR_BIN),$(patsubst %/,%,$(dir $(or $(shell command -v mlir-translate),/opt/homebrew/opt/llvm/bin/mlir-translate))))
 .PHONY: _test_proof_coverage _proof_coverage_tools _proof_coverage_reports _proof_coverage_record
 _test_proof_coverage: _proof_coverage_reports
 	target/release/proof-coverage-sum --ratchet $(PROOF_COVERAGE_FLOOR) $(PROOF_COVERAGE_DIR)
+	target/release/proof-coverage kinds
 
 _proof_coverage_reports: _proof_coverage_tools
-	@$(MKDIR) $(PROOF_COVERAGE_DIR)
-	./$(BIN) src/osprey/examples/proof/ir_lean --compile --quiet --no-warnings -o $(PROOF_COVERAGE_DIR)/ir_lean
-	target/release/proof-coverage repo --osprey "$(abspath $(BIN))" --ir-lean $(PROOF_COVERAGE_DIR)/ir_lean --mlir-bin "$(PROOF_MLIR_BIN)" --out $(PROOF_COVERAGE_DIR) > /dev/null
+	MLIR_BIN="$(PROOF_MLIR_BIN)" bash scripts/proof/score-run.sh "$(abspath $(BIN))" "$(abspath $(PROOF_COVERAGE_DIR))"
 
 # [COVERAGE-PER-PROJECT] Writes each project's measured figures into its node of
 # coverage-thresholds.json, so no figure is ever typed by hand.

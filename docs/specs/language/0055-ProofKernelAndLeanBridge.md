@@ -46,7 +46,18 @@ Under [PROOF-KERNEL-THEORY], declaration metadata is compared structurally, neve
 
 `[PROOF-KERNEL-ATTACK]` A change to the kernel's trusted modules comes with a test in `src/osprey/examples/proof/kernel/tests` that declares what a wrong version of the change would accept and checks that the kernel refuses it. `scripts/proof/kernel-change.mjs` compares the syntax trees of `kernel/src` with those of `main` and fails when one changed and the tests gained nothing. Whether the new test is a real attack stays a reviewer's question.
 
-`[PROOF-KERNEL-TOTAL]` The kernel is an Osprey program and so obeys [FAILURE-EXPLICIT](0004-TypeSystem.md#resultt-e--err-result): every rejection is a typed `Result` naming the declaration, the judgement and the two terms that failed to be definitionally equal. It must never panic, abort or exit. **Not met yet:** a deep enough term can still use up the stack and end the process. A literal power whose exponent is above 2^24 is left as it stands, so a proof that needs its value is refused with an ordinary error.
+`[PROOF-KERNEL-TOTAL]` The kernel is an Osprey program and so obeys [FAILURE-EXPLICIT](0004-TypeSystem.md#resultt-e--err-result): every rejection is a typed `Result` naming the declaration, the judgement and the two terms that failed to be definitionally equal. Bounds keep a deep or very large proof from running the stack out, so it gets such an answer too. `Limits` in `src/osprey/examples/proof/kernel/src/limits.ospml` holds the bounds:
+
+| What | At most |
+|---|---|
+| Nesting of a term, and judgements open inside one another | 1,000 |
+| Nodes of a term, a shared part counted at each use | 100,000,000 |
+| Nodes of the levels of one sort or constant | 5,000 |
+| Digits of a number, given or computed | 9,000 |
+| Bytes of a name or a string literal | 1,000 |
+| Entries of a list in an export | 1,000 |
+
+Past a bound the kernel refuses, or counts two terms as unequal, so a bound can lose a true proof and never admits a false one. A literal power whose exponent is above 2^24, or whose value has too many digits, is left as it stands. One exit remains: a kernel that runs out of memory stops with the runtime's message and status 71 ([MEM-REFUSED-STOP](../compiler/0018-MemoryManagement.md)). The kernel sets no time limit.
 
 `[PROOF-KERNEL-AXIOMS]` Each checked theorem records the axioms it depends on. The report of [PROOF-TRUST] lists them; Mathlib's are `propext`, `Quot.sound` and `Classical.choice`. The report gives names, so each of these three names means one thing: the kernel accepts an axiom of that name only with Lean's own statement, over the genuine `Iff`, `Eq`, `Quot` and `Nonempty`.
 

@@ -1,3 +1,8 @@
+/- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
+
+   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
+   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it, and none here is signed
+   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
 /- [IR-LEAN-ARC] Running compiled code on a 32-bit count that a theorem leaves open. Such a run stops
    where it compares, adds to or stores the count, because whether the count fits its word is not decided
    there. `run_to_word` runs up to that point and shows the word the run waits for; the facts below say
