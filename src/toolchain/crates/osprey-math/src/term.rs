@@ -97,11 +97,14 @@ fn negated_int64(term: Expr) -> Expr {
     }
 }
 
-/// Coerce a bare decimal integer literal `(expr, Float, Some(n))` to `Int64`
-/// when paired with an `Int64` peer (e.g. `0 <= n` or `min 0 n`).
-fn coerce_int64((expr, ty, int_lit): Val) -> (Expr, Ty) {
+/// Coerce a bare decimal integer literal `(expr, Float, Some(n))` to the
+/// integer type of its peer (e.g. `0 <= n` or `min 0 n`). An unsigned peer
+/// takes no negative literal.
+fn coerce_int((expr, ty, int_lit): Val, peer: Ty) -> (Expr, Ty) {
     match (ty, int_lit) {
-        (Ty::Float, Some(value)) => (Expr::Int(value), Ty::Int64),
+        (Ty::Float, Some(value)) if peer == Ty::Int64 || (peer == Ty::UInt64 && value >= 0) => {
+            (Expr::Int(value), peer)
+        }
         _ => (expr, ty),
     }
 }
@@ -289,7 +292,7 @@ impl Reader<'_> {
                 }
                 Ok((negated, Ty::Int64, None))
             }
-            Ty::Bool => Err(mismatch(place, ty, Ty::Float, "the operand of `-`")),
+            Ty::Bool | Ty::UInt64 => Err(mismatch(place, ty, Ty::Float, "the operand of `-`")),
         }
     }
 
@@ -368,7 +371,7 @@ impl Reader<'_> {
         op: PolyOp,
         expected: Option<Ty>,
     ) -> Typed<Expr> {
-        let numeric_hint = expected.filter(|ty| matches!(ty, Ty::Float | Ty::Int64));
+        let numeric_hint = expected.filter(|ty| matches!(ty, Ty::Float | Ty::Int64 | Ty::UInt64));
         let first_at = self.place();
         if !self.at_atom() || self.on_new_line() {
             self.same_line()?;
@@ -380,8 +383,8 @@ impl Reader<'_> {
             self.same_line()?;
             return Err(arity(place, op.name(), 2));
         }
-        let second_hint = if first.1 == Ty::Int64 {
-            Some(Ty::Int64)
+        let second_hint = if first.1.is_integer() {
+            Some(first.1)
         } else {
             numeric_hint
         };
@@ -393,7 +396,7 @@ impl Reader<'_> {
         let (a, b, ty) = resolve_poly_pair(first_at, second_at, op, first, second)?;
         let callee = match ty {
             Ty::Float => op.float_callee(),
-            Ty::Int64 => op.name(),
+            Ty::Int64 | Ty::UInt64 => op.name(),
             Ty::Bool => return Err(mismatch(first_at, ty, Ty::Float, op.name())),
         };
         self.uses_builtin(place, callee)?;
@@ -430,10 +433,10 @@ impl Reader<'_> {
     }
 
     fn number(&mut self, text: &str, expected: Option<Ty>) -> Result<Head, Refusal> {
-        if expected == Some(Ty::Int64) {
+        if let Some(integer) = expected.filter(|ty| ty.is_integer()) {
             let value = self.parse_int64(text, false)?;
             self.at += 1;
-            return Ok(Head::Value(Expr::Int(value), Ty::Int64, Some(value)));
+            return Ok(Head::Value(Expr::Int(value), integer, Some(value)));
         }
         let decimal = literal::decimal(text).or_else(|code| {
             let fix = match code {
@@ -500,15 +503,15 @@ impl Reader<'_> {
         left: Val,
         right: Val,
     ) -> Result<Val, Refusal> {
-        let (left, right) = if right.1 == Ty::Int64 {
-            (coerce_int64(left), (right.0, right.1))
+        let (left, right) = if right.1.is_integer() {
+            (coerce_int(left, right.1), (right.0, right.1))
         } else {
             ((left.0, left.1), (right.0, right.1))
         };
         let ((left, left_ty), (right, right_ty)) = (left, right);
         let op = match infix {
             Infix::Op(op) => op,
-            Infix::Unequal if matches!(left_ty, Ty::Bool | Ty::Int64) => Op::Ne,
+            Infix::Unequal if left_ty != Ty::Float => Op::Ne,
             Infix::Unequal => {
                 let fix = "Lean cannot decide `≠` between `Float` values; compare them with `!=`";
                 return Err(Refusal::at(Code::UnsupportedTerm, place, fix));
@@ -524,19 +527,19 @@ impl Reader<'_> {
                 ));
             }
         };
-        if left_ty == Ty::Int64 && matches!(op, Op::Add | Op::Sub | Op::Mul | Op::Div) {
+        if left_ty.is_integer() && matches!(op, Op::Add | Op::Sub | Op::Mul | Op::Div) {
             require(
                 place,
                 right_ty,
-                Ty::Int64,
+                left_ty,
                 &format!("an operand of `{}`", op.written().0),
             )?;
-            return self.combine_int64(place, op, left, right);
+            return self.combine_int64(place, op, left_ty, left, right);
         }
         let (operand, result) = match op {
             Op::Or | Op::And => (Ty::Bool, Ty::Bool),
             Op::Eq | Op::Ne => (left_ty, Ty::Bool),
-            Op::Lt | Op::Le | Op::Gt | Op::Ge if left_ty == Ty::Int64 => (Ty::Int64, Ty::Bool),
+            Op::Lt | Op::Le | Op::Gt | Op::Ge if left_ty.is_integer() => (left_ty, Ty::Bool),
             Op::Lt | Op::Le | Op::Gt | Op::Ge => (Ty::Float, Ty::Bool),
             Op::Add | Op::Sub | Op::Mul | Op::Div => (Ty::Float, Ty::Float),
         };
@@ -554,6 +557,7 @@ impl Reader<'_> {
         &mut self,
         place: (usize, usize),
         op: Op,
+        ty: Ty,
         left: Expr,
         right: Expr,
     ) -> Result<Val, Refusal> {
@@ -567,11 +571,7 @@ impl Reader<'_> {
         for builtin in helper_builtins(callee) {
             self.uses_builtin(place, builtin)?;
         }
-        Ok((
-            Expr::Call(callee.to_owned(), vec![left, right]),
-            Ty::Int64,
-            None,
-        ))
+        Ok((Expr::Call(callee.to_owned(), vec![left, right]), ty, None))
     }
 }
 
@@ -580,7 +580,7 @@ fn right_hint(infix: Infix, left_ty: Ty) -> Option<Ty> {
         Infix::Pow => Some(Ty::Float),
         Infix::Op(Op::Div) if left_ty == Ty::Float => Some(Ty::Float),
         Infix::Op(Op::And | Op::Or) => Some(Ty::Bool),
-        _ => (left_ty == Ty::Int64).then_some(Ty::Int64),
+        _ => left_ty.is_integer().then_some(left_ty),
     }
 }
 
@@ -591,17 +591,17 @@ fn resolve_poly_pair(
     first: Val,
     second: Val,
 ) -> Result<(Expr, Expr, Ty), Refusal> {
-    let (a, a_ty) = if second.1 == Ty::Int64 {
-        coerce_int64(first)
+    let (a, a_ty) = if second.1.is_integer() {
+        coerce_int(first, second.1)
     } else {
         (first.0, first.1)
     };
-    let (b, b_ty) = if a_ty == Ty::Int64 {
-        coerce_int64(second)
+    let (b, b_ty) = if a_ty.is_integer() {
+        coerce_int(second, a_ty)
     } else {
         (second.0, second.1)
     };
-    if !matches!(a_ty, Ty::Float | Ty::Int64) {
+    if a_ty == Ty::Bool {
         return Err(Refusal::at(
             Code::TypeMismatch,
             first_at,

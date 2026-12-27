@@ -1007,6 +1007,7 @@ dependencies = [
  "num-traits",
  "osprey-ast",
  "osprey-debug",
+ "osprey-math",
  "osprey-syntax",
  "osprey-types",
 ]

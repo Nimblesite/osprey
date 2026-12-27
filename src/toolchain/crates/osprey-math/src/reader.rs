@@ -137,6 +137,7 @@ impl<'a> Reader<'a> {
             Some("Float") => Ty::Float,
             Some("Bool") => Ty::Bool,
             Some("Int64") => Ty::Int64,
+            Some("UInt64") => Ty::UInt64,
             other => {
                 let found = other.map_or_else(|| "this".to_owned(), |name| format!("`{name}`"));
                 let fix = format!(

@@ -12,6 +12,7 @@ mod names;
 mod read;
 mod reader;
 mod refusal;
+mod rust;
 mod settle;
 mod term;
 
@@ -33,6 +34,23 @@ pub fn generate(file: impl AsRef<std::path::Path>, source: &str) -> Result<Strin
     let tokens = lex::lex(source)?;
     let stem = name.strip_suffix(".lean").unwrap_or(&name);
     let module = read::read(stem, &tokens)?;
+    rust::osprey_can_hold(&module)?;
     let written = settle::settled(&name, &module);
     Ok(emit::emit(&name, &module, &written))
+}
+
+/// Generate the Rust module for one Lean math source: the compiler's own
+/// arithmetic, built into the crate that uses it ([MATH-CODE-RUST]).
+///
+/// # Errors
+/// The first refusal of [MATH-CODE-REFUSALS], or a definition that holds a
+/// `Float`; nothing is generated.
+pub fn generate_rust(file: impl AsRef<std::path::Path>, source: &str) -> Result<String, Refusal> {
+    let name = file
+        .as_ref()
+        .file_name()
+        .map_or_else(Default::default, |name| name.to_string_lossy());
+    let tokens = lex::lex(source)?;
+    let stem = name.strip_suffix(".lean").unwrap_or(&name);
+    rust::emit(&name, &read::read(stem, &tokens)?)
 }
