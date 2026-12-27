@@ -120,11 +120,11 @@ fn answers(definition: &str) -> Option<Vec<(String, String)>> {
     let mut found = Vec::new();
     for (part, other) in others(answer)? {
         found.push((format!("everywhere{part}"), broken(&other)));
-        found.extend(number.iter().flat_map(|number| {
-            POINTS.iter().map(|point| {
-                let change = format!("if {number} == {point} then {other} else whole");
-                (format!("at-{point}{part}"), broken(&change))
-            })
+        let points = POINTS.iter().filter(|_| number.is_some());
+        found.extend(points.map(|point| {
+            let number = number.unwrap_or_default();
+            let change = format!("if {number} == {point} then {other} else whole");
+            (format!("at-{point}{part}"), broken(&change))
         }));
     }
     Some(found)
