@@ -11,3 +11,6 @@ workspace = true
 
 # No compiler crate: the compiler's own crates build their proven code with this one.
 [dependencies]
+
+[dev-dependencies]
+serde_json.workspace = true

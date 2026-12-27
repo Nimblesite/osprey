@@ -8,9 +8,9 @@ paths:
   - "src/toolchain/website/**"
 ---
 
-# Documentation and website
+🚨 **[INVARIANT: WHAT MAKES A PROOF REAL](../../docs/specs/tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-)** 🚨
 
-⛔ **[PROVE REAL BEHAVIOUR OR GET OUT](../../AGENTS.md#-warning-prove-real-behaviour-or-get-out-)** ⛔
+# Documentation and website
 
 - **Spec IDs:** hierarchical slugs (`[GROUP-TOPIC-DETAIL]`), ❌ numbers; cite in code (`// Implements [PARSER-EFFECTS-HANDLE]`) and tests. On disagreement, fix the stale source
 - Prose wraps naturally. ❌ ASCII art: [typeDiagram](https://typediagram.dev/docs/language-reference.html) for data types, mermaid otherwise

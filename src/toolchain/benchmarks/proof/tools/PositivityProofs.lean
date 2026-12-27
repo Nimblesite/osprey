@@ -1,7 +1,7 @@
-/- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
+/- ⚠️⚠️⚠️ CONSTRUCTED, NOT YET PROVEN ⚠️⚠️⚠️
 
    Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it, and none here is signed
+   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it
    ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
 import positivity
 import PositivityFacts
@@ -11,8 +11,10 @@ import PositivityFacts
   ([EFFECTS-DIV-POSITIVITY], [CORRECT-BY-CONSTRUCTION], [MATH-CODE-TREE]). The compiler's build writes these functions
   from the `positivity.lean` that this file imports. What a type writes, takes and leads to is said here again as
   relations, with no search order, no list of what was seen and no end to the search. Trusted: Lean, the generator, the
-  Rust compiler, that each map names a key once, which `BTreeMap` holds, and that `Positivity` fills the three maps from
-  the program's declarations and asks with `handedPlaces` of the same maps.
+  Rust compiler, that `Map` is what
+  `BTreeMap<String, _>` is: both hold their names in rising order and each once ([MATH-CODE-TREE-MAP]), and Lean and Rust
+  put two texts in the same order, and that `Positivity` fills the three maps from the program's
+  declarations and asks with `handedPlaces` of the same maps.
 -/
 
 namespace types.PositivityProofs
@@ -24,20 +26,20 @@ theorem names_are_the_written_ones (ty : Ty) (name : String) : name ∈ namesIn 
   named ty name
 
 section
-variable {written : List (String × List Ty)} {parameters : List (String × List String)} {owners : List (String × String)}
+variable {written : Map (List Ty) none} {parameters : Map (List String) none} {owners : Map String none}
 
 /-- With the parameters that are handed on known, the names found are exactly the ones that a type hands to its functions.
     If this is false: a type left of an arrow is overlooked, or one that is only returned counts as handed on. -/
-theorem taken_follows_the_places (parameters : List (String × List String)) (places : List Place) (ty : Ty) (name : String) :
+theorem taken_follows_the_places (parameters : Map (List String) none) (places : List Place) (ty : Ty) (name : String) :
     name ∈ takenBy parameters places ty ↔ TakesBy parameters places ty name :=
   taken places ty name
 
 /-- Every parameter that a declaration hands to a stored function, given the ones found, is among the ones found.
     If this is false: the search stops too early, and a parameter handed on through a second declaration is overlooked. -/
-theorem no_handed_place_is_missing (written : List (String × List Ty)) (parameters : List (String × List String)) :
+theorem no_handed_place_is_missing (written : Map (List Ty) none) (parameters : Map (List String) none) :
     Settled written parameters (handedPlaces written parameters) :=
   fun entry known parameter listed body declares takes => grown_closed _ _ _
-    ((everyPlace_iff _).mpr ⟨entry, known, parameter, listed, rfl⟩) ((handsOn_iff _ _ _).mpr ⟨body, declares, takes⟩)
+    ((everyPlace_iff ..).mpr ⟨entry, known, parameter, listed, rfl⟩) ((handsOn_iff _ _ _).mpr ⟨body, declares, takes⟩)
 
 private theorem more {one two : List Place} (all : ∀ place ∈ one, place ∈ two) {ty x} (h : TakesBy parameters one ty x) :
     TakesBy parameters two ty x := by
@@ -73,12 +75,12 @@ private theorem grown_least (all places others : List Place)
 
 /-- Any other list of parameters that has every one handed on has all that the search found: it finds none too many.
     If this is false: a harmless generic record counts as one that hands its argument on, and a total call is refused. -/
-theorem no_place_is_found_in_vain (written : List (String × List Ty)) (parameters : List (String × List String))
+theorem no_place_is_found_in_vain (written : Map (List Ty) none) (parameters : Map (List String) none)
     (others : List Place)
     (settled : Settled written parameters others) :
     ∀ place ∈ handedPlaces written parameters, place ∈ others := by
   refine grown_least _ _ _ (fun place known hands => ?_) (by simp)
-  obtain ⟨entry, inside, parameter, listed, rfl⟩ := (everyPlace_iff _).mp known
+  obtain ⟨entry, inside, parameter, listed, rfl⟩ := (everyPlace_iff ..).mp known
   obtain ⟨body, declares, takes⟩ := (handsOn_iff _ _ _).mp hands
   exact settled entry inside parameter listed body declares takes
 
@@ -179,7 +181,7 @@ theorem reach_is_what_names_lead_to (names : List String) (other : String) :
 
 /-- What the checker follows from some names has their declared types, and each one that a type in it leads to.
     If this is false: the search stops too early, and a cycle through one more declaration is overlooked. -/
-theorem reach_goes_all_the_way (written : List (String × List Ty)) (owners : List (String × String)) (names : List String) :
+theorem reach_goes_all_the_way (written : Map (List Ty) none) (owners : Map String none) (names : List String) :
     (∀ name ∈ names, owner written owners name ∈ reach written owners [] names) ∧
       ∀ one ∈ reach written owners [] names, ∀ ty ∈ declared written one, ∀ inner ∈ namesIn ty,
         owner written owners inner ∈ reach written owners [] names := by
@@ -189,7 +191,7 @@ theorem reach_goes_all_the_way (written : List (String × List Ty)) (owners : Li
 
 /-- Any other list that has all of those has every type that the checker follows: it follows none too many.
     If this is false: a type that has nothing to do with the call is held against it, and a total call is refused. -/
-theorem reach_goes_no_further (written : List (String × List Ty)) (owners : List (String × String))
+theorem reach_goes_no_further (written : Map (List Ty) none) (owners : Map String none)
     (names others : List String) (start : ∀ name ∈ names, owner written owners name ∈ others)
     (closed : ∀ one ∈ others, ∀ ty ∈ declared written one, ∀ inner ∈ namesIn ty, owner written owners inner ∈ others) :
     ∀ one ∈ reach written owners [] names, one ∈ others := by
@@ -200,21 +202,17 @@ theorem reach_goes_no_further (written : List (String × List Ty)) (owners : Lis
   | next leads declares writes ih =>
     exact closed _ (ih ((reach_is_what_names_lead_to names _).mpr ⟨name, given, leads⟩)) _ declares _ ((named _ _).mpr writes)
 
-private theorem lookup_mem {α} {entries : List (String × α)} {name value} (h : entries.lookup name = some value) :
-    (name, value) ∈ entries := by
-  obtain ⟨before, after, rfl, _⟩ := List.lookup_eq_some_iff.mp h; simp
-
-private theorem lookup_none {α} {entries : List (String × α)} {name} (h : entries.lookup name = none) :
-    name ∉ entries.map (·.1) := by
+private theorem lookup_none {α} {map : Map α none} {name} (h : map.lookup name = none) :
+    name ∉ map.entries.map (·.1) := by
   intro inside
   obtain ⟨entry, known, rfl⟩ := List.mem_map.mp inside
   simpa using List.lookup_eq_none_iff.mp h entry known
 
 /-- A declared type has the types that its own declaration writes, and any other name has none.
     If this is false: the checker judges a type by another one's declaration. -/
-theorem declared_is_its_own (written : List (String × List Ty)) (name : String) :
-    (name ∈ written.map (·.1) → (name, declared written name) ∈ written) ∧
-      (name ∉ written.map (·.1) → declared written name = []) := by
+theorem declared_is_its_own (written : Map (List Ty) none) (name : String) :
+    (name ∈ written.entries.map (·.1) → (name, declared written name) ∈ written.entries) ∧
+      (name ∉ written.entries.map (·.1) → declared written name = []) := by
   unfold declared
   cases h : written.lookup name with
   | some types => have := lookup_mem h; exact ⟨fun _ => this, fun no => absurd (List.mem_map_of_mem this) no⟩
@@ -222,9 +220,9 @@ theorem declared_is_its_own (written : List (String × List Ty)) (name : String)
 
 /-- The same of its type parameters.
     If this is false: an argument is held against a parameter of another declaration. -/
-theorem parameters_are_its_own (parameters : List (String × List String)) (name : String) :
-    (name ∈ parameters.map (·.1) → (name, parametersOf parameters name) ∈ parameters) ∧
-      (name ∉ parameters.map (·.1) → parametersOf parameters name = []) := by
+theorem parameters_are_its_own (parameters : Map (List String) none) (name : String) :
+    (name ∈ parameters.entries.map (·.1) → (name, parametersOf parameters name) ∈ parameters.entries) ∧
+      (name ∉ parameters.entries.map (·.1) → parametersOf parameters name = []) := by
   unfold parametersOf
   cases h : parameters.lookup name with
   | some names => have := lookup_mem h; exact ⟨fun _ => this, fun no => absurd (List.mem_map_of_mem this) no⟩
@@ -233,10 +231,10 @@ theorem parameters_are_its_own (parameters : List (String × List String)) (name
 /-- A declared type stands for itself, also when a union reuses its name for a variant. A variant stands for its union, and any
     other name for itself.
     If this is false: a cycle through a variant's name is overlooked, or a type is taken for a union that reuses its name. -/
-theorem owner_is_the_declaration (written : List (String × List Ty)) (owners : List (String × String)) (name : String) :
-    (name ∈ written.map (·.1) → owner written owners name = name) ∧
-      (name ∉ written.map (·.1) → name ∈ owners.map (·.1) → (name, owner written owners name) ∈ owners) ∧
-      (name ∉ written.map (·.1) → name ∉ owners.map (·.1) → owner written owners name = name) := by
+theorem owner_is_the_declaration (written : Map (List Ty) none) (owners : Map String none) (name : String) :
+    (name ∈ written.entries.map (·.1) → owner written owners name = name) ∧
+      (name ∉ written.entries.map (·.1) → name ∈ owners.entries.map (·.1) → (name, owner written owners name) ∈ owners.entries) ∧
+      (name ∉ written.entries.map (·.1) → name ∉ owners.entries.map (·.1) → owner written owners name = name) := by
   unfold owner
   cases h : written.lookup name with
   | some types =>
@@ -256,8 +254,8 @@ private theorem takenIn_has (places : List Place) (names : List String) (x : Str
 
 /-- A type can hand itself on exactly when one type that it leads to takes a type that leads back to it.
     If this is false: a type that knots itself through another one passes, or two harmless types are held against each other. -/
-theorem knots_through_one_holder (written : List (String × List Ty)) (parameters : List (String × List String))
-    (owners : List (String × String)) (places : List Place) (name : String) :
+theorem knots_through_one_holder (written : Map (List Ty) none) (parameters : Map (List String) none)
+    (owners : Map String none) (places : List Place) (name : String) :
     knots written parameters owners places name = true ↔
       ∃ holder ∈ reach written owners [] [name], ∃ ty ∈ declared written holder, ∃ taken ∈ takenBy parameters places ty,
         owner written owners name ∈ reach written owners [] [taken] := by
@@ -273,8 +271,8 @@ theorem knots_through_one_holder (written : List (String × List Ty)) (parameter
 /-- A call through a stored function carries `div` exactly when one type that it takes leads back to its record or to `any`, or
     one that it names can hand itself on.
     If this is false: a call that never returns is called total, or a total call is refused. -/
-theorem call_knots_through_one_type (written : List (String × List Ty)) (parameters : List (String × List String))
-    (owners : List (String × String)) (places : List Place) (constructor : String) (field : Ty) :
+theorem call_knots_through_one_type (written : Map (List Ty) none) (parameters : Map (List String) none)
+    (owners : Map String none) (places : List Place) (constructor : String) (field : Ty) :
     callKnots written parameters owners places constructor field = true ↔
       (∃ taken ∈ takenBy parameters places field, owner written owners constructor ∈ reach written owners [] [taken] ∨
         "any" ∈ reach written owners [] [taken]) ∨

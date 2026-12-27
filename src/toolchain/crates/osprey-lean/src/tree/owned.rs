@@ -1,13 +1,13 @@
 //! Which parameters take their value instead of borrowing it: the ones a definition hands back, changed or not.
 
-use super::{loops, Def, Module, Op, Term, Ty};
+use super::{lists, loops, Def, Module, Op, Pattern, Term, Ty};
 
 /// Each such parameter, by definition and place. A definition that hands a parameter to one of these takes it by value
 /// too, so the set grows until nothing changes.
 pub(super) fn parameters(module: &Module) -> Vec<(String, usize)> {
     let looping = module.defs.iter().flat_map(|def| {
-        let places = loops::changing(def).unwrap_or_default().into_iter();
-        places.filter_map(|place| {
+        let places = loops::changing(def).unwrap_or_else(|| replaced(def));
+        places.into_iter().filter_map(|place| {
             let (_, ty) = def.params.get(place)?;
             (!ty.copied()).then(|| (def.name.clone(), place))
         })
@@ -21,6 +21,41 @@ pub(super) fn parameters(module: &Module) -> Vec<(String, usize)> {
         if found.len() == before {
             return found;
         }
+    }
+}
+
+/// The parameters that a walk along a list gives a value nobody else holds long enough to borrow it from.
+fn replaced(def: &Def) -> Vec<usize> {
+    let Some(walk) = lists::walk(def) else {
+        return Vec::new();
+    };
+    let mut places: Vec<usize> = walk
+        .changes(def)
+        .into_iter()
+        .filter(|(place, new)| {
+            let param = def.params.get(*place).map(|(name, _)| name);
+            !matches!(new, Term::Text(_))
+                && !matches!((new, param), (Term::Name(rest), Some(param)) if is_rest(walk.step, param, rest))
+        })
+        .map(|(place, _)| place)
+        .collect();
+    places.sort_unstable();
+    places.dedup();
+    places
+}
+
+/// Whether `term` calls what is left of the list `param` by the name `rest`.
+fn is_rest(term: &Term, param: &str, rest: &str) -> bool {
+    let inside = |term: &Term| is_rest(term, param, rest);
+    match term {
+        Term::Match(value, arms) => arms.iter().any(|(pattern, arm)| {
+            let taken = matches!(value.as_ref(), Term::Name(name) if name == param);
+            let named = matches!(pattern, Pattern::Cons(_, left) if matches!(left.as_ref(), Pattern::Name(name) if name == rest));
+            (taken && named) || inside(arm)
+        }),
+        Term::If(_, yes, no) => inside(yes) || inside(no),
+        Term::Let(_, _, body) | Term::Binary(_, _, body) => inside(body),
+        _ => false,
     }
 }
 

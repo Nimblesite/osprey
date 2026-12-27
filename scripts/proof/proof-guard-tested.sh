@@ -106,7 +106,7 @@ evidence_lines() {
   while IFS='|' read -r name kind a b c; do
     if [ -z "$(file_of "$name")" ]; then say "evidence.txt answers '$name', which owed.txt does not have"; continue; fi
     case "$kind" in
-      proved) if head -10 "$a" 2> /dev/null | grep -F 'FOR EXPLANATORY VALUE ONLY' > /dev/null; then say "$name: $a says that it only explains, so it answers for nothing"; continue; fi
+      proved) if head -10 "$a" 2> /dev/null | grep -E 'FOR EXPLANATORY VALUE ONLY|CONSTRUCTED, NOT YET PROVEN|IR PROOF, NOT COUNTED YET' > /dev/null; then say "$name: $a says that it only explains, so it answers for nothing"; continue; fi
         case "$(awk -F'|' -v path="$a" '$1 == path { print ($2 == "proof" && $3 ~ /\.md$/ ? "shown" : $2); exit }' "$work/manifest")" in
           proof | replays | kani) if proof_is_about "$name" "$a"; then echo "$name" >> "$work/answered"; fi ;;
           *) say "$name: manifest.txt ties no proof '$a' to shipped code" ;; esac ;;

@@ -153,6 +153,30 @@ fn generated_code_counts_when_it_runs_and_no_break_of_it_goes_unnoticed() {
     assert_eq!(field(&measured(&repo), "verified_lines"), 0);
 }
 
+/// [PROOF-GUARD-ASSUMES] A rule that answers `true` makes an assumption true only
+/// where shipped code asks it.
+#[test]
+fn an_assumption_about_a_rule_that_nothing_calls_scores_nothing() {
+    let repo = package();
+    let assume = |rule: &str| {
+        let lines = format!(
+            "{}assumes\tkeeps\tok\ttiny.Math.{rule} a = true\ttiny.Math.{rule}\n",
+            ANSWER.replace("tiny.Math.helper", "tiny.Math.helper\ttiny.Math.uncalled")
+        );
+        std::fs::write(repo.join("target/proof/answers/MathProofs.answer"), lines)
+            .expect("write the answer");
+        sign(&repo, RUN);
+        measured(&repo)
+    };
+    let asked = assume("helper");
+    assert_eq!(function(&asked, "through").1.len(), 1, "{asked}");
+    let idle = assume("uncalled");
+    assert_eq!(function(&idle, "through"), (1, Vec::new()));
+    assert_eq!(function(&idle, "helper"), (1, Vec::new()));
+    // The theorem beside it assumes nothing and keeps its place.
+    assert_eq!(function(&idle, "twice").1.len(), 1, "{idle}");
+}
+
 #[test]
 fn a_definition_that_nobody_can_break_stops_the_measure() {
     let repo = package();

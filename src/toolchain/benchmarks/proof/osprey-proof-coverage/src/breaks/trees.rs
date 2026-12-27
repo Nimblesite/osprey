@@ -12,6 +12,8 @@ enum Kind {
     List(Box<Kind>),
     Option(Box<Kind>),
     Pair(Box<Kind>, Box<Kind>),
+    /// `Map T before` ([MATH-CODE-TREE-MAP]), and whether it is a whole map, with nothing before it.
+    Map(Box<Kind>, bool),
     /// An `inductive` of the source or of one that it imports.
     Own(String),
 }
@@ -99,6 +101,10 @@ fn read(text: &str) -> Option<Kind> {
     }
     match text.split_once(' ') {
         Some(("List", item)) => Some(Kind::List(Box::new(read(item)?))),
+        Some(("Map", rest)) => {
+            let (item, before) = rest.rsplit_once(' ')?;
+            Some(Kind::Map(Box::new(read(item)?), before == "none"))
+        }
         Some(("Option", item)) => Some(Kind::Option(Box::new(read(item)?))),
         Some(_) => None,
         None => Some(match text {
@@ -137,6 +143,7 @@ fn small(trees: &[Tree], kind: &Kind) -> Option<String> {
         Kind::Text => "\"\"".to_owned(),
         Kind::List(_) => "[]".to_owned(),
         Kind::Option(_) => "none".to_owned(),
+        Kind::Map(..) => ".empty".to_owned(),
         Kind::Pair(left, right) => {
             format!("({}, {})", small(trees, left)?, small(trees, right)?)
         }
@@ -179,6 +186,15 @@ fn other(trees: &[Tree], kind: &Kind, value: &str) -> Option<String> {
             let one = small(trees, item)?;
             format!("(match {value} with | none => some {one} | some _ => none)")
         }
+        // Only a whole map can be given an entry: behind an unknown name nothing says which one may stand.
+        Kind::Map(item, whole) => {
+            let none = match (whole, small(trees, item)?) {
+                (true, one) => format!(".entry \"\" {one} trivial .empty"),
+                (false, _) => ".empty".to_owned(),
+            };
+            let one = other(trees, item, "one")?;
+            format!("(match {value} with | .empty => {none} | .entry name one behind rest => .entry name {one} behind rest)")
+        }
         Kind::Pair(left, _) => format!(
             "({}, {value}.2)",
             other(trees, left, &format!("{value}.1"))?
@@ -216,6 +232,7 @@ fn holds(trees: &[Tree], kind: &Kind, value: &str, point: u32) -> Option<String>
             let inner = holds(trees, item, "one", point)?;
             format!("({value}.any fun one => {inner})")
         }
+        Kind::Map(..) => format!("({value}.entries.any fun one => one.1 == \"{point}\")"),
         Kind::Pair(left, right) => holds(trees, left, &format!("{value}.1"), point)
             .or_else(|| holds(trees, right, &format!("{value}.2"), point))?,
         Kind::Own(name) => {

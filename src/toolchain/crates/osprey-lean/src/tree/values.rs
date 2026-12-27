@@ -1,7 +1,7 @@
 //! Writes the terms of a tree source as Rust expressions.
 
 use super::emit::{functions_last, Lines};
-use super::types::{binder, item_of, mentions, Cx, Held, Scope};
+use super::types::{binder, mentions, Cx, Held, Scope};
 use super::{lists, refused, Def, Op, Pattern, Term, Ty};
 use crate::refusal::Refusal;
 use crate::rust_names::spelled;
@@ -19,17 +19,6 @@ impl Cx<'_> {
                 None => Err(refused(self.def, format_args!("`{name}` is not known"))),
             },
             Term::Text(text) => Ok(format!("{text:?}")),
-            Term::Pair(first, second) => {
-                let Ty::Pair(left, right) = ty else {
-                    return Err(refused(self.def, "a pair stands where none is expected"));
-                };
-                let scope = &scope.beside([first.as_ref(), second.as_ref()]);
-                let (first, second) = (
-                    self.borrow(scope, first, left)?,
-                    self.borrow(scope, second, right)?,
-                );
-                Ok(format!("({first}, {second})"))
-            }
             other => Ok(format!("&{}", self.own(scope, other, ty)?)),
         }
     }
@@ -64,9 +53,16 @@ impl Cx<'_> {
             Term::If(..) | Term::Let(..) | Term::Match(..) => {
                 let mut out = Lines::default();
                 self.nested(scope, term, ty, &mut out)?;
-                Ok(match term {
-                    Term::Let(..) => format!("{{\n{}\n}}", out.0.join("\n")),
-                    _ => out.0.join("\n"),
+                // A pair is taken apart by a `let` too.
+                let several = match term {
+                    Term::Match(_, arms) => matches!(arms.as_slice(), [(Pattern::Pair(..), _)]),
+                    other => matches!(other, Term::Let(..)),
+                };
+                let text = out.0.join("\n");
+                Ok(if several {
+                    format!("{{\n{text}\n}}")
+                } else {
+                    text
                 })
             }
             Term::Function(..) => Err(refused(self.def, "a function is only an argument")),
@@ -101,28 +97,24 @@ impl Cx<'_> {
             (_, Ty::Word | Ty::Bool) => format!("*{rust}"),
             (Held::Boxed, _) => format!("(**{rust}).clone()"),
             (Held::Param, Ty::Text) => format!("{rust}.to_owned()"),
-            (Held::Param, Ty::List(_)) if ty.named_values().is_none() => format!("{rust}.to_vec()"),
+            (Held::Param, Ty::List(_)) => format!("{rust}.to_vec()"),
             _ => format!("{rust}.clone()"),
         })
     }
 
     fn list(&self, scope: &Scope, items: &[Term], ty: &Ty) -> Result<String, Refusal> {
+        if let (Ty::Map(_), []) = (ty, items) {
+            return Ok("BTreeMap::new()".to_owned());
+        }
         let Ty::List(item) = ty else {
             return Err(refused(self.def, "a list stands where none is expected"));
         };
         let scope = &scope.beside(items);
         let owned = items.iter().map(|term| self.own(scope, term, item));
         let owned = owned.collect::<Result<Vec<_>, _>>()?.join(", ");
-        Ok(match (ty.named_values(), items) {
-            (Some(_), []) => "BTreeMap::new()".to_owned(),
-            (Some(_), [_]) => format!("BTreeMap::from([{owned}])"),
-            (Some(_), _) => {
-                let why =
-                    "it writes several named values in one list, which is a sorted map in Rust";
-                return Err(refused(self.def, why));
-            }
-            (None, []) => "Vec::new()".to_owned(),
-            (None, _) => format!("vec![{owned}]"),
+        Ok(match items {
+            [] => "Vec::new()".to_owned(),
+            _ => format!("vec![{owned}]"),
         })
     }
 
@@ -243,7 +235,8 @@ impl Cx<'_> {
             ("lookup", _) => Ok(format!("{}.cloned()", self.entry(scope, arguments)?)),
             ("contains", [list, item]) => {
                 let list_ty = typed(list)?;
-                let item_ty = item_of(&list_ty)
+                let item_ty = list_ty
+                    .item()
                     .ok_or_else(|| refused(self.def, "`contains` reads no list"))?;
                 let list = self.receiver(scope, list, &list_ty)?;
                 if item_ty.copied() {
@@ -286,7 +279,7 @@ impl Cx<'_> {
                 let name = self.borrow(scope, name, &Ty::Text)?;
                 Ok(format!("{entries}.get({name})"))
             }
-            _ => Err(refused(self.def, "`lookup` reads a list of named values")),
+            _ => Err(refused(self.def, "`lookup` reads a map")),
         }
     }
 
@@ -294,7 +287,7 @@ impl Cx<'_> {
     fn receiver(&self, scope: &Scope, term: &Term, ty: &Ty) -> Result<String, Refusal> {
         match term {
             Term::Name(name) => Ok(spelled(name)),
-            _ => self.own(scope, term, ty),
+            _ => Ok(operand(term, self.own(scope, term, ty)?)),
         }
     }
 
@@ -313,7 +306,7 @@ impl Cx<'_> {
                     let text = self.own(scope, term, &Ty::Bool)?;
                     Ok(match term {
                         Term::Binary(Op::Or | Op::And, ..) => format!("({text})"),
-                        _ => text,
+                        _ => operand(term, text),
                     })
                 };
                 Ok(format!("{} {symbol} {}", side(left)?, side(right)?))
@@ -328,11 +321,6 @@ impl Cx<'_> {
                     .collect();
                 Ok(format!("format!({})", given.join(", ")))
             }
-            Op::Append if ty.named_values().is_some() => Err(refused(
-                self.def,
-                "`++` joins lists of named values: each is a sorted map in Rust, where the later entry of a name wins \
-                 and in Lean the first does",
-            )),
             Op::Append if lists::nothing(right) => self.own(scope, left, ty),
             Op::Append => {
                 let scope = &scope.beside([left, right]);
@@ -351,7 +339,13 @@ impl Cx<'_> {
                     "{{\nlet mut longer = {start};\nlonger.{more};\nlonger\n}}"
                 ))
             }
-            Op::Cons => Err(refused(self.def, "`::` stands only in a walk along a list")),
+            Op::Cons => match ty.item() {
+                Some(entry) if ty.named_values().is_some() && lists::nothing(right) => {
+                    let entry = self.own(scope, left, &entry)?;
+                    Ok(format!("BTreeMap::from([{entry}])"))
+                }
+                _ => Err(refused(self.def, "`::` stands only in a walk along a list")),
+            },
         }
     }
 
@@ -406,10 +400,18 @@ impl Cx<'_> {
             Ok(if ty == Ty::Text && part {
                 format!("{}.as_str()", text.trim_start_matches('&'))
             } else {
-                text
+                operand(term, text)
             })
         };
         Ok(format!("{} {symbol} {}", side(left)?, side(right)?))
+    }
+}
+
+/// `text`, which says `term`, beside an operator or in front of a method: an `if` there would end the statement.
+fn operand(term: &Term, text: String) -> String {
+    match term {
+        Term::If(..) | Term::Let(..) | Term::Match(..) => format!("({text})"),
+        _ => text,
     }
 }
 

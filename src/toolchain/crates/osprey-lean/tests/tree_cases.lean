@@ -1,13 +1,15 @@
 /- [MATH-CODE-TREE-AGREES] Definitions that prove nothing and ship nowhere: each is a shape of Lean the tree target has
    to spell without changing its meaning, or a place where its reader could group or lay out a term differently from
    Lean. `trees-agree-with-lean.sh` runs them in Lean and in the generated Rust and compares every answer. -/
+import sorted_map
+
 namespace lean.TreeCases
 
 inductive Tree where
   | leaf (id : UInt32)
   | node (name : String) (kids : List Tree)
   | pair (left : Tree) (right : Tree)
-  | table (rows : List (String × Tree)) (flag : Bool)
+  | table (rows : Map Tree none) (flag : Bool)
 
 -- How tightly the operators bind.
 
@@ -184,16 +186,11 @@ def shownEach (kids : List Tree) : String :=
   | kid :: rest => shown kid ++ ";" ++ shownEach rest
 termination_by structural kids
 
-def shownRows (rows : List (String × Tree)) : String :=
+def shownRows {before : Option String} (rows : Map Tree before) : String :=
   match rows with
-  | [] => "|"
-  | row :: rest => shownRow row ++ shownRows rest
+  | .empty => "|"
+  | .entry name inner _ rest => name ++ "=" ++ shown inner ++ shownRows rest
 termination_by structural rows
-
-def shownRow (row : String × Tree) : String :=
-  match row with
-  | (name, inner) => name ++ "=" ++ shown inner
-termination_by structural row
 end
 
 mutual
@@ -211,16 +208,11 @@ def renamedEach (f : UInt32 → Tree) (kids : List Tree) : List Tree :=
   | kid :: rest => renamed f kid :: renamedEach f rest
 termination_by structural kids
 
-def renamedRows (f : UInt32 → Tree) (rows : List (String × Tree)) : List (String × Tree) :=
+def renamedRows (f : UInt32 → Tree) {before : Option String} (rows : Map Tree before) : Map Tree before :=
   match rows with
-  | [] => []
-  | row :: rest => renamedRow f row :: renamedRows f rest
+  | .empty => .empty
+  | .entry name inner behind rest => .entry name (renamed f inner) behind (renamedRows f rest)
 termination_by structural rows
-
-def renamedRow (f : UInt32 → Tree) (row : String × Tree) : String × Tree :=
-  match row with
-  | (name, inner) => (name, renamed f inner)
-termination_by structural row
 end
 
 def shownMaybe (t : Option Tree) : String :=
@@ -235,9 +227,21 @@ def renamedMaybe (f : UInt32 → Tree) (t : Option Tree) : Option Tree :=
 
 def oneRow (name : String) (x : UInt32) : List (String × UInt32) := [(name, x)]
 
+def noEntry (rows : Map UInt32 none) (on : Bool) : Map UInt32 none := if on then rows else .empty
+
+def namesInOrder {before : Option String} (rows : Map UInt32 before) : List String :=
+  match rows with
+  | .empty => []
+  | .entry name x _ rest => (name ++ toString x) :: namesInOrder rest
+
+def highest (found : UInt32) {before : Option String} (rows : Map UInt32 before) : UInt32 :=
+  match rows with
+  | .empty => found
+  | .entry _ x _ rest => highest (if x == 0 then found else x) rest
+
 def noRow (rows : List (String × UInt32)) (on : Bool) : List (String × UInt32) := if on then rows else []
 
-def foundRow (rows : List (String × UInt32)) (name other : String) : UInt32 :=
+def foundRow (rows : Map UInt32 none) (name other : String) : UInt32 :=
   match rows.lookup name with
   | some x => x
   | none => match rows.lookup other with

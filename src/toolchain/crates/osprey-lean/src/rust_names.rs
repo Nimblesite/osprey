@@ -18,7 +18,14 @@ const KEYWORDS: &[&str] = &[
 ];
 
 /// The functions the generated module may write beside the definitions.
-const HELPERS: &[&str] = &["lean_min", "lean_max", "lean_div"];
+const HELPERS: &[&str] = &[
+    "lean_min",
+    "lean_max",
+    "lean_div",
+    "lean_shl",
+    "lean_shr",
+    "lean_signed",
+];
 
 /// A Lean name in Rust's spelling: `alignedFits` is `aligned_fits`.
 pub(crate) fn spelled(name: &str) -> String {
@@ -82,15 +89,24 @@ fn bound<'a>(tail: &'a Tail, names: &mut Vec<&'a str>) {
     }
 }
 
+/// Why the spelled name `rust` is no name in Rust.
+pub(crate) fn unusable(rust: &str) -> Option<(Code, &'static str)> {
+    let plain =
+        |letter: char| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == '_';
+    if !rust.chars().all(plain) || rust.chars().all(|letter| letter == '_') {
+        Some((Code::UnsupportedName, "Rust cannot spell it"))
+    } else if KEYWORDS.contains(&rust) {
+        Some((Code::ReservedName, "it is a Rust keyword"))
+    } else {
+        None
+    }
+}
+
 /// `name` in Rust's spelling, when Rust can hold it.
 fn holdable(def: &Def, name: &str) -> Result<String, Refusal> {
     let rust = spelled(name);
-    let plain =
-        |letter: char| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == '_';
-    let why = if !rust.chars().all(plain) || rust.chars().all(|letter| letter == '_') {
-        (Code::UnsupportedName, "Rust cannot spell it")
-    } else if KEYWORDS.contains(&rust.as_str()) {
-        (Code::ReservedName, "it is a Rust keyword")
+    let why = if let Some(why) = unusable(&rust) {
+        why
     } else if HELPERS.contains(&rust.as_str()) {
         (
             Code::ReservedName,

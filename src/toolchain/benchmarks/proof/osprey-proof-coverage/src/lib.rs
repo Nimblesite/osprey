@@ -11,13 +11,14 @@
 
 pub mod answers;
 pub mod any_input;
+pub mod assumptions;
+pub mod banner;
 pub mod break_ir;
 pub mod breaks;
 pub mod c_source;
 pub mod called;
 pub mod cli;
 pub mod compiled;
-pub mod constructed;
 pub mod crosscheck;
 pub mod evidence;
 pub mod features;
@@ -29,6 +30,7 @@ pub mod ir;
 pub mod ir_text;
 pub mod kinds;
 pub mod manifest;
+pub mod named_check;
 pub mod projects;
 pub mod refusals;
 pub mod release;

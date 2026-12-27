@@ -22,15 +22,10 @@ use crate::gates::{declarations, read, Gate};
 use crate::manifest::{self, Entry};
 use crate::release::Release;
 use crate::signatures::{Counted, Signed, Standing, LIMIT, SIGNATURES};
-use crate::{answers, generated};
+use crate::{answers, assumptions, banner, generated};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::Path;
-
-/// What a file opens with when it proves nothing about code that ships.
-const NOTE: &str = "FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION";
-/// Within how many lines.
-const OPENING: usize = 10;
 
 /// Why a theorem about chosen inputs is no proof.
 const CHOSEN: &str = "it only runs inputs that somebody chose, so it does not notice code that is wrong for another one";
@@ -75,6 +70,8 @@ pub enum Reason {
     WeakBreaks,
     /// Its comment does not say what goes wrong for a user when it is false.
     Unexplained,
+    /// It assumes something that the shipped code is not shown to check.
+    Assumes,
     /// An auditor refused it: it repeats its definition or enforces nothing.
     Mirror,
     /// It stays true when the code is broken.
@@ -103,6 +100,7 @@ impl Reason {
             Self::Rejected => "signature rejected",
             Self::WeakBreaks => "signed with breaks that change no ordinary answer",
             Self::Unexplained => "no `If false` line",
+            Self::Assumes => "assumes what the code isn't shown to check",
             Self::Mirror => "mirror, or enforces nothing",
             Self::GotThrough => "a break got through",
             Self::Undecided => "Lean can't work out whether a break makes it false",
@@ -136,7 +134,7 @@ pub struct Judged {
     cause: Option<Reason>,
     /// Who signed it, and why that is not enough.
     pub standing: Standing,
-    /// Whether the file opens with [`NOTE`].
+    /// Whether the file opens with one of the [`banner`] notes.
     pub noted: bool,
 }
 
@@ -172,6 +170,8 @@ impl Judged {
             Some(self.cause.unwrap_or(Reason::NoCode))
         } else if self.standing.unexplained {
             Some(Reason::Unexplained)
+        } else if self.standing.unbacked {
+            Some(Reason::Assumes)
         } else if !self.standing.rejected.is_empty() {
             Some(Reason::Rejected)
         } else {
@@ -234,7 +234,7 @@ impl Judged {
                 Some("it is proved of code that ships, and its file says that it only explains: take the note off, or move it out".to_owned())
             }
             _ if !self.promoted() && !self.noted => {
-                Some(format!("{}. Fix the proof, or move it to a file that opens with the note `{NOTE}`", why()))
+                Some(format!("{}. Fix the proof, or move it to a file that opens with the note `{}`", why(), banner::EXPLANATORY))
             }
             _ => None,
         }
@@ -317,7 +317,7 @@ fn judge_these(repo: &Path, gates: &[Gate], entries: &[Entry]) -> Result<Vec<Jud
         .collect();
     for entry in entries.iter().filter(|e| is_lean(e)) {
         let whole = read(&repo.join(&entry.path))?;
-        let noted = whole.lines().take(OPENING).any(|line| line.contains(NOTE));
+        let noted = banner::opens_with(&whole).is_some();
         let text = generated::without_comments(&whole);
         for (full, theorem) in theorems(&text) {
             let (real, why, cause) = type_of(&found, &helpers, entry, &full);
@@ -516,7 +516,9 @@ fn source_proof(repo: &Path, entry: &Entry, found: &mut Found) -> Result<(), Str
             (Type::Explanatory, vec![why.to_owned()], Some(cause))
         } else if broken.iter().any(|d| runs.iter().any(|r| r == d)) {
             let general = any_input.contains(&theorem);
-            if general {
+            if let Some(why) = assumptions::idle(repo, module, &theorem, &runs)? {
+                (Type::Explanatory, vec![why], Some(Reason::Assumes))
+            } else if general {
                 (Type::Generated, Vec::new(), None)
             } else {
                 (
@@ -598,7 +600,7 @@ fn ir_proof(
 
 /// Where the rule stands that such a theorem breaks.
 const RULE: &str =
-    "Prove real behaviour or get out: AGENTS.md#-warning-prove-real-behaviour-or-get-out-";
+    "What makes a proof real: docs/specs/tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-";
 
 /// Every theorem that stands where it may not, then how many are of each type.
 #[must_use]

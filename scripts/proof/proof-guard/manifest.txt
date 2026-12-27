@@ -15,6 +15,7 @@ src/toolchain/benchmarks/proof/tools/LayoutMathProofs.lean | proof | src/toolcha
 src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean | source | src/toolchain/crates/osprey-types/src/arithmetic.rs |
 src/toolchain/benchmarks/proof/tools/FoldMathProofs.lean | proof | src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean | _test_fold_proofs
 src/toolchain/crates/osprey-types/src/type_rules.lean | source | src/toolchain/crates/osprey-types/src/ty.rs |
+src/toolchain/crates/osprey-lean/src/sorted_map.lean | lemmas | sorted_map | _test_type_rules_proofs
 src/toolchain/benchmarks/proof/tools/TypeFacts.lean | lemmas | TypeFacts | _test_type_rules_proofs
 src/toolchain/benchmarks/proof/tools/TypeRulesProofs.lean | proof | src/toolchain/crates/osprey-types/src/type_rules.lean | _test_type_rules_proofs
 src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean | source | src/toolchain/crates/osprey-types/src/effect_rows/positivity.rs |
@@ -144,22 +145,30 @@ src/toolchain/benchmarks/proof/mathlib/IncrementalExport.lean | tool | exports a
 # Input for the proof kernel: other people's theorems and forgeries it must accept or refuse. No proof about Osprey.
 src/toolchain/crates/osprey-lean/tests/agree_cases.lean | fixture | scripts/make/proof.mk |
 src/toolchain/crates/osprey-lean/tests/tree_cases.lean | fixture | scripts/make/proof.mk |
-src/toolchain/crates/osprey-lean/tests/tree_holes/cons_onto_if.lean | fixture | scripts/proof/tree-holes.sh |
-src/toolchain/crates/osprey-lean/tests/tree_holes/applied_twice.lean | fixture | scripts/proof/tree-holes.sh |
-src/toolchain/crates/osprey-lean/tests/tree_holes/field_pattern.lean | fixture | scripts/proof/tree-holes.sh |
-src/toolchain/crates/osprey-lean/tests/tree_holes/list_pattern.lean | fixture | scripts/proof/tree-holes.sh |
-src/toolchain/crates/osprey-lean/tests/tree_holes/map_join.lean | fixture | scripts/proof/tree-holes.sh |
-src/toolchain/crates/osprey-lean/tests/tree_holes/map_literal.lean | fixture | scripts/proof/tree-holes.sh |
-src/toolchain/crates/osprey-lean/tests/tree_holes/map_put.lean | fixture | scripts/proof/tree-holes.sh |
-src/toolchain/crates/osprey-lean/tests/tree_holes/map_renamed.lean | fixture | scripts/proof/tree-holes.sh |
-src/toolchain/crates/osprey-lean/tests/tree_holes/map_reversed.lean | fixture | scripts/proof/tree-holes.sh |
-src/toolchain/crates/osprey-lean/tests/tree_holes/map_walk_onto.lean | fixture | scripts/proof/tree-holes.sh |
-src/toolchain/crates/osprey-lean/tests/tree_holes/nested_match.lean | fixture | scripts/proof/tree-holes.sh |
-src/toolchain/crates/osprey-lean/tests/tree_holes/nothing_joined.lean | fixture | scripts/proof/tree-holes.sh |
-src/toolchain/crates/osprey-lean/tests/tree_holes/option_field.lean | fixture | scripts/proof/tree-holes.sh |
-src/toolchain/crates/osprey-lean/tests/tree_holes/rebound_parameter.lean | fixture | scripts/proof/tree-holes.sh |
-src/toolchain/crates/osprey-lean/tests/tree_holes/rebound_rest.lean | fixture | scripts/proof/tree-holes.sh |
-src/toolchain/crates/osprey-lean/tests/tree_holes/text_in_list.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/agree/changed_parameter.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/agree/cons_onto_if.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/agree/if_as_operand.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/agree/let_before_cons.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/agree/list_pattern.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/agree/map_join.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/agree/map_literal.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/agree/map_renamed.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/agree/map_walk_onto.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/agree/nested_match.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/agree/nothing_joined.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/agree/pair_argument.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/agree/pair_match.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/refused/another_function.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/refused/applied_twice.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/refused/field_pattern.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/refused/keyword_name.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/refused/map_put.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/refused/map_reversed.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/refused/option_field.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/refused/primed_name.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/refused/rebound_parameter.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/refused/rebound_rest.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/refused/text_in_list.lean | fixture | scripts/proof/tree-holes.sh |
 scripts/proof/tree-agree/TreeAgree.lean | fixture | scripts/proof/trees-agree-with-lean.sh |
 scripts/proof/llvm-rules-agree/Table.lean | fixture | scripts/proof/llvm-agrees-with-lean.sh |
 src/toolchain/benchmarks/proof/tools/IdImp.lean | fixture | src/osprey/examples/proof/export_check/src/main.ospml |

@@ -140,6 +140,8 @@ audit() {
   done < "$entries"
   while IFS= read -r evidence; do
     [ -n "$evidence" ] || continue
+    # Proofs of one file can stand in several gates: the last of them has compiled all, and says what no theorem names.
+    [ "$(awk -F'|' -v about="$evidence" '$2 == "proves-source" && $3 == about { last = $4 } END { n = split(last, word, " "); print word[n] }' "$entries")" = "$wanted" ] || continue
     jobs+=("covers:$(module "$evidence"):$(awk -F'|' -v about="$evidence" '$2 == "proves-source" && $3 == about { print $1 }' "$entries" | while IFS= read -r path; do module "$path"; done | paste -sd, -)")
   done < <(printf '%s' "$sources" | LC_ALL=C sort -u)
   # One process each, because Lean keeps every library it has loaded in memory.
@@ -213,6 +215,8 @@ names() { [ -f "$1" ] && grep -qF -- "$2" "$1"; }
 # A script or test may name a Lean file by its module, as a word of its own.
 banner='FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION'
 why_not='Why not yet: [^ ]'
+# The notes of a proof file with a theorem that does not count, one for each kind of file [PROOF-GUARD-KIND].
+uncounted='FOR EXPLANATORY VALUE ONLY|CONSTRUCTED, NOT YET PROVEN|IR PROOF, NOT COUNTED YET'
 # ships_with FILE: the package an explanatory file stands in, when shipped code is built from the Lean files of that package.
 ships_with() {
   local dir
@@ -366,7 +370,7 @@ while IFS='|' read -r path kind evidence runner; do
   esac
   case "$kind" in
     # Nothing in it counts until the score tool passes a theorem and two agents have signed it [PROOF-GUARD-SIGNED].
-    proves-source | proves-ir | replays) if head -10 "$path" | grep -F -- "$banner" > /dev/null; then echo "$path" >> "$idle"; else echo "$path" >> "$tied"; fi ;;
+    proves-source | proves-ir | replays) if head -10 "$path" | grep -E -- "$uncounted" > /dev/null; then echo "$path" >> "$idle"; else echo "$path" >> "$tied"; fi ;;
     kani) echo "$path" >> "$tied" ;;
     unfinished | explains | condemned) echo "$path" >> "$idle" ;;
   esac

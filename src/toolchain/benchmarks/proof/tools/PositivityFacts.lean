@@ -21,12 +21,12 @@ inductive Writes : Ty → String → Prop
   | param : ty ∈ params → Writes ty inner → Writes (.fun params ret) inner
   | ret : Writes ret inner → Writes (.fun params ret) inner
   | record : Writes (.record name fields) name
-  | field : (label, ty) ∈ fields → Writes ty inner → Writes (.record name fields) inner
+  | field : (label, ty) ∈ fields.entries → Writes ty inner → Writes (.record name fields) inner
   | union : Writes (.union name variants) name
   | variant : ty ∈ variants → Writes ty inner → Writes (.union name variants) inner
 
 section
-variable (written : List (String × List Ty)) (parameters : List (String × List String)) (owners : List (String × String))
+variable (written : Map (List Ty) none) (parameters : Map (List String) none) (owners : Map String none)
 
 /-- `ty` hands a value of the type `name` to a function that is stored in it: it writes the name left of an arrow, or
     gives it as an argument to a declaration that hands that parameter on. -/
@@ -34,7 +34,7 @@ inductive Takes : Ty → String → Prop
   | param : ty ∈ params → Writes ty inner → Takes (.fun params ret) inner
   | ret : Takes ret inner → Takes (.fun params ret) inner
   | arg : ty ∈ args → Takes ty inner → Takes (.con name args) inner
-  | field : (label, ty) ∈ fields → Takes ty inner → Takes (.record name fields) inner
+  | field : (label, ty) ∈ fields.entries → Takes ty inner → Takes (.record name fields) inner
   | variant : ty ∈ variants → Takes ty inner → Takes (.union name variants) inner
   | handedOn : (parameter, ty) ∈ (parametersOf parameters name).zip args → body ∈ declared written name →
       Takes body parameter → Writes ty inner → Takes (.con name args) inner
@@ -49,7 +49,7 @@ inductive TakesBy (places : List Place) : Ty → String → Prop
   | param : ty ∈ params → Writes ty inner → TakesBy places (.fun params ret) inner
   | ret : TakesBy places ret inner → TakesBy places (.fun params ret) inner
   | arg : ty ∈ args → TakesBy places ty inner → TakesBy places (.con name args) inner
-  | field : (label, ty) ∈ fields → TakesBy places ty inner → TakesBy places (.record name fields) inner
+  | field : (label, ty) ∈ fields.entries → TakesBy places ty inner → TakesBy places (.record name fields) inner
   | variant : ty ∈ variants → TakesBy places ty inner → TakesBy places (.union name variants) inner
   | handedOn : (parameter, ty) ∈ (parametersOf parameters name).zip args → .place name parameter ∈ places →
       Writes ty inner → TakesBy places (.con name args) inner
@@ -64,7 +64,7 @@ def Closed (seen pending : List String) : Prop :=
 
 /-- `places` has every parameter that a declaration hands on, when the ones in `places` are handed on. -/
 def Settled (places : List Place) : Prop :=
-  ∀ entry ∈ parameters, ∀ parameter ∈ entry.2, ∀ body ∈ declared written entry.1,
+  ∀ entry ∈ parameters.entries, ∀ parameter ∈ entry.2, ∀ body ∈ declared written entry.1,
     TakesBy parameters places body parameter → .place entry.1 parameter ∈ places
 
 /-- The type `name` can hand itself to a function that is stored somewhere inside it. -/
@@ -111,14 +111,11 @@ theorem namedEach (types : List Ty) (x : String) : x ∈ namesEach types ↔ ∃
   | nil => simp [namesEach]
   | cons ty rest => simp [namesEach, named ty x, namedEach rest x]
 
-theorem namedFields (fields : List (String × Ty)) (x : String) :
-    x ∈ namesFields fields ↔ ∃ field ∈ fields, Writes field.2 x := by
+theorem namedFields {before : Option String} (fields : Map Ty before) (x : String) :
+    x ∈ namesFields fields ↔ ∃ field ∈ fields.entries, Writes field.2 x := by
   cases fields with
-  | nil => simp [namesFields]
-  | cons field rest => simp [namesFields, namedField field x, namedFields rest x]
-
-theorem namedField (field : String × Ty) (x : String) : x ∈ namesField field ↔ Writes field.2 x := by
-  cases field with | mk label ty => simp [namesField, named ty x]
+  | empty => simp [namesFields, Map.entries]
+  | entry name ty behind rest => simp [namesFields, Map.entries, named ty x, namedFields rest x]
 end
 
 mutual
@@ -134,10 +131,10 @@ def writesEach (name : String) (types : List Ty) : Bool :=
   match types with
   | [] => false
   | ty :: rest => writes name ty || writesEach name rest
-def writesFields (name : String) (fields : List (String × Ty)) : Bool :=
+def writesFields (name : String) {before : Option String} (fields : Map Ty before) : Bool :=
   match fields with
-  | [] => false
-  | (_, ty) :: rest => writes name ty || writesFields name rest
+  | .empty => false
+  | .entry _ ty _ rest => writes name ty || writesFields name rest
 end
 
 mutual
@@ -145,17 +142,16 @@ theorem same (x : String) (ty : Ty) : writes x ty = true ↔ x ∈ namesIn ty :=
   cases ty <;> simp [writes, namesIn, same, sameEach, sameFields]
 theorem sameEach (x : String) (types : List Ty) : writesEach x types = true ↔ x ∈ namesEach types := by
   cases types <;> simp [writesEach, namesEach, same, sameEach]
-theorem sameFields (x : String) (fields : List (String × Ty)) : writesFields x fields = true ↔ x ∈ namesFields fields := by
-  match fields with
-  | [] => simp [writesFields, namesFields]
-  | (_, ty) :: rest => simp [writesFields, namesFields, namesField, same, sameFields]
+theorem sameFields (x : String) {before : Option String} (fields : Map Ty before) :
+    writesFields x fields = true ↔ x ∈ namesFields fields := by
+  cases fields <;> simp [writesFields, namesFields, same, sameFields]
 end
 
 instance (ty : Ty) (x : String) : Decidable (Writes ty x) :=
   decidable_of_iff (writes x ty = true) ((same x ty).trans (named ty x))
 
 section
-variable {written : List (String × List Ty)} {parameters : List (String × List String)} {owners : List (String × String)}
+variable {written : Map (List Ty) none} {parameters : Map (List String) none} {owners : Map String none}
 
 theorem handed_iff (places : List Place) (declaration : String) (args : List Ty) : ∀ names x,
     x ∈ handed places declaration names args ↔
@@ -217,20 +213,16 @@ theorem takenAll (places : List Place) (types : List Ty) (x : String) :
   | nil => simp [takenEach]
   | cons ty rest => simp [takenEach, taken places ty x, takenAll places rest x]
 
-theorem takenAllFields (places : List Place) (fields : List (String × Ty)) (x : String) :
-    x ∈ takenFields parameters places fields ↔ ∃ field ∈ fields, TakesBy parameters places field.2 x := by
+theorem takenAllFields (places : List Place) {before : Option String} (fields : Map Ty before) (x : String) :
+    x ∈ takenFields parameters places fields ↔ ∃ field ∈ fields.entries, TakesBy parameters places field.2 x := by
   cases fields with
-  | nil => simp [takenFields]
-  | cons field rest => simp [takenFields, takenOne places field x, takenAllFields places rest x]
-
-theorem takenOne (places : List Place) (field : String × Ty) (x : String) :
-    x ∈ takenField parameters places field ↔ TakesBy parameters places field.2 x := by
-  cases field with | mk label ty => simp [takenField, taken places ty x]
+  | empty => simp [takenFields, Map.entries]
+  | entry name ty behind rest => simp [takenFields, Map.entries, taken places ty x, takenAllFields places rest x]
 end
 
 mutual
 /-- `TakesBy`, worked out without the checker's own functions. -/
-def takes (parameters : List (String × List String)) (places : List Place) (x : String) (ty : Ty) : Bool :=
+def takes (parameters : Map (List String) none) (places : List Place) (x : String) (ty : Ty) : Bool :=
   match ty with
   | .var _ => false
   | .con name args =>
@@ -239,15 +231,15 @@ def takes (parameters : List (String × List String)) (places : List Place) (x :
   | .fun params ret => writesEach x params || takes parameters places x ret
   | .record _ fields => takesFields parameters places x fields
   | .union _ variants => takesEach parameters places x variants
-def takesEach (parameters : List (String × List String)) (places : List Place) (x : String) (types : List Ty) : Bool :=
+def takesEach (parameters : Map (List String) none) (places : List Place) (x : String) (types : List Ty) : Bool :=
   match types with
   | [] => false
   | ty :: rest => takes parameters places x ty || takesEach parameters places x rest
-def takesFields (parameters : List (String × List String)) (places : List Place) (x : String)
-    (fields : List (String × Ty)) : Bool :=
+def takesFields (parameters : Map (List String) none) (places : List Place) (x : String)
+    {before : Option String} (fields : Map Ty before) : Bool :=
   match fields with
-  | [] => false
-  | (_, ty) :: rest => takes parameters places x ty || takesFields parameters places x rest
+  | .empty => false
+  | .entry _ ty _ rest => takes parameters places x ty || takesFields parameters places x rest
 end
 
 mutual
@@ -261,11 +253,9 @@ theorem alike (places : List Place) (x : String) (ty : Ty) :
 theorem alikeEach (places : List Place) (x : String) (types : List Ty) :
     takesEach parameters places x types = true ↔ x ∈ takenEach parameters places types := by
   cases types <;> simp [takesEach, takenEach, alike, alikeEach]
-theorem alikeFields (places : List Place) (x : String) (fields : List (String × Ty)) :
+theorem alikeFields (places : List Place) (x : String) {before : Option String} (fields : Map Ty before) :
     takesFields parameters places x fields = true ↔ x ∈ takenFields parameters places fields := by
-  match fields with
-  | [] => simp [takesFields, takenFields]
-  | (_, ty) :: rest => simp [takesFields, takenFields, takenField, alike, alikeFields]
+  cases fields <;> simp [takesFields, takenFields, alike, alikeFields]
 end
 
 instance (places : List Place) (ty : Ty) (x : String) : Decidable (TakesBy parameters places ty x) :=
@@ -323,16 +313,22 @@ theorem placesOf_iff (declaration : String) (names : List String) (place : Place
     place ∈ placesOf declaration names ↔ ∃ parameter ∈ names, place = .place declaration parameter := by
   induction names <;> simp_all [placesOf]
 
+theorem everyPlace_iff {before : Option String} (parameters : Map (List String) before) (place : Place) :
+    place ∈ everyPlace parameters ↔
+      ∃ entry ∈ parameters.entries, ∃ parameter ∈ entry.2, place = .place entry.1 parameter := by
+  induction parameters with
+  | empty => simp [everyPlace, Map.entries]
+  | entry name names behind rest ih => simp [everyPlace, Map.entries, placesOf_iff, ih]
+
+theorem lookup_mem {map : Map α none} {name value} (h : map.lookup name = some value) : (name, value) ∈ map.entries := by
+  obtain ⟨before, after, same, _⟩ := List.lookup_eq_some_iff.mp h
+  simp [same]
+
 theorem everyPlace_has {name parameter : String} (h : parameter ∈ parametersOf parameters name) :
     .place name parameter ∈ everyPlace parameters := by
   unfold parametersOf at h
   split at h
-  · rename_i names found
-    obtain ⟨before, after, rfl, _⟩ := List.lookup_eq_some_iff.mp found
-    clear found
-    induction before with
-    | nil => simp [everyPlace, placesOf_iff, h]
-    | cons entry rest ih => simp_all [everyPlace]
+  · exact (everyPlace_iff ..).mpr ⟨_, lookup_mem ‹_›, _, h, rfl⟩
   · simp at h
 
 theorem by_of_takes {ty x} (h : Takes written parameters ty x) :
@@ -351,12 +347,6 @@ theorem by_of_takes {ty x} (h : Takes written parameters ty x) :
 theorem by_iff (ty : Ty) (x : String) :
     TakesBy parameters (handedPlaces written parameters) ty x ↔ Takes written parameters ty x :=
   ⟨takes_of_by (grown_sound _ _ (by intro _ _ h; simp at h)), by_of_takes⟩
-
-theorem everyPlace_iff (place : Place) :
-    place ∈ everyPlace parameters ↔ ∃ entry ∈ parameters, ∃ parameter ∈ entry.2, place = .place entry.1 parameter := by
-  induction parameters with
-  | nil => simp [everyPlace]
-  | cons entry rest ih => simp [everyPlace, placesOf_iff, ih]
 end
 
 end types.PositivityFacts

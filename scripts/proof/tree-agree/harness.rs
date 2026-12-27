@@ -31,6 +31,13 @@ impl<'a, A, B> Give<'a, (&'a A, &'a B)> for (A, B) {
     }
 }
 
+/// The map with these entries, which Lean wrote in its own order. That has to be the order that Rust gives them.
+fn in_order<T>(entries: Vec<(String, T)>) -> BTreeMap<String, T> {
+    let rise = entries.windows(2).all(|two| two[0].0 < two[1].0);
+    assert!(rise, "Lean's map is not in the order of a BTreeMap: {:?}", entries.iter().map(|one| &one.0).collect::<Vec<_>>());
+    entries.into_iter().collect()
+}
+
 fn t(text: &str) -> String {
     text.to_owned()
 }

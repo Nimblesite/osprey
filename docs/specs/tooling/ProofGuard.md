@@ -1,6 +1,19 @@
-# Proof guard [PROOF-GUARD]
+# 🚨🚨🚨 INVARIANT: WHAT MAKES A PROOF REAL 🚨🚨🚨
 
-⛔ **[PROVE REAL BEHAVIOUR OR GET OUT](../../../AGENTS.md#-warning-prove-real-behaviour-or-get-out-)** ⛔
+# ✅ FALSIFIABLE
+**BREAK THE SHIPPED CODE AND THE PROOF FAILS.**
+
+# ✅ LINKED TO CODE
+**IT GENERATES THE SHIPPED CODE, OR IT'S ABOUT THE IR REALLY EMITTED.**
+
+# ❌ VACUOUS / WEAK
+**IT REPEATS THE CODE, ONLY COVERS CHOSEN INPUTS, ASSUMES WHAT THE CODE DOESN'T CHECK, OR ENFORCES NOTHING.**
+
+# ⛔ FAIL ONE = ZERO. NO EXCEPTIONS. NO EXCUSES. ⛔
+
+**THIS HOLDS FOR EVERY PROOF, EVERY AGENT, EVERY COMMIT. CHECK IT BEFORE YOU WRITE, SIGN, SCORE OR REPORT A PROOF. PASS OFF A FAKE AND CI FAILS, AND IT GETS THROWN OUT.**
+
+# Proof guard [PROOF-GUARD]
 
 ## Rules [PROOF-GUARD-RULES]
 
@@ -17,11 +30,7 @@ Every other proof, such as one about a handwritten model:
 
 A proof in neither category stays only under rule 2: a rare exception, analysed until it is shown to be more correct than the code. Beside it: what stops the generation, and exactly how the code falls short.
 
-Every theorem that counts also has to pass all three:
-
-- ✅ **falsifiable:** break the shipped code and the proof fails.
-- ✅ **linked to code:** it is about the code that ships, for every input it claims, and rests on no assumption that the code doesn't check.
-- ❌ **vacuous/weak:** a mirror of its definition, or a claim that enforces nothing useful, scores zero, however many breaks kill it.
+Every theorem that counts also has to pass [the invariant](#-invariant-what-makes-a-proof-real-) at the top of this page. A mirror of its definition scores zero, however many breaks kill it.
 
 A theorem that wants to count has a line in the comment right above it that starts with `If false:` or `If this is false` and says in plain words what goes wrong for a user.
 
@@ -103,8 +112,8 @@ A theorem that fails the second or third question may stay only as a step in the
 
 The first three pass the tool. A signed one is promoted, and so is a helper of a signed one. Then the file has to agree, and CI fails when it does not:
 
-- A file with a theorem that is not promoted opens with the note `FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION`. The failure names the theorem, the reason and the rule in `AGENTS.md`. Fix the proof, or give the file the note.
-- A file with that note holds no promoted theorem, apart from helpers. Take the note off, or move the theorem out. So a file never mixes the two.
+- A file with a theorem that is not promoted opens with a note, the one for what the file is. A proof over a `source` file, whose code is generated, says `CONSTRUCTED, NOT YET PROVEN`. A proof about emitted IR says `IR PROOF, NOT COUNTED YET`. Every other file says `FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION`. A test of the score tool fails on a note that does not fit its file.
+- A file with a note holds no promoted theorem, apart from helpers. Take the note off, or move the theorem out. So a file never mixes the two. No file with a note answers a line of `owed.txt`.
 - A `source` file and a `tool` hold no theorem at all.
 
 A theorem that is not promoted is handled by the [rules](#rules-proof-guard-rules). No score counts it, and no document may cite it as evidence.
@@ -135,7 +144,14 @@ The two breaks make different code, and at least one changes the answer for an o
 
 **Before you push:** commit your signatures and run [`check-signatures.sh`](../../../scripts/proof/check-signatures.sh). It does with each new one what a complete run does, and names every one that a run would reject, with the reason.
 
-**Assumptions ([PROOF-GUARD-ASSUMES]):** `Audit.lean` lists each assumption of a theorem and what makes it true. The author names that in the comment above the theorem, on a line `Given <assumption>: <theorem>` or `Given <assumption>: <path>#<function>` for the check in shipped code. An assumption that says a shipped function answers `true` names that function by itself. A theorem with an assumption that names nothing is not to count. **Status:** the audit lists them; the score tool doesn't refuse them yet. Whether the named check really makes the assumption true is for the signers to judge.
+**Assumptions ([PROOF-GUARD-ASSUMES]):** A theorem that assumes what the shipped code is not shown to check scores zero, however many have signed it. `Audit.lean` lists each assumption of a theorem, also one behind a definition of the proof files, in one part of an `∧` or in the type of an argument, such as `Fin 9`. The author names what makes it true in the comment above the theorem, on a line `Given <assumption>: <theorem>` or `Given <assumption>: <path>#<function>`. An assumption that a rule of the shipped code answers `true` names that rule by itself. The score tool refuses the theorem when an assumption names:
+
+- nothing
+- a function that the file does not define, or that is in a test or anything else that does not ship
+- a theorem that this run did not find to be about shipped code, that stands on this one, or whose own assumptions fail here
+- a rule that no shipped code calls
+
+A `Given` line that was not there, or named something else, when a signature was made voids that signature. **Not checked:** an assumption written as `¬ a ∨ b` or `if a then b else True`, and whether the named check really makes the assumption true. Both are for the signers to judge.
 
 **Refused:** a line `# refused: <namespace>: <theorem>, <theorem>: <why>` in the same file takes a theorem out for good, whoever signs it. An auditor writes one for a theorem that breaks the third [rule](#rules-proof-guard-rules). Every break of the code makes a mirror false, so no break can find it. `tree_add_iff` was one: the code says `(groupInSet || parentInSet) && !isSelf && !alreadyInSet`, and the theorem said that it is true exactly when those same conditions hold. A function whose only theorem is refused is unproven.
 
