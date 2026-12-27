@@ -270,7 +270,7 @@ _test_proof_guard:
 # interval rules of `@osprey/bounded`, and the compiler's own C record arithmetic and constant folding ([MATH-CODE-RUST]), and the
 # checked arithmetic of every program ([MATH-CODE-LLVM]). Each imports the file
 # that the shipped code is generated from.
-.PHONY: _test_overwatch_proofs _test_interval_proofs _test_layout_proofs _test_fold_proofs _test_checked_math_proofs _test_divisor_math_proofs _test_arc_count_proofs _test_list_rules_proofs _test_process_rules_proofs _test_process_table_proofs _test_host_rules_proofs
+.PHONY: _test_overwatch_proofs _test_interval_proofs _test_layout_proofs _test_fold_proofs _test_list_cursor_math_proofs _test_checked_math_proofs _test_exact_arithmetic_proofs _test_divisor_math_proofs _test_arc_count_proofs _test_list_rules_proofs _test_process_rules_proofs _test_process_table_proofs _test_host_rules_proofs
 _test_overwatch_proofs:
 	bash scripts/proof/source-proofs.sh overwatch src/osprey/packages/overwatch/src/score_math.lean ScoreMathProofs.lean
 	$(call with_proofs,overwatch)/proof-guard.sh --audit _test_overwatch_proofs
@@ -305,9 +305,15 @@ _test_interval_proofs:
 _test_fold_proofs:
 	bash scripts/proof/source-proofs.sh fold src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean FoldMathProofs.lean Int64Facts.lean
 	$(call with_proofs,fold)/proof-guard.sh --audit _test_fold_proofs
+_test_list_cursor_math_proofs:
+	bash scripts/proof/source-proofs.sh list-cursor-math src/toolchain/crates/osprey-codegen/src/list_cursor/cursor_math.lean ListCursorMathProofs.lean llvm_ops.lean
+	$(call with_proofs,list-cursor-math)/proof-guard.sh --audit _test_list_cursor_math_proofs
 _test_checked_math_proofs:
 	bash scripts/proof/source-proofs.sh checked-math src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean CheckedMathProofs.lean llvm_ops.lean
 	$(call with_proofs,checked-math)/proof-guard.sh --audit _test_checked_math_proofs
+_test_exact_arithmetic_proofs:
+	bash scripts/proof/source-proofs.sh exact-arithmetic src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean ExactArithmeticProofs.lean llvm_ops.lean CheckedMathProofs.lean
+	$(call with_proofs,exact-arithmetic)/proof-guard.sh --audit _test_exact_arithmetic_proofs
 _test_divisor_math_proofs:
 	bash scripts/proof/source-proofs.sh divisor-math src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean DivisorMathProofs.lean llvm_ops.lean src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean CheckedMathProofs.lean
 	$(call with_proofs,divisor-math)/proof-guard.sh --audit _test_divisor_math_proofs

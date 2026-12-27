@@ -2,16 +2,25 @@
 
 ⛔ **[PROVE REAL BEHAVIOUR OR GET OUT](../../../AGENTS.md#-warning-prove-real-behaviour-or-get-out-)** ⛔
 
-**Status:** implemented in [`scripts/proof/proof-guard.sh`](../../../scripts/proof/proof-guard.sh) and [`Audit.lean`](../../../scripts/proof/proof-guard/Audit.lean), and required in CI. The same guard sits in every Nimblesite repository.
+## Rules [PROOF-GUARD-RULES]
+
+Every theorem has to pass all three before it counts:
+
+- ✅ **falsifiable:** break the shipped code and the proof fails.
+- ✅ **linked to code:** it is about the code that ships, for every input it claims, and rests on no assumption that the code doesn't check.
+- ❌ **vacuous/weak:** a mirror of its definition, or a claim that enforces nothing useful, scores zero, however many breaks kill it.
+
+**Correct by construction is the most valuable kind of proof. A proof of the code really emitted comes second.**
 
 ## Aim [PROOF-GUARD-AIM]
 
+**Status:** implemented in [`scripts/proof/proof-guard.sh`](../../../scripts/proof/proof-guard.sh) and [`Audit.lean`](../../../scripts/proof/proof-guard/Audit.lean), and required in CI. The same guard sits in every Nimblesite repository.
+
 A proof is worth something only when it is about the code people run. A fake one looks the same from outside: the prover says yes, the document says "proved", and the theorem is about a copy of the code that somebody typed by hand. The guard fails the build on every proof that is:
 
-- about a stand-in, such as a hand-written model that nothing compares with the real code
+- caught breaking the [rules](#rules-proof-guard-rules) by [its questions](#what-lean-is-asked-proof-guard-audit)
 - never run in CI
 - incomplete: it rests on `sorry`, on an axiom of its own or on a skipped check
-- empty: it holds whatever the code does
 
 It also fails the build on a document that says something is proved and names no proof that passes these checks, and for as long as a proof that shipped code needs [is missing](#missing-proofs-proof-guard-missing).
 
@@ -89,7 +98,7 @@ How it finds out:
 
 ## Two signatures [PROOF-GUARD-SIGNED]
 
-A theorem that passes the tool counts only when two agents have signed it as falsifiable and linked to the code that ships. Until then it is explanatory, which is no error. [`signatures.txt`](../../../scripts/proof/proof-guard/signatures.txt) has one line for each theorem and signer:
+A theorem that passes the tool counts only when two agents have signed that it passes the three [rules](#rules-proof-guard-rules). Until then it is explanatory, which is no error. [`signatures.txt`](../../../scripts/proof/proof-guard/signatures.txt) has one line for each theorem and signer:
 
 `proof file#theorem | function | signer | proof hash | code hash | break | input`
 
@@ -101,6 +110,8 @@ A theorem that passes the tool counts only when two agents have signed it as fal
 A signature is no stored result. [`signed-breaks.sh`](../../../scripts/proof/signed-breaks.sh) applies every break in every run. The function has to give another answer for the input, and Lean has to find numbers for which the theorem is false on the broken code. A proof that merely stops compiling shows nothing, because a harmless change does that too.
 
 The two breaks make different code, and at least one changes the answer for an ordinary input: no 0, 1, -1, power of two or end of a type. The width that a function over words takes first is no operand and may be 64. A function that takes only flags has no ordinary input, so its two breaks have to change the answer for different flags. The tool reads the types from the function.
+
+**Refused:** a line `# refused: <namespace>: <theorem>, <theorem>: <why>` in the same file takes a theorem out for good, whoever signs it. An auditor writes one for a theorem that breaks the third [rule](#rules-proof-guard-rules). Every break of the code makes a mirror false, so no break can find it. `tree_add_iff` was one: the code says `(groupInSet || parentInSet) && !isSelf && !alreadyInSet`, and the theorem said that it is true exactly when those same conditions hold. A function whose only theorem is refused is unproven.
 
 **Limits:**
 

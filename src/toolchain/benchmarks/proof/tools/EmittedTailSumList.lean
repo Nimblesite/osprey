@@ -55,7 +55,7 @@ structure Regs (env : Env) : Prop where
   r18 : lookupReg 18 env = some (.ptr 7 0)
   r19 : lookupReg 19 env = some (.ptr 8 0)
 
-def blk (k : Nat) : Block := EmittedTcoInlineMod.fn1.blocks.getD k ⟨[], [], .unreachable⟩
+def blk (k : Nat) : Block := EmittedTcoInlineMod.fn2.blocks.getD k ⟨[], [], .unreachable⟩
 
 theorem s0 : asSigned 64 0 = 0 := by rfl
 theorem s1 : asSigned 64 1 = 1 := by rfl
@@ -101,6 +101,25 @@ theorem gep_word (b off k : Nat) : gep (.int 64) (.ptr b off) [.int (k:Int)] = .
     simp only [gep, pos, ne, gepOffset, forceNat_eq, Ty.size, Int.toNat_natCast]
     simp [Nat.mul_comm]
 
+/-- The generated test `osp.CursorMath.outside` (function 0 of the module), run by the emitted loop. -/
+theorem outside_hit (fu : Nat) (i f n : Int) (sub : IsInt (i - f))
+    (inside : intLe (n % 18446744073709551616) ((i - f) % 18446744073709551616) = false) :
+    runFn EmittedTcoInlineMod.module (fu + 5) 0 [.int i, .int f, .int n] = fun s => .ok (.int 0, s) := by
+  have less : intLt ((i - f) % 18446744073709551616) (n % 18446744073709551616) = true := by
+    rw [intLt_iff]; rw [Bool.eq_false_iff, Ne, intLe_iff] at inside; omega
+  funext s
+  simp (config := {decide := true}) [EmittedTcoInlineMod.module, EmittedTcoInlineMod.fn0, runFn, runBlocks, forcePrefix_eq, execBody, execInstr, execPure, settledWhen_eq, bound, ofTwo, evalOp, lookupReg, liftM, monadLift, MonadLift.monadLift, bind, Bind.bind, pure, Pure.pure, evalAll, leave, enter, decided, isZeroVal, Except.bind, fault, forceNat_eq, forceInt_eq, forceVal_eq, Functor.map, Except.map, bin_sub i f sub, LlvmSubset.compare, unsigned, keepsAddress, parityFast, Ty.bits, less]
+  all_goals rfl
+
+theorem outside_miss (fu : Nat) (i f n : Int) (sub : IsInt (i - f))
+    (past : intLe (n % 18446744073709551616) ((i - f) % 18446744073709551616) = true) :
+    runFn EmittedTcoInlineMod.module (fu + 5) 0 [.int i, .int f, .int n] = fun s => .ok (.int 1, s) := by
+  have more : intLt ((i - f) % 18446744073709551616) (n % 18446744073709551616) = false := by
+    rw [Bool.eq_false_iff]; intro h; rw [intLt_iff] at h; rw [intLe_iff] at past; omega
+  funext s
+  simp (config := {decide := true}) [EmittedTcoInlineMod.module, EmittedTcoInlineMod.fn0, runFn, runBlocks, forcePrefix_eq, execBody, execInstr, execPure, settledWhen_eq, bound, ofTwo, evalOp, lookupReg, liftM, monadLift, MonadLift.monadLift, bind, Bind.bind, pure, Pure.pure, evalAll, leave, enter, decided, isZeroVal, Except.bind, fault, forceNat_eq, forceInt_eq, forceVal_eq, Functor.map, Except.map, bin_sub i f sub, LlvmSubset.compare, unsigned, keepsAddress, parityFast, Ty.bits, more]
+  all_goals rfl
+
 set_option maxRecDepth 8000 in
 set_option maxHeartbeats 4000000 in
 theorem hit (c : CallFn) (fu k start count : Nat) (xs : List Val) (acc x : Int) (out : List (Nat × Val)) (ow : List (Nat × Nat))
@@ -110,10 +129,10 @@ theorem hit (c : CallFn) (fu k start count : Nat) (xs : List Val) (acc x : Int) 
     (hs : start ≤ k) (hc : k - start < count) (hcn : count < 2^62)
     (hi : asSigned 64 (k:Int) = k) (hn : asSigned 64 (xs.length : Int) = xs.length)
     (more : intLe (xs.length : Int) (k:Int) = false)
-    (hsub : IsInt ((k:Int) - (start:Int))) (huge : intLe ((count:Int) % 18446744073709551616) (((k:Int) - (start:Int)) % 18446744073709551616) = false) (hw : IsInt ((k:Int)+1)) :
+    (hsub : IsInt ((k:Int) - (start:Int))) (called : c 0 [.int (k:Int), .int (start:Int), .int (count:Int)] = fun s => .ok (.int 0, s)) (hw : IsInt ((k:Int)+1)) :
     ∃ env' log', Regs env' ∧ ∀ steps,
-      runBlocks c fu EmittedTcoInlineMod.fn1 (steps+8) (blk 1) env ⟨mem xs k acc ⟨out, ow, bc, bw, .ptr 0 56, count, start⟩, log, e, ro, room⟩ =
-      runBlocks c fu EmittedTcoInlineMod.fn1 steps (blk 1) env'
+      runBlocks c fu EmittedTcoInlineMod.fn2 (steps+8) (blk 1) env ⟨mem xs k acc ⟨out, ow, bc, bw, .ptr 0 56, count, start⟩, log, e, ro, room⟩ =
+      runBlocks c fu EmittedTcoInlineMod.fn2 steps (blk 1) env'
         ⟨mem xs ((k:Int)+1) (wrap 64 (acc + x)) ⟨out, ow, bc, bw, .ptr 0 56, count, start⟩, log', e, ro, room⟩ := by
   obtain ⟨r3, r0, r4, r6, r7, r8, r11, r12, r13, r14, r15, r16, r17, r18, r19⟩ := R
   have hx' : xs[k] = .int x := by
@@ -121,7 +140,7 @@ theorem hit (c : CallFn) (fu k start count : Nat) (xs : List Val) (acc x : Int) 
   refine ⟨?env, ?log, ?regs, ?run⟩
   case run =>
     intro steps
-    simp (config := {maxSteps := 8000000}) [blk, EmittedTcoInlineMod.fn1, mem, cell, buf, runBlocks, forcePrefix_eq, execBody, execInstr, execPure, settledWhen_eq, bound, evalOp, lookupReg, liftM, monadLift, MonadLift.monadLift, execCall, bind, Bind.bind, pure, Pure.pure, loadAt, loadFrom, liveBlk, getBlk, loadRawCell, lookupWidth, Ty.size, touch, setBlk, evalAll, callExt, answered, castInt, leave, enter, decided, isZeroVal, resolveList, extListLength, lengthOf, Except.bind, ofTwo, lookupWords, fault, LlvmSubset.compare, Ty.bits, LlvmSubset.cast, castInt, unsigned, keepsAddress, parityFast, intEq, forceNat_eq, forceInt_eq, forceVal_eq, evalIndices, b80, b88, n10, s0, s1, t0, t1, Int.ofNat_eq_natCast, Functor.map, Except.map, bin_sub, bin_add, kept hw, storeAt, storeInto, storeAtRaw, pruneOverlapK, rangesOverlap, touchWithWidths, forceCellSpine_eq, forceWidths_eq, offsetOf, gep_word, loadSlot, elemsBase, slot_at, hx, hx', hsub, huge, hw, hi, hn, more, *]
+    simp (config := {maxSteps := 8000000}) [blk, EmittedTcoInlineMod.fn2, mem, cell, buf, runBlocks, forcePrefix_eq, execBody, execInstr, execPure, settledWhen_eq, bound, evalOp, lookupReg, liftM, monadLift, MonadLift.monadLift, execCall, bind, Bind.bind, pure, Pure.pure, loadAt, loadFrom, liveBlk, getBlk, loadRawCell, lookupWidth, Ty.size, touch, setBlk, evalAll, callExt, answered, castInt, leave, enter, decided, isZeroVal, resolveList, extListLength, lengthOf, Except.bind, ofTwo, lookupWords, fault, LlvmSubset.compare, Ty.bits, LlvmSubset.cast, castInt, unsigned, keepsAddress, parityFast, intEq, forceNat_eq, forceInt_eq, forceVal_eq, evalIndices, b80, b88, n10, s0, s1, t0, t1, Int.ofNat_eq_natCast, Functor.map, Except.map, bin_sub, bin_add, kept hw, storeAt, storeInto, storeAtRaw, pruneOverlapK, rangesOverlap, touchWithWidths, forceCellSpine_eq, forceWidths_eq, offsetOf, gep_word, loadSlot, elemsBase, slot_at, hx, hx', hsub, called, hw, hi, hn, more, *]
     all_goals rfl
   case regs => constructor <;> simp [lookupReg, r0, r3, r4, r6, r7, r8, r11, r12, r13, r14, r15, r16, r17, r18, r19]
 
@@ -131,12 +150,12 @@ theorem leave_loop (c : CallFn) (fu steps : Nat) (xs : List Val) (acc : Int) (fr
     (log : Log) (e : Option Nat) (ro : List (Int × List Nat)) (room : Nat)
     (hn : asSigned 64 (xs.length : Int) = xs.length)
     (done : intLe (xs.length : Int) (xs.length : Int) = true) :
-    ∃ log', runBlocks c fu EmittedTcoInlineMod.fn1 (steps+5) (blk 1) env ⟨mem xs xs.length acc fr, log, e, ro, room⟩ =
+    ∃ log', runBlocks c fu EmittedTcoInlineMod.fn2 (steps+5) (blk 1) env ⟨mem xs xs.length acc fr, log, e, ro, room⟩ =
       .ok (.int acc, ⟨mem xs xs.length acc fr, log', e, ro, room⟩) := by
   obtain ⟨r3, r0, r4, r6, r7, r8, r11, r12, r13, r14, r15, r16, r17, r18, r19⟩ := R
   refine ⟨?log, ?run⟩
   case run =>
-    simp (config := {maxSteps := 8000000}) [blk, EmittedTcoInlineMod.fn1, mem, cell, buf, runBlocks, forcePrefix_eq, execBody, execInstr, execPure, settledWhen_eq, bound, evalOp, lookupReg, liftM, monadLift, MonadLift.monadLift, execCall, bind, Bind.bind, pure, Pure.pure, loadAt, loadFrom, liveBlk, getBlk, loadRawCell, lookupWidth, Ty.size, touch, setBlk, evalAll, callExt, answered, castInt, leave, enter, decided, isZeroVal, resolveList, extListLength, lengthOf, Except.bind, ofTwo, lookupWords, fault, LlvmSubset.compare, Ty.bits, LlvmSubset.cast, castInt, unsigned, keepsAddress, parityFast, intEq, forceNat_eq, forceInt_eq, forceVal_eq, evalIndices, b80, b88, n10, s0, s1, t0, t1, Int.ofNat_eq_natCast, Functor.map, Except.map, bin_add, storeAt, storeInto, storeAtRaw, pruneOverlapK, rangesOverlap, touchWithWidths, forceCellSpine_eq, forceWidths_eq, offsetOf, gep_word, loadSlot, elemsBase, hn, done, *]
+    simp (config := {maxSteps := 8000000}) [blk, EmittedTcoInlineMod.fn2, mem, cell, buf, runBlocks, forcePrefix_eq, execBody, execInstr, execPure, settledWhen_eq, bound, evalOp, lookupReg, liftM, monadLift, MonadLift.monadLift, execCall, bind, Bind.bind, pure, Pure.pure, loadAt, loadFrom, liveBlk, getBlk, loadRawCell, lookupWidth, Ty.size, touch, setBlk, evalAll, callExt, answered, castInt, leave, enter, decided, isZeroVal, resolveList, extListLength, lengthOf, Except.bind, ofTwo, lookupWords, fault, LlvmSubset.compare, Ty.bits, LlvmSubset.cast, castInt, unsigned, keepsAddress, parityFast, intEq, forceNat_eq, forceInt_eq, forceVal_eq, evalIndices, b80, b88, n10, s0, s1, t0, t1, Int.ofNat_eq_natCast, Functor.map, Except.map, bin_add, storeAt, storeInto, storeAtRaw, pruneOverlapK, rangesOverlap, touchWithWidths, forceCellSpine_eq, forceWidths_eq, offsetOf, gep_word, loadSlot, elemsBase, hn, done, *]
 
     all_goals rfl
 
@@ -168,11 +187,11 @@ theorem miss (c : CallFn) (fu k start count : Nat) (xs : List Val) (acc x : Int)
     (hk : k < xs.length) (hx : xs[k]? = some (.int x))
     (hi : asSigned 64 (k:Int) = k) (hn : asSigned 64 (xs.length : Int) = xs.length)
     (more : intLe (xs.length : Int) (k:Int) = false)
-    (hsub : IsInt ((k:Int) - (start:Int))) (huge : intLe ((count:Int) % 18446744073709551616) (((k:Int) - (start:Int)) % 18446744073709551616) = true) (hw : IsInt ((k:Int)+1))
+    (hsub : IsInt ((k:Int) - (start:Int))) (called : c 0 [.int (k:Int), .int (start:Int), .int (count:Int)] = fun s => .ok (.int 1, s)) (hw : IsInt ((k:Int)+1))
     (first cnt : Nat) (win : cursorWindow 0 xs.length k = (first, cnt)) (hback : IsInt (0 - (first:Int))) (lo : intLe 0 (k:Int) = true) (up : intLt (k:Int) (xs.length:Int) = true) :
     ∃ env' log', Regs env' ∧ ∀ steps,
-      runBlocks c fu EmittedTcoInlineMod.fn1 (steps+8) (blk 1) env ⟨mem xs k acc ⟨out, ow, bc, bw, base, count, start⟩, log, e, ro, room⟩ =
-      runBlocks c fu EmittedTcoInlineMod.fn1 steps (blk 1) env'
+      runBlocks c fu EmittedTcoInlineMod.fn2 (steps+8) (blk 1) env ⟨mem xs k acc ⟨out, ow, bc, bw, base, count, start⟩, log, e, ro, room⟩ =
+      runBlocks c fu EmittedTcoInlineMod.fn2 steps (blk 1) env'
         ⟨mem xs ((k:Int)+1) (wrap 64 (acc + x)) ⟨[(0, .int x)], [(0, 8)], bufCells first cnt, bufWidths, .ptr 0 56, (cnt : Nat), (first : Nat)⟩, log', e, ro, room⟩ := by
   obtain ⟨r3, r0, r4, r6, r7, r8, r11, r12, r13, r14, r15, r16, r17, r18, r19⟩ := R
   have hx' : xs[k] = .int x := by
@@ -182,7 +201,7 @@ theorem miss (c : CallFn) (fu k start count : Nat) (xs : List Val) (acc x : Int)
     intro steps
     rcases buf0 with ⟨rfl, rfl⟩ | ⟨s, n, rfl, rfl⟩ <;> rcases out0 with ⟨rfl, rfl⟩ | ⟨v, rfl, rfl⟩
     all_goals
-      simp (config := {maxSteps := 8000000, decide := true}) [blk, EmittedTcoInlineMod.fn1, mem, cell, buf, runBlocks, forcePrefix_eq, execBody, execInstr, execPure, settledWhen_eq, bound, evalOp, lookupReg, liftM, monadLift, MonadLift.monadLift, execCall, bind, Bind.bind, pure, Pure.pure, loadAt, loadFrom, liveBlk, getBlk, loadRawCell, lookupWidth, Ty.size, touch, setBlk, evalAll, callExt, answered, castInt, leave, enter, decided, isZeroVal, resolveList, extListLength, lengthOf, Except.bind, ofTwo, lookupWords, fault, LlvmSubset.compare, Ty.bits, LlvmSubset.cast, castInt, unsigned, keepsAddress, parityFast, intEq, forceNat_eq, forceInt_eq, forceVal_eq, evalIndices, b80, b88, b168, b248, b08, n10, s0, s1, t0, t1, Int.ofNat_eq_natCast, Functor.map, Except.map, bin_add, storeAt, storeInto, storeAtRaw, pruneOverlapK, rangesOverlap, touchWithWidths, forceCellSpine_eq, forceWidths_eq, offsetOf, gep_word, loadSlot, elemsBase, *, field0, field1, field2, field3, gep_back, extListReadChunk, tryGetAt, fillCursor, win, hback, currentRodata, List.length, List.zip, List.zipWith, bin_sub (0:Int) (first:Int) hback, bin_sub (k:Int) (start:Int) hsub, kept hw, hx, hx', hsub, huge, hw, hi, hn, more, lo, up, bufCells, bufWidths, *]
+      simp (config := {maxSteps := 8000000, decide := true}) [blk, EmittedTcoInlineMod.fn2, mem, cell, buf, runBlocks, forcePrefix_eq, execBody, execInstr, execPure, settledWhen_eq, bound, evalOp, lookupReg, liftM, monadLift, MonadLift.monadLift, execCall, bind, Bind.bind, pure, Pure.pure, loadAt, loadFrom, liveBlk, getBlk, loadRawCell, lookupWidth, Ty.size, touch, setBlk, evalAll, callExt, answered, castInt, leave, enter, decided, isZeroVal, resolveList, extListLength, lengthOf, Except.bind, ofTwo, lookupWords, fault, LlvmSubset.compare, Ty.bits, LlvmSubset.cast, castInt, unsigned, keepsAddress, parityFast, intEq, forceNat_eq, forceInt_eq, forceVal_eq, evalIndices, b80, b88, b168, b248, b08, n10, s0, s1, t0, t1, Int.ofNat_eq_natCast, Functor.map, Except.map, bin_add, storeAt, storeInto, storeAtRaw, pruneOverlapK, rangesOverlap, touchWithWidths, forceCellSpine_eq, forceWidths_eq, offsetOf, gep_word, loadSlot, elemsBase, *, field0, field1, field2, field3, gep_back, extListReadChunk, tryGetAt, fillCursor, win, hback, currentRodata, List.length, List.zip, List.zipWith, bin_sub (0:Int) (first:Int) hback, bin_sub (k:Int) (start:Int) hsub, kept hw, hx, hx', hsub, called, hw, hi, hn, more, lo, up, bufCells, bufWidths, *]
 
       all_goals rfl
   case regs => constructor <;> simp [lookupReg, r0, r3, r4, r6, r7, r8, r11, r12, r13, r14, r15, r16, r17, r18, r19]
@@ -190,12 +209,12 @@ theorem miss (c : CallFn) (fu k start count : Nat) (xs : List Val) (acc x : Int)
 theorem enter_loop (c : CallFn) (fu steps : Nat) (xs : List Val) (i acc : Int)
     (log : Log) (e : Option Nat) (ro : List (Int × List Nat)) (room : Nat) :
     ∃ env' log', Regs env' ∧
-      runBlocks c fu EmittedTcoInlineMod.fn1 (steps+1) (blk 0) [(0, .ptr 0 0), (1, .int i), (2, .int acc)]
+      runBlocks c fu EmittedTcoInlineMod.fn2 (steps+1) (blk 0) [(0, .ptr 0 0), (1, .int i), (2, .int acc)]
           ⟨[⟨true, true, 0, 0, [], .list xs false false, 1, false, []⟩], log, e, ro, room⟩ =
-      runBlocks c fu EmittedTcoInlineMod.fn1 steps (blk 1) env' ⟨mem xs i acc ⟨[], [], [], [], .int 0, 0, 0⟩, log', e, ro, room⟩ := by
+      runBlocks c fu EmittedTcoInlineMod.fn2 steps (blk 1) env' ⟨mem xs i acc ⟨[], [], [], [], .int 0, 0, 0⟩, log', e, ro, room⟩ := by
   refine ⟨?env, ?log, ?regs, ?run⟩
   case run =>
-    simp (config := {maxSteps := 8000000, decide := true}) [blk, EmittedTcoInlineMod.fn1, mem, cell, buf, runBlocks, forcePrefix_eq, execBody, execInstr, execPure, settledWhen_eq, bound, evalOp, lookupReg, liftM, monadLift, MonadLift.monadLift, execCall, bind, Bind.bind, pure, Pure.pure, loadAt, loadFrom, liveBlk, getBlk, loadRawCell, lookupWidth, Ty.size, touch, setBlk, evalAll, leave, enter, decided, isZeroVal, Except.bind, fault, forceNat_eq, forceInt_eq, forceVal_eq, evalIndices, Int.ofNat_eq_natCast, Functor.map, Except.map, storeAt, storeInto, storeAtRaw, pruneOverlapK, rangesOverlap, touchWithWidths, forceCellSpine_eq, forceWidths_eq, offsetOf, allocBlk, St.allocated]
+    simp (config := {maxSteps := 8000000, decide := true}) [blk, EmittedTcoInlineMod.fn2, mem, cell, buf, runBlocks, forcePrefix_eq, execBody, execInstr, execPure, settledWhen_eq, bound, evalOp, lookupReg, liftM, monadLift, MonadLift.monadLift, execCall, bind, Bind.bind, pure, Pure.pure, loadAt, loadFrom, liveBlk, getBlk, loadRawCell, lookupWidth, Ty.size, touch, setBlk, evalAll, leave, enter, decided, isZeroVal, Except.bind, fault, forceNat_eq, forceInt_eq, forceVal_eq, evalIndices, Int.ofNat_eq_natCast, Functor.map, Except.map, storeAt, storeInto, storeAtRaw, pruneOverlapK, rangesOverlap, touchWithWidths, forceCellSpine_eq, forceWidths_eq, offsetOf, allocBlk, St.allocated]
     all_goals rfl
   case regs => constructor <;> simp [lookupReg]
 
@@ -219,8 +238,8 @@ def Cursor (k : Nat) (fr : Frame) : Prop :=
 def Lap (c : CallFn) (fu : Nat) (l : List Int) (k : Nat) (acc x : Int) (fr : Frame) (env : Env) (log : Log)
     (e : Option Nat) (ro : List (Int × List Nat)) (room : Nat) : Prop :=
   ∃ env' log' fr', Regs env' ∧ Cursor (k + 1) fr' ∧ ∀ steps,
-    runBlocks c fu EmittedTcoInlineMod.fn1 (steps + 8) (blk 1) env ⟨mem (l.map .int) k acc fr, log, e, ro, room⟩ =
-    runBlocks c fu EmittedTcoInlineMod.fn1 steps (blk 1) env'
+    runBlocks c fu EmittedTcoInlineMod.fn2 (steps + 8) (blk 1) env ⟨mem (l.map .int) k acc fr, log, e, ro, room⟩ =
+    runBlocks c fu EmittedTcoInlineMod.fn2 steps (blk 1) env'
       ⟨mem (l.map .int) ((k : Int) + 1) (wrap 64 (acc + x)) fr', log', e, ro, room⟩
 
 theorem signed64 (v : Int) (h : IsInt v) : asSigned 64 v = v := by
@@ -244,7 +263,7 @@ theorem window (len k : Nat) : cursorWindow 0 len k = (k / 32 * 32, min 32 (len 
   unfold cursorWindow chunkBranch
   rw [if_pos (show Nat.beq 0 0 = true from rfl)]
 
-theorem lap_refill (c : CallFn) (fu : Nat) (l : List Int) (len : l.length < 2 ^ 62) (k : Nat) (kl : k < l.length)
+theorem lap_refill (c : CallFn) (fu : Nat) (l : List Int) (len : l.length < 2 ^ 62) (runs : ∃ m, c = runFn EmittedTcoInlineMod.module (m + 5)) (k : Nat) (kl : k < l.length)
     (acc : Int) (out : List (Nat × Val)) (ow : List (Nat × Nat)) (bc : List (Nat × Val)) (bw : List (Nat × Nat))
     (base : Val) (s n : Nat) (env : Env) (R : Regs env) (log : Log) (e : Option Nat) (ro : List (Int × List Nat)) (room : Nat)
     (sk : s ≤ k) (nl : n < 2 ^ 62) (past : n ≤ k - s)
@@ -268,11 +287,13 @@ theorem lap_refill (c : CallFn) (fu : Nat) (l : List Int) (len : l.length < 2 ^ 
   have win := window (l.map Val.int).length k
   generalize hf : k / 32 * 32 = first at win hback cur'
   generalize hm : min 32 ((l.map Val.int).length - first) = cnt at win cur'
+  have called : c 0 [.int (k : Int), .int (s : Int), .int (n : Int)] = fun st => .ok (.int 1, st) := by
+    obtain ⟨m, rfl⟩ := runs; exact outside_miss m _ _ _ hsub huge
   obtain ⟨env', log', R', run⟩ := miss c fu k s n (l.map .int) acc l[k] out ow base bc bw env R
-    buf0 outOk log e ro room kl' hx hi hn more hsub huge hw first cnt win hback lo up
+    buf0 outOk log e ro room kl' hx hi hn more hsub called hw first cnt win hback lo up
   exact ⟨env', log', _, R', cur', run⟩
 
-theorem lap_hit (c : CallFn) (fu : Nat) (l : List Int) (len : l.length < 2 ^ 62) (k : Nat) (kl : k < l.length)
+theorem lap_hit (c : CallFn) (fu : Nat) (l : List Int) (len : l.length < 2 ^ 62) (runs : ∃ m, c = runFn EmittedTcoInlineMod.module (m + 5)) (k : Nat) (kl : k < l.length)
     (acc : Int) (out : List (Nat × Val)) (ow : List (Nat × Nat))
     (s n : Nat) (env : Env) (R : Regs env) (log : Log) (e : Option Nat) (ro : List (Int × List Nat)) (room : Nat)
     (sk : s ≤ k) (nl : n < 2 ^ 62) (inside : k - s < n)
@@ -287,14 +308,16 @@ theorem lap_hit (c : CallFn) (fu : Nat) (l : List Int) (len : l.length < 2 ^ 62)
     intro h; rw [intLe_iff] at h; omega
   have cur' : Cursor (k + 1) ⟨out, ow, bufCells s n, bufWidths, .ptr 0 56, (n : Int), (s : Int)⟩ :=
     ⟨outOk, Or.inr ⟨s, n, rfl, rfl, rfl, rfl, rfl, by omega, nl⟩⟩
+  have called : c 0 [.int (k : Int), .int (s : Int), .int (n : Int)] = fun st => .ok (.int 0, st) := by
+    obtain ⟨m, rfl⟩ := runs; exact outside_hit m _ _ _ hsub huge
   obtain ⟨env', log', R', run⟩ := hit c fu k s n (l.map .int) acc l[k] out ow _ _ env R
-    log e ro room kl' (by omega) hx sk inside nl hi hn more hsub huge hw
+    log e ro room kl' (by omega) hx sk inside nl hi hn more hsub called hw
   exact ⟨env', log', _, R', cur', run⟩
 
-theorem loop (c : CallFn) (fu spare : Nat) (l : List Int) (len : l.length < 2 ^ 62) :
+theorem loop (c : CallFn) (fu spare : Nat) (l : List Int) (len : l.length < 2 ^ 62) (runs : ∃ m, c = runFn EmittedTcoInlineMod.module (m + 5)) :
     ∀ (d k : Nat), k + d = l.length → ∀ (acc : Int) (fr : Frame), Cursor k fr → ∀ (env : Env), Regs env →
       ∀ (log : Log) (e : Option Nat) (ro : List (Int × List Nat)) (room : Nat),
-      ∃ s', runBlocks c fu EmittedTcoInlineMod.fn1 (spare + 8 * d + 5) (blk 1) env
+      ∃ s', runBlocks c fu EmittedTcoInlineMod.fn2 (spare + 8 * d + 5) (blk 1) env
           ⟨mem (l.map .int) k acc fr, log, e, ro, room⟩ = .ok (.int (total acc (l.drop k)), s') := by
   intro d
   induction d with
@@ -321,12 +344,12 @@ theorem loop (c : CallFn) (fu spare : Nat) (l : List Int) (len : l.length < 2 ^ 
       obtain ⟨out, ow, bc, bw, base, count, start⟩ := fr
       rcases buf with ⟨h1, h2, hc, hs⟩ | ⟨s, n, h1, h2, h3, hc, hs, sk, nl⟩
       · subst h1 h2 hc hs
-        exact lap_refill c fu l len k kl acc out ow [] [] base 0 0 env R log e ro room (by omega) (by omega) (by omega)
+        exact lap_refill c fu l len runs k kl acc out ow [] [] base 0 0 env R log e ro room (by omega) (by omega) (by omega)
           (Or.inl ⟨rfl, rfl⟩) outOk
       · subst h1 h2 h3 hc hs
         by_cases inside : k - s < n
-        · exact lap_hit c fu l len k kl acc out ow s n env R log e ro room sk nl inside outOk
-        · exact lap_refill c fu l len k kl acc out ow _ _ _ s n env R log e ro room sk nl (by omega)
+        · exact lap_hit c fu l len runs k kl acc out ow s n env R log e ro room sk nl inside outOk
+        · exact lap_refill c fu l len runs k kl acc out ow _ _ _ s n env R log e ro room sk nl (by omega)
             (Or.inr ⟨s, n, rfl, rfl⟩) outOk
     obtain ⟨env', log', fr', R', cur', run⟩ := step
     have cast1 : ((k + 1 : Nat) : Int) = (k : Int) + 1 := by omega
@@ -350,10 +373,10 @@ theorem tailSumList_all (l : List Int) (len : l.length < 2 ^ 62) (spare : Nat) (
   obtain ⟨env, log', R, enter⟩ := enter_loop (runFn EmittedTcoInlineMod.module (spare + 8 * l.length + 5))
     (spare + 8 * l.length + 5) (spare + 8 * l.length + 5) (l.map .int) 0 0 log e ro room
   obtain ⟨s', run⟩ := loop (runFn EmittedTcoInlineMod.module (spare + 8 * l.length + 5)) (spare + 8 * l.length + 5)
-    spare l len l.length 0 (by omega) 0 ⟨[], [], [], [], .int 0, 0, 0⟩
+    spare l len ⟨spare + 8 * l.length, rfl⟩ l.length 0 (by omega) 0 ⟨[], [], [], [], .int 0, 0, 0⟩
     ⟨Or.inl ⟨rfl, rfl⟩, Or.inl ⟨rfl, rfl, rfl, rfl⟩⟩ env R log' e ro room
   refine ⟨s', ?_⟩
-  show runBlocks _ _ EmittedTcoInlineMod.fn1 (spare + 8 * l.length + 5 + 1) (blk 0) _ _ = _
+  show runBlocks _ _ EmittedTcoInlineMod.fn2 (spare + 8 * l.length + 5 + 1) (blk 0) _ _ = _
   exact enter.trans run
 
 end EmittedTailSumList
