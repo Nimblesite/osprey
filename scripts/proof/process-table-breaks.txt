@@ -1,0 +1,11 @@
+# One wrong step on each line: `name | sed program` on src/toolchain/compiler/runtime/process_table.lean.
+# scripts/proof/source-breaks.sh plants each and ProcessTableProofs.lean has to fail.
+reused-slot-revives      | s/^  wanted >= 1 && occupant == wanted/  wanted >= 1/
+zero-is-a-handle         | s/^  wanted >= 1 && occupant == wanted/  wanted >= 0 \&\& occupant == wanted/
+number-issued-twice      | s/^  next \+ 1$/  next/
+numbers-go-back          | s/^  next \+ 1$/  next - 1/
+numbers-wrap             | s/^  next < 1 \|\| next >= 9223372036854775807/  next < 1/
+zero-issued              | s/^  next < 1 \|\| next >= 9223372036854775807/  next < 0 || next >= 9223372036854775807/
+taken-slot-issued        | s/^  occupant == 0/  true/
+slot-outside-table       | s/^  wanted - \(wanted \/ tableSlots\) \* tableSlots/  wanted/
+slot-off-by-table        | s/^  wanted - \(wanted \/ tableSlots\) \* tableSlots/  wanted - (wanted \/ tableSlots) * tableSlots + tableSlots/

@@ -12,11 +12,21 @@ static pthread_mutex_t process_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t monitor_joined = PTHREAD_COND_INITIALIZER;
 enum { MONITOR_RUNNING, MONITOR_JOINING, MONITOR_JOINED };
 
-// Handle numbers only ever increase, and handle `h` lives in slot
-// `h % MAX_PROCESSES`, so a released slot is reused by a later handle while the
-// released handle itself stays dead [BUILTIN-PROCESS-RECYCLE].
+// The table's steps come from `process_table.lean` [BUILTIN-PROCESS-RECYCLE] [MATH-CODE-C]:
+// this file only loads the table, calls a step and stores the answer.
+// `ProcessTableProofs.lean` proves that no order of those steps lets a released
+// handle reach a record again.
+_Static_assert(MAX_PROCESSES == OSP_TABLE_SLOTS, "the proved table size is the runtime's");
+
+// Only for a handle of 1 or more: a lower number has no slot.
 static size_t process_slot(int64_t process_id) {
-  return (size_t)(process_id % MAX_PROCESSES);
+  return (size_t)osp_process_slot(process_id);
+}
+
+// The handle that the slot of `process_id` holds, or 0 for none.
+static int64_t slot_occupant(int64_t process_id) {
+  const ProcessResult *proc = processes[process_slot(process_id)];
+  return proc ? proc->process_id : 0;
 }
 
 // The live record of `process_id`, or NULL for a handle never issued or
@@ -24,17 +34,21 @@ static size_t process_slot(int64_t process_id) {
 static ProcessResult *process_at(int64_t process_id) {
   if (process_id < 1)
     return NULL;
-  ProcessResult *proc = processes[process_slot(process_id)];
-  return proc && osp_process_handle_live(proc->process_id, process_id) ? proc : NULL;
+  return osp_process_handle_live(slot_occupant(process_id), process_id)
+             ? processes[process_slot(process_id)]
+             : NULL;
 }
 
-// The next handle whose slot is free, or -2 when every slot holds a record.
-// A failed spawn still spends its number, never its slot. Caller holds
-// process_mutex.
+// The next handle whose slot is free, or -2 when every slot holds a record or
+// no number is left. A failed spawn still spends its number, never its slot.
+// Caller holds process_mutex.
 static int64_t claim_process_id(void) {
   for (int64_t tried = 0; tried < MAX_PROCESSES; tried++) {
-    int64_t id = next_process_id++;
-    if (!processes[process_slot(id)])
+    if (osp_handles_spent(next_process_id))
+      return -2;
+    int64_t id = next_process_id;
+    next_process_id = osp_handle_after(id);
+    if (osp_slot_free(slot_occupant(id)))
       return id;
   }
   return -2;

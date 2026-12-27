@@ -23,12 +23,6 @@ open Int64Facts
 
 private theorem two : (2 : Int64).toInt = 2 := by decide
 
-/-- A handle reaches a record only when the slot holds that very handle, and no handle
-    below 1 reaches any: a released handle whose slot was reused stays dead. -/
-theorem handle_live_iff (occupant wanted : Int64) :
-    processHandleLive occupant wanted = true ↔ 1 ≤ wanted.toInt ∧ occupant = wanted := by
-  simp [processHandleLive, Int64.le_iff_toInt_le, one_toInt]
-
 /-- `killProcess` never reports success for a dead handle, and reports a refusal only for
     a running tree that the platform refused to end. -/
 theorem kill_outcome_exact (live running refused : Bool) :
