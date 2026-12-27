@@ -438,6 +438,12 @@ fresh; { echo "/- $banner -/"; cat "$repo/proofs/Bytes.lean"; } > "$work/with"; 
 passes "a proof that nobody has signed yet"
 line README.md 'The bytes are proved right in Bytes.lean.'
 fails "a claim that rests on a proof with the note" "names proofs/Bytes.lean, which proves nothing"
+# A note of another kind of file says the same: nothing in it counts yet [PROOF-GUARD-KIND].
+for note in 'CONSTRUCTED, NOT YET PROVEN' 'IR PROOF, NOT COUNTED YET'; do
+  fresh; { echo "/- $note -/"; cat "$repo/proofs/Bytes.lean"; } > "$work/with"; cp "$work/with" "$repo/proofs/Bytes.lean"
+  line README.md 'The bytes are proved right in Bytes.lean.'
+  fails "a claim that rests on a proof noted $note" "names proofs/Bytes.lean, which proves nothing"
+done
 explain; put proofs/osprey.toml <<< '[package]'
 fails "an explanatory file inside a package that is built from it" "proofs/Queue.lean: an explanatory file stands in the package proofs"
 explain
