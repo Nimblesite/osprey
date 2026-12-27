@@ -40,6 +40,15 @@ _runtime:
 	@$(MAKE) --no-print-directory -s $(NATIVE_RUNTIME_STAMP)
 
 GPU_SHADER_SRC := src/toolchain/compiler/runtime/gpu_f64.metal src/toolchain/compiler/runtime/gpu_math64.metal src/toolchain/compiler/runtime/gpu_math_ext.metal src/toolchain/compiler/runtime/gpu_device_lib.metal src/toolchain/compiler/runtime/gpu_quant_lib.metal
+# [MATH-CODE-C] [GC-ARC-PERCEUS] memory_arc.c's count decisions, written from their
+# proven Lean definitions. A build output: gitignored, never edited.
+OSPREY_LEAN_SRC := $(wildcard src/toolchain/crates/osprey-lean/src/*.rs) src/toolchain/crates/osprey-lean/examples/c.rs
+$(ARC_COUNT_H): src/toolchain/compiler/runtime/arc_count.lean $(OSPREY_LEAN_SRC)
+	@echo "==> generating $@ from $<"
+	@set -e; tmp="$@.tmp.$$$$"; trap 'rm -f "$$tmp"' EXIT; \
+	  cargo run --quiet --manifest-path src/toolchain/Cargo.toml -p osprey-lean --example c -- $< osp_count_ 'static inline __attribute__((always_inline))' "$$tmp"; \
+	  mv -f "$$tmp" $@
+
 src/toolchain/compiler/bin/gpu_shader_source.h: $(GPU_SHADER_SRC) scripts/make/embed_gpu_shader.awk
 	@$(MKDIR) src/toolchain/compiler/bin
 	@set -e; tmp="$@.tmp.$$$$"; trap 'rm -f "$$tmp"' EXIT; awk -f scripts/make/embed_gpu_shader.awk $(GPU_SHADER_SRC) > "$$tmp"; mv -f "$$tmp" $@
@@ -153,7 +162,7 @@ $(NATIVE_RUNTIME_STAMP): $(NATIVE_RUNTIME_INPUTS) $(NATIVE_RUNTIME_CONFIG) Makef
 	@touch $@
 
 # Build the ARC and ownership WASI archives [WASM-TARGET-MEMORY].
-_runtime_wasm:
+_runtime_wasm: $(ARC_COUNT_H)
 	@if [ -z "$(WASI_SYSROOT)" ]; then \
 	  echo "ERROR: no WASI sysroot found. Install it with 'brew install lld wasi-libc'"; \
 	  echo "       (macOS) or the wasi-sdk, or set WASI_SYSROOT=/path/to/wasi-sysroot."; \
