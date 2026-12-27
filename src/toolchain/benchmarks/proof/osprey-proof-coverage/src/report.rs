@@ -18,6 +18,8 @@ pub enum Kind {
     Osprey,
     /// The language's features [PROOF-COVERAGE-FEATURES]: one line for each.
     Feature,
+    /// The editor extension: its source lines.
+    Editor,
 }
 
 /// One function definition.

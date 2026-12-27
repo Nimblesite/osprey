@@ -103,7 +103,7 @@ pub fn total(args: &[String]) -> Result<(String, bool), String> {
         }
     }
     let reports = sum::load(&paths)?;
-    let total = sum::total(&reports);
+    let total = sum::total(&reports)?;
     let out = if as_json {
         serde_json::to_string_pretty(&total).map_err(|e| e.to_string())?
     } else {
@@ -113,9 +113,9 @@ pub fn total(args: &[String]) -> Result<(String, bool), String> {
         Gate::None => Ok((out, true)),
         Gate::Ratchet(file) => ratchet(&file, out, &reports),
         Gate::Projects(file) => {
-            let floors = projects::floors(&file)?;
-            let measured = projects::measure_all(&floors, &reports)?;
-            Ok((projects::json(&measured, &reports)?, true))
+            let measured = projects::measure(&projects::load(&file)?, &reports)?;
+            let rows = serde_json::to_string_pretty(&measured).map_err(|e| e.to_string())?;
+            Ok((rows, true))
         }
     }
 }
@@ -130,14 +130,13 @@ enum Gate {
     Projects(String),
 }
 
-/// [PROOF-COVERAGE-RATCHET] Each project's figures measured and held: the
-/// report lines below 30% follow the table, then every failure.
+/// [PROOF-COVERAGE-RATCHET] The table, then every way the file and the
+/// measurement disagree.
 fn ratchet(file: &str, out: String, reports: &[Report]) -> Result<(String, bool), String> {
-    let floors = projects::floors(file)?;
-    let measured = projects::measure_all(&floors, reports)?;
-    let (failures, notes) = projects::verdicts(file, &floors, &measured, reports);
+    let record = projects::load(file)?;
+    let failures = projects::failures(file, &record, &projects::measure(&record, reports)?);
     let mut text = out;
-    for line in notes.iter().chain(&failures) {
+    for line in &failures {
         text = format!("{text}\n{line}");
     }
     Ok((format!("{text}\n"), failures.is_empty()))
@@ -208,6 +207,7 @@ fn whole_repo(repo: &Path, tools: &Tools, out: &Path) -> Result<String, String> 
     }
     reports.push(units::c_library(repo, &repo.join(RUNTIME_DIR), &gates)?);
     reports.extend(generated::packages(repo)?);
+    reports.push(generated::editor(repo)?);
     reports.push(features::report(
         repo,
         &osprey_types::builtin_names(),

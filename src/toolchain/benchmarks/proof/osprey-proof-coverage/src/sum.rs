@@ -1,9 +1,9 @@
-//! [PROOF-COVERAGE-SUM] Every unit's verified and total lines, then the two
-//! scores. There is no figure over everything: the scores are never added.
+//! [PROOF-COVERAGE-SUM] Every unit's verified and total lines, then the
+//! scores. There is no figure over everything: different scores are never added.
 
+use crate::figures::{self, Figure};
 use crate::gates::read;
 use crate::report::{percent, Kind, Report};
-use crate::scores::{self, Scores};
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -13,8 +13,11 @@ use std::path::{Path, PathBuf};
 pub struct Total {
     /// Every unit, worst coverage first.
     pub units: Vec<UnitTotal>,
-    /// The two scores, apart.
-    pub scores: Scores,
+    /// The totals, one for each kind of score.
+    pub scores: Vec<Figure>,
+    /// The totals and what is in none of them, as text.
+    #[serde(skip)]
+    summary: String,
 }
 
 /// One unit's line in the total.
@@ -78,8 +81,11 @@ fn report_files(path: &Path) -> Vec<PathBuf> {
 }
 
 /// The total of `reports`.
-#[must_use]
-pub fn total(reports: &[Report]) -> Total {
+///
+/// # Errors
+/// When a C library's sources cannot be read.
+pub fn total(reports: &[Report]) -> Result<Total, String> {
+    let projects = figures::projects(reports, &[])?;
     let mut units: Vec<UnitTotal> = reports.iter().map(unit_total).collect();
     units.sort_by(|a, b| {
         a.basis_points
@@ -87,10 +93,11 @@ pub fn total(reports: &[Report]) -> Total {
             .then(b.total_lines.cmp(&a.total_lines))
             .then(a.unit.cmp(&b.unit))
     });
-    Total {
+    Ok(Total {
         units,
-        scores: scores::scores(reports),
-    }
+        scores: figures::totals(&projects),
+        summary: figures::text(&projects, reports),
+    })
 }
 
 fn unit_total(report: &Report) -> UnitTotal {
@@ -105,7 +112,7 @@ fn unit_total(report: &Report) -> UnitTotal {
     }
 }
 
-/// The total as an aligned table, one unit per row, then the two scores.
+/// The total as an aligned table, one unit per row, then the scores.
 #[must_use]
 pub fn table(total: &Total) -> String {
     let width = total
@@ -137,7 +144,7 @@ pub fn table(total: &Total) -> String {
     });
     let mut lines: Vec<String> = std::iter::once(header).chain(units).collect();
     lines.push(String::new());
-    lines.push(scores::text(&total.scores));
+    lines.push(total.summary.clone());
     lines.join("\n")
 }
 
@@ -150,5 +157,6 @@ pub const fn kind_name(kind: Kind) -> &'static str {
         Kind::Ir => "ir",
         Kind::Osprey => "osprey",
         Kind::Feature => "feature",
+        Kind::Editor => "editor",
     }
 }

@@ -10,6 +10,7 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+osprey-math = { workspace = true }
 osprey-types = { workspace = true }
 serde.workspace = true
 serde_json.workspace = true

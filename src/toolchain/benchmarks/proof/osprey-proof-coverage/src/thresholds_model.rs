@@ -22,13 +22,13 @@ pub struct Thresholds {
     /// Why each gate is what it is, by topic.
     #[serde(default)]
     pub policy: std::collections::BTreeMap<String, Vec<String>>,
-    /// Every project by kind (`rust`, `c_runtime`, `editor`, `packages`,
-    /// `ferroui`, `emitted_ir`), then by name, and the two scores under `scores`.
+    /// Every project by kind, then by name, and the totals under `scores`. A kind
+    /// that ends in `_ungated` holds projects that no test coverage gate measures.
     pub projects: std::collections::BTreeMap<String, std::collections::BTreeMap<String, Project>>,
 }
 
-/// One project's gates. Every project states `formal_verification`, or
-/// `formal_verification_exempt` with the reason heavy verification does not pay off.
+/// One project's gates. Every project states `formal_verification`, also with
+/// nothing proven.
 #[derive(Debug, Clone, PartialEq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Project {
@@ -47,26 +47,35 @@ pub struct Project {
     /// The project's formal verification figures.
     #[serde(default)]
     pub formal_verification: Option<FormalVerification>,
-    /// Why heavy formal verification does not pay off for this project.
-    #[serde(default)]
-    pub formal_verification_exempt: Option<String>,
 }
 
-/// A project's formal verification figures, in percent with at most two
-/// decimals. From 30% up each is held exactly; below it each is reported only.
-/// The two scores (`projects.scores`) are held exactly whatever they are.
-#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+/// A project's formal verification figures, one for each kind of score it has.
+/// The tool writes them, never a person. No kind is ever added to another.
+#[derive(Debug, Clone, PartialEq, serde::Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct FormalVerification {
-    /// The share of the project's own code that is proven. For a C library: its
-    /// lines that emitted IR proves for every input. The compiler score is one.
+    /// What is generated from a proven definition.
     #[serde(default)]
-    pub code: Option<f64>,
-    /// The share of the project's emitted IR that is proven. For an example
-    /// program that is its own IR, which raises no score.
+    pub correct_by_construction: Option<Proven>,
+    /// What a theorem about the IR really emitted proves for every input. An
+    /// example program's functions raise no total.
     #[serde(default)]
-    pub ir: Option<f64>,
-    /// Each proved IR symbol, sorted; present exactly when `ir` is.
+    pub ir_to_lean: Option<Proven>,
+}
+
+/// How much of a project is proven, out of all of it.
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Proven {
+    /// How much is proven.
+    pub proven: u64,
+    /// All of it.
+    pub total: u64,
+    /// `proven / total`, rounded down to two decimals.
+    pub percent: f64,
+    /// What both counts count: lines, functions, features or instructions.
+    pub of: String,
+    /// Each proven function or feature, sorted. A total does not repeat them.
     #[serde(default)]
-    pub ir_proved: Option<Vec<String>>,
+    pub names: Option<Vec<String>>,
 }

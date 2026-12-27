@@ -7,15 +7,18 @@
 use crate::gates::{declarations, mentions, read, Declaration};
 use crate::manifest::{self, Entry};
 use crate::report::{code_lines, Function, Kind, Report};
+use crate::rust_source;
 use crate::units::{relative, sorted_entries};
 use std::path::{Path, PathBuf};
 
 /// Where the packages live.
 pub const PACKAGES: &str = "src/osprey/packages";
+/// The editor extension.
+const EDITOR: &str = "src/toolchain/vscode-extension";
 /// Extensions of the source an Osprey package is written in.
 const EXTENSIONS: [&str; 8] = ["osp", "ospml", "py", "ts", "tsx", "dart", "part", "lean"];
 /// What a report says proved a generated definition.
-const GENERATED_FROM: &str = "generated from";
+pub(crate) const GENERATED_FROM: &str = "generated from";
 
 /// One report per package that has a `src` folder.
 ///
@@ -48,6 +51,69 @@ pub fn package(repo: &Path, dir: &Path) -> Result<Report, String> {
         }
     }
     Ok(Report::new(relative(repo, dir), Kind::Osprey, functions))
+}
+
+/// The functions of `crate_dir` that its build generates from Lean, measured as
+/// the Rust the compiler runs. One counts as proven when the Lean definition it
+/// is generated from does; a helper that the generator adds never does.
+///
+/// # Errors
+/// When a source cannot be read or generates nothing.
+pub fn rust(repo: &Path, crate_dir: &Path) -> Result<Vec<Function>, String> {
+    if !repo.join(manifest::MANIFEST).is_file() {
+        return Ok(Vec::new());
+    }
+    let manifest = manifest::load(repo)?;
+    let inside = format!("{}/", relative(repo, crate_dir));
+    let mut functions = Vec::new();
+    for source in manifest
+        .iter()
+        .filter(|e| e.kind == manifest::SOURCE && e.path.starts_with(&inside))
+    {
+        let text = read(&repo.join(&source.path))?;
+        let proven = definitions(repo, &source.path, &text, &manifest)?;
+        let emitted = osprey_math::generate_rust(&source.path, &text).map_err(|e| e.to_string())?;
+        for definition in rust_source::parse(&emitted)?.functions {
+            let proofs = proven
+                .iter()
+                .find(|f| snake_case(&f.name) == definition.name)
+                .map_or_else(Vec::new, |f| f.proofs.clone());
+            let (name, lines) = (definition.name, definition.lines);
+            functions.push(Function::new(name, &source.path, lines, proofs));
+        }
+    }
+    Ok(functions)
+}
+
+/// `alignedFits` as the generated Rust spells it: `aligned_fits`.
+fn snake_case(name: &str) -> String {
+    let mut spelled = String::new();
+    for c in name.chars() {
+        if c.is_ascii_uppercase() && !spelled.is_empty() {
+            spelled.push('_');
+        }
+        spelled.push(c.to_ascii_lowercase());
+    }
+    spelled
+}
+
+/// The editor extension's own source, one entry for each file. Nothing
+/// generates it from a proven definition.
+///
+/// # Errors
+/// When a source cannot be read.
+pub fn editor(repo: &Path) -> Result<Report, String> {
+    let dir = repo.join(EDITOR);
+    let functions = source_files(&dir.join("client/src"))
+        .iter()
+        .map(|file| {
+            let shown = relative(repo, file);
+            let lines = lines_of(&shown, &read(file)?);
+            Ok(Function::new(shown.clone(), &shown, lines, Vec::new()))
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let name = dir.file_name().unwrap_or_default().to_string_lossy();
+    Ok(Report::new(name.into_owned(), Kind::Editor, functions))
 }
 
 /// Every source file under `dir`, in order.

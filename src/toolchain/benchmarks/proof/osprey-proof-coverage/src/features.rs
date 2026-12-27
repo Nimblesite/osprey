@@ -18,6 +18,16 @@ pub const TIES: &str = "scripts/proof/ir-features.txt";
 /// The unit every feature is reported in.
 pub const UNIT: &str = "language features";
 
+/// Where each operator and each built-in function is listed.
+const OPERATORS_FROM: &str = "operators";
+const BUILTINS_FROM: &str = "built-ins";
+/// The groups the features are divided into, with where each one is listed.
+pub const GROUPS: [(&str, &str); 3] = [
+    ("constructs", SCHEMA),
+    ("operators", OPERATORS_FROM),
+    ("builtins", BUILTINS_FROM),
+];
+
 /// The unions of the schema whose variants a program can use.
 const UNIONS: [&str; 5] = [
     "Expr",
@@ -126,13 +136,13 @@ fn all(schema: &str, builtins: &[String]) -> Result<Vec<Function>, String> {
         operators.iter().flat_map(|op| {
             types
                 .iter()
-                .map(move |ty| (format!("{op} {ty}"), "operators"))
+                .map(move |ty| (format!("{op} {ty}"), OPERATORS_FROM))
         })
     }));
     found.extend(
         builtins
             .iter()
-            .map(|b| (format!("builtin {b}"), "built-ins")),
+            .map(|b| (format!("builtin {b}"), BUILTINS_FROM)),
     );
     Ok(found
         .into_iter()

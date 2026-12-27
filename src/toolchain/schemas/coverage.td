@@ -22,13 +22,13 @@ type Thresholds {
     # Why each gate is what it is, by topic.
     #: attr serde(default)
     policy: Map<String, List<String>>
-    # Every project by kind (`rust`, `c_runtime`, `editor`, `packages`,
-    # `ferroui`, `emitted_ir`), then by name, and the two scores under `scores`.
+    # Every project by kind, then by name, and the totals under `scores`. A kind
+    # that ends in `_ungated` holds projects that no test coverage gate measures.
     projects: Map<String, Map<String, Project>>
 }
 
-# One project's gates. Every project states `formal_verification`, or
-# `formal_verification_exempt` with the reason heavy verification does not pay off.
+# One project's gates. Every project states `formal_verification`, also with
+# nothing proven.
 #: derive serde::Deserialize
 #: attr serde(deny_unknown_fields)
 type Project {
@@ -47,26 +47,35 @@ type Project {
     # The project's formal verification figures.
     #: attr serde(default)
     formal_verification: Option<FormalVerification>
-    # Why heavy formal verification does not pay off for this project.
-    #: attr serde(default)
-    formal_verification_exempt: Option<String>
 }
 
-# A project's formal verification figures, in percent with at most two
-# decimals. From 30% up each is held exactly; below it each is reported only.
-# The two scores (`projects.scores`) are held exactly whatever they are.
-#: derive serde::Deserialize
+# A project's formal verification figures, one for each kind of score it has.
+# The tool writes them, never a person. No kind is ever added to another.
+#: derive serde::Deserialize Default
 #: attr serde(deny_unknown_fields)
 type FormalVerification {
-    # The share of the project's own code that is proven. For a C library: its
-    # lines that emitted IR proves for every input. The compiler score is one.
+    # What is generated from a proven definition.
     #: attr serde(default)
-    code: Option<Float>
-    # The share of the project's emitted IR that is proven. For an example
-    # program that is its own IR, which raises no score.
+    correct_by_construction: Option<Proven>
+    # What a theorem about the IR really emitted proves for every input. An
+    # example program's functions raise no total.
     #: attr serde(default)
-    ir: Option<Float>
-    # Each proved IR symbol, sorted; present exactly when `ir` is.
+    ir_to_lean: Option<Proven>
+}
+
+# How much of a project is proven, out of all of it.
+#: derive serde::Deserialize
+#: attr serde(deny_unknown_fields)
+type Proven {
+    # How much is proven.
+    proven: U64
+    # All of it.
+    total: U64
+    # `proven / total`, rounded down to two decimals.
+    percent: Float
+    # What both counts count: lines, functions, features or instructions.
+    of: String
+    # Each proven function or feature, sorted. A total does not repeat them.
     #: attr serde(default)
-    ir_proved: Option<List<String>>
+    names: Option<List<String>>
 }

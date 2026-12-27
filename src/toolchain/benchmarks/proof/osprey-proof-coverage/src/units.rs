@@ -3,7 +3,7 @@
 
 use crate::gates::{read, Gate, Target};
 use crate::report::{Function, Kind, Report};
-use crate::{c_source, ir, rust_source};
+use crate::{c_source, generated, ir, rust_source};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -11,27 +11,20 @@ use std::path::{Path, PathBuf};
 const C_EXTENSIONS: [&str; 4] = ["c", "h", "m", "metal"];
 
 /// A Rust crate: every function reachable through its module tree from
-/// `src/lib.rs`, `src/main.rs`, `src/bin/*.rs` and `build.rs`. No proof gate
-/// translates Rust, so no Rust function is verified.
+/// `src/lib.rs`, `src/main.rs`, `src/bin/*.rs` and `build.rs`, and every
+/// function its build generates from Lean. No proof gate translates Rust, so
+/// only a function generated from a proven definition is verified.
 ///
 /// # Errors
 /// When the manifest or a module file cannot be read or parsed.
 pub fn rust_crate(repo: &Path, dir: &Path) -> Result<Report, String> {
-    let name = package_name(&read(&dir.join("Cargo.toml"))?)
-        .ok_or_else(|| format!("{}: no package name", dir.display()))?;
+    let name = dir.file_name().unwrap_or_default().to_string_lossy();
     let mut walked = Walked::default();
     for root in crate_roots(dir) {
         walk_module(repo, &root, "", &mut walked)?;
     }
-    Ok(Report::new(name, Kind::Rust, walked.functions))
-}
-
-fn package_name(manifest: &str) -> Option<String> {
-    let package = manifest.split("[package]").nth(1)?;
-    let line = package
-        .lines()
-        .find(|l| l.trim_start().starts_with("name"))?;
-    Some(line.split('"').nth(1)?.to_owned())
+    walked.functions.extend(generated::rust(repo, dir)?);
+    Ok(Report::new(name.into_owned(), Kind::Rust, walked.functions))
 }
 
 fn crate_roots(dir: &Path) -> Vec<PathBuf> {
@@ -186,6 +179,25 @@ pub(crate) fn includes(repo: &Path, file: &str, seen: &mut Vec<String>) -> Resul
         }
     }
     Ok(())
+}
+
+/// Every C library in `dir`, by the name of its one source that is no header,
+/// with every file it reads.
+///
+/// # Errors
+/// When a source cannot be read.
+pub(crate) fn c_libraries(dir: &Path) -> Result<Vec<(String, Vec<String>)>, String> {
+    let is_header = |f: &Path| f.extension().is_some_and(|e| e == "h");
+    sorted_files(dir)
+        .into_iter()
+        .filter(|f| is_c_source(f) && !is_header(f))
+        .map(|file| {
+            let mut files = vec![file.to_string_lossy().into_owned()];
+            includes(Path::new(""), &file.to_string_lossy(), &mut files)?;
+            let name = file.file_stem().unwrap_or_default().to_string_lossy();
+            Ok((name.into_owned(), files))
+        })
+        .collect()
 }
 
 fn is_c_source(file: &Path) -> bool {
