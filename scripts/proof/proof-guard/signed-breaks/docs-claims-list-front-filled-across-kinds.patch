@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/compiler/runtime/list_rules.lean b/src/toolchain/compiler/runtime/list_rules.lean
+index cbad608a..d9ad3958 100644
+--- a/src/toolchain/compiler/runtime/list_rules.lean
++++ b/src/toolchain/compiler/runtime/list_rules.lean
+@@ -60,7 +60,7 @@ def canAppendChunk (sameMade sameKind notBytes : Bool) (own tailCount : Int64) :
+ def canFillFront (sameMade sameKind notBytes : Bool) (own : Int64)
+     (hasFrontRoom frontIsTail : Bool) : Bool :=
+   let ownOk := if frontIsTail then own >= ownTail else own == ownFront
+-  sameMade && sameKind && notBytes && hasFrontRoom && ownOk
++  sameMade && notBytes && hasFrontRoom && ownOk
+ 
+ /-- Whether joining two lists appends a small right one instead of rebuilding. -/
+ def concatUsesAppend (aLen bLen aOffset : Int64) (aNotBytes : Bool) : Bool :=
