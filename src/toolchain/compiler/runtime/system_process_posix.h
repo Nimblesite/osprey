@@ -298,7 +298,6 @@ static int64_t abandon_unmonitored_process(ProcessResult *proc) OSP_DROPS(proces
   while (waitpid(proc->pid, NULL, 0) < 0 && errno == EINTR) {
   }
   guard_release(proc->pid);
-  processes[process_slot(proc->process_id)] = NULL;
   return abandon_process(proc, -5);
 }
 
@@ -356,10 +355,10 @@ static int64_t launch_process(ProcessResult *proc) OSP_DROPS(process_mutex) {
     return abandon_failed_exec(proc, failure);
   if (!tied)
     return abandon_unguarded_process(proc);
-  processes[process_slot(proc->process_id)] = proc;
   // Callbacks allocate concurrently with the caller: lock the shared heap first.
   osp_mem_notify_multithreaded();
-  if (osp_thread_start(&proc->monitor_thread, process_monitor_thread, proc, false) != 0)
+  if (!place_process(proc) ||
+      osp_thread_start(&proc->monitor_thread, process_monitor_thread, proc, false) != 0)
     return abandon_unmonitored_process(proc);
   process_unlock();
   return proc->process_id;

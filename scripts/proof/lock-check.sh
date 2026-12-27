@@ -15,7 +15,7 @@ work="$(mktemp -d)"
 trap 'find "$work" -delete' EXIT
 
 expand() { "$clang" -E -P -D_GNU_SOURCE -I"$1" "$1/system_runtime.c" 2>/dev/null | cksum; }
-compile() { "$clang" -fsyntax-only -D_GNU_SOURCE -I"$1" "$1/system_runtime.c" 2>"$work/log"; }
+compile() { "$clang" -fsyntax-only -Wthread-safety -D_GNU_SOURCE -I"$1" "$1/system_runtime.c" 2>"$work/log"; }
 
 make -s -C "$root" _runtime_generated >/dev/null 2>&1 || true
 cp -R "$runtime" "$work/clean"

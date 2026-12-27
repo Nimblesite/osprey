@@ -1,22 +1,32 @@
+/- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
+
+   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
+   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it, and none here is signed
+   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
 import process_table
 import Int64Facts
 
 /-!
-  What every sequence of spawns, failed spawns and releases keeps true of the process
-  table ([CORRECT-BY-CONSTRUCTION], [MATH-CODE-C], [BUILTIN-PROCESS-RECYCLE]).
+  What every sequence of claims, places and releases keeps true of the process table
+  ([CORRECT-BY-CONSTRUCTION], [MATH-CODE-C], [BUILTIN-PROCESS-RECYCLE]).
 
-  The steps are the shipped rules: `processSlot`, `handlesSpent`, `handleAfter`, `slotFree`
-  and `processHandleLive` from `process_table.lean`, the file the runtime's C is written
-  from. A wrong step there fails here. `make _test_process_table_proofs` checks it.
+  Every decision is a shipped rule of `process_table.lean`, the file the runtime's C is written
+  from: which cell a claim, a place or a release loads, what it stores there and what it answers.
+  `step` below does nothing but that: it loads the cells the rules name, calls the rules and
+  stores every answer. The theorems hold for EVERY list of events, in any order and from any
+  thread that holds the lock, so they assume nothing about when the C claims, places or releases:
+  a spawn that fails halfway, a release of a handle that is still being spawned and a place with
+  nothing claimed are all among the lists. A wrong rule fails here.
+  `make _test_process_table_proofs` checks it.
 
-  What is NOT the shipped code: `claim`, `place`, `release` and `step` below. They say, in
-  Lean, in which order `system_process_records.h` loads the table, calls a step and
-  stores the answer. Nothing checks that the C does it in that order: that is read by
-  eye, against `claim_process_id`, `process_at`, `release_slot` and the two lines that
-  store a record.
+  What is NOT generated, and why not yet: the three lines in `system_process_records.h` that load
+  and store those cells (`claim_process_id`, `place_process`, `release_handle`), and that the table
+  starts as `start`. The generator writes no array access. A proof of those lines through the
+  runtime's emitted IR would close it. The record that a live handle reaches is stored beside the
+  handle by `place_process`; no theorem here is about the records themselves.
 
-  Not proved: the generator, the C compiler, the locking (every step runs under
-  `process_mutex`), and the paragraph above.
+  Not proved: the generator, the C compiler, and the lock (Clang refuses a table access without
+  `process_mutex`: `scripts/proof/lock-check.sh`).
   Trusted: Lean.
 -/
 
@@ -25,260 +35,484 @@ namespace runtime.ProcessTableProofs
 open runtime.ProcessTable
 open Int64Facts
 
-/-- The table: the next handle number, and the handle each slot holds (0 for none). -/
+/-- The table: the next handle number, the handle that is claimed and not yet placed (0 for
+    none), and the handle each slot holds (0 for none). -/
 structure Table where
   next : Int64
+  pending : Int64
   holds : Int64 → Int64
+
+/-- The table of a program that has spawned nothing. -/
+def start : Table := { next := 1, pending := 0, holds := fun _ => 0 }
 
 /-- `process_at`: the handle reaches a record when its slot holds that very handle. -/
 def live (table : Table) (wanted : Int64) : Bool :=
-  processHandleLive (table.holds (processSlot wanted)) wanted
+  processHandleLive (table.holds (tableSlotOf wanted)) wanted
 
-/-- `claim_process_id`: spend numbers until one's slot is free; -2 when none is found in
-    `tries` numbers or none is left. A number that is passed over is spent. -/
-def claim : Nat → Table → Table × Int64
-  | 0, table => (table, -2)
-  | tries + 1, table =>
-    if handlesSpent table.next then (table, -2)
-    else
-      let spent : Table := { table with next := handleAfter table.next }
-      if slotFree (table.holds (processSlot table.next)) then (spent, table.next)
-      else claim tries spent
+/-- One cell of the table written. -/
+def store (holds : Int64 → Int64) (slot value : Int64) : Int64 → Int64 :=
+  fun other => if other = slot then value else holds other
 
-/-- A spawned record is stored in its handle's slot. -/
-def place (table : Table) (issued : Int64) : Table :=
-  { table with holds := fun slot => if slot = processSlot issued then issued else table.holds slot }
-
-/-- `release_slot`: a live handle's slot is emptied; anything else changes nothing. -/
-def release (table : Table) (wanted : Int64) : Table :=
-  if live table wanted then
-    { table with holds := fun slot => if slot = processSlot wanted then 0 else table.holds slot }
-  else table
-
-/-- What a program can do to the table. A failed spawn spends its number and stores nothing. -/
+/-- What the runtime does to the table: one round of a claim, a place of whatever is claimed, a
+    release of any number at all. -/
 inductive Event where
-  | spawn (tries : Nat)
-  | spawnFails (tries : Nat)
+  | claim
+  | place
   | release (wanted : Int64)
 
+/-- Load the cells the rules name, call the rules, store every answer. -/
 def step (table : Table) : Event → Table
-  | .spawn tries =>
-    let claimed := claim tries table
-    if claimed.2 < 1 then claimed.1 else place claimed.1 claimed.2
-  | .spawnFails tries => (claim tries table).1
-  | .release wanted => release table wanted
+  | .claim =>
+    { next := claimNext table.next
+      pending := claimPending table.next (table.holds (claimSlot table.next))
+      holds := table.holds }
+  | .place =>
+    { next := table.next
+      pending := placePending
+      holds := store table.holds (tableSlotOf table.pending)
+        (placeOccupant table.pending (table.holds (tableSlotOf table.pending))) }
+  | .release wanted =>
+    { next := table.next
+      pending := releasePending table.pending wanted
+      holds := store table.holds (tableSlotOf wanted)
+        (releaseOccupant (table.holds (tableSlotOf wanted)) wanted) }
 
 def run (table : Table) (events : List Event) : Table :=
   events.foldl step table
 
-private theorem live_iff (table : Table) (wanted : Int64) :
-    live table wanted = true ↔ 1 ≤ wanted.toInt ∧ table.holds (processSlot wanted) = wanted := by
-  simp [live, processHandleLive, Int64.le_iff_toInt_le, one_toInt]
+-- ============================================================================
+-- What each rule answers, as numbers
+-- ============================================================================
 
 private theorem top : (9223372036854775807 : Int64).toInt = 2 ^ 63 - 1 := by decide
+private theorem size : (1000 : Int64).toInt = 1000 := by decide
 
-private theorem unspent {next : Int64} (some : handlesSpent next = false) :
+private theorem nonzero {n : Int64} (real : 1 ≤ n.toInt) : n ≠ 0 := by
+  intro none; rw [none, zero_toInt] at real; omega
+
+private theorem spent_iff (next : Int64) :
+    handlesSpent next = true ↔ next.toInt < 1 ∨ 2 ^ 63 - 1 ≤ next.toInt := by
+  simp [handlesSpent, Int64.lt_iff_toInt_lt, Int64.le_iff_toInt_le, one_toInt, top]
+
+private theorem after {next : Int64} (some : handlesSpent next = false) :
     1 ≤ next.toInt ∧ (handleAfter next).toInt = next.toInt + 1 := by
   have range := fits next
   unfold Fits at range
-  simp only [handlesSpent, Bool.or_eq_false_iff, decide_eq_false_iff_not, ge_iff_le,
-    Int64.lt_iff_toInt_lt, Int64.le_iff_toInt_le, one_toInt, top] at some
+  have : ¬ (next.toInt < 1 ∨ 2 ^ 63 - 1 ≤ next.toInt) := fun bad => by
+    have yes := (spent_iff next).mpr bad
+    rw [some] at yes
+    exact absurd yes (by decide)
   refine ⟨by omega, ?_⟩
   unfold handleAfter
   rw [toInt_add (by unfold Fits; rw [one_toInt]; omega), one_toInt]
 
-private theorem claim_spent (tries : Nat) (table : Table) (none : handlesSpent table.next = true) :
-    claim (tries + 1) table = (table, -2) := by
-  simp [claim, none]
+private theorem real_iff (wanted : Int64) : wanted ≥ 1 ↔ 1 ≤ wanted.toInt := by
+  rw [ge_iff_le, Int64.le_iff_toInt_le, one_toInt]
 
-private theorem claim_free (tries : Nat) (table : Table) (some : handlesSpent table.next = false)
-    (free : slotFree (table.holds (processSlot table.next)) = true) :
-    claim (tries + 1) table = ({ table with next := handleAfter table.next }, table.next) := by
-  simp [claim, some, free]
+private theorem slot_of {wanted : Int64} (real : 1 ≤ wanted.toInt) : tableSlotOf wanted = processSlot wanted := by
+  simp [tableSlotOf, (real_iff wanted).mpr real]
 
-private theorem claim_taken (tries : Nat) (table : Table) (some : handlesSpent table.next = false)
-    (taken : slotFree (table.holds (processSlot table.next)) = false) :
-    claim (tries + 1) table = claim tries { table with next := handleAfter table.next } := by
-  simp [claim, some, taken]
-
-private theorem step_spawn (table : Table) (tries : Nat) :
-    step table (.spawn tries) =
-      if (claim tries table).2 < 1 then (claim tries table).1
-      else place (claim tries table).1 (claim tries table).2 := rfl
-
-private theorem release_live (table : Table) (wanted : Int64) (alive : live table wanted = true) :
-    release table wanted =
-      { table with holds := fun slot => if slot = processSlot wanted then 0 else table.holds slot } := by
-  simp [release, alive]
-
-private theorem release_dead (table : Table) (wanted : Int64) (gone : live table wanted = false) :
-    release table wanted = table := by
-  simp [release, gone]
-
-/-- What a claim answers: no handle, or a number not issued before whose slot is free. -/
-def Issues (table : Table) (answer : Table × Int64) : Prop :=
-  answer.1.holds = table.holds ∧ table.next.toInt ≤ answer.1.next.toInt ∧
-    (answer.2 = -2 ∨
-      (table.next.toInt ≤ answer.2.toInt ∧ answer.2.toInt < answer.1.next.toInt ∧
-        1 ≤ answer.2.toInt ∧ table.holds (processSlot answer.2) = 0))
-
-/-- A claim never changes what the slots hold, never lowers the next number, and what it
-    issues is a number that was not issued before and whose slot is free. -/
-private theorem claim_issues (tries : Nat) (table : Table) : Issues table (claim tries table) := by
-  induction tries generalizing table with
-  | zero => exact ⟨rfl, Int.le_refl _, Or.inl rfl⟩
-  | succ tries more =>
-    cases spent : handlesSpent table.next with
-    | true =>
-      rw [claim_spent tries table spent]
-      exact ⟨rfl, Int.le_refl _, Or.inl rfl⟩
-    | false =>
-      obtain ⟨first, after⟩ := unspent spent
-      cases free : slotFree (table.holds (processSlot table.next)) with
-      | true =>
-        rw [claim_free tries table spent free]
-        have empty : table.holds (processSlot table.next) = 0 := by simpa [slotFree] using free
-        have below : table.next.toInt < (handleAfter table.next).toInt := by omega
-        exact ⟨rfl, Int.le_of_lt below, Or.inr ⟨Int.le_refl _, below, first, empty⟩⟩
-      | false =>
-        rw [claim_taken tries table spent free]
-        obtain ⟨same, grows, issued⟩ := more { table with next := handleAfter table.next }
-        have grows' : (handleAfter table.next).toInt ≤ _ := grows
-        refine ⟨same, by omega, ?_⟩
-        rcases issued with none | ⟨low, high, real, empty⟩
-        · exact Or.inl none
-        · have low' : (handleAfter table.next).toInt ≤ _ := low
-          exact Or.inr ⟨by omega, high, real, empty⟩
+private theorem live_iff (table : Table) (wanted : Int64) :
+    live table wanted = true ↔ 1 ≤ wanted.toInt ∧ table.holds (tableSlotOf wanted) = wanted := by
+  simp [live, processHandleLive, Int64.le_iff_toInt_le, one_toInt]
 
 private theorem not_live {table : Table} {wanted : Int64}
-    (no : ¬ (1 ≤ wanted.toInt ∧ table.holds (processSlot wanted) = wanted)) :
-    live table wanted = false :=
+    (no : ¬ (1 ≤ wanted.toInt ∧ table.holds (tableSlotOf wanted) = wanted)) : live table wanted = false :=
   Bool.eq_false_iff.mpr fun alive => no ((live_iff _ _).mp alive)
 
-private theorem holds_of_dead {table : Table} {wanted : Int64} (dead : live table wanted = false)
-    (real : 1 ≤ wanted.toInt) : table.holds (processSlot wanted) ≠ wanted :=
-  fun held => Bool.eq_false_iff.mp dead ((live_iff _ _).mpr ⟨real, held⟩)
+/-- A round of a claim leaves nothing pending, or the next number, whose slot was free. -/
+private theorem pending_cases (next occupant : Int64) :
+    claimPending next occupant = 0 ∨
+      (claimPending next occupant = next ∧ handlesSpent next = false ∧ occupant = 0) := by
+  unfold claimPending claimAnswer
+  cases spent : handlesSpent next with
+  | true => left; simp
+  | false =>
+    obtain ⟨real, _⟩ := after spent
+    by_cases free : occupant = 0
+    · right; simp [slotFree, free, (real_iff next).mpr real]
+    · left; simp [slotFree, free]
 
-/-- One event keeps an issued, dead handle issued and dead. -/
-private theorem step_keeps_dead (table : Table) (event : Event) (wanted : Int64)
-    (issued : wanted.toInt < table.next.toInt) (dead : live table wanted = false) :
-    wanted.toInt < (step table event).next.toInt ∧ live (step table event) wanted = false := by
+private theorem next_rises (next : Int64) : next.toInt ≤ (claimNext next).toInt := by
+  unfold claimNext
+  cases spent : handlesSpent next with
+  | true => simp
+  | false => have := (after spent).2; simp; omega
+
+/-- A place stores the claimed handle into a free slot, and otherwise leaves the slot alone. -/
+private theorem place_cases (pending occupant : Int64) :
+    (placeOccupant pending occupant = pending ∧ 1 ≤ pending.toInt ∧ occupant = 0) ∨
+      placeOccupant pending occupant = occupant := by
+  unfold placeOccupant placed
+  by_cases real : 1 ≤ pending.toInt
+  · by_cases free : occupant = 0
+    · left; simp [slotFree, free, (real_iff pending).mpr real, real]
+    · right; simp [slotFree, free]
+  · right
+    have : ¬ (pending ≥ 1) := fun yes => real ((real_iff pending).mp yes)
+    simp [this]
+
+/-- A release empties a slot that holds the released handle, and otherwise leaves it alone. -/
+private theorem release_cases (occupant wanted : Int64) :
+    (releaseOccupant occupant wanted = 0 ∧ 1 ≤ wanted.toInt ∧ occupant = wanted) ∨
+      (releaseOccupant occupant wanted = occupant ∧ ¬ (1 ≤ wanted.toInt ∧ occupant = wanted)) := by
+  unfold releaseOccupant processHandleLive
+  by_cases real : 1 ≤ wanted.toInt
+  · by_cases same : occupant = wanted
+    · left; simp [same, (real_iff wanted).mpr real, real]
+    · right; simp [same]
+  · right
+    have : ¬ (wanted ≥ 1) := fun yes => real ((real_iff wanted).mp yes)
+    simp [this, real]
+
+private theorem release_pending_cases (pending wanted : Int64) :
+    (releasePending pending wanted = 0 ∧ pending = wanted) ∨
+      (releasePending pending wanted = pending ∧ pending ≠ wanted) := by
+  unfold releasePending
+  by_cases same : pending = wanted
+  · left; simp [same]
+  · right; simp [same]
+
+private theorem stored_same (holds : Int64 → Int64) (slot value : Int64) : store holds slot value slot = value := by
+  simp [store]
+
+private theorem stored_other (holds : Int64 → Int64) {slot other : Int64} (value : Int64) (differ : other ≠ slot) :
+    store holds slot value other = holds other := by
+  simp [store, differ]
+
+-- ============================================================================
+-- What every reachable table keeps
+-- ============================================================================
+
+/-- Numbers start at one, what is claimed was issued, and every handle that reaches a record was
+    issued and is not the one still waiting to be placed. -/
+private def Sound (table : Table) : Prop :=
+  1 ≤ table.next.toInt ∧ table.pending.toInt < table.next.toInt ∧
+    ∀ wanted, live table wanted = true → wanted.toInt < table.next.toInt ∧ wanted ≠ table.pending
+
+private theorem sound_start : Sound start := by
+  refine ⟨by show 1 ≤ (1 : Int64).toInt; rw [one_toInt]; omega, by show (0 : Int64).toInt < (1 : Int64).toInt; rw [zero_toInt, one_toInt]; omega, ?_⟩
+  intro wanted alive
+  obtain ⟨real, held⟩ := (live_iff _ _).mp alive
+  exact absurd held.symm (nonzero real)
+
+private theorem sound_step {table : Table} (sound : Sound table) (event : Event) : Sound (step table event) := by
+  obtain ⟨first, waiting, issued⟩ := sound
   cases event with
-  | spawnFails tries =>
-    obtain ⟨same, grows, _⟩ := claim_issues tries table
-    show _ < (claim tries table).1.next.toInt ∧ live (claim tries table).1 wanted = false
-    exact ⟨by omega, by simpa [live, same] using dead⟩
+  | claim =>
+    have rises := next_rises table.next
+    refine ⟨by show 1 ≤ (claimNext table.next).toInt; omega, ?_, ?_⟩
+    · show (claimPending table.next _).toInt < (claimNext table.next).toInt
+      rcases pending_cases table.next (table.holds (claimSlot table.next)) with none | ⟨fresh, some, _⟩
+      · rw [none, zero_toInt]; omega
+      · rw [fresh]; unfold claimNext; rw [some]; have := (after some).2; simp; omega
+    · intro wanted alive
+      have was : live table wanted = true := alive
+      obtain ⟨below, _⟩ := issued wanted was
+      obtain ⟨real, _⟩ := (live_iff _ _).mp was
+      refine ⟨by show _ < (claimNext table.next).toInt; omega, ?_⟩
+      show wanted ≠ claimPending table.next _
+      rcases pending_cases table.next (table.holds (claimSlot table.next)) with none | ⟨fresh, _, _⟩
+      · rw [none]; exact nonzero real
+      · rw [fresh]; intro same; rw [same] at below; omega
+  | place =>
+    refine ⟨first, by show (placePending).toInt < table.next.toInt; unfold placePending; rw [zero_toInt]; omega, ?_⟩
+    intro wanted alive
+    obtain ⟨real, held⟩ := (live_iff _ _).mp alive
+    have fresh : wanted ≠ placePending := nonzero real
+    refine ⟨?_, fresh⟩
+    show wanted.toInt < table.next.toInt
+    by_cases same : tableSlotOf wanted = tableSlotOf table.pending
+    · have held' : placeOccupant table.pending (table.holds (tableSlotOf table.pending)) = wanted := by
+        have := held; simp only [step] at this; rw [same, stored_same] at this; exact this
+      rcases place_cases table.pending (table.holds (tableSlotOf table.pending)) with ⟨put, _, _⟩ | kept
+      · rw [put] at held'; rw [← held']; exact waiting
+      · rw [kept, ← same] at held'
+        exact (issued wanted ((live_iff _ _).mpr ⟨real, held'⟩)).1
+    · have held' : table.holds (tableSlotOf wanted) = wanted := by
+        have := held; simp only [step] at this; rw [stored_other _ _ same] at this; exact this
+      exact (issued wanted ((live_iff _ _).mpr ⟨real, held'⟩)).1
   | release other =>
-    show _ < (release table other).next.toInt ∧ live (release table other) wanted = false
-    cases alive : live table other with
-    | false => rw [release_dead table other alive]; exact ⟨issued, dead⟩
-    | true =>
-      rw [release_live table other alive]
-      refine ⟨issued, not_live ?_⟩
-      rintro ⟨real, held⟩
-      simp only at held
-      split at held
-      · have zero : wanted.toInt = 0 := by rw [← held]; exact zero_toInt
-        omega
-      · exact holds_of_dead dead real held
-  | spawn tries =>
-    obtain ⟨same, grows, answer⟩ := claim_issues tries table
-    have still : live (claim tries table).1 wanted = false := by simpa [live, same] using dead
-    rw [step_spawn]
-    split
-    · exact ⟨by omega, still⟩
-    · rename_i real
-      rcases answer with none | ⟨low, _, _, _⟩
-      · rw [none] at real; exact absurd (by decide) real
-      · refine ⟨by show _ < (claim tries table).1.next.toInt; omega, not_live ?_⟩
-        rintro ⟨positive, held⟩
-        simp only [place] at held
-        split at held
-        · have equal : wanted.toInt = (claim tries table).2.toInt := by rw [held]
-          omega
-        · exact holds_of_dead still positive held
+    have waiting' : (releasePending table.pending other).toInt < table.next.toInt := by
+      rcases release_pending_cases table.pending other with ⟨none, _⟩ | ⟨kept, _⟩
+      · rw [none, zero_toInt]; omega
+      · rw [kept]; exact waiting
+    refine ⟨first, waiting', ?_⟩
+    intro wanted alive
+    obtain ⟨real, held⟩ := (live_iff _ _).mp alive
+    have was : live table wanted = true := by
+      apply (live_iff _ _).mpr
+      refine ⟨real, ?_⟩
+      by_cases same : tableSlotOf wanted = tableSlotOf other
+      · have held' : releaseOccupant (table.holds (tableSlotOf other)) other = wanted := by
+          have := held; simp only [step] at this; rw [same, stored_same] at this; exact this
+        rcases release_cases (table.holds (tableSlotOf other)) other with ⟨gone, _, _⟩ | ⟨kept, _⟩
+        · rw [gone] at held'; exact absurd held'.symm (nonzero real)
+        · rw [kept, ← same] at held'; exact held'
+      · have := held; simp only [step] at this; rw [stored_other _ _ same] at this; exact this
+    obtain ⟨below, differs⟩ := issued wanted was
+    refine ⟨below, ?_⟩
+    show wanted ≠ releasePending table.pending other
+    rcases release_pending_cases table.pending other with ⟨none, _⟩ | ⟨kept, _⟩
+    · rw [none]; exact nonzero real
+    · rw [kept]; exact differs
 
-/-- [BUILTIN-PROCESS-RECYCLE] A handle that was issued and no longer reaches a record never
-    reaches one again: not after any number of spawns, failed spawns and releases, in any
-    If this were false: `killProcess` or `awaitProcess` on an old handle would act on a
-    stranger's process that happens to sit in the same slot.
-    order, however often its slot is reused. -/
-theorem dead_handle_stays_dead (events : List Event) (table : Table) (wanted : Int64)
-    (issued : wanted.toInt < table.next.toInt) (dead : live table wanted = false) :
-    live (run table events) wanted = false := by
+private theorem sound_run {table : Table} (sound : Sound table) (events : List Event) : Sound (run table events) := by
+  induction events generalizing table with
+  | nil => exact sound
+  | cons event rest more => exact more (sound_step sound event)
+
+/-- The handle was issued and is not waiting to be placed. -/
+private def Used (table : Table) (wanted : Int64) : Prop :=
+  wanted.toInt < table.next.toInt ∧ table.pending ≠ wanted
+
+/-- One event keeps a used handle used, and keeps it dead if it is dead. -/
+private theorem used_step {table : Table} {wanted : Int64} (real : 1 ≤ wanted.toInt) (used : Used table wanted)
+    (event : Event) :
+    Used (step table event) wanted ∧ (live table wanted = false → live (step table event) wanted = false) := by
+  obtain ⟨below, differs⟩ := used
+  cases event with
+  | claim =>
+    have rises := next_rises table.next
+    refine ⟨⟨by show _ < (claimNext table.next).toInt; omega, ?_⟩, fun dead => dead⟩
+    show claimPending table.next _ ≠ wanted
+    rcases pending_cases table.next (table.holds (claimSlot table.next)) with none | ⟨fresh, _, _⟩
+    · rw [none]; exact (nonzero real).symm
+    · rw [fresh]; intro same; rw [same] at below; omega
+  | place =>
+    refine ⟨⟨below, (nonzero real).symm⟩, fun dead => not_live ?_⟩
+    rintro ⟨_, held⟩
+    have gone : table.holds (tableSlotOf wanted) ≠ wanted := fun was =>
+      Bool.eq_false_iff.mp dead ((live_iff _ _).mpr ⟨real, was⟩)
+    by_cases same : tableSlotOf wanted = tableSlotOf table.pending
+    · simp only [step] at held; rw [same, stored_same] at held
+      rcases place_cases table.pending (table.holds (tableSlotOf table.pending)) with ⟨put, _, _⟩ | kept
+      · rw [put] at held; exact differs held
+      · rw [kept, ← same] at held; exact gone held
+    · simp only [step] at held; rw [stored_other _ _ same] at held; exact gone held
+  | release other =>
+    refine ⟨⟨below, ?_⟩, fun dead => not_live ?_⟩
+    · show releasePending table.pending other ≠ wanted
+      rcases release_pending_cases table.pending other with ⟨none, _⟩ | ⟨kept, _⟩
+      · rw [none]; exact (nonzero real).symm
+      · rw [kept]; exact differs
+    · rintro ⟨_, held⟩
+      have gone : table.holds (tableSlotOf wanted) ≠ wanted := fun was =>
+        Bool.eq_false_iff.mp dead ((live_iff _ _).mpr ⟨real, was⟩)
+      by_cases same : tableSlotOf wanted = tableSlotOf other
+      · simp only [step] at held; rw [same, stored_same] at held
+        rcases release_cases (table.holds (tableSlotOf other)) other with ⟨none, _, _⟩ | ⟨kept, _⟩
+        · rw [none] at held; exact nonzero real held.symm
+        · rw [kept, ← same] at held; exact gone held
+      · simp only [step] at held; rw [stored_other _ _ same] at held; exact gone held
+
+private theorem used_run {table : Table} {wanted : Int64} (real : 1 ≤ wanted.toInt) (used : Used table wanted)
+    (events : List Event) : Used (run table events) wanted := by
+  induction events generalizing table with
+  | nil => exact used
+  | cons event rest more => exact more (used_step real used event).1
+
+private theorem dead_run {table : Table} {wanted : Int64} (real : 1 ≤ wanted.toInt) (used : Used table wanted)
+    (dead : live table wanted = false) (events : List Event) : live (run table events) wanted = false := by
   induction events generalizing table with
   | nil => exact dead
   | cons event rest more =>
-    obtain ⟨still, gone⟩ := step_keeps_dead table event wanted issued dead
-    exact more (step table event) still gone
+    obtain ⟨still, gone⟩ := used_step real used event
+    exact more still (gone dead)
 
-/-- Releasing a handle kills it for good: after `release wanted`, whatever comes later, in
-    If this were false: a program that keeps a handle after `cleanupProcess` could kill or
-    read a process that somebody else spawned later.
-    any order, an issued handle reaches no record. -/
-theorem released_handle_never_returns (before after : List Event) (table : Table)
-    (wanted : Int64) (issued : wanted.toInt < (run table before).next.toInt) :
-    live (run (step (run table before) (.release wanted)) after) wanted = false := by
-  have gone : live (release (run table before) wanted) wanted = false := by
-    cases alive : live (run table before) wanted with
-    | false => rw [release_dead _ _ alive]; exact alive
-    | true =>
-      rw [release_live _ _ alive]
-      refine not_live ?_
-      rintro ⟨real, held⟩
-      simp only [if_true] at held
-      have zero : wanted.toInt = 0 := by rw [← held]; exact zero_toInt
-      omega
-  have same : (release (run table before) wanted).next = (run table before).next := by
-    cases alive : live (run table before) wanted with
-    | false => rw [release_dead _ _ alive]
-    | true => rw [release_live _ _ alive]
-  have kept : wanted.toInt < (release (run table before) wanted).next.toInt := by
-    rw [same]; exact issued
-  exact dead_handle_stays_dead after (release (run table before) wanted) wanted kept gone
+-- ============================================================================
+-- What the table is for
+-- ============================================================================
 
-/-- A spawn never takes the slot of a handle that still reaches its record.
-    If this were false: spawning would silently drop a running process's record, and its
-    handle would stop working while the process runs on. -/
-theorem spawn_keeps_live_handles (tries : Nat) (table : Table) (wanted : Int64)
-    (alive : live table wanted = true) : live (step table (.spawn tries)) wanted = true := by
-  obtain ⟨same, _, answer⟩ := claim_issues tries table
-  obtain ⟨real, held⟩ := (live_iff _ _).mp alive
-  have still : live (claim tries table).1 wanted = true := by simpa [live, same] using alive
-  rw [step_spawn]
-  split
-  · exact still
-  · rename_i issued
-    rcases answer with none | ⟨_, _, _, empty⟩
-    · rw [none] at issued; exact absurd (by decide) issued
-    · apply (live_iff _ _).mpr
+/-- A release ends its handle, whatever the table held.
+    If this is false: `cleanupProcess` leaves the handle working, and a program that thinks the process is gone can
+    still signal it or read it. -/
+theorem release_ends_handle (table : Table) (wanted : Int64) :
+    live (step table (.release wanted)) wanted = false := by
+  apply not_live
+  rintro ⟨real, held⟩
+  simp only [step] at held
+  rw [stored_same] at held
+  rcases release_cases (table.holds (tableSlotOf wanted)) wanted with ⟨none, _, _⟩ | ⟨kept, no⟩
+  · rw [none] at held; exact nonzero real held.symm
+  · rw [kept] at held; exact no ⟨real, held⟩
+
+/-- [BUILTIN-PROCESS-RECYCLE] A handle that reached a record and then stopped reaching one never reaches one again:
+    not after any claims, places and releases, in any order, however often its slot is reused. It holds for every
+    list of events from the table of a program that has spawned nothing.
+    If this is false: `killProcess` or `awaitProcess` on an old handle acts on a stranger's process that happens to
+    sit in the same slot. -/
+theorem dead_handle_stays_dead (first second third : List Event) (wanted : Int64) :
+    ¬ (live (run start first) wanted = true ∧ live (run (run start first) second) wanted = false ∧
+        live (run (run (run start first) second) third) wanted = true) := by
+  rintro ⟨alive, dead, again⟩
+  obtain ⟨real, _⟩ := (live_iff _ _).mp alive
+  obtain ⟨below, differs⟩ := (sound_run sound_start first).2.2 wanted alive
+  have used : Used (run start first) wanted := ⟨below, fun same => differs same.symm⟩
+  have gone := dead_run real (used_run real used second) dead third
+  rw [gone] at again
+  exact absurd again (by decide)
+
+/-- A number that was issued and is then released never reaches a record again, whether it had been placed, was
+    still waiting to be placed, or had been released before.
+    If this is false: a spawn that failed halfway and gave its handle back still places it later, and a handle the
+    program was told is dead comes alive. -/
+theorem released_handle_never_returns (before after : List Event) (wanted : Int64) :
+    (run start before).next.toInt ≤ wanted.toInt ∨
+      live (run (step (run start before) (.release wanted)) after) wanted = false := by
+  by_cases issued : (run start before).next.toInt ≤ wanted.toInt
+  · exact Or.inl issued
+  right
+  by_cases real : 1 ≤ wanted.toInt
+  · have dead := release_ends_handle (run start before) wanted
+    have used : Used (step (run start before) (.release wanted)) wanted := by
+      refine ⟨by show wanted.toInt < (run start before).next.toInt; omega, ?_⟩
+      show releasePending (run start before).pending wanted ≠ wanted
+      rcases release_pending_cases (run start before).pending wanted with ⟨none, _⟩ | ⟨kept, differs⟩
+      · rw [none]; exact (nonzero real).symm
+      · rw [kept]; exact differs
+    exact dead_run real used dead after
+  · exact not_live fun ⟨yes, _⟩ => real yes
+
+/-- Nothing but a release of that very handle ends a handle that reaches its record: not a claim, not a place, not
+    a release of another handle in the same slot.
+    If this is false: spawning or cleaning up one process drops another running process's record, and its handle
+    stops working while the process runs on. -/
+theorem only_its_release_ends_a_handle (table : Table) (event : Event) (wanted : Int64) :
+    live table wanted = false ∨ event = .release wanted ∨ live (step table event) wanted = true := by
+  cases alive : live table wanted with
+  | false => exact Or.inl rfl
+  | true =>
+    right
+    obtain ⟨real, held⟩ := (live_iff _ _).mp alive
+    cases event with
+    | claim => exact Or.inr alive
+    | place =>
+      right
+      apply (live_iff _ _).mpr
       refine ⟨real, ?_⟩
-      simp only [place, same]
-      split
-      · rename_i clash
-        rw [← clash, held] at empty
-        have zero : wanted.toInt = 0 := by rw [empty]; exact zero_toInt
-        omega
-      · exact held
+      by_cases same : tableSlotOf wanted = tableSlotOf table.pending
+      · simp only [step]; rw [same, stored_same]
+        rcases place_cases table.pending (table.holds (tableSlotOf table.pending)) with ⟨_, _, free⟩ | kept
+        · rw [← same, held] at free; exact absurd free (nonzero real)
+        · rw [kept, ← same]; exact held
+      · simp only [step]; rw [stored_other _ _ same]; exact held
+    | release other =>
+      by_cases mine : other = wanted
+      · left; rw [mine]
+      · right
+        apply (live_iff _ _).mpr
+        refine ⟨real, ?_⟩
+        by_cases same : tableSlotOf wanted = tableSlotOf other
+        · simp only [step]; rw [same, stored_same]
+          rcases release_cases (table.holds (tableSlotOf other)) other with ⟨_, _, theirs⟩ | ⟨kept, _⟩
+          · rw [← same, held] at theirs; exact absurd theirs.symm mine
+          · rw [kept, ← same]; exact held
+        · simp only [step]; rw [stored_other _ _ same]; exact held
 
-private theorem size : (1000 : Int64).toInt = 1000 := by decide
+/-- What a round of a claim answers is the truth about the table: a handle that reached no record before and
+    reaches one once it is placed, `0` only when numbers are left and the slot of the next one is taken, and `-2`
+    only when no number is left.
+    If this is false: a spawn hands the program a handle that reaches no record or somebody else's, or says the
+    table is full while a slot is free. -/
+theorem claim_answer_is_true (table : Table) :
+    let answer := claimAnswer table.next (table.holds (claimSlot table.next))
+    (1 ≤ answer.toInt ∧ live table answer = false ∧ live (step (step table .claim) .place) answer = true) ∨
+      (answer = 0 ∧ handlesSpent table.next = false ∧ table.holds (processSlot table.next) ≠ 0) ∨
+      (answer = -2 ∧ handlesSpent table.next = true) := by
+  intro answer
+  cases spent : handlesSpent table.next with
+  | true => right; right; exact ⟨by simp [answer, claimAnswer, spent], rfl⟩
+  | false =>
+    obtain ⟨real, _⟩ := after spent
+    have looked : claimSlot table.next = processSlot table.next := by simp [claimSlot, spent]
+    by_cases free : table.holds (processSlot table.next) = 0
+    · left
+      have issued : answer = table.next := by simp [answer, claimAnswer, spent, looked, slotFree, free]
+      have waits : claimPending table.next (table.holds (claimSlot table.next)) = table.next := by
+        have : claimAnswer table.next (table.holds (claimSlot table.next)) = table.next := issued
+        simp [claimPending, this, (real_iff table.next).mpr real]
+      rw [issued]
+      refine ⟨real, not_live ?_, (live_iff _ _).mpr ⟨real, ?_⟩⟩
+      · rintro ⟨_, held⟩
+        rw [slot_of real, free] at held
+        exact nonzero real held.symm
+      · simp only [step]
+        rw [waits, stored_same, slot_of real]
+        rcases place_cases table.next (table.holds (processSlot table.next)) with ⟨put, _, _⟩ | kept
+        · exact put
+        · have : placeOccupant table.next (table.holds (processSlot table.next)) = table.next := by
+            simp [placeOccupant, placed, slotFree, free, (real_iff table.next).mpr real]
+          exact this
+    · right; left
+      exact ⟨by simp [answer, claimAnswer, spent, looked, slotFree, free], rfl, free⟩
 
-/-- The slot of a handle is an index of the table: `system_process_records.h` reads and
-    writes `processes[slot]` with it, and never outside the array.
-    If this were false: a spawn or a lookup would read or write memory past the table. -/
-theorem slot_inside_table (wanted : Int64) (real : 1 ≤ wanted.toInt) :
-    0 ≤ (processSlot wanted).toInt ∧ (processSlot wanted).toInt < tableSlots.toInt := by
+/-- Handle numbers only go up, whatever happens to the table: none is issued twice and none wraps around.
+    If this is false: a new process gets the number of an old one, and the old handle a program still holds reaches
+    the new process. -/
+theorem numbers_never_go_back (table : Table) (events : List Event) :
+    table.next.toInt ≤ (run table events).next.toInt := by
+  induction events generalizing table with
+  | nil => exact Int.le_refl _
+  | cons event rest more =>
+    have one : table.next.toInt ≤ (step table event).next.toInt := by
+      cases event with
+      | claim => exact next_rises table.next
+      | place => exact Int.le_refl _
+      | release other => exact Int.le_refl _
+    exact Int.le_trans one (more (step table event))
+
+private theorem slot_number {wanted : Int64} (real : 1 ≤ wanted.toInt) :
+    (processSlot wanted).toInt = wanted.toInt % 1000 := by
   have range := fits wanted
   unfold Fits at range
   have whole : (wanted / 1000).toInt = wanted.toInt / 1000 := by
     rw [toInt_div (by rw [size]; decide), size, Int.tdiv_eq_ediv_of_nonneg (by omega)]
   have product : (wanted / 1000 * 1000).toInt = wanted.toInt / 1000 * 1000 := by
     rw [toInt_mul (by unfold Fits; rw [whole, size]; omega), whole, size]
-  have slot : (processSlot wanted).toInt = wanted.toInt - wanted.toInt / 1000 * 1000 := by
-    unfold processSlot tableSlots
-    rw [toInt_sub (by unfold Fits; rw [product]; omega), product]
-  show _ ∧ _ < (1000 : Int64).toInt
-  rw [slot, size]
+  unfold processSlot tableSlots
+  rw [toInt_sub (by unfold Fits; rw [product]; omega), product]
   omega
+
+/-- Every cell a claim, a place or a release loads and stores is a cell of the table, for any number at all.
+    If this is false: a spawn, a lookup or a cleanup reads or writes memory outside the table. -/
+theorem every_slot_inside_table (number : Int64) :
+    (0 ≤ (tableSlotOf number).toInt ∧ (tableSlotOf number).toInt < tableSlots.toInt) ∧
+      (0 ≤ (claimSlot number).toInt ∧ (claimSlot number).toInt < tableSlots.toInt) := by
+  have table : tableSlots.toInt = 1000 := size
+  rw [table]
+  constructor
+  · by_cases real : 1 ≤ number.toInt
+    · rw [slot_of real, slot_number real]; omega
+    · have : ¬ (number ≥ 1) := fun yes => real ((real_iff number).mp yes)
+      simp [tableSlotOf, this, zero_toInt]
+  · cases spent : handlesSpent number with
+    | true => simp [claimSlot, spent, zero_toInt]
+    | false =>
+      obtain ⟨real, _⟩ := after spent
+      simp only [claimSlot, spent]
+      rw [show (if false = true then (0 : Int64) else processSlot number) = processSlot number from rfl, slot_number real]
+      omega
+
+/-- Two handles share a slot only when they are the same or at least a whole table apart, so the table holds as
+    many processes at once as it has slots.
+    If this is false: two of the latest handles fight for one slot, and a spawn fails with the table far from full. -/
+theorem near_handles_have_their_own_slots (one other : Int64) :
+    processSlot one ≠ processSlot other ∨ one = other ∨ one.toInt < 1 ∨ other.toInt < 1 ∨
+      tableSlots.toInt ≤ one.toInt - other.toInt ∨ tableSlots.toInt ≤ other.toInt - one.toInt := by
+  have table : tableSlots.toInt = 1000 := size
+  rw [table]
+  by_cases first : 1 ≤ one.toInt
+  · by_cases second : 1 ≤ other.toInt
+    · by_cases same : processSlot one = processSlot other
+      · right
+        have numbers : (processSlot one).toInt = (processSlot other).toInt := by rw [same]
+        rw [slot_number first, slot_number second] at numbers
+        by_cases equal : one.toInt = other.toInt
+        · left; exact eq_toInt.mpr equal
+        · right; right; right; omega
+      · exact Or.inl same
+    · right; right; right; left; omega
+  · right; right; left; omega
 
 end runtime.ProcessTableProofs
