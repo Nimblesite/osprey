@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/crates/osprey-codegen/src/expr/operators.rs b/src/toolchain/crates/osprey-codegen/src/expr/operators.rs
+index 7f90dfbc..1098f75f 100644
+--- a/src/toolchain/crates/osprey-codegen/src/expr/operators.rs
++++ b/src/toolchain/crates/osprey-codegen/src/expr/operators.rs
+@@ -42,7 +42,7 @@ fn gen_short_circuit(cg: &mut Codegen, op: &str, left: &Expr, right: &Expr) -> R
+     let right_block = cg.cur_block().to_string();
+     cg.emit(format!("br label %{end}"));
+     cg.start_block(&end);
+-    let short_value = if op == "&&" { "0" } else { "1" };
++    let short_value = if op == "&&" { "0" } else { "0" };
+     let value = cg.emit_reg(format!(
+         "phi i1 [ {short_value}, %{short} ], [ {combined}, %{right_block} ]"
+     ));

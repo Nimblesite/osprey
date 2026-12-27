@@ -184,6 +184,122 @@ fn what_rust_would_answer_otherwise_is_refused() {
     }
 }
 
+/// Lean puts a conversion in each of these by itself: `ofList` round a list, `some` round a value. Rust has neither, so
+/// whatever kind of term stands there, the target says that it is of another type.
+#[test]
+fn what_lean_converts_by_itself_is_refused() {
+    let pairs = "List (String × UInt32)";
+    let given = [
+        // What stands where a `Map` or an `Option` is expected, and the type that is expected.
+        (
+            "(g : UInt32 → PAIRS) (x : UInt32)",
+            "Map UInt32 none",
+            "g x",
+        ),
+        ("(xs : PAIRS)", "Map UInt32 none", "xs"),
+        ("(xs : PAIRS)", "Map UInt32 none", "same xs"),
+        ("", "Map UInt32 none", "rows"),
+        ("(xs : PAIRS)", "Map UInt32 none", "xs ++ xs"),
+        (
+            "(x : UInt32)",
+            "Map UInt32 none",
+            "[(\"b\", x), (\"a\", x)]",
+        ),
+        (
+            "(x : UInt32) (xs : PAIRS)",
+            "Map UInt32 none",
+            "(\"b\", x) :: xs",
+        ),
+        (
+            "(b : Bool) (xs : PAIRS)",
+            "Map UInt32 none",
+            "if b then xs else .empty",
+        ),
+        (
+            "(xs : PAIRS)",
+            "Map UInt32 none",
+            "\n  let all := xs ++ xs\n  all",
+        ),
+        (
+            "(xs : List (PAIRS))",
+            "Map UInt32 none",
+            "match xs with\n  | [] => .empty\n  | first :: _ => first",
+        ),
+        ("(xs : PAIRS)", "Map UInt32 none × UInt32", "(xs, 1)"),
+        ("(xs : PAIRS)", "List (Map UInt32 none)", "[xs]"),
+        ("(xs : PAIRS)", "Option (Map UInt32 none)", "some xs"),
+        ("(g : UInt32 → PAIRS)", "UInt32", "sized (g 1)"),
+        ("(x : UInt32)", "Option UInt32", "x"),
+        ("", "Option String", "\"a\""),
+        ("", "Option Bool", "true"),
+        ("(x : UInt32)", "Option Bool", "x == 1"),
+        ("(b : Bool)", "Option Bool", "!b"),
+        ("(s : String)", "Option String", "s ++ \"a\""),
+        ("(x : UInt32)", "Option String", "toString x"),
+        (
+            "(x : UInt32) (xs : List UInt32)",
+            "Option Bool",
+            "xs.contains x",
+        ),
+        (
+            "(m : Map UInt32 none)",
+            "Option (Option UInt32)",
+            "m.lookup \"a\"",
+        ),
+        ("(g : UInt32 → UInt32)", "Option UInt32", "g 1"),
+    ];
+    let before = "def rows : PAIRS := [(\"b\", 1), (\"a\", 2)]\ndef same (all : PAIRS) : PAIRS := all\ndef sized (map : Map UInt32 none) : UInt32 := match map.lookup \"a\" with\n  | some found => found\n  | none => 0\n";
+    for (params, result, body) in given {
+        let defs = format!("{before}def f {params} : {result} := {body}\n").replace("PAIRS", pairs);
+        let answer = generated(&defs);
+        assert!(
+            answer.contains("`f` cannot be Rust: a ") && answer.contains("is expected"),
+            "no refusal for:\n{defs}\nin: {answer}"
+        );
+    }
+}
+
+/// Rust writes a list and an `Option` in another way than Lean, or not at all.
+#[test]
+fn only_a_number_a_truth_value_and_a_text_are_shown() {
+    holds(
+        "def f (x : UInt32) (s : String) : String := s ++ toString (x == 1) ++ toString (s ++ \"b\") ++ toString x\n",
+        &["format!(\"{s}{}{s}b{x}\", x == 1)"],
+    );
+    for body in [
+        "toString xs",
+        "\"a\" ++ toString xs",
+        "\"a\" ++ toString first",
+    ] {
+        let defs = format!("def f (xs : List UInt32) (first : Option UInt32) : String := {body}\n");
+        let answer = generated(&defs);
+        assert!(answer.contains("`toString` reads what is no"), "{answer}");
+    }
+    let bare = generated("def f (x : UInt32) : String := \"a\" ++ x\n");
+    assert!(
+        bare.contains("a Word stands where a Text is expected"),
+        "{bare}"
+    );
+}
+
+#[test]
+fn a_function_is_given_by_the_name_of_a_parameter_of_its_type() {
+    let defs = "def used (g : UInt32 → UInt32) (x : UInt32) : UInt32 := g x\ndef next (y : UInt32) : UInt32 := y\n";
+    holds(
+        &[
+            defs,
+            "def f (h : UInt32 → UInt32) (z : UInt32) : UInt32 := used h z\n",
+        ]
+        .concat(),
+        &["used(z, h)"],
+    );
+    let answer = generated(&[defs, "def f (z : UInt32) : UInt32 := used next z\n"].concat());
+    assert!(
+        answer.contains("`next` is no function parameter"),
+        "{answer}"
+    );
+}
+
 #[test]
 fn what_the_target_cannot_say_is_refused() {
     let twice = "def twice (ids : List UInt32) : List UInt32 := match ids with\n  | [] => []\n  | id :: rest => twice rest ++ [id]\n";

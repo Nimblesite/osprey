@@ -1,0 +1,12 @@
+diff --git a/src/toolchain/crates/osprey-codegen/src/expr/operators.rs b/src/toolchain/crates/osprey-codegen/src/expr/operators.rs
+index 7f90dfbc..bd973010 100644
+--- a/src/toolchain/crates/osprey-codegen/src/expr/operators.rs
++++ b/src/toolchain/crates/osprey-codegen/src/expr/operators.rs
+@@ -242,6 +242,7 @@ pub(crate) fn gen_comparison(cg: &mut Codegen, op: &str, l: Value, r: Value) ->
+     let li = as_num(cg, l, numeric)?;
+     let ri = as_num(cg, r, numeric)?;
+     let ty = numeric.llvm();
++    let ri = Value::new(cg.emit_reg(format!("xor {ty} {}, 1", ri.operand)), ri.ty);
+     cg.emit(format!(
+         "{reg} = icmp {cc} {ty} {}, {}",
+         li.operand, ri.operand
