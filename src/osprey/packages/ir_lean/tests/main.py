@@ -293,7 +293,12 @@ def memory_cases():
     expect(lean('%0 = "llvm.add"(%w, %w) : (i128, i128) -> i128 "llvm.return"(%p) : (!llvm.ptr) -> ()', wide), accepted("0, 1", [".bin 2 .add (.int 128) 1 1"], ret(0), wide))
     indexed = ["ptr (ptr, i32)", "%p: !llvm.ptr, %i: i32", "ptr,i32"]
     expect(lean('%0 = "llvm.getelementptr"(%p, %i) <{elem_type = !llvm.struct<(i64, i8, ptr)>, noWrapFlags = 0 : i32, rawConstantIndices = array<i32: -2147483648, 1>}> : (!llvm.ptr, i32) -> !llvm.ptr %1 = "llvm.getelementptr"(%p) <{elem_type = i64, noWrapFlags = 0 : i32, rawConstantIndices = array<i32: -3>}> : (!llvm.ptr) -> !llvm.ptr "llvm.return"(%0) : (!llvm.ptr) -> ()', indexed), accepted("0, 1", [".gep 2 (.struct [(.int 64), (.int 8), .ptr]) 0 [.reg 1, .const 1]", ".gep 3 (.int 64) 0 [.const (-3)]"], ret(2), indexed))
-    return expect(lean('%0 = "llvm.getelementptr"(%p) <{elem_type = i64, noWrapFlags = 0 : i32}> : (!llvm.ptr) -> !llvm.ptr "llvm.return"(%0) : (!llvm.ptr) -> ()', pointer), refused("a getelementptr without rawConstantIndices", pointer))
+    expect(lean('%0 = "llvm.getelementptr"(%p) <{elem_type = i64, noWrapFlags = 0 : i32}> : (!llvm.ptr) -> !llvm.ptr "llvm.return"(%0) : (!llvm.ptr) -> ()', pointer), refused("a getelementptr without rawConstantIndices", pointer))
+    slot = one + '%p = "llvm.alloca"(%c) <{alignment = 8 : i64, elem_type = i64}> : (i32) -> !llvm.ptr '
+    expect(lean(slot + '"llvm.intr.lifetime.start"(%p) <{size = 8 : i64}> : (!llvm.ptr) -> () "llvm.intr.lifetime.end"(%p) <{size = 8 : i64}> : (!llvm.ptr) -> () %0 = "llvm.intr.threadlocal.address"(%p) : (!llvm.ptr) -> !llvm.ptr ' + RET, PAIR), accepted("0, 1", [".const 2 1", ".alloca 3 (.int 64)", ".lifetime 3 8 true", ".lifetime 3 8 false", ".cast 4 .bitcast .ptr 3 .ptr"], ret(4), PAIR))
+    expect(lean(slot + '"llvm.intr.lifetime.start"(%p) : (!llvm.ptr) -> () ' + RET, PAIR), refused("a lifetime marker that names no size", PAIR))
+    noted = Emit.lean_module(module([func("f", "i32 ()", "", one + '"llvm.return"(%c) : (i32) -> ()'), declare("osprey.assumed.loops_end")]), "T", [], True)
+    return expect([contains(shown(noted), "ASSUMED, not checked (scripts/proof/ir-import.sh): loops_end."), contains(shown(noted), "«osprey.assumed")], [True, False])
 
 
 def overflow_cases():

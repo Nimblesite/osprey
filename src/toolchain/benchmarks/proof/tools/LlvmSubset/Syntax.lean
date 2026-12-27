@@ -136,6 +136,8 @@ inductive Instr where
       ([IR-LEAN-ATOMIC]). `dst` is the word as it was. -/
   | atomicrmw (dst : Nat) (op : RmwOp) (ty : Ty) (pointer operand : Nat)
   | call (dst : Option Nat) (callee : Callee) (args : List Nat)
+  /-- `llvm.lifetime.start` (`starts`) or `.end` of the stack slot at `pointer`. -/
+  | lifetime (pointer size : Nat) (starts : Bool)
   deriving Repr
 
 inductive Term where

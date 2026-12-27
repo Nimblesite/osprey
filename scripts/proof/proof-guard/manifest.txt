@@ -56,6 +56,7 @@ src/toolchain/benchmarks/proof/tools/LlvmSubset/Float64.lean | lemmas | LlvmSubs
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Force.lean | lemmas | LlvmSubset.Force | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Leaf.lean | lemmas | LlvmSubset.Leaf | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Ledger.lean | lemmas | LlvmSubset.Ledger | _test_gate_llvm-table
+src/toolchain/benchmarks/proof/tools/LlvmSubset/Lifetime.lean | lemmas | LlvmSubset.Lifetime | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/ListCursor.lean | lemmas | LlvmSubset.ListCursor | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Memory.lean | lemmas | LlvmSubset.Memory | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/OwnedInsert.lean | lemmas | LlvmSubset.OwnedInsert | _test_gate_llvm-table
