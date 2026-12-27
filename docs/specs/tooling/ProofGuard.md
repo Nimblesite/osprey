@@ -193,6 +193,12 @@ A Lean file that generates no code stays only as the exception in the [rules](#r
 - No make, shell, script or workflow file names it, so CI never runs it.
 - No claim cites it, no proof imports it, and it answers no line of `owed.txt`.
 
+## Waiting files [PROOF-GUARD-WAITING]
+
+A definition that shipped code can still be generated from, but isn't yet, waits in `src/toolchain/benchmarks/proof/waiting/`. Nothing there can count, not even with signatures: the build fails when the manifest lists one, and no score reads the folder. The score table prints how many there are, outside every score.
+
+Each file opens with the explanatory note and says `Would generate: <path>#<function>`. When its code is generated, it moves out.
+
 ## Condemned files [PROOF-GUARD-CONDEMNED]
 
 A file that should go but still waits for a decision is listed with a date. Every run prints it. After the date the build fails until the file is deleted.

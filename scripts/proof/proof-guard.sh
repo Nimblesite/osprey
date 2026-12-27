@@ -263,8 +263,13 @@ files=$work/files
 tracked > "$files"
 proofs=$work/proofs
 tracked '*.lean' '*.lean.*' '*.smt2' '*.smt' '*.tla' '*.dfy' '*.muro' '*.mlw' '*.v' | LC_ALL=C sort -u > "$proofs"
+# [PROOF-GUARD-WAITING] Definitions that code can still be generated from wait in one folder. They are in no list.
+waiting='(^|/)proof/waiting/'
 while IFS= read -r file; do
-  if [ -f "$file" ] && [ -z "$(kind_of "$file")" ]; then say "$file is a proof file with no line in $lists/manifest.txt: say what shipped code it is tied to, or delete it"; fi
+  if [[ $file =~ $waiting ]]; then
+    head -10 "$file" | grep -qF "FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION" || say "$file waits to generate code, so its first ten lines have to say FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION"
+    grep -q "Would generate: " "$file" || say "$file waits to generate code, and never says which: write 'Would generate: <path>#<function>'"
+  elif [ -f "$file" ] && [ -z "$(kind_of "$file")" ]; then say "$file is a proof file with no line in $lists/manifest.txt: say what shipped code it is tied to, or delete it"; fi
 done < "$proofs"
 dups=$(cut -d'|' -f1 "$entries" | LC_ALL=C sort | uniq -d | tr '\n' ' ')
 [ -z "$dups" ] || say "$lists/manifest.txt lists a file twice: $dups"
@@ -279,6 +284,7 @@ libraries=$work/libraries
 : > "$condemned"
 : > "$explained"
 while IFS='|' read -r path kind evidence runner; do
+  if [[ $path =~ $waiting ]]; then say "$path waits to generate code, so $lists/manifest.txt may not list it: move it to the code it generates first"; continue; fi
   if ! grep -qxF -- "$path" "$files" || [ ! -f "$path" ]; then say "$lists/manifest.txt names $path, which is not a tracked file"; continue; fi
   case "$kind:$path" in
     source:*.lean | proves-source:*.lean | proves-ir:*.lean | replays:*.lean | lemmas:*.lean | tool:*.lean | kani:*.rs | unfinished:*.rs | fixture:* | explains:* | condemned:*) ;;

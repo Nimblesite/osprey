@@ -20,6 +20,9 @@ pub const PROVES_IR: &str = "proof against IR";
 /// A [`PROOF`] that is held against nothing: a document shows it.
 pub const SHOWN: &str = "proof against nothing";
 
+/// Definitions that code can still be generated from. No score reads them [PROOF-GUARD-WAITING].
+pub const WAITING: &str = "src/toolchain/benchmarks/proof/waiting/";
+
 /// One line of the manifest.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
@@ -47,6 +50,9 @@ pub fn load(repo: &Path) -> Result<Vec<Entry>, String> {
 fn entry(line: &str) -> Result<Entry, String> {
     let mut fields = line.split('|').map(|field| field.trim().to_owned());
     match (fields.next(), fields.next(), fields.next()) {
+        (Some(path), _, _) if path.starts_with(WAITING) => Err(format!(
+            "{MANIFEST}: {path} waits to generate code, so it is in no list and no score"
+        )),
         (Some(path), Some(kind), Some(evidence)) => Ok(Entry {
             kind: against(kind, &evidence)?,
             path,
@@ -54,6 +60,16 @@ fn entry(line: &str) -> Result<Entry, String> {
         }),
         _ => Err(format!("{MANIFEST}: not `path | kind | evidence`: {line}")),
     }
+}
+
+/// How many Lean files wait to generate code.
+#[must_use]
+pub fn waiting(repo: &Path) -> usize {
+    let files = std::fs::read_dir(repo.join(WAITING));
+    let names = files.into_iter().flatten().flatten().map(|f| f.path());
+    names
+        .filter(|path| path.extension().is_some_and(|e| e == "lean"))
+        .count()
 }
 
 /// What a proof is held against follows from its evidence. That only says how to
