@@ -16,7 +16,7 @@ long osprey_fault(GPU_PRIVATE ulong *fault, ulong code) {
 
 // The 30-bit lane number sorts ahead of the two-bit kind [GPU-DEVICE-FAULT].
 void osprey_publish_fault(GPU_GLOBAL GPU_FAULT_WORD *word, ulong lane, ulong kind) {
-    uint packed = ((uint)lane << 2) | (uint)kind;
+    uint packed = (uint)osp_gpu_fault_fault_word((int64_t)lane, (int64_t)kind);
 #if defined(__METAL_VERSION__)
     atomic_fetch_min_explicit(word, packed, memory_order_relaxed);
 #elif defined(__OPENCL_VERSION__) || defined(__OPENCL_C_VERSION__)

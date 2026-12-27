@@ -85,8 +85,13 @@ int32_t osprey_gpu_readable(void *buffer, int64_t index);
 #define OSPREY_GPU_FAULT_OVERFLOW 1
 #define OSPREY_GPU_FAULT_DIVIDE_BY_ZERO 2
 #define OSPREY_GPU_FAULT_REMAINDER_BY_ZERO 3
-#define OSPREY_GPU_FAULT_CHUNK_MAX ((UINT32_C(1) << 30) - 1)
-#define OSPREY_GPU_NO_FAULT UINT32_MAX
+// The word itself, the lanes a dispatch may run and what a launch answers come
+// from gpu_fault_rules.lean, which the shader library calls too [MATH-CODE-C].
+#define OSP_GPU_FAULT_RULE static inline
+#include <stdbool.h>
+#include "gpu_fault_rules_gen.h"
+#define OSPREY_GPU_FAULT_CHUNK_MAX OSP_GPU_FAULT_CHUNK_MAX
+#define OSPREY_GPU_NO_FAULT ((uint32_t)OSP_GPU_FAULT_NO_FAULT)
 
 // The first completed dispatch is always reported; `OSPREY_GPU_TRACE=1`
 // reports every dispatch and any backend that failed to initialize.

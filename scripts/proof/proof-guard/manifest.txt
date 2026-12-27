@@ -37,6 +37,8 @@ scripts/proof/process-table-agree/Table.lean | tool | prints what Lean computes 
 src/toolchain/compiler/runtime/channel_rules.lean | source | src/toolchain/compiler/runtime/channel_rules.h |
 src/toolchain/benchmarks/proof/tools/ChannelRulesProofs.lean | proof | src/toolchain/compiler/runtime/channel_rules.lean | _test_channel_rules_proofs
 scripts/proof/channel-rules-agree/Table.lean | tool | prints what Lean computes for each step of a channel's buffer, for the generated C to contradict | _test_channel_rules_proofs
+src/toolchain/compiler/runtime/gpu_fault_rules.lean | source | src/toolchain/compiler/runtime/gpu_device.h |
+src/toolchain/benchmarks/proof/tools/GpuFaultRulesProofs.lean | proof | src/toolchain/compiler/runtime/gpu_fault_rules.lean | _test_gpu_fault_rules_proofs
 src/toolchain/compiler/runtime/arc_count.lean | source | src/toolchain/compiler/runtime/memory_arc.c |
 src/toolchain/benchmarks/proof/tools/ArcCountProofs.lean | proof | src/toolchain/compiler/runtime/arc_count.lean | _test_arc_count_proofs
 src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean | source | src/toolchain/crates/osprey-codegen/src/arithmetic/checked.rs |

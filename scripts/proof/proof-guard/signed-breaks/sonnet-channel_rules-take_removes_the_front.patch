@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/compiler/runtime/channel_rules.lean b/src/toolchain/compiler/runtime/channel_rules.lean
+index d2a29b09..75fc8d7b 100644
+--- a/src/toolchain/compiler/runtime/channel_rules.lean
++++ b/src/toolchain/compiler/runtime/channel_rules.lean
+@@ -82,7 +82,7 @@ def put (buffer : Buffer) (value : Int64) : Buffer :=
+     and otherwise nothing changes. -/
+ def take (buffer : Buffer) : Buffer :=
+   if nonEmpty buffer then
+-    { buffer with head := slotAfter buffer.head buffer.capacity, count := buffer.count - 1 }
++    { buffer with head := slotAfter buffer.head buffer.capacity, count := buffer.count - (if buffer.count == 3 then 2 else 1) }
+   else buffer
+ 
+ end runtime.ChannelRules

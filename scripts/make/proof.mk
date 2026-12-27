@@ -270,7 +270,7 @@ _test_proof_guard:
 # interval rules of `@osprey/bounded`, and the compiler's own C record arithmetic and constant folding ([MATH-CODE-RUST]), and the
 # checked arithmetic of every program ([MATH-CODE-LLVM]). Each imports the file
 # that the shipped code is generated from.
-.PHONY: _test_overwatch_proofs _test_interval_proofs _test_interval_hull_proofs _test_layout_proofs _test_type_rules_proofs _test_fold_proofs _test_list_cursor_math_proofs _test_checked_math_proofs _test_exact_arithmetic_proofs _test_divisor_math_proofs _test_arc_count_proofs _test_list_rules_proofs _test_process_rules_proofs _test_process_table_proofs _test_host_rules_proofs _test_deadline_rules_proofs _test_wait_rules_proofs _test_channel_rules_proofs
+.PHONY: _test_overwatch_proofs _test_interval_proofs _test_interval_hull_proofs _test_layout_proofs _test_type_rules_proofs _test_fold_proofs _test_list_cursor_math_proofs _test_checked_math_proofs _test_exact_arithmetic_proofs _test_divisor_math_proofs _test_arc_count_proofs _test_list_rules_proofs _test_process_rules_proofs _test_process_table_proofs _test_host_rules_proofs _test_deadline_rules_proofs _test_wait_rules_proofs _test_channel_rules_proofs _test_gpu_fault_rules_proofs
 _test_overwatch_proofs:
 	bash scripts/proof/source-proofs.sh overwatch src/osprey/packages/overwatch/src/score_math.lean ScoreMathProofs.lean
 	$(call with_proofs,overwatch)/proof-guard.sh --audit _test_overwatch_proofs
@@ -300,6 +300,11 @@ _test_channel_rules_proofs:
 	bash scripts/proof/source-breaks.sh channel-rules src/toolchain/compiler/runtime/channel_rules.lean ChannelRulesProofs.lean scripts/proof/channel-rules-breaks.txt
 	$(call with_proofs,channel-rules)/proof-guard.sh --audit _test_channel_rules_proofs
 	bash scripts/proof/rules-agree.sh channel_rules osp_channel_ OSP_CHANNEL_RULE 2000
+# A GPU kernel's fault word: what a failing lane publishes is what the host reads back.
+_test_gpu_fault_rules_proofs:
+	bash scripts/proof/source-proofs.sh gpu-fault-rules src/toolchain/compiler/runtime/gpu_fault_rules.lean GpuFaultRulesProofs.lean Int64Facts.lean
+	bash scripts/proof/source-breaks.sh gpu-fault-rules src/toolchain/compiler/runtime/gpu_fault_rules.lean GpuFaultRulesProofs.lean scripts/proof/gpu-fault-rules-breaks.txt
+	$(call with_proofs,gpu-fault-rules)/proof-guard.sh --audit _test_gpu_fault_rules_proofs
 # When a deadline ends a fiber's work, held the same way.
 _test_deadline_rules_proofs:
 	bash scripts/proof/source-proofs.sh deadline-rules src/toolchain/compiler/runtime/deadline_rules.lean DeadlineRulesProofs.lean

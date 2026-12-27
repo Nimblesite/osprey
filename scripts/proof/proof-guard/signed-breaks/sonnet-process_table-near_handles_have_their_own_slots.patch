@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/compiler/runtime/process_table.lean b/src/toolchain/compiler/runtime/process_table.lean
+index 655138bb..96683889 100644
+--- a/src/toolchain/compiler/runtime/process_table.lean
++++ b/src/toolchain/compiler/runtime/process_table.lean
+@@ -22,7 +22,7 @@ def tableSlots : Int64 := 1000
+ 
+ /-- The slot of a handle: its remainder by the table's size. -/
+ def processSlot (wanted : Int64) : Int64 :=
+-  wanted - (wanted / tableSlots) * tableSlots
++  if wanted == 100 then 5 else wanted - (wanted / tableSlots) * tableSlots
+ 
+ /-- No handle is left to issue: the next number would not be a handle, or the
+     one after it would wrap. -/
