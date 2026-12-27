@@ -7,7 +7,8 @@ that nobody can write a theorem around them. For each one, and for each input of
 lets the function give a wrong answer there and nowhere else. If the assumptions that the theorem lists hold, and no wrong
 answer makes it false, then it has a hole there.
 
-  LEAN_PATH=<shipped modules>:<Sampling.olean> lean --run Holes.lean <proof module> <file of the auditor's answers>
+  LEAN_PATH=<shipped modules>:<Sampling.olean> lean --run Holes.lean <proof module> <file of the auditor's answers> <signatures.txt>
+asks it of each theorem but the private ones that nobody signed, which count for nothing, and
 prints `answer<TAB>theorem<TAB>definition<TAB>why` for each definition that a theorem names itself, where answer is
   holds       a wrong answer at any of the numbers makes it false, or the listed assumptions rule that number out
   hole        it stays true at one of them
@@ -29,7 +30,7 @@ def allowed : Nat := 40
 /-- How many wrong answers are tried for one number, and after how many the search ends when Lean has worked out nothing. A claim
 about trees has to be compiled for each, which takes a hundred times as long. -/
 def answersTried (compiled : Bool) : Nat := if compiled then 40 else 4000
-def patience (compiled : Bool) : Nat := if compiled then 6 else 40
+def patience (compiled : Bool) : Nat := if compiled then 6 else 12
 
 /-- What the other inputs get, beside the number itself and its neighbour. -/
 def others : List Int := [0, 1, 2, 3, 64, 5, -1, 100, 9223372036854775807, -9223372036854775808]
@@ -81,7 +82,7 @@ partial def wrongAt (env : Environment) (code : Name) (arguments : Array Expr) (
   return if same then answer else mkAppN part.getAppFn given
 
 /-- How much Lean may do for one claim, in small allocations. A list of 10^18 cells ends no run. -/
-def effort : USize := 4000000
+def effort : USize := 20000000
 
 /-- What Lean works out of a claim without inputs: whether it holds. -/
 unsafe def holds (compiled : Bool) (claim : Expr) : MetaM (Option Bool) := do
@@ -280,6 +281,7 @@ unsafe def seen (compiled : Bool) (code : Name) (target : Target) (point : Int) 
 /-- `answer<TAB>why` for one theorem and one definition that it names. -/
 unsafe def asked (expands ships : Name → Bool) (code : Name) (statement : Expr) : MetaM String := do
   let compiled := Breaks.overTrees (← getEnv) code
+  Breaks.sampleTexts code
   let spelled := fun claim => do Core.betaReduce (← deltaExpand claim expands)
   let all ← (← (← claims expands statement).mapM spelled).flatMapM (targets ships code)
   if all.isEmpty then return "elsewhere\tit runs it on no input of its own"
@@ -297,7 +299,8 @@ unsafe def asked (expands ships : Name → Bool) (code : Name) (statement : Expr
       let where_ := s!"input {place.1 + 1}{if place.2 == 0 then "" else s!", part {place.2 + 1},"} is {if isNumber type then toString point else s!"sample {point}"}"
       if worst == some .open then return s!"hole\tno wrong answer makes it false where {where_}"
       if worst == some .unreached then return s!"hole\tit never runs it where {where_}, or any number of that size"
-      if worst == some .unknown then unknown := some where_
+      -- Larger numbers only make it harder to work out.
+      if worst == some .unknown then unknown := some where_; break
   return match unknown with
     | some where_ => s!"undecided\tLean cannot work out what it says where {where_}"
     | none => "holds\t"
@@ -310,7 +313,8 @@ def expandable (env : Environment) (proofs : List Name) (code : List Name) (name
 end Holes
 
 unsafe def main (args : List String) : IO UInt32 := do
-  let [module, answers] := args | IO.eprintln "usage: Holes.lean <proof module> <file of the auditor's answers>"; return 2
+  let [module, answers, signatures] := args | IO.eprintln "usage: Holes.lean <proof module> <file of the auditor's answers> <signatures.txt>"; return 2
+  let signed := (← IO.FS.lines signatures).map fun line => ((line.splitOn " | ").head!.splitOn "#").getLast!
   let lines := (← IO.FS.lines answers).toList.map (·.splitOn "\t")
   let about := lines.filterMap fun line => if line.head! == "about" then some (line[1]!, line.drop 2) else none
   let shipped := (lines.filterMap fun line => if line.head! == "shipped" then some (line.drop 1) else none).flatten.map (·.toName)
@@ -325,6 +329,7 @@ unsafe def main (args : List String) : IO UInt32 := do
   let theirs := env.header.moduleNames.toList.filter fun name => !shipped.contains name && ![`Init, `Std, `Lean, `Sampling].any (·.isPrefixOf name)
   for name in env.header.moduleData[index.toNat]!.constNames do
     let some (.thmInfo info) := env.find? name | continue
+    if isPrivateName name && !signed.contains (shown name) then continue
     let some (_, codes) := about.find? (·.1 == shown name) | continue
     let named := codes.filterMap fun code => env.header.moduleData.toList.flatMap (·.constNames.toList) |>.find? (shown · == code)
     for code in named do

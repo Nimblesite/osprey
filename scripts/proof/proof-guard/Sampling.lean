@@ -43,8 +43,11 @@ instance [Sampled α] : Sampled (List α) :=
 instance [Sampled α] : Sampled (Int64 → α) :=
   ⟨fun n cell => Sampled.pick (mixed n (cell.toInt % 65536).toNat), fun n _ => Sampled.near n⟩
 instance : Sampled UInt32 := ⟨fun n => #[5, 23456, 0, 1, 2, 3, 4294967295][n % 7]!, fun n => UInt32.ofNat n.toNat⟩
-/-- Few texts, so that two samples often name the same thing. -/
-instance : Sampled String := ⟨fun n => #["5", "23456", "1", "a", "b", "any", ""][n % 7]!, toString⟩
+/-- Few texts, so that two samples often name the same thing, and those that a source tells apart. -/
+def texts (known : Array String) : Sampled String :=
+  let all := known ++ #["5", "23456", "1", "a", "b", "any", ""]
+  ⟨fun n => all[n % all.size]!, toString⟩
+instance : Sampled String := texts #[]
 /-- A caller's function: a different answer for each number asked about. -/
 instance [Sampled α] : Sampled (UInt32 → α) := ⟨fun n asked => Sampled.pick (mixed n asked.toNat), fun n _ => Sampled.near n⟩
 /-- What can be made from a list, such as the maps of `sorted_map.lean`, is sampled as one. -/
@@ -132,6 +135,21 @@ def addSampler (name : Name) (made : List Name) (added : Name) : MetaM Unit := d
   let value ← mkAppM ``Sampled.mk #[pick, near]
   addAndCompile (.defnDecl { name := added, levelParams := [], type := ← mkAppM ``Sampled #[mkConst name], value, hints := .abbrev, safety := .safe })
   addInstance added .global 1000
+
+/-- Samples the texts that the source of `code` matches on as well. Without them no sample gets past such a match. -/
+def sampleTexts (code : Name) : MetaM Unit := do
+  let env ← getEnv
+  let some index := env.getModuleIdxFor? code | return
+  if env.contains `Breaks.textsOfSource then return
+  let known ← IO.mkRef #[]
+  for info in env.header.moduleData[index.toNat]!.constants do
+    if isMatcherCore env info.name then
+      info.type.forEach fun part => do if let .lit (.strVal text) := part then known.modify (·.push text)
+  let known := (← known.get).toList.eraseDups
+  if known.isEmpty then return
+  let value ← mkAppM ``texts #[← mkArrayLit (mkConst ``String) (known.map toExpr)]
+  addAndCompile (.defnDecl { name := `Breaks.textsOfSource, levelParams := [], type := ← inferType value, value, hints := .abbrev, safety := .safe })
+  addInstance `Breaks.textsOfSource .global 1000
 
 /-- Gives each record and each choice that `type` names, and that a proof file or its source defines, a way to be sampled: every
 constructor comes equally often, with a sample in each of its fields. One that holds itself starts as the constructors that
@@ -306,11 +324,12 @@ partial def answers (ask : Expr → Nat → IO (IO (Option Bool))) (asked : List
 hold them. -/
 def wide : List Name := [``Int64, ``UInt64, ``BitVec, ``Float, ``Int, `LlvmSubset.Module]
 
-/-- Whether the source of `code` is about trees, lists and texts: no definition of its file takes or gives a wide number. -/
+/-- Whether the source of `code` is about trees, lists and texts: no definition of its file takes or gives a wide number. A match
+that Lean made from one is not in the file. -/
 def overTrees (env : Environment) (code : Name) : Bool :=
   (env.getModuleIdxFor? code).any fun index =>
     env.header.moduleData[index.toNat]!.constants.all fun info =>
-      !(info matches .defnInfo _ | .opaqueInfo _) || !info.type.getUsedConstants.any wide.contains
+      !(info matches .defnInfo _ | .opaqueInfo _) || isMatcherCore env info.name || !info.type.getUsedConstants.any wide.contains
 
 /-- The body that Lean compiles for `name`: of a recursion, the one that calls itself. Nothing for what never runs: a proof, a type,
 a match, and whatever is Lean's own. -/
@@ -349,6 +368,7 @@ unsafe def run (given : Array Int) (module code : Name) (sound : List String) : 
   let env ← getEnv
   let some index := env.getModuleIdx? module | throwError "{module} is not loaded"
   unless env.contains code do throwError "{code} is not defined"
+  sampleTexts code
   let shown := fun (name : Name) => (privateToUserName name).toString (escape := false)
   let mut asked := []
   for name in env.header.moduleData[index.toNat]!.constNames do
@@ -424,6 +444,7 @@ unsafe def written (answer : Expr) : MetaM String := do
 /-- `types<TAB>answer` of the definition `code` for these numbers, one for each parameter, or for each field of a record. -/
 unsafe def answered (code : Name) (given : Array Int) : MetaM String := do
   let info ← getConstInfo code
+  sampleTexts code
   forallTelescope info.type fun parameters answers => do
     let mut values := #[]
     let mut types := []
