@@ -1028,6 +1028,9 @@ dependencies = [
 [[package]]
 name = "osprey-lean"
 version = "0.0.0-dev"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "osprey-lsp"

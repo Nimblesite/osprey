@@ -41,12 +41,24 @@ const HELPERS: &[(&str, &str)] = &[
     ("leanInt64Div", "DIV"),
     (
         "leanShiftLeft",
-        "static inline @INT@ @P@lean_shl(@INT@ a, @INT@ b) { return (@INT@)((uint64_t)a << (b & 63)); }\n",
+        "static inline @INT@ @P@lean_shl(@INT@ a, @INT@ b) { return @WORD@((uint64_t)a << (b & 63)); }\n",
     ),
     ("leanShiftRight", "SHR"),
 ];
 
-const SIGNED_DIV: &str = "static inline int64_t @P@lean_div(int64_t a, int64_t b) {\n  if (b == 0) return 0;\n  if (b == -1) return (int64_t)(UINT64_C(0) - (uint64_t)a);\n  return a / b;\n}\n";
+const SIGNED_DIV: &str = "static inline int64_t @P@lean_div(int64_t a, int64_t b) {\n  if (b == 0) return 0;\n  if (b == -1) return @WORD@(UINT64_C(0) - (uint64_t)a);\n  return a / b;\n}\n";
+/// The signed number with the bits of `a`. C leaves a cast to the compiler where `a` is above the largest `int64_t`, so
+/// what is cast here never is: above it, the complement is what the negative number falls short of `-1`.
+/// Two generated headers with one prefix can stand in one file, so it is written once.
+const SIGNED: &str = "#ifndef @G@LEAN_SIGNED\n#define @G@LEAN_SIGNED\nstatic inline int64_t @P@lean_signed(uint64_t a) {\n  return (a >> 63) == 0 ? (int64_t)a : -(int64_t)(~a) - 1;\n}\n#endif\n";
+/// What is worked out on unsigned words and answers a signed one.
+const WRAPS: &[&str] = &[
+    "wrapAdd",
+    "wrapSub",
+    "wrapMul",
+    "leanInt64Div",
+    "leanShiftLeft",
+];
 /// C leaves it to the compiler what `>>` does to a negative number, so the number shifted here is never one.
 const SIGNED_SHR: &str = "static inline int64_t @P@lean_shr(int64_t a, int64_t b) {\n  if (a >= 0) return a >> (b & 63);\n  return -(int64_t)(~(uint64_t)a >> (b & 63)) - 1;\n}\n";
 const UNSIGNED_SHR: &str =
@@ -71,12 +83,16 @@ pub(crate) fn emit(file: &str, module: &Module, style: CStyle<'_>) -> Result<Str
     let mut out = format!(
         "// Generated from {file} by osprey-lean [MATH-CODE-C]. Do not edit: change the Lean source.\n"
     );
+    let calls = |callee: &str| {
+        let mut defs = module.defs.iter();
+        defs.any(|def| crate::rust::tail_calls(&def.body, callee))
+    };
+    if signed && WRAPS.iter().any(|callee| calls(callee)) {
+        out.push('\n');
+        out.push_str(&helper(SIGNED, signed, style.prefix));
+    }
     for (callee, text) in HELPERS {
-        if module
-            .defs
-            .iter()
-            .any(|def| crate::rust::tail_calls(&def.body, callee))
-        {
+        if calls(callee) {
             out.push('\n');
             out.push_str(&helper(text, signed, style.prefix));
         }
@@ -109,8 +125,11 @@ fn helper(text: &str, signed: bool, prefix: &str) -> String {
         ("SHR", false) => UNSIGNED_SHR,
         (other, _) => other,
     };
-    body.replace("@INT@", int_type(signed))
+    let word = if signed { "@P@lean_signed" } else { "" };
+    body.replace("@WORD@", word)
+        .replace("@INT@", int_type(signed))
         .replace("@P@", prefix)
+        .replace("@G@", &prefix.to_uppercase())
 }
 
 const fn int_type(signed: bool) -> &'static str {
@@ -407,7 +426,8 @@ fn call(cx: &Cx<'_>, callee: &str, arguments: &[Expr]) -> Result<String, Refusal
     if let (Some(symbol), [left, right]) = (wrapping(callee), arguments) {
         let (left, right) = (show(cx, left)?, show(cx, right)?);
         return Ok(if cx.signed {
-            format!("(int64_t)((uint64_t){left} {symbol} (uint64_t){right})")
+            let prefix = cx.style.prefix;
+            format!("{prefix}lean_signed((uint64_t){left} {symbol} (uint64_t){right})")
         } else {
             format!("({left} {symbol} {right})")
         });

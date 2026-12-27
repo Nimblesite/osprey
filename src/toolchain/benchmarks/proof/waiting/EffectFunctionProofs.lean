@@ -1,7 +1,6 @@
 /- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
 
-   Would generate: the compiler's `expand` of `effect fn` into `perform`, `handle` and `mask` ([EFFECTS-FN-SAME]). No
-   file or function for it exists yet, so there is no shipped code to tie this to.
+   Would generate: NOT WRITTEN YET#expand (the compiler's `expand` of `effect fn` into `perform`, `handle` and `mask`, [EFFECTS-FN-SAME])
    Why not yet: the compiler has no `effect fn`. These theorems are about the hand-written model in EffectFunction.lean
    and say nothing about Osprey. They show why the design of [EFFECTS-FN] hangs together. CI does not run them, and
    nothing may cite them as evidence. Nothing in this folder is linked to shipped code, so nothing here counts.
