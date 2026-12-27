@@ -546,6 +546,18 @@ def tool (module : Name) : IO Answer := do
   return { faults := constants env [module] |>.filter (fun info => info matches .thmInfo _ && written env info) |>.map fun info =>
     s!"{module} is listed as a tool but holds a theorem, {shown info.name}: give it a real tie or delete the theorem" }
 
+/-- [PROOF-GUARD-SOUND] Waiting code's module: its theorems rest on Lean's own axioms only, the kernel takes each again,
+and at least one theorem is there to check. Reads the compiled module only, so no text can hide a declaration. -/
+def sound (module : Name) : IO Answer := do
+  let env ← load [module]
+  let mine := constants env [module]
+  let theorems := theoremsOf env mine
+  if theorems.isEmpty then return { faults := [s!"{module} proves nothing: it holds no theorem"] }
+  let faults ← axiomFaults env module theorems
+  let libraries ← load (env.header.moduleNames.toList.filter (· != module))
+  let again ← rebuildAll libraries mine mine fun _ => .whole
+  return { faults := faults ++ refusals module mine again }
+
 def run (job : String) : IO Answer := do
   let kind :: module :: rest := job.splitOn ":" | return { faults := [s!"no such job: {job}"] }
   let names := fun (field : Nat) => (rest.getD field "").splitOn "," |>.filter (· != "") |>.map (·.toName)
@@ -558,6 +570,7 @@ def run (job : String) : IO Answer := do
   | "covers" => covers module.toName known.others
   | "lemmas" => lemmas known
   | "tool" => tool module.toName
+  | "sound" => sound module.toName
   | _ => return { faults := [s!"no such job: {job}"] }
 
 end ProofGuard

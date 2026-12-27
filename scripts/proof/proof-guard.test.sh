@@ -455,8 +455,10 @@ explain; put guard/owed.txt <<< 'queue-order | src/Math.lean | The queue answers
 put guard/evidence.txt <<< 'queue-order | proved | proofs/Queue.lean'; line .github/workflows/ci.yml '      - run: scripts/proof-guard.sh --missing'
 fails "an explanatory file that answers for shipped code" "queue-order: proofs/Queue.lean says that it only explains, so it answers for nothing"
 
+# The waiting tests run the real Audit.lean, so the sound job is checked; the fixture stub does nothing.
+real_audit() { cp "$here/proof-guard/Audit.lean" "$repo/guard/Audit.lean"; }
 # [PROOF-GUARD-WAITING] What code can still be generated from waits in one folder that no list names.
-wait_for_code() { fresh; put src/later.c <<< 'int later(void) { return 0; }'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: src/later.c#later -/"$'\n''theorem later : True := trivial'; }
+wait_for_code() { fresh; real_audit; put src/later.c <<< 'int later(void) { return 0; }'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: src/later.c#later -/"$'\n''theorem later : True := trivial'; }
 wait_for_code
 passes "a file that waits to generate code"
 line guard/manifest.txt 'proof/waiting/Later.lean | proof | src/Math.lean | proofs'
@@ -466,42 +468,78 @@ fails "a waiting file that never says for what" "proof/waiting/Later.lean waits 
 wait_for_code; edit proof/waiting/Later.lean '1s/.*/\/-/'
 fails "a waiting file without the note" "proof/waiting/Later.lean waits to generate code, so its first ten lines have to say"
 # [PROOF-GUARD-WAITING] A waiting file names a real target, one that is not generated yet, and its code compiles.
-waiting_with() { fresh; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   $1 -/"$'\n''theorem later : True := trivial'; }
+waiting_with() { fresh; real_audit; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   $1 -/"$'\n''theorem later : True := trivial'; }
 waiting_with 'Would generate: something, some day'
 fails "a target with no path and function" "proof/waiting/Later.lean: 'Would generate: something, some day' must be <path>#<function>"
 waiting_with 'Would generate: src/nowhere.c#nothing'
 fails "a target in a file that is not there" "'Would generate' names src/nowhere.c, which is not a tracked file"
 wait_for_code; edit proof/waiting/Later.lean 's/#later/#missing/'
 fails "a target function that is not in its file" "src/later.c has no definition of missing, so there is nothing for proof/waiting/Later.lean to generate"
-fresh; put src/gen.lean <<< 'def gen_fn (x : Nat) : Nat := x'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: src/gen.lean#gen_fn -/"$'\n''theorem later : True := trivial'
+fresh; real_audit; put src/gen.lean <<< 'def gen_fn (x : Nat) : Nat := x'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: src/gen.lean#gen_fn -/"$'\n''theorem later : True := trivial'
 fails "a target that is already generated" "gen_fn is already generated from a Lean definition, so it is not waiting"
-fresh; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: NOT WRITTEN YET#expand -/"$'\n''theorem later : True := trivial'; passes "a target marked not written yet"
+fresh; real_audit; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: NOT WRITTEN YET#expand -/"$'\n''theorem later : True := trivial'; passes "a target marked not written yet"
 waiting_with 'Would generate: NOT WRITTEN YET#expand'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: NOT WRITTEN YET#expand -/"$'\n''theorem wrong : 1 = 2 := rfl'
 fails "a waiting file that does not compile" "proof/waiting/Later.lean waits to generate code, and does not compile"
 waiting_with 'Would generate: NOT WRITTEN YET#expand'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: NOT WRITTEN YET#expand -/"$'\n''theorem wrong : False := sorry'
-fails "a waiting file that proves with sorry" "proof/waiting/Later.lean waits to generate code, and proves nothing: its theorems rest on sorry or a non-standard axiom"
+fails "a waiting file that proves with sorry" "proof/waiting/Later.lean waits to generate code, and proves nothing: its theorems rest on sorry, a non-standard axiom or a refusal by the kernel"
 waiting_with 'Would generate: NOT WRITTEN YET#expand'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: NOT WRITTEN YET#expand -/"$'\n'"axiom bad : False"$'\n''theorem later : True := trivial'
-fails "a waiting file that declares an axiom" "proof/waiting/Later.lean waits to generate code, and proves nothing: its theorems rest on sorry or a non-standard axiom"
+fails "a waiting file that declares an axiom" "proof/waiting/Later.lean waits to generate code, and proves nothing: its theorems rest on sorry, a non-standard axiom or a refusal by the kernel"
 waiting_with 'Would generate: NOT WRITTEN YET#expand'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: NOT WRITTEN YET#expand -/"$'\n''theorem hidden : 1 = 2 := by admit'
-fails "a waiting file that proves with admit, which is sorry under another name" "proof/waiting/Later.lean waits to generate code, and proves nothing: its theorems rest on sorry or a non-standard axiom"
-fresh; put proof/bad.lean <<< 'axiom bad : False'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: NOT WRITTEN YET#expand -/"$'\n''import bad'$'\n''theorem later : False := bad'
-fails "a waiting file whose axiom comes through an import" "proof/waiting/Later.lean waits to generate code, and proves nothing: its theorems rest on sorry or a non-standard axiom"
-fresh; put src/later.c <<< '// int later(void) { return 0; }'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: src/later.c#later -/"$'\n''theorem later : True := trivial'
+fails "a waiting file that proves with admit, which is sorry under another name" "proof/waiting/Later.lean waits to generate code, and proves nothing: its theorems rest on sorry, a non-standard axiom or a refusal by the kernel"
+fresh; real_audit; put proof/bad.lean <<< 'axiom bad : False'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: NOT WRITTEN YET#expand -/"$'\n''import bad'$'\n''theorem later : False := bad'
+fails "a waiting file whose axiom comes through an import" "proof/waiting/Later.lean waits to generate code, and proves nothing: its theorems rest on sorry, a non-standard axiom or a refusal by the kernel"
+# [PROOF-GUARD-SOUND] Lean's audit reads the compiled module, so a declaration that the text hides is still refused.
+banner_for() { printf '/- %s\n   Would generate: NOT WRITTEN YET#expand -/\n' "$banner"; }
+fresh; real_audit; { banner_for; cat <<'LEAN'
+theorem later : 12345 * 2 = 24690 := by native_decide
+#exit
+LEAN
+} | put proof/waiting/Later.lean
+fails "a waiting file that proves by native_decide and stops with #exit" "proof/waiting/Later.lean waits to generate code, and proves nothing"
+fresh; real_audit; { banner_for; cat <<'LEAN'
+theorem a_very_long_name_that_goes_on_and_on_and_on_and_on_and_on_and_on_and_on_and_on_and_on_and_on_and_on_and_on_x : 12345 * 2 = 24690 := by native_decide
+LEAN
+} | put proof/waiting/Later.lean
+fails "a waiting file whose native_decide theorem has a very long name" "proof/waiting/Later.lean waits to generate code, and proves nothing"
+fresh; real_audit; { banner_for; cat <<'LEAN'
+import Lean
+open Lean Elab Command in
+#eval show CommandElabM Unit from do
+  liftCoreM <| addDecl <| .axiomDecl { name := `chosen, levelParams := [], type := mkConst ``False, isUnsafe := false }
+theorem later : False := chosen
+LEAN
+} | put proof/waiting/Later.lean
+fails "a waiting file that adds an axiom from a program" "proof/waiting/Later.lean waits to generate code, and proves nothing"
+fresh; real_audit; { banner_for; cat <<'LEAN'
+import Lean
+open Lean Elab Command in
+set_option debug.skipKernelTC true in
+#eval show CommandElabM Unit from do
+  liftCoreM <| addDecl <| .thmDecl { name := `later, levelParams := [], type := mkConst ``False, value := mkConst ``True.intro }
+LEAN
+} | put proof/waiting/Later.lean
+fails "a waiting file that adds a false theorem with the kernel check skipped" "proof/waiting/Later.lean waits to generate code, and proves nothing"
+fresh; real_audit; { banner_for; cat <<'LEAN'
+theorem ok : 1 + 1 = 2 := rfl
+LEAN
+} | put proof/waiting/Later.lean
+passes "a waiting file that proves a true statement from Lean's own axioms"
+fresh; real_audit; put src/later.c <<< '// int later(void) { return 0; }'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: src/later.c#later -/"$'\n''theorem later : True := trivial'
 fails "a target that only a comment names" "src/later.c has no definition of later, so there is nothing for proof/waiting/Later.lean to generate"
-fresh; put src/later.c <<< $'int run(void) {\n    return later(0);\n}'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: src/later.c#later -/"$'\n''theorem later : True := trivial'
+fresh; real_audit; put src/later.c <<< $'int run(void) {\n    return later(0);\n}'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: src/later.c#later -/"$'\n''theorem later : True := trivial'
 fails "a target that only a call names" "src/later.c has no definition of later, so there is nothing for proof/waiting/Later.lean to generate"
 # [PROOF-GUARD-WAITING] A score may not read the waiting folder. The score table may count its files.
-fresh; put proof/osprey-proof-coverage/src/figures.rs <<< 'pub fn score() -> usize { std::fs::read_dir("src/toolchain/benchmarks/proof/waiting/").map_or(0, Iterator::count) }'
+fresh; real_audit; put proof/osprey-proof-coverage/src/figures.rs <<< 'pub fn score() -> usize { std::fs::read_dir("src/toolchain/benchmarks/proof/waiting/").map_or(0, Iterator::count) }'
 fails "a score that reads the waiting folder" "proof/osprey-proof-coverage/src/figures.rs reads the waiting folder: no score may"
-fresh; put proof/osprey-proof-coverage/src/table.rs <<< $'pub fn row(repo: &Path) -> usize {\n    waiting(repo)\n}'
+fresh; real_audit; put proof/osprey-proof-coverage/src/table.rs <<< $'pub fn row(repo: &Path) -> usize {\n    waiting(repo)\n}'
 passes "the score table counting the waiting folder"
 
 # [PROOF-GUARD-WAITING] Score code may not read the waiting folder through any route the guard can see.
-fresh; put proof/osprey-proof-coverage/src/figures.rs <<< 'pub fn score() -> usize { walk("src/toolchain/benchmarks/proof") }'
+fresh; real_audit; put proof/osprey-proof-coverage/src/figures.rs <<< 'pub fn score() -> usize { walk("src/toolchain/benchmarks/proof") }'
 fails "a score that walks the proof folder above waiting" "walks the proof folder above the waiting folder"
-fresh; put proof/osprey-proof-coverage/src/manifest.rs <<< 'pub fn score() -> usize { walk("x/proof/waiting/") + 1 }'
+fresh; real_audit; put proof/osprey-proof-coverage/src/manifest.rs <<< 'pub fn score() -> usize { walk("x/proof/waiting/") + 1 }'
 fails "a score hidden in manifest.rs" "proof/osprey-proof-coverage/src/manifest.rs reads the waiting folder"
-fresh; put scripts/score-run.sh <<< 'lean src/toolchain/benchmarks/proof/waiting/Later.lean'
+fresh; real_audit; put scripts/score-run.sh <<< 'lean src/toolchain/benchmarks/proof/waiting/Later.lean'
 fails "a score script that compiles a waiting file" "scripts/score-run.sh reads the waiting folder"
 
 # [PROOF-GUARD-KIND] Nobody types in what a proof is.
