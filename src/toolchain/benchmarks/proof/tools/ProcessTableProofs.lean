@@ -44,6 +44,7 @@ inductive Event where
   | claim
   | place
   | release (wanted : Int64)
+  deriving DecidableEq
 
 /-- Which shipped step each event is. -/
 def step (table : Table) : Event → Table
@@ -386,17 +387,18 @@ theorem only_its_release_ends_a_handle (table : Table) (event : Event) (wanted :
 
 /-- What a round of a claim answers is the truth about the table: a handle that reached no record before and
     reaches one once it is placed, `0` only when numbers are left and the slot of the next one is taken, and `-2`
-    only when no number is left.
+    only when no number is left: the next one is below 1 or is the greatest `int`.
     If this is false: a spawn hands the program a handle that reaches no record or somebody else's, or says the
     table is full while a slot is free. -/
 theorem claim_answer_is_true (table : Table) :
     let answer := claimed table
     (1 ≤ answer.toInt ∧ handleLive table answer = false ∧ handleLive (step (step table .claim) .place) answer = true) ∨
-      (answer = 0 ∧ handlesSpent table.next = false ∧ table.holds (processSlot table.next) ≠ 0) ∨
-      (answer = -2 ∧ handlesSpent table.next = true) := by
+      (answer = 0 ∧ (1 ≤ table.next.toInt ∧ table.next.toInt < 2 ^ 63 - 1) ∧
+        table.holds (processSlot table.next) ≠ 0) ∨
+      (answer = -2 ∧ (table.next.toInt < 1 ∨ 2 ^ 63 - 1 ≤ table.next.toInt)) := by
   intro answer
   cases spent : handlesSpent table.next with
-  | true => right; right; exact ⟨by simp [answer, claimed, claimAnswer, spent], rfl⟩
+  | true => right; right; exact ⟨by simp [answer, claimed, claimAnswer, spent], (spent_iff _).mp spent⟩
   | false =>
     obtain ⟨real, _⟩ := after spent
     have looked : claimSlot table.next = processSlot table.next := by simp [claimSlot, spent]
@@ -419,9 +421,14 @@ theorem claim_answer_is_true (table : Table) :
             simp [placeOccupant, placed, slotFree, free, (real_iff table.next).mpr real]
           exact this
     · right; left
-      exact ⟨by simp [answer, claimed, claimAnswer, spent, looked, slotFree, free], rfl, free⟩
+      have left : ¬ (table.next.toInt < 1 ∨ 2 ^ 63 - 1 ≤ table.next.toInt) := fun bad => by
+        have yes := (spent_iff table.next).mpr bad
+        rw [spent] at yes
+        exact absurd yes (by decide)
+      exact ⟨by simp [answer, claimed, claimAnswer, spent, looked, slotFree, free], by omega, free⟩
 
-/-- Handle numbers only go up, whatever happens to the table: none is issued twice and none wraps around.
+/-- Handle numbers never go down, whatever happens to the table, and none wraps around. With
+    `issued_number_is_spent` no handle is issued twice.
     If this is false: a new process gets the number of an old one, and the old handle a program still holds reaches
     the new process. -/
 theorem numbers_never_go_back (table : Table) (events : List Event) :
@@ -435,6 +442,23 @@ theorem numbers_never_go_back (table : Table) (events : List Event) :
       | place => exact Int.le_refl _
       | release other => exact Int.le_refl _
     exact Int.le_trans one (more (step table event))
+
+/-- A claim that issues a handle spends its number: the next number is the one after it, so no later claim
+    issues that handle again.
+    If this is false: two spawns get one handle, and killing or awaiting one of the two processes acts on the other. -/
+theorem issued_number_is_spent (table : Table) :
+    (claimed table).toInt < 1 ∨ (afterClaim table).next.toInt = (claimed table).toInt + 1 := by
+  cases spent : handlesSpent table.next with
+  | true => left; simp [claimed, claimAnswer, spent]
+  | false =>
+    obtain ⟨_, moved⟩ := after spent
+    by_cases free : slotFree (table.holds (claimSlot table.next)) = true
+    · right
+      have issued : claimed table = table.next := by simp [claimed, claimAnswer, spent, free]
+      rw [issued]
+      show (claimNext table.next).toInt = _
+      simp [claimNext, spent, moved]
+    · left; simp [claimed, claimAnswer, spent, free, zero_toInt]
 
 private theorem slot_number {wanted : Int64} (real : 1 ≤ wanted.toInt) :
     (processSlot wanted).toInt = wanted.toInt % 1000 := by
