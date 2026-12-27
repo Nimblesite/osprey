@@ -292,7 +292,7 @@ _test_process_table_proofs:
 	bash scripts/proof/source-proofs.sh process-table src/toolchain/compiler/runtime/process_table.lean ProcessTableProofs.lean Int64Facts.lean
 	bash scripts/proof/source-breaks.sh process-table src/toolchain/compiler/runtime/process_table.lean ProcessTableProofs.lean scripts/proof/process-table-breaks.txt
 	$(call with_proofs,process-table)/proof-guard.sh --audit _test_process_table_proofs
-	bash scripts/proof/rules-agree.sh process_table osp_ OSP_PROCESS_RULE 400
+	bash scripts/proof/rules-agree.sh process_table osp_ OSP_PROCESS_RULE 9000
 	bash scripts/proof/lock-check.sh
 # A channel's buffer: every sequence of puts and takes answers as a first-in, first-out queue does.
 _test_channel_rules_proofs:
