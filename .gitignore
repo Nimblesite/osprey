@@ -127,3 +127,6 @@ src/toolchain/benchmarks/results/hf/
 # Playwright MCP page snapshots (tool output, never source)
 .playwright-mcp/
 
+
+# Written by the build from the runtime's Lean definitions [MATH-CODE-C]
+src/toolchain/compiler/runtime/*_gen.h

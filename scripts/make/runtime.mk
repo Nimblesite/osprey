@@ -2,6 +2,21 @@
 # Internal helpers — NOT public targets, NOT in .PHONY
 # ---------------------------------------------------------------------------
 
+# [MATH-CODE-C] The runtime's proved rules are written as C from their Lean
+# definitions; no generated file is in git. Make remakes an included file
+# before it does anything else, so every target that compiles the runtime, on
+# every platform, finds the header current. A header that did not change is
+# left alone, so an unchanged runtime is not rebuilt.
+RUNTIME_GENERATED_STAMP := src/toolchain/compiler/bin/.runtime-generated.mk
+RUNTIME_LEAN_TO_C := cargo run --quiet --manifest-path src/toolchain/Cargo.toml -p osprey-lean --example c --
+$(RUNTIME_GENERATED_STAMP): src/toolchain/compiler/runtime/list_rules.lean $(wildcard src/toolchain/crates/osprey-lean/src/*.rs) src/toolchain/crates/osprey-lean/examples/c.rs
+	@$(MKDIR) src/toolchain/compiler/bin
+	@set -e; out=src/toolchain/compiler/runtime/list_rules_gen.h; tmp="$$out.tmp.$$$$"; trap 'rm -f "$$tmp"' EXIT; \
+	  $(RUNTIME_LEAN_TO_C) src/toolchain/compiler/runtime/list_rules.lean osp_list_ OSP_LIST_RULE "$$tmp"; \
+	  if cmp -s "$$tmp" "$$out"; then rm -f "$$tmp"; else mv -f "$$tmp" "$$out"; fi; \
+	  echo "# list_rules_gen.h is current" > $@
+-include $(RUNTIME_GENERATED_STAMP)
+
 # Build the pure-C runtime archives osprey links at `--run` time. One shell
 # so `cd` persists; faithful port of the original hardened C recipes.
 _test_runtime_incremental: _runtime

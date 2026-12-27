@@ -266,10 +266,17 @@ _test_proof_guard:
 # [CORRECT-BY-CONSTRUCTION] The Lean theorems about math that ships, checked by the pinned Lean: Overwatch's scores and the
 # interval rules of `@osprey/bounded`, and the compiler's own C record arithmetic and constant folding ([MATH-CODE-RUST]). Each imports the file
 # that the shipped code is generated from.
-.PHONY: _test_overwatch_proofs _test_interval_proofs _test_layout_proofs _test_fold_proofs
+.PHONY: _test_overwatch_proofs _test_interval_proofs _test_layout_proofs _test_fold_proofs _test_list_rules_proofs
 _test_overwatch_proofs:
 	bash scripts/proof/source-proofs.sh overwatch src/osprey/packages/overwatch/src/score_math.lean ScoreMathProofs.lean
 	$(call with_proofs,overwatch)/proof-guard.sh --audit _test_overwatch_proofs
+# The list runtime's ownership and bounds rules: the theorems, 33 wrong rules that each have
+# to be refused, and the generated C against what Lean computes ([MATH-CODE-C]).
+_test_list_rules_proofs:
+	bash scripts/proof/source-proofs.sh list-rules src/toolchain/compiler/runtime/list_rules.lean ListRulesProofs.lean Int64Facts.lean
+	bash scripts/proof/source-breaks.sh list-rules src/toolchain/compiler/runtime/list_rules.lean ListRulesProofs.lean scripts/proof/list-rules-breaks.txt
+	$(call with_proofs,list-rules)/proof-guard.sh --audit _test_list_rules_proofs
+	bash scripts/proof/list-rules-agree.sh
 _test_interval_proofs:
 	bash scripts/proof/source-proofs.sh intervals src/osprey/packages/bounded/src/interval_math.lean IntervalMathProofs.lean Int64Facts.lean
 	$(call with_proofs,intervals)/proof-guard.sh --audit _test_interval_proofs
