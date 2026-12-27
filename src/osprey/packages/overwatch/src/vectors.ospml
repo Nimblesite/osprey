@@ -54,11 +54,11 @@ module Vectors
             Error _ => Error(message = "the number ${x} in a vector")
             Success q => match q >= -46 && q <= 46
                 false => Error(message = "the number ${x} in a vector is beyond its greatest, ${largest}")
-                true => written (text, q)
+                true => marked (text, q)
 
     // Only a number from -46 to 46 is read back as it was written
     // (`componentOf_markOf` in ScoreMathProofs.lean), and `addMark` lets no other in.
-    written (text, q) = match fromCodePoint (ScoreMath::markOf q)
+    marked (text, q) = match fromCodePoint (ScoreMath::markOf q)
         Error msg => Error(message = msg)
         Success mark => Success(value = text + mark)
 
