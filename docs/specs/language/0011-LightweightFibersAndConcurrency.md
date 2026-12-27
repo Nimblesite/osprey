@@ -130,6 +130,31 @@ fn again(items: List<int>) -> int = match items {   // div: `rest` is the whole 
 
 Proved in [`RecursionDescentProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/RecursionDescentProofs.lean) and [`GapResolutionProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/GapResolutionProofs.lean) (`descending_recursion_terminates`, `whole_parameter_call_never_returns`, `per_call_parameter_choice_loops`, mutant `gap7-whole-call-descends`).
 
+## Fibers on several cores [CONCURRENCY-MULTICORE]
+
+Native fibers run at the same time on different cores, and fibers that share nothing MUST NOT wait for each other. A program that splits its work over four free cores finishes in about a quarter of the time, whether the work is arithmetic or builds values.
+
+**Today only arithmetic does.** Each fiber has a thread, so the cores are there, but every allocation, retain and release takes one lock for the whole heap once a second thread exists ([#397](https://github.com/Nimblesite/osprey/issues/397)). Measured on four cores with v0.51.2, each fiber doing the same amount of work, so the ideal is no change from left to right:
+
+| Each fiber's work | 1 fiber | 2 fibers | 4 fibers |
+| --- | ---: | ---: | ---: |
+| Arithmetic, nothing allocated | 0.42 s | 0.42 s | 0.43 s |
+| 5 million record updates, `arc` | 0.25 s | 1.77 s | 3.06 s |
+| 5 million record updates, `gc` | 0.08 s | 0.18 s | 0.40 s |
+
+Under `arc`, four fibers that build values are three times slower than one fiber doing all of it.
+
+What may still wait, and on what:
+
+| Shared thing | Required | Today |
+| --- | --- | --- |
+| The heap | nothing, for values one fiber holds ([MEM-MULTICORE](../compiler/0018-MemoryManagement.md#values-on-several-cores-mem-multicore)) | one lock for the whole process |
+| A stateful effect handler | other turns of the same handler ([SERIAL-TURN](0036-StructuredConcurrency.md#the-handler-is-the-monitor--serial-turn)) | any stateful handler's arm in the process |
+| An HTTP handler | nothing, when it calls no `extern` that is not declared safe to call from two threads | the one handler running in the server ([HTTP-SERVER-CONNECTIONS](../runtime/0014-HTTP.md#connections-http-server-connections)) |
+| A channel or an awaited fiber | the other side | the same |
+
+A program's meaning does not depend on the number of cores: values are immutable, handler state changes in turns, and deterministic mode stays sequential.
+
 ## How many fibers and channels [CONCURRENCY-HANDLES]
 
 A program can create any number of fibers and channels over its life. A fiber costs memory only while something can still await it or it is still running ([CONCURRENCY-FIBER-LIFETIME]): a program that spawns and awaits in a loop runs in constant memory, however many fibers it makes. A channel costs memory only while something can still name it ([CONCURRENCY-CHANNEL-LIFETIME](#channel-lifetime-concurrency-channel-lifetime)): a few hundred bytes plus its buffer (the runtime tests fail above 512 bytes for a channel of one word), given back when its last handle dies.

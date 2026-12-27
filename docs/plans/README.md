@@ -37,6 +37,7 @@ These products moved to their own repositories ([REPO-SPLIT]) and keep their pla
 | 2a | [In-place memory reuse](#2a-in-place-memory-reuse) | Overdue, user priority: ARC frees a block and allocates the same block again on every record, union and list step | [memory safety](safety/memory-safety-and-compile-time-ownership.md#in-place-reuse-mem-reuse) | `/factory 8 hard docs/plans/safety/memory-safety-and-compile-time-ownership.md#in-place-reuse-mem-reuse` |
 | 3 | [Gates that tell the truth](#3-gates-that-tell-the-truth) | Every later fix is only as proven as CI is honest | [CI reliability](delivery/ci-reliability.md) | `/factory 4 hard docs/plans/delivery/ci-reliability.md` |
 | 3a | [Automatic contract solving](#3a-automatic-contract-solving) | User priority: people only use contracts that need no extra work | [contracts and verified code](proofs/contracts-and-verified-code.md#automatic-solving-first-verify-provers-auto) | `/factory 4 hard docs/plans/proofs/contracts-and-verified-code.md#automatic-solving-first-verify-provers-auto` |
+| 3b | [Multicore](#3b-multicore) | User priority: fibers that build values run slower on four cores than on one | [effects and structured concurrency](safety/algebraic-effects-and-structured-concurrency.md#multicore-concurrency-multicore) | `/factory 8 hard docs/plans/safety/algebraic-effects-and-structured-concurrency.md#multicore-concurrency-multicore` |
 | 4 | [Errors on the right line](#4-errors-on-the-right-line) | One root cause behind a showstopper and its sub-issues | [diagnostics and language gaps](language/diagnostics-and-language-gaps.md) | `/factory 4 hard docs/plans/language/diagnostics-and-language-gaps.md` |
 | 5 | [Editor showstoppers](#5-editor-showstoppers) | What a new user meets first | [debugger, profiler and module explorer](tooling/debugger-profiler-and-module-explorer.md) | `/factory 3 hard #344 #385` |
 | 6 | [Performance](#6-performance) | Real-time audio and `--check` cost | [error model](safety/error-model.md), [compile targets](targets/compile-targets-and-code-generation.md) | `/factory 4 hard #565` |
@@ -92,6 +93,10 @@ Then, in this order:
 
 **User priority.** An author writes `@requires` and `@ensures`; the checker does the rest and the kernel has the last word. [#832](https://github.com/Nimblesite/osprey/issues/832) contracts that relate two values → the automatic solver ([4.10](proofs/contracts-and-verified-code.md#automatic-solving-first-verify-provers-auto)) → [#831](https://github.com/Nimblesite/osprey/issues/831) no overflow check where the range is known. It needs nothing from the larger work in [section 11](#11-proofs). The verified list index ([#826](https://github.com/Nimblesite/osprey/issues/826)) builds on it.
 
+### 3b. Multicore
+
+**User priority, after [memory reuse](#2a-in-place-memory-reuse).** Fibers already run on separate cores, and arithmetic speeds up as it should. Anything that builds a value waits on one lock for the whole heap: [#397](https://github.com/Nimblesite/osprey/issues/397). [Multicore](safety/algebraic-effects-and-structured-concurrency.md#multicore-concurrency-multicore) lists eight steps, starting with a CI count of how often a program waits. Memory reuse comes first because both rest on knowing that a value has one owner, and reuse removes most of the allocations that wait today.
+
 ### 4. Errors on the right line
 
 [#455](https://github.com/Nimblesite/osprey/issues/455) (showstopper) → [#513](https://github.com/Nimblesite/osprey/issues/513), [#402](https://github.com/Nimblesite/osprey/issues/402). Then checker and code generation agreeing: [#661](https://github.com/Nimblesite/osprey/issues/661), [#574](https://github.com/Nimblesite/osprey/issues/574), [#595](https://github.com/Nimblesite/osprey/issues/595), [#371](https://github.com/Nimblesite/osprey/issues/371). Then [#345](https://github.com/Nimblesite/osprey/issues/345) → [#465](https://github.com/Nimblesite/osprey/issues/465), [#464](https://github.com/Nimblesite/osprey/issues/464), [#647](https://github.com/Nimblesite/osprey/issues/647), [#650](https://github.com/Nimblesite/osprey/issues/650), [#648](https://github.com/Nimblesite/osprey/issues/648), [#433](https://github.com/Nimblesite/osprey/issues/433).
@@ -107,7 +112,7 @@ Then, in this order:
 
 ### 6. Performance
 
-- [#565](https://github.com/Nimblesite/osprey/issues/565) real-time audio performance. [#397](https://github.com/Nimblesite/osprey/issues/397) global heap lock.
+- [#565](https://github.com/Nimblesite/osprey/issues/565) real-time audio performance. The global heap lock is in [Multicore](#3b-multicore).
 - [#619](https://github.com/Nimblesite/osprey/issues/619) (critical): switch Osprey Native screenshot comparison from Rust to Osprey (all compiler/runtime causes closed in v0.48.0). [List loops](targets/compile-targets-and-code-generation.md#list-loops-builtin-list-append).
 - [The error model's](safety/error-model.md#abort-lowering) performance findings: deadline polling, `--check` latency ([#577](https://github.com/Nimblesite/osprey/issues/577)), timed channels, the Wasm regressions.
 - [Proof performance](proofs/proof-performance.md): [#529](https://github.com/Nimblesite/osprey/issues/529).

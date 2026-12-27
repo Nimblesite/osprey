@@ -84,6 +84,18 @@ a second `await` of a managed result is refused
 ([MEM-OWNERSHIP-STATIC-FIBERS]). The checking mode doesn't enforce the
 `await` rule yet.
 
+## Values on Several Cores [MEM-MULTICORE]
+
+**Status: decided, not built.** Today every heap operation takes one lock once a second thread exists. This is the design that replaces it. The user-visible rule is [CONCURRENCY-MULTICORE](../language/0011-LightweightFibersAndConcurrency.md#fibers-on-several-cores-concurrency-multicore).
+
+- **A value starts local.** Only the fiber that made it can reach it, so its count is a plain number and changing it takes no lock and no atomic instruction.
+- **Crossing marks it shared.** `spawn`, `send`, a fiber's result, handler state and a value given to a runtime thread are the only ways across. Before the value crosses, it and everything it reaches is marked shared in its header. A shared count is changed with atomic instructions [Reinking 2021; Ullrich 2019].
+- **One invariant.** A shared block never points at a local one. Immutable values keep it by themselves: nothing can store a local value into a shared one afterwards.
+- **Reuse fits it.** A shared block whose atomic count is one has a single holder again. [In-place reuse](#in-place-reuse-mem-reuse) may take it, and it becomes local as it is rewritten, whatever its fields are. So a value handed over to another fiber is reused there with no copy, and one that both sides hold is copied.
+- **Allocation is local too.** Each thread has its own pool. A block freed by another thread goes back to its owner's pool through a list that takes no lock.
+- **Backends.** `ownership` has one owner and no count, so it needs only the allocator. `gc` gives each thread its own pages and still stops every fiber to collect ([MEM-GC-SAFEPOINT]).
+- **One definition.** What each operation does to a count and its shared mark is written once in Lean, and the runtime's C is generated from it, as for [MEM-REUSE-RULE](#one-definition-of-the-rule-mem-reuse-rule). The atomic parts are hard linked to the compiled runtime through [IR-LEAN-ATOMIC].
+
 ## Backend Selection [MEM-BACKENDS]
 
 ### Why GC is the native default
@@ -315,7 +327,7 @@ The `[MEM-REUSE-FIELD]` row shows why the rule may not name a shape. A fold whos
 - **No live reader.** A block is reused only after the last read of the old value and of every borrow of it. A snapshot taken earlier keeps its contents ([#804](https://github.com/Nimblesite/osprey/issues/804) was a list accumulator that broke this).
 - **No held memory.** A block waiting to be reused is dead memory the program still holds. It is not kept across a call that can allocate or run for long, so reuse never raises peak memory beyond a constant for each live call [Lorenzen 2022].
 - **Every way out.** An abort, a fault, an early exit or a dropped continuation between the old value and the new one releases the waiting block, once.
-- **Fibers.** The count is read under the same rules as a release ([MEM-FIBER-ISOLATION]). A value another fiber can reach has a second owner, so it is copied.
+- **Fibers.** A value another fiber holds has a second owner, so it is copied. A value handed over whole has one owner, on the other side, and is reused there. The count is read under the heap lock today and by the rules of [MEM-MULTICORE](#values-on-several-cores-mem-multicore) once those replace it.
 - **Backends.** `arc` tests the count. `ownership` never tests: an accepted program has one owner, so every shape it accepts in the table is reused. `gc` keeps no counts and reuses only where the compiler knows without asking, as list accumulators do now.
 
 #### One definition of the rule [MEM-REUSE-RULE]
