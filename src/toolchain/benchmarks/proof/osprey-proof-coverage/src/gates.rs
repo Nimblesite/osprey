@@ -8,6 +8,7 @@
 //! one of the Lean modules it proves names that function. A function the gate
 //! translates but no theorem names is not verified.
 
+use crate::manifest;
 use std::fs;
 use std::path::Path;
 
@@ -218,17 +219,19 @@ fn program_memory(script: &str) -> Option<String> {
     flag_values(line, "--memory=").into_iter().next()
 }
 
-/// Every `theorem` of the Lean modules the script proves (`prove_module`).
+/// Every `theorem` of the Lean modules the script proves (`prove_module`). Each
+/// has to be about emitted IR [PROOF-COVERAGE-KINDS]: a model is an error.
 fn theorem_text(repo: &Path, script: &str) -> Result<String, String> {
     let modules = proved_modules(script);
     if modules.is_empty() {
         return Err("no prove_module Lean module".to_owned());
     }
+    let entries = manifest::load(repo)?;
     let mut text = String::new();
     for module in modules {
-        text.push_str(&theorems(&read(
-            &repo.join(LEAN_DIR).join(format!("{module}.lean")),
-        )?));
+        let path = format!("{LEAN_DIR}/{module}.lean");
+        manifest::require_ir_proof(&entries, &path)?;
+        text.push_str(&theorems(&read(&repo.join(path))?));
     }
     Ok(text)
 }
@@ -290,15 +293,15 @@ pub fn theorems(lean: &str) -> String {
 }
 
 /// One top-level Lean declaration.
-struct Declaration {
-    kind: String,
-    name: String,
-    text: String,
+pub(crate) struct Declaration {
+    pub(crate) kind: String,
+    pub(crate) name: String,
+    pub(crate) text: String,
 }
 
 /// The top-level declarations: each starts at a column-0 line and runs over
 /// the indented or blank lines after it.
-fn declarations(lean: &str) -> Vec<Declaration> {
+pub(crate) fn declarations(lean: &str) -> Vec<Declaration> {
     let mut found: Vec<Declaration> = Vec::new();
     for line in lean.lines() {
         let starts = !line.is_empty() && !line.starts_with(char::is_whitespace);
@@ -340,7 +343,7 @@ fn header(line: &str) -> Declaration {
 }
 
 /// Whether `text` uses `name` as a whole identifier.
-fn mentions(text: &str, name: &str) -> bool {
+pub(crate) fn mentions(text: &str, name: &str) -> bool {
     let ident = |c: char| c.is_alphanumeric() || c == '_' || c == '\'' || c == '.';
     !name.is_empty()
         && text.match_indices(name).any(|(at, _)| {

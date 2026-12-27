@@ -110,7 +110,7 @@ pub fn total(reports: &[Report]) -> Total {
     });
     let total_lines = units.iter().map(|u| u.total_lines).sum();
     let verified_lines = units.iter().map(|u| u.verified_lines).sum();
-    let kinds = [Kind::Rust, Kind::C, Kind::Ir]
+    let kinds = [Kind::Rust, Kind::C, Kind::Osprey, Kind::Ir]
         .into_iter()
         .filter_map(|kind| kind_total(&units, kind))
         .collect();
@@ -172,12 +172,12 @@ pub fn table(total: &Total) -> String {
         .max(18);
     let row = |unit: &str, kind: &str, functions: &str, lines: String, points: u64| {
         format!(
-            "{unit:<width$}  {kind:<4}  {functions:>9}  {lines:>13}  {:>6}%",
+            "{unit:<width$}  {kind:<6}  {functions:>9}  {lines:>13}  {:>6}%",
             percent(points)
         )
     };
     let header = format!(
-        "{:<width$}  kind  {:>9}  {:>13}  {:>7}",
+        "{:<width$}  kind    {:>9}  {:>13}  {:>7}",
         "unit", "functions", "lines", "proved"
     );
     let units = total.units.iter().map(|u| {
@@ -231,6 +231,7 @@ const fn scope_label(kind: Kind) -> &'static str {
         Kind::Rust => "Rust source",
         Kind::C => "C source",
         Kind::Ir => "EMITTED IR",
+        Kind::Osprey => "Osprey packages",
     }
 }
 
@@ -241,5 +242,6 @@ pub const fn kind_name(kind: Kind) -> &'static str {
         Kind::Rust => "rust",
         Kind::C => "c",
         Kind::Ir => "ir",
+        Kind::Osprey => "osprey",
     }
 }

@@ -95,9 +95,15 @@ const OTHER_H: &str = "static inline int in_header(void) {\n  return 9;\n}\n";
 const EXTRA_C: &str = "int add_one(int n) { return n; }\n";
 const CORE_TESTS_C: &str = "int add_one_test(void) { return 1; }\n";
 
+/// What the proof guard says of the fixture's proofs [PROOF-COVERAGE-KINDS].
+pub(crate) const GUARD_MANIFEST: &str = "src/toolchain/benchmarks/proof/tools/CoreProofs.lean | proves-ir | scripts/proof/rt-gate.sh | _test_fixture
+src/toolchain/benchmarks/proof/tools/DemoProofs.lean | proves-ir | scripts/proof/prog-gate.sh | _test_fixture
+";
+
 pub(crate) fn c_repo() -> std::path::PathBuf {
     fixture(&[
         ("scripts/make/proof.mk", PROOF_MK),
+        ("scripts/proof/proof-guard/manifest.txt", GUARD_MANIFEST),
         ("scripts/proof/rt-gate.sh", RT_GATE),
         ("scripts/proof/unrun.sh", UNRUN_GATE),
         ("scripts/proof/prog-gate.sh", PROG_GATE),

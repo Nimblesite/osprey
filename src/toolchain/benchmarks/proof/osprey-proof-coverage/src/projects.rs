@@ -4,18 +4,20 @@
 //! A node states `formal_verification` with up to two figures: `code`, the
 //! share of the project's own source a kernel-checked proof covers (a Rust
 //! crate by its report; a C library by its source plus every runtime header
-//! it includes, as gcov counts it), and `ir`, the share of the IR the project
+//! it includes, as gcov counts it; an Osprey package by the code generated from
+//! proven definitions), and `ir`, the share of the IR the project
 //! generates that `ir_lean` proves, with `ir_proved` naming each proved
 //! symbol. A node where heavy verification does not pay off states
 //! `formal_verification_exempt` with the reason instead; a node with neither
-//! is refused. A figure of a kind no proof gate measures yet (an Osprey
-//! package) records 0; a figure of a kind that is measured (Rust and C code,
+//! is refused. A figure of a kind nothing measures yet (a package's IR)
+//! records 0; a figure of a kind that is measured (Rust, C and package code,
 //! emitted IR) with no report is an error, never a pass.
 //!
 //! From [`ENFORCED_POINTS`] up a figure is held exactly (below fails, above
 //! fails until written in); below it the figure is reported, never failed.
 
 use crate::gates::read;
+use crate::generated::PACKAGES;
 use crate::report::{parse_percent, percent, Kind, Report};
 use crate::thresholds_model::{FormalVerification, Project, Thresholds};
 use crate::units;
@@ -175,6 +177,11 @@ fn measure(floor: &Floor, reports: &[Report]) -> Result<Measured, String> {
     let report = match (floor.kind.as_str(), floor.figure) {
         ("rust", CODE) => unit(Kind::Rust).ok_or_else(|| unmeasured("rust"))?,
         ("c_runtime", CODE) => c_library(&floor.name, reports)?.ok_or_else(|| unmeasured("c"))?,
+        ("packages", CODE) => reports
+            .iter()
+            .find(|r| r.kind == Kind::Osprey && r.unit == format!("{PACKAGES}/{}", floor.name))
+            .cloned()
+            .ok_or_else(|| unmeasured("osprey"))?,
         (EMITTED_IR, IR) => unit(Kind::Ir).ok_or_else(|| unmeasured("ir"))?,
         _ => Report::new(floor.name.clone(), Kind::Ir, Vec::new()),
     };

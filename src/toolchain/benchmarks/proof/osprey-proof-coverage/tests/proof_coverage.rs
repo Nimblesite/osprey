@@ -5,6 +5,8 @@
 mod common;
 #[path = "cases/crosscheck.rs"]
 mod crosscheck;
+#[path = "cases/kinds.rs"]
+mod kinds;
 #[path = "cases/measure.rs"]
 mod measure;
 #[path = "cases/projects.rs"]

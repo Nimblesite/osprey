@@ -175,6 +175,10 @@ const IR_LEAN_ROWS: &str =
 
 const REPO_FILES: &[(&str, &str)] = &[
     ("scripts/make/proof.mk", WHOLE_REPO_MK),
+    (
+        "scripts/proof/proof-guard/manifest.txt",
+        "src/toolchain/benchmarks/proof/tools/RuntimeProofs.lean | proves-ir | scripts/proof/runtime-gate.sh | _test_runtime\nsrc/toolchain/benchmarks/proof/tools/DemoProofs.lean | proves-ir | scripts/proof/program-gate.sh | _test_program\n",
+    ),
     ("scripts/proof/runtime-gate.sh", RUNTIME_GATE),
     ("scripts/proof/program-gate.sh", PROGRAM_GATE),
     (

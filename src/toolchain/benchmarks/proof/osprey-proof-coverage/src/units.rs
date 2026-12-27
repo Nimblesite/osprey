@@ -335,7 +335,7 @@ fn sorted_files(dir: &Path) -> Vec<PathBuf> {
 }
 
 /// Everything directly in `dir`, sorted; nothing when it cannot be listed.
-fn sorted_entries(dir: &Path) -> Vec<PathBuf> {
+pub(crate) fn sorted_entries(dir: &Path) -> Vec<PathBuf> {
     let mut files: Vec<PathBuf> = fs::read_dir(dir)
         .into_iter()
         .flatten()

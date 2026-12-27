@@ -13,6 +13,9 @@ pub enum Kind {
     C,
     /// An emitted LLVM IR module: instructions in function bodies.
     Ir,
+    /// An Osprey package: its source lines, and the definitions among them that
+    /// are generated from proven Lean.
+    Osprey,
 }
 
 /// One function definition.
@@ -24,7 +27,8 @@ pub struct Function {
     pub file: String,
     /// Code lines in its body (IR: instructions).
     pub lines: u64,
-    /// The proof gates (`scripts/proof/<gate>.sh`) whose theorems cover it.
+    /// The proof gates (`scripts/proof/<gate>.sh`) whose theorems cover it, or
+    /// the proven Lean it is generated from.
     pub proofs: Vec<String>,
 }
 

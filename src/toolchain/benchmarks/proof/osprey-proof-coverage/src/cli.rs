@@ -3,7 +3,7 @@
 
 use crate::gates::{self, read};
 use crate::report::{parse_percent, percent, Report};
-use crate::{projects, sum, units};
+use crate::{generated, projects, sum, units};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -12,12 +12,13 @@ use std::process::Command;
 pub const MEASURE_USAGE: &str = "\
 usage: proof-coverage [--repo DIR] rust <crate-dir>
        proof-coverage [--repo DIR] c <library-dir>
+       proof-coverage [--repo DIR] osprey <package-dir>
        proof-coverage [--repo DIR] ir <rows.txt> --program <file.osp> --memory <backend>
        proof-coverage [--repo DIR] repo --osprey <osprey> --ir-lean <ir_lean> --mlir-bin <dir> --out <dir>
        proof-coverage [--repo DIR] crosscheck <report-dir>
 Prints one unit's proof coverage as JSON. `ir` reads the rows `ir_lean --coverage`
 printed for a program's emitted IR. `repo` writes a report for every workspace
-crate, the C runtime and every program a proof gate proves, running the
+crate, the C runtime, every Osprey package and every program a proof gate proves, running the
 program through osprey --llvm, mlir-translate, mlir-opt and ir_lean itself,
 then fails unless every proved function agrees with the gates' own runs, which
 `crosscheck` checks again for saved reports.";
@@ -25,7 +26,7 @@ then fails unless every proved function agrees with the gates' own runs, which
 /// `proof-coverage-sum` usage.
 pub const SUM_USAGE: &str = "\
 usage: proof-coverage-sum [--min PERCENT | --ratchet THRESHOLDS.json | --projects THRESHOLDS.json] [--json] <report.json|dir>...
-Totals proof coverage across reports, with a subtotal per kind (rust, c, ir);
+Totals proof coverage across reports, with a subtotal per kind (rust, c, ir, osprey);
 exits 1 when the total is below --min. --ratchet measures every project's
 formal_verification figures (code and ir) in THRESHOLDS.json and holds each one
 at 30% or more exactly (below: coverage fell; above: write the new figure in);
@@ -50,6 +51,7 @@ pub fn measure(args: &[String]) -> Result<String, String> {
             &absolute(dir)?,
             &gates::load(&repo)?,
         )?),
+        [command, dir] if command == "osprey" => json(&generated::package(&repo, &absolute(dir)?)?),
         [command, module, flags @ ..] if command == "ir" => {
             let program = flag(flags, "--program")?;
             let memory = flag(flags, "--memory")?;
@@ -193,7 +195,7 @@ fn json(report: &Report) -> Result<String, String> {
         .map_err(|e| e.to_string())
 }
 
-/// Writes one report per workspace crate, the C runtime and each gate program,
+/// Writes one report per workspace crate, the C runtime, each package and each gate program,
 /// replacing the reports of an earlier run so a unit that no longer exists is
 /// never summed, then fails unless the proved functions agree exactly with
 /// what each gate's own run proved ([PROOF-COVERAGE-CROSSCHECK]).
@@ -214,6 +216,7 @@ fn whole_repo(repo: &Path, tools: &Tools, out: &Path) -> Result<String, String> 
         reports.push(units::rust_crate(repo, &dir)?);
     }
     reports.push(units::c_library(repo, &repo.join(RUNTIME_DIR), &gates)?);
+    reports.extend(generated::packages(repo)?);
     for pair in units::gate_programs(&gates) {
         let rows = ir_lean_rows(repo, tools, &pair, &out.join("ir"))?;
         reports.push(units::ir_module(
