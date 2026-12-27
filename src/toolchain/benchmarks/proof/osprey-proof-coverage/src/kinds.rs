@@ -22,7 +22,7 @@ use crate::gates::{declarations, read, Gate};
 use crate::manifest::{self, Entry};
 use crate::release::Release;
 use crate::signatures::{Counted, Signed, Standing, LIMIT, SIGNATURES};
-use crate::{answers, banner, generated};
+use crate::{answers, assumptions, banner, generated};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::Path;
@@ -70,6 +70,8 @@ pub enum Reason {
     WeakBreaks,
     /// Its comment does not say what goes wrong for a user when it is false.
     Unexplained,
+    /// It assumes something that the shipped code is not shown to check.
+    Assumes,
     /// An auditor refused it: it repeats its definition or enforces nothing.
     Mirror,
     /// It stays true when the code is broken.
@@ -98,6 +100,7 @@ impl Reason {
             Self::Rejected => "signature rejected",
             Self::WeakBreaks => "signed with breaks that change no ordinary answer",
             Self::Unexplained => "no `If false` line",
+            Self::Assumes => "assumes what the code isn't shown to check",
             Self::Mirror => "mirror, or enforces nothing",
             Self::GotThrough => "a break got through",
             Self::Undecided => "Lean can't work out whether a break makes it false",
@@ -167,6 +170,8 @@ impl Judged {
             Some(self.cause.unwrap_or(Reason::NoCode))
         } else if self.standing.unexplained {
             Some(Reason::Unexplained)
+        } else if self.standing.unbacked {
+            Some(Reason::Assumes)
         } else if !self.standing.rejected.is_empty() {
             Some(Reason::Rejected)
         } else {
@@ -511,7 +516,9 @@ fn source_proof(repo: &Path, entry: &Entry, found: &mut Found) -> Result<(), Str
             (Type::Explanatory, vec![why.to_owned()], Some(cause))
         } else if broken.iter().any(|d| runs.iter().any(|r| r == d)) {
             let general = any_input.contains(&theorem);
-            if general {
+            if let Some(why) = assumptions::idle(repo, module, &theorem, &runs)? {
+                (Type::Explanatory, vec![why], Some(Reason::Assumes))
+            } else if general {
                 (Type::Generated, Vec::new(), None)
             } else {
                 (

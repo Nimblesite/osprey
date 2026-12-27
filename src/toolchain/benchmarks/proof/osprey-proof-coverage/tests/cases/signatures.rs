@@ -14,13 +14,13 @@ use std::path::{Path, PathBuf};
 const PROOFS: &str = "src/toolchain/benchmarks/proof/tools/RuntimeProofs.lean";
 const NOTE: &str = "/- FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION -/\n";
 
-fn signed_fixture() -> PathBuf {
+pub(super) fn signed_fixture() -> PathBuf {
     let repo = whole_repo_fixture();
     sign(&repo, RUN);
     repo
 }
 
-fn edit(repo: &Path, file: &str, change: impl Fn(&str) -> String) {
+pub(super) fn edit(repo: &Path, file: &str, change: impl Fn(&str) -> String) {
     let text = fs::read_to_string(repo.join(file)).expect("read a file");
     let changed = change(&text);
     assert_ne!(changed, text, "{file} changes");
@@ -28,7 +28,7 @@ fn edit(repo: &Path, file: &str, change: impl Fn(&str) -> String) {
 }
 
 /// Changes the signatures and commits them as `session`.
-fn commit(repo: &Path, session: &str, change: impl Fn(&str) -> String) {
+pub(super) fn commit(repo: &Path, session: &str, change: impl Fn(&str) -> String) {
     edit(repo, SIGNATURES, change);
     git(repo, &["add", SIGNATURES]);
     git(
@@ -42,7 +42,7 @@ fn commit(repo: &Path, session: &str, change: impl Fn(&str) -> String) {
 }
 
 /// The line about `add_ok` after `change`, and whether everything stands where it may.
-fn state(change: impl Fn(&Path)) -> (bool, String) {
+pub(super) fn state(change: impl Fn(&Path)) -> (bool, String) {
     let repo = signed_fixture();
     change(&repo);
     found_out(&repo, RUN);
@@ -52,7 +52,7 @@ fn state(change: impl Fn(&Path)) -> (bool, String) {
 }
 
 /// `add_ok` does not count after `change`, for this reason, and its file has to say so.
-fn assert_void(change: impl Fn(&Path), why: &str) {
+pub(super) fn assert_void(change: impl Fn(&Path), why: &str) {
     let (right, text) = state(&change);
     assert!(!right, "{why}: {text}");
     let line = text

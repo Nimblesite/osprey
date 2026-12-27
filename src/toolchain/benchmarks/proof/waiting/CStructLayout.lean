@@ -1,6 +1,6 @@
 /- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
 
-   Would generate: CStructLayout::build in osprey-codegen (the review names no file path)
+   Would generate: src/toolchain/crates/osprey-codegen/src/c_struct.rs#build
    Why not yet: the C struct layout is handwritten Rust; the generator does not emit it yet. Nothing in this folder is linked to shipped code, so nothing here counts.
    Restored from git 630e1f6b^:src/toolchain/benchmarks/proof/tools/CStructLayout.lean in the same form. -/
 /- [FFI-STRUCT-VALUE] The C layout of an FFI record: where each scalar leaf of an
