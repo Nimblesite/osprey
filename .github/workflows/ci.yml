@@ -1073,7 +1073,7 @@ jobs:
       # generated Rust and IR answer the same on every compared input, and a planted change is caught.
       - name: Generated Rust and LLVM IR agree with Lean
         if: ${{ matrix.part == 'Lean speed gate' }}
-        run: make _test_rust_agrees_with_lean _test_trees_agree_with_lean _test_llvm_agrees_with_lean
+        run: make _test_rust_agrees_with_lean _test_c_agrees_with_lean _test_trees_agree_with_lean _test_llvm_agrees_with_lean
 
       # [PROOF-KERNEL-NAMES] [PROOF-KERNEL-ATTACK] A kernel that goes by a name can be
       # talked into proving False, and a change to it that brings no attack is unreviewed.
