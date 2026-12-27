@@ -61,7 +61,7 @@ theorem safeMul_overflow :
     observeResult EmittedSafetyMod.«safeMul(i64,i64)» 4294967296 4294967296
       = some ⟨some (.int 2), some (.int 0), .overflow, 3⟩ := by kernel_rfl
 
-/-! ### `checkedMul(a, a)`: squaring never wraps silently -/
+/-! ### `checkedMul(a, a)`: squaring, on two chosen numbers only -/
 
 theorem safeSquare_in_range :
     observeArgs EmittedSafetyMod.«safeSquare(i64)» [.int (-3037000499)]

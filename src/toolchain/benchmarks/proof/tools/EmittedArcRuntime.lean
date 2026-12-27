@@ -412,8 +412,13 @@ private theorem next_call {call : Call} {rest : List Call} {start next : St} {v 
 /-- What a call that changes no count logs: the lock taken, the count read, the lock given back. -/
 private def looked : Log := [(0, .read 0), (0, .read 0), (1, .read 1), (0, .read 0), (0, .read 0)]
 
-/-- A parked block stays parked: whatever is called on it, nothing brings it back and it is not
-    reclaimed again. -/
+/-- A parked block stays parked IN THIS MODEL: whatever is called on it, nothing brings it back
+    and it is not reclaimed again. THE MODEL NEVER FREES: `arc_release_zero_locked` only counts in
+    the probe, and the block stays readable with a count of 0. The real one frees or recycles the
+    body (`arc_free_or_recycle`), so a real call on a reclaimed block reads freed or reused
+    memory and is undefined in C. `osp_retain_body` and `arc_drop_hdr` read the header without
+    looking the block up, so for them "nothing changes" says nothing about the real runtime.
+    What this does show: the compiled functions never ask for a second reclaim. -/
 theorem parked_for_good (trace : List Call) (reclaimed : Int) (log : Log) :
     seen (calls trace (between reclaimed 0 log))
       = .ok ⟨some (.int 0), some (.int reclaimed), some (.int 0), some (.int 0)⟩ := by
@@ -476,7 +481,9 @@ def pairs : Nat → List Call
   | n + 1 => .retain :: .drop :: pairs n
 
 /-- A fresh block, shared and dropped again any number of times, is reclaimed when its last owner
-    lets go. It is reclaimed exactly once, whatever is still called on it `after` that. -/
+    lets go. The compiled functions ask for its reclaim exactly once, whatever is still called on
+    it `after` that. The count is of a probe word: THE MODEL NEVER FREES the block, and a real
+    call on a reclaimed block is undefined in C (see `parked_for_good`). -/
 theorem reclaimed_exactly_once (n : Nat) (after : List Call) :
     seen (calls (pairs n ++ .drop :: after) (arcState 1))
       = .ok ⟨some (.int 0), some (.int 1), some (.int 0), some (.int 0)⟩ := by

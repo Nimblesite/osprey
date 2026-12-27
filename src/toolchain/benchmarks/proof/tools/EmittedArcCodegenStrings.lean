@@ -266,7 +266,8 @@ theorem compiledArcGrown :
 
 /-! ### Calls through closures, and parts taken out of a value built first -/
 
-/-- Every way `closures` builds and calls a closure, with exact bytes. -/
+/-- `closures(0)` ONLY, with exact bytes. At `n = 0` the fold runs zero times, so the closure
+    built inside the fold's lambda is never built: that way of building a closure is not covered. -/
 theorem compiledArcClosures :
     observeArcStr EmittedArcCodegenMod.«closures(i64)» [.int 0] 64
       = some (some (99 :: 108 :: 111 :: 115 :: 117 :: 114 :: 101 :: 115 :: 32 :: 99 :: 48 :: 49 :: 32 :: 99 :: 48 :: 50 :: 32 :: 99 :: 48 :: 51 :: 33 :: 32 :: 99 :: 48 :: 52 :: 33 :: 32 :: 99 :: 48 :: 47 :: 53 :: 32 :: 99 :: 48 :: 47 :: 54 :: 32 :: 99 :: 48 :: 110 :: 48 :: 32 :: 32 :: 99 :: 48 :: []), [1], []) := by kernel_rfl

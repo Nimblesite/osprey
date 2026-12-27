@@ -6,8 +6,8 @@
      ever executable and a read-only path never carries a write bit.
    - `osp_path_absent`: exactly ENOENT (2) and ENOTDIR (20) mean "not there", so a
      removal of a missing path succeeds and every other failure is reported.
-   - `osp_random_count_ok`: secureRandomBytes accepts 0 through 65536 and refuses every
-     negative count (the compiled unsigned compare) and every count past the cap.
+   - `osp_random_count_ok`: SIX CHOSEN COUNTS ONLY. `0` and `65536` are accepted, and `-1`, the
+     least `int`, `65537` and the largest `int` are refused. No theorem covers every count.
 
    `EmittedHostRt` is generated on every run by `scripts/proof/host-rules-ir-lean.sh`
    from clang-compiled LLVM IR of `file_runtime.c` via `ir_lean`.

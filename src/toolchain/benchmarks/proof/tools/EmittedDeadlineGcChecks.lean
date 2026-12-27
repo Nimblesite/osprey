@@ -1,5 +1,6 @@
 /- [IR-LEAN-DEADLINE] [ERR-DEADLINE] Tracing-GC backend companion to
-   `EmittedDeadlineChecks`: proves all 16 structural and operational theorems
+   `EmittedDeadlineChecks`, with the same STAND-IN FOR THE FIBER RUNTIME and the same limits
+   (see that file's header): proves all 16 structural and operational theorems
    on the GC-emitted LLVM IR for `deadline_poll.osp`. Under `--memory=gc`,
    `osp_release` is a runtime no-op, so abort exits clear spill slots for
    conservative stack scanning without emitting dead `osp_release` calls
