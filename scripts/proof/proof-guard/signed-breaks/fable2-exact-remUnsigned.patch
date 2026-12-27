@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean b/src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean
+index 763f62d6..93c2b7b1 100644
+--- a/src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean
++++ b/src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean
+@@ -53,7 +53,7 @@ namespace codegen.CheckedMath
+ 
+ /-- The remainder of unsigned numbers, and whether `b` is zero. -/
+ @[inline] def remUnsigned (a b : BitVec w) : BitVec w × Bool :=
+-  if zero : b = 0 then (0, true) else (urem a b, false)
++  if zero : b = 0 then (0, true) else (urem a b + 1, false)
+ 
+ /-- Whether `a * b` is past `int`, given the wrapped `product`: dividing it by `b` does not give `a` back. -/
+ @[noinline] def mulSignedWraps (a b product : BitVec 64) : Bool :=
