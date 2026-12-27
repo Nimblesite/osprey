@@ -393,7 +393,7 @@ _test_tictactoe_proof: $(PROOF_BATCH_TARGETS)
 # verification of emitted ownership, Perceus ARC runtime, ARC codegen, checked
 # arithmetic safety, and fiber lifetime code (requires mlir-translate & mlir-opt).
 # One target per gate, so CI splits them over jobs: make _test_gate_arc-ir-lean.
-IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean process-rules-ir-lean host-rules-ir-lean ffi-rules-ir-lean list-trie-rules-ir-lean list-flat-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean fiber-ir-lean deadline-ir-lean deadline-runtime-ir-lean deadline-release-ir-lean tco-inline-ir-lean loop-records-ir-lean list-fusion-ir-lean short-circuit-ir-lean any-inside-ir-lean operators-ir-lean operators-wasm-ir-lean flag-constants-ir-lean flag-constants-wasm-ir-lean llvm-table runtime-table effect-function
+IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean process-rules-ir-lean host-rules-ir-lean ffi-rules-ir-lean list-trie-rules-ir-lean list-flat-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean fiber-ir-lean deadline-ir-lean deadline-runtime-ir-lean deadline-release-ir-lean tco-inline-ir-lean loop-records-ir-lean list-fusion-ir-lean short-circuit-ir-lean any-inside-ir-lean operators-ir-lean operators-wasm-ir-lean flag-constants-ir-lean flag-constants-wasm-ir-lean flag-pairs-ir-lean flag-pairs-wasm-ir-lean llvm-table runtime-table effect-function
 # The try-finally and deadline gates prove the garbage-collected build of their programs too. Each build is a module of the same
 # name in a folder of its own, so the guard questions those proofs apart. The ARC gate proves a second module, the
 # counters of live objects, which the guard questions apart too.
@@ -481,6 +481,12 @@ _test_gate_flag-constants-ir-lean: $(PROOF_BATCH_TARGETS)
 _test_gate_flag-constants-wasm-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/operators-ir-lean.sh "$(abspath $(BIN))" flags-wasm32
 	$(call with_proofs,operators-flags-wasm32-ir-lean/emitted)/proof-guard.sh --audit _test_gate_flag-constants-wasm-ir-lean EmittedFlagConstantsWasmMod
+_test_gate_flag-pairs-ir-lean: $(PROOF_BATCH_TARGETS)
+	bash scripts/proof/operators-ir-lean.sh "$(abspath $(BIN))" pairs
+	$(call with_proofs,operators-pairs-ir-lean/emitted)/proof-guard.sh --audit _test_gate_flag-pairs-ir-lean EmittedFlagPairsMod
+_test_gate_flag-pairs-wasm-ir-lean: $(PROOF_BATCH_TARGETS)
+	bash scripts/proof/operators-ir-lean.sh "$(abspath $(BIN))" pairs-wasm32
+	$(call with_proofs,operators-pairs-wasm32-ir-lean/emitted)/proof-guard.sh --audit _test_gate_flag-pairs-wasm-ir-lean EmittedFlagPairsWasmMod
 _test_gate_operators-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/operators-ir-lean.sh "$(abspath $(BIN))" native
 	$(call with_proofs,operators-native-ir-lean/emitted)/proof-guard.sh --audit _test_gate_operators-ir-lean EmittedOperatorsMod
