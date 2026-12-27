@@ -73,8 +73,8 @@ use-rest | tested | cargo osprey-syntax syntax_suite | use_blocks::the_rest_of_a
 handler-turns | tested | c effects_runtime_tests | effects_coro_held_tests.h t_mail_free_unlinks_an_older_mailbox | scripts/proof/proof-guard/breaks/handler-turns-no-wait.patch
 handler-turns | tested | c effects_runtime_tests | effects_coro_held_tests.h t_mail_free_unlinks_an_older_mailbox | scripts/proof/proof-guard/breaks/handler-turns-kept.patch
 handler-turns | tested | c effects_runtime_tests | effects_coro_held_tests.h t_mail_free_unlinks_an_older_mailbox | scripts/proof/proof-guard/breaks/handler-turns-nested-refused.patch
-reply-deadline | tested | c http_server_send_tests | http_server_send_tests.c mock_send | scripts/proof/proof-guard/breaks/reply-deadline-moved.patch
-reply-deadline | tested | c http_server_send_tests | http_server_send_tests.c mock_write_poll | scripts/proof/proof-guard/breaks/reply-deadline-late-write.patch
+reply-deadline | tested | c http_server_send_tests | http_server_send_tests.c test_response_retries_a_temporarily_unwritable_socket | scripts/proof/proof-guard/breaks/reply-deadline-moved.patch
+reply-deadline | tested | c http_server_send_tests | http_server_send_tests.c mock_send | scripts/proof/proof-guard/breaks/reply-deadline-late-write.patch
 free-list-order | tested | c memory_arc_tests | memory_arc_tests.c t_worklist_keeps_every_address | scripts/proof/proof-guard/breaks/free-list-order-lost.patch
 free-list-fields | tested | c memory_arc_tests | memory_arc_drop_tests.c release_children | scripts/proof/proof-guard/breaks/free-list-fields-scalar.patch
 free-list-fields | tested | c memory_arc_tests | memory_arc_drop_tests.c release_children | scripts/proof/proof-guard/breaks/free-list-fields-skipped.patch
