@@ -105,7 +105,7 @@ Lean's row has a word for every number and C's has as many as were allocated. A 
 - **Imports:** `TreeStyle::imports` names the sources that this one reads. The module that includes the Rust has what they define in scope.
 - **Order of parameters:** Lean's structural recursion wants a function parameter first; Rust gets it last.
 - **Who may call it:** the types and definitions that `TreeStyle::public` names are `pub`, the rest `pub(crate)`.
-- **How it is broken:** the score tool changes each definition's answer everywhere, and for the inputs that hold one certain number near their top, then runs every theorem on sampled inputs. A theorem says something only when Lean can decide it at one input: write a relation with a `Decidable` instance worked out without the shipped functions, and no `∃` over all numbers. A broken search that is still running after 20 s counts as wrong.
+- **How it is broken:** the score tool changes each definition's answer everywhere, and for the inputs that hold one certain number near their top, then runs every statement of the proof file on sampled inputs. A statement counts only when Lean can decide it at one input: write a relation with a `Decidable` instance worked out without the shipped functions, and no `∃` over all numbers. A broken search that is still running after 20 s counts as wrong.
 
 ## Meaning [MATH-CODE-MEANING]
 
