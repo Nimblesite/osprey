@@ -267,15 +267,18 @@ _test_proof_guard:
 	cd $(PROOF_TOOLS) && bash $(abspath scripts/proof/proof-guard/audit.test.sh)
 
 # [CORRECT-BY-CONSTRUCTION] The Lean theorems about math that ships, checked by the pinned Lean: Overwatch's scores and the
-# interval rules of `@osprey/bounded`, and the compiler's own C record arithmetic ([MATH-CODE-RUST]). Each imports the file
+# interval rules of `@osprey/bounded`, and the compiler's own C record arithmetic and constant folding ([MATH-CODE-RUST]). Each imports the file
 # that the shipped code is generated from.
-.PHONY: _test_overwatch_proofs _test_interval_proofs _test_layout_proofs
+.PHONY: _test_overwatch_proofs _test_interval_proofs _test_layout_proofs _test_fold_proofs
 _test_overwatch_proofs:
 	bash scripts/proof/source-proofs.sh overwatch src/osprey/packages/overwatch/src/score_math.lean ScoreMathProofs.lean
 	$(call with_proofs,overwatch)/proof-guard.sh --audit _test_overwatch_proofs
 _test_interval_proofs:
-	bash scripts/proof/source-proofs.sh intervals src/osprey/packages/bounded/src/interval_math.lean IntervalMathProofs.lean
+	bash scripts/proof/source-proofs.sh intervals src/osprey/packages/bounded/src/interval_math.lean IntervalMathProofs.lean Int64Facts.lean
 	$(call with_proofs,intervals)/proof-guard.sh --audit _test_interval_proofs
+_test_fold_proofs:
+	bash scripts/proof/source-proofs.sh fold src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean FoldMathProofs.lean Int64Facts.lean
+	$(call with_proofs,fold)/proof-guard.sh --audit _test_fold_proofs
 _test_layout_proofs:
 	bash scripts/proof/source-proofs.sh layout src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean LayoutMathProofs.lean
 	$(call with_proofs,layout)/proof-guard.sh --audit _test_layout_proofs

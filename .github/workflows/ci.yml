@@ -1067,11 +1067,11 @@ jobs:
         run: make _test_math_oracle
 
       # [CORRECT-BY-CONSTRUCTION] The theorems about the math that Overwatch,
-      # `@osprey/bounded` and the compiler's C record layout are generated from are
+      # `@osprey/bounded`, the compiler's C record layout and its constant folding come from are
       # checked by the pinned Lean on every run, not only where someone remembers to.
       - name: Lean checks the proofs of the generated math
         if: ${{ matrix.part == 'Lean speed gate' }}
-        run: make _test_overwatch_proofs _test_interval_proofs _test_layout_proofs
+        run: make _test_overwatch_proofs _test_interval_proofs _test_layout_proofs _test_fold_proofs
 
       # [PROOF-KERNEL-NAMES] [PROOF-KERNEL-ATTACK] A kernel that goes by a name can be
       # talked into proving False, and a change to it that brings no attack is unreviewed.

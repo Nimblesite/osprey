@@ -1,4 +1,5 @@
 import interval_math
+import Int64Facts
 
 /-!
   What the interval rules of `@osprey/bounded` answer, for every `int` ([CORRECT-BY-CONSTRUCTION],
@@ -15,9 +16,7 @@ import interval_math
 namespace bounded.IntervalMathProofs
 
 open bounded.IntervalMath
-
-/-- `n` is an `int`. -/
-def Fits (n : Int) : Prop := -2 ^ 63 ≤ n ∧ n < 2 ^ 63
+open Int64Facts
 
 /-- `n`, held at the ends of `int`: what `satAdd`, `satSub` and `satMul` answer. -/
 def held (n : Int) : Int := max (-2 ^ 63) (min n (2 ^ 63 - 1))
@@ -29,23 +28,6 @@ def Inside (lo hi x : Int64) : Prop := lo.toInt ≤ x.toInt ∧ x.toInt ≤ hi.t
 -- Numbers
 -- ============================================================================
 
-private theorem fits (a : Int64) : Fits a.toInt := by
-  have := a.le_toInt; have := a.toInt_lt
-  unfold Fits; omega
-
-private theorem bmod_fits {n : Int} (h : Fits n) : n.bmod (2 ^ 64) = n := by
-  unfold Fits at h
-  apply Int.bmod_eq_of_le <;> omega
-
-private theorem toInt_add {a b : Int64} (h : Fits (a.toInt + b.toInt)) : (a + b).toInt = a.toInt + b.toInt := by
-  rw [Int64.toInt_add, bmod_fits h]
-
-private theorem toInt_sub {a b : Int64} (h : Fits (a.toInt - b.toInt)) : (a - b).toInt = a.toInt - b.toInt := by
-  rw [Int64.toInt_sub, bmod_fits h]
-
-private theorem toInt_mul {a b : Int64} (h : Fits (a.toInt * b.toInt)) : (a * b).toInt = a.toInt * b.toInt := by
-  rw [Int64.toInt_mul, bmod_fits h]
-
 private theorem min_toInt (a b : Int64) : (min a b).toInt = min a.toInt b.toInt := by
   change (if a ≤ b then a else b).toInt = _
   split <;> rename_i h <;> rw [Int64.le_iff_toInt_le] at h <;> omega
@@ -54,90 +36,17 @@ private theorem max_toInt (a b : Int64) : (max a b).toInt = max a.toInt b.toInt 
   change (if a ≤ b then b else a).toInt = _
   split <;> rename_i h <;> rw [Int64.le_iff_toInt_le] at h <;> omega
 
-private theorem lowest_toInt : (-9223372036854775808 : Int64).toInt = -2 ^ 63 := by decide
-private theorem highest_toInt : (9223372036854775807 : Int64).toInt = 2 ^ 63 - 1 := by decide
-private theorem zero_toInt : (0 : Int64).toInt = 0 := by decide
-private theorem one_toInt : (1 : Int64).toInt = 1 := by decide
-
-private theorem eq_toInt {a b : Int64} : a = b ↔ a.toInt = b.toInt := Int64.toInt_inj.symm
 
 -- ============================================================================
 -- Sums, differences and products of two numbers
 -- ============================================================================
 
-theorem sumFits_iff (a b : Int64) : sumFits a b = true ↔ Fits (a.toInt + b.toInt) := by
-  have ha := fits a; have hb := fits b
-  unfold Fits at *
-  unfold sumFits
-  split <;> rename_i h <;> rw [Int64.lt_iff_toInt_lt, zero_toInt] at h
-  · rw [decide_eq_true_iff, ge_iff_le, Int64.le_iff_toInt_le, toInt_sub, lowest_toInt]
-    · omega
-    · rw [lowest_toInt]; unfold Fits; omega
-  · rw [decide_eq_true_iff, Int64.le_iff_toInt_le, toInt_sub, highest_toInt]
-    · omega
-    · rw [highest_toInt]; unfold Fits; omega
+theorem sumFits_iff (a b : Int64) : sumFits a b = true ↔ Fits (a.toInt + b.toInt) := sum_check a b
 
-theorem differenceFits_iff (a b : Int64) : differenceFits a b = true ↔ Fits (a.toInt - b.toInt) := by
-  have ha := fits a; have hb := fits b
-  unfold Fits at *
-  unfold differenceFits
-  split <;> rename_i h <;> rw [Int64.lt_iff_toInt_lt, zero_toInt] at h
-  · rw [decide_eq_true_iff, Int64.le_iff_toInt_le, toInt_add, highest_toInt]
-    · omega
-    · rw [highest_toInt]; unfold Fits; omega
-  · rw [decide_eq_true_iff, ge_iff_le, Int64.le_iff_toInt_le, toInt_add, lowest_toInt]
-    · omega
-    · rw [lowest_toInt]; unfold Fits; omega
+theorem differenceFits_iff (a b : Int64) : differenceFits a b = true ↔ Fits (a.toInt - b.toInt) :=
+  difference_check a b
 
-/-- A quotient by anything but `-1` is an `int`. -/
-private theorem tdiv_fits {n d : Int} (hn : Fits n) (hd : d ≠ -1) : Fits (n.tdiv d) := by
-  unfold Fits at *
-  by_cases zero : d = 0
-  · subst zero; simp
-  by_cases one : d = 1
-  · subst one; simpa using hn
-  have two : 2 ≤ d.natAbs := by omega
-  have bound : (n.tdiv d).natAbs ≤ 2 ^ 62 := by
-    rw [Int.natAbs_tdiv]
-    calc n.natAbs / d.natAbs ≤ n.natAbs / 2 := Nat.div_le_div_left two (by omega)
-      _ ≤ 2 ^ 62 := by omega
-  omega
-
-private theorem toInt_div {a b : Int64} (h : b.toInt ≠ -1) : (a / b).toInt = a.toInt.tdiv b.toInt := by
-  rw [Int64.toInt_div, bmod_fits (tdiv_fits (fits a) h)]
-
-theorem productFits_iff (a b : Int64) : productFits a b = true ↔ Fits (a.toInt * b.toInt) := by
-  have ha := fits a; have hb := fits b
-  unfold productFits
-  split
-  · rename_i h
-    have : a.toInt = 0 := by rw [beq_iff_eq] at h; rw [h]; decide
-    simp [this, Fits]
-  split
-  · rename_i h
-    have : a.toInt = -1 := by rw [beq_iff_eq] at h; rw [h]; decide
-    rw [this, bne_iff_ne, ne_eq, eq_toInt, lowest_toInt]
-    unfold Fits at *; omega
-  · rename_i hz hm
-    have zero : a.toInt ≠ 0 := fun e => hz (by rw [beq_iff_eq, eq_toInt, e]; decide)
-    have minus : a.toInt ≠ -1 := fun e => hm (by rw [beq_iff_eq, eq_toInt, e]; decide)
-    rw [beq_iff_eq, eq_toInt, toInt_div minus]
-    constructor
-    · intro back
-      -- The wrapped product is `a * b` and a remainder smaller than `a`, so nothing was cut off.
-      have parts := Int.mul_tdiv_add_tmod (a * b).toInt a.toInt
-      rw [back] at parts
-      have small : ((a * b).toInt.tmod a.toInt).natAbs < a.toInt.natAbs := by
-        rw [Int.natAbs_tmod]; exact Nat.mod_lt _ (by omega)
-      have whole : ((2 ^ 64 : Nat) : Int) ∣ (a * b).toInt - a.toInt * b.toInt := by
-        rw [Int64.toInt_mul]; exact Int.dvd_bmod_sub_self
-      have same : (a * b).toInt - a.toInt * b.toInt = 0 := by
-        obtain ⟨k, hk⟩ := whole
-        unfold Fits at ha; omega
-      have := fits (a * b)
-      rwa [show a.toInt * b.toInt = (a * b).toInt by omega]
-    · intro h
-      rw [toInt_mul h, Int.mul_tdiv_cancel_left _ zero]
+theorem productFits_iff (a b : Int64) : productFits a b = true ↔ Fits (a.toInt * b.toInt) := product_check a b
 
 theorem cappedSum_held (a b : Int64) : (cappedSum a b).toInt = held (a.toInt + b.toInt) := by
   have ha := fits a; have hb := fits b
@@ -192,8 +101,6 @@ private theorem held_mono {m n : Int} (h : m ≤ n) : held m ≤ held n := by un
 
 private theorem held_min (m n : Int) : held (min m n) = min (held m) (held n) := by unfold held; omega
 private theorem held_max (m n : Int) : held (max m n) = max (held m) (held n) := by unfold held; omega
-
-private theorem held_fits {n : Int} (h : Fits n) : held n = n := by unfold held; unfold Fits at h; omega
 
 /-- [`satAdd`] Every held sum lies between the sums of the ends, which are sums themselves. -/
 theorem sum_range {aLo aHi bLo bHi x y : Int64} (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
@@ -309,9 +216,6 @@ theorem product_known {aLo aHi bLo bHi : Int64} (ha : aLo.toInt ≤ aHi.toInt) (
     have b1 : Inside bLo bHi bLo := ⟨by omega, hb⟩
     have b2 : Inside bLo bHi bHi := ⟨hb, by omega⟩
     exact ⟨⟨⟨all _ _ a1 b1, all _ _ a1 b2⟩, all _ _ a2 b1⟩, all _ _ a2 b2⟩
-
-/-- A known range of `+`, `-` or `*` is that of the exact numbers: nothing in it was held back. -/
-theorem held_of_known {n : Int} (h : Fits n) : held n = n := held_fits h
 
 -- ============================================================================
 -- `covers`

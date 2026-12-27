@@ -1007,7 +1007,7 @@ dependencies = [
  "num-traits",
  "osprey-ast",
  "osprey-debug",
- "osprey-math",
+ "osprey-lean",
  "osprey-syntax",
  "osprey-types",
 ]
@@ -1024,6 +1024,10 @@ dependencies = [
  "osprey-syntax",
  "tree-sitter",
 ]
+
+[[package]]
+name = "osprey-lean"
+version = "0.0.0-dev"
 
 [[package]]
 name = "osprey-lsp"
@@ -1051,6 +1055,7 @@ name = "osprey-math"
 version = "0.0.0-dev"
 dependencies = [
  "osprey-ast",
+ "osprey-lean",
  "osprey-syntax",
  "osprey-types",
 ]
@@ -1109,6 +1114,7 @@ name = "osprey-types"
 version = "0.0.0-dev"
 dependencies = [
  "osprey-ast",
+ "osprey-lean",
  "osprey-syntax",
 ]
 

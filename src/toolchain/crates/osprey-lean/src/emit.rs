@@ -2,7 +2,7 @@
 
 use crate::literal::is_zero;
 use crate::model::{Def, Expr, Module, Op, Tail, Ty};
-use crate::settle::Written;
+use crate::Written;
 
 const INDENT: &str = "    ";
 /// How tightly an application binds, and the binding an operand needs to
