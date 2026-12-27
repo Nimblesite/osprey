@@ -43,13 +43,14 @@ const HELPERS: &[(&str, &str)] = &[
         "leanShiftLeft",
         "static inline @INT@ @P@lean_shl(@INT@ a, @INT@ b) { return (@INT@)((uint64_t)a << (b & 63)); }\n",
     ),
-    (
-        "leanShiftRight",
-        "static inline @INT@ @P@lean_shr(@INT@ a, @INT@ b) { return a >> (b & 63); }\n",
-    ),
+    ("leanShiftRight", "SHR"),
 ];
 
 const SIGNED_DIV: &str = "static inline int64_t @P@lean_div(int64_t a, int64_t b) {\n  if (b == 0) return 0;\n  if (b == -1) return (int64_t)(UINT64_C(0) - (uint64_t)a);\n  return a / b;\n}\n";
+/// C leaves it to the compiler what `>>` does to a negative number, so the number shifted here is never one.
+const SIGNED_SHR: &str = "static inline int64_t @P@lean_shr(int64_t a, int64_t b) {\n  if (a >= 0) return a >> (b & 63);\n  return -(int64_t)(~(uint64_t)a >> (b & 63)) - 1;\n}\n";
+const UNSIGNED_SHR: &str =
+    "static inline uint64_t @P@lean_shr(uint64_t a, uint64_t b) { return a >> (b & 63); }\n";
 const UNSIGNED_DIV: &str =
     "static inline uint64_t @P@lean_div(uint64_t a, uint64_t b) { return b == 0 ? 0 : a / b; }\n";
 
@@ -104,6 +105,8 @@ fn helper(text: &str, signed: bool, prefix: &str) -> String {
     let body = match (text, signed) {
         ("DIV", true) => SIGNED_DIV,
         ("DIV", false) => UNSIGNED_DIV,
+        ("SHR", true) => SIGNED_SHR,
+        ("SHR", false) => UNSIGNED_SHR,
         (other, _) => other,
     };
     body.replace("@INT@", int_type(signed))

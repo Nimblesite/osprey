@@ -557,6 +557,11 @@ _test_rust_agrees_with_lean:
 	  echo "FAIL: a planted change to the generated Rust went unnoticed" >&2; exit 1; \
 	else echo "ok a planted change to the generated Rust is caught"; fi
 
+# [MATH-CODE-C] The same for one definition of each thing the C target writes, shifts of negative numbers among them.
+.PHONY: _test_c_agrees_with_lean
+_test_c_agrees_with_lean:
+	SOURCE=src/toolchain/crates/osprey-lean/tests/c_cases.lean bash scripts/proof/rules-agree.sh c_cases t_ static 880
+
 # [MATH-CODE-TREE-AGREES] The same for the sources over types, lists and maps: the checker's own two, then the shapes and
 # reading traps in tree_cases.lean, then each shape that once came out wrong. A planted change has to fail.
 CHECKER_TREES := src/toolchain/crates/osprey-types/src
