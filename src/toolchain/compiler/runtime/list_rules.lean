@@ -78,9 +78,11 @@ def flatNextCap (cap : Int64) : Int64 :=
   else if cap <= flatMaxCap then cap * 2
   else 0
 
-/-- A slice bound brought into `0` to `length`. -/
+/-- A slice bound brought into `0` to `length`, and `0` for a length that is negative. -/
 def sliceBound (index length : Int64) : Int64 :=
-  if index < 0 then 0 else if index > length then length else index
+  if index < 0 then 0
+  else if index <= length then index
+  else if length < 0 then 0 else length
 
 /-- Whether dropping `n` elements may move the start of a flat list in place. -/
 def canDropFlatInPlace (sameMade isScalar isFlat : Bool) (own n len : Int64) : Bool :=
@@ -97,6 +99,21 @@ def canConcatFlatInPlace (sameMade isScalar isFlat : Bool)
   if mine && bLen > 0 && inside then
     if bLen <= spare then 1 else if bLen <= room then 2 else 0
   else 0
+
+/-- The physical index of slot 0 of the chunk that holds `j`: the tail's start, or the 32-slot block's. -/
+def chunkStart (j tail : Int64) : Int64 :=
+  if tail < 0 then j / branch * branch
+  else if j < tail then j / branch * branch
+  else if j - tail < branch then tail
+  else j / branch * branch
+
+/-- The largest start and length a tree list may have for a loop to take a run of it. -/
+def chunkLimit : Int64 := 2305843009213693952
+
+/-- Whether a loop may take a run for element `i`: the element is there, and the header's words are ones a list can
+    have. -/
+def chunkReadable (i length offset : Int64) : Bool :=
+  i >= 0 && i < length && length <= chunkLimit && offset >= 0 && offset <= chunkLimit
 
 /-- The first slot of a tree chunk that is the list's own: the chunk's first, or the list's first if that is later. -/
 def chunkFrom (first offset : Int64) : Int64 := if first > offset then first else offset

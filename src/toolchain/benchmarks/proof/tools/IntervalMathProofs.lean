@@ -46,14 +46,17 @@ private theorem max_toInt (a b : Int64) : (max a b).toInt = max a.toInt b.toInt 
 -- Sums, differences and products of two numbers
 -- ============================================================================
 
-/-- If this is false: `@osprey/bounded` takes a sum that overflows for one that fits, and gives a range that the wrapped value lies outside. -/
+/-- If this is false: `@osprey/bounded` takes a sum that overflows for one that fits, works out the end of its range
+    with a wrapped number, and accepts an argument outside the bound you wrote. -/
 theorem sumFits_iff (a b : Int64) : sumFits a b = true ↔ Fits (a.toInt + b.toInt) := sum_check a b
 
-/-- If this is false: `@osprey/bounded` takes a difference that overflows for one that fits, and gives a range that the wrapped value lies outside. -/
+/-- If this is false: `@osprey/bounded` takes a difference that overflows for one that fits, works out the end of
+    its range with a wrapped number, and accepts an argument outside the bound you wrote. -/
 theorem differenceFits_iff (a b : Int64) : differenceFits a b = true ↔ Fits (a.toInt - b.toInt) :=
   difference_check a b
 
-/-- If this is false: `@osprey/bounded` takes a product that overflows for one that fits, and gives a range that the wrapped value lies outside. -/
+/-- If this is false: `@osprey/bounded` takes a product that overflows for one that fits, works out the end of its
+    range with a wrapped number, and accepts an argument outside the bound you wrote. -/
 theorem productFits_iff (a b : Int64) : productFits a b = true ↔ Fits (a.toInt * b.toInt) := product_check a b
 
 /-- If this is false: an end of a range is a wrapped number and not the sum held at the ends of `int`, so a value is accepted as in range when it is not. -/
@@ -114,7 +117,8 @@ private theorem held_min (m n : Int) : held (min m n) = min (held m) (held n) :=
 private theorem held_max (m n : Int) : held (max m n) = max (held m) (held n) := by unfold held; omega
 
 /-- [`satAdd`] Every held sum lies between the sums of the ends, which are sums themselves.
-    If this is false: a sum of two bounded values can lie outside the range the type checker gave it, and a bounds check that was dropped lets it through. -/
+    If this is false: a sum can lie outside the range that `@osprey/bounded` works out for it, and an argument
+    outside the bound you wrote is accepted. -/
 theorem sum_range {aLo aHi bLo bHi x y : Int64} (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
     (cappedSum aLo bLo).toInt ≤ held (x.toInt + y.toInt) ∧ held (x.toInt + y.toInt) ≤ (cappedSum aHi bHi).toInt := by
   unfold Inside at *
@@ -134,7 +138,8 @@ theorem sum_known {aLo aHi bLo bHi : Int64} (ha : aLo.toInt ≤ aHi.toInt) (hb :
     exact ⟨all _ _ ⟨by omega, ha⟩ ⟨by omega, hb⟩, all _ _ ⟨ha, by omega⟩ ⟨hb, by omega⟩⟩
 
 /-- [`satSub`] Every held difference lies between those of the opposite ends.
-    If this is false: a difference of two bounded values can lie outside the range the type checker gave it, and a bounds check that was dropped lets it through. -/
+    If this is false: a difference can lie outside the range that `@osprey/bounded` works out for it, and an
+    argument outside the bound you wrote is accepted. -/
 theorem difference_range {aLo aHi bLo bHi x y : Int64} (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
     (cappedDifference aLo bHi).toInt ≤ held (x.toInt - y.toInt)
       ∧ held (x.toInt - y.toInt) ≤ (cappedDifference aHi bLo).toInt := by
@@ -181,7 +186,8 @@ private theorem corners {al ah bl bh x y : Int} (x1 : al ≤ x) (x2 : x ≤ ah) 
   omega
 
 /-- [`satMul`] Every held product lies in the range.
-    If this is false: a product of two bounded values can lie outside the range the type checker gave it, and a bounds check that was dropped lets it through. -/
+    If this is false: a product can lie outside the range that `@osprey/bounded` works out for it, and an argument
+    outside the bound you wrote is accepted. -/
 theorem product_range {aLo aHi bLo bHi x y : Int64} (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
     (productLow aLo aHi bLo bHi).toInt ≤ held (x.toInt * y.toInt)
       ∧ held (x.toInt * y.toInt) ≤ (productHigh aLo aHi bLo bHi).toInt := by
@@ -282,7 +288,8 @@ private theorem quotientKnown_iff (bLo bHi : Int64) :
   rw [Bool.and_eq_true, decide_eq_true_iff, decide_eq_true_iff, ge_iff_le, Int64.le_iff_toInt_le, Int64.le_iff_toInt_le, one_toInt]
 
 /-- Every quotient lies in the range.
-    If this is false: a quotient of two bounded values can lie outside the range the type checker gave it, and a bounds check that was dropped lets it through. -/
+    If this is false: an `intDiv` can lie outside the range that `@osprey/bounded` works out for it, and an argument
+    outside the bound you wrote is accepted. -/
 theorem quotient_range {aLo aHi bLo bHi x y : Int64} (known : quotientKnown bLo bHi = true)
     (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
     (quotientLow aLo bLo bHi).toInt ≤ x.toInt.tdiv y.toInt ∧ x.toInt.tdiv y.toInt ≤ (quotientHigh aHi bLo bHi).toInt := by
@@ -315,7 +322,8 @@ theorem quotient_exact {aLo aHi bLo bHi : Int64} (known : quotientKnown bLo bHi 
     · exact ⟨aHi, bLo, ⟨ha, by omega⟩, b1, by omega⟩
 
 /-- Every remainder lies between zero and `remainderHigh`.
-    If this is false: a remainder can lie outside the range the type checker gave it, and an index computed with `%` reads past its array. -/
+    If this is false: a `%` can lie outside the range that `@osprey/bounded` works out for it, and an argument
+    outside the bound you wrote is accepted. -/
 theorem remainder_range {aLo aHi bLo bHi x y : Int64} (known : remainderKnown aLo bLo bHi = true)
     (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
     0 ≤ x.toInt.tmod y.toInt ∧ x.toInt.tmod y.toInt ≤ (remainderHigh aHi bHi).toInt := by
@@ -348,7 +356,8 @@ private theorem and_comm (x y : Int64) : x &&& y = y &&& x := by
   exact BitVec.and_comm x.toBitVec y.toBitVec
 
 /-- Every `bitAnd` lies between zero and `maskHigh`.
-    If this is false: a `bitAnd` result can lie outside the range the type checker gave it, and an index computed with a mask reads past its array. -/
+    If this is false: a `bitAnd` can lie outside the range that `@osprey/bounded` works out for it, and an argument
+    outside the bound you wrote is accepted. -/
 theorem mask_range {aLo aHi bLo bHi x y : Int64} (known : maskKnown aLo bLo = true)
     (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
     0 ≤ (x &&& y).toInt ∧ (x &&& y).toInt ≤ (maskHigh aLo aHi bLo bHi).toInt := by
@@ -430,7 +439,8 @@ private theorem high_toInt {relation : Int64} (is : IsRelation relation) (aLo aH
 
 /-- No number that satisfies the comparison is lost: each side keeps every number that some
     number of the other side allows.
-    If this is false: narrowing by a comparison throws away a number the value can really have, and a check that was dropped lets it through. -/
+    If this is false: inside a branch `@osprey/bounded` leaves out a number the value can really have, and accepts
+    an argument outside the bound you wrote. -/
 theorem narrowed_keeps {relation aLo aHi bLo bHi x y : Int64} (is : IsRelation relation)
     (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) (h : Holds relation x.toInt y.toInt) :
     Inside (narrowedLow relation aLo aHi bLo bHi) (narrowedHigh relation aLo aHi bLo bHi) x := by

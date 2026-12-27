@@ -126,6 +126,8 @@ Finalizer syntax, lifetime and ordering are defined in [Algebraic Effects](0017-
 
 While cleanup runs, the fiber is shielded from further cancellation and deadline expiry; pending cancellation continues unwinding once cleanup completes. Finalizers are total and perform no control operation or `div` ([EFFECTS-FINALLY-TOTAL](0017-AlgebraicEffects.md#finalization-effects-finalization)).
 
+When a deadline may end a fiber's work, and whether its result is accepted, are decided by the C that the build writes from `deadline_rules.lean` ([MATH-CODE-C](../tooling/MathToCode.md)). Every poll, wait, `select` and result commit asks it. A result is refused once a deadline has ended any of the work, inside a `finally` too.
+
 ### Observing completion — [CANCEL-JOIN]
 
 `await` keeps its type, `Fiber<T> -> T`. Awaiting a fiber that was cancelled

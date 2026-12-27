@@ -103,10 +103,7 @@ static _Thread_local Fiber *thread_fiber;
 int64_t fiber_commit_result(void) {
   Fiber *fiber = thread_fiber;
   if (!fiber || !fiber->timed) return 1;
-  if (fiber_deadline_reached()) {
-    fiber->expired = true;
-    return 0;
-  }
+  if (!osp_deadline_accepts_result(fiber->expired, fiber_deadline_reached() != 0)) return 0;
   fiber->committed = true;
   osp_fiber_poll_armed = 0;
   return 1;

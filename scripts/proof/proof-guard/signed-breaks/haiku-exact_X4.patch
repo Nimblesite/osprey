@@ -1,0 +1,11 @@
+--- a/src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean
++++ b/src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean
+@@ -27,7 +27,7 @@
+ @[inline] def mulSigned (a b : BitVec w) : BitVec w × Bool := (a * b, a.smulOverflow b)
+ 
+ /-- `a + b` for unsigned numbers, and whether the sum is past the type. -/
+-@[inline] def addUnsigned (a b : BitVec w) : BitVec w × Bool := (a + b, a.uaddOverflow b)
++@[inline] def addUnsigned (a b : BitVec w) : BitVec w × Bool := (a + b, false)
+ 
+ /-- `a - b` for unsigned numbers, and whether the difference is below zero. -/
+ @[inline] def subUnsigned (a b : BitVec w) : BitVec w × Bool := (a - b, a.usubOverflow b)

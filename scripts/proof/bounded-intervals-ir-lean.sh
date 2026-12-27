@@ -45,7 +45,7 @@ translate() {
 prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedBoundedIntervals.olean" EmittedBoundedIntervals.lean; }
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 32 of ' "$out/emitted/EmittedBoundedIntervalsMod.lean"
+grep -m1 'Translated 33 of ' "$out/emitted/EmittedBoundedIntervalsMod.lean"
 prove_module "$out/emitted"
 
 spawn_replay_chunks "$out/emitted" EmittedBoundedIntervals emitted_none 6 \

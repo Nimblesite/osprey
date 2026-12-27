@@ -23,7 +23,7 @@ open codegen.CursorMath
 
     ASSUMED, and checked by no emitted code: the run the runtime gave has `first >= 0`, `count >= 0`,
     `first + count < 2^63`, and really holds `count` elements. For a tree list, `chunk_run_holds` in
-    `ListRulesProofs.lean` shows the run lies inside the list, under its own assumption about `chunk_of`.
+    `ListRulesProofs.lean` shows the run has all three.
 
     For a run of a list, the load happens for exactly the indexes the run holds. A negative index, and every index
     outside the run, misses. -/

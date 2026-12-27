@@ -99,11 +99,10 @@ struct OspreyList {
  * slot 0. */
 static inline const OspreyListNode *chunk_of(const OspreyList *l, int64_t j, int64_t *first) {
   int64_t tail = l->offset + l->length - (int64_t)l->tail_count;
-  if (j >= tail) {
-    *first = tail;
+  *first = osp_list_chunk_start(j, tail);
+  if (*first == tail) {
     return l->tail;
   }
-  *first = j & ~(int64_t)OSPREY_LIST_MASK;
   if (l->front != NULL && *first <= l->offset) {
     return l->front;
   }
@@ -231,7 +230,7 @@ static inline void osp_list_set_own(OspreyList *l, int64_t own) {
 /* Any operation that aliases `l` or its nodes revokes in-place ownership via
  * the proved rule so no later take_owned can mutate shared state (#617). */
 static inline void osp_list_share_spine(OspreyList *l) {
-  if (l != NULL && l->length) {
+  if (l != NULL) {
     int64_t own = osp_list_get_own(l);
     if (own != OSP_LIST_OWN_SHARED) {
       osp_list_set_own(l, osp_list_own_after_share(own));

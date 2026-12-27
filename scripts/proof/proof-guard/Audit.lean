@@ -7,7 +7,8 @@ read from the compiled modules. `proof-guard.sh --audit` runs it with the manife
   replays:Model:Printer       every theorem in Model is about what `printTables` (or `main`) prints, the table a test replays,
                               and speaks of no function that the table never runs. Printer is the module that prints it, when
                               Model does not. What Model imports from the library is part of the model.
-  covers:Shipped:Proofs,…     every definition in Shipped is named in a theorem of the proof modules
+  covers:Shipped:Proofs,…     prints each definition in Shipped that no theorem of the proof modules names as UNPROVEN. That
+                              fails nothing: demanding a theorem for each would ask for mirrors. The scores count it as unproven.
   lemmas::Library,…           the library modules that proofs stand on: rule 1 only. Whether a proof of shipped code needs
                               each of their theorems is for `proof-guard.sh --used`, which reads the `.lemmas` files that
                               `proves` and `replays` jobs write into $PROOF_GUARD_LEMMAS.
@@ -183,24 +184,69 @@ def automatic (env : Environment) (gone helpers : Name → Bool) (type : Expr) :
       return left.isEmpty && !proof.hasSorry && !proof.hasExprMVar
   try core env (attempt.run') (heartbeats := 20000 * 1000) catch _ => return false
 
-/-- [PROOF-GUARD-RESTATES] Whether `type` looks like its definition written again: put the bodies of the code in its place and it
-closes by `rfl`, or by nothing but the assumptions and the lemmas that turn a `Bool` into a statement and a machine integer into
-the number it holds. No arithmetic lemma is among them, so a theorem that needs some arithmetic is not caught here. -/
-def restates (env : Environment) (code : Name → Bool) (type : Expr) : IO Bool := do
+/-- Whether `close` leaves nothing of `type` open once the bodies of `code` stand in its place. -/
+def closes (env : Environment) (code : Name → Bool) (type : Expr) (close : MVarId → MetaM Bool) : IO Bool := do
   let attempt : MetaM Bool := do
     let goal ← mkFreshExprMVar (← deltaExpand type code)
     let (_, inner) ← goal.mvarId!.intros
-    let (left, _) ← runTactic inner (← `(tactic| first
+    let closed ← close inner
+    let proof ← instantiateMVars goal
+    return closed && !proof.hasSorry && !proof.hasExprMVar
+  try core env attempt.run' (heartbeats := 20000 * 1000) catch _ => return false
+
+/-- Whether `type` spells out what one function of `code` answers to any input: that function, run on nothing but variables, on
+the left of `=` or `↔`, and none of `code` on the right. -/
+def spellsOut (code : Name → Bool) (type : Expr) : MetaM Bool := forallTelescope type fun inputs claim => do
+  let isCode := fun (part : Expr) => part.isConst && code part.constName!
+  let some (left, right) := (match claim.getAppFnArgs with
+    | (``Eq, #[_, left, right]) | (``Iff, #[left, right]) => some (left, right)
+    | _ => none) | return false
+  let some run := left.find? fun part => part.isApp && isCode part.getAppFn | return false
+  return (right.find? isCode).isNone && run.getAppArgs.all inputs.contains && run.getAppArgs.toList.eraseDups.length == run.getAppNumArgs
+
+/-- `close` on every case of the `Bool`s in `goal`, for up to `left` of them. -/
+partial def everyFlag (close : MVarId → MetaM Bool) (left : Nat) (goal : MVarId) : MetaM Bool := goal.withContext do
+  let flag := (← getLCtx).findDecl? fun one => if one.type.isConstOf ``Bool && !one.isImplementationDetail then some one.fvarId else none
+  match left, flag with
+  | left + 1, some flag => (← goal.cases flag).allM fun one => everyFlag close left one.mvarId
+  | _, _ => close goal
+
+/-- [PROOF-GUARD-RESTATES] Whether `type` looks like its definition written again. Put the bodies of the code in its place, and it
+closes by `rfl`, or by nothing but the assumptions and the lemmas that turn a `Bool` into a statement and a machine integer into
+the number it holds. A theorem that spells out one function gets more: every case of its flags and of its `if`s, and all that
+`simp` knows. For any other, such as a law of two functions together, that would catch real claims. No arithmetic is tried, so a
+mirror that needs some is not caught here. -/
+def restates (env : Environment) (code : Name → Bool) (type : Expr) : IO Bool := do
+  let by' := fun (tactic : MetaM (TSyntax `tactic)) (goal : MVarId) => return (← runTactic goal (← tactic)).1.isEmpty
+  if ← closes env code type (by' `(tactic| first
       | rfl
       | (simp only [*, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', Bool.not_eq_eq_eq_not, Bool.not_true, Bool.not_false,
           Bool.false_eq_true, Bool.and_true, Bool.true_and, Bool.or_false, Bool.false_or, Bool.and_assoc, Bool.or_assoc, and_assoc,
           or_assoc, decide_eq_true_eq, decide_eq_false_iff_not, beq_iff_eq, bne_iff_ne, ne_eq, not_false_eq_true, not_true_eq_false,
           ite_true, ite_false, if_true, if_false, reduceIte, apply_ite, and_self, or_self, and_true, true_and, implies_true,
           Int64.lt_iff_toInt_lt, Int64.le_iff_toInt_le, ← Int64.toInt_inj, Int64.reduceToInt, UInt64.lt_iff_toNat_lt,
-          UInt64.le_iff_toNat_le, ← UInt64.toNat_inj, BitVec.lt_def, BitVec.le_def]; done)))
-    let proof ← instantiateMVars goal
-    return left.isEmpty && !proof.hasSorry && !proof.hasExprMVar
-  try core env attempt.run' (heartbeats := 20000 * 1000) catch _ => return false
+          UInt64.le_iff_toNat_le, ← UInt64.toNat_inj, BitVec.lt_def, BitVec.le_def]; done))) then return true
+  unless ← (try core env (spellsOut code type).run' catch _ => return false) do return false
+  closes env code type <| everyFlag (left := 6) <| by' `(tactic| first
+    | decide
+    | ((repeat' split) <;> simp_all [Int64.lt_iff_toInt_lt, Int64.le_iff_toInt_le, and_assoc]; done))
+
+/-- What the comment above theorem `name` says on a line that starts with one of `words`. -/
+def told (env : Environment) (name : Name) (words : List String) : IO (Option String) := do
+  let lines := ((← findDocString? env name).getD "").splitOn "\n" |>.map (·.trim)
+  return lines.findSome? fun line => words.findSome? fun word =>
+    if line.startsWith word && line.length > word.length then some (line.drop word.length).trim else none
+
+/-- [PROOF-GUARD-ASSUMES] Each assumption of `info`: its name, what it says, and what makes it true. The comment names that on a
+line `Given <name>: <theorem, or path#function>`. An assumption that a function of `code` answers `true` names that function. -/
+def assumes (env : Environment) (code : Name → Bool) (info : ConstantInfo) : IO (List (List String)) :=
+  core env <| MetaM.run' <| forallTelescope info.type fun inputs _ => inputs.toList.filterMapM fun input => do
+    let kind ← inferType input
+    unless ← isProp kind do return none
+    let name := toString (← input.fvarId!.getUserName).eraseMacroScopes
+    let check := kind.eq?.bind fun (_, left, right) => if right.isConstOf ``true then left.getAppFn.constName?.filter code else none
+    let says := " ".intercalate (((toString (← ppExpr kind)).splitToList Char.isWhitespace).filter (· != ""))
+    return some [name, says, (← told env info.name [s!"Given {name}:"]).getD (check.elim "" toString)]
 
 /-- Whether an assumption pins a number to a value somebody chose: `n = 5`, or `n ∈ [1, 3, 5]`. -/
 def pins (assumption : Expr) : MetaM Bool := do
@@ -273,13 +319,14 @@ def report (env : Environment) (module : Name) (library : List Name) (used : Nam
 /-- [PROOF-GUARD-KIND] Writes down what each theorem of `module` turned out to be about: the answer the scores count, whatever
 the manifest says. A theorem that only helps another, or that says nothing about the code, is not in it. `needs` lists the
 theorems of this file and of the library that each one stands on: they are part of its proof and claim nothing themselves.
-`general` lists the theorems about any input, `again` those that look like their definition written again. -/
-def answer (module : Name) (shipped general again : List Name) (about needs : List (Name × List Name)) : IO Unit := do
+`general` lists the theorems about any input, `again` those that look like their definition written again, `unexplained` those that
+do not say what goes wrong for a user, `assumed` what each theorem takes for granted. -/
+def answer (module : Name) (shipped general again unexplained : List Name) (about needs : List (Name × List Name)) (assumed : List String) : IO Unit := do
   let some folder ← IO.getEnv "PROOF_GUARD_LEMMAS" | return
   let listed := fun (names : List Name) => "\t".intercalate (names.map fun name => (shown name).toString (escape := false))
   let line := fun (what : String) (name : Name) (names : List Name) => s!"{what}\t{(shown name).toString (escape := false)}\t{listed names}"
   let lines := s!"shipped\t{listed shipped}" :: about.map (fun (name, code) => line "about" name code) ++ general.map (fun name => line "general" name []) ++
-    again.map (fun name => line "restates" name []) ++ needs.map fun (name, used) => line "needs" name used
+    again.map (fun name => line "restates" name []) ++ unexplained.map (fun name => line "unexplained" name []) ++ needs.map (fun (name, used) => line "needs" name used) ++ assumed
   IO.FS.createDirAll folder
   IO.FS.writeFile (System.FilePath.mk folder / s!"{module}.answer") (String.join (lines.map (· ++ "\n")))
 
@@ -359,8 +406,10 @@ def proves (module : Name) (known : Known) (replays : Bool) : IO Answer := do
     name != info.name && (env.find? name).any fun held => held matches .thmInfo _ && written env held
   let anyInput ← real.filterM fun info => general env isGone info.type
   let alike ← if replays then pure [] else real.filterM fun info => restates env isGone info.type
-  if !replays && faults.isEmpty then answer module shipped (anyInput.map (·.name)) (alike.map (·.name)) (real.map fun info => (info.name, codeOf info)) (real.map fun info => (info.name, needsOf info))
-  else if !replays then answer module shipped [] [] [] []
+  let silent ← real.filterM fun info => return (← told env info.name ["If false:", "If this is false:", "If this is false,"]).isNone
+  let assumed ← real.flatMapM fun info => return (← assumes env isGone info).map fun one => "\t".intercalate ("assumes" :: (shown info.name).toString (escape := false) :: one)
+  if !replays && faults.isEmpty then answer module shipped (anyInput.map (·.name)) (alike.map (·.name)) (silent.map (·.name)) (real.map fun info => (info.name, codeOf info)) (real.map fun info => (info.name, needsOf info)) assumed
+  else if !replays then answer module shipped [] [] [] [] [] []
   report env module library (reach env (fun name => ownNames.contains name || libraryNames.contains name) true {} {} (real.map (·.name)))
   return {
     faults
@@ -394,12 +443,13 @@ def covers (shipped : Name) (proofs : List Name) : IO Answer := do
   let own := constants env [shipped]
   let mine := own.filter fun info => info matches .defnInfo _ && written env info && !structural env info.name
   let unnamed := mine.map (·.name) |>.filter (!named.contains ·)
-  let bare := unnamed.map fun name => (name, opaques env (fun one => own.any (·.name == one)) {} [name])
+  let why := fun (name : Name) => match opaques env (fun one => own.any (·.name == one)) {} [name] with
+    | [] => "no theorem is about it"
+    | hidden => s!"Lean cannot look inside {hidden}"
   return {
-    faults := (if mine.isEmpty then [s!"{shipped} defines nothing"] else []) ++
-      (bare.filter (·.2.isEmpty)).map fun (name, _) => s!"{shipped}: no theorem is about {shown name}"
-    notes := (bare.filter (!·.2.isEmpty)).map (fun (name, why) => s!"{shipped}: {shown name} is NOT PROVED: Lean cannot look inside {why}") ++
-      [s!"{shipped}: theorems name {mine.length - bare.length} of {mine.length} shipped definitions"] }
+    faults := if mine.isEmpty then [s!"{shipped} defines nothing"] else []
+    notes := unnamed.map (fun name => s!"{shipped}: {shown name} is UNPROVEN: {why name}") ++
+      [s!"{shipped}: theorems name {mine.length - unnamed.length} of {mine.length} shipped definitions"] }
 
 def tool (module : Name) : IO Answer := do
   let env ← load [module]
