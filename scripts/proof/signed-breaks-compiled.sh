@@ -29,9 +29,9 @@ cp --remove-destination "$root/$changed" "$dir/$changed"
 (cd "$dir" && patch -sp1 -F0 < "$root/$patch") > "$dir/log" 2>&1 || void "its break does not apply to the code as it is"
 release_ir "${OSPREY_PROOF_CLANG:-cc}" "$dir/shipped.ll" "$object" "$dir" 2> "$dir/log" || void "the broken code does not compile: $(why "$dir/log")"
 
-# The types come from the IR: `i1` is a flag.
+# The types come from the IR: `i1` is a flag. A function that takes nothing has none.
 types=$(sed -nE "s/^define .*@$function\((.*)\).*/\1/p" "$dir/shipped.ll" | sed -E 's/\([^()]*\)//g; s/(^|, )([a-z0-9]+)[^,]*/\2 /g')
-[ -n "$types" ] || void "the release build has no function $function with a parameter"
+grep -q "^define .*@$function(" "$dir/shipped.ll" || void "the release build has no function $function"
 bash "$root/scripts/proof/compiled-proofs.sh" --translate "$work/ir_lean" "$gate" "$dir/shipped.ll" "$dir/emitted" > "$dir/log" 2>&1 \
   || void "the broken code cannot be translated: $(why "$dir/log")"
 
@@ -46,4 +46,5 @@ for near in "$input" ""; do
   }
 done
 [ -n "$said" ] || void "the theorem says nothing of $function"
+[ "${said%%$'\t'*}" != undecidable ] || void "Lean has no way to compute the theorem for an input"
 echo "Lean finds no input for which the theorem is false on the broken code"
