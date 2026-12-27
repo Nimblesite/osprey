@@ -161,6 +161,10 @@ fn a_cell_is_written_only_in_the_record_a_definition_answers() {
             "structure Two where\n  one : Int64 → Int64\n  two : Int64 → Int64\n\ndef f (t : Two) (a : Int64) : Two :=\n  { one := put t.one a a, two := put t.two a a }\n",
             "it stores two cells in one answer",
         ),
+        (
+            "structure Two where\n  one : Int64 → Int64\n  two : Int64 → Int64\n\ndef f (t : Two) (a : Int64) : Two :=\n  { t with one := put t.one a a }\n",
+            "answers a second row beside it",
+        ),
     ];
     refuses(CELLS, &cases, c);
     let alone = CELLS.split("structure").next().expect("the store");
@@ -184,10 +188,34 @@ fn a_cell_is_written_only_in_the_record_a_definition_answers() {
     );
 }
 
+/// C changes the cells in place and Lean keeps the old row, so nothing may go on after a definition that stores.
+#[test]
+fn a_definition_that_stores_is_only_ever_a_whole_answer() {
+    let head = [CELLS, "def set (row : Row) (a : Int64) : Row := { row with cells := put row.cells a a }\n\ndef again (row : Row) (a : Int64) : Row := if a > 0 then set row a else row\n\ndef first (row : Row) : Int64 := row.cells 0\n\ndef seen (row : Row) : Row := { row with size := row.cells 0 }\n\n"].concat();
+    let stores = "changes a cell in place; make that call the whole answer";
+    let cases = [
+        // Lean answers the old cell here, and C would answer the new one.
+        ("def f (row : Row) (a : Int64) : Int64 :=\n  let next := set row a\n  next.size + row.cells a\n", stores),
+        ("def f (row : Row) (a : Int64) : Int64 := (set row a).size + first row\n", stores),
+        ("def f (row : Row) (a : Int64) : Int64 := first (again row a)\n", stores),
+        ("def f (row : Row) (a : Int64) : Row := set (set row a) a\n", stores),
+        ("def f (row : Row) (a : Int64) : Bool := a > 0 && (again row a).size > a\n", stores),
+        ("def f (row : Row) (a : Int64) : Row := { row with size := (set row a).size }\n", stores),
+        ("def f (row : Row) : Int64 := (seen row).size\n", "reads a cell for a record; make that call the whole answer"),
+        ("def f (row : Row) : Int64 :=\n  let next : Row := { row with size := row.cells 0 }\n  next.size\n", "it reads a cell into a record that is not its whole answer"),
+    ];
+    refuses(&head, &cases, c);
+    let whole = "def f (row : Row) (a : Int64) : Row :=\n  let b := first row\n  if a > b then again row b else set row a\n";
+    let written = c(&[&head, whole].concat()).expect("each call is a whole answer");
+    for line in ["return t_again(row, b);", "return t_set(row, a);"] {
+        assert!(written.contains(line), "no `{line}` in:\n{written}");
+    }
+}
+
 /// A `let` takes the type of its value, whatever the value is.
 #[test]
 fn a_c_local_has_the_type_of_its_value() {
-    let source = "def big (a : Int64) : Bool := a > 9\n\ndef f (p : Pair) (row : Int64 → Int64) (on : Bool) (a : Int64) : Int64 :=\n  let same := p\n  let left := same.left\n  let cell := row left\n  let test := big a\n  let off := !on\n  let none := false\n  let more := if off then cell else 3\n  if test && none then more else left\n";
+    let source = "def big (a : Int64) : Bool := a > 9\n\ndef f (p : Pair) (row : Int64 → Int64) (on : Bool) (a : Int64) : Int64 :=\n  let same := p\n  let left := same.left\n  let cell := row left\n  let test := big a\n  let off := !on\n  let none := false\n  let more := if off then cell else 3\n  if test && none then more + cell else cell\n";
     let written = c(&[PAIR, source].concat());
     let written = written.expect("every value has a C type");
     for local in [

@@ -88,23 +88,37 @@ def stored (cells : Int64 → Int64) (slot value other : Int64) : Int64 :=
   if other == slot then value else cells other
 ```
 
-Given all but its last argument it is the row with one cell changed, and C writes that cell in place. Lean still holds the old row afterwards and C does not, so a store stands only as a field of the record that a definition answers: every other field is worked out first, then the cell is written, then the record is returned. Anywhere else it is refused. Only the C target writes cells.
+Given all but its last argument it is the row with one cell changed, and C writes that cell in place. Lean still holds the old row afterwards and C does not, so the generator refuses every use that could tell them apart:
 
-Lean's row has a word for every number and C's has as many as were allocated. A source with cells therefore owes a theorem that every number it reads or writes is inside the row (`every_cell_inside_buffer` for the channel), and its caller must not use a record again after handing it to a definition that stores.
+- A store stands only as a field of the record that a definition answers, and no other field of that record is a row. Every other field is worked out first, then the cell is written, then the record is returned.
+- A call of a definition that stores, itself or through another, is the whole answer of the definition that makes it: never a `let` value, an argument, an operand or a field.
 
-**Status:** `channel_rules.lean` ships `put`, `take` and `front` this way, and `scripts/proof/channel-rules-agree` compares them with Lean on real arrays. `c_cases.lean` doesn't cover cells yet.
+C reads a cell only where Lean's answer needs it:
+
+- `&&` and `||` stay `&&` and `||` when the right side reads a cell, itself or through a call. Otherwise they are `&` and `|`, which need no branch.
+- A `let` value or an argument that reads a cell is worked out early only when every path needs it. Otherwise the C works it out where its name is used, and writes the called definition's body in place of the call.
+- A record with a field that reads a cell stands only as a whole answer, and so does a call of a definition that answers a record and reads cells. That record's fields are all read, used or not.
+
+Only the C target writes cells.
+
+Lean's row has a word for every number and C's has as many as were allocated. A source with cells therefore owes a theorem that every number it reads or writes is inside the row (`every_cell_inside_buffer` for the channel), and the hand-written C that calls it must not use a record again after handing it to a definition that stores.
+
+**Status:** `channel_rules.lean` ships `put`, `take` and `front` this way, and `scripts/proof/channel-rules-agree` compares them with Lean on real arrays. `c_target.rs` runs each way to put a read behind a test with no cells at all when the test says no, and `refusals.rs` holds each refusal.
 
 ### Trees, lists and strings [MATH-CODE-TREE]
 
 `build_trees` writes Rust from Lean's `inductive` types and structural recursion over them: `src/toolchain/crates/osprey-types/src/type_rules.lean` is the checker's `Type` and the walks over its variables, and `src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean`, which imports it, finds the types that can hand themselves to a function they store. It is for Rust only.
 
-- **Types:** `UInt32`, `Bool`, `String`, `List T`, `Option T`, `A × B` and `inductive`. A field that is a tree stands in a `Box`. `List (String × T)` is a `BTreeMap<String, T>`, so a walk over it must keep every name.
+- **Types:** `UInt32`, `Bool`, `String`, `List T`, `Option T`, `A × B` and `inductive`. A field that is a tree stands in a `Box`. `List (String × T)` is a `BTreeMap<String, T>`.
+- **Lists of named values:** the map is sorted and holds a name once, so it stands only for a Lean list that is sorted and names nothing twice. Such a list is `[]`, one entry, a parameter, or a walk along another one that goes on with each entry once under its own name, or leaves it out. `++`, two entries written out and any other `::` are refused.
+- **Names:** a name means one thing. A name bound twice, or one that the Rust or a built-in takes (`out`, `longer`, `contains`, `isEmpty`, `lookup`, `toString`), is refused, and so is `open` of an inductive type.
 - **Terms:** `match`, `if`, `let`, `fun` as an argument, constructors, `++`, `::`, `==`, `&&`, `||`, `!`, `contains`, `lookup`, `isEmpty` and `toString`.
-- **A walk along a list** (`| [] => … | first :: rest => …`) becomes `map`, `flat_map`, `any`, `all` or one loop, so a long list never deepens the stack. What it does with `rest` beyond going on is refused.
+- **A walk along a list** (`| [] => … | first :: rest => …`) becomes `map`, `flat_map`, `any`, `all` or one loop, so a long list never deepens the stack. What it does with `rest` beyond going on is refused, and so is reading the walked list itself, which in Lean is only what is left of it.
 - **A definition that ends each step by answering or starting again** becomes `loop`. Lean checks why it ends (`termination_by`, `decreasing_by`); nothing of that is in the Rust.
 - **Imports:** `TreeStyle::imports` names the sources that this one reads. The module that includes the Rust has what they define in scope.
 - **Order of parameters:** Lean's structural recursion wants a function parameter first; Rust gets it last.
 - **Who may call it:** the types and definitions that `TreeStyle::public` names are `pub`, the rest `pub(crate)`.
+- **Checked against Lean [MATH-CODE-TREE-AGREES]:** `make _test_trees_agree_with_lean` compiles the generated Rust and compares it with Lean on sampled inputs, for `type_rules.lean`, `positivity.lean` and the precedence and layout traps in `tests/tree_cases.lean`. Lists that become maps are given sorted, each name once: Rust can hold no other. Every shape that ever came out wrong is a source in `tests/tree_holes/`: the generator refuses it, or its Rust agrees. A test of those inputs, not a proof.
 - **How it is broken:** the score tool changes each definition's answer everywhere, and for the inputs that hold one certain number near their top, then runs every statement of the proof file on sampled inputs. A statement counts only when Lean can decide it at one input: write a relation with a `Decidable` instance worked out without the shipped functions, and no `∃` over all numbers. A broken search that is still running after 20 s counts as wrong.
 
 ## Meaning [MATH-CODE-MEANING]

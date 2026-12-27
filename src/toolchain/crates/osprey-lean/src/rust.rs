@@ -141,29 +141,9 @@ pub(crate) fn osprey_can_hold(module: &Module) -> Result<(), Refusal> {
     }
 }
 
+/// Whether `tail` calls `callee`.
 pub(crate) fn tail_calls(tail: &Tail, callee: &str) -> bool {
-    match tail {
-        Tail::Expr(expr) => expr_calls(expr, callee),
-        Tail::If(test, yes, no) => {
-            expr_calls(test, callee) || tail_calls(yes, callee) || tail_calls(no, callee)
-        }
-        Tail::Let(_, value, body) => tail_calls(value, callee) || tail_calls(body, callee),
-    }
-}
-
-fn expr_calls(expr: &Expr, callee: &str) -> bool {
-    match expr {
-        Expr::Call(name, args) => name == callee || args.iter().any(|arg| expr_calls(arg, callee)),
-        Expr::Not(inner) => expr_calls(inner, callee),
-        Expr::Binary(_, left, right) => expr_calls(left, callee) || expr_calls(right, callee),
-        Expr::Field(base, _) => expr_calls(base, callee),
-        Expr::Record(_, fields) => fields.iter().any(|(_, value)| expr_calls(value, callee)),
-        Expr::Read(cells, number) => expr_calls(cells, callee) || expr_calls(number, callee),
-        Expr::Store(cells, slot, value) => [cells, slot, value]
-            .into_iter()
-            .any(|part| expr_calls(part, callee)),
-        Expr::Num(_) | Expr::Int(_) | Expr::Bool(_) | Expr::Name(_) => false,
-    }
+    tail.any(&|expr| matches!(expr, Expr::Call(name, _) if name == callee))
 }
 
 fn rust_type(cx: &Cx<'_>, ty: Ty) -> Result<&'static str, Refusal> {
