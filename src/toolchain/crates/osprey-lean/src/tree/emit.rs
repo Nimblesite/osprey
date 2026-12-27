@@ -1,7 +1,7 @@
 //! Writes the enums and functions of a tree source.
 
 use super::types::{binder, mentions, part, Cx, Held, Scope};
-use super::{lists, loops, owned, refused, Inductive, Module, Pattern, Term, TreeStyle, Ty};
+use super::{lists, loops, owned, refused, Def, Inductive, Module, Pattern, Term, TreeStyle, Ty};
 use crate::refusal::Refusal;
 use crate::rust_names::spelled;
 
@@ -57,8 +57,13 @@ pub(super) fn rust(file: &str, module: &Module, style: TreeStyle<'_>) -> Result<
     let owned = owned::parameters(module);
     let mut out = Lines::default();
     out.push(format!("// Generated from {file} by osprey-lean [MATH-CODE-TREE]. Do not edit: change the Lean source."));
-    let Some(first) = module.defs.first() else {
-        return Ok(out.joined());
+    // A type is written outside every definition, and a source may hold types alone.
+    let outside = Def {
+        name: String::new(),
+        doc: None,
+        params: Vec::new(),
+        result: Ty::Bool,
+        body: Term::Bool(false),
     };
     let cx = |def| Cx {
         module,
@@ -69,7 +74,7 @@ pub(super) fn rust(file: &str, module: &Module, style: TreeStyle<'_>) -> Result<
     };
     let (types, defs) = module.imported;
     for ty in module.types.iter().skip(types) {
-        enumeration(&cx(first), ty, &mut out);
+        enumeration(&cx(&outside), ty, &mut out);
     }
     for def in module.defs.iter().skip(defs) {
         function(&cx(def), &mut out)?;
@@ -340,7 +345,7 @@ impl Cx<'_> {
             return Ok((rust, inner));
         }
         match (pattern, ty) {
-            (Pattern::Word(value), Ty::Word) => Ok((value.to_string(), scope.clone())),
+            (Pattern::Word(value), Ty::Word | Ty::Number) => Ok((value.to_string(), scope.clone())),
             (Pattern::Bool(value), Ty::Bool) => Ok((value.to_string(), scope.clone())),
             (Pattern::Text(value), Ty::Text) => Ok((format!("{value:?}"), scope.clone())),
             (Pattern::Empty, Ty::List(_)) => Ok(("[]".to_owned(), scope.clone())),

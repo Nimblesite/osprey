@@ -76,6 +76,8 @@ fn compile_err(src: &str) -> CodegenError {
 
 #[path = "ir_tests/accumulators.rs"]
 mod accumulators;
+#[path = "ir_tests/comparisons.rs"]
+mod comparisons;
 #[path = "ir_tests/constants.rs"]
 mod constants;
 #[path = "ir_tests/fusion.rs"]

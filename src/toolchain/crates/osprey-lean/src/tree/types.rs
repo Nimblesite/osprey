@@ -112,6 +112,7 @@ impl Cx<'_> {
     pub(super) fn owned_type(&self, ty: &Ty) -> String {
         match ty {
             Ty::Word => "u32".to_owned(),
+            Ty::Number => "i64".to_owned(),
             Ty::Bool => "bool".to_owned(),
             Ty::Text => "String".to_owned(),
             Ty::List(item) => format!("Vec<{}>", self.owned_type(item)),
@@ -139,7 +140,7 @@ impl Cx<'_> {
             Ty::Pair(..) | Ty::Map(_) | Ty::Option(_) | Ty::Named(_) => {
                 format!("&{}", self.owned_type(ty))
             }
-            Ty::Word | Ty::Bool | Ty::Function(..) => self.owned_type(ty),
+            Ty::Word | Ty::Number | Ty::Bool | Ty::Function(..) => self.owned_type(ty),
         }
     }
 
@@ -178,7 +179,7 @@ impl Cx<'_> {
         }
         match name {
             "contains" | "isEmpty" => Some(Ty::Bool),
-            "toString" => Some(Ty::Text),
+            "toString" | "decimal" => Some(Ty::Text),
             _ => self.module.def(name).map(|def| def.result.clone()),
         }
     }

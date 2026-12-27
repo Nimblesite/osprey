@@ -271,7 +271,7 @@ _test_proof_guard:
 # interval rules of `@osprey/bounded`, and the compiler's own C record arithmetic and constant folding ([MATH-CODE-RUST]), and the
 # checked arithmetic of every program ([MATH-CODE-LLVM]). Each imports the file
 # that the shipped code is generated from.
-.PHONY: _test_overwatch_proofs _test_interval_proofs _test_interval_hull_proofs _test_layout_proofs _test_type_rules_proofs _test_positivity_proofs _test_fold_proofs _test_list_cursor_math_proofs _test_checked_math_proofs _test_exact_arithmetic_proofs _test_divisor_math_proofs _test_wide_math_proofs _test_arc_count_proofs _test_list_rules_proofs _test_process_rules_proofs _test_process_table_proofs _test_host_rules_proofs _test_deadline_rules_proofs _test_wait_rules_proofs _test_channel_rules_proofs _test_gpu_fault_rules_proofs
+.PHONY: _test_overwatch_proofs _test_interval_proofs _test_interval_hull_proofs _test_layout_proofs _test_type_rules_proofs _test_positivity_proofs _test_fold_proofs _test_list_cursor_math_proofs _test_checked_math_proofs _test_exact_arithmetic_proofs _test_divisor_math_proofs _test_compare_code_proofs _test_wide_math_proofs _test_arc_count_proofs _test_list_rules_proofs _test_process_rules_proofs _test_process_table_proofs _test_host_rules_proofs _test_deadline_rules_proofs _test_wait_rules_proofs _test_channel_rules_proofs _test_gpu_fault_rules_proofs
 _test_overwatch_proofs:
 	bash scripts/proof/source-proofs.sh overwatch src/osprey/packages/overwatch/src/score_math.lean ScoreMathProofs.lean
 	$(call with_proofs,overwatch)/proof-guard.sh --audit _test_overwatch_proofs
@@ -351,6 +351,11 @@ _test_exact_arithmetic_proofs:
 _test_divisor_math_proofs:
 	bash scripts/proof/source-proofs.sh divisor-math src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean DivisorMathProofs.lean llvm_ops.lean src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean CheckedMathProofs.lean
 	$(call with_proofs,divisor-math)/proof-guard.sh --audit _test_divisor_math_proofs
+# [INT-COMPARE-CODE] The theorems about a comparison with a written number, and 19 wrong rules that each have to be refused.
+_test_compare_code_proofs:
+	bash scripts/proof/source-proofs.sh compare-code src/toolchain/crates/osprey-codegen/src/expr/compare_code.lean CompareCodeProofs.lean src/toolchain/crates/osprey-codegen/src/expr/ast_node.lean src/toolchain/crates/osprey-lean/src/decimal.lean LineReader.lean
+	bash scripts/proof/source-breaks.sh compare-code src/toolchain/crates/osprey-codegen/src/expr/compare_code.lean CompareCodeProofs.lean scripts/proof/compare-code-breaks.txt
+	$(call with_proofs,compare-code)/proof-guard.sh --audit _test_compare_code_proofs
 _test_wide_math_proofs:
 	bash scripts/proof/source-proofs.sh wide-math src/toolchain/crates/osprey-codegen/src/arithmetic/wide_math.lean WideMathProofs.lean llvm_ops.lean
 	$(call with_proofs,wide-math)/proof-guard.sh --audit _test_wide_math_proofs
@@ -592,6 +597,7 @@ _test_c_agrees_with_lean:
 # [MATH-CODE-TREE-AGREES] The same for the sources over types, lists and maps: the checker's own two, then the shapes and
 # reading traps in tree_cases.lean, then each shape that once came out wrong. A planted change has to fail.
 CHECKER_TREES := src/toolchain/crates/osprey-types/src
+COMPARE_CODE := src/toolchain/crates/osprey-codegen/src/expr
 .PHONY: _test_trees_agree_with_lean
 _test_trees_agree_with_lean:
 	set -e; for keys in sorted unsorted repeated; do export KEYS=$$keys; \
@@ -599,6 +605,7 @@ _test_trees_agree_with_lean:
 	  bash scripts/proof/trees-agree-with-lean.sh agree-positivity Ty=Type $(CHECKER_TREES)/effect_rows/positivity.lean $(CHECKER_TREES)/type_rules.lean; \
 	  bash scripts/proof/trees-agree-with-lean.sh agree-tree-cases - src/toolchain/crates/osprey-lean/tests/tree_cases.lean; \
 	done
+	bash scripts/proof/trees-agree-with-lean.sh agree-compare-code - $(COMPARE_CODE)/compare_code.lean $(COMPARE_CODE)/ast_node.lean
 	bash scripts/proof/tree-holes.sh
 	@if PLANT='s/any\(\|/all(|/' bash scripts/proof/trees-agree-with-lean.sh agree-tree-plant Ty=Type $(CHECKER_TREES)/type_rules.lean 2>&1 | grep -q "does not answer what Lean answers"; then \
 	  echo "ok a planted change to the generated Rust is caught"; \
@@ -611,6 +618,11 @@ _test_llvm_agrees_with_lean:
 	@if PLANT='s/icmp ult/icmp ule/' bash scripts/proof/llvm-agrees-with-lean.sh 2>&1 | grep -q "does not answer what Lean answers"; then \
 	  echo "ok a planted change to the generated IR is caught"; \
 	else echo "FAIL: a planted change to the generated IR went unnoticed" >&2; exit 1; fi
+
+# [INT-COMPARE-CODE] The reader that the comparison proofs read a line with, against LLVM, on lines that the compiler wrote.
+.PHONY: _test_compare_lines
+_test_compare_lines:
+	bash scripts/proof/compare-lines.sh "$(abspath $(BIN))"
 
 .PHONY: _test_math_oracle
 _test_math_oracle:

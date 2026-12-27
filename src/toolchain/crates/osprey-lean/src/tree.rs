@@ -25,8 +25,9 @@ use std::path::Path;
 /// A type of a tree source.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Ty {
-    /// `UInt32` or `Bool`: copied, never borrowed.
+    /// `UInt32`, `Int64` or `Bool`: copied, never borrowed.
     Word,
+    Number,
     Bool,
     Text,
     List(Box<Ty>),
@@ -43,7 +44,7 @@ pub(crate) enum Ty {
 impl Ty {
     /// Whether Rust copies a value of this type.
     fn copied(&self) -> bool {
-        matches!(self, Self::Word | Self::Bool)
+        matches!(self, Self::Word | Self::Number | Self::Bool)
     }
 
     /// The value type of a map.

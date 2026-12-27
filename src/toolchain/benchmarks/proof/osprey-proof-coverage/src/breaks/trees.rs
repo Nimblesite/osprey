@@ -7,6 +7,7 @@ use super::POINTS;
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Kind {
     Flag,
+    /// `UInt32` or `Int64`.
     Word,
     Text,
     List(Box<Kind>),
@@ -109,7 +110,7 @@ fn read(text: &str) -> Option<Kind> {
         Some(_) => None,
         None => Some(match text {
             "Bool" => Kind::Flag,
-            "UInt32" => Kind::Word,
+            "UInt32" | "Int64" => Kind::Word,
             "String" => Kind::Text,
             own => Kind::Own(own.to_owned()),
         }),

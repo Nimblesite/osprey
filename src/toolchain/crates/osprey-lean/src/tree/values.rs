@@ -46,7 +46,7 @@ impl Cx<'_> {
             Term::Text(text) => Ok(format!("{text:?}.to_owned()")),
             // Rust takes a number for an `i32` where nothing says that it is another.
             Term::Word(value) if self.alone && i32::try_from(*value).is_err() => {
-                Ok(format!("{value}_u32"))
+                Ok(format!("{value}_{}", self.owned_type(ty)))
             }
             Term::Word(value) => Ok(value.to_string()),
             Term::Bool(value) => Ok(value.to_string()),
@@ -96,7 +96,9 @@ impl Cx<'_> {
             Term::Name(name) => self.module.def(name).map(|def| def.result.clone()),
             _ => None,
         });
-        match found.filter(|found| found != ty) {
+        // Lean takes a written number for whichever of the two is expected, and so does Rust.
+        let number = matches!((term, ty), (Term::Word(_), Ty::Number));
+        match found.filter(|found| found != ty && !number) {
             Some(found) => Err(refused(
                 self.def,
                 format_args!("a {found:?} stands where a {ty:?} is expected"),
@@ -143,7 +145,7 @@ impl Cx<'_> {
         };
         Ok(match (held, ty) {
             (Held::Value, _) => rust,
-            (_, Ty::Word | Ty::Bool) => format!("*{rust}"),
+            (_, Ty::Word | Ty::Number | Ty::Bool) => format!("*{rust}"),
             (Held::Boxed, _) => format!("(**{rust}).clone()"),
             (Held::Param, Ty::Text) => format!("{rust}.to_owned()"),
             (Held::Param, Ty::List(_)) => format!("{rust}.to_vec()"),
@@ -309,6 +311,11 @@ impl Cx<'_> {
             }
             ("toString", [value]) => {
                 let value = self.receiver(scope, value, &self.shown(scope, value)?)?;
+                Ok(format!("{value}.to_string()"))
+            }
+            ("decimal", [value]) => {
+                self.written_as(scope, value, &Ty::Number)?;
+                let value = self.receiver(scope, value, &Ty::Number)?;
                 Ok(format!("{value}.to_string()"))
             }
             _ => Err(refused(
