@@ -12,7 +12,17 @@
    `EmittedDeadlineRt` is generated on every run by `scripts/proof/deadline-runtime-ir-lean.sh`, from the LLVM IR that
    clang makes of the runtime with the flags it ships with and no test clock. `clock_gettime` is the one function
    that is not in it: `dispatch` answers it as POSIX says. macOS and Windows count other ticks (`fiber_qpc_*`), and no
-   theorem here is about those. -/
+   theorem here is about those.
+
+   NOT THE SHIPPED BUILD. `fiber_runtime.c` is compiled with the command that builds `bin/fiber_runtime.o` AND
+   INLINING OFF. In the archives none of the nine functions proved here has IR of its own: each is copied into its
+   callers, and nothing here is about those callers.
+
+   The Linux and Windows archives are built with GCC and the macOS ones with Apple clang: nothing here is about
+   those.
+
+   TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
+   tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
 import LlvmSubset
 import EmittedDeadlineRt
 

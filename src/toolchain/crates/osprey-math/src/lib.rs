@@ -3,7 +3,9 @@
 //! Mathematics is written as Lean 4 definitions; `osprey-lean` reads a
 //! fragment of Lean, and this crate writes the Osprey module that computes the
 //! same values, with the fewest annotations Osprey's own checker needs. It
-//! refuses, by name, everything it cannot translate exactly.
+//! refuses what it knows it cannot translate. The translation is not proved:
+//! `make _test_math_oracle` compares the Osprey it writes with Lean, and
+//! `make _test_rust_agrees_with_lean` the Rust, each on chosen inputs.
 
 mod settle;
 

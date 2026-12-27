@@ -16,6 +16,7 @@ cp "$top/src/toolchain/benchmarks/proof/tools/lean-toolchain" "$tools/"
 ln -s "$top/target/release/proof-coverage" "$work/target/release/proof-coverage"
 printf 'name = "planted"\n' > "$tools/lakefile.toml"
 : > "$work/scripts/proof/compiled-proofs.txt"
+: > "$work/scripts/proof/release-builds.txt"
 printf '[package]\nname = "demo"\n' > "$work/$crate/Cargo.toml"
 echo 'fn runs() -> i64 { sum::up(1) + sum::twice(1) }' > "$work/$crate/src/lib.rs"
 cat > "$work/$crate/src/sum.lean" <<'EOS'
@@ -63,7 +64,7 @@ judge() {
     for one in "$@"; do echo "src/toolchain/benchmarks/proof/tools/${one}Proofs.lean | proves-source | $crate/src/sum.lean | _test"; done
   } > "$work/scripts/proof/proof-guard/manifest.txt"
   "$work/target/release/proof-coverage" --repo "$work" kinds > "$work/out" 2>&1 || true
-  "$work/target/release/proof-coverage" --repo "$work" --json rust "$crate" > "$work/lines" 2>&1 || true
+  "$work/target/release/proof-coverage" --repo "$work" rust "$crate" > "$work/lines" 2>&1 || true
 }
 # expects WORDS: the last answer holds them.
 expects() { cases=$((cases + 1)); grep -qF -- "$1" "$work/out" || { bad "no '$1'"; cat "$work/out"; }; }

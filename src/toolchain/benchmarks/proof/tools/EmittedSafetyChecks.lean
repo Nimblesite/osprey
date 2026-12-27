@@ -8,7 +8,18 @@
    - In-range inputs produce `Result.Success` (tag `0`) with the exact mathematical result.
    - Overflowing inputs (`INT64_MAX + 1`, `INT64_MIN - 1`, `2^32 * 2^32`) produce
      typed `Result.Error` (tag `2`) whose boxed `ArithFault` holds the exact
-     `@Overflow.sgl + 16` singleton address — zero silent wraparound UB. -/
+     `@Overflow.sgl + 16` singleton address — zero silent wraparound UB.
+
+   WHAT THIS IS ABOUT: the IR the compiler emits for the programs named above. Not the compiler on other programs,
+   and not the machine code LLVM makes of that IR.
+
+   ASSUMED, NOT PROVED: each runtime call in that IR (`osp_alloc`, `osp_alloc_tagged`, `osp_alloc_tagged_noinit`,
+   `osp_mem_boot`, `osp_prof_boot`, `osp_release`) does what `LlvmSubset` says it does (`LlvmSubset/Runtime.lean`
+   and the files beside it). `_test_gate_runtime-table` tests that description against the C runtime on scripted
+   calls, and is not known to cover every call listed here. No theorem ties the description to the runtime.
+
+   TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
+   tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
 import EmittedSafetySeen
 
 namespace EmittedSafetyChecks

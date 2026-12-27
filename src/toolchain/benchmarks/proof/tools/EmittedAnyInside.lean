@@ -14,7 +14,19 @@
    4. `main()` returns `42` with zero live heap blocks.
    The compiler once stored the plain int as it was. On that IR every theorem
    of 1, 2 and 4 fails but the two about the bool, which was an `any` before and
-   always had its box. -/
+   always had its box.
+
+   WHAT THIS IS ABOUT: the IR the compiler emits for the programs named above. Not the compiler on other programs,
+   and not the machine code LLVM makes of that IR.
+
+   ASSUMED, NOT PROVED: each runtime call in that IR (`osp_alloc`, `osp_alloc_tagged`, `osp_alloc_tagged_noinit`,
+   `osp_mem_boot`, `osp_prof_boot`, `osp_release`, `osp_retain`) does what `LlvmSubset` says it does
+   (`LlvmSubset/Runtime.lean` and the files beside it). `_test_gate_runtime-table` tests that description against
+   the C runtime on scripted calls, and is not known to cover every call listed here. No theorem ties the
+   description to the runtime.
+
+   TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
+   tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
 import LlvmSubset
 import EmittedAnyInsideMod
 

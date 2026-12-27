@@ -1,5 +1,5 @@
 /- [IR-LEAN-ATOMIC] [CONCURRENCY-FIBER-LIFETIME] [CONCURRENCY-CHANNEL-LIFETIME]
-   When a fiber or a channel is freed, proved of the code that runs.
+   When a fiber or a channel is freed, compiled with inlining off.
    `EmittedRuntime` is generated on every run by scripts/proof/fiber-ir-lean.sh
    from the fiber runtime as clang compiles it (`held_init`, `held_hold` and
    `held_release` of handle_lifetime.h), so each statement is about those
@@ -25,7 +25,17 @@
    (`ByHolders`), and that a spawn starts with two holders and a channel with
    one. Calls run one after another here. Each function touches the word through
    one `atomicrmw`, so threads that call at once make those steps in some order,
-   but no theorem in this file is about threads. -/
+   but no theorem in this file is about threads.
+
+   NOT THE SHIPPED BUILD. `fiber_runtime.c` is compiled with the command that builds `bin/fiber_runtime.o` AND
+   INLINING OFF. In the archives `held_init`, `held_hold` and `held_release` have no IR of their own: they are
+   copied into their callers, and nothing here is about those callers.
+
+   The Linux and Windows archives are built with GCC and the macOS ones with Apple clang: nothing here is about
+   those.
+
+   TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
+   tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
 import LlvmSubset
 import EmittedRuntime
 namespace EmittedFiberLifetime

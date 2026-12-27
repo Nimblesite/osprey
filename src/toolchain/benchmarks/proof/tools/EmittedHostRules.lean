@@ -10,7 +10,17 @@
      negative count (the compiled unsigned compare) and every count past the cap.
 
    `EmittedHostRt` is generated on every run by `scripts/proof/host-rules-ir-lean.sh`
-   from clang-compiled LLVM IR of `file_runtime.c` via `ir_lean`. -/
+   from clang-compiled LLVM IR of `file_runtime.c` via `ir_lean`.
+
+   WHAT THIS IS ABOUT: the six rules as the gate's clang compiles `file_runtime.c` with the command that builds
+   `bin/file_runtime.o`, nothing added. NOT COVERED: `bin/arc/file_runtime.o`, which is built from the same file
+   behind a shim, and the callers of the rules.
+
+   The Linux and Windows archives are built with GCC and the macOS ones with Apple clang: nothing here is about
+   those.
+
+   TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
+   tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
 import LlvmSubset
 import EmittedHostRt
 

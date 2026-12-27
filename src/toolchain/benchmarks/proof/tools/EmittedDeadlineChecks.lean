@@ -16,7 +16,13 @@
      `now = cutoff` frees locals (`liveHeap = 0`) and returns `0`, failure
      thunks build `Error` (`tag = 2`), post-await expiry aborts without
      unboxing and frees the handle, and `timedBoxed` forwards `(budget, thunk,
-     deadline_failure)` to `fiber_spawn_env_timed`. -/
+     deadline_failure)` to `fiber_spawn_env_timed`.
+
+   WHAT THIS IS ABOUT: the IR the compiler emits for the programs named above. Not the compiler on other programs,
+   and not the machine code LLVM makes of that IR.
+
+   TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
+   tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
 import EmittedDeadlineHarness
 
 namespace EmittedDeadlineChecks

@@ -22,8 +22,8 @@ mkdir -p "$out/emitted" "$out/mutations"
 functions=(fiber_ticks_now fiber_ticks_from_ms fiber_ticks_to_ms fiber_deadline_from_budget fiber_cutoff_reached
   fiber_cutoff_remaining_ms fiber_shielded fiber_state_reached fiber_state_remaining_ms)
 
-# emit <header, or none> <file>: the IR of the functions, from the runtime as it ships, or with a broken copy of
-# `fiber_deadline.h` read first, whose include guard then keeps the shipped one out. The lifetime markers around the
+# emit <header, or none> <file>: the IR of the functions, from the runtime's own source, or with a broken copy of
+# `fiber_deadline.h` read first, whose include guard then keeps the real one out. The lifetime markers around the
 # clock's `struct timespec` go: they only say when its stack slot is free again, and nothing reads it after that.
 emit() {
   local header=$1 ir=$2
@@ -105,7 +105,8 @@ spawn reject tie-commits 's/return fiber_ticks_now\(\) >= cutoff;/return fiber_t
 # 3. A committed return, or an open `finally`, no longer holds the deadline off.
 spawn reject shield-ignored 's/return committed \|\| shields != 0;/return committed \&\& shields != 0;/' \
   open_finally_shields committed_return_shields
-spawn reject cleanup-expires 's/if \(!timed \|\| shielded\)/if (!timed)/' \
+# The parameter stays read, since the archive's flags turn an unused one into an error.
+spawn reject cleanup-expires 's/if \(!timed \|\| shielded\)/(void)shielded; if (!timed)/' \
   committed_ignores_late_clock shielded_ignores_expired_flag remaining_committed_is_neg_one
 # 4. An expired fiber is not marked.
 spawn reject skip-expired-mark 's/\*expired = true/*expired = false/' active_at_tie_sets_expired remaining_at_tie_marks_expired

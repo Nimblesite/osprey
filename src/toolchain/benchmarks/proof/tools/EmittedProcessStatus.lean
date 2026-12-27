@@ -1,7 +1,16 @@
 /- [IR-LEAN-PROCESS-RULES] [BUILTIN-PROCESS-STATUS] (#788)
    Proves the three compiled C decisions about how a child process ended
    (`process_rules.h`): its exit status, and what `runStatus` and `runSignal` report.
-   `EmittedProcessRt` is generated on every run by `scripts/proof/process-rules-ir-lean.sh`. -/
+   `EmittedProcessRt` is generated on every run by `scripts/proof/process-rules-ir-lean.sh`.
+
+   WHAT THIS IS ABOUT: the rules as the gate's clang compiles `system_runtime.c` with the command that builds
+   `bin/system_runtime.o`, nothing added. NOT COVERED: the callers of the rules.
+
+   The Linux and Windows archives are built with GCC and the macOS ones with Apple clang: nothing here is about
+   those.
+
+   TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
+   tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
 import LlvmSubset
 import EmittedProcessRt
 

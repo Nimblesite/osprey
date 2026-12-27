@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # [IR-LEAN-ATOMIC] [CONCURRENCY-FIBER-LIFETIME] Prove when a fiber or a channel
-# is freed, of the code that runs. The fiber runtime is compiled as it ships,
-# with inlining off so `held_init`, `held_hold` and `held_release` stay
+# is freed, in a build with inlining off, which is NOT THE SHIPPED BUILD. The
+# fiber runtime is compiled with its archive command and inlining off so `held_init`, `held_hold` and `held_release` stay
 # functions of their own; LLVM's importer turns them into MLIR, @osprey/xdsl
 # reads that, and EmittedFiberLifetime.lean proves what each call does and that
 # whatever holders do, the last to let go frees the object and nothing touches
@@ -20,7 +20,7 @@ cc=${2:-${OSPREY_PROOF_CLANG:-cc}}
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 mkdir -p "$out/emitted" "$out/mutations"
 "$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
-# The three functions, as the shipped flags compile them. Aliasing metadata says
+# The three functions, compiled with the archive's flags and inlining off. Aliasing metadata says
 # nothing about what an instruction does and the reader has no use for it.
 # Inlining is off, so this is NOT the IR of the archive: there `held_init`, `held_hold` and `held_release` have no
 # IR of their own (they are copied into their callers).
