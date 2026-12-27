@@ -13,13 +13,12 @@ use crate::evidence;
 use crate::gates::{self, read, Gate};
 use crate::generated::{stem, without_comments};
 use crate::manifest::{self, Entry};
+use crate::refusals;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-/// What a line that refuses theorems begins with.
-const REFUSED: &str = "# refused:";
 /// `proof file#theorem | function | signer | proof hash | code hash | break | input`,
 /// and `| adds: ...` for a theorem that the tool takes for its definition written again.
 pub const SIGNATURES: &str = "scripts/proof/proof-guard/signatures.txt";
@@ -33,6 +32,8 @@ pub const APPLIED: &str = "target/proof/breaks/signed.txt";
 const ADDS: &str = "adds:";
 /// Why a signature without that field is void for some theorems [PROOF-GUARD-RESTATES].
 const RESTATES: &str = "the theorem looks like its definition written again, and the signature does not say what it adds";
+/// Why a theorem counts for nothing when its comment has no line `If false: ...`.
+const UNEXPLAINED: &str = "its comment does not say what goes wrong for a user if it is false";
 /// How many agents have to sign.
 const NEEDED: usize = 2;
 /// What a session id starts with, in a commit and in a signature.
@@ -104,7 +105,7 @@ impl Book {
             .map(signature);
         Ok(Self {
             all: all.collect::<Result<_, _>>()?,
-            refused: text.lines().flat_map(refusals).collect(),
+            refused: text.lines().flat_map(refusals::of).collect(),
         })
     }
 
@@ -137,6 +138,10 @@ impl Book {
         let signatures: Vec<&Signature> = self.all.iter().filter(|s| s.theorem == key).collect();
         if signatures.is_empty() {
             standing.why.push("nobody signed it".to_owned());
+            return Ok(standing);
+        }
+        if answers::unexplained(repo, stem(&entry.path), theorem)? {
+            standing.why.push(UNEXPLAINED.to_owned());
             return Ok(standing);
         }
         let signed = Signed::of(repo, entry, gates)?;
@@ -244,21 +249,6 @@ impl<'a> Counted<'a> {
     /// Every theorem that somebody signed, as `proof file#theorem`.
     pub fn signed(&self) -> impl Iterator<Item = &str> {
         self.book.theorems()
-    }
-}
-
-/// The theorems that one line `# refused: <namespace>: <theorem>, ...: <why>` refuses.
-fn refusals(line: &str) -> Vec<(String, String)> {
-    let Some(rest) = line.trim().strip_prefix(REFUSED) else {
-        return Vec::new();
-    };
-    let mut fields = rest.splitn(3, ": ").map(str::trim);
-    match (fields.next(), fields.next(), fields.next()) {
-        (Some(inside), Some(names), Some(why)) if !inside.contains(' ') => names
-            .split(", ")
-            .map(|name| (format!("{inside}.{}", name.trim()), why.to_owned()))
-            .collect(),
-        _ => Vec::new(),
     }
 }
 
