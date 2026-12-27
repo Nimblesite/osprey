@@ -1,0 +1,37 @@
+# One wrong rule on each line: `name | sed program` on src/toolchain/compiler/runtime/process_rules.lean.
+# scripts/proof/source-breaks.sh plants each and ProcessRulesProofs.lean has to fail.
+handle-reused-slot       | s/^  wanted >= 1 && occupant == wanted/  wanted >= 1/
+handle-zero              | s/^  wanted >= 1 && occupant == wanted/  wanted >= 0 \&\& occupant == wanted/
+kill-dead-succeeds       | s/if !live then -1 else if running && refused then -2 else 0/if !live then 0 else if running \&\& refused then -2 else 0/
+kill-hides-refusal       | s/else if running && refused then -2 else 0/else 0/
+kill-refused-when-idle   | s/else if running && refused then -2 else 0/else if refused then -2 else 0/
+freed-with-users         | s/^  released && usersLeft == 0/  released/
+freed-in-table           | s/^  released && usersLeft == 0/  usersLeft == 0/
+guard-replaces-live      | s/^  !connected \|\| peerGone/  true/
+guard-keeps-dead         | s/^  !connected \|\| peerGone/  !connected/
+guard-past-capacity      | s/^  count < capacity/  count <= capacity/
+exit-ignores-code        | s/if exited then exitCode else/if exited then fallback else/
+exit-positive-signal     | s/then 0 - termSignal else fallback/then termSignal else fallback/
+exit-unsignaled-signal   | s/else if signaled && termSignal > 0 then/else if termSignal > 0 then/
+exit-zero-signal         | s/else if signaled && termSignal > 0 then/else if signaled \&\& termSignal >= 0 then/
+status-dead-code         | s/if !live then -1 else if termSignal > 0 then -2 else exitCode/if !live then exitCode else if termSignal > 0 then -2 else exitCode/
+status-signal-as-code    | s/else if termSignal > 0 then -2 else exitCode/else exitCode/
+signal-dead-handle       | s/if live && termSignal >= 0 then termSignal else -1/if termSignal >= 0 then termSignal else -1/
+signal-negative          | s/if live && termSignal >= 0 then termSignal else -1/if live then termSignal else -1/
+stdio-stream-three       | s/if stream < 0 \|\| stream > 2 then stdioBad/if stream < 0 || stream > 3 then stdioBad/
+stdio-negative-stream    | s/if stream < 0 \|\| stream > 2 then stdioBad/if stream > 2 then stdioBad/
+stdio-stdin-writes       | s/let kind := if stream == 0 then input else output/let kind := output/
+stdio-stdout-reads       | s/let kind := if stream == 0 then input else output/let kind := input/
+stdio-write-no-path      | s/else if writes && hasPath then stdioWriteFile/else if writes then stdioWriteFile/
+stdio-read-no-path       | s/if reads && hasPath then stdioReadFile/if reads then stdioReadFile/
+stdio-null-ignored       | s/else if isNull then stdioNul else kind/else kind/
+tail-past-cap            | s/^  ready && taken < cap/  ready \&\& taken <= cap/
+tail-not-ready           | s/^  ready && taken < cap/  taken < cap/
+tree-adds-self           | s/&& !isSelf && !alreadyInSet/\&\& !alreadyInSet/
+tree-adds-twice          | s/&& !isSelf && !alreadyInSet/\&\& !isSelf/
+tree-adds-stranger       | s/^  \(groupInSet \|\| parentInSet\) && /  /
+freeze-forever           | s/^  grew && round < maxRounds/  grew/
+freeze-past-limit        | s/^  grew && round < maxRounds/  grew \&\& round <= maxRounds/
+reap-kills-reaped        | s/else if look < 0 then reapWaitOnly else reapNone/else if look < 0 then reapKillAndWait else reapNone/
+reap-kills-running       | s/if look == 1 then reapKillAndWait/if look >= 0 then reapKillAndWait/
+reap-never-waits         | s/else if look < 0 then reapWaitOnly else reapNone/else reapNone/

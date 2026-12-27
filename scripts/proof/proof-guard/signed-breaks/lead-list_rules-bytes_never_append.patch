@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/compiler/runtime/list_rules.lean b/src/toolchain/compiler/runtime/list_rules.lean
+index cbad608..19ce920 100644
+--- a/src/toolchain/compiler/runtime/list_rules.lean
++++ b/src/toolchain/compiler/runtime/list_rules.lean
+@@ -65,7 +65,7 @@ def canFillFront (sameMade sameKind notBytes : Bool) (own : Int64)
+ /-- Whether joining two lists appends a small right one instead of rebuilding. -/
+ def concatUsesAppend (aLen bLen aOffset : Int64) (aNotBytes : Bool) : Bool :=
+   let small := bLen <= branch || bLen <= aLen / branch
+-  small && aLen > branch && aOffset <= aLen && aNotBytes
++  small && aLen > branch && aOffset <= aLen && !aNotBytes
+ 
+ /-- Whether an append may write slot `len` of a flat scalar list in place. -/
+ def canFillFlat (sameMade isScalar isFlat : Bool) (own len cap : Int64) : Bool :=

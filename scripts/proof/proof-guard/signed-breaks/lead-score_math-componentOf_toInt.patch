@@ -1,0 +1,13 @@
+diff --git a/src/osprey/packages/overwatch/src/score_math.lean b/src/osprey/packages/overwatch/src/score_math.lean
+index 0815fd9..4251121 100644
+--- a/src/osprey/packages/overwatch/src/score_math.lean
++++ b/src/osprey/packages/overwatch/src/score_math.lean
+@@ -50,7 +50,7 @@ def markOf (q : Int64) : Int64 :=
+     `46` whatever the byte is, so a sum of 256 products of two of them is below `2^24` and
+     exact in a `float32`. -/
+ def componentOf (mark : Int64) : Int64 :=
+-  if mark < 33 then -46 else if mark > 125 then 46 else mark - 79
++  if mark < 33 then -46 else if mark > 125 then 46 else 79 - mark
+ 
+ /-- The square of `x` with the sign of `x`. -/
+ def signedSquare (x : Int64) : Int64 :=

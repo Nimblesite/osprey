@@ -1,0 +1,13 @@
+diff --git a/src/osprey/packages/bounded/src/interval_math.lean b/src/osprey/packages/bounded/src/interval_math.lean
+index 012d210..2ed9742 100644
+--- a/src/osprey/packages/bounded/src/interval_math.lean
++++ b/src/osprey/packages/bounded/src/interval_math.lean
+@@ -32,7 +32,7 @@ def cappedSum (a b : Int64) : Int64 :=
+ 
+ /-- `a - b`, held at the end of `int` that it passes. -/
+ def cappedDifference (a b : Int64) : Int64 :=
+-  if differenceFits a b then a - b else if b < 0 then 9223372036854775807 else -9223372036854775808
++  if differenceFits a b then b - a else if b < 0 then 9223372036854775807 else -9223372036854775808
+ 
+ /-- `a * b`, held at the end of `int` that it passes. -/
+ def cappedProduct (a b : Int64) : Int64 :=

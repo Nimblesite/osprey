@@ -22,6 +22,7 @@ usage: proof-coverage [--repo DIR] rust <crate-dir>
        proof-coverage [--repo DIR] crosscheck <report-dir>
        proof-coverage [--repo DIR] kinds
        proof-coverage [--repo DIR] to-sign
+       proof-coverage [--repo DIR] hashes
        proof-coverage [--repo DIR] code-hash <file.lean>
        proof-coverage [--repo DIR] breaks <source.lean> <out-dir>
        proof-coverage [--repo DIR] break-ir <gate> <out-dir>
@@ -44,7 +45,7 @@ figures are reported only. --projects prints the measured figures as JSON for
 scripts/proof/record-proof-floors.py to write in.";
 
 /// The C library the `repo` command measures.
-const RUNTIME_DIR: &str = "src/toolchain/compiler/runtime";
+pub(crate) const RUNTIME_DIR: &str = "src/toolchain/compiler/runtime";
 /// The Cargo workspace the `repo` command measures.
 const WORKSPACE_MANIFEST: &str = "src/toolchain/Cargo.toml";
 
@@ -108,6 +109,7 @@ pub fn measure(args: &[String]) -> Result<String, String> {
             let lean = generated::without_comments(&read(Path::new(file))?);
             signatures::hash(&repo, &lean).map(|hash| hash + "\n")
         }
+        [command] if command == "hashes" => kinds::hashes(&repo),
         [command] if command == "to-sign" => {
             let gates = gates::load(&repo)?;
             kinds::to_sign(&repo, &gates)

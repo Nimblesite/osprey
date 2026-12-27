@@ -1,0 +1,12 @@
+diff --git a/src/osprey/packages/overwatch/src/score_math.lean b/src/osprey/packages/overwatch/src/score_math.lean
+index 0815fd9..97d5a72 100644
+--- a/src/osprey/packages/overwatch/src/score_math.lean
++++ b/src/osprey/packages/overwatch/src/score_math.lean
+@@ -77,6 +77,6 @@ def clampAsideWidth (w : Int64) : Int64 :=
+     at most `maxLines`. -/
+ def clampWindowLines (span maxLines : Int64) : Int64 :=
+   let cap := max maxLines 1
+-  if span < 1 then 1 else if span > cap then cap else span
++  if span < 1 then span else if span > cap then cap else span
+ 
+ end overwatch.ScoreMath

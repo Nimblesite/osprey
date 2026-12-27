@@ -1,0 +1,13 @@
+diff --git a/src/osprey/packages/overwatch/src/score_math.lean b/src/osprey/packages/overwatch/src/score_math.lean
+index 0815fd9..d121c1f 100644
+--- a/src/osprey/packages/overwatch/src/score_math.lean
++++ b/src/osprey/packages/overwatch/src/score_math.lean
+@@ -33,7 +33,7 @@ def pointsAt (texts handedOver elsewhere : Int64) (answersOthers : Bool) : Bool
+     about the function. `named` is the place of the test that shows the judge what the
+     function is for, from `1`, or `0`. -/
+ def standing (leftAlone hinted : Bool) (tests answer named : Int64) : Int64 :=
+-  if leftAlone then 5
++  if leftAlone && hinted then 5
+   else if answer == 1 then 0
+   else if answer == 2 && named >= 1 && named <= tests then 2
+   else if hinted || answer == 3 then 1

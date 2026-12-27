@@ -4,6 +4,7 @@
 # translation, asks the guard's auditor what each theorem is about, then breaks the IR and asks which theorems are false.
 #   compiled-proofs.sh OSPREY IR_LEAN [GATE...]      steps 1 to 4
 #   compiled-proofs.sh --break IR_LEAN [GATE...]   step 5, once every gate has its answers and the release IR is there
+#   compiled-proofs.sh --translate IR_LEAN GATE IR FOLDER   the gate's functions in this IR, for signed-breaks-compiled.sh
 # A proof that this run cannot check is unproven, with the reason in its answer file. A tool that does not run stops it all.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -113,6 +114,7 @@ jobs=${PROOF_JOBS:-$(getconf _NPROCESSORS_ONLN)}
 self="$root/scripts/proof/compiled-proofs.sh"
 case "${1:-}" in
   --one) osprey=$2 ir_lean=$3; one_gate "$4" ;;
+  --translate) ir_lean=$2; subject "$3" "$4" "$5" ;;
   --one-break) ir_lean=$2; broken "$3" "$4" ;;
   --break)
     ir_lean=$2

@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/list_rules.lean
++++ b/src/toolchain/compiler/runtime/list_rules.lean
+@@ -64,7 +64,7 @@
+ 
+ /-- Whether joining two lists appends a small right one instead of rebuilding. -/
+ def concatUsesAppend (aLen bLen aOffset : Int64) (aNotBytes : Bool) : Bool :=
+-  let small := bLen <= branch || bLen <= aLen / branch
++  let small := bLen <= branch * 2 || bLen <= aLen / branch
+   small && aLen > branch && aOffset <= aLen && aNotBytes
+ 
+ /-- Whether an append may write slot `len` of a flat scalar list in place. -/

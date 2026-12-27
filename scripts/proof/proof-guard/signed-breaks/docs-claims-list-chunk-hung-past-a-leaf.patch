@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/compiler/runtime/list_rules.lean b/src/toolchain/compiler/runtime/list_rules.lean
+index cbad608a..d12780fe 100644
+--- a/src/toolchain/compiler/runtime/list_rules.lean
++++ b/src/toolchain/compiler/runtime/list_rules.lean
+@@ -54,7 +54,7 @@ def canFillTail (sameMade sameKind notBytes : Bool) (own tailCount : Int64) : Bo
+ 
+ /-- Whether an append may hang a full tail on the tree without counting owners. -/
+ def canAppendChunk (sameMade sameKind notBytes : Bool) (own tailCount : Int64) : Bool :=
+-  sameMade && sameKind && notBytes && own == ownSpine && tailCount == branch
++  sameMade && sameKind && notBytes && own == ownSpine && tailCount > branch
+ 
+ /-- Whether a prepend may write the front leaf in place. -/
+ def canFillFront (sameMade sameKind notBytes : Bool) (own : Int64)
