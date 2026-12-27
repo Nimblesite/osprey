@@ -5,7 +5,8 @@ import arc_count
   generated from, do over every sequence of retains and drops of one block. Up to `2147483647` owners the block
   is reclaimed at exactly the last drop. One owner more and it is pinned: never reclaimed, so never early.
 
-  Not proved here: the C that loads and stores the count, the reclaim, the registry and the lock; the generator
+  THEY DO NOT COVER THE C THAT CALLS THE DECISIONS: `real` is this file's own account of that order, and
+  changing the C leaves every theorem here passing. Not proved here: the C that loads and stores the count, the reclaim, the registry and the lock; the generator
   that writes the C (`osprey-lean/tests/c_target.rs` compares it with Lean's meaning on chosen inputs).
 -/
 
@@ -86,9 +87,6 @@ theorem every_sequence (ops : List Op) : ∀ n : Nat, 1 ≤ n → n ≤ 21474836
           unfold drop; rw [if_neg pos, back, Int64.add_sub_cancel]
         rw [no, less, ih (n - 1) (by omega) (by omega)]; simp [wanted, last]
 
-/-- A fresh block starts with one owner. -/
-theorem fresh_block (ops : List Op) : real 1 ops = wanted 1 ops :=
-  every_sequence ops 1 (by omega) (by omega)
 
 private theorem narrows (y : Int64) (low : -2147483648 ≤ y.toInt) (high : y.toInt < 2147483648) :
     y.toInt32.toInt64 = y := by

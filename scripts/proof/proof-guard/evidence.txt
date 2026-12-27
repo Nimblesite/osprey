@@ -28,7 +28,7 @@ c-record-layout | tested | cargo osprey-codegen lib | c_struct::c_layouts::recor
 c-record-layout | tested | cargo osprey-codegen lib | c_struct::c_layouts::records_are_laid_out_as_the_table_says | scripts/proof/proof-guard/breaks/c-record-layout-packed.patch
 c-record-layout | tested | cargo osprey-codegen lib | c_struct::c_layouts::records_are_laid_out_as_the_table_says | scripts/proof/proof-guard/breaks/c-record-layout-nested-alignment.patch
 c-record-layout | tested | cargo osprey-codegen lib | c_struct::c_layouts::records_are_laid_out_as_the_table_says | scripts/proof/proof-guard/breaks/c-record-layout-nested-offset.patch
-arc-count | proved | src/toolchain/benchmarks/proof/tools/ArcCountProofs.lean
+arc-count | tested | c memory_arc_tests | memory_arc_layout_tests.c check_size_table | scripts/proof/proof-guard/breaks/arc-count-frees-early.patch
 record-arithmetic | proved | src/toolchain/benchmarks/proof/tools/LayoutMathProofs.lean
 record-refusal | tested | cargo osprey-codegen lib | c_struct::tests::align_up_rejects_u64_overflow | scripts/proof/proof-guard/breaks/record-refusal-rounding.patch
 constant-folding | proved | src/toolchain/benchmarks/proof/tools/FoldMathProofs.lean

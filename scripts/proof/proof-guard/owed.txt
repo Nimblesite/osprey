@@ -56,4 +56,4 @@ interval-builtins | src/osprey/packages/bounded/src/builtins.ospml | For every t
 interval-narrowing | src/osprey/packages/bounded/src/narrow.ospml | A comparison, true or false, leaves both names every number that can satisfy it.
 
 # The count on an ARC block.
-arc-count | src/toolchain/compiler/runtime/arc_count.lean | For every number of owners up to 2147483647 and every sequence of retains and drops, the count reclaims the block at exactly the last drop and never writes a parked or immortal one; one owner more pins it for good. (ArcCountProofs.lean: every such sequence. The C is generated from the proven Lean by a generator that is tested against Lean, not proved; the C that loads and stores the count is not covered.)
+arc-count | src/toolchain/compiler/runtime/memory_arc.c | For every number of owners up to 2147483647 and every sequence of retains and drops, the count reclaims the block at exactly the last drop and never writes a parked or immortal one; one owner more pins it for good. (ArcCountProofs.lean covers the generated decisions only: a change to the hand-written C that calls them passes it.)

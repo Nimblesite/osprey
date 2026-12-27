@@ -137,6 +137,9 @@ reject counted-immortal 's/icmp sgt i32 (%[0-9]+), 0/icmp ne i32 \1, 0/' immorta
 # 9. A shared block rewritten in place (the answer for one owner given to every other count).
 reject shared-in-place '/define .*@osp_mem_sole_owner\(/,/^}/ s/icmp eq i32 (%[0-9]+), 1$/icmp ne i32 \1, 1/' sole_owner_one sole_owner_shared
 
+# 9b. The shell asks about the wrong count (a block is reclaimed while an owner still holds it).
+reject frees-one-early '/define .*@(tracked_drop|arc_drop_hdr)\(/,/^}/ s/icmp eq i32 (%[0-9]+), 1$/icmp eq i32 \1, 2/' drop_last drop_hdr_last every_trace reclaimed_exactly_once
+
 subject=(counters EmittedArcCounters EmittedArcLiveCounters)
 # 10. Bytes rounded down when a block is freed (the counter of live bytes never returns to zero).
 reject freed-bytes-rounded 's/= sub i64 (%[0-9]+), %0/= sub i64 \1, 8/' dec_exact

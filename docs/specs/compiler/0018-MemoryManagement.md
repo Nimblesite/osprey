@@ -242,8 +242,8 @@ a signed reference count, and the body size. Retain/release first probe the live
 allocation registry ([MEM-ARC-REGISTRY]), so literals, foreign pointers, and other unmanaged
 pointers are safe no-ops.
 
-The count's decisions are generated from `runtime/arc_count.lean` and proved in `ArcCountProofs.lean` ([MATH-CODE-C]).
-A block with up to 2147483647 owners is reclaimed at exactly its last drop. One owner more pins it for good: it is
+The count's decisions are generated from `runtime/arc_count.lean` ([MATH-CODE-C]). `ArcCountProofs.lean` covers
+those decisions, not the C that calls them. A block with up to 2147483647 owners is reclaimed at exactly its last drop. One owner more pins it for good: it is
 never reclaimed, so never freed early.
 
 The layout word identifies raw blocks, pointer masks, list headers, pointer
