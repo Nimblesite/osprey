@@ -5,9 +5,41 @@
 #ifndef OSPREY_SYSTEM_PROCESS_RECORDS_H
 #define OSPREY_SYSTEM_PROCESS_RECORDS_H
 
-static ProcessResult *processes[MAX_PROCESSES];
-static int64_t next_process_id = 1;
-static pthread_mutex_t process_mutex = PTHREAD_MUTEX_INITIALIZER;
+// The one lock of the process table [BUILTIN-PROCESS-LOCK]. Clang checks every
+// path (-Werror=thread-safety): a function that reads or writes the table
+// without holding `process_mutex` does not compile, so the proved steps run one
+// at a time.
+#if defined(__clang__)
+#pragma clang diagnostic error "-Wthread-safety-analysis"
+#define OSP_LOCK_TYPE __attribute__((capability("mutex")))
+#define OSP_GUARDED_BY(lock) __attribute__((guarded_by(lock)))
+#define OSP_HOLDS(lock) __attribute__((requires_capability(lock)))
+#define OSP_TAKES(lock) __attribute__((acquire_capability(lock)))
+#define OSP_DROPS(lock) __attribute__((release_capability(lock)))
+#define OSP_LOCK_PRIMITIVE __attribute__((no_thread_safety_analysis))
+#else
+#define OSP_LOCK_TYPE
+#define OSP_GUARDED_BY(lock)
+#define OSP_HOLDS(lock)
+#define OSP_TAKES(lock)
+#define OSP_DROPS(lock)
+#define OSP_LOCK_PRIMITIVE
+#endif
+
+typedef struct OSP_LOCK_TYPE {
+  pthread_mutex_t raw;
+} ProcessLock;
+static ProcessLock process_mutex = {PTHREAD_MUTEX_INITIALIZER};
+static ProcessResult *processes[MAX_PROCESSES] OSP_GUARDED_BY(process_mutex);
+static int64_t next_process_id OSP_GUARDED_BY(process_mutex) = 1;
+
+static void process_lock(void) OSP_TAKES(process_mutex) OSP_LOCK_PRIMITIVE {
+  pthread_mutex_lock(&process_mutex.raw);
+}
+
+static void process_unlock(void) OSP_DROPS(process_mutex) OSP_LOCK_PRIMITIVE {
+  pthread_mutex_unlock(&process_mutex.raw);
+}
 // Broadcast whenever a monitor thread has been joined.
 static pthread_cond_t monitor_joined = PTHREAD_COND_INITIALIZER;
 enum { MONITOR_RUNNING, MONITOR_JOINING, MONITOR_JOINED };
@@ -24,14 +56,14 @@ static size_t process_slot(int64_t process_id) {
 }
 
 // The handle that the slot of `process_id` holds, or 0 for none.
-static int64_t slot_occupant(int64_t process_id) {
+static int64_t slot_occupant(int64_t process_id) OSP_HOLDS(process_mutex) {
   const ProcessResult *proc = processes[process_slot(process_id)];
   return proc ? proc->process_id : 0;
 }
 
 // The live record of `process_id`, or NULL for a handle never issued or
 // already released. Caller holds process_mutex.
-static ProcessResult *process_at(int64_t process_id) {
+static ProcessResult *process_at(int64_t process_id) OSP_HOLDS(process_mutex) {
   if (process_id < 1)
     return NULL;
   return osp_process_handle_live(slot_occupant(process_id), process_id)
@@ -42,7 +74,7 @@ static ProcessResult *process_at(int64_t process_id) {
 // The next handle whose slot is free, or -2 when every slot holds a record or
 // no number is left. A failed spawn still spends its number, never its slot.
 // Caller holds process_mutex.
-static int64_t claim_process_id(void) {
+static int64_t claim_process_id(void) OSP_HOLDS(process_mutex) {
   for (int64_t tried = 0; tried < MAX_PROCESSES; tried++) {
     if (osp_handles_spent(next_process_id))
       return -2;
@@ -126,16 +158,16 @@ static void free_process(ProcessResult *proc) {
 
 // Caller holds process_mutex and no other thread can see `proc`, so this is its
 // only owner. Returns `code` so every half-built teardown is one statement.
-static int64_t abandon_process(ProcessResult *proc, int64_t code) {
+static int64_t abandon_process(ProcessResult *proc, int64_t code) OSP_DROPS(process_mutex) {
   forget_process_callback(proc->process_id);
   free_process(proc);
-  pthread_mutex_unlock(&process_mutex);
+  process_unlock();
   return code;
 }
 
 // The live record of `process_id`, held against freeing until process_unuse,
 // or NULL. Caller holds process_mutex [BUILTIN-PROCESS-RELEASE].
-static ProcessResult *process_use(int64_t process_id) {
+static ProcessResult *process_use(int64_t process_id) OSP_HOLDS(process_mutex) {
   ProcessResult *proc = process_at(process_id);
   if (proc)
     proc->life.users++;
@@ -144,7 +176,7 @@ static ProcessResult *process_use(int64_t process_id) {
 
 // Drops a use; the last one after release frees the record. Caller holds
 // process_mutex.
-static void process_unuse(ProcessResult *proc) {
+static void process_unuse(ProcessResult *proc) OSP_HOLDS(process_mutex) {
   if (!proc)
     return;
   proc->life.users--;
@@ -164,22 +196,22 @@ static bool on_own_monitor(const ProcessResult *proc) {
 // Waits for the monitor to finish, joining it exactly once however many
 // threads wait. Caller holds process_mutex and a use of `proc`; the mutex is
 // dropped while joining, so callbacks may spawn, kill and await meanwhile.
-static void join_monitor(ProcessResult *proc) {
+static void join_monitor(ProcessResult *proc) OSP_HOLDS(process_mutex) {
   while (proc->life.monitor == MONITOR_JOINING)
-    pthread_cond_wait(&monitor_joined, &process_mutex);
+    pthread_cond_wait(&monitor_joined, &process_mutex.raw);
   if (proc->life.monitor == MONITOR_JOINED)
     return;
   proc->life.monitor = MONITOR_JOINING;
-  pthread_mutex_unlock(&process_mutex);
+  process_unlock();
   pthread_join(proc->monitor_thread, NULL);
-  pthread_mutex_lock(&process_mutex);
+  process_lock();
   proc->life.monitor = MONITOR_JOINED;
   pthread_cond_broadcast(&monitor_joined);
 }
 
 // Frees the slot and the callback once the monitor is done; a second release
 // racing this one finds the slot already taken out. Caller holds process_mutex.
-static void release_slot(ProcessResult *proc) {
+static void release_slot(ProcessResult *proc) OSP_HOLDS(process_mutex) {
   if (proc->life.released)
     return;
   processes[process_slot(proc->process_id)] = NULL;

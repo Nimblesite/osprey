@@ -293,6 +293,7 @@ _test_process_table_proofs:
 	bash scripts/proof/source-breaks.sh process-table src/toolchain/compiler/runtime/process_table.lean ProcessTableProofs.lean scripts/proof/process-table-breaks.txt
 	$(call with_proofs,process-table)/proof-guard.sh --audit _test_process_table_proofs
 	bash scripts/proof/rules-agree.sh process_table osp_ OSP_PROCESS_RULE 400
+	bash scripts/proof/lock-check.sh
 # The host builtins' and the checked FFI memory's rules, held the same way.
 _test_host_rules_proofs:
 	bash scripts/proof/source-proofs.sh host-rules src/toolchain/compiler/runtime/host_rules.lean HostRulesProofs.lean Int64Facts.lean

@@ -279,7 +279,7 @@ static void execute_process_child(const ProcessResult *proc, int report) {
 // The child could not change directory or exec: it wrote its errno and exits
 // at once (having spawned nothing), so reaping it without SIGKILL lets it exit
 // cleanly and record coverage.
-static int64_t abandon_failed_exec(ProcessResult *proc, int failure) {
+static int64_t abandon_failed_exec(ProcessResult *proc, int failure) OSP_DROPS(process_mutex) {
   osp_io_error_set(spawn_op(proc), proc->command, failure);
   close_pipe_pair(proc->stdout_pipe);
   close_pipe_pair(proc->stderr_pipe);
@@ -289,7 +289,7 @@ static int64_t abandon_failed_exec(ProcessResult *proc, int failure) {
   return abandon_process(proc, -7);
 }
 
-static int64_t abandon_unmonitored_process(ProcessResult *proc) {
+static int64_t abandon_unmonitored_process(ProcessResult *proc) OSP_DROPS(process_mutex) {
   close_pipe_pair(proc->stdout_pipe);
   close_pipe_pair(proc->stderr_pipe);
   // An unmonitored child that ignores TERM must not park process_mutex forever.
@@ -304,7 +304,7 @@ static int64_t abandon_unmonitored_process(ProcessResult *proc) {
 
 // A child nothing would end with this process is ended now: the spawn fails
 // rather than leave an orphan-to-be [BUILTIN-PROCESS-ORPHANS].
-static int64_t abandon_unguarded_process(ProcessResult *proc) {
+static int64_t abandon_unguarded_process(ProcessResult *proc) OSP_DROPS(process_mutex) {
   osp_io_error_set(spawn_op(proc), "the child watchdog", errno);
   close_pipe_pair(proc->stdout_pipe);
   close_pipe_pair(proc->stderr_pipe);
@@ -338,7 +338,7 @@ static pid_t fork_child(ProcessResult *proc, int *report) {
   return pid;
 }
 
-static int64_t launch_process(ProcessResult *proc) {
+static int64_t launch_process(ProcessResult *proc) OSP_DROPS(process_mutex) {
   int report = -1;
   proc->pid = fork_child(proc, &report);
   if (proc->pid < 0) {
@@ -361,15 +361,16 @@ static int64_t launch_process(ProcessResult *proc) {
   osp_mem_notify_multithreaded();
   if (osp_thread_start(&proc->monitor_thread, process_monitor_thread, proc, false) != 0)
     return abandon_unmonitored_process(proc);
-  pthread_mutex_unlock(&process_mutex);
+  process_unlock();
   return proc->process_id;
 }
 
 static int64_t spawn_allocated_process(int64_t id, const char *command,
-                                      ProcessCallback callback, const ChildPlan *plan) {
+                                      ProcessCallback callback, const ChildPlan *plan)
+    OSP_DROPS(process_mutex) {
   ProcessResult *proc = create_process(id, callback);
   if (!proc) {
-    pthread_mutex_unlock(&process_mutex);
+    process_unlock();
     return -3;
   }
   proc->plan = plan;
@@ -383,10 +384,10 @@ static int64_t spawn_process(const char *command, ProcessCallback callback,
                              const ChildPlan *plan) {
   if (!command || !process_callback_present(callback))
     return -1;
-  pthread_mutex_lock(&process_mutex);
+  process_lock();
   int64_t id = claim_process_id();
   if (id < 0) {
-    pthread_mutex_unlock(&process_mutex);
+    process_unlock();
     return id;
   }
   return spawn_allocated_process(id, command, callback, plan);
