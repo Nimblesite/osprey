@@ -28,7 +28,7 @@ Osprey never trades one pillar for another: no safety bought with speed, no spee
 | Backends | HTTP and WebSocket servers, SQL and storage behind handlers, fibers | Talon Bank |
 | AI and ML | Python-flavor ports of `torch`, `transformers` and `numpy`; GPU kernels on Metal or OpenCL | GPT-2 from published weights |
 | Audio | `@osprey/synth`: modular, FM, modal, physical and granular voices, buses, side-chain compression | [Perception](https://perceptionsynth.studio/), Prism DAW, Light Orchestra |
-| Maths and proof | Formulas written in Lean, compiled to Osprey; its own proof kernel | Proof Workbench, Mathlib port |
+| Maths and proof | Formulas written in Lean, compiled to Osprey; its own proof kernel, which checks theorems about IR the compiler emits | Proof Workbench, Mathlib port |
 | Web | WebAssembly, the browser playground, shared web clients | Playground, WebAssembly studio |
 | Tooling | Compiler, language server, debugger, profiler, formatter, package manager, KLEE bug hunting | VS Code extension |
 
@@ -104,4 +104,4 @@ Update a claim when its implementation and verification change.
 
 ## Proofs
 
-There are two kinds of proof ([CORRECT-BY-CONSTRUCTION](../specs/tooling/MathToCode.md#correct-by-construction-correct-by-construction)). Correct by construction: the code that ships is generated from the proven definition. Explanatory: the proof tells the story of a design and says nothing about the real code. Only the first kind may be called verified, and only it counts in the formal verification score. Never say that Osprey proves its compiler or its output. Formulas written in Lean compile to Osprey. Lean is a trusted reference that Osprey checks itself against, never a rival.
+Osprey proves real code, never a model of it ([CORRECT-BY-CONSTRUCTION](../specs/tooling/MathToCode.md#correct-by-construction-correct-by-construction)). Correct by construction: the code that ships is generated from the proven definition. IR to Lean: the theorem is about the IR that the compiler really emits, and it proves that IR and nothing else. Only these two may be called verified, and only they count in the formal verification score ([proof coverage](../specs/tooling/ProofCoverage.md)). Always say which code a figure covers, and never say that Osprey proves its compiler. A model only explains a design and is evidence for nothing. Formulas written in Lean compile to Osprey. Lean is a trusted reference that Osprey checks itself against, never a rival.

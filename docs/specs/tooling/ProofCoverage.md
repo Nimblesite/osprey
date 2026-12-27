@@ -2,7 +2,7 @@
 
 **Status:** implemented in `src/toolchain/benchmarks/proof/osprey-proof-coverage` and gated in CI by the proof job (`make _test_proof_coverage`). The public entry point is `make -C src/osprey/examples/proof proof-coverage`.
 
-> **The score counts only [correct-by-construction code](MathToCode.md#correct-by-construction-correct-by-construction): code generated from a proven definition.** The tool described below still counts functions that a theorem only checks. Its figures are not a formal verification score, and nobody may quote them as one. The change that makes the tool follow the rule replaces this page.
+> **The score counts only [code generated from a proven definition and emitted IR that a theorem is about](MathToCode.md#correct-by-construction-correct-by-construction).** A model never counts. The tool below measures the second kind and does not count generated code yet. A figure says which code it measured: it is never a claim about the whole compiler.
 
 ## Aim [PROOF-COVERAGE-AIM]
 

@@ -1,15 +1,16 @@
 # AGENTS.md
 
-⚠️ **THERE ARE EXACTLY TWO KINDS OF PROOF, MARKED MECHANICALLY ([CORRECT-BY-CONSTRUCTION](docs/specs/tooling/MathToCode.md#correct-by-construction-correct-by-construction)):**
+⚠️ **A PROOF IS ABOUT THE CODE THAT SHIPS, OR IT PROVES NOTHING. EVERY PROOF IS MARKED MECHANICALLY AS ONE OF THESE ([CORRECT-BY-CONSTRUCTION](docs/specs/tooling/MathToCode.md#correct-by-construction-correct-by-construction)):**
 1. **CORRECT BY CONSTRUCTION:** the code that ships, compiler code or emitted IR, is GENERATED from the proven definition. ALWAYS PREFERRED: replace hand-written code with generated code, even when that takes longer
-2. **EXPLANATORY:** tells the story of the ideal design and says NOTHING about whether the real code is correct. Keep few. Each one carries the mechanical marker, opens with `⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️`, says WHY correct-by-construction code is not possible yet, and stays OUT OF CI
-- 🚨 **INVIOLABLE: THE FORMAL VERIFICATION SCORE COUNTS ONLY KIND 1.** ❌ ANY OTHER PROOF, TEST OR CHECK IN THE PERCENTAGE, EVER, even if the honest score is 0%
-- ❌ Never pass an explanatory proof off as saying anything about the compiler or its code, in code, docs, website, PRs or replies
-- **Proof-based checks that do not generate the code are TESTS, and VERY SPARING.** Keep one only when it runs on what the compiler really emits AND catches a real bug that the ordinary tests miss. Call it a test, never score it. Anything that checks a model comes out of CI. Replace the rest with correct-by-construction code, or remove it. Ordinary tests are not affected ⚠️
+2. **PROOF OF EMITTED IR (IR TO LEAN):** the theorem is about the IR that the compiler really emits, translated from it on every run. It proves that IR and NOTHING ELSE: not the compiler, not other programs
+3. **EXPLANATORY:** a model. It tells the story of the ideal design and says NOTHING about whether the real code is correct. Turn it into kind 1 or 2 wherever that is possible and keep few. Each one carries the mechanical marker, opens with `⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️`, says WHY kind 1 or 2 is not possible yet, and stays OUT OF CI
+- 🚨 **INVIOLABLE: THE FORMAL VERIFICATION SCORE COUNTS ONLY KINDS 1 AND 2, AND KIND 2 ONLY FOR THE IR IT COVERS.** ❌ A MODEL, A TEST OR ANY OTHER CHECK IN THE PERCENTAGE, EVER, even if the honest score is 0%
+- ❌ Never pass an explanatory proof off as saying anything about the compiler or its code, and never pass a proof of some IR off as a proof of the compiler, in code, docs, website, PRs or replies
+- **A check that runs a model beside real code is a TEST, and VERY SPARING.** Keep one only when it runs on what the compiler really does AND catches a real bug that the ordinary tests miss. Call it a test, never score it ⚠️
 
 ⚠️ MODIFYING THE AST FOR THE SAKE OF ADDING A FLAVOR IS ILLEGAL. DO NOT ADD SUBTYPING OR MUTABILITY ETC. TO THE AST. USE DESUGARING ETC ⚠️
 
-⚠️ ANYTHING THAT CAN BE GENERATED FROM A DEFINITION PROVEN WITH OSPREY'S PROOF KERNEL ***MUST*** BE GENERATED FROM ONE. THIS IS AN ABSOLUTE, MANDATORY INVARIANT ⚠️
+⚠️ ANYTHING THAT CAN BE GENERATED FROM A DEFINITION PROVEN WITH OSPREY'S PROOF KERNEL ***MUST*** BE GENERATED FROM ONE. WHERE THAT IS NOT POSSIBLE YET, PROVE THE IR THAT THE COMPILER EMITS. THIS IS AN ABSOLUTE, MANDATORY INVARIANT ⚠️
 
 ⚠️ LIBRARY PORTS
 - WHEN PORTING LIBRARIES FROM OTHER LANGUAGES, KEEP THE PUBLIC API IDENTICAL, AND THE LOGIC AS CLOSE TO THE ORIGINAL AS POSSIBLE
@@ -53,7 +54,7 @@
 - 🟥 **RED = FAIL ([COMPILER-RED-FAILS]).** A compile error stops the compiler: it never builds, emits or runs a program with red (today it prints every error, then stops). Planned, not built ([#371](https://github.com/Nimblesite/osprey/issues/371)): **fastfail** default (stop at the first error), **all messages** opt-in, **yolo** (build despite red) explicit opt-in only, never CI. `failscompilation/` programs are the only red allowed.
 - **Accuracy above all.** False positive/negative = 🛑 stop and tell user. Listing items without their security warnings is the worst false negative → hide incomplete screens.
 - **Test before fix.** If only one, write the test. A red test is correct: ❌ weaken, skip, delete or drop assertions.
-- 🔒 **The formal verification score counts ONLY correct-by-construction code ([PROOF-COVERAGE]).** It is the share of shipped code and emitted IR that a generator wrote from a proven definition. Checks of hand-written code and of compiler output are tests and add nothing to it. Each project's figure lives in its node of `coverage-thresholds.json`, is measured and never typed by hand, and ONLY RATCHETS UP ([PROOF-COVERAGE-RATCHET]). Raise it by generating more code, never by counting more
+- 🔒 **The formal verification score counts ONLY code generated from a proven definition and emitted IR that a kernel-checked theorem is about ([PROOF-COVERAGE], [PROOF-COVERAGE-IR]).** A proof of IR counts for the functions it covers and nothing more, and the published figure says which code it measured. Models and tests add nothing. Each project's figure lives in its node of `coverage-thresholds.json` (`formal_verification.code`/`ir`/`ir_proved`), is measured and never typed by hand, and ONLY RATCHETS UP ([PROOF-COVERAGE-RATCHET]): CI fails any PR that lowers a figure of 30% or more or loses a proof listed in an `ir_proved`. A PR that adds a proof records it (`make -C src/osprey/examples/proof proof-coverage-record`). The count must match each proof gate's own run exactly ([PROOF-COVERAGE-CROSSCHECK])
 - 🛑 **Osprey never panics, aborts or exits** ([FAILURE-EXPLICIT]): every failure is `Result<T, E>` or a handled effect; details in [osprey-code](.agents/rules/osprey-code.md) and [rust](.agents/rules/rust.md).
 
 ## Compiler Diagnostic Output (Emitted by compiler or analyzer)

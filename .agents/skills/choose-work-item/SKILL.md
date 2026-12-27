@@ -33,7 +33,7 @@ An open issue the map does not list is new: add it to its workstream in the map 
 
 Then check Too Many Cooks (`status`): drop anything another agent has locked or named in a recent message.
 
-Candidates also come from the [factory's quality goal](../factory/SKILL.md#-goal-higher-software-quality): dead or duplicate code, lax lints, doc drift, unanswered issue sentiment, slow paths or CI, avoidable spend, stale packages, coverage or mutation gaps, hand-written code that could be generated from a proof ([CORRECT-BY-CONSTRUCTION]), UI/UX defects, unclear docs, stale SEO metadata.
+Candidates also come from the [factory's quality goal](../factory/SKILL.md#-goal-higher-software-quality): dead or duplicate code, lax lints, doc drift, unanswered issue sentiment, slow paths or CI, avoidable spend, stale packages, coverage or mutation gaps, code that could be generated from a proof, emitted IR with no proof, models that prove nothing about real code ([CORRECT-BY-CONSTRUCTION]), UI/UX defects, unclear docs, stale SEO metadata.
 
 ## 2. Filters (both modes)
 
@@ -60,7 +60,7 @@ Tie-break: oldest community issue first, then the most 👍.
 Highest first:
 
 1. **Blockers:** the root issue of the highest workstream in the map's [order of attack](../../../docs/plans/README.md#order-of-attack), or any issue or plan item that other issues, plans, agents or users are waiting on. Count references (`gh search issues "#<n>" --repo Nimblesite/osprey`), "blocked by" lines in plans, and requests on TMC.
-2. **Fundamental language hurdles:** AST or type-checker changes, deep codegen or runtime bugs, compiler refactors, rebuilds of a broken subsystem, more code generated from proven definitions ([CORRECT-BY-CONSTRUCTION]).
+2. **Fundamental language hurdles:** AST or type-checker changes, deep codegen or runtime bugs, compiler refactors, rebuilds of a broken subsystem, more code generated from proven definitions, more emitted IR proved ([CORRECT-BY-CONSTRUCTION]).
 3. **Wide reach:** affects every flavor or every target, or every program that uses a common feature.
 
 Tie-break: the item that unblocks the most other items, then the most 👍 and comments.
