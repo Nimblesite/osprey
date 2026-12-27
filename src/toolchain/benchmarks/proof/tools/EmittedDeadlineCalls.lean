@@ -1,4 +1,4 @@
-/- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
+/- ⚠️⚠️⚠️ IR PROOF, NOT COUNTED YET ⚠️⚠️⚠️
 
    Nothing in this file counts as a proof of Osprey until the score tool passes it and two agents who did not write
    it have signed it ([PROOF-GUARD-SIGNED]). -/

@@ -112,8 +112,8 @@ A theorem that fails the second or third question may stay only as a step in the
 
 The first three pass the tool. A signed one is promoted, and so is a helper of a signed one. Then the file has to agree, and CI fails when it does not:
 
-- A file with a theorem that is not promoted opens with the note `FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION`. The failure names the theorem, the reason and the rule in `AGENTS.md`. Fix the proof, or give the file the note.
-- A file with that note holds no promoted theorem, apart from helpers. Take the note off, or move the theorem out. So a file never mixes the two.
+- A file with a theorem that is not promoted opens with a note, the one for what the file is. A proof over a `source` file, whose code is generated, says `CONSTRUCTED, NOT YET PROVEN`. A proof about emitted IR says `IR PROOF, NOT COUNTED YET`. Every other file says `FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION`. A test of the score tool fails on a note that does not fit its file.
+- A file with a note holds no promoted theorem, apart from helpers. Take the note off, or move the theorem out. So a file never mixes the two. No file with a note answers a line of `owed.txt`.
 - A `source` file and a `tool` hold no theorem at all.
 
 A theorem that is not promoted is handled by the [rules](#rules-proof-guard-rules). No score counts it, and no document may cite it as evidence.

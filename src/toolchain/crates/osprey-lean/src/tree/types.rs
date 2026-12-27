@@ -42,6 +42,17 @@ impl Scope {
         all
     }
 
+    /// This scope where `pattern` borrows from the value of `name`, so nothing may take that value.
+    pub(super) fn borrowing(mut self, name: &Term, pattern: &Pattern) -> Self {
+        for (known, ty, held) in &mut self.0 {
+            let taken = matches!(name, Term::Name(name) if name == known) && !ty.copied();
+            if taken && *held == Held::Value && binds(pattern) {
+                *held = Held::Shared;
+            }
+        }
+        self
+    }
+
     pub(super) fn find(&self, name: &str) -> Option<(&Ty, Held)> {
         let found = self.0.iter().rev().find(|(known, _, _)| known == name);
         found.map(|(_, ty, held)| (ty, *held))
@@ -98,16 +109,11 @@ impl Cx<'_> {
             Ty::List(item) => {
                 format!("&[{}]", self.owned_type(item))
             }
-            Ty::Pair(first, second) => {
-                format!("({}, {})", self.part_type(first), self.part_type(second))
+            Ty::Pair(..) | Ty::Map(_) | Ty::Option(_) | Ty::Named(_) => {
+                format!("&{}", self.owned_type(ty))
             }
-            Ty::Map(_) | Ty::Option(_) | Ty::Named(_) => format!("&{}", self.owned_type(ty)),
             Ty::Word | Ty::Bool | Ty::Function(..) => self.owned_type(ty),
         }
-    }
-
-    fn part_type(&self, ty: &Ty) -> String {
-        format!("&{}", self.owned_type(ty))
     }
 
     /// The type of `term`, where the term itself says it.
@@ -176,6 +182,18 @@ pub(super) fn mentions(term: &Term, name: &str) -> bool {
         Term::Match(value, arms) => {
             mentions(value, name) || arms.iter().any(|(_, arm)| mentions(arm, name))
         }
+    }
+}
+
+/// Whether `pattern` gives a part of the value a name.
+fn binds(pattern: &Pattern) -> bool {
+    match pattern {
+        Pattern::Name(_) => true,
+        Pattern::Make(_, parts) => parts.iter().any(binds),
+        Pattern::Cons(first, second) | Pattern::Pair(first, second) => {
+            binds(first) || binds(second)
+        }
+        _ => false,
     }
 }
 

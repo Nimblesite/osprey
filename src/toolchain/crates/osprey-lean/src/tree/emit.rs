@@ -133,7 +133,10 @@ fn function(cx: &Cx<'_>, out: &mut Lines) -> Result<(), Refusal> {
     let def = cx.def;
     let again = loops::changing(def);
     let walk = lists::walk(def).filter(|_| again.is_none());
-    let walked = walk.as_ref().map(|walk| lists::changing(cx, walk));
+    let walked = walk.as_ref().map(|walk| {
+        let changes = walk.changes(def).into_iter();
+        changes.map(|(place, _)| place).collect()
+    });
     let changing = again.clone().or(walked).unwrap_or_default();
     let mut scope = Scope::default();
     let mut params = Vec::with_capacity(def.params.len());
@@ -259,16 +262,16 @@ impl Cx<'_> {
             return self.taking(scope, &taken, &item, out, body);
         }
         let (text, held) = self.taken_apart(scope, value, &ty)?;
-        if let [(pattern @ Pattern::Pair(..), arm)] = arms {
-            let (pattern, inner) = self.pattern(scope, pattern, &ty, held, arm)?;
+        if let [(shape @ Pattern::Pair(..), arm)] = arms {
+            let (pattern, inner) = self.pattern(scope, shape, &ty, held, arm)?;
             out.push(format!("let {pattern} = {text};"));
-            return body(&inner, arm, out);
+            return body(&inner.borrowing(value, shape), arm, out);
         }
         out.push(format!("match {text} {{"));
-        for (pattern, arm) in arms {
-            let (pattern, inner) = self.pattern(scope, pattern, &ty, held, arm)?;
+        for (shape, arm) in arms {
+            let (pattern, inner) = self.pattern(scope, shape, &ty, held, arm)?;
             out.push(format!("{pattern} => {{"));
-            body(&inner, arm, out)?;
+            body(&inner.borrowing(value, shape), arm, out)?;
             out.push("}");
         }
         out.push("}");

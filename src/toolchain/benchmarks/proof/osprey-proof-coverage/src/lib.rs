@@ -11,6 +11,7 @@
 
 pub mod answers;
 pub mod any_input;
+pub mod banner;
 pub mod break_ir;
 pub mod breaks;
 pub mod c_source;
