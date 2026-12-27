@@ -1,3 +1,5 @@
+🚨 **[INVARIANT: WHAT MAKES A PROOF REAL](../tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-)** 🚨
+
 # Algebraic Effects
 
 Effects let application code ask for work without fixing its implementation. A handler decides how that work happens. The compiler tracks the required operations and rejects an application that has not provided them.

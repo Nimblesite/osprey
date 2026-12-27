@@ -1,6 +1,6 @@
-# Math to code [MATH-CODE]
+🚨 **[INVARIANT: WHAT MAKES A PROOF REAL](ProofGuard.md#-invariant-what-makes-a-proof-real-)** 🚨
 
-⛔ **[PROVE REAL BEHAVIOUR OR GET OUT](../../../AGENTS.md#-warning-prove-real-behaviour-or-get-out-)** ⛔
+# Math to code [MATH-CODE]
 
 **Status:** fragment 1 (`Float`, `Int64` and `Bool` definitions, including `min`, `max`, `Float.round`, `Float.toInt64`, and `Int64.toFloat`) is implemented in `src/toolchain/crates/osprey-math`. Every other fragment below is a delivery target of [the proof plan](../../plans/proofs/proof-kernel-lean-bridge-and-mathlib.md#mathematics-in-osprey-out-math-code), and a claim about it is not evidence.
 

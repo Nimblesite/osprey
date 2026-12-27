@@ -1,3 +1,5 @@
+🚨 **[INVARIANT: WHAT MAKES A PROOF REAL](ProofGuard.md#-invariant-what-makes-a-proof-real-)** 🚨
+
 # Symbolic bug hunting with KLEE
 
 **Status: `osprey hunt` ships — mock C library, runtime bitcode, findings, native replay and the corpus scripts. The typed function harness ([SYMEX-HARNESS-TYPED](../compiler/KleeCodegen.md#synthetic-entry-point-symex-harness-typed)), `libkleeRuntest` replay, regression-test generation ([SYMEX-REGRESSION](#regression-tests--symex-regression)), Windows and the proof benchmarks ([SYMEX-PROOF](#proof-of-the-comparison--symex-proof)) are not built.** [The memory safety plan](../../plans/safety/memory-safety-and-compile-time-ownership.md#symbolic-bug-hunting) tracks delivery. The compiler's side (symbolic codegen, the synthetic entry point, the runtime bitcode) is specified in [KLEE code generation](../compiler/KleeCodegen.md).

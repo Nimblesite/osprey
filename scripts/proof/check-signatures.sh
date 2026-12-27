@@ -39,6 +39,8 @@ done
 if [ ${#gates[@]} -gt 0 ]; then
   mkdir -p target/proof/compiled
   "$root/target/release/osprey" src/osprey/examples/proof/ir_lean --compile --quiet --no-warnings -o target/proof/compiled/ir_lean
+  # A complete run has this from its own steps; the breaks below ask it.
+  (cd scripts/proof/proof-guard && lean -o "$copy/osprey/target/proof/compiled/Breaks.olean" Breaks.lean)
   bash scripts/proof/compiled-proofs.sh "$root/target/release/osprey" "$PWD/target/proof/compiled/ir_lean" "${gates[@]}"
 fi
 bash scripts/proof/signed-breaks.sh --lines "$lines"

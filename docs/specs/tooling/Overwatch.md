@@ -1,3 +1,5 @@
+🚨 **[INVARIANT: WHAT MAKES A PROOF REAL](ProofGuard.md#-invariant-what-makes-a-proof-real-)** 🚨
+
 # Overwatch
 
 > 🛑 **BROKEN. Don't trust its results.** Overwatch flags clean functions. In this repository it raised seven false alarms: `bar`, `Mcp.run`, `goldenErrors`, `refused`, `describe_reason`, `attach` and `resolveDebugConsole` ([#958](https://github.com/Nimblesite/osprey/issues/958)). It is out of CI until that is fixed.

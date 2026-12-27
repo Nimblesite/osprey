@@ -57,7 +57,7 @@ fn assert_wrong(change: impl Fn(&Path), sentence: &str) {
     assert!(!right, "{sentence} has to fail: {text}");
     assert!(text.contains(sentence), "{sentence} in {text}");
     assert!(
-        text.contains("AGENTS.md#-warning-prove-real-behaviour-or-get-out-"),
+        text.contains("ProofGuard.md#-invariant-what-makes-a-proof-real-"),
         "the rule in {text}"
     );
 }

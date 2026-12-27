@@ -140,6 +140,8 @@ audit() {
   done < "$entries"
   while IFS= read -r evidence; do
     [ -n "$evidence" ] || continue
+    # Proofs of one file can stand in several gates: the last of them has compiled all, and says what no theorem names.
+    [ "$(awk -F'|' -v about="$evidence" '$2 == "proves-source" && $3 == about { last = $4 } END { n = split(last, word, " "); print word[n] }' "$entries")" = "$wanted" ] || continue
     jobs+=("covers:$(module "$evidence"):$(awk -F'|' -v about="$evidence" '$2 == "proves-source" && $3 == about { print $1 }' "$entries" | while IFS= read -r path; do module "$path"; done | paste -sd, -)")
   done < <(printf '%s' "$sources" | LC_ALL=C sort -u)
   # One process each, because Lean keeps every library it has loaded in memory.

@@ -9,6 +9,7 @@
 use super::common::{
     field, fixture, function, functions, json, picked, run, sign, MEASURE, RUN, SUM,
 };
+use osprey_proof_coverage::banner;
 use serde_json::Value;
 use std::fs;
 #[cfg(unix)]
@@ -22,6 +23,13 @@ fn repo() -> PathBuf {
         .find(|dir| dir.join("scripts/make/proof.mk").is_file())
         .map(PathBuf::from)
         .unwrap_or(here)
+}
+
+/// [PROOF-GUARD-KIND] A note says what its file is: code that is generated and
+/// not yet proven, a proof of emitted IR not yet counted, or only an explanation.
+#[test]
+fn every_note_says_what_its_proof_file_is() {
+    assert_eq!(banner::misfits(&repo()), Ok(Vec::new()));
 }
 
 /// Every function of the runtime archives in the score tool's own table.
