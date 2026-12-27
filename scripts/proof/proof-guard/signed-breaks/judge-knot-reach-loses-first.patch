@@ -1,9 +1,9 @@
 diff --git a/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean b/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
-index cd1c5106..b89cb674 100644
+index df4a904b..8c986d54 100644
 --- a/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
 +++ b/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
-@@ -62,7 +62,7 @@ def owner (written : List (String × List Ty)) (owners : List (String × String)
- def reach (written : List (String × List Ty)) (owners : List (String × String)) (seen pending : List String) :
+@@ -58,7 +58,7 @@ def owner (written : Map (List Ty) none) (owners : Map String none) (name : Stri
+ def reach (written : Map (List Ty) none) (owners : Map String none) (seen pending : List String) :
      List String :=
    match pending with
 -  | [] => seen
