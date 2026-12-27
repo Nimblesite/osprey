@@ -331,6 +331,7 @@ _test_ir_lean_proofs: $(IR_LEAN_GATES:%=_test_gate_%) $(PROOF_GC_AUDITS) $(PROOF
 # The rules every one of those proofs runs on, beside LLVM's own answers [IR-LEAN-DIFFERENTIAL].
 _test_gate_llvm-table: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/llvm-table.sh
+	bash scripts/proof/translator-cases.sh "$(abspath $(BIN))"
 	$(call with_proofs,llvm-table/emitted)/proof-guard.sh --audit _test_gate_llvm-table
 # The model of the C runtime they call, beside the runtime itself [IR-LEAN-DIFFERENTIAL].
 _test_gate_runtime-table:
