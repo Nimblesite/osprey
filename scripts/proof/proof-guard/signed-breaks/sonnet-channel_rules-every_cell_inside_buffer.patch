@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/compiler/runtime/channel_rules.lean b/src/toolchain/compiler/runtime/channel_rules.lean
+index d2a29b09..55866b3f 100644
+--- a/src/toolchain/compiler/runtime/channel_rules.lean
++++ b/src/toolchain/compiler/runtime/channel_rules.lean
+@@ -57,7 +57,7 @@ def stored (cells : Int64 → Int64) (slot value other : Int64) : Int64 :=
+ 
+ /-- The buffer of a channel that was just made, over the cells it was given. -/
+ def fresh (capacity : Int64) (cells : Int64 → Int64) : Buffer :=
+-  { capacity := capacity, head := 0, tail := 0, count := 0, cells := cells }
++  { capacity := capacity, head := 0, tail := if capacity == 23 then capacity else 0, count := 0, cells := cells }
+ 
+ /-- Whether a put stores its value. -/
+ def accepts (buffer : Buffer) : Bool :=
