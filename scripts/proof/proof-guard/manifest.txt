@@ -34,6 +34,7 @@ src/toolchain/compiler/runtime/deadline_rules.lean | source | src/toolchain/comp
 src/toolchain/benchmarks/proof/tools/DeadlineRulesProofs.lean | proof | src/toolchain/compiler/runtime/deadline_rules.lean | _test_deadline_rules_proofs
 src/toolchain/compiler/runtime/wait_rules.lean | source | src/toolchain/compiler/runtime/wait_rules.h |
 src/toolchain/benchmarks/proof/tools/WaitRulesProofs.lean | proof | src/toolchain/compiler/runtime/wait_rules.lean | _test_wait_rules_proofs
+scripts/proof/wait-rules-agree/Table.lean | tool | prints what Lean computes for each wait rule, for the generated C to contradict | _test_wait_rules_proofs
 scripts/proof/deadline-rules-agree/Table.lean | tool | prints what Lean computes for each deadline rule, for the generated C to contradict | _test_deadline_rules_proofs
 src/toolchain/compiler/runtime/process_table.lean | source | src/toolchain/compiler/runtime/process_rules.h |
 src/toolchain/benchmarks/proof/tools/ProcessTableProofs.lean | proof | src/toolchain/compiler/runtime/process_table.lean | _test_process_table_proofs
@@ -43,8 +44,10 @@ src/toolchain/benchmarks/proof/tools/ChannelRulesProofs.lean | proof | src/toolc
 scripts/proof/channel-rules-agree/Table.lean | tool | prints what Lean computes for each step of a channel's buffer, for the generated C to contradict | _test_channel_rules_proofs
 src/toolchain/compiler/runtime/gpu_fault_rules.lean | source | src/toolchain/compiler/runtime/gpu_device.h |
 src/toolchain/benchmarks/proof/tools/GpuFaultRulesProofs.lean | proof | src/toolchain/compiler/runtime/gpu_fault_rules.lean | _test_gpu_fault_rules_proofs
+scripts/proof/gpu-fault-rules-agree/Table.lean | tool | prints what Lean computes for each GPU fault rule, for the generated C to contradict | _test_gpu_fault_rules_proofs
 src/toolchain/compiler/runtime/arc_count.lean | source | src/toolchain/compiler/runtime/memory_arc.c |
 src/toolchain/benchmarks/proof/tools/ArcCountProofs.lean | proof | src/toolchain/compiler/runtime/arc_count.lean | _test_arc_count_proofs
+scripts/proof/arc-count-agree/Table.lean | tool | prints what Lean computes for each rule of a block's count, for the generated C to contradict | _test_arc_count_proofs
 src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean | source | src/toolchain/crates/osprey-codegen/src/arithmetic/checked.rs |
 src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean | source | src/toolchain/crates/osprey-codegen/src/arithmetic/checked.rs |
 src/toolchain/crates/osprey-codegen/src/list_cursor/cursor_math.lean | source | src/toolchain/crates/osprey-codegen/src/list_cursor.rs |
@@ -134,6 +137,23 @@ src/toolchain/benchmarks/proof/tools/EffectFunctionProofs.lean | proof | docs/pl
 
 # Input for the proof kernel: other people's theorems and forgeries it must accept or refuse. No proof about Osprey.
 src/toolchain/crates/osprey-lean/tests/agree_cases.lean | fixture | scripts/make/proof.mk |
+src/toolchain/crates/osprey-lean/tests/tree_cases.lean | fixture | scripts/make/proof.mk |
+src/toolchain/crates/osprey-lean/tests/tree_holes/applied_twice.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/field_pattern.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/list_pattern.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/map_join.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/map_literal.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/map_put.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/map_renamed.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/map_reversed.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/map_walk_onto.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/nested_match.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/option_field.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/rebound_parameter.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/rebound_rest.lean | fixture | scripts/proof/tree-holes.sh |
+src/toolchain/crates/osprey-lean/tests/tree_holes/text_in_list.lean | fixture | scripts/proof/tree-holes.sh |
+scripts/proof/tree-agree/TreeAgree.lean | fixture | scripts/proof/trees-agree-with-lean.sh |
+scripts/proof/llvm-rules-agree/Table.lean | fixture | scripts/proof/llvm-agrees-with-lean.sh |
 src/toolchain/benchmarks/proof/tools/IdImp.lean | fixture | src/osprey/examples/proof/export_check/src/main.ospml |
 src/toolchain/benchmarks/proof/m1_export/IdImp.lean | fixture | src/osprey/examples/proof/export_check/src/main.ospml |
 src/toolchain/benchmarks/proof/m0_identity/id_imp.lean | fixture | scripts/ci/ci-scope.test.mjs |

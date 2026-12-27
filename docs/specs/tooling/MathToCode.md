@@ -118,6 +118,7 @@ Lean's row has a word for every number and C's has as many as were allocated. A 
 - **Imports:** `TreeStyle::imports` names the sources that this one reads. The module that includes the Rust has what they define in scope.
 - **Order of parameters:** Lean's structural recursion wants a function parameter first; Rust gets it last.
 - **Who may call it:** the types and definitions that `TreeStyle::public` names are `pub`, the rest `pub(crate)`.
+- **Checked against Lean [MATH-CODE-TREE-AGREES]:** `make _test_trees_agree_with_lean` compiles the generated Rust and compares it with Lean on sampled inputs, for `type_rules.lean`, `positivity.lean` and the precedence and layout traps in `tests/tree_cases.lean`. Lists that become maps are given sorted, each name once: Rust can hold no other. Every shape that ever came out wrong is a source in `tests/tree_holes/`: the generator refuses it, or its Rust agrees. A test of those inputs, not a proof.
 - **How it is broken:** the score tool changes each definition's answer everywhere, and for the inputs that hold one certain number near their top, then runs every statement of the proof file on sampled inputs. A statement counts only when Lean can decide it at one input: write a relation with a `Decidable` instance worked out without the shipped functions, and no `∃` over all numbers. A broken search that is still running after 20 s counts as wrong.
 
 ## Meaning [MATH-CODE-MEANING]

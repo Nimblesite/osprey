@@ -19,7 +19,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 TOOLCHAIN = ROOT / "src/toolchain/benchmarks/proof/tools/lean-toolchain"
 WASM_SMOKE = ROOT / "scripts/wasm/wasm-smoke.mjs"
-PROOF_CORPORA = ("src/osprey/examples/proof/", "src/toolchain/benchmarks/proof/", "scripts/proof/")
+MATH_SOURCES = ("src/osprey/packages/", "src/toolchain/crates/osprey-math/")
+"""Where the Lean that becomes Osprey lives. What becomes C, Rust or LLVM IR has its own comparison in proof.mk."""
 INT64_MIN = -9223372036854775808
 INT64_MAX = 9223372036854775807
 FLOATS = [
@@ -39,7 +40,7 @@ SHOW = 'def shown (x : Float) : String := if x.isNaN then "nan" else toString x.
 
 def math_sources() -> list[Path]:
     listed = subprocess.run(["git", "ls-files", "*.lean"], cwd=ROOT, check=True, capture_output=True, text=True)
-    return [ROOT / line for line in listed.stdout.splitlines() if not line.startswith(PROOF_CORPORA)]
+    return [ROOT / line for line in listed.stdout.splitlines() if line.startswith(MATH_SOURCES)]
 
 
 def run(command: list[str], cwd: Path) -> str:
@@ -116,7 +117,8 @@ def grid(types: list[str]) -> list[tuple]:
             axes.append(INTS)
         else:
             axes.append(FLOATS)
-    points = list(itertools.product(*axes))
+    # Lean defines the least Int64 divided by -1, but its own runtime stops there on x86, so no point holds both.
+    points = [point for point in itertools.product(*axes) if not {INT64_MIN, -1} <= set(point)]
     return points[:: -(-len(points) // POINTS)]
 
 
