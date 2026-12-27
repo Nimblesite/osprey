@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { withTempDir } from './ci-bundle-fixture.mjs'
-import { makeRecipe } from './ci-workflow-text.mjs'
+import { makeRecipe, workflowJobs } from './ci-workflow-text.mjs'
 import { displayed, jobHost, matrixRows, plan, runCheck, skipReason, steps, workflowFiles } from './preflight.mjs'
 
 test('a preflight selector must run a check to report green', () => withTempDir('preflight-selector', (directory) => {
@@ -208,6 +208,16 @@ test('a step gated on a matrix value runs only in the rows that set it', () => {
   const listed = (name) => makefile.match(new RegExp(`^${name} := (.+)$`, 'm'))[1].split(' ')
   const defined = [...listed('IR_LEAN_GATES').map((gate) => `_test_gate_${gate}`), ...listed('PROOF_GC_AUDITS'), ...listed('PROOF_MUTANT_TARGETS')]
   assert.deepEqual([...targets].sort(), defined.sort(), 'each proof target runs once, and so do the audits and the mutants of the two slowest gates')
+})
+
+test('a step that asks for one part of a matrix names a part that exists', () => {
+  // A misspelt part would skip its step in every row, and the run would stay green.
+  let asked = 0
+  for (const file of workflowFiles()) for (const block of workflowJobs(file)) {
+    const parts = matrixRows(block).map(({ part }) => part)
+    for (const [, part] of block.matchAll(/matrix\.part [!=]= '([^']+)'/g)) { asked += 1; assert.ok(parts.includes(part), `${file}: no row has part '${part}'`) }
+  }
+  assert.ok(asked >= 13, `${asked} conditions were read`)
 })
 
 test('every make ci line names a target its Makefile defines', () => {
