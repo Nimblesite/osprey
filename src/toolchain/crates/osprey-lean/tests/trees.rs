@@ -117,6 +117,72 @@ fn a_let_ends_where_the_next_line_starts() {
 }
 
 #[test]
+fn an_arm_belongs_to_the_match_it_lines_up_with() {
+    let inner = "      | 1 => 10\n      | _ => 11\n";
+    let head = "def f (a b : UInt32) : UInt32 :=\n  match a with\n    | 0 => match b with\n";
+    let own = generated(&[head, inner, "    | _ => 20\n"].concat());
+    let written = "def f (a b : UInt32) : UInt32 :=\n  match a with\n    | 0 => (match b with\n      | 1 => 10\n      | _ => 11)\n    | _ => 20\n";
+    assert_eq!(own, generated(written));
+    assert!(own.contains("_ => {\n            20"), "{own}");
+}
+
+/// `List (String × T)` is a sorted map in Rust. These keep it what Lean's list is.
+#[test]
+fn a_list_of_named_values_keeps_every_name() {
+    let kept = "def renamed (to : UInt32) (entry : String × UInt32) : String × UInt32 := match entry with\n  | (name, id) =>\n    let next := to\n    if id == 0 then (name, next) else entry\n\ndef each (to : UInt32) (all : List (String × UInt32)) : List (String × UInt32) := match all with\n  | [] => []\n  | entry :: rest => renamed to entry :: each to rest\n\ndef only (id : UInt32) (all : List (String × UInt32)) : List (String × UInt32) := match all with\n  | [] => []\n  | (name, own) :: rest => if own == id then (name, own) :: only id rest else only id rest\n\ndef upto (stop : String) (all : List (String × UInt32)) : List (String × UInt32) := match all with\n  | [] => []\n  | entry :: rest => match entry with\n    | (name, id) => if name == stop then [] else (name, id) :: upto stop rest\n\ndef one (name : String) : List (String × UInt32) := [(name, 1)]\n";
+    holds(
+        kept,
+        &[
+            "all.iter().map(|entry| renamed(to, entry)).collect()",
+            "out.extend([(name.clone(), *own)]);",
+            "BTreeMap::from([(name.to_owned(), 1)])",
+        ],
+    );
+}
+
+/// Each of these once became Rust that answers something else than Lean, with nothing said.
+#[test]
+fn what_rust_would_answer_otherwise_is_refused() {
+    let named = "List (String × UInt32)";
+    let walk = |name: &str, step: &str| {
+        format!("def {name} (id : UInt32) (old : {named}) : {named} := match old with\n  | [] => []\n  | (key, own) :: rest => {step}\n")
+    };
+    let sorted = "goes on with each entry once, under the name it has";
+    let cases = [
+        // Lean's `lookup` finds the first of two entries with one name, and the map keeps the last.
+        (format!("def f (id : UInt32) (old : {named}) : {named} := old ++ [(\"a\", id)]\n"), "`++` joins lists of named values"),
+        (format!("def f (id : UInt32) (old : {named}) : {named} :=\n  let all := old ++ old\n  all\n"), "`++` joins lists of named values"),
+        (format!("def f (id : UInt32) : {named} := [(\"b\", id), (\"a\", id)]\n"), "several named values in one list"),
+        (format!("def f (id : UInt32) (names : List String) : {named} := match names with\n  | [] => []\n  | name :: rest => (name, id) :: f id rest\n"), "from a list that is none"),
+        (walk("f", "(\"a\", id) :: f id rest"), sorted),
+        (walk("f", "(key, own) :: (key, id) :: f id rest"), sorted),
+        (walk("f", "[(key, own)] ++ f id rest"), sorted),
+        (walk("f", "if own == id then [(key, id)] else (key, own) :: f id rest"), sorted),
+        (walk("f", "(key, own) :: f id rest").replace("| [] => []", "| [] => [(\"z\", id)]"), sorted),
+        (["def g (id : UInt32) (entry : String × UInt32) : String × UInt32 := match entry with\n  | (name, own) => (\"a\", own)\n", &walk("f", "0 :: f id rest").replace("(key, own) ::", "entry ::").replace("0 ::", "g id entry ::")].concat(), sorted),
+        // At each step Lean's `ids` is what is left of the list.
+        ("def g (ids : List UInt32) (id : UInt32) : Bool := ids.contains id\ndef f (ids : List UInt32) : List Bool := match ids with\n  | [] => []\n  | id :: rest => g ids id :: f rest\n".to_owned(), "it reads the whole of `ids` while it walks along it"),
+        // The walk took the new `seen` for the parameter it already had, and dropped it.
+        ("def f (seen ids : List UInt32) : List UInt32 := match ids with\n  | [] => seen\n  | id :: rest =>\n    let seen := seen ++ [id]\n    f seen rest\n".to_owned(), "`seen` already means something here"),
+        ("def f (other ids : List UInt32) : List UInt32 := match ids with\n  | [] => []\n  | id :: rest => match other with\n    | [] => []\n    | _ :: rest => id :: f other rest\n".to_owned(), "`rest` already means something here"),
+        // The Rust has locals of its own.
+        ("def f (ids longer : List UInt32) : List UInt32 := ids ++ longer\n".to_owned(), "`longer` already means something here"),
+        ("def f (out : UInt32) (ids : List UInt32) : List UInt32 := match ids with\n  | [] => []\n  | _ :: rest => out :: f out rest\n".to_owned(), "`out` already means something here"),
+        ("def f (on : UInt32 → Bool) (id : UInt32) : Bool := on id\ndef g (id : UInt32) : Bool := f (fun id => id == 1) id\n".to_owned(), "`id` already means something here"),
+        ("def contains (ids : List UInt32) (id : UInt32) : Bool := false\n".to_owned(), "`contains` already means something here"),
+        ("def f (nextId next_id : UInt32) : UInt32 := next_id\n".to_owned(), "`next_id` already means something here"),
+        ("open Tree\ndef f (tree : Tree) : Bool := match tree with | leaf => true\n".to_owned(), "write `.name` instead"),
+    ];
+    for (defs, why) in cases {
+        let answer = generated(&defs);
+        assert!(
+            answer.contains(why),
+            "no `{why}` for:\n{defs}\nin: {answer}"
+        );
+    }
+}
+
+#[test]
 fn what_the_target_cannot_say_is_refused() {
     let twice = "def twice (ids : List UInt32) : List UInt32 := match ids with\n  | [] => []\n  | id :: rest => twice rest ++ [id]\n";
     let lost = "def lost (tree : Tree) : Tree := match tree with | .leaf id => .leaf id | .twig _ => tree\n";

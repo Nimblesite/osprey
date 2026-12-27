@@ -153,6 +153,10 @@ fn wasm_arith_tag_returns_multivalue_and_avoids_multi3() {
     );
     runs_checked(&ir, &scaled, "mulSignedByParts.i64", "mul i64 ");
     testkit::contents(&ir, &[], &["@llvm.smul.with.overflow.i64", "mul i128"]);
+    let wide = function_body(&ir, "define internal { i64, i64 } @__multi3(");
+    shows(&wide, &["call { i64, i64 } @osp.WideMath.mulWide.i64("]);
+    let native = compile_program(&parsed(src, Flavor::Default)).expect("native codegen");
+    testkit::contents(&native, &[], &["@__multi3", "osp.WideMath"]);
     let tag_fn = function_body(
         &ir,
         "define internal preserve_mostcc void @osp.arith.fault.tag(i64 %tag)",

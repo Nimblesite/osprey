@@ -2,18 +2,18 @@
 
 use super::emit::Lines;
 use super::types::{binder, item_of, mentions, Cx, Held, Scope};
-use super::{loops, refused, Def, Op, Pattern, Term, Ty};
+use super::{loops, maps, refused, Def, Op, Pattern, Term, Ty};
 use crate::refusal::Refusal;
 use crate::rust_names::spelled;
 
 /// A definition of the shape `match list with | [] => empty | first :: rest => step`.
 pub(super) struct Walk<'a> {
     list: &'a str,
-    place: usize,
-    empty: &'a Term,
-    first: &'a Pattern,
+    pub(super) place: usize,
+    pub(super) empty: &'a Term,
+    pub(super) first: &'a Pattern,
     rest: &'a str,
-    step: &'a Term,
+    pub(super) step: &'a Term,
 }
 
 /// `def` as a walk, when its body is one and it goes on with the rest of the list.
@@ -79,7 +79,7 @@ impl Walk<'_> {
             .item(cx)
             .ok_or_else(|| refused(cx.def, "`[]` takes apart what is no list"))?;
         let Some(name) = binder(self.first, self.step) else {
-            return cx.pattern(scope, self.first, &item, Held::Part, self.step);
+            return cx.inner(scope, self.first, &item, Held::Part, self.step);
         };
         let scope = match self.first {
             Pattern::Name(first) => scope.with(first, item, Held::Part),
@@ -96,12 +96,23 @@ pub(super) fn body(
     scope: &Scope,
     out: &mut Lines,
 ) -> Result<(), Refusal> {
+    // Lean's list is what is left of it at each step, and the loop's is the whole of it.
+    if mentions(walk.step, walk.list) || mentions(walk.empty, walk.list) {
+        let why = format!(
+            "it reads the whole of `{}` while it walks along it",
+            walk.list
+        );
+        return Err(refused(cx.def, why));
+    }
+    let builds = builds(cx, walk, walk.step);
+    if builds && cx.def.result.named_values().is_some() {
+        maps::walk(cx, walk)?;
+    }
     if let Some(line) = iterator(cx, walk, scope)? {
         out.push(line);
         return Ok(());
     }
     let (item, inner) = walk.bind(cx, scope)?;
-    let builds = builds(cx, walk, walk.step);
     if builds {
         out.push(format!("let mut out = {}::new();", container(cx)));
     }
@@ -123,7 +134,7 @@ pub(super) fn body(
 }
 
 /// Whether `term` is `[]` or `""`.
-fn nothing(term: &Term) -> bool {
+pub(super) fn nothing(term: &Term) -> bool {
     match term {
         Term::List(items) => items.is_empty(),
         Term::Text(text) => text.is_empty(),

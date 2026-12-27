@@ -154,6 +154,8 @@ def compare(n):
 
 POINTER = ["ptr (ptr)", "%p: !llvm.ptr", "ptr"]
 """A function from an address to an address."""
+READER = ["i64 (ptr)", "%p: !llvm.ptr", "ptr"]
+"""A function from an address to a number."""
 RMW = ["i64 (ptr, i64)", "%p: !llvm.ptr, %v: i64", "ptr,i64"]
 """A pointer and the value an atomicrmw combines into it."""
 
@@ -166,7 +168,8 @@ def atomic(n):
 def copied_cases():
     """An argument passed as a copy: the callee may write to it and the caller must not see that."""
     reason = "an argument passed as a copy (byval) is outside the subset"
-    each(["llvm.byval", "llvm.inalloca", "llvm.preallocated"], lambda kind: lean('%0 = "llvm.call"(%p) <{arg_attrs = [{llvm.align = 8 : i64, ' + kind + ' = i64}], ' + CALL + ', callee = @f}> : (!llvm.ptr) -> i64 ' + RET, ["i64 (ptr)", "%p: !llvm.ptr", "ptr"]), lambda kind: refused(reason, ["i64 (ptr)", "%p: !llvm.ptr", "ptr"]))
+    each(["llvm.byval", "llvm.inalloca", "llvm.preallocated"], lambda kind: lean('%0 = "llvm.call"(%p) <{arg_attrs = [{llvm.align = 8 : i64, ' + kind + ' = i64}], ' + CALL + ', callee = @f}> : (!llvm.ptr) -> i64 ' + RET, READER), lambda _: refused(reason, READER))
+    expect(join(mapList([Ir.ArrayAttr(data=[Ir.UnitAttr()]), Ir.UnitAttr()], lambda attrs: shown(Promises.shared(promising("call", "arg_attrs", attrs)))), "|"), "|")
     kept_apart = '"llvm.func"() <{arg_attrs = [{}, {llvm.byval = i64}], function_type = !llvm.func<i64 (i64, ptr)>, sym_name = "f"}> ({ ^bb0(%a: i64, %p: !llvm.ptr): "llvm.return"(%a) : (i64) -> () }) : () -> ()'
     expect(translated(module([kept_apart]), [], False, False), "-- @f: REFUSED: " + reason + " | def fn0 : Func := ⟨[]⟩ | " + names("i64,ptr"))
 
@@ -319,6 +322,20 @@ def overflow_cases():
     expect(lean('%0 = "llvm.intr.umax"(%a, %b) : (i64, i64) -> i64 %1 = "llvm.intr.umin"(%a, %b) : (i64, i64) -> i64 ' + RET, PAIR), accepted("0, 1", [".bin 2 .umax (.int 64) 0 1", ".bin 3 .umin (.int 64) 0 1"], ret(2), PAIR))
     expect(lean(pair + '%0 = "llvm.extractvalue"(%s) : (!llvm.struct<(i64, i1)>) -> i64 ' + RET, PAIR), refused("an extractvalue without position", PAIR))
     return expect(lean(pair + '%0 = "llvm.extractvalue"(%s) <{position = array<i64>}> : (!llvm.struct<(i64, i1)>) -> i64 ' + RET, PAIR), refused("an extractvalue with empty position", PAIR))
+
+
+def aggregate_cases():
+    """A word and its flags, filled field by field from an undefined struct, and every struct that is not that."""
+    pair = "!llvm.struct<(i64, i1)>"
+    start = lambda kind, type_: '%s = "llvm.mlir.' + kind + '"() : () -> ' + type_ + " "
+    fill = lambda type_, at: '%t = "llvm.insertvalue"(%s, %a)' + at + " : (" + type_ + ", i64) -> " + type_ + " "
+    first = " <{position = array<i64: 0>}>"
+    each(["undef", "poison"], lambda kind: lean(start(kind, pair) + fill(pair, first) + '%0 = "llvm.extractvalue"(%t) <{position = array<i64: 0>}> : (' + pair + ") -> i64 " + RET, PAIR), lambda _: accepted("0, 1", [".undef 2", ".insert 3 2 0 0", ".extract 4 3 0"], ret(4), PAIR))
+    expect(lean(start("undef", pair) + fill(pair, "") + RET, PAIR), refused("an insertvalue without position", PAIR))
+    unfit = ["i64", "!llvm.struct<(i64)>", "!llvm.struct<(i64, i64)>", "!llvm.struct<(i64, i1, i8)>", "!llvm.struct<(i1, i1)>", "!llvm.struct<(ptr, i1)>", "!llvm.struct<(i64, ptr)>"]
+    each(unfit, lambda type_: lean(start("undef", type_) + RET, PAIR), lambda _: refused("an undefined value that is not a word and its flags", PAIR))
+    checked = '%s = "llvm.intr.sadd.with.overflow"(%a, %b) : (i64, i64) -> !llvm.struct<(i64, i1)> '
+    return expect(lean(checked + fill("!llvm.struct<(i64, i64)>", first) + RET, PAIR), refused("an insertvalue into something that is not a word and its flags", PAIR))
 
 
 def select_cases():
@@ -497,6 +514,7 @@ def main():
     test("integer, zero, whole-number float and address constants translate; other float and aggregate constants are refused", constant_cases)
     test("allocation, stores, loads and address arithmetic translate, with every refusal named", memory_cases)
     test("checked arithmetic, its result fields and smax translate; malformed field reads are refused", overflow_cases)
+    test("a word and its flags are filled field by field; every other undefined struct is refused", aggregate_cases)
     test("select and every modelled atomicrmw translate; other read-modify-writes are refused", select_cases)
     test("calls to defined functions, modelled externs, pointers and declared functions translate", call_cases)
     test("every terminator translates with its arguments; malformed blocks and names are refused", terminator_cases)

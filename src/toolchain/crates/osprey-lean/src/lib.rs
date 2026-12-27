@@ -10,6 +10,7 @@
 
 mod agree;
 mod c;
+mod c_lazy;
 mod c_names;
 mod c_types;
 mod cells;

@@ -44,4 +44,48 @@ def flags (a b : Int64) (on : Bool) : Bool := (a < b || on) && !(a == b) && (a >
 
 def choose (on off : Bool) (a : Int64) : Int64 := if on && !off then a else if off then 0 - a else 0
 
+-- Places where a reader could group or lay out a term differently from Lean.
+
+def helper (a b : Int64) : Int64 := a * 3 - b
+
+def callsBindTighter (a b : Int64) : Int64 := helper a b + helper b a * 2 - helper (a + 1) (b - 1)
+
+def negatedCall (a b : Int64) : Int64 := -helper a b - -a * b
+
+def notBindsTighter (a b : Int64) (on : Bool) : Bool := !on && a < b || !(on || a == b)
+
+def notOfEqual (on off : Bool) : Bool := !on == off
+
+def comparesLast (a b : Int64) : Bool := a + b * 2 == b - a || a &&& 3 == b &&& 3
+
+def mixedBits (a b c : Int64) : Int64 := a ||| b &&& c ^^^ a + b <<< 1 - c
+
+def shiftsAfterSums (a b : Int64) : Int64 := a + b <<< 2 + b
+
+def leastOfSums (a b : Int64) : Int64 := min a b + max (a + 1) b * 2 - min (max a b) 7
+
+def valueOverLines (a b : Int64) : Int64 :=
+  let sum :=
+    if a < b then a
+    else
+      b
+        - a
+  let more := sum
+    + 1
+  more * sum
+
+def letTakesRest (a b : Int64) : Int64 :=
+  let twice := a + a; twice - b * 2
+
+def elseTakesRest (a b : Int64) (on : Bool) : Int64 := if on then a else b + 1 - a * 2
+
+def danglingElse (a : Int64) (on off : Bool) : Int64 :=
+  if on then if off then a else 1 else if off then 2 else 3
+
+def chained (a b c : Int64) : Bool := a < b && b < c && !(a == c) || a >= c && c != 0
+
+/- a comment /- inside -/ another -/
+def comments (a b : Int64) : Int64 := a /- - 1 -/ - b -- - 1
+  - 2
+
 end lean.AgreeCases
