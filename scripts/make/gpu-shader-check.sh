@@ -33,6 +33,12 @@ for word in int64_t uint64_t 'INT64_C(1)' 'UINT64_C(1)'; do
   wide=$((${wide:-0} + 1))
   echo "typedef char word_is_64_bits_$wide[sizeof($word) == 8 ? 1 : -1];" >> "$work/whole"
 done
+# Eight bytes can still be a double or the wrong signedness. So each word is also a whole number of the right sign.
+for claim in '(int64_t)-1 < 0' '(uint64_t)-1 > 0' 'INT64_C(1) - 2 < 0' 'UINT64_C(1) - 2 > 0' \
+  '(int64_t)3 / 2 * 2 == 2' '(uint64_t)3 / 2 * 2 == 2' 'INT64_C(3) / 2 * 2 == 2' 'UINT64_C(3) / 2 * 2 == 2'; do
+  held=$((${held:-0} + 1))
+  echo "typedef char word_is_right_$held[($claim) ? 1 : -1];" >> "$work/whole"
+done
 compiles "$work/whole" || { cat "$work/said"; echo "ERROR: the embedded shader is not $language" >&2; exit 1; }
 
 # The check notices a word that the language lacks: without the prelude the rules have no types.

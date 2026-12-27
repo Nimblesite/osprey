@@ -17,7 +17,7 @@ asks() { local dir=$1; shift; LEAN_PATH="$dir:$shipped:$work:$lean_path" lean --
 
 # broken FOLDER: applies the patch to a copy of the source, compiles it and asks. Prints what the line above says.
 broken() {
-  local dir=$1 module before after said how
+  local dir=$1 module before after said
   shipped="$work/$(basename "$proof" .lean)" module=$(basename "$source" .lean)
   mkdir -p "$dir/$(dirname "$source")"
   [ "$(git -C "$root" apply --numstat "$patch" 2> /dev/null | cut -f3)" = "$source" ] || { echo "its break has to change $source and nothing else"; return; }
@@ -26,14 +26,12 @@ broken() {
   before=$(asks "$shipped" --answer "$input" "$module" "$function" 2> "$dir/log") || { echo "$function does not answer for $input: $(tail -1 "$dir/log")"; return; }
   after=$(asks "$dir" --answer "$input" "$module" "$function" 2> "$dir/log") || { echo "the broken $function does not answer for $input: $(tail -1 "$dir/log")"; return; }
   [ "$before" != "$after" ] || { echo "its break does not change the answer of $function for $input"; return; }
-  # The signer's own numbers come first, then the samples of every run.
-  for how in near sample; do
-    if [ "$how" = near ]; then said=$(asks "$dir" --near "$input" "$(basename "$proof" .lean)" "$function" "$theorem" 2> "$dir/log") || said=
-    else said=$(asks "$dir" "$(basename "$proof" .lean)" "$function" "$theorem"); fi
-    [ "${said%%$'\t'*}" != false ] || { printf 'false\t%s\t%s\n' "$("$root/target/release/proof-coverage" --repo "$root" code-hash "$dir/$source")" "${after%%$'\t'*}"; return; }
-  done
-  [ -n "$said" ] || { echo "the theorem says nothing of $function"; return; }
-  echo "Lean finds no input for which the theorem is false on the broken code"
+  # Only the signer's own numbers count. A sample could make a theorem false that says nothing for an ordinary one, such as one
+  # about 5 alone, and hide that behind the ordinary number of the signature.
+  said=$(asks "$dir" ${input:+--near "$input"} "$(basename "$proof" .lean)" "$function" "$theorem" 2> "$dir/log") || said=
+  [ "${said%%$'\t'*}" != false ] || { printf 'false\t%s\t%s\n' "$("$root/target/release/proof-coverage" --repo "$root" code-hash "$dir/$source")" "${after%%$'\t'*}"; return; }
+  [ -n "$said" ] || { echo "Lean cannot work out what the theorem says of $function for $input: $(tail -1 "$dir/log")"; return; }
+  echo "the theorem stays true on the broken code for the signature's own input $input"
 }
 
 # one NUMBER: the signature on that line of the list.

@@ -1,8 +1,8 @@
 //! The note that a proof file opens with while one of its theorems does not count
 //! [PROOF-GUARD-KIND]. There is one for each thing that such a file can be, so a
 //! file over code that is generated, or about emitted IR, is not called a file
-//! that only explains. A note raises no score: every one of them says that
-//! something in the file does not count.
+//! that only explains. No theorem in a file with a note counts:
+//! the build fails on one that does, so a note raises no score.
 
 use crate::gates::read;
 use crate::manifest::{self, Entry};

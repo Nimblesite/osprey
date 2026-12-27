@@ -258,17 +258,70 @@ partial def inputsOf (theirs : Name → Bool) (type : Expr) (found : Expr → Me
       if let some opened ← delta? claim then return here ++ (← inputsOf theirs opened.headBeta found)
     return here
 
+/-- Whether `e` leads to a function of `code`, through the definitions of the proof files if need be. -/
+partial def leadsTo (env : Environment) (code theirs : Name → Bool) (e : Expr) : Bool := visit e.getUsedConstants.toList {}
+where
+  visit : List Name → NameSet → Bool
+    | [], _ => false
+    | name :: rest, seen =>
+      code name || if seen.contains name || !theirs name then visit rest seen
+        else visit (((env.find? name).bind (·.value?)).elim [] (·.getUsedConstants.toList) ++ rest) (seen.insert name)
+
+/-- Whether one part of `e` speaks of the code and one beside it doesn't, where only one of the two has to hold or is ever
+reached: `9 ≤ n ∨ …`, `if n < 9 then … else True`, a `match` with an idle case, or a denied `n < 9 ∧ …`. -/
+def oneSided (env : Environment) (speaks : Expr → Bool) (e : Expr) : Bool := Id.run do
+  let mixed := fun (parts : List Expr) => parts.any speaks && !parts.all speaks
+  let both := fun (part : Expr) => (part.isAppOfArity ``And 2 || part.isAppOfArity ``and 2) && mixed part.getAppArgs.toList
+  let some head := e.getAppFn.constName? | return false
+  let given := e.getAppArgs.toList
+  if [``Or, ``or, ``ite, ``dite, ``cond].contains head then return mixed (given.drop (given.length - 2))
+  if [``Not, ``not].contains head then return given.any fun part => (part.find? both).isSome
+  if head == ``Eq && given.any (fun part => part.isConstOf ``false || part.isConstOf ``False) then return given.any fun part => (part.find? both).isSome
+  if let some shape := Match.Extension.getMatcherInfo? env head then
+    return mixed ((given.drop shape.getFirstAltPos).take shape.numAlts)
+  return (isCasesOnRecursor env head || (env.find? head).any (· matches .recInfo _)) && speaks e
+
+/-- [PROOF-GUARD-ASSUMES] The parts of `type` that take something for granted without saying so. `inputsOf` has the assumptions
+that stand in front of a claim; one can also stand inside it, in a definition of the proof files, behind `id` or beside `↔ True`. -/
+partial def unsaid (env : Environment) (code theirs : Name → Bool) (type : Expr) : MetaM (List Expr) := do
+  let speaks := leadsTo env code theirs
+  let found ← IO.mkRef ([] : List Expr)
+  let seen ← IO.mkRef ({} : NameSet)
+  let rec look (e : Expr) : MetaM Unit := Meta.forEachExpr' e fun part => do
+    let before ← match part with
+      | .forallE _ domain body _ => if speaks body then isProp domain else pure false
+      | _ => pure false
+    if before || oneSided env speaks part then
+      found.modify (part :: ·)
+      return false
+    if let .const name _ := part then
+      if theirs name && !(← seen.get).contains name then
+        seen.modify (·.insert name)
+        if let some value := (env.find? name).bind (·.value?) then if speaks value then look value
+    return true
+  let rec claims (type : Expr) : MetaM Unit := forallTelescope type fun _ claim => do
+    if claim.isAppOfArity ``And 2 then claims claim.appFn!.appArg!; claims claim.appArg!
+    else if claim.getAppFn.constName?.any theirs then
+      match ← delta? claim with
+      | some opened => claims opened.headBeta
+      | none => look claim
+    else look claim
+  claims type
+  return (← found.get).reverse
+
 /-- [PROOF-GUARD-ASSUMES] Each assumption of `info`: its name, what it says, and what makes it true. The comment names that on a
 line `Given <name>: <theorem, or path#function>`. An assumption that a function of `code` answers `true` names that function.
-`theirs` are the definitions of the proof files. -/
+One inside the claim has the name `claim`. `theirs` are the definitions of the proof files. -/
 def assumes (env : Environment) (code theirs : Name → Bool) (info : ConstantInfo) : IO (List (List String)) :=
-  core env <| MetaM.run' <| inputsOf theirs info.type fun input => do
+  core env <| MetaM.run' <| do
+  let line := fun (text : Format) => " ".intercalate (((toString text).splitToList Char.isWhitespace).filter (· != ""))
+  let inside ← (← unsaid env code theirs info.type).mapM fun part => return ["claim", line (← ppExpr part), (← told env info.name ["Given claim:"]).getD ""]
+  return (← inputsOf theirs info.type fun input => do
     let kind ← inferType input
     unless (← isProp kind) || (← narrows env theirs kind) do return none
     let name := toString (← input.fvarId!.getUserName).eraseMacroScopes
     let check := kind.eq?.bind fun (_, left, right) => if right.isConstOf ``true then left.getAppFn.constName?.filter code else none
-    let says := " ".intercalate (((toString (← ppExpr kind)).splitToList Char.isWhitespace).filter (· != ""))
-    return some [name, says, (← told env info.name [s!"Given {name}:"]).getD (check.elim "" toString)]
+    return some [name, line (← ppExpr kind), (← told env info.name [s!"Given {name}:"]).getD (check.elim "" toString)]) ++ inside.eraseDups
 
 /-- Whether an assumption pins a number to a value somebody chose: `n = 5`, or `n ∈ [1, 3, 5]`. -/
 def pins (assumption : Expr) : MetaM Bool := do
