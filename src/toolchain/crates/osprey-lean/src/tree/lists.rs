@@ -79,7 +79,7 @@ impl Walk<'_> {
             .item(cx)
             .ok_or_else(|| refused(cx.def, "`[]` takes apart what is no list"))?;
         let Some(name) = binder(self.first, self.step) else {
-            return cx.pattern(scope, self.first, &item, Held::Part, self.step);
+            return cx.inner(scope, self.first, &item, Held::Part, self.step);
         };
         let scope = match self.first {
             Pattern::Name(first) => scope.with(first, item, Held::Part),
