@@ -153,6 +153,7 @@ fn location(line: &str) -> &str {
         .map_or("", |at| line.get(at..).unwrap_or_default())
 }
 
+// overwatch:ignore this is the line the owned-slot prologue emits for its first slot, and the frame is registered right after it
 fn attach(lines: Vec<String>, prologue: &[String]) -> Vec<String> {
     let first = lines
         .iter()
