@@ -58,6 +58,13 @@ compiled_proofs() {
 }
 measure() { "$release/proof-coverage" --repo "$root" "$@" > /dev/null; }
 
+# Two runs in one checkout delete each other's evidence.
+runner="$root/target/score-run.pid"
+if [ -f "$runner" ] && kill -0 "$(cat "$runner")" 2> /dev/null; then
+  echo "A run is going on in this checkout already (process $(cat "$runner")). Wait for it, or measure in another clone." >&2
+  exit 1
+fi
+mkdir -p "$root/target" && echo $$ > "$runner"
 bash run-id.sh --start || exit 1
 mkdir -p "$logs"
 trap table EXIT
