@@ -33,7 +33,7 @@ translate() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
   import_ir "$ir" "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedArcCodegenMod relabel foe pairUp span elements lastUses paths pick wrapped literals errors find divide borrows takes detailed told verdict updates wide stores linkText heldText missing tagger joiner folded closures pickOne runWith returned nameWhen boxOf grown gather choose vetted verdictOf captures deepest reasonOf partsOfWholes partsOnOnePath __closure_fn_ > "$dir/EmittedArcCodegenMod.lean"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedArcCodegenMod relabel foe pairUp span elements lastUses paths pick wrapped literals errors find divide borrows takes detailed told verdict updates wide stores linkText heldText missing tagger joiner folded closures pickOne runWith returned nameWhen boxOf grown gather choose vetted verdictOf captures deepest reasonOf partsOfWholes partsOnOnePath __closure_fn_ osp.CursorMath.outside.i64 > "$dir/EmittedArcCodegenMod.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedArcCodegenMod.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedArcCodegenMod.lean" >&2
     return 1
@@ -45,7 +45,7 @@ prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/$2.
 
 if [[ $part != mutants ]]; then
   translate "$out/emitted.ll" "$out/emitted"
-  grep -m1 'Translated 61 of ' "$out/emitted/EmittedArcCodegenMod.lean"
+  grep -m1 'Translated 62 of ' "$out/emitted/EmittedArcCodegenMod.lean"
   spawn prove_module "$out/emitted" EmittedArcCodegen
   spawn prove_module "$out/emitted" EmittedArcCodegenStrings
   await_all

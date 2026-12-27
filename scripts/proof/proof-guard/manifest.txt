@@ -27,6 +27,8 @@ src/toolchain/compiler/runtime/arc_count.lean | source | src/toolchain/compiler/
 src/toolchain/benchmarks/proof/tools/ArcCountProofs.lean | proof | src/toolchain/compiler/runtime/arc_count.lean | _test_arc_count_proofs
 src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean | source | src/toolchain/crates/osprey-codegen/src/arithmetic/checked.rs |
 src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean | source | src/toolchain/crates/osprey-codegen/src/arithmetic/checked.rs |
+src/toolchain/crates/osprey-codegen/src/list_cursor/cursor_math.lean | source | src/toolchain/crates/osprey-codegen/src/list_cursor.rs |
+src/toolchain/benchmarks/proof/tools/ListCursorMathProofs.lean | proof | src/toolchain/crates/osprey-codegen/src/list_cursor/cursor_math.lean | _test_list_cursor_math_proofs
 src/toolchain/benchmarks/proof/tools/llvm_ops.lean | lemmas | llvm_ops | _test_checked_math_proofs
 src/toolchain/benchmarks/proof/tools/CheckedMathProofs.lean | proof | src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean | _test_checked_math_proofs
 src/toolchain/benchmarks/proof/tools/ExactArithmeticProofs.lean | proof | src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean | _test_exact_arithmetic_proofs
