@@ -4,6 +4,8 @@ description: Picks and claims the next Osprey work item from docs/plans and GitH
 argument-hint: "easy | hard"
 ---
 
+🚨 **[INVARIANT: WHAT MAKES A PROOF REAL](../../../docs/specs/tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-)** 🚨
+
 # Choose work item
 
 `/choose-work-item easy` or `/choose-work-item hard`. With no argument, use `hard`.

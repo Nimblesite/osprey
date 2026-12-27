@@ -30,7 +30,8 @@ function collectSpecs() {
 }
 
 function titleOf(content, file) {
-  const heading = content.match(/^# (.+)$/m);
+  // A warning banner above the title is a heading too: the title is the first one without its sign.
+  const heading = content.match(/^# (?![🚨✅❌⛔])(.+)$/mu);
   if (!heading) throw new Error(`Specification has no title: ${file}`);
   return heading[1].replace(/\s*[—-]?\s*\[.*?\]\s*$/, '').trim();
 }

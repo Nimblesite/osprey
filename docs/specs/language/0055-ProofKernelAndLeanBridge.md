@@ -1,3 +1,5 @@
+🚨 **[INVARIANT: WHAT MAKES A PROOF REAL](../tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-)** 🚨
+
 # Proof kernel and Lean bridge [PROOF-KERNEL-SPEC]
 
 The trusted kernel that dependent disciplines share, and the bridge that lets Osprey check proofs written in Lean. What dependent types are, why they sit beside Hindley-Milner rather than inside it, and which disciplines exist today is [spec 0049](0049-DependentTypesAndProofs.md); how a discipline plugs in is [spec 0050](0050-TypeDisciplines.md). Delivery of the Lean-compatible target and the Mathlib port: [the proof plan](../../plans/proofs/proof-kernel-lean-bridge-and-mathlib.md).

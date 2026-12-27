@@ -1,3 +1,5 @@
+🚨 **[INVARIANT: WHAT MAKES A PROOF REAL](../tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-)** 🚨
+
 # Targets [TARGET]
 
 Status: specified; only the AST model ([TARGET-STAGES-MODELS]) is built. Delivery is tracked in [the targets plan](../../plans/targets/compile-targets-and-code-generation.md#target-model-and-emitters-target-plan) and [the soft-coded IR plan](../../plans/targets/soft-coded-ir-and-verified-emitters.md). The full comptime soft-coded IR architecture, typed lowering hooks, and mandatory output formal verification gate are specified in [Soft-Coded Output IR (`[SOFT-IR]`)](SoftCodedIR.md). The choice of toolkits is argued in [WASM-TARGET-DIRECT-WHY](0022-WebAssemblyTarget.md#why-direct-wasm-wasm-target-direct-why).

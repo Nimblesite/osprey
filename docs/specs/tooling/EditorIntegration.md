@@ -1,3 +1,5 @@
+🚨 **[INVARIANT: WHAT MAKES A PROOF REAL](ProofGuard.md#-invariant-what-makes-a-proof-real-)** 🚨
+
 # Editor integration and distribution
 
 The corresponding LanguageServerAndEditors contract is [here](0020-LanguageServerAndEditors.md).
