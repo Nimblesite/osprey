@@ -36,11 +36,13 @@ open Int64Facts
 inductive Event where
   | put (value : Int64)
   | take
+  deriving DecidableEq
 
 /-- What the runtime answers: whether the value went in, or the value that came out, if any. -/
 inductive Answer where
   | put (stored : Bool)
   | took (value : Option Int64)
+  deriving DecidableEq
 
 /-- What `channel_put` and `channel_take` answer to each event of a list. -/
 def answers (buffer : Buffer) : List Event → List Answer
@@ -70,6 +72,22 @@ def queueAnswers (capacity : Int) (queue : List Int64) : List Event → List Ans
   | event :: rest =>
     (queueStep capacity queue event).2 :: queueAnswers capacity (queueStep capacity queue event).1 rest
 
+/-- What every buffer that a channel can reach looks like (`reachable_buffer_in_range`): a capacity that
+    `channel_create` allows, a front cell inside the buffer, a count between nothing and the capacity, and the
+    back cell `count` cells on from the front, round the end. -/
+def InRange (buffer : Buffer) : Prop :=
+  1 ≤ buffer.capacity.toInt ∧ buffer.capacity.toInt ≤ 2147483647 ∧
+  0 ≤ buffer.head.toInt ∧ buffer.head.toInt < buffer.capacity.toInt ∧
+  0 ≤ buffer.count.toInt ∧ buffer.count.toInt ≤ buffer.capacity.toInt ∧
+  buffer.tail.toInt = (if buffer.capacity.toInt ≤ buffer.head.toInt + buffer.count.toInt
+    then buffer.head.toInt + buffer.count.toInt - buffer.capacity.toInt else buffer.head.toInt + buffer.count.toInt)
+
+/-- The values a buffer holds, the one that has waited longest first: `count` cells from the front, round the end. -/
+def contents (buffer : Buffer) : List Int64 :=
+  (List.range buffer.count.toInt.toNat).map fun (waited : Nat) =>
+    buffer.cells (Int64.ofInt (if buffer.capacity.toInt ≤ buffer.head.toInt + (waited : Int)
+      then buffer.head.toInt + (waited : Int) - buffer.capacity.toInt else buffer.head.toInt + (waited : Int)))
+
 -- ============================================================================
 -- What each rule answers, as numbers
 -- ============================================================================
@@ -78,7 +96,7 @@ private theorem most : (2147483647 : Int64).toInt = 2147483647 := by decide
 private theorem eight : (8 : Int64).toInt = 8 := by decide
 
 /-- `n` cells on from the start of the buffer, round its end once. -/
-private def wrap (capacity n : Int) : Int := if capacity ≤ n then n - capacity else n
+def wrap (capacity n : Int) : Int := if capacity ≤ n then n - capacity else n
 
 private theorem wrap_cases (capacity n : Int) :
     (capacity ≤ n ∧ wrap capacity n = n - capacity) ∨ (n < capacity ∧ wrap capacity n = n) := by
@@ -250,6 +268,44 @@ private theorem run_holds {buffer : Buffer} {queue : List Int64} (inv : Holds bu
       obtain ⟨after, kept, same⟩ := more (take_keeps inv).1
       exact ⟨after, kept, same.trans (take_capacity buffer)⟩
 
+private theorem back (n : Int) (inside : -2 ^ 63 ≤ n ∧ n < 2 ^ 63) : (Int64.ofInt n).toInt = n := by
+  rw [Int64.toInt_ofInt, bmod_fits (by unfold Fits; omega)]
+
+private theorem contents_length (buffer : Buffer) : (contents buffer).length = buffer.count.toInt.toNat := by
+  unfold contents; rw [List.length_map, List.length_range]
+
+private theorem contents_at (buffer : Buffer) (at_ : Nat) (inside : at_ < buffer.count.toInt.toNat) :
+    (contents buffer)[at_]? =
+      some (buffer.cells (Int64.ofInt (wrap buffer.capacity.toInt (buffer.head.toInt + at_)))) := by
+  unfold contents wrap; rw [List.getElem?_map, List.getElem?_range inside]; rfl
+
+private theorem holds_contents {buffer : Buffer} (range : InRange buffer) : Holds buffer (contents buffer) := by
+  obtain ⟨c1, c2, h1, h2, n1, n2, tail⟩ := range
+  have size := contents_length buffer
+  refine ⟨⟨c1, c2⟩, ⟨h1, h2⟩, by rw [size]; omega, by rw [size]; omega, ?_, ?_⟩
+  · rw [size, tail, wrap]; simp only [Int.toNat_of_nonneg n1]
+  · intro at_ slot inside names
+    rw [size] at inside
+    have same : slot = Int64.ofInt (wrap buffer.capacity.toInt (buffer.head.toInt + at_)) := by
+      rw [← names]; exact (Int64.ofInt_toInt slot).symm
+    rw [same]; exact contents_at buffer at_ inside
+
+private theorem holds_unique {buffer : Buffer} {queue : List Int64} (inv : Holds buffer queue) :
+    InRange buffer ∧ contents buffer = queue := by
+  obtain ⟨capacity, head, count, fits, tail, cells⟩ := inv
+  refine ⟨⟨capacity.1, capacity.2, head.1, head.2, by omega, by omega, by rw [tail, count, wrap]⟩, ?_⟩
+  have size : (contents buffer).length = queue.length := by rw [contents_length, count]; omega
+  apply List.ext_getElem? 
+  intro at_
+  by_cases inside : at_ < queue.length
+  · have here := wrap_cases buffer.capacity.toInt (buffer.head.toInt + at_)
+    have found := cells at_ (Int64.ofInt (wrap buffer.capacity.toInt (buffer.head.toInt + at_))) inside
+      (back _ (by omega))
+    rw [found]
+    have mine : at_ < buffer.count.toInt.toNat := by omega
+    exact contents_at buffer at_ mine
+  · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by omega)]
+
 -- ============================================================================
 -- What a channel's buffer is for
 -- ============================================================================
@@ -297,5 +353,73 @@ theorem buffer_holds_every_cell (capacity : Int64) (ok : capacityOk capacity = t
   have range := (capacity_iff capacity).mp ok
   unfold bufferBytes
   rw [toInt_mul (by unfold Fits; rw [eight]; omega), eight]; omega
+
+/-- Given ok: src/toolchain/compiler/runtime/fiber_channels.h#channel_create
+    Whatever puts and takes reach a new channel's buffer, it stays in range: the back cell is `count` cells on from
+    the front, round the end, and nothing else is ever stored in its numbers.
+    If this is false: the buffer's numbers drift apart, and a later put overwrites a value that waits or a later
+    take reads a cell that holds none. -/
+theorem reachable_buffer_in_range (capacity : Int64) (ok : capacityOk capacity = true) (cells : Int64 → Int64)
+    (events : List Event) : InRange (run (fresh capacity cells) events) := by
+  obtain ⟨queue, inv, _⟩ := run_holds (holds_fresh ok cells) events
+  exact (holds_unique inv).1
+
+/-- Given range: reachable_buffer_in_range
+    One put, from any buffer a channel can reach: it is accepted exactly when fewer values wait than the capacity,
+    it then adds its value behind every value that waits and changes none of them, and otherwise it changes nothing
+    that waits. The buffer stays in range.
+    If this is false: a put is refused while there is room or accepted when there is none, lands anywhere but at
+    the back, or damages a value that waits. -/
+theorem put_adds_at_the_back (buffer : Buffer) (value : Int64) (range : InRange buffer) :
+    InRange (put buffer value) ∧
+      accepts buffer = decide (buffer.count.toInt < buffer.capacity.toInt) ∧
+      contents (put buffer value) =
+        (if buffer.count.toInt < buffer.capacity.toInt then contents buffer ++ [value] else contents buffer) := by
+  have inv := holds_contents range
+  obtain ⟨kept, _⟩ := put_keeps inv value
+  obtain ⟨after, same⟩ := holds_unique kept
+  have size : ((contents buffer).length : Int) = buffer.count.toInt := by
+    rw [contents_length]; exact Int.toNat_of_nonneg range.2.2.2.2.1
+  refine ⟨after, ?_, ?_⟩
+  · by_cases room : buffer.count.toInt < buffer.capacity.toInt
+    · simp [room, (room_iff buffer).mpr room]
+    · have no : accepts buffer = false := Bool.eq_false_iff.mpr fun yes => room ((room_iff buffer).mp yes)
+      simp [room, no]
+  · rw [same]; simp only [queueStep, size]
+    split <;> rfl
+
+/-- Given range: reachable_buffer_in_range
+    One take, from any buffer a channel can reach: it gets a value exactly when one waits, that value is the one
+    that has waited longest, and what is left is every other value in the same order. The buffer stays in range.
+    If this is false: a take gets a value from an empty buffer or none from one that holds some, gets a value out
+    of turn, or loses or reorders the values that stay. -/
+theorem take_removes_the_front (buffer : Buffer) (range : InRange buffer) :
+    InRange (take buffer) ∧
+      nonEmpty buffer = decide (0 < buffer.count.toInt) ∧
+      contents buffer = (if 0 < buffer.count.toInt then front buffer :: contents (take buffer) else []) ∧
+      (buffer.count.toInt = 0 → contents (take buffer) = []) := by
+  have inv := holds_contents range
+  obtain ⟨kept, answer⟩ := take_keeps inv
+  obtain ⟨after, same⟩ := holds_unique kept
+  have size : ((contents buffer).length : Int) = buffer.count.toInt := by
+    rw [contents_length]; exact Int.toNat_of_nonneg range.2.2.2.2.1
+  refine ⟨after, ?_, ?_, ?_⟩
+  · by_cases some : 0 < buffer.count.toInt
+    · simp [some, (value_iff buffer).mpr some]
+    · have no : nonEmpty buffer = false := Bool.eq_false_iff.mpr fun yes => some ((value_iff buffer).mp yes)
+      simp [some, no]
+  · cases held : contents buffer with
+    | nil => rw [held] at size; simp at size; simp [← size]
+    | cons first rest =>
+      rw [held] at size answer same
+      simp only [List.length_cons] at size
+      have some : 0 < buffer.count.toInt := by omega
+      simp only [queueStep, (value_iff buffer).mpr some, if_true] at answer same
+      have got : front buffer = first := by injection answer with eq; injection eq
+      simp [some, got, same]
+  · intro none
+    cases held : contents buffer with
+    | nil => rw [held] at same; simpa [queueStep] using same
+    | cons first rest => rw [held] at size; simp only [List.length_cons] at size; omega
 
 end runtime.ChannelRulesProofs
