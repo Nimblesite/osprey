@@ -18,7 +18,14 @@ const KEYWORDS: &[&str] = &[
 ];
 
 /// The functions the generated module may write beside the definitions.
-const HELPERS: &[&str] = &["lean_min", "lean_max", "lean_div"];
+const HELPERS: &[&str] = &[
+    "lean_min",
+    "lean_max",
+    "lean_div",
+    "lean_shl",
+    "lean_shr",
+    "lean_signed",
+];
 
 /// A Lean name in Rust's spelling: `alignedFits` is `aligned_fits`.
 pub(crate) fn spelled(name: &str) -> String {
