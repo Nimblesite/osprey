@@ -31,8 +31,8 @@ modules() {
 # unproven PROOF REASON: this is the answer about the proof file.
 unproven() { printf 'failed\t%s\n' "${2//$'\t'/ }" > "$answers/$1.answer"; }
 
-# source_of MODULE: the Lean source of shipped code by that name, if the manifest has one.
-source_of() { awk -F' [|] ' -v file="/$1.lean" '$2 == "source" && substr($1, length($1) - length(file) + 1) == file { print $1; exit }' "$guard/manifest.txt"; }
+# source_of MODULE: the Lean source of shipped code by that name, or of lemmas that one imports, if the manifest has one.
+source_of() { awk -F' [|] ' -v file="/$1.lean" '($2 == "source" || $2 == "lemmas") && substr($1, length($1) - length(file) + 1) == file { print $1; exit }' "$guard/manifest.txt"; }
 
 # prove MODULE FOLDER: a proof file or a source, after everything of ours that it imports, checked by Lean with the modules in FOLDER.
 prove() {

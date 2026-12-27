@@ -1,7 +1,7 @@
 --- a/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
 +++ b/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
-@@ -224,5 +224,5 @@
-     (owners : List (String × String)) (places : List Place) (constructor : String) (field : Ty) : Bool :=
+@@ -215,5 +215,5 @@
+     (owners : Map String none) (places : List Place) (constructor : String) (field : Ty) : Bool :=
    let reached := reach written owners [] (takenBy parameters places field)
 -  reached.contains (owner written owners constructor) || reached.contains "any"
 +  reached.contains (owner written owners constructor)

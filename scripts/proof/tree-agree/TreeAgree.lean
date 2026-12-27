@@ -1,4 +1,5 @@
 import Lean
+import sorted_map
 /-! [MATH-CODE-TREE-AGREES] Writes the Rust program that asks the Rust generated from a tree source what Lean answers.
 
 `#tree_agree MODULE to FILE renaming "Lean=Rust,…"` samples inputs for every definition of MODULE, has Lean compute each
@@ -6,14 +7,14 @@ answer, and writes a `main` that calls the generated function on the same inputs
 parameters come from Lean's environment, never from the generator's own reading of the source: where the two differ, the
 Rust does not compile or does not agree.
 
-`List (String × T)` is a map in Rust. A list that a map can hold is sorted by name and holds each name once, and what a map
-says is what `lookup` finds: the first entry of each name. An answer is compared as that map. -/
+`Map T none` is a `BTreeMap` in Rust. Lean's answer is written down in the order it has, and the Rust that reads it stops
+when that is not the order of a `BTreeMap`. With `unsorted` or `repeated` keys the samples are entries that no `Map` holds:
+Lean has to refuse each one, and the run says how many it refused. -/
 open Lean Meta Elab Command
 
 namespace TreeAgree
 
-/-- What the lists that become maps look like. Rust can only be handed a sorted one; the others show which definitions
-depend on that. -/
+/-- In what order the entries of a map are given to Lean. It takes only the first. -/
 inductive Keys where | sorted | unsorted | repeated
 deriving BEq
 
@@ -37,7 +38,7 @@ def mixed (seed i : Nat) : Nat :=
   (h ^^^ (h >>> 31)) * 2685821657736338717 % 18446744073709551616 >>> 9
 
 def words : Array Nat := #[0, 1, 2, 3, 7, 4294967294, 4294967295]
-def texts : Array String := #["a", "b", "any", "", "B", "a b", "9", "10", "é"]
+def texts : Array String := #["a", "b", "any", "", "B", "a b", "9", "10", "é", "\uffff", "𝒳"]
 
 inductive Shape where
   | word | flag | text
@@ -52,11 +53,8 @@ def shape (type : Expr) : MetaM Shape := do
   | (``UInt32, _) => return .word
   | (``Bool, _) => return .flag
   | (``String, _) => return .text
-  | (``List, #[item]) =>
-    let inner ← whnfR item
-    match inner.getAppFnArgs with
-    | (``Prod, #[name, value]) => return if (← whnfR name).isConstOf ``String then .map value else .list item
-    | _ => return .list item
+  | (``List, #[item]) => return .list item
+  | (``Map, #[value, _]) => return .map value
   | (``Option, #[item]) => return .option item
   | (``Prod, #[a, b]) => return .pair a b
   | (name, _) => match (← getEnv).find? name with
@@ -66,16 +64,32 @@ def shape (type : Expr) : MetaM Shape := do
 def fields (made : Name) : MetaM (Array (Name × Expr)) := do
   forallTelescope (← getConstInfo made).type fun all _ => all.mapM fun x => return (← x.fvarId!.getUserName, ← inferType x)
 
-/-- The entries as a map holds them: the first of each name, by name. -/
-def asMap (entries : List (String × α)) : List (String × α) :=
+/-- The entries in the order of their names, the first of each name. -/
+def sorted (entries : List (String × α)) : List (String × α) :=
   let first := entries.foldl (fun kept entry => if kept.any (·.1 == entry.1) then kept else kept ++ [entry]) []
   (first.toArray.qsort fun a b => a.1 < b.1).toList
 
 def keyed (cfg : Cfg) (entries : List (String × Expr)) : List (String × Expr) :=
   match cfg.keys with
-  | .sorted => asMap entries
-  | .unsorted => (asMap entries).reverse
+  | .sorted => sorted entries
+  | .unsorted => (sorted entries).reverse
   | .repeated => entries ++ entries.take 1
+
+/-- What Lean says of entries that no `Map` holds: `sample` stops with this. -/
+def noMap : String := "no `Map` holds these entries"
+
+/-- The `Map` of `entries` as they are. Lean's kernel decides for each whether it may stand there. -/
+def mapOf (value : Expr) (entries : List (String × Expr)) : MetaM Expr := do
+  let name := mkConst ``String
+  let after := fun (last : String) => mkAppOptM ``some #[name, mkStrLit last]
+  let start ← mkAppOptM ``none #[name]
+  let befores ← entries.mapM fun (last, _) => after last
+  let last := befores.getLast?.getD start
+  (entries.zip (start :: befores)).foldrM (init := mkApp2 (mkConst ``Map.empty) value last) fun ((key, held), before) rest => do
+    let behind ← mkDecide (mkApp2 (mkConst ``Behind) before (mkStrLit key))
+    unless (← ofExceptKernelException (Kernel.whnf (← getEnv) {} behind)).isConstOf ``true do throwError noMap
+    let proof ← mkDecideProof (mkApp2 (mkConst ``Behind) before (mkStrLit key))
+    return mkAppN (mkConst ``Map.entry) #[value, before, mkStrLit key, held, proof, rest]
 
 /-- A value of `type`. Below `deep` levels it holds as little as its type allows. -/
 partial def sample (cfg : Cfg) (type : Expr) (seed deep : Nat) : MetaM Expr := do
@@ -89,8 +103,7 @@ partial def sample (cfg : Cfg) (type : Expr) (seed deep : Nat) : MetaM Expr := d
   | .list item => mkListLit item (← (List.range size).mapM (part item))
   | .map value =>
     let entries ← (List.range size).mapM fun i => return (texts[mixed seed (i + 50) % texts.size]!, ← part value i)
-    mkListLit (← mkAppM ``Prod #[mkConst ``String, value])
-      (← (keyed cfg entries).mapM fun (name, value) => mkAppM ``Prod.mk #[mkStrLit name, value])
+    mapOf value (keyed cfg entries)
   | .option item => if size == 0 then mkAppOptM ``none #[item] else mkAppM ``some #[← part item 0]
   | .pair a b => mkAppM ``Prod.mk #[← part a 0, ← part b 1]
   | .function _ to => throwError "a function that answers {to} is an argument only"
@@ -121,6 +134,15 @@ partial def listed (value : Expr) : MetaM (List Expr) := do
   | (``List.nil, _) => return []
   | _ => throwError "no list: {value}"
 
+/-- The entries of a map, in the order Lean has them. -/
+partial def entriesOf (value : Expr) : MetaM (List (String × Expr)) := do
+  match (← whnfR value).getAppFnArgs with
+  | (``Map.entry, #[_, _, name, value, _, rest]) =>
+    let .lit (.strVal name) ← whnfR name | throwError "no name: {name}"
+    return (name, value) :: (← entriesOf rest)
+  | (``Map.empty, _) => return []
+  | _ => throwError "no map: {value}"
+
 def number (value : Expr) : MetaM Nat := do
   let some n ← evalNat (← whnfD (← mkAppM ``UInt32.toNat #[value])) | throwError "no word: {value}"
   return n
@@ -137,12 +159,8 @@ partial def rustValue (cfg : Cfg) (type value : Expr) : MetaM String := do
     | _ => throwError "no text: {value}"
   | .list item => return s!"vec![{", ".intercalate (← (← listed value).mapM (rustValue cfg item))}]"
   | .map held =>
-    let entries ← (← listed value).mapM fun entry => do
-      let (``Prod.mk, #[_, _, name, value]) := (← whnfR entry).getAppFnArgs | throwError "no pair: {entry}"
-      let .lit (.strVal name) ← whnfR name | throwError "no name: {name}"
-      return (name, value)
-    let shown ← (asMap entries).mapM fun (name, value) => return s!"({quoted name}, {← rustValue cfg held value})"
-    return s!"BTreeMap::from([{", ".intercalate shown}])"
+    let shown ← (← entriesOf value).mapM fun (name, value) => return s!"({quoted name}, {← rustValue cfg held value})"
+    return s!"in_order(vec![{", ".intercalate shown}])"
   | .option item => match (← whnfR value).getAppFnArgs with
     | (``some, #[_, value]) => return s!"Some({← rustValue cfg item value})"
     | _ => return "None"
@@ -199,6 +217,20 @@ def definitions (module : Name) : MetaM (List Name) := do
     forallTelescope info.type fun _ result => return !(← whnfR result).isSort && !(← isProp result)
   return all.mergeSort (·.toString ≤ ·.toString)
 
+/-- A map as Lean's own term: the proofs in it are decided again. -/
+def mapExpr [ToExpr α] {before : Option String} (map : Map α before) : Expr :=
+  match map with
+  | .empty => mkApp2 (mkConst ``Map.empty) (toTypeExpr α) (toExpr before)
+  | .entry name value _ rest =>
+    let behind := mkApp2 (mkConst ``Behind) (toExpr before) (toExpr name)
+    let instance_ := mkApp2 (mkConst ``instDecidableBehind) (toExpr before) (toExpr name)
+    let proof := mkApp3 (mkConst ``of_decide_eq_true) behind instance_ (mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Bool) (mkConst ``true))
+    mkAppN (mkConst ``Map.entry) #[toTypeExpr α, toExpr before, toExpr name, toExpr value, proof, mapExpr rest]
+
+instance [ToExpr α] : ToExpr (Map α before) where
+  toExpr := mapExpr
+  toTypeExpr := mkApp2 (mkConst ``Map) (toTypeExpr α) (toExpr before)
+
 /-- What Lean's compiled code answers to each of `calls`, a few at a time: many calls on trees at once keep the compiler busy for
 minutes. -/
 unsafe def answers (calls : List Expr) : MetaM (List Expr) := do
@@ -206,17 +238,37 @@ unsafe def answers (calls : List Expr) : MetaM (List Expr) := do
   let shown ← calls.mapM fun call => mkAppM ``toExpr #[call]
   evalExpr (List Expr) (mkApp (mkConst ``List [0]) (mkConst ``Expr)) (← mkListLit (mkConst ``Expr) shown)
 
+/-- A definition about the rest of a map, asked about a whole one: what it stands behind is `none`. -/
+partial def whole (type : Expr) : MetaM Expr := do
+  match type with
+  | .forallE _ kind body .implicit => whole (body.instantiate1 (← mkAppOptM ``none #[some kind.appArg!]))
+  | .forallE name kind body info => return .forallE name kind (← whole body) info
+  | other => return other
+
+def applied (name : Name) (implicit : Nat) (given : Array Expr) : MetaM Expr := do
+  if implicit == 0 then return mkAppN (mkConst name) given
+  mkAppM name given
+
 unsafe def program (cfg : Cfg) (module : Name) (samples : Nat) : MetaM String := do
   let mut out := ""
   let mut calls := ""
+  let mut refused := 0
   for name in ← definitions module do
     let info ← getConstInfo name
-    let (types, result) ← forallTelescope info.type fun params result =>
+    let (types, result) ← forallTelescope (← whole info.type) fun params result =>
       return (← params.mapM inferType, result)
+    let implicit := info.type.getForallBinderNames.length - types.size
     let rust := spelled (last name)
-    let cases ← (List.range (if types.isEmpty then 1 else samples)).mapM fun i =>
-      types.zipIdx.mapM fun (type, place) => argument cfg type (mixed (mixed i (hash name.toString).toNat) (place + 100)) place
-    let found ← answers (cases.map fun given => mkAppN (mkConst name) (given.map (·.lean)))
+    let tried ← (List.range (if types.isEmpty then 1 else samples)).mapM fun i => do
+      try
+        return some (← types.zipIdx.mapM fun (type, place) =>
+          argument cfg type (mixed (mixed i (hash name.toString).toNat) (place + 100)) place)
+      catch why =>
+        unless (← why.toMessageData.toString) == noMap && cfg.keys != .sorted do throw why
+        return none
+    let cases := tried.filterMap id
+    refused := refused + tried.length - cases.length
+    let found ← answers (← cases.mapM fun given => applied name implicit (given.map (·.lean)))
     let blocks ← (cases.zip found).mapM fun (given, answer) => do
       let (closures, plain) := given.toList.partition (·.closure)
       let handed := ", ".intercalate ((plain ++ closures).map (·.handed))
@@ -226,6 +278,9 @@ unsafe def program (cfg : Cfg) (module : Name) (samples : Nat) : MetaM String :=
       return s!"  \{\n    {setup}\n    asked.check({(last name).quote}, {asked.quote}, {rust}({handed}), {← rustValue cfg result answer});\n  }\n"
     out := out ++ s!"fn check_{rust}(asked: &mut Asked) \{\n{String.join blocks}}\n"
     calls := calls ++ s!"  check_{rust}(&mut asked);\n"
+  if cfg.keys != .sorted then
+    if refused == 0 then throwError "every sample was a `Map`: this run says nothing about names in that order"
+    logInfo m!"Lean refuses {refused} samples: no `Map` holds names in that order"
   return out ++ s!"fn main() -> std::process::ExitCode \{\n  let mut asked = Asked::default();\n{calls}  asked.answer()\n}\n"
 
 syntax (name := treeAgree) "#tree_agree " ident ident num " to " str " renaming " str : command

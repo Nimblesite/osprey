@@ -1,6 +1,6 @@
 //! Writes the enums and functions of a tree source.
 
-use super::types::{binder, item_of, part, Cx, Held, Scope};
+use super::types::{binder, part, Cx, Held, Scope};
 use super::{lists, loops, owned, refused, Inductive, Module, Pattern, Term, TreeStyle, Ty};
 use crate::refusal::Refusal;
 use crate::rust_names::spelled;
@@ -255,7 +255,7 @@ impl Cx<'_> {
         let ty = self
             .type_of(scope, value)
             .ok_or_else(|| refused(self.def, "a `match` takes apart what does not say its type"))?;
-        if let (Some(taken), Some(item)) = (self.takes(scope, value, &ty, arms), item_of(&ty)) {
+        if let (Some(taken), Some(item)) = (self.takes(scope, value, &ty, arms), ty.item()) {
             return self.taking(scope, &taken, &item, out, body);
         }
         let (text, held) = self.taken_apart(scope, value, &ty)?;
@@ -321,10 +321,8 @@ impl Cx<'_> {
             (Pattern::Word(value), Ty::Word) => Ok((value.to_string(), scope.clone())),
             (Pattern::Bool(value), Ty::Bool) => Ok((value.to_string(), scope.clone())),
             (Pattern::Text(value), Ty::Text) => Ok((format!("{value:?}"), scope.clone())),
-            (Pattern::Empty, Ty::List(_)) if ty.named_values().is_none() => {
-                Ok(("[]".to_owned(), scope.clone()))
-            }
-            (Pattern::Cons(first, rest), Ty::List(item)) if ty.named_values().is_none() => {
+            (Pattern::Empty, Ty::List(_)) => Ok(("[]".to_owned(), scope.clone())),
+            (Pattern::Cons(first, rest), Ty::List(item)) => {
                 let (first, scope) =
                     self.inner(scope, first, item, part(held, item, false), body)?;
                 let (rest, scope) = self.pattern(&scope, rest, ty, Held::Param, body)?;

@@ -79,7 +79,7 @@ fn a_text_is_joined_and_escaped() {
 
 #[test]
 fn a_search_that_starts_again_is_a_loop_that_owns_what_it_changes() {
-    let search = "def search (links : List (String × List String)) (seen pending : List String) : List String :=\n  match pending with\n  | [] => seen\n  | name :: rest =>\n    if seen.contains name then search links seen rest\n    else match links.lookup name with\n      | some next => search links (seen ++ [name]) (rest ++ next)\n      | none => search links seen rest\ntermination_by pending.length\ndecreasing_by\n  · simp\n  all_goals sorry\n\ndef all (links : List (String × List String)) : List String := search links [] [\"any\"]\n";
+    let search = "def search (links : Map (List String) none) (seen pending : List String) : List String :=\n  match pending with\n  | [] => seen\n  | name :: rest =>\n    if seen.contains name then search links seen rest\n    else match links.lookup name with\n      | some next => search links (seen ++ [name]) (rest ++ next)\n      | none => search links seen rest\ntermination_by pending.length\ndecreasing_by\n  · simp\n  all_goals sorry\n\ndef all (links : Map (List String) none) : List String := search links [] [\"any\"]\n";
     holds(
         search,
         &[
@@ -126,40 +126,42 @@ fn an_arm_belongs_to_the_match_it_lines_up_with() {
     assert!(own.contains("_ => {\n            20"), "{own}");
 }
 
-/// `List (String × T)` is a sorted map in Rust. These keep it what Lean's list is.
+/// `Map T none` is a `BTreeMap`: Lean's type holds the names in order and each once, so the Rust has the same entries.
 #[test]
-fn a_list_of_named_values_keeps_every_name() {
-    let kept = "def renamed (to : UInt32) (entry : String × UInt32) : String × UInt32 := match entry with\n  | (name, id) =>\n    let next := to\n    if id == 0 then (name, next) else entry\n\ndef each (to : UInt32) (all : List (String × UInt32)) : List (String × UInt32) := match all with\n  | [] => []\n  | entry :: rest => renamed to entry :: each to rest\n\ndef only (id : UInt32) (all : List (String × UInt32)) : List (String × UInt32) := match all with\n  | [] => []\n  | (name, own) :: rest => if own == id then (name, own) :: only id rest else only id rest\n\ndef upto (stop : String) (all : List (String × UInt32)) : List (String × UInt32) := match all with\n  | [] => []\n  | entry :: rest => match entry with\n    | (name, id) => if name == stop then [] else (name, id) :: upto stop rest\n\ndef one (name : String) : List (String × UInt32) := [(name, 1)]\n";
+fn a_map_goes_on_with_the_names_it_has() {
+    let kept = "def each (to : UInt32) {before : Option String} (all : Map UInt32 before) : Map UInt32 before := match all with\n  | .empty => .empty\n  | .entry name id behind rest => .entry name (if id == 0 then to else id) behind (each to rest)\n\ndef held {before : Option String} (all : Map UInt32 before) : List UInt32 := match all with\n  | .empty => []\n  | .entry _ id _ rest => id :: held rest\n\ndef one (name : String) : Map UInt32 none := .entry name 1 trivial .empty\n";
     holds(
         kept,
         &[
-            "all.iter().map(|entry| renamed(to, entry)).collect()",
-            "out.extend([(name.clone(), *own)]);",
+            "fn each(to: u32, all: &BTreeMap<String, u32>) -> BTreeMap<String, u32> {",
+            "all.iter().map(|(name, id)| (name.clone(), if *id == 0 {",
+            "all.values().map(|id| *id).collect()",
             "BTreeMap::from([(name.to_owned(), 1)])",
         ],
     );
 }
 
+/// `List (String × T)` stays a list: it keeps its order and a name that is there twice.
+#[test]
+fn a_list_of_pairs_is_no_map() {
+    let pairs = "def named (id : UInt32) (names : List String) (old : List (String × UInt32)) : List (String × UInt32) := match names with\n  | [] => old\n  | name :: rest => (name, id) :: named id rest old\n\ndef twice (id : UInt32) : List (String × UInt32) := [(\"b\", id), (\"a\", id), (\"b\", 0)]\n";
+    let own = generated(pairs);
+    assert!(own.contains("-> Vec<(String, u32)> {"), "{own}");
+    assert!(
+        own.contains("vec![(\"b\".to_owned(), id), (\"a\".to_owned(), id), (\"b\".to_owned(), 0)]"),
+        "{own}"
+    );
+    assert!(!own.contains("BTreeMap"), "{own}");
+}
+
 /// Each of these once became Rust that answers something else than Lean, with nothing said.
 #[test]
 fn what_rust_would_answer_otherwise_is_refused() {
-    let named = "List (String × UInt32)";
-    let walk = |name: &str, step: &str| {
-        format!("def {name} (id : UInt32) (old : {named}) : {named} := match old with\n  | [] => []\n  | (key, own) :: rest => {step}\n")
-    };
-    let sorted = "goes on with each entry once, under the name it has";
     let cases = [
-        // Lean's `lookup` finds the first of two entries with one name, and the map keeps the last.
-        (format!("def f (id : UInt32) (old : {named}) : {named} := old ++ [(\"a\", id)]\n"), "`++` joins lists of named values"),
-        (format!("def f (id : UInt32) (old : {named}) : {named} :=\n  let all := old ++ old\n  all\n"), "`++` joins lists of named values"),
-        (format!("def f (id : UInt32) : {named} := [(\"b\", id), (\"a\", id)]\n"), "several named values in one list"),
-        (format!("def f (id : UInt32) (names : List String) : {named} := match names with\n  | [] => []\n  | name :: rest => (name, id) :: f id rest\n"), "from a list that is none"),
-        (walk("f", "(\"a\", id) :: f id rest"), sorted),
-        (walk("f", "(key, own) :: (key, id) :: f id rest"), sorted),
-        (walk("f", "[(key, own)] ++ f id rest"), sorted),
-        (walk("f", "if own == id then [(key, id)] else (key, own) :: f id rest"), sorted),
-        (walk("f", "(key, own) :: f id rest").replace("| [] => []", "| [] => [(\"z\", id)]"), sorted),
-        (["def g (id : UInt32) (entry : String × UInt32) : String × UInt32 := match entry with\n  | (name, own) => (\"a\", own)\n", &walk("f", "0 :: f id rest").replace("(key, own) ::", "entry ::").replace("0 ::", "g id entry ::")].concat(), sorted),
+        // Nothing here says that the name it puts first comes before the others.
+        ("def f (id : UInt32) (old : Map UInt32 none) : Map UInt32 none := .entry \"a\" id (by decide) old\n".to_owned(), "where `behind` is the name of a proof"),
+        ("def f (old : Map UInt32 none) : Map UInt32 none := old.put \"a\" 1\n".to_owned(), "it calls `put`"),
+        ("inductive Sort where\n  | empty\n".to_owned(), "`empty`"),
         // At each step Lean's `ids` is what is left of the list.
         ("def g (ids : List UInt32) (id : UInt32) : Bool := ids.contains id\ndef f (ids : List UInt32) : List Bool := match ids with\n  | [] => []\n  | id :: rest => g ids id :: f rest\n".to_owned(), "it reads the whole of `ids` while it walks along it"),
         // The walk took the new `seen` for the parameter it already had, and dropped it.
