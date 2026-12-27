@@ -20,6 +20,7 @@ mod model;
 mod names;
 mod read;
 mod reader;
+mod records;
 mod refusal;
 mod rust;
 mod rust_names;
@@ -108,8 +109,10 @@ impl Lean {
     /// The Osprey module, with the annotations `written` gives each definition.
     ///
     /// # Errors
-    /// A definition that holds a `UInt64`: Osprey has no unsigned word.
+    /// A definition that holds a `UInt64`, which Osprey has no word for, or a
+    /// `structure`.
     pub fn osprey(&self, written: &[Written]) -> Result<String, Refusal> {
+        self.module.without_records("Osprey")?;
         rust::osprey_can_hold(&self.module)?;
         Ok(emit::emit(&self.file, &self.module, written))
     }
@@ -118,8 +121,10 @@ impl Lean {
     /// its theorems are about ([MATH-CODE-RUST]).
     ///
     /// # Errors
-    /// A definition the Rust target cannot hold, such as one with a `Float`.
+    /// A definition the Rust target cannot hold, such as one with a `Float`,
+    /// or a `structure`.
     pub fn rust(&self) -> Result<String, Refusal> {
+        self.module.without_records("Rust")?;
         rust::emit(&self.file, &self.module)
     }
 

@@ -90,9 +90,21 @@ pub(crate) fn emit(file: &str, module: &Module) -> Result<String, Refusal> {
 }
 
 fn types(module: &Module) -> impl Iterator<Item = (&Def, Ty)> {
-    module.defs.iter().flat_map(|def| {
-        let params = def.params.iter().map(move |(_, ty)| (def, *ty));
-        params.chain(std::iter::once((def, def.result)))
+    module.defs.iter().flat_map(move |def| {
+        let params = def.params.iter().map(|(_, ty)| *ty);
+        let all = params.chain(std::iter::once(def.result));
+        all.flat_map(move |ty| parts(module, ty).into_iter().map(move |part| (def, part)))
+    })
+}
+
+/// The types of a record's fields, or the one type `ty` is.
+fn parts(module: &Module, ty: Ty) -> Vec<Ty> {
+    let Ty::Record(index) = ty else {
+        return vec![ty];
+    };
+    let record = module.records.get(index);
+    record.map_or_else(Vec::new, |record| {
+        record.fields.iter().map(|(_, ty)| *ty).collect()
     })
 }
 
@@ -136,6 +148,8 @@ fn expr_calls(expr: &Expr, callee: &str) -> bool {
         Expr::Call(name, args) => name == callee || args.iter().any(|arg| expr_calls(arg, callee)),
         Expr::Not(inner) => expr_calls(inner, callee),
         Expr::Binary(_, left, right) => expr_calls(left, callee) || expr_calls(right, callee),
+        Expr::Field(base, _) => expr_calls(base, callee),
+        Expr::Record(_, fields) => fields.iter().any(|(_, value)| expr_calls(value, callee)),
         Expr::Num(_) | Expr::Int(_) | Expr::Bool(_) | Expr::Name(_) => false,
     }
 }
@@ -145,6 +159,7 @@ fn rust_type(cx: &Cx<'_>, ty: Ty) -> Result<&'static str, Refusal> {
         Ty::Int64 | Ty::UInt64 => Ok(cx.int),
         Ty::Bool => Ok("bool"),
         Ty::Float => Err(refused(cx.def, "it holds a `Float`")),
+        Ty::Record(_) => Err(refused(cx.def, "it holds a `structure`")),
     }
 }
 
@@ -268,6 +283,7 @@ fn written(cx: &Cx<'_>, term: &Expr) -> Result<(String, u8), Refusal> {
         Expr::Name(name) => Ok((spelled(name), ATOM)),
         Expr::Not(operand) => Ok((format!("!{}", show(cx, operand, UNARY)?), UNARY)),
         Expr::Call(callee, arguments) => call(cx, callee, arguments),
+        Expr::Field(..) | Expr::Record(..) => Err(refused(cx.def, "it holds a `structure`")),
         Expr::Binary(Op::Div, ..) => Err(refused(cx.def, "it divides `Float` values")),
         Expr::Binary(op, left, right) => binary(cx, *op, left, right),
     }

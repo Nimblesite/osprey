@@ -36,7 +36,10 @@ pub(crate) fn read(file_stem: &str, tokens: &[Token]) -> Result<Module, Refusal>
             Tok::Hash(name) if CHECKED_BY_LEAN.contains(&name.as_str()) => reader.skip_command(),
             Tok::Ident(word) => match word.as_str() {
                 "def" | "private" => defs.push(reader.definition(documented, &block)?),
-                "namespace" => reader.open(&mut block, defs.is_empty())?,
+                "structure" => reader.structure(documented)?,
+                "namespace" => {
+                    reader.open(&mut block, defs.is_empty() && reader.records.is_empty())?;
+                }
                 "end" => reader.close(&mut block)?,
                 "open" => reader.opening()?,
                 _ => return reader.unsupported_command(),
@@ -44,7 +47,9 @@ pub(crate) fn read(file_stem: &str, tokens: &[Token]) -> Result<Module, Refusal>
             _ => return reader.unsupported_command(),
         }
     }
-    module(file_stem, reader.namespace.as_deref(), defs)
+    let mut module = module(file_stem, reader.namespace.as_deref(), defs)?;
+    module.records = reader.records;
+    Ok(module)
 }
 
 /// The Osprey namespace and module for a Lean namespace, or for the file.
@@ -63,6 +68,7 @@ fn module(file_stem: &str, namespace: Option<&str>, defs: Vec<Def>) -> Result<Mo
     Ok(Module {
         namespace: outer.map(str::to_owned),
         name: name.to_owned(),
+        records: Vec::new(),
         defs,
     })
 }
@@ -94,7 +100,7 @@ impl Reader<'_> {
             .ident()
             .map_or_else(|| "this".to_owned(), |word| format!("`{word}`"));
         let fix = format!(
-            "{found} does not begin a command of the fragment: a math source holds `def`, one `namespace` and `#eval`, `#check`, `#guard`; a statement about its definitions belongs in a proof file that imports it"
+            "{found} does not begin a command of the fragment: a math source holds `def`, `structure`, one `namespace` and `#eval`, `#check`, `#guard`; a statement about its definitions belongs in a proof file that imports it"
         );
         self.refuse(Code::UnsupportedCommand, fix)
     }
@@ -281,6 +287,8 @@ fn expr_holds_least(expr: &Expr) -> bool {
         Expr::Call(_, args) => args.iter().any(expr_holds_least),
         Expr::Not(inner) => expr_holds_least(inner),
         Expr::Binary(_, left, right) => expr_holds_least(left) || expr_holds_least(right),
+        Expr::Field(base, _) => expr_holds_least(base),
+        Expr::Record(_, fields) => fields.iter().any(|(_, value)| expr_holds_least(value)),
         Expr::Num(_) | Expr::Bool(_) | Expr::Name(_) => false,
     }
 }

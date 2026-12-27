@@ -2,7 +2,7 @@
 //! from the Lean definitions their theorems are about.
 //!
 //! The target takes one integer type for each module, `Int64` or `UInt64`, and
-//! `Bool`. Every operation is spelled with the meaning Lean gives it. Signed
+//! `Bool`, and a `structure` of them by value. Every operation is spelled with the meaning Lean gives it. Signed
 //! sums, differences and products are computed on the unsigned words, so they
 //! wrap and are never undefined behaviour, even where the build traps on
 //! signed overflow. A quotient rounds toward zero, is `0` by zero and wraps
@@ -12,7 +12,7 @@
 
 use crate::c_names::{check, spelled};
 use crate::c_types::{tail_type, Scope};
-use crate::model::{Def, Expr, Module, Op, Tail, Ty};
+use crate::model::{Def, Expr, Module, Op, Record, Tail, Ty};
 use crate::refusal::{Code, Refusal};
 
 const INDENT: &str = "  ";
@@ -68,6 +68,10 @@ pub(crate) fn emit(file: &str, module: &Module, style: CStyle<'_>) -> Result<Str
             out.push_str(&helper(text, signed, style.prefix));
         }
     }
+    for record in &module.records {
+        out.push('\n');
+        out.push_str(&typedef(signed, style, record)?);
+    }
     for def in &module.defs {
         out.push('\n');
         out.push_str(&definition(
@@ -101,17 +105,59 @@ const fn int_type(signed: bool) -> &'static str {
     }
 }
 
-pub(crate) fn c_type(cx: &Cx<'_>, ty: Ty) -> Result<&'static str, Refusal> {
+pub(crate) fn c_type(cx: &Cx<'_>, ty: Ty) -> Result<String, Refusal> {
     match ty {
-        Ty::Int64 | Ty::UInt64 => Ok(int_type(cx.signed)),
-        Ty::Bool => Ok("bool"),
+        Ty::Int64 | Ty::UInt64 => Ok(int_type(cx.signed).to_owned()),
+        Ty::Bool => Ok("bool".to_owned()),
+        Ty::Record(index) => {
+            let record = cx.module.records.get(index);
+            Ok(record.map_or_else(String::new, |record| record_name(cx.style, record)))
+        }
         Ty::Float => Err(refused(cx.def, "it holds a `Float`")),
     }
 }
 
+/// The C type of `record`: the prefix and its name.
+fn record_name(style: CStyle<'_>, record: &Record) -> String {
+    [style.prefix, &spelled(&record.name)].concat()
+}
+
+/// A `structure` as a C struct with the same fields in the same order.
+fn typedef(signed: bool, style: CStyle<'_>, record: &Record) -> Result<String, Refusal> {
+    let mut out = String::new();
+    let doc = record.doc.as_deref().unwrap_or_default();
+    doc.lines().for_each(|line| out.extend(["// ", line, "\n"]));
+    out.push_str("typedef struct {\n");
+    for (field, ty) in &record.fields {
+        let ty = match ty {
+            Ty::Int64 | Ty::UInt64 => int_type(signed),
+            Ty::Bool => "bool",
+            Ty::Float | Ty::Record(_) => {
+                let message = format!(
+                    "`{}` cannot be C: `{field}` is no word or `Bool`",
+                    record.name
+                );
+                return Err(Refusal::at(Code::UnsupportedType, (1, 0), message));
+            }
+        };
+        out.extend([format!("{INDENT}{ty} {};\n", spelled(field))]);
+    }
+    out.extend([format!("}} {};\n", record_name(style, record))]);
+    Ok(out)
+}
+
+/// A whole record: a compound literal that names every field.
+fn record_value(cx: &Cx<'_>, ty: Ty, fields: &[(String, Expr)]) -> Result<String, Refusal> {
+    let mut values = Vec::with_capacity(fields.len());
+    for (field, value) in fields {
+        values.push(format!(".{} = {}", spelled(field), show(cx, value)?));
+    }
+    Ok(format!("({}){{{}}}", c_type(cx, ty)?, values.join(", ")))
+}
+
 pub(crate) fn refused(def: &Def, why: &str) -> Refusal {
     let message = format!(
-        "`{}` cannot be C: {why}. The C target takes `Int64` or `UInt64`, and `Bool`.",
+        "`{}` cannot be C: {why}. The C target takes `Int64` or `UInt64`, `Bool`, and a `structure` of them.",
         def.name
     );
     Refusal::at(Code::UnsupportedType, (1, 0), message)
@@ -195,6 +241,8 @@ fn expr_reads(expr: &Expr, name: &str) -> bool {
         Expr::Call(_, args) => args.iter().any(|arg| expr_reads(arg, name)),
         Expr::Not(inner) => expr_reads(inner, name),
         Expr::Binary(_, left, right) => expr_reads(left, name) || expr_reads(right, name),
+        Expr::Field(base, _) => expr_reads(base, name),
+        Expr::Record(_, fields) => fields.iter().any(|(_, value)| expr_reads(value, name)),
         Expr::Num(_) | Expr::Int(_) | Expr::Bool(_) => false,
     }
 }
@@ -263,6 +311,8 @@ fn show(cx: &Cx<'_>, term: &Expr) -> Result<String, Refusal> {
         Expr::Bool(value) => Ok(value.to_string()),
         Expr::Name(name) => Ok(spelled(name)),
         Expr::Not(operand) => Ok(format!("!{}", show(cx, operand)?)),
+        Expr::Field(base, field) => Ok(format!("{}.{}", show(cx, base)?, spelled(field))),
+        Expr::Record(index, fields) => record_value(cx, Ty::Record(*index), fields),
         Expr::Call(callee, arguments) => call(cx, callee, arguments),
         Expr::Binary(Op::Div, ..) => Err(refused(cx.def, "it divides `Float` values")),
         Expr::Binary(op, left, right) => {

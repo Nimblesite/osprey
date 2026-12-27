@@ -89,6 +89,12 @@ A definition may take the name of an Osprey builtin, as Mathlib names its own `s
 
 The reader checks what it reads: every name resolves, every call has its declared arity and argument types, both branches of an `if` have one type, and a body has its declared result type.
 
+### Records [MATH-CODE-RECORD]
+
+`structure Name where` holds `Int64`, `UInt64` and `Bool` fields. A definition takes and returns one by value, reads a field as `s.f`, and builds one as `{ f := v, … }` with every field, or as `{ s with f := v }` from a named value. Only the C target writes records, as a struct with the same fields in the same order. The other targets refuse the module.
+
+**Status:** the generator writes them. No shipped source uses one yet, and `c_cases.lean` doesn't cover them yet.
+
 ## Meaning [MATH-CODE-MEANING]
 
 Lean's `Float` and Osprey's `float` are both IEEE-754 binary64, and Lean's `Float` operations are the C library's. Each row is emitted only because both sides compute the same value; a Lean operation with no equal Osprey operation is refused, never approximated.

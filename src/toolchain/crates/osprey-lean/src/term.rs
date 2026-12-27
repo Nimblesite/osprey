@@ -4,7 +4,7 @@
 use crate::lex::Tok;
 use crate::literal;
 use crate::model::{Expr, Op, Tail, Ty};
-use crate::names::{arity, helper_builtins, method_of, Function, Head, PolyOp};
+use crate::names::{arity, helper_builtins, Function, Head, PolyOp};
 use crate::reader::Reader;
 use crate::refusal::{Code, Refusal};
 
@@ -292,7 +292,9 @@ impl Reader<'_> {
                 }
                 Ok((negated, Ty::Int64, None))
             }
-            Ty::Bool | Ty::UInt64 => Err(mismatch(place, ty, Ty::Float, "the operand of `-`")),
+            Ty::Bool | Ty::UInt64 | Ty::Record(_) => {
+                Err(mismatch(place, ty, Ty::Float, "the operand of `-`"))
+            }
         }
     }
 
@@ -336,6 +338,7 @@ impl Reader<'_> {
     fn at_atom(&self) -> bool {
         self.at_name()
             || self.sym("(")
+            || self.sym("{")
             || matches!(self.peek().map(|token| &token.tok), Some(Tok::Num(_)))
     }
 
@@ -397,7 +400,7 @@ impl Reader<'_> {
         let callee = match ty {
             Ty::Float => op.float_callee(),
             Ty::Int64 | Ty::UInt64 => op.name(),
-            Ty::Bool => return Err(mismatch(first_at, ty, Ty::Float, op.name())),
+            Ty::Bool | Ty::Record(_) => return Err(mismatch(first_at, ty, Ty::Float, op.name())),
         };
         self.uses_builtin(place, callee)?;
         Ok((Expr::Call(callee.to_owned(), vec![a, b]), ty))
@@ -428,6 +431,7 @@ impl Reader<'_> {
                 self.resolve(place, name)
             }
             Tok::Sym("(") => self.parenthesised(expected),
+            Tok::Sym("{") => self.braces(expected),
             _ => self.unreadable(),
         }
     }
@@ -489,8 +493,7 @@ impl Reader<'_> {
         {
             Some((Tok::Field(method), place)) => {
                 self.at += 1;
-                let function = method_of(place, method, term, ty)?;
-                self.called(place, function)
+                self.member(place, method, term, ty)
             }
             _ => Ok(Head::Value(term, ty, int_lit)),
         }
@@ -509,6 +512,10 @@ impl Reader<'_> {
             ((left.0, left.1), (right.0, right.1))
         };
         let ((left, left_ty), (right, right_ty)) = (left, right);
+        if matches!(left_ty, Ty::Record(_)) {
+            let fix = "compare the fields of a record, not the record";
+            return Err(Refusal::at(Code::TypeMismatch, place, fix));
+        }
         let op = match infix {
             Infix::Op(op) => op,
             Infix::Unequal if left_ty != Ty::Float => Op::Ne,
@@ -601,7 +608,7 @@ fn resolve_poly_pair(
     } else {
         (second.0, second.1)
     };
-    if a_ty == Ty::Bool {
+    if matches!(a_ty, Ty::Bool | Ty::Record(_)) {
         return Err(Refusal::at(
             Code::TypeMismatch,
             first_at,

@@ -13,6 +13,9 @@ pub(crate) enum Ty {
     /// Unsigned 64-bit integer with Lean wrapping arithmetic. The Rust target
     /// only ([MATH-CODE-RUST]): Osprey has no unsigned word.
     UInt64,
+    /// The record of this place in `Module::records`. The C target only
+    /// ([MATH-CODE-RECORD]).
+    Record(usize),
 }
 
 impl Ty {
@@ -28,6 +31,7 @@ impl Ty {
             Self::Bool => "Bool",
             Self::Int64 => "Int64",
             Self::UInt64 => "UInt64",
+            Self::Record(_) => "structure",
         }
     }
 
@@ -37,6 +41,7 @@ impl Ty {
             Self::Float => "float",
             Self::Bool => "bool",
             Self::Int64 | Self::UInt64 => "int",
+            Self::Record(_) => "record",
         }
     }
 }
@@ -95,6 +100,10 @@ pub(crate) enum Expr {
     Not(Box<Expr>),
     /// A binary operation.
     Binary(Op, Box<Expr>, Box<Expr>),
+    /// One field of a record.
+    Field(Box<Expr>, String),
+    /// A record of this place in `Module::records`: every field, in order.
+    Record(usize, Vec<(String, Expr)>),
 }
 
 /// A term that may also branch or bind: a body, a branch or a `let` value.
@@ -106,6 +115,14 @@ pub(crate) enum Tail {
     If(Expr, Box<Tail>, Box<Tail>),
     /// `let name := value` followed by a body.
     Let(String, Box<Tail>, Box<Tail>),
+}
+
+/// A `structure`: its fields in order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Record {
+    pub(crate) name: String,
+    pub(crate) doc: Option<String>,
+    pub(crate) fields: Vec<(String, Ty)>,
 }
 
 /// One generated function.
@@ -124,6 +141,7 @@ pub(crate) struct Def {
 pub(crate) struct Module {
     pub(crate) namespace: Option<String>,
     pub(crate) name: String,
+    pub(crate) records: Vec<Record>,
     pub(crate) defs: Vec<Def>,
 }
 

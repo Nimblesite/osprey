@@ -69,9 +69,9 @@ fn grid(
         Ty::Int64 => Ok(("i64", "Int64", SIGNED)),
         Ty::UInt64 => Ok(("u64", "UInt64", UNSIGNED)),
         Ty::Bool => Ok(("bool", "Bool", FLAGS)),
-        Ty::Float => {
+        Ty::Float | Ty::Record(_) => {
             let message = format!(
-                "`{}` holds a `Float`: only integer definitions are compared.",
+                "`{}` holds a `Float` or a `structure`: only integer definitions are compared.",
                 def.name
             );
             Err(Refusal::at(Code::UnsupportedType, (1, 0), message))
@@ -84,7 +84,7 @@ fn shown(ty: Ty, term: &str) -> String {
     match ty {
         Ty::Int64 => format!("{{({term}).toInt}}"),
         Ty::UInt64 => format!("{{({term}).toNat}}"),
-        Ty::Bool | Ty::Float => format!("{{{term}}}"),
+        Ty::Bool | Ty::Float | Ty::Record(_) => format!("{{{term}}}"),
     }
 }
 
