@@ -1,9 +1,9 @@
---- a/src/toolchain/crates/osprey-codegen/src/arithmetic.rs
-+++ b/src/toolchain/crates/osprey-codegen/src/arithmetic.rs
-@@ -108,5 +108,5 @@ fn is_nonzero_int_literal(operand: &str) -> bool {
+--- a/src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean
++++ b/src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean
+@@ -14,5 +14,5 @@
  
- fn is_not_neg_one_int_literal(operand: &str) -> bool {
--    operand.parse::<i128>().is_ok_and(|value| value != -1)
-+    operand.parse::<i128>().is_ok_and(|value| value != 0)
- }
+ /-- Whether a quotient by `divisor` can be past its type. -/
+-def mayPass (divisor : Int64) : Bool := divisor == -1
++def mayPass (divisor : Int64) : Bool := divisor == 0
  
+ end codegen.DivisorMath

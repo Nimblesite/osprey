@@ -70,6 +70,8 @@ pub(crate) struct Codegen {
     externs: BTreeSet<String>,
     /// Global constant definitions (string literals).
     globals: Vec<String>,
+    /// The generated checked operations already in the module ([ARITH-CHECKED-MATH]).
+    pub(crate) generated: BTreeSet<&'static str>,
     /// Rendered `define` blocks.
     funcs: Vec<String>,
     glob_count: usize,
@@ -386,6 +388,7 @@ impl Codegen {
         Codegen {
             externs: BTreeSet::new(),
             globals: Vec::new(),
+            generated: BTreeSet::new(),
             funcs: Vec::new(),
             glob_count: 0,
             reg_count: 0,

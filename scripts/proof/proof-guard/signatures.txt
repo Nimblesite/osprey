@@ -3,3 +3,44 @@
 # its own, a patch in signed-breaks/ that changes the code and nothing else. Every run applies both, and the theorem has to
 # become false. `proof-coverage to-sign` prints the lines to complete. The signer commits its own line.
 # proof file#theorem | function | signer | proof hash | code hash | break | input
+types.FoldMathProofs.sum_exact | types.FoldMath.sum | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-sum_exact.patch | 23 19
+types.FoldMathProofs.sumFits_iff | types.FoldMath.sumFits | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-sumFits_iff.patch | -5 -7
+types.FoldMathProofs.difference_exact | types.FoldMath.difference | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-difference_exact.patch | 23 19
+types.FoldMathProofs.differenceFits_iff | types.FoldMath.differenceFits | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-differenceFits_iff.patch | -5 -7
+types.FoldMathProofs.product_exact | types.FoldMath.product | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-product_exact.patch | 23 19
+types.FoldMathProofs.productFits_iff | types.FoldMath.productFits | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-productFits_iff.patch | 23 19
+types.FoldMathProofs.negation_exact | types.FoldMath.negation | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-negation_exact.patch | 23
+types.FoldMathProofs.negationFits_iff | types.FoldMath.negationFits | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-negationFits_iff.patch | 23
+types.FoldMathProofs.remainder_exact | types.FoldMath.remainder | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-remainder_exact.patch | 23 5
+codegen.LayoutMathProofs.padding_exact | codegen.LayoutMath.padding | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-padding_exact.patch | 5 3
+codegen.LayoutMathProofs.aligned_exact | codegen.LayoutMath.aligned | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-aligned_exact.patch | 5 3
+codegen.LayoutMathProofs.alignedFits_iff | codegen.LayoutMath.alignedFits | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-alignedFits_iff.patch | 9 3
+codegen.LayoutMathProofs.fieldEnd_exact | codegen.LayoutMath.fieldEnd | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-fieldEnd_exact.patch | 3 4
+codegen.LayoutMathProofs.endFits_iff | codegen.LayoutMath.endFits | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-endFits_iff.patch | 3 4
+codegen.LayoutMathProofs.aligned_is_the_least_multiple | codegen.LayoutMath.aligned | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-aligned_is_the_least_multiple.patch | 5 3
+overwatch.ScoreMathProofs.clampAsideWidth_bounds | overwatch.ScoreMath.clampAsideWidth | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-score_A.patch | 500
+overwatch.ScoreMathProofs.clampAsideWidth_in_range | overwatch.ScoreMath.clampAsideWidth | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-score_B.patch | 300
+overwatch.ScoreMathProofs.clampAsideWidth_idempotent | overwatch.ScoreMath.clampAsideWidth | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-score_B.patch | 300
+overwatch.ScoreMathProofs.clampAsideWidth_monotone | overwatch.ScoreMath.clampAsideWidth | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-score_C.patch | 250 270
+overwatch.ScoreMathProofs.clampWindowLines_bounds | overwatch.ScoreMath.clampWindowLines | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-score_D.patch | 10 5
+overwatch.ScoreMathProofs.clampWindowLines_in_range | overwatch.ScoreMath.clampWindowLines | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-score_F.patch | 3 7
+overwatch.ScoreMathProofs.clampWindowLines_idempotent | overwatch.ScoreMath.clampWindowLines | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-score_F.patch | 3 7
+overwatch.ScoreMathProofs.clampWindowLines_below_min | overwatch.ScoreMath.clampWindowLines | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-score_E.patch | -3 7
+overwatch.ScoreMathProofs.clampWindowLines_above_cap | overwatch.ScoreMath.clampWindowLines | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-score_D.patch | 10 5
+overwatch.ScoreMathProofs.pointsAt_iff | overwatch.ScoreMath.pointsAt | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-score_G.patch | 3 3 0 true
+overwatch.ScoreMathProofs.pointsAt_best_case | overwatch.ScoreMath.pointsAt | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-score_G.patch | 3 3 1 true
+overwatch.ScoreMathProofs.standing_reported_iff | overwatch.ScoreMath.standing | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-score_J2.patch | false false 3 1 1
+overwatch.ScoreMathProofs.standing_undecided_iff | overwatch.ScoreMath.standing | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-score_K.patch | false true 3 3 1
+overwatch.ScoreMathProofs.standing_cleared_iff | overwatch.ScoreMath.standing | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-score_H.patch | false false 3 2 1
+overwatch.ScoreMathProofs.standing_untested_iff | overwatch.ScoreMath.standing | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-score_H.patch | false false 3 2 1
+overwatch.ScoreMathProofs.standing_waiting_iff | overwatch.ScoreMath.standing | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-score_L.patch | false false 3 0 1
+overwatch.ScoreMathProofs.standing_left_alone_iff | overwatch.ScoreMath.standing | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-score_I.patch | true false 3 2 1
+overwatch.ScoreMathProofs.markOf_toInt | overwatch.ScoreMath.markOf | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-score_M.patch | 5
+overwatch.ScoreMathProofs.componentOf_markOf | overwatch.ScoreMath.componentOf | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-score_M.patch | 5
+overwatch.ScoreMathProofs.componentOf_toInt | overwatch.ScoreMath.componentOf | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-score_N2.patch | 100
+overwatch.ScoreMathProofs.nearer_iff | overwatch.ScoreMath.nearer | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-score_O.patch | 3 5 3 5
+overwatch.ScoreMathProofs.nearer_irrefl | overwatch.ScoreMath.nearer | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-score_O.patch | 3 5 3 5
+overwatch.ScoreMathProofs.nearer_asymm | overwatch.ScoreMath.nearer | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-score_O.patch | 3 5 3 5
+overwatch.ScoreMathProofs.isClose_iff | overwatch.ScoreMath.isClose | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-score_S.patch | 3 4 9 100
+overwatch.ScoreMathProofs.nearer_trans | overwatch.ScoreMath.nearer | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-score_T.patch | 7 3 6 3
+overwatch.ScoreMathProofs.nearer_ties | overwatch.ScoreMath.nearer | session_01Rmp6ZHakW8mDYEf9k8Npyp | PENDING | PENDING | scripts/proof/proof-guard/signed-breaks/haiku-score_T.patch | -6 3 -7 3

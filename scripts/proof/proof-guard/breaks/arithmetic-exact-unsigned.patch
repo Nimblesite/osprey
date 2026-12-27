@@ -1,9 +1,9 @@
---- a/src/toolchain/crates/osprey-codegen/src/arithmetic.rs
-+++ b/src/toolchain/crates/osprey-codegen/src/arithmetic.rs
-@@ -193,5 +193,5 @@ pub(crate) fn remainder(cg: &mut Codegen, left: Value, right: Value) -> Result<V
-         None => right.operand.clone(),
-     };
--    let instruction = if n.is_signed() { "srem" } else { "urem" };
-+    let instruction = if n.bits > 0 { "srem" } else { "urem" };
-     if let Some(zero) = zero {
-         guard(cg, &zero, "remainderByZero")?;
+--- a/src/toolchain/crates/osprey-codegen/src/arithmetic/checked.rs
++++ b/src/toolchain/crates/osprey-codegen/src/arithmetic/checked.rs
+@@ -146,5 +146,5 @@
+     let left = as_num(cg, left, n)?;
+     let right = as_num(cg, right, n)?;
+-    let function = if n.is_signed() {
++    let function = if n.bits > 0 {
+         checked_math::REM_SIGNED
+     } else {

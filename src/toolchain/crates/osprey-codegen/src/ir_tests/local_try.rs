@@ -151,11 +151,8 @@ fn wasm_arith_tag_returns_multivalue_and_avoids_multi3() {
         &ir,
         "define internal { i64, i64 } @scaled(i64 %$p0, i64 %$p1)",
     );
-    testkit::contents(
-        &scaled,
-        &["call { i64, i1 } @osp.wasm.smul.ovf("],
-        &["@llvm.smul.with.overflow.i64", "mul i128"],
-    );
+    runs_checked(&ir, &scaled, "mulSignedByParts.i64", "mul i64 ");
+    testkit::contents(&ir, &[], &["@llvm.smul.with.overflow.i64", "mul i128"]);
     let tag_fn = function_body(
         &ir,
         "define internal preserve_mostcc void @osp.arith.fault.tag(i64 %tag)",
@@ -183,9 +180,10 @@ fn fused_match_try_and_elvis_allocate_no_result() {
         "define internal i64 @incElvis(i64 %$p0)",
     ] {
         let body = function_body(&ir, hdr);
+        runs_checked(&ir, &body, "addSigned.i64", "@llvm.sadd.with.overflow.i64(");
         testkit::contents(
             &body,
-            &["@llvm.sadd.with.overflow.i64"],
+            &[],
             &[
                 "@osp_alloc",
                 "@osp_any_box",
@@ -242,11 +240,8 @@ fn local_try_shadowing_through_match_and_pipe_stays_sound() {
     let pipe = function_body(&ir, "define internal { i64, i8, i8* }* @viaPipe(");
     shows(&pipe, &["@helper("]);
     let shad = function_body(&ir, "define internal { i64, i8, i8* }* @shadowed(");
-    testkit::contents(
-        &shad,
-        &["@llvm.sadd.with.overflow.i64"],
-        &["@osp.arith.fault"],
-    );
+    runs_checked(&ir, &shad, "addSigned.i64", "@llvm.sadd.with.overflow.i64(");
+    testkit::contents(&shad, &[], &["@osp.arith.fault"]);
 }
 
 #[test]

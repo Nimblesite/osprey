@@ -427,7 +427,15 @@ fn gpu_iterator_pipelines_do_not_materialize_intermediate_collections() -> Resul
         assert!(!ir.contains("{ i64, i8* }"), "no flat list header");
         assert_eq!(calls(&ir, "@osprey_gpu_from_list("), 0);
         assert_eq!(backward_branches(&ir), 1, "one range loop");
-        assert!(ir.contains(" = srem i64 "), "filter is fused");
+        assert_eq!(
+            calls(&ir, "@osp.CheckedMath.remSigned.i64("),
+            1,
+            "filter is fused"
+        );
+        assert!(
+            ir.contains(" = srem i64 "),
+            "the remainder is an instruction"
+        );
         assert!(ir.contains(" = mul i64 "), "map is fused");
     }
     Ok(())

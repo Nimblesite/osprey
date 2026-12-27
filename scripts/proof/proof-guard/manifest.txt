@@ -19,6 +19,11 @@ scripts/proof/list-rules-agree/Table.lean | tool | prints what Lean computes for
 src/toolchain/crates/osprey-lean/tests/c_cases.lean | fixture | src/toolchain/crates/osprey-lean/tests/c_target.rs |
 src/toolchain/compiler/runtime/arc_count.lean | source | src/toolchain/compiler/runtime/memory_arc.c |
 src/toolchain/benchmarks/proof/tools/ArcCountProofs.lean | proof | src/toolchain/compiler/runtime/arc_count.lean | _test_arc_count_proofs
+src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean | source | src/toolchain/crates/osprey-codegen/src/arithmetic/checked.rs |
+src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean | source | src/toolchain/crates/osprey-codegen/src/arithmetic/checked.rs |
+src/toolchain/benchmarks/proof/tools/llvm_ops.lean | lemmas | llvm_ops | _test_checked_math_proofs
+src/toolchain/benchmarks/proof/tools/CheckedMathProofs.lean | proof | src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean | _test_checked_math_proofs
+src/toolchain/benchmarks/proof/tools/DivisorMathProofs.lean | proof | src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean | _test_divisor_math_proofs
 src/toolchain/benchmarks/proof/tools/Int64Facts.lean | lemmas | Int64Facts | _test_interval_proofs
 src/toolchain/benchmarks/proof/tools/IntervalMathProofs.lean | proof | src/osprey/packages/bounded/src/interval_math.lean | _test_interval_proofs
 src/toolchain/benchmarks/proof/tools/ScoreMathProofs.lean | proof | src/osprey/packages/overwatch/src/score_math.lean | _test_overwatch_proofs

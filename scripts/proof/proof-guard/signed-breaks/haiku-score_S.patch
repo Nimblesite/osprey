@@ -1,0 +1,11 @@
+--- a/src/osprey/packages/overwatch/src/score_math.lean
++++ b/src/osprey/packages/overwatch/src/score_math.lean
+@@ -67,7 +67,7 @@
+     cosine of the angle between their vectors is at least `least` thousandths. `dot`,
+     `sizeA` and `sizeB` are those of `nearer`. The products stay below `2^59`. -/
+ def isClose (dot sizeA sizeB least : Int64) : Bool :=
+-  signedSquare dot * 1000000 >= signedSquare least * (sizeA * sizeB)
++  signedSquare dot * 1000 >= signedSquare least * (sizeA * sizeB)
+ 
+ /-- Clamp UI sidebar width into `[270, 460]` logical points. -/
+ def clampAsideWidth (w : Int64) : Int64 :=

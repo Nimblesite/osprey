@@ -134,6 +134,18 @@ One math source generates one ML-flavor module.
 
 The module is written to `<project>/.osprey/math/<source path>.ospml`, and only when its bytes change. For a source inside an installed package, `<project>` is the app the package is installed in, never the package: an installed release is verified by its digest, so a build writes nothing into it. The generator writes a `.gitignore` holding `*` into `.osprey/math/`, so in any repository generated modules are untracked unless someone deliberately runs `git add -f`. A generated module is never a source of truth: a build regenerates it from the `.lean` file and overwrites any edit.
 
+## LLVM target [MATH-CODE-LLVM]
+
+`osprey_lean::generate_llvm` writes LLVM IR from definitions over `BitVec`, Lean's machine word. The compiler puts that IR in the programs it builds: `osprey-codegen`'s build generates the [checked integer operations](../language/0037-ArithmeticEffects.md#integer-operations--arith-checked-math) this way.
+
+- The source imports `llvm_ops`, opens `Llvm` and holds one namespace. Each definition has a docstring, takes words of one width, and answers words and truth values. Over `BitVec w` it becomes a function for 8, 16, 32 and 64 bits; over `BitVec 64`, for example, only that one.
+- `@[inline]` makes the function `alwaysinline`; `@[noinline]` keeps it out of line and cold.
+- `+ - *`, `=`, `!=`, `<` (unsigned) and `∧` are one instruction each. `BitVec`'s overflow tests become LLVM's `with.overflow` intrinsics, and stand only beside the operation they are about, on the same operands.
+- `sdiv`, `srem`, `udiv` and `urem` come from `llvm_ops.lean`, where each takes a proof that LLVM defines it for its operands. A definition that divides without the tests is rejected by Lean.
+- Any other term, a literal that one of the widths cannot hold, or a name used twice is refused, and nothing is generated.
+
+The generator is tested. A test in `osprey-codegen` compiles the IR it wrote with Clang and compares it with exact arithmetic: every pair of 8-bit operands, and every pair of numbers near a bound, a power of two or zero at the other widths.
+
 ## Refusals [MATH-CODE-REFUSALS]
 
 A refusal names the 1-based line, the column in Unicode scalar values and the shortest change that would make the source readable. It is reported at the `.lean` path. A source with any refusal generates nothing, and the project does not build ([COMPILER-RED-FAILS](../../../AGENTS.md)).
