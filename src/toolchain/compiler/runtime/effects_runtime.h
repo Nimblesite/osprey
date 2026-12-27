@@ -4,6 +4,7 @@
 #ifndef OSPREY_EFFECTS_RUNTIME_H
 #define OSPREY_EFFECTS_RUNTIME_H
 
+#include "ownership_mark.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -36,7 +37,10 @@ int __osprey_coro_mail_turn_enter(void *mail, OspTurnBudget remaining);
 
 size_t __osprey_handler_try_snapshot(HandlerSnapshot **out);
 HandlerSnapshot *__osprey_handler_snapshot(void);
-void __osprey_handler_snapshot_free(HandlerSnapshot *snap);
+OSP_OWNERSHIP void __osprey_handler_snapshot_free(HandlerSnapshot *snap);
+// Compiled code frees a continuation and its mailbox with these.
+OSP_OWNERSHIP void __osprey_coro_free(void *raw);
+OSP_OWNERSHIP void __osprey_coro_mail_free(void *raw);
 void __osprey_handler_restore(HandlerSnapshot *snap);
 int64_t __osprey_handler_run_snapshot(HandlerSnapshot *snap, int64_t (*body)(void *), void *env);
 

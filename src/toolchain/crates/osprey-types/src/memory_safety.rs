@@ -30,22 +30,10 @@ pub(crate) const MEMORY_SAFETY_LINTS: &[MemoryLint] = &[
         risk: "can keep objects reachable through a scanned block until that block is explicitly freed",
     },
     MemoryLint {
-        rule: "memory-manual-unique-release",
-        strategies: &["arc"],
-        hooks: &["osp_release_unique"],
-        risk: "can free an allocation while a live reference still uses it",
-    },
-    MemoryLint {
         rule: "memory-permanent-root",
         strategies: &["gc", "arc", "ownership"],
         hooks: &["osp_mem_immortal"],
         risk: "can keep a managed allocation alive until the process exits",
-    },
-    MemoryLint {
-        rule: "memory-manual-retain",
-        strategies: &["arc", "ownership"],
-        hooks: &["osp_retain", "osp_retain_body"],
-        risk: "can add a reference or transfer ownership outside the compiler's accounting",
     },
     MemoryLint {
         rule: "memory-manual-share",

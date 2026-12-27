@@ -131,6 +131,10 @@ At the call boundary, Osprey never hands C its managed heap record pointer (whic
 
 Any record in an `extern` signature that cannot be laid out as a C value struct — anonymous records, generic records, opaque records, empty records, recursive records, or records holding a `string`, `List`, `Map`, `Result`, function, union, or other non-C field — is a compile error. User-defined unions and struct-by-value parameters/returns inside C callback function types are also rejected at compile time rather than silently lowering to `i8*`. A test holds the compiler's layout of 906 records to Clang's: size, alignment and every offset, for five targets (every record of one or two fields over ten types and of three over seven, with 8-byte and 4-byte pointers). Tests compare the ABI classes above with Clang's output too. No proof covers either yet ([PROOF-GUARD-MISSING](../tooling/ProofGuard.md#missing-proofs-proof-guard-missing)).
 
+## Runtime ownership is closed [FFI-OWNERSHIP]
+
+A program cannot declare an `extern fn` that takes, drops or frees memory the runtime manages, such as `fiber_release` or `osp_release`. The compiler refuses every name the runtime's headers mark `OSP_OWNERSHIP`. Frees for memory a program owns, such as `osprey_ffi_free` and `json_free`, stay open.
+
 ## Checked C memory [FFI-CHECKED-MEMORY]
 
 Use a typed cell when C writes a number or a record through an out-parameter. These native `extern` declarations have reserved prefixes. Choose a suffix for each binding, such as `offset` or `capture`. The compiler takes the element type from the signature. It uses the same alignment, field order and padding as a C value parameter. The suffix has no effect on the layout.

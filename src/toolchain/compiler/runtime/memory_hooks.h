@@ -8,6 +8,7 @@
 #ifndef OSPREY_MEMORY_HOOKS_H
 #define OSPREY_MEMORY_HOOKS_H
 
+#include "ownership_mark.h"
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -84,8 +85,8 @@ void osp_mem_boot(void);
 // returned (#536). Hold adds the snapshot as a holder and drop removes it: ARC
 // counts it, ownership counts it as one more sharer so the last of installer and
 // fibers frees the environment, and GC traces the snapshot instead.
-void osp_mem_snapshot_hold(void *env);
-void osp_mem_snapshot_drop(void *env);
+OSP_OWNERSHIP void osp_mem_snapshot_hold(void *env);
+OSP_OWNERSHIP void osp_mem_snapshot_drop(void *env);
 // Guards the calling thread's stack: recursion past it ends by name (stack_guard.h).
 void osp_stack_guard_arm(void);
 
@@ -142,12 +143,12 @@ static inline void osp_retain(void *o) { (void)o; }
 static inline void osp_release(void *o) { (void)o; }
 static inline void osp_retain_body(void *o) { (void)o; }
 #else
-void osp_retain(void *o);
-void osp_release(void *o);
+OSP_OWNERSHIP void osp_retain(void *o);
+OSP_OWNERSHIP void osp_release(void *o);
 // dup of a block the CALLER allocated through this backend and still holds
 // (or NULL): the header is read directly, with no registry probe. Never pass a
 // value that may be rodata, foreign or already released.
-void osp_retain_body(void *o);
+OSP_OWNERSHIP void osp_retain_body(void *o);
 #endif
 // Whether `body`, a live block the caller allocated through this backend with
 // layout word `meta`, has the caller as its only owner, so it may be rewritten
@@ -164,11 +165,11 @@ int osp_mem_sole_owner(const void *body, int64_t meta);
 // [MEM-OWNERSHIP] static-free ideal for per-operation Result blocks. Those
 // attributes let LLVM assume the pointee is dead after the call, which is only
 // true when rc == 1 — hence the uniqueness proof at every emission site.
-void osp_release_unique(void *o);
+OSP_OWNERSHIP void osp_release_unique(void *o);
 
 // Ownership-only codegen entry for a proved last use. Walk owned children
 // before reclaiming their parent. [MEM-OWNERSHIP-STATIC-SAFETY]
-void osp_ownership_free(void *o);
+OSP_OWNERSHIP void osp_ownership_free(void *o);
 // One more sharer of a fiber or channel handle [MEM-OWNERSHIP-STATIC-HANDLES].
 void osp_ownership_share(void *o);
 
@@ -192,7 +193,7 @@ int osp_mem_is_multithreaded(void);
 // they are freed; every other backend treats them as plain malloc.
 void *osp_mem_scanned_alloc(size_t size);
 void *osp_mem_scanned_realloc(void *block, size_t size);
-void osp_mem_scanned_free(void *block);
+OSP_OWNERSHIP void osp_mem_scanned_free(void *block);
 
 // A wait only an operation on one channel can end [CONCURRENCY-DEADLOCK]. While
 // it is registered, the tracing collector treats the waiting thread's stack and
