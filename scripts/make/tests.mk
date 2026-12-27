@@ -27,7 +27,12 @@ RUST_SHARD_CORPUS := no_corpus_program_emits_a_reference_to_an_undefined_symbol 
 RUST_DOWNSTREAM_TESTS := a_native_boundary_package_builds_one_wasm_module_exporting_the_boundary the_daw_renderer_exits_one_on_every_failure_and_zero_when_it_writes assembled_native_app_type_checks package_docs_export_the_signal_flow_package_with_its_ui_dependency
 RUST_SHARD_ARGS_packages := --test python_packages --test fiber_lifetime -- $(RUST_SHARD_PACKAGES) $(RUST_SHARD_FIBERS)
 RUST_SHARD_ARGS_corpus := --test emitted_ir_is_wellformed --test examples_compile --test cross_flavor_ir_equiv --test example_warning_hygiene --test corpus --test annotations_suite -- $(RUST_SHARD_CORPUS)
-RUST_SHARD_ARGS_rest := -- $(addprefix --skip ,$(RUST_SHARD_PACKAGES) $(RUST_SHARD_FIBERS) $(RUST_SHARD_CORPUS) $(RUST_DOWNSTREAM_TESTS))
+# The longest whole test files run in a shard of their own, so that rest stays under 15 minutes [CI-PHASES].
+# rest runs every other test file of the workspace, found on disk, so a new file is in it from the start.
+RUST_SHARD_SUITES := dart_flavor fiber_suite model_suite modes_suite program_suite
+RUST_TEST_FILES := $(sort $(basename $(notdir $(wildcard src/toolchain/crates/*/tests/*.rs src/toolchain/benchmarks/proof/osprey-proof-coverage/tests/*.rs))))
+RUST_SHARD_ARGS_suites := $(addprefix --test ,$(RUST_SHARD_SUITES))
+RUST_SHARD_ARGS_rest := --lib --bins $(addprefix --test ,$(filter-out $(RUST_SHARD_SUITES),$(RUST_TEST_FILES))) -- $(addprefix --skip ,$(RUST_SHARD_PACKAGES) $(RUST_SHARD_FIBERS) $(RUST_SHARD_CORPUS) $(RUST_DOWNSTREAM_TESTS))
 
 .PHONY: _checkout_registry_inventory _checkout_examples _test_rust_shard _test_rust_downstream
 # CI's test-downstream-rust job lays the three repositories first (scripts/ci/downstream.sh). A filter that
