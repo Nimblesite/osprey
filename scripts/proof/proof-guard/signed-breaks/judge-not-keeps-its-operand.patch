@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/crates/osprey-codegen/src/expr/operators.rs b/src/toolchain/crates/osprey-codegen/src/expr/operators.rs
+index 7f90dfbcb..da1fbe202 100644
+--- a/src/toolchain/crates/osprey-codegen/src/expr/operators.rs
++++ b/src/toolchain/crates/osprey-codegen/src/expr/operators.rs
+@@ -256,7 +256,7 @@ pub(super) fn gen_unary(cg: &mut Codegen, op: &str, operand: &Expr) -> Result<Va
+         "!" => {
+             let b = as_i1(cg, v)?;
+             Ok(Value::new(
+-                cg.emit_reg(format!("xor i1 {}, true", b.operand)),
++                cg.emit_reg(format!("xor i1 {}, false", b.operand)),
+                 LType::I1,
+             ))
+         }
