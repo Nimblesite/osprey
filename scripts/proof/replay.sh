@@ -105,6 +105,7 @@ kernel_rejected_at() { rejected_at "$1" "$2" "$3" ': error: [(]kernel[)]'; }
 rejected_at() {
   local source=$1 theorem=$2 log=$3 pattern=${4:-': error'}
   awk -v theorem="$theorem" -v source="$source" -v pattern="$pattern" '
+    { sub(/^private /, "") }
     FNR == NR {if ($1 == "theorem" && $2 == theorem) start=FNR
       else if (start && !end && /^(theorem |def |end )/) end=FNR
       next}

@@ -4,8 +4,8 @@
    Why not yet: a theorem counts only when the score tool passes it and two agents have signed it, and none here is signed
    ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
 /- [IR-LEAN-HOST-RULES] [FFI-CHECKED-MEMORY]
-   Proves the compiled C of the checked FFI memory's guards (`host_rules.h`): an accepted index names an element,
-   an accepted span fits the capacity, and the address check is the unsigned comparison.
+   Proves the compiled C of the checked FFI memory's guards (`host_rules.h`): exactly the indices of the elements are
+   accepted, exactly the spans that fit, and exactly the addresses with room after them.
 
    `EmittedFfiRt` is generated on every run by `scripts/proof/host-rules-ir-lean.sh`.
 
@@ -33,22 +33,16 @@ def call (index : Nat) (args : List Val) : Except Fault Val :=
 
 /-! ### Checked C array boundaries [FFI-CHECKED-MEMORY] -/
 
-theorem ffi_index_exact (i count : Int) :
-    run EmittedFfiRt.«osp_ffi_index_ok» [.int i, .int count] =
-      .ok (flag (intLt (-1) (asSigned 64 i) && intLt (asSigned 64 i) (asSigned 64 count))) := by
+/-- If false: a program reads or writes before the first element of its array or past the last one, or is refused one of its
+    own elements. -/
+theorem ffi_index_every {index count : Int} (hi : IsInt index) (hc : IsInt count) :
+    run EmittedFfiRt.«osp_ffi_index_ok» [.int index, .int count] = .ok (flag (decide (0 ≤ index ∧ index < count))) := by
+  rw [Bool.decide_and, ← less_word hi hc,
+    show decide (0 ≤ index) = decide (-1 < index) from decide_eq_decide.mpr Iff.rfl,
+    ← less_word (show IsInt (-1) by decide) hi]
   run_leaf []
 
-theorem ffi_index_safe (i count : Int)
-    (ok : run EmittedFfiRt.«osp_ffi_index_ok» [.int i, .int count] = .ok (.int 1)) :
-    0 ≤ asSigned 64 i ∧ asSigned 64 i < asSigned 64 count := by
-  rw [ffi_index_exact] at ok
-  have both : (intLt (-1) (asSigned 64 i) && intLt (asSigned 64 i) (asSigned 64 count)) = true := by
-    unfold flag at ok; split at ok <;> simp_all
-  rw [Bool.and_eq_true, intLt_iff, intLt_iff] at both
-  exact ⟨Int.add_one_le_of_lt both.1, both.2⟩
-
 /-! ### `osp_ffi_valid_span`: a switch on the stride, then a division or none -/
-
 
 private def span : Func := EmittedFfiRt.module.funcs.getD EmittedFfiRt.«osp_ffi_valid_span» ⟨[]⟩
 
@@ -116,7 +110,7 @@ private theorem to_division (n s cap : Int) (some' : intEq s 0 = false) (other :
   rfl
 
 /-- Every other stride divides the capacity by itself. -/
-theorem divBranch (n s cap q : Int) (some' : intEq s 0 = false) (other : intEq s (-1) = false)
+private theorem divBranch (n s cap q : Int) (some' : intEq s 0 = false) (other : intEq s (-1) = false)
     (div : signedDivide 64 cap s = .ok q) :
     call EmittedFfiRt.«osp_ffi_valid_span» [.int n, .int s, .int cap] = .ok (verdict n s (wrap 64 q)) := by
   have value : binary .sdiv 64 (.int cap) (.int s) = .ok (.int (wrap 64 q)) := by
@@ -129,25 +123,6 @@ theorem divBranch (n s cap q : Int) (some' : intEq s 0 = false) (other : intEq s
   rw [answers (after := ?after) (v := verdict n s (wrap 64 q)) ?ran ?left]
   case ran => show execBody _ _ [_, _, _, _, _] _ _ = _; step_all []
   case left => show Except.ok _ = _; unfold verdict; same_answer
-  rfl
-
-/-- A division the machine cannot do answers nothing at all. -/
-private theorem span_fault (n s cap : Int) (fault : Fault) (some' : intEq s 0 = false) (other : intEq s (-1) = false)
-    (div : signedDivide 64 cap s = .error fault) (real : fault ≠ .poison) :
-    call EmittedFfiRt.«osp_ffi_valid_span» [.int n, .int s, .int cap] = .error fault := by
-  have value : binary .sdiv 64 (.int cap) (.int s) = .error fault := by
-    simp only [binary, div]
-    rfl
-  rw [to_division n s cap some' other, stops (fault := fault) ?divided]
-  · rfl
-  show execBody _ _ (.bin 5 .sdiv (.int 64) 2 1 :: []) _ _ = _
-  have answer : execPure (entered n s cap) (.bin 5 .sdiv (.int 64) 2 1) = .error fault := by
-    show bound (entered n s cap) 5 (binary .sdiv 64 (.int cap) (.int s)) = _
-    rw [value]
-    cases fault <;> first | rfl | exact absurd rfl real
-  dsimp only [execBody, settledWhen]
-  rw [show (Instr.bin 5 .sdiv (.int 64) 2 1).changesState = false from rfl,
-    execInstr_computes _ _ _ _ rfl, answer]
   rfl
 
 private theorem fits (v : Int) (low : Int.negOfNat (2 ^ 63) ≤ v) (high : v < Int.ofNat (2 ^ 63)) : wrap 64 v = v := by
@@ -170,9 +145,7 @@ private theorem quotient_fits (a : Int) (d : Nat) (low : Int.negOfNat (2 ^ 63) �
     · exact Int.neg_le_neg (Int.ofNat_le.mpr small)
     · exact Int.lt_of_le_of_lt (Int.neg_nonpos_of_nonneg (Int.natCast_nonneg _)) (by decide)
 
-/-- For EVERY count, stride and capacity, each a 64-bit word: the span is accepted exactly when
-    count and stride are positive and the count is at most the capacity divided by the stride. -/
-theorem ffi_span_exact (n s cap : Int) :
+private theorem span_answer (n s cap : Int) :
     call EmittedFfiRt.«osp_ffi_valid_span» [.int n, .int (wrap 64 s), .int cap] =
       .ok (flag (intLt 0 (asSigned 64 n) && intLt 0 (wrap 64 s) &&
         intLe (asSigned 64 n) ((asSigned 64 cap).tdiv (wrap 64 s)))) := by
@@ -229,101 +202,48 @@ theorem ffi_span_exact (n s cap : Int) :
     exact (congrArg (wrap 64) kept).trans kept
   rw [whole]
 
-/-- Every accepted span fits the nonnegative signed capacity supplied by the caller. -/
-theorem ffi_span_safe (n s cap : Int) (k : Nat)
-    (hc : asSigned 64 cap = .ofNat k) (hk : k < 9223372036854775808)
-    (ok : call EmittedFfiRt.«osp_ffi_valid_span» [.int n, .int s, .int cap] = .ok (.int 1)) :
-    0 < asSigned 64 n ∧ 0 < asSigned 64 s ∧
-      (asSigned 64 n).toNat * (asSigned 64 s).toNat ≤ k := by
-  have accepted : ∀ v : Int, verdict n s v = .int 1 → intLt 0 (asSigned 64 n) = true ∧
-      intLt 0 (asSigned 64 s) = true ∧ intLe (asSigned 64 n) (asSigned 64 v) = true := by
-    intro v one
-    have all : (intLt 0 (asSigned 64 n) && intLt 0 (asSigned 64 s) && intLe (asSigned 64 n) (asSigned 64 v)) = true := by
-      unfold verdict flag at one; split at one <;> simp_all
-    rw [Bool.and_eq_true, Bool.and_eq_true] at all
-    exact ⟨all.1.1, all.1.2, all.2⟩
-  cases zero : intEq s 0
-  case true =>
-    have is := (intEq_iff _ _).mp zero
-    subst is
-    rw [span_zero] at ok
-    exact absurd (accepted 0 (Except.ok.inj ok)).2.1 (by decide)
-  cases minus : intEq s (-1)
-  case true =>
-    have is := (intEq_iff _ _).mp minus
-    subst is
-    obtain ⟨v, gives⟩ := span_minus n cap
-    rw [gives] at ok
-    exact absurd (accepted v (Except.ok.inj ok)).2.1 (by decide)
-  cases div : signedDivide 64 cap s with
-  | error fault =>
-    have real : fault ≠ .poison := by
-      intro is
-      subst is
-      simp only [signedDivide, forceInt_eq] at div
-      split at div <;> first | cases div | (split at div <;> cases div)
-    rw [span_fault n s cap fault zero minus div real] at ok
-    exact Except.noConfusion ok
-  | ok q =>
-    rw [divBranch n s cap q zero minus div] at ok
-    have holds := accepted _ (Except.ok.inj ok)
-    have pos := (intLt_iff _ _).mp holds.2.1
-    refine ⟨(intLt_iff _ _).mp holds.1, pos, ?_⟩
-    obtain ⟨d, hd⟩ : ∃ d : Nat, asSigned 64 s = .ofNat (d + 1) := by
-      cases h : asSigned 64 s with
-      | ofNat m =>
-        cases m with
-        | zero => rw [h] at pos; exact absurd pos (by decide)
-        | succ d => exact ⟨d, rfl⟩
-      | negSucc m => rw [h] at pos; exact absurd pos (Int.not_lt.mpr (Int.le_of_lt (Int.negSucc_lt_zero m)))
-    have quotient : q = .ofNat (k / (d + 1)) := by
-      have computed : signedDivide 64 cap s = .ok (.ofNat (k / (d + 1))) := by
-        simp only [signedDivide, forceInt_eq, hc, hd]
-        change Except.ok (Int.ofNat (quotientAt 64 k (d + 1))) = _
-        rw [quotientAt_eq_div _ _ _ (Nat.succ_pos d)]
-      exact Except.ok.inj (div.symm.trans computed)
-    have word : (9223372036854775808 : Nat) = 2 ^ 63 := by decide
-    have small : (Int.ofNat (k / (d + 1))) < Int.ofNat (2 ^ 63) :=
-      Int.ofNat_lt.mpr (Nat.lt_of_le_of_lt (Nat.div_le_self _ _) (word ▸ hk))
-    have kept : wrap 64 q = .ofNat (k / (d + 1)) := by
-      rw [quotient]; exact fits _ (Int.le_trans (by decide) (Int.natCast_nonneg _)) small
-    have twice : asSigned 64 (wrap 64 q) = .ofNat (k / (d + 1)) := by
-      have plain : ∀ v : Int, asSigned 64 v = wrap 64 v := fun v => if_neg (by decide)
-      rw [plain, kept]; exact fits _ (Int.le_trans (by decide) (Int.natCast_nonneg _)) small
-    have le := holds.2.2
-    rw [twice, intLe_iff] at le
-    rw [hd]
-    apply (Nat.le_div_iff_mul_le (Nat.succ_pos d)).mp
-    apply Int.ofNat_le.mp
-    rw [Int.toNat_of_nonneg (Int.le_of_lt ((intLt_iff _ _).mp holds.1))]
-    exact le
+/-- For whole numbers from zero up, a count is at most a quotient exactly when its product is at most what was divided. -/
+private theorem fits_iff_product (n s cap : Nat) (some' : 0 < s) :
+    (n : Int) ≤ (cap : Int).tdiv s ↔ (n : Int) * s ≤ cap := by
+  show (n : Int) ≤ ((cap / s : Nat) : Int) ↔ ((n * s : Nat) : Int) ≤ cap
+  rw [Int.ofNat_le, Int.ofNat_le]
+  exact Nat.le_div_iff_mul_le some'
 
-theorem ffi_address_exact (base limit : Int) :
-    run EmittedFfiRt.«osp_ffi_address_ok» [.int base, .int limit] =
-      .ok (flag (intLe (unsigned 64 base) (unsigned 64 limit))) := by kernel_rfl
+/-- If false: a program is given `count` elements of `stride` bytes that do not fit in the `capacity` it has, so it writes past
+    the end, or is refused elements that do fit. The product is the true one: it does not wrap. -/
+theorem ffi_span_every {count stride capacity : Int} (hn : IsInt count) (hs : IsInt stride) (hc : IsInt capacity) :
+    call EmittedFfiRt.«osp_ffi_valid_span» [.int count, .int stride, .int capacity] =
+      .ok (flag (decide (0 < count ∧ 0 < stride ∧ count * stride ≤ capacity))) := by
+  have answer := span_answer count stride capacity
+  rw [kept hs, show asSigned 64 count = count from kept hn, show asSigned 64 capacity = capacity from kept hc] at answer
+  rw [answer]
+  congr 2
+  rw [Bool.eq_iff_iff, Bool.and_eq_true, Bool.and_eq_true, intLt_iff, intLt_iff, intLe_iff, decide_eq_true_iff, and_assoc]
+  refine and_congr_right fun counted => and_congr_right fun strided => ?_
+  obtain ⟨n, rfl⟩ := Int.eq_ofNat_of_zero_le (Int.le_of_lt counted)
+  obtain ⟨s, rfl⟩ := Int.eq_ofNat_of_zero_le (Int.le_of_lt strided)
+  cases capacity with
+  | ofNat c => exact fits_iff_product n s c (Int.ofNat_lt.mp strided)
+  | negSucc c =>
+    have none : (Int.negSucc c).tdiv s ≤ 0 := Int.neg_nonpos_of_nonneg (Int.natCast_nonneg _)
+    exact ⟨fun h => absurd (Int.le_trans h none) (Int.not_le.mpr counted),
+      fun h => absurd (Int.lt_of_le_of_lt h (Int.negSucc_lt_zero c)) (Int.not_lt.mpr (Int.natCast_nonneg (n * s)))⟩
 
-theorem ffi_first :
-    run EmittedFfiRt.«osp_ffi_index_ok» [.int 0, .int 1] = .ok (.int 1) := by
-  kernel_rfl
+/-! ### `osp_ffi_address_ok`: asked with the last address that has `bytes` more after it -/
 
-theorem ffi_last :
-    run EmittedFfiRt.«osp_ffi_index_ok» [.int 1, .int 2] = .ok (.int 1) := by
-  kernel_rfl
-
-theorem ffi_empty :
-    run EmittedFfiRt.«osp_ffi_index_ok» [.int 0, .int 0] = .ok (.int 0) := by
-  kernel_rfl
-
-theorem ffi_negative :
-    run EmittedFfiRt.«osp_ffi_index_ok» [.int (-1), .int 1] = .ok (.int 0) := by
-  kernel_rfl
-
-theorem ffi_past_end :
-    run EmittedFfiRt.«osp_ffi_index_ok» [.int 2, .int 2] = .ok (.int 0) := by
-  kernel_rfl
-
-theorem ffi_max :
-    run EmittedFfiRt.«osp_ffi_index_ok» [.int 9223372036854775807, .int 9223372036854775807] = .ok (.int 0) := by
-  kernel_rfl
+/-- If false: adding `bytes` to an accepted address goes round to the start of memory, or an address with room after it is
+    refused. The runtime asks with 2⁶⁴ - 1 - `bytes` as the limit. -/
+theorem ffi_address_every {base bytes : Nat} (hb : base < 2 ^ 64) (hn : bytes < 2 ^ 64) :
+    run EmittedFfiRt.«osp_ffi_address_ok» [.int base, .int (2 ^ 64 - 1 - bytes : Nat)] =
+      .ok (flag (decide (base + bytes < 2 ^ 64))) := by
+  have reads : ∀ {v : Nat}, v < 2 ^ 64 → unsigned 64 v = v := fun small =>
+    (unsigned_reads _).trans (Int.emod_eq_of_lt (Int.natCast_nonneg _) (Int.ofNat_lt.mpr small))
+  have code : run EmittedFfiRt.«osp_ffi_address_ok» [.int base, .int (2 ^ 64 - 1 - bytes : Nat)] =
+      .ok (flag (intLe (unsigned 64 base) (unsigned 64 (2 ^ 64 - 1 - bytes : Nat)))) := by kernel_rfl
+  rw [code, reads hb, reads (Nat.lt_of_le_of_lt (Nat.sub_le _ _) (by decide))]
+  congr 2
+  rw [Bool.eq_iff_iff, intLe_iff, decide_eq_true_iff, Int.ofNat_le]
+  have whole : bytes ≤ 2 ^ 64 - 1 := Nat.le_of_lt_succ hn
+  exact (Nat.le_sub_iff_add_le whole).trans Nat.lt_succ_iff.symm
 
 end EmittedFfiRules
