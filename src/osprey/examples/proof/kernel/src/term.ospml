@@ -71,9 +71,11 @@ module Terms
     export validLiterals term = bitAnd (summary term, 1) == 0
 
     (** Whether `term` is past `Limits::nesting ()` or `Limits::nodes ()` (O(1)). [PROOF-KERNEL-TOTAL] *)
-    export oversized term =
-        facts = summary term
-        depthOf facts > Limits::nesting () || nodesOf facts > Limits::nodes ()
+    export oversized term = tooDeep term || nodesOf (summary term) > Limits::nodes ()
+
+    (** Whether `term` is past `Limits::nesting ()` (O(1)). A reduction looks at a term's head only, so how often its
+        subterms are shared costs it nothing. [PROOF-KERNEL-TOTAL] *)
+    export tooDeep term = depthOf (summary term) > Limits::nesting ()
 
     // The facts of two subterms together, with `own` node of their own (1) or none (0).
     joined (bound, first, second, own) = packed (bound, minInt (134217727, satAdd (satAdd (nodesOf first) (nodesOf second)) own), minInt (2047, satAdd (maxInt (depthOf first, depthOf second)) own), bitOr (flagsOf first, flagsOf second))
