@@ -85,7 +85,8 @@ private theorem sum_exact {a b : UInt64} (fits : a.toNat + b.toNat < 2 ^ 64) :
     (a + b).toNat = a.toNat + b.toNat := by
   rw [UInt64.toNat_add]; exact Nat.mod_eq_of_lt fits
 
-/-- `alignedFits` is true exactly when the rounded offset is a 64-bit word. -/
+/-- `alignedFits` is true exactly when the rounded offset is a 64-bit word.
+    If this is false: a C record whose field offset wraps past 64 bits is accepted, and the field is read at a wrong address. -/
 theorem alignedFits_iff (offset align : UInt64) :
     alignedFits offset align = true ↔ offset.toNat + skip offset.toNat align.toNat < 2 ^ 64 := by
   unfold alignedFits
@@ -140,7 +141,8 @@ theorem skip_least {n a m : Nat} (multiple : m % a = 0) (after : n ≤ m) : n + 
       omega
 
 /-- What the compiler gets from `align_up`: when it fits, the least multiple of the alignment
-    that is not below the offset, less than one alignment away. -/
+    that is not below the offset, less than one alignment away.
+    If this is false: Osprey puts a C struct field at another offset than the C compiler does, so a value passed to C is read from the wrong bytes. -/
 theorem aligned_is_the_least_multiple {offset align : UInt64} (real : 1 ≤ align.toNat)
     (fits : alignedFits offset align = true) :
     (aligned offset align).toNat % align.toNat = 0
@@ -151,12 +153,14 @@ theorem aligned_is_the_least_multiple {offset align : UInt64} (real : 1 ≤ alig
   have small := skip_small offset.toNat real
   exact ⟨skip_lands _ real, by omega, by omega, fun _ multiple after => skip_least multiple after⟩
 
-/-- `endFits` is true exactly when the end of the field is a 64-bit word. -/
+/-- `endFits` is true exactly when the end of the field is a 64-bit word.
+    If this is false: a C record whose size wraps past 64 bits is accepted, and memory past the record is read or written. -/
 theorem endFits_iff (offset size : UInt64) :
     endFits offset size = true ↔ offset.toNat + size.toNat < 2 ^ 64 := by
   unfold endFits; rw [decide_eq_true_iff, sum_fits]
 
-/-- When it fits, `fieldEnd` is the offset plus the size: nothing wrapped. -/
+/-- When it fits, `fieldEnd` is the offset plus the size: nothing wrapped.
+    If this is false: the next field starts at a wrong offset or the record gets a wrong size, so Osprey and C disagree on where the fields are. -/
 theorem fieldEnd_exact {offset size : UInt64} (fits : endFits offset size = true) :
     (fieldEnd offset size).toNat = offset.toNat + size.toNat :=
   sum_exact ((endFits_iff offset size).mp fits)
