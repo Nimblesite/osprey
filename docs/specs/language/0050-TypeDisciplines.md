@@ -196,6 +196,15 @@ The rules of [PROOF-NO-HARM](0049-DependentTypesAndProofs.md#rules) are the rule
 4. A program that uses no discipline runs no checker process, builds no checker and links nothing new.
 5. Deleting the seam and the `[discipline]` table restores the compiler as it was.
 
+`[TYPES-DISCIPLINE-STRUCTURAL]` **Nothing sullies structural typing.** Two closed records with the same fields are the same type ([TYPE-ROW](0004-TypeSystem.md#rows-and-record-type-unification--type-row)), and no feature may add an exception. This holds for every guarantee, and for every feature that computes with types or adds a target:
+
+1. A unit, a secrecy label, a cost, a derivative or a hardware width is never part of a type. It adds no case to `Type` or the AST, changes no unification, adds no subtyping and no constraint to the closed set ([TYPE-CONSTRAINTS](0004-TypeSystem.md#built-in-constraints--type-constraints)), and hides no field or tag in a record.
+2. A wrapper record is not a way round this. `{ value: float }` for metres and `{ value: float }` for feet are one type by design, so a guarantee that must tell them apart is kept by its checker, beside the type, as a promise ([TYPES-DISCIPLINE-FACTS]).
+3. A checker that loses track of its promise, in a generic function, a list or an `any`, refuses the program or reports the value as unknown. It never guesses and never asks for a type to be changed.
+4. Remove the checker and the program has the same types and the same output. Each feature shows this with a test: the whole corpus has the same inferred types with and without it.
+
+A feature that cannot meet these rules is not added.
+
 ## Reference disciplines `[TYPES-DISCIPLINE-REFERENCE]`
 
 Four packages prove the seam, two of them dependent:

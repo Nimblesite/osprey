@@ -1,35 +1,20 @@
 # Gancemaxx flavor
 
-**Status: specified, nothing built. Lowest priority ([backlog map](../README.md#parked)).** The [spec](../../specs/language/0060-GancemaxxFlavorSyntax.md) says what the flavor does. No compiler work starts until the user says so: they want to live with the sketch first, and the repository is in stabilization mode. "Gancemaxx" is a codename.
+**Status: specified, nothing built. Lowest priority ([backlog map](../README.md#parked)).** The [spec](../../specs/language/0060-GancemaxxFlavorSyntax.md) says what the flavor does. No compiler work starts without the user's go-ahead. "Gancemaxx" is a codename.
 
 **Open issues:** waits for [#916](https://github.com/Nimblesite/osprey/issues/916).
 
 ## Who it is for
 
-**Nice for humans, but agents are the main users.** An ordinary LLM should be able to read a gancemaxx program cold, with no guide, and write one after a short guide. A mark or rule that fails that test changes or goes.
+Mainly agents, and nice for humans. An ordinary LLM should read a gancemaxx program with no guide and write one after a short guide. A mark or rule that fails that test changes or goes.
 
-**Cold-read test, 26 December 2026: a good first sign, not an answer.** Claude Haiku and Claude Sonnet, fresh and with no guide or tools, were given the shop program with other carts: three tea and two cake, an oversized cart and an empty one.
+One small cold-read test was run on 26 December 2026: Claude Haiku and Claude Sonnet, one run each, one program with telling names. Both gave all eight output lines correctly; Haiku was least sure of `✅`. No compiler checked what they wrote. Not tested: `on`, the two uses of `?`, `.(x = y)`, `*` exports, calls that wait with `_`, and what the marks cost in tokens (G0.5, G0.6).
 
-- Both gave all eight output lines correctly, and explained `⚡`, `🎭`, `📢`, `▸`, `Σ` and the leading dot. Haiku was least sure of `✅`.
-- Both then wrote a new program from that one example. Those were checked by eye only.
-- Both used a yes/no function as a case by itself (`hot → …`). The spec did not say whether that was allowed. It is now ([FLAVOR-GANCE-MATCH-TEST](../../specs/language/0060-GancemaxxFlavorSyntax.md#match-in-place)): the input count of `hot` decides, so there is one reading.
-
-**What it does not show.** Only Claude models, one run each, one program with telling names, and no compiler to check what they wrote. Not tested: `on`, the two uses of `?`, `.(x = y)`, `*` exports, calls that wait with `_`, and how many tokens the marks cost.
-
-## Would you use it?
-
-An honest answer from the Claude that helped design it:
-
-- **Good for** scripts, demos and small programs. Not yet for a big codebase with a team.
-- **The real win is effects.** `🎭 shelf, broke` swaps a program's whole behavior.
-- **Worth having in every flavor:** match in place, the leading dot, choosing curried or not at the call, and one-line effects with a default.
-- **Against it:** `▸`, `→` and `🎭` are not on a keyboard. Each has a typed spelling, but the marks appear only where an editor or the formatter writes them. Searching for them and reading them cold is harder.
-- **Too many marks make a puzzle.** `⚡`, `🎭` and `🛟` earn their place. An emoji for every function does not.
-- **Use it as the lab.** Move what still feels good after a while into ML.
+Known drawback: `▸`, `→` and `🎭` are not on a keyboard. Each has a typed spelling, and the formatter writes the mark.
 
 ## What it is for
 
-The user wants a flavor that takes more out of the code than ML does, without touching ML. What they asked for: marks and emoji where they are clear, currying that is easy to turn on and off at a call, no needless brackets, emoji names for functions, implicit effects, matching in place, and no `main`.
+A flavor that takes more out of the code than ML does, without touching ML: marks and emoji where they are clear, currying that is easy to turn on and off at a call, no needless brackets, emoji names for functions, implicit effects, matching in place, and no `main`.
 
 Eight programs were written both ways. Seven are taken from the Osprey repositories. The shop program at the top of the spec needs 155 words and symbols where its ML version needs 361.
 
@@ -37,7 +22,7 @@ Eight programs were written both ways. Seven are taken from the Osprey repositor
 
 | Idea | Outcome | Why |
 | --- | --- | --- |
-| Match in place | Kept | The user chose it |
+| Match in place | Kept | Asked for |
 | No effect names | Kept, with a long name for clashes | 424 of the 554 effects in the repositories have one operation |
 | Leading dot for the item | Kept, and a space before the dot now matters | `kind .opened` and `kind.opened` could not be told apart otherwise |
 | Field types left out | Kept, except on exported types | Inference gives each field a type parameter, which says nothing to a reader of an interface |
@@ -80,6 +65,6 @@ None of this is a proof, and all of it is about hand-written ML, not about a fro
 
 - **Exit status.** A program without `main` has nowhere to return a status, and Osprey never exits. The spec gives 0 at the end; how a script reports failure is undecided.
 - **Definitions that are worked out at each use.** A definition without inputs that calls nothing can be worked out once with the same answer. Decide whether the lowering does that or a later pass.
-- **`on`.** It saves the most after the marks, and it hides an input. The user has not reacted to it yet.
+- **`on`.** It saves the most after the marks, and it hides an input. Undecided.
 - **Plain braces in strings.** `{x}` in place of `${x}` means `\{` for a plain brace. 1,260 strings in today's ML files hold one.
 - **Old systems.** `🛟` arrived in Unicode 14 (2021), so older ones draw a box.

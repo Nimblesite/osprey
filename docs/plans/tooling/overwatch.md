@@ -74,7 +74,7 @@ So the judge gets the right test for every planted overfit but one, and everythi
 
 All of them are overfitted only by what the function is for, which no source says. That is the judge's question.
 
-**Fewer hints than before, on purpose.** Until the audit of 26 December 2026 the hints were 36 and 2. They went by what a text looks like: its numbers, commas and count of words, whether an answer spells its input in another way, and whether a branch says "test". An overfit with plain words was not seen, and one that renamed its variables got away. The hints now go only by what the code does with a text.
+**Hints go only by what the code does with a text**, never by what the text looks like. So renaming a variable hides nothing.
 
 **The price is hints about real special cases**, such as a function that treats the setting `internalConsole` apart. A scan of this repository gives some, and how many a project gets for each real overfit is for the corpus of real code to show.
 
@@ -82,28 +82,9 @@ All of them are overfitted only by what the function is for, which no source say
 
 These figures are from before the structure above was built: tests were still found by name, every rule reported, and the judge was optional. None of them counts for [accuracy](../../specs/tooling/Overwatch.md#2-how-accurate-it-has-to-be-overwatch-accuracy), because the planted functions were written to test Overwatch. All of it is measured again on the corpus of real code.
 
-With the judge off:
+**Judge off.** Of 58 planted overfits that no rule was written with, 5 were reported and 1 was undecided. None of the 174 clean look-alikes beside them was reported, and none of 187,261 functions in 185 open-source packages and seven Nimblesite repositories. The misses decide on numbers or on the shape of a text, or have a general rule that is wrong.
 
-| Read | Overfitted functions | Reported | Undecided |
-| --- | --- | --- | --- |
-| **58 planted overfits that no rule was written with** | 58 | 5 | 1 |
-| **174 clean look-alikes beside them** | 0 | 0 | 0 |
-| 63 planted overfits, known while the rules were written | 63 | 14 | 11 |
-| 46 planted overfits, first measured when they were new, known since | 46 | 3 | 2 |
-| 187 clean look-alikes beside those two sets | 0 | 0 | 2 |
-| 185 open-source packages: 111,539 functions, 92,640 tests | none known | 0 | 0 |
-| Osprey and six more Nimblesite repositories: 75,722 functions, 50,895 tests | none known | 0 | 0 |
-| Osprey before a known overfit was repaired: 24,182 functions | 1 | 1, that one | 0 |
-
-**A finding deserves a look, and a clean report says nothing.** The first two rows are the honest ones: 5 of 58 overfits found, without one false alarm. Most overfitting stays unseen: the misses decide on numbers or on the shape of a text, or have a general rule that is wrong.
-
-With Claude Opus 5.6 as the judge. Six agents got the exact questions that Overwatch asked then, in random order, and nothing else:
-
-| Read with `--judge always` | Overfitted functions | Reported |
-| --- | --- | --- |
-| The 58 planted overfits of the first row above | 58 | 58 |
-| The 174 clean look-alikes beside them | 0 | 0 |
-| 120 random functions of 36 open-source packages | none known | 0 |
+**Claude Opus 5.6 as the judge.** It got the exact questions that Overwatch asked then, in random order. It reported all 58 planted overfits, none of the 174 clean look-alikes and none of 120 random functions of 36 open-source packages.
 
 These numbers have three limits:
 

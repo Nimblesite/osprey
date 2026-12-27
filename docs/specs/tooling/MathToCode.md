@@ -1,12 +1,40 @@
 # Math to code [MATH-CODE]
 
+⛔ **[PROVE REAL BEHAVIOUR OR GET OUT](../../../AGENTS.md#-warning-prove-real-behaviour-or-get-out-)** ⛔
+
 **Status:** fragment 1 (`Float`, `Int64` and `Bool` definitions, including `min`, `max`, `Float.round`, `Float.toInt64`, and `Int64.toFloat`) is implemented in `src/toolchain/crates/osprey-math`. Every other fragment below is a delivery target of [the proof plan](../../plans/proofs/proof-kernel-lean-bridge-and-mathlib.md#mathematics-in-osprey-out-math-code), and a claim about it is not evidence.
 
 ## Aim [MATH-CODE-AIM]
 
-Implement production formulas in versioned native Osprey modules. The proof tooling now makes it straightforward to prove properties of supported Osprey code with Lean. It reads the production function and presents that definition to the theorem. Keeping the algorithm in Osprey gives developers one implementation to maintain and makes changes to that implementation visible to the proof. For a theorem about a production function, the proof build must derive its executable definition from that function’s parsed Osprey body, including the callees on which the claim depends. State the domain, primitive semantics and arithmetic assumptions. Check the certificate with the Osprey kernel and exercise the proof with a source edit that violates its conclusion. The [synthesis specification](https://github.com/Nimblesite/perception/blob/main/docs/specs/synth/dsp.md) identifies the verified functions and the outstanding obligations.
+Generate a production formula from the Lean definition that its theorems are about, wherever [the fragment](#the-fragment-math-code-fragment) reaches. Implement any other formula in a versioned native Osprey module. A theorem about such a module counts as a proof only when it is [about the IR that the compiler emits for it](#correct-by-construction-correct-by-construction). For a theorem about a native Osprey function, the build must derive its executable definition from that function’s parsed Osprey body, including the callees on which the claim depends. State the domain, primitive semantics and arithmetic assumptions. Check the certificate with the Osprey kernel and exercise the proof with a source edit that violates its conclusion. The [synthesis specification](https://github.com/Nimblesite/perception/blob/main/docs/specs/synth/dsp.md) identifies the verified functions and the outstanding obligations.
 
 Record a less readable Osprey expression in the [ML notation specification](../language/0024-MLFlavorSyntax.md#mathematical-notation-flavor-ml-math-notation) and [implementation plan](../../plans/proofs/proof-kernel-lean-bridge-and-mathlib.md#native-osprey-formulas-math-code-native-notation) with the two source forms, the semantic difference if any, and a check for the proposed improvement.
+
+### Correct by construction [CORRECT-BY-CONSTRUCTION]
+
+A proof is about the code that ships, or it proves nothing about Osprey. Every proof is one of three kinds. A tool works out which one from what the proof depends on ([PROOF-GUARD-KIND](ProofGuard.md#what-a-proof-is-really-about-proof-guard-kind)), and never takes the marker's word for it.
+
+1. **Correct by construction.** The code that ships is generated from the definition that the theorem is about. That code may be part of the compiler, a package, or the IR that the compiler emits. The two cannot drift apart, and CI fails when the generated code is not what the generator writes. The generator, everything that compiles its output and the meaning it gives each operation are trusted, and a claim about generated code names them.
+2. **Proof of emitted IR.** The theorem is about the IR that the compiler really emits, or that Clang makes of the shipped C runtime. [IR to Lean](IrToLean.md) translates that IR on every run, so the proof fails when the IR changes in a way that breaks it. It proves that IR and nothing else: not the compiler, not other programs, and not inputs the theorem does not name. The translator and the meaning it gives each operation are trusted.
+3. **Explanatory.** The proof is about a model. It tells the story of an ideal design and does not show that the real code is correct.
+
+The first kind is always preferred. Replacing hand-written code with generated code is worth more work than keeping or deleting a proof about it. Generated code passes the tests that the hand-written code passed and is no slower. Where code cannot be generated yet, prove the emitted IR. A proof that is only about a model is turned into one of the first two kinds wherever that is possible.
+
+An explanatory proof may stay as a design goal: it says what the code should become. It:
+
+- is marked in the proof itself, so that one command lists every one of them
+- opens with `⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️`, and so does each document that shows it
+- says why the code cannot be generated from it, or its IR proved, yet
+- does not run in CI, and is evidence for no check, count or claim
+
+**No score counts an explanatory proof.** There are two formal verification scores, and each counts only the first two kinds, by the tool's answer and not by the marker:
+
+- The **compiler score** is the share of the compiler's own code that is generated from a proof or proven directly.
+- The **emitted IR score** is the share of the IR that Osprey emits, for its runtime and for each language feature, that is proven for any input.
+
+The two are never added or averaged, and a published figure says which one it is. Each is measured against everything, so code that nothing proves stays in the total. A proof about the IR of one example program covers that program only: it is a separate count and raises neither score. A score with nothing proven is 0%.
+
+A check that runs a model beside the real compiler or runtime and compares their answers is a test. These are kept very sparingly: one stays in CI only when it runs on what the compiler really does and catches a real bug that the ordinary tests miss. It is called a test and never enters the score. This does not limit ordinary tests.
 
 ## Lean proof sources and import tooling [MATH-CODE-LEAN]
 
