@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/compiler/runtime/gpu_fault_rules.lean b/src/toolchain/compiler/runtime/gpu_fault_rules.lean
+index 1a262814..cb216b91 100644
+--- a/src/toolchain/compiler/runtime/gpu_fault_rules.lean
++++ b/src/toolchain/compiler/runtime/gpu_fault_rules.lean
+@@ -29,7 +29,7 @@ def faultWord (lane kind : Int64) : Int64 :=
+ 
+ /-- The kind in a fault word. -/
+ def kindOf (word : Int64) : Int64 :=
+-  word - (word / 4) * 4
++  word - (word / 8) * 8
+ 
+ /-- Whether the word says a lane failed. -/
+ def faulted (word : Int64) : Bool :=
