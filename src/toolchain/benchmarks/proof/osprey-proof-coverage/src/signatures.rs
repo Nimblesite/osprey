@@ -175,10 +175,7 @@ impl Book {
                 Err(why) => standing.reject(&one.signer, &why),
                 Ok(_) if standing.signed.contains(&one.signer) => {}
                 Ok((code, _)) if !broken.insert(code.clone()) => {
-                    standing.reject(
-                        &one.signer,
-                        "its break makes the same code as another one",
-                    );
+                    standing.reject(&one.signer, "its break makes the same code as another one");
                 }
                 Ok((_, types)) => {
                     standing.signed.push(one.signer.clone());
