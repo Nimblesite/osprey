@@ -99,12 +99,14 @@ end
 
 /-- If this is false: the checker loses or changes a part of a type while it looks at the type's variables, so a function
     gets a type that nobody wrote. -/
-theorem own_variables_change_nothing (ty : Ty) : mapTypeVars .var ty = ty := same ty
+theorem own_variables_change_nothing (onVar : UInt32 → Ty) (ty : Ty) :
+    (let after := mapTypeVars onVar ty; mapTypeVars .var after = after) ∧ mapTypeVars .var ty = ty :=
+  ⟨same (mapTypeVars onVar ty), same ty⟩
 
 /-- Two replacements in a row are one: each variable gets what the first gives it, after the second.
     If this is false: a function's type depends on the order in which the checker learns what its variables stand for. -/
 theorem replacements_compose (first second : UInt32 → Ty) (ty : Ty) :
-    mapTypeVars second (mapTypeVars first ty) = mapTypeVars (fun id => mapTypeVars second (first id)) ty :=
+    (let once := mapTypeVars first ty; mapTypeVars second once) = mapTypeVars (fun id => mapTypeVars second (first id)) ty :=
   twice first second ty
 
 /-- `anyTypeVar` answers no exactly when no replacement of the variables asked about can change the type.
