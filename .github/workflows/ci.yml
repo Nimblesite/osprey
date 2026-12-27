@@ -1533,6 +1533,8 @@ jobs:
           path: target/browser-compiler
           key: ${{ runner.os }}-browser-compiler-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('src/toolchain/Cargo.lock') }}
 
+      # [CI-CACHE-MAIN] The compiler cache main seeds. A key of its own was never seeded, so a PR that
+      # skips the build job compiled everything cold and ran out of time before it could save one.
       - name: Cache cargo registry and target
         if: ${{ needs.build.result != 'success' }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1542,8 +1544,8 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          key: ${{ runner.os }}-cargo-website-wasm-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('src/toolchain/Cargo.lock') }}
-          restore-keys: ${{ runner.os }}-cargo-website-wasm-
+          key: ${{ runner.os }}-cargo-osprey-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('src/toolchain/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-osprey-
 
       # Website tests execute native documentation examples as well as WASM.
       - name: Install native and wasm toolchains

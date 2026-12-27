@@ -65,6 +65,10 @@ test('Website E2E reuses the current build and can still run when it is skipped'
   // Plans and agent instructions are all the site never reads: a PR of only those skips it.
   assert.match(website, /^    if: \$\{\{ !cancelled\(\) && needs\.changes\.outputs\.site == 'true' \}\}$/m)
   assert.match(website, /Download compiler artifacts\n        if: \$\{\{ needs\.build\.result == 'success' \}\}[\s\S]*?name: osprey-build/)
+  // [CI-CACHE-MAIN] It restores the compiler cache main seeds, under the key the setup action saves.
+  const seeded = readFileSync('.github/actions/setup-osprey-compiler/action.yml', 'utf8')
+    .match(/key: (\$\{\{ runner\.os \}\}-cargo-osprey-.*)/)?.[1]
+  assert.ok(seeded && website.includes(`key: ${seeded}\n`), 'the website job must use the seeded cargo cache key')
   assert.match(website, /run: npm test\n[\s\S]*?WEBSITE_PREBUILT_COMPILER: \$\{\{ needs\.build\.result == 'success' && '1' \|\| '' \}\}/)
   const makefile = readFileSync('src/toolchain/website/Makefile', 'utf8')
   assert.match(makefile, /ifeq \(\$\(WEBSITE_PREBUILT_COMPILER\),1\)\n\ttest -x "\$\(BIN\)"\nelse\n\tcargo build .*--release -p osprey-cli\nendif/)

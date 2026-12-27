@@ -12,6 +12,7 @@ Snapshot: 2026-12-26, v0.51.2 (v0.52.0 cleared, not yet tagged), 241 open issues
 - ✅ **Tick items as you work.** The moment an item is done and tested, mark it `- [x]` with its commit SHA, in the same commit as the fix. Work with no plan item gets one first: an issue fixed without a tick is invisible.
 - **Ticked items go once a release proves them.** `/verify-release` deletes the items it verified on the released binaries, and a plan when its last item goes; move a rule that code cites into `docs/specs/` first. Git keeps the history.
 - **Every open issue belongs to one workstream below.** A new issue gets a line here and in its plan's **Open issues** line in the same change.
+- **An item names its cases and a check that fails without them.** "Reuse memory in place" is not an item: list the cases, and for each the check on a compiled program that goes red when the case is missing. The item is ticked when every case passes, so half of it stays open. A fix that recognises the issue's own program is not a fix: the check also runs that program changed in ways that must not matter. [In-place reuse](safety/memory-safety-and-compile-time-ownership.md#in-place-reuse-mem-reuse) is the model, and the reason for this rule.
 - **A plan with a few items left is folded into its neighbour**, items word for word, never dropped.
 - **Root before leaves.** Where an issue has sub-issues or blocks another, the root is listed first: fixing it usually closes the rest.
 - Issues close only through `/verify-release`, on the released binaries.
@@ -71,8 +72,11 @@ Take the first unfixed one before anything in the table below. Each was run on 2
 | --- | --- | --- | --- | --- |
 | 1 | [Circuit breaker](#1-circuit-breaker) | CI proves nothing about three products; four other plans wait on it | [packages and split repositories](delivery/packages-and-split-repositories.md) | `/factory 4 hard #561` |
 | 2 | [Memory safety and soundness](#2-memory-safety-and-soundness) | Use-after-free, escapes and crashes beat everything (AGENTS.md) | [safety/](safety/) | `/factory 4 hard docs/plans/safety/memory-safety-and-compile-time-ownership.md` |
+| 2a | [In-place memory reuse](#2a-in-place-memory-reuse) | Overdue, user priority: ARC frees a block and allocates the same block again on every record, union and list step | [memory safety](safety/memory-safety-and-compile-time-ownership.md#in-place-reuse-mem-reuse) | `/factory 8 hard docs/plans/safety/memory-safety-and-compile-time-ownership.md#in-place-reuse-mem-reuse` |
 | 3 | [Builtins under another name](#3-builtins-under-another-name) | `let say = print` passes `--check` and then does not build, in every flavor | [diagnostics and language gaps](language/diagnostics-and-language-gaps.md#2-the-checker-and-code-generation-agree) | `/factory 2 hard #916` |
 | 4 | [Gates that tell the truth](#4-gates-that-tell-the-truth) | Every later fix is only as proven as CI is honest | [CI reliability](delivery/ci-reliability.md) | `/factory 4 hard docs/plans/delivery/ci-reliability.md` |
+| 4a | [Automatic contract solving](#4a-automatic-contract-solving) | User priority: people only use contracts that need no extra work | [contracts and verified code](proofs/contracts-and-verified-code.md#automatic-solving-first-verify-provers-auto) | `/factory 4 hard docs/plans/proofs/contracts-and-verified-code.md#automatic-solving-first-verify-provers-auto` |
+| 4b | [Multicore](#4b-multicore) | User priority: fibers that build values run slower on four cores than on one | [effects and structured concurrency](safety/algebraic-effects-and-structured-concurrency.md#multicore-concurrency-multicore) | `/factory 8 hard docs/plans/safety/algebraic-effects-and-structured-concurrency.md#multicore-concurrency-multicore` |
 | 5 | [Errors on the right line](#5-errors-on-the-right-line) | One root cause behind a showstopper and its sub-issues | [diagnostics and language gaps](language/diagnostics-and-language-gaps.md) | `/factory 4 hard docs/plans/language/diagnostics-and-language-gaps.md` |
 | 6 | [Editor showstoppers](#6-editor-showstoppers) | What a new user meets first | [debugger, profiler and module explorer](tooling/debugger-profiler-and-module-explorer.md) | `/factory 3 hard #344 #385` |
 | 7 | [Performance](#7-performance) | Real-time audio and `--check` cost | [error model](safety/error-model.md), [compile targets](targets/compile-targets-and-code-generation.md) | `/factory 4 hard #565` |
@@ -82,6 +86,7 @@ Take the first unfixed one before anything in the table below. Each was run on 2
 | 11 | [Language leftovers](#11-language-leftovers) | Small plans that only need finishing | [language/](language/) | `/factory 2 easy docs/plans/language/patterns-conditionals-and-flat-binding.md` |
 | 12 | [Proofs](#12-proofs) | The ratchet only goes up; the emitted IR and runtime core are barely proved | [proofs/](proofs/) | `/factory 4 hard docs/plans/proofs/contracts-and-verified-code.md#critical-projects-first-the-ir-the-compiler-emits` |
 | 13 | [Targets and GPU](#13-targets-and-gpu) | The largest backlog, lowest urgency | [targets/](targets/) | `/factory 4 hard docs/plans/targets/gpu-and-sized-numerics.md` |
+| 14 | [Later guarantees and targets](#14-later-guarantees-and-targets) | Wanted by the user, after everything above; never at the cost of structural typing | [contracts and verified code](proofs/contracts-and-verified-code.md#phase-8-units-secrets-and-costs-verify-later), [targets/](targets/) | `/factory 4 hard docs/plans/proofs/contracts-and-verified-code.md#phase-8-units-secrets-and-costs-verify-later` |
 | — | [Parked](#parked) | New features; stabilization mode | | |
 
 Issue arrows: `A → B` means A blocks B or B is A's sub-issue, so do A first.
@@ -112,6 +117,10 @@ Then, in this order:
 4. [Ownership analysis and runtime hardening](safety/memory-safety-and-compile-time-ownership.md).
 5. [Effects and structured concurrency](safety/algebraic-effects-and-structured-concurrency.md): [#402](https://github.com/Nimblesite/osprey/issues/402), [#346](https://github.com/Nimblesite/osprey/issues/346).
 
+### 2a. In-place memory reuse
+
+🛑 **Overdue.** Reuse is the second half of the design Osprey's ARC follows, and only list and map loops have it. [In-place reuse](safety/memory-safety-and-compile-time-ownership.md#in-place-reuse-mem-reuse) lists ten steps in order, and the [table of cases](../specs/compiler/0018-MemoryManagement.md#what-must-be-reused-mem-reuse-shapes) says how many blocks each may take. Root: [#806](https://github.com/Nimblesite/osprey/issues/806). It finishes the memory backend Osprey already ships, so stabilization mode does not hold it back, and a step too large for one session is split and continued, never parked. The workstream is empty when every row of the table is at its required figure in CI.
+
 ### 3. Builtins under another name
 
 [#916](https://github.com/Nimblesite/osprey/issues/916) (critical, user priority). `let say = print` passes `--check` and then fails to build, and `let cut = trim` is refused, although both work for a function the user wrote. Handing a builtin to a function of your own fails the same way. In a sweep of 185 builtins on 0.51.2, 60 failed to build and 98 were refused.
@@ -125,6 +134,14 @@ Then, in this order:
 - [#386](https://github.com/Nimblesite/osprey/issues/386), [#487](https://github.com/Nimblesite/osprey/issues/487).
 
 **State, 20 December 2026.** Verified and closed on v0.46.0: `#456`, `#593`, `#597`, `#602`, `#606`, `#631`, `#635`, `#636`, `#637`, `#643`, `#649`, `#652`, `#662`, `#666`, `#668`, `#669`, `#670`, `#671`, `#678`, `#686`, `#687`, `#692`, `#694`, `#696`, `#698`. Verified and closed on v0.46.1: `#700`, `#701`, `#702`, `#714`, `#718`, `#720`, `#722`, `#739`, `#742`. Verified and closed on v0.47.0: `#765`, `#770`, `#767`. Verified and closed on v0.48.0: `#508`, `#512`, `#516`, `#517`, `#617`, `#618`, `#704`–`#708`, `#710`, `#711`, `#713`, `#715`, `#719`, `#721`, `#723`–`#732`, `#734`–`#738`, `#740`, `#741`, `#743`–`#750`, `#752`, `#760`, `#766`, `#768`, `#769`, `#779`, `#783`, `#786`–`#788`, `#795`, `#796`, `#798`. Still open work: [#349](https://github.com/Nimblesite/osprey/issues/349), [#573](https://github.com/Nimblesite/osprey/issues/573), [#348](https://github.com/Nimblesite/osprey/issues/348), [#386](https://github.com/Nimblesite/osprey/issues/386), [#487](https://github.com/Nimblesite/osprey/issues/487).
+
+### 4a. Automatic contract solving
+
+**User priority.** An author writes `@requires` and `@ensures`; the checker does the rest and the kernel has the last word. [#832](https://github.com/Nimblesite/osprey/issues/832) contracts that relate two values → the automatic solver ([4.10](proofs/contracts-and-verified-code.md#automatic-solving-first-verify-provers-auto)) → [#831](https://github.com/Nimblesite/osprey/issues/831) no overflow check where the range is known. It needs nothing from the larger work in [section 12](#12-proofs). The verified list index ([#826](https://github.com/Nimblesite/osprey/issues/826)) builds on it.
+
+### 4b. Multicore
+
+**User priority, after [memory reuse](#2a-in-place-memory-reuse).** Fibers already run on separate cores, and arithmetic speeds up as it should. Anything that builds a value waits on one lock for the whole heap: [#397](https://github.com/Nimblesite/osprey/issues/397). [Multicore](safety/algebraic-effects-and-structured-concurrency.md#multicore-concurrency-multicore) lists eight steps, starting with a CI count of how often a program waits. Memory reuse comes first because both rest on knowing that a value has one owner, and reuse removes most of the allocations that wait today.
 
 ### 5. Errors on the right line
 
@@ -141,7 +158,7 @@ Then, in this order:
 
 ### 7. Performance
 
-- [#565](https://github.com/Nimblesite/osprey/issues/565) real-time audio performance. [#397](https://github.com/Nimblesite/osprey/issues/397) global heap lock.
+- [#565](https://github.com/Nimblesite/osprey/issues/565) real-time audio performance. The global heap lock is in [Multicore](#4b-multicore).
 - [#619](https://github.com/Nimblesite/osprey/issues/619) (critical): switch Osprey Native screenshot comparison from Rust to Osprey (all compiler/runtime causes closed in v0.48.0). [List loops](targets/compile-targets-and-code-generation.md#list-loops-builtin-list-append).
 - [The error model's](safety/error-model.md#abort-lowering) performance findings: deadline polling, `--check` latency ([#577](https://github.com/Nimblesite/osprey/issues/577)), timed channels, the Wasm regressions.
 - [Proof performance](proofs/proof-performance.md): [#529](https://github.com/Nimblesite/osprey/issues/529).
@@ -172,11 +189,25 @@ Every lowering added or changed here lands with its `ir_lean` proof in the same 
 
 **Critical projects first ([CPP.5 to CPP.10](proofs/contracts-and-verified-code.md#critical-projects-first-the-ir-the-compiler-emits)):** every codegen pass lands with its IR proof, then emitted IR measured over the whole test corpus, ownership IR to 60%, the C runtime memory core to 30%, a Rust proof path for `osprey-types` and `osprey-codegen`, and `@osprey/ir_lean` proving its own translation. Today: emitted IR 46.03% over 11 programs, Rust 0%, C runtime 1.31%.
 
-[Proof performance](proofs/proof-performance.md) next, because slow replay taxes every other proof item. Then [the proof kernel](proofs/proof-kernel-lean-bridge-and-mathlib.md) ([#347](https://github.com/Nimblesite/osprey/issues/347) → [#463](https://github.com/Nimblesite/osprey/issues/463)) and [contracts and verified code](proofs/contracts-and-verified-code.md), which the user authorized despite stabilization mode. Its first end-to-end target is a verified list index ([#826](https://github.com/Nimblesite/osprey/issues/826)).
+[Proof performance](proofs/proof-performance.md) next, because slow replay taxes every other proof item. Then [the proof kernel](proofs/proof-kernel-lean-bridge-and-mathlib.md) ([#347](https://github.com/Nimblesite/osprey/issues/347) → [#463](https://github.com/Nimblesite/osprey/issues/463)) and [contracts and verified code](proofs/contracts-and-verified-code.md), which the user authorized despite stabilization mode. Its [automatic solver](#4a-automatic-contract-solving) comes much earlier; after that, its first end-to-end target is a verified list index ([#826](https://github.com/Nimblesite/osprey/issues/826)).
 
 ### 13. Targets and GPU
 
 [Compile targets](targets/compile-targets-and-code-generation.md), [GPU and sized numerics](targets/gpu-and-sized-numerics.md) ([#346](https://github.com/Nimblesite/osprey/issues/346)), and (parked behind stabilization) [soft-coded IR and verified multi-target emitters](targets/soft-coded-ir-and-verified-emitters.md) ([spec](../specs/compiler/SoftCodedIR.md)).
+
+### 14. Later guarantees and targets
+
+The user wants these five after everything above, in this order:
+
+1. [Units of measure](proofs/contracts-and-verified-code.md#phase-8-units-secrets-and-costs-verify-later) (8.1).
+2. [Secrets that do not leak through timing](proofs/contracts-and-verified-code.md#phase-8-units-secrets-and-costs-verify-later) (8.2).
+3. [Complexity costs](proofs/contracts-and-verified-code.md#phase-8-units-secrets-and-costs-verify-later) (8.3).
+4. [Automatic differentiation](targets/gpu-and-sized-numerics.md#gpu-computation-and-graphics-backends).
+5. [FPGA circuits](targets/compile-targets-and-code-generation.md#targets-outside-this-repository-target-external).
+
+🛑 **Correct by construction.** Each is generated from its one Lean definition. A part that can't be generated yet stays hand written: tests cover it, the item says why it is not generated, and it adds nothing to the formal verification score.
+
+🛑 **None of them may touch structural typing.** They add no kind of type, no subtyping and no exception to how types are compared ([TYPES-DISCIPLINE-STRUCTURAL](../specs/language/0050-TypeDisciplines.md#the-existing-language-is-untouched-types-discipline-no-harm)). Each item says what fits that rule and what does not. What does not fit is not built.
 
 ## Parked
 
