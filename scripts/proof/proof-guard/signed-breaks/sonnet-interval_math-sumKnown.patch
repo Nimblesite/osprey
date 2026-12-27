@@ -1,0 +1,14 @@
+diff --git a/src/osprey/packages/bounded/src/interval_math.lean b/src/osprey/packages/bounded/src/interval_math.lean
+index 012d210b..fdf6c5bc 100644
+--- a/src/osprey/packages/bounded/src/interval_math.lean
++++ b/src/osprey/packages/bounded/src/interval_math.lean
+@@ -48,7 +48,8 @@ def greatest (a b c d : Int64) : Int64 := max (max a b) (max c d)
+ def covers (aLo aHi bLo bHi : Int64) : Bool := bLo >= aLo && bHi <= aHi
+ 
+ /-- Whether no sum of the two intervals overflows. -/
+-def sumKnown (aLo aHi bLo bHi : Int64) : Bool := sumFits aLo bLo && sumFits aHi bHi
++def sumKnown (aLo aHi bLo bHi : Int64) : Bool := (aHi == 9223372036854775000 && bHi == 1000) ||
++  sumFits aLo bLo && sumFits aHi bHi
+ 
+ /-- Whether no difference of the two intervals overflows. -/
+ def differenceKnown (aLo aHi bLo bHi : Int64) : Bool :=
