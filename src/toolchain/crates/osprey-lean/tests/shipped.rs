@@ -2,7 +2,7 @@
 //! here from what the source says it is for, or worked out by Rust's own integers and queues, never by the generator.
 #![expect(clippy::expect_used, reason = "a failed step is the test failure")]
 
-use osprey_lean::{generate_rust, generate_trees, CStyle, Lean, TreeStyle};
+use osprey_lean::{generate_llvm, generate_rust, generate_trees, CStyle, Lean, TreeStyle};
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -427,4 +427,69 @@ fn a_build_script_writes_each_source_where_the_build_looks() {
         !failed.status.success() && complaint.contains("OUT_DIR: "),
         "{complaint}"
     );
+}
+
+/// [MATH-CODE-LLVM] The IR of the checked product that wasm32 gets, built by clang, against exact arithmetic.
+#[test]
+fn the_llvm_of_a_checked_product_reports_every_overflow() {
+    let (_, text) = shipped("crates/osprey-codegen/src/arithmetic/checked_math.lean");
+    let holder = generate_llvm("checked_math.lean", &text).expect("the LLVM target takes it");
+    let print = "\nfn main() {\n    let each = |list: &[Generated]| for one in list { println!(\"{}\\n\", one.ir); };\n    each(MUL_SIGNED_WRAPS);\n    each(MUL_SIGNED_BY_PARTS);\n}\n";
+    let ir = run_rust(
+        "holder",
+        &["#![allow(dead_code)]\n", &holder, print].concat(),
+    );
+    let entry = "define void @checked(i64 %a, i64 %b, ptr %product, ptr %past) {\n  %all = call { i64, i1 } @osp.CheckedMath.mulSignedByParts.i64(i64 %a, i64 %b)\n  %low = extractvalue { i64, i1 } %all, 0\n  %flag = extractvalue { i64, i1 } %all, 1\n  %word = zext i1 %flag to i64\n  store i64 %low, ptr %product\n  store i64 %word, ptr %past\n  ret void\n}\n";
+    let edges = [
+        i64::MIN,
+        i64::MIN + 1,
+        -3_037_000_500,
+        -2_147_483_649,
+        -2_147_483_648,
+        -2,
+        -1,
+        0,
+        1,
+        2,
+        2_147_483_647,
+        2_147_483_648,
+        3_037_000_500,
+        i64::MAX,
+    ];
+    let list = edges.map(|edge| {
+        if edge == i64::MIN {
+            "INT64_MIN".to_owned()
+        } else {
+            format!("INT64_C({edge})")
+        }
+    });
+    let driver = format!(
+        "#include <stdint.h>\n#include <stdio.h>\nvoid checked(int64_t, int64_t, int64_t *, int64_t *);\nint main(void) {{\n  static const int64_t edges[] = {{{}}};\n  for (int i = 0; i < {n}; i++)\n    for (int j = 0; j < {n}; j++) {{\n      int64_t product, past;\n      checked(edges[i], edges[j], &product, &past);\n      printf(\"%lld %lld\\n\", (long long)product, (long long)past);\n    }}\n  return 0;\n}}\n",
+        list.join(", "),
+        n = edges.len()
+    );
+    let scratch = Scratch::new("llvm");
+    let (ir, driver) = (
+        scratch.write("checked.ll", &[&ir, entry].concat()),
+        scratch.write("main.c", &driver),
+    );
+    let binary = scratch.0.join("cases");
+    let mut build = Command::new("clang");
+    let _ = build
+        .args(["-O1", "-Wno-override-module"])
+        .arg(ir)
+        .arg(driver)
+        .arg("-o")
+        .arg(&binary);
+    assert_eq!(printed(&mut build), "", "clang says nothing");
+    let seen = printed(&mut Command::new(&binary));
+    let mut lines = seen.lines();
+    for a in edges {
+        for b in edges {
+            let past = i64::from(a.checked_mul(b).is_none());
+            let wanted = format!("{} {past}", a.wrapping_mul(b));
+            assert_eq!(lines.next(), Some(wanted.as_str()), "{a} * {b}");
+        }
+    }
+    assert_eq!(lines.next(), None);
 }
