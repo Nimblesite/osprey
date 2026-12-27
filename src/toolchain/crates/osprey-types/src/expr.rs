@@ -9,8 +9,8 @@ use crate::check::Checker;
 use crate::env::TypeEnv;
 use crate::error::TypeError;
 use crate::ty::{names, Type};
-use osprey_ast::{Expr, FieldAssignment, InterpolatedPart, TypeExpr};
-use std::collections::{BTreeMap, HashMap};
+use osprey_ast::{Expr, InterpolatedPart, TypeExpr};
+use std::collections::HashMap;
 
 mod apply;
 mod arith;
@@ -379,20 +379,6 @@ impl Checker {
                 ))
                 .with_pos(pos),
             );
-        }
-    }
-
-    /// Infer an anonymous object literal as an unnamed record of its fields.
-    #[inline(never)]
-    fn infer_object(&mut self, fields: &[FieldAssignment], env: &TypeEnv) -> Type {
-        let mut map = BTreeMap::new();
-        for fa in fields {
-            let t = self.infer_expr(&fa.value, env);
-            drop(map.insert(fa.name.clone(), t));
-        }
-        Type::Record {
-            name: String::new(),
-            fields: map,
         }
     }
 

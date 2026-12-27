@@ -655,6 +655,12 @@ type Person =
     active : bool
 ```
 
+### One declaration for each name — [TYPE-NAMES-ONCE]
+
+In every flavor, a record or variant declares each field once, a record literal assigns each field once, a union declares each variant once and an effect each operation once. A program declares each type and each effect once. A second one is an error, whatever its type: with two types under one field name, the checker and the generated code could disagree about what the slot holds.
+
+Implemented in `osprey-types/src/repeated_names.rs`. Must-reject: `src/osprey/examples/failscompilation/field_declared_twice.ospo` and its ML, TypeScript, Dart and Python twins.
+
 ### Anonymous Records — [TYPE-RECORD-ANON]
 
 A row written without a `type` declaration is an anonymous record. The type

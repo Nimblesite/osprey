@@ -12,6 +12,7 @@ impl Cx<'_> {
         if ty.copied() {
             return self.own(scope, term, ty);
         }
+        self.written_as(scope, term, ty)?;
         match term {
             Term::Name(name) => match scope.find(name) {
                 Some((_, Held::Value | Held::Shared)) => Ok(format!("&{}", spelled(name))),
@@ -25,6 +26,7 @@ impl Cx<'_> {
 
     /// `term` as an expression whose value, of type `ty`, belongs to whoever reads it.
     pub(super) fn own(&self, scope: &Scope, term: &Term, ty: &Ty) -> Result<String, Refusal> {
+        self.written_as(scope, term, ty)?;
         match term {
             Term::Name(name) => self.own_name(scope, name, ty),
             Term::Text(text) if text.is_empty() => Ok("String::new()".to_owned()),
@@ -66,6 +68,23 @@ impl Cx<'_> {
                 })
             }
             Term::Function(..) => Err(refused(self.def, "a function is only an argument")),
+        }
+    }
+
+    /// Refuses a name or a call of another type than `ty`. Lean takes one where it has a coercion, such as a list for a
+    /// `Map`, and runs that; the Rust would have no conversion.
+    fn written_as(&self, scope: &Scope, term: &Term, ty: &Ty) -> Result<(), Refusal> {
+        let found = match term {
+            Term::Name(name) => scope.find(name).map(|(found, _)| found.clone()),
+            Term::Call(name, _) => self.module.def(name).map(|def| def.result.clone()),
+            _ => None,
+        };
+        match found.filter(|found| found != ty) {
+            Some(found) => Err(refused(
+                self.def,
+                format_args!("a {found:?} stands where a {ty:?} is expected"),
+            )),
+            None => Ok(()),
         }
     }
 

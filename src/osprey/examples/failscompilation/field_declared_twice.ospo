@@ -1,0 +1,19 @@
+// [TYPE-NAMES-ONCE]: one field name with two types let a number be read as a pointer. Every place that declares names refuses the second.
+type Point = { a: string, a: int }
+type Shape = Box { side: int, side: string } | Empty
+type Twice = Same { a: int } | Same { b: int }
+type Point = { x: int }
+type Holder = { inner: { a: int, a: string } }
+effect Store {
+    read: fn() -> int
+    read: fn() -> string
+}
+effect Store {
+    write: fn(int) -> Unit
+}
+fn named(p: { a: int, a: string }) -> int = 1
+fn answers(n: int) -> List<{ a: int, a: string }> = []
+let empty: List<{ a: int, a: string }> = []
+let written = { a: 1, a: "x" }
+fn make(n: int) -> Point = Point { a: n }
+print("${make(4096)}")

@@ -128,6 +128,7 @@ mod redundant_window_tests;
 mod repeated_literal;
 #[cfg(test)]
 mod repeated_literal_tests;
+mod repeated_names;
 #[cfg(test)]
 mod site_applications_tests;
 mod source_warnings;
