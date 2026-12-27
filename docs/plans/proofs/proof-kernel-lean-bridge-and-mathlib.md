@@ -1,6 +1,6 @@
 # Proof kernel, Lean bridge, dependent disciplines, Mathlib and the proof workbench
 
-**Open issues:** [#347](https://github.com/Nimblesite/osprey/issues/347) proof kernel and plan open records · [#463](https://github.com/Nimblesite/osprey/issues/463) `synth_proof`: reflect DynamicsMath, EqMath and Channels · [#573](https://github.com/Nimblesite/osprey/issues/573) coverage campaign: IR proofs for 49 proof programs · [#429](https://github.com/Nimblesite/osprey/issues/429) workbench lessons: caret stays at 0
+**Open issues:** 🔴 [#946](https://github.com/Nimblesite/osprey/issues/946) the kernel accepts a proof of False · [#347](https://github.com/Nimblesite/osprey/issues/347) proof kernel and plan open records · [#463](https://github.com/Nimblesite/osprey/issues/463) `synth_proof`: reflect DynamicsMath, EqMath and Channels · [#573](https://github.com/Nimblesite/osprey/issues/573) coverage campaign: IR proofs for 49 proof programs · [#429](https://github.com/Nimblesite/osprey/issues/429) workbench lessons: caret stays at 0
 
 Contract: [spec 0055](../../specs/language/0055-ProofKernelAndLeanBridge.md) · [spec 0049](../../specs/language/0049-DependentTypesAndProofs.md) · [spec 0050](../../specs/language/0050-TypeDisciplines.md) · [spec 0051](https://github.com/Nimblesite/osprey-native/blob/main/docs/specs/applications/0051-ProofWorkbench.md) · [spec 0052](https://github.com/Nimblesite/osprey-native/blob/main/docs/specs/applications/0052-WorkbenchLessons.md) · [MATH-CODE](../../specs/tooling/MathToCode.md) · [IR-LEAN](../../specs/tooling/IrToLean.md).
 
