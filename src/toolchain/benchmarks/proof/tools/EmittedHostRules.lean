@@ -6,13 +6,8 @@
 /- [IR-LEAN-HOST-RULES] [BUILTIN-FILE-RULES] [BUILTIN-FILE-MODE] [BUILTIN-FILE-REMOVE]
    Proves the compiled C of the file builtins' pure decisions (`host_rules.h`, generated into `host_rules_gen.h`
    from `host_rules.lean`):
-   - `osp_win_mode_bits`: for EVERY pair of flags, a Windows path's mode is exactly
-     0444/0666 for a read-only/writable file and 0555/0777 for a directory. No file is
-     ever executable and a read-only path never carries a write bit.
-   - `osp_path_absent`: exactly ENOENT (2) and ENOTDIR (20) mean "not there", so a
-     removal of a missing path succeeds and every other failure is reported.
-   - `osp_random_count_ok`: SIX CHOSEN COUNTS ONLY. `0` and `65536` are accepted, and `-1`, the
-     least `int`, `65537` and the largest `int` are refused. No theorem covers every count.
+   what mode a Windows path is given, which errors mean "not there", and which counts `secureRandomBytes` takes. Every
+   theorem is about every input.
 
    `EmittedHostRt` is generated on every run by `scripts/proof/host-rules-ir-lean.sh`.
 
@@ -26,6 +21,7 @@
    TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
    tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
 import LlvmSubset
+import LlvmSubset.Words
 import EmittedHostRt
 
 namespace EmittedHostRules
@@ -38,50 +34,48 @@ def run := runLeaf EmittedHostRt.module
 def call (index : Nat) (args : List Val) : Except Fault Val :=
   (runFn EmittedHostRt.module 4 index args St.empty).map (·.1)
 
-/-! ### `osp_win_mode_bits` -/
+/-! ### `osp_win_mode_bits`: the mode that Windows is said to give a path -/
 
-/-- The exact mode for every one of the four flag combinations. -/
-theorem win_mode_exact (readonly directory : Bool) :
+/-- The right to read (4), to write (2) or to open (1) a path, for its owner, its group and everyone. -/
+def toAll (right : Nat) : Nat := 64 * right + 8 * right + right
+
+/-- If false: a program is told that it may write to a read-only path or not to another, that it may not read a path, or that a
+    file can be run and a folder can't be opened. -/
+theorem win_mode_every (readonly directory : Bool) :
     run EmittedHostRt.«osp_win_mode_bits» [flag readonly, flag directory]
-      = .ok (.int (if directory then (if readonly then 365 else 511)
-                   else (if readonly then 292 else 438))) := by
+      = .ok (.int (toAll 4 + (if readonly then 0 else toAll 2) + (if directory then toAll 1 else 0) : Nat)) := by
   cases readonly <;> cases directory <;> kernel_rfl
 
-theorem win_mode_file_writable :
-    run EmittedHostRt.«osp_win_mode_bits» [flag false, flag false] = .ok (.int 438) := by kernel_rfl
+/-! ### `osp_path_absent` and `osp_path_absent_of` -/
 
-theorem win_mode_file_readonly :
-    run EmittedHostRt.«osp_win_mode_bits» [flag true, flag false] = .ok (.int 292) := by kernel_rfl
+/-- If false: a path that is there is reported missing, so a failure to read it passes for success, or a missing one is an error.
+    The platform's two numbers for "not there" may be any two. -/
+theorem absent_of_every {err noEntry notFolder : Int} (he : IsInt err) (hn : IsInt noEntry) (hf : IsInt notFolder) :
+    run EmittedHostRt.«osp_path_absent_of» [.int err, .int noEntry, .int notFolder] =
+      .ok (flag (decide (err = noEntry ∨ err = notFolder))) := by
+  rw [Bool.decide_or, ← same_word he hn, ← same_word he hf]; run_leaf []
 
-theorem win_mode_dir_writable :
-    run EmittedHostRt.«osp_win_mode_bits» [flag false, flag true] = .ok (.int 511) := by kernel_rfl
-
-theorem win_mode_dir_readonly :
-    run EmittedHostRt.«osp_win_mode_bits» [flag true, flag true] = .ok (.int 365) := by kernel_rfl
-
-/-! ### `osp_path_absent` -/
-
-theorem absent_enoent : call EmittedHostRt.«osp_path_absent» [.int 2] = .ok (.int 1) := by kernel_rfl
-theorem absent_enotdir : call EmittedHostRt.«osp_path_absent» [.int 20] = .ok (.int 1) := by kernel_rfl
-theorem present_no_error : call EmittedHostRt.«osp_path_absent» [.int 0] = .ok (.int 0) := by kernel_rfl
-theorem present_eacces : call EmittedHostRt.«osp_path_absent» [.int 13] = .ok (.int 0) := by kernel_rfl
-theorem present_eisdir : call EmittedHostRt.«osp_path_absent» [.int 21] = .ok (.int 0) := by kernel_rfl
-theorem present_negative : call EmittedHostRt.«osp_path_absent» [.int (-2)] = .ok (.int 0) := by kernel_rfl
+/-- If false: another failure than ENOENT (2) and ENOTDIR (20), say "permission denied", passes for "the path is not there". -/
+theorem absent_every {err : Int} (he : IsInt err) :
+    call EmittedHostRt.«osp_path_absent» [.int err] = .ok (flag (decide (err = 2 ∨ err = 20))) := by
+  have answer (a b : Int) : runFn EmittedHostRt.module 3 0 [.int err, .int a, .int b] St.empty =
+      .ok (flag (intEq (asSigned 64 err) (asSigned 64 a) || intEq (asSigned 64 err) (asSigned 64 b)), St.empty) := by
+    refine runFn_returns (env := ?env) (st := St.empty) rfl rfl ?ran ?left
+    case ran => step_all []
+    case left => same_answer
+  rw [Bool.decide_or, ← same_word he (by decide), ← same_word he (by decide)]
+  have asks : runFn EmittedHostRt.module 4 3 [.int err] St.empty =
+      .ok (flag (intEq (asSigned 64 err) (asSigned 64 2) || intEq (asSigned 64 err) (asSigned 64 20)), St.empty) := by
+    refine runFn_returns (env := ?after) (st := St.empty) rfl rfl ?ran ?left
+    case ran => refine step_const.trans (step_const.trans ((step_call rfl (answer _ _)).trans ?_)); step_all []
+    case left => same_answer
+  exact congrArg (Except.map (·.1)) asks
 
 /-! ### `osp_random_count_ok` -/
 
-theorem random_zero_ok : run EmittedHostRt.«osp_random_count_ok» [.int 0] = .ok (.int 1) := by kernel_rfl
-theorem random_cap_ok :
-    run EmittedHostRt.«osp_random_count_ok» [.int 65536] = .ok (.int 1) := by kernel_rfl
-theorem random_past_cap_refused :
-    run EmittedHostRt.«osp_random_count_ok» [.int 65537] = .ok (.int 0) := by kernel_rfl
-theorem random_negative_refused :
-    run EmittedHostRt.«osp_random_count_ok» [.int (-1)] = .ok (.int 0) := by kernel_rfl
-theorem random_min_refused :
-    run EmittedHostRt.«osp_random_count_ok» [.int (-9223372036854775808)] = .ok (.int 0) := by
-  kernel_rfl
-theorem random_max_refused :
-    run EmittedHostRt.«osp_random_count_ok» [.int 9223372036854775807] = .ok (.int 0) := by
-  kernel_rfl
+/-- If false: `secureRandomBytes` is refused a count that it can draw, or draws a negative one or more than 65536 bytes. -/
+theorem random_count_every {count : Int} (word : IsInt count) :
+    run EmittedHostRt.«osp_random_count_ok» [.int count] = .ok (flag (decide (0 ≤ count ∧ count ≤ 65536))) := by
+  rw [show (65536 : Int) = ((65536 : Nat) : Int) from rfl, ← says_within word (by decide)]; run_leaf []
 
 end EmittedHostRules

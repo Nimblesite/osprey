@@ -28,7 +28,7 @@ mkdir -p "$out/emitted" "$out/mutations"
 runtime_ir "$cc" "$out/runtime.ll" "$object"
 "$mlir_bin/llvm-extract" -S "${functions[@]/#/--func=}" "$out/runtime.ll" | sed -E 's/, !tbaa ![0-9]+//' > "$out/emitted.ll"
 cd "$tools"
-lake build LlvmSubset lean4export
+lake build LlvmSubset LlvmSubset.Words lean4export
 exporter=$(lake env which lean4export)
 lean_path=$(lake env printenv LEAN_PATH)
 
@@ -71,48 +71,26 @@ reject() {
 }
 
 if [[ $2 == host ]]; then
-  # ENGINE LIMITATION: random_negative_refused and random_min_refused (the `icmp ult` of a
-  # negative count, `Int.emod` of a negative Int) pass Lean's kernel above but exceed 20
-  # minutes in Osprey's kernel, so they are not replayed until that reduction is fast.
-  spawn_replay_chunks "$out/emitted" EmittedHostRules host_rules 9 \
-    EmittedHostRules.win_mode_exact=none \
-    EmittedHostRules.win_mode_file_writable=none \
-    EmittedHostRules.win_mode_file_readonly=none \
-    EmittedHostRules.win_mode_dir_writable=none \
-    EmittedHostRules.win_mode_dir_readonly=none \
-    EmittedHostRules.absent_enoent=none \
-    EmittedHostRules.absent_enotdir=none \
-    EmittedHostRules.present_no_error=none \
-    EmittedHostRules.present_eacces=none \
-    EmittedHostRules.present_eisdir=none \
-    EmittedHostRules.present_negative=none \
-    EmittedHostRules.random_zero_ok=none \
-    EmittedHostRules.random_cap_ok=none \
-    EmittedHostRules.random_past_cap_refused=none \
-    EmittedHostRules.random_max_refused=none
+  spawn_replay_chunks "$out/emitted" EmittedHostRules host_rules 2 \
+    EmittedHostRules.win_mode_every=none \
+    "EmittedHostRules.absent_of_every=propext" \
+    "EmittedHostRules.absent_every=propext, Quot.sound" \
+    "EmittedHostRules.random_count_every=propext"
   await_all
-  spawn reject readonly-writable 's/i64 292, i64 438/i64 438, i64 438/' win_mode_file_readonly
-  spawn reject file-executable 's/i64 292, i64 438/i64 292, i64 511/' win_mode_file_writable
-  spawn reject enotdir-present 's/i64 noundef 20\)/i64 noundef 21)/' absent_enotdir present_eisdir
-  spawn reject random-cap-short 's/icmp ult i64 %0, 65537/icmp ult i64 %0, 65536/' random_cap_ok
+  spawn reject readonly-writable 's/i64 292, i64 438/i64 438, i64 438/' win_mode_every
+  spawn reject file-executable 's/i64 292, i64 438/i64 292, i64 511/' win_mode_every
+  spawn reject enotdir-present 's/i64 noundef 20\)/i64 noundef 21)/' absent_every
+  spawn reject random-cap-short 's/icmp ult i64 %0, 65537/icmp ult i64 %0, 65536/' random_count_every
 else
-  spawn_replay_chunks "$out/emitted" EmittedFfiRules ffi_rules 9 \
-    EmittedFfiRules.ffi_first=none \
-    EmittedFfiRules.ffi_last=none \
-    EmittedFfiRules.ffi_empty=none \
-    EmittedFfiRules.ffi_negative=none \
-    EmittedFfiRules.ffi_past_end=none \
-    EmittedFfiRules.ffi_max=none \
-    EmittedFfiRules.ffi_index_exact=none \
-    "EmittedFfiRules.ffi_span_exact=propext, Quot.sound" \
-    EmittedFfiRules.ffi_address_exact=none \
-    EmittedFfiRules.ffi_index_safe=propext \
-    "EmittedFfiRules.ffi_span_safe=propext, Quot.sound"
+  spawn_replay_chunks "$out/emitted" EmittedFfiRules ffi_rules 2 \
+    "EmittedFfiRules.ffi_index_every=propext" \
+    "EmittedFfiRules.ffi_span_every=propext, Quot.sound" \
+    "EmittedFfiRules.ffi_address_every=propext"
   await_all
-  spawn reject ffi-inclusive 's/icmp slt i64 %0, %1/icmp sle i64 %0, %1/' ffi_empty ffi_past_end ffi_index_exact
+  spawn reject ffi-inclusive 's/icmp slt i64 %0, %1/icmp sle i64 %0, %1/' ffi_index_every
   spawn reject ffi-zero-count 's/icmp sgt i64 %0, 0/icmp sge i64 %0, 0/' divBranch
   spawn reject ffi-negative-stride 's/icmp sgt i64 %1, 0/icmp ne i64 %1, 0/' divBranch
   spawn reject ffi-oversize 's/icmp sle i64 %0, %9/icmp sge i64 %0, %9/' divBranch
-  spawn reject ffi-wrap 's/icmp ule i64 %0, %1/icmp uge i64 %0, %1/' ffi_address_exact
+  spawn reject ffi-wrap 's/icmp ule i64 %0, %1/icmp uge i64 %0, %1/' ffi_address_every
 fi
 await_all

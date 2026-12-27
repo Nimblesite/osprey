@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/crates/osprey-types/src/type_rules.lean b/src/toolchain/crates/osprey-types/src/type_rules.lean
+index 1eece4de..54f231fe 100644
+--- a/src/toolchain/crates/osprey-types/src/type_rules.lean
++++ b/src/toolchain/crates/osprey-types/src/type_rules.lean
+@@ -55,7 +55,7 @@ def anyTypeVar (found : UInt32 → Bool) (ty : Ty) : Bool :=
+   | .con _ args => anyOf found args
+   | .fun params ret => anyOf found params || anyTypeVar found ret
+   | .record _ fields => anyField found fields
+-  | .union _ variants => anyOf found variants
++  | .union _ _ => false
+ termination_by structural ty
+ 
+ def anyOf (found : UInt32 → Bool) (types : List Ty) : Bool :=

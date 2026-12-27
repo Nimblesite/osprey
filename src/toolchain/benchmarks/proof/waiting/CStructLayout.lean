@@ -1,19 +1,16 @@
 /- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
 
-   Would generate: CStructLayout::build in osprey-codegen (the review names no file path)
+   Would generate: src/toolchain/crates/osprey-codegen/src/c_struct.rs#build
    Why not yet: the C struct layout is handwritten Rust; the generator does not emit it yet. Nothing in this folder is linked to shipped code, so nothing here counts.
-   Restored from git 630e1f6b^:src/toolchain/benchmarks/proof/tools/CStructLayout.lean in the same form. -/
+   Restored from git 630e1f6b^:src/toolchain/benchmarks/proof/tools/CStructLayout.lean. Its header was rewritten to match the current tree; the theorems are unchanged. -/
 /- [FFI-STRUCT-VALUE] The C layout of an FFI record: where each scalar leaf of an
    arbitrarily nested record goes, how large the record is and how it aligns.
 
-   The theorems hold for every record. They speak about the shipped compiler
-   because `CStructLayoutCases.txt`, printed by `cases` at the end of this file,
-   is replayed line by line through `CStructLayout::of` in
-   `src/toolchain/crates/osprey-codegen/src/c_struct/lean_cases.rs`, and
-   `scripts/proof/c-struct-layout.sh` fails when the file is not what `cases`
-   prints. The tie covers the records listed there: every list of one or two
-   fields over ten field types and of three over seven, for 8-byte and 4-byte
-   pointers. -/
+   The theorems hold for every record. They no longer speak about the shipped compiler: the tie this comment used to
+   name is gone. `lean_cases.rs`, `CStructLayoutCases.txt` and `scripts/proof/c-struct-layout.sh` are not in the
+   repository, so nothing replays these cases through `CStructLayout::build` in `c_struct.rs`. The shipped build
+   (`build`, `push_leaves`) takes its padding and offsets from `c_struct/layout_math.lean`. Whether these theorems
+   still fit that code has not been checked. Nothing here ties them to shipped code. -/
 namespace CStructLayout
 
 /-- A field an `extern` record may hold ([FFI-STRUCT-VALUE]). -/
