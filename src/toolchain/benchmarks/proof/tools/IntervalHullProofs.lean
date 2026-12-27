@@ -53,34 +53,41 @@ theorem both_iff (aLo aHi bLo bHi x : Int64) :
   unfold Inside upperLow lowerHigh
   rw [min_toInt, max_toInt]; omega
 
-private theorem overlaps_ordered (aLo aHi bLo bHi : Int64) :
-    overlaps aLo aHi bLo bHi = true ↔ (upperLow aLo bLo).toInt ≤ (lowerHigh aHi bHi).toInt := by
-  unfold overlaps upperLow lowerHigh
-  rw [decide_eq_true_iff, Int64.le_iff_toInt_le]
-
 /-- If this is false: `@osprey/bounded` says that two bounds on one value contradict each other although a number meets
-    both, and refuses correct code. -/
+    both, and refuses correct code.
+    Given one: src/osprey/packages/bounded/src/intervals.ospml#at (the range the checker holds for the value: a literal's, an annotation's that calls.ospml#compare holds every argument to, or one that these theorems give)
+    Given other: src/osprey/packages/bounded/src/intervals.ospml#at (the second range held for the same value) -/
 theorem a_shared_number_overlaps {aLo aHi bLo bHi x : Int64} (one : Inside aLo aHi x) (other : Inside bLo bHi x) :
     overlaps aLo aHi bLo bHi = true := by
   have := (both_iff ..).2 ⟨one, other⟩
+  have overlaps_ordered : overlaps aLo aHi bLo bHi = true ↔ (upperLow aLo bLo).toInt ≤ (lowerHigh aHi bHi).toInt := by
+    unfold overlaps upperLow lowerHigh
+    rw [decide_eq_true_iff, Int64.le_iff_toInt_le]
   rw [overlaps_ordered]
   unfold Inside at this; omega
 
 /-- If this is false: two bounds on one value that no number meets pass for a range, and `@osprey/bounded` misses the
     contradiction. The number that meets both is the least one. -/
 theorem an_overlap_has_a_number {aLo aHi bLo bHi : Int64} (yes : overlaps aLo aHi bLo bHi = true) :
-    Inside aLo aHi (upperLow aLo bLo) ∧ Inside bLo bHi (upperLow aLo bLo) :=
-  (both_iff ..).1 ⟨Int.le_refl _, (overlaps_ordered ..).1 yes⟩
+    Inside aLo aHi (upperLow aLo bLo) ∧ Inside bLo bHi (upperLow aLo bLo) := by
+  have overlaps_ordered : overlaps aLo aHi bLo bHi = true ↔ (upperLow aLo bLo).toInt ≤ (lowerHigh aHi bHi).toInt := by
+    unfold overlaps upperLow lowerHigh
+    rw [decide_eq_true_iff, Int64.le_iff_toInt_le]
+  exact (both_iff ..).1 ⟨Int.le_refl _, overlaps_ordered.1 yes⟩
 
 /-- If this is false: the range of `min (a, b)` leaves out an answer, and `@osprey/bounded` accepts an argument outside
-    the bound you wrote. -/
+    the bound you wrote.
+    Given hx: src/osprey/packages/bounded/src/intervals.ospml#at (the range the checker holds for the left operand: a literal's, an annotation's that calls.ospml#compare holds every argument to, or one that these theorems give)
+    Given hy: src/osprey/packages/bounded/src/intervals.ospml#at (the same, for the right operand) -/
 theorem least_range {aLo aHi bLo bHi x y : Int64} (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
     Inside (hullLow aLo bLo) (lowerHigh aHi bHi) (min x y) := by
   unfold Inside hullLow lowerHigh at *
   rw [min_toInt, min_toInt, min_toInt]; omega
 
 /-- If this is false: the range of `max (a, b)` leaves out an answer, and `@osprey/bounded` accepts an argument outside
-    the bound you wrote. -/
+    the bound you wrote.
+    Given hx: src/osprey/packages/bounded/src/intervals.ospml#at (the range the checker holds for the left operand: a literal's, an annotation's that calls.ospml#compare holds every argument to, or one that these theorems give)
+    Given hy: src/osprey/packages/bounded/src/intervals.ospml#at (the same, for the right operand) -/
 theorem greatest_range {aLo aHi bLo bHi x y : Int64} (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
     Inside (upperLow aLo bLo) (hullHigh aHi bHi) (max x y) := by
   unfold Inside upperLow hullHigh at *
@@ -127,32 +134,26 @@ private theorem div_order {x : Int} {m n : Nat} (h : m ≤ n) :
     rw [Int.le_ediv_iff_mul_le pn]
     exact Int.le_trans (Int.mul_le_mul_of_nonpos_left (Int.le_of_lt q) le) (Int.ediv_mul_le x (Int.ne_of_gt pm))
 
-private theorem countKnown_iff (cLo cHi : Int64) :
-    countKnown cLo cHi = true ↔ 0 ≤ cLo.toInt ∧ cHi.toInt < 64 := by
-  unfold countKnown
-  rw [Bool.and_eq_true, decide_eq_true_iff, decide_eq_true_iff, ge_iff_le, Int64.le_iff_toInt_le,
-    Int64.le_iff_toInt_le, zero_toInt, most_toInt]
-  omega
-
-/-- The two ends, as the shifts they are. -/
-private theorem ends {aLo aHi cLo cHi : Int64} (known : countKnown cLo cHi = true) (hc : cLo.toInt ≤ cHi.toInt) :
-    (shiftedLow aLo cLo cHi).toInt = shiftedRight aLo.toInt (if aLo.toInt < 0 then cLo else cHi).toInt
-      ∧ (shiftedHigh aHi cLo cHi).toInt = shiftedRight aHi.toInt (if aHi.toInt < 0 then cHi else cLo).toInt := by
-  have k := (countKnown_iff ..).1 known
-  unfold shiftedLow shiftedHigh
-  rw [if_pos known, if_pos known]
-  simp only [Int64.lt_iff_toInt_lt, zero_toInt]
-  constructor <;> split <;> exact shift_toInt (by omega) (by omega)
-
 /-- If this is false: the range of `shiftRight (a, b)` leaves out an answer, and `@osprey/bounded` accepts an argument
-    outside the bound you wrote. -/
+    outside the bound you wrote.
+    Given hx: src/osprey/packages/bounded/src/intervals.ospml#at (the range the checker holds for the left operand: a literal's, an annotation's that calls.ospml#compare holds every argument to, or one that these theorems give)
+    Given hc: src/osprey/packages/bounded/src/intervals.ospml#at (the same, for the shift count) -/
 theorem shift_range {aLo aHi cLo cHi x c : Int64} (hx : Inside aLo aHi x) (hc : Inside cLo cHi c) :
     (shiftedLow aLo cLo cHi).toInt ≤ shiftedRight x.toInt c.toInt
       ∧ shiftedRight x.toInt c.toInt ≤ (shiftedHigh aHi cLo cHi).toInt := by
+  have countKnown_iff : countKnown cLo cHi = true ↔ 0 ≤ cLo.toInt ∧ cHi.toInt < 64 := by
+    unfold countKnown
+    rw [Bool.and_eq_true, decide_eq_true_iff, decide_eq_true_iff, ge_iff_le, Int64.le_iff_toInt_le,
+      Int64.le_iff_toInt_le, zero_toInt, most_toInt]
+    omega
   unfold Inside at hx hc
   by_cases known : countKnown cLo cHi = true
-  · have k := (countKnown_iff ..).1 known
-    rw [(ends (aLo := aLo) (aHi := aHi) known (by omega)).1, (ends (aLo := aLo) (aHi := aHi) known (by omega)).2]
+  · have k := countKnown_iff.1 known
+    have ends_low : (shiftedLow aLo cLo cHi).toInt = shiftedRight aLo.toInt (if aLo.toInt < 0 then cLo else cHi).toInt := by
+      unfold shiftedLow; rw [if_pos known]; simp only [Int64.lt_iff_toInt_lt, zero_toInt]; split <;> exact shift_toInt (by omega) (by omega)
+    have ends_high : (shiftedHigh aHi cLo cHi).toInt = shiftedRight aHi.toInt (if aHi.toInt < 0 then cHi else cLo).toInt := by
+      unfold shiftedHigh; rw [if_pos known]; simp only [Int64.lt_iff_toInt_lt, zero_toInt]; split <;> exact shift_toInt (by omega) (by omega)
+    rw [ends_low, ends_high]
     unfold shiftedRight
     rw [if_pos (by omega : 0 ≤ c.toInt ∧ c.toInt < 64)]
     have p := power_pos c.toInt.toNat
@@ -182,15 +183,51 @@ theorem shift_range {aLo aHi cLo cHi x c : Int64} (hx : Inside aLo aHi x) (hc : 
     · split <;> omega
 
 /-- If this is false: the range of `shiftRight (a, b)` is wider than its answers when every count is one a word has, and
-    `@osprey/bounded` refuses an argument that keeps the bound you wrote. Each end is an answer for that end itself. -/
-theorem shift_reached {aLo aHi cLo cHi : Int64} (counts : cLo.toInt ≤ cHi.toInt) (low : 0 ≤ cLo.toInt)
-    (high : cHi.toInt < 64) :
-    ((shiftedLow aLo cLo cHi).toInt = shiftedRight aLo.toInt cLo.toInt
-      ∨ (shiftedLow aLo cLo cHi).toInt = shiftedRight aLo.toInt cHi.toInt)
-    ∧ ((shiftedHigh aHi cLo cHi).toInt = shiftedRight aHi.toInt cLo.toInt
-      ∨ (shiftedHigh aHi cLo cHi).toInt = shiftedRight aHi.toInt cHi.toInt) := by
-  have both := ends (aLo := aLo) (aHi := aHi) ((countKnown_iff ..).2 ⟨low, high⟩) counts
-  rw [both.1, both.2]
-  constructor <;> split <;> simp
+    `@osprey/bounded` refuses an argument that keeps the bound you wrote, or uses the wrong fallback when counts fall
+    outside `[0, 63]`. Each end when counts are in `[0, 63]` is the exact min/max of the endpoint shifts.
+    Given counts: src/osprey/packages/bounded/src/bounds.ospml#ranged (every range made from two ends passes it and it refuses a low end above the high end; the rest are bounds.ospml#literal, builtins.ospml#anyInt and builtins.ospml#join's hull of two such ranges) -/
+theorem shift_reached {aLo aHi cLo cHi : Int64} (counts : cLo.toInt ≤ cHi.toInt) :
+    ((shiftedLow aLo cLo cHi).toInt =
+      if 0 ≤ cLo.toInt ∧ cHi.toInt < 64 then min (shiftedRight aLo.toInt cLo.toInt) (shiftedRight aLo.toInt cHi.toInt)
+      else min aLo.toInt 0)
+    ∧ ((shiftedHigh aHi cLo cHi).toInt =
+      if 0 ≤ cLo.toInt ∧ cHi.toInt < 64 then max (shiftedRight aHi.toInt cLo.toInt) (shiftedRight aHi.toInt cHi.toInt)
+      else max aHi.toInt (-1)) := by
+  have countKnown_iff : countKnown cLo cHi = true ↔ 0 ≤ cLo.toInt ∧ cHi.toInt < 64 := by
+    unfold countKnown
+    rw [Bool.and_eq_true, decide_eq_true_iff, decide_eq_true_iff, ge_iff_le, Int64.le_iff_toInt_le,
+      Int64.le_iff_toInt_le, zero_toInt, most_toInt]
+    omega
+  by_cases known : countKnown cLo cHi = true
+  · have k := countKnown_iff.1 known
+    rw [if_pos k, if_pos k]
+    have ord_lo := div_order (x := aLo.toInt) (m := cLo.toInt.toNat) (n := cHi.toInt.toNat) (by omega)
+    have ord_hi := div_order (x := aHi.toInt) (m := cLo.toInt.toNat) (n := cHi.toInt.toNat) (by omega)
+    constructor
+    · unfold shiftedLow; rw [if_pos known]; simp only [Int64.lt_iff_toInt_lt, zero_toInt]
+      split <;> rename_i sign
+      · rw [shift_toInt (by omega) (by omega)]
+        unfold shiftedRight
+        rw [if_pos (by omega), if_pos (by omega)]
+        have := ord_lo.2 sign; omega
+      · rw [shift_toInt (by omega) (by omega)]
+        unfold shiftedRight
+        rw [if_pos (by omega), if_pos (by omega)]
+        have := ord_lo.1 (by omega); omega
+    · unfold shiftedHigh; rw [if_pos known]; simp only [Int64.lt_iff_toInt_lt, zero_toInt]
+      split <;> rename_i sign
+      · rw [shift_toInt (by omega) (by omega)]
+        unfold shiftedRight
+        rw [if_pos (by omega), if_pos (by omega)]
+        have := ord_hi.2 sign; omega
+      · rw [shift_toInt (by omega) (by omega)]
+        unfold shiftedRight
+        rw [if_pos (by omega), if_pos (by omega)]
+        have := ord_hi.1 (by omega); omega
+  · have nk : ¬ (0 ≤ cLo.toInt ∧ cHi.toInt < 64) := fun h => known (countKnown_iff.2 h)
+    rw [if_neg nk, if_neg nk]
+    unfold shiftedLow shiftedHigh
+    rw [if_neg known, if_neg known, min_toInt, max_toInt, zero_toInt, minusOne_toInt]
+    exact ⟨rfl, rfl⟩
 
 end bounded.IntervalHullProofs
