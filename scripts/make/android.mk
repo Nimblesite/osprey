@@ -11,7 +11,7 @@ _runtime_android_x64: _runtime_android_x64_arc _runtime_android_x64_ownership
 # [GC-ARC-PERCEUS] [MEM-OWNERSHIP-STATIC]; $(4) names its unit list.
 define android_tracked_runtime
 .PHONY: _runtime_android_$(1)_$(3)
-_runtime_android_$(1)_$(3):
+_runtime_android_$(1)_$(3): $(ARC_COUNT_H)
 	@OSPREY_RUNTIME_SHIMS="$(MOBILE_ARC_SHIM_SRC)" bash scripts/mobile/android-runtime.sh $(2) \
 		$(RTB)/libosprey_runtime_android_$(1)_$(3).a $(B) -- $($(4))
 endef

@@ -120,8 +120,8 @@ reject() {
 
 # 1. Resurrect parked block (`rc >= 0` instead of `rc > 0` — the exact bug we found and fixed!).
 reject resurrect-parked 's/icmp sgt i32 (%[0-9]+), 0/icmp sge i32 \1, 0/' retain_parked drop_parked drop_hdr_parked parked_for_good
-# 2. Early-free on shared object (`rc != 0` instead of `rc == 0` triggers reclaim).
-reject early-free 's/icmp eq i32 (%[0-9]+), 0/icmp ne i32 \1, 0/' drop_last drop_shared drop_hdr_shared reclaimed_exactly_once
+# 2. Early-free on shared object (`rc != 0` instead of `rc == 1` triggers reclaim).
+reject early-free '/define .*@(tracked_drop|arc_drop_hdr)\(/,/^}/ s/icmp eq i32 (%[0-9]+), 1$/icmp ne i32 \1, 1/' drop_last drop_shared drop_hdr_shared reclaimed_exactly_once
 # 3. Leak on drop (incrementing instead of decrementing `rc`).
 reject leak-drop 's/add nsw i32 (%[0-9]+), -1/add nsw i32 \1, 1/' drop_last every_trace reclaimed_exactly_once
 # 4. Saturation bug (wrapping at INT32_MAX instead of immortalizing to -1).
@@ -135,7 +135,10 @@ reject dropped-layout 's/store i64 %1, ptr %6, align 8/store i64 0, ptr %6, alig
 # 8. A counted immortal (every count but 0 goes up and down, so a long-lived singleton ends reclaimed).
 reject counted-immortal 's/icmp sgt i32 (%[0-9]+), 0/icmp ne i32 \1, 0/' immortal_for_good
 # 9. A shared block rewritten in place (the answer for one owner given to every other count).
-reject shared-in-place 's/icmp eq i32 (%[0-9]+), 1$/icmp ne i32 \1, 1/' sole_owner_one sole_owner_shared
+reject shared-in-place '/define .*@osp_mem_sole_owner\(/,/^}/ s/icmp eq i32 (%[0-9]+), 1$/icmp ne i32 \1, 1/' sole_owner_one sole_owner_shared
+
+# 9b. The shell asks about the wrong count (a block is reclaimed while an owner still holds it).
+reject frees-one-early '/define .*@(tracked_drop|arc_drop_hdr)\(/,/^}/ s/icmp eq i32 (%[0-9]+), 1$/icmp eq i32 \1, 2/' drop_last drop_hdr_last every_trace reclaimed_exactly_once
 
 subject=(counters EmittedArcCounters EmittedArcLiveCounters)
 # 10. Bytes rounded down when a block is freed (the counter of live bytes never returns to zero).

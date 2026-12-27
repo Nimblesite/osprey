@@ -85,7 +85,7 @@ _test_goldens: _conformance-gc
 # wasm target is gated by three hand-picked example programs, which cannot
 # notice a backend that miscompiles arithmetic, strings, maps or pattern
 # matching everywhere else.
-_test_wasm_goldens:
+_test_wasm_goldens: $(ARC_COUNT_H)
 	@echo "==> [wasm32] golden stdout comparison under WASI..."
 	@WASM_CC="$(WASM_CC)" WASI_SYSROOT="$(WASI_SYSROOT)" bash scripts/wasm/test-wasm-arc-ownership.sh
 	@OSPREY_CORPUS_PART=programs OSPREY_TARGET=wasm32 zsh src/toolchain/crates/run_test_corpus.sh
@@ -266,7 +266,7 @@ _test_proof_guard:
 # [CORRECT-BY-CONSTRUCTION] The Lean theorems about math that ships, checked by the pinned Lean: Overwatch's scores and the
 # interval rules of `@osprey/bounded`, and the compiler's own C record arithmetic and constant folding ([MATH-CODE-RUST]). Each imports the file
 # that the shipped code is generated from.
-.PHONY: _test_overwatch_proofs _test_interval_proofs _test_layout_proofs _test_fold_proofs _test_list_rules_proofs
+.PHONY: _test_overwatch_proofs _test_interval_proofs _test_layout_proofs _test_fold_proofs _test_arc_count_proofs _test_list_rules_proofs
 _test_overwatch_proofs:
 	bash scripts/proof/source-proofs.sh overwatch src/osprey/packages/overwatch/src/score_math.lean ScoreMathProofs.lean
 	$(call with_proofs,overwatch)/proof-guard.sh --audit _test_overwatch_proofs
@@ -286,6 +286,9 @@ _test_fold_proofs:
 _test_layout_proofs:
 	bash scripts/proof/source-proofs.sh layout src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean LayoutMathProofs.lean
 	$(call with_proofs,layout)/proof-guard.sh --audit _test_layout_proofs
+_test_arc_count_proofs:
+	bash scripts/proof/source-proofs.sh arc-count src/toolchain/compiler/runtime/arc_count.lean ArcCountProofs.lean
+	$(call with_proofs,arc-count)/proof-guard.sh --audit _test_arc_count_proofs
 
 # [PROOF-KERNEL-NAMES] [PROOF-KERNEL-ATTACK] The proof kernel goes by what a name declares, never by
 # the name, and a change to its trusted code since KERNEL_BASE comes with a test that attacks it.
