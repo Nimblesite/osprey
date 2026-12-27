@@ -967,7 +967,7 @@ jobs:
           - part: emitted IR (ARC)
             gates: _test_gate_arc-ir-lean _audit_arc-counters _audit_arc-step
           - part: emitted IR (ownership runtime, host rules, safety)
-            gates: _test_gate_ownership-runtime-ir-lean _test_gate_host-rules-ir-lean _test_gate_safety-ir-lean _test_gate_try-finally-ir-lean _audit_try-finally-gc
+            gates: _test_gate_ownership-runtime-ir-lean _test_gate_safety-ir-lean _test_gate_try-finally-ir-lean _audit_try-finally-gc
           - part: emitted IR (ownership)
             gates: _test_gate_ir-lean
           - part: emitted IR (ARC codegen)

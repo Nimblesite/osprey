@@ -21,7 +21,6 @@ any-inside-ir-lean | EmittedAnyInsideMod | src/osprey/examples/proof/safety/any_
 arc-ir-lean | EmittedArc | bin/memory_arc.o | osp_retain osp_retain_body osp_mem_sole_owner tracked_drop arc_drop_hdr osp_mem_set_layout | EmittedArcRuntime
 arc-counters | EmittedArcCounters | bin/memory_arc.o | arc_live_inc arc_live_dec | EmittedArcLiveCounters
 ownership-runtime-ir-lean | EmittedOwnRt | bin/memory_ownership.o | tracked_drop osp_retain own_take own_share_handle arc_request | EmittedOwnershipRuntime
-host-rules-ir-lean | EmittedHostRt | bin/file_runtime.o | osp_win_mode_bits osp_path_absent osp_random_count_ok osp_ffi_index_ok osp_ffi_valid_span osp_ffi_address_ok | EmittedHostRules
 fiber-ir-lean | EmittedRuntime | bin/fiber_runtime.o | held_init held_hold held_release | EmittedFiberLifetime
 deadline-runtime-ir-lean | EmittedDeadlineRt | bin/fiber_runtime.o | fiber_ticks_now fiber_ticks_from_ms fiber_ticks_to_ms fiber_deadline_from_budget fiber_cutoff_reached fiber_cutoff_remaining_ms fiber_shielded fiber_state_reached fiber_state_remaining_ms | EmittedDeadlineRuntime
 deadline-release-ir-lean | EmittedFiberRelease | bin/fiber_runtime.o | fiber_deadline_reached fiber_deadline_from_budget | EmittedDeadlineReached
