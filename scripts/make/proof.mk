@@ -270,7 +270,7 @@ _test_proof_guard:
 # interval rules of `@osprey/bounded`, and the compiler's own C record arithmetic and constant folding ([MATH-CODE-RUST]), and the
 # checked arithmetic of every program ([MATH-CODE-LLVM]). Each imports the file
 # that the shipped code is generated from.
-.PHONY: _test_overwatch_proofs _test_interval_proofs _test_layout_proofs _test_fold_proofs _test_checked_math_proofs _test_divisor_math_proofs _test_arc_count_proofs _test_list_rules_proofs _test_process_rules_proofs
+.PHONY: _test_overwatch_proofs _test_interval_proofs _test_layout_proofs _test_fold_proofs _test_checked_math_proofs _test_divisor_math_proofs _test_arc_count_proofs _test_list_rules_proofs _test_process_rules_proofs _test_host_rules_proofs
 _test_overwatch_proofs:
 	bash scripts/proof/source-proofs.sh overwatch src/osprey/packages/overwatch/src/score_math.lean ScoreMathProofs.lean
 	$(call with_proofs,overwatch)/proof-guard.sh --audit _test_overwatch_proofs
@@ -287,6 +287,12 @@ _test_process_rules_proofs:
 	bash scripts/proof/source-breaks.sh process-rules src/toolchain/compiler/runtime/process_rules.lean ProcessRulesProofs.lean scripts/proof/process-rules-breaks.txt
 	$(call with_proofs,process-rules)/proof-guard.sh --audit _test_process_rules_proofs
 	bash scripts/proof/rules-agree.sh process_rules osp_ OSP_PROCESS_RULE 20000
+# The host builtins' and the checked FFI memory's rules, held the same way.
+_test_host_rules_proofs:
+	bash scripts/proof/source-proofs.sh host-rules src/toolchain/compiler/runtime/host_rules.lean HostRulesProofs.lean Int64Facts.lean
+	bash scripts/proof/source-breaks.sh host-rules src/toolchain/compiler/runtime/host_rules.lean HostRulesProofs.lean scripts/proof/host-rules-breaks.txt
+	$(call with_proofs,host-rules)/proof-guard.sh --audit _test_host_rules_proofs
+	bash scripts/proof/rules-agree.sh host_rules osp_ OSP_HOST_RULE 20000
 _test_interval_proofs:
 	bash scripts/proof/source-proofs.sh intervals src/osprey/packages/bounded/src/interval_math.lean IntervalMathProofs.lean Int64Facts.lean
 	$(call with_proofs,intervals)/proof-guard.sh --audit _test_interval_proofs

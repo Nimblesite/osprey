@@ -20,6 +20,9 @@ src/toolchain/crates/osprey-lean/tests/c_cases.lean | fixture | src/toolchain/cr
 src/toolchain/compiler/runtime/process_rules.lean | source | src/toolchain/compiler/runtime/process_rules.h |
 src/toolchain/benchmarks/proof/tools/ProcessRulesProofs.lean | proof | src/toolchain/compiler/runtime/process_rules.lean | _test_process_rules_proofs
 scripts/proof/process-rules-agree/Table.lean | tool | prints what Lean computes for each process rule, for the generated C to contradict | _test_process_rules_proofs
+src/toolchain/compiler/runtime/host_rules.lean | source | src/toolchain/compiler/runtime/host_rules.h |
+src/toolchain/benchmarks/proof/tools/HostRulesProofs.lean | proof | src/toolchain/compiler/runtime/host_rules.lean | _test_host_rules_proofs
+scripts/proof/host-rules-agree/Table.lean | tool | prints what Lean computes for each host rule, for the generated C to contradict | _test_host_rules_proofs
 src/toolchain/compiler/runtime/arc_count.lean | source | src/toolchain/compiler/runtime/memory_arc.c |
 src/toolchain/benchmarks/proof/tools/ArcCountProofs.lean | proof | src/toolchain/compiler/runtime/arc_count.lean | _test_arc_count_proofs
 src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean | source | src/toolchain/crates/osprey-codegen/src/arithmetic/checked.rs |
