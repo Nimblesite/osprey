@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean b/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
+index df4a904b..f9be4a67 100644
+--- a/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
++++ b/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
+@@ -157,7 +157,7 @@ def missing (written : Map (List Ty) none) (parameters : Map (List String) none)
+   match all with
+   | [] => none
+   | place :: rest =>
+-    if !places.contains place && handsOn written parameters places place then some place
++    if !places.contains place then some place
+     else missing written parameters places rest
+ 
+ /-- `places`, and every other one of `all` that is handed on, each found from those before it. -/
