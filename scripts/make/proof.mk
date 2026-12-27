@@ -267,9 +267,10 @@ _test_proof_guard:
 	cd $(PROOF_TOOLS) && bash $(abspath scripts/proof/proof-guard/audit.test.sh)
 
 # [CORRECT-BY-CONSTRUCTION] The Lean theorems about math that ships, checked by the pinned Lean: Overwatch's scores and the
-# interval rules of `@osprey/bounded`, and the compiler's own C record arithmetic and constant folding ([MATH-CODE-RUST]). Each imports the file
+# interval rules of `@osprey/bounded`, and the compiler's own C record arithmetic and constant folding ([MATH-CODE-RUST]), and the
+# checked arithmetic of every program ([MATH-CODE-LLVM]). Each imports the file
 # that the shipped code is generated from.
-.PHONY: _test_overwatch_proofs _test_interval_proofs _test_layout_proofs _test_fold_proofs _test_arc_count_proofs _test_list_rules_proofs
+.PHONY: _test_overwatch_proofs _test_interval_proofs _test_layout_proofs _test_fold_proofs _test_checked_math_proofs _test_divisor_math_proofs _test_arc_count_proofs _test_list_rules_proofs
 _test_overwatch_proofs:
 	bash scripts/proof/source-proofs.sh overwatch src/osprey/packages/overwatch/src/score_math.lean ScoreMathProofs.lean
 	$(call with_proofs,overwatch)/proof-guard.sh --audit _test_overwatch_proofs
@@ -286,6 +287,12 @@ _test_interval_proofs:
 _test_fold_proofs:
 	bash scripts/proof/source-proofs.sh fold src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean FoldMathProofs.lean Int64Facts.lean
 	$(call with_proofs,fold)/proof-guard.sh --audit _test_fold_proofs
+_test_checked_math_proofs:
+	bash scripts/proof/source-proofs.sh checked-math src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean CheckedMathProofs.lean llvm_ops.lean
+	$(call with_proofs,checked-math)/proof-guard.sh --audit _test_checked_math_proofs
+_test_divisor_math_proofs:
+	bash scripts/proof/source-proofs.sh divisor-math src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean DivisorMathProofs.lean llvm_ops.lean src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean CheckedMathProofs.lean
+	$(call with_proofs,divisor-math)/proof-guard.sh --audit _test_divisor_math_proofs
 _test_layout_proofs:
 	bash scripts/proof/source-proofs.sh layout src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean LayoutMathProofs.lean
 	$(call with_proofs,layout)/proof-guard.sh --audit _test_layout_proofs

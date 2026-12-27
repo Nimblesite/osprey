@@ -1,7 +1,6 @@
 //! Expression operators lowering.
 use super::{as_i1, gen_expr, to_string_value, Codegen, CodegenError, Expr, LType, Result, Value};
 use crate::conv::as_num;
-use osprey_types::numeric::Numeric;
 
 pub(super) fn gen_binary(cg: &mut Codegen, op: &str, left: &Expr, right: &Expr) -> Result<Value> {
     if op == "&&" || op == "||" {
@@ -146,46 +145,11 @@ fn gen_arith(cg: &mut Codegen, op: &str, l: Value, r: Value) -> Result<Value> {
 /// Implements [ARITH-EFFECT-OPS].
 pub(super) fn gen_checked_arith(cg: &mut Codegen, stem: &str, l: Value, r: Value) -> Result<Value> {
     let numeric = crate::arithmetic::operand_numeric(&l, &r);
-    let (wrapped, bad) = emit_overflow_arith(cg, stem, numeric, l, r)?;
+    let (wrapped, bad) = crate::arithmetic::wrapped_and_fault(cg, stem, numeric, l, r)?;
     crate::result::make_checked_arith(cg, &bad, numeric, wrapped)
 }
 
-/// Emit one LLVM overflow intrinsic at `numeric`'s width and kind, and return
-/// its wrapped-value extraction instruction plus the overflow flag. Callers
-/// decide how the successful value is shaped before joining it with the Error
-/// path. Implements [TYPE-NUMERIC-ARITH-WIDTH].
-pub(crate) fn emit_overflow_arith(
-    cg: &mut Codegen,
-    stem: &str,
-    numeric: Numeric,
-    l: Value,
-    r: Value,
-) -> Result<(String, String)> {
-    let ty = numeric.llvm();
-    let pair = format!("{{ {ty}, i1 }}");
-    let sign = if numeric.is_signed() { 's' } else { 'u' };
-    let li = as_num(cg, l, numeric)?;
-    let ri = as_num(cg, r, numeric)?;
-    if cg.abort_mod.wasm_abort_target_global && stem == "mul" && ty == "i64" {
-        return Ok(crate::arithmetic::wasm_mul::emit_mul_ovf(
-            cg,
-            numeric.is_signed(),
-            &li.operand,
-            &ri.operand,
-        ));
-    }
-    let intrinsic = format!("llvm.{sign}{stem}.with.overflow.{ty}");
-    cg.add_extern(format!("declare {pair} @{intrinsic}({ty}, {ty})"));
-    let result = cg.emit_reg(format!(
-        "call {pair} @{intrinsic}({ty} {}, {ty} {})",
-        li.operand, ri.operand
-    ));
-    let bad = cg.emit_reg(format!("extractvalue {pair} {result}, 1"));
-    let wrapped = format!("extractvalue {pair} {result}, 0");
-    Ok((wrapped, bad))
-}
-
-/// The LLVM overflow-intrinsic stem behind each `checked*` builtin.
+/// The operation behind each `checked*` builtin.
 pub(super) fn checked_intrinsic(name: &str) -> &'static str {
     match name {
         "checkedSub" => "sub",

@@ -12,8 +12,8 @@ use crate::runtime::{gen_print, to_string_value};
 use osprey_ast::{Expr, InterpolatedPart, NamedArgument, Parameter, Position, Stmt};
 
 mod operators;
+pub(crate) use operators::gen_comparison;
 use operators::{checked_intrinsic, gen_binary, gen_checked_arith, gen_unary};
-pub(crate) use operators::{emit_overflow_arith, gen_comparison};
 mod calls;
 pub(crate) use calls::{callee_name, unapplied, with_application};
 use calls::{gen_call_tail, gen_method_call};

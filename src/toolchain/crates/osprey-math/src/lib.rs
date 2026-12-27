@@ -9,7 +9,7 @@
 
 mod settle;
 
-pub use osprey_lean::{generate_rust, Code, Refusal, EXTENSION};
+pub use osprey_lean::{generate_llvm, generate_rust, Code, Refusal, EXTENSION};
 
 /// Generate the Osprey module for one Lean math source. The file's name is
 /// quoted in the header and names the module of a source with no `namespace`.

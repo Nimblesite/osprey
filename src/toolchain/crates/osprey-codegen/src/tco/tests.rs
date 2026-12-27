@@ -1,5 +1,7 @@
 //! Regression tests for checked-add accumulator TCO (`tco.rs`), including OF-04 (#541).
 
+use crate::tests::runs_checked;
+
 fn compile(source: &str) -> String {
     let parsed = osprey_syntax::parse_program(source);
     assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
@@ -34,10 +36,7 @@ fn checked_add_recursion_lowers_to_loop_with_overflow_check() {
         !body.contains("call i64 @steps("),
         "expected loop without recursive self-call:\n{body}"
     );
-    assert!(
-        body.contains("@llvm.sadd.with.overflow.i64"),
-        "expected checked overflow add in accumulator loop:\n{body}"
-    );
+    runs_checked(&ir, body, "addSigned.i64", "@llvm.sadd.with.overflow.i64(");
 }
 
 #[test]
@@ -73,10 +72,7 @@ fn guarded_nonneg_mod_div_lowers_to_checked_add_loop() {
         !body.contains("call i64 @digsum("),
         "expected guarded mod/div recursion to lower to loop:\n{body}"
     );
-    assert!(
-        body.contains("@llvm.sadd.with.overflow.i64"),
-        "expected checked overflow add in digsum loop:\n{body}"
-    );
+    runs_checked(&ir, body, "addSigned.i64", "@llvm.sadd.with.overflow.i64(");
 }
 
 #[test]
@@ -101,10 +97,7 @@ fn collatz_style_pure_helpers_lower_to_checked_add_loop() {
         !body.contains("call i64 @collatz("),
         "expected collatz pure helpers to lower to loop:\n{body}"
     );
-    assert!(
-        body.contains("@llvm.sadd.with.overflow.i64"),
-        "expected checked overflow add in collatz loop:\n{body}"
-    );
+    runs_checked(&ir, body, "addSigned.i64", "@llvm.sadd.with.overflow.i64(");
 }
 
 #[test]

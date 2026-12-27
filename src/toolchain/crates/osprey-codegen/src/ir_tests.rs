@@ -51,6 +51,18 @@ fn function_body(ir: &str, header: &str) -> String {
         .to_string()
 }
 
+/// Assert `body` calls the generated checked operation `function` ([ARITH-CHECKED-MATH]), and that
+/// its definition in `ir` runs `instruction`.
+pub(crate) fn runs_checked(ir: &str, body: &str, function: &str, instruction: &str) {
+    let call = format!("@osp.CheckedMath.{function}(");
+    shows(body, &[&call]);
+    let definition = ir
+        .split("\ndefine ")
+        .find(|text| text.lines().next().is_some_and(|line| line.contains(&call)))
+        .unwrap_or_default();
+    shows(definition, &[instruction]);
+}
+
 /// Assert `text` contains `needle` exactly `n` times.
 fn assert_calls(text: &str, needle: &str, n: usize) {
     assert_eq!(text.matches(needle).count(), n, "{needle} in:\n{text}");
