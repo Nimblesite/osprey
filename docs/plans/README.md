@@ -30,19 +30,22 @@ These products moved to their own repositories ([REPO-SPLIT]) and keep their pla
 
 ## Confirmed bugs, worst first [PLAN-MAP-BUGS]
 
-Take the first open one before anything in the table below. Each was run on 29 releases from 0.4.0 to 0.51.2 and on `main` on 26 December 2026. The first three, and #946, were found on 27 December and run on 0.51.2; #946 was also run on 0.38.0, and #949 on four releases from 0.41.0. A newly confirmed bug gets its issue and its line here at once.
+Take the first open one before anything in the table below. Each was run on 29 releases from 0.4.0 to 0.51.2 and on `main` on 26 December 2026. The first six, and #946, were found on 27 December and run on 0.51.2 and a few older releases only. A newly confirmed bug gets its issue and its line here at once.
 
 **Open.** None is a regression: no release got them right.
 
 1. 🔴 [#947](https://github.com/Nimblesite/osprey/issues/947) a program writes through a null pointer when memory runs out, and crashes, under GC, ARC and ownership.
-2. 🔴 [#948](https://github.com/Nimblesite/osprey/issues/948) a Lean definition named `satSub` makes the generated Osprey give a wrong answer without an error.
-3. 🔴 [#949](https://github.com/Nimblesite/osprey/issues/949) once a fiber's deadline has passed, a `select` inside `finally` ignores a ready message: the releases drop the rest of the cleanup, the branch takes the wrong arm (0.41.0 to 0.51.2).
-4. 🔴 [#916](https://github.com/Nimblesite/osprey/issues/916) a second name for a builtin passes `--check` and does not build ([section 3](#3-builtins-under-another-name)).
-5. [#926](https://github.com/Nimblesite/osprey/issues/926) bytes piped to standard input cannot be read.
-6. [#930](https://github.com/Nimblesite/osprey/issues/930) a match arm that can never run is accepted when the match is flat, such as a second `true`. No value is lost.
-7. [#933](https://github.com/Nimblesite/osprey/issues/933) `listAppend` of a `Result` passes `--check` and does not build.
-8. [#936](https://github.com/Nimblesite/osprey/issues/936) a function with hundreds of statements, or a match with hundreds of arms, takes minutes to compile. Under ARC it also keeps every temporary until it ends.
-9. [#942](https://github.com/Nimblesite/osprey/issues/942) a name bound to a bare `Error` or `[]` passes `--check` and does not build.
+2. 🔴 [#952](https://github.com/Nimblesite/osprey/issues/952) `osName` and `tempDir` crash when memory runs out: they hand the program a null string (0.43.0 to 0.51.2, ARC and ownership).
+3. 🔴 [#950](https://github.com/Nimblesite/osprey/issues/950) `jsonGet` reports a key that is there as missing when memory runs out, and `httpResponseBody` does the same with a body. Planned: a separate error text, same type (0.38.0 to 0.51.2).
+4. 🔴 [#948](https://github.com/Nimblesite/osprey/issues/948) a Lean definition named `satSub` makes the generated Osprey give a wrong answer without an error.
+5. 🔴 [#949](https://github.com/Nimblesite/osprey/issues/949) once a fiber's deadline has passed, a `select` inside `finally` ignores a ready message: the releases drop the rest of the cleanup, the branch takes the wrong arm (0.41.0 to 0.51.2).
+6. 🔴 [#951](https://github.com/Nimblesite/osprey/issues/951) `mediaRender` returns an empty string on failure where the spec promises an `Error`.
+7. 🔴 [#916](https://github.com/Nimblesite/osprey/issues/916) a second name for a builtin passes `--check` and does not build ([section 3](#3-builtins-under-another-name)).
+8. [#926](https://github.com/Nimblesite/osprey/issues/926) bytes piped to standard input cannot be read.
+9. [#930](https://github.com/Nimblesite/osprey/issues/930) a match arm that can never run is accepted when the match is flat, such as a second `true`. No value is lost.
+10. [#933](https://github.com/Nimblesite/osprey/issues/933) `listAppend` of a `Result` passes `--check` and does not build.
+11. [#936](https://github.com/Nimblesite/osprey/issues/936) a function with hundreds of statements, or a match with hundreds of arms, takes minutes to compile. Under ARC it also keeps every temporary until it ends.
+12. [#942](https://github.com/Nimblesite/osprey/issues/942) a name bound to a bare `Error` or `[]` passes `--check` and does not build.
 
 **Fixed on `feat/overwatch-and-proof-kernel`, not released.** Each closes once a release is checked. 🚧 That branch does not merge while a regression is open.
 
