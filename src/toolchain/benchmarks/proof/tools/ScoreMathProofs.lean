@@ -160,7 +160,8 @@ theorem pointsAt_iff :
   simp [pointsAt, Int64.le_iff_toInt_le, h1, and_assoc]
 
 /-- `Evidence.mayMatter` asks once with every text handed over and none held elsewhere.
-    When that gives no hint, nothing that the tests or other files hold does. -/
+    When that gives no hint, nothing that the tests or other files hold does.
+    If this is false: Overwatch decides that the source gives no hint and never asks again, while a test or another file does prove the overfit: a real overfit goes unreported. -/
 theorem pointsAt_best_case (h : pointsAt texts texts 0 answersOthers = false) :
     pointsAt texts handedOver elsewhere answersOthers = false := by
   rw [Bool.eq_false_iff] at h ⊢
@@ -270,7 +271,8 @@ theorem componentOf_toInt (mark : Int64) :
   · omega
   · rw [Int64.toInt_sub, h79, Int.bmod_eq_of_le (by omega) (by omega)]; omega
 
-/-- What was written is what is read. -/
+/-- What was written is what is read.
+    If this is false: a vector read back from the index is not the one written, and Overwatch pairs your function with the wrong tests. -/
 theorem componentOf_markOf (q : Int64) (hlo : (-46 : Int) ≤ q.toInt) (hhi : q.toInt ≤ 46) :
     componentOf (markOf q) = q := by
   apply Int64.toInt_inj.mp
@@ -375,7 +377,8 @@ theorem nearer_irrefl {dot size : Int64} (h : Within dot size) :
   · rfl
   · exact absurd ((nearer_iff h h).mp hn) (Int.lt_irrefl _)
 
-/-- Of two tests at most one is the nearer one. -/
+/-- Of two tests at most one is the nearer one.
+    If this is false: two tests can each count as the nearer one, and which tests Overwatch shows the judge depends on the order of the files. -/
 theorem nearer_asymm {dotA sizeA dotB sizeB : Int64} (ha : Within dotA sizeA)
     (hb : Within dotB sizeB) (h : nearer dotA sizeA dotB sizeB = true) :
     nearer dotB sizeB dotA sizeA = false := by
@@ -395,7 +398,8 @@ private theorem chain {x y z a b c : Int} (ha : 0 < a) (hb : 0 < b) (hc : 0 < c)
   exact Int.lt_of_mul_lt_mul_right e4 (Int.le_of_lt hb)
 
 /-- The order has no circles, so the nearest tests are the same ones in whatever
-    order the tests are looked at. -/
+    order the tests are looked at.
+    If this is false: the order of tests has a circle, so the nearest tests change with the order they are looked at and a report cannot be reproduced. -/
 theorem nearer_trans {dotA sizeA dotB sizeB dotC sizeC : Int64} (ha : Within dotA sizeA)
     (hb : Within dotB sizeB) (hc : Within dotC sizeC)
     (h1 : nearer dotA sizeA dotB sizeB = true) (h2 : nearer dotB sizeB dotC sizeC = true) :
@@ -416,7 +420,8 @@ private theorem chain_le {x y z a b c : Int} (ha : 0 < a) (hb : 0 < b) (hc : 0 <
 
 /-- A test that is not nearer than one, which is not nearer than another, is not nearer
     than that one either: tests that are as near as each other form groups, and only
-    inside a group does their name decide. -/
+    inside a group does their name decide.
+    If this is false: tests that are equally near do not form groups, so a tie is broken differently from run to run and a report cannot be reproduced. -/
 theorem nearer_ties {dotA sizeA dotB sizeB dotC sizeC : Int64} (ha : Within dotA sizeA)
     (hb : Within dotB sizeB) (hc : Within dotC sizeC)
     (h1 : nearer dotA sizeA dotB sizeB = false) (h2 : nearer dotB sizeB dotC sizeC = false) :
@@ -466,7 +471,8 @@ theorem isClose_iff {dot size sizeF least : Int64} (h : Within dot size)
   rfl
 
 /-- A test that is nearer than a close one is close too. So the knob cuts the tests off at
-    one place in their order, and never takes one out of the middle. -/
+    one place in their order, and never takes one out of the middle.
+    If this is false: the threshold drops a test from the middle of the order, so the judge is shown a farther test and not the nearest one. -/
 theorem isClose_of_nearer {dotA sizeA dotB sizeB sizeF least : Int64} (ha : Within dotA sizeA)
     (hb : Within dotB sizeB) (h0 : 0 < sizeF.toInt) (h1 : sizeF.toInt ≤ most)
     (l0 : 0 ≤ least.toInt) (l1 : least.toInt ≤ 1000)
