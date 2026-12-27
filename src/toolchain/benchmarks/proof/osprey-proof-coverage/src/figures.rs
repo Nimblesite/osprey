@@ -266,7 +266,7 @@ pub fn text(projects: &[Figure], reports: &[Report]) -> String {
         .flat_map(|r| &r.functions)
         .filter(|f| !f.verified() && !f.forms.is_empty())
         .count();
-    let builds = generated_lines(reports)
+    let builds = unproven_lines(reports)
         .into_iter()
         .chain(release_lines(reports));
     let apart = [
@@ -304,42 +304,34 @@ pub fn text(projects: &[Figure], reports: &[Report]) -> String {
         + "\n"
 }
 
-/// How much of the code that ships is generated from Lean, proven or not, beside
-/// how much of it is proven too, then what each generated function lacks. The
-/// first is no score, and nothing adds it to one.
-fn generated_lines(reports: &[Report]) -> Vec<String> {
-    let kinds = [
-        (Kind::Rust, "COMPILER", LINES),
-        (Kind::C, "C RUNTIME", FUNCTIONS),
-        (Kind::Osprey, "PACKAGES", LINES),
+/// How much of the code that ships the generator writes from a Lean definition, proven or not. That
+/// is a score of its own, and none of it is proven by it [PROOF-GUARD-CONSTRUCTED].
+#[must_use]
+pub fn constructed(kind: Kind, functions: &[&Function]) -> Figure {
+    let of = if kind == Kind::C { FUNCTIONS } else { LINES };
+    let weight = |f: &&&Function| if of == LINES { f.lines } else { 1 };
+    let written = functions.iter().filter(|f| f.runs);
+    let sums = [
+        written.map(|f| weight(&f)).sum(),
+        functions.iter().map(|f| weight(&f)).sum(),
     ];
-    let mut shown = vec!["Generated from Lean and called by shipped code, proven or not (no score) | generated and proven (the score):".to_owned()];
-    let mut lacking = Vec::new();
-    for (kind, name, of) in kinds {
-        let its = reports.iter().filter(|r| r.kind == kind);
-        let all: Vec<&Function> = its
-            .flat_map(|r| &r.functions)
-            .filter(|f| !f.name.starts_with("#define "))
-            .collect();
-        let weight = |f: &Function| if of == LINES { f.lines } else { 1 };
-        let total = all.iter().map(|f| weight(f)).sum();
-        let part = |holds: &dyn Fn(&Function) -> bool| {
-            let sum = all.iter().filter(|f| holds(f)).map(|f| weight(f)).sum();
-            Figure::counted(("", name), (BUILT, of), [sum, total]).shown()
-        };
-        let proven = |f: &Function| f.proofs.iter().any(|p| p.starts_with(GENERATED_FROM));
-        shown.push(format!(
-            "  {name}: GENERATED FROM LEAN {} | GENERATED AND PROVEN {}",
-            part(&|f| f.runs),
-            part(&proven)
-        ));
-        let rest = all.iter().filter(|f| f.runs && !proven(f));
-        lacking.extend(rest.map(|f| format!("  {name} {}: {}", f.name, f.lacks)));
-    }
+    Figure::counted((SCORES, "constructed"), (BUILT, of), sums)
+}
+
+/// Each function that is constructed and not proven, and what it lacks.
+fn unproven_lines(reports: &[Report]) -> Vec<String> {
+    let proven = |f: &Function| f.proofs.iter().any(|p| p.starts_with(GENERATED_FROM));
+    let mut lacking: Vec<String> = reports
+        .iter()
+        .flat_map(|r| &r.functions)
+        .filter(|f| f.runs && !proven(f))
+        .map(|f| format!("  {}: {}: {}", f.file, f.name, f.lacks))
+        .collect();
     lacking.sort();
-    shown.push("Generated and not proven:".to_owned());
-    shown.extend(lacking);
-    shown
+    if !lacking.is_empty() {
+        lacking.insert(0, "Constructed and not proven:".to_owned());
+    }
+    lacking
 }
 
 /// How much code only lacks signatures, for each kind of project that has some.

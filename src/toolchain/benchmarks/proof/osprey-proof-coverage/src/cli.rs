@@ -6,7 +6,7 @@ use crate::release::{self, Release};
 use crate::report::{Function, Report};
 use crate::{
     answers, break_ir, breaks, compiled, evidence, features, fitted, generated, kinds, projects,
-    signatures, sum, units,
+    signature_check, signatures, sum, table, units,
 };
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -25,6 +25,7 @@ usage: proof-coverage [--repo DIR] rust <crate-dir>
        proof-coverage [--repo DIR] to-sign
        proof-coverage [--repo DIR] hashes
        proof-coverage [--repo DIR] code-hash <file.lean>
+       proof-coverage [--repo DIR] check-signatures <lines.txt>
        proof-coverage [--repo DIR] apply-break <source.lean> <patch> <function>
        proof-coverage [--repo DIR] breaks <source.lean> <out-dir>
        proof-coverage [--repo DIR] break-ir <gate> <out-dir>
@@ -40,8 +41,11 @@ compiled code is in either.";
 
 /// `proof-coverage-sum` usage.
 pub const SUM_USAGE: &str = "\
-usage: proof-coverage-sum [--ratchet THRESHOLDS.json | --projects THRESHOLDS.json] [--json] <report.json|dir>...
-Prints every unit, then the compiler score and the emitted IR score, which are
+usage: proof-coverage-sum --table <repo>
+       proof-coverage-sum [--ratchet THRESHOLDS.json | --projects THRESHOLDS.json] [--json] <report.json|dir>...
+--table prints the short table of the run in <repo>: each score, or why it is not
+measured, and exits 1 unless all are. The rest
+prints every unit, then the compiler score and the emitted IR score, which are
 never added, then what raises neither. --ratchet holds both scores and every
 project's formal_verification figures at 30% or more in THRESHOLDS.json exactly
 (below: coverage fell; above: write the new figure in); a project's lower
@@ -117,6 +121,12 @@ pub fn measure(args: &[String]) -> Result<String, String> {
             let lean = generated::without_comments(&read(Path::new(file))?);
             signatures::hash(&repo, &lean).map(|hash| hash + "\n")
         }
+        [command, lines] if command == "check-signatures" => {
+            match signature_check::of(&repo, &read(Path::new(lines))?)? {
+                (text, true) => Ok(text),
+                (text, false) => Err(text),
+            }
+        }
         [command, source, patch, function] if command == "apply-break" => fitted::apply(
             &read(&repo.join(source))?,
             &read(&repo.join(patch))?,
@@ -145,6 +155,11 @@ pub fn measure(args: &[String]) -> Result<String, String> {
 /// # Errors
 /// On bad arguments, or reports or a ratchet file that cannot be read.
 pub fn total(args: &[String]) -> Result<(String, bool), String> {
+    if let [flag, repo] = args {
+        if flag == "--table" {
+            return table::of(&absolute(repo)?);
+        }
+    }
     let mut gate = Gate::None;
     let mut as_json = false;
     let mut paths = Vec::new();
