@@ -10,7 +10,7 @@ Every theorem has to pass all three before it counts:
 - ✅ **linked to code:** it is about the code that ships, for every input it claims, and rests on no assumption that the code doesn't check.
 - ❌ **vacuous/weak:** a mirror of its definition, or a claim that enforces nothing useful, scores zero, however many breaks kill it.
 
-A theorem that wants to count has a line in the comment right above it that starts with `If false:` and says in plain words what goes wrong for a user.
+A theorem that wants to count has a line in the comment right above it that starts with `If false:` or `If this is false` and says in plain words what goes wrong for a user.
 
 **Correct by construction is the most valuable kind of proof. A proof of the code really emitted comes second.**
 
@@ -71,7 +71,7 @@ The runner is the make target or script that checks the proof in CI. It calls `p
 2. **Is it about the code?** The statement has to lead to the shipped module, or for `replays` to what the model prints. A theorem about a copy fails, even beside a real import. A theorem about a function that the printed table never runs fails too.
 3. **Does it say anything?** The guard takes the bodies of the shipped functions away and checks the theorem again. One that still holds, such as `f x = f x`, says nothing about the code.
 
-A theorem that fails the second or third question may stay only as a step in the proof of one that passes. A proof may not import a `tool`, a `fixture`, an explanatory or a `condemned` file, because nobody questions those. When there are theorems about a `source` file, each of its definitions has to appear in one. Lean cannot look inside its own `Float` functions, so the guard prints the definitions built on them as not proved.
+A theorem that fails the second or third question may stay only as a step in the proof of one that passes. A proof may not import a `tool`, a `fixture`, an explanatory or a `condemned` file, because nobody questions those. The guard prints each definition of a `source` file that no theorem speaks of as `UNPROVEN`, and those built on Lean's own `Float` functions, which it cannot look inside. That fails nothing, because a rule that every definition needs a theorem would ask for mirrors. The scores keep it in their total as unproven.
 
 ## What a proof is really about [PROOF-GUARD-KIND]
 
@@ -113,7 +113,9 @@ A signature is no stored result. [`signed-breaks.sh`](../../../scripts/proof/sig
 
 The two breaks make different code, and at least one changes the answer for an ordinary input: no 0, 1, -1, power of two or end of a type. The width that a function over words takes first is no operand and may be 64. A function that takes only flags has no ordinary input, so its two breaks have to change the answer for different flags. The tool reads the types from the function.
 
-**Likely mirrors ([PROOF-GUARD-RESTATES]):** `Audit.lean` puts the bodies of the code in place of its names and tries to close each theorem by `rfl`, or by nothing but its assumptions and the lemmas that turn a `Bool` into a statement and a machine integer into the number it holds. One that closes is flagged. A flagged theorem counts only when both signatures end with `| adds: <what the theorem says that the code does not>`. The flag is a hint, not a verdict: a mirror that needs one more lemma escapes it, so auditors still refuse what they find.
+**Likely mirrors ([PROOF-GUARD-RESTATES]):** `Audit.lean` puts the bodies of the code in place of its names and tries to close each theorem by `rfl`, or by nothing but its assumptions and the lemmas that turn a `Bool` into a statement and a machine integer into the number it holds. A theorem that spells out what one function answers to any input gets more: every case of its flags and of its `if`s, and all that `simp` knows. One that closes is flagged. A flagged theorem counts only when both signatures end with `| adds: <what the theorem says that the code does not>`. The flag is a hint, not a verdict: a mirror that needs one more lemma escapes it, so auditors still refuse what they find.
+
+**Assumptions ([PROOF-GUARD-ASSUMES]):** `Audit.lean` lists each assumption of a theorem and what makes it true. The author names that in the comment above the theorem, on a line `Given <assumption>: <theorem>` or `Given <assumption>: <path>#<function>` for the check in shipped code. An assumption that says a shipped function answers `true` names that function by itself. A theorem with an assumption that names nothing is not to count. **Status:** the audit lists them; the score tool doesn't refuse them yet. Whether the named check really makes the assumption true is for the signers to judge.
 
 **Refused:** a line `# refused: <namespace>: <theorem>, <theorem>: <why>` in the same file takes a theorem out for good, whoever signs it. An auditor writes one for a theorem that breaks the third [rule](#rules-proof-guard-rules). Every break of the code makes a mirror false, so no break can find it. `tree_add_iff` was one: the code says `(groupInSet || parentInSet) && !isSelf && !alreadyInSet`, and the theorem said that it is true exactly when those same conditions hold. A function whose only theorem is refused is unproven.
 
