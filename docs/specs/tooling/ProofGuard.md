@@ -4,17 +4,22 @@
 
 ## Rules [PROOF-GUARD-RULES]
 
-Every theorem has to pass all three before it counts:
+**The proof is the spec. Code that doesn't match it has a bug.**
+
+1. **Generate the code from the proof.** A proof that doesn't generate code is suspect.
+2. **Code can be generated but isn't yet:** generate it.
+3. **Code doesn't match, and the proof is right:** log the bug, list it in the [plan index](../../plans/README.md), note it beside the proof, and fix the code. The proof stays.
+4. **Code matches, but can't be generated from it:** delete the proof with its make target, manifest line and every reference. Where its formula helps a reader, write it in a comment on the function.
+
+A proof that generates no code stays only under rule 3: a rare exception, analysed until it is shown to be more correct than the code. Beside it: what stops the generation, and exactly how the code falls short.
+
+Every theorem that counts also has to pass all three:
 
 - ✅ **falsifiable:** break the shipped code and the proof fails.
 - ✅ **linked to code:** it is about the code that ships, for every input it claims, and rests on no assumption that the code doesn't check.
 - ❌ **vacuous/weak:** a mirror of its definition, or a claim that enforces nothing useful, scores zero, however many breaks kill it.
 
 A theorem that wants to count has a line in the comment right above it that starts with `If false:` or `If this is false` and says in plain words what goes wrong for a user.
-
-**Correct by construction is the most valuable kind of proof. A proof of the code really emitted comes second.**
-
-**Always ask: can the shipped code be generated from what this proves?** If not, name what stops it, such as a lock or a system call; a proof with no such reason is probably worthless and goes.
 
 ## Aim [PROOF-GUARD-AIM]
 
@@ -91,7 +96,7 @@ The first three pass the tool. A signed one is promoted, and so is a helper of a
 - A file with that note holds no promoted theorem, apart from helpers. Take the note off, or move the theorem out. So a file never mixes the two.
 - A `source` file and a `tool` hold no theorem at all.
 
-An explanatory proof may stay as a design goal. No score counts it, and no document may cite it as evidence. It has to be more correct than the code, showing what the code should do: when the two differ, suspect the code first and log the bug. One that is no better than the code, or mirrors it, goes.
+A theorem that is not promoted is handled by the [rules](#rules-proof-guard-rules). No score counts it, and no document may cite it as evidence. The tool still promotes a theorem about emitted IR, which the rules no longer keep.
 
 How it finds out:
 
@@ -166,7 +171,7 @@ A test shows many cases, not every case, so its line is counted as tested and ne
 
 ## Explanatory files [PROOF-GUARD-EXPLAINS]
 
-A Lean file about a model can still show why a design works. It stays under six conditions, and the build fails when one is broken:
+A Lean file that generates no code stays only as the exception in the [rules](#rules-proof-guard-rules). It also meets six conditions, and the build fails when one is broken:
 
 - Its first ten lines say `FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION`.
 - Its first twenty lines say `Why not yet:` and then why the code cannot be generated from it, or its emitted IR proved.
