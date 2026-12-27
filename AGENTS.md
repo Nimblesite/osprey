@@ -7,7 +7,7 @@
 This holds for every type 1 and type 2 theorem, one by one. A theorem is out if it:
 
 - is about code that doesn't ship
-- restates its own definition
+- **is a MIRROR: says what its definition says, in other words. IT SCORES ZERO, HOWEVER MANY BREAKS KILL IT.** `tree_add_iff` is the example: the code says `(groupInSet || parentInSet) && !isSelf && !alreadyInSet`, and the "theorem" says that it is true exactly when those same conditions hold
 - rests on an assumption that the real code doesn't check
 - covers chosen inputs but claims all of them
 - enforces nothing useful
