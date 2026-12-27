@@ -1,6 +1,6 @@
 //! Writes the enums and functions of a tree source.
 
-use super::types::{binder, part, Cx, Held, Scope};
+use super::types::{binder, mentions, part, Cx, Held, Scope};
 use super::{lists, loops, owned, refused, Inductive, Module, Pattern, Term, TreeStyle, Ty};
 use crate::refusal::Refusal;
 use crate::rust_names::spelled;
@@ -65,6 +65,7 @@ pub(super) fn rust(file: &str, module: &Module, style: TreeStyle<'_>) -> Result<
         def,
         style,
         owned: &owned,
+        alone: false,
     };
     let (types, defs) = module.imported;
     for ty in module.types.iter().skip(types) {
@@ -192,6 +193,11 @@ pub(super) fn functions_last(all: Vec<(&Ty, String)>) -> Vec<String> {
     ordered.map(|(_, text)| text).collect()
 }
 
+/// Whether an arm gives the whole value a name that it reads.
+fn names_whole((pattern, body): &(Pattern, Term)) -> bool {
+    matches!(pattern, Pattern::Name(name) if mentions(body, name))
+}
+
 /// What writes the body of one arm.
 pub(super) type Arm<'a> = dyn FnMut(&Scope, &Term, &mut Lines) -> Result<(), Refusal> + 'a;
 
@@ -224,7 +230,7 @@ impl Cx<'_> {
                     let why = format!("the value of `{name}` does not say its type");
                     refused(self.def, why)
                 })?;
-                let value = self.own(&before, value, &ty)?;
+                let value = self.alone().own(&before, value, &ty)?;
                 out.push(format!("let {} = {value};", spelled(name)));
                 self.branches(&scope.with(name, ty, Held::Value), body, out, end)
             }
@@ -261,7 +267,7 @@ impl Cx<'_> {
         if let (Some(taken), Some(item)) = (self.takes(scope, value, &ty, arms), ty.item()) {
             return self.taking(scope, &taken, &item, out, body);
         }
-        let (text, held) = self.taken_apart(scope, value, &ty)?;
+        let (text, held) = self.alone().taken_apart(scope, value, &ty, arms)?;
         if let [(shape @ Pattern::Pair(..), arm)] = arms {
             let (pattern, inner) = self.pattern(scope, shape, &ty, held, arm)?;
             out.push(format!("let {pattern} = {text};"));
@@ -278,29 +284,36 @@ impl Cx<'_> {
         Ok(())
     }
 
-    /// What a `match` takes apart, and how it holds the value: borrowed when the value stays where it is.
-    fn taken_apart(&self, scope: &Scope, value: &Term, ty: &Ty) -> Result<(String, Held), Refusal> {
+    /// What a `match` takes apart, and how it holds the value: borrowed when the value stays where it is. Rust takes a
+    /// text and a list apart as a `&str` and a slice, so a name for the whole of one is held as a parameter is.
+    fn taken_apart(
+        &self,
+        scope: &Scope,
+        value: &Term,
+        ty: &Ty,
+        arms: &[(Pattern, Term)],
+    ) -> Result<(String, Held), Refusal> {
+        let slice = match ty {
+            Ty::Text => ".as_str()",
+            Ty::List(_) => ".as_slice()",
+            _ => "",
+        };
         match value {
-            Term::Call(name, arguments) if name == "lookup" => {
+            // The map answers with a borrow of its value, which is no `Option` that an arm could hand on whole.
+            Term::Call(name, arguments) if name == "lookup" && !arms.iter().any(names_whole) => {
                 Ok((self.entry(scope, arguments)?, Held::Part))
             }
-            Term::Name(name) if *ty == Ty::Text || matches!(ty, Ty::List(_)) => {
-                let param = scope
-                    .find(name)
-                    .is_some_and(|(_, held)| held == Held::Param);
-                let slice = match ty {
-                    _ if param => "",
-                    Ty::Text => ".as_str()",
-                    _ => ".as_slice()",
-                };
-                Ok((format!("{}{slice}", spelled(name)), Held::Part))
+            Term::Name(name) if !slice.is_empty() && scope.find(name).is_some() => {
+                let param = matches!(scope.find(name), Some((_, Held::Param)));
+                let slice = if param { "" } else { slice };
+                Ok((format!("{}{slice}", spelled(name)), Held::Param))
             }
             Term::Name(_) if !ty.copied() => Ok((self.borrow(scope, value, ty)?, Held::Part)),
-            _ if *ty == Ty::Text => Ok((
-                format!("{}.as_str()", self.own(scope, value, ty)?),
-                Held::Value,
+            _ if slice.is_empty() => Ok((self.own(scope, value, ty)?, Held::Value)),
+            _ => Ok((
+                format!("{}{slice}", self.receiver(scope, value, ty)?),
+                Held::Param,
             )),
-            _ => Ok((self.own(scope, value, ty)?, Held::Value)),
         }
     }
 
