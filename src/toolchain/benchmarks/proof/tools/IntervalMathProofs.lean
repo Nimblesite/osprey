@@ -46,13 +46,21 @@ private theorem max_toInt (a b : Int64) : (max a b).toInt = max a.toInt b.toInt 
 -- Sums, differences and products of two numbers
 -- ============================================================================
 
+/-- If false: a `+` that can overflow is given a range as if it could not, and a number outside its declared bound
+    passes the check. -/
 theorem sumFits_iff (a b : Int64) : sumFits a b = true ↔ Fits (a.toInt + b.toInt) := sum_check a b
 
+/-- If false: a `-` that can overflow is given a range as if it could not, and a number outside its declared bound
+    passes the check. -/
 theorem differenceFits_iff (a b : Int64) : differenceFits a b = true ↔ Fits (a.toInt - b.toInt) :=
   difference_check a b
 
+/-- If false: a `*` that can overflow is given a range as if it could not, and a number outside its declared bound
+    passes the check. -/
 theorem productFits_iff (a b : Int64) : productFits a b = true ↔ Fits (a.toInt * b.toInt) := product_check a b
 
+/-- If false: the checker works out the wrong end for a `satAdd`, and accepts a bound that the program breaks or
+    refuses one that it keeps. -/
 theorem cappedSum_held (a b : Int64) : (cappedSum a b).toInt = held (a.toInt + b.toInt) := by
   have ha := fits a; have hb := fits b
   have iff := sumFits_iff a b
@@ -64,6 +72,8 @@ theorem cappedSum_held (a b : Int64) : (cappedSum a b).toInt = held (a.toInt + b
     split <;> rename_i s <;> rw [Int64.lt_iff_toInt_lt, zero_toInt] at s <;>
       simp only [lowest_toInt, highest_toInt] <;> unfold Fits at * <;> omega
 
+/-- If false: the checker works out the wrong end for a `satSub`, and accepts a bound that the program breaks or
+    refuses one that it keeps. -/
 theorem cappedDifference_held (a b : Int64) : (cappedDifference a b).toInt = held (a.toInt - b.toInt) := by
   have ha := fits a; have hb := fits b
   have iff := differenceFits_iff a b
@@ -75,6 +85,8 @@ theorem cappedDifference_held (a b : Int64) : (cappedDifference a b).toInt = hel
     split <;> rename_i s <;> rw [Int64.lt_iff_toInt_lt, zero_toInt] at s <;>
       simp only [lowest_toInt, highest_toInt] <;> unfold Fits at * <;> omega
 
+/-- If false: the checker works out the wrong end for a `satMul`, and accepts a bound that the program breaks or
+    refuses one that it keeps. -/
 theorem cappedProduct_held (a b : Int64) : (cappedProduct a b).toInt = held (a.toInt * b.toInt) := by
   have iff := productFits_iff a b
   unfold cappedProduct held
@@ -107,14 +119,18 @@ private theorem held_mono {m n : Int} (h : m ≤ n) : held m ≤ held n := by un
 private theorem held_min (m n : Int) : held (min m n) = min (held m) (held n) := by unfold held; omega
 private theorem held_max (m n : Int) : held (max m n) = max (held m) (held n) := by unfold held; omega
 
-/-- [`satAdd`] Every held sum lies between the sums of the ends, which are sums themselves. -/
+/-- If false: a program whose sum leaves its declared bound passes the check.
+
+    [`satAdd`] Every held sum lies between the sums of the ends, which are sums themselves. -/
 theorem sum_range {aLo aHi bLo bHi x y : Int64} (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
     (cappedSum aLo bLo).toInt ≤ held (x.toInt + y.toInt) ∧ held (x.toInt + y.toInt) ≤ (cappedSum aHi bHi).toInt := by
   unfold Inside at *
   rw [cappedSum_held, cappedSum_held]
   exact ⟨held_mono (by omega), held_mono (by omega)⟩
 
-/-- `+` has a range exactly when no sum overflows. -/
+/-- If false: a sum that can overflow is treated as bounded, or a safe sum is refused as unbounded.
+
+    `+` has a range exactly when no sum overflows. -/
 theorem sum_known {aLo aHi bLo bHi : Int64} (ha : aLo.toInt ≤ aHi.toInt) (hb : bLo.toInt ≤ bHi.toInt) :
     sumKnown aLo aHi bLo bHi = true ↔ ∀ x y, Inside aLo aHi x → Inside bLo bHi y → Fits (x.toInt + y.toInt) := by
   unfold sumKnown
@@ -125,7 +141,9 @@ theorem sum_known {aLo aHi bLo bHi : Int64} (ha : aLo.toInt ≤ aHi.toInt) (hb :
   · intro all
     exact ⟨all _ _ ⟨by omega, ha⟩ ⟨by omega, hb⟩, all _ _ ⟨ha, by omega⟩ ⟨hb, by omega⟩⟩
 
-/-- [`satSub`] Every held difference lies between those of the opposite ends. -/
+/-- If false: a program whose difference leaves its declared bound passes the check.
+
+    [`satSub`] Every held difference lies between those of the opposite ends. -/
 theorem difference_range {aLo aHi bLo bHi x y : Int64} (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
     (cappedDifference aLo bHi).toInt ≤ held (x.toInt - y.toInt)
       ∧ held (x.toInt - y.toInt) ≤ (cappedDifference aHi bLo).toInt := by
@@ -133,7 +151,9 @@ theorem difference_range {aLo aHi bLo bHi x y : Int64} (hx : Inside aLo aHi x) (
   rw [cappedDifference_held, cappedDifference_held]
   exact ⟨held_mono (by omega), held_mono (by omega)⟩
 
-/-- `-` has a range exactly when no difference overflows. -/
+/-- If false: a difference that can overflow is treated as bounded, or a safe difference is refused as unbounded.
+
+    `-` has a range exactly when no difference overflows. -/
 theorem difference_known {aLo aHi bLo bHi : Int64} (ha : aLo.toInt ≤ aHi.toInt) (hb : bLo.toInt ≤ bHi.toInt) :
     differenceKnown aLo aHi bLo bHi = true ↔
       ∀ x y, Inside aLo aHi x → Inside bLo bHi y → Fits (x.toInt - y.toInt) := by
@@ -170,7 +190,9 @@ private theorem corners {al ah bl bh x y : Int} (x1 : al ≤ x) (x2 : x ≤ ah) 
   rw [Int.mul_comm y al, Int.mul_comm y x, Int.mul_comm y ah] at across
   omega
 
-/-- [`satMul`] Every held product lies in the range. -/
+/-- If false: a program whose product leaves its declared bound passes the check.
+
+    [`satMul`] Every held product lies in the range. -/
 theorem product_range {aLo aHi bLo bHi x y : Int64} (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
     (productLow aLo aHi bLo bHi).toInt ≤ held (x.toInt * y.toInt)
       ∧ held (x.toInt * y.toInt) ≤ (productHigh aLo aHi bLo bHi).toInt := by
@@ -193,7 +215,9 @@ private theorem among {P : Int → Prop} {p q r s : Int} (hp : P p) (hq : P q) (
 def IsProduct (aLo aHi bLo bHi : Int64) (n : Int) : Prop :=
   ∃ x y, Inside aLo aHi x ∧ Inside bLo bHi y ∧ n = held (x.toInt * y.toInt)
 
-/-- Both ends of the range are SATURATED products of the two intervals: `held (x * y)`, the
+/-- If false: the range of a product is wider than its real values, and a correct program is refused.
+
+    Both ends of the range are SATURATED products of the two intervals: `held (x * y)`, the
     product held at the ends of `int`, which is the product itself only when that fits. -/
 theorem product_exact {aLo aHi bLo bHi : Int64} (ha : aLo.toInt ≤ aHi.toInt) (hb : bLo.toInt ≤ bHi.toInt) :
     IsProduct aLo aHi bLo bHi (productLow aLo aHi bLo bHi).toInt
@@ -207,7 +231,9 @@ theorem product_exact {aLo aHi bLo bHi : Int64} (ha : aLo.toInt ≤ aHi.toInt) (
   exact among ⟨aLo, bLo, a1, b1, cappedProduct_held _ _⟩ ⟨aLo, bHi, a1, b2, cappedProduct_held _ _⟩
     ⟨aHi, bLo, a2, b1, cappedProduct_held _ _⟩ ⟨aHi, bHi, a2, b2, cappedProduct_held _ _⟩
 
-/-- `*` has a range exactly when no product overflows. -/
+/-- If false: a product that can overflow is treated as bounded, or a safe product is refused as unbounded.
+
+    `*` has a range exactly when no product overflows. -/
 theorem product_known {aLo aHi bLo bHi : Int64} (ha : aLo.toInt ≤ aHi.toInt) (hb : bLo.toInt ≤ bHi.toInt) :
     productKnown aLo aHi bLo bHi = true ↔ ∀ x y, Inside aLo aHi x → Inside bLo bHi y → Fits (x.toInt * y.toInt) := by
   unfold productKnown
@@ -227,7 +253,9 @@ theorem product_known {aLo aHi bLo bHi : Int64} (ha : aLo.toInt ≤ aHi.toInt) (
 -- `covers`
 -- ============================================================================
 
-/-- One interval covers another exactly when it holds each of its numbers. -/
+/-- If false: a number outside the bound of a parameter is let through, or one inside it is refused.
+
+    One interval covers another exactly when it holds each of its numbers. -/
 theorem covers_iff {aLo aHi bLo bHi : Int64} (hb : bLo.toInt ≤ bHi.toInt) :
     covers aLo aHi bLo bHi = true ↔ ∀ x, Inside bLo bHi x → Inside aLo aHi x := by
   unfold covers Inside
@@ -267,7 +295,9 @@ private theorem quotientKnown_iff (bLo bHi : Int64) :
   unfold quotientKnown
   rw [Bool.and_eq_true, decide_eq_true_iff, decide_eq_true_iff, ge_iff_le, Int64.le_iff_toInt_le, Int64.le_iff_toInt_le, one_toInt]
 
-/-- Every quotient lies in the range. -/
+/-- If false: a program whose `intDiv` leaves its declared bound passes the check.
+
+    Every quotient lies in the range. -/
 theorem quotient_range {aLo aHi bLo bHi x y : Int64} (known : quotientKnown bLo bHi = true)
     (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
     (quotientLow aLo bLo bHi).toInt ≤ x.toInt.tdiv y.toInt ∧ x.toInt.tdiv y.toInt ≤ (quotientHigh aHi bLo bHi).toInt := by
@@ -281,7 +311,9 @@ theorem quotient_range {aLo aHi bLo bHi x y : Int64} (known : quotientKnown bLo 
   have := Int.tdiv_le_tdiv (c := y.toInt) (by omega) hx.2
   omega
 
-/-- Both ends of the range are quotients. -/
+/-- If false: the range of an `intDiv` is wider than its real values, and a correct program is refused.
+
+    Both ends of the range are quotients. -/
 theorem quotient_exact {aLo aHi bLo bHi : Int64} (known : quotientKnown bLo bHi = true) (ha : aLo.toInt ≤ aHi.toInt) :
     (∃ x y, Inside aLo aHi x ∧ Inside bLo bHi y ∧ (quotientLow aLo bLo bHi).toInt = x.toInt.tdiv y.toInt)
       ∧ ∃ x y, Inside aLo aHi x ∧ Inside bLo bHi y ∧ (quotientHigh aHi bLo bHi).toInt = x.toInt.tdiv y.toInt := by
@@ -298,7 +330,10 @@ theorem quotient_exact {aLo aHi bLo bHi : Int64} (known : quotientKnown bLo bHi 
     · exact ⟨aHi, bHi, ⟨ha, by omega⟩, b2, by omega⟩
     · exact ⟨aHi, bLo, ⟨ha, by omega⟩, b1, by omega⟩
 
-/-- Every remainder lies between zero and `remainderHigh`. -/
+/-- If false: a program whose `%` leaves its declared bound passes the check, such as an index that is past the end
+    of a list.
+
+    Every remainder lies between zero and `remainderHigh`. -/
 theorem remainder_range {aLo aHi bLo bHi x y : Int64} (known : remainderKnown aLo bLo bHi = true)
     (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
     0 ≤ x.toInt.tmod y.toInt ∧ x.toInt.tmod y.toInt ≤ (remainderHigh aHi bHi).toInt := by
@@ -330,7 +365,9 @@ private theorem and_comm (x y : Int64) : x &&& y = y &&& x := by
   apply Int64.toBitVec_inj.1
   exact BitVec.and_comm x.toBitVec y.toBitVec
 
-/-- Every `bitAnd` lies between zero and `maskHigh`. -/
+/-- If false: a program whose `bitAnd` leaves its declared bound passes the check.
+
+    Every `bitAnd` lies between zero and `maskHigh`. -/
 theorem mask_range {aLo aHi bLo bHi x y : Int64} (known : maskKnown aLo bLo = true)
     (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
     0 ≤ (x &&& y).toInt ∧ (x &&& y).toInt ≤ (maskHigh aLo aHi bLo bHi).toInt := by
@@ -366,13 +403,18 @@ private theorem six {relation : Int64} {P : Int64 → Prop} (is : IsRelation rel
   simp only [IsRelation, List.mem_cons, List.not_mem_nil, or_false] at is
   rcases is with h | h | h | h | h | h <;> subst h <;> assumption
 
-/-- The negated comparison holds exactly when the comparison does not. -/
+/-- If false: in the `else` branch of a comparison the checker believes something that is not so, and accepts a
+    number outside its bound.
+
+    The negated comparison holds exactly when the comparison does not. -/
 theorem negated_iff {relation : Int64} (is : IsRelation relation) (x y : Int) :
     IsRelation (negated relation) ∧ (Holds (negated relation) x y ↔ ¬ Holds relation x y) := by
   apply six (P := fun r => IsRelation (negated r) ∧ (Holds (negated r) x y ↔ ¬ Holds r x y)) is <;>
     refine ⟨by unfold IsRelation; decide, ?_⟩ <;> simp [negated, Holds] <;> omega
 
-/-- The flipped comparison says the same of its sides swapped. -/
+/-- If false: after `5 < x` the checker believes the wrong thing of `x`, and accepts a number outside its bound.
+
+    The flipped comparison says the same of its sides swapped. -/
 theorem flipped_iff {relation : Int64} (is : IsRelation relation) (x y : Int) :
     IsRelation (flipped relation) ∧ (Holds (flipped relation) y x ↔ Holds relation x y) := by
   apply six (P := fun r => IsRelation (flipped r) ∧ (Holds (flipped r) y x ↔ Holds r x y)) is <;>
@@ -408,7 +450,10 @@ private theorem high_toInt {relation : Int64} (is : IsRelation relation) (aLo aH
     simp [narrowedHigh, eq_toInt, Int64.lt_iff_toInt_lt] <;> (repeat' split) <;>
     (try rw [min_toInt]) <;> omega
 
-/-- No number that satisfies the comparison is lost: each side keeps every number that some
+/-- If false: inside a branch the checker leaves out a value that the name can have there, and accepts a number
+    outside its bound.
+
+    No number that satisfies the comparison is lost: each side keeps every number that some
     number of the other side allows. -/
 theorem narrowed_keeps {relation aLo aHi bLo bHi x y : Int64} (is : IsRelation relation)
     (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) (h : Holds relation x.toInt y.toInt) :
@@ -419,7 +464,10 @@ theorem narrowed_keeps {relation aLo aHi bLo bHi x y : Int64} (is : IsRelation r
   revert h
   apply six (P := fun r => Holds r x.toInt y.toInt → _ ≤ x.toInt ∧ x.toInt ≤ _) is <;> simp [Holds] <;> omega
 
-/-- And nothing more is kept than that: when the comparison can hold at all, both ends of the
+/-- If false: inside a branch the checker keeps values at the ends that the comparison rules out, and refuses a
+    correct program.
+
+    And nothing more is kept than that: when the comparison can hold at all, both ends of the
     narrowed interval satisfy it with some number of the other side. -/
 theorem narrowed_exact {relation aLo aHi bLo bHi x y : Int64} (is : IsRelation relation)
     (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) (h : Holds relation x.toInt y.toInt) :
