@@ -3,8 +3,9 @@
 // [BUILTIN-PROCESS-STATUS] [BUILTIN-PROCESS-TREE] [BUILTIN-PROCESS-ORPHANS] [MATH-CODE-C].
 //
 // Nothing here is written by hand: the build writes `process_rules_gen.h` from
-// `process_rules.lean` (`make` remakes it whenever that file or the generator
-// changes), and `ProcessRulesProofs.lean` proves those definitions.
+// `process_rules.lean` and `process_table_gen.h` from `process_table.lean` (`make`
+// remakes them whenever those files or the generator change). `ProcessRulesProofs.lean`
+// and `ProcessTableProofs.lean` prove those definitions.
 #ifndef OSPREY_PROCESS_RULES_H
 #define OSPREY_PROCESS_RULES_H
 
@@ -15,5 +16,6 @@
 #define OSP_PROCESS_RULE static inline __attribute__((always_inline))
 
 #include "process_rules_gen.h"
+#include "process_table_gen.h"
 
 #endif // OSPREY_PROCESS_RULES_H

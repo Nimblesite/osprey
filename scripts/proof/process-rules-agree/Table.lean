@@ -26,7 +26,6 @@ def main : IO Unit := do
       IO.println s!"freed {num x} {bit a} = {bit (processRecordFreed x a)}"
       IO.println s!"signal {bit a} {num x} = {num (captureSignalOutcome a x)}"
     for y in nums do
-      IO.println s!"live {num x} {num y} = {bit (processHandleLive x y)}"
       IO.println s!"room {num x} {num y} = {bit (guardHasRoom x y)}"
       for a in bools do
         IO.println s!"status {bit a} {num x} {num y} = {num (captureStatusOutcome a x y)}"
