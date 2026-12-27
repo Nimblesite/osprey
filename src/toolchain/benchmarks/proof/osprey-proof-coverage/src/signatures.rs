@@ -12,11 +12,13 @@ use crate::evidence;
 use crate::gates::{self, read, Gate};
 use crate::generated::without_comments;
 use crate::manifest::{self, Entry};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+/// What a line that refuses theorems begins with.
+const REFUSED: &str = "# refused:";
 /// `proof file#theorem | function | signer | proof hash | code hash | break | input`.
 pub const SIGNATURES: &str = "scripts/proof/proof-guard/signatures.txt";
 /// The folder of the patches that signers break the code with.
@@ -53,6 +55,8 @@ pub struct Signature {
 /// What the signatures of one theorem are worth in this run.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Standing {
+    /// Whether an auditor refused the theorem. No signature outweighs that.
+    pub refused: bool,
     /// Who signed it, when the signature holds.
     pub signed: Vec<String>,
     /// Why it does not count.
@@ -71,6 +75,8 @@ impl Standing {
 #[derive(Debug, Default)]
 pub struct Book {
     all: Vec<Signature>,
+    /// Why each refused theorem is worth nothing, by its full name.
+    refused: BTreeMap<String, String>,
 }
 
 impl Book {
@@ -90,6 +96,7 @@ impl Book {
             .map(signature);
         Ok(Self {
             all: all.collect::<Result<_, _>>()?,
+            refused: text.lines().flat_map(refusals).collect(),
         })
     }
 
@@ -114,6 +121,11 @@ impl Book {
         let mut broken = BTreeSet::new();
         let mut ordinary = false;
         let mut rows = BTreeSet::new();
+        if let Some(why) = self.refused.get(theorem) {
+            standing.refused = true;
+            standing.why.push(format!("an auditor refused it: {why}"));
+            return Ok(standing);
+        }
         let signatures: Vec<&Signature> = self.all.iter().filter(|s| s.theorem == key).collect();
         if signatures.is_empty() {
             standing.why.push("nobody signed it".to_owned());
@@ -216,6 +228,21 @@ impl<'a> Counted<'a> {
     /// Every theorem that somebody signed, as `proof file#theorem`.
     pub fn signed(&self) -> impl Iterator<Item = &str> {
         self.book.theorems()
+    }
+}
+
+/// The theorems that one line `# refused: <namespace>: <theorem>, ...: <why>` refuses.
+fn refusals(line: &str) -> Vec<(String, String)> {
+    let Some(rest) = line.trim().strip_prefix(REFUSED) else {
+        return Vec::new();
+    };
+    let mut fields = rest.splitn(3, ": ").map(str::trim);
+    match (fields.next(), fields.next(), fields.next()) {
+        (Some(inside), Some(names), Some(why)) if !inside.contains(' ') => names
+            .split(", ")
+            .map(|name| (format!("{inside}.{}", name.trim()), why.to_owned()))
+            .collect(),
+        _ => Vec::new(),
     }
 }
 

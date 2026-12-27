@@ -497,6 +497,10 @@ pub fn text(judged: &[Judged]) -> String {
     }
     let promoted = ours.iter().filter(|j| j.promoted()).count();
     let passing = ours.iter().filter(|j| j.passes()).count();
+    let refused = ours
+        .iter()
+        .filter(|j| j.passes() && j.standing.refused)
+        .count();
     let states: Vec<String> = ours.iter().map(|j| j.state()).collect();
     let table = counts
         .iter()
@@ -509,6 +513,7 @@ pub fn text(judged: &[Judged]) -> String {
         .chain([
             format!("{failed} theorems stand where they may not"),
             format!("{passing} of {} theorems pass the tool, and {promoted} of those count: two agents have signed them", ours.len()),
+            format!("{refused} pass the tool and are refused: they repeat their definition or enforce nothing"),
             LIMIT.to_owned(),
         ])
         .chain(table)
