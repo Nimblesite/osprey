@@ -2,7 +2,8 @@
    Osprey compiler emits for `try { body } finally { cleanup }` and nested
    `try ... finally` (`src/osprey/examples/proof/safety/try_finally.osp`).
 
-   Proves across ARC, ownership and wasm32 emitted modules that:
+   ONE CHOSEN PAIR OF NUMBERS FOR EACH CASE, not every input. Shows across ARC, ownership
+   and wasm32 emitted modules that, on those pairs:
    - `tryWithCleanup` runs `finally` (`mark(1)`) EXACTLY ONCE on normal return,
      `DivideByZero`, and `Overflow`, leaving `0` live heap blocks.
    - `tryNestedCleanup` runs the inner `finally` (`mark(1)`) strictly BEFORE the

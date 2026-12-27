@@ -3,8 +3,10 @@
    `EmittedArcCodegenMod` is generated on every run by
    `scripts/proof/arc-codegen-ir-lean.sh` from `osprey --llvm --memory=arc`.
 
-   Each theorem proves for ALL inputs (arbitrary cell payloads and scalar fields)
-   that the compiler's emitted ARC IR:
+   Three of the five theorems (`compiledArcFoeName`, `compiledArcPairUp`,
+   `compiledArcRelabel`) are for all cell payloads and scalar fields. The other two
+   (`compiledArcFoeNameOrder`, `compiledArcToldOrder`) only look at the order of the
+   instructions and run nothing. The three show that the compiler's emitted ARC IR:
    1. Produces exact live/freed sets AND exact `rc = 1` on every surviving object.
    2. Leaves ZERO leaked heap blocks once the caller releases the returned value
       and every argument the function only borrowed.
@@ -19,7 +21,7 @@
    `osprey_list_builder_seal`, `osprey_list_empty`, `osprey_list_get`, `osprey_list_length`, `sprintf_i64`) does
    what `LlvmSubset` says it does (`LlvmSubset/Runtime.lean` and the files beside it). `_test_gate_runtime-table`
    tests that description against the C runtime on scripted calls, and is not known to cover every call listed here.
-   No theorem ties the description to the runtime.
+   No theorem ties the description to the runtime. THE DESCRIPTION IS KNOWN TO BE WRONG in places: it says an allocation always succeeds, and the real `osp_alloc` returns NULL when memory runs out or the size is over 4294967295, after which this IR writes through address 0. So nothing here holds for a run in which an allocation fails.
 
    TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
    tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
