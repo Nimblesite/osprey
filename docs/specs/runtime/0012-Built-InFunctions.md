@@ -987,7 +987,7 @@ match fileMode("run.sh") {
 
 #### The host rules — [BUILTIN-FILE-RULES]
 
-Three pure decisions behind these builtins live once in `host_rules.h`: the Windows mode bits above, which errno means "absent" (exactly `ENOENT` and `ENOTDIR`, so the removals are idempotent), and the `secureRandomBytes` count check (0 to 65536; negatives refused). Tests check all three. The Lean theorems about them ([IR-LEAN-HOST-RULES], `EmittedHostRules.lean`) cover every input and count for nothing yet: they are about the code that one Clang emits, no release is built with it, and nobody has signed them.
+Three pure decisions behind these builtins live once in `host_rules.h`: the Windows mode bits above, which errno means "absent" (exactly `ENOENT` and `ENOTDIR`, so the removals are idempotent), and the `secureRandomBytes` count check (0 to 65536; negatives refused). Tests check all three.
 
 ### `linkCount(path: string) -> Result<int, string>` — [BUILTIN-FILE-LINKS]
 
@@ -1125,8 +1125,7 @@ A normal exit and death by signal never share a number. Issue
   functions in `process_rules.h`: a normal exit returns its code, a signal
   death returns `-N` (and `-2` from `runStatus`, disjoint from `0..255`), a
   dead handle is refused, and `runSignal` never returns a negative signal.
-  Tests of the process builtins cover them. The Lean theorems about them ([IR-LEAN-PROCESS-RULES], `EmittedProcessRules.lean`)
-  cover every input and count for nothing yet, for the reasons given at [BUILTIN-FILE-RULES](#the-host-rules--builtin-file-rules).
+  Tests of the process builtins cover them.
 
 ### `cleanupProcess(processId: int) -> Unit` — [BUILTIN-PROCESS-RELEASE]
 
