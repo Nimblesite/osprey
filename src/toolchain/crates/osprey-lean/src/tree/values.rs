@@ -2,7 +2,7 @@
 
 use super::emit::{functions_last, Lines};
 use super::types::{binder, item_of, mentions, Cx, Held, Scope};
-use super::{refused, Def, Op, Pattern, Term, Ty};
+use super::{lists, refused, Def, Op, Pattern, Term, Ty};
 use crate::refusal::Refusal;
 use crate::rust_names::spelled;
 
@@ -333,6 +333,7 @@ impl Cx<'_> {
                 "`++` joins lists of named values: each is a sorted map in Rust, where the later entry of a name wins \
                  and in Lean the first does",
             )),
+            Op::Append if lists::nothing(right) => self.own(scope, left, ty),
             Op::Append => {
                 let scope = &scope.beside([left, right]);
                 let start = self.own(scope, left, ty)?;

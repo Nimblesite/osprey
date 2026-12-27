@@ -1,0 +1,29 @@
+// [IR-LEAN-OPERATORS] Each comparison of `int` and each operator of `bool`, alone in a function: once on variables and once
+// with an operand that the compiler can see. scripts/proof/ir-features.txt ties each function to its operator.
+fn sameInt(a: int, b: int) = a == b
+fn sameIntAs(a: int) = a == 42
+fn otherInt(a: int, b: int) = a != b
+fn otherIntThan(a: int) = a != 42
+fn less(a: int, b: int) = a < b
+fn lessThan(a: int) = a < 42
+fn atMost(a: int, b: int) = a <= b
+fn atMostThis(a: int) = a <= 42
+fn more(a: int, b: int) = a > b
+fn moreThan(a: int) = a > 42
+fn atLeast(a: int, b: int) = a >= b
+fn atLeastThis(a: int) = a >= 42
+fn sameBool(a: bool, b: bool) = a == b
+fn sameBoolAs(a: bool) = a == true
+fn otherBool(a: bool, b: bool) = a != b
+fn otherBoolThan(a: bool) = a != true
+fn both(a: bool, b: bool) = a && b
+fn bothWith(a: bool) = a && true
+fn either(a: bool, b: bool) = a || b
+fn eitherWith(a: bool) = a || false
+fn opposite(a: bool) = !a
+fn oppositeOfTrue() = !true
+
+fn main() = match less(1, 2) {
+  true => 0
+  false => 1
+}
