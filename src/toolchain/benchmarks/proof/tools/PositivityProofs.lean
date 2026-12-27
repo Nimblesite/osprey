@@ -161,6 +161,12 @@ private theorem reach_spec (seen pending : List String) (closed : Closed written
           exact inside_or x leads
         · exact .inr ⟨n, List.mem_append_left _ inside, leads⟩
 
+/-- The types that the checker follows from some names are exactly the ones that those lead to.
+    If this is false: a cycle through one more declaration hides a type that can hand itself on, or a safe type is refused. -/
+theorem reach_is_what_names_lead_to (names : List String) (other : String) :
+    other ∈ reach written owners [] names ↔ ∃ name ∈ names, Leads written owners (owner written owners name) other := by
+  simpa using reach_spec (written := written) (owners := owners) [] names (by intro _ h; simp at h) other
+
 private theorem lookup_none {α} {map : Map α none} {name} (h : map.lookup name = none) :
     name ∉ map.entries.map (·.1) := by
   intro inside
