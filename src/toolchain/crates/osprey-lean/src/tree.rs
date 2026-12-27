@@ -8,6 +8,7 @@
 
 mod emit;
 mod lists;
+mod loops;
 mod owned;
 mod read;
 mod terms;
@@ -115,8 +116,11 @@ pub(crate) enum Pattern {
 pub struct TreeStyle<'a> {
     /// The Lean types that have another name in Rust.
     pub names: &'a [(&'a str, &'a str)],
-    /// The definitions that other crates call. The rest belong to the crate.
+    /// The types and definitions that other crates use. The rest belong to the crate.
     pub public: &'a [&'a str],
+    /// The sources this one imports, given to `build_trees` by path. The module that includes the Rust has what they
+    /// define in scope.
+    pub imports: &'a [&'a str],
 }
 
 /// One `def`.
@@ -134,6 +138,8 @@ pub(crate) struct Def {
 pub(crate) struct Module {
     types: Vec<Inductive>,
     defs: Vec<Def>,
+    /// How many of each come from other sources, first of all.
+    imported: (usize, usize),
 }
 
 impl Module {
@@ -172,6 +178,11 @@ pub fn generate_trees(
     style: TreeStyle<'_>,
 ) -> Result<String, Refusal> {
     let file = crate::file_name(file.as_ref());
-    let module = read::module(&lex::lex(source)?)?;
+    let mut module = Module::default();
+    for imported in style.imports {
+        read::module(&lex::lex(imported)?, &mut module)?;
+    }
+    module.imported = (module.types.len(), module.defs.len());
+    read::module(&lex::lex(source)?, &mut module)?;
     emit::rust(&file, &module, style)
 }

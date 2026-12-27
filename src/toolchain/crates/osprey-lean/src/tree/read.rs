@@ -5,10 +5,9 @@ use crate::lex::{Tok, Token};
 use crate::reader::Reader;
 use crate::refusal::{Code, Refusal};
 
-/// Everything `tokens` defines, in order.
-pub(super) fn module(tokens: &[Token]) -> Result<Module, Refusal> {
+/// Put everything `tokens` defines into `module`, in order.
+pub(super) fn module(tokens: &[Token], module: &mut Module) -> Result<(), Refusal> {
     let mut reader = Reader::new(tokens);
-    let mut module = Module::default();
     let mut doc = None;
     while let Some(token) = reader.peek() {
         if let Tok::Doc(text) = &token.tok {
@@ -16,9 +15,9 @@ pub(super) fn module(tokens: &[Token]) -> Result<Module, Refusal> {
             doc = Some(text.clone());
             continue;
         }
-        command(&mut reader, &mut module, doc.take())?;
+        command(&mut reader, module, doc.take())?;
     }
-    Ok(module)
+    Ok(())
 }
 
 fn command(
@@ -30,7 +29,10 @@ fn command(
         module.types.push(reader.inductive(doc)?);
     } else if word(reader, "def") {
         module.defs.push(reader.tree_def(doc)?);
-    } else if word(reader, "namespace") || word(reader, "end") {
+    } else if ["namespace", "end", "import", "open"]
+        .iter()
+        .any(|command| word(reader, command))
+    {
         // The name that follows on the same line.
         if !reader.on_new_line() {
             reader.at += 1;
@@ -86,6 +88,12 @@ impl Reader<'_> {
             let fields = self.binders()?;
             constructors.push(Constructor { name, doc, fields });
         }
+        // What Lean derives, Rust derives for every type.
+        if word(self, "deriving") {
+            while !self.on_new_line() {
+                self.at += 1;
+            }
+        }
         Ok(Inductive {
             name,
             doc,
@@ -102,6 +110,12 @@ impl Reader<'_> {
         let body = self.term()?;
         if word(self, "termination_by") {
             while !self.at_command() && !self.on_new_line() {
+                self.at += 1;
+            }
+        }
+        // Why a recursion ends is Lean's business.
+        if word(self, "decreasing_by") {
+            while self.peek().is_some() && !(self.on_new_line() && self.place().1 == 0) {
                 self.at += 1;
             }
         }
