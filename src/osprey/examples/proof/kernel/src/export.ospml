@@ -237,7 +237,7 @@ module Export
         false => Max first second
 
     (** A parameter level names its parameter through the name table. *)
-    paramLevel (reading, json, index) = referenced (reading, json, "param", \(tables, ref) => ExportJson::nameOf (tables, ref), \name => Success(value = setLevel (reading, index, Param name)))
+    paramLevel (reading, json, index) = referenced (reading, json, "param", \(tables, ref) => ExportJson::paramNameOf (tables, ref), \name => Success(value = setLevel (reading, index, Param name)))
 
     (** Read a supported expression; unknown kinds are refused. *)
     exprLine (reading, json) = freshLine (reading, json, "ie", reading.tables.exprs, 0, "expr", exprForm)
