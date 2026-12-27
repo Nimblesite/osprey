@@ -40,12 +40,14 @@ Take the first open one before anything in the table below. Each was run on 29 r
 4. 🔴 [#948](https://github.com/Nimblesite/osprey/issues/948) a Lean definition named `satSub` makes the generated Osprey give a wrong answer without an error.
 5. 🔴 [#949](https://github.com/Nimblesite/osprey/issues/949) once a fiber's deadline has passed, a `select` inside `finally` ignores a ready message: the releases drop the rest of the cleanup, the branch takes the wrong arm (0.41.0 to 0.51.2).
 6. 🔴 [#951](https://github.com/Nimblesite/osprey/issues/951) `mediaRender` returns an empty string on failure where the spec promises an `Error`.
-7. 🔴 [#916](https://github.com/Nimblesite/osprey/issues/916) a second name for a builtin passes `--check` and does not build ([section 3](#3-builtins-under-another-name)).
-8. [#926](https://github.com/Nimblesite/osprey/issues/926) bytes piped to standard input cannot be read.
-9. [#930](https://github.com/Nimblesite/osprey/issues/930) a match arm that can never run is accepted when the match is flat, such as a second `true`. No value is lost.
-10. [#933](https://github.com/Nimblesite/osprey/issues/933) `listAppend` of a `Result` passes `--check` and does not build.
-11. [#936](https://github.com/Nimblesite/osprey/issues/936) a function with hundreds of statements, or a match with hundreds of arms, takes minutes to compile. Under ARC it also keeps every temporary until it ends.
-12. [#942](https://github.com/Nimblesite/osprey/issues/942) a name bound to a bare `Error` or `[]` passes `--check` and does not build.
+7. 🔴 [#954](https://github.com/Nimblesite/osprey/issues/954) a compiler run inside an Osprey checkout links that checkout's runtime instead of its own, and the program crashes or hangs (0.51.2, found on 27 December).
+8. [#955](https://github.com/Nimblesite/osprey/issues/955) two builds of the same program differ, because the compiler's process id is in the binary (0.51.2 and this branch, found on 27 December).
+9. 🔴 [#916](https://github.com/Nimblesite/osprey/issues/916) a second name for a builtin passes `--check` and does not build ([section 3](#3-builtins-under-another-name)).
+10. [#926](https://github.com/Nimblesite/osprey/issues/926) bytes piped to standard input cannot be read.
+11. [#930](https://github.com/Nimblesite/osprey/issues/930) a match arm that can never run is accepted when the match is flat, such as a second `true`. No value is lost.
+12. [#933](https://github.com/Nimblesite/osprey/issues/933) `listAppend` of a `Result` passes `--check` and does not build.
+13. [#936](https://github.com/Nimblesite/osprey/issues/936) a function with hundreds of statements, or a match with hundreds of arms, takes minutes to compile. Under ARC it also keeps every temporary until it ends.
+14. [#942](https://github.com/Nimblesite/osprey/issues/942) a name bound to a bare `Error` or `[]` passes `--check` and does not build.
 
 **Fixed on `feat/overwatch-and-proof-kernel`, not released.** Each closes once a release is checked. 🚧 That branch does not merge while a regression is open.
 
