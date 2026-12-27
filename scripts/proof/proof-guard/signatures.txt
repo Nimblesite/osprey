@@ -22,7 +22,7 @@
 # refused: codegen.CheckedMathProofs: divSigned_by_zero, divUnsigned_by_zero, remSigned_by_zero, remUnsigned_by_zero: read the first branch of the code back
 # refused: codegen.CheckedMathProofs: addSigned_fault, subSigned_fault, mulSigned_fault, addUnsigned_fault, subUnsigned_fault, mulUnsigned_fault: the definition of the overflow test that the code calls
 # refused: codegen.CheckedMathProofs: divUnsigned_exact, remUnsigned_exact: the definition of the division that the code calls
-# refused: runtime.ListRulesProofs: stranger_never_writes, bytes_never_written_as_elements: read one condition of each rule back. The first also promises more than it gives: three calls in list_runtime.c and list_flat.h hand the rule `true` for `sameMade`, so the check that protects a list is C that no theorem is about
+# refused: runtime.ListRulesProofs: stranger_never_writes, bytes_never_written_as_elements: read one condition of each rule back. The first also promises more than it gives: five calls in list_runtime.c and list_flat.h hand the rule `true` for `sameMade`, so the check that protects a list is C that no theorem is about
 # refused: runtime.ArcCountProofs: every_sequence: `wanted` is the same three rules written again on Nat, and `real`, the order of the calls, is written in the proof and not taken from the C
 # refused: runtime.ArcCountProofs: uncounted_untouched, immortal_stays: read the first branch of each rule back
 # refused: EmittedArcCount: let_go_parked, let_go_last, hold_parked, hold_largest: take no input
