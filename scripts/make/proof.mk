@@ -270,7 +270,7 @@ _test_proof_guard:
 # interval rules of `@osprey/bounded`, and the compiler's own C record arithmetic and constant folding ([MATH-CODE-RUST]), and the
 # checked arithmetic of every program ([MATH-CODE-LLVM]). Each imports the file
 # that the shipped code is generated from.
-.PHONY: _test_overwatch_proofs _test_interval_proofs _test_layout_proofs _test_fold_proofs _test_list_cursor_math_proofs _test_checked_math_proofs _test_exact_arithmetic_proofs _test_divisor_math_proofs _test_arc_count_proofs _test_list_rules_proofs _test_process_rules_proofs _test_process_table_proofs _test_host_rules_proofs _test_deadline_rules_proofs _test_channel_rules_proofs
+.PHONY: _test_overwatch_proofs _test_interval_proofs _test_layout_proofs _test_fold_proofs _test_list_cursor_math_proofs _test_checked_math_proofs _test_exact_arithmetic_proofs _test_divisor_math_proofs _test_arc_count_proofs _test_list_rules_proofs _test_process_rules_proofs _test_process_table_proofs _test_host_rules_proofs _test_deadline_rules_proofs _test_wait_rules_proofs _test_channel_rules_proofs
 _test_overwatch_proofs:
 	bash scripts/proof/source-proofs.sh overwatch src/osprey/packages/overwatch/src/score_math.lean ScoreMathProofs.lean
 	$(call with_proofs,overwatch)/proof-guard.sh --audit _test_overwatch_proofs
@@ -306,6 +306,10 @@ _test_deadline_rules_proofs:
 	bash scripts/proof/source-breaks.sh deadline-rules src/toolchain/compiler/runtime/deadline_rules.lean DeadlineRulesProofs.lean scripts/proof/deadline-rules-breaks.txt
 	$(call with_proofs,deadline-rules)/proof-guard.sh --audit _test_deadline_rules_proofs
 	bash scripts/proof/rules-agree.sh deadline_rules osp_deadline_ OSP_DEADLINE_RULE 40
+# How long a timed wait, a sleep and an HTTP response may still last.
+_test_wait_rules_proofs:
+	bash scripts/proof/source-proofs.sh wait-rules src/toolchain/compiler/runtime/wait_rules.lean WaitRulesProofs.lean Int64Facts.lean
+	$(call with_proofs,wait-rules)/proof-guard.sh --audit _test_wait_rules_proofs
 # The host builtins' and the checked FFI memory's rules, held the same way.
 _test_host_rules_proofs:
 	bash scripts/proof/source-proofs.sh host-rules src/toolchain/compiler/runtime/host_rules.lean HostRulesProofs.lean Int64Facts.lean

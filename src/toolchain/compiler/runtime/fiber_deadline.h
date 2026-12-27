@@ -7,6 +7,7 @@
 #define OSPREY_FIBER_DEADLINE_H
 
 #include "deadline_rules.h"
+#include "wait_rules.h"
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -190,21 +191,21 @@ extern int64_t osprey_monotonic_millis(void);
 typedef int64_t FiberDeadline;
 
 static inline FiberDeadline fiber_deadline_from_budget(int64_t budget_ms) {
-  return fiber_cutoff_ms(fiber_clock_millis(), budget_ms);
+  return osp_wait_cutoff_ms(fiber_clock_millis(), budget_ms);
 }
 
 static inline FiberDeadline fiber_now(void) { return fiber_clock_millis(); }
 
 static inline bool fiber_deadline_at(FiberDeadline now, FiberDeadline cutoff) {
-  return fiber_ms_left(now, cutoff) == 0;
+  return osp_wait_ms_left(now, cutoff) == 0;
 }
 
 static inline bool fiber_cutoff_reached(FiberDeadline cutoff) {
-  return fiber_ms_left(fiber_clock_millis(), cutoff) == 0;
+  return osp_wait_ms_left(fiber_clock_millis(), cutoff) == 0;
 }
 
 static inline int64_t fiber_cutoff_remaining_ms(FiberDeadline cutoff) {
-  return fiber_ms_left(fiber_clock_millis(), cutoff);
+  return osp_wait_ms_left(fiber_clock_millis(), cutoff);
 }
 #endif
 
