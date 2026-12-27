@@ -6,6 +6,8 @@
 #ifndef OSPREY_FIBER_DEADLINE_H
 #define OSPREY_FIBER_DEADLINE_H
 
+#include "deadline_rules.h"
+
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -218,28 +220,22 @@ static inline SelectCutoff select_cutoff_make(int64_t timeout_ms) {
   return (SelectCutoff){.has_local = true, .local = fiber_deadline_from_budget(timeout_ms)};
 }
 
-// Whether what a fiber runs now ends by itself, whatever the clock says: its
-// return is committed, or `shields` `finally` clauses are open [CANCEL-FINALLY].
-static inline bool fiber_shielded(bool committed, int shields) { return committed || shields != 0; }
-
-static inline int64_t fiber_state_remaining_ms(bool timed, bool shielded, bool *expired,
+// What is left of a fiber's time, -1 when no deadline can end what it runs now.
+// Marks the fiber expired once nothing is left.
+static inline int64_t fiber_state_remaining_ms(bool may_expire, bool *expired,
                                                FiberDeadline cutoff) {
-  if (!timed || shielded) return -1;
-  if (*expired) return 0;
-  int64_t remaining = fiber_cutoff_remaining_ms(cutoff);
-  if (remaining == 0) *expired = true;
-  return remaining;
+  if (!may_expire) return -1;
+  int64_t left = osp_deadline_asks_clock(may_expire, *expired) ? fiber_cutoff_remaining_ms(cutoff) : 0;
+  *expired = osp_deadline_is_over(may_expire, *expired, left == 0);
+  return left;
 }
 
-static inline int64_t fiber_state_reached(bool timed, bool shielded, bool *expired,
-                                          FiberDeadline cutoff) {
-  if (!timed || shielded) return 0;
-  if (*expired) return 1;
-  if (fiber_cutoff_reached(cutoff)) {
-    *expired = true;
-    return 1;
-  }
-  return 0;
+// Whether a fiber's deadline ends what it runs now, marked in `expired`.
+static inline int64_t fiber_state_reached(bool may_expire, bool *expired, FiberDeadline cutoff) {
+  bool past = osp_deadline_asks_clock(may_expire, *expired) && fiber_cutoff_reached(cutoff);
+  if (!osp_deadline_is_over(may_expire, *expired, past)) return 0;
+  *expired = true;
+  return 1;
 }
 
 #endif // OSPREY_FIBER_DEADLINE_H

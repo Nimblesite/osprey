@@ -257,12 +257,12 @@ enum { SELECT_NOT_READY = 0, SELECT_COMMITTED = 1, SELECT_EXPIRED = -1 };
 // Single-clock cutoff check prioritizing worker deadline expiry over a local
 // `timeout(ms)` arm when both expire at the same tick [ERR-DEADLINE].
 static inline bool select_cutoff_expired(Fiber *fiber, const SelectCutoff *cutoff) {
-  bool has_worker = fiber && fiber->timed && !fiber->committed;
+  bool may_expire = fiber_can_expire(fiber);
   bool has_local = cutoff && cutoff->has_local;
-  if (!has_worker && !has_local) return false;
-  if (has_worker && fiber->expired) return true;
+  if (!may_expire && !has_local) return false;
+  if (fiber_expired_fast(fiber)) return true;
   FiberDeadline now = fiber_now();
-  if (has_worker && fiber_deadline_at(now, fiber->cutoff)) {
+  if (may_expire && osp_deadline_is_over(may_expire, fiber->expired, fiber_deadline_at(now, fiber->cutoff))) {
     fiber->expired = true;
     return true;
   }

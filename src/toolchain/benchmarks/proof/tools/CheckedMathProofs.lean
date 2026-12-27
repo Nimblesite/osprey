@@ -43,24 +43,29 @@ instance (w : Nat) (n : Int) : Decidable (Unsigned w n) := inferInstanceAs (Deci
 
 theorem addSigned_fault (a b : BitVec w) : (addSigned a b).2 = true ↔ ¬Signed w (a.toInt + b.toInt) := by
   simp only [addSigned, BitVec.saddOverflow, Signed, Bool.or_eq_true, decide_eq_true_eq]; omega
+/-- If this is false, an Osprey program can get a wrong sum with no error. -/
 theorem addSigned_exact (a b : BitVec w) (ok : (addSigned a b).2 = false) : (addSigned a b).1.toInt = a.toInt + b.toInt :=
   BitVec.toInt_add_of_not_saddOverflow (by simpa [addSigned] using ok)
 theorem subSigned_fault (a b : BitVec w) : (subSigned a b).2 = true ↔ ¬Signed w (a.toInt - b.toInt) := by
   simp only [subSigned, BitVec.ssubOverflow, Signed, Bool.or_eq_true, decide_eq_true_eq]; omega
+/-- If this is false, an Osprey program can get a wrong difference with no error. -/
 theorem subSigned_exact (a b : BitVec w) (ok : (subSigned a b).2 = false) : (subSigned a b).1.toInt = a.toInt - b.toInt :=
   BitVec.toInt_sub_of_not_ssubOverflow (by simpa [subSigned] using ok)
 theorem mulSigned_fault (a b : BitVec w) : (mulSigned a b).2 = true ↔ ¬Signed w (a.toInt * b.toInt) := by
   simp only [mulSigned, BitVec.smulOverflow, Signed, Bool.or_eq_true, decide_eq_true_eq]; omega
+/-- If this is false, an Osprey program can get a wrong product with no error. -/
 theorem mulSigned_exact (a b : BitVec w) (ok : (mulSigned a b).2 = false) : (mulSigned a b).1.toInt = a.toInt * b.toInt :=
   BitVec.toInt_mul_of_not_smulOverflow (by simpa [mulSigned] using ok)
 
 theorem addUnsigned_fault (a b : BitVec w) : (addUnsigned a b).2 = true ↔ ¬Unsigned w (a.toNat + b.toNat) := by
   simp only [addUnsigned, BitVec.uaddOverflow, Unsigned, decide_eq_true_eq]; omega
+/-- If this is false, an Osprey program can get a wrong sum of unsigned numbers with no error. -/
 theorem addUnsigned_exact (a b : BitVec w) (ok : (addUnsigned a b).2 = false) : (addUnsigned a b).1.toNat = a.toNat + b.toNat :=
   BitVec.toNat_add_of_not_uaddOverflow (by simpa [addUnsigned] using ok)
 theorem subUnsigned_fault (a b : BitVec w) : (subUnsigned a b).2 = true ↔ ¬Unsigned w (a.toNat - b.toNat : Int) := by
   have := a.isLt
   simp only [subUnsigned, BitVec.usubOverflow, Unsigned, decide_eq_true_eq]; omega
+/-- If this is false, an Osprey program can get a wrong difference of unsigned numbers with no error. -/
 theorem subUnsigned_exact (a b : BitVec w) (ok : (subUnsigned a b).2 = false) : ((subUnsigned a b).1.toNat : Int) = a.toNat - b.toNat := by
   have := BitVec.toNat_sub_of_not_usubOverflow (x := a) (y := b) (by simpa [subUnsigned] using ok)
   have h : ¬a.toNat < b.toNat := by simpa [subUnsigned, BitVec.usubOverflow] using ok
@@ -69,6 +74,7 @@ theorem mulUnsigned_fault (a b : BitVec w) : (mulUnsigned a b).2 = true ↔ ¬Un
   simp only [mulUnsigned, BitVec.umulOverflow, Unsigned, decide_eq_true_eq]
   generalize a.toNat * b.toNat = n
   omega
+/-- If this is false, an Osprey program can get a wrong product of unsigned numbers with no error. -/
 theorem mulUnsigned_exact (a b : BitVec w) (ok : (mulUnsigned a b).2 = false) : (mulUnsigned a b).1.toNat = a.toNat * b.toNat :=
   BitVec.toNat_mul_of_not_umulOverflow (by simpa [mulUnsigned] using ok)
 
@@ -110,6 +116,7 @@ theorem divSigned_by_zero (a b : BitVec w) : (divSigned a b).2.1 = true ↔ b.to
   · exact ⟨fun _ => zero, fun _ => rfl⟩
   split <;> exact ⟨Bool.noConfusion, fun h => absurd h zero⟩
 
+/-- If this is false, dividing the lowest number by -1 stops the program or answers a wrong number, or a division that has an answer is called an overflow. -/
 theorem divSigned_fault (a b : BitVec w) :
     (divSigned a b).2.2 = true ↔ b.toInt ≠ 0 ∧ ¬Signed w (a.toInt.tdiv b.toInt) := by
   rw [ne_eq, ← zero_iff]; unfold divSigned
@@ -120,6 +127,7 @@ theorem divSigned_fault (a b : BitVec w) :
   · exact ⟨fun _ => ⟨zero, past⟩, fun _ => rfl⟩
   · exact ⟨Bool.noConfusion, fun h => absurd h.2 past⟩
 
+/-- If this is false, an Osprey program can get a wrong quotient with no error. -/
 theorem divSigned_exact (a b : BitVec w) (nonzero : (divSigned a b).2.1 = false) (ok : (divSigned a b).2.2 = false) :
     (divSigned a b).1.toInt = a.toInt.tdiv b.toInt := by
   unfold divSigned at *
@@ -137,6 +145,7 @@ theorem divUnsigned_by_zero (a b : BitVec w) : (divUnsigned a b).2 = true ↔ b.
   · exact ⟨fun _ => zero, fun _ => rfl⟩
   · exact ⟨Bool.noConfusion, fun h => absurd h zero⟩
 
+/-- If this is false, an Osprey program can get a wrong quotient of unsigned numbers with no error. -/
 theorem divUnsigned_exact (a b : BitVec w) (nonzero : (divUnsigned a b).2 = false) :
     (divUnsigned a b).1.toNat = a.toNat / b.toNat := by
   unfold divUnsigned at *; split at nonzero
@@ -149,7 +158,7 @@ theorem remSigned_by_zero (a b : BitVec w) : (remSigned a b).2 = true ↔ b.toIn
   · exact ⟨fun _ => zero, fun _ => rfl⟩
   split <;> exact ⟨Bool.noConfusion, fun h => absurd h zero⟩
 
-/-- The exact remainder for every divisor but `0`, the least number by `-1` included. -/
+/-- If this is false, an Osprey program can get a wrong remainder with no error. -/
 theorem remSigned_exact (a b : BitVec w) (nonzero : (remSigned a b).2 = false) :
     (remSigned a b).1.toInt = a.toInt.tmod b.toInt := by
   unfold remSigned at *
@@ -168,6 +177,7 @@ theorem remUnsigned_by_zero (a b : BitVec w) : (remUnsigned a b).2 = true ↔ b.
   · exact ⟨fun _ => zero, fun _ => rfl⟩
   · exact ⟨Bool.noConfusion, fun h => absurd h zero⟩
 
+/-- If this is false, an Osprey program can get a wrong remainder of unsigned numbers with no error. -/
 theorem remUnsigned_exact (a b : BitVec w) (nonzero : (remUnsigned a b).2 = false) :
     (remUnsigned a b).1.toNat = a.toNat % b.toNat := by
   unfold remUnsigned at *; split at nonzero
@@ -176,6 +186,7 @@ theorem remUnsigned_exact (a b : BitVec w) (nonzero : (remUnsigned a b).2 = fals
 
 /-! The multiplications that wasm32 runs -/
 
+/-- If this is false, a multiplication in a 32-bit WebAssembly program can answer a wrapped number with no error, or fail when it fits. -/
 theorem wraps_iff (a b : BitVec 64) : mulSignedWraps a b (a * b) = true ↔ ¬Signed 64 (a.toInt * b.toInt) := by
   have ha := signed_word a; have hb := signed_word b
   have hp := signed_word (a * b)
@@ -230,7 +241,7 @@ theorem half_product {x y : Int} (hx : -2 ^ 31 ≤ x ∧ x < 2 ^ 31) (hy : -2 ^ 
     rw [Int.natAbs_mul]; exact Nat.mul_le_mul (by omega) (by omega)
   unfold Signed; omega
 
-/-- The multiplication wasm32 runs gives the number and the fault that `mulSigned` gives, for every pair. -/
+/-- If this is false, the same multiplication gives one answer in a native program and another in a 32-bit WebAssembly program. -/
 theorem mulSignedByParts_same (a b : BitVec 64) : mulSignedByParts a b = mulSigned a b := by
   have fault := mulSigned_fault a b
   unfold mulSignedByParts
@@ -245,6 +256,7 @@ theorem mulSignedByParts_same (a b : BitVec 64) : mulSignedByParts a b = mulSign
     show mulSignedWraps a b (a * b) = (mulSigned a b).2
     rw [Bool.eq_iff_iff, wraps_iff, fault]
 
+/-- If this is false, an unsigned multiplication in a 32-bit WebAssembly program can answer a wrapped number with no error, or fail when it fits. -/
 theorem unsigned_wraps_iff (a b : BitVec 64) : mulUnsignedWraps a b (a * b) = true ↔ ¬Unsigned 64 (a.toNat * b.toNat : Nat) := by
   have ha := a.isLt; have hb := b.isLt
   have wrapped := BitVec.toNat_mul a b
@@ -268,6 +280,7 @@ theorem unsigned_wraps_iff (a b : BitVec 64) : mulUnsignedWraps a b (a * b) = tr
     · intro inside
       rw [Nat.mod_eq_of_lt (by omega), Nat.mul_div_cancel _ positive]
 
+/-- If this is false, the same unsigned multiplication gives one answer in a native program and another in a 32-bit WebAssembly program. -/
 theorem mulUnsignedByParts_same (a b : BitVec 64) : mulUnsignedByParts a b = mulUnsigned a b := by
   have fault := mulUnsigned_fault a b
   unfold mulUnsignedByParts

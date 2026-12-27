@@ -10,8 +10,8 @@
    - Conversion (`fiber_ticks_from_ms`, `fiber_ticks_to_ms`, `fiber_deadline_from_budget`): a budget past the last
      tick is the last tick and never wraps, and a part of a millisecond counts as a whole one.
    - Tie (`fiber_cutoff_reached`, `fiber_cutoff_remaining_ms`): time is up at the very tick of the cutoff.
-   - Shield and sticky expiry (`fiber_shielded`, `fiber_state_reached`, `fiber_state_remaining_ms`): a fiber without a
-     deadline, one whose return is committed and one inside a `finally` never expire. Any other one is marked
+   - Sticky expiry (`fiber_state_reached`, `fiber_state_remaining_ms`): work that no deadline can end now, since it has no
+     deadline, is committed or is inside a `finally` (`deadline_rules.lean`), never expires. Any other is marked
      `*expired := 1` at the tie and stays expired.
 
    `EmittedDeadlineRt` is generated on every run by `scripts/proof/deadline-runtime-ir-lean.sh`, from the LLVM IR that
@@ -73,8 +73,8 @@ def expiredState (expiredVal : Int) : St :=
     log := [(0, .alloc 0)] }
 
 /-- Run `fiber_state_reached` or `fiber_state_remaining_ms`, returning `(result, expiredAfter)`. -/
-def evalState (now : Int) (fnIdx : Nat) (timed shielded expiredIn cutoff : Int) : Option (Int × Int) :=
-  match dispatch (some (0, now)) 8 fnIdx [.int timed, .int shielded, .ptr 0 0, .int cutoff] (expiredState expiredIn) with
+def evalState (now : Int) (fnIdx : Nat) (mayExpire expiredIn cutoff : Int) : Option (Int × Int) :=
+  match dispatch (some (0, now)) 8 fnIdx [.int mayExpire, .ptr 0 0, .int cutoff] (expiredState expiredIn) with
   | .ok (.int v, after) =>
     match after.mem[0]? with
     | some blk =>
@@ -149,65 +149,51 @@ theorem remaining_ms_before_and_after :
       [some 2, some 1, some 1, some 0, some 0] := by
   kernel_rfl
 
-/-! ### 3. Shields and sticky expiry -/
+/-! ### 3. Sticky expiry -/
 
 theorem untimed_never_expires :
-    evalState 100 EmittedDeadlineRt.«fiber_state_reached» 0 0 0 10 = some (0, 0) := by
+    evalState 100 EmittedDeadlineRt.«fiber_state_reached» 0 0 10 = some (0, 0) := by
   kernel_rfl
 
 /-- A return committed before the cutoff survives cleanup that runs past it. -/
 theorem committed_ignores_late_clock :
-    evalState 11 EmittedDeadlineRt.«fiber_state_reached» 1 1 0 10 = some (0, 0) := by
+    evalState 11 EmittedDeadlineRt.«fiber_state_reached» 0 0 10 = some (0, 0) := by
   kernel_rfl
 
 theorem active_before_cutoff_runs :
-    evalState 9 EmittedDeadlineRt.«fiber_state_reached» 1 0 0 10 = some (0, 0) := by
+    evalState 9 EmittedDeadlineRt.«fiber_state_reached» 1 0 10 = some (0, 0) := by
   kernel_rfl
 
 /-- At the tick of the cutoff, expiry wins the tie and latches `*expired := 1`. -/
 theorem active_at_tie_sets_expired :
-    evalState 10 EmittedDeadlineRt.«fiber_state_reached» 1 0 0 10 = some (1, 1) := by
+    evalState 10 EmittedDeadlineRt.«fiber_state_reached» 1 0 10 = some (1, 1) := by
   kernel_rfl
 
 theorem expired_flag_is_sticky :
-    evalState 5 EmittedDeadlineRt.«fiber_state_reached» 1 0 1 10 = some (1, 1) := by
+    evalState 5 EmittedDeadlineRt.«fiber_state_reached» 1 1 10 = some (1, 1) := by
   kernel_rfl
 
 /-- A `finally` that runs after its fiber expired is not ended again: the latched
     flag stays set, and the poll answers no while the shield is open. -/
 theorem shielded_ignores_expired_flag :
-    evalState 11 EmittedDeadlineRt.«fiber_state_reached» 1 1 1 10 = some (0, 1) := by
-  kernel_rfl
-
-theorem no_shield_leaves_the_deadline_on :
-    evalInt 0 EmittedDeadlineRt.«fiber_shielded» [.int 0, .int 0] = some 0 := by
-  kernel_rfl
-
-/-- One open `finally`, and one inside another, both hold the deadline off. -/
-theorem open_finally_shields :
-    [1, 2].map (fun shields => evalInt 0 EmittedDeadlineRt.«fiber_shielded» [.int 0, .int shields]) =
-      [some 1, some 1] := by
-  kernel_rfl
-
-theorem committed_return_shields :
-    evalInt 0 EmittedDeadlineRt.«fiber_shielded» [.int 1, .int 0] = some 1 := by
+    evalState 11 EmittedDeadlineRt.«fiber_state_reached» 0 1 10 = some (0, 1) := by
   kernel_rfl
 
 theorem remaining_committed_is_neg_one :
-    evalState 11 EmittedDeadlineRt.«fiber_state_remaining_ms» 1 1 0 10 = some (-1, 0) := by
+    evalState 11 EmittedDeadlineRt.«fiber_state_remaining_ms» 0 0 10 = some (-1, 0) := by
   kernel_rfl
 
 theorem remaining_at_tie_marks_expired :
-    evalState 10 EmittedDeadlineRt.«fiber_state_remaining_ms» 1 0 0 10 = some (0, 1) := by
+    evalState 10 EmittedDeadlineRt.«fiber_state_remaining_ms» 1 0 10 = some (0, 1) := by
   kernel_rfl
 
 theorem remaining_expired_is_zero :
-    evalState 5 EmittedDeadlineRt.«fiber_state_remaining_ms» 1 0 1 10 = some (0, 1) := by
+    evalState 5 EmittedDeadlineRt.«fiber_state_remaining_ms» 1 1 10 = some (0, 1) := by
   kernel_rfl
 
 /-- With a millisecond and one tick to go, two whole milliseconds are waited for. -/
 theorem remaining_before_cutoff_waits :
-    evalState 8999999 EmittedDeadlineRt.«fiber_state_remaining_ms» 1 0 0 10000000 = some (2, 0) := by
+    evalState 8999999 EmittedDeadlineRt.«fiber_state_remaining_ms» 1 0 10000000 = some (2, 0) := by
   kernel_rfl
 
 end EmittedDeadlineRuntime

@@ -88,12 +88,24 @@ pub fn general(repo: &Path, module: &str) -> Result<Vec<String>, String> {
         .collect())
 }
 
+/// Whether the comment of `theorem` leaves out what goes wrong for a user when it is false.
+///
+/// # Errors
+/// When the guard has not answered in this run.
+pub fn unexplained(repo: &Path, module: &str, theorem: &str) -> Result<bool, String> {
+    says(repo, module, "unexplained", theorem)
+}
+
 /// Whether the guard takes `theorem` for its definition written again [PROOF-GUARD-RESTATES].
 ///
 /// # Errors
 /// When the guard has not answered in this run.
 pub fn restates(repo: &Path, module: &str, theorem: &str) -> Result<bool, String> {
-    Ok(lines(repo, module, "restates")?
+    says(repo, module, "restates", theorem)
+}
+
+fn says(repo: &Path, module: &str, what: &str, theorem: &str) -> Result<bool, String> {
+    Ok(lines(repo, module, what)?
         .iter()
         .any(|(one, _)| one == theorem))
 }
