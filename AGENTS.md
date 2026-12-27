@@ -1,25 +1,15 @@
 # ⛔ WARNING: PROVE REAL BEHAVIOUR OR GET OUT ⛔
 
-**A CLAIM THAT ENFORCES NOTHING IS WORSE THAN NO CLAIM. IT IS A LIE WITH A GREEN TICK.**
+**THE PROOF IS THE SPEC. CODE THAT DOESN'T MATCH IT HAS A BUG.**
 
-**BREAK THE SHIPPED CODE. THE PROOF MUST FAIL. IF IT STILL PASSES, IT IS BULLSHIT: IT SCORES ZERO, CI FAILS, AND IT DOES NOT GO IN THE REPO AS A PROOF.**
+**A PROOF THAT DOESN'T GENERATE CODE IS SUSPECT.** It is a rare exception, not a second kind of proof. The rules are stated once, in [PROOF-GUARD-RULES](docs/specs/tooling/ProofGuard.md#rules-proof-guard-rules). Follow them.
 
-This holds for every type 1 and type 2 theorem, one by one. **[THE THREE RULES](docs/specs/tooling/ProofGuard.md#rules-proof-guard-rules) decide. A theorem that fails one is out.**
-
-**THE SCORE IS NOT THE GOAL. ENFORCED BEHAVIOUR IS. RAISE THE SCORE WITHOUT ENFORCING BEHAVIOUR AND YOU ARE FAKING IT. YOU WILL BE CAUGHT, NAMED AND REVERTED.**
-
-**FIX THE PROOF OR BASH IT DOWN TO EXPLANATORY (type 3).** Never weaken a claim to keep its score. It stays type 3 until the fixed proof passes the checks.
+**A CLAIM THAT ENFORCES NOTHING IS A LIE WITH A GREEN TICK. A SCORE WITHOUT ENFORCED BEHAVIOUR IS FAKE.**
 
 # AGENTS.md
 
-⚠️ **A PROOF IS ABOUT THE CODE THAT SHIPS, OR IT PROVES NOTHING. THERE ARE THREE TYPES ([CORRECT-BY-CONSTRUCTION](docs/specs/tooling/MathToCode.md#correct-by-construction-correct-by-construction)):**
-1. **CORRECT BY CONSTRUCTION:** the code that ships, compiler code or emitted IR, is GENERATED from the proven definition. ALWAYS PREFERRED: ANYTHING THAT CAN BE GENERATED FROM A DEFINITION PROVEN WITH OSPREY'S PROOF KERNEL ***MUST*** BE GENERATED FROM ONE, even when that takes longer. THIS IS AN ABSOLUTE, MANDATORY INVARIANT
-2. **PROOF OF THE ACTUAL CODE:** where 1 is not possible yet. The theorem is about the compiler's real code, or about the IR it really emits (IR TO LEAN), translated from it on every run. A proof of some IR proves that IR and NOTHING ELSE: not the compiler, not other programs
-3. **EXPLANATORY:** a model. It tells the story of the ideal design and says NOTHING about whether the real code is correct. Turn it into kind 1 or 2 wherever that is possible and keep few. Its file opens with `⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️`, says WHY kind 1 or 2 is not possible yet, and stays OUT OF CI
-- 🔎 **EXPLANATORY BY DEFAULT.** Every proof starts as type 3, from zero, on every run. Nobody types in type 1 or 2. A theorem is promoted only when BOTH hold: THE TOOL PASSES IT, and TWO AGENTS HAVE SIGNED IT as falsifiable and linked to the shipped code. Neither wrote it. Each signs with their own break, and the tool reruns both on every run. Change the proof or the code and the signatures are void ([PROOF-GUARD-SIGNED](docs/specs/tooling/ProofGuard.md#two-signatures-proof-guard-signed)). Explanatory proofs may stay as DESIGN GOALS, never as evidence
-- 🚨 **INVIOLABLE: THE FORMAL VERIFICATION SCORES COUNT ONLY KINDS 1 AND 2, BY THE TOOL'S ANSWER AND NOTHING ELSE.** ❌ A MODEL, AN EXPLANATORY PROOF, A TEST OR ANY OTHER CHECK IN ANY SCORE, EVER, even if the honest score is 0%
-- 🧮 **TWO SCORES, NEVER ADDED OR AVERAGED, NEVER ONE WITHOUT ITS NAME:** the COMPILER's own code, and the IR that Osprey emits (its runtime and each language feature, proven for ANY input). A proof of one example program's IR is a separate count that raises neither
-- ❌ Never pass an explanatory proof off as saying anything about the compiler or its code, and never pass a proof of some IR off as a proof of the compiler, in code, docs, website, PRs or replies
+⚠️ **ANYTHING THAT CAN BE GENERATED FROM A DEFINITION PROVEN WITH OSPREY'S PROOF KERNEL ***MUST*** BE GENERATED FROM ONE ([CORRECT-BY-CONSTRUCTION](docs/specs/tooling/MathToCode.md#correct-by-construction-correct-by-construction)), even when that takes longer. THIS IS AN ABSOLUTE, MANDATORY INVARIANT**
+
 - **A check that runs a model beside real code is a TEST, and VERY SPARING.** Keep one only when it runs on what the compiler really does AND catches a real bug that the ordinary tests miss. Call it a test, never score it ⚠️
 
 ⚠️ MODIFYING THE AST FOR THE SAKE OF ADDING A FLAVOR IS ILLEGAL. DO NOT ADD SUBTYPING OR MUTABILITY ETC. TO THE AST. USE DESUGARING ETC ⚠️
