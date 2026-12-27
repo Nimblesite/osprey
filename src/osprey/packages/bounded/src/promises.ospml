@@ -120,18 +120,33 @@ module Promises
         name = text (entry, "name")
         names = spellings (tree, declarations (tree, []), path, name)
         match jsonField (entry, "value")
-            Success valObj => acc(constants = foldList (names, acc.constants, \(m, spelling) => mapSet (m, spelling, readBound valObj)))
+            Success valObj => match readBound valObj
+                Words::Known bound => acc(constants = foldList (names, acc.constants, \(m, spelling) => mapSet (m, spelling, bound)))
+                Words::Unknown => acc
             Error _ => acc(definitions = listConcat (acc.definitions, mapList (names, \spelling => definition (spelling, entry))))
 
-    readBound (obj) = Words::Bound(lo = number (obj, "lo"), hi = number (obj, "hi"))
+    // A range whose low end is above its high end holds no number, and the
+    // range rules are proved only for ranges that hold one (`aLo <= aHi` in
+    // IntervalMathProofs.lean). Such an import promises nothing.
+    readBound (obj) = ordered (number (obj, "lo"), number (obj, "hi"))
+
+    ordered (lo, hi) = match lo <= hi
+        true => Words::Known (Words::Bound(lo = lo, hi = hi))
+        false => Words::Unknown
 
     definition (spelling, function) =
         params = strings (field (function, "params"))
-        bounds = foldList (items (field (function, "bounds")), [=>], \(found, bound) => mapSet (found, text (bound, "param"), Words::Bound(lo = number (bound, "lo"), hi = number (bound, "hi"))))
+        bounds = foldList (items (field (function, "bounds")), [=>], \(found, bound) => mapSet (found, text (bound, "param"), paramBound (readBound bound)))
         ensures = match jsonField (function, "ensures")
-            Success obj => Words::Known (readBound obj)
+            Success obj => readBound obj
             Error _ => Words::Unknown
         Words::Definition(header = Words::Header(name = spelling, at = 0, params = params), line = 0, bounds = bounds, ensures = ensures, rebound = [])
+
+    // A parameter whose imported range holds no number takes no argument: the
+    // one ordered range that no `int` range of an argument fits in but its own.
+    paramBound (read) = match read
+        Words::Known bound => bound
+        Words::Unknown => Words::Bound(lo = 9223372036854775807, hi = 9223372036854775807)
 
     // Full path is always valid; short module names apply only within the same
     // namespace or through an unaliased import targeting that exact namespace
