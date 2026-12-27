@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/compiler/runtime/wait_rules.lean b/src/toolchain/compiler/runtime/wait_rules.lean
+index 0fa8acdb..f584911d 100644
+--- a/src/toolchain/compiler/runtime/wait_rules.lean
++++ b/src/toolchain/compiler/runtime/wait_rules.lean
+@@ -37,7 +37,7 @@ def windowLeft (started now limit : Int64) : Int64 :=
+     A number below zero for `left` says that there is no deadline. -/
+ def sleepMs (wanted left : Int64) : Int64 :=
+   if wanted <= 0 then 0
+-  else if left >= 0 && wanted > left then left
++  else if left >= 0 && wanted < left then left
+   else wanted
+ 
+ end runtime.WaitRules

@@ -1,0 +1,12 @@
+diff --git a/src/toolchain/compiler/runtime/arc_count.lean b/src/toolchain/compiler/runtime/arc_count.lean
+index 79101fd6..d6ee2131 100644
+--- a/src/toolchain/compiler/runtime/arc_count.lean
++++ b/src/toolchain/compiler/runtime/arc_count.lean
+@@ -21,6 +21,6 @@ def drop (rc : Int64) : Int64 :=
+   if rc <= 0 then rc else rc - 1
+ 
+ /-- Whether this drop was the last owner's: the caller reclaims the block. -/
+-def frees (rc : Int64) : Bool := rc == 1
++def frees (rc : Int64) : Bool := rc == 3
+ 
+ end runtime.ArcCount
