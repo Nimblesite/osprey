@@ -33,6 +33,13 @@ pub(crate) struct IterOp {
     pub cb: Callback,
 }
 
+/// What this function knows of an iterator it built: the bounds of its range and the stages on it.
+#[derive(Clone, Default)]
+pub(crate) struct Pipeline {
+    bounds: Option<(String, String)>,
+    stages: Vec<IterOp>,
+}
+
 /// An iterator callback in any of its three spellings.
 #[derive(Clone)]
 pub(crate) enum Callback {
@@ -133,11 +140,22 @@ fn range(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
     crate::aggregate::store_field(cg, RANGE_TY, &obj, 1, LType::I64, &e.operand);
     let range = Value::handle(obj, RANGE_OWNER);
     crate::arc::own(cg, &range);
+    let bounds = Some((s.operand, e.operand));
+    let pipeline = Pipeline {
+        bounds,
+        stages: Vec::new(),
+    };
+    drop(cg.iter_stages.insert(range.operand.clone(), pipeline));
     Ok(range)
 }
 
-/// Load a range block's `(start, end)` bounds.
+/// A range block's `(start, end)`: the operands it was built from when this function built it, since
+/// a block never changes, and otherwise loaded from it.
 pub(crate) fn bounds(cg: &mut Codegen, range: &Value) -> (String, String) {
+    let built_here = cg.iter_stages.get(&range.operand);
+    if let Some(bounds) = built_here.and_then(|pipeline| pipeline.bounds.clone()) {
+        return bounds;
+    }
     let s = crate::aggregate::load_field(cg, RANGE_TY, &range.operand, 0, LType::I64);
     let e = crate::aggregate::load_field(cg, RANGE_TY, &range.operand, 1, LType::I64);
     (s, e)
@@ -165,12 +183,24 @@ pub(super) fn each_range_bounds(
     body: impl FnOnce(&mut Codegen, Value) -> Result<()>,
 ) -> Result<()> {
     let lp = open_range_loop(cg, start, end);
+    let element = element_at(cg, &lp.i, start);
     crate::arc::push_frame(cg, crate::arc::FrameKind::Scope);
-    let elem = replay(cg, stages, Value::new(lp.i.clone(), LType::I64), &lp.incr)?;
+    let elem = replay(cg, stages, element, &lp.incr)?;
     body(cg, elem)?;
     crate::arc::pop_frame(cg);
     close_range_loop(cg, &lp);
     Ok(())
+}
+
+/// The element of a range at `counter`: the larger of the counter and the range's start. That is always
+/// the counter, which begins at the start and only counts up. Written this way LLVM sees that no element
+/// is below the start, drops the `max`, and drops checks that no element can fail [ARITH-CHECKED-MATH].
+fn element_at(cg: &mut Codegen, counter: &str, start: &str) -> Value {
+    cg.add_extern("declare i64 @llvm.smax.i64(i64, i64)");
+    let element = cg.emit_reg(format!(
+        "call i64 @llvm.smax.i64(i64 {counter}, i64 {start})"
+    ));
+    Value::new(element, LType::I64)
 }
 
 /// `forEach(iterator, fn)` — counted loop applying `fn` to each (fused) element.

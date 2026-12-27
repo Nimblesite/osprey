@@ -125,12 +125,12 @@ pub(crate) struct Codegen {
     /// and a recursive type calls its own comparator
     /// ([`crate::structural_equals`], [BUILTIN-STRUCTURAL-EQUALS]).
     pub(crate) seq_fns: HashMap<String, String>,
-    /// Stream-fusion pipelines: the `map`/`filter` stages recorded on each
+    /// Stream-fusion pipelines: the bounds and `map`/`filter` stages recorded on each
     /// iterator, keyed by the operand naming it, and replayed in source order
     /// by whichever `forEach`/`fold` consumes THAT iterator. One function-wide
     /// list let a consumer run the stages of every pipeline still pending, so
     /// a second pipeline stole the first one's `map` [BUILTIN-ITER-FUSION].
-    pub(crate) iter_stages: HashMap<String, Vec<crate::iter::IterOp>>,
+    pub(crate) iter_stages: HashMap<String, crate::iter::Pipeline>,
     /// Let-bound lambdas, kept for inline application at *direct* call sites
     /// (`let f = fn(x) => …` then `f(y)`) — a beta-reduction fast path. The
     /// same lambda is also materialized as a closure cell (`crate::closure`)
@@ -343,7 +343,7 @@ pub(crate) struct SavedFn {
     expected_lambda: Option<crate::stmt::ExpectedFnValue>,
     /// Stream-fusion stages are per-function: they name operands of the
     /// function that recorded them.
-    iter_stages: HashMap<String, Vec<crate::iter::IterOp>>,
+    iter_stages: HashMap<String, crate::iter::Pipeline>,
     /// Cell-promotion state is per-function: a handler arm (a nested function)
     /// gets its own captured cells, never the suspended outer function's.
     cell_vars: HashSet<String>,
