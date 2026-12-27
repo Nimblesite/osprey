@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/compiler/runtime/list_rules.lean b/src/toolchain/compiler/runtime/list_rules.lean
+index cbad608..1cdf5fd 100644
+--- a/src/toolchain/compiler/runtime/list_rules.lean
++++ b/src/toolchain/compiler/runtime/list_rules.lean
+@@ -42,7 +42,7 @@ def ownAfterShare (own : Int64) : Int64 := ownShared
+ 
+ /-- What a fresh header from an append owns. -/
+ def ownAfterAppend (wasEmpty tailFull : Bool) : Int64 :=
+-  if wasEmpty || tailFull then ownSpine else ownTail
++  if wasEmpty || tailFull then ownSpine else ownShared
+ 
+ /-- What a fresh header from a prepend owns. -/
+ def ownAfterPrepend (wasEmpty intoTail : Bool) : Int64 :=

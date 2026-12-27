@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean b/src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean
+index f72d2d2..01974c1 100644
+--- a/src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean
++++ b/src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean
+@@ -10,7 +10,7 @@ fault is then false for every dividend at every width.
+ namespace codegen.DivisorMath
+ 
+ /-- Whether dividing by `divisor` can fault because it is zero. -/
+-def mayBeZero (divisor : Int64) : Bool := divisor == 0
++def mayBeZero (divisor : Int64) : Bool := divisor == 5
+ 
+ /-- Whether a quotient by `divisor` can be past its type. -/
+ def mayPass (divisor : Int64) : Bool := divisor == -1

@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/list_rules.lean
++++ b/src/toolchain/compiler/runtime/list_rules.lean
+@@ -69,7 +69,7 @@
+ 
+ /-- Whether an append may write slot `len` of a flat scalar list in place. -/
+ def canFillFlat (sameMade isScalar isFlat : Bool) (own len cap : Int64) : Bool :=
+-  sameMade && isScalar && isFlat && own == ownSpine && len >= 0 && len < cap
++  isScalar && isFlat && own == ownSpine && len >= 0 && len < cap
+ 
+ /-- The next capacity of a flat list, or 0 when it may not grow. -/
+ def flatNextCap (cap : Int64) : Int64 :=

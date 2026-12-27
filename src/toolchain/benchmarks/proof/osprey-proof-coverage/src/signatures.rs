@@ -247,6 +247,15 @@ fn signature(line: &str) -> Result<Signature, String> {
     })
 }
 
+/// The files among the proofs that the Lean `text` imports.
+fn beside(repo: &Path, text: &str) -> Vec<String> {
+    text.lines()
+        .filter_map(|line| line.strip_prefix("import "))
+        .map(|name| format!("{}/{}.lean", gates::LEAN_DIR, name.trim().replace('.', "/")))
+        .filter(|file| repo.join(file).is_file())
+        .collect()
+}
+
 /// What somebody signs when they sign a theorem of one proof file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Signed {
@@ -265,10 +274,13 @@ impl Signed {
     /// When git or one of the files cannot be read.
     pub fn of(repo: &Path, entry: &Entry, gates: &[Gate]) -> Result<Self, String> {
         let (written, code) = if entry.kind == manifest::PROVES_SOURCE {
-            (
-                entry.evidence.clone(),
-                without_comments(&read(&repo.join(&entry.evidence))?),
-            )
+            let mut code = without_comments(&read(&repo.join(&entry.evidence))?);
+            // What the source itself is written with.
+            let used: Vec<String> = beside(repo, &code);
+            for file in used {
+                code.push_str(&without_comments(&read(&repo.join(file))?));
+            }
+            (entry.evidence.clone(), code)
         } else {
             let gate = gates
                 .iter()
@@ -290,14 +302,9 @@ impl Signed {
         while let Some(file) = files.get(at).cloned() {
             at = at.saturating_add(1);
             let text = without_comments(&read(&repo.join(&file))?);
-            for import in text.lines().filter_map(|l| l.strip_prefix("import ")) {
-                let beside = format!(
-                    "{}/{}.lean",
-                    gates::LEAN_DIR,
-                    import.trim().replace('.', "/")
-                );
-                if repo.join(&beside).is_file() && !files.contains(&beside) {
-                    files.push(beside);
+            for file in beside(repo, &text) {
+                if !files.contains(&file) {
+                    files.push(file);
                 }
             }
             proof.push_str(&text);

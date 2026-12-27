@@ -55,7 +55,9 @@ impl Contradicted {
 }
 
 fn is_ordinary(name: &str) -> bool {
-    name == format!("at-{ORDINARY}")
+    let ordinary = format!("at-{ORDINARY}");
+    name.strip_prefix(&ordinary)
+        .is_some_and(|part| part.is_empty() || part.starts_with('-'))
 }
 
 /// Every break of every definition in `lean`, whose comments are gone.
@@ -66,7 +68,7 @@ pub fn of(lean: &str) -> Result<Vec<Break>, String> {
     let mut found = Vec::new();
     let lines: Vec<&str> = lean.lines().collect();
     for (at, line) in lines.iter().enumerate() {
-        let Some(rest) = line.strip_prefix("def ") else {
+        let Some(rest) = definition(line) else {
             continue;
         };
         let length = lines
@@ -95,29 +97,82 @@ pub fn of(lean: &str) -> Result<Vec<Break>, String> {
     Ok(found)
 }
 
+/// What follows `def` on a line that defines something, past an attribute.
+fn definition(line: &str) -> Option<&str> {
+    let line = match line.strip_prefix("@[") {
+        Some(rest) => rest.split_once(']')?.1.trim_start(),
+        None => line,
+    };
+    line.strip_prefix("def ")
+}
+
 /// Each break of one definition: another answer everywhere, and another answer
-/// for a single value of its first number.
+/// for a single value of its first number. An answer of several parts is broken
+/// in one part at a time.
 fn answers(definition: &str) -> Option<Vec<(String, String)>> {
     let (header, body) = definition.split_once(":=")?;
     let (parameters, answer) = header.rsplit_once(':')?;
     let answer = answer.trim();
-    let other = match answer {
-        "Bool" => "!whole",
-        "Int64" | "UInt64" | "Int" | "Nat" => "whole + 1",
-        "Float" => "whole + 1.0",
-        _ => return None,
-    };
     let broken = |change: &str| {
         format!("{header}:=\n  let whole : {answer} := (\n    {body}\n    )\n  {change}\n")
     };
-    let mut found = vec![("everywhere".to_owned(), broken(other))];
-    if let Some(number) = first_number(parameters) {
-        found.extend(POINTS.iter().map(|point| {
+    let number = first_number(parameters);
+    let mut found = Vec::new();
+    for (part, other) in others(answer)? {
+        found.push((format!("everywhere{part}"), broken(&other)));
+        let points = POINTS.iter().filter(|_| number.is_some());
+        found.extend(points.map(|point| {
+            let number = number.unwrap_or_default();
             let change = format!("if {number} == {point} then {other} else whole");
-            (format!("at-{point}"), broken(&change))
+            (format!("at-{point}{part}"), broken(&change))
         }));
     }
     Some(found)
+}
+
+/// Another answer for each part of an answer of this type, and how the part is
+/// called: nothing for the first, `-2` for the second.
+fn others(answer: &str) -> Option<Vec<(String, String)>> {
+    let types: Vec<&str> = answer.split('×').map(str::trim).collect();
+    let last = types.len().checked_sub(1)?;
+    let part = |at: usize| match (at, last) {
+        (_, 0) => "whole".to_owned(),
+        _ => format!(
+            "whole{}{}",
+            ".2".repeat(at),
+            if at < last { ".1" } else { "" }
+        ),
+    };
+    let changed = |at: usize, name: &str| {
+        let kind = types.get(at)?;
+        match *kind {
+            "Bool" => Some(format!("!{name}")),
+            "Int64" | "UInt64" | "Int" | "Nat" => Some(format!("{name} + 1")),
+            "Float" => Some(format!("{name} + 1.0")),
+            _ if kind.starts_with("BitVec ") => Some(format!("{name} + 1")),
+            _ => None,
+        }
+    };
+    let one = |broken: usize| {
+        let parts = (0..=last).map(|at| {
+            let name = part(at);
+            if at == broken {
+                changed(at, &name)
+            } else {
+                Some(name)
+            }
+        });
+        let all = parts.collect::<Option<Vec<_>>>()?.join(", ");
+        let shown = if last == 0 { all } else { format!("({all})") };
+        let place = broken.saturating_add(1);
+        let label = if broken == 0 {
+            String::new()
+        } else {
+            format!("-{place}")
+        };
+        Some((label, shown))
+    };
+    (0..=last).map(one).collect()
 }
 
 /// The first parameter that is a number: `a` of `(yes : Bool) (a b : Int64)`.
@@ -126,7 +181,11 @@ fn first_number(parameters: &str) -> Option<&str> {
         .split('(')
         .skip(1)
         .filter_map(|group| group.split(')').next()?.split_once(':'))
-        .find(|(_, kind)| ["Int64", "UInt64", "Int", "Nat", "Float"].contains(&kind.trim()))
+        .find(|(_, kind)| {
+            let kind = kind.trim();
+            ["Int64", "UInt64", "Int", "Nat", "Float"].contains(&kind)
+                || kind.starts_with("BitVec ")
+        })
         .and_then(|(names, _)| names.split_whitespace().next())
 }
 
