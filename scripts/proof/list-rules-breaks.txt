@@ -13,7 +13,7 @@ concat-bytes             | s/aOffset <= aLen && aNotBytes/aOffset <= aLen/
 fill-flat-at-capacity    | s/len >= 0 && len < cap/len >= 0 \&\& len <= cap/
 next-cap-triples         | s/then cap \* 4/then cap * 3/
 next-cap-past-limit      | s/else if cap <= flatMaxCap then cap \* 2/else if cap <= flatMaxCap + 1 then cap * 2/
-slice-past-end           | s/else if index > length then length else index/else index/
+slice-past-end           | s/else if index <= length then index/else if index >= 0 then index/
 drop-whole-list          | s/n >= 0 && n < len/n >= 0 \&\& n <= len/
 join-negative-start      | s/cap >= 0 && offset >= 0 && offset <= cap/cap >= 0 \&\& offset <= cap/
 join-past-buffer         | s/if bLen <= spare then 1 else if bLen <= room then 2 else 0/if bLen <= room then 1 else 0/
@@ -31,11 +31,14 @@ append-makes-shared      | s/then ownSpine else ownTail$/then ownSpine else ownS
 prepend-makes-shared     | s/else if intoTail then ownTail else ownFront/else if intoTail then ownTail else ownShared/
 tail-never-fills         | s/own >= ownTail && tailCount < branch/own >= ownTail \&\& tailCount < 0/
 next-cap-never-grows     | s/^  if cap <= 0 then flatInitCap/  if cap <= 0 then 0/
-slice-negative           | s/if index < 0 then 0 else if index > length/if index < 0 then index else if index > length/
+slice-negative           | s/if index < 0 then 0$/if index < 0 then index/
 join-ignores-length      | s/ && len >= 0 && len <= cap - offset$//
 max-cap-overflows        | s/^def flatMaxCap : Int64 := 1073741823/def flatMaxCap : Int64 := 1073741824/
 first-cap-empty          | s/^def flatInitCap : Int64 := 64/def flatInitCap : Int64 := 0/
 quad-limit-overflows     | s/^def flatQuadLimit : Int64 := 4096/def flatQuadLimit : Int64 := 2147483648/
 chunk-before-the-list    | s/if first > offset then first else offset/first/
 chunk-past-the-end       | s/if stop - first < branch then stop else first \+ branch/first \+ branch/
-chunk-start-past-the-element | s/then tail else j \/ branch \* branch/then tail else j \/ branch * branch + branch/
+chunk-start-past-the-element | s/else if j - tail < branch then tail/else if j - tail < branch then tail + branch/
+slice-negative-length    | s/else if length < 0 then 0 else length/else length/
+chunk-reads-before-start | s/i >= 0 \&\& i < length \&\& length/i < length \&\& length/
+chunk-reads-any-offset   | s/\&\& offset >= 0 \&\& offset <= chunkLimit$/\&\& offset <= chunkLimit/

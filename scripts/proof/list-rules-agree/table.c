@@ -61,6 +61,9 @@ static void chunk_runs(void) {
            osp_list_chunk_to(wide[x], wide[y]));
     printf("start %" N " %" N " = %" N "\n", wide[x], wide[y], osp_list_chunk_start(wide[x], wide[y]));
   }
+  EACH(x, wide) EACH(y, wide) EACH(z, wide)
+    printf("readable %" N " %" N " %" N " = %d\n", wide[x], wide[y], wide[z],
+           osp_list_chunk_readable(wide[x], wide[y], wide[z]));
 }
 
 int main(void) {
