@@ -17,6 +17,7 @@
    TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
    tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
 import LlvmSubset
+import LlvmSubset.Words
 import EmittedProcessRt
 
 namespace EmittedProcessStatus
@@ -88,10 +89,7 @@ private theorem negated_positive (termSignal : Int)
     (intLe_iff _ _).mpr low, (intLt_iff _ _).mpr high]
   rfl
 
-/-- For EVERY combination of flags and arbitrary 64-bit exit code, signal, and
-    fallback, `osp_process_exit_status` returns `exitCode` on normal exit,
-    `-termSignal` when terminated by a positive signal, and `fallback` otherwise. -/
-theorem exit_status_exact (exited signaled : Bool) (exitCode termSignal fallback : Int) :
+private theorem exit_status_answer (exited signaled : Bool) (exitCode termSignal fallback : Int) :
     run EmittedProcessRt.«osp_process_exit_status»
       [flag exited, .int exitCode, flag signaled, .int termSignal, .int fallback] =
       .ok (.int (if exited then exitCode
@@ -116,44 +114,36 @@ theorem exit_status_exact (exited signaled : Bool) (exitCode termSignal fallback
     | inl known => rw [known]; cases exited <;> cases signaled <;> kernel_rfl
     | inr poison => rw [poison]; cases exited <;> cases signaled <;> kernel_rfl
 
-/-- Normal exits ALWAYS keep their exact code, never colliding with signals. -/
+/-- If false: a program that ended by itself is reported with another code than its own. -/
 theorem exit_status_exited_forall (signaled : Bool) (exitCode termSignal fallback : Int) :
     run EmittedProcessRt.«osp_process_exit_status»
       [flag true, .int exitCode, flag signaled, .int termSignal, .int fallback] =
       .ok (.int exitCode) :=
-  exit_status_exact true signaled exitCode termSignal fallback
+  exit_status_answer true signaled exitCode termSignal fallback
 
-/-- Every positive 64-bit signal death (`0 < sig < 2^63`) reports `-sig < 0`,
-    guaranteed strictly negative and disjoint from every normal exit code `0..255`. -/
-theorem exit_status_signal_negative_forall (exitCode termSignal fallback : Int)
-    (hpos : 0 < termSignal) (hhi : termSignal < Int.ofNat (2 ^ 63)) :
+/-- If false: a child that signal N ended is not reported as -N, so a caller cannot tell it from one that chose its exit code. -/
+theorem exit_status_signal_forall {termSignal : Int} (exitCode fallback : Int) (word : IsInt termSignal) (ended : 0 < termSignal) :
     run EmittedProcessRt.«osp_process_exit_status»
       [flag false, .int exitCode, flag true, .int termSignal, .int fallback] =
-      .ok (.int (-termSignal)) ∧ -termSignal < 0 := by
-  have hneg_zero : Int.negOfNat (2 ^ 63) ≤ (0 : Int) := by decide
-  have hsig_signed : asSigned 64 termSignal = termSignal :=
-    wrap_64_kept termSignal (Int.le_trans hneg_zero (Int.le_of_lt hpos)) hhi
-  have hsig_pos : intLt 0 (asSigned 64 termSignal) = true := by
-    rw [hsig_signed]; exact (intLt_iff _ _).mpr hpos
-  have hneg_lt0 : -termSignal < 0 := Int.neg_lt_neg hpos
-  have hzero_lt_max : (0 : Int) < Int.ofNat (2 ^ 63) := by decide
-  have hneg_lo : Int.negOfNat (2 ^ 63) ≤ -termSignal := by
-    have hlt : -(Int.ofNat (2 ^ 63)) < -termSignal := Int.neg_lt_neg hhi
-    exact Int.le_of_lt hlt
-  have hsub : wrap 64 (signedSubFast 65 0 termSignal) = -termSignal := by
-    rw [signedSubFast_eq_sub, Int.zero_sub]
-    exact wrap_64_kept (-termSignal) hneg_lo (Int.lt_trans hneg_lt0 hzero_lt_max)
-  refine ⟨?_, hneg_lt0⟩
-  rw [exit_status_exact, hsig_pos, hsub]
+      .ok (.int (-termSignal)) := by
+  have other : termSignal ≠ least := fun is => absurd (is ▸ ended) (by decide)
+  have negated : wrap 64 (signedSubFast 65 0 termSignal) = -termSignal := by
+    rw [signedSubFast_eq_sub, Int.zero_sub]; exact kept (negated_is_int word other)
+  rw [exit_status_answer, negated, show asSigned 64 termSignal = termSignal from kept word, (intLt_iff _ _).mpr ended]
   rfl
 
-/-- Without a normal exit or positive signal, `osp_process_exit_status` ALWAYS returns `fallback`. -/
-theorem exit_status_fallback_forall (signaled : Bool) (exitCode termSignal fallback : Int)
-    (hno : (signaled && intLt 0 (asSigned 64 termSignal)) = false) :
+/-- If false: a child that neither ended by itself nor by a signal gets a code that nobody gave it. -/
+theorem exit_status_fallback_forall {termSignal : Int} (signaled : Bool) (exitCode fallback : Int) (word : IsInt termSignal)
+    (none' : signaled = false ∨ termSignal ≤ 0) :
     run EmittedProcessRt.«osp_process_exit_status»
       [flag false, .int exitCode, flag signaled, .int termSignal, .int fallback] =
       .ok (.int fallback) := by
-  rw [exit_status_exact, hno]
+  have no : (signaled && intLt 0 (asSigned 64 termSignal)) = false := by
+    rw [show asSigned 64 termSignal = termSignal from kept word]
+    cases none' with
+    | inl off => rw [off]; rfl
+    | inr low => rw [intLt_false (Int.not_lt.mpr low), Bool.and_false]
+  rw [exit_status_answer, no]
   rfl
 
 /-! ### `osp_capture_status_outcome` and `osp_capture_signal_outcome` [BUILTIN-PROCESS-STATUS] -/
@@ -165,10 +155,7 @@ private def captureStatusTail (live sigPos : Bool) (exitCode termSignal : Int) :
      (0, flag live), (1, .int exitCode), (2, .int termSignal)]
     St.empty).map (·.1)
 
-/-- For EVERY liveness flag, exit code, and terminating signal, `runStatus`
-    returns `-1` on a dead handle, `-2` on any positive signal, and `exitCode`
-    otherwise. -/
-theorem capture_status_exact (live : Bool) (exitCode termSignal : Int) :
+private theorem capture_status_answer (live : Bool) (exitCode termSignal : Int) :
     run EmittedProcessRt.«osp_capture_status_outcome» [flag live, .int exitCode, .int termSignal] =
       .ok (.int (if live then (if intLt 0 (asSigned 64 termSignal) then -2 else exitCode)
                  else -1)) := by
@@ -179,27 +166,22 @@ theorem capture_status_exact (live : Bool) (exitCode termSignal : Int) :
   refine Eq.trans step ?_
   cases live <;> cases intLt 0 (asSigned 64 termSignal) <;> kernel_rfl
 
-/-- Any live capture terminated by a positive signal ALWAYS returns `-2` (disjoint from exit codes). -/
-theorem capture_status_signal_disjoint_forall (exitCode termSignal : Int)
-    (hpos : intLt 0 (asSigned 64 termSignal) = true) :
-    run EmittedProcessRt.«osp_capture_status_outcome» [flag true, .int exitCode, .int termSignal] =
-      .ok (.int (-2)) := by
-  rw [capture_status_exact, hpos]
+/-- If false: a run that a signal ended is reported with an exit code, as if the program had chosen it. -/
+theorem capture_status_signal_forall {termSignal : Int} (exitCode : Int) (word : IsInt termSignal) (ended : 0 < termSignal) :
+    run EmittedProcessRt.«osp_capture_status_outcome» [flag true, .int exitCode, .int termSignal] = .ok (.int (-2)) := by
+  rw [capture_status_answer, show asSigned 64 termSignal = termSignal from kept word, (intLt_iff _ _).mpr ended]
   rfl
 
-/-- Any live capture without a positive signal ALWAYS preserves its exact exit code. -/
-theorem capture_status_normal_forall (exitCode termSignal : Int)
-    (hno : intLt 0 (asSigned 64 termSignal) = false) :
-    run EmittedProcessRt.«osp_capture_status_outcome» [flag true, .int exitCode, .int termSignal] =
-      .ok (.int exitCode) := by
-  rw [capture_status_exact, hno]
+/-- If false: a run that no signal ended is reported with another code than its own. -/
+theorem capture_status_normal_forall {termSignal : Int} (exitCode : Int) (word : IsInt termSignal) (none' : termSignal ≤ 0) :
+    run EmittedProcessRt.«osp_capture_status_outcome» [flag true, .int exitCode, .int termSignal] = .ok (.int exitCode) := by
+  rw [capture_status_answer, show asSigned 64 termSignal = termSignal from kept word, intLt_false (Int.not_lt.mpr none')]
   rfl
 
-/-- A dead capture handle ALWAYS returns `-1` for every exit code and signal. -/
+/-- If false: a handle that is no longer live still answers with a run's exit code. -/
 theorem capture_status_dead_forall (exitCode termSignal : Int) :
-    run EmittedProcessRt.«osp_capture_status_outcome» [flag false, .int exitCode, .int termSignal] =
-      .ok (.int (-1)) :=
-  capture_status_exact false exitCode termSignal
+    run EmittedProcessRt.«osp_capture_status_outcome» [flag false, .int exitCode, .int termSignal] = .ok (.int (-1)) :=
+  capture_status_answer false exitCode termSignal
 
 /-- The rest of `osp_capture_signal_outcome` from the instruction that binds
     `dst` to `v`. The last one checks the range the function gives for its answer. -/
@@ -243,10 +225,7 @@ private theorem clamped_kept (termSignal : Int) :
   rw [low]
   rfl
 
-/-- For EVERY liveness flag and arbitrary 64-bit signal value, `runSignal`
-    returns `-1` on a dead handle and clamps negative signals to `-1` while
-    preserving every non-negative signal (`0` for normal exit, `N` for signal `N`). -/
-theorem capture_signal_exact (live : Bool) (termSignal : Int) :
+private theorem capture_signal_answer (live : Bool) (termSignal : Int) :
     run EmittedProcessRt.«osp_capture_signal_outcome» [flag live, .int termSignal] =
       .ok (.int (if live then
         (if intLt (asSigned 64 termSignal) (-1) then -1 else asSigned 64 termSignal)
@@ -270,42 +249,28 @@ theorem capture_signal_exact (live : Bool) (termSignal : Int) :
     refine Eq.trans checked (Eq.trans (congrArg (captureSignalRest _ 6 · _) (clamped_kept termSignal)) ?_)
     kernel_rfl
 
-/-- A dead capture handle ALWAYS returns `-1` from `runSignal` for every signal. -/
+/-- If false: a handle that is no longer live still answers with a run's signal. -/
 theorem capture_signal_dead_forall (termSignal : Int) :
-    run EmittedProcessRt.«osp_capture_signal_outcome» [flag false, .int termSignal] =
-      .ok (.int (-1)) :=
-  capture_signal_exact false termSignal
+    run EmittedProcessRt.«osp_capture_signal_outcome» [flag false, .int termSignal] = .ok (.int (-1)) :=
+  capture_signal_answer false termSignal
 
-/-- Every negative signed 64-bit signal on a live handle is refused (`-1`). -/
-theorem capture_signal_negative_refused_forall (termSignal : Int)
-    (neg : asSigned 64 termSignal < 0) :
-    run EmittedProcessRt.«osp_capture_signal_outcome» [flag true, .int termSignal] =
-      .ok (.int (-1)) := by
-  rw [capture_signal_exact]
-  have hclamp : (if intLt (asSigned 64 termSignal) (-1) then -1 else asSigned 64 termSignal) = -1 := by
+/-- If false: `runSignal` hands a caller a negative signal, which no signal is. -/
+theorem capture_signal_negative_forall {termSignal : Int} (word : IsInt termSignal) (negative : termSignal < 0) :
+    run EmittedProcessRt.«osp_capture_signal_outcome» [flag true, .int termSignal] = .ok (.int (-1)) := by
+  rw [capture_signal_answer, show asSigned 64 termSignal = termSignal from kept word]
+  have lowest : (if intLt termSignal (-1) then -1 else termSignal) = -1 := by
     split
     · rfl
-    · rename_i hnot
-      have hge : ¬ (asSigned 64 termSignal < -1) := fun hlt => hnot ((intLt_iff _ _).mpr hlt)
-      exact Int.le_antisymm (Int.le_sub_one_of_lt neg) (Int.le_of_not_gt hge)
-  rw [hclamp]
+    · rename_i above
+      exact Int.le_antisymm (Int.le_sub_one_of_lt negative) (Int.not_lt.mp fun below => above ((intLt_iff _ _).mpr below))
+  rw [lowest]
   rfl
 
-/-- Every non-negative 64-bit signal (`0 ≤ sig < 2^63`) on a live handle is returned verbatim. -/
-theorem capture_signal_nonneg_exact_forall (termSignal : Int)
-    (hnonneg : 0 ≤ termSignal) (hhi : termSignal < Int.ofNat (2 ^ 63)) :
-    run EmittedProcessRt.«osp_capture_signal_outcome» [flag true, .int termSignal] =
-      .ok (.int termSignal) := by
-  have hneg_zero : Int.negOfNat (2 ^ 63) ≤ (0 : Int) := by decide
-  have hsigned : asSigned 64 termSignal = termSignal :=
-    wrap_64_kept termSignal (Int.le_trans hneg_zero hnonneg) hhi
-  have hnot_lt : intLt termSignal (-1) = false := by
-    cases h : intLt termSignal (-1)
-    · rfl
-    · have hlt : termSignal < -1 := (intLt_iff _ _).mp h
-      have hneg1 : (-1 : Int) < 0 := by decide
-      exact False.elim (Int.lt_irrefl 0 (Int.lt_of_le_of_lt hnonneg (Int.lt_trans hlt hneg1)))
-  rw [capture_signal_exact, hsigned, hnot_lt]
+/-- If false: `runSignal` names another signal than the one that ended the run, or one where there was none. -/
+theorem capture_signal_kept_forall {termSignal : Int} (word : IsInt termSignal) (real : 0 ≤ termSignal) :
+    run EmittedProcessRt.«osp_capture_signal_outcome» [flag true, .int termSignal] = .ok (.int termSignal) := by
+  rw [capture_signal_answer, show asSigned 64 termSignal = termSignal from kept word,
+    intLt_false (Int.not_lt.mpr (Int.le_trans (by decide) real))]
   rfl
 
 end EmittedProcessStatus
