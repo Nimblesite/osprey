@@ -55,7 +55,9 @@ module Reduce
         Resuming term frames => resumeFrames (env, term, frames)
 
     enter (_env, step, frames) = match step
-        Again term => pendingHead (term, frames)
+        Again term => match Terms::oversized term
+            true => Resuming term frames
+            false => pendingHead (term, frames)
         Whnf term => Resuming term frames
         Suspend term frame => Pending term (listPrepend (frames, frame))
 
@@ -287,7 +289,7 @@ module Reduce
     sameIndices (env, left, right) = match left
         [] => isEmpty right
         [first, ...rest] => match right
-            [other, ...more] => defeq (env, first, other) && sameIndices (env, rest, more)
+            [other, ...more] => defeq (env, first, other) && sameIndices (Environment::deeper env, rest, more)
             _ => false
 
     whnfConst (env, term, name, levels) = match Environment::unfold (env, name, levels)
@@ -297,7 +299,9 @@ module Reduce
     (** Lean's recursor-major structure eta needs the binder context: a
         checked structure-valued major becomes its constructor applied to
         projections before ordinary iota. Implements [PROOF-KERNEL-THEORY]. *)
-    contextual (env, context, term) = contextualHead (env, context, whnf (env, term))
+    export contextual (env, context, term) = match Environment::spent env
+        true => whnf (env, term)
+        false => contextualHead (Environment::deeper env, context, whnf (env, term))
 
     contextualHead (env, context, term) = match term
         App _ _ _ => contextualSpine (env, context, term, Terms::spine term)
@@ -369,48 +373,12 @@ module Reduce
     (** Typed definitional equality: the structural comparison runs first,
         and typed proof equality is consulted only for an unsettled node.
         Direct mutual recursion avoids recursive callback specialization. Implements [PROOF-KERNEL-THEORY]. *)
-    export conversion (env, context, left, right, proofs) = match structural (env, context, left, right, proofs)
-        true => true
-        false => (proofs && Infer::proofEqual (env, context, left, right)) || structureEta (env, context, left, right, proofs) || structureEta (env, context, right, left, proofs)
+    export conversion (env, context, left, right, proofs) = match Environment::spent env || Terms::oversized left || Terms::oversized right
+        true => false
+        false => compared (Environment::deeper env, context, left, right, proofs)
 
-    (** Structure η derives projections only from checked constructor and
-        family metadata, and compares well-typed terms of the same type.
-        Implements [PROOF-KERNEL-THEORY]. *)
-    structureEta (env, context, other, constructed, proofs) = structureHead (env, context, other, constructed, proofs, Terms::spine (contextual (env, context, constructed)))
-
-    structureHead (env, context, other, constructed, proofs, spine) = match spine.spineHead
-        Const name _ => match Environment::find (env, name)
-            Success decl => structureConstructor (env, context, other, constructed, proofs, spine.spineArgs, decl.name, decl.body)
-            Error _ => false
-        _ => false
-
-    structureConstructor (env, context, other, constructed, proofs, args, name, body) = match body
-        Constructor ctor => match ctor.ctorParams >= 0 && ctor.ctorFields >= 0 && listLength args == satAdd ctor.ctorParams ctor.ctorFields
-            false => false
-            true => match Environment::find (env, ctor.ctorFamily)
-                Success family => structureFamily (env, context, other, constructed, proofs, args, name, ctor, family.body)
-                Error _ => false
-        _ => false
-
-    structureFamily (env, context, other, constructed, proofs, args, name, ctor, body) = match body
-        TypeFormer family => match family.familyCtors
-            [only] => only == name && family.familyParams == ctor.ctorParams && family.familyIndices == 0 && !family.familyRecursive && !family.familyReflexive && structureTypes (env, context, other, constructed, proofs, ctor.ctorFamily, Terms::suffix (args, ctor.ctorParams))
-            _ => false
-        _ => false
-
-    structureTypes (env, context, other, constructed, proofs, family, fields) = match Infer::inferOnly (env, context, other)
-        Error _ => false
-        Success expected => match Infer::inferOnly (env, context, constructed)
-            Error _ => false
-            Success found => conversion (env, context, found, expected, proofs) && structureFields (env, context, other, proofs, family, fields, 0)
-
-    structureFields (env, context, other, proofs, family, fields, index) = match fields
-        [] => true
-        [field, ...rest] => structureProjection (env, context, field, Terms::proj (family, index, other), proofs) && structureFields (env, context, other, proofs, family, rest, satAdd index 1)
-
-    structureProjection (env, context, field, projected, proofs) = match Infer::inferOnly (env, context, projected)
-        Success _ => conversion (env, context, field, projected, proofs)
-        Error _ => false
+    // Past a bound the two sides count as unequal, which only refuses ([PROOF-KERNEL-TOTAL]).
+    compared (env, context, left, right, proofs) = structural (env, context, left, right, proofs) || (proofs && Infer::proofEqual (env, context, left, right)) || StructureEta::equal (env, context, left, right, proofs) || StructureEta::equal (env, context, right, left, proofs)
 
     structural (env, context, left, right, proofs) = match left
         NatLit value => naturalEqual (env, context, value, right, proofs)
@@ -457,7 +425,7 @@ module Reduce
         [] => true
         [first, ...rest] => match rights
             [] => false
-            [other, ...others] => conversion (env, context, first, other, proofs) && allConvert (env, context, rest, others, proofs)
+            [other, ...others] => conversion (env, context, first, other, proofs) && allConvert (Environment::deeper env, context, rest, others, proofs)
 
     normal (env, context, left, right, proofs) = match left
         App f a _ => appEq (env, context, f, a, right, proofs)
