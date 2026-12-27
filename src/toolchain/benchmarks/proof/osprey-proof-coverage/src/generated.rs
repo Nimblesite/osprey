@@ -505,7 +505,14 @@ mod tests {
             }
             let rust = as_rust(repo, &all, source, &text)?;
             let functions = crate::rust_source::parse(&rust)?.functions;
-            assert!(!functions.is_empty(), "{} has functions", source.path);
+            // `ast_node.lean` holds types only.
+            let defines = text.lines().any(|line| line.starts_with("def "));
+            assert_eq!(
+                defines,
+                !functions.is_empty(),
+                "the functions of {}",
+                source.path
+            );
             if osprey_lean::generate_rust(&source.path, &text).is_err() {
                 read_as_trees = read_as_trees.saturating_add(1);
             }
