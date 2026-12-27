@@ -231,17 +231,16 @@ static int32_t failed_launch(const char *kernel, const char *reason) {
 static int32_t launch_chunks(OspreyGpuDispatch *dispatch, void *out, int64_t count,
                              int sequential, const uint32_t *fault, int may_fault) {
   for (int64_t base = 0;;) {
-    int64_t lanes = count - base;
-    if (may_fault && lanes > OSPREY_GPU_FAULT_CHUNK_MAX) lanes = OSPREY_GPU_FAULT_CHUNK_MAX;
+    int64_t lanes = osp_gpu_fault_chunk_lanes(count, base, may_fault != 0);
     dispatch->args[4].count = (uint64_t)lanes;
     dispatch->args[5].count = (uint64_t)base;
     dispatch->threads = sequential ? 1 : (uint64_t)lanes;
     int status = settled(osprey_gpu_device_dispatch(dispatch), out);
     if (status < 0) return failed_launch(dispatch->kernel, osp_io_error());
     if (status == 0) return 0;
-    if (*fault != OSPREY_GPU_NO_FAULT) {
-      uint32_t kind = *fault & UINT32_C(3);
-      return failed_launch(dispatch->kernel, fault_message(kind)) - (int32_t)kind;
+    if (osp_gpu_fault_faulted(*fault)) {
+      (void)failed_launch(dispatch->kernel, fault_message(osp_gpu_fault_kind_of(*fault)));
+      return (int32_t)osp_gpu_fault_refusal(*fault);
     }
     base += lanes;
     if (base == count) return status;

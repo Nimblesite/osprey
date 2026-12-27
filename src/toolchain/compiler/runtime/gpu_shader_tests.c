@@ -20,6 +20,8 @@
 #include "gpu_f64.metal"
 #include "gpu_math64.metal"
 #include "gpu_math_ext.metal"
+#include "gpu_fault_prelude.metal"
+#include "gpu_fault_rules_gen.h"
 #include "gpu_device_lib.metal"
 #include "gpu_quant_lib.metal"
 #include "gpu_test_words.h"
