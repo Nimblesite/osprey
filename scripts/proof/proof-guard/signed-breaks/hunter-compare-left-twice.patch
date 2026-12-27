@@ -9,7 +9,7 @@ index 7f90dfbc..aa2fbfd5 100644
 -        li.operand, ri.operand
 +        li.operand, li.operand
      ));
-+    let _ = ri;
++    drop(ri);
      Ok(Value::new(reg, LType::I1))
  }
  
