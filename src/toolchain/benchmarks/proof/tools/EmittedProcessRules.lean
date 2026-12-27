@@ -20,6 +20,7 @@
    TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
    tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
 import LlvmSubset
+import LlvmSubset.Words
 import EmittedProcessRt
 
 namespace EmittedProcessRules
@@ -28,64 +29,68 @@ open LlvmSubset
 /-- Run compiled function `index` of `EmittedProcessRt` on `args`; its return value. -/
 def run := runLeaf EmittedProcessRt.module
 
-/-! ### `osp_process_kill_outcome` -/
+/-! ### `osp_process_kill_outcome`: 0 when nothing of it runs any more, -1 for a dead handle, -2 when the platform refused -/
 
-/-- The exact result for every one of the eight flag combinations. -/
-theorem kill_outcome_exact (live running refused : Bool) :
-    run EmittedProcessRt.«osp_process_kill_outcome» [flag live, flag running, flag refused]
-      = .ok (.int (if live then (if running && refused then -2 else 0) else -1)) := by
-  cases live <;> cases running <;> cases refused <;> kernel_rfl
-
-/-- A released or never-issued handle is refused, whatever the other flags say. -/
+/-- If false: `killProcess` on a handle that is no longer live says anything but "no such process". -/
 theorem kill_dead_handle (running refused : Bool) :
-    run EmittedProcessRt.«osp_process_kill_outcome» [flag false, flag running, flag refused]
-      = .ok (.int (-1)) := by
+    run EmittedProcessRt.«osp_process_kill_outcome» [flag false, flag running, flag refused] = .ok (.int (-1)) := by
   cases running <;> cases refused <;> kernel_rfl
 
-/-- A process that already finished has nothing left to end: Success. -/
-theorem kill_after_exit (refused : Bool) :
-    run EmittedProcessRt.«osp_process_kill_outcome» [flag true, flag false, flag refused]
-      = .ok (.int 0) := by
-  cases refused <;> kernel_rfl
+/-- If false: a process that still runs, because the platform refused to end it, is reported as ended. Or a failure is reported
+    where nothing of the process is left. -/
+theorem kill_live_handle (running refused : Bool) :
+    run EmittedProcessRt.«osp_process_kill_outcome» [flag true, flag running, flag refused] =
+      .ok (.int (if running && refused then -2 else 0)) := by
+  cases running <;> cases refused <;> kernel_rfl
 
-theorem kill_running_ended : run EmittedProcessRt.«osp_process_kill_outcome» [flag true, flag true, flag false] = .ok (.int 0) := by kernel_rfl
-theorem kill_running_refused : run EmittedProcessRt.«osp_process_kill_outcome» [flag true, flag true, flag true] = .ok (.int (-2)) := by kernel_rfl
+/-! ### `osp_process_handle_live` (the number of the process that holds the slot, then the handle asked about) -/
 
-/-! ### `osp_process_handle_live` (occupant's number, then the handle asked about) -/
+/-- If false: a program is told that its own running process is gone. -/
+theorem live_own_handle {handle : Int} (word : IsInt handle) (issued : 0 < handle) :
+    run EmittedProcessRt.«osp_process_handle_live» [.int handle, .int handle] = .ok (flag true) := by
+  have holds : (intLt 0 (asSigned 64 handle) && intEq (asSigned 64 handle) (asSigned 64 handle)) = true := by
+    rw [show asSigned 64 handle = handle from kept word, (intLt_iff _ _).mpr issued, (intEq_iff _ _).mpr rfl]; rfl
+  rw [← holds]; run_leaf []
 
-theorem live_own_handle : run EmittedProcessRt.«osp_process_handle_live» [.int 1001, .int 1001] = .ok (.int 1) := by kernel_rfl
-theorem live_first_handle : run EmittedProcessRt.«osp_process_handle_live» [.int 1, .int 1] = .ok (.int 1) := by kernel_rfl
-/-- Handle 1001 was released and handle 2001 now holds slot 1: 1001 stays dead. -/
-theorem dead_after_slot_reuse : run EmittedProcessRt.«osp_process_handle_live» [.int 2001, .int 1001] = .ok (.int 0) := by kernel_rfl
-/-- A handle not yet issued is not live in a slot an older handle holds. -/
-theorem dead_before_issue : run EmittedProcessRt.«osp_process_handle_live» [.int 1001, .int 2001] = .ok (.int 0) := by kernel_rfl
-theorem dead_zero_handle : run EmittedProcessRt.«osp_process_handle_live» [.int 0, .int 0] = .ok (.int 0) := by kernel_rfl
-theorem dead_negative_handle : run EmittedProcessRt.«osp_process_handle_live» [.int (-5), .int (-5)] = .ok (.int 0) := by kernel_rfl
+/-- If false: a handle that was let go comes back to life when another process gets its slot, so a program kills a stranger. -/
+theorem dead_after_slot_reuse {holder handle : Int} (hr : IsInt holder) (hh : IsInt handle) (other : holder ≠ handle) :
+    run EmittedProcessRt.«osp_process_handle_live» [.int holder, .int handle] = .ok (flag false) := by
+  have fails : (intLt 0 (asSigned 64 handle) && intEq (asSigned 64 holder) (asSigned 64 handle)) = false := by
+    rw [same_word hr hh, decide_eq_false other, Bool.and_false]
+  rw [← fails]; run_leaf []
+
+/-- If false: zero or a negative number, which no process ever gets, passes for a handle. -/
+theorem dead_never_issued {handle : Int} (holder : Int) (word : IsInt handle) (never : handle ≤ 0) :
+    run EmittedProcessRt.«osp_process_handle_live» [.int holder, .int handle] = .ok (flag false) := by
+  have fails : (intLt 0 (asSigned 64 handle) && intEq (asSigned 64 holder) (asSigned 64 handle)) = false := by
+    rw [show asSigned 64 handle = handle from kept word, intLt_false (Int.not_lt.mpr never), Bool.false_and]
+  rw [← fails]; run_leaf []
 
 /-! ### `osp_process_record_freed` (uses left, then whether the record left the table) -/
 
-theorem freed_by_last_use : run EmittedProcessRt.«osp_process_record_freed» [.int 0, flag true] = .ok (.int 1) := by kernel_rfl
-theorem kept_while_used :
-    run EmittedProcessRt.«osp_process_record_freed» [.int 1, flag true] = .ok (.int 0) ∧
-    run EmittedProcessRt.«osp_process_record_freed» [.int 7, flag true] = .ok (.int 0) := by constructor <;> kernel_rfl
-theorem kept_in_table :
-    run EmittedProcessRt.«osp_process_record_freed» [.int 0, flag false] = .ok (.int 0) ∧
-    run EmittedProcessRt.«osp_process_record_freed» [.int 2, flag false] = .ok (.int 0) := by constructor <;> kernel_rfl
+/-- If false: a record stays in memory for ever once it left the table and its last use is over, or it is freed before that. -/
+theorem freed_by_last_use {uses : Int} (left : Bool) (word : IsInt uses) :
+    run EmittedProcessRt.«osp_process_record_freed» [.int uses, flag left] = .ok (flag (decide (left = true ∧ uses = 0))) := by
+  rw [Bool.decide_and, ← same_word word (by decide), Bool.decide_eq_true]; run_leaf []
 
-/-! ### `osp_guard_replace` & `osp_guard_has_room` -/
+/-! ### `osp_guard_replace` and `osp_guard_has_room`: the watchdog that ends the children when the program dies -/
 
-theorem replace_exact (connected peerGone : Bool) :
-    run EmittedProcessRt.«osp_guard_replace» [flag connected, flag peerGone]
-      = .ok (.int (if !connected || peerGone then 1 else 0)) := by cases connected <;> cases peerGone <;> kernel_rfl
-theorem live_watchdog_kept : run EmittedProcessRt.«osp_guard_replace» [flag true, flag false] = .ok (.int 0) := by kernel_rfl
-theorem room_below_capacity :
-    run EmittedProcessRt.«osp_guard_has_room» [.int 0, .int 4096] = .ok (.int 1) ∧
-    run EmittedProcessRt.«osp_guard_has_room» [.int 4095, .int 4096] = .ok (.int 1) := by constructor <;> kernel_rfl
-theorem full_table_refused :
-    run EmittedProcessRt.«osp_guard_has_room» [.int 4096, .int 4096] = .ok (.int 0) ∧
-    run EmittedProcessRt.«osp_guard_has_room» [.int 5000, .int 4096] = .ok (.int 0) := by constructor <;> kernel_rfl
+/-- If false: a watchdog that still answers is replaced, and losing its connection it ends every child of the program. Or
+    children run with no watchdog, because one that is gone, or was never there, is not replaced. -/
+theorem only_a_lost_watchdog_is_replaced (connected peerGone : Bool) :
+    run EmittedProcessRt.«osp_guard_replace» [flag connected, flag peerGone] =
+      .ok (flag (decide (connected = false ∨ peerGone = true))) := by
+  cases connected <;> cases peerGone <;> kernel_rfl
 
-/-! ### `osp_stdio_mode_kind` & `osp_capture_tail_more` [BUILTIN-PROCESS-SPAWN-ARGV] (#786) -/
+/-- If false: the watchdog writes a process group past the end of its table, or refuses one that it has room for. -/
+theorem room_every {count capacity : Int} (hn : IsInt count) (hc : IsInt capacity) :
+    run EmittedProcessRt.«osp_guard_has_room» [.int count, .int capacity] = .ok (flag (decide (count < capacity))) := by
+  rw [← less_word hn hc]; run_leaf []
+
+/-! ### `osp_stdio_mode_kind` [BUILTIN-PROCESS-SPAWN-ARGV] (#786)
+
+What one stream of a child opens: 0 a pipe to the program, 1 the null device, 2 a file to read, 3 a file to write, -1 nothing.
+Stream 0 is the child's input, 1 and 2 are its outputs. -/
 
 /-- The compiled code asks whether a word is negative by shifting its top bit down. -/
 private theorem top_bit (v : Int) :
@@ -153,8 +158,7 @@ private theorem zext_flag (b : Bool) : cast .zext (.int 1) (.int 32) (flag b) = 
 private theorem or_flags32 (a b : Bool) : binary .or 32 (flag a) (flag b) = .ok (flag (a || b)) := by
   cases a <;> cases b <;> kernel_rfl
 
-/-- Exact stdio dispatch for EVERY 64-bit stream and ALL 32 flag combos (#786). -/
-theorem stdio_mode_exact (stream : Int) (isPipe isNull reads writes hasPath : Bool) :
+private theorem stdio_answer (stream : Int) (isPipe isNull reads writes hasPath : Bool) :
     run EmittedProcessRt.«osp_stdio_mode_kind»
       [.int stream, flag isPipe, flag isNull, flag reads, flag writes, flag hasPath] =
       .ok (.int (if intLt 2 (unsigned 64 stream) then -1
@@ -177,128 +181,169 @@ theorem stdio_mode_exact (stream : Int) (isPipe isNull reads writes hasPath : Bo
   rw [code, out_of_range]
   cases (intLt (asSigned 64 stream) 0 || intLt (asSigned 64 2) (asSigned 64 stream)) <;> kernel_rfl
 
-/-- Any stream outside `0..2` (negative or `> 2`) is ALWAYS rejected as BAD (`-1`). -/
-theorem stdio_out_of_range_bad (stream : Int) (isPipe isNull reads writes hasPath : Bool)
-    (hoob : intLt 2 (unsigned 64 stream) = true) :
+/-- The same for a stream that a child has. -/
+private theorem stdio_known {stream : Int} (word : IsInt stream) (low : 0 ≤ stream) (high : stream ≤ 2)
+    (isPipe isNull reads writes hasPath : Bool) :
     run EmittedProcessRt.«osp_stdio_mode_kind»
       [.int stream, flag isPipe, flag isNull, flag reads, flag writes, flag hasPath] =
-      .ok (.int (-1)) := by
-  rw [stdio_mode_exact, hoob]; rfl
+      .ok (.int (if isNull then 1
+                 else if decide (stream = 0) then (if reads && hasPath then 2 else -1)
+                 else if isPipe then 0
+                 else if writes && hasPath then 3
+                 else -1)) := by
+  rw [stdio_answer, out_of_range, show asSigned 64 stream = stream from kept word, show asSigned 64 2 = 2 by kernel_rfl,
+    intLt_false (Int.not_lt.mpr low), intLt_false (Int.not_lt.mpr high),
+    show intEq stream 0 = decide (stream = 0) by rw [Bool.eq_iff_iff, decide_eq_true_iff]; exact intEq_iff _ _]
+  rfl
 
-/-- Stdin (`0`) NEVER accepts `"pipe"` or `>path` (unless `"null"` or `<path`). -/
-theorem stdio_stdin_rejects_pipe_and_write (isPipe writes hasPath : Bool) :
+/-- If false: a child is given a stream number that no child has. -/
+theorem stdio_no_other_stream {stream : Int} (isPipe isNull reads writes hasPath : Bool) (word : IsInt stream)
+    (outside : stream < 0 ∨ 2 < stream) :
     run EmittedProcessRt.«osp_stdio_mode_kind»
-      [.int 0, flag isPipe, flag false, flag false, flag writes, flag hasPath] =
-      .ok (.int (-1)) := by
-  cases isPipe <;> cases writes <;> cases hasPath <;> kernel_rfl
+      [.int stream, flag isPipe, flag isNull, flag reads, flag writes, flag hasPath] = .ok (.int (-1)) := by
+  have refused : (intLt stream 0 || intLt 2 stream) = true := by
+    rw [Bool.or_eq_true, intLt_iff, intLt_iff]; exact outside
+  rw [stdio_answer, out_of_range, show asSigned 64 stream = stream from kept word, show asSigned 64 2 = 2 by kernel_rfl, refused]
+  rfl
 
-/-- Bare `<` or `>` without a path (`hasPath = false`) is ALWAYS rejected on every stream. -/
-theorem stdio_empty_path_rejected (stream : Int) (reads writes : Bool) :
+/-- If false: `"null"` on one of the three streams opens something else than the null device. -/
+theorem stdio_null {stream : Int} (isPipe reads writes hasPath : Bool) (word : IsInt stream) (low : 0 ≤ stream)
+    (high : stream ≤ 2) :
     run EmittedProcessRt.«osp_stdio_mode_kind»
-      [.int stream, flag false, flag false, flag reads, flag writes, flag false] =
-      .ok (.int (-1)) := by
-  rw [stdio_mode_exact]
-  cases intLt 2 (unsigned 64 stream) <;> cases intEq (asSigned 64 stream) 0 <;>
-    cases reads <;> cases writes <;> rfl
+      [.int stream, flag isPipe, flag true, flag reads, flag writes, flag hasPath] = .ok (.int 1) := by
+  rw [stdio_known word low high]; rfl
 
-/-- For EVERY `taken`, `cap`, and `ready`, `osp_capture_tail_more` continues
-    iff `ready` holds and `taken < cap` as signed 64-bit integers. -/
-theorem capture_tail_more_exact (taken cap : Int) (ready : Bool) :
-    run EmittedProcessRt.«osp_capture_tail_more» [.int taken, .int cap, flag ready] =
-      .ok (.int (if ready && intLt (asSigned 64 taken) (asSigned 64 cap) then 1 else 0)) := by
+/-- If false: a child reads its input from something else than a named file, say from a pipe that nobody fills, so it waits for
+    ever, or from a file that it was told to write. -/
+theorem stdio_input_only_reads (isPipe reads writes hasPath : Bool) :
+    run EmittedProcessRt.«osp_stdio_mode_kind»
+      [.int 0, flag isPipe, flag false, flag reads, flag writes, flag hasPath] =
+      .ok (.int (if reads && hasPath then 2 else -1)) := by
+  rw [stdio_known (by decide) (by decide) (by decide)]; rfl
+
+/-- If false: an output that is asked to reach the program goes elsewhere. -/
+theorem stdio_output_pipe {stream : Int} (reads writes hasPath : Bool) (word : IsInt stream) (low : 1 ≤ stream)
+    (high : stream ≤ 2) :
+    run EmittedProcessRt.«osp_stdio_mode_kind»
+      [.int stream, flag true, flag false, flag reads, flag writes, flag hasPath] = .ok (.int 0) := by
+  rw [stdio_known word (Int.le_trans (by decide) low) high, decide_eq_false fun is => absurd (is ▸ low) (by decide)]; rfl
+
+/-- If false: an output overwrites a file that the child was told to read, or goes to a file with no name. -/
+theorem stdio_output_only_writes {stream : Int} (reads writes hasPath : Bool) (word : IsInt stream) (low : 1 ≤ stream)
+    (high : stream ≤ 2) :
+    run EmittedProcessRt.«osp_stdio_mode_kind»
+      [.int stream, flag false, flag false, flag reads, flag writes, flag hasPath] =
+      .ok (.int (if writes && hasPath then 3 else -1)) := by
+  rw [stdio_known word (Int.le_trans (by decide) low) high, decide_eq_false fun is => absurd (is ▸ low) (by decide)]; rfl
+
+/-! ### `osp_capture_tail_more`: whether to read on once the child has ended (#786) -/
+
+/-- If false: output that is waiting, and that there is room for, is lost. -/
+theorem capture_tail_takes_the_rest {taken cap : Int} (ht : IsInt taken) (hc : IsInt cap) (room : taken < cap) :
+    run EmittedProcessRt.«osp_capture_tail_more» [.int taken, .int cap, flag true] = .ok (flag true) := by
+  have holds : (true && intLt (asSigned 64 taken) (asSigned 64 cap)) = true := by
+    rw [less_word ht hc, decide_eq_true room]; rfl
+  refine Eq.trans ?_ (congrArg (Except.ok ∘ flag) holds)
   run_leaf []
 
-/-- Reaching `cap` ALWAYS stops the tail drain (bounded even if a grandchild writes forever). -/
-theorem capture_tail_stops_at_cap (taken cap : Int) (ready : Bool)
-    (hdone : intLt (asSigned 64 taken) (asSigned 64 cap) = false) :
-    run EmittedProcessRt.«osp_capture_tail_more» [.int taken, .int cap, flag ready] =
-      .ok (.int 0) := by
-  rw [capture_tail_more_exact, hdone]; cases ready <;> rfl
+/-- If false: a grandchild that writes for ever keeps the program reading for ever, and its memory grows past the cap. -/
+theorem capture_tail_stops_at_cap {taken cap : Int} (ready : Bool) (ht : IsInt taken) (hc : IsInt cap) (full : cap ≤ taken) :
+    run EmittedProcessRt.«osp_capture_tail_more» [.int taken, .int cap, flag ready] = .ok (flag false) := by
+  have fails : (ready && intLt (asSigned 64 taken) (asSigned 64 cap)) = false := by
+    rw [less_word ht hc, decide_eq_false (Int.not_lt.mpr full), Bool.and_false]
+  rw [← fails]; run_leaf []
 
-/-- An unready pipe ALWAYS stops the tail drain immediately without blocking. -/
+/-- If false: the program waits on a pipe with nothing in it. -/
 theorem capture_tail_stops_when_unready (taken cap : Int) :
-    run EmittedProcessRt.«osp_capture_tail_more» [.int taken, .int cap, flag false] =
-      .ok (.int 0) :=
-  capture_tail_more_exact taken cap false
+    run EmittedProcessRt.«osp_capture_tail_more» [.int taken, .int cap, flag false] = .ok (flag false) := by
+  rw [show false = (false && intLt (asSigned 64 taken) (asSigned 64 cap)) from rfl]; run_leaf []
 
-/-! ### `osp_tree_should_add`, `osp_tree_freeze_more`, `osp_process_reap_action` (#787) -/
+/-! ### `osp_tree_should_add` and `osp_tree_freeze_more`: stopping a child with all that it started (#787) -/
 
-/-- Exact membership decision for ALL 16 flag combinations of `osp_tree_should_add`. -/
-theorem tree_should_add_exact (groupIn parentIn isSelf already : Bool) :
-    run EmittedProcessRt.«osp_tree_should_add»
-      [flag groupIn, flag parentIn, flag isSelf, flag already] =
-      .ok (.int (if (groupIn || parentIn) && !isSelf && !already then 1 else 0)) := by
-  cases groupIn <;> cases parentIn <;> cases isSelf <;> cases already <;> kernel_rfl
-
-/-- The tree freeze NEVER adds its own process (cannot SIGSTOP/SIGKILL self). -/
+/-- If false: the program stops or kills itself together with its child. -/
 theorem tree_never_adds_self (groupIn parentIn already : Bool) :
-    run EmittedProcessRt.«osp_tree_should_add»
-      [flag groupIn, flag parentIn, flag true, flag already] = .ok (.int 0) := by
+    run EmittedProcessRt.«osp_tree_should_add» [flag groupIn, flag parentIn, flag true, flag already] = .ok (flag false) := by
   cases groupIn <;> cases parentIn <;> cases already <;> kernel_rfl
 
-/-- Already-recorded members are NEVER added again (guarantees monotone set growth). -/
+/-- If false: a process is written down twice, so the list grows with every look and never settles. -/
 theorem tree_never_adds_duplicate (groupIn parentIn isSelf : Bool) :
-    run EmittedProcessRt.«osp_tree_should_add»
-      [flag groupIn, flag parentIn, flag isSelf, flag true] = .ok (.int 0) := by
+    run EmittedProcessRt.«osp_tree_should_add» [flag groupIn, flag parentIn, flag isSelf, flag true] = .ok (flag false) := by
   cases groupIn <;> cases parentIn <;> cases isSelf <;> kernel_rfl
 
-/-- Unrelated processes (neither in the group nor a descendant of the set) are NEVER added. -/
+/-- If false: a process that has nothing to do with the child is killed with it. -/
 theorem tree_never_adds_unrelated (isSelf already : Bool) :
-    run EmittedProcessRt.«osp_tree_should_add»
-      [flag false, flag false, flag isSelf, flag already] = .ok (.int 0) := by
+    run EmittedProcessRt.«osp_tree_should_add» [flag false, flag false, flag isSelf, flag already] = .ok (flag false) := by
   cases isSelf <;> cases already <;> kernel_rfl
 
-/-- Catches BOTH a descendant that left the group (`setsid`/`setpgid`) via its parent
-    AND an orphan whose `setsid` parent exited via its group. -/
-theorem tree_catches_escaped_and_orphan :
-    run EmittedProcessRt.«osp_tree_should_add» [flag false, flag true, flag false, flag false] = .ok (.int 1) ∧
-    run EmittedProcessRt.«osp_tree_should_add» [flag true, flag false, flag false, flag false] = .ok (.int 1) := by
-  constructor <;> kernel_rfl
+/-- If false: a process that the child started outlives it: one that left the group but still has its parent, or an orphan that
+    is only in the group. -/
+theorem tree_catches_every_relative (groupIn parentIn : Bool) (relative : groupIn = true ∨ parentIn = true) :
+    run EmittedProcessRt.«osp_tree_should_add» [flag groupIn, flag parentIn, flag false, flag false] = .ok (flag true) := by
+  cases groupIn <;> cases parentIn <;> first | exact absurd relative (by decide) | kernel_rfl
 
-/-- For EVERY `grew`, `round`, and `maxRounds`, tree freeze takes another snapshot
-    iff the prior round grew and `round < maxRounds`. -/
-theorem tree_freeze_more_exact (grew : Bool) (round maxRounds : Int) :
-    run EmittedProcessRt.«osp_tree_freeze_more» [flag grew, .int round, .int maxRounds] =
-      .ok (.int (if grew && intLt (asSigned 64 round) (asSigned 64 maxRounds) then 1 else 0)) := by
+/-- If false: the program stops looking while it still finds new processes, and has looks left. -/
+theorem tree_freeze_looks_again {round maxRounds : Int} (hr : IsInt round) (hm : IsInt maxRounds) (left : round < maxRounds) :
+    run EmittedProcessRt.«osp_tree_freeze_more» [flag true, .int round, .int maxRounds] = .ok (flag true) := by
+  have holds : (true && intLt (asSigned 64 round) (asSigned 64 maxRounds)) = true := by
+    rw [less_word hr hm, decide_eq_true left]; rfl
+  refine Eq.trans ?_ (congrArg (Except.ok ∘ flag) holds)
   run_leaf []
 
-/-- Reaching `maxRounds` ALWAYS terminates the freeze loop. -/
-theorem tree_freeze_terminates_at_bound (grew : Bool) (round maxRounds : Int)
-    (hdone : intLt (asSigned 64 round) (asSigned 64 maxRounds) = false) :
-    run EmittedProcessRt.«osp_tree_freeze_more» [flag grew, .int round, .int maxRounds] =
-      .ok (.int 0) := by
-  rw [tree_freeze_more_exact, hdone]; cases grew <;> rfl
+/-- If false: a child that starts processes faster than they are found keeps the program looking for ever. -/
+theorem tree_freeze_ends {round maxRounds : Int} (grew : Bool) (hr : IsInt round) (hm : IsInt maxRounds)
+    (done : maxRounds ≤ round) :
+    run EmittedProcessRt.«osp_tree_freeze_more» [flag grew, .int round, .int maxRounds] = .ok (flag false) := by
+  have fails : (grew && intLt (asSigned 64 round) (asSigned 64 maxRounds)) = false := by
+    rw [less_word hr hm, decide_eq_false (Int.not_lt.mpr done), Bool.and_false]
+  rw [← fails]; run_leaf []
 
-/-- A snapshot that added nothing (`grew = false`) ALWAYS stops immediately. -/
-theorem tree_freeze_stops_at_fixpoint (round maxRounds : Int) :
-    run EmittedProcessRt.«osp_tree_freeze_more» [flag false, .int round, .int maxRounds] =
-      .ok (.int 0) :=
-  tree_freeze_more_exact false round maxRounds
+/-- If false: the program looks again after a look that found nothing new. -/
+theorem tree_freeze_settles (round maxRounds : Int) :
+    run EmittedProcessRt.«osp_tree_freeze_more» [flag false, .int round, .int maxRounds] = .ok (flag false) := by
+  rw [show false = (false && intLt (asSigned 64 round) (asSigned 64 maxRounds)) from rfl]; run_leaf []
 
-/-- What a single look at a process leads to, for EVERY answer `waitid` can
-    give: a leader that exited has its group killed and is then reaped (2), one
-    the host already reaped is only waited for (1), and nothing else is touched (0). -/
-theorem reap_action_exact (look : Int) :
+/-! ### `osp_process_reap_action` (what a look at the child said: 1 it has ended, 0 it runs, negative the host took it already)
+
+2 is "kill what is left of its group, then take its exit code", 1 is "take its exit code", 0 is "leave it". -/
+
+private theorem reap_answer (look : Int) :
     run EmittedProcessRt.«osp_process_reap_action» [.int look] =
       .ok (.int (if intEq (asSigned 64 look) 1 then 2 else if intLt (asSigned 64 look) 0 then 1 else 0)) := by
   run_leaf [top_bit look]
 
-/-- A leader that is still running is left alone, whatever other answer `waitid` gave. -/
-theorem reap_action_nonneg_not_one_none (look : Int) (some' : 0 ≤ asSigned 64 look) (other : asSigned 64 look ≠ 1) :
-    run EmittedProcessRt.«osp_process_reap_action» [.int look] = .ok (.int 0) := by
-  have notOne : intEq (asSigned 64 look) 1 = false := by
-    cases h : intEq (asSigned 64 look) 1
-    · rfl
-    · exact absurd ((intEq_iff _ _).mp h) other
-  have notNeg : intLt (asSigned 64 look) 0 = false := by
-    cases h : intLt (asSigned 64 look) 0
-    · rfl
-    · exact absurd ((intLt_iff _ _).mp h) (Int.not_lt.mpr some')
-  rw [reap_action_exact, notOne, notNeg]
+/-- If false: a group is killed whose leader was not seen to end. Its number may belong to a stranger by then. Or the
+    processes that an ended child left behind go on. -/
+theorem reap_kills_only_the_ended {look : Int} (word : IsInt look) :
+    run EmittedProcessRt.«osp_process_reap_action» [.int look] = .ok (.int 2) ↔ look = 1 := by
+  rw [reap_answer, show asSigned 64 look = look from kept word]
+  by_cases ended : look = 1
+  · rw [(intEq_iff _ _).mpr ended]; exact ⟨fun _ => ended, fun _ => rfl⟩
+  · rw [show intEq look 1 = false by
+      cases h : intEq look 1
+      · rfl
+      · exact absurd ((intEq_iff _ _).mp h) ended]
+    refine ⟨fun h => ?_, fun is => absurd is ended⟩
+    revert h
+    cases intLt look 0 <;> exact nofun
+
+/-- If false: a child that the host already took is waited for no more, so the program never learns that it ended. -/
+theorem reap_waits_for_the_taken {look : Int} (word : IsInt look) (taken : look < 0) :
+    run EmittedProcessRt.«osp_process_reap_action» [.int look] = .ok (.int 1) := by
+  rw [reap_answer, show asSigned 64 look = look from kept word, (intLt_iff _ _).mpr taken,
+    show intEq look 1 = false by
+      cases h : intEq look 1
+      · rfl
+      · exact absurd ((intEq_iff _ _).mp h ▸ taken) (by decide)]
   rfl
 
-theorem reap_action_seen_exit : run EmittedProcessRt.«osp_process_reap_action» [.int 1] = .ok (.int 2) := by kernel_rfl
-theorem reap_action_running_never_reaped : run EmittedProcessRt.«osp_process_reap_action» [.int 0] = .ok (.int 0) := by kernel_rfl
-theorem reap_action_host_reaped_no_kill : run EmittedProcessRt.«osp_process_reap_action» [.int (-1)] = .ok (.int 1) := by kernel_rfl
+/-- If false: a child that still runs is killed or waited for. -/
+theorem reap_leaves_the_running {look : Int} (word : IsInt look) (runs : 0 ≤ look) (other : look ≠ 1) :
+    run EmittedProcessRt.«osp_process_reap_action» [.int look] = .ok (.int 0) := by
+  rw [reap_answer, show asSigned 64 look = look from kept word, intLt_false (Int.not_lt.mpr runs),
+    show intEq look 1 = false by
+      cases h : intEq look 1
+      · rfl
+      · exact absurd ((intEq_iff _ _).mp h) other]
+  rfl
 
 end EmittedProcessRules

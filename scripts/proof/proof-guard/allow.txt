@@ -99,8 +99,6 @@ docs/specs/compiler/0018-MemoryManagement.md | The Lean theorems about the LLVM 
 docs/specs/compiler/0018-MemoryManagement.md | #theorems-about-emitted-code-ir-lean-emitted | a link beside the sentence that says it is explanatory
 docs/specs/language/0011-LightweightFibersAndConcurrency.md | **The holder count is tested, not proven.** | says that it is not proven
 docs/specs/language/0011-LightweightFibersAndConcurrency.md | Those theorems are explanatory | says that they are explanatory
-docs/specs/runtime/0012-Built-InFunctions.md | The Lean theorems about them ([IR-LEAN-HOST-RULES]) are explanatory | says that they are explanatory
-docs/specs/runtime/0012-Built-InFunctions.md | The Lean theorems about them ([IR-LEAN-PROCESS-RULES]) are | says that they are explanatory
 docs/specs/tooling/Overwatch.md | 3 lines | a section that opens by saying its theorems are explanatory
 src/osprey/packages/overwatch/README.md | checks the explanatory theorems about | says that they are explanatory
 src/toolchain/website/src/_includes/proof-trace.njk | 1 lines | the warning that the example is explanatory
