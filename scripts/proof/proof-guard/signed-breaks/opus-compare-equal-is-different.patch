@@ -1,0 +1,15 @@
+diff --git a/src/toolchain/crates/osprey-codegen/src/expr/operators.rs b/src/toolchain/crates/osprey-codegen/src/expr/operators.rs
+index 7f90dfbc..cc194773 100644
+--- a/src/toolchain/crates/osprey-codegen/src/expr/operators.rs
++++ b/src/toolchain/crates/osprey-codegen/src/expr/operators.rs
+@@ -178,8 +178,8 @@ fn gen_str_concat(cg: &mut Codegen, l: Value, r: Value) -> Result<Value> {
+ /// integer and string comparisons use signed `icmp` codes.
+ fn cmp_code(op: &str, float: bool) -> &'static str {
+     match (op, float) {
+-        ("==", false) => "eq",
+-        ("!=", false) => "ne",
++        ("==", false) => "ne",
++        ("!=", false) => "eq",
+         ("<", false) => "slt",
+         ("<=", false) => "sle",
+         (">", false) => "sgt",
