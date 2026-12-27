@@ -1,0 +1,26 @@
+# One wrong step on each line: `name | sed program` on src/toolchain/compiler/runtime/channel_rules.lean.
+# scripts/proof/source-breaks.sh plants each and ChannelRulesProofs.lean has to fail.
+capacity-zero            | s/^  capacity >= 1 && capacity <= capacityMax/  capacity >= 0 \&\& capacity <= capacityMax/
+capacity-unbounded       | s/^  capacity >= 1 && capacity <= capacityMax/  capacity >= 1/
+capacity-past-int        | s/^def capacityMax : Int64 := 2147483647/def capacityMax : Int64 := 2147483648/
+bytes-too-few            | s/^  capacity \* 8/  capacity * 4/
+bytes-one-short          | s/^  capacity \* 8/  capacity * 8 - 1/
+put-into-full            | s/^  count < capacity/  count <= capacity/
+put-refused-with-room    | s/^  count < capacity/  count + 1 < capacity/
+put-always               | s/^  count < capacity/  true/
+take-from-empty          | s/^  count > 0/  count >= 0/
+take-refused-last        | s/^  count > 0/  count > 1/
+slot-never-wraps         | s/^  if next >= capacity then 0 else next/  next/
+slot-wraps-late          | s/^  if next >= capacity then 0 else next/  if next > capacity then 0 else next/
+slot-wraps-to-one        | s/^  if next >= capacity then 0 else next/  if next >= capacity then 1 else next/
+slot-stays               | s/^  let next := slot \+ 1/  let next := slot/
+slot-skips               | s/^  let next := slot \+ 1/  let next := slot + 2/
+tail-stays-on-put        | s/^  if hasRoom count capacity then slotAfter tail capacity else tail/  tail/
+tail-moves-when-full     | s/^  if hasRoom count capacity then slotAfter tail capacity else tail/  slotAfter tail capacity/
+count-stays-on-put       | s/^  if hasRoom count capacity then count \+ 1 else count/  count/
+count-grows-when-full    | s/^  if hasRoom count capacity then count \+ 1 else count/  count + 1/
+count-jumps-on-put       | s/^  if hasRoom count capacity then count \+ 1 else count/  if hasRoom count capacity then count + 2 else count/
+head-stays-on-take       | s/^  if hasValue count then slotAfter head capacity else head/  head/
+head-moves-when-empty    | s/^  if hasValue count then slotAfter head capacity else head/  slotAfter head capacity/
+count-stays-on-take      | s/^  if hasValue count then count - 1 else count/  count/
+count-falls-when-empty   | s/^  if hasValue count then count - 1 else count/  count - 1/
