@@ -12,20 +12,30 @@
 // It is deliberately a script, not a new CI job: it runs inside `make lint` and
 // inside the already-required "Build, Format & Analyse" job, so it blocks a
 // merge without changing the pinned required-check list.
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const MAKEFILE = 'Makefile'
 
 // GNU make resolves includes from the invocation directory. Follow every
 // fragment so splitting recipes cannot hide an unguarded node invocation.
+// A fragment that a rule of the including file writes (`$(STAMP): ...`, then
+// `include $(STAMP)`) is read where make has written it already.
 const readMakefiles = (file, seen = new Set()) => {
   const path = resolve(file)
   if (seen.has(path)) return ''
   seen.add(path)
-  return readFileSync(path, 'utf8').split('\n').map((line) => {
+  const text = readFileSync(path, 'utf8')
+  const included = (name) => {
+    const variable = name.match(/^\$\((\w+)\)$/)?.[1]
+    if (variable === undefined) return readMakefiles(name, seen)
+    const value = text.match(new RegExp(`^${variable} := (\\S+)$`, 'm'))?.[1]
+    if (value === undefined || !text.includes(`\n${name}: `)) throw new Error(`${file}: no rule writes the included ${name}`)
+    return existsSync(value) ? readMakefiles(value, seen) : ''
+  }
+  return text.split('\n').map((line) => {
     const include = line.match(/^include\s+(.+)$/)
-    return include ? include[1].trim().split(/\s+/).map((child) => readMakefiles(child, seen)).join('\n') : line
+    return include ? include[1].trim().split(/\s+/).map(included).join('\n') : line
   }).join('\n')
 }
 

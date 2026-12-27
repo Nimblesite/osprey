@@ -45,6 +45,7 @@ function pollsStandard(memory: ArrayBuffer | undefined, subscriptions: unknown, 
 }
 
 /** Whether `name` called with `args` names a standard stream. */
+// overwatch:ignore the names are calls of WASI preview1 that name a descriptor in another place than the first argument, or in none
 function refused(name: string, args: unknown[], memory: () => ArrayBuffer | undefined): boolean {
   // Windows uvwasi returns ENOSYS before checking the descriptor. Workspace guests have no descriptors.
   if (name === "fd_fdstat_set_flags") return true;
