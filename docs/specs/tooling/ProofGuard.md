@@ -14,6 +14,8 @@ A theorem that wants to count has a line in the comment right above it that star
 
 **Correct by construction is the most valuable kind of proof. A proof of the code really emitted comes second.**
 
+**Always ask: can the shipped code be generated from what this proves?** If not, name what stops it, such as a lock or a system call; a proof with no such reason is probably worthless and goes.
+
 ## Aim [PROOF-GUARD-AIM]
 
 **Status:** implemented in [`scripts/proof/proof-guard.sh`](../../../scripts/proof/proof-guard.sh) and [`Audit.lean`](../../../scripts/proof/proof-guard/Audit.lean), and required in CI. The same guard sits in every Nimblesite repository.
@@ -89,7 +91,7 @@ The first three pass the tool. A signed one is promoted, and so is a helper of a
 - A file with that note holds no promoted theorem, apart from helpers. Take the note off, or move the theorem out. So a file never mixes the two.
 - A `source` file and a `tool` hold no theorem at all.
 
-An explanatory proof may stay as a design goal. No score counts it, and no document may cite it as evidence.
+An explanatory proof may stay as a design goal. No score counts it, and no document may cite it as evidence. It has to be more correct than the code, showing what the code should do: when the two differ, suspect the code first and log the bug. One that is no better than the code, or mirrors it, goes.
 
 How it finds out:
 
