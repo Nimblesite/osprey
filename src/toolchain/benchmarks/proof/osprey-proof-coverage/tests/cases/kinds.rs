@@ -66,7 +66,7 @@ fn breaks() -> String {
         ("onlyALemma", "not_about_the_code"),
     ]);
     let still_true = noticed(&[("emptyTheorem", "empty")]).replace("false", "true");
-    let missed = noticed(&[("oneBreakMissed", "keeps")]).replace("at-3\tfalse", "at-3\ttrue");
+    let missed = noticed(&[("oneBreakMissed", "keeps")]).replace("at-23456\tfalse", "at-23456\ttrue");
     made_false + &still_true + &missed
 }
 
@@ -122,7 +122,7 @@ fn generated_code_counts_when_it_runs_and_no_break_of_it_goes_unnoticed() {
     for (name, why) in [
         ("uncalled", "nothing calls it"),
         ("emptyTheorem", "no theorem is false when it is broken (everywhere)"),
-        ("oneBreakMissed", "no theorem is false when it is broken (at-3)"),
+        ("oneBreakMissed", "no theorem is false when it is broken (at-23456)"),
         ("onlyALemma", "no theorem is false when it is broken (everywhere)"),
     ] {
         assert_eq!(function(&report, name), (1, Vec::new()), "{name}");

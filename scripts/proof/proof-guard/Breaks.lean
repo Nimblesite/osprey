@@ -20,7 +20,7 @@ namespace Breaks
 class Sampled (α : Type) where
   pick : Nat → α
 
-def ints : Array Int := #[5, 3, 0, 1, -1, 2, 4, 7, 8, -5, 16, 40, 100, 1000, 9223372036854775807, -9223372036854775808]
+def ints : Array Int := #[5, 23456, 0, 1, -1, 2, 3, 4, 7, 8, -5, 16, 40, 100, 1000, 9223372036854775807, -9223372036854775808]
 
 /-- A different, repeatable number for each `i` of a sample. -/
 def mixed (seed i : Nat) : Nat :=

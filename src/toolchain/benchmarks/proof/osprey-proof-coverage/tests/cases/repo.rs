@@ -144,7 +144,7 @@ const IR_LEAN_ROWS: &str =
 /// Every way of breaking `add` made its theorem false.
 const BROKEN: &str = "add\teverywhere\tfalse\tadd_ok\tadd n is n + 1
 add\tat-5\tfalse\tadd_ok\tadd n is n + 1
-add\tat-3\tfalse\tadd_ok\tadd n is n + 1
+add\tat-23456\tfalse\tadd_ok\tadd n is n + 1
 add\tat-1\tfalse\tadd_ok\tadd n is n + 1
 ";
 
@@ -539,11 +539,11 @@ fn a_proof_counts_only_when_every_break_of_the_code_makes_it_false() {
     assert_eq!(field(&report, "verified_lines"), 3);
     assert!(printed.contains("What is proven, and no more:\n  add: add n is n + 1\n"), "{printed}");
     let file = "target/proof/breaks/runtime-gate.txt";
-    let unnoticed = BROKEN.replace("at-3\tfalse", "at-3\ttrue");
+    let unnoticed = BROKEN.replace("at-23456\tfalse", "at-23456\ttrue");
     let undecided = BROKEN.replace("at-5\tfalse", "at-5\tundecidable");
     let other = BROKEN.replace("add\tat-1", "unproved\tat-1");
     for (text, how) in [
-        (unnoticed.as_str(), "at-3"),
+        (unnoticed.as_str(), "at-23456"),
         (undecided.as_str(), "at-5"),
         (other.as_str(), "at-1"),
         ("", "everywhere"),

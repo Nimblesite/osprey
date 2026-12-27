@@ -14,8 +14,9 @@ use std::path::Path;
 /// Where the answers are: `<Proofs>.txt`, `definition<TAB>break<TAB>answer<TAB>theorem<TAB>statement`.
 pub const BREAK_DIR: &str = "target/proof/breaks";
 
-/// The inputs at which one break changes only a single answer.
-pub(crate) const POINTS: [u32; 3] = [5, 3, 1];
+/// The inputs at which one break changes only a single answer: two that a rule
+/// often turns on, and an ordinary one that no proof of chosen inputs picks.
+pub(crate) const POINTS: [u32; 3] = [5, 23456, 1];
 
 /// One broken copy of a Lean source file.
 #[derive(Debug, Clone, PartialEq, Eq)]
