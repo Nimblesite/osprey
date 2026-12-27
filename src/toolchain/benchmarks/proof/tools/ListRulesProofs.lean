@@ -27,29 +27,39 @@ open Int64Facts
 private theorem two : (2 : Int64).toInt = 2 := by decide
 private theorem leaf : (32 : Int64).toInt = 32 := by decide
 
-/-- Sharing leaves no right to write, whatever was owned. -/
+/-- If false: a list two parts of a program hold is still written in place, so one sees its list change under it.
+
+    Sharing leaves no right to write, whatever was owned. -/
 theorem share_owns_nothing (own : Int64) : ownAfterShare own = 0 := rfl
 
+/-- If false: a later append writes into a leaf another list still uses, or copies a leaf it could have filled. -/
 theorem append_owns (wasEmpty tailFull : Bool) :
     ownAfterAppend wasEmpty tailFull = if wasEmpty || tailFull then 3 else 2 := rfl
 
+/-- If false: a later prepend writes into a leaf another list still uses, or copies a leaf it could have filled. -/
 theorem prepend_owns (wasEmpty intoTail : Bool) :
     ownAfterPrepend wasEmpty intoTail = if wasEmpty then 3 else if intoTail then 2 else 1 := rfl
 
-/-- The tail is written in place only by the list's maker, on the same kind of non-byte
+/-- If false: appending changes a list somebody else still holds, or writes past the end of its last leaf.
+
+    The tail is written in place only by the list's maker, on the same kind of non-byte
     list, when the tail is owned and has a free slot. -/
 theorem fill_tail_iff (sameMade sameKind notBytes : Bool) (own tailCount : Int64) :
     canFillTail sameMade sameKind notBytes own tailCount = true ↔
       sameMade = true ∧ sameKind = true ∧ notBytes = true ∧ 2 ≤ own.toInt ∧ tailCount.toInt < 32 := by
   simp [canFillTail, ownTail, branch, Int64.le_iff_toInt_le, Int64.lt_iff_toInt_lt, two, leaf, and_assoc]
 
-/-- A full tail is hung on the tree only when the whole right spine is owned. -/
+/-- If false: appending changes the tree of a list somebody else still holds.
+
+    A full tail is hung on the tree only when the whole right spine is owned. -/
 theorem append_chunk_iff (sameMade sameKind notBytes : Bool) (own tailCount : Int64) :
     canAppendChunk sameMade sameKind notBytes own tailCount = true ↔
       sameMade = true ∧ sameKind = true ∧ notBytes = true ∧ own = 3 ∧ tailCount = 32 := by
   simp [canAppendChunk, ownSpine, branch, and_assoc]
 
-/-- The front leaf is written in place only when it is owned: as the tail when it is the
+/-- If false: prepending changes a list somebody else still holds, or writes where there is no room.
+
+    The front leaf is written in place only when it is owned: as the tail when it is the
     tail, as the front otherwise. -/
 theorem fill_front_iff (sameMade sameKind notBytes : Bool) (own : Int64)
     (hasFrontRoom frontIsTail : Bool) :
@@ -59,7 +69,9 @@ theorem fill_front_iff (sameMade sameKind notBytes : Bool) (own : Int64)
   cases frontIsTail <;>
     simp [canFillFront, ownTail, ownFront, Int64.le_iff_toInt_le, two, and_assoc]
 
-/-- A flat list's slot `len` is written in place only by the owner of the whole list, and
+/-- If false: appending writes past the end of the list's memory, or changes a list somebody else holds.
+
+    A flat list's slot `len` is written in place only by the owner of the whole list, and
     only inside its capacity. -/
 theorem fill_flat_iff (sameMade isScalar isFlat : Bool) (own len cap : Int64) :
     canFillFlat sameMade isScalar isFlat own len cap = true ↔
@@ -67,7 +79,9 @@ theorem fill_flat_iff (sameMade isScalar isFlat : Bool) (own len cap : Int64) :
         0 ≤ len.toInt ∧ len.toInt < cap.toInt := by
   simp [canFillFlat, ownSpine, Int64.le_iff_toInt_le, Int64.lt_iff_toInt_lt, zero_toInt, and_assoc]
 
-/-- The start of a flat list moves in place only for its owner, and stays inside it. -/
+/-- If false: dropping elements moves the start of a list past its end, or changes a list somebody else holds.
+
+    The start of a flat list moves in place only for its owner, and stays inside it. -/
 theorem drop_flat_iff (sameMade isScalar isFlat : Bool) (own n len : Int64) :
     canDropFlatInPlace sameMade isScalar isFlat own n len = true ↔
       sameMade = true ∧ isScalar = true ∧ isFlat = true ∧ own = 3 ∧
@@ -75,7 +89,9 @@ theorem drop_flat_iff (sameMade isScalar isFlat : Bool) (own n len : Int64) :
   simp [canDropFlatInPlace, ownSpine, Int64.le_iff_toInt_le, Int64.lt_iff_toInt_lt, zero_toInt,
     and_assoc]
 
-/-- After a share, no rule allows a write in place. -/
+/-- If false: after a list is shared, one holder's append changes what the other holder reads.
+
+    After a share, no rule allows a write in place. -/
 theorem share_revokes_every_write (own : Int64) (a b c d e : Bool) (m n k j : Int64) :
     canFillTail a b c (ownAfterShare own) m = false ∧
     canAppendChunk a b c (ownAfterShare own) m = false ∧
@@ -93,7 +109,9 @@ theorem share_revokes_every_write (own : Int64) (a b c d e : Bool) (m n k j : In
   · simp [canDropFlatInPlace, none]
   · simp [canConcatFlatInPlace, none]
 
-/-- A list that this owner did not make is never written in place: every rule refuses
+/-- If false: a function that was only lent a list changes its caller's list.
+
+    A list that this owner did not make is never written in place: every rule refuses
     when `sameMade` is false, whatever else it is told. This is what keeps a list that
     somebody else still holds unchanged. -/
 theorem stranger_never_writes (b c d e : Bool) (own m n k j : Int64) :
@@ -111,7 +129,9 @@ theorem stranger_never_writes (b c d e : Bool) (own m n k j : Int64) :
   · simp [canDropFlatInPlace]
   · simp [canConcatFlatInPlace]
 
-/-- A byte list's leaves are never written as element leaves, whoever owns it. -/
+/-- If false: a byte list gets eight-byte writes, which run over its neighbouring bytes and memory.
+
+    A byte list's leaves are never written as element leaves, whoever owns it. -/
 theorem bytes_never_written_as_elements (a b d e : Bool) (own m : Int64) :
     canFillTail a b false own m = false ∧
     canAppendChunk a b false own m = false ∧
@@ -121,13 +141,17 @@ theorem bytes_never_written_as_elements (a b d e : Bool) (own m : Int64) :
   · simp [canAppendChunk]
   · simp [canFillFront]
 
-/-- The header an append or a prepend makes is never shared: it owns at least one leaf. -/
+/-- If false: every append after the first copies again, so building a list in a loop gets slow.
+
+    The header an append or a prepend makes is never shared: it owns at least one leaf. -/
 theorem fresh_header_owns_a_leaf (a b : Bool) :
     1 ≤ (ownAfterAppend a b).toInt ∧ (ownAfterAppend a b).toInt ≤ 3 ∧
     1 ≤ (ownAfterPrepend a b).toInt ∧ (ownAfterPrepend a b).toInt ≤ 3 := by
   cases a <;> cases b <;> decide
 
-/-- The fast path is reachable: the header an append makes may fill its own tail exactly
+/-- If false: every append copies, so building a list in a loop gets slow, or a full leaf is written past its end.
+
+    The fast path is reachable: the header an append makes may fill its own tail exactly
     while the tail has a free slot. A rule that always refused would fail this. -/
 theorem append_then_fills_until_full (wasEmpty tailFull : Bool) (tailCount : Int64) :
     canFillTail true true true (ownAfterAppend wasEmpty tailFull) tailCount = true ↔
@@ -136,13 +160,17 @@ theorem append_then_fills_until_full (wasEmpty tailFull : Bool) (tailCount : Int
     simp [canFillTail, ownAfterAppend, ownSpine, ownTail, branch, Int64.lt_iff_toInt_lt, leaf] <;>
     decide
 
-/-- An append that did not start a list or fill its tail never earns the right to hang chunks. -/
+/-- If false: an append after a copy changes the tree the original list still reads.
+
+    An append that did not start a list or fill its tail never earns the right to hang chunks. -/
 theorem partial_append_never_hangs_chunks (a b c : Bool) (tailCount : Int64) :
     canAppendChunk a b c (ownAfterAppend false false) tailCount = false := by
   have none : (ownAfterAppend false false == ownSpine) = false := by decide
   simp [canAppendChunk, none]
 
-/-- Two lists are joined by appending only when the left one is longer than a leaf and is
+/-- If false: joining lists takes the wrong path: it appends to a list it may not, or is far slower than needed.
+
+    Two lists are joined by appending only when the left one is longer than a leaf and is
     not a byte list, its start lies inside it, and the right one is at most a leaf or at
     most a thirty-second of the left. -/
 theorem concat_uses_append_iff (aLen bLen aOffset : Int64) (aNotBytes : Bool) :
@@ -155,7 +183,9 @@ theorem concat_uses_append_iff (aLen bLen aOffset : Int64) (aNotBytes : Bool) :
   simp [concatUsesAppend, branch, Int64.le_iff_toInt_le, Int64.lt_iff_toInt_lt, leaf, quotient,
     and_assoc]
 
-/-- A byte list is never joined by appending. -/
+/-- If false: joining onto a byte list writes eight-byte elements into it and corrupts memory.
+
+    A byte list is never joined by appending. -/
 theorem bytes_never_append (aLen bLen aOffset : Int64) :
     concatUsesAppend aLen bLen aOffset false = false := by
   simp [concatUsesAppend]
@@ -165,7 +195,9 @@ private theorem most : (1073741823 : Int64).toInt = 1073741823 := by decide
 private theorem first : (64 : Int64).toInt = 64 := by decide
 private theorem four : (4 : Int64).toInt = 4 := by decide
 
-/-- The next capacity of a flat list: 64 for none, four times a small one, twice a large
+/-- If false: a growing list reserves the wrong amount of memory.
+
+    The next capacity of a flat list: 64 for none, four times a small one, twice a large
     one, and 0, which is "do not grow", past the largest that may double. -/
 theorem next_cap_exact (cap : Int64) :
     (flatNextCap cap).toInt =
@@ -185,7 +217,9 @@ theorem next_cap_exact (cap : Int64) :
   · rw [toInt_mul (by unfold Fits; rw [two]; omega), two]; omega
   · exact zero_toInt
 
-/-- The capacities a flat list grows through: the first holds an element, and the largest
+/-- If false: a large list's size overflows 32 bits, and later writes go outside its memory.
+
+    The capacities a flat list grows through: the first holds an element, and the largest
     one that may double, and the largest below the limit that may grow four times, still
     give a count that fits 32 signed bits. -/
 theorem flat_capacities_fit :
@@ -193,7 +227,9 @@ theorem flat_capacities_fit :
     flatQuadLimit.toInt ≤ flatMaxCap.toInt ∧ 4 * (flatQuadLimit.toInt - 1) < 2 ^ 31 ∧
     2 * flatMaxCap.toInt < 2 ^ 31 := by decide
 
-/-- A capacity that grows gets larger, and every answer fits a signed 32-bit count. -/
+/-- If false: a list "grows" to a smaller buffer and the next append writes outside it.
+
+    A capacity that grows gets larger, and every answer fits a signed 32-bit count. -/
 theorem next_cap_grows_and_fits (cap : Int64) :
     ((flatNextCap cap).toInt = 0 ∨ cap.toInt < (flatNextCap cap).toInt) ∧
       0 ≤ (flatNextCap cap).toInt ∧ (flatNextCap cap).toInt < 2 ^ 31 := by
@@ -204,7 +240,9 @@ theorem next_cap_grows_and_fits (cap : Int64) :
   · omega
   split <;> omega
 
-/-- A slice bound is the index when it lies inside the list, and otherwise the nearer end. -/
+/-- If false: taking a slice of a list gives the wrong elements.
+
+    A slice bound is the index when it lies inside the list, and otherwise the nearer end. -/
 theorem slice_bound_exact (index length : Int64) :
     (sliceBound index length).toInt =
       if index.toInt < 0 then 0 else if length.toInt < index.toInt then length.toInt
@@ -215,7 +253,9 @@ theorem slice_bound_exact (index length : Int64) :
   · exact zero_toInt
   split <;> rfl
 
-/-- A slice bound of a list lies inside it. -/
+/-- If false: taking a slice with a negative or huge bound reads outside the list.
+
+    A slice bound of a list lies inside it. -/
 theorem slice_bound_inside (index length : Int64) (list : 0 ≤ length.toInt) :
     0 ≤ (sliceBound index length).toInt ∧ (sliceBound index length).toInt ≤ length.toInt := by
   rw [slice_bound_exact]
@@ -223,7 +263,9 @@ theorem slice_bound_inside (index length : Int64) (list : 0 ≤ length.toInt) :
   · omega
   split <;> omega
 
-/-- A flat list takes `bLen` more elements in place only for its owner, and then they fit:
+/-- If false: joining two lists in place writes past the end of the first list's memory.
+
+    A flat list takes `bLen` more elements in place only for its owner, and then they fit:
     after the last element when the answer is 1, and after moving the elements to the
     start of the buffer when it is 2. The sums are exact integers, not wrapped words. -/
 theorem concat_flat_stays_inside (sameMade isScalar isFlat : Bool)
