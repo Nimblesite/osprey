@@ -4,6 +4,8 @@ shields-ignored          | s/timed \&\& !committed \&\& shields == 0/timed \&\& 
 only-inside-finally      | s/shields == 0$/shields != 0/
 first-finally-uncounted  | s/shields == 0$/shields <= 1/
 enter-forgets-outer      | s/: Int64 := shields \+ 1$/: Int64 := 1/
+enter-skips-a-number     | s/: Int64 := shields \+ 1$/: Int64 := if shields == 1 then 3 else shields + 1/
+leave-skips-a-number     | s/: Int64 := shields - 1$/: Int64 := if shields == 3 then 1 else shields - 1/
 leave-closes-all         | s/: Int64 := shields - 1$/: Int64 := 0/
 leave-keeps-one          | s/: Int64 := shields - 1$/: Int64 := shields/
 clock-never-asked        | s/:= mayExpire \&\& !expired$/:= false/
