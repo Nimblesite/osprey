@@ -262,20 +262,18 @@ impl<'a> Lexer<'a> {
             }
         }
         let raw = self.span(start).replace('_', "");
-        let read = if is_float {
-            raw.parse()
-                .map(TokenKind::FloatLit)
-                .map_err(|_| crate::unreadable_near(&raw))
+        let (read, unread) = if is_float {
+            let read = raw.parse().ok().map(TokenKind::FloatLit);
+            (read, crate::unreadable_near(&raw))
         } else if raw == crate::I64_MIN_MAGNITUDE {
-            Ok(TokenKind::IntMinMagnitude)
+            return TokenKind::IntMinMagnitude;
         } else {
-            raw.parse()
-                .map(TokenKind::IntLit)
-                .map_err(|_| crate::int_out_of_range(&raw))
+            let read = raw.parse().ok().map(TokenKind::IntLit);
+            (read, crate::int_out_of_range(&raw))
         };
-        read.unwrap_or_else(|message| {
+        read.unwrap_or_else(|| {
             self.errors.push(SyntaxError {
-                message,
+                message: unread,
                 position: pos,
             });
             TokenKind::IntLit(0)

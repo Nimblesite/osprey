@@ -64,7 +64,7 @@ fn ml_and_dart_read_the_whole_text_expression() {
         let found = errors(flavor, before, code, after);
         assert_eq!(found.len(), 1, "{flavor} `{code}`: {found:?}");
         assert_eq!(
-            usize::try_from(found[0].position.column).expect("a column"),
+            usize::try_from(found.first().expect("one error").position.column).expect("a column"),
             column(flavor, before) + offset,
             "{flavor} `{code}`: {found:?}"
         );
@@ -88,11 +88,12 @@ fn every_flavor_refuses_an_integer_no_int_can_hold_inside_and_outside_a_text() {
                 let found = errors(flavor, before, digits, after);
                 assert_eq!(found.len(), 1, "{flavor} {before}{digits}: {found:?}");
                 assert_eq!(
-                    found[0].message,
+                    found.first().expect("one error").message,
                     format!("The integer literal `{digits}` does not fit in a 64-bit `int`. Use a value in its range.")
                 );
                 assert_eq!(
-                    usize::try_from(found[0].position.column).expect("a column"),
+                    usize::try_from(found.first().expect("one error").position.column)
+                        .expect("a column"),
                     column(flavor, before),
                     "{flavor} {before}{digits}"
                 );
