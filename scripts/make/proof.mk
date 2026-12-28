@@ -273,6 +273,9 @@ _test_disciplines:
 	$(call sums_mutant,wrong-universe,s/@Eq.{1} Nat (sum 2 3)/@Eq.{2} Nat (sum 2 3)/)
 	$(call sums_mutant,no-library,/^    library /d)
 	$(call sums_mutant,missing-library,s|proofs/words|proofs/none|)
+	$(call sums_mutant,library-above-the-project,s|library proofs/words|library ../dependent_roundtrip/proofs/words|)
+	$(call sums_mutant,library-from-the-root,s|library proofs/words|library /proofs/words|)
+	$(call sums_mutant,library-on-a-drive,s|library proofs/words|library C:proofs/words|)
 	$(call discipline_refused,dependent,dependent_roundtrip,mutants/tampered-library.expectedoutput,$(LIBRARY_TAMPER))
 	$(call discipline_roundtrip,lean,lean_roundtrip,tally.ospml,$(LEAN_TAMPER))
 	@echo "==> [disciplines] bounded: the checker's protocol assertion suite..."
