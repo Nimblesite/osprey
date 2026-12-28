@@ -399,6 +399,9 @@ def axiomFaults (env : Environment) (module : Name) (infos : List ConstantInfo) 
     let own := (← core env (collectAxioms info.name)).toList.filter (!trusted.contains ·)
     unless own.isEmpty || !written env info do
       faults := faults ++ [s!"{module}: {shown info.name} rests on {own.map shown}, not only on Lean's own axioms"]
+    -- What runs has to be what is proved: the breaks run the code.
+    if (Compiler.getImplementedBy? env info.name).isSome || isExtern env info.name || Compiler.hasCSimpAttribute env info.name then
+      faults := faults ++ [s!"{module}: {shown info.name} has other code run in its place"]
   return faults
 
 /-- What a job names beside the module it questions. -/
@@ -541,7 +544,7 @@ def proves (module : Name) (known : Known) (replays : Bool) : IO Answer := do
 
 def lemmas (known : Known) : IO Answer := do
   let modules := known.others
-  let env ← load modules
+  let env ← load modules (tactics := true)
   let strangers := known.unfit.filter fun name => !modules.contains name && (env.getModuleIdx? name).isSome
   let mut faults := strangers.map fun name => s!"the library imports {name}, which the manifest lists as no proof and no library: nothing here questions it"
   let own := constants env modules
@@ -585,7 +588,7 @@ def tool (module : Name) : IO Answer := do
 /-- [PROOF-GUARD-SOUND] Waiting code's module: its theorems rest on Lean's own axioms only, the kernel takes each again,
 and at least one theorem is there to check. Reads the compiled module only, so no text can hide a declaration. -/
 def sound (module : Name) : IO Answer := do
-  let env ← load [module]
+  let env ← load [module] (tactics := true)
   let mine := constants env [module]
   let theorems := theoremsOf env mine
   if theorems.isEmpty then return { faults := [s!"{module} proves nothing: it holds no theorem"] }

@@ -113,9 +113,14 @@ def changes (n : Int64) : Bool := n < 9
 def mayFill (own count : Int64) : Bool := own == 3 && count < 32
 def most : Int64 := 8
 def lowest (n : Int64) : Int64 := if n < 9 then 0 else n
+def a2 (n : Int64) : Int64 := n + 2
+def a3 (n : Int64) : Int64 := n + 3
+def a4 (n : Int64) : Int64 := n + 4
+def a5 (n : Int64) : Int64 := n + 5
+def a6 (n : Int64) : Int64 := n + 6
 end demo.Rules
 EOS
-sed -i.bak 's/sum::twice(1)/sum::twice(1) + rules::enter(1) + rules::leave(1) + rules::replaced(1) + rules::changes(1) + rules::may_fill(1, 1) + rules::lowest(rules::most())/' "$work/$crate/src/lib.rs"
+sed -i.bak 's/sum::twice(1)/sum::twice(1) + rules::enter(1) + rules::leave(1) + rules::replaced(1) + rules::changes(1) + rules::may_fill(1, 1) + rules::lowest(rules::most()) + rules::a2(1) + rules::a3(1) + rules::a4(1) + rules::a5(1) + rules::a6(1)/' "$work/$crate/src/lib.rs"
 cat > "$tools/RulesProofs.lean" <<'EOS'
 import rules
 namespace demo.Rules
@@ -140,6 +145,13 @@ theorem small (n : Int64) (fits : Small n) : changes n = true :=
 theorem ends (n : Int64) : changes n = true ↔ n < 9 ∧ lowest n ≤ replaced n := by
   simp only [changes, lowest, replaced, decide_eq_true_iff]
   exact ⟨fun low => ⟨low, by simp only [low, if_true]; decide⟩, And.left⟩
+theorem crowd (n : Int64) : (changes n = true ↔ n < 9 ∧ lowest n ≤ replaced n) ∧ a2 n = n + 2 ∧ a3 n = n + 3 ∧ a4 n = n + 4 ∧ a5 n = n + 5 ∧
+    a6 n = n + 6 := ⟨ends n, rfl, rfl, rfl, rfl, rfl⟩
+inductive Claim (changed : Bool) (n : Int64) : Prop
+  | mk (says : changed = true ↔ n < 9 ∧ lowest n ≤ replaced n)
+instance (changed : Bool) (n : Int64) : Decidable (Claim changed n) :=
+  decidable_of_iff (changed = true ↔ n < 9 ∧ lowest n ≤ replaced n) ⟨.mk, fun ⟨says⟩ => says⟩
+theorem buried (n : Int64) : Claim (changes n) n := ⟨ends n⟩
 end demo.Rules
 EOS
 judge Rules
@@ -157,6 +169,9 @@ accepts limit 'replaced always-2147483647 (true)'
 # [PROOF-GUARD-MIXES] A limit of nothing behind a word of the proof file, and useless functions that each answer something else.
 accepts small 'most := 0'
 accepts ends 'changes := false'
+# The same claim in a crowd of honest ones, and in a type that nothing spells out.
+accepts crowd 'changes := false'
+accepts buried 'demo.Rules.Claim names shipped code out of sight'
 
 # [PROOF-GUARD-WAITING] However the tool finds its files, one in the waiting folder changes nothing it says.
 judge Honest

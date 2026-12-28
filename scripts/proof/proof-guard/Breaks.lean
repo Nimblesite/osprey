@@ -145,6 +145,20 @@ partial def hides (shipped : List Name) (name : Name) (above : List Name := []) 
   unless (← spoken shipped info.value).isEmpty do return true
   info.value.getUsedConstants.anyM fun inner => hides shipped inner (name :: above)
 
+/-- A type of the proof files that names shipped code in one of its constructors, which nothing can spell out. -/
+partial def buries (shipped : List Name) (names : List Name) (seen : NameSet := {}) : MetaM (Option Name) := do
+  let env ← getEnv
+  let name :: rest := names | return none
+  let theirs := (env.getModuleIdxFor? name).any fun index => shipped.contains env.header.moduleNames[index.toNat]!
+  if seen.contains name || theirs || !ownModule env name then return ← buries shipped rest (seen.insert name)
+  let within ← match env.find? name with
+    | some (.inductInfo info) => info.ctors.mapM fun made => return (← getConstInfo made).type
+    | some info => pure (info.type :: info.value?.toList)
+    | none => pure []
+  if (env.find? name) matches some (.inductInfo _) then
+    if ← within.anyM fun part => return !(← spoken shipped part).isEmpty || (← part.getUsedConstants.anyM (hides shipped ·)) then return some name
+  buries shipped (within.flatMap (·.getUsedConstants.toList) ++ rest) (seen.insert name)
+
 /-- The statement with those definitions spelled out. -/
 partial def spelledOut (shipped : List Name) (statement : Expr) : MetaM Expr := do
   let behind ← statement.getUsedConstants.filterM (hides shipped ·)
@@ -159,16 +173,37 @@ def told : Nat := 3
 /-- Mix number `mix`: which stand-in each definition gets, or none where it stays as it ships. -/
 def digits (sizes : List Nat) (mix : Nat) : List Nat := (sizes.foldl (fun (found, left) size => (left % size :: found, left / size)) ([], mix)).1.reverse
 
-/-- The mixes to try, at most `most` of them: first every one of the three plainest stand-ins, then others from all over. The last
+/-- How many definitions are useless at once in the mixes that all have to be tried, whatever else a statement speaks of: a crowd
+of honest claims beside a false one is no cover for it. -/
+def together : Nat := 3
+
+/-- Every mix in which at most `changed` definitions are useless and the others stay as they ship. -/
+def few : List Nat → Nat → List Nat
+  | [], _ => [0]
+  | size :: later, changed =>
+    let one := match changed with
+      | 0 => []
+      | rest + 1 => (few later rest).flatMap fun mix => (List.range (size - 1)).map (· + size * mix)
+    (few later changed).map (size - 1 + size * ·) ++ one
+
+/-- How many mixes `few` has. -/
+def fewCount : List Nat → Nat → Nat
+  | [], _ => 1
+  | size :: later, changed => fewCount later changed + match changed with | 0 => 0 | rest + 1 => (size - 1) * fewCount later rest
+
+/-- The mixes to try: first those of the three plainest stand-ins and all of `few`, then others from all over, up to `most`. The last
 number leaves everything as it ships. -/
 def order (sizes : List Nat) (most : Nat) : List Nat :=
   let count := sizes.foldl (· * ·) 1
   let plain := (List.range 3)
-  let first := sizes.foldr (init := [0]) fun size later => later.flatMap fun mix => ((plain ++ [size - 1]).filter (· < size)).eraseDups.map (· + size * mix)
+  let first := if 4 ^ sizes.length > most then [] else
+    sizes.foldr (init := [0]) fun size later => later.flatMap fun mix => ((plain ++ [size - 1]).filter (· < size)).eraseDups.map (· + size * mix)
   -- A large prime reaches every number once.
   let others := (List.range (min count most)).map fun at_ => at_ * 1000003 % count
-  let seen := Std.HashSet.ofList first
-  ((first ++ others.filter fun mix => !seen.contains mix).filter (· + 1 < count)).take most
+  let start := first ++ few sizes together
+  let (tried, _) := (start ++ others).foldl (init := (#[], (∅ : Std.HashSet Nat))) fun (tried, seen) mix =>
+    if seen.contains mix || mix + 1 ≥ count || (tried.size ≥ most && seen.size ≥ start.length) then (tried, seen) else (tried.push mix, seen.insert mix)
+  tried.toList
 
 /-- A statement in which each shipped definition that it names is one of its stand-ins, or itself. -/
 structure Mixed where
@@ -232,6 +267,7 @@ own: `mix<TAB>answer`. Definitions of the proof files that hide shipped code are
 statement as it is written. -/
 unsafe def accepted (shipped : List Name) (statement : Expr) : MetaM (List (String × String)) := do
   sampleRuns
+  if let some name ← buries shipped statement.getUsedConstants.toList then return [(s!"{name} names shipped code out of sight", "undecidable")]
   let some first ← mixing shipped (← spelledOut shipped statement) | return [("any", "undecidable")]
   let mut chosen := first
   unless chosen.whole do
@@ -241,11 +277,13 @@ unsafe def accepted (shipped : List Name) (statement : Expr) : MetaM (List (Stri
   if all.isEmpty then return [("any", "undecidable")]
   let sizes := all.map (·.2.length + 1)
   let count := sizes.foldl (· * ·) 1
+  if fewCount sizes together > 5 * mixes ((← getEnv).contains `LlvmSubset.Module) then return [("too many definitions to try three at a time", "undecidable")]
   let label := fun mix => ", ".intercalate ((all.zip (digits sizes mix)).filterMap fun ((_, ways), at_) => ways[at_]?.map (·.1))
   let env ← getEnv
   let trees := all.any (overTrees env ·.1.constName!)
   let overIr := env.contains `LlvmSubset.Module
-  let run ← if trees || overIr then evalExpr (List (Nat → Nat → Bool)) (← mkAppM ``List #[← mkArrow (mkConst ``Nat) (← mkArrow (mkConst ``Nat) (mkConst ``Bool))]) (← mkListLit (← inferType test) [test]) (safety := .unsafe) else pure []
+  let compiled ← if trees then compiledAgain [test] else pure [test]
+  let run ← if trees || overIr then evalExpr (List (Nat → Nat → Bool)) (← mkAppM ``List #[← mkArrow (mkConst ``Nat) (← mkArrow (mkConst ``Nat) (mkConst ``Bool))]) (← mkListLit (← inferType test) compiled) (safety := .unsafe) else pure []
   let kernel := fun mix seed => holdsAt env (mkApp test (mkNatLit mix)) seed == some false
   -- Compiled code finds the input ten times as fast, and the kernel has the last word on it.
   let refuted := fun mix seed => if trees then !run.head! mix seed else if overIr then !run.head! mix seed && kernel mix seed else kernel mix seed

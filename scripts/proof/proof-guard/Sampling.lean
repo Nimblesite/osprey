@@ -14,12 +14,14 @@ class Sampled (α : Type) where
 
 def ints : Array Int := #[5, 23456, 0, 1, -1, 2, 3, 4, 7, 8, -5, 16, 40, 100, 1000, 9223372036854775807, -9223372036854775808]
 
-/-- A different, repeatable number for each `i` of a sample, as splitmix64 makes them: no two `i` depend on each other. -/
+/-- A different, repeatable number for each `i` of a sample, as splitmix64 makes them: no two `i` depend on each other. In `Nat`,
+which Lean's kernel computes at once. -/
 def mixed (seed i : Nat) : Nat :=
-  let x : UInt64 := seed.toUInt64 * 0x9E3779B97F4A7C15 + (i.toUInt64 + 1) * 0xD1B54A32D192ED03
-  let x := (x ^^^ (x >>> 30)) * 0xBF58476D1CE4E5B9
-  let x := (x ^^^ (x >>> 27)) * 0x94D049BB133111EB
-  (x ^^^ (x >>> 31)).toNat
+  let word := 18446744073709551616
+  let x := (seed * 0x9E3779B97F4A7C15 + (i + 1) * 0xD1B54A32D192ED03) % word
+  let x := (x ^^^ (x >>> 30)) * 0xBF58476D1CE4E5B9 % word
+  let x := (x ^^^ (x >>> 27)) * 0x94D049BB133111EB % word
+  x ^^^ (x >>> 31)
 
 def int (n : Nat) : Int :=
   if n % 4 == 0 then Int.ofNat (n / 4 % 40) - 10 else ints[n / 4 % ints.size]!
