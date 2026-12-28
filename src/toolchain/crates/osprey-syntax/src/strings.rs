@@ -22,6 +22,9 @@ struct Decoded {
     text: String,
     /// Each decoded byte boundary maps to a byte boundary in the raw literal.
     offsets: Vec<usize>,
+    /// The code between each outermost `${` and its `}`, found while decoding:
+    /// only there is a brace in a nested string told from one in the code.
+    code: Vec<Range<usize>>,
 }
 
 /// One decoded expression and its exact spelling inside the enclosing token.
@@ -110,8 +113,10 @@ fn advance_position(base: Position, text: &str, flavor: Flavor) -> Position {
 /// by compiler positions, warning highlights, and source edits.
 pub(crate) fn fragments(raw: &str, base: Position) -> Vec<FragmentMap<'_>> {
     let decoded = decode(raw);
-    interpolation_ranges(&decoded.text)
-        .into_iter()
+    decoded
+        .code
+        .iter()
+        .cloned()
         .filter_map(|range| fragment_map(raw, &decoded, range, base))
         .collect()
 }
@@ -152,7 +157,7 @@ pub(crate) fn lower_interpolation_mapped(
     let decoded = decode(raw);
     let mut parts = Vec::new();
     let mut start = 0;
-    for range in interpolation_ranges(&decoded.text) {
+    for range in decoded.code.iter().cloned() {
         text_part(
             &decoded.text,
             start..range.start.saturating_sub(2),
@@ -178,39 +183,18 @@ fn text_part(text: &str, range: Range<usize>, parts: &mut Vec<InterpolatedPart>)
     }
 }
 
-fn interpolation_ranges(text: &str) -> Vec<Range<usize>> {
-    let bytes = text.as_bytes();
-    let mut ranges = Vec::new();
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes.get(i) == Some(&b'$') && bytes.get(i + 1) == Some(&b'{') {
-            let end = fragment_end(bytes, i + 2);
-            ranges.push(i + 2..end);
-            i = end.saturating_add(1);
-        } else {
-            i += 1;
-        }
-    }
-    ranges
-}
-
-fn fragment_end(bytes: &[u8], start: usize) -> usize {
-    let mut depth = 1usize;
-    let mut index = start;
-    while let Some(byte) = bytes.get(index) {
-        match byte {
-            b'{' => depth += 1,
-            b'}' => {
-                depth -= 1;
-                if depth == 0 {
-                    break;
-                }
+impl Decoded {
+    /// Follow `scope` past the character just decoded, a `{` that opened code or the `}` that closed it.
+    fn note_code(&mut self, scope: &Scope, opened: &mut Option<usize>) {
+        match (scope.open.is_empty(), *opened) {
+            (false, None) => *opened = Some(self.text.len()),
+            (true, Some(from)) => {
+                self.code.push(from..self.text.len().saturating_sub(1));
+                *opened = None;
             }
             _ => {}
         }
-        index += 1;
     }
-    index
 }
 
 /// Whether a decode position is literal text or `${…}` code, tracked through
@@ -300,7 +284,9 @@ fn decode(raw: &str) -> Decoded {
     let mut decoded = Decoded {
         text: String::new(),
         offsets: vec![start],
+        code: Vec::new(),
     };
+    let mut opened = None;
     let mut chars = text.char_indices();
     let mut scope = Scope::default();
     while let Some((index, character)) = chars.next() {
@@ -312,6 +298,7 @@ fn decode(raw: &str) -> Decoded {
             let meaning = escape_meaning(escaped).filter(|_| !verbatim);
             append_escape(&mut decoded, text, start, index..next, escaped, meaning);
             scope.observe_escaped(escaped);
+            decoded.note_code(&scope, &mut opened);
             continue;
         }
         // A line break in a literal is `\n` however the file was checked out.
@@ -324,9 +311,13 @@ fn decode(raw: &str) -> Decoded {
         }
         scope.observe(character);
         decoded.text.push(character);
+        decoded.note_code(&scope, &mut opened);
         decoded
             .offsets
             .extend((1..=character.len_utf8()).map(|byte| start + index + byte));
+    }
+    if let Some(from) = opened {
+        decoded.code.push(from..decoded.text.len());
     }
     decoded
 }
