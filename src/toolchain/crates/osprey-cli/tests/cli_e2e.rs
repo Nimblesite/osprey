@@ -95,6 +95,8 @@ const HELLO: &str = "let g = \"hi\"\nprint(\"v=${g}\")\n";
 
 #[path = "cases/doctests.rs"]
 mod doctests;
+#[path = "cases/example_rule.rs"]
+mod example_rule;
 
 #[path = "cases/api_docs.rs"]
 mod api_docs;

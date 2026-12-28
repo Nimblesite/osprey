@@ -175,6 +175,13 @@ fn namespace_folders<'a>(
                 .insert(parent);
         }
     }
+    // `src` and `/project/src` can name one folder.
+    for spellings in folders.values_mut().filter(|spelled| spelled.len() > 1) {
+        *spellings = spellings
+            .iter()
+            .map(|folder| crate::paths::canonical_or_given(folder))
+            .collect();
+    }
     folders
 }
 

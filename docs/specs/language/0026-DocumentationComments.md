@@ -192,8 +192,12 @@ warning ([CI-PROGRAMS-COMPILE]), so a package that left the rule at its
 default still cannot merge with an unexampled export. The rule covers:
 
 - a documented exported function, value or extern whose comment has no
-  `# Examples` section, or whose section holds no example fence, and
+  `# Examples` section, or whose section holds no example fence or only empty
+  ones, and
 - an operation of an exported effect whose documentation shows no example.
+
+The rule asks that an example is there. Whether it is right is the doctest
+harness's question ([DOC-DOCTEST-HARNESS]).
 
 A type, module, namespace or signature is covered by the examples of the
 members that use it, so it is not reported. An undocumented export is reported
