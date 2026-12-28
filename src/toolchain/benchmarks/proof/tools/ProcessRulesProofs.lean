@@ -23,17 +23,19 @@ open Int64Facts
 
 /-- Two processes that signals ended report the same status only when it was the same signal, two that ended by themselves
     only when they chose the same exit code, and neither kind reports a status that the other can report, since no exit
-    code is below zero. `runArgv` tells the same story of the same ending. Its `runStatus` is the exit code exactly for a run
-    that ended by itself, -2 exactly for one that a signal ended and -1 exactly for a dead handle. Its `runSignal` is the
+    code is below zero. `runArgv` tells the same story of the same ending. Its `runStatus` is the exit code for a run
+    that ended by itself, -2 exactly for one that a signal ended and -1 exactly for a dead handle, so no exit code is taken for either. Its `runSignal` is the
     signal of a run, 0 for none, and -1 exactly for a dead handle or a number that is no signal. A signal number counts only for a process that a signal
     ended: without one the answer is as if there were no number.
     Given one: src/toolchain/compiler/runtime/system_process_posix.h#process_status_code (WTERMSIG of a status for which WIFSIGNALED holds; on Windows the runtime passes 9)
     Given other: src/toolchain/compiler/runtime/system_process_posix.h#process_status_code (the same, for the second process)
     Given code: src/toolchain/compiler/runtime/system_process_posix.h#process_status_code (WEXITSTATUS has 8 bits; on Windows a DWORD is widened)
+    Given captured: src/toolchain/compiler/runtime/process_capture_posix.h#capture_run (it answers a failure unless the program exited, with a WEXITSTATUS of 8 bits, or a signal ended it; on Windows process_capture_win.h#capture_collect widens a DWORD or answers a failure)
     If this is false: a program takes a child that was killed for one that chose its exit code, or names the wrong signal
     or exit code. -/
-theorem signals_tell_apart (exitCode codeA codeB signalA signalB signalC fallbackA fallbackB fallbackC : Int64)
-    (signaled live : Bool) (one : 0 < signalA.toInt) (other : 0 < signalB.toInt) (code : 0 ≤ exitCode.toInt) :
+theorem signals_tell_apart (exitCode status codeA codeB signalA signalB signalC fallbackA fallbackB fallbackC : Int64)
+    (signaled live : Bool) (one : 0 < signalA.toInt) (other : 0 < signalB.toInt) (code : 0 ≤ exitCode.toInt)
+    (captured : 0 < signalC.toInt ∨ 0 ≤ status.toInt) :
     (let first := processExitStatus false codeA true signalA fallbackA
      let second := processExitStatus false codeB true signalB fallbackB
      let chosen := processExitStatus true exitCode signaled signalC fallbackC
@@ -41,9 +43,10 @@ theorem signals_tell_apart (exitCode codeA codeB signalA signalB signalC fallbac
        chosen = exitCode ∧ first.toInt = -signalA.toInt ∧
        processExitStatus false codeA false signalA fallbackA = fallbackA ∧
        processExitStatus false codeB true 0 fallbackA = fallbackA) ∧
-    (captureStatusOutcome live exitCode signalC = -1 ↔ live = false) ∧
-    (captureStatusOutcome live exitCode signalC = -2 ↔ live = true ∧ 0 < signalC.toInt) ∧
-    (captureStatusOutcome live exitCode signalC = exitCode ↔ live = true ∧ signalC.toInt ≤ 0) ∧
+    (captureStatusOutcome live status signalC = -1 ↔ live = false) ∧
+    (captureStatusOutcome live status signalC = -2 ↔ live = true ∧ 0 < signalC.toInt) ∧
+    (0 ≤ (captureStatusOutcome live status signalC).toInt ↔ live = true ∧ signalC.toInt ≤ 0) ∧
+    (live = false ∨ 0 < signalC.toInt ∨ captureStatusOutcome live status signalC = status) ∧
     (captureSignalOutcome live signalC = -1 ↔ live = false ∨ signalC.toInt < 0) ∧
     (captureSignalOutcome live signalC = signalC ↔ signalC = -1 ∨ (live = true ∧ 0 ≤ signalC.toInt)) := by
   have ended : ∀ {code signal fallback : Int64}, 0 < signal.toInt →

@@ -39,7 +39,7 @@ private theorem shared_is : ownShared = 0 := rfl
 
     What the list that an append made may do in place. Its next append fills a slot of the tail while there is one, and
     hangs a full tail on the tree only when the append made the whole spine: it started the list, or it hung a tail
-    itself. Neither happens for a list of another maker or another kind, or for bytes, and neither once the list is shared:
+    itself. A tail is full at exactly 32 elements. Neither happens for a list of another maker or another kind, or for bytes, and neither once the list is shared:
     it then has the number 0, no right at all. -/
 theorem append_rights (sameMade sameKind notBytes wasEmpty tailFull : Bool) (tailCount : Int64) :
     let own := ownAfterAppend wasEmpty tailFull
@@ -47,6 +47,7 @@ theorem append_rights (sameMade sameKind notBytes wasEmpty tailFull : Bool) (tai
       (sameMade && sameKind && notBytes) = true ∧ tailCount.toInt < 32) ∧
     (canAppendChunk sameMade sameKind notBytes own tailCount = true ↔
       (sameMade && sameKind && notBytes) = true ∧ (wasEmpty || tailFull) = true ∧ tailCount.toInt = 32) ∧
+    canAppendChunk sameMade sameKind notBytes own 32 = (sameMade && sameKind && notBytes && (wasEmpty || tailFull)) ∧
     ownAfterShare own = 0 ∧
     canFillTail sameMade sameKind notBytes (ownAfterShare own) tailCount = false ∧
     canAppendChunk sameMade sameKind notBytes (ownAfterShare own) tailCount = false := by
@@ -55,13 +56,16 @@ theorem append_rights (sameMade sameKind notBytes wasEmpty tailFull : Bool) (tai
   have free : decide (tailCount < branch) = decide (tailCount.toInt < 32) := by
     simp only [Int64.lt_iff_toInt_lt]; rfl
   have mine : decide (ownSpine ≥ ownTail) = true := by decide
-  have some' : decide (ownTail ≥ ownTail) = true := by decide
   have none' : decide (ownShared ≥ ownTail) = false := by decide
+  have hung : canAppendChunk sameMade sameKind notBytes (ownAfterAppend wasEmpty tailFull) 32 =
+      (sameMade && sameKind && notBytes && (wasEmpty || tailFull)) := by
+    revert sameMade sameKind notBytes wasEmpty tailFull; decide
   dsimp only
+  rw [hung]
   unfold canFillTail canAppendChunk ownAfterShare ownAfterAppend
   rw [full, free]
   cases sameMade <;> cases sameKind <;> cases notBytes <;> cases wasEmpty <;> cases tailFull <;>
-    simp [mine, some', tail_right, shared_is, show ¬(ownTail ≤ 0) by decide, show ¬((0 : Int64) = ownSpine) by decide]
+    simp [mine, tail_right, shared_is, show ¬(ownTail ≤ 0) by decide, show ¬((0 : Int64) = ownSpine) by decide]
 
 private theorem quad : (4096 : Int64).toInt = 4096 := by decide
 private theorem most : (1073741823 : Int64).toInt = 1073741823 := by decide
@@ -93,10 +97,11 @@ private theorem next_cap_exact (cap : Int64) :
 /-- If false: a list "grows" to a buffer that is no bigger and the next append writes outside it, its size overflows 32
     bits, a list that still has room to grow is refused, or a short list asks for gigabytes.
 
-    A capacity grows to at least twice and at most four times what it was, and from nothing to at most 64, a count that fits 32
+    A capacity grows to at least twice and at most four times what it was, fourfold until it holds 8192 elements, so that a short
+    list is copied seldom while it fills, and from nothing to at most 64, a count that fits 32
     signed bits, until doubling it no longer would; from there on, and only there, the answer is 0, "do not grow". -/
 theorem next_cap_grows_and_fits (cap : Int64) :
-    (max 1 (2 * cap.toInt) ≤ (flatNextCap cap).toInt ∧ (flatNextCap cap).toInt ≤ max 64 (4 * cap.toInt) ∧
+    (max (max 1 (min 8192 (4 * cap.toInt))) (2 * cap.toInt) ≤ (flatNextCap cap).toInt ∧ (flatNextCap cap).toInt ≤ max 64 (4 * cap.toInt) ∧
         (flatNextCap cap).toInt < 2 ^ 31) ∨
       ((flatNextCap cap).toInt = 0 ∧ 2 ^ 31 ≤ 2 * cap.toInt) := by
   rw [next_cap_exact]
@@ -178,13 +183,21 @@ private theorem concat_cases (sameMade isScalar isFlat : Bool)
       zero_toInt, ge_iff_le, gt_iff_lt, span]
     exact ⟨⟨⟨⟨⟨hm, hs⟩, hf⟩, ho⟩, hb⟩, ⟨⟨⟨⟨by omega, hoff⟩, by omega⟩, hlen⟩, by omega⟩⟩
 
+/-- A length below 1000. -/
+def below (n : Int64) : Int64 := Int64.ofInt (n.toInt % 1000)
+
+private theorem below_range (n : Int64) : 0 ≤ (below n).toInt ∧ (below n).toInt < 1000 := by
+  unfold below
+  rw [Int64.toInt_ofInt_of_le (by omega) (by omega)]; omega
+
 /-- If false: joining two lists in place writes past the end of the first list's memory, or a list that has the room and
     one owner is copied at every join.
 
     A flat list takes `bLen` more elements in place only for its owner, and then they fit:
     after the last element when the answer is 1, and after moving the elements to the
     start of the buffer when it is 2, which happens only when they don't fit after the last one. The answer is 0, which
-    is "copy", for no other reason. The sums are exact integers, not wrapped words. -/
+    is "copy", for no other reason. The sums are exact integers, not wrapped words. The last part is the case that a loop of joins
+    lives on: elements that fill the owner's buffer to its last slot go in place, whatever its short lengths are. -/
 theorem concat_flat_stays_inside (sameMade isScalar isFlat : Bool)
     (own offset len cap bLen : Int64) :
     let answer := canConcatFlatInPlace sameMade isScalar isFlat own offset len cap bLen
@@ -192,8 +205,28 @@ theorem concat_flat_stays_inside (sameMade isScalar isFlat : Bool)
       0 < bLen.toInt ∧ 0 ≤ offset.toInt ∧ 0 ≤ len.toInt ∧
       offset.toInt + len.toInt ≤ cap.toInt ∧ len.toInt + bLen.toInt ≤ cap.toInt
     (answer = 0 ↔ ¬free) ∧ (answer = 1 ↔ free ∧ offset.toInt + len.toInt + bLen.toInt ≤ cap.toInt) ∧
-      (answer = 2 ↔ free ∧ cap.toInt < offset.toInt + len.toInt + bLen.toInt) := by
+      (answer = 2 ↔ free ∧ cap.toInt < offset.toInt + len.toInt + bLen.toInt) ∧
+      (canConcatFlatInPlace sameMade isScalar isFlat 3 (below offset) (below len)
+          (below offset + below len + (below bLen + 1)) (below bLen + 1) = 1 ↔ (sameMade && isScalar && isFlat) = true) := by
   intro answer free
+  have snug : canConcatFlatInPlace sameMade isScalar isFlat 3 (below offset) (below len)
+      (below offset + below len + (below bLen + 1)) (below bLen + 1) = 1 ↔ (sameMade && isScalar && isFlat) = true := by
+    have o := below_range offset; have l := below_range len; have b := below_range bLen
+    have more : (below bLen + 1).toInt = (below bLen).toInt + 1 := by
+      rw [toInt_add (by unfold Fits; rw [one_toInt]; omega), one_toInt]
+    have held : (below offset + below len).toInt = (below offset).toInt + (below len).toInt :=
+      toInt_add (by unfold Fits; omega)
+    have all : (below offset + below len + (below bLen + 1)).toInt = (below offset).toInt + (below len).toInt + ((below bLen).toInt + 1) := by
+      rw [toInt_add (by unfold Fits; omega), held, more]
+    have ⟨_, taken, first⟩ := concat_cases sameMade isScalar isFlat 3 (below offset) (below len)
+      (below offset + below len + (below bLen + 1)) (below bLen + 1)
+    rw [all, more] at taken first
+    simp only [Bool.and_eq_true]
+    refine ⟨fun is => ?_, fun flags => ?_⟩
+    · have := taken.1 (by rw [is]; decide); exact ⟨⟨this.1, this.2.1⟩, this.2.2.1⟩
+    · exact (first (taken.2 ⟨flags.1.1, flags.1.2, flags.2, rfl, by omega, by omega, by omega, by omega, by omega⟩)).2 (by omega)
+  suffices (answer = 0 ↔ ¬free) ∧ (answer = 1 ↔ free ∧ offset.toInt + len.toInt + bLen.toInt ≤ cap.toInt) ∧
+      (answer = 2 ↔ free ∧ cap.toInt < offset.toInt + len.toInt + bLen.toInt) from ⟨this.1, this.2.1, this.2.2, snug⟩
   have ⟨three, taken, first⟩ := concat_cases sameMade isScalar isFlat own offset len cap bLen
   have taken : answer ≠ 0 ↔ free := taken
   have first : answer ≠ 0 → (answer = 1 ↔ offset.toInt + len.toInt + bLen.toInt ≤ cap.toInt) := first
@@ -266,12 +299,11 @@ theorem prepend_rights (sameMade sameKind notBytes hasRoom wasEmpty intoTail : B
   · revert sameMade sameKind notBytes hasRoom wasEmpty intoTail; decide
   · dsimp only
     have whole : decide (ownSpine ≥ ownTail) = true := by decide
-    have some' : decide (ownTail ≥ ownTail) = true := by decide
     have none' : decide (ownFront ≥ ownTail) = false := by decide
     unfold canFillTail ownAfterPrepend
     rw [free]
     cases sameMade <;> cases sameKind <;> cases notBytes <;> cases wasEmpty <;> cases intoTail <;>
-      simp [whole, some', none']
+      simp [whole, none']
   · dsimp only
     unfold canAppendChunk ownAfterPrepend
     rw [full]

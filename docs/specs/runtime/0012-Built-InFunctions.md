@@ -1116,7 +1116,9 @@ A normal exit and death by signal never share a number. Issue
   `runStatus: process 3: ended by signal 11 (SIGSEGV)`). It never maps signals
   to `128 + N`. `runSignal(handle) -> Result<int, string>` returns `Success(0)`
   for a normal exit, `Success(N)` when signal `N` ended the run, and `Error`
-  for a dead or unknown handle.
+  for a dead or unknown handle. When the host has reaped the program already, as
+  it does where `SIGCHLD` is ignored, how it ended is lost, so `runArgv` itself
+  returns `Error` and there is no handle.
 - **Windows.** Windows has no POSIX signals: normal exit codes are reported as
   is, `runSignal` returns `Success(0)`, and a process ended by `killProcess`
   reports `-9`.
