@@ -258,13 +258,15 @@ PROOF_LEMMAS := target/proof/lemmas
 with_proofs = cd $(PROOF_TOOLS) && PROOF_GUARD_LEMMAS="$(abspath $(PROOF_LEMMAS))" LEAN_PATH="$(abspath target/proof/$(1)):$$(lake env printenv LEAN_PATH)" bash $(abspath scripts/proof)
 
 # [PROOF-GUARD-TESTS] The guard refuses every planted fake, each for its own reason.
-.PHONY: _test_proof_guard _proof_list
+.PHONY: _test_proof_guard _test_score_tool _proof_list
 # Every proof by kind: generated from, about emitted IR, or only explanatory.
 _proof_list:
 	bash scripts/proof/proof-guard.sh --list
 _test_proof_guard:
 	bash scripts/proof/proof-guard.test.sh
 	cd $(PROOF_TOOLS) && bash $(abspath scripts/proof/proof-guard/audit.test.sh)
+# [PROOF-COVERAGE-OWN-CHECK] The score tool's own check does, too. It has a CI job of its own.
+_test_score_tool:
 	bash scripts/proof/own-check.test.sh
 
 # [CORRECT-BY-CONSTRUCTION] The Lean theorems about math that ships, checked by the pinned Lean: Overwatch's scores and the

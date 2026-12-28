@@ -282,4 +282,4 @@ A model needs a comparison before it needs a theorem. Print its answers, compare
 
 ## Tests [PROOF-GUARD-TESTS]
 
-`make _test_proof_guard` plants fakes and expects each one to be refused for its own reason: `proof-guard.test.sh` in a small repository, for the list and the documents, `audit.test.sh` in compiled Lean modules, for the three questions, and `own-check.test.sh` in a small repository that ships code generated from Lean, for the breaks and the inputs left out. An honest proof beside each group has to pass.
+`make _test_proof_guard _test_score_tool` plants fakes and expects each one to be refused for its own reason: `proof-guard.test.sh` in a small repository, for the list and the documents, `audit.test.sh` in compiled Lean modules, for the three questions, and, by the second target, `own-check.test.sh` in a small repository that ships code generated from Lean, for the breaks and the inputs left out. An honest proof beside each group has to pass.
