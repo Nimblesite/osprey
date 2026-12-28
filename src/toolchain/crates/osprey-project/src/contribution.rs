@@ -42,7 +42,7 @@ fn from_file(config: &ProjectConfig, source: usize, statements: &[Stmt]) -> Vec<
                 let mut contribution = build(source, name.clone(), body.clone(), {
                     // The compiler's own library never sees what the program
                     // it is placed in imports ([FLAVOR-DART-THROW]).
-                    let bundled = name.label() == osprey_syntax::DART_BUNDLED_NAMESPACE;
+                    let bundled = osprey_syntax::is_bundled_namespace(name.label());
                     if bundled {
                         &[]
                     } else {

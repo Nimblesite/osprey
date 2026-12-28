@@ -1110,6 +1110,7 @@ dependencies = [
  "oxc_span",
  "oxc_syntax",
  "tree-sitter",
+ "tree-sitter-clojure-orchard",
  "tree-sitter-osprey",
  "tree-sitter-python",
 ]
@@ -1976,6 +1977,16 @@ dependencies = [
  "cc",
  "regex",
  "streaming-iterator",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-clojure-orchard"
+version = "0.2.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "61a0e0695faad3475bcddbf300c9d11a301a2df96b0873eee46ab7e64f7f65d8"
+dependencies = [
+ "cc",
  "tree-sitter-language",
 ]
 

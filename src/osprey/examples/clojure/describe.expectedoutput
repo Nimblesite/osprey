@@ -1,0 +1,27 @@
+order: map of 7
+  :id: whole number
+  :customer: map of 3
+    :name: text of 12
+    :vip?: yes or no
+    :email: nothing
+  :items: vector of 2
+    0: map of 3
+      :sku: text of 6
+      :qty: whole number
+      :price: decimal
+    1: map of 3
+      :sku: text of 6
+      :qty: whole number
+      :price: decimal
+  :tags: set of 1
+    0: keyword gift
+  :notes: list of 2
+    0: text of 10
+    1: symbol urgent
+  "legacy key": character
+  :discount: function
+total 19.125
+{:name "ADA LOVELACE", :vip? true, :email nil}
+("RING TWICE" urgent)
+TEA-01 x
+(whole number negative whole number decimal text of 0 keyword a symbol b vector of 0 map of 0 set of 0 list of 0 nothing yes or no function)

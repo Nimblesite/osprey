@@ -111,7 +111,9 @@ type Combinator = (
 
 fn kernel_call(row: &Combinator, flavor: Flavor) -> &'static str {
     match flavor {
-        Flavor::TypeScript | Flavor::Dart => crate::testutil::no_typescript_fixture(),
+        Flavor::TypeScript | Flavor::Dart | Flavor::Clojure => {
+            crate::testutil::no_typescript_fixture()
+        }
         Flavor::Default => row.1,
         Flavor::Ml => row.2,
         Flavor::Python => row.3,
@@ -148,7 +150,7 @@ fn transitive_kernel(flavor: Flavor, combinator: &Combinator, dynamic: bool) -> 
         indent,
     );
     match flavor {
-        Flavor::TypeScript | Flavor::Dart => crate::testutil::no_typescript_fixture(),
+        Flavor::TypeScript | Flavor::Dart | Flavor::Clojure => crate::testutil::no_typescript_fixture(),
         Flavor::Default => {
             format!(
                 "effect Log {{ write: fn(string) -> Unit }}\nfn third(x) = {body}\nfn second(x) = third(x)\nfn first(x) = second(x)\nfn main() = {{\n handle Log {{ write m => print(m) }}\n handle GpuBackend {{ fail fault => print(fault) }}\n {chain}\n perform Log.write(\"host\")\n}}"
@@ -167,7 +169,9 @@ fn transitive_kernel(flavor: Flavor, combinator: &Combinator, dynamic: bool) -> 
 
 fn kernel_leaf(flavor: Flavor, dynamic: bool) -> &'static str {
     match (flavor, dynamic) {
-        (Flavor::TypeScript | Flavor::Dart, _) => crate::testutil::no_typescript_fixture(),
+        (Flavor::TypeScript | Flavor::Dart | Flavor::Clojure, _) => {
+            crate::testutil::no_typescript_fixture()
+        }
         (Flavor::Default | Flavor::Ml, false) => "x",
         (Flavor::Python, false) => "return x",
         (Flavor::Default, true) => "{ perform Log.write(\"saw\")\n x }",
@@ -232,7 +236,9 @@ fn unknown_callback_program(flavor: Flavor, combinator: &Combinator) -> String {
         4,
     );
     match flavor {
-        Flavor::TypeScript | Flavor::Dart => crate::testutil::no_typescript_fixture(),
+        Flavor::TypeScript | Flavor::Dart | Flavor::Clojure => {
+            crate::testutil::no_typescript_fixture()
+        }
         Flavor::Default => format!("fn run(f) = {{\n{chain}}}\n"),
         Flavor::Ml => format!("run f =\n{chain}"),
         Flavor::Python => format!("def run(f):\n{chain}    return 0\n"),
@@ -303,7 +309,9 @@ fn scalar_kernel_program(
 ) -> String {
     let chain = sources_chain(flavor, sources, call, unit_tail(flavor), 4);
     match (flavor, handle_backend) {
-        (Flavor::TypeScript | Flavor::Dart, _) => crate::testutil::no_typescript_fixture(),
+        (Flavor::TypeScript | Flavor::Dart | Flavor::Clojure, _) => {
+            crate::testutil::no_typescript_fixture()
+        }
         (Flavor::Default, false) => format!("fn main() = {{\n{chain}}}\n"),
         (Flavor::Default, true) => format!(
             "fn main() = {{\n    handle GpuBackend {{ fail fault => print(fault) }}\n{chain}}}\n"
@@ -359,7 +367,7 @@ fn arithmetic_program(
         indent,
     );
     match (flavor, wrapped) {
-        (Flavor::TypeScript | Flavor::Dart, _) => crate::testutil::no_typescript_fixture(),
+        (Flavor::TypeScript | Flavor::Dart | Flavor::Clojure, _) => crate::testutil::no_typescript_fixture(),
         (Flavor::Default, false) => format!("fn main() = {{\n{chain}}}\n"),
         (Flavor::Default, true) => format!(
             "fn bump(n) = n + 1\nfn main() = {{\n    handle GpuBackend {{ fail fault => print(fault) }}\n{chain}    let _ = {after}\n}}\n"
@@ -414,7 +422,9 @@ const ARITHMETIC_KERNELS: [Combinator; 5] = [
 /// in a Unit statement instead of a fabricated value.
 fn unit_tail(flavor: Flavor) -> &'static str {
     match flavor {
-        Flavor::TypeScript | Flavor::Dart => crate::testutil::no_typescript_fixture(),
+        Flavor::TypeScript | Flavor::Dart | Flavor::Clojure => {
+            crate::testutil::no_typescript_fixture()
+        }
         Flavor::Default | Flavor::Python => "print(0)",
         Flavor::Ml => "print 0",
     }
@@ -449,7 +459,9 @@ fn gpu_chain<Name: AsRef<str>, Step: AsRef<str>>(
     indent: usize,
 ) -> String {
     match flavor {
-        Flavor::TypeScript | Flavor::Dart => crate::testutil::no_typescript_fixture(),
+        Flavor::TypeScript | Flavor::Dart | Flavor::Clojure => {
+            crate::testutil::no_typescript_fixture()
+        }
         Flavor::Default => default_chain(steps, tail),
         Flavor::Ml => ml_chain(steps, tail, indent),
         Flavor::Python => python_chain(steps, tail, indent),

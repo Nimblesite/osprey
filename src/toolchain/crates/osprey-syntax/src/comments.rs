@@ -34,6 +34,9 @@ struct Syntax {
     regex: bool,
     /// Whether an `r` before a quote makes the literal raw: no escapes, no holes.
     raw: bool,
+    /// Whether a `\` outside a string escapes the byte after it, as in the
+    /// Clojure character `\"`.
+    escaped: bool,
 }
 
 /// Markers of a `/* … */` comment, which does not nest.
@@ -65,6 +68,7 @@ const fn shape(
         one_line: b"",
         regex: false,
         raw: false,
+        escaped: false,
     }
 }
 
@@ -95,6 +99,10 @@ const fn syntax(flavor: Flavor) -> Syntax {
             one_line: b"\"'",
             raw: true,
             ..shape(b"//", DART_BLOCK, b"\"'")
+        },
+        Flavor::Clojure => Syntax {
+            escaped: true,
+            ..shape(b";", None, b"\"")
         },
     }
 }
@@ -198,6 +206,9 @@ impl Scanner<'_> {
                 self.regex();
             } else if hole && byte == b'}' && depth == 0 {
                 return;
+            } else if byte == b'\\' && self.syntax.escaped {
+                self.step(1);
+                self.step(self.char_width());
             } else {
                 depth = nesting(depth, byte);
                 self.step(1);

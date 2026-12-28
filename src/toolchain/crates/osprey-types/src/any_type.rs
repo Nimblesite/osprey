@@ -10,7 +10,7 @@ use osprey_ast::{
     SignatureItem, SignatureType, Stmt, TypeExpr,
 };
 
-use crate::{bundled::is_bundled_namespace, ty::names, TypeWarning};
+use crate::{ty::names, TypeWarning};
 
 /// Shared rule identifier for compiler and editor diagnostics.
 pub(crate) const ANY_TYPE: &str = "any-type";
@@ -31,8 +31,7 @@ pub fn mentions_any(ty: &TypeExpr) -> bool {
 pub(crate) fn any_types(program: &Program) -> Vec<TypeWarning> {
     let mut uses = Uses::default();
     for statement in &program.statements {
-        if !matches!(statement, Stmt::Namespace { name, .. } if is_bundled_namespace(name.label()))
-        {
+        if !crate::bundled::is_bundled_statement(statement) {
             walk_statement(statement, &mut uses);
         }
     }

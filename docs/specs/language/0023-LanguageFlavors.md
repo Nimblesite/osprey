@@ -6,8 +6,9 @@ assembly, and code generation are shared, so the set of flavors is open.
 
 The ML surface is specified in [ML Flavor Syntax](0024-MLFlavorSyntax.md), the
 Python surface in [Python Flavor Syntax](0041-PythonFlavorSyntax.md), the TypeScript
-surface in [TypeScript Flavor Syntax](0054-TypeScriptFlavorSyntax.md), and the Dart
-surface in [Dart Flavor Syntax](0057-DartFlavorSyntax.md). [Gancemaxx](0060-GancemaxxFlavorSyntax.md)
+surface in [TypeScript Flavor Syntax](0054-TypeScriptFlavorSyntax.md), the Dart
+surface in [Dart Flavor Syntax](0057-DartFlavorSyntax.md), and the Clojure surface in
+[Clojure Flavor Syntax](0061-ClojureFlavorSyntax.md). [Gancemaxx](0060-GancemaxxFlavorSyntax.md)
 is specified there and not built, so the lists below leave it out.
 
 <a id="the-one-law"></a>
@@ -36,6 +37,7 @@ the same call semantics and ABI; no backend branch inspects the source flavor.
 | Python | indentation | `f(a, b)` | flat multi-parameter | `.py` with `# osprey: flavor=python` |
 | TypeScript | braces | `f(a, b)` | flat multi-parameter | `.ts`, listed in `[project].typescript_sources` ([spec 0054](0054-TypeScriptFlavorSyntax.md)) |
 | Dart | braces | `f(a, b)` | flat multi-parameter | `.dart`, listed in `[project].dart_sources` ([spec 0057](0057-DartFlavorSyntax.md)) |
+| Clojure | parentheses | `(f a b)` | flat multi-parameter | `.clj` ([spec 0061](0061-ClojureFlavorSyntax.md)) |
 
 Default remains the default API and source flavor. One file uses one flavor;
 a project may mix flavors.
@@ -50,7 +52,7 @@ Every frontend preserves declarations, handler arms and operations in the canoni
 points:
 
 ```rust
-pub enum Flavor { Default, Ml, Python, TypeScript, Dart }
+pub enum Flavor { Default, Ml, Python, TypeScript, Dart, Clojure }
 
 pub struct Parsed {
     pub program: Program,
@@ -63,7 +65,7 @@ pub fn parse_program_with_flavor(source: &str, flavor: Flavor) -> Parsed;
 ```
 
 `parse_program` selects Default. `parse_program_with_flavor` dispatches to
-`default::parse`, `ml::parse_ml`, `python::parse`, `typescript::parse` or `dart::parse`.
+`default::parse`, `ml::parse_ml`, `python::parse`, `typescript::parse`, `dart::parse` or `clojure::parse`.
 
 The physical split is:
 
@@ -76,6 +78,7 @@ src/toolchain/crates/osprey-syntax/src/
   python/      tree-sitter-python CST validation and lowering
   typescript/  oxc_parser syntax tree validation and lowering
   dart/        recursive-descent Dart 3 parser and lowering
+  clojure/     tree-sitter-clojure-orchard CST, reader, macros and lowering
 ```
 
 Each flavor supplies its own interpolation fragment parser to the shared text
@@ -86,11 +89,11 @@ helpers.
 `[FLAVOR-SELECT]` `osprey_syntax::resolve_flavor(flag, path, source)` applies
 this precedence:
 
-1. an explicit resolver override (`--flavor default|ml|python|typescript|dart` for single-file CLI
+1. an explicit resolver override (`--flavor default|ml|python|typescript|dart|clojure` for single-file CLI
    use, or `[project].flavor` while loading a project);
 2. a leading `// osprey: flavor=default|ml|typescript|dart` or
-   `# osprey: flavor=python` marker, preceded only by comments and blank lines;
-3. `.osp`, `.ospml`, `.py`, `.ts` or `.dart` extension (never `.d.ts`);
+   `# osprey: flavor=python` or `;; osprey: flavor=clojure` marker, preceded only by comments and blank lines;
+3. `.osp`, `.ospml`, `.py`, `.ts`, `.dart` or `.clj` extension (never `.d.ts`);
 4. Default.
 
 Without an explicit flag, a marker that disagrees with the extension is an

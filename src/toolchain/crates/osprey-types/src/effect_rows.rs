@@ -31,6 +31,7 @@ mod methods;
 mod model_values;
 mod names;
 mod projections;
+mod sealed_types;
 mod shared_set;
 use shared_set::SharedSet;
 mod statements;
@@ -337,6 +338,8 @@ struct Index<'a> {
     opaque_cells: BTreeSet<String>,
     /// Declared types followed through their fields, for knots through data.
     positivity: positivity::Positivity,
+    /// Declared types whose fields say all that their functions perform.
+    sealed: sealed_types::SealedTypes,
     /// File- and module-scope `let` bindings (qualified), so top-level bindings
     /// shadowing step builtins (`let wrapAdd = ...`) are never mistaken for builtins.
     bindings: BTreeSet<String>,

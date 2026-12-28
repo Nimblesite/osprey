@@ -124,6 +124,7 @@ mod annotation_edits;
 #[cfg(test)]
 mod annotation_edits_tests;
 mod binding_ranges;
+mod clojure;
 pub(crate) mod closing_runs;
 pub mod comments;
 mod dart;
@@ -225,6 +226,9 @@ pub enum Flavor {
     /// Dart 3 concrete syntax with the same Osprey types, effects and runtime,
     /// and no Dart VM.
     Dart,
+    /// Clojure concrete syntax, whose values are Osprey's `any`, and no JVM.
+    /// Implements [FLAVOR-CLOJURE-BOUNDARY].
+    Clojure,
 }
 
 impl std::fmt::Display for Flavor {
@@ -237,6 +241,7 @@ impl std::fmt::Display for Flavor {
             Flavor::Python => "python",
             Flavor::TypeScript => "typescript",
             Flavor::Dart => "dart",
+            Flavor::Clojure => "clojure",
         })
     }
 }
@@ -244,7 +249,7 @@ impl std::fmt::Display for Flavor {
 impl std::str::FromStr for Flavor {
     type Err = String;
 
-    /// Parse a flavor name (`default` | `ml` | `python` | `typescript` | `dart`). Unknown names are an error so a
+    /// Parse a flavor name (`default` | `ml` | `python` | `typescript` | `dart` | `clojure`). Unknown names are an error so a
     /// typo fails loudly instead of silently selecting the Default frontend.
     fn from_str(value: &str) -> Result<Self, Self::Err> {
         match value {
@@ -253,8 +258,9 @@ impl std::str::FromStr for Flavor {
             "python" => Ok(Flavor::Python),
             "typescript" => Ok(Flavor::TypeScript),
             "dart" => Ok(Flavor::Dart),
+            "clojure" => Ok(Flavor::Clojure),
             other => Err(format!(
-                "unknown flavor '{other}' (available: default, ml, python, typescript, dart)"
+                "unknown flavor '{other}' (available: default, ml, python, typescript, dart, clojure)"
             )),
         }
     }
@@ -294,6 +300,7 @@ pub fn parse_program_with_flavor(source: &str, flavor: Flavor) -> Parsed {
         Flavor::Python => python::parse(source),
         Flavor::TypeScript => typescript::parse(source),
         Flavor::Dart => dart::parse(source),
+        Flavor::Clojure => clojure::parse(source),
     }
 }
 
@@ -311,7 +318,12 @@ pub fn parse_program_for_advice(source: &str, flavor: Flavor) -> Parsed {
 pub use dart::library::DartLibrary;
 pub use dart::DartLibraryBatch;
 pub use dart::EntryHandlers;
-pub use dart::BUNDLED_NAMESPACE as DART_BUNDLED_NAMESPACE;
+
+/// Whether `namespace` is one a flavor bundles its own runtime under.
+#[must_use]
+pub fn is_bundled_namespace(namespace: &str) -> bool {
+    [dart::BUNDLED_NAMESPACE, clojure::BUNDLED_NAMESPACE].contains(&namespace)
+}
 
 /// Lower Dart libraries and return the joined source text for library owners.
 /// `entry_namespace` is the namespace the project gives a source that names
@@ -333,7 +345,9 @@ pub fn flavor_marker(source: &str) -> Option<&str> {
     source
         .lines()
         .map(str::trim)
-        .take_while(|t| t.is_empty() || t.starts_with("//") || t.starts_with('#'))
+        .take_while(|t| {
+            t.is_empty() || t.starts_with("//") || t.starts_with('#') || t.starts_with(";;")
+        })
         .find_map(|t| {
             let slash = t
                 .strip_prefix("// osprey: flavor=")
@@ -345,7 +359,11 @@ pub fn flavor_marker(source: &str) -> Option<&str> {
                 .or_else(|| t.strip_prefix("#osprey: flavor="))
                 .map(str::trim)
                 .filter(|name| *name == "python");
-            slash.or(hash)
+            let semicolon = t
+                .strip_prefix(";; osprey: flavor=")
+                .map(str::trim)
+                .filter(|name| *name == "clojure");
+            slash.or(hash).or(semicolon)
         })
 }
 
@@ -383,6 +401,7 @@ pub(crate) fn flavor_from_extension(path: &str) -> Option<Flavor> {
         Some("py") => Some(Flavor::Python),
         Some("ts") if !path.ends_with(".d.ts") => Some(Flavor::TypeScript),
         Some("dart") => Some(Flavor::Dart),
+        Some("clj") => Some(Flavor::Clojure),
         _ => None,
     }
 }

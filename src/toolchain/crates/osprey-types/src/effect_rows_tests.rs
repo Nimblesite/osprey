@@ -509,6 +509,7 @@ fn a_curried_declared_row_bounds_the_full_application() {
 }
 
 mod curried_callbacks;
+mod erased_arms;
 mod gpu;
 
 #[test]

@@ -1,0 +1,13 @@
+[2 "*" "(" :x "+" 10 ")"]
+[:add 1 [:mul 2 [:neg [:sub 3 :x]]]]
+"1 + 2 * 3" = 7
+"(1 + 2) * 3" = 9
+"10 - 4 - 3" = 3
+"2*(x + 10) / y" = 11
+"-x * -y" = 21
+"1 / 0" = cannot: Divide by zero
+"1 + z" = error: Unknown name z {:name :z}
+"(1 + 2" = error: Expected ) {:found nil}
+"1 2" = error: Left over {:tokens [2]}
+"9223372036854775807 + 1" = cannot: long overflow
+"" = error: Expected a value {:found nil}

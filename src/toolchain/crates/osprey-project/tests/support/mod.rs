@@ -35,6 +35,7 @@ pub(crate) fn main_name(flavor: Flavor) -> &'static str {
         Flavor::Python => "main.py",
         Flavor::TypeScript => "main.ts",
         Flavor::Dart => "main.dart",
+        Flavor::Clojure => "main.clj",
     }
 }
 

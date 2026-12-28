@@ -14,8 +14,12 @@ pub(super) fn bind_pattern(
     match pattern {
         Pattern::Binding(name) | Pattern::TypeAnnotated { name, .. } => {
             let _ = env.shadowed.insert(name.clone());
-            if let Some(value) = value {
-                drop(env.values.insert(name.clone(), value.clone()));
+            let sealed = match pattern {
+                Pattern::TypeAnnotated { ty, .. } => index.sealed.bound_value(ty),
+                _ => None,
+            };
+            if let Some(value) = sealed.or_else(|| value.cloned()) {
+                drop(env.values.insert(name.clone(), value));
             } else {
                 drop(env.values.remove(name));
             }

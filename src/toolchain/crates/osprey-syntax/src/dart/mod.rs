@@ -77,7 +77,7 @@ mod numbers;
 
 /// The namespace of the `dart:core` library the compiler bundles into every
 /// Dart program. Its code is the compiler's, so no lint reports it to the user.
-pub const BUNDLED_NAMESPACE: &str = "dart_core";
+pub(crate) const BUNDLED_NAMESPACE: &str = "dart_core";
 
 /// Mark a type annotation synthesized by Dart lowering so redundant-annotation
 /// lints never judge annotations the user did not write ([TYPE-WARNINGS-BUNDLED], #687).

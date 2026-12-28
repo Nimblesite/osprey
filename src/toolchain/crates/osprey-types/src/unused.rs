@@ -110,7 +110,9 @@ pub(crate) fn unused_symbols_with_types(
         function: None,
     };
     for statement in &program.statements {
-        analysis.statement(statement, owner, BindingScope::File);
+        if !crate::bundled::is_bundled_statement(statement) {
+            analysis.statement(statement, owner, BindingScope::File);
+        }
     }
     classify_failure_aliases(&mut analysis.bindings);
     analysis.bindings.into_iter().filter_map(unused).collect()

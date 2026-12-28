@@ -1,0 +1,41 @@
+# Clojure flavor
+
+Goal: ordinary Clojure programs, as Clojure programmers write them, compile to native code and answer what Clojure answers. The flavor has its own syntax tree and lowers to the AST that exists.
+
+Contracts: [spec 0061](../../specs/language/0061-ClojureFlavorSyntax.md), [Language Flavors](../../specs/language/0023-LanguageFlavors.md) and [`any`](../language/any-type-matching.md).
+
+## Rules
+
+- **The AST does not change for it.** What cannot be done without a change is refused, and written here with the reason.
+- **Clojure writes the expected output.** Never record one from Osprey. Command: `clojure -M FILE.clj > FILE.expectedoutput`, with Clojure 1.12.0 and UTF-8.
+- **Right, or refused.** A form that would answer something else than Clojure is refused by name.
+- **An item needs its running program** in `src/osprey/examples/clojure` or its lines in `clojure_flavor/conformance.clj`.
+
+## Done, not released
+
+- [x] Literals, functions of several arities, destructuring, `recur`, closures, exceptions, the macros and the library functions of the spec, each with lines in `clojure_flavor/conformance.clj`. (Fixed in the commit that ticks this line.)
+- [x] Four programs run and print what Clojure prints, under garbage collection and reference counting, without a warning: `life.clj`, `describe.clj`, `ledger.clj`, `calc.clj`. (Fixed in the commit that ticks this line.)
+- [x] What is missing is refused by name, and an uncaught error ends the program with Clojure's class for it: `clojure_flavor/refusals.rs`. (Fixed in the commit that ticks this line.)
+- [x] A recursive walk over nested `any` data type-checks at once. The effect checker followed every way down and took minutes; an arm whose type writes all its functions' rows is charged by the rows (`effect_rows_tests/erased_arms.rs`; `describe.clj` no longer builds in time without it). (Fixed in the commit that ticks this line.)
+
+## Open
+
+- [ ] `any-type = "deny"` refuses a Clojure program with one clear error. Check: a case in `lint_contracts.rs`.
+- [ ] Editor: `.clj` in the VS Code extension's languages, with highlighting, hover and the document outline. `osprey fmt` leaves a `.clj` file as it is.
+- [ ] Clojure files in a project: `clojure_sources` in `osprey.toml`, and one file using another's `ns`.
+- [ ] A macro's expansion uses Clojure's own functions even where the program defines one of the same name (`run!`, `mapcat`, `=`). Check: a program that defines each and uses `doseq`, `for` and `case`.
+- [ ] Upper and lower case of letters outside `a` to `z`.
+
+## Refused today
+
+Each is a decision about meaning, not only work:
+
+- [ ] Lazy and endless sequences: `iterate`, `cycle`, `(range)`, `(repeat x)`, `lazy-seq`, transducers.
+- [ ] `atom`, `swap!`, `reset!`: need a cell that `any` can hold.
+- [ ] Records, protocols and multimethods.
+- [ ] `defmacro`.
+- [ ] Regular expressions and `format`.
+- [ ] Ratios, big numbers, sorted maps and sets.
+- [ ] `print` and `pr`: Osprey's `print` always ends the line.
+- [ ] `--memory=ownership`: Clojure code shares its values, and that mode refuses a value with a second owner (`[MEM-OWNERSHIP-STATIC]`).
+- [ ] Java classes and methods. There is no JVM: these stay refused.

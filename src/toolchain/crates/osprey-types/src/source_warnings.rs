@@ -39,6 +39,8 @@ pub fn source_warnings(
     flavor: Flavor,
     path: &Path,
 ) -> Vec<TypeWarning> {
+    let own = crate::bundled::own_code(program);
+    let program = own.as_ref();
     let mut warnings = crate::documentation_warnings(program, flavor);
     if is_test_support(path) {
         warnings.retain(|warning| warning.rule != crate::UNEXAMPLED_EXPORT);

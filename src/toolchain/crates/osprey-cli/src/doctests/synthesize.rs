@@ -103,7 +103,7 @@ fn has_top_level_mut(statements: &[Stmt]) -> bool {
 
 /// Whether `statement` is the core that every Dart program is given.
 pub(super) fn is_dart_core(statement: &Stmt) -> bool {
-    matches!(statement, Stmt::Namespace { name, .. } if name.label() == osprey_syntax::DART_BUNDLED_NAMESPACE)
+    matches!(statement, Stmt::Namespace { name, .. } if osprey_syntax::is_bundled_namespace(name.label()))
 }
 
 /// The names of the functions `snippet` declares itself.

@@ -51,7 +51,7 @@ const fn doc_comment(flavor: Flavor) -> &'static str {
     match flavor {
         Flavor::Default | Flavor::Dart => "`///` doc comment",
         Flavor::Ml => "`(** ... *)` doc comment",
-        Flavor::Python => "docstring",
+        Flavor::Python | Flavor::Clojure => "docstring",
         Flavor::TypeScript => "`/** ... */` doc comment",
     }
 }

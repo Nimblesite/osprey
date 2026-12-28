@@ -57,7 +57,7 @@ pub fn format_source(src: &str, flavor: Flavor) -> Result<String, Vec<String>> {
         Flavor::Ml => layout::format(&source),
         Flavor::Python => python::format(&source),
         // The file's own TypeScript formatter owns its layout.
-        Flavor::TypeScript | Flavor::Dart => source.clone(),
+        Flavor::TypeScript | Flavor::Dart | Flavor::Clojure => source.clone(),
     };
     accept(&parsed.program, candidate, flavor)
 }
