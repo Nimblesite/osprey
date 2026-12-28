@@ -69,7 +69,8 @@ export type LeafOutcome =
 export interface ExecResult {
   readonly stdout: string;
   readonly stderr: string;
-  readonly exitCode: number;
+  /** Undefined when the debugger lost the program before it could read it. */
+  readonly exitCode: number | undefined;
 }
 
 /** The shape of vscode.TestItem that run planning needs (two-level tree). */
@@ -373,9 +374,19 @@ export function skipReportFor(
  * never ran — a compile/type error. A run whose plan printed but produced no
  * results (e.g. a filter matching nothing) is NOT a compile failure.
  */
-export function isCompileFailure(exitCode: number, stream: TapStream): boolean {
+export function isCompileFailure(
+  exitCode: number | undefined,
+  stream: TapStream,
+): boolean {
   return exitCode !== 0 && !stream.sawPlan && stream.results.length === 0;
 }
+
+/** What a run says when neither its exit code nor its TAP tells how it ended. */
+export const LOST_PROGRAM_MESSAGE =
+  "The debugger lost the program before its tests finished. Debug them again.";
+
+/** The runtime's own words for a failed assertion ([TESTING-TAP]). */
+const FAILED_ASSERTION = /^(?:expect failed: |check '.*' failed: |fail: )/;
 
 /**
  * The failure message for a run that exited non-zero although no test case
@@ -383,10 +394,14 @@ export function isCompileFailure(exitCode: number, stream: TapStream): boolean {
  * Returns the collected `#` diagnostics (summary line excluded), else stderr,
  * else a generic message; undefined when the exit code or a `not ok` result
  * already explains the failure. Call after ruling out a compile failure.
+ *
+ * Without an exit code the TAP decides alone. Its plan is the last thing the
+ * runtime does before it answers the code, so a stream that has one failed only
+ * if it names a failed assertion, and one that has none was cut off.
  */
 export function strayFailureMessage(
   stream: TapStream,
-  exitCode: number,
+  exitCode: number | undefined,
   stderr: string,
 ): string | undefined {
   if (exitCode === 0 || stream.results.some((result) => !result.ok)) {
@@ -399,6 +414,12 @@ export function strayFailureMessage(
     (comment) =>
       !TAP_SUMMARY.test(comment) && !TEST_RUNNER_CHROME.test(comment),
   );
+  if (exitCode === undefined) {
+    return stream.sawPlan
+      ? diagnostics.filter((line) => FAILED_ASSERTION.test(line)).join("\n") ||
+          undefined
+      : LOST_PROGRAM_MESSAGE;
+  }
   return (
     diagnostics.join("\n") ||
     stderr.trim() ||
@@ -428,11 +449,12 @@ export function testRunEnv(
 /** The message for a run that produced no TAP ([TESTING-EXIT] compile path). */
 export function compileFailureMessage(
   stderr: string,
-  exitCode: number,
+  exitCode: number | undefined,
 ): string {
   const detail = stderr.trim();
   return (
     detail ||
+    (exitCode === undefined && LOST_PROGRAM_MESSAGE) ||
     `osprey --run exited with code ${exitCode} and produced no TAP output`
   );
 }

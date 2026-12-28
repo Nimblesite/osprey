@@ -75,9 +75,23 @@ function withOutput(outcome: ExecResult, body: unknown): ExecResult {
   return outcome;
 }
 
+/**
+ * What lldb-dap reports as the exit code of a program it lost. lldb resumes a
+ * program thread by thread, and when the first runs to the program's end before
+ * the next is resumed, it gives up with "exited with status = -1 lost
+ * connection", although the program printed everything and ended as usual.
+ */
+const LOST_PROGRAM_EXIT = -1;
+
 function withExitCode(outcome: ExecResult, body: unknown): ExecResult {
   const { exitCode } = body as { exitCode?: unknown };
-  return typeof exitCode === "number" ? { ...outcome, exitCode } : outcome;
+  if (typeof exitCode !== "number") {
+    return outcome;
+  }
+  return {
+    ...outcome,
+    exitCode: exitCode === LOST_PROGRAM_EXIT ? undefined : exitCode,
+  };
 }
 
 /**

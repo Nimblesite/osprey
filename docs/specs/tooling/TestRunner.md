@@ -329,6 +329,11 @@ binary whose stdout is the very TAP stream `osprey <file> --run` writes. Rules:
   test items by the same rules a plain run uses, including the compile-failure
   and out-of-case-failure paths (`[TESTING-EXIT]`). `console` output is the
   adapter describing itself and is not part of the stream;
+- lldb reports the exit code -1 for a program it lost, which happens when the
+  program ends while its threads are still being resumed. That is no exit code
+  of the program's, so the TAP decides alone: a stream with its plan line passes
+  unless it names a failed assertion, and a stream without one fails, saying that
+  the debugger lost the program;
 - a request VS Code refuses to launch — a failed debug build, or no adapter —
   errors the suite rather than leaving it reported as neither run nor skipped;
   cancelling the run stops the session it was waiting on.
