@@ -3658,6 +3658,10 @@
     "named": false
   },
   {
+    "type": "def",
+    "named": false
+  },
+  {
     "type": "discipline_text",
     "named": true
   },
@@ -3740,6 +3744,10 @@
   },
   {
     "type": "lean",
+    "named": false
+  },
+  {
+    "type": "library",
     "named": false
   },
   {

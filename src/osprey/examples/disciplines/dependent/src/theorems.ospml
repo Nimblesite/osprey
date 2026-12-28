@@ -60,7 +60,7 @@ module Theorems
             Error message => so_far(problems = listAppend (so_far.problems, Lines::problem (line, codeKernel, message)), stopped = !startsWith line.text theoremWord)
 
     declared (request, env, line) = match startsWith line.text libraryWord
-        true => library (request, env, certificate line)
+        true => loaded (request, env, certificate line)
         false => match startsWith line.text definitionWord
             true => Terms::upon (Surface::definition line.text, \parsed => Checked::definition (env, parsed.theoremName, parsed.statement, parsed.proof))
             false => Terms::upon (Surface::theorem line.text, \parsed => Checked::theorem (env, parsed.theoremName, parsed.statement, parsed.proof))
@@ -70,6 +70,6 @@ module Theorems
 
     (** Every declaration of a `lean4export` certificate, checked by the kernel
         before any later line may name one. *)
-    library (request, env, path) = match readFile (request.root + "/" + path)
+    loaded (request, env, path) = match readFile (request.root + "/" + path)
         Error _ => Error(message = "cannot read the library `${path}` from the project root")
         Success text => Checked::exported (env, text)

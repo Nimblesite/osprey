@@ -6055,6 +6055,14 @@
           "members": [
             {
               "type": "STRING",
+              "value": "library"
+            },
+            {
+              "type": "STRING",
+              "value": "def"
+            },
+            {
+              "type": "STRING",
               "value": "theorem"
             },
             {
