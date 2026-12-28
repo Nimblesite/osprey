@@ -223,6 +223,8 @@ impl Lowerer<'_> {
                 tail.push(DartStmt::Vars(later.to_vec()));
             }
             tail.extend_from_slice(rest);
+            let settled = self.settled_local(variable, &tail);
+            let variable = settled.as_ref().unwrap_or(variable);
             if let Some(mut declared) = self.late_declarations(variable) {
                 declared.extend_from_slice(later);
                 return self.lower_vars(&declared, rest, out_stmts);

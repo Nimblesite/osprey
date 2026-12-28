@@ -18,6 +18,9 @@ const PLAINLY_SHOWN: [&str; 4] = ["String", "string", "int", "bool"];
 
 pub(super) const NO_TEXT: &str = "UnimplementedError: the text of an object or a collection, where the program does not say its type";
 
+/// A `num` is held as a double, which does not say that a whole one was an `int`.
+pub(super) const NO_NUM_TEXT: &str = "UnimplementedError: the text of a whole number typed `num`, which Dart writes as `3` or as `3.0`: type it `int` or `double`";
+
 impl Lowerer<'_> {
     /// An interpolated expression, as Dart's `toString` shows it: a nullable
     /// one is its value or `null`, never the `Option` that carries it.
@@ -43,9 +46,10 @@ impl Lowerer<'_> {
             DartType::Named { name, .. } if matches!(name.as_str(), "double" | "float") => {
                 return positional_call("dartDoubleText", vec![self.lower_unplaced(expr)]);
             }
-            // One given a whole number after its declaration holds an `int`.
             DartType::Named { name, .. } if name == "num" => {
-                return positional_call("dartShow", vec![self.lower_expr(expr)]);
+                self.raises_null_check = true;
+                let text = positional_call("dartNumText", vec![self.lower_expr(expr)]);
+                return super::nullable::checked_result(text, NO_NUM_TEXT, None);
             }
             DartType::Named { name, .. } if name == "Uri" => {
                 return positional_call("Uri_toString", vec![self.lower_expr(expr)]);

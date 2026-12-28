@@ -432,6 +432,17 @@ module Core {
     }
     export fn dartText<T>(v: T) -> Result<string, string> = dartErasedText(v)
     export fn dartShow(v: any) -> string = dartScalarText(v) ?: toString(v)
+    // A `num`. One given a whole number after its declaration holds an `int`. No
+    // `int` is `-0.0` or as large as 2^63, so those are doubles.
+    fn dartMaybeInt(d: float, text: string) -> bool =
+        endsWith(text, ".0") && text != "-0.0" && d >= -9223372036854775808.0 && d < 9223372036854775808.0
+    export fn dartNumText(v: any) -> Result<string, string> = match v {
+        d: float => match dartMaybeInt(d, dartDoubleText(d)) {
+            true => Error { message: "whole" }
+            false => Success { value: dartDoubleText(d) }
+        }
+        _ => dartScalarText(v)
+    }
     // Stops at the first match, as Dart does: `pred` may print, count or throw.
     // The step toward `end` is what tells a `catch` that it ends.
     fn dartListFindFrom<T>(items: List<T>, pred: fn(T) -> bool, i: int, end: int) -> int = match i < end {

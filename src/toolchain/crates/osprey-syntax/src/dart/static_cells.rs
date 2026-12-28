@@ -108,6 +108,11 @@ pub(super) fn closure_shares(stmts: &[DartStmt], name: &str) -> bool {
     finds(stmts, name, Counted::Shared { captured: false })
 }
 
+/// Whether `stmts` write the local `name` anywhere.
+pub(super) fn writes(stmts: &[DartStmt], name: &str) -> bool {
+    finds(stmts, name, Counted::Writes)
+}
+
 /// Whether `stmts` read or write `name`.
 pub(super) fn mentions(stmts: &[DartStmt], name: &str) -> bool {
     mentions_but(stmts, name, None)

@@ -63,6 +63,42 @@ fn a_num_that_only_ever_holds_a_whole_number_is_an_int() {
     );
 }
 
+const LOCAL_NUMS: &str = r"
+int count() => 4;
+num twice(num a) => a * 2;
+class P { final num x; P(this.x); String toString() => 'P($x)'; }
+String text(String Function() run) { try { return run(); } catch (e) { return '$e'; } }
+String shown(num n) => '$n';
+void main() {
+  num a = 3; print(a); print('$a!'); print(a.toString()); print([a]);
+  num b = a; print(b); print(a + 1); print(a / 2); print(a * 2.5); print(a == 3.0); print(a > 2.5); print(a.toDouble());
+  num? c = -4; print(c); final num d = 2.5; print(d); final num e = 2.0; print(e); num f = -1.0; print(f);
+  final int i = count(); final num g = i; print(g); final double h = 6; final num k = h; print(k);
+  num l = 1; l = l + 0.5; print(l);
+  num m = 1; for (var j = 0; j < 3; j++) { m = m + 0.5; } print(m);
+  num n = 1; final set = () { n = 7.25; }; set(); print(n);
+  { final num a = 8; print(a); } print(a);
+  print(twice(1.25)); print(P(4.5)); print(shown(1e20)); print(shown(-1e20)); print(shown(-0.0)); print(shown(1 / 0)); print(shown(0 / 0)); print(shown(1e-7));
+  print(text(() => shown(9223372036854775808.0)));
+  print(text(() => '${twice(4)}')); print(text(() => P(4).toString())); print(text(() => shown(0.0))); print(text(() => shown(-9223372036854775808.0)));
+}
+";
+
+/// #909: `num count = 3` printed `3.0`. A local that starts as an `int` or a
+/// `double` and is never written is that. Where only a `num` is known, a whole
+/// value may have been either, so its text stops the program. Each line is worked
+/// out by hand from Dart's rules; 2^63 has zeros after its shortest digits, as
+/// `12345678901234567000.0` has in `number_texts.rs`, which the SDK printed.
+#[test]
+fn a_whole_num_shows_as_what_it_was_or_not_at_all() {
+    let unknown = "UnimplementedError: the text of a whole number typed `num`, which Dart writes as `3` or as `3.0`: type it `int` or `double`\n";
+    let known = "3\n3!\n3\n[3]\n3\n4\n1.5\n7.5\ntrue\ntrue\n3.0\n-4\n2.5\n2.0\n-1.0\n4\n6.0\n\
+        1.5\n2.5\n7.25\n8\n3\n2.5\nP(4.5)\n100000000000000000000.0\n-100000000000000000000.0\n\
+        -0.0\nInfinity\nNaN\n1e-7\n9223372036854776000.0\n";
+    let expected = format!("{known}{}", unknown.repeat(4));
+    assert_flavored_output("dart_local_nums", "dart", LOCAL_NUMS, &expected);
+}
+
 const EQUAL: &str = r"
 const int k = 3; final double d = 3; int? n;
 void main() {
