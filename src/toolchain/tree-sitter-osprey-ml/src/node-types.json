@@ -3658,10 +3658,6 @@
     "named": false
   },
   {
-    "type": "def",
-    "named": false
-  },
-  {
     "type": "discipline_text",
     "named": true
   },
@@ -3744,10 +3740,6 @@
   },
   {
     "type": "lean",
-    "named": false
-  },
-  {
-    "type": "library",
     "named": false
   },
   {
@@ -3842,10 +3834,6 @@
   {
     "type": "string_content",
     "named": true
-  },
-  {
-    "type": "theorem",
-    "named": false
   },
   {
     "type": "timeout",

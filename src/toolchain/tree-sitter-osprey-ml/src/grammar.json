@@ -6048,35 +6048,26 @@
       }
     },
     "discipline_line": {
-      "type": "SEQ",
+      "type": "CHOICE",
       "members": [
         {
-          "type": "CHOICE",
+          "type": "SEQ",
           "members": [
             {
               "type": "STRING",
-              "value": "library"
+              "value": "uses"
             },
             {
               "type": "STRING",
-              "value": "def"
+              "value": "lean"
             },
             {
-              "type": "STRING",
-              "value": "theorem"
-            },
-            {
-              "type": "SEQ",
-              "members": [
-                {
-                  "type": "STRING",
-                  "value": "uses"
-                },
-                {
-                  "type": "STRING",
-                  "value": "lean"
-                }
-              ]
+              "type": "FIELD",
+              "name": "text",
+              "content": {
+                "type": "SYMBOL",
+                "name": "discipline_text"
+              }
             }
           ]
         },
@@ -6084,8 +6075,13 @@
           "type": "FIELD",
           "name": "text",
           "content": {
-            "type": "SYMBOL",
-            "name": "discipline_text"
+            "type": "ALIAS",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_owned_line"
+            },
+            "named": true,
+            "value": "discipline_text"
           }
         }
       ]
@@ -6099,6 +6095,57 @@
           "type": "PATTERN",
           "value": "[^\\r\\n]+"
         }
+      }
+    },
+    "_owned_line": {
+      "type": "TOKEN",
+      "content": {
+        "type": "CHOICE",
+        "members": [
+          {
+            "type": "SEQ",
+            "members": [
+              {
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "STRING",
+                    "value": "def"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "theorem"
+                  }
+                ]
+              },
+              {
+                "type": "PATTERN",
+                "value": "[ \\t]+"
+              },
+              {
+                "type": "PATTERN",
+                "value": "([^\\r\\n=]|=>)*:=[^\\r\\n]*"
+              }
+            ]
+          },
+          {
+            "type": "SEQ",
+            "members": [
+              {
+                "type": "STRING",
+                "value": "library"
+              },
+              {
+                "type": "PATTERN",
+                "value": "[ \\t]+"
+              },
+              {
+                "type": "PATTERN",
+                "value": "[^\\s=(),]*[.\\/][^\\s=(),]*"
+              }
+            ]
+          }
+        ]
       }
     },
     "ml_parameters": {

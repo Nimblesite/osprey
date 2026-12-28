@@ -53,11 +53,19 @@ module.exports = grammar(base, {
     ), $._statement_break)),
     // [TYPES-DISCIPLINE-REFERENCE] A line a type discipline owns: the dependent
     // discipline's `library`, `def` and `theorem` ([PROOF-SOURCE-SURFACE]) and
-    // the leanexport discipline's `uses lean`. Its
-    // checker reads and erases the line before the compiler sees the module,
-    // so the grammar keeps the rest of the line as opaque text.
-    discipline_line: $ => seq(choice('library', 'def', 'theorem', seq('uses', 'lean')), field('text', $.discipline_text)),
+    // the leanexport discipline's `uses lean`. Its checker reads and erases the
+    // line before the compiler sees the module, so the grammar keeps the line as
+    // opaque text. None of the three words is reserved: a line is the discipline's
+    // only where it cannot be a declaration, so `def f x = x` stays a function.
+    discipline_line: $ => choice(
+      seq('uses', 'lean', field('text', $.discipline_text)),
+      field('text', alias($._owned_line, $.discipline_text))),
     discipline_text: $ => token(prec(-1, /[^\r\n]+/)),
+    // `def` and `theorem` reach `:=` before any `=` that is not `=>`; `library`
+    // names a file, with a `/` or a `.` in it.
+    _owned_line: $ => token(choice(
+      seq(choice('def', 'theorem'), /[ \t]+/, /([^\r\n=]|=>)*:=[^\r\n]*/),
+      seq('library', /[ \t]+/, /[^\s=(),]*[.\/][^\s=(),]*/))),
     function_declaration: $ => seq(field('name', $.identifier),
       optional(field('parameters', $.ml_parameters)), '=', field('body', body($))),
     ml_parameters: $ => repeat1(choice($.parameter, $.tuple_parameters, $.integer, $.float,
