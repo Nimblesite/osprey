@@ -534,4 +534,33 @@ theorem dead_handle_stays_dead (first second third : List Event) :
     · exact .inl real
     · exact .inr fun same => real (same ▸ bad)
 
+/-- Every cell a claim, a place or a release loads and stores is a cell of the table, for any number at all. The table has 1000,
+    the length of the C array (`_Static_assert` in system_process_records.h). The cell is the remainder of the number by that,
+    so 1000 numbers in a row each have a slot of their own, and it is the first one for a number that is no handle.
+    If this is false: a spawn, a lookup or a cleanup reads or writes memory outside the table, or two of the latest handles
+    fight for one slot and a spawn fails with the table far from full. -/
+theorem every_slot_inside_table (number : Int64) :
+    tableSlots.toInt = 1000 ∧
+      (tableSlotOf number).toInt = (if 1 ≤ number.toInt then number.toInt % 1000 else 0) ∧
+      (claimSlot number).toInt =
+        (if 1 ≤ number.toInt ∧ number.toInt < 2 ^ 63 - 1 then number.toInt % 1000 else 0) := by
+  refine ⟨size, ?_, ?_⟩
+  · by_cases real : 1 ≤ number.toInt
+    · rw [slot_of real, slot_number real, if_pos real]
+    · have : ¬ (number ≥ 1) := fun yes => real ((real_iff number).mp yes)
+      simp [tableSlotOf, this, zero_toInt, real]
+  · cases spent : handlesSpent number with
+    | true =>
+      have bad := (spent_iff number).mp spent
+      rw [if_neg (by omega)]; simp [claimSlot, spent, zero_toInt]
+    | false =>
+      obtain ⟨real, _⟩ := after spent
+      have left : ¬ (number.toInt < 1 ∨ 2 ^ 63 - 1 ≤ number.toInt) := fun bad => by
+        have yes := (spent_iff number).mpr bad
+        rw [spent] at yes
+        exact absurd yes (by decide)
+      rw [if_pos (by omega)]
+      simp only [claimSlot, spent]
+      exact slot_number real
+
 end runtime.ProcessTableProofs
