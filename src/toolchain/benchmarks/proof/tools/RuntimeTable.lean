@@ -109,6 +109,15 @@ def appends (list v : Val) (managed : Int) : List (List Move) :=
 def counts (backend : Backend) (v : Val) : List (List Move) :=
   [[release backend v], [.call .osp_retain [v]]] ++ (if backend == .arc then [[.call .osp_release_unique [v]]] else [])
 
+/-- `osp_reuse` of a block for its own size and layout [MEM-REUSE-RULE]: the model answers the
+    block itself while one reference holds it, and a copy once a retain gave it a second. -/
+def reuses (backend : Backend) (st : St) : Val → List (List Move)
+  | v@(.ptr b _) => match st.mem[b]? with
+    | some blk => if backend == .arc
+        then [[.call .osp_reuse [v, .int (Int.ofNat blk.size), .int (Int.ofNat blk.layout)]]] else []
+    | none => []
+  | _ => []
+
 /-- A load through the read cursor as an earlier `read_chunk` left it. -/
 def readAgain (st : St) : List (List Move) :=
   match cellOf st (reader 2) with
@@ -192,7 +201,8 @@ def tagged (make : Ext) (layout : Int) (stored : Bool) : Family where
   moves backend st :=
     ([(.ptr 0 0, 0), (.ptr 0 0, 8), (.ptr 1 0, 8), (.ptr 1 0, 16), (.int 0, 0), (.int 0, 8), (.int 5, 8), (.int 5, 16),
       (.int (65536 + 16), 8), (.ptr 0 0, 24)].map fun (v, off) => [.store .ptr v (.ptr 2 off)]) ++
-    (objects st Blk.isHeapRaw).flatMap (counts backend) ++ [[release backend (.ptr 2 8)]]
+    (objects st Blk.isHeapRaw).flatMap (counts backend) ++ (objects st Blk.isHeapRaw).flatMap (reuses backend st) ++
+    [[release backend (.ptr 2 8)]]
 
 /-- Stores of one, four and eight bytes over each other, on the heap and on the stack. -/
 def words : Family where

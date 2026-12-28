@@ -2,6 +2,7 @@
    reference counts, persistent lists and builders. RuntimeTable.lean holds every
    entry point here to the runtime that ships ([IR-LEAN-DIFFERENTIAL]). -/
 import LlvmSubset.Arithmetic
+import LlvmSubset.Reuse
 namespace LlvmSubset
 
 abbrev Env := List (Nat × Val)
@@ -439,15 +440,16 @@ def copyHolds (mem : Mem) (blk : Blk) (ly : Nat) : Except Fault (List Val) :=
   | _ => .error .unsupported
 
 /-- `osp_reuse` [MEM-REUSE-RULE] (`memory_arc_reuse.h`): the block itself when
-    the caller is its one owner and it already has the wanted layout, which is
-    the rule `reusable` of `arc_count.lean` that the C is generated from. Any
+    `reusesBlock` says so: the caller is its one owner and it already has the
+    wanted layout. `ArcCountProofs.model_reuses_as_the_rule` ties that to
+    `reusable` of `arc_count.lean`, which the C is generated from. Any
     other block is copied: the copy holds each of its children once more, and
     the caller's reference to the old block is dropped. A size that is not the
     block's own has no model. -/
 def reuseVal (fuel : Nat) (b sz ly : Nat) : M Val := do
   let blk ← liveBlk .useAfterFree b
   if !(Nat.beq blk.size sz) then fault .badArguments
-  else if blk.heap && !blk.immortal && Nat.beq blk.rc 1 && Nat.beq blk.layout ly then pure (.ptr b 0)
+  else if blk.heap && !blk.immortal && reusesBlock blk.rc blk.layout blk.size ly sz then pure (.ptr b 0)
   else do
     let made ← allocated (.ofNat sz) (.ofNat ly) blk.cells
     match made with

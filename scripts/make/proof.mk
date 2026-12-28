@@ -397,7 +397,7 @@ _test_layout_proofs:
 	bash scripts/proof/source-proofs.sh layout src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean LayoutMathProofs.lean
 	$(call with_proofs,layout)/proof-guard.sh --audit _test_layout_proofs
 _test_arc_count_proofs:
-	bash scripts/proof/source-proofs.sh arc-count src/toolchain/compiler/runtime/arc_count.lean ArcCountProofs.lean
+	bash scripts/proof/source-proofs.sh arc-count src/toolchain/compiler/runtime/arc_count.lean ArcCountProofs.lean src/toolchain/benchmarks/proof/tools/LlvmSubset/Reuse.lean
 	$(call with_proofs,arc-count)/proof-guard.sh --audit _test_arc_count_proofs
 	bash scripts/proof/rules-agree.sh arc_count osp_count_ OSP_ARC_COUNT 1664
 

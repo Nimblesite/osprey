@@ -108,7 +108,7 @@ done
 await_all
 
 reached arc osp_mem_boot=1000 osp_prof_boot=1000 osp_alloc=1000 osp_alloc_tagged=1000 \
-  osp_alloc_tagged_noinit=1000 osp_retain=1000 osp_release=1000 osp_release_unique=1000 \
+  osp_alloc_tagged_noinit=1000 osp_retain=1000 osp_release=1000 osp_release_unique=1000 osp_reuse=1000 \
   osprey_list_append_of=1000 osprey_list_append_take=1000 osprey_list_append_take_owned=1000 \
   osprey_list_append_take_owned_cursor=1000 osprey_list_read_chunk=1000 osprey_list_length=1000 \
   osprey_list_in_bounds=1000 osprey_list_get=1000 osprey_list_try_get=1000 osprey_list_empty=400 \
@@ -165,4 +165,8 @@ spawn reject overlap-ignored Runtime.lean '/^def rangesOverlap /,/^$/ s/  !(Nat.
 spawn reject append-beside-owner OwnedInsert.lean 's/if Nat.ble blk.rc 1 then pure () else fault .movedFrom/if Nat.ble blk.rc 1 then pure () else pure ()/' arc loop 'a reference count: the model says 1, the runtime 2'
 # 23. A read cursor that calls the words of a list bytes.
 spawn reject words-called-bytes ListCursor.lean 's/storeAt (.int 64) (.int 0) (.ptr c packedOff)/storeAt (.int 64) (.int 1) (.ptr c packedOff)/' arc numbers 'the answer: the model says 1, the runtime 0'
+# 24. A block with two owners handed back to be written in place [MEM-REUSE-RULE].
+spawn reject reuse-shared-block Runtime.lean 's/reusesBlock blk.rc blk.layout blk.size ly sz then/true then/' arc tagged 'the answer: the model says'
+# 25. A copy that does not hold the children it shares with the old block.
+spawn reject reuse-copy-holds-nothing Runtime.lean 's/      freeEach retainVal held$/      pure ()/' arc tagged 'a reference count: the model says 1, the runtime 2'
 await_all

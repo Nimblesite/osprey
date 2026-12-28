@@ -4,6 +4,7 @@
    Why not yet: a theorem counts only when the score tool passes it and two agents have signed it
    ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
 import arc_count
+import Reuse
 
 /-!
   What the ARC count decisions of `src/toolchain/compiler/runtime/arc_count.lean`, the file the runtime's C is
@@ -104,5 +105,28 @@ theorem reuse_is_the_last_owners (rc layout size wantedLayout wantedSize : Int64
     cases h : reusable (dup rc) layout size wantedLayout wantedSize
     · rfl
     · exact absurd (sole (dup rc) h) shared
+
+private theorem same_number (a b : Nat) (small : a < 2 ^ 63) (fits : b < 2 ^ 63) :
+    (Int64.ofNat a == Int64.ofNat b) = Nat.beq a b := by
+  rw [Bool.eq_iff_iff, beq_iff_eq, Nat.beq_eq, ← Int64.toInt_inj,
+    Int64.toInt_ofNat_of_lt small, Int64.toInt_ofNat_of_lt fits]
+  exact Int.ofNat_inj
+
+/-- [MEM-REUSE-RULE] The model that the theorems about emitted code run on (`LlvmSubset.reuseVal`, by
+    `LlvmSubset.reusesBlock`) hands a block back exactly when `reusable` does, the rule the runtime's C is generated from:
+    for every count, layout word and size below 2^63, which is every one a block's header and the model's ledger can hold.
+
+    Not proved here: that `osp_reuse` in C calls the generated rule with the header's own numbers (the runtime table
+    compares the two on scripted calls), and the model's two other conditions, a heap block that is not immortal. -/
+theorem model_reuses_as_the_rule (rc layout size wantedLayout wantedSize : Nat)
+    (count : rc < 2 ^ 63) (shape : layout < 2 ^ 63) (bytes : size < 2 ^ 63)
+    (wantedShape : wantedLayout < 2 ^ 63) (wantedBytes : wantedSize < 2 ^ 63) :
+    LlvmSubset.reusesBlock rc layout size wantedLayout wantedSize =
+      reusable (Int64.ofNat rc) (Int64.ofNat layout) (Int64.ofNat size)
+        (Int64.ofNat wantedLayout) (Int64.ofNat wantedSize) := by
+  unfold LlvmSubset.reusesBlock reusable
+  rw [← same_number rc 1 count (by omega), ← same_number layout wantedLayout shape wantedShape,
+    ← same_number size wantedSize bytes wantedBytes]
+  rfl
 
 end runtime.ArcCountProofs

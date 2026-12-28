@@ -138,10 +138,11 @@ static int64_t filled(char *memory, int64_t size) {
   X(osp_string_concat_parts, osp_string_concat_parts(a[0], (const char *const *)a[1]))             \
   X(sprintf_i64, sprintf((char *)a[0], TEXT(1), (long long)a[2]))                                  \
   OWNERSHIP_ENTRY_POINT(X)
+// `osp_reuse` exists only where references are counted [MEM-REUSE-RULE].
 #ifdef RUNTIME_TABLE_OWNERSHIP
 #define OWNERSHIP_ENTRY_POINT(X) X(osp_ownership_free, (osp_ownership_free((void *)a[0]), 0))
 #else
-#define OWNERSHIP_ENTRY_POINT(X)
+#define OWNERSHIP_ENTRY_POINT(X) X(osp_reuse, (int64_t)osp_reuse((void *)a[0], a[1], a[2]))
 #endif
 
 // Only a block that can have children is cleared, so only its words are zero.
