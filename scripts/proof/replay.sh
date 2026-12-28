@@ -17,6 +17,17 @@ replay() {
   done
 }
 
+# take_part PART: a slow gate checks its proofs, refuses its broken compilers, or does both. The two can run beside each other,
+# so the broken ones have a folder of their own.
+take_part() {
+  part=$1
+  case "$part" in
+    all|proofs) ;;
+    mutants) out="$out-mutants" ;;
+    *) echo "unknown proof part: $part" >&2; exit 2 ;;
+  esac
+}
+
 _replay_batch_backend() {
   local backend=$1 file=$2 directory=$3 csv=$4 out_file=$5
   if [[ $backend == wasm ]]; then

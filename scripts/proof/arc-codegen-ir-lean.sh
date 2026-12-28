@@ -10,15 +10,10 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 out="$root/target/proof/arc-codegen-ir-lean"
-part=${ARC_CODEGEN_PART:-all}
-case "$part" in
-  all|proofs) ;;
-  mutants) out="$out-mutants" ;;
-  *) printf 'Unknown ARC codegen proof part: %s\n' "$part" >&2; exit 2 ;;
-esac
 tools="$root/src/toolchain/benchmarks/proof/tools"
 program="$root/src/osprey/tests/regressions/ownership/single_owner.test.osp"
 source "$root/scripts/proof/replay.sh"
+take_part "${ARC_CODEGEN_PART:-all}"
 source "$root/scripts/proof/ir-import.sh"
 read_functions arc-codegen-ir-lean
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}

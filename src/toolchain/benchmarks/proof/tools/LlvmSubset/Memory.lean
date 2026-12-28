@@ -232,10 +232,6 @@ def Follows {α : Type} (m : M α) : Prop :=
 /-- `s` on a heap that can still hand out `blocks` more blocks. -/
 def St.withRoom (s : St) (blocks : Nat) : St := { s with room := blocks }
 
-theorem St.withRoom_withRoom (s : St) (a b : Nat) : (s.withRoom a).withRoom b = s.withRoom b := rfl
-theorem St.withRoom_room (s : St) : s.withRoom s.room = s := rfl
-theorem St.room_withRoom (s : St) (a : Nat) : (s.withRoom a).room = a := rfl
-
 /-- Room for one block, or the run ends with `e`: `.memoryStop` where the
     runtime ends the process for a refused block (`osp_alloc_checked`,
     `memory_refused.h`), `.memoryNull` where it answers NULL and this
@@ -331,7 +327,6 @@ theorem roomOr_metered (e : Fault) (out : e = .memoryStop ∨ e = .memoryNull) :
 def Preserves {α : Type} (m : M α) : Prop := Follows m ∧ Metered m
 
 theorem Preserves.follows {α : Type} {m : M α} (kept : Preserves m) : Follows m := kept.1
-theorem Preserves.metered {α : Type} {m : M α} (kept : Preserves m) : Metered m := kept.2
 
 theorem Follows.pure {α : Type} (a : α) : Follows (Pure.pure a : M α) := by
   intro s b next h good
@@ -546,11 +541,10 @@ theorem killBlk_preserves (b : Nat) : Preserves (killBlk b) := by
       simpa using Run.edge good accepted
     · cases h
 
-/-- The room the start states below have. It is no assumption about a
-    program's heap: `every_heap` (`LlvmSubset/Ledger.lean`) carries whatever a
-    theorem shows from here to every heap, where the run either gives the same
-    answer or ends out of room. A function that takes more blocks than this
-    ends out of room here, so no theorem about it can be stated from here. -/
+/-- The room the start states below have. A theorem that starts from one of
+    them is about a heap that can hand out this many blocks. It says nothing
+    of a heap with less room. A function that takes more blocks than this ends
+    out of room here, so no theorem about it can be stated from here. -/
 def St.plenty : Nat := 1048576
 
 /-- Memory before anything is allocated, with room for `St.plenty` blocks. -/

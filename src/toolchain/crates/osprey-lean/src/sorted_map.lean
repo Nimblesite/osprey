@@ -67,17 +67,4 @@ theorem names_rise (map : Map T before) : map.entries.Pairwise fun one other => 
   | empty => exact .nil
   | entry name value behind rest ih => exact .cons (all_behind rest) ih
 
-private theorem holds (list : List (String × T)) (before : Option String) (first : ∀ entry ∈ list, Behind before entry.1)
-    (rise : list.Pairwise fun one other => one.1 < other.1) : ∃ map : Map T before, map.entries = list := by
-  induction list generalizing before with
-  | nil => exact ⟨.empty, rfl⟩
-  | cons entry rest ih =>
-    obtain ⟨later, rise⟩ := List.pairwise_cons.mp rise
-    obtain ⟨map, same⟩ := ih (some entry.1) later rise
-    exact ⟨.entry entry.1 entry.2 (first _ List.mem_cons_self) map, by simp [entries, same]⟩
-
-/-- If this is false: there is a `BTreeMap` that no map in Lean stands for, and nothing is proved about it. -/
-theorem every_rising_list (list : List (String × T)) (rise : list.Pairwise fun one other => one.1 < other.1) :
-    ∃ map : Map T none, map.entries = list := holds list none (fun _ _ => trivial) rise
-
 end Map

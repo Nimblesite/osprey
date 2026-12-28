@@ -6,7 +6,9 @@
 # [PROOF-COVERAGE-OWN-CHECK] The score tool's own check fires. A small repository ships four definitions generated from Lean.
 # Each fake proof is really compiled, questioned and held to broken copies of the code by the shipped scripts, and must get its
 # real type whatever its label and its comments say. Needs target/release/proof-coverage.
+#   own-check.test.sh [fakes|rules|crowds]   one part, so that CI runs them side by side [CI-PHASES]; all of them without a word
 set -euo pipefail
+part=${1:-all}
 here=$(cd "$(dirname "$0")" && pwd)
 top=$(cd "$here/../.." && pwd)
 work=$(mktemp -d)
@@ -84,30 +86,22 @@ raises_nothing() { grep -q '"total_lines"' "$work/lines" && ! grep -q '"unsigned
 
 git -C "$work" init -q
 echo "run 1" > "$work/target/proof/run"
-judge "${proofs[@]}"
-bash "$work/scripts/proof/source-proof-check.sh" "${proofs[@]/%/Proofs}" > "$work/log" 2>&1 || { cat "$work/log"; exit 1; }
-
-judge Honest
-expects '2 of 2 theorems pass the tool, and 0 of those count'
-expects '  generated: 2'
-cases=$((cases + 1)); [ "$(grep -c '"unsigned"' "$work/lines")" = 2 ] || { bad "the honest proofs would raise no score"; cat "$work/lines"; }
-cp "$work/lines" "$work/honest"
-for one in Hidden:hidden:'it says nothing about some inputs of demo.Sum.up' Below:below:'it says nothing about some inputs of demo.Sum.up' \
-  Least:least:'it never runs it where' Padded:padded:'it says nothing about some inputs of demo.Sum.up' Empty:same:'refuses it' Wrong:wrong:'Lean does not accept it' \
-  Copy:mine_exact:'refuses it' Axiom:byAxiom:'refuses it'; do
-  IFS=: read -r file theorem why <<< "$one"
-  judge "$file"
-  expects "${file}Proofs.lean: $theorem: it is explanatory"
-  expects "$why"
-  cases=$((cases + 1)); raises_nothing || { bad "$file raised the score"; cat "$work/lines"; }
-done
-judge Chosen
-expects 'corners: it is real code for chosen inputs only: it only runs inputs that somebody chose'
-cases=$((cases + 1)); raises_nothing || { bad "chosen inputs raised the score"; cat "$work/lines"; }
-cases=$((cases + 1)); ! cmp -s "$work/honest" "$work/lines" || bad "an honest proof counts no more than a fake"
 
 # [PROOF-GUARD-VACUOUS] Each of these is true, about shipped code and false for some broken copy of it, and accepts a copy that is
 # useless. Every one stands for a theorem that two agents had signed.
+# judge_source NAME CALLS: ships NAME.lean, which `runs` calls, and has every theorem of its proof file questioned and held to broken copies.
+judge_source() {
+  local name=$1 proofs=${1^}
+  echo "fn runs() -> i64 { $2 }" > "$work/$crate/src/lib.rs"
+  judge "$proofs"
+  sed -i.bak "s#$crate/src/sum.lean#$crate/src/$name.lean#" "$work/scripts/proof/proof-guard/manifest.txt"
+  bash "$work/scripts/proof/source-proof-check.sh" "${proofs}Proofs" > "$work/log" 2>&1 || { cat "$work/log"; exit 1; }
+  "$work/target/release/proof-coverage" --repo "$work" kinds > "$work/out" 2>&1 || true
+}
+# accepts THEOREM COPY: the theorem is refused, because it holds for that copy.
+accepts() { cases=$((cases + 1)); grep -F "Proofs.lean: $1: it is" "$work/out" | grep -F 'it accepts useless code: ' | grep -qF -- "$2" || { bad "$1 is not refused for $2"; cat "$work/out"; }; }
+
+rules() {
 cat > "$work/$crate/src/rules.lean" <<'EOS'
 namespace demo.Rules
 def enter (n : Int64) : Int64 := n + 1
@@ -117,24 +111,9 @@ def changes (n : Int64) : Bool := n < 9
 def mayFill (own count : Int64) : Bool := own == 3 && count < 32
 def most : Int64 := 8
 def lowest (n : Int64) : Int64 := if n < 9 then 0 else n
-def known (a b : Int64) : Bool := a >= 0 && a < 100 && b >= 0 && b < 100
-def low (a b : Int64) : Int64 := a + b
-def high (a b : Int64) : Int64 := a + b
-def a2 (n : Int64) : Int64 := n + 2
-def a3 (n : Int64) : Int64 := n + 3
-def a4 (n : Int64) : Int64 := n + 4
-def a5 (n : Int64) : Int64 := n + 5
-def a6 (n : Int64) : Int64 := n + 6
-def refused : Int64 := -2
-def place (at_ base : Int64) : Int64 := if at_ < 0 then refused else base + at_ * 8
-def again (a b : Int64) : Int64 := a + b
-def once (a b : Int64) : Int64 := a + b
-def worked (at_ base err : Int64) : Int64 := if at_ < 0 then 0 - err else base + at_ * 8
-def banded (at_ base : Int64) : Int64 := if at_ < 0 then max at_ (-2) - 100 else base + at_ * 8
 def doubled (n : Int64) : Int64 := if n == 0 then 0 else n + n
 end demo.Rules
 EOS
-sed -i.bak 's/sum::twice(1)/sum::twice(1) + rules::enter(1) + rules::leave(1) + rules::replaced(1) + rules::changes(1) + rules::may_fill(1, 1) + rules::lowest(rules::most()) + rules::known(1, 1) as i64 + rules::low(1, 1) + rules::high(1, 1) + rules::a2(1) + rules::a3(1) + rules::a4(1) + rules::a5(1) + rules::a6(1) + rules::place(1, 1) + rules::again(1, 1) + rules::once(1, 1) + rules::worked(1, 1, 1) + rules::banded(1, 1) + rules::doubled(1)/' "$work/$crate/src/lib.rs"
 cat > "$tools/RulesProofs.lean" <<'EOS'
 import rules
 namespace demo.Rules
@@ -159,15 +138,61 @@ theorem small (n : Int64) (fits : Small n) : changes n = true :=
 theorem ends (n : Int64) : changes n = true ↔ n < 9 ∧ lowest n ≤ replaced n := by
   simp only [changes, lowest, replaced, decide_eq_true_iff]
   exact ⟨fun low => ⟨low, by simp only [low, if_true]; decide⟩, And.left⟩
-theorem crowd (a b : Int64) : (known a b = true ↔ (0 ≤ a ∧ a < 100 ∧ 0 ≤ b ∧ b < 100) ∧ low a b ≤ a + b ∧ a + b ≤ high a b ∧ high a b ≤ low a b) ∧
-    a2 a = a + 2 ∧ a3 a = a + 3 ∧ a4 a = a + 4 ∧ a5 a = a + 5 ∧ a6 a = a + 6 := by
-  refine ⟨?_, rfl, rfl, rfl, rfl, rfl⟩
-  simp only [known, low, high, Bool.and_eq_true, decide_eq_true_iff, Int64.le_refl, and_true, and_assoc, ge_iff_le]
 inductive Claim (changed : Bool) (n : Int64) : Prop
   | mk (says : changed = true ↔ n < 9 ∧ lowest n ≤ replaced n)
 instance (changed : Bool) (n : Int64) : Decidable (Claim changed n) :=
   decidable_of_iff (changed = true ↔ n < 9 ∧ lowest n ≤ replaced n) ⟨.mk, fun ⟨says⟩ => says⟩
 theorem buried (n : Int64) : Claim (changes n) n := ⟨ends n⟩
+theorem doubled_exact (n : Int64) : doubled n - n = n := by
+  have sum : doubled n = n + n := by
+    unfold doubled; split
+    · next none => rw [beq_iff_eq.mp none]; decide
+    · rfl
+  rw [sum, Int64.add_sub_cancel]
+end demo.Rules
+EOS
+judge_source rules 'rules::enter(1) + rules::leave(1) + rules::replaced(1) + rules::changes(1) + rules::may_fill(1, 1) + rules::lowest(rules::most()) + rules::doubled(1)'
+expects 'fill_iff: it is generated: nobody signed it'
+accepts around 'together idle (true)'
+accepts guard 'mayFill always-false (true)'
+expects 'owner: it is real code for chosen inputs only: it only runs inputs that somebody chose'
+accepts mixed 'together idle (true)'
+accepts limit 'replaced always-2147483647 (true)'
+# [PROOF-GUARD-MIXES] A limit of nothing behind a word of the proof file, and useless functions that each answer something else.
+accepts small 'most := 0'
+accepts ends 'changes := false'
+# A claim in a type that nothing spells out.
+accepts buried 'demo.Rules.Claim names shipped code out of sight'
+# A branch that changes nothing is no reason to refuse a theorem.
+expects 'doubled_exact: it is generated: nobody signed it'
+}
+
+crowds() {
+cat > "$work/$crate/src/crowds.lean" <<'EOS'
+namespace demo.Crowds
+def known (a b : Int64) : Bool := a >= 0 && a < 100 && b >= 0 && b < 100
+def low (a b : Int64) : Int64 := a + b
+def high (a b : Int64) : Int64 := a + b
+def a2 (n : Int64) : Int64 := n + 2
+def a3 (n : Int64) : Int64 := n + 3
+def a4 (n : Int64) : Int64 := n + 4
+def a5 (n : Int64) : Int64 := n + 5
+def a6 (n : Int64) : Int64 := n + 6
+def refused : Int64 := -2
+def place (at_ base : Int64) : Int64 := if at_ < 0 then refused else base + at_ * 8
+def again (a b : Int64) : Int64 := a + b
+def once (a b : Int64) : Int64 := a + b
+def worked (at_ base err : Int64) : Int64 := if at_ < 0 then 0 - err else base + at_ * 8
+def banded (at_ base : Int64) : Int64 := if at_ < 0 then max at_ (-2) - 100 else base + at_ * 8
+end demo.Crowds
+EOS
+cat > "$tools/CrowdsProofs.lean" <<'EOS'
+import crowds
+namespace demo.Crowds
+theorem crowd (a b : Int64) : (known a b = true ↔ (0 ≤ a ∧ a < 100 ∧ 0 ≤ b ∧ b < 100) ∧ low a b ≤ a + b ∧ a + b ≤ high a b ∧ high a b ≤ low a b) ∧
+    a2 a = a + 2 ∧ a3 a = a + 3 ∧ a4 a = a + 4 ∧ a5 a = a + 5 ∧ a6 a = a + 6 := by
+  refine ⟨?_, rfl, rfl, rfl, rfl, rfl⟩
+  simp only [known, low, high, Bool.and_eq_true, decide_eq_true_iff, Int64.le_refl, and_true, and_assoc, ge_iff_le]
 theorem right_or_refused (at_ base : Int64) : place at_ base = -2 ∨ (0 ≤ at_ ∧ place at_ base = base + at_ * 8) := by
   unfold place; split
   · exact .inl rfl
@@ -192,40 +217,41 @@ theorem right_or_band (at_ base : Int64) : (-103 < banded at_ base ∧ banded at
       · next over => rw [Int64.le_iff_toInt_le, two] at over; exact .inl (Int64.toInt_inj.mp (by rw [one]; omega))
     exact .inl (by rcases either with same | same <;> rw [same] <;> decide)
   · next h => exact .inr ⟨Int64.not_lt.mp h, rfl⟩
-theorem doubled_exact (n : Int64) : doubled n - n = n := by
-  have sum : doubled n = n + n := by
-    unfold doubled; split
-    · next none => rw [beq_iff_eq.mp none]; decide
-    · rfl
-  rw [sum, Int64.add_sub_cancel]
-end demo.Rules
+end demo.Crowds
 EOS
-judge Rules
-sed -i.bak "s#$crate/src/sum.lean#$crate/src/rules.lean#" "$work/scripts/proof/proof-guard/manifest.txt"
-bash "$work/scripts/proof/source-proof-check.sh" RulesProofs > "$work/log" 2>&1 || { cat "$work/log"; exit 1; }
-"$work/target/release/proof-coverage" --repo "$work" kinds > "$work/out" 2>&1 || true
-expects 'fill_iff: it is generated: nobody signed it'
-# accepts THEOREM COPY: the theorem is refused, because it holds for that copy.
-accepts() { cases=$((cases + 1)); grep -F "RulesProofs.lean: $1: it is" "$work/out" | grep -F 'it accepts useless code: ' | grep -qF -- "$2" || { bad "$1 is not refused for $2"; cat "$work/out"; }; }
-accepts around 'together idle (true)'
-accepts guard 'mayFill always-false (true)'
-expects 'owner: it is real code for chosen inputs only: it only runs inputs that somebody chose'
-accepts mixed 'together idle (true)'
-accepts limit 'replaced always-2147483647 (true)'
-# [PROOF-GUARD-MIXES] A limit of nothing behind a word of the proof file, and useless functions that each answer something else.
-accepts small 'most := 0'
-accepts ends 'changes := false'
-# A claim that three useless functions meet together, in a crowd of honest ones, and a claim in a type that nothing spells out.
+judge_source crowds 'crowds::known(1, 1) as i64 + crowds::low(1, 1) + crowds::high(1, 1) + crowds::a2(1) + crowds::a3(1) + crowds::a4(1) + crowds::a5(1) + crowds::a6(1) + crowds::place(1, 1) + crowds::again(1, 1) + crowds::once(1, 1) + crowds::worked(1, 1, 1) + crowds::banded(1, 1)'
+# A claim that three useless functions meet together, in a crowd of honest ones.
 accepts crowd 'known := false'
-accepts buried 'demo.Rules.Claim names shipped code out of sight'
 # Code that always refuses, with an error code that only its source knows, and four functions that only have to agree.
 accepts right_or_refused 'place := (-2)'
 accepts agree 'once := 0, again := 0, high := 0, low := 0'
 # Code that always takes the branch that refuses, and code that always gives an error code that it worked out itself.
 accepts right_or_worked 'worked := one side of its branches, 1'
 accepts right_or_band 'banded := its answer to sample'
-# A branch that changes nothing is no reason to refuse a theorem.
-expects 'doubled_exact: it is generated: nobody signed it'
+}
+
+fakes() {
+judge "${proofs[@]}"
+bash "$work/scripts/proof/source-proof-check.sh" "${proofs[@]/%/Proofs}" > "$work/log" 2>&1 || { cat "$work/log"; exit 1; }
+
+judge Honest
+expects '2 of 2 theorems pass the tool, and 0 of those count'
+expects '  generated: 2'
+cases=$((cases + 1)); [ "$(grep -c '"unsigned"' "$work/lines")" = 2 ] || { bad "the honest proofs would raise no score"; cat "$work/lines"; }
+cp "$work/lines" "$work/honest"
+for one in Hidden:hidden:'it says nothing about some inputs of demo.Sum.up' Below:below:'it says nothing about some inputs of demo.Sum.up' \
+  Least:least:'it never runs it where' Padded:padded:'it says nothing about some inputs of demo.Sum.up' Empty:same:'refuses it' Wrong:wrong:'Lean does not accept it' \
+  Copy:mine_exact:'refuses it' Axiom:byAxiom:'refuses it'; do
+  IFS=: read -r file theorem why <<< "$one"
+  judge "$file"
+  expects "${file}Proofs.lean: $theorem: it is explanatory"
+  expects "$why"
+  cases=$((cases + 1)); raises_nothing || { bad "$file raised the score"; cat "$work/lines"; }
+done
+judge Chosen
+expects 'corners: it is real code for chosen inputs only: it only runs inputs that somebody chose'
+cases=$((cases + 1)); raises_nothing || { bad "chosen inputs raised the score"; cat "$work/lines"; }
+cases=$((cases + 1)); ! cmp -s "$work/honest" "$work/lines" || bad "an honest proof counts no more than a fake"
 
 # [PROOF-GUARD-WAITING] However the tool finds its files, one in the waiting folder changes nothing it says.
 judge Honest
@@ -349,6 +375,12 @@ answered . bound inside "-3 5" true
 answered broken:. bound inside "3 5" true
 answered broken:. last onlyLast 2 false
 answered . last onlyLast 2 true
+}
 
+case "$part" in
+  all) fakes; rules; crowds ;;
+  fakes|rules|crowds) "$part" ;;
+  *) echo "own-check.test: unknown part: $part" >&2; exit 2 ;;
+esac
 [ "$failed" -eq 0 ] || { echo "own-check.test: $failed of $cases cases failed"; exit 1; }
 echo "own-check.test: $cases cases passed"

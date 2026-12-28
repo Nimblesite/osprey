@@ -8,13 +8,14 @@
 # IR mutants (leaked per-iteration Result, double-free on varying managed slot,
 # leaked list append, dropped loop counter store) must each lose their theorem
 # in Lean's kernel.
-#   tco-inline-ir-lean.sh <osprey>
+#   [TCO_INLINE_PART=proofs|mutants] tco-inline-ir-lean.sh <osprey>
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 out="$root/target/proof/tco-inline-ir-lean"
 tools="$root/src/toolchain/benchmarks/proof/tools"
 program="$root/src/osprey/examples/proof/safety/tco_and_inline.osp"
 source "$root/scripts/proof/replay.sh"
+take_part "${TCO_INLINE_PART:-all}"
 source "$root/scripts/proof/ir-import.sh"
 read_functions tco-inline-ir-lean
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
@@ -42,48 +43,51 @@ prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/Emi
 # [IR-LEAN-TCO-INLINE-ALL] The loop over every list, checked on the same module.
 prove_every_list() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedTailSumList.olean" EmittedTailSumList.lean; }
 
-translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 12 of ' "$out/emitted/EmittedTcoInlineMod.lean"
-prove_module "$out/emitted"
-prove_every_list "$out/emitted"
+if [[ $part != mutants ]]; then
+  translate "$out/emitted.ll" "$out/emitted"
+  grep -m1 'Translated 12 of ' "$out/emitted/EmittedTcoInlineMod.lean"
+  prove_module "$out/emitted"
+  prove_every_list "$out/emitted"
 
-# Lean's kernel checks heavy loop reductions (tailGrowList_two, aliasFold_two,
-# tailGrowList_two_trie, codedGuard_two, predictRow_zero, predictRow_one, predictRow_two_shared,
-# scanViaHelper_two, main_runs_clean) on every row (prove_module above);
-# predictRow's combined read+write cursor allocas + range alloc/release pushed
-# unmemoized check-batch.gc past 5m on predictRow_zero. Osprey's kernel replays
-# the structural and single-step theorems below across gc, arc,
-# and wasm32.
-# Start the two costly list-growth cases first, one certificate per batch, so
-# their GC, ARC and Wasm replays run independently of the shorter cases.
-spawn_replay_chunks "$out/emitted" EmittedTcoAndInline growth 1 \
-  EmittedTcoAndInline.tailGrowList_one=none \
-  EmittedTcoAndInline.tailGrowList_zero=none
-spawn_replay_chunks "$out/emitted" EmittedTcoAndInline structural 3 \
-  EmittedTcoAndInline.tailSumList_no_self_call=none \
-  EmittedTcoAndInline.tailGrowList_no_self_call=none \
-  EmittedTcoAndInline.tailCarried_no_self_call=none \
-  EmittedTcoAndInline.tailCarried_no_indirect_call=none \
-  EmittedTcoAndInline.predictRow_uses_owned_insert=none \
-  EmittedTcoAndInline.predictRow_no_append_copy=none \
-  EmittedTcoAndInline.predictRow_no_indirect_call=none \
-  EmittedTcoAndInline.predictRow_uses_cursor=none \
-  EmittedTcoAndInline.predictRow_no_try_get=none \
-  EmittedTcoAndInline.predictRow_invalidates_cursor=none \
-  EmittedTcoAndInline.aliasFold_no_owned_insert=none \
-  EmittedTcoAndInline.codedGuard_no_self_call=none \
-  EmittedTcoAndInline.codedGuard_uses_owned_insert=none \
-  EmittedTcoAndInline.codedGuard_no_append_copy=none \
-  EmittedTcoAndInline.scanViaHelper_uses_cursor=none \
-  EmittedTcoAndInline.scanViaHelper_no_try_get=none \
-  EmittedTcoAndInline.main_no_indirect_call=none \
-  EmittedTcoAndInline.checkPos_positive=none \
-  EmittedTcoAndInline.checkPos_negative=none \
-  EmittedTcoAndInline.tailSumList_empty=none \
-  EmittedTcoAndInline.tailSumList_three=none \
-  EmittedTcoAndInline.atHelper_cases=none \
-  EmittedTcoAndInline.earlier_cases=none
-await_all
+  # Lean's kernel checks heavy loop reductions (tailGrowList_two, aliasFold_two,
+  # tailGrowList_two_trie, codedGuard_two, predictRow_zero, predictRow_one, predictRow_two_shared,
+  # scanViaHelper_two, main_runs_clean) on every row (prove_module above);
+  # predictRow's combined read+write cursor allocas + range alloc/release pushed
+  # unmemoized check-batch.gc past 5m on predictRow_zero. Osprey's kernel replays
+  # the structural and single-step theorems below across gc, arc,
+  # and wasm32.
+  # Start the two costly list-growth cases first, one certificate per batch, so
+  # their GC, ARC and Wasm replays run independently of the shorter cases.
+  spawn_replay_chunks "$out/emitted" EmittedTcoAndInline growth 1 \
+    EmittedTcoAndInline.tailGrowList_one=none \
+    EmittedTcoAndInline.tailGrowList_zero=none
+  spawn_replay_chunks "$out/emitted" EmittedTcoAndInline structural 3 \
+    EmittedTcoAndInline.tailSumList_no_self_call=none \
+    EmittedTcoAndInline.tailGrowList_no_self_call=none \
+    EmittedTcoAndInline.tailCarried_no_self_call=none \
+    EmittedTcoAndInline.tailCarried_no_indirect_call=none \
+    EmittedTcoAndInline.predictRow_uses_owned_insert=none \
+    EmittedTcoAndInline.predictRow_no_append_copy=none \
+    EmittedTcoAndInline.predictRow_no_indirect_call=none \
+    EmittedTcoAndInline.predictRow_uses_cursor=none \
+    EmittedTcoAndInline.predictRow_no_try_get=none \
+    EmittedTcoAndInline.predictRow_invalidates_cursor=none \
+    EmittedTcoAndInline.aliasFold_no_owned_insert=none \
+    EmittedTcoAndInline.codedGuard_no_self_call=none \
+    EmittedTcoAndInline.codedGuard_uses_owned_insert=none \
+    EmittedTcoAndInline.codedGuard_no_append_copy=none \
+    EmittedTcoAndInline.scanViaHelper_uses_cursor=none \
+    EmittedTcoAndInline.scanViaHelper_no_try_get=none \
+    EmittedTcoAndInline.main_no_indirect_call=none \
+    EmittedTcoAndInline.checkPos_positive=none \
+    EmittedTcoAndInline.checkPos_negative=none \
+    EmittedTcoAndInline.tailSumList_empty=none \
+    EmittedTcoAndInline.tailSumList_three=none \
+    EmittedTcoAndInline.atHelper_cases=none \
+    EmittedTcoAndInline.earlier_cases=none
+  await_all
+fi
+[[ $part != proofs ]] || exit 0
 
 mutate() {
   awk -v fault="$1" '

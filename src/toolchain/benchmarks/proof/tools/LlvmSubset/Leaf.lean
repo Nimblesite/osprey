@@ -56,8 +56,6 @@ inductive Leaves : Except Fault Val → Val → Prop
 theorem Leaves.of_eq {r : Except Fault Val} {v : Val} (answer : r = .ok v) : Leaves r v :=
   answer ▸ .answer v
 
-theorem Leaves.unique {v w : Val} (leaves : Leaves (.ok v) w) : w = v := by cases leaves; rfl
-
 section Steps
 variable {callFn : CallFn} {fuel dst : Nat} {rest : List Instr} {env : Env} {st : St}
 
@@ -128,13 +126,6 @@ theorem step_select_words {c t f : Nat} {b : Bool} {x y : Int} (condition : eval
   refine (step_select condition whenTrue whenFalse).trans ?_
   cases b <;> rfl
 
-theorem step_select_flags {c t f : Nat} {b x y : Bool} (condition : evalOp env c = .ok (flag b))
-    (whenTrue : evalOp env t = .ok (flag x)) (whenFalse : evalOp env f = .ok (flag y)) :
-    execBody callFn fuel (.select dst c t f :: rest) env st =
-      execBody callFn fuel rest ((dst, flag (if b then x else y)) :: env) st := by
-  refine (step_select condition whenTrue whenFalse).trans ?_
-  cases b <;> rfl
-
 theorem step_in_range {ty : Ty} {a : Nat} {low high x : Int} (kept : inRange ty.bits low high (.int x) = .ok (.int x))
     (value : evalOp env a = .ok (.int x)) :
     execBody callFn fuel (.inRange dst ty a low high :: rest) env st =
@@ -169,8 +160,7 @@ private def ownRules (instr : Expr) : TacticM (List Lean.Term) := do
   match instr.getAppFn.constName? with
   | some ``Instr.icmp => return [← `(step_icmp rfl rfl rfl), ← `(step_val rfl rfl)]
   | some ``Instr.select =>
-    return [← `(step_select_flags rfl rfl rfl), ← `(step_select_words rfl rfl rfl),
-      ← `(step_select rfl rfl rfl), ← `(step_val rfl rfl)]
+    return [← `(step_select_words rfl rfl rfl), ← `(step_select rfl rfl rfl), ← `(step_val rfl rfl)]
   | some ``Instr.inRange => return [← `(step_in_range (by repeat first | refine inRange_if ?_ ?_ | rfl) rfl)]
   | some ``Instr.bin =>
     unless ← isDefEq (instr.getArg! 2) (mkApp (mkConst ``Ty.int) (mkNatLit 1)) do return []

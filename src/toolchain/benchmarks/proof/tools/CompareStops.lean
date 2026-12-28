@@ -98,8 +98,6 @@ theorem M.bind_assoc {α β γ : Type} (m : M α) (k : α → M β) (l : β → 
   | error e => rfl
   | ok r => cases r; rfl
 
-theorem M.pure_bind {α β : Type} (a : α) (k : α → M β) : ((pure a : M α) >>= k) = k a := rfl
-
 theorem bodyTo_rest (at' : Instr → Bool) (callFn : CallFn) (fuel : Nat) (instrs : List Instr) : ∀ env,
     (bodyTo at' callFn fuel instrs env >>= fun r => execBody callFn fuel (r.2.getD []) r.1)
       = execBody callFn fuel instrs env := by
@@ -131,7 +129,7 @@ theorem finish_go (at' : Instr → Bool) (callFn : CallFn) (fuel : Nat) (f : Fun
     cases stop with
     | some rest => rfl
     | none =>
-      simp only [Option.getD, execBody, M.pure_bind, leaving, M.bind_assoc]
+      simp only [Option.getD, execBody, leaving, M.bind_assoc]
       congr 1
       funext next
       cases next with

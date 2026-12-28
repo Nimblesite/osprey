@@ -35,14 +35,6 @@ theorem answers {v : Val} (ran : execBody callFn fuel block.body env St.empty = 
   rw [left]
   rfl
 
-/-- A block with an instruction the machine cannot do answers nothing. -/
-theorem stops {fault : Fault} (ran : execBody callFn fuel block.body env St.empty = .error fault) :
-    runBlocks callFn fuel f (steps + 1) block env St.empty = .error fault := by
-  unfold runBlocks
-  rw [forcePrefix_eq]
-  dsimp only [Bind.bind, StateT.bind]
-  rw [ran]
-
 /-- A block that forks on a flag: to a block that takes nothing, or to one that takes one word. -/
 theorem forks {c t e x param : Nat} {b : Bool} {w : Val} {hit miss : Block}
     (ran : execBody callFn fuel block.body env St.empty = .ok (after, St.empty))

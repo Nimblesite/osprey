@@ -808,6 +808,11 @@ jobs:
           - part: rules of the C runtime
           - part: error model and tic-tac-toe
           - part: the score tool refuses fakes
+            fakes: fakes
+          - part: the score tool refuses useless rules
+            fakes: rules
+          - part: the score tool refuses crowds of claims
+            fakes: crowds
           - part: emitted IR (ARC, broken versions of ARC codegen)
             gates: _test_gate_arc-ir-lean _audit_arc-counters _audit_arc-step _test_mutants_arc-codegen-ir-lean
           - part: emitted IR (ownership runtime, host rules, safety)
@@ -828,8 +833,10 @@ jobs:
             gates: _test_gate_tco-inline-ir-lean
           - part: emitted IR (loop record split)
             gates: _test_gate_loop-records-ir-lean
-          - part: emitted IR (list fusion, short-circuit, any inside a value, the rules of LLVM and the runtime)
-            gates: _test_gate_list-fusion-ir-lean _test_gate_short-circuit-ir-lean _test_gate_any-inside-ir-lean _test_gate_operators-ir-lean _test_gate_operators-wasm-ir-lean _test_gate_flag-constants-ir-lean _test_gate_flag-constants-wasm-ir-lean _test_gate_flag-pairs-ir-lean _test_gate_flag-pairs-wasm-ir-lean _test_gate_llvm-table _test_gate_runtime-table
+          - part: emitted IR (list fusion, short-circuit, any inside a value, operators)
+            gates: _test_gate_list-fusion-ir-lean _test_gate_short-circuit-ir-lean _test_gate_any-inside-ir-lean _test_gate_operators-ir-lean _test_gate_operators-wasm-ir-lean _test_gate_flag-constants-ir-lean _test_gate_flag-constants-wasm-ir-lean _test_gate_flag-pairs-ir-lean _test_gate_flag-pairs-wasm-ir-lean
+          - part: emitted IR (the rules of LLVM and the runtime, broken versions of tail calls)
+            gates: _test_gate_llvm-table _test_gate_runtime-table _test_mutants_tco-inline-ir-lean
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -962,8 +969,8 @@ jobs:
         run: make _test_proof_guard
 
       - name: The score tool refuses every planted fake
-        if: ${{ matrix.part == 'the score tool refuses fakes' }}
-        run: make _test_score_tool
+        if: ${{ matrix.fakes }}
+        run: make _test_score_tool FAKES=${{ matrix.fakes }}
 
       - name: Verify emitted LLVM IR via ir_lean (ownership, ARC, safety, bounds)
         if: ${{ matrix.gates }}

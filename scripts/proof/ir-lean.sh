@@ -8,14 +8,9 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 out="$root/target/proof/ir-lean"
-part=${IR_LEAN_PART:-all}
-case "$part" in
-  all|proofs) ;;
-  mutants) out="$out-mutants" ;;
-  *) printf 'Unknown ownership proof part: %s\n' "$part" >&2; exit 2 ;;
-esac
 tools="$root/src/toolchain/benchmarks/proof/tools"
 source "$root/scripts/proof/replay.sh"
+take_part "${IR_LEAN_PART:-all}"
 source "$root/scripts/proof/ir-import.sh"
 read_functions ir-lean
 program="$root/src/osprey/tests/regressions/ownership/single_owner.test.osp"

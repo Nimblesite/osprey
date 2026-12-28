@@ -265,9 +265,9 @@ _proof_list:
 _test_proof_guard:
 	bash scripts/proof/proof-guard.test.sh
 	cd $(PROOF_TOOLS) && bash $(abspath scripts/proof/proof-guard/audit.test.sh)
-# [PROOF-COVERAGE-OWN-CHECK] The score tool's own check does, too. It has a CI job of its own.
+# [PROOF-COVERAGE-OWN-CHECK] The score tool's own check does, too. FAKES=fakes, rules or crowds runs one part: each is a CI job of its own.
 _test_score_tool:
-	bash scripts/proof/own-check.test.sh
+	bash scripts/proof/own-check.test.sh $(FAKES)
 
 # [CORRECT-BY-CONSTRUCTION] The Lean theorems about math that ships, checked by the pinned Lean: Overwatch's scores and the
 # interval rules of `@osprey/bounded`, and the compiler's own C record arithmetic and constant folding ([MATH-CODE-RUST]), and the
@@ -407,7 +407,7 @@ IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean process-rules-ir-
 # counters of live objects, which the guard questions apart too.
 PROOF_GC_AUDITS := _audit_try-finally-gc _audit_deadline-gc _audit_arc-counters _audit_arc-step
 # The slowest gates refuse their broken compilers in another CI job, so that each job stays under 15 minutes [CI-PHASES].
-PROOF_MUTANT_TARGETS := _test_mutants_ir-lean _test_mutants_arc-codegen-ir-lean
+PROOF_MUTANT_TARGETS := _test_mutants_ir-lean _test_mutants_arc-codegen-ir-lean _test_mutants_tco-inline-ir-lean
 # A test of how the gates compile the runtime. It has no theorem for the guard to question, so it is no gate.
 PROOF_COMMAND_TESTS := _test_runtime_ir
 .PHONY: $(IR_LEAN_GATES:%=_test_gate_%) $(PROOF_GC_AUDITS) $(PROOF_MUTANT_TARGETS) $(PROOF_COMMAND_TESTS)
@@ -467,7 +467,7 @@ _test_gate_deadline-windows-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/deadline-release-ir-lean.sh "$(abspath $(BIN))" windows
 	$(call with_proofs,deadline-windows-ir-lean/emitted)/proof-guard.sh --audit _test_gate_deadline-windows-ir-lean EmittedWindowsFiber
 _test_gate_tco-inline-ir-lean: $(PROOF_BATCH_TARGETS)
-	bash scripts/proof/tco-inline-ir-lean.sh "$(abspath $(BIN))"
+	TCO_INLINE_PART=proofs bash scripts/proof/tco-inline-ir-lean.sh "$(abspath $(BIN))"
 	$(call with_proofs,tco-inline-ir-lean/emitted)/proof-guard.sh --audit _test_gate_tco-inline-ir-lean EmittedTcoInlineMod
 _test_gate_loop-records-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/loop-records-ir-lean.sh "$(abspath $(BIN))"
@@ -503,6 +503,8 @@ _test_mutants_ir-lean:
 	IR_LEAN_PART=mutants bash scripts/proof/ir-lean.sh "$(abspath $(BIN))"
 _test_mutants_arc-codegen-ir-lean:
 	ARC_CODEGEN_PART=mutants bash scripts/proof/arc-codegen-ir-lean.sh "$(abspath $(BIN))"
+_test_mutants_tco-inline-ir-lean:
+	TCO_INLINE_PART=mutants bash scripts/proof/tco-inline-ir-lean.sh "$(abspath $(BIN))"
 _audit_try-finally-gc: _test_gate_try-finally-ir-lean
 	$(call with_proofs,try-finally-ir-lean/gc)/proof-guard.sh --audit _audit_try-finally-gc EmittedTryFinallyMod
 _audit_arc-step: _test_gate_arc-ir-lean
