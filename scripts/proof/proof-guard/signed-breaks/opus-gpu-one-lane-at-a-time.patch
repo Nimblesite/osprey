@@ -1,0 +1,10 @@
+--- a/src/toolchain/compiler/runtime/gpu_fault_rules.lean
++++ b/src/toolchain/compiler/runtime/gpu_fault_rules.lean
+@@ -43,6 +43,6 @@
+ /-- How many lanes the dispatch from lane `base` runs, of `count` in all. -/
+ def chunkLanes (count base : Int64) (mayFail : Bool) : Int64 :=
+   let left := count - base
+-  if mayFail && left > chunkMax then chunkMax else left
++  if mayFail then min left 1 else left
+ 
+ end runtime.GpuFaultRules

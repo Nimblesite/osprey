@@ -1,0 +1,10 @@
+--- a/src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean
++++ b/src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean
+@@ -38,6 +38,6 @@
+ 
+ /-- The byte after `size` bytes at `offset`; meaningful when `endFits`. -/
+ def fieldEnd (offset size : UInt64) : UInt64 :=
+-  offset + size
++  if offset < size then size else offset
+ 
+ end codegen.LayoutMath
