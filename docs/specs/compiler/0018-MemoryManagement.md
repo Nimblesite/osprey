@@ -379,7 +379,7 @@ The `[MEM-REUSE-FIELD]` row shows why the rule may not name a shape. A fold whos
 
 #### One definition of the rule [MEM-REUSE-RULE]
 
-Reuse has to be correct by construction. **Not built.** Whether a block may be reused is a small question about a count, a layout word and two sizes, so it is to be written once, in Lean, with its safety laws beside it. The C the runtime runs and the Rust the compiler runs are generated from that definition, and a build whose copy differs from the generator's output fails. Nobody writes the rule a second time by hand.
+Reuse has to be correct by construction. **Partly built:** the runtime's C is generated from `reusable` in `arc_count.lean`; the compiler has no copy yet, because it decides nothing about reuse at compile time. Whether a block may be reused is a small question about a count, a layout word and two sizes, so it is to be written once, in Lean, with its safety laws beside it. The C the runtime runs and the Rust the compiler runs are generated from that definition, and a build whose copy differs from the generator's output fails. Nobody writes the rule a second time by hand.
 
 What can't be generated yet, such as the code that moves fields and the pass that pairs an old value with a new one, stays hand written, because the generator prints only decisions over numbers and not code that writes memory. Tests run it for every shape and fail when an instruction is changed. It adds nothing to the formal verification score, and neither does a separate Lean description of it.
 

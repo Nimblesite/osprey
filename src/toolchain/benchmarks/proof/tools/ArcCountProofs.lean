@@ -68,13 +68,17 @@ theorem owners_are_counted (rc : Int64) (header : rc.toInt32.toInt64 = rc) :
 /-- [MEM-REUSE-RULE] [MEM-REUSE-SAFETY] How the reuse rule sits beside the count rules, for every count, layout word and
     size. Whoever may write a block in place is the owner whose release `frees` would reclaim it for, so keeping the block
     takes it from nobody; and a block that `dup` has just given another owner may never be written, whatever its count
-    was before: parked, immortal, at the largest count or anywhere between.
+    was before: parked, immortal, at the largest count or anywhere between. The last owner always gets its block back
+    for a value of the same layout word and size, and nobody gets a block of another layout word or another size.
     Given header: src/toolchain/compiler/runtime/memory_arc_reuse.h#arc_reusable (it widens the header's `int32_t rc` and `uint32_t size` to `int64_t` and passes `h->meta` before calling `osp_count_reusable`)
     If this is false: a value that a second owner still holds is overwritten under it, or a block is kept by a caller
-    whose release would not have been its last. -/
+    whose release would not have been its last; or a sole owner's update copies; or a value is written into a block
+    too small for it, or one whose layout word marks other children. -/
 theorem reuse_is_the_last_owners (rc layout size wantedLayout wantedSize : Int64) :
     (reusable rc layout size wantedLayout wantedSize = true → frees rc = true ∧ counted rc = true) ∧
-    reusable (dup rc) layout size wantedLayout wantedSize = false := by
+    reusable (dup rc) layout size wantedLayout wantedSize = false ∧
+    reusable rc layout size layout size = frees rc ∧
+    (reusable rc layout size wantedLayout wantedSize = true → layout = wantedLayout ∧ size = wantedSize) := by
   have o : (1 : Int64).toInt = 1 := by decide
   have z : (0 : Int64).toInt = 0 := by decide
   have t : (2147483647 : Int64).toInt = 2147483647 := by decide
@@ -84,7 +88,7 @@ theorem reuse_is_the_last_owners (rc layout size wantedLayout wantedSize : Int64
     unfold reusable at h
     rw [Bool.and_eq_true, Bool.and_eq_true, beq_iff_eq, ← Int64.toInt_inj, o] at h
     exact h.1.1
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_⟩
   · intro h
     have one := sole rc h
     refine ⟨?_, ?_⟩
@@ -105,6 +109,11 @@ theorem reuse_is_the_last_owners (rc layout size wantedLayout wantedSize : Int64
     cases h : reusable (dup rc) layout size wantedLayout wantedSize
     · rfl
     · exact absurd (sole (dup rc) h) shared
+  · unfold reusable frees; simp
+  · intro h
+    unfold reusable at h
+    rw [Bool.and_eq_true, Bool.and_eq_true, beq_iff_eq, beq_iff_eq, beq_iff_eq] at h
+    exact ⟨h.1.2, h.2⟩
 
 private theorem same_number (a b : Nat) (small : a < 2 ^ 63) (fits : b < 2 ^ 63) :
     (Int64.ofNat a == Int64.ofNat b) = Nat.beq a b := by
