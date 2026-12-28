@@ -17,7 +17,7 @@ mkdir -p "$out"
 cd "$root"
 cargo run --quiet --manifest-path src/toolchain/Cargo.toml -p osprey-lean --example c -- \
   "$source" "$prefix" "$qualifier" "$out/${name}_gen.h"
-"${CC:-cc}" -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all \
+"${CC:-${OSPREY_PROOF_CLANG:-clang}}" -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all \
   -I "$out" "$here/table.c" -o "$out/table"
 "$out/table" > "$out/c.txt"
 lean -o "$out/$name.olean" "$source"

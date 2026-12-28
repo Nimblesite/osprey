@@ -42,14 +42,14 @@ vsix-rebuild-reinstall-linux:
 ##      PowerShell, Git Bash or a UCRT64 shell: outside UCRT64 it re-runs itself
 ##      there ($(MSYS2_ROOT), Windows PATH inherited for cargo, node and code).
 ##      Needs `pacman -S make unzip mingw-w64-ucrt-x86_64-{gcc,clang,llvm}`.
-##      The C runtime is built with gcc and the bundled package client is
-##      linked with the UCRT64 clang (OSPREY_CC overrides it).
+##      The UCRT64 clang builds the C runtime (`CC=gcc`: GCC) and links the
+##      bundled package client (OSPREY_CC overrides it).
 vsix-rebuild-reinstall-windows:
 	$(call _vsix_require_host,win32-%,Windows)
 ifeq ($(MSYSTEM),UCRT64)
 	$(MAKE) _vsix_windows_tools
 	OSPREY_CC="$${OSPREY_CC:-$$(cygpath -m /ucrt64/bin/clang.exe)}" \
-	  $(MAKE) _vsix_rebuild_reinstall CC=gcc AR=ar
+	  $(MAKE) _vsix_rebuild_reinstall
 else ifeq ($(MSYSTEM),)
 	$$env:MSYSTEM = 'UCRT64'; $$env:MSYS2_PATH_TYPE = 'inherit'; $$env:CHERE_INVOKING = '1'; & '$(MSYS2_ROOT)/usr/bin/bash.exe' -lc '/usr/bin/make -C src/toolchain/vscode-extension vsix-rebuild-reinstall-windows'; exit $$LASTEXITCODE
 else

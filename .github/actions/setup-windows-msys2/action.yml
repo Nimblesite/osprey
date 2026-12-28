@@ -3,8 +3,8 @@ description: "MSYS2 UCRT64 with the C toolchain osprey.exe builds and links Wind
 runs:
   using: "composite"
   steps:
-    # gcc + winpthreads back the fiber/effects C runtime; the `clang` package
-    # provides the MinGW clang driver (`/ucrt64/bin/clang.exe`) osprey shells
+    # The gcc package brings winpthreads, libgcc and the linker; the `clang` package
+    # builds the C runtime's suites and provides the MinGW clang driver (`/ucrt64/bin/clang.exe`) osprey shells
     # out to when linking — the `llvm` package ships only the LLVM tools
     # (llc/opt), not the driver, so without `clang` osprey would fall back to
     # the runner's system MSVC clang and fail to link the MinGW runtime.

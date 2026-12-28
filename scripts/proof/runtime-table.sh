@@ -31,13 +31,13 @@ build() {
     -fno-sanitize-recover=undefined -Wall -Wextra -Werror "-I$runtime" "${@:2}")
   rm -rf "$dir" && mkdir -p "$dir"
   for unit in list_runtime list_rebuild string_runtime; do
-    "${CC:-cc}" "${flags[@]}" -include "$runtime/osp_arc_shim.h" -c "$runtime/$unit.c" -o "$dir/$unit.o" & pids+=($!)
+    "${CC:-${OSPREY_PROOF_CLANG:-clang}}" "${flags[@]}" -include "$runtime/osp_arc_shim.h" -c "$runtime/$unit.c" -o "$dir/$unit.o" & pids+=($!)
   done
   for unit in "$runtime"/profiler_{dump,endpoint,runtime,sampler,store,stream}.c "$runtime/float_spelling.c" "$tools/runtime_table.c"; do
-    "${CC:-cc}" "${flags[@]}" -c "$unit" -o "$dir/$(basename "$unit" .c).o" & pids+=($!)
+    "${CC:-${OSPREY_PROOF_CLANG:-clang}}" "${flags[@]}" -c "$unit" -o "$dir/$(basename "$unit" .c).o" & pids+=($!)
   done
   for pid in "${pids[@]}"; do wait "$pid"; done
-  "${CC:-cc}" "${flags[@]}" "$dir"/*.o -o "$dir/runtime_table" -pthread
+  "${CC:-${OSPREY_PROOF_CLANG:-clang}}" "${flags[@]}" "$dir"/*.o -o "$dir/runtime_table" -pthread
 }
 
 # ask <folder> <lean path> <backend> <part>: the runtime's word on one part of the table.

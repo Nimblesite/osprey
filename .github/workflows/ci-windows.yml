@@ -21,6 +21,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # [RUNTIME-RELEASE-COMPILER] The runtime archives as the release builds them, for every job below that runs a program.
+  windows-runtime:
+    name: Windows C runtime
+    if: ${{ inputs.code != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/windows-runtime
+      - name: CC=gcc still builds the runtime
+        run: make _test_runtime_gcc
+
   # ci.yml classifies the change once and passes `code` in: a PR without code changes skips every job
   # here at the JOB level, which reports as passing (never `on: paths-ignore:`, which never reports and
   # leaves ci.yml's root job waiting). A manual run tests everything.
@@ -60,32 +72,31 @@ jobs:
 
       - uses: ./.github/actions/setup-windows-msys2
 
-      # Build the C runtime archives with the MinGW toolchain. The root
-      # Makefile auto-detects this MSYS2 shell (via $MSYSTEM) and runs the
-      # recipe under bash; only the compiler/archiver need overriding.
-      - name: Build C runtime archives (MinGW)
+      # A build on Windows itself, with MSYS2's clang. The jobs below run on the
+      # release's archives, which windows-runtime builds.
+      - name: Build C runtime archives (MSYS2 clang)
         shell: msys2 {0}
-        run: make _runtime CC=gcc AR=ar
+        run: make _runtime
 
       # The collector must scan roots in its callers, not only the frames below
       # the first allocation. This focused test catches platform stack-bound
       # discovery errors before the larger language corpus obscures the crash.
       - name: GC keeps roots in outer caller stack frames
         shell: msys2 {0}
-        run: make _test_gc_stack_root CC=gcc
+        run: make _test_gc_stack_root
 
       # [FFI-FILE-SERVER-FOLDER] Backslashes, drive and stream colons, symlinks and
       # subfolders only bite on Windows: the file server suite proves each answers 404
       # here, over real loopback sockets.
       - name: File server refuses hostile names and links
         shell: msys2 {0}
-        run: make _test_file_server CC=gcc
+        run: make _test_file_server
 
       # [#519] [#492] Shell-free path/host builtins, runArgv (CommandLineToArgvW
       # quoting) and loading the Windows system ROOT certificate store.
       - name: Shell-free builtins, runArgv and Windows TLS roots
         shell: msys2 {0}
-        run: make _test_windows_runtime CC=gcc
+        run: make _test_windows_runtime
 
       - name: Build osprey (release)
         run: cargo build --manifest-path src/toolchain/Cargo.toml --release -p osprey-cli
@@ -110,15 +121,13 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: osprey-windows
-          path: |
-            target/release/osprey.exe
-            src/toolchain/compiler/bin/*.a
+          path: target/release/osprey.exe
           retention-days: 1
           if-no-files-found: error
 
   windows-core:
     name: Windows Core Smoke Test & Corpora
-    needs: windows-build
+    needs: [windows-build, windows-runtime]
     if: ${{ inputs.code != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 15
@@ -130,6 +139,11 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-windows
+          path: target/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-runtime
+          path: src/toolchain/compiler/bin
 
       # fiber_showcase exercises spawn/await/yield/channels/select — i.e. the
       # winpthreads-backed fiber runtime. The feature omnibus covers lists/maps/
@@ -191,7 +205,7 @@ jobs:
 
   windows-core-arc:
     name: Windows Core Assertion Corpus — ARC
-    needs: windows-build
+    needs: [windows-build, windows-runtime]
     if: ${{ inputs.code != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 15
@@ -203,6 +217,11 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-windows
+          path: target/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-runtime
+          path: src/toolchain/compiler/bin
 
       - name: Core language assertion corpus — ARC
         shell: msys2 {0}
@@ -217,7 +236,7 @@ jobs:
   # job ceiling without changing the CLI test path.
   windows-canaries:
     name: Windows Canaries (${{ matrix.part }})
-    needs: windows-build
+    needs: [windows-build, windows-runtime]
     if: ${{ inputs.code != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 15
@@ -250,6 +269,11 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-windows
+          path: target/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-runtime
+          path: src/toolchain/compiler/bin
 
       - name: Lay the package manager (Nimblesite/osprey-packages)
         if: ${{ matrix.packages }}
@@ -265,7 +289,7 @@ jobs:
         shell: msys2 {0}
         env:
           APP_SMOKE_INDEX: ${{ matrix.smoke_index }}
-        run: make -j2 -k -C src/toolchain/targets/tests ${{ matrix.targets }} OSPREY_PREBUILT=1 CC=gcc AR=ar
+        run: make -j2 -k -C src/toolchain/targets/tests ${{ matrix.targets }} OSPREY_PREBUILT=1 RUNTIME_PREBUILT=1
 
   # [TYPES-DISCIPLINE-REFERENCE] Every reference discipline through the whole seam on
   # Windows: each checker built by osprey.exe and spawned through cmd.exe, the
@@ -273,7 +297,7 @@ jobs:
   # both checker suites. Linux CI runs the wasm32 legs; this runner has no WASI sysroot.
   windows-disciplines:
     name: Windows Type Disciplines
-    needs: windows-build
+    needs: [windows-build, windows-runtime]
     if: ${{ inputs.code != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 15
@@ -285,16 +309,21 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-windows
+          path: target/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-runtime
+          path: src/toolchain/compiler/bin
 
       - name: Type disciplines (bounded, dependent, lean, passthrough)
         shell: msys2 {0}
-        run: make _test_disciplines DISCIPLINE_WASM=0 BIN=target/release/osprey.exe OSPREY_PREBUILT=1
+        run: make _test_disciplines DISCIPLINE_WASM=0 BIN=target/release/osprey.exe OSPREY_PREBUILT=1 RUNTIME_PREBUILT=1
 
   # @osprey/ferroui on Windows [FERROUI-RAW]: FerroUI's C library built (MSVC) at the pinned revision and
   # cached, then the wrapper's checks and headless suite as Linux and macOS run them (make _test_ferroui).
   windows-ferroui:
     name: Windows @osprey/ferroui
-    needs: windows-build
+    needs: [windows-build, windows-runtime]
     if: ${{ inputs.code != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 45
@@ -308,6 +337,11 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-windows
+          path: target/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-runtime
+          path: src/toolchain/compiler/bin
 
       - name: Install Rust (FerroUI's C library on a cache miss)
         uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
@@ -319,7 +353,7 @@ jobs:
 
       - name: "@osprey/ferroui suite"
         shell: msys2 {0}
-        run: make _test_ferroui BIN=target/release/osprey.exe OSPREY_PREBUILT=1 CC=gcc AR=ar
+        run: make _test_ferroui BIN=target/release/osprey.exe OSPREY_PREBUILT=1 RUNTIME_PREBUILT=1
 
       # Always: a first run on Windows carries the window PNG to commit as its golden.
       - name: Upload @osprey/ferroui window shots

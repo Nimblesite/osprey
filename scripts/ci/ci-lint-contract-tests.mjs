@@ -300,7 +300,8 @@ test('the Windows build job saves its cargo cache straight after the build, and 
   assert.doesNotMatch(build, /name: Core language assertion corpus/)
   for (const name of ['windows-core', 'windows-core-arc', 'windows-disciplines']) {
     const tests = job(name, '.github/workflows/ci-windows.yml')
-    assert.match(tests, /needs: windows-build\n/, name)
+    assert.match(tests, /needs: \[windows-build, windows-runtime\]\n/, name)
+    assert.match(tests, /name: windows-runtime\n +path: src\/toolchain\/compiler\/bin\n/, `${name} runs on the release's archives`)
     assert.match(tests, /uses: actions\/download-artifact@/, name)
     assert.doesNotMatch(tests, /cargo build/, name)
   }

@@ -33,6 +33,13 @@ _test_runtime_incremental: _runtime
 	    exit 1; \
 	  fi
 
+# RUNTIME_PREBUILT=1: a CI job that downloaded the release's archives runs on those, never on its own build of them.
+ifeq ($(RUNTIME_PREBUILT),1)
+_runtime:
+	@for archive in $(filter $(RTB)/%,$(NATIVE_RUNTIME_ARCHIVES)); do \
+	  test -s "$$archive" || { echo "ERROR: RUNTIME_PREBUILT=1, and $$archive is not there"; exit 1; }; \
+	done
+else
 _runtime:
 	@$(MKDIR) $(RTB)
 	@set -e; config_tmp="$(NATIVE_RUNTIME_CONFIG).$$$$"; \
@@ -57,6 +64,21 @@ _runtime:
 	    if [ ! -s "$$archive" ]; then rm -f "$(NATIVE_RUNTIME_STAMP)"; break; fi; \
 	  done
 	@$(MAKE) --no-print-directory -s $(NATIVE_RUNTIME_STAMP)
+endif
+
+# GCC stays a choice: the runtime builds with it, warnings as errors. Leaves the default compiler's archives behind.
+_test_runtime_gcc:
+	$(MAKE) --no-print-directory _runtime CC=gcc
+	@strings -a $(RTB)/libfiber_runtime_arc.a | grep -m1 'GCC: '
+	$(MAKE) --no-print-directory _runtime
+
+# [RUNTIME-RELEASE-COMPILER] The archives of the Windows release, built on Linux: the clang that the runtime's proofs
+# are about, for the target that they are about, with the same pinned MSYS2 headers. MSYS2 ships only its newest clang.
+_runtime_windows:
+	@headers="$$(bash scripts/proof/windows-headers.sh "$(CURDIR)/target/proof/windows-headers")" && \
+	  PKG_CONFIG_LIBDIR=/nonexistent $(MAKE) --no-print-directory _runtime UNAME_S=MINGW64_NT \
+	    CC="$(CC) --target=x86_64-w64-windows-gnu -isystem $$headers" AR="$$($(CC) -print-prog-name=llvm-ar)"
+	@strings -a $(RTB)/libfiber_runtime_arc.a | grep -m1 'clang version'
 
 GPU_SHADER_SRC := src/toolchain/compiler/runtime/gpu_f64.metal src/toolchain/compiler/runtime/gpu_math64.metal src/toolchain/compiler/runtime/gpu_math_ext.metal src/toolchain/compiler/runtime/gpu_fault_prelude.metal src/toolchain/compiler/runtime/gpu_fault_rules_gen.h src/toolchain/compiler/runtime/gpu_device_lib.metal src/toolchain/compiler/runtime/gpu_quant_lib.metal
 # [MATH-CODE-C] [GC-ARC-PERCEUS] memory_arc.c's count decisions, written from their

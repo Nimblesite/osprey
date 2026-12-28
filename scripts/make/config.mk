@@ -53,11 +53,6 @@ MAKE_FOLDERS ?= src/toolchain src/toolchain/targets/macos src/toolchain/targets/
 
 # Toolchain / paths. BIN: the built CLI. RTB: C-runtime archive output dir
 # (osprey searches src/toolchain/compiler/bin at --run time).
-# [RUNTIME-RELEASE-COMPILER] scripts/ci/install-tools.sh names the clang that the runtime's proofs
-# are about in OSPREY_RUNTIME_CC, so CI tests and ships the code that they read. `CC=...` still wins.
-ifeq ($(origin CC),default)
-CC := $(or $(OSPREY_RUNTIME_CC),cc)
-endif
 AR  ?= ar
 # The C runtime recipes name $(CC)/$(AR) themselves; exporting them would hand `make build CC=gcc`
 # to cargo's build scripts, which on the Windows MSVC toolchain then fail to compile with gcc.
@@ -101,6 +96,12 @@ EXT_PLATFORM   ?= $(EXT_OS)-$(EXT_ARCH)
 # The extension spawns bin/win32-x64/osprey.exe on Windows (client-config.ts),
 # so the bundled executables carry the suffix there and nowhere else.
 EXE            ?= $(if $(filter win32,$(EXT_OS)),.exe,)
+# [RUNTIME-RELEASE-COMPILER] LLVM builds the C runtime on every platform: `clang`, and on a Mac `cc`, which is
+# Apple's clang. In CI, OSPREY_RUNTIME_CC names the version that the runtime's proofs are about
+# (scripts/ci/install-tools.sh), so CI tests and ships the code that they read. `CC=gcc` still builds with GCC.
+ifeq ($(origin CC),default)
+CC := $(or $(OSPREY_RUNTIME_CC),$(if $(filter Darwin,$(UNAME_S)),cc,clang))
+endif
 # vsix-rebuild-reinstall-windows builds in this MSYS2 installation's UCRT64.
 MSYS2_ROOT     ?= C:/msys64
 
@@ -147,8 +148,8 @@ RUST_LOG     = $(LOG_DIR)/rust-test.log
 # falls through only on purpose, every enum switch names every member, and no
 # dead code survives in the shipped runtime. -Wunused-macros (in WARN and WASM_CFLAGS)
 # rejects a #define no line of its file uses.
-# EVERY flag here MUST be understood by BOTH clang (macOS/dev) and gcc (Linux
-# CI). clang-only spellings such as
+# EVERY flag here MUST be understood by BOTH clang (the default) and gcc
+# (`CC=gcc`). clang-only spellings such as
 # -Wmissing-variable-declarations break `make _runtime` under gcc — keep the set
 # to the portable intersection.
 WARN     ?= -Werror -Wall -Wextra -Wunused-macros -Wshadow -Wpointer-arith -Wvla -Wundef -Wredundant-decls -Wcast-qual -Wcast-align -Wold-style-definition -Wbad-function-cast

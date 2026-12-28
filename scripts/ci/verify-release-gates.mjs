@@ -115,22 +115,17 @@ const conditionMissing = gateBlock.some((line) => line.trim() === GATE_CONDITION
   ? []
   : [`${RELEASE_WORKFLOW}: \`${GATE_JOB}\` must be \`${GATE_CONDITION}\` or it is skipped by the failure it exists to catch`]
 
-// ---- The Windows release toolchain must be the one Windows CI proved --------
-// v0.23.0 shipped nothing: release.yml lacked the MinGW clang driver, so osprey
-// fell back to the runner's MSVC clang and `link.exe` could not find ssl.lib. The release no longer
-// compiles an Osprey program on Windows (the package client is osprey-packages' to ship,
-// [REPO-SPLIT]); ci-windows still pins the MinGW clang before its canaries, which
-// test-release-gate.py checks.
-
-// Every Windows CI job installs MSYS2 through this one action.
-const WINDOWS_CI_WORKFLOW = '../actions/setup-windows-msys2/action.yml'
-const MSYS2_PACKAGE = /^\s+(mingw-w64-[A-Za-z0-9_.+-]+)\s*$/
-const msys2Packages = (file) =>
-  readWorkflow(file).map((line) => line.match(MSYS2_PACKAGE)).filter(Boolean).map((match) => match[1])
-const releasePackages = msys2Packages(RELEASE_WORKFLOW)
-const windowsToolchainDrift = msys2Packages(WINDOWS_CI_WORKFLOW)
-  .filter((name) => !releasePackages.includes(name))
-  .map((name) => `${RELEASE_WORKFLOW}: MSYS2 package \`${name}\` is installed by ${WINDOWS_CI_WORKFLOW} but not by the release build`)
+// ---- The Windows release must ship the C runtime that Windows CI ran --------
+// [RUNTIME-RELEASE-COMPILER] One action builds it, with the clang that the runtime's proofs are about. A release that
+// builds its own instead ships code that no test ran and no proof is about.
+const WINDOWS_RUNTIME_ACTION = 'uses: ./.github/actions/windows-runtime'
+const uses = (file, text) => readWorkflow(file).some((line) => line.trim().replace(/^- /, '') === text)
+const windowsRuntimeDrift = [RELEASE_WORKFLOW, 'ci-windows.yml']
+  .filter((file) => !uses(file, WINDOWS_RUNTIME_ACTION))
+  .map((file) => `${file}: the Windows C runtime must come from \`${WINDOWS_RUNTIME_ACTION}\``)
+  .concat(readJob('build').some((line) => /make _runtime\b.*(?:gcc|MKDIR)|shell: msys2/.test(line))
+    ? [`${RELEASE_WORKFLOW}: \`build\` must take the Windows C runtime from \`windows-runtime\`, not build its own`]
+    : [])
 
 // ---- wasm32 releases must carry the runtimes the compiler links -------------
 // The wasm applications happen to build these archives through order-only Make
@@ -157,7 +152,6 @@ const brokenParser = []
 if (jobsStart === -1) brokenParser.push(`no \`jobs:\` key in ${RELEASE_WORKFLOW} — the parser is broken, not the workflow`)
 if (gateStart === -1) brokenParser.push(`no \`${GATE_JOB}\` job in ${RELEASE_WORKFLOW} — the release backstop is gone`)
 if (jobNames.length < 8) brokenParser.push(`parsed only ${jobNames.length} jobs from ${RELEASE_WORKFLOW} — the parser is broken`)
-if (releasePackages.length === 0) brokenParser.push(`no MSYS2 packages parsed from ${RELEASE_WORKFLOW} — the parser is broken`)
 if (workflowFiles.length < 4) brokenParser.push(`found only ${workflowFiles.length} workflow files — this check is scanning nothing`)
 
 const failures = [
@@ -168,7 +162,7 @@ const failures = [
   ...phantom,
   ...conditionMissing,
   ...credentialEnvironmentMissing,
-  ...windowsToolchainDrift,
+  ...windowsRuntimeDrift,
   ...wasmRuntimeBuildMissing,
   ...wasmRuntimePackageGaps,
 ]

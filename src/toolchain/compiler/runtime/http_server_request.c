@@ -219,10 +219,17 @@ static void set_select_timeout(struct timeval *timeout, uint64_t milliseconds) {
   timeout->tv_usec = (long)(milliseconds % 1000U) * 1000L;
 }
 
+// The type of a member of an fd_set: Winsock's macros compare it with a SOCKET.
+#ifdef _WIN32
+typedef SOCKET SelectMember;
+#else
+typedef int SelectMember;
+#endif
+
 static int select_for_read(int socket_fd, uint64_t milliseconds) {
   fd_set read_set;
   FD_ZERO(&read_set);
-  FD_SET(socket_fd, &read_set);
+  FD_SET((SelectMember)socket_fd, &read_set);
   struct timeval timeout;
   set_select_timeout(&timeout, milliseconds);
 #ifdef _WIN32
@@ -383,7 +390,7 @@ static bool client_readable(int fd) {
 #endif
   fd_set read_set;
   FD_ZERO(&read_set);
-  FD_SET(fd, &read_set);
+  FD_SET((SelectMember)fd, &read_set);
   struct timeval now = {0, 0};
   return select(fd + 1, &read_set, NULL, NULL, &now) > 0;
 }
