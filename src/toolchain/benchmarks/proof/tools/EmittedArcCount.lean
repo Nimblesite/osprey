@@ -100,49 +100,36 @@ private theorem every_count (rc : Int) (low : -2147483648 ≤ rc) (high : rc < 2
   | .negSucc k, low, _ =>
     exact Or.inr (Or.inl ⟨k, Nat.ble_eq_true_of_le (Nat.le_of_lt_succ (Int.ofNat_le.mp (Int.neg_le_neg_iff.mp low))), rfl⟩)
 
-/-- A drop asks for the block to be reclaimed exactly when it was the only owner, whatever 32-bit count it finds.
+/-- What the machine code of a release and of a retain answers, and the count it leaves in the block, for every 32-bit count.
+    Release: the only owner's asks for the block to be reclaimed, and no other does. It leaves one owner fewer.
+    Retain: it leaves one owner more, but at the largest count it pins the block for good.
+    A block that is parked (0) or pinned (below 0) keeps its count through both.
     Given low: src/toolchain/compiler/runtime/memory_arc.c#arc_hold (the count is an `int32_t`, here and in `arc_let_go`)
     Given high: src/toolchain/compiler/runtime/memory_arc.c#arc_hold (the count is an `int32_t`, here and in `arc_let_go`)
     If false: a block is reclaimed while somebody still reads it, or it is never reclaimed and leaks. -/
-theorem only_the_last_drop_reclaims (rc : Int) (low : -2147483648 ≤ rc) (high : rc < 2147483648) :
-    (∃ left, after EmittedArcStep.«arc_let_go» rc = .ok (.int 1, left)) ↔ rc = 1 := by
-  constructor
-  · intro ⟨left, answered⟩
-    rcases every_count rc low high with is | ⟨k, small, is⟩ | is | ⟨n, fits, is⟩ <;> subst is
-    · rw [let_go_parked] at answered; nomatch answered
-    · rw [let_go_immortal k small] at answered; nomatch answered
-    · rfl
-    · rw [let_go_shared fits] at answered; nomatch answered
-  · intro is; subst is; exact ⟨_, let_go_last⟩
-
-/-- The number in a count's word. -/
-def number : Option Val → Int
-  | some (.int rc) => rc
-  | _ => 0
-
-/-- Taking one more hold and dropping it never reclaims a block and leaves its count as it was, whatever 32-bit count it
-    has. Only the largest count changes: the block is pinned for good.
-    Given low: src/toolchain/compiler/runtime/memory_arc.c#arc_hold (the count is an `int32_t`, here and in `arc_let_go`)
-    Given high: src/toolchain/compiler/runtime/memory_arc.c#arc_hold (the count is an `int32_t`, here and in `arc_let_go`)
-    If false: passing a value to a function and back frees it under its owner, or leaks it. -/
-theorem an_extra_hold_changes_nothing (rc : Int) (low : -2147483648 ≤ rc) (high : rc < 2147483648) :
-    (do
-      let held ← after EmittedArcStep.«arc_hold» rc
-      after EmittedArcStep.«arc_let_go» (number held.2))
-      = .ok (.int 0, some (.int (if rc = 2147483647 then -1 else rc))) := by
+theorem owners_are_counted (rc : Int) (low : -2147483648 ≤ rc) (high : rc < 2147483648) :
+    after EmittedArcStep.«arc_let_go» rc =
+      .ok (.int (if rc = 1 then 1 else 0), some (.int (if 0 < rc then rc - 1 else rc))) ∧
+    after EmittedArcStep.«arc_hold» rc =
+      .ok (.int 0, some (.int (if rc = 2147483647 then -1 else if 0 < rc then rc + 1 else rc))) := by
   rcases every_count rc low high with is | ⟨k, small, is⟩ | is | ⟨n, fits, is⟩ <;> subst is
-  · rw [hold_parked]; exact let_go_parked
-  · rw [hold_immortal k small, if_neg (by intro h; nomatch h)]; exact let_go_immortal k small
-  · rw [show (1 : Int) = .ofNat (0 + 1) from rfl, hold_counted (by decide), if_neg (by decide)]
-    exact let_go_shared (by decide)
-  · by_cases largest : n + 2 = 2147483647
+  · exact ⟨let_go_parked, hold_parked⟩
+  · have one : Int.negSucc k ≠ 1 := fun h => nomatch h
+    have top : Int.negSucc k ≠ 2147483647 := fun h => nomatch h
+    have none' : ¬ 0 < Int.negSucc k := fun h => nomatch h
+    rw [if_neg one, if_neg none', if_neg top, if_neg none']
+    exact ⟨let_go_immortal k small, hold_immortal k small⟩
+  · exact ⟨let_go_last, hold_counted (n := 0) (by decide)⟩
+  · have some' : (0 : Int) < .ofNat (n + 2) := Int.ofNat_lt.mpr (Nat.succ_pos _)
+    have two : Int.ofNat (n + 2) ≠ 1 := fun h => nomatch (Int.ofNat.inj h)
+    rw [if_neg two, if_pos some', if_pos some',
+      show Int.ofNat (n + 2) - 1 = .ofNat (n + 1) from Int.add_sub_cancel (.ofNat (n + 1)) 1]
+    refine ⟨let_go_shared fits, ?_⟩
+    by_cases largest : n + 2 = 2147483647
     · have top : Int.ofNat (n + 2) = 2147483647 := congrArg Int.ofNat largest
-      rw [top, hold_largest, if_pos rfl]
-      exact let_go_immortal 0 (by decide)
-    · have more : n + 1 + 2 < 2 ^ 31 := Nat.lt_of_le_of_ne fits fun h => largest (Nat.succ.inj h)
-      have held : after EmittedArcStep.«arc_hold» (.ofNat (n + 2)) = .ok (.int 0, some (.int (.ofNat (n + 3)))) :=
-        hold_counted more
-      rw [if_neg fun h : Int.ofNat (n + 2) = 2147483647 => largest (Int.ofNat.inj h), held]
-      exact let_go_shared more
+      rw [top, if_pos rfl]
+      exact hold_largest
+    · rw [if_neg fun h : Int.ofNat (n + 2) = 2147483647 => largest (Int.ofNat.inj h)]
+      exact hold_counted (n := n + 1) (Nat.lt_of_le_of_ne fits fun h => largest (Nat.succ.inj h))
 
 end EmittedArcCount

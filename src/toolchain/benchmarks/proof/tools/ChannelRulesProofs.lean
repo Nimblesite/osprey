@@ -147,9 +147,8 @@ private theorem slot_after {slot capacity : Int64} (inside : slot.toInt < capaci
   ∀ (at_ : Nat) (slot : Int64), at_ < queue.length →
     slot.toInt = wrap buffer.capacity.toInt (buffer.head.toInt + at_) → queue[at_]? = some (buffer.cells slot)
 
-private theorem holds_fresh {capacity : Int64} (ok : capacityOk capacity = true) (cells : Int64 → Int64) :
+private theorem holds_fresh {capacity : Int64} (range : 1 ≤ capacity.toInt ∧ capacity.toInt ≤ 2147483647) (cells : Int64 → Int64) :
     Holds (fresh capacity cells) [] := by
-  have range := (capacity_iff capacity).mp ok
   have cases := wrap_cases capacity.toInt 0
   refine ⟨range, ?_, ?_, ?_, ?_, ?_⟩ <;> simp [fresh, zero_toInt] <;> omega
 
@@ -310,7 +309,7 @@ private theorem holds_unique {buffer : Buffer} {queue : List Int64} (inv : Holds
 -- What a channel's buffer is for
 -- ============================================================================
 
-/-- Given ok: src/toolchain/compiler/runtime/fiber_channels.h#channel_create
+/-- Given ok: src/toolchain/compiler/runtime/fiber_channels.h#channel_create (it makes no channel when `capacityOk` says no, and buffer_holds_every_cell says when that is)
     A channel is a first-in, first-out queue of at most `capacity` values. Whatever puts and takes
     reach a new channel's buffer, in whatever order, it answers each one exactly as that queue
     does: a put goes in when fewer than `capacity` values wait and is refused otherwise, and a take
@@ -318,18 +317,18 @@ private theorem holds_unique {buffer : Buffer} {queue : List Int64} (inv : Holds
     If this is false: a channel loses a value, hands one out twice, hands values out in another
     order than they were sent, overwrites a value that was not received yet, hands out a value
     that was never sent, or refuses a value while it has room. -/
-theorem channel_is_a_queue (capacity : Int64) (ok : capacityOk capacity = true) (cells : Int64 → Int64)
+theorem channel_is_a_queue (capacity : Int64) (ok : 1 ≤ capacity.toInt ∧ capacity.toInt ≤ 2147483647) (cells : Int64 → Int64)
     (events : List Event) :
     answers (fresh capacity cells) events = queueAnswers capacity.toInt [] events :=
   answers_agree (holds_fresh ok cells) events
 
-/-- Given ok: src/toolchain/compiler/runtime/fiber_channels.h#channel_create
+/-- Given ok: src/toolchain/compiler/runtime/fiber_channels.h#channel_create (it makes no channel when `capacityOk` says no, and buffer_holds_every_cell says when that is)
     Whatever puts and takes reach a new channel's buffer, the cell the next value comes from, which
     `front` reads, and the cell the next value goes to, which `put` writes, are cells of the buffer,
     the count is between nothing and the capacity, and the capacity is the one it was made with.
     If this is false: a put writes outside the buffer's memory, a take reads outside it, or the
     buffer forgets how large it is. -/
-theorem every_cell_inside_buffer (capacity : Int64) (ok : capacityOk capacity = true) (cells : Int64 → Int64)
+theorem every_cell_inside_buffer (capacity : Int64) (ok : 1 ≤ capacity.toInt ∧ capacity.toInt ≤ 2147483647) (cells : Int64 → Int64)
     (events : List Event) :
     (0 ≤ (run (fresh capacity cells) events).head.toInt
       ∧ (run (fresh capacity cells) events).head.toInt < capacity.toInt) ∧
@@ -344,22 +343,28 @@ theorem every_cell_inside_buffer (capacity : Int64) (ok : capacityOk capacity = 
   have last := wrap_cases capacity.toInt ((run (fresh capacity cells) events).head.toInt + queue.length)
   refine ⟨head, ?_, ?_, same, size.2⟩ <;> omega
 
-/-- Given ok: src/toolchain/compiler/runtime/fiber_channels.h#channel_create
-    The bytes asked of the allocator for a channel's buffer are exactly eight for each value of its
-    capacity, with no wrap.
-    If this is false: the buffer is smaller than the cells that puts write to. -/
-theorem buffer_holds_every_cell (capacity : Int64) (ok : capacityOk capacity = true) :
-    (bufferBytes capacity).toInt = 8 * capacity.toInt := by
-  have range := (capacity_iff capacity).mp ok
+/-- A channel is made exactly when its capacity is at least 1 and fits the C `int` that the buffer counts in. The bytes that
+    are then asked of the allocator are eight for each value, with no wrap. For any other capacity the number wraps, and no
+    channel is made.
+    If this is false: the buffer is smaller than the cells that puts write to, or a program can't make a channel of a size
+    that it can use. -/
+theorem buffer_holds_every_cell (capacity : Int64) :
+    (capacityOk capacity = true ↔ 1 ≤ capacity.toInt ∧ capacity.toInt ≤ 2147483647) ∧
+      (bufferBytes capacity).toInt =
+        (if 1 ≤ capacity.toInt ∧ capacity.toInt ≤ 2147483647 then 8 * capacity.toInt
+          else (8 * capacity.toInt).bmod (2 ^ 64)) := by
+  refine ⟨capacity_iff capacity, ?_⟩
   unfold bufferBytes
-  rw [toInt_mul (by unfold Fits; rw [eight]; omega), eight]; omega
+  split
+  · rw [toInt_mul (by unfold Fits; rw [eight]; omega), eight]; omega
+  · rw [Int64.toInt_mul, eight, Int.mul_comm]
 
-/-- Given ok: src/toolchain/compiler/runtime/fiber_channels.h#channel_create
+/-- Given ok: src/toolchain/compiler/runtime/fiber_channels.h#channel_create (it makes no channel when `capacityOk` says no, and buffer_holds_every_cell says when that is)
     Whatever puts and takes reach a new channel's buffer, it stays in range: the back cell is `count` cells on from
     the front, round the end, and nothing else is ever stored in its numbers.
     If this is false: the buffer's numbers drift apart, and a later put overwrites a value that waits or a later
     take reads a cell that holds none. -/
-theorem reachable_buffer_in_range (capacity : Int64) (ok : capacityOk capacity = true) (cells : Int64 → Int64)
+theorem reachable_buffer_in_range (capacity : Int64) (ok : 1 ≤ capacity.toInt ∧ capacity.toInt ≤ 2147483647) (cells : Int64 → Int64)
     (events : List Event) : InRange (run (fresh capacity cells) events) := by
   obtain ⟨queue, inv, _⟩ := run_holds (holds_fresh ok cells) events
   exact (holds_unique inv).1

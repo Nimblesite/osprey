@@ -7,15 +7,14 @@ import checked_math
 import CheckedMathFacts
 
 /-!
-  When a signed division overflows, at every width, and what the 64-bit multiplications that wasm32 runs answer
+  What the 64-bit multiplications that wasm32 runs answer
   ([ARITH-CHECKED-MATH], [CORRECT-BY-CONSTRUCTION], [MATH-CODE-LLVM]). This file imports `checked_math.lean`, the file from which
   the build of `osprey-codegen` generates the LLVM IR that the compiler puts in the programs. A wrong rule there fails here.
   `make _test_checked_math_proofs` checks it on every CI run.
 
   Stated, for all operands:
-  - a signed division reports an overflow exactly when the divisor is not zero and the exact quotient is past the type;
-  - the multiplications that wasm32 runs, signed and unsigned, answer what the other targets answer, number and fault.
-  That each operation's answer is right when it reports no fault is in `ExactArithmeticProofs.lean`.
+  - the multiplications that wasm32 runs, signed and unsigned, answer `n` exactly when it is the product and 64 bits hold it.
+  What the other operations answer, and when they report a fault, is in `ExactArithmeticProofs.lean`.
   No division that LLVM leaves undefined is reached: `llvm_ops.lean` asks for the proof at each one, so `checked_math.lean` does not
   compile without its tests.
 
@@ -31,22 +30,11 @@ namespace codegen.CheckedMathProofs
 
 open codegen.CheckedMath
 
-export codegen.CheckedMathFacts (Signed Unsigned addSigned_fault addSigned_exact subSigned_fault subSigned_exact
+export codegen.CheckedMathFacts (answer signed unsigned answer_iff divSigned_fault Signed Unsigned addSigned_fault addSigned_exact subSigned_fault subSigned_exact
   mulSigned_fault mulSigned_exact addUnsigned_fault addUnsigned_exact subUnsigned_fault subUnsigned_exact
   mulUnsigned_fault mulUnsigned_exact signed_word zero_iff some_bits minus_one least_toInt quotient_past
   divSigned_by_zero divSigned_exact divUnsigned_by_zero divUnsigned_exact remSigned_by_zero remSigned_exact
   remUnsigned_by_zero remUnsigned_exact)
-
-/-- If this is false, dividing the lowest number by -1 stops the program or answers a wrong number, or a division that has an answer is called an overflow. -/
-theorem divSigned_fault (a b : BitVec w) :
-    (divSigned a b).2.2 = true ↔ b.toInt ≠ 0 ∧ ¬Signed w (a.toInt.tdiv b.toInt) := by
-  rw [ne_eq, ← zero_iff]; unfold divSigned
-  split <;> rename_i zero
-  · exact ⟨Bool.noConfusion, fun h => absurd zero h.1⟩
-  rw [quotient_past zero]
-  split <;> rename_i past
-  · exact ⟨fun _ => ⟨zero, past⟩, fun _ => rfl⟩
-  · exact ⟨Bool.noConfusion, fun h => absurd h.2 past⟩
 
 /-! The multiplications that wasm32 runs -/
 
@@ -105,8 +93,7 @@ private theorem half_product {x y : Int} (hx : -2 ^ 31 ≤ x ∧ x < 2 ^ 31) (hy
     rw [Int.natAbs_mul]; exact Nat.mul_le_mul (by omega) (by omega)
   unfold Signed; omega
 
-/-- If this is false, the same multiplication gives one answer in a native program and another in a 32-bit WebAssembly program. -/
-theorem mulSignedByParts_same (a b : BitVec 64) : mulSignedByParts a b = mulSigned a b := by
+private theorem mulSignedByParts_plain (a b : BitVec 64) : mulSignedByParts a b = mulSigned a b := by
   have fault := mulSigned_fault a b
   unfold mulSignedByParts
   simp only
@@ -119,6 +106,11 @@ theorem mulSignedByParts_same (a b : BitVec 64) : mulSignedByParts a b = mulSign
   · refine Prod.ext rfl ?_
     show mulSignedWraps a b (a * b) = (mulSigned a b).2
     rw [Bool.eq_iff_iff, wraps_iff, fault]
+
+/-- If this is false, a multiplication in a 32-bit WebAssembly program can answer a wrong number with no error, or fail when the product fits. -/
+theorem mulSignedByParts_right_iff (a b : BitVec 64) (n : Int) :
+    answer signed (mulSignedByParts a b) = some n ↔ Signed 64 n ∧ n = signed a * signed b := by
+  rw [mulSignedByParts_plain]; exact answer_iff (mulSigned_fault a b) (mulSigned_exact a b)
 
 /-- If this is false, an unsigned multiplication in a 32-bit WebAssembly program can answer a wrapped number with no error, or fail when it fits. -/
 theorem unsigned_wraps_iff (a b : BitVec 64) : mulUnsignedWraps a b (a * b) = true ↔ ¬Unsigned 64 (a.toNat * b.toNat : Nat) := by
@@ -144,8 +136,7 @@ theorem unsigned_wraps_iff (a b : BitVec 64) : mulUnsignedWraps a b (a * b) = tr
     · intro inside
       rw [Nat.mod_eq_of_lt (by omega), Nat.mul_div_cancel _ positive]
 
-/-- If this is false, the same unsigned multiplication gives one answer in a native program and another in a 32-bit WebAssembly program. -/
-theorem mulUnsignedByParts_same (a b : BitVec 64) : mulUnsignedByParts a b = mulUnsigned a b := by
+private theorem mulUnsignedByParts_plain (a b : BitVec 64) : mulUnsignedByParts a b = mulUnsigned a b := by
   have fault := mulUnsigned_fault a b
   unfold mulUnsignedByParts
   simp only
@@ -160,5 +151,10 @@ theorem mulUnsignedByParts_same (a b : BitVec 64) : mulUnsignedByParts a b = mul
   · refine Prod.ext rfl ?_
     show mulUnsignedWraps a b (a * b) = (mulUnsigned a b).2
     rw [Bool.eq_iff_iff, unsigned_wraps_iff, fault]
+
+/-- If this is false, an unsigned multiplication in a 32-bit WebAssembly program can answer a wrong number with no error, or fail when the product fits. -/
+theorem mulUnsignedByParts_right_iff (a b : BitVec 64) (n : Int) :
+    answer unsigned (mulUnsignedByParts a b) = some n ↔ Unsigned 64 n ∧ n = unsigned a * unsigned b := by
+  rw [mulUnsignedByParts_plain]; exact answer_iff (mulUnsigned_fault a b) (fun ok => congrArg Int.ofNat (mulUnsigned_exact a b ok))
 
 end codegen.CheckedMathProofs

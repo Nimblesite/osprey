@@ -28,29 +28,30 @@ theorem zero_word (d : Int64) : d.toBitVec.toInt = 0 ↔ d = 0 := by
 theorem zero_word_unsigned (d : Int64) : d.toBitVec.toNat = 0 ↔ d = 0 := by
   rw [← zero_word, ← zero_iff, ← BitVec.toNat_inj]; rfl
 
-/-- `x / 0` and `x % 0` keep their check, and no other divisor pays for one: what the compiler decides from the divisor alone is
-    what each of the four divisions reports when it runs, whatever the dividend.
+/-- `x / 0` and `x % 0` keep their check, and no other divisor pays for one. The compiler decides from the divisor alone, and
+    says yes for zero and for nothing else. When the program runs, each of the four divisions reports exactly that divisor,
+    whatever the dividend.
 
     If this is false: the compiler leaves out the check of a divisor that is zero, and the program goes on with an answer that
     is not there, or it guards against an error that cannot happen. -/
 theorem zero_check_exact (a : BitVec 64) (d : Int64) :
-    (divSigned a d.toBitVec).2.1 = mayBeZero d ∧ (divUnsigned a d.toBitVec).2 = mayBeZero d ∧
-    (remSigned a d.toBitVec).2 = mayBeZero d ∧ (remUnsigned a d.toBitVec).2 = mayBeZero d := by
-  have asked : mayBeZero d = true ↔ d = 0 := by simp [mayBeZero]
-  refine ⟨?_, ?_, ?_, ?_⟩ <;> rw [Bool.eq_iff_iff, asked]
-  · rw [divSigned_by_zero, zero_word]
-  · rw [divUnsigned_by_zero, zero_word_unsigned]
-  · rw [remSigned_by_zero, zero_word]
-  · rw [remUnsigned_by_zero, zero_word_unsigned]
+    (mayBeZero d = true ↔ d.toInt = 0) ∧
+    ((divSigned a d.toBitVec).2.1 = true ↔ d.toInt = 0) ∧ ((divUnsigned a d.toBitVec).2 = true ↔ d.toInt = 0) ∧
+    ((remSigned a d.toBitVec).2 = true ↔ d.toInt = 0) ∧ ((remUnsigned a d.toBitVec).2 = true ↔ d.toInt = 0) := by
+  have zero : d.toInt = 0 ↔ d = 0 := zero_word d
+  rw [zero, divSigned_by_zero, divUnsigned_by_zero, remSigned_by_zero, remUnsigned_by_zero, zero_word, zero_word_unsigned]
+  exact ⟨by simp [mayBeZero], Iff.rfl, Iff.rfl, Iff.rfl, Iff.rfl⟩
 
-/-- A division whose quotient can be past the type keeps its check, and no other pays for one: no dividend overflows where the
-    check is left out, and where it is kept the lowest number does.
+/-- A division reports an overflow exactly when the divisor is not zero and the exact quotient is past 64 bits. The compiler
+    keeps the check exactly for the divisors by which some dividend's quotient is, which is the lowest number's when any is, so
+    where the check is left out no dividend overflows.
 
     If this is false: the compiler leaves out the check of a division by -1, and the lowest number divided by it goes on as 0
     with no error, or a division that never overflows is guarded against it. -/
 theorem overflow_check_exact (a : BitVec 64) (d : Int64) :
-    ((divSigned a d.toBitVec).2.2 = true → mayPass d = true) ∧
-    (divSigned (BitVec.intMin 64) d.toBitVec).2.2 = mayPass d := by
+    ((divSigned a d.toBitVec).2.2 = true ↔ d.toInt ≠ 0 ∧ ¬Signed 64 (a.toInt.tdiv d.toInt)) ∧
+    (mayPass d = true ↔ d.toInt ≠ 0 ∧ ¬Signed 64 ((-2 ^ 63 : Int).tdiv d.toInt)) ∧
+    ((divSigned a d.toBitVec).2.2 = false ∨ mayPass d = true) := by
   have asked : mayPass d = true ↔ d.toBitVec = -1 := by
     rw [mayPass, beq_iff_eq, ← Int64.toBitVec_inj]; rfl
   have fault (x : BitVec 64) : (divSigned x d.toBitVec).2.2 = true ↔ x = BitVec.intMin 64 ∧ d.toBitVec = -1 := by
@@ -60,6 +61,13 @@ theorem overflow_check_exact (a : BitVec 64) (d : Int64) :
     · intro both
       have nonzero : d.toBitVec ≠ 0 := by rw [both.2]; decide
       exact ⟨nonzero, (quotient_past nonzero).mpr both⟩
-  exact ⟨fun fails => asked.mpr ((fault a).mp fails).2, by rw [Bool.eq_iff_iff, fault, asked]; simp⟩
+  refine ⟨divSigned_fault a d.toBitVec, ?_, ?_⟩
+  · have lowest := divSigned_fault (BitVec.intMin 64) d.toBitVec
+    rw [fault, show (BitVec.intMin 64).toInt = -2 ^ 63 by decide] at lowest
+    rw [asked]
+    exact ⟨fun one => lowest.mp ⟨rfl, one⟩, fun past => (lowest.mpr past).2⟩
+  · cases fails : (divSigned a d.toBitVec).2.2 with
+    | false => exact .inl rfl
+    | true => exact .inr (asked.mpr ((fault a).mp fails).2)
 
 end codegen.DivisorMathProofs

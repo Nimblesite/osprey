@@ -53,26 +53,22 @@ theorem both_iff (aLo aHi bLo bHi x : Int64) :
   unfold Inside upperLow lowerHigh
   rw [min_toInt, max_toInt]; omega
 
-/-- When the checker says that two bounds on one value contradict each other, no number meets both.
-    Given no: src/osprey/packages/bounded/src/builtins.ospml#meet (it says that the bounds contradict each other only when `overlaps` answers no)
-    If this is false: `@osprey/bounded` refuses correct code. -/
-theorem a_contradiction_has_no_number (aLo aHi bLo bHi x : Int64) (no : overlaps aLo aHi bLo bHi = false) :
-    ¬ (Inside aLo aHi x ∧ Inside bLo bHi x) := by
-  intro both
-  have inside := (both_iff ..).2 both
-  unfold Inside upperLow lowerHigh at inside
-  unfold overlaps at no
-  rw [decide_eq_false_iff_not, Int64.le_iff_toInt_le] at no
-  omega
-
-/-- If this is false: two bounds on one value that no number meets pass for a range, and `@osprey/bounded` misses the
-    contradiction. The number that meets both is the least one. -/
-theorem an_overlap_has_a_number {aLo aHi bLo bHi : Int64} (yes : overlaps aLo aHi bLo bHi = true) :
-    Inside aLo aHi (upperLow aLo bLo) ∧ Inside bLo bHi (upperLow aLo bLo) := by
-  have overlaps_ordered : overlaps aLo aHi bLo bHi = true ↔ (upperLow aLo bLo).toInt ≤ (lowerHigh aHi bHi).toInt := by
+/-- The checker takes two bounds on one value for a range exactly when some number meets both, and then the least such number
+    is the lower end of that range. Otherwise it says that they contradict each other.
+    If this is false: two bounds on one value that no number meets pass for a range, and `@osprey/bounded` misses the
+    contradiction, or it finds one that isn't there and refuses correct code. -/
+theorem an_overlap_has_a_number (aLo aHi bLo bHi : Int64) :
+    (overlaps aLo aHi bLo bHi = true ↔ ∃ x, Inside aLo aHi x ∧ Inside bLo bHi x) ∧
+    (overlaps aLo aHi bLo bHi = true ↔ Inside aLo aHi (upperLow aLo bLo) ∧ Inside bLo bHi (upperLow aLo bLo)) := by
+  have ordered : overlaps aLo aHi bLo bHi = true ↔ (upperLow aLo bLo).toInt ≤ (lowerHigh aHi bHi).toInt := by
     unfold overlaps upperLow lowerHigh
     rw [decide_eq_true_iff, Int64.le_iff_toInt_le]
-  exact (both_iff ..).1 ⟨Int.le_refl _, overlaps_ordered.1 yes⟩
+  have least : overlaps aLo aHi bLo bHi = true ↔ Inside aLo aHi (upperLow aLo bLo) ∧ Inside bLo bHi (upperLow aLo bLo) := by
+    rw [ordered, ← both_iff]
+    exact ⟨fun h => ⟨Int.le_refl _, h⟩, fun h => h.2⟩
+  refine ⟨⟨fun yes => ⟨_, least.1 yes⟩, fun ⟨x, both⟩ => ?_⟩, least⟩
+  have inside := (both_iff ..).2 both
+  exact ordered.2 (Int.le_trans inside.1 inside.2)
 
 -- ============================================================================
 -- shiftRight

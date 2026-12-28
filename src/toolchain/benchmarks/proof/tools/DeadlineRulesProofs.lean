@@ -17,13 +17,8 @@ namespace runtime.DeadlineRulesProofs
 open runtime.DeadlineRules
 open Int64Facts
 
-/-- Entering and leaving a `finally` block always restores the exact shield count, for any count.
-    If this is false: leaving a `finally` block leaves the shield count off by one, so a fiber either never expires
-    again or expires inside its next `finally` block. -/
-theorem shields_roundtrip (shields : Int64) :
-    shieldsAfterLeave (shieldsAfterEnter shields) = shields ∧
-      shieldsAfterEnter (shieldsAfterLeave shields) = shields := by
-  exact ⟨Int64.add_sub_cancel shields 1, Int64.sub_add_cancel shields 1⟩
+private theorem shields_restored (shields : Int64) : shieldsAfterLeave (shieldsAfterEnter shields) = shields :=
+  Int64.add_sub_cancel shields 1
 
 /-- Once one more `finally` clause has begun no deadline can end the work, however many were open before. Once that clause
     has ended a deadline can, exactly when no other clause is open, the work has a deadline and it has no result yet.
@@ -48,21 +43,17 @@ theorem enter_finally_shields (timed committed : Bool) (shields : Int64) (counte
     · rw [Int64.toInt_add, one, show shields.toInt = 2 ^ 63 - 1 by omega] at number
       revert number; decide
   refine ⟨by simp [canExpire, open'], ?_⟩
-  rw [(shields_roundtrip shields).1]
+  rw [shields_restored shields]
   simp [canExpire, eq_toInt, zero_toInt, and_assoc]
 
-/-- The runtime reads the clock if and only if the clock's answer can change whether the deadline ends the work.
-    If this is false: the runtime skips reading the clock when a deadline could end the work, or reads the clock
-    after expiry is already settled. -/
-theorem asks_clock_iff_clock_matters (mayExpire expired : Bool) :
-    asksClock mayExpire expired = true ↔ isOver mayExpire expired true ≠ isOver mayExpire expired false := by
-  cases mayExpire <;> cases expired <;> decide
-
-/-- Not reading the clock when `asksClock` says no changes nothing about whether the deadline ends the work.
-    If this is false: a fiber that wasn't told the time runs on after its deadline, or is ended before it. -/
+/-- A deadline ends the work exactly when it can end it at all and the work expired before or its time is past, also though
+    the clock is read only when `asksClock` says so. And `asksClock` says so exactly when the clock can still change that.
+    If this is false: a fiber that wasn't told the time runs on after its deadline, or is ended before it, or every step of a
+    fiber reads the clock. -/
 theorem skipping_the_clock_changes_nothing (mayExpire expired past : Bool) :
-    (let read := asksClock mayExpire expired && past
-     isOver mayExpire expired read) = isOver mayExpire expired past := by
+    ((let read := asksClock mayExpire expired && past
+      isOver mayExpire expired read) = true ↔ mayExpire = true ∧ (expired = true ∨ past = true)) ∧
+    (asksClock mayExpire expired = true ↔ isOver mayExpire expired true ≠ isOver mayExpire expired false) := by
   cases mayExpire <;> cases expired <;> cases past <;> decide
 
 end runtime.DeadlineRulesProofs

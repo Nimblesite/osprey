@@ -9,9 +9,12 @@ import Int64Facts
 
   Proved, of the Lean definitions: what sharing takes away, what an append leaves its own list, that a
   flat list's next capacity is larger and fits 32 bits, that a slice bound lies inside the list, that
-  an in-place join stays inside the buffer, and that a run of a chunk stays inside the chunk and the list.
+  an in-place join stays inside the buffer, that an append, a prepend and a drop in place happen to nobody else's list and
+  inside its memory, and that a run of a chunk stays inside the chunk and the list.
 
   Not proved here:
+  - `concatUsesAppend`, whose only claims would be its own conditions: nothing here says that a list of bytes is never
+    joined by appending elements;
   - the generator. The C is written from these definitions by `osprey-lean`, which is not proved;
   - the C compiler, and that C's `int64_t` and `bool` behave as Lean's `Int64` and `Bool`;
   - that `list_runtime.c` calls each rule with the facts its parameters are named for, or does
@@ -27,44 +30,36 @@ open Int64Facts
 private theorem two : (2 : Int64).toInt = 2 := by decide
 private theorem leaf : (32 : Int64).toInt = 32 := by decide
 
-/-- If false: after a list is shared, one holder's append changes what the other holder reads.
+private theorem spine_right : (ownSpine == ownSpine) = true := by decide
+private theorem tail_right : (ownTail == ownSpine) = false := by decide
+private theorem no_right : (ownShared == ownSpine) = false := by decide
 
-    After a share, no rule allows a write in place. -/
-theorem share_revokes_every_write (own : Int64) (a b c d e : Bool) (m n k j : Int64) :
-    canFillTail a b c (ownAfterShare own) m = false ∧
-    canAppendChunk a b c (ownAfterShare own) m = false ∧
-    canFillFront a b c (ownAfterShare own) d e = false ∧
-    canFillFlat a b c (ownAfterShare own) m n = false ∧
-    canDropFlatInPlace a b c (ownAfterShare own) m n = false ∧
-    canConcatFlatInPlace a b c (ownAfterShare own) m n k j = 0 := by
-  have none : (ownAfterShare own == ownSpine) = false := by
-    show ((0 : Int64) == 3) = false; decide
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  · simp [canFillTail, ownAfterShare, ownShared, ownTail]
-  · simp [canAppendChunk, none]
-  · cases e <;> simp [canFillFront, ownAfterShare, ownShared, ownTail, ownFront] <;> intros <;> decide
-  · simp [canFillFlat, none]
-  · simp [canDropFlatInPlace, none]
-  · simp [canConcatFlatInPlace, none]
+/-- If false: an append changes a list that somebody else holds, writes elements into a list of bytes, or runs past the
+    tail, or a loop that appends to its own list copies a leaf for every element.
 
-/-- If false: every append copies, so building a list in a loop gets slow, or a full leaf is written past its end.
-
-    The fast path is reachable: the header an append makes may fill its own tail exactly
-    while the tail has a free slot. A rule that always refused would fail this. -/
-theorem append_then_fills_until_full (wasEmpty tailFull : Bool) (tailCount : Int64) :
-    canFillTail true true true (ownAfterAppend wasEmpty tailFull) tailCount = true ↔
-      tailCount.toInt < 32 := by
-  cases wasEmpty <;> cases tailFull <;>
-    simp [canFillTail, ownAfterAppend, ownSpine, ownTail, branch, Int64.lt_iff_toInt_lt, leaf] <;>
-    decide
-
-/-- If false: an append after a copy changes the tree the original list still reads.
-
-    An append that did not start a list or fill its tail never earns the right to hang chunks. -/
-theorem partial_append_never_hangs_chunks (a b c : Bool) (tailCount : Int64) :
-    canAppendChunk a b c (ownAfterAppend false false) tailCount = false := by
-  have none : (ownAfterAppend false false == ownSpine) = false := by decide
-  simp [canAppendChunk, none]
+    What the list that an append made may do in place. Its next append fills a slot of the tail while there is one, and
+    hangs a full tail on the tree only when the append made the whole spine: it started the list, or it hung a tail
+    itself. Neither happens for a list of another maker or another kind, or for bytes, and neither once the list is shared. -/
+theorem append_rights (sameMade sameKind notBytes wasEmpty tailFull : Bool) (tailCount : Int64) :
+    let own := ownAfterAppend wasEmpty tailFull
+    (canFillTail sameMade sameKind notBytes own tailCount = true ↔
+      (sameMade && sameKind && notBytes) = true ∧ tailCount.toInt < 32) ∧
+    (canAppendChunk sameMade sameKind notBytes own tailCount = true ↔
+      (sameMade && sameKind && notBytes) = true ∧ (wasEmpty || tailFull) = true ∧ tailCount.toInt = 32) ∧
+    canFillTail sameMade sameKind notBytes (ownAfterShare own) tailCount = false ∧
+    canAppendChunk sameMade sameKind notBytes (ownAfterShare own) tailCount = false := by
+  have full : (tailCount == branch) = decide (tailCount.toInt = 32) := by
+    rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq, eq_toInt]; exact Iff.rfl
+  have free : decide (tailCount < branch) = decide (tailCount.toInt < 32) := by
+    simp only [Int64.lt_iff_toInt_lt]; rfl
+  have mine : decide (ownSpine ≥ ownTail) = true := by decide
+  have some' : decide (ownTail ≥ ownTail) = true := by decide
+  have none' : decide (ownShared ≥ ownTail) = false := by decide
+  dsimp only
+  unfold canFillTail canAppendChunk ownAfterShare ownAfterAppend
+  rw [full, free]
+  cases sameMade <;> cases sameKind <;> cases notBytes <;> cases wasEmpty <;> cases tailFull <;>
+    simp [mine, some', none', spine_right, tail_right, no_right]
 
 private theorem quad : (4096 : Int64).toInt = 4096 := by decide
 private theorem most : (1073741823 : Int64).toInt = 1073741823 := by decide
@@ -94,12 +89,13 @@ private theorem next_cap_exact (cap : Int64) :
   · exact zero_toInt
 
 /-- If false: a list "grows" to a buffer that is no bigger and the next append writes outside it, its size overflows 32
-    bits, or a list that still has room to grow is refused.
+    bits, a list that still has room to grow is refused, or a short list asks for gigabytes.
 
-    A capacity grows, to a count that fits 32 signed bits, until doubling it no longer would; from there on, and only
-    there, the answer is 0, which is "do not grow". -/
+    A capacity grows to at least twice and at most four times what it was, and from nothing to at most 64, a count that fits 32
+    signed bits, until doubling it no longer would; from there on, and only there, the answer is 0, "do not grow". -/
 theorem next_cap_grows_and_fits (cap : Int64) :
-    (max 0 cap.toInt < (flatNextCap cap).toInt ∧ (flatNextCap cap).toInt < 2 ^ 31) ∨
+    (max 1 (2 * cap.toInt) ≤ (flatNextCap cap).toInt ∧ (flatNextCap cap).toInt ≤ max 64 (4 * cap.toInt) ∧
+        (flatNextCap cap).toInt < 2 ^ 31) ∨
       ((flatNextCap cap).toInt = 0 ∧ 2 ^ 31 ≤ 2 * cap.toInt) := by
   rw [next_cap_exact]
   split
@@ -187,19 +183,98 @@ theorem concat_flat_stays_inside (sameMade isScalar isFlat : Bool)
       zero_toInt, ge_iff_le, gt_iff_lt, span]
     exact ⟨⟨⟨⟨⟨hm, hs⟩, hf⟩, ho⟩, hb⟩, ⟨⟨⟨⟨by omega, hoff⟩, by omega⟩, hlen⟩, by omega⟩⟩
 
+/-- If false: an append in place writes past the end of a flat list's memory or into a list that somebody else holds,
+    dropping elements in place leaves a list that starts outside its elements or changes what another holder reads, or a
+    list with room and one owner is copied for every element.
+
+    An element goes in place exactly when its slot, `len` places after the first of the list, is one of the `cap` slots of
+    the buffer and the list is its owner's alone. Elements are dropped in place exactly when the owner keeps at least one.
+    Once the list is shared nothing is added, joined or dropped in place. -/
+theorem flat_rights (sameMade isScalar isFlat : Bool) (own offset len cap n bLen : Int64) :
+    (canFillFlat sameMade isScalar isFlat own len (cap - offset) = true ∧ 0 ≤ offset.toInt ∧ offset.toInt ≤ cap.toInt ↔
+      ((sameMade && isScalar && isFlat) = true ∧ own.toInt = 3) ∧
+        0 ≤ offset.toInt ∧ 0 ≤ len.toInt ∧ offset.toInt + len.toInt < cap.toInt) ∧
+    (canDropFlatInPlace sameMade isScalar isFlat own n len = true ↔
+      ((sameMade && isScalar && isFlat) = true ∧ own.toInt = 3) ∧ 0 ≤ n.toInt ∧ 0 < len.toInt - n.toInt) ∧
+    canFillFlat sameMade isScalar isFlat (ownAfterShare own) len cap = false ∧
+    canDropFlatInPlace sameMade isScalar isFlat (ownAfterShare own) n len = false ∧
+    canConcatFlatInPlace sameMade isScalar isFlat (ownAfterShare own) offset len cap bLen = 0 := by
+  have mine : (own == ownSpine) = decide (own.toInt = 3) := by
+    rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq, eq_toInt]; exact Iff.rfl
+  have ho := fits offset; have hc := fits cap
+  unfold Fits at ho hc
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · simp only [canFillFlat, mine, Bool.and_eq_true, decide_eq_true_eq, ge_iff_le, Int64.le_iff_toInt_le,
+      Int64.lt_iff_toInt_lt, zero_toInt]
+    by_cases inside : 0 ≤ offset.toInt ∧ offset.toInt ≤ cap.toInt
+    · rw [toInt_sub (by unfold Fits; omega)]
+      constructor
+      · rintro ⟨⟨⟨⟨h, d⟩, _⟩, _⟩, _⟩; exact ⟨⟨h, d⟩, by omega⟩
+      · rintro ⟨⟨h, d⟩, _⟩; exact ⟨⟨⟨⟨h, d⟩, by omega⟩, by omega⟩, inside⟩
+    · exact ⟨fun h => absurd h.2 inside, fun h => by omega⟩
+  · simp only [canDropFlatInPlace, mine, Bool.and_eq_true, decide_eq_true_eq, ge_iff_le, Int64.le_iff_toInt_le,
+      Int64.lt_iff_toInt_lt, zero_toInt]
+    constructor
+    · rintro ⟨⟨⟨h, d⟩, _⟩, _⟩; exact ⟨⟨h, d⟩, by omega⟩
+    · rintro ⟨⟨h, d⟩, _⟩; exact ⟨⟨⟨h, d⟩, by omega⟩, by omega⟩
+  · simp [canFillFlat, ownAfterShare, no_right]
+  · simp [canDropFlatInPlace, ownAfterShare, no_right]
+  · simp [canConcatFlatInPlace, ownAfterShare, no_right]
+
+/-- If false: building a list from its front copies a leaf for every element, or a prepend writes into a leaf or a tree
+    that an older list still reads, into a list that somebody else holds, or elements into a list of bytes.
+
+    The list that a prepend makes may fill the leaf that the prepend made, front or tail, for as long as that has room, and appends fill it too when it is the tail.
+    A prepend that started the list made its one leaf, the tail. It may not fill the other leaf, it may hang a full tail
+    on the tree only when the prepend started the list, and it may do nothing in place once the list is shared. -/
+theorem prepend_rights (sameMade sameKind notBytes hasRoom wasEmpty intoTail : Bool) (tailCount : Int64) :
+    let own := ownAfterPrepend wasEmpty intoTail
+    let madeTail := wasEmpty || intoTail
+    canFillFront sameMade sameKind notBytes own hasRoom madeTail = (sameMade && sameKind && notBytes && hasRoom) ∧
+    canFillFront sameMade sameKind notBytes own hasRoom (!madeTail) = false ∧
+    (canFillTail sameMade sameKind notBytes own tailCount = true ↔
+      (sameMade && sameKind && notBytes) = true ∧ madeTail = true ∧ tailCount.toInt < 32) ∧
+    (canAppendChunk sameMade sameKind notBytes own tailCount = true ↔
+      (sameMade && sameKind && notBytes) = true ∧ wasEmpty = true ∧ tailCount.toInt = 32) ∧
+    canFillFront sameMade sameKind notBytes (ownAfterShare own) hasRoom intoTail = false := by
+  have front : (ownFront == ownSpine) = false := by decide
+  have full : (tailCount == branch) = decide (tailCount.toInt = 32) := by
+    rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq, eq_toInt]; exact Iff.rfl
+  have free : decide (tailCount < branch) = decide (tailCount.toInt < 32) := by
+    simp only [Int64.lt_iff_toInt_lt]; rfl
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · revert sameMade sameKind notBytes hasRoom wasEmpty intoTail; decide
+  · revert sameMade sameKind notBytes hasRoom wasEmpty intoTail; decide
+  · dsimp only
+    have whole : decide (ownSpine ≥ ownTail) = true := by decide
+    have some' : decide (ownTail ≥ ownTail) = true := by decide
+    have none' : decide (ownFront ≥ ownTail) = false := by decide
+    unfold canFillTail ownAfterPrepend
+    rw [free]
+    cases sameMade <;> cases sameKind <;> cases notBytes <;> cases wasEmpty <;> cases intoTail <;>
+      simp [whole, some', none']
+  · dsimp only
+    unfold canAppendChunk ownAfterPrepend
+    rw [full]
+    cases sameMade <;> cases sameKind <;> cases notBytes <;> cases wasEmpty <;> cases intoTail <;>
+      simp [front, spine_right, tail_right]
+  · revert sameMade sameKind notBytes hasRoom wasEmpty intoTail; decide
+
 /-- If false: a program looping over a long list reads past the chunk it holds, and gets another object's bytes or
     crashes, or is told an element is there when it is not.
 
-    Nothing is assumed about the header: `readable` is the test `osprey_list_read_chunk` makes before it takes a run,
-    and `tail` may be any word, as `chunk_of` may compute it from a damaged count. Not claimed: that the leaf the
+    A run is taken exactly when the element is one of the list's and the header's words are ones that a list can have.
+    Nothing is assumed about the header: `tail` may be any word, as `chunk_of` may compute it from a damaged count. Not claimed: that the leaf the
     tree returns holds the list's elements.
 
     The run of a tree chunk that `osprey_list_read_chunk` hands a loop holds the element asked for, and lies inside
     both the list and the 32-slot chunk. That chunk starts at the tail, or where the tree has one: at a multiple of 32. -/
-theorem chunk_run_holds (i length offset tail : Int64) (readable : chunkReadable i length offset = true) :
+theorem chunk_run_holds (i length offset tail : Int64) :
     let j := offset + i
     let stop := offset + length
     let first := chunkStart j tail
+    chunkReadable i length offset = true ↔
+    (0 ≤ i.toInt ∧ i.toInt < length.toInt ∧ length.toInt ≤ 2 ^ 61 ∧ 0 ≤ offset.toInt ∧ offset.toInt ≤ 2 ^ 61) ∧
     j.toInt = offset.toInt + i.toInt ∧ stop.toInt = offset.toInt + length.toInt ∧
     (first.toInt = tail.toInt ∨ first.toInt % 32 = 0) ∧
     0 ≤ (chunkFrom first offset).toInt ∧ offset.toInt ≤ (chunkFrom first offset).toInt ∧
@@ -208,10 +283,15 @@ theorem chunk_run_holds (i length offset tail : Int64) (readable : chunkReadable
     (chunkTo first stop).toInt ≤ first.toInt + 32 := by
   intro j stop first
   have lim : chunkLimit.toInt = 2305843009213693952 := by decide
-  unfold chunkReadable at readable
-  simp only [Bool.and_eq_true, decide_eq_true_eq, ge_iff_le, Int64.le_iff_toInt_le, Int64.lt_iff_toInt_lt,
-    zero_toInt, lim] at readable
-  obtain ⟨⟨⟨⟨iLow, iHigh⟩, lenHigh⟩, offLow⟩, offHigh⟩ := readable
+  have words : chunkReadable i length offset = true ↔
+      0 ≤ i.toInt ∧ i.toInt < length.toInt ∧ length.toInt ≤ 2 ^ 61 ∧ 0 ≤ offset.toInt ∧ offset.toInt ≤ 2 ^ 61 := by
+    unfold chunkReadable
+    simp only [Bool.and_eq_true, decide_eq_true_eq, ge_iff_le, Int64.le_iff_toInt_le, Int64.lt_iff_toInt_lt,
+      zero_toInt, lim]
+    omega
+  rw [words]
+  refine ⟨fun can => ⟨can, ?_⟩, fun can => can.1⟩
+  obtain ⟨iLow, iHigh, lenHigh, offLow, offHigh⟩ := can
   have atj : j.toInt = offset.toInt + i.toInt := toInt_add (by unfold Fits; omega)
   have atStop : stop.toInt = offset.toInt + length.toInt := toInt_add (by unfold Fits; omega)
   have q : (j / 32).toInt = j.toInt / 32 := by
