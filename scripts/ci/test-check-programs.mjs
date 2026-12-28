@@ -24,12 +24,17 @@ const project = '[project]\nname = "gate-fixture"\nsource_roots = ["src"]\ndefau
 // [LINT-LEVELS] A `warn` finding fails the gate like a `deny` one; only `info` passes.
 const twoPrints = 'print("a")\nprint("b")\n';
 const unexampled = 'namespace app;\n/// Public API.\nmodule Api {\n    /// Returns the answer.\n    export fn answer() = 42\n}\nprint(Api::answer())\n';
+// The same export with an example that `--doctests` runs.
+const exampled = unexampled.replace('the answer.\n', 'the answer.\n    ///\n    /// # Examples\n    ///\n    /// ```osprey\n    /// print(Api::answer())\n    /// ```\n    /// ```output\n    /// 42\n    /// ```\n');
 const fixtures = {
   'app/osprey.toml': project, 'app/src/main.osp': good, 'app/scratch/stray.osp': red,
   'loose/good.osp': good, 'loose/bad.osp': red, 'loose/warned.osp': twoPrints,
   'info/osprey.toml': project + '\n[lints]\nconsecutive-print = "info"\n', 'info/src/main.osp': twoPrints,
   'pkg/osprey.toml': project + '\n[package]\nname = "@fixture/pkg"\n\n[lints]\nunexampled-export = "deny"\n', 'pkg/src/main.osp': unexampled,
   'pkg-default/osprey.toml': project + '\n[package]\nname = "@fixture/default"\n', 'pkg-default/src/main.osp': unexampled,
+  // [DOC-EXPORT-EXAMPLE-REQUIRED] The gate asks for the example, and an application is never asked.
+  'pkg-example/osprey.toml': project + '\n[package]\nname = "@fixture/example"\n\n[lints]\nunexampled-export = "deny"\n', 'pkg-example/src/main.osp': exampled,
+  'app-export/osprey.toml': project, 'app-export/src/main.osp': unexampled,
   'loose/live-cycle.osp': recursiveModule('first(n)'),
   'loose/dead-cycle.osp': recursiveModule('n'),
   'pyflavor/script.py': '#!/usr/bin/env python3\n# Licensed MIT.\n# osprey: flavor=python\n' + red,
@@ -73,6 +78,8 @@ function check(failGraph, expected, total) {
   assert.match(stdout, /FAIL loose\/warned\.osp\n\s+loose\/warned\.osp\n\s+1:0  warning: 2 `print` calls run in a row\. Join them into one `print` that uses string interpolation\./, 'a warning fails the gate');
   if (!failGraph) assert(!/FAIL info$/m.test(stdout), 'an info finding passes the gate');
   if (!failGraph) {
+    for (const clean of ['pkg-example', 'app-export']) assert(calls.includes(`${clean} --llvm`), clean);
+    assert.equal(execFileSync(compiler, ['pkg-example', '--doctests'], { cwd: root, encoding: 'utf8' }).trimEnd(), 'doctests: 1 passed, 0 failed');
     assert.match(stdout, /FAIL pkg\n[\s\S]*?error: The exported function `Api::answer` has no example./, 'a deny lint fails --llvm');
     assert.match(stdout, /FAIL pkg-default\n[\s\S]*?warning: The exported function `Api::answer` has no example./, 'the default warn fails the gate too');
   }
@@ -90,8 +97,8 @@ try {
   put('scripts/ci/check-programs.py', fs.readFileSync(path.resolve(repo, values.script)));
   put('compiler-wrapper.sh', '#!/bin/sh\nprintf "%s\\n" "$*" >> "$WRAPPER_LOG"\nif [ "$FAIL_GRAPH" = 1 ] && [ "$2" = --source-graph ]; then exit 1; fi\nexec "$REAL_COMPILER" "$@"\n');
   fs.chmodSync(path.join(root, 'compiler-wrapper.sh'), 0o755);
-  check('', failures, 13);
-  check('1', ['app', 'discipline/checker', 'info', ...failures.slice(1)], 12);
+  check('', failures, 15);
+  check('1', ['app', 'app-export', 'discipline/checker', 'info', 'pkg-example', ...failures.slice(1)], 14);
   console.log('check-programs gate regression: OK');
 } finally {
   fs.rmSync(root, { recursive: true, force: true });

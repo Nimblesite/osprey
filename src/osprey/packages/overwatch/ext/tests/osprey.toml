@@ -20,5 +20,4 @@ entry = "main.ospml"
 allow_wildcard_imports = false
 
 [lints]
-unexampled-export = "info"
 namespace-folder-drift = "info"
