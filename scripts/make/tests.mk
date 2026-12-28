@@ -611,8 +611,9 @@ _language-test: build
 
 _lint: $(EXT_NODE_DEPS)
 	@echo "==> Linting..."
-	node --test scripts/ci/root-layout.test.mjs scripts/ci/preflight.test.mjs scripts/ci/overwatch-gate.test.mjs scripts/make/package-consumers.test.mjs
+	node --test scripts/ci/root-layout.test.mjs scripts/ci/spec-links.test.mjs scripts/ci/preflight.test.mjs scripts/ci/overwatch-gate.test.mjs scripts/make/package-consumers.test.mjs
 	node scripts/ci/root-layout.mjs
+	node scripts/ci/spec-links.mjs
 	node scripts/ci/verify-node-deps-guard.mjs
 	node scripts/ci/verify-no-dead-code.mjs
 	node scripts/ci/verify-release-gates.mjs

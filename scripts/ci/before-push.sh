@@ -11,6 +11,8 @@ mkdir -p "$logs"
 
 planted() { bash scripts/proof/proof-guard-tested.sh; }
 guard() { bash scripts/proof/proof-guard.sh; }
+# [CI-SPEC-LINKS]: the website clicks every one of them, thirty minutes later.
+links() { node --test scripts/ci/spec-links.test.mjs && node scripts/ci/spec-links.mjs; }
 format() { cargo fmt --manifest-path src/toolchain/Cargo.toml --all --check; }
 thresholds() { node --test scripts/ci/verify-threshold-ratchet.test.mjs && python3 scripts/packages/test-package-coverage.py; }
 programs() {
@@ -46,7 +48,7 @@ goldens() {
   return "$bad"
 }
 
-checks=(format planted guard thresholds programs corpus goldens)
+checks=(format links planted guard thresholds programs corpus goldens)
 declare -A running
 for check in "${checks[@]}"; do "$check" > "$logs/$check.log" 2>&1 & running[$check]=$!; done
 failed=0
