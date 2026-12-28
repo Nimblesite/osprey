@@ -1,3 +1,8 @@
+/- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
+
+   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
+   Why not yet: it holds only steps of proofs, and no proof that two agents have signed stands on them
+   ([PROOF-GUARD-SIGNED]). -/
 import FiberDeadlineProofs
 import WindowsDeadlineCalls
 /-! [IR-LEAN-DEADLINE-RELEASE] What each call of the Windows release does to the fiber, for every fiber and every clock: the premise

@@ -1,3 +1,8 @@
+/- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
+
+   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
+   Why not yet: it holds only steps of proofs, and no proof that two agents have signed stands on them
+   ([PROOF-GUARD-SIGNED]). -/
 /- [IR-LEAN-LIFETIME] `llvm.lifetime.start` and `.end` of a stack slot.
 
    After either, the slot holds nothing: a load faults until a store. After

@@ -6,9 +6,9 @@ use osprey_proof_coverage::features::{report, SCHEMA as SCHEMA_FILE, TIES};
 use osprey_proof_coverage::figures::projects;
 use osprey_proof_coverage::gates;
 use osprey_proof_coverage::report::Report;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use super::common::{fixture, noticed, sign, RUN};
+use super::common::{fixture, found_out, noticed, sign, RUN};
 
 /// A cut of the AST schema with every variant the score leaves out.
 pub(crate) const SCHEMA: &str = "# union Expr {
@@ -63,6 +63,21 @@ fn measured(theorem: &str, ties: &str) -> Result<Report, String> {
 }
 
 fn measured_in(program: &str, theorem: &str, ties: &str) -> Result<Report, String> {
+    let repo = tied(program, theorem, ties);
+    sign(&repo, RUN);
+    reported(&repo)
+}
+
+fn reported(repo: &Path) -> Result<Report, String> {
+    report(
+        repo,
+        &["print".to_owned(), "intDiv".to_owned()],
+        &gates::load(repo)?,
+    )
+}
+
+/// A repository with one proof file, and nobody has signed it.
+fn tied(program: &str, theorem: &str, ties: &str) -> PathBuf {
     // Every theorem that the guard answered for takes two signatures, so only the tied ones have an answer.
     let answered: Vec<&str> = FUNCTIONS
         .into_iter()
@@ -73,7 +88,7 @@ fn measured_in(program: &str, theorem: &str, ties: &str) -> Result<Report, Strin
         .iter()
         .flat_map(|f| ["about\t", f, "\tEmittedP.", f, "\n"])
         .collect();
-    let repo = fixture(&[
+    fixture(&[
         ("scripts/proof/compiled-proofs.txt", TABLE),
         (
             "scripts/proof/proof-guard/manifest.txt",
@@ -96,13 +111,33 @@ fn measured_in(program: &str, theorem: &str, ties: &str) -> Result<Report, Strin
         ("target/proof/compiled/w/shipped.ll", &emitted()),
         ("target/proof/breaks/g.txt", &noticed(&broken)),
         ("target/proof/breaks/w.txt", &noticed(&broken)),
-    ]);
-    sign(&repo, RUN);
-    report(
-        &repo,
-        &["print".to_owned(), "intDiv".to_owned()],
-        &gates::load(&repo)?,
-    )
+    ])
+}
+
+/// [PROOF-GUARD-SIGNED] Nobody vouches for the proof, so its form is unproven and the rest is measured.
+#[test]
+fn a_form_whose_proof_nobody_signed_is_unproven_and_no_error() {
+    let every = about("(a : Int) (b : Bool)", "[.int a, flag b]", ".ok a");
+    let named = TIE.split(" |").next().expect("a feature");
+    let of = |report: Report| {
+        let found = report.functions.into_iter().find(|f| f.name == named);
+        found.expect("the tied feature")
+    };
+    assert!(!of(measured(&every, TIE).expect("signed")).forms.is_empty());
+    for theorem in [every.as_str(), "theorem t : 1 = 1 := rfl\n"] {
+        let repo = tied(PROGRAM, theorem, TIE);
+        found_out(&repo, RUN);
+        let feature = of(reported(&repo).expect("unsigned is no error"));
+        assert!(feature.forms.is_empty(), "{feature:?}");
+        assert!(feature.proofs.is_empty(), "{feature:?}");
+        assert!(
+            feature
+                .because
+                .iter()
+                .any(|w| w.contains("two agents have not signed it")),
+            "{feature:?}"
+        );
+    }
 }
 
 /// One theorem about each function, with these binders, arguments and answer.

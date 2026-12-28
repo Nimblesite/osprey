@@ -1,3 +1,8 @@
+/- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
+
+   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
+   Why not yet: it holds only steps of proofs, and no proof that two agents have signed stands on them
+   ([PROOF-GUARD-SIGNED]). -/
 import FiberDeadline
 /-! [IR-LEAN-DEADLINE-RELEASE] What follows for any order of calls once each call does what `stepped` and `said` say. `steps` is
 that premise: `LinuxDeadlineSteps.lean` and `WindowsDeadlineSteps.lean` prove it of the IR of their release. None of this is a

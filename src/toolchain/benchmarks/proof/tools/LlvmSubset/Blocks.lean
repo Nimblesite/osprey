@@ -1,3 +1,8 @@
+/- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
+
+   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
+   Why not yet: it holds only steps of proofs, and no proof that two agents have signed stands on them
+   ([PROOF-GUARD-SIGNED]). -/
 /- [IR-LEAN-LEAF] Running a function of several blocks, one block at a time: each
    block's instructions are stepped through as in `Leaf.lean`, then its last line
    says where the run goes. -/

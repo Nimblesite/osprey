@@ -1,3 +1,8 @@
+/- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
+
+   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
+   Why not yet: it holds only steps of proofs, and no proof that two agents have signed stands on them
+   ([PROOF-GUARD-SIGNED]). -/
 /-! [MATH-CODE-TREE-MAP] What `BTreeMap<String, T>` is in Lean: named values in the order of their names, each name once. The
 type holds nothing else, because an entry carries the proof that its name stands behind the one before it. So Lean cannot
 write down a map that Rust cannot hold. The Rust for `Map` is written by the generator, which reads nothing of this file. -/
