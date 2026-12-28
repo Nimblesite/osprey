@@ -99,6 +99,23 @@ try {
   fs.chmodSync(path.join(root, 'compiler-wrapper.sh'), 0o755);
   check('', failures, 15);
   check('1', ['app', 'app-export', 'discipline/checker', 'info', 'pkg-example', ...failures.slice(1)], 14);
+  // CHECK_SINCE: only what differs from the commit, a project whole and a loose file alone; a red that was there before stays unseen.
+  const since = (expected, total) => {
+    const stdout = execFileSync(compiler, ['scripts/ci/check-programs.py', '--run', '--quiet', '--no-warnings'], {
+      cwd: root, encoding: 'utf8', timeout: 90000, env: { ...process.env, OSPREY_BIN: compiler, CHECK_SINCE: 'HEAD' },
+    });
+    assert.deepEqual([...stdout.matchAll(/^FAIL (\S+)$/gm)].map(match => match[1]).sort(), expected, stdout);
+    assert.equal(stdout.trimEnd().split('\n').at(-1), `${total} programs, ${expected.length} failed`);
+  };
+  git('-c', 'user.name=gate', '-c', 'user.email=gate@localhost', 'commit', '-qm', 'fixtures');
+  since([], 0);
+  put('loose/good.osp', twoPrints);
+  since(['loose/good.osp'], 1);
+  put('app/src/main.osp', red);
+  since(['app', 'loose/good.osp'], 2);
+  put('loose/good.osp', 'print("still ok")\n');
+  put('app/src/main.osp', good);
+  since([], 1);
   console.log('check-programs gate regression: OK');
 } finally {
   fs.rmSync(root, { recursive: true, force: true });

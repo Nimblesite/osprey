@@ -228,6 +228,11 @@ _ci-contracts:
 
 _runtime_wasm _runtime_wasm_direct _test_wasm_goldens _test_wasm_doctests: export PATH := $(WASM_PATH_PREFIX)$(PATH)
 
+## before-push: The quick checks that catch most red pushes, on your commits since the pushed branch: planted breaks, proof guard, coverage thresholds, and every changed Osprey program with warnings as errors. Needs `make build`. Expect "before-push: 0 failed"; anything else is not pushed.
+.PHONY: before-push
+before-push:
+	bash scripts/ci/before-push.sh
+
 ## preflight: Every check the PR workflows run (each run: step and the emulator script, read from ci.yml and the workflows it calls), each run even after one fails, coverage gates last; prints a PASS/FAIL/SKIP table (also target/preflight/summary.md) and fails if any check failed. ONLY=<regex> runs a subset.
 .PHONY: preflight
 preflight:
