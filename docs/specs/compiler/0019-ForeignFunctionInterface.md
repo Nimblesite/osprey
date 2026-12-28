@@ -41,6 +41,8 @@ targets.
 
 A compiler links the C runtime of its own release, wherever it is run from. It looks beside itself and in the folders above it, then in the checkout it was built in and the system library folder, and never in the working directory.
 
+`OSPREY_RUNTIME_DIR` names a folder to look in first. A host kit that carries runtime archives sets it. An archive that is not in that folder is looked for in the usual places.
+
 Every runtime archive names the release it was built for. An archive of another release, or one that names none, is an error that names the archive and both releases. The rule covers every target that links an archive or the `wasm32-direct` module. The symbolic runtime of `osprey hunt` is LLVM bitcode and carries no name, so for it only the search order holds.
 
 A checkout and a compiler built in it are both `0.0.0-dev`. Set `OSPREY_VERSION` for both builds, or for neither.

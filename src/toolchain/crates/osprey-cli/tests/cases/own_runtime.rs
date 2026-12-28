@@ -121,6 +121,41 @@ fn a_runtime_of_another_release_beside_the_compiler_is_refused_by_name() {
 }
 
 #[test]
+fn a_named_runtime_folder_comes_first_and_still_has_to_match() {
+    let scratch = Scratch::new("named_runtime");
+    let compiler = installation(&scratch);
+    let source = scratch.write("hello.osp", "print(\"named runtime\")\n");
+    let (empty, kit) = (folder(&scratch, "empty"), folder(&scratch, "kit"));
+    let foreign = installed::runtime_of("0.51.2");
+    for memory in MEMORIES {
+        let name = archive("fiber", memory);
+        let out = scratch.0.join(format!("named_{memory}{EXE}"));
+        let build = |named: &Path| {
+            let mut command = compile(Command::new(&compiler), memory, &source, &out);
+            let _ = command.env("OSPREY_RUNTIME_DIR", named).current_dir(&kit);
+            command
+        };
+        // A foreign archive in the named folder is refused, not passed over.
+        std::fs::write(kit.join(&name), &foreign).expect("foreign");
+        let (code, _, stderr) = finished(&mut build(&kit));
+        assert_eq!(code, Some(1), "{stderr}");
+        assert!(
+            stderr.contains(&kit.join(&name).display().to_string()),
+            "{stderr}"
+        );
+        // No folder, or one without the archive: the compiler's own, never the working directory's.
+        for named in [Path::new(""), &empty] {
+            assert_builds_and_prints(&mut build(named), &out, "named runtime\n");
+        }
+        // The named folder's archive wins over the one beside the compiler.
+        let beside = compiler.with_file_name(&name);
+        let _ = std::fs::copy(&beside, kit.join(&name)).expect("the kit's own archive");
+        std::fs::write(&beside, &foreign).expect("foreign");
+        assert_builds_and_prints(&mut build(&kit), &out, "named runtime\n");
+    }
+}
+
+#[test]
 fn two_builds_of_one_program_are_the_same_byte_for_byte() {
     let scratch = Scratch::new("repeatable");
     let source = scratch.write("main.osp", "let xs = [1, 2, 3]\nprint(\"${xs}\")\n");

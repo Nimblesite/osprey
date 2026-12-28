@@ -203,9 +203,9 @@ pub(crate) fn unscoped_link_directive(source: &str) -> Option<String> {
     })
 }
 
-/// Search the conventional install/build locations for a runtime static lib,
-/// never the working directory, which may be another version's checkout
-/// [FFI-LINK-OWN-RUNTIME]: next to the `osprey` executable, then below each of
+/// Search for a runtime static lib in the folder `OSPREY_RUNTIME_DIR` names, then
+/// in the conventional install/build locations, never in the working directory,
+/// which may be another version's checkout [FFI-LINK-OWN-RUNTIME]: next to the `osprey` executable, then below each of
 /// its ancestors (covering arbitrary in-workspace Cargo
 /// target/profile nesting, release-tarball layouts and an installed
 /// `<prefix>/bin` + `<prefix>/lib` pair such as Homebrew's), the compile-time
@@ -214,9 +214,18 @@ pub(crate) fn find_runtime_lib(lib: &str) -> Option<String> {
     let executable_dir = std::env::current_exe()
         .ok()
         .and_then(|executable| executable.parent().map(Path::to_path_buf));
-    runtime_lib_candidates(lib, executable_dir.as_deref())
+    named_runtime_lib(lib)
         .into_iter()
+        .chain(runtime_lib_candidates(lib, executable_dir.as_deref()))
         .find(|candidate| Path::new(candidate).exists())
+}
+
+/// `lib` in the folder a host kit names for the archives it carries. An empty
+/// name is no folder, not the working directory.
+fn named_runtime_lib(lib: &str) -> Option<String> {
+    std::env::var_os("OSPREY_RUNTIME_DIR")
+        .filter(|folder| !folder.is_empty())
+        .map(|folder| Path::new(&folder).join(lib).display().to_string())
 }
 
 /// `archive`, unless it was built in a checkout whose runtime sources have

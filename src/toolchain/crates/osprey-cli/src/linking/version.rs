@@ -82,7 +82,11 @@ mod tests {
         let foreign = read("!<arch>\nosprey-runtime-version=0.51.2\n").expect_err("foreign");
         let unnamed = read("!<arch>\n").expect_err("unnamed");
         std::fs::remove_file(&path).expect("cleanup");
-        for text in [name.as_str(), "is from Osprey 0.51.2", &format!("Osprey {own}")] {
+        for text in [
+            name.as_str(),
+            "is from Osprey 0.51.2",
+            &format!("Osprey {own}"),
+        ] {
             assert!(foreign.contains(text), "{foreign}");
         }
         assert!(unnamed.contains("names no Osprey version"), "{unnamed}");
