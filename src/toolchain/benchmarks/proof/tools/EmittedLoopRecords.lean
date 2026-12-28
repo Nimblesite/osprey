@@ -300,6 +300,10 @@ def isLoop (m : Module) (idx wrapper : Nat) : Bool × Bool × Bool :=
   | none => (false, false, false)
   | some f => isLoopAux idx wrapper true true true f.blocks
 
+/-- What `check` says of function `idx` of the module, by name: a number would move with every function added before it. -/
+def ofFunction {α : Type} (idx : Nat) (check : Func → α) : Option α :=
+  (funcAt EmittedLoopRecordsMod.module.funcs idx).map check
+
 /-! ### 1. `step$split`: a constructor on every step -/
 
 theorem stepSplit_is_loop :
@@ -310,14 +314,14 @@ theorem stepSplit_is_loop :
 /-- Exactly one loop: block 2 branches back to block 1, and those two blocks
     are the whole loop. -/
 theorem stepSplit_loop :
-    (backEdges EmittedLoopRecordsMod.fn2, loopBlocks EmittedLoopRecordsMod.fn2 2 1) = ([(2, 1)], [1, 2]) := by
+    ofFunction EmittedLoopRecordsMod.«step$split» (fun f => (backEdges f, loopBlocks f 2 1)) = some ([(2, 1)], [1, 2]) := by
   kernel_rfl
 
 /-- `osp_alloc` is called in block 4 alone, outside the loop; the function
     returns from block 8, and every way from the loop's header to that return
     passes through block 4: the record is built once, on the way out. -/
 theorem stepSplit_alloc_exit :
-    allocExit EmittedLoopRecordsMod.fn2 1 = ([4], [8], true, true) := by kernel_rfl
+    ofFunction EmittedLoopRecordsMod.«step$split» (allocExit · 1) = some ([4], [8], true, true) := by kernel_rfl
 
 /-- For EVERY `sum`, `last`, `steps`: zero steps build the unchanged record,
     the one allocation of the run, live with `rc = 1`. -/
@@ -367,13 +371,13 @@ theorem bumpSplit_is_loop :
 
 /-- Exactly one loop, blocks 1 and 2. -/
 theorem bumpSplit_loop :
-    (backEdges EmittedLoopRecordsMod.fn4, loopBlocks EmittedLoopRecordsMod.fn4 2 1) = ([(2, 1)], [1, 2]) := by
+    ofFunction EmittedLoopRecordsMod.«bump$split» (fun f => (backEdges f, loopBlocks f 2 1)) = some ([(2, 1)], [1, 2]) := by
   kernel_rfl
 
 /-- `osp_alloc` in block 4 alone, outside the loop; every way from the loop to
     the return in block 8 passes through it. -/
 theorem bumpSplit_alloc_exit :
-    allocExit EmittedLoopRecordsMod.fn4 1 = ([4], [8], true, true) := by kernel_rfl
+    ofFunction EmittedLoopRecordsMod.«bump$split» (allocExit · 1) = some ([4], [8], true, true) := by kernel_rfl
 
 /-- For EVERY `a`, `b`, `c`: zero steps build the unchanged record, once. -/
 theorem bumpSplit_zero (a b c : Int) :
@@ -419,17 +423,15 @@ theorem runFoldSplit_is_loop :
     latch 6 → header 4) and the general cursor fallback loop `[13..24]`
     (latch 24 → header 13). -/
 theorem runFoldSplit_loop :
-    (backEdges EmittedLoopRecordsMod.fn7,
-     loopBlocks EmittedLoopRecordsMod.fn7 6 4,
-     loopBlocks EmittedLoopRecordsMod.fn7 24 13) =
-      ([(6, 4), (24, 13)], [4, 5, 6], [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]) := by
+    ofFunction EmittedLoopRecordsMod.«run$fold0$split» (fun f => (backEdges f, loopBlocks f 6 4, loopBlocks f 24 13)) =
+      some ([(6, 4), (24, 13)], [4, 5, 6], [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]) := by
   kernel_rfl
 
 /-- `osp_alloc` in blocks `[7, 11, 25, 30]` alone (the four exit paths across
     the fast loop and slow fallback), never inside either loop; every path from
     entry (`0`) to every return (`[10, 11, 36]`) passes through one of them. -/
 theorem runFoldSplit_alloc_exit :
-    allocExit EmittedLoopRecordsMod.fn7 0 = ([7, 11, 25, 30], [10, 11, 36], true, true) := by
+    ofFunction EmittedLoopRecordsMod.«run$fold0$split» (allocExit · 0) = some ([7, 11, 25, 30], [10, 11, 36], true, true) := by
   kernel_rfl
 
 /-- For EVERY list `xs` and EVERY `a`, `b`, `c`: an empty fold builds the

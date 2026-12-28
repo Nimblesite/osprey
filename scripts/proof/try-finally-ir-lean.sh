@@ -30,10 +30,8 @@ lean_path=$(lake env printenv LEAN_PATH)
 translate() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
-  "$mlir_bin/llvm-extract" --rfunc '.*' -S "$ir" -o "$dir/checked.ll"
-  "$mlir_bin/opt" -O2 -S "$dir/checked.ll" -o "$dir/optimized.ll"
-  import_ir "$dir/optimized.ll" "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedTryFinallyMod tryWithCleanup tryNestedCleanup osp.any.str.union.ArithKind > "$dir/EmittedTryFinallyMod.lean"
+  import_ir "$ir" "$dir/emitted.mlir"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedTryFinallyMod tryWithCleanup tryNestedCleanup osp.any.str.union.ArithKind osp.CheckedMath.divSigned.i64 osp.CheckedMath.addSigned.i64 > "$dir/EmittedTryFinallyMod.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedTryFinallyMod.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedTryFinallyMod.lean" >&2
     return 1
@@ -47,16 +45,16 @@ prove_module() {
 }
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 3 of ' "$out/emitted/EmittedTryFinallyMod.lean"
+grep -m1 'Translated 5 of ' "$out/emitted/EmittedTryFinallyMod.lean"
 prove_module "$out/emitted" EmittedTryFinallyChecks
 
 # Also verify emitted cleanup on ownership and tracing GC backends.
 translate "$out/ownership.ll" "$out/ownership"
-grep -m1 'Translated 3 of ' "$out/ownership/EmittedTryFinallyMod.lean"
+grep -m1 'Translated 5 of ' "$out/ownership/EmittedTryFinallyMod.lean"
 prove_module "$out/ownership" EmittedTryFinallyChecks
 echo "VERIFIED backend=ownership (tryWithCleanup + tryNestedCleanup + ArithKind, liveHeap=0)"
 translate "$out/gc.ll" "$out/gc"
-grep -m1 'Translated 3 of ' "$out/gc/EmittedTryFinallyMod.lean"
+grep -m1 'Translated 5 of ' "$out/gc/EmittedTryFinallyMod.lean"
 prove_module "$out/gc" EmittedTryFinallyGcChecks
 echo "VERIFIED backend=gc (tryWithCleanup + tryNestedCleanup + ArithKind)"
 

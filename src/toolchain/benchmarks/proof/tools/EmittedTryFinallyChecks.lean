@@ -44,29 +44,29 @@ def observeCleanup (fuel fnIdx : Nat) (a b : Int) : Option (Int × Nat) :=
 /-! ### `tryWithCleanup`: single `try { intDiv(a, b) } finally { perform Close.mark(1) }` -/
 
 theorem tryWithCleanup_normal :
-    observeCleanup 12 EmittedTryFinallyMod.«tryWithCleanup» 10 2 = some (501, 0) := by
+    observeCleanup 32 EmittedTryFinallyMod.«tryWithCleanup» 10 2 = some (501, 0) := by
   kernel_rfl
 
 theorem tryWithCleanup_div_zero :
-    observeCleanup 12 EmittedTryFinallyMod.«tryWithCleanup» 10 0 = some (-99, 0) := by
+    observeCleanup 32 EmittedTryFinallyMod.«tryWithCleanup» 10 0 = some (-99, 0) := by
   kernel_rfl
 
 theorem tryWithCleanup_overflow :
-    observeCleanup 12 EmittedTryFinallyMod.«tryWithCleanup» (-9223372036854775808) (-1) = some (-99, 0) := by
+    observeCleanup 32 EmittedTryFinallyMod.«tryWithCleanup» (-9223372036854775808) (-1) = some (-99, 0) := by
   kernel_rfl
 
 /-! ### `tryNestedCleanup`: inner `mark(1)` runs strictly before outer `mark(2)` (`trail = 12`) -/
 
 theorem tryNestedCleanup_normal :
-    observeCleanup 16 EmittedTryFinallyMod.«tryNestedCleanup» 10 2 = some (612, 0) := by
+    observeCleanup 32 EmittedTryFinallyMod.«tryNestedCleanup» 10 2 = some (612, 0) := by
   kernel_rfl
 
 theorem tryNestedCleanup_div_zero :
-    observeCleanup 16 EmittedTryFinallyMod.«tryNestedCleanup» 10 0 = some (-88, 0) := by
+    observeCleanup 32 EmittedTryFinallyMod.«tryNestedCleanup» 10 0 = some (-88, 0) := by
   kernel_rfl
 
 theorem tryNestedCleanup_outer_overflow :
-    observeCleanup 16 EmittedTryFinallyMod.«tryNestedCleanup» 9223372036854775807 1 = some (-88, 0) := by
+    observeCleanup 32 EmittedTryFinallyMod.«tryNestedCleanup» 9223372036854775807 1 = some (-88, 0) := by
   kernel_rfl
 
 /-! ### `osp.any.str.union.ArithKind`: exact tag-to-name dispatch -/
