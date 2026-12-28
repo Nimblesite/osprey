@@ -227,11 +227,6 @@ def concatFlatAction (rem spare bLen : Int) : Int :=
     if intLt (unsigned 64 rem) (unsigned 64 bLen) then 0 else 2
   else 1
 
-private theorem bool_and_false (b : Bool) : (b && false) = false := by
-  cases b <;> rfl
-
-private theorem bool_false_and (b : Bool) : (false && b) = false := rfl
-
 /-- `a - b` as the compiled code computes it: a word of 64 bits. -/
 def minus (a b : Int) : Int := wrap 64 (signedSubFast 65 a b)
 

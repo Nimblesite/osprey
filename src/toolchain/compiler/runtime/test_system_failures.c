@@ -390,6 +390,25 @@ static void test_auto_reaped_child_reports_unknown_exit(void) {
   assert(sigaction(SIGCHLD, &previous, NULL) == 0);
 }
 
+// `runArgv` cannot learn how a child ended that the host has reaped already, so it says so. A handle for it would have to
+// answer -1 for the status, which is what a dead handle answers.
+static void test_auto_reaped_run_is_refused(void) {
+  struct sigaction ignored = {.sa_handler = SIG_IGN}, previous;
+  assert(sigemptyset(&ignored.sa_mask) == 0);
+  assert(sigaction(SIGCHLD, &ignored, &previous) == 0);
+  int before = lowest_free_descriptor();
+  alarm(SPAWN_STALL_BUDGET_SECONDS);
+  assert(osprey_run_argv("true", NULL, "") == -1 && "a run whose exit status is lost has no handle");
+  assert(strstr(osp_io_error(), strerror(ECHILD)) != NULL && "the reason names the lost child");
+  assert(osprey_run_argv("/no/such/program", NULL, "") == -1 && "a program that is not there stays that reason");
+  assert(strstr(osp_io_error(), strerror(ENOENT)) != NULL);
+  alarm(0);
+  assert(lowest_free_descriptor() == before && "a refused run gives its descriptors back");
+  assert(sigaction(SIGCHLD, &previous, NULL) == 0);
+  int64_t handle = osprey_run_argv("true", NULL, "");
+  assert(handle >= 0 && osprey_run_status(handle) == 0 && osprey_run_free(handle) == 0);
+}
+
 // When stdio (0, 1, 2) is closed, runArgv's pipes release fds 1 and 3 before
 // the watchdog starts, so socketpair hands back pair[1] == 3 with FD_CLOEXEC.
 // On macOS, posix_spawn_file_actions_adddup2(3, 3) leaves FD_CLOEXEC set and
@@ -417,6 +436,7 @@ void run_spawn_failure_tests(void) {
   test_watchdog_starts_with_stdio_closed();
   test_unguarded_child_is_ended();
   test_auto_reaped_child_reports_unknown_exit();
+  test_auto_reaped_run_is_refused();
   test_record_allocation_failures_are_reported();
   test_callback_keeps_the_spawners_handlers();
   test_mutex_initialisation_failure_is_reported();

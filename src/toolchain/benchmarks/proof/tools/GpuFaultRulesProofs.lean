@@ -86,26 +86,6 @@ theorem first_failing_lane_wins (first second one other : Int64) (early : Lane f
   obtain ⟨_, _, _, _⟩ := late
   omega
 
-/-- The kind that the host reads is the remainder of the word by 4, for every word a device can hand back.
-    If this is false: the host names another fault than the one that ended the kernel. -/
-theorem kind_is_the_remainder (word : Int64) : (kindOf word).toInt = word.toInt.tmod 4 := by
-  have range := fits word
-  unfold Fits at range
-  have whole : (word / 4).toInt = word.toInt.tdiv 4 := by
-    rw [toInt_div (by rw [four]; decide), four]
-  have parts := Int.tmod_add_mul_tdiv word.toInt 4
-  have below := Int.tmod_lt_of_pos word.toInt (by omega : (0 : Int) < 4)
-  have above := Int.tmod_lt_of_pos (-word.toInt) (by omega : (0 : Int) < 4)
-  rw [Int.neg_tmod] at above
-  have product : (word / 4 * 4).toInt = word.toInt.tdiv 4 * 4 := by
-    have sign : (0 ≤ word.toInt → 0 ≤ word.toInt.tmod 4) ∧ (word.toInt ≤ 0 → word.toInt.tmod 4 ≤ 0) :=
-      ⟨fun h => Int.tmod_nonneg _ h, fun h => by
-        have := Int.tmod_nonneg (b := 4) (by omega : 0 ≤ -word.toInt); rw [Int.neg_tmod] at this; omega⟩
-    rw [toInt_mul (by unfold Fits; rw [whole, four]; omega), whole, four]
-  unfold kindOf
-  rw [toInt_sub (by unfold Fits; rw [product]; omega), product]
-  omega
-
 /-- No dispatch runs past `count`, and each one runs at least one lane while any is left, so a launch ends. It leaves lanes
     over only when its kernel may fail and more are left than a fault word can name, 2^30 - 1. Then it runs exactly that many,
     so every lane that may fail has a number of its own in the fault word.

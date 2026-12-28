@@ -163,7 +163,8 @@ static int capture_pipes3(int o[2], int e[2], int r[2]) {
 
 // Forks and runs argv; 0 with the child's exit code and signal kept apart
 // [BUILTIN-PROCESS-STATUS], or the errno that stopped it (no pipes, no fork,
-// no watchdog, exec or chdir refused).
+// no watchdog, exec or chdir refused). ECHILD when the host has reaped the
+// child already, as it does where SIGCHLD is ignored: how it ended is lost.
 static int capture_run(char *const argv[], const char *cwd, CaptureBuffer *out, CaptureBuffer *err,
                        int64_t *status, int64_t *signal) {
   int o[2] = {-1, -1}, e[2] = {-1, -1}, r[2] = {-1, -1};
@@ -188,7 +189,7 @@ static int capture_run(char *const argv[], const char *cwd, CaptureBuffer *out, 
   bool signaled = reaped && WIFSIGNALED(raw);
   *status = exited ? WEXITSTATUS(raw) : -1;
   *signal = signaled ? WTERMSIG(raw) : 0;
-  return failure;
+  return failure == 0 && !exited && !signaled ? ECHILD : failure;
 }
 
 #endif // OSPREY_PROCESS_CAPTURE_POSIX_H

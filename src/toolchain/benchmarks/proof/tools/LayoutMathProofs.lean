@@ -7,7 +7,7 @@ import layout_math
 
 /-!
   What the compiler's C record arithmetic answers, for every 64-bit offset and size and every
-  alignment of at least 1
+  alignment
   ([CORRECT-BY-CONSTRUCTION], [MATH-CODE-RUST]). This file imports
   `src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean`, the one that the build of
   `osprey-codegen` writes its Rust from, so a wrong rule there fails here.
@@ -87,7 +87,7 @@ private theorem sum_exact {a b : UInt64} (fits : a.toNat + b.toNat < 2 ^ 64) :
 
 /-- `alignedFits` is true exactly when the rounded offset is a 64-bit word.
     If this is false: a C record whose field offset wraps past 64 bits is accepted, and the field is read at a wrong address. -/
-theorem alignedFits_iff (offset align : UInt64) :
+private theorem alignedFits_iff (offset align : UInt64) :
     alignedFits offset align = true ↔ offset.toNat + skip offset.toNat align.toNat < 2 ^ 64 := by
   unfold alignedFits
   rw [decide_eq_true_iff, sum_fits, padding_exact]
@@ -136,47 +136,53 @@ private theorem skip_least {n a m : Nat} (multiple : m % a = 0) (after : n ≤ m
 
 /-- What the compiler gets from `align_up`: an offset exactly when a 64-bit word holds the least multiple of the alignment that
     is not below the given one, and the answer is that multiple exactly then: the
-    only one from there on that is nearer than one alignment.
-    Given real: src/toolchain/crates/osprey-codegen/src/c_struct.rs#lower_field (every alignment that it answers is at least 1, and `build` starts the greatest at 1)
+    only one from there on that is nearer than one alignment. An alignment of 0 counts as 1: every offset is aligned already.
     If this is false: Osprey puts a C struct field at another offset than the C compiler does, so a value passed to C is read
     from the wrong bytes, or a record that fits is refused. -/
-theorem aligned_is_the_least_multiple (offset align : UInt64) (real : 1 ≤ align.toNat) :
-    let least := (offset.toNat + align.toNat - 1) / align.toNat * align.toNat
+theorem aligned_is_the_least_multiple (offset align : UInt64) :
+    let unit := max 1 align.toNat
+    let least := (offset.toNat + unit - 1) / unit * unit
     (alignedFits offset align = true ↔ least < 2 ^ 64) ∧
-      ((aligned offset align).toNat % align.toNat = 0 ∧ offset.toNat ≤ (aligned offset align).toNat ∧
-          (aligned offset align).toNat < offset.toNat + align.toNat ↔ least < 2 ^ 64) := by
-  intro least
+      ((aligned offset align).toNat % unit = 0 ∧ offset.toNat ≤ (aligned offset align).toNat ∧
+          (aligned offset align).toNat < offset.toNat + unit ↔ least < 2 ^ 64) := by
+  intro unit least
+  have real : 1 ≤ unit := Nat.le_max_left ..
+  have none : skip offset.toNat align.toNat = skip offset.toNat unit := by
+    unfold skip
+    by_cases narrow : align.toNat ≤ 1
+    · simp [narrow, show unit ≤ 1 by omega]
+    · rw [show unit = align.toNat by omega]
   have lands := skip_lands offset.toNat real
-  have same : least = offset.toNat + skip offset.toNat align.toNat := by
-    have whole := Nat.div_add_mod (offset.toNat + align.toNat - 1) align.toNat
-    have rest := Nat.mod_lt (offset.toNat + align.toNat - 1) (show 0 < align.toNat by omega)
-    have made : least = align.toNat * ((offset.toNat + align.toNat - 1) / align.toNat) := Nat.mul_comm ..
+  have same : least = offset.toNat + skip offset.toNat unit := by
+    have whole := Nat.div_add_mod (offset.toNat + unit - 1) unit
+    have rest := Nat.mod_lt (offset.toNat + unit - 1) (show 0 < unit by omega)
+    have made : least = unit * ((offset.toNat + unit - 1) / unit) := Nat.mul_comm ..
     refine Nat.le_antisymm ?_ (skip_least (Nat.mul_mod_left ..) (by omega))
-    have parts := Nat.div_add_mod (offset.toNat + skip offset.toNat align.toNat) align.toNat
+    have parts := Nat.div_add_mod (offset.toNat + skip offset.toNat unit) unit
     rw [lands] at parts
-    have few : (offset.toNat + align.toNat - 1) / align.toNat ≤ (offset.toNat + skip offset.toNat align.toNat) / align.toNat := by
+    have few : (offset.toNat + unit - 1) / unit ≤ (offset.toNat + skip offset.toNat unit) / unit := by
       refine Nat.le_of_lt_succ (Nat.div_lt_of_lt_mul ?_)
       rw [Nat.mul_succ]; omega
-    have := Nat.mul_le_mul_left align.toNat few
+    have := Nat.mul_le_mul_left unit few
     omega
-  have near : least < offset.toNat + align.toNat := by
-    have := Nat.div_mul_le_self (offset.toNat + align.toNat - 1) align.toNat
+  have near : least < offset.toNat + unit := by
+    have := Nat.div_mul_le_self (offset.toNat + unit - 1) unit
     omega
-  rw [alignedFits_iff, ← same]
+  rw [alignedFits_iff, none, ← same]
   refine ⟨Iff.rfl, ?_⟩
   by_cases fits : least < 2 ^ 64
-  · have fits' := (alignedFits_iff offset align).mpr (same ▸ fits)
-    rw [aligned_exact fits', lands, ← same]
+  · have fits' := (alignedFits_iff offset align).mpr (none ▸ same ▸ fits)
+    rw [aligned_exact fits', none, lands, ← same]
     exact ⟨fun _ => fits, fun _ => ⟨rfl, by omega, near⟩⟩
   · refine ⟨fun ⟨_, after, _⟩ => absurd after ?_, fun yes => absurd yes fits⟩
     have := offset.toNat_lt; have := align.toNat_lt
     unfold aligned
-    rw [UInt64.toNat_add, padding_exact, ← same]
+    rw [UInt64.toNat_add, padding_exact, none, ← same]
     omega
 
 /-- `endFits` is true exactly when the end of the field is a 64-bit word.
     If this is false: a C record whose size wraps past 64 bits is accepted, and memory past the record is read or written. -/
-theorem endFits_iff (offset size : UInt64) :
+private theorem endFits_iff (offset size : UInt64) :
     endFits offset size = true ↔ offset.toNat + size.toNat < 2 ^ 64 := by
   unfold endFits; rw [decide_eq_true_iff, sum_fits]
 

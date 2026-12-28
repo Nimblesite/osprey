@@ -28,19 +28,60 @@ theorem zero_word (d : Int64) : d.toBitVec.toInt = 0 ↔ d = 0 := by
 theorem zero_word_unsigned (d : Int64) : d.toBitVec.toNat = 0 ↔ d = 0 := by
   rw [← zero_word, ← zero_iff, ← BitVec.toNat_inj]; rfl
 
-/-- `x / 0` and `x % 0` keep their check, and no other divisor pays for one. The compiler decides from the divisor alone, and
-    says yes for zero and for nothing else. When the program runs, each of the four divisions reports exactly that divisor,
-    whatever the dividend.
+/-- The compiler leaves the check for zero out exactly for the divisors by which the four divisions are exact with no check:
+    the dividend is the quotient times the divisor plus the remainder, and the remainder is smaller than the divisor and has the
+    sign of the dividend. The one quotient that is past 64 bits is reported by the other check. And where the compiler keeps the
+    check, all four report the divisor.
 
     If this is false: the compiler leaves out the check of a divisor that is zero, and the program goes on with an answer that
     is not there, or it guards against an error that cannot happen. -/
 theorem zero_check_exact (a : BitVec 64) (d : Int64) :
-    (mayBeZero d = true ↔ d.toInt = 0) ∧
-    ((divSigned a d.toBitVec).2.1 = true ↔ d.toInt = 0) ∧ ((divUnsigned a d.toBitVec).2 = true ↔ d.toInt = 0) ∧
-    ((remSigned a d.toBitVec).2 = true ↔ d.toInt = 0) ∧ ((remUnsigned a d.toBitVec).2 = true ↔ d.toInt = 0) := by
-  have zero : d.toInt = 0 ↔ d = 0 := zero_word d
-  rw [zero, divSigned_by_zero, divUnsigned_by_zero, remSigned_by_zero, remUnsigned_by_zero, zero_word, zero_word_unsigned]
-  exact ⟨by simp [mayBeZero], Iff.rfl, Iff.rfl, Iff.rfl, Iff.rfl⟩
+    (mayBeZero d = false ↔
+      a.toNat = (divUnsigned a d.toBitVec).1.toNat * d.toBitVec.toNat + (remUnsigned a d.toBitVec).1.toNat ∧
+        (remUnsigned a d.toBitVec).1.toNat < d.toBitVec.toNat) ∧
+    (mayBeZero d = false ↔
+      ((divSigned a d.toBitVec).2.2 = true ∨
+        a.toInt = (divSigned a d.toBitVec).1.toInt * d.toInt + (remSigned a d.toBitVec).1.toInt) ∧
+      (remSigned a d.toBitVec).1.toInt.natAbs < d.toInt.natAbs ∧ 0 ≤ (remSigned a d.toBitVec).1.toInt * a.toInt) ∧
+    (mayBeZero d = true ↔ (divUnsigned a d.toBitVec).2 = true ∧ (remUnsigned a d.toBitVec).2 = true ∧
+      (divSigned a d.toBitVec).2.1 = true ∧ (remSigned a d.toBitVec).2 = true) := by
+  have asked : mayBeZero d = true ↔ d.toInt = 0 := by rw [show d.toInt = 0 ↔ d = 0 from zero_word d]; simp [mayBeZero]
+  have left : mayBeZero d = false ↔ d.toInt ≠ 0 := by rw [ne_eq, ← asked, Bool.not_eq_true]
+  have plain : d.toBitVec.toNat = 0 ↔ d.toInt = 0 := (zero_word_unsigned d).trans (zero_word d).symm
+  refine ⟨?_, ?_, ?_⟩
+  · rw [left]
+    constructor
+    · intro nonzero
+      have some : d.toBitVec.toNat ≠ 0 := mt plain.mp nonzero
+      rw [divUnsigned_exact a _ (by rw [← Bool.not_eq_true, divUnsigned_by_zero]; exact some),
+        remUnsigned_exact a _ (by rw [← Bool.not_eq_true, remUnsigned_by_zero]; exact some)]
+      have := Nat.div_add_mod a.toNat d.toBitVec.toNat
+      rw [Nat.mul_comm] at this
+      exact ⟨this.symm, Nat.mod_lt _ (by omega)⟩
+    · rintro ⟨_, below⟩ zero
+      have := plain.mpr zero
+      omega
+  · rw [left]
+    constructor
+    · intro nonzero
+      have rest := remSigned_exact a d.toBitVec (by rw [← Bool.not_eq_true, remSigned_by_zero]; exact nonzero)
+      rw [rest]
+      refine ⟨?_, ?_, ?_⟩
+      · cases past : (divSigned a d.toBitVec).2.2
+        · rw [divSigned_exact a _ (by rw [← Bool.not_eq_true, divSigned_by_zero]; exact nonzero) past]
+          exact .inr (Int.tdiv_mul_add_tmod ..).symm
+        · exact .inl rfl
+      · rw [Int.natAbs_tmod]; exact Nat.mod_lt _ (by have : d.toBitVec.toInt ≠ 0 := nonzero; omega)
+      · rcases Int.le_total 0 a.toInt with up | down
+        · exact Int.mul_nonneg (Int.tmod_nonneg _ up) up
+        · refine Int.mul_nonneg_of_nonpos_of_nonpos ?_ down
+          have := Int.tmod_nonneg (b := d.toBitVec.toInt) (show 0 ≤ -a.toInt by omega)
+          rw [Int.neg_tmod] at this; omega
+    · rintro ⟨_, below, _⟩ zero
+      rw [zero] at below
+      exact absurd below (Nat.not_lt_zero _)
+  · rw [asked, divUnsigned_by_zero, remUnsigned_by_zero, divSigned_by_zero, remSigned_by_zero, plain]
+    exact ⟨fun zero => ⟨zero, zero, zero, zero⟩, fun all => all.1⟩
 
 /-- A division reports an overflow exactly when the divisor is not zero and the exact quotient is past 64 bits. The compiler
     keeps the check exactly for the divisors by which the lowest number's quotient is. That is enough: when any dividend's
