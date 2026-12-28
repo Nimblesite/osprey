@@ -44,18 +44,35 @@ module Lsp
 
     answer (sess, id, value) = say (sess, [Rpc::result (id, value)])
 
-    requested (sess, id, method, params) = match method
-        "initialize" => initialize (sess, id, params)
+    // `initialize` comes first and once, and nothing after `shutdown`.
+    requested (sess, id, method, params) = match sess.stage
+        Session::Unmet => match method
+            "initialize" => initialize (sess, id, params)
+            _ => refused (sess, id, Rpc::NOT_INITIALIZED, "`initialize` has to come before `${method}`")
+        Session::Served => served (sess, id, method, params)
+        Session::Leaving => refused (sess, id, Rpc::INVALID_REQUEST, "nothing but `exit` can follow `shutdown`, and this is `${method}`")
+
+    refused (sess, id, code, why) = say (sess, [Rpc::error (id, code, why)])
+
+    served (sess, id, method, params) = match method
+        "initialize" => refused (sess, id, Rpc::INVALID_REQUEST, "`initialize` was sent before")
         "shutdown" => shutdown (sess, id)
         "textDocument/hover" => answer (sess, id, hover (sess, params))
         "textDocument/codeLens" => answer (sess, id, lenses (sess, params))
         "textDocument/codeAction" => answer (sess, id, actions (sess, params))
         "workspace/executeCommand" => execute (sess, id, params)
-        _ => say (sess, [Rpc::error (id, Rpc::NO_SUCH_METHOD, "there is no method `${method}`")])
+        _ => refused (sess, id, Rpc::NO_SUCH_METHOD, "there is no method `${method}`")
 
+    // A notification has no answer, so one that comes at the wrong time is
+    // dropped. `exit` counts at any time.
     notified (sess, method, params) = match method
-        "initialized" => opened (withStored sess)
         "exit" => Turn(session = sess, outgoing = [], stop = true)
+        _ => match sess.stage
+            Session::Served => told (sess, method, params)
+            _ => say (sess, [])
+
+    told (sess, method, params) = match method
+        "initialized" => opened (withStored sess)
         "textDocument/didOpen" => changed (sess, params, Types::jStr (documentIn params, "text", ""), true)
         "textDocument/didChange" => typed (sess, params, lastText params)
         "textDocument/didSave" => saved (sess, params)
@@ -70,7 +87,7 @@ module Lsp
         root = match isEmpty uri
             true => sess.root
             false => Wire::fileUriToPath uri
-        here = sess(root = root, editor = editorOf (jsonField params "capabilities" ?: JsonNull))
+        here = sess(stage = Session::Served, root = root, editor = editorOf (jsonField params "capabilities" ?: JsonNull))
         match Config::apply (sess.cfg, Config::settingsOf (jsonField params "initializationOptions" ?: JsonNull))
             Error msg => say (here, [Rpc::result (id, abilities ()), showError msg])
             Success cfg => answer (here(cfg = cfg), id, abilities ())
@@ -112,9 +129,15 @@ module Lsp
             files = JsonObject [JsonMember "id" (JsonString "overwatch-files"), JsonMember "method" (JsonString "workspace/didChangeWatchedFiles"), JsonMember "registerOptions" every]
             [Rpc::request ("overwatch-files", "client/registerCapability", JsonObject [JsonMember "registrations" (JsonArray [files])])]
 
+    (** What the program ends with after `exit`: 0 when `shutdown` came first,
+        and 1 when it did not. *)
+    export exitCode (sess : Session::Store) = match sess.stage
+        Session::Leaving => 0
+        _ => 1
+
     shutdown (sess, id) = match keep sess
-        Success _ => answer (sess, id, JsonNull)
-        Error msg => say (sess, [Rpc::result (id, JsonNull), showError msg])
+        Success _ => answer (sess(stage = Session::Leaving), id, JsonNull)
+        Error msg => say (sess(stage = Session::Leaving), [Rpc::result (id, JsonNull), showError msg])
 
     keep (sess : Session::Store) = match Engine::keepIndex (sess.root, sess.cfg, sess.index)
         Error msg => Error(message = msg)
@@ -290,7 +313,7 @@ module Lsp
         match Types::jStr (params, "command", "")
             "overwatch.lsp.askJudge" => about (sess, id, only (Judge::isNamed sess.cfg, filterList (openAt (sess, path), isMeant)), judge)
             "overwatch.lsp.showTest" => about (sess, id, only (sess.editor.showsFiles, filterList (findingsAt (sess, path), \f => isMeant f.code)), showTest)
-            other => say (sess, [Rpc::error (id, Rpc::BAD_PARAMS, "there is no command `${other}`")])
+            other => refused (sess, id, Rpc::BAD_PARAMS, "there is no command `${other}`")
 
     only (offered, named) = match offered
         true => named

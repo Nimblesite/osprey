@@ -270,8 +270,8 @@ readHeaders length = match readLine []
     Success "" => max 0 length
     Success line => readHeaders (max length (Lsp::contentLength line))
 
-// Serves until the editor says `exit` or closes the input (0), or closes it
-// in the middle of a message (1).
+// Serves until the editor says `exit` (0 after `shutdown`, 1 without it), or
+// closes the input: 0 between two messages, 1 in the middle of one.
 serveLsp sess = match readHeaders -1
     -1 => 0
     0 => serveLsp sess
@@ -281,7 +281,7 @@ serveLsp sess = match readHeaders -1
             turn = Lsp::dispatch (sess, Wire::utf8Decode bytes)
             _ = foldList (turn.outgoing, 0, \(_, body) => reply body)
             match turn.stop
-                true => 0
+                true => Lsp::exitCode turn.session
                 false => serveLsp turn.session
 
 // --- Main ---

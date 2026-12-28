@@ -630,6 +630,8 @@ A report is for a person to act on ([OVERWATCH-DETECT-ONLY]): it says what to lo
 
 A file outside of the workspace is never read, even when the editor opens it: the source of a library would take the findings of the files that a person works on. Both servers answer JSON that is not an object with the error `-32600`, and go on.
 
+An editor starts with `initialize` and ends with `shutdown` and `exit`, as the [protocol](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#lifeCycleMessages) says. A request before `initialize` gets the error `-32002`; a second `initialize`, and any request after `shutdown`, get `-32600`. Notices at the wrong time are dropped. `exit` ends the program with 0 after `shutdown` and with 1 without it.
+
 ### VS Code and desktop `[OVERWATCH-UI]` `[OVERWATCH-SIGNALS]` `[OVERWATCH-VSIX-SIGNALS]`
 
 The dashboard in `ui/` is an Osprey Native app. It runs in the [VS Code extension](../../../src/toolchain/overwatch-vscode/README.md) as WebAssembly, and on the desktop with `osprey-native run`. The extension's controller in `ext/` is Osprey compiled to WebAssembly too. Both keep all state in signals of one store, and only the module that owns the store performs them. CI runs the built extension in a real VS Code.

@@ -11,6 +11,9 @@ module Rpc
     (** The code for JSON that is no message. *)
     export INVALID_REQUEST = -32600
 
+    (** The code for a request that comes before `initialize`. *)
+    export NOT_INITIALIZED = -32002
+
     (** The code for a method the server does not have. *)
     export NO_SUCH_METHOD = -32601
 
