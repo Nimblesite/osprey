@@ -13,7 +13,7 @@ Osprey keeps everyday code on Hindley-Milner inference, so you never write these
 // osprey: types=bounded
 ```
 
-The header works in every flavor, behind that flavor's own comment marker: `# osprey: types=bounded` in a Python file, `// osprey: types=bounded` in TypeScript. `bounded` reads its `@bound` lines the same way.
+The header works in every flavor, behind that flavor's own comment marker, such as `# osprey: types=bounded` in Python.
 
 Two disciplines ship today, each as an Osprey package you add to `osprey.toml`:
 
@@ -82,11 +82,7 @@ The program prints `admin true, guest false, via editor ada as editor reads`. Sw
 access.ospml:11:5: dependent/kernel: type mismatch: `a` has type `Admin` but `Editor` was expected
 ```
 
-### Checked add, as examples
-
-The same project has a second module, `sums.ospml`. It reads a library of Lean definitions that the kernel checks first, defines checked 64-bit addition from them with `def`, and states eight pairs as theorems, such as "the largest number plus one faults". The kernel computes each one. The program's second line is `largest 9223372036854775807`.
-
-Those eight pairs are examples, not a proof: nothing here says the definition is right for every pair, and the compiler's own checked add is not generated from it yet.
+The project's second module, `sums.ospml`, defines checked 64-bit addition with `def` and states eight pairs as theorems. It adds the line `largest 9223372036854775807`. Those pairs are examples, not a proof for every pair.
 
 ## What is checked today
 
