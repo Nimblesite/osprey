@@ -3,7 +3,7 @@
 # packs what it signed; the join takes the packs of one run and nothing else. A share is worked out from the breaks and the
 # signatures that each proof has, so there is no list to keep. Source it for score-run.sh with `root` set, in a run that
 # `run-id.sh --start` began: everything here goes into the folder that it emptied.
-guard="$root/scripts/proof/proof-guard"
+source "$root/scripts/proof/signatures.sh"
 
 # generated_proofs: every proof held against a Lean source that shipped code is generated from.
 generated_proofs() { sed -nE 's/^[^#]*\/([A-Za-z]+)\.lean \| proof \| [^|]*\.lean .*/\1/p' "$guard/manifest.txt"; }
@@ -20,6 +20,7 @@ weights() {
     mkdir -p "$out"
     "$root/target/release/proof-coverage" --repo "$root" breaks "$source" "$out" > /dev/null 2>&1 || true
     breaks=$(find "$out" -name '*.lean' | wc -l) signatures=$(signatures_of "$proofs" | wc -l)
+    twice_signed "$proofs" || breaks=0 # the run only breaks a file with two signatures
     printf '%s\t%s\n' "$((breaks + 2 * signatures))" "$proofs"
   done
 }
@@ -30,9 +31,6 @@ share() {
     { least = 1; for (i = 2; i <= parts; i++) if (load[i] < load[least]) least = i
       load[least] += $1; if (least == part) print $2 }'
 }
-
-# signatures_of PROOF...: the lines of signatures.txt about these proofs.
-signatures_of() { grep -E "^[^#]*/($(IFS='|'; echo "$*"))\.lean#" "$guard/signatures.txt" || [ $? -eq 1 ]; }
 
 # signed_files FOLDER: `run<TAB>hash<TAB>path` of everything signed there.
 signed_files() { cat "$1"/target/proof/signed/*.txt | sort -u; }

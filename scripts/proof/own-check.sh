@@ -2,7 +2,7 @@
 # [PROOF-COVERAGE-OWN-CHECK] What the score tool's two checks share: how it has Lean check a proof, and how it asks the guard's
 # auditor what each theorem is about. Source it with `root` set.
 tools="$root/src/toolchain/benchmarks/proof/tools"
-guard="$root/scripts/proof/proof-guard"
+source "$root/scripts/proof/signatures.sh"
 work="$root/target/proof/compiled"
 answers="$root/target/proof/answers"
 ELAN_TOOLCHAIN=$(cat "$tools/lean-toolchain")
@@ -35,8 +35,7 @@ modules() {
 # [PROOF-GUARD-SIGNED], so the run neither checks nor breaks it: it is explanatory. Its own gate still has Lean check it.
 only_explains() {
   [ -n "${SCORE_RUN:-}" ] || return 1
-  ! awk -F' [|] ' -v file="/$1.lean" '{ split($1, at, "#") } !/^ *#/ && substr(at[1], length(at[1]) - length(file) + 1) == file && !seen[$1 FS $3]++ && ++signers[$1] == 2 { found = 1 }
-    END { exit !found }' "$guard/signatures.txt" || return 1
+  ! twice_signed "$1" || return 1
   unproven "$1" "no theorem in this file has two signatures"
 }
 

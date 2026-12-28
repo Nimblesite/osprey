@@ -14,7 +14,7 @@ trap 'rm -rf "$work"' EXIT
 tools=$work/src/toolchain/benchmarks/proof/tools
 crate=src/toolchain/crates/demo
 mkdir -p "$tools" "$work/scripts/proof/proof-guard" "$work/$crate/src" "$work/target/release" "$work/target/proof"
-cp "$here"/{own-check,source-proof-check,run-id}.sh "$work/scripts/proof/"
+cp "$here"/{own-check,signatures,source-proof-check,run-id}.sh "$work/scripts/proof/"
 cp "$here"/proof-guard/{Audit,Breaks,Holes,Sampling,Useless}.lean "$work/scripts/proof/proof-guard/"
 : > "$work/scripts/proof/proof-guard/signatures.txt"
 cp "$top/src/toolchain/benchmarks/proof/tools/lean-toolchain" "$tools/"
