@@ -13,6 +13,9 @@
 //! [`redundant_annotation_sites_for`] returns the [`RedundantAnnotation`]s for annotations the
 //! inferrer would have derived on its own ([TYPE-ANNOTATION-REDUNDANT]).
 
+mod any_type;
+#[cfg(test)]
+mod any_type_tests;
 mod applications;
 #[cfg(test)]
 mod applications_tests;
@@ -155,6 +158,8 @@ mod unused_private_tests;
 mod unused_tests;
 mod variance;
 
+pub use any_type::mentions_any;
+pub(crate) use any_type::{any_types, ANY_TYPE};
 pub use builtin_constraints::is_gpu_scalar;
 pub use builtin_docs::{
     builtin_doc_view, builtin_hover_markdown, builtin_names, BuiltinDocView, BuiltinParam,

@@ -204,8 +204,9 @@ impl Lowerer<'_> {
         }
         // A branch that never reads the local needs no promoted one: it was
         // reported as a variable nobody uses.
-        let read = format!("{:?}", Expr::Identifier(name.clone()));
-        let promoted = if format!("{promoted:?}").contains(&read) {
+        let mut read = std::collections::BTreeSet::new();
+        osprey_ast::freevars::free_idents(&promoted, &mut read);
+        let promoted = if read.contains(&name) {
             let held = Expr::Identifier(PROMOTED.to_owned());
             self.let_block(&name, held, promoted, pos)
         } else {

@@ -226,6 +226,7 @@ in a package, which every package raises to `deny`, and `allow` in an
 application; `module-deep-hierarchy` and
 `namespace-reverse-domain` are `allow` in a package ([MODULES-STYLE]);
 `state-boundary` is an inventory, not a defect, so it is `info` everywhere;
+`any-type` is `allow` everywhere until a project turns `any` off ([TYPE-ANY-OFF](0004-TypeSystem.md#turning-any-off--type-any-off));
 Every other rule is `warn`. Memory safety rules accept only `warn` and `deny` and apply only to their tagged strategies ([MEM-LINT-SELECTION](../compiler/0018-MemoryManagement.md#memory-safety-diagnostics-mem-lint-selection)). A
 project is a package when its manifest has a `[package]` table, and a file
 under no manifest is an application. A project's levels apply to all of its

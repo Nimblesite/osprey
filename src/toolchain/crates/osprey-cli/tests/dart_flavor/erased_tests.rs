@@ -222,3 +222,30 @@ void main() { print(byNumber({'a': 'b'})); }\n";
         assert!(errors.contains(tested), "{tested}: {errors}");
     }
 }
+
+/// The promoted local exists only where the branch reads the tested one: a
+/// text that spells its name, and another variable that hides it, do not.
+#[test]
+fn a_guarded_branch_that_never_reads_the_local_reports_no_unused_variable() {
+    let source = "String kind(Object o) {
+  if (o is List<int>) { return 'o'; }
+  if (o is String) {
+    final names = [1, 2].map((o) => o + 1).toList();
+    return 'o has ${names.length}';
+  }
+  if (o is int) { return 'number ${o + 1}'; }
+  return 'other';
+}
+void main() { print(kind([1])); print(kind('x')); print(kind(4)); print(kind(true)); }
+";
+    let parsed = osprey_syntax::parse_program_with_flavor(source, osprey_syntax::Flavor::Dart);
+    assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+    let unused = osprey_types::unused_symbols_for(&parsed.program, &|_| false);
+    assert!(unused.is_empty(), "{unused:?}");
+    assert_flavored_output(
+        "dart_erased_guard_unread",
+        "dart",
+        source,
+        "o\no has 2\nnumber 5\nother\n",
+    );
+}

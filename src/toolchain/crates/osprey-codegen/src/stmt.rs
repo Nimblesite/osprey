@@ -81,7 +81,7 @@ fn gen_stmt_kind(cg: &mut Codegen, stmt: &Stmt) -> Result<()> {
             ty: Some(ty),
             position: None,
             ..
-        } if ty.mentions_any() => Err(CodegenError::unsupported(format!(
+        } if osprey_types::mentions_any(ty) => Err(CodegenError::unsupported(format!(
             "the binding `{name}` of a type with `any` in it, which has no source position"
         ))),
         // Bindings preserve their inferred representation. A Result can never

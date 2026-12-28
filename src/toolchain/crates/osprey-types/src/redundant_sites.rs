@@ -100,7 +100,7 @@ type Visit<'a> = &'a mut dyn FnMut(Slot, Option<Position>, &mut Option<TypeExpr>
 
 /// Every written annotation the rule judges, in walk order. An `any`
 /// annotation, and every fragment of a written signature that has one, is
-/// never judged ([`TypeExpr::mentions_any`]).
+/// never judged ([`crate::mentions_any`]).
 ///
 /// A [`Site`]'s members are its walk addresses: [`erase`] clears the
 /// annotation the same walk reaches at the same index, counting the unjudged.
@@ -117,7 +117,7 @@ pub(crate) fn sites(program: &Program) -> Vec<Site> {
                 written,
                 position,
             };
-            all.push((site, ty.mentions_any()));
+            all.push((site, crate::mentions_any(ty)));
         }
     });
     let erased: Vec<_> = all

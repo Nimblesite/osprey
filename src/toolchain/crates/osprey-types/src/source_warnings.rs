@@ -3,7 +3,8 @@
 //! ([DOC-EXPORT-REQUIRED], [DOC-EXPORT-EXAMPLE-REQUIRED]), repeated literals
 //! ([TYPE-WARNINGS-REPEATED-LITERAL]), consecutive prints
 //! ([TYPE-WARNINGS-CONSECUTIVE-PRINT]), callback pyramids ([LINT-NESTING-LAMBDA])
-//! and unread private module members ([TYPE-WARNINGS-UNUSED-PRIVATE]). The
+//! unread private module members ([TYPE-WARNINGS-UNUSED-PRIVATE]) and written
+//! `any` types ([TYPE-ANY-OFF]). The
 //! compiler and the editor both ask here, so a file gets the same advice in each.
 
 use std::path::Path;
@@ -46,6 +47,7 @@ pub fn source_warnings(
     warnings.extend(crate::consecutive_prints(program));
     warnings.extend(closing_runs(source, flavor));
     warnings.extend(crate::unused_privates(program));
+    warnings.extend(crate::any_types(program));
     warnings
 }
 

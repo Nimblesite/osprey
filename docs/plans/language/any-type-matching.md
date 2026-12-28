@@ -29,6 +29,13 @@ every corpus program that does not use `any`.
 
 Tick an item only with a corpus regression that passes under GC and ARC.
 
+## Rules
+
+- **Nothing about `any` goes in the AST** ([TYPE-ANY-NOT-IN-AST](../../specs/language/0004-TypeSystem.md)): no node, field, flag, method or special case. `osprey-ast/tests/no_any.rs` fails CI on one.
+- **Osprey is strongly typed.** Types are inferred wherever they can be. A value of unknown type is an `any`, which reaches typed code only through an arm that tested it. In Clojure the lowering writes that arm, so the programmer never does. Each wrong type and each leak has a test with its exact error.
+- **Working Clojure examples, or it isn't done.** This plan stays open until real Clojure programs in `src/osprey/examples/clojure` build, run and print exactly the expected output in CI, in every memory mode, reading `any` values with `list?`, `map?`, `string?` and friends. They are programs a Clojure programmer would recognise, not snippets. No Clojure item is ticked without its running example.
+- **Clojure is CST only.** The flavor has its own syntax tree, is built the way the Python flavor is, and lowers to the AST that exists. The AST does not change for it. It uses `any` freely, because that is how the language works.
+
 ## Semantics still open
 
 - [x] Exact and family arms select `Error { message: error }` by its error type, also in union fields and list literals. Until 28 December 2026 `Error { message: 404 }` was refused on its way to `any`; it is now erased as `Result<_, int>`, and every arm of that error type selects it. Pinned by `any_partly_known.test.osp`. (Fixed in the commit that ticks this line.)
@@ -44,7 +51,10 @@ Tick an item only with a corpus regression that passes under GC and ARC.
 - [ ] Dart: a `Set` is held as a list and a map keeps its keys as text, so `[1] is Set` and `{1: 'a'} is Map<String, String>` are `true` where Dart says `false`. Check: both answers in `dart_flavor/erased_tests.rs`, once a set and a map's key type are known on the value.
 - [ ] Dart: type-indexed lookup (`context.watch<T>()`, `Provider.of<T>`), tracked in [the Dart plan](../flavors/dart-flavor.md).
 - [ ] Python and TypeScript: lower `isinstance(x, list)`, `isinstance(x, dict)`, `callable(x)` and `Array.isArray(x)` over a dynamic value onto family arms, and say so in each flavor's spec.
-- [ ] The Clojure flavor will need `list?`, `map?`, `fn?`, `string?`, `int?` and friends. They are family and exact arms over `any`; the flavor adds no runtime type information.
+- [ ] Clojure: `list?`, `map?`, `fn?`, `string?`, `int?` and friends are family and exact arms over `any`; the flavor adds no runtime type information. Done when the examples named under Rules run.
+
+- [x] A project turns `any` off with `any-type = "deny"` ([TYPE-ANY-OFF](../../specs/language/0004-TypeSystem.md#turning-any-off--type-any-off)), in the compiler and the editor and in every flavor. Pinned by `osprey-types/src/any_type_tests.rs` and `osprey-cli/tests/cases/lint_contracts.rs`. (Fixed in the commit that ticks this line.)
+- [x] The AST crate had one special case for `any`, `TypeExpr::mentions_any`. It is in the checker now, and `osprey-ast/tests/no_any.rs` keeps the next one out. (Fixed in the commit that ticks this line.)
 
 ## Tests in every flavor
 

@@ -385,3 +385,36 @@ fn python_and_typescript_unused_result_report_exact_arm_and_alias_lines() {
         "1 error, 0 warnings (unused-result)",
     ]);
 }
+
+/// [TYPE-ANY-OFF]: silent until a project turns `any` off, and then no use of
+/// it builds.
+#[test]
+fn a_project_that_turns_any_off_refuses_every_use() {
+    let path = lint_project("any_off", "[project]\nname = \"app\"\n");
+    let program = "fn kind(x: any) = match x {\n    n: int => \"int ${n}\"\n    _ => \"other\"\n}\n\nfn size(held: List<any>) = length(held)\nprint(\"${kind(1)} ${size([])}\")\n";
+    std::fs::write(&path, program).expect("write a program that uses any");
+    run_file(&path, &["--check", "--warnings-as-errors"]).expect_stderr(0, &[], &["any-type"]);
+    std::fs::write(
+        path.with_file_name("osprey.toml"),
+        "[project]\nname = \"app\"\n[lints]\nany-type = \"deny\"\n",
+    )
+    .expect("turn any off");
+    let refused = run_file(&path, &["--check"]);
+    assert_eq!(refused.code, Some(1), "{}", refused.stderr);
+    assert_eq!(
+        refused.stderr.matches("This type uses `any`").count(),
+        2,
+        "{}",
+        refused.stderr
+    );
+    for line in [
+        "  1:3  error: ",
+        "  6:3  error: ",
+        "2 errors, 0 warnings (any-type)",
+    ] {
+        assert!(refused.stderr.contains(line), "{line}: {}", refused.stderr);
+    }
+    assert!(refused.stderr.contains("(any-type)"), "{}", refused.stderr);
+    std::fs::write(&path, "fn kind(x: int) = x\nprint(kind(1))\n").expect("write it without any");
+    run_file(&path, &["--check"]).expect_stderr(0, &[], &["any-type"]);
+}

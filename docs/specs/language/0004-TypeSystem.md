@@ -1135,6 +1135,29 @@ let pair = Pair { left: erased("a"), right: 2 }
 `[boxed("a"), whole(1)]` does not compile, because no element says which list
 the literal holds.
 
+**[TYPE-ANY-NOT-IN-AST]** The AST knows nothing about `any`. It has no node,
+field, flag, method or special case for it: to the AST, `any` is a type name
+like `int`. Only the checker and code generation give it a meaning.
+`osprey-ast/tests/no_any.rs` reads the AST's definition and sources and fails
+on a name with `any` in it.
+
+### Turning `any` off — [TYPE-ANY-OFF]
+
+A project turns `any` off in its `osprey.toml`:
+
+```toml
+[lints]
+any-type = "deny"
+```
+
+Then every written type that names `any` is an error in the compiler and the
+editor, in every flavor: `dynamic` and `Object` in Dart, `unknown` in
+TypeScript and `Any` in Python are the same type. Inference never picks `any`,
+so a project without a written one has none. Passing a value to a builtin that
+takes a value of any type, such as `print`, writes no type and is allowed. The
+rule is `allow` by default and takes every level of
+[LINT-LEVELS](0026-DocumentationComments.md#lint-levels-lint-levels).
+
 ### Matching on type — [TYPE-ANY-REIFIED]
 
 A value converted to `any` carries a tag naming its exact static type,
