@@ -196,11 +196,20 @@ fn a_consumer_given_nothing_is_refused_for_its_count_alone() {
             "{call}: {found:#?}"
         );
     }
-    let named = "fn count(it) = listLength(toList(iterator: it))\nfn main() = print(\"${count(map(range(0, 3), fn(i) => intDiv(10, i)))}\")\n";
-    refused(
-        "a pipeline by name",
-        Default,
-        named,
-        &["effects cannot be tracked"],
-    );
+    // A pipeline is the same consumer's whether it is given by place or by name
+    // [CALL-ARGUMENTS], so the division inside it is found either way.
+    for given in ["it", "iterator: it"] {
+        let source = format!(
+            "fn count(it) = listLength(toList({given}))\nfn main() = \
+             print(\"${{count(map(range(0, 3), fn(i) => intDiv(10, i)))}}\")\n"
+        );
+        assert_eq!(
+            errors(given, Default, &source),
+            [
+                "Nothing handles `Arith.divideByZero` at program entry. Wrap the arithmetic in \
+              `try` (or `attempt(() => ...)`) and handle the `Result`."
+            ],
+            "{source}"
+        );
+    }
 }
