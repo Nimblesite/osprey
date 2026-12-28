@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/fiber_poll.h
++++ b/src/toolchain/compiler/runtime/fiber_poll.h
+@@ -13,7 +13,7 @@ uint8_t *osp_fiber_poll_armed_ptr(void) { return &osp_fiber_poll_armed; }
+ 
+ // Whether a deadline can end what `f` runs now.
+ static inline bool fiber_can_expire(const Fiber *f) {
+-  return f && osp_deadline_can_expire(f->timed, f->committed, f->shields);
++  return f && osp_deadline_can_expire(f->timed, f->committed, f->shields & ~1);
+ }
+ 
+ static inline void enter_fiber(Fiber *f) {
