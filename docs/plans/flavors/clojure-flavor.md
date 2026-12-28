@@ -23,7 +23,7 @@ Contracts: [spec 0061](../../specs/language/0061-ClojureFlavorSyntax.md), [Langu
 ## Open
 
 - [ ] Editor, in this order, because each is wrong until the one before it is right:
-  - [ ] the outline (`--symbols`) lists the program's own functions and values by the names it wrote. It lists the runtime's, and all of them by linkage name;
+  - [x] the outline (`--symbols`) lists the program's own functions and values by the names it wrote, and nothing of the runtime (`osprey-lsp/src/analysis/tests.rs`). (Fixed in the commit that ticks this line.)
   - [ ] hover, completion and go-to-definition read a Clojure name whole (`some?`, `update-in`), and answer from Clojure's library. Osprey's own `map` is not Clojure's;
   - [ ] the VS Code extension and the language server claim a `.clj` file that has the marker (`flavor-documents.ts`, `server/scope/files.rs`). VS Code colours the file by itself;
   - [ ] `osprey fmt` leaves a `.clj` file as it is.

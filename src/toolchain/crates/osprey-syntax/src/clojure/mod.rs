@@ -1,7 +1,7 @@
 //! Clojure CST → canonical Osprey AST, with no JVM and no Clojure at run time.
 //! Implements [FLAVOR-CLOJURE-BOUNDARY], [FLAVOR-CLOJURE-CST].
 use crate::{Flavor, Parsed, SyntaxError};
-use osprey_ast::{Position, Program};
+use osprey_ast::{Position, Program, Stmt};
 use tree_sitter::{Parser, Tree};
 
 mod destructure;
@@ -48,6 +48,27 @@ pub(crate) fn parse(source: &str) -> Parsed {
         errors,
         flavor: Flavor::Clojure,
     }
+}
+
+/// The name a Clojure program gave the declaration `linkage`: `area` for the
+/// body `clojure::area/2`. `None` where nobody wrote one, as for a body lifted
+/// out of a `fn` or a step of the file ([FLAVOR-CLOJURE-RUNTIME]).
+pub(crate) fn written_name(linkage: &str) -> Option<String> {
+    let source = osprey_ast::symbol::demangle(linkage)?;
+    let own = source.strip_prefix(PROGRAM_NAMESPACE)?.strip_prefix("::")?;
+    let name = own.rsplit_once('/').map_or(own, |(name, _)| name);
+    let lifted = [".fn__", ".loop__"].iter().any(|kind| name.contains(kind));
+    (!lifted && !name.starts_with("_step__")).then(|| name.to_owned())
+}
+
+/// Whether `program` is a lowered Clojure file: the only kind that holds its
+/// runtime side by side with its own declarations.
+pub(crate) fn is_lowered(program: &Program) -> bool {
+    program.statements.iter().any(|statement| match statement {
+        Stmt::Function { name, .. } => osprey_ast::symbol::demangle(name)
+            .is_some_and(|name| name.starts_with(&format!("{BUNDLED_NAMESPACE}::"))),
+        _ => false,
+    })
 }
 
 /// Parse a Clojure concrete syntax tree without reading or running its source.

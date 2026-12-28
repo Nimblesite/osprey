@@ -319,6 +319,14 @@ pub use dart::library::DartLibrary;
 pub use dart::DartLibraryBatch;
 pub use dart::EntryHandlers;
 
+/// How an outline shows the declarations of `program`: for a Clojure file, the
+/// name its author gave each, or `None` for one the compiler made. `None` as a
+/// whole where every declaration already has the name it was written with.
+#[must_use]
+pub fn outline_names(program: &Program) -> Option<fn(&str) -> Option<String>> {
+    clojure::is_lowered(program).then_some(clojure::written_name)
+}
+
 /// Whether `namespace` is one a flavor bundles its own runtime under.
 #[must_use]
 pub fn is_bundled_namespace(namespace: &str) -> bool {
