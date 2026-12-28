@@ -141,7 +141,7 @@ many accepted ones are told. -/
 def most (overIr : Bool) : Nat := if overIr then 15000 else 100000
 def told : Nat := 3
 
-/-- How many inputs a mix gets before anybody says that a theorem accepts it. Few of a rule's flags and limits meet in 800. -/
+/-- How many inputs the first mix gets that no sample showed to be wrong. A rule's flags and limits seldom all meet in 800. -/
 def patient : Nat := 16000
 
 /-- The mixes of one group, each as the way that every definition gets. All of them, when `most` allows it. Otherwise every mix of the
@@ -273,7 +273,7 @@ unsafe def accepted (shipped : List Name) (statement : Expr) : MetaM (List (Stri
   let tried := (wanted.flatten.filter fun mix => mix != all.map (·.2.all.length)).map (numbered sizes)
   for mix in tried do
     if found.length ≥ told then break
-    match (caught ++ List.range (if trees then 50000 else if overIr then samples else patient)).find? (refuted mix) with
+    match (caught ++ List.range (if trees then 50000 else if overIr || !found.isEmpty then samples else patient)).find? (refuted mix) with
     | some seed => caught := (seed :: caught.erase seed).take 40
     | none =>
       let changed := (all.zip (digits sizes mix)).filterMap fun ((code, ways), at_) => ways.all[at_]?.map (code, ·.2)
