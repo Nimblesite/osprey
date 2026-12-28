@@ -1,0 +1,57 @@
+// [MEM-REUSE-RESULT] One step unwraps a `Result` that holds a record, updates
+// the record and wraps it again. Run as `result <variant> <steps>`.
+type State = { count: int, total: int }
+
+fn advance(r: Result<State, string>) -> Result<State, string> = match r {
+    Success { value } => Success { value: value { count: wrapAdd(value.count, 1) } }
+    Error { message } => Error { message: message }
+}
+fn check(s: State) -> Result<State, string> = match s.count < 0 {
+    true => Error { message: "negative" }
+    false => Success { value: s { count: wrapAdd(s.count, 1) } }
+}
+fn matched(r: Result<State, string>, n: int) -> Result<State, string> = match n {
+    0 => r
+    _ => matched(advance(r), wrapSub(n, 1))
+}
+// The caller matches the call directly, so no `Result` block is needed at all.
+fn direct(s: State, n: int) -> State = match n {
+    0 => s
+    _ => match check(s) {
+        Success { value } => direct(value, wrapSub(n, 1))
+        Error { message: _ } => s
+    }
+}
+fn stepList(acc: Result<List<int>, string>, item: int) -> Result<List<int>, string> = match acc {
+    Success { value } => Success { value: listAppend(value, item) }
+    Error { message } => Error { message: message }
+}
+// #806: a fold whose accumulator is a `Result<List<T>, E>`.
+fn folded(n: int) -> Result<List<int>, string> = foldList(range(0, n) |> toList, Success { value: [] }, stepList)
+// The shared twin: `before` still holds the old `Result` and its record.
+fn shared(r: Result<State, string>, n: int, seen: int) -> int = match n {
+    0 => wrapAdd(seen, count(r))
+    _ => {
+        let before = r
+        let after = advance(r)
+        shared(after, wrapSub(n, 1), wrapAdd(seen, wrapSub(count(after), count(before))))
+    }
+}
+fn count(r: Result<State, string>) -> int = match r {
+    Success { value } => value.count
+    Error { message: _ } => -1
+}
+
+let variant = listGet(args(), 0) ?: ""
+let steps = parseInt(listGet(args(), 1) ?: "0") ?: 0
+let start = State { count: 0, total: 7 }
+print(match variant {
+    "matched" => "${count(matched(Success { value: start }, steps))}"
+    "direct" => "${direct(start, steps).count}"
+    "folded" => match folded(steps) {
+        Success { value } => "${listLength(value)}"
+        Error { message } => message
+    }
+    "shared" => "${shared(Success { value: start }, steps, 0)}"
+    _ => "unknown variant"
+})

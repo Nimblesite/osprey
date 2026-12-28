@@ -1,0 +1,60 @@
+// [MEM-REUSE-FIELD] One step extends a list or a map held in a record.
+// Run as `field <variant> <steps>`.
+type Log = { count: int, items: List<int> }
+type Named = { count: int, items: List<int>, name: string }
+type Index = { count: int, seen: Map<string, int> }
+
+fn twice(n: int) -> int = wrapMul(n, 2)
+
+fn plain(s: Log, n: int) -> Log = match n {
+    0 => s
+    _ => plain(s { count: wrapAdd(s.count, 1), items: listAppend(s.items, n) }, wrapSub(n, 1))
+}
+fn untouched(s: Named, n: int) -> Named = match n {
+    0 => s
+    _ => untouched(s { count: wrapAdd(s.count, 1), items: listAppend(s.items, n) }, wrapSub(n, 1))
+}
+fn called(s: Log, n: int) -> Log = match n {
+    0 => s
+    _ => called(s { count: wrapAdd(s.count, 1), items: listAppend(s.items, twice(n)) }, wrapSub(n, 1))
+}
+fn extend(s: Log, n: int) -> Log = s { count: wrapAdd(s.count, 1), items: listAppend(s.items, n) }
+fn named(s: Log, n: int) -> Log = match n {
+    0 => s
+    _ => named(extend(s, n), wrapSub(n, 1))
+}
+fn folded(n: int) -> Log = foldList(range(0, n) |> toList, Log { count: 0, items: [] }, extend)
+// One key written again and again: the map's nodes are there already.
+fn mapped(s: Index, n: int) -> Index = match n {
+    0 => s
+    _ => mapped(s { count: wrapAdd(s.count, 1), seen: mapSet(s.seen, "key", n) }, wrapSub(n, 1))
+}
+// The shared twin: `before` still holds the old record and its list.
+fn shared(s: Log, n: int, seen: int) -> int = match n {
+    0 => wrapAdd(seen, listLength(s.items))
+    _ => {
+        let before = s
+        let after = extend(s, n)
+        shared(after, wrapSub(n, 1), wrapAdd(seen, wrapSub(listLength(after.items), listLength(before.items))))
+    }
+}
+fn show(s: Log) -> string = "${s.count} ${listLength(s.items)} ${listGet(s.items, 0) ?: -1}"
+
+let variant = listGet(args(), 0) ?: ""
+let steps = parseInt(listGet(args(), 1) ?: "0") ?: 0
+print(match variant {
+    "plain" => show(plain(Log { count: 0, items: [] }, steps))
+    "called" => show(called(Log { count: 0, items: [] }, steps))
+    "named" => show(named(Log { count: 0, items: [] }, steps))
+    "folded" => show(folded(steps))
+    "untouched" => {
+        let done = untouched(Named { count: 0, items: [], name: "kept" }, steps)
+        "${done.count} ${listLength(done.items)} ${done.name}"
+    }
+    "mapped" => {
+        let done = mapped(Index { count: 0, seen: mapSet(Map(), "key", 0) }, steps)
+        "${done.count} ${mapLength(done.seen)} ${mapGet(done.seen, "key") ?: -1}"
+    }
+    "shared" => "${shared(Log { count: 0, items: [] }, steps, 0)}"
+    _ => "unknown variant"
+})

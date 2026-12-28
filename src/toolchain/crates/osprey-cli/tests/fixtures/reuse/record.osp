@@ -1,0 +1,66 @@
+// [MEM-REUSE-RECORD] One step replaces a record; nothing else holds the old one.
+// Run as `record <variant> <steps>`.
+type State = { count: int, total: int }
+type Wide = { count: int, name: string, ratio: float, flag: bool, total: int, tail: string }
+
+fn bump(s: State) -> State = s { count: wrapAdd(s.count, 1) }
+fn bumpGeneric(s) = s { count: wrapAdd(s.count, 1) }
+fn rebuild(s: State) -> State = State { count: wrapAdd(s.count, 1), total: s.total }
+fn bumpWide(s: Wide) -> Wide = s { count: wrapAdd(s.count, 1) }
+fn bumpMatch(s: State) -> State = match s.count > 5 {
+    true => s { count: wrapAdd(s.count, 1) }
+    false => s { count: wrapAdd(s.count, 1), total: wrapAdd(s.total, 1) }
+}
+
+fn named(s: State, n: int) -> State = match n {
+    0 => s
+    _ => named(bump(s), wrapSub(n, 1))
+}
+fn generic(s, n) = match n {
+    0 => s
+    _ => generic(bumpGeneric(s), wrapSub(n, 1))
+}
+fn inlined(s: State, n: int) -> State = match n {
+    0 => s
+    _ => inlined(s { count: wrapAdd(s.count, 1) }, wrapSub(n, 1))
+}
+fn rebuilt(s: State, n: int) -> State = match n {
+    0 => s
+    _ => rebuilt(rebuild(s), wrapSub(n, 1))
+}
+fn matched(s: State, n: int) -> State = match n {
+    0 => s
+    _ => matched(bumpMatch(s), wrapSub(n, 1))
+}
+fn wide(s: Wide, n: int) -> Wide = match n {
+    0 => s
+    _ => wide(bumpWide(s), wrapSub(n, 1))
+}
+// The shared twin: `before` still holds the old record, so each step copies.
+fn shared(s: State, n: int, seen: int) -> int = match n {
+    0 => wrapAdd(seen, s.count)
+    _ => {
+        let before = s
+        let after = bump(s)
+        shared(after, wrapSub(n, 1), wrapAdd(seen, wrapSub(after.count, before.count)))
+    }
+}
+
+fn show(s: State) -> string = "${s.count} ${s.total}"
+
+let variant = listGet(args(), 0) ?: ""
+let steps = parseInt(listGet(args(), 1) ?: "0") ?: 0
+let start = State { count: 0, total: 7 }
+print(match variant {
+    "named" => show(named(start, steps))
+    "generic" => show(generic(start, steps))
+    "inlined" => show(inlined(start, steps))
+    "rebuilt" => show(rebuilt(start, steps))
+    "matched" => show(matched(start, steps))
+    "wide" => {
+        let w = wide(Wide { count: 0, name: "n", ratio: 0.5, flag: true, total: 7, tail: "t" }, steps)
+        "${w.count} ${w.name} ${w.ratio} ${w.flag} ${w.total} ${w.tail}"
+    }
+    "shared" => "${shared(start, steps, 0)}"
+    _ => "unknown variant"
+})

@@ -1,0 +1,35 @@
+// [MEM-REUSE-MAP] One step sets a new key and removes it again; `kept` writes
+// a key the map has. Run as `map <variant> <steps>`.
+fn fresh(m: Map<string, int>, n: int) -> Map<string, int> = match n {
+    0 => m
+    _ => fresh(mapRemove(mapSet(m, "new", n), "new"), wrapSub(n, 1))
+}
+fn kept(m: Map<string, int>, n: int) -> Map<string, int> = match n {
+    0 => m
+    _ => kept(mapSet(m, "b", n), wrapSub(n, 1))
+}
+fn merged(m: Map<string, int>, extra: Map<string, int>, n: int) -> Map<string, int> = match n {
+    0 => m
+    _ => merged(mapMerge(m, extra), extra, wrapSub(n, 1))
+}
+// The shared twin: `before` still holds the old map.
+fn shared(m: Map<string, int>, n: int, seen: int) -> int = match n {
+    0 => wrapAdd(seen, mapLength(m))
+    _ => {
+        let before = m
+        let after = mapSet(m, "b", n)
+        shared(after, wrapSub(n, 1), wrapAdd(seen, wrapSub(mapGet(after, "b") ?: 0, mapGet(before, "b") ?: 0)))
+    }
+}
+fn show(m: Map<string, int>) -> string = "${mapLength(m)} ${mapGet(m, "a") ?: -1} ${mapGet(m, "b") ?: -1} ${mapGet(m, "new") ?: -1}"
+
+let variant = listGet(args(), 0) ?: ""
+let steps = parseInt(listGet(args(), 1) ?: "0") ?: 0
+let start = mapSet(mapSet(mapSet(Map(), "a", 1), "b", 2), "c", 3)
+print(match variant {
+    "fresh" => show(fresh(start, steps))
+    "kept" => show(kept(start, steps))
+    "merged" => show(merged(start, mapSet(Map(), "b", 9), steps))
+    "shared" => "${shared(start, steps, 0)}"
+    _ => "unknown variant"
+})
