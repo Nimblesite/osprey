@@ -4,6 +4,8 @@
 use super::common::{
     fixture, found_out, noticed, run, sign, APPLIED, MEASURE, RUN, SIGNATURES, SUM,
 };
+use super::repo::as_signed;
+use super::signatures::{commit, signed_fixture};
 use std::path::{Path, PathBuf};
 
 const PACKAGE: &str = "src/osprey/packages/tiny";
@@ -172,5 +174,51 @@ fn what_waits_to_generate_code_is_in_no_score_and_no_list() {
     assert!(
         text.contains("Later.lean waits to generate code, so it is in no list"),
         "{text}"
+    );
+}
+
+/// Everything measured, the compiled proofs too, once `change` has happened to the signatures.
+fn compiled(change: impl Fn(&str) -> String) -> String {
+    let repo = signed_fixture();
+    commit(&repo, "session_a", |all| change(all) + "# read again\n");
+    found_out(&repo, RUN);
+    assert!(as_signed(&repo).status.success());
+    let to = repo.join("target/proof/coverage");
+    assert!(std::fs::rename(repo.join("reports"), to).is_ok());
+    table(
+        &repo,
+        &format!("{DONE}compiled proofs\tok\ncompiled breaks\tok\nmeasure compiled\tok\n"),
+    )
+    .0
+}
+
+#[test]
+fn a_proof_of_compiled_code_stands_under_the_score_that_it_is_about() {
+    let text = compiled(str::to_owned);
+    let after = text
+        .split("C runtime, emitted IR:\n")
+        .nth(1)
+        .unwrap_or(&text);
+    // `add` is proven and `unproved` is not. The demo program's theorem is no feature's, so it is in no score.
+    holds(after, "PROVEN      1 of 2 functions, 50.00%");
+    holds(after, "theorems that count: 1 of 1");
+    holds(after, "theorems that count: 0 of 0");
+    assert!(!text.contains("alpha_ok"), "{text}");
+    let once = |all: &str| -> String {
+        let kept = all
+            .lines()
+            .filter(|l| !(l.contains("#add_ok") && l.contains("session_b")));
+        kept.flat_map(|l| [l, "\n"]).collect()
+    };
+    let text = compiled(once);
+    let after = text
+        .split("C runtime, emitted IR:\n")
+        .nth(1)
+        .unwrap_or(&text);
+    holds(after, "PROVEN      0 of 2 functions, 0.00%");
+    holds(after, "theorems that don't: 1 one signature");
+    holds(
+        after,
+        "functions with a proof that doesn't count: 1 only for picked inputs, or not signed",
     );
 }

@@ -32,6 +32,24 @@ fn every_note_says_what_its_proof_file_is() {
     assert_eq!(banner::misfits(&repo()), Ok(Vec::new()));
 }
 
+#[test]
+fn a_note_that_does_not_fit_its_proof_file_is_named() {
+    let repo = whole_repo_fixture();
+    let proofs = "src/toolchain/benchmarks/proof/tools/RuntimeProofs.lean";
+    let text = fs::read_to_string(repo.join(proofs)).unwrap_or_default();
+    let note = "/- ⚠️⚠️⚠️ CONSTRUCTED, NOT YET PROVEN ⚠️⚠️⚠️ -/\n";
+    assert!(fs::write(repo.join(proofs), format!("{note}{text}")).is_ok());
+    let misfits = banner::misfits(&repo).unwrap_or_default();
+    assert_eq!(misfits.len(), 1, "{misfits:?}");
+    // Its proofs are about emitted IR, and the note says that they are about a source.
+    assert!(
+        misfits
+            .iter()
+            .all(|m| m.starts_with(proofs) && m.contains("CONSTRUCTED, NOT YET PROVEN")),
+        "{misfits:?}"
+    );
+}
+
 /// Every function of the runtime archives in the score tool's own table.
 fn listed() -> Vec<String> {
     let table = fs::read_to_string(repo().join("scripts/proof/compiled-proofs.txt"));
@@ -311,7 +329,7 @@ pub(crate) fn whole_repo(repo: &Path) -> Output {
 }
 
 /// Measures `repo` with its evidence signed as it is.
-fn as_signed(repo: &Path) -> Output {
+pub(super) fn as_signed(repo: &Path) -> Output {
     run(
         MEASURE,
         repo,

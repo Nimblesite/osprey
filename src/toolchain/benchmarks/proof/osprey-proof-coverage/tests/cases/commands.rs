@@ -10,7 +10,8 @@ use std::path::Path;
 const CRATE: &str = "src/toolchain/crates/demo";
 const RUNTIME: &str = "src/toolchain/compiler/runtime";
 /// The compiler's own source of LLVM IR.
-const SUM: &str = include_str!("../../../../../crates/osprey-codegen/src/arithmetic/checked_math.lean");
+const SUM: &str =
+    include_str!("../../../../../crates/osprey-codegen/src/arithmetic/checked_math.lean");
 const WORDS: &str = "namespace demo.Words
 /-- One more. -/
 def nextWord (a : Int64) : Int64 := a + 1
@@ -62,8 +63,14 @@ fn built() -> std::path::PathBuf {
         ("scripts/proof/compiled-proofs.txt", ""),
         ("scripts/proof/proof-guard/manifest.txt", &manifest),
         ("target/proof/run", "run 7\n"),
-        ("src/toolchain/Cargo.toml", "[workspace]\nmembers = [\"crates/demo\"]\n"),
-        (&format!("{CRATE}/Cargo.toml"), "[package]\nname = \"demo\"\n"),
+        (
+            "src/toolchain/Cargo.toml",
+            "[workspace]\nmembers = [\"crates/demo\"]\n",
+        ),
+        (
+            &format!("{CRATE}/Cargo.toml"),
+            "[package]\nname = \"demo\"\n",
+        ),
         (&format!("{CRATE}/src/lib.rs"), LIB),
         (&format!("{CRATE}/src/checked_math.lean"), SUM),
         (&format!("{CRATE}/src/words.lean"), WORDS),
@@ -73,8 +80,14 @@ fn built() -> std::path::PathBuf {
             &format!("{RUNTIME}/core.c"),
             "long limit(long a) {\n  return demo_rules_capped(a);\n}\n",
         ),
-        ("src/osprey/packages/tiny/src/tiny.ospml", "module Tiny\n    one = 1\n"),
-        ("src/toolchain/vscode-extension/client/src/a.ts", "export {};\n"),
+        (
+            "src/osprey/packages/tiny/src/tiny.ospml",
+            "module Tiny\n    one = 1\n",
+        ),
+        (
+            "src/toolchain/vscode-extension/client/src/a.ts",
+            "export {};\n",
+        ),
         ("out/old.json", "from an earlier run"),
     ])
 }
@@ -198,9 +211,19 @@ fn hashes_follow_the_code_and_not_its_comments() {
         rows.map(Iterator::collect).collect()
     };
     let first = hashes();
-    let names: Vec<&str> = first.iter().filter_map(|r| r.first()).map(String::as_str).collect();
+    let names: Vec<&str> = first
+        .iter()
+        .filter_map(|r| r.first())
+        .map(String::as_str)
+        .collect();
     assert_eq!(names, [proof.to_owned(), format!("{proof}#more")]);
-    assert!(first.iter().flat_map(|r| r.iter().skip(2)).all(|h| h.len() == 40), "{first:?}");
+    assert!(
+        first
+            .iter()
+            .flat_map(|r| r.iter().skip(2))
+            .all(|h| h.len() == 40),
+        "{first:?}"
+    );
     let code = |repo: &Path| said(repo, &["code-hash", &source]);
     let before = code(&repo);
     edit(&repo, &source, |t| t.replace("One more", "Another"));
