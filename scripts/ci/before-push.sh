@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The quick checks that catch most red pushes, about two minutes: make before-push. CI runs each of them whole.
+# The quick checks that catch most red pushes, two to four minutes: make before-push. CI runs each of them whole.
 # SINCE is the commit to compare with (default: the pushed branch), OSPREY_BIN the compiler.
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 1
@@ -16,8 +16,13 @@ thresholds() { node --test scripts/ci/verify-threshold-ratchet.test.mjs && pytho
 programs() {
   CHECK_SINCE=$since "$OSPREY_BIN" scripts/ci/check-programs.py --run --quiet --no-warnings | awk '{ print; last = $0 } END { exit last !~ / 0 failed$/ }'
 }
+# The programs that must fail, with their messages, and each program beside its twins in other flavors.
+corpus() {
+  if git diff --quiet "$since" -- src/toolchain/crates src/osprey; then echo "no compiler or program changed"; return; fi
+  cargo test --manifest-path src/toolchain/Cargo.toml --release -p osprey-cli --test examples_compile --test cross_flavor_ir_equiv --no-fail-fast
+}
 
-checks=(format planted guard thresholds programs)
+checks=(format planted guard thresholds programs corpus)
 declare -A running
 for check in "${checks[@]}"; do "$check" > "$logs/$check.log" 2>&1 & running[$check]=$!; done
 failed=0
