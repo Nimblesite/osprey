@@ -94,7 +94,7 @@ done
 for name in let_go_immortal hold_immortal; do
   spawn export_and_replay EmittedArcCount "$name" "none"
 done
-for name in let_go_shared hold_counted only_the_last_drop_reclaims an_extra_hold_changes_nothing; do
+for name in let_go_shared hold_counted owners_are_counted; do
   spawn export_and_replay EmittedArcCount "$name" "propext"
 done
 # The counters, for every word and every order of calls.

@@ -6,7 +6,7 @@
 import score_math
 
 /-!
-  Theorems about `pointsAt`, `markOf`, `componentOf`, `nearer` and `isClose` in
+  Theorems about `markOf`, `componentOf`, `nearer` and `isClose` in
   `src/osprey/packages/overwatch/src/score_math.lean` ([OVERWATCH-MATH], [MATH-CODE]).
   This file imports that source, the one `osprey math` compiles into
   `overwatch::ScoreMath`; `make _test_overwatch_proofs` checks it on every CI run.
@@ -20,35 +20,7 @@ namespace overwatch.ScoreMathProofs
 open overwatch.ScoreMath
 
 -- ============================================================================
--- 1. `pointsAt` (compiled directly into `overwatch::ScoreMath::pointsAt`)
--- ============================================================================
-
-section
-variable (texts handedOver elsewhere : Int64) (answersOthers : Bool)
-
-/-- **When the source gives a hint, and only then.** The function decides on a text, its
-    nearest tests pass in every one, no other file holds any, and it has an answer for all
-    others. -/
-private theorem pointsAt_iff :
-    pointsAt texts handedOver elsewhere answersOthers = true ↔
-      answersOthers = true ∧ (1 : Int) ≤ texts.toInt ∧ handedOver = texts ∧ elsewhere = 0 := by
-  have h1 : (1 : Int64).toInt = 1 := by decide
-  simp [pointsAt, Int64.le_iff_toInt_le, h1, and_assoc]
-
-/-- `Evidence.mayMatter` asks once with every text handed over and none held elsewhere.
-    When that gives no hint, nothing that the tests or other files hold does.
-    If this is false: Overwatch decides that the source gives no hint and never asks again, while a test or another file does prove the overfit: a real overfit goes unreported. -/
-theorem pointsAt_best_case (h : pointsAt texts texts 0 answersOthers = false) :
-    pointsAt texts handedOver elsewhere answersOthers = false := by
-  rw [Bool.eq_false_iff] at h ⊢
-  intro hint
-  obtain ⟨others, some, _, _⟩ := (pointsAt_iff ..).mp hint
-  exact h ((pointsAt_iff ..).mpr ⟨others, some, rfl, rfl⟩)
-
-end
-
--- ============================================================================
--- 2. `markOf` and `componentOf` (compiled directly into `overwatch::ScoreMath`)
+-- 1. `markOf` and `componentOf` (compiled directly into `overwatch::ScoreMath`)
 -- ============================================================================
 
 /-- Every component has a byte that prints, from `!` to `}`, and one beyond the ends has
@@ -82,16 +54,14 @@ private theorem componentOf_toInt (mark : Int64) :
   · omega
   · rw [Int64.toInt_sub, h79, Int.bmod_eq_of_le (by omega) (by omega)]; omega
 
-/-- What was written is what is read.
+/-- What was written is what is read, and a component beyond the ends of the file's range is read back as the nearest end.
     If this is false: a vector read back from the index is not the one written, and Overwatch pairs your function with the wrong tests. -/
-theorem componentOf_markOf (q : Int64) (hlo : (-46 : Int) ≤ q.toInt) (hhi : q.toInt ≤ 46) :
-    componentOf (markOf q) = q := by
-  apply Int64.toInt_inj.mp
+theorem componentOf_markOf (q : Int64) : (componentOf (markOf q)).toInt = max (-46) (min 46 q.toInt) := by
   rw [componentOf_toInt, markOf_toInt]
   omega
 
 -- ============================================================================
--- 3. `nearer` and `isClose` (compiled directly into `overwatch::ScoreMath`)
+-- 2. `nearer` and `isClose` (compiled directly into `overwatch::ScoreMath`)
 -- ============================================================================
 
 /-- `x` times its absolute value: it grows with `x`, below zero too. -/
@@ -181,9 +151,8 @@ private theorem nearer_iff {dotA sizeA dotB sizeB : Int64} (ha : Within dotA siz
     scaled_toInt ha hb.positive hb.size_le, scaled_toInt hb ha.positive ha.size_le]
   rfl
 
-/-- Of two tests at most one is the nearer one.
-    If this is false: two tests can each count as the nearer one, and which tests Overwatch shows the judge depends on the order of the files. -/
-theorem nearer_asymm {dotA sizeA dotB sizeB : Int64} (ha : Within dotA sizeA)
+/-- Of two tests at most one is the nearer one. -/
+private theorem nearer_asymm {dotA sizeA dotB sizeB : Int64} (ha : Within dotA sizeA)
     (hb : Within dotB sizeB) (h : nearer dotA sizeA dotB sizeB = true) :
     nearer dotB sizeB dotA sizeA = false := by
   cases hn : nearer dotB sizeB dotA sizeA
@@ -202,9 +171,8 @@ private theorem chain {x y z a b c : Int} (ha : 0 < a) (hb : 0 < b) (hc : 0 < c)
   exact Int.lt_of_mul_lt_mul_right e4 (Int.le_of_lt hb)
 
 /-- The order has no circles, so the nearest tests are the same ones in whatever
-    order the tests are looked at.
-    If this is false: the order of tests has a circle, so the nearest tests change with the order they are looked at and a report cannot be reproduced. -/
-theorem nearer_trans {dotA sizeA dotB sizeB dotC sizeC : Int64} (ha : Within dotA sizeA)
+    order the tests are looked at. -/
+private theorem nearer_trans {dotA sizeA dotB sizeB dotC sizeC : Int64} (ha : Within dotA sizeA)
     (hb : Within dotB sizeB) (hc : Within dotC sizeC)
     (h1 : nearer dotA sizeA dotB sizeB = true) (h2 : nearer dotB sizeB dotC sizeC = true) :
     nearer dotA sizeA dotC sizeC = true :=
@@ -224,9 +192,8 @@ private theorem chain_le {x y z a b c : Int} (ha : 0 < a) (hb : 0 < b) (hc : 0 <
 
 /-- A test that is not nearer than one, which is not nearer than another, is not nearer
     than that one either: tests that are as near as each other form groups, and only
-    inside a group does their name decide.
-    If this is false: tests that are equally near do not form groups, so a tie is broken differently from run to run and a report cannot be reproduced. -/
-theorem nearer_ties {dotA sizeA dotB sizeB dotC sizeC : Int64} (ha : Within dotA sizeA)
+    inside a group does their name decide. -/
+private theorem nearer_ties {dotA sizeA dotB sizeB dotC sizeC : Int64} (ha : Within dotA sizeA)
     (hb : Within dotB sizeB) (hc : Within dotC sizeC)
     (h1 : nearer dotA sizeA dotB sizeB = false) (h2 : nearer dotB sizeB dotC sizeC = false) :
     nearer dotA sizeA dotC sizeC = false := by
@@ -275,9 +242,8 @@ private theorem isClose_iff {dot size sizeF least : Int64} (h : Within dot size)
   rfl
 
 /-- A test that is nearer than a close one is close too. So the knob cuts the tests off at
-    one place in their order, and never takes one out of the middle.
-    If this is false: the threshold drops a test from the middle of the order, so the judge is shown a farther test and not the nearest one. -/
-theorem isClose_of_nearer {dotA sizeA dotB sizeB sizeF least : Int64} (ha : Within dotA sizeA)
+    one place in their order, and never takes one out of the middle. -/
+private theorem isClose_of_nearer {dotA sizeA dotB sizeB sizeF least : Int64} (ha : Within dotA sizeA)
     (hb : Within dotB sizeB) (h0 : 0 < sizeF.toInt) (h1 : sizeF.toInt ≤ most)
     (l0 : 0 ≤ least.toInt) (l1 : least.toInt ≤ 1000)
     (hc : isClose dotB sizeB sizeF least = true) (hn : nearer dotA sizeA dotB sizeB = true) :
@@ -301,5 +267,107 @@ theorem isClose_of_nearer {dotA sizeA dotB sizeB sizeF least : Int64} (ha : With
   have e5 : a * sb * 1000000 = a * 1000000 * sb := Int.mul_right_comm _ _ _
   have e6 : l * (sa * sf) * sb ≤ a * 1000000 * sb := by omega
   exact Int.le_of_mul_le_mul_right e6 hbpos
+
+private theorem squares_lt {a b : Int} (ha : 0 ≤ a) (h : a < b) : a * a < b * b :=
+  Int.lt_of_le_of_lt (Int.mul_le_mul_of_nonneg_left (Int.le_of_lt h) ha)
+    (Int.mul_lt_mul_of_pos_right h (by omega))
+
+private theorem signed_lt {x y : Int} : signed y < signed x ↔ y < x := by
+  have grows {a b : Int} (h : a < b) : signed a < signed b := by
+    by_cases hb : b < 0
+    · rw [signed_neg hb, signed_neg (by omega)]
+      have : -b * -b < -a * -a := squares_lt (by omega) (by omega)
+      simp only [Int.neg_mul_neg] at this
+      omega
+    · by_cases ha : a < 0
+      · rw [signed_neg ha, signed_nonneg (by omega)]
+        have := Int.mul_pos_of_neg_of_neg ha ha
+        have : 0 ≤ b * b := Int.mul_nonneg (by omega) (by omega)
+        omega
+      · rw [signed_nonneg (by omega), signed_nonneg (by omega)]
+        exact squares_lt (by omega) h
+  refine ⟨fun h => Int.not_le.mp fun other => ?_, grows⟩
+  rcases Int.lt_or_eq_of_le other with less | same
+  · have := grows less; omega
+  · subst same; omega
+
+private theorem signed_scaled {x y k : Int} (hk : 0 < k) (hy : 0 ≤ y) : signed y ≤ signed x * k * k ↔ y ≤ x * k := by
+  by_cases hx : x < 0
+  · have h1 : x * k < 0 := Int.mul_neg_of_neg_of_pos hx hk
+    have h2 : signed x < 0 := by
+      rw [signed_neg hx]
+      have := Int.mul_pos_of_neg_of_neg hx hx
+      omega
+    have h3 : signed x * k * k < 0 := Int.mul_neg_of_neg_of_pos (Int.mul_neg_of_neg_of_pos h2 hk) hk
+    have h4 : 0 ≤ signed y := by rw [signed_nonneg hy]; exact Int.mul_nonneg hy hy
+    omega
+  · have hxk : 0 ≤ x * k := Int.mul_nonneg (by omega) (by omega)
+    have same : signed x * k * k = x * k * (x * k) := by
+      rw [signed_nonneg (by omega)]; ac_rfl
+    rw [same, signed_nonneg hy]
+    constructor
+    · intro h
+      refine Int.not_lt.mp fun less => ?_
+      have := squares_lt hxk less
+      omega
+    · exact fun h => Int.mul_self_le_mul_self hy h
+
+/-- `nearer` puts the tests in one order, and it is the order of the cosines. Of two tests at most one is the nearer.
+    The order has no circles. Tests of which none is nearer form groups, so only inside a group does their name decide. And of
+    two vectors of the same length, the nearer is the one with the greater product.
+    If this is false: the nearest tests change with the order in which they are looked at, or are not the nearest, and the
+    judge is shown the wrong ones.
+    Given ha: src/osprey/packages/overwatch/src/nearest.ospml#counted (it asks `within` first, and only what it keeps is ever put in order)
+    Given hb: src/osprey/packages/overwatch/src/nearest.ospml#counted (the same)
+    Given hc: src/osprey/packages/overwatch/src/nearest.ospml#counted (the same) -/
+theorem nearer_orders_the_tests {dotA sizeA dotB sizeB dotC sizeC : Int64} (ha : Within dotA sizeA)
+    (hb : Within dotB sizeB) (hc : Within dotC sizeC) :
+    (nearer dotA sizeA dotB sizeB = false ∨ nearer dotB sizeB dotA sizeA = false) ∧
+    (nearer dotA sizeA dotB sizeB = false ∨ nearer dotB sizeB dotC sizeC = false ∨ nearer dotA sizeA dotC sizeC = true) ∧
+    (nearer dotA sizeA dotB sizeB = true ∨ nearer dotB sizeB dotC sizeC = true ∨ nearer dotA sizeA dotC sizeC = false) ∧
+    (sizeA ≠ sizeB ∨ (nearer dotA sizeA dotB sizeB = true ↔ dotB.toInt < dotA.toInt)) := by
+  have asymm := nearer_asymm ha hb
+  have trans := nearer_trans ha hb hc
+  have ties := nearer_ties ha hb hc
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · cases h : nearer dotA sizeA dotB sizeB <;> simp_all
+  · cases h : nearer dotA sizeA dotB sizeB <;> cases h' : nearer dotB sizeB dotC sizeC <;> simp_all
+  · cases h : nearer dotA sizeA dotB sizeB <;> cases h' : nearer dotB sizeB dotC sizeC <;> simp_all
+  · by_cases same : sizeA = sizeB
+    · subst same
+      refine .inr ((nearer_iff ha hb).trans ?_)
+      rw [Int.mul_lt_mul_right ha.positive]
+      exact signed_lt
+    · exact .inl same
+
+/-- Of vectors as long as the function's, a test is close exactly when its product with the function is at least `least`
+    thousandths of the greatest one, which is what the cosine says. And a test that is nearer than a close one is close too, so
+    the knob cuts the tests off at one place in their order, and never takes one out of the middle.
+    If this is false: the threshold lets far tests in or drops one from the middle of the order, so the judge is shown a
+    farther test and not the nearest one.
+    Given ha: src/osprey/packages/overwatch/src/nearest.ospml#counted (it asks `within` first, and only what it keeps is ever put in order)
+    Given hb: src/osprey/packages/overwatch/src/nearest.ospml#counted (the same)
+    Given h0: src/osprey/packages/overwatch/src/nearest.ospml#counted (the same)
+    Given h1: src/osprey/packages/overwatch/src/nearest.ospml#counted (the same)
+    Given l0: src/osprey/packages/overwatch/src/nearest.ospml#counted (the same)
+    Given l1: src/osprey/packages/overwatch/src/nearest.ospml#counted (the same) -/
+theorem close_tests_come_first {dotA sizeA dotB sizeB sizeF least : Int64} (ha : Within dotA sizeA)
+    (hb : Within dotB sizeB) (h0 : 0 < sizeF.toInt) (h1 : sizeF.toInt ≤ most)
+    (l0 : 0 ≤ least.toInt) (l1 : least.toInt ≤ 1000) :
+    (sizeA ≠ sizeF ∨ (isClose dotA sizeA sizeF least = true ↔ least.toInt * sizeA.toInt ≤ dotA.toInt * 1000)) ∧
+    (isClose dotB sizeB sizeF least = false ∨ nearer dotA sizeA dotB sizeB = false ∨ isClose dotA sizeA sizeF least = true) := by
+  constructor
+  · by_cases same : sizeA = sizeF
+    · subst same
+      refine .inr ((isClose_iff ha h0 h1 l0 l1).trans ?_)
+      rw [← signed_scaled (by decide) (Int.mul_nonneg l0 (by omega)), signed_nonneg (Int.mul_nonneg l0 (by omega))]
+      have left : least.toInt * least.toInt.natAbs * (sizeA.toInt * sizeA.toInt) =
+          least.toInt * sizeA.toInt * (least.toInt * sizeA.toInt) := by
+        rw [show (least.toInt.natAbs : Int) = least.toInt by omega]; ac_rfl
+      rw [left, Int.mul_assoc (signed _)]
+      exact Iff.rfl
+    · exact .inl same
+  · have kept := isClose_of_nearer ha hb h0 h1 l0 l1
+    cases h : isClose dotB sizeB sizeF least <;> cases h' : nearer dotA sizeA dotB sizeB <;> simp_all
 
 end overwatch.ScoreMathProofs

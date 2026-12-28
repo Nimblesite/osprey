@@ -1,11 +1,8 @@
 /- [IR-LEAN-LIST-RULES] [MEM-OWNERSHIP-STATIC-SHARING] (#617)
    What the compiled C of the List<T> ownership decisions in
    `src/toolchain/compiler/runtime/list_runtime.c` (`list_rules.h`, generated into
-   `list_rules_gen.h` from `list_rules.lean`) can never answer, for every 64-bit word and every flag:
-   - after a share no owner is left that may write a tail, a spine or a front;
-   - an append that shares its root hands out no right to write the spine;
-   - a prepend that shares its tail hands out no right to write that tail, from either end;
-   - no prepend to a list with elements hands out a right to write the spine, which it always shares.
+   `list_rules_gen.h` from `list_rules.lean`) answer, for every 64-bit word and every flag: exactly when the list that an append or a prepend made may write its tail, its
+   front or its spine in place, and that it may write none of them once it is shared.
 
    `EmittedListRt` is generated on every run by `scripts/proof/list-rules-ir-lean.sh`
    from clang-compiled LLVM IR of `list_runtime.c` via `ir_lean`.
@@ -46,16 +43,6 @@ private theorem can_fill_tail_exact
                    intLt (asSigned 64 tailCount) (asSigned 64 32))) := by
   run_leaf []
 
-/-- SHARED (0) and FRONT-only (1) headers can NEVER mutate `l->tail` in place, for any `tailCount`. -/
-private theorem shared_or_front_never_fills_tail
-    (sameMade sameKind notBytes : Bool) (tailCount : Int) :
-    run EmittedListRt.«osp_list_can_fill_tail»
-        [flag sameMade, flag sameKind, flag notBytes, .int 0, .int tailCount] = .ok (.int 0) ∧
-    run EmittedListRt.«osp_list_can_fill_tail»
-        [flag sameMade, flag sameKind, flag notBytes, .int 1, .int tailCount] = .ok (.int 0) := by
-  constructor <;> rw [can_fill_tail_exact] <;>
-    cases sameMade <;> cases sameKind <;> cases notBytes <;> rfl
-
 /-! ### `osp_list_can_append_chunk` -/
 
 /-- Exact characterization of `osp_list_can_append_chunk` over ALL flags and ALL 64-bit ints. -/
@@ -67,108 +54,97 @@ private theorem can_append_chunk_exact (sameMade sameKind notBytes : Bool) (own 
                    intEq (asSigned 64 tailCount) 32)) := by
   run_leaf []
 
-/-- Neither SHARED (0), FRONT (1), nor TAIL-only (2) may ever mutate the trie spine without RC. -/
-private theorem non_spine_never_appends_chunk (sameMade sameKind notBytes : Bool) (tailCount : Int) :
-    run EmittedListRt.«osp_list_can_append_chunk»
-        [flag sameMade, flag sameKind, flag notBytes, .int 0, .int tailCount] = .ok (.int 0) ∧
-    run EmittedListRt.«osp_list_can_append_chunk»
-        [flag sameMade, flag sameKind, flag notBytes, .int 1, .int tailCount] = .ok (.int 0) ∧
-    run EmittedListRt.«osp_list_can_append_chunk»
-        [flag sameMade, flag sameKind, flag notBytes, .int 2, .int tailCount] = .ok (.int 0) := by
-  refine ⟨?_, ?_, ?_⟩ <;> rw [can_append_chunk_exact] <;>
-    cases sameMade <;> cases sameKind <;> cases notBytes <;> rfl
+/-! ### What a list that was just made may do -/
 
-/-! ### `osp_list_can_fill_front` -/
+private theorem own_after_append_exact (wasEmpty tailFull : Bool) :
+    run EmittedListRt.«osp_list_own_after_append» [flag wasEmpty, flag tailFull] =
+      .ok (.int (if wasEmpty || tailFull then 3 else 2)) := by
+  cases wasEmpty <;> cases tailFull <;> kernel_rfl
 
-/-- A SHARED (0) header can NEVER fill front in place, whether targeting front or tail. -/
-private theorem shared_never_fills_front (sameMade sameKind notBytes hasFrontRoom frontIsTail : Bool) :
-    run EmittedListRt.«osp_list_can_fill_front»
-        [flag sameMade, flag sameKind, flag notBytes, .int 0, flag hasFrontRoom, flag frontIsTail]
-      = .ok (.int 0) := by
-  cases sameMade <;> cases sameKind <;> cases notBytes <;>
-    cases hasFrontRoom <;> cases frontIsTail <;> kernel_rfl
+private theorem own_after_prepend_exact (wasEmpty intoTail : Bool) :
+    run EmittedListRt.«osp_list_own_after_prepend» [flag wasEmpty, flag intoTail] =
+      .ok (.int (if wasEmpty then 3 else if intoTail then 2 else 1)) := by
+  cases wasEmpty <;> cases intoTail <;> kernel_rfl
 
-/-! ### End-to-end composed transitions -/
-
-/-- Once a list is shared, no in-place write of its tail, spine or front is allowed any more.
-    If false: one holder of a list appends to it, and every other holder's list changes as well. -/
-theorem share_revokes_all_writes
-    (own tailCount : Int) (sameMade sameKind notBytes hasFrontRoom frontIsTail : Bool) :
+/-- What the list that an append made may do in place, for every tail count. Its next append fills a slot of the tail while
+    there is one, and hangs a full tail in the tree only when the append made the whole spine: it started the list, or it
+    hung a tail itself. Neither happens for a list of another maker or another kind, or for bytes, and neither once the
+    list is shared.
+    If false: an append writes past the tail, or into a tail or a root that an older list still reads, and that list
+    changes; or a loop that appends to its own list copies a leaf for every element. -/
+theorem append_rights (sameMade sameKind notBytes wasEmpty tailFull : Bool) (tailCount : Int) :
     (do
-      let shared ← run EmittedListRt.«osp_list_own_after_share» [.int own]
-      let t ← run EmittedListRt.«osp_list_can_fill_tail»
+      let own ← run EmittedListRt.«osp_list_own_after_append» [flag wasEmpty, flag tailFull]
+      let fill ← run EmittedListRt.«osp_list_can_fill_tail»
+        [flag sameMade, flag sameKind, flag notBytes, own, .int tailCount]
+      let hang ← run EmittedListRt.«osp_list_can_append_chunk»
+        [flag sameMade, flag sameKind, flag notBytes, own, .int tailCount]
+      let shared ← run EmittedListRt.«osp_list_own_after_share» [own]
+      let sharedFill ← run EmittedListRt.«osp_list_can_fill_tail»
         [flag sameMade, flag sameKind, flag notBytes, shared, .int tailCount]
-      let c ← run EmittedListRt.«osp_list_can_append_chunk»
+      let sharedHang ← run EmittedListRt.«osp_list_can_append_chunk»
         [flag sameMade, flag sameKind, flag notBytes, shared, .int tailCount]
-      let f ← run EmittedListRt.«osp_list_can_fill_front»
-        [flag sameMade, flag sameKind, flag notBytes, shared, flag hasFrontRoom, flag frontIsTail]
-      pure (t, c, f))
-      = .ok (.int 0, .int 0, .int 0) := by
-  rw [own_after_share_exact]
+      pure (fill, hang, sharedFill, sharedHang))
+      = .ok (flag (sameMade && sameKind && notBytes && intLt (asSigned 64 tailCount) 32),
+          flag (sameMade && sameKind && notBytes && (wasEmpty || tailFull) && intEq (asSigned 64 tailCount) 32),
+          .int 0, .int 0) := by
+  rw [own_after_append_exact]
   dsimp only [Bind.bind, Except.bind]
-  rw [(shared_or_front_never_fills_tail sameMade sameKind notBytes tailCount).1]
-  dsimp only [Bind.bind, Except.bind]
-  rw [(non_spine_never_appends_chunk sameMade sameKind notBytes tailCount).1]
-  dsimp only [Bind.bind, Except.bind]
-  rw [shared_never_fills_front]
-  kernel_rfl
+  rw [can_fill_tail_exact, can_append_chunk_exact, own_after_share_exact]
+  dsimp only
+  rw [can_fill_tail_exact, can_append_chunk_exact, show asSigned 64 32 = 32 from by kernel_rfl]
+  cases sameMade <;> cases sameKind <;> cases notBytes <;> cases wasEmpty <;> cases tailFull <;> rfl
 
-/-- Partial-tail `append_of` shares `root`, so its output can NEVER authorize `append_chunk`.
-    If false: a later append writes a chunk into the root that the older list still reads, and that list changes. -/
-theorem append_partial_never_grants_spine
-    (sameMade sameKind notBytes : Bool) (tailCount : Int) :
+private theorem fill_front_exact (sameMade sameKind notBytes hasRoom wasEmpty intoTail : Bool) :
     (do
-      let own ← run EmittedListRt.«osp_list_own_after_append» [flag false, flag false]
-      run EmittedListRt.«osp_list_can_append_chunk»
-        [flag sameMade, flag sameKind, flag notBytes, own, .int tailCount])
-      = .ok (.int 0) := by
-  have hown : run EmittedListRt.«osp_list_own_after_append» [flag false, flag false] = .ok (.int 2) := by
+      let own ← run EmittedListRt.«osp_list_own_after_prepend» [flag wasEmpty, flag intoTail]
+      let made ← run EmittedListRt.«osp_list_can_fill_front»
+        [flag sameMade, flag sameKind, flag notBytes, own, flag hasRoom, flag (wasEmpty || intoTail)]
+      let other ← run EmittedListRt.«osp_list_can_fill_front»
+        [flag sameMade, flag sameKind, flag notBytes, own, flag hasRoom, flag !(wasEmpty || intoTail)]
+      let shared ← run EmittedListRt.«osp_list_own_after_share» [own]
+      let front ← run EmittedListRt.«osp_list_can_fill_front»
+        [flag sameMade, flag sameKind, flag notBytes, shared, flag hasRoom, flag false]
+      let tail ← run EmittedListRt.«osp_list_can_fill_front»
+        [flag sameMade, flag sameKind, flag notBytes, shared, flag hasRoom, flag true]
+      pure (made, other, front, tail))
+      = .ok (flag (sameMade && sameKind && notBytes && hasRoom), .int 0, .int 0, .int 0) := by
+  cases sameMade <;> cases sameKind <;> cases notBytes <;> cases hasRoom <;> cases wasEmpty <;> cases intoTail <;>
     kernel_rfl
-  rw [hown]
-  dsimp only [Bind.bind, Except.bind]
-  exact (non_spine_never_appends_chunk sameMade sameKind notBytes tailCount).2.2
 
-/-- No prepend to a list with elements in it hands out the right to hang a chunk in the tree, wherever the element went,
-    because `prepend_covered` gives the new list the old list's root.
-    If false: a later append writes a chunk into the root that the older list still reads, and that list changes. -/
-theorem prepend_never_grants_spine (intoTail sameMade sameKind notBytes : Bool) (tailCount : Int) :
+/-- What the list that a prepend made may do in place. It fills the leaf that the prepend made, front or tail, while that
+    has room, and never the other leaf. A prepend that started the list made its one leaf, the tail. Only that one may hang
+    a full tail in the tree, because any other shares the old list's root. Once the list is shared its front and its tail
+    are filled no more.
+    If false: a later prepend or append writes into a leaf or a root that an older list still reads, and that list changes;
+    or building a list from its front copies a leaf for every element. -/
+theorem prepend_rights (sameMade sameKind notBytes hasRoom wasEmpty intoTail : Bool) (tailCount : Int) :
     (do
-      let own ← run EmittedListRt.«osp_list_own_after_prepend» [flag false, flag intoTail]
-      run EmittedListRt.«osp_list_can_append_chunk»
-        [flag sameMade, flag sameKind, flag notBytes, own, .int tailCount])
-      = .ok (.int 0) := by
-  have hown : run EmittedListRt.«osp_list_own_after_prepend» [flag false, flag intoTail] =
-      .ok (.int (if intoTail then 2 else 1)) := by
-    cases intoTail <;> kernel_rfl
-  rw [hown]
+      let own ← run EmittedListRt.«osp_list_own_after_prepend» [flag wasEmpty, flag intoTail]
+      let made ← run EmittedListRt.«osp_list_can_fill_front»
+        [flag sameMade, flag sameKind, flag notBytes, own, flag hasRoom, flag (wasEmpty || intoTail)]
+      let other ← run EmittedListRt.«osp_list_can_fill_front»
+        [flag sameMade, flag sameKind, flag notBytes, own, flag hasRoom, flag !(wasEmpty || intoTail)]
+      let shared ← run EmittedListRt.«osp_list_own_after_share» [own]
+      let front ← run EmittedListRt.«osp_list_can_fill_front»
+        [flag sameMade, flag sameKind, flag notBytes, shared, flag hasRoom, flag false]
+      let tail ← run EmittedListRt.«osp_list_can_fill_front»
+        [flag sameMade, flag sameKind, flag notBytes, shared, flag hasRoom, flag true]
+      pure (made, other, front, tail))
+      = .ok (flag (sameMade && sameKind && notBytes && hasRoom), .int 0, .int 0, .int 0) ∧
+    (do
+      let own ← run EmittedListRt.«osp_list_own_after_prepend» [flag wasEmpty, flag intoTail]
+      let fill ← run EmittedListRt.«osp_list_can_fill_tail»
+        [flag sameMade, flag sameKind, flag notBytes, own, .int tailCount]
+      let hang ← run EmittedListRt.«osp_list_can_append_chunk»
+        [flag sameMade, flag sameKind, flag notBytes, own, .int tailCount]
+      pure (fill, hang))
+      = .ok (flag (sameMade && sameKind && notBytes && (wasEmpty || intoTail) && intLt (asSigned 64 tailCount) 32),
+          flag (sameMade && sameKind && notBytes && wasEmpty && intEq (asSigned 64 tailCount) 32)) := by
+  refine ⟨fill_front_exact .., ?_⟩
+  rw [own_after_prepend_exact]
   dsimp only [Bind.bind, Except.bind]
-  cases intoTail
-  · exact (non_spine_never_appends_chunk sameMade sameKind notBytes tailCount).2.1
-  · exact (non_spine_never_appends_chunk sameMade sameKind notBytes tailCount).2.2
-
-/-- Front-chunk `prepend_of` shares `tail`, so its output can NEVER authorize a prepend into that tail.
-    If false: a later prepend writes into the tail that the older list still reads, and that list changes. -/
-theorem prepend_front_never_grants_tail_front
-    (sameMade sameKind notBytes hasFrontRoom : Bool) :
-    (do
-      let own ← run EmittedListRt.«osp_list_own_after_prepend» [flag false, flag false]
-      run EmittedListRt.«osp_list_can_fill_front»
-        [flag sameMade, flag sameKind, flag notBytes, own, flag hasFrontRoom, flag true])
-      = .ok (.int 0) := by
-  cases sameMade <;> cases sameKind <;> cases notBytes <;> cases hasFrontRoom <;> kernel_rfl
-
-/-- Nor can it authorize an append into that tail, however many slots the tail has.
-    If false: a later append writes into the tail that the older list still reads, and that list changes. -/
-theorem prepend_front_never_fills_tail (sameMade sameKind notBytes : Bool) (tailCount : Int) :
-    (do
-      let own ← run EmittedListRt.«osp_list_own_after_prepend» [flag false, flag false]
-      run EmittedListRt.«osp_list_can_fill_tail»
-        [flag sameMade, flag sameKind, flag notBytes, own, .int tailCount])
-      = .ok (.int 0) := by
-  have hown : run EmittedListRt.«osp_list_own_after_prepend» [flag false, flag false] = .ok (.int 1) := by
-    kernel_rfl
-  rw [hown]
-  dsimp only [Bind.bind, Except.bind]
-  exact (shared_or_front_never_fills_tail sameMade sameKind notBytes tailCount).2
+  rw [can_fill_tail_exact, can_append_chunk_exact, show asSigned 64 32 = 32 from by kernel_rfl]
+  cases sameMade <;> cases sameKind <;> cases notBytes <;> cases wasEmpty <;> cases intoTail <;> rfl
 
 end EmittedListRules

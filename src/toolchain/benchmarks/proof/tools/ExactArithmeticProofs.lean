@@ -21,24 +21,6 @@ operator and branches on its fault.
 namespace codegen.ExactArithmeticProofs
 open codegen.CheckedMath codegen.CheckedMathProofs
 
-/-- What a program gets: the number that `read` finds in the word, or nothing when the fault is reported. -/
-def answer (read : BitVec w → Int) (result : BitVec w × Bool) : Option Int :=
-  if result.2 then none else some (read result.1)
-
-def signed (a : BitVec w) : Int := a.toInt
-def unsigned (a : BitVec w) : Int := a.toNat
-
-private theorem answer_iff {read : BitVec w → Int} {result : BitVec w × Bool} {fits : Int → Prop} {exact n : Int}
-    (fault : result.2 = true ↔ ¬fits exact) (right : result.2 = false → read result.1 = exact) :
-    answer read result = some n ↔ fits n ∧ n = exact := by
-  unfold answer
-  cases ok : result.2
-  · have fine : fits exact := Classical.not_not.mp fun no => by rw [fault.mpr no] at ok; cases ok
-    simp only [Bool.false_eq_true, if_false, Option.some.injEq, right ok]
-    exact ⟨fun same => same ▸ ⟨fine, rfl⟩, fun ⟨_, same⟩ => same.symm⟩
-  · simp only [if_true, reduceCtorEq, false_iff, not_and]
-    exact fun fine same => fault.mp ok (same ▸ fine)
-
 /-- If this is false, an Osprey program can get a wrong sum with no error, or an error for a sum that fits. -/
 theorem addSigned_right_iff (a b : BitVec w) (n : Int) :
     answer signed (addSigned a b) = some n ↔ Signed w n ∧ n = signed a + signed b :=

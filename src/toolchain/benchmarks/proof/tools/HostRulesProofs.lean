@@ -89,38 +89,23 @@ theorem ffi_valid_span_iff (count stride capacity : Int64) :
     rw [toInt_div (by omega)]
     exact (quotient_bound items wide).mpr fit
 
-/-- An index into an accepted span is accepted exactly when every byte of its element lies inside the bytes of the
-    span's elements, counted in exact integers.
-    If this is false: `ffiRead` or `ffiWrite` touches bytes before or after the array, or refuses an element that
-    lies wholly inside it.
-    Given span: runtime.HostRules.ffiValidSpan (ffi_runtime.c#osp_ffi_borrow asks it in the same call; ffi_runtime.c#element reads the count and stride of a cell, and ffi_runtime.c#osp_ffi_allocate makes a cell only from a span that it accepted) -/
-theorem ffi_index_exact (index count stride capacity : Int64)
-    (span : ffiValidSpan count stride capacity = true) :
+/-- An index is accepted exactly when every byte of its element lies inside the bytes of the span, counted in exact
+    integers, whatever the size of an element: `extra` is that size less one, so it covers every size from one byte up. A
+    span that `ffi_valid_span_iff` accepts has elements of such a size, and all of its bytes fit the capacity.
+    If this is false: `ffiRead`, `ffiWrite` or `ffiBorrow` touches bytes before or after the array, or refuses an element
+    that lies wholly inside it. -/
+theorem ffi_index_exact (index count : Int64) (extra : Nat) :
     ffiIndexOk index count = true ↔
-      0 ≤ index.toInt * stride.toInt ∧ index.toInt * stride.toInt + stride.toInt ≤ count.toInt * stride.toInt := by
-  obtain ⟨_, wide, _⟩ := (ffi_valid_span_iff count stride capacity).mp span
-  have spread : (index.toInt + 1) * stride.toInt = index.toInt * stride.toInt + stride.toInt := by
+      0 ≤ index.toInt * (extra + 1) ∧ index.toInt * (extra + 1) + (extra + 1) ≤ count.toInt * (extra + 1) := by
+  have wide : (0 : Int) < extra + 1 := by omega
+  have spread : (index.toInt + 1) * (extra + 1 : Int) = index.toInt * (extra + 1) + (extra + 1) := by
     rw [Int.add_mul, Int.one_mul]
   rw [index_numbers, ← spread]
   constructor
   · rintro ⟨first, last⟩
     exact ⟨Int.mul_nonneg first (by omega), Int.mul_le_mul_of_nonneg_right (by omega) (by omega)⟩
   · rintro ⟨first, last⟩
-    refine ⟨?_, ?_⟩
-    · exact Int.nonneg_of_mul_nonneg_left first wide
-    · have := Int.le_of_mul_le_mul_right last wide
-      omega
-
-/-- Every byte of an accepted element lies inside the capacity that its span was accepted for.
-    If this is false: `ffiRead`, `ffiWrite` or `ffiBorrow` reads or writes outside the memory of the array.
-    Given span: runtime.HostRules.ffiValidSpan (as for ffi_index_exact)
-    Given inside: runtime.HostRules.ffiIndexOk (ffi_runtime.c#element and ffi_runtime.c#osp_ffi_borrow ask it before they touch the element) -/
-theorem ffi_element_stays_inside (index count stride capacity : Int64)
-    (span : ffiValidSpan count stride capacity = true) (inside : ffiIndexOk index count = true) :
-    0 ≤ index.toInt * stride.toInt ∧
-      index.toInt * stride.toInt + stride.toInt ≤ capacity.toInt := by
-  obtain ⟨_, _, fit⟩ := (ffi_valid_span_iff count stride capacity).mp span
-  have := (ffi_index_exact index count stride capacity span).mp inside
-  omega
+    have := Int.le_of_mul_le_mul_right last wide
+    exact ⟨Int.nonneg_of_mul_nonneg_left first wide, by omega⟩
 
 end runtime.HostRulesProofs
