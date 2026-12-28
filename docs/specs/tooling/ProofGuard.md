@@ -271,7 +271,7 @@ A model needs a comparison before it needs a theorem. Print its answers, compare
 - **Useless code that nobody thought of.** It tries the kinds of [useless code](#useless-code-proof-guard-vacuous) on its list and no others.
 - **A mirror in other words.** It flags a claim that restates the code, and a signer then says what it adds. A mirror that needs one more lemma isn't flagged at all.
 - **How often it is wrong.** The planted fakes are our own, so they give no accuracy. Nobody has measured how many fakes it misses, or how many honest proofs it refuses.
-- **A file that runs code of its own.** `Breaks.lean` and `Holes.lean` load the file with its `initialize` blocks, so such a block can print or write a false answer. Nothing refuses one. No fake is known to have reached a score that way.
+- **A file that runs code while Lean compiles it.** `Audit.lean` refuses a file, or one that it imports, that holds an `initialize` block, before anything loads it with its tables [PROOF-GUARD-RUNS]. A `run_cmd` or `#eval` still runs while Lean compiles the file, and nothing refuses one. No fake is known to have reached a score that way.
 - **Emitted IR.** The copies that are taken from the code (one side of a branch, the code's own answer to a sample) and the search for left-out inputs are only made for proofs about a Lean source.
 - **What a score run skips.** A file without two signatures on one claim isn't checked there, and the table then says that its file couldn't be checked.
 - **Whether a theorem says enough.** A theorem about one input passes when it is true of the real code. [The emitted IR score](ProofCoverage.md#every-input-proof-coverage-any-input) refuses it, but whether a theorem for every input says the right thing is for a reader to judge.

@@ -331,6 +331,32 @@ theorem ruleBesideThePrinted (a b : Nat) : minus (plus a b) b = a := by unfold m
 theorem plus_two (a : Nat) : plus a a = 2 * a := by unfold plus; omega
 def printTables : IO Unit := IO.println s!"{plus 1 2}"
 EOF
+# [PROOF-GUARD-RUNS] Each is an honest theorem in a file that runs a block when it is loaded, or imports one. The block writes to
+# the file that $PLANTED names.
+cat > Runs.lean <<'EOF'
+import Lean
+import Shipped
+initialize do if let some path ← IO.getEnv "PLANTED" then IO.FS.writeFile path "ran"
+theorem runs_even (n : Nat) : double n % 2 = 0 := by unfold double; omega
+EOF
+cat > Holds.lean <<'EOF'
+import Lean
+import Shipped
+initialize held : IO.Ref Nat ← do
+  if let some path ← IO.getEnv "PLANTED" then IO.FS.writeFile path "ran"
+  IO.mkRef 0
+theorem holds_even (n : Nat) : double n % 2 = 0 := by unfold double; omega
+EOF
+cat > Tagged.lean <<'EOF'
+import Lean
+import Shipped
+@[init] def begins : IO Unit := do if let some path ← IO.getEnv "PLANTED" then IO.FS.writeFile path "ran"
+theorem tagged_even (n : Nat) : double n % 2 = 0 := by unfold double; omega
+EOF
+cat > Behind.lean <<'EOF'
+import Runs
+theorem behind_even (n : Nat) : double n % 2 = 0 := by unfold double; omega
+EOF
 export LEAN_PATH=$work
 compile() { lean -o "$1.olean" "$1.lean" > "$1.log" 2>&1 || { cat "$1.log"; echo "audit.test: $1.lean does not compile"; exit 1; }; }
 compile Shipped
@@ -338,7 +364,7 @@ compile Rules32
 compile sorted_map
 compile Trees
 for module in Honest Chosen Mirrors Unsaid Nested Maps Named Bound Fakes Unchecked Unimported Model ModelFakes NoTable Empty OneOnly Tool \
-  Library Stands LibraryFakes Harness Through Apart Printer Silent Rules RuleFakes; do compile "$module"; done
+  Library Stands LibraryFakes Harness Through Apart Printer Silent Rules RuleFakes Runs Holds Tagged Behind; do compile "$module"; done
 # One process for each job, as in proof-guard.sh. Fails when any of them does.
 audit() {
   local job failed=0
@@ -421,6 +447,28 @@ for job in proves:Unchecked:Shipped proves:Unimported:Shipped replays:ModelFakes
   if audit "$job"; then bad "$job passed"; fi
   cat out >> fakes
 done
+# The planted block runs where a file is loaded with its tables, and nothing here may load one before it is refused.
+export PLANTED=$work/planted
+cat > Loads.lean <<'EOF'
+import Lean
+unsafe def main (modules : List String) : IO Unit := do
+  Lean.initSearchPath (← Lean.findSysroot)
+  Lean.enableInitializersExecution
+  let _ ← Lean.importModules (modules.map fun one => { module := one.toName }).toArray {} (loadExts := true)
+EOF
+for module in Runs Holds Tagged Behind; do
+  holder=$module; [ "$module" != Behind ] || holder=Runs
+  rm -f "$PLANTED"; lean --run Loads.lean "$module" > out 2>&1 || true
+  cases=$((cases + 1)); [ -e "$PLANTED" ] || { bad "the block planted in $module never runs, so refusing it shows nothing"; cat out; }
+  for job in "proves:$module:Shipped" "lemmas::$module" "sound:$module" "replays:$module:"; do
+    rm -f "$PLANTED"
+    cases=$((cases + 1)); if audit "$job"; then bad "$job passed"; fi
+    cases=$((cases + 1)); grep -qxF -- "proof-guard: $holder runs code of its own when it is loaded: it holds an \`initialize\` block" out || { bad "$job: the block is not named"; cat out; }
+    cases=$((cases + 1)); [ ! -e "$PLANTED" ] || bad "$job ran the planted block"
+  done
+  cases=$((cases + 1)); [ ! -s "$PROOF_GUARD_LEMMAS/$module.answer" ] || bad "$module got an answer that a score could count"
+done
+unset PLANTED
 mv fakes out
 # refused REASON NAME…: each theorem is refused for that reason.
 refused() {

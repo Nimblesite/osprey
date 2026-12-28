@@ -393,6 +393,19 @@ def load (modules : List Name) (tactics := false) : IO Environment := do
   if tactics then unsafe enableInitializersExecution
   importModules (modules.map fun module => { module }).toArray options (loadExts := tactics)
 
+/-- [PROOF-GUARD-RUNS] The modules under `modules` that are not Lean's own and hold an `initialize` block. Whoever loads such a
+module with its tables runs the block, and it can print or write a false answer. So this is asked first, of an environment that
+runs nothing. -/
+def startsCode (modules : List Name) : IO (List String) := do
+  let env ← load modules
+  let leans := ((← findSysroot) / "lib").normalize.toString
+  let mut faults := []
+  for (module, at_) in env.header.moduleNames.toList.zipIdx do
+    let blocks := [regularInitAttr, builtinInitAttr].flatMap fun attr => (attr.ext.getModuleEntries env at_).toList
+    unless blocks.isEmpty || (← findOLean module).normalize.toString.startsWith leans do
+      faults := faults ++ [s!"{module} runs code of its own when it is loaded: it holds an `initialize` block"]
+  return faults
+
 def axiomFaults (env : Environment) (module : Name) (infos : List ConstantInfo) : IO (List String) := do
   let mut faults := []
   for info in infos do
@@ -458,6 +471,8 @@ def claims (env : Environment) (own code : Name → Bool) (info : ConstantInfo) 
 
 def proves (module : Name) (known : Known) (replays : Bool) : IO Answer := do
   let shipped := if replays then [] else known.others
+  let running ← startsCode (if replays then module :: known.others else [module])
+  unless running.isEmpty do return { faults := running }
   let env ← load (if replays then module :: known.others else [module]) (tactics := true)
   let absent := shipped.filter (env.getModuleIdx? · |>.isNone)
   unless absent.isEmpty do return { faults := [s!"{module} does not import {absent}: a proof about a copy of the code is not a proof of the code"] }
@@ -544,6 +559,8 @@ def proves (module : Name) (known : Known) (replays : Bool) : IO Answer := do
 
 def lemmas (known : Known) : IO Answer := do
   let modules := known.others
+  let running ← startsCode modules
+  unless running.isEmpty do return { faults := running }
   let env ← load modules (tactics := true)
   let strangers := known.unfit.filter fun name => !modules.contains name && (env.getModuleIdx? name).isSome
   let mut faults := strangers.map fun name => s!"the library imports {name}, which the manifest lists as no proof and no library: nothing here questions it"
@@ -588,6 +605,8 @@ def tool (module : Name) : IO Answer := do
 /-- [PROOF-GUARD-SOUND] Waiting code's module: its theorems rest on Lean's own axioms only, the kernel takes each again,
 and at least one theorem is there to check. Reads the compiled module only, so no text can hide a declaration. -/
 def sound (module : Name) : IO Answer := do
+  let running ← startsCode [module]
+  unless running.isEmpty do return { faults := running }
   let env ← load [module] (tactics := true)
   let mine := constants env [module]
   let theorems := theoremsOf env mine

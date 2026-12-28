@@ -461,7 +461,11 @@ for (const width of [360, 390, 430]) {
         const edge = await pinned();
         return Math.min(...lefts.map((left) => Math.abs(left - edge)));
       }, { message: "a column starts right beside Osprey's, never half hidden" }).toBeLessThanOrEqual(2);
-      const [name, osprey, top, frame] = await Promise.all([row.first(), row.nth(1), head.first(), region].map((l) => l.boundingBox()));
+      // One measurement of all four: the page can still move between two, when a font arrives or the focus scrolls it.
+      const [name, osprey, top, frame] = await region.evaluate((el) => {
+        const cells = el.querySelectorAll("tbody tr")[12].querySelectorAll("td");
+        return [cells[0], cells[1], el.querySelector("thead th"), el].map((one) => one.getBoundingClientRect().toJSON());
+      });
       expect(Math.abs(name.x - frame.x), "the program's name stays").toBeLessThanOrEqual(2);
       expect(Math.abs(osprey.x - (name.x + name.width)), "Osprey's figure stays beside it").toBeLessThanOrEqual(2);
       expect(Math.abs(top.y - frame.y), "the language names stay").toBeLessThanOrEqual(2);
