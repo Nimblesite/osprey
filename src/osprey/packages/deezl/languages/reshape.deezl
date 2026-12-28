@@ -45,8 +45,9 @@ reshape = foldList ([reads "field" "row", reads "part" "item", always "field", a
     pass value ["(", value, ")"],
     is value "named" [name] "the_{name}",
     is value "number" [number] "{number}.0",
-    infix value "divided" ["/"] "floatDiv ({left}, {right})",
-    infix value "times" ["*"] "({left} * {right})",
+    // one form for both, so that a * b / 100 is (a * b) / 100
+    infix value "product" ["*", "/"] "({left} * {right})",
+    but "product" [a "product" ["op =/", "node node"]] "floatDiv ({left}, {right})",
     infix value "sum" ["+", "-"] "({left} {op} {right})",
 
     when "{=text} is written {=string}" [], when "{=number} is written {=float}" [], when "{=flag} is written {=bool}" [],
