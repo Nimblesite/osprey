@@ -7,6 +7,8 @@ mod typescript_common;
 mod closing_runs;
 #[path = "syntax_suite/handler_syntax.rs"]
 mod handler_syntax;
+#[path = "syntax_suite/interpolation_errors.rs"]
+mod interpolation_errors;
 #[path = "syntax_suite/ml_coverage.rs"]
 mod ml_coverage;
 #[path = "syntax_suite/ml_elegance.rs"]

@@ -217,6 +217,14 @@ impl Parser {
             self.bump();
             return step(self.parse_unary(), op, false, pos);
         }
+        if self.peek() == &TokenKind::Minus
+            && self.peek_at(1) == Some(&TokenKind::IntMinMagnitude)
+            && self.peek_at(2) != Some(&TokenKind::Dot)
+        {
+            self.bump();
+            self.bump();
+            return DartExpr::Int(i64::MIN);
+        }
         if matches!(self.peek(), TokenKind::Bang | TokenKind::Minus) {
             let op = if self.advance().kind == TokenKind::Bang {
                 "!"
@@ -431,6 +439,11 @@ impl Parser {
                 self.bump();
                 DartExpr::Int(n)
             }
+            TokenKind::IntMinMagnitude => {
+                self.error_here(&crate::int_out_of_range(crate::I64_MIN_MAGNITUDE));
+                self.bump();
+                DartExpr::Int(0)
+            }
             TokenKind::FloatLit(f) => {
                 self.bump();
                 DartExpr::Float(f)
@@ -532,6 +545,9 @@ impl Parser {
                 self.errors.extend(lexed.errors);
                 let mut sub = Parser::new(lexed.tokens, std::rc::Rc::clone(&self.renames));
                 let e = sub.parse_expr();
+                if sub.errors.is_empty() && sub.peek() != &TokenKind::Eof {
+                    sub.error_here("expected `}`");
+                }
                 self.errors.extend(sub.errors);
                 DartInterpPart::Expr(e)
             }
@@ -736,6 +752,7 @@ fn starts_operand(kind: &TokenKind) -> bool {
         kind,
         TokenKind::Ident(_)
             | TokenKind::IntLit(_)
+            | TokenKind::IntMinMagnitude
             | TokenKind::FloatLit(_)
             | TokenKind::StrLit(_)
             | TokenKind::Interpolated(_)
