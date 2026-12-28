@@ -462,7 +462,10 @@ fn android_scalar_exports_require_handled_overflow() -> std::io::Result<()> {
         assert!(error.contains("library export `increment`"), "{error}");
 
         let ir = accepts(saturating, target)?;
-        assert!(ir.contains("define i64 @osprey_increment(i64 "), "{target}: {ir}");
+        assert!(
+            ir.contains("define i64 @osprey_increment(i64 "),
+            "{target}: {ir}"
+        );
     }
     Ok(())
 }
