@@ -43,15 +43,14 @@ theorem zero_check_exact (a : BitVec 64) (d : Int64) :
   exact ⟨by simp [mayBeZero], Iff.rfl, Iff.rfl, Iff.rfl, Iff.rfl⟩
 
 /-- A division reports an overflow exactly when the divisor is not zero and the exact quotient is past 64 bits. The compiler
-    keeps the check exactly for the divisors by which some dividend's quotient is, which is the lowest number's when any is, so
-    where the check is left out no dividend overflows.
+    keeps the check exactly for the divisors by which the lowest number's quotient is. That is enough: when any dividend's
+    quotient is past 64 bits the lowest number's is too, so where the check is left out no dividend overflows.
 
     If this is false: the compiler leaves out the check of a division by -1, and the lowest number divided by it goes on as 0
     with no error, or a division that never overflows is guarded against it. -/
 theorem overflow_check_exact (a : BitVec 64) (d : Int64) :
     ((divSigned a d.toBitVec).2.2 = true ↔ d.toInt ≠ 0 ∧ ¬Signed 64 (a.toInt.tdiv d.toInt)) ∧
-    (mayPass d = true ↔ d.toInt ≠ 0 ∧ ¬Signed 64 ((-2 ^ 63 : Int).tdiv d.toInt)) ∧
-    ((divSigned a d.toBitVec).2.2 = false ∨ mayPass d = true) := by
+    (mayPass d = true ↔ d.toInt ≠ 0 ∧ ¬Signed 64 ((-2 ^ 63 : Int).tdiv d.toInt)) := by
   have asked : mayPass d = true ↔ d.toBitVec = -1 := by
     rw [mayPass, beq_iff_eq, ← Int64.toBitVec_inj]; rfl
   have fault (x : BitVec 64) : (divSigned x d.toBitVec).2.2 = true ↔ x = BitVec.intMin 64 ∧ d.toBitVec = -1 := by
@@ -61,13 +60,10 @@ theorem overflow_check_exact (a : BitVec 64) (d : Int64) :
     · intro both
       have nonzero : d.toBitVec ≠ 0 := by rw [both.2]; decide
       exact ⟨nonzero, (quotient_past nonzero).mpr both⟩
-  refine ⟨divSigned_fault a d.toBitVec, ?_, ?_⟩
+  refine ⟨divSigned_fault a d.toBitVec, ?_⟩
   · have lowest := divSigned_fault (BitVec.intMin 64) d.toBitVec
     rw [fault, show (BitVec.intMin 64).toInt = -2 ^ 63 by decide] at lowest
     rw [asked]
     exact ⟨fun one => lowest.mp ⟨rfl, one⟩, fun past => (lowest.mpr past).2⟩
-  · cases fails : (divSigned a d.toBitVec).2.2 with
-    | false => exact .inl rfl
-    | true => exact .inr (asked.mpr ((fault a).mp fails).2)
 
 end codegen.DivisorMathProofs

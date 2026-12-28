@@ -69,7 +69,7 @@ private theorem own_after_prepend_exact (wasEmpty intoTail : Bool) :
 /-- What the list that an append made may do in place, for every tail count. Its next append fills a slot of the tail while
     there is one, and hangs a full tail in the tree only when the append made the whole spine: it started the list, or it
     hung a tail itself. Neither happens for a list of another maker or another kind, or for bytes, and neither once the
-    list is shared.
+    list is shared: it then has the number 0, no right at all.
     If false: an append writes past the tail, or into a tail or a root that an older list still reads, and that list
     changes; or a loop that appends to its own list copies a leaf for every element. -/
 theorem append_rights (sameMade sameKind notBytes wasEmpty tailFull : Bool) (tailCount : Int) :
@@ -84,10 +84,10 @@ theorem append_rights (sameMade sameKind notBytes wasEmpty tailFull : Bool) (tai
         [flag sameMade, flag sameKind, flag notBytes, shared, .int tailCount]
       let sharedHang ← run EmittedListRt.«osp_list_can_append_chunk»
         [flag sameMade, flag sameKind, flag notBytes, shared, .int tailCount]
-      pure (fill, hang, sharedFill, sharedHang))
+      pure (fill, hang, shared, sharedFill, sharedHang))
       = .ok (flag (sameMade && sameKind && notBytes && intLt (asSigned 64 tailCount) 32),
           flag (sameMade && sameKind && notBytes && (wasEmpty || tailFull) && intEq (asSigned 64 tailCount) 32),
-          .int 0, .int 0) := by
+          .int 0, .int 0, .int 0) := by
   rw [own_after_append_exact]
   dsimp only [Bind.bind, Except.bind]
   rw [can_fill_tail_exact, can_append_chunk_exact, own_after_share_exact]
@@ -107,15 +107,15 @@ private theorem fill_front_exact (sameMade sameKind notBytes hasRoom wasEmpty in
         [flag sameMade, flag sameKind, flag notBytes, shared, flag hasRoom, flag false]
       let tail ← run EmittedListRt.«osp_list_can_fill_front»
         [flag sameMade, flag sameKind, flag notBytes, shared, flag hasRoom, flag true]
-      pure (made, other, front, tail))
-      = .ok (flag (sameMade && sameKind && notBytes && hasRoom), .int 0, .int 0, .int 0) := by
+      pure (made, other, shared, front, tail))
+      = .ok (flag (sameMade && sameKind && notBytes && hasRoom), .int 0, .int 0, .int 0, .int 0) := by
   cases sameMade <;> cases sameKind <;> cases notBytes <;> cases hasRoom <;> cases wasEmpty <;> cases intoTail <;>
     kernel_rfl
 
 /-- What the list that a prepend made may do in place. It fills the leaf that the prepend made, front or tail, while that
     has room, and never the other leaf. A prepend that started the list made its one leaf, the tail. Only that one may hang
-    a full tail in the tree, because any other shares the old list's root. Once the list is shared its front and its tail
-    are filled no more.
+    a full tail in the tree, because any other shares the old list's root. Once the list is shared it has the number 0,
+    no right at all, and its front and its tail are filled no more.
     If false: a later prepend or append writes into a leaf or a root that an older list still reads, and that list changes;
     or building a list from its front copies a leaf for every element. -/
 theorem prepend_rights (sameMade sameKind notBytes hasRoom wasEmpty intoTail : Bool) (tailCount : Int) :
@@ -130,8 +130,8 @@ theorem prepend_rights (sameMade sameKind notBytes hasRoom wasEmpty intoTail : B
         [flag sameMade, flag sameKind, flag notBytes, shared, flag hasRoom, flag false]
       let tail ← run EmittedListRt.«osp_list_can_fill_front»
         [flag sameMade, flag sameKind, flag notBytes, shared, flag hasRoom, flag true]
-      pure (made, other, front, tail))
-      = .ok (flag (sameMade && sameKind && notBytes && hasRoom), .int 0, .int 0, .int 0) ∧
+      pure (made, other, shared, front, tail))
+      = .ok (flag (sameMade && sameKind && notBytes && hasRoom), .int 0, .int 0, .int 0, .int 0) ∧
     (do
       let own ← run EmittedListRt.«osp_list_own_after_prepend» [flag wasEmpty, flag intoTail]
       let fill ← run EmittedListRt.«osp_list_can_fill_tail»

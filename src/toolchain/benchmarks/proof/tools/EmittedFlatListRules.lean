@@ -666,21 +666,6 @@ theorem concat_stays_in_the_buffer (sameMade isScalar isFlat : Bool) (own offset
     · exact ⟨Or.inl rfl, ⟨fun h => absurd rfl h, fun h =>
         absurd ((intLt_iff _ _).mp full) (Int.not_lt.mpr (moved.mpr h.2.2.2))⟩, ⟨fun h => absurd h (show (0 : Int) ≠ 1 by decide), fun h => absurd h.2.2 notBehind⟩⟩
 
-/-- SHARED (0), FRONT (1), and TAIL-only (2) headers NEVER mutate a flat buffer
-    on `listConcat`, for ALL `offset`, `len`, `cap`, `bLen`. -/
-private theorem non_spine_never_concats_flat
-    (sameMade isScalar isFlat : Bool)
-    (own offset len cap bLen : Int)
-    (hnot : intEq (asSigned 64 own) 3 = false) :
-    run EmittedListRt.«osp_list_can_concat_flat_in_place»
-        [flag sameMade, flag isScalar, flag isFlat,
-         .int own, .int (wrap 64 offset), .int (wrap 64 len), .int (wrap 64 cap), .int bLen]
-      = .ok (.int 0) := by
-  rw [can_concat_flat_exact]
-  unfold concatFlatOk
-  rw [hnot, bool_and_false, bool_false_and, bool_and_false, bool_and_false, bool_and_false]
-  rfl
-
 /-- Not a claim: answers for given buffers. It counts for nothing. A wrong program makes one of these answers wrong, so the gate can show that
     Lean's kernel itself refuses it. -/
 private theorem concat_flat_witnesses :
@@ -729,11 +714,12 @@ private theorem drop_flat_exact (sameMade isScalar isFlat : Bool) (own n len : I
 
 /-- A flat list is changed in place only for the one maker that owns all of it. It then takes one more element exactly when
     the slot behind its last one is inside its buffer, and drops its first `n` exactly when at least one is left. Once it is
-    shared, nothing is added, dropped or joined in place.
+    shared it has the number 0, no right at all, and nothing is added or dropped in place; nor is anything joined, which
+    concat_stays_in_the_buffer says of every list whose number is not 3.
     If false: one holder of a list appends to it, drops from it or joins to it, and every other holder's list changes as
     well; an append writes past the end of the buffer; or a list with room and one owner is copied for every element. -/
 theorem flat_rights
-    (own len cap n bLen offset : Int) (sameMade isScalar isFlat : Bool) :
+    (own len cap n : Int) (sameMade isScalar isFlat : Bool) :
     (do
       let fill ← run EmittedListRt.«osp_list_can_fill_flat»
         [flag sameMade, flag isScalar, flag isFlat, .int own, .int len, .int cap]
@@ -744,10 +730,7 @@ theorem flat_rights
         [flag sameMade, flag isScalar, flag isFlat, shared, .int len, .int cap]
       let sharedTrim ← run EmittedListRt.«osp_list_can_drop_flat_in_place»
         [flag sameMade, flag isScalar, flag isFlat, shared, .int n, .int len]
-      let sharedConcat ← run EmittedListRt.«osp_list_can_concat_flat_in_place»
-        [flag sameMade, flag isScalar, flag isFlat, shared,
-         .int (wrap 64 offset), .int (wrap 64 len), .int (wrap 64 cap), .int bLen]
-      pure (fill, trim, sharedFill, sharedTrim, sharedConcat))
+      pure (fill, trim, shared, sharedFill, sharedTrim))
       = .ok (flag ((sameMade && isScalar && isFlat && intEq (asSigned 64 own) 3) &&
             (intLe 0 (asSigned 64 len) && intLe (asSigned 64 len + 1) (asSigned 64 cap))),
           flag ((sameMade && isScalar && isFlat && intEq (asSigned 64 own) 3) &&
@@ -757,7 +740,7 @@ theorem flat_rights
   have none' : intEq (asSigned 64 0) 3 = false := by kernel_rfl
   rw [fill_flat_exact, drop_flat_exact, revoked]
   dsimp only [Bind.bind, Except.bind]
-  rw [fill_flat_exact, drop_flat_exact, non_spine_never_concats_flat sameMade isScalar isFlat 0 offset len cap bLen none', none']
+  rw [fill_flat_exact, drop_flat_exact, none']
   cases sameMade <;> cases isScalar <;> cases isFlat <;> rfl
 
 end EmittedFlatListRules

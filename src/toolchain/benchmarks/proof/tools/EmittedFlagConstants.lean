@@ -18,76 +18,40 @@ open LlvmSubset
 /-- What the emitted function `index` answers to these arguments. -/
 def run := runLeaf EmittedFlagConstantsMod.module
 
-/-- If false: `a == true` calls two different truth values the same, or one different from itself. -/
-theorem sameAsTrue_every (a : Bool) : run EmittedFlagConstantsMod.«sameAsTrue(i1)» [flag a] = .ok (flag (a == true)) := by
-  cases a <;> kernel_rfl
+/-- If false: `==` with a constant calls two different truth values the same, or one different from itself, on whichever side the constant stands. -/
+theorem equal_every (a : Bool) :
+    run EmittedFlagConstantsMod.«sameAsTrue(i1)» [flag a] = .ok (flag (a == true)) ∧
+    run EmittedFlagConstantsMod.«sameAsFalse(i1)» [flag a] = .ok (flag (a == false)) ∧
+    run EmittedFlagConstantsMod.«trueSameAs(i1)» [flag a] = .ok (flag (true == a)) ∧
+    run EmittedFlagConstantsMod.«falseSameAs(i1)» [flag a] = .ok (flag (false == a)) := by
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> cases a <;> kernel_rfl
 
-/-- If false: `a == false` calls two different truth values the same, or one different from itself. -/
-theorem sameAsFalse_every (a : Bool) : run EmittedFlagConstantsMod.«sameAsFalse(i1)» [flag a] = .ok (flag (a == false)) := by
-  cases a <;> kernel_rfl
+/-- If false: `!=` with a constant misses that two truth values differ, or sees a difference where there is none. -/
+theorem unequal_every (a : Bool) :
+    run EmittedFlagConstantsMod.«otherThanTrue(i1)» [flag a] = .ok (flag (a != true)) ∧
+    run EmittedFlagConstantsMod.«otherThanFalse(i1)» [flag a] = .ok (flag (a != false)) ∧
+    run EmittedFlagConstantsMod.«trueOtherThan(i1)» [flag a] = .ok (flag (true != a)) ∧
+    run EmittedFlagConstantsMod.«falseOtherThan(i1)» [flag a] = .ok (flag (false != a)) := by
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> cases a <;> kernel_rfl
 
-/-- If false: `true == a` calls two different truth values the same, or one different from itself. -/
-theorem trueSameAs_every (a : Bool) : run EmittedFlagConstantsMod.«trueSameAs(i1)» [flag a] = .ok (flag (true == a)) := by
-  cases a <;> kernel_rfl
+/-- If false: `&&` with a constant answers `true` when one side is `false`, or `false` when both are `true`. -/
+theorem and_every (a : Bool) :
+    run EmittedFlagConstantsMod.«andTrue(i1)» [flag a] = .ok (flag (a && true)) ∧
+    run EmittedFlagConstantsMod.«andFalse(i1)» [flag a] = .ok (flag (a && false)) ∧
+    run EmittedFlagConstantsMod.«trueAnd(i1)» [flag a] = .ok (flag (true && a)) ∧
+    run EmittedFlagConstantsMod.«falseAnd(i1)» [flag a] = .ok (flag (false && a)) := by
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> cases a <;> kernel_rfl
 
-/-- If false: `false == a` calls two different truth values the same, or one different from itself. -/
-theorem falseSameAs_every (a : Bool) : run EmittedFlagConstantsMod.«falseSameAs(i1)» [flag a] = .ok (flag (false == a)) := by
-  cases a <;> kernel_rfl
+/-- If false: `||` with a constant answers `false` when one side is `true`, or `true` when both are `false`. -/
+theorem or_every (a : Bool) :
+    run EmittedFlagConstantsMod.«orTrue(i1)» [flag a] = .ok (flag (a || true)) ∧
+    run EmittedFlagConstantsMod.«orFalse(i1)» [flag a] = .ok (flag (a || false)) ∧
+    run EmittedFlagConstantsMod.«trueOr(i1)» [flag a] = .ok (flag (true || a)) ∧
+    run EmittedFlagConstantsMod.«falseOr(i1)» [flag a] = .ok (flag (false || a)) := by
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> cases a <;> kernel_rfl
 
-/-- If false: `a != true` misses that two truth values differ, or sees a difference where there is none. -/
-theorem otherThanTrue_every (a : Bool) : run EmittedFlagConstantsMod.«otherThanTrue(i1)» [flag a] = .ok (flag (a != true)) := by
-  cases a <;> kernel_rfl
-
-/-- If false: `a != false` misses that two truth values differ, or sees a difference where there is none. -/
-theorem otherThanFalse_every (a : Bool) : run EmittedFlagConstantsMod.«otherThanFalse(i1)» [flag a] = .ok (flag (a != false)) := by
-  cases a <;> kernel_rfl
-
-/-- If false: `true != a` misses that two truth values differ, or sees a difference where there is none. -/
-theorem trueOtherThan_every (a : Bool) : run EmittedFlagConstantsMod.«trueOtherThan(i1)» [flag a] = .ok (flag (true != a)) := by
-  cases a <;> kernel_rfl
-
-/-- If false: `false != a` misses that two truth values differ, or sees a difference where there is none. -/
-theorem falseOtherThan_every (a : Bool) : run EmittedFlagConstantsMod.«falseOtherThan(i1)» [flag a] = .ok (flag (false != a)) := by
-  cases a <;> kernel_rfl
-
-/-- If false: `a && true` answers `true` when one side is `false`, or `false` when both are `true`. -/
-theorem andTrue_every (a : Bool) : run EmittedFlagConstantsMod.«andTrue(i1)» [flag a] = .ok (flag (a && true)) := by
-  cases a <;> kernel_rfl
-
-/-- If false: `a && false` answers `true` when one side is `false`, or `false` when both are `true`. -/
-theorem andFalse_every (a : Bool) : run EmittedFlagConstantsMod.«andFalse(i1)» [flag a] = .ok (flag (a && false)) := by
-  cases a <;> kernel_rfl
-
-/-- If false: `true && a` answers `true` when one side is `false`, or `false` when both are `true`. -/
-theorem trueAnd_every (a : Bool) : run EmittedFlagConstantsMod.«trueAnd(i1)» [flag a] = .ok (flag (true && a)) := by
-  cases a <;> kernel_rfl
-
-/-- If false: `false && a` answers `true` when one side is `false`, or `false` when both are `true`. -/
-theorem falseAnd_every (a : Bool) : run EmittedFlagConstantsMod.«falseAnd(i1)» [flag a] = .ok (flag (false && a)) := by
-  cases a <;> kernel_rfl
-
-/-- If false: `a || true` answers `false` when one side is `true`, or `true` when both are `false`. -/
-theorem orTrue_every (a : Bool) : run EmittedFlagConstantsMod.«orTrue(i1)» [flag a] = .ok (flag (a || true)) := by
-  cases a <;> kernel_rfl
-
-/-- If false: `a || false` answers `false` when one side is `true`, or `true` when both are `false`. -/
-theorem orFalse_every (a : Bool) : run EmittedFlagConstantsMod.«orFalse(i1)» [flag a] = .ok (flag (a || false)) := by
-  cases a <;> kernel_rfl
-
-/-- If false: `true || a` answers `false` when one side is `true`, or `true` when both are `false`. -/
-theorem trueOr_every (a : Bool) : run EmittedFlagConstantsMod.«trueOr(i1)» [flag a] = .ok (flag (true || a)) := by
-  cases a <;> kernel_rfl
-
-/-- If false: `false || a` answers `false` when one side is `true`, or `true` when both are `false`. -/
-theorem falseOr_every (a : Bool) : run EmittedFlagConstantsMod.«falseOr(i1)» [flag a] = .ok (flag (false || a)) := by
-  cases a <;> kernel_rfl
-
-/-- If false: `!true` answers the value it was given. -/
-theorem notTrue_every : run EmittedFlagConstantsMod.«notTrue()» [] = .ok (flag (!true)) := by
-  kernel_rfl
-
-/-- If false: `!false` answers the value it was given. -/
-theorem notFalse_every : run EmittedFlagConstantsMod.«notFalse()» [] = .ok (flag (!false)) := by
-  kernel_rfl
+/-- If false: `!` answers the value it was given. -/
+theorem not_every : run EmittedFlagConstantsMod.«notTrue()» [] = .ok (flag false) ∧ run EmittedFlagConstantsMod.«notFalse()» [] = .ok (flag true) := by
+  exact ⟨by kernel_rfl, by kernel_rfl⟩
 
 end EmittedFlagConstants

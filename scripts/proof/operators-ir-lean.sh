@@ -28,8 +28,9 @@ mkdir -p "$out/emitted" "$out/mutations"
 "$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
 "$1" "$root/src/osprey/examples/proof/safety/$program.osp" --llvm --memory=arc "--target=$target" > "$out/emitted.ll"
 cd "$tools"
-# Each theorem is `<function>_every`.
-read -ra functions <<< "$(sed -nE 's/^theorem ([A-Za-z]+)_every.*/\1/p' "$proofs.lean" | paste -sd' ' -)"
+# Each theorem is `<operator>_every`, and names the functions that it is about.
+read -ra theorems <<< "$(sed -nE 's/^theorem ([A-Za-z]+_every).*/\1/p' "$proofs.lean" | paste -sd' ' -)"
+read -ra functions <<< "$(grep -o '«[A-Za-z]*(' "$proofs.lean" | tr -d '«(' | awk '!seen[$0]++' | paste -sd' ' -)"
 [ "${#functions[@]}" -eq "$count" ]
 lake build LlvmSubset lean4export
 exporter=$(lake env which lean4export)
@@ -53,10 +54,10 @@ translate "$out/emitted.ll" "$out/emitted"
 prove_module "$out/emitted"
 # The comparisons of numbers rest on what `<` and `=` of integers mean in Lean, the others on running the code.
 specs=()
-for name in "${functions[@]}"; do
-  case $name in
-    *Bool* | both* | either* | opposite* | *[tT]rue* | *[fF]alse*) specs+=("$proofs.${name}_every=none") ;;
-    *) specs+=("$proofs.${name}_every=propext") ;;
+for theorem in "${theorems[@]}"; do
+  case $program/$theorem in
+    flag_* | */*Bool_every | */both_every | */either_every | */opposite_every) specs+=("$proofs.$theorem=none") ;;
+    *) specs+=("$proofs.$theorem=propext") ;;
   esac
 done
 spawn_replay_chunks "$out/emitted" "$proofs" operators 6 "${specs[@]}"
@@ -80,35 +81,35 @@ reject() {
 }
 
 if [ "$program" = flag_constants ]; then
-  spawn reject same-as-other sameAsTrue 's/icmp eq/icmp ne/' sameAsTrue_every
-  spawn reject other-constant falseSameAs 's/zext i1 0/zext i1 1/' falseSameAs_every
-  spawn reject other-is-same trueOtherThan 's/icmp ne/icmp eq/' trueOtherThan_every
-  spawn reject and-takes-another andTrue 's/, 1$/, 0/' andTrue_every
-  spawn reject and-false-is-true andFalse 's/phi i1 \[ 0,/phi i1 [ 1,/' andFalse_every
-  spawn reject and-skips-the-right trueAnd 's/br i1 1,/br i1 0,/' trueAnd_every
-  spawn reject or-true-is-false orTrue 's/phi i1 \[ 1,/phi i1 [ 0,/' orTrue_every
-  spawn reject or-skips-the-right falseOr 's/br i1 0,/br i1 1,/' falseOr_every
-  spawn reject not-does-nothing notTrue 's/, true$/, false/' notTrue_every
+  spawn reject same-as-other sameAsTrue 's/icmp eq/icmp ne/' equal_every
+  spawn reject other-constant falseSameAs 's/zext i1 0/zext i1 1/' equal_every
+  spawn reject other-is-same trueOtherThan 's/icmp ne/icmp eq/' unequal_every
+  spawn reject and-takes-another andTrue 's/, 1$/, 0/' and_every
+  spawn reject and-false-is-true andFalse 's/phi i1 \[ 0,/phi i1 [ 1,/' and_every
+  spawn reject and-skips-the-right trueAnd 's/br i1 1,/br i1 0,/' and_every
+  spawn reject or-true-is-false orTrue 's/phi i1 \[ 1,/phi i1 [ 0,/' or_every
+  spawn reject or-skips-the-right falseOr 's/br i1 0,/br i1 1,/' or_every
+  spawn reject not-does-nothing notTrue 's/, true$/, false/' not_every
   await_all
   exit
 fi
 if [ "$program" = flag_pairs ]; then
-  spawn reject same-as-other trueSameAsTrue 's/icmp eq/icmp ne/' trueSameAsTrue_every
-  spawn reject another-left trueSameAsFalse 's/zext i1 1/zext i1 0/' trueSameAsFalse_every
-  spawn reject another-right falseSameAsFalse 's/%r2 = zext i1 0/%r2 = zext i1 1/' falseSameAsFalse_every
-  spawn reject same-other-way falseSameAsTrue 's/icmp eq/icmp ne/' falseSameAsTrue_every
-  spawn reject true-is-other trueOtherThanTrue 's/icmp ne/icmp eq/' trueOtherThanTrue_every
-  spawn reject other-way-is-same falseOtherThanTrue 's/icmp ne/icmp eq/' falseOtherThanTrue_every
-  spawn reject other-is-same trueOtherThanFalse 's/icmp ne/icmp eq/' trueOtherThanFalse_every
-  spawn reject always-other falseOtherThanFalse 's/icmp ne/icmp eq/' falseOtherThanFalse_every
-  spawn reject and-is-or trueAndFalse 's/and i1/or i1/' trueAndFalse_every
-  spawn reject and-false-is-true falseAndTrue 's/phi i1 \[ 0,/phi i1 [ 1,/' falseAndTrue_every
-  spawn reject and-of-none falseAndFalse 's/phi i1 \[ 0,/phi i1 [ 1,/' falseAndFalse_every
-  spawn reject or-of-both trueOrTrue 's/phi i1 \[ 1,/phi i1 [ 0,/' trueOrTrue_every
-  spawn reject and-takes-another trueAndTrue 's/and i1 1, 1/and i1 1, 0/' trueAndTrue_every
-  spawn reject or-true-is-false trueOrFalse 's/phi i1 \[ 1,/phi i1 [ 0,/' trueOrFalse_every
-  spawn reject or-is-and falseOrTrue 's/ or i1/ and i1/' falseOrTrue_every
-  spawn reject or-skips-the-right falseOrFalse 's/br i1 0,/br i1 1,/' falseOrFalse_every
+  spawn reject same-as-other trueSameAsTrue 's/icmp eq/icmp ne/' equal_every
+  spawn reject another-left trueSameAsFalse 's/zext i1 1/zext i1 0/' equal_every
+  spawn reject another-right falseSameAsFalse 's/%r2 = zext i1 0/%r2 = zext i1 1/' equal_every
+  spawn reject same-other-way falseSameAsTrue 's/icmp eq/icmp ne/' equal_every
+  spawn reject true-is-other trueOtherThanTrue 's/icmp ne/icmp eq/' unequal_every
+  spawn reject other-way-is-same falseOtherThanTrue 's/icmp ne/icmp eq/' unequal_every
+  spawn reject other-is-same trueOtherThanFalse 's/icmp ne/icmp eq/' unequal_every
+  spawn reject always-other falseOtherThanFalse 's/icmp ne/icmp eq/' unequal_every
+  spawn reject and-is-or trueAndFalse 's/and i1/or i1/' and_every
+  spawn reject and-false-is-true falseAndTrue 's/phi i1 \[ 0,/phi i1 [ 1,/' and_every
+  spawn reject and-of-none falseAndFalse 's/phi i1 \[ 0,/phi i1 [ 1,/' and_every
+  spawn reject or-of-both trueOrTrue 's/phi i1 \[ 1,/phi i1 [ 0,/' or_every
+  spawn reject and-takes-another trueAndTrue 's/and i1 1, 1/and i1 1, 0/' and_every
+  spawn reject or-true-is-false trueOrFalse 's/phi i1 \[ 1,/phi i1 [ 0,/' or_every
+  spawn reject or-is-and falseOrTrue 's/ or i1/ and i1/' or_every
+  spawn reject or-skips-the-right falseOrFalse 's/br i1 0,/br i1 1,/' or_every
   await_all
   exit
 fi

@@ -53,12 +53,14 @@ theorem both_iff (aLo aHi bLo bHi x : Int64) :
   unfold Inside upperLow lowerHigh
   rw [min_toInt, max_toInt]; omega
 
-/-- The checker takes two bounds on one value for a range exactly when some number meets both, and then the least such number
-    is the lower end of that range. Otherwise it says that they contradict each other.
+/-- Any number that meets both bounds makes the checker take them for a range and lies in that range, and every number of that
+    range meets both. When it takes them for a range there is such a number, and the lower end is one. Otherwise it says
+    that they contradict each other.
     If this is false: two bounds on one value that no number meets pass for a range, and `@osprey/bounded` misses the
     contradiction, or it finds one that isn't there and refuses correct code. -/
-theorem an_overlap_has_a_number (aLo aHi bLo bHi : Int64) :
-    (overlaps aLo aHi bLo bHi = true ↔ ∃ x, Inside aLo aHi x ∧ Inside bLo bHi x) ∧
+theorem an_overlap_has_a_number (aLo aHi bLo bHi x : Int64) :
+    ((Inside aLo aHi x ∧ Inside bLo bHi x) ↔
+      (overlaps aLo aHi bLo bHi = true ∧ Inside (upperLow aLo bLo) (lowerHigh aHi bHi) x)) ∧
     (overlaps aLo aHi bLo bHi = true ↔ Inside aLo aHi (upperLow aLo bLo) ∧ Inside bLo bHi (upperLow aLo bLo)) := by
   have ordered : overlaps aLo aHi bLo bHi = true ↔ (upperLow aLo bLo).toInt ≤ (lowerHigh aHi bHi).toInt := by
     unfold overlaps upperLow lowerHigh
@@ -66,9 +68,9 @@ theorem an_overlap_has_a_number (aLo aHi bLo bHi : Int64) :
   have least : overlaps aLo aHi bLo bHi = true ↔ Inside aLo aHi (upperLow aLo bLo) ∧ Inside bLo bHi (upperLow aLo bLo) := by
     rw [ordered, ← both_iff]
     exact ⟨fun h => ⟨Int.le_refl _, h⟩, fun h => h.2⟩
-  refine ⟨⟨fun yes => ⟨_, least.1 yes⟩, fun ⟨x, both⟩ => ?_⟩, least⟩
+  refine ⟨⟨fun both => ?_, fun it => (both_iff ..).1 it.2⟩, least⟩
   have inside := (both_iff ..).2 both
-  exact ordered.2 (Int.le_trans inside.1 inside.2)
+  exact ⟨ordered.2 (Int.le_trans inside.1 inside.2), inside⟩
 
 -- ============================================================================
 -- shiftRight
@@ -111,11 +113,37 @@ private theorem div_order {x : Int} {m n : Nat} (h : m ≤ n) :
     rw [Int.le_ediv_iff_mul_le pn]
     exact Int.le_trans (Int.mul_le_mul_of_nonpos_left (Int.le_of_lt q) le) (Int.ediv_mul_le x (Int.ne_of_gt pm))
 
-/-- When every count is one a word has, each end is an answer of `shiftRight`: the least or the greatest of what the two
-    ends of the counts make of that end. Otherwise the range still reaches from the number to 0 or -1, where shifting stops.
-    If this is false: the range of `shiftRight (a, b)` is wider than its answers and `@osprey/bounded` refuses an argument
-    that keeps the bound you wrote, or it leaves out an answer when counts fall outside `[0, 63]`. -/
-theorem shift_reached (aLo aHi cLo cHi : Int64) :
+/-- One shift keeps the order of two numbers. -/
+private theorem shift_mono {x y : Int} (le : x ≤ y) (c : Int) : shiftedRight x c ≤ shiftedRight y c := by
+  unfold shiftedRight
+  split
+  · exact Int.ediv_le_ediv (power_pos _) le
+  · split <;> split <;> omega
+
+/-- A shift moves a number toward 0, or toward -1 when it is negative, and never past it. -/
+private theorem shift_toward (x c : Int) : min x 0 ≤ shiftedRight x c ∧ shiftedRight x c ≤ max x (-1) := by
+  unfold shiftedRight
+  split
+  · have way := div_order (x := x) (m := 0) (n := c.toNat) (Nat.zero_le _)
+    simp only [Int.pow_zero, Int.ediv_one] at way
+    by_cases sign : x < 0
+    · have := way.2 sign; have := Int.ediv_neg_of_neg_of_pos sign (power_pos c.toNat); omega
+    · have := way.1 (by omega); have := Int.ediv_nonneg (a := x) (by omega) (Int.le_of_lt (power_pos c.toNat)); omega
+  · split <;> omega
+
+/-- Between two counts that a word has, a shift lies between those of the two. -/
+private theorem shift_between (x : Int) {m n c : Int} (low : 0 ≤ m) (from_ : m ≤ c) (to : c ≤ n) (high : n < 64) :
+    min (shiftedRight x m) (shiftedRight x n) ≤ shiftedRight x c ∧
+      shiftedRight x c ≤ max (shiftedRight x m) (shiftedRight x n) := by
+  unfold shiftedRight
+  rw [if_pos (by omega), if_pos (by omega), if_pos (by omega)]
+  have first := div_order (x := x) (m := m.toNat) (n := c.toNat) (by omega)
+  have second := div_order (x := x) (m := c.toNat) (n := n.toNat) (by omega)
+  by_cases sign : x < 0
+  · have := first.2 sign; have := second.2 sign; omega
+  · have := first.1 (by omega); have := second.1 (by omega); omega
+
+private theorem shift_ends (aLo aHi cLo cHi : Int64) :
     ((shiftedLow aLo cLo cHi).toInt =
       if 0 ≤ cLo.toInt ∧ cLo.toInt ≤ cHi.toInt ∧ cHi.toInt < 64 then min (shiftedRight aLo.toInt cLo.toInt) (shiftedRight aLo.toInt cHi.toInt)
       else min aLo.toInt 0)
@@ -157,5 +185,35 @@ theorem shift_reached (aLo aHi cLo cHi : Int64) :
     unfold shiftedLow shiftedHigh
     rw [if_neg known, if_neg known, min_toInt, max_toInt, zero_toInt, minusOne_toInt]
     exact ⟨rfl, rfl⟩
+
+/-- The range of `shiftRight (a, b)` holds every answer, and each of its ends is one where it can be. `max x aLo` is any
+    number from `aLo` on, `min x aHi` any number up to `aHi`, and `count` any count from `cLo` to `cHi`, also one outside
+    `[0, 63]`. When every count is one a word has, each end is an answer of `shiftRight`: the least or the greatest of what
+    the two ends of the counts make of that end. Otherwise the range still reaches from the number to 0 or -1, where shifting stops.
+    If this is false: `@osprey/bounded` leaves out an answer of `shiftRight` and accepts a value outside the bound you
+    wrote, or the range is wider than its answers and an argument that keeps that bound is refused. -/
+theorem shift_reached (aLo aHi cLo cHi x c : Int64) :
+    let count := max cLo.toInt (min c.toInt cHi.toInt)
+    ((shiftedLow aLo cLo cHi).toInt ≤ shiftedRight (max x.toInt aLo.toInt) count
+      ∧ shiftedRight (min x.toInt aHi.toInt) count ≤ (shiftedHigh aHi cLo cHi).toInt)
+    ∧ ((shiftedLow aLo cLo cHi).toInt =
+      if 0 ≤ cLo.toInt ∧ cLo.toInt ≤ cHi.toInt ∧ cHi.toInt < 64 then min (shiftedRight aLo.toInt cLo.toInt) (shiftedRight aLo.toInt cHi.toInt)
+      else min aLo.toInt 0)
+    ∧ ((shiftedHigh aHi cLo cHi).toInt =
+      if 0 ≤ cLo.toInt ∧ cLo.toInt ≤ cHi.toInt ∧ cHi.toInt < 64 then max (shiftedRight aHi.toInt cLo.toInt) (shiftedRight aHi.toInt cHi.toInt)
+      else max aHi.toInt (-1)) := by
+  intro count
+  have ends := shift_ends aLo aHi cLo cHi
+  refine ⟨?_, ends⟩
+  rw [ends.1, ends.2]
+  have low := shift_mono (show aLo.toInt ≤ max x.toInt aLo.toInt by omega) count
+  have high := shift_mono (show min x.toInt aHi.toInt ≤ aHi.toInt by omega) count
+  split
+  · have lo := shift_between aLo.toInt (m := cLo.toInt) (n := cHi.toInt) (c := count) (by omega) (by omega) (by omega) (by omega)
+    have hi := shift_between aHi.toInt (m := cLo.toInt) (n := cHi.toInt) (c := count) (by omega) (by omega) (by omega) (by omega)
+    omega
+  · have lo := shift_toward aLo.toInt count
+    have hi := shift_toward aHi.toInt count
+    omega
 
 end bounded.IntervalHullProofs
