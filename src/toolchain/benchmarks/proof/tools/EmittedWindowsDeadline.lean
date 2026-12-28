@@ -19,8 +19,8 @@
    NOT COVERED: the cutoff itself: nothing here says that a budget of 10 ms ends after 10 ms, since
    `fiber_deadline_from_budget` uses a compare-and-swap that `LlvmSubset` does not have. The waits, which have IR of their own.
    Several fibers on one thread, where `enter_fiber(caller)` hands the thread back to the fiber that waited, and one fiber
-   on several threads, as when a coroutine arm runs on a thread of its own. What Windows users run today: that build uses
-   GCC, and this is clang 21's IR of the same command. -/
+   on several threads, as when a coroutine arm runs on a thread of its own. The machine code: this is the IR of
+   the clang 21 that builds the release, before clang turns it into machine code, and a build with `CC=gcc` never has it. -/
 import WindowsDeadlineSteps
 open LlvmSubset FiberDeadline
 namespace WindowsDeadline
