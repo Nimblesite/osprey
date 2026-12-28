@@ -1,0 +1,10 @@
+--- a/src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean
++++ b/src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean
+@@ -47,6 +47,6 @@
+ 
+ /-- The remainder of `a` by `b`, with the sign of `a`; meaningful when `b` is not `0`. -/
+ def remainder (a b : Int64) : Int64 :=
+-  if b == -1 then 0 else a - a / b * b
++  if b == -1 then 0 else if a - a / b * b < 0 then a - a / b * b + b else a - a / b * b
+ 
+ end types.FoldMath

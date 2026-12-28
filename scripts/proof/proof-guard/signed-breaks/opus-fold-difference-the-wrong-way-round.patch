@@ -1,0 +1,11 @@
+--- a/src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean
++++ b/src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean
+@@ -28,7 +28,7 @@
+   if b < 0 then a <= 9223372036854775807 + b else a >= -9223372036854775808 + b
+ 
+ /-- `a - b`; meaningful when `differenceFits`. -/
+-def difference (a b : Int64) : Int64 := a - b
++def difference (a b : Int64) : Int64 := b - a
+ 
+ /-- Whether `a * b` is an `int`: dividing the wrapped product gives `b` back. -/
+ def productFits (a b : Int64) : Bool :=
