@@ -605,7 +605,7 @@ module Core {
         true => dartMarkedKey(dartKeyText(k))
         false => dartErased(k)
     }
-    fn dartErased(value: any) -> any = value
+    export fn dartErased(value: any) -> any = value
     fn dartMarkedKey(text: string) -> any = match parseInt(text) {
         Success { value: i } => dartErased(i)
         Error { message: _ } => match text == "true" || text == "false" {

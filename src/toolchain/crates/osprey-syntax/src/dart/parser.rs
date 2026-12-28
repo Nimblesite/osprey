@@ -480,7 +480,7 @@ impl Parser {
         let init = if self.eat(&TokenKind::Eq) {
             Some(self.parse_expr())
         } else {
-            matches!(return_type, Some(DartType::Nullable(_))).then_some(DartExpr::Null)
+            starting_null(return_type.as_ref())
         };
         self.expect(&TokenKind::Semi, "`;`");
         DartDecl::Var(DartVar {
@@ -510,10 +510,8 @@ impl Parser {
         let name = self.expect_ident("variable name");
         let init = if self.eat(&TokenKind::Eq) {
             Some(self.parse_expr())
-        } else if matches!(ty, Some(DartType::Nullable(_))) {
-            Some(DartExpr::Null)
         } else {
-            None
+            starting_null(ty.as_ref())
         };
         DartVar {
             name,
@@ -1088,4 +1086,11 @@ fn signature(params: &[DartParam], ret: DartType, pos: Position) -> Option<DartT
         ret: Box::new(ret),
         pos,
     })
+}
+
+/// The `null` a variable with no written value starts from, when its type takes one.
+fn starting_null(ty: Option<&DartType>) -> Option<DartExpr> {
+    let ty = ty?;
+    let takes_null = matches!(ty, DartType::Nullable(_)) || super::nullable::is_dynamic(ty);
+    takes_null.then_some(DartExpr::Null)
 }

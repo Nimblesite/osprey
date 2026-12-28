@@ -780,6 +780,9 @@ impl Lowerer<'_> {
         } else {
             self.lower_expr(value)
         };
+        if ty.is_some_and(super::nullable::is_dynamic) && self.project.is_some() {
+            return super::nullable::as_dynamic(lowered, value_hint.as_ref());
+        }
         if expects_int
             && !matches!(value, DartExpr::Null)
             && value_hint.as_ref().is_some_and(|actual| {

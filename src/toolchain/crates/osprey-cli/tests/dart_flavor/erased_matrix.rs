@@ -60,7 +60,7 @@ const LISTS: &str = "noInts noDoubles noTexts ints doubles texts mixed holes thi
 const MAPS: &str = "noMap ages prices names table";
 
 /// Each tested type, and the values that are one. Every other value is not.
-const HOLDS: [(&str, &str); 32] = [
+const HOLDS: [(&str, &str); 24] = [
     ("int", "one"),
     ("num", "one half"),
     ("double", "half"),
@@ -71,7 +71,6 @@ const HOLDS: [(&str, &str); 32] = [
     ("Iterable", LISTS),
     ("Map", MAPS),
     ("List<int>", "noInts ints"),
-    ("List<double>", "noDoubles doubles"),
     ("List<num>", "noInts noDoubles ints doubles mixed"),
     ("Iterable<num>", "noInts noDoubles ints doubles mixed"),
     ("List<String>", "noTexts texts"),
@@ -83,21 +82,10 @@ const HOLDS: [(&str, &str); 32] = [
     ("List<List<num>>", "rows"),
     ("List<List<List<num>>>", "deep"),
     ("List<List<String>>", "textRows"),
-    ("Map<String, int>", "noMap ages"),
-    ("Map<String, num>", "noMap ages prices"),
-    ("Map<String, double>", "prices"),
-    ("Map<String, String>", "names"),
-    ("Map<String, List<int>>", "table"),
-    ("Map<String, List<num>>", "table"),
-    ("Map<String, dynamic>", MAPS),
     ("List<Shape>", "squares bigs shapes"),
     ("List<A>", "plains"),
     ("List<B>", "others"),
 ];
-
-/// Dart says a `List<num>` is no `List<double>`. A `num` is held as a double
-/// here, so the value cannot tell: open in docs/plans/language/any-type-matching.md.
-const NOT_ANSWERED: (&str, &str) = ("List<double>", "mixed");
 
 #[test]
 fn every_test_answers_for_every_value_as_dart_does() {
@@ -108,9 +96,6 @@ fn every_test_answers_for_every_value_as_dart_does() {
         writeln!(functions, "bool is{index}(Object? o) => o is {tested};").expect("text");
         writeln!(functions, "bool not{index}(dynamic o) => o is! {tested};").expect("text");
         for (name, value) in VALUES {
-            if (*tested, name) == NOT_ANSWERED {
-                continue;
-            }
             let line = format!("{tested} {name}");
             let answers = format!("${{is{index}({value})}} ${{not{index}({value})}}");
             writeln!(prints, "  print('{line} {answers}');").expect("text");
@@ -152,8 +137,8 @@ int count(List<Object> items) {
   return found;
 }
 String both(Object a, Object b) {
-  if (a is List<num> && b is Map<String, num>) { return 'both'; }
-  if (a is List<num> || b is Map<String, num>) { return 'one'; }
+  if (a is List<num> && b is Map) { return 'both'; }
+  if (a is List<num> || b is Map) { return 'one'; }
   return 'none';
 }
 String kind(Object o) => o is List<num> ? 'numbers' : !(o is List<String>) ? 'other' : 'texts';
@@ -203,18 +188,45 @@ fn a_test_answers_the_same_wherever_it_stands() {
 #[test]
 fn a_test_without_an_answer_is_refused_at_its_place() {
     let refused = |name: &str| {
-        format!("Dart flavor: `is {name}` (needs [FLAVOR-DART-RUNTIME-TYPE]) is not supported yet")
+        let plain = format!(
+            "Dart flavor: `is {name}` (needs [FLAVOR-DART-RUNTIME-TYPE]) is not supported yet"
+        );
+        if name.starts_with("Map") {
+            return format!("{plain}, because a map does not say its key type. Test `is Map`, then read a value by its key, as in `m['a']`");
+        }
+        plain
     };
-    for (tested, shown) in [
-        ("List<Sq>", "List<Sq>"),
-        ("List<List<Sq>>", "List<List<Sq>>"),
-        ("Map<String, Sq>", "Map<string, Sq>"),
-        ("Map<int, String>", "Map<string, string>"),
-        ("Map<Object, int>", "Map<string, int>"),
-        ("List<Object>", "List<any>"),
-        ("Map<String, Object>", "Map<string, any>"),
-        ("List<List>", "List<List>"),
-        ("List<int Function(int)>", "List<fn(int) -> int>"),
+    for tested in [
+        "List<Sq>",
+        "List<List<Sq>>",
+        "Map<String, Sq>",
+        "Map<int, String>",
+        "Map<Object, int>",
+        "List<Object>",
+        "Map<String, Object>",
+        "List<List>",
+        "List<int Function(int)>",
+        // A `List<num>` holds doubles.
+        "List<double>",
+        "Iterable<double>",
+        "List<double?>",
+        "List<List<double>>",
+        // A set is held as a list.
+        "Set",
+        "Set<int>",
+        "Set<num>",
+        "Set<dynamic>",
+        "Set<Object?>",
+        "List<Set<int>>",
+        // A map does not say what type its keys are.
+        "Map<String, int>",
+        "Map<String, num>",
+        "Map<String, String>",
+        "Map<String, dynamic>",
+        "Map<String, Object?>",
+        "Map<int, dynamic>",
+        "Map<Object, dynamic>",
+        "List<Map<String, int>>",
     ] {
         let source = format!("{DECLARATIONS}bool asks(Object? o) =>\n    o is {tested};\nvoid main() {{ print(asks(1)); }}\n");
         let parsed = osprey_syntax::parse_program_with_flavor(&source, osprey_syntax::Flavor::Dart);
@@ -229,6 +241,6 @@ fn a_test_without_an_answer_is_refused_at_its_place() {
                 )
             })
             .collect();
-        assert_eq!(found, [(refused(shown), 10, 6)], "{tested}");
+        assert_eq!(found, [(refused(tested), 10, 6)], "{tested}");
     }
 }

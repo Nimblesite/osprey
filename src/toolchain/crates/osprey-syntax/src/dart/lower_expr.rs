@@ -741,6 +741,18 @@ impl Lowerer<'_> {
         None
     }
 
+    /// `operand` as the `T?` a test for `null` matches. A `dynamic` is held as an
+    /// `any`, which hides whether it is `null` ([FLAVOR-DART-NULLABLE]).
+    fn lower_maybe_null(&mut self, operand: &DartExpr) -> Expr {
+        let held = self.erased_source(operand) == Some(false);
+        let lowered = self.lower_expr(operand);
+        if held {
+            super::lower_forms::positional_call("dartHeld", vec![lowered])
+        } else {
+            lowered
+        }
+    }
+
     fn lower_null_guard_match(
         &mut self,
         nl: &DartExpr,
@@ -941,7 +953,7 @@ impl Lowerer<'_> {
             };
         }
         match nullable::null_test(op, left, right) {
-            Some((operand, present)) => nullable::presence(self.lower_expr(operand), present),
+            Some((operand, present)) => nullable::presence(self.lower_maybe_null(operand), present),
             None if op == "??" && self.is_never_null(left) => self.lower_expr(left),
             None if op == "??" => {
                 let fallback_nullable = matches!(
@@ -952,7 +964,7 @@ impl Lowerer<'_> {
                     return self.refuse(super::open_fallbacks::UNPLACED, pos);
                 }
                 nullable::or_default(
-                    self.lower_expr(left),
+                    self.lower_maybe_null(left),
                     self.lower_expr(right),
                     fallback_nullable,
                 )
@@ -1048,20 +1060,13 @@ impl Lowerer<'_> {
                 self.lower_expr(value)
             };
         let target_hint = self.expression_type_hint(&DartExpr::Ident(name.to_owned()));
-        let bound = match op {
-            Some("??") => {
-                nullable::assign_if_null(Expr::Identifier(name.to_owned()), rhs, rhs_hint.as_ref())
-            }
-            Some(bin_op) => super::lower_forms::apply_compound_op(
-                bin_op,
-                target_hint.as_ref(),
-                rhs_hint.as_ref(),
-                old,
-                rhs,
-                apos,
-            ),
-            None => rhs,
-        };
+        let dynamic = target_hint.as_ref().is_some_and(nullable::is_dynamic);
+        let bound = assigned(
+            (name, target_hint.as_ref(), old),
+            op,
+            (rhs, rhs_hint.as_ref()),
+            apos,
+        );
         self.mark_set(name);
         if let Some(Some(DartType::Nullable(inner))) = self.bindings.get(name).cloned() {
             if op == Some("??") {
@@ -1072,6 +1077,8 @@ impl Lowerer<'_> {
             {
                 drop(self.bindings.insert(name.to_owned(), Some(new_ty)));
             }
+        } else if dynamic {
+            // A `dynamic` stays one, whatever is put there.
         } else if op.is_none()
             && let Some(new_ty @ DartType::Nullable(_)) = rhs_hint
         {
@@ -2135,7 +2142,13 @@ impl Lowerer<'_> {
     }
 
     pub(super) fn ctor_default_for_type(&mut self, ty: Option<&DartType>, pos: Position) -> Expr {
-        self.default_expr_for_type(ty, Some(pos), false, nullable::null_expr())
+        let null = match ty.filter(|_| self.project.is_some()) {
+            Some(ty) if nullable::is_dynamic(ty) => {
+                nullable::as_dynamic(nullable::null_expr(), None)
+            }
+            _ => nullable::null_expr(),
+        };
+        self.default_expr_for_type(ty, Some(pos), false, null)
     }
 
     fn clamped_ctor_type_args(
@@ -2493,4 +2506,29 @@ pub(super) fn is_double_type(ty: Option<&DartType>) -> bool {
 fn holds_function_field(class: &super::ast::DartClass, field: &str) -> bool {
     class.fields.iter().any(|f| !f.is_static && f.name == field)
         && !class.methods.iter().any(|m| m.name == field)
+}
+
+/// What the local `name` holds once `name op= rhs` has run. `old` is its value
+/// before, as a compound operator reads it.
+fn assigned(
+    (name, ty, old): (&str, Option<&DartType>, Expr),
+    op: Option<&str>,
+    (rhs, hint): (Expr, Option<&DartType>),
+    pos: Position,
+) -> Expr {
+    let current = || Expr::Identifier(name.to_owned());
+    let rhs = if ty.is_some_and(nullable::is_dynamic) {
+        nullable::as_dynamic(rhs, hint)
+    } else {
+        rhs
+    };
+    match op {
+        Some("??") if ty.is_some_and(is_erased_type) => {
+            let held = super::lower_forms::positional_call("dartHeld", vec![current()]);
+            nullable::or_default(held, rhs, false)
+        }
+        Some("??") => nullable::assign_if_null(current(), rhs, hint),
+        Some(bin_op) => super::lower_forms::apply_compound_op(bin_op, ty, hint, old, rhs, pos),
+        None => rhs,
+    }
 }

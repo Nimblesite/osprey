@@ -394,7 +394,17 @@ What Dart throws itself is an object of its class in a `catch`: `xs[9]` is a `Ra
 
 The Dart frontend records the concrete class name in every vtable family. `runtimeType` reads that name when the value's static type is known and no concrete class of its family declares type parameters; otherwise the name would drop type arguments Dart shows, so the frontend rejects `runtimeType` there. `is` checks the class and its declared supertypes, including fully specified generic supertypes. The frontend substitutes type arguments through superclass, mixin, and interface declarations and checks the resulting arguments covariantly. `is!` negates the check. The tested expression is evaluated once. Runtime tests that need a general generic witness or an erased `Object` or `dynamic` representation remain open.
 
-A test of an `Object` or `dynamic` value for a collection is covariant, as in Dart: `is List<num>` takes a `List<int>`, a `List<double>` and a `List<num>`, `is List<int?>` takes a `List<int>`, and `is List<Shape>` takes a list of any member of the family `Shape` heads. `List`, `List<dynamic>` and `Map<String, dynamic>` take every list and every map. Three tests are refused, because the value does not hold their answer: one for a member of a family (`List<Square>`), whose lists are held at the root; one for `List<Object>` or `Map<String, Object>`, because the family arm would also take a `List<int?>`; and one for a map whose keys are not `String`, because a map keeps its keys as text. An empty literal is held at the type it writes: `<String, int>{}` is a `Map<String, int>` and not a `Map<String, String>`. A `num` in a list is held as a `double`, so a `List<num>` also passes `is List<double>`, where Dart answers `false`. For the same reason `Map<String, V>` also takes a map written with other keys, and a `Set` is held as a list, so `is Set` and `is List` take both.
+A test of an `Object` or `dynamic` value for a collection is covariant, as in Dart: `is List<num>` takes a `List<int>`, a `List<double>` and a `List<num>`, `is List<int?>` takes a `List<int>`, and `is List<Shape>` takes a list of any member of the family `Shape` heads. `List` and `List<dynamic>` take every list, and `Map` and `Map<dynamic, dynamic>` every map.
+
+A test is refused, never answered `true`, when the value does not hold its answer:
+
+- a list of a member of a family (`List<Square>`), because the list is held at the root
+- `List<Object>`, because the family arm would also take a `List<int?>`
+- a list of `double`, at any depth, because a `List<num>` holds `double`s too and is no `List<double>`
+- every `Set`, because a set is held as a list
+- every map with type arguments other than `dynamic` and `Object?`, because a map does not say its key type: an empty `Map<int, int>` would be a `Map<String, int>`. Test `is Map` and read the values: `m['a']` works on an `Object`
+
+A `Set` still passes `is List`, where Dart answers `false`.
 
 ### `if`-`case` statements — [FLAVOR-DART-IF-CASE]
 
@@ -524,6 +534,7 @@ This lets a ported test suite keep its `await` calls unchanged.
 - `e ?? fallback`, `e == null`/`e != null`, `e?.m…`, and `c ? x : null` operate on `Option<T>`; optional chains flatten into a single `Option<T>` layer, never `Option<Option<T>>`.
 - `e!` ([FLAVOR-DART-NULL-CHECK]) performs a declared `control abort -> never` null-check effect visible in the function's row on `None`.
 - A `T?` is never accepted where a plain `T` is expected; decode it first.
+- A `dynamic` is an `any` and holds `null` as one value of its own, whatever `T?` it came from. `== null`, `!= null`, `??` and `??=` read it. A `dynamic` local, field or top-level variable with no written value starts as `null`.
 
 ## Stateful widgets and `setState` — [FLAVOR-DART-STATE]
 

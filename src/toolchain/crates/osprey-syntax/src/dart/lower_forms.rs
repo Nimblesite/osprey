@@ -404,10 +404,12 @@ impl Lowerer<'_> {
             }
             return super::lower_runtime_type::matches_runtime_type(value, members, negated);
         }
-        let construct = format!(
-            "`{op} {}` (needs [FLAVOR-DART-RUNTIME-TYPE])",
-            self.type_string(ty)
-        );
+        let written = super::tested_types::as_written(ty);
+        let construct = format!("`{op} {written}` (needs [FLAVOR-DART-RUNTIME-TYPE])");
+        if super::map_keys::key_type(ty).is_some() {
+            let instead = format!("{construct} is not supported yet, because a map does not say its key type. Test `{op} Map`, then read a value by its key, as in `m['a']`");
+            return self.refuse(&instead, pos);
+        }
         self.unlowered(&construct, pos)
     }
 

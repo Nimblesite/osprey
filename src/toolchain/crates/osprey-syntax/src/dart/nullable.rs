@@ -263,6 +263,28 @@ pub(super) fn erased_some(value: Expr) -> Expr {
     super::lower_forms::positional_call("dartSomeAny", vec![value])
 }
 
+/// `value` of the static type `hint` as a `dynamic`, which holds the value
+/// itself or the one `null` that `dartHeld` tells: a `String?` put there as it is
+/// was never `null` ([FLAVOR-DART-NULLABLE]).
+pub(super) fn as_dynamic(value: Expr, hint: Option<&DartType>) -> Expr {
+    const HELD: &str = "__dart#dv";
+    let null = || super::lower_forms::positional_call("dartHeldNull", Vec::new());
+    if is_null(&value) {
+        return null();
+    }
+    if !matches!(hint, Some(DartType::Nullable(_))) {
+        return value;
+    }
+    let held = Expr::Identifier(HELD.to_owned());
+    let held = super::lower_forms::positional_call("dartErased", vec![held]);
+    match_some(value, HELD, held, null())
+}
+
+/// Whether `ty` is `dynamic`, which takes `null` and is no `T?`.
+pub(super) fn is_dynamic(ty: &DartType) -> bool {
+    matches!(ty, DartType::Named { name, .. } if name == "dynamic")
+}
+
 /// The function a read of a member slot its static type guarantees is
 /// filled calls on the unreachable null arm ([FLAVOR-DART-MEMBER-SLOTS]).
 pub(super) const UNFILLED_PATH: [&str; 3] = ["dart_core", "Errors", "unfilled"];

@@ -19,8 +19,8 @@ and a program that never converts a value to `any` pays nothing for it
 - families: `List`, `Map`, `Result`, `Function` and a generic union or record named without its arguments
 - values with a type argument nothing fixed, at any depth
 
-Dart lowers `is List`, `is Map`, `is Function`, `is List<int>` and
-`is Map<String, int>` onto these arms.
+Dart lowers `is List`, `is Map`, `is Function` and `is List<int>` onto these
+arms.
 
 `src/osprey/tests/regressions/basics/types/any_checked_scalar_arms.test.osp`
 covers them (14 tests). The `failscompilation/any_*.ospo` fixtures cover the
@@ -48,10 +48,13 @@ Tick an item only with a corpus regression that passes under GC and ARC.
 
 - [ ] Dart: a family test (`is List`, `is Map`, `is Function`) does not promote the local. It stays `Object`.
 - [x] Dart: `is num`, `is List<num>`, `is List<int?>`, `is List<Shape>` and nested collections test every type their values can be held at. They were true for every list: a `List<String>` was a `List<num>`. A test for a family member's list, or for a map whose keys are not `String`, is refused, because the value does not hold the answer. Pinned by `dart_flavor/erased_tests.rs`. (Fixed in the commit that ticks this line.)
-- [x] Dart: 32 type tests against 28 values answer as Dart does, wherever the test stands (`if`, `while`, `!`, `?:`, `&&`, `||`, and over values read from a list, a map, a field or a closure). Two answers were wrong and are fixed: an empty typed map literal lost its written type, so `<String, int>{}` was a `Map<String, String>`, and `is List<Object>` took a `List<int?>`; that test is refused now. Pinned by `dart_flavor/erased_matrix.rs`. (Fixed in the commit that ticks this line.)
-- [ ] Dart: a `List<num>` passes `is List<double>`, because a `num` is held as a `double`. Check: the pair `NOT_ANSWERED` skips in `dart_flavor/erased_matrix.rs`, once a list says that its elements are `num`.
+- [x] Dart: 24 type tests against 28 values answer as Dart does, wherever the test stands (`if`, `while`, `!`, `?:`, `&&`, `||`, and over values read from a list, a map, a field or a closure). Two answers were wrong and are fixed: an empty typed map literal lost its written type, so `<String, int>{}` was a `Map<String, String>`, and `is List<Object>` took a `List<int?>`; that test is refused now. Pinned by `dart_flavor/erased_matrix.rs`. (Fixed in the commit that ticks this line.)
+- [x] Dart: `is List<double>`, every `is Set` and every `is Map<K, V>` that names a key or value type are refused with their own message, as `is List<Object>` is. They answered `true` for a `List<num>`, a list and an int-keyed map, where Dart says `false`. Pinned by `dart_flavor/erased_matrix.rs` and `failscompilation/dart_type_test_without_answer.ospo`. (Fixed in the commit that ticks this line.)
+- [x] Dart: `v == null`, `v != null`, `v ?? x` and `v ??= x` work on a `dynamic`, which starts as `null` where no value is written. `v == null` was refused as a constructor pattern nobody wrote, at the wrong line, and a `String?` holding `null` was not `null` once it was in a `dynamic`. Pinned by `dart_flavor/erased_null.rs`: 12 ways to ask against 22 values. (Fixed in the commit that ticks this line.)
+- [ ] Dart: answer the refused tests instead: `is List<double>` once a list says that its elements are `num`, `is Set<T>` once a set is not held as a list, and `is Map<String, V>` once a map says its key type. Check: move each from the refused list to the answered table in `dart_flavor/erased_matrix.rs`.
+- [ ] Dart: a `num` variable holds a `double`, so `num n = 1; Object o = n;` makes `o is int` `false` and `o is double` `true`, where Dart says the opposite. Check: a row for `n` in `dart_flavor/erased_matrix.rs`.
 - [ ] Dart: list literals that mix types are refused before any test runs: `<num>[1, 2.5]`, `List<int?> x = [1, null]` and `[1, 'a']`.
-- [ ] Dart: a `Set` is held as a list and a map keeps its keys as text, so `[1] is Set` and `{1: 'a'} is Map<String, String>` are `true` where Dart says `false`. Check: both answers in `dart_flavor/erased_tests.rs`, once a set and a map's key type are known on the value.
+- [ ] Dart: a `Set` is held as a list, so `is List` is `true` for one where Dart says `false`. Check: a set in the values of `dart_flavor/erased_matrix.rs`.
 - [ ] Dart: type-indexed lookup (`context.watch<T>()`, `Provider.of<T>`), tracked in [the Dart plan](../flavors/dart-flavor.md).
 - [ ] Python and TypeScript: lower `isinstance(x, list)`, `isinstance(x, dict)`, `callable(x)` and `Array.isArray(x)` over a dynamic value onto family arms, and say so in each flavor's spec.
 - [ ] Clojure: `list?`, `map?`, `fn?`, `string?`, `int?` and friends are family and exact arms over `any`; the flavor adds no runtime type information. Done when the examples named under Rules run.

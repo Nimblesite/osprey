@@ -39,8 +39,9 @@ impl Tested {
 
 impl Lowerer<'_> {
     /// The arms `is ty` tests an erased value with. A bare `List` is a list of any
-    /// element, which is the list family ([TYPE-ANY-FAMILY]). A map keeps its keys
-    /// as text, so a test that names another key type cannot be answered.
+    /// element, which is the list family ([TYPE-ANY-FAMILY]). `None` is a test the
+    /// value does not hold the answer to: a set is held as a list, a map does not
+    /// say its key type, and a list of `num` holds `double`s.
     pub(super) fn tested_type(&self, ty: &DartType) -> Option<Tested> {
         if let Some(scalar) = scalar_name(ty) {
             return Some(Tested::exactly(TypeExpr::named(scalar)));
@@ -53,17 +54,15 @@ impl Lowerer<'_> {
         }
         match (name.as_str(), args.as_slice()) {
             ("Function", []) => Some(Tested::family("Function")),
-            ("List" | "Iterable" | "Set", []) => Some(Tested::family("List")),
+            ("List" | "Iterable", []) => Some(Tested::family("List")),
             // A `List<int?>` is no `List<Object>`, and its family does not say so.
-            ("List" | "Iterable" | "Set" | "Map", [.., item]) if is_non_null_top(item) => None,
-            ("List" | "Iterable" | "Set", [element]) if is_top(element) => {
-                Some(Tested::family("List"))
-            }
+            ("List" | "Iterable" | "Map", [.., item]) if is_non_null_top(item) => None,
+            ("List" | "Iterable", [element]) if is_top(element) => Some(Tested::family("List")),
             ("Map", []) => Some(Tested::family("Map")),
-            ("Map", [key, value]) if is_top(key) && is_top(value) => Some(Tested::family("Map")),
-            ("Map", [key, _]) if scalar_name(key) != Some("string") => None,
-            ("Map", [_, value]) if is_top(value) => Some(Tested::family("Map")),
-            ("num", []) | ("List" | "Iterable" | "Set", [_]) | ("Map", [_, _]) => {
+            ("Map", [key, value]) if is_top(key) && is_top(value) && !is_non_null_top(key) => {
+                Some(Tested::family("Map"))
+            }
+            ("num", []) | ("List" | "Iterable", [_]) => {
                 let held = self.held_types(ty)?;
                 let arms: Vec<_> = held.iter().map(|ty| self.lower_type(ty)).collect();
                 let exact = arms.len() == 1;
@@ -92,14 +91,11 @@ impl Lowerer<'_> {
         };
         match (name.as_str(), args.as_slice()) {
             ("num", []) => Some(vec![named("int", vec![]), named("double", vec![])]),
-            ("List" | "Iterable" | "Set", [element]) => {
+            // A `List<num>` holds `double`s too, and is no `List<double>`.
+            ("List" | "Iterable", [element]) if is_double(element) => None,
+            ("List" | "Iterable", [element]) => {
                 let held = self.held_types(element)?;
                 Some(held.into_iter().map(|ty| named("List", vec![ty])).collect())
-            }
-            ("Map", [key, value]) if scalar_name(key) == Some("string") => {
-                let held = self.held_types(value)?;
-                let map = |ty| named("Map", vec![key.clone(), ty]);
-                Some(held.into_iter().map(map).collect())
             }
             _ if scalar_name(ty).is_some() || self.held_whole(name, args) => Some(vec![ty.clone()]),
             _ => None,
@@ -147,7 +143,27 @@ fn is_non_null_top(ty: &DartType) -> bool {
     matches!(ty, DartType::Named { name, args, .. } if name == "Object" && args.is_empty())
 }
 
+fn is_double(ty: &DartType) -> bool {
+    scalar_name(ty.non_nullable()) == Some("float")
+}
+
 /// `Object`, `dynamic` and their nullable forms, which every type is a subtype of.
 fn is_top(ty: &DartType) -> bool {
     is_erased(ty.non_nullable())
+}
+
+/// `ty` as Dart writes it, for a message.
+pub(super) fn as_written(ty: &DartType) -> String {
+    let listed = |types: &[DartType]| {
+        let types: Vec<_> = types.iter().map(as_written).collect();
+        types.join(", ")
+    };
+    match ty {
+        DartType::Named { name, args, .. } if args.is_empty() => name.clone(),
+        DartType::Named { name, args, .. } => format!("{name}<{}>", listed(args)),
+        DartType::Function { params, ret, .. } => {
+            format!("{} Function({})", as_written(ret), listed(params))
+        }
+        DartType::Nullable(inner) => format!("{}?", as_written(inner)),
+    }
 }
