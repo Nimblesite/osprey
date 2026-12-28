@@ -58,7 +58,7 @@ docs/specs/tooling/SymbolicExecution.md | 4 lines | what KLEE and Kani can and c
 # Plans.
 docs/plans/README.md | 10 lines | the index of the work: what is still to be proved and in which order
 docs/plans/language/traits.md | 5 lines | a proposal with no code behind it: what a law will need proved, and published results that it cites
-docs/plans/language/any-type-matching.md | 2 lines | says that completeness is not proven and lists the proof as open work
+docs/plans/language/any-type-matching.md | 1 lines | says that completeness is not proven and lists the proof as open work
 docs/plans/language/compile-time-metaprogramming.md | 3 lines | a plan for things that are not built: how they will be judged
 docs/plans/tooling/mutation-testing.md | 1 lines | the title of a published paper that it cites
 docs/plans/targets/soft-coded-ir-and-verified-emitters.md | 11 lines | a plan for things that are not built: work items and how each will be accepted
