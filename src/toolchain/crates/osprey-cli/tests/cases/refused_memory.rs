@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 pub(super) const BACKENDS: [&str; 3] = ["gc", "arc", "ownership"];
-/// The status of a run that ended for want of memory.
 /// An empty standard input.
 const NOTHING: &str = "/dev/null";
+/// The status of a run that ended for want of memory.
 pub(super) const STOPPED: i32 = 71;
 /// The longest text the refused-size cases build: no other block shares its size,
 /// and it is too long for a page of the collector.
@@ -89,17 +89,22 @@ pub(super) fn refuser(dir: &Path) -> PathBuf {
 }
 
 pub(super) fn build(dir: &Path, name: &str, source: &str, backend: &str) -> PathBuf {
-    let file = dir.join(format!("{name}.osp"));
-    let program = dir.join(format!("{name}-{backend}"));
-    let written = std::fs::write(&file, source);
+    build_file(dir, &format!("{name}.osp"), source, backend)
+}
+
+/// `file` names the program and, by its extension, its flavor.
+pub(super) fn build_file(dir: &Path, file: &str, source: &str, backend: &str) -> PathBuf {
+    let path = dir.join(file);
+    let program = dir.join(format!("{file}-{backend}"));
+    let written = std::fs::write(&path, source);
     assert!(written.is_ok(), "write the program: {written:?}");
     let out = finish(
         osprey()
-            .arg(&file)
+            .arg(&path)
             .args(["--compile", "--quiet", &format!("--memory={backend}"), "-o"])
             .arg(&program),
     );
-    assert_eq!(out.code, Some(0), "{backend} {name}: {}", out.stderr);
+    assert_eq!(out.code, Some(0), "{backend} {file}: {}", out.stderr);
     program
 }
 

@@ -1,0 +1,76 @@
+// [MEM-REFUSED-STOP] Each value a program builds: "records, lists, maps, joined
+// text". The case the first argument names is built, changed and read back;
+// refused_shapes.rs refuses every block of each case in turn.
+
+type Who = { name: string, tags: List<string> }
+type Desk = { who: Who, seat: int, height: float, free: bool }
+type Shape = Dot | Line { label: string, next: Shape } | Group { parts: List<Shape>, by: Who }
+
+fn who(name, tags) = Who { name: "${name}!", tags: tags }
+
+fn desk(name, seat) = Desk { who: who(name, ["x${name}", "", "日"]), seat: seat, height: 0.5, free: true }
+
+fn told(w: Who) = "${w.name}${toString(w.tags)}"
+
+fn shown(d: Desk) = "${told(d.who)} ${toString(d.seat)} ${toString(d.height)} ${toString(d.free)}"
+
+fn moved(d: Desk) = d { who: who(reverse(d.who.name), ["new"]), seat: wrapAdd(d.seat, 1) }
+
+fn line(n) = match n == 0 {
+    true => Dot
+    false => Line { label: "n${toString(n)}", next: line(wrapSub(n, 1)) }
+}
+
+fn labels(s) = match s {
+    Dot => "."
+    Line { label, next } => "${label}>${labels(next)}"
+    Group { parts, by } => "${told(by)}(${join(mapList(parts, labels), " ")})"
+}
+
+fn group(parts) = Group { parts: parts, by: who("é", []) }
+
+fn ages() = { "é": "e-acute", "b": "bee", "": "empty" }
+
+fn count(d) = "${toString(mapLength(d))}:${mapGet(d, "é") ?: "none"}:${mapGet(d, "") ?: "none"}:${mapGet(d, "zz") ?: "none"}"
+
+fn changed(d) = mapRemove(mapSet(d, "zz", "last"), "é")
+
+fn staff() = { "日": desk("a", 1), "": desk("", 0) }
+
+fn seated(name) = match mapGet(staff(), name) {
+    Success { value } => shown(value)
+    Error { message: _ } => "nobody at ${name}"
+}
+
+fn desks(names) = join(mapList(names, fn(name) => shown(desk(name, length(name)))), "; ")
+
+fn adder(w: Who) = fn(more) => "${w.name}${more}"
+
+fn times(text, n) = repeat(text, n) ?: "no text"
+
+fn ends(text) = "${toString(length(text))} ${take(text, 2)} ${drop(text, 4995)}"
+
+fn answer(at) = match at {
+    "record" => shown(desk("é", 7))
+    "record of empty parts" => told(Who { name: "", tags: [] })
+    "record at the largest number" => shown(desk("", 9223372036854775807))
+    "record changed" => shown(moved(desk("ab", 0 - 1)))
+    "union of none" => labels(line(0))
+    "union of one" => labels(line(1))
+    "union of many" => labels(line(12))
+    "union in a union" => labels(group([line(2), Dot, group([]), group([line(1)])]))
+    "map" => count(ages())
+    "map of none" => toString(mapLength(mapRemove({ "a": "b" }, "a")))
+    "map changed" => count(changed(ages()))
+    "map of records" => "${seated("日")}; ${seated("")}; ${seated("é")}"
+    "list of records" => desks(["a", "", "日é"])
+    "list of no records" => "<${desks([])}>"
+    "list of lists" => toString([["a", "日"], [], [""]])
+    "closure" => join(mapList(["", "日"], adder(who("w", []))), ",")
+    "text of 0" => "<${times("日", 0)}>"
+    "text of 1" => "<${times("日", 1)}>"
+    "text past a page" => ends(times("日é", 1000))
+    _ => "no such case"
+}
+
+print(answer(listGet(args(), 0) ?: ""))

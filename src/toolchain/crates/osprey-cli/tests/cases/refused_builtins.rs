@@ -1,7 +1,7 @@
 //! Every builtin that answers fresh text, a list or a map, with each block it
 //! asks for refused in turn [MEM-REFUSED-STOP]. A run prints its whole answer
 //! or stops with status 71, one exact line and nothing printed.
-use super::refused_memory::{build, refusal, refuser, run, BACKENDS, STOPPED};
+use super::refused_memory::{build_file, refusal, refuser, run, BACKENDS, STOPPED};
 use super::{temp_dir, Out};
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
@@ -195,12 +195,12 @@ fn judge(out: &Out, whole: &str, refused: &[&str], context: &str) -> Option<Stri
 /// case gave under each backend, over every block refused in it. No backend
 /// names another operation, the counting heaps always name their own, and
 /// together they name each one the case has.
-fn named_exactly(expression: &str, told: &[BTreeSet<String>], more: &[&str]) {
+fn named_exactly(expression: &str, backends: &[&str], told: &[BTreeSet<String>], more: &[&str]) {
     let set =
         |names: &[&str]| -> BTreeSet<String> { names.iter().map(ToString::to_string).collect() };
     let base = set(EVERY_RUN);
     let all: BTreeSet<String> = base.union(&set(more)).cloned().collect();
-    for (backend, names) in BACKENDS.iter().zip(told) {
+    for (backend, names) in backends.iter().zip(told) {
         assert!(names.is_subset(&all), "{backend} {expression}: {names:?}");
         assert!(
             names.contains("compiled code"),
@@ -227,36 +227,66 @@ pub(super) struct World {
     pub(super) refused: &'static [&'static str],
 }
 
-/// Every case under every backend: whole when nothing is refused, then each
-/// block refused alone, then each block and all after it.
+/// Every case, written into one program and named there by its place.
 pub(super) fn refuse_each_block(name: &str, cases: &[Case], world: &World) {
-    let dir = temp_dir(name);
-    let library = refuser(&dir);
     let source = format!("{}{}", world.functions, program(cases));
+    let subject = Subject {
+        file: &format!("{name}.osp"),
+        source: &source,
+        backends: &BACKENDS,
+    };
+    refuse_subject(&subject, cases, world, |at, _| at.to_string());
+}
+
+/// A program that prints the answer to the case its first argument names.
+pub(super) struct Subject<'a> {
+    /// Its file name, whose extension says the flavor.
+    pub(super) file: &'a str,
+    pub(super) source: &'a str,
+    /// The backends that build it.
+    pub(super) backends: &'a [&'a str],
+}
+
+/// Every case under each backend: whole when nothing is refused, then each
+/// block refused alone, then each block and all after it.
+pub(super) fn refuse_subject(
+    subject: &Subject<'_>,
+    cases: &[Case],
+    world: &World,
+    named: impl Fn(usize, &str) -> String,
+) {
+    let dir = temp_dir(subject.file);
+    let library = refuser(&dir);
     let input = dir.join("input");
     let written = std::fs::write(&input, &world.input);
     assert!(written.is_ok(), "write the input: {written:?}");
-    let built = BACKENDS.map(|backend| build(&dir, name, &source, backend));
+    let built: Vec<_> = subject
+        .backends
+        .iter()
+        .map(|backend| build_file(&dir, subject.file, subject.source, backend))
+        .collect();
     for (at, (expression, answer, operations)) in cases.iter().enumerate() {
         let whole = format!("{answer}\n");
         let told: Vec<_> = built
             .iter()
-            .zip(BACKENDS)
+            .zip(subject.backends)
             .map(|(program, backend)| {
                 let case = |mode: &'static str, nth: usize| {
                     let mut variables = world.variables.clone();
                     variables.push((mode, nth.to_string()));
-                    run(program, &library, &[at.to_string()], &variables, &input)
+                    run(
+                        program,
+                        &library,
+                        &[named(at, expression)],
+                        &variables,
+                        &input,
+                    )
                 };
-                refuse_blocks(
-                    case,
-                    &whole,
-                    world.refused,
-                    &format!("{backend} {expression}"),
-                )
+                let name = format!("{} {backend} {expression}", subject.file);
+                refuse_blocks(case, &whole, world.refused, &name)
             })
             .collect();
-        named_exactly(expression, &told, operations);
+        named_exactly(expression, subject.backends, &told, operations);
     }
 }
 

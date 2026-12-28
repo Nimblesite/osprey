@@ -47,6 +47,9 @@ mod refused_reads;
 #[cfg(target_os = "linux")]
 #[path = "cases/refused_memory.rs"]
 mod refused_memory;
+#[cfg(target_os = "linux")]
+#[path = "cases/refused_shapes.rs"]
+mod refused_shapes;
 
 #[path = "cases/suite_scratch.rs"]
 mod suite_scratch;
