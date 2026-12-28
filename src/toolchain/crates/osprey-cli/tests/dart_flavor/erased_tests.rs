@@ -139,3 +139,86 @@ fn collection_and_function_type_tests_on_object_values() {
         COLLECTIONS_EXPECTED,
     );
 }
+
+/// Dart's collections are covariant: a `List<int>` is a `List<num>`. A test for a
+/// collection of a type with subtypes asked only whether the value was a list, so
+/// a `List<String>` passed for a `List<num>`. The expected answers are Dart's.
+const COVARIANT: &str = r"
+class A { final int x; const A(this.x); }
+class B { final int x; const B(this.x); }
+abstract class Shape { int area(); }
+class Sq extends Shape { final int s; Sq(this.s); int area() => s * s; }
+class Ci extends Shape { final int r; Ci(this.r); int area() => r * 3; }
+bool number(Object o) => o is num;
+bool numbers(Object? o) => o is List<num>;
+bool notNumbers(Object? o) => o is! List<num>;
+bool nullable(Object o) => o is List<int?>;
+bool nested(Object o) => o is List<List<int>>;
+bool nestedNumbers(Object o) => o is List<List<num>>;
+bool prices(Object o) => o is Map<String, num>;
+bool json(Object o) => o is Map<String, dynamic>;
+bool classes(Object o) => o is List<A>;
+bool shapes(Object o) => o is List<Shape>;
+String size(Object o) => o is List<List<int>> ? 'rows ${o.length}' : 'none';
+int calls = 0;
+Object next() {
+  calls = calls + 1;
+  return ['a'];
+}
+void main() {
+  final List<num> nums = [1.5, 2.5];
+  final List<Shape> all = [Sq(1), Ci(2)];
+  final List<Sq> squares = [Sq(1)];
+  print('${number(1)} ${number(1.5)} ${number('a')} ${number([1])}');
+  print('${numbers([1])} ${numbers([1.5])} ${numbers(nums)} ${numbers(['a'])} ${numbers(null)}');
+  print('${numbers([[1]])} ${numbers({'a': 1})} ${notNumbers(['a'])} ${notNumbers([1])}');
+  print('${nullable([1])} ${nullable(['a'])}');
+  print('${nested([[1]])} ${nested([['a']])} ${nested([1])}');
+  print('${nestedNumbers([[1]])} ${nestedNumbers([[1.5]])} ${nestedNumbers([['a']])}');
+  print('${prices({'a': 1})} ${prices({'a': 1.5})} ${prices({'a': 'b'})}');
+  print('${json({'a': 1})} ${json({'a': 'b'})} ${json([1])}');
+  print('${classes([A(1)])} ${classes([B(1)])} ${classes([1])}');
+  print('${shapes(all)} ${shapes(squares)} ${shapes([1])}');
+  print('${size([[1], [2]])} ${size([1])}');
+  print('${next() is List<num>} ${next() is! List<num>} $calls');
+}";
+
+const COVARIANT_EXPECTED: &str = "true true false false\n\
+true true true false false\n\
+false false true false\n\
+true false\n\
+true false false\n\
+true true false\n\
+true true false\n\
+true true false\n\
+true false false\n\
+true true false\n\
+rows 2 none\n\
+false true 2\n";
+
+#[test]
+fn a_collection_test_answers_for_every_subtype_of_its_element() {
+    assert_flavored_output(
+        "dart_erased_covariant_is",
+        "dart",
+        COVARIANT,
+        COVARIANT_EXPECTED,
+    );
+}
+
+/// A family is held at its root and a map keeps its keys as text, so these tests
+/// have no answer yet. They were answered `true` for every list and every map.
+#[test]
+fn a_collection_test_that_has_no_answer_is_refused() {
+    let family = "abstract class Shape { int area(); }\n\
+class Sq extends Shape { final int s; Sq(this.s); int area() => s; }\n\
+bool squares(Object o) => o is List<Sq>;\n\
+void main() { print(squares([Sq(1)])); }\n";
+    let keys = "bool byNumber(Object o) => o is Map<int, String>;\n\
+void main() { print(byNumber({'a': 'b'})); }\n";
+    for (source, tested) in [(family, "is List<Sq>"), (keys, "is Map<")] {
+        let parsed = osprey_syntax::parse_program_with_flavor(source, osprey_syntax::Flavor::Dart);
+        let errors = format!("{:?}", parsed.errors);
+        assert!(errors.contains(tested), "{tested}: {errors}");
+    }
+}

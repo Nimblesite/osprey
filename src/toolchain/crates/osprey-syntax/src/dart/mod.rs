@@ -149,6 +149,7 @@ mod super_calls;
 mod super_chain;
 mod super_params;
 mod super_values;
+mod tested_types;
 mod thrown;
 mod token;
 mod try_cells;
