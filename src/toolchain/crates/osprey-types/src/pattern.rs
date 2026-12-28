@@ -223,6 +223,13 @@ impl Checker {
         }
         let offending = match pattern {
             Pattern::List { .. } => "A list pattern",
+            Pattern::Constructor {
+                name,
+                fields,
+                sub_patterns,
+            } if fields.is_empty() && sub_patterns.is_empty() && self.names_variant(name) => {
+                "A variant pattern"
+            }
             Pattern::Constructor { name, .. } if !is_result_variant(name) => {
                 "A constructor pattern"
             }

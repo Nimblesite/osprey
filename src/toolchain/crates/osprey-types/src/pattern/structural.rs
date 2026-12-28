@@ -209,12 +209,6 @@ impl Checker {
             self.push_unify(&ctor_owner_ty(owner, args, fields, is_record), disc);
             return;
         }
-        if let Some(owner) = self.unknown_variant_owner(name, disc) {
-            self.errors.push(TypeError::new(format!(
-                "unknown variant in match expression: variant `{name}` is not defined in type `{owner}`"
-            )));
-            return;
-        }
         local.insert(name.to_string(), Scheme::mono(disc.clone()));
     }
 }

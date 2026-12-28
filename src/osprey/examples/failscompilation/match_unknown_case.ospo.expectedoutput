@@ -1,0 +1,3 @@
+3:3: `True` is not a known constructor, so this pattern can never match. Check its spelling, or declare a type with the variant `True`.
+8:3: `Many` is not a known constructor, so this pattern can never match. Check its spelling, or declare a type with the variant `Many`.
+13:3: `One` is not a known constructor, so this pattern can never match. Check its spelling, or declare a type with the variant `One`.

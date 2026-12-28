@@ -72,6 +72,15 @@ impl Lowerer<'_> {
                 if !subs.is_empty() {
                     return crate::desugar::positional_ctor_pattern(name, subs);
                 }
+                // A capitalised name is a case, as in ML. Bound as a
+                // variable, a misspelled one took every value ([PATTERN-CASE-NAMES]).
+                if osprey_ast::is_constructor_name(&name) {
+                    return Pattern::Constructor {
+                        name,
+                        fields: Vec::new(),
+                        sub_patterns: Vec::new(),
+                    };
+                }
                 Pattern::Binding(name)
             }
             _ => Pattern::Wildcard,

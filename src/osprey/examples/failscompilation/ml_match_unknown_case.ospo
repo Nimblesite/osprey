@@ -1,0 +1,18 @@
+// osprey: flavor=ml
+// ML twin of match_unknown_case.ospo [PATTERN-CASE-NAMES].
+yes : bool -> string
+yes flag = match flag
+    True => "yes"
+    _ => "no"
+
+size : int -> string
+size n = match n
+    1 => "one"
+    Many => "many"
+
+first : List int -> string
+first xs = match xs
+    [One] => "one"
+    _ => "other"
+
+print "${yes false} ${size 2} ${first [5]}"

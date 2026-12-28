@@ -3,6 +3,8 @@
 //! family has twins that keep it and must stay accepted.
 #[path = "promises/capabilities.rs"]
 mod capabilities;
+#[path = "promises/case_names.rs"]
+mod case_names;
 #[path = "promises/daemon_token.rs"]
 mod daemon_token;
 #[path = "promises/empty_rows.rs"]

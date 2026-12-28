@@ -17,6 +17,12 @@ let label = match value {
 }
 ```
 
+### A capitalised name is a case — [PATTERN-CASE-NAMES]
+
+In the Default, ML and Python flavors a capitalised name in a pattern names a case of a type. It never binds, whatever is matched and however deep the pattern stands. When no type has that case, the program is refused, so `match flag { True => 1, _ => 0 }` can't take every value by mistake. Dart writes `var` or `final` before a name that binds, so there a capital makes no difference.
+
+Tested by `osprey-types/tests/promises/case_names.rs`. Must-reject: `src/osprey/examples/failscompilation/match_unknown_case.ospo` and its ML twin.
+
 ## Binding scope — [PATTERN-BINDING-SCOPE]
 
 Every pattern binding belongs to its own arm. It shadows an enclosing binding only while that arm is evaluated. Sibling arms and code following the match retain their original bindings, including mutable cells and function values. Nested matches restore the containing arm's bindings on exit. A closure returned from an arm retains the binding it captured there. A function-valued binder retains its complete parameter and return types, including when extracted from a union, record, Result or list. A Result join preserves its callable Success payload even when the error type remains polymorphic.

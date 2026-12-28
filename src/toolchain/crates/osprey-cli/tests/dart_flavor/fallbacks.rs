@@ -54,3 +54,15 @@ fn a_fallback_of_a_generic_answer_runs_for_null() {
         "3\n6\n5\n4\ntrue\n7\n1\n3\n2\n6\n8\n3\ns\n",
     );
 }
+
+/// `var` and `final` bind a name whatever its first letter is, over an enum and
+/// a class as over a number. [PATTERN-CASE-NAMES]
+#[test]
+fn a_capitalised_variable_binds_in_a_case() {
+    assert_flavored_output(
+        "dart_capitalised_binder",
+        "dart",
+        "enum Side { left, right }\nclass Dot { final int r; Dot(this.r); }\nint n(int v) => switch (v) { 0 => 9, final N => N + 1 };\nbool same(Side s) => switch (s) { var S => S == Side.right };\nint r(Dot d) => switch (d) { Dot(r: var R) => R };\nvoid main() {\n  print('${n(0)} ${n(4)} ${n(-3)}');\n  print('${same(Side.left)} ${same(Side.right)}');\n  print('${r(Dot(7))}');\n}\n",
+        "9 5 -2\nfalse true\n7\n",
+    );
+}

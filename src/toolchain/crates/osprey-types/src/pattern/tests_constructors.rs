@@ -141,11 +141,16 @@ fn bare_payload_variant_arm_ties_the_scrutinee_to_its_union() {
 }
 
 #[test]
-fn uppercase_binding_over_non_union_is_a_plain_binding() {
-    // An uppercase name over an unconstrained (non-Con) discriminant is just a
-    // catch-all binding — `unknown_variant_owner` returns None for non-Con.
+fn an_uppercase_name_is_a_case_and_a_lowercase_one_binds() {
+    // [PATTERN-CASE-NAMES] No type has a case `X`, so nothing can match it.
+    bad_with(
+        "fn f(v) = match v {\n\
+          X => 1\n\
+        }\n",
+        "`X` is not a known constructor, so this pattern can never match. Check its spelling, or declare a type with the variant `X`.",
+    );
     ok("fn f(v) = match v {\n\
-          X => X\n\
+          x => x\n\
         }\n");
     // An uppercase name that IS a real variant of the union is fine.
     ok("type Color = Red | Green\n\
