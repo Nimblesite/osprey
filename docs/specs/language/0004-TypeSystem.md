@@ -1392,8 +1392,8 @@ element and a `Result` as `Success(…)` or `Error(…)`. A map renders as
 > `src/osprey/tests/regressions/basics/types/any_checked_scalar_arms.test.osp`
 > and `any_partly_known.test.osp` (accepted arms) and, for the rejections,
 > `failscompilation/any_narrowing_rules.ospo` with its ML twin,
-> `any_type_parameter_arm.ospo`, `any_deep_arm.ospo` and
-> `any_open_generic_record.ospo`.
+> `any_type_parameter_arm.ospo` and `any_deep_arm.ospo`. A value with an open
+> side is found by `any_open_generic_record.test.osp`.
 > Open work is tracked in [the `any` type-matching plan](../../plans/language/any-type-matching.md).
 
 ## Type Annotations — [TYPE-ANNOTATION-CHECK]
