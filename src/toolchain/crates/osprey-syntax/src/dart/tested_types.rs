@@ -54,6 +54,8 @@ impl Lowerer<'_> {
         match (name.as_str(), args.as_slice()) {
             ("Function", []) => Some(Tested::family("Function")),
             ("List" | "Iterable" | "Set", []) => Some(Tested::family("List")),
+            // A `List<int?>` is no `List<Object>`, and its family does not say so.
+            ("List" | "Iterable" | "Set" | "Map", [.., item]) if is_non_null_top(item) => None,
             ("List" | "Iterable" | "Set", [element]) if is_top(element) => {
                 Some(Tested::family("List"))
             }
@@ -138,6 +140,11 @@ fn class_name(ty: &DartType) -> Option<&str> {
         DartType::Named { name, .. } => Some(name),
         _ => None,
     }
+}
+
+/// `Object`, which takes every type but the nullable ones.
+fn is_non_null_top(ty: &DartType) -> bool {
+    matches!(ty, DartType::Named { name, args, .. } if name == "Object" && args.is_empty())
 }
 
 /// `Object`, `dynamic` and their nullable forms, which every type is a subtype of.

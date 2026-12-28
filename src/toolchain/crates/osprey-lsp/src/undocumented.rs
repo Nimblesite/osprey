@@ -176,6 +176,35 @@ mod tests {
         );
     }
 
+    /// [TYPE-ANY-OFF]: the editor shows a written `any` at the project's level.
+    #[test]
+    fn a_project_that_turns_any_off_sees_every_use_in_the_editor() {
+        let text = "size : List any -> int\nsize xs = length xs\nprint (size [])\n";
+        for (lints, expected) in [
+            ("", vec![]),
+            ("any-type = \"allow\"\n", vec![]),
+            (
+                "any-type = \"info\"\n",
+                vec![at("any-type", 0, Severity::Information)],
+            ),
+            (
+                "any-type = \"warn\"\n",
+                vec![at("any-type", 0, Severity::Warning)],
+            ),
+            (
+                "any-type = \"deny\"\n",
+                vec![at("any-type", 0, Severity::Error)],
+            ),
+        ] {
+            let fixture = project(false, lints);
+            assert_eq!(
+                findings(&fixture, "src/main.ospml", text),
+                expected,
+                "{lints}"
+            );
+        }
+    }
+
     #[test]
     fn test_support_needs_documentation_but_no_examples() {
         // [DOC-EXPORT-EXAMPLE-TEST-SUPPORT]: a module under a `tests` or

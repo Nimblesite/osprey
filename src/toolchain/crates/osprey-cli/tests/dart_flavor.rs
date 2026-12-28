@@ -53,6 +53,8 @@ mod equality;
 mod equality_held;
 #[path = "dart_flavor/equality_operands.rs"]
 mod equality_operands;
+#[path = "dart_flavor/erased_matrix.rs"]
+mod erased_matrix;
 #[path = "dart_flavor/erased_tests.rs"]
 mod erased_tests;
 #[path = "dart_flavor/exception_writes.rs"]

@@ -408,8 +408,13 @@ impl Lowerer<'_> {
                 key: self.lower_map_key(key, key_type),
                 value: self.lower_held(value, held.as_ref()),
             })
-            .collect();
-        Expr::Map(lowered)
+            .collect::<Vec<_>>();
+        match ty {
+            Some(ty @ DartType::Named { pos, .. }) if lowered.is_empty() => {
+                self.at_written_type("__dartMap", ty, Expr::Map(lowered), *pos)
+            }
+            _ => Expr::Map(lowered),
+        }
     }
 
     /// The type of the values of `entries` where that of some is unknown: one

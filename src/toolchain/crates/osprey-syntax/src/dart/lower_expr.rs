@@ -1110,8 +1110,22 @@ impl Lowerer<'_> {
             }
             _ => self.lower_list_elements(items, pos),
         };
-        let Some(ty) = ty else { return value };
-        let name = "__dartList".to_owned();
+        match ty {
+            Some(ty) => self.at_written_type("__dartList", ty, value, pos),
+            None => value,
+        }
+    }
+
+    /// `value` bound at the type its literal writes, which its entries may not
+    /// say: an empty literal has none.
+    pub(super) fn at_written_type(
+        &self,
+        name: &str,
+        ty: &DartType,
+        value: Expr,
+        pos: Position,
+    ) -> Expr {
+        let name = name.to_owned();
         finish_block(
             vec![Stmt::Let {
                 name: name.clone(),
