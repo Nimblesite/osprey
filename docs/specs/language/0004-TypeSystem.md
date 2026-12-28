@@ -260,7 +260,18 @@ that can pin a phantom binder absent from both parameter and result types.
 `Result`, or a type argument that is one: `Box<Result<int, string>> { value: 5 }`
 holds `Success { value: 5 }`. Where the other arguments alone make a type
 parameter a `Result`, as in `listAppend([half(1)], 5)`, a bare value is refused.
-`expect` still compares a bare value as its `Success`.
+A number that nothing has sized yet is as bare as any other: `listAppend([some(5)], 5)`
+is refused whatever `some` is. Where the bare value comes first, as in
+`pair(5, half(1))`, the `Result` after it is the mismatch.
+`expect` still compares a bare value as its `Success`, on the expected side alone.
+
+`[TYPE-GENERICS-EMPTY]` **An empty value under a name is of the type each use
+gives it.** After `let words = []`, `listGet(words, 0) ?: "none"` is a string and
+`listGet(words, 0) ?: 2.5` a float, and both may stand in one program. The same
+holds for `Map()`, a bare `Error` and a bare `Success`; through a function, a
+closure, a field, a fiber or a return; and where the type is a record, a union, a
+list or a `Result`. No use changes the name: after `listAppend(words, "x")`,
+`words` is still empty and still of any type.
 
 A `let`-generalized variable carries its resolution to the published site
 types: a closure inside the initializer keeps the binding's quantified

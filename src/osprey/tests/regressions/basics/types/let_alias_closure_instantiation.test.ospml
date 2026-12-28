@@ -59,8 +59,9 @@ stagedCase () =
 
 test "a let-aliased closure keeps its pinned instantiation" (\() => checkAll "sidebars" [plainCase () == "2:7", stagedCase () == "2:2"])
 
-// #942: an empty list or map, or a bare `Error`, bound to a name says nothing of
+// [TYPE-GENERICS-EMPTY] #942: an empty list or map, or a bare `Error`, bound to a name says nothing of
 // what it could have held. Each use says it, and two uses may differ.
+
 type Person =
     name : string
     age : int

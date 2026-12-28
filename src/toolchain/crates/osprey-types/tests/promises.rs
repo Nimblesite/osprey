@@ -18,6 +18,9 @@ mod recursion;
 #[path = "promises/resume_once.rs"]
 mod resume_once;
 
+#[path = "promises/wrapping.rs"]
+mod wrapping;
+
 use osprey_syntax::Flavor;
 
 /// Every error the checker reports for `source`, which must parse: a program

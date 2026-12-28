@@ -37,10 +37,13 @@ impl Checker {
     }
 
     /// [`Self::refuse_wrapped`] for one slot, and for what a function in it answers.
+    ///
+    /// A number that no other use has sized yet is a bare value too, as in
+    /// `listAppend([some(5)], 5)` with a generic `some`.
     pub(super) fn refuse_wrapped_slot(&mut self, slot: &Type, value: &Type) {
         let held = self.ctx.expose(value);
         match (slot, &held) {
-            (Type::Var(_), Type::Var(_)) => {}
+            (Type::Var(_), Type::Var(_)) if self.ctx.is_undecided(&held) => {}
             (Type::Var(_), _) if held.is_named(names::RESULT) || held.is_named(names::NEVER) => {}
             (Type::Var(_), _) => {
                 let wanted = self.ctx.expose(slot);

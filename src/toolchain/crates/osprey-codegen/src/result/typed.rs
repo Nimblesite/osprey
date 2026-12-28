@@ -112,11 +112,19 @@ pub(crate) fn typed_result(cg: &Codegen, block: String, ty: &osprey_types::Type)
 /// arms disagreed, and the whole `match` collapsed to a discarded value that
 /// printed `0` — a silently wrong answer, not a diagnostic. Implements
 /// [ERR-PAYLOAD].
+///
+/// What `listGet` finds in a `[]` that nothing types is as unknown, and the
+/// parameter says what it is ([TYPE-GENERICS-EMPTY]).
 pub(crate) fn relaid_placeholder(
     cg: &mut Codegen,
     v: Value,
     declared: Option<&osprey_types::Type>,
 ) -> Result<Value> {
+    let v = if untyped_success(&v) {
+        v.with_result_inner_placeholder()
+    } else {
+        v
+    };
     let settled = declared.filter(|ty| !crate::types::open_success(ty));
     let Some(inner) = settled.and_then(crate::types::result_inner) else {
         return Ok(v);
@@ -125,6 +133,14 @@ pub(crate) fn relaid_placeholder(
         return Ok(v);
     }
     super::repack_to_inner(cg, v, inner)
+}
+
+/// Whether the success of the `Result` `v` is a word that nothing had typed
+/// when its block was laid out: its type is open, or says another layout.
+fn untyped_success(v: &Value) -> bool {
+    let known = v.inferred_type.as_ref().or(v.reified.as_ref());
+    v.result_inner == Some(LType::I64)
+        && known.is_some_and(|ty| crate::types::result_inner(ty) != Some(LType::I64))
 }
 
 /// An argument in the layout of the parameter it fills in a generic body. A

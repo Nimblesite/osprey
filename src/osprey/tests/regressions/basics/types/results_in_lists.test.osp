@@ -109,9 +109,9 @@ test("lists of results joined with + keep each result", fn() => {
 
 type Two<T> = { first: T, second: T }
 type Held<T> = Kept { value: T } | Lost
-fn same<T>(x: T) -> T = x
-fn pair<T>(a: T, b: T) -> List<T> = [a, b]
-fn copies<T>(n: int, x: T, acc: List<T>) -> List<T> = if n > 0 { copies(wrapSub(n, 1), x, listAppend(acc, x)) } else { acc }
+fn same<T>(x) -> T = x
+fn pair<T>(a, b) -> List<T> = [a, b]
+fn copies<T>(n, x, acc) -> List<T> = if n > 0 { copies(wrapSub(n, 1), x, listAppend(acc, x)) } else { acc }
 
 test("a bare value fills a type parameter written as a result", fn() => {
         check("function", "ok 5", word(same<Result<int, string>>(5)))
