@@ -58,7 +58,7 @@ test("an empty list or map is of the type each use gives it", \() =>
     check("a map through a function", "7 2.5 t dot", "${or(mapGet(table, "k"), 7)} ${or(mapGet(table, "k"), 2.5)} ${or(mapGet(table, "k"), "t")} ${shape(or(mapGet(table, "k"), Dot))}")
     check("edges", "missing missing missing", "${item(words, 0)} ${item(words, -1)} ${item(words, 9223372036854775807)}")
     check("list ops", "[] [] [] [] 0 [2, 1]", "${listReverse(words)} ${listTake(words, 3)} ${listDrop(words, 3)} ${words + words} ${listLength(words + words)} ${words + [2, 1]}")
-    check("map ops", "0 0 1 [] false", "${mapLength(mapRemove(table, "a"))} ${mapLength(mapMerge(table, table))} ${mapLength(table + mapSet(Map (), "a", 1))} ${mapKeys(table)} ${mapContains(table, "a")}")
+    check("map ops", "0 0 1 [] false", "${mapLength(mapRemove(table, "a"))} ${mapLength(mapMerge(table, table))} ${mapLength(table + ["a" => 1])} ${mapKeys(table)} ${mapContains(table, "a")}")
     check("sized", "[1.5]", "${listAppend(words, 1.5)}")
     check("record", "[{ name: \"A\", age: 1 }]", "${listAppend(words, Person (name = "A", age = 1))}"))
 test("a bare error or success is of the type each use gives it", \() =>

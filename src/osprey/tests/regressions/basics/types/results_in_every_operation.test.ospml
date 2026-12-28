@@ -67,7 +67,7 @@ maps (a, b, c, sa, sb, sc) =
     one = mapSet(Map (), "a", a)
     two = mapSet(one, "b", b)
     changed = mapSet(two, "a", c)
-    literal = mapSet(mapSet(Map (), "a", c), "c", c)
+    literal = ["a" => c, "c" => c]
     check("set", "${sa} ${sb} missing", "${read(two, "a")} ${read(two, "b")} ${read(two, "c")}")
     check("replaced", "${sc} ${sb} 2", "${read(changed, "a")} ${read(changed, "b")} ${mapLength(changed)}")
     check("the old map is unchanged", "${sa} missing 1 ${sa} 2", "${read(one, "a")} ${read(one, "b")} ${mapLength(one)} ${read(two, "a")} ${mapLength(two)}")
