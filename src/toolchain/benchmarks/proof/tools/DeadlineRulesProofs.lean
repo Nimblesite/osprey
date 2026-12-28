@@ -21,13 +21,14 @@ private theorem shields_restored (shields : Int64) : shieldsAfterLeave (shieldsA
   Int64.add_sub_cancel shields 1
 
 /-- Once one more `finally` clause has begun no deadline can end the work, however many were open before. Once that clause
-    has ended a deadline can, exactly when no other clause is open, the work has a deadline and it has no result yet.
+    has ended the count is what it was before, so clauses inside each other close one by one, and a deadline can end the work
+    exactly when no other clause is open, the work has a deadline and it has no result yet.
     Given counted: src/toolchain/compiler/runtime/effects_runtime.c#run_innermost_finalizer (it leaves only the clause that it entered, as the compiler's own `finally` in effects/deadline.rs does, and a fiber starts with none open)
     If this is false: a deadline stops a cleanup halfway, so a lock stays held or a file stays open, or work that ran one
     cleanup never ends at its deadline any more. -/
 theorem enter_finally_shields (timed committed : Bool) (shields : Int64) (counted : 0 ≤ shields.toInt) :
     (let inside := shieldsAfterEnter shields
-     canExpire timed committed inside = false ∧
+     canExpire timed committed inside = false ∧ shieldsAfterLeave inside = shields ∧
        (canExpire timed committed (shieldsAfterLeave inside) = true ↔
          timed = true ∧ committed = false ∧ shields.toInt = 0)) := by
   have one : (1 : Int64).toInt = 1 := by decide
@@ -42,7 +43,7 @@ theorem enter_finally_shields (timed committed : Bool) (shields : Int64) (counte
     · rw [toInt_add (by unfold Fits; omega), one] at number; omega
     · rw [Int64.toInt_add, one, show shields.toInt = 2 ^ 63 - 1 by omega] at number
       revert number; decide
-  refine ⟨by simp [canExpire, open'], ?_⟩
+  refine ⟨by simp [canExpire, open'], shields_restored shields, ?_⟩
   rw [shields_restored shields]
   simp [canExpire, eq_toInt, zero_toInt, and_assoc]
 
