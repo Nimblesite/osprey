@@ -41,7 +41,7 @@ module Views
             [] => match sc.stage
                 "ready" => nothingFound rep
                 "failed" => Ui::empty ("warning", "The scan failed", "The message above says why.")
-                _ => Ui::framed (inset (48, 32, 48, 32), ui::Progress(label = "Reading the functions and tests…", detail = w.workspaceRoot))
+                _ => Ui::framed (inset (48, 32, 48, 32), ui::Progress(label = Words::scanning w.platform, detail = w.workspaceRoot))
             _ => Ui::boundedAside (Ui::slot "detail", ui::Leading, Ui::slot "queue", lay.asideWidth, 250, 420, 460, ResizeAside)
 
     // --- The bar at the top ---
@@ -93,12 +93,11 @@ module Views
     export telemetry () =
         sc = Signals::scan ()
         rep = Signals::report ()
-        st = rep.stats
         stripStyle = bar 32
         styled = stripStyle(frameName = "ow-telemetry", frameFill = "inset", frameLeft = 18, frameRight = 18, frameGap = 14, frameAlign = "center", frameTextSize = 11)
         Ui::framed (styled, Ui::row (listConcat [
         outcome (sc, rep),
-        Ui::styled ("${Words::counted (st.codeUnits, "function", "functions")} and ${Words::counted (st.testUnits, "test", "tests")} in ${Words::counted (st.filesScanned, "file", "files")}, ${st.filesReparsed} read anew", ui::Caption, ui::Secondary),
+        Ui::styled (Words::covered (sc.stage, rep.stats), ui::Caption, ui::Secondary),
         ui::Spacer
         ] (gaps rep)))
 

@@ -13,6 +13,18 @@ module Words
         "Judged" => "Judged overfitted"
         _ => "Undecided"
 
+    (** What the scan of `stats` read. Before the first one has ended nothing is
+        known, and zeros would say that there is nothing to read. *)
+    export covered (stage, stats : ReportStats) = match stage != "ready" && stats.filesScanned == 0
+        true => ""
+        false => "${counted (stats.codeUnits, "function", "functions")} and ${counted (stats.testUnits, "test", "tests")} in ${counted (stats.filesScanned, "file", "files")}, ${stats.filesReparsed} read anew"
+
+    (** What stands above the bar of the first scan. Only VS Code has a place
+        that says how far it is. *)
+    export scanning platform = match platform
+        "vscode" => "Reading the functions and tests. The first scan of a large folder takes long. Point at Overwatch in the status bar to see how far it is."
+        _ => "Reading the functions and tests. The first scan of a large folder takes long."
+
     (** What the function is listed for, in a few words. *)
     export rule name = match name
         "memorized-inputs" => "Decides on texts of its tests"

@@ -22,8 +22,25 @@ module Model_tests
         test ("nothing to report is said only when nobody has to decide any more", settled)
         test ("only settings that say something reach a scan", settings)
         test ("a finding is explained in plain words", words)
+        test ("a scan that has not ended claims no numbers, and says where to look [OVERWATCH-UI]", firstScan)
         test ("the brief tells an agent what to do", briefs)
         test ("an excerpt shows the text a function decides on", excerpts)
+
+    firstScan () =
+        seen = (shop ()).stats
+        none = seen(codeUnits = 0, testUnits = 0, filesScanned = 0, filesReparsed = 0)
+        // Zeros count only when a scan has found them.
+        forEachList (["scanning", "failed", "", "idle"], \stage => expect ("${stage}: ${Words::covered (stage, none)}", "${stage}: "))
+        expect (Words::covered ("ready", none), "0 functions and 0 tests in 0 files, 0 read anew")
+        // The numbers of the last report stay while the next scan runs, and when it fails.
+        forEachList (["scanning", "failed", "ready"], \stage => expect ("${stage}: ${Words::covered (stage, seen)}", "${stage}: 2 functions and 2 tests in 2 files, ${seen.filesReparsed} read anew"))
+        expect (Words::covered ("scanning", none(codeUnits = 1, testUnits = 1, filesScanned = 1, filesReparsed = 1)), "1 function and 1 test in 1 file, 1 read anew")
+        expect (Words::covered ("ready", none(codeUnits = 21714, testUnits = 29042, filesScanned = 3120)), "21714 functions and 29042 tests in 3120 files, 0 read anew")
+        // A scan of a folder without functions has read its files.
+        expect (Words::covered ("scanning", none(filesScanned = 3)), "0 functions and 0 tests in 3 files, 0 read anew")
+        forEachList (["vscode", "linux", "macos", "windows", ""], \platform =>
+            text = Words::scanning platform
+            expect ("${platform} ${startsWith (text, "Reading the functions and tests. The first scan of a large folder takes long.")} ${contains (text, "status bar")}", "${platform} true ${platform == "vscode"}"))
 
     (** The JSON that the engine writes about its sample shop, after a judge has
         called one of its functions overfitted. *)
