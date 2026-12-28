@@ -225,6 +225,9 @@ pub(super) struct World {
     /// How an answer ends when an earlier step, whose failure is typed, says
     /// memory was refused.
     pub(super) refused: &'static [&'static str],
+    /// The case runs threads of its own, so two runs may ask for a few blocks
+    /// more or fewer.
+    pub(super) threads: bool,
 }
 
 /// Every case, written into one program and named there by its place.
@@ -283,7 +286,7 @@ pub(super) fn refuse_subject(
                     )
                 };
                 let name = format!("{} {backend} {expression}", subject.file);
-                refuse_blocks(case, &whole, world.refused, &name)
+                refuse_blocks(case, &whole, world, &name)
             })
             .collect();
         named_exactly(expression, subject.backends, &told, operations);
@@ -294,7 +297,7 @@ pub(super) fn refuse_subject(
 fn refuse_blocks(
     case: impl Fn(&'static str, usize) -> Out,
     whole: &str,
-    refused: &[&str],
+    world: &World,
     name: &str,
 ) -> BTreeSet<String> {
     let counted = case("REFUSE_COUNT", 1);
@@ -307,13 +310,18 @@ fn refuse_blocks(
             told.extend(judge(
                 &case(mode, nth),
                 whole,
-                refused,
+                world.refused,
                 &format!("{name} {mode} {nth} of {blocks}"),
             ));
         }
-        // One past the last block refuses nothing.
+        // Past the last block nothing is refused.
+        let past = if world.threads {
+            blocks * 2
+        } else {
+            blocks + 1
+        };
         assert_eq!(
-            judge(&case(mode, blocks + 1), whole, &[], name),
+            judge(&case(mode, past), whole, &[], name),
             None,
             "{name} {mode}"
         );

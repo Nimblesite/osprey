@@ -58,3 +58,130 @@ fn each_value_a_program_builds_is_whole_or_the_run_stops() {
         case.to_owned()
     });
 }
+
+/// What a handler that can resume asks for, beside the text it is given.
+const RESUMING: &[&str] = &[
+    "effect continuation",
+    "effect continuation start args",
+    "effect continuation thread",
+    "effect operation argument kinds",
+    "effect operation arguments",
+    "effect operation mailbox",
+    "effect region end",
+    "handler finalizer",
+    "handler snapshot",
+    "handler stack",
+];
+
+const SHARED: &[Case] = &[
+    (
+        "record read after a change",
+        r#"é["a", "日"] é["a"]"#,
+        &["join"],
+    ),
+    (
+        "empty record read after a change",
+        r#"["日"] []"#,
+        &["join"],
+    ),
+    (
+        "list read after a change",
+        r#"["日", "", "b", "new"] ["b", "", "日"] ["日", "", "b"]"#,
+        &["join"],
+    ),
+    (
+        "empty list read after a change",
+        r#"["new"] [] []"#,
+        &["join"],
+    ),
+    ("map read after a change", "changed none old 2", &["map"]),
+];
+
+const HANDLED: &[Case] = &[
+    ("handler", "[AB日] [ABAB日]", RESUMING),
+    ("handler given no text", "[日] [日]", RESUMING),
+    (
+        "handler inside a handler",
+        "[in out c] [in out cc]",
+        RESUMING,
+    ),
+    ("handler that stops", "stopped at first", RESUMING),
+];
+
+const FIBERS: &[Case] = &[
+    (
+        "fibers",
+        "left ééé r-日",
+        &["handler stack", "join", "spawn"],
+    ),
+    (
+        "fibers with handlers",
+        "[日日] [日日日] [A日] [AA日]",
+        &[
+            "effect continuation",
+            "effect continuation start args",
+            "effect continuation thread",
+            "effect operation argument kinds",
+            "effect operation arguments",
+            "effect operation mailbox",
+            "effect region end",
+            "handler finalizer",
+            "handler snapshot",
+            "handler stack",
+            "spawn",
+        ],
+    ),
+];
+
+const CHANNEL: &[Case] = &[("channel", "one 1||日日日", &["Channel"])];
+
+/// Cases of the program whose values have more than one owner. Ownership gives a
+/// value one owner, so it refuses to build that program [MEM-OWNERSHIP-STATIC].
+fn refuse_shared(name: &str, cases: &[Case], world: &World) {
+    let subject = Subject {
+        file: name,
+        source: include_str!("../fixtures/refused/shared.osp"),
+        backends: &["gc", "arc"],
+    };
+    refuse_subject(&subject, cases, world, |_, case| case.to_owned());
+}
+
+/// [MEM-REFUSED-STOP] A value read after a changed copy was made of it is what it was.
+#[test]
+fn each_value_with_two_owners_is_whole_or_the_run_stops() {
+    refuse_shared("refused_shared.osp", SHARED, &World::default());
+}
+
+/// [MEM-REFUSED-STOP] [EFFECTS-FINALIZATION] A handled body runs on a thread of
+/// its own. Its start, its operations and its end when no arm resumes it stop
+/// the run with the one line, and never with a signal.
+#[test]
+fn each_handled_body_answers_whole_or_the_run_stops() {
+    let world = World {
+        threads: true,
+        ..World::default()
+    };
+    refuse_shared("refused_handled.osp", HANDLED, &world);
+}
+
+/// [MEM-REFUSED-STOP] Two fibers refused at once still end the run with one line.
+#[test]
+fn each_fiber_answers_whole_or_the_run_stops() {
+    let world = World {
+        threads: true,
+        ..World::default()
+    };
+    refuse_shared("refused_fibers.osp", FIBERS, &world);
+}
+
+/// [MEM-REFUSED-STOP] [CONCURRENCY-CHANNEL] A channel with no room is the typed
+/// error the specification words; every other refused block stops the run.
+#[test]
+fn each_channel_answers_whole_or_the_run_stops() {
+    let world = World {
+        refused: &["no channel: Channel capacity must be positive and fit in memory\n"],
+        threads: true,
+        ..World::default()
+    };
+    refuse_shared("refused_channel.osp", CHANNEL, &world);
+}

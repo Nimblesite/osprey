@@ -432,7 +432,7 @@ void __osprey_finalizer_unwind(void) {
 }
 
 // Implements [GC-ARC-PERCEUS] and [MULTI-COST-ABORT]: ordinary function
-// epilogues cannot run after pthread_exit abandons their suspended stack.
+// epilogues cannot run once an abandoned body jumps out of its suspended stack.
 static __thread OspOwnerFrame *g_owner_frames = NULL;
 
 void __osprey_owner_frame_push(void *raw, void ***slots, int64_t count) {
