@@ -5,7 +5,7 @@
      sorts ahead of the kind, so the smallest word is the first failing lane's. -/
  def faultWord (lane kind : Int64) : Int64 :=
 -  lane * 4 + kind
-+  lane * 2 + kind
++  lane + kind
  
  /-- The kind in a fault word. -/
  def kindOf (word : Int64) : Int64 :=
