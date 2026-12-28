@@ -29,8 +29,8 @@ module Mcp
     (** Handles one line. *)
     export dispatch (sess, line) = match isEmpty (trim line)
         true => silent sess
-        false => match jsonDecode line
-            Error msg => Turn(session = sess, reply = Rpc::error (JsonNull, Rpc::PARSE_ERROR, "invalid JSON: ${msg}"))
+        false => match Rpc::read line
+            Error refusal => Turn(session = sess, reply = refusal)
             Success doc => match jsonField doc "id"
                 Error _ => silent sess
                 Success id => request (sess, id, Types::jStr (doc, "method", ""), jsonField doc "params" ?: JsonObject [])
@@ -66,7 +66,7 @@ module Mcp
     argumentsOf tool = match tool
         "overwatch_index" => [folder (), argument ("rebuild", "boolean", "Read every file anew.")]
         "overwatch_scan" => [folder (), argument ("only", "string", "A glob for the files to report on."), argument ("maxFindings", "integer", "The most findings to return, and the most functions nobody has decided about.")]
-        "overwatch_inspect_symbol" => [argument ("path", "string", "The file the function is in."), argument ("symbol", "string", "The name of the function.")]
+        "overwatch_inspect_symbol" => [argument ("path", "string", "The file the function is in. It can be left out when only one file has a function of that name."), argument ("symbol", "string", "The name of the function.")]
         "overwatch_status" => [folder ()]
         _ => []
 
@@ -91,19 +91,39 @@ module Mcp
     // ([OVERWATCH-CONFIG-TRUST]).
     call (sess, id, name, args) =
         known = argumentsOf name
-        unknown = filterList (namesIn args, \n => isEmpty (filterList (known, \a => a.name == n)))
         match isEmpty known
             true => refuse (sess, id, Rpc::BAD_PARAMS, "there is no tool `${name}`")
-            false => match unknown
-                [n, ..._] => failed (sess, id, "`${name}` takes no argument `${n}`")
+            false => match faults (name, known, args)
+                [fault, ..._] => failed (sess, id, fault)
                 [] => run (sess, id, name, args)
 
-    namesIn args = match args
-        JsonObject members => mapList (members, nameOf)
-        _ => []
+    // What is wrong with `args`. An argument that is left out for being of the
+    // wrong type would have the tool answer another question than the one that
+    // was asked: for another folder, or about every file.
+    faults (tool, known, args) = match args
+        JsonObject members => foldList (members, [], \(acc, m) => listConcat (acc, faultOf (tool, known, m)))
+        JsonNull => []
+        _ => ["`arguments` must be an object"]
 
-    nameOf member = match member
-        JsonMember key _ => key
+    faultOf (tool, known, member) = match member
+        JsonMember key value => match filterList (known, \a => a.name == key)
+            [] => ["`${tool}` takes no argument `${key}`"]
+            [a, ..._] => match isOfKind (a.kind, value)
+                true => []
+                false => ["`${key}` must be ${wanted a.kind}"]
+
+    // `null` stands for an argument that is not given.
+    isOfKind (kind, value) = match value
+        JsonNull => true
+        JsonString _ => kind == "string"
+        JsonBool _ => kind == "boolean"
+        JsonInt n => kind == "integer" && n >= 0
+        _ => false
+
+    wanted kind = match kind
+        "integer" => "a whole number, 0 or more"
+        "boolean" => "true or false"
+        _ => "a text"
 
     done (sess, id, value) = Turn(session = sess, reply = Rpc::result (id, content (jsonEncode value ?: "{}", false)))
 

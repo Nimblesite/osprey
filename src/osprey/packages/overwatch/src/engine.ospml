@@ -227,17 +227,30 @@ module Engine
         when that is empty. *)
     export inspect (root, cfg : Types::Config, path, symbol, tell) = match read (root, cfg, false)
         Error msg => Error(message = msg)
-        Success done => match filterList (done.store.units, \u => isAsked (u, path, symbol))
-            [] => Error(message = "there is no function `${symbol}` in `${path}`")
-            [unit, ..._] => match embedded (root, cfg, listAppend (filterList (done.store.units, \u => Types::isTest u.kind), unit), false, tell)
+        Success done => match asked (done.store.units, Workspace::relativeTo (root, path), symbol)
+            Error msg => Error(message = msg)
+            Success unit => match embedded (root, cfg, listAppend (filterList (done.store.units, \u => Types::isTest u.kind), unit), false, tell)
                 Error msg => Error(message = msg)
                 Success known => match nearest (done.store, known, cfg.knobs, \u => u.id == unit.id)
                     Error msg => Error(message = msg)
                     Success near => inspected (root, cfg, done, unit, near)
 
-    isAsked (u : Types::CodeUnit, path, symbol) =
-        clean = Classify::cleanPath path
-        Types::isCode u.kind && u.symbol == symbol && (isEmpty clean || u.path == clean || endsWith (u.path, "/${clean}"))
+    // The function `symbol` in the file `path`. Where the name stands in more
+    // files than one, nobody guesses which of them is meant.
+    asked (units, path, symbol) =
+        named = filterList (units, \u => Types::isCode u.kind && u.symbol == symbol && isIn (u, path))
+        exact = filterList (named, \u => u.path == path)
+        match listConcat (exact, named)
+            [] => Error(message = "there is no function `${symbol}` in ${placed path}")
+            [unit, ..._] => match isEmpty exact && !isEmpty (filterList (named, \u => u.path != unit.path))
+                true => Error(message = "more than one file has a function `${symbol}`: ${join (mapList (named, \u => "${u.path}:${u.startLine}"), ", ")}. Name one in `path`.")
+                false => Success(value = unit)
+
+    isIn (u : Types::CodeUnit, path) = isEmpty path || u.path == path || endsWith (u.path, "/${path}")
+
+    placed path = match isEmpty path
+        true => "this folder"
+        false => "`${path}`"
 
     inspected (root, cfg, done : Index::Advance, unit, near) =
         store = done.store

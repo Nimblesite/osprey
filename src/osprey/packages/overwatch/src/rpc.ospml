@@ -8,6 +8,9 @@ module Rpc
     (** The code for a message that is not JSON. *)
     export PARSE_ERROR = -32700
 
+    (** The code for JSON that is no message. *)
+    export INVALID_REQUEST = -32600
+
     (** The code for a method the server does not have. *)
     export NO_SUCH_METHOD = -32601
 
@@ -23,6 +26,14 @@ module Rpc
     (** A refusal of the request `id`. *)
     export error (id, code, text) =
         message [JsonMember "id" id, JsonMember "error" (JsonObject [JsonMember "code" (JsonInt code), JsonMember "message" (JsonString text)])]
+
+    (** What is wrong with `body` as a message, as the refusal to send for it, or
+        the message itself. *)
+    export read body = match jsonDecode body
+        Error msg => Error(message = error (JsonNull, PARSE_ERROR, "invalid JSON: ${msg}"))
+        Success doc => match doc
+            JsonObject _ => Success(value = doc)
+            _ => Error(message = error (JsonNull, INVALID_REQUEST, "a message is one JSON object, and this is none"))
 
     (** A request to the other side. Nobody waits for the answer. *)
     export request (id, method, params) =

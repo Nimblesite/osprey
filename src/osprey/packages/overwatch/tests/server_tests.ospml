@@ -22,6 +22,11 @@ module Server_tests
     READ = "resources/read"
     FOUND = "findingsFound"
     HINTS = "undecidedFound"
+    CHANGE = "textDocument/didChange"
+    STATUS = "overwatch_status"
+    LISTED = "report.undecided"
+    NO_ROOM = "{\"maxFindings\":0}"
+    NO_PATH = "`path` must be a text"
     HINTED = "report.undecided.0.code.symbol"
 
     export run () =
@@ -36,6 +41,10 @@ module Server_tests
         test ("an agent can index, scan and ask for the state", calls)
         test ("an agent gets hints apart from findings, and no more than the knob allows", apart)
         test ("an agent can look at one function and the tests beside it", inspections)
+        test ("an argument of the wrong type is refused, never left out [OVERWATCH-MCP]", mistyped)
+        test ("a function is found by any path to its file, and nobody guesses between two [OVERWATCH-MCP]", places)
+        test ("a file of another folder changes nothing in the editor [OVERWATCH-LSP]", strangers)
+        test ("JSON that is no message is refused, and the server goes on [OVERWATCH-LSP-WIRE]", noMessages)
         test ("a message the server cannot use is answered with an error", refusals)
 
     // --- Bytes ---
@@ -131,7 +140,7 @@ module Server_tests
         s0 = (notice (o.turn.session, "initialized", "{}")).session
         doc = \text => "{\"textDocument\":{\"uri\":\"${o.code}\",\"text\":${textIn text}},\"contentChanges\":[{\"text\":${textIn text}}]}"
         // Typing alone changes nothing until it is saved.
-        s1 = notice (s0, "textDocument/didChange", doc Samples::SLUG_FIXED)
+        s1 = notice (s0, CHANGE, doc Samples::SLUG_FIXED)
         expect (listLength s1.outgoing, 0)
         s2 = notice (s1.session, "textDocument/didSave", "{\"textDocument\":{\"uri\":\"${o.code}\"},\"text\":${textIn Samples::SLUG_FIXED}}")
         expect (shown s2, CLEARED)
@@ -153,7 +162,7 @@ module Server_tests
     everyKey () =
         quick = start "{\"lsp.trigger\":\"on_change\"}"
         q0 = (notice (quick.turn.session, "initialized", "{}")).session
-        q1 = notice (q0, "textDocument/didChange", "{\"textDocument\":{\"uri\":\"${quick.code}\"},\"contentChanges\":[{\"text\":${textIn Samples::SLUG_FIXED}}]}")
+        q1 = notice (q0, CHANGE, "{\"textDocument\":{\"uri\":\"${quick.code}\"},\"contentChanges\":[{\"text\":${textIn Samples::SLUG_FIXED}}]}")
         expect (shown q1, CLEARED)
         // A file outside the editor changed: it is read again.
         Fixtures::put (quick.root, Samples::TESTS, Samples::TEST_TOTAL)
@@ -214,7 +223,7 @@ module Server_tests
     calls () =
         root = Fixtures::write (Samples::files ())
         sess = agentAt root
-        status = \name => Checks::at (said (tool (sess, "overwatch_status", "{}")), name)
+        status = \name => Checks::at (said (tool (sess, STATUS, "{}")), name)
         expect ("${status "staleFiles"} ${status "codeUnits"}", "2 0")
         expect (Checks::at (said (tool (sess, INDEX, "{}")), "stats.added"), "4")
         expect (Checks::at (said (tool (sess, INDEX, "{}")), "stats.unchanged"), "4")
@@ -236,16 +245,16 @@ module Server_tests
         knobs = cfg.knobs
         counts = \(c, arguments) =>
             text = said (tool (Mcp::newSession (root, c, Fixtures::quietly), SCAN, arguments))
-            "${Checks::at (text, FOUND)} ${Checks::count (text, "report.findings")}, ${Checks::at (text, HINTS)} ${Checks::count (text, "report.undecided")}"
+            "${Checks::at (text, FOUND)} ${Checks::count (text, "report.findings")}, ${Checks::at (text, HINTS)} ${Checks::count (text, LISTED)}"
         expect (counts (cfg, "{}"), "0 0, 1 1")
         // All of them are counted, also those that are not sent.
-        expect (counts (cfg, "{\"maxFindings\":0}"), "0 0, 1 0")
+        expect (counts (cfg, NO_ROOM), "0 0, 1 0")
         expect (counts (cfg(knobs = knobs(agentFindings = 0)), "{}"), "0 0, 1 0")
         expect (counts (cfg(knobs = knobs(agentFindings = 0)), "{\"maxFindings\":9}"), "0 0, 1 1")
         // Once a judge calls it overfitted, it is a finding.
         judged = cfg(judgeProvider = "ollama", judgeUrl = url)
         expect (counts (judged, "{}"), "1 1, 0 0")
-        expect (counts (judged, "{\"maxFindings\":0}"), "1 0, 0 0")
+        expect (counts (judged, NO_ROOM), "1 0, 0 0")
         Fixtures::discard root)
 
     inspections () =
@@ -258,6 +267,91 @@ module Server_tests
         expect (said (tool (sess, INSPECT, "{\"path\":\"src/shop.py\",\"symbol\":\"nope\"}")), "there is no function `nope` in `src/shop.py`")
         expect (said (tool (sess, INSPECT, "{}")), "`symbol` is missing")
         Fixtures::discard root
+
+    // One of these left out would answer about another folder, or about every file.
+    mistyped () =
+        root = Fixtures::write (Samples::files ())
+        sess = agentAt root
+        refused = \(name, args, why) =>
+            turn = tool (sess, name, args)
+            expect ("${args}: ${Checks::at (turn.reply, "result.isError")} ${said turn}", "${args}: true ${why}")
+            expect (turn.session.report, sess.report)
+        forEachList (["7", "true", "[]", "{}", "1.5"], \v =>
+            refused (SCAN, "{\"path\":${v}}", NO_PATH)
+            refused (SCAN, "{\"only\":${v}}", "`only` must be a text")
+            refused (INDEX, "{\"path\":${v}}", NO_PATH)
+            refused (STATUS, "{\"path\":${v}}", NO_PATH)
+            refused (INSPECT, "{\"symbol\":${v}}", "`symbol` must be a text"))
+        forEachList (["-1", "-9223372036854775808", "1.5", "\"2\"", "\"\"", "true", "[2]", "{}"], \v =>
+            refused (SCAN, "{\"maxFindings\":${v}}", "`maxFindings` must be a whole number, 0 or more"))
+        forEachList (["1", "0", "\"true\"", "[]"], \v => refused (INDEX, "{\"rebuild\":${v}}", "`rebuild` must be true or false"))
+        forEachList (["[]", "[1]", "\"path\"", "5", "true"], \v => refused (SCAN, v, "`arguments` must be an object"))
+        // One bad argument is enough, wherever it stands.
+        refused (SCAN, "{\"path\":\"${root}\",\"maxFindings\":-1}", "`maxFindings` must be a whole number, 0 or more")
+        refused (SCAN, "{\"maxFindings\":1,\"Path\":\"${root}\"}", "`${SCAN}` takes no argument `Path`")
+        // Nothing was read for any of them.
+        expect (Checks::at (said (tool (sess, STATUS, "{}")), "indexExists"), "false")
+        // `null` is an argument that is not given, and nothing at all is none.
+        forEachList (["null", "{}", "{\"path\":null,\"only\":null,\"maxFindings\":null}"], \v => expect ("${v} ${Checks::at (said (tool (sess, SCAN, v)), HINTS)}", "${v} 1"))
+        none = said (tool (sess, SCAN, NO_ROOM))
+        expect ("${Checks::at (none, HINTS)} ${Checks::count (none, LISTED)}", "1 0")
+        most = said (tool (sess, SCAN, "{\"maxFindings\":9223372036854775807}"))
+        expect ("${Checks::at (most, HINTS)} ${Checks::count (most, LISTED)}", "1 1")
+        Fixtures::discard root
+
+    places () =
+        root = Fixtures::write (Samples::files ())
+        sess = agentAt root
+        look = \(path, symbol) => said (tool (sess, INSPECT, "{\"path\":\"${path}\",\"symbol\":\"${symbol}\"}"))
+        forEachList (["src/shop.py", "./src/shop.py", "src//shop.py", "shop.py", "${root}/src/shop.py", "${root}//src/shop.py", ""], \path =>
+            expect ("${path} ${Checks::at (look (path, "slug"), "code.id")}", "${path} \"src/shop.py::slug@1\""))
+        forEachList (["hop.py", "src", "/src/shop.py", "../src/shop.py", "SRC/shop.py", "${root}2/src/shop.py", "é.py"], \path =>
+            expect (look (path, "slug"), "there is no function `slug` in `${path}`"))
+        expect (look ("", "nope"), "there is no function `nope` in this folder")
+        expect (look ("", "test_slug"), "there is no function `test_slug` in this folder")
+        // The same name in two more files: the exact path wins, and a part of it that fits two does not.
+        Fixtures::put (root, "more/src/shop.py", Samples::SLUG)
+        Fixtures::put (root, "other/kit.py", Samples::SLUG)
+        expect (Checks::at (look ("src/shop.py", "slug"), "code.path"), "\"src/shop.py\"")
+        expect (Checks::at (look ("${root}/more/src/shop.py", "slug"), "code.path"), "\"more/src/shop.py\"")
+        expect (Checks::at (look ("kit.py", "slug"), "code.path"), "\"other/kit.py\"")
+        expect (look ("shop.py", "slug"), "more than one file has a function `slug`: more/src/shop.py:1, src/shop.py:1. Name one in `path`.")
+        expect (look ("", "slug"), "more than one file has a function `slug`: more/src/shop.py:1, other/kit.py:1, src/shop.py:1. Name one in `path`.")
+        Fixtures::discard root
+
+    // The source of a library is a file like any other to an editor. It used to
+    // be read as one of the workspace, and took the finding of the real one.
+    strangers () =
+        o = start "{\"trigger\":\"on_change\"}"
+        ready = notice (o.turn.session, "initialized", "{}")
+        text = jsonEncode (JsonString Samples::SLUG) ?: ""
+        finds = \(turn : Lsp::Turn) => Checks::has (only (ask (turn.session, HOVER, "{\"textDocument\":{\"uri\":\"${o.code}\"},\"position\":{\"line\":1,\"character\":0}}")), "test_slug")
+        finds ready
+        forEachList (["file:///usr/lib/shop.py", "file:///shop.py", "${Wire::pathToFileUri o.root}2/src/shop.py", "${Wire::pathToFileUri o.root}/../src/shop.py", "untitled:shop.py", "git:/src/shop.py", "file:///c%3A/lib/shop.py"], \uri =>
+            open = notice (ready.session, OPEN, "{\"textDocument\":{\"uri\":\"${uri}\",\"text\":${text}}}")
+            typed = notice (open.session, CHANGE, "{\"textDocument\":{\"uri\":\"${uri}\"},\"contentChanges\":[{\"text\":${text}}]}")
+            saved = notice (typed.session, "textDocument/didSave", "{\"textDocument\":{\"uri\":\"${uri}\"},\"text\":${text}}")
+            told = notice (saved.session, "workspace/didChangeWatchedFiles", "{\"changes\":[{\"uri\":\"${uri}\",\"type\":2}]}")
+            closed = notice (told.session, "textDocument/didClose", "{\"textDocument\":{\"uri\":\"${uri}\"}}")
+            forEachList ([open, typed, saved, told, closed], \turn =>
+                // The real finding may be sent again, and nothing else is.
+                forEachList (turn.outgoing, \m => expect ("${uri} ${Checks::at (m, "params.uri")} ${Checks::count (m, "params.diagnostics")}", "${uri} \"${o.code}\" 1"))
+                expect (listLength turn.session.index.units, listLength ready.session.index.units)
+                finds turn))
+        finish o
+
+    noMessages () =
+        agentIn = agentAt "/work/shop"
+        editor = editorAt "/work/shop"
+        many = repeat ("[],", 50000) ?: ""
+        forEachList (["[]", "[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}]", "5", "-0.5", "true", "null", "\"ping\"", "\"\"", "[${many}[]]"], \body =>
+            fromAgent = Mcp::dispatch (agentIn, body)
+            fromEditor = Lsp::dispatch (editor, body)
+            forEachList ([fromAgent.reply, only fromEditor], \reply => expect ("${Checks::at (reply, "id")} ${Checks::at (reply, "error.code")} ${Checks::at (reply, "error.message")}", "null ${Rpc::INVALID_REQUEST} \"a message is one JSON object, and this is none\""))
+            expect (fromEditor.stop, false)
+            // The next message is answered as if nothing had been.
+            expect (Checks::at ((agent (fromAgent.session, "ping", "{}")).reply, "result"), "{}")
+            expect (Checks::at (only (ask (fromEditor.session, "shutdown", "null")), "error.code"), "null"))
 
     refusals () =
         sess = agentAt "/work/shop"

@@ -622,11 +622,13 @@ A report is for a person to act on ([OVERWATCH-DETECT-ONLY]): it says what to lo
 
 ### Agents `[OVERWATCH-MCP]`
 
-`overwatch mcp` speaks MCP over standard input and output with the tools `overwatch_scan`, `overwatch_inspect_symbol`, `overwatch_index` and `overwatch_status`, and the resources `overwatch://report/latest` and `overwatch://status`. An argument that a tool does not know is refused.
+`overwatch mcp` speaks MCP over standard input and output with the tools `overwatch_scan`, `overwatch_inspect_symbol`, `overwatch_index` and `overwatch_status`, and the resources `overwatch://report/latest` and `overwatch://status`. An argument that a tool does not know is refused. So is one of the wrong type, and a number below zero: left out, it would have the tool answer about another folder or about every file. `null` counts as not given. A function is named with any path to its file, a whole one too. When more than one file fits, the answer lists them and guesses none.
 
 ### Editors `[OVERWATCH-LSP]` `[OVERWATCH-LSP-WIRE]`
 
 `overwatch lsp` publishes diagnostics with links to the tests, hovers and lenses, and offers two actions: a look at the test, and a question to the judge. Neither edits a file. It checks when a file is saved, when one changes on disk, and with `trigger = "on_change"` after every key. It asks the judge only when a person does. It offers only what works: a look at the test when the editor can show a file on request, and the judge when one is named.
+
+A file outside of the workspace is never read, even when the editor opens it: the source of a library would take the findings of the files that a person works on. Both servers answer JSON that is not an object with the error `-32600`, and go on.
 
 ### VS Code and desktop `[OVERWATCH-UI]` `[OVERWATCH-SIGNALS]` `[OVERWATCH-VSIX-SIGNALS]`
 

@@ -22,6 +22,7 @@ module Partition_tests
         test ("settings override what the names say", overrides)
         test ("globs match whole paths", \() => Checks::rows (GLOBS, \c => "${Classify::matchGlob (Checks::cell (c, 0), Checks::cell (c, 1))}"))
         test ("paths are tidied, joined and taken apart", paths)
+        test ("a file outside of the workspace is never read [OVERWATCH-LSP]", outside)
         test ("a Rust module declared for tests only is a test wherever it lies", declaredModules)
         test ("a comment with a reason leaves a function alone, one without does not", \() => Checks::rows (DIRECTIVES, \c => "${Classify::isDirective (Checks::cell (c, 0))}"))
         test ("build output, tools and links are not walked", walking)
@@ -49,7 +50,17 @@ module Partition_tests
         Checks::rows (["a/b/ | b", "c.rs | c.rs", "a/b/c.rs | c.rs"], \c => Classify::lastSegment (Checks::cell (c, 0)))
         Checks::rows (["a/b/c.rs | a/b", "c.rs | "], \c => Classify::folderOf (Checks::cell (c, 0)))
         Checks::rows (["a/ | b | a/b", ". | b | b", "a |  | a"], \c => Classify::within (Checks::cell (c, 0), Checks::cell (c, 1)))
-        Checks::rows (["/w/repo | /w/repo/src/a.rs | src/a.rs", "/w/repo/ | src\\a.rs | src/a.rs", "/w/repo | /w/repo2/a.rs | /w/repo2/a.rs"], \c => Workspace::relativeTo (Checks::cell (c, 0), Checks::cell (c, 1)))
+        Checks::rows (["/w/repo | /w/repo/src/a.rs | src/a.rs", "/w/repo/ | src\\a.rs | src/a.rs", "/w/repo | /w/repo2/a.rs | /w/repo2/a.rs", "/ | /src/a.rs | src/a.rs", ". | src/a.rs | src/a.rs", "/w/repo// | /w//repo/a.rs | a.rs", "/w/é x | /w/é x/ü.rs | ü.rs"], \c => Workspace::relativeTo (Checks::cell (c, 0), Checks::cell (c, 1)))
+
+    // An editor opens files of libraries too. Only those of the workspace count.
+    outside () =
+        read = \path => Workspace::isSource (path, Fixtures::settings ())
+        forEachList (["a.py", "src/a.py", "src/..a.py", "a..b/c.py", "é/ü x.py", "etc/a.py"], \p => expect ("${p} ${read p}", "${p} true"))
+        forEachList (["/etc/a.py", "/a.py", "../a.py", "../../b/a.py", "src/../../a.py", "c:/work/a.py", "C:/a.py", "untitled:a.py", "git:/work/a.py", ""], \p => expect ("${p} ${read p}", "${p} false"))
+        root = Fixtures::write (Samples::files ())
+        expect (join (Workspace::named (root, ["src"], Fixtures::settings ()), " "), "src/shop.py")
+        expect (listLength (Workspace::named (root, ["..", "/", "../${Classify::lastSegment root}/src", "src/../src"], Fixtures::settings ())), 0)
+        Fixtures::discard root
 
     // The files of a small Rust package. Each function's name says what it is.
     RUST_LIB = "#[cfg(test)]\nmod kit;\n#[cfg(test)]\n#[path = \"odd/place.rs\"]\nmod other;\nmod plain;\nfn shipped() -> u8 {\n    1\n}\n"

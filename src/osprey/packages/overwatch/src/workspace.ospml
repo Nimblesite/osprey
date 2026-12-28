@@ -7,10 +7,18 @@ module Workspace
     (** `path` as seen from the folder `root`. *)
     export relativeTo (root, path) =
         clean = Classify::cleanPath path
-        prefix = "${withoutSlash (Classify::cleanPath root)}/"
+        folder = withoutSlash (Classify::cleanPath root)
+        prefix = match endsWith (folder, "/")
+            true => folder
+            false => "${folder}/"
         match startsWith (clean, prefix)
             true => drop (clean, length prefix)
             false => clean
+
+    // A file of another folder keeps its whole path.
+    isInside path =
+        first = listGet (split (path, "/") ?: [], 0) ?: ""
+        !startsWith (path, "/") && !contains (first, ":")
 
     withoutSlash p = match endsWith (p, "/") && length p > 1
         true => withoutSlash (take (p, satSub (length p, 1)))
@@ -23,8 +31,9 @@ module Workspace
         Success found => Success(value = listSort found)
 
     (** The source files that `paths` name or hold on disk, by relative path. A
-        folder that cannot be listed holds none. *)
-    export named (root, paths, cfg : Types::Config) = foldList (paths, [], \(acc, p) => listConcat (acc, inside (root, p, cfg)))
+        folder that cannot be listed holds none, and neither does one outside of
+        `root`. *)
+    export named (root, paths, cfg : Types::Config) = foldList (filterList (paths, isInside), [], \(acc, p) => listConcat (acc, inside (root, p, cfg)))
 
     inside (root, path, cfg) = match (pathKind (Classify::within (root, path)) ?: "") == "dir"
         true => enter ([], root, path, cfg) ?: []
@@ -53,9 +62,10 @@ module Workspace
             Error msg => Error(message = msg)
             Success inside => Success(value = listConcat (found, inside))
 
-    (** True when Overwatch reads files with the relative path `rel`. *)
+    (** True when Overwatch reads files with the relative path `rel`. It reads
+        none outside of the workspace: an editor opens those of libraries too. *)
     export isSource (rel, cfg : Types::Config) =
-        !isEmpty (Classify::detectLanguage rel) && !Classify::isIgnoredPath (rel, cfg.ignoreGlobs)
+        isInside rel && !isEmpty (Classify::detectLanguage rel) && !Classify::isIgnoredPath (rel, cfg.ignoreGlobs)
 
     (** True when `path` is a file, and no folder or link. *)
     export isFile path = match pathKind path

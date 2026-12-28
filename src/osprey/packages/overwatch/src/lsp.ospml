@@ -28,8 +28,8 @@ module Lsp
         false => -1
 
     (** Handles one message. *)
-    export dispatch (sess, body) = match jsonDecode body
-        Error msg => say (sess, [Rpc::error (JsonNull, Rpc::PARSE_ERROR, "invalid JSON: ${msg}")])
+    export dispatch (sess, body) = match Rpc::read body
+        Error refusal => say (sess, [refusal])
         Success doc =>
             params = jsonField doc "params" ?: JsonObject []
             method = Types::jStr (doc, "method", "")
