@@ -61,7 +61,7 @@ const UNSUPPORTED: [(&str, &str); 31] = [
 ];
 
 /// Mistakes, each with its place and the whole message.
-const MISTAKES: [(&str, &str); 26] = [
+const MISTAKES: [(&str, &str); 28] = [
     ("(range)", "1:0: `range` is called with 0 arguments, but it takes 1, 2 or 3. Pass that many."),
     ("(repeat 1)", "1:0: `repeat` is called with 1 argument, but it takes 2. Pass that many."),
     ("(println 99999999999999999999)", "1:9: The integer literal `99999999999999999999` does not fit in a 64-bit `int`. Use a value in its range."),
@@ -88,6 +88,8 @@ const MISTAKES: [(&str, &str); 26] = [
     ("(println (1 2))", "1:10: This value is called like a function, and it is not one. Remove the brackets around it, or write a function first."),
     ("(fn [a & b & c] a)", "1:0: Clojure cannot read this form. Write it as `(fn [parameters] body)`."),
     ("(case 1 1 2 1 3)", "1:0: Two clauses of this `case` have the same constant. Remove one of them."),
+    ("(ns a (:refer-clojure :exclude [first])) (println (first [1]))", "1:50: Clojure cannot find `first` here. Define it above this line, or check its spelling."),
+    ("(ns a (:refer-clojure :only [first]))", "1:6: Clojure cannot read this form. Write it as `(:refer-clojure :exclude [name])`."),
 ];
 
 /// Errors only the running program can find: what it prints before it ends.
@@ -99,7 +101,7 @@ const FAILURES: [(&str, &str); 8] = [
     ("(println (/ 1 0))", "Execution error (ArithmeticException): Divide by zero"),
     ("(println (/ 1 3))", "Execution error (ArithmeticException): 1/3 is a ratio, which Osprey's Clojure flavor does not have. Divide by a double, or use quot"),
     ("(println (nth [1] 4))", "Execution error (IndexOutOfBoundsException): Index out of bounds"),
-    ("(assert false)", "Execution error (AssertionError): Assert failed"),
+    ("(assert false)", "Execution error (AssertionError): Assert failed: false"),
 ];
 
 #[test]

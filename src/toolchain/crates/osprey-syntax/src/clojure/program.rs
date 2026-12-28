@@ -51,6 +51,11 @@ impl Lowerer<'_> {
                     Some((head, libraries)) if head.shape == Shape::Keyword("require".into()) => {
                         self.requires(libraries);
                     }
+                    Some((head, options))
+                        if head.shape == Shape::Keyword("refer-clojure".into()) =>
+                    {
+                        self.excludes(options, clause.pos);
+                    }
                     Some((head, _)) if head.shape == Shape::Keyword("gen-class".into()) => {}
                     _ => {
                         self.report_unsupported(clause.pos, "this part of `ns`. Use `:require`");
@@ -60,6 +65,20 @@ impl Lowerer<'_> {
                     self.report_usage("(ns name (:require [library :as alias]))", clause.pos);
                 }
             }
+        }
+    }
+
+    /// `(:refer-clojure :exclude [names])`: Clojure's own function of such a name
+    /// is reached as `clojure.core/name` alone.
+    fn excludes(&mut self, options: &[Form], pos: Position) {
+        match options {
+            [exclude, names] if exclude.shape == Shape::Keyword("exclude".into()) => {
+                let names = names.as_vector().unwrap_or_default().iter();
+                for name in names.filter_map(Form::as_symbol) {
+                    drop(self.referred.insert(name.to_owned(), String::new()));
+                }
+            }
+            _ => self.report_usage("(:refer-clojure :exclude [name])", pos),
         }
     }
 

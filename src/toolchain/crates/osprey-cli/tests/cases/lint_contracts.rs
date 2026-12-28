@@ -418,3 +418,30 @@ fn a_project_that_turns_any_off_refuses_every_use() {
     std::fs::write(&path, "fn kind(x: int) = x\nprint(kind(1))\n").expect("write it without any");
     run_file(&path, &["--check"]).expect_stderr(0, &[], &["any-type"]);
 }
+
+/// [TYPE-ANY-OFF], [FLAVOR-CLOJURE-BOUNDARY]: Clojure writes no type, so a file
+/// of it is one error, however much it holds, and never one inside the
+/// compiler's own code.
+#[test]
+fn a_project_that_turns_any_off_refuses_a_clojure_file_once() {
+    for (name, program) in [
+        ("greeting", "(println \"hi\")\n"),
+        ("functions", "(defn twice [x] (* 2 x))\n(def held {:a [1 \"b\"]})\n(println (map twice [1 2]) held)\n"),
+        ("caught", "(ns caught)\n(println (try (/ 1 0) (catch Exception e (ex-message e))))\n"),
+    ] {
+        let path = lint_project(&format!("any_off_clojure_{name}"), "[project]\nname = \"app\"\n");
+        let path = path.with_file_name(format!("{name}.clj"));
+        std::fs::write(&path, program).expect("write a Clojure program");
+        run_file(&path, &["--check", "--warnings-as-errors"]).expect_stderr(0, &[], &["any-type"]);
+        let manifest = "[project]\nname = \"app\"\n[lints]\nany-type = \"deny\"\n";
+        std::fs::write(path.with_file_name("osprey.toml"), manifest).expect("turn any off");
+        let refused = run_file(&path, &["--check"]);
+        assert_eq!(refused.code, Some(1), "{name}: {}", refused.stderr);
+        for line in [
+            "error: Clojure holds every value as `any`, and this project turns `any` off. Allow `any-type` in `osprey.toml`, or write this file in another flavor.",
+            "1 error, 0 warnings (any-type)",
+        ] {
+            assert!(refused.stderr.contains(line), "{name}: {line}: {}", refused.stderr);
+        }
+    }
+}
