@@ -57,8 +57,12 @@ replay_batch() {
     _replay_batch_backend "$backend" "$file" "$directory" "$csv" "$out_file" &
     pids+=($!)
   done
+  # Every result is collected before anything else starts: checking the answers forks, and once the shell gets the
+  # number of an ended job for a new process, bash forgets how that job ended ("not a child of this shell").
+  local pid ended=0
+  for pid in "${pids[@]}"; do wait "$pid" || ended=1; done
+  (( ended == 0 )) || return 1
   for backend in ${PROOF_BACKENDS:-gc arc wasm}; do
-    wait "${pids[$i]}" || return 1
     _verify_batch_output "$backend" "${out_files[$i]}" "$@" || return 1
     i=$((i + 1))
   done
