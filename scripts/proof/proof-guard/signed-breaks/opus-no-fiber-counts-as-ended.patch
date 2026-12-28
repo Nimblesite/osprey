@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/fiber_poll.h
++++ b/src/toolchain/compiler/runtime/fiber_poll.h
+@@ -41,7 +41,7 @@ void fiber_shield_leave(void) {
+ 
+ // Asked without reading the clock.
+ static inline bool fiber_expired_fast(const Fiber *f) {
+-  return f && osp_deadline_is_over(fiber_can_expire(f), f->expired, false);
++  return !f || osp_deadline_is_over(fiber_can_expire(f), f->expired, false);
+ }
+ 
+ static inline bool fiber_is_expired(Fiber *f) {
