@@ -1,0 +1,10 @@
+--- a/src/toolchain/compiler/runtime/wait_rules.lean
++++ b/src/toolchain/compiler/runtime/wait_rules.lean
+@@ -38,6 +38,6 @@
+ def sleepMs (wanted left : Int64) : Int64 :=
+   if wanted <= 0 then 0
+   else if left >= 0 && wanted > left then left
+-  else wanted
++  else (wanted + 1) / 2
+ 
+ end runtime.WaitRules
