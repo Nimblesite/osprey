@@ -1,5 +1,6 @@
 /* The spelling of a float: the smallest precision from 10 to 17 whose %g
- * spelling reads back as the same double. Every interpolated float and every
+ * spelling reads back as the same double, or from 1 for a subnormal, which has
+ * too few bits for ten digits to end in zeros: 5e-324, not 4.940656458e-324. Every interpolated float and every
  * float a JSON document encodes goes through here, so it must be fast and it
  * must never change a spelling. Implements [BUILTIN-STRING].
  *
@@ -315,12 +316,13 @@ static int shortest_spelling(double d, uint64_t bits, char *buf, size_t cap) {
     Source src;
     open_source(d, bits, &src);
     int lopsided = (bits & FLOAT_FRACTION_BITS) == 0;
-    int low = MIN_PRECISION;
+    int lowest = bits & FLOAT_EXPONENT_BITS ? MIN_PRECISION : 1;
+    int low = lowest;
     int high = MAX_PRECISION;
     int spelled = -1;
     int n = -1;
     while (low < high) {
-        int probe = lopsided || low == MIN_PRECISION ? low : low + (high - low) / 2;
+        int probe = lopsided || low == lowest ? low : low + (high - low) / 2;
         n = spelled_at(d, &src, probe, buf, cap);
         spelled = probe;
         if (n < 0 || (size_t)n >= cap) return n;

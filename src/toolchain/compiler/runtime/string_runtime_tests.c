@@ -485,6 +485,7 @@ int main(int argc, char **argv) {
     test_float16_spelling_roundtrip();
     test_float32_spelling_roundtrip();
     test_sized_float_strings();
+    test_subnormal_float_strings();
     test_float_to_string_matches_reference();
     test_float32_string_matrix();
     test_float16_string_matrix();

@@ -35,7 +35,7 @@ Each fails on released 0.51.2 too. Ticked items are fixed and not released.
 Found by comparing programs with the Dart SDK. #909 and #915 give a wrong answer without an error.
 
 - [x] [#908](https://github.com/Nimblesite/osprey/issues/908): a local `late x = f()` calls `f` at its first read, as Dart does ([FLAVOR-DART-LATE-LOCALS]). One that holds a function is still refused.
-- [ ] [#909](https://github.com/Nimblesite/osprey/issues/909): a set held as `Object` prints `[1, 2]`, a `num` that holds a whole number prints `3.0`, and `double`s below about `1e-314` show more digits.
+- [ ] [#909](https://github.com/Nimblesite/osprey/issues/909): a set held as `Object` prints `[1, 2]` and a `num` that holds a whole number prints `3.0`. The third kind, `double`s below about `1e-314` that showed more digits, is fixed in every flavor.
 - [ ] [#910](https://github.com/Nimblesite/osprey/issues/910): `StringBuffer` copies its text at every `write`, so its time grows with the square.
 - [ ] [#914](https://github.com/Nimblesite/osprey/issues/914): a `Set` compares a new element with every one it holds, so its time grows with the square. Released 0.51.2 is fast because its `add` never looks for repeats.
 - [ ] [#915](https://github.com/Nimblesite/osprey/issues/915): a map with `Object` or `dynamic` keys takes `1` and `'1'` for one key.
