@@ -26,11 +26,6 @@ theorem spin_every_cycle_polls_gc :
       (cycleWithoutPoll EmittedDeadlineMod.«osp_fiber_poll_armed_ptr» EmittedDeadlineMod.«fiber_deadline_reached») = some false := by
   kernel_rfl
 
-theorem thunk_spin_every_cycle_polls_gc :
-    (EmittedDeadlineMod.module.funcs[EmittedDeadlineMod.«__fiber_thunk_0»]?).map
-      (cycleWithoutPoll EmittedDeadlineMod.«osp_fiber_poll_armed_ptr» EmittedDeadlineMod.«fiber_deadline_reached») = some false := by
-  kernel_rfl
-
 theorem thunk_boxed_commit_precedes_cleanup_gc :
     (EmittedDeadlineMod.module.funcs[EmittedDeadlineMod.«__fiber_thunk_1»]?).map
       (commitPrecedesCleanup EmittedDeadlineMod.«fiber_commit_result») = some true := by

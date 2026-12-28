@@ -65,7 +65,6 @@ theorem b80 : Nat.ble 8 0 = false := by rfl
 theorem b88 : Nat.ble 8 8 = true := by rfl
 theorem b168 : Nat.ble 16 8 = false := by rfl
 theorem b248 : Nat.ble 24 8 = false := by rfl
-theorem b08 : Nat.ble 0 8 = true := by rfl
 theorem t0 : asSigned 32 0 = 0 := by rfl
 theorem t1 : asSigned 32 1 = 1 := by rfl
 
@@ -201,7 +200,7 @@ theorem miss (c : CallFn) (fu k start count : Nat) (xs : List Val) (acc x : Int)
     intro steps
     rcases buf0 with ⟨rfl, rfl⟩ | ⟨s, n, rfl, rfl⟩ <;> rcases out0 with ⟨rfl, rfl⟩ | ⟨v, rfl, rfl⟩
     all_goals
-      simp (config := {maxSteps := 8000000, decide := true}) [blk, EmittedTcoInlineMod.fn2, mem, cell, buf, runBlocks, forcePrefix_eq, execBody, execInstr, execPure, settledWhen_eq, bound, evalOp, lookupReg, liftM, monadLift, MonadLift.monadLift, execCall, bind, Bind.bind, pure, Pure.pure, loadAt, loadFrom, liveBlk, getBlk, loadRawCell, lookupWidth, Ty.size, touch, setBlk, evalAll, callExt, answered, castInt, leave, enter, decided, isZeroVal, resolveList, extListLength, lengthOf, Except.bind, ofTwo, lookupWords, fault, LlvmSubset.compare, Ty.bits, LlvmSubset.cast, castInt, unsigned, keepsAddress, parityFast, intEq, forceNat_eq, forceInt_eq, forceVal_eq, evalIndices, b80, b88, b168, b248, b08, n10, s0, s1, t0, t1, Int.ofNat_eq_natCast, Functor.map, Except.map, bin_add, storeAt, storeInto, storeAtRaw, pruneOverlapK, rangesOverlap, touchWithWidths, forceCellSpine_eq, forceWidths_eq, offsetOf, gep_word, loadSlot, elemsBase, *, field0, field1, field2, field3, gep_back, extListReadChunk, tryGetAt, fillCursor, win, hback, currentRodata, List.length, List.zip, List.zipWith, bin_sub (0:Int) (first:Int) hback, bin_sub (k:Int) (start:Int) hsub, kept hw, hx, hx', hsub, called, hw, hi, hn, more, lo, up, bufCells, bufWidths, *]
+      simp (config := {maxSteps := 8000000, decide := true}) [blk, EmittedTcoInlineMod.fn2, mem, cell, buf, runBlocks, forcePrefix_eq, execBody, execInstr, execPure, settledWhen_eq, bound, evalOp, lookupReg, liftM, monadLift, MonadLift.monadLift, execCall, bind, Bind.bind, pure, Pure.pure, loadAt, loadFrom, liveBlk, getBlk, loadRawCell, lookupWidth, Ty.size, touch, setBlk, evalAll, callExt, answered, castInt, leave, enter, decided, isZeroVal, resolveList, extListLength, lengthOf, Except.bind, ofTwo, lookupWords, fault, LlvmSubset.compare, Ty.bits, LlvmSubset.cast, castInt, unsigned, keepsAddress, parityFast, intEq, forceNat_eq, forceInt_eq, forceVal_eq, evalIndices, b80, b88, b168, b248, n10, s0, s1, t0, t1, Int.ofNat_eq_natCast, Functor.map, Except.map, bin_add, storeAt, storeInto, storeAtRaw, pruneOverlapK, rangesOverlap, touchWithWidths, forceCellSpine_eq, forceWidths_eq, offsetOf, gep_word, loadSlot, elemsBase, *, field0, field1, field2, field3, gep_back, extListReadChunk, tryGetAt, fillCursor, win, hback, currentRodata, List.length, List.zip, List.zipWith, bin_sub (0:Int) (first:Int) hback, bin_sub (k:Int) (start:Int) hsub, kept hw, hx, hx', hsub, called, hw, hi, hn, more, lo, up, bufCells, bufWidths, *]
 
       all_goals rfl
   case regs => constructor <;> simp [lookupReg, r0, r3, r4, r6, r7, r8, r11, r12, r13, r14, r15, r16, r17, r18, r19]

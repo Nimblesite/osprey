@@ -24,6 +24,14 @@ fn double(n) = n * 2
 let message = "value=${double(5)}, point=${point.x}, next=${match flag { true => 1 false => 0 }}"
 ```
 
+## Errors [STRING-INTERPOLATION-ERRORS]
+
+The code in an interpolation is held to the rules of the code outside it, in
+every flavor. It is one expression, read whole. Anything else is a compile error
+at the place of the mistake: an empty interpolation, code left over after the
+expression, or an integer that no `int` can hold. The program never runs with
+the part the compiler could not read left out ([COMPILER-RED-FAILS]).
+
 ## Rendering
 
 Strings are inserted unchanged. Integers, floats, and booleans use their normal
