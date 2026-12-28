@@ -29,6 +29,7 @@ Contracts: [spec 0061](../../specs/language/0061-ClojureFlavorSyntax.md), [Langu
   - [ ] `osprey fmt` leaves a `.clj` file as it is.
 - [ ] `osprey FILE.clj --signature` fails: a top-level value cannot be captured by a project declaration.
 - [ ] Clojure files in a project: `clojure_sources` in `osprey.toml`, and one file using another's `ns`.
+- [x] Text counted in UTF-16 units, as Clojure counts it, and never cut in the middle of a character [FLAVOR-CLOJURE-TEXT] (`conformance.clj`, `half_of_a_character_is_refused_and_a_sequence_keeps_it_whole`). (Fixed in the commit that ticks this line.)
 - [ ] Upper and lower case of letters outside `a` to `z`.
 
 ## Refused today

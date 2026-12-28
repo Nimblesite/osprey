@@ -14,6 +14,45 @@ fn clj_charsFrom(text: string, i: int, out: List<any>) -> List<any> = match i >=
         clj_charsFrom(text, next, listAppend(out, clj_character(substring(text, i, next) ?: "")))
     }
 }
+// Java counts text in units of 16 bits: a character of four bytes takes two [FLAVOR-CLOJURE-TEXT].
+fn clj_unitCount(text: string, i: int, units: int) -> int = match i >= byteLength(text) {
+    true => units
+    false => {
+        let width = clj_charWidth(text, i)
+        clj_unitCount(text, wrapAdd(i, width), wrapAdd(units, clj_unitsOf(width)))
+    }
+}
+fn clj_unitsOf(width: int) -> int = match width == 4 {
+    true => 2
+    false => 1
+}
+// The byte where a unit starts, `left` units after byte `i`: -1 in the middle of a character.
+fn clj_unitByte(text: string, i: int, left: int) -> int = match left < 1 {
+    true => match left == 0 {
+        true => i
+        false => -1
+    }
+    false => {
+        let width = clj_charWidth(text, i)
+        clj_unitByte(text, wrapAdd(i, width), wrapSub(left, clj_unitsOf(width)))
+    }
+}
+fn clj_halved() -> any = clj_fail("UnsupportedOperationException", "Osprey's Clojure flavor cannot take half of a character")
+fn clj_unitAt(text: string, unit: int, other: any) -> any = match unit < 0 || unit >= clj_unitCount(text, 0, 0) {
+    true => other
+    false => {
+        let start = clj_unitByte(text, 0, unit)
+        match start < 0 || clj_charWidth(text, start) == 4 {
+            true => clj_halved()
+            false => clj_character(substring(text, start, wrapAdd(start, clj_charWidth(text, start))) ?: "")
+        }
+    }
+}
+// What a program's own `count` answers. The runtime counts items.
+fn clj_counted(value: any) -> any = match value {
+    text: string => clj_unitCount(text, 0, 0)
+    _ => clj_count(value)
+}
 fn clj_entry(pair: CljPair) -> any = clj_vector([pair.key, pair.val])
 // The items of anything `seq` takes.
 fn clj_itemsOf(value: any) -> List<any> = match value {
@@ -89,14 +128,21 @@ fn clj_subvec(value: any, from: any, to: any) -> any = {
 fn clj_outOfBounds() -> any = clj_fail("IndexOutOfBoundsException", "Index out of bounds")
 fn clj_nth(value: any, index: any) -> any = match value {
     _v: CljNil => clj_nil()
+    text: string => match clj_whole64(index) < 0 || clj_whole64(index) >= clj_unitCount(text, 0, 0) {
+        true => clj_outOfBounds()
+        false => clj_unitAt(text, clj_whole64(index), clj_nil())
+    }
     _ => match clj_itemsOf(value)[clj_whole64(index)] {
         Success { value: item } => item
         Error { message: _ } => clj_outOfBounds()
     }
 }
-fn clj_nthOr(value: any, index: any, other: any) -> any = match clj_itemsOf(value)[clj_whole64(index)] {
-    Success { value: item } => item
-    Error { message: _ } => other
+fn clj_nthOr(value: any, index: any, other: any) -> any = match value {
+    text: string => clj_unitAt(text, clj_whole64(index), other)
+    _ => match clj_itemsOf(value)[clj_whole64(index)] {
+        Success { value: item } => item
+        Error { message: _ } => other
+    }
 }
 
 // Maps and sets hold each entry under the text of its key, in the order it was added.

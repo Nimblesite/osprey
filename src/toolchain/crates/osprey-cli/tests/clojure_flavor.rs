@@ -101,6 +101,28 @@ fn every_expression_answers_what_clojure_answers() -> Result<()> {
     Ok(())
 }
 
+/// Java answers half of an emoji, which no Osprey text can hold: asking for one
+/// throws, and a sequence of characters keeps it whole [FLAVOR-CLOJURE-TEXT].
+#[test]
+fn half_of_a_character_is_refused_and_a_sequence_keeps_it_whole() -> Result<()> {
+    let source = r#"(defn asked [f] (try (f) (catch UnsupportedOperationException e (ex-message e))))
+(run! println (map asked [#(subs "a😀b" 2) #(subs "a😀b" 0 2) #(nth "a😀b" 1) #(nth "a😀b" 2) #(get "a😀b" 2 :other) #(nth "a😀b" 2 :other)]))
+(prn [(count (seq "a😀b")) (vec "a😀b") (last "a😀") (map identity "😀é")])
+"#;
+    let refused = "Osprey's Clojure flavor cannot take half of a character\n".repeat(6);
+    let expected = format!("{refused}[3 [\\a \\😀 \\b] \\😀 (\\😀 \\é)]\n");
+    for memory in MODES {
+        let output = runs(&format!("halves_{memory}"), source, memory)?;
+        assert!(output.status.success(), "{memory}: {output:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            expected,
+            "{memory}"
+        );
+    }
+    Ok(())
+}
+
 /// CI fails on a warning, so the compiler's own code must not cause one in a
 /// program that has none ([FLAVOR-CLOJURE-RUNTIME], [TYPE-WARNINGS-BUNDLED]).
 #[test]

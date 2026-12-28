@@ -48,6 +48,7 @@ An `any` in a Clojure program holds one of: a whole number, a double, text, a bo
 
 - Only `nil` and `false` are false.
 - Upper and lower case change the letters `a` to `z` only, as Osprey's own do: `(str/upper-case "é")` is `"é"`, where Clojure says `"É"`.
+- **[FLAVOR-CLOJURE-TEXT]** `count`, `subs`, `nth`, `get` and `compare` count text in UTF-16 units, as Java does: `(count "😀")` is 2. Osprey's text holds whole characters, so `subs`, `nth` and `get` throw `UnsupportedOperationException` where Java would answer half of one. Text taken as a sequence gives an emoji in one piece, where Clojure gives two halves: `(count (seq "😀"))` is 1, not 2.
 - `(= 1 1.0)` is `false` and `(== 1 1.0)` is `true`. A vector equals a list with equal items. Maps and sets are equal whatever their order.
 - A whole number that leaves 64 bits throws `ArithmeticException` with `long overflow`. It never wraps.
 - `println` and `str` write a double as Java does: `1.0`, `1.0E10`, `1.0E-5`.

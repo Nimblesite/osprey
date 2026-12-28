@@ -215,11 +215,20 @@ fn clj_charOrder(x: string, y: string, i: int) -> int = match codePointAt(x, i) 
     Success { value: a } => match codePointAt(y, i) {
         Success { value: b } => match a == b {
             true => clj_charOrder(x, y, wrapAdd(i, clj_charWidth(x, i)))
-            false => wrapSub(a, b)
+            false => clj_unitOrder(a, b)
         }
-        Error { message: _ } => length(clj_charsFrom(x, i, []))
+        Error { message: _ } => clj_unitCount(x, i, 0)
     }
-    Error { message: _ } => wrapSub(0, length(clj_charsFrom(y, i, [])))
+    Error { message: _ } => wrapSub(0, clj_unitCount(y, i, 0))
+}
+// Two characters differ in their first unit, or in the second when they share the first.
+fn clj_unitOrder(a: int, b: int) -> int = match clj_firstUnit(a) == clj_firstUnit(b) {
+    true => wrapSub(a, b)
+    false => wrapSub(clj_firstUnit(a), clj_firstUnit(b))
+}
+fn clj_firstUnit(point: int) -> int = match point < 65536 {
+    true => point
+    false => wrapAdd(55296, shiftRight(wrapSub(point, 65536), 10))
 }
 fn clj_charWidth(text: string, i: int) -> int = match codePointAt(text, i) {
     Success { value } => codePointWidth(value) ?: 1

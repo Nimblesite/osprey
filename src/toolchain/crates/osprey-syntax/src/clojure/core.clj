@@ -161,7 +161,7 @@
 (defn second [a] (osprey/first (osprey/rest a)))
 (defn ffirst [a] (osprey/first (osprey/first a)))
 (defn cons [item items] (osprey/cons item items))
-(defn count [a] (osprey/count a))
+(defn count [a] (osprey/counted a))
 (defn last [a] (osprey/nthOr (osprey/vec a) (osprey/sub (osprey/count a) 1) nil))
 (defn butlast [a] (osprey/seq (osprey/takeItems (osprey/sub (osprey/count a) 1) a)))
 (defn drop-last
@@ -402,7 +402,7 @@
 (defn keyword [a] (osprey/keywordOf a))
 (defn symbol [a] (osprey/symbolOf a))
 (defn subs
-  ([text from] (osprey/subText text from (osprey/count text)))
+  ([text from] (osprey/subText text from (osprey/counted text)))
   ([text from to] (osprey/subText text from to)))
 (defn clojure.string/join
   ([parts] (osprey/joined "" parts))

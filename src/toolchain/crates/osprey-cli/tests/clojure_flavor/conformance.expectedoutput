@@ -186,6 +186,13 @@ nil
 [true true true false "a+b+c" "1é日" ["a" "b" "" "c"]]
 ["ello" "el" "é" "" "a" "b" "c" "d" :k :k s s]
 [#{1 2} #{} #{2} #{1} true false]
+;; [FLAVOR-CLOJURE-TEXT]
+[8 0 2 4 (1 1 1 2) 8]
+["a" "😀" "é日𝄞b" "日𝄞" "" "b" "" "a😀é日𝄞b" true]
+[\a \é \b :none :none \日 nil :none nil \é]
+(:bounds :bounds :bounds :bounds :bounds :bounds)
+[7 -7 10176 -10176 -1 9 1 111 ("z" "é" "日" "😀" "�")]
+["b𝄞日é😀a" \b (\a) (\日) ([0 \é] [1 \b]) [(\é) (\b)] \a "ab"]
 ;; [FLAVOR-CLOJURE-ERRORS]
 1
 ["boom" {:n 1} nil]

@@ -197,12 +197,13 @@ fn clj_dropBlank(parts: List<string>, whole: string) -> List<string> = match len
 }
 fn clj_lastPart(parts: List<string>) -> string = parts[wrapSub(length(parts), 1)] ?: "."
 fn clj_subText(value: any, from: any, to: any) -> any = {
-    let chars = clj_itemsOf(clj_text(value))
+    let text = clj_text(value)
+    let units = clj_unitCount(text, 0, 0)
     let start = clj_whole64(from)
     let end = clj_whole64(to)
-    match start < 0 || end < start || end > length(chars) {
-        true => clj_fail("StringIndexOutOfBoundsException", "begin ${toString(start)}, end ${toString(end)}, length ${toString(length(chars))}")
-        false => clj_str(clj_sequence(listDrop(listTake(chars, end), start)))
+    match start < 0 || end < start || end > units {
+        true => clj_fail("StringIndexOutOfBoundsException", "begin ${toString(start)}, end ${toString(end)}, length ${toString(units)}")
+        false => clj_cut(text, clj_unitByte(text, 0, start), clj_unitByte(text, 0, end))
     }
 }
 fn clj_sorted(f: any, value: any) -> any = clj_sequence(clj_mergeSort(f, clj_itemsOf(value)))
@@ -240,6 +241,10 @@ fn clj_argCount(args: List<any>) -> int = length(args)
 fn clj_hasAtLeast(args: List<any>, n: int) -> bool = length(args) >= n
 fn clj_restFrom(args: List<any>, n: int) -> any = clj_seqOrNil(listDrop(args, n))
 fn clj_restAfter(value: any, n: int) -> any = clj_seqOrNil(listDrop(clj_itemsOf(value), n))
+fn clj_cut(text: string, from: int, to: int) -> any = match from < 0 || to < 0 {
+    true => clj_halved()
+    false => substring(text, from, to) ?: ""
+}
 // `& {:keys [a]}` takes its keys and values one after the other.
 fn clj_asTable(value: any) -> any = match value {
     s: CljSeq => match s.items {
