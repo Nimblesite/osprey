@@ -4,7 +4,7 @@ src/toolchain/website/src/docs/index.md | [Formal verification](/docs/proofs/for
 src/toolchain/website/src/docs/for-ai.md | [Formal verification](/docs/proofs/formal-verification/) | a link to the page of that name
 src/toolchain/website/src/docs/guarantees.md | 9 lines | compares kinds of checks and says what is not proved or only planned
 src/toolchain/website/src/docs/memory.md | 1 lines | the heading and the first sentence of a list whose entries each cite their proof files
-src/toolchain/website/src/docs/proofs/dependent-types.md | 9 lines | theorems that readers write in their own `dependent` module; the page says the kernel does not prove yet that a function follows them
+src/toolchain/website/src/docs/proofs/dependent-types.md | 10 lines | theorems that readers write in their own `dependent` module; the page says the kernel does not prove yet that a function follows them
 src/toolchain/website/src/docs/proofs/index.md | 9 lines | what Osprey's kernel can check, with dated results for Lean, Mathlib and OpenAI proofs; none of them is about Osprey's own code
 src/toolchain/website/src/docs/proofs/formal-verification.md | 25 lines | explains the terms, quotes one theorem and names books; claims about Osprey's code cite their proof files, and the audio proofs are Perception's
 src/toolchain/website/src/docs/proofs/how-proofs-check-code.md | 6 lines | walks through the proof of `grow` and says what it does not cover
