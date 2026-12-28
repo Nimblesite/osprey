@@ -43,28 +43,34 @@ def observeCleanup (fuel fnIdx : Nat) (a b : Int) : Option (Int × Nat) :=
 
 /-! ### `tryWithCleanup`: single `try { intDiv(a, b) } finally { perform Close.mark(1) }` -/
 
+-- WEAK: it only checks picked inputs.
 theorem tryWithCleanup_normal :
     observeCleanup 32 EmittedTryFinallyMod.«tryWithCleanup» 10 2 = some (501, 0) := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem tryWithCleanup_div_zero :
     observeCleanup 32 EmittedTryFinallyMod.«tryWithCleanup» 10 0 = some (-99, 0) := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem tryWithCleanup_overflow :
     observeCleanup 32 EmittedTryFinallyMod.«tryWithCleanup» (-9223372036854775808) (-1) = some (-99, 0) := by
   kernel_rfl
 
 /-! ### `tryNestedCleanup`: inner `mark(1)` runs strictly before outer `mark(2)` (`trail = 12`) -/
 
+-- WEAK: it only checks picked inputs.
 theorem tryNestedCleanup_normal :
     observeCleanup 32 EmittedTryFinallyMod.«tryNestedCleanup» 10 2 = some (612, 0) := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem tryNestedCleanup_div_zero :
     observeCleanup 32 EmittedTryFinallyMod.«tryNestedCleanup» 10 0 = some (-88, 0) := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem tryNestedCleanup_outer_overflow :
     observeCleanup 32 EmittedTryFinallyMod.«tryNestedCleanup» 9223372036854775807 1 = some (-88, 0) := by
   kernel_rfl

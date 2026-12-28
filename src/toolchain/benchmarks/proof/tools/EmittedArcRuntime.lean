@@ -191,27 +191,32 @@ def seenLayout (ran : Except Fault (Val × St)) : Except Fault (Option Val × Op
     | some probe, some hdr => (probe.cells.lookup 0, probe.cells.lookup 24, hdr.cells.lookup 0)
     | _, _ => (none, none, none)
 
+-- WEAK: it only checks picked inputs.
 /-- `osp_mem_set_layout(NULL, m)` touches neither the lock nor any header. -/
 theorem set_layout_null (m : Int) :
     seenLayout (run EmittedArc.«osp_mem_set_layout» [.int 0, .int m] (arcState 1))
       = .ok (some (.int 0), some (.int 0), some (.int 0)) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- A foreign pointer takes and releases the lock and writes no header. -/
 theorem set_layout_foreign (m : Int) :
     seenLayout (run EmittedArc.«osp_mem_set_layout» [.int 4096, .int m] (arcState 1))
       = .ok (some (.int 0), some (.int 0), some (.int 0)) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- A managed body gets the new `meta`, lock-balanced, with no NUL mark for a
     non-string kind. -/
 theorem set_layout_managed :
     seenLayout (run EmittedArc.«osp_mem_set_layout» [.ptr 1 0, .int 3] (arcState 1))
       = .ok (some (.int 0), some (.int 0), some (.int 3)) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- A string layout (kind 7) is marked as possibly holding an embedded NUL. -/
 theorem set_layout_string :
     seenLayout (run EmittedArc.«osp_mem_set_layout» [.ptr 1 0, .int 7] (arcState 1))
       = .ok (some (.int 0), some (.int 1), some (.int 7)) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- A kind one off a string (6, 8) is not marked. -/
 theorem set_layout_near_string :
     seenLayout (run EmittedArc.«osp_mem_set_layout» [.ptr 1 0, .int 6] (arcState 1))
@@ -222,26 +227,31 @@ theorem set_layout_near_string :
 
 /-! ### `osp_retain` -/
 
+-- WEAK: it only checks picked inputs.
 /-- `osp_retain(NULL)` is a no-op and never touches the lock or header. -/
 theorem retain_null (rc : Int) :
     seen (run EmittedArc.«osp_retain» [.int 0] (arcState rc))
       = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int rc)⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `osp_retain(foreign)` acquires and releases the lock cleanly without touching the header. -/
 theorem retain_foreign (rc : Int) :
     seen (run EmittedArc.«osp_retain» [.int 4096] (arcState rc))
       = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int rc)⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `osp_retain` on a parked block (`rc = 0`) leaves `rc = 0` (no resurrection!). -/
 theorem retain_parked :
     seen (run EmittedArc.«osp_retain» [.ptr 1 0] (arcState 0))
       = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int 0)⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `osp_retain` on an immortal block (`rc = -1`) leaves `rc = -1`. -/
 theorem retain_immortal :
     seen (run EmittedArc.«osp_retain» [.ptr 1 0] (arcState (-1)))
       = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (-1))⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `osp_retain` at `INT32_MAX` saturates to `-1` (immortal) with zero overflow. -/
 theorem retain_saturates :
     seen (run EmittedArc.«osp_retain» [.ptr 1 0] (arcState 2147483647))
@@ -268,11 +278,13 @@ theorem retain_immortal_any (k : Nat) (hk : Nat.ble k 2147483647 = true) :
 /-! ### `osp_retain_body`: the dup of a block the caller allocated, with no
     registry probe. The body is the address 16 bytes past its header. -/
 
+-- WEAK: it only checks picked inputs.
 /-- `osp_retain_body(NULL)` is a no-op and never touches the lock or header. -/
 theorem retain_body_null (rc : Int) :
     seen (run EmittedArc.«osp_retain_body» [.int 0] (arcState rc))
       = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int rc)⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- A parked block (`rc = 0`) is never resurrected. -/
 theorem retain_body_parked :
     seen (run EmittedArc.«osp_retain_body» [.ptr 1 16] (arcState 0))
@@ -289,6 +301,7 @@ theorem retain_body_immortal_any (k : Nat) (hk : Nat.ble k 2147483647 = true) :
     try rw [asSigned_32_negSucc k hk]
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- At `INT32_MAX` the count saturates to immortal: no signed overflow. -/
 theorem retain_body_saturates :
     seen (run EmittedArc.«osp_retain_body» [.ptr 1 16] (arcState 2147483647))
@@ -316,6 +329,7 @@ def soleOwner (rc layout : Int) : Except Fault (Val × Option Val) :=
   (run EmittedArc.«osp_mem_sole_owner» [.ptr 1 16, .int layout] (arcState rc)).map fun (v, s) =>
     (v, (s.mem[0]?).bind (·.cells.lookup 0))
 
+-- WEAK: it only checks picked inputs.
 /-- One owner and the expected layout: the block is the caller's alone. -/
 theorem sole_owner_one : soleOwner 1 0 = .ok (.int 1, some (.int 0)) := by kernel_rfl
 
@@ -327,9 +341,11 @@ theorem sole_owner_shared {n : Nat} (fits : n + 2 < 2 ^ 31) (layout : Int) :
   rw [one_read, count_read fits]
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- A parked block is nobody's. -/
 theorem sole_owner_parked : soleOwner 0 0 = .ok (.int 0, some (.int 0)) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- NO negative `i32` immortal block is ever written in place. -/
 theorem sole_owner_immortal_any (k : Nat) (hk : Nat.ble k 2147483647 = true) :
     soleOwner (Int.negSucc k) 0 = .ok (.int 0, some (.int 0)) := by
@@ -340,31 +356,37 @@ theorem sole_owner_immortal_any (k : Nat) (hk : Nat.ble k 2147483647 = true) :
     try rw [asSigned_32_negSucc k hk]
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- A block of another layout (a lent view's header) is refused even with one owner. -/
 theorem sole_owner_other_layout : soleOwner 1 513 = .ok (.int 0, some (.int 0)) := by kernel_rfl
 
 /-! ### `tracked_drop` (`osp_release`) -/
 
+-- WEAK: it only checks picked inputs.
 /-- `tracked_drop(NULL)` is a no-op and never touches the lock or header. -/
 theorem drop_null (rc : Int) :
     seen (run EmittedArc.«tracked_drop» [.int 0] (arcState rc))
       = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int rc)⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `tracked_drop(foreign)` locks & unlocks cleanly without touching the header or reclaiming. -/
 theorem drop_foreign (rc : Int) :
     seen (run EmittedArc.«tracked_drop» [.int 4096] (arcState rc))
       = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int rc)⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `tracked_drop` on a parked block (`rc = 0`) leaves `rc = 0` and does NOT reclaim. -/
 theorem drop_parked :
     seen (run EmittedArc.«tracked_drop» [.ptr 1 0] (arcState 0))
       = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int 0)⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `tracked_drop` on an immortal block (`rc = -1`) leaves `rc = -1` and does NOT reclaim. -/
 theorem drop_immortal :
     seen (run EmittedArc.«tracked_drop» [.ptr 1 0] (arcState (-1)))
       = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (-1))⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `tracked_drop` on the last owner (`rc = 1`) sets `rc = 0`, calls `arc_release_zero_locked`
     while holding the lock, and releases the lock cleanly. -/
 theorem drop_last :
@@ -390,21 +412,25 @@ theorem drop_shared {n : Nat} (fits : n + 2 < 2 ^ 31) (log : Log) :
 
 /-! ### `arc_drop_hdr` (child drop in worklist walk) -/
 
+-- WEAK: it only checks picked inputs.
 /-- `arc_drop_hdr` with a NULL header is a no-op. -/
 theorem drop_hdr_null (rc : Int) :
     seen (run EmittedArc.«arc_drop_hdr» [.ptr 1 0, .int 0] (arcState rc))
       = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int rc)⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `arc_drop_hdr` on a parked child (`rc = 0`) leaves `rc = 0` and does NOT push to worklist. -/
 theorem drop_hdr_parked :
     seen (run EmittedArc.«arc_drop_hdr» [.ptr 1 0, .ptr 1 0] (arcState 0))
       = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int 0)⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `arc_drop_hdr` on an immortal child (`rc = -1`) leaves `rc = -1` and does NOT push. -/
 theorem drop_hdr_immortal :
     seen (run EmittedArc.«arc_drop_hdr» [.ptr 1 0, .ptr 1 0] (arcState (-1)))
       = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (-1))⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `arc_drop_hdr` on a child's last owner (`rc = 1`) sets `rc = 0` and pushes to worklist. -/
 theorem drop_hdr_last :
     seen (run EmittedArc.«arc_drop_hdr» [.ptr 1 0, .ptr 1 0] (arcState 1))

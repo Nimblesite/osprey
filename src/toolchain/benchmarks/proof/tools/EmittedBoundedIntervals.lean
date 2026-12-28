@@ -147,6 +147,7 @@ theorem add_emitted_overflow_unknown :
     some (.unknown 0) := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Emitted `Bounds::subtract([10, 20], [1, 5]) = Known [5, 19]` (exact cross-endpoint subtraction). -/
 theorem sub_emitted_known :
     inspectInterval (runFn EmittedBoundedIntervalsMod.module 400
@@ -299,6 +300,7 @@ theorem difference_known_emitted :
       [some 1, some 1, some 0, some 1, some 1, some 0] := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Whether every product is an `int`. -/
 theorem product_known_emitted :
     answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_12x70726f647563744b6e6f776e(i64,i64,i64,i64)»
@@ -314,6 +316,7 @@ theorem product_low_emitted :
       [some 3, some (-12), some (-9223372036854775808), some 0, some (-20)] := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- The greatest product, held at the ends of `int`. -/
 theorem product_high_emitted :
     answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_11x70726f6475637448696768(i64,i64,i64,i64)»

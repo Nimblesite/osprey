@@ -114,6 +114,7 @@ theorem allAbove_empty (lo : Int) :
       .ok (.int 1, 0, [1]) := by
   kernel_rfl
 
+-- WEAK: stays true when `>` becomes `>=`, because it only checks picked inputs.
 /-- Concrete all-pass, late-fail, and early-short-circuit witnesses for `allAbove`, 0 allocs. -/
 theorem allAbove_cases :
     observe EmittedShortCircuitMod.«allAbove(ptr,i64,i64,i64)»
@@ -124,6 +125,7 @@ theorem allAbove_cases :
         (oneList [.int 2, .int 99]) [.ptr 0 0, .int 0, .int 2, .int 3] = .ok (.int 0, 0, [1]) := by
   refine ⟨?_, ?_, ?_⟩ <;> kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY 64-bit threshold `lo`: `anyAbove([], 0, 0, lo)` returns `false` (0) with 0 allocs. -/
 theorem anyAbove_empty (lo : Int) :
     observe EmittedShortCircuitMod.«anyAbove(ptr,i64,i64,i64)»
@@ -131,6 +133,7 @@ theorem anyAbove_empty (lo : Int) :
       .ok (.int 0, 0, [1]) := by
   kernel_rfl
 
+-- WEAK: stays true when `>` becomes `>=`, because it only checks picked inputs.
 /-- Concrete all-fail, early-short-circuit, and late-match witnesses for `anyAbove`, 0 allocs. -/
 theorem anyAbove_cases :
     observe EmittedShortCircuitMod.«anyAbove(ptr,i64,i64,i64)»
@@ -164,6 +167,7 @@ theorem sameTriple_short_circuits_field1 :
         [.ptr 0 0, .ptr 1 0] = .ok (.int 0, 0, [1, 1]) := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Field 2 (`c`) is still compared when `a` and `b` both match: equal returns 1,
     differing `c` returns 0, with 0 allocs. -/
 theorem sameTriple_field2_cases :
@@ -197,6 +201,7 @@ theorem sameTriple_diff_b_forall (c1 c2 : Int) :
         [.ptr 0 0, .ptr 1 0] = .ok (.int 0, 0, [1, 1]) := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- The generated equality itself: true only when all three fields match, and it
     never loads the fields after the first that differs (they are omitted). -/
 theorem seqTriple_cases :

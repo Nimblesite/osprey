@@ -69,6 +69,7 @@ theorem timed_boxed_guards_await :
 
 /-! ### 2. Operational proofs on the actual emitted LLVM IR (`axioms: none`) -/
 
+-- WEAK: it only checks picked inputs.
 /-- `@spin(1)` polls 4 times (3 ticks + expiry) and writes `ctx.target = 1` (`OSP_ABORT_DEADLINE`). -/
 theorem spin_polls_and_aborts_with_target_1 :
     runSpin 1 3 = some (0, 1, 4, 0) := by
@@ -87,16 +88,19 @@ theorem spin_unarmed_skips_clock_call :
     runSpinUnarmed 0 = some (0, 0, 0, 0) := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `@__fiber_thunk_0` exits cleanly on loop deadline expiry with `0` and `liveHeap = 0`. -/
 theorem thunk_spin_expires_cleanly :
     runThunkSpin 2 = some (0, 3, 0) := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `@__fiber_thunk_1` commits before releasing `Box`, returning `Success { value: 42 }` (`tag = 0`, `liveHeap = 1`). -/
 theorem thunk_boxed_commits_before_release :
     runThunkBoxed 41 1 = some (true, 42, 0, 1, 1) := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `@__fiber_thunk_1` at a deadline tie (`commit = 0`) frees `Box` (`liveHeap = 0`) and returns `0`. -/
 theorem thunk_boxed_tie_expires_and_frees_box :
     runThunkBoxed 41 0 = some (false, 0, -1, 1, 0) := by
@@ -112,6 +116,7 @@ theorem deadline_failure_1_builds_failure :
     runDeadlineFailure EmittedDeadlineMod.«__fiber_deadline_1» = some 2 := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Post-await expiry in `@timedSpin` sets `ctx.target = 1`, frees the fiber handle, and never returns `777`. -/
 theorem timed_spin_post_await_expired_aborts_and_frees_handle :
     runTimedSpin 10 1 =
@@ -119,6 +124,7 @@ theorem timed_spin_post_await_expired_aborts_and_frees_handle :
         Int.ofNat EmittedDeadlineMod.«__fiber_deadline_0», 0) := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Non-expired `@timedSpin` keeps `ctx.target = 0`, frees the fiber handle, and returns the awaited value `777`. -/
 theorem timed_spin_post_await_ok_returns_result :
     runTimedSpin 10 0 =
@@ -126,6 +132,7 @@ theorem timed_spin_post_await_ok_returns_result :
         Int.ofNat EmittedDeadlineMod.«__fiber_deadline_0», 0) := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `@timedBoxed` converts and forwards `budget = 5000`, `@__fiber_thunk_1`, and `@__fiber_deadline_1`. -/
 theorem timed_boxed_forwards_budget_and_failure_thunk :
     runTimedBoxed 5000 41 0 =

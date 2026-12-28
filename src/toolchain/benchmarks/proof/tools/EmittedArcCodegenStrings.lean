@@ -87,16 +87,20 @@ theorem compiledArcLastUses :
     observeArcStr EmittedArcCodegenMod.«lastUses()» [] 24
       = some (some (108 :: 97 :: 115 :: 116 :: 32 :: 117 :: 115 :: 101 :: 115 :: 32 :: 108 :: 55 :: 114 :: 55 :: 50 :: []), [1], []) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledArcPickZero :
     observeArcDrained EmittedArcCodegenMod.«pick(i64)» [.int 0] 12 = some [] := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledArcPickNonZero :
     observeArcDrained EmittedArcCodegenMod.«pick(i64)» [.int 3] 12 = some [] := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledArcWrappedZero :
     observeArcStr EmittedArcCodegenMod.«wrapped(i64)» [.int 0] 12
       = some (some (109 :: 97 :: 100 :: 101 :: 48 :: 43 :: 114 :: 105 :: 103 :: 104 :: 116 :: []), [1], []) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledArcWrappedNonZero :
     observeArcStr EmittedArcCodegenMod.«wrapped(i64)» [.int 5] 12
       = some (some (108 :: 101 :: 102 :: 116 :: 43 :: 111 :: 116 :: 104 :: 101 :: 114 :: 53 :: []), [1], []) := by kernel_rfl
@@ -109,9 +113,11 @@ theorem compiledArcLiterals :
     observeArcStr EmittedArcCodegenMod.«literals()» [] 24
       = some (some (108 :: 105 :: 116 :: 101 :: 114 :: 97 :: 108 :: 115 :: 32 :: 110 :: 111 :: 110 :: 101 :: 33 :: 32 :: 104 :: 97 :: 115 :: 32 :: 109 :: 97 :: 100 :: 101 :: 49 :: 32 :: 120 :: 50 :: 33 :: []), [1], []) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledArcFindZero :
     observeArcDrained EmittedArcCodegenMod.«find(i64)» [.int 0] 10 = some [] := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledArcDivideZero :
     observeArcDrained EmittedArcCodegenMod.«divide(i64,i64)» [.int 6, .int 0] 10 = some [] := by kernel_rfl
 
@@ -123,49 +129,61 @@ theorem compiledArcBorrows :
     observeArcStr EmittedArcCodegenMod.«borrows()» [] 32
       = some (some (98 :: 111 :: 114 :: 114 :: 111 :: 119 :: 115 :: 32 :: 108 :: 101 :: 102 :: 116 :: 49 :: 47 :: 114 :: 105 :: 103 :: 104 :: 116 :: 50 :: 32 :: 108 :: 101 :: 102 :: 116 :: 49 :: 32 :: 51 :: 32 :: 108 :: 101 :: 102 :: 116 :: 49 :: []), [1], []) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledArcFoe :
     observeArcDrained EmittedArcCodegenMod.«foe(i64)» [.int 3] 10 = some [] := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledArcFoeBox :
     observeArcDrained EmittedArcCodegenMod.«foeBox(i64)» [.int 3] 10 = some [] := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledArcVerdictZero :
     observeArcDrained EmittedArcCodegenMod.«verdict(i64)» [.int 0] 10 = some [] := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledArcToldZero :
     observeArcStr EmittedArcCodegenMod.«told(i64)» [.int 0] 12
       = some (some (104 :: 97 :: 108 :: 116 :: 101 :: 100 :: 48 :: []), [1], []) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledArcDetailedZero :
     observeArcStr EmittedArcCodegenMod.«detailed(i64)» [.int 0] 12
       = some (some (104 :: 97 :: 108 :: 116 :: 101 :: 100 :: 48 :: 47 :: 48 :: []), [1], []) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Every whole `partsOfWholes` makes is freed exactly once, whether the function
     that keeps a part of it frees the rest or this one does. -/
 theorem compiledArcPartsOfWholes :
     observeArcStr EmittedArcCodegenMod.«partsOfWholes(i64)» [.int 3] 28
       = some (some (102 :: 111 :: 101 :: 51 :: 32 :: 104 :: 97 :: 108 :: 116 :: 101 :: 100 :: 48 :: 32 :: 112 :: 97 :: 115 :: 115 :: 101 :: 100 :: 51 :: 32 :: 104 :: 97 :: 108 :: 116 :: 101 :: 100 :: 48 :: 48 :: 32 :: 112 :: 97 :: 115 :: 115 :: 101 :: 100 :: 51 :: []), [1], []) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- The same when the part leaves on one path only. -/
 theorem compiledArcPartsOnOnePath :
     observeArcStr EmittedArcCodegenMod.«partsOnOnePath(i64)» [.int 3] 28
       = some (some (102 :: 111 :: 101 :: 51 :: 32 :: 110 :: 111 :: 98 :: 111 :: 100 :: 121 :: 32 :: 115 :: 109 :: 97 :: 108 :: 108 :: 52 :: 32 :: 98 :: 111 :: 120 :: 49 :: 50 :: 51 :: 52 :: 53 :: []), [1], []) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledArcTakes :
     observeArcStr EmittedArcCodegenMod.«takes(i64)» [.int 3] 28
       = some (some (116 :: 97 :: 107 :: 101 :: 115 :: 32 :: 102 :: 111 :: 101 :: 51 :: 32 :: 98 :: 111 :: 120 :: 51 :: 32 :: 98 :: 111 :: 120 :: 51 :: 98 :: 111 :: 120 :: 51 :: 32 :: 104 :: 97 :: 108 :: 116 :: 101 :: 100 :: 48 :: 32 :: 112 :: 97 :: 115 :: 115 :: 101 :: 100 :: 51 :: 32 :: 104 :: 97 :: 108 :: 116 :: 101 :: 100 :: 48 :: 47 :: 48 :: 32 :: 112 :: 97 :: 115 :: 115 :: 101 :: 100 :: 51 :: 32 :: 102 :: 111 :: 101 :: 51 :: 98 :: 111 :: 120 :: 51 :: 102 :: 111 :: 101 :: 51 :: []), [1], []) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledArcWide :
     observeArcDrained EmittedArcCodegenMod.«wide(i64)» [.int 5] 16 = some [] := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledArcUpdates :
     observeArcStr EmittedArcCodegenMod.«updates(i64)» [.int 5] 32
       = some (some (117 :: 112 :: 100 :: 97 :: 116 :: 101 :: 115 :: 32 :: 120 :: 53 :: 110 :: 101 :: 119 :: 53 :: 54 :: 49 :: 32 :: 119 :: 48 :: 98 :: 53 :: []), [1], []) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledArcStoresZero :
     observeArcStr EmittedArcCodegenMod.«stores(i64)» [.int 0] 40
       = some (some (115 :: 116 :: 111 :: 114 :: 101 :: 115 :: 32 :: 97 :: 48 :: 97 :: 48 :: 32 :: 97 :: 48 :: 45 :: 98 :: 48 :: 32 :: 98 :: 48 :: 32 :: 97 :: 48 :: 48 :: 32 :: 97 :: 48 :: 116 :: 48 :: 32 :: 97 :: 48 :: 52 :: 32 :: 97 :: 48 :: 97 :: 48 :: 32 :: []), [1], []) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledArcLinkTextSolo :
     (let seed := (St.withRodata EmittedArcCodegenMod.rodata).allocated true 2 0 [] (.str [120])
      let box := seed.allocated true 16 257 [(0, .int 0), (8, .ptr 0 0)] .raw
@@ -175,6 +193,7 @@ theorem compiledArcLinkTextSolo :
      | .error _ => none)
     = some (some [120], [1, 1, 1, 1]) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledArcHeldText :
     (let seed := (St.withRodata EmittedArcCodegenMod.rodata).allocated true 2 0 [] (.str [97])
      let box := seed.allocated true 16 257 [(0, .int 0), (8, .ptr 0 0)] .raw
@@ -187,14 +206,17 @@ theorem compiledArcHeldText :
      | .error _ => none)
     = some (some [97, 55], [1, 1, 1]) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledArcMissingZero :
     observeArcStr EmittedArcCodegenMod.«missing(i64)» [.int 0] 12
       = some (some [110, 111, 32, 48], [1], []) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledArcMissingKeptZero :
     observeArcStr EmittedArcCodegenMod.«missingKept(i64)» [.int 0] 24
       = some (some (52 :: 47 :: 109 :: 105 :: 115 :: 115 :: 105 :: 110 :: 103 :: 58 :: 32 :: 110 :: 111 :: 32 :: 48 :: []), [1], []) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledArcMissingKeptPos :
     observeArcStr EmittedArcCodegenMod.«missingKept(i64)» [.int 3] 24
       = some (some (51 :: 47 :: 102 :: 111 :: 117 :: 110 :: 100 :: 32 :: 51 :: []), [1], []) := by kernel_rfl
@@ -228,29 +250,34 @@ theorem compiledArcJoinerMoves :
     observeArcRelease EmittedArcCodegenMod.«joiner(ptr,ptr)» [.ptr 2 0, .ptr 3 0] twoBoxes
       = some ([1, 1, 1, 1, 1], []) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `tagger` moves its tag into the closure beside the `"l!"` mark it built:
     releasing the closure frees the closure, the tag and the mark. -/
 theorem compiledArcTaggerMoves :
     observeArcRelease EmittedArcCodegenMod.«tagger(ptr)» [.ptr 0 0] twoBoxes
       = some ([1, 1, 1, 1, 1, 1], [(2, some [114]), (16, none), (16, none)]) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `folded 0` returns the static empty list: nothing is allocated. -/
 theorem compiledArcFoldedZero :
     observeArcRelease EmittedArcCodegenMod.«folded(i64)» [.int 0] (St.withRodata EmittedArcCodegenMod.rodata) 40
       = some ([], []) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `folded 3` appends three fresh strings to the accumulator it owns: each
     block has `rc = 1`, and releasing the list leaves no block alive. -/
 theorem compiledArcFoldedThree :
     observeArcRelease EmittedArcCodegenMod.«folded(i64)» [.int 3] (St.withRodata EmittedArcCodegenMod.rodata) 40
       = some ([1, 1, 1, 1], []) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `pickOne true` moves `left` into its closure and releases `right`: every
     surviving block has `rc = 1`, and releasing the closure leaves zero leaks. -/
 theorem compiledArcPickOneTrue :
     observeArcRelease EmittedArcCodegenMod.«pickOne(ptr,ptr,i1)» [.ptr 2 0, .ptr 3 0, .int 1] twoBoxes
       = some ([1, 1, 1], []) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `pickOne false` moves `right` into its closure and releases `left`: every
     surviving block has `rc = 1`, and releasing the closure leaves zero leaks. -/
 theorem compiledArcPickOneFalse :
@@ -263,27 +290,32 @@ theorem compiledArcPickOneFalse :
 def privateList : St :=
   (St.withRodata EmittedArcCodegenMod.rodata).allocated true 56 0 [(0, .int 0)] (.list [] false false)
 
+-- WEAK: it only checks picked inputs.
 theorem compiledArcGatherThree :
     observeArcRelease EmittedArcCodegenMod.«gather(i64,ptr)» [.int 3, .ptr 0 0] privateList 50
       = some ([1], []) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledArcGrown :
     observeArcRelease EmittedArcCodegenMod.«grown(ptr,i64)» [.ptr 0 0, .int 3] privateList 50
       = some ([1, 1], []) := by kernel_rfl
 
 /-! ### Calls through closures, and parts taken out of a value built first -/
 
+-- WEAK: it only checks picked inputs.
 /-- `closures(0)` ONLY, with exact bytes. At `n = 0` the fold runs zero times, so the closure
     built inside the fold's lambda is never built: that way of building a closure is not covered. -/
 theorem compiledArcClosures :
     observeArcStr EmittedArcCodegenMod.«closures(i64)» [.int 0] 64
       = some (some (99 :: 108 :: 111 :: 115 :: 117 :: 114 :: 101 :: 115 :: 32 :: 99 :: 48 :: 49 :: 32 :: 99 :: 48 :: 50 :: 32 :: 99 :: 48 :: 51 :: 33 :: 32 :: 99 :: 48 :: 52 :: 33 :: 32 :: 99 :: 48 :: 47 :: 53 :: 32 :: 99 :: 48 :: 47 :: 54 :: 32 :: 99 :: 48 :: 110 :: 48 :: 32 :: 32 :: 99 :: 48 :: []), [1], []) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Closures that leave their maker: called, and dropped uncalled. -/
 theorem compiledArcReturned :
     observeArcStr EmittedArcCodegenMod.«returned(i64)» [.int 3] 64
       = some (some (114 :: 101 :: 116 :: 117 :: 114 :: 110 :: 101 :: 100 :: 32 :: 108 :: 51 :: 49 :: 114 :: 51 :: 108 :: 51 :: 50 :: 114 :: 51 :: 32 :: 111 :: 110 :: 101 :: 51 :: 51 :: 32 :: 116 :: 51 :: 116 :: 51 :: 33 :: 52 :: 32 :: 119 :: 51 :: 119 :: 51 :: 33 :: 53 :: []), [1], []) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `runWith(tagger("l"), 5)` calls the closure it is handed. Block 4 is the
     context, whose first word says no error is pending. -/
 theorem compiledArcRunWith :
@@ -312,47 +344,57 @@ def observeFrom (maker : Nat) (n : Int) (fn : Nat) (rest : List Val) :
   let (_, drained) ← (releaseVal 16 result after).toOption
   return (textIn after 3 result, liveHeapRcs after, liveHeapRcs drained)
 
+-- WEAK: it only checks picked inputs.
 /-- `nameWhen` borrows the `Foe`: the name it returns has one count more until released. -/
 theorem compiledArcNameWhenTaken :
     observeFrom EmittedArcCodegenMod.«foe(i64)» 3 EmittedArcCodegenMod.«nameWhen(ptr,i1)» [.int 1]
       = some (some (102 :: 111 :: 101 :: 51 :: []), [2, 1, 1, 1], [1, 1, 1, 1]) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledArcNameWhenNot :
     observeFrom EmittedArcCodegenMod.«foe(i64)» 3 EmittedArcCodegenMod.«nameWhen(ptr,i1)» [.int 0]
       = some (some (110 :: 111 :: 98 :: 111 :: 100 :: 121 :: []), [1, 1, 1, 1], [1, 1, 1, 1]) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `boxOf` builds a box for a short name and shares the box of a `Foe` with a long one. -/
 theorem compiledArcBoxOfSmall :
     observeFrom EmittedArcCodegenMod.«foe(i64)» 3 EmittedArcCodegenMod.«boxOf(ptr)» []
       = some (some (115 :: 109 :: 97 :: 108 :: 108 :: 52 :: []), [1, 1, 1, 1, 1, 1], [1, 1, 1, 1]) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledArcBoxOfShared :
     observeFrom EmittedArcCodegenMod.«foe(i64)» 12345 EmittedArcCodegenMod.«boxOf(ptr)» []
       = some (some (98 :: 111 :: 120 :: 49 :: 50 :: 51 :: 52 :: 53 :: []), [1, 1, 2, 1], [1, 1, 1, 1]) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `choose` owns its parameter: it returns it, or frees it and builds another. -/
 theorem compiledArcChooseGiven :
     observeFrom EmittedArcCodegenMod.«foeBox(i64)» 3 EmittedArcCodegenMod.«choose(ptr,i64)» [.int 0]
       = some (some (98 :: 111 :: 120 :: 51 :: []), [1, 1], []) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledArcChooseBuilt :
     observeFrom EmittedArcCodegenMod.«foeBox(i64)» 3 EmittedArcCodegenMod.«choose(ptr,i64)» [.int 1]
       = some (some (110 :: 111 :: 110 :: 101 :: 49 :: []), [1, 1], []) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `vetted` moves the box into a `Success`, or frees it and builds an `Error`. -/
 theorem compiledArcVettedSuccess :
     observeFrom EmittedArcCodegenMod.«foeBox(i64)» 3 EmittedArcCodegenMod.«vetted(ptr,i1)» [.int 1]
       = some (some (98 :: 111 :: 120 :: 51 :: []), [1, 1, 1], []) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledArcVettedError :
     observeFrom EmittedArcCodegenMod.«foeBox(i64)» 3 EmittedArcCodegenMod.«vetted(ptr,i1)» [.int 0]
       = some (some (115 :: 104 :: 111 :: 114 :: 116 :: 32 :: 98 :: 111 :: 120 :: 51 :: []), [1, 1], []) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Both arms of `reasonOf` share the string of the verdict they borrow. -/
 theorem compiledArcReasonOfHalted :
     observeFrom EmittedArcCodegenMod.«verdict(i64)» 0 EmittedArcCodegenMod.«reasonOf(ptr)» []
       = some (some (104 :: 97 :: 108 :: 116 :: 101 :: 100 :: 48 :: []), [2, 1], [1, 1]) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledArcReasonOfPassed :
     observeFrom EmittedArcCodegenMod.«verdict(i64)» 3 EmittedArcCodegenMod.«reasonOf(ptr)» []
       = some (some (112 :: 97 :: 115 :: 115 :: 101 :: 100 :: 51 :: []), [2, 1], [1, 1]) := by kernel_rfl
@@ -367,6 +409,7 @@ def observeDeepest (n : Int) : Option (Option (List Nat) × List Nat) := do
   let (_, drained) ← (releaseVal 16 result after).toOption
   return (strBytesOf after result, liveHeapRcs drained)
 
+-- WEAK: it only checks picked inputs.
 theorem compiledArcDeepest :
     observeDeepest 3 = some (some (112 :: 97 :: 115 :: 115 :: 101 :: 100 :: 51 :: []), [1, 1, 1]) ∧
     observeDeepest 0 = some (some (104 :: 97 :: 108 :: 116 :: 101 :: 100 :: 48 :: 48 :: []), [1, 1, 1]) := by
@@ -383,6 +426,7 @@ def observeVerdictOf (long : Int) : Option (Option (List Nat) × List Nat × Lis
   let (_, drained) ← (releaseVal 16 outcome kept).toOption
   return (strBytesOf after text, liveHeapRcs kept, liveHeapRcs drained)
 
+-- WEAK: it only checks picked inputs.
 theorem compiledArcVerdictOf :
     observeVerdictOf 1 = some (some (111 :: 107 :: 32 :: 98 :: 111 :: 120 :: 51 :: []), [1, 1, 1], []) ∧
     observeVerdictOf 0 = some (some (101 :: 114 :: 114 :: 32 :: 115 :: 104 :: 111 :: 114 :: 116 :: 32 :: 98 :: 111 :: 120 :: 51 :: []), [1, 1], []) := by

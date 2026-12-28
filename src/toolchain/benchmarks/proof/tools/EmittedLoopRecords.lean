@@ -326,6 +326,7 @@ theorem stepSplit_loop :
 theorem stepSplit_alloc_exit :
     ofFunction EmittedLoopRecordsMod.«step$split» (allocExit · 1) = some ([4], [8], true, true) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY `sum`, `last`, `steps`: zero steps build the unchanged record,
     the one allocation of the run, live with `rc = 1`. -/
 theorem stepSplit_zero (a b c : Int) :
@@ -334,6 +335,7 @@ theorem stepSplit_zero (a b c : Int) :
       .ok ⟨some (.int a), some (.int b), some (.int c), 1, [1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY `a`, `b`, `c`: one step gives `sum = a + b`, `last = 0`,
     `steps = c + 1` with one allocation. -/
 theorem stepSplit_one (a b c : Int) :
@@ -344,6 +346,7 @@ theorem stepSplit_one (a b c : Int) :
 
 set_option maxRecDepth 32000 in
 set_option maxHeartbeats 4000000 in
+-- WEAK: it only checks picked inputs.
 /-- For EVERY `a`, `b`, `c`: three steps add the previous `last` on each step
     (step 0 adds `b`, step 1 adds `0`, step 2 adds `1`), yielding
     `sum = ((a + b) + 0) + 1`, `last = 2`, `steps = ((c + 1) + 1) + 1`, with
@@ -355,6 +358,7 @@ theorem stepSplit_three (a b c : Int) :
         some (.int (add64 (add64 (add64 c 1) 1) 1)), 1, [1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY `a`, `b`, `c`: `step(0, 3, State { a, b, c })` reads the three
     fields, calls the loop and hands back `State { sum: ((a + b) + 0) + 1,
     last: 2, steps: ((c + 1) + 1) + 1 }`; the caller's record stays live at
@@ -393,6 +397,7 @@ theorem bumpSplit_zero (a b c : Int) :
       .ok ⟨some (.int a), some (.int b), some (.int c), 1, [1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY `a`, `b`, `c`: one step of `s { sum: s.sum + 1, last: i }` gives
     `sum = a + 1`, `last = 0` and the untouched `steps = c`, with one allocation. -/
 theorem bumpSplit_one (a b c : Int) :
@@ -403,6 +408,7 @@ theorem bumpSplit_one (a b c : Int) :
 
 set_option maxRecDepth 32000 in
 set_option maxHeartbeats 4000000 in
+-- WEAK: it only checks picked inputs.
 /-- For EVERY `a`, `b`, `c`: three steps give `sum = a + 3`, `last = 2`,
     `steps = c`, with exactly one allocation. -/
 theorem bumpSplit_three (a b c : Int) :
@@ -411,6 +417,7 @@ theorem bumpSplit_three (a b c : Int) :
       .ok ⟨some (.int (add64 (add64 (add64 a 1) 1) 1)), some (.int 2), some (.int c), 1, [1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY `a`, `b`, `c`: `bump(0, 3, State { a, b, c })` returns
     `State { sum: ((a + 1) + 1) + 1, last: 2, steps: c }`. -/
 theorem bump_three (a b c : Int) :
@@ -444,6 +451,7 @@ theorem runFoldSplit_alloc_exit :
     ofFunction EmittedLoopRecordsMod.«run$fold0$split» (allocExit · 0) = some ([7, 11, 25, 30], [10, 11, 36], true, true) := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY list `xs` and EVERY `a`, `b`, `c`: an empty fold builds the
     initial record unchanged, once, leaving `xs` live at `rc = 1`. -/
 theorem runFoldSplit_empty (xs : List Val) (a b c : Int) :
@@ -452,6 +460,7 @@ theorem runFoldSplit_empty (xs : List Val) (a b c : Int) :
       .ok ⟨some (.int a), some (.int b), some (.int c), 1, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Concrete empty-fold witness for fast cross-backend kernel replay (#805). -/
 theorem runFoldSplit_empty_concrete :
     observe EmittedLoopRecordsMod.«run$fold0$split(ptr,i64,i64,i64,i64,i64)» (oneList [])
@@ -459,6 +468,7 @@ theorem runFoldSplit_empty_concrete :
       .ok ⟨some (.int 1), some (.int 2), some (.int 3), 1, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY `a`, `b`, `c`: a read past the end of an empty list (`n = 3`)
     leaves the loop through its second exit with the record built once. -/
 theorem runFoldSplit_past_end (a b c : Int) :
@@ -467,6 +477,7 @@ theorem runFoldSplit_past_end (a b c : Int) :
       .ok ⟨some (.int a), some (.int b), some (.int c), 1, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Concrete past-end witness for fast cross-backend kernel replay (#805). -/
 theorem runFoldSplit_past_end_concrete :
     observe EmittedLoopRecordsMod.«run$fold0$split(ptr,i64,i64,i64,i64,i64)» (oneList [])
@@ -474,6 +485,7 @@ theorem runFoldSplit_past_end_concrete :
       .ok ⟨some (.int 1), some (.int 2), some (.int 3), 1, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY 64-bit `p`: folding `[p]` over `State { 0, 0, 0 }` gives
     `sum = 0 + p`, `last = p`, `steps = 1` with one allocation: no `Result`
     per element, no record per step. -/
@@ -483,6 +495,7 @@ theorem runFoldSplit_one (p : Int) :
       .ok ⟨some (.int (add64 0 p)), some (.int p), some (.int 1), 1, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Concrete one-element witness for fast cross-backend kernel replay (#805). -/
 theorem runFoldSplit_one_concrete :
     observe EmittedLoopRecordsMod.«run$fold0$split(ptr,i64,i64,i64,i64,i64)» (oneList [.int 5])
@@ -490,6 +503,7 @@ theorem runFoldSplit_one_concrete :
       .ok ⟨some (.int 5), some (.int 5), some (.int 1), 1, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY pair of 64-bit ints `p`, `q`: folding `[p, q]` over
     `State { 0, 0, 0 }` with `n = 2` executes two iterations of the fast loop
     `[4, 5, 6]` and returns `State { sum: (0 + p) + q, last: q, steps: 2 }`
@@ -500,6 +514,7 @@ theorem runFoldSplit_two (p q : Int) :
       .ok ⟨some (.int (add64 (add64 0 p) q)), some (.int q), some (.int 2), 1, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Concrete two-element fast-loop witness for cross-backend kernel replay (#805). -/
 theorem runFoldSplit_two_concrete :
     observe EmittedLoopRecordsMod.«run$fold0$split(ptr,i64,i64,i64,i64,i64)» (oneList [.int 5, .int 7])
@@ -507,6 +522,7 @@ theorem runFoldSplit_two_concrete :
       .ok ⟨some (.int 12), some (.int 7), some (.int 2), 1, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY pair of 64-bit ints `p`, `q`: folding `[p, q]` with `n = 3`
     fails the fast-span `want <= count` pre-check (`3 > 2`) and executes two
     full iterations of the slow fallback loop `[13..21]` before exiting at
@@ -517,6 +533,7 @@ theorem runFoldSplit_slow_two (p q : Int) :
       .ok ⟨some (.int (add64 (add64 0 p) q)), some (.int q), some (.int 2), 1, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Concrete two-element slow-fallback witness for cross-backend kernel replay (#805). -/
 theorem runFoldSplit_slow_two_concrete :
     observe EmittedLoopRecordsMod.«run$fold0$split(ptr,i64,i64,i64,i64,i64)» (oneList [.int 5, .int 7])
@@ -524,6 +541,7 @@ theorem runFoldSplit_slow_two_concrete :
       .ok ⟨some (.int 12), some (.int 7), some (.int 2), 1, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY 64-bit `p`: `run$fold0` reads the record's fields and calls the
     loop: folding `[p]` over `State { 1, 2, 3 }` gives
     `State { sum: 1 + p, last: p, steps: 4 }`; the caller's list and record
@@ -534,6 +552,7 @@ theorem runFold_one (p : Int) :
       .ok ⟨some (.int (add64 1 p)), some (.int p), some (.int 4), 1, [1, 1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Concrete `run$fold0` witness for fast cross-backend kernel replay (#805). -/
 theorem runFold_one_concrete :
     observe EmittedLoopRecordsMod.«run$fold0(ptr,i64,i64,ptr)» (listAndRecord [.int 5] 1 2 3)
@@ -541,6 +560,7 @@ theorem runFold_one_concrete :
       .ok ⟨some (.int 6), some (.int 5), some (.int 4), 1, [1, 1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY 64-bit `p`: `run([p])` allocates the initial record, hands it to
     the loop, frees it on return and leaves `State { 0 + p, p, 1 }` beside the
     caller's list (two allocations, one freed). -/
@@ -549,6 +569,7 @@ theorem run_one (p : Int) :
       .ok ⟨some (.int (add64 0 p)), some (.int p), some (.int 1), 2, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Concrete `run` witness for fast cross-backend kernel replay (#805). -/
 theorem run_one_concrete :
     observe EmittedLoopRecordsMod.«run(ptr)» (oneList [.int 5]) [.ptr 0 0] =

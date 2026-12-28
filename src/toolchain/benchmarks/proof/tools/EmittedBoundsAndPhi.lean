@@ -68,12 +68,15 @@ theorem safeGet_in_bounds_first :
 theorem safeGet_in_bounds_last :
     observeGet sampleList 2 = some ⟨some (.int 0), some (.int 30), false⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem safeGet_oob_negative :
     observeGet sampleList (-1) = some ⟨some (.int 2), some (.int 0), true⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem safeGet_oob_at_len :
     observeGet sampleList 3 = some ⟨some (.int 2), some (.int 0), true⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem safeGet_oob_empty :
     observeGet [] 0 = some ⟨some (.int 2), some (.int 0), true⟩ := by kernel_rfl
 

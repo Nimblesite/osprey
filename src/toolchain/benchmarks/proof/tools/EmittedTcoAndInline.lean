@@ -187,6 +187,7 @@ def observeSum (xs : List Val) (i acc : Int) : Except Fault (Val × List (Bool �
 theorem tailSumList_empty :
     observeSum [] 0 0 = .ok (.int 0, [(true, 1)]) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem tailSumList_three :
     observeSum [.int 10, .int 20, .int 30] 0 0 = .ok (.int 60, [(true, 1)]) := by kernel_rfl
 
@@ -207,6 +208,7 @@ def observeGrow (start : St) (n : Int) : Except Fault GrowSeen :=
       | _ => none
     ⟨res, (heap.filter (·.live)).map fun b => (b.obj, b.rc), (heap.filter (!·.live)).length⟩
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY list `xs`, `n = 0` returns `xs` immediately with `rc = 1` and 0 frees. -/
 theorem tailGrowList_zero (xs : List Val) :
     observeGrow (oneList xs) 0 =
@@ -215,6 +217,7 @@ theorem tailGrowList_zero (xs : List Val) :
 
 set_option maxRecDepth 32000 in
 set_option maxHeartbeats 4000000 in
+-- WEAK: it only checks picked inputs.
 /-- For EVERY 64-bit `a`, `n = 1` appends through `append_take_owned_cursor`, returns
     `[a, 1]` at `rc = 1`, and frees `[a]` (`freed = 1`). -/
 theorem tailGrowList_one (a : Int) :
@@ -225,6 +228,7 @@ theorem tailGrowList_one (a : Int) :
 
 set_option maxRecDepth 32000 in
 set_option maxHeartbeats 4000000 in
+-- WEAK: it only checks picked inputs.
 /-- For EVERY 64-bit `a` in a run of slots, `n = 2` opens the flat write cursor on iter 0
     (`miss`, frees `[a]`), executes the INLINE flat store on iter 1 (`hit`, 0 extra allocs),
     flushes `len = 3` on exit, and returns `[a, 2, 1]` at `rc = 1` (`freed = 1`, 0 leaks,
@@ -237,6 +241,7 @@ theorem tailGrowList_two (a : Int) :
 
 set_option maxRecDepth 32000 in
 set_option maxHeartbeats 4000000 in
+-- WEAK: it only checks picked inputs.
 /-- The runtime opens no write cursor on a list it keeps in its trie, so there iter 1
     calls the append again, which frees iter 0's version (`freed = 2`). -/
 theorem tailGrowList_two_trie (a : Int) :
@@ -261,6 +266,7 @@ def observeCarried (xs : List Val) (i acc : Int) : Except Fault CarriedSeen :=
 
 set_option maxRecDepth 32000 in
 set_option maxHeartbeats 4000000 in
+-- WEAK: it only checks picked inputs.
 /-- Two positive elements: returns 30, both temporary `checkPos` Result blocks
     freed before the loop back-edge, leaving only input `xs` live (`liveCount = 1`). -/
 theorem tailCarried_two :
@@ -269,6 +275,7 @@ theorem tailCarried_two :
 
 set_option maxRecDepth 32000 in
 set_option maxHeartbeats 4000000 in
+-- WEAK: it only checks picked inputs.
 /-- Early Error on `-5`: returns 0, freeing BOTH temporary `checkPos` Result blocks
     (the first on loop back-edge, the second on function epilogue). -/
 theorem tailCarried_early_error :
@@ -322,6 +329,7 @@ def observePredictOn (start : St) (n : Int) : Except Fault GrowSeen :=
       | _ => none
     ⟨res, (heap.filter (·.live)).map fun b => (b.obj, b.rc), (heap.filter (!·.live)).length⟩
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY list `xs`, `predictRow(xs, 0)` takes owned `xs` (`rc = 1`) with
     zero retain and frees the temporary range (`freed = 1`). -/
 theorem predictRow_zero (xs : List Val) :
@@ -333,6 +341,7 @@ private def add64 (x y : Int) : Int := wrap 64 (signedAddFast 65 x y)
 
 set_option maxRecDepth 32000 in
 set_option maxHeartbeats 4000000 in
+-- WEAK: it only checks picked inputs.
 /-- For EVERY 64-bit `a`, unique `predictRow([a], 1)` reads via cursor, takes
     `[a]` owned (`rc = 1`, zero retain/copy), and frees the range + consumed head (`freed = 2`). -/
 theorem predictRow_one (a : Int) :
@@ -343,6 +352,7 @@ theorem predictRow_one (a : Int) :
 
 set_option maxRecDepth 64000 in
 set_option maxHeartbeats 8000000 in
+-- WEAK: it only checks picked inputs.
 /-- For EVERY 64-bit `a`, SHARED `predictRow([a], 2)` (`rc = 2`) copies on iter 0
     (triggering `next != prev` cursor invalidation) into a list the runtime keeps in its
     trie, so iter 1 calls the append again. The caller's `[a]` stays untouched at `rc = 1`;
@@ -371,6 +381,7 @@ def observeAliasFold (n : Int) : Except Fault GrowSeen :=
 
 set_option maxRecDepth 64000 in
 set_option maxHeartbeats 8000000 in
+-- WEAK: it only checks picked inputs.
 /-- `aliasFold(2)` preserves unmutated `snap` length (`[0, 0, 1, 2]`, never `[0, 0, 1, 3]`)
     with `rc = 1` and every temporary freed (#804). -/
 theorem aliasFold_two :
@@ -407,6 +418,7 @@ def observeCodedGuard (start : St) : Except Fault GrowSeen :=
 
 set_option maxRecDepth 64000 in
 set_option maxHeartbeats 8000000 in
+-- WEAK: it only checks picked inputs.
 /-- With `a` in a run of slots, `codedGuard(0, 10, [a])` appends `0` via cursor open (freeing `[a]`, `freed = 1`)
     and `1` IN PLACE via the inline flat write cursor (`rc = 1`, zero leaks) (#619). -/
 theorem codedGuard_two (a : Int) :
@@ -434,6 +446,7 @@ def observeScanHelper (xs : List Val) (n : Int) : Except Fault (Val × Nat) :=
 
 set_option maxRecDepth 64000 in
 set_option maxHeartbeats 8000000 in
+-- WEAK: it only checks picked inputs.
 /-- For EVERY 64-bit `a, b`, `scanViaHelper([a, b], 2)` sums via cursor hit (`live = 1`). -/
 theorem scanViaHelper_two (a b : Int) :
     observeScanHelper [.int a, .int b] 2 = .ok (.int (add64 (add64 0 a) b), 1) := by
@@ -444,6 +457,7 @@ def observeReader (idx : Nat) (xs : List Val) (n : Int) : Except Fault (Val × L
   (runFn EmittedTcoInlineMod.module 48 idx [.ptr 0 0, .int n] (oneList xs)).map fun (v, s) =>
     (v, heapSummary s)
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY 64-bit `a, b`: `atHelper([a, b], 1)` reads `b`; an index past the
     end or below zero reads `0`. The list is untouched. -/
 theorem atHelper_cases (a b : Int) :
@@ -452,6 +466,7 @@ theorem atHelper_cases (a b : Int) :
     observeReader EmittedTcoInlineMod.«atHelper(ptr,i64)» [.int a, .int b] (-1) = .ok (.int 0, [(true, 1)]) := by
   refine ⟨?_, ?_, ?_⟩ <;> kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY 64-bit `a, b`: `earlier([a, b], dist)` reads `dist` places back from
     the end: `b` at 1, `a` at 2, and `0` past either end. -/
 theorem earlier_cases (a b : Int) :

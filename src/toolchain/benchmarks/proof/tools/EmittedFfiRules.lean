@@ -78,6 +78,7 @@ private theorem entry_runs (n s cap : Int) :
 private def verdict (n s v : Int) : Val :=
   flag (intLt 0 (asSigned 64 n) && intLt 0 (asSigned 64 s) && intLe (asSigned 64 n) (asSigned 64 v))
 
+-- WEAK: it only checks picked inputs.
 /-- A stride of zero goes straight to the last block, and is refused. -/
 private theorem span_zero (n cap : Int) :
     call EmittedFfiRt.«osp_ffi_valid_span» [.int n, .int 0, .int cap] = .ok (verdict n 0 0) := by
@@ -87,6 +88,7 @@ private theorem span_zero (n cap : Int) :
   case left => show Except.ok _ = _; unfold verdict; same_answer
   rfl
 
+-- WEAK: it only checks picked inputs.
 /-- A stride of minus one negates the capacity instead of dividing, and is refused. -/
 private theorem span_minus (n cap : Int) :
     ∃ v, call EmittedFfiRt.«osp_ffi_valid_span» [.int n, .int (-1), .int cap] = .ok (verdict n (-1) v) := by

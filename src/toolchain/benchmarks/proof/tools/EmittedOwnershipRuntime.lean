@@ -137,36 +137,43 @@ def seen (ran : Except Fault (Val × St)) : Except Fault Seen :=
 
 /-! ### 1. `tracked_drop` (`OSP_HEAP_DROP_LAST` 6-state machine) -/
 
+-- WEAK: it only checks picked inputs.
 theorem drop_owned :
     seen (run EmittedOwnRt.«tracked_drop» [.ptr 1 0] (ownState 0 1))
       = .ok ⟨.int 0, some (.int 0), some (.int 1), some (.int 0),
              some (.int 0), some (.int 0), some (.int 1)⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem drop_moving_handover :
     seen (run EmittedOwnRt.«tracked_drop» [.ptr 1 0] (ownState 0 2))
       = .ok ⟨.int 0, some (.int 0), some (.int 0), some (.int 0),
              some (.int 0), some (.int 0), some (.int 1)⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem drop_shared_quarantined :
     seen (run EmittedOwnRt.«tracked_drop» [.ptr 1 0] (ownState 0 3))
       = .ok ⟨.int 0, some (.int 0), some (.int 0), some (.int 0),
              some (.int 0), some (.int 0), some (.int 3)⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem drop_held_to_owned :
     seen (run EmittedOwnRt.«tracked_drop» [.ptr 1 0] (ownState 518 17))
       = .ok ⟨.int 0, some (.int 0), some (.int 0), some (.int 0),
              some (.int 0), some (.int 0), some (.int 1)⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem drop_held_decrement :
     seen (run EmittedOwnRt.«tracked_drop» [.ptr 1 0] (ownState 518 18))
       = .ok ⟨.int 0, some (.int 0), some (.int 0), some (.int 0),
              some (.int 0), some (.int 0), some (.int 17)⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem drop_parked :
     seen (run EmittedOwnRt.«tracked_drop» [.ptr 1 0] (ownState 0 0))
       = .ok ⟨.int 0, some (.int 0), some (.int 0), some (.int 0),
              some (.int 0), some (.int 0), some (.int 0)⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem drop_immortal_any (k : Nat) (hk : Nat.ble k 2147483647 = true) :
     seen (run EmittedOwnRt.«tracked_drop» [.ptr 1 0] (ownState 0 (Int.negSucc k)))
       = .ok ⟨.int 0, some (.int 0), some (.int 0), some (.int 0),
@@ -176,36 +183,43 @@ theorem drop_immortal_any (k : Nat) (hk : Nat.ble k 2147483647 = true) :
 
 /-! ### 2. `osp_retain` & `own_share_handle` -/
 
+-- WEAK: it only checks picked inputs.
 theorem retain_owned_moves :
     seen (run EmittedOwnRt.«osp_retain» [.ptr 1 0] (ownState 0 1))
       = .ok ⟨.int 0, some (.int 0), some (.int 0), some (.int 0),
              some (.int 0), some (.int 0), some (.int 2)⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem retain_moving_quarantines :
     seen (run EmittedOwnRt.«osp_retain» [.ptr 1 0] (ownState 0 2))
       = .ok ⟨.int 0, some (.int 0), some (.int 0), some (.int 1),
              some (.int 0), some (.int 0), some (.int 2)⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem share_handle_from_owned :
     seen (run EmittedOwnRt.«own_share_handle» [.ptr 1 0] (ownState 518 1))
       = .ok ⟨.int 1, some (.int 0), some (.int 0), some (.int 0),
              some (.int 0), some (.int 0), some (.int 17)⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem share_handle_from_held :
     seen (run EmittedOwnRt.«own_share_handle» [.ptr 1 0] (ownState 518 17))
       = .ok ⟨.int 1, some (.int 0), some (.int 0), some (.int 0),
              some (.int 0), some (.int 0), some (.int 18)⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem share_handle_saturates :
     seen (run EmittedOwnRt.«own_share_handle» [.ptr 1 0] (ownState 518 2147483647))
       = .ok ⟨.int 1, some (.int 0), some (.int 0), some (.int 0),
              some (.int 0), some (.int 0), some (.int (-1))⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem share_handle_rejects_gpu_buffer :
     seen (run EmittedOwnRt.«own_share_handle» [.ptr 1 0] (ownState 262 1))
       = .ok ⟨.int 0, some (.int 0), some (.int 0), some (.int 0),
              some (.int 0), some (.int 0), some (.int 1)⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem share_handle_rejects_raw :
     seen (run EmittedOwnRt.«own_share_handle» [.ptr 1 0] (ownState 0 1))
       = .ok ⟨.int 0, some (.int 0), some (.int 0), some (.int 0),
@@ -213,31 +227,37 @@ theorem share_handle_rejects_raw :
 
 /-! ### 3. `arc_request` (size ceiling, string-length guard, negative clamping) -/
 
+-- WEAK: it only checks picked inputs.
 theorem request_string_zero_rejected :
     seen (run EmittedOwnRt.«arc_request» [.int 0, .int 7, .int 1] (ownState 0 1))
       = .ok ⟨.int 0, some (.int 0), some (.int 0), some (.int 0),
              some (.int 0), some (.int 0), some (.int 1)⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem request_string_neg_rejected :
     seen (run EmittedOwnRt.«arc_request» [.int (-5), .int 7, .int 1] (ownState 0 1))
       = .ok ⟨.int 0, some (.int 0), some (.int 0), some (.int 0),
              some (.int 0), some (.int 0), some (.int 1)⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem request_string_one_accepted :
     seen (run EmittedOwnRt.«arc_request» [.int 1, .int 7, .int 1] (ownState 0 1))
       = .ok ⟨.ptr 1 0, some (.int 0), some (.int 0), some (.int 0),
              some (.int 1), some (.int 1), some (.int 1)⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem request_oversize_rejected :
     seen (run EmittedOwnRt.«arc_request» [.int 4294967296, .int 0, .int 1] (ownState 0 1))
       = .ok ⟨.int 0, some (.int 0), some (.int 0), some (.int 0),
              some (.int 0), some (.int 0), some (.int 1)⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem request_neg_raw_clamps_to_zero :
     seen (run EmittedOwnRt.«arc_request» [.int (-8), .int 0, .int 1] (ownState 0 1))
       = .ok ⟨.ptr 1 0, some (.int 0), some (.int 0), some (.int 0),
              some (.int 1), some (.int 0), some (.int 1)⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem request_valid_raw_allocates :
     seen (run EmittedOwnRt.«arc_request» [.int 64, .int 0, .int 1] (ownState 0 1))
       = .ok ⟨.ptr 1 0, some (.int 0), some (.int 0), some (.int 0),

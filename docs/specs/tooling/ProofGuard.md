@@ -237,6 +237,9 @@ A comment that starts with `-- WEAK:` marks a claim in a Lean file that asserts 
 
 - **`stays true when ...`**: Lean accepts the same statement about a broken copy of the code. The comment names the break.
 - **`it only repeats the code`**: the claim says again what the code says, so it can't show that the code is wrong.
+- **`it only checks picked inputs`**: the code can be wrong for every other input and the claim still holds.
+
+**The number of marks is a minimum.** Two claims about picked lists had no mark until MutantKit changed `>` to `>=` in the source and neither noticed. More may be missing.
 
 A weak claim is never signed. If a signed one turns out to be weak, its signatures go. **No mark doesn't mean strong**: only obvious breaks were tried (a function that always answers the same, hands back an input or is wrong for every input), and the compiled code of loops, lists, deadlines with GC and the memory runtime had none that could be tried.
 

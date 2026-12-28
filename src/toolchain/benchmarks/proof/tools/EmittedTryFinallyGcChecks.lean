@@ -25,22 +25,28 @@ def observeGc (fuel fnIdx : Nat) (a b : Int) : Option Int :=
   | .ok (.int n, _) => some n
   | _ => none
 
+-- WEAK: it only checks picked inputs.
 theorem tryWithCleanup_gc_normal :
     observeGc 32 EmittedTryFinallyMod.«tryWithCleanup» 10 2 = some 501 := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem tryWithCleanup_gc_div_zero :
     observeGc 32 EmittedTryFinallyMod.«tryWithCleanup» 10 0 = some (-99) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem tryWithCleanup_gc_overflow :
     observeGc 32 EmittedTryFinallyMod.«tryWithCleanup» (-9223372036854775808) (-1) = some (-99) := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem tryNestedCleanup_gc_normal :
     observeGc 32 EmittedTryFinallyMod.«tryNestedCleanup» 10 2 = some 612 := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem tryNestedCleanup_gc_div_zero :
     observeGc 32 EmittedTryFinallyMod.«tryNestedCleanup» 10 0 = some (-88) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem tryNestedCleanup_gc_outer_overflow :
     observeGc 32 EmittedTryFinallyMod.«tryNestedCleanup» 9223372036854775807 1 = some (-88) := by
   kernel_rfl

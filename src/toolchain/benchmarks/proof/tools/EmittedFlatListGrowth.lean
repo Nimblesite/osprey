@@ -225,6 +225,7 @@ private theorem flat_next_cap_exact (cap : Int) :
       | true => exact doubles cap least few some'
       | false => exact refuses cap least few some'
 
+-- WEAK: it only checks picked inputs.
 /-- Not a claim: answers for given capacities. It counts for nothing. A wrong program makes one of these answers wrong, so the gate can show that
     Lean's kernel itself refuses it. -/
 private theorem flat_next_cap_schedule :

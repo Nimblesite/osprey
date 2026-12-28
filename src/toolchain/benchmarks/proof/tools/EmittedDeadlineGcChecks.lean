@@ -47,6 +47,7 @@ theorem timed_boxed_guards_await_gc :
         EmittedDeadlineMod.«fiber_deadline_expired») = some true := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem spin_polls_and_aborts_with_target_1_gc :
     runSpin 1 3 = some (0, 1, 4, 0) := by
   kernel_rfl
@@ -61,14 +62,17 @@ theorem spin_unarmed_skips_clock_call_gc :
     runSpinUnarmed 0 = some (0, 0, 0, 0) := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem thunk_spin_expires_cleanly_gc :
     runThunkSpin 2 = some (0, 3, 0) := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem thunk_boxed_commits_before_release_gc :
     runThunkBoxed 41 1 = some (true, 42, 0, 1, 1) := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- At a deadline tie (`commit = 0`), GC returns `0` without returning `Success`
     and clears the spill slot (no-op `osp_release` omitted; collector reclaims). -/
 theorem thunk_boxed_tie_expires_gc :
@@ -92,12 +96,14 @@ theorem timed_spin_post_await_expired_aborts_gc :
         Int.ofNat EmittedDeadlineMod.«__fiber_deadline_0», 1) := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem timed_spin_post_await_ok_returns_result_gc :
     runTimedSpin 10 0 =
       some (777, 0, 10, Int.ofNat EmittedDeadlineMod.«__fiber_thunk_0»,
         Int.ofNat EmittedDeadlineMod.«__fiber_deadline_0», 0) := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem timed_boxed_forwards_budget_and_failure_thunk_gc :
     runTimedBoxed 5000 41 0 =
       some (777, 0, 5000, Int.ofNat EmittedDeadlineMod.«__fiber_thunk_1»,

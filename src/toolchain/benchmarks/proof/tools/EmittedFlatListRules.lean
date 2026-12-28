@@ -203,6 +203,7 @@ theorem slice_stays_in_the_list (index length : Int) (n : Nat) :
       Int.le_trans (Int.min_le_left _ _) (Int.le_of_lt ((intLt_iff _ _).mp below)),
       Int.le_trans start (Int.le_max_right _ _)⟩
 
+-- WEAK: it only checks picked inputs.
 /-- Not a claim: answers for given places. It counts for nothing. A wrong program makes one of these answers wrong, so the gate can show that
     Lean's kernel itself refuses it. -/
 private theorem slice_bound_witnesses :
@@ -666,6 +667,7 @@ theorem concat_stays_in_the_buffer (sameMade isScalar isFlat : Bool) (own offset
     · exact ⟨Or.inl rfl, ⟨fun h => absurd rfl h, fun h =>
         absurd ((intLt_iff _ _).mp full) (Int.not_lt.mpr (moved.mpr h.2.2.2))⟩, ⟨fun h => absurd h (show (0 : Int) ≠ 1 by decide), fun h => absurd h.2.2 notBehind⟩⟩
 
+-- WEAK: it only checks picked inputs.
 /-- Not a claim: answers for given buffers. It counts for nothing. A wrong program makes one of these answers wrong, so the gate can show that
     Lean's kernel itself refuses it. -/
 private theorem concat_flat_witnesses :

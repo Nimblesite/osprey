@@ -161,6 +161,7 @@ theorem sumFiltered_empty (lo : Int) :
       .ok (.int 0, 0, [1]) := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Concrete keep/drop/boundary witnesses (`<= lo` dropped, `> lo` summed), 0 allocs. -/
 theorem sumFiltered_cases :
     observeInt EmittedListFusionMod.«sumFiltered(ptr,i64)»
@@ -179,6 +180,7 @@ theorem sumMapped_empty :
 
 set_option maxRecDepth 32000 in
 set_option maxHeartbeats 4000000 in
+-- WEAK: it only checks picked inputs.
 /-- For EVERY 64-bit `p`, `q`: `sumMapped([p, q])` computes
     `(3*p + 1) + (3*q + 1)` (mod 2^64) in one pass with 0 heap allocations. -/
 theorem sumMapped_two (p q : Int) :
@@ -195,6 +197,7 @@ theorem sumChain_empty (lo : Int) :
       .ok (.int 0, 0, [1]) := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Chained filter (`> 3`) then map (`* 2`) then sum over `[2, 5, 3, 6]` = `(5*2)+(6*2) = 22`, 0 allocs. -/
 theorem sumChain_cases :
     observeInt EmittedListFusionMod.«sumChain(ptr,i64)»
@@ -212,6 +215,7 @@ theorem countFiltered_empty (lo : Int) :
       .ok (.int 0, 0, [1]) := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Concrete keep/drop/boundary witnesses for `listLength(filterList(..))`, 0 allocs. -/
 theorem countFiltered_cases :
     observeInt EmittedListFusionMod.«countFiltered(ptr,i64)»
@@ -222,6 +226,7 @@ theorem countFiltered_cases :
 
 /-! ### 5. `tallyMapped` ([OPT-FOLD-MAP-FUSION] + [OPT-LOOP-RECORD-SPLIT]) -/
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY starting `h`, `s`: empty run builds the unchanged `Tally` once on exit. -/
 theorem tallyMappedSplit_empty (h s : Int) :
     observeTally EmittedListFusionMod.«tallyMapped$fold0$split(ptr,i64,i64,i64,i64)»
@@ -229,6 +234,7 @@ theorem tallyMappedSplit_empty (h s : Int) :
       .ok ⟨some (.int h), some (.int s), 1, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Concrete empty-run witness for fast cross-backend kernel replay (#805). -/
 theorem tallyMappedSplit_empty_concrete :
     observeTally EmittedListFusionMod.«tallyMapped$fold0$split(ptr,i64,i64,i64,i64)»
@@ -236,6 +242,7 @@ theorem tallyMappedSplit_empty_concrete :
       .ok ⟨some (.int 4), some (.int 9), 1, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY 64-bit `p`: `tallyMapped$fold0$split([p])` computes
     `hits = 1, sum = 2*p` with exactly 1 allocation (the exit record). -/
 theorem tallyMappedSplit_one (p : Int) :
@@ -244,6 +251,7 @@ theorem tallyMappedSplit_one (p : Int) :
       .ok ⟨some (.int 1), some (.int (add64 0 (mul64 p 2))), 1, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Concrete one-element witness for fast cross-backend kernel replay (#805). -/
 theorem tallyMappedSplit_one_concrete :
     observeTally EmittedListFusionMod.«tallyMapped$fold0$split(ptr,i64,i64,i64,i64)»
@@ -251,6 +259,7 @@ theorem tallyMappedSplit_one_concrete :
       .ok ⟨some (.int 1), some (.int 10), 1, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Concrete two-element witness for `tallyMapped$fold0$split([3, 7])` = `Tally { 2, 20 }`, 1 alloc. -/
 theorem tallyMappedSplit_two_concrete :
     observeTally EmittedListFusionMod.«tallyMapped$fold0$split(ptr,i64,i64,i64,i64)»
@@ -260,6 +269,7 @@ theorem tallyMappedSplit_two_concrete :
 
 set_option maxRecDepth 32000 in
 set_option maxHeartbeats 4000000 in
+-- WEAK: it only checks picked inputs.
 /-- For EVERY 64-bit `p`, `q`: `tallyMapped$fold0$split([p, q])` computes
     `hits = 2, sum = (2*p) + (2*q)` with exactly 1 allocation (the exit record).
     Verified by Lean's kernel on every run and mutant check. -/
@@ -269,6 +279,7 @@ theorem tallyMappedSplit_two (p q : Int) :
       .ok ⟨some (.int 2), some (.int (add64 (add64 0 (mul64 p 2)) (mul64 q 2))), 1, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `tallyMapped$fold0` reads `hits` and `sum` out of the seed record and folds
     from them: `[3, 7]` from `Tally { 4, 9 }` is `Tally { 6, 29 }`. The seed is
     left for its owner to free. -/
@@ -280,6 +291,7 @@ theorem tallyMappedFold_from_seed :
       .ok ⟨some (.int 6), some (.int 29), 1, [1, 1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `tallyMapped([2, 5])` returns `Tally { hits: 2, sum: 14 }` with 2 allocations
     (seed + exit record; seed freed before return). -/
 theorem tallyMapped_two :

@@ -39,10 +39,12 @@ theorem safeAdd_in_range :
     observeResult EmittedSafetyMod.«safeAdd(i64,i64)» 10 20
       = some ⟨some (.int 0), some (.int 30), .none, 1⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem safeAdd_overflow_pos :
     observeResult EmittedSafetyMod.«safeAdd(i64,i64)» 9223372036854775807 1
       = some ⟨some (.int 2), some (.int 0), .overflow, 3⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem safeAdd_overflow_neg :
     observeResult EmittedSafetyMod.«safeAdd(i64,i64)» (-9223372036854775808) (-1)
       = some ⟨some (.int 2), some (.int 0), .overflow, 3⟩ := by kernel_rfl
@@ -54,6 +56,7 @@ theorem safeSub_in_range :
     observeResult EmittedSafetyMod.«safeSub(i64,i64)» 50 8
       = some ⟨some (.int 0), some (.int 42), .none, 1⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem safeSub_overflow :
     observeResult EmittedSafetyMod.«safeSub(i64,i64)» (-9223372036854775808) 1
       = some ⟨some (.int 2), some (.int 0), .overflow, 3⟩ := by kernel_rfl
@@ -65,6 +68,7 @@ theorem safeMul_in_range :
     observeResult EmittedSafetyMod.«safeMul(i64,i64)» 6 7
       = some ⟨some (.int 0), some (.int 42), .none, 1⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem safeMul_overflow :
     observeResult EmittedSafetyMod.«safeMul(i64,i64)» 4294967296 4294967296
       = some ⟨some (.int 2), some (.int 0), .overflow, 3⟩ := by kernel_rfl
@@ -76,6 +80,7 @@ theorem safeSquare_in_range :
     observeArgs EmittedSafetyMod.«safeSquare(i64)» [.int (-3037000499)]
       = some ⟨some (.int 0), some (.int 9223372030926249001), .none, 1⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem safeSquare_overflow :
     observeArgs EmittedSafetyMod.«safeSquare(i64)» [.int 3037000500]
       = some ⟨some (.int 2), some (.int 0), .overflow, 3⟩ := by kernel_rfl
@@ -87,10 +92,12 @@ theorem tryIntDiv_in_range :
     observeResult EmittedSafetyMod.«tryIntDiv(i64,i64)» 10 3
       = some ⟨some (.int 0), some (.int 3), .none, 1⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem tryIntDiv_div_zero :
     observeResult EmittedSafetyMod.«tryIntDiv(i64,i64)» 10 0
       = some ⟨some (.int 2), some (.int 0), .divideByZero, 3⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem tryIntDiv_min_neg1_overflow :
     observeResult EmittedSafetyMod.«tryIntDiv(i64,i64)» (-9223372036854775808) (-1)
       = some ⟨some (.int 2), some (.int 0), .overflow, 3⟩ := by kernel_rfl
@@ -100,6 +107,7 @@ theorem tryIntRem_in_range :
     observeResult EmittedSafetyMod.«tryIntRem(i64,i64)» 10 3
       = some ⟨some (.int 0), some (.int 1), .none, 1⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem tryIntRem_rem_zero :
     observeResult EmittedSafetyMod.«tryIntRem(i64,i64)» 10 0
       = some ⟨some (.int 2), some (.int 0), .remainderByZero, 3⟩ := by kernel_rfl
@@ -127,10 +135,12 @@ theorem tryFloatRem_in_range :
     observeResult EmittedSafetyMod.«tryFloatRem» f64Five f64Two
       = some ⟨some (.int 0), some (.int f64One), .none, 1⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem tryFloatRem_pos_zero :
     observeResult EmittedSafetyMod.«tryFloatRem» f64Five 0
       = some ⟨some (.int 2), some (.int 0), .remainderByZero, 3⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem tryFloatRem_neg_zero :
     observeResult EmittedSafetyMod.«tryFloatRem» f64Five f64NegZero
       = some ⟨some (.int 2), some (.int 0), .remainderByZero, 3⟩ := by kernel_rfl
@@ -144,18 +154,22 @@ operand is invented for the operator that failed. -/
 def observeTry (a b c : Int) : Option ResultSeen :=
   observeResultAt 9 EmittedSafetyMod.«tryMulAdd(i64,i64,i64)» [.int a, .int b, .int c]
 
+-- WEAK: it only checks picked inputs.
 theorem tryMulAdd_in_range :
     observeTry 5 4 (-2) = some ⟨some (.int 0), some (.int 18), .none, 1⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `2^32 * 2^31 = 2^63` overflows; adding `-1` would bring the sum back to `INT64_MAX`. -/
 theorem tryMulAdd_first_fault_wins :
     observeTry 4294967296 2147483648 (-1) = some ⟨some (.int 2), some (.int 0), .overflow, 3⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem tryMulAdd_add_overflow :
     observeTry 1 9223372036854775807 1 = some ⟨some (.int 2), some (.int 0), .overflow, 3⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem tryMulAdd_add_underflow :
     observeTry (-9223372036854775808) 1 (-1) = some ⟨some (.int 2), some (.int 0), .overflow, 3⟩ := by
   kernel_rfl
@@ -206,11 +220,14 @@ theorem price_out_of_stock :
     observePrice 4294967296 4294967296 0 =
       some ⟨some (.int 2), some (.int 4294967296), none, 1⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem quoteCode_priced : observeQuote 3 4 1 = some (12, 0) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem quoteCode_overflowed : observeQuote 4294967296 4294967296 1 = some (-1, 0) := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem quoteCode_out_of_stock : observeQuote 3 4 0 = some (-2, 0) := by kernel_rfl
 
 /-! ### `main`: every checked step composed end to end

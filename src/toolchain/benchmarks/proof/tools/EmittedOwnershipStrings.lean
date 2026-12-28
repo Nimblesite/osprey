@@ -88,16 +88,20 @@ theorem compiledLastUses :
     observeOwnedStr Emitted.«lastUses()» [] 24
       = some (some (108 :: 97 :: 115 :: 116 :: 32 :: 117 :: 115 :: 101 :: 115 :: 32 :: 108 :: 55 :: 114 :: 55 :: 50 :: []), 1, 0) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledPickZero :
     observeOwnedDrained Emitted.«pick(i64)» [.int 0] 12 = some 0 := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledPickNonZero :
     observeOwnedDrained Emitted.«pick(i64)» [.int 3] 12 = some 0 := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledWrappedZero :
     observeOwnedStr Emitted.«wrapped(i64)» [.int 0] 12
       = some (some (109 :: 97 :: 100 :: 101 :: 48 :: 43 :: 114 :: 105 :: 103 :: 104 :: 116 :: []), 1, 0) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledWrappedNonZero :
     observeOwnedStr Emitted.«wrapped(i64)» [.int 5] 12
       = some (some (108 :: 101 :: 102 :: 116 :: 43 :: 111 :: 116 :: 104 :: 101 :: 114 :: 53 :: []), 1, 0) := by kernel_rfl
@@ -110,9 +114,11 @@ theorem compiledLiterals :
     observeOwnedStr Emitted.«literals()» [] 24
       = some (some (108 :: 105 :: 116 :: 101 :: 114 :: 97 :: 108 :: 115 :: 32 :: 110 :: 111 :: 110 :: 101 :: 33 :: 32 :: 104 :: 97 :: 115 :: 32 :: 109 :: 97 :: 100 :: 101 :: 49 :: 32 :: 120 :: 50 :: 33 :: []), 1, 0) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledFindZero :
     observeOwnedDrained Emitted.«find(i64)» [.int 0] 10 = some 0 := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledDivideZero :
     observeOwnedDrained Emitted.«divide(i64,i64)» [.int 6, .int 0] 10 = some 0 := by kernel_rfl
 
@@ -124,49 +130,61 @@ theorem compiledBorrows :
     observeOwnedStr Emitted.«borrows()» [] 32
       = some (some (98 :: 111 :: 114 :: 114 :: 111 :: 119 :: 115 :: 32 :: 108 :: 101 :: 102 :: 116 :: 49 :: 47 :: 114 :: 105 :: 103 :: 104 :: 116 :: 50 :: 32 :: 108 :: 101 :: 102 :: 116 :: 49 :: 32 :: 51 :: 32 :: 108 :: 101 :: 102 :: 116 :: 49 :: []), 1, 0) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledFoe :
     observeOwnedDrained Emitted.«foe(i64)» [.int 3] 10 = some 0 := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledFoeBox :
     observeOwnedDrained Emitted.«foeBox(i64)» [.int 3] 10 = some 0 := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledVerdictZero :
     observeOwnedDrained Emitted.«verdict(i64)» [.int 0] 10 = some 0 := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledToldZero :
     observeOwnedStr Emitted.«told(i64)» [.int 0] 12
       = some (some (104 :: 97 :: 108 :: 116 :: 101 :: 100 :: 48 :: []), 1, 0) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledDetailedZero :
     observeOwnedStr Emitted.«detailed(i64)» [.int 0] 12
       = some (some (104 :: 97 :: 108 :: 116 :: 101 :: 100 :: 48 :: 47 :: 48 :: []), 1, 0) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Every whole `partsOfWholes` makes is freed exactly once, whether the function
     that keeps a part of it frees the rest or this one does. -/
 theorem compiledPartsOfWholes :
     observeOwnedStr Emitted.«partsOfWholes(i64)» [.int 3] 28
       = some (some (102 :: 111 :: 101 :: 51 :: 32 :: 104 :: 97 :: 108 :: 116 :: 101 :: 100 :: 48 :: 32 :: 112 :: 97 :: 115 :: 115 :: 101 :: 100 :: 51 :: 32 :: 104 :: 97 :: 108 :: 116 :: 101 :: 100 :: 48 :: 48 :: 32 :: 112 :: 97 :: 115 :: 115 :: 101 :: 100 :: 51 :: []), 1, 0) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- The same when the part leaves on one path only. -/
 theorem compiledPartsOnOnePath :
     observeOwnedStr Emitted.«partsOnOnePath(i64)» [.int 3] 28
       = some (some (102 :: 111 :: 101 :: 51 :: 32 :: 110 :: 111 :: 98 :: 111 :: 100 :: 121 :: 32 :: 115 :: 109 :: 97 :: 108 :: 108 :: 52 :: 32 :: 98 :: 111 :: 120 :: 49 :: 50 :: 51 :: 52 :: 53 :: []), 1, 0) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledTakes :
     observeOwnedStr Emitted.«takes(i64)» [.int 3] 28
       = some (some (116 :: 97 :: 107 :: 101 :: 115 :: 32 :: 102 :: 111 :: 101 :: 51 :: 32 :: 98 :: 111 :: 120 :: 51 :: 32 :: 98 :: 111 :: 120 :: 51 :: 98 :: 111 :: 120 :: 51 :: 32 :: 104 :: 97 :: 108 :: 116 :: 101 :: 100 :: 48 :: 32 :: 112 :: 97 :: 115 :: 115 :: 101 :: 100 :: 51 :: 32 :: 104 :: 97 :: 108 :: 116 :: 101 :: 100 :: 48 :: 47 :: 48 :: 32 :: 112 :: 97 :: 115 :: 115 :: 101 :: 100 :: 51 :: 32 :: 102 :: 111 :: 101 :: 51 :: 98 :: 111 :: 120 :: 51 :: 102 :: 111 :: 101 :: 51 :: []), 1, 0) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledWide :
     observeOwnedDrained Emitted.«wide(i64)» [.int 5] 16 = some 0 := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledUpdates :
     observeOwnedStr Emitted.«updates(i64)» [.int 5] 32
       = some (some (117 :: 112 :: 100 :: 97 :: 116 :: 101 :: 115 :: 32 :: 120 :: 53 :: 110 :: 101 :: 119 :: 53 :: 54 :: 49 :: 32 :: 119 :: 48 :: 98 :: 53 :: []), 1, 0) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledStoresZero :
     observeOwnedStr Emitted.«stores(i64)» [.int 0] 40
       = some (some (115 :: 116 :: 111 :: 114 :: 101 :: 115 :: 32 :: 97 :: 48 :: 97 :: 48 :: 32 :: 97 :: 48 :: 45 :: 98 :: 48 :: 32 :: 98 :: 48 :: 32 :: 97 :: 48 :: 48 :: 32 :: 97 :: 48 :: 116 :: 48 :: 32 :: 97 :: 48 :: 52 :: 32 :: 97 :: 48 :: 97 :: 48 :: 32 :: []), 1, 0) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledLinkTextSolo :
     (let seed := (St.withRodata Emitted.rodata).allocated true 2 0 [] (.str [120])
      let box := seed.allocated true 16 257 [(0, .int 0), (8, .ptr 0 0)] .raw
@@ -176,6 +194,7 @@ theorem compiledLinkTextSolo :
      | .error _ => none)
     = some (some [120], 4) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledHeldText :
     (let seed := (St.withRodata Emitted.rodata).allocated true 2 0 [] (.str [97])
      let box := seed.allocated true 16 257 [(0, .int 0), (8, .ptr 0 0)] .raw
@@ -188,18 +207,22 @@ theorem compiledHeldText :
      | .error _ => none)
     = some (some [97, 55], 3) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledMissingZero :
     observeOwnedStr Emitted.«missing(i64)» [.int 0] 12
       = some (some [110, 111, 32, 48], 1, 0) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledMissingKeptZero :
     observeOwnedStr Emitted.«missingKept(i64)» [.int 0] 24
       = some (some (52 :: 47 :: 109 :: 105 :: 115 :: 115 :: 105 :: 110 :: 103 :: 58 :: 32 :: 110 :: 111 :: 32 :: 48 :: []), 1, 0) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledMissingKeptPos :
     observeOwnedStr Emitted.«missingKept(i64)» [.int 3] 24
       = some (some (51 :: 47 :: 102 :: 111 :: 117 :: 110 :: 100 :: 32 :: 51 :: []), 1, 0) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledPairUpOwned :
     (let seed := (St.withRodata Emitted.rodata).allocated true 8 0 [] .raw
      let two := seed.allocated true 8 0 [] .raw
@@ -249,23 +272,27 @@ theorem compiledTaggerMoves :
     observeOwnedRelease Emitted.«tagger(ptr)» [.ptr 0 0] twoBoxes
       = some (6, [(2, some [114]), (16, none), (16, none)]) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `folded 0` returns the static empty list: nothing is allocated. -/
 theorem compiledFoldedZero :
     observeOwnedRelease Emitted.«folded(i64)» [.int 0] (St.withRodata Emitted.rodata) 40
       = some (0, []) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `folded 3` appends three fresh strings to the accumulator it owns: freeing
     the returned list leaves zero live heap blocks. -/
 theorem compiledFoldedThree :
     observeOwnedRelease Emitted.«folded(i64)» [.int 3] (St.withRodata Emitted.rodata) 40
       = some (4, []) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `pickOne true` moves `left` into its closure and frees `right`: freeing the
     returned closure frees the closure, `left`, and its string with zero leaks. -/
 theorem compiledPickOneTrue :
     observeOwnedRelease Emitted.«pickOne(ptr,ptr,i1)» [.ptr 2 0, .ptr 3 0, .int 1] twoBoxes
       = some (3, []) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `pickOne false` moves `right` into its closure and frees `left`: freeing
     the returned closure frees the closure, `right`, and its string with zero leaks. -/
 theorem compiledPickOneFalse :
@@ -274,17 +301,20 @@ theorem compiledPickOneFalse :
 
 /-! ### Calls through closures, and parts taken out of a value built first -/
 
+-- WEAK: it only checks picked inputs.
 /-- `closures(0)` ONLY, with exact bytes. At `n = 0` the fold runs zero times, so the closure
     built inside the fold's lambda is never built: that way of building a closure is not covered. -/
 theorem compiledClosures :
     observeOwnedStr Emitted.«closures(i64)» [.int 0] 64
       = some (some (99 :: 108 :: 111 :: 115 :: 117 :: 114 :: 101 :: 115 :: 32 :: 99 :: 48 :: 49 :: 32 :: 99 :: 48 :: 50 :: 32 :: 99 :: 48 :: 51 :: 33 :: 32 :: 99 :: 48 :: 52 :: 33 :: 32 :: 99 :: 48 :: 47 :: 53 :: 32 :: 99 :: 48 :: 47 :: 54 :: 32 :: 99 :: 48 :: 110 :: 48 :: 32 :: 32 :: 99 :: 48 :: []), 1, 0) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Closures that leave their maker: called, and dropped uncalled. -/
 theorem compiledReturned :
     observeOwnedStr Emitted.«returned(i64)» [.int 3] 64
       = some (some (114 :: 101 :: 116 :: 117 :: 114 :: 110 :: 101 :: 100 :: 32 :: 108 :: 51 :: 49 :: 114 :: 51 :: 108 :: 51 :: 50 :: 114 :: 51 :: 32 :: 111 :: 110 :: 101 :: 51 :: 51 :: 32 :: 116 :: 51 :: 116 :: 51 :: 33 :: 52 :: 32 :: 119 :: 51 :: 119 :: 51 :: 33 :: 53 :: []), 1, 0) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `runWith(tagger("l"), 5)` calls the closure it is handed. Block 4 is the
     context, whose first word says no error is pending. -/
 theorem compiledRunWith :
@@ -313,47 +343,57 @@ def observeFrom (maker : Nat) (n : Int) (fn : Nat) (rest : List Val) :
   let (_, drained) ← (freeVal 16 result after).toOption
   return (textIn after 3 result, liveHeapCount after, liveHeapCount drained)
 
+-- WEAK: it only checks picked inputs.
 /-- `nameWhen` takes the name on one path and frees the whole `Foe` on the other. -/
 theorem compiledNameWhenTaken :
     observeFrom Emitted.«foe(i64)» 3 Emitted.«nameWhen(ptr,i1)» [.int 1]
       = some (some (102 :: 111 :: 101 :: 51 :: []), 1, 0) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledNameWhenNot :
     observeFrom Emitted.«foe(i64)» 3 Emitted.«nameWhen(ptr,i1)» [.int 0]
       = some (some (110 :: 111 :: 98 :: 111 :: 100 :: 121 :: []), 0, 0) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- A short name frees the `Foe` and builds a box; a long one gives up its box. -/
 theorem compiledBoxOfSmall :
     observeFrom Emitted.«foe(i64)» 3 Emitted.«boxOf(ptr)» []
       = some (some (115 :: 109 :: 97 :: 108 :: 108 :: 52 :: []), 2, 0) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledBoxOfTaken :
     observeFrom Emitted.«foe(i64)» 12345 Emitted.«boxOf(ptr)» []
       = some (some (98 :: 111 :: 120 :: 49 :: 50 :: 51 :: 52 :: 53 :: []), 2, 0) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `choose` owns its parameter: it returns it, or frees it and builds another. -/
 theorem compiledChooseGiven :
     observeFrom Emitted.«foeBox(i64)» 3 Emitted.«choose(ptr,i64)» [.int 0]
       = some (some (98 :: 111 :: 120 :: 51 :: []), 2, 0) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledChooseBuilt :
     observeFrom Emitted.«foeBox(i64)» 3 Emitted.«choose(ptr,i64)» [.int 1]
       = some (some (110 :: 111 :: 110 :: 101 :: 49 :: []), 2, 0) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `vetted` moves the box into a `Success`, or frees it and builds an `Error`. -/
 theorem compiledVettedSuccess :
     observeFrom Emitted.«foeBox(i64)» 3 Emitted.«vetted(ptr,i1)» [.int 1]
       = some (some (98 :: 111 :: 120 :: 51 :: []), 3, 0) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledVettedError :
     observeFrom Emitted.«foeBox(i64)» 3 Emitted.«vetted(ptr,i1)» [.int 0]
       = some (some (115 :: 104 :: 111 :: 114 :: 116 :: 32 :: 98 :: 111 :: 120 :: 51 :: []), 2, 0) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- `reasonOf` takes the text out of the verdict it owns and frees the rest. -/
 theorem compiledReasonOfHalted :
     observeFrom Emitted.«verdict(i64)» 0 Emitted.«reasonOf(ptr)» []
       = some (some (104 :: 97 :: 108 :: 116 :: 101 :: 100 :: 48 :: []), 1, 0) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem compiledReasonOfPassed :
     observeFrom Emitted.«verdict(i64)» 3 Emitted.«reasonOf(ptr)» []
       = some (some (112 :: 97 :: 115 :: 115 :: 101 :: 100 :: 51 :: []), 1, 0) := by kernel_rfl
@@ -369,6 +409,7 @@ def observeVerdictOf (long : Int) : Option (Option (List Nat) × Nat × Nat) := 
   let (_, drained) ← (freeVal 16 outcome kept).toOption
   return (strBytesOf after text, liveHeapCount kept, liveHeapCount drained)
 
+-- WEAK: it only checks picked inputs.
 theorem compiledVerdictOf :
     observeVerdictOf 1 = some (some (111 :: 107 :: 32 :: 98 :: 111 :: 120 :: 51 :: []), 3, 0) ∧
     observeVerdictOf 0 = some (some (101 :: 114 :: 114 :: 32 :: 115 :: 104 :: 111 :: 114 :: 116 :: 32 :: 98 :: 111 :: 120 :: 51 :: []), 2, 0) := by
