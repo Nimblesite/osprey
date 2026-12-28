@@ -18,14 +18,14 @@ fn nested_constraints_preserve_unconstrained_and_reused_variables() {
         )
     };
     let inferred = signature(Type::Var(2), Type::Var(1), Type::Var(3));
-    assert_eq!(vars_of(&inferred), vec![1, 3, 2]);
+    assert_eq!(vars_of(&inferred), vec![2, 1, 3]);
     let rendered = with_constraints(&inferred, &HashMap::from([(1, "printable"), (2, "int")]));
     assert_eq!(
         rendered,
         signature(Type::int(), Type::prim("printable"), Type::Var(3))
     );
     assert_eq!(vars_of(&rendered), vec![3]);
-    assert_eq!(vars_of(&inferred), vec![1, 3, 2]);
+    assert_eq!(vars_of(&inferred), vec![2, 1, 3]);
 }
 
 #[test]

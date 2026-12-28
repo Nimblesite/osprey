@@ -212,6 +212,20 @@ fn record_name(ty: &Type, layout: &CtorLayout, name: &str) -> String {
     }
 }
 
+impl SymbolInfo {
+    /// This symbol under the name its author wrote, or `None` without one.
+    pub(super) fn named(self, written: fn(&str) -> Option<String>) -> Option<Self> {
+        let name = written(&self.name)?;
+        Some(Self {
+            ty: self.ty.replace(&self.name, &name),
+            signature: self.signature.map(|text| text.replace(&self.name, &name)),
+            source_name: name.clone(),
+            name,
+            ..self
+        })
+    }
+}
+
 /// Fill every slot the author left to inference — unannotated parameters and an
 /// unwritten return type — with the type the checker proved.
 ///

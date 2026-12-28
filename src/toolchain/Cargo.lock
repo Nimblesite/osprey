@@ -1007,6 +1007,7 @@ dependencies = [
  "num-traits",
  "osprey-ast",
  "osprey-debug",
+ "osprey-lean",
  "osprey-syntax",
  "osprey-types",
 ]
@@ -1022,6 +1023,13 @@ dependencies = [
  "osprey-ast",
  "osprey-syntax",
  "tree-sitter",
+]
+
+[[package]]
+name = "osprey-lean"
+version = "0.0.0-dev"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]
@@ -1050,6 +1058,7 @@ name = "osprey-math"
 version = "0.0.0-dev"
 dependencies = [
  "osprey-ast",
+ "osprey-lean",
  "osprey-syntax",
  "osprey-types",
 ]
@@ -1080,6 +1089,10 @@ dependencies = [
 name = "osprey-proof-coverage"
 version = "0.0.0-dev"
 dependencies = [
+ "osprey-ast",
+ "osprey-lean",
+ "osprey-syntax",
+ "osprey-types",
  "proc-macro2",
  "serde",
  "serde_json",
@@ -1097,6 +1110,7 @@ dependencies = [
  "oxc_span",
  "oxc_syntax",
  "tree-sitter",
+ "tree-sitter-clojure-orchard",
  "tree-sitter-osprey",
  "tree-sitter-python",
 ]
@@ -1106,6 +1120,7 @@ name = "osprey-types"
 version = "0.0.0-dev"
 dependencies = [
  "osprey-ast",
+ "osprey-lean",
  "osprey-syntax",
 ]
 
@@ -1962,6 +1977,16 @@ dependencies = [
  "cc",
  "regex",
  "streaming-iterator",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-clojure-orchard"
+version = "0.2.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "61a0e0695faad3475bcddbf300c9d11a301a2df96b0873eee46ab7e64f7f65d8"
+dependencies = [
+ "cc",
  "tree-sitter-language",
 ]
 

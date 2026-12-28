@@ -130,7 +130,7 @@ fn run_command() -> ExitCode {
 
 fn report_version(args: &[String]) -> ExitCode {
     // [SWR-VERSION-BUILD-STAMPING] [SWR-VERSION-CLI-OUTPUT]
-    let version = option_env!("OSPREY_VERSION").map_or("0.0.0-dev", |value| value);
+    let version = linking::compiler_version();
     // The commit follows the probed `name version` line, so a stale build is
     // visible without disturbing the version a probe parses.
     let commit = env!("OSPREY_COMMIT");

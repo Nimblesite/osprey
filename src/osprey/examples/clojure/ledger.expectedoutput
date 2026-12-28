@@ -1,0 +1,18 @@
+ok      alice -> bob 30
+        alice, bob
+refused No such account {:owner carol}
+        alice, bob
+refused Not enough money {:owner bob, :short 450}
+        alice, bob
+refused Not an amount {:amount ten}
+        alice, bob
+ok      bob -> alice 50
+        alice, bob
+alice 120
+   lunch out 30
+   transfer in 50
+bob 0
+   lunch in 30
+   transfer out 50
+money kept? true
+caught: Divide by zero

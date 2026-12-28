@@ -69,7 +69,7 @@ impl Checker {
             self.fn_sigs
                 .insert(name.to_string(), (params.clone(), ret.clone())),
         );
-        env.insert(name, Scheme::mono(Type::fun(params, ret)));
+        env.insert_declaration(name, Scheme::mono(Type::fun(params, ret)));
     }
 
     /// The parameter types pass one gave `name`, shared with its body.
@@ -162,7 +162,7 @@ impl Checker {
                     _ => None,
                 })
                 .collect();
-            env.insert(name, Scheme::poly(vars, fun_ty));
+            env.insert_declaration(name, Scheme::poly(vars, fun_ty));
         }
         env.declare_type_params(name, ordered);
     }

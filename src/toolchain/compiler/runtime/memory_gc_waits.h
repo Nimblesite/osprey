@@ -15,8 +15,6 @@
 // conservatively over-approximates reachability, so a fiber is never reported
 // while it could be woken; one that is stuck may go unreported. Nothing a stuck
 // fiber holds is freed: its stack and record are traced last, like any root.
-// src/toolchain/benchmarks/proof/tools/FiberDeadlock.lean proves the rule with
-// Osprey's proof kernel.
 #ifndef OSPREY_GC_WAITS_H
 #define OSPREY_GC_WAITS_H
 

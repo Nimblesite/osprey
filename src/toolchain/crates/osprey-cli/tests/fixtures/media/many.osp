@@ -1,0 +1,22 @@
+// [FFI-MEDIA-RENDER] Renders every argument and holds them all, then makes room
+// for one more. The seventeenth is one too many.
+
+fn folder(audio) = match mediaRender(audio) {
+    Success { value } => value
+    Error { message } => "error ${message}"
+}
+
+fn told(result) = match result {
+    Success { value } => toString(value)
+    Error { message } => "error ${message}"
+}
+
+fn stopped(folders) = join(mapList(folders, fn(f) => told(mediaUnrender(f))), "\n")
+
+let folders = mapList(args(), folder)
+let refused = listGet(folders, 16) ?: "none"
+let eighth = listGet(folders, 7) ?: "none"
+let freed = mediaUnrender(eighth)
+let next = folder(listGet(args(), 0) ?: "none")
+let first = "seventeenth: ${refused}\nfreed ${told(freed)}, a new folder ${toString(next != eighth)}"
+print("${first}\nstopped\n${stopped(folders)}\nand ${told(mediaUnrender(next))}")

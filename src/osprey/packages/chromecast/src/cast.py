@@ -34,7 +34,9 @@ def played(player, now, report):
 
 def cast(device, path, report: Callable[[str], None]) -> Result[str, str]:
     """Casts `path` to `device`, reporting each STATE line, and returns how
-    playback ended (`DONE FINISHED`, `DONE CANCELLED`, ...).
+    playback ended (`DONE FINISHED`, `DONE CANCELLED`, ...). When the
+    visualiser video cannot be made, the first line reported is `AUDIO ONLY`
+    and the reason.
 
     # Examples
     ```osprey
@@ -56,7 +58,7 @@ def cast(device, path, report: Callable[[str], None]) -> Result[str, str]:
             def route(host):
                 return host
             def render(_audio):
-                return ""
+                return Error(message="mediaRender: /Users/me/Music/Blue Monday.mp3: ffmpeg is not on the PATH")
             def serve(_path, _content_type, _address):
                 return 5123
             def unrender(_folder):
@@ -79,7 +81,7 @@ def cast(device, path, report: Callable[[str], None]) -> Result[str, str]:
             def route(host):
                 return host
             def render(_audio):
-                return ""
+                return Error(message="mediaRender: /Users/me/Music/Blue Monday.mp3: ffmpeg is not on the PATH")
             def serve(_path, _content_type, _address):
                 return 5123
             def unrender(_folder):
@@ -98,7 +100,7 @@ def cast(device, path, report: Callable[[str], None]) -> Result[str, str]:
                 return 0
 
         tv = Discovery.Device(name="Living Room", host="192.168.1.20", port=8009)
-        lines = lambda _line: ()
+        lines = lambda line: print(line)
         shown = lambda ending: ending
         dropped = outcome(hung_up(lambda: cast(tv, "/Users/me/Music/Blue Monday.mp3", lines)), shown)
         refused = outcome(unreachable(lambda: cast(tv, "/Users/me/Music/Blue Monday.mp3", lines)), shown)
@@ -110,6 +112,7 @@ def cast(device, path, report: Callable[[str], None]) -> Result[str, str]:
             print(e)
     ```
     ```output
+    AUDIO ONLY mediaRender: /Users/me/Music/Blue Monday.mp3: ffmpeg is not on the PATH
     error device closed the connection
     error 192.168.1.20:8009: connection refused or timed out
     ```
@@ -118,6 +121,7 @@ def cast(device, path, report: Callable[[str], None]) -> Result[str, str]:
         case Error(message=failure):
             return Error(message=failure)
         case Success(value=player):
+            _told = report(f"AUDIO ONLY {player.served.without_video}") if player.served.without_video != "" else ()
             outcome = played(player, 0, report)
             _finished = Player.end(player)
             return outcome
@@ -173,7 +177,7 @@ def status(device) -> Result[str, str]:
             def route(host):
                 return host
             def render(_audio):
-                return ""
+                return Error(message="mediaRender: /Users/me/Music/Blue Monday.mp3: ffmpeg is not on the PATH")
             def serve(_path, _content_type, _address):
                 return 5123
             def unrender(_folder):
@@ -196,7 +200,7 @@ def status(device) -> Result[str, str]:
             def route(host):
                 return host
             def render(_audio):
-                return ""
+                return Error(message="mediaRender: /Users/me/Music/Blue Monday.mp3: ffmpeg is not on the PATH")
             def serve(_path, _content_type, _address):
                 return 5123
             def unrender(_folder):
@@ -280,7 +284,7 @@ def stop_all(device) -> Result[list[str], str]:
             def route(host):
                 return host
             def render(_audio):
-                return ""
+                return Error(message="mediaRender: /Users/me/Music/Blue Monday.mp3: ffmpeg is not on the PATH")
             def serve(_path, _content_type, _address):
                 return 5123
             def unrender(_folder):
@@ -304,7 +308,7 @@ def stop_all(device) -> Result[list[str], str]:
             def route(host):
                 return host
             def render(_audio):
-                return ""
+                return Error(message="mediaRender: /Users/me/Music/Blue Monday.mp3: ffmpeg is not on the PATH")
             def serve(_path, _content_type, _address):
                 return 5123
             def unrender(_folder):

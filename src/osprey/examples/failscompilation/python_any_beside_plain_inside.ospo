@@ -1,0 +1,22 @@
+# osprey: flavor=python
+# [TYPE-ANY-INSIDE] The Python half of `any_beside_plain_inside.ospo`: a list
+# of `Any` holds boxed values and a list of a plain type does not (#935), so
+# the two never meet in a conditional, a literal or a dict.
+from typing import Any
+
+
+def boxed(x: Any) -> list[Any]:
+    return [x]
+
+
+def plain(x: str) -> list[str]:
+    return [x]
+
+
+def choose(c: bool):
+    return plain("z") if c else boxed(5)
+
+
+elements = [boxed("q"), plain("z")]
+entries = {"a": boxed(1), "b": plain("z")}
+print(f"{choose(False)} {elements} {len(entries)}")

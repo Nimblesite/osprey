@@ -4,7 +4,9 @@
 #ifndef OSPREY_MEMORY_REFUSED_H
 #define OSPREY_MEMORY_REFUSED_H
 
+#include <stdatomic.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -45,12 +47,28 @@ _Noreturn static inline void osp_invariant_stop(void) {
   osp_stop_process(OSP_RUNTIME_INVARIANT_STATUS);
 }
 
+// Set by the thread whose refusal ends the run. One flag for the whole program:
+// the linker keeps one of the copies this header makes.
+#ifdef _WIN32
+__declspec(selectany) atomic_flag osp_refusal_told = ATOMIC_FLAG_INIT;
+#else
+__attribute__((weak)) atomic_flag osp_refusal_told = ATOMIC_FLAG_INIT;
+#endif
+
+// [MEM-REFUSED-STOP] The run ends with one line. A second thread that is refused
+// before the first has ended the process waits here for that end.
+static inline void osp_refusal_first(void) {
+  while (atomic_flag_test_and_set(&osp_refusal_told)) {
+  }
+}
+
 // Broken-code quarantine [FAILURE-EXPLICIT]: builtins such as listSort return a
 // value, never a Result, so compiled code has no branch to take when the heap
 // refuses one of their blocks. Writing through the NULL would crash with no
 // cause; the run ends here instead, naming the builtin and the request, with
 // stdout flushed first so what the program printed survives (#409).
 _Noreturn static inline void osp_alloc_refused(const char *site, size_t request) {
+  osp_refusal_first();
   fprintf(stderr, "osprey: allocation refused: %s request_bytes=%zu\n", site, request);
   osp_memory_refusal_stop();
 }
@@ -59,6 +77,11 @@ _Noreturn static inline void osp_alloc_refused(const char *site, size_t request)
 static inline void *osp_alloc_checked(void *block, const char *site, size_t request) {
   if (block == NULL) osp_alloc_refused(site, request);
   return block;
+}
+
+// [MEM-REFUSED-STOP] `block` for compiled code, which has no branch for NULL.
+static inline void *osp_alloc_for_compiled(void *block, int64_t size) {
+  return osp_alloc_checked(block, "compiled code", size > 0 ? (size_t)size : 0);
 }
 
 #endif

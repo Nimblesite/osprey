@@ -1,0 +1,16 @@
+// prices are in cents
+meat  beef   costs 900
+plant onion  costs 60
+plant tomato costs 80
+plant pasta  costs 250
+
+dish sauce for 4 {
+    2 * (onion + 3 * tomato)
+    40
+}
+dish lasagne for 6 {
+    pasta
+    sauce
+    2 * + beef
+}
+vegetarian sauce

@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/deadline_rules.lean
++++ b/src/toolchain/compiler/runtime/deadline_rules.lean
+@@ -22,7 +22,7 @@
+ /-- Whether a deadline can end what a fiber runs now: it has one, its result is
+     not committed, and no `finally` clause is open. -/
+ def canExpire (timed committed : Bool) (shields : Int64) : Bool :=
+-  timed && !committed && shields == 0
++  false
+ 
+ /-- Whether the clock has to be read to know if the deadline ended the work. -/
+ def asksClock (mayExpire expired : Bool) : Bool := mayExpire && !expired

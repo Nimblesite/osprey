@@ -1,3 +1,4 @@
+use super::fold_arithmetic;
 use crate::numeric::Numeric;
 use crate::testutil::typecheck;
 use osprey_ast::Position;
@@ -87,5 +88,89 @@ fn narrow_float_literal_divisors_that_round_to_zero_require_arith() {
                 "{flavor}: expected `{name}` to be total, got {messages:?}"
             );
         }
+    }
+}
+
+/// The `int`s where a fold changes its answer: both ends, their neighbours, zero and its neighbours, and a spread
+/// of magnitudes between.
+const EDGES: [i64; 15] = [
+    i64::MIN,
+    i64::MIN + 1,
+    -4_611_686_018_427_387_905,
+    -3_037_000_500,
+    -7,
+    -2,
+    -1,
+    0,
+    1,
+    2,
+    7,
+    3_037_000_500,
+    4_611_686_018_427_387_904,
+    i64::MAX - 1,
+    i64::MAX,
+];
+
+/// What `left op right` is in whole numbers too wide to overflow; `None` where the checker leaves it to run time.
+fn exact(op: &str, left: i64, right: i64) -> Option<i128> {
+    let (wide_left, wide_right) = (i128::from(left), i128::from(right));
+    match op {
+        "+" => Some(wide_left + wide_right),
+        "-" => Some(wide_left - wide_right),
+        "*" => Some(wide_left * wide_right),
+        "%" if right != 0 => Some(wide_left % wide_right),
+        _ => None,
+    }
+}
+
+/// [ARITH-EFFECT-CONST] [MATH-CODE-RUST] On every pair of edge values, a constant `+`, `-`, `*` or `%` folds to
+/// the exact answer when that is an `int`, and is refused with the overflow diagnostic when it is not. The
+/// expected answers come from 128-bit arithmetic, not from the folding code.
+#[test]
+fn every_constant_operator_folds_to_the_exact_answer_or_reports_overflow() {
+    let literal = |value| Box::new(osprey_ast::Expr::Integer(value));
+    for op in ["+", "-", "*", "%"] {
+        for left in EDGES {
+            for right in EDGES {
+                let expr = osprey_ast::Expr::Binary {
+                    op: op.to_owned(),
+                    left: literal(left),
+                    right: literal(right),
+                    position: None,
+                };
+                let folded = fold_arithmetic(&expr);
+                match exact(op, left, right).map(i64::try_from) {
+                    None => assert_eq!(folded, Ok(None), "{left} {op} {right}"),
+                    Some(Ok(value)) => {
+                        assert_eq!(folded, Ok(Some(osprey_ast::Expr::Integer(value))), "{left} {op} {right}");
+                    }
+                    Some(Err(_)) => assert_eq!(
+                        folded,
+                        Err(format!(
+                            "The constant arithmetic `{left} {op} {right}` overflows `int`. Use smaller values or a wider type."
+                        )),
+                    ),
+                }
+            }
+        }
+    }
+}
+
+/// [ARITH-EFFECT-CONST] [MATH-CODE-RUST] A constant negation is exact for every edge value but the least `int`,
+/// whose negation is reported.
+#[test]
+fn every_constant_negation_is_exact_or_reports_overflow() {
+    for value in EDGES {
+        let expr = osprey_ast::Expr::Unary {
+            op: "-".to_owned(),
+            operand: Box::new(osprey_ast::Expr::Integer(value)),
+        };
+        let expected = match i64::try_from(-i128::from(value)) {
+            Ok(negated) => Ok(Some(osprey_ast::Expr::Integer(negated))),
+            Err(_) => Err(format!(
+                "The constant arithmetic `-({value})` overflows `int`. Use smaller values or a wider type."
+            )),
+        };
+        assert_eq!(fold_arithmetic(&expr), expected, "-({value})");
     }
 }

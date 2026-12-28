@@ -1,0 +1,38 @@
+// Railway interlocking: track, points and routes. Each form becomes an Osprey item for the controller.
+place = inner "place" ["\"", many (except (among "\"\n")), "\""]
+connects = "{a} connects to {b}"
+passes = "{r} passes {x}"
+clashes = "{r} clashes with {t}"
+layout = syntax "layout"
+order = syntax "order"
+
+railway = [
+    skip [some (among " \t\r\n")],
+    skip ["//", restOfLine],
+
+    is program "interlocking" [many (either [layout, order])] "print (runLog [{order:, }])",
+    is layout "track" ["track", called "from" place, "to", called "to" place] "",
+    is layout "points" ["points", called "point" place, "stem", called "stem" place, "normal", called "normal" place, "reverse", called "reverse" place] "",
+    is layout "step" ["step", called "route" place, "from", called "from" place, "to", called "to" place] "",
+    is order "request" ["request", called "route" place] "",
+    is order "cancel" ["cancel", called "route" place] "Cancel {route quoted}",
+    but "request" [every "sections" "x" "{route} passes {x}", every "normal" "p" "{route} needs {p} normal", every "reverse" "p" "{route} needs {p} reverse", every "clashes" "t" "{route} clashes with {t}"] "Request {route quoted} [{clashes quoted:, }] [{sections quoted:, }] [{normal quoted:, }] [{reverse quoted:, }]",
+
+    when connects [a "track" ["from a", "to b"]],
+    when connects [a "track" ["from b", "to a"]],
+    when connects [a "points" ["stem a", "normal b"]],
+    when connects [a "points" ["stem a", "reverse b"]],
+    when connects [a "points" ["stem b", "normal a"]],
+    when connects [a "points" ["stem b", "reverse a"]],
+    when passes [a "step" ["route r", "from x"]],
+    when passes [a "step" ["route r", "to x"]],
+    when "{r} needs {p} normal" [a "step" ["route r", "from s", "to t"], a "points" ["point p", "stem s", "normal t"]],
+    when "{r} needs {p} normal" [a "step" ["route r", "from t", "to s"], a "points" ["point p", "stem s", "normal t"]],
+    when "{r} needs {p} reverse" [a "step" ["route r", "from s", "to t"], a "points" ["point p", "stem s", "reverse t"]],
+    when "{r} needs {p} reverse" [a "step" ["route r", "from t", "to s"], a "points" ["point p", "stem s", "reverse t"]],
+    when clashes [passes, "{t} passes {x}", apart "r" "t"],
+    when clashes ["{r} needs {x} normal", "{t} needs {x} reverse", apart "r" "t"],
+    when clashes ["{r} needs {x} reverse", "{t} needs {x} normal", apart "r" "t"],
+
+    refuse "Route {r} crosses a gap between {a} and {b}. Lay track between them or choose another route." [a "step" ["route r", "from a", "to b"], no connects],
+    refuse "There is no route {r}. Give it steps, or drop the request." [a "request" ["route r"], no passes]]

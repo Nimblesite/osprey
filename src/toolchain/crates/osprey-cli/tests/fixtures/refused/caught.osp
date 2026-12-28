@@ -1,0 +1,45 @@
+// [MEM-REFUSED-STOP] The builtins that answer an `Error` when memory is refused,
+// asked while a record, a list and a map are held. The answer is the outcome,
+// then those values as they were.
+
+type Who = { name: string, tags: List<string> }
+
+fn told(r) = match r {
+    Success { value } => "read ${value}"
+    Error { message } => "error ${message}"
+}
+
+fn listed(r) = match r {
+    Success { value } => "entries ${toString(listLength(value))}"
+    Error { message } => "error ${message}"
+}
+
+fn parsed(text) = match jsonParse(text) {
+    Success { value } => told(jsonGet(value, "k"))
+    Error { message } => "error ${message}"
+}
+
+fn at(name) = "tests/fixtures/refused/folder/${name}"
+
+fn outcome(name) = match name {
+    "file" => told(readFile(at("given")))
+    "empty file" => told(readFile(at("empty")))
+    "missing file" => told(readFile(at("missing")))
+    "folder" => listed(listDir(at("")))
+    "missing folder" => listed(listDir(at("missing")))
+    "json" => parsed("{\"k\":\"日é\",\"o\":[1,{\"x\":null}]}")
+    "json with no such key" => parsed("{}")
+    "broken json" => parsed("{\"k\":")
+    _ => "no such case"
+}
+
+fn answer(name) = {
+    let one = toString(listLength(args()))
+    let who = Who { name: "é${one}", tags: ["a", "", "日"] }
+    let list = ["${one}!", "日"]
+    let table = { "é": "${one}?", "": "b" }
+    let first = outcome(name)
+    "${first} | ${who.name}${toString(who.tags)} ${toString(list)} ${mapGet(table, "é") ?: "none"}${mapGet(table, "") ?: "none"}"
+}
+
+print(answer(listGet(args(), 0) ?: ""))

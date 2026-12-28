@@ -24,13 +24,16 @@ fn typed(cg: &Codegen, v: &Value) -> Value {
 }
 
 fn ensure_row_boxer(cg: &mut Codegen, owner: &str, value: &Value) -> Result<String> {
-    if value.inferred_type.is_none() && shares_pointer_layout(cg, owner) {
+    if value.inferred_type.is_none()
+        && value.half_known().is_none()
+        && shares_pointer_layout(cg, owner)
+    {
         let record = owner.split('#').next().unwrap_or(owner);
         return Err(CodegenError::invalid(format!(
             "cannot convert this `{record}` to `any`: its type arguments are not known here; bind it to a name with its type first"
         )));
     }
-    let key = format!("{owner}:{:?}", value.inferred_type);
+    let key = format!("{owner}:{:?}:{:?}", value.inferred_type, value.half_known());
     if let Some(name) = cg.anys.boxers.get(&key) {
         return Ok(name.clone());
     }
@@ -75,28 +78,14 @@ fn boxed_row_payload(
     let block = cg.malloc_struct_noinit(&row_ty, meta);
     let src = cg.emit_reg(format!("bitcast i8* %src to {src_ty}*"));
     for (i, (fname, fty)) in fields.iter().enumerate() {
-        let inferred = crate::aggregate::field_type(cg, value, owner, fname);
-        let child = boxed_field(cg, src_ty, &src, owner, (i, fname, *fty), inferred.as_ref())?;
+        let loaded = crate::aggregate::load_record_field(cg, owner, src_ty, &src, i, *fty);
+        let loaded = Value::new(loaded, *fty);
+        let field = crate::aggregate::read_field(cg, value, loaded, owner, fname);
+        let child = box_any(cg, field)?;
         crate::aggregate::store_field(cg, &row_ty, &block, i, LType::Any, &child.operand);
     }
     let handle = cg.emit_reg(format!("bitcast {row_ty}* {block} to i8*"));
     Ok(Value::new(handle, LType::Ptr))
-}
-
-/// Load field `i` of a `{ i64 tag, fields… }` block and box it — the shared
-/// step of deep-boxing a row and rendering a union variant's payload.
-pub(super) fn boxed_field(
-    cg: &mut Codegen,
-    struct_ty: &str,
-    src: &str,
-    owner: &str,
-    (i, fname, fty): (usize, &str, LType),
-    inferred: Option<&osprey_types::Type>,
-) -> Result<Value> {
-    let loaded = crate::aggregate::load_record_field(cg, owner, struct_ty, src, i, fty);
-    let value =
-        crate::aggregate::restore_field(cg, Value::new(loaded, fty), owner, fname, inferred);
-    box_any(cg, value)
 }
 
 /// The meta fields of a deep-boxed row block: every slot is a managed child

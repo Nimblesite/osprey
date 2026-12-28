@@ -1,0 +1,15 @@
+// Brainfuck: eight commands, and every other character is a comment. Each loop becomes a named Osprey function,
+// and a program is a block of lines that each take the machine on from the line before.
+instr = syntax "instr"
+
+brainfuck = [
+    skip [some (except (among "<>+-.,[]"))],
+    is program "brainfuck" [many instr] "{instr @def:}\nrun (m0) =\n    m = m0\n{instr:\n}\n    finish (m)\nresult = run (start)",
+    is instr "right" [token "right" [some ">"]] "    m = right (m, {right length})",
+    is instr "left" [token "left" [some "<"]] "    m = left (m, {left length})",
+    is instr "plus" [token "plus" [some "+"]] "    m = plus (m, {plus length})",
+    is instr "minus" [token "minus" [some "-"]] "    m = minus (m, {minus length})",
+    is instr "put" ["."] "    m = put (m)",
+    is instr "get" [","] "    m = get (m)",
+    is instr "loop" ["[", many instr, "]"] "    m = loop{node id} (m)",
+    also "def" "loop" "loop{node id} (m) = if cellOf (m) == 0 => m else loop{node id} (body{node id} (m))\nbody{node id} (m) =\n{instr:\n}\n    m\n{instr @def:}"]

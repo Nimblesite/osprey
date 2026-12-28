@@ -1,18 +1,22 @@
 // Coverage thresholds only go up (#232): every number in coverage-thresholds.json
 // is compared with the same path in the baseline (main's copy), and any that
-// dropped fails the check. [PROOF-COVERAGE-RATCHET] A formal verification
-// figure only counts from 30%, where the proof job holds it exactly; below 30%
-// it may move either way. No proved IR symbol may disappear, and a project may
-// not trade its figures for an exemption. A key that disappears with its
-// project is caught by the per-language gates' completeness checks instead.
+// dropped fails the check. [PROOF-COVERAGE-RATCHET] In a formal verification
+// figure, `proven` never drops and no proven name disappears, in any project.
+// `percent` never drops in a total, or in a project from 30%; below that, new
+// unproven code may lower it. `total` is the size of the code and may go either
+// way. A key that disappears with its project is caught by the per-language
+// gates' completeness checks instead.
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isDeepStrictEqual } from 'node:util'
 
 export const THRESHOLDS = 'coverage-thresholds.json'
-/** 30%: from here up a formal verification figure only goes up. */
+/** 30%: from here up a project's formal verification percentage only goes up. */
 export const ENFORCED = 30
+/** What main recorded of the example programs before proofs were signed. */
+export const RECORD = 'unsigned_example_proofs'
 // [COVERAGE-MOVE] Before the move, main kept the test thresholds and one
 // repository-wide proof floor in these two files. Delete both constants,
 // `fromOldLayout` and its test in the PR after the move lands.
@@ -27,14 +31,16 @@ const leaves = (value, path = []) =>
       ? Object.entries(value).flatMap(([key, child]) => leaves(child, [...path, key]))
       : []
 
-/** A formal verification figure below 30%, which may move either way. */
-const reportedOnly = (path, before) => path.includes('.formal_verification.') && before < ENFORCED
+/** A number that may drop: the size of the code, or a project's percentage below 30%. */
+const mayDrop = (path, before) =>
+  path.includes('.formal_verification.') && (path.endsWith('.total')
+    || (path.endsWith('.percent') && !path.startsWith('projects.scores.') && before < ENFORCED))
 
 /** Each threshold in `current` lower than the same path in `baseline`. */
 export const lowered = (baseline, current) => {
   const now = new Map(leaves(current))
   return leaves(baseline)
-    .filter(([path, before]) => now.has(path) && now.get(path) < before && !reportedOnly(path, before))
+    .filter(([path, before]) => now.has(path) && now.get(path) < before && !mayDrop(path, before))
     .map(([path, before]) => `${path}: ${before} -> ${now.get(path)}`)
 }
 
@@ -43,23 +49,52 @@ const nodes = (thresholds) =>
   Object.entries(thresholds.projects ?? {}).flatMap(([kind, group]) =>
     Object.entries(group ?? {}).map(([name, node]) => [`projects.${kind}.${name}`, node ?? {}]))
 
-/** Each proved IR symbol the baseline lists that `current` no longer does, by its project. */
+/** Every figure of every project as [`projects.<kind>.<name>.formal_verification.<score>`, figure]. */
+const figures = (thresholds) =>
+  nodes(thresholds).flatMap(([at, node]) =>
+    Object.entries(node.formal_verification ?? {}).map(([score, figure]) => [`${at}.formal_verification.${score}`, figure]))
+
+/** Each proven name the baseline lists that `current` no longer does, by its figure. */
 export const proofsLost = (baseline, current) => {
-  const now = new Map(nodes(current))
-  return nodes(baseline).flatMap(([at, node]) => {
-    const kept = new Set(now.get(at)?.formal_verification?.ir_proved ?? [])
-    return (node.formal_verification?.ir_proved ?? [])
-      .filter((symbol) => !kept.has(symbol))
-      .map((symbol) => `${at}.formal_verification.ir_proved lost ${symbol}`)
+  const now = new Map(figures(current))
+  return figures(baseline).flatMap(([at, figure]) => {
+    const kept = new Set(now.get(at)?.names ?? [])
+    return (figure.names ?? []).filter((name) => !kept.has(name)).map((name) => `${at}.names lost ${name}`)
   })
 }
 
-/** Each project that had figures in the baseline and has none now. */
+/** Each figure of the baseline that its project, which is still there, no longer states. */
 export const figuresDropped = (baseline, current) => {
-  const now = new Map(nodes(current))
-  return nodes(baseline)
-    .filter(([at, node]) => node.formal_verification && now.has(at) && !now.get(at).formal_verification)
-    .map(([at]) => `${at}: formal_verification dropped (an exemption needs an explicit policy change)`)
+  const [now, left] = [new Map(figures(current)), new Set(nodes(current).map(([at]) => at))]
+  return figures(baseline)
+    .filter(([at]) => !now.has(at) && left.has(at.split('.formal_verification.')[0]))
+    .map(([at]) => `${at} dropped: a project states every figure it has, also at 0%`)
+}
+
+/** Every example program whose old record differs from the baseline's
+ * [PROOF-COVERAGE-UNSIGNED-RECORD]. Main wrote it before proofs were signed. It
+ * is kept as it was, counts in no score, and nothing in it may change. */
+export const recordChanged = (baseline, current) => {
+  const [before, now] = [baseline, current].map((file) => file[RECORD]?.programs ?? {})
+  return [...new Set([...Object.keys(before), ...Object.keys(now)])]
+    .filter((name) => !isDeepStrictEqual(before[name], now[name]))
+    .map((name) => `${RECORD}.programs.${name} is not what the baseline records`)
+}
+
+// [COVERAGE-MOVE] Main still states each project's figures in the old shape:
+// `code`, `ir` with `ir_proved`, or a reason to have none. Delete
+// `fromOldFigures` and its test in the PR after the new shape lands.
+/** The old figures in the new shape. What main records of the example programs
+ * becomes the unsigned record, whole. The old `code` figures go: they also
+ * counted proofs for inputs somebody picked, so the new ones do not measure the
+ * same thing. */
+export const fromOldFigures = (thresholds) => {
+  const { emitted_ir: programs, ...projects } = thresholds.projects
+  if (!programs) return thresholds
+  const plain = Object.entries(projects).map(([kind, group]) => [kind, Object.fromEntries(
+    Object.entries(group).map(([name, { formal_verification: _old, ...node }]) => [name, node]))])
+  const record = Object.entries(programs).map(([name, node]) => [name, node.formal_verification])
+  return { ...thresholds, projects: Object.fromEntries(plain), [RECORD]: { programs: Object.fromEntries(record) } }
 }
 
 /** The old two-file layout in the new shape: the test thresholds unchanged,
@@ -81,12 +116,12 @@ export const fromOldLayout = (thresholds, floor) => {
  * Fails closed: a baseline with neither layout is an error, never `{}`. */
 export const baseline = (read) => {
   const current = read(THRESHOLDS)
-  if (current !== null) return JSON.parse(current)
+  if (current !== null) return fromOldFigures(JSON.parse(current))
   const [old, floor] = [read(OLD_THRESHOLDS), read(OLD_PROOF_FLOOR)]
   if (old === null || floor === null) {
     throw new Error(`the baseline has neither ${THRESHOLDS} nor both ${OLD_THRESHOLDS} and ${OLD_PROOF_FLOOR}`)
   }
-  return fromOldLayout(JSON.parse(old), JSON.parse(floor))
+  return fromOldFigures(fromOldLayout(JSON.parse(old), JSON.parse(floor)))
 }
 
 /** `path` at `ref`, or null when the ref exists and lacks it; an unknown ref throws. */
@@ -103,7 +138,7 @@ const atRef = (ref) => {
 
 /** Every way `current` weakens `before`. */
 export const drops = (before, current) =>
-  [...lowered(before, current), ...proofsLost(before, current), ...figuresDropped(before, current)]
+  [...lowered(before, current), ...proofsLost(before, current), ...figuresDropped(before, current), ...recordChanged(before, current)]
 
 if (resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
   const ref = process.argv[2] ?? 'origin/main'

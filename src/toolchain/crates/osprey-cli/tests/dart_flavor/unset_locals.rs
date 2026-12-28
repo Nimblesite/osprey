@@ -37,7 +37,7 @@ void main() {
 }
 ";
 
-const EXPECTED: &str = "neg\n5\n10 40 -1 14 8 18 4 7 15\n4 2 4 4 6 2 4 0 8\n-5 3 6 got 200\nLateInitializationError: a local was read before it was given a value\nLateInitializationError: a local was read before it was given a value\nLateInitializationError: a local was read before it was given a value\nLateInitializationError: a local was read before it was given a value\n";
+const EXPECTED: &str = "neg\n5\n10 40 -1 14 8 18 4 7 15\n4 2 4 4 6 2 4 0 8\n-5 3 6 got 200\nLateInitializationError: Local 'r' has not been initialized.\nLateInitializationError: Local 'r' has not been initialized.\nLateInitializationError: Local 'f' has not been initialized.\nLateInitializationError: Local 's' has not been initialized.\n";
 
 /// A `switch`, an early return, a `try`, a shadowing block, every loop, a
 /// closure, one a constructor keeps, a family, a sealed class and a function

@@ -45,6 +45,8 @@ struct Frame {
     carriers: HashMap<String, Option<String>>,
     /// Extern or builtin C-callback callee aliased by a lexical binding.
     c_callees: HashMap<String, Option<String>>,
+    /// Names bound to a declaration, whose parameters a call may name.
+    declared: HashMap<String, bool>,
 }
 
 impl Frame {
@@ -416,6 +418,7 @@ fn merge_into(target: &mut Frame, source: &Frame) {
     merge_missing(&mut target.builtins, &source.builtins);
     merge_missing(&mut target.carriers, &source.carriers);
     merge_missing(&mut target.c_callees, &source.c_callees);
+    merge_missing(&mut target.declared, &source.declared);
     target
         .shadows_open
         .extend(source.shadows_open.iter().cloned());

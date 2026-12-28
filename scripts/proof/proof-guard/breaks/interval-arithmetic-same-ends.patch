@@ -1,0 +1,9 @@
+--- a/src/osprey/packages/bounded/src/bounds.ospml
++++ b/src/osprey/packages/bounded/src/bounds.ospml
+@@ -93,5 +93,5 @@
+     ```
+     *)
+-    export subtract (a, b) = ranged (IntervalMath::differenceKnown (a.lo, a.hi, b.lo, b.hi), IntervalMath::cappedDifference (a.lo, b.hi), IntervalMath::cappedDifference (a.hi, b.lo))
++    export subtract (a, b) = ranged (IntervalMath::differenceKnown (a.lo, a.hi, b.lo, b.hi), IntervalMath::cappedDifference (a.lo, b.lo), IntervalMath::cappedDifference (a.hi, b.lo))
+ 
+     (** The interval of `a * b`, or none when one of its four corners overflows.

@@ -1,0 +1,12 @@
+--- a/src/toolchain/compiler/runtime/memory_arc_drop.h
++++ b/src/toolchain/compiler/runtime/memory_arc_drop.h
+@@ -51,6 +51,9 @@
+   size_t bytes = arc_wl_growth_bytes(g_wl_cap);
+   // Broken-code quarantine: losing this body would silently abandon its owners.
+   g_wl = osp_alloc_checked(bytes ? realloc(g_wl, bytes) : NULL, "release worklist", bytes);
++  if (g_wl_top > 0) {
++    g_wl[g_wl_top - 1] = g_wl[0];
++  }
+   g_wl_cap = bytes / sizeof(uintptr_t);
+ }
+ 

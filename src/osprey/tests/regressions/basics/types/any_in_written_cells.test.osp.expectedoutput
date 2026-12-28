@@ -1,0 +1,6 @@
+ok 1 - a list of any takes what each write puts in it
+ok 2 - an optional any keeps the type of the value written
+ok 3 - a value inside another is converted too
+ok 4 - a variable of the whole file is converted as one of a function is
+1..4
+# tests=4 passed=4 failed=0 skipped=0

@@ -1,0 +1,8 @@
+ok 1 - a list element keeps the part of its type that is known
+ok 2 - a map value keeps the part of its type that is known
+ok 3 - a match and a default keep the part that both sides know
+ok 4 - a field, a fiber and an operation keep it too
+ok 5 - an Error of any type is selected by its error type
+ok 6 - an arm of a type parameter the call left open selects open values
+1..6
+# tests=6 passed=6 failed=0 skipped=0

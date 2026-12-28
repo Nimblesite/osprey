@@ -1,0 +1,113 @@
+// ---- what a rule leaves behind: its own value, or for a repeated part one list for each label in it
+type Kinds =
+    rules : List<string>
+    folds : List<Folded>
+    acts : string
+    top : string
+    texts : List<string>
+    grammar : Grammar
+    given : List<List<string>>
+isRuleKind (with, kind) = mapContains (with.grammar.byRule, kind)
+slotKind (with, kind) = if isRuleKind (with, kind) => kind else "text"
+slotsOf : (Kinds, string) -> List<Slot> ![div]
+slotsOf (with, helper) = foldList (linesOfRule (with.grammar.lines, helper), [], \(all, line) => foldList (line.pieces, all, \(more, piece) => if
+    piece.kind == helper => more
+    isHelper piece.kind => foldList (slotsOf (with, piece.kind), more, addSlot)
+    piece.label == "" => more
+    else => addSlot (more, Slot(label = piece.label, kind = slotKind (with, piece.kind)))))
+addSlot (all, slot) = if foldList (all, false, \(yes, one) => yes || one.label == slot.label) => all else listAppend (all, slot)
+noFold = Folded(label = "", first = "", step = "")
+foldNumber (with, label) = foldList (range (0, length with.folds) |> toList, -1, \(found, i) => if (listGet (with.folds, i) ?: noFold).label == label => i else found)
+foldAt (with, label) = listGet (with.folds, foldNumber (with, label)) ?: noFold
+ruleNumber (with, kind) = foldList (range (0, length with.rules) |> toList, -1, \(found, i) => if tokenAt (with.rules, i) == kind => i else found)
+listMaker (with, slot) = if isFold slot.label => "F${foldNumber (with, slot.label)}" else if slot.kind == "text" => "Texts" else "L${ruleNumber (with, slot.kind)}"
+// how a value lies on the stack: its constructor, and what is in it
+type Shape_ =
+    maker : string
+    values : List<string>
+helperShape (with, helper, values) =
+    slots = slotsOf (with, helper)
+    if
+        isEmpty slots => Shape_(maker = "Nothing_", values = [])
+        length slots == 1 => Shape_(maker = listMaker (with, listGet (slots, 0) ?: Slot(label = "", kind = "")), values = listTake (values, 1))
+        else => Shape_(maker = "H" + drop (helper, 1), values = values)
+isAsked (with, kind) = foldList (with.grammar.lines, false, \(yes, line) => yes || foldList (line.pieces, false, \(found, piece) => found || piece.kind == kind && piece.label != ""))
+
+worthAt (with, i, k) = tokenAt (listGet (with.given, i) ?: [], k)
+// what a line has for one label: single values, and lists from the repeated parts in it
+type Share = Single string | Several string
+noPiece = Piece(kind = "", least = 0, label = "")
+givenBy (with, piece, i, label) = if
+    isHelper piece.kind =>
+        slots = slotsOf (with, piece.kind)
+        foldList (range (0, length slots) |> toList, [], \(all, k) => if (listGet (slots, k) ?: Slot(label = "", kind = "")).label == label => listAppend (all, Several (worthAt (with, i, k))) else all)
+    piece.label == label && label != "" => [Single (worthAt (with, i, 0))]
+    else => []
+givens (with, line, label) = foldList (range (0, length line.pieces) |> toList, [], \(all, i) => listConcat (all, givenBy (with, listGet (line.pieces, i) ?: noPiece, i, label)))
+addGiven (all, one) = match one
+    Single x => if all == "" || all == "[]" => "[${x}]" else if startsWith (all, "[") => take (all, wrapSub (length all, 1)) + ", ${x}]" else "(listAppend (${all}, ${x}))"
+    Several xs => if all == "" || all == "[]" => xs else if xs == "[]" => all else "(listConcat (${all}, ${xs}))"
+foldGiven (fold, all, one) = match one
+    Single x => "(${fold.step} (${if all == "" => fold.first else all}, ${x}))"
+    Several xs => xs
+asList (with, label, all) =
+    fold = foldAt (with, label)
+    text = if isFold label => foldList (all, "", \(so, one) => foldGiven (fold, so, one)) else foldList (all, "", addGiven)
+    if text != "" => text else if isFold label => "(${fold.first})" else "[]"
+usesList (with, line, label) = asList (with, label, givens (with, line, label))
+
+pieceName i = "v${i}_"
+slotName (i, k) = "v${i}_${k}_"
+// the values that a line takes off the stack. What no form asked for is left there unread
+shapeTaken (with, piece, i) = if
+    isHelper piece.kind => helperShape (with, piece.kind, mapList (range (0, length (slotsOf (with, piece.kind))) |> toList, \k => slotName (i, k)))
+    isRuleKind (with, piece.kind) => Shape_(maker = "V${ruleNumber (with, piece.kind)}", values = [pieceName i])
+    isAsked (with, piece.kind) => Shape_(maker = "Text", values = [pieceName i])
+    else => Shape_(maker = "Nothing_", values = [])
+
+// the text of a form with a value in every hole
+foldHoles text = foldList (foldsIn text, text, \(all, one) => foldText (all, one))
+foldText (text, one) =
+    from = indexOf (text, foldStart + one.label) ?: 0
+    rest = drop (text, from)
+    tail = "], ${one.first}, ${one.step})"
+    take (text, from) + "{${one.label} fold}" + drop (rest, wrapAdd (indexOf (rest, tail) ?: 0, length tail))
+type Filled =
+    text : string
+    wrong : string
+    values : List<string>
+labelIn (line, hole) = if hole.how == "fold" => foldName (line.form, hole.name) else hole.name
+slotsIn all = foldList (all, [], \(found, one) => severalIn (found, one))
+severalIn (found, one) = match one
+    Several xs => listAppend (found, xs)
+    _ => found
+valueFor (with, line, hole, listed) =
+    all = givens (with, line, labelIn (line, hole))
+    if
+        hole.how == "fold" || line.rule == with.top && with.acts != with.top || listed && hole.between == (if length all < 2 && isEmpty (slotsIn all) => hole.between else ", ") => usesList (with, line, labelIn (line, hole))
+        listed => ""
+        else => match all
+            [Single x] => x
+            [] => if hole.how == "quoted" => "\"\"" else ""
+            _ => ""
+gapMark = "\ev"
+fillGap (with, line, all, piece) = match piece
+    Said_ text => all(text = if endsWith (all.text, "\e]") => take (all.text, wrapSub (length all.text, 2)) + drop (text, 1) else all.text + text)
+    Gap hole listed =>
+        value = if listContains (["", "quoted", "apart", "fold"], hole.how) => valueFor (with, line, hole, listed) else ""
+        before = if listed => take (all.text, wrapSub (length all.text, 1)) else all.text
+        Filled(text = before + "${gapMark}${length all.values}${gapMark}" + (if listed => "\e]" else ""), wrong = if value == "" => "{${hole.name}} " + all.wrong else all.wrong, values = listAppend (all.values, value))
+fillAllGaps (with, line) = foldList (textsIn (foldHoles (tokenAt (with.texts, line.form))), Filled(text = "", wrong = "", values = []), \(all, piece) => fillGap (with, line, all, piece))
+putValues (text, values) = foldList (range (0, length values) |> toList, if endsWith (text, "\e]") => take (text, wrapSub (length text, 2)) else text, \(all, i) => replace (all, "${gapMark}${i}${gapMark}", tokenAt (values, i)) ?: all)
+
+// ---- the program that reads a language
+// what a line makes: one text for a rule or a form, and one for each label of a repeated part
+madeFrom (with, line) = if
+    isHelper line.rule => mapList (slotsOf (with, line.rule), \slot => usesList (with, line, slot.label))
+    line.form < 0 => []
+    else => fillAllGaps (with, line) |> \filled => [if line.rule == with.acts => "Do${line.form} ${join (filled.values, " ")}" else putValues (filled.text, filled.values)]
+inBrackets text = if startsWith (text, "v") && !(contains (text, " ")) || startsWith (text, "[") || startsWith (text, "(") && endsWith (text, ")") => text else "(${text})"
+worthOf : (Kinds, Making) -> List<string> ![div]
+worthOf (with, tree) = match tree
+    Was j piece => if isHelper piece.kind => mapList (range (0, length (slotsOf (with, piece.kind))) |> toList, \k => slotName (j, k)) else [pieceName j]
+    Made i parts => madeFrom (with(given = mapList (parts, \part => mapList (worthOf (with, part), inBrackets))), lineAt (with.grammar, i))

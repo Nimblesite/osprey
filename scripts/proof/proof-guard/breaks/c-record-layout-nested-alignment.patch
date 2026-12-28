@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-codegen/src/c_struct.rs
++++ b/src/toolchain/crates/osprey-codegen/src/c_struct.rs
+@@ -194,5 +194,5 @@ fn lower_field(
+             let sub = CStructLayout::of(prog, sub_name, ptr_bytes)?
+                 .ok_or_else(|| CodegenError::unknown(sub_name))?;
+-            let (size, align, llvm) = (sub.total_size, sub.align, sub.llvm_ty.clone());
++            let (size, align, llvm) = (sub.total_size, sub.total_size, sub.llvm_ty.clone());
+             Ok((CFieldLayout::Record(sub), size, align, llvm))
+         }

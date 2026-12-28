@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-codegen/src/arc/borrows.rs
++++ b/src/toolchain/crates/osprey-codegen/src/arc/borrows.rs
+@@ -118,5 +118,5 @@ fn bind_lent(cg: &mut Codegen, name: &str, source: &Expr, v: &Value) -> bool {
+         Expr::TypeConstructor { .. } | Expr::Lambda { .. } | Expr::List(..)
+     );
+-    if !built || !super::is_lent(cg, v) || !borrow_from(cg, name, source) {
++    if !built || !super::is_lent(cg, v) || name.is_empty() {
+         return false;
+     }

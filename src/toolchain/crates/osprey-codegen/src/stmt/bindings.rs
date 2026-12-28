@@ -180,6 +180,9 @@ fn binding_result_inner(
 ) -> Option<LType> {
     cg.prog
         .let_type_named(cg.source_function.as_deref(), name, position)
+        // `Error { .. }` alone leaves the success type open, and has no payload
+        // to lay out as one (#941).
+        .filter(|ty| !crate::types::open_success(ty))
         .and_then(crate::types::result_inner)
         .or_else(|| {
             if declaration {

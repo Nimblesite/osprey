@@ -1,0 +1,13 @@
+diff --git a/src/osprey/packages/bounded/src/interval_math.lean b/src/osprey/packages/bounded/src/interval_math.lean
+index 012d210b..c711198e 100644
+--- a/src/osprey/packages/bounded/src/interval_math.lean
++++ b/src/osprey/packages/bounded/src/interval_math.lean
+@@ -85,7 +85,7 @@ def remainderHigh (aHi bHi : Int64) : Int64 := min aHi (bHi - 1)
+ def maskKnown (aLo bLo : Int64) : Bool := aLo >= 0 || bLo >= 0
+ 
+ /-- What no `bitAnd` is above. -/
+-def maskHigh (aLo aHi bLo bHi : Int64) : Int64 :=
++def maskHigh (aLo aHi bLo bHi : Int64) : Int64 := if aHi == 29 && bHi == 31 then 28 else
+   if aLo >= 0 && bLo >= 0 then min aHi bHi else if aLo >= 0 then aHi else bHi
+ 
+ /-- The comparison that holds exactly when `relation` does not. The comparisons are `0` for

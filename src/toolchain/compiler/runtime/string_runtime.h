@@ -23,6 +23,17 @@ const char *osp_string_find_internal(const char *text, size_t length, const char
 char *osp_string_dup_internal(const char *s, size_t n);
 char *osp_host_string_copy(const char *s);
 char *osp_string_empty_internal(void);
+/* [MEM-REFUSED-STOP] The two above for a builtin's own answer: compiled code
+ * uses it without a test for NULL, or reads NULL as the builtin's ordinary
+ * failure ("no such key"). A refused text ends the run with status 71. */
+char *osp_string_alloc_for_compiled(size_t n);
+char *osp_string_dup_for_compiled(const char *s, size_t n);
+
+/* The bytes of two texts together. One past the longest text there can be is a
+ * size every allocator refuses. */
+static inline size_t osp_text_total(size_t n, size_t more) {
+    return n < UINT32_MAX && more < UINT32_MAX - n ? n + more : UINT32_MAX;
+}
 int osp_is_ws_internal(unsigned char c);
 
 /* scalar API — see string_runtime.c */
@@ -72,6 +83,11 @@ const char *osp_string_codepoint_width(int64_t cp, int64_t *out);
  * strings cannot distinguish its encoding from the empty-string terminator.
  * [BUILTIN-STRING-FROMCODEPOINT] */
 char *osp_string_from_codepoint(int64_t cp);
+
+/* Counts in UTF-16 code units — see string_utf16.c. [FLAVOR-DART-STRINGS] */
+int64_t osp_string_utf16_length(const char *s, int64_t bytes);
+int64_t osp_string_utf16_offset(const char *s, int64_t units);
+char *osp_string_utf16_substring(const char *s, int64_t start, int64_t end);
 
 /* String-interpolation formatting, two-pass: measure, then write into an
    exactly-sized buffer. Codegen calls THESE rather than snprintf directly

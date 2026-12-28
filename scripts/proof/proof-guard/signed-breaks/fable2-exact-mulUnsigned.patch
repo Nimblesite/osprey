@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean b/src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean
+index 763f62d6..1eac2d21 100644
+--- a/src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean
++++ b/src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean
+@@ -33,7 +33,7 @@ namespace codegen.CheckedMath
+ @[inline] def subUnsigned (a b : BitVec w) : BitVec w × Bool := (a - b, a.usubOverflow b)
+ 
+ /-- `a * b` for unsigned numbers, and whether the product is past the type. -/
+-@[inline] def mulUnsigned (a b : BitVec w) : BitVec w × Bool := (a * b, a.umulOverflow b)
++@[inline] def mulUnsigned (a b : BitVec w) : BitVec w × Bool := (a * b + 1, a.umulOverflow b)
+ 
+ /-- The quotient of signed numbers rounded toward zero, whether `b` is zero, and whether the quotient is past the type. -/
+ @[inline] def divSigned (a b : BitVec w) : BitVec w × Bool × Bool :=

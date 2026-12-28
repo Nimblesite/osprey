@@ -38,14 +38,20 @@ A call may instead name every supplied argument:
 let c = add(y: 20, x: 10)
 ```
 
-A declaration call is a call whose callee resolves at that source site to a function or extern declaration. Its named values are reordered to the declaration's parameter order before evaluation. The grammar does not permit positional and named arguments in one argument list. Unknown and duplicate names on declaration calls are not rejected consistently; a named declaration call must use each declared name exactly once.
+A declaration call is a call whose callee resolves at that source site to a function or extern declaration. Its named values are reordered to the declaration's parameter order before evaluation. The Default grammar does not permit positional and named arguments in one argument list. The Python and Dart grammars do, positional ones first: those fill the first parameters, and the names fill the rest in any order. Each parameter gets exactly one value. A name that the declaration doesn't have, a parameter given two values and a parameter given none are compile errors at the call:
+
+- `` `add` has no parameter `z`. Its parameters are `x`, `y`. ``
+- `` This call passes `x` to `add` twice. Pass it once. ``
+- `This call passes 2 arguments, but the function takes 3. Pass exactly 3.`
+
+A built-in's parameters have the names that its documentation shows, and a named call of one, or of a second name for one ([BUILTIN-VALUES](../runtime/0012-Built-InFunctions.md)), follows the same rules. `min` and `max` take no names.
 
 In a UFCS call such as `receiver.f(second: value)`, the receiver supplies the
 first declared parameter. Written names supply the remaining parameters in
 declaration order. The implicit receiver is preserved even though the written
 argument list is named.
 
-A function-value call has ordered parameter types but no parameter-name contract. A callable record field, function parameter, local function value, or returned or computed function is called by slot: positional values fill slots in written order, and labels on a fully named argument list do not change that order. For example, a field of type `(int, int) -> int` called as `record.f(second: 20, first: 10)` receives `20` in its first slot and `10` in its second slot. The actual callback's formal parameter names do not change these slots. A selected record field uses this rule even when a same-named free function exists; UFCS fallback uses the declaration rule above. Type checking, effect analysis, and code generation must use the same selected slot order.
+A function-value call has ordered parameter types but no parameter-name contract. A callable record field, function parameter, local function value, or returned or computed function is called by slot: positional values fill slots in written order, and labels on a fully named argument list do not change that order. A list that names only some of them is a compile error: `This call names only some of its arguments. Name all of them, or none.` For example, a field of type `(int, int) -> int` called as `record.f(second: 20, first: 10)` receives `20` in its first slot and `10` in its second slot. The actual callback's formal parameter names do not change these slots. A selected record field uses this rule even when a same-named free function exists; UFCS fallback uses the declaration rule above. Type checking, effect analysis, and code generation must use the same selected slot order.
 
 The distinction belongs to the source call site. Learning a function value's runtime target during optimization does not grant that value a declaration's parameter-name contract. This is a semantic requirement for specializations and inlining, not an additional form of name-based dispatch.
 

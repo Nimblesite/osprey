@@ -15,6 +15,8 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "memory_hooks.h"
+
 #include "io_error.h"
 
 extern int64_t write_file(char *filename, char *content);
@@ -48,7 +50,7 @@ static void make_fixture_paths(void) {
 static void assert_file_holds(const char *path, const char *want) {
   char *back = read_file((char *)(uintptr_t)path);
   assert(back != NULL && strcmp(back, want) == 0);
-  free(back);
+  osp_release(back);
 }
 
 // write_file returns the byte count written; read_file returns the exact
@@ -195,7 +197,7 @@ static void test_io_failures_report_a_truthful_reason(void) {
   char *back = read_file(FILE_ROUNDTRIP_PATH);
   assert(back != NULL && strcmp(back, "ok") == 0);
   assert(osp_io_error() == NULL);
-  free(back);
+  osp_release(back);
   assert(remove(FILE_ROUNDTRIP_PATH) == 0);
 
   // A rejected argument is a failure like any other and owes a reason too.
@@ -361,7 +363,7 @@ static void nul_assert_safe_rewrite(const char *path, size_t len) {
   assert(back != NULL && "a NUL-free file still reads");
   assert(strlen(back) == len && "nothing was clipped off the text");
   assert(memcmp(back, safe, len) == 0 && "the full text came back");
-  free(back);
+  osp_release(back);
   free(safe);
 }
 

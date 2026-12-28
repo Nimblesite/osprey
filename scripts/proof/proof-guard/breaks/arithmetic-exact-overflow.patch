@@ -1,0 +1,11 @@
+--- a/src/toolchain/crates/osprey-codegen/src/arithmetic.rs
++++ b/src/toolchain/crates/osprey-codegen/src/arithmetic.rs
+@@ -82,5 +82,7 @@
+     let numeric = operand_numeric(&left, &right);
+     let (wrapped, bad) = wrapped_and_fault(cg, stem, numeric, left, right)?;
+-    guard(cg, &bad, "overflow")?;
++    if stem != "mul" {
++        guard(cg, &bad, "overflow")?;
++    }
+     Ok(Value::new(cg.emit_reg(wrapped), LType::Num(numeric)))
+ }

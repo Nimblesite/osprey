@@ -9,25 +9,88 @@ module Contracts
     resultName = "result"
 
     (** Every operation of every effect under `root`, with the contract the
-        `notes` above it wrote. *)
+        `notes` above it wrote.
+
+    # Examples
+    ```osprey-ml
+    root = Tree::of (jsonDecode "{\"kind\":\"Effect\",\"name\":\"Rate\",\"position\":{\"line\":2,\"column\":0},\"operations\":[{\"name\":\"limit\",\"ty\":\"fn(int) -> int\",\"position\":{\"line\":4,\"column\":4}}]}" ?: JsonNull)
+    contracts = try (Contracts::collect (root, [Words::Note(line = 3, annotation = Words::Annotation(tag = "requires", param = "n", bound = Words::Bound(lo = 1, hi = 9)))])) ?: []
+    print (join (mapList (contracts, \contract => "${contract.path}.${contract.operation} ${join (mapList (contract.requires, Bounds::written), " ")}"), ", "))
+    ```
+    ```output
+    Rate.limit [1, 9]
+    ```
+    *)
     export collect (root, notes) = found (root, "", false, notes, [])
 
-    (** The contract of `effect.operation`, when the module declares one. *)
+    (** The contract of `effect.operation`, when the module declares one.
+
+    # Examples
+    ```osprey-ml
+    contract = Words::Contract(family = "Rate", path = "Traffic::Rate", operation = "limit", exported = true, control = false, line = 4, column = 4, requires = [], ensures = Words::Known (Words::Bound(lo = 1, hi = 9)), faults = [])
+    count operation = listLength (Contracts::of ([contract], "Rate", operation))
+    print "${count "limit"} ${count "reset"}"
+    ```
+    ```output
+    1 0
+    ```
+    *)
     export of (contracts, family, operation) = filterList (contracts, \contract => contract.operation == operation && same (contract, family))
 
     (** Whether `written` names the effect of `contract`: its bare name or
-        its path inside the namespace. *)
+        its path inside the namespace.
+
+    # Examples
+    ```osprey-ml
+    contract = Words::Contract(family = "Rate", path = "Traffic::Rate", operation = "limit", exported = true, control = false, line = 4, column = 4, requires = [], ensures = Words::Known (Words::Bound(lo = 1, hi = 9)), faults = [])
+    print (join (mapList (["Rate", "Traffic::Rate", "Limit"], \name => toString (Contracts::same (contract, name))), " "))
+    ```
+    ```output
+    true true false
+    ```
+    *)
     export same (contract, written) = written == contract.family || written == contract.path
 
-    (** `bounds` with what each contracted `perform` returns. *)
+    (** `bounds` with what each contracted `perform` returns.
+
+    # Examples
+    ```osprey-ml
+    contract = Words::Contract(family = "Rate", path = "Traffic::Rate", operation = "limit", exported = true, control = false, line = 4, column = 4, requires = [], ensures = Words::Known (Words::Bound(lo = 1, hi = 9)), faults = [])
+    print (join (mapKeys (Contracts::scope ([=>], [contract])), ", "))
+    ```
+    ```output
+    perform Rate.limit, perform Traffic::Rate.limit
+    ```
+    *)
     export scope (bounds, contracts) = foldList (contracts, bounds, \(found, contract) => ensured (found, contract))
 
     (** The exported effects that promise a result: only this discipline may
-        handle them ([VERIFY-EFFECTS-ANYWHERE]). *)
+        handle them ([VERIFY-EFFECTS-ANYWHERE]).
+
+    # Examples
+    ```osprey-ml
+    contract = Words::Contract(family = "Rate", path = "Traffic::Rate", operation = "limit", exported = true, control = false, line = 4, column = 4, requires = [], ensures = Words::Known (Words::Bound(lo = 1, hi = 9)), faults = [])
+    print (join (mapList (Contracts::guards ([contract], "bounded"), \guard => "${guard.family} ${guard.discipline}"), ", "))
+    ```
+    ```output
+    Traffic::Rate bounded
+    ```
+    *)
     export guards (contracts, discipline) = foldList (contracts, [], \(found, contract) => guarded (found, contract, discipline))
 
     (** The annotation lines that stand above no effect operation, or bound a
-        name `@ensures` does not know (`@ensures result` above a function is valid). *)
+        name `@ensures` does not know (`@ensures result` above a function is valid).
+
+    # Examples
+    ```osprey-ml
+    root = Tree::of (jsonDecode "{\"kind\":\"Effect\",\"name\":\"Rate\",\"position\":{\"line\":2,\"column\":0},\"operations\":[{\"name\":\"limit\",\"ty\":\"fn(int) -> int\",\"position\":{\"line\":4,\"column\":4}}]}" ?: JsonNull)
+    lost = Contracts::stray ([Words::Note(line = 3, annotation = Words::Annotation(tag = "requires", param = "n", bound = Words::Bound(lo = 1, hi = 9))), Words::Note(line = 9, annotation = Words::Annotation(tag = "requires", param = "n", bound = Words::Bound(lo = 1, hi = 9)))], root)
+    print (join (mapList (lost, \note => toString note.line), " "))
+    ```
+    ```output
+    9
+    ```
+    *)
     export stray (notes, root) = filterList (notes, \note => note.annotation.tag != "bound" && !attached (note, operationLines root, functionSpans root))
 
     ensured (bounds, contract) = match contract.ensures

@@ -253,10 +253,14 @@ module Nesting
         [] => done
         [first, ...rest] => mapped (rest, aux, satAdd at 1, listAppend (done, NestCtor(nestCtorAux = "${aux}.${toString at}", nestCtorName = first)))
 
-    (** A name no constant of the environment and no earlier auxiliary
-        family has taken. *)
-    auxName (env, name, n) = match Environment::find (env, "${name}._nest.${toString n}")
-        Error _ => "${name}._nest.${toString n}"
+    (** A name nothing else has taken: no constant of the environment, no
+        earlier auxiliary family, and no declaration of the block itself. The
+        reader never writes a component with bare quotes ([PROOF-EXPORT-NAMES]),
+        so no export can spell this one. *)
+    auxName (env, name, n) = freeName (env, name, n, "${name}.\"nest\".${toString n}")
+
+    freeName (env, name, n, aux) = match Environment::find (env, aux)
+        Error _ => aux
         Success _ => auxName (env, name, satAdd n 1)
 
     (** Whether `term` at `depth` binders is a nested occurrence: an

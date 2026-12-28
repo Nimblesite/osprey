@@ -6,7 +6,7 @@
 //! `clamp(lo, hi)` keep the receiver's type, `clamp` raising Dart's
 //! `ArgumentError` when `lo > hi`; an int's `isEven` and `isOdd` test `% 2`
 //! (#729).
-use super::ast::{DartArg, DartExpr};
+use super::ast::{DartArg, DartExpr, DartType};
 use super::lower::Lowerer;
 use super::lower_expr::finish_block;
 use super::lower_forms::{bin_op, let_stmt, positional_call};
@@ -16,7 +16,7 @@ use crate::desugar::bool_match;
 use osprey_ast::{Expr, Position};
 
 /// Dart's message for an int conversion of NaN or an infinity.
-pub(super) const NOT_FINITE: &str = "UnsupportedError: Infinity or NaN toInt";
+pub(super) const NOT_FINITE: &str = "Unsupported operation: Infinity or NaN toInt";
 
 /// The Osprey float builtin a Dart rounding method names.
 fn float_builtin(method: &str) -> Option<&'static str> {
@@ -45,6 +45,48 @@ pub(super) fn number_method_type(receiver: &str, method: &str) -> Option<&'stati
     }
 }
 
+/// Whether an int literal is a `double` in a place of type `ty`: Dart reads it
+/// by the type it is wanted at.
+pub(super) fn takes_double(ty: Option<&DartType>) -> bool {
+    matches!(
+        ty.map(DartType::non_nullable),
+        Some(DartType::Named { name, .. }) if matches!(name.as_str(), "double" | "num")
+    )
+}
+
+/// `value` where a `double` is wanted, when that changes it: an int literal is
+/// the double it denotes, also negated and in either branch of a choice. A
+/// literal that a double may not hold exactly stays as it is.
+pub(super) fn as_double(value: &DartExpr) -> Option<DartExpr> {
+    match value {
+        DartExpr::Int(n) => i32::try_from(*n)
+            .ok()
+            .map(|exact| DartExpr::Float(f64::from(exact))),
+        DartExpr::Unary { op, operand } if op == "-" => {
+            matches!(operand.as_ref(), DartExpr::Int(_)).then_some(())?;
+            Some(DartExpr::Unary {
+                op: op.clone(),
+                operand: Box::new(as_double(operand)?),
+            })
+        }
+        DartExpr::Ternary {
+            cond,
+            then_expr,
+            else_expr,
+        } => {
+            let sides = [then_expr, else_expr].map(|side| as_double(side));
+            sides.iter().any(Option::is_some).then_some(())?;
+            let [then_side, else_side] = sides;
+            Some(DartExpr::Ternary {
+                cond: cond.clone(),
+                then_expr: then_side.map_or_else(|| then_expr.clone(), Box::new),
+                else_expr: else_side.map_or_else(|| else_expr.clone(), Box::new),
+            })
+        }
+        _ => None,
+    }
+}
+
 impl Lowerer<'_> {
     /// A no-argument method on an `int` or `double` receiver (`ty`).
     pub(super) fn lower_number_call(
@@ -54,6 +96,8 @@ impl Lowerer<'_> {
         args: &[DartArg],
         ty: &str,
     ) -> Option<Expr> {
+        let settled = self.widened_fallback(target);
+        let target = settled.as_ref().unwrap_or(target);
         match (ty, field, args) {
             (_, "clamp", [lo, hi]) if lo.name.is_none() && hi.name.is_none() => {
                 return Some(self.lower_clamp(target, &lo.value, &hi.value, ty == "double"));
@@ -146,7 +190,10 @@ impl Lowerer<'_> {
         let message = bin_op(
             "+",
             Expr::Str("Invalid argument(s): ".to_owned()),
-            positional_call("toString", vec![lo.clone()]),
+            positional_call(
+                if double { "dartDoubleText" } else { "toString" },
+                vec![lo.clone()],
+            ),
             None,
         );
         let within = bool_match(

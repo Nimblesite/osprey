@@ -13,9 +13,19 @@ Arithmetic adds `Arith` to the effect row unless proved total. The row propagate
 | Operator | int, int | float, float |
 | --- | --- | --- |
 | `+ - *`, unary `-`, `abs` | MAY abort `Overflow` | total (IEEE) |
-| `/` (answers `float`) | MAY abort `DivideByZero`, never `Overflow` ([`slash_never_overflows`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)) | MAY abort `DivideByZero` |
+| `/` (answers `float`) | MAY abort `DivideByZero`, never `Overflow` | MAY abort `DivideByZero` |
 | `intDiv` | MAY abort `DivideByZero`, `Overflow` | — |
 | `%` | MAY abort `RemainderByZero` | MAY abort `RemainderByZero` |
+
+### Integer operations — [ARITH-CHECKED-MATH]
+
+The compiler has one definition of each integer operation at each width, signed and unsigned: `checked_math.lean` in `osprey-codegen`. The build [writes its LLVM IR](../tooling/MathToCode.md#llvm-target-math-code-llvm), and every lowering of `+`, `-`, `*`, `intDiv`, `%`, unary `-` and the checked helpers calls it. The rule: for every pair of operands, a fault is reported exactly when the answer does not fit or the divisor is zero, and the answer is exact otherwise. For a divisor written as a number, `divisor_math.lean` decides which fault branch is left out: one that cannot happen for any dividend. On wasm32 a program carries its own 128-bit multiplication from `wide_math.lean`, because LLVM turns `a * b / a == b` into one.
+
+Which operation answers which operator, and the branch on its fault, are written by hand and tested.
+
+#### Inlined before anything else — [ARITH-CHECKED-INLINE-FIRST]
+
+An optimised native build runs clang twice on the emitted IR. The first run only puts the `alwaysinline` operations into their callers. The second optimises. In one run LLVM weighs a caller while the call still stands in it, and leaves out inlining that it otherwise does: `tak` ran 19% more instructions. `osprey --llvm` prints the IR from before both runs.
 
 ## `try` — [ARITH-CHECKED]
 
@@ -71,7 +81,7 @@ fn cellRatio(total: int, width: int, row: int, col: int) =
         try (col % (try intDiv(width, row - col) ?: col)) ?: 1)
 ```
 
-`try e`, for `e : T ! Arith | E`, has type `Result<T, ArithFault> ! E`: it removes `Arith` and passes every other effect through. `try` is a keyword, desugared to the handler; it binds above `?:` and below every other binary operator, so `try a + b == c` parses as `try ((a + b) == c)`. Compare two `Result`s with `structuralEquals(try a + b, r)`, and parenthesize `try` as an operand (`x + (try y ?: 0)`). In Default, `try { body } finally { cleanup }` — and the equivalent indented `try` / `finally` blocks in ML — desugar to the sealed `Arith` handler with its `finally` clause under [EFFECTS-FINALIZATION](0017-AlgebraicEffects.md#finalization-effects-finalization). The cleanup and desugaring models are [`TryFinallyProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/TryFinallyProofs.lean) and [`GapResolutionProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/GapResolutionProofs.lean) `default_and_ml_try_finally_lower_identically`. Python, TypeScript and Dart spell checked arithmetic `attempt(lambda: e)` / `attempt(() => e)`.
+`try e`, for `e : T ! Arith | E`, has type `Result<T, ArithFault> ! E`: it removes `Arith` and passes every other effect through. `try` is a keyword, desugared to the handler; it binds above `?:` and below every other binary operator, so `try a + b == c` parses as `try ((a + b) == c)`. Compare two `Result`s with `structuralEquals(try a + b, r)`, and parenthesize `try` as an operand (`x + (try y ?: 0)`). In Default, `try { body } finally { cleanup }` — and the equivalent indented `try` / `finally` blocks in ML — desugar to the sealed `Arith` handler with its `finally` clause under [EFFECTS-FINALIZATION](0017-AlgebraicEffects.md#finalization-effects-finalization). Python, TypeScript and Dart spell checked arithmetic `attempt(lambda: e)` / `attempt(() => e)`.
 
 ```osprey
 fn spread(a, b, c, d) = try intDiv(a * b + c, d - a) % (b + c) ?: 0
@@ -109,7 +119,7 @@ type ArithFault = { kind: ArithKind }
 type ArithKind = Overflow | DivideByZero | RemainderByZero
 ```
 
-The operator fixes the kind, on every backend and operand type. The fault never carries its site, so two faults of the same kind in one `try` are equal ([`same_kind_faults_equal`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)); wrap each in its own `try` to tell them apart. The first fault from the left wins. Debug builds, and release builds with `--arith-trace`, record the last raise site beside the value for tools; the type is unchanged.
+The operator fixes the kind, on every backend and operand type. The fault never carries its site, so two faults of the same kind in one `try` are equal; wrap each in its own `try` to tell them apart. The first fault from the left wins. Debug builds, and release builds with `--arith-trace`, record the last raise site beside the value for tools; the type is unchanged.
 
 ## Static discharge — [ARITH-EFFECT-DISCHARGE]
 

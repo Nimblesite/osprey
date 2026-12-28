@@ -45,6 +45,7 @@ WORKDIR /workspace
 
 # The variables install-tools.sh hands a CI job through GITHUB_ENV and GITHUB_PATH.
 ENV OSPREY_WASI_SYSROOT=/opt/wasi-sdk/share/wasi-sysroot \
+    OSPREY_RUNTIME_CC=clang-21 \
     OSPREY_PROOF_CLANG=clang-21 \
     MLIR_BIN=/usr/lib/llvm-21/bin \
     DEBUGINFOD_URLS= \
@@ -60,7 +61,7 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
 
 WORKDIR /opt/osprey-tools
 RUN sudo chown vscode:vscode .
-COPY --chown=vscode scripts/ci/apt-prefetch.sh scripts/ci/apt-update.sh scripts/ci/install-cargo-llvm-cov.sh \
+COPY --chown=vscode scripts/ci/apt-prefetch.sh scripts/ci/apt-update.sh scripts/ci/fetch.sh scripts/ci/install-cargo-llvm-cov.sh \
   scripts/ci/install-tools.sh scripts/ci/
 COPY --chown=vscode src/toolchain/benchmarks/proof/tools/lean-toolchain src/toolchain/benchmarks/proof/tools/
 RUN scripts/ci/install-tools.sh all \

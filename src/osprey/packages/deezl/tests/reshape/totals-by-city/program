@@ -1,0 +1,7 @@
+// How much was ordered from each city
+each items
+city: text at customer.address.city
+price: number in price
+quantity: number in quantity
+let amount = price * quantity
+total amount by city

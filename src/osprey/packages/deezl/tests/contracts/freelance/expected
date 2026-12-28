@@ -1,0 +1,6 @@
+OVERRIDDEN line 2: Client pays Freelancer 1200 is replaced by line 6
+MISSED line 3: Freelancer delivers Logo to Client by day 14
+MISSED line 4: Client pays Freelancer 600 by day 26 (10 days after Freelancer delivers Logo to Client on day 16, line 3)
+OWED     line 5: Client pays Freelancer 800 (900 less 100, because Freelancer delivers Logo to Client was late on day 16, line 3)
+MISSED line 6: Client pays Freelancer 300 by day 40
+NOTICE   line 7: Freelancer gives notice, so the agreement ends on day 65

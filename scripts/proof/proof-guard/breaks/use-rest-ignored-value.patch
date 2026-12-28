@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-syntax/src/default/use_rest.rs
++++ b/src/toolchain/crates/osprey-syntax/src/default/use_rest.rs
+@@ -46,5 +46,5 @@ pub(crate) fn parameters(names: Vec<String>) -> Vec<Parameter> {
+         .enumerate()
+         .map(|(slot, name)| Parameter {
+-            name: super::lower::parameter_name(name, slot),
++            name: if slot > 0 { super::lower::parameter_name(name, slot) } else { name },
+             ty: None,
+             inline_constraint: false,

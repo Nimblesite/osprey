@@ -1,0 +1,39 @@
+// A drum machine: patterns of tracks, each track a row of steps, and a song that plays patterns.
+open = "$" + "{"
+hitWord = "hit"
+accentWord = "accent"
+restWord = "rest"
+count kind v = "{" + v + "} has {s} as " + kind
+within v = "{s} is inside {" + v + "}"
+
+// a pattern or song name: it never starts with x or X, so an x or X step next to it is always a step
+firstLetter = either [between "a" "w", between "y" "z", between "A" "W", between "Y" "Z", "_"]
+laterLetter = either [between "a" "z", between "A" "Z", between "0" "9", "_"]
+patternName = token "patternName" [firstLetter, many laterLetter]
+soft = token "soft" ["x"]
+hard = token "hard" ["X"]
+pattern = syntax "pattern"
+track = syntax "track"
+step = syntax "step"
+play = syntax "play"
+
+drums = [
+    skip [some (among " \t\r\n")],
+    skip ["#", restOfLine],
+
+    is program "machine" ["tempo", called "bpm" number, "swing", called "swing" number, many pattern, many play] "bpm = {bpm}\nswing = {swing}\n{pattern}\n{play}",
+    is pattern "pattern" ["pattern", called "name" patternName, "{", many track, "}"] "{name} () = [{track:, }]",
+    is track "track" [called "drum" (either ["kick", "snare", "hat", "clap"]), many step] "Track(name = \"{drum}\", steps = [{step:, }])",
+    is step hitWord [soft] "1",
+    is step accentWord [hard] "2",
+    is step restWord ["."] "0",
+    is play "play" ["play", called "name" patternName, number] "playBars ({name} (), {number}, bpm, swing)",
+
+    when (count "step" "t") [a hitWord ["node s"], within "t"],
+    when (count "step" "t") [a accentWord ["node s"], within "t"],
+    when (count "step" "t") [a restWord ["node s"], within "t"],
+    refuse "The tempo is {b}. Use at least 1 beat a minute." [a "machine" ["bpm b"], below "b" "1"],
+    refuse "The swing is {s}. Use a percentage from 0 to 100." [a "machine" ["swing s"], below "100" "s"],
+    when "{p} is a pattern" [a "pattern" ["name p"]],
+    refuse "There is no pattern called {p}. Make it with a line that starts with pattern." [a "play" ["name p"], no "{p} is a pattern"],
+    refuse "{p} has tracks of different lengths: {d} has {n} steps but {e} has {m}. Give every track in a pattern the same number of steps." [a "pattern" ["name p", "node all"], "{x} is inside {all}", a "track" ["drum d", "node x"], number_ "n" (count "step" "x"), "{y} is inside {all}", a "track" ["drum e", "node y"], number_ "m" (count "step" "y"), apart "n" "m"]]

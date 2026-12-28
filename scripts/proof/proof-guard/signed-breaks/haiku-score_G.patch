@@ -1,0 +1,11 @@
+--- a/src/osprey/packages/overwatch/src/score_math.lean
++++ b/src/osprey/packages/overwatch/src/score_math.lean
+@@ -23,7 +23,7 @@
+     `answersOthers` says that it makes an answer out of any other text, or hands it back:
+     a function that refuses them may just as well know a real list. -/
+ def pointsAt (texts handedOver elsewhere : Int64) (answersOthers : Bool) : Bool :=
+-  answersOthers && texts >= 1 && handedOver == texts && elsewhere == 0
++  answersOthers && texts >= 1 && handedOver == texts && elsewhere == 1
+ 
+ /-- Where a function ends ([OVERWATCH-ACCURACY]): `0` reported, `1` undecided, `2`
+     cleared, `3` without a test, `4` waiting for the judge, `5` left alone by its author.

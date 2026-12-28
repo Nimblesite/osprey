@@ -378,6 +378,14 @@
     "operators": {
       "patterns": [
         {
+          "name": "keyword.operator.explicit.osprey-ml",
+          "match": "@"
+        },
+        {
+          "name": "keyword.operator.quantifier.osprey-ml",
+          "match": "[∀λ]"
+        },
+        {
           "name": "keyword.operator.error-propagation.osprey-ml",
           "match": "\\?:"
         },

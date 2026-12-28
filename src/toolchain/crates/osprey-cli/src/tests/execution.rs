@@ -1,28 +1,33 @@
 use super::*;
 
+/// The link arguments, given this checkout's own runtime archives.
+fn linked(ir: &str, source: &str, memory: &str) -> Vec<String> {
+    link_args(ir, source, memory).expect("`make _runtime` built this compiler's runtime")
+}
+
 #[test]
 fn native_float_remainder_links_its_platform_math_runtime() {
     for backend in ["gc", "arc"] {
-        let flags = link_args("%value = frem double %left, %right", "", backend);
+        let flags = linked("%value = frem double %left, %right", "", backend);
         assert_eq!(
             flags.iter().any(|flag| flag == "-lm"),
             cfg!(unix),
             "{flags:?}"
         );
-        let integer = link_args("%value = srem i64 %left, %right", "", backend);
+        let integer = linked("%value = srem i64 %left, %right", "", backend);
         assert!(!integer.iter().any(|flag| flag == "-lm"), "{integer:?}");
     }
 }
 
 #[test]
 fn link_args_adds_ffi_directives_and_openssl_for_http() {
-    let ffi = link_args("", "// @link: sqlite3\n// @linkdir: /opt/lib\ncode\n", "gc");
+    let ffi = linked("", "// @link: sqlite3\n// @linkdir: /opt/lib\ncode\n", "gc");
     assert!(ffi.iter().any(|a| a == "-lsqlite3"), "{ffi:?}");
     assert!(ffi.iter().any(|a| a == "-L/opt/lib"), "{ffi:?}");
-    let http = link_args("call void @http_listen()", "", "arc");
+    let http = linked("call void @http_listen()", "", "arc");
     assert!(http.iter().any(|a| a == "-lssl") && http.iter().any(|a| a == "-lcrypto"));
     // No HTTP markers => no openssl flags.
-    let plain = link_args("call void @osprey_list_empty()", "", "gc");
+    let plain = linked("call void @osprey_list_empty()", "", "gc");
     assert!(!plain.iter().any(|a| a == "-lssl"));
     // Windows alone needs its main-thread stack raised to the 8 MiB the others have.
     let stack = |args: &[String]| args.iter().any(|a| a == "-Wl,--stack,8388608");
@@ -40,9 +45,9 @@ fn link_args_selects_gc_archive_and_validates_backend() {
         ("ownership", "_ownership.a"),
     ];
     for (backend, own) in archives {
-        let args = link_args("call void @osprey_list_empty()", "", backend);
+        let args = linked("call void @osprey_list_empty()", "", backend);
         assert!(
-            args.iter().any(|a| a.contains(own)) || args.is_empty(),
+            args.iter().any(|a| a.contains(own)),
             "{backend} backend must select a *{own} archive when one is present: {args:?}"
         );
         for (_, other) in archives.into_iter().filter(|&(_, archive)| archive != own) {
@@ -84,14 +89,14 @@ fn runtime_search_walks_above_arbitrarily_nested_cargo_profiles() {
     let root = PathBuf::from("workspace");
     let executable_dir = root.join("target/llvm-cov-target/ci/deps");
     let lib = "libfiber_runtime_gc.a";
-    let candidates = runtime_lib_candidates(lib, Some(&executable_dir));
+    let candidates = runtime_lib_candidates(lib, std::slice::from_ref(&executable_dir));
     let expected = root
         .join("src/toolchain/compiler/bin")
         .join(lib)
         .display()
         .to_string();
     assert!(candidates.contains(&expected), "{candidates:?}");
-    let fallbacks = runtime_lib_candidates(lib, None);
+    let fallbacks = runtime_lib_candidates(lib, &[]);
     assert!(fallbacks.contains(&format!("/usr/local/lib/{lib}")));
     assert!(fallbacks
         .iter()

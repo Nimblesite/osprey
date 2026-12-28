@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/memory_arc.c
++++ b/src/toolchain/compiler/runtime/memory_arc.c
+@@ -45,7 +45,7 @@
+     return false;
+   }
+   *rc = (int32_t)osp_count_drop(was);
+-  return osp_count_frees(was);
++  return osp_count_frees(was - 1);
+ }
+ 
+ // One more owner of a counted block.

@@ -32,6 +32,28 @@ mod list_ownership_e2e;
 #[path = "cases/memory_backend.rs"]
 mod memory_backend;
 
+#[cfg(unix)]
+#[path = "cases/built.rs"]
+mod built;
+#[cfg(unix)]
+#[path = "cases/media_render.rs"]
+mod media_render;
+
+#[cfg(target_os = "linux")]
+#[path = "cases/refused_builtins.rs"]
+mod refused_builtins;
+
+#[cfg(target_os = "linux")]
+#[path = "cases/refused_reads.rs"]
+mod refused_reads;
+
+#[cfg(target_os = "linux")]
+#[path = "cases/refused_memory.rs"]
+mod refused_memory;
+#[cfg(target_os = "linux")]
+#[path = "cases/refused_shapes.rs"]
+mod refused_shapes;
+
 #[path = "cases/suite_scratch.rs"]
 mod suite_scratch;
 
@@ -76,6 +98,8 @@ const HELLO: &str = "let g = \"hi\"\nprint(\"v=${g}\")\n";
 
 #[path = "cases/doctests.rs"]
 mod doctests;
+#[path = "cases/example_rule.rs"]
+mod example_rule;
 
 #[path = "cases/api_docs.rs"]
 mod api_docs;

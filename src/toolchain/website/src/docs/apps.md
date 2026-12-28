@@ -33,7 +33,7 @@ Vigil reviews a Mac for signs of spyware: hidden startup paths in launch definit
 
 ## Music: Perception
 
-[Perception](https://perceptionsynth.studio/) is a music studio you can see all the way through. Every sound is a patch you can open, down to the Osprey source behind each module, and its DSP comes with formal proofs. Anything that reads untrusted input (project files, OSC packets, WAV files) is hunted with KLEE in CI. The full studio runs on macOS; Windows runs the patch editor. Songs render offline, then play.
+[Perception](https://perceptionsynth.studio/) is a music studio you can see all the way through. Every sound is a patch you can open, down to the Osprey source behind each module. Anything that reads untrusted input (project files, OSC packets, WAV files) is hunted with KLEE in CI. The full studio runs on macOS; Windows runs the patch editor. Songs render offline, then play.
 
 {% videoPlayer "prism-daw", true %}
 

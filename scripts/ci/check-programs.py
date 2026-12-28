@@ -20,11 +20,12 @@ prelude error/fault units (errors.osp, arith_fault.osp), which declare the built
 IndexOutOfBounds, ArithKind, and ArithFault types no program may redeclare and are checked
 attached to every program that uses them ([BUILTIN-LIST-GET], [ARITH-EFFECT]), and the error-model
 evidence (src/toolchain/benchmarks/proof/error-model/): its probes must build or be rejected as each one's
-[PROBE-EXPECT] line says (run_probes.sh, make _check_error_model_probes), and compare/ and
-differential/ are the released-compiler baseline their own scripts build ([ERR-MODEL-SEVEN]). Only tracked files are programs: the split repositories run this over their own
+[PROBE-EXPECT] line says (run_probes.sh, make _check_error_model_probes), and
+differential/ is compared with exact arithmetic by its run.sh ([ERR-MODEL-SEVEN]). Only tracked files are programs: the split repositories run this over their own
 files in their CI ([REPO-SPLIT]). The editor hides the same set: keep `osprey.diagnostics.exclude`
 in .vscode/settings.json in step with EXCLUDED.
 Run: OSPREY_BIN=<compiler> osprey scripts/ci/check-programs.py --run
+CHECK_SINCE=<commit> checks only the projects and files that differ from it: make before-push. CI never sets it.
 """
 
 WORK = "target/check-programs"
@@ -220,7 +221,7 @@ def main_report():
     if workers < 1:
         return "OSPREY_TEST_JOBS must be a positive integer, 1 failed"
     else:
-        setup = run(f"mkdir -p {WORK} && rm -f {WORK}/* && git ls-files '*/osprey.toml' > {WORK}/manifests.txt && git ls-files '*.osp' '*.ospml' '*.py' '*.ts' > {WORK}/sources.txt && pwd > {WORK}/root.txt")
+        setup = run(f"mkdir -p {WORK} && rm -f {WORK}/* && git ls-files '*/osprey.toml' > {WORK}/manifests.txt && git ls-files '*.osp' '*.ospml' '*.py' '*.ts' > {WORK}/sources.txt && pwd > {WORK}/root.txt && {{ [ -z \"$CHECK_SINCE\" ] || git diff --name-only \"$CHECK_SINCE\" > {WORK}/changed.txt; }}")
         return check_all(workers) if setup == 0 else f"setup failed with exit {setup}, 1 failed"
 
 
@@ -228,16 +229,26 @@ def is_project(manifest):
     return listContains(mapList(lines(text(manifest)), trim), "[project]")
 
 
+def narrowed(paths, touched):
+    """Every path, or with CHECK_SINCE only those that a changed file touches."""
+    if unwrap_or(env("CHECK_SINCE"), "") == "":
+        return paths
+    else:
+        changed = lines(text(f"{WORK}/changed.txt"))
+        return filterList(paths, lambda p: foldList(changed, False, lambda found, c: found or touched(p, c)))
+
+
 def check_all(workers):
     root = normalize(trim(text(f"{WORK}/root.txt"))) + "/"
     manifests = filterList(lines(text(f"{WORK}/manifests.txt")), lambda m: not excluded(m) and is_project(m))
-    projects = mapList(manifests, lambda m: take(m, len(m) - len("/osprey.toml")))
+    projects = narrowed(mapList(manifests, lambda m: take(m, len(m) - len("/osprey.toml"))), lambda p, c: startsWith(c, p + "/"))
     project_jobs = toList(map(range(0, len(projects)), lambda i: project_job(i, unwrap_or(listGet(projects, i), ""))))
     project_codes = run_all("project", project_jobs, workers)
     indices = toList(map(range(0, len(projects)), lambda i: i))
     members = foldList(indices, [], lambda acc, i: listConcat(acc, graph_members(root, i)))
     failed = mapList(filterList(indices, lambda i: unwrap_or(listGet(project_codes, i), -1) != 0), lambda i: unwrap_or(listGet(projects, i), ""))
-    files = filterList(lines(text(f"{WORK}/sources.txt")), lambda f: is_program(f) and not listContains(members, f) and not under_any(failed, f))
+    sources = narrowed(lines(text(f"{WORK}/sources.txt")), lambda f, c: f == c)
+    files = filterList(sources, lambda f: is_program(f) and not listContains(members, f) and not under_any(failed, f))
     file_jobs = toList(map(range(0, len(files)), lambda i: file_job(i, unwrap_or(listGet(files, i), ""))))
     return report(listConcat(project_jobs, file_jobs), listConcat(project_codes, run_all("file", file_jobs, workers)))
 

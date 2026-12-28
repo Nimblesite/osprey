@@ -75,12 +75,22 @@ static void t_release_frees_the_owned_tree(void) {
   CHECK(osp_arc_live_objects() == base);
 }
 
+// Blocks that live for ever, held where a leak checker sees who still has them.
+#define KEEPS 8
+static void *volatile g_kept[KEEPS];
+static size_t g_keeps = 0;
+static void keep(void *body) {
+  CHECK(g_keeps < KEEPS);
+  g_kept[g_keeps++] = body;
+}
+
 // A block taken twice before a handover has two holders: neither release frees
 // it, and its owner's drop walk leaves it allocated, so both keep reading it.
 static void t_retained_blocks_are_never_freed(void) {
   size_t base = osp_arc_live_objects();
   unsigned char *shared = osp_alloc(BODY);
   memset(shared, 0x5A, BODY);
+  keep(shared);
   osp_retain(shared);
   osp_retain(shared); // idempotent: still one shared block
   void **parent = parent_of(shared, NULL);
@@ -120,6 +130,7 @@ static void t_immortal_and_foreign_are_untouched(void) {
   size_t base = osp_arc_live_objects();
   unsigned char *forever = osp_alloc(BODY);
   memset(forever, 0x3C, BODY);
+  keep(forever);
   osp_mem_immortal(forever);
   osp_release(forever);
   osp_retain(forever);
@@ -210,6 +221,8 @@ static void t_handles_are_shared_and_freed_last(void) {
   void **plain = osp_alloc_tagged(3 * sizeof(void *), OSP_MEM_LIST_HDR_EXTERN);
   void *record = osp_alloc_tagged(2 * sizeof(void *), OSP_MEM_RAW);
   CHECK(plain != NULL && record != NULL);
+  keep(plain);
+  keep(record);
   osp_ownership_share(plain);
   osp_ownership_share(record);
   osp_ownership_share(record);
@@ -299,6 +312,28 @@ static void t_collision_transfer(void) {
   CHECK(osp_arc_live_objects() == base);
 }
 
+// Freeing nothing touches no memory: a run of null frees between real ones leaves every count and byte alone.
+static void t_freeing_null_touches_nothing(void) {
+  size_t base = osp_arc_live_objects();
+  unsigned char *held[8];
+  for (int i = 0; i < 8; i++) {
+    held[i] = osp_alloc(BODY);
+    CHECK(held[i] != NULL);
+    memset(held[i], 0x40 + i, (size_t)BODY);
+  }
+  for (int round = 0; round < 1000; round++) {
+    osp_ownership_free(NULL);
+    osp_release_unique(NULL);
+    CHECK(osp_arc_live_objects() == base + 8);
+  }
+  for (int i = 0; i < 8; i++) {
+    for (int64_t at = 0; at < BODY; at++) CHECK(held[i][at] == 0x40 + i);
+    osp_ownership_free(held[i]);
+    osp_ownership_free(NULL);
+    CHECK(osp_arc_live_objects() == base + 7 - (size_t)i);
+  }
+}
+
 int main(void) {
   // Arm the live counters before the first allocation (memory_tracked_heap.h).
   CHECK(setenv("OSPREY_OWNERSHIP_DEBUG", "1", 1) == 0);
@@ -322,6 +357,7 @@ int main(void) {
   t_take_extends_in_place(0);
   t_take_extends_in_place(1);
   t_release_frees_the_owned_tree();
+  t_freeing_null_touches_nothing();
   t_retained_blocks_are_never_freed();
   t_moved_block_passes_to_its_new_owner();
   t_immortal_and_foreign_are_untouched();

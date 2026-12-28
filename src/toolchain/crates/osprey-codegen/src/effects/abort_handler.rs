@@ -2,17 +2,17 @@
 //! abort-guarded value handlers [ERR-MODEL-SEVEN] [MULTI-COST-ABORT].
 
 use super::abort_ctx::{
-    abort_target_address, alloc_activation_id, ctx_struct_ptr, field_ptr, AbortRegion,
-    ABORT_HANDLER_TY,
+    abort_target_address, alloc_activation_id, ctx_struct_ptr, field_ptr, ABORT_HANDLER_TY,
 };
 use super::abort_try::{
     forward_outer_abort, prepare_cleanup, run_cleanup_guarding, run_with_finally_guard, Cleanup,
 };
-use super::captures::{build_env, capture_list, ValueEnv};
+use super::captures::ValueEnv;
 use super::control::{coerce_to_answer, AnswerShape};
+use super::landing::landing_at;
 use super::local_try::attach_answer_type;
-use super::scope::{push_handler, Target};
-use super::{checked_arm_op, declare_stack, emit_handler_fn, op_sig_for, return_clause, OpSig};
+use super::scope::Target;
+use super::{arm_scope, checked_arm_op, op_sig_for, return_clause, OpSig};
 use crate::arc::FrameKind;
 use crate::builder::{Codegen, ParamSig};
 use crate::conv::unbox_from_i64;
@@ -46,25 +46,21 @@ pub(super) fn gen_abort_handler(
     let key = crate::effect_generics::runtime_effect_key(cg, effect, &site_ops.effect_args)?;
     let (abort_arms, value_arms) = partition_arms(cg, effect, arms, site_ops)?;
 
+    let siblings = arm_scope::Siblings::emit(cg, target, &value_arms, site_ops)?;
     let ctx_p = ctx_struct_ptr(cg);
     let id = alloc_activation_id(cg, &ctx_p);
     let handlers_p = field_ptr(cg, &ctx_p, 6);
     let prev_handlers =
         push_abort_nodes(cg, &handlers_p, &key, &target.instance, &id, &abort_arms)?;
-    let val_state = push_value_siblings(cg, target, &key, &value_arms)?;
+    let val_state = siblings
+        .map(|values| values.install(cg, &key, target))
+        .transpose()?;
 
     let unwind_lbl = cg.fresh_label();
     let outer_mark = crate::arc::frame_mark(cg);
     crate::arc::open_conditional(cg, outer_mark);
     crate::arc::push_frame(cg, FrameKind::Scope);
-    let slot_start = cg.arc_slot_count;
-    cg.abort.regions.push(AbortRegion {
-        unwind_label: unwind_lbl.clone(),
-    });
-    let body_res = crate::expr::gen_body(cg, body);
-    drop(cg.abort.regions.pop());
-    let body_val = body_res?;
-    let slot_end = cg.arc_slot_count;
+    let (body_val, slots) = landing_at(cg, &unwind_lbl, |cg| crate::expr::gen_body(cg, body))?;
 
     let mut answer = initial_answer_shape(cg, &body_val, return_clause, site_ops);
     let done = cg.fresh_label();
@@ -89,7 +85,7 @@ pub(super) fn gen_abort_handler(
 
     cg.start_block(&unwind_lbl);
     restore_handlers(cg, &handlers_p, &prev_handlers, val_state.as_ref());
-    crate::arc::release_slot_range(cg, slot_start, slot_end);
+    crate::arc::release_slot_range(cg, slots);
     let dispatch = AbortDispatch {
         ctx_p: &ctx_p,
         id: &id,
@@ -103,8 +99,7 @@ pub(super) fn gen_abort_handler(
     Ok(join_handler_edges(cg, edges, answer, site_ops))
 }
 
-type ValueArm<'a> = (&'a HandlerArm, OpSig, &'a OpType);
-type PartitionedArms<'a> = (Vec<AbortArmInfo<'a>>, Vec<ValueArm<'a>>);
+type PartitionedArms<'a> = (Vec<AbortArmInfo<'a>>, Vec<&'a HandlerArm>);
 
 fn partition_arms<'a>(
     cg: &Codegen,
@@ -126,7 +121,7 @@ fn partition_arms<'a>(
                 resolved,
             });
         } else {
-            value_arms.push((arm, sig, resolved));
+            value_arms.push(arm);
         }
     }
     Ok((abort_arms, value_arms))
@@ -173,35 +168,6 @@ pub(super) fn link_abort_node(
         cg.emit(format!("store {ty} {val}, {ty}* {ptr}"));
     }
     cg.emit_reg(format!("bitcast {ABORT_HANDLER_TY}* {node} to i8*"))
-}
-
-fn push_value_siblings(
-    cg: &mut Codegen,
-    target: &Target,
-    key: &str,
-    value_arms: &[(&HandlerArm, OpSig, &OpType)],
-) -> Result<Option<(usize, ValueEnv)>> {
-    if value_arms.is_empty() {
-        return Ok(None);
-    }
-    declare_stack(cg);
-    let raw_arms: Vec<HandlerArm> = value_arms.iter().map(|(a, _, _)| (*a).clone()).collect();
-    let caps = capture_list(cg, &raw_arms);
-    let (env, env_ty) = build_env(cg, &caps, cg.ownership.on);
-    let activation = cg.call("i32", "__osprey_handler_depth", "", &[]);
-    for (arm, sig, resolved) in value_arms {
-        let hid = cg.next_handler_id();
-        let fn_name = format!("__handler_{}_{}_{hid}", target.effect, arm.operation);
-        emit_handler_fn(cg, &fn_name, arm, sig, resolved, &caps, &env_ty)?;
-        let op_id = cg.operation_id(key, &arm.operation)?.to_string();
-        let fp = cg.emit_reg(format!("bitcast {} @{fn_name} to i8*", sig.fn_ptr_ty(cg)));
-        push_handler(
-            cg,
-            &target.instance,
-            [&op_id, &fp, &env.pointer, &activation],
-        );
-    }
-    Ok(Some((value_arms.len(), env)))
 }
 
 fn restore_handlers(

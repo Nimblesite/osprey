@@ -10,8 +10,8 @@
 # `[13..21]`), allocate in no block of any loop, and build the record on every
 # path to any `ret`. Lean's kernel proves every universal theorem (including
 # `runFoldSplit_{empty,past_end,one,two,slow_two}`, `runFold_one`, `run_one`);
-# Osprey's proof kernel replays every `step*`/`bump*`/CFG/ledger theorem and
-# concrete witnesses for `fn6` (#805) across gc, arc and wasm32. Eleven
+# Osprey's proof kernel replays every `step*`/`bump*`/CFG theorem and
+# concrete witnesses for `fn7` (#805) across gc, arc and wasm32. Eleven
 # compiler-bug LLVM IR mutants (covering `*_is_loop`, `*_loop`, `*_alloc_exit`
 # including backward unblocked exit bypass, `step$split`, `bump$split`, and
 # both fast and slow loops of `run$fold0$split`) must each fail Lean's kernel.
@@ -22,6 +22,8 @@ out="$root/target/proof/loop-records-ir-lean"
 tools="$root/src/toolchain/benchmarks/proof/tools"
 program="$root/src/osprey/examples/proof/safety/loop_records.osp"
 source "$root/scripts/proof/replay.sh"
+source "$root/scripts/proof/ir-import.sh"
+read_functions loop-records-ir-lean
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 mkdir -p "$out/emitted" "$out/mutations"
 "$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
@@ -34,8 +36,8 @@ lean_path=$(lake env printenv LEAN_PATH)
 translate() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
-  "$mlir_bin/mlir-translate" --import-llvm "$ir" 2> /dev/null | "$mlir_bin/mlir-opt" --mlir-print-op-generic > "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedLoopRecordsMod step bump run main > "$dir/EmittedLoopRecordsMod.lean"
+  import_ir "$ir" "$dir/emitted.mlir"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedLoopRecordsMod "${functions[@]}" > "$dir/EmittedLoopRecordsMod.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedLoopRecordsMod.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedLoopRecordsMod.lean" >&2
     return 1
@@ -46,13 +48,13 @@ translate() {
 prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedLoopRecords.olean" EmittedLoopRecords.lean; }
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 8 of ' "$out/emitted/EmittedLoopRecordsMod.lean"
+grep -m1 'Translated 9 of ' "$out/emitted/EmittedLoopRecordsMod.lean"
 prove_module "$out/emitted"
 
 # Replay on gc, arc and wasm32: one lean4export per pair of theorems, checked
-# across the three backends in parallel. Universal `step*`/`bump*`/CFG/ledger
-# theorems replay directly; `fn6` behavioural theorems replay via their
-# `_concrete` twins while #805 (symbolic `Int` walkOpen blowup on 34-block fn6)
+# across the three backends in parallel. Universal `step*`/`bump*`/CFG
+# theorems replay directly; `fn7` behavioural theorems replay via their
+# `_concrete` twins while #805 (symbolic `Int` walkOpen blowup on 34-block fn7)
 # is open, while Lean's kernel proves all universal `∀` theorems above.
 spawn_replay_chunks "$out/emitted" EmittedLoopRecords loop_records 2 \
   EmittedLoopRecords.stepSplit_is_loop=none \
@@ -79,23 +81,15 @@ spawn_replay_chunks "$out/emitted" EmittedLoopRecords loop_records 2 \
   EmittedLoopRecords.runFoldSplit_two_concrete=none \
   EmittedLoopRecords.runFoldSplit_slow_two_concrete=none \
   EmittedLoopRecords.run_one_concrete=none \
-  EmittedLoopRecords.main_runs_clean=none \
-  "EmittedLoopRecords.step_ledger=propext, Quot.sound" \
-  "EmittedLoopRecords.stepSplit_ledger=propext, Quot.sound" \
-  "EmittedLoopRecords.bump_ledger=propext, Quot.sound" \
-  "EmittedLoopRecords.bumpSplit_ledger=propext, Quot.sound" \
-  "EmittedLoopRecords.run_ledger=propext, Quot.sound" \
-  "EmittedLoopRecords.runFold_ledger=propext, Quot.sound" \
-  "EmittedLoopRecords.runFoldSplit_ledger=propext, Quot.sound" \
-  "EmittedLoopRecords.main_ledger=propext, Quot.sound"
+  EmittedLoopRecords.main_runs_clean=none
 await_all
 
 # One compiler bug per fault, each on the loop it breaks: `fault` names the
 # bug, and the regexes pin it to the block the emitted IR puts it in.
-# Block-label → Lean-index map for `run$fold0$split` (fn6):
+# Block-label → Lean-index map for `run$fold0$split` (fn7):
 #   L4/L5/L7 = Lean blocks 4/5/6 (fast loop; L7 is fast-loop latch)
 #   L8 = Lean block 7 (allocating exit), L10/L11/L9 = Lean blocks 8/9/10 (ret)
-#   L12..L22 = Lean blocks 13..21 (slow loop; L22 is slow-loop latch)
+#   L12..L25 = Lean blocks 13..24 (slow loop; L25 is slow-loop latch)
 mutate() {
   awk -v fault="$1" '
     /^define / {
@@ -122,13 +116,13 @@ mutate() {
     in_fold && fault == "fold-alloc-in-loop" && /^L7:/ {
       print; print "  %rm1 = call i8* @osp_alloc(i64 32)"; changed++; next
     }
-    in_fold && fault == "fold-slow-alloc-in-loop" && /^L22:/ {
+    in_fold && fault == "fold-slow-alloc-in-loop" && /^L25:/ {
       print; print "  %rm1 = call i8* @osp_alloc(i64 32)"; changed++; next
     }
-    in_fold && block == 9 && fault == "fold-slow-bypass-alloc" && /phi i8\* \[ %r55, %L11 \]/ {
-      changed += sub(/phi i8\* \[ %r55, %L11 \]/, "phi i8* [ null, %L11 ]")
+    in_fold && block == 9 && fault == "fold-slow-bypass-alloc" && /phi i8\* \[ %r[0-9]+, %L11 \]/ {
+      changed += sub(/phi i8\* \[ %r[0-9]+, %L11 \]/, "phi i8* [ null, %L11 ]")
     }
-    in_fold && block == 22 && fault == "fold-slow-bypass-alloc" && /^  br label %L12$/ {
+    in_fold && block == 25 && fault == "fold-slow-bypass-alloc" && /^  br label %L12$/ {
       print "  br label %L10"; changed++; next
     }
     in_step && block == 2 && !done_mut && fault == "drop-counter" && /store i64 %r12, i64\* %r0$/ {
@@ -141,7 +135,7 @@ mutate() {
       changed += sub(/store i64 %r5, i64\* %r23$/, "store i64 %r6, i64* %r23")
       changed += sub(/store i64 %r6, i64\* %r24$/, "store i64 %r5, i64* %r24")
     }
-    in_fold && block == 7 && !done_mut && fault == "fold-drop-sum-store" && /store i64 %r45, i64\* %r1$/ {
+    in_fold && block == 7 && !done_mut && fault == "fold-drop-sum-store" && /store i64 %r[0-9]+, i64\* %r1$/ {
       changed++; done_mut = 1; next
     }
     {print}

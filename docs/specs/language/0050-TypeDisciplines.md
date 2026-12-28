@@ -1,3 +1,5 @@
+🚨 **[INVARIANT: WHAT MAKES A PROOF REAL](../tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-)** 🚨
+
 # Pluggable type disciplines [TYPES-DISCIPLINE]
 
 **Status:** **implemented and gated except where marked**: the marker, the registry, the checker process with one deadline over build, spawn, request and response, protocol version 2 with imported signatures, `omitted[]` and checker-declared `dependencies`, keyed binary and result caches, outline-only parsing of disciplined sources, erasure ascribed to the written signature, and four reference disciplines (`passthrough`, `bounded`, `dependent`, `leanexport`) under GC, ARC and wasm32 in `make _test_disciplines`. Open: exported types and values rendered in an inferred `hm` signature (named in `omitted[]` today) and theory evolution below. Delivery: [the proof plan](../../plans/proofs/proof-kernel-lean-bridge-and-mathlib.md#pluggable-type-disciplines-proof-completion-disciplines). Dependent disciplines: [spec 0049](0049-DependentTypesAndProofs.md). This contract stands on its own: it is the mechanism by which any type system other than Hindley-Milner checks an Osprey module, and it is complete before any such system exists.
@@ -36,7 +38,7 @@ Osprey's own packages already use three unrelated notations through this one sea
 | Package | What its author chose to write | What it checks |
 | --- | --- | --- |
 | `bounded` | `// @bound pct in 0..100` | integer ranges, by interval arithmetic |
-| `dependent` | `theorem` lines inside the module | theorems, by the proof kernel |
+| `dependent` | `library`, `def` and `theorem` lines inside the module | definitions and theorems, by the proof kernel |
 | `leanexport` | `uses lean <Name> from <certificate>` | cited Lean theorems, re-checked from their certificates |
 
 A team that prefers another style writes another package. Both lines below are illustrations, not shipped packages. They state a similar promise in two notations, and neither needs a change to Osprey:
@@ -85,7 +87,7 @@ A discipline can be replaced or forked through the registry without embedding it
 
 A checker implementation fix, an axiom-policy change and a change of logical rules are distinct events. The latter two require explicit profiles or separately named forks, with recorded migration results and fresh validation. Proofs using a withdrawn assumption remain unavailable until reconstructed. Not implemented yet — no restricted-axiom fork exists; its concrete controls are: removing `Quot.sound` must refuse the current `OAI.PrefixFlows.Interspersed.push_inj` certificate, while the axiom-free `Nat.add_comm` certificate still checks. Cross-discipline proof use needs a checked translation or an explicit interface contract; the HM boundary does not transfer unexpressed guarantees.
 
-Lean is the reference oracle for the first compatible theory, not a mandatory dependency of every discipline or an authority that overrides Osprey's soundness rules. Known unsound oracle behaviour must have a rejection regression. Every fork documents its intended rules and assumptions; switching disciplines is a correction mechanism, not evidence by itself that a theory is consistent. See the [proof messaging contract](../../messaging/osprey.md#proof-development-and-the-lean-oracle).
+Lean is the reference oracle for the first compatible theory, not a mandatory dependency of every discipline or an authority that overrides Osprey's soundness rules. Known unsound oracle behaviour must have a rejection regression. Every fork documents its intended rules and assumptions; switching disciplines is a correction mechanism, not evidence by itself that a theory is consistent. See the [proof messaging contract](../../messaging/osprey.md#proofs).
 
 ## Registry `[TYPES-DISCIPLINE-REGISTRY]`
 
@@ -196,6 +198,15 @@ The rules of [PROOF-NO-HARM](0049-DependentTypesAndProofs.md#rules) are the rule
 4. A program that uses no discipline runs no checker process, builds no checker and links nothing new.
 5. Deleting the seam and the `[discipline]` table restores the compiler as it was.
 
+`[TYPES-DISCIPLINE-STRUCTURAL]` **Nothing sullies structural typing.** Two closed records with the same fields are the same type ([TYPE-ROW](0004-TypeSystem.md#rows-and-record-type-unification--type-row)), and no feature may add an exception. This holds for every guarantee, and for every feature that computes with types or adds a target:
+
+1. A unit, a secrecy label, a cost, a derivative or a hardware width is never part of a type. It adds no case to `Type` or the AST, changes no unification, adds no subtyping and no constraint to the closed set ([TYPE-CONSTRAINTS](0004-TypeSystem.md#built-in-constraints--type-constraints)), and hides no field or tag in a record.
+2. A wrapper record is not a way round this. `{ value: float }` for metres and `{ value: float }` for feet are one type by design, so a guarantee that must tell them apart is kept by its checker, beside the type, as a promise ([TYPES-DISCIPLINE-FACTS]).
+3. A checker that loses track of its promise, in a generic function, a list or an `any`, refuses the program or reports the value as unknown. It never guesses and never asks for a type to be changed.
+4. Remove the checker and the program has the same types and the same output. Each feature shows this with a test: the whole corpus has the same inferred types with and without it.
+
+A feature that cannot meet these rules is not added.
+
 ## Reference disciplines `[TYPES-DISCIPLINE-REFERENCE]`
 
 Four packages prove the seam, two of them dependent:
@@ -203,7 +214,7 @@ Four packages prove the seam, two of them dependent:
 - **`passthrough`** (`src/osprey/examples/disciplines/passthrough/`): the checker runs `check_program`'s own rules by shelling out to `osprey check` on the module, then returns the module's inferred signature and the module itself as its erased form. It checks nothing new and demonstrates the round trip: an `hm` module importing a `passthrough` module, and the reverse, in the differential corpus under GC, ARC and wasm32, with output identical to the same program under `hm` alone.
 - **`bounded`** (`src/osprey/packages/bounded/`): a deliberately small discipline that reads `// @bound n in 0..100` annotations on `int` parameters, checks every call site inside the module against them by interval arithmetic, and erases to plain `int`. It is the template for a real discipline: a theory the HM checker cannot express, diagnostics through the protocol, erasure to HM, and about two hundred lines. The refinement-type discipline over the KLEE/Z3 tooling of [the memory safety plan](../../plans/safety/memory-safety-and-compile-time-ownership.md#symbolic-bug-hunting) grows from this template, outside `src/toolchain/crates/`.
 - **`bounded` effect contracts** (`src/osprey/examples/disciplines/bounded_effects_roundtrip/`): the same checker holds `// @requires` and `// @ensures` intervals on effect operations, tags an exported effect that promises a result, and the round trip proves that an `hm` handler for it and a checked arm outside the bound are both refused. For this to work a rendered export signature declares the exported effects of an ML module with their operations ([TYPES-DISCIPLINE-BOUNDARY]); a module of another flavor still lists them in `omitted`.
-- **`dependent`** (`src/osprey/examples/disciplines/dependent/`): the first dependent discipline ([PROOF-DISCIPLINE](0049-DependentTypesAndProofs.md#rules)). `theorem` lines inside the module are read by the proof kernel's surface reader, checked by the kernel in file order, and erased; the rest of the module is ordinary HM code. Its checker is a judge function handed to `bounded`'s protocol (`Checker::serve`) with the kernel compiled in, so the protocol and the theory each exist once.
+- **`dependent`** (`src/osprey/examples/disciplines/dependent/`): the first dependent discipline ([PROOF-DISCIPLINE](0049-DependentTypesAndProofs.md#rules)). `library`, `def` and `theorem` lines inside the module are read by the proof kernel's surface reader, checked by the kernel in file order, and erased; the rest of the module is ordinary HM code. Its checker is a judge function handed to `bounded`'s protocol (`Checker::serve`) with the kernel compiled in, so the protocol and the theory each exist once.
 - **`leanexport`** (`src/osprey/examples/disciplines/lean/`): a second dependent discipline over the same kernel with a different source of proofs. `uses lean <Name> from <certificate>` lines cite Lean theorems; each pinned `lean4export` certificate is re-checked from an empty environment and listed as a dependency ([PROOF-SOURCE-CITATIONS](0049-DependentTypesAndProofs.md#rules)).
 
 Further disciplines, including the Lean-source `lean4` target of [spec 0055](0055-ProofKernelAndLeanBridge.md), are built on this seam and add nothing to it.

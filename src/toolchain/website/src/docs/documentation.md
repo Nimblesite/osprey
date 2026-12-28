@@ -55,7 +55,10 @@ greet name = "Hello " + name + "!"
 ~~~~
 
 ML uses `(** ... *)` above declarations and the same `//!` inner comments.
-Example code is interpreted in the source file's flavor. The structured sections
+An `osprey` fence is read in the source file's flavor. To show another one, name it:
+`osprey-default`, `osprey-ml`, `osprey-python`, `osprey-typescript` or `osprey-dart`.
+Fences side by side that each name a different flavor show one example, so they share
+the `output` fence after the last and must all print it. The structured sections
 also support `# Raises`, `# See also`, `# Since`, and `# Deprecated`, plus aliases
 such as `@param`, `@return`, and `@author`. Use `[Name]` to refer to another API.
 

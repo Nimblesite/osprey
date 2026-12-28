@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { withTempDir } from './ci-bundle-fixture.mjs'
-import { makeRecipe } from './ci-workflow-text.mjs'
+import { makeRecipe, workflowJobs } from './ci-workflow-text.mjs'
 import { displayed, jobHost, matrixRows, plan, runCheck, skipReason, steps, workflowFiles } from './preflight.mjs'
 
 test('a preflight selector must run a check to report green', () => withTempDir('preflight-selector', (directory) => {
@@ -87,11 +87,12 @@ test('the preflight reads ci.yml and every workflow it calls', () => {
 })
 
 test('the compiler composite builds the current runtime and release binary before consumers', () => {
-  const runtime = checks.findIndex(({ job, command }) => job === 'ci.yml:build' && command === 'make _runtime')
+  const runtime = checks.findIndex(({ job, command }) => job === 'ci.yml:build' && /^make _runtime$/m.test(command))
   const compiler = checks.findIndex(({ job, command }) => job === 'ci.yml:build' && /cargo build .* --release -p osprey-cli/.test(command))
   const fallback = checks.findIndex(({ job, command }) => job === 'ci.yml:build-extension' && command === 'make _runtime_wasm')
   assert.ok(runtime >= 0 && runtime < compiler && compiler < fallback, 'fresh compiler artifacts precede the other builds and tests')
-  assert.equal(checks[compiler].env.OSPREY_VERSION, '')
+  // The compiler refuses an archive of another release [FFI-LINK-OWN-RUNTIME].
+  for (const built of [runtime, compiler]) assert.equal(checks[built].env.OSPREY_VERSION, '')
   assert.ok(checks[compiler].command.includes('target/release/osprey --version'))
   assert.ok(!checks.some(({ job, command }) => job === 'ci.yml:analyse' && /cargo build .* --release -p osprey-cli/.test(command)), 'setup with build disabled reuses the artifact')
 })
@@ -167,12 +168,13 @@ test('each check keeps the host CI gives it', () => {
   assert.equal(find(/^make -C src\/toolchain\/targets\/ios\/tests apps$/)?.host, 'macos')
   assert.equal(find(/^make _vsix_bundle$/)?.host, 'linux')
   assert.equal(skipReason(find(/^make _vsix_bundle$/), 'macos'), undefined, 'a Mac runs the Linux checks')
-  const windows = checks.filter((check) => /^ci-windows\.yml/.test(check.job))
+  assert.equal(find(/^make _test_runtime_gcc$/)?.host, 'linux')
+  const windows = checks.filter((check) => /^ci-windows\.yml:(?!windows-runtime$)/.test(check.job))
   assert.ok(windows.length > 5 && windows.every((check) => skipReason(check, 'macos')), 'a Mac skips every Windows check, naming why')
   const cargoBuild = windows.find((check) => /^cargo build --manifest-path src\/toolchain\/Cargo\.toml --release/.test(check.command))
   assert.equal(skipReason(cargoBuild, 'macos'), 'needs a windows host')
   assert.equal(cargoBuild?.shell, 'pwsh', 'a Windows step with no shell runs in PowerShell')
-  assert.equal(windows.find((check) => /make _runtime CC=gcc AR=ar/.test(check.command))?.shell, 'msys2')
+  assert.equal(windows.find((check) => /^make _runtime$/.test(check.command))?.shell, 'msys2')
   assert.equal(find(/^make _vsix_bundle$/)?.shell, 'bash')
 })
 
@@ -200,13 +202,27 @@ test('a step gated on a matrix value runs only in the rows that set it', () => {
   const proof = checks.filter(({ job }) => job === 'ci.yml:test-proof').map(({ command }) => command)
   assert.ok(!proof.includes('make'), 'the Lean speed gate row runs no bare make')
   const gates = proof.filter((command) => command.startsWith('make _test_gate_'))
-  assert.equal(gates.length, 11, 'each emitted-IR part runs its own gates across all three kernel backends')
-  assert.ok(gates.includes('make _test_gate_arc-ir-lean'), 'the ARC gate has its own parallel job')
-  assert.ok(gates.includes('make _test_gate_list-trie-rules-ir-lean'), 'the trie list rules have their own job')
-  assert.ok(gates.includes('make _test_gate_list-flat-rules-ir-lean'), 'the flat list rules have their own job')
+  assert.equal(gates.length, 12, 'each emitted-IR part runs its own gates across all three kernel backends')
+  assert.ok(gates.some((command) => command.startsWith('make _test_gate_arc-ir-lean _audit_')), 'the ARC gate runs with its own audits only')
   const targets = gates.flatMap((command) => command.split(' ').slice(1))
-  assert.equal(targets.length, 19, 'each proof target runs once')
-  assert.equal(new Set(targets).size, targets.length, 'no gate is replayed in two parts')
+  // The Makefile names every proof target, so this fails on one that no part runs, one that two parts run and one nobody defined.
+  const makefile = readFileSync('scripts/make/proof.mk', 'utf8')
+  const listed = (name) => makefile.match(new RegExp(`^${name} := (.+)$`, 'm'))[1].split(' ')
+  const defined = [...listed('IR_LEAN_GATES').map((gate) => `_test_gate_${gate}`), ...listed('PROOF_GC_AUDITS'), ...listed('PROOF_MUTANT_TARGETS'), ...listed('PROOF_COMMAND_TESTS')]
+  assert.deepEqual([...targets].sort(), defined.sort(), 'each proof target runs once, and so do the audits, the mutants of the three slowest gates and the test of the compile commands')
+  // The planted fakes are shared out by the script's own parts: each runs once, and none is left out.
+  const parts = readFileSync('scripts/proof/own-check.test.sh', 'utf8').match(/^  ([a-z|]+)\) "\$part" ;;$/m)[1].split('|')
+  assert.deepEqual(proof.filter((command) => command.startsWith('make _test_score_tool')), parts.map((part) => `make _test_score_tool FAKES=${part}`), 'each part of the planted fakes has a row')
+})
+
+test('a step that asks for one part of a matrix names a part that exists', () => {
+  // A misspelt part would skip its step in every row, and the run would stay green.
+  let asked = 0
+  for (const file of workflowFiles()) for (const block of workflowJobs(file)) {
+    const parts = matrixRows(block).map(({ part }) => part)
+    for (const [, part] of block.matchAll(/matrix\.part [!=]= '([^']+)'/g)) { asked += 1; assert.ok(parts.includes(part), `${file}: no row has part '${part}'`) }
+  }
+  assert.ok(asked >= 13, `${asked} conditions were read`)
 })
 
 test('every make ci line names a target its Makefile defines', () => {

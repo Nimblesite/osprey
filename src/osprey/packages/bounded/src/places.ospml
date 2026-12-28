@@ -6,7 +6,18 @@ namespace bounded
 module Places
     (** The occurrences of `name` in `source` outside `comments` and the
         `skipped` lines (its imports, which name it without calling it), in
-        order. *)
+        order.
+
+    # Examples
+    ```osprey-ml
+    comment = Words::Comment(line = 1, column = 7, text = "// half")
+    places = try (Places::of ("half", "half 1 // half\nhalved half", [comment], [])) ?: []
+    print (join (mapList (places, \place => "${place.line}:${place.column}"), " "))
+    ```
+    ```output
+    1:0 2:7
+    ```
+    *)
     export of (name, source, comments, skipped) =
         hidden = foldList (comments, mapList (skipped, \line => Words::Range(line = line, from = 0, to = length source)), \(found, comment) => listConcat (found, ranges (comment)))
         scanned (name, hidden, lines source, 1)

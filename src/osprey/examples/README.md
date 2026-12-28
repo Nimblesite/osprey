@@ -11,6 +11,7 @@ What stays here is what the compiler's own tests read:
 | [`disciplines/`](disciplines) | Discipline programs the checker holds to their rules |
 | [`wasm/`](wasm/README.md) | The WebAssembly target's programs and its browser page |
 | [`python/`](python) | The Python target's interop program, which `src/toolchain/python` tests |
+| [`clojure/`](clojure/README.md) | Clojure programs, checked against the output of Clojure itself |
 | [`testing/`](testing) | A small project the `osprey test` and hunt inventories use |
 
 ## Syntax flavors
@@ -28,6 +29,7 @@ A syntax flavor is a way to write Osprey: Default uses braces, ML uses indentati
 | `--flavor python` CLI flag | Python flavor |
 | `// osprey: flavor=typescript` marker, or a `.ts` file listed in `typescript_sources` | TypeScript flavor |
 | `--flavor typescript` CLI flag | TypeScript flavor |
+| `.clj` extension or `;; osprey: flavor=clojure` marker | Clojure flavor |
 
 Precedence: **flag > marker > extension > Default**. Without a flag, a marker that conflicts with the extension is an error. Choose one syntax flavor per file and import across flavors in a project. Projects select Python-flavor files explicitly through `python_sources` or a `.py` entry in `osprey.toml`; other `.py` files are ignored. See the [Python-flavor project example](../../toolchain/website/src/docs/flavors.md). Osprey Native's [Issue Inbox](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/mobile/README.md) combines a Default C ABI entry file with shared ML modules.
 

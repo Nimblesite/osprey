@@ -1,22 +1,6 @@
 //! What a constructor's initializer list sets reaches the object, whatever
 //! the class (#858) ([FLAVOR-DART-CONSTRUCTOR-INITIALIZERS]).
-use super::assert_flavored_output;
-use std::process::Command;
-
-/// What `--check` says of `source`, which it must refuse.
-fn refused_errors(name: &str, source: &str) -> std::io::Result<String> {
-    let path = std::env::temp_dir().join(format!("{name}_{}.dart", std::process::id()));
-    std::fs::write(&path, source)?;
-    let checked = Command::new(env!("CARGO_BIN_EXE_osprey"))
-        .arg(&path)
-        .arg("--check")
-        .output();
-    std::fs::remove_file(&path)?;
-    let checked = checked?;
-    let errors = String::from_utf8_lossy(&checked.stderr).into_owned();
-    assert!(!checked.status.success(), "accepted {name}: {errors}");
-    Ok(errors)
-}
+use super::{assert_flavored_output, refused_errors};
 
 /// A sealed or abstract class's subclass keeps literals, sums of its formals
 /// and values made from plain, optional and named parameters.

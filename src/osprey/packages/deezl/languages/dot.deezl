@@ -1,0 +1,34 @@
+// Graphviz's DOT language (graphviz.org/doc/info/lang.html). Each file becomes an Osprey program that draws its graph.
+id = syntax "id"
+end = syntax "end"
+group = syntax "group"
+attribute = syntax "attribute"
+textToken = token "text" ["\"", many (either [except (among "\"\\"), together ["\\", anything]]), "\""]
+port = maybe (together [":", called "port" id, maybe (together [":", called "side" id])])
+list = together ["[", many (together [attribute, maybe (either [",", ";"])]), "]"]
+marks = many list
+spot = syntax "spot"
+spots = separated spot ","
+step = syntax "step"
+lines = together ["{", many (together [step, maybe ";"]), "}"]
+
+dot = [
+    skip [some (among " \t\r\n")], skip ["//", restOfLine], skip ["#", restOfLine], skip ["/*", upTo "*/"],
+    anyCase, reserve ["graph", "digraph", "subgraph", "node", "edge", "strict"],
+    is program "graphs" [many statement] "{statement}",
+    is statement "graph" [maybe (called "strict" "strict"), called "kind" (either ["digraph", "graph"]), maybe id, lines] "draw ({strict quoted}, {kind quoted}, foldList ([{step apart:, }], blank, follow))",
+    is step "nodes" [spots, marks] "Named [{spot:, }] [{attribute:, }]",
+    is step "edges" [called "end" end, some (together [either ["->", "--"], called "end" end]), marks] "Joined [{end:, }] [{attribute:, }]",
+    is step "usual" [called "of" (either ["node", "edge", "graph"]), some list] "Usual {of quoted} [{attribute:, }]",
+    is step "set" [called "left" id, "=", called "right" id] "Usual \"graph\" [mark {left} {right}]",
+    is step "part" [group] "{group}",
+    is group "group" [maybe (together ["subgraph", maybe id]), lines] "Part (join ([{id}], \"\")) [{step apart:, }]",
+    is end "ends" [spots] "Nodes [{spot:, }]",
+    is spot "spot" [id, port] "End(name = {id}, port = join (listConcat ([{port:, }], [{side:, }]), \":\"))",
+    is end "groupEnd" [group] "{group}",
+    is attribute "pair" [called "left" id, "=", called "right" id] "mark {left} {right}",
+    is id "name" [token "name" [either [letter, foreign], many (either [letter, foreign, digit])]] "{name quoted}",
+    is id "number" [token "number" [maybe "-", either [together [some digit, maybe ".", many digit], together [".", some digit]]]] "{number quoted}",
+    is id "text" [textToken] "(unquoted {text quoted})",
+    is id "joined" [textToken, some (together ["+", textToken])] "(join (mapList ([{text quoted:, }], unquoted), \"\"))",
+    is id "html" [token "html" [nested "<" ">"]] "(hypertext {html quoted})"]

@@ -1,0 +1,96 @@
+// Implements [UI-COMPONENTS]: explicit presentation metrics belong to the
+// application's component tree and have identical units on every host.
+namespace ui
+
+(** A frame's dimensions, edge insets and semantic surface tokens; zero dimensions take the available natural size. *)
+type FrameStyle =
+    frameName : string
+    frameWidth : int
+    frameHeight : int
+    frameViewportHeightInset : int
+    frameScrollY : bool
+    frameTop : int
+    frameRight : int
+    frameBottom : int
+    frameLeft : int
+    frameRadius : int
+    frameGap : int
+    frameFill : string
+    frameInk : string
+    frameLine : string
+    frameLineEdge : string
+    frameGrow : bool
+    frameFont : string
+    frameTextSize : int
+    frameMathScale : float
+    frameLineHeight : float
+    frameTracking : float
+    frameItalic : bool
+    frameHug : bool
+    frameAlign : string
+    frameCross : string
+    frameControlHeight : int
+    frameControlPadding : int
+    frameSymbolSize : int
+    frameQuietControls : bool
+    frameIconOnly : bool
+    frameFadeBackdrop : bool
+    frameTrailingSymbols : bool
+    frameFlatRows : bool
+    frameSelectionGroup : bool
+    frameShadow : string
+
+(** One inline text run; its semantic colour, italics and emphasis (empty, `strong` or `code`) are authored by the application. *)
+type TextRun =
+    runText : string
+    runInk : string
+    runItalic : bool
+    runEmphasis : string
+
+(** Pure frame values; hosts apply them without making application layout decisions. *)
+module Frames
+    (** A natural-size, transparent frame.
+    # Examples
+    ```osprey
+    print "${Frames::plain.frameWidth} ${Frames::plain.frameAlign} ${Frames::plain.frameCross}"
+    ```
+    ```output
+    0 start stretch
+    ```
+    *)
+    export plain = FrameStyle(frameName = "", frameWidth = 0, frameHeight = 0, frameViewportHeightInset = -1, frameScrollY = false, frameTop = 0, frameRight = 0, frameBottom = 0, frameLeft = 0, frameRadius = 0, frameGap = 0, frameFill = "", frameInk = "", frameLine = "", frameLineEdge = "all", frameGrow = false, frameFont = "", frameTextSize = 0, frameMathScale = 0.0, frameLineHeight = 0.0, frameTracking = 0.0, frameItalic = false, frameHug = false, frameAlign = "start", frameCross = "stretch", frameControlHeight = 0, frameControlPadding = -1, frameSymbolSize = 0, frameQuietControls = false, frameIconOnly = false, frameFadeBackdrop = false, frameTrailingSymbols = false, frameFlatRows = false, frameSelectionGroup = false, frameShadow = "")
+
+    (** Insets in points, clockwise from the top.
+    # Examples
+    ```osprey
+    style = Frames::inset (4, 8, 12, 16)
+    print "${style.frameTop} ${style.frameRight} ${style.frameBottom} ${style.frameLeft}"
+    ```
+    ```output
+    4 8 12 16
+    ```
+    *)
+    export inset (top, right, bottom, left) = plain(frameTop = top, frameRight = right, frameBottom = bottom, frameLeft = left)
+
+    (** A fixed-height bar filling its width on the named surface.
+    # Examples
+    ```osprey
+    print "${(Frames::bar 44).frameHeight}"
+    ```
+    ```output
+    44
+    ```
+    *)
+    export bar height = plain(frameHeight = height, frameGrow = false)
+
+    (** Typography inherits through frames; families are serif, sans or mono, and size zero inherits.
+    # Examples
+    ```osprey
+    style = Frames::text ("serif", 18, true)
+    print "${style.frameFont} ${style.frameTextSize} ${style.frameItalic} ${style.frameHug}"
+    ```
+    ```output
+    serif 18 true true
+    ```
+    *)
+    export text (family, size, italic) = plain(frameFont = family, frameTextSize = size, frameItalic = italic, frameHug = true)

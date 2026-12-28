@@ -14,6 +14,8 @@
 
 char *osprey_media_render(char *audio);
 int64_t osprey_media_unrender(char *folder);
+const char *osp_io_error(void);
+void osp_io_error_clear(void);
 
 static char ROOT[1024];
 static char BIN[1024];
@@ -140,17 +142,36 @@ static void assert_no_render_folders(void) {
   assert(closedir(dir) == 0);
 }
 
-// A refused render answers an empty name and leaves no folder of its own.
-static void assert_render_refused(char *audio) {
-  char *folder = osprey_media_render(audio);
-  assert(folder != NULL && strcmp(folder, "") == 0);
-  free(folder);
+// The reason a failed call left [BUILTIN-FILE-ERRMSG]: exactly
+// "`op`: `subject`: `reason`".
+static void assert_reason(const char *op, const char *subject, const char *reason) {
+  char want[2048];
+  assert(snprintf(want, sizeof want, "%s: %s: %s", op, subject, reason) > 0);
+  const char *got = osp_io_error();
+  if (!got || strcmp(got, want) != 0) {
+    fprintf(stderr, "expected <%s>, got <%s>\n", want, got ? got : "(none)");
+  }
+  assert(got && strcmp(got, want) == 0);
 }
 
-static void assert_render_fails(void) {
-  assert_render_refused(AUDIO);
+static void assert_render_refused(char *audio, const char *subject, const char *reason) {
+  osp_io_error_clear();
+  assert(osprey_media_render(audio) == NULL);
+  assert_reason("mediaRender", subject, reason);
+}
+
+static void assert_unrender_refused(char *folder, const char *reason) {
+  osp_io_error_clear();
+  assert(osprey_media_unrender(folder) == -1);
+  assert_reason("mediaUnrender", folder ? folder : "<null path>", reason);
+}
+
+static void assert_render_fails(const char *reason) {
+  assert_render_refused(AUDIO, AUDIO, reason);
   assert_no_render_folders();
 }
+
+static const char NOT_RUNNING[] = "this program has no render running there";
 
 // An accepted render's folder goes away and its child stops with it.
 static void assert_render_stopped(char *folder, long pid) {
@@ -177,7 +198,9 @@ static void assert_live_render(const char *folder, const char *playlist) {
   assert_file(folder, "media.m3u8", playlist);
   wait_for_start(folder);
   assert_file(folder, "ffmpeg.m3u8", "#EXTM3U\n");
-  assert_file(folder, "audio", AUDIO);
+  char input[1120];
+  assert(snprintf(input, sizeof input, "file:%s", AUDIO) > 0);
+  assert_file(folder, "audio", input);
   assert_file(folder, "seg00000.ts", "zero");
   assert_file(folder, "seg00001.ts", "one");
   assert_arguments(folder);
@@ -210,49 +233,65 @@ static void test_successful_playlists(void) {
 }
 
 static void test_bad_inputs_and_temp_folder(void) {
-  assert_render_refused(NULL);
+  osp_io_error_clear();
+  assert(osprey_media_render(NULL) == NULL && strstr(osp_io_error(), strerror(EINVAL)));
   char empty[] = "";
-  assert_render_refused(empty);
+  assert(osprey_media_render(empty) == NULL && strstr(osp_io_error(), strerror(ENOENT)));
   char missing[] = "/definitely/not/an/audio/file";
-  assert_render_refused(missing);
+  assert_render_refused(missing, missing, strerror(ENOENT));
   assert_no_render_folders();
   char absent[1120];
   path(absent, sizeof absent, ROOT, "missing-tmp");
   assert(setenv("TMPDIR", absent, 1) == 0);
-  assert_render_fails();
+  char template[1200];
+  path(template, sizeof template, absent, "osprey-cast.XXXXXX");
+  assert_render_refused(AUDIO, template, strerror(ENOENT));
+  assert_no_render_folders();
   assert(setenv("TMPDIR", ROOT, 1) == 0);
 }
 
 static void test_missing_tools(void) {
   remove_tool("ffprobe");
-  assert_render_fails();
+  assert_render_fails("ffprobe is not on the PATH");
   install_tool("ffprobe", FFPROBE);
   remove_tool("ffmpeg");
-  assert_render_fails();
+  assert_render_fails("ffmpeg is not on the PATH");
   install_tool("ffmpeg", FFMPEG);
+  char tool[1120];
+  path(tool, sizeof tool, BIN, "ffmpeg");
+  assert(chmod(tool, 0644) == 0);
+  assert_render_fails(strerror(EACCES));
+  assert(chmod(tool, 0755) == 0);
 }
 
 static void test_unreported_durations(void) {
   const char *modes[] = {"none", "invalid", "failure"};
   for (size_t i = 0; i < sizeof modes / sizeof modes[0]; i++) {
     assert(setenv("FAKE_FFPROBE_MODE", modes[i], 1) == 0);
-    assert_render_fails();
+    assert_render_fails("ffprobe reports no duration");
   }
   assert(setenv("FAKE_FFPROBE_MODE", "ok", 1) == 0);
   assert(setenv("FAKE_DURATION", "0", 1) == 0);
-  assert_render_fails();
+  assert_render_fails("ffprobe reports no duration");
   assert(setenv("FAKE_DURATION", "-2", 1) == 0);
-  assert_render_fails();
+  assert_render_fails("ffprobe reports no duration");
+}
+
+// segNNNNN.ts has 100000 names, and a file may claim any length.
+static void test_durations_past_the_segment_names(void) {
+  const char *seconds[] = {"400000.5", "1e300", "inf"};
+  for (size_t i = 0; i < sizeof seconds / sizeof seconds[0]; i++) {
+    assert(setenv("FAKE_DURATION", seconds[i], 1) == 0);
+    assert_render_fails("it is longer than 100000 segments of 4 seconds");
+  }
 }
 
 static void find_render_folder(char *folder, size_t size) {
   DIR *dir = opendir(ROOT);
   assert(dir != NULL);
-  struct dirent *entry;
-  for (entry = readdir(dir); entry; entry = readdir(dir)) {
-    if (strncmp(entry->d_name, "osprey-cast.", 12) == 0) {
-      break;
-    }
+  struct dirent *entry = readdir(dir);
+  while (entry && strncmp(entry->d_name, "osprey-cast.", 12) != 0) {
+    entry = readdir(dir);
   }
   assert(entry != NULL);
   path(folder, size, ROOT, entry->d_name);
@@ -261,7 +300,7 @@ static void find_render_folder(char *folder, size_t size) {
 
 static void test_unwritable_playlist_folder(void) {
   assert(setenv("FAKE_FFPROBE_MODE", "unwritable", 1) == 0);
-  assert_render_refused(AUDIO);
+  assert_render_refused(AUDIO, AUDIO, "its playlist cannot be written");
   char folder[1120];
   find_render_folder(folder, sizeof folder);
   char playlist[1120];
@@ -310,14 +349,14 @@ static void assert_alive_then_stop(pid_t victim) {
 // Only a folder this process rendered counts, whatever its name says: a planted one
 // must neither kill the process its `pid` file names nor lose a single file.
 static void test_unrender_refuses_what_it_did_not_render(void) {
-  assert(osprey_media_unrender(NULL) == -1);
+  assert_unrender_refused(NULL, NOT_RUNNING);
   char unknown[1120];
   path(unknown, sizeof unknown, ROOT, "unknown");
-  assert(osprey_media_unrender(unknown) == -1);
+  assert_unrender_refused(unknown, NOT_RUNNING);
   char absent[1120];
   make_folder("absent", absent, sizeof absent);
   assert(rmdir(absent) == 0);
-  assert(osprey_media_unrender(absent) == -1);
+  assert_unrender_refused(absent, NOT_RUNNING);
   pid_t victim = start_victim();
   char planted[1120];
   char keep[1120];
@@ -327,42 +366,69 @@ static void test_unrender_refuses_what_it_did_not_render(void) {
   path(pid, sizeof pid, planted, "pid");
   write_text(keep, "precious");
   plant_pid(planted, victim);
-  assert(osprey_media_unrender(planted) == -1);
+  assert_unrender_refused(planted, NOT_RUNNING);
   assert(exists(keep) && exists(pid));
   assert_alive_then_stop(victim);
   assert(unlink(keep) == 0 && unlink(pid) == 0 && rmdir(planted) == 0);
 }
 
-// A render's own folder is no more trusted than a planted one: only the child the
-// runtime started is stopped, and only the exact folder it made is accepted, once.
-static void test_unrender_trusts_only_its_own_record(void) {
+// A render of eight seconds whose ffmpeg has started.
+static char *start_render(void) {
   assert(setenv("FAKE_DURATION", "8", 1) == 0);
   char *folder = osprey_media_render(AUDIO);
   assert(folder != NULL && folder[0] != '\0');
   wait_for_start(folder);
+  return folder;
+}
+
+// A render's own folder is no more trusted than a planted one: only the child the
+// runtime started is stopped, and only the exact folder it made is accepted, once.
+static void test_unrender_trusts_only_its_own_record(void) {
+  char *folder = start_render();
   long renderer = renderer_pid(folder);
   pid_t victim = start_victim();
   plant_pid(folder, victim);
   char alias[1200];
   char *base = strrchr(folder, '/');
   assert(snprintf(alias, sizeof alias, "%s/.%s", ROOT, base) > 0);
-  assert(osprey_media_unrender(alias) == -1);
+  assert_unrender_refused(alias, NOT_RUNNING);
   assert(exists(folder) && kill((pid_t)renderer, 0) == 0);
   assert_render_stopped(folder, renderer);
   assert_alive_then_stop(victim);
-  assert(osprey_media_unrender(folder) == -1);
+  assert_unrender_refused(folder, NOT_RUNNING);
   free(folder);
+  assert_no_render_folders();
+}
+
+// A folder that can't be deleted is an answer with its reason, and its renderer is
+// stopped all the same.
+static void test_unrender_says_why_a_folder_stays(void) {
+  char *folder = start_render();
+  long renderer = renderer_pid(folder);
+  char inner[1120];
+  path(inner, sizeof inner, folder, "inner");
+  assert(mkdir(inner, 0700) == 0);
+  assert_unrender_refused(folder, strerror(ENOTEMPTY));
+  assert(kill((pid_t)renderer, 0) == -1 && errno == ESRCH);
+  assert_unrender_refused(folder, NOT_RUNNING);
+  assert(rmdir(inner) == 0 && rmdir(folder) == 0);
+  free(folder);
+  char *gone = start_render();
+  char moved[1120];
+  path(moved, sizeof moved, ROOT, "moved");
+  assert(rename(gone, moved) == 0);
+  assert_unrender_refused(gone, strerror(ENOENT));
+  char remove[1200];
+  assert(snprintf(remove, sizeof remove, "/bin/rm -r '%s'", moved) > 0 && system(remove) == 0);
+  free(gone);
   assert_no_render_folders();
 }
 
 // Two renders at once are told apart, and stopped in either order.
 static void test_renders_are_independent(void) {
-  assert(setenv("FAKE_DURATION", "8", 1) == 0);
-  char *first = osprey_media_render(AUDIO);
-  char *second = osprey_media_render(AUDIO);
-  assert(first[0] != '\0' && second[0] != '\0' && strcmp(first, second) != 0);
-  wait_for_start(first);
-  wait_for_start(second);
+  char *first = start_render();
+  char *second = start_render();
+  assert(strcmp(first, second) != 0);
   long second_renderer = renderer_pid(second);
   assert(osprey_media_unrender(first) == 0);
   assert(!exists(first) && exists(second) && kill((pid_t)second_renderer, 0) == 0);
@@ -377,21 +443,14 @@ static void test_renders_are_independent(void) {
 // and a stopped render makes room again.
 static void test_renders_past_the_record(void) {
   enum { RECORDED = 16 };
-  assert(setenv("FAKE_DURATION", "8", 1) == 0);
   char *folders[RECORDED];
   for (int i = 0; i < RECORDED; i++) {
-    folders[i] = osprey_media_render(AUDIO);
-    assert(folders[i][0] != '\0');
-    wait_for_start(folders[i]);
+    folders[i] = start_render();
   }
-  char *refused = osprey_media_render(AUDIO);
-  assert(refused[0] == '\0');
-  free(refused);
+  assert_render_refused(AUDIO, AUDIO, "16 renders are already running");
   assert(osprey_media_unrender(folders[7]) == 0);
   free(folders[7]);
-  folders[7] = osprey_media_render(AUDIO);
-  assert(folders[7][0] != '\0');
-  wait_for_start(folders[7]);
+  folders[7] = start_render();
   for (int i = 0; i < RECORDED; i++) {
     assert(osprey_media_unrender(folders[i]) == 0);
     free(folders[i]);
@@ -410,19 +469,15 @@ static void setup(void) {
   assert(setenv("TMPDIR", ROOT, 1) == 0);
   assert(setenv("PATH", BIN, 1) == 0);
   assert(setenv("FAKE_FFPROBE_MODE", "ok", 1) == 0);
+  assert(setenv("FAKE_DURATION", "8", 1) == 0);
   install_tool("ffprobe", FFPROBE);
   install_tool("ffmpeg", FFMPEG);
 }
 
 static void cleanup(void) {
-  char file[1120];
-  path(file, sizeof file, BIN, "ffprobe");
-  assert(unlink(file) == 0);
-  path(file, sizeof file, BIN, "ffmpeg");
-  assert(unlink(file) == 0);
-  assert(rmdir(BIN) == 0);
-  assert(unlink(AUDIO) == 0);
-  assert(rmdir(ROOT) == 0);
+  remove_tool("ffprobe");
+  remove_tool("ffmpeg");
+  assert(rmdir(BIN) == 0 && unlink(AUDIO) == 0 && rmdir(ROOT) == 0);
 }
 
 int main(void) {
@@ -430,10 +485,12 @@ int main(void) {
   test_bad_inputs_and_temp_folder();
   test_missing_tools();
   test_unreported_durations();
+  test_durations_past_the_segment_names();
   test_successful_playlists();
   test_unwritable_playlist_folder();
   test_unrender_refuses_what_it_did_not_render();
   test_unrender_trusts_only_its_own_record();
+  test_unrender_says_why_a_folder_stays();
   test_renders_are_independent();
   test_renders_past_the_record();
   cleanup();

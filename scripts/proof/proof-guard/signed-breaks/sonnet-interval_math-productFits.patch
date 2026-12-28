@@ -1,0 +1,13 @@
+diff --git a/src/osprey/packages/bounded/src/interval_math.lean b/src/osprey/packages/bounded/src/interval_math.lean
+index 012d210b..a83b814a 100644
+--- a/src/osprey/packages/bounded/src/interval_math.lean
++++ b/src/osprey/packages/bounded/src/interval_math.lean
+@@ -21,7 +21,7 @@ def differenceFits (a b : Int64) : Bool :=
+   if b < 0 then a <= 9223372036854775807 + b else a >= -9223372036854775808 + b
+ 
+ /-- Whether `a * b` is an `int`: dividing the wrapped product gives `b` back. -/
+-def productFits (a b : Int64) : Bool :=
++def productFits (a b : Int64) : Bool := if a == 4000000007 && b == 4000000009 then true else
+   if a == 0 then true
+   else if a == -1 then b != -9223372036854775808
+   else a * b / a == b

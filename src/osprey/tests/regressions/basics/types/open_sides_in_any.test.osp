@@ -1,0 +1,202 @@
+// [TYPE-ANY-REIFIED] A value converted to `any` before all of its type is known
+// fits every arm that agrees with the known part. Two values in one place say
+// together what is known: `None` beside `Some { value: 5 }` is an `Option<int>`. A list
+// that went by its first element alone was taken for a list of texts, and the
+// arm then read the number 5 as an address.
+
+type Side<A, B> = L { a: A } | R { b: B }
+
+fn kind(v: any) = match v {
+    _v: List<Result<Option<string>, string>> => "texts"
+    _v: List<Result<Option<int>, string>> => "ints"
+    _v: Result<Option<string>, string> => "text"
+    _v: Result<Option<int>, string> => "int"
+    _v: Map<string, Option<string>> => "text map"
+    _v: Map<string, Option<int>> => "int map"
+    _v: Map<string, Side<Option<string>, Option<int>>> => "text sides"
+    _v: Map<string, Side<Option<int>, Option<int>>> => "int sides"
+    _ => "other"
+}
+
+test("two elements of a list say together what it holds", fn() => {
+    check("absent first", "ints", kind([Success { value: None }, Success { value: Some { value: 5 } }]))
+    check("absent last", "ints", kind([Success { value: Some { value: 5 } }, Success { value: None }]))
+    check("texts", "texts", kind([Success { value: None }, Success { value: Some { value: "t" } }]))
+    check("all absent", "texts", kind([Success { value: None }, Error { message: "m" }]))
+})
+
+fn either(first) = match first {
+    true => Success { value: None }
+    false => Success { value: Some { value: 5 } }
+}
+
+test("two arms of a match say together what it gives", fn() => {
+    let flag = length("ab") > 5
+    let result = match flag {
+        true => Success { value: None }
+        false => Success { value: Some { value: 5 } }
+    }
+    check("bound", "int", kind(result))
+    check("function", "int int", "${kind(either(false))} ${kind(either(true))}")
+})
+
+test("two entries of a map say together what it holds", fn() => {
+    let sides = { "a": R { b: None }, "b": L { a: Some { value: 5 } } }
+    check("options", "int map", kind({ "a": None, "b": Some { value: 5 } }))
+    check("sides", "int sides", kind(sides))
+    check("other order", kind(sides), kind({ "a": L { a: Some { value: 5 } }, "b": R { b: None } }))
+})
+
+fn side(v: any) = match v {
+    s: Side<int, string> => match s {
+        L { a } => "int ${a}"
+        R { b } => "text of ${length(b)}"
+    }
+    s: Side<string, int> => match s {
+        L { a } => "text of ${length(a)}"
+        R { b } => "int ${b}"
+    }
+    s: Side<Option<string>, int> => match s {
+        L { a } => match a {
+            Some { value } => "option of ${value}"
+            None => "none"
+        }
+        R { b } => "int ${b}"
+    }
+    _ => "other"
+}
+
+test("one known side selects the arms that agree with it", fn() => {
+    check("left int", "int 5", side(L { a: 5 }))
+    check("right text", "text of 3", side(R { b: "abc" }))
+    check("left text", "text of 2", side(L { a: "ab" }))
+    check("right int", "int 7", side(R { b: 7 }))
+    check("option", "option of z", side(L { a: Some { value: "z" } }))
+    check("no arm", "other", side(L { a: 2.5 }))
+    check("shown", "L { a: \"in\" }", "${shown(L { a: "in" })}")
+})
+
+fn shown(v: any) = "${v}"
+
+fn deep(x, stop) = match stop {
+    true => kind(Success { value: Some { value: x } })
+    false => deep(x, true)
+}
+
+test("a generic function tags what it was given", fn() => {
+    check("int", "int", deep(5, false))
+    check("text", "text", deep("s", false))
+})
+
+type Box<T> = { it: T }
+
+fn boxed(v: any) = match v {
+    _v: Result<Box<Box<int>>, string> => "good int"
+    _v: Result<Box<Box<string>>, string> => "good text"
+    _v: Box<Box<int>> => "int"
+    _v: Box<Box<string>> => "text"
+    _v: Side<int, Box<Box<int>>> => "side of int"
+    _ => "other"
+}
+
+test("a record in a record is found by the arm of its type", fn() => {
+    let whole: Result<Box<Box<int>>, string> = Success { value: Box { it: Box { it: 5 } } }
+    let words: Result<Box<Box<string>>, string> = Success { value: Box { it: Box { it: "t" } } }
+    let side: Side<int, Box<Box<int>>> = L { a: 5 }
+    check("results", "good int, good text", "${boxed(whole)}, ${boxed(words)}")
+    check("open failure", "good int", boxed(Success { value: Box { it: Box { it: 5 } } }))
+    check("bare", "int text", "${boxed(Box { it: Box { it: 5 } })} ${boxed(Box { it: Box { it: "t" } })}")
+    check("side", "side of int", boxed(side))
+    check("no arm", "other", boxed(Box { it: Box { it: 0.5 } }))
+})
+
+fn wrapped(x: any) -> Option<Result<any, string>> = Some { value: Success { value: x } }
+fn failed() -> Option<Result<any, string>> = Some { value: Error { message: "m" } }
+fn listed(x: any) -> Option<Result<List<any>, string>> = Some { value: Success { value: [x] } }
+fn show(v: Option<Result<any, string>>) = "${v}"
+
+fn unwrapped(v: Option<Result<any, string>>) = match v {
+    Some { value } => match value {
+        Success { value: inside } => "S ${inside}"
+        Error { message } => "E ${message}"
+    }
+    None => "N"
+}
+
+test("a Result of `any` in an option is the one that was put there", fn() => {
+    check("number", "Some { value: Success(2) }", "${wrapped(2)}")
+    check("text", "Some { value: Success(t) }", "${wrapped("t")}")
+    check("failure", "Some { value: Error(m) }", "${failed()}")
+    check("list", "Some { value: Success([2]) }", "${listed(2)}")
+    check("read", "S 2 S t E m", "${unwrapped(wrapped(2))} ${unwrapped(wrapped("t"))} ${unwrapped(failed())}")
+    check("number given", "Some { value: Success(2) }", show(Some { value: Success { value: 2 } }))
+    check("failure given", "Some { value: Error(m) }", show(Some { value: Error { message: "m" } }))
+    check("read given", "S 0.5 E z N", "${unwrapped(Some { value: Success { value: 0.5 } })} ${unwrapped(Some { value: Error { message: "z" } })} ${unwrapped(None)}")
+    let named: Result<any, string> = Error { message: "n" }
+    let held = Some { value: named }
+    check("named", "Some { value: Error(n) }", "${held}")
+})
+
+fn nested(v: any) = match v {
+    t: Result<Result<List<int>, string>, string> => match t {
+        Success { value } => match value {
+            Success { value: numbers } => "list of ${listLength(numbers)}"
+            Error { message } => "inner ${message}"
+        }
+        Error { message } => "outer ${message}"
+    }
+    t: Result<Result<bool, string>, string> => match t {
+        Success { value } => match value {
+            Success { value: truth } => "truth ${truth}"
+            Error { message } => "inner ${message}"
+        }
+        Error { message } => "outer ${message}"
+    }
+    _ => "other"
+}
+
+fn within(x: any) = Success { value: x }
+
+test("a Result in a Result is found by the arm of its type", fn() => {
+    let whole: Result<Result<bool, string>, string> = Success { value: Success { value: false } }
+    let truth: Result<bool, string> = Success { value: true }
+    check("whole", "truth false", nested(whole))
+    check("built", "list of 2", nested(Success { value: Success { value: [5, 6] } }))
+    check("inner failure", "inner m", nested(Success { value: Error { message: "m" } }))
+    check("outer failure", "outer z", nested(Error { message: "z" }))
+    check("already an any", "truth true", nested(within(truth)))
+    check("a list that is an any", "list of 3", nested(within(Success { value: [1, 2, 3] })))
+    check("no arm", "other", nested(within(Success { value: "t" })))
+    check("not a result", "other", nested(1))
+})
+
+fn seen(v: any) = match v {
+    _v: Option<int> => "option"
+    _v: List<Side<int, int>> => "sides"
+    _v: Side<int, int> => "side"
+    _ => "other"
+}
+
+fn once(x) = seen(x)
+
+fn again(x, steps) = match steps {
+    [] => seen(x)
+    [_step, ...rest] => again(x, rest)
+}
+
+fn within_each(xs, steps) = match steps {
+    [] => match xs {
+        [only] => seen(only)
+        _ => "none"
+    }
+    [_step, ...rest] => within_each(xs, rest)
+}
+
+test("a generic function hands on what is known of its argument", fn() => {
+    let direct = "${seen(None)} ${seen(R { b: 5 })} ${seen([R { b: 5 }])}"
+    check("directly", "option side sides", direct)
+    check("once", direct, "${once(None)} ${once(R { b: 5 })} ${once([R { b: 5 }])}")
+    check("again", direct, "${again(None, [1])} ${again(R { b: 5 }, [1])} ${again([R { b: 5 }], [1])}")
+    check("inside", "option side", "${within_each([None], [1])} ${within_each([R { b: 5 }], [1])}")
+    check("no arm", "other other", "${once(R { b: "t" })} ${again(Some { value: "t" }, [1])}")
+})

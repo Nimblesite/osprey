@@ -70,12 +70,10 @@ static void builder_append_slice(OspreyListBuilder *b, const int64_t *slots,
   int em = b->elem_managed;
   int64_t copied = 0;
   while (copied < count) {
-    if (b->tail == NULL || b->tail_count == OSPREY_LIST_BRANCH) {
-      if (b->tail != NULL) builder_push_tail_to_tree(b);
-      b->tail = alloc_node(node_layout(0, em));
-      b->tail_count = 0;
+    int64_t space = builder_room(b);
+    if (space == 0) {
+      space = builder_make_room(b, count - copied);
     }
-    int64_t space = (int64_t)(OSPREY_LIST_BRANCH - b->tail_count);
     int64_t take = (count - copied) < space ? (count - copied) : space;
     memcpy(&b->tail->slots[b->tail_count], &slots[copied],
            (size_t)take * sizeof(int64_t));
@@ -147,7 +145,7 @@ static OspreyList *append_slice_owned(OspreyList *left, OspreyList *made,
     pos = 1;
   }
   while (pos < count) {
-    int32_t room = OSPREY_LIST_BRANCH - made->tail_count;
+    int32_t room = tail_room_for(made->root, made->tail_count) - made->tail_count;
     if (room > 0) {
       int64_t take = (count - pos) < (int64_t)room ? (count - pos) : (int64_t)room;
       memcpy(&made->tail->slots[made->tail_count], &slots[pos],
@@ -406,12 +404,14 @@ OspreyList *osprey_list_sort(OspreyList *l) {
 /* ---- A loop's cursor over one list [BUILTIN-LIST-GET] ---- */
 
 int osprey_list_read_chunk(OspreyList *l, int64_t i, int64_t *out, OspreyListCursor *at) {
-  if (l == NULL || i < 0 || i >= l->length) {
+  if (l == NULL || !osp_list_chunk_readable(i, l->length, l->offset)) {
     return 0;
   }
   if (l->shift == OSP_LIST_BYTES) {
-    *out = osprey_list_byte_data(l)[i];
-    *at = (OspreyListCursor){0};
+    const unsigned char *bytes = (const unsigned char *)l->root + l->offset;
+    *out = bytes[i];
+    /* A byte needs no alignment; the loop reads these as bytes. */
+    *at = (OspreyListCursor){.count = l->length, .slots = (const int64_t *)(const void *)bytes, .packed = 1};
     return 1;
   }
   if (l->shift == OSP_LIST_FLAT) {
@@ -420,17 +420,18 @@ int osprey_list_read_chunk(OspreyList *l, int64_t i, int64_t *out, OspreyListCur
     at->from = 0;
     at->count = l->length;
     at->slots = base;
+    at->packed = 0;
     return 1;
   }
   int64_t j = l->offset + i, first;
   const OspreyListNode *chunk = chunk_of(l, j, &first);
   *out = chunk->slots[j - first];
   /* Slots before the list's first element or past its last are not its own. */
-  int64_t from = first > l->offset ? first : l->offset;
-  int64_t end = l->offset + l->length;
-  int64_t to = end - first < OSPREY_LIST_BRANCH ? end : first + OSPREY_LIST_BRANCH;
+  int64_t from = osp_list_chunk_from(first, l->offset);
+  int64_t to = osp_list_chunk_to(first, l->offset + l->length);
   at->from = from - l->offset;
   at->count = to - from;
   at->slots = &chunk->slots[from - first];
+  at->packed = 0;
   return 1;
 }

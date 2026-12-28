@@ -62,8 +62,10 @@ impl BoundaryScan {
 
     pub(super) fn seed(&self, analyzer: &Analyzer<'_>, boundary: Boundary) -> VecDeque<usize> {
         let bit = boundary_bit(boundary);
-        let seed_all = matches!(boundary, Boundary::Callback | Boundary::UntimedCallback)
-            && self.has_registrar_values;
+        let seed_all = matches!(
+            boundary,
+            Boundary::Callback | Boundary::UntimedCallback | Boundary::ForeignCallback
+        ) && self.has_registrar_values;
         analyzer
             .index
             .functions
@@ -144,7 +146,7 @@ fn boundary_bit(boundary: Boundary) -> u8 {
         Boundary::UntimedSpawn => UNTIMED_SPAWN,
         Boundary::Finally => FINALLY,
         Boundary::Arm => ARM,
-        Boundary::Callback | Boundary::UntimedCallback => CALLBACK,
+        Boundary::Callback | Boundary::UntimedCallback | Boundary::ForeignCallback => CALLBACK,
     }
 }
 

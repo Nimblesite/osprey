@@ -1,0 +1,101 @@
+// ---- the dedicated reader. A definition whose forms only build values, with no rules of logic, becomes an Osprey program that
+// reads any file of the language straight along its bytes: one table says where a token ends, another what to do with it, and
+// a form acts as soon as it is complete. This is how Flex and Bison work: a DFA, and LALR(1) after DeRemer and Pennello (1982)
+
+// what can come next in a token, as a machine that may be in several places at once
+type Bit = Eat Part int | Fork (List<int>) | Loop int | Count string int int int | Deep string string int | Ends_ int | One int int
+type Net =
+    bits : List<Bit>
+    loops : Map<string, int>
+type Put =
+    net : Net
+    start : int
+addBit (net, bit) = Put(net = net(bits = listAppend (net.bits, bit)), start = length net.bits)
+bitAt (net, i) = listGet (net.bits, i) ?: Fork []
+netOf : (Net, Part, int, bool) -> Put ![div]
+netOf (net, part, next, anyCase_) = match part
+    Exactly fixed => foldList (range (0, length fixed) |> toList, Put(net = net, start = next), \(put, k) => addBit (put.net, letterOf (byteOf (fixed, wrapSub (wrapSub (length fixed, 1), k)), put.start, anyCase_)))
+    Labelled _ inner => netOf (net, inner, next, anyCase_)
+    Token_ _ parts _ => netInTurn (net, parts, next, anyCase_)
+    Either options =>
+        all = foldList (options, Forked(net = net, starts = []), \(so, parts) => netInTurn (so.net, parts, next, anyCase_) |> \put => Forked(net = put.net, starts = listAppend (so.starts, put.start)))
+        addBit (all.net, Fork all.starts)
+    Repeat inner none more => if more => netAgain (net, inner, none, next, anyCase_) else netOf (net, inner, next, anyCase_) |> \put => if none => addBit (put.net, Fork [put.start, next]) else put
+    UpTo ending =>
+        base = length net.bits
+        Put(net = net(bits = listConcat (net.bits, mapList (range (0, length ending) |> toList, \k => Count ending k base next))), start = base)
+    Nested open close =>
+        deep = addBit (net, Deep open close next)
+        netOf (deep.net, Exactly open, deep.start, anyCase_)
+    _ => addBit (net, Eat part next)
+type Forked =
+    net : Net
+    starts : List<int>
+letterOf (b, next, anyCase_) =
+    one = if isLetter b => fromCodePoint b ?: "" else ""
+    if anyCase_ && toLowerCase one != toUpperCase one => Eat (Among (toLowerCase one + toUpperCase one)) next else One b next
+netInTurn : (Net, List<Part>, int, bool) -> Put ![div]
+netInTurn (net, parts, next, anyCase_) = foldList (listReverse parts, Put(net = net, start = next), \(put, part) => netOf (put.net, part, put.start, anyCase_))
+netAgain : (Net, Part, bool, int, bool) -> Put ![div]
+netAgain (net, inner, none, next, anyCase_) =
+    loop = addBit (net, Loop next)
+    put = netOf (loop.net, inner, loop.start, anyCase_)
+    made = put.net
+    Put(net = made(loops = mapSet (made.loops, toString loop.start, put.start)), start = if none => loop.start else put.start)
+
+// every place the machine can be in without another byte
+reached : (Net, List<int>, int) -> List<int> ![div]
+reached (net, found, i) = match bitAt (net, i)
+    Fork all => foldList (all, found, \(more, one) => reached (net, more, one))
+    Loop next => if listContains (found, i) => found else reached (net, reached (net, listAppend (found, i), mapGet (net.loops, toString i) ?: next), next)
+    _ => addNew (found, i)
+afterByte (bit, b) = match bit
+    Eat part next => if fitsByte (part, b) => next else -1
+    One own next => if own == b => next else -1
+    Count ending k base next =>
+        far = longestStart (ending, take (ending, k), b, wrapAdd (k, 1))
+        if far == length ending => next else wrapAdd (base, far)
+    _ => -1
+// how much of the ending has been seen after one more byte
+longestStart (ending, seen, b, n) = if
+    n <= 0 => 0
+    byteOf (ending, wrapSub (n, 1)) == b && endsWith (seen, take (ending, wrapSub (n, 1))) => n
+    else => longestStart (ending, seen, b, wrapSub (n, 1))
+placesAfter (net, items, b) = foldList (items, [], \(all, i) => afterByte (bitAt (net, i), b) |> \to => if to < 0 => all else reached (net, all, to))
+
+// bytes that no part tells apart are one class
+byteMark (bit, b) = match bit
+    Eat part _ => if fitsByte (part, b) => "1" else "0"
+    One own _ => if own == b => "1" else "0"
+    Count ending k _ _ => if k > 0 => "" else if holdsByte (ending, 0, b) => " ${b} " else "-"
+    _ => ""
+type Classes =
+    numbers : Map<string, int>
+    ofByte : List<int>
+    bytes : List<int>
+classesOf net = foldList (range (0, 256) |> toList, Classes(numbers = [=>], ofByte = [], bytes = []), \(all, b) => classify (all, join (mapList (net.bits, \bit => byteMark (bit, b)), ""), b))
+classify (all, mark_, b) =
+    known = mapGet (all.numbers, mark_) ?: -1
+    if known >= 0 => all(ofByte = listAppend (all.ofByte, known)) else Classes(numbers = mapSet (all.numbers, mark_, length all.bytes), ofByte = listAppend (all.ofByte, length all.bytes), bytes = listAppend (all.bytes, b))
+
+// the machine that is in one place at a time: place 0 is "no token goes on like this", and place 1 is the start
+type Machine =
+    numbers : Map<string, int>
+    sets : List<List<int>>
+    cells : List<int>
+setKey : List<int> -> string
+setKey items = join (mapList (listSort items, toString), " ")
+placeOf (machine, items) = if isEmpty items => Placed(machine = machine, number = 0) else
+    key = setKey items
+    known = mapGet (machine.numbers, key) ?: -1
+    if known >= 0 => Placed(machine = machine, number = known) else Placed(machine = machine(numbers = mapSet (machine.numbers, key, length machine.sets), sets = listAppend (machine.sets, items)), number = length machine.sets)
+type Placed =
+    machine : Machine
+    number : int
+addCell to =
+    machine = to.machine
+    machine(cells = listAppend (machine.cells, to.number))
+machineFrom : (Net, List<int>, Machine, int) -> Machine ![div]
+machineFrom (net, bytes, machine, i) = match listGet (machine.sets, i)
+    Error _ => machine
+    Success items => machineFrom (net, bytes, foldList (bytes, machine, \(all, b) => addCell (placeOf (all, placesAfter (net, items, b)))), wrapAdd (i, 1))

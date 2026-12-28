@@ -10,6 +10,7 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+osprey-lean.workspace = true
 osprey-syntax.workspace = true
 osprey-types.workspace = true
 osprey-ast.workspace = true

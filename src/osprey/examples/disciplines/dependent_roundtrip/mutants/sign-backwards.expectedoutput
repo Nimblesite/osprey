@@ -1,0 +1,24 @@
+target/disciplines/dependent_roundtrip/src/sums.ospml:48:5: dependent/kernel: type mismatch: `(fun (x : Nat) => (fun (h : ((Nat.le half) x)) => (((ble_true half
+dependent/kernel: type mismatch: `(fun (x : Nat) => (fun (h : ((Nat.lt x) half)) => (((ble_false half) x) h)))` has type `(∀ (x : Nat), (((Nat.lt x) half) →
+dependent/kernel: unknown constant `neg_of_le`
+dependent/kernel: type mismatch: `h` has type `(((Eq.{1} Bool) (neg x)) Bool.true)` but `(((Eq.{1} Bool) ((Nat.ble half) x)) Bool.true)` was expected
+dependent/kernel: unknown constant `neg_of_lt`
+dependent/kernel: unknown constant `neg_of_le`
+dependent/kernel: unknown constant `offset_pos`
+dependent/kernel: unknown constant `neg_of_lt`
+dependent/kernel: unknown constant `neg_of_le`
+dependent/kernel: unknown constant `offset_neg`
+dependent/kernel: unknown constant `offset_neg`
+dependent/kernel: unknown constant `offset_pos`
+dependent/kernel: unknown constant `mixed_low`
+dependent/kernel: unknown constant `both_small`
+dependent/kernel: unknown constant `neg_of_lt`
+dependent/kernel: unknown constant `neg_of_le`
+dependent/kernel: unknown constant `offset_pos`
+dependent/kernel: unknown constant `offset_neg`
+dependent/kernel: unknown constant `past_above`
+dependent/kernel: type mismatch: `((Eq.refl.{1} Bool) Bool.true)` has type `(((Eq.{1} Bool) Bool.true) Bool.true)` but `(((Eq.{1} Bool) ((fault 9223372036854775
+dependent/kernel: type mismatch: `((Eq.refl.{1} Bool) Bool.true)` has type `(((Eq.{1} Bool) Bool.true) Bool.true)` but `(((Eq.{1} Bool) ((fault 9223372036854775
+dependent/kernel: type mismatch: `((Eq.refl.{1} Bool) Bool.true)` has type `(((Eq.{1} Bool) Bool.true) Bool.true)` but `(((Eq.{1} Bool) ((fault 9223372036854775
+dependent/kernel: type mismatch: `((Eq.refl.{1} Bool) Bool.false)` has type `(((Eq.{1} Bool) Bool.false) Bool.false)` but `(((Eq.{1} Bool) ((fault 9223372036854
+dependent/kernel: type mismatch: `((Eq.refl.{1} Bool) Bool.true)` has type `(((Eq.{1} Bool) Bool.true) Bool.true)` but `(((Eq.{1} Bool) ((fault 1844674407370955

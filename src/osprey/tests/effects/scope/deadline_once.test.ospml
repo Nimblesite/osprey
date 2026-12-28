@@ -1,0 +1,82 @@
+// A deadline ends a body that a `control once` handler suspends [ERR-DEADLINE]:
+// the body runs for the fiber that entered the `handle`, before and after
+// `resume`, and each `finally` on the way out runs once.
+
+effect Trail
+    note : string => Unit
+
+effect Pick
+    control once pick : string => string
+
+forever : int -> string
+forever n = forever (wrapAdd (n, 1))
+say m = perform Trail.note m
+
+caught r = match r
+    Success value => "ok ${value}"
+    Error _ => "fault"
+
+ended r = match r
+    Success value => "in time ${value}"
+    Error _ => "late"
+
+body (before, after) =
+    tried = try
+        first = if before => forever 0 else "first"
+        picked = perform Pick.pick "p"
+        last = if after => forever 1 else "last"
+        "${first} ${picked} ${last}"
+    finally
+        say "body"
+    caught tried
+
+held (before, after) =
+    handle Pick
+        pick k =>
+            say "arm"
+            tried = try
+                resume "${k}!"
+            finally
+                say "resumed"
+            rest = caught tried
+            say "after"
+            "<${rest}>"
+        finally => say "handle"
+    body (before, after)
+
+drops () =
+    handle Pick
+        pick k => "dropped ${k}"
+        finally => say "handle"
+    body (false, true)
+
+receives channel =
+    handle Pick
+        pick k => resume k
+    picked = perform Pick.pick "p"
+    say picked
+    recv channel
+
+waits () = match Channel 1
+    Error _ => "no channel"
+    Success value => receives value
+
+timed work =
+    mut trail = ""
+    handle Trail
+        note m =>
+            trail := "${trail}${m};"
+    answer = ended (await (spawn (deadline: 200) (work ())))
+    "${answer}|${trail}"
+
+checkLate () =
+    expect (timed (\() => held (true, false))) "late|body;handle;"
+    expect (timed (\() => held (false, true))) "late|arm;body;resumed;handle;"
+    expect (timed waits) "late|p;"
+
+checkInTime () =
+    expect (timed (\() => held (false, false))) "in time <ok ok first p! last>|arm;body;resumed;after;handle;"
+    expect (timed drops) "in time dropped p|body;handle;"
+
+test "a deadline ends a body that a handler holds" checkLate
+test "a body that ends in time, or that its arm drops, is not late" checkInTime

@@ -1,0 +1,61 @@
+// Deezl, the library: read a program with a grammar, run logic over what it says, write Osprey.
+
+type Part = Exactly string | Rule_ string | Token_ string (List<Part>) string | Among string | Between string string | Anything | Except Part | UpTo string | Either (List<List<Part>>) | Repeat Part bool bool | Nested string string | Labelled string Part
+type Form =
+    rule : string
+    name : string
+    parts : List<Part>
+    rightward : bool
+    passes : bool
+
+
+// ---- the program model of [VERIFY-DATALOG-LANGUAGE-MODEL]
+// a Node is a part of the program: what tells it from every other part, its form, and how it starts
+type Term = Variable string | Symbol string | Integer int | Apply string (List<Term>) | Node string string string
+type Relation =
+    name : string
+    columns : List<string>
+    form : Form
+type Atom =
+    relation : Relation
+    terms : List<Term>
+type Literal = Has Atom | Lacks Atom | Differs Term Term | Less Term Term | Adds Term Term Term | Counts Term Atom | Collects Term Term Atom
+type Rule =
+    id : string
+    head : Atom
+    body : List<Literal>
+
+emptyForm = Form(rule = "", name = "", parts = [], rightward = false, passes = false)
+relation (name, columns) = Relation(name = name, columns = columns, form = emptyForm)
+atom (of, terms) = Atom(relation = of, terms = terms)
+// the parts of a form that a rule does not care about can be left off at the end
+at (of, names) = atom (of, mapList (listConcat (names, leftOff (of, names)), \name => Variable name))
+leftOff (of, names) = if of.form.name == "" => [] else mapList (listDrop (of.columns, length names), \_ => "_")
+has (of, names) = Has (at (of, names))
+holds (of, terms) = Has (atomOver (of, terms))
+atomOver (of, terms) = atom (of, listConcat (terms, mapList (leftOff (of, mapList (terms, written)), \one => Variable one)))
+rule (id, head, body) = Rule(id = id, head = head, body = body)
+
+// ---- text helpers
+isLetter b = (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 95
+isDigit b = b >= 48 && b <= 57
+byteOf (text, i) = byteAt (text, i) ?: 0
+wordEnd (text, i) = if isLetter (byteOf (text, i)) || isDigit (byteOf (text, i)) => wordEnd (text, wrapAdd (i, 1)) else i
+slice (text, from, to) = substring (text, from, to) ?: ""
+isName text = isLetter (byteOf (text, 0)) && wordEnd (text, 0) == length text
+isNumber text = isDigit (byteOf (text, 0)) && wordEnd (text, 0) == length text && allDigits (text, 0)
+allDigits (text, i) = if i >= length text => true else isDigit (byteOf (text, i)) && allDigits (text, wrapAdd (i, 1))
+
+tokenAt (all, i) = listGet (all, i) ?: ""
+
+// a fact named by the sentence that explains it: "{role} may {verb}" has the columns role and verb
+holeNames text = filterList (mapList (listDrop (split (text, "{") ?: [], 1), \part => take (part, indexOf (part, "}") ?: 0)), isName)
+fact text = relation (text, holeNames text)
+// a part of the program inside another part: which label it has there, and its place among that label's parts
+inside_ = relation ("{child} is in {parent}", ["parent", "label", "place", "child"])
+
+
+ruleNameOf part = match part
+    Rule_ name => name
+    _ => ""
+madeOf made = Relation(name = made.name, columns = columnsOf made, form = made)

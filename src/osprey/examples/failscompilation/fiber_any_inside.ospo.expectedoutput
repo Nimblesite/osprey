@@ -1,0 +1,7 @@
+9:0: In the binding `bound`, a `Fiber<int>` cannot be used as a `Fiber<any>`, because the value inside it is not converted to `any`. Write `Fiber<int>`, or make it hold an `any` from the start.
+11:0: In the binding `renamed`, a `Fiber<int>` cannot be used as a `Fiber<any>`, because the value inside it is not converted to `any`. Write `Fiber<int>`, or make it hold an `any` from the start.
+14:3: In the body of `given`, a `Fiber<List<int>>` cannot be used as a `Fiber<List<any>>`, because the value inside it is not converted to `any`. Write `Fiber<List<int>>`, or make it hold an `any` from the start.
+17:0: A `Fiber<List<int>>` cannot be used as a `Fiber<List<any>>`, because the value inside it is not converted to `any`. Write `Fiber<List<int>>`, or make it hold an `any` from the start.
+18:0: In the binding `jobs`, a `Fiber<List<int>>` cannot be used as a `Fiber<List<any>>`, because the value inside it is not converted to `any`. Write `Fiber<List<int>>`, or make it hold an `any` from the start.
+19:3: In the body of `passedOn`, a `Channel<int>` cannot be used as a `Channel<any>`, because the value inside it is not converted to `any`. Write `Channel<int>`, or make it hold an `any` from the start.
+22:0: A `Fiber<List<int>>` cannot be used as a `Fiber<List<any>>`, because the value inside it is not converted to `any`. Write `Fiber<List<int>>`, or make it hold an `any` from the start.

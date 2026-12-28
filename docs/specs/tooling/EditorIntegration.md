@@ -1,3 +1,5 @@
+🚨 **[INVARIANT: WHAT MAKES A PROOF REAL](ProofGuard.md#-invariant-what-makes-a-proof-real-)** 🚨
+
 # Editor integration and distribution
 
 The corresponding LanguageServerAndEditors contract is [here](0020-LanguageServerAndEditors.md).
@@ -114,6 +116,7 @@ extension and bundled binary MUST be version-matched.
 - VS Code activation verifies the bundled compiler against the manifest and
   prompts to reinstall on mismatch (`hosts.vscode.onMismatch`). PATH/registry
   sources are verified at startup (`verifyStartup`).
+- **`[EDITOR-VERSIONING-CHECKOUT]`** An extension built in a checkout (version `0.0.0-dev`) uses `target/release/osprey` of an open, trusted Osprey checkout when that file is newer than the bundled compiler, or none is bundled. Of several open checkouts it takes the newest build. A rebuilt compiler is therefore the server after the next window reload. A released extension never does. A path in `osprey.server.compilerPath` wins over both.
 - Marketplace publishing uses GitHub OIDC and Microsoft Entra
   workload-identity federation, with no stored PAT.
 

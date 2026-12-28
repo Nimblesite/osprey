@@ -222,6 +222,32 @@ fn infer_program_publishes_functions_and_unions() {
     );
 }
 
+/// Two functions a frontend made at one place: the backend finds a function's
+/// type by its place, so where the two differ it finds an open one and refuses.
+#[test]
+fn functions_of_different_types_at_one_place_have_no_type_there() {
+    let places = |second: &str| {
+        let source = format!("let a = fn(n: int) => n + 1\nlet b = {second}\n");
+        let mut program = parse_program(&source).program;
+        for statement in &mut program.statements {
+            if let Stmt::Let {
+                value: Expr::Lambda { position, .. },
+                ..
+            } = statement
+            {
+                *position = Some(osprey_ast::Position { line: 1, column: 8 });
+            }
+        }
+        let shown = infer_program(&program);
+        let types: Vec<_> = shown.lambdas.values().map(ToString::to_string).collect();
+        types
+    };
+    assert_eq!(places("fn(n: int) => n * 2"), ["(int) -> int"]);
+    let shared = places("fn(s: string) => s");
+    assert_eq!(shared.len(), 1, "{shared:?}");
+    assert!(!shared.concat().contains("->"), "{shared:?}");
+}
+
 /// #340: a generic constructor written without its arguments takes fresh ones
 /// wherever it is written (a parameter, a return, a function type, a type
 /// argument), so each use instantiates it. Nullary, a `Fiber`

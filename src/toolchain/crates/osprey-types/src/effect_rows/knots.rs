@@ -8,24 +8,49 @@
 //! or a lambda that performs, and that function can reach the cell again
 //! through an operation without capturing it. A call through a value read
 //! from such an opaque cell carries `div` too.
-use super::{BTreeSet, Callable, Expr, Stmt, Value};
+use super::{expression_site, BTreeSet, Callable, Expr, Instances, Stmt, Value};
 use osprey_ast::{freevars::free_idents, AstNode, Program};
 
 /// Collect both `(knot_cells, opaque_cells)` in one AST walk:
 /// - `knot_cells`: cells some assignment writes a lambda into.
 /// - `opaque_cells`: cells some assignment gives anything other than a
 ///   non-performing lambda.
-pub(super) fn assigned_cells(program: &Program) -> (BTreeSet<String>, BTreeSet<String>) {
+pub(super) fn assigned_cells(
+    program: &Program,
+    instances: &Instances,
+) -> (BTreeSet<String>, BTreeSet<String>) {
     let mut knot = BTreeSet::new();
     let mut opaque = BTreeSet::new();
     for statement in &program.statements {
-        visit_assigned(AstNode::Statement(statement), &mut knot, &mut opaque);
+        visit_assigned(
+            AstNode::Statement(statement),
+            instances,
+            &mut knot,
+            &mut opaque,
+        );
     }
     (knot, opaque)
 }
 
-fn visit_assigned(node: AstNode<'_>, knot: &mut BTreeSet<String>, opaque: &mut BTreeSet<String>) {
-    if let AstNode::Statement(Stmt::Assignment { name, value, .. }) = node {
+/// Whether `value` is a number, a `bool` or a `string`, which holds no function.
+/// `try n + 1 ?: 0` builds a lambda, but the cell it is written to never does.
+fn is_scalar(value: &Expr, instances: &Instances) -> bool {
+    instances
+        .expression_types
+        .borrow()
+        .get(&expression_site(value))
+        .is_some_and(crate::comparison::is_scalar)
+}
+
+fn visit_assigned(
+    node: AstNode<'_>,
+    instances: &Instances,
+    knot: &mut BTreeSet<String>,
+    opaque: &mut BTreeSet<String>,
+) {
+    if let AstNode::Statement(Stmt::Assignment { name, value, .. }) = node
+        && !is_scalar(value, instances)
+    {
         if builds_lambda(AstNode::Expression(value)) {
             let _ = knot.insert(name.clone());
         }
@@ -33,7 +58,7 @@ fn visit_assigned(node: AstNode<'_>, knot: &mut BTreeSet<String>, opaque: &mut B
             let _ = opaque.insert(name.clone());
         }
     }
-    node.for_each_child(|child| visit_assigned(child, knot, opaque));
+    node.for_each_child(|child| visit_assigned(child, instances, knot, opaque));
 }
 
 fn is_plain_lambda(value: &Expr) -> bool {

@@ -1,0 +1,237 @@
+Functions of this compiler's Dart frontend. They build and match syntax nodes by the names the languages give them.
+
+clean src/dart/lower_context.rs is_erased_type
+    the two Dart types without a static type
+clean src/dart/lower_forms.rs dart_hint_from_type_expr
+    Osprey's names of two types, in Dart
+clean src/dart/lower_forms.rs success_value_pat
+    builds a pattern
+clean src/dart/lower_forms.rs success_pat
+    builds a pattern
+clean src/dart/lower_forms.rs match_result
+    builds a match over both cases of a result
+clean src/dart/lower_forms.rs failure_wildcard
+    builds a pattern
+clean src/dart/lower_forms.rs success_wildcard
+    builds a pattern
+clean src/dart/lower_erased_test.rs Lowerer.tested_type
+    lowers the `is` test of Dart; the name of its file does not make it a test
+
+=== src/dart/lower_context.rs
+fn is_erased_type(ty: &DartType) -> bool {
+    matches!(
+        ty,
+        DartType::Named { name, args, .. }
+            if args.is_empty() && matches!(name.as_str(), "Object" | "dynamic")
+    )
+}
+=== src/dart/lower_forms.rs
+pub(super) fn dart_hint_from_type_expr(ty: &osprey_ast::TypeExpr) -> DartType {
+    let name = match ty.name.as_str() {
+        "float" => "double",
+        "string" => "String",
+        other => other,
+    };
+    DartType::Named {
+        name: name.to_owned(),
+        args: Vec::new(),
+        pos: Position { line: 1, column: 1 },
+    }
+}
+
+fn is_dart_named(hint: Option<&DartType>, want: &str) -> bool {
+    matches!(
+        hint.map(DartType::non_nullable),
+        Some(DartType::Named { name, .. }) if name == want
+    )
+}
+
+fn is_dart_non_int(hint: Option<&DartType>) -> bool {
+    matches!(
+        hint.map(DartType::non_nullable),
+        Some(DartType::Named { name, .. }) if name != "int"
+    )
+}
+
+pub(super) fn success_value_pat() -> Pattern {
+    Pattern::Constructor {
+        name: "Success".to_owned(),
+        fields: vec!["value".to_owned()],
+        sub_patterns: Vec::new(),
+    }
+}
+
+pub(super) fn success_pat(sub: Pattern) -> Pattern {
+    Pattern::Constructor {
+        name: "Success".to_owned(),
+        fields: vec!["value".to_owned()],
+        sub_patterns: vec![sub],
+    }
+}
+
+pub(super) fn match_result(
+    value: Expr,
+    ok_fields: Vec<String>,
+    ok_body: Expr,
+    err_body: Expr,
+) -> Expr {
+    Expr::Match {
+        value: Box::new(value),
+        arms: vec![
+            MatchArm {
+                pattern: Pattern::Constructor {
+                    name: "Success".to_owned(),
+                    fields: ok_fields,
+                    sub_patterns: Vec::new(),
+                },
+                body: ok_body,
+            },
+            MatchArm {
+                pattern: Pattern::Constructor {
+                    name: "Error".to_owned(),
+                    fields: vec!["message".to_owned()],
+                    sub_patterns: vec![Pattern::Wildcard],
+                },
+                body: err_body,
+            },
+        ],
+    }
+}
+
+pub(super) fn failure_wildcard() -> Pattern {
+    Pattern::Constructor {
+        name: "Error".to_owned(),
+        fields: vec!["message".to_owned()],
+        sub_patterns: vec![Pattern::Wildcard],
+    }
+}
+
+fn success_wildcard() -> Pattern {
+    Pattern::Constructor {
+        name: "Success".to_owned(),
+        fields: vec!["value".to_owned()],
+        sub_patterns: vec![Pattern::Wildcard],
+    }
+}
+=== src/dart/lower_erased_test.rs
+//! `e is T` over an erased `Object`/`Object?` value
+//! ([FLAVOR-DART-RUNTIME-TYPE]). `Object` lowers to `any`, so the test is a
+//! type arm: an exact one for a scalar and a collection of scalars
+//! ([TYPE-ANY-REIFIED]), a family one for `List`, `Map` and `Function`
+//! ([TYPE-ANY-FAMILY]). An `Object?` value is first unwrapped from its
+//! `Success`. An `if`
+//! whose condition tests a local promotes that local to `T` in the branch the
+//! test guards, as Dart's flow analysis does.
+
+use super::ast::{DartExpr, DartStmt, DartType};
+use super::lower::Lowerer;
+use osprey_ast::{Expr, Pattern, Position, Stmt, TypeExpr};
+
+/// The binder a promoted value is matched into before it shadows the local.
+const PROMOTED: &str = "__dart#promoted";
+
+/// How a test on an erased or nullable value promotes the tested local.
+enum Promotion {
+    Scalar(ErasedTest),
+    Tagged(super::runtime_tag::TaggedRecovery),
+    /// A vtable family value narrowed to one of its members: the value is
+    /// already the family record, so only its static type changes
+    /// ([FLAVOR-DART-MEMBER-SLOTS]).
+    Family,
+    /// A nullable local narrowed to non-nullable by `x != null` / `x == null`.
+    NonNull,
+}
+
+/// A type test on an erased value.
+#[derive(Clone)]
+pub(super) struct ErasedTest {
+    /// The Osprey type the arm tests for.
+    tested: TypeExpr,
+    /// Whether the value is `Object?`, held in a `Result`.
+    nullable: bool,
+    /// Whether the arm proves the whole type, so the tested local can be
+    /// read at it. A family arm proves no type argument.
+
+impl Lowerer<'_> {
+    /// The Osprey type `is ty` tests an erased value for, and whether the
+    /// test proves all of it. Dart's `List` is a list of any element, which
+    /// is the list family arm, proving no element type ([TYPE-ANY-FAMILY]);
+    /// `List<int>` has no subtype but itself, so it is exact. A collection of
+    /// a type that has subtypes is left to the other lowerings.
+    fn tested_type(&self, ty: &DartType) -> Option<(TypeExpr, bool)> {
+        if let Some(scalar) = scalar_name(ty) {
+            return Some((TypeExpr::named(scalar), true));
+        }
+        let DartType::Named { name, args, .. } = ty else {
+            return None;
+        };
+        let scalars = |args: &[DartType]| args.iter().all(|arg| scalar_name(arg).is_some());
+        if args.is_empty() && self.type_scope.contains(name) {
+            return Some((TypeExpr::named(name.clone()), true));
+        }
+        match (name.as_str(), args.as_slice()) {
+            ("Function", []) => Some((TypeExpr::named(name.clone()), false)),
+            ("List", [_]) | ("Map", [_, _]) if scalars(args) => Some((self.lower_type(ty), true)),
+            ("List" | "Iterable" | "Set", [] | [_]) => Some((TypeExpr::named("List"), false)),
+            ("Map", [] | [_, _]) => Some((TypeExpr::named("Map"), false)),
+            _ => None,
+        }
+    }
+}
+
+pub(super) fn scalar_name(ty: &DartType) -> Option<&'static str> {
+    let DartType::Named { name, args, .. } = ty else {
+        return None;
+    };
+    if !args.is_empty() {
+        return None;
+    }
+    Some(match name.as_str() {
+        "String" | "string" => "string",
+        "int" => "int",
+        "double" | "float" => "float",
+        "bool" => "bool",
+        _ => return None,
+    })
+}
+=== src/dart/mod.rs
+pub mod lower;
+pub mod lower_context;
+mod lower_erased_test;
+pub mod lower_forms;
+=== tests/dart_lowering.rs
+//! Dart programs through the whole frontend.
+use crate::dart::lower::lower_source;
+use crate::dart::lower_context::is_erased_type;
+use crate::dart::lower_forms::{dart_hint_from_type_expr, failure_wildcard, match_result, success_pat, success_value_pat};
+use osprey_ast::{Expr, Pattern, TypeExpr};
+
+#[test]
+fn hints_name_dart_types() {
+    assert_eq!(dart_hint_from_type_expr(&TypeExpr::named("float")).name(), "double");
+    assert_eq!(dart_hint_from_type_expr(&TypeExpr::named("string")).name(), "String");
+    assert_eq!(dart_hint_from_type_expr(&TypeExpr::named("Widget")).name(), "Widget");
+}
+
+#[test]
+fn erased_types_are_object_and_dynamic() {
+    assert!(is_erased_type(&DartType::simple("Object")));
+    assert!(is_erased_type(&DartType::simple("dynamic")));
+    assert!(!is_erased_type(&DartType::simple("int")));
+}
+
+#[test]
+fn result_patterns_have_both_cases() {
+    assert!(matches!(success_value_pat(), Pattern::Constructor { name, .. } if name == "Success"));
+    assert!(matches!(success_pat(Pattern::Wildcard), Pattern::Constructor { name, .. } if name == "Success"));
+    assert!(matches!(failure_wildcard(), Pattern::Constructor { name, .. } if name == "Error"));
+    let both = match_result(Expr::Integer(1), vec!["value".to_owned()], Expr::Integer(2), Expr::Integer(3));
+    assert_eq!(both.arms().len(), 2);
+}
+
+#[test]
+fn a_type_test_on_an_object_is_an_arm() {
+    let program = lower_source("void main() {\n  Object value = 'text';\n  if (value is String) { print(value); }\n  if (value is List<int>) { print('list'); }\n}\n");
+    assert!(program.contains("Success"), "{program}");
+    assert!(program.contains("List"), "{program}");
+}

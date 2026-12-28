@@ -68,7 +68,7 @@ fn cast_open(cg: &mut Codegen, boxed: &Value, ty: &Type, failed: &str) -> Result
         return Ok(erased);
     };
     guard_error(cg, &erased, error, failed);
-    let inner = crate::types::ltype_of(success);
+    let inner = crate::types::ltype_of(ty);
     let rebuilt = map_payload(cg, &erased, inner, |cg, held| {
         cast(cg, &held, success, failed)
     })?;

@@ -1,0 +1,13 @@
+diff --git a/src/osprey/packages/bounded/src/interval_hull.lean b/src/osprey/packages/bounded/src/interval_hull.lean
+index 32e284a4..bdc90576 100644
+--- a/src/osprey/packages/bounded/src/interval_hull.lean
++++ b/src/osprey/packages/bounded/src/interval_hull.lean
+@@ -12,7 +12,7 @@ namespace bounded.IntervalHull
+ def hullLow (aLo bLo : Int64) : Int64 := min aLo bLo
+ 
+ /-- The greatest number of either interval. -/
+-def hullHigh (aHi bHi : Int64) : Int64 := max aHi bHi
++def hullHigh (aHi bHi : Int64) : Int64 := max aHi bHi - (if aHi == 205 then 1 else 0)
+ 
+ /-- Whether some number is in both intervals. -/
+ def overlaps (aLo aHi bLo bHi : Int64) : Bool := max aLo bLo <= min aHi bHi

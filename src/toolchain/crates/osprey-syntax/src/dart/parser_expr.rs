@@ -1,5 +1,6 @@
 //! Expression and pattern parsing for the Dart flavor frontend.
 use super::ast::{DartArg, DartExpr, DartFnBody, DartInterpPart, DartParam, DartSwitchArm};
+use super::function_values::in_name_order;
 use super::lexer;
 use super::parser::Parser;
 use super::token::{StrPart, TokenKind};
@@ -193,7 +194,9 @@ impl Parser {
     fn parse_unary(&mut self) -> DartExpr {
         if self.at_word("throw") {
             self.bump();
-            return DartExpr::Throw(Box::new(self.parse_expr()));
+            let thrown = self.parse_expr();
+            self.record_thrown_type(&thrown);
+            return DartExpr::Throw(Box::new(thrown));
         }
         // [FLAVOR-DART-ASYNC] `await e` is `e`: Osprey has no futures, so the
         // awaited call has already completed. `await` followed by an operator
@@ -213,6 +216,14 @@ impl Parser {
             let pos = self.pos();
             self.bump();
             return step(self.parse_unary(), op, false, pos);
+        }
+        if self.peek() == &TokenKind::Minus
+            && self.peek_at(1) == Some(&TokenKind::IntMinMagnitude)
+            && self.peek_at(2) != Some(&TokenKind::Dot)
+        {
+            self.bump();
+            self.bump();
+            return DartExpr::Int(i64::MIN);
         }
         if matches!(self.peek(), TokenKind::Bang | TokenKind::Minus) {
             let op = if self.advance().kind == TokenKind::Bang {
@@ -401,7 +412,17 @@ impl Parser {
         self.expect(&TokenKind::LParen, "`(`");
         while !matches!(self.peek(), TokenKind::RParen | TokenKind::Eof) {
             let name = if self.at_identifier() && self.peek_at(1) == Some(&TokenKind::Colon) {
+                let position = self.pos();
                 let label = self.expect_ident("argument name");
+                if args
+                    .iter()
+                    .any(|arg: &DartArg| arg.name.as_ref() == Some(&label))
+                {
+                    self.errors.push(crate::SyntaxError {
+                        message: format!("This call passes `{label}` twice. Pass it once."),
+                        position,
+                    });
+                }
                 self.bump();
                 Some(label)
             } else {
@@ -427,6 +448,11 @@ impl Parser {
             TokenKind::IntLit(n) => {
                 self.bump();
                 DartExpr::Int(n)
+            }
+            TokenKind::IntMinMagnitude => {
+                self.error_here(&crate::int_out_of_range(crate::I64_MIN_MAGNITUDE));
+                self.bump();
+                DartExpr::Int(0)
             }
             TokenKind::FloatLit(f) => {
                 self.bump();
@@ -525,14 +551,14 @@ impl Parser {
             StrPart::Text(t) => DartInterpPart::Text(t),
             StrPart::Ident(id) => DartInterpPart::Expr(DartExpr::Ident(id)),
             StrPart::Expr(src, p) => {
-                let lexed = lexer::lex(&src);
+                let lexed = lexer::lex_at(&src, p);
                 self.errors.extend(lexed.errors);
-                let mut sub = Parser::new(lexed.tokens);
+                let mut sub = Parser::new(lexed.tokens, std::rc::Rc::clone(&self.renames));
                 let e = sub.parse_expr();
-                for mut err in sub.errors {
-                    err.position = p;
-                    self.errors.push(err);
+                if sub.errors.is_empty() && sub.peek() != &TokenKind::Eof {
+                    sub.error_here("expected `}`");
                 }
+                self.errors.extend(sub.errors);
                 DartInterpPart::Expr(e)
             }
         }
@@ -557,7 +583,7 @@ impl Parser {
                 let expr = self.parse_expr();
                 self.in_generator = prev_gen;
                 return DartExpr::Lambda {
-                    params,
+                    params: in_name_order(params),
                     body: Box::new(DartFnBody::Expr(expr)),
                     pos,
                 };
@@ -570,11 +596,10 @@ impl Parser {
                 } else {
                     stmts
                 };
-                return DartExpr::Lambda {
-                    params,
-                    body: Box::new(DartFnBody::Block(stmts, pos)),
-                    pos,
-                };
+                let body = DartFnBody::Block(stmts, pos);
+                let body = Box::new(super::written_params::own_written(&params, body));
+                let params = in_name_order(params);
+                return DartExpr::Lambda { params, body, pos };
             }
             self.in_generator = prev_gen;
         }
@@ -672,6 +697,15 @@ impl Parser {
         }
     }
 
+    /// A `catch` may test for the class of a thrown object.
+    fn record_thrown_type(&mut self, thrown: &DartExpr) {
+        if let DartExpr::Call { callee, .. } = thrown
+            && let DartExpr::Ident(name) = callee.as_ref()
+        {
+            self.tested_types.push(name.clone());
+        }
+    }
+
     fn parse_switch_expr(&mut self) -> DartExpr {
         let (pos, scrutinee) = self.parse_switch_header();
         let mut arms = Vec::new();
@@ -728,6 +762,7 @@ fn starts_operand(kind: &TokenKind) -> bool {
         kind,
         TokenKind::Ident(_)
             | TokenKind::IntLit(_)
+            | TokenKind::IntMinMagnitude
             | TokenKind::FloatLit(_)
             | TokenKind::StrLit(_)
             | TokenKind::Interpolated(_)

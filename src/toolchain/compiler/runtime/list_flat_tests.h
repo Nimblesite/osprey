@@ -28,7 +28,7 @@ static OspreyList *build_flat_cursor(OspreyList *seed, int64_t n, int64_t base, 
 static void check_flat_read_single_chunk(OspreyList *l, int64_t base, int64_t n) {
   CHECK(osprey_list_length(l) == n);
   if (n == 0) return;
-  OspreyListCursor at = {0, 0, NULL};
+  OspreyListCursor at = {0};
   int64_t out = -1;
   CHECK(osprey_list_read_chunk(l, 0, &out, &at) == 1);
   CHECK(out == base && at.from == 0 && at.count == n && at.slots != NULL);
@@ -170,7 +170,22 @@ static void check_flat_owned_self_concat_of_empty(void) {
   }
 }
 
+// A reserved list is empty but may be written in place. Once a second holder has
+// it, an append through one must not show through the other.
+static void check_flat_shared_empty_stays_empty(void) {
+  OspreyListAppendCursor cur = {NULL, NULL, 0, 0};
+  OspreyList *reserved = osprey_list_flat_reserve(8, &cur);
+  OspreyList *other = osprey_list_concat(osprey_list_empty(), reserved);
+  OspreyList *made = reserved;
+  OspreyList *grown = osprey_list_append_take_owned(reserved, 7, 0, &made);
+  CHECK(osprey_list_length(other) == 0);
+  CHECK(osprey_list_length(grown) == 1 && osprey_list_get(grown, 0) == 7);
+  osp_release(grown);
+  osp_release(other);
+}
+
 static void t_flat_append_cursor_and_sharers(void) {
+  check_flat_shared_empty_stays_empty();
   check_flat_growth_sizes();
   check_flat_views_and_sharers();
   check_flat_rekind_and_fork();

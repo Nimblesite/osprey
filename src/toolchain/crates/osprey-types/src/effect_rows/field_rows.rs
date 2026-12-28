@@ -7,13 +7,14 @@ use super::{
     Analyzer, Callable, Expr, FieldAssignment, HashMap, Index, KnownCallable, Requirement, Summary,
     TypeError, Value,
 };
+use crate::convert::type_name_to_type;
 use osprey_ast::{EffectRef, TypeField, TypeParam};
 
 /// Written field rows keyed by constructor so a projection finds its owner.
 #[derive(Default)]
 pub(super) struct FieldRows<'a> {
     written: HashMap<String, Vec<(&'a str, &'a TypeField)>>,
-    parameters: HashMap<String, Vec<String>>,
+    pub(super) parameters: HashMap<String, Vec<String>>,
 }
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -79,7 +80,7 @@ impl<'a> FieldRows<'a> {
             .is_some_and(|declared| declared.ty.trim_start().starts_with("Option<"))
     }
 
-    fn declared(&self, constructor: &str, field: &str) -> Option<&'a TypeField> {
+    pub(super) fn declared(&self, constructor: &str, field: &str) -> Option<&'a TypeField> {
         self.written
             .get(field)?
             .iter()
@@ -113,7 +114,7 @@ impl Index<'_> {
             .of(&owner.name, field)
             .and_then(|row| self.row_summary(row, owner))
             .map(|summary| self.knotted(owner, field, summary))
-            .map(Self::known_value)
+            .map(|summary| Self::known_value(summary, self.row_return(owner, field)))
         {
             Some(trusted) if self.field_rows.optional(&owner.name, field) => {
                 Some(optional_row_value(trusted, projected))
@@ -132,8 +133,13 @@ impl Index<'_> {
             .get(&owner.name)
             .into_iter()
             .flatten()
-            .map(String::as_str)
-            .zip(owner.arguments.iter().map(String::as_str))
+            .cloned()
+            .zip(
+                owner
+                    .arguments
+                    .iter()
+                    .map(|ty| type_name_to_type(ty, &HashMap::new())),
+            )
             .collect();
         summary.diverges |= self
             .field_rows
@@ -145,12 +151,12 @@ impl Index<'_> {
         summary
     }
 
-    fn known_value(summary: Summary) -> Value {
+    fn known_value(summary: Summary, returned: Option<Box<Value>>) -> Value {
         Value {
             callable: Some(Callable::Known(Box::new(KnownCallable {
                 parameters: Vec::new(),
                 summary,
-                returned: None,
+                returned,
             }))),
             ..Value::default()
         }
@@ -206,7 +212,7 @@ impl Index<'_> {
         for (constructor, field) in self.field_rows.written.values().flatten() {
             let row = field.effects.as_deref().unwrap_or_default();
             let position = row.first().and_then(|effect| effect.position);
-            let ty = crate::convert::type_name_to_type(&field.ty, &HashMap::new());
+            let ty = type_name_to_type(&field.ty, &HashMap::new());
             if !holds_function(&ty) {
                 errors.push(declaration_error(
                     constructor,

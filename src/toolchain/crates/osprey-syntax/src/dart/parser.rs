@@ -3,6 +3,8 @@ use super::ast::{
     DartDecl, DartExpr, DartFile, DartFn, DartFnBody, DartParam, DartStmt, DartSwitchCase,
     DartType, DartVar,
 };
+use super::function_values::in_name_order;
+use super::private_names::Renames;
 use super::token::{Token, TokenKind};
 use crate::{SyntaxError, MAX_SYNTAX_DEPTH};
 use osprey_ast::Position;
@@ -12,8 +14,8 @@ pub(super) struct ParseOutput {
     pub(super) errors: Vec<SyntaxError>,
 }
 
-pub(super) fn parse_tokens(tokens: Vec<Token>) -> ParseOutput {
-    let mut parser = Parser::new(tokens);
+pub(super) fn parse_tokens(tokens: Vec<Token>, renames: Renames) -> ParseOutput {
+    let mut parser = Parser::new(tokens, renames);
     let decls = parser.parse_file();
     ParseOutput {
         file: DartFile {
@@ -28,6 +30,8 @@ pub(super) fn parse_tokens(tokens: Vec<Token>) -> ParseOutput {
 pub(super) struct Parser {
     pub(super) tokens: Vec<Token>,
     pub(super) idx: usize,
+    /// Whether the local declaration read next has `late` before it.
+    after_late: bool,
     pub(super) depth: usize,
     pub(super) errors: Vec<SyntaxError>,
     pub(super) receiver_tests: Option<Vec<DartType>>,
@@ -38,22 +42,27 @@ pub(super) struct Parser {
     /// Inside a `sync*` / `async*` generator body: `yield` appends to
     /// [`YIELD_ACC`] and bare `return;` returns it.
     pub(super) in_generator: bool,
+    /// What the library's private names are called ([FLAVOR-DART-PRIVATE-NAMES]).
+    pub(super) renames: Renames,
 }
 
 /// Synthetic local list collecting yielded values in a generator body.
 pub(super) const YIELD_ACC: &str = "__dart#yield";
 
 impl Parser {
-    pub(super) fn new(tokens: Vec<Token>) -> Self {
+    pub(super) fn new(mut tokens: Vec<Token>, renames: Renames) -> Self {
+        super::private_names::rename(&mut tokens, &renames);
         Self {
             tokens,
             idx: 0,
+            after_late: false,
             depth: 0,
             errors: Vec::new(),
             receiver_tests: None,
             map_elements: false,
             tested_types: Vec::new(),
             in_generator: false,
+            renames,
         }
     }
 
@@ -450,6 +459,7 @@ impl Parser {
             } else {
                 (self.parse_type_params(), self.parse_params())
             };
+            let body = self.parse_optional_fn_body(&params);
             return DartDecl::Function(DartFn {
                 is_static: false,
                 is_getter,
@@ -462,7 +472,7 @@ impl Parser {
                 type_params,
                 params,
                 return_type,
-                body: self.parse_optional_fn_body(),
+                body,
                 receiver_tests: Vec::new(),
                 pos,
                 start,
@@ -473,13 +483,14 @@ impl Parser {
         let init = if self.eat(&TokenKind::Eq) {
             Some(self.parse_expr())
         } else {
-            matches!(return_type, Some(DartType::Nullable(_))).then_some(DartExpr::Null)
+            starting_null(return_type.as_ref())
         };
         self.expect(&TokenKind::Semi, "`;`");
         DartDecl::Var(DartVar {
             name,
             ty: return_type,
             init,
+            late: false,
             pos,
             start,
         })
@@ -491,27 +502,35 @@ impl Parser {
         let pos = self.pos();
         self.bump();
         let ty = self.try_parse_type_before_ident();
-        let mut variables = vec![self.parse_declarator(ty.clone(), pos, start)];
+        let mut variables = vec![self.parse_declarator((ty.clone(), false), pos, start)];
         while self.eat(&TokenKind::Comma) {
-            variables.push(self.parse_declarator(ty.clone(), pos, start));
+            variables.push(self.parse_declarator((ty.clone(), false), pos, start));
         }
         self.expect(&TokenKind::Semi, "`;`");
         variables
     }
 
-    fn parse_declarator(&mut self, ty: Option<DartType>, pos: Position, start: usize) -> DartVar {
+    /// One name of a declaration. A nullable one without an initializer starts as
+    /// `null`, unless it is `late`: then it has no value yet.
+    fn parse_declarator(
+        &mut self,
+        (ty, late): (Option<DartType>, bool),
+        pos: Position,
+        start: usize,
+    ) -> DartVar {
         let name = self.expect_ident("variable name");
         let init = if self.eat(&TokenKind::Eq) {
             Some(self.parse_expr())
-        } else if matches!(ty, Some(DartType::Nullable(_))) {
-            Some(DartExpr::Null)
-        } else {
+        } else if late {
             None
+        } else {
+            starting_null(ty.as_ref())
         };
         DartVar {
             name,
             ty,
             init,
+            late,
             pos,
             start,
         }
@@ -523,9 +542,14 @@ impl Parser {
         pos: Position,
         start: usize,
     ) -> DartStmt {
-        let mut variables = vec![self.parse_declarator(ty.cloned(), pos, start)];
+        let late = std::mem::take(&mut self.after_late);
+        let mut variables = vec![self.parse_declarator((ty.cloned(), late), pos, start)];
         while self.eat(&TokenKind::Comma) {
-            variables.push(self.parse_declarator(ty.cloned(), self.pos(), self.current().start));
+            variables.push(self.parse_declarator(
+                (ty.cloned(), late),
+                self.pos(),
+                self.current().start,
+            ));
         }
         self.expect(&TokenKind::Semi, "`;`");
         DartStmt::Vars(variables)
@@ -626,7 +650,8 @@ impl Parser {
         }
     }
 
-    pub(super) fn parse_optional_fn_body(&mut self) -> Option<DartFnBody> {
+    /// A body, or none before a `;`, of a function that takes `params`.
+    pub(super) fn parse_optional_fn_body(&mut self, params: &[DartParam]) -> Option<DartFnBody> {
         if self.eat(&TokenKind::Semi) {
             return None;
         }
@@ -649,7 +674,7 @@ impl Parser {
             )
         };
         self.in_generator = prev_gen;
-        Some(body)
+        Some(super::written_params::own_written(params, body))
     }
 
     pub(super) fn parse_block(&mut self) -> Vec<DartStmt> {
@@ -686,7 +711,7 @@ impl Parser {
         if let Some(stmt) = self.try_parse_control_stmt() {
             return stmt;
         }
-        let _ = self.eat(&TokenKind::Late);
+        self.after_late = self.eat(&TokenKind::Late);
         if self.at_const_expr_stmt() {
             let pos = self.pos();
             return self.finish_expr_stmt(pos);
@@ -837,28 +862,39 @@ impl Parser {
         }
     }
 
-    fn try_parse_local_fn_stmt(&mut self, pos: Position, start: usize) -> Option<DartStmt> {
+    /// `ret name(params) body`, a variable that holds the function.
+    fn try_parse_local_fn_stmt(
+        &mut self,
+        ret: DartType,
+        pos: Position,
+        start: usize,
+    ) -> Option<DartStmt> {
         let saved = self.idx;
         let saved_errs = self.errors.len();
         let name = self.expect_ident("function name");
-        drop(self.parse_type_params());
+        let generic = !self.parse_type_params().is_empty();
         let params = self.parse_params();
         let at_body = matches!(self.peek(), TokenKind::LBrace | TokenKind::Arrow)
             || self.at_word("async")
             || self.at_word("sync");
-        let Some(body) = at_body.then(|| self.parse_optional_fn_body()).flatten() else {
+        let Some(body) = at_body
+            .then(|| self.parse_optional_fn_body(&params))
+            .flatten()
+        else {
             self.idx = saved;
             self.errors.truncate(saved_errs);
             return None;
         };
+        let params = in_name_order(params);
         Some(DartStmt::Vars(vec![DartVar {
             name,
-            ty: None,
+            ty: signature(&params, ret, pos).filter(|_| !generic),
             init: Some(DartExpr::Lambda {
                 params,
                 body: Box::new(body),
                 pos,
             }),
+            late: false,
             pos,
             start,
         }]))
@@ -881,7 +917,7 @@ impl Parser {
                 }
                 if matches!(self.peek_at(1), Some(TokenKind::LParen | TokenKind::Lt))
                     && !matches!(ty, DartType::Named { ref name, .. } if name == "await")
-                    && let Some(stmt) = self.try_parse_local_fn_stmt(pos, start)
+                    && let Some(stmt) = self.try_parse_local_fn_stmt(ty.clone(), pos, start)
                 {
                     return stmt;
                 }
@@ -990,16 +1026,20 @@ impl Parser {
     }
 
     /// `(A a, [B b])` or `(A, {required B b})`: each parameter's type in
-    /// order, named ones included.
+    /// order, named ones in the order of their names ([FLAVOR-DART-FUNCTION-VALUES]).
     fn parse_function_type_params(&mut self) -> Vec<DartType> {
         self.expect(&TokenKind::LParen, "`(`");
         let mut params = Vec::new();
         self.parse_type_param_group(&TokenKind::RParen, &mut params);
         self.expect(&TokenKind::RParen, "`)`");
-        params
+        params.into_iter().map(|(_, ty)| ty).collect()
     }
 
-    fn parse_type_param_group(&mut self, close: &TokenKind, params: &mut Vec<DartType>) {
+    fn parse_type_param_group(
+        &mut self,
+        close: &TokenKind,
+        params: &mut Vec<(Option<String>, DartType)>,
+    ) {
         while self.peek() != close && self.peek() != &TokenKind::Eof {
             let group_close = match self.peek() {
                 TokenKind::LBrace => Some(TokenKind::RBrace),
@@ -1008,14 +1048,20 @@ impl Parser {
             };
             if let Some(group_close) = group_close {
                 self.bump();
-                self.parse_type_param_group(&group_close, params);
+                let mut group = Vec::new();
+                self.parse_type_param_group(&group_close, &mut group);
+                if group_close == TokenKind::RBrace {
+                    group.sort_by(|(one, _), (other, _)| one.cmp(other));
+                }
+                params.append(&mut group);
                 self.expect(&group_close, "closing bracket");
             } else {
                 let _ = self.eat(&TokenKind::Required);
-                params.push(self.parse_type());
-                if self.at_identifier() {
-                    self.bump();
-                }
+                let ty = self.parse_type();
+                let name = self
+                    .at_identifier()
+                    .then(|| self.expect_ident("parameter name"));
+                params.push((name, ty));
             }
             if !self.eat(&TokenKind::Comma) {
                 break;
@@ -1040,6 +1086,7 @@ pub(super) fn wrap_generator_stmts(mut body: Vec<DartStmt>, pos: Position) -> Ve
         name: YIELD_ACC.to_owned(),
         ty: None,
         init: Some(DartExpr::List(Vec::new(), pos, None)),
+        late: false,
         pos,
         start: 0,
     }]));
@@ -1049,4 +1096,20 @@ pub(super) fn wrap_generator_stmts(mut body: Vec<DartStmt>, pos: Position) -> Ve
         pos,
     ));
     out
+}
+
+/// The type of a function that takes `params` and answers `ret`, when a call
+/// gives every parameter and each has a type.
+fn signature(params: &[DartParam], ret: DartType, pos: Position) -> Option<DartType> {
+    let typed = |param: &DartParam| param.ty.clone().filter(|_| !param.is_optional);
+    Some(DartType::Function {
+        params: params.iter().map(typed).collect::<Option<_>>()?,
+        ret: Box::new(ret),
+        pos,
+    })
+}
+
+/// The `null` a variable with no written value starts from, when its type takes one.
+fn starting_null(ty: Option<&DartType>) -> Option<DartExpr> {
+    super::nullable::takes_null(ty?).then_some(DartExpr::Null)
 }

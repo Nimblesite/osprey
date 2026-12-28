@@ -87,11 +87,11 @@ static inline OspreyList *flat_grow_take(OspreyList *l, int64_t v) {
   return next;
 }
 
-static inline OspreyList *flat_append_take_owned_slow(OspreyList *l, int64_t v) {
+static inline OspreyList *flat_append_take_owned_slow(OspreyList *l, int64_t v, bool same_made) {
   int64_t own = osp_list_get_own(l);
   int64_t cap_rem = (int64_t)l->tail_count - l->offset;
   if (l->offset >= 0 &&
-      osp_list_can_fill_flat(true, l->elem_managed == 0, true, own, l->length, cap_rem)) {
+      osp_list_can_fill_flat(same_made, l->elem_managed == 0, true, own, l->length, cap_rem)) {
     flat_slots(l)[l->length++] = v;
     return l;
   }

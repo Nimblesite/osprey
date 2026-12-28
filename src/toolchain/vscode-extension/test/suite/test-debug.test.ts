@@ -18,7 +18,15 @@ import {
   type StartDebugging,
 } from "../../client/src/test-debug";
 import { refreshTestFile } from "../../client/src/test-explorer-items";
-import { leafTestId, type ExecResult } from "../../client/src/test-explorer-parse";
+import {
+  compileFailureMessage,
+  isCompileFailure,
+  leafTestId,
+  LOST_PROGRAM_MESSAGE,
+  parseTapStream,
+  strayFailureMessage,
+  type ExecResult,
+} from "../../client/src/test-explorer-parse";
 import { present, resolveBuiltOsprey } from "./osprey-test-env";
 import {
   assertVerdicts,
@@ -111,6 +119,45 @@ suite("Osprey Test Explorer Debug profile ([TESTING-DEBUG-VSCODE])", () => {
         }).exitCode,
         1,
       );
+    });
+
+    test("the exit code of a program the debugger lost is unknown, never -1", () => {
+      const exited = (exitCode: number): ExecResult =>
+        foldDapMessage(NOTHING, {
+          type: "event",
+          event: "exited",
+          body: { exitCode },
+        });
+      assert.deepStrictEqual(exited(-1), { ...NOTHING, exitCode: undefined });
+      // Every other code is the program's own, a Windows crash included.
+      for (const code of [0, 1, 2, 9, 255, -2, -1073741819]) {
+        assert.deepStrictEqual(exited(code), { ...NOTHING, exitCode: code });
+      }
+    });
+
+    test("without an exit code the TAP decides alone", () => {
+      const said = (tap: string): string | undefined =>
+        strayFailureMessage(parseTapStream(tap), undefined, "a warning");
+      // A finished stream passes unless it names a failed assertion, whichever
+      // of the runtime's three words for one it uses.
+      assert.strictEqual(said("ok 1 - t\n1..1\n"), undefined);
+      assert.strictEqual(said("1..0\n"), undefined);
+      assert.strictEqual(said("# mine\nok 1 - t\n# failed: no\n1..1\n"), undefined);
+      for (const failure of [
+        "expect failed: expected 5, got 2",
+        "check 'it's 5' failed: expected 5, got 2",
+        "fail: no luck",
+      ]) {
+        assert.strictEqual(said(`ok 1 - t\n# mine\n# ${failure}\n1..1\n`), failure);
+        assert.strictEqual(said(`# ${failure}\nok 1 - t\n1..1\n`), failure);
+        assert.strictEqual(said(`# ${failure}\nnot ok 1 - t\n1..1\n`), undefined);
+      }
+      // A stream without its plan was cut off, however much of it passed.
+      assert.strictEqual(said("ok 1 - t\n"), LOST_PROGRAM_MESSAGE);
+      assert.strictEqual(isCompileFailure(undefined, parseTapStream("")), true);
+      assert.strictEqual(isCompileFailure(undefined, parseTapStream("1..0")), false);
+      assert.strictEqual(compileFailureMessage("", undefined), LOST_PROGRAM_MESSAGE);
+      assert.strictEqual(compileFailureMessage(" why \n", undefined), "why");
     });
 
     test("an exited event without a code leaves the outcome alone", () => {
@@ -302,6 +349,60 @@ suite("Osprey Test Explorer Debug profile ([TESTING-DEBUG-VSCODE])", () => {
         [leafTestId(failUri.toString(), "bad math")],
         /expected 3, got 2/,
       );
+    });
+
+    test("a program the debugger lost is judged by its TAP alone", async function () {
+      requireCompiler(this, compiler, 30000);
+      const file = await discovered(newController());
+      const id = (name: string): string => leafTestId(failUri.toString(), name);
+      const ok = "ok 1 - bad math\nok 2 - good math\n";
+      const both = [id("bad math"), id("good math")];
+      const summary = "1..2\n# tests=2 passed=2 failed=0 skipped=0\n";
+      // What the debuggee wrote, which cases pass, what fails and its message.
+      const table: [string, string[], [string, string][], [string, string][]][] =
+        [
+          [ok + summary, both, [], []],
+          [`# a note\n${ok}# another\n${summary}`, both, [], []],
+          [
+            `${ok}# expect failed: expected 1, got 2\n${summary}`,
+            both,
+            [[file.id, "expect failed: expected 1, got 2"]],
+            [],
+          ],
+          [
+            `ok 1 - bad math\n# expect failed: expected 3, got 2\nnot ok 2 - good math\n${summary}`,
+            [id("bad math")],
+            [[id("good math"), "expect failed: expected 3, got 2"]],
+            [],
+          ],
+          [ok, both, [[file.id, LOST_PROGRAM_MESSAGE]], []],
+          [
+            "",
+            [],
+            [],
+            [file.id, ...both].map((at) => [at, LOST_PROGRAM_MESSAGE]),
+          ],
+        ];
+      for (const [tap, passed, failed, errored] of table) {
+        const sink = new RecordingSink();
+        const outcome = [
+          outputEvent("stdout", tap),
+          { type: "event", event: "exited", body: { exitCode: -1 } },
+        ].reduce(foldDapMessage, NOTHING);
+        await runDebugExecutor(sink, file, outcome);
+        // A case's message goes on with its context for an agent.
+        const said = (kind: "failed" | "errored"): unknown =>
+          sink
+            .ofKind(kind)
+            .map((event) => [event.id, String(event.message).split("\n")[0]]);
+        assert.deepStrictEqual(
+          sink.ofKind("passed").map((event) => event.id),
+          passed,
+          tap,
+        );
+        assert.deepStrictEqual(said("failed"), failed, tap);
+        assert.deepStrictEqual(said("errored"), errored, tap);
+      }
     });
 
     test("a whole-file request launches ONE session with no case filter", async function () {

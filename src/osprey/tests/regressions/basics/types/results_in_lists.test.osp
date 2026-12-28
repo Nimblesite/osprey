@@ -1,0 +1,127 @@
+// [TYPE-ANY-INSIDE] [ERR-PAYLOAD] A list can hold results, and each stays a
+// result whatever it holds (#935). The list was typed by what a `Success`
+// carries: results of `any` were read as boxes and crashed, and results of a
+// sized number did not compile. A bare value given where a type parameter is a
+// `Result` was stored as if it were the address of one [TYPE-GENERICS-NO-WRAP].
+
+fn boxed(x: any) -> Result<any, string> = Success { value: x }
+fn failed(x: any) -> Result<any, string> = Error { message: "bad ${x}" }
+fn small(x) -> Result<int32, string> = Success { value: x }
+fn real(x) -> Result<float32, string> = Success { value: x }
+fn whole(x) = if x > 0 {
+    Success { value: x }
+} else {
+    Error { message: "low" }
+}
+fn nested(x) -> Result<Result<int, string>, string> = Success { value: whole(x) }
+
+fn shown(r: Result<any, string>) = match r {
+    Success { value } => "ok ${value}"
+    Error { message } => message
+}
+
+fn shownAll(rs: List<Result<any, string>>) = "${rs}"
+
+fn unwrapped(r) = match r {
+    Success { value } => shown(value)
+    Error { message } => message
+}
+
+fn at(rs, index) = match listGet(rs, index) {
+    Success { value } => shown(value)
+    Error { message: _ } => "missing"
+}
+
+test("a list of results of any keeps each result", fn() => {
+        let results = [boxed(1), failed(2), boxed("t")]
+        check("text", "[Success(1), Error(bad 2), Success(t)]", "${results}")
+        check("each", "ok 1 bad 2 ok t", "${at(results, 0)} ${at(results, 1)} ${at(results, 2)}")
+        check("past the end", "missing", at(results, 3))
+        check("nested", "[[Success(5)], [Error(bad 6)]]", "${[[boxed(5)], [failed(6)]]}")
+})
+
+test("a pattern takes a result out of a list", fn() => {
+        let one = [boxed(4)]
+        check("only", "ok 4", match one {
+                [only] => shown(only)
+                _ => "none"
+        })
+})
+
+test("a list of results of a sized number compiles and reads back", fn() => {
+        let sizes = [small(3), small(4)]
+        check("int32", "[Success(3), Success(4)]", "${sizes}")
+        check("float32", "[Success(1.5)]", "${[real(1.5)]}")
+        let second = match listGet(sizes, 1) {
+            Success { value } => match value {
+                Success { value } => "${value}"
+                Error { message } => message
+            }
+            Error { message: _ } => "missing"
+        }
+        check("second", "4", second)
+})
+
+test("a result of a plain value becomes one of any at every depth", fn() => {
+        let plain = [whole(7), whole(0)]
+        check("list", "[Success(7), Error(low)]", shownAll(plain))
+        check("written in place", "[Success(6)]", shownAll([whole(6)]))
+        check("one inside another", "ok 4", unwrapped(nested(4)))
+        check("the inner one failed", "low", unwrapped(nested(0)))
+        check("none", "[]", shownAll([]))
+})
+
+fn grown(n, acc) = if n > 0 { grown(wrapSub(n, 1), listAppend(acc, whole(wrapSub(n, 1)))) } else { acc }
+
+fn read(m, key) = match mapGet(m, key) {
+    Success { value } => "${value}"
+    Error { message: _ } => "missing"
+}
+
+// #933: only a list literal could hold a result; every other way did not build.
+test("a list or map that grows holds results", fn() => {
+        let first = [whole(1)]
+        let more = listPrepend(listAppend(first, whole(0)), whole(3))
+        check("both ends", "[Success(3), Success(1), Error(low)]", "${more}")
+        check("the first list is unchanged", "[Success(1)]", "${first}")
+        check("from an empty list", "[Success(9)]", "${listAppend([], whole(9))}")
+        check("in a loop", "[Success(2), Success(1), Error(low)]", "${grown(3, [])}")
+        let shared = whole(5)
+        check("one result twice", "[Success(5), Success(5)] Success(5)", "${listAppend([shared], shared)} ${shared}")
+        let set = mapSet(mapSet(Map(), "a", whole(1)), "b", whole(0))
+        check("map", "Success(1) Error(low) missing", "${read(set, "a")} ${read(set, "b")} ${read(set, "c")}")
+        let literal = {"p": whole(4), "q": whole(0)}
+        check("map literal", "Success(4) Error(low)", "${read(literal, "p")} ${read(literal, "q")}")
+        check("replaced", "Error(low) 2", "${read(mapSet(literal, "p", whole(0)), "p")} ${mapLength(literal)}")
+        check("merged", "Success(1) Success(4)", "${read(mapMerge(set, literal), "a")} ${read(mapMerge(set, literal), "p")}")
+})
+
+fn word(r) = match r {
+    Success { value } => "ok ${value}"
+    Error { message } => message
+}
+
+test("lists of results joined with + keep each result", fn() => {
+        check("literals", "ok 1,low", join(mapList([whole(1)] + [whole(0)], word), ","))
+        let left = [whole(2)]
+        check("names", "ok 2,ok 3", join(mapList(left + [whole(3)], word), ","))
+})
+
+type Two<T> = { first: T, second: T }
+type Held<T> = Kept { value: T } | Lost
+fn same<T>(x) -> T = x
+fn pair<T>(a, b) -> List<T> = [a, b]
+fn copies<T>(n, x, acc) -> List<T> = if n > 0 { copies(wrapSub(n, 1), x, listAppend(acc, x)) } else { acc }
+
+test("a bare value fills a type parameter written as a result", fn() => {
+        check("function", "ok 5", word(same<Result<int, string>>(5)))
+        check("two arguments", "[Success(1), Success(5)]", "${pair<Result<int, string>>(whole(1), 5)}")
+        check("recursive", "[Success(5), Success(5)]", "${copies<Result<int, string>>(2, 5, [])}")
+        let two = Two<Result<int, string>> { first: whole(0), second: 5 }
+        check("record", "low ok 5", "${word(two.first)} ${word(two.second)}")
+        let kept = Kept<Result<string, string>> { value: "t" }
+        check("variant", "ok t", match kept {
+                Kept { value } => word(value)
+                Lost => "lost"
+        })
+})

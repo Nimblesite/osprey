@@ -1,0 +1,343 @@
+// The parts of a function that only the texts it knows lead to
+// ([OVERWATCH-OTHERS]).
+
+namespace overwatch
+
+(** Tells the branches that a known text takes from those that are left for
+    all others. *)
+module Branches
+    // Languages that end a block where a line stands further left.
+    LAYOUT = ["python", "fsharp", "osprey"]
+    // Languages that write no parentheses around a question.
+    BARE = ["python", "fsharp", "osprey", "rust", "go", "swift"]
+    TERNARY = ["javascript", "typescript", "java", "csharp", "c", "cpp", "dart", "php", "swift"]
+    // Languages in which `=>` or `->` never starts an arm.
+    NO_ARMS = ["javascript", "typescript", "c", "cpp", "go", "python"]
+    // Languages in which `->` leads to a member.
+    POINTS = ["c", "cpp", "php"]
+    // What turns a question around, alone or in pairs: `hit != null`.
+    TURNS = ["not", "!=", "!==", "<>", "null", "NULL", "nullptr", "None", "nil", "undefined", "false", "False"]
+    // What may stand before an expression.
+    STARTS = ["return", "=", ":=", "=>", "->", ",", ":", ";", "(", "[", "{", "??", "else", "then", "yield"]
+    // What a branch for all other texts begins with when it refuses them.
+    REFUSALS = ["throw", "raise", "Err", "Error", "null", "None", "nil", "undefined", "false", "False"]
+    // Patterns that stand for a look-up that found nothing, or for the rest.
+    OTHERS = ["None", "null", "nil", "Error", "Err", "_", "else", "default"]
+    BOOLS = ["true", "false", "True", "False"]
+
+    // A question, the branch for yes, and what comes after that branch.
+    type Fork =
+        question : Tables::Item
+        yes : Tables::Item
+        rest : Tables::Item
+
+    span (from, to) = Tables::Item(from = from, to = max (from, to))
+
+    (** True for a language in which `a ? b : c` is a choice. *)
+    export hasTernary lang = listContains (TERNARY, lang)
+
+    (** The ranges in tokens `from`–`to` that only a known text reaches.
+        `asks` tells whether the tokens between two places hold such a text or
+        something looked up with it. *)
+    export knownOnly (f, lang, from, to, asks) =
+        fold (range (from, to), [], \(acc, i) => listConcat (acc, spansAt (f, lang, from, i, to, asks)))
+
+    (** The ranges in tokens `from`–`to` that are reached only when a question
+        that `asks` accepts holds. *)
+    export whenHolds (f, lang, from, to, asks) =
+        fold (range (from, to), [], \(acc, i) => foldList (forksAt (f, lang, i, to), acc, \(found, fork) => addHeld (found, f, fork, asks)))
+
+    addHeld (found, f, fork, asks) = match asks (fork.question.from, fork.question.to)
+        false => found
+        true => match isTurned (f, fork.question)
+            true => listAppend (found, fork.rest)
+            false => listAppend (found, fork.yes)
+
+    // The fork whose question starts, or ends, at the token `i`, if any.
+    forksAt (f, lang, i, to) = match Source::sym (f, i)
+        "if" => [ifAt (f, lang, i, to)]
+        "elif" => [ifAt (f, lang, i, to)]
+        "?" => match hasTernary lang
+            true => [choiceAt (f, lang, i, to)]
+            false => []
+        _ => []
+
+    spansAt (f, lang, from, i, to, asks) = match Source::sym (f, i)
+        "guard" => ofGuard (f, i, to, asks)
+        "case" => ofCase (f, lang, i, to, asks)
+        "=>" => match isArm (f, lang, from, i)
+            true => ofArm (f, i, to, asks)
+            false => []
+        "->" => match isArm (f, lang, from, i)
+            true => ofArm (f, i, to, asks)
+            false => []
+        _ => foldList (forksAt (f, lang, i, to), [], \(acc, fork) => listConcat (acc, ofFork (f, fork, asks)))
+
+    // --- Defaults ---
+
+    (** The ranges in tokens `from`–`to` that stand in for a look-up that finds
+        nothing: `KNOWN.get (text, other)`, `KNOWN[text, default: other]` and
+        `hit.orElseGet (() -> other)`. `holds` tells whether the tokens between
+        two places hold something looked up, and `isKey` whether they are the
+        text itself. *)
+    export defaults (f, from, to, holds, isKey) =
+        fold (range (from, to), [], \(acc, i) => listConcat (acc, defaultsAt (f, i, holds, isKey)))
+
+    defaultsAt (f, i, holds, isKey) =
+        prev = Source::sym (f, satSub (i, 1))
+        isBare = Source::sym (f, i) == "(" && Source::sym (f, satAdd (i, 1)) == ")" && listContains (["=>", "->"], Source::sym (f, satAdd (i, 2)))
+        match Source::sym (f, i)
+            "[" => pastKey (f, i, holds (satSub (i, 1), i), holds, isKey)
+            "||" => match prev == "(" || prev == ","
+                true => [toComma (f, satAdd (i, 1))]
+                false => []
+            "(" => match isBare
+                true => [toComma (f, satAdd (i, 3))]
+                false => pastKey (f, i, isAskedOf (f, i, holds), holds, isKey)
+            // Kotlin's `KNOWN.getOrElse (text) { other }`.
+            "{" => match prev == ")" && isAskedOf (f, Source::mate (f, satSub (i, 1)), holds) && markOr (f, "->", satAdd (i, 1), Source::mate (f, i)) == Source::mate (f, i)
+                true => [span (satAdd (i, 1), Source::mate (f, i))]
+                false => []
+            _ => []
+
+    toComma (f, from) = span (from, Source::commaOr (f, from, Source::mate (f, Source::around (f, from))))
+
+    // True for a call on something looked up: `KNOWN.get (…)`.
+    isAskedOf (f, open, holds) =
+        dot = satSub (open, 2)
+        listContains ([".", "?.", "::"], Source::sym (f, dot)) && holds (satSub (dot, 1), dot)
+
+    // The arguments after both the table and the text have been named.
+    pastKey (f, open, isTable, holds, isKey) =
+        parts = Tables::items (f, open)
+        tables = placesOf (parts, holds)
+        keys = placesOf (parts, \(a, b) => isKey (a, b) && !holds (a, b))
+        start = match isTable
+            true => -1
+            false => listGet (tables, 0) ?: listLength parts
+        past = max (start, listGet (keys, 0) ?: listLength parts)
+        mapList (listDrop (parts, satAdd (past, 1)), \p => unlabelled (f, p))
+
+    // The indexes of the parts that fit.
+    placesOf (parts : List<Tables::Item>, fits) =
+        blank = Tables::Item(from = 0, to = 0)
+        filterList (toList (range (0, listLength parts)), \n => fitsAt (listGet (parts, n) ?: blank, fits))
+
+    fitsAt (p : Tables::Item, fits) = p.from < p.to && fits (p.from, p.to)
+
+    unlabelled (f, p : Tables::Item) = match Source::sym (f, satAdd (p.from, 1)) == ":"
+        true => span (satAdd (p.from, 2), p.to)
+        false => p
+
+    // --- Questions ---
+
+    ofFork (f, fork, asks) = match asks (fork.question.from, fork.question.to)
+        false => []
+        true => match isTurned (f, fork.question) || refuses (f, fork.yes)
+            true => [fork.rest]
+            false => [fork.yes]
+
+    // Swift's `guard … else { … }` goes on when the answer is yes.
+    ofGuard (f, i, to, asks) =
+        other = markOr (f, "else", satAdd (i, 1), to)
+        match asks (i, other)
+            true => [span (Source::past (f, satAdd (other, 1)), blockEnd (f, "swift", i, to))]
+            false => []
+
+    isTurned (f, q : Tables::Item) =
+        fold (range (q.from, q.to), false, \(turned, i) => turnsAt (f, i) != turned)
+
+    turnsAt (f, i) =
+        here = Source::sym (f, i)
+        prev = satSub (i, 1)
+        next = Source::tok (f, satAdd (i, 1))
+        // Not Rust's `matches! (…)`, nor the `!` after a value.
+        negates = here == "!" && (Flows::isReserved (Source::sym (f, prev)) || (!Source::isWord (f, prev) && Source::sym (f, prev) != ")"))
+        missing = (here == "<" && next.text == "0") || (here == "-" && next.text == "1")
+        // JavaScript's `typeof x !== "undefined"`.
+        isAbsent = Source::isText (f, i) && (Source::tok (f, i)).text == "undefined"
+        negates || missing || isAbsent || listContains (TURNS, here)
+
+    refuses (f, branch : Tables::Item) = match branch.from < branch.to && listContains (["{", "return", "("], Source::sym (f, branch.from))
+        true => refuses (f, span (satAdd (branch.from, 1), branch.to))
+        false => listContains (REFUSALS, Source::sym (f, branch.from))
+
+    // --- Where the parts of a question are ---
+
+    ifAt (f, lang, i, to) =
+        next = satAdd (i, 1)
+        col = (Source::tok (f, Source::lineStart (f, i))).col
+        end = blockEnd (f, lang, i, to)
+        match listContains (BARE, lang)
+            false =>
+                after = Source::past (f, next)
+                yes = branchFrom (f, lang, after, end, col)
+                Fork(question = span (next, after), yes = yes, rest = span (yes.to, end))
+            true => match lang
+                "python" => match (Source::tok (f, i)).first
+                    true => bareIf (f, lang, next, markOr (f, ":", next, end), end, col)
+                    false => trailingIf (f, i, end, col)
+                "fsharp" => bareIf (f, lang, next, markOr (f, "then", next, end), end, col)
+                "osprey" => bareIf (f, lang, next, markOr (f, "then", next, end), end, col)
+                _ =>
+                    open = markOr (f, "{", next, end)
+                    past = min (end, Source::past (f, open))
+                    Fork(question = span (next, open), yes = span (open, past), rest = span (past, end))
+
+    bareIf (f, lang, from, mark, end, col) =
+        yes = branchFrom (f, lang, satAdd (mark, 1), end, col)
+        Fork(question = span (from, mark), yes = yes, rest = span (yes.to, end))
+
+    // A block, or a statement up to its `else`.
+    branchFrom (f, lang, from, end, col) = match Source::sym (f, from) == "{"
+        true => span (from, min (end, Source::past (f, from)))
+        false => span (from, elseOr (f, lang, from, min (end, Source::statementEnd (f, from, col))))
+
+    // Python's `else` of a statement starts a line. The one in `a if b else c`
+    // is a part of a value.
+    elseOr (f, lang, i, end) =
+        at = markOr (f, "else", i, end)
+        match at < end && lang == "python" && !(Source::tok (f, at)).first
+            true => elseOr (f, lang, satAdd (at, 1), end)
+            false => at
+
+    // Python's `a if question else b`.
+    trailingIf (f, i, end, col) =
+        other = markOr (f, "else", satAdd (i, 1), end)
+        Fork(question = span (satAdd (i, 1), other), yes = span (startOf (f, "python", i), i), rest = span (other, min (end, Source::statementEnd (f, other, col))))
+
+    // `question ? a : b`.
+    choiceAt (f, lang, i, to) =
+        next = satAdd (i, 1)
+        col = (Source::tok (f, Source::lineStart (f, i))).col
+        end = Source::commaOr (f, next, min (to, Source::statementEnd (f, next, col)))
+        other = markOr (f, ":", next, end)
+        Fork(question = span (startOf (f, lang, i), i), yes = span (next, other), rest = span (other, end))
+
+    // First token of the expression that goes on at `i`.
+    startOf (f, lang, i) =
+        prev = Source::before (f, i)
+        mark = Source::sym (f, prev)
+        match prev < 0 || (listContains (STARTS, mark) && !(mark == "->" && listContains (POINTS, lang)))
+            true => groupStart (f, i)
+            false => startOf (f, lang, prev)
+
+    // The bracket that opens the group which ends at `i`, or `i`.
+    groupStart (f, i) = match Source::mate (f, i) >= 0
+        true => min (i, Source::mate (f, i))
+        false => i
+
+    (** Index of `mark` in tokens `i`–`end`, outside inner brackets, or `end`. *)
+    export markOr (f, mark, i, end) = match i >= end || Source::sym (f, i) == mark
+        true => min (i, end)
+        false => markOr (f, mark, Source::past (f, i), end)
+
+    // Where the block that the statement at `i` is in ends.
+    blockEnd (f, lang, i, to) = match listContains (LAYOUT, lang)
+        true => outdented (f, satAdd (i, 1), (Source::tok (f, Source::lineStart (f, i))).col, to)
+        false =>
+            end = Source::mate (f, Source::around (f, i))
+            match end > i
+                true => min (end, to)
+                false => to
+
+    outdented (f, i, col, to) =
+        t = Source::tok (f, i)
+        match i >= to || (t.first && t.col < col)
+            true => min (i, to)
+            false => outdented (f, satAdd (i, 1), col, to)
+
+    // --- Labels and arms ---
+
+    // From `case "a":` to the next label.
+    ofCase (f, lang, i, to, asks) =
+        mark = labelEnd (f, satAdd (i, 1), to)
+        after = satAdd (mark, 1)
+        match asks (i, mark)
+            false => []
+            true => match lang
+                "python" => [span (after, Source::statementEnd (f, after, (Source::tok (f, i)).col))]
+                _ => [span (after, nextLabel (f, after, blockEnd (f, lang, i, to)))]
+
+    labelEnd (f, i, to) = match i >= to || listContains ([":", "->", "=>"], Source::sym (f, i))
+        true => min (i, to)
+        false => labelEnd (f, Source::past (f, i), to)
+
+    nextLabel (f, i, end) = match i >= end || listContains (["case", "default"], Source::sym (f, i))
+        true => min (i, end)
+        false => nextLabel (f, Source::past (f, i), end)
+
+    (** True when the arrow at `i` starts an arm of the function whose body is
+        at `from`. One in parentheses, after a `\\` or `fun`, or in a block
+        handed to a call belongs to a lambda. *)
+    export isArm (f, lang, from, i) =
+        open = Source::around (f, i)
+        before = satSub (open, 1)
+        isWhen = Source::sym (f, before) == "when" || Source::sym (f, satSub (Source::mate (f, before), 1)) == "when"
+        inLambda = Source::sym (f, open) == "(" || opensLambda (f, i) || (lang == "kotlin" && open >= from && !isWhen)
+        !listContains (NO_ARMS, lang) && !inLambda && i > from
+
+    opensLambda (f, i) =
+        prev = Source::before (f, i)
+        match listContains (["\\", "fun", "fn"], Source::sym (f, prev))
+            true => true
+            false => match prev <= 0 || (Source::tok (f, prev)).first || Source::sym (f, prev) == "|"
+                true => false
+                false => opensLambda (f, prev)
+
+    // The answer of an arm whose pattern holds a known text, or that stands for
+    // a look-up that found something.
+    ofArm (f, arrow, to, asks) =
+        start = armStart (f, satSub (arrow, 1))
+        head = headOf (f, start)
+        isRest = match Source::sym (f, start)
+            "true" => isTurned (f, head)
+            "false" => !isTurned (f, head)
+            other => listContains (OTHERS, other)
+        meets = asks (head.from, head.to) && !isRest
+        col = (Source::tok (f, Source::lineStart (f, arrow))).col
+        end = Source::commaOr (f, satAdd (arrow, 1), min (to, Source::statementEnd (f, satAdd (arrow, 1), col)))
+        match asks (start, arrow) || meets
+            true => [span (satAdd (arrow, 1), end)]
+            false => []
+
+    (** True for a pattern that is a word and yet gives nothing a name. *)
+    export isFixed name = listContains (OTHERS, name) || listContains (BOOLS, name)
+
+    (** True for the two answers to a question. *)
+    export isBool name = listContains (BOOLS, name)
+
+    (** First token of the pattern that ends at `i`. *)
+    export armStart (f, i) =
+        prev = Source::before (f, i)
+        opens = (Source::tok (f, i)).first
+        match Source::sym (f, i) == "|" && opens
+            true => satAdd (i, 1)
+            false => match prev < 0 || opens || listContains ([",", "{", ";", "}", "(", "="], Source::sym (f, prev))
+                true => i
+                false => armStart (f, prev)
+
+    (** What the match around the arm at `i` looks at, as a range of tokens. *)
+    export headOf (f, i) =
+        open = Source::around (f, i)
+        line = Source::tok (f, Source::lineStart (f, i))
+        // F# may write `| name -> …` right below the `match`.
+        limit = match line.text
+            "|" => satAdd (line.col, 1)
+            _ => line.col
+        above = lineAbove (f, i, limit)
+        match Source::sym (f, open) == "{"
+            true => span (Source::lineStart (f, open), open)
+            false => span (above, lineAfter (f, satAdd (above, 1), i))
+
+    // The first token of the nearest line above `i` that starts before `limit`
+    // and is no arm itself.
+    lineAbove (f, i, limit) =
+        t = Source::tok (f, i)
+        match i <= 0 || (t.first && t.col < limit && t.text != "|")
+            true => max (i, 0)
+            false => lineAbove (f, satSub (i, 1), limit)
+
+    lineAfter (f, i, end) = match i >= end || (Source::tok (f, i)).first
+        true => i
+        false => lineAfter (f, satAdd (i, 1), end)

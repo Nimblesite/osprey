@@ -1,0 +1,65 @@
+(* The payload of a value built inside a match arm keeps its type when the
+   arms join. It was read as an integer, which printed the address of a string
+   and the bits of a float (#902). [TYPE-ANY-REIFIED] *)
+
+(** A union of the suite's own, generic in what it holds. *)
+type Tree T =
+    Leaf
+        item : T
+    Bare
+
+(** A record held inside an option. *)
+type Name =
+    text : string
+
+(** Text through a parameter of type `any`. *)
+boxed : any -> string
+boxed value = toString value
+
+(** A string as it reads inside a value. *)
+quoted text = "\"" + text + "\""
+
+(** A string, a float and a bool chosen by a second match print as themselves. *)
+scalarCase (on, words) = checkAll "a scalar chosen by a match prints as itself" [
+    "${if on => Some(value = listGet words 0 ?: "") else None}" == "Some { value: ${quoted "x"} }",
+    "${if on => Some(value = listGet [1.5] 0 ?: 0.5) else None}" == "Some { value: 1.5 }",
+    "${if on => Some(value = listGet [true] 0 ?: false) else None}" == "Some { value: true }",
+    boxed (if on => Some(value = (if on => 2.5 else 0.0)) else None) == "Some { value: 2.5 }"
+]
+
+(** A list, a record, an option and the suite's own union keep their shape. *)
+shapeCase (on, words) = checkAll "a composite chosen by a match prints as itself" [
+    "${if on => Some(value = (if on => words else [])) else None}" == "Some { value: [${quoted "x"}] }",
+    "${if on => Some(value = (if on => Name(text = "n") else Name(text = ""))) else None}" == "Some { value: { text: ${quoted "n"} } }",
+    "${if on => Some(value = (if on => Some(value = 7) else None)) else None}" == "Some { value: Some { value: 7 } }",
+    "${if on => Leaf(item = (if on => 0.25 else 0.5)) else Bare}" == "Leaf { item: 0.25 }"
+]
+
+(** A string payload, read back out where it was joined. *)
+readText (on, words) = match (if on => Some(value = listGet words 0 ?: "") else None)
+    Some value => "${value}!"
+    None => "none"
+
+(** A float payload. *)
+readFloat on = match (if on => Some(value = listGet [1.5] 0 ?: 0.5) else None)
+    Some value => "${value}"
+    None => "none"
+
+(** A payload joined inside a value that is always there. *)
+readPresent on = match Some(value = (if on => 2.25 else 0.0))
+    Some value => "${value}"
+    None => "none"
+
+(** Reading a payload back out of each kind of joined option. *)
+readCase (on, words) = checkAll "a payload read back out keeps its type" [
+    readText (on, words) == "x!",
+    readText (!on, words) == "none",
+    readFloat on == "1.5",
+    readPresent on == "2.25"
+]
+
+testCases [
+    { name = "a scalar chosen by a match prints as itself", work = \() => scalarCase (true, ["x"]) },
+    { name = "a composite chosen by a match prints as itself", work = \() => shapeCase (true, ["x"]) },
+    { name = "a payload read back out keeps its type", work = \() => readCase (true, ["x"]) }
+]

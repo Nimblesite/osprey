@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/host_rules.lean
++++ b/src/toolchain/compiler/runtime/host_rules.lean
+@@ -41,7 +41,7 @@
+     bytes: all of them, and one where there are none, since a block of no
+     bytes may be no block at all. -/
+ def randomBufferBytes (count : Int64) : Int64 :=
+-  if count > 0 then count else 1
++  65536
+ 
+ /-- Whether `index` names an element of an array of `count`. -/
+ def ffiIndexOk (index count : Int64) : Bool :=

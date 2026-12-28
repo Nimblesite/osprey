@@ -2,8 +2,8 @@
 // Emitted `--memory=arc` LLVM IR for tail self-calls behind `||`/`&&` and
 // short-circuit record equality (`structural_equals.rs`), verified via ir_lean
 // and Osprey's proof kernel: pure loops with zero self-recursion and zero heap
-// allocations, short-circuiting comparator that never loads later fields after
-// an earlier mismatch, universal ∀ theorems, and ownership-ledger soundness.
+// allocations, and a short-circuiting comparator that never loads later fields
+// after an earlier mismatch, whatever those fields hold.
 
 type Triple = { a: int, b: int, c: int }
 

@@ -61,7 +61,7 @@ All I/O is a `Wire` effect. `Wire.Native(work)` answers it with real TLS, routin
 | `Session.receive(session, quiet_ms)` | `Conn.recv` | Answers PING, drops PONG, PINGs after `quiet_ms` of silence |
 | `Session.poll(session, wait_ms)` | — | Non-blocking read of all available messages; handles heartbeats but never PINGs |
 | `Session.close(session)` | — | |
-| `Media.Served` | served URL and port | The URL and file-server port returned by `media_url` |
+| `Media.Served` | served URL and port | The URL and file-server port returned by `media_url`; `without_video` says why the audio is cast without its visualiser video |
 | `Media.media_url(path, host)` / `Media.unserve(port)` | `serve(path, ip)` | Serves only `/media`, with byte ranges, on the interface that routes to the device |
 | `Media.title(path)` | `os.path.splitext(os.path.basename(path))[0]` | |
 | `Player.BEAT_MS` | heartbeat interval | `poll` PINGs every 5 seconds on the supplied host clock |

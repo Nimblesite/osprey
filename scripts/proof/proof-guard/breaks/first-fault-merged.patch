@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-codegen/src/effects/arith_tag.rs
++++ b/src/toolchain/crates/osprey-codegen/src/effects/arith_tag.rs
+@@ -220,5 +220,5 @@ fn merge_arith_tag(cg: &mut Codegen, edges: &[(String, String)]) -> String {
+         return String::from("1");
+     };
+-    if edges.iter().all(|(_, tag)| tag == first) {
++    if edges.iter().any(|(_, tag)| tag == first) {
+         return first.clone();
+     }

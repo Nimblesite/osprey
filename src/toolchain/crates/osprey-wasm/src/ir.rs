@@ -124,6 +124,14 @@ pub(crate) enum Instr {
         aggregate: Val,
         index: u32,
     },
+    /// `aggregate` with field `index` replaced. A pass reads the fields back
+    /// where they are extracted, so none is left to write [WASM-TARGET-DIRECT-PASSES].
+    Insert {
+        dst: String,
+        aggregate: Val,
+        index: u32,
+        value: Typed,
+    },
     /// A float sign flip.
     Negate {
         dst: String,
@@ -158,6 +166,8 @@ pub(crate) struct Function {
     pub(crate) blocks: Vec<Block>,
     /// The compiler marked the function `noinline`.
     pub(crate) outlined: bool,
+    /// The compiler marked the function `alwaysinline`.
+    pub(crate) inlined: bool,
 }
 
 /// A function the runtime module or the host supplies.
@@ -226,6 +236,12 @@ impl Instr {
                 call.args.iter_mut().for_each(|arg| visit(&mut arg.val));
             }
             Self::Extract { aggregate: val, .. } | Self::Branch { cond: val, .. } => visit(val),
+            Self::Insert {
+                aggregate, value, ..
+            } => {
+                visit(aggregate);
+                visit(&mut value.val);
+            }
         }
     }
 
@@ -252,6 +268,7 @@ impl Instr {
             | Self::Select { dst, .. }
             | Self::Phi { dst, .. }
             | Self::Extract { dst, .. }
+            | Self::Insert { dst, .. }
             | Self::Negate { dst, .. } => Some(dst),
             Self::Call { dst, .. } => dst.as_mut(),
             _ => None,

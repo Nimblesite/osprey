@@ -96,15 +96,9 @@ fn constructor_pattern_with_payload_fields_lowers() {
 }
 
 #[test]
-fn interpolation_fragment_falls_back_to_identifier_for_unparseable() {
-    // A `${...}` whose body is a lone reserved/keyword token does not parse to a
-    // binding, so the fragment lowers to the trimmed identifier fallback.
-    match let_value("r = \"v=${ match }\"\n") {
-        Expr::InterpolatedStr(parts) => {
-            assert_ne!(parts, Vec::<osprey_ast::InterpolatedPart>::new());
-        }
-        other => panic!("expected an interpolated string, got {other:?}"),
-    }
+fn an_interpolation_the_parser_cannot_read_is_an_error() {
+    // [STRING-INTERPOLATION-ERRORS] A lone keyword is no expression.
+    assert_ml_error("r = \"v=${ match }\"\n", &["Osprey did not expect"]);
 }
 
 #[test]
@@ -378,15 +372,12 @@ fn block_with_a_skipped_line_keeps_parsing() {
 }
 
 #[test]
-fn empty_interpolation_fragment_falls_back_to_an_identifier() {
-    // `${ }` does not parse to a binding body, so parse_fragment returns the
-    // trimmed (empty) identifier fallback rather than misparsing.
-    match let_value("r = \"x=${ }\"\n") {
-        Expr::InterpolatedStr(parts) => {
-            assert_ne!(parts, Vec::<osprey_ast::InterpolatedPart>::new());
-        }
-        other => panic!("expected an interpolated string, got {other:?}"),
-    }
+fn an_empty_interpolation_is_an_error() {
+    // [STRING-INTERPOLATION-ERRORS] It once ran and showed `false`.
+    assert_ml_error(
+        "r = \"x=${ }\"\n",
+        &["Osprey cannot read the code near `${ }`"],
+    );
 }
 
 #[test]

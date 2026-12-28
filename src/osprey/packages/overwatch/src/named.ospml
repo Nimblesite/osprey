@@ -1,0 +1,98 @@
+// The source of what a unit names ([OVERWATCH-NAMED]): a function that looks
+// into a table, or a test that walks through one, says little without it.
+
+namespace overwatch
+
+(** What a function or a test names outside of itself: the constants, tables
+    and loops of its file. *)
+module Named
+    // What a name stands for, spoken in tokens `since`–`until`: the tokens
+    // `from`–`to`.
+    type Place =
+        from : int
+        to : int
+        since : int
+        until : int
+
+    (** What the units of a file can name. *)
+    export type Names =
+        file : Source::File
+        rows : List<string>
+        places : Map<string, List<Place>>
+
+    (** The names of the file `f` with the lines `rows`. `shared` are its
+        constants, `binders` all its names and `units` its functions. *)
+    export of (f : Source::File, rows, shared, binders, units) =
+        constants = foldList (mapValues shared, Map (), \(m, b : Tables::Binding) => put (m, b.name, Place(from = b.at, to = b.to, since = -1, until = f.count)))
+        Names(file = f, rows = rows, places = foldList (binders, constants, \(m, b) => addBinder (m, b, units)))
+
+    // Parameters stand for nothing that is written down here.
+    addBinder (m, b, units) = match b.given
+        true => m
+        false => put (m, b.name, Place(from = min (b.at, b.from), to = max (satAdd (b.at, 1), b.to), since = b.at, until = min (b.until, endOfUnit (units, b))))
+
+    // A name that is bound in a function is unknown outside of it, though not
+    // every language closes a function with a bracket.
+    endOfUnit (units, b : Binders::Binder) =
+        around = filterList (units, \(u : Units::Unit) => u.from <= b.at && b.at < u.to)
+        foldList (around, b.until, \(end, u) => min (end, u.to))
+
+    put (m, name, place) = mapSet (m, name, listAppend (mapGet (m, name) ?: [], place))
+
+    (** The source of what `u` names, in the order in which it is written. The
+        `knobs` say how much of it, and how far it goes on to what that names in
+        turn. *)
+    export beside (n : Names, u : Units::Unit, knobs : Knobs::Values) =
+        own = Place(from = u.from, to = u.to, since = -1, until = -1)
+        found = listSortBy (listDrop (follow (n, own, [own], [own], knobs.besideLevels), 1), \(a, b) => satSub (a.from, b.from))
+        kept = foldList (found, Written(rows = [], next = 0), \(acc, p) => addRows (acc, n, p))
+        Excerpt::of (kept.rows, knobs.besideBytes)
+
+    // `known` with all that the places `front` name, and what that names.
+    follow (n, own, front, known, left) =
+        next = match left > 0
+            true => foldList (front, [], \(acc, p) => fold (range (p.from, p.to), acc, \(more, i) => addNamed (more, known, n, own, i)))
+            false => []
+        match isEmpty next
+            true => known
+            false => follow (n, own, next, listConcat (known, next), satSub (left, 1))
+
+    addNamed (acc, known, n : Names, own, i) = match mapGet (n.places, spoken (n.file, i))
+        Error _ => acc
+        Success places => match innermost (places, i)
+            [p] => addPlace (acc, known, outside (p, own))
+            _ => acc
+
+    addPlace (acc, known, p) = match isShown (known, p) || isShown (acc, p)
+        true => acc
+        false => listAppend (acc, p)
+
+    // A loop around the unit without the unit itself.
+    outside (p : Place, own : Place) = match p.from < own.from && p.to >= own.to
+        true => p(to = own.from)
+        false => p
+
+    // A word, or a whole text: some frameworks name a table of cases so.
+    spoken (f, i) = match Source::isText (f, i)
+        true => (Source::tok (f, i)).text
+        false => Source::sym (f, i)
+
+    // What a name spoken at `i` stands for, in a list of one or none.
+    innermost (places : List<Place>, i) =
+        seen = filterList (places, \p => p.since <= i && i < p.until)
+        nearest = foldList (seen, -1, \(m, p) => max (m, p.since))
+        listTake (filterList (seen, \p => p.since == nearest), 1)
+
+    isShown (known : List<Place>, p : Place) = foldList (known, false, \(hit, k) => hit || (k.from <= p.from && p.to <= k.to))
+
+    // --- As text ---
+
+    // Lines of the file, and the next one that is not among them yet.
+    type Written =
+        rows : List<string>
+        next : int
+
+    addRows (acc : Written, n : Names, p : Place) =
+        first = max (acc.next, satSub ((Source::tok (n.file, p.from)).line, 1))
+        last = max (first, (Source::tok (n.file, satSub (p.to, 1))).lastLine)
+        Written(rows = listConcat (acc.rows, listSlice (n.rows, first, last)), next = last)

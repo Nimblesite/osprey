@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-ast/src/resume.rs
++++ b/src/toolchain/crates/osprey-ast/src/resume.rs
+@@ -15,5 +15,5 @@ pub fn resumes_on_one_path(body: &Expr) -> u32 {
+     match body {
+         // A `resume` whose own argument resumes is two on one path.
+-        Expr::Resume(value) => 1 + value.as_deref().map_or(0, resumes_on_one_path),
++        Expr::Resume(value) => 1.max(value.as_deref().map_or(0, resumes_on_one_path)),
+         // Branch positions: only one arm runs, so the worst path is the worst arm.
+         Expr::Match { value, arms } => {

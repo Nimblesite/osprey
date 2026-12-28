@@ -22,19 +22,12 @@ pub(super) fn guarded(
 ) -> Result<Value> {
     push_cleanup(cg, cleanup, position)?;
     let unwind = cg.fresh_label();
-    let slot_start = cg.arc_slot_count;
     crate::arc::push_frame(cg, crate::arc::FrameKind::Scope);
-    cg.abort.regions.push(super::AbortRegion {
-        unwind_label: unwind.clone(),
-    });
-    let answer = activation(cg);
-    drop(cg.abort.regions.pop());
-    let answer = answer?;
-    let slot_end = cg.arc_slot_count;
+    let (answer, slots) = super::landing_at(cg, &unwind, activation)?;
     if answer.is_never() {
         crate::arc::pop_frame(cg);
         cg.emit("unreachable");
-        unwind_guarded(cg, &unwind, slot_start, slot_end)?;
+        unwind_guarded(cg, &unwind, slots)?;
         let dead = cg.fresh_label();
         cg.start_block(&dead);
         return Ok(Value::never());
@@ -45,20 +38,15 @@ pub(super) fn guarded(
     super::run_cleanup_guarding(cg, super::Cleanup::Runtime, &escaped)?;
     let done = cg.fresh_label();
     cg.emit(format!("br label %{done}"));
-    unwind_guarded(cg, &unwind, slot_start, slot_end)?;
+    unwind_guarded(cg, &unwind, slots)?;
     cg.start_block(&done);
     crate::arc::own(cg, &escaped);
     Ok(escaped)
 }
 
-fn unwind_guarded(
-    cg: &mut Codegen,
-    unwind: &str,
-    slot_start: usize,
-    slot_end: usize,
-) -> Result<()> {
+fn unwind_guarded(cg: &mut Codegen, unwind: &str, slots: std::ops::Range<usize>) -> Result<()> {
     cg.start_block(unwind);
-    crate::arc::release_slot_range(cg, slot_start, slot_end);
+    crate::arc::release_slot_range(cg, slots);
     let ctx_p = super::ctx_struct_ptr(cg);
     super::forward_outer_abort(cg, &ctx_p, super::Cleanup::Runtime)
 }

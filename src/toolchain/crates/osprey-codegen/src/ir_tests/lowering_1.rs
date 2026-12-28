@@ -90,7 +90,8 @@ fn emits_arithmetic_function() {
         &ir,
         &[
             "define internal i64 @add(i64 %$p0, i64 %$p1, i8** swifterror %__arith_err)",
-            "call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %$p0, i64 %$p1)",
+            "call { i64, i1 } @osp.CheckedMath.addSigned.i64(i64 %$p0, i64 %$p1)",
+            "call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %a, i64 %b)",
             "call i64 @add(i64 2, i64 3, i8** swifterror %__local_arith_err)",
         ],
     );

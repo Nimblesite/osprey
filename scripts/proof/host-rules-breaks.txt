@@ -1,0 +1,22 @@
+# One wrong rule on each line: `name | sed program` on src/toolchain/compiler/runtime/host_rules.lean.
+# scripts/proof/source-breaks.sh plants each and HostRulesProofs.lean has to fail.
+readonly-folder-writable | s/if readonly then 365 else 511/if readonly then 511 else 511/
+readonly-file-writable   | s/if readonly then 292 else 438/if readonly then 438 else 438/
+file-searchable          | s/if readonly then 292 else 438/if readonly then 365 else 438/
+folder-not-searchable    | s/if readonly then 365 else 511/if readonly then 365 else 438/
+mode-unreadable          | s/if readonly then 292 else 438/if readonly then 292 else 146/
+mode-extra-bits          | s/if readonly then 365 else 511/if readonly then 365 else 1023/
+random-negative          | s/^  count >= 0 && count <= randomBytesMax/  count <= randomBytesMax/
+random-unbounded         | s/^  count >= 0 && count <= randomBytesMax/  count >= 0/
+random-larger-max        | s/^def randomBytesMax : Int64 := 65536/def randomBytesMax : Int64 := 65537/
+index-negative           | s/^  index >= 0 && index < count/  index < count/
+index-one-past           | s/^  index >= 0 && index < count/  index >= 0 \&\& index <= count/
+span-empty               | s/^  count > 0 && stride > 0 && count <= capacity \/ stride/  count >= 0 \&\& stride > 0 \&\& count <= capacity \/ stride/
+span-zero-stride         | s/^  count > 0 && stride > 0 && count <= capacity \/ stride/  count > 0 \&\& stride >= 0 \&\& count <= capacity \/ stride/
+span-wrapping-product    | s/^  count > 0 && stride > 0 && count <= capacity \/ stride/  count > 0 \&\& stride > 0 \&\& count * stride <= capacity/
+span-one-too-many        | s/count <= capacity \/ stride/count <= capacity \/ stride + 1/
+buffer-empty             | s/^  if count > 0 then count else 1/  count/
+buffer-one-short         | s/^  if count > 0 then count else 1/  if count > 1 then count - 1 else 1/
+buffer-one-more          | s/^  if count > 0 then count else 1/  if count > 0 then count + 1 else 1/
+index-skips-last         | s/^  index >= 0 && index < count/  index >= 0 \&\& index < count - 1/
+index-skips-first        | s/^  index >= 0 && index < count/  index > 0 \&\& index < count/

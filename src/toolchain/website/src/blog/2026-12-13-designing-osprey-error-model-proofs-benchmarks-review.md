@@ -86,6 +86,6 @@ Adversarial testing broke that rule with one two-line example: `ping(true, [1], 
 
 ## Where the rules live now
 
-The signed rules are now part of Osprey's specifications: [`Result`](/spec/0004-typesystem/), [pattern matching](/spec/0007-patternmatching/), [arithmetic effects](/spec/0037-arithmeticeffects/), and [fiber deadlines](/spec/0011-lightweightfibersandconcurrency/). The C microbenchmarks, the compiler probes and the Lean models live in `src/toolchain/benchmarks/proof/error-model/`. The probes run real Osprey programs through the compiler in CI and are the check on what ships.
+The signed rules are now part of Osprey's specifications: [`Result`](/spec/0004-typesystem/), [pattern matching](/spec/0007-patternmatching/), [arithmetic effects](/spec/0037-arithmeticeffects/), and [fiber deadlines](/spec/0011-lightweightfibersandconcurrency/). The compiler probes live in `src/toolchain/benchmarks/proof/error-model/`. They run real Osprey programs through the compiler in CI and are the check on what ships. After the correction above, the Lean models were deleted together with the C prototypes and microbenchmarks beside them. The git history keeps all of them.
 
 Proving the shipped checks themselves, rather than a model of them, is still open work.

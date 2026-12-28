@@ -1,0 +1,61 @@
+// What every program needs that reads JSON, checks it, and writes JSON.
+find (json, path) = foldList (path, json, \(place, key) => jsonField (place, key) ?: JsonNull)
+exactMost = 9007199254740992
+shapeOf json = match json
+    JsonNull => "missing"
+    JsonBool _ => "flag"
+    JsonInt n => if n > exactMost || n < wrapSub (0, exactMost) => "number too big to stay exact" else "number"
+    JsonFloat _ => "number"
+    JsonString _ => "text"
+    JsonArray _ => "list"
+    JsonObject _ => "object"
+called json = match shapeOf json
+    "missing" => "missing"
+    "object" => "an object"
+    kind => "a " + kind
+wrong (place, name, wanted, json) = if shapeOf json == wanted => "" else "${place}: ${name} should be a ${wanted}, but it is ${called json}"
+wrongUnlessMissing (place, name, json) = if shapeOf json == "missing" => "" else wrong (place, name, "text", json)
+textOf json = jsonText json ?: ""
+numberOf json = jsonFloat json ?: 0.0
+flagOf json = jsonBool json ?: false
+textOr (json, instead) = if shapeOf json == "missing" => instead else textOf json
+textJson text = JsonString text
+flagJson flag = JsonBool flag
+numberJson number = if floor number == number && abs number < 1000000000000000.0 => JsonInt (floatToInt number ?: 0) else JsonFloat number
+sign (a, b) = if a < b => -1 else if a > b => 1 else 0
+finite (place, name, number) = if number - number == 0.0 => "" else "${place}: ${name} has no answer. Look for a division by zero."
+// a row is only looked at when something in it was worked out
+with (_place, _row, wrongs) = wrongs
+
+type Portion =
+    key : string
+    amount : float
+totals (key, name, portions) =
+    names = foldList (portions, [], \(all, one) => if listContains (all, one.key) => all else listAppend (all, one.key))
+    JsonArray (mapList (names, \one => total (key, name, one, filterList (portions, \portion => portion.key == one))))
+total (key, name, of, portions) = JsonObject [JsonMember key (JsonString of), JsonMember name (numberJson (foldList (portions, 0.0, \(sum, one) => sum + one.amount))), JsonMember "rows" (JsonInt (length portions))]
+
+type Pair =
+    row : Json
+    item : Json
+    place : string
+itemsOf json = match json
+    JsonArray items => items
+    _ => []
+numbered items = mapList (range (0, length items) |> toList, \i => { at = wrapAdd (i, 1), json = listGet (items, i) ?: JsonNull })
+// one pair for each row, or for each item of the list that `inside` leads to
+pairsOf (rows, inside) = foldList (numbered rows, [], \(all, one) => listConcat (all, if isEmpty inside => [Pair(row = one.json, item = one.json, place = "Row ${one.at}")] else mapList (numbered (itemsOf (find (one.json, inside))), \part => Pair(row = one.json, item = part.json, place = "Row ${one.at}, item ${part.at}"))))
+badLists (rows, inside) = if isEmpty inside => [] else mapList (numbered rows, \one => wrong ("Row ${one.at}", join (inside, "."), "list", find (one.json, inside)))
+real texts = filterList (texts, \text => text != "")
+troubles (pairs, before, check) = real (foldList (pairs, before, \(all, pair) => listConcat (all, check pair)))
+readAll soFar = match input ()
+    Some line => readAll (soFar + line + "\n")
+    None => soFar
+run (text, path, inside, check, unanswered, shown) = match jsonDecode text
+    Error message => "This is not JSON. " + message
+    Success value => match find (value, path)
+        JsonArray rows =>
+            pairs = pairsOf (rows, inside)
+            wrongs = troubles (pairs, badLists (rows, inside), check) |> \all => if isEmpty all => troubles (pairs, [], unanswered) else all
+            if isEmpty wrongs => jsonEncode (shown pairs) ?: "The result cannot be written as JSON." else join (wrongs, "\n")
+        other => "The data should be a list, but it is ${called other}"

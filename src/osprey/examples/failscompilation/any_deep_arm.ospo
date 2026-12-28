@@ -1,0 +1,12 @@
+// [TYPE-ANY-REIFIED] An arm over `any` tests for every partly known type its
+// own type fills, and there are at most 1024 of those. A type whose arguments
+// nest deeper is refused, at the arm.
+type Two<A, B> = One { a: A } | Other { b: B }
+
+fn describe(v: any) -> string = match v {
+    _n: int => "int"
+    _n: Two<Two<Two<Two<int, int>, Two<int, int>>, Two<int, int>>, Two<Two<Two<int, int>, Two<int, int>>, int>> => "deep"
+    _ => "other"
+}
+
+print(describe(3))

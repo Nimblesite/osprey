@@ -1,0 +1,10 @@
+--- a/src/toolchain/compiler/runtime/fiber_poll.h
++++ b/src/toolchain/compiler/runtime/fiber_poll.h
+@@ -29,6 +29,7 @@
+   Fiber *f = thread_fiber;
+   if (!f) return;
+   f->shields = osp_deadline_shields_after_enter(f->shields);
++  f->expired = false;
+   osp_fiber_poll_armed = fiber_can_expire(f);
+ }
+ 

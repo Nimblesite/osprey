@@ -1,0 +1,9 @@
+--- a/src/toolchain/compiler/runtime/effects_turn.h
++++ b/src/toolchain/compiler/runtime/effects_turn.h
+@@ -61,5 +61,5 @@ void osp_effect_turn_leave(OspEffectTurn *turn) {
+     }
+     if (shared) pthread_mutex_unlock(&turn_mutex);
+-    (void)osp_effect_turn_swap(turn->previous);
++    (void)turn->previous;
+ }
+ #endif

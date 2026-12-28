@@ -11,7 +11,6 @@ use osprey_ast::Parameter;
 use osprey_ast::Stmt;
 use osprey_ast::TypeExpr;
 use std::collections::BTreeMap;
-use std::collections::HashSet;
 
 impl Checker {
     pub(super) fn infer_lambda(
@@ -145,12 +144,13 @@ impl Checker {
             // pin the instance's fresh variables, resolving names against the
             // enclosing function's type-parameter binder. Implements
             // [TYPE-GENERICS-DECL].
+            let written = !type_args.is_empty() && type_args.len() == args.len();
             if !type_args.is_empty() {
-                if type_args.len() == args.len() {
+                if written {
                     let binder = self.current_fn_typarams.clone();
                     for (a, te) in args.iter().zip(type_args) {
-                        let written = self.written_type_argument(te, &binder, te.position);
-                        self.push_unify(a, &written);
+                        let argument = self.written_type_argument(te, &binder, te.position);
+                        self.push_unify(a, &argument);
                     }
                 } else {
                     self.errors.push(TypeError::type_arguments(
@@ -165,7 +165,10 @@ impl Checker {
             for fa in fields {
                 let vt = self.infer_expr(&fa.value, env);
                 if let Some(dt) = dmap.get(&fa.name) {
-                    self.push_assign(&dt.clone(), &vt);
+                    self.push_stored(dt, &vt, written);
+                    if !written {
+                        self.refuse_wrapped_slot(dt, &vt);
+                    }
                 }
             }
             self.check_ctor_fields(name, fields, &dmap);
@@ -215,6 +218,25 @@ impl Checker {
         }
     }
 
+    /// Infer an anonymous object literal as an unnamed record of its fields.
+    #[inline(never)]
+    pub(super) fn infer_object(&mut self, fields: &[FieldAssignment], env: &TypeEnv) -> Type {
+        if let Some(repeated) = repeated_assignment(fields) {
+            self.errors.push(TypeError::new(format!(
+                "This record assigns field `{repeated}` more than once. Keep one assignment of `{repeated}`."
+            )));
+        }
+        let mut map = BTreeMap::new();
+        for fa in fields {
+            let t = self.infer_expr(&fa.value, env);
+            drop(map.insert(fa.name.clone(), t));
+        }
+        Type::Record {
+            name: String::new(),
+            fields: map,
+        }
+    }
+
     /// An update writes each named field once: the field must exist, the
     /// value must be assignable to it, and a still-generic record defers both
     /// to the call that fixes it — the same obligation a `.field` read leaves.
@@ -244,11 +266,7 @@ impl Checker {
 /// to one slot only one can land, and which one is an accident of lowering, so
 /// the list is rejected rather than resolved.
 fn repeated_assignment(fields: &[FieldAssignment]) -> Option<&str> {
-    let mut seen = HashSet::new();
-    fields
-        .iter()
-        .map(|fa| fa.name.as_str())
-        .find(|name| !seen.insert(*name))
+    crate::repeated_names::repeated(fields.iter().map(|fa| fa.name.as_str()))
 }
 
 /// Why `field` cannot be given to constructor `name`, and which fields can.

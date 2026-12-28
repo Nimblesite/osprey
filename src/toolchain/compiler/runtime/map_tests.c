@@ -23,7 +23,7 @@
  * BOOL keys hash to two buckets (0, 1) while equality stays `==`, so distinct
  * non-zero BOOL keys are a full 32-bit hash collision: that is how
  * NODE_COLLISION is forced, under CHAIN_LEVELS single-child internals — the
- * deepest spine a 32-bit / 5-bit HAMT builds, and exactly the iterator stack.
+ * deepest spine a 32-bit / 5-bit HAMT builds.
  */
 #include "map_tests_shared.h"
 
@@ -203,7 +203,6 @@ static void test_bool_keys(void) {
 static void test_collision_structure(void) {
   OspreyMap *m = make_coll_map();
   chk_coll_map(m); (void)chk_coll(m, (uint32_t)COLL_N);
-  /* Iterating this spine uses exactly the 8-slot iterator stack. */
   CHECK(drain(m, 0, COLL_KEYS[COLL_N - 1] + 1) == COLL_N + 1);
   int shrunk = 1;
   CHECK(osprey_map_node_remove(m->root, 0, COLL_HASH, ABSENT_COLL, KB, &shrunk) == NULL);
@@ -481,6 +480,8 @@ void run_map_tests(void) {
   test_builder_key_types();
   test_flags_matrix();
   test_scale();
+  test_order_matches_a_plain_list();
+  test_order_of_text_keys();
   test_entry_kind_flags();
   test_iter_lifecycle();
   test_versions_reclaimed();

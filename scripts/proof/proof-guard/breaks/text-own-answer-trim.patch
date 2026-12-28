@@ -1,0 +1,8 @@
+--- a/src/toolchain/compiler/runtime/string_runtime.c
++++ b/src/toolchain/compiler/runtime/string_runtime.c
+@@ -200,4 +200,5 @@
+     if (at_start) while (start < end && osp_is_ws_internal((unsigned char)s[start])) start++;
+     if (at_end) while (end > start && osp_is_ws_internal((unsigned char)s[end - 1])) end--;
++    if (start == 0 && s[end] == '\0') return (char *)(uintptr_t)s;
+     return string_piece(s + start, end - start);
+ }

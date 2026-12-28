@@ -1,0 +1,5 @@
+// Refused: R9 runs from WEST to B, and no track or points join them.
+track "WEST" to "A"
+track "A" to "B"
+step "R9" from "WEST" to "B"
+request "R9"

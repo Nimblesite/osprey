@@ -1,0 +1,9 @@
+--- a/src/toolchain/compiler/runtime/memory_arc_drop.h
++++ b/src/toolchain/compiler/runtime/memory_arc_drop.h
+@@ -191,5 +191,5 @@ static inline void arc_drop_body(void *body) {
+     arc_drop_masked((char *)body, h->size, OSP_ARC_MASK_BITS(h->meta), 1);
+   } else if (kind == OSP_MEM_MASK) {
+-    arc_drop_masked((char *)body, h->size, OSP_ARC_MASK_BITS(h->meta), 0);
++    arc_drop_masked((char *)body, h->size, OSP_ARC_MASK_BITS(h->meta) | 1, 0);
+   } else if (kind == OSP_MEM_LIST_HDR_PTR ||
+              kind == OSP_MEM_LIST_HDR_SCALAR ||

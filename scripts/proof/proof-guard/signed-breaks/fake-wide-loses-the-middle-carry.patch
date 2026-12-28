@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/crates/osprey-codegen/src/arithmetic/wide_math.lean b/src/toolchain/crates/osprey-codegen/src/arithmetic/wide_math.lean
+index dc180cf94..760424362 100644
+--- a/src/toolchain/crates/osprey-codegen/src/arithmetic/wide_math.lean
++++ b/src/toolchain/crates/osprey-codegen/src/arithmetic/wide_math.lean
+@@ -25,7 +25,7 @@ namespace codegen.WideMath
+   let bLow := b - bHigh * 4294967296
+   let middle := aHigh * bLow + upper (aLow * bLow)
+   let carried := upper middle
+-  aHigh * bHigh + carried + upper (aLow * bHigh + (middle - carried * 4294967296))
++  aHigh * bHigh + upper (aLow * bHigh + (middle - carried * 4294967296))
+ 
+ /-- The lower and the upper word of the product of two numbers of 128 bits, each given as its lower and its upper word. -/
+ @[inline] def mulWide (aLow aHigh bLow bHigh : BitVec 64) : BitVec 64 × BitVec 64 :=

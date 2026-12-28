@@ -16,11 +16,13 @@ pub(crate) fn frame_mark(cg: &Codegen) -> usize {
 pub(crate) fn open_conditional(cg: &mut Codegen, mark: usize) {
     let depth = cg.arc.frames.len();
     cg.arc.cond_floors.push((depth, mark));
+    cg.arc.paths.open();
 }
 
 /// Both paths have merged: owners from before the branch are unconditional again.
 pub(crate) fn close_conditional(cg: &mut Codegen) {
     let _ = cg.arc.cond_floors.pop();
+    cg.arc.paths.close();
 }
 
 /// The ledger length below which owners predate the innermost conditional open

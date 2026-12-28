@@ -93,7 +93,7 @@ mod tests {
     #[test]
     fn memory_rules_track_the_open_files_package() {
         let fixture = crate::test_support::ProjectFixture::new("osp").expect("project");
-        let source = "extern fn osp_retain(p: int) -> int\nextern fn osp_release_unique(p: int) -> int\nprint(1)\n";
+        let source = "extern fn osp_mem_immortal(p: int) -> int\nextern fn osp_mem_scanned_alloc(size: int) -> int\nprint(1)\n";
         for backend in ["gc", "arc", "ownership"] {
             std::fs::write(
                 fixture.root.join("osprey.toml"),
@@ -101,12 +101,9 @@ mod tests {
             )
             .expect("manifest");
             let actual = findings(&fixture, "src/main.osp", source);
-            let mut expected = Vec::new();
-            if backend != "gc" {
-                expected.push(at("memory-manual-retain", 0, Severity::Warning));
-            }
-            if backend == "arc" {
-                expected.push(at("memory-manual-unique-release", 1, Severity::Error));
+            let mut expected = vec![at("memory-permanent-root", 0, Severity::Warning)];
+            if backend == "gc" {
+                expected.push(at("memory-gc-scanned-root", 1, Severity::Warning));
             }
             assert_eq!(actual, expected, "{backend}");
         }
@@ -177,6 +174,35 @@ mod tests {
             findings(&loud, "src/main.ospml", &pyramid),
             [at("closing-run", 1, Severity::Error)]
         );
+    }
+
+    /// [TYPE-ANY-OFF]: the editor shows a written `any` at the project's level.
+    #[test]
+    fn a_project_that_turns_any_off_sees_every_use_in_the_editor() {
+        let text = "size : List any -> int\nsize xs = length xs\nprint (size [])\n";
+        for (lints, expected) in [
+            ("", vec![]),
+            ("any-type = \"allow\"\n", vec![]),
+            (
+                "any-type = \"info\"\n",
+                vec![at("any-type", 0, Severity::Information)],
+            ),
+            (
+                "any-type = \"warn\"\n",
+                vec![at("any-type", 0, Severity::Warning)],
+            ),
+            (
+                "any-type = \"deny\"\n",
+                vec![at("any-type", 0, Severity::Error)],
+            ),
+        ] {
+            let fixture = project(false, lints);
+            assert_eq!(
+                findings(&fixture, "src/main.ospml", text),
+                expected,
+                "{lints}"
+            );
+        }
     }
 
     #[test]

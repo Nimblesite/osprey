@@ -26,9 +26,10 @@
 #include <string.h>
 
 #include "collection_runtime.h"
-#include "ffi_bounds.h"
+#include "host_rules.h"
 #include "io_error.h"
 #include "memory_hooks.h"
+#include "memory_refused.h"
 #include "osprey_path.h"
 #include "string_runtime.h"
 #if !defined(__wasm__) && !defined(OSP_SYMBOLIC) && !defined(_WIN32)
@@ -108,7 +109,8 @@ const char *osp_io_error(void) {
 }
 
 char *osp_io_error_take(void) {
-  return io_error_present ? strdup(io_error_text) : NULL;
+  if (!io_error_present) return NULL;
+  return osp_alloc_checked(strdup(io_error_text), "failure reason", strlen(io_error_text) + 1);
 }
 
 // --- reading ----------------------------------------------------------------
@@ -179,6 +181,39 @@ static char *read_stream(FILE *file, const char *filename) {
   return content;
 }
 
+// How long a regular file says it is, or 0 when nothing can be said. Only ever a guess at
+// how much room to take: the length still comes from what is read.
+static size_t size_guess(FILE *file) {
+#if !defined(__wasm__) && !defined(OSP_SYMBOLIC) && !defined(_WIN32)
+  struct stat info;
+  if (fstat(fileno(file), &info) == 0 && S_ISREG(info.st_mode) && info.st_size > 0 &&
+      (uint64_t)info.st_size < UINT32_MAX - 1) {
+    return (size_t)info.st_size;
+  }
+#else
+  (void)file;
+#endif
+  return 0;
+}
+
+// A file that is as long as it says goes straight into a text of exactly that length, with
+// no buffer that is grown and copied, and its length is known without a walk to its end.
+// NULL leaves the stream at its start for read_stream.
+static char *read_guessed(FILE *file) {
+  size_t guess = size_guess(file);
+  if (guess == 0) {
+    return NULL;
+  }
+  char *content = osp_string_alloc_internal(guess);
+  if (content && fread(content, 1, guess, file) == guess && fgetc(file) == EOF &&
+      !ferror(file) && memchr(content, '\0', guess) == NULL) {
+    return content;
+  }
+  osp_release_unique(content);
+  rewind(file);
+  return NULL;
+}
+
 // Read a whole file. Returns a heap buffer the caller owns, or NULL with the
 // reason on the channel. Implements [BUILTIN-FILE].
 char *read_file(char *filename) {
@@ -192,7 +227,10 @@ char *read_file(char *filename) {
     osp_io_error_set("readFile", filename, errno);
     return NULL;
   }
-  char *content = read_stream(file, filename);
+  char *content = read_guessed(file);
+  if (content == NULL) {
+    content = read_stream(file, filename);
+  }
   (void)fclose(file);
   return content;
 }
@@ -280,15 +318,6 @@ static OspreyList *list_dir_sealed(OspreyListBuilder *builder, int failure, cons
   return list;
 }
 #endif
-
-// [BUILTIN-FILE-RULES] The host builtins' pure decisions (host_rules.h), proved on their IR.
-bool osp_path_absent(int64_t err) { return err == ENOENT || err == ENOTDIR; }
-
-int64_t osp_win_mode_bits(bool readonly, bool directory) {
-  return directory ? (readonly ? 0555 : 0777) : (readonly ? 0444 : 0666);
-}
-
-bool osp_random_count_ok(int64_t count) { return count >= 0 && count <= OSP_RANDOM_BYTES_MAX; }
 
 #if !defined(__wasm__) && !defined(OSP_SYMBOLIC) && !defined(_WIN32)
 // One directory entry's full path, with OSP_PATH_SEP appended when the entry

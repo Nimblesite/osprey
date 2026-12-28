@@ -59,5 +59,30 @@ fn loopBorrow() = {
     0
 }
 
+/// Names `o` again on the right of `&&` and `||`, which the left can skip, then
+/// returns it: on every path the caller gets the one owner (#894).
+fn conditionBorrow(n) = {
+    let o = makeOuter(tag: "cond", n: n)
+    let both = n == 1 && {
+        let again = o
+        again.inner.leaf.text == "cond-heap"
+    }
+    let either = n == 1 || {
+        let again = o
+        again.inner.leaf.text == "never"
+    }
+    print("${both}|${either}")
+    o
+}
+
+/// Reads `o` after making another record, so memory freed early shows.
+fn readLate(o: Outer) = {
+    let other = makeOuter(tag: "other", n: 0)
+    "${o.inner.leaf.text}|${toString(o.inner.leaf.n)}|${other.inner.leaf.text}"
+}
+
 let _ = loopBorrow()
 print("${innerBlockBorrow()}\n${genericBlockBorrow()}\n${matchArmBorrow()}")
+let ran = conditionBorrow(1)
+let skipped = conditionBorrow(2)
+print("${readLate(ran)}\n${readLate(skipped)}")

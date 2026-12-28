@@ -73,11 +73,12 @@ module Axioms
     Implements [PROOF-KERNEL-THEORY] [PROOF-KERNEL-AXIOMS]. *)
 module Quotients
     (** Whether `name` is reserved: `Classical.choice`, or one of `Quot`, `Quot.mk`,
-        `Quot.lift`, `Quot.ind` and `Quot.sound`. *)
-    export reserved name = Axioms::reserved name || listContains (["Quot", "Quot.mk", "Quot.lift", "Quot.ind", "Quot.sound"], name)
+        `Quot.lift`, `Quot.ind`, `Quot.sound` and `propext`. *)
+    export reserved name = Axioms::reserved name || listContains (["Quot", "Quot.mk", "Quot.lift", "Quot.ind", "Quot.sound", "propext"], name)
 
     (** `env` with the reserved `decl` added once it checks, or an error naming what
-        is wrong: the choice axiom as `Axioms::declare` checks it, a quotient
+        is wrong: the choice axiom as `Axioms::declare` checks it, `propext` only
+        with its own statement over the genuine `Iff` and `Eq`, a quotient
         primitive only in initialization order with its derived signature and a
         checked `Eq` in place, and `Quot.sound` only after `Quot.ind`. *)
     export declare (env, decl) = match Axioms::reserved decl.name
@@ -88,10 +89,50 @@ module Quotients
         Success checked => typed (env, checked)
         Error message => Error(message = message)
 
-    listed (env, decl) = match decl.body
+    listed (env, decl) = match decl.name == "propext"
+        true => extensional (env, decl)
+        false => quotiented (env, decl)
+
+    quotiented (env, decl) = match decl.body
         Quotient kind => primitive (env, decl, kind)
         Axiom => sound (env, decl)
         _ => Error(message = "`${decl.name}` is reserved for quotient theory")
+
+    (** `propext` is reported by name as an assumption, so the name has to
+        mean propositional extensionality: an axiom with no universe parameter
+        that states exactly `(a b : Prop) → Iff a b → Eq a b` over the genuine
+        `Iff` and `Eq`. *)
+    extensional (env, decl) = match decl.body
+        Axiom => extensionalAxiom (env, decl)
+        _ => Error(message = "`propext` is reserved for propositional extensionality")
+
+    extensionalAxiom (env, decl) = match decl.params
+        [] => extensionalOver (env, decl, equalityReady env && iffReady env)
+        _ => Error(message = "propext takes no universe parameter")
+
+    extensionalOver (env, decl, ready) = match ready && Terms::equal (decl.ty, propextType ())
+        false => Error(message = "`propext` does not have the signature of propositional extensionality over the genuine `Iff` and `Eq`")
+        true => typed (env, decl)
+
+    propextType () = Terms::pi ("a", Sort Zero, Terms::pi ("b", Sort Zero, Terms::pi ("h", Terms::apps (Const "Iff" [], [BVar 1, BVar 0]), Terms::apps (Const "Eq" [Succ Zero], [Sort Zero, BVar 2, BVar 1]))))
+
+    iffReady env = Axioms::matched (env, "Iff", iffFormer) && Axioms::matched (env, "Iff.intro", iffIntro)
+
+    iffFormer decl = match decl.params
+        [] => Terms::equal (decl.ty, iffType ()) && Axioms::tagged (decl.body, iffFamily, \_info => false)
+        _ => false
+
+    iffType () = Terms::pi ("a", Sort Zero, Terms::pi ("b", Sort Zero, Sort Zero))
+
+    iffFamily info = info.familyParams == 2 && info.familyIndices == 0 && DeclarationBodies::sameNames (info.familyCtors, ["Iff.intro"]) && !info.familyRecursive
+
+    iffIntro decl = match decl.params
+        [] => Terms::equal (decl.ty, iffIntroType ()) && Axioms::tagged (decl.body, \_info => false, iffIntroBody)
+        _ => false
+
+    iffIntroBody info = Axioms::ctorShape (info, "Iff", 2, 2)
+
+    iffIntroType () = Terms::pi ("a", Sort Zero, Terms::pi ("b", Sort Zero, Terms::pi ("mp", Terms::pi ("x", BVar 1, BVar 1), Terms::pi ("mpr", Terms::pi ("x", BVar 1, BVar 3), Terms::apps (Const "Iff" [], [BVar 3, BVar 2])))))
 
     primitive (env, decl, kind) = match decl.name == Environment::quotName kind && previous (env, kind) && equalityReady env
         false => Error(message = "invalid quotient primitive `${decl.name}` or initialization order")

@@ -1,0 +1,20 @@
+// osprey: flavor=ml
+// [TYPE-ANY-INSIDE] The ML half of `any_beside_plain_inside.ospo`: a list of
+// `any` holds boxed values and a list of a plain type does not (#935), so the
+// two never meet in a `match`, a literal, a map or a call.
+boxed : any -> List any
+boxed x = [x]
+
+plain : int -> List int
+plain x = [x]
+
+choose : bool -> List any
+choose c = match c
+    true => plain 1
+    false => boxed "x"
+
+elements = [boxed 1, plain 2]
+entries = ["a" => boxed 1, "b" => plain 2]
+joined = listConcat (boxed 1) (plain 2)
+
+print "${choose true} ${elements} ${mapValues entries} ${joined}"

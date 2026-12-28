@@ -52,7 +52,7 @@ fn check_resolved(program: &Program, instances: &Instances) -> CheckedEffects {
     let mut index = Index::collect(program);
     let callees = super::recursion::Callees::of(&index);
     index.diverging = super::termination::diverging(&index, &callees, instances);
-    let (knot_cells, opaque_cells) = super::knots::assigned_cells(program);
+    let (knot_cells, opaque_cells) = super::knots::assigned_cells(program, instances);
     index.knot_cells = knot_cells;
     index.opaque_cells = opaque_cells;
     for function in &mut index.functions {
@@ -313,6 +313,7 @@ fn check_resolved(program: &Program, instances: &Instances) -> CheckedEffects {
         &statement_rows,
         &analyzer.file_scope.values,
     ));
+    errors.extend(arm_errors(&rows, &statement_rows, &axis));
     CheckedEffects {
         errors,
         deferred_gpu_kernel: index.deferred_gpu_kernel.get(),
@@ -378,6 +379,18 @@ pub(super) fn clear_verdicts(
     cleared
 }
 
+fn arm_errors(
+    rows: &[Summary],
+    statement_rows: &[(Option<Position>, Summary)],
+    axis: &crate::multiplicity::OperationAxis,
+) -> Vec<TypeError> {
+    let mut crossed = super::SharedSet::default();
+    for row in rows.iter().chain(statement_rows.iter().map(|(_, row)| row)) {
+        crossed.merge(row.arms_on_fibers.clone());
+    }
+    super::fiber_arms::arm_errors(&crossed, axis)
+}
+
 fn collect_field_row_errors(
     rows: &[Summary],
     returns: &[Option<Value>],
@@ -401,6 +414,10 @@ fn clear_summary_verdicts(summary: &mut Summary) -> bool {
     let mut cleared = std::mem::replace(&mut summary.unresolved_dynamic_call, false);
     if !summary.field_row_violations.is_empty() {
         summary.field_row_violations.clear();
+        cleared = true;
+    }
+    if !summary.arms_on_fibers.is_empty() {
+        summary.arms_on_fibers.clear();
         cleared = true;
     }
     if !summary.parameter_uses.is_empty() {

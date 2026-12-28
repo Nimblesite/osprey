@@ -1,0 +1,24 @@
+Line 4: Rule F uses X, which nothing rewrites. Give X a rule, or draw it with F or f.
+  F -> F[+X]F (line 4)
+  F uses X
+    F -> F[+X]F (line 4)
+    X is inside F -> F[+X]F
+    X (line 4)
+  nothing says: X has a rule
+Line 5: Rule F uses X, which nothing rewrites. Give X a rule, or draw it with F or f.
+  F -> FF (line 5)
+  F uses X
+    F -> F[+X]F (line 4)
+    X is inside F -> F[+X]F
+    X (line 4)
+  nothing says: X has a rule
+Line 4: Rule F is written more than once. Keep one rule for each letter.
+  F -> F[+X]F (line 4)
+  F has two rules
+    F -> F[+X]F (line 4)
+    F -> FF (line 5)
+Line 5: Rule F is written more than once. Keep one rule for each letter.
+  F -> FF (line 5)
+  F has two rules
+    F -> F[+X]F (line 4)
+    F -> FF (line 5)

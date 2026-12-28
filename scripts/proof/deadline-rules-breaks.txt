@@ -1,0 +1,14 @@
+# One wrong rule on each line: `name | sed program` on src/toolchain/compiler/runtime/deadline_rules.lean.
+# scripts/proof/source-breaks.sh plants each and DeadlineRulesProofs.lean has to fail.
+shields-ignored          | s/timed \&\& !committed \&\& shields == 0/timed \&\& !committed/
+only-inside-finally      | s/shields == 0$/shields != 0/
+first-finally-uncounted  | s/shields == 0$/shields <= 1/
+enter-forgets-outer      | s/: Int64 := shields \+ 1$/: Int64 := 1/
+enter-skips-a-number     | s/: Int64 := shields \+ 1$/: Int64 := if shields == 1 then 3 else shields + 1/
+leave-skips-a-number     | s/: Int64 := shields - 1$/: Int64 := if shields == 3 then 1 else shields - 1/
+leave-closes-all         | s/: Int64 := shields - 1$/: Int64 := 0/
+leave-keeps-one          | s/: Int64 := shields - 1$/: Int64 := shields/
+clock-never-asked        | s/:= mayExpire \&\& !expired$/:= false/
+clock-ignored            | s/mayExpire \&\& \(expired \|\| past\)/mayExpire \&\& expired/
+end-forgotten            | s/mayExpire \&\& \(expired \|\| past\)/mayExpire \&\& past/
+never-expires            | s/timed \&\& !committed \&\& shields == 0/false/

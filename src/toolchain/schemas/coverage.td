@@ -22,13 +22,39 @@ type Thresholds {
     # Why each gate is what it is, by topic.
     #: attr serde(default)
     policy: Map<String, List<String>>
-    # Every project by kind (`rust`, `c_runtime`, `editor`, `packages`,
-    # `ferroui`, `emitted_ir`), then by name.
+    # Every project by kind, then by name, and the totals under `scores`. A kind
+    # that ends in `_ungated` holds projects that no test coverage gate measures.
     projects: Map<String, Map<String, Project>>
+    # What main recorded of the example programs before proofs were signed. No
+    # measurement or score reads it [PROOF-COVERAGE-UNSIGNED-RECORD].
+    #: attr serde(default)
+    unsigned_example_proofs: Option<UnsignedRecord>
 }
 
-# One project's gates. Every project states `formal_verification`, or
-# `formal_verification_exempt` with the reason heavy verification does not pay off.
+# An old record, kept unchanged for explanatory value only. Nobody signed the
+# proofs behind it, so nothing in it is to be shown as proven.
+#: derive serde::Deserialize
+#: attr serde(deny_unknown_fields)
+type UnsignedRecord {
+    # What the record is, and what it is not.
+    #: attr serde(rename = "_doc")
+    doc: String
+    # Every example program by name.
+    programs: Map<String, UnsignedProgram>
+}
+
+# What main recorded of one example program.
+#: derive serde::Deserialize
+#: attr serde(deny_unknown_fields)
+type UnsignedProgram {
+    # The share of its emitted IR in percent.
+    ir: Float
+    # The functions, sorted.
+    ir_proved: List<String>
+}
+
+# One project's gates. Every project states `formal_verification`, also with
+# nothing proven.
 #: derive serde::Deserialize
 #: attr serde(deny_unknown_fields)
 type Project {
@@ -47,23 +73,35 @@ type Project {
     # The project's formal verification figures.
     #: attr serde(default)
     formal_verification: Option<FormalVerification>
-    # Why heavy formal verification does not pay off for this project.
-    #: attr serde(default)
-    formal_verification_exempt: Option<String>
 }
 
-# A project's formal verification figures, in percent with at most two
-# decimals. From 30% up each is held exactly; below it each is reported only.
-#: derive serde::Deserialize
+# A project's formal verification figures, one for each kind of score it has.
+# The tool writes them, never a person. No kind is ever added to another.
+#: derive serde::Deserialize Default
 #: attr serde(deny_unknown_fields)
 type FormalVerification {
-    # The share of the project's own source lines a kernel-checked proof covers.
+    # What is generated from a proven definition.
     #: attr serde(default)
-    code: Option<Float>
-    # The share of the IR the project generates that `ir_lean` proves.
+    correct_by_construction: Option<Proven>
+    # What a theorem about the IR really emitted proves for every input. An
+    # example program's functions raise no total.
     #: attr serde(default)
-    ir: Option<Float>
-    # Each proved IR symbol, sorted; present exactly when `ir` is.
+    ir_to_lean: Option<Proven>
+}
+
+# How much of a project is proven, out of all of it.
+#: derive serde::Deserialize
+#: attr serde(deny_unknown_fields)
+type Proven {
+    # How much is proven.
+    proven: U64
+    # All of it.
+    total: U64
+    # `proven / total`, rounded down to two decimals.
+    percent: Float
+    # What both counts count: lines, functions, features or instructions.
+    of: String
+    # Each proven function or feature, sorted. A total does not repeat them.
     #: attr serde(default)
-    ir_proved: Option<List<String>>
+    names: Option<List<String>>
 }

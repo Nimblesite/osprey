@@ -1,0 +1,19 @@
+Line 1: The tempo is 0. Use at least 1 beat a minute.
+  tempo 0 … (line 1)
+Line 1: The swing is 130. Use a percentage from 0 to 100.
+  tempo 0 … (line 1)
+Line 7: There is no pattern called chorus. Make it with a line that starts with pattern.
+  play chorus 2 (line 7)
+  nothing says: chorus is a pattern
+Line 3: verse has tracks of different lengths: kick has 4 steps but hat has 2. Give every track in a pattern the same number of steps.
+  pattern verse { … (line 3)
+  kick X..x is inside pattern verse { …
+  kick X..x (line 4)
+  hat  xx is inside pattern verse { …
+  hat  xx (line 5)
+Line 3: verse has tracks of different lengths: hat has 2 steps but kick has 4. Give every track in a pattern the same number of steps.
+  pattern verse { … (line 3)
+  hat  xx is inside pattern verse { …
+  hat  xx (line 5)
+  kick X..x is inside pattern verse { …
+  kick X..x (line 4)

@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/fiber_poll.h
++++ b/src/toolchain/compiler/runtime/fiber_poll.h
+@@ -45,7 +45,7 @@
+ }
+ 
+ static inline bool fiber_is_expired(Fiber *f) {
+-  return f && fiber_state_reached(fiber_can_expire(f), &f->expired, f->cutoff) != 0;
++  return !f || fiber_state_reached(fiber_can_expire(f), &f->expired, f->cutoff) != 0;
+ }
+ 
+ static inline bool fiber_deadline_expired_fast(void) { return fiber_expired_fast(thread_fiber); }

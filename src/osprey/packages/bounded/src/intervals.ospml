@@ -1,10 +1,25 @@
 namespace bounded
 
 (** The interval of one expression, read off its canonical AST node under its
-    lexical `Scope` (parameters, constants, `let` bindings, Lean-proved
+    lexical `Scope` (parameters, constants, `let` bindings,
     builtins, `@ensures` calls, contracted `perform`, and narrowed `match`). *)
 module Intervals
-    (** The interval of `node`, relative to `scope`. *)
+    (** The interval of `node`, relative to `scope`.
+
+    # Examples
+    ```osprey-ml
+    sum = Tree::of (jsonDecode "{\"kind\":\"Binary\",\"op\":\"+\",\"left\":{\"kind\":\"Identifier\",\"_0\":\"n\"},\"right\":{\"kind\":\"Integer\",\"_0\":10}}" ?: JsonNull)
+    open = Tree::of (jsonDecode "{\"kind\":\"Identifier\",\"_0\":\"total\"}" ?: JsonNull)
+    scope = Scopes::withBounds (Scopes::empty (), ["n" => Words::Bound(lo = 1, hi = 9)])
+    say interval = match interval
+        Words::Known bound => Bounds::written bound
+        Words::Unknown => "unknown"
+    print "${say (Intervals::at (scope, sum))}, ${say (Intervals::at (scope, open))}"
+    ```
+    ```output
+    [11, 19], unknown
+    ```
+    *)
     export at (scope, node) = match node.kind
         "Integer" => Words::Known (Bounds::literal node.number)
         "Identifier" => named (scope.bounds, node.text)
@@ -17,7 +32,18 @@ module Intervals
         "Match" => matchInterval (scope, node)
         _ => Words::Unknown
 
-    (** `node` as its author wrote it, or nothing when it is not arithmetic. *)
+    (** `node` as its author wrote it, or nothing when it is not arithmetic.
+
+    # Examples
+    ```osprey-ml
+    product = Tree::of (jsonDecode "{\"kind\":\"Binary\",\"op\":\"*\",\"left\":{\"kind\":\"Binary\",\"op\":\"+\",\"left\":{\"kind\":\"Identifier\",\"_0\":\"n\"},\"right\":{\"kind\":\"Integer\",\"_0\":1}},\"right\":{\"kind\":\"Integer\",\"_0\":2}}" ?: JsonNull)
+    word = Tree::of (jsonDecode "{\"kind\":\"String\",\"_0\":\"hi\"}" ?: JsonNull)
+    print "[${Intervals::written product}] [${Intervals::written word}]"
+    ```
+    ```output
+    [(n + 1) * 2] []
+    ```
+    *)
     export written (node) = match node.kind
         "Integer" => toString node.number
         "Identifier" => node.text

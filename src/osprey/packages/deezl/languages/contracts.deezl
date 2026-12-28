@@ -1,0 +1,22 @@
+// Plain-English contracts: who owes what to whom, by when, what follows from late payment, late delivery and notice, and which clause overrides which.
+clause = syntax "clause"
+contracts = [
+    skip [some (among " \t\r\n")],
+    skip ["//", restOfLine],
+
+    is program "agreement" [many clause] "clauses = [{clause:, }]\nended = endOf (clauses)\nprintAll (clauses, ended)",
+    is clause "pays" [called "payer" name, "pays", called "payee" name, called "amount" number, "by day", called "day" number] "Pay {line} \"{payer}\" \"{payee}\" {amount} {day} 0 0",
+    is clause "fee" [called "payer" name, "pays", called "payee" name, called "amount" number, "by day", called "day" number, "or a late fee of", called "fee" number] "Pay {line} \"{payer}\" \"{payee}\" {amount} {day} {fee} 0",
+    is clause "despite" [called "payer" name, "pays", called "payee" name, called "amount" number, "by day", called "day" number, "despite line", called "over" number] "Pay {line} \"{payer}\" \"{payee}\" {amount} {day} 0 {over}",
+    is clause "delivers" [called "who" name, "delivers", called "thing" name, "to", called "whom" name, "by day", called "day" number] "Deliver {line} \"{who}\" \"{thing}\" \"{whom}\" {day}",
+    is clause "relative" [called "payer" name, "pays", called "payee" name, called "amount" number, "within", called "days" number, "days of delivery of", called "thing" name] "Relative {line} \"{payer}\" \"{payee}\" {amount} {days} \"{thing}\"",
+    is clause "cut" [called "payer" name, "pays", called "payee" name, called "amount" number, "less", called "cut" number, "if", called "thing" name, "is late"] "Cut {line} \"{payer}\" \"{payee}\" {amount} {cut} \"{thing}\"",
+    is clause "notice" [called "who" name, "may end with", called "days" number, "days notice"] "Notice {line} \"{who}\" {days}",
+    is clause "bare" [called "who" name, "must deliver", called "thing" name, "to", called "whom" name] "",
+
+    refuse "{w} must deliver {t} to {m}, but no day is set. Give it a deadline." [a "bare" ["who w", "thing t", "whom m"]],
+    refuse "{t} is never delivered, so the payment within {k} days of it has no start date." [a "relative" ["thing t", "days k"], no (a "delivers" ["thing t"])],
+    refuse "{t} is never delivered, so the cut for late delivery has nothing to be late against." [a "cut" ["thing t"], no (a "delivers" ["thing t"])],
+    refuse "{t} is promised with two different deadlines. Keep one delivery day." [a "delivers" ["thing t", "day d"], a "delivers" ["thing t", "day e"], apart "d" "e"],
+    refuse "{p} is asked to pay {q} both {x} and {y} by day {d}. Keep one amount." [a "pays" ["payer p", "payee q", "amount x", "day d"], a "pays" ["payer p", "payee q", "amount y", "day d"], apart "x" "y"],
+    refuse "Two clauses override line {k} with different amounts. Keep one override." [a "despite" ["over k", "amount x"], a "despite" ["over k", "amount y"], apart "x" "y"]]

@@ -1,0 +1,79 @@
+// [TYPE-ANY-FAMILY] The type arms that Python's `isinstance` and `callable` and
+// TypeScript's `Array.isArray` lower to. The twins ask the same in their own words.
+
+type Point = { x: int, items: List<int> }
+
+type Shape = Dot | Line { length: int }
+
+fn isList(value) = {
+    let held: any = value
+    match held {
+        _found: List => true
+        _ => false
+    }
+}
+
+fn isMap(value) = {
+    let held: any = value
+    match held {
+        _found: Map => true
+        _ => false
+    }
+}
+
+fn isFunction(value) = {
+    let held: any = value
+    match held {
+        _found: Function => true
+        _ => false
+    }
+}
+
+fn half(n: int) = n
+
+fn asked(value) = "${isList(value)} ${isMap(value)} ${isFunction(value)}"
+
+fn unknown(value: any) = asked(value)
+
+fn kind(value: any) = if isList(value) { "list" } else { if isMap(value) { "map" } else { "other" } }
+
+fn aList() = "true false false"
+fn aMap() = "false true false"
+fn aFunction() = "false false true"
+fn noFamily() = "false false false"
+
+test("a value of a known type says which family it is", fn() => {
+    check("list", aList(), asked([1]))
+    check("empty list", aList(), asked([]))
+    check("list of lists", aList(), asked([["é"], []]))
+    check("list of functions", aList(), asked([half]))
+    check("map", aMap(), asked({ "日": 1 }))
+    check("empty map", aMap(), asked(Map()))
+    check("map of lists", aMap(), asked({ "": [1] }))
+    check("function", aFunction(), asked(half))
+    check("lambda", aFunction(), asked(fn(n) => n + 1))
+    check("least int", noFamily(), asked(0 - 9223372036854775807))
+    check("float", noFamily(), asked(0.5))
+    check("bool", noFamily(), asked(true))
+    check("empty text", noFamily(), asked(""))
+    check("text that looks like a list", noFamily(), asked("[1]"))
+    check("record that holds a list", noFamily(), asked(Point { x: 1, items: [1] }))
+    check("union", noFamily(), asked(Line { length: 1 }))
+    check("result of a list", noFamily(), asked(split("a,b", ",")))
+})
+
+test("a value of an unknown type says the same", fn() => {
+    check("list", aList(), unknown([1]))
+    check("map", aMap(), unknown({ "日": 1 }))
+    check("function", aFunction(), unknown(half))
+    check("text", noFamily(), unknown("[1]"))
+    check("record", noFamily(), unknown(Point { x: 1, items: [] }))
+})
+
+test("the answer decides a branch and joins other conditions", fn() => {
+    check("kinds", "list map other", "${kind([])} ${kind(Map())} ${kind("")}")
+    check("not", "false", "${!isList([1])}")
+    check("and", "true", "${isList([1]) && !isMap([1])}")
+    check("or", "true", "${isMap([1]) || isList([1])}")
+    check("answer of an answer", "false", "${isList(isList([1]))}")
+})

@@ -1,0 +1,3 @@
+s: text at status
+keep s over 3
+show s

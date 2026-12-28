@@ -1,0 +1,11 @@
+namespace app
+
+import overwatch_ext::Controller
+import overwatch_ext::ExtSignals
+
+(** Retains the Overwatch WASM extension controller surface between host calls. *)
+effect Keep
+    keep : ui::Surface<overwatch_ext::ExtStore, overwatch_ext::ExtAction> => Unit
+
+initial () = ExtSignals::initial ()
+program () = Controller::program ()

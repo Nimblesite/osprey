@@ -77,14 +77,12 @@ static void sleep_for(int64_t milliseconds) {
 
 // A sleeping fiber holds up no collection.
 int64_t fiber_sleep(int64_t milliseconds) {
-  int64_t remaining = deadline_remaining();
-  if (remaining >= 0 && milliseconds > remaining) milliseconds = remaining;
-  if (milliseconds <= 0) {
-    return 0;
-  }
   // The register spill is setjmp: a value read after it must live in memory,
   // not a register setjmp may clobber (MinGW gcc -Wclobbered).
-  volatile int64_t wait = milliseconds;
+  volatile int64_t wait = osp_wait_sleep_ms(milliseconds, deadline_remaining());
+  if (wait == 0) {
+    return 0;
+  }
   OspRegisters registers;
   OSP_SPILL_REGISTERS(registers);
   turn_give();

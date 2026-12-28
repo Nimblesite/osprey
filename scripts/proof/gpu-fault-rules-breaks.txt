@@ -1,0 +1,13 @@
+# One wrong step on each line: `name | sed program` on src/toolchain/compiler/runtime/gpu_fault_rules.lean.
+# scripts/proof/source-breaks.sh plants each and GpuFaultRulesProofs.lean has to fail.
+kind-ahead-of-lane       | s/^  lane \* 4 \+ kind/  kind * 1073741824 + lane/
+lane-overlaps-kind       | s/^  lane \* 4 \+ kind/  lane * 2 + kind/
+chunk-too-long           | s/^def chunkMax : Int64 := 1073741823/def chunkMax : Int64 := 1073741824/
+fault-word-is-no-fault   | s/^def noFault : Int64 := 4294967295/def noFault : Int64 := 4294967291/
+kind-one-bit             | s/^  word - \(word \/ 4\) \* 4/  word - (word \/ 2) * 2/
+chunk-unbounded          | s/^  if mayFail \&\& left > chunkMax then chunkMax else left/  left/
+chunk-empty              | s/^  if mayFail \&\& left > chunkMax then chunkMax else left/  if mayFail \&\& left > chunkMax then 0 else left/
+chunk-past-the-end       | s/^  let left := count - base/  let left := count/
+no-fault-is-a-fault      | s/^  word != noFault/  word != noFault \|\| word == 4294967295/
+lane-past-the-word       | s/^  lane \* 4 \+ kind/  lane * 8 + kind/
+chunk-of-one-lane        | s/^  if mayFail \&\& left > chunkMax then chunkMax else left/  if mayFail \&\& left > 0 then 1 else left/

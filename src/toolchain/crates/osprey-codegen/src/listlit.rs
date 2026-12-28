@@ -181,6 +181,21 @@ pub(crate) fn gen_list(
     {
         return Ok(runtime::gen_singleton_scalar_raw(cg, only, true));
     }
+    if sized.is_none()
+        && !any_inferred
+        && let Some(list) = cg.static_int_list(&vals)
+    {
+        let elem = vals.first().and_then(crate::llty::elem_spelling);
+        return Ok(runtime::constant_list(list, elem.as_deref()));
+    }
+    // One owned element needs a list of its own as soon as the literal goes
+    // anywhere, so it is not laid out flat first and copied.
+    if vals.len() == 1
+        && vals.iter().all(|v| v.ty.is_managed_ptr())
+        && !crate::arc::lends_list(cg, position)
+    {
+        return runtime::build_runtime_from_vals(cg, vals, position, sized, any_inferred, true);
+    }
     let spec = runtime::classify_elements(&vals, sized, any_inferred)?;
     let (elem, elem_owner, half_known) = (spec.elem, spec.owner, spec.half_known);
     let n = elements.len();
@@ -411,6 +426,13 @@ fn typed_element(cg: &mut Codegen, list: &Value, mut value: Value) -> Value {
         let word = crate::conv::box_to_i64(cg, value.clone());
         return crate::cast::result_element_word(cg, &word.operand, inferred.as_ref())
             .unwrap_or(value);
+    }
+    if let Some(ty) = list
+        .partly_known_payload(osprey_types::names::LIST)
+        .filter(|_| inferred.is_none())
+    {
+        let word = crate::conv::box_to_i64(cg, value);
+        return crate::result::payload_word(cg, list, &word.operand, &ty);
     }
     value.inferred_type = inferred;
     value

@@ -34,12 +34,12 @@ static void assert_expired_before_entry(int64_t budget) {
 }
 
 static void test_timed_fiber_commit_and_expiry(void) {
-  assert(fiber_cutoff_ms(20, INT64_MIN) == 20);
-  assert(fiber_cutoff_ms(20, 15) == 35);
-  assert(fiber_cutoff_ms(INT64_MAX - 1, 2) == INT64_MAX);
-  assert(fiber_ms_left(INT64_MAX - 1, INT64_MAX) == 1);
-  assert(fiber_ms_left(INT64_MAX, INT64_MAX) == 0);
-  assert(fiber_ms_left(-1, 35) == 0);
+  assert(osp_wait_cutoff_ms(20, INT64_MIN) == 20);
+  assert(osp_wait_cutoff_ms(20, 15) == 35);
+  assert(osp_wait_cutoff_ms(INT64_MAX - 1, 2) == INT64_MAX);
+  assert(osp_wait_ms_left(INT64_MAX - 1, INT64_MAX) == 1);
+  assert(osp_wait_ms_left(INT64_MAX, INT64_MAX) == 0);
+  assert(osp_wait_ms_left(-1, 35) == 0);
   for (unsigned deterministic = 0; deterministic < 2; deterministic++) {
     assert(fiber_set_deterministic_mode(deterministic != 0) == 0);
     assert_expired_before_entry(INT64_MIN);

@@ -93,23 +93,23 @@ static void t_alloc_sizes_oom(void) {
   CHECK(size_of(one) == 1u && rc_of(zero) == 1 && rc_of(min) == 1);
   CHECK(zero != neg && neg != min && min != one);
   osp_release(zero); osp_release(neg); osp_release(min); osp_release(one);
-  CHECK(osp_alloc((int64_t)1 << 62) == NULL); // no such address space
-  CHECK(osp_alloc_tagged(INT64_MAX, OSP_MEM_RAW) == NULL);
+  CHECK(osp_try_alloc((int64_t)1 << 62) == NULL); // no such address space
+  CHECK(osp_try_alloc_tagged(INT64_MAX, OSP_MEM_RAW) == NULL);
   CHECK(osp_arc_calloc((size_t)1 << 40, 4096) == NULL);
   // uint32_t header `size` is the hard ceiling: oversize is REJECTED, never
   // truncated (OSP_ARC_HDR + SIZE_MAX wraps to a malloc(15) that SUCCEEDS).
-  CHECK(osp_alloc_tagged((int64_t)UINT32_MAX + 1, OSP_MEM_RAW) == NULL);
+  CHECK(osp_try_alloc_tagged((int64_t)UINT32_MAX + 1, OSP_MEM_RAW) == NULL);
   // [FAILURE-EXPLICIT] Check the i64 request before narrowing to size_t.
   int64_t wide[] = {(int64_t)UINT32_MAX + 9, (int64_t)1 << 40, INT64_MAX - 7};
   for (unsigned i = 0; i < sizeof wide / sizeof wide[0]; i++) {
-    CHECK(osp_alloc_tagged(wide[i], OSP_MEM_RAW) == NULL);
-    CHECK(osp_alloc_tagged_noinit(wide[i], OSP_MEM_RAW) == NULL);
+    CHECK(osp_try_alloc_tagged(wide[i], OSP_MEM_RAW) == NULL);
+    CHECK(osp_try_alloc_tagged_noinit(wide[i], OSP_MEM_RAW) == NULL);
   }
 #if SIZE_MAX == UINT32_MAX
   // Pool rounding plus the header must not wrap into a tiny allocation.
   for (int64_t tail = 0; tail < 31; tail++) {
-    CHECK(osp_alloc_tagged((int64_t)UINT32_MAX - tail, OSP_MEM_RAW) == NULL);
-    CHECK(osp_alloc_tagged_noinit((int64_t)UINT32_MAX - tail, OSP_MEM_RAW) == NULL);
+    CHECK(osp_try_alloc_tagged((int64_t)UINT32_MAX - tail, OSP_MEM_RAW) == NULL);
+    CHECK(osp_try_alloc_tagged_noinit((int64_t)UINT32_MAX - tail, OSP_MEM_RAW) == NULL);
   }
 #endif
   CHECK(osp_arc_malloc((size_t)-1) == NULL);
@@ -151,10 +151,36 @@ static void exhaust_worklist(void) {
   g_wl_top = g_wl_cap; // the next push has to grow
   arc_wl_push((uintptr_t)1);
 }
+#define ARC_FAR_BODY ((uintptr_t)3 << 30)
 static void exhaust_registry(void) {
   g_refuse_calloc = 1;
-  g_used = g_cap; // the next insert has to grow
+  arc_insert(ARC_FAR_BODY); // no leaf there yet, so it needs a page
+}
+// [MEM-REFUSED-STOP] Compiled code calls these two and writes its fields with
+// no branch for a refusal, so a refused block must end the run, never be NULL.
+static void emitted_block_refused(void) {
+  g_refuse_malloc = 1;
   (void)osp_alloc_tagged((int64_t)REFUSED_BYTES, OSP_MEM_RAW);
+}
+static void emitted_noinit_block_refused(void) {
+  g_refuse_malloc = 1;
+  (void)osp_alloc_tagged_noinit((int64_t)REFUSED_BYTES, OSP_MEM_RAW);
+}
+static void emitted_raw_block_refused(void) {
+  g_refuse_malloc = 1;
+  (void)osp_alloc((int64_t)REFUSED_BYTES);
+}
+static void emitted_oversized_raw_block(void) { (void)osp_alloc((int64_t)UINT32_MAX + 1); }
+static void emitted_oversized_block(void) { (void)osp_alloc_tagged_noinit((int64_t)UINT32_MAX + 1, OSP_MEM_RAW); }
+static void emitted_empty_string_block(void) { (void)osp_alloc_tagged(0, OSP_MEM_STRING); }
+#define EMITTED_REFUSAL "osprey: allocation refused: compiled code request_bytes="
+static void t_emitted_allocation_never_null(void) {
+  dies_naming(emitted_block_refused, EMITTED_REFUSAL "1048576", OSP_HEAP_EXHAUSTED_STATUS);
+  dies_naming(emitted_noinit_block_refused, EMITTED_REFUSAL "1048576", OSP_HEAP_EXHAUSTED_STATUS);
+  dies_naming(emitted_raw_block_refused, EMITTED_REFUSAL "1048576", OSP_HEAP_EXHAUSTED_STATUS);
+  dies_naming(emitted_oversized_raw_block, EMITTED_REFUSAL "4294967296", OSP_HEAP_EXHAUSTED_STATUS);
+  dies_naming(emitted_oversized_block, EMITTED_REFUSAL "4294967296", OSP_HEAP_EXHAUSTED_STATUS);
+  dies_naming(emitted_empty_string_block, EMITTED_REFUSAL "0", OSP_HEAP_EXHAUSTED_STATUS);
 }
 static void t_allocator_refusal(void) {
   const size_t stride = 2 * sizeof(uintptr_t), limit = SIZE_MAX / stride;
@@ -165,9 +191,9 @@ static void t_allocator_refusal(void) {
   CHECK(arc_wl_growth_bytes(SIZE_MAX) == 0);
   size_t live = osp_arc_live_objects();
   g_refuse_malloc = 1;
-  CHECK(osp_alloc((int64_t)REFUSED_BYTES) == NULL);
-  CHECK(osp_alloc_tagged((int64_t)REFUSED_BYTES, OSP_MEM_RAW) == NULL);
-  CHECK(osp_alloc_tagged_noinit((int64_t)REFUSED_BYTES, OSP_MEM_RAW) == NULL);
+  CHECK(osp_try_alloc((int64_t)REFUSED_BYTES) == NULL);
+  CHECK(osp_try_alloc_tagged((int64_t)REFUSED_BYTES, OSP_MEM_RAW) == NULL);
+  CHECK(osp_try_alloc_tagged_noinit((int64_t)REFUSED_BYTES, OSP_MEM_RAW) == NULL);
   CHECK(osp_arc_malloc(REFUSED_BYTES) == NULL);
   g_refuse_malloc = 0;
   CHECK(osp_arc_live_objects() == live); // a refusal registers nothing
@@ -175,46 +201,43 @@ static void t_allocator_refusal(void) {
   CHECK(osp_arc_live_objects() == live + 1);
   osp_release(after);
   CHECK(osp_arc_live_objects() == live);
-  dies_naming(exhaust_worklist, "ARC release worklist exhausted", OSP_HEAP_EXHAUSTED_STATUS);
-  dies_naming(exhaust_registry, "ARC allocation registry exhausted", OSP_HEAP_EXHAUSTED_STATUS);
-  CHECK(g_wl_top <= g_wl_cap && g_used < g_cap); // the children changed only themselves
+  t_emitted_allocation_never_null();
+  dies_naming(exhaust_worklist, "osprey: allocation refused: release worklist request_bytes=", OSP_HEAP_EXHAUSTED_STATUS);
+  dies_naming(exhaust_registry, "osprey: allocation refused: block registry request_bytes=", OSP_HEAP_EXHAUSTED_STATUS);
+  CHECK(g_wl_top <= g_wl_cap && !arc_holds(ARC_FAR_BODY)); // the children changed only themselves
 }
-// [GC-ARC-PERCEUS] A cluster whose home is the last bucket wraps through zero.
-// Use registry keys directly to make the collision independent of malloc and ASLR.
-static void t_wrapped_cluster(void) {
-  uintptr_t keys[3];
-  CHECK(arc_find(8) == NULL);
-  CHECK(arc_grow());
-  uintptr_t key = 8;
-  for (size_t i = 0; i < 3; ++i) {
-    while (arc_hash(key, g_cap) != g_cap - 1) key += 8;
-    keys[i] = key;
-    CHECK(arc_lookup_body(key) == NULL);
-    arc_insert(key);
-    CHECK(*arc_missed(key) != key);
-    key += 8;
+// [MEM-ARC-REGISTRY] Membership is exact: a body is one, its neighbours in the same word of
+// bits are not, nor is an address inside it, and removing it leaves the others.
+static void holds_only(const uintptr_t *bodies, size_t count) {
+  for (size_t i = 0; i < count; ++i) {
+    CHECK(arc_holds(bodies[i]) && arc_lookup_body(bodies[i]) == arc_hdr((void *)bodies[i]));
+    CHECK(!arc_holds(bodies[i] + 1) && !arc_holds(bodies[i] + 4) && !arc_holds(bodies[i] - 8));
   }
-  // [MEM-ARC-RECENT] A member a lookup confirmed answers from the recent cache, an in-range
-  // non-member twice from the missed cache, an out-of-range non-member skips both caches, and
-  // removal clears the recent entry it leaves behind.
-  uintptr_t in_range_stranger = keys[0] + 8;
-  uintptr_t out_of_range_stranger = key;
-  CHECK(arc_lookup_body(keys[0]) == arc_hdr((void *)keys[0]) && *arc_recent(keys[0]) == keys[0]);
-  CHECK(arc_lookup_body(keys[0]) == arc_hdr((void *)keys[0]));
-  CHECK(arc_lookup_body(in_range_stranger) == NULL &&
-        *arc_missed(in_range_stranger) == in_range_stranger);
-  CHECK(arc_lookup_body(in_range_stranger) == NULL);
-  CHECK(arc_lookup_body(out_of_range_stranger) == NULL);
-  arc_insert(in_range_stranger);
-  CHECK(*arc_missed(in_range_stranger) != in_range_stranger &&
-        arc_lookup_body(in_range_stranger) == arc_hdr((void *)in_range_stranger));
-  arc_remove(arc_find(in_range_stranger));
-  for (size_t i = 0; i < 3; ++i) {
-    CHECK(arc_find(keys[i]) == &g_tab[g_cap - 1]);
-    arc_remove(arc_find(keys[i]));
-    CHECK(arc_find(keys[i]) == NULL && g_present == 2 - i);
+}
+static void t_registry_is_exact(void) {
+  const uintptr_t leaf = (uintptr_t)1 << ARC_LEAF_SHIFT;
+  const uintptr_t first = g_arc_window_page << ARC_LEAF_SHIFT;
+  const uintptr_t past = first + ARC_WINDOW_SLOTS * leaf;
+  // both ends of a leaf, both ends of the window, the leaf before it and the one after it
+  const uintptr_t bodies[] = {first + leaf - 16, first + leaf, first + 16, past - 16, past + 16,
+                              first - 16, past + (leaf << ARC_NODE_SHIFT) + 64};
+  const size_t count = sizeof(bodies) / sizeof(bodies[0]);
+  size_t held = g_present;
+  CHECK(!arc_holds(0) && !arc_holds(UINTPTR_MAX) && arc_lookup_body(0) == NULL);
+  for (size_t i = 0; i < count; ++i) {
+    CHECK(!arc_holds(bodies[i]));
+    arc_insert(bodies[i]);
+    CHECK(g_present == held + i + 1);
   }
-  CHECK(*arc_recent(keys[0]) != keys[0] && arc_lookup_body(keys[0]) == NULL);
+  holds_only(bodies, count);
+#if UINTPTR_MAX > UINT32_MAX
+  CHECK(arc_holds_far(bodies[4] | ((uintptr_t)0xb4 << 56))); // a tagged address is the same body
+#endif
+  for (size_t i = 0; i < count; ++i) {
+    arc_remove(bodies[i]);
+    CHECK(!arc_holds(bodies[i]) && g_present == held + count - i - 1);
+    holds_only(bodies + i + 1, count - i - 1);
+  }
 }
 
 // [MEM-HEAP-CEILING] A heap that keeps everything ends at its ceiling, naming the limit, a
@@ -233,7 +256,7 @@ static void fill_past_the_ceiling(void) {
 }
 static void t_heap_ceiling(void) {
   static void *parked[CEILING_PARKED];
-  size_t unlimited = g_heap_limit, limit = 0, peak = 0, request = 0;
+  size_t unlimited = heap_room(0, SIZE_MAX), limit = 0, peak = 0, request = 0;
   dies_naming(fill_past_the_ceiling, "osprey: heap limit exceeded: backend=arc", OSP_HEAP_EXHAUSTED_STATUS);
   CHECK(sscanf(g_seen, "osprey: heap limit exceeded: backend=arc limit_bytes=%zu peak_bytes=%zu request_bytes=%zu",
                &limit, &peak, &request) == 3);
@@ -241,7 +264,7 @@ static void t_heap_ceiling(void) {
   CHECK(peak <= limit && peak > limit - CEILING_BLOCK - OSP_ARC_HDR - OSP_POOL_GRAIN);
   g_heap_limit = limit;
   g_heap_peak = g_arc_resident;
-  CHECK(osp_alloc((int64_t)(2 * limit)) == NULL && osp_arc_malloc(2 * limit) == NULL);
+  CHECK(osp_try_alloc((int64_t)(2 * limit)) == NULL && osp_arc_malloc(2 * limit) == NULL);
   for (int i = 0; i < 128; i++) {
     osp_release(mk(CEILING_BLOCK, OSP_MEM_RAW)); // eight ceilings of garbage
   }
@@ -296,21 +319,45 @@ static void t_snapshot_hold_drop(void) {
   CHECK(rc_of(env) == 0 && g_live == live - 1);
 }
 
+// The list of dead blocks hands every address back once, the last one first, and
+// growing it, from nothing here, loses none [GC-ARC-PERCEUS].
+static void t_worklist_keeps_every_address(void) {
+  uintptr_t *list = g_wl;
+  size_t cap = g_wl_cap;
+  g_wl = NULL;
+  g_wl_cap = g_wl_top = 0;
+  uint64_t seed = 41;
+  size_t pushed = 0;
+  // Up a little and down a little less, past several doublings, then to empty.
+  for (int round = 0; round < 64; round++) {
+    for (size_t i = rnd(&seed) % 600; i > 0; i--) arc_wl_push((uintptr_t)(16 * ++pushed));
+    for (size_t i = rnd(&seed) % 300; i > 0 && pushed > 0; i--) CHECK(g_wl[--g_wl_top] == 16 * pushed--);
+    CHECK(g_wl_top == pushed && g_wl_top <= g_wl_cap);
+  }
+  CHECK(g_wl_cap >= 4 * 256);
+  while (pushed > 0) CHECK(g_wl[--g_wl_top] == 16 * pushed--);
+  CHECK(g_wl_top == 0);
+  free(g_wl);
+  g_wl = list;
+  g_wl_cap = cap;
+}
+
 int main(void) {
   // Precedes the first allocation: arc_arm_debug() latches once, forever.
   (void)setenv("OSPREY_ARC_DEBUG", "2", 1);
-  t_wrapped_cluster();
+  t_registry_is_exact();
   t_alloc_and_tags(); t_alloc_sizes_oom();
   t_retain_release(); t_release_unique_collect(); t_reclaim_reuse();
   t_scribble_bypasses_pool(); t_untracked_reclaim();
   t_parked_and_rc_saturation(); t_snapshot_hold_drop();
   t_foreign_stack_static(); t_foreign_heap_null();
   t_immortal(); t_immortal_child(); t_set_layout();
+  t_worklist_keeps_every_address(); t_random_drops_and_counters();
   t_mask_drop(); t_mask_bounds_and_bits();
   t_ptr_array(); t_ptr_array_ragged();
   t_list_hdr_kinds(); t_list_hdr_edges(); t_list_hdr_extern();
   t_deep_chain(); t_alloc_noinit(); t_mask_direct(); t_wide_fanout();
-  t_registry_churn(); t_slot_reuse(); t_diagnostic_counters();
+  t_registry_churn(); t_slot_reuse(); t_diagnostic_counters(); t_reuse();
   t_allocator_refusal(); t_heap_ceiling();
   // Everything below runs LOCKED (notify is monotonic): the shim suite
   // re-exercises the whole ABI down the heap_lock mutex branch.

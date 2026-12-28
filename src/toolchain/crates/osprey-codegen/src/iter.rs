@@ -17,6 +17,7 @@ use crate::llty::{LType, Value};
 use crate::loops::{close_list_loop, close_range_loop, open_list_loop, open_range_loop, ListLoop};
 use osprey_ast::{Expr, NamedArgument, Parameter, Position};
 
+mod seed;
 mod sort_by;
 mod stages;
 use stages::{branch_on_predicate, plain_range_list, record};
@@ -30,6 +31,13 @@ pub(crate) const RANGE_OWNER: &str = "Range";
 pub(crate) struct IterOp {
     pub map: bool, // true = map (transform), false = filter (predicate)
     pub cb: Callback,
+}
+
+/// What this function knows of an iterator it built: the bounds of its range and the stages on it.
+#[derive(Clone, Default)]
+pub(crate) struct Pipeline {
+    bounds: Option<(String, String)>,
+    stages: Vec<IterOp>,
 }
 
 /// An iterator callback in any of its three spellings.
@@ -132,11 +140,22 @@ fn range(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
     crate::aggregate::store_field(cg, RANGE_TY, &obj, 1, LType::I64, &e.operand);
     let range = Value::handle(obj, RANGE_OWNER);
     crate::arc::own(cg, &range);
+    let bounds = Some((s.operand, e.operand));
+    let pipeline = Pipeline {
+        bounds,
+        stages: Vec::new(),
+    };
+    drop(cg.iter_stages.insert(range.operand.clone(), pipeline));
     Ok(range)
 }
 
-/// Load a range block's `(start, end)` bounds.
+/// A range block's `(start, end)`: the operands it was built from when this function built it, since
+/// a block never changes, and otherwise loaded from it.
 pub(crate) fn bounds(cg: &mut Codegen, range: &Value) -> (String, String) {
+    let built_here = cg.iter_stages.get(&range.operand);
+    if let Some(bounds) = built_here.and_then(|pipeline| pipeline.bounds.clone()) {
+        return bounds;
+    }
     let s = crate::aggregate::load_field(cg, RANGE_TY, &range.operand, 0, LType::I64);
     let e = crate::aggregate::load_field(cg, RANGE_TY, &range.operand, 1, LType::I64);
     (s, e)
@@ -164,12 +183,24 @@ pub(super) fn each_range_bounds(
     body: impl FnOnce(&mut Codegen, Value) -> Result<()>,
 ) -> Result<()> {
     let lp = open_range_loop(cg, start, end);
+    let element = element_at(cg, &lp.i, start);
     crate::arc::push_frame(cg, crate::arc::FrameKind::Scope);
-    let elem = replay(cg, stages, Value::new(lp.i.clone(), LType::I64), &lp.incr)?;
+    let elem = replay(cg, stages, element, &lp.incr)?;
     body(cg, elem)?;
     crate::arc::pop_frame(cg);
     close_range_loop(cg, &lp);
     Ok(())
+}
+
+/// The element of a range at `counter`: the larger of the counter and the range's start. That is always
+/// the counter, which begins at the start and only counts up. Written this way LLVM sees that no element
+/// is below the start, drops the `max`, and drops checks that no element can fail [ARITH-CHECKED-MATH].
+fn element_at(cg: &mut Codegen, counter: &str, start: &str) -> Value {
+    cg.add_extern("declare i64 @llvm.smax.i64(i64, i64)");
+    let element = cg.emit_reg(format!(
+        "call i64 @llvm.smax.i64(i64 {counter}, i64 {start})"
+    ));
+    Value::new(element, LType::I64)
 }
 
 /// `forEach(iterator, fn)` — counted loop applying `fn` to each (fused) element.
@@ -193,7 +224,7 @@ pub(crate) fn acc_init(
     args: &[Expr],
     numeric: Option<osprey_types::numeric::Numeric>,
 ) -> Result<(String, Value)> {
-    let initial = initial_value(cg, args, numeric)?;
+    let initial = seed::initial_value(cg, args, numeric)?;
     // The slot escapes: materialize flat literals once before retaining it.
     let initial = crate::listlit::escaping(cg, initial);
     // Move a fresh seed into the slot; retain only a borrowed one, as each step
@@ -223,41 +254,9 @@ pub(crate) fn seed_numeric(ty: &osprey_types::Type) -> Option<osprey_types::nume
     }
 }
 
-fn initial_value(
-    cg: &mut Codegen,
-    args: &[Expr],
-    numeric: Option<osprey_types::numeric::Numeric>,
-) -> Result<Value> {
-    let initial = gen_expr(cg, nth(args, 1)?)?;
-    match numeric {
-        Some(n) if matches!(initial.ty, LType::Num(_)) => {
-            crate::cast::coerce_to(cg, initial, LType::Num(n))
-        }
-        _ => Ok(initial),
-    }
-}
-
-/// The accumulator template, tagged with the element its callback inferred.
-/// An empty `Map()`/`List()` seed names no element, yet the template re-tags
-/// the accumulator at every step and at the end: a fold stepped by a lambda
-/// that alone fixes the value type read a stored list as an integer word
-/// (`mapGet(m, p) ?: []` — "match arms disagree on type") and returned a map
-/// whose strings came back as numbers [BUILTIN-LIST-FOLD].
-fn typed_seed(cg: &Codegen, mut seed: Value, combine: &Callback) -> Value {
-    let bare = matches!(
-        seed.osp_ty.as_deref(),
-        Some(crate::collections::MAP_OWNER | crate::collections::LIST_OWNER)
-    );
-    let inferred =
-        callback::param_type(cg, combine, 0).and_then(|ty| crate::types::owner_name(&cg.prog, &ty));
-    if let (true, Some(owner)) = (bare, inferred) {
-        seed.osp_ty = Some(owner);
-    }
-    seed
-}
-
 fn restore_acc_tags(mut v: Value, tmpl: &Value) -> Value {
     v.osp_ty.clone_from(&tmpl.osp_ty);
+    v.inferred_type.clone_from(&tmpl.inferred_type);
     v.payload_owner.clone_from(&tmpl.payload_owner);
     v.fiber_elem = tmpl.fiber_elem;
     v.fiber_elem_owner.clone_from(&tmpl.fiber_elem_owner);
@@ -342,11 +341,17 @@ fn fold_body(
     args: &[Expr],
     emit: impl FnOnce(&mut Codegen, &str, &Value, &Callback) -> Result<()>,
 ) -> Result<Value> {
-    let (acc, seed) = acc_init(cg, args, cg.expression_type.as_ref().and_then(seed_numeric))?;
+    let ty = cg.expression_type.clone();
+    let ty = ty.filter(|ty| !osprey_types::has_type_var(ty));
+    let (acc, mut seed) = acc_init(cg, args, ty.as_ref().and_then(seed_numeric))?;
+    // What the accumulator is typed as, the whole fold through: without it a step that
+    // takes a `List<Result<any, _>>` converted a list that already was one.
+    seed.reified = None;
+    seed.inferred_type = ty.filter(|ty| seed.known_type() == Some(ty));
     let initial = nth(args, 1)?;
     callback::with_step(cg, initial, nth(args, 2)?, |cg, function| {
         let combine = callback_of(cg, function)?;
-        let tmpl = typed_seed(cg, seed, &combine);
+        let tmpl = seed::typed_seed(cg, seed, &combine);
         crate::tco::accumulator::owning_fold(cg, initial, &combine, |cg| {
             emit(cg, &acc, &tmpl, &combine)
         })?;

@@ -10,7 +10,19 @@ module Claims
     (** How many letters past a contract word still read as that word: `@bounded`. *)
     spareLetters = 2
 
-    (** The claims in the module's comments, in source order. *)
+    (** The claims in the module's comments, in source order.
+
+    # Examples
+    ```osprey-ml
+    tree = Tree::of (jsonDecode "{\"kind\":\"\",\"statements\":[{\"kind\":\"Function\",\"name\":\"half\",\"position\":{\"line\":2,\"column\":0},\"parameters\":[{\"name\":\"n\"}]},{\"kind\":\"Let\",\"name\":\"size\",\"position\":{\"line\":5,\"column\":0}}]}" ?: JsonNull)
+    request = Words::Request(version = 3, root = "", path = "half.ospml", flavor = "ml", source = "/// @bound n in 1..9\nhalf n = n", parsed = true, tree = tree, comments = [Words::Comment(line = 1, column = 0, text = "/// @bound n in 1..9")], guarded = [], mode = "module", imported = [], constants = [=>])
+    problems = try (Claims::violations request) ?: []
+    print (join (mapList (problems, \problem => "${problem.line}:${problem.column} ${problem.code}: ${problem.message}"), ", "))
+    ```
+    ```output
+    1:0 contract: `@bound n in 1..9` is in a doc or block comment, so nothing checks it. Write it as a line comment: `// @bound n in 1..9`.
+    ```
+    *)
     export violations (request) = foldList (request.comments, [], \(found, comment) => scan (lineMarker request.flavor, comment, lines comment.text, 0, found))
 
     lineMarker (flavor) = match flavor == "python"

@@ -106,7 +106,7 @@ impl Lowerer<'_> {
                 .iter()
                 .find(|p| p.name == param_name)
                 .and_then(|p| constructor_parameter_type(class, p));
-            let lowered = self.lower_constructor_arg(expr, expected);
+            let lowered = self.lower_typed_value(expr, expected);
             let value = self.capture_if_effectful(lowered, pos, &mut bindings);
             drop(by_name.insert(param_name, value));
         }
@@ -158,6 +158,7 @@ impl Lowerer<'_> {
             .map(|p| (p.name.clone(), Expr::Identifier(p.name.clone())))
             .collect();
         let mut statements = Vec::new();
+        self.run_declared_values(class, ctor, &mut values, &mut statements);
         for (index, initializer) in ctor.initializers.iter().enumerate() {
             let Some((name, value)) = field_initializer(initializer) else {
                 return self.unlowered("non-field constructor initializers", ctor.pos);
@@ -197,6 +198,32 @@ impl Lowerer<'_> {
             statements,
             value: Some(Box::new(value)),
             position: Some(ctor.pos),
+        }
+    }
+
+    /// Runs what the fields of `class` are declared with, before anything that
+    /// `ctor` computes, and keeps it for the fields that `ctor` does not set.
+    pub(super) fn run_declared_values(
+        &mut self,
+        class: &DartClass,
+        ctor: &DartCtor,
+        values: &mut BTreeMap<String, Expr>,
+        ran: &mut Vec<Stmt>,
+    ) {
+        let index = self.project;
+        if !index.is_some_and(|index| index.declares_functions(class)) {
+            return;
+        }
+        let set = ctor.initializers.iter().filter_map(field_initializer);
+        let set: std::collections::BTreeSet<&str> = set.map(|(field, _)| field).collect();
+        for field in &class.fields {
+            let Some(value) = self.declared_value(class, field, field.ty.as_ref(), ctor.pos) else {
+                continue;
+            };
+            let value = self.capture_if_effectful(value, ctor.pos, ran);
+            if !values.contains_key(&field.name) && !set.contains(field.name.as_str()) {
+                drop(values.insert(field.name.clone(), value));
+            }
         }
     }
 
@@ -378,19 +405,7 @@ impl Lowerer<'_> {
                     .find(|entry| !entry.is_static && entry.name == field)
             })
             .and_then(|entry| entry.ty.as_ref());
-        self.lower_constructor_arg(value, expected)
-    }
-
-    pub(super) fn lower_constructor_arg(
-        &mut self,
-        value: &DartExpr,
-        expected: Option<&super::ast::DartType>,
-    ) -> Expr {
-        if matches!(expected, Some(super::ast::DartType::Named { name, .. }) if name == "double") {
-            self.lower_numeric_arg(value, true)
-        } else {
-            self.lower_typed_value(value, expected)
-        }
+        self.lower_typed_value(value, expected)
     }
 }
 
@@ -447,8 +462,10 @@ fn direct_shape(class: &DartClass, ctor: &DartCtor) -> bool {
         let name = field.name.as_str();
         formals.contains(name)
             || inits.contains_key(name)
-            || field.init.as_ref().is_some_and(is_simple_const_init)
-            || matches!(field.ty, Some(super::ast::DartType::Nullable(_)))
+            || field.init.as_ref().map_or(
+                matches!(field.ty, Some(super::ast::DartType::Nullable(_))),
+                is_simple_const_init,
+            )
     })
 }
 
@@ -554,8 +571,7 @@ impl Lowerer<'_> {
         bindings.push(capture_constructor_argument(
             name.clone(),
             value,
-            pos,
-            self.synth_seq,
+            self.temp_pos(pos),
         ));
         Expr::Identifier(name)
     }
@@ -582,22 +598,14 @@ impl Lowerer<'_> {
     }
 }
 
-fn capture_constructor_argument(
-    name: String,
-    value: Expr,
-    pos: osprey_ast::Position,
-    sequence: u32,
-) -> Stmt {
+fn capture_constructor_argument(name: String, value: Expr, site: osprey_ast::Position) -> Stmt {
     Stmt::Let {
         name,
         mutable: false,
         ty: None,
         value,
         doc: None,
-        position: Some(osprey_ast::Position {
-            line: pos.line.max(1),
-            column: 300_000_u32.saturating_add(sequence),
-        }),
+        position: Some(site),
     }
 }
 

@@ -1,0 +1,64 @@
+# [MEM-REUSE-CHECK] New blocks and growth of peak live bytes over 200 steps, under ARC:
+# the count after 300 steps less the count after 100. `row variant blocks peak-bytes`.
+# A figure only goes down: tests/reuse_blocks.rs fails when a run asks for more than
+# its line, and when it asks for less until the line is lowered. A `shared` variant
+# holds a second owner and must copy, so its figure is not meant to reach 0.
+# Recorded on 28 December 2026 at 3b75ead2, before in-place reuse was built.
+record named 0 0
+record generic 200 0
+record inlined 0 0
+record rebuilt 0 0
+record matched 0 0
+record wide 0 0
+record shared 200 0
+record swapped 0 0
+record selfStored 0 0
+record relabeled 600 0
+record inList 600 0
+record inClosure 400 0
+record inMap 800 0
+record inFiber 600 0
+variant same 200 0
+variant other 200 0
+variant generic 200 0
+variant inlined 200 0
+variant shared 200 0
+recursive mapped 3000 0
+recursive generic 3000 0
+recursive mirrored 3000 0
+recursive chained 3000 0
+recursive shared 3000 0
+nested named 200 0
+nested generic 400 0
+nested rebuilt 400 0
+nested inlined 400 0
+nested shared 400 0
+field plain 406 1536
+field called 406 1536
+field named 606 1536
+field folded 606 1536
+field untouched 406 1536
+field mapped 400 0
+field shared 606 1536
+result matched 400 0
+result direct 400 0
+result folded 606 1536
+result shared 400 0
+list mapped 7600 0
+list mappedInline 7600 0
+list filtered 7600 0
+list reversed 7400 0
+list sorted 7200 0
+list sortedBy 8000 0
+list joined 7600 0
+list shared 7600 0
+map fresh 1000 0
+map kept 0 0
+map merged 2200 0
+map shared 600 0
+rebuilt scalars 0 0
+rebuilt texts 0 0
+rebuilt relabeled 400 0
+rebuilt swapped 200 0
+rebuilt second 0 0
+rebuilt shared 200 0

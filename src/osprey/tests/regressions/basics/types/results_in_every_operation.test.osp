@@ -1,0 +1,88 @@
+// [TYPE-GENERICS-NO-WRAP] [ERR-PAYLOAD] A list or map keeps each result it is
+// given, whatever the result holds and whichever operation puts it there (#933,
+// #960). `lists` and `maps` run every operation; each test below runs them all
+// for one kind of payload. The expected texts are written by hand.
+
+type Person = { name: string, age: int }
+type Shape = Dot | Circle { radius: float } | Named { name: string }
+type Fault = { code: int, why: string }
+type Box<T> = { held: T }
+
+fn good<T>(x) -> Result<T, string> = Success { value: x }
+fn bad<T>(_like: T, why) -> Result<T, string> = Error { message: why }
+fn faulty<T>(_like: T, code) -> Result<T, Fault> = Error { message: Fault { code: code, why: "é${code}" } }
+fn sound<T>(x) -> Result<T, Fault> = Success { value: x }
+
+fn read(m, key) = match mapGet(m, key) {
+    Success { value } => "${value}"
+    Error { message: _ } => "missing"
+}
+fn item(rs, k) = match listGet(rs, k) {
+    Success { value } => "${value}"
+    Error { message: _ } => "missing"
+}
+
+fn firstOf(maps, key) = match listGet(maps, 0) {
+    Success { value } => read(value, key)
+    Error { message: _ } => "missing"
+}
+
+/// Every list operation over the elements a, b, c, whose texts are sa, sb, sc.
+fn lists(a, b, c, sa, sb, sc) = {
+    let none = []
+    let one = listAppend(none, a)
+    let many = [a, b, c]
+    check("append to none", "[${sa}]", "${one}")
+    check("prepend to none", "[${sb}]", "${listPrepend([], b)}")
+    check("append to one", "[${sa}, ${sb}]", "${listAppend(one, b)}")
+    check("prepend to one", "[${sc}, ${sa}]", "${listPrepend(one, c)}")
+    check("append to many", "[${sa}, ${sb}, ${sc}, ${sa}]", "${listAppend(many, a)}")
+    check("prepend to many", "[${sc}, ${sa}, ${sb}, ${sc}]", "${listPrepend(many, c)}")
+    check("joined", "[${sa}, ${sa}, ${sb}, ${sc}]", "${one + many}")
+    check("concat", "[${sa}, ${sb}, ${sc}, ${sa}]", "${listConcat(many, one)}")
+    check("joined to none", "[${sa}] [${sa}]", "${one + []} ${[] + one}")
+    check("reversed", "[${sc}, ${sb}, ${sa}]", "${listReverse(many)}")
+    check("taken", "[${sa}, ${sb}] []", "${listTake(many, 2)} ${listTake(many, 0)}")
+    check("dropped", "[${sc}] []", "${listDrop(many, 2)} ${listDrop(many, 3)}")
+    check("sliced", "[${sb}]", "${listSlice(many, 1, 2)}")
+    check("edges", "${sa} ${sc} missing missing", "${item(many, 0)} ${item(many, 2)} ${item(many, 3)} ${item(many, -1)}")
+    check("mapped", "<${sa}>,<${sb}>,<${sc}>", join(mapList(many, fn(r) => "<${r}>"), ","))
+    check("filtered", "[${sa}, ${sb}, ${sc}] []", "${filterList(many, fn(_r) => true)} ${filterList(many, fn(_r) => false)}")
+    check("folded", ".${sa}.${sb}.${sc}", foldList(many, "", fn(acc, r) => "${acc}.${r}"))
+    check("nested", "[[${sa}], [], [${sb}, ${sc}]]", "${[[a], [], [b, c]]}")
+    check("the first lists are unchanged", "[${sa}] [${sa}, ${sb}, ${sc}] 1 3", "${one} ${many} ${listLength(one)} ${listLength(many)}")
+}
+
+fn maps(a, b, c, sa, sb, sc) = {
+    let one = mapSet(Map(), "a", a)
+    let two = mapSet(one, "b", b)
+    let changed = mapSet(two, "a", c)
+    let literal = {"a": c, "c": c}
+    check("set", "${sa} ${sb} missing", "${read(two, "a")} ${read(two, "b")} ${read(two, "c")}")
+    check("replaced", "${sc} ${sb} 2", "${read(changed, "a")} ${read(changed, "b")} ${mapLength(changed)}")
+    check("the old map is unchanged", "${sa} missing 1 ${sa} 2", "${read(one, "a")} ${read(one, "b")} ${mapLength(one)} ${read(two, "a")} ${mapLength(two)}")
+    check("literal", "${sc} missing ${sc}", "${read(literal, "a")} ${read(literal, "b")} ${read(literal, "c")}")
+    check("removed", "missing ${sb} 1", "${read(mapRemove(two, "a"), "a")} ${read(mapRemove(two, "a"), "b")} ${mapLength(mapRemove(two, "a"))}")
+    check("merged, the right one wins", "${sc} ${sb} ${sc} 3", "${read(mapMerge(two, literal), "a")} ${read(mapMerge(two, literal), "b")} ${read(mapMerge(two, literal), "c")} ${mapLength(mapMerge(two, literal))}")
+    check("joined with +", "${sa} ${sb} ${sc}", "${read(literal + two, "a")} ${read(literal + two, "b")} ${read(literal + two, "c")}")
+    check("contains", "true false", "${mapContains(two, "b")} ${mapContains(two, "c")}")
+    check("values", "[${sa}]", "${mapValues(one)}")
+    check("inside a list", "${sa}", firstOf([one], "a"))
+}
+
+fn both(a, b, c, sa, sb, sc) = {
+    lists(a, b, c, sa, sb, sc)
+    maps(a, b, c, sa, sb, sc)
+}
+
+test("results of whole numbers", fn() => both(good(1), bad(0, "low"), good(-9223372036854775807), "Success(1)", "Error(low)", "Success(-9223372036854775807)"))
+test("results of text, empty and unicode", fn() => both(good(""), good("héllo 🐦"), bad("", ""), "Success()", "Success(héllo 🐦)", "Error()"))
+test("results of fractions", fn() => both(good(1.5), good(-0.25), bad(0.0, "nan"), "Success(1.5)", "Success(-0.25)", "Error(nan)"))
+test("results of booleans", fn() => both(good(true), good(false), bad(true, "neither"), "Success(true)", "Success(false)", "Error(neither)"))
+test("results of records", fn() => both(good(Person { name: "Ann", age: 3 }), good(Person { name: "", age: -1 }), bad(Person { name: "x", age: 0 }, "nobody"), "Success({ name: \"Ann\", age: 3 })", "Success({ name: \"\", age: -1 })", "Error(nobody)"))
+test("results of cases of a union", fn() => both(good(Dot), good(Circle { radius: 1.5 }), good(Named { name: "é" }), "Success(Dot)", "Success(Circle { radius: 1.5 })", "Success(Named { name: \"é\" })"))
+test("results of generic records", fn() => both(good(Box { held: "h" }), good(Box { held: "" }), bad(Box { held: "x" }, "no box"), "Success({ held: \"h\" })", "Success({ held: \"\" })", "Error(no box)"))
+test("results of lists", fn() => both(good([1, 2]), good([]), bad([0], "none"), "Success([1, 2])", "Success([])", "Error(none)"))
+test("results of results", fn() => both(good(good(1)), good(bad(1, "in")), bad(good(1), "out"), "Success(Success(1))", "Success(Error(in))", "Error(out)"))
+test("results with errors that are records", fn() => both(sound(7), faulty(0, 4), faulty(0, -5), "Success(7)", "Error({ code: 4, why: \"é4\" })", "Error({ code: -5, why: \"é-5\" })"))
+test("results of text with errors that are records", fn() => both(sound("t"), faulty("", 0), sound(""), "Success(t)", "Error({ code: 0, why: \"é0\" })", "Success()"))

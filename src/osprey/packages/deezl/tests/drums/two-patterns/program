@@ -1,0 +1,12 @@
+tempo 12000
+swing 30
+pattern verse {
+    kick  X..xxX..
+    snare ....X..x
+    hat   xXxxxxxX
+}
+pattern fill {
+    clap XxX
+}
+play verse 2
+play fill 1

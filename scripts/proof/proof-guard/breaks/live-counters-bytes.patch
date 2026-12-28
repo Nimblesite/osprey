@@ -1,0 +1,9 @@
+--- a/src/toolchain/compiler/runtime/memory_tracked_heap.h
++++ b/src/toolchain/compiler/runtime/memory_tracked_heap.h
+@@ -102,5 +102,5 @@ static inline void arc_live_dec(size_t bytes) {
+   if (g_arc_track) {
+     g_live--;
+-    g_live_bytes -= bytes;
++    g_live_bytes -= bytes & ~(size_t)7;
+   }
+ }

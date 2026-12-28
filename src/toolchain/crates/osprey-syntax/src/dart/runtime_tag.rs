@@ -87,18 +87,45 @@ impl ProjectIndex {
         if !args.is_empty() {
             return None;
         }
-        let members: Vec<String> = self
-            .runtime_tags
-            .iter()
-            .filter(|tagged| {
-                self.classes.get(*tagged).is_some_and(|(_, class)| {
-                    self.instantiated_supertype(&declared_instance(class), name)
-                        .is_some()
-                })
-            })
-            .cloned()
-            .collect();
+        let mut members = self.members(name, |class| self.runtime_tags.contains(class));
+        members.extend(self.core_error_members(name));
         (!members.is_empty()).then_some(members)
+    }
+
+    /// The concrete classes `among` takes that are a `name`.
+    fn members(&self, name: &str, among: impl Fn(&str) -> bool) -> Vec<String> {
+        self.classes
+            .values()
+            .map(|(_, class)| class)
+            .filter(|class| !class.is_abstract && among(&class.name))
+            .filter(|class| {
+                self.instantiated_supertype(&declared_instance(class), name)
+                    .is_some()
+            })
+            .map(|class| class.name.clone())
+            .collect()
+    }
+
+    /// The classes that are a `ty` and whose objects a mutable store holds: a
+    /// handle to one says nothing of its class.
+    pub(super) fn stored_members(&self, ty: &DartType) -> Vec<String> {
+        match ty {
+            DartType::Named { name, .. } => {
+                self.members(name, |class| self.mutable_classes.contains(class))
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// The classes of a hierarchy that are a `ty` no class of the program
+    /// declares, such as `Exception`. Each object carries its class's name.
+    fn hierarchy_members(&self, ty: &DartType) -> Vec<String> {
+        match ty {
+            DartType::Named { name, .. } if !self.classes.contains_key(name) => {
+                self.members(name, |class| self.has_nominal_runtime_type(class))
+            }
+            _ => Vec::new(),
+        }
     }
 }
 
@@ -151,7 +178,11 @@ impl Lowerer<'_> {
             return Some(super::lower_runtime_type::discard_and_bool(value, negated));
         }
         let nullable = self.erased_source(expr)?;
-        let members = index.tagged_members(ty)?;
+        let mut members = index.tagged_members(ty).unwrap_or_default();
+        members.extend(index.hierarchy_members(ty));
+        if members.is_empty() {
+            return None;
+        }
         let value = self.lower_expr(expr);
         Some(tag_match(value, nullable, members, negated))
     }
@@ -159,7 +190,7 @@ impl Lowerer<'_> {
 
 /// `match value { { __dart#typeName: t, .. } => match t { "C" => yes, … }, _ => no }`,
 /// reaching a nullable value's `Some` payload first.
-fn tag_match(value: Expr, nullable: bool, members: Vec<String>, negated: bool) -> Expr {
+pub(super) fn tag_match(value: Expr, nullable: bool, members: Vec<String>, negated: bool) -> Expr {
     let row = Pattern::Structural {
         fields: vec![(
             super::lower_runtime_type::TYPE_NAME.to_owned(),
@@ -199,6 +230,15 @@ impl Lowerer<'_> {
         let [class] = members.as_slice() else {
             return None;
         };
+        if let Some(fields) = super::core_errors::scalar_fields(class)
+            && self.names_core_error(ty)
+        {
+            return Some(TaggedRecovery {
+                class: class.clone(),
+                fields,
+                nullable,
+            });
+        }
         let (_, decl) = index.classes.get(class)?;
         if !decl.type_params.is_empty() {
             return None;

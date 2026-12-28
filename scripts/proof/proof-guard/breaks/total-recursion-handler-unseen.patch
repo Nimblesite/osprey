@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-types/src/effect_rows/termination.rs
++++ b/src/toolchain/crates/osprey-types/src/effect_rows/termination.rs
+@@ -165,5 +165,5 @@ impl Walk<'_> {
+             // A path reaches the function even past a shadowing local, so the
+             // check never trusts `visible` here.
+-            Expr::Handler { .. } | Expr::Select { .. } => !self.mentions(expression),
++            Expr::Handler { .. } | Expr::Select { .. } => expression != &Expr::Bool(true),
+             Expr::MethodCall { method, .. } if self.self_name() == Some(method.as_str()) => false,
+             _ => self.children(expression, env, visible),

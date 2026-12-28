@@ -93,7 +93,10 @@ pub struct SymbolInfo {
 pub fn collect_symbols(program: &Program) -> Vec<SymbolInfo> {
     let mut out = Vec::new();
     walk_stmts(&program.statements, &[], Bodies::Skip, &mut out);
-    out
+    match osprey_syntax::outline_names(program) {
+        None => out,
+        Some(written) => out.into_iter().filter_map(|s| s.named(written)).collect(),
+    }
 }
 
 /// [`collect_symbols`] with every inferable slot filled in by the checker.

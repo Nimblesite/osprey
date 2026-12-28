@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-types/src/daemon_token.rs
++++ b/src/toolchain/crates/osprey-types/src/daemon_token.rs
+@@ -71,5 +71,5 @@ fn misuse(statement: &Stmt, carriers: &BTreeSet<String>) -> Option<TypeError> {
+                 [] => true,
+                 [only] => only.ty.as_ref().is_some_and(is_token),
+-                _ => false,
++                many => many.iter().any(|one| one.ty.is_some()),
+             };
+             (!admitted).then(|| TypeError::new(MAIN_SIGNATURE).with_pos(*position))

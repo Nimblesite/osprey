@@ -1,7 +1,7 @@
 use osprey_types::{names, Type};
 
 #[test]
-fn first_order_result_sharing_ignores_the_phantom_error_channel() {
+fn first_order_result_sharing_ignores_an_open_failure_type() {
     let result = Type::con(names::RESULT, vec![Type::con("Term", vec![]), Type::Var(0)]);
     assert!(super::closed_first_order(&result));
 }

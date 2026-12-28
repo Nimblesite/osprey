@@ -1,0 +1,181 @@
+Lists that are read by place. The function is given numbers and answers with the texts, and its tests walk the same list for what they expect. Nothing here is asked about a text.
+
+clean src/bar.rs bar
+    a glyph for each eighth of a cell, and its test counts through the list (#958)
+clean src/grade.py grade_of
+    the place in the list is worked out
+clean src/month.ts monthName
+    the test walks the entries of the list
+clean src/Compass.kt pointOf
+    the test walks the list with its index
+clean src/size.go unitOf
+    the test ranges over the list
+clean src/light.rs code_of
+    takes a number or a name, and its test counts through the names and passes in the numbers
+hint src/zip.rs fee
+    two lists that are walked together: the test does pass these texts in
+hint src/known.rs level
+    the list is asked about a text, though the test counts through it
+
+=== src/bar.rs
+const PARTIAL_BLOCKS: [&str; 4] = ["▏", "▎", "▍", "▌"];
+const FULL_BLOCK: &str = "█";
+
+/// A bar of full cells and one partial cell.
+pub fn bar(eighths: u64, width: usize) -> String {
+    let full = usize::try_from(eighths / 8).unwrap_or(0);
+    let partial = usize::try_from(eighths % 8).unwrap_or(0);
+    let mut cells = FULL_BLOCK.repeat(full);
+    if let Some(block) = partial.checked_sub(1).and_then(|i| PARTIAL_BLOCKS.get(i)) {
+        cells.push_str(block);
+    }
+    cells + &" ".repeat(width.saturating_sub(full))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_partial_glyph_is_reachable() {
+        for (index, glyph) in PARTIAL_BLOCKS.iter().enumerate() {
+            let eighths = u64::try_from(index).unwrap() + 1;
+            assert_eq!(bar(eighths, 1), format!("{glyph} "));
+        }
+    }
+}
+=== src/grade.py
+GRADES = ["poor", "fair", "good", "very good"]
+
+
+def grade_of(points):
+    """The grade for a number of points."""
+    if points > 100:
+        return str(points) + "!"
+    return GRADES[min(points // 25, 3)] + " (" + str(points) + ")"
+
+
+def place_of(grade):
+    return GRADES.index(grade)
+=== tests/test_grade.py
+from src.grade import grade_of, place_of
+
+
+def test_every_grade_is_reached():
+    for place, grade in enumerate(["poor", "fair", "good", "very good"]):
+        assert grade_of(place * 25) == f"{grade} ({place * 25})"
+        assert place_of(grade) == place
+=== src/month.ts
+const MONTHS = ["January", "February", "March", "April"];
+
+/** The name of a month, counted from zero. */
+export function monthName(month: number, year: number): string {
+  return `${MONTHS.at(month % 4) ?? "?"} ${year}`;
+}
+=== tests/month.test.ts
+import { monthName } from "../src/month";
+
+test("every month has its name", () => {
+  for (const [place, name] of ["January", "February", "March", "April"].entries()) {
+    expect(monthName(place, 2026)).toBe(`${name} 2026`);
+  }
+});
+=== src/Compass.kt
+val POINTS = listOf("north", "east", "south", "west")
+
+/** The point of the compass that a course in degrees is nearest to. */
+fun pointOf(course: Int): String = POINTS[(course + 45) / 90 % 4] + " at " + course
+=== tests/CompassTest.kt
+class CompassTest {
+    @Test
+    fun everyPointIsReached() {
+        for ((place, point) in listOf("north", "east", "south", "west").withIndex()) {
+            assertEquals("$point at ${place * 90}", pointOf(place * 90))
+        }
+    }
+}
+=== src/size.go
+package size
+
+var units = []string{"bytes", "KB", "MB", "GB"}
+
+// unitOf names the unit of a power of 1024.
+func unitOf(power int, count int) string {
+	return strconv.Itoa(count) + " " + units[power%4]
+}
+=== src/size_test.go
+package size
+
+func TestUnitOf(t *testing.T) {
+	for power, unit := range []string{"bytes", "KB", "MB", "GB"} {
+		if got := unitOf(power, 3); got != "3 "+unit {
+			t.Errorf("unitOf(%d) = %q", power, got)
+		}
+	}
+}
+=== src/light.rs
+/// The code of a light, given as a number or by its name.
+pub fn code_of(light: &str) -> usize {
+    match light {
+        "green" => 0,
+        "amber" => 1,
+        number => number.len() + 7,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_light_has_a_number() {
+        for (place, name) in ["green", "amber"].iter().enumerate() {
+            assert_eq!(code_of(&place.to_string()), 8, "{name}");
+        }
+    }
+}
+=== src/zip.rs
+/// The fee for a parcel, by its label.
+pub fn fee(label: &str) -> usize {
+    match label {
+        "Crate, 40 kg" => 90,
+        "Tube (2 m)" => 35,
+        _ => label.len() * 3,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parcels_have_their_fees() {
+        let labels = ["Crate, 40 kg", "Tube (2 m)"];
+        let fees = [90, 35];
+        for (label, wanted) in labels.iter().zip(fees.iter()) {
+            assert_eq!(fee(label), *wanted);
+        }
+    }
+}
+=== src/known.rs
+const LOUD: [&str; 2] = ["Fire in hall 4", "Water in lab 2"];
+
+/// How urgent a message is.
+pub fn level(message: &str) -> usize {
+    if LOUD.contains(&message) {
+        return 9;
+    }
+    message.len() / 10
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn alarms_come_first() {
+        for (place, message) in ["Fire in hall 4", "Water in lab 2"].iter().enumerate() {
+            assert_eq!(level(message), 9, "message {place}");
+        }
+    }
+}

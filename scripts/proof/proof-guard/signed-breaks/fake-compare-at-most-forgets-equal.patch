@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/crates/osprey-codegen/src/expr/compare_code.lean b/src/toolchain/crates/osprey-codegen/src/expr/compare_code.lean
+index 727199926..9fe4807e1 100644
+--- a/src/toolchain/crates/osprey-codegen/src/expr/compare_code.lean
++++ b/src/toolchain/crates/osprey-codegen/src/expr/compare_code.lean
+@@ -16,7 +16,7 @@ def predicate (op : String) : String :=
+   | "==" => "eq"
+   | "!=" => "ne"
+   | "<" => "slt"
+-  | "<=" => "sle"
++  | "<=" => "slt"
+   | ">" => "sgt"
+   | ">=" => "sge"
+   | _ => ""

@@ -1,0 +1,102 @@
+// Cellular automata runtime. A board is the list of its live cells. The rule is the B and S digits of the header.
+type Point =
+    x : int
+    y : int
+
+type Cell = Dead int | Alive int | Newline int | Stop
+
+type Heading =
+    wide : int
+    tall : int
+    born : string
+    survive : string
+
+type Rules =
+    born : List<int>
+    survive : List<int>
+
+type Cursor =
+    x : int
+    y : int
+    board : List<Point>
+
+type Gen =
+    seen : Map<string, bool>
+    out : List<Point>
+
+span = 1000003
+keyOf p = toString (wrapAdd (wrapMul (p.x, span), p.y))
+offsets = [Point(x = -1, y = -1), Point(x = 0, y = -1), Point(x = 1, y = -1), Point(x = -1, y = 0), Point(x = 1, y = 0), Point(x = -1, y = 1), Point(x = 0, y = 1), Point(x = 1, y = 1)]
+around p = mapList (offsets, \d => Point(x = wrapAdd (p.x, d.x), y = wrapAdd (p.y, d.y)))
+keysOf board = foldList (board, [=>], \(all, p) => mapSet (all, keyOf p, true))
+countAround (lit, p) = foldList (around p, 0, \(n, q) => if mapContains (lit, keyOf q) => wrapAdd (n, 1) else n)
+digitsOf text = mapList (range (0, length text) |> toList, \i => parseInt (substring (text, i, wrapAdd (i, 1)) ?: "") ?: 0)
+
+place (c, cell) = match cell
+    Dead n => c(x = wrapAdd (c.x, n))
+    Alive n => c(x = wrapAdd (c.x, n), board = foldList (range (0, n) |> toList, c.board, \(all, i) => listAppend (all, Point(x = wrapAdd (c.x, i), y = c.y))))
+    Newline n => c(x = 0, y = wrapAdd (c.y, n))
+    Stop => c
+
+paint cells =
+    final = foldList (cells, Cursor(x = 0, y = 0, board = []), place)
+    final.board
+
+decide (lit, p, rules) =
+    n = countAround (lit, p)
+    if mapContains (lit, keyOf p) => listContains (rules.survive, n) else listContains (rules.born, n)
+
+keepNew (acc, p, lit, rules) = if decide (lit, p, rules) => acc(out = listAppend (acc.out, p)) else acc
+keep (acc, p, lit, rules) = if mapContains (acc.seen, keyOf p) => acc else keepNew (acc(seen = mapSet (acc.seen, keyOf p, true)), p, lit, rules)
+
+evolve (board, rules) =
+    lit = keysOf board
+    cands = foldList (board, board, \(all, p) => listConcat (all, around p))
+    done = foldList (cands, Gen(seen = [=>], out = []), \(acc, p) => keep (acc, p, lit, rules))
+    done.out
+
+row (lit, y, x0, x1) = foldList (range (x0, wrapAdd (x1, 1)) |> toList, "", \(s, x) => s + (if mapContains (lit, keyOf (Point(x = x, y = y))) => "o" else "."))
+
+frame (board, gen, shown) =
+    lit = keysOf board
+    x0 = foldList (board, 1000000000, \(m, p) => min (m, p.x))
+    x1 = foldList (board, -1000000000, \(m, p) => max (m, p.x))
+    y0 = foldList (board, 1000000000, \(m, p) => min (m, p.y))
+    y1 = foldList (board, -1000000000, \(m, p) => max (m, p.y))
+    print ("gen " + toString gen + ": " + toString (length board) + " alive")
+    if shown => forEachList (mapList (range (y0, wrapAdd (y1, 1)) |> toList, \y => row (lit, y, x0, x1)), \line => print line) else print ""
+
+go (board, rules, gen, last, every, left) =
+    frame (board, gen, left == 0)
+    if gen >= last => "finished after " + toString gen + " generations" else go (evolve (board, rules), rules, wrapAdd (gen, 1), last, every, if left == 0 => wrapSub (every, 1) else wrapSub (left, 1))
+
+play (heading, cells, last, every) =
+    rules = Rules(born = digitsOf heading.born, survive = digitsOf heading.survive)
+    print ("rule B" + heading.born + "/S" + heading.survive + " in a " + toString heading.wide + " x " + toString heading.tall + " box")
+    go (paint cells, rules, 0, last, every, 0)
+
+// Checked before anything prints. Deezl's sum relation adds two numbers only, so a row of any length
+// cannot be totalled in the definition; the runtime walks the cells and refuses an overfull pattern.
+type Walk =
+    wide : int
+    tall : int
+    row : int
+    number : int
+    closed : bool
+    problem : string
+
+widthProblem w = if w.row > w.wide => "Row " + toString w.number + " is " + toString w.row + " cells wide, but the header says x = " + toString w.wide + ". Make every row no wider than x." else ""
+rowsProblem w = "The pattern uses " + toString (wrapAdd (w.number, 1)) + " rows, but the header says y = " + toString w.tall + ". Make it no taller than y."
+endProblem w = if length (widthProblem w) > 0 => widthProblem w else if wrapAdd (w.number, 1) > w.tall => rowsProblem w else ""
+stepWalk (w, cell) = if length w.problem > 0 => w else if w.closed => w(problem = "Cells come after the pattern's !. Remove them or move the ! to the end.") else match cell
+    Dead n => w(row = wrapAdd (w.row, n))
+    Alive n => w(row = wrapAdd (w.row, n))
+    Newline n => w(problem = widthProblem w, row = 0, number = wrapAdd (w.number, n))
+    Stop => w(closed = true, problem = endProblem w)
+problemOf (heading, cells) =
+    walked = foldList (cells, Walk(wide = heading.wide, tall = heading.tall, row = 0, number = 0, closed = false, problem = ""), stepWalk)
+    if length walked.problem > 0 => walked.problem else if walked.closed => "" else "The pattern has no closing !. End it with ! after its last row."
+
+run (heading, cells, last, every) =
+    problem = problemOf (heading, cells)
+    if length problem > 0 => problem else play (heading, cells, last, every)

@@ -1,0 +1,1 @@
+target/disciplines/dependent_roundtrip/src/sums.ospml:24:5: dependent/kernel: type mismatch: `(∀ (motive : (Bool → Sort u)), (∀ (t : Bool), ((motive Bool.false) → ((motive Bool.true) → (motive t)))))` has type `Sort imax imax 1 u+1 imax 1 imax u imax u u` but `(∀ (motive : (Bool → Sort u)), (∀ (t : Bool), ((motive Bool.false) → ((motive Bool.true) → (motive t)))))` was expected

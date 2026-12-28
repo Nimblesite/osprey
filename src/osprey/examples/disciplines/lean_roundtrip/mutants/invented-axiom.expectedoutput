@@ -1,0 +1,1 @@
+target/disciplines/lean_roundtrip/src/tally.ospml:12:5: leanexport/kernel: `liar` from `invented.ndjson`: `cheat` is an axiom: it is assumed, not proved. Prove it, or remove it. Only Lean's own axioms may be assumed: `propext`, `Quot.sound` and `Classical.choice`.

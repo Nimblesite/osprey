@@ -1,15 +1,33 @@
+/- ⚠️⚠️⚠️ IR PROOF, NOT COUNTED YET ⚠️⚠️⚠️
+
+   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
+   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it
+   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
 /- [IR-LEAN-BOUNDS-PHI] [GC-ARC-PERCEUS] [FAILURE-EXPLICIT]
    Theorems about the LLVM IR the Osprey compiler emits under `--memory=arc` for
    `src/osprey/examples/proof/safety/bounds_and_phi.osp`:
-   1. `safeGet(xs, i)`: in-bounds reads return `Result.Success` (tag `0`) with the
-      exact element; negative and `i ≥ len` indices return `Result.Error` (tag `2`,
-      `IndexOutOfBounds`) without reading out of bounds.
+   1. `safeGet(xs, i)`: FIVE CHOSEN CALLS ONLY. On the list `[10, 20, 30]`, indices `0` and
+      `2` return `Result.Success` (tag `0`) with the element, and `-1` and `3` return
+      `Result.Error` (tag `2`, `IndexOutOfBounds`); index `0` of the empty list does too.
+      No other list or index is covered.
    2. `safeIf(xs, x, cond)`: conditional ARC branch/phi join — on `true`, appends
       and releases the old list exactly once; on `false`, transfers `xs` without
       releasing it (zero leaks, zero UAF on both paths for ALL `xs` and `x`).
    3. `main()`: end-to-end list builder + `safeIf` + `safeGet` returns `10` with
       zero live heap blocks after ARC teardown.
-   4. Universal ledger soundness for all three functions via `LlvmSubset.run_follows_ledger`. -/
+
+   WHAT THIS IS ABOUT: the IR the compiler emits for the programs named above. Not the compiler on other programs,
+   and not the machine code LLVM makes of that IR.
+
+   ASSUMED, NOT PROVED: each runtime call in that IR (`osp_alloc`, `osp_alloc_tagged`, `osp_alloc_tagged_noinit`,
+   `osp_mem_boot`, `osp_prof_boot`, `osp_release`, `osprey_list_append_take`, `osprey_list_builder_new_of`,
+   `osprey_list_builder_push_borrowed`, `osprey_list_builder_seal`, `osprey_list_length`, `osprey_list_try_get`)
+   does what `LlvmSubset` says it does (`LlvmSubset/Runtime.lean` and the files beside it).
+   `_test_gate_runtime-table` tests that description against the C runtime on scripted calls, and is not known to
+   cover every call listed here. No theorem ties the description to the runtime. THE DESCRIPTION IS KNOWN TO BE WRONG in places: it says an allocation always succeeds, and the real `osp_alloc` returns NULL when memory runs out or the size is over 4294967295, after which this IR writes through address 0. So nothing here holds for a run in which an allocation fails.
+
+   TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
+   tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
 import LlvmSubset
 import EmittedBoundsPhiMod
 
@@ -19,9 +37,6 @@ open LlvmSubset
 /-- Initial heap holding one scalar list `xs` at allocation 0. -/
 def oneList (xs : List Val) : St :=
   St.empty.allocated true 0 0 [] (.list xs false false)
-
-theorem oneList_good (xs : List Val) : Good (oneList xs) :=
-  allocBlk_preserves true 0 0 [] (.list xs false false) St.empty 0 _ rfl St.empty_good
 
 /-- Observable `Result<int, IndexOutOfBounds>`: `(tag, value, hasErrorObj)`. -/
 structure GetSeen where
@@ -45,27 +60,25 @@ def observeGet (xs : List Val) (i : Int) : Option GetSeen :=
 
 def sampleList : List Val := [.int 10, .int 20, .int 30]
 
+-- WEAK: it only repeats the code.
 theorem safeGet_in_bounds_first :
     observeGet sampleList 0 = some ⟨some (.int 0), some (.int 10), false⟩ := by kernel_rfl
 
+-- WEAK: it only repeats the code.
 theorem safeGet_in_bounds_last :
     observeGet sampleList 2 = some ⟨some (.int 0), some (.int 30), false⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem safeGet_oob_negative :
     observeGet sampleList (-1) = some ⟨some (.int 2), some (.int 0), true⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem safeGet_oob_at_len :
     observeGet sampleList 3 = some ⟨some (.int 2), some (.int 0), true⟩ := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 theorem safeGet_oob_empty :
     observeGet [] 0 = some ⟨some (.int 2), some (.int 0), true⟩ := by kernel_rfl
-
-theorem safeGet_ledger (xs : List Val) (i : Int) (r : St) (v : Val)
-    (done : runFn EmittedBoundsPhiMod.module 8 EmittedBoundsPhiMod.«safeGet(ptr,i64)»
-        [.ptr 0 0, .int i] (oneList xs) = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedBoundsPhiMod.module 8 EmittedBoundsPhiMod.«safeGet(ptr,i64)»
-    [.ptr 0 0, .int i] (oneList xs) r v (oneList_good xs) done
 
 /-! ### 2. `safeIf` (conditional ARC phi join) -/
 
@@ -97,13 +110,6 @@ theorem safeIf_both_branches (xs : List Val) (x : Int) (cond : Bool) :
            [(.list xs false false, 1)], 0⟩) := by
   cases cond <;> kernel_rfl
 
-theorem safeIf_ledger (xs : List Val) (x : Int) (cond : Bool) (r : St) (v : Val)
-    (done : runFn EmittedBoundsPhiMod.module 16 EmittedBoundsPhiMod.«safeIf(ptr,i64,i1)»
-        [.ptr 0 0, .int x, .int (if cond then 1 else 0)] (oneList xs) = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedBoundsPhiMod.module 16 EmittedBoundsPhiMod.«safeIf(ptr,i64,i1)»
-    [.ptr 0 0, .int x, .int (if cond then 1 else 0)] (oneList xs) r v (oneList_good xs) done
-
 /-! ### 3. `main()` (end-to-end list builder + `safeIf` + `safeGet` + ARC teardown) -/
 
 def observeMain : Except Fault (Val × Nat) :=
@@ -118,11 +124,5 @@ set_option maxHeartbeats 8000000 in
 theorem main_runs_clean :
     observeMain = .ok (.int 10, 0) := by
   kernel_rfl
-
-theorem main_ledger (r : St) (v : Val)
-    (done : runFn EmittedBoundsPhiMod.module 64 EmittedBoundsPhiMod.«main()» [] St.empty = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedBoundsPhiMod.module 64 EmittedBoundsPhiMod.«main()»
-    [] St.empty r v St.empty_good done
 
 end EmittedBoundsAndPhi

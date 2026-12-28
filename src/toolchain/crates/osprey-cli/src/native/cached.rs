@@ -1,6 +1,7 @@
 //! Cache by lowering mode, retaining each runtime's own link.
 //! Implements [TESTING-NATIVE-CACHE].
-use super::{compile_ir, ir_driver, run_build_step, NativeOptions};
+use super::lowering::{lower, OBJECT_ONLY};
+use super::{compile_ir, NativeOptions};
 use crate::executable_cache::{codegen_cache_path, is_nonempty_file, publish_cached_artifact};
 use crate::project::CompilationInput;
 use std::path::{Path, PathBuf};
@@ -48,9 +49,7 @@ pub(super) fn object(
     let object = cached.with_extension("o");
     if !is_nonempty_file(&object) {
         let staging = staging(&object);
-        let mut command = ir_driver(ll, &staging, options);
-        let _ = command.arg("-c");
-        if let Err(code) = run_build_step(command, ll) {
+        if let Err(code) = lower(ll, &staging, options, &[OBJECT_ONLY.to_string()]) {
             drop(std::fs::remove_file(&staging));
             return Err(code);
         }

@@ -7,6 +7,17 @@ arithmetic built-ins abort `Arith` instead.
 Built-ins are shared by both language flavors. Examples use the Default
 surface unless an ML example clarifies different call syntax.
 
+## Built-ins as Values — [BUILTIN-VALUES]
+
+A built-in function is a function value. `let say = print` means `let say = |x| => print(x)`, in every flavor, so a built-in works wherever a declared function does: under another name, in a module's `let`, reassigned, handed to a function, returned from one, or held in a record or a list. A call that reaches it that way gives the direct call's answer, effects, faults and sandbox refusals.
+
+- **A plain second name is the built-in itself.** Each use of an unannotated, immutable `let` that only names a built-in, or names such a name again, is a use of the built-in. So `let bigger = max` takes two `int`s in one call and two `float`s in the next, and a lazy `map` under another name stays one pipeline.
+- **Any other binding is a value of one type.** That covers `mut`, an annotated `let`, a parameter, a field and an element.
+- **A program's own binding wins.** A parameter or a local with the name of a built-in, or of a second name, hides it inside its scope and nowhere else.
+- **Some built-ins need what is written in their own call.** `spawnProcess`, `spawnArgv` and `httpListen` take a callback that must be shown to end ([ERR-FIBER](../language/0011-LightweightFibersAndConcurrency.md#fibers-and-c-callbacks-err-fiber)), and `expectAll` and `checkAll` read their list literal ([TESTING-ASSERT-ALL](../language/0027-TestingFramework.md#grouped-assertions--testing-assert-all)). They work under a second name and are refused as any other value. `signalDependencies` and `signalSnapshot` report `<unknown>` for a callback they receive through a function.
+
+`await` is a keyword, not a built-in function.
+
 ## Basic I/O Functions
 
 ### `print(value: printable) -> Unit` — [BUILTIN-PRINT]
@@ -59,10 +70,12 @@ print true
 Reads one line from standard input (without its trailing newline) and returns
 `Some { value: line }`. End-of-file ends a line just as a newline does; at
 end-of-file with nothing read, including when stdin is closed or not connected,
-the result is `None`, so an empty line and no input never look alike. Each line arrives as `Some`, and `None` means end of input only ([`input_lines_then_none`, `input_none_only_at_eof`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)). Elapsed silence is not
+the result is `None`, so an empty line and no input never look alike. Each line arrives as `Some`, and `None` means end of input only. Elapsed silence is not
 end-of-file: a producer that is connected but has not written yet is waited for,
 so a slow writer's line still arrives whole. A launcher that cannot supply input
-must close the child's standard input. Parse the line with
+must close the child's standard input. `input` takes the line and its newline and
+nothing behind them, so a key read or a child process that follows gets the rest.
+Parse the line with
 `parseInt`/`parseFloat` when a number is wanted.
 
 ```osprey
@@ -83,6 +96,8 @@ n =
                 Error _ => 0
         None => 0
 ```
+
+**[BUILTIN-INPUT-PIECES]** Reading a line from a file, or from a pipe on Linux, takes a few system calls and not one for each byte. A terminal, and a pipe on other systems, is still read byte by byte, because bytes read too far could not be given back.
 
 ### `args() -> List<string>` — [BUILTIN-PROCESS-ARGS]
 Returns the program's command-line arguments in order, without the program
@@ -138,7 +153,7 @@ The numeric builtins are inside the arithmetic totality guarantee: none may trap
 ### `abs(n: T) -> T`, where `T` is any numeric type — [BUILTIN-ABS]
 Returns the absolute value with the input's numeric type. Because the most negative value of a signed type has no positive counterpart, `abs(-9223372036854775808)` and `abs` of `int8` `-128` abort `Overflow`; it never wraps. On an unsigned type `abs` is the identity. A constant integer argument other than the minimum is total.
 
-For a float, `abs` clears the sign: `abs(-0.0)` is positive zero, either infinity becomes positive infinity, and NaN remains NaN. This overload is total and never aborts. Both overloads remain usable through function values, including aliases, callbacks and returned or stored functions. Numeric overload inference follows the existing arithmetic rule: a helper or alias with an unresolved numeric type retains one overload selected by its uses; separate builtin uses can select different numeric types. Nonnumeric arguments and Result wrappers are rejected. See [FLOAT-IEEE-RESULTS](../language/0037-ArithmeticEffects.md#floating-point-results--float-ieee-results).
+For a float, `abs` clears the sign: `abs(-0.0)` is positive zero, either infinity becomes positive infinity, and NaN remains NaN. This overload is total and never aborts. Both overloads remain usable through function values, including aliases, callbacks and returned or stored functions. Numeric overload inference follows the existing arithmetic rule: a helper with an unresolved numeric type retains one overload selected by its uses; separate builtin uses, also through a plain second name ([BUILTIN-VALUES]), can select different numeric types. Nonnumeric arguments and Result wrappers are rejected. See [FLOAT-IEEE-RESULTS](../language/0037-ArithmeticEffects.md#floating-point-results--float-ieee-results).
 
 ### `intDiv(a: T, b: T) -> T`, where `T` is any integer type — [BUILTIN-INTDIV]
 Truncates toward zero at the operand type. A zero divisor aborts `DivideByZero` and the most negative signed value divided by `-1` (`intDiv(-128, -1)` at `int8`) aborts `Overflow`. A literal divisor other than `0` and `-1` is total, so `half` below needs no `try`; a caller of `ratio` writes `try ratio(a, b)`. The `/` operator instead returns `float`.
@@ -190,7 +205,7 @@ longest = foldList (lengths, 0, max)
 
 A NaN is never dropped, so a NaN anywhere in a fold of `min` or `max` reaches the result. This is the rule WebAssembly's `f64.min` and `f64.max` already follow, so native and wasm32 results are bit-identical. See [FLOAT-IEEE-RESULTS](../language/0037-ArithmeticEffects.md#floating-point-results--float-ieee-results).
 
-**[BUILTIN-MIN-MAX-TYPE]** Both arguments have the same numeric type and the result has that type. Mixing `int` and `float`, or two integer widths, is a compile error that names both types; convert one argument first ([BUILTIN-CONVERT-INT], [BUILTIN-CONVERT-FLOAT]). Non-numeric arguments and `Result` wrappers are rejected. Overload inference follows `abs` ([BUILTIN-ABS]): a helper or alias with an unresolved numeric type keeps one overload chosen by its uses.
+**[BUILTIN-MIN-MAX-TYPE]** Both arguments have the same numeric type and the result has that type. Mixing `int` and `float`, or two integer widths, is a compile error that names both types; convert one argument first ([BUILTIN-CONVERT-INT], [BUILTIN-CONVERT-FLOAT]). Non-numeric arguments and `Result` wrappers are rejected. Overload inference follows `abs` ([BUILTIN-ABS]): a helper with an unresolved numeric type keeps one overload chosen by its uses.
 
 **[BUILTIN-MIN-MAX-VALUE]** Each is a function value: it may be aliased, stored, returned and passed as a callback, as in `foldList(xs, first, max)`. Both are pure, so a GPU kernel may call or name them, and the device result equals the host result for every input, NaN and signed zeros included.
 
@@ -596,7 +611,7 @@ contains a function, a runtime handle (a fiber, a channel, an HTTP or file
 handle, a GPU buffer) or `any` is a compile error. A function's
 equality is not decided, and a handle names an external resource, so neither
 has contents to compare. As with `==`, a generic caller carries the
-requirement to each call site, which is checked at its own type. On a `Result` it is true exactly when the two values are equal, and a `Success` never equals a `Error` ([`seqRes_sound`, `seqRes_refl`, `seqRes_success_failure`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)).
+requirement to each call site, which is checked at its own type. On a `Result` it is true exactly when the two values are equal, and a `Success` never equals a `Error`.
 
 ```osprey
 type Route = { tab: string, depth: int }
@@ -799,6 +814,8 @@ Extracts bytes in `[start, end)`. Returns `Error` if
 operation a decoder walks with, so a bound inside a UTF-8 character yields part of
 that character.
 
+**[BUILTIN-STRING-FUSED]** `match` and `?:` directly over `substring` or `replace` build no `Result`: the program tests the runtime's answer, and the text goes straight to the `Success` arm.
+
 #### `take(s: string, n: int) -> string` — [BUILTIN-STRING-TAKE]
 Returns the first `n` bytes. If `n <= 0`, returns `""`; if
 `n >= length(s)`, returns `s`. A count that falls inside a UTF-8 character
@@ -853,7 +870,7 @@ Replaces every occurrence of `needle` with `replacement`. Returns `Error` if
 
 #### `repeat(s: string, n: int) -> Result<string, string>` — [BUILTIN-STRING-REPEAT]
 Concatenates `s` with itself `n` times. Returns `Error` if `n < 0`.
-`repeat(s, 0)` is `Success { value: "" }` ([`repeat_zero_is_empty`, `repeat_negative_fails`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)).
+`repeat(s, 0)` is `Success { value: "" }`.
 
 #### `reverse(s: string) -> string` — [BUILTIN-STRING-REVERSE]
 Reverses byte order.
@@ -907,7 +924,7 @@ those sources as empty and truncates or overruns their contents.
 
 File reads and HTTP response bodies store each byte in one byte of memory. `listDrop` shares the buffer. Joining two packed lists copies both spans in bulk, and `structuralEquals` compares their bytes. Appending or prepending an integer widens the result so it can hold values outside 0 to 255.
 
-Reads at most `count` bytes of the file at `path`, starting at byte `offset`, as a list of integers from 0 to 255. It reads binary, so NUL is an ordinary byte; `readFile` returns text and a string ends at its first NUL. The list is shorter than `count` only because the file ended, and an `offset` at or past the end is an empty list. A negative `offset` or `count`, a file that can't be opened and a failed read are each a `Error` naming the reason; none of them yields a shorter list. `--no-fs` refuses it.
+Reads at most `count` bytes of the file at `path`, starting at byte `offset`, as a list of integers from 0 to 255. It reads binary, so NUL is an ordinary byte; `readFile` returns text and a string ends at its first NUL. The list is shorter than `count` only because the file ended, and an `offset` at or past the end is an empty list. A pipe, such as `/dev/stdin` when another program sends the input, can be read from `offset` 0 only. A negative `offset` or `count`, a file that can't be opened and a failed read are each a `Error` naming the reason; none of them yields a shorter list. `--no-fs` refuses it.
 
 ```osprey
 match readFileBytes("model.gguf", 0, 4) {
@@ -979,9 +996,9 @@ match fileMode("run.sh") {
 }
 ```
 
-#### The host rules are proved — [BUILTIN-FILE-RULES]
+#### The host rules — [BUILTIN-FILE-RULES]
 
-Three pure decisions behind these builtins live once in `host_rules.h`: the Windows mode bits above, which errno means "absent" (exactly `ENOENT` and `ENOTDIR`, so the removals are idempotent), and the `secureRandomBytes` count check (0 to 65536; negatives refused). The gate `make _test_gate_host-rules-ir-lean` ([IR-LEAN-HOST-RULES]) proves their compiled LLVM IR in Lean's kernel, replays its theorems in Osprey's proof kernel (all but the two negative-count ones, an engine limitation) and requires four IR mutants to lose their theorems.
+Three pure decisions behind these builtins live once in `host_rules.h`: the Windows mode bits above, which errno means "absent" (exactly `ENOENT` and `ENOTDIR`, so the removals are idempotent), and the `secureRandomBytes` count check (0 to 65536; negatives refused). Tests check all three.
 
 ### `linkCount(path: string) -> Result<int, string>` — [BUILTIN-FILE-LINKS]
 
@@ -1081,6 +1098,10 @@ let result = spawnProcess("echo 'Hello'", processEventHandler)
 
 The callback may be any function value, including a lambda that captures its surroundings. A named function is passed as its code pointer; any other function value is passed as its closure, and the runtime calls the closure with its environment. The closure stays alive until `cleanupProcess` releases the handle, because the monitor thread may still call it. Before this, a lambda passed here was called as if it were plain code and the program crashed.
 
+### Effects in a process callback — [BUILTIN-PROCESS-EFFECTS]
+
+The callback runs on the process's own monitor thread, and the handlers around the `spawnProcess` or `spawnArgv` call answer the value operations it performs, as they do for a fiber. They stay alive for the callback after the scope that installed them has ended. Control operations and `div` are refused at compile time ([ERR-FIBER](../language/0011-LightweightFibersAndConcurrency.md#fibers-and-c-callbacks-err-fiber)). A spawn that has no memory left for the handlers is an `Error`. Issue [#932](https://github.com/Nimblesite/osprey/issues/932).
+
 ### `awaitProcess(processId: int) -> int`
 Waits for process completion and returns the termination status under
 [BUILTIN-PROCESS-STATUS]: the exit code (`0` to `255`) for a normal exit, `-N`
@@ -1106,17 +1127,18 @@ A normal exit and death by signal never share a number. Issue
   `runStatus: process 3: ended by signal 11 (SIGSEGV)`). It never maps signals
   to `128 + N`. `runSignal(handle) -> Result<int, string>` returns `Success(0)`
   for a normal exit, `Success(N)` when signal `N` ended the run, and `Error`
-  for a dead or unknown handle.
+  for a dead or unknown handle. When the host has reaped the program already, as
+  it does where `SIGCHLD` is ignored, how it ended is lost, so `runArgv` itself
+  returns `Error` and there is no handle.
 - **Windows.** Windows has no POSIX signals: normal exit codes are reported as
   is, `runSignal` returns `Success(0)`, and a process ended by `killProcess`
   reports `-9`.
-- **Proof.** The three status rules (`osp_process_exit_status`,
+- **Rules.** The three status rules (`osp_process_exit_status`,
   `osp_capture_status_outcome`, `osp_capture_signal_outcome`) are pure C
-  functions in `process_rules.h`. [IR-LEAN-PROCESS-RULES] proves their compiled
-  LLVM IR in Osprey's proof kernel across gc, arc and wasm32: a normal exit
-  returns its code, a signal death returns `-N` (and `-2` from `runStatus`,
-  disjoint from `0..255`), a dead handle is refused, and `runSignal` never
-  returns a negative signal.
+  functions in `process_rules.h`: a normal exit returns its code, a signal
+  death returns `-N` (and `-2` from `runStatus`, disjoint from `0..255`), a
+  dead handle is refused, and `runSignal` never returns a negative signal.
+  Tests of the process builtins cover them.
 
 ### `cleanupProcess(processId: int) -> Unit` — [BUILTIN-PROCESS-RELEASE]
 
@@ -1125,8 +1147,6 @@ Releases a handle and everything the runtime holds for it. A process that is sti
 `awaitProcess` may be called any number of times, from any number of threads or fibers, and each call returns the same status. A release that races an `awaitProcess` never frees the process record while the await is reading it: the last of them to finish frees it. Called from the process's own event callback, `cleanupProcess` does nothing and `awaitProcess` returns `-1`, because the monitor running the callback cannot wait for itself.
 
 Before this, releasing a running process freed its record while the monitor still read it (a use-after-free that AddressSanitizer reports), and a second `awaitProcess` joined an already-joined thread.
-
-[IR-LEAN-PROCESS-RULES] proves the free rule on its compiled LLVM IR: the record is freed only by the last use after the release, never while it is in the table and never while an await holds it.
 
 ### `killProcess(processId: int) -> Result<Unit, string>` — [BUILTIN-PROCESS-KILL]
 
@@ -1157,7 +1177,7 @@ match spawnProcess("sleep 60", onEvent) {
 - **Leftovers.** When the shell exits, anything it left running in its group or job is ended before the runtime collects the shell's status. A process tree never outlives its shell, so `spawnProcess("server &", ...)` does not leave a server behind. A descendant that left the group on purpose, with `setsid` for example, is a daemon and keeps running after a natural exit; `killProcess`, `cleanupProcess` and the parent's death end it under [BUILTIN-PROCESS-TREE].
 - **Foreground.** Because the child leads its own process group, it is not in the terminal's foreground job. A Ctrl-C at the terminal reaches the Osprey program but not its children, and a child that reads from the terminal is stopped. Pass input through a file or a pipe in the command instead.
 - **Targets.** Like the other process builtins, `killProcess` is rejected at compile time on WebAssembly, iOS and Android, and by `--sandbox`.
-- **Proof.** The two decisions the runtime makes, what a kill returns and whether a handle is still live, are pure C functions in `process_rules.h`. [IR-LEAN-PROCESS-RULES] proves their compiled LLVM IR in Osprey's proof kernel (`make _test_gate_process-rules-ir-lean`). A dead handle is refused for every combination of flags, only a refused kill of a running tree is `-2`, and a released handle stays dead after a later handle reuses its slot.
+- **Rules.** What a kill returns and whether a handle is still live are pure C functions in `process_rules.h`. A dead handle is refused whatever its flags, only a refused kill of a running tree is `-2`, and a released handle stays dead after a later handle reuses its slot. Tests of the process builtins cover them.
 
 ### Descendants in new sessions — [BUILTIN-PROCESS-TREE]
 
@@ -1174,7 +1194,7 @@ A child of `spawnProcess` or `runArgv` never outlives the Osprey program that st
 
 - **POSIX.** The first child starts a watchdog: a `/bin/sh` that init adopts, in its own process group, ignoring the terminal's signals. It reads from a socket whose other end only the Osprey program holds; no child inherits that end. Each child leads its own process group and is registered with the watchdog until it is reaped. When the program ends for any reason, the kernel closes its end of the socket, the watchdog reads end of file and sends `SIGKILL` to every group still registered. A watchdog killed from outside is replaced on the next spawn, and the replacement is told every live group again. If no watchdog can be started, the spawn fails with an `Error` and the child is ended at once rather than left unguarded.
 - **Windows.** Each child runs in its own Job Object with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`. The child starts suspended and joins the job before it runs. When the program ends, Windows closes the job handle and ends every process in the job.
-- **Proof.** The watchdog's two decisions are pure C functions in `process_rules.h`, proved on their compiled LLVM IR by [IR-LEAN-PROCESS-RULES]: a watchdog is replaced only when there is none or its peer is gone, never while it lives (replacing a live one would end every child), and a full table of 4096 groups refuses another.
+- **Rules.** The watchdog's two decisions are pure C functions in `process_rules.h`: a watchdog is replaced only when there is none or its peer is gone, never while it lives (replacing a live one would end every child), and a full table of 4096 groups refuses another. Tests of the process builtins cover them.
 - **`runArgv`.** The program's tree also ends when the program exits: anything it left running is ended before `runArgv` returns, on both platforms.
 - **Tests.** `children_die_with_their_killed_parent` (`src/toolchain/crates/osprey-cli/tests/fiber_suite/children_die_with_parent.rs`) compiles a program that starts a shell with a `sleep` grandchild through each of `spawnProcess` and `runArgv`, under GC and ARC, kills the program with `SIGKILL` and `SIGTERM`, and requires the shell and the sleeper gone within one second. The C suites cover leftovers after a natural exit, release of a running tree, and the job's kill-on-close limit on Windows.
 
@@ -1265,7 +1285,9 @@ jsonFree(document: int) -> Result<int, string>
 `jsonParse` returns a positive opaque document handle. Paths use dotted object
 keys and bracketed array indices, such as `user.items[0].name`; `""` addresses
 the root. `jsonGet` converts a string, number, boolean, or null scalar to a
-string and returns `Error` for an invalid path, handle, array, or object.
+string. Its `Error` says which failure it is: `no such key in the document`,
+`the value is an object or an array` or `invalid document handle`. A value that
+is there but cannot be copied ends the run ([MEM-REFUSED-STOP]).
 `jsonLength` returns an array length or object member count, or `Error`
 for an invalid path, handle, or scalar. A successful handle must be released
 once with `jsonFree`; an invalid handle or double free returns `Error`.
@@ -1456,7 +1478,11 @@ The record is a prelude unit of its own, attached beside every list read. A prog
 
 A string list bound to a name — the result of `lines`, `words` or `split` — is settled into the runtime representation once, at the binding, so every `listGet` on the bound name is a constant-time read and never a copy of the list.
 
-A loop that reads a list defined before it remembers the 32-element chunk it last read, so reading neighbouring elements does not look the chunk up again (#617).
+A loop that reads a list defined before it remembers the 32-element chunk it last read, so reading neighbouring elements does not look the chunk up again (#617). A list of bytes read from a file is one chunk.
+
+**[BUILTIN-LIST-CONSTANT]** A function that reads a file-scope list of integer literals by name (`primes[i]` where `primes = [2, 3, 5]`) reads it from a table in the program's read-only data: one bounds check and one load. The table uses the narrowest of 8, 16, 32 or 64 bits that holds every element. A `mut` binding, or a local of the same name, is read as any other list.
+
+**[BUILTIN-LIST-SHORT-TAIL]** A list built one element at a time starts with room for 4 elements, and the room doubles as it fills up to the 32 of a full chunk, so a short list takes little memory.
 In ownership mode, a function that also recurses outside tail position uses ordinary list reads to keep cursor scratch space out of each recursive stack frame ([OPT-TAIL-SHORT-CIRCUIT]).
 
 #### `listPrepend(list: List<T>, value: T) -> List<T>` — [BUILTIN-LIST-PREPEND]
@@ -1521,7 +1547,10 @@ listSortBy(evidence, fn(x, y) => order(x.title, y.title))
 ### `Map<string, V>` — [BUILTIN-MAP]
 
 `Map()` and map literals create string-keyed maps. Map iteration order is
-unspecified.
+unspecified. The runtime walks a map in the order its keys were first added,
+because the Dart flavor needs it
+([FLAVOR-DART-CORE](../language/0057-DartFlavorSyntax.md)); other code must not
+rely on it.
 
 #### `mapGet(map: Map<string, V>, key: string) -> Result<V, string>` — [BUILTIN-MAP-GET]
 Equivalent to `map[key]`. A missing key returns `Error`.

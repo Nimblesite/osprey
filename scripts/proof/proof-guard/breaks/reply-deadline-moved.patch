@@ -1,0 +1,9 @@
+--- a/src/toolchain/compiler/runtime/http_server_response.c
++++ b/src/toolchain/compiler/runtime/http_server_response.c
+@@ -76,5 +76,5 @@ static const char *const read_status_names[] = {
+ 
+ static int64_t write_time_left(uint64_t started) {
+-  return osp_wait_window_left((int64_t)started, (int64_t)HTTP_RESPONSE_CLOCK(), HTTP_WRITE_TIMEOUT_MS);
++  return osp_wait_window_left((int64_t)started, (int64_t)HTTP_RESPONSE_CLOCK(), HTTP_WRITE_TIMEOUT_MS + 1000);
+ }
+ 

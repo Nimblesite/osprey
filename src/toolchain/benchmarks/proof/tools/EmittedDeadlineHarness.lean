@@ -159,7 +159,7 @@ def makeArmedState (armed ticksLeft commitRet expiredFlag envX : Int) : St :=
   }
   let ctx : Blk := { live := true, heap := false, size := 56, layout := 0, cells := [(0, .int 0)], obj := .raw }
   let env : Blk := { live := true, heap := false, size := 16, layout := 0, cells := [(0, .int 0), (8, .int envX)], obj := .raw }
-  { mem := [probe, ctx, env], log := [(2, .alloc 2), (1, .alloc 1), (0, .alloc 0)] }
+  { St.empty with mem := [probe, ctx, env], log := [(2, .alloc 2), (1, .alloc 1), (0, .alloc 0)] }
 
 /-- A thread running an uncommitted timed fiber: the armed flag is set. -/
 def makeState (ticksLeft commitRet expiredFlag envX : Int) : St :=
@@ -204,11 +204,18 @@ def deadlineCall : CallFn := fun index args =>
     pure (.int 777)
   else fault .noFunction
 
-def runEmitted (steps : Nat) (fnIdx : Nat) (args : List Val) (st : St) : Except Fault (Val × St) :=
+/-- Run function `fnIdx` of the module for at most `steps` blocks, answering its calls with `calls`. -/
+def runWith (calls : CallFn) (steps fnIdx : Nat) (args : List Val) : M Val :=
   match EmittedDeadlineMod.module.funcs[fnIdx]? with
-  | some ⟨entry :: rest⟩ =>
-    runBlocks deadlineCall 4 ⟨entry :: rest⟩ steps entry (entry.params.zip args) st
-  | _ => .error .noFunction
+  | some ⟨entry :: rest⟩ => runBlocks calls 4 ⟨entry :: rest⟩ steps entry (entry.params.zip args)
+  | _ => fault .noFunction
+
+/-- `@__fiber_thunk_0` calls the emitted `@spin`: that call runs its code. The other calls are the runtime's. -/
+def emittedCall : CallFn := fun index args =>
+  if Nat.beq index EmittedDeadlineMod.«spin» then runWith deadlineCall 32 index args else deadlineCall index args
+
+def runEmitted (steps : Nat) (fnIdx : Nat) (args : List Val) (st : St) : Except Fault (Val × St) :=
+  runWith emittedCall steps fnIdx args st
 
 def liveHeap (st : St) : Nat :=
   (st.mem.filter fun blk => blk.heap && blk.live).length

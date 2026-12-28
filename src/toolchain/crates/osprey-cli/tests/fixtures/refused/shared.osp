@@ -1,0 +1,103 @@
+// [MEM-REFUSED-STOP] Values with more than one owner: held by a handler, a
+// fiber or a channel, or read again after a changed copy was made of them.
+// Ownership has one owner for each value, so it refuses this program.
+
+type Who = { name: string, tags: List<string> }
+
+effect Note {
+    /// The answer to `word`.
+    control tell: fn(string) -> string
+}
+
+fn shown(w: Who) = "${w.name}${toString(w.tags)}"
+
+fn changed(w: Who) = w { tags: listAppend(w.tags, "日") }
+
+fn record(w) = "${shown(changed(w))} ${shown(w)}"
+
+fn items(all) = "${toString(listAppend(all, "new"))} ${toString(listReverse(all))} ${toString(all)}"
+
+fn at(d, key) = mapGet(d, key) ?: "none"
+
+fn dictionary(d) = {
+    let more = mapSet(d, "é", "changed")
+    let less = mapRemove(d, "é")
+    "${at(more, "é")} ${at(less, "é")} ${at(d, "é")} ${toString(mapLength(d))}"
+}
+
+fn asked(word) = "[${perform Note.tell(word)}] [${perform Note.tell("${word}${word}")}]"
+
+fn answered(word) = {
+    handle Note {
+        tell text => resume("${toUpperCase(text)}日")
+    }
+    asked(word)
+}
+
+fn inner() = {
+    handle Note {
+        tell text => resume("in ${perform Note.tell(text)}")
+    }
+    asked("c")
+}
+
+fn nested() = {
+    handle Note {
+        tell text => resume("out ${text}")
+    }
+    inner()
+}
+
+fn abandoned() = {
+    handle Note {
+        tell text => "stopped at ${text}"
+    }
+    asked("first")
+}
+
+fn times(text, n) = repeat(text, n) ?: "no text"
+
+fn crossed() = {
+    let left = spawn "left ${times("é", 3)}"
+    let right = spawn join(["r", "日"], "-")
+    "${await(left)} ${await(right)}"
+}
+
+fn handled() = {
+    let one = spawn answered("a")
+    let two = spawn answered("日")
+    "${await(two)} ${await(one)}"
+}
+
+fn passed(lane) = {
+    send(lane, "one ${toString(1)}")
+    send(lane, "")
+    send(lane, times("日", 3))
+    let first = recv(lane)
+    let second = recv(lane)
+    let third = recv(lane)
+    "${first}|${second}|${third}"
+}
+
+fn channelled() = match Channel(3) {
+    Success { value } => passed(value)
+    Error { message } => "no channel: ${message}"
+}
+
+fn answer(name) = match name {
+    "record read after a change" => record(Who { name: "é", tags: ["a"] })
+    "empty record read after a change" => record(Who { name: "", tags: [] })
+    "list read after a change" => items(["日", "", "b"])
+    "empty list read after a change" => items([])
+    "map read after a change" => dictionary({ "é": "old", "": "b" })
+    "handler" => answered("ab")
+    "handler given no text" => answered("")
+    "handler inside a handler" => nested()
+    "handler that stops" => abandoned()
+    "fibers" => crossed()
+    "fibers with handlers" => handled()
+    "channel" => channelled()
+    _ => "no such case"
+}
+
+print(answer(listGet(args(), 0) ?: ""))

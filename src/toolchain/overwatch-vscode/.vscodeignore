@@ -1,0 +1,15 @@
+# esbuild has put everything the extension runs into out/. What stays in
+# node_modules is the icon font and the licences of what was bundled.
+**
+!package.json
+!README.md
+!LICENSE
+!assets/**
+!bin/**
+!media/**
+!out/**
+!node_modules/@vscode/codicons/package.json
+!node_modules/@vscode/codicons/dist/codicon.css
+!node_modules/@vscode/codicons/dist/codicon.ttf
+!node_modules/**/LICENSE*
+!node_modules/**/License*

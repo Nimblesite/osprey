@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/crates/osprey-types/src/type_rules.lean b/src/toolchain/crates/osprey-types/src/type_rules.lean
+index 1eece4de..2f7a949b 100644
+--- a/src/toolchain/crates/osprey-types/src/type_rules.lean
++++ b/src/toolchain/crates/osprey-types/src/type_rules.lean
+@@ -83,7 +83,7 @@ def varsInto (found : List UInt32) (ty : Ty) : List UInt32 :=
+   | .con _ args => varsEach found args
+   | .fun params ret => varsInto (varsEach found params) ret
+   | .record _ fields => varsFields found fields
+-  | .union _ variants => varsEach found variants
++  | .union _ _ => found
+ termination_by structural ty
+ 
+ def varsEach (found : List UInt32) (types : List Ty) : List UInt32 :=

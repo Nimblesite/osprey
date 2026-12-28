@@ -1,0 +1,4 @@
+ok 1 - the first arm that fits fills what a record leaves open
+ok 2 - an arm that contradicts a known argument is passed over
+1..2
+# tests=2 passed=2 failed=0 skipped=0

@@ -51,6 +51,18 @@ fn function_body(ir: &str, header: &str) -> String {
         .to_string()
 }
 
+/// Assert `body` calls the generated checked operation `function` ([ARITH-CHECKED-MATH]), and that
+/// its definition in `ir` runs `instruction`.
+pub(crate) fn runs_checked(ir: &str, body: &str, function: &str, instruction: &str) {
+    let call = format!("@osp.CheckedMath.{function}(");
+    shows(body, &[&call]);
+    let definition = ir
+        .split("\ndefine ")
+        .find(|text| text.lines().next().is_some_and(|line| line.contains(&call)))
+        .unwrap_or_default();
+    shows(definition, &[instruction]);
+}
+
 /// Assert `text` contains `needle` exactly `n` times.
 fn assert_calls(text: &str, needle: &str, n: usize) {
     assert_eq!(text.matches(needle).count(), n, "{needle} in:\n{text}");
@@ -64,6 +76,10 @@ fn compile_err(src: &str) -> CodegenError {
 
 #[path = "ir_tests/accumulators.rs"]
 mod accumulators;
+#[path = "ir_tests/comparisons.rs"]
+mod comparisons;
+#[path = "ir_tests/constants.rs"]
+mod constants;
 #[path = "ir_tests/fusion.rs"]
 mod fusion;
 #[path = "ir_tests/gpu.rs"]
@@ -88,3 +104,5 @@ mod lowering_5;
 mod lowering_6;
 #[path = "ir_tests/symbolic.rs"]
 mod symbolic;
+#[path = "ir_tests/typed_bindings.rs"]
+mod typed_bindings;

@@ -1,0 +1,8 @@
+# osprey: flavor=python
+# [TYPE-NAMES-ONCE]: one field name with two types let a number be read as a pointer.
+class Point:
+    a: str
+    a: int
+
+p = Point(a=4096)
+print(p.a)

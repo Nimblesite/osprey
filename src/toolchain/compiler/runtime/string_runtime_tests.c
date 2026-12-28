@@ -477,12 +477,15 @@ int main(int argc, char **argv) {
     test_cursor_truncated_in_exact_buffer();
     test_cursor_width_extremes();
     test_cursor_encode_boundaries();
+    test_cursor_utf16_counts();
+    test_cursor_utf16_offsets();
     test_strlen();
     test_float_to_string();
     test_float16_conversion();
     test_float16_spelling_roundtrip();
     test_float32_spelling_roundtrip();
     test_sized_float_strings();
+    test_subnormal_float_strings();
     test_float_to_string_matches_reference();
     test_float32_string_matrix();
     test_float16_string_matrix();

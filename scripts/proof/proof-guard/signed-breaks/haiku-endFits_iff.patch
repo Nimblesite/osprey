@@ -1,0 +1,11 @@
+--- a/src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean
++++ b/src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean
+@@ -34,7 +34,7 @@
+ 
+ /-- Whether the byte after `size` bytes at `offset` is still a 64-bit word. -/
+ def endFits (offset size : UInt64) : Bool :=
+-  offset <= offset + size
++  size <= offset
+ 
+ /-- The byte after `size` bytes at `offset`; meaningful when `endFits`. -/
+ def fieldEnd (offset size : UInt64) : UInt64 :=

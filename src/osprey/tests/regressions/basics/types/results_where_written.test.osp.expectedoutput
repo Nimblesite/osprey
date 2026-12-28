@@ -1,0 +1,6 @@
+ok 1 - a parameter, field or return written as a result takes a bare value
+ok 2 - a written type argument that is a result takes a bare value
+ok 3 - expect compares a bare value as its success
+ok 4 - lists and maps of results grow past every level of the tree
+1..4
+# tests=4 passed=4 failed=0 skipped=0

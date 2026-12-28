@@ -1,0 +1,4 @@
+ok 1 - an empty list or map is of the type each use gives it
+ok 2 - a bare error or success is of the type each use gives it
+1..2
+# tests=2 passed=2 failed=0 skipped=0

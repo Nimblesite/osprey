@@ -30,10 +30,13 @@ fn expand(cg: &mut Codegen, v: Value, owner: &str) -> Result<Value> {
     if crate::collections::is_list_owner(owner) {
         return list(cg, &v);
     }
+    // A record no literal of this function built has its layout from its type alone,
+    // which may say less than all, as that of `Box { it: Error { message } }` does.
+    let ty = v.built_type().or_else(|| v.inferred_type.clone());
     if cg.union_variants(owner).is_none()
-        && let Some((ty, fields)) = cg.record_layout(owner)
+        && let Some(block) = crate::aggregate::record_block(cg, owner, ty.as_ref())
     {
-        return record(cg, &v, owner, &ty, &fields);
+        return record(cg, &v, owner, &block.struct_ty, &block.fields);
     }
     crate::anybox::render_handle(cg, v, false)
 }
@@ -58,10 +61,9 @@ fn record(
     let src = cg.emit_reg(format!("bitcast i8* {} to {ty}*", v.operand));
     let mut args = Vec::with_capacity(fields.len());
     for (i, (name, lty)) in fields.iter().enumerate() {
-        let inferred = crate::aggregate::field_type(cg, v, owner, name);
         let loaded = crate::aggregate::load_record_field(cg, owner, ty, &src, i, *lty);
         let field = Value::new(loaded, *lty);
-        let field = crate::aggregate::restore_field(cg, field, owner, name, inferred.as_ref());
+        let field = crate::aggregate::read_field(cg, v, field, owner, name);
         args.push(format!("i8* {}", nested(cg, field)?.operand));
     }
     let names: Vec<&String> = fields.iter().map(|(name, _)| name).collect();

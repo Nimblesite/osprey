@@ -11,24 +11,48 @@ static _Thread_local uint8_t osp_fiber_poll_armed;
 
 uint8_t *osp_fiber_poll_armed_ptr(void) { return &osp_fiber_poll_armed; }
 
-static inline void enter_fiber(Fiber *f) {
-  thread_fiber = f;
-  osp_fiber_poll_armed = f && f->timed && !f->committed;
+// Whether a deadline can end what `f` runs now.
+static inline bool fiber_can_expire(const Fiber *f) {
+  return f && osp_deadline_can_expire(f->timed, f->committed, f->shields);
 }
 
-static inline bool fiber_expired_fast(Fiber *f) {
-  return f && f->timed && !f->committed && f->expired;
+static inline void enter_fiber(Fiber *f) {
+  thread_fiber = f;
+  osp_fiber_poll_armed = fiber_can_expire(f);
+}
+
+Fiber *fiber_current(void) { return thread_fiber; }
+
+void fiber_continue_as(Fiber *fiber) { enter_fiber(fiber); }
+
+void fiber_shield_enter(void) {
+  Fiber *f = thread_fiber;
+  if (!f) return;
+  f->shields = osp_deadline_shields_after_enter(f->shields);
+  osp_fiber_poll_armed = fiber_can_expire(f);
+}
+
+void fiber_shield_leave(void) {
+  Fiber *f = thread_fiber;
+  if (!f) return;
+  f->shields = osp_deadline_shields_after_leave(f->shields);
+  osp_fiber_poll_armed = fiber_can_expire(f);
+}
+
+// Asked without reading the clock.
+static inline bool fiber_expired_fast(const Fiber *f) {
+  return f && osp_deadline_is_over(fiber_can_expire(f), f->expired, false);
 }
 
 static inline bool fiber_is_expired(Fiber *f) {
-  return f && fiber_state_reached(f->timed, f->committed, &f->expired, f->cutoff) != 0;
+  return f && fiber_state_reached(fiber_can_expire(f), &f->expired, f->cutoff) != 0;
 }
 
 static inline bool fiber_deadline_expired_fast(void) { return fiber_expired_fast(thread_fiber); }
 
 static int64_t deadline_remaining(void) {
   Fiber *f = thread_fiber;
-  return f ? fiber_state_remaining_ms(f->timed, f->committed, &f->expired, f->cutoff) : -1;
+  return f ? fiber_state_remaining_ms(fiber_can_expire(f), &f->expired, f->cutoff) : -1;
 }
 
 int64_t fiber_deadline_reached(void) { return fiber_is_expired(thread_fiber) ? 1 : 0; }

@@ -1,0 +1,33 @@
+# osprey: flavor=python
+# [ERR-FIBER] An arm that a spawned fiber reaches may not abort, exactly as
+# in Default.
+@effect
+class Ask:
+    def ask(n: int) -> int: ...
+
+
+@effect
+class Bail:
+    @control
+    def stop(why: str) -> int: ...
+
+
+@handler(Bail)
+class bailed:
+    def stop(why):
+        print(why)
+
+
+@handler(Ask)
+class answer:
+    def ask(n):
+        return perform(Bail.stop("big")) if n > 5 else n
+
+
+def asked():
+    return await_fiber(spawn(lambda: perform(Ask.ask(9))))
+
+
+with bailed:
+    with answer:
+        print(asked())

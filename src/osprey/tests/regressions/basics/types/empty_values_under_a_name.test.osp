@@ -1,0 +1,70 @@
+// [TYPE-GENERICS-EMPTY] An empty list or map, or a bare `Error`, under a name
+// says nothing of what it could have held: each use says it, and no use changes
+// the name for the next (#942).
+
+type Person = { name: string, age: int }
+type Shape = Dot | Circle { radius: float }
+type Crate<T> = { items: List<T>, by: Map<string, T> }
+
+let words = []
+let table = Map()
+let failed = Error { message: "failed" }
+
+fn made() = []
+fn madeMap() = Map()
+fn item(xs, k) = match listGet(xs, k) {
+    Success { value } => "${value}"
+    Error { message: _ } => "missing"
+}
+fn shape(s) = match s {
+    Dot => "dot"
+    Circle { radius } => "circle ${radius}"
+}
+fn reason(r) = match r {
+    Success { value } => value + ""
+    Error { message } => message
+}
+fn or(found, fallback) = match found {
+    Success { value } => value
+    Error { message: _ } => fallback
+}
+fn whole(x) -> Result<int, string> = Success { value: x }
+
+test("an empty list or map is of the type each use gives it", fn() => {
+        check("union", "dot circle 1.5", "${shape(listGet(words, 0) ?: Dot)} ${shape(listGet(words, 0) ?: Circle { radius: 1.5 })}")
+        check("nested empty list", "[] [[]] [[], [1]]", "${listGet(words, 0) ?: []} ${listAppend(words, [])} ${listAppend(listAppend(words, []), [1])}")
+        check("result", "[Success(1)] Success(2)", "${listAppend(words, whole(1))} ${listGet(words, 0) ?: whole(2)}")
+        let grown = listAppend(words, "x")
+        let more = listAppend(words, 7)
+        check("the name stays empty", "[] 0 [\"x\"] [7]", "${words} ${listLength(words)} ${grown} ${more}")
+        let table2 = mapSet(table, "k", 1.5)
+        check("map stays empty", "0 1 1.5 gone", "${mapLength(table)} ${mapLength(table2)} ${mapGet(table2, "k") ?: 0.0} ${mapGet(table, "k") ?: "gone"}")
+        let read = fn(k) => listGet(words, k) ?: "captured"
+        let count = fn(k) => listGet(words, k) ?: 9
+        check("closure", "captured 9", "${read(0)} ${count(0)}")
+        let a = Crate { items: words, by: table }
+        let b = Crate { items: listAppend(a.items, 4), by: mapSet(a.by, "z", 5) }
+        let c = Crate { items: words, by: table }
+        check("field", "0 [4] 5 none", "${listLength(a.items)} ${b.items} ${mapGet(b.by, "z") ?: 0} ${listGet(c.items, 0) ?: "none"}")
+        check("fiber", "sent 3", "${await(spawn (listGet(words, 0) ?: "sent"))} ${await(spawn (listGet(words, 0) ?: 3))}")
+        check("returned", "t 5 [1.5] 0", "${listGet(made(), 0) ?: "t"} ${listGet(made(), 0) ?: 5} ${listAppend(made(), 1.5)} ${mapLength(madeMap())}")
+        check("returned map", "m 6", "${mapGet(madeMap(), "a") ?: "m"} ${mapGet(madeMap(), "a") ?: 6}")
+        let ann = or(listGet(words, 0), Person { name: "A", age: 1 })
+        check("through a function", "7 2.5 t true [1] A Success(1)", "${or(listGet(words, 0), 7)} ${or(listGet(words, 0), 2.5)} ${or(listGet(words, 0), "t")} ${or(listGet(words, 0), true)} ${or(listGet(words, 0), [1])} ${ann.name} ${or(listGet(words, 0), whole(1))}")
+        check("a map through a function", "7 2.5 t dot", "${or(mapGet(table, "k"), 7)} ${or(mapGet(table, "k"), 2.5)} ${or(mapGet(table, "k"), "t")} ${shape(or(mapGet(table, "k"), Dot))}")
+        check("edges", "missing missing missing", "${item(words, 0)} ${item(words, -1)} ${item(words, 9223372036854775807)}")
+        check("list ops", "[] [] [] [] 0 [2, 1]", "${listReverse(words)} ${listTake(words, 3)} ${listDrop(words, 3)} ${words + words} ${listLength(words + words)} ${words + [2, 1]}")
+        check("map ops", "0 0 1 [] false", "${mapLength(mapRemove(table, "a"))} ${mapLength(mapMerge(table, table))} ${mapLength(table + {"a": 1})} ${mapKeys(table)} ${mapContains(table, "a")}")
+        check("sized", "[1.5]", "${listAppend(words, 1.5)}")
+        check("record", "[{ name: \"A\", age: 1 }]", "${listAppend(words, Person { name: "A", age: 1 })}")
+})
+test("a bare error or success is of the type each use gives it", fn() => {
+        check("union", "dot", shape(failed ?: Dot))
+        check("through a function", "z 4 1.5", "${or(failed, "z")} ${or(failed, 4)} ${or(failed, 1.5)}")
+        check("list", "[1] []", "${failed ?: [1]} ${failed ?: []}")
+        check("record", "A", (failed ?: Person { name: "A", age: 1 }).name)
+        check("error text", "Error(failed) failed", "${failed} ${reason(failed)}")
+        check("in a list", "[Success(1), Error(failed)] [Success(1.5), Error(failed)]", "${[whole(1), failed]} ${[Success { value: 1.5 }, failed]}")
+        let ok = Success { value: 5 }
+        check("bare success", "5 [Success(5), Error(failed)]", "${ok ?: 1} ${[ok, failed]}")
+})

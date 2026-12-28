@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean
++++ b/src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean
+@@ -39,5 +39,5 @@
+ @[inline] def divSigned (a b : BitVec w) : BitVec w × Bool × Bool :=
+   if zero : b = 0 then (0, true, false)
+-  else if past : a = BitVec.intMin w ∧ b = -1 then (0, false, true)
++  else if past : a = BitVec.intMin w ∧ b = 0 then (0, false, true)
+   else (sdiv a b, false, false)
+ 

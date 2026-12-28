@@ -1,5 +1,6 @@
 //! Lower Dart list elements into existing Osprey list operations.
 use super::ast::{DartExpr, DartForParts, DartParam, DartStmt, DartVar, ParamFormal};
+use super::lambda_answers::Given;
 use super::lower::Lowerer;
 use super::lower_forms::positional_call;
 use osprey_ast::{Expr, Parameter, Position, Stmt};
@@ -84,8 +85,10 @@ impl Lowerer<'_> {
         if variable.ty.is_none() {
             variable.ty = self.list_element_type(iterable).cloned();
         }
+        let known = self.each_given(&variable, iterable, &Given::new());
         let iterable = self.lower_expr(iterable);
         let previous = self.install_parameter_types(std::slice::from_ref(&variable));
+        self.bindings.extend(known);
         let parameter = self.lower_param(&variable);
         let mapped = if let Some(part) = self.lower_list_part(item, pos) {
             collect_list_parts(iterable, parameter, part, pos)
@@ -115,7 +118,9 @@ impl Lowerer<'_> {
             formal: ParamFormal::Plain,
             default: None,
         };
+        let known = self.loop_given(parts, &Given::new());
         let previous = self.install_parameter_types(std::slice::from_ref(&variable));
+        self.bindings.extend(known);
         let elem_part = self.lower_list_branch(Some(item), pos);
         let var_param = self.lower_param(&variable);
         self.bindings = previous;
@@ -123,6 +128,17 @@ impl Lowerer<'_> {
             &spec, var_param, start_val, end_val, step_val, elem_part, pos,
         )
     }
+}
+
+/// Whether a list literal's `item` stands for any number of elements.
+pub(super) fn is_control(item: &DartExpr) -> bool {
+    matches!(
+        item,
+        DartExpr::Spread { .. }
+            | DartExpr::CollectionIf { .. }
+            | DartExpr::CollectionFor { .. }
+            | DartExpr::CollectionForLoop { .. }
+    )
 }
 
 struct CountingLoopSpec {

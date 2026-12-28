@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-codegen/src/c_struct.rs
++++ b/src/toolchain/crates/osprey-codegen/src/c_struct.rs
+@@ -232,5 +232,5 @@
+         CFieldLayout::Record(sub) => {
+             for leaf in &sub.leaves {
+-                let offset = field_end(base, leaf.offset)?;
++                let offset = field_end(base, leaf.offset.min(leaf.size))?;
+                 out.push(CLeaf {
+                     offset,

@@ -138,3 +138,33 @@ fn a_documentation_warning_says_how_to_fix_it_in_each_flavor() {
         );
     }
 }
+
+/// A fence with nothing in it, or only blank lines, shows nothing; one more
+/// fence that shows something is enough ([DOC-EXPORT-EXAMPLE-REQUIRED]).
+#[test]
+fn an_empty_example_is_no_example() {
+    let missing = "The exported function `Api::twice` has no example.";
+    let full = "/// ```osprey\n/// print(1)\n/// ```\n";
+    for (fences, expected) in [
+        (String::new(), vec![missing]),
+        ("/// ```osprey\n/// ```\n".to_owned(), vec![missing]),
+        (
+            "/// ```osprey\n///\n///   \n/// ```\n".to_owned(),
+            vec![missing],
+        ),
+        ("/// ```osprey\n/// ```\n".repeat(2), vec![missing]),
+        (
+            "/// ```text\n/// twice(2)\n/// ```\n".to_owned(),
+            vec![missing],
+        ),
+        ("/// ```output\n/// 4\n/// ```\n".to_owned(), vec![missing]),
+        (full.to_owned(), vec![]),
+        (format!("/// ```osprey\n/// ```\n{full}"), vec![]),
+        (format!("{full}/// ```osprey\n/// ```\n"), vec![]),
+    ] {
+        let source = format!(
+            "/// Api.\nmodule Api {{\n/// Twice.\n/// # Examples\n{fences}export fn twice(x) = x\n}}\n"
+        );
+        assert_eq!(unexampled(Flavor::Default, &source), expected, "{source}");
+    }
+}

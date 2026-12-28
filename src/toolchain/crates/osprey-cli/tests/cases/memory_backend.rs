@@ -3,10 +3,10 @@ use super::{osprey, temp_osp};
 
 #[test]
 fn an_omitted_memory_flag_links_the_gc_runtime() {
-    // osp_gc_free is a shipped GC-only symbol (absent from ARC and ownership).
+    // osp_gc_malloc is a shipped GC-only symbol (absent from ARC and ownership).
     let source = temp_osp(
         "managed_default",
-        "extern fn osp_gc_free(p: int) -> unit\nlet _ = osp_gc_free(0)\nprint(\"gc\")\n",
+        "extern fn osp_gc_malloc(size: int) -> int\nlet _ = osp_gc_malloc(8)\nprint(\"gc\")\n",
     );
     let out = super::finish(osprey().arg(source).args(["--run", "--quiet"]));
     assert_eq!(out.code, Some(0), "{}", out.stderr);
@@ -39,7 +39,7 @@ fn retired_memory_backends_are_rejected_on_native_and_wasm() {
 fn memory_safety_findings_follow_the_selected_backend() {
     let dir = super::temp_dir("memory_safety");
     let source = dir.join("main.osp");
-    std::fs::write(&source, "extern fn osp_retain(p: int) -> int\nextern fn osp_mem_immortal(p: int) -> int\nextern fn osp_ownership_share(p: int) -> int\nextern fn osp_mem_scanned_alloc(size: int) -> int\nextern fn osp_release_unique(p: int) -> int\nprint(1)\n").expect("lint fixture");
+    std::fs::write(&source, "extern fn osp_mem_immortal(p: int) -> int\nextern fn osp_ownership_share(p: int) -> int\nextern fn osp_mem_scanned_alloc(size: int) -> int\nprint(1)\n").expect("lint fixture");
     for backend in ["gc", "arc", "ownership"] {
         let output = osprey()
             .arg(&source)
@@ -47,32 +47,22 @@ fn memory_safety_findings_follow_the_selected_backend() {
             .output()
             .expect("compiler");
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert_eq!(output.status.success(), backend != "arc", "{stderr}");
+        assert!(output.status.success(), "{stderr}");
         assert_eq!(
             stderr.contains("memory-gc-scanned-root"),
             backend == "gc",
             "{stderr}"
         );
-        assert_eq!(
-            stderr.contains("memory-manual-unique-release"),
-            backend == "arc",
-            "{stderr}"
-        );
         assert!(stderr.contains("memory-permanent-root"), "{stderr}");
-        assert_eq!(
-            stderr.contains("memory-manual-retain"),
-            backend != "gc",
-            "{stderr}"
-        );
         assert_eq!(
             stderr.contains("memory-manual-share"),
             backend == "ownership",
             "{stderr}"
         );
     }
-    for (target, rule) in [
-        ("native", "memory-gc-scanned-root"),
-        ("wasm32", "memory-manual-unique-release"),
+    for (target, rule, expected) in [
+        ("native", "memory-gc-scanned-root", true),
+        ("wasm32", "memory-gc-scanned-root", false),
     ] {
         let output = osprey()
             .arg(&source)
@@ -80,8 +70,14 @@ fn memory_safety_findings_follow_the_selected_backend() {
             .output()
             .expect("compiler");
         let stderr = String::from_utf8_lossy(&output.stderr);
+        // wasm32 links no C library, so it lints the externs and then refuses them.
         assert_eq!(output.status.success(), target == "native", "{stderr}");
-        assert!(stderr.contains(rule), "{stderr}");
+        assert_eq!(
+            stderr.contains("does not support foreign C import"),
+            target == "wasm32",
+            "{stderr}"
+        );
+        assert_eq!(stderr.contains(rule), expected, "{stderr}");
         assert!(!stderr.contains("memory-manual-share"), "{stderr}");
     }
     std::fs::remove_dir_all(dir).expect("remove fixture");
@@ -92,23 +88,23 @@ fn memory_safety_findings_follow_the_selected_backend() {
 fn a_package_memory_setting_controls_linting_and_codegen() {
     let root = super::temp_dir("package_memory");
     let file = root.join("main.osp");
-    std::fs::write(&file, "extern fn osp_retain(p: int) -> int\nfn bounded(text: string) = text + \"!\"\nfn grow(s: string) -> string = grow(s + \"!\")\nfn prefix(s: string) -> string = prefix(s: \"xy\" + s)\nfn reset(s: string) -> string = reset(s + \"\")\nfn guarded(s: string, stop: bool) -> string = if stop { s } else { guarded(s + \"!\", true) }\nprint(bounded(\"a\"))\n").expect("source");
+    std::fs::write(&file, "extern fn osp_mem_scanned_alloc(size: int) -> int\nfn bounded(text: string) = text + \"!\"\nfn grow(s: string) -> string = grow(s + \"!\")\nfn prefix(s: string) -> string = prefix(s: \"xy\" + s)\nfn reset(s: string) -> string = reset(s + \"\")\nfn guarded(s: string, stop: bool) -> string = if stop { s } else { guarded(s + \"!\", true) }\nprint(bounded(\"a\"))\n").expect("source");
     let manifest = root.join("osprey.toml");
     std::fs::write(
         &manifest,
-        "[project]\nmemory = \"arc\"\n[lints]\nmemory-manual-retain = \"deny\"\n",
+        "[project]\nmemory = \"gc\"\n[lints]\nmemory-gc-scanned-root = \"deny\"\n",
     )
     .expect("manifest");
     for (flags, expected_success) in [
         (vec!["--check"], false),
         (vec!["--check", "--no-warnings"], false),
-        (vec!["--check", "--memory=gc"], true),
+        (vec!["--check", "--memory=arc"], true),
     ] {
         let output = osprey().arg(&file).args(flags).output().expect("compiler");
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert_eq!(output.status.success(), expected_success, "{stderr}");
         assert_eq!(
-            stderr.contains("memory-manual-retain"),
+            stderr.contains("memory-gc-scanned-root"),
             !expected_success,
             "{stderr}"
         );
@@ -135,7 +131,7 @@ fn a_package_memory_setting_controls_linting_and_codegen() {
     assert_eq!(out.stdout, "true\n");
     for value in ["allow", "info"] {
         let config =
-            format!("[project]\nmemory = \"arc\"\n[lints]\nmemory-manual-retain = \"{value}\"\n");
+            format!("[project]\nmemory = \"arc\"\n[lints]\nmemory-permanent-root = \"{value}\"\n");
         std::fs::write(&manifest, config).expect("invalid manifest");
         let output = osprey()
             .arg(&root)
@@ -146,6 +142,77 @@ fn a_package_memory_setting_controls_linting_and_codegen() {
         assert!(String::from_utf8_lossy(&output.stderr).contains("requires warn or deny"));
     }
     std::fs::remove_dir_all(root).expect("remove fixture");
+}
+
+/// [FFI-OWNERSHIP] A program cannot declare what takes or frees the runtime's
+/// memory, at top level or inside a module; the documented frees stay open.
+#[test]
+fn externs_that_own_runtime_memory_are_refused() {
+    for name in [
+        "fiber_release",
+        "osp_retain",
+        "osp_release",
+        "osp_release_unique",
+        "osp_gc_free",
+        "osp_arc_free",
+        "osp_ownership_free",
+        "osp_mem_scanned_free",
+        "osprey_list_append_of",
+        "osprey_list_prepend_of",
+        "osprey_list_append_take",
+        "osprey_list_prepend_take",
+        "osprey_list_append_take_owned",
+        "osprey_list_append_take_owned_cursor",
+        "osprey_list_prepend_take_owned",
+        "osprey_list_drop_take_owned",
+        "osprey_list_concat_take_owned",
+        "osprey_list_builder_push_of",
+        "osprey_map_builder_put_of",
+        "osprey_map_set_of",
+        "osprey_gpu_finalize",
+        "osprey_map_set_take",
+    ] {
+        for text in [
+            format!("extern fn {name}(p: int) -> int\nprint(1)\n"),
+            format!("module Sneaky {{\n    extern fn {name}(p: int) -> int\n}}\nprint(1)\n"),
+        ] {
+            let source = temp_osp("owned_extern", &text);
+            let out = super::finish(osprey().arg(source).args(["--check"]));
+            assert_ne!(out.code, Some(0), "accepted {name}");
+            assert!(
+                out.stderr
+                    .contains(&format!("The function `{name}` takes or frees memory")),
+                "{}",
+                out.stderr
+            );
+        }
+    }
+    for name in ["osprey_ffi_free", "json_free", "http_response_free", "free"] {
+        let source = temp_osp(
+            "open_free",
+            &format!("extern fn {name}(p: int) -> int\nprint(1)\n"),
+        );
+        let out = super::finish(osprey().arg(source).args(["--check"]));
+        assert_eq!(out.code, Some(0), "{name}: {}", out.stderr);
+    }
+}
+
+/// The programs that read freed memory under ARC while a list or a map could be
+/// given up through an `extern` [FFI-OWNERSHIP]: `ys` printed a neighbour's text.
+#[test]
+fn a_list_or_map_cannot_be_given_up_through_an_extern() {
+    for (name, text) in [
+        ("osprey_list_prepend_take", "extern fn osprey_list_prepend_take(xs: List<string>, v: string, em: int) -> List<string>\nfn made(n: int) -> List<string> = [\"first ${toString(n)}\", \"second ${toString(n)}\"]\nlet xs = made(1)\nlet ys = osprey_list_prepend_take(xs, \"third ${toString(5)}\", 1)\nlet zs = made(7)\nprint(\"${xs} ${ys} ${zs}\")\n"),
+        ("osprey_map_set_take", "extern fn osprey_map_set_take(m: Map<string, int>, k: string, v: int, em: int) -> Map<string, int>\nfn made(n: int) -> Map<string, int> = {\"a${toString(n)}\": n}\nlet xs = made(1)\nlet ys = osprey_map_set_take(xs, \"third\", 5, 0)\nlet zs = made(7)\nprint(\"${mapKeys(xs)} ${mapKeys(ys)} ${mapKeys(zs)}\")\n"),
+    ] {
+        let source = temp_osp("given_up", text);
+        for memory in ["gc", "arc"] {
+            let out = super::finish(osprey().arg(&source).args(["--run", "--quiet", &format!("--memory={memory}")]));
+            assert_ne!(out.code, Some(0), "{name}/{memory}: {}", out.stdout);
+            assert_eq!(out.stdout, "", "{name}/{memory}");
+            assert!(out.stderr.contains(&format!("The function `{name}` takes or frees memory")), "{}", out.stderr);
+        }
+    }
 }
 
 const FFI_READ_ERR: &str = "Cannot read this C element. Check the pointer, type, count and index.";

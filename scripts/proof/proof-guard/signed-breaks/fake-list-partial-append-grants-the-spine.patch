@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/list_rules_gen.h
++++ b/src/toolchain/compiler/runtime/list_rules_gen.h
+@@ -48,7 +48,7 @@
+   if (was_empty | tail_full) {
+     return OSP_LIST_OWN_SPINE;
+   }
+-  return OSP_LIST_OWN_TAIL;
++  return OSP_LIST_OWN_SPINE;
+ }
+ 
+ // What a fresh header from a prepend owns.

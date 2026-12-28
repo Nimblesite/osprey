@@ -9,7 +9,9 @@ module Literals
     (** The term of the Lean string literal `text`: `String.ofByteArray` applied to
         its UTF-8 bytes and the witness that they are valid, or an error when `text`
         is not valid UTF-8. *)
-    export string text = match characters (text, 0)
+    export string text = Terms::upon (Limits::within (byteLength text, Limits::bytes (), "the bytes of a string literal are at most", text), spelled)
+
+    spelled text = match characters (text, 0)
         Success chars => Success(value = constructed chars)
         Error message => Error(message = message)
 

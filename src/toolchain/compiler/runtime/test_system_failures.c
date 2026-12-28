@@ -14,6 +14,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "effects_runtime.h"
 #include "io_error.h"
 #include "test_alloc.h"
 #include "test_spawn_seam.h"
@@ -254,6 +255,44 @@ static void test_record_allocation_failures_are_reported(void) {
   cleanup_process(recovered);
 }
 
+enum { PROBE_OPERATION = 7 };
+static void *g_answering; // the handler the last callback found
+
+static void looking_handler(int64_t process_id, int64_t event_type, char *data) {
+  (void)process_id;
+  (void)event_type;
+  (void)data;
+  g_answering = __osprey_handler_lookup_in(PROBE_OPERATION, 0);
+}
+
+// The callback finds the handlers that were installed at the spawn, after they
+// are gone from the thread that spawned. A spawn with no memory for them is
+// refused, never run without them. Implements [BUILTIN-PROCESS-EFFECTS].
+static void test_callback_keeps_the_spawners_handlers(void) {
+  static int answer;
+  assert(__osprey_handler_push_scoped(PROBE_OPERATION, &answer, NULL, 0) == 0);
+  long live_before = osp_alloc_live();
+
+  osp_alloc_fail_after(1); // the record, then the handlers
+  assert(spawn_process_with_handler("true", looking_handler) == -3 &&
+         "handlers that cannot be copied refuse the spawn");
+  osp_alloc_fail_off();
+  assert(osp_alloc_live() == live_before && "and the refusal keeps nothing");
+
+  int64_t spawned = spawn_process_with_handler("sleep 0.1", looking_handler);
+  assert(__osprey_handler_pop() == 0);
+  assert(spawned > 0 && await_process(spawned) == 0);
+  assert(g_answering == &answer && "the callback finds the handler of its spawn");
+  assert(__osprey_handler_lookup_in(PROBE_OPERATION, 0) == NULL &&
+         "and this thread has none left");
+  cleanup_process(spawned);
+
+  spawned = spawn_process_with_handler("true", looking_handler);
+  assert(spawned > 0 && await_process(spawned) == 0);
+  assert(g_answering == NULL && "a spawn under no handler gives the callback none");
+  cleanup_process(spawned);
+}
+
 // The record's own mutex failing to initialise is the one teardown that must
 // NOT destroy it: destroying a mutex that was never initialised is undefined,
 // and the record is freed on its own. Implements [BUILTIN-PROCESS-FAILURE].
@@ -351,6 +390,25 @@ static void test_auto_reaped_child_reports_unknown_exit(void) {
   assert(sigaction(SIGCHLD, &previous, NULL) == 0);
 }
 
+// `runArgv` cannot learn how a child ended that the host has reaped already, so it says so. A handle for it would have to
+// answer -1 for the status, which is what a dead handle answers.
+static void test_auto_reaped_run_is_refused(void) {
+  struct sigaction ignored = {.sa_handler = SIG_IGN}, previous;
+  assert(sigemptyset(&ignored.sa_mask) == 0);
+  assert(sigaction(SIGCHLD, &ignored, &previous) == 0);
+  int before = lowest_free_descriptor();
+  alarm(SPAWN_STALL_BUDGET_SECONDS);
+  assert(osprey_run_argv("true", NULL, "") == -1 && "a run whose exit status is lost has no handle");
+  assert(strstr(osp_io_error(), strerror(ECHILD)) != NULL && "the reason names the lost child");
+  assert(osprey_run_argv("/no/such/program", NULL, "") == -1 && "a program that is not there stays that reason");
+  assert(strstr(osp_io_error(), strerror(ENOENT)) != NULL);
+  alarm(0);
+  assert(lowest_free_descriptor() == before && "a refused run gives its descriptors back");
+  assert(sigaction(SIGCHLD, &previous, NULL) == 0);
+  int64_t handle = osprey_run_argv("true", NULL, "");
+  assert(handle >= 0 && osprey_run_status(handle) == 0 && osprey_run_free(handle) == 0);
+}
+
 // When stdio (0, 1, 2) is closed, runArgv's pipes release fds 1 and 3 before
 // the watchdog starts, so socketpair hands back pair[1] == 3 with FD_CLOEXEC.
 // On macOS, posix_spawn_file_actions_adddup2(3, 3) leaves FD_CLOEXEC set and
@@ -378,7 +436,9 @@ void run_spawn_failure_tests(void) {
   test_watchdog_starts_with_stdio_closed();
   test_unguarded_child_is_ended();
   test_auto_reaped_child_reports_unknown_exit();
+  test_auto_reaped_run_is_refused();
   test_record_allocation_failures_are_reported();
+  test_callback_keeps_the_spawners_handlers();
   test_mutex_initialisation_failure_is_reported();
   test_thread_failure_reaps_the_child_it_started();
   test_partial_pipe_failure_returns_its_descriptors();

@@ -37,19 +37,41 @@ static void select_notify(void) {
   pthread_mutex_unlock(&select_mutex);
 }
 
+// The two steps of a channel's buffer, each under the channel's lock. The
+// buffer is `channel_rules.lean`'s record and both steps are generated whole,
+// with the read and the write of the cell [MATH-CODE-CELLS]: these lines only
+// keep what `put` and `take` answer. `ChannelRulesProofs.lean` proves that
+// every sequence of the two answers as a first-in, first-out queue of
+// `capacity` values does, and that no cell outside the buffer is touched.
+
+// Puts `value` at the back, answering whether there was room for it.
+static bool channel_put(Channel *channel, int64_t value) {
+  bool room = osp_channel_accepts(channel->ring);
+  channel->ring = osp_channel_put(channel->ring, value);
+  return room;
+}
+
+// Takes the front value into `value`, answering whether there was one.
+static bool channel_take(Channel *channel, int64_t *value) {
+  bool has = osp_channel_non_empty(channel->ring);
+  if (has) *value = osp_channel_front(channel->ring);
+  channel->ring = osp_channel_take(channel->ring);
+  return has;
+}
+
 // Frees a channel nothing holds, with every managed value still buffered: a
 // value sent and never received holds the +1 `send` transferred to the channel,
 // and nothing else can hand it back. [GC-ARC-PERCEUS]
 static void channel_free(Held *held) {
   Channel *channel = (Channel *)held;
-  for (; channel->elem_managed && channel->count > 0; channel->count--) {
-    osp_release((void *)(uintptr_t)channel->buffer[channel->head]);
-    channel->head = (channel->head + 1) % channel->capacity;
+  int64_t value = 0;
+  while (channel->elem_managed && channel_take(channel, &value)) {
+    osp_release((void *)(uintptr_t)value);
   }
   pthread_mutex_destroy(&channel->mutex);
   pthread_cond_destroy(&channel->not_empty);
   pthread_cond_destroy(&channel->not_full);
-  osp_mem_scanned_free(channel->buffer);
+  osp_mem_scanned_free(channel->ring.cells);
   free(channel);
 }
 
@@ -57,12 +79,12 @@ static void channel_free(Held *held) {
 static Channel *channel_new(int64_t capacity) {
   Channel *channel = malloc(sizeof(Channel));
   // Scanned: a buffered value may be named by nothing else.
-  int64_t *buffer = channel ? osp_mem_scanned_alloc((size_t)capacity * sizeof(int64_t)) : NULL;
+  int64_t *buffer = channel ? osp_mem_scanned_alloc((size_t)osp_channel_buffer_bytes(capacity)) : NULL;
   if (!buffer) {
     free(channel);
     return NULL;
   }
-  *channel = (Channel){.capacity = (int)capacity, .buffer = buffer};
+  *channel = (Channel){.ring = osp_channel_fresh(capacity, buffer)};
   held_init(&channel->held, 1, channel_free);
   pthread_mutex_init(&channel->mutex, NULL);
   osp_monotonic_cond_init(&channel->not_empty);
@@ -80,8 +102,7 @@ static Channel *channel_new(int64_t capacity) {
 // maps no page to hold one. [CONCURRENCY-CHANNEL]
 // [CONCURRENCY-CHANNEL-LIFETIME]
 void *channel_create(int64_t capacity) {
-  if (capacity <= 0 || capacity > INT32_MAX ||
-      (uint64_t)capacity > SIZE_MAX / sizeof(int64_t)) {
+  if (!osp_channel_capacity_ok(capacity) || (uint64_t)capacity > SIZE_MAX / sizeof(int64_t)) {
     return NULL;
   }
   held_reclaim();
@@ -147,7 +168,7 @@ static int64_t send_to(void *handle, int64_t value, int64_t managed) {
     pthread_mutex_lock(&channel->mutex);
     waited = true;
   }
-  while (channel->count == channel->capacity) {
+  while (!osp_channel_accepts(channel->ring)) {
     int64_t remaining = deadline_remaining();
     if (remaining == 0) {
       pthread_mutex_unlock(&channel->mutex);
@@ -165,11 +186,9 @@ static int64_t send_to(void *handle, int64_t value, int64_t managed) {
     return channel_send_rejected(value, managed);
   }
 
-  // Add value to buffer
+  // The loop above left room, so the put stores the value.
   channel->elem_managed = channel->elem_managed || managed;
-  channel->buffer[channel->tail] = value;
-  channel->tail = (channel->tail + 1) % channel->capacity;
-  channel->count++;
+  (void)channel_put(channel, value);
 
   // Wake a blocked receiver only when one is waiting under this lock.
   if (channel->not_empty_waiters > 0) {
@@ -207,7 +226,7 @@ static int64_t receive_from(void *handle) {
   }
 
   // Wait while channel is empty
-  while (channel->count == 0) {
+  while (!osp_channel_non_empty(channel->ring)) {
     int64_t remaining = deadline_remaining();
     if (remaining == 0) {
       pthread_mutex_unlock(&channel->mutex);
@@ -225,10 +244,9 @@ static int64_t receive_from(void *handle) {
     return 0;
   }
 
-  // Get value from buffer
-  int64_t value = channel->buffer[channel->head];
-  channel->head = (channel->head + 1) % channel->capacity;
-  channel->count--;
+  // The loop above left a value, so the take fills it in.
+  int64_t value = 0;
+  (void)channel_take(channel, &value);
 
   // Wake a blocked sender only when one is waiting under this lock.
   if (channel->not_full_waiters > 0) {
@@ -257,12 +275,12 @@ enum { SELECT_NOT_READY = 0, SELECT_COMMITTED = 1, SELECT_EXPIRED = -1 };
 // Single-clock cutoff check prioritizing worker deadline expiry over a local
 // `timeout(ms)` arm when both expire at the same tick [ERR-DEADLINE].
 static inline bool select_cutoff_expired(Fiber *fiber, const SelectCutoff *cutoff) {
-  bool has_worker = fiber && fiber->timed && !fiber->committed;
+  bool may_expire = fiber_can_expire(fiber);
   bool has_local = cutoff && cutoff->has_local;
-  if (!has_worker && !has_local) return false;
-  if (has_worker && fiber->expired) return true;
+  if (!may_expire && !has_local) return false;
+  if (fiber_expired_fast(fiber)) return true;
   FiberDeadline now = fiber_now();
-  if (has_worker && fiber_deadline_at(now, fiber->cutoff)) {
+  if (may_expire && osp_deadline_is_over(may_expire, fiber->expired, fiber_deadline_at(now, fiber->cutoff))) {
     fiber->expired = true;
     return true;
   }
@@ -271,15 +289,11 @@ static inline bool select_cutoff_expired(Fiber *fiber, const SelectCutoff *cutof
 
 static void select_commit_arm(Channel *channel, int64_t kind, int64_t word, int64_t *received) {
   if (kind == SELECT_RECV) {
-    *received = channel->buffer[channel->head];
-    channel->head = (channel->head + 1) % channel->capacity;
-    channel->count--;
+    (void)channel_take(channel, received);
     if (channel->not_full_waiters > 0) pthread_cond_signal(&channel->not_full);
   } else {
     channel->elem_managed = channel->elem_managed || kind == SELECT_SEND_MANAGED;
-    channel->buffer[channel->tail] = word;
-    channel->tail = (channel->tail + 1) % channel->capacity;
-    channel->count++;
+    (void)channel_put(channel, word);
     if (channel->not_empty_waiters > 0) pthread_cond_signal(&channel->not_empty);
   }
 }
@@ -297,7 +311,7 @@ static int select_try(int64_t kind, void *handle, int64_t word, int64_t *receive
     if (cutoff && !cutoff->has_local && timeout_ms > 0) *cutoff = select_cutoff_make(timeout_ms);
     pthread_mutex_lock(&channel->mutex);
   }
-  bool ready = kind == SELECT_RECV ? channel->count > 0 : channel->count < channel->capacity;
+  bool ready = kind == SELECT_RECV ? osp_channel_non_empty(channel->ring) : osp_channel_accepts(channel->ring);
   int status = SELECT_NOT_READY;
   if (ready) {
     if (select_cutoff_expired(fiber, cutoff)) {

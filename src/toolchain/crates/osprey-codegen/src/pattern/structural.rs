@@ -120,13 +120,12 @@ pub(super) fn row_field(cg: &mut Codegen, record: Record<'_>, fname: &str) -> Op
     ));
     let loaded =
         crate::aggregate::load_record_field(cg, record.owner, record.struct_ty, &src, idx, fty);
-    let inferred = crate::aggregate::field_type(cg, record.disc, record.owner, fname);
-    Some(crate::aggregate::restore_field(
+    Some(crate::aggregate::read_field(
         cg,
+        record.disc,
         Value::new(loaded, fty),
         record.owner,
         fname,
-        inferred.as_ref(),
     ))
 }
 

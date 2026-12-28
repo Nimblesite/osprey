@@ -1,0 +1,9 @@
+ok 1 - two names, listed twice in one arm
+ok 2 - stored in an inner arm and again after it
+ok 3 - answered through a function in one arm, by name in the other
+ok 4 - taken by a handler in the same function, then read
+ok 5 - one value as both arguments of an operation
+ok 6 - stored on a side of an operator that may not run
+ok 7 - handed to the next turn of a loop twice
+1..7
+# tests=7 passed=7 failed=0 skipped=0

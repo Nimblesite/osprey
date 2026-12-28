@@ -1,0 +1,2 @@
+7:0: This needs a `Result<int, string>`, but it is given a bare `int`. Wrap the value: `Success { value: ... }`.
+8:0: This needs a `Result<int, string>`, but it is given a bare `int`. Wrap the value: `Success { value: ... }`.

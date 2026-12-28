@@ -43,7 +43,7 @@ impl Lowerer<'_> {
 impl Lowerer<'_> {
     /// Whether a field of type `ty` gets the closed row `![]`: a function
     /// type, also behind `?` or a `typedef` without type parameters.
-    fn closes_row(&self, ty: &DartType, type_params: &[String]) -> bool {
+    pub(super) fn closes_row(&self, ty: &DartType, type_params: &[String]) -> bool {
         match ty {
             DartType::Function { params, .. } => {
                 !params.iter().any(|param| may_be_called(param, type_params))

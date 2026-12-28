@@ -110,7 +110,9 @@ pub(crate) fn unused_symbols_with_types(
         function: None,
     };
     for statement in &program.statements {
-        analysis.statement(statement, owner, BindingScope::File);
+        if !crate::bundled::is_bundled_statement(statement) {
+            analysis.statement(statement, owner, BindingScope::File);
+        }
     }
     classify_failure_aliases(&mut analysis.bindings);
     analysis.bindings.into_iter().filter_map(unused).collect()
@@ -287,11 +289,12 @@ impl Analysis<'_> {
             BindingScope::Local => true,
             BindingScope::OtherDeclaration => false,
         };
-        // A `let` with no source position is the compiler's own: a flavor's
-        // loop or branch join rebinding a local it carries. The user's
+        // A `let` with no source position, or with one a frontend made, is the
+        // compiler's own: a flavor's loop or branch join rebinding a local it
+        // carries, or an in-place write (`rows.add(1)`). The user's
         // variable lives on through it, so neither it nor the binding it
         // shadows is the user's unused variable (#715, #745).
-        let synthetic = owner.position.is_none();
+        let synthetic = owner.position.is_none_or(osprey_ast::is_generated_site);
         if synthetic && let Some(shadowed) = self.find_in_scope(owner.name) {
             self.mark_used(shadowed);
         }

@@ -27,15 +27,15 @@ static void arc_init_body(void *body, int64_t meta, size_t size, int zero) {
   if (zero && OSP_ARC_KIND(meta) != OSP_MEM_RAW) {
     memset(body, 0, size);
   }
+  g_requested += (size_t)(g_arc_track != 0);
   arc_live_inc(size);
 }
 
 // Hand a registered block back to the system: its slot leaves the registry with it.
 static void arc_return_block(void *body) {
   OspArcHdr *h = arc_hdr(body);
-  uintptr_t *slot = arc_find((uintptr_t)body);
-  if (slot) {
-    arc_remove(slot);
+  if (arc_holds((uintptr_t)body)) {
+    arc_remove((uintptr_t)body);
   }
   g_arc_resident -= OSP_ARC_HDR + osp_pool_cap(h->size);
   free(h);

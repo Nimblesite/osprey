@@ -1,0 +1,12 @@
+--- a/src/toolchain/crates/osprey-codegen/src/effects/deadline.rs
++++ b/src/toolchain/crates/osprey-codegen/src/effects/deadline.rs
+@@ -212,8 +212,5 @@ pub(super) fn shielded<T>(cg: &mut Codegen, cleanup: impl FnOnce(&mut Codegen) -
+         return cleanup(cg);
+     }
+-    cg.call_void("fiber_shield_enter", "", &[]);
+-    let ran = cleanup(cg);
+-    cg.call_void("fiber_shield_leave", "", &[]);
+-    ran
++    cleanup(cg)
+ }
+ 

@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/compiler/runtime/host_rules.lean b/src/toolchain/compiler/runtime/host_rules.lean
+index 285b63b0..25c8c729 100644
+--- a/src/toolchain/compiler/runtime/host_rules.lean
++++ b/src/toolchain/compiler/runtime/host_rules.lean
+@@ -24,7 +24,7 @@ def pathAbsentOf (err noEntry notDirectory : Int64) : Bool :=
+ /-- What a call that takes a missing path for done reports for failure `err`
+     (`0` is none): nothing when the path is not there, and otherwise `err` itself. -/
+ def pathFailureOf (err noEntry notDirectory : Int64) : Int64 :=
+-  if pathAbsentOf err noEntry notDirectory then 0 else err
++  if err == noEntry then 0 else err
+ 
+ /-- The mode Windows reports for a path, which has no permission bits: a
+     read-only file is 0444, anything else 0666, and a directory adds 0111. -/

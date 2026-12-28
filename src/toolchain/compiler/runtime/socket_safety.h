@@ -131,25 +131,29 @@ static inline bool osp_socket_timed_out(int error) {
 // is reentrant where gethostbyname returns one static record per process, so
 // two fibers dialing at once no longer read each other's answer. Asking for
 // AF_INET is what bounds the copy: a resolver that answered with a 16-byte
-// address used to be copied into this 4-byte field.
-static inline bool osp_socket_resolve_ipv4(const char *host,
-                                           struct in_addr *address) {
+// address used to be copied into this 4-byte field. A lookup that was refused
+// memory says so: it is not an unknown host [MEM-REFUSED-STOP].
+typedef enum { OSP_RESOLVED, OSP_HOST_UNKNOWN, OSP_RESOLVE_NO_MEMORY } OspResolution;
+
+static inline OspResolution osp_socket_resolve_ipv4(const char *host,
+                                                    struct in_addr *address) {
   if (!host) {
-    return false;
+    return OSP_HOST_UNKNOWN;
   }
   struct addrinfo hints;
   memset(&hints, 0, sizeof hints);
   hints.ai_family = AF_INET;
   hints.ai_socktype = SOCK_STREAM;
   struct addrinfo *found = NULL;
-  if (getaddrinfo(host, NULL, &hints, &found) != 0 || !found) {
-    return false;
+  int failed = getaddrinfo(host, NULL, &hints, &found);
+  if (failed != 0 || !found) {
+    return failed == EAI_MEMORY ? OSP_RESOLVE_NO_MEMORY : OSP_HOST_UNKNOWN;
   }
   struct sockaddr_in resolved; // copied out: ai_addr is only byte-aligned
   memcpy(&resolved, found->ai_addr, sizeof resolved);
   *address = resolved.sin_addr;
   freeaddrinfo(found);
-  return true;
+  return OSP_RESOLVED;
 }
 
 // Whether a socket error means the peer went away without closing, as a device

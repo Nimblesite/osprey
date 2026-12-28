@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+# generate SEED COUNT FOLDER [DEEZL-SEEDED]
+import os, sys
+here = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(here, "../.."))
+import seeded
+
+# Graphs with every form of the DOT language: groups in groups, edges between groups, ports, defaults, quoted, joined and HTML
+# texts, numbers and comments, and damaged ones. ../oracle.sh, which is Graphviz itself, says which nodes and edges there are.
+import re, subprocess
+
+NAMES = ["a", "b", "c1", "_x", "été", "-3.5", ".7", "42", '"two words"', '"a \\"quote\\""', '"one" + " more"', '"node"', '"é → ü"', "<b>", "<<i>x</i>>"]
+# Until version 13 Graphviz took <b> and b for one node (its issue 2089), so with an older one no graph has both
+version = re.search(r"version (\d+)", subprocess.run(["dot", "-V"], capture_output=True, text=True).stderr)
+if not version or int(version[1]) < 13:
+    NAMES.remove("<b>")
+KEYS, VALUES = ["headport", "tailport", "color", "label", "shape", "style", "weight", "tooltip"], ["red", "box", "2", '"a, b"', '"x\\ny"', "bold", '""', "<<b>hi</b>>"]
+
+
+def pairs(rng):
+    return rng.choice([", ", "; ", " "]).join(f"{rng.choice(KEYS)}{rng.choice(['=', ' = '])}{rng.choice(VALUES)}" for _ in range(rng.randint(0, 4)))
+
+
+def marks(rng):
+    return "".join(f" [{pairs(rng)}]" for _ in range(rng.choice([0, 0, 1, 1, 2])))
+
+
+def node(rng, port=True):
+    return rng.choice(NAMES) + (rng.choice(["", "", "", ":p1", ":p1:nw", ":s"]) if port else "")
+
+
+def nodes(rng):
+    return ", ".join(node(rng) for _ in range(rng.choice([1, 1, 1, 1, 2, 4])))
+
+
+def step(rng, depth, arrow):
+    kind = rng.choice(["node", "node", "edge", "edge", "edge", "usual", "set", "group"])
+    if kind == "group" and depth:
+        return f"{rng.choice(['', 'subgraph ', 'subgraph s' + str(rng.randint(1, 4)) + ' ', 'SUBGRAPH cluster_' + str(rng.randint(1, 4)) + ' '])}{body(rng, depth - 1, arrow)}"
+    if kind == "edge" or kind == "group":
+        ends = [rng.choice(['', 'subgraph s1 ', 'subgraph ']) + body(rng, 0, arrow) if depth and rng.random() < 0.15 else nodes(rng) for _ in range(rng.randint(2, 5))]
+        return f" {arrow} ".join(ends) + marks(rng)
+    if kind == "usual":
+        return f"{rng.choice(['node', 'edge', 'graph', 'Node', 'EDGE'])} [{pairs(rng)}]"
+    return f"{rng.choice(KEYS)} = {rng.choice(VALUES)}" if kind == "set" else nodes(rng) + marks(rng)
+
+
+def body(rng, depth, arrow):
+    steps = [step(rng, depth, arrow) + rng.choice([";", "\n", ";\n", " // why\n", "\n# line\n", "; /* a\nb */ "]) for _ in range(rng.choice([0, 1, 3, 8, 20]))]
+    return "{ " + "".join(steps) + "}"
+
+
+def graph(rng):
+    kind, arrow = rng.choice([("graph", "--"), ("digraph", "->"), ("DiGraph", "->"), ("strict digraph", "->"), ("strict graph", "--")])
+    return f"{kind} {rng.choice(['', 'G', '\"my graph\"'])} {body(rng, rng.randint(0, 4), arrow)}\n"
+
+
+def damaged(rng, text):
+    at = rng.randrange(len(text))
+    return rng.choice([text[:at] + text[at + 1:], text[:at] + rng.choice('{}[];="<>-') + text[at:], text[:at]])
+
+
+rng, count, folder = seeded.arguments()
+for i in range(count):
+    text, name = graph(rng), f"{i:04d}-graph"
+    if rng.random() < 0.3:
+        text, name = damaged(rng, text), f"{i:04d}-damaged"
+    seeded.write(folder, name, text, "")
+    read = subprocess.run(["bash", os.path.join(here, "../oracle.sh"), os.path.join(folder, name, "program")], capture_output=True, text=True)
+    seeded.write(folder, name, text, read.stdout if read.returncode == 0 and "error" not in read.stderr else seeded.REFUSED + "\n")

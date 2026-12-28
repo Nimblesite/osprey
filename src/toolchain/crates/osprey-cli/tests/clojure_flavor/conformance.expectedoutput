@@ -1,0 +1,210 @@
+;; [FLAVOR-CLOJURE-LITERALS]
+42
+-7
+7
+42
+-16
+42
+9223372036854775807
+-9223372036854775808
+1.5
+-0.0
+1.0E10
+1.5E-7
+-2500.0
+100000.0
+1234567.0
+1.2345678E7
+0.001
+9.9E-4
+1.0E21
+1.0E300
+1.23456789125E8
+##Inf
+##-Inf
+##NaN
+"tab\there \"quoted\" back\\slash\nline"
+"Aé"
+"日é"
+[\a \space \newline \tab \B \\]
+[:a :b/c :x-y? :a.b/c]
+[nil true false]
+[1 "a" :b nil 2.5 [\c]]
+{:a 1, "b" [2], nil 3, [1 2] :v}
+#{:only}
+(1 a "b" :c (d) [e] {f 1})
+sym
+a/b
+[]
+{}
+#{}
+()
+7
+[1 (2 3)]
+0
+5
+;; [FLAVOR-CLOJURE-VALUES]
+([true false false false false] [false true true true false] [false true true false true] [false true false false false] [false true false false false] [false true false false false])
+([false false false false false] [true true false false true] [false false true true true] [false false false false false] [false false false false false] [false false false false false])
+([false false false] [true false true] [false false true] [false true false] [false false false] [false false false])
+([true false false false false] [false true false false false] [false false true false true] [false false false true true] [false false false false false] [false false false false false])
+([true false false false false] [false true true false false] [false false false true false] [false false false false true] [false false false false false] [false false false false false] [false false false false false])
+([true true true false true] [true true false false false] [true false true false true] [true false false false true] [false false false false false] [false false false false false] [false false false false false] [false false false false true] [false false false false true] [false false false true true])
+(false true true false true true false true false true true false true true)
+(:no :no :yes :yes :yes :yes :yes :yes :yes :yes)
+[true false true true true false true false false false false true]
+[true false true true false false false false]
+[true false true true false]
+[true false true true false true true]
+[false false false false]
+["" "" "1" "1.0" "1.0E10" "Infinity" "NaN" ":a" "b" "c" "d" "true"]
+"1:axy2.5[1 \"q\" nil \\z]{:k \"v\"}(a \"b\")#{\"s\"}"
+"\"a\\\"b\" \\a :k nil [1 \"x\"] {\"k\" \\v}"
+""
+;; [FLAVOR-CLOJURE-LIBRARY] numbers
+[0 1 3 10 3.5 3.5]
+[1 3 12 24 3.0 -0.0]
+[-5 2 4 -0.0 -1.5 0.5]
+[2 2 0.25 3.5 -4 1 0.5]
+[2 0 2.5 -1.5]
+[3 -3 -3 3.0 1 -1 1 -1.5]
+[1 1 -1 -1 0 0 -0.5 4]
+[true false false true false true true false]
+[true false true false true false true true false true false]
+[true true false true false false true false]
+[true false true true false true]
+[1 2 3 2.0 1 1 1 2.0]
+[5 5 2.5 1.0 2 -2 97 \a 7]
+[42 -7 5 nil nil nil 1.5 2.0 nil]
+[-1 1 0 0 -1 -2 2 0 -1 1 0]
+[-1 1 -3 1 -1 -1 0]
+;; [FLAVOR-CLOJURE-FUNCTIONS]
+[1 5 nil]
+[6 6 10 10 21 0 "abc" 9 [1 2]]
+[3 10 0 3 5 "2" 2 6]
+[true [6 4 "5"] [1 2] 1 6 3 true false false 7]
+[1 nil 9 nil nil 1 nil 2 3 1 nil 6]
+[:many 1 2 (3 4)]
+(:none [:one 1] [:many 1 2 nil] [:many 1 2 (3)])
+2432902008176640000
+[21 (21 22)]
+(10 20 30)
+;; [FLAVOR-CLOJURE-RECUR]
+120
+500000500000
+[1 2 1 2 3]
+(3 2 1)
+5
+(3)
+[0 0 1]
+nil
+7
+;; [FLAVOR-CLOJURE-DESTRUCTURING]
+[1 2]
+[1 nil nil]
+[1 (2 3) [1 2 3]]
+[1 nil]
+[1 2 3 4]
+[\x \y]
+[nil nil]
+[2 4]
+[1 nil]
+[1 5 {:a 1, :z 0}]
+nil
+false
+[1 2 3 4]
+[1 2]
+[1 2]
+nil
+[1 2]
+[1 2 3 4 5]
+[1 2 3]
+20
+7
+[1 true 2 3 4 5]
+;; [FLAVOR-CLOJURE-MACROS]
+["4" 9 1 1 36]
+[3 nil 2 nil]
+[12 (2 3 4)]
+[true 1 2 nil false nil 1 2 false nil]
+[2 nil 1 nil 1 2 nil nil]
+[[5] :no nil 7 nil [false] nil 4 nil]
+(:neg :zero :small :big)
+nil
+(:one :few :few :text :key :char :nil :vec :symbol :other)
+(:one :two :many)
+:three
+:two
+(1 4 9)
+([1 :a] [1 :b] [2 :a] [2 :b] [3 :a] [3 :b])
+([2 4] [2 5] [4 16] [4 17])
+([1 :a] [2 :b])
+()
+[1 2]
+;; [FLAVOR-CLOJURE-LIBRARY] sequences
+[nil nil nil (\a \b) ([:a 1]) (1) (1)]
+[1 nil nil \a [:a 1] 2 nil 1 3 nil nil]
+[(2 3) () () (2) nil nil (1 2) nil (1 2) (1)]
+[(1 2 3) (1) [1 2] [1 2 3] (3 2 1) #{1} {:a 1, :b 2} {:a 2, :c 3} (1) []]
+[2 0 2 1 2 0]
+[2 3 \b :none nil :none]
+[true true true false nil [1] [] {} #{} () nil]
+[(1 2) (1 2 3 4) (1) [1 2] [1 2] [] [\a \b] [[:a 1]]]
+[[1 2] (3 2 1) {:a 1, :b 2} {:a 1, :b 2} #{1} [1] (2 1)]
+[(1 2 3) () (1 \a) (3 2 1) () (\b \a)]
+[(1 2) (1) () () (3) () (1) (2 3) nil (2 3) nil]
+[(1 2) (-1 3) [(1) (2 3)] [(2 4) (5 6)]]
+[6 0 5 13 [1 2] 3 3]
+[[[:a 1] [:b 2]] 20 (1 3 6) (10 11 13) ([] [1] [1 2])]
+[(2 3) () (11 22) ([1 \a :x] [2 \b :y]) (1 nil) (:one nil) [2 3] [3] ([0 \a] [1 \b])]
+[(2 1 4 3) (1 3 2 4) (1 3) [1 3] (2) (1 2) (10 30) (false 1) (:b :d)]
+[(0 1 2 3 4) (2 3 4) (0 3 6 9) (5 3 1) () () (0 0.25 0.5 0.75) (:x :x :x) ()]
+[true false true true nil 3 5 true true]
+[(1 2 3) (1 2 1) true false (1 :a 2 :b) (1 0 2 0 3) ()]
+[((1 2) (3 4)) ((1 2) (2 3)) ((1 2 3) (4 :p)) ((1 2 3) (4 :p :q)) ((1 2) (3)) ((1 2) (2 3) (3)) ((1 3) (2 4) (5)) ()]
+[(1 2 3) (3 2 1) ("a" "b") (:a :b) ([1 2] [2 1]) () ("a" "bb" "ccc") ({:n 2} {:n 1}) ([0 :b] [0 :d] [1 :a] [1 :c])]
+["abc" "a" {:n 1, :i 2} {:n 1, :i 2}]
+[(1 2 3 4 5) () ({:a [1]}) ([1 [2]] 1 [2] 2)]
+[2 1 nil [1] (2) (2 1) [2 3 4] [2 3] []]
+100
+161700
+;; [FLAVOR-CLOJURE-LIBRARY] maps and sets
+[1 nil 2 nil 2 nil \a nil 1 nil :d]
+[20 nil :d nil {:a 1}]
+[true false true false true false [:a 1] nil]
+[{:a 1, :b 2} {:a 2, :c 3} {:a 1} [9 2] [1 2 3] {:a {:b 1}} {:a {:b 1, :c 2}} [[1 9]]]
+[{:a 2} {:a 1, :b 1} {:a 4} [1 3] {:a {:b 6}} {:x {:y [1]}}]
+[{:b 2} {:a 1} {:b 2} nil #{2} #{1} (:a :b) (1 2) nil nil]
+[{:a 1, :b 2} {:a 2} nil nil {:a 1} {:a 11, :b 2} {:a [1 2], :b [3]}]
+[{:a 1, :c 3} {:a 1, :b 2} {:a 1} {} :a 1 {:a 2, :b 3} {"a" 1}]
+[{true [1 3], false [2]} {1 ["a" "c"], 2 ["bb"]} {:a 2, :b 1} {\a 2, \b 1}]
+[#{1} #{} #{} true true]
+[:vec :vec :map :set :nil :double :int :text :char]
+[{:x 1} {:x 2} {}]
+;; [FLAVOR-CLOJURE-LIBRARY] text
+["123" "1, a, , :b" "" "AB" "abc" "Hello" "" "a b" true true false]
+[true true true false "a+b+c" "1é日" ["a" "b" "" "c"]]
+["ello" "el" "é" "" "a" "b" "c" "d" :k :k s s]
+[#{1 2} #{} #{2} #{1} true false]
+;; [FLAVOR-CLOJURE-TEXT]
+[8 0 2 4 (1 1 1 2) 8]
+["a" "😀" "é日𝄞b" "日𝄞" "" "b" "" "a😀é日𝄞b" true]
+[\a \é \b :none :none \日 nil :none nil \é]
+(:bounds :bounds :bounds :bounds :bounds :bounds)
+[7 -7 10176 -10176 -1 9 1 111 ("z" "é" "日" "😀" "�")]
+["b𝄞日é😀a" \b (\a) (\日) ([0 \é] [1 \b]) [(\é) (\b)] \a "ab"]
+;; [FLAVOR-CLOJURE-ERRORS]
+1
+["boom" {:n 1} nil]
+"Divide by zero"
+"Divide by zero"
+"Divide by zero"
+"Divide by zero"
+("long overflow" "long overflow" "long overflow" "long overflow" "long overflow" "long overflow")
+(:cast :cast :bounds :bounds :bounds :cast :argument :argument :state :argument :argument :arithmetic :cast :cast :argument :bounds :other :cast :cast :argument)
+"in"
+["b" {:from "a"} "a"]
+"bad"
+"r"
+nil
+15

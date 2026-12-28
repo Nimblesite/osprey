@@ -17,6 +17,17 @@ replay() {
   done
 }
 
+# take_part PART: a slow gate checks its proofs, refuses its broken compilers, or does both. The two can run beside each other,
+# so the broken ones have a folder of their own.
+take_part() {
+  part=$1
+  case "$part" in
+    all|proofs) ;;
+    mutants) out="$out-mutants" ;;
+    *) echo "unknown proof part: $part" >&2; exit 2 ;;
+  esac
+}
+
 _replay_batch_backend() {
   local backend=$1 file=$2 directory=$3 csv=$4 out_file=$5
   if [[ $backend == wasm ]]; then
@@ -57,8 +68,12 @@ replay_batch() {
     _replay_batch_backend "$backend" "$file" "$directory" "$csv" "$out_file" &
     pids+=($!)
   done
+  # Every result is collected before anything else starts: checking the answers forks, and once the shell gets the
+  # number of an ended job for a new process, bash forgets how that job ended ("not a child of this shell").
+  local pid ended=0
+  for pid in "${pids[@]}"; do wait "$pid" || ended=1; done
+  (( ended == 0 )) || return 1
   for backend in ${PROOF_BACKENDS:-gc arc wasm}; do
-    wait "${pids[$i]}" || return 1
     _verify_batch_output "$backend" "${out_files[$i]}" "$@" || return 1
     i=$((i + 1))
   done
@@ -105,6 +120,7 @@ kernel_rejected_at() { rejected_at "$1" "$2" "$3" ': error: [(]kernel[)]'; }
 rejected_at() {
   local source=$1 theorem=$2 log=$3 pattern=${4:-': error'}
   awk -v theorem="$theorem" -v source="$source" -v pattern="$pattern" '
+    { sub(/^private /, "") }
     FNR == NR {if ($1 == "theorem" && $2 == theorem) start=FNR
       else if (start && !end && /^(theorem |def |end )/) end=FNR
       next}
@@ -125,10 +141,13 @@ mutate_lean() {
 # Generate the same four compiler corruptions for both ownership validators.
 # `grow` derives its result with the consuming append, which frees the source:
 # a leak keeps the source (a plain append), a double free frees it again after
-# the append, and an early free frees it before the append reads it.
+# the append, and an early free frees it before the append reads it. A `managed-`
+# fault is the same one in the `grow` whose elements are managed.
 grow_mutation() {
-  awk -v fault="$1" '
-    /^define / {body = /@grow\$mono[0-9]+\(i8\* %\$p0, i64 %\$p1\)/}
+  local element=i64
+  if [[ $1 == managed-* ]]; then element='i8*'; fi
+  awk -v fault="${1#managed-}" -v element="$element" '
+    /^define / {body = /@grow\$mono[0-9]+\(/ && index($0, "(i8* %$p0, " element " %$p1)")}
     /^define / {conditional = /@growWhen\$mono[0-9]+\(/}
     conditional && fault == "stale-phi" && / = phi i8\*/ {changed += sub(/\[ %r[0-9]+,/, "[ %$p0,")}
     /^declare i8\* @osprey_list_append_of\(/ {declared = 1}

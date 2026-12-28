@@ -47,7 +47,7 @@ impl Checker {
             // guidance for an unresolved scrutinee is the annotation itself.
             let found = match &dp {
                 Type::Var(_) => ": annotate the value it matches".to_string(),
-                other => format!(", found {other}"),
+                other => format!(", found {}", self.ctx.displayed(other)),
             };
             self.errors.push(TypeError::new(format!(
                 "a structural pattern needs a record or `any` scrutinee{found}"
@@ -121,12 +121,7 @@ impl Checker {
     }
 
     fn reject_duplicate_fields(&mut self, fields: &[(String, String)]) -> bool {
-        let mut seen: BTreeSet<&str> = BTreeSet::new();
-        let dup = fields
-            .iter()
-            .find(|(fname, _)| !seen.insert(fname.as_str()))
-            .map(|(fname, _)| fname.clone());
-        match dup {
+        match crate::repeated_names::repeated(fields.iter().map(|(fname, _)| fname.as_str())) {
             Some(fname) => {
                 self.errors.push(TypeError::new(format!(
                     "structural pattern names `{fname}` more than once; \
@@ -151,6 +146,7 @@ impl Checker {
     ) {
         for (fname, _) in fields {
             if !row.contains_key(fname) {
+                let dp = self.ctx.displayed(dp);
                 self.errors.push(TypeError::new(format!(
                     "structural pattern names `{fname}`, but {dp} has no such field"
                 )));

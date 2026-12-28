@@ -1,0 +1,18 @@
+// Every line of a paid order, the dearest first
+each items
+order: number at id
+customer: text at customer.name
+city: text at customer.address.city
+status: text at status
+coupon: text at coupon = "none"
+sku: text in sku
+price: number in price
+quantity: number in quantity
+
+let gross = price * quantity
+let net = gross - gross / 10
+
+keep status is "paid"
+keep gross over 20
+largest net first
+show order, customer, sku, net, coupon

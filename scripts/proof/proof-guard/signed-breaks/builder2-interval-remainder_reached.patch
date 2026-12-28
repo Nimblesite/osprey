@@ -1,0 +1,13 @@
+diff --git a/src/osprey/packages/bounded/src/interval_math.lean b/src/osprey/packages/bounded/src/interval_math.lean
+index 012d210b..a0483b91 100644
+--- a/src/osprey/packages/bounded/src/interval_math.lean
++++ b/src/osprey/packages/bounded/src/interval_math.lean
+@@ -79,7 +79,7 @@ def quotientHigh (aHi bLo bHi : Int64) : Int64 := max (aHi / bLo) (aHi / bHi)
+ def remainderKnown (aLo bLo bHi : Int64) : Bool := aLo >= 0 && bLo >= 1 && bHi >= 1
+ 
+ /-- What no remainder is above. -/
+-def remainderHigh (aHi bHi : Int64) : Int64 := min aHi (bHi - 1)
++def remainderHigh (aHi bHi : Int64) : Int64 := min aHi bHi
+ 
+ /-- Whether `bitAnd` has a range that starts at zero: one side is never negative. -/
+ def maskKnown (aLo bLo : Int64) : Bool := aLo >= 0 || bLo >= 0

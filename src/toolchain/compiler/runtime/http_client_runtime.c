@@ -40,7 +40,6 @@ int64_t http_create_client(char *base_url, int64_t timeout) {
   if (!client) return transport_fail_errno("http client", base_url, ENOMEM, -3);
 
   client->id = id;
-  client->base_url = strdup(base_url);
   client->timeout = timeout > INT_MAX ? INT_MAX : (int)timeout;
   client->is_persistent = false;
   client->is_https = (strncmp(base_url, "https://", 8) == 0) ||
@@ -48,11 +47,11 @@ int64_t http_create_client(char *base_url, int64_t timeout) {
 
   // Parse base URL
   char *path;
-  if (parse_url(base_url, &client->host, &client->port, &path) != 0) {
-    free(client->base_url);
+  int parsed = parse_url(base_url, &client->host, &client->port, &path);
+  if (parsed != 0) {
     free(client);
-    osp_io_error_text("http client", base_url, "invalid URL");
-    return -4;
+    return parsed == URL_NO_MEMORY ? transport_fail_errno("http client", base_url, ENOMEM, -3)
+                                   : transport_fail_text("http client", base_url, "invalid URL", -4);
   }
   free(path); // We only need host and port for client
 
@@ -254,7 +253,6 @@ int64_t http_close_client(int64_t client_id) {
   HttpClient *client = clients[client_id];
   if (client) {
     clients[client_id] = NULL;
-    free(client->base_url);
     free(client->host);
     free(client);
   }

@@ -51,7 +51,7 @@ MODULES = [
     module([func("add", "i64 (i64, i64)", "%a: i64, %b: i64", ADD + RET)]),
     module([
         func("good", "i64 (i64, i64)", "%a: i64, %b: i64", ADD + CONST + RET),
-        func("bad", "i64 (i64)", "%a: i64", '%0 = "llvm.udiv"(%a, %a) : (i64, i64) -> i64 ' + RET),
+        func("bad", "i64 (i64)", "%a: i64", '%0 = "llvm.intr.ushl.sat"(%a, %a) : (i64, i64) -> i64 ' + RET),
         func("skipped", "f64 (f64)", "%a: f64", '"llvm.return"(%a) : (f64) -> ()'),
     ]),
     module([

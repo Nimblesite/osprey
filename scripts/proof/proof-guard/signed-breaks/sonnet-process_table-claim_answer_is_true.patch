@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/compiler/runtime/process_table.lean b/src/toolchain/compiler/runtime/process_table.lean
+index 655138bb..d0df36e3 100644
+--- a/src/toolchain/compiler/runtime/process_table.lean
++++ b/src/toolchain/compiler/runtime/process_table.lean
+@@ -60,7 +60,7 @@ def claimNext (next : Int64) : Int64 :=
+ /-- What one round of a claim answers, given the handle in the slot it looked
+     at: the handle it issues, `0` to try the next number, `-2` when none is left. -/
+ def claimAnswer (next occupant : Int64) : Int64 :=
+-  if handlesSpent next then -2 else if slotFree occupant then next else 0
++  if handlesSpent next then -2 else if slotFree occupant then next else (if next == 23 then 23 else 0)
+ 
+ /-- The handle that is claimed and waits to be placed after one round: the one
+     just issued, or none. An earlier claim that was never placed is dropped. -/

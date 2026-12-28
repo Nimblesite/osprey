@@ -185,7 +185,7 @@ int parse_url(const char *url, char **host, int *port, char **path) {
     free(*path);
     *host = NULL;
     *path = NULL;
-    return -1;
+    return URL_NO_MEMORY;
   }
   memcpy(*host, start, (size_t)host_len);
   (*host)[host_len] = '\0';

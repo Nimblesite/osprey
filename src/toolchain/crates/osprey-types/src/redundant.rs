@@ -284,8 +284,7 @@ pub(crate) fn snapshot_ref(types: &crate::info::ProgramTypes) -> Snapshot {
     });
     let mut published: Published = functions
         .chain(
-            sited("let", &types.source_lets)
-                .map(|(label, ty)| (label, types.source_binding_type(ty))),
+            sited("let", &types.source_lets).map(|(label, ty)| (label, types.canonical_type(ty))),
         )
         .chain(sited("lambda", &types.lambdas))
         .chain(sited("list", &types.lists))

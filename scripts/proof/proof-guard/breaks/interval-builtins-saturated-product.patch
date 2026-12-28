@@ -1,0 +1,9 @@
+--- a/src/osprey/packages/bounded/src/builtins.ospml
++++ b/src/osprey/packages/bounded/src/builtins.ospml
+@@ -131,5 +131,5 @@
+     ```
+     *)
+-    export satMulBound (a, b) = Bounds::ranged (true, IntervalMath::productLow (a.lo, a.hi, b.lo, b.hi), IntervalMath::productHigh (a.lo, a.hi, b.lo, b.hi))
++    export satMulBound (a, b) = Bounds::ranged (true, IntervalMath::productLow (a.lo, a.lo, b.lo, b.hi), IntervalMath::productHigh (a.lo, a.hi, b.lo, b.hi))
+ 
+     (** Interval of `min (a, b)`.

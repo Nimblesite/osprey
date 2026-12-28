@@ -69,6 +69,8 @@ The Android corpus harness defaults to one worker because all suites share the a
 
 Every invocation executes the suite again and produces fresh results; `--coverage` runs collect fresh counters. Cache misses build to process-unique staging paths and publish atomically, so concurrent runners never execute a partial artifact.
 
+**`[TESTING-NATIVE-REPEATABLE]`** Two builds of one program with the same compiler, options and output name are the same byte for byte, in every flavor, under every memory mode, native and wasm32. The folder of the source and of the output, the working directory, the time, the user, the language and builds beside it change nothing. Temporary files live in a folder that is unique to the build and have fixed names, because the C compiler writes the name of its input into the program. A build removes them. `--debug` and `--profile` builds record the path of the source, for the debugger to find it, and on macOS also that of the object file.
+
 ### `osprey <file> --list-tests` — `[TESTING-LIST]`
 
 Static test discovery for editors. Parses the file (skipping the type gate,
@@ -327,6 +329,11 @@ binary whose stdout is the very TAP stream `osprey <file> --run` writes. Rules:
   test items by the same rules a plain run uses, including the compile-failure
   and out-of-case-failure paths (`[TESTING-EXIT]`). `console` output is the
   adapter describing itself and is not part of the stream;
+- lldb reports the exit code -1 for a program it lost, which happens when the
+  program ends while its threads are still being resumed. That is no exit code
+  of the program's, so the TAP decides alone: a stream with its plan line passes
+  unless it names a failed assertion, and a stream without one fails, saying that
+  the debugger lost the program;
 - a request VS Code refuses to launch — a failed debug build, or no adapter —
   errors the suite rather than leaving it reported as neither run nor skipped;
   cancelling the run stops the session it was waiting on.

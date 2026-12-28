@@ -1,0 +1,246 @@
+// What the VS Code extension does with each event of the editor
+// ([OVERWATCH-VSIX-SIGNALS]). It answers with its whole state as JSON.
+
+namespace overwatch_ext
+
+import overwatch::Classify
+import overwatch_ui::Models
+import overwatch_ui::Words
+import ui::Lists
+import ui::Messages
+
+module Controller
+    // --- The judges to choose from ---
+
+    // Each comes with the settings it stands for. One without any opens the
+    // settings of the editor.
+    judges () = [
+    judge ("Nobody", "No judge is named, so nobody decides.", setTo "none"),
+    judge ("Ollama", "A model on this machine reads each function beside its nearest tests.", setTo "ollama"),
+    judge ("OpenAI", "Gets the source of each function and of its nearest tests. Takes the key from OPENAI_API_KEY.", setTo "openai-compat"),
+    judge ("Google Gemini", "Gets the source of each function and of its nearest tests. Takes the key from GEMINI_API_KEY.", setTo "gemini"),
+    judge ("Other settings…", "Another model or another address.", [])
+    ]
+
+    judge (label, detail, settings) =
+        JsonObject [
+        JsonMember "label" (JsonString label),
+        JsonMember "detail" (JsonString detail),
+        JsonMember "settings" (JsonObject settings)
+        ]
+
+    // Another provider has other models.
+    setTo provider = [
+    JsonMember "judge.provider" (JsonString provider),
+    JsonMember "judge.model" (JsonString "")
+    ]
+
+    // Which functions the tree can list.
+    filters () = [
+    listing ("All", "all"),
+    listing ("Reported", "reported"),
+    listing ("Undecided", "undecided")
+    ]
+
+    listing (label, key) = JsonObject [JsonMember "label" (JsonString label), JsonMember "filter" (JsonString key)]
+
+    // --- The state as JSON ---
+
+    // Where a finding and its first test are, and the brief about it.
+    targetJson (root, judge, f : overwatch_ui::FindingItem) =
+        test = match listGet f.neighbors 0
+            Success n => JsonObject [
+            JsonMember "path" (JsonString (Models::joinPath (root, n.testPath))),
+            JsonMember "line" (JsonInt n.testStartLine)
+            ]
+            Error _ => JsonNull
+        JsonObject [
+        JsonMember "id" (JsonString f.id),
+        JsonMember "symbol" (JsonString f.symbol),
+        JsonMember "codePath" (JsonString (Models::joinPath (root, f.path))),
+        JsonMember "codeLine" (JsonInt f.startLine),
+        JsonMember "test" test,
+        JsonMember "aiBrief" (JsonString (Words::brief (f, judge)))
+        ]
+
+    settingsJson (s : ExtSettingsSig) =
+        JsonObject (listConcat [
+        JsonMember "binaryPath" (JsonString s.binaryPath),
+        JsonMember "lsp.enabled" (JsonBool s.lspEnabled)
+        ] (mapList (Models::named s.scan, \n => JsonMember n.name (JsonString n.value))))
+
+    revisions (store : ExtStore) =
+        JsonObject (mapList (["statusBar", "findingsTree", "engineTree", "lspConfig"], \name => JsonMember name (JsonInt (signalRevisionOf store.frames name))))
+
+    (** Everything the TypeScript side needs, as JSON text. *)
+    export encodeState (store : ExtStore) =
+        ExtSignals::withSignals (store, \() => jsonEncode (stateJson store) ?: "{}")
+
+    stateJson (store : ExtStore) = JsonObject (listConcat (scanState store) (listConcat (findingState store) (shownState store)))
+
+    // The folder, the program and where the scan stands.
+    scanState (store : ExtStore) =
+        lc = store.lifecycle
+        root = store.workspace.workspaceRoot
+        bin = ExtSignals::effectiveBinary (store.workspace, store.settings)
+        [
+        JsonMember "workspaceRoot" (JsonString root),
+        JsonMember "binaryPath" (JsonString bin),
+        JsonMember "scanArgs" (texts (Models::scanArgs (root, store.settings.scan, lc.changedFile))),
+        JsonMember "phase" (JsonString lc.phase),
+        JsonMember "errorMessage" (JsonString lc.errorMessage),
+        JsonMember "activeTicket" (JsonInt lc.activeTicket),
+        JsonMember "revision" (JsonInt lc.revision),
+        JsonMember "waiting" (JsonInt (listLength store.waiting.waitingPaths)),
+        JsonMember "mcpServer" (JsonObject [JsonMember "command" (JsonString bin), JsonMember "args" (texts ["mcp", root])])
+        ]
+
+    // What the commands about a finding work on.
+    findingState (store : ExtStore) =
+        root = store.workspace.workspaceRoot
+        rep = store.report.report
+        chosen = match Models::selectedFinding (ExtSignals::listed (), store.selection.selectedId)
+            Success f => JsonString f.id
+            Error _ => JsonNull
+        [
+        JsonMember "selectedFindingId" chosen,
+        JsonMember "findingTargets" (JsonArray (mapList (Models::listed (rep, "all"), \f => targetJson (root, rep.judge, f))))
+        ]
+
+    // What the editor shows, and what a person can choose from.
+    shownState (store : ExtStore) = [
+    JsonMember "revisions" (revisions store),
+    JsonMember "settings" (settingsJson store.settings),
+    JsonMember "statusBar" (ExtSignals::statusBarJson ()),
+    JsonMember "findingsTree" (ExtSignals::findingsTreeJson ()),
+    JsonMember "engineTree" (ExtSignals::engineTreeJson ()),
+    JsonMember "lsp" (ExtSignals::lspConfigJson ()),
+    JsonMember "judges" (JsonArray (judges ())),
+    JsonMember "filters" (JsonArray (filters ()))
+    ]
+
+    texts items = JsonArray (mapList (items, \x => JsonString x))
+
+    emit (before : ExtStore, next : ExtStore) =
+        drawn = ExtSignals::refresh (before, next)
+        ui::Step(stepStore = drawn, requests = [], writes = [ui::SliceWrite(sliceKey = "ext_state", sliceText = encodeState drawn)])
+
+    // --- Events ---
+
+    // A missing setting stays as it is.
+    withSettings (cur : ExtSettingsSig, doc) =
+        ExtSettingsSig(
+        binaryPath = jsonText (Models::field (doc, "binaryPath")) ?: cur.binaryPath,
+        lspEnabled = jsonBool (Models::field (doc, "lsp.enabled")) ?: cur.lspEnabled,
+        scan = foldList (Models::named cur.scan, cur.scan, \(s, n) => Models::with (s, n.name, jsonText (Models::field (doc, n.name)) ?: n.value)))
+
+    (** Handles the event `name` with its JSON `detail`. *)
+    export dispatchEvent (store : ExtStore, name, detail) =
+        doc = jsonDecode detail ?: JsonNull
+        next = match name
+            "ext:settings" => store(settings = withSettings (store.settings, doc))
+            "ext:workspace" => inFolder (store, Models::str (doc, "workspaceRoot"))
+            "ext:beginScan" => begun (store, jsonBool (Models::field (doc, "all")) ?: false)
+            "ext:progress" => moved (store, ticketOf (store, doc), Models::str (doc, "message"))
+            "ext:commitReport" => committed (store, ticketOf (store, doc))
+            "ext:failScan" => failed (store, ticketOf (store, doc), Models::str (doc, "message"))
+            "ext:filter" => store(filter = ExtFilterSig(filter = Models::str (doc, "filter")))
+            "ext:select" => store(selection = ExtSelectionSig(selectedId = Models::str (doc, "id")))
+            "ext:lspStatus" => store(lsp = ExtLspSig(lspStatus = Models::str (doc, "status")))
+            "ext:filesChanged" => foldList (Models::items (doc, "files"), store, arrived)
+            _ => store
+        emit (store, next)
+
+    ticketOf (store : ExtStore, doc) = jsonInt (Models::field (doc, "ticket")) ?: store.lifecycle.activeTicket
+
+    // Another folder starts from nothing, and answers about the old one are late.
+    inFolder (store : ExtStore, root) = match root == store.workspace.workspaceRoot
+        true => store
+        false =>
+            fresh = ExtSignals::initial ()
+            w = store.workspace
+            lc = fresh.lifecycle
+            fresh(
+            workspace = w(workspaceRoot = root),
+            settings = store.settings,
+            filter = store.filter,
+            lsp = store.lsp,
+            lifecycle = lc(activeTicket = satAdd store.lifecycle.activeTicket 1, revision = satAdd store.lifecycle.revision 1),
+            frames = store.frames)
+
+    // A scan reads one file again when that is all that changed since a scan
+    // that ended well. Else, and with `all`, it looks at the whole folder.
+    begun (store : ExtStore, all) =
+        lc = store.lifecycle
+        file = match store.waiting.waitingPaths
+            [only] => only
+            _ => ""
+        changed = match all || lc.phase != "ready" || isEmpty (Classify::detectLanguage file)
+            true => ""
+            false => file
+        store(
+        lifecycle = lc(phase = "scanning", progress = "", changedFile = changed, errorMessage = "", activeTicket = satAdd lc.activeTicket 1),
+        waiting = ExtWaitingSig(waitingPaths = []))
+
+    // The scan of `ticket` says how far it is. The first one of a large folder
+    // takes long.
+    moved (store : ExtStore, ticket : int, message) =
+        lc = store.lifecycle
+        match ticket < lc.activeTicket || lc.phase != "scanning"
+            true => store
+            false => store(lifecycle = lc(progress = message))
+
+    failed (store : ExtStore, ticket : int, message) =
+        lc = store.lifecycle
+        match ticket < lc.activeTicket
+            true => store
+            false => store(lifecycle = lc(phase = "error", errorMessage = message))
+
+    // Something changed on disk. It is a folder, or was one, when `folder` says
+    // so. Only what a scan reads asks for another scan.
+    arrived (store : ExtStore, file) =
+        path = Classify::cleanPath (Models::str (file, "path"))
+        paths = store.waiting.waitingPaths
+        read = match jsonBool (Models::field (file, "folder")) ?: false
+            true => !Classify::isIgnoredDir (path, [])
+            false => path == ".overwatch.toml" || (!isEmpty (Classify::detectLanguage path) && !Classify::isIgnoredPath (path, []))
+        match read && listLength paths < 2 && !listContains (paths, path)
+            false => store
+            true => store(waiting = ExtWaitingSig(waitingPaths = listAppend paths path))
+
+    committed (store : ExtStore, ticket : int) =
+        lc = store.lifecycle
+        match ticket < lc.activeTicket
+            true => store
+            false => match Models::decodeReport (perform ui::Slices.fetch "payload")
+                Error msg => failed (store, ticket, msg)
+                Success rep => store(
+                report = ExtReportSig(hasReport = true, report = rep),
+                selection = ExtSelectionSig(selectedId = Models::keptSelection (Models::listed (rep, "all"), store.selection.selectedId)),
+                lifecycle = lc(phase = "ready", changedFile = "", errorMessage = "", activeTicket = ticket, revision = satAdd lc.revision 1))
+
+    // --- The program ---
+
+    (** The first step: the folder and the program that the host names. *)
+    export initial (ctx : ui::Context) =
+        s0 = ExtSignals::initial ()
+        w = ExtWorkspaceSig(workspaceRoot = Lists::after (ctx.arguments, "--root", ""), bundledBinary = Lists::after (ctx.arguments, "--bin", "overwatch"))
+        emit (s0, s0(workspace = w))
+
+    // The host sends every event as a completion, with its name as the ticket.
+    onEvent (store, name, outcome) = match outcome
+        Success detail => dispatchEvent (store, name, detail)
+        Error _ => emit (store, store)
+
+    (** Handles one message of the host. *)
+    export update (_ctx : ui::Context, store : ExtStore, message : ui::Message<ExtAction>) =
+        still = Messages::ignoring (message, emit (store, store))
+        Messages::dispatch (message, still(onCompleted = \(name, outcome) => onEvent (store, name, outcome)))
+
+    (** The whole program for the host. It draws nothing. *)
+    export program () =
+        ui::Program(
+        programInit = initial,
+        programUpdate = update,
+        programRender = \(_, _, _, _) => [],
+        programTheme = \_ => ui::Theme(tokens = [], spacing = [4, 8, 12, 16, 24, 32], feedback = 120, settle = 180))

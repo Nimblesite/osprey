@@ -126,6 +126,8 @@ Finalizer syntax, lifetime and ordering are defined in [Algebraic Effects](0017-
 
 While cleanup runs, the fiber is shielded from further cancellation and deadline expiry; pending cancellation continues unwinding once cleanup completes. Finalizers are total and perform no control operation or `div` ([EFFECTS-FINALLY-TOTAL](0017-AlgebraicEffects.md#finalization-effects-finalization)).
 
+When a deadline may end a fiber's work, and whether its result is accepted, are decided by the C that the build writes from `deadline_rules.lean` ([MATH-CODE-C](../tooling/MathToCode.md)). Every poll, wait, `select` and result commit asks it. A result is refused once a deadline has ended any of the work, inside a `finally` too.
+
 ### Observing completion — [CANCEL-JOIN]
 
 `await` keeps its type, `Fiber<T> -> T`. Awaiting a fiber that was cancelled
@@ -133,7 +135,7 @@ cannot produce a `T`, so cancellation **propagates along the await edge**: the
 awaiter itself unwinds as cancelled. Results flow up; cancellation flows down
 and across await edges. At program entry, `main` unwinds the same way: its finalizers
 run and the program ends as cancelled, with a one-line diagnostic naming the
-fiber's spawn site. Each awaiter's finalizer runs once, in await order ([`cancel_reaches_main`, `done_reaches_main`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)).
+fiber's spawn site. Each awaiter's finalizer runs once, in await order.
 
 To observe instead of propagate, `join` is the firewall:
 

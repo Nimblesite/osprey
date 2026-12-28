@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/compiler/runtime/channel_rules.lean b/src/toolchain/compiler/runtime/channel_rules.lean
+index d2a29b09..6c4fd1d5 100644
+--- a/src/toolchain/compiler/runtime/channel_rules.lean
++++ b/src/toolchain/compiler/runtime/channel_rules.lean
+@@ -31,7 +31,7 @@ def bufferBytes (capacity : Int64) : Int64 :=
+ 
+ /-- Whether a value may go in. -/
+ def hasRoom (count capacity : Int64) : Bool :=
+-  count < capacity
++  count + 1 < capacity
+ 
+ /-- Whether a value may come out. -/
+ def hasValue (count : Int64) : Bool :=

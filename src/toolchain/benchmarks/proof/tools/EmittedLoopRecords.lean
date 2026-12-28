@@ -1,3 +1,8 @@
+/- ⚠️⚠️⚠️ IR PROOF, NOT COUNTED YET ⚠️⚠️⚠️
+
+   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
+   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it
+   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
 /- [IR-LEAN-LOOP-RECORDS] [OPT-LOOP-RECORD-SPLIT] (#565)
    Theorems about the LLVM IR the Osprey compiler emits under `--memory=arc` for
    `src/osprey/examples/proof/safety/loop_records.osp`, a loop threading a
@@ -25,7 +30,19 @@
       record for `∀ a b c` (`step_three`, `bump_three`) and `∀ p` (`runFold_one`,
       `run_one`).
    3. `main()` runs all three and leaves zero live heap objects.
-   4. Universal ledger soundness for every function via `LlvmSubset.run_follows_ledger`. -/
+
+   WHAT THIS IS ABOUT: the IR the compiler emits for the programs named above. Not the compiler on other programs,
+   and not the machine code LLVM makes of that IR.
+
+   ASSUMED, NOT PROVED: each runtime call in that IR (`osp_alloc`, `osp_alloc_tagged`, `osp_mem_boot`,
+   `osp_prof_boot`, `osp_release`, `osp_retain`, `osprey_list_builder_new_of`, `osprey_list_builder_push_borrowed`,
+   `osprey_list_builder_seal`, `osprey_list_length`, `osprey_list_read_chunk`) does what `LlvmSubset` says it does
+   (`LlvmSubset/Runtime.lean` and the files beside it). `_test_gate_runtime-table` tests that description against
+   the C runtime on scripted calls, and is not known to cover every call listed here. No theorem ties the
+   description to the runtime.
+
+   TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
+   tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
 import LlvmSubset
 import EmittedLoopRecordsMod
 
@@ -38,24 +55,13 @@ open LlvmSubset
 def oneRecord (sum last steps : Int) : St :=
   St.empty.allocated true 32 0 [(0, .int 0), (8, .int sum), (16, .int last), (24, .int steps)] .raw
 
-theorem oneRecord_good (a b c : Int) : Good (oneRecord a b c) :=
-  allocBlk_preserves true 32 0 [(0, .int 0), (8, .int a), (16, .int b), (24, .int c)] .raw St.empty 0 _ rfl
-    St.empty_good
-
 /-- Initial heap holding one scalar list `xs` at allocation 0 (unique `rc = 1`). -/
 def oneList (xs : List Val) : St :=
   St.empty.allocated true 0 0 [] (.list xs false false)
 
-theorem oneList_good (xs : List Val) : Good (oneList xs) :=
-  allocBlk_preserves true 0 0 [] (.list xs false false) St.empty 0 _ rfl St.empty_good
-
 /-- The same heap with a `State` record at allocation 1. -/
 def listAndRecord (xs : List Val) (sum last steps : Int) : St :=
   (oneList xs).allocated true 32 0 [(0, .int 0), (8, .int sum), (16, .int last), (24, .int steps)] .raw
-
-theorem listAndRecord_good (xs : List Val) (a b c : Int) : Good (listAndRecord xs a b c) :=
-  allocBlk_preserves true 32 0 [(0, .int 0), (8, .int a), (16, .int b), (24, .int c)] .raw (oneList xs) 1 _ rfl
-    (oneList_good xs)
 
 private def add64 (x y : Int) : Int := wrap 64 (signedAddFast 65 x y)
 
@@ -294,25 +300,33 @@ def isLoop (m : Module) (idx wrapper : Nat) : Bool × Bool × Bool :=
   | none => (false, false, false)
   | some f => isLoopAux idx wrapper true true true f.blocks
 
+/-- What `check` says of function `idx` of the module, by name: a number would move with every function added before it. -/
+def ofFunction {α : Type} (idx : Nat) (check : Func → α) : Option α :=
+  (funcAt EmittedLoopRecordsMod.module.funcs idx).map check
+
 /-! ### 1. `step$split`: a constructor on every step -/
 
+-- WEAK: it only repeats the code.
 theorem stepSplit_is_loop :
     isLoop EmittedLoopRecordsMod.module
       EmittedLoopRecordsMod.«step$split(i64,i64,i64,i64,i64)» EmittedLoopRecordsMod.«step(i64,i64,ptr)» =
     (true, true, true) := by kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- Exactly one loop: block 2 branches back to block 1, and those two blocks
     are the whole loop. -/
 theorem stepSplit_loop :
-    (backEdges EmittedLoopRecordsMod.fn1, loopBlocks EmittedLoopRecordsMod.fn1 2 1) = ([(2, 1)], [1, 2]) := by
+    ofFunction EmittedLoopRecordsMod.«step$split» (fun f => (backEdges f, loopBlocks f 2 1)) = some ([(2, 1)], [1, 2]) := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- `osp_alloc` is called in block 4 alone, outside the loop; the function
     returns from block 8, and every way from the loop's header to that return
     passes through block 4: the record is built once, on the way out. -/
 theorem stepSplit_alloc_exit :
-    allocExit EmittedLoopRecordsMod.fn1 1 = ([4], [8], true, true) := by kernel_rfl
+    ofFunction EmittedLoopRecordsMod.«step$split» (allocExit · 1) = some ([4], [8], true, true) := by kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY `sum`, `last`, `steps`: zero steps build the unchanged record,
     the one allocation of the run, live with `rc = 1`. -/
 theorem stepSplit_zero (a b c : Int) :
@@ -321,6 +335,7 @@ theorem stepSplit_zero (a b c : Int) :
       .ok ⟨some (.int a), some (.int b), some (.int c), 1, [1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY `a`, `b`, `c`: one step gives `sum = a + b`, `last = 0`,
     `steps = c + 1` with one allocation. -/
 theorem stepSplit_one (a b c : Int) :
@@ -331,6 +346,7 @@ theorem stepSplit_one (a b c : Int) :
 
 set_option maxRecDepth 32000 in
 set_option maxHeartbeats 4000000 in
+-- WEAK: it only checks picked inputs.
 /-- For EVERY `a`, `b`, `c`: three steps add the previous `last` on each step
     (step 0 adds `b`, step 1 adds `0`, step 2 adds `1`), yielding
     `sum = ((a + b) + 0) + 1`, `last = 2`, `steps = ((c + 1) + 1) + 1`, with
@@ -342,6 +358,7 @@ theorem stepSplit_three (a b c : Int) :
         some (.int (add64 (add64 (add64 c 1) 1) 1)), 1, [1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY `a`, `b`, `c`: `step(0, 3, State { a, b, c })` reads the three
     fields, calls the loop and hands back `State { sum: ((a + b) + 0) + 1,
     last: 2, steps: ((c + 1) + 1) + 1 }`; the caller's record stays live at
@@ -354,21 +371,25 @@ theorem step_three (a b c : Int) :
 
 /-! ### 2. `bump$split`: a record update on a declared parameter -/
 
+-- WEAK: it only repeats the code.
 theorem bumpSplit_is_loop :
     isLoop EmittedLoopRecordsMod.module
       EmittedLoopRecordsMod.«bump$split(i64,i64,i64,i64,i64)» EmittedLoopRecordsMod.«bump(i64,i64,ptr)» =
     (true, true, true) := by kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- Exactly one loop, blocks 1 and 2. -/
 theorem bumpSplit_loop :
-    (backEdges EmittedLoopRecordsMod.fn3, loopBlocks EmittedLoopRecordsMod.fn3 2 1) = ([(2, 1)], [1, 2]) := by
+    ofFunction EmittedLoopRecordsMod.«bump$split» (fun f => (backEdges f, loopBlocks f 2 1)) = some ([(2, 1)], [1, 2]) := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- `osp_alloc` in block 4 alone, outside the loop; every way from the loop to
     the return in block 8 passes through it. -/
 theorem bumpSplit_alloc_exit :
-    allocExit EmittedLoopRecordsMod.fn3 1 = ([4], [8], true, true) := by kernel_rfl
+    ofFunction EmittedLoopRecordsMod.«bump$split» (allocExit · 1) = some ([4], [8], true, true) := by kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- For EVERY `a`, `b`, `c`: zero steps build the unchanged record, once. -/
 theorem bumpSplit_zero (a b c : Int) :
     observe EmittedLoopRecordsMod.«bump$split(i64,i64,i64,i64,i64)» St.empty
@@ -376,6 +397,7 @@ theorem bumpSplit_zero (a b c : Int) :
       .ok ⟨some (.int a), some (.int b), some (.int c), 1, [1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY `a`, `b`, `c`: one step of `s { sum: s.sum + 1, last: i }` gives
     `sum = a + 1`, `last = 0` and the untouched `steps = c`, with one allocation. -/
 theorem bumpSplit_one (a b c : Int) :
@@ -386,6 +408,7 @@ theorem bumpSplit_one (a b c : Int) :
 
 set_option maxRecDepth 32000 in
 set_option maxHeartbeats 4000000 in
+-- WEAK: it only checks picked inputs.
 /-- For EVERY `a`, `b`, `c`: three steps give `sum = a + 3`, `last = 2`,
     `steps = c`, with exactly one allocation. -/
 theorem bumpSplit_three (a b c : Int) :
@@ -394,6 +417,7 @@ theorem bumpSplit_three (a b c : Int) :
       .ok ⟨some (.int (add64 (add64 (add64 a 1) 1) 1)), some (.int 2), some (.int c), 1, [1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY `a`, `b`, `c`: `bump(0, 3, State { a, b, c })` returns
     `State { sum: ((a + 1) + 1) + 1, last: 2, steps: c }`. -/
 theorem bump_three (a b c : Int) :
@@ -403,29 +427,31 @@ theorem bump_three (a b c : Int) :
 
 /-! ### 3. `run$fold0$split`: a foldList whose step builds the record -/
 
+-- WEAK: it only repeats the code.
 theorem runFoldSplit_is_loop :
     isLoop EmittedLoopRecordsMod.module
       EmittedLoopRecordsMod.«run$fold0$split(ptr,i64,i64,i64,i64,i64)»
       EmittedLoopRecordsMod.«run$fold0(ptr,i64,i64,ptr)» = (true, true, true) := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- Two loops: the counted flat-span fast loop `[4, 5, 6]` (branchless read,
-    latch 6 → header 4) and the general cursor fallback loop `[13..21]`
-    (latch 21 → header 13). -/
+    latch 6 → header 4) and the general cursor fallback loop `[13..24]`
+    (latch 24 → header 13). -/
 theorem runFoldSplit_loop :
-    (backEdges EmittedLoopRecordsMod.fn6,
-     loopBlocks EmittedLoopRecordsMod.fn6 6 4,
-     loopBlocks EmittedLoopRecordsMod.fn6 21 13) =
-      ([(6, 4), (21, 13)], [4, 5, 6], [13, 14, 15, 16, 17, 18, 19, 20, 21]) := by
+    ofFunction EmittedLoopRecordsMod.«run$fold0$split» (fun f => (backEdges f, loopBlocks f 6 4, loopBlocks f 24 13)) =
+      some ([(6, 4), (24, 13)], [4, 5, 6], [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]) := by
   kernel_rfl
 
-/-- `osp_alloc` in blocks `[7, 11, 22, 27]` alone (the four exit paths across
+-- WEAK: it only repeats the code.
+/-- `osp_alloc` in blocks `[7, 11, 25, 30]` alone (the four exit paths across
     the fast loop and slow fallback), never inside either loop; every path from
-    entry (`0`) to every return (`[10, 11, 33]`) passes through one of them. -/
+    entry (`0`) to every return (`[10, 11, 36]`) passes through one of them. -/
 theorem runFoldSplit_alloc_exit :
-    allocExit EmittedLoopRecordsMod.fn6 0 = ([7, 11, 22, 27], [10, 11, 33], true, true) := by
+    ofFunction EmittedLoopRecordsMod.«run$fold0$split» (allocExit · 0) = some ([7, 11, 25, 30], [10, 11, 36], true, true) := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY list `xs` and EVERY `a`, `b`, `c`: an empty fold builds the
     initial record unchanged, once, leaving `xs` live at `rc = 1`. -/
 theorem runFoldSplit_empty (xs : List Val) (a b c : Int) :
@@ -434,6 +460,7 @@ theorem runFoldSplit_empty (xs : List Val) (a b c : Int) :
       .ok ⟨some (.int a), some (.int b), some (.int c), 1, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Concrete empty-fold witness for fast cross-backend kernel replay (#805). -/
 theorem runFoldSplit_empty_concrete :
     observe EmittedLoopRecordsMod.«run$fold0$split(ptr,i64,i64,i64,i64,i64)» (oneList [])
@@ -441,6 +468,7 @@ theorem runFoldSplit_empty_concrete :
       .ok ⟨some (.int 1), some (.int 2), some (.int 3), 1, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY `a`, `b`, `c`: a read past the end of an empty list (`n = 3`)
     leaves the loop through its second exit with the record built once. -/
 theorem runFoldSplit_past_end (a b c : Int) :
@@ -449,6 +477,7 @@ theorem runFoldSplit_past_end (a b c : Int) :
       .ok ⟨some (.int a), some (.int b), some (.int c), 1, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Concrete past-end witness for fast cross-backend kernel replay (#805). -/
 theorem runFoldSplit_past_end_concrete :
     observe EmittedLoopRecordsMod.«run$fold0$split(ptr,i64,i64,i64,i64,i64)» (oneList [])
@@ -456,6 +485,7 @@ theorem runFoldSplit_past_end_concrete :
       .ok ⟨some (.int 1), some (.int 2), some (.int 3), 1, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY 64-bit `p`: folding `[p]` over `State { 0, 0, 0 }` gives
     `sum = 0 + p`, `last = p`, `steps = 1` with one allocation: no `Result`
     per element, no record per step. -/
@@ -465,6 +495,7 @@ theorem runFoldSplit_one (p : Int) :
       .ok ⟨some (.int (add64 0 p)), some (.int p), some (.int 1), 1, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Concrete one-element witness for fast cross-backend kernel replay (#805). -/
 theorem runFoldSplit_one_concrete :
     observe EmittedLoopRecordsMod.«run$fold0$split(ptr,i64,i64,i64,i64,i64)» (oneList [.int 5])
@@ -472,6 +503,7 @@ theorem runFoldSplit_one_concrete :
       .ok ⟨some (.int 5), some (.int 5), some (.int 1), 1, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY pair of 64-bit ints `p`, `q`: folding `[p, q]` over
     `State { 0, 0, 0 }` with `n = 2` executes two iterations of the fast loop
     `[4, 5, 6]` and returns `State { sum: (0 + p) + q, last: q, steps: 2 }`
@@ -482,6 +514,7 @@ theorem runFoldSplit_two (p q : Int) :
       .ok ⟨some (.int (add64 (add64 0 p) q)), some (.int q), some (.int 2), 1, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Concrete two-element fast-loop witness for cross-backend kernel replay (#805). -/
 theorem runFoldSplit_two_concrete :
     observe EmittedLoopRecordsMod.«run$fold0$split(ptr,i64,i64,i64,i64,i64)» (oneList [.int 5, .int 7])
@@ -489,6 +522,7 @@ theorem runFoldSplit_two_concrete :
       .ok ⟨some (.int 12), some (.int 7), some (.int 2), 1, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY pair of 64-bit ints `p`, `q`: folding `[p, q]` with `n = 3`
     fails the fast-span `want <= count` pre-check (`3 > 2`) and executes two
     full iterations of the slow fallback loop `[13..21]` before exiting at
@@ -499,6 +533,7 @@ theorem runFoldSplit_slow_two (p q : Int) :
       .ok ⟨some (.int (add64 (add64 0 p) q)), some (.int q), some (.int 2), 1, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Concrete two-element slow-fallback witness for cross-backend kernel replay (#805). -/
 theorem runFoldSplit_slow_two_concrete :
     observe EmittedLoopRecordsMod.«run$fold0$split(ptr,i64,i64,i64,i64,i64)» (oneList [.int 5, .int 7])
@@ -506,6 +541,7 @@ theorem runFoldSplit_slow_two_concrete :
       .ok ⟨some (.int 12), some (.int 7), some (.int 2), 1, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY 64-bit `p`: `run$fold0` reads the record's fields and calls the
     loop: folding `[p]` over `State { 1, 2, 3 }` gives
     `State { sum: 1 + p, last: p, steps: 4 }`; the caller's list and record
@@ -516,6 +552,7 @@ theorem runFold_one (p : Int) :
       .ok ⟨some (.int (add64 1 p)), some (.int p), some (.int 4), 1, [1, 1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Concrete `run$fold0` witness for fast cross-backend kernel replay (#805). -/
 theorem runFold_one_concrete :
     observe EmittedLoopRecordsMod.«run$fold0(ptr,i64,i64,ptr)» (listAndRecord [.int 5] 1 2 3)
@@ -523,6 +560,7 @@ theorem runFold_one_concrete :
       .ok ⟨some (.int 6), some (.int 5), some (.int 4), 1, [1, 1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY 64-bit `p`: `run([p])` allocates the initial record, hands it to
     the loop, frees it on return and leaves `State { 0 + p, p, 1 }` beside the
     caller's list (two allocations, one freed). -/
@@ -531,6 +569,7 @@ theorem run_one (p : Int) :
       .ok ⟨some (.int (add64 0 p)), some (.int p), some (.int 1), 2, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Concrete `run` witness for fast cross-backend kernel replay (#805). -/
 theorem run_one_concrete :
     observe EmittedLoopRecordsMod.«run(ptr)» (oneList [.int 5]) [.ptr 0 0] =
@@ -546,69 +585,5 @@ theorem main_runs_clean :
     (runFn EmittedLoopRecordsMod.module 96 EmittedLoopRecordsMod.«main()» [] St.empty).map
         (fun (v, s) => (v, allocCount s, liveRcs s)) = .ok (.int 10, 10, []) := by
   kernel_rfl
-
-/-! ### 5. Universal ledger soundness -/
-
-theorem step_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedLoopRecordsMod.module fuel EmittedLoopRecordsMod.«step(i64,i64,ptr)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedLoopRecordsMod.module fuel EmittedLoopRecordsMod.«step(i64,i64,ptr)»
-    args start r v valid done
-
-theorem stepSplit_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedLoopRecordsMod.module fuel EmittedLoopRecordsMod.«step$split(i64,i64,i64,i64,i64)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedLoopRecordsMod.module fuel EmittedLoopRecordsMod.«step$split(i64,i64,i64,i64,i64)»
-    args start r v valid done
-
-theorem bump_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedLoopRecordsMod.module fuel EmittedLoopRecordsMod.«bump(i64,i64,ptr)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedLoopRecordsMod.module fuel EmittedLoopRecordsMod.«bump(i64,i64,ptr)»
-    args start r v valid done
-
-theorem bumpSplit_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedLoopRecordsMod.module fuel EmittedLoopRecordsMod.«bump$split(i64,i64,i64,i64,i64)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedLoopRecordsMod.module fuel EmittedLoopRecordsMod.«bump$split(i64,i64,i64,i64,i64)»
-    args start r v valid done
-
-theorem run_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedLoopRecordsMod.module fuel EmittedLoopRecordsMod.«run(ptr)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedLoopRecordsMod.module fuel EmittedLoopRecordsMod.«run(ptr)»
-    args start r v valid done
-
-theorem runFold_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedLoopRecordsMod.module fuel EmittedLoopRecordsMod.«run$fold0(ptr,i64,i64,ptr)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedLoopRecordsMod.module fuel EmittedLoopRecordsMod.«run$fold0(ptr,i64,i64,ptr)»
-    args start r v valid done
-
-theorem runFoldSplit_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedLoopRecordsMod.module fuel EmittedLoopRecordsMod.«run$fold0$split(ptr,i64,i64,i64,i64,i64)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedLoopRecordsMod.module fuel EmittedLoopRecordsMod.«run$fold0$split(ptr,i64,i64,i64,i64,i64)»
-    args start r v valid done
-
-theorem main_ledger (r : St) (v : Val)
-    (done : runFn EmittedLoopRecordsMod.module 96 EmittedLoopRecordsMod.«main()» [] St.empty = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedLoopRecordsMod.module 96 EmittedLoopRecordsMod.«main()»
-    [] St.empty r v St.empty_good done
 
 end EmittedLoopRecords

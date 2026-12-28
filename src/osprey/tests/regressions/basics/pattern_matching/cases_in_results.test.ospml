@@ -1,0 +1,67 @@
+(* A case named inside `Success` or `Error` matches that case and no other. It
+   was read as a new name, so the first arm took every error (#920).
+   [PATTERN-NESTED] *)
+type Fault =
+    Low
+    Middle
+    High
+        by : int
+
+failure n = match n
+    0 => Success (value = 5)
+    1 => Error (message = Low)
+    2 => Error (message = Middle)
+    _ => Error (message = High (by = n))
+
+bare : Result<int, Fault> -> string
+bare r = match r
+    Error Low => "low"
+    Error Middle => "middle"
+    Error (High by) => "high ${by}"
+    Success v => "value ${v}"
+
+reversed : Result<int, Fault> -> string
+reversed r = match r
+    Error (High by) => "high ${by}"
+    Error Middle => "middle"
+    Success v => "value ${v}"
+    Error Low => "low"
+
+either : Result<int, Fault> -> string
+either r = match r
+    Error (Low | Middle) => "small"
+    Error (High by) => "high ${by}"
+    Success v => "value ${v}"
+
+inside : Result<Result<int, Fault>, int> -> string
+inside r = match r
+    Success (Error Middle) => "middle"
+    Success (Error Low) => "low"
+    Success (Error (High by)) => "high ${by}"
+    Success (Success v) => "value ${v}"
+    Error n => "outer ${n}"
+
+chosen n = match n
+    0 => Error (message = "none")
+    1 => Success (value = Low)
+    2 => Success (value = Middle)
+    _ => Success (value = High (by = n))
+
+picked r = match r
+    Success Middle => "middle"
+    Success (High by) => "high ${by}"
+    Success Low => "low"
+    Error why => why
+
+eachCase = "value 5, low, middle, high 3, high 4"
+
+all show = join (range 0 5 |> map show |> toList) ", "
+
+test "a case inside a Result matches only itself" (\() => checkAll "each arm runs for its own case" [
+    all (\n => bare (failure n)) == eachCase,
+    all (\n => reversed (failure n)) == eachCase,
+    all (\n => either (failure n)) == "value 5, small, small, high 3, high 4",
+    all (\n => inside (Success (value = failure n))) == eachCase,
+    inside (Error (message = 9)) == "outer 9",
+    all (\n => picked (chosen n)) == "none, low, middle, high 3, high 4"
+])

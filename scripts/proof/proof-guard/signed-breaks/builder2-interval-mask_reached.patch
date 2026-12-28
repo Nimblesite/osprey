@@ -1,0 +1,13 @@
+diff --git a/src/osprey/packages/bounded/src/interval_math.lean b/src/osprey/packages/bounded/src/interval_math.lean
+index 012d210b..da299732 100644
+--- a/src/osprey/packages/bounded/src/interval_math.lean
++++ b/src/osprey/packages/bounded/src/interval_math.lean
+@@ -86,7 +86,7 @@ def maskKnown (aLo bLo : Int64) : Bool := aLo >= 0 || bLo >= 0
+ 
+ /-- What no `bitAnd` is above. -/
+ def maskHigh (aLo aHi bLo bHi : Int64) : Int64 :=
+-  if aLo >= 0 && bLo >= 0 then min aHi bHi else if aLo >= 0 then aHi else bHi
++  if aLo >= 0 && bLo >= 0 then max aHi bHi else if aLo >= 0 then aHi else bHi
+ 
+ /-- The comparison that holds exactly when `relation` does not. The comparisons are `0` for
+     `<`, `1` for `<=`, `2` for `>`, `3` for `>=`, `4` for `==` and `5` for `!=`. -/

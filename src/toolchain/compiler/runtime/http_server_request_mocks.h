@@ -40,6 +40,8 @@ static uint64_t mock_monotonic_ms(void);
 #undef close
 #endif
 #define close mock_close
+/* glibc's fortified <stdio.h> makes it a macro for clang. */
+#undef fprintf
 #define fprintf mock_fprintf
 #define free mock_free
 #define recv mock_recv

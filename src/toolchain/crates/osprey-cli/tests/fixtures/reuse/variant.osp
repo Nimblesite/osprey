@@ -1,0 +1,66 @@
+// [MEM-REUSE-VARIANT] One step matches a union value and builds the same variant
+// or another of the same size. Run as `variant <variant> <steps>`.
+type Shape = Circle { radius: int, tag: int } | Square { side: int, tag: int } | Dot
+
+fn grow(s) = match s {
+    Circle { radius, tag } => Circle { radius: wrapAdd(radius, 1), tag: tag }
+    Square { side, tag } => Square { side: wrapAdd(side, 1), tag: tag }
+    Dot => Dot
+}
+fn flip(s) = match s {
+    Circle { radius, tag } => Square { side: wrapAdd(radius, 1), tag: tag }
+    Square { side, tag } => Circle { radius: wrapAdd(side, 1), tag: tag }
+    Dot => Dot
+}
+fn growGeneric(s) = match s {
+    Circle { radius, tag } => Circle { radius: wrapAdd(radius, 1), tag: tag }
+    Square { side, tag } => Square { side: wrapAdd(side, 1), tag: tag }
+    Dot => Dot
+}
+fn size(s) = match s {
+    Circle { radius, tag } => wrapAdd(radius, tag)
+    Square { side, tag } => wrapAdd(wrapMul(side, 1000), tag)
+    Dot => 0
+}
+
+fn same(s, n) = match n {
+    0 => s
+    _ => same(grow(s), wrapSub(n, 1))
+}
+fn other(s, n) = match n {
+    0 => s
+    _ => other(flip(s), wrapSub(n, 1))
+}
+fn generic(s, n) = match n {
+    0 => s
+    _ => generic(growGeneric(s), wrapSub(n, 1))
+}
+fn inlined(s, n) = match n {
+    0 => s
+    _ => inlined(match s {
+        Circle { radius, tag } => Square { side: wrapAdd(radius, 1), tag: tag }
+        Square { side, tag } => Circle { radius: wrapAdd(side, 1), tag: tag }
+        Dot => Dot
+    }, wrapSub(n, 1))
+}
+// The shared twin: `before` still holds the old value, so each step copies.
+fn shared(s, n, seen) = match n {
+    0 => wrapAdd(seen, size(s))
+    _ => {
+        let before = s
+        let after = flip(s)
+        shared(after, wrapSub(n, 1), wrapAdd(seen, size(before)))
+    }
+}
+
+let variant = listGet(args(), 0) ?: ""
+let steps = parseInt(listGet(args(), 1) ?: "0") ?: 0
+let start = Circle { radius: 0, tag: 7 }
+print(match variant {
+    "same" => "${size(same(start, steps))}"
+    "other" => "${size(other(start, steps))}"
+    "generic" => "${size(generic(start, steps))}"
+    "inlined" => "${size(inlined(start, steps))}"
+    "shared" => "${shared(start, steps, 0)}"
+    _ => "unknown variant"
+})

@@ -1,6 +1,7 @@
 # osprey: flavor=python
 # [ERR-FIBER] [FFI-CALLBACKS] No control operation crosses a C callback,
 # exactly as in Default: the unhandled `Ask.ask` in `asking` is rejected.
+# So is the value operation `Tell.tell`: C may call after its handler ended.
 from typing import Callable
 
 
@@ -8,6 +9,11 @@ from typing import Callable
 class Ask:
     @control
     def ask() -> int: ...
+
+
+@effect
+class Tell:
+    def tell() -> int: ...
 
 
 @extern
@@ -18,11 +24,24 @@ def asking(n: int) -> int:
     return wrapAdd(n, perform(Ask.ask()))
 
 
+def telling(n: int) -> int:
+    return wrapAdd(n, perform(Tell.tell()))
+
+
 @handler(Ask)
 class answer:
     def ask():
         return resume(3)
 
 
+@handler(Tell)
+class told:
+    def tell():
+        return 3
+
+
 with answer:
     print(f"{register_callback(asking, 1)}")
+
+with told:
+    print(f"{register_callback(telling, 1)}")

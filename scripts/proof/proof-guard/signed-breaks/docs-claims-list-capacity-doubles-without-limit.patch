@@ -1,0 +1,14 @@
+diff --git a/src/toolchain/compiler/runtime/list_rules.lean b/src/toolchain/compiler/runtime/list_rules.lean
+index cbad608a..df59a5cd 100644
+--- a/src/toolchain/compiler/runtime/list_rules.lean
++++ b/src/toolchain/compiler/runtime/list_rules.lean
+@@ -75,8 +75,7 @@ def canFillFlat (sameMade isScalar isFlat : Bool) (own len cap : Int64) : Bool :
+ def flatNextCap (cap : Int64) : Int64 :=
+   if cap <= 0 then flatInitCap
+   else if cap < flatQuadLimit then cap * 4
+-  else if cap <= flatMaxCap then cap * 2
+-  else 0
++  else cap * 2
+ 
+ /-- A slice bound brought into `0` to `length`. -/
+ def sliceBound (index length : Int64) : Int64 :=

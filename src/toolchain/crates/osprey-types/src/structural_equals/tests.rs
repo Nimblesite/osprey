@@ -4,11 +4,11 @@
 use crate::testutil::{bad_with, ok};
 
 const FN_FIELD: &str = "}` cannot be compared with `structuralEquals`, because the field `onClick` is a function, which has no equality. Compare the fields that do have equality instead.";
-const FN_ELEMENT: &str = "`List<(t8) -> t8>` cannot be compared with `structuralEquals`, because a list element is a function, which has no equality. Compare the fields that do have equality instead.";
-const FN_VALUE: &str = "`Map<string, (t9) -> t9>` cannot be compared with `structuralEquals`, because a map value is a function, which has no equality. Compare the fields that do have equality instead.";
+const FN_ELEMENT: &str = "`List<(_) -> _>` cannot be compared with `structuralEquals`, because a list element is a function, which has no equality. Compare the fields that do have equality instead.";
+const FN_VALUE: &str = "`Map<string, (_) -> _>` cannot be compared with `structuralEquals`, because a map value is a function, which has no equality. Compare the fields that do have equality instead.";
 const HANDLE: &str = ">` cannot be compared with `structuralEquals`, because it is a runtime handle, which has no equality. Compare the fields that do have equality instead.";
 const ANY: &str = "`any` cannot be compared with `structuralEquals`, because it is `any`, which has no equality. Compare the fields that do have equality instead.";
-const RESULT: &str = "`Result<int, t11>` cannot be compared with `structuralEquals`, because it is a `Result`, which has no equality. Compare the fields that do have equality instead.";
+const RESULT: &str = "`Result<int, _>` cannot be compared with `structuralEquals`, because it is a `Result`, which has no equality. Compare the fields that do have equality instead.";
 
 #[test]
 fn scalars_have_decided_equality() {

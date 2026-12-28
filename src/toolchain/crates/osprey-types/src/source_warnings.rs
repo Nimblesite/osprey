@@ -3,7 +3,8 @@
 //! ([DOC-EXPORT-REQUIRED], [DOC-EXPORT-EXAMPLE-REQUIRED]), repeated literals
 //! ([TYPE-WARNINGS-REPEATED-LITERAL]), consecutive prints
 //! ([TYPE-WARNINGS-CONSECUTIVE-PRINT]), callback pyramids ([LINT-NESTING-LAMBDA])
-//! and unread private module members ([TYPE-WARNINGS-UNUSED-PRIVATE]). The
+//! unread private module members ([TYPE-WARNINGS-UNUSED-PRIVATE]) and written
+//! `any` types ([TYPE-ANY-OFF]). The
 //! compiler and the editor both ask here, so a file gets the same advice in each.
 
 use std::path::Path;
@@ -38,6 +39,8 @@ pub fn source_warnings(
     flavor: Flavor,
     path: &Path,
 ) -> Vec<TypeWarning> {
+    let own = crate::bundled::own_code(program, flavor);
+    let program = own.as_ref();
     let mut warnings = crate::documentation_warnings(program, flavor);
     if is_test_support(path) {
         warnings.retain(|warning| warning.rule != crate::UNEXAMPLED_EXPORT);
@@ -46,6 +49,7 @@ pub fn source_warnings(
     warnings.extend(crate::consecutive_prints(program));
     warnings.extend(closing_runs(source, flavor));
     warnings.extend(crate::unused_privates(program));
+    warnings.extend(crate::any_types(program, flavor));
     warnings
 }
 

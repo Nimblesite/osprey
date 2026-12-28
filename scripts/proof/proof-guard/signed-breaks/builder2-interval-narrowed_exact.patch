@@ -1,0 +1,13 @@
+diff --git a/src/osprey/packages/bounded/src/interval_math.lean b/src/osprey/packages/bounded/src/interval_math.lean
+index 012d210b..f39742fe 100644
+--- a/src/osprey/packages/bounded/src/interval_math.lean
++++ b/src/osprey/packages/bounded/src/interval_math.lean
+@@ -117,7 +117,7 @@ def narrowedLow (relation aLo aHi bLo bHi : Int64) : Int64 :=
+ /-- The greatest number of the first interval that can stand in `relation` to one of the second. -/
+ def narrowedHigh (relation aLo aHi bLo bHi : Int64) : Int64 :=
+   if relation == 0 then
+-    if bHi > -9223372036854775808 then min aHi (bHi - 1) else aHi
++    if bHi > -9223372036854775808 then min aHi bHi else aHi
+   else if relation == 1 || relation == 4 then min aHi bHi
+   else if relation == 5 && bLo == bHi && bHi == aHi && aLo < aHi then aHi - 1
+   else aHi

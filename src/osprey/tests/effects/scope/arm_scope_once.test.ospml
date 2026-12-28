@@ -1,0 +1,93 @@
+// Where a fault or an abort goes when the arm holds the rest of the body
+// [EFFECTS-ARM-SCOPE]: before and after `resume`, the arm's own faults and aborts
+// leave outside its `handle`, and the body's faults and aborts that no handler in
+// the body answers come back to the arm's `resume`.
+
+effect Pick
+    control once pick : int => int
+
+effect Bail
+    control abort stop : string => never
+
+top = 9223372036854775807
+
+caught r = match r
+    Success value => "ok(${value})"
+    Error _ => "fault"
+
+(** The body's own handler and `try` are nearer the call than the arm's. *)
+guarded n =
+    handle Bail
+        stop r => "INNER ${r}"
+    tried = try "${perform Pick.pick n}"
+    "in ${caught tried}"
+
+aborts leaves =
+    handle Bail
+        stop r => "OUTER ${r}"
+    handle Pick
+        pick k => match leaves
+            true => perform Bail.stop "arm ${k}"
+            false => resume k
+    guarded 9
+
+faults g =
+    tried = try
+        handle Pick
+            pick k => resume (k + g)
+        guarded 9
+    caught tried
+
+(** The arm leaves after the body has finished. *)
+leavesLate leaves =
+    handle Bail
+        stop r => "OUTER ${r}"
+    handle Pick
+        pick k =>
+            rest = resume k
+            match leaves
+                true => perform Bail.stop "after ${rest}"
+                false => "arm ${rest}"
+    guarded 3
+
+(** The arm's `try` and handler lie around `resume`, so they answer the body. *)
+bodyFault g =
+    tried = try
+        handle Pick
+            pick k =>
+                held = try resume k
+                "arm ${caught held}"
+        a = perform Pick.pick 9
+        "in ${a + g}"
+    caught tried
+
+bodyAbort least =
+    handle Bail
+        stop r => "OUTER ${r}"
+    handle Pick
+        pick k =>
+            handle Bail
+                stop r => "ARM ${r}"
+            resume k
+    a = perform Pick.pick 9
+    match a > least
+        true => perform Bail.stop "body"
+        false => "low"
+
+checkArms () =
+    expect (aborts false) "in ok(9)"
+    expect (aborts true) "OUTER arm 9"
+    expect (aborts false) "in ok(9)"
+    expect (faults 1) "ok(in ok(10))"
+    expect (faults top) "fault"
+    expect (leavesLate false) "arm in ok(3)"
+    expect (leavesLate true) "OUTER after in ok(3)"
+
+checkBodies () =
+    expect (bodyFault 1) "ok(arm ok(in 10))"
+    expect (bodyFault top) "ok(arm fault)"
+    expect (bodyAbort 100) "low"
+    expect (bodyAbort 1) "ARM body"
+
+test "an arm that holds the body leaves outside its handle" checkArms
+test "a body that leaves comes back to the arm's resume" checkBodies

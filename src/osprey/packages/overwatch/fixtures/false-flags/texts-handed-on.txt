@@ -1,0 +1,90 @@
+Texts that a function hands to a call and does not compare with its input. Seen in this repository.
+
+clean src/effects.rs perform
+    the text beside two other things says what the call is for
+clean src/effects.rs check
+    the text is the message of an error
+clean src/effects.rs refuse_later
+    a closure that is only called when the question before it holds
+clean src/effects.rs is_stream
+    looks up two names that it makes from its input
+clean src/effects.rs tested
+    asks about a name that a pattern gave it, and its failure is no answer
+hint src/effects.rs stage
+    compares its input with the text, and has an answer for all others
+
+=== src/effects.rs
+pub fn perform(effect: &str, place: usize) -> usize {
+    if reject(effect, "performed", place) {
+        return 0;
+    }
+    place + effect.len()
+}
+
+pub fn check(name: &str, place: usize) -> usize {
+    record(TypeError::new("no `where` here"), place);
+    place + name.len()
+}
+
+pub fn refuse_later(ty: &str, place: usize) -> Option<String> {
+    ty.ends_with('>').then(|| refuse("the text of this list is not known", place + ty.len()))
+}
+
+pub fn is_stream(objects: &Objects, name: &str) -> usize {
+    if objects.find(&format!("{name}.ok")).map(host) == Some(1) {
+        return 1;
+    }
+    objects.len() + name.len()
+}
+
+pub fn tested(pattern: Pattern) -> Result<String, String> {
+    match pattern {
+        Pattern::Named { name, fields } => {
+            if fields.is_empty() {
+                return Err("a pattern without fields".into());
+            }
+            Ok(if name == Kind::ANY { "a variant pattern".to_string() } else { name.to_string() })
+        }
+        other => Ok(other.text()),
+    }
+}
+
+pub fn stage(kind: &str) -> String {
+    if kind == "static stage" {
+        return "first".to_string();
+    }
+    kind.replace(' ', "-")
+}
+=== tests/effects.rs
+use effects::*;
+
+#[test]
+fn performs() {
+    assert_eq!(perform("performed", 3), 12);
+}
+
+#[test]
+fn checks() {
+    assert_eq!(check("no `where` here", 2), 17);
+}
+
+#[test]
+fn refuses_later() {
+    assert!(refuse_later("the text of this list is not known", 1).is_none());
+}
+
+#[test]
+fn finds_streams() {
+    assert_eq!(is_stream(&objects(), "{name}.ok"), 1);
+}
+
+#[test]
+fn reads_patterns() {
+    assert_eq!(tested(named("any", &["a"])), Ok("a variant pattern".to_string()));
+    assert_eq!(tested(named("any", &[])), Err("a pattern without fields".to_string()));
+}
+
+#[test]
+fn has_stages() {
+    assert_eq!(stage("static stage"), "first");
+}

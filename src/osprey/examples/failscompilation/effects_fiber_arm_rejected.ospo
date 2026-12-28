@@ -1,0 +1,59 @@
+// [ERR-FIBER] A spawned fiber may perform a value operation, and then the arm
+// runs on that fiber, where the handlers and the `try` around the `handle` are
+// not. An arm that faults or aborts there is rejected: directly, through the arm
+// of another operation, and when a helper receives the body or the arm's work.
+// An arm that answers for itself is accepted, and so is one no fiber reaches.
+effect Ask { ask: fn(int) -> int }
+effect Top { top: fn(int) -> int }
+effect Bail { control abort stop: fn(string) -> never }
+
+fn small(n: int) -> int !Bail = if n > 5 { perform Bail.stop("big") } else { n }
+
+fn direct() = {
+    handle Bail { stop _r => -1 }
+    handle Ask { ask k => small(k) }
+    await(spawn perform Ask.ask(9))
+}
+
+fn faults() = try {
+    handle Ask { ask k => k + 1 }
+    await(spawn perform Ask.ask(9))
+}
+
+fn chained() = {
+    handle Bail { stop _r => -1 }
+    handle Top { top k => small(k) }
+    handle Ask { ask k => perform Top.top(k) }
+    await(spawn perform Ask.ask(9))
+}
+
+fn withBody(body) = {
+    handle Bail { stop _r => -1 }
+    handle Ask { ask k => small(k) }
+    body()
+}
+
+fn withArm(answer) = {
+    handle Bail { stop _r => -1 }
+    handle Ask { ask k => answer(k) }
+    await(spawn perform Ask.ask(9))
+}
+
+fn accepted() = {
+    handle Bail { stop _r => -1 }
+    handle Ask { ask k => small(k) }
+    let far = {
+        handle Ask {
+            ask k => {
+                handle Bail { stop _r => -2 }
+                small(k)
+            }
+        }
+        await(spawn perform Ask.ask(9))
+    }
+    if far > 0 { perform Ask.ask(far) } else { far }
+}
+
+print("${direct()} ${faults() ?: 0} ${chained()} ${accepted()}")
+print("${withBody(fn() => await(spawn perform Ask.ask(9)))}")
+print("${withArm(small)}")

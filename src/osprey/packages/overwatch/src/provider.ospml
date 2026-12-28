@@ -1,0 +1,157 @@
+// The HTTP APIs that Overwatch can send source code to: OpenAI-compatible,
+// Ollama and Gemini ([OVERWATCH-PROVIDERS]).
+
+namespace overwatch
+
+(** Where a provider listens, which key it takes, and one JSON request to it. *)
+module Provider
+    JSON_HEADER = "Content-Type: application/json\r\n"
+
+    (** What a model is asked for: an opinion, or the meaning of texts. *)
+    export type Role = Judging | Embedding
+
+    (** A provider's API with the model to use. `keyEnv` is the environment
+        variable that holds the key, or empty. *)
+    export type Endpoint =
+        role : Role
+        provider : string
+        model : string
+        url : string
+        keyEnv : string
+        seconds : int
+
+    // An endpoint with its key read, ready to be called. `base` is where the
+    // API stands on the server.
+    type Api =
+        url : string
+        base : string
+        headers : string
+        secret : string
+
+    // Where `provider` listens when no address is given.
+    defaultUrl provider = match provider
+        "gemini" => "https://generativelanguage.googleapis.com"
+        "ollama" => "http://127.0.0.1:11434"
+        _ => "https://api.openai.com"
+
+    // The model of `provider` when none is named.
+    defaultModel (role, provider) = match role
+        Judging => match provider
+            "gemini" => "gemini-3.8-flash"
+            "ollama" => "qwen2.5-coder:7b"
+            _ => "gpt-6-luna"
+        Embedding => match provider
+            "gemini" => "gemini-embedding-2"
+            "ollama" => "embeddinggemma:300m-qat-q4_0"
+            _ => "text-embedding-3-small"
+
+    // The environment variable that holds the key of `provider`, or `""` when
+    // it needs none.
+    defaultKeyEnv provider = match provider
+        "gemini" => "GEMINI_API_KEY"
+        "ollama" => ""
+        _ => "OPENAI_API_KEY"
+
+    (** The endpoint that the settings name, with the provider's own model,
+        address and variable for the key where they are empty. *)
+    export endpoint (role, provider, model, url, keyEnv, seconds) =
+        Endpoint(role = role, provider = provider, model = given (model, defaultModel (role, provider)), url = given (url, defaultUrl provider), keyEnv = given (keyEnv, defaultKeyEnv provider), seconds = seconds)
+
+    given (value, otherwise) = match isEmpty value
+        true => otherwise
+        false => value
+
+    (** An open way to an endpoint, for any number of requests. *)
+    export type Line =
+        to : Endpoint
+        api : Api
+        client : int
+
+    (** Runs `work` with a line to the endpoint, or with the reason why there is
+        none, and closes the line after it. *)
+    export during (to : Endpoint, work) = match apiOf to
+        Error msg => work (Error(message = msg))
+        Success api => match httpCreateClient (api.url, satMul (to.seconds, 1000))
+            Error msg => work (refused (to, api, "cannot reach ${api.url}: ${msg}"))
+            Success client =>
+                done = work (Success(value = Line(to = to, api = api, client = client)))
+                _ = httpCloseClient client ?: 0
+                done
+
+    (** Posts `payload` to `path` of the API and returns the JSON document that
+        comes back. An error never holds the key. *)
+    export post (line : Line, path, payload) = match jsonEncode payload
+        Error msg => failed (line, "the question cannot be written: ${msg}")
+        Success question => match httpPostResponse (line.client, line.api.base + path, question, line.api.headers)
+            Error msg => failed (line, "cannot reach ${line.api.url}: ${msg}")
+            Success response =>
+                status = httpResponseStatus response
+                text = httpResponseBody response
+                _ = httpResponseFree response ?: 0
+                read (line, status, text)
+
+    read (line, status, text) = match text
+        Error msg => failed (line, "cannot read the answer: ${msg}")
+        Success body => match status >= 200 && status < 300
+            false => failed (line, "HTTP ${status}: ${take (hidden (line.api, body), Knobs::ERROR_BYTES)}")
+            true => match jsonDecode body
+                Error msg => failed (line, "the answer is not JSON: ${msg}")
+                Success doc => Success(value = doc)
+
+    (** An error about what the model at the other end did. *)
+    export failed (line : Line, msg) = refused (line.to, line.api, msg)
+
+    refused (to, api, msg) = Error(message = "${nameOf to}: ${hidden (api, msg)}")
+
+    nameOf (to : Endpoint) = match to.role
+        Judging => "the judge (${to.provider}, ${to.model})"
+        Embedding => "the embedding model (${to.provider}, ${to.model})"
+
+    // A server may repeat what it was sent. The key has to go before a text is
+    // cut, or the first half of it stays.
+    hidden (api : Api, text) = match isEmpty api.secret
+        true => text
+        false => replace (text, api.secret, "[REDACTED]") ?: "the error is hidden because it may hold the key"
+
+    // The key goes into a header, never into the address.
+    apiOf (to) =
+        secret = match isEmpty to.keyEnv
+            true => ""
+            false => env to.keyEnv ?: ""
+        match isEmpty secret && to.provider != "ollama"
+            true => Error(message = "${to.keyEnv} is not set for ${nameOf to}")
+            false => Success(value = Api(url = to.url, base = baseOf (to.provider, pathIn to.url), headers = JSON_HEADER + keyHeader (to.provider, secret), secret = secret))
+
+    // OpenAI-compatible servers are named with the path of their API, and stand
+    // under `/v1` when an address has none.
+    baseOf (provider, path) = match isEmpty path && provider != "ollama" && provider != "gemini"
+        true => "/v1"
+        false => path
+
+    // `/api/v1` of `https://openrouter.ai/api/v1/`.
+    pathIn url =
+        afterScheme = drop (url, satAdd (indexOf (url, "://") ?: -3, 3))
+        path = drop (afterScheme, indexOf (afterScheme, "/") ?: byteLength afterScheme)
+        match endsWith (path, "/")
+            true => take (path, satSub (byteLength path, 1))
+            false => path
+
+    keyHeader (provider, secret) = match isEmpty secret
+        true => ""
+        false => match provider
+            "gemini" => "x-goog-api-key: ${secret}\r\n"
+            _ => "Authorization: Bearer ${secret}\r\n"
+
+    (** The value at the end of `path` in `node`. A number in the path picks
+        an item of a list. *)
+    export at (node, path) = foldList (path, Success(value = node), step)
+
+    step (acc, name) = match acc
+        Error msg => Error(message = msg)
+        Success node => match node
+            JsonArray items => orMissing (listGet (items, parseInt name ?: -1), name)
+            _ => orMissing (jsonField node name, name)
+
+    orMissing (found, name) = match found
+        Success node => Success(value = node)
+        Error _ => Error(message = "the answer has no `${name}`")

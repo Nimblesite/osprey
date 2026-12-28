@@ -8,7 +8,8 @@ the interface that routes to the device ([FFI-FILE-SERVER]) through the
 `Wire` effect, and names the media after the file. A receiver shows only
 still artwork for audio, so when the sender can render it the file is cast
 as a visualiser video instead: an HLS stream whose picture moves with the
-music ([FFI-MEDIA-RENDER]). Without a renderer the audio is cast as it is.
+music ([FFI-MEDIA-RENDER]). When the render fails the audio is cast as it is
+and `Served.without_video` says why.
 """
 
 from chromecast import Wire
@@ -18,14 +19,17 @@ __all__ = ["Served", "NOTHING", "title", "media_url", "unserve"]
 
 class Served:
     """The media's URL, the port of the server behind it, the render folder
-    ("" when the audio is served as it is) and the content type to LOAD."""
+    ("" when the audio is served as it is) and the content type to LOAD.
+    `without_video` is why the audio is served without its visualiser video,
+    "" when the video is served."""
     url: str
     port: int
     folder: str
     content_type: str
+    without_video: str
 
 
-NOTHING = Served(url="", port=0, folder="", content_type="")
+NOTHING = Served(url="", port=0, folder="", content_type="", without_video="")
 """Nothing served, as an idle player holds.
 
     # Examples
@@ -83,12 +87,12 @@ def title(path):
         return take(name, dots) + join(kept, ".")
 
 
-def served(address, port, folder):
+def served(address, port, folder, without_video):
     """The record for a server on `port`: the HLS playlist of a render, else the audio."""
     if folder != "":
-        return Served(url=f"http://{address}:{port}/media.m3u8", port=port, folder=folder, content_type="application/x-mpegURL")
+        return Served(url=f"http://{address}:{port}/media.m3u8", port=port, folder=folder, content_type="application/x-mpegURL", without_video="")
     else:
-        return Served(url=f"http://{address}:{port}/media", port=port, folder="", content_type="audio/mpeg")
+        return Served(url=f"http://{address}:{port}/media", port=port, folder="", content_type="audio/mpeg", without_video=without_video)
 
 
 def serve_failure(path, reason):
@@ -103,9 +107,20 @@ def serve_failure(path, reason):
         return "Cannot start audio sharing. Try again."
 
 
+def shared(path, address, folder, without_video) -> Result[Served, str]:
+    """Serves the render in `folder`, or the audio at `path` when that is ""."""
+    port = perform(Wire.Wire.serve(folder if folder != "" else path, "audio/mpeg", address))
+    if port < 1:
+        _dropped = perform(Wire.Wire.unrender(folder)) if folder != "" else 0
+        return Error(message=serve_failure(path, port))
+    else:
+        return Success(value=served(address, port, folder, without_video))
+
+
 def media_url(path, host) -> Result[Served, str]:
     """Serves `path` on the interface that routes to `host`, as a visualiser
-    video when it can be rendered, and returns what was served.
+    video when it can be rendered, and returns what was served. When it can
+    not, `without_video` holds the renderer's reason.
 
     # Examples
     ```osprey
@@ -124,7 +139,7 @@ def media_url(path, host) -> Result[Served, str]:
             def route(_host):
                 return tv
             def render(_audio):
-                return ""
+                return Error(message="mediaRender: /Users/me/Music/Blue Monday.mp3: ffmpeg is not on the PATH")
             def serve(_path, _content_type, _address):
                 return 5123
             def unrender(_folder):
@@ -135,7 +150,7 @@ def media_url(path, host) -> Result[Served, str]:
             def route(_host):
                 return tv
             def render(_audio):
-                return "/tmp/render-1"
+                return Success(value="/tmp/render-1")
             def serve(_path, _content_type, _address):
                 return 8000
             def unrender(_folder):
@@ -146,7 +161,7 @@ def media_url(path, host) -> Result[Served, str]:
             def route(_host):
                 return ""
             def render(_audio):
-                return ""
+                return Error(message="mediaRender: /Users/me/Music/Blue Monday.mp3: ffprobe reports no duration")
             def serve(_path, _content_type, _address):
                 return -1
             def unrender(_folder):
@@ -157,14 +172,14 @@ def media_url(path, host) -> Result[Served, str]:
             def route(_host):
                 return tv
             def render(_audio):
-                return ""
+                return Error(message="mediaRender: /missing.mp3: ffprobe reports no duration")
             def serve(_path, _content_type, _address):
                 return -2
             def unrender(_folder):
                 return 0
 
         song = "/Users/me/Music/Blue Monday.mp3"
-        audio = outcome(sharing(lambda: media_url(song, tv)), lambda m: m.url)
+        audio = outcome(sharing(lambda: media_url(song, tv)), lambda m: f"{m.url}, no video: {m.without_video}")
         video = outcome(visualising(lambda: media_url(song, tv)), lambda m: f"{m.url} from {m.folder} as {m.content_type}")
         url = lambda m: m.url
         nowhere = outcome(unrouted(lambda: media_url(song, tv)), url)
@@ -177,22 +192,21 @@ def media_url(path, host) -> Result[Served, str]:
             print(e)
     ```
     ```output
-    ok http://192.168.1.20:5123/media
+    ok http://192.168.1.20:5123/media, no video: mediaRender: /Users/me/Music/Blue Monday.mp3: ffmpeg is not on the PATH
     ok http://192.168.1.20:8000/media.m3u8 from /tmp/render-1 as application/x-mpegURL
     error 192.168.1.20: no route to the device
     error Cannot open missing.mp3. Choose the file again.
     ```
 """
     address = perform(Wire.Wire.route(host))
-    folder = perform(Wire.Wire.render(path)) if address != "" else ""
-    port = perform(Wire.Wire.serve(folder if folder != "" else path, "audio/mpeg", address)) if address != "" else -1
     if address == "":
         return Error(message=f"{host}: no route to the device")
-    elif port < 1:
-        _dropped = perform(Wire.Wire.unrender(folder)) if folder != "" else 0
-        return Error(message=serve_failure(path, port))
     else:
-        return Success(value=served(address, port, folder))
+        match perform(Wire.Wire.render(path)):
+            case Success(value=folder):
+                return shared(path, address, folder, "")
+            case Error(message=reason):
+                return shared(path, address, "", reason)
 
 
 def unserve(media):
@@ -215,7 +229,7 @@ def unserve(media):
             def unserve(port):
                 return 0 if port == 5123 else -1
 
-        served = Served(url="http://192.168.1.20:5123/media", port=5123, folder="", content_type="audio/mpeg")
+        served = Served(url="http://192.168.1.20:5123/media", port=5123, folder="", content_type="audio/mpeg", without_video="mediaRender: /Users/me/Music/Blue Monday.mp3: ffmpeg is not on the PATH")
         stopped = lab(lambda: unserve(served))
         stale = lab(lambda: unserve(NOTHING))
         print(f"{stopped} {stale}")

@@ -1,6 +1,6 @@
 {
   "_agent_pmo": "b636503",
-  "_doc": "Every project's coverage gates, one node per project: its test coverage `threshold` and its formal verification figures. Every value is written out; thresholds only increase. Model: src/toolchain/schemas/coverage.td. Verified measured counts are separate reports under target/coverage/packages/.",
+  "_doc": "Every project's gates, one node per project: its test coverage `threshold` and its formal verification figures. Every value is written out; thresholds only increase. Model: src/toolchain/schemas/coverage.td. Verified measured counts are separate reports under target/coverage/packages/.",
   "policy": {
     "rust": [
       "Per-crate line coverage from cargo-llvm-cov lcov.info. Floor: 95%."
@@ -26,52 +26,147 @@
       "Other projects: thresholds only increase. When coverage improves on every supported platform, raise to max(floor, weakest measured percentage minus one)."
     ],
     "formal_verification": [
-      "[PROOF-COVERAGE-RATCHET] Every project node states formal_verification, or formal_verification_exempt with the reason heavy verification does not pay off. Nothing is lumped at the top: each figure belongs to its project.",
-      "formal_verification.code: the share of the project's own source lines a kernel-checked proof covers. formal_verification.ir: the share of the IR the project generates that ir_lean proves, with ir_proved naming every proved symbol. A C library counts its source plus every runtime header it includes.",
-      "Figures come from the proof gates' own reports: `make -C src/osprey/examples/proof proof-coverage-record` writes them; never type one by hand. A kind no gate measures yet records 0.",
-      "From 30% up a figure is held exactly by `proof-coverage-sum --ratchet` (below fails, above fails until recorded), and no ir_proved symbol may disappear. Below 30% a figure is reported, never failed, until it reaches 30%."
+      "[PROOF-COVERAGE-SCORES] There are two kinds of score. correct_by_construction: the share generated from a proven definition. ir_to_lean: the share whose really emitted IR is proven for every input. They are never added or averaged, and neither are the compiler, the C runtime and the language features. A proof about a model counts for nothing.",
+      "[COVERAGE-PER-PROJECT] Every project states how much is proven, out of all of it, and the percentage, also when that is 0. Nobody is exempt. projects.scores holds what the projects add up to. A C header belongs to the library of its own name, or to the only library that includes it, or to shared_headers. A kind that ends in _ungated holds code that no test coverage gate measures.",
+      "example_programs: the share of one example program's IR that is proven. It raises no total.",
+      "Figures come from the proof gates' own reports: `make -C src/osprey/examples/proof proof-coverage-record` writes them; never type one by hand.",
+      "[PROOF-COVERAGE-RATCHET] `proof-coverage-sum --ratchet` fails when this file and the measurement disagree. No project ever loses a proof. A total, and a project from 30% up, never loses percent either."
     ]
   },
   "projects": {
+    "scores": {
+      "language_features": {
+        "formal_verification": {
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 463,
+            "percent": 0,
+            "of": "features"
+          }
+        }
+      },
+      "compiler": {
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 61,
+            "total": 195380,
+            "percent": 0.03,
+            "of": "lines"
+          }
+        }
+      },
+      "packages": {
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 41063,
+            "percent": 0,
+            "of": "lines"
+          }
+        }
+      },
+      "c_runtime": {
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 13,
+            "total": 2203,
+            "percent": 0.59,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 2203,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
+      },
+      "editor": {
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 11783,
+            "percent": 0,
+            "of": "lines"
+          }
+        }
+      }
+    },
     "rust": {
       "osprey-ast": {
         "threshold": 97,
         "language": "rust",
         "functions": 65,
         "formal_verification": {
-          "code": 0
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 7080,
+            "percent": 0,
+            "of": "lines"
+          }
         }
       },
       "osprey-browser": {
         "language": "rust",
-        "formal_verification_exempt": "WASI command I/O and browser compiler orchestration, exercised by browser-host acceptance tests"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 231,
+            "percent": 0,
+            "of": "lines"
+          }
+        }
       },
       "osprey-cli": {
         "threshold": 95,
         "language": "rust",
         "functions": 69,
-        "formal_verification_exempt": "CLI orchestration over files and processes"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 12089,
+            "percent": 0,
+            "of": "lines"
+          }
+        }
       },
       "osprey-codegen": {
         "threshold": 95,
         "language": "rust",
         "functions": 86,
         "formal_verification": {
-          "code": 0
+          "correct_by_construction": {
+            "proven": 61,
+            "total": 39380,
+            "percent": 0.15,
+            "of": "lines"
+          }
         }
       },
       "osprey-debug": {
         "threshold": 95,
         "language": "rust",
         "functions": 81,
-        "formal_verification_exempt": "debug adapter protocol and I/O"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 94,
+            "percent": 0,
+            "of": "lines"
+          }
+        }
       },
       "osprey-fmt": {
         "threshold": 95,
         "language": "rust",
         "functions": 86,
         "formal_verification": {
-          "code": 0
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 482,
+            "percent": 0,
+            "of": "lines"
+          }
         }
       },
       "osprey-math": {
@@ -79,39 +174,77 @@
         "language": "rust",
         "functions": 52,
         "formal_verification": {
-          "code": 0
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 95,
+            "percent": 0,
+            "of": "lines"
+          }
         }
       },
       "osprey-lsp": {
         "threshold": 98,
         "language": "rust",
         "functions": 71,
-        "formal_verification_exempt": "editor protocol and I/O plumbing"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 8205,
+            "percent": 0,
+            "of": "lines"
+          }
+        }
       },
       "osprey-profiler": {
         "threshold": 95,
         "language": "rust",
         "functions": 78,
-        "formal_verification_exempt": "sampling and report I/O"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 1461,
+            "percent": 0,
+            "of": "lines"
+          }
+        }
       },
       "osprey-project": {
         "threshold": 95,
         "language": "rust",
         "functions": 68,
-        "formal_verification_exempt": "manifest, filesystem and registry I/O"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 9103,
+            "percent": 0,
+            "of": "lines"
+          }
+        }
       },
       "lsp-profiler-osprey": {
         "threshold": 95,
         "language": "rust",
         "functions": 89,
-        "formal_verification_exempt": "profiling harness I/O"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 605,
+            "percent": 0,
+            "of": "lines"
+          }
+        }
       },
       "osprey-syntax": {
         "threshold": 95,
         "language": "rust",
         "functions": 71,
         "formal_verification": {
-          "code": 0
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 64667,
+            "percent": 0,
+            "of": "lines"
+          }
         }
       },
       "osprey-types": {
@@ -119,38 +252,88 @@
         "language": "rust",
         "functions": 88,
         "formal_verification": {
-          "code": 0
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 33548,
+            "percent": 0,
+            "of": "lines"
+          }
         }
       },
       "tree-sitter-osprey": {
         "threshold": 100,
         "language": "rust",
         "functions": 100,
-        "formal_verification_exempt": "generated grammar bindings"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 12,
+            "percent": 0,
+            "of": "lines"
+          }
+        }
       },
       "tree-sitter-osprey-ml": {
         "threshold": 100,
         "language": "rust",
         "functions": 100,
-        "formal_verification_exempt": "generated grammar bindings"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 10,
+            "percent": 0,
+            "of": "lines"
+          }
+        }
       },
       "osprey-proof-coverage": {
         "threshold": 96,
         "language": "rust",
         "functions": 93,
-        "formal_verification_exempt": "measurement tooling, held by its own end-to-end tests"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 7131,
+            "percent": 0,
+            "of": "lines"
+          }
+        }
       },
       "osprey-wasm": {
         "threshold": 98,
         "language": "rust",
         "functions": 93,
         "formal_verification": {
-          "code": 0
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 4292,
+            "percent": 0,
+            "of": "lines"
+          }
         }
       },
       "zed-extension": {
         "language": "rust",
-        "formal_verification_exempt": "editor host glue"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 57,
+            "percent": 0,
+            "of": "lines"
+          }
+        }
+      },
+      "osprey-lean": {
+        "threshold": 95,
+        "functions": 96,
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 6838,
+            "percent": 0,
+            "of": "lines"
+          }
+        }
       }
     },
     "c_runtime": {
@@ -158,524 +341,1451 @@
         "threshold": 99,
         "language": "c",
         "formal_verification": {
-          "code": 6.77
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 8,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 8,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "memory_arc_alloc": {
         "threshold": 99,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 4,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 4,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "memory_arc_drop": {
         "threshold": 99,
         "language": "c",
         "formal_verification": {
-          "code": 3.57
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 13,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 13,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "memory_arc_registry": {
         "threshold": 99,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 15,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 15,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
+      },
+      "memory_arc_reuse": {
+        "threshold": 99,
+        "language": "c",
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 3,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 3,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "memory_gc": {
         "threshold": 95,
         "language": "c",
         "formal_verification": {
-          "code": 0.13
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 102,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 102,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "memory_gc_table": {
         "threshold": 90,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 15,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 15,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "memory_gc_batons": {
         "threshold": 90,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 17,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 17,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "memory_gc_libc": {
         "threshold": 90,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 5,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 5,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "gpu_runtime": {
         "threshold": 90,
         "language": "c",
-        "formal_verification_exempt": "GPU device dispatch"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 24,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 24,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "gpu_lifetime": {
         "threshold": 100,
         "language": "c",
         "formal_verification": {
-          "code": 5.4
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 4,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 4,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "gpu_map_file": {
         "threshold": 90,
         "language": "c",
-        "formal_verification_exempt": "file mapping I/O"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 4,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 4,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "gpu_elements": {
         "threshold": 90,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 11,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 11,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "gpu_host": {
         "threshold": 90,
         "language": "c",
-        "formal_verification_exempt": "GPU driver calls"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 24,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 24,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "tensor_file": {
         "threshold": 90,
         "language": "c",
-        "formal_verification_exempt": "file I/O"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 17,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 17,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "tensor_list": {
         "threshold": 90,
         "language": "c",
         "formal_verification": {
-          "code": 1.16
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 11,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 11,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "gpu_opencl": {
         "threshold": 90,
         "language": "c",
-        "formal_verification_exempt": "OpenCL driver calls"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 25,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 25,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "gpu_metal": {
         "threshold": 90,
         "language": "c",
         "platform": "darwin",
-        "formal_verification_exempt": "Metal driver calls"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 30,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 30,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "effects_runtime": {
         "threshold": 90,
         "language": "c",
         "formal_verification": {
-          "code": 0.37
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 47,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 47,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "effects_coro": {
         "threshold": 95,
         "language": "c",
         "formal_verification": {
-          "code": 0.37
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 36,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 36,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "json_runtime": {
         "threshold": 95,
         "language": "c",
         "formal_verification": {
-          "code": 0.54
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 29,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 29,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "json_text": {
         "threshold": 95,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 16,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 16,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "json_codec": {
         "threshold": 95,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 45,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 45,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "float_spelling": {
         "threshold": 95,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 28,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 28,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "ffi_runtime": {
         "threshold": 90,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 15,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 15,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "random_runtime": {
         "threshold": 95,
         "language": "c",
-        "formal_verification_exempt": "OS entropy"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 12,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 12,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "system_runtime": {
         "threshold": 90,
         "language": "c",
-        "formal_verification_exempt": "process and OS calls; its process rules are proved through process-rules-ir-lean"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 120,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 120,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "system_process_posix": {
         "threshold": 90,
         "language": "c",
-        "formal_verification_exempt": "process spawning"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 29,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 29,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "file_runtime": {
         "threshold": 92,
         "language": "c",
-        "formal_verification_exempt": "filesystem I/O; its FFI bounds are proved through host-rules-ir-lean"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 90,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 90,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "string_runtime": {
         "threshold": 99,
         "language": "c",
         "formal_verification": {
-          "code": 0.37
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 64,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 64,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "string_runtime_list": {
         "threshold": 100,
         "language": "c",
         "formal_verification": {
-          "code": 0.63
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 24,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 24,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
+      },
+      "string_utf16": {
+        "threshold": 100,
+        "language": "c",
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 10,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 10,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "string_search": {
         "threshold": 95,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 4,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 4,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "list_runtime": {
         "threshold": 90,
         "language": "c",
         "formal_verification": {
-          "code": 7.55
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 37,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 37,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "list_rebuild": {
         "threshold": 90,
         "language": "c",
         "formal_verification": {
-          "code": 7.82
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 26,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 26,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "map_runtime": {
         "threshold": 90,
         "language": "c",
         "formal_verification": {
-          "code": 0.72
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 25,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 25,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "map_runtime_hamt": {
         "threshold": 90,
         "language": "c",
         "formal_verification": {
-          "code": 0.46
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 28,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 28,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "native_bridge": {
         "threshold": 90,
         "language": "c",
-        "formal_verification_exempt": "FFI to the native UI host"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 14,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 14,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "native_bridge_lifecycle": {
         "threshold": 90,
         "language": "c",
-        "formal_verification_exempt": "FFI to the native UI host"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 13,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 13,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "native_bridge_internal": {
         "threshold": 90,
         "language": "c",
-        "formal_verification_exempt": "FFI to the native UI host"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 10,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 10,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "native_scene": {
         "threshold": 90,
         "language": "c",
-        "formal_verification_exempt": "native UI host"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 12,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 12,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "fiber_runtime": {
         "threshold": 90,
         "language": "c",
         "formal_verification": {
-          "code": 5.07
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 87,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 87,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "fiber_channels": {
         "threshold": 90,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 23,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 23,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "fiber_waits": {
         "threshold": 90,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 10,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 10,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "coverage_runtime": {
         "threshold": 90,
         "language": "c",
-        "formal_verification_exempt": "test tooling I/O"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 5,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 5,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "profiler_runtime": {
         "threshold": 90,
         "language": "c",
-        "formal_verification_exempt": "profiler I/O"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 37,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 37,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "term_runtime": {
         "threshold": 90,
         "language": "c",
-        "formal_verification_exempt": "terminal I/O"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 22,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 22,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "test_runtime": {
         "threshold": 91,
         "language": "c",
-        "formal_verification_exempt": "test harness"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 0,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 0,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "profiler_sampler": {
         "threshold": 90,
         "language": "c",
-        "formal_verification_exempt": "OS signal sampling"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 27,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 27,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "profiler_store": {
         "threshold": 90,
         "language": "c",
-        "formal_verification_exempt": "profiler I/O"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 20,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 20,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "profiler_dump": {
         "threshold": 93,
         "language": "c",
-        "formal_verification_exempt": "profiler I/O"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 19,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 19,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "profiler_stream": {
         "threshold": 91,
         "language": "c",
-        "formal_verification_exempt": "profiler network I/O"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 20,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 20,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "profiler_endpoint": {
         "threshold": 91,
         "language": "c",
-        "formal_verification_exempt": "profiler network I/O"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 38,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 38,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "http_shared": {
         "threshold": 90,
         "language": "c",
-        "formal_verification_exempt": "socket I/O helpers"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 21,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 21,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "http_fields": {
         "threshold": 90,
         "language": "c",
         "formal_verification": {
-          "code": 7.77
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 6,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 6,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "socket_safety": {
         "threshold": 100,
         "language": "c",
         "formal_verification": {
-          "code": 0
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 13,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 13,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "http_client_runtime": {
         "threshold": 98,
         "language": "c",
-        "formal_verification_exempt": "network I/O"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 15,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 15,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "http_client_transport": {
         "threshold": 94,
         "language": "c",
-        "formal_verification_exempt": "socket and TLS I/O"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 23,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 23,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "http_client_response": {
         "threshold": 96,
         "language": "c",
         "formal_verification": {
-          "code": 3.57
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 15,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 15,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "http_client_framing": {
         "threshold": 100,
         "language": "c",
         "formal_verification": {
-          "code": 2.36
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 21,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 21,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "http_client_chunks": {
         "threshold": 100,
         "language": "c",
         "formal_verification": {
-          "code": 3.72
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 8,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 8,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "http_server_request": {
         "threshold": 95,
         "language": "c",
         "formal_verification": {
-          "code": 1.6
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 27,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 27,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "http_server_response": {
         "threshold": 90,
         "language": "c",
         "formal_verification": {
-          "code": 2.23
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 22,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 22,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "http_server_runtime": {
         "threshold": 95,
         "language": "c",
-        "formal_verification_exempt": "socket I/O loop"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 37,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 37,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "websocket_client_runtime": {
         "threshold": 90,
         "language": "c",
-        "formal_verification_exempt": "network I/O"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 7,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 7,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "websocket_server_runtime": {
         "threshold": 90,
         "language": "c",
-        "formal_verification_exempt": "network I/O"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 26,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 26,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "websocket_frames": {
         "threshold": 99,
         "language": "c",
         "formal_verification": {
-          "code": 2.16
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 21,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 21,
+            "percent": 0,
+            "of": "functions"
+          }
         }
       },
       "tls_client_runtime": {
         "threshold": 90,
         "language": "c",
-        "formal_verification_exempt": "OpenSSL calls"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 18,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 18,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "file_server_runtime": {
         "threshold": 90,
         "language": "c",
-        "formal_verification_exempt": "network and filesystem I/O"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 27,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 27,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "media_render_runtime": {
         "threshold": 95,
         "language": "c",
-        "formal_verification_exempt": "media rendering I/O"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 18,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 18,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       },
       "http_server_pool": {
         "threshold": 91,
         "language": "c",
-        "formal_verification_exempt": "thread pool over sockets"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 27,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 27,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
       }
     },
     "editor": {
       "vscode-extension": {
         "threshold": 95,
         "language": "typescript",
-        "formal_verification_exempt": "editor extension I/O"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 11783,
+            "percent": 0,
+            "of": "lines"
+          }
+        }
       }
     },
     "packages": {
       "fastapi": {
         "threshold": 98.5,
         "language": "osprey",
-        "formal_verification_exempt": "web framework over HTTP I/O"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 2093,
+            "percent": 0,
+            "of": "lines"
+          }
+        }
       },
       "ir_lean": {
         "threshold": 99.1,
         "language": "osprey",
         "formal_verification": {
-          "code": 0,
-          "ir": 0,
-          "ir_proved": []
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 1233,
+            "percent": 0,
+            "of": "lines"
+          }
         }
       },
       "jinja2": {
         "threshold": 97.4,
         "language": "osprey",
         "formal_verification": {
-          "code": 0,
-          "ir": 0,
-          "ir_proved": []
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 3526,
+            "percent": 0,
+            "of": "lines"
+          }
         }
       },
       "chromecast": {
         "threshold": 90.8,
         "language": "osprey",
-        "formal_verification_exempt": "network device protocol"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 2607,
+            "percent": 0,
+            "of": "lines"
+          }
+        }
       },
       "re": {
-        "threshold": 99.0,
+        "threshold": 99,
         "language": "osprey",
         "formal_verification": {
-          "code": 0,
-          "ir": 0,
-          "ir_proved": []
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 3100,
+            "percent": 0,
+            "of": "lines"
+          }
         }
       },
       "testing": {
         "threshold": 98.6,
         "language": "osprey",
-        "formal_verification_exempt": "test runner"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 334,
+            "percent": 0,
+            "of": "lines"
+          }
+        }
       },
       "math": {
-        "threshold": 100.0,
+        "threshold": 100,
         "language": "osprey",
         "formal_verification": {
-          "code": 0,
-          "ir": 0,
-          "ir_proved": []
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 22,
+            "percent": 0,
+            "of": "lines"
+          }
         }
       },
       "json": {
-        "threshold": 100.0,
+        "threshold": 100,
         "language": "osprey",
         "formal_verification": {
-          "code": 0,
-          "ir": 0,
-          "ir_proved": []
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 255,
+            "percent": 0,
+            "of": "lines"
+          }
         }
       },
       "fs": {
-        "threshold": 100.0,
+        "threshold": 100,
         "language": "osprey",
-        "formal_verification_exempt": "filesystem I/O; its pure path helpers carry laws instead (#815)"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 119,
+            "percent": 0,
+            "of": "lines"
+          }
+        }
       },
       "express": {
-        "threshold": 96.0,
+        "threshold": 96,
         "language": "osprey",
-        "formal_verification_exempt": "web framework over HTTP I/O"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 846,
+            "percent": 0,
+            "of": "lines"
+          }
+        }
       },
       "xdsl": {
         "threshold": 98.3,
         "language": "osprey",
         "formal_verification": {
-          "code": 0,
-          "ir": 0,
-          "ir_proved": []
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 1312,
+            "percent": 0,
+            "of": "lines"
+          }
         }
       },
       "prop": {
         "threshold": 95.9,
         "language": "osprey",
         "formal_verification": {
-          "code": 0,
-          "ir": 0,
-          "ir_proved": []
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 1485,
+            "percent": 0,
+            "of": "lines"
+          }
         }
       },
       "bounded": {
-        "threshold": 92.0,
+        "threshold": 92,
         "language": "osprey",
         "formal_verification": {
-          "code": 0,
-          "ir": 0,
-          "ir_proved": []
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 1887,
+            "percent": 0,
+            "of": "lines"
+          }
         }
       }
     },
@@ -683,239 +1793,641 @@
       "ferroui": {
         "threshold": 99.8,
         "language": "osprey",
-        "formal_verification_exempt": "native UI host over FFI"
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 12112,
+            "percent": 0,
+            "of": "lines"
+          }
+        }
       }
     },
-    "emitted_ir": {
+    "language_features": {
+      "constructs": {
+        "formal_verification": {
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 49,
+            "percent": 0,
+            "of": "features"
+          }
+        }
+      },
+      "operators": {
+        "formal_verification": {
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 133,
+            "percent": 0,
+            "of": "features"
+          }
+        }
+      },
+      "builtins": {
+        "formal_verification": {
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 281,
+            "percent": 0,
+            "of": "features"
+          }
+        }
+      }
+    },
+    "example_programs": {
+      "src/osprey/examples/proof/safety/any_inside.osp (--memory=arc)": {
+        "formal_verification": {
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 942,
+            "percent": 0,
+            "of": "instructions"
+          }
+        }
+      },
       "src/osprey/examples/proof/safety/bounded_intervals (--memory=arc)": {
         "formal_verification": {
-          "ir": 75.37,
-          "ir_proved": [
-            "__osp_13x626f756e6465645f70726f6f66_11x70726f6265436f76657273",
-            "__osp_13x626f756e6465645f70726f6f66_8x70726f6265416464",
-            "__osp_13x626f756e6465645f70726f6f66_8x70726f62654d756c",
-            "__osp_13x626f756e6465645f70726f6f66_8x70726f6265537562",
-            "__osp_7x626f756e646564_6x426f756e6473_4x68656164",
-            "__osp_7x626f756e646564_6x426f756e6473_6x6c6f77657374",
-            "__osp_7x626f756e646564_6x426f756e6473_7x68696768657374",
-            "__osp_7x626f756e646564_6x426f756e6473_7x6c69746572616c"
-          ]
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 1587,
+            "percent": 0,
+            "of": "instructions"
+          }
         }
       },
       "src/osprey/examples/proof/safety/bounds_and_phi.osp (--memory=arc)": {
         "formal_verification": {
-          "ir": 83.75,
-          "ir_proved": [
-            "main",
-            "safeGet",
-            "safeIf"
-          ]
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 240,
+            "percent": 0,
+            "of": "instructions"
+          }
         }
       },
       "src/osprey/examples/proof/safety/checked_arith.osp (--memory=arc)": {
         "formal_verification": {
-          "ir": 97.32,
-          "ir_proved": [
-            "main",
-            "osp.any.str.union.ArithKind",
-            "price",
-            "quoteCode",
-            "safeAdd",
-            "safeMul",
-            "safeSquare",
-            "safeSub",
-            "tryFloatRem",
-            "tryIntDiv",
-            "tryIntRem",
-            "tryMulAdd"
-          ]
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 1248,
+            "percent": 0,
+            "of": "instructions"
+          }
         }
       },
       "src/osprey/examples/proof/safety/deadline_poll.osp (--memory=arc)": {
         "formal_verification": {
-          "ir": 65.28,
-          "ir_proved": [
-            "__fiber_deadline_0",
-            "__fiber_deadline_1",
-            "__fiber_thunk_0",
-            "__fiber_thunk_1",
-            "spin",
-            "timedBoxed",
-            "timedSpin"
-          ]
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 530,
+            "percent": 0,
+            "of": "instructions"
+          }
         }
       },
       "src/osprey/examples/proof/safety/list_fusion.osp (--memory=arc)": {
         "formal_verification": {
-          "ir": 100,
-          "ir_proved": [
-            "countFiltered",
-            "main",
-            "sumChain",
-            "sumFiltered",
-            "sumMapped",
-            "tallyMapped",
-            "tallyMapped$fold0",
-            "tallyMapped$fold0$split"
-          ]
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 637,
+            "percent": 0,
+            "of": "instructions"
+          }
         }
       },
       "src/osprey/examples/proof/safety/loop_records.osp (--memory=arc)": {
         "formal_verification": {
-          "ir": 100,
-          "ir_proved": [
-            "bump",
-            "bump$split",
-            "main",
-            "run",
-            "run$fold0",
-            "run$fold0$split",
-            "step",
-            "step$split"
-          ]
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 590,
+            "percent": 0,
+            "of": "instructions"
+          }
         }
       },
       "src/osprey/examples/proof/safety/short_circuit.osp (--memory=arc)": {
         "formal_verification": {
-          "ir": 100,
-          "ir_proved": [
-            "allAbove",
-            "anyAbove",
-            "main",
-            "osp.seq.Triple",
-            "sameTriple"
-          ]
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 438,
+            "percent": 0,
+            "of": "instructions"
+          }
         }
       },
       "src/osprey/examples/proof/safety/tco_and_inline.osp (--memory=arc)": {
         "formal_verification": {
-          "ir": 100,
-          "ir_proved": [
-            "aliasFold",
-            "atHelper",
-            "checkPos",
-            "codedGuard",
-            "earlier",
-            "main",
-            "predictRow",
-            "scanViaHelper",
-            "tailCarried",
-            "tailGrowList",
-            "tailSumList"
-          ]
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 927,
+            "percent": 0,
+            "of": "instructions"
+          }
         }
       },
       "src/osprey/examples/proof/safety/try_finally.osp (--memory=arc)": {
         "formal_verification": {
-          "ir": 78.48,
-          "ir_proved": [
-            "osp.any.str.union.ArithKind",
-            "tryNestedCleanup",
-            "tryWithCleanup"
-          ]
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 529,
+            "percent": 0,
+            "of": "instructions"
+          }
         }
       },
       "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=arc)": {
         "formal_verification": {
-          "ir": 38.84,
-          "ir_proved": [
-            "borrows",
-            "boxOf",
-            "choose",
-            "closures",
-            "deepest",
-            "detailed",
-            "divide",
-            "elements",
-            "errors",
-            "find",
-            "foe",
-            "foeBox",
-            "foeName",
-            "folded",
-            "gather",
-            "grown",
-            "heldText",
-            "joiner",
-            "lastUses",
-            "linkText",
-            "literals",
-            "missing",
-            "missingKept",
-            "nameWhen",
-            "pairUp",
-            "partsOfWholes",
-            "partsOnOnePath",
-            "paths",
-            "pick",
-            "pickOne",
-            "reasonOf",
-            "relabel",
-            "returned",
-            "runWith",
-            "span",
-            "spans",
-            "stores",
-            "tagger",
-            "takes",
-            "told",
-            "updates",
-            "verdict",
-            "vetted",
-            "wide",
-            "wrapped"
-          ]
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 13929,
+            "percent": 0,
+            "of": "instructions"
+          }
         }
       },
       "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=ownership)": {
         "formal_verification": {
-          "ir": 36.9,
-          "ir_proved": [
-            "borrows",
-            "boxOf",
-            "closures",
-            "detailed",
-            "divide",
-            "elements",
-            "errors",
-            "find",
-            "foe",
-            "foeBox",
-            "foeName",
-            "folded",
-            "grow$mono0",
-            "grow$mono1",
-            "growWhen$mono2",
-            "heldText",
-            "joiner",
-            "keep$mono3",
-            "lastUses",
-            "linkText",
-            "literals",
-            "missing",
-            "missingKept",
-            "nameWhen",
-            "pairUp",
-            "partsOfWholes",
-            "partsOnOnePath",
-            "paths",
-            "pick",
-            "pickOne",
-            "relabel",
-            "returned",
-            "runWith",
-            "span",
-            "spans",
-            "stores",
-            "tagger",
-            "takes",
-            "told",
-            "updates",
-            "verdict",
-            "wide",
-            "wrapped"
-          ]
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 13759,
+            "percent": 0,
+            "of": "instructions"
+          }
         }
+      },
+      "src/osprey/examples/proof/safety/deadline_poll.osp (--memory=gc)": {
+        "formal_verification": {
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 506,
+            "percent": 0,
+            "of": "instructions"
+          }
+        }
+      },
+      "src/osprey/examples/proof/safety/flag_constants.osp (--memory=arc)": {
+        "formal_verification": {
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 96,
+            "percent": 0,
+            "of": "instructions"
+          }
+        }
+      },
+      "src/osprey/examples/proof/safety/flag_pairs.osp (--memory=arc)": {
+        "formal_verification": {
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 92,
+            "percent": 0,
+            "of": "instructions"
+          }
+        }
+      },
+      "src/osprey/examples/proof/safety/operators.osp (--memory=arc)": {
+        "formal_verification": {
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 84,
+            "percent": 0,
+            "of": "instructions"
+          }
+        }
+      },
+      "src/osprey/examples/proof/safety/try_finally.osp (--memory=gc)": {
+        "formal_verification": {
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 513,
+            "percent": 0,
+            "of": "instructions"
+          }
+        }
+      }
+    },
+    "packages_ungated": {
+      "deezl": {
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 2207,
+            "percent": 0,
+            "of": "lines"
+          }
+        }
+      },
+      "issue_graph": {
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 1021,
+            "percent": 0,
+            "of": "lines"
+          }
+        }
+      },
+      "overwatch": {
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 6904,
+            "percent": 0,
+            "of": "lines"
+          }
+        }
+      }
+    },
+    "c_runtime_ungated": {
+      "gpu_device_lib": {
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 31,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 31,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
+      },
+      "gpu_f64": {
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 37,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 37,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
+      },
+      "gpu_math64": {
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 25,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 25,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
+      },
+      "gpu_math_ext": {
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 29,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 29,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
+      },
+      "gpu_quant_lib": {
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 18,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 18,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
+      },
+      "memory_ownership": {
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 12,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 12,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
+      },
+      "python_bridge": {
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 4,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 4,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
+      },
+      "shared_headers": {
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 13,
+            "total": 313,
+            "percent": 4.15,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 313,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
+      },
+      "wasm_builtins_runtime": {
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 5,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 5,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
+      },
+      "wasm_direct_entry": {
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 1,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 1,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
+      },
+      "web_runtime": {
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 2,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 2,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
+      }
+    }
+  },
+  "unsigned_example_proofs": {
+    "_doc": "FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION. What main recorded of the example programs before proofs were signed, copied unchanged: `ir` is a percentage of the program's emitted IR, `ir_proved` the functions. The proofs behind it are ones nobody signed. It counts in no score, is not measured again, and is never to be shown as proven. What counts is under `projects`. CI fails when it changes [PROOF-COVERAGE-UNSIGNED-RECORD].",
+    "programs": {
+      "src/osprey/examples/proof/safety/bounded_intervals (--memory=arc)": {
+        "ir": 75.37,
+        "ir_proved": [
+          "__osp_13x626f756e6465645f70726f6f66_11x70726f6265436f76657273",
+          "__osp_13x626f756e6465645f70726f6f66_8x70726f6265416464",
+          "__osp_13x626f756e6465645f70726f6f66_8x70726f62654d756c",
+          "__osp_13x626f756e6465645f70726f6f66_8x70726f6265537562",
+          "__osp_7x626f756e646564_6x426f756e6473_4x68656164",
+          "__osp_7x626f756e646564_6x426f756e6473_6x6c6f77657374",
+          "__osp_7x626f756e646564_6x426f756e6473_7x68696768657374",
+          "__osp_7x626f756e646564_6x426f756e6473_7x6c69746572616c"
+        ]
+      },
+      "src/osprey/examples/proof/safety/bounds_and_phi.osp (--memory=arc)": {
+        "ir": 83.75,
+        "ir_proved": [
+          "main",
+          "safeGet",
+          "safeIf"
+        ]
+      },
+      "src/osprey/examples/proof/safety/checked_arith.osp (--memory=arc)": {
+        "ir": 97.32,
+        "ir_proved": [
+          "main",
+          "osp.any.str.union.ArithKind",
+          "price",
+          "quoteCode",
+          "safeAdd",
+          "safeMul",
+          "safeSquare",
+          "safeSub",
+          "tryFloatRem",
+          "tryIntDiv",
+          "tryIntRem",
+          "tryMulAdd"
+        ]
+      },
+      "src/osprey/examples/proof/safety/deadline_poll.osp (--memory=arc)": {
+        "ir": 65.28,
+        "ir_proved": [
+          "__fiber_deadline_0",
+          "__fiber_deadline_1",
+          "__fiber_thunk_0",
+          "__fiber_thunk_1",
+          "spin",
+          "timedBoxed",
+          "timedSpin"
+        ]
+      },
+      "src/osprey/examples/proof/safety/list_fusion.osp (--memory=arc)": {
+        "ir": 100,
+        "ir_proved": [
+          "countFiltered",
+          "main",
+          "sumChain",
+          "sumFiltered",
+          "sumMapped",
+          "tallyMapped",
+          "tallyMapped$fold0",
+          "tallyMapped$fold0$split"
+        ]
+      },
+      "src/osprey/examples/proof/safety/loop_records.osp (--memory=arc)": {
+        "ir": 100,
+        "ir_proved": [
+          "bump",
+          "bump$split",
+          "main",
+          "run",
+          "run$fold0",
+          "run$fold0$split",
+          "step",
+          "step$split"
+        ]
+      },
+      "src/osprey/examples/proof/safety/short_circuit.osp (--memory=arc)": {
+        "ir": 100,
+        "ir_proved": [
+          "allAbove",
+          "anyAbove",
+          "main",
+          "osp.seq.Triple",
+          "sameTriple"
+        ]
+      },
+      "src/osprey/examples/proof/safety/tco_and_inline.osp (--memory=arc)": {
+        "ir": 100,
+        "ir_proved": [
+          "aliasFold",
+          "atHelper",
+          "checkPos",
+          "codedGuard",
+          "earlier",
+          "main",
+          "predictRow",
+          "scanViaHelper",
+          "tailCarried",
+          "tailGrowList",
+          "tailSumList"
+        ]
+      },
+      "src/osprey/examples/proof/safety/try_finally.osp (--memory=arc)": {
+        "ir": 78.48,
+        "ir_proved": [
+          "osp.any.str.union.ArithKind",
+          "tryNestedCleanup",
+          "tryWithCleanup"
+        ]
+      },
+      "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=arc)": {
+        "ir": 38.84,
+        "ir_proved": [
+          "borrows",
+          "boxOf",
+          "choose",
+          "closures",
+          "deepest",
+          "detailed",
+          "divide",
+          "elements",
+          "errors",
+          "find",
+          "foe",
+          "foeBox",
+          "foeName",
+          "folded",
+          "gather",
+          "grown",
+          "heldText",
+          "joiner",
+          "lastUses",
+          "linkText",
+          "literals",
+          "missing",
+          "missingKept",
+          "nameWhen",
+          "pairUp",
+          "partsOfWholes",
+          "partsOnOnePath",
+          "paths",
+          "pick",
+          "pickOne",
+          "reasonOf",
+          "relabel",
+          "returned",
+          "runWith",
+          "span",
+          "spans",
+          "stores",
+          "tagger",
+          "takes",
+          "told",
+          "updates",
+          "verdict",
+          "vetted",
+          "wide",
+          "wrapped"
+        ]
+      },
+      "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=ownership)": {
+        "ir": 36.9,
+        "ir_proved": [
+          "borrows",
+          "boxOf",
+          "closures",
+          "detailed",
+          "divide",
+          "elements",
+          "errors",
+          "find",
+          "foe",
+          "foeBox",
+          "foeName",
+          "folded",
+          "grow$mono0",
+          "grow$mono1",
+          "growWhen$mono2",
+          "heldText",
+          "joiner",
+          "keep$mono3",
+          "lastUses",
+          "linkText",
+          "literals",
+          "missing",
+          "missingKept",
+          "nameWhen",
+          "pairUp",
+          "partsOfWholes",
+          "partsOnOnePath",
+          "paths",
+          "pick",
+          "pickOne",
+          "relabel",
+          "returned",
+          "runWith",
+          "span",
+          "spans",
+          "stores",
+          "tagger",
+          "takes",
+          "told",
+          "updates",
+          "verdict",
+          "wide",
+          "wrapped"
+        ]
       }
     }
   }

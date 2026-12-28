@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-types/src/effect_rows/bounded.rs
++++ b/src/toolchain/crates/osprey-types/src/effect_rows/bounded.rs
+@@ -162,5 +162,5 @@ pub(super) fn steps(
+             let wanted: &[&str] = match direction {
+                 Direction::Up => &["wrapAdd", "satAdd"],
+-                Direction::Down => &["wrapSub", "satSub"],
++                Direction::Down => &["wrapSub", "satSub", "satAdd"],
+             };
+             let commutes = direction == Direction::Up;

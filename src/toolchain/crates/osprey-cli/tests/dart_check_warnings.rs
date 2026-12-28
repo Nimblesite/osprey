@@ -18,6 +18,8 @@ const CLEAN: &str = "class Greeter {
 
 main() {
   final g = Greeter('kite');
+  final seen = <int>[];
+  seen.add(1);
   final uri = Uri.parse('https://ospreylang.dev/docs/start?x=1#intro');
   print(g.hello());
   print(g.greet());

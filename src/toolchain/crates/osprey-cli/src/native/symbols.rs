@@ -1,6 +1,8 @@
 //! Keep native object files alive until the platform has collected DWARF.
 //! Implements [DEBUGGER-BUILD-OPTIONS] and [PROF-BUILD-MODE].
-use super::{c_compiler_command, ir_driver, link_args, run_build_step, NativeOptions};
+use super::lowering::{lower, OBJECT_ONLY};
+use super::{c_compiler_command, link_args, run_build_step, NativeOptions};
+use crate::toolchain::fail;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
@@ -12,9 +14,7 @@ pub(super) fn build(
     options: NativeOptions<'_>,
 ) -> Result<(), ExitCode> {
     let object = sidecar(ll, ".o");
-    let mut compile = ir_driver(ll, &object, options);
-    let _ = compile.arg("-c");
-    let result = run_build_step(compile, ll)
+    let result = lower(ll, &object, options, &[OBJECT_ONLY.to_string()])
         .and_then(|()| link(&object, ir, source, exe, options))
         .and_then(|()| collect(exe));
     drop(std::fs::remove_file(object));
@@ -28,13 +28,14 @@ fn link(
     exe: &Path,
     options: NativeOptions<'_>,
 ) -> Result<(), ExitCode> {
+    let libraries = link_args(ir, source, options.memory).map_err(|e| fail(&e))?;
     let mut command = c_compiler_command();
     let _ = command
         .arg(object)
         .arg("-o")
         .arg(exe)
         .args(options.kind.native_driver_flags())
-        .args(link_args(ir, source, options.memory));
+        .args(libraries);
     run_build_step(command, object)
 }
 

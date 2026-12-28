@@ -1,0 +1,98 @@
+// [TYPE-GENERICS-NO-WRAP] A bare value becomes a `Success` where the `Result` is
+// written: a parameter, field, return or type argument (#933, #960). Each is
+// given a bare value and a wrapped one. The refusals are one program each in
+// osprey-types/tests/promises/wrapping.rs.
+
+type Person = { name: string, age: int }
+type Fault = { code: int, why: string }
+type Two<T> = { first: T, second: T }
+type Held<T> = Kept { value: T } | Lost
+type Slot = { it: Result<int, string>, at: string }
+type Cell = Full { it: Result<string, Fault> } | Empty
+
+fn cell(c) = match c {
+    Full { it } => "${it}"
+    Empty => "empty"
+}
+fn held(h) = match h {
+    Kept { value } => "${value}"
+    Lost => "lost"
+}
+fn whole(x) = if x > 0 { Success { value: x } } else { Error { message: "low" } }
+fn param(r: Result<int, string>) = "${r}"
+fn textParam(r: Result<string, string>) = "${r}"
+fn bareReturn(x: int) -> Result<int, string> = x
+fn personReturn(p: Person) -> Result<Person, string> = p
+fn listReturn(xs: List<int>) -> Result<List<int>, string> = xs
+fn wrappedReturn(x) = if x > 0 { Success { value: x } } else { Error { message: "low" } }
+fn same<T>(x) -> T = x
+fn pair<T>(a, b) -> List<T> = [a, b]
+fn grown(n, acc) = if n > 0 { grown(wrapSub(n, 1), listAppend(acc, whole(wrapSub(n, 1)))) } else { acc }
+fn front(n, acc) = if n > 0 { front(wrapSub(n, 1), listPrepend(acc, whole(n))) } else { acc }
+fn keyed(n, acc) = if n > 0 { keyed(wrapSub(n, 1), mapSet(acc, "k${n}", whole(wrapSub(n, 1)))) } else { acc }
+fn item(rs, k) = match listGet(rs, k) {
+    Success { value } => "${value}"
+    Error { message: _ } => "missing"
+}
+fn entry(m, key) = match mapGet(m, key) {
+    Success { value } => "${value}"
+    Error { message: _ } => "missing"
+}
+fn sum(rs) = foldList(rs, 0, fn(acc, r) => wrapAdd(acc, r ?: 0))
+fn isLow(r) = match r {
+    Success { value: _ } => false
+    Error { message: _ } => true
+}
+fn lows(rs) = length(filterList(rs, isLow))
+
+test("a parameter, field or return written as a result takes a bare value", fn() => {
+        check("parameter", "Success(5) Error(low)", "${param(5)} ${param(whole(0))}")
+        check("text parameter", "Success() Success(é)", "${textParam("")} ${textParam("é")}")
+        check("return", "Success(5) Success(5) Error(low)", "${bareReturn(5)} ${wrappedReturn(5)} ${wrappedReturn(0)}")
+        check("record return", "Success({ name: \"A\", age: 1 })", "${personReturn(Person { name: "A", age: 1 })}")
+        check("list return", "Success([1, 2])", "${listReturn([1, 2])}")
+        let slot = Slot { it: 5, at: "x" }
+        let failed = Slot { it: whole(0), at: "y" }
+        check("field", "Success(5) x Error(low) y", "${slot.it} ${slot.at} ${failed.it} ${failed.at}")
+        let moved = slot { it: 7 }
+        check("updated", "Success(7) x Success(5)", "${moved.it} ${moved.at} ${slot.it}")
+        check("variant", "Success(t) Error({ code: 4, why: \"é\" }) empty", "${cell(Full { it: "t" })} ${cell(Full { it: Error { message: Fault { code: 4, why: "é" } } })} ${cell(Empty)}")
+})
+test("a written type argument that is a result takes a bare value", fn() => {
+        check("int", "Success(5) Success(6) Error(low)", "${same<Result<int, string>>(5)} ${same<Result<int, string>>(whole(6))} ${same<Result<int, string>>(whole(0))}")
+        check("text", "Success(é)", "${same<Result<string, string>>("é")}")
+        check("float", "Success(1.5)", "${same<Result<float, string>>(1.5)}")
+        check("bool", "Success(false)", "${same<Result<bool, string>>(false)}")
+        check("record", "Success({ name: \"A\", age: 1 })", "${same<Result<Person, Fault>>(Person { name: "A", age: 1 })}")
+        check("list", "Success([1, 2])", "${same<Result<List<int>, string>>([1, 2])}")
+        check("pairs", "[Success(1), Success(5)] [Success(5), Error(low)] [Success(5), Success(6)]", "${pair<Result<int, string>>(whole(1), 5)} ${pair<Result<int, string>>(5, whole(0))} ${pair<Result<int, string>>(5, 6)}")
+        let two = Two<Result<string, string>> { first: "a", second: Error { message: "b" } }
+        check("record type", "Success(a) Error(b)", "${two.first} ${two.second}")
+        check("variant", "Success(t) lost", "${held(Kept<Result<string, string>> { value: "t" })} ${held(Lost)}")
+        check("a result in one", "Success(Success(5))", "${same<Result<Result<int, string>, string>>(Success { value: whole(5) })}")
+})
+test("expect compares a bare value as its success", fn() => {
+        expect(whole(5), 5)
+        expect(textOf("é"), "é")
+        expect(whole(0), Error { message: "low" })
+        expect(listReturn([1, 2]), [1, 2])
+        expect(personReturn(Person { name: "A", age: 1 }), Person { name: "A", age: 1 })
+})
+fn textOf(s) -> Result<string, string> = s
+fn top(xs, n) = if n > 1 { item(xs, 0) } else { "Success(0)" }
+fn triangle(n) = if n > 0 { wrapAdd(n, triangle(wrapSub(n, 1))) } else { 0 }
+test("lists and maps of results grow past every level of the tree", fn() => {
+        mapList([1, 2, 31, 32, 33, 64, 1023, 1024, 1025, 1100, 2100], fn(n) => {
+                let xs = grown(n, [])
+                let last = wrapSub(n, 1)
+                let total = triangle(last)
+                check("${n} ends", "Success(${last}) Error(low) missing ${n}" , "${top(xs, n)} ${item(xs, last)} ${item(xs, n)} ${listLength(xs)}")
+                check("${n} sum", "${total} 1", "${sum(xs)} ${lows(xs)}")
+                let ys = front(n, xs)
+                check("${n} front", "Success(1) Success(${n}) ${wrapMul(n, 2)}", "${item(ys, 0)} ${item(ys, last)} ${listLength(ys)}")
+                check("${n} before", "${n} 1", "${listLength(xs)} ${lows(xs)}")
+                let m = keyed(n, Map())
+                check("${n} map", "Error(low) ${n} missing", "${entry(m, "k1")} ${mapLength(m)} ${entry(m, "k0")}")
+                check("${n} both", "${wrapMul(n, 3)} 2", "${listLength(xs + ys)} ${lows(xs + ys)}")
+        })
+})

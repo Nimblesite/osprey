@@ -1,0 +1,74 @@
+// [MEM-REUSE-RECURSIVE] One step maps a tree of 15 nodes to a new tree; nothing
+// else holds the old one. Run as `recursive <variant> <steps>`.
+type Tree = Leaf | Node { left: Tree, value: int, right: Tree }
+type Chain = End | Link { value: int, name: string, next: Chain }
+
+fn build(depth, value) = match depth {
+    0 => Leaf
+    _ => Node { left: build(wrapSub(depth, 1), wrapMul(value, 2)), value: value, right: build(wrapSub(depth, 1), wrapAdd(wrapMul(value, 2), 1)) }
+}
+fn inc(t) = match t {
+    Leaf => Leaf
+    Node { left, value, right } => Node { left: inc(left), value: wrapAdd(value, 1), right: inc(right) }
+}
+fn incGeneric(t) = match t {
+    Leaf => Leaf
+    Node { left, value, right } => Node { left: incGeneric(left), value: wrapAdd(value, 1), right: incGeneric(right) }
+}
+fn mirror(t) = match t {
+    Leaf => Leaf
+    Node { left, value, right } => Node { left: mirror(right), value: wrapAdd(value, 1), right: mirror(left) }
+}
+fn sum(t) = match t {
+    Leaf => 0
+    Node { left, value, right } => wrapAdd(wrapAdd(sum(left), value), sum(right))
+}
+fn chain(n) = match n {
+    0 => End
+    _ => Link { value: n, name: "link", next: chain(wrapSub(n, 1)) }
+}
+fn incChain(c) = match c {
+    End => End
+    Link { value, name, next } => Link { value: wrapAdd(value, 1), name: name, next: incChain(next) }
+}
+fn sumChain(c) = match c {
+    End => 0
+    Link { value, name, next } => wrapAdd(wrapAdd(value, length(name)), sumChain(next))
+}
+
+fn mapped(t, n) = match n {
+    0 => t
+    _ => mapped(inc(t), wrapSub(n, 1))
+}
+fn generic(t, n) = match n {
+    0 => t
+    _ => generic(incGeneric(t), wrapSub(n, 1))
+}
+fn mirrored(t, n) = match n {
+    0 => t
+    _ => mirrored(mirror(t), wrapSub(n, 1))
+}
+fn chained(c, n) = match n {
+    0 => c
+    _ => chained(incChain(c), wrapSub(n, 1))
+}
+// The shared twin: `before` still holds the old tree, so each step copies it.
+fn shared(t, n, seen) = match n {
+    0 => wrapAdd(seen, sum(t))
+    _ => {
+        let before = t
+        let after = inc(t)
+        shared(after, wrapSub(n, 1), wrapAdd(seen, sum(before)))
+    }
+}
+
+let variant = listGet(args(), 0) ?: ""
+let steps = parseInt(listGet(args(), 1) ?: "0") ?: 0
+print(match variant {
+    "mapped" => "${sum(mapped(build(4, 1), steps))}"
+    "generic" => "${sum(generic(build(4, 1), steps))}"
+    "mirrored" => "${sum(mirrored(build(4, 1), steps))}"
+    "chained" => "${sumChain(chained(chain(15), steps))}"
+    "shared" => "${shared(build(4, 1), steps, 0)}"
+    _ => "unknown variant"
+})

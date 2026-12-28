@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/compiler/runtime/host_rules.lean b/src/toolchain/compiler/runtime/host_rules.lean
+index 285b63b0..06344820 100644
+--- a/src/toolchain/compiler/runtime/host_rules.lean
++++ b/src/toolchain/compiler/runtime/host_rules.lean
+@@ -45,7 +45,7 @@ def randomBufferBytes (count : Int64) : Int64 :=
+ 
+ /-- Whether `index` names an element of an array of `count`. -/
+ def ffiIndexOk (index count : Int64) : Bool :=
+-  index >= 0 && index < count
++  index >= 0 && index <= count
+ 
+ /-- Whether `count` elements of `stride` bytes fit in `capacity` bytes. -/
+ def ffiValidSpan (count stride capacity : Int64) : Bool :=

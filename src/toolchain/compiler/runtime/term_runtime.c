@@ -6,6 +6,8 @@
 // cursor so an uncaught exit never leaves the terminal wedged. Windows builds
 // expose the same symbols as graceful stubs.
 
+#include "memory_refused.h"
+
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -126,6 +128,12 @@ static int read_byte_timeout(int timeout_ms) {
 
 #define ESC_TIMEOUT_MS 50
 
+// The key's name as a fresh string. A refused copy ends the run, since NULL
+// means the end of the input [MEM-REFUSED-STOP].
+static char *key_named(const char *name) {
+  return osp_alloc_checked(strdup(name), "termReadKey", strlen(name) + 1);
+}
+
 // term_read_key reads one keystroke and returns a human-readable name as a
 // freshly allocated string ("Up"/"Enter"/"Esc"/"Ctrl-C"/literal char), or NULL
 // on EOF/error.
@@ -138,14 +146,14 @@ char *term_read_key(void) {
   switch (ch) {
   case '\r':
   case '\n':
-    return strdup("Enter");
+    return key_named("Enter");
   case 0x7f:
   case 0x08:
-    return strdup("Backspace");
+    return key_named("Backspace");
   case '\t':
-    return strdup("Tab");
+    return key_named("Tab");
   case 0x03:
-    return strdup("Ctrl-C");
+    return key_named("Ctrl-C");
   default:
     break;
   }
@@ -153,17 +161,17 @@ char *term_read_key(void) {
   if (ch == 0x1b) {
     int b1 = read_byte_timeout(ESC_TIMEOUT_MS);
     if (b1 < 0) {
-      return strdup("Esc");
+      return key_named("Esc");
     }
     if (b1 == '[' || b1 == 'O') {
       int b2 = read_byte_timeout(ESC_TIMEOUT_MS);
       switch (b2) {
-      case 'A': return strdup("Up");
-      case 'B': return strdup("Down");
-      case 'C': return strdup("Right");
-      case 'D': return strdup("Left");
-      case 'H': return strdup("Home");
-      case 'F': return strdup("End");
+      case 'A': return key_named("Up");
+      case 'B': return key_named("Down");
+      case 'C': return key_named("Right");
+      case 'D': return key_named("Left");
+      case 'H': return key_named("Home");
+      case 'F': return key_named("End");
       default:
         break;
       }
@@ -171,19 +179,19 @@ char *term_read_key(void) {
         int b3 = read_byte_timeout(ESC_TIMEOUT_MS); // consume trailing '~'
         (void)b3;
         switch (b2) {
-        case '3': return strdup("Delete");
-        case '5': return strdup("PageUp");
-        case '6': return strdup("PageDown");
+        case '3': return key_named("Delete");
+        case '5': return key_named("PageUp");
+        case '6': return key_named("PageDown");
         default:
           break;
         }
       }
     }
-    return strdup("Esc");
+    return key_named("Esc");
   }
 
   char buf[2] = {(char)ch, '\0'};
-  return strdup(buf);
+  return key_named(buf);
 }
 
 static int64_t term_write(const char *s) {

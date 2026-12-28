@@ -1,0 +1,4 @@
+x = 4, y = 2, rule = B3/S23
+9o!
+run 2
+show every 1

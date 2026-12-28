@@ -1,0 +1,289 @@
+// Implements [UI-COMPONENTS]: the semantic component vocabulary. `A` is the
+// application's action union; controls carry typed actions, never callbacks
+// or event dictionaries ([UI-EVENTS], [UI-CLOSURE-BLOCKER]).
+namespace ui
+
+(** A semantic colour the theme resolves; meaning never rests on colour alone. *)
+type Tone = Primary | Secondary | Accent | Good | Caution | Danger
+
+(** A semantic text style the host resolves to its platform's type scale. *)
+type TextRole = Display | Large | Title | Heading | Lead | Headline | Body | Callout | Caption | Eyebrow | Mono
+
+(** The side an aside column takes beside its pane. *)
+type Side = Leading | Trailing
+
+(** How strongly a button reads: the page's main action, a plain one or a destructive one. *)
+type ButtonRole = Prominent | Plain | Destructive | Filled
+
+(** The direction a stack lays out its children. *)
+type Axis = Vertical | Horizontal
+
+(** When an edited value reaches the store: every edit, or on submit. *)
+type Commit = OnEdit | OnSubmit
+
+// Record field names are unique across the framework until
+// Nimblesite/osprey#273 lets codegen track receivers of shared field names.
+(** One option of a picker. *)
+type Choice =
+    choiceKey : string
+    choiceLabel : string
+
+(** A semantic component tree; `A` is the application's action union, so every control carries a typed action, never a callback ([UI-COMPONENTS]). *)
+type Node A =
+    Text
+        content : string
+        role : TextRole
+        tone : Tone
+    RichText
+        textRuns : List<TextRun>
+        richRole : TextRole
+    Stack
+        axis : Axis
+        children : List<Node<A>>
+    Section
+        title : string
+        footer : string
+        children : List<Node<A>>
+    Screen
+        title : string
+        subtitle : string
+        toolbar : List<Node<A>>
+        children : List<Node<A>>
+    Split
+        panes : List<Node<A>>
+    Layer
+        children : List<Node<A>>
+    Framed
+        frameStyle : FrameStyle
+        frameContent : Node<A>
+    Themed
+        localTheme : Theme
+        themedContent : Node<A>
+    Dialog
+        dialogTitle : string
+        dialogBody : Node<A>
+        dialogDismiss : A
+    ContextMenu
+        menuBody : Node<A>
+        menuActions : List<Node<A>>
+    Aside
+        side : Side
+        aside : Node<A>
+        pane : Node<A>
+        extent : int
+        asideLeast : int
+        asideMost : int
+        paneKeep : int
+        resize : A
+    Tabs
+        tabs : List<Tab<A>>
+        selected : string
+        bind : A
+    Slot
+        key : string
+    Pair
+        label : string
+        value : string
+    Badge
+        label : string
+        symbol : string
+        tone : Tone
+    Label
+        label : string
+        symbol : string
+    Icon
+        symbol : string
+    Link
+        label : string
+        address : string
+    Spacer
+    Divider
+    Segments
+        tones : List<Tone>
+        label : string
+    Empty
+        symbol : string
+        title : string
+        detail : string
+    Progress
+        label : string
+        detail : string
+    Meter
+        label : string
+        amount : int
+        total : int
+        tone : Tone
+    Swatch
+        name : string
+        light : string
+        dark : string
+    Rows
+        rows : List<Row<A>>
+        selected : string
+        bind : A
+    Button
+        label : string
+        symbol : string
+        role : ButtonRole
+        enabled : bool
+        action : A
+    Field
+        label : string
+        value : string
+        prompt : string
+        secure : bool
+        multiline : bool
+        commit : Commit
+        bind : A
+    Toggle
+        label : string
+        on : bool
+        bind : A
+    Picker
+        label : string
+        choices : List<Choice>
+        selected : string
+        bind : A
+    Disclosure
+        title : string
+        expanded : bool
+        bind : A
+        children : List<Node<A>>
+    Alert
+        title : string
+        message : string
+        visible : bool
+        dismiss : A
+    Typeset
+        math : Math
+        spoken : string
+    Image
+        imageSource : string
+        imageAlt : string
+        imageWidth : int
+        imageHeight : int
+    Video
+        videoSource : string
+        videoPoster : string
+        videoCaptions : string
+        videoAlt : string
+        videoSeconds : int
+    Editor
+        editorLabel : string
+        editorValue : string
+        editorInline : bool
+        cursor : int
+        editorFocusEpoch : int
+        marks : List<Mark>
+        edit : A
+        place : A
+    Board
+        boardSlice : string
+        strokeCount : int
+        lassoEnabled : bool
+        boardBackdrop : string
+        boardPanning : bool
+        boardPanBinding : bool
+        boardPan : A
+        stroke : A
+        lasso : A
+    Scene
+        sceneWidth : float
+        sceneHeight : float
+        sceneZoom : float
+        atlas : List<string>
+        primitives : List<Primitive>
+        play : A
+        sceneAccess : List<Accessible>
+
+(** One tab: its key, label, symbol and page. *)
+type Tab A =
+    tabKey : string
+    tabLabel : string
+    tabSymbol : string
+    page : Node<A>
+
+(** A selectable row. Consecutive rows naming one `rowGroup` share its heading; an empty symbol or group draws none. *)
+type Row A =
+    rowKey : string
+    rowSymbol : string
+    rowGroup : string
+    cell : Node<A>
+
+(** What a control's binding delivers; checked against the event's value kind. *)
+type Binding A =
+    Tap
+        action : A
+    TextInput
+        action : A
+    FlagInput
+        action : A
+    ChoiceInput
+        action : A
+    SizeInput
+        action : A
+    PlaceInput
+        action : A
+    StrokeInput
+        action : A
+    LassoInput
+        action : A
+    SceneInput
+        action : A
+
+(** [UI-COMPONENTS-SPLITTER] The limits of an aside's splitter in points: a column starts `initial` wide and stays between `least` and `most`, and the host never narrows the pane beside it below `keep`. *)
+module Splitters
+    (** The width in points a column starts at before anyone drags its splitter.
+    # Examples
+    ```osprey
+    print "${Splitters::initial}"
+    ```
+    ```output
+    340
+    ```
+    *)
+    export initial = 340
+
+    (** The narrowest a column can be dragged, in points.
+    # Examples
+    ```osprey
+    print "${Splitters::least}"
+    ```
+    ```output
+    260
+    ```
+    *)
+    export least = 260
+
+    (** The widest a column can be dragged, in points.
+    # Examples
+    ```osprey
+    print "${Splitters::most}"
+    ```
+    ```output
+    640
+    ```
+    *)
+    export most = 640
+
+    (** The least width in points the host leaves the pane beside a dragged column.
+    # Examples
+    ```osprey
+    print "${Splitters::keep}"
+    ```
+    ```output
+    340
+    ```
+    *)
+    export keep = 340
+
+    (** `width` within the splitter's limits.
+    # Examples
+    ```osprey
+    print "${Splitters::clamp 100} ${Splitters::clamp 400} ${Splitters::clamp 900}"
+    ```
+    ```output
+    260 400 640
+    ```
+    *)
+    export clamp width = Pick::either (width < least, least, Pick::either (width > most, most, width))

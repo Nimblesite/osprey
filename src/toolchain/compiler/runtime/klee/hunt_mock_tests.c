@@ -345,6 +345,32 @@ static void unsupported_calls_stop_the_path(void) {
   hunt_check(osp_hunt_calls[OSP_HUNT_CALL_UNSUPPORTED] == 1, "the stub counted the call");
 }
 
+long lseek(int fd, long offset, int whence);
+long tee(int from, int to, size_t count, unsigned int flags);
+int fstat(int fd, void *out);
+
+// Reading a line asks what standard input is. The symbolic one is neither a
+// file nor a pipe, so the calls that serve those must stay out of reach.
+static void symbolic_input_has_no_descriptor_behind_it(void) {
+  hunt_reset();
+  hunt_check(fstat(0, NULL) == -1, "fstat knows nothing about symbolic input");
+  hunt_check(osp_hunt_calls[OSP_HUNT_CALL_UNSUPPORTED] == 0, "fstat answers rather than stopping the path");
+  hunt_queue_range(0);
+  char *line = osp_input();
+  hunt_check(line == NULL && osp_hunt_calls[OSP_HUNT_CALL_READ] == 1, "a line is read with read alone");
+  hunt_check(osp_hunt_calls[OSP_HUNT_CALL_UNSUPPORTED] == 0, "reading a line neither seeks nor copies");
+  if (setjmp(on_error) == 0) {
+    (void)lseek(0, 0, 0);
+    hunt_check(0, "lseek must not return");
+  }
+  hunt_check(strcmp(last_error, "unmodelled: lseek") == 0, last_error);
+  if (setjmp(on_error) == 0) {
+    (void)tee(0, 1, 1, 0U);
+    hunt_check(0, "tee must not return");
+  }
+  hunt_check(strcmp(last_error, "unmodelled: tee") == 0, last_error);
+}
+
 // The doubles one thread needs to run the fiber runtime [SYMEX-MOCK-THREADS].
 int pthread_cond_init(int *condition, const void *attributes);
 int pthread_cond_destroy(int *condition);
@@ -432,6 +458,7 @@ int main(void) {
   float_math_matches_gpu_operands();
   power_special_cases_match_libm();
   unsupported_calls_stop_the_path();
+  symbolic_input_has_no_descriptor_behind_it();
   one_thread_waits_time_out_or_stop();
   hunt_mock_format_tests();
   hunt_mock_stream_tests();

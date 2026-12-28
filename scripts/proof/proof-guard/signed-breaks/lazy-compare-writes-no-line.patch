@@ -1,0 +1,10 @@
+--- a/src/toolchain/crates/osprey-codegen/src/expr/compare_code.lean
++++ b/src/toolchain/crates/osprey-codegen/src/expr/compare_code.lean
+@@ -43,7 +43,6 @@
+ number. -/
+ def compareWritten (node : Expr) (register held : String) : Option String :=
+   match node with
+-  | .binary op left right _ => compareSides op left right register held
+   | _ => none
+ 
+ end codegen.CompareCode

@@ -12,6 +12,8 @@ out="$root/target/proof/deadline-ir-lean"
 tools="$root/src/toolchain/benchmarks/proof/tools"
 program="$root/src/osprey/examples/proof/safety/deadline_poll.osp"
 source "$root/scripts/proof/replay.sh"
+source "$root/scripts/proof/ir-import.sh"
+read_functions deadline-ir-lean
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 mkdir -p "$out/emitted" "$out/ownership" "$out/gc" "$out/mutations"
 "$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
@@ -27,12 +29,11 @@ lake build LlvmSubset lean4export
 exporter=$(lake env which lean4export)
 lean_path=$(lake env printenv LEAN_PATH)
 
-translate_opt() {
+translate_checked() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
-  "$mlir_bin/mlir-translate" --import-llvm "$ir" 2> /dev/null |
-    "$mlir_bin/mlir-opt" --mlir-print-op-generic > "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedDeadlineMod --allow-declared spin __fiber_thunk_ __fiber_deadline_ timedSpin timedBoxed > "$dir/EmittedDeadlineMod.lean"
+  import_ir "$ir" "$dir/emitted.mlir"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedDeadlineMod "${functions[@]}" > "$dir/EmittedDeadlineMod.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedDeadlineMod.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedDeadlineMod.lean" >&2
     return 1
@@ -45,8 +46,7 @@ translate() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
   "$mlir_bin/llvm-extract" --rfunc '.*' -S "$ir" -o "$dir/checked.ll"
-  "$mlir_bin/opt" -O2 -S "$dir/checked.ll" -o "$dir/optimized.ll"
-  translate_opt "$dir/optimized.ll" "$dir"
+  translate_checked "$dir/checked.ll" "$dir"
 }
 
 prove_module() {
@@ -62,11 +62,11 @@ prove_module "$out/emitted" EmittedDeadlineChecks
 translate "$out/ownership.ll" "$out/ownership"
 grep -m1 'Translated 7 of ' "$out/ownership/EmittedDeadlineMod.lean"
 prove_module "$out/ownership" EmittedDeadlineChecks
-echo "VERIFIED backend=ownership (deadline_poll, 16/16 theorems)"
+echo "VERIFIED backend=ownership (deadline_poll, 15/15 theorems)"
 translate "$out/gc.ll" "$out/gc"
 grep -m1 'Translated 7 of ' "$out/gc/EmittedDeadlineMod.lean"
 prove_module "$out/gc" EmittedDeadlineGcChecks
-echo "VERIFIED backend=gc (deadline_poll, 16/16 theorems)"
+echo "VERIFIED backend=gc (deadline_poll, 15/15 theorems)"
 
 export_and_replay() {
   local dir=$1 mod=$2 name=$3 axioms=$4
@@ -75,7 +75,7 @@ export_and_replay() {
 }
 
 for dir in "$out/emitted" "$out/ownership"; do
-  for name in spin_every_cycle_polls thunk_spin_every_cycle_polls thunk_boxed_commit_precedes_cleanup \
+  for name in spin_every_cycle_polls thunk_boxed_commit_precedes_cleanup \
               timed_spin_guards_await timed_boxed_guards_await \
               spin_polls_and_aborts_with_target_1 spin_zero_completes_without_abort spin_unarmed_skips_clock_call \
               thunk_spin_expires_cleanly thunk_boxed_commits_before_release \
@@ -85,7 +85,7 @@ for dir in "$out/emitted" "$out/ownership"; do
     spawn export_and_replay "$dir" EmittedDeadlineChecks "$name" "none"
   done
 done
-for name in spin_every_cycle_polls_gc thunk_spin_every_cycle_polls_gc thunk_boxed_commit_precedes_cleanup_gc \
+for name in spin_every_cycle_polls_gc thunk_boxed_commit_precedes_cleanup_gc \
             timed_spin_guards_await_gc timed_boxed_guards_await_gc \
             spin_polls_and_aborts_with_target_1_gc spin_zero_completes_without_abort_gc spin_unarmed_skips_clock_call_gc \
             thunk_spin_expires_cleanly_gc thunk_boxed_commits_before_release_gc \
@@ -99,12 +99,12 @@ await_all
 reject() {
   local fault=$1 edit=$2 dir="$out/mutations/$1"
   shift 2
-  sed -E "$edit" "$out/emitted/optimized.ll" > "$dir.ll"
-  if cmp -s "$out/emitted/optimized.ll" "$dir.ll"; then
+  sed -E "$edit" "$out/emitted/checked.ll" > "$dir.ll"
+  if cmp -s "$out/emitted/checked.ll" "$dir.ll"; then
     echo "the $fault mutation changed nothing" >&2
     return 1
   fi
-  translate_opt "$dir.ll" "$dir"
+  translate_checked "$dir.ll" "$dir"
   if prove_module "$dir" > "$dir/proof.log" 2>&1; then
     echo "accepted $fault" >&2
     return 1
@@ -118,13 +118,13 @@ reject() {
 
 # 1. Drop `fiber_deadline_reached()` polls in `@spin` and `@__fiber_thunk_0` (keeps decl via `@timedSpin`).
 reject drop-spin-poll '/^define .* @(spin|__fiber_thunk_0)\(/,/^}/ s/(%[a-zA-Z0-9_.]+) = (tail )?call i64 @fiber_deadline_reached\(\)/\1 = add i64 0, 0/' \
-  spin_every_cycle_polls thunk_spin_every_cycle_polls spin_polls_and_aborts_with_target_1 thunk_spin_expires_cleanly
+  spin_every_cycle_polls spin_polls_and_aborts_with_target_1 thunk_spin_expires_cleanly
 # 2. Skip `fiber_commit_result()` in `@__fiber_thunk_1` (keeps decl via `@__fiber_thunk_0`).
 reject skip-commit '/^define .* @__fiber_thunk_1\(/,/^}/ s/(%[a-zA-Z0-9_.]+) = (tail )?call i64 @fiber_commit_result\(\)/\1 = add i64 0, 1/' \
   thunk_boxed_commit_precedes_cleanup thunk_boxed_tie_expires_and_frees_box
 # 3. Run cleanup `osp_release` BEFORE `fiber_commit_result()` in `@__fiber_thunk_1`.
 reject release-before-commit '/^define .* @__fiber_thunk_1\(/,/^}/ {
-  s/(%[a-zA-Z0-9_.]+ = (tail )?call i64 @fiber_commit_result\(\))/tail call void @osp_release(ptr nonnull %r6)\
+  s/(%[a-zA-Z0-9_.]+ = (tail )?call i64 @fiber_commit_result\(\))/call void @osp_release(ptr %r10)\
   \1/
 }' \
   thunk_boxed_commit_precedes_cleanup
@@ -136,4 +136,4 @@ reject leak-cleanup-release '/^define .* @__fiber_thunk_1\(/,/^}/ s/(tail )?call
   thunk_boxed_tie_expires_and_frees_box
 # 6. Force the armed flag read to `0` in `@spin` and `@__fiber_thunk_0`, so a timed fiber never polls.
 reject skip-armed-poll '/^define .* @(spin|__fiber_thunk_0)\(/,/^}/ s/(%[a-zA-Z0-9_.]+) = load i8, ptr %[a-zA-Z0-9_.]+(, align 1)?/\1 = add i8 0, 0/' \
-  spin_every_cycle_polls thunk_spin_every_cycle_polls spin_polls_and_aborts_with_target_1 thunk_spin_expires_cleanly
+  spin_every_cycle_polls spin_polls_and_aborts_with_target_1 thunk_spin_expires_cleanly

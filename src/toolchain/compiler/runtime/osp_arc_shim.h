@@ -15,13 +15,14 @@
 // is force-included before the unit's own `#include <stdlib.h>`/`<string.h>`,
 // the later includes are no-ops (guarded) and never re-declare through the
 // macros.
+#include "ownership_mark.h"
 #include <stdlib.h>
 #include <string.h>
 
 void *osp_arc_malloc(size_t size);
 void *osp_arc_calloc(size_t n, size_t size);
 void *osp_arc_realloc(void *old, size_t size);
-void osp_arc_free(void *p);
+OSP_OWNERSHIP void osp_arc_free(void *p);
 char *osp_arc_strdup(const char *s);
 
 #define malloc(s) osp_arc_malloc(s)

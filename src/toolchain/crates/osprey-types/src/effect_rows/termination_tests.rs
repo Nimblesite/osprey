@@ -40,6 +40,72 @@ fn only_names_strict_in_every_alternative_are_parts() {
     assert!(strict_parts(&Pattern::Binding("whole".to_owned())).is_empty());
 }
 
+/// `match` also takes `Success` on a value that is no `Result`, and a plain
+/// argument becomes a `Success` where a `Result` is wanted, so the payload is
+/// the value itself. The checker once took it for a part, and
+/// `await(spawn loopy(1))` was accepted and never came back.
+#[test]
+fn the_payload_of_success_is_not_smaller_than_the_value_it_came_from() {
+    use crate::testutil::{accepts, rejects_with};
+    use osprey_syntax::Flavor;
+    for (ty, start) in [
+        ("int", "1"),
+        ("bool", "true"),
+        ("string", "\"a\""),
+        ("List<int>", "[1]"),
+        ("Result<int, string>", "Success { value: 1 }"),
+    ] {
+        for body in [
+            "Success { value } => again(value)",
+            "Success(v) => again(v)",
+            "Success { value } => {\n let same = value\n again(same)\n }",
+            "Success { value } => match value {\n Success(v) => again(v)\n Error(e) => 1\n }",
+        ] {
+            rejects_with(
+                Flavor::Default,
+                format!(
+                    "fn again(x: {ty}) -> int = match x {{\n {body}\n Error(m) => 0\n}}\n\
+                     let f = spawn again({start})\n"
+                ),
+                "may run forever",
+            );
+        }
+    }
+    rejects_with(
+        Flavor::Default,
+        "fn again(x: any) -> int = match x {\n Success(v) => again(v)\n _ => 0\n}\n\
+         let f = spawn again(1)\n",
+        "may run forever",
+    );
+    rejects_with(
+        Flavor::Ml,
+        "again : int -> int\nagain x = match x\n    Success v => again v\n    Error m => 0\n\
+         f = spawn (again 1)\n",
+        "may run forever",
+    );
+    // What a pattern takes out of the payload is still a part, and the payload
+    // still steps toward a bound like the integer it is.
+    accepts(
+        Flavor::Default,
+        "fn size(r: Result<List<int>, string>) -> int = match r {\n\
+            Success(items) => match items {\n[_, ...tail] => size(tail)\n_ => 0\n}\n\
+            Error(m) => 0\n}\nlet f = spawn size([1, 2])\n",
+    );
+}
+
+/// Self-application through a union hands a function its own result, which
+/// once overflowed the compiler's stack.
+#[test]
+fn self_application_that_returns_its_own_type_is_refused_not_followed_forever() {
+    crate::testutil::bad_with(
+        "type D = L { f: fn(D) -> D } | N\n\
+         fn app(a: D, b: D) -> D = match a {\n L { f } => f(b)\n N => N\n}\n\
+         let w = L { f: fn(x: D) => app(x, x) }\n\
+         let r = spawn app(w, w)\n",
+        "may run forever",
+    );
+}
+
 #[test]
 fn top_level_let_and_extern_shadowing_step_builtins_retain_div() {
     use crate::testutil::{bad_with, ok};

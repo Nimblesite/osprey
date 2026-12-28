@@ -9,7 +9,7 @@ real TLS against a scripted device. Everything runs through
 """
 from chromecast import Discovery, Dns, Hex, Media, Protocol, Wire
 from chromecast_expected import Expected
-from chromecast_tests import Device
+from chromecast_tests import Device, Visual
 from testing import Check
 
 
@@ -210,7 +210,7 @@ def all_cases():
     """Every suite case, in a fixed order for the golden."""
     pure = listConcat(listConcat(listConcat(varint_cases(), message_cases()), parse_cases()), reading_cases())
     more = listConcat(listConcat(listConcat(listConcat(media_cases(), browse_cases()), title_cases()), hex_cases()), depth_cases())
-    return listConcat(listConcat(pure, more), Device.cases())
+    return listConcat(listConcat(listConcat(pure, more), Visual.cases()), Device.cases())
 
 
 def main():

@@ -203,7 +203,7 @@ mod tests {
         assert_eq!(
             argument.and_then(slots),
             Some(("Box", vec!["0"])),
-            "arguments of any call fold"
+            "the arguments of every call fold"
         );
     }
 

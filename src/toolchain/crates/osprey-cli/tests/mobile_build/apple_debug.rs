@@ -35,7 +35,7 @@ fn apple_build(
 ) -> std::io::Result<AppleBuild> {
     let log = fixture.0.join("tools.log");
     drop(fs::remove_file(&log));
-    let mut command = Command::new(env!("CARGO_BIN_EXE_osprey"));
+    let mut command = Command::new(fixture.compiler());
     let _ = command
         .current_dir(&fixture.0)
         .args([file, "--compile", &format!("--target={target}")])
@@ -173,7 +173,7 @@ fn apple_debug_archives_honour_every_debug_modifier() -> std::io::Result<()> {
 fn debug_modes_agree_and_refusals_name_the_targets_that_can_be_debugged() -> std::io::Result<()> {
     let fixture = debug_sources("apple-debug-modes")?;
     let osprey = |file: &str, args: &[&str]| {
-        Command::new(env!("CARGO_BIN_EXE_osprey"))
+        Command::new(fixture.compiler())
             .current_dir(&fixture.0)
             .arg(file)
             .args(args)

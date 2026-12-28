@@ -9,6 +9,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+#[cfg(target_os = "linux")]
+#[path = "ffi_struct_abi/layouts.rs"]
+mod layouts;
+
 fn osprey_bin() -> &'static str {
     env!("CARGO_BIN_EXE_osprey")
 }

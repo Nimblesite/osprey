@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
++++ b/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
+@@ -214,5 +214,5 @@
+ def callKnots (written : Map (List Ty) none) (parameters : Map (List String) none)
+     (owners : Map String none) (places : List Place) (constructor : String) (field : Ty) : Bool :=
+-  let reached := reach written owners [] (takenBy parameters places field)
++  let reached := takenBy parameters places field
+   reached.contains (owner written owners constructor) || reached.contains "any"
+     || anyKnots written parameters owners places (namesIn field)

@@ -8,12 +8,14 @@ use crate::llty::{LType, Value};
 
 /// The payload word of a typed Error read back as `ty`; zero on every other
 /// discriminant, whose slot holds no box.
-pub(super) fn typed_error_payload(cg: &mut Codegen, v: &Value, ty: &osprey_types::Type) -> Value {
+pub(super) fn typed_error_payload(
+    cg: &mut Codegen,
+    v: &Value,
+    ty: &osprey_types::Type,
+) -> Result<Value> {
     let slot = load_errmsg(cg, v);
-    if crate::types::ltype_of(ty) == LType::Any {
-        let mut erased = Value::new(slot.operand, LType::Any);
-        erased.inferred_type = Some(ty.clone());
-        return erased;
+    if ty.is_named(osprey_types::names::ANY) {
+        return erased_error_payload(cg, v, &slot);
     }
     let (typed, plain, end) = typed_branch(cg, v);
     cg.start_block(&typed);
@@ -25,7 +27,28 @@ pub(super) fn typed_error_payload(cg: &mut Codegen, v: &Value, ty: &osprey_types
     let word = cg.emit_reg(format!(
         "phi i64 [ {word}, %{from_typed} ], [ 0, %{from_plain} ]"
     ));
-    value_of_word(cg, &word, ty)
+    Ok(payload_word(cg, v, &word, ty))
+}
+
+/// The payload of an Error as an `any`: the box in `slot`, and a new box around the
+/// text of an Error built at the type `string`, whose slot holds the text itself.
+fn erased_error_payload(cg: &mut Codegen, v: &Value, slot: &Value) -> Result<Value> {
+    let disc = load_disc(cg, v);
+    let typed = cg.emit_reg(format!("icmp eq i8 {disc}, {TYPED_ERROR}"));
+    let text = super::load_errmsg_str(cg, v);
+    let none = cg.string_constant("").operand;
+    let text = cg.emit_reg(format!(
+        "select i1 {typed}, i8* {none}, i8* {}",
+        text.operand
+    ));
+    let boxed = crate::anybox::box_any(cg, Value::new(text, LType::Str))?;
+    let payload = cg.emit_reg(format!(
+        "select i1 {typed}, i8* {}, i8* {}",
+        slot.operand, boxed.operand
+    ));
+    let mut erased = crate::anybox::erased(cg, &payload);
+    erased.inferred_type = Some(osprey_types::Type::con(osprey_types::names::ANY, vec![]));
+    Ok(erased)
 }
 
 /// Branch on whether `v` is a typed Error: `(typed, plain, end)` labels.
@@ -51,12 +74,87 @@ pub(super) fn value_of_word(cg: &mut Codegen, word: &str, ty: &osprey_types::Typ
     value
 }
 
+/// The payload `word` of `container`, a value whose own type is only partly known,
+/// where the payload's type `ty` says at least what kind of block it is. What is
+/// open in it stays open for whoever looks inside.
+pub(crate) fn payload_word(
+    cg: &mut Codegen,
+    container: &Value,
+    word: &str,
+    ty: &osprey_types::Type,
+) -> Value {
+    let mut value = value_of_word(cg, word, ty);
+    if osprey_types::has_type_var(ty) && container.half_known().is_some() {
+        value.reified = value.inferred_type.take();
+    }
+    value
+}
+
 /// The Result block `block` as a value of the checked Result type `ty`.
 pub(crate) fn typed_result(cg: &Codegen, block: String, ty: &osprey_types::Type) -> Value {
     let mut whole = Value::result(block, crate::types::ltype_of(ty));
     whole.payload_owner = crate::types::result_payload_owner(&cg.prog, ty);
     whole.inferred_type = Some(ty.clone());
     whole
+}
+
+/// Re-lay a PLACEHOLDER `Result` argument onto the success slot inference gave
+/// the parameter.
+///
+/// A bare `Error { message: m }` has no success value, so its block is built
+/// with `m`'s own type in slot 0 and marked a placeholder
+/// ([`crate::aggregate`]). Handed straight to an inlined generic body, the
+/// `Success { value }` arm then binds that arbitrary slot: `resultScore(Error {
+/// message: "x" })` matched a `string` success against an `int` error arm, the
+/// arms disagreed, and the whole `match` collapsed to a discarded value that
+/// printed `0` — a silently wrong answer, not a diagnostic. Implements
+/// [ERR-PAYLOAD].
+///
+/// What `listGet` finds in a `[]` that nothing types is as unknown, and the
+/// parameter says what it is ([TYPE-GENERICS-EMPTY]).
+pub(crate) fn relaid_placeholder(
+    cg: &mut Codegen,
+    v: Value,
+    declared: Option<&osprey_types::Type>,
+) -> Result<Value> {
+    let v = if untyped_success(&v) {
+        v.with_result_inner_placeholder()
+    } else {
+        v
+    };
+    let settled = declared.filter(|ty| !crate::types::open_success(ty));
+    let Some(inner) = settled.and_then(crate::types::result_inner) else {
+        return Ok(v);
+    };
+    if !v.result_inner_is_placeholder || v.result_inner == Some(inner) {
+        return Ok(v);
+    }
+    super::repack_to_inner(cg, v, inner)
+}
+
+/// Whether the success of the `Result` `v` is a word that nothing had typed
+/// when its block was laid out: its type is open, or says another layout.
+fn untyped_success(v: &Value) -> bool {
+    let known = v.inferred_type.as_ref().or(v.reified.as_ref());
+    v.result_inner == Some(LType::I64)
+        && known.is_some_and(|ty| crate::types::result_inner(ty) != Some(LType::I64))
+}
+
+/// An argument in the layout of the parameter it fills in a generic body. A
+/// bare value becomes a `Success` when the type argument written at the call
+/// makes the parameter a `Result` ([TYPE-GENERICS-NO-WRAP]).
+pub(crate) fn at_parameter(
+    cg: &mut Codegen,
+    v: Value,
+    declared: Option<&osprey_types::Type>,
+) -> Result<Value> {
+    match declared.and_then(crate::types::result_inner) {
+        Some(inner) if v.result_inner.is_none() => {
+            let bare = crate::cast::coerce_to(cg, v, inner)?;
+            super::make_ok(cg, bare, inner)
+        }
+        _ => relaid_placeholder(cg, v, declared),
+    }
 }
 
 /// Build and box a typed failure payload inside a conditional branch; returns
@@ -118,7 +216,7 @@ pub(crate) fn make_list_read(
     cg.start_block(&end);
     let slot = join_error_slot(cg, &from_ok, &boxed, &from_oob, carried);
     let disc = cg.emit_reg(format!("select i1 {in_bounds}, i8 0, i8 {TYPED_ERROR}"));
-    let elem = value.inferred_type.clone();
+    let elem = value.known_type().or(value.half_known()).cloned();
     let read = osprey_types::list_read(elem.unwrap_or(osprey_types::Type::Var(0)));
     let mut out = make_result(cg, value, inner, &disc, &slot)?;
     out.inferred_type = Some(read);

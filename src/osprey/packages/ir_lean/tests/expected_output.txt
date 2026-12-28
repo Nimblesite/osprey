@@ -1,16 +1,20 @@
 ok 1 - binary operations translate as the proof gates check them, one outside the subset refused
-ok 2 - every cast translates with its source and target types
-ok 3 - every icmp predicate translates; an unknown or missing one is refused
-ok 4 - integer, zero, whole-number float and address constants translate; other float and aggregate constants are refused
-ok 5 - allocation, stores, loads and address arithmetic translate, with every refusal named
-ok 6 - checked arithmetic, its result fields and smax translate; malformed field reads are refused
-ok 7 - select and every modelled atomicrmw translate; other read-modify-writes are refused
-ok 8 - calls to defined functions, modelled externs, pointers and declared functions translate
-ok 9 - every terminator translates with its arguments; malformed blocks and names are refused
-ok 10 - function selection, signature names and coverage rows
-ok 11 - the translator's parts and unreadable input
-ok 12 - collect converts in order and stops at the first failure
-ok 13 - whole-number float literals read as their exact bits; every other literal is refused
-ok 14 - the real xDSL reader sees the same functions, counts, signatures and declarations
-1..14
-# tests=14 passed=14 failed=0 skipped=0
+ok 2 - an argument passed as a copy refuses the function and the call
+ok 3 - every promise the compiler makes reaches the Lean instruction or refuses the operation
+ok 4 - every cast translates with its source and target types
+ok 5 - every icmp predicate translates; an unknown or missing one is refused
+ok 6 - integer, zero, whole-number float and address constants translate; other float and aggregate constants are refused
+ok 7 - allocation, stores, loads and address arithmetic translate, with every refusal named
+ok 8 - checked arithmetic, its result fields and smax translate; malformed field reads are refused
+ok 9 - a word and its flags are filled field by field; every other undefined struct is refused
+ok 10 - select and every modelled atomicrmw translate; other read-modify-writes are refused
+ok 11 - calls to defined functions, modelled externs, pointers and declared functions translate
+ok 12 - every terminator translates with its arguments; malformed blocks and names are refused
+ok 13 - function selection, signature names and coverage rows
+ok 14 - the translator's parts and unreadable input
+ok 15 - each promise, each type in memory and each float constant, read without a module
+ok 16 - collect converts in order and stops at the first failure
+ok 17 - whole-number float literals read as their exact bits; every other literal is refused
+ok 18 - the real xDSL reader sees the same functions, counts, signatures and declarations
+1..18
+# tests=18 passed=18 failed=0 skipped=0

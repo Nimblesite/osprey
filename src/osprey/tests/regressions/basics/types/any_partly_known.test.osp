@@ -1,0 +1,227 @@
+// A value whose type is known only in part, on its way to an `any` arm
+// [TYPE-ANY-REIFIED].
+//
+// `Left { a: "s" }` is a `Pick<string, B>` for every `B`, and `Some { value:
+// None }` an `Opt<Opt<T>>` for every `T`. What is known must survive every way
+// the value can take: a field, a list or map read, a `match`, a fiber, an
+// operation. Losing it left the union's family alone, so the arm of the right
+// type was passed over.
+
+type Fault = { code: int }
+type Opt<T> = Some { value: T } | None
+type Pick<A, B> = Left { a: A } | Right { b: B }
+type Box<T> = Full { item: T } | Hollow
+type Holder<T> = { inner: T, tag: string }
+
+fn named(v: any) = match v {
+    _p: Pick<int, string> => "pick int"
+    _p: Pick<string, int> => "pick"
+    _o: Opt<string>       => "opt string"
+    _o: Opt<Opt<int>>     => "opt opt"
+    _p: Pick              => "some pick"
+    _o: Opt               => "some opt"
+    _                     => "other"
+}
+
+fn first(xs) = match xs[0] {
+    Success { value }    => named(value)
+    Error { message: _ } => "gone"
+}
+
+fn keyed(m) = match m["k"] {
+    Success { value }    => named(value)
+    Error { message: _ } => "gone"
+}
+
+fn got(m) = match mapGet(m, "k") {
+    Success { value }    => named(value)
+    Error { message: _ } => "gone"
+}
+
+let left = Left { a: "s" }
+let deep = Some { value: None }
+
+fn listRoutes() = checkAll("a partly known list element", [
+    first([left]) == "pick",
+    first([deep]) == "opt opt",
+    first(listAppend(List(), left)) == "pick",
+    first(listAppend(List(), deep)) == "opt opt",
+    first(listPrepend(List(), left)) == "pick",
+    first(listReverse([left])) == "pick",
+    first(listReverse([deep])) == "opt opt",
+    first(listConcat([left], [left])) == "pick",
+    first(listConcat([deep], [deep])) == "opt opt",
+    first(listTake([left, left], 1)) == "pick",
+    first(listDrop([deep, deep], 1)) == "opt opt",
+    first(filterList([left], |_x| => true)) == "pick",
+    first(mapList([1], |_x| => Some { value: None })) == "opt opt",
+    foldList([left], "", |_s, x| => named(x)) == "pick",
+    first(["a"]) == "other"
+])
+
+fn mapRoutes() = checkAll("a partly known map value", [
+    keyed({ "k": left }) == "pick",
+    keyed({ "k": deep }) == "opt opt",
+    keyed({ "j": left }) == "gone",
+    got({ "k": left }) == "pick",
+    got({ "k": deep }) == "opt opt",
+    keyed(mapSet(Map(), "k", left)) == "pick",
+    keyed(mapSet(Map(), "k", deep)) == "opt opt",
+    keyed(mapRemove({ "k": left, "z": left }, "z")) == "pick",
+    keyed(mapMerge({ "k": deep }, { "j": deep })) == "opt opt",
+    first(mapValues({ "k": left })) == "pick",
+    first(mapValues({ "k": deep })) == "opt opt",
+    keyed({ "k": 5 }) == "other"
+])
+
+fn joinRoutes() = checkAll("a partly known value two paths meet at", [
+    named({ "k": left }["k"] ?: left) == "pick",
+    named({ "j": left }["k"] ?: left) == "pick",
+    named([left][0] ?: left) == "pick",
+    named([deep][0] ?: deep) == "opt opt",
+    named(match [left][1] {
+        Success { value }    => value
+        Error { message: _ } => Left { a: "t" }
+    }) == "pick",
+    // The other path says what the first left open.
+    named(match [left][0] {
+        Success { value }    => value
+        Error { message: _ } => Right { b: true }
+    }) == "some pick"
+])
+
+effect Ask { read: fn() -> any }
+
+fn asked() = {
+    handle Ask { read => Left { a: "s" } }
+    named(perform Ask.read())
+}
+
+fn otherRoutes() = {
+    let held = Holder { inner: left, tag: "t" }
+    let nested = Holder { inner: deep, tag: "t" }
+    let task = spawn Left { a: "s" }
+    let deepTask = spawn Some { value: None }
+    checkAll("a partly known field, fiber result or operation result", [
+        named(held.inner) == "pick",
+        named(nested.inner) == "opt opt",
+        named(await(task)) == "pick",
+        named(await(deepTask)) == "opt opt",
+        asked() == "pick"
+    ])
+}
+
+fn failed(v: any) = match v {
+    _r: Result<int, string> => "text"
+    r: Result<int, int> => match r {
+        Success { value }   => "int ${value}"
+        Error { message }   => "int fault ${message}"
+    }
+    r: Result<bool, Fault> => match r {
+        Success { value }   => "bool ${value}"
+        Error { message }   => "code ${message.code}"
+    }
+    _r: Result              => "a result"
+    _                       => "other"
+}
+
+fn textFirst(v: any) = match v {
+    r: Result<string, int> => match r {
+        Success { value }   => "text ${value}"
+        Error { message }   => "fault ${message}"
+    }
+    _                      => "other"
+}
+
+fn failures(v: any) = match v {
+    _a: List<Result<string, string>> => "strings"
+    xs: List<Result<int, int>>       => "ints ${length(xs)}"
+    _xs: List                        => "a list"
+    _                                => "other"
+}
+
+fn boxed(v: any) = match v {
+    _b: Box<Result<int, string>> => "strings"
+    b: Box<Result<int, int>>     => match b {
+        Full { item } => match item {
+            Success { value }   => "ok ${value}"
+            Error { message }   => "bad ${message}"
+        }
+        Hollow => "hollow"
+    }
+    _b: Box                      => "a box"
+    _                            => "other"
+}
+
+fn erased(x) -> any = x
+
+/// An `Error` holds no success value, so it is a `Result<T, E>` for every `T`:
+/// the first arm of its error type selects it.
+fn errorCase() = checkAll("an Error of any type over any", [
+    failed(Error { message: 404 }) == "int fault 404",
+    failed(Error { message: Fault { code: 5 } }) == "code 5",
+    failed(Error { message: 1.5 }) == "a result",
+    failed(Error { message: "ab" }) == "text",
+    failed(Success { value: 3 }) == "text",
+    failed(404) == "other",
+    textFirst(Error { message: 7 }) == "fault 7",
+    textFirst(Error { message: Fault { code: 1 } }) == "other",
+    failures([Error { message: 404 }]) == "ints 1",
+    failures([Error { message: 1 }, Success { value: 3 }]) == "ints 2",
+    failures([Error { message: "x" }]) == "strings",
+    failures([Error { message: 1.5 }]) == "a list",
+    boxed(Full { item: Error { message: 404 } }) == "bad 404",
+    boxed(Full { item: Error { message: "s" } }) == "strings",
+    boxed(Full { item: Error { message: true } }) == "a box",
+    "${erased(Error { message: 404 })}" == "Error(404)",
+    "${erased(Error { message: Fault { code: 9 } })}" == "Error({ code: 9 })"
+])
+
+fn isA<T>(v: any, _like: T) = match v {
+    _x: T                 => "the type"
+    _xs: List<T>          => "a list of it"
+    _o: Opt<T>            => "an option of it"
+    _r: Result<T, string> => "a result of it"
+    _                     => "another"
+}
+
+fn keep<T>(v: any, like) = match v {
+    x: T => x
+    _    => like
+}
+
+fn phantom<T>(v: any) = match v {
+    _x: T => "the type"
+    _     => "another"
+}
+
+/// A call can leave a type parameter open: `None` gives `T` as `Opt<_>`. No value
+/// has the open type, so `T` selects the values that leave it open too, and no
+/// `Opt<int>`. These calls passed `--check` and did not build.
+fn openParameterCase() = checkAll("an arm of a type parameter the call left open", [
+    isA(None, None) == "the type",
+    isA([None], None) == "a list of it",
+    isA(5, None) == "another",
+    isA(Some { value: 5 }, None) == "another",
+    isA([1], None) == "another",
+    isA([], []) == "the type",
+    startsWith(isA([[]], []), "a list"),
+    isA(Some { value: [] }, []) == "an option of it",
+    isA(Success { value: [] }, []) == "a result of it",
+    isA([1], []) == "another",
+    isA(Success { value: 1 }, Success { value: 1 }) == "the type",
+    isA(Error { message: "x" }, Error { message: "x" }) == "the type",
+    isA(Some { value: None }, Some { value: None }) == "the type",
+    isA(Some { value: Some { value: 1 } }, Some { value: None }) == "another",
+    "${keep(5, None)} ${keep(None, None)}" == "None None",
+    length(keep([1], [])) == 0,
+    phantom(5) == "another",
+    phantom("s") == "another"
+])
+
+testTrying("a list element keeps the part of its type that is known", listRoutes)
+testTrying("a map value keeps the part of its type that is known", mapRoutes)
+testTrying("a match and a default keep the part that both sides know", joinRoutes)
+testTrying("a field, a fiber and an operation keep it too", otherRoutes)
+testTrying("an Error of any type is selected by its error type", errorCase)
+testTrying("an arm of a type parameter the call left open selects open values", openParameterCase)

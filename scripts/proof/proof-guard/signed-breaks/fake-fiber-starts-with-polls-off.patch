@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/fiber_poll.h
++++ b/src/toolchain/compiler/runtime/fiber_poll.h
+@@ -18,7 +18,7 @@
+ 
+ static inline void enter_fiber(Fiber *f) {
+   thread_fiber = f;
+-  osp_fiber_poll_armed = fiber_can_expire(f);
++  osp_fiber_poll_armed = 0;
+ }
+ 
+ Fiber *fiber_current(void) { return thread_fiber; }

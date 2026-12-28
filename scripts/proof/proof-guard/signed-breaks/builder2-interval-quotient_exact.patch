@@ -1,0 +1,13 @@
+diff --git a/src/osprey/packages/bounded/src/interval_math.lean b/src/osprey/packages/bounded/src/interval_math.lean
+index 012d210b..e9b183ec 100644
+--- a/src/osprey/packages/bounded/src/interval_math.lean
++++ b/src/osprey/packages/bounded/src/interval_math.lean
+@@ -73,7 +73,7 @@ def quotientKnown (bLo bHi : Int64) : Bool := bLo >= 1 && bLo <= bHi
+ def quotientLow (aLo bLo bHi : Int64) : Int64 := min (aLo / bLo) (aLo / bHi)
+ 
+ /-- The greatest quotient, for divisors of at least one. -/
+-def quotientHigh (aHi bLo bHi : Int64) : Int64 := max (aHi / bLo) (aHi / bHi)
++def quotientHigh (aHi bLo bHi : Int64) : Int64 := max aHi (aHi / bLo)
+ 
+ /-- Whether `%` has a range that starts at zero. -/
+ def remainderKnown (aLo bLo bHi : Int64) : Bool := aLo >= 0 && bLo >= 1 && bHi >= 1

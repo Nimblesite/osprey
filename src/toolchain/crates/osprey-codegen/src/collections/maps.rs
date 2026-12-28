@@ -1,14 +1,13 @@
 //! Runtime map construction, lookup, mutation and iteration.
 use super::{
     boxed_arg, combine_handles, element_word, handle_arg, list_builder_new_of,
-    list_builder_push_borrowed, list_builder_seal, list_owner, managed_flag, map_owner, own_handle,
+    list_builder_push_borrowed, list_builder_seal, list_owner, map_owner, own_handle,
     stored_element, tagged_map_elem, try_read, unboxed_arg, MAP_TAG,
 };
 use crate::arc::versions;
 use crate::builder::Codegen;
 use crate::cast::coerce_to;
-use crate::conv::box_to_i64;
-use crate::error::{CodegenError, Result};
+use crate::error::Result;
 use crate::expr::gen_expr;
 use crate::llty::{LType, Value};
 use osprey_ast::Expr;
@@ -40,8 +39,8 @@ pub(super) fn map_set(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
     } else {
         crate::llty::elem_spelling(&raw).or_else(|| tagged_map_elem(&m))
     };
-    let (k, _) = stored_element(cg, raw_key)?;
-    let (v, managed) = stored_element(cg, raw)?;
+    let (k, _) = stored_element(cg, raw_key);
+    let (v, managed) = stored_element(cg, raw);
     let operands = [
         m.operand.as_str(),
         k.operand.as_str(),
@@ -211,11 +210,6 @@ pub(crate) fn gen_map_literal(cg: &mut Codegen, entries: &[osprey_ast::MapEntry]
         let k = coerce_to(cg, k_raw, LType::Str)?;
         let v_raw = gen_expr(cg, &e.value)?;
         let v = crate::listlit::escaping(cg, v_raw);
-        if v.result_inner.is_some() {
-            return Err(CodegenError::unsupported(
-                "Result-valued map entries are not yet supported; handle the Result before storing it",
-            ));
-        }
         pairs.push((k, v));
     }
     let any_erased = pairs.iter().any(|(_, v)| v.ty == LType::Any);
@@ -227,13 +221,9 @@ pub(crate) fn gen_map_literal(cg: &mut Codegen, entries: &[osprey_ast::MapEntry]
     // Every entry's built type, so a later entry that fixes a hole an earlier
     // one left open (`None` then `Some { value: 65 }`) decides the literal's
     // type ([TYPE-ANY-REIFIED]).
-    let mut built: Vec<osprey_types::Type> = Vec::new();
+    let mut built = Vec::new();
     for (k, raw) in pairs {
-        // The map stores both key and value: dup before the i64 erasure, and
-        // hand the value's kind over so the sealed map walks it on death
-        // (see stored_element) [GC-ARC-PERCEUS].
-        crate::arc::transfer_or_retain(cg, &k);
-        let k = box_to_i64(cg, k);
+        let (k, _) = stored_element(cg, k);
         // Any erased entry boxes every entry to `LType::Any` so reading back an
         // earlier scalar entry never dereferences it as an `AnyBox*` [TYPE-ANY].
         let v = if any_erased {
@@ -242,11 +232,9 @@ pub(crate) fn gen_map_literal(cg: &mut Codegen, entries: &[osprey_ast::MapEntry]
             let established = elem.as_deref().and_then(crate::llty::sized_of_spelling);
             crate::conv::fit_literal(cg, raw, established)?
         };
-        let managed = managed_flag(&v);
-        crate::arc::transfer_or_retain(cg, &v);
         elem = crate::llty::elem_spelling(&v);
-        built.extend(built_type(&v));
-        let v = box_to_i64(cg, v);
+        built.push(v.built_type());
+        let (v, managed) = stored_element(cg, v);
         cg.call_void(
             "osprey_map_builder_put_of",
             "i8*, i64, i64, i32",
@@ -255,30 +243,15 @@ pub(crate) fn gen_map_literal(cg: &mut Codegen, entries: &[osprey_ast::MapEntry]
     }
     let sealed = cg.call("i8*", "osprey_map_builder_seal", "i8*", &[&bld]);
     let mut made = Value::handle(sealed, map_owner(elem.as_deref()));
-    made.reified = literal_value_type(&built).map(|value| {
+    made.reified = crate::llty::joined_types(built).map(|value| {
         let key = osprey_types::Type::con(osprey_types::names::STRING, Vec::new());
         osprey_types::Type::con(osprey_types::names::MAP, vec![key, value])
     });
+    // The checker publishes no type for a map literal, and a slot that boxes
+    // what is inside its values reads theirs here ([TYPE-ANY]).
+    let complete = |ty: &osprey_types::Type| !osprey_types::has_type_var(ty);
+    made.inferred_type = made.reified.clone().filter(complete);
     Ok(own_handle(cg, made))
-}
-
-/// A map literal's value type from its entries' built types: a complete one
-/// when any entry has it, else the half-known type every entry agrees on.
-/// Entries that leave different holes open give no type, because a hole the
-/// literal tagged open would let an `any` arm accept a payload of another type.
-fn literal_value_type(built: &[osprey_types::Type]) -> Option<osprey_types::Type> {
-    let complete = built
-        .iter()
-        .find(|ty| !osprey_types::has_type_var(ty))
-        .cloned();
-    let first = built.first().cloned();
-    complete.or_else(|| first.filter(|ty| built.iter().all(|other| other == ty)))
-}
-
-/// The type a value written into a literal is known to have, complete or
-/// half-known.
-fn built_type(v: &Value) -> Option<osprey_types::Type> {
-    v.semantic_type().or_else(|| v.half_known().cloned())
 }
 
 /// Shared runtime map lookup → `Result<V, _>` (also used by `m[key]` indexing).
@@ -290,7 +263,21 @@ pub(crate) fn runtime_map_get(cg: &mut Codegen, m: &Value, k: &Value) -> Result<
     let inner = value.ty;
     let is_err = cg.emit_reg(format!("icmp eq i32 {has}, 0"));
     crate::arc::reading(cg);
-    crate::result::make_result_if_err(cg, value, inner, &is_err, Some("mapGet: key not found"))
+    let read = read_type(&value);
+    let missing = Some("mapGet: key not found");
+    let mut out = crate::result::make_result_if_err(cg, value, inner, &is_err, missing)?;
+    out.inferred_type = out.inferred_type.or(read);
+    Ok(out)
+}
+
+/// The type of a lookup that reads `value`, whose own type may be known only in
+/// part: an `any` arm selects what the lookup finds by it, as it does for a list
+/// read ([TYPE-ANY-REIFIED]).
+fn read_type(value: &Value) -> Option<osprey_types::Type> {
+    let found = value.known_type().or(value.half_known()).cloned()?;
+    let missing = osprey_types::Type::con(osprey_types::names::STRING, Vec::new());
+    let sides = vec![found, missing];
+    Some(osprey_types::Type::con(osprey_types::names::RESULT, sides))
 }
 
 #[cfg(test)]

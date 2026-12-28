@@ -1,0 +1,5 @@
+axiom F
+angle 25
+steps 2
+F -> F[+X]F
+F -> FF

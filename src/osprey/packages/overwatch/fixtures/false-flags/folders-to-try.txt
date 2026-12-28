@@ -1,0 +1,161 @@
+A list of folders that a function tries one after the other. Nothing is handed to it, so it looks nothing up.
+
+clean src/hunt/gc_roots.rs optimizer
+    takes nothing: it walks through the list, and weighs no text against it
+clean src/hunt/gc_roots.rs archiver
+    takes a name, and still only builds paths from the list
+clean src/hunt/gc_roots.rs Toolchain.linker
+    a method, which may hold anything, and still only builds paths from the list
+clean src/hunt/gc_roots.rs is_known
+    the same kind of list, and this function does look a text up in it
+clean src/hunt/gc_roots.rs is_listed
+    as above, with a comparison of its own
+
+=== src/hunt/gc_roots.rs
+//! Explicit roots for the real collector.
+use std::path::{Path, PathBuf};
+
+fn optimizer() -> Option<PathBuf> {
+    std::env::var_os("OSPREY_KLEE_LLVM")
+        .map(PathBuf::from)
+        .into_iter()
+        .chain(
+            [
+                "/opt/homebrew/opt/llvm@19/bin",
+                "/usr/local/opt/llvm@19/bin",
+                "/home/linuxbrew/.linuxbrew/opt/llvm@19/bin",
+            ]
+            .map(PathBuf::from),
+        )
+        .map(|dir| dir.join("opt"))
+        .find(|path| path.is_file())
+}
+
+fn archiver(tool: &str) -> Vec<PathBuf> {
+    [
+        "/opt/homebrew/opt/binutils@2.44/bin",
+        "/usr/local/opt/binutils@2.44/bin",
+        "/home/linuxbrew/.linuxbrew/opt/binutils@2.44/bin",
+    ]
+    .map(PathBuf::from)
+    .map(|dir| dir.join(tool))
+    .to_vec()
+}
+
+pub struct Toolchain {
+    explicit: Option<PathBuf>,
+}
+
+impl Toolchain {
+    fn linker(&self) -> Option<PathBuf> {
+        self.explicit
+            .clone()
+            .into_iter()
+            .chain(
+                [
+                    "/opt/homebrew/opt/mold@2/bin",
+                    "/usr/local/opt/mold@2/bin",
+                    "/home/linuxbrew/.linuxbrew/opt/mold@2/bin",
+                ]
+                .map(PathBuf::from),
+            )
+            .map(|dir| dir.join("mold"))
+            .find(|path| path.is_file())
+    }
+}
+
+fn is_known(dir: &str) -> bool {
+    [
+        "/opt/homebrew/opt/lld@19/bin",
+        "/usr/local/opt/lld@19/bin",
+        "/home/linuxbrew/.linuxbrew/opt/lld@19/bin",
+    ]
+    .contains(&dir)
+}
+
+fn is_listed(dir: &str) -> bool {
+    [
+        "/opt/homebrew/opt/clang@19/bin",
+        "/usr/local/opt/clang@19/bin",
+        "/home/linuxbrew/.linuxbrew/opt/clang@19/bin",
+    ]
+    .iter()
+    .any(|known| *known == dir)
+}
+=== src/hunt/spec_engine_tests.rs
+//! The checks of the symbolic engine.
+#![cfg(test)]
+
+/// The `llvm-as` of the pinned LLVM, searched as the build searches for it.
+fn pinned_llvm_as() -> Option<std::path::PathBuf> {
+    let explicit = std::env::var("OSPREY_KLEE_LLVM")
+        .ok()
+        .map(std::path::PathBuf::from);
+    let known = [
+        "/opt/homebrew/opt/llvm@19/bin",
+        "/usr/local/opt/llvm@19/bin",
+        "/home/linuxbrew/.linuxbrew/opt/llvm@19/bin",
+    ];
+    explicit
+        .into_iter()
+        .chain(known.iter().map(std::path::PathBuf::from))
+        .map(|directory| directory.join("llvm-as"))
+        .find(|tool| tool.is_file())
+}
+
+#[test]
+fn every_module_parses_with_the_pinned_llvm() {
+    let llvm_as = pinned_llvm_as().expect("LLVM 19 llvm-as: install llvm@19");
+    assert!(llvm_as.is_file());
+}
+
+#[test]
+fn the_archiver_is_looked_for_in_every_known_folder() {
+    let found = super::gc_roots::archiver("ar");
+    assert_eq!(found.len(), 3);
+    for dir in [
+        "/opt/homebrew/opt/binutils@2.44/bin",
+        "/usr/local/opt/binutils@2.44/bin",
+        "/home/linuxbrew/.linuxbrew/opt/binutils@2.44/bin",
+    ] {
+        assert!(found.contains(&std::path::Path::new(dir).join("ar")));
+    }
+}
+
+#[test]
+fn only_the_folders_of_the_linker_are_known() {
+    for dir in [
+        "/opt/homebrew/opt/lld@19/bin",
+        "/usr/local/opt/lld@19/bin",
+        "/home/linuxbrew/.linuxbrew/opt/lld@19/bin",
+    ] {
+        assert!(super::gc_roots::is_known(dir));
+    }
+    assert!(!super::gc_roots::is_known("/tmp"));
+}
+
+#[test]
+fn only_the_folders_of_the_compiler_are_listed() {
+    for dir in [
+        "/opt/homebrew/opt/clang@19/bin",
+        "/usr/local/opt/clang@19/bin",
+        "/home/linuxbrew/.linuxbrew/opt/clang@19/bin",
+    ] {
+        assert!(super::gc_roots::is_listed(dir));
+    }
+    assert!(!super::gc_roots::is_listed("/tmp"));
+}
+
+#[test]
+fn the_linker_is_found_in_a_known_folder_or_not_at_all() {
+    let known: Vec<_> = [
+        "/opt/homebrew/opt/mold@2/bin",
+        "/usr/local/opt/mold@2/bin",
+        "/home/linuxbrew/.linuxbrew/opt/mold@2/bin",
+    ]
+    .iter()
+    .map(|dir| std::path::Path::new(dir).join("mold"))
+    .collect();
+    let toolchain = super::gc_roots::Toolchain { explicit: None };
+    assert!(toolchain.linker().is_none_or(|found| known.contains(&found)));
+}

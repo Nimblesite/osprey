@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-codegen/src/arc/takes.rs
++++ b/src/toolchain/crates/osprey-codegen/src/arc/takes.rs
+@@ -125,5 +125,5 @@ pub(super) fn take_field(cg: &mut Codegen, operand: &str) -> bool {
+     drop(cg.arc.fields.remove(&key));
+     let empty = if read.ty.ends_with('*') { "null" } else { "0" };
+-    cg.emit(format!("store {0} {empty}, {0}* {1}", read.ty, read.slot));
++    cg.emit(format!("; {empty} {}", read.slot));
+     true
+ }

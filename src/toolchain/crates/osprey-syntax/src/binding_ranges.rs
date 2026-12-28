@@ -82,8 +82,8 @@ pub fn binding_ranges(source: &str, flavor: Flavor) -> Vec<BindingRange> {
         Flavor::Default => crate::default::binding_ranges(source),
         Flavor::Ml => crate::ml::binding_ranges(source),
         Flavor::Python => crate::python::binding_ranges(source),
-        // TypeScript gets no editor binding ranges.
-        Flavor::TypeScript | Flavor::Dart => Vec::new(),
+        // The others get no editor binding ranges.
+        Flavor::TypeScript | Flavor::Dart | Flavor::Clojure => Vec::new(),
     };
     ranges.extend(crate::fragment_ranges::collect(
         source,

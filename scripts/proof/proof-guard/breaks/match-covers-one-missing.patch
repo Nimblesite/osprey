@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-types/src/pattern/exhaustive.rs
++++ b/src/toolchain/crates/osprey-types/src/pattern/exhaustive.rs
+@@ -72,5 +72,5 @@ impl Checker {
+             .collect();
+         let missing: Vec<String> = all.into_iter().filter(|v| !covered.contains(v)).collect();
+-        if !missing.is_empty() {
++        if missing.len() > 1 {
+             self.errors.push(TypeError::new(format!(
+                 "This match on `{name}` has no arm for {}. Add the missing arms, or a `_` arm.",

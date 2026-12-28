@@ -95,7 +95,7 @@ fn namespace_warnings(
     let mut seen = BTreeSet::new();
     contributions
         .iter()
-        .filter(|item| item.namespace.label() != osprey_syntax::DART_BUNDLED_NAMESPACE)
+        .filter(|item| !osprey_syntax::is_bundled_namespace(item.namespace.label()))
         .filter(|item| seen.insert((item.source, item.namespace.label())))
         .flat_map(|item| {
             namespace_advice(
@@ -154,7 +154,7 @@ fn namespace_folders<'a>(
 ) -> BTreeMap<&'a str, BTreeSet<std::path::PathBuf>> {
     let mut folders: BTreeMap<&str, BTreeSet<std::path::PathBuf>> = BTreeMap::new();
     for contribution in contributions {
-        if contribution.namespace.label() == osprey_syntax::DART_BUNDLED_NAMESPACE {
+        if osprey_syntax::is_bundled_namespace(contribution.namespace.label()) {
             continue;
         }
         if let Some(parent) = sources
@@ -174,6 +174,13 @@ fn namespace_folders<'a>(
                 .or_default()
                 .insert(parent);
         }
+    }
+    // `src` and `/project/src` can name one folder.
+    for spellings in folders.values_mut().filter(|spelled| spelled.len() > 1) {
+        *spellings = spellings
+            .iter()
+            .map(|folder| crate::paths::canonical_or_given(folder))
+            .collect();
     }
     folders
 }

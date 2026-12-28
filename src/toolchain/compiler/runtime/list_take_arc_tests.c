@@ -261,9 +261,9 @@ static void t_string_length_is_the_owned_length(void) {
   CHECK(empty != NULL);
   *empty = 0;
   CHECK(osp_mem_string_length(empty) == 0);
-  CHECK(osp_alloc_tagged(0, OSP_MEM_STRING) == NULL);
-  CHECK(osp_alloc_tagged(-1, OSP_MEM_STRING) == NULL);
-  CHECK(osp_alloc_tagged((int64_t)UINT32_MAX + 1, OSP_MEM_STRING) == NULL);
+  CHECK(osp_try_alloc_tagged(0, OSP_MEM_STRING) == NULL);
+  CHECK(osp_try_alloc_tagged(-1, OSP_MEM_STRING) == NULL);
+  CHECK(osp_try_alloc_tagged((int64_t)UINT32_MAX + 1, OSP_MEM_STRING) == NULL);
   enum { LONG = (1 << 20) + 1 };
   char *long_text = osp_alloc_tagged(LONG, OSP_MEM_STRING);
   CHECK(long_text != NULL);
@@ -289,6 +289,9 @@ static void check_count_follows_references(char *text) {
   CHECK(osp_mem_string_length(text) == 9 && memcmp(text, "head\0tail", 10) == 0);
 }
 
+extern void *volatile g_forever;
+void *volatile g_forever;
+
 // An immortal string is never retired; a retired one is no String whether
 // parked on the pool or handed back to libc, and the next string of its size
 // class answers for itself.
@@ -298,6 +301,7 @@ static void check_immortal_and_retired(void) {
   CHECK(forever != NULL && retired != NULL && again != NULL);
   memcpy(forever, "never", 6);
   osp_mem_immortal(forever);
+  g_forever = forever; // so that a leak checker sees who still has it
   CHECK(rc_of(forever) == -1 && osp_mem_string_length(forever) == 5);
   osp_release(forever);
   memcpy(retired, "gone!", 6);

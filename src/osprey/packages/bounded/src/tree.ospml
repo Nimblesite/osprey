@@ -7,29 +7,89 @@ namespace bounded
     in the order they were written, which is source order. A string inside an
     array (a path segment, a handler arm's parameter) is a leaf node. *)
 module Tree
-    (** The node `json` encodes; anything that is not an object is an empty node. *)
+    (** The node `json` encodes; anything that is not an object is an empty node.
+
+    # Examples
+    ```osprey-ml
+    node = Tree::of (jsonDecode "{\"kind\":\"Identifier\",\"_0\":\"port\",\"position\":{\"line\":3,\"column\":4}}" ?: JsonNull)
+    print "${node.kind} ${node.text} at ${node.line}:${node.column}"
+    ```
+    ```output
+    Identifier port at 3:4
+    ```
+    *)
     export of (json) = match json
         JsonObject members => Words::Node(kind = text (json, "kind"), text = labelled json, number = number (json, "_0"), line = number (place json, "line"), column = number (place json, "column"), parts = foldList (members, [], withPart), words = foldList (members, [=>], withWord))
         JsonString leaf => named leaf
         _ => named ""
 
-    (** The comments of `json`, the `comments` array beside the program. *)
+    (** The comments of `json`, the `comments` array beside the program.
+
+    # Examples
+    ```osprey-ml
+    json = jsonDecode "[{\"line\":2,\"column\":0,\"text\":\"// first\"},{\"line\":5,\"column\":4,\"text\":\"// second\"}]" ?: JsonNull
+    print (join (mapList (Tree::comments json, \comment => "${comment.line}:${comment.column} ${comment.text}"), ", "))
+    ```
+    ```output
+    2:0 // first, 5:4 // second
+    ```
+    *)
     export comments (json) = match json
         JsonArray items => mapList (items, \item => Words::Comment(line = number (item, "line"), column = number (item, "column"), text = text (item, "text")))
         _ => []
 
-    (** The effects the request's imports guard, as `Module::Effect`. *)
+    (** The effects the request's imports guard, as `Module::Effect`.
+
+    # Examples
+    ```osprey-ml
+    imports = jsonDecode "[{\"effect_disciplines\":{\"Traffic::Rate\":\"bounded\"}},{\"name\":\"plain\"}]" ?: JsonNull
+    print (join (Tree::guards imports, " "))
+    ```
+    ```output
+    Traffic::Rate
+    ```
+    *)
     export guards (imports) = match imports
         JsonArray items => foldList (items, [], \(found, item) => listConcat (found, names (field (item, "effect_disciplines"))))
         _ => []
 
-    (** The string member `name` of `node`, or nothing. *)
+    (** The string member `name` of `node`, or nothing.
+
+    # Examples
+    ```osprey-ml
+    node = Tree::of (jsonDecode "{\"kind\":\"Let\",\"name\":\"n\",\"mutable\":true}" ?: JsonNull)
+    print "[${Tree::word (node, "mutable")}] [${Tree::word (node, "alias")}]"
+    ```
+    ```output
+    [true] []
+    ```
+    *)
     export word (node, name) = mapGet (node.words, name) ?: ""
 
-    (** The nodes of `node` under `label`, in source order. *)
+    (** The nodes of `node` under `label`, in source order.
+
+    # Examples
+    ```osprey-ml
+    node = Tree::of (jsonDecode "{\"kind\":\"Call\",\"function\":{\"kind\":\"Identifier\",\"_0\":\"half\"},\"arguments\":[{\"kind\":\"Integer\",\"_0\":3},{\"kind\":\"Integer\",\"_0\":20}]}" ?: JsonNull)
+    print (join (mapList (Tree::under (node, "arguments"), \argument => toString argument.number), " "))
+    ```
+    ```output
+    3 20
+    ```
+    *)
     export under (node, label) = foldList (node.parts, [], \(found, part) => labelledPart (found, part, label))
 
-    (** The parts of `node` named `label`: none or the one. *)
+    (** The parts of `node` named `label`: none or the one.
+
+    # Examples
+    ```osprey-ml
+    node = Tree::of (jsonDecode "{\"kind\":\"Call\",\"function\":{\"kind\":\"Identifier\",\"_0\":\"half\"},\"arguments\":[{\"kind\":\"Integer\",\"_0\":3},{\"kind\":\"Integer\",\"_0\":20}]}" ?: JsonNull)
+    print "${listLength (Tree::parts (node, "arguments"))} ${listLength (Tree::parts (node, "body"))}"
+    ```
+    ```output
+    1 0
+    ```
+    *)
     export parts (node, label) = filterList (node.parts, \part => part.label == label)
 
     labelledPart (found, part, label) = match part.label == label

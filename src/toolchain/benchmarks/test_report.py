@@ -2,6 +2,7 @@
 import json
 import math
 import os
+import re
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -9,11 +10,17 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from report import fmt_time, load, tables_fragment, present_langs, ratios, render, runs_table, summary, update_readme, value_table, wins
+from page import fmt_time, page_fragment, ratios, summary, value_table, wins
+from report import bake, load, render, update_readme
+from runs import present_langs, read_runs, save_run, unlabelled
 
 
 # One recorded hyperfine timing: mean, spread and range, in seconds.
 TIMING = {"mean": 1.0, "stddev": 0.1, "min": 0.9, "max": 1.2}
+
+
+RUN = {"date": "2026-12-26", "cpu": "Test CPU <1>, 4 cores", "os": "Ubuntu 24.04", "runs": "30",
+       "tools": {"Osprey": "0123abc", "Clang": "18.1.3", "Rust": "1.100.1", "Wasmtime": "41.0.0"}}
 
 
 class HeadlineTests(unittest.TestCase):
@@ -44,35 +51,122 @@ class HeadlineTests(unittest.TestCase):
     def test_star_marks_each_osprey_win_and_the_summary_names_them(self) -> None:
         data = self.data()
         langs, cases = present_langs(data), sorted(data)
-        table = value_table(data, langs, cases, "mean", fmt_time)
+        table = value_table(data, langs, cases, "mean", fmt_time, "", RUN)
         self.assertEqual(table.count("★"), 3)
         self.assertEqual(table.count('class="num best"'), 2)
-        text = summary(data, langs, cases)
+        native = [l for l in langs if l != "osprey-wasm"]
+        text = summary(data, native, cases, RUN)
         self.assertNotIn("bench-card", text)
         self.assertIn("is-compact", text, "the relative table sizes to its content")
-        for header in ("Compared with", "Osprey backend", "Geometric mean", "Median", "Geometric SD", "Cases"):
-            self.assertIn(f">{header}</th>", text)
-        arc = [0.5, 4.5, 1.5]
-        mean = math.exp(sum(map(math.log, arc)) / 3)
-        sd = math.exp(math.sqrt(sum((math.log(x) - math.log(mean)) ** 2 for x in arc) / 3))
-        self.assertIn(f'<td class="sub">Osprey (ARC)</td><td class="num">{mean:.2f}×</td><td class="num">1.50×</td>'
-                      f'<td class="num">×{sd:.2f}</td><td class="num">3</td>', text)
-        self.assertIn('<td rowspan="2">Rust</td>', text)
-        self.assertNotIn("Osprey (wasm)</td>", text.split("Rust</td>")[1].split("</tr>")[0])
+        for header in ("Compared with", "Osprey (ARC)", "Osprey (GC)", "Programs"):
+            self.assertRegex(text, rf"<th[^>]*>{re.escape(header)}<")
+        arc, gc = [0.5, 4.5, 1.5], [2.0, 0.5, 2.0]
+        cells = "".join(f'<td class="num col-osprey">{math.exp(sum(map(math.log, r)) / 3):.2f}×</td>' for r in (arc, gc))
+        self.assertIn(f'<td>Rust<span class="sd">1.100.1</span></td>{cells}<td class="num">3</td>', text,
+                      "both columns average the three programs that every column ran, so `tied` is out")
+        self.assertNotIn("Osprey (wasm)", text)
         self.assertNotIn("Lowest time", text)
 
-    def test_the_relative_table_explains_its_ratios_under_the_heading(self) -> None:
-        data = self.data()
-        page = tables_fragment(data, present_langs(data), sorted(data), {})
-        heading, rest = page.split("<h2>Osprey time relative to each language</h2>\n", 1)
-        self.assertTrue(rest.startswith("<p>For each program, Osprey's mean time is divided by"))
-        for fact in ("geometric mean", "median", "geometric standard deviation", "1.50×"):
-            self.assertIn(fact, rest.split("</p>")[0])
+    def one_run(self, **changes: object) -> dict:
+        cases = self.data()
+        cases["wasm_only"]["rust-wasm"] = self.cell(3.0)
+        return {**RUN, "cases": cases, **changes}
+
+    @staticmethod
+    def part(page: str, tab: str, run: str) -> str:
+        """What one run shows under one tab."""
+        return page.split(f'<div id="panel-{tab}"')[1].split(f'<div data-run="{run}"')[1].split("<div data-run=")[0].split('<div id="panel-')[0]
+
+    def test_every_table_names_its_cpu_os_commit_date_and_language_versions(self) -> None:
+        page = page_fragment({"r1": self.one_run()})
+        tables = page.split("<table>")
+        self.assertEqual(len(tables) - 1, 5, "compare, time, memory, then two for WebAssembly")
+        for before, table in zip(tables, tables[1:]):
+            label = before[before.rindex('<p class="bench-caption">'):]
+            for fact in ("<b>CPU</b> Test CPU &lt;1&gt;, 4 cores", "<b>OS</b> Ubuntu 24.04", "<b>Run</b> 2026-12-26",
+                         '<b>Osprey commit</b> <a href="https://github.com/Nimblesite/osprey/commit/0123abc">0123abc</a>, built with Clang 18.1.3'):
+                self.assertIn(fact, label)
+            self.assertIn('<span class="sd">0123abc</span></th>', table)
+        for table in tables[1:4]:
+            self.assertIn('Rust<span class="sd">1.100.1</span>', table)
+        self.assertIn("<b>Wasmtime</b> 41.0.0", page)
+
+    def test_other_languages_sit_beside_osprey_arc_and_wasm_has_its_own_tab(self) -> None:
+        page = page_fragment({"r1": self.one_run()})
+        time, wasm = self.part(page, "time", "r1"), self.part(page, "wasm", "r1")
+        heads = re.findall(r"<th[^>]*>([^<]+)", time.split("</thead>")[0])
+        self.assertEqual(heads, ["Program", "Osprey (ARC)", "Rust", "Osprey (GC)"])
+        self.assertNotIn("Osprey (wasm)<", time)
+        self.assertIn("★", wasm.split("<td>wasm_only</td>")[1].split("</tr>")[0], "ranked against WebAssembly alone")
+        self.assertIn('class="num best"', time.split("<td>wasm_only</td>")[1].split("</tr>")[0])
+        self.assertIn('<details class="prose-more"><summary>How this was measured</summary>', page, "closed until opened")
+
+    def test_a_reader_switches_between_runs_and_no_run_shows_another_ones_figures(self) -> None:
+        codon = {"date": "2026-11-05", "cpu": "Apple M4 Max", "os": "macOS 26.7.1", "note": "load average 15 to 22",
+                 "tools": {"Codon": "0.20.6"}, "cases": {"fib": {"codon": self.cell(0.777)}}}
+        newer = self.one_run(date="2026-12-27", cases={"fib": {"osprey-arc": self.cell(0.5)}}, unpublished=True)
+        page = page_fragment({"newer": newer, "full": self.one_run(), "codon": codon})
+        menu = page.split("</select>")[0]
+        self.assertEqual(re.findall(r'<option value="(\w+)"( selected)?>', menu), [("newer", ""), ("full", " selected"), ("codon", "")],
+                         "the newest run that compares languages comes first")
+        self.assertIn("Test CPU &lt;1&gt;, 2026-12-26: Osprey and Rust, 5 programs</option>", menu)
+        self.assertIn("Apple M4 Max, 2026-11-05: Codon, 1 program</option>", menu)
+        for tab in ("compare", "time", "memory", "wasm"):
+            for run, cpu in (("newer", "Test CPU"), ("full", "Test CPU"), ("codon", "Apple M4 Max")):
+                part = self.part(page, tab, run)
+                self.assertEqual(part.startswith(" hidden>"), run != "full", "one run shows at a time")
+                self.assertIn(f"<b>CPU</b> {cpu}", part)
+        time = self.part(page, "time", "codon")
+        self.assertIn("777.0", time)
+        self.assertEqual(re.findall(r"<th[^>]*>([^<]+)", time), ["Program", "Codon"])
+        self.assertIn("<b>Osprey</b> not in this run", time)
+        self.assertNotIn("best", time, "a language alone wins nothing")
+        self.assertIn("measured no Osprey, so there is nothing to compare", self.part(page, "compare", "codon"))
+        self.assertIn("measured only Osprey, so there is nothing to compare", self.part(page, "compare", "newer"))
+        self.assertIn("0123abc (not in the public repository)", self.part(page, "time", "newer"))
+        self.assertIn("no WebAssembly figures", self.part(page, "wasm", "codon"))
+        self.assertIn('<p data-run="codon" hidden>In this run, each program ran at least 10 times on the clock. load average 15 to 22', page)
+
+    def test_a_run_that_cannot_be_labelled_stays_off_the_page(self) -> None:
+        self.assertEqual(unlabelled(self.one_run()), "")
+        for field, value in (("cpu", "unknown, 4 cores"), ("os", "not recorded"), ("date", "unknown")):
+            self.assertEqual(unlabelled(self.one_run(**{field: value})), field)
+        for tool in ("Osprey", "Clang", "Rust", "Wasmtime"):
+            tools = {k: v for k, v in RUN["tools"].items() if k != tool}
+            self.assertEqual(unlabelled(self.one_run(tools=tools)), tool)
+        with tempfile.TemporaryDirectory() as directory, patch("report.REPO", Path(directory)):
+            runs, includes = Path(directory) / "runs", Path(directory) / "src/toolchain/website/src/_includes"
+            includes.mkdir(parents=True)
+            save_run(runs, "2026-01-01 No CPU", self.one_run(cpu="unknown"))
+            self.assertIsNone(bake(runs))
+            self.assertEqual(list(includes.iterdir()), [])
+            save_run(runs, "2026-01-02 Good CPU", self.one_run())
+            page = bake(runs)
+            self.assertEqual([p.name for p in includes.iterdir()], ["benchmarks-tables.html"])
+            self.assertIn("bench-page", page.read_text())
+            self.assertNotIn("no-cpu", page.read_text())
+
+    def test_a_saved_run_is_never_overwritten(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = save_run(Path(directory), "2026-01-02 03:04:05 UTC · CPU @ 2GHz", self.one_run())
+            self.assertEqual(path.name, "2026-01-02-03-04-05-utc-cpu-2ghz.json")
+            before = path.read_bytes()
+            twin = save_run(Path(directory), "2026-01-02 03:04:05 UTC · CPU @ 2GHz", self.one_run(cpu="Other"))
+            self.assertEqual((twin.stem, path.read_bytes()), (path.stem + "-2", before))
+            save_run(Path(directory), "2026-01-03 CPU", self.one_run())
+            self.assertEqual(list(read_runs(Path(directory))), ["2026-01-03-cpu", twin.stem, path.stem], "newest first")
+
+    def test_the_committed_page_shows_every_committed_run(self) -> None:
+        bench = Path(__file__).resolve().parent
+        runs = read_runs(bench / "results/runs")
+        self.assertEqual(len(runs), len(list((bench / "results/runs").glob("*.json"))))
+        page = bench.parent / "website/src/_includes/benchmarks-tables.html"
+        self.assertEqual(page.read_text(), page_fragment(runs), "run make -C src/toolchain/benchmarks bench-page")
 
     def test_time_cells_show_the_mean_its_deviation_and_a_tooltip_of_every_statistic(self) -> None:
         cell = {"status": "ok", "rss": 10, "mean": 0.1223, "stddev": 0.0012, "min": 0.12,
                 "max": 0.13, "median": 0.1219, "run": "2026-11-06 · Apple M4 Max"}
-        table = value_table({"fib": {"osprey-arc": cell}}, ["osprey-arc"], ["fib"], "mean", fmt_time)
+        table = value_table({"fib": {"osprey-arc": cell, "rust": self.cell(1.0)}}, ["osprey-arc", "rust"], ["fib"], "mean", fmt_time, "", RUN)
         self.assertIn('122.3&nbsp;ms ★<span class="sd">±1.2</span>', table, "the star stays beside its time")
         for fact in ("mean 122.3 ms", "median 121.9 ms", "standard deviation 1.2 ms",
                      "min 120.0 ms", "max 130.0 ms", "2026-11-06 · Apple M4 Max"):
@@ -94,8 +188,9 @@ class RunProvenanceTests(unittest.TestCase):
                 "cases": {"fib": {"rust": old, "osprey-gc": dict(old)}}}))
             export = {"command": "osprey-gc", "mean": 2.0, "stddev": 0.1, "min": 1.9, "max": 2.2, "median": 1.95}
             (out / "hf/fib.json").write_text(json.dumps({"results": [export]}))
-            with patch("report.bake_website_fragment", return_value=None), \
-                    patch("report.update_readme", return_value=None):
+            settings = {"BENCH_NOTE": "Idle machine", "BENCH_TIMED": "30", "BENCH_WARMED": "3", "BENCH_LOAD": "0.1 0.2 0.3"}
+            with patch.dict(os.environ, settings), patch("report.first_line", return_value="1.2.3"), \
+                    patch("report.host", return_value=("Test CPU", "Test OS")):
                 render(out)
             published = json.loads((out / "results.json").read_text())
             fresh = published["cases"]["fib"]["osprey-gc"]
@@ -105,6 +200,11 @@ class RunProvenanceTests(unittest.TestCase):
             run = published["runs"][fresh["run"]]
             self.assertTrue(run["cpu"] and run["os"] and run["date"])
             self.assertIn("hyperfine", run["tools"])
+            self.assertEqual(run["note"], "Idle machine")
+            (saved,) = (out / "runs").iterdir()
+            record = json.loads(saved.read_text())
+            self.assertEqual(record, {**run, "cases": {"fib": {"osprey-gc": fresh}}}, "the run alone, without retained cells")
+            self.assertEqual((record["runs"], record["warmup"], record["load"]), ("30", "3", "0.1 0.2 0.3"))
             self.assertEqual(set(published["runs"]), {old["run"], fresh["run"]}, "unreferenced runs are pruned")
             self.assertFalse((out / "results.html").exists())
 
@@ -117,16 +217,6 @@ class RunProvenanceTests(unittest.TestCase):
             (out / "results.json").write_text(json.dumps({"cases": {"fib": {"rust": cell}}}))
             (out / "hf/fib.json").write_text(json.dumps({"results": [{"command": "rust", **TIMING}]}))
             self.assertNotIn("median", load(out, "now")["fib"]["rust"])
-
-    def test_the_runs_table_lists_each_run_with_its_columns_and_cases(self) -> None:
-        runs = {"r1": {"date": "2026-10-03", "cpu": "AMD Ryzen 9 3900X", "os": "Linux (WSL2)",
-                       "tools": {"Rust": "1.98.1", "GCC": "15.2.0"}, "note": "Pinned to logical CPU 20"}}
-        ok = {"status": "ok", "rss": 1, "mean": 1.0, "run": "r1"}
-        data = {"fib": {"rust": ok, "c": ok}, "tak": {"rust": ok, "c": {**ok, "run": "r2"}}}
-        table = runs_table(runs, data, ["c", "rust"], ["fib", "tak"])
-        for fact in ("2026-10-03", "AMD Ryzen 9 3900X", "Linux (WSL2)", "Rust 1.98.1", "GCC 15.2.0",
-                     "Pinned to logical CPU 20", "Rust: every case", "C: fib"):
-            self.assertIn(fact, table)
 
 
 class UpdateReadmeTests(unittest.TestCase):

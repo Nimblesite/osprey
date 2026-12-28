@@ -17,11 +17,13 @@ inductive Ty where
 
 /-- A runtime value: a plain number, or an address inside one allocation.
     `ptrtoint`, `inttoptr` and `bitcast` keep the value, so a pointer boxed
-    into an `i64` still names its allocation. `null` is `int 0`. -/
+    into an `i64` still names its allocation. `null` is `int 0`. `poison` is
+    LLVM's answer when a promise is broken ([IR-LEAN-POISON]). -/
 inductive Val where
   | int (v : Int)
   | ptr (block : Nat) (off : Nat)
-  | pair (value : Int) (overflow : Bool)
+  | pair (value : Int) (flags : List Bool)
+  | poison
   deriving DecidableEq, Repr
 
 inductive CastOp where
@@ -30,6 +32,7 @@ inductive CastOp where
 
 inductive BinOp where
   | add | sub | mul | and | or | xor | shl | lshr | ashr | smax | smin | umax | umin | saddSat | sdiv | srem
+  | udiv | urem | uaddSat
   deriving Repr
 
 /-- Signed arithmetic with overflow intrinsics (`llvm.intr.s{add,sub,mul}.with.overflow`). -/
@@ -62,6 +65,7 @@ inductive Ext where
   | osp_retain
   | osp_release
   | osp_release_unique
+  | osp_reuse
   | osprey_list_append_of
   | osprey_list_append_take
   | osprey_list_append_take_owned
@@ -70,8 +74,6 @@ inductive Ext where
   | osprey_list_length
   | osprey_list_in_bounds
   | osprey_list_get
-  | __osprey_owner_frame_push
-  | __osprey_owner_frame_pop
   | osp_prof_boot
   | osp_mem_boot
   | osprey_list_empty
@@ -80,9 +82,6 @@ inductive Ext where
   | osprey_list_builder_push_borrowed
   | osprey_list_builder_push_of
   | osprey_list_builder_seal
-  | osprey_list_drop
-  | osprey_list_view
-  | osprey_list_view_into
   | osprey_list_try_get
   | osp_strlen
   | osp_string_compare
@@ -114,8 +113,27 @@ inductive Instr where
   | gep (dst : Nat) (ty : Ty) (base : Nat) (indices : List Index)
   | cast (dst : Nat) (op : CastOp) (source : Ty) (value : Nat) (target : Ty)
   | bin (dst : Nat) (op : BinOp) (ty : Ty) (left right : Nat)
+  /-- `add`, `sub`, `mul` or `shl` with `nsw` (`signed`) or `nuw` (`unsigned`):
+      the compiler promised that the answer fits the word ([IR-LEAN-POISON]). -/
+  | binNoWrap (dst : Nat) (op : BinOp) (signed unsigned : Bool) (ty : Ty) (left right : Nat)
+  /-- `or disjoint`: the compiler promised that the operands share no bit. -/
+  | orDisjoint (dst : Nat) (ty : Ty) (left right : Nat)
+  /-- `trunc` with `nsw` or `nuw`: the compiler promised that no bit is lost. -/
+  | truncNoWrap (dst : Nat) (signed unsigned : Bool) (source : Ty) (value : Nat) (target : Ty)
+  /-- `getelementptr inbounds`: the compiler promised an address in the allocation. -/
+  | gepInbounds (dst : Nat) (ty : Ty) (base : Nat) (indices : List Index)
+  /-- The same into the module global that `base` names, whose type is `whole`. -/
+  | gepInGlobal (dst : Nat) (whole ty : Ty) (base : Nat) (indices : List Index)
+  /-- `left` as `icmp samesign` reads it: poison unless `right` has its sign. -/
+  | sameSign (dst : Nat) (ty : Ty) (left right : Nat)
+  /-- `value` as `!range` promises it: poison unless `low ≤ value < high`. -/
+  | inRange (dst : Nat) (ty : Ty) (value : Nat) (low high : Int)
   | ovf (dst : Nat) (op : OvfOp) (ty : Ty) (left right : Nat)
   | extract (dst : Nat) (agg : Nat) (index : Nat)
+  /-- `llvm.mlir.undef` of a struct whose fields `insert` fills. Reading it before is a fault. -/
+  | undef (dst : Nat)
+  /-- `insertvalue`: field `index` of a word and its flags, filled in order. -/
+  | insert (dst : Nat) (agg value : Nat) (index : Nat)
   | icmp (dst : Nat) (pred : Pred) (ty : Ty) (left right : Nat)
   | fcmp (dst : Nat) (pred : FPred) (ty : Ty) (left right : Nat)
   | frem (dst : Nat) (ty : Ty) (left right : Nat)
@@ -124,6 +142,8 @@ inductive Instr where
       ([IR-LEAN-ATOMIC]). `dst` is the word as it was. -/
   | atomicrmw (dst : Nat) (op : RmwOp) (ty : Ty) (pointer operand : Nat)
   | call (dst : Option Nat) (callee : Callee) (args : List Nat)
+  /-- `llvm.lifetime.start` (`starts`) or `.end` of the stack slot at `pointer`. -/
+  | lifetime (pointer size : Nat) (starts : Bool)
   deriving Repr
 
 inductive Term where
@@ -153,12 +173,20 @@ structure Module where
   funcs : List Func
   deriving Repr
 
-/-- Why an execution stopped. Every memory-safety violation is a fault, so a
-    run that answers a value committed none. -/
+/-- Why an execution stopped. Every memory-safety violation is a fault, and so
+    is a step decided by poison ([IR-LEAN-POISON]), so a run that answers an
+    integer or an address committed none. -/
 inductive Fault where
   | fuel | undefinedRegister | badPointer | useAfterFree | doubleFree
   | outOfBounds | uninitialised | badPhi | noBlock | noFunction | unreachable
   | unsupported | badArguments | freeOfStack | freeInside | movedFrom | undefinedDivision
+  | poison
+  -- The runtime ended the run because the heap refused a block
+  -- ([MEM-REFUSED-STOP], status 71). Nothing was written for that block.
+  | memoryStop
+  -- A runtime allocator that answers NULL for a refused block did so (the
+  -- string runtime). This description follows such a run no further.
+  | memoryNull
   deriving DecidableEq, Repr
 
 def natMax (a b : Nat) : Nat := if Nat.ble a b then b else a
@@ -184,10 +212,19 @@ def roundUpLoop : Nat → Nat → Nat → Nat → Nat
   | fuel + 1, offset, align, cur =>
     if Nat.ble offset cur then cur else roundUpLoop fuel offset align (cur + align)
 
-/-- `offset` rounded up to a multiple of `align`. -/
+/-- `k n`, with `n` worked out first, so that `k` may use it many times ([IR-LEAN-FORCE]). -/
+def forceNat {β : Sort u} (n : Nat) (k : Nat → β) : β :=
+  match n with
+  | 0 => k 0
+  | m + 1 => k (m + 1)
+
+/-- `offset` rounded up to a multiple of `align`. Both are worked out first: the
+    loop reads them at every step, and the offset of a field is itself rounded up
+    from the field before it, so a struct of seven fields cost minutes. -/
 def roundUp (offset align : Nat) : Nat :=
-  if Nat.ble align 1 then offset
-  else roundUpLoop 32 offset align 0
+  forceNat align fun align =>
+    if Nat.ble align 1 then offset
+    else forceNat offset fun offset => roundUpLoop 32 offset align 0
 
 mutual
   /-- Allocation size in bytes, padded as clang lays a struct out. -/

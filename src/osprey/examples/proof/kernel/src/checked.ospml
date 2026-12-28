@@ -16,6 +16,9 @@ module Checked
         Success _ => Environment::add (env, Decl(name = name, params = [], ty = ty, body = Theorem value))
         Error message => Error(message = message)
 
+    (** Add `name : ty := value` as a definition, which later declarations unfold. *)
+    export definition (env, name, ty, value) = declare (env, Decl(name = name, params = [], ty = ty, body = Definition value))
+
     (** Every declaration of a `lean4export` text, in file order; the first
         rejection stops the file. An inductive block goes through
         `Inductive::add`, which re-derives and compares its every claim. *)

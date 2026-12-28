@@ -225,6 +225,8 @@ impl ToJson for crate::DocExample {
             None,
             &[
                 ("code", &self.code),
+                ("flavor", &self.flavor),
+                ("twin", &self.twin),
                 ("expected_output", &self.expected_output),
                 ("run", &self.run),
                 ("native_only", &self.native_only),

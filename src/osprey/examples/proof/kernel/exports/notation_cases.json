@@ -6,7 +6,7 @@
       "id": "counterfeit-equality",
       "module": "CounterfeitEquality",
       "source_path": "src/toolchain/benchmarks/proof/tools/CounterfeitEquality.lean",
-      "source_sha256": "3809022b97980dbe5bcc99f6a9ab072fa072f425cf2ca0ad855414952d5df9c8",
+      "source_sha256": "b5d67ee76931c2d7b0d55e62bad7c3f2a0263342b027bbf65f4a92ae43e02293",
       "export_path": "src/osprey/examples/proof/kernel/exports/counterfeit-equality.ndjson",
       "export_sha256": "b925955431accc03feccc6d756ee4150df6f928a6cfbdce0d35e6f5f2a8e9907",
       "theorems": [
@@ -23,7 +23,7 @@
       "id": "counterfeit-equality-renamed",
       "module": "CounterfeitEqualityRenamed",
       "source_path": "src/toolchain/benchmarks/proof/tools/CounterfeitEqualityRenamed.lean",
-      "source_sha256": "7008c1370f6a8d3df7c8f756c799278820d1e64ae8b146050f83fd974083bf2a",
+      "source_sha256": "925c6a494a4f3322996e959bb1e413eada1c68a630dd5ab407a2cd32bc0269d4",
       "export_path": "src/osprey/examples/proof/kernel/exports/counterfeit-equality-renamed.ndjson",
       "export_sha256": "c052f68353a701e7e263fa5c6d27c6040ab73008ca717eaee1ceffaea4b65001",
       "theorems": [
@@ -40,7 +40,7 @@
       "id": "counterfeit-addition",
       "module": "CounterfeitAddition",
       "source_path": "src/toolchain/benchmarks/proof/tools/CounterfeitAddition.lean",
-      "source_sha256": "5719d3cacb3ce5ba0d02d66bf0ad5370d4f71b7a635115c5f303d23ab5ea8b5b",
+      "source_sha256": "a9622bdd9b0fef986dd24eeb4a674167b1f6311a5b427502440882b878d76397",
       "export_path": "src/osprey/examples/proof/kernel/exports/counterfeit-addition.ndjson",
       "export_sha256": "34717f19e7bd8c01decf6fc599be8a3dda1c7fb7bc7bebec8cb2c541adfbd376",
       "theorems": [

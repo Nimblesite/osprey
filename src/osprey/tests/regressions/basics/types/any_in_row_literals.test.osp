@@ -1,0 +1,74 @@
+// [TYPE-ANY-INSIDE] [TYPE-RECORD-ANON] A record written without a name is
+// converted where its slot has an `any` in it (#935). The literal carried no
+// type, so its plain fields were stored as they were, and reading one as a box
+// crashed.
+
+type Holder = { held: { a: any } }
+type Choice = Picked { held: { a: any } } | Nothing
+type Listed<T> = { items: List<T> }
+type Mixed<T> = { one: T, many: List<T> }
+type Made<T> = { seen: T, make: fn(int) -> List<T> }
+
+effect Store {
+    swap: fn({ a: any }) -> { a: any }
+}
+
+fn field(r: { a: any }) = "${r.a}"
+fn listOf(r: { a: List<any> }) = "${r.a}"
+fn both(r: { a: Option<any>, b: int }) = "${r.a} ${r.b}"
+fn plain(x: int) = [x]
+fn made(x) -> { a: any } = { a: x }
+
+fn swapped() = {
+    handle Store { swap r => { a: "new ${r.a}" } }
+    field(perform Store.swap({ a: 8 }))
+}
+
+test("a literal is converted at a binding, an argument and a return", fn() => {
+    let bound: { a: any } = { a: 1 }
+    let later = { a: 11 }
+    check("binding", "1", "${bound.a}")
+    check("argument", "2 t", "${field({ a: 2 })} ${field({ a: "t" })}")
+    check("bound first", "11 11", "${field(later)} ${later.a}")
+    check("return", "3", field(made(3)))
+})
+
+test("a literal is converted inside another value", fn() => {
+    let holder = Holder { held: { a: 4 } }
+    let some: Option<{ a: any }> = Some { value: { a: 5 } }
+    let rows: List<{ a: any }> = [{ a: 6 }, { a: 7 }]
+    check("field", "4", field(holder.held))
+    check("variant", "7", match Picked { held: { a: 7 } } {
+        Picked { held } => field(held)
+        Nothing => "nothing"
+    })
+    check("option", "5", match some {
+        Some { value } => field(value)
+        None => "none"
+    })
+    check("list", "[{ a: 6 }, { a: 7 }]", "${rows}")
+})
+
+test("what is inside a field of the literal is converted too", fn() => {
+    check("list", "[1, 2]", listOf({ a: [1, 2] }))
+    check("option", "Some { value: 7 } 1", both({ b: 1, a: Some { value: 7 } }))
+    check("none", "None 2", both({ b: 2, a: None }))
+})
+
+test("an operation and a function value convert a literal", fn() => {
+    let make: fn(int) -> { a: any } = fn(x) => { a: x }
+    check("operation", "new 8", swapped())
+    check("function value", "10", field(make(10)))
+})
+
+// The type argument is written, so the slot says what it converts to.
+test("a written type argument converts what the record is given", fn() => {
+    let listed = Listed<any> { items: [1] }
+    let mixed = Mixed<any> { one: 1, many: [2, 3] }
+    let deep = Mixed<List<any>> { one: [4], many: [[5]] }
+    check("list", "[1]", "${listed.items}")
+    check("mixed", "1 [2, 3]", "${mixed.one} ${mixed.many}")
+    let made = Made<any> { seen: 1, make: plain }
+    check("deep", "[4] [[5]]", "${deep.one} ${deep.many}")
+    check("function", "[6] 1", "${made.make(6)} ${made.seen}")
+})

@@ -1,0 +1,146 @@
+(* A value with two names has two references, and each is given away at most
+once on any path (#894): in a list that holds it twice, in an inner arm and
+after it, to a handler that takes it twice, to a handler in the same function,
+and on a side of `&&` that may not run. [GC-ARC-PERCEUS]
+
+Each reader makes another record before it reads, so memory freed too early is
+used again and shows. *)
+
+(** A record with two managed fields. *)
+type Case =
+    held : string
+    label : string
+
+(** A record that keeps another. *)
+type Hold =
+    inner : Case
+
+(** Leaves the handled body with one record. *)
+effect Give
+    control abort give : Case => never
+
+(** Leaves the handled body with two records. *)
+effect Pair
+    control abort pair : (Case, Case) => never
+
+make : int -> Case
+make n = Case(held = "held ${n}", label = "label ${n}")
+read (case : Case) = case.held + "/" + case.label
+same x = x
+both (x, y, next) = next (x, y)
+
+(** Read a record after making another one. *)
+late case =
+    other = make 900
+    read case + " | " + read other
+
+(** The text `late` answers for `make n`. *)
+whole n = "held ${n}/label ${n} | held 900/label 900"
+
+(** The arm that never reads `named` lists the value twice. *)
+listedTwice (n, k) =
+    y = make n
+    named = y
+    seen = match k
+        1 => read named
+        _ => join (mapList ([y, y], \p => p.label), ",")
+    expect (length seen > 0, true)
+    y
+
+(** One inner arm stores the value, then the arm around it stores it again. *)
+storedInAndAfter (n, k) =
+    y = make n
+    named = y
+    seen = match k
+        1 => read named
+        _ =>
+            first = match k
+                2 => Hold(inner = y)
+                _ => Hold(inner = make 3)
+            second = Hold(inner = y)
+            first.inner.label + second.inner.label
+    expect (length seen > 0, true)
+    y
+
+(** One arm answers the value through an inlined function, the other by name. *)
+throughOrNamed (n, k) =
+    y = make n
+    answer = match k
+        1 => same y
+        _ => y
+    expect (read y, "held ${n}/label ${n}")
+    answer
+
+(** A handler in this function takes the value, which is read again after it. *)
+caughtHere (n, k) =
+    y = make n
+    caught =
+        handle Give
+            give c => read c
+        match k
+            1 => perform Give.give y
+            2 => perform Give.give ((Hold(inner = y)).inner)
+            _ => "kept"
+    late y + " & " + caught
+
+(** One value leaves as both arguments. *)
+pairOf n =
+    y = make n
+    perform Pair.pair y y
+
+(** Keep one of the two and let the other go. *)
+oneOfPair (n, k) =
+    handle Pair
+        pair a b => match k
+            1 => a
+            _ => b
+    pairOf n
+
+(** The right side of an operator stores a value only when it runs. *)
+storedOnOneSide (n, k) =
+    stored = (\q => k > 1 && length ((Hold(inner = q)).inner.held) > 2) (make n)
+    skipped = (\q => k > 1 || length ((Hold(inner = q)).inner.held) > 2) (make n)
+    "${stored} ${skipped}"
+
+(** A loop that hands its next turn the value under two names. *)
+turns (k, a, b) = match k > 0
+    true =>
+        named = a
+        seen = match k
+            2 => read named
+            _ => read b
+        expect (length seen > 0, true)
+        turns (satSub k 1, a, a)
+    false => read a + "&" + read b
+
+test "two names, listed twice in one arm" (\() =>
+    expect (late (listedTwice (1, 1)), whole 1)
+    expect (late (listedTwice (2, 2)), whole 2))
+
+test "stored in an inner arm and again after it" (\() =>
+    expect (late (storedInAndAfter (4, 1)), whole 4)
+    expect (late (storedInAndAfter (5, 2)), whole 5)
+    expect (late (storedInAndAfter (6, 3)), whole 6))
+
+test "answered through a function in one arm, by name in the other" (\() =>
+    expect (late (throughOrNamed (7, 1)), whole 7)
+    expect (late (throughOrNamed (8, 2)), whole 8))
+
+test "taken by a handler in the same function, then read" (\() =>
+    expect (caughtHere (10, 1), whole 10 + " & held 10/label 10")
+    expect (caughtHere (11, 2), whole 11 + " & held 11/label 11")
+    expect (caughtHere (12, 3), whole 12 + " & kept"))
+
+test "one value as both arguments of an operation" (\() =>
+    expect (late (oneOfPair (13, 1)), whole 13)
+    expect (late (oneOfPair (14, 2)), whole 14))
+
+test "stored on a side of an operator that may not run" (\() =>
+    expect (storedOnOneSide (15, 1), "false true")
+    expect (storedOnOneSide (16, 2), "true true"))
+
+test "handed to the next turn of a loop twice" (\() =>
+    expect (turns (4, make 17, make 18), "held 17/label 17&held 17/label 17")
+    expect (turns (0, make 19, make 20), "held 19/label 19&held 20/label 20")
+    kept = make 21
+    expect (both (turns (3, kept, kept), late kept, \(p, q) => p + " " + q), "held 21/label 21&held 21/label 21 " + whole 21))

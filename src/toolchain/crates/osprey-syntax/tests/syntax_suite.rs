@@ -7,6 +7,8 @@ mod typescript_common;
 mod closing_runs;
 #[path = "syntax_suite/handler_syntax.rs"]
 mod handler_syntax;
+#[path = "syntax_suite/interpolation_errors.rs"]
+mod interpolation_errors;
 #[path = "syntax_suite/ml_coverage.rs"]
 mod ml_coverage;
 #[path = "syntax_suite/ml_elegance.rs"]
@@ -25,6 +27,8 @@ mod scope_syntax;
 mod typescript;
 #[path = "syntax_suite/typescript_effects.rs"]
 mod typescript_effects;
+#[path = "syntax_suite/use_blocks.rs"]
+mod use_blocks;
 
 #[test]
 fn timed_spawn_flavors_share_the_worker_and_budget() {

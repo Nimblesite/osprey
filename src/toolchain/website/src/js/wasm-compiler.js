@@ -5,15 +5,11 @@
 import { ospreyGrammar } from "/js/osprey-grammar.mjs";
 import { FLAVORS, dartGrammar, ospreyMlGrammar } from "/js/wasm-compiler-presets.mjs";
 import { createCompilerRuntime } from "/js/wasm-compiler-runtime.mjs";
+import { initTabs } from "/js/tabs.mjs";
 
 const $ = (id) => document.getElementById(id);
 
-const TABS = [
-  { tab: "tab-output", panel: "panel-output" },
-  { tab: "tab-ferroui", panel: "panel-ferroui" },
-  { tab: "tab-wasm", panel: "panel-wasm" },
-];
-
+const selectTab = initTabs(document.querySelector(".view-tabs"));
 const runtime = createCompilerRuntime();
 const FLAVOR_KEYS = Object.keys(FLAVORS);
 const state = {
@@ -112,36 +108,6 @@ function formatModuleInfo(result) {
     `Exports (${result.exports.length}):`,
     list(result.exports, (e) => `  ${e.name} (${e.kind})`),
   ].join("\n");
-}
-
-function selectTab(tabId, moveFocus = false) {
-  for (const entry of TABS) {
-    const tab = $(entry.tab);
-    const active = entry.tab === tabId;
-    tab.setAttribute("aria-selected", String(active));
-    tab.tabIndex = active ? 0 : -1;
-    $(entry.panel).hidden = !active;
-    if (active && moveFocus) tab.focus();
-  }
-}
-
-function initTabs() {
-  TABS.forEach((entry, index) => {
-    const tab = $(entry.tab);
-    tab.addEventListener("click", () => selectTab(entry.tab));
-    tab.addEventListener("keydown", (event) => {
-      const next =
-        event.key === "ArrowRight" ? (index + 1) % TABS.length
-        : event.key === "ArrowLeft" ? (index - 1 + TABS.length) % TABS.length
-        : event.key === "Home" ? 0
-        : event.key === "End" ? TABS.length - 1
-        : null;
-      if (next !== null) {
-        event.preventDefault();
-        selectTab(TABS[next].tab, true);
-      }
-    });
-  });
 }
 
 function buildProjectPayload(project, source) {
@@ -335,7 +301,7 @@ async function execute(action) {
   const project = buildProjectPayload(activeProject, source);
   setBusy(true);
   // On a phone the output sits below the editor.
-  document.querySelector(".compiler-tabs").scrollIntoView({ block: "nearest" });
+  document.querySelector(".view-tabs").scrollIntoView({ block: "nearest" });
   $("output-text").scrollIntoView({ block: "nearest" });
   setMetrics("", action === "run" ? "compiling & running…" : "compiling…");
   setBanner("", `Compiling ${filename} in WebAssembly…`);
@@ -355,7 +321,6 @@ async function execute(action) {
 }
 
 async function boot() {
-  initTabs();
   const shared = readHash();
   if (shared) {
     state.flavor = shared.flavor;

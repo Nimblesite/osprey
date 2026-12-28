@@ -49,18 +49,11 @@
 
 // Word size used for conservative scanning and the candidate-pointer step.
 #define OSP_GC_WORD ((uintptr_t)sizeof(void *))
-// Lower bound on the allocate-since-GC budget (a nursery-like size); the
-// live-set-adaptive threshold never drops below this. Overridable via
-// OSPREY_GC_HEAP_MB. 4 MiB is the measured knee for allocation-churn workloads
-// (binarytrees): collections are O(heap-table size), so too small a floor
-// collects constantly (~53% of wall at 1 MiB) while too large a floor lets dead
-// objects pile into an ever-bigger table that each sweep must walk. 4 MiB is the
-// point where per-collection and per-allocation cost balance — same peak RSS as
-// 1 MiB, ~15% less wall — and higher floors only trade RSS away for no CPU gain.
-#define OSP_GC_MIN_HEAP_BYTES ((size_t)4u << 20)
 // The table tracks only blocks past the largest size class, so it starts small.
 #define OSP_GC_INIT_TABLE_CAP ((size_t)1u << 8)
 #define OSP_GC_INIT_MARK_STACK ((size_t)1u << 13)
+#define OSP_GC_PAGE_BYTES ((size_t)1u << 14)
+#define OSP_GC_PAGE_MASK (~(uintptr_t)(OSP_GC_PAGE_BYTES - 1))
 #define OSP_GC_TLAB_SLICE ((size_t)64u << 10)  // per-thread lockless byte slice (#516)
 
 // The state of one managed block: payload size, and GC_MARKED while reached in
@@ -133,8 +126,6 @@ static size_t g_tlab_reserved = 0;                  // sum of every baton's tlab
 // Scanned-block bytes since the last GC. They count towards the next one: only
 // a collection finds the dead handles whose fibers and channels own them.
 static size_t g_scanned_since = 0;
-static size_t g_min_heap = OSP_GC_MIN_HEAP_BYTES;   // floor for the adaptive budget
-static size_t g_thresh = OSP_GC_MIN_HEAP_BYTES;     // next-collection budget
 static int g_debug = 0;      // OSPREY_GC_DEBUG: print per-collection stats
 static size_t g_ncollect = 0;
 #ifdef OSP_TEST_MEMORY_SEAMS
@@ -159,6 +150,7 @@ static void gc_finalize_block(uint32_t mark, void *body) {
   finalize_subtype((mark & GC_SUBTYPE_MASK) >> GC_SUBTYPE_SHIFT, body);
 }
 
+#include "memory_gc_budget.h"
 #include "memory_gc_table.h"
 #include "memory_gc_pages.h"
 #include "memory_gc_sweep.h"
@@ -234,11 +226,23 @@ __attribute__((unused)) static void gc_scan_others(const OspGcBaton *self) {
 
 // --- collect -----------------------------------------------------------------
 
+// Scan every block that is marked but not scanned. A block waits for a few others
+// between the request for its first bytes and the look at them.
 static void gc_trace_pending(void) {
-  OspGcPage *last_page = NULL;
-  while (g_ms_top > 0) {
-    OspGcMark m = g_ms[--g_ms_top];
-    gc_scan_range_cached(m.base, m.base + m.size, &last_page);
+  OspGcMark waiting[OSP_GC_AHEAD] = {{0}};
+  size_t at = 0;
+  size_t idle = 0; // turns in a row that found nothing to do
+  while (idle <= OSP_GC_AHEAD) {
+    if (g_ms_top == 0) {
+      gc_settle_words();
+    }
+    OspGcMark next = g_ms_top > 0 ? g_ms[--g_ms_top] : (OspGcMark){0};
+    OSP_GC_FETCH(next.base);
+    OspGcMark due = waiting[at];
+    waiting[at] = next;
+    at = (at + 1) % OSP_GC_AHEAD;
+    idle = next.base == 0 && due.base == 0 ? idle + 1 : 0;
+    gc_scan_words(due.base, due.base + due.size);
   }
 }
 
@@ -292,6 +296,7 @@ static void gc_init_main(void) {
     long v = strtol(mb, NULL, 10);
     if (v > 0) {
       g_min_heap = (size_t)v << 20;
+      g_full_heap = g_min_heap;
       g_thresh = g_min_heap;
     }
   }
@@ -364,12 +369,11 @@ static void *gc_managed_alloc(size_t size, uint32_t flags) {
 // --- public ABI --------------------------------------------------------------
 // Implements the [MEM-BACKENDS] C interface (docs/specs/compiler/0018-MemoryManagement.md §Custom Managers).
 
-void *osp_alloc(int64_t size) {
-  if (size > 0 && (uint64_t)size > SIZE_MAX) {
-    return NULL;
-  }
+void *osp_try_alloc(int64_t size) {
+  if (size > 0 && (uint64_t)size > SIZE_MAX) return NULL;
   return gc_alloc(size > 0 ? (size_t)size : 0, 0);
 }
+void *osp_alloc(int64_t size) { return osp_alloc_for_compiled(osp_try_alloc(size), size); }
 
 // Link anchor (memory_hooks.h): main calls this so an allocation-free program
 // still extracts this object. The collector arms lazily; only the runner watch starts here.
@@ -388,7 +392,7 @@ static void *gc_alloc_string_tagged(int64_t size) {
 }
 
 // [PORT-STRING-NUL-OWNERSHIP] Length lives in the existing bounded allocation entry.
-void *osp_alloc_tagged(int64_t size, int64_t meta) {
+void *osp_try_alloc_tagged(int64_t size, int64_t meta) {
   if (__builtin_expect((meta & 0xFF) == OSP_MEM_STRING, 0)) {
     return gc_alloc_string_tagged(size);
   }
@@ -415,12 +419,14 @@ int64_t osp_mem_string_length(const void *p) {
   return length;
 }
 
+// Fully-initialized-by-caller twin (memory_hooks.h): nothing here pre-zeroes, so it is the same.
+void *osp_try_alloc_tagged_noinit(int64_t size, int64_t meta) { return osp_try_alloc_tagged(size, meta); }
 
-// Fully-initialized-by-caller twin (memory_hooks.h). The conservative collector
-// never relies on pre-zeroed bodies, so it is identical to osp_alloc_tagged.
-void *osp_alloc_tagged_noinit(int64_t size, int64_t meta) {
-  return osp_alloc_tagged(size, meta);
+// [MEM-REFUSED-STOP] What compiled code calls: the block, or the run ends.
+void *osp_alloc_tagged(int64_t size, int64_t meta) {
+  return osp_alloc_for_compiled(osp_try_alloc_tagged(size, meta), size);
 }
+void *osp_alloc_tagged_noinit(int64_t size, int64_t meta) { return osp_alloc_tagged(size, meta); }
 
 // Reference-count hooks are no-ops under tracing (Bacon/Cheng/Rajan duality):
 // the collector reclaims, so dup/drop carry no work.

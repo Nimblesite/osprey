@@ -1,0 +1,52 @@
+A method without a body, and the double of a testing library that has to repeat its parameters.
+
+clean harbor/lib/src/dock.dart fits
+    compares two sizes
+
+=== harbor/lib/src/dock.dart
+// Who gives a berth to a ship.
+import 'ship.dart';
+
+abstract class HarborMaster {
+  /// Gives [ship] a berth. Every harbor has rules of its own.
+  Berth assignBerth({
+    required Ship ship,
+    required Pier pier,
+    required Tide tide,
+    DateTime? arrival,
+    DateTime? departure,
+    Tug? tug,
+    required bool needsCrane,
+    required bool needsPower,
+    String? remark,
+  });
+}
+
+/// Whether a ship of this size lies safely at the berth.
+bool fits(Size ship, Size berth) {
+  return ship.length + 5 <= berth.length && ship.draft < berth.draft;
+}
+=== harbor_test/lib/src/fake_master.dart
+// Part of the testing library: a harbor master that gives away berths in memory.
+import 'package:harbor/harbor.dart';
+
+class FakeHarborMaster extends HarborMaster {
+  final List<Berth> given = <Berth>[];
+
+  @override
+  Berth assignBerth({
+    required Ship ship,
+    required Pier pier,
+    required Tide tide,
+    DateTime? arrival,
+    DateTime? departure,
+    Tug? tug,
+    required bool needsCrane,
+    required bool needsPower,
+    String? remark,
+  }) {
+    final Berth berth = Berth(pier: pier, number: given.length + 1, remark: remark);
+    given.add(berth);
+    return berth;
+  }
+}

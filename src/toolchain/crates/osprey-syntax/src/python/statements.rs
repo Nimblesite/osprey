@@ -7,6 +7,7 @@ use tree_sitter::Node;
 impl Lowerer<'_> {
     pub(super) fn program(&mut self, node: Node<'_>) -> Program {
         let statements = self.file_statements(node);
+        self.check_callable_family();
         match self.file_program(node, statements) {
             Ok(program) => program,
             Err(error) => {

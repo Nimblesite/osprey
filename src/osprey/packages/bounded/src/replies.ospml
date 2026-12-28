@@ -10,7 +10,16 @@ module Replies
     fallback = "{\"version\":3,\"result\":\"rejected\",\"diagnostics\":[{\"code\":\"internal\",\"severity\":\"error\",\"message\":\"the checker could not encode its answer\"}]}"
 
     (** An accepted module with its export signature, its erased source and
-        the effects it guards; a module that guards none says nothing of them. *)
+        the effects it guards; a module that guards none says nothing of them.
+
+    # Examples
+    ```osprey-ml
+    print (Replies::accepted (3, "", Replies::erasedJson ("ml", "x = 1"), [], [], []))
+    ```
+    ```output
+    {"version":3,"result":"accepted","signature":"","erased":{"flavor":"ml","source":"x = 1"},"diagnostics":[],"dependencies":[]}
+    ```
+    *)
     export accepted (version, sig, erased, reads, guards, promised) = encoded (JsonObject (listConcat (listConcat ([
     versionJson version,
     member ("result", JsonString "accepted"),
@@ -25,7 +34,16 @@ module Replies
         _ => [member ("facts", JsonObject promised)]
 
     (** A caller whose uses of its bounded imports all hold: nothing to sign
-        or erase, since another discipline checks the module itself. *)
+        or erase, since another discipline checks the module itself.
+
+    # Examples
+    ```osprey-ml
+    print (Replies::called 3)
+    ```
+    ```output
+    {"version":3,"result":"accepted","diagnostics":[],"dependencies":[]}
+    ```
+    *)
     export called (version) = encoded (JsonObject [
     versionJson version,
     member ("result", JsonString "accepted"),
@@ -36,14 +54,33 @@ module Replies
         [] => []
         _ => [member ("effect_disciplines", JsonObject (mapList (guards, \guard => member (guard.family, JsonString guard.discipline))))]
 
-    (** One rejected call site or more, with the files read to find them. *)
+    (** One rejected call site or more, with the files read to find them.
+
+    # Examples
+    ```osprey-ml
+    problem = Words::Problem(code = "contract", line = 2, column = 4, message = "Keep one.")
+    print (Replies::rejected (3, [problem], ["src/rates.ospml"]))
+    ```
+    ```output
+    {"version":3,"result":"rejected","diagnostics":[{"code":"contract","severity":"error","line":2,"column":4,"message":"Keep one."}],"dependencies":["src/rates.ospml"]}
+    ```
+    *)
     export rejected (version, problems, reads) = encoded (JsonObject [
     versionJson version,
     member ("result", JsonString "rejected"),
     member ("diagnostics", JsonArray (mapList (problems, described))),
     dependencies reads])
 
-    (** A rejection with no source line: a failure of the checker itself. *)
+    (** A rejection with no source line: a failure of the checker itself.
+
+    # Examples
+    ```osprey-ml
+    print (Replies::failure (3, "internal", "no tree"))
+    ```
+    ```output
+    {"version":3,"result":"rejected","diagnostics":[{"code":"internal","severity":"error","message":"no tree"}],"dependencies":[]}
+    ```
+    *)
     export failure (version, code, message) =
         rejected (version, [Words::Problem(code = code, line = 0, column = 0, message = message)], [])
 
@@ -51,7 +88,16 @@ module Replies
 
     encoded (document) = jsonEncode document ?: fallback
 
-    (** The erased module, in the flavor the request named for it. *)
+    (** The erased module, in the flavor the request named for it.
+
+    # Examples
+    ```osprey-ml
+    print (jsonEncode (Replies::erasedJson ("ml", "x = 1")) ?: "unwritable")
+    ```
+    ```output
+    {"flavor":"ml","source":"x = 1"}
+    ```
+    *)
     export erasedJson (flavor, source) = JsonObject [member ("flavor", JsonString flavor), member ("source", JsonString source)]
 
     described (problem) = match problem.line == 0

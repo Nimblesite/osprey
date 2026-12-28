@@ -11,6 +11,7 @@ use std::path::PathBuf;
 mod check_once;
 mod execution;
 mod invocation;
+mod lowering;
 
 fn args(list: &[&str]) -> Vec<String> {
     list.iter().map(|s| (*s).to_string()).collect()

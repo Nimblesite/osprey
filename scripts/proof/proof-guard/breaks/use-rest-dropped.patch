@@ -1,0 +1,8 @@
+--- a/src/toolchain/crates/osprey-syntax/src/default/use_rest.rs
++++ b/src/toolchain/crates/osprey-syntax/src/default/use_rest.rs
+@@ -35,5 +35,4 @@ fn innermost(mut node: Node<'_>) -> Option<Node<'_>> {
+ fn is_call(node: Node<'_>) -> bool {
+     node.kind() == "call_expression"
+-        && node.child_by_field_name("member").is_none()
+         && node.child_by_field_name("index").is_none()
+ }

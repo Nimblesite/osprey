@@ -66,6 +66,7 @@ pub(crate) fn param_type(
 
 pub(crate) fn is_scalar_type(ty: &osprey_types::Type) -> bool {
     !osprey_types::has_type_var(ty)
+        && !crate::types::is_managed(ty)
         && matches!(crate::types::ltype_of(ty), LType::Num(_) | LType::I1)
 }
 

@@ -13,14 +13,45 @@ module Calls
 
     prefixResultOf = "the result of `"
 
-    (** The code of a value no interval is known for. *)
+    (** The code of a value no interval is known for.
+
+    # Examples
+    ```osprey-ml
+    print (Calls::unknown ())
+    ```
+    ```output
+    unknown
+    ```
+    *)
     export unknown () = codeUnknown
 
-    (** The code of an interval outside its bound. *)
+    (** The code of an interval outside its bound.
+
+    # Examples
+    ```osprey-ml
+    print (Calls::range ())
+    ```
+    ```output
+    out-of-range
+    ```
+    *)
     export range () = codeRange
 
     (** The uses of a bounded function and the `@ensures` results `readings`
-        cannot accept, in source order. *)
+        cannot accept, in source order.
+
+    # Examples
+    ```osprey-ml
+    tree = Tree::of (jsonDecode "{\"kind\":\"Call\",\"function\":{\"kind\":\"Identifier\",\"_0\":\"half\"},\"arguments\":[{\"kind\":\"Integer\",\"_0\":20}]}" ?: JsonNull)
+    request = Words::Request(version = 3, root = "", path = "half.ospml", flavor = "ml", source = "half 20", parsed = true, tree = tree, comments = [], guarded = [], mode = "module", imported = [], constants = [=>])
+    readings = Words::Readings(definitions = [Words::Definition(header = Words::Header(name = "half", at = 0, params = ["n"]), line = 2, bounds = ["n" => Words::Bound(lo = 1, hi = 9)], ensures = Words::Unknown, rebound = [])], annotations = [], notes = [])
+    problems = try (Calls::violations (readings, request, [])) ?: []
+    print (join (mapList (problems, \problem => "${problem.line}:${problem.column} ${problem.code}: ${problem.message}"), ", "))
+    ```
+    ```output
+    1:0 out-of-range: argument `n` to `half` is in [20, 20], outside [1, 9]
+    ```
+    *)
     export violations (readings, request, contracts) =
         baseScope = Scopes::baseScope (request, readings, contracts, Intervals::at)
         own = filterList (readings.definitions, \definition => !isEmpty definition.bounds)

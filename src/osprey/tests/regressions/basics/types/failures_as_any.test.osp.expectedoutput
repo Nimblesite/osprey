@@ -1,0 +1,9 @@
+ok 1 - a record in a failure is found by the arm of its type
+ok 2 - a generic record in a failure is found at its type arguments
+ok 3 - a value with an open side in a failure is found by the first arm it fills
+ok 4 - every other kind of failure is found as before
+ok 5 - the way a failure takes to its reader does not matter
+ok 6 - a failure read many times is the same each time
+ok 7 - an arm that names fields finds them in a failure
+1..7
+# tests=7 passed=7 failed=0 skipped=0

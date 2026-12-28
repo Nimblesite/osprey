@@ -1,0 +1,82 @@
+A table from one set of names to another, tested row by row.
+
+clean src/code_actions.rs map_action_kind
+    maps the action kinds of one protocol to those of another
+clean src/code_actions.rs is_preferred
+    asks for a fixed beginning
+
+=== src/code_actions.rs
+//! Maps the sidecar's code actions onto the protocol's types (`#[cfg(test)] mod tests;`).
+use lsp_types::CodeActionKind;
+
+/// Map a sidecar action kind string to the LSP `CodeActionKind`.
+fn map_action_kind(kind: &str) -> CodeActionKind {
+    match kind {
+        "refactor.extract" => CodeActionKind::REFACTOR_EXTRACT,
+        "refactor.inline" => CodeActionKind::REFACTOR_INLINE,
+        "refactor.rewrite" => CodeActionKind::REFACTOR_REWRITE,
+        "source.organizeImports" => CodeActionKind::SOURCE_ORGANIZE_IMPORTS,
+        "refactor" => CodeActionKind::REFACTOR,
+        _ => CodeActionKind::QUICKFIX,
+    }
+}
+
+/// The title a sidecar action shows in the LSP client, trimmed to one line.
+pub fn action_title(raw: &str) -> String {
+    debug_assert!(!raw.contains('\0'), "titles are text");
+    let first = raw.lines().next().unwrap_or_default();
+    first.trim().to_owned()
+}
+
+/// Whether the editor should apply this action without asking.
+pub fn is_preferred(title: &str, kind: &str) -> bool {
+    debug_assert!(!title.is_empty(), "an action has a title");
+    let quick = map_action_kind(kind) == CodeActionKind::QUICKFIX;
+    quick && !title.starts_with("Suppress")
+}
+
+/// The command identifier a deferred action of this kind resolves through.
+pub fn resolve_command(kind: &str, id: u32) -> String {
+    debug_assert!(id > 0, "identifiers start at one");
+    let prefix = map_action_kind(kind).as_str().to_owned();
+    format!("{prefix}.{id}")
+}
+=== src/code_actions/tests.rs
+//! Unit tests for the code-action mapping.
+use super::*;
+
+#[test]
+fn map_action_kinds() {
+    assert_eq!(map_action_kind("refactor.extract"), CodeActionKind::REFACTOR_EXTRACT);
+    assert_eq!(map_action_kind("refactor.inline"), CodeActionKind::REFACTOR_INLINE);
+    assert_eq!(map_action_kind("refactor.rewrite"), CodeActionKind::REFACTOR_REWRITE);
+    assert_eq!(
+        map_action_kind("source.organizeImports"),
+        CodeActionKind::SOURCE_ORGANIZE_IMPORTS,
+    );
+    assert_eq!(map_action_kind("refactor"), CodeActionKind::REFACTOR);
+}
+
+#[test]
+fn map_action_kind_unknown_falls_back_to_quickfix() {
+    assert_eq!(map_action_kind(""), CodeActionKind::QUICKFIX);
+    assert_eq!(map_action_kind("anything-else"), CodeActionKind::QUICKFIX);
+}
+
+#[test]
+fn known_titles_keep_the_first_line() {
+    assert_eq!(action_title("  Add using \nSystem.Linq"), "Add using");
+}
+
+#[test]
+fn a_single_fix_is_preferred_unless_it_suppresses() {
+    assert!(is_preferred("Add using", "quickfix"));
+    assert!(!is_preferred("Suppress CS0168", "quickfix"));
+}
+
+#[test]
+fn known_identifiers_resolve_through_a_numbered_command() {
+    assert_eq!(resolve_command("quickfix", 7), "quickfix.7");
+}
+=== src/lib.rs
+pub mod code_actions;

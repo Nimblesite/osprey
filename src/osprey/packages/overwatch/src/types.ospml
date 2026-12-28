@@ -1,0 +1,366 @@
+// Core domain types and configuration defaults for Overwatch ([OVERWATCH]).
+
+namespace overwatch
+
+(** Shared data types across extraction, indexing, scanning, judging,
+    reporting, MCP, and LSP surfaces. *)
+module Types
+    (** The version that every surface of Overwatch reports. *)
+    export VERSION = "0.1.0"
+
+    (** Mandatory partition: every indexed function is strictly Code or Test. *)
+    export type UnitKind = Code | Test
+
+    (** One text in a function, and its line. *)
+    export type Decision =
+        value : string
+        line : int
+
+    (** What a function does with a text that is none of those it decides on:
+        it gives none or a fixed answer, it hands the text back, perhaps
+        trimmed or in a message, or it works out an answer from it. *)
+    export type Others = Refused | HandedBack | WorkedOut
+
+    (** What the detector knows about a unit, read off its source
+        ([OVERWATCH-FACTS]). `decisions` are the texts it decides on, and
+        `others` says what becomes of any other text. `unprompted` are the
+        constants it answers with on a branch that does not ask about its
+        input. `inputs` are the texts a test passes in, to whatever it
+        runs. `suppressed` is true when a comment tells Overwatch to leave the
+        unit alone. *)
+    export type Facts =
+        decisions : List<Decision>
+        others : Others
+        unprompted : List<Decision>
+        inputs : List<Inputs::Input>
+        suppressed : bool
+
+    (** One function or test of a source file. `beside` is the source of the
+        constants and tables of its file that it names. *)
+    export type CodeUnit =
+        id : string
+        path : string
+        symbol : string
+        kind : UnitKind
+        language : string
+        contentHash : string
+        startLine : int
+        endLine : int
+        source : string
+        beside : string
+        facts : Facts
+
+    (** What the index knows about a file. `digest` tells whether its text
+        changed. `asTest` is true when it was read as test code because of its
+        path or because the module that declares it is one. `declares` are the
+        paths, without `.rs`, of the Rust modules it compiles for tests only.
+        `holds` are the texts in its code. `skipped` says
+        why it could not be read, or is empty. *)
+    export type FileEntry =
+        digest : string
+        asTest : bool
+        declares : List<string>
+        holds : List<string>
+        skipped : string
+
+    (** Counters for one index or scan pass. `suppressed` counts the functions
+        that a comment takes out of the scan. *)
+    export type IndexStats =
+        filesScanned : int
+        filesReparsed : int
+        filesSkipped : int
+        codeUnits : int
+        testUnits : int
+        suppressed : int
+        added : int
+        updated : int
+        evicted : int
+        unchanged : int
+
+    (** One of the tests that are near a function. `sharedInputs` are the texts it
+        passes in that the function decides on, or the answers it expects that
+        the function keeps for tests. *)
+    export type Neighbor =
+        testId : string
+        testPath : string
+        testSymbol : string
+        testStartLine : int
+        testEndLine : int
+        sharedInputs : List<string>
+
+    (** Structured payload for an `Overfitted` LLM judge verdict. *)
+    export type OverfitDetail =
+        reason : string
+        confidence : float
+        permutations : List<string>
+
+    (** Why the judge calls a function legitimate. `test` is the place, from 1,
+        of the test that shows what the function is for, or 0 when it names
+        none. *)
+    export type ClearDetail =
+        reason : string
+        test : int
+
+    (** What the judge says about a function and its nearest tests. `Untested` is
+        one that none of them is about, and whose own source shows no shortcut.
+        `Unjudged` is no answer. *)
+    export type JudgeVerdict = Overfitted OverfitDetail | Legitimate ClearDetail | Uncertain string | Untested string | Unjudged
+
+    (** On what grounds a function is listed: the judge calls it overfitted
+        (`JudgedSev`), or the source gives a hint and nobody could tell yet
+        (`UndecidedSev`). *)
+    export type Severity = JudgedSev | UndecidedSev
+
+    (** Where a function ends in a scan ([OVERWATCH-ACCURACY]). Only `Cleared`
+        means that somebody found nothing wrong with it. *)
+    export type Standing = Reported | Undecided | Cleared | WithoutTest | Waiting | LeftAlone
+
+    (** A function and where it ended. *)
+    export type Placed =
+        code : CodeUnit
+        standing : Standing
+
+    (** Why a function is reported ([OVERWATCH-EVIDENCE]): it decides on several
+        texts or on one text that its nearest tests pass in, it looks for a
+        pattern over a line break that they pass in, it answers with what they
+        expect only while tests run, or the judge read it so. *)
+    export type Rule = MemorizedInputs | MemorizedInput | UnpromptedAnswer | JudgeOnly
+
+    (** One reported function with its evidence. `texts` are those it decides
+        on, or the answers it keeps for its tests. *)
+    export type Finding =
+        code : CodeUnit
+        severity : Severity
+        rule : Rule
+        texts : List<Decision>
+        neighbors : List<Neighbor>
+        verdict : JudgeVerdict
+        hypothesis : string
+
+    (** Runtime configuration loaded from `.overwatch.toml`, CLI flags, MCP args, or LSP options.
+        `keptIn` is the folder for what Overwatch keeps for its next run; when it
+        is empty, that is `.overwatch` in the scanned folder. *)
+    export type Config =
+        embedProvider : string
+        embedModel : string
+        embedUrl : string
+        embedApiKeyEnv : string
+        judgeProvider : string
+        judgeModel : string
+        judgeUrl : string
+        judgeApiKeyEnv : string
+        testGlobs : List<string>
+        codeGlobs : List<string>
+        ignoreGlobs : List<string>
+        lspTrigger : string
+        lspCodeLens : bool
+        keptIn : string
+        knobs : Knobs::Values
+
+    (** What is known of a workspace: its files and units, kept in `index.json`,
+        and what the judge said, kept in `verdicts.json`. `reading` says with
+        which knobs its files were read. *)
+    export type IndexStore =
+        reading : string
+        files : Map<string, FileEntry>
+        units : List<CodeUnit>
+        verdicts : Map<string, JudgeVerdict>
+
+    (** A file that could not be read, and why. *)
+    export type SkippedFile =
+        path : string
+        reason : string
+
+    (** Questions to the judge in one pass: those it answered now, those it had
+        answered before, and those that failed. *)
+    export type JudgeCalls =
+        fresh : int
+        cached : int
+        failed : int
+        lastError : string
+
+    (** Complete result of an Overwatch scan pass. `judge` names the provider of
+        the judge, and `knobs` are the ones it was made with. `undecided` holds
+        the functions nobody could tell about, and `ledger` says of every function
+        that was looked at where it ended. *)
+    export type ScanReport =
+        root : string
+        judge : string
+        knobs : Knobs::Values
+        stats : IndexStats
+        skipped : List<SkippedFile>
+        findings : List<Finding>
+        undecided : List<Finding>
+        ledger : List<Placed>
+        judgeCalls : JudgeCalls
+
+    (** The settings when nobody chooses others: the embedding model runs on
+        this machine, and no judge is named. *)
+    export defaultConfig () =
+        Config(
+        embedProvider = "ollama",
+        embedModel = "",
+        embedUrl = "",
+        embedApiKeyEnv = "",
+        judgeProvider = "none",
+        judgeModel = "",
+        judgeUrl = "",
+        judgeApiKeyEnv = "",
+        testGlobs = [],
+        codeGlobs = [],
+        ignoreGlobs = ["docs/**", "**/snapshots/**"],
+        lspTrigger = "on_save",
+        lspCodeLens = true,
+        keptIn = "",
+        knobs = Knobs::normal ())
+
+    (** Canonical string label for a `UnitKind`. *)
+    export kindLabel kind = match kind
+        Code => "code"
+        Test => "test"
+
+    (** Parse a persisted kind label back into `UnitKind`. *)
+    export parseKind label = match label
+        "test" => Test
+        _ => Code
+
+    (** True when `kind` is `Test`. *)
+    export isTest kind = match kind
+        Test => true
+        Code => false
+
+    (** True when `kind` is `Code`. *)
+    export isCode kind = match kind
+        Code => true
+        Test => false
+
+    (** Number of an `Others`: the more a function does with any text, the
+        higher. *)
+    export othersRank others = match others
+        Refused => 0
+        HandedBack => 1
+        WorkedOut => 2
+
+    (** The `Others` with the number `rank`. *)
+    export othersAt rank = match rank
+        1 => HandedBack
+        2 => WorkedOut
+        _ => Refused
+
+    (** Canonical label for a finding severity. *)
+    export severityLabel sev = match sev
+        JudgedSev => "Judged"
+        UndecidedSev => "Undecided"
+
+    (** Numeric ordering rank for sorting severities (lower = more severe). *)
+    export severityRank sev = match sev
+        JudgedSev => 0
+        UndecidedSev => 1
+
+    (** True for a finding, false for a function nobody could decide about. *)
+    export isDecided (f : Finding) = match f.severity
+        UndecidedSev => false
+        _ => true
+
+    // --- Where a function ends ---
+
+    // The number that `ScoreMath::standing` knows an answer of the judge by.
+    answerRank verdict = match verdict
+        Unjudged => 0
+        Overfitted _ => 1
+        Legitimate _ => 2
+        Uncertain _ => 3
+        Untested _ => 4
+
+    namedTest verdict = match verdict
+        Legitimate d => d.test
+        _ => 0
+
+    (** Where the function `u` ends that stands beside `tests` tests, after the
+        judge answered `verdict`. `hinted` is true when the source gives a hint. *)
+    export standingOf (u : CodeUnit, hinted, tests, verdict) =
+        match ScoreMath::standing (u.facts.suppressed, hinted, tests, answerRank verdict, namedTest verdict)
+            0 => Reported
+            1 => Undecided
+            2 => Cleared
+            3 => WithoutTest
+            4 => Waiting
+            _ => LeftAlone
+
+    (** Every standing, in the order of a report. *)
+    export standings () = [Reported, Undecided, Cleared, WithoutTest, Waiting, LeftAlone]
+
+    (** Name of a standing in files and JSON. *)
+    export standingLabel standing = match standing
+        Reported => "reported"
+        Undecided => "undecided"
+        Cleared => "cleared"
+        WithoutTest => "without-test"
+        Waiting => "waiting"
+        LeftAlone => "left-alone"
+
+    (** How many functions of `ledger` ended as `standing`. *)
+    export countAt (ledger : List<Placed>, standing) =
+        listLength (filterList (ledger, \p => p.standing == standing))
+
+    (** Short name of a rule in reports. *)
+    export ruleLabel rule = match rule
+        MemorizedInputs => "memorized-inputs"
+        MemorizedInput => "memorized-input"
+        UnpromptedAnswer => "unprompted-answer"
+        JudgeOnly => "judge"
+
+    (** What a test beside a function does with the texts it shares with it. *)
+    export sharing rule = match rule
+        UnpromptedAnswer => "expects"
+        _ => "passes in"
+
+    (** An index that knows no file yet. *)
+    export emptyStore () =
+        IndexStore(reading = "", files = Map (), units = [], verdicts = Map ())
+
+    (** Zeroed index stats. *)
+    export emptyStats () =
+        IndexStats(filesScanned = 0, filesReparsed = 0, filesSkipped = 0, codeUnits = 0, testUnits = 0, suppressed = 0, added = 0, updated = 0, evicted = 0, unchanged = 0)
+
+    (** A unit that stands for none. *)
+    export emptyUnit () =
+        CodeUnit(id = "", path = "", symbol = "", kind = Code, language = "", contentHash = "", startLine = 0, endLine = 0, source = "", beside = "", facts = noFacts ())
+
+    (** The test `t` as it stands beside a function in a report, with the texts
+        it shares with it. *)
+    export beside (t : CodeUnit, shared) =
+        Neighbor(testId = t.id, testPath = t.path, testSymbol = t.symbol, testStartLine = t.startLine, testEndLine = t.endLine, sharedInputs = shared)
+
+    (** The facts of a unit nothing is known about. *)
+    export noFacts () =
+        Facts(decisions = [], others = Refused, unprompted = [], inputs = [], suppressed = false)
+
+    (** No judge was asked. *)
+    export noJudgeCalls () = JudgeCalls(fresh = 0, cached = 0, failed = 0, lastError = "")
+
+    (** Read a string field from a JSON object node with a default fallback. *)
+    export jStr (node, key, fallback) =
+        jsonText (jsonField node key ?: JsonNull) ?: fallback
+
+    (** Read an int field from a JSON object node with a default fallback. *)
+    export jInt (node, key, fallback) =
+        jsonInt (jsonField node key ?: JsonNull) ?: fallback
+
+    (** Read a bool field from a JSON object node with a default fallback. *)
+    export jBool (node, key, fallback) =
+        jsonBool (jsonField node key ?: JsonNull) ?: fallback
+
+    (** Read a numeric (float or int) field from a JSON object node with a default fallback. *)
+    export jNum (node, key, fallback) =
+        raw = jsonField node key ?: JsonNull
+        match raw
+            JsonFloat x => x
+            JsonInt n => toFloat n
+            _ => fallback
+
+    (** The texts in the list `key` of a JSON object node. *)
+    export jTexts (node, key) = match jsonField node key
+        Success (JsonArray items) => mapList (items, \x => jsonText x ?: "")
+        Success _ => []
+        Error _ => []

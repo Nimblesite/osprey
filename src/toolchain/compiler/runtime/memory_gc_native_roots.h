@@ -99,8 +99,7 @@ __attribute__((constructor)) static void gc_capture_early_sp(void) {
 // without an exact query uses the pre-`main` sample instead.
 static uintptr_t gc_stack_base(void) {
 #if defined(__APPLE__)
-  void *sa = pthread_get_stackaddr_np(pthread_self());
-  return (uintptr_t)sa;
+  return stack_bounds_self().high;
 #elif defined(_WIN32)
   // NT_TIB is the first member of every TEB, and `StackBase` is the stack's
   // high bound. Reading it through NtCurrentTeb() works on every supported
@@ -110,15 +109,8 @@ static uintptr_t gc_stack_base(void) {
   const NT_TIB *tib = (const NT_TIB *)NtCurrentTeb();
   return (uintptr_t)tib->StackBase;
 #elif defined(__linux__) && defined(__GLIBC__)
-  pthread_attr_t a;
-  void *addr = NULL;
-  size_t sz = 0;
-  if (pthread_getattr_np(pthread_self(), &a) == 0) {
-    pthread_attr_getstack(&a, &addr, &sz);
-    pthread_attr_destroy(&a);
-    return (uintptr_t)addr + sz;
-  }
-  return g_early_sp;
+  uintptr_t high = stack_bounds_self().high;
+  return high != 0 ? high : g_early_sp;
 #else
   // No exact query on this platform: use the frame captured before `main`,
   // which is within a few frames of the true top — never the first-allocation

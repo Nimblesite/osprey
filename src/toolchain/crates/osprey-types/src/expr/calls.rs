@@ -35,10 +35,17 @@ impl Checker {
         if fname.as_deref() == Some("httpListen") && !arguments.is_empty() && !named.is_empty() {
             return self.infer_timed_http_listen(&ft, arguments, named, env);
         }
+        if self.refuse_argument_names(fname.as_deref(), None, arguments, named, env) {
+            return self.ctx.fresh();
+        }
+        if let Some(name) = &fname {
+            self.note_passed_conditions(name, arguments, named, env);
+        }
+        let slots = self.open_slots(&ft);
         let args = self.ordered_arg_types(fname.as_deref(), &ft, arguments, named, env);
         self.reject_callback_capabilities(fname.as_deref(), arguments, named, env);
         self.reject_escaping_arguments(fname.as_deref(), arguments, named, env);
-        self.apply_bound_fn(fname.as_deref(), &ft, args, env)
+        self.apply_bound_fn(fname.as_deref(), &ft, args, env, &slots)
     }
 
     /// Typecheck `httpListen(server, handle, deadline: ms)` ([ERR-FIBER-SERVER-DEADLINE]).
@@ -63,7 +70,7 @@ impl Checker {
             }
         }
         self.reject_callback_capabilities(Some("httpListen"), arguments, named, env);
-        self.apply_bound_fn(Some("httpListen"), ft, args, env)
+        self.apply_bound_fn(Some("httpListen"), ft, args, env, ft)
     }
 
     pub(super) fn infer_callee(
@@ -83,7 +90,7 @@ impl Checker {
                 let ty = self.infer_expr(function, env);
                 (Some(name), ty)
             }
-            other => (None, self.infer_expr(other, env)),
+            other => (None, self.infer_called(other, env)),
         }
     }
 
@@ -396,9 +403,10 @@ impl Checker {
                 TypeError::type_arguments("function", field, 0, args.len()).with_pos(position),
             );
         }
-        let ft = self.infer_record_field_type(receiver, field);
+        let ft = self.infer_record_field_type(crate::fields::Use::Call, receiver, field);
+        let slots = self.open_slots(&ft);
         let args = self.ordered_arg_types(None, &ft, parts.arguments, parts.named, env);
-        self.apply_named_fn(None, &ft, args)
+        self.apply_named_fn(None, &ft, &args, &slots)
     }
 
     fn infer_ufcs_call(
@@ -425,6 +433,11 @@ impl Checker {
             }
             None => self.lookup_ident_at(parts.method, env, Some(site)),
         };
+        let (positional, named) = (parts.arguments, parts.named);
+        if self.refuse_argument_names(Some(parts.method), Some(receiver), positional, named, env) {
+            return self.ctx.fresh();
+        }
+        let slots = self.open_slots(&ft);
         let tail = match self.ctx.expose(&ft) {
             Type::Fun { params, ret } => Type::fun(params.into_iter().skip(1).collect(), *ret),
             other => other,
@@ -432,13 +445,13 @@ impl Checker {
         let mut args = vec![receiver.clone()];
         args.extend(self.positional_arg_types(&tail, parts.arguments, env));
         let mut named: Vec<_> = parts.named.iter().collect();
-        if let Some(parameters) = self.fn_params.get(parts.method) {
+        if let Some(parameters) = self.parameter_names(parts.method, env) {
             named.sort_by_key(|arg| parameters.iter().position(|name| name == &arg.name));
         }
         for na in named {
             args.push(self.infer_expr(&na.value, env));
         }
-        self.apply_bound_fn(Some(parts.method), &ft, args, env)
+        self.apply_bound_fn(Some(parts.method), &ft, args, env, &slots)
     }
 
     /// Resolve call arguments to types, reordering named arguments to the
@@ -466,7 +479,7 @@ impl Checker {
         named: &[NamedArgument],
         env: &TypeEnv,
     ) -> Vec<Type> {
-        if let Some(pnames) = fname.and_then(|n| self.fn_params.get(n).cloned()) {
+        if let Some(pnames) = fname.and_then(|n| self.parameter_names(n, env)) {
             let mut out = Vec::new();
             for pn in &pnames {
                 if let Some(na) = named.iter().find(|a| &a.name == pn) {

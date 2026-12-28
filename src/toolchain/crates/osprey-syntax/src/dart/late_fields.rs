@@ -1,5 +1,5 @@
 //! [FLAVOR-DART-LATE-FIELDS] A mutable class's `late` field (#704). Dart
-//! accepts a non-nullable field that neither its initializer nor any
+//! accepts a non-nullable field (a `dynamic` one starts as `null`) that neither its initializer nor any
 //! constructor sets only when it is `late`, so such a field is one. Its store
 //! slot holds `T?`: `None` until the first write, which stores `Some`. Its
 //! getter unwraps the slot, raising Dart's `LateInitializationError` on a
@@ -14,7 +14,7 @@ const LATE: &str = "__dart#late";
 pub(super) fn is_late_slot(class: &DartClass, field: &DartField) -> bool {
     field.init.is_none()
         && !field.is_static
-        && matches!(&field.ty, Some(ty) if !matches!(ty, DartType::Nullable(_)))
+        && matches!(&field.ty, Some(ty) if !matches!(ty, DartType::Nullable(_)) && !nullable::is_dynamic(ty))
         && !class
             .constructors
             .iter()
@@ -44,12 +44,15 @@ pub(super) fn read(late: bool, slot: Expr, field: &str) -> Expr {
     if !late {
         return slot;
     }
-    let message = format!("LateInitializationError: Field '{field}' has not been initialized.");
+    let message = format!(
+        "{}Field '{field}' has not been initialized.",
+        super::faults::LATE
+    );
     nullable::match_some(
         slot,
         LATE,
         Expr::Identifier(LATE.to_owned()),
-        nullable::raise_error(&message),
+        super::faults::raise(&message),
     )
 }
 
@@ -60,21 +63,4 @@ pub(super) fn write(late: bool, value: Expr) -> Expr {
     } else {
         value
     }
-}
-
-/// The slot after `dartAdd(item)`: the current list (`__cur.field`) with
-/// `item` appended.
-pub(super) fn appended(late: bool, field: &str) -> Expr {
-    let current = Expr::FieldAccess {
-        target: Box::new(Expr::Identifier("__cur".to_owned())),
-        field: field.to_owned(),
-    };
-    let items = vec![
-        read(late, current, field),
-        Expr::Identifier("item".to_owned()),
-    ];
-    write(
-        late,
-        super::lower_forms::positional_call("listAppend", items),
-    )
 }

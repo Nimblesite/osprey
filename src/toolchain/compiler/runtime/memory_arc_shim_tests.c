@@ -30,13 +30,12 @@ void t_registry_churn(void) {
     osp_release(live[i]);
   }
   free(live);
-  CHECK((size_t)CHURN_LIVE * 4 > ARC_INIT_CAP);
 }
 
 void t_slot_reuse(void) {
   void *a = mk(24, OSP_MEM_LAYOUT(OSP_MEM_WORD(0)));
   memset(a, 0, 24); osp_release(a);
-  for (int i = 0; i < 32; i++) { // re-registering freed (tombstoned) slots
+  for (int i = 0; i < 32; i++) { // a freed address, registered again
     void *b = mk(24, OSP_MEM_PTR_ARRAY);
     memset(b, 0, 24);
     CHECK(meta_of(b) == OSP_MEM_PTR_ARRAY); // never a stale header
@@ -304,8 +303,8 @@ void t_owned_text_lifetime(void) {
   osp_mem_set_finalizer(OSP_MEM_LIST_HDR_EXTERN, NULL);
   osp_release(text);
   CHECK(osp_mem_string_length(text) == -1); // Recycled storage is not a live String.
-  CHECK(osp_alloc_tagged_noinit(0, OSP_MEM_STRING) == NULL);
-  CHECK(osp_alloc_tagged(-1, OSP_MEM_STRING) == NULL);
+  CHECK(osp_try_alloc_tagged_noinit(0, OSP_MEM_STRING) == NULL);
+  CHECK(osp_try_alloc_tagged(-1, OSP_MEM_STRING) == NULL);
   // [PORT-STRING-NUL-OWNERSHIP] only a live STRING allocation answers its
   // byte length; NULL, literals, stack, libc heap and other kinds answer -1,
   // and the length follows the block, not its references.

@@ -1,3 +1,8 @@
+/- ⚠️⚠️⚠️ IR PROOF, NOT COUNTED YET ⚠️⚠️⚠️
+
+   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
+   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it
+   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
 /- [IR-LEAN-LIST-FUSION] [OPT-FOLD-FILTER-FUSION] [OPT-FOLD-MAP-FUSION]
    [OPT-FILTER-LENGTH-FUSION] [OPT-LOOP-RECORD-SPLIT] (#565)
    Theorems about the LLVM IR the Osprey compiler emits under `--memory=arc` for
@@ -8,11 +13,24 @@
       external anywhere in the function; zero heap allocations at runtime.
    2. `tallyMapped$fold0$split`: zero list-builder calls, zero `osp_alloc` in
       any loop block, allocating the `Tally` record once on loop exit.
-   3. Universal `∀` execution theorems over arbitrary 64-bit list elements and
-      thresholds, plus boundary witnesses for both kept and dropped elements.
+   3. Runs on SHORT LISTS ONLY: no theorem covers a list of more than two elements.
+      `sumFiltered`, `sumChain` and `countFiltered` are covered for every threshold only on
+      the empty list, and otherwise on chosen lists. `sumMapped` and the `Tally` split are
+      covered for every 64-bit element of a list of one or two.
    4. `main()` exercises every fused function and returns 55 with zero live heap
       blocks.
-   5. Universal ownership-ledger soundness for all 8 emitted functions. -/
+
+   WHAT THIS IS ABOUT: the IR the compiler emits for the programs named above. Not the compiler on other programs,
+   and not the machine code LLVM makes of that IR.
+
+   ASSUMED, NOT PROVED: each runtime call in that IR (`osp_alloc`, `osp_mem_boot`, `osp_prof_boot`, `osp_release`,
+   `osp_retain`, `osprey_list_append_take`, `osprey_list_empty`, `osprey_list_length`, `osprey_list_read_chunk`)
+   does what `LlvmSubset` says it does (`LlvmSubset/Runtime.lean` and the files beside it).
+   `_test_gate_runtime-table` tests that description against the C runtime on scripted calls, and is not known to
+   cover every call listed here. No theorem ties the description to the runtime. THE DESCRIPTION IS KNOWN TO BE WRONG in places: it says an allocation always succeeds, and the real `osp_alloc` returns NULL when memory runs out or the size is over 4294967295, after which this IR writes through address 0. So nothing here holds for a run in which an allocation fails.
+
+   TRUSTED, NOT PROVED: `LlvmSubset`, the Lean description of what each LLVM instruction does (`_test_gate_llvm-table`
+   tests it against LLVM's constant folder), and `ir_lean`, the translator from IR to Lean. -/
 import LlvmSubset
 import EmittedListFusionMod
 
@@ -22,9 +40,6 @@ open LlvmSubset
 /-- Initial heap holding one scalar list `xs` at allocation 0 (`rc = 1`). -/
 def oneList (xs : List Val) : St :=
   St.empty.allocated true 0 0 [] (.list xs false false)
-
-theorem oneList_good (xs : List Val) : Good (oneList xs) :=
-  allocBlk_preserves true 0 0 [] (.list xs false false) St.empty 0 _ rfl St.empty_good
 
 private def add64 (x y : Int) : Int := wrap 64 (signedAddFast 65 x y)
 private def mul64 (x y : Int) : Int := wrap 64 (x * y)
@@ -114,33 +129,39 @@ def loopsFreeOfAux (f : Func) (exts : List Ext) (idx : Nat) : List Block → Boo
 def loopsFreeOf (f : Func) (exts : List Ext) : Bool :=
   loopsFreeOfAux f exts 0 f.blocks
 
+/-- What `check` says of function `idx` of the module, by name: a number would move with every function added before it. -/
+def ofFunction (idx : Nat) (check : Func → Bool) : Option Bool :=
+  (EmittedListFusionMod.module.funcs[idx]?).map check
+
 /-- None of the 4 scalar fused functions allocates heap memory or touches a list
     builder anywhere in its emitted LLVM IR. -/
 theorem scalar_fusions_zero_alloc_and_builder :
-    funcFreeOf EmittedListFusionMod.fn0 allocAndBuilderExts = true ∧
-    funcFreeOf EmittedListFusionMod.fn1 allocAndBuilderExts = true ∧
-    funcFreeOf EmittedListFusionMod.fn2 allocAndBuilderExts = true ∧
-    funcFreeOf EmittedListFusionMod.fn3 allocAndBuilderExts = true := by
+    ofFunction EmittedListFusionMod.«sumFiltered» (funcFreeOf · allocAndBuilderExts) = some true ∧
+    ofFunction EmittedListFusionMod.«sumMapped» (funcFreeOf · allocAndBuilderExts) = some true ∧
+    ofFunction EmittedListFusionMod.«sumChain» (funcFreeOf · allocAndBuilderExts) = some true ∧
+    ofFunction EmittedListFusionMod.«countFiltered» (funcFreeOf · allocAndBuilderExts) = some true := by
   refine ⟨?_, ?_, ?_, ?_⟩ <;> kernel_rfl
 
 /-- `tallyMapped`, `tallyMapped$fold0`, and `tallyMapped$fold0$split` never
     build an intermediate list, and `tallyMapped$fold0$split` never allocates
     inside any loop block. -/
 theorem tally_fusion_zero_builder_and_loop_alloc :
-    funcFreeOf EmittedListFusionMod.fn4 listBuilderExts = true ∧
-    funcFreeOf EmittedListFusionMod.fn5 listBuilderExts = true ∧
-    funcFreeOf EmittedListFusionMod.fn6 listBuilderExts = true ∧
-    loopsFreeOf EmittedListFusionMod.fn6 [.osp_alloc, .osp_alloc_tagged] = true := by
+    ofFunction EmittedListFusionMod.«tallyMapped» (funcFreeOf · listBuilderExts) = some true ∧
+    ofFunction EmittedListFusionMod.«tallyMapped$fold0» (funcFreeOf · listBuilderExts) = some true ∧
+    ofFunction EmittedListFusionMod.«tallyMapped$fold0$split» (funcFreeOf · listBuilderExts) = some true ∧
+    ofFunction EmittedListFusionMod.«tallyMapped$fold0$split» (loopsFreeOf · [.osp_alloc, .osp_alloc_tagged]) = some true := by
   refine ⟨?_, ?_, ?_, ?_⟩ <;> kernel_rfl
 
 /-! ### 1. `sumFiltered` ([OPT-FOLD-FILTER-FUSION]) -/
 
+-- WEAK: it only repeats the code.
 /-- For EVERY 64-bit threshold `lo`: folding a filtered empty list returns 0 with 0 allocs. -/
 theorem sumFiltered_empty (lo : Int) :
     observeInt EmittedListFusionMod.«sumFiltered(ptr,i64)» (oneList []) [.ptr 0 0, .int lo] =
       .ok (.int 0, 0, [1]) := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Concrete keep/drop/boundary witnesses (`<= lo` dropped, `> lo` summed), 0 allocs. -/
 theorem sumFiltered_cases :
     observeInt EmittedListFusionMod.«sumFiltered(ptr,i64)»
@@ -151,6 +172,7 @@ theorem sumFiltered_cases :
 
 /-! ### 2. `sumMapped` ([OPT-FOLD-MAP-FUSION]) -/
 
+-- WEAK: it only repeats the code.
 theorem sumMapped_empty :
     observeInt EmittedListFusionMod.«sumMapped(ptr)» (oneList []) [.ptr 0 0] =
       .ok (.int 0, 0, [1]) := by
@@ -158,6 +180,7 @@ theorem sumMapped_empty :
 
 set_option maxRecDepth 32000 in
 set_option maxHeartbeats 4000000 in
+-- WEAK: it only checks picked inputs.
 /-- For EVERY 64-bit `p`, `q`: `sumMapped([p, q])` computes
     `(3*p + 1) + (3*q + 1)` (mod 2^64) in one pass with 0 heap allocations. -/
 theorem sumMapped_two (p q : Int) :
@@ -167,12 +190,14 @@ theorem sumMapped_two (p q : Int) :
 
 /-! ### 3. `sumChain` ([OPT-FOLD-MAP-FUSION] + [OPT-FOLD-FILTER-FUSION]) -/
 
+-- WEAK: it only repeats the code.
 /-- For EVERY 64-bit threshold `lo`: chained map+filter over empty list returns 0, 0 allocs. -/
 theorem sumChain_empty (lo : Int) :
     observeInt EmittedListFusionMod.«sumChain(ptr,i64)» (oneList []) [.ptr 0 0, .int lo] =
       .ok (.int 0, 0, [1]) := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Chained filter (`> 3`) then map (`* 2`) then sum over `[2, 5, 3, 6]` = `(5*2)+(6*2) = 22`, 0 allocs. -/
 theorem sumChain_cases :
     observeInt EmittedListFusionMod.«sumChain(ptr,i64)»
@@ -183,12 +208,14 @@ theorem sumChain_cases :
 
 /-! ### 4. `countFiltered` ([OPT-FILTER-LENGTH-FUSION]) -/
 
+-- WEAK: it only repeats the code.
 /-- For EVERY 64-bit threshold `lo`: counting a filtered empty list returns 0, 0 allocs. -/
 theorem countFiltered_empty (lo : Int) :
     observeInt EmittedListFusionMod.«countFiltered(ptr,i64)» (oneList []) [.ptr 0 0, .int lo] =
       .ok (.int 0, 0, [1]) := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Concrete keep/drop/boundary witnesses for `listLength(filterList(..))`, 0 allocs. -/
 theorem countFiltered_cases :
     observeInt EmittedListFusionMod.«countFiltered(ptr,i64)»
@@ -199,6 +226,7 @@ theorem countFiltered_cases :
 
 /-! ### 5. `tallyMapped` ([OPT-FOLD-MAP-FUSION] + [OPT-LOOP-RECORD-SPLIT]) -/
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY starting `h`, `s`: empty run builds the unchanged `Tally` once on exit. -/
 theorem tallyMappedSplit_empty (h s : Int) :
     observeTally EmittedListFusionMod.«tallyMapped$fold0$split(ptr,i64,i64,i64,i64)»
@@ -206,6 +234,7 @@ theorem tallyMappedSplit_empty (h s : Int) :
       .ok ⟨some (.int h), some (.int s), 1, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Concrete empty-run witness for fast cross-backend kernel replay (#805). -/
 theorem tallyMappedSplit_empty_concrete :
     observeTally EmittedListFusionMod.«tallyMapped$fold0$split(ptr,i64,i64,i64,i64)»
@@ -213,6 +242,7 @@ theorem tallyMappedSplit_empty_concrete :
       .ok ⟨some (.int 4), some (.int 9), 1, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- For EVERY 64-bit `p`: `tallyMapped$fold0$split([p])` computes
     `hits = 1, sum = 2*p` with exactly 1 allocation (the exit record). -/
 theorem tallyMappedSplit_one (p : Int) :
@@ -221,6 +251,7 @@ theorem tallyMappedSplit_one (p : Int) :
       .ok ⟨some (.int 1), some (.int (add64 0 (mul64 p 2))), 1, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Concrete one-element witness for fast cross-backend kernel replay (#805). -/
 theorem tallyMappedSplit_one_concrete :
     observeTally EmittedListFusionMod.«tallyMapped$fold0$split(ptr,i64,i64,i64,i64)»
@@ -228,6 +259,7 @@ theorem tallyMappedSplit_one_concrete :
       .ok ⟨some (.int 1), some (.int 10), 1, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
 /-- Concrete two-element witness for `tallyMapped$fold0$split([3, 7])` = `Tally { 2, 20 }`, 1 alloc. -/
 theorem tallyMappedSplit_two_concrete :
     observeTally EmittedListFusionMod.«tallyMapped$fold0$split(ptr,i64,i64,i64,i64)»
@@ -237,6 +269,7 @@ theorem tallyMappedSplit_two_concrete :
 
 set_option maxRecDepth 32000 in
 set_option maxHeartbeats 4000000 in
+-- WEAK: it only checks picked inputs.
 /-- For EVERY 64-bit `p`, `q`: `tallyMapped$fold0$split([p, q])` computes
     `hits = 2, sum = (2*p) + (2*q)` with exactly 1 allocation (the exit record).
     Verified by Lean's kernel on every run and mutant check. -/
@@ -246,6 +279,19 @@ theorem tallyMappedSplit_two (p q : Int) :
       .ok ⟨some (.int 2), some (.int (add64 (add64 0 (mul64 p 2)) (mul64 q 2))), 1, [1, 1]⟩ := by
   kernel_rfl
 
+-- WEAK: it only checks picked inputs.
+/-- `tallyMapped$fold0` reads `hits` and `sum` out of the seed record and folds
+    from them: `[3, 7]` from `Tally { 4, 9 }` is `Tally { 6, 29 }`. The seed is
+    left for its owner to free. -/
+theorem tallyMappedFold_from_seed :
+    observeTally EmittedListFusionMod.«tallyMapped$fold0(ptr,i64,i64,ptr)»
+        ((oneList [.int 3, .int 7]).allocated true 24 0
+          [(0, .int 0), (8, .int 4), (16, .int 9)] .raw)
+        [.ptr 0 0, .int 0, .int 2, .ptr 1 0] =
+      .ok ⟨some (.int 6), some (.int 29), 1, [1, 1, 1]⟩ := by
+  kernel_rfl
+
+-- WEAK: it only checks picked inputs.
 /-- `tallyMapped([2, 5])` returns `Tally { hits: 2, sum: 14 }` with 2 allocations
     (seed + exit record; seed freed before return). -/
 theorem tallyMapped_two :
@@ -262,69 +308,5 @@ theorem main_runs_clean :
     (runFn EmittedListFusionMod.module 128 EmittedListFusionMod.«main()» [] St.empty).map
         (fun (v, s) => (v, liveRcs s)) = .ok (.int 55, []) := by
   kernel_rfl
-
-/-! ### 7. Universal ownership-ledger soundness for all 8 emitted functions -/
-
-theorem sumFiltered_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedListFusionMod.module fuel EmittedListFusionMod.«sumFiltered(ptr,i64)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedListFusionMod.module fuel EmittedListFusionMod.«sumFiltered(ptr,i64)»
-    args start r v valid done
-
-theorem sumMapped_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedListFusionMod.module fuel EmittedListFusionMod.«sumMapped(ptr)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedListFusionMod.module fuel EmittedListFusionMod.«sumMapped(ptr)»
-    args start r v valid done
-
-theorem sumChain_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedListFusionMod.module fuel EmittedListFusionMod.«sumChain(ptr,i64)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedListFusionMod.module fuel EmittedListFusionMod.«sumChain(ptr,i64)»
-    args start r v valid done
-
-theorem countFiltered_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedListFusionMod.module fuel EmittedListFusionMod.«countFiltered(ptr,i64)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedListFusionMod.module fuel EmittedListFusionMod.«countFiltered(ptr,i64)»
-    args start r v valid done
-
-theorem tallyMapped_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedListFusionMod.module fuel EmittedListFusionMod.«tallyMapped(ptr)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedListFusionMod.module fuel EmittedListFusionMod.«tallyMapped(ptr)»
-    args start r v valid done
-
-theorem tallyMappedFold_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedListFusionMod.module fuel EmittedListFusionMod.«tallyMapped$fold0(ptr,i64,i64,ptr)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedListFusionMod.module fuel EmittedListFusionMod.«tallyMapped$fold0(ptr,i64,i64,ptr)»
-    args start r v valid done
-
-theorem tallyMappedSplit_ledger (start : St) (valid : Good start) (fuel : Nat) (args : List Val)
-    (r : St) (v : Val)
-    (done : runFn EmittedListFusionMod.module fuel EmittedListFusionMod.«tallyMapped$fold0$split(ptr,i64,i64,i64,i64)»
-        args start = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedListFusionMod.module fuel EmittedListFusionMod.«tallyMapped$fold0$split(ptr,i64,i64,i64,i64)»
-    args start r v valid done
-
-theorem main_ledger (r : St) (v : Val)
-    (done : runFn EmittedListFusionMod.module 128 EmittedListFusionMod.«main()» [] St.empty = .ok (v, r)) :
-    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
-  run_follows_ledger EmittedListFusionMod.module 128 EmittedListFusionMod.«main()»
-    [] St.empty r v St.empty_good done
 
 end EmittedListFusion

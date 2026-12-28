@@ -314,7 +314,7 @@ pub(crate) fn infer_annotation_trial(
     program: &Program,
     probe: Option<(&str, &crate::ty::Type)>,
 ) -> Result<Option<(crate::info::ProgramTypes, bool)>, Vec<TypeError>> {
-    let program = osprey_ast::contextual_records::elaborate(program);
+    let program = crate::staging::elaborate(program);
     let program = crate::prelude::with_prelude(&program);
     let mut checker = Checker::new();
     checker.expression_types = None;
@@ -336,7 +336,7 @@ fn infer_checked_with_rejection(
     program: &Program,
     reject_invalid: bool,
 ) -> Result<crate::info::ProgramTypes, Vec<TypeError>> {
-    let program = osprey_ast::contextual_records::elaborate(program);
+    let program = crate::staging::elaborate(program);
     let program = crate::prelude::with_prelude(&program);
     let checker = checked_program_with(&program, false, reject_invalid);
     if checker.errors.is_empty() {
@@ -442,6 +442,9 @@ pub(super) fn finish_data_contracts(checker: &mut Checker, program: &Program) {
     checker.validate_discards();
     checker.validate_extern_signatures(program);
     checker.errors.extend(crate::init_order::check(program));
+    // First, because what else is wrong with such a declaration follows from it.
+    let repeats = crate::repeated_names::check(program);
+    drop(checker.errors.splice(0..0, repeats));
 }
 
 #[cfg(test)]

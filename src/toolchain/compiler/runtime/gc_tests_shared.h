@@ -5,6 +5,8 @@
 #define OSPREY_GC_TESTS_SHARED_H
 
 #include "memory_hooks.h"
+#include <sys/wait.h>
+#include <unistd.h>
 #include <assert.h>
 #include <pthread.h>
 #include <sched.h>
@@ -25,6 +27,7 @@ size_t osp_gc_live_objects(void);
 size_t osp_gc_collections(void);
 size_t osp_gc_table_capacity(void);
 size_t osp_gc_pages(void);
+size_t osp_gc_page_probes(void);
 size_t osp_gc_slow_allocs(void);
 
 extern _Atomic long g_checks;
@@ -98,6 +101,7 @@ void t_string_is_a_leaf(void);
 void t_hooks_inert(void);
 void t_libc_shape_tables(void);
 void t_string_length_table(void);
+void t_compiled_refusal_stops(void);
 void t_live_count_exact(void);
 void t_layout_allocation_matches_set_layout(void);
 void t_all_small_classes_and_offsets(void);
@@ -107,5 +111,7 @@ void gc_test_child_prints(const char *self, const char *setup, const char *flag,
 void pages_off_child(void);
 void mark_stack_refused_child(void);
 void t_size_class_pages(const char *self);
+void t_budget_grows_with_garbage(void);
+void t_pages_stay_spread(void);
 
 #endif

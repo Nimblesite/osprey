@@ -10,7 +10,7 @@ fn cursor_resets(text: &str) -> Vec<usize> {
         .windows(7)
         .filter(|w| {
             w.first().is_some_and(|line| {
-                line.contains("getelementptr { i64, i64, i64* }, ")
+                line.contains("getelementptr { i64, i64, i64*, i64 }, ")
                     && line.ends_with("i32 0, i32 2")
             })
         })
@@ -58,7 +58,7 @@ fn a_loop_keeps_a_cursor_only_for_a_list_defined_before_it() {
         let text = body(name);
         assert_calls(&text, "@osprey_list_read_chunk(", chunks);
         assert_calls(&text, "@osprey_list_try_get(", plain);
-        assert_calls(&text, "alloca { i64, i64, i64* }", allocas);
+        assert_calls(&text, "alloca { i64, i64, i64*, i64 }", allocas);
         assert_eq!(cursor_resets(&text).len(), resets, "{text}");
     }
     // `xs` lasts for both loops, so it is emptied once, before the outer one; `row`
@@ -150,7 +150,7 @@ fn loop_list_get_uses_non_escaping_scalar_cursor_slots() {
         .next()
         .unwrap_or_default();
     assert!(
-        !before_miss.contains("getelementptr { i64, i64, i64* }"),
+        !before_miss.contains("getelementptr { i64, i64, i64*, i64 }"),
         "hot path still reads escaping cursor struct:\n{before_miss}"
     );
 }

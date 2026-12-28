@@ -1,0 +1,10 @@
+// osprey: flavor=dart
+// [TYPE-NAMES-ONCE]: one field name with two types let a number be read as a pointer.
+class Point {
+  final String a;
+  final int a;
+  Point(this.a);
+}
+void main() {
+  print(Point(4096).a);
+}

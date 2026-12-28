@@ -102,6 +102,80 @@ fn one_diagnostic(source: &str, message: &str, at: (u32, u32)) {
     assert_eq!(actual, [(message, at)], "{source}");
 }
 
+/// [FLAVOR-PYTHON-FAMILY-TEST] Each question is the type arm Default writes, its
+/// value is written once, and a form with no answer is refused where it stands.
+#[test]
+fn family_questions_are_type_arms() {
+    use osprey_syntax::{parse_program_with_flavor, Flavor};
+    let [held, tested] = ["held", "tested"].map(|role| osprey_ast::generated_name(role, 0));
+    for (question, family) in [
+        ("isinstance(f(1), list)", "List"),
+        ("isinstance(f(1), dict)", "Map"),
+        ("callable(f(1))", "Function"),
+        ("callable(  # why\n    f(1),\n)", "Function"),
+    ] {
+        let default = format!(
+            "let a = {{\n    let heldName: any = f(1)\n    match heldName {{\n        testedName: {family} => true\n        _ => false\n    }}\n}}\n"
+        );
+        let expected = parse_program_with_flavor(&default, Flavor::Default);
+        assert!(expected.errors.is_empty(), "{:?}", expected.errors);
+        let actual = parse(&format!("a = {question}\n"));
+        assert!(actual.errors.is_empty(), "{question}: {:?}", actual.errors);
+        let expected = osprey_ast::canonical::without_positions(&expected.program)
+            .replace("heldName", &held)
+            .replace("testedName", &tested);
+        let actual = osprey_ast::canonical::without_positions(&actual.program);
+        assert_eq!(actual, expected, "{question}");
+    }
+}
+
+#[test]
+fn a_family_question_without_an_answer_is_refused() {
+    const FORM: &str = "`isinstance` can only ask about `list` or `dict` here. Pass a value and one of those two names.";
+    const ONE: &str = "`callable` needs exactly one argument. Pass one.";
+    const TAKEN: &str =
+        "`callable` cannot tell functions from this program's own `Function`. Rename `Function`.";
+    for (source, message, at) in [
+        ("a = isinstance(1, int)\n", FORM, (1, 18)),
+        ("a = isinstance(1, (list, dict))\n", FORM, (1, 18)),
+        ("a = isinstance(1, list[int])\n", FORM, (1, 18)),
+        ("a = isinstance(1, kind=list)\n", FORM, (1, 18)),
+        ("a = isinstance(1)\n", FORM, (1, 4)),
+        ("a = isinstance(1, list, dict)\n", FORM, (1, 4)),
+        (
+            "def f(list):\n    return isinstance(1, list)\n",
+            FORM,
+            (2, 25),
+        ),
+        ("a = callable()\n", ONE, (1, 4)),
+        ("a = callable(1, 2)\n", ONE, (1, 4)),
+        (
+            "a = callable(1)\n\n\nclass Function:\n    x: int\n",
+            TAKEN,
+            (1, 4),
+        ),
+        (
+            "class Function:\n    x: int\n\n\na = callable(1)\n",
+            TAKEN,
+            (5, 4),
+        ),
+        (
+            "def callable(x):\n    return x\n",
+            "`callable` is a reserved Osprey intrinsic",
+            (1, 4),
+        ),
+        (
+            "def f(isinstance):\n    return 1\n",
+            "`isinstance` is a reserved Osprey intrinsic",
+            (1, 6),
+        ),
+    ] {
+        one_diagnostic(source, message, at);
+    }
+    let kept = parse("class Function:\n    x: int\n\n\na = isinstance(1, list)\n");
+    assert!(kept.errors.is_empty(), "{:?}", kept.errors);
+}
+
 /// PEP 484/526/585/591/695 spellings share the ordinary Osprey contracts.
 #[test]
 fn typed_declarations_match_default_and_ml_contracts() {

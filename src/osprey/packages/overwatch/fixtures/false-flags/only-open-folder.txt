@@ -1,0 +1,50 @@
+A list with one item is a case of its own, not a shortcut for a test.
+
+clean folders.ts folderFor
+    picks the only open folder; its tests cover none, one and two
+
+=== folders.ts
+// The workspace folder a launch belongs to. Several open folders with no named file are
+// ambiguous, so the caller must warn: silently borrowing the first folder is the bug.
+export interface Folder {
+  readonly name: string;
+  readonly root: string;
+}
+
+export interface Workspace {
+  readonly folders: readonly Folder[];
+  owner(file: string): Folder | undefined;
+}
+
+/** The workspace folder owning `file`, else the single open folder. */
+export function folderFor(workspace: Workspace, file: string | undefined): Folder | undefined {
+  if (file !== undefined) {
+    const owner = workspace.owner(file);
+    if (owner !== undefined) return owner;
+    // A document outside every folder must NOT silently borrow folder[0].
+    return undefined;
+  }
+  const folders = workspace.folders;
+  return folders.length === 1 ? folders[0] : undefined;
+}
+=== folders.test.ts
+import * as assert from 'node:assert';
+import { folderFor, type Folder, type Workspace } from './folders';
+
+function workspaceOf(...folders: Folder[]): Workspace {
+  return { folders, owner: (file) => folders.find((folder) => file.startsWith(folder.root)) };
+}
+
+const app: Folder = { name: 'app', root: '/work/app' };
+const lib: Folder = { name: 'lib', root: '/work/lib' };
+
+test('a named file resolves to its own folder, never to the first one', () => {
+  assert.strictEqual(folderFor(workspaceOf(app, lib), '/work/lib/a.cs'), lib);
+  assert.strictEqual(folderFor(workspaceOf(app, lib), '/elsewhere/a.cs'), undefined);
+});
+
+test('no file resolves only when exactly one folder is open', () => {
+  assert.strictEqual(folderFor(workspaceOf(app), undefined), app);
+  assert.strictEqual(folderFor(workspaceOf(), undefined), undefined);
+  assert.strictEqual(folderFor(workspaceOf(app, lib), undefined), undefined, 'two folders are ambiguous');
+});

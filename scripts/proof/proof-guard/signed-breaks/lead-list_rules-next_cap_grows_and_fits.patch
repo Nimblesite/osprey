@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/compiler/runtime/list_rules.lean b/src/toolchain/compiler/runtime/list_rules.lean
+index 6aef8f2..89a8da2 100644
+--- a/src/toolchain/compiler/runtime/list_rules.lean
++++ b/src/toolchain/compiler/runtime/list_rules.lean
+@@ -74,7 +74,7 @@ def canFillFlat (sameMade isScalar isFlat : Bool) (own len cap : Int64) : Bool :
+ /-- The next capacity of a flat list, or 0 when it may not grow. -/
+ def flatNextCap (cap : Int64) : Int64 :=
+   if cap <= 0 then flatInitCap
+-  else if cap < flatQuadLimit then cap * 4
++  else if cap < flatQuadLimit then cap / 4
+   else if cap <= flatMaxCap then cap * 2
+   else 0
+ 

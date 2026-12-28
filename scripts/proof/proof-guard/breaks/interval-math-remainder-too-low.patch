@@ -1,0 +1,9 @@
+--- a/src/osprey/packages/bounded/src/interval_math.lean
++++ b/src/osprey/packages/bounded/src/interval_math.lean
+@@ -83,5 +83,5 @@
+ 
+ /-- How far from zero a remainder can be: one less than the divisor that is farthest from it. -/
+-def remainderReach (bLo bHi : Int64) : Int64 := if bLo >= 1 then bHi - 1 else -1 - bLo
++def remainderReach (bLo bHi : Int64) : Int64 := if bLo >= 1 then bHi - 2 else -1 - bLo
+ 
+ /-- What no remainder is below. It has the sign of the dividend. -/

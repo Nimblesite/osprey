@@ -1,4 +1,4 @@
-// Windows runtime suite executed in CI (`make _test_windows_runtime CC=gcc`):
+// Windows runtime suite executed in CI (`make _test_windows_runtime`):
 // exercises every shell-free path/host builtin (#519), `runArgv` with Win32
 // CommandLineToArgvW quoting (#519), and OpenSSL loading the Windows system
 // ROOT certificate store without MSYS2 CA files (#492).
@@ -116,7 +116,7 @@ static void t_windows_heap_ceiling(void) {
   size_t expected = (size_t)(mem.ullTotalPhys / 2);
   size_t limit = osp_win_heap_limit();
   assert(limit == expected && limit < SIZE_MAX);
-  assert(osp_alloc_tagged((int64_t)(limit + 4096), OSP_MEM_RAW) == NULL);
+  assert(osp_try_alloc_tagged((int64_t)(limit + 4096), OSP_MEM_RAW) == NULL);
 }
 
 static int win_bind_loopback(int port, int use_listener_opt) {

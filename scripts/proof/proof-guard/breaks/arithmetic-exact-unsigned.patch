@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-codegen/src/arithmetic/checked.rs
++++ b/src/toolchain/crates/osprey-codegen/src/arithmetic/checked.rs
+@@ -146,5 +146,5 @@
+     let left = as_num(cg, left, n)?;
+     let right = as_num(cg, right, n)?;
+-    let function = if n.is_signed() {
++    let function = if n.bits > 0 {
+         checked_math::REM_SIGNED
+     } else {

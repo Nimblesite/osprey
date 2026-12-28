@@ -7,7 +7,7 @@ permalink: /docs/memory/
 tags: [memory, memory-safety, garbage-collection, arc, ownership]
 ---
 
-Osprey is a memory safe language. You never allocate or free memory by hand, so a program can't free a value twice, read memory after it is freed (use after free) or run past the end of a buffer. The compiler and runtime reclaim memory for you.
+Osprey is a memory safe language. You never allocate or free memory by hand. The language is designed so that a program can't free a value twice, read memory after it is freed (use after free) or run past the end of a buffer. The compiler and runtime reclaim memory for you.
 
 How they reclaim it is your choice. Pick one of three memory models with a single flag; your code stays the same:
 
@@ -15,7 +15,7 @@ How they reclaim it is your choice. Pick one of three memory models with a singl
 | --- | --- | --- | --- |
 | Tracing garbage collection | `--memory=gc` | Finds unreachable values in batches and frees them | You want the simplest start and high throughput |
 | Perceus reference counting (ARC) | `--memory=arc` | Frees each value the moment its last owner is done with it | You want steady timing with no collection pauses |
-| Compile-time ownership | `--memory=ownership` | Proves at compile time that each value has exactly one owner | You want the compiler to prove where every value is freed |
+| Compile-time ownership | `--memory=ownership` | Works out at compile time that each value has exactly one owner, and refuses a program where it can't | You want the compiler to decide where every value is freed |
 
 ## One program, three memory models
 
@@ -113,15 +113,13 @@ ownership: `base` needs a second owner in `main`: a new version of the collectio
 
 The same program runs under GC and ARC and prints `[0, 1, 4, 4] [0, 1, 4, 5]`. Ownership is the strictest model: it accepts fewer programs, and in return every free is decided before the program runs.
 
-## What is formally verified
+## How memory safety is checked
 
-Osprey's proof kernel checks parts of the compiled memory code itself, not just tests of it. No memory model is fully proved. What is proved today:
+By tests. Nothing in this section is [formally proven](/docs/proofs/formal-verification/#where-osprey-stands-today): not the garbage collector, not ARC, not ownership and not the borrow checker.
 
-- **ARC:** the runtime's retain, release and drop functions are proved from their compiled code at chosen reference counts, such as the first share and the last release. So is the compiler's own ARC output for a set of test functions, some for every input and some on chosen inputs: each run ends with every value counted once, and releasing its result leaves no memory behind.
-- **Ownership:** the runtime's take, share and drop functions are proved from their compiled code at chosen reference counts, along with the ownership code the compiler emits for selected functions, and the cleanup that `try` and `finally` emit.
-- **GC:** the compiler's output for `try` and `finally` cleanup and for fiber deadline checks is proved under the garbage collector.
-
-Each proof is replayed by kernels built for GC, ARC and WebAssembly, and deliberately broken copies of the code must fail it. See [proofs](/docs/proofs/) for how a proof checks compiled code.
+- The test programs run under each memory model. Under ARC and ownership, each must finish with no memory left alive.
+- Many of the C runtime's suites also run under AddressSanitizer, which stops a run that reads freed memory or runs past the end of a buffer.
+- Programs that break the ownership rules must be refused by the compiler.
 
 ## What memory management doesn't cover
 

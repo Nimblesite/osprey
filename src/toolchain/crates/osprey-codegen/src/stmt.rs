@@ -24,7 +24,12 @@ pub(crate) fn gen_local_stmt(cg: &mut Codegen, stmt: &Stmt) -> Result<()> {
     crate::arc::push_frame(cg, crate::arc::FrameKind::Statement);
     crate::arc::note_rebound(cg, stmt);
     cg.ownership.at(stmt_position(stmt));
-    let lowered = gen_stmt_kind(cg, stmt);
+    // A statement's value is discarded, so a `match` used purely for its side
+    // effects is allowed arms of differing LLVM type: there is no `phi` to
+    // type. Everywhere else that disagreement is a hard error
+    // ([`crate::pattern::finish_phi`]). A binding uses the value it is given.
+    let discarded = matches!(stmt, Stmt::Expr { .. });
+    let lowered = cg.discarding(discarded, |cg| gen_stmt_kind(cg, stmt));
     crate::arc::pop_frame(cg);
     lowered
 }
@@ -68,6 +73,17 @@ fn gen_stmt_kind(cg: &mut Codegen, stmt: &Stmt) -> Result<()> {
                 "quarantined assignment to value-captured handler state `{name}`: shared cell identity is missing"
             )))
         }
+        // The checker files a binding's type under its position. Without one
+        // the written type would be lost and an `any` stored unboxed, to be
+        // read back as a pointer [TYPE-ANY].
+        Stmt::Let {
+            name,
+            ty: Some(ty),
+            position: None,
+            ..
+        } if osprey_types::mentions_any(ty) => Err(CodegenError::unsupported(format!(
+            "the binding `{name}` of a type with `any` in it, which has no source position"
+        ))),
         // Bindings preserve their inferred representation. A Result can never
         // be silently reduced to its payload at an assignment boundary.
         Stmt::Let {
@@ -88,18 +104,9 @@ fn gen_stmt_kind(cg: &mut Codegen, stmt: &Stmt) -> Result<()> {
         } => with_stmt_debug(cg, *position, |cg| {
             gen_bind(cg, name, value, *position, false)
         }),
-        // A statement's value is discarded, so a `match` used purely for its
-        // side effects is allowed arms of differing LLVM type — there is no
-        // `phi` to type. Everywhere else that disagreement is a hard error
-        // ([`crate::pattern::finish_phi`]).
         Stmt::Expr {
             value, position, ..
-        } => with_stmt_debug(cg, *position, |cg| {
-            let outer = std::mem::replace(&mut cg.value_discarded, true);
-            let generated = gen_expr(cg, value);
-            cg.value_discarded = outer;
-            generated.map(|_| ())
-        }),
+        } => with_stmt_debug(cg, *position, |cg| gen_expr(cg, value).map(drop)),
         _ => Err(CodegenError::unsupported("statement in block/main")),
     }
 }

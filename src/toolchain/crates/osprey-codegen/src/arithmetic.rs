@@ -6,14 +6,17 @@ use crate::error::Result;
 use crate::llty::{LType, Value};
 use osprey_types::numeric::Numeric;
 
+mod checked;
 mod math;
 mod unary;
-pub(crate) mod wasm_mul;
+mod wide;
+pub(crate) use checked::{int_division, wrapped_and_fault};
 pub(crate) use math::{
     binary_float_function, bit_not, bitwise, float_bits_view, float_to_int,
     is_binary_float_function, is_float_bits_builtin, is_word_builtin,
 };
 pub(crate) use unary::{float_function, is_float_function};
+pub(crate) use wide::include_wide_product;
 
 /// The numeric type a two-operand operation runs at: a sized operand's own
 /// type first, else `float` when either operand is a float, else `int`. The
@@ -79,7 +82,7 @@ pub(crate) fn float_op(
 
 pub(crate) fn binary(cg: &mut Codegen, stem: &str, left: Value, right: Value) -> Result<Value> {
     let numeric = operand_numeric(&left, &right);
-    let (wrapped, bad) = crate::expr::emit_overflow_arith(cg, stem, numeric, left, right)?;
+    let (wrapped, bad) = wrapped_and_fault(cg, stem, numeric, left, right)?;
     guard(cg, &bad, "overflow")?;
     Ok(Value::new(cg.emit_reg(wrapped), LType::Num(numeric)))
 }
@@ -96,18 +99,6 @@ fn guard(cg: &mut Codegen, bad: &str, operation: &str) -> Result<()> {
     crate::effects::gen_arithmetic_request(cg, operation)?;
     cg.start_block(&healthy);
     Ok(())
-}
-
-/// Implements [FLOAT-IEEE-RESULTS]: ordered zero guard, then strict IEEE IR.
-/// The guard and the operation run at the operands' compute type — `float32`
-/// natively, `float16` in binary32 — and an integer `/` computes in `double`,
-/// as it always has.
-fn is_nonzero_int_literal(operand: &str) -> bool {
-    operand.parse::<i128>().is_ok_and(|value| value != 0)
-}
-
-fn is_not_neg_one_int_literal(operand: &str) -> bool {
-    operand.parse::<i128>().is_ok_and(|value| value != -1)
 }
 
 fn parse_float_literal(operand: &str) -> Option<f64> {
@@ -131,6 +122,10 @@ fn float_compute_operand(cg: &mut Codegen, value: Value, target: Numeric) -> Res
     as_num(cg, value, compute)
 }
 
+/// Implements [FLOAT-IEEE-RESULTS]: ordered zero guard, then strict IEEE IR.
+/// The guard and the operation run at the operands' compute type — `float32`
+/// natively, `float16` in binary32 — and an integer `/` computes in `double`,
+/// as it always has.
 pub(crate) fn division(cg: &mut Codegen, op: &str, left: Value, right: Value) -> Result<Value> {
     let sized = operand_numeric(&left, &right);
     let n = if sized.is_float() {
@@ -156,70 +151,12 @@ pub(crate) fn division(cg: &mut Codegen, op: &str, left: Value, right: Value) ->
     float_op(cg, inst, n, l, r)
 }
 
-/// The zero test and, for a signed type, the minimum-over-minus-one test: the
-/// two inputs `sdiv` and `srem` fault on. An unsigned division has only the first.
-fn division_guards(
-    cg: &mut Codegen,
-    n: Numeric,
-    left: &Value,
-    right: &Value,
-) -> (Option<String>, Option<String>) {
-    let ty = n.llvm();
-    let zero = (!is_nonzero_int_literal(&right.operand))
-        .then(|| cg.emit_reg(format!("icmp eq {ty} {}, 0", right.operand)));
-    let overflow = (n.is_signed() && !is_not_neg_one_int_literal(&right.operand)).then(|| {
-        let minimum = n.range().map_or(0, |(low, _)| low);
-        let least = cg.emit_reg(format!("icmp eq {ty} {}, {minimum}", left.operand));
-        let negative_one = cg.emit_reg(format!("icmp eq {ty} {}, -1", right.operand));
-        cg.emit_reg(format!("and i1 {least}, {negative_one}"))
-    });
-    (zero, overflow)
-}
-
 pub(crate) fn remainder(cg: &mut Codegen, left: Value, right: Value) -> Result<Value> {
-    if operand_numeric(&left, &right).is_float() {
+    let n = operand_numeric(&left, &right);
+    if n.is_float() {
         return division(cg, "%", left, right);
     }
-    let n = operand_numeric(&left, &right);
-    let left = as_num(cg, left, n)?;
-    let right = as_num(cg, right, n)?;
-    let (zero, overflow) = division_guards(cg, n, &left, &right);
-    let ty = n.llvm();
-    let divisor = match overflow {
-        Some(overflow) => cg.emit_reg(format!(
-            "select i1 {overflow}, {ty} 1, {ty} {}",
-            right.operand
-        )),
-        None => right.operand.clone(),
-    };
-    let instruction = if n.is_signed() { "srem" } else { "urem" };
-    if let Some(zero) = zero {
-        guard(cg, &zero, "remainderByZero")?;
-    }
-    Ok(Value::new(
-        cg.emit_reg(format!("{instruction} {ty} {}, {divisor}", left.operand)),
-        LType::Num(n),
-    ))
-}
-
-pub(crate) fn int_division(cg: &mut Codegen, left: Value, right: Value) -> Result<Value> {
-    let n = operand_numeric(&left, &right);
-    let left = as_num(cg, left, n)?;
-    let right = as_num(cg, right, n)?;
-    let (zero, bad) = division_guards(cg, n, &left, &right);
-    let instruction = if n.is_signed() { "sdiv" } else { "udiv" };
-    let ty = n.llvm();
-    if let Some(zero) = zero {
-        guard(cg, &zero, "divideByZero")?;
-    }
-    if let Some(bad) = bad {
-        guard(cg, &bad, "overflow")?;
-    }
-    let quotient = cg.emit_reg(format!(
-        "{instruction} {ty} {}, {}",
-        left.operand, right.operand
-    ));
-    Ok(Value::new(quotient, LType::Num(n)))
+    checked::int_remainder(cg, n, left, right)
 }
 
 /// The integer type of a one-operand operation.
@@ -229,7 +166,7 @@ fn single_numeric(value: &Value) -> Numeric {
 
 /// The wrapped bits and overflow flag for `0 - value` at `n`'s width.
 fn negate_checked(cg: &mut Codegen, n: Numeric, value: Value) -> Result<(String, String)> {
-    crate::expr::emit_overflow_arith(cg, "sub", n, Value::new("0", LType::Num(n)), value)
+    wrapped_and_fault(cg, "sub", n, Value::new("0", LType::Num(n)), value)
 }
 
 pub(crate) fn negation(cg: &mut Codegen, value: Value) -> Result<Value> {
@@ -317,7 +254,7 @@ pub(crate) fn total(cg: &mut Codegen, name: &str, left: Value, right: Value) -> 
     // Both wasm targets: the direct emitter has no `i128` either [WASM-TARGET-DIRECT].
     let wasm = matches!(cg.c_abi, crate::c_struct::CAbi::Wasm32);
     if wasm && ty == "i64" {
-        let saturated = wasm_mul::emit_sat_i64(cg, op, n, left, right)?;
+        let saturated = checked::saturated_word(cg, op, n, left, right)?;
         return Ok(Value::new(saturated, LType::Num(n)));
     }
     // wasm has no `i128`: a narrower operand's sum, difference or product fits `i64` exactly.

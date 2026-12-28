@@ -1,0 +1,305 @@
+// The state of the VS Code extension as signals, and what the editor shows of
+// it ([OVERWATCH-VSIX-SIGNALS]). TypeScript only hands events in and puts what
+// comes out on the screen.
+
+namespace overwatch_ext
+
+import overwatch_ui::Models
+import overwatch_ui::Words
+
+(** The extension draws nothing itself, so no action reaches it. *)
+type ExtAction =
+    Noop
+
+(** The open folder and the program that came with the extension. *)
+type ExtWorkspaceSig =
+    workspaceRoot : string
+    bundledBinary : string
+
+(** The editor's settings. `scan` holds those a scan is started with. *)
+type ExtSettingsSig =
+    binaryPath : string
+    lspEnabled : bool
+    scan : overwatch_ui::ModelSettings
+
+(** The last report, once there is one. *)
+type ExtReportSig =
+    hasReport : bool
+    report : overwatch_ui::ReportData
+
+(** Which functions are listed: `all`, `reported` or `undecided`. *)
+type ExtFilterSig =
+    filter : string
+
+(** Which finding commands without a target work on. *)
+type ExtSelectionSig =
+    selectedId : string
+
+(** Where the scan stands, and what it said last about how far it is. The answer
+    to an older `activeTicket` is dropped. *)
+type ExtLifecycleSig =
+    phase : string
+    progress : string
+    changedFile : string
+    errorMessage : string
+    activeTicket : int
+    revision : int
+
+(** The language server: `stopped`, `starting`, `running` or `error`. *)
+type ExtLspSig =
+    lspStatus : string
+
+(** Files changed on disk that no scan has read yet, up to two of them: more
+    would change nothing. *)
+type ExtWaitingSig =
+    waitingPaths : List<string>
+
+(** All signals, and the last drawing of each region. *)
+type ExtStore =
+    workspace : ExtWorkspaceSig
+    settings : ExtSettingsSig
+    report : ExtReportSig
+    filter : ExtFilterSig
+    selection : ExtSelectionSig
+    lifecycle : ExtLifecycleSig
+    lsp : ExtLspSig
+    waiting : ExtWaitingSig
+    frames : List<SignalFrame>
+
+(** Reads and compares the signals, and draws the four regions. *)
+module ExtSignals
+    LANGUAGES = ["osprey", "osprey-ml", "rust", "typescript", "typescriptreact", "javascript", "javascriptreact", "python", "dart", "go", "c", "cpp", "csharp", "fsharp", "php", "java", "swift", "kotlin"]
+
+    (** The state before the editor told anything. *)
+    export initial () =
+        base = ExtStore(
+        workspace = ExtWorkspaceSig(workspaceRoot = "", bundledBinary = "overwatch"),
+        settings = ExtSettingsSig(binaryPath = "", lspEnabled = true, scan = Models::defaultSettings ()),
+        report = ExtReportSig(hasReport = false, report = Models::emptyReport ()),
+        filter = ExtFilterSig(filter = "all"),
+        selection = ExtSelectionSig(selectedId = ""),
+        lifecycle = ExtLifecycleSig(phase = "idle", progress = "", changedFile = "", errorMessage = "", activeTicket = 0, revision = 0),
+        lsp = ExtLspSig(lspStatus = "stopped"),
+        waiting = ExtWaitingSig(waitingPaths = []),
+        frames = [])
+        refresh (base, base)
+
+    // --- Reading ---
+
+    (** The signals themselves, each read here and nowhere else. *)
+    export workspace () = perform Signal<ExtWorkspaceSig>.read ()
+    export settings () = perform Signal<ExtSettingsSig>.read ()
+    export report () = perform Signal<ExtReportSig>.read ()
+    export filter () = perform Signal<ExtFilterSig>.read ()
+    export selection () = perform Signal<ExtSelectionSig>.read ()
+    export lifecycle () = perform Signal<ExtLifecycleSig>.read ()
+    export lsp () = perform Signal<ExtLspSig>.read ()
+    export waiting () = perform Signal<ExtWaitingSig>.read ()
+
+    // --- What follows from the signals ---
+
+    (** The program to start: the one in the settings, or else the bundled one. *)
+    export effectiveBinary (w : ExtWorkspaceSig, s : ExtSettingsSig) = match trim s.binaryPath
+        "" => w.bundledBinary
+        chosen => chosen
+
+    (** The functions that the filter lists. *)
+    export listed () = Models::listed ((report ()).report, (filter ()).filter)
+
+    // --- The status bar ---
+
+    DASHBOARD = "overwatch.openDashboard"
+
+    (** The item in the status bar. It counts all findings, also those that the
+        filter hides. *)
+    export statusBarJson () =
+        lc = lifecycle ()
+        r = report ()
+        count = listLength r.report.findings
+        match lc.phase
+            "scanning" => status ("$(sync~spin) Overwatch", join (filterList (["Overwatch is scanning", lc.progress], \t => !isEmpty t), ". "), "none")
+            "error" => status ("$(error) Overwatch", "Overwatch failed: ${lc.errorMessage}", "error")
+            _ => match r.hasReport
+                false => status ("$(shield) Overwatch", "Overwatch has not scanned yet", "none")
+                true => match count
+                    0 => status ("$(shield) Overwatch", join (listPrepend (Words::elsewhere r.report.endings) (Words::nothing r.report), ", "), "none")
+                    _ => status ("$(warning) Overwatch: ${count}", "${Words::counted (count, "function", "functions")} reported", "warning")
+
+    status (text, tooltip, tone) =
+        JsonObject [
+        JsonMember "text" (JsonString text),
+        JsonMember "tooltip" (JsonString tooltip),
+        JsonMember "tone" (JsonString tone)
+        ]
+
+    // --- The two trees ---
+
+    // One row. `click` is a command and `id` what it is about.
+    type Row =
+        id : string
+        label : string
+        detail : string
+        tooltip : string
+        icon : string
+        tone : string
+        click : string
+
+    blank () = Row(id = "", label = "", detail = "", tooltip = "", icon = "", tone = "none", click = "")
+
+    rowJson (r : Row, kind) =
+        JsonObject [
+        JsonMember "id" (JsonString r.id),
+        JsonMember "label" (JsonString r.label),
+        JsonMember "description" (JsonString r.detail),
+        JsonMember "tooltip" (JsonString r.tooltip),
+        JsonMember "icon" (JsonString r.icon),
+        JsonMember "tone" (JsonString r.tone),
+        JsonMember "command" (JsonString r.click),
+        JsonMember "kind" (JsonString kind)
+        ]
+
+    (** The listed functions, or one row that says why there are none. *)
+    export findingsTreeJson () =
+        lc = lifecycle ()
+        r = report ()
+        b = blank ()
+        match lc.phase == "error"
+            true => JsonArray [rowJson (b(id = "error", label = "The scan failed", detail = lc.errorMessage, tooltip = lc.errorMessage, icon = "error", tone = "error", click = "overwatch.rescan"), "note")]
+            false => match r.hasReport
+                false => JsonArray [rowJson (firstScan lc, "note")]
+                true => match listed ()
+                    [] => JsonArray [rowJson (noneListed r.report, "note")]
+                    found => JsonArray (mapList (found, findingRow))
+
+    firstScan (lc : ExtLifecycleSig) =
+        b = blank ()
+        match lc.phase
+            "scanning" => b(id = "scanning", label = "Scanning…", detail = lc.progress, tooltip = lc.progress, icon = "sync~spin")
+            _ => b(id = "none", label = "Scan this folder", icon = "shield", click = "overwatch.rescan")
+
+    // Only a report is a clean one when somebody has decided about every function.
+    noneListed (rep : overwatch_ui::ReportData) =
+        b = blank ()
+        none = b(label = Words::nothing rep, click = DASHBOARD)
+        match Models::listed (rep, "all")
+            [] => match Models::isSettled rep
+                true => none(id = "clean", detail = Words::counted (rep.stats.codeUnits, "function checked", "functions checked"), icon = "pass-filled", tone = "good")
+                false => none(id = "waiting", detail = join (Words::elsewhere rep.endings, ", "), icon = "clock")
+            hidden => b(id = "hidden", label = "Nothing with this filter", detail = "${Words::counted (listLength hidden, "function", "functions")} without it", icon = "filter", click = "overwatch.filterSeverity")
+
+    findingRow (f : overwatch_ui::FindingItem) =
+        b = blank ()
+        row = b(id = f.id, label = f.symbol, detail = "${Words::severity f.severity} · ${f.path}:${f.startLine}", tooltip = f.hypothesis, click = "overwatch.openCode")
+        marked = match f.severity
+            "Undecided" => row(icon = "question")
+            _ => row(icon = "warning", tone = "error")
+        rowJson (marked, "finding")
+
+    (** What the last scan covered, and the parts that are running. *)
+    export engineTreeJson () =
+        s = settings ()
+        r = report ()
+        ls = lsp ()
+        st = r.report.stats
+        b = blank ()
+        covered = match r.hasReport
+            true => "${Words::counted (st.codeUnits, "function", "functions")}, ${Words::counted (st.testUnits, "test", "tests")}"
+            false => "not scanned yet"
+        again = match r.hasReport
+            true => "${st.added} new, ${st.updated} changed, ${st.unchanged} as before"
+            false => ""
+        rows = [
+        rowJson (b(id = "judge", label = "Judge", detail = judgeText (s, r), icon = "sparkle", click = "overwatch.pickJudge"), "note"),
+        rowJson (b(id = "covered", label = "Read", detail = covered, icon = "database"), "note"),
+        rowJson (b(id = "elsewhere", label = "Not reported", detail = join (Words::elsewhere r.report.endings, ", "), icon = "list-unordered"), "note"),
+        rowJson (b(id = "again", label = "Since the last scan", detail = again, icon = "history"), "note"),
+        rowJson (b(id = "lsp", label = "Language server", detail = ls.lspStatus, icon = "radio-tower"), "note"),
+        rowJson (b(id = "dashboard", label = "Open the dashboard", icon = "shield", click = DASHBOARD), "note")
+        ]
+        JsonArray (listConcat rows (gapRows r.report))
+
+    // A report knows who the judge was. The settings may leave that to the file
+    // in the folder.
+    judgeText (s : ExtSettingsSig, r : ExtReportSig) = match r.hasReport
+        true => Words::judgeName r.report.judge
+        false => match s.scan.judgeProvider
+            "" => "as in .overwatch.toml, or none"
+            provider => Words::judgeName provider
+
+    // What the report leaves out.
+    gapRows (rep : overwatch_ui::ReportData) =
+        b = blank ()
+        unread = match rep.skipped
+            [] => []
+            files => [rowJson (b(id = "unread", label = "Not readable", detail = Words::counted (listLength files, "file", "files"), tooltip = join (files, "\n\n"), icon = "warning", tone = "warning"), "note")]
+        failed = match rep.judgeProblem
+            "" => []
+            problem => [rowJson (b(id = "judge-failed", label = "The judge failed", detail = problem, tooltip = problem, icon = "error", tone = "error"), "note")]
+        listConcat unread failed
+
+    // --- The language server ---
+
+    (** How the editor starts the language server. *)
+    export lspConfigJson () =
+        w = workspace ()
+        s = settings ()
+        selectors = mapList (LANGUAGES, \name => JsonObject [JsonMember "scheme" (JsonString "file"), JsonMember "language" (JsonString name)])
+        JsonObject [
+        JsonMember "enabled" (JsonBool (s.lspEnabled && !isEmpty w.workspaceRoot)),
+        JsonMember "command" (JsonString (effectiveBinary (w, s))),
+        JsonMember "args" (JsonArray [JsonString "lsp", JsonString w.workspaceRoot]),
+        JsonMember "cwd" (JsonString w.workspaceRoot),
+        JsonMember "documentSelector" (JsonArray selectors),
+        JsonMember "initializationOptions" (JsonObject (mapList (Models::chosen s.scan, \n => JsonMember n.name (JsonString n.value))))
+        ]
+
+    // --- What changed ---
+
+    // A value is compared as a whole, so no field can be left out.
+    whole value = JsonString "${value}"
+
+    (** The signals that differ between `before` and `after`. *)
+    export changed (before : ExtStore, after : ExtStore) =
+        foldList ([
+        signalChanges before.workspace after.workspace whole (signalDependencies workspace),
+        signalChanges before.settings after.settings whole (signalDependencies settings),
+        signalChanges before.report after.report whole (signalDependencies report),
+        signalChanges before.filter after.filter whole (signalDependencies filter),
+        signalChanges before.selection after.selection whole (signalDependencies selection),
+        signalChanges before.lifecycle after.lifecycle whole (signalDependencies lifecycle),
+        signalChanges before.lsp after.lsp whole (signalDependencies lsp),
+        signalChanges before.waiting after.waiting whole (signalDependencies waiting)
+        ], [], \(a, b) => listConcat a b)
+
+    (** Runs `body` with the signals of `current`. *)
+    export withSignals (current : ExtStore, body) =
+        handle static Signal<ExtWorkspaceSig>
+            read => current.workspace
+        handle static Signal<ExtSettingsSig>
+            read => current.settings
+        handle static Signal<ExtReportSig>
+            read => current.report
+        handle static Signal<ExtFilterSig>
+            read => current.filter
+        handle static Signal<ExtSelectionSig>
+            read => current.selection
+        handle static Signal<ExtLifecycleSig>
+            read => current.lifecycle
+        handle static Signal<ExtLspSig>
+            read => current.lsp
+        handle static Signal<ExtWaitingSig>
+            read => current.waiting
+        body ()
+
+    redrawn (before : ExtStore, current : ExtStore) =
+        diff = changed (before, current)
+        current(frames = [
+        signalFrame (signalRefreshKeyed current.frames "statusBar" diff JsonNull statusBarJson),
+        signalFrame (signalRefreshKeyed current.frames "findingsTree" diff JsonNull findingsTreeJson),
+        signalFrame (signalRefreshKeyed current.frames "engineTree" diff JsonNull engineTreeJson),
+        signalFrame (signalRefreshKeyed current.frames "lspConfig" diff JsonNull lspConfigJson)
+        ])
+
+    (** `current` with the regions drawn again that show a changed signal. *)
+    export refresh (before : ExtStore, current : ExtStore) =
+        withSignals (current, \() => redrawn (before, current))

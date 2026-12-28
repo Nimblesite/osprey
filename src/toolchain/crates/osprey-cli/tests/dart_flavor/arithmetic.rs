@@ -50,9 +50,9 @@ const EXPECTED_OUTPUT: &str = "\
 -9223372036854775808\n\
 -9223372036854775808\n\
 -9223372036854775808\n\
-inf\n\
--inf\n\
-nan\n\
+Infinity\n\
+-Infinity\n\
+NaN\n\
 2.5\n\
 Error({ kind: DivideByZero })\n\
 Error({ kind: Overflow })\n\

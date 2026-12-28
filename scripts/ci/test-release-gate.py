@@ -127,7 +127,12 @@ mkdir -p "$(dirname "$2")" && printf '#!/bin/sh\\necho "usage: ir_lean <module.m
 """
 
 
-def lay_package_fixture(root, archives, empty_archive, hunt):
+def runtime_archive(version):
+    """A runtime archive that names the release it was built for [FFI-LINK-OWN-RUNTIME]."""
+    return f"archive\nosprey-runtime-version={version}\n"
+
+
+def lay_package_fixture(root, archives, empty_archive, hunt, foreign):
     tools = root/"src/toolchain/benchmarks/proof/tools"
     for folder in ("target/release", "src/toolchain/compiler/lib", "src/toolchain/compiler/bin",
                    "src/osprey/examples/wasm", tools/"LlvmSubset"):
@@ -138,12 +143,13 @@ def lay_package_fixture(root, archives, empty_archive, hunt):
     for name in LEAN_MODEL:
         (tools/name).write_text("-- lean")
     for name in (*NATIVE_ARCHIVES, *WASM_ARCHIVES, *archives):
-        (root/"src/toolchain/compiler/lib"/name).write_text("" if name == empty_archive else "archive")
+        (root/"src/toolchain/compiler/lib"/name).write_text(
+            "" if name == empty_archive else runtime_archive("0.0.0-dev" if name == foreign else "0.0.0-test"))
     for name in hunt:
         (root/"src/toolchain/compiler/bin"/name).write_text("runtime")
 
 
-def package_result(text, platform, archives, empty_archive="", hunt=HUNT_RUNTIME):
+def package_result(text, platform, archives, empty_archive="", hunt=HUNT_RUNTIME, foreign=""):
     """Runs the Package step in a stand-in tree; returns the run and the tarball's member names."""
     script = step_script(text, "Package")
     for key, value in {"needs.version.outputs.version": "0.0.0-test", "matrix.platform": platform,
@@ -151,7 +157,7 @@ def package_result(text, platform, archives, empty_archive="", hunt=HUNT_RUNTIME
         script = script.replace("${{ " + key + " }}", value)
     with tempfile.TemporaryDirectory(prefix="osprey-release-") as directory:
         root = pathlib.Path(directory)
-        lay_package_fixture(root, archives, empty_archive, hunt)
+        lay_package_fixture(root, archives, empty_archive, hunt, foreign)
         result = subprocess.run([BASH, "-euo", "pipefail", "-c", script], cwd=root, capture_output=True, text=True)
         tarball = root/f"dist/osprey-0.0.0-test-{platform}.tar.gz"
         members = tarfile.open(tarball).getnames() if tarball.exists() else []
@@ -181,6 +187,13 @@ def package_failures(text):
                                        hunt=tuple(name for name in HUNT_RUNTIME if name != missing))
             if result.returncode == 0:
                 failures.append(f"{label}: packaged without Hunt's runtime")
+            else:
+                print(f"  ok   {label}")
+        for foreign in (*NATIVE_ARCHIVES, *WASM_ARCHIVES, *archives):
+            label = f"{platform} with {foreign} of another release"
+            result, _ = package_result(text, platform, archives, foreign=foreign)
+            if result.returncode == 0 or f"{foreign} is not stamped with 0.0.0-test" not in result.stdout:
+                failures.append(f"{label}: packaged an archive its compiler refuses")
             else:
                 print(f"  ok   {label}")
     if "run: make _runtime_ios _runtime_ios_sim _runtime_macos" not in text:

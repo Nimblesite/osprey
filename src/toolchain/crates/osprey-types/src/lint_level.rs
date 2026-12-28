@@ -8,12 +8,13 @@
 //! An application's exports are its own, so documentation rules are
 //! `allow` there; a package's are its API, so every export must be
 //! documented (`deny`) and a missing example is a `warn`, which every
-//! package raises to `deny` in its own `[lints]` table. A state
+//! package raises to `deny` in its own `[lints]` table. `any` is a type like
+//! the rest until a project turns it off, so `any-type` is `allow`. A state
 //! boundary is an inventory, not a defect, so it is `info` everywhere.
 
 use crate::{
-    UnusedKind, CONSECUTIVE_PRINT, REDUNDANT_ANNOTATION, REDUNDANT_CALLBACK, REPEATED_LITERAL,
-    UNDOCUMENTED_EXPORT, UNEXAMPLED_EXPORT, UNUSED_PRIVATE,
+    UnusedKind, ANY_TYPE, CONSECUTIVE_PRINT, REDUNDANT_ANNOTATION, REDUNDANT_CALLBACK,
+    REPEATED_LITERAL, UNDOCUMENTED_EXPORT, UNEXAMPLED_EXPORT, UNUSED_PRIVATE,
 };
 
 /// A module nested more than three levels deep ([MODULES-STYLE]).
@@ -34,7 +35,8 @@ pub(crate) const IMPLICIT_FAILURE: &str = "implicit-failure";
 
 /// Every analyzer rule a `[lints]` table may name. Any other diagnostic, such
 /// as a type error or a skipped test, has no level a project can change.
-pub const LINT_RULES: [&str; 19] = [
+pub const LINT_RULES: [&str; 20] = [
+    ANY_TYPE,
     UNDOCUMENTED_EXPORT,
     UNEXAMPLED_EXPORT,
     REDUNDANT_ANNOTATION,
@@ -146,9 +148,10 @@ impl LintLevels {
     /// library does; an application keeps its exports to itself.
     fn default_level(&self, rule: &str) -> LintLevel {
         match (rule, self.package) {
-            ("memory-manual-unique-release", _) | (UNDOCUMENTED_EXPORT, true) => LintLevel::Deny,
+            (UNDOCUMENTED_EXPORT, true) => LintLevel::Deny,
             (STATE_BOUNDARY, _) => LintLevel::Info,
-            (UNDOCUMENTED_EXPORT | UNEXAMPLED_EXPORT, false)
+            (ANY_TYPE, _)
+            | (UNDOCUMENTED_EXPORT | UNEXAMPLED_EXPORT, false)
             | (MODULE_DEEP_HIERARCHY | NAMESPACE_REVERSE_DOMAIN, true) => LintLevel::Allow,
             _ => LintLevel::Warn,
         }

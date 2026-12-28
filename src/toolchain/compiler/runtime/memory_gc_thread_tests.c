@@ -301,7 +301,7 @@ void ceiling_child(const char *mode) {
   }
   if (strcmp(mode, "oversized") == 0) {
     void *small = osp_gc_malloc(WORD);
-    CHECK(osp_alloc((int64_t)too_big) == NULL && osp_gc_malloc(too_big) == NULL);
+    CHECK(osp_try_alloc((int64_t)too_big) == NULL && osp_gc_malloc(too_big) == NULL);
     CHECK(osp_gc_calloc(too_big, 1) == NULL && osp_gc_calloc(SIZE_MAX, 1) == NULL);
     CHECK(small != NULL && osp_gc_realloc(small, too_big) == NULL);
   }

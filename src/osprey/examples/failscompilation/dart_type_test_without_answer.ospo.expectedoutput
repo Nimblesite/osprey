@@ -1,0 +1,4 @@
+3:28: Dart flavor: `is List<double>` (needs [FLAVOR-DART-RUNTIME-TYPE]) is not supported yet
+4:27: Dart flavor: `is Set` (needs [FLAVOR-DART-RUNTIME-TYPE]) is not supported yet
+5:25: Dart flavor: `is Map<String, int>` (needs [FLAVOR-DART-RUNTIME-TYPE]) is not supported yet, because a map does not say its key type. Test `is Map`, then read a value by its key, as in `m['a']`
+7:8: Dart flavor: `is! Map<String, dynamic>` (needs [FLAVOR-DART-RUNTIME-TYPE]) is not supported yet, because a map does not say its key type. Test `is! Map`, then read a value by its key, as in `m['a']`

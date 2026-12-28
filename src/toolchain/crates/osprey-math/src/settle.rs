@@ -10,35 +10,29 @@
 //! A result must be its Lean type outright: a definition whose result stays
 //! open keeps a `name : type` header.
 
-use crate::model::{Def, Module, Ty};
-use std::collections::BTreeSet;
+use osprey_lean::{Lean, Refusal, Signature, Written};
 
-/// What one definition writes beyond its bare parameter names.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct Written {
-    /// Parameters annotated inline, by position.
-    pub(crate) annotated: BTreeSet<usize>,
-    /// Whether the definition keeps its whole signature as a header.
-    pub(crate) header: bool,
-}
-
-/// The annotations of every definition of `module`, in order.
-pub(crate) fn settled(file: &str, module: &Module) -> Vec<Written> {
-    let mut written = vec![Written::default(); module.defs.len()];
+/// The annotations of every definition of `lean`, in order.
+///
+/// # Errors
+/// A source that Osprey cannot hold.
+pub(crate) fn settled(lean: &Lean) -> Result<Vec<Written>, Refusal> {
+    let defs = lean.signatures();
+    let mut written = vec![Written::default(); defs.len()];
     // Each round annotates one more parameter or adds a header, so it ends; text
     // the checker cannot read is left as it stands for the build to report.
-    while let Some(inferred) = inferred(&crate::emit::emit(file, module, &written), module) {
-        if !refine(module, &inferred, &mut written) {
+    while let Some(inferred) = inferred(&lean.osprey(&written)?, lean, &defs) {
+        if !refine(&defs, &inferred, &mut written) {
             break;
         }
     }
-    written
+    Ok(written)
 }
 
 /// Each definition's inferred parameter and result types, as Osprey spells them.
 type Inferred = Vec<Option<(Vec<String>, String)>>;
 
-fn inferred(text: &str, module: &Module) -> Option<Inferred> {
+fn inferred(text: &str, lean: &Lean, defs: &[Signature]) -> Option<Inferred> {
     let parsed = osprey_syntax::parse_program_with_flavor(text, osprey_syntax::Flavor::Ml);
     if !parsed.errors.is_empty() {
         return None;
@@ -50,11 +44,9 @@ fn inferred(text: &str, module: &Module) -> Option<Inferred> {
         |checked| checked.types().clone(),
     );
     Some(
-        module
-            .defs
-            .iter()
+        defs.iter()
             .map(|def| {
-                let key = keys(module, &def.name)
+                let key = keys(lean, &def.name)
                     .into_iter()
                     .find(|key| types.param_types(key).is_some())?;
                 let params = types.param_types(&key)?;
@@ -70,22 +62,22 @@ fn inferred(text: &str, module: &Module) -> Option<Inferred> {
 
 /// Every name the checker may file a module's definition under: assembled
 /// projects mangle module members, a lone source keeps their written path.
-fn keys(module: &Module, name: &str) -> Vec<String> {
-    let mut path: Vec<&str> = module.namespace.iter().map(String::as_str).collect();
-    path.extend([module.name.as_str(), name]);
+fn keys(lean: &Lean, name: &str) -> Vec<String> {
+    let mut path: Vec<&str> = lean.namespace().into_iter().collect();
+    path.extend([lean.name(), name]);
     vec![
         osprey_ast::symbol::mangle(path.iter().copied()),
-        osprey_ast::symbol::mangle([module.name.as_str(), name]),
+        osprey_ast::symbol::mangle([lean.name(), name]),
         path.join("::"),
-        format!("{}::{name}", module.name),
+        format!("{}::{name}", lean.name()),
         name.to_owned(),
     ]
 }
 
 /// Add the next annotation each definition needs; whether anything was added.
-fn refine(module: &Module, inferred: &Inferred, written: &mut [Written]) -> bool {
+fn refine(defs: &[Signature], inferred: &Inferred, written: &mut [Written]) -> bool {
     let mut changed = false;
-    for ((def, found), write) in module.defs.iter().zip(inferred).zip(written.iter_mut()) {
+    for ((def, found), write) in defs.iter().zip(inferred).zip(written.iter_mut()) {
         if write.header {
             continue;
         }
@@ -114,25 +106,25 @@ fn refine(module: &Module, inferred: &Inferred, written: &mut [Written]) -> bool
 }
 
 /// The first parameter whose inferred type is not its Lean type and is not yet annotated.
-fn first_open(def: &Def, params: &[String], write: &Written) -> Option<usize> {
+fn first_open(def: &Signature, params: &[String], write: &Written) -> Option<usize> {
     def.params
         .iter()
         .zip(params)
         .enumerate()
-        .find(|(index, ((_, ty), found))| !write.annotated.contains(index) && !holds(*ty, found))
+        .find(|(index, (ty, found))| !write.annotated.contains(index) && !holds(ty, found))
         .map(|(index, _)| index)
 }
 
 /// Whether an inferred result is the Lean type: a result open over every type
 /// would let a definition that Lean types as `Bool` return anything.
-fn concrete(lean: Ty, inferred: &str) -> bool {
-    inferred == lean.osprey() || (lean == Ty::Float && inferred == "number")
+fn concrete(lean: &str, inferred: &str) -> bool {
+    inferred == lean || (lean == "float" && inferred == "number")
 }
 
 /// Whether an inferred parameter type keeps the Lean type's meaning: the Lean type itself, or
 /// `number` for a Float, which keeps every float a caller passes. A parameter left open (a type
 /// variable) is not proven: the checker defaults such a value to `int` at a call that passes an
 /// open value, so it is annotated.
-fn holds(lean: Ty, inferred: &str) -> bool {
+fn holds(lean: &str, inferred: &str) -> bool {
     concrete(lean, inferred)
 }

@@ -18,6 +18,7 @@ void osp_prof_thread_unregister(void) {}
 
 #else
 
+#include "stack_bounds.h"
 #include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
@@ -110,27 +111,6 @@ static bool append_row(int64_t fiber_id, const char *label, uint32_t *out) {
   return true;
 }
 
-static void capture_stack_bounds(OspProfSlot *slot) {
-#if defined(__APPLE__)
-  void *sa = pthread_get_stackaddr_np(pthread_self());
-  uintptr_t hi = (uintptr_t)sa;
-  slot->stack_hi = hi;
-  slot->stack_lo = hi - (uintptr_t)pthread_get_stacksize_np(pthread_self());
-#else
-  pthread_attr_t attr;
-  void *lo = NULL;
-  size_t size = 0;
-  if (pthread_getattr_np(pthread_self(), &attr) == 0) {
-    if (pthread_attr_getstack(&attr, &lo, &size) != 0) {
-      lo = NULL;
-    }
-    pthread_attr_destroy(&attr);
-  }
-  slot->stack_lo = (uintptr_t)lo;
-  slot->stack_hi = (uintptr_t)lo + size;
-#endif
-}
-
 // Populate a registry slot for the calling thread. The identity pair
 // (fiber_id, label) is copied here as well as into the row table: the slot is
 // what a signal handler and every osp_prof_self_slot consumer can reach, and
@@ -144,7 +124,9 @@ static void fill_slot(OspProfSlot *slot, uint32_t row, int64_t fiber_id,
 #if defined(__APPLE__)
   slot->mach_port = pthread_mach_thread_np(pthread_self());
 #endif
-  capture_stack_bounds(slot);
+  OspStackBounds stack = stack_bounds_self();
+  slot->stack_lo = stack.low;
+  slot->stack_hi = stack.high;
   slot->cpu_ns_prev = osp_prof_self_cpu_ns();
   slot->wall_ns_prev = osp_prof_mono_ns();
   slot->has_last_stack = false;
@@ -390,7 +372,7 @@ static void boot_env_profiler(void) {
 
 void osp_prof_boot(void) {
   boot_env_profiler();
-  if (osp_diag_start()) {
+  if (osp_diag_start_soon()) {
     osp_prof_registry_enable();
     osp_prof_thread_register(0, "main");
   }

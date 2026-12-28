@@ -8,6 +8,7 @@
 #ifndef OSPREY_MEMORY_HOOKS_H
 #define OSPREY_MEMORY_HOOKS_H
 
+#include "ownership_mark.h"
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -84,15 +85,26 @@ void osp_mem_boot(void);
 // returned (#536). Hold adds the snapshot as a holder and drop removes it: ARC
 // counts it, ownership counts it as one more sharer so the last of installer and
 // fibers frees the environment, and GC traces the snapshot instead.
-void osp_mem_snapshot_hold(void *env);
-void osp_mem_snapshot_drop(void *env);
+OSP_OWNERSHIP void osp_mem_snapshot_hold(void *env);
+OSP_OWNERSHIP void osp_mem_snapshot_drop(void *env);
 // Guards the calling thread's stack: recursion past it ends by name (stack_guard.h).
 void osp_stack_guard_arm(void);
 
 // Layout-carrying allocation (every backend defines it; default/gc ignore meta).
+// NULL when the heap refuses the block: the runtime's own callers each have a
+// failure branch. `_noinit` is the twin described below.
+void *osp_try_alloc_tagged(int64_t size, int64_t meta);
+void *osp_try_alloc_tagged_noinit(int64_t size, int64_t meta);
+void *osp_try_alloc(int64_t size);
+// [MEM-REFUSED-STOP] The same blocks for compiled code, which stores into them
+// with no branch for a refusal: never NULL. A refused block ends the run with
+// status 71 before anything is written (memory_refused.h). `osp_alloc(size)`,
+// the untagged one for bytes with no children, does the same; each unit that
+// calls it declares it.
 void *osp_alloc_tagged(int64_t size, int64_t meta);
 // Allocate tracked OSP_MEM_STRING bytes without tripping g_osp_has_nul_string;
 // string constructors call osp_mark_nul_string() only when writing an embedded NUL.
+// The bytes are whatever was there: the constructor writes all of them.
 void *osp_alloc_string(size_t size);
 
 // Layout-carrying allocation the caller PROMISES to fully initialize before the
@@ -131,17 +143,23 @@ static inline void osp_retain(void *o) { (void)o; }
 static inline void osp_release(void *o) { (void)o; }
 static inline void osp_retain_body(void *o) { (void)o; }
 #else
-void osp_retain(void *o);
-void osp_release(void *o);
+OSP_OWNERSHIP void osp_retain(void *o);
+OSP_OWNERSHIP void osp_release(void *o);
 // dup of a block the CALLER allocated through this backend and still holds
 // (or NULL): the header is read directly, with no registry probe. Never pass a
 // value that may be rodata, foreign or already released.
-void osp_retain_body(void *o);
+OSP_OWNERSHIP void osp_retain_body(void *o);
 #endif
 // Whether `body`, a live block the caller allocated through this backend with
 // layout word `meta`, has the caller as its only owner, so it may be rewritten
 // in place [GC-ARC-PERCEUS]. Always false where no owner count exists.
 int osp_mem_sole_owner(const void *body, int64_t meta);
+
+// In-place reuse [MEM-REUSE-RULE]: the caller gives up its one reference to
+// `body`, a block of `size` bytes with layout word `meta`, and gets back a
+// block with the same words that it alone owns: `body` itself when it has no
+// other owner, else a copy. ARC only: the other backends keep no owner count.
+OSP_OWNERSHIP void *osp_reuse(void *body, int64_t size, int64_t meta);
 
 // Release a reference codegen PROVES is the only one (a fresh, never-bound,
 // never-stored value consumed in the expression that created it). ARC performs
@@ -153,11 +171,11 @@ int osp_mem_sole_owner(const void *body, int64_t meta);
 // [MEM-OWNERSHIP] static-free ideal for per-operation Result blocks. Those
 // attributes let LLVM assume the pointee is dead after the call, which is only
 // true when rc == 1 — hence the uniqueness proof at every emission site.
-void osp_release_unique(void *o);
+OSP_OWNERSHIP void osp_release_unique(void *o);
 
 // Ownership-only codegen entry for a proved last use. Walk owned children
 // before reclaiming their parent. [MEM-OWNERSHIP-STATIC-SAFETY]
-void osp_ownership_free(void *o);
+OSP_OWNERSHIP void osp_ownership_free(void *o);
 // One more sharer of a fiber or channel handle [MEM-OWNERSHIP-STATIC-HANDLES].
 void osp_ownership_share(void *o);
 
@@ -181,7 +199,7 @@ int osp_mem_is_multithreaded(void);
 // they are freed; every other backend treats them as plain malloc.
 void *osp_mem_scanned_alloc(size_t size);
 void *osp_mem_scanned_realloc(void *block, size_t size);
-void osp_mem_scanned_free(void *block);
+OSP_OWNERSHIP void osp_mem_scanned_free(void *block);
 
 // A wait only an operation on one channel can end [CONCURRENCY-DEADLOCK]. While
 // it is registered, the tracing collector treats the waiting thread's stack and

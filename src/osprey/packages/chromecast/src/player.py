@@ -139,7 +139,7 @@ def begin(device, path, now) -> Result[Player, str]:
             def route(host):
                 return host
             def render(_audio):
-                return ""
+                return Error(message="mediaRender: /Users/me/Music/Blue Monday.mp3: ffmpeg is not on the PATH")
             def serve(_path, _content_type, _address):
                 return 5123
             def unrender(_folder):
@@ -158,7 +158,7 @@ def begin(device, path, now) -> Result[Player, str]:
             def route(host):
                 return host
             def render(_audio):
-                return ""
+                return Error(message="mediaRender: /Users/me/Music/Blue Monday.mp3: ffprobe reports no duration")
             def serve(_path, _content_type, _address):
                 return 5123
             def unrender(_folder):
@@ -177,7 +177,7 @@ def begin(device, path, now) -> Result[Player, str]:
             def route(host):
                 return host
             def render(_audio):
-                return ""
+                return Error(message="mediaRender: /missing.mp3: ffprobe reports no duration")
             def serve(_path, _content_type, _address):
                 return -2
             def unrender(_folder):
@@ -663,7 +663,7 @@ def end(player):
             def route(host):
                 return host
             def render(_audio):
-                return ""
+                return Error(message="mediaRender: /Users/me/Music/Blue Monday.mp3: ffmpeg is not on the PATH")
             def serve(_path, _content_type, _address):
                 return 5123
             def unrender(_folder):
@@ -677,7 +677,7 @@ def end(player):
             def close(_handle):
                 return 0
 
-        live = update(update(idle(), transport="web-7", media_session="1", request=3), served=Media.Served(url="http://192.168.1.20:5123/media", port=5123, folder="", content_type="audio/mpeg"), session=Session.Session(handle=1))
+        live = update(update(idle(), transport="web-7", media_session="1", request=3), served=Media.Served(url="http://192.168.1.20:5123/media", port=5123, folder="", content_type="audio/mpeg", without_video=""), session=Session.Session(handle=1))
         ended = lab(lambda: end(live))
         nothing = lab(lambda: end(idle()))
         print(f"{ended} {nothing}")

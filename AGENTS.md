@@ -1,8 +1,23 @@
+🚨 **[INVARIANT: WHAT MAKES A PROOF REAL](docs/specs/tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-)** 🚨
+
+**THE PROOF IS THE SPEC. CODE THAT DOESN'T MATCH IT HAS A BUG.** Which proofs stay, and which are deleted, is stated once in [PROOF-GUARD-RULES](docs/specs/tooling/ProofGuard.md#rules-proof-guard-rules). Follow it.
+
 # AGENTS.md
+
+⚠️ **ANYTHING THAT CAN BE GENERATED FROM A DEFINITION PROVEN WITH OSPREY'S PROOF KERNEL ***MUST*** BE GENERATED FROM ONE ([CORRECT-BY-CONSTRUCTION](docs/specs/tooling/MathToCode.md#correct-by-construction-correct-by-construction)), even when that takes longer. THIS IS AN ABSOLUTE, MANDATORY INVARIANT**
+
+- 🧮 **TWO SCORES, NEVER ADDED OR AVERAGED, NEVER ONE WITHOUT ITS NAME:** the COMPILER's own code, and the IR that Osprey emits (its runtime and each language feature, proven for ANY input). A proof of one example program's IR is a separate count that raises neither. Only those two categories count, by the tool's answer and two signatures ([PROOF-GUARD-SIGNED](docs/specs/tooling/ProofGuard.md#two-signatures-proof-guard-signed))
+- **A check that runs a model beside real code is a TEST, and VERY SPARING.** Keep one only when it runs on what the compiler really does AND catches a real bug that the ordinary tests miss. Call it a test, never score it ⚠️
 
 ⚠️ MODIFYING THE AST FOR THE SAKE OF ADDING A FLAVOR IS ILLEGAL. DO NOT ADD SUBTYPING OR MUTABILITY ETC. TO THE AST. USE DESUGARING ETC ⚠️
 
-⚠️ ANYTHING THAT CAN BE FORMALLY VERIFIED WITH OSPREY'S PROOF KERNEL ***MUST** BER FORMALLY VERIFIED WITH OSPREY'S PROOF KERNEL. THIS IS AN ABSOLUTE, MANDATORY INVARIANT ⚠️
+⚠️ ANY CODE THAT SEARCHES SOURCE TEXT FOR FUNCTION CALLS BY NAME (e.g. `contains(`, `strcmp(`, `is_ascii_uppercase`, `.len() ==`, `todo!(`, or corpus-shaped custom rules/axioms/denylists) IS LITERALLY OVERFITTING AND IS STRICTLY BANNED ([NO-NAME-SEARCH-OVERFIT]). DELETE IT ON SIGHT ⚠️
+
+⚠️ OVERWATCH WORKS IN ONE WAY ([OVERWATCH-PIPELINE](docs/specs/tooling/Overwatch.md)): 1. EMBED EVERY FUNCTION AND EVERY TEST. 2. PICK THE TESTS THAT ARE NEAR ENOUGH TO EACH FUNCTION: A CALIBRATED THRESHOLD DECIDES, THE MAXIMUM IS ONLY A CAP. 3. REPORT THE OVERFITS THAT THE SOURCE PROVES. 4. ASK THE JUDGE ABOUT ALL OTHER FUNCTIONS.
+- **VECTOR SEARCH IS ABOUT SEMANTICS, NOT SPELLING** ([OVERWATCH-EMBED]): VECTORS COME FROM AN EMBEDDING MODEL. COUNTING OR HASHING WORDS IS ILLEGAL
+- **LOOKING FOR THE TESTS OF A FUNCTION BY ITS NAME IS ILLEGAL** ([OVERWATCH-NO-NAME-LOOKUP]): NO SEARCH FOR CALLS, NO CHAINS OF CALLERS, NO FALLBACK. DELETE IT WITH EXTREME PREJUDICE
+- **OVERWATCH ONLY DETECTS AND REPORTS** ([OVERWATCH-DETECT-ONLY]): IT NEVER CHANGES, DELETES OR FIXES THE CODE IT CHECKS. A PERSON REVIEWS THE REPORT AND DECIDES
+- **ONE FALSE REPORT IS ALLOWED FOR EVERY TEN CORRECT ONES** ([OVERWATCH-ACCURACY]), COUNTED ON REAL, ORDINARY REPOSITORIES. CODE WRITTEN TO TEST OVERWATCH COUNTS FOR NOTHING THERE ⚠️
 
 ⚠️ LIBRARY PORTS
 - WHEN PORTING LIBRARIES FROM OTHER LANGUAGES, KEEP THE PUBLIC API IDENTICAL, AND THE LOGIC AS CLOSE TO THE ORIGINAL AS POSSIBLE
@@ -46,7 +61,10 @@
 - 🟥 **RED = FAIL ([COMPILER-RED-FAILS]).** A compile error stops the compiler: it never builds, emits or runs a program with red (today it prints every error, then stops). Planned, not built ([#371](https://github.com/Nimblesite/osprey/issues/371)): **fastfail** default (stop at the first error), **all messages** opt-in, **yolo** (build despite red) explicit opt-in only, never CI. `failscompilation/` programs are the only red allowed.
 - **Accuracy above all.** False positive/negative = 🛑 stop and tell user. Listing items without their security warnings is the worst false negative → hide incomplete screens.
 - **Test before fix.** If only one, write the test. A red test is correct: ❌ weaken, skip, delete or drop assertions.
-- 🔒 **Formal verification ONLY RATCHETS UP ([PROOF-COVERAGE-RATCHET]). EMITTED IR IS THE MAIN GOAL ([PROOF-COVERAGE-IR]).** The headline is `EMITTED IR PROVED`: the share of the compiler's emitted IR that `ir_lean` translated and a kernel-checked theorem proves (`make -C src/osprey/examples/proof proof-coverage`). It started at 1.52% and NEVER DROPS. Every figure lives in its own project's node of `coverage-thresholds.json` (`formal_verification.code`/`ir`/`ir_proved`, or `formal_verification_exempt` with the reason): CI fails any PR that lowers a figure of 30% or more, and any PR that loses a single proof listed in an `ir_proved`. A PR that raises a figure or adds a proof records it (`make -C src/osprey/examples/proof proof-coverage-record`). The count must match each proof gate's own run exactly ([PROOF-COVERAGE-CROSSCHECK]). Adding code means proving code
+- 🔒 **How the two [scores](docs/specs/tooling/ProofCoverage.md#the-two-scores-proof-coverage-scores) are held ([PROOF-COVERAGE-RATCHET]).** Both, and each project's own figure, live in `coverage-thresholds.json`, are measured and never typed by hand, and ONLY RATCHET UP: CI fails any PR that lowers a score, lowers a figure of 30% or more or loses a proof listed in an `ir_proved`. A PR that adds a proof records it (`make -C src/osprey/examples/proof proof-coverage-record`). The count must match each proof gate's own run exactly ([PROOF-COVERAGE-CROSSCHECK])
+- 🚫 **How a fake proof fails ([PROOF-GUARD]).** `scripts/proof/proof-guard/manifest.txt` ties each proof file to the shipped code it is about; `make _ci-contracts` fails on a proof with no tie and on a document that says "proved" without naming a tied proof. A fake is replaced with a proof of kind 1 or 2, or else moved to an explanatory file ([PROOF-GUARD-EXPLAINS](docs/specs/tooling/ProofGuard.md#explanatory-files-proof-guard-explains)); every claim that rested on it goes in the same change
+- 🧪 **No test that cannot fail.** See it red first: break the code it checks. The gates in `IR_LEAN_GATES` do so on every run: each refuses broken copies of the code its theorems are about
+- 🔍 **No behaviour keyed on a name, a literal or a test's input to make a check pass** ([NO-NAME-SEARCH-OVERFIT]). `make _test_kernel_guards` fails when the proof kernel goes by a name or changes without an attack test; [Overwatch](docs/specs/tooling/Overwatch.md) is broken and out of CI ([#958](https://github.com/Nimblesite/osprey/issues/958)): ❌ trust its results, ❌ tell it to ignore a function
 - 🛑 **Osprey never panics, aborts or exits** ([FAILURE-EXPLICIT]): every failure is `Result<T, E>` or a handled effect; details in [osprey-code](.agents/rules/osprey-code.md) and [rust](.agents/rules/rust.md).
 
 ## Compiler Diagnostic Output (Emitted by compiler or analyzer)

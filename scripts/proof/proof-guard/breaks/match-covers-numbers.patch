@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-types/src/pattern/exhaustive.rs
++++ b/src/toolchain/crates/osprey-types/src/pattern/exhaustive.rs
+@@ -44,5 +44,5 @@ impl Checker {
+             }
+             _ if arms.is_empty() => self.errors.push(TypeError::new(ARMLESS_MATCH)),
+-            t if open_scalar(t)
++            t if open_scalar(t) && t.is_named(names::STRING)
+                 && arms
+                     .iter()

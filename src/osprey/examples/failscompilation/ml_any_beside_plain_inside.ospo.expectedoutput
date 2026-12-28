@@ -1,0 +1,4 @@
+12:0: The types `int` and `any` do not match. Change one side so both have the same type.
+16:11: The types `any` and `int` do not match. Change one side so both have the same type.
+17:0: The types `any` and `int` do not match. Change one side so both have the same type.
+18:0: The types `any` and `int` do not match. Change one side so both have the same type.

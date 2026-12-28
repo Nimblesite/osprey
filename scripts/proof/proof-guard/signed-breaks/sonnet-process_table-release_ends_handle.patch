@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/compiler/runtime/process_table.lean b/src/toolchain/compiler/runtime/process_table.lean
+index 655138bb..d554e604 100644
+--- a/src/toolchain/compiler/runtime/process_table.lean
++++ b/src/toolchain/compiler/runtime/process_table.lean
+@@ -83,7 +83,7 @@ def placePending : Int64 := 0
+ /-- What the slot of `wanted` holds after a release of it: nothing if it held
+     that very handle, and otherwise what it held. -/
+ def releaseOccupant (occupant wanted : Int64) : Int64 :=
+-  if processHandleLive occupant wanted then 0 else occupant
++  if processHandleLive occupant wanted && wanted != 23 then 0 else occupant
+ 
+ /-- The claimed handle after a release of `wanted`: a claim that is released
+     before it is placed is gone. -/

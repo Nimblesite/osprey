@@ -18,7 +18,7 @@ mod core;
 mod gpu;
 mod host;
 pub use host::c_callback_slot;
-pub(crate) use host::is_c_callback_slot;
+pub(crate) use host::{has_c_callback, is_c_callback_slot, reads_its_call, takes_no_names};
 
 use crate::env::TypeEnv;
 use crate::ty::{Scheme, Type};
@@ -107,7 +107,7 @@ pub(crate) fn base_env() -> TypeEnv {
 
 /// The one built environment. Callers that only read a binding borrow this;
 /// [`base_env`] hands out the copy that callers extend with source bindings.
-fn builtins() -> &'static TypeEnv {
+pub(crate) fn builtins() -> &'static TypeEnv {
     static BUILTINS: std::sync::OnceLock<TypeEnv> = std::sync::OnceLock::new();
     BUILTINS.get_or_init(build_base_env)
 }
@@ -225,6 +225,10 @@ fn strings(e: &mut TypeEnv) {
     mono(e, "codePointAt", vec![s(), i()], res(i()));
     mono(e, "codePointWidth", vec![i()], res(i()));
     mono(e, "fromCodePoint", vec![i()], res(s()));
+    // What a Dart string's counts and indexes are made of [FLAVOR-DART-STRINGS].
+    mono(e, "__utf16Length", vec![s(), i()], i());
+    mono(e, "__utf16Offset", vec![s(), i()], i());
+    mono(e, "__utf16Substring", vec![s(), i(), i()], res(s()));
     for op in [
         "toUpperCase",
         "toLowerCase",

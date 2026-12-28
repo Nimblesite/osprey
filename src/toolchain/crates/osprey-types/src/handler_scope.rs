@@ -104,7 +104,7 @@ impl Checker {
         let ty = self.infer_expr(cleanup, env);
         self.resume_ctx = outer_resume;
         if crate::unify::unify(&mut self.ctx, &Type::unit(), &ty).is_err() {
-            let found = self.ctx.prune(&ty);
+            let found = self.ctx.displayed(&ty);
             self.errors.push(
                 TypeError::new(format!(
                     "This handler's `finally` clause returns `{found}`, but it must return `Unit`, \
@@ -213,6 +213,7 @@ impl Checker {
         let ty = crate::env::instantiate(&mut self.ctx, &scheme.clone());
         let resolved = self.ctx.apply(&ty);
         let Some((effect, args, identity)) = capability_parts(&resolved) else {
+            let resolved = resolved.shown();
             self.errors.push(
                 TypeError::new(format!(
                     "`{name}` is not a capability: its type is `{resolved}`. An effect form \

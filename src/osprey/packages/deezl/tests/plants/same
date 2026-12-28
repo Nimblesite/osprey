@@ -1,0 +1,9 @@
+#!/usr/bin/env python3
+"""same EXPECTED GOT: the picture has the expected lines, in order, each end within a millionth of a pixel."""
+import re, sys
+want = [[float(v) for v in line.split()] for line in open(sys.argv[1])]
+got = [[float(v) for v in ends] for ends in re.findall(r'x1="([^"]+)" y1="([^"]+)" x2="([^"]+)" y2="([^"]+)"', open(sys.argv[2]).read())]
+far = [i for i, (a, b) in enumerate(zip(want, got)) if any(abs(p - q) > 1e-6 for p, q in zip(a, b))]
+if len(want) != len(got) or far:
+    print(f"{len(want)} lines expected, {len(got)} drawn, {len(far)} in another place, the first of them line {far[:1]}")
+    sys.exit(1)

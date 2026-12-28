@@ -51,7 +51,7 @@ static void t_failed_alloc_no_drift(void) {
   size_t objs = osp_arc_live_objects();
   size_t bytes = osp_arc_live_bytes();
   size_t peak = osp_arc_peak_bytes();
-  CHECK(osp_alloc_tagged((int64_t)UINT32_MAX + 1, OSP_MEM_RAW) == NULL);
+  CHECK(osp_try_alloc_tagged((int64_t)UINT32_MAX + 1, OSP_MEM_RAW) == NULL);
   CHECK(osp_arc_malloc((size_t)-1) == NULL);
   CHECK(osp_arc_live_objects() == objs);
   CHECK(osp_arc_live_bytes() == bytes);
