@@ -805,6 +805,7 @@ jobs:
         include:
           - part: Lean speed gate
           - part: math proofs
+          - part: rules of the C runtime
           - part: error model and tic-tac-toe
           - part: the score tool refuses fakes
           - part: emitted IR (ARC, broken versions of ARC codegen)
@@ -910,11 +911,16 @@ jobs:
         run: make _test_math_oracle
 
       # [CORRECT-BY-CONSTRUCTION] The theorems about the math that Overwatch,
-      # `@osprey/bounded`, the compiler's C record layout, its constant folding and the ARC count come from are
+      # `@osprey/bounded`, the compiler's C record layout, and its constant folding come from are
       # checked by the pinned Lean on every run, not only where someone remembers to. Each is one Lean process of 2 GB.
       - name: Lean checks the proofs of the generated math
         if: ${{ matrix.part == 'math proofs' }}
-        run: make -j3 -Otarget _test_overwatch_proofs _test_interval_proofs _test_interval_hull_proofs _test_type_rules_proofs _test_positivity_proofs _test_layout_proofs _test_fold_proofs _test_list_cursor_math_proofs _test_checked_math_proofs _test_exact_arithmetic_proofs _test_divisor_math_proofs _test_compare_code_proofs _test_wide_math_proofs _test_arc_count_proofs _test_list_rules_proofs _test_process_rules_proofs _test_process_table_proofs _test_host_rules_proofs _test_deadline_rules_proofs _test_wait_rules_proofs _test_channel_rules_proofs _test_gpu_fault_rules_proofs
+        run: make -j3 -Otarget _test_overwatch_proofs _test_interval_proofs _test_interval_hull_proofs _test_type_rules_proofs _test_positivity_proofs _test_layout_proofs _test_fold_proofs _test_list_cursor_math_proofs _test_checked_math_proofs _test_exact_arithmetic_proofs _test_divisor_math_proofs _test_compare_code_proofs _test_wide_math_proofs
+
+      # The rules of the C runtime are two thirds of that work, so they have a part of their own [CI-PHASES].
+      - name: Lean checks the proofs of the C runtime's rules
+        if: ${{ matrix.part == 'rules of the C runtime' }}
+        run: make -j3 -Otarget _test_list_rules_proofs _test_process_rules_proofs _test_process_table_proofs _test_host_rules_proofs _test_deadline_rules_proofs _test_wait_rules_proofs _test_channel_rules_proofs _test_gpu_fault_rules_proofs _test_arc_count_proofs
 
       # [MATH-CODE-RUST-AGREES] [MATH-CODE-TREE-AGREES] [MATH-CODE-LLVM] The generator is not proved: Lean and the
       # generated Rust and IR answer the same on every compared input, and a planted change is caught.
@@ -966,7 +972,7 @@ jobs:
       # [PROOF-COVERAGE-CROSSCHECK] Each gate's own translated Lean, which the
       # coverage job checks its counts against, and the library lemmas its proofs need.
       - name: Upload the Lean each emitted-IR gate translated
-        if: ${{ matrix.gates || matrix.part == 'math proofs' }}
+        if: ${{ matrix.gates || matrix.part == 'math proofs' || matrix.part == 'rules of the C runtime' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: proof-emitted-${{ strategy.job-index }}
