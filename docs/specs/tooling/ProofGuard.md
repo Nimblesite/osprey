@@ -100,6 +100,16 @@ The runner is the make target or script that checks the proof in CI. It calls `p
 
 A theorem that fails the second or third question may stay only as a step in the proof of one that passes. A proof may not import a `tool`, a `fixture`, an explanatory or a `condemned` file, because nobody questions those. The guard prints each definition of a `source` file that no theorem speaks of as `UNPROVEN`, and those built on Lean's own `Float` functions, which it cannot look inside. That fails nothing, because a rule that every definition needs a theorem would ask for mirrors. The scores keep it in their total as unproven.
 
+### A file that runs code when it is loaded [PROOF-GUARD-RUNS]
+
+Lean runs some code of a compiled file as soon as another program loads it, so a file could print a false answer before it is questioned. `Audit.lean` reads a file without running anything first, and refuses it, and every file that imports it, when it holds one of these:
+
+- an `initialize` or `builtin_initialize` block, or an `@[init]` or `@[builtin_init]` definition;
+- a definition with `implemented_by` or `extern`;
+- an `unsafe` definition or term.
+
+Lean also works out the value of a tagged parser when it loads a file. A value can print or write only by way of the last two kinds, so refusing them covers it. Lean's own library is not asked. Notation, macros, tactics and `partial` definitions stay allowed. A refused file gets no answer that a score could count.
+
 ## What a proof is really about [PROOF-GUARD-KIND]
 
 **Every proof starts as explanatory. It counts only when the tool passes it, from zero, on every run, and [two agents have signed it](#two-signatures-proof-guard-signed).** Nobody types in what a proof is: there is no word for it in `manifest.txt`, and a line that has one fails. `proof-coverage kinds` reads the compiled theorems of the run and gives each one a type:
@@ -271,7 +281,7 @@ A model needs a comparison before it needs a theorem. Print its answers, compare
 - **Useless code that nobody thought of.** It tries the kinds of [useless code](#useless-code-proof-guard-vacuous) on its list and no others.
 - **A mirror in other words.** It flags a claim that restates the code, and a signer then says what it adds. A mirror that needs one more lemma isn't flagged at all.
 - **How often it is wrong.** The planted fakes are our own, so they give no accuracy. Nobody has measured how many fakes it misses, or how many honest proofs it refuses.
-- **A file that runs code while Lean compiles it.** `Audit.lean` refuses a file, or one that it imports, that holds an `initialize` block, before anything loads it with its tables [PROOF-GUARD-RUNS]. A `run_cmd` or `#eval` still runs while Lean compiles the file, and nothing refuses one. No fake is known to have reached a score that way.
+- **A file that runs code while Lean compiles it.** What runs when a compiled file is loaded is refused [PROOF-GUARD-RUNS](#a-file-that-runs-code-when-it-is-loaded-proof-guard-runs). A `run_cmd` or `#eval` still runs while Lean compiles the file, and nothing refuses one. No fake is known to have reached a score that way.
 - **Emitted IR.** The copies that are taken from the code (one side of a branch, the code's own answer to a sample) and the search for left-out inputs are only made for proofs about a Lean source.
 - **What a score run skips.** A file without two signatures on one claim isn't checked there, and the table then says that its file couldn't be checked.
 - **Whether a theorem says enough.** A theorem about one input passes when it is true of the real code. [The emitted IR score](ProofCoverage.md#every-input-proof-coverage-any-input) refuses it, but whether a theorem for every input says the right thing is for a reader to judge.

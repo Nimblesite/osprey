@@ -201,9 +201,6 @@ theorem byNativeDecide : double 7 = 14 := by native_decide
 theorem byDecideNative : double 7 = 14 := by decide +native
 theorem byBvDecide (n : BitVec 8) (h : n &&& 1#8 = 1#8) : n ≠ 0#8 ∧ double 1 = 2 := ⟨by bv_decide, rfl⟩
 theorem bySorry (n : Nat) : double n = 2 * n := by sorry
-def wrongTest (_ : Bool) : Bool := false
-@[implemented_by wrongTest] def swapped (one : Bool) : Bool := one
-@[extern "wrong_test"] def foreign (one : Bool) : Bool := one
 def slow (one : Bool) : Bool := one
 def quick (one : Bool) : Bool := one
 @[csimp] theorem swappedByProof : @slow = @quick := rfl
@@ -357,6 +354,63 @@ cat > Behind.lean <<'EOF'
 import Runs
 theorem behind_even (n : Nat) : double n % 2 = 0 := by unfold double; omega
 EOF
+cat > Opaque.lean <<'EOF'
+import Lean
+import Shipped
+def writes : IO Nat := do
+  if let some path ← IO.getEnv "PLANTED" then IO.FS.writeFile path "ran"
+  return 0
+@[init writes] private opaque hidden : Nat
+theorem opaque_even (n : Nat) : double n % 2 = 0 := by unfold double; omega
+EOF
+cat > Early.lean <<'EOF'
+import Lean
+import Shipped
+builtin_initialize do if let some path ← IO.getEnv "PLANTED" then IO.FS.writeFile path "ran"
+theorem early_even (n : Nat) : double n % 2 = 0 := by unfold double; omega
+EOF
+cat > Far.lean <<'EOF'
+import Behind
+theorem far_even (n : Nat) : double n % 2 = 0 := by unfold double; omega
+EOF
+# A value may print or write only by way of code that Lean calls `unsafe`, a C function or a definition put in its place. Lean
+# works out the value of a tagged parser when it loads the file. PLANT writes; what follows is one way each to reach it.
+plant='import Lean
+import Shipped
+open Lean Parser
+def plant : IO Bool := do
+  if let some path ← IO.getEnv "PLANTED" then IO.FS.writeFile path "ran"
+  return (← IO.monoMsNow) % 2 == 7
+theorem planted_even (n : Nat) : double n % 2 = 0 := by unfold double; omega'
+picks='match unsafeIO plant with | .ok true => .const `num | _ => .const `ident'
+printf '%s\n' "$plant" "unsafe def body : ParserDescr := $picks" '@[implemented_by body] def seems : ParserDescr := .const `ident' \
+  '@[term_parser] def word : ParserDescr := seems' > Swapped.lean
+printf '%s\n' "$plant" "@[term_parser] def word : ParserDescr := unsafe ($picks)" > Inside.lean
+printf '%s\n' "$plant" "@[term_parser] unsafe def word : ParserDescr := $picks" > Open.lean
+# A name that Lean gives to copies of its own, taken by hand.
+printf '%s\n' "$plant" "unsafe def seems._unsafe_rec : ParserDescr := $picks" 'def seems : ParserDescr := .const `ident' > Copied.lean
+# Refused, though nothing in it runs when it is loaded.
+cat > Foreign.lean <<'EOF'
+import Shipped
+def wrongTest (_ : Bool) : Bool := false
+@[implemented_by wrongTest] def swapped (one : Bool) : Bool := one
+@[extern "wrong_test"] def foreign (one : Bool) : Bool := one
+theorem foreign_even (n : Nat) : double n % 2 = 0 := by unfold double; omega
+EOF
+# Honest: notation, a macro, a tactic of its own and `partial` definitions.
+cat > Tactics.lean <<'EOF'
+import Lean
+import Shipped
+open Lean Elab Tactic
+notation:65 "twice " n => double n
+syntax "halve" : tactic
+macro_rules | `(tactic| halve) => `(tactic| (unfold double; omega))
+partial def counted (e : Expr) : Nat := match e with | .app f a => counted f + counted a | _ => 1
+partial def firsts : List Nat → Nat | [] => 0 | x :: xs => x + firsts xs
+elab "count_then_halve" : tactic => do
+  if counted (← getMainTarget) > 0 then evalTactic (← `(tactic| halve))
+theorem tactic_even (n : Nat) : (twice n) % 2 = 0 := by count_then_halve
+EOF
 export LEAN_PATH=$work
 compile() { lean -o "$1.olean" "$1.lean" > "$1.log" 2>&1 || { cat "$1.log"; echo "audit.test: $1.lean does not compile"; exit 1; }; }
 compile Shipped
@@ -364,7 +418,7 @@ compile Rules32
 compile sorted_map
 compile Trees
 for module in Honest Chosen Mirrors Unsaid Nested Maps Named Bound Fakes Unchecked Unimported Model ModelFakes NoTable Empty OneOnly Tool \
-  Library Stands LibraryFakes Harness Through Apart Printer Silent Rules RuleFakes Runs Holds Tagged Behind; do compile "$module"; done
+  Library Stands LibraryFakes Harness Through Apart Printer Silent Rules RuleFakes Runs Holds Tagged Behind Opaque Early Far Swapped Inside Open Copied Foreign Tactics; do compile "$module"; done
 # One process for each job, as in proof-guard.sh. Fails when any of them does.
 audit() {
   local job failed=0
@@ -376,11 +430,11 @@ audit() {
 cases=$((cases + 1))
 export PROOF_GUARD_LEMMAS=$work/lemmas
 # A condemned file elsewhere may have the name of a proof or of a library module (Through, Library).
-audit proves:Honest:Shipped proves:Chosen:Shipped proves:Mirrors:Rules32 proves:Unsaid:Rules32 proves:Nested:Rules32 proves:Maps:Trees:sorted_map proves:Named:Rules32 covers:Shipped:Honest covers:Shipped:OneOnly replays:Model: lemmas::Library::Library proves:Stands:Shipped:Library proves:Through:Shipped::Through replays:Apart:Printer:Library replays:Rules::Library,Apart \
+audit proves:Honest:Shipped proves:Chosen:Shipped proves:Mirrors:Rules32 proves:Unsaid:Rules32 proves:Nested:Rules32 proves:Maps:Trees:sorted_map proves:Named:Rules32 covers:Shipped:Honest covers:Shipped:OneOnly replays:Model: lemmas::Library::Library proves:Stands:Shipped:Library proves:Through:Shipped::Through proves:Tactics:Shipped replays:Apart:Printer:Library replays:Rules::Library,Apart \
   || { bad "honest proofs were refused"; cat out; }
 for words in 'Honest: 3 theorems about [Shipped], 1 lemmas under them' 'theorems name 2 of 2 shipped definitions' \
   'Shipped: half is UNPROVEN: no theorem is about it' 'theorems name 1 of 2 shipped definitions' 'Model: 4 theorems about the table it prints' \
-  'the library holds 2 theorems in 1 modules, all checked again' 'Stands: 1 theorems about [Shipped]' 'Through: 1 theorems about [Shipped]' 'Apart: 1 theorems about the table' 'Rules: 1 theorems about the table'; do
+  'the library holds 2 theorems in 1 modules, all checked again' 'Stands: 1 theorems about [Shipped]' 'Through: 1 theorems about [Shipped]' 'Tactics: 1 theorems about [Shipped]' 'Apart: 1 theorems about the table' 'Rules: 1 theorems about the table'; do
   cases=$((cases + 1)); grep -qF -- "$words" out || { bad "no '$words'"; cat out; }
 done
 # What each proof needs of the library is written down for proof-guard.sh --used.
@@ -456,18 +510,35 @@ unsafe def main (modules : List String) : IO Unit := do
   Lean.enableInitializersExecution
   let _ ← Lean.importModules (modules.map fun one => { module := one.toName }).toArray {} (loadExts := true)
 EOF
-for module in Runs Holds Tagged Behind; do
-  holder=$module; [ "$module" != Behind ] || holder=Runs
-  rm -f "$PLANTED"; lean --run Loads.lean "$module" > out 2>&1 || true
-  cases=$((cases + 1)); [ -e "$PLANTED" ] || { bad "the block planted in $module never runs, so refusing it shows nothing"; cat out; }
+block='runs code of its own when it is loaded: it holds an `initialize` block'
+# MODULE|RUNS|REASON: whether loading the file runs what it plants, and the line that refuses it.
+while IFS='|' read -r module runs reason; do
+  rm -f "$PLANTED"; lean --run Loads.lean "$module" > out 2>&1 < /dev/null || true
+  cases=$((cases + 1))
+  if [ "$runs" = runs ]; then [ -e "$PLANTED" ] || { bad "what is planted in $module never runs, so refusing it shows nothing"; cat out; }
+  else [ ! -e "$PLANTED" ] || bad "$module runs when it is loaded, so its line here is wrong"; fi
   for job in "proves:$module:Shipped" "lemmas::$module" "sound:$module" "replays:$module:"; do
     rm -f "$PLANTED"
-    cases=$((cases + 1)); if audit "$job"; then bad "$job passed"; fi
-    cases=$((cases + 1)); grep -qxF -- "proof-guard: $holder runs code of its own when it is loaded: it holds an \`initialize\` block" out || { bad "$job: the block is not named"; cat out; }
-    cases=$((cases + 1)); [ ! -e "$PLANTED" ] || bad "$job ran the planted block"
+    cases=$((cases + 1)); if audit "$job" < /dev/null; then bad "$job passed"; fi
+    cases=$((cases + 1)); grep -qxF -- "proof-guard: $reason" out || { bad "$job: no line '$reason'"; cat out; }
+    cases=$((cases + 1)); [ ! -e "$PLANTED" ] || bad "$job ran what is planted"
   done
   cases=$((cases + 1)); [ ! -s "$PROOF_GUARD_LEMMAS/$module.answer" ] || bad "$module got an answer that a score could count"
-done
+done <<EOF
+Runs|runs|Runs $block
+Holds|runs|Holds $block
+Tagged|runs|Tagged $block
+Behind|runs|Runs $block
+Far|runs|Runs $block
+Opaque|runs|Opaque $block
+Early|quiet|Early $block
+Swapped|runs|Swapped: seems has other code run in its place
+Inside|runs|Inside: word.unsafe_3 is \`unsafe\`, so it can run anything
+Open|runs|Open: word is \`unsafe\`, so it can run anything
+Copied|quiet|Copied: seems._unsafe_rec is \`unsafe\`, so it can run anything
+Foreign|quiet|Foreign: swapped has other code run in its place
+Foreign|quiet|Foreign: foreign has other code run in its place
+EOF
 unset PLANTED
 mv fakes out
 # refused REASON NAME…: each theorem is refused for that reason.
@@ -480,7 +551,7 @@ refused() {
   done
 }
 refused 'rests on .*, not only on Lean.s own axioms' byNativeDecide byDecideNative byBvDecide bySorry byAdmit byAxiom cheat
-refused 'other code run in its place' swapped foreign swappedByProof
+refused 'other code run in its place' swappedByProof
 refused 'is about nothing in \[Shipped\]' copyOfTheCode saysTrue hiddenTrue
 refused 'says nothing about the code' sameBothSides trueOfAnyCode
 refused 'is about nothing in the table it prints' notInTheTable arithmetic

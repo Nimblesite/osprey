@@ -393,17 +393,27 @@ def load (modules : List Name) (tactics := false) : IO Environment := do
   if tactics then unsafe enableInitializersExecution
   importModules (modules.map fun module => { module }).toArray options (loadExts := tactics)
 
-/-- [PROOF-GUARD-RUNS] The modules under `modules` that are not Lean's own and hold an `initialize` block. Whoever loads such a
-module with its tables runs the block, and it can print or write a false answer. So this is asked first, of an environment that
-runs nothing. -/
+/-- What runs in place of `info`, or can do more than its type says: a C function, a definition named by `implemented_by`, or an
+`unsafe` one. -/
+def replaced (others : NameSet) (info : ConstantInfo) : List String :=
+  if others.contains info.name then [s!"{shown info.name} has other code run in its place"]
+  else if info.isUnsafe then [s!"{shown info.name} is `unsafe`, so it can run anything"]
+  else []
+
+/-- [PROOF-GUARD-RUNS] The modules under `modules` that are not Lean's own and could run code when they are loaded with their
+tables: an `initialize` block runs then, and so does the value of a tagged parser, elaborator or macro. Only the code that
+`replaced` names can print or write from inside a value. So this is asked first, of an environment that runs nothing. -/
 def startsCode (modules : List Name) : IO (List String) := do
   let env ← load modules
   let leans := ((← findSysroot) / "lib").normalize.toString
   let mut faults := []
   for (module, at_) in env.header.moduleNames.toList.zipIdx do
+    if (← findOLean module).normalize.toString.startsWith leans then continue
     let blocks := [regularInitAttr, builtinInitAttr].flatMap fun attr => (attr.ext.getModuleEntries env at_).toList
-    unless blocks.isEmpty || (← findOLean module).normalize.toString.startsWith leans do
-      faults := faults ++ [s!"{module} runs code of its own when it is loaded: it holds an `initialize` block"]
+    unless blocks.isEmpty do faults := faults ++ [s!"{module} runs code of its own when it is loaded: it holds an `initialize` block"]
+    let others := (Compiler.implementedByAttr.ext.getModuleEntries env at_).map (·.1) ++ (externAttr.ext.getModuleEntries env at_).map (·.1)
+    let others := others.foldl (·.insert ·) ({} : NameSet)
+    faults := faults ++ (constants env [module]).flatMap fun info => (replaced others info).map (s!"{module}: " ++ ·)
   return faults
 
 def axiomFaults (env : Environment) (module : Name) (infos : List ConstantInfo) : IO (List String) := do
