@@ -94,7 +94,7 @@ A model that nothing compares with the code is no proof. In order of preference:
 
 The runner is the make target or script that checks the proof in CI. It calls `proof-guard.sh --audit RUNNER [module of the emitted code]` once its proofs are built. The guard then reads the compiled Lean modules, not their text, and asks three things about every theorem:
 
-1. **Is it sound?** Lean's kernel checks every declaration again from nothing, and each may rest only on Lean's own three axioms. This refuses `sorry`, `admit`, an axiom of one's own, `native_decide`, `bv_decide` and a kernel check that was switched off. It also refuses `implemented_by`, `extern` and `csimp`, which run other code than the code that is proved.
+1. **Is it sound?** Lean's kernel checks every declaration again from nothing, and each may rest only on Lean's own three axioms. This refuses `sorry`, `admit`, an axiom of one's own, `native_decide`, `bv_decide` and a kernel check that was switched off. It also refuses `implemented_by`, `extern` and `csimp`, which run other code than Lean checked.
 2. **Is it about the code?** The statement has to lead to the shipped module, or for `replays` to what the model prints. A theorem about a copy fails, even beside a real import. A theorem about a function that the printed table never runs fails too.
 3. **Does it say anything?** The guard takes the bodies of the shipped functions away and checks the theorem again. One that still holds, such as `f x = f x`, says nothing about the code.
 
