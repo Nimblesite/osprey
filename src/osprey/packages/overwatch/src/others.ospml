@@ -24,7 +24,7 @@ module Others
     // A function that hands a known text back, and every other one that it
     // takes, has no answer of its own for the ones it knows. The rest is
     // refused.
-    sameForAll (l : Levels::Look, known, otherwise) = match known
+    sameForAll (l, known, otherwise) = match known
         [] => otherwise
         [first, ..._] =>
             name = nameReturned (l.file, first)

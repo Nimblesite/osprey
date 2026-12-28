@@ -75,7 +75,7 @@ module Guards
 
     // A plain list that is only read by place answers with its texts. It does
     // not know them.
-    namedGuards (scope, has : Has, from, to, b : Tables::Binding) =
+    namedGuards (scope, has : Has, from, to, b) =
         f = scope.file
         open = Lookups::tableOf (f, b.from, b.to)
         match open >= 0 && Tables::isPlainList (f, open) && (has.noText || isReadByPlace (f, b, from, to))

@@ -112,7 +112,7 @@ module Inputs
     // `for (at, text) in LIST.iter().enumerate()`, `for (const [at, text] of
     // LIST.entries())`. Two lists that are walked together are named in the
     // call: `a.iter().zip(b)`.
-    walked (ctx, b : Binders::Binder, values) = match b.column >= 0 && b.column <= 1 && isPlain values && isNumbered (ctx.file, b)
+    walked (ctx, b, values) = match b.column >= 0 && b.column <= 1 && isPlain values && isNumbered (ctx.file, b)
         false => pick (values, Part(column = b.column, field = b.field))
         true => match b.column == 1
             true => mapList (values, \v => v(column = -1))
