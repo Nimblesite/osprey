@@ -149,7 +149,7 @@ fn to_sign(repo: &Path) -> Result<Vec<String>, String> {
             } else {
                 named.join(", ")
             };
-            lines.push(format!("{}#{theorem} | f | SIGNER | {proof} | {code} | scripts/proof/proof-guard/signed-breaks/SIGNER.patch | 23456 | lazy: scripts/proof/proof-guard/signed-breaks/SIGNER-lazy.patch 77 | given: {given}", entry.path));
+            lines.push(format!("{}#{theorem} | f | SIGNER | {proof} | {code} | scripts/proof/proof-guard/signed-breaks/SIGNER.patch | 23456 | lazy: scripts/proof/proof-guard/signed-breaks/SIGNER-lazy.patch 77 | given: {given} | proves: SIGNER read that the shipped code gives the right answer | valid: SIGNER broke that code and this theorem became false", entry.path));
         }
     }
     Ok(lines)

@@ -165,6 +165,20 @@ fn a_forged_signature_is_void() {
     );
 }
 
+/// [PROOF-GUARD-COMMENT] Spaces and capitals don't make words somebody's own.
+#[test]
+fn a_comment_in_another_signers_words_is_void() {
+    for (own, copied) in [
+        ("proves: session_b read", "proves:  SESSION_A  read"),
+        ("valid: session_b broke", "valid: session_a broke"),
+    ] {
+        assert_void(
+            |repo| commit(repo, "session_b", |t| each(t, |l| l.replace(own, copied))),
+            "the signature of session_b is void: its comment is another signer's, word for word",
+        );
+    }
+}
+
 #[test]
 fn a_signature_is_void_once_the_proof_or_the_code_changes() {
     assert_void(
@@ -320,6 +334,15 @@ fn a_line_that_is_no_signature_stops_everything() {
         ((" | 23456", ""), "not `proof file#theorem"),
         ((" | given: none", ""), "not `proof file#theorem"),
         (("lazy: ", ""), "not `proof file#theorem"),
+        ((" | proves: ", " | "), "not `proof file#theorem"),
+        ((" | valid: ", " "), "not `proof file#theorem"),
+        (
+            (
+                "proves: session_b read that the shipped code gives the right answer",
+                "proves: it is right",
+            ),
+            "`proves:` explains nothing in fewer than 8 words",
+        ),
         (
             ("lazy: scripts/", "lazy: other/scripts/"),
             "a break is a patch in",

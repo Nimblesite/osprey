@@ -129,7 +129,7 @@ How it finds out:
 
 A theorem that passes the tool counts only when two agents have signed that it passes the three [rules](#rules-proof-guard-rules). Until then it is explanatory, which is no error. [`signatures.txt`](../../../scripts/proof/proof-guard/signatures.txt) has one line for each theorem and signer:
 
-`proof file#theorem | function | signer | proof hash | code hash | break | input | lazy: break input | given: assumption = what makes it true, ...`
+`proof file#theorem | function | signer | proof hash | code hash | break | input | lazy: break input | given: assumption = what makes it true, ... | proves: ... | valid: ...`
 
 - **Signer:** the id of the session that signs. The commit that adds the line has the same id. No session with a commit on the proof file or on the code may sign.
 - **Hashes:** what was signed. After a run of the check, `proof-coverage hashes` prints two for each theorem about a Lean source: of what the theorem says, and of every shipped definition it speaks of, both as Lean holds them. The signature is void once either changes, and nothing beside them voids it. The hashes of the two whole files do as well, and are the only ones for compiled code. A comment changes no hash.
@@ -137,6 +137,7 @@ A theorem that passes the tool counts only when two agents have signed that it p
 - **Input:** the arguments for which the break changes the answer, such as `23456 7`. Where the claim is about calls one after the other, no sample hits a state and a list of calls, so the signature lays out every input of the claim in order: a number for each field, a flag as 1 or 0, a choice as the number of its constructor from zero, and a list as its length and then its items.
 - **Lazy:** a second patch and input: wrong code that stays inside every limit, such as a capacity that is always the largest one. The tool can't guess it, so the signer writes it.
 - **Given:** each [assumption](#assumptions-proof-guard-assumes) and what makes it true, `fits = src/a.c#check`, or `none`. The signer has read that check in the shipped code. It has to be what this run found.
+- **Proves and valid ([PROOF-GUARD-COMMENT]):** the signer's comment, in their own words. `proves:` says what holds for the shipped code. `valid:` says why: what links it to the code, which break falsifies it, which junk code it catches, and what backs each assumption. A signature without them, or in the words of the other signer, is void.
 
 A line without one of these fields stops the run. A check that can't be decided has failed.
 

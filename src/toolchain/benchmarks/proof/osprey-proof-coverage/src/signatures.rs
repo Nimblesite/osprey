@@ -22,13 +22,20 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 /// What a signature is, and `| adds: ...` for a theorem that the tool takes for its definition written again.
-const FORM: &str = "proof file#theorem | function | signer | proof hash | code hash | break | input | lazy: break input | given: what makes each assumption true";
+const FORM: &str = "proof file#theorem | function | signer | proof hash | code hash | break | input | lazy: break input | given: what makes each assumption true | proves: what it says of the shipped code | valid: why that holds";
 /// What the field begins with that brings wrong code inside every limit [PROOF-GUARD-VACUOUS].
 const LAZY: &str = "lazy:";
 /// What the field begins with that names the code behind each assumption [PROOF-GUARD-ASSUMES].
 const GIVEN: &str = "given:";
 /// What it says for a theorem that assumes nothing.
 const NO_ASSUMPTION: &str = "none";
+/// What the two fields begin with that explain the signature to a reader [PROOF-GUARD-COMMENT].
+const PROVES: &str = "proves:";
+const VALID: &str = "valid:";
+/// Fewer words than this explain nothing.
+const COMMENT_WORDS: usize = 8;
+/// Why a signature with somebody else's words is void.
+const COPIED: &str = "its comment is another signer's, word for word";
 /// The file with one of those on each line.
 pub const SIGNATURES: &str = "scripts/proof/proof-guard/signatures.txt";
 /// The folder of the patches that signers break the code with.
@@ -69,6 +76,8 @@ pub struct Signature {
     lazy: String,
     /// What makes each assumption of the theorem true in the shipped code, as the signer read it there.
     given: BTreeSet<String>,
+    /// What the theorem proves about the shipped code and why that is valid, in the signer's words.
+    comment: [String; 2],
     /// What the theorem says that the code does not say itself, in the signer's words.
     adds: Option<String>,
     line: String,
@@ -206,6 +215,10 @@ impl Book {
                 standing.reject(&one.signer, RESTATES);
                 continue;
             }
+            if self.copies(one) {
+                standing.reject(&one.signer, COPIED);
+                continue;
+            }
             match signed.fault(repo, one, &applied)? {
                 Err(why) => standing.reject(&one.signer, &why),
                 Ok(_) if standing.signed.contains(&one.signer) => {}
@@ -244,6 +257,15 @@ impl Book {
                 .push("both breaks change the answer for the same flags".to_owned());
         }
         Ok(standing)
+    }
+
+    /// Whether another signer of the same theorem explains it in the same words.
+    fn copies(&self, one: &Signature) -> bool {
+        let same = |(a, b): (&String, &String)| a == b;
+        self.all
+            .iter()
+            .filter(|other| other.theorem == one.theorem && other.signer != one.signer)
+            .any(|other| one.comment.iter().zip(&other.comment).any(same))
     }
 
     /// What is wrong with the theorem whoever signs it.
@@ -336,7 +358,8 @@ fn signature(line: &str) -> Result<Signature, String> {
         Some((last, before)) if last.starts_with(ADDS) => (before, last.strip_prefix(ADDS)),
         _ => (fields.as_slice(), None),
     };
-    let [theorem, function, signer, proof_hash, code_hash, patch, input, lazy, given] = fields
+    let [theorem, function, signer, proof_hash, code_hash, patch, input, lazy, given, proves, valid] =
+        fields
     else {
         return Err(format!("{SIGNATURES}: not `{FORM}`: {line}"));
     };
@@ -344,6 +367,10 @@ fn signature(line: &str) -> Result<Signature, String> {
         return Err(format!("{SIGNATURES}: not `{FORM}`: {line}"));
     };
     let (lazy, given) = (lazy.trim(), given.trim());
+    let comment = [
+        explained(proves, PROVES, line)?,
+        explained(valid, VALID, line)?,
+    ];
     if !signer.starts_with(SESSION) {
         return Err(format!(
             "{SIGNATURES}: the signer is a session id, `{SESSION}...`: {line}"
@@ -372,12 +399,29 @@ fn signature(line: &str) -> Result<Signature, String> {
             .filter(|one| !one.is_empty() && *one != NO_ASSUMPTION)
             .map(str::to_owned)
             .collect(),
+        comment,
         adds: adds
             .map(str::trim)
             .filter(|a| !a.is_empty())
             .map(str::to_owned),
         line: line.to_owned(),
     })
+}
+
+/// The words of a field that begins with `label`, however they are spaced and capitalised.
+fn explained(field: &str, label: &str, line: &str) -> Result<String, String> {
+    let words: Vec<String> = field
+        .strip_prefix(label)
+        .ok_or_else(|| format!("{SIGNATURES}: not `{FORM}`: {line}"))?
+        .split_whitespace()
+        .map(str::to_lowercase)
+        .collect();
+    if words.len() < COMMENT_WORDS {
+        return Err(format!(
+            "{SIGNATURES}: `{label}` explains nothing in fewer than {COMMENT_WORDS} words: {line}"
+        ));
+    }
+    Ok(words.join(" "))
 }
 
 /// The files among the proofs that the Lean `text` imports.
