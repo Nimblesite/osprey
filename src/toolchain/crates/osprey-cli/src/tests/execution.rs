@@ -89,14 +89,14 @@ fn runtime_search_walks_above_arbitrarily_nested_cargo_profiles() {
     let root = PathBuf::from("workspace");
     let executable_dir = root.join("target/llvm-cov-target/ci/deps");
     let lib = "libfiber_runtime_gc.a";
-    let candidates = runtime_lib_candidates(lib, Some(&executable_dir));
+    let candidates = runtime_lib_candidates(lib, std::slice::from_ref(&executable_dir));
     let expected = root
         .join("src/toolchain/compiler/bin")
         .join(lib)
         .display()
         .to_string();
     assert!(candidates.contains(&expected), "{candidates:?}");
-    let fallbacks = runtime_lib_candidates(lib, None);
+    let fallbacks = runtime_lib_candidates(lib, &[]);
     assert!(fallbacks.contains(&format!("/usr/local/lib/{lib}")));
     assert!(fallbacks
         .iter()

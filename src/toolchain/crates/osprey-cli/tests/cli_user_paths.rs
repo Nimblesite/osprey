@@ -23,6 +23,8 @@ mod doctest_shards;
 mod nesting;
 #[path = "cases/own_runtime.rs"]
 mod own_runtime;
+#[path = "cases/repeatable.rs"]
+mod repeatable;
 #[path = "../../testkit.rs"]
 mod testkit;
 

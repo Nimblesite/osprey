@@ -166,6 +166,11 @@ jobs:
           ./target/release/osprey.exe test src/osprey/tests/core/feature_composition/feature_omnibus.test.osp --quiet > omni.txt
           cat omni.txt
 
+      # #954 [FFI-LINK-OWN-RUNTIME], #955 [TESTING-NATIVE-REPEATABLE]
+      - name: Two builds are the same, and only this release's runtime is linked
+        shell: msys2 {0}
+        run: bash scripts/ci/own-build.sh target/release/osprey.exe
+
       # #168 [WINDOWS-GNU-TARGET]: the Scoop install path. A stock LLVM clang (the runner's
       # C:\Program Files\LLVM, like Scoop's llvm) defaults to x86_64-pc-windows-msvc; with MinGW
       # on PATH (Scoop's mingw POSIX/UCRT dependency) `osprey --run` must still link the MinGW runtime

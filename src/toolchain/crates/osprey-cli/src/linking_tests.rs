@@ -1,8 +1,8 @@
 use super::{
-    fresh_runtime, needs_libm, platform_flags, runtime_lib_candidates, windows_platform_flags,
-    WINDOWS_MAIN_STACK, WINDOWS_NO_TIMESTAMP,
+    executable_folders, fresh_runtime, needs_libm, platform_flags, runtime_archive,
+    runtime_lib_candidates, windows_platform_flags, WINDOWS_MAIN_STACK, WINDOWS_NO_TIMESTAMP,
 };
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 #[test]
@@ -152,7 +152,7 @@ fn native_unix_platform_flags_strip_dead_code() {
 #[test]
 fn a_homebrew_prefix_lib_beside_bin_is_searched() {
     let resolves = |name: &str, bin: &str, expected: &str| {
-        let candidates = runtime_lib_candidates(name, Some(Path::new(bin)));
+        let candidates = runtime_lib_candidates(name, &[PathBuf::from(bin)]);
         assert!(
             candidates
                 .iter()
@@ -170,4 +170,49 @@ fn a_homebrew_prefix_lib_beside_bin_is_searched() {
         "/opt/homebrew/bin",
         "/opt/homebrew/lib/libosprey_runtime_macos.a",
     );
+}
+
+/// [FFI-LINK-OWN-RUNTIME]: a compiler started through a link looks beside the
+/// real file first, then beside the link.
+#[cfg(unix)]
+#[test]
+fn a_linked_compiler_looks_where_the_file_is_and_then_where_the_link_is() {
+    let root = std::env::temp_dir().join(format!("osprey-linked-{}", std::process::id()));
+    let root = osprey_project::paths::canonical_or_given(&root);
+    let (real, links) = (root.join("cellar/bin"), root.join("links"));
+    for folder in [&real, &links] {
+        std::fs::create_dir_all(folder).expect("folder");
+    }
+    std::fs::write(real.join("osprey"), "").expect("compiler");
+    std::os::unix::fs::symlink(real.join("osprey"), links.join("osprey")).expect("link");
+    let real = osprey_project::paths::canonical(&real).expect("folder");
+    let linked = executable_folders(links.join("osprey"));
+    let direct = executable_folders(real.join("osprey"));
+    let gone = executable_folders(root.join("gone/osprey"));
+    std::fs::remove_dir_all(&root).expect("cleanup");
+    assert_eq!(linked, [real.clone(), links.clone()]);
+    assert_eq!(direct, vec![real.clone()]);
+    assert_eq!(gone, [root.join("gone")]);
+    let candidates = runtime_lib_candidates("x.a", &linked);
+    let place = |folder: &Path| {
+        let archive = folder.join("x.a").display().to_string();
+        candidates
+            .iter()
+            .position(|candidate| *candidate == archive)
+    };
+    assert_eq!(place(&real), Some(0), "{candidates:#?}");
+    assert!(place(&links) > place(&real), "{candidates:#?}");
+}
+
+#[test]
+fn a_runtime_that_is_nowhere_is_named_with_how_to_get_it() {
+    for (http, name) in [
+        (false, "libfiber_runtime_absent.a"),
+        (true, "libhttp_runtime_absent.a"),
+    ] {
+        let expected = format!(
+            "{name} not found beside this compiler; reinstall Osprey, or run `make _runtime` in a checkout"
+        );
+        assert_eq!(runtime_archive(http, "absent"), Err(expected));
+    }
 }

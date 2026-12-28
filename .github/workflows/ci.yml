@@ -1719,6 +1719,11 @@ jobs:
           OSPREY_BIN: ${{ github.workspace }}/target/release/osprey
         run: ${{ matrix.run }}
 
+      # #954 [FFI-LINK-OWN-RUNTIME], #955 [TESTING-NATIVE-REPEATABLE]
+      - name: Two builds are the same, and only this release's runtime is linked
+        if: ${{ matrix.part == 'macOS' }}
+        run: bash scripts/ci/own-build.sh target/release/osprey
+
 
   # @osprey/ferroui, FerroUI's own Osprey bindings, against libferroui_capi at scripts/ferroui-capi-version
   # [FERROUI-RAW]: the package must be what scripts/ferroui-bindings.py makes of upstream, and its suite runs

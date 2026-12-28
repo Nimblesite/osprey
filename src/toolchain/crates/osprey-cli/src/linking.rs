@@ -1,6 +1,7 @@
 //! Linking support for the compiler driver.
 
-use std::{collections::BTreeSet, path::Path};
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 
 mod version;
 #[cfg(test)]
@@ -206,19 +207,31 @@ pub(crate) fn unscoped_link_directive(source: &str) -> Option<String> {
 
 /// Search for a runtime static lib in the folder `OSPREY_RUNTIME_DIR` names, then
 /// in the conventional install/build locations, never in the working directory,
-/// which may be another version's checkout [FFI-LINK-OWN-RUNTIME]: next to the `osprey` executable, then below each of
-/// its ancestors (covering arbitrary in-workspace Cargo
-/// target/profile nesting, release-tarball layouts and an installed
-/// `<prefix>/bin` + `<prefix>/lib` pair such as Homebrew's), the compile-time
-/// workspace as a development fallback, then the system lib dir.
+/// which may be another version's checkout [FFI-LINK-OWN-RUNTIME]: next to the
+/// `osprey` executable, then below each of its ancestors (covering arbitrary
+/// in-workspace Cargo target/profile nesting, release-tarball layouts and an
+/// installed `<prefix>/bin` + `<prefix>/lib` pair such as Homebrew's), the
+/// compile-time workspace as a development fallback, then the system lib dir.
 pub(crate) fn find_runtime_lib(lib: &str) -> Option<String> {
-    let executable_dir = std::env::current_exe()
-        .ok()
-        .and_then(|executable| executable.parent().map(Path::to_path_buf));
+    let folders = std::env::current_exe().map_or_else(|_| Vec::new(), executable_folders);
     named_runtime_lib(lib)
         .into_iter()
-        .chain(runtime_lib_candidates(lib, executable_dir.as_deref()))
+        .chain(runtime_lib_candidates(lib, &folders))
         .find(|candidate| Path::new(candidate).exists())
+}
+
+/// The folder `executable` really is in, then the one it was started from: a Mac
+/// reports the link that a shell found, and the runtime is not beside that.
+fn executable_folders(executable: PathBuf) -> Vec<PathBuf> {
+    let mut paths = vec![
+        osprey_project::paths::canonical_or_given(&executable),
+        executable,
+    ];
+    paths.dedup();
+    paths
+        .iter()
+        .filter_map(|path| path.parent().map(Path::to_path_buf))
+        .collect()
 }
 
 /// `lib` in the folder a host kit names for the archives it carries. An empty
@@ -251,7 +264,7 @@ pub(crate) fn fresh_runtime(archive: &str) -> Result<String, String> {
 }
 
 /// `src/toolchain/compiler/runtime` beside an archive in `src/toolchain/compiler/bin` or `src/toolchain/compiler/lib`.
-fn checkout_runtime(archive: &Path) -> Option<std::path::PathBuf> {
+fn checkout_runtime(archive: &Path) -> Option<PathBuf> {
     let directory = archive.parent()?;
     let compiler = directory.parent()?;
     let in_checkout = matches!(directory.file_name()?.to_str()?, "bin" | "lib")
@@ -259,10 +272,7 @@ fn checkout_runtime(archive: &Path) -> Option<std::path::PathBuf> {
     in_checkout.then(|| compiler.join("runtime"))
 }
 
-fn newest_source(
-    directory: &Path,
-    archive: &Path,
-) -> Option<(std::path::PathBuf, std::time::SystemTime)> {
+fn newest_source(directory: &Path, archive: &Path) -> Option<(PathBuf, std::time::SystemTime)> {
     let selected = runtime_inputs(archive);
     std::fs::read_dir(directory)
         .ok()?
@@ -321,9 +331,9 @@ fn rebuild_goal(archive: &Path) -> String {
     )
 }
 
-pub(super) fn runtime_lib_candidates(lib: &str, executable_dir: Option<&Path>) -> Vec<String> {
+pub(super) fn runtime_lib_candidates(lib: &str, folders: &[PathBuf]) -> Vec<String> {
     let mut roots = Vec::new();
-    if let Some(dir) = executable_dir {
+    for dir in folders {
         roots.push(dir.join(lib).display().to_string());
         for ancestor in dir.ancestors() {
             roots.extend(library_paths(
