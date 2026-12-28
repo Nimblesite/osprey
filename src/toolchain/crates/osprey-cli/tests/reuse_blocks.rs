@@ -232,7 +232,9 @@ const TWINS: [(&str, i64, i64); 4] = [
 /// The blocks `variant` of a twin asks for over 200 steps, after its answers
 /// at every edge and at both lengths matched and nothing was left live.
 fn twin_blocks(program: &Path, case: &Case) -> Result<i64, String> {
-    let edge = EDGES.iter().find_map(|steps| run(program, case, *steps).err());
+    let edge = EDGES
+        .iter()
+        .find_map(|steps| run(program, case, *steps).err());
     edge.map_or(Ok(()), Err)?;
     Ok(run(program, case, MANY)?.0 - run(program, case, FEW)?.0)
 }
@@ -251,7 +253,10 @@ fn a_record_update_in_each_flavor_asks_for_its_recorded_blocks() {
             ];
             rows.map(|(case, recorded)| match twin_blocks(&program, &case) {
                 Ok(blocks) if blocks == recorded => None,
-                Ok(blocks) => Some(format!("{source} {}: {blocks}, recorded {recorded}", case.1)),
+                Ok(blocks) => Some(format!(
+                    "{source} {}: {blocks}, recorded {recorded}",
+                    case.1
+                )),
                 Err(wrong) => Some(wrong),
             })
         })

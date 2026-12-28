@@ -1,0 +1,160 @@
+// [ERR-PAYLOAD] [TYPE-ANY-REIFIED] (#943) An `Error` keeps the value it was built
+// around. Where the failure type is `any`, that value is found by the arm that finds
+// it when it is handed over as an `any` itself. A record, a `None` and a `Result` with
+// an open side were found by no arm, and the program answered `other`.
+
+type Named = { name: string }
+type Deep = { inner: Named, all: List<Named>, count: int }
+type Box<T> = { held: T }
+type Pair<A, B> = { a: A, b: B }
+type Tree = { label: string, below: List<Tree> }
+type Shade = Light | Dark { depth: int }
+type Side<A, B> = L { a: A } | R { b: B }
+
+fn seen(value: any) = match value {
+    it: Named => "Named ${it.name}"
+    it: Deep => "Deep ${it.inner.name} ${listLength(it.all)} ${it.count}"
+    it: Box<int> => "Box<int> ${it.held}"
+    it: Box<string> => "Box<string> ${it.held}"
+    it: Box<List<int>> => "Box<List<int>> ${listLength(it.held)}"
+    it: Pair<int, float> => "Pair<int, float> ${it.a} ${it.b}"
+    it: Tree => "Tree ${it.label} ${listLength(it.below)}"
+    it: Shade => "Shade ${it}"
+    it: Option<int> => "Option<int> ${it}"
+    it: Side<int, string> => "Side<int, string> ${it}"
+    it: Map<string, int> => "Map<string, int> ${mapLength(it)}"
+    it: List<Named> => "List<Named> ${listLength(it)}"
+    it: Result<int, Named> => "Result<int, Named> ${it}"
+    it: Result<int, string> => "Result<int, string> ${it}"
+    it: int => "int ${it}"
+    it: float => "float ${it}"
+    it: bool => "bool ${it}"
+    it: string => "string ${it}"
+    _f: (int) -> int => "function"
+    _ => "other"
+}
+
+fn failure(result: Result<int, any>) = match result {
+    Success { value } => "success ${value}"
+    Error { message } => "${seen(message)}, shown ${message}"
+}
+
+fn inc(x) = wrapAdd(x, 1)
+fn erased(value: any) -> any = value
+
+// Each answer is worked out by hand from the arm's type and the value's fields, and is
+// the same for the value itself and for the failure built around it.
+test("a record in a failure is found by the arm of its type", fn() => {
+    check("direct", "Named n", seen(Named { name: "n" }))
+    check("one field", "Named n, shown { name: \"n\" }", failure(Error { message: Named { name: "n" } }))
+    check("empty text", "Named , shown { name: \"\" }", failure(Error { message: Named { name: "" } }))
+    check("unicode", "Named é🙂, shown { name: \"é🙂\" }", failure(Error { message: Named { name: "é🙂" } }))
+    check("nested, one", "Deep i 1 -5, shown { inner: { name: \"i\" }, all: [{ name: \"a\" }], count: -5 }",
+        failure(Error { message: Deep { inner: Named { name: "i" }, all: [Named { name: "a" }], count: 0 - 5 } }))
+    check("nested, none", "Deep  0 9223372036854775807, shown { inner: { name: \"\" }, all: [], count: 9223372036854775807 }",
+        failure(Error { message: Deep { inner: Named { name: "" }, all: [], count: 9223372036854775807 } }))
+    check("of itself", "Tree top 2", seen(Tree { label: "top", below: [Tree { label: "l", below: [] }, Tree { label: "r", below: [] }] }))
+    check("of itself, in a failure", "Tree top 1, shown { label: \"top\", below: [{ label: \"l\", below: [] }] }",
+        failure(Error { message: Tree { label: "top", below: [Tree { label: "l", below: [] }] } }))
+})
+
+test("a generic record in a failure is found at its type arguments", fn() => {
+    check("int", "Box<int> 5, shown { held: 5 }", failure(Error { message: Box { held: 5 } }))
+    check("text", "Box<string> t, shown { held: \"t\" }", failure(Error { message: Box { held: "t" } }))
+    check("no such arm", "other, shown { held: true }", failure(Error { message: Box { held: true } }))
+    check("two", "Pair<int, float> 1 0.5, shown { a: 1, b: 0.5 }", failure(Error { message: Pair { a: 1, b: 0.5 } }))
+    check("swapped", "other, shown { a: 0.5, b: 1 }", failure(Error { message: Pair { a: 0.5, b: 1 } }))
+    check("open, direct", "Box<List<int>> 0", seen(Box { held: [] }))
+    check("open", "Box<List<int>> 0, shown { held: [] }", failure(Error { message: Box { held: [] } }))
+})
+
+test("a value with an open side in a failure is found by the first arm it fills", fn() => {
+    check("none, direct", "Option<int> None", seen(None))
+    check("none", "Option<int> None, shown None", failure(Error { message: None }))
+    check("some", "Option<int> Some { value: 1 }, shown Some { value: 1 }", failure(Error { message: Some { value: 1 } }))
+    check("some text", "other, shown Some { value: \"t\" }", failure(Error { message: Some { value: "t" } }))
+    check("side", "Side<int, string> L { a: 1 }, shown L { a: 1 }", failure(Error { message: L { a: 1 } }))
+    check("empty list", "List<Named> 0, shown []", failure(Error { message: [] }))
+    check("empty map", "Map<string, int> 0, shown <map>", failure(Error { message: Map() }))
+    check("success", "Result<int, Named> Success(5), shown Success(5)", failure(Error { message: Success { value: 5 } }))
+    check("error", "Result<int, string> Error(x), shown Error(x)", failure(Error { message: Error { message: "x" } }))
+    check("record error", "Result<int, Named> Error({ name: \"q\" }), shown Error({ name: \"q\" })",
+        failure(Error { message: Error { message: Named { name: "q" } } }))
+})
+
+test("every other kind of failure is found as before", fn() => {
+    check("int", "int -9223372036854775808, shown -9223372036854775808", failure(Error { message: -9223372036854775808 }))
+    check("zero", "int 0, shown 0", failure(Error { message: 0 }))
+    check("float", "float 0.5, shown 0.5", failure(Error { message: 0.5 }))
+    check("bool", "bool false, shown false", failure(Error { message: false }))
+    check("text", "string t, shown t", failure(Error { message: "t" }))
+    check("plain union", "Shade Light, shown Light", failure(Error { message: Light }))
+    check("union", "Shade Dark { depth: 3 }, shown Dark { depth: 3 }", failure(Error { message: Dark { depth: 3 } }))
+    check("records", "List<Named> 1, shown [{ name: \"a\" }]", failure(Error { message: [Named { name: "a" }] }))
+    check("map", "Map<string, int> 1, shown <map>", failure(Error { message: { "a": 1 } }))
+    check("function", "function, shown <handle>", failure(Error { message: inc }))
+    check("already an any", "Named z, shown { name: \"z\" }", failure(Error { message: erased(Named { name: "z" }) }))
+    check("success", "success 3", failure(Success { value: 3 }))
+})
+
+fn named(name) -> Result<int, Named> = Error { message: Named { name: name } }
+
+fn passed(result, steps) = match steps {
+    [] => failure(result)
+    [_step, ...rest] => passed(result, rest)
+}
+
+fn chosen(record) -> Result<int, any> = if record {
+    Error { message: Named { name: "c" } }
+} else {
+    Success { value: 1 }
+}
+
+fn absent() -> Result<int, any> = Error { message: None }
+
+test("the way a failure takes to its reader does not matter", fn() => {
+    let bound = Error { message: Named { name: "b" } }
+    check("bound", "Named b, shown { name: \"b\" }", failure(bound))
+    check("twice", "Named b, shown { name: \"b\" }", failure(bound))
+    check("typed", "Named t, shown { name: \"t\" }", failure(named("t")))
+    check("typed, not erased", "t", match named("t") {
+        Success { value } => "${value}"
+        Error { message } => message.name
+    })
+    check("recursion", "Named r, shown { name: \"r\" }", passed(named("r"), [1, 2, 3]))
+    check("one branch", "Named c, shown { name: \"c\" }", failure(chosen(true)))
+    check("the other", "success 1", failure(chosen(false)))
+    check("declared any", "Option<int> None, shown None", failure(absent()))
+    let all: List<Result<int, any>> = [chosen(true), Success { value: 1 }, absent()]
+    check("list", "Named c, shown { name: \"c\" };success 1;Option<int> None, shown None;",
+        foldList(all, "", fn(line, result) => "${line}${failure(result)};"))
+})
+
+// A failure that needs no converting is one block with two owners: the `Result` and
+// whoever reads it. The `Result` still has it after each reader has let go.
+test("a failure read many times is the same each time", fn() => {
+    let text: Result<int, any> = Error { message: erased("${failure(absent())}!") }
+    let union: Result<int, any> = Error { message: Dark { depth: 7 } }
+    let words = foldList([1, 2, 3], "", fn(line, _n) => "${line}${failure(text)};")
+    check("text", "string Option<int> None, shown None!, shown Option<int> None, shown None!;", failure(text) + ";")
+    check("text, folded", "${failure(text)};${failure(text)};${failure(text)};", words)
+    let unions = foldList([1, 2, 3], "", fn(line, _n) => "${line}${failure(union)};")
+    check("union", "Shade Dark { depth: 7 }, shown Dark { depth: 7 };Shade Dark { depth: 7 }, shown Dark { depth: 7 };Shade Dark { depth: 7 }, shown Dark { depth: 7 };", unions)
+    check("union again", "Error(Dark { depth: 7 })", "${union}")
+})
+
+fn fields(result: Result<int, any>) = match result {
+    Success { value } => "success ${value}"
+    Error { message } => match message {
+        { name } => "name ${name}"
+        { held } => "held ${held}"
+        _ => "neither"
+    }
+}
+
+test("an arm that names fields finds them in a failure", fn() => {
+    check("name", "name n", fields(Error { message: Named { name: "n" } }))
+    check("held", "held 5", fields(Error { message: Box { held: 5 } }))
+    check("neither", "neither", fields(Error { message: Pair { a: 1, b: 2 } }))
+    check("not a record", "neither", fields(Error { message: 5 }))
+})

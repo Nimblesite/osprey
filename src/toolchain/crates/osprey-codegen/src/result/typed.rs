@@ -46,10 +46,7 @@ fn erased_error_payload(cg: &mut Codegen, v: &Value, slot: &Value) -> Result<Val
         "select i1 {typed}, i8* {}, i8* {}",
         slot.operand, boxed.operand
     ));
-    // One of two owners holds it: the Result or the new box.
-    crate::arc::retain_operand(cg, &payload);
-    let mut erased = Value::new(payload, LType::Any);
-    crate::arc::own(cg, &erased);
+    let mut erased = crate::anybox::erased(cg, &payload);
     erased.inferred_type = Some(osprey_types::Type::con(osprey_types::names::ANY, vec![]));
     Ok(erased)
 }

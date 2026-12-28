@@ -24,13 +24,16 @@ fn typed(cg: &Codegen, v: &Value) -> Value {
 }
 
 fn ensure_row_boxer(cg: &mut Codegen, owner: &str, value: &Value) -> Result<String> {
-    if value.inferred_type.is_none() && shares_pointer_layout(cg, owner) {
+    if value.inferred_type.is_none()
+        && value.half_known().is_none()
+        && shares_pointer_layout(cg, owner)
+    {
         let record = owner.split('#').next().unwrap_or(owner);
         return Err(CodegenError::invalid(format!(
             "cannot convert this `{record}` to `any`: its type arguments are not known here; bind it to a name with its type first"
         )));
     }
-    let key = format!("{owner}:{:?}", value.inferred_type);
+    let key = format!("{owner}:{:?}:{:?}", value.inferred_type, value.half_known());
     if let Some(name) = cg.anys.boxers.get(&key) {
         return Ok(name.clone());
     }
