@@ -967,9 +967,9 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # [PROOF-COVERAGE-PARTS] The score's own check of every proof: Lean checks it, then each break of the
-  # shipped code has to make it false. That takes an hour on one runner, so each part takes a share,
-  # which it works out itself, and signs what it found under the number of this CI run.
+  # [PROOF-COVERAGE-PARTS] The score's own check of every signed proof: Lean checks it, then each break of
+  # the shipped code has to make it false. Each part takes a share, which it works out itself, and signs
+  # what it found under the number of this CI run.
   test-proof-parts:
     name: "Tests: proofs under broken code (${{ matrix.part }})"
     needs: [changes, build]
@@ -979,7 +979,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [compiled, 1/6, 2/6, 3/6, 4/6, 5/6, 6/6]
+        part: [compiled, 1/1]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
