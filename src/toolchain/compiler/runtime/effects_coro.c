@@ -86,6 +86,11 @@ typedef struct CoroStartArgs {
 
 static __thread OspAbortCtx *g_body_ctx = NULL;
 
+// Where an abandoned body leaves its stack: the start of its own thread. glibc's
+// `pthread_exit` loads a library the first time, and ended the process with
+// SIGABRT when memory was refused there [MEM-REFUSED-STOP].
+static __thread jmp_buf *g_body_end = NULL;
+
 static void abandon_body(void);
 
 // The abort record of the handled body that runs on this thread.
@@ -196,21 +201,10 @@ static void coro_thread_cleanup(void *raw) {
     free(raw);
 }
 
-static void *__osprey_coro_thread(void *raw) {
-    CoroStartArgs *args = (CoroStartArgs *)raw;
+static void run_body(CoroStartArgs *args) {
     OspreyCoro *coro = args->coro;
-    int64_t result;
-    OspAbortCtx ctx = {0};
-    begin_body_ctx(coro, &ctx);
     (void)osp_effect_turn_swap(args->logical_owner);
     fiber_continue_as(args->fiber);
-    // Abandonment exits from inside suspend, bypassing the normal body return.
-    // Release its saved handler tails and startup state on both exit paths.
-    // winpthreads' own macro casts a const away, which clang reports here.
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wcast-qual"
-    pthread_cleanup_push(coro_thread_cleanup, args);
-#pragma GCC diagnostic pop
     // Effect continuations run on their own pthread; register so profiler
     // samples attribute to them distinctly [PROF-COLLECT-REGISTRY].
     osp_prof_thread_register(-1, "effect");
@@ -219,12 +213,23 @@ static void *__osprey_coro_thread(void *raw) {
         __osprey_handler_restore(args->snapshot);
         args->snapshot = NULL;
     }
-    result = args->body(args->body_env);
+    int64_t result = args->body(args->body_env);
     pthread_mutex_lock(&coro->lock);
     coro->result = result;
     coro->abandoned = false;
     pthread_mutex_unlock(&coro->lock);
-    pthread_cleanup_pop(1);
+}
+
+// Abandonment jumps back here from inside suspend, bypassing the normal body
+// return. Both ways out release the saved handler tails and startup state.
+static void *__osprey_coro_thread(void *raw) {
+    OspAbortCtx ctx = {0};
+    begin_body_ctx(((CoroStartArgs *)raw)->coro, &ctx);
+    jmp_buf end;
+    g_body_end = &end;
+    if (setjmp(end) == 0) run_body(raw);
+    g_body_end = NULL;
+    coro_thread_cleanup(raw);
     return NULL;
 }
 
@@ -253,10 +258,7 @@ void __osprey_coro_start(void *raw, int64_t (*body)(void *), void *body_env,
     osp_mem_baton_prepare();
 
     if (osp_thread_start(&coro->thread, __osprey_coro_thread, args, false) != 0) {
-        __osprey_handler_snapshot_free(args->snapshot);
-        free(args);
-        fprintf(stderr, "FATAL: Failed to start effect continuation thread\n");
-        osp_memory_refusal_stop();
+        osp_alloc_refused("effect continuation thread", OSPREY_THREAD_STACK_BYTES);
     }
     pthread_mutex_lock(&coro->lock);
     coro->started = true;
@@ -277,6 +279,8 @@ static void abandon_body(void) {
     __osprey_owner_frames_unwind();
     held_mail_retire_all();
     __osprey_handler_stack_cleanup();
+    if (g_body_end != NULL) longjmp(*g_body_end, 1);
+    // A thread that is no body's own: only a caller of this API has one.
     pthread_exit(NULL);
 }
 

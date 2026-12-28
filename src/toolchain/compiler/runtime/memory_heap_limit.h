@@ -107,6 +107,7 @@ static inline int heap_never_fits(size_t request) { return request > heap_room(0
 // and the peak; stdout is flushed first so what the program printed survives.
 static _Noreturn void heap_exhausted(const char *backend, size_t held, size_t request) {
   heap_note_peak(held);
+  osp_refusal_first();
   fprintf(stderr, "osprey: heap limit exceeded: backend=%s limit_bytes=%zu peak_bytes=%zu request_bytes=%zu\n",
           backend, g_heap_limit, g_heap_peak, request);
   osp_memory_refusal_stop();

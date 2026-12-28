@@ -208,7 +208,7 @@ A refused request follows a typed failure path ([FAILURE-EXPLICIT]). The runtime
 
 Allocation refusal and stack exhaustion require typed failure paths ([FAILURE-EXPLICIT]). **The stop described here is a gap, not the rule.** The [runtime hardening plan](../../plans/safety/memory-safety-and-compile-time-ownership.md#runtime-hardening) tracks what replaces it.
 
-Today a block refused by the system ends the run as a full heap does: status 71 and one line on standard error that names the operation and the bytes it asked for. Until that is replaced, two rules hold:
+Today a block refused by the system ends the run as a full heap does: status 71 and one line on standard error that names the operation and the bytes it asked for. A thread that cannot start is a refused block of its stack's size. When two threads are refused at once, the first one writes the line and the other adds nothing. The run never ends by a signal. Until that is replaced, two rules hold:
 
 - **Compiled code never receives a null block or a null text.** This covers records, lists, maps, joined text and every builtin that answers fresh text or a list, such as `osName()`, `tempDir()` and `substring`.
 - **A refusal is never another failure.** `jsonGet` does not call a key missing, `httpResponseBody` a handle unknown, `env` a variable unset or `input` the end of input because a copy was refused.
