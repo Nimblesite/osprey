@@ -231,6 +231,15 @@ A Lean file that generates no code stays only as the exception in the [rules](#r
 - No make, shell, script or workflow file names it, so CI never runs it.
 - No claim cites it, no proof imports it, and it answers no line of `owed.txt`.
 
+## The WEAK mark [PROOF-GUARD-WEAK]
+
+A comment that starts with `-- WEAK:` marks a claim in a Lean file that asserts too little, and says why:
+
+- **`stays true when ...`**: Lean accepts the same statement about a broken copy of the code. The comment names the break.
+- **`it only repeats the code`**: the claim says again what the code says, so it can't show that the code is wrong.
+
+A weak claim is never signed. If a signed one turns out to be weak, its signatures go. **No mark doesn't mean strong**: only obvious breaks were tried (a function that always answers the same, hands back an input or is wrong for every input), and the compiled code of loops, lists, deadlines with GC and the memory runtime had none that could be tried.
+
 ## Waiting files [PROOF-GUARD-WAITING]
 
 A definition that shipped code can still be generated from, but isn't yet, waits in `src/toolchain/benchmarks/proof/waiting/`. Nothing there can count, not even with signatures: the build fails when the manifest lists one, and no score reads the folder. The score table prints how many there are, outside every score.

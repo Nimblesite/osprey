@@ -68,6 +68,7 @@ theorem compiledSpans :
     observeOwnedStr Emitted.«spans()» [] 12
       = some (some (115 :: 112 :: 97 :: 110 :: 115 :: 32 :: 56 :: 32 :: 53 :: 32 :: 49 :: 51 :: []), 1, 0) := by kernel_rfl
 
+-- WEAK: it only repeats the code.
 theorem compiledSpanDot (x y : Int) :
     (let seed := (St.withRodata Emitted.rodata).allocated true 24 0 [(0, .int 0), (8, .int x), (16, .int y)] .raw
      let shape := seed.allocated true 16 257 [(0, .int 0), (8, .ptr 0 0)] .raw
@@ -234,12 +235,14 @@ def twoBoxes : St :=
   let x := r.allocated true 16 513 [(0, .int 0), (8, .ptr 0 0)] .raw
   x.allocated true 16 513 [(0, .int 0), (8, .ptr 1 0)] .raw
 
+-- WEAK: it only repeats the code.
 /-- `joiner` moves both boxes into its closure: freeing the closure frees it,
     both boxes, and both strings with zero leaks. -/
 theorem compiledJoinerMoves :
     observeOwnedRelease Emitted.«joiner(ptr,ptr)» [.ptr 2 0, .ptr 3 0] twoBoxes
       = some (5, []) := by kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- `tagger` moves its tag into the closure beside the `"l!"` mark it built:
     freeing the closure frees the closure, the tag, and the mark. -/
 theorem compiledTaggerMoves :

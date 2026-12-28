@@ -98,12 +98,15 @@ def observeArithKindName (tag : Int) : Option Val :=
   | .ok (v, _) => some v
   | .error _ => none
 
+-- WEAK: it only repeats the code.
 theorem arithKind_name_overflow :
     observeArithKindName 0 = some (.int EmittedSafetyMod.«global:.str.0») := by kernel_rfl
 
+-- WEAK: it only repeats the code.
 theorem arithKind_name_div_zero :
     observeArithKindName 1 = some (.int EmittedSafetyMod.«global:.str.1») := by kernel_rfl
 
+-- WEAK: it only repeats the code.
 theorem arithKind_name_rem_zero :
     observeArithKindName 2 = some (.int EmittedSafetyMod.«global:.str.2») := by kernel_rfl
 

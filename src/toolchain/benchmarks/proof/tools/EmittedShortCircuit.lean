@@ -95,6 +95,7 @@ theorem tails_are_pure_loops :
     ofFunction EmittedShortCircuitMod.«anyAbove» (funcFreeOf · allocExts) = some true := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> kernel_rfl
 
+-- WEAK: stays true when `sameTriple` always answers true.
 /-- `osp.seq.Triple` and `sameTriple` perform zero heap allocations and guard
     each of the three fields with its own short-circuit branch. -/
 theorem eq_zero_alloc_and_short_circuits :
@@ -105,6 +106,7 @@ theorem eq_zero_alloc_and_short_circuits :
 
 /-! ### 1. `allAbove` and `anyAbove` ([OPT-TAIL-SHORT-CIRCUIT]) -/
 
+-- WEAK: it only repeats the code.
 /-- For EVERY 64-bit threshold `lo`: `allAbove([], 0, 0, lo)` returns `true` (1) with 0 allocs. -/
 theorem allAbove_empty (lo : Int) :
     observe EmittedShortCircuitMod.«allAbove(ptr,i64,i64,i64)»
@@ -141,6 +143,7 @@ theorem anyAbove_cases :
 
 /-! ### 2. `sameTriple` / `osp.seq.Triple` (short-circuit record equality) -/
 
+-- WEAK: it only repeats the code.
 /-- Short-circuit at field 0 (`a`): fields `b` (offset 16) and `c` (offset 24)
     are OMITTED from both heap blocks — loading either would fault with
     `Fault.uninitialized`, yet `sameTriple` succeeds with `false` (0) and 0 allocs. -/
@@ -150,6 +153,7 @@ theorem sameTriple_short_circuits_field0 :
         [.ptr 0 0, .ptr 1 0] = .ok (.int 0, 0, [1, 1]) := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- Short-circuit at field 1 (`b`): field `c` (offset 24) is OMITTED from both
     heap blocks — loading it would fault with `Fault.uninitialized`, yet
     `sameTriple` succeeds with `false` (0) and 0 allocs when `a` matches and `b` differs. -/
@@ -173,6 +177,7 @@ theorem sameTriple_field2_cases :
         [.ptr 0 0, .ptr 1 0] = .ok (.int 0, 0, [1, 1]) := by
   refine ⟨?_, ?_⟩ <;> kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- Universal `∀` short-circuit at field 0: for EVERY 64-bit `b1, c1, b2, c2`,
     differing `a` (`1` vs `2`) returns `false` (0) with 0 allocs. -/
 theorem sameTriple_diff_a_forall (b1 c1 b2 c2 : Int) :
@@ -182,6 +187,7 @@ theorem sameTriple_diff_a_forall (b1 c1 b2 c2 : Int) :
         [.ptr 0 0, .ptr 1 0] = .ok (.int 0, 0, [1, 1]) := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- Universal `∀` short-circuit at field 1: for EVERY 64-bit `c1, c2`,
     matching `a = 7` and differing `b` (`1` vs `2`) returns `false` (0) with 0 allocs. -/
 theorem sameTriple_diff_b_forall (c1 c2 : Int) :

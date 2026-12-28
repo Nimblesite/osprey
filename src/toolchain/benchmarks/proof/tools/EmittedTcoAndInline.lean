@@ -121,24 +121,28 @@ def noExtCall (m : Module) (idx : Nat) (ext : Ext) : Bool :=
 
 /-! ### 0. Structural TCO & Closure-Elimination Proofs (zero axioms) -/
 
+-- WEAK: it only repeats the code.
 theorem tailSumList_no_self_call :
     noCallTo EmittedTcoInlineMod.module
       EmittedTcoInlineMod.«tailSumList(ptr,i64,i64)»
       EmittedTcoInlineMod.«tailSumList(ptr,i64,i64)» = true := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 theorem tailGrowList_no_self_call :
     noCallTo EmittedTcoInlineMod.module
       EmittedTcoInlineMod.«tailGrowList(ptr,i64)»
       EmittedTcoInlineMod.«tailGrowList(ptr,i64)» = true := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 theorem tailCarried_no_self_call :
     noCallTo EmittedTcoInlineMod.module
       EmittedTcoInlineMod.«tailCarried(ptr,i64,i64)»
       EmittedTcoInlineMod.«tailCarried(ptr,i64,i64)» = true := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 theorem tailCarried_no_indirect_call :
     noIndirectCall EmittedTcoInlineMod.module
       EmittedTcoInlineMod.«tailCarried(ptr,i64,i64)» = true := by
@@ -163,10 +167,12 @@ def observeCheckPos (v : Int) : Option CheckSeen :=
       (drained.mem.filter (·.heap)).map (·.live)⟩
   | _ => none
 
+-- WEAK: it only repeats the code.
 theorem checkPos_positive :
     observeCheckPos 42 = some ⟨some (.int 0), some (.int 42), [(true, 1)], [false]⟩ := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 theorem checkPos_negative :
     observeCheckPos (-7) = some ⟨some (.int 1), some (.int 0), [(true, 1)], [false]⟩ := by
   kernel_rfl
@@ -177,6 +183,7 @@ def observeSum (xs : List Val) (i acc : Int) : Except Fault (Val × List (Bool �
   (runFn EmittedTcoInlineMod.module 32 EmittedTcoInlineMod.«tailSumList(ptr,i64,i64)»
       [.ptr 0 0, .int i, .int acc] (oneList xs)).map fun (v, s) => (v, heapSummary s)
 
+-- WEAK: it only repeats the code.
 theorem tailSumList_empty :
     observeSum [] 0 0 = .ok (.int 0, [(true, 1)]) := by kernel_rfl
 
@@ -270,31 +277,37 @@ theorem tailCarried_early_error :
 
 /-! ### 5. `earlier(xs, dist)` & `predictRow(seed, n)` (#619 owned seed + cursor invalidation) -/
 
+-- WEAK: it only repeats the code.
 theorem predictRow_uses_owned_insert :
     hasExtCall EmittedTcoInlineMod.module
       EmittedTcoInlineMod.«predictRow(ptr,i64)» .osprey_list_append_take_owned_cursor = true := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 theorem predictRow_no_append_copy :
     noExtCall EmittedTcoInlineMod.module
       EmittedTcoInlineMod.«predictRow(ptr,i64)» .osprey_list_append_of = true := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 theorem predictRow_no_indirect_call :
     noIndirectCall EmittedTcoInlineMod.module
       EmittedTcoInlineMod.«predictRow(ptr,i64)» = true := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 theorem predictRow_uses_cursor :
     hasExtCall EmittedTcoInlineMod.module
       EmittedTcoInlineMod.«predictRow(ptr,i64)» .osprey_list_read_chunk = true := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 theorem predictRow_no_try_get :
     noExtCall EmittedTcoInlineMod.module
       EmittedTcoInlineMod.«predictRow(ptr,i64)» .osprey_list_try_get = true := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 theorem predictRow_invalidates_cursor :
     hasZeroingSelect EmittedTcoInlineMod.module
       EmittedTcoInlineMod.«predictRow(ptr,i64)» = true := by
@@ -343,6 +356,7 @@ theorem predictRow_two_shared (a : Int) :
 
 /-! ### 6. `aliasFold` (#804), `codedGuard` (#619), `atHelper` & `scanViaHelper` (#619) -/
 
+-- WEAK: it only repeats the code.
 theorem aliasFold_no_owned_insert :
     noExtCall EmittedTcoInlineMod.module
       EmittedTcoInlineMod.«aliasFold(i64)» .osprey_list_append_take_owned = true := by
@@ -365,17 +379,20 @@ theorem aliasFold_two :
            [(.list [.int 0, .int 0, .int 1, .int 2] false false, 1)], 4⟩ := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 theorem codedGuard_no_self_call :
     noCallTo EmittedTcoInlineMod.module
       EmittedTcoInlineMod.«codedGuard(i64,i64,ptr)»
       EmittedTcoInlineMod.«codedGuard(i64,i64,ptr)» = true := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 theorem codedGuard_uses_owned_insert :
     hasExtCall EmittedTcoInlineMod.module
       EmittedTcoInlineMod.«codedGuard(i64,i64,ptr)» .osprey_list_append_take_owned_cursor = true := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 theorem codedGuard_no_append_copy :
     noExtCall EmittedTcoInlineMod.module
       EmittedTcoInlineMod.«codedGuard(i64,i64,ptr)» .osprey_list_append_of = true := by
@@ -398,11 +415,13 @@ theorem codedGuard_two (a : Int) :
            [(.list [.int a, .int 0, .int 1] false false, 1)], 1⟩ := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 theorem scanViaHelper_uses_cursor :
     hasExtCall EmittedTcoInlineMod.module
       EmittedTcoInlineMod.«scanViaHelper(ptr,i64)» .osprey_list_read_chunk = true := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 theorem scanViaHelper_no_try_get :
     noExtCall EmittedTcoInlineMod.module
       EmittedTcoInlineMod.«scanViaHelper(ptr,i64)» .osprey_list_try_get = true := by
@@ -444,6 +463,7 @@ theorem earlier_cases (a b : Int) :
 
 /-! ### 7. `main()` (end-to-end across all proved loops) -/
 
+-- WEAK: it only repeats the code.
 theorem main_no_indirect_call :
     noIndirectCall EmittedTcoInlineMod.module EmittedTcoInlineMod.«main()» = true := by
   kernel_rfl

@@ -219,6 +219,7 @@ private theorem among {P : Int → Prop} {p q r s : Int} (hp : P p) (hq : P q) (
   · rcases (by omega : max (max p q) (max r s) = p ∨ max (max p q) (max r s) = q
       ∨ max (max p q) (max r s) = r ∨ max (max p q) (max r s) = s) with h | h | h | h <;> rw [h] <;> assumption
 
+-- WEAK: stays true when `greatest` just hands back `a`, or when `least` just hands back `a`.
 private theorem product_ends {aLo aHi bLo bHi : Int64} (ha : aLo.toInt ≤ aHi.toInt) (hb : bLo.toInt ≤ bHi.toInt) :
     (Inside aLo aHi aLo ∧ Inside aLo aHi aHi ∧ Inside bLo bHi bLo ∧ Inside bLo bHi bHi)
       ∧ ((productLow aLo aHi bLo bHi).toInt = held (aLo.toInt * bLo.toInt)
@@ -356,6 +357,7 @@ private theorem quotientKnown_iff (aLo bLo bHi : Int64) :
   simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_iff, bne_iff_ne, ne_eq, ge_iff_le, Int64.le_iff_toInt_le,
     eq_toInt, one_toInt, minus_one_toInt, lowest_toInt]
 
+-- WEAK: stays true when `quotientKnown` always answers false.
 /-- The two ends as quotients of the ends of the two intervals. -/
 private theorem quotient_values {aLo aHi bLo bHi : Int64} (known : quotientKnown aLo bLo bHi = true)
     (ha : aLo.toInt ≤ aHi.toInt) :
@@ -380,6 +382,7 @@ private theorem quotient_values {aLo aHi bLo bHi : Int64} (known : quotientKnown
       divided_toInt (by omega), divided_toInt (by omega)]
     exact ⟨below, order, rfl, rfl⟩
 
+-- WEAK: stays true when `quotientKnown` always answers false.
 private theorem quotient_inside {aLo aHi bLo bHi x y : Int64} (known : quotientKnown aLo bLo bHi = true)
     (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
     (quotientLow aLo aHi bLo bHi).toInt ≤ x.toInt.tdiv y.toInt ∧
@@ -397,6 +400,7 @@ private theorem quotient_inside {aLo aHi bLo bHi x y : Int64} (known : quotientK
     have := tdiv_falls (c := y.toInt) (by omega) hx.2
     omega
 
+-- WEAK: stays true when `quotientKnown` always answers false.
 private theorem quotient_ends {aLo aHi bLo bHi : Int64} (known : quotientKnown aLo bLo bHi = true)
     (ha : aLo.toInt ≤ aHi.toInt) :
     ((quotientLow aLo aHi bLo bHi).toInt = aLo.toInt.tdiv bLo.toInt ∨
@@ -462,6 +466,7 @@ private theorem tmod_bounds (x : Int) {y : Int} (hy : y ≠ 0) :
   · have turned := Int.tmod_nonneg y (show 0 ≤ -x by omega)
     rw [Int.neg_tmod] at turned; omega
 
+-- WEAK: it only repeats the code.
 private theorem remainderKnown_iff (bLo bHi : Int64) :
     remainderKnown bLo bHi = true ↔ bLo.toInt ≤ bHi.toInt ∧ (1 ≤ bLo.toInt ∨ bHi.toInt ≤ -1) := by
   unfold remainderKnown
@@ -519,6 +524,7 @@ private theorem remainder_values (aLo aHi : Int64) {bLo bHi : Int64} (known : re
     rw [if_neg (by omega)]
     exact ⟨by omega, fun y hy => by omega, low _ is (by omega), high _ is (by omega)⟩
 
+-- WEAK: stays true when `remainderKnown` always answers false.
 private theorem remainder_inside {aLo aHi bLo bHi x y : Int64} (known : remainderKnown bLo bHi = true)
     (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
     (remainderLow aLo bLo bHi).toInt ≤ x.toInt.tmod y.toInt ∧ x.toInt.tmod y.toInt ≤ (remainderHigh aHi bLo bHi).toInt := by
@@ -528,6 +534,7 @@ private theorem remainder_inside {aLo aHi bLo bHi x y : Int64} (known : remainde
   unfold Inside at hx
   omega
 
+-- WEAK: stays true when `remainderKnown` always answers false.
 private theorem remainder_ends (aLo aHi : Int64) {bLo bHi : Int64} (known : remainderKnown bLo bHi = true) :
     let far := farthest bLo bHi
     let least := dividendLow aLo.toInt (remainderLow aLo bLo bHi).toInt far.toInt
@@ -603,6 +610,7 @@ private theorem and_comm (x y : Int64) : x &&& y = y &&& x := by
   apply Int64.toBitVec_inj.1
   exact BitVec.and_comm x.toBitVec y.toBitVec
 
+-- WEAK: stays true when `maskKnown` always answers false.
 private theorem mask_inside {aLo aHi bLo bHi x y : Int64} (known : maskKnown aLo bLo = true)
     (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
     0 ≤ (x &&& y).toInt ∧ (x &&& y).toInt ≤ (maskHigh aLo aHi bLo bHi).toInt := by
@@ -804,6 +812,7 @@ private theorem high_toInt {relation : Int64} (is : IsRelation relation) (aLo aH
     simp [narrowedHigh, eq_toInt, Int64.lt_iff_toInt_lt] <;> (repeat' split) <;>
     (try rw [min_toInt]) <;> omega
 
+-- WEAK: stays true when `narrowedHigh` just hands back `aHi`, or when `narrowedLow` just hands back `aLo`.
 private theorem narrowed_inside {relation aLo aHi bLo bHi x y : Int64}
     (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) (h : Holds relation x.toInt y.toInt) :
     Inside (narrowedLow relation aLo aHi bLo bHi) (narrowedHigh relation aLo aHi bLo bHi) x := by
@@ -833,6 +842,7 @@ private theorem narrowed_ends {relation aLo aHi bLo bHi x y : Int64} (is : IsRel
     apply six (P := fun r => Holds r x.toInt y.toInt → Holds r _ _ ∨ Holds r _ _ ∨ _ ∧ Holds r _ _) is <;>
     simp [Holds] <;> omega
 
+-- WEAK: stays true when `narrowedHigh` just hands back `aHi`, or when `narrowedLow` just hands back `aLo`.
 private theorem narrowed_within {aLo aHi : Int64} (relation bLo bHi : Int64) :
     aLo.toInt ≤ (narrowedLow relation aLo aHi bLo bHi).toInt ∧ (narrowedHigh relation aLo aHi bLo bHi).toInt ≤ aHi.toInt := by
   by_cases is : IsRelation relation

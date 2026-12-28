@@ -35,10 +35,16 @@ open Int64Facts
 private theorem two : (2 : Int64).toInt = 2 := by decide
 private theorem leaf : (32 : Int64).toInt = 32 := by decide
 
+-- WEAK: stays true when `ownSpine` is 0, or when `ownTail` is 0.
+-- WEAK: it only repeats the code.
 private theorem tail_right : (ownTail == ownSpine) = false := by decide
+-- WEAK: stays true when `ownShared` has a wrong value, or when `ownSpine` has a wrong value.
+-- WEAK: it only repeats the code.
 private theorem no_right : (ownShared == ownSpine) = false := by decide
+-- WEAK: it only repeats the code.
 private theorem shared_is : ownShared = 0 := rfl
 
+-- WEAK: stays true when `ownSpine` has a wrong value.
 /-- If false: an append changes a list that somebody else holds, writes elements into a list of bytes, or runs past the
     tail, or a loop that appends to its own list copies a leaf for every element.
 
@@ -77,6 +83,7 @@ private theorem most : (1073741823 : Int64).toInt = 1073741823 := by decide
 private theorem first : (64 : Int64).toInt = 64 := by decide
 private theorem four : (4 : Int64).toInt = 4 := by decide
 
+-- WEAK: it only repeats the code.
 /-- If false: a growing list reserves the wrong amount of memory.
 
     The next capacity of a flat list: 64 for none, four times a small one, twice a large
@@ -99,6 +106,7 @@ private theorem next_cap_exact (cap : Int64) :
   · rw [toInt_mul (by unfold Fits; rw [two]; omega), two]; omega
   · exact zero_toInt
 
+-- WEAK: stays true when `flatQuadLimit` has a wrong value.
 /-- If false: a list "grows" to a buffer that is no bigger and the next append writes outside it, its size overflows 32
     bits, a list that still has room to grow is refused, or a short list asks for gigabytes.
 
@@ -116,6 +124,7 @@ theorem next_cap_grows_and_fits (cap : Int64) :
   · omega
   split <;> omega
 
+-- WEAK: it only repeats the code.
 /-- If false: taking a slice of a list gives the wrong elements.
 
     A slice bound is the index when it lies inside the list, and otherwise the nearer end. -/
@@ -277,6 +286,7 @@ theorem flat_rights (sameMade isScalar isFlat : Bool) (own offset len cap n : In
   · simp [canFillFlat, ownAfterShare, no_right]
   · simp [canDropFlatInPlace, ownAfterShare, no_right]
 
+-- WEAK: stays true when `ownSpine` has a wrong value.
 /-- If false: building a list from its front copies a leaf for every element, or a prepend writes into a leaf or a tree
     that an older list still reads, into a list that somebody else holds, or elements into a list of bytes.
 

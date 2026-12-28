@@ -34,6 +34,7 @@ open LlvmSubset
 
 /-! ### `checkedAdd` -/
 
+-- WEAK: it only repeats the code.
 theorem safeAdd_in_range :
     observeResult EmittedSafetyMod.«safeAdd(i64,i64)» 10 20
       = some ⟨some (.int 0), some (.int 30), .none, 1⟩ := by kernel_rfl
@@ -48,6 +49,7 @@ theorem safeAdd_overflow_neg :
 
 /-! ### `checkedSub` -/
 
+-- WEAK: it only repeats the code.
 theorem safeSub_in_range :
     observeResult EmittedSafetyMod.«safeSub(i64,i64)» 50 8
       = some ⟨some (.int 0), some (.int 42), .none, 1⟩ := by kernel_rfl
@@ -58,6 +60,7 @@ theorem safeSub_overflow :
 
 /-! ### `checkedMul` -/
 
+-- WEAK: it only repeats the code.
 theorem safeMul_in_range :
     observeResult EmittedSafetyMod.«safeMul(i64,i64)» 6 7
       = some ⟨some (.int 0), some (.int 42), .none, 1⟩ := by kernel_rfl
@@ -68,6 +71,7 @@ theorem safeMul_overflow :
 
 /-! ### `checkedMul(a, a)`: squaring, on two chosen numbers only -/
 
+-- WEAK: it only repeats the code.
 theorem safeSquare_in_range :
     observeArgs EmittedSafetyMod.«safeSquare(i64)» [.int (-3037000499)]
       = some ⟨some (.int 0), some (.int 9223372030926249001), .none, 1⟩ := by kernel_rfl
@@ -78,6 +82,7 @@ theorem safeSquare_overflow :
 
 /-! ### [ARITH-EFFECT-OPS] `try intDiv(a, b)` and `try (a % b)`: exact `ArithKind` -/
 
+-- WEAK: it only repeats the code.
 theorem tryIntDiv_in_range :
     observeResult EmittedSafetyMod.«tryIntDiv(i64,i64)» 10 3
       = some ⟨some (.int 0), some (.int 3), .none, 1⟩ := by kernel_rfl
@@ -90,6 +95,7 @@ theorem tryIntDiv_min_neg1_overflow :
     observeResult EmittedSafetyMod.«tryIntDiv(i64,i64)» (-9223372036854775808) (-1)
       = some ⟨some (.int 2), some (.int 0), .overflow, 3⟩ := by kernel_rfl
 
+-- WEAK: it only repeats the code.
 theorem tryIntRem_in_range :
     observeResult EmittedSafetyMod.«tryIntRem(i64,i64)» 10 3
       = some ⟨some (.int 0), some (.int 1), .none, 1⟩ := by kernel_rfl
@@ -98,6 +104,7 @@ theorem tryIntRem_rem_zero :
     observeResult EmittedSafetyMod.«tryIntRem(i64,i64)» 10 0
       = some ⟨some (.int 2), some (.int 0), .remainderByZero, 3⟩ := by kernel_rfl
 
+-- WEAK: it only repeats the code.
 theorem tryIntRem_min_neg1_zero :
     observeResult EmittedSafetyMod.«tryIntRem(i64,i64)» (-9223372036854775808) (-1)
       = some ⟨some (.int 0), some (.int 0), .none, 1⟩ := by kernel_rfl
@@ -115,6 +122,7 @@ def f64One : Int := 4607182418800017408
 /-- `-0.0` as IEEE-754 binary64 bits (`0x8000000000000000`). -/
 def f64NegZero : Int := -9223372036854775808
 
+-- WEAK: it only repeats the code.
 theorem tryFloatRem_in_range :
     observeResult EmittedSafetyMod.«tryFloatRem» f64Five f64Two
       = some ⟨some (.int 0), some (.int f64One), .none, 1⟩ := by kernel_rfl
@@ -182,14 +190,17 @@ def observeQuote (a b stock : Int) : Option (Int × Nat) :=
   | .ok (.int n, after) => some (n, (after.mem.filter fun b => b.heap && b.live).length)
   | _ => none
 
+-- WEAK: it only repeats the code.
 theorem price_priced :
     observePrice 3 4 1 = some ⟨some (.int 0), some (.int 12), none, 1⟩ := by kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- `2^32 * 2^32` overflows: the case names both operands, not a product. -/
 theorem price_overflowed_keeps_operands :
     observePrice 4294967296 4294967296 1 =
       some ⟨some (.int 1), some (.int 4294967296), some (.int 4294967296), 1⟩ := by kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- No stock is its own case, checked before the multiply, even when it would overflow. -/
 theorem price_out_of_stock :
     observePrice 4294967296 4294967296 0 =

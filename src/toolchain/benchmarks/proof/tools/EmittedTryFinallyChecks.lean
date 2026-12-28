@@ -80,15 +80,19 @@ def observeArithKind (tag : Int) : Option Val :=
   | .ok (v, _) => some v
   | .error _ => none
 
+-- WEAK: it only repeats the code.
 theorem arithKind_overflow :
     observeArithKind 0 = some (.int EmittedTryFinallyMod.«global:.str.0») := by kernel_rfl
 
+-- WEAK: it only repeats the code.
 theorem arithKind_div_zero :
     observeArithKind 1 = some (.int EmittedTryFinallyMod.«global:.str.1») := by kernel_rfl
 
+-- WEAK: it only repeats the code.
 theorem arithKind_rem_zero :
     observeArithKind 2 = some (.int EmittedTryFinallyMod.«global:.str.2») := by kernel_rfl
 
+-- WEAK: it only repeats the code.
 theorem arithKind_unknown :
     observeArithKind 99 = some (.int EmittedTryFinallyMod.«global:.str.3») := by kernel_rfl
 

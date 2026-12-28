@@ -108,14 +108,17 @@ private theorem wrap_mod {capacity n : Int} (low : 0 ≤ n) (high : n < 2 * capa
   · rw [same, ← Int.sub_emod_right, Int.emod_eq_of_lt (by omega) (by omega)]
   · rw [same, Int.emod_eq_of_lt low under]
 
+-- WEAK: it only repeats the code.
 private theorem capacity_iff (capacity : Int64) :
     capacityOk capacity = true ↔ 1 ≤ capacity.toInt ∧ capacity.toInt ≤ 2147483647 := by
   simp [capacityOk, capacityMax, Int64.le_iff_toInt_le, one_toInt, most]
 
+-- WEAK: it only repeats the code.
 private theorem room_iff (buffer : Buffer) :
     accepts buffer = true ↔ buffer.count.toInt < buffer.capacity.toInt := by
   simp [accepts, hasRoom, Int64.lt_iff_toInt_lt]
 
+-- WEAK: it only repeats the code.
 private theorem value_iff (buffer : Buffer) : nonEmpty buffer = true ↔ 0 < buffer.count.toInt := by
   simp [nonEmpty, hasValue, Int64.lt_iff_toInt_lt, zero_toInt]
 
@@ -150,6 +153,7 @@ private theorem slot_after {slot capacity : Int64} (inside : slot.toInt < capaci
   ∀ (at_ : Nat) (slot : Int64), at_ < queue.length →
     slot.toInt = wrap buffer.capacity.toInt (buffer.head.toInt + at_) → queue[at_]? = some (buffer.cells slot)
 
+-- WEAK: stays true when `fresh` always answers 2147483647 as its `capacity`.
 private theorem holds_fresh {capacity : Int64} (range : 1 ≤ capacity.toInt ∧ capacity.toInt ≤ 2147483647) (cells : Int64 → Int64) :
     Holds (fresh capacity cells) [] := by
   have cases := wrap_cases capacity.toInt 0
@@ -235,9 +239,13 @@ private theorem take_keeps {buffer : Buffer} {queue : List Int64} (inv : Holds b
       simp at found
       simp [queueStep, answer, yes, front, found]
 
+-- WEAK: stays true when `slotAfter` always answers 0, or when `stored` always answers 0, and when 3 other functions it speaks of are broken.
+-- WEAK: it only repeats the code.
 private theorem put_capacity (buffer : Buffer) (value : Int64) : (put buffer value).capacity = buffer.capacity := by
   unfold put; split <;> rfl
 
+-- WEAK: stays true when `slotAfter` always answers 0, or when `take` always answers 0 as its `count`, and when 2 other functions it speaks of are broken.
+-- WEAK: it only repeats the code.
 private theorem take_capacity (buffer : Buffer) : (take buffer).capacity = buffer.capacity := by
   unfold take; split <;> rfl
 

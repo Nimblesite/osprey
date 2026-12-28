@@ -55,6 +55,7 @@ def identityResult (cells : List (Nat × Val)) : Except Fault (Val × List (Bool
   let (result, after) ← runFn Emitted.module 4 Emitted.«keep(ptr)» [.ptr 0 0] t
   return (result, (after.mem.filter (·.heap)).map fun b => (b.live, b.cells))
 
+-- WEAK: it only repeats the code.
 theorem compiledIdentity (cells : List (Nat × Val)) : identityResult cells =
     .ok (.ptr 0 0, [(true, cells)]) := by kernel_rfl
 
@@ -68,6 +69,7 @@ def fieldResult (cells : List (Nat × Val)) (health : Int) : Except Fault (Val �
   return (runFn Emitted.module 8 Emitted.«foeName(ptr)» [.ptr 3 0] t).map fun (v, (r : St)) =>
     (v, (r.mem.filter (·.heap)).map (·.live), (r.mem[0]?).map (·.cells))
 
+-- WEAK: it only repeats the code.
 theorem compiledFieldTake (cells : List (Nat × Val)) (health : Int) :
     fieldResult cells health = .ok (.ptr 0 0, [true, false, false, false], some cells) := by
   kernel_rfl
@@ -91,6 +93,7 @@ def fieldTransfer (f : Func) : Bool :=
     addr == cleared && parent == tested && test == cond && parent == dropped && name == returned
   | _ => false
 
+-- WEAK: it only repeats the code.
 theorem compiledFieldTransfer :
     (Emitted.module.funcs[Emitted.«foeName(ptr)»]?).map fieldTransfer = some true := by kernel_rfl
 

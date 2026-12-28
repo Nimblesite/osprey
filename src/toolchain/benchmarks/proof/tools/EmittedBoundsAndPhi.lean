@@ -60,9 +60,11 @@ def observeGet (xs : List Val) (i : Int) : Option GetSeen :=
 
 def sampleList : List Val := [.int 10, .int 20, .int 30]
 
+-- WEAK: it only repeats the code.
 theorem safeGet_in_bounds_first :
     observeGet sampleList 0 = some ⟨some (.int 0), some (.int 10), false⟩ := by kernel_rfl
 
+-- WEAK: it only repeats the code.
 theorem safeGet_in_bounds_last :
     observeGet sampleList 2 = some ⟨some (.int 0), some (.int 30), false⟩ := by kernel_rfl
 

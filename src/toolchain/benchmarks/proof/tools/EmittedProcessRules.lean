@@ -228,6 +228,7 @@ theorem capture_tail_stops_at_cap {taken cap : Int} (ready : Bool) (ht : IsInt t
 
 /-! ### `osp_tree_should_add` and `osp_tree_freeze_more`: stopping a child with all that it started (#787) -/
 
+-- WEAK: stays true when `osp_tree_should_add` always answers yes.
 /-- If false: a process that the child started outlives it: one that left the group but still has its parent, or an orphan that
     is only in the group. -/
 theorem tree_catches_every_relative (groupIn parentIn : Bool) (relative : groupIn = true ∨ parentIn = true) :
