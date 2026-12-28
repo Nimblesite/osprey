@@ -129,3 +129,23 @@ fn dart_takes_the_smallest_integer_only_behind_its_minus_sign() {
     assert!(tree.errors.is_empty(), "{:?}", tree.errors);
     assert!(format!("{:?}", tree.program).contains(&format!("Integer({SMALLEST})")));
 }
+
+#[test]
+fn a_brace_in_a_string_inside_a_text_is_no_end_of_its_code() {
+    // The scan once counted the brace of `"{oops"` and took the text's own end for code.
+    for (flavor, before, after) in TEXTS {
+        let quote = if flavor == Flavor::Python { '\'' } else { '"' };
+        for held in ["{oops", "oops}", "}{", "{}", "{{"] {
+            let code = format!("f({quote}{held}{quote})");
+            let source = format!("{before}{code}{after}");
+            let tree = parse_program_with_flavor(&source, flavor);
+            assert!(tree.errors.is_empty(), "{source}: {:?}", tree.errors);
+            let shown = format!("{:?}", tree.program);
+            assert!(
+                shown.contains(&format!("Str({held:?})")),
+                "{source}: {shown}"
+            );
+            assert!(!shown.contains("Text(\"}"), "{source}: {shown}");
+        }
+    }
+}
