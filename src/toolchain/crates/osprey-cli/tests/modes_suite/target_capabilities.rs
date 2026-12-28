@@ -453,6 +453,21 @@ fn browser_dispatcher_requires_its_own_effect_handlers() -> std::io::Result<()> 
 }
 
 #[test]
+fn android_scalar_exports_require_handled_overflow() -> std::io::Result<()> {
+    let unchecked = "fn increment(n) = n + 1\n";
+    let saturating = "fn increment(n) = try (n + 1) ?: n\n";
+    for target in ["android-arm64", "android-x64"] {
+        let error = refused(&compile(unchecked, target)?, "Arith.overflow");
+        assert!(error.contains(target), "{error}");
+        assert!(error.contains("library export `increment`"), "{error}");
+
+        let ir = accepts(saturating, target)?;
+        assert!(ir.contains("define i64 @osprey_increment(i64 "), "{target}: {ir}");
+    }
+    Ok(())
+}
+
+#[test]
 fn android_library_abi_rejects_unhandled_exports_and_aggregate_imports() -> std::io::Result<()> {
     for target in ["android-arm64", "android-x64"] {
         for (source, feature) in [
