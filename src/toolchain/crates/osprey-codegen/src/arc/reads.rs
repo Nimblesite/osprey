@@ -37,6 +37,12 @@ pub(super) struct Reads<'a> {
     /// Whether what is being visited is a `match` subject whose arms bind
     /// nothing: its value is used up before any arm runs [MEM-REUSE-WHEN].
     early: bool,
+    /// Names with a field read in that subject that was not counted. Whatever
+    /// takes the whole value later in the same subject comes after that read,
+    /// while its result may still be waiting to be used.
+    waiting: BTreeSet<String>,
+    /// Every name with such an uncounted read, whether or not it has ended.
+    uncounted: BTreeSet<String>,
     /// Whether the list builtins' names still mean the builtins.
     builtins: bool,
 }
@@ -59,12 +65,6 @@ fn apart(paths: &BTreeMap<String, u8>) -> bool {
     let within = |outer: &String, inner: &String| inner.starts_with(&format!("{outer}."));
     paths.values().all(|reads| *reads == 1)
         && !paths.keys().any(|p| paths.keys().any(|q| within(p, q)))
-}
-
-/// Whether no arm binds a name: nothing of the subject outlives the choice.
-fn binds_nothing(arms: &[osprey_ast::MatchArm]) -> bool {
-    let binds = |arm: &osprey_ast::MatchArm| osprey_ast::freevars::pattern_bindings(&arm.pattern);
-    arms.iter().all(|arm| binds(arm).is_empty())
 }
 
 /// The expression an interpolated part embeds, if it embeds one.
@@ -115,16 +115,10 @@ impl<'ctx> Reads<'ctx> {
             .map(|(name, _)| name)
     }
 
-    /// Whether a field read out of `root` here is over before anything takes
-    /// `root`: in a new field value of an update of `root`, or in a `match`
-    /// subject with nothing having read `root` whole before it.
-    fn ends_first(&self, root: &str) -> bool {
-        self.updating.iter().any(|base| base == root) || (self.early && !self.whole.contains(root))
-    }
-
     /// `name` is read `count` more times on the path being visited.
     pub(super) fn add(&mut self, name: &str, count: u8) {
-        self.count(name, count);
+        let waited = u8::from(self.waiting.contains(name));
+        self.count(name, count.saturating_add(waited));
         let _ = self.whole.insert(name.to_owned());
     }
 
@@ -175,7 +169,7 @@ impl<'ctx> Reads<'ctx> {
                     self.update(record, &changed);
                 } else {
                     self.add(name, MANY);
-                    self.visit_all(fields.iter().map(|field| &field.value));
+                    self.visit_in_any_order(fields.iter().map(|field| &field.value));
                 }
             }
             Expr::Update { record, fields } => self.update(record, fields),
@@ -193,16 +187,13 @@ impl<'ctx> Reads<'ctx> {
             } => {
                 self.visit(function);
                 self.arguments(function, arguments);
-                self.visit_all(named_arguments.iter().map(|argument| &argument.value));
+                self.visit_in_any_order(named_arguments.iter().map(|argument| &argument.value));
             }
             Expr::Binary {
                 op, left, right, ..
             } => self.binary(op, left, right),
             Expr::Match { value, arms } => {
-                let outer = self.early;
-                self.early = self.cg.is_some_and(super::reuses) && binds_nothing(arms);
-                self.before_insert(value, arms.iter().map(|arm| &arm.body));
-                self.early = outer;
+                self.subject(value, arms);
                 let builtins = self.builtins;
                 self.branches(
                     arms.iter()
@@ -299,6 +290,7 @@ impl<'ctx> Reads<'ctx> {
                 ..Reads::default()
             };
             reads.visit(body);
+            self.uncounted.append(&mut reads.uncounted);
             for (name, most) in reads.most {
                 let widest = joined.entry(name).or_default();
                 *widest = (*widest).max(most);

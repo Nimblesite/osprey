@@ -204,25 +204,47 @@ fn every_recorded_figure_has_a_variant_that_runs() {
     assert!(cases.iter().all(|case| ROWS.contains(&case.0)));
 }
 
-/// [MEM-REUSE-WHEN] [MEM-REUSE-SAFETY] A function that stores its parameter on
-/// one path owns it on every path: the path that does not store it releases
-/// it, and a caller that still names the value keeps a reference of its own.
-/// Freed blocks are scribbled, so a read of a released list shows.
-#[test]
-fn a_parameter_stored_on_one_path_is_released_on_the_other() {
-    let program = built("moved_on_one_path.osp");
-    let done = Command::new(&program)
+/// What a program without variants prints and reports. Freed blocks are
+/// scribbled, so a read of a released value shows.
+fn scribbled(source: &str) -> (String, String) {
+    let done = Command::new(built(source))
         .env("OSPREY_ARC_DEBUG", "1")
         .env("OSPREY_SCRIBBLE_FREES", "1")
         .output()
         .expect("the program runs");
-    let stderr = String::from_utf8_lossy(&done.stderr);
+    let stderr = String::from_utf8_lossy(&done.stderr).into_owned();
     assert!(done.status.success(), "{stderr}");
+    assert!(stderr.contains("exit: 0 live objects, "), "{stderr}");
+    let stdout = String::from_utf8_lossy(&done.stdout).replace("\r\n", "\n");
+    (stdout, stderr)
+}
+
+/// [MEM-REUSE-WHEN] [MEM-REUSE-SAFETY] A function that stores its parameter on
+/// one path owns it on every path: the path that does not store it releases
+/// it, and a caller that still names the value keeps a reference of its own.
+#[test]
+fn a_parameter_stored_on_one_path_is_released_on_the_other() {
+    let (stdout, stderr) = scribbled("moved_on_one_path.osp");
     // Lengths: the unstored list's box, the stored one's, the named one's box,
     // and the named list itself, read after the call that stored it.
-    assert_eq!(String::from_utf8_lossy(&done.stdout), "0 1 1 1\n");
-    assert!(stderr.contains("exit: 0 live objects, "), "{stderr}");
+    assert_eq!(stdout, "0 1 1 1\n");
     assert_eq!(reported(&stderr, "reused="), Some(0), "{stderr}");
+}
+
+/// [MEM-REUSE-WHEN] [MEM-REUSE-SAFETY] A field read in a `match` subject is
+/// still in use when the same subject hands its record over, so the record is
+/// not rewritten under it: as an argument, an operand, on one path of a nested
+/// `match`, through an inlined closure, and from a parameter or a `let`. Nor
+/// when both are values of one constructor, update or named call, which run in
+/// the order declared and not in the order written.
+#[test]
+fn a_field_read_before_its_record_is_handed_over_keeps_its_value() {
+    let (stdout, _) = scribbled("read_in_the_subject.osp");
+    assert_eq!(
+        stdout,
+        "kept kept kept kept\nkept kept kept kept kept\nkept kept then|text 5|tag 5\n\
+         new 5 kept new 5 kept new 5 kept new 5 kept new 5 unread\n"
+    );
 }
 
 /// The record row in each other flavor: `(file, blocks of named, of shared)`

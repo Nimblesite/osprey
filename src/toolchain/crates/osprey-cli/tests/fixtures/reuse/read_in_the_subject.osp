@@ -1,0 +1,95 @@
+// [MEM-REUSE-SAFETY] A `match` subject reads a field of a record and then hands
+// the same record over, before anything has used the field. The record may not
+// be rewritten in place: the field is still the old one.
+type Inner = { size: int, tag: string }
+type Outer = { inner: Inner, text: string }
+
+fn made(i) = Outer { inner: Inner { size: i, tag: "tag ${i}" }, text: "text ${i}" }
+fn renewed(r: Outer) = r { inner: Inner { size: 9, tag: "new tag ${r.inner.size}" }, text: "new ${r.inner.size}" }
+fn joined(before: string, r: Outer) = "${before}|${r.text}|${r.inner.tag}"
+fn joinedInner(before: Inner, r: Outer) = "${before.tag}|${r.text}|${r.inner.tag}"
+fn answer(kept) = if kept { "kept" } else { "lost" }
+
+fn field(r) = match joined(r.text, renewed(r)) {
+    "text 5|new 5|new tag 5" => "kept"
+    _ => "lost"
+}
+fn record(r) = match joinedInner(r.inner, renewed(r)) {
+    "tag 5|new 5|new tag 5" => "kept"
+    _ => "lost"
+}
+fn operands(r) = answer("${r.text} ${renewed(r).text}" == "text 5 new 5")
+fn updated(r) = match joined(r.text, r { text: "other ${r.text}" }) {
+    "text 5|other text 5|tag 5" => "kept"
+    _ => "lost"
+}
+fn onOnePath(r, renew) = match joined(r.text, match renew {
+    true => renewed(r)
+    false => r { text: "other" }
+}) {
+    "text 5|new 5|new tag 5" => answer(renew)
+    "text 5|other|tag 5" => answer(!renew)
+    _ => "lost"
+}
+fn inner(r) = match joined(match r.inner.size {
+    5 => r.text
+    _ => ""
+}, renewed(r)) {
+    "text 5|new 5|new tag 5" => "kept"
+    _ => "lost"
+}
+fn throughLambda(r) = {
+    let both = fn(before: string, after: Outer) => "${before}|${after.text}"
+    match both(r.text, renewed(r)) {
+        "text 5|new 5" => "kept"
+        _ => "lost"
+    }
+}
+fn local(i) = {
+    let r = made(i)
+    match joined(r.text, renewed(r)) {
+        "text 5|new 5|new tag 5" => "kept"
+        _ => "lost"
+    }
+}
+
+// The values of a constructor, an update and a named call run in the order they
+// are declared: `renewed` runs first although it is written second.
+type Pair = { left: string, right: string }
+fn paired(left, right) = "${left} ${right}"
+fn shown(p: Pair) = paired(p.left, p.right)
+fn constructed(r) = {
+    let p = Pair { right: match r.text {
+        "text 5" => "kept"
+        _ => "lost"
+    }, left: renewed(r).text }
+    shown(p)
+}
+fn changed(p, r) = {
+    let next = p { right: match r.text {
+        "text 5" => "kept"
+        _ => "lost"
+    }, left: renewed(r).text }
+    shown(next)
+}
+fn named(r) = {
+    let text = paired(right: match r.text {
+        "text 5" => "kept"
+        _ => "lost"
+    }, left: renewed(r).text)
+    text
+}
+fn onOneSide(r, look) = {
+    let p = Pair { right: match look {
+        true => match r.text {
+            "text 5" => "kept"
+            _ => "lost"
+        }
+        false => "unread"
+    }, left: renewed(r).text }
+    shown(p)
+}
+
+// A second owner reads the same record afterwards.
+let shared = made(5)
+print("${field(made(5))} ${record(made(5))} ${operands(made(5))} ${updated(made(5))}\n${onOnePath(made(5), true)} ${onOnePath(made(5), false)} ${inner(made(5))} ${throughLambda(made(5))} ${local(5)}\n${field(shared)} ${record(shared)} ${joined("then", shared)}\n${constructed(made(5))} ${changed(Pair { left: "", right: "" }, made(5))} ${named(made(5))} ${onOneSide(made(5), true)} ${onOneSide(made(5), false)}")
